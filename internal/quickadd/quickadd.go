@@ -7,6 +7,8 @@
 //	*value     a mode (ask, do, plan; discuss is plan) or a flag (local, manual-steps,
 //	           auto-merge)
 //	!effort    the effort (one the task's agent takes)
+//	cores:name a configured cores choice
+//	mem:name   a configured memory limit choice
 //	#relation  a related task by Gordon id: #12 (related), #parent:12,
 //	           #blocked:12, #related:12
 //
@@ -60,6 +62,8 @@ const (
 	KindMode     Kind = "mode"
 	KindFlag     Kind = "flag"
 	KindEffort   Kind = "effort"
+	KindCores    Kind = "cores"
+	KindMemory   Kind = "memory"
 	KindRelation Kind = "relation"
 )
 
@@ -95,6 +99,8 @@ const (
 	FlagNoAutoMerge      = "no-auto-merge"
 	flagNoAutoMergeAlias = "noautomerge"
 	relationValueSep     = ":"
+	coresField           = "cores choice"
+	memoryField          = "memory choice"
 )
 
 // Relation kinds, as a relation token and a chip's value name them.
@@ -124,6 +130,9 @@ type Catalog struct {
 	Projects []Project
 	// Agents are the efforts each agent takes, by agent name.
 	Agents map[string][]string
+	// Cores and Memory are configured choice names.
+	Cores  []string
+	Memory []string
 	// AutoMerge reports an auto-merge label configured: a line then sets
 	// auto-merge unless it turns it off; without one, it cannot set it.
 	AutoMerge bool
@@ -165,6 +174,8 @@ type Result struct {
 	Agent       string
 	Mode        string
 	Effort      string
+	Cores       string
+	Memory      string
 	Local       bool
 	ManualSteps bool
 	// AutoMerge is on by default when the catalog has auto-merge
@@ -219,7 +230,7 @@ const noChip = -1
 
 // chip adds t's chip of kind and returns its index.
 func (p *parser) chip(t token, kind Kind) int {
-	p.res.Chips = append(p.res.Chips, Chip{Kind: kind, Start: t.start, End: t.end, Text: string(t.sigil) + t.value})
+	p.res.Chips = append(p.res.Chips, Chip{Kind: kind, Start: t.start, End: t.end, Text: t.text()})
 	return len(p.res.Chips) - 1
 }
 
@@ -237,7 +248,15 @@ func (p *parser) set(i int, field *string, value, name string) bool {
 }
 
 func (p *parser) token(t token) {
-	i := p.chip(t, kinds[t.sigil])
+	kind := t.kind
+	if kind == "" {
+		kind = kinds[t.sigil]
+	}
+	i := p.chip(t, kind)
+	if t.kind != "" {
+		p.resource(i, t.kind, t.value)
+		return
+	}
 	switch t.sigil {
 	case sigilProject:
 		p.project(i, t.value)
@@ -252,6 +271,25 @@ func (p *parser) token(t token) {
 	case sigilRelation:
 		p.relation(i, strings.ToLower(t.value))
 	}
+}
+
+// resource resolves a cores:<choice> or mem:<choice> token.
+func (p *parser) resource(i int, kind Kind, name string) {
+	choices, field := p.cat.Cores, &p.res.Cores
+	if kind == KindMemory {
+		choices, field = p.cat.Memory, &p.res.Memory
+	}
+	label := coresField
+	if kind == KindMemory {
+		label = memoryField
+	}
+	for _, choice := range choices {
+		if strings.EqualFold(choice, name) {
+			p.set(i, field, choice, label)
+			return
+		}
+	}
+	p.res.Chips[i].Error = fmt.Sprintf("no %s %q", label, name)
 }
 
 func (p *parser) project(i int, name string) {

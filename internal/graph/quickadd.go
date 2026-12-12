@@ -15,6 +15,7 @@ import (
 var chipKinds = map[quickadd.Kind]QuickAddChipKind{quickadd.KindProject: QuickAddChipKindProject,
 	quickadd.KindAgent: QuickAddChipKindAgent, quickadd.KindMode: QuickAddChipKindMode,
 	quickadd.KindFlag: QuickAddChipKindFlag, quickadd.KindEffort: QuickAddChipKindEffort,
+	quickadd.KindCores: QuickAddChipKindCores, quickadd.KindMemory: QuickAddChipKindMemory,
 	quickadd.KindRelation: QuickAddChipKindRelation}
 
 // quickAddRelations are the schema's and the command's kind of each
@@ -27,6 +28,12 @@ var quickAddRelations = map[string]RelationKind{quickadd.RelationParent: Relatio
 // efforts, and whether auto-merge is configured.
 func (r *Resolver) catalog(ctx context.Context) (quickadd.Catalog, error) {
 	cat := quickadd.Catalog{Agents: map[string][]string{}, AutoMerge: r.autoMergeOn()}
+	for _, choice := range r.Choices.coreChoices() {
+		cat.Cores = append(cat.Cores, choice.Name)
+	}
+	for _, choice := range r.Choices.memoryChoices() {
+		cat.Memory = append(cat.Memory, choice.Name)
+	}
 	for name, v := range r.Routing.Variants {
 		cat.Agents[name] = r.efforts(v)
 	}
@@ -54,7 +61,7 @@ func (r *Resolver) parseQuickAdd(ctx context.Context, line string, project *stri
 		return nil, err
 	}
 	res := quickadd.Parse(line, deref(project), cat)
-	out := &QuickAdd{Line: line, Title: res.Title, Project: optional(res.Project), Local: res.Local,
+	out := &QuickAdd{Line: line, Title: res.Title, Project: optional(res.Project), Cores: optional(res.Cores), Memory: optional(res.Memory), Local: res.Local,
 		ManualSteps: res.ManualSteps, AutoMerge: res.AutoMerge, Relations: []QuickAddRelation{}, Chips: make([]QuickAddChip, len(res.Chips)),
 		Problems: append([]string{}, res.Problems...)}
 	for i, c := range res.Chips {
@@ -118,6 +125,7 @@ func (r *Resolver) quickAddDefaults(ctx context.Context, res quickadd.Result, ou
 		return err
 	}
 	spec, reason := r.router().NewTask(proj, d, event.CommandNewTask{Agent: res.Agent, Mode: quickAddMode(res.Mode), Effort: res.Effort,
+		Cores: res.Cores, Memory: res.Memory,
 		AutoMerge: res.AutoMerge})
 	if reason != "" {
 		out.Problems = append(out.Problems, refusal(reason, proj.Name, spec))

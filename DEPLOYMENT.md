@@ -918,6 +918,23 @@ routing configuration's `policy` carries the round caps
   the linked task, so the task's other pull requests (a second one, or a
   replacement) keep their own rounds. A capped request is never drafted.
   The owner's requests are never capped.
+- **A review check left unfinished**: a `pr-review` run can end,
+  Succeeded or Failed, without posting its review or completing its
+  `review/<reviewer>` check run, which then holds the readiness gate
+  (`checks-unfinished`) for good. When the run observer sees a review
+  run's Task end, it queues one `complete-review-check` for that run and
+  head (its key names both, so a re-observed end queues nothing more).
+  A review the subscription limit stopped is the limit restarts': the
+  restart pass queues the same action when it gives up on the review or
+  cannot name its restart, with the stopped Task's end.
+  When written, it reads the pull request and the check's runs on that
+  head fresh, as the App: if the pull request is still open on that head
+  and the check's latest run is unfinished and started before the Task
+  ended (a later one is a newer review's), it posts a notice on the pull
+  request (kind `review-unfinished`: how to re-review the head) and then
+  completes that run as `failure`; otherwise it writes nothing. A Task
+  deleted before the observer saw it end (Hollingsworth's succeeded-task
+  cleaner) queues nothing.
 - **Marking a follow-up's draft ready**: the conversion records the draft
   as Gordon's (`pull_request_drafts`, written before each attempt of the
   mutation) and drafts nothing once its run has finished. When a
@@ -1667,7 +1684,8 @@ server do not change.
   (`ASK`, only in a project with an `ask_session`, `DO` or `PLAN`, the
   mode stored, labelled and run as `discuss`;
   never a label mode, which starts only on a task its owner created),
-  `effort` (one the agent takes), `local`, `manualSteps`, `autoMerge`
+  `effort` (one the agent takes), `cores` and `memory` (names from the
+  dispatch file's choices; omitted leaves the task's labels to select), `local`, `manualSteps`, `autoMerge`
   (the trusted auto-merge label from the start; refused with
   `auto-merge-not-configured` without the label and its creator
   configured), `relations` (at most 16 `{kind, other}`, `other` a Gordon id, no task twice),
@@ -1744,7 +1762,7 @@ server do not change.
   `*flag` (`ask`, `do`, `plan`, or `discuss` read as `plan`; `local`, `manual-steps`,
   `auto-merge` or `automerge`, an error chip while auto-merge is not
   configured; `no-auto-merge` or `noautomerge`; a second of these is an
-  error chip), `!effort`,
+  error chip), `!effort`, `cores:<choice>`, `mem:<choice>`,
   `#<id>` (related), `#parent:<id>`, `#blocked:<id>`, `#related:<id>`
   (Gordon ids); `\@word` and a `"quoted span"` are text. `project` is
   the project of a line without a `+project`. The web
@@ -2333,7 +2351,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `note` | nothing but the owner's `text` (Markdown) recorded in the task's transcript as an `owner_message`, detail `note`: no run, no ask, no status change, nothing posted to Vikunja. It is for the record: no model reads it, as run prompts' transcript and the MCP server's `read_transcript` leave notes out. Refused only on an archived task | — |
 | `comment` (agents only) | the agent's reply recorded on the task's thread (see "Agent MCP server") | — |
 | `create-subtask` (agents only) | a task created in the task's project, then related as its subtask | the task sync adds its row |
-| `create-task` (web app, and the cluster triage's `file_triage_task`: see "Cluster triage identity") | a task created in Gordon alone ("Tasks Gordon creates") in the named project, titled and described as asked, under the create key `task:<Vikunja project id>/<key>` (by which a retry finds it instead of creating another), with its typed fields (`new_task`: `agent`, `mode` `ask`, `do` or `discuss`, `effort`, `local`, `manual_steps`, `auto_merge`, `relations`, `send`), each left out taking the project's settings read at the decision (the agent: `default_agent`, else the project's `auto_assign_variant`, else `default_variant`; the effort: `default_effort`, for the default agent only; the mode: `default_mode`, do for ask without an `ask_session`; a `file_triage_task` is always do). The row holds the agent, mode, effort and flags; its labels (in Gordon) are the `discuss_label` of a discuss task, the flags' labels, and `auto_merge` as the `auto_merge_label` its `auto_merge_label_creator` made; the relations (`parent`, `blocked_by`, `related`, ...) are Gordon's, each related task (by task key) checked before anything is created. Refused with `project-not-configured` for a project the routing file does not name, `no-default-agent`, `unknown-agent`, `unknown-effort`, `ask-lane-off` or, for `auto_merge` without the label and its creator configured, `auto-merge-not-configured`; it waits (`retry`) while the settings cannot be read. A command on a project, not a task: inbox kind `command/project`, delivery `command/project/<project>/<key>`, no project scope. A task branched from a message (`new_task.branched_from`, the transcript entry's id, with exactly one `parent` relation, the message's task) is recorded in that parent's thread: the command at the decision, and once the action created the task, the task itself (see "Task transcript"); the action is not applied before that entry is written. With `attachments` (at most 10 ids of `POST /api/uploads`, `createTask` refusing an id no upload has), once the task is created the uploads are copied into Gordon's attachments of the task, all or none and each once, before the first message is queued, a task done before its setup included; an upload gone, or copied into another task already, fails the action for good, leaving the task created and its parent's thread entry but no first message | with `send`, Gordon's own command on the new task (delivery `command/task/<Gordon id>/gordon-new-task`, header `X-Gordon-Synthetic: new-task`), queued once the task is set up: a `start` (do and discuss: the run reads the description) or, in mode ask, an `ask` of the description (the title without one) |
+| `create-task` (web app, and the cluster triage's `file_triage_task`: see "Cluster triage identity") | a task created in Gordon alone ("Tasks Gordon creates") in the named project, titled and described as asked, under the create key `task:<Vikunja project id>/<key>` (by which a retry finds it instead of creating another), with its typed fields (`new_task`: `agent`, `mode` `ask`, `do` or `discuss`, `effort`, `cores`, `memory`, `local`, `manual_steps`, `auto_merge`, `relations`, `send`), each left out taking the project's settings read at the decision (the agent: `default_agent`, else the project's `auto_assign_variant`, else `default_variant`; the effort: `default_effort`, for the default agent only; the mode: `default_mode`, do for ask without an `ask_session`; cores and memory: the task's labels; a `file_triage_task` is always do). The row holds the agent, mode, effort, named resource choices and flags; its labels (in Gordon) are the `discuss_label` of a discuss task, the flags' labels, and `auto_merge` as the `auto_merge_label` its `auto_merge_label_creator` made; the relations (`parent`, `blocked_by`, `related`, ...) are Gordon's, each related task (by task key) checked before anything is created. Refused with `project-not-configured` for a project the routing file does not name, `no-default-agent`, `unknown-agent`, `unknown-effort`, `unknown-cores`, `unknown-memory`, `ask-lane-off` or, for `auto_merge` without the label and its creator configured, `auto-merge-not-configured`; it waits (`retry`) while the settings cannot be read. A command on a project, not a task: inbox kind `command/project`, delivery `command/project/<project>/<key>`, no project scope. A task branched from a message (`new_task.branched_from`, the transcript entry's id, with exactly one `parent` relation, the message's task) is recorded in that parent's thread: the command at the decision, and once the action created the task, the task itself (see "Task transcript"); the action is not applied before that entry is written. With `attachments` (at most 10 ids of `POST /api/uploads`, `createTask` refusing an id no upload has), once the task is created the uploads are copied into Gordon's attachments of the task, all or none and each once, before the first message is queued, a task done before its setup included; an upload gone, or copied into another task already, fails the action for good, leaving the task created and its parent's thread entry but no first message | with `send`, Gordon's own command on the new task (delivery `command/task/<Gordon id>/gordon-new-task`, header `X-Gordon-Synthetic: new-task`), queued once the task is set up: a `start` (do and discuss: the run reads the description) or, in mode ask, an `ask` of the description (the title without one) |
 | `create-subtasks` (agents only) | the agent's subtasks of its own task, created through `create-task`'s path in the task's project with the task as parent (see "Agent subtasks"): a `discuss` one approved, a `do` one proposed; with `wake`, the agent's wake request over them | the parent's `subtasks-proposed` notice lists the proposals waiting for the go; the scheduler starts the approved ones |
 | `wait-for-subtasks` (agents only) | the agent's wake request over the agent subtasks it names (Vikunja ids), or every one no fired wake reported | the wake, once they are all settled |
 | `approve-subtasks`, `reject-subtasks` (owner only) | the owner's go or no-go for the task's proposals named in `proposals` (1 to 64 proposal ids: the web app sends the ones its page shows, "all" included; an empty list is refused); only the owner's one-word `/gordon approve-subtasks` or `/gordon reject-subtasks` comment names none, and it decides every proposal still proposed when the worker processes it, one an agent proposed after the comment was written included; each decided exactly once; a rejected subtask already created closed as won't do | approved ones join the scheduler's set; a pending wake the decision settles fires |

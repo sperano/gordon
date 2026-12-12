@@ -396,10 +396,14 @@ type NewTaskFields struct {
 	// The agent variant the task is assigned to.
 	Agent *string `json:"agent,omitempty"`
 	// ASK, DO or PLAN: the other modes run only on a task their owner created in Vikunja.
-	Mode        *TaskMode `json:"mode,omitempty"`
-	Effort      *string   `json:"effort,omitempty"`
-	Local       *bool     `json:"local,omitempty"`
-	ManualSteps *bool     `json:"manualSteps,omitempty"`
+	Mode   *TaskMode `json:"mode,omitempty"`
+	Effort *string   `json:"effort,omitempty"`
+	// The name of a configured cores choice; null leaves the task's labels to select.
+	Cores *string `json:"cores,omitempty"`
+	// The name of a configured memory limit choice; null leaves the task's labels to select.
+	Memory      *string `json:"memory,omitempty"`
+	Local       *bool   `json:"local,omitempty"`
+	ManualSteps *bool   `json:"manualSteps,omitempty"`
 	// Auto merge: the task carries the trusted auto-merge label from the start, so its pull request is merged once its checks and reviews pass. Refused when no auto-merge label and its trusted creator are configured.
 	AutoMerge *bool `json:"autoMerge,omitempty"`
 	// Up to 16 relations of the new task to existing ones, each task once.
@@ -561,7 +565,11 @@ type QuickAdd struct {
 	// Null without a project.
 	Mode *TaskMode `json:"mode,omitempty"`
 	// Null for the agent's own effort.
-	Effort      *string `json:"effort,omitempty"`
+	Effort *string `json:"effort,omitempty"`
+	// The configured cores choice set by cores:<choice>; null when no choice is named.
+	Cores *string `json:"cores,omitempty"`
+	// The configured memory choice set by mem:<choice>; null when no choice is named.
+	Memory      *string `json:"memory,omitempty"`
 	Local       bool    `json:"local"`
 	ManualSteps bool    `json:"manualSteps"`
 	// Auto merge: on by default when the trusted auto-merge label and its creator are configured (newTaskOptions' defaultAutoMerge), off with *no-auto-merge; *auto-merge sets it explicitly.
@@ -1348,6 +1356,8 @@ const (
 	QuickAddChipKindMode     QuickAddChipKind = "MODE"
 	QuickAddChipKindFlag     QuickAddChipKind = "FLAG"
 	QuickAddChipKindEffort   QuickAddChipKind = "EFFORT"
+	QuickAddChipKindCores    QuickAddChipKind = "CORES"
+	QuickAddChipKindMemory   QuickAddChipKind = "MEMORY"
 	QuickAddChipKindRelation QuickAddChipKind = "RELATION"
 )
 
@@ -1357,12 +1367,14 @@ var AllQuickAddChipKind = []QuickAddChipKind{
 	QuickAddChipKindMode,
 	QuickAddChipKindFlag,
 	QuickAddChipKindEffort,
+	QuickAddChipKindCores,
+	QuickAddChipKindMemory,
 	QuickAddChipKindRelation,
 }
 
 func (e QuickAddChipKind) IsValid() bool {
 	switch e {
-	case QuickAddChipKindProject, QuickAddChipKindAgent, QuickAddChipKindMode, QuickAddChipKindFlag, QuickAddChipKindEffort, QuickAddChipKindRelation:
+	case QuickAddChipKindProject, QuickAddChipKindAgent, QuickAddChipKindMode, QuickAddChipKindFlag, QuickAddChipKindEffort, QuickAddChipKindCores, QuickAddChipKindMemory, QuickAddChipKindRelation:
 		return true
 	}
 	return false
