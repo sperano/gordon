@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/route"
@@ -69,5 +70,21 @@ func TestGlobalChatDoesNotRecordAQuestionBeforeItsTurn(t *testing.T) {
 	expectDeferred(t, h.ex.Execute(context.Background(), chatAction(t)), errBusy, LimitSession)
 	if len(h.store.chatEntries) != 0 {
 		t.Fatalf("entries %+v, want none before the turn is accepted", h.store.chatEntries)
+	}
+}
+
+func TestGlobalChatRecordsAnAcceptedQuestionWhileItsTurnRuns(t *testing.T) {
+	rt := &fakeRuntime{block: true, onMessage: func(r request) []event {
+		return []event{{Type: evUserMessage, RequestID: r.RequestID, TurnID: "turn-1", Timestamp: &at},
+			{Type: evTurnStarted, TurnID: "turn-1"}}
+	}}
+	h := newHarness(readySession(), rt)
+	h.ex.MaxWait = time.Nanosecond
+	expectDeferred(t, h.ex.Execute(context.Background(), chatAction(t)), errRunning, "")
+	want := []store.GlobalChatEntry{
+		{Role: store.GlobalChatOwner, Body: "what changed?", Key: "global-chat/web-chat-1/owner"},
+	}
+	if !reflect.DeepEqual(h.store.chatEntries, want) {
+		t.Fatalf("entries %+v, want %+v", h.store.chatEntries, want)
 	}
 }

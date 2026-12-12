@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CHAT_PATH, CHAT_READ_TIMEOUT_MS, chatApi } from './chat';
-import type { Fetch } from './api';
+import { TIMEOUT_MESSAGE, type Fetch } from './api';
 
 describe('chatApi', () => {
 	it('reads the bounded conversation snapshot', async () => {
@@ -23,9 +23,31 @@ describe('chatApi', () => {
 				});
 			});
 			const load = chatApi(fetchFn).load();
-			const refusal = expect(load).rejects.toThrow('Gordon is unreachable');
+			const refusal = expect(load).rejects.toThrow(TIMEOUT_MESSAGE);
 			await vi.advanceTimersByTimeAsync(CHAT_READ_TIMEOUT_MS);
 			await refusal;
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('bounds a stalled conversation response body', async () => {
+		vi.useFakeTimers();
+		try {
+			const fetchFn: Fetch = async (_input, init) => {
+				const body = new ReadableStream({
+					start(controller) {
+						init.signal?.addEventListener('abort', () => controller.error(new DOMException('aborted', 'AbortError')));
+					}
+				});
+				return new Response(body, { status: 200 });
+			};
+			const load = chatApi(fetchFn).load();
+			const refusal = expect(load).rejects.toThrow(TIMEOUT_MESSAGE);
+			await vi.advanceTimersByTimeAsync(CHAT_READ_TIMEOUT_MS);
+			await refusal;
+			expect(vi.getTimerCount()).toBe(0);
 		} finally {
 			vi.useRealTimers();
 		}

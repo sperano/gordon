@@ -277,6 +277,11 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 		if err != nil {
 			return err
 		}
+		if q.global {
+			if err := e.recordGlobalOwner(ctx, q); err != nil {
+				return err
+			}
+		}
 		if err := e.await(rt, t, q); err != nil {
 			return err
 		}
@@ -357,9 +362,6 @@ func (e *Executor) record(ctx context.Context, q ask, t *turn) error {
 		body = fmt.Sprintf("(no reply: the session's turn ended %s)", t.status)
 	}
 	if q.global {
-		if err := e.recordGlobalOwner(ctx, q); err != nil {
-			return err
-		}
 		return e.Store.RecordGlobalChatEntry(ctx, store.GlobalChatEntry{Role: store.GlobalChatAssistant,
 			Author: q.chat.Variant, Body: body, Key: q.key})
 	}
