@@ -53,6 +53,28 @@ describe('chatApi', () => {
 		}
 	});
 
+	it('reports a timeout when a refusal response body stalls', async () => {
+		vi.useFakeTimers();
+		try {
+			const refusedStatus = 500;
+			const fetchFn: Fetch = async (_input, init) => {
+				const body = new ReadableStream({
+					start(controller) {
+						init.signal?.addEventListener('abort', () => controller.error(new DOMException('aborted', 'AbortError')));
+					}
+				});
+				return new Response(body, { status: refusedStatus });
+			};
+			const load = chatApi(fetchFn).load();
+			const refusal = expect(load).rejects.toThrow(TIMEOUT_MESSAGE);
+			await vi.advanceTimersByTimeAsync(CHAT_READ_TIMEOUT_MS);
+			await refusal;
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('sends an idempotent JSON message', async () => {
 		const fetchFn = vi.fn<Fetch>(async () => new Response(null, { status: 202 }));
 		await chatApi(fetchFn).send('key-1', 'Where is it?');
