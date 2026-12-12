@@ -139,6 +139,15 @@ describe('ReplyBox', () => {
 		]);
 	});
 
+	it('keeps a recorded message listed, without a state, until the transcript holds it', () => {
+		setup(['ASK', 'DO'], [item({ state: 'stored', outcome: { state: 'recorded' } }), item({ key: 'k2', text: 'second' })]);
+		const rows = within(screen.getByRole('list', { name: 'Messages being sent' })).getAllByRole('listitem');
+		expect(rows.map((r) => r.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['do wrap the call', 'do second sending…']);
+		expect(within(rows[0]).queryByRole('status')).toBeNull();
+		expect(within(rows[0]).queryByRole('alert')).toBeNull();
+		expect(within(rows[0]).queryByRole('button')).toBeNull();
+	});
+
 	it('offers a failed message again under its key, or back in the box for editing', async () => {
 		const { onretry, ondiscard, box } = setup(['ASK', 'DO'], [item({ state: 'failed', error: 'Gordon is unreachable' })]);
 		expect(screen.getByRole('alert').textContent).toBe('not sent: Gordon is unreachable');
