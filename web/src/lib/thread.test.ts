@@ -276,8 +276,8 @@ describe('placeRuns', () => {
 		];
 		const ids = (items: ReturnType<typeof placeRuns>) => items.map((i) => (i.kind === 'entry' ? i.entry.id : i.uid));
 		expect(ids(placeRuns(entries, []))).toEqual(['6']);
-		const withStart = [...entries, started(7, 'grdn-1-gordon-impl-opus')];
-		expect(ids(placeRuns(withStart, [{ taskUid: 'a', runName: 'grdn-1-gordon-impl-opus' }]))).toEqual(['6', 'a']);
+		const withStart = [...entries, started(7, 'grdn-1-gordon-impl-opus'), entry(8)];
+		expect(ids(placeRuns(withStart, [{ taskUid: 'a', runName: 'grdn-1-gordon-impl-opus' }]))).toEqual(['6', 'a', '8']);
 	});
 
 	describe("Gordon's start notice on a pull request", () => {

@@ -1,6 +1,7 @@
 // Gordon's start notice on a pull request (internal/notice.PRStartText):
-// the comment Gordon posts there when it starts a follow-up or conflict
-// run, recorded on the task's transcript as a GitHub entry. The thread
+// the comment an earlier Gordon posted there when it started a follow-up or
+// conflict run (Gordon no longer posts one), recorded on the task's
+// transcript as a GitHub entry. The thread
 // leaves it out (the history tab keeps it) and, when the task has the
 // stream of the run it announces, shows that run's output in its place;
 // without that stream it shows nothing there.
