@@ -94,12 +94,11 @@ describe('App settings', () => {
 		expect(screen.getByRole('region', { name: 'API tokens' }).textContent).toContain('laptop');
 	});
 
-	it('saves an edit through the mutation, against the time the settings were read', async () => {
+	it('saves an edit through the mutation as it is made, against the time the settings were read', async () => {
 		const { bodies, fetchFn } = api();
 		mount('/settings/gordon', fetchFn);
 		await settle();
 		await fireEvent.change(screen.getByLabelText('Mode'), { target: { value: 'PLAN' } });
-		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 		await settle();
 		expect(bodies[1].query).toContain('updateProjectSettings');
 		expect(bodies[1].variables).toEqual({
