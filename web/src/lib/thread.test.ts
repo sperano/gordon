@@ -251,7 +251,7 @@ describe('placeRuns', () => {
 		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['4', '5', '6', '7']);
 	});
 
-	it("leaves out Gordon's terse start notices and keeps its other notices", () => {
+	it("leaves out Gordon's start notices and keeps its other notices", () => {
 		const entries = [
 			entry(1, { source: 'gordon', kind: 'notice', detail: 'start', body: '`grdn-1-gordon-impl-opus`' }),
 			entry(2, { source: 'gordon', kind: 'notice', detail: 'failed' }),
@@ -262,30 +262,19 @@ describe('placeRuns', () => {
 		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['2', '3', '4']);
 	});
 
-	it('keeps a verbose start notice, whose model and effort the run output does not show', () => {
+	it('leaves out verbose, HTML, empty and blank start notices too, with or without a stream', () => {
 		const verbose = 'TASK STARTED.\n\n| | |\n|---|---|\n| MODEL | `opus` |\n| EFFORT | `high` |\n| KELOS TASK | `grdn-1-gordon-impl-opus` |';
-		const entries = [entry(1, { source: 'gordon', kind: 'notice', detail: 'start', body: verbose })];
-		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1']);
-	});
-
-	it('leaves out a terse start notice recorded as HTML and keeps a verbose one', () => {
-		const verbose =
+		const html =
 			'<p>THIS IS A JOB FOR A REAL AGENT.</p><table><tbody><tr><td>MODEL</td><td><code>opus</code></td></tr></tbody></table><p><a href="https://gordon.example/tasks/41">grdn-1</a></p>';
 		const entries = [
-			entry(1, { source: 'gordon', kind: 'notice', detail: 'start', body: '<p><a href="https://gordon.example/tasks/41">grdn-1</a></p>' }),
-			entry(2, { source: 'gordon', kind: 'notice', detail: 'start', body: '<p><code>grdn-1</code></p>' }),
-			entry(3, { source: 'gordon', kind: 'notice', detail: 'start', body: verbose }),
-			entry(4, { source: 'gordon', kind: 'notice', detail: 'start', body: '<p>GOT IT!</p><p>DISCUSS MODE.</p>' })
+			entry(1, { source: 'gordon', kind: 'notice', detail: 'start', body: verbose }),
+			entry(2, { source: 'gordon', kind: 'notice', detail: 'start', body: html }),
+			entry(3, { source: 'gordon', kind: 'notice', detail: 'start', body: '<p>GOT IT!</p><p>DISCUSS MODE.</p>' }),
+			entry(4, { source: 'gordon', kind: 'notice', detail: 'start', body: '' }),
+			entry(5, { source: 'gordon', kind: 'notice', detail: 'start', body: '   ' }),
+			entry(6)
 		];
-		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['3', '4']);
-	});
-
-	it('keeps an empty or blank start notice', () => {
-		const entries = [
-			entry(1, { source: 'gordon', kind: 'notice', detail: 'start', body: '' }),
-			entry(2, { source: 'gordon', kind: 'notice', detail: 'start', body: '   ' })
-		];
-		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1', '2']);
+		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['6']);
 	});
 
 	describe("Gordon's start notice on a pull request", () => {
@@ -314,18 +303,23 @@ describe('placeRuns', () => {
 			expect(ids(placeRuns(entries, streams))).toEqual(['a', '2', '4', 'b']);
 		});
 
-		it('keeps a notice of a start past the last stream of its run', () => {
+		it('leaves out a notice of a start past the last stream of its run', () => {
 			const entries = [notice(1, 'fix'), started(2, 'fix'), entry(3), notice(4, 'fix'), started(5, 'fix')];
-			expect(ids(placeRuns(entries, [{ taskUid: 'a', runName: 'fix' }]))).toEqual(['a', '3', '4']);
+			expect(ids(placeRuns(entries, [{ taskUid: 'a', runName: 'fix' }]))).toEqual(['a', '3']);
 		});
 
-		it("replaces a notice posted with the owner's token, and keeps another run's", () => {
-			const entries = [notice(1, 'fix', 'owner_message'), notice(2, 'other')];
-			expect(ids(placeRuns(entries, [{ taskUid: 'a', runName: 'fix' }]))).toEqual(['a', '2']);
+		it("replaces a notice posted with the owner's token, and leaves out another run's", () => {
+			const entries = [notice(1, 'fix', 'owner_message'), notice(2, 'other'), entry(3)];
+			expect(ids(placeRuns(entries, [{ taskUid: 'a', runName: 'fix' }]))).toEqual(['a', '3']);
 		});
 
-		it('keeps a notice whose run has no stream on the task', () => {
-			expect(ids(placeRuns([notice(1, 'conflict'), started(2, 'conflict')], []))).toEqual(['1']);
+		it('leaves out a notice whose run has no stream on the task', () => {
+			expect(ids(placeRuns([notice(1, 'conflict'), started(2, 'conflict'), entry(3)], []))).toEqual(['3']);
+		});
+
+		it('keeps a GitHub comment that only looks like a notice without naming a run', () => {
+			const lookalike = entry(1, { source: 'github', kind: 'agent_reply', body: 'Done.\n\nCOFFEE TIME! REPORT TO FOLLOW.' });
+			expect(ids(placeRuns([lookalike], []))).toEqual(['1']);
 		});
 	});
 

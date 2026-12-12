@@ -1,8 +1,8 @@
 // Gordon's start notice on a pull request (internal/notice.PRStartText):
 // the comment Gordon posts there when it starts a follow-up or conflict
 // run, recorded on the task's transcript as a GitHub entry. The thread
-// shows the run's output in its place when the task has a stream for the
-// start it announces; otherwise the notice stays.
+// leaves it out and shows the output of the run it announces in its place
+// (the history tab keeps it).
 import type { Entry } from './thread';
 
 /** The last line of Gordon's start notices (internal/notice startCloser). */
