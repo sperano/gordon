@@ -2,7 +2,10 @@
 	// The owner's go or no-go on a task's page. On an agent's subtask still
 	// waiting for it, a banner with Approve and Reject, sent to its parent
 	// with its proposal id; on a parent whose agent's proposals wait, the
-	// Agent subtasks panel, deciding the proposals it shows. The outcome
+	// Agent subtasks panel, deciding the proposals it shows. A subtask
+	// closed or archived waits for nothing: no banner; one whose parent is
+	// archived says why it cannot be decided instead of offering buttons
+	// Gordon would refuse (task-archived). The outcome
 	// stays under them, focused so the keyboard keeps its place once the
 	// buttons go. A sent decision is only queued: its command is asked what
 	// the worker made of it (decision.svelte.ts), and the page's
@@ -12,6 +15,7 @@
 	import ProposalsPanel from './ProposalsPanel.svelte';
 	import { DecisionTracker, decisionView, didNothing, type ReadOutcome } from './decision.svelte';
 	import {
+		ownGo,
 		stillProposed,
 		waiting,
 		type AgentSubtasks,
@@ -26,6 +30,10 @@
 		/** The task the page shows. */
 		id: string;
 		ownProposal: OwnProposal | null;
+		/** The task is done or won't do. */
+		closed?: boolean;
+		/** The task is archived (read-only). */
+		archived?: boolean;
 		agentSubtasks: AgentSubtasks;
 		/** Sends the owner's decision (sendDecision bound to fetch); without it the page only reads. */
 		decide?: (decision: Decision, id: string, key: string, proposals: string[]) => Promise<DecisionReceipt>;
@@ -43,6 +51,8 @@
 	let {
 		id,
 		ownProposal,
+		closed = false,
+		archived = false,
 		agentSubtasks,
 		decide,
 		outcome,
@@ -58,7 +68,8 @@
 	const tracker = new DecisionTracker();
 	onDestroy(() => tracker.close());
 
-	const proposed = $derived(ownProposal?.state === 'PROPOSED' ? ownProposal : null);
+	const go = $derived(ownGo(ownProposal, closed || archived));
+	const proposed = $derived(go !== 'none' ? ownProposal : null);
 	const open = $derived(waiting(agentSubtasks).length > 0);
 	const pending = $derived(stillProposed(tracker.sent?.proposals ?? [], ownProposal, agentSubtasks));
 	const awaited = $derived(pending && !didNothing(tracker.outcome));
@@ -108,7 +119,12 @@
 {#if proposed}
 	<section class="banner" aria-labelledby="go-heading">
 		<h3 id="go-heading">Waiting for your go</h3>
-		{#if proposed.parent}
+		{#if go === 'parent-archived' && proposed.parent}
+			<p>
+				The agent of <a href={threadHref(proposed.parent.id)}>{proposed.parent.title}</a> proposed this subtask, but that
+				task is archived (read-only): Gordon refuses a go or no-go on it, so this subtask cannot be approved.
+			</p>
+		{:else if proposed.parent}
 			{@const parent = proposed.parent}
 			<p>
 				The agent of <a href={threadHref(parent.id)}>{parent.title}</a> proposed this subtask: it does not start until you
@@ -128,7 +144,12 @@
 	</section>
 {/if}
 {#if open}
-	<ProposalsPanel subtasks={agentSubtasks} ondecide={(d, proposals) => send(d, id, proposals)} busy={deciding || !decide} />
+	<ProposalsPanel
+		subtasks={agentSubtasks}
+		ondecide={(d, proposals) => send(d, id, proposals)}
+		busy={deciding || !decide}
+		{archived}
+	/>
 {/if}
 {#if view}
 	<p class="line {view.tone}" role={view.role} tabindex="-1" bind:this={line}>{view.text}</p>

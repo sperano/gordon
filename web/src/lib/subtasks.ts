@@ -10,7 +10,7 @@ export const AGENT_SUBTASKS_FIELDS = `agentSubtasks {
   }`;
 
 /** A task's own proposal, when it is an agent's subtask. */
-export const OWN_PROPOSAL_FIELDS = 'ownProposal { id state parent { id title } }';
+export const OWN_PROPOSAL_FIELDS = 'ownProposal { id state parent { id title archived } }';
 
 export const APPROVE_MUTATION = `mutation Approve($id: ID!, $key: String!, $proposals: [ID!]!) {
   approveSubtasks(id: $id, key: $key, proposals: $proposals) { task command duplicate }
@@ -44,8 +44,9 @@ export interface SubtaskProposal {
 export interface OwnProposal {
 	id: string;
 	state: ProposalState;
-	/** The task whose agent proposed it; null when Gordon holds no such task. */
-	parent: { id: string; title: string } | null;
+	/** The task whose agent proposed it; null when Gordon holds no such task.
+	 * Archived, it is read-only: Gordon refuses a go or no-go on it. */
+	parent: { id: string; title: string; archived: boolean } | null;
 }
 
 export interface PendingWake {
@@ -88,9 +89,33 @@ export async function sendDecision(
 	return (await graphql<{ rejectSubtasks: DecisionReceipt }>(fetchFn, REJECT_MUTATION, vars)).rejectSubtasks;
 }
 
+/** The outcomes of a subtask closed (done or won't do) before the
+ * owner's go: a go no longer changes anything. */
+const CLOSED_OUTCOMES: readonly string[] = ['done', 'wont_do'];
+
+/** Whether a proposal still waits for the owner's go: proposed, and its
+ * task not closed meanwhile. */
+export function awaitsGo(p: SubtaskProposal): boolean {
+	return p.state === 'PROPOSED' && !CLOSED_OUTCOMES.includes(p.outcome ?? '');
+}
+
 /** The proposals still waiting for the owner's go. */
 export function waiting(a: AgentSubtasks | null | undefined): SubtaskProposal[] {
-	return a?.proposals.filter((p) => p.state === 'PROPOSED') ?? [];
+	return a?.proposals.filter(awaitsGo) ?? [];
+}
+
+/** What a task's page offers on its own proposal: the go or no-go
+ * (decide), a parent that cannot take one (parent-archived), or nothing
+ * (none: no proposal waiting, or the task itself closed or archived, so a
+ * go would change nothing). */
+export type OwnGo = 'decide' | 'parent-archived' | 'none';
+
+/** What the page of a task, closed or not, offers on its own proposal. */
+export function ownGo(own: OwnProposal | null, closed: boolean): OwnGo {
+	if (own?.state !== 'PROPOSED' || closed) {
+		return 'none';
+	}
+	return own.parent?.archived ? 'parent-archived' : 'decide';
 }
 
 /** Whether any of the sent proposals still waits for the owner's go in

@@ -104,6 +104,15 @@ func optional(s string) *string {
 	return &s
 }
 
+// uploadID is nil for store.NoUploadID, the upload's id otherwise.
+func uploadID(id int64) *ID {
+	if id == store.NoUploadID {
+		return nil
+	}
+	u := ID(id)
+	return &u
+}
+
 // AttachmentURL is where the web API serves attachment id's content
 // (webapi.PathAttachment).
 func AttachmentURL(id int64) string { return fmt.Sprintf("/api/attachments/%d", id) }
@@ -111,7 +120,7 @@ func AttachmentURL(id int64) string { return fmt.Sprintf("/api/attachments/%d", 
 // AttachmentOf is the Attachment of a stored one: its url when its
 // content is stored, else why not.
 func AttachmentOf(a store.StoredAttachment) Attachment {
-	out := Attachment{ID: ID(a.ID), VikunjaID: vikunjaID(a.VikunjaID), FileName: a.FileName, ContentType: a.ContentType,
+	out := Attachment{ID: ID(a.ID), VikunjaID: vikunjaID(a.VikunjaID), UploadID: uploadID(a.UploadID), FileName: a.FileName, ContentType: a.ContentType,
 		Size: a.Size, CreatedAt: a.CreatedAt, Author: a.Author, Missing: optional(a.Missing)}
 	if a.Missing == "" {
 		u := AttachmentURL(a.ID)

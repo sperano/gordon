@@ -2,13 +2,14 @@
 	// The pods page: the agents' namespace's live pods, what each is for,
 	// and what they ask for and use, read every refreshMs while the tab is
 	// visible. A failed read keeps the last answer on screen under the error.
-	// The image puller's pods are left out of every figure and list unless
-	// the owner shows them (the choice kept in localStorage).
+	// The image puller's and the cluster triage watcher's pods are left out
+	// of every figure and list unless the owner shows them (each choice kept
+	// in localStorage).
 	import { onMount } from 'svelte';
 	import { formatTime } from '../run/lib/format';
 	import { age, APP_TITLE, taskHref } from './inbox';
 	import { poll } from './poll';
-	import { loadShowImagePuller, saveShowImagePuller, shownPods } from './podsfilter';
+	import { HIDDEN_APPS, loadShown, saveShow, shownPods, type HiddenApp } from './podsfilter';
 	import { localStore } from './theme';
 	import { formatCores, formatMemory, percent, podStats, PODS_REFRESH_MS, type Pods, type PodStats } from './pods';
 
@@ -18,7 +19,7 @@
 		/** The clock the pods' ages are read from, at each read. */
 		now: () => number;
 		refreshMs?: number;
-		/** Where the owner's choice to show the image puller is kept (localStorage). */
+		/** Where the owner's choices to show the hidden apps are kept (localStorage). */
 		store?: Storage;
 	}
 
@@ -26,18 +27,25 @@
 
 	// The store is read once: the app mounts a new page for each visit.
 	// svelte-ignore state_referenced_locally
-	let showPuller = $state(loadShowImagePuller(store));
+	let show = $state(loadShown(store));
 
 	let pods = $state<Pods | undefined>();
 	let error = $state<string | undefined>();
 	let readAt = $state(0);
 	let reading = false;
-	const shown = $derived(pods ? shownPods(pods.pods, showPuller) : []);
+	const shown = $derived(pods ? shownPods(pods.pods, show) : []);
 	const stats = $derived(pods ? podStats(shown) : undefined);
 
-	function toggleShowPuller(e: Event) {
-		showPuller = (e.currentTarget as HTMLInputElement).checked;
-		saveShowImagePuller(store, showPuller);
+	function toggleShow(app: HiddenApp, e: Event) {
+		const checked = (e.currentTarget as HTMLInputElement).checked;
+		const next = new Set(show);
+		if (checked) {
+			next.add(app.app);
+		} else {
+			next.delete(app.app);
+		}
+		show = next;
+		saveShow(store, app, checked);
 	}
 
 	async function refresh() {
@@ -97,7 +105,11 @@
 	{:else if pods && stats}
 		<section class="surface" aria-labelledby="stats-heading">
 			<h2 id="stats-heading">{stats.pods} {stats.pods === 1 ? 'pod' : 'pods'} in <code>{pods.namespace}</code></h2>
-			<label class="option"><input type="checkbox" checked={showPuller} onchange={toggleShowPuller} /> Show the image puller</label>
+			<div class="options">
+				{#each HIDDEN_APPS as app (app.app)}
+					<label class="option"><input type="checkbox" checked={show.has(app.app)} onchange={(e) => toggleShow(app, e)} /> {app.label}</label>
+				{/each}
+			</div>
 			{#if pods.truncated}
 				<p class="notice" role="note">The namespace holds more pods than one read lists: the figures are a lower bound.</p>
 			{/if}
@@ -172,10 +184,10 @@
 						{#each shown as p (p.name)}
 							{@const at = p.startedAt ?? p.createdAt}
 							<tr>
-								<th scope="row"><code>{p.name}</code></th>
+								<th scope="row" class="name">{p.name}</th>
 								<td>
 									{#if p.taskId}
-										<a href={taskHref({ id: p.taskId })}>{p.description}</a>
+										<a href={taskHref({ id: p.taskId })} title={p.detail ?? undefined}>{p.description}</a>
 									{:else}
 										{p.description}
 									{/if}
@@ -214,6 +226,11 @@
 	h2,
 	h3 {
 		margin: 0 0 var(--space-2);
+	}
+	.options {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-4);
 	}
 	.option {
 		display: inline-flex;
@@ -266,6 +283,10 @@
 		padding: var(--space-1) var(--space-2);
 		border-bottom: 1px solid var(--color-border);
 		vertical-align: top;
+	}
+	/* A pod's name reads like the other columns: a row header only for assistive technology. */
+	.name {
+		font-weight: normal;
 	}
 	.num {
 		text-align: right;

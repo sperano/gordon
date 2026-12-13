@@ -177,7 +177,12 @@
 			<p class="notice {notice.tone}" role={notice.role}>{notice.text}</p>
 		{/if}
 		{#if graph.agentSubtasks && graph.agentSubtasks.proposals.length > 0}
-			<ProposalsPanel subtasks={graph.agentSubtasks} {ondecide} busy={deciding || !decide} />
+			<ProposalsPanel
+				subtasks={graph.agentSubtasks}
+				{ondecide}
+				busy={deciding || !decide}
+				archived={graph.task.archived}
+			/>
 		{/if}
 		{#if graph.subtasks.length === 0}
 			<section class="surface"><p class="hint">No subtask: nothing to draw.</p></section>

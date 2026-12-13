@@ -335,6 +335,7 @@ labels, ntfy and auto-merge.
   row of, fonderie's build of that Task name (`builds.go`, through the
   web mode's relay), its warm ask Session's project
   (`kelos.dev/session`) or its app name.
+  A run's `Detail` names its task by title (`store.TaskTitles`).
   It also names the live pod of a task's runs (`RunPods`, `Run.pod`).
 - `internal/runstream`: The run events: each run's snapshot and updates,
   read in process from the `internal/podlog` hub, followed by the worker for
@@ -608,6 +609,19 @@ labels, ntfy and auto-merge.
   in an upsert of its own, outside the lock). The Task runner and
   the check run reads are interfaces ("Image build queue" in
   DEPLOYMENT.md).
+- `internal/buildrun`: Image builds as Kelos Tasks through the outbox:
+  the scheduler's Runner queues an attempt's `create-build-task` and
+  `delete-build-task` actions (keyed by build id and attempt), their
+  executors create the Task from the template while the build runs that
+  attempt and delete it once the build moved on, and the Observer reports
+  each Task's end, deadline or loss to the scheduler from the worker's
+  Task list ("Image build queue" in DEPLOYMENT.md).
+- `internal/buildtask`: The image build Task: the template
+  (`GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE`) and its checks, rendered with
+  the five request fields JSON-escaped; fonderie's Task names; the
+  `gordon.spe.quebec/image-build` and `-attempt` labels; the runner's
+  result JSON read back; and the admission check against the dispatch and
+  routing configurations' execution profile.
 - `internal/fonderie`: The web mode's client of fonderie, the image build
   queue: the snapshot (`GET /api/v1/queues`), the event stream (reconnected
   with backoff, a connection silent 45 s dropped), the cancel (fonderie's
@@ -757,7 +771,12 @@ labels, ntfy and auto-merge.
   and sent as the task's `attachments` once every one is stored. The task
   page's attachments card (`AttachmentsCard.svelte`, `attachments.ts`)
   attaches picked files to an existing task the same way, then
-  `attachUploads` copies them into it (none on an archived task). Settings
+  `attachUploads` copies them into it (none on an archived task).
+  An image pasted into a description (the form's, or the task page's
+  editor, which attaches it at once) is also named where it was pasted,
+  `![name](/api/uploads/<upload id>)` or `/api/attachments/<id>`, and a
+  Markdown description shows each image it names that the task holds
+  (`src/lib/descriptionimages.ts`, `Attachment.uploadId`). Settings
   (`src/lib/settings.ts`, `SettingsPage.svelte`): `/settings` and
   `/settings/{project}`, a project's defaults in a form
   (`SettingsForm.svelte`: each change saved as it is made (a pick or a tick
@@ -776,8 +795,10 @@ labels, ntfy and auto-merge.
   node, age, readiness, restarts, requests, limits and usage, under the
   namespace's totals, read every few seconds while the tab is visible.
   The image puller's pods are left out of every figure and list unless
-  "Show the image puller" is ticked (`src/lib/podsfilter.ts`, the choice
+  "Show the image pullers" is ticked (`src/lib/podsfilter.ts`, the choice
   kept in `localStorage`, `gordon.pods.showImagePuller`).
+  The cluster triage watcher's pods likewise, unless "Show the cluster
+  triage watcher" is ticked (`gordon.pods.showTriageWatcher`).
   `/builds` the
   builds page (`src/lib/BuildsPage.svelte`, linked from the navigation once
   `builds` answers something other than `OFF`, hidden before that and on a

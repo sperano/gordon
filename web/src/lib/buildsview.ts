@@ -79,11 +79,6 @@ export function shortSha(sha: string): string {
 	return sha.slice(0, SHORT_SHA_LENGTH);
 }
 
-/** The ref, then the branch when it says more. */
-export function refText(b: Pick<Build, 'ref' | 'branch'>): string {
-	return b.branch && b.branch !== b.ref ? `${b.ref} (${b.branch})` : b.ref;
-}
-
 /** `api · eric`: where the request came from and who made it. */
 export function requestText(b: Pick<Build, 'source' | 'requestedBy'>): string {
 	return [b.source, b.requestedBy].filter((p) => p !== '').join(FACT_SEP);

@@ -53,6 +53,9 @@ func TestCancelOfABuildRetriedDuringStopCancelsTheRetry(t *testing.T) {
 		if !slices.Equal(h.runner.Stopped, []string{first}) {
 			t.Fatalf("stopped = %v, want [%s]", h.runner.Stopped, first)
 		}
+		if want := []string{"p1/1"}; !slices.Equal(h.runner.StoppedAttempts(), want) {
+			t.Fatalf("stopped attempts = %v, want %v", h.runner.StoppedAttempts(), want)
+		}
 	})
 }
 
@@ -81,6 +84,9 @@ func TestCancelOfABuildRetriedAndRestartedDuringStopStopsTheRetry(t *testing.T) 
 		wantState(t, h.get(t, "p1"), store.BuildCancelled, buildqueue.ReasonCancelled)
 		if want := []string{first, second}; !slices.Equal(h.runner.Stopped, want) {
 			t.Fatalf("stopped = %v, want %v", h.runner.Stopped, want)
+		}
+		if want := []string{"p1/1", "p1/2"}; !slices.Equal(h.runner.StoppedAttempts(), want) {
+			t.Fatalf("stopped attempts = %v, want %v", h.runner.StoppedAttempts(), want)
 		}
 	})
 }
