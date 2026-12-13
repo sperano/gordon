@@ -62,25 +62,31 @@ func (t *Timer) Wrap(next http.Handler) http.Handler {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		route, stream := t.Classify(r)
+		rec := &recorder{ResponseWriter: w}
 		if stream {
+			// Deferred, so a panicking handler (net/http recovers it)
+			// still closes its stream.
 			t.StreamsOpen.WithLabelValues(route).Inc()
+			defer t.endStream(route, rec)
+			next.ServeHTTP(rec, r)
+			return
 		}
 		op := new(operation)
-		rec := &recorder{ResponseWriter: w}
 		start := now()
 		next.ServeHTTP(rec, r.WithContext(context.WithValue(r.Context(), operationKey{}, op)))
 		elapsed := now().Sub(start)
 		status := rec.code()
-		if stream {
-			t.StreamsOpen.WithLabelValues(route).Dec()
-			t.Streams.WithLabelValues(route, statusClass(status)).Inc()
-			return
-		}
 		t.Requests.WithLabelValues(route, method(r.Method), statusClass(status)).Observe(elapsed.Seconds())
 		if t.Slow > 0 && elapsed >= t.Slow {
 			t.logSlow(r, route, status, elapsed, op)
 		}
 	})
+}
+
+// endStream counts route's stream, answered as rec, as ended.
+func (t *Timer) endStream(route string, rec *recorder) {
+	t.StreamsOpen.WithLabelValues(route).Dec()
+	t.Streams.WithLabelValues(route, statusClass(rec.code())).Inc()
 }
 
 // logSlow logs a slow request: its route, method, status and duration,

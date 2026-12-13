@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"reflect"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
 	"github.com/sperano/gordon/internal/intake"
+	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
@@ -460,5 +462,21 @@ func TestAPIConfigCarriesTheUsageReader(t *testing.T) {
 	}
 	if c := apiConfig(config.Web{}, false, nil); c.Usage != nil || c.TokensEnabled {
 		t.Fatalf("apiConfig without a usage directory = %#v, want no reader and no tokens", c)
+	}
+}
+
+func TestRequestTimerTakesTheConfiguredThreshold(t *testing.T) {
+	const slow = 250 * time.Millisecond
+	m := metrics.New()
+	log := slog.New(slog.DiscardHandler)
+	tm := requestTimer(config.Web{SlowRequest: slow}, m, log)
+	if tm.Slow != slow || tm.Log != log {
+		t.Fatalf("requestTimer = Slow %v, Log %p, want %v and %p", tm.Slow, tm.Log, slow, log)
+	}
+	if tm.Requests != m.WebRequests || tm.Streams != m.WebStreams || tm.StreamsOpen != m.WebStreamsOpen {
+		t.Fatal("requestTimer does not record into the web metrics")
+	}
+	if route, stream := tm.Classify(httptest.NewRequest(http.MethodPost, "/api/graphql", nil)); route != webapi.RouteGraphQL || stream {
+		t.Fatalf("Classify(POST /api/graphql) = %q, %v, want %q, not a stream", route, stream, webapi.RouteGraphQL)
 	}
 }

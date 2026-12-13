@@ -97,6 +97,16 @@ func TestRequestWithoutOperationLogsNone(t *testing.T) {
 	}
 }
 
+func TestRequestAtTheThresholdIsLogged(t *testing.T) {
+	tm, buf := newTimer(tick, false)
+	do(tm.Wrap(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})), http.MethodGet)
+	want := `{"level":"WARN","msg":"slow web request","route":"graphql","method":"GET","status":200,` +
+		`"duration":1500000000}`
+	if got := strings.TrimSpace(buf.String()); got != want {
+		t.Errorf("log %s, want %s", got, want)
+	}
+}
+
 func TestFastRequestIsObservedNotLogged(t *testing.T) {
 	for _, slow := range []time.Duration{tick + time.Nanosecond, 0} {
 		tm, buf := newTimer(slow, false)
@@ -160,6 +170,28 @@ func TestStreamIsCountedNotObservedNorLogged(t *testing.T) {
 	}
 	if buf.Len() != 0 {
 		t.Errorf("log %s, want none", buf.String())
+	}
+}
+
+func TestPanickingStreamIsClosed(t *testing.T) {
+	tm, _ := newTimer(time.Second, true)
+	h := tm.Wrap(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		panic(http.ErrAbortHandler)
+	}))
+	func() {
+		defer func() {
+			if got := recover(); got != http.ErrAbortHandler {
+				t.Errorf("recovered %v, want the handler's panic", got)
+			}
+		}()
+		do(h, http.MethodPost)
+	}()
+	if got := testutil.ToFloat64(tm.StreamsOpen.WithLabelValues("graphql")); got != 0 {
+		t.Errorf("open streams after the panic = %v, want 0", got)
+	}
+	if got := testutil.ToFloat64(tm.Streams.WithLabelValues("graphql", "5xx")); got != 1 {
+		t.Errorf("streams ended = %v, want 1", got)
 	}
 }
 
