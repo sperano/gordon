@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/fonderieimport"
@@ -67,6 +68,34 @@ func TestImportFonderieWriteFailsOnAnInvalidBuildButADryRunDoesNot(t *testing.T)
 	if !errors.Is(err, ErrFonderieImportIncomplete) ||
 		err.Error() != "fonderie import incomplete: 1 conflicts or invalid builds" {
 		t.Fatalf("write: %v, want incomplete", err)
+	}
+}
+
+func TestImportFonderieWriteFailsOnAConflictButADryRunDoesNot(t *testing.T) {
+	furl := fonderietest.Database(t)
+	fonderietest.Insert(t, furl, "same-id", "succeeded", "2026-01-01T00:00:00Z")
+	s, gurl := storetest.Open(t)
+	ctx := context.Background()
+	mine := store.ImageBuild{ID: "same-id", Image: "agent", Environment: "prod", Kind: store.BuildManual, Ref: "dev",
+		State: store.BuildCancelled, RequestedBy: "eric", Source: store.BuildSourceAPI,
+		CreatedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	if err := s.ImageBuilds().Insert(ctx, mine); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := ImportFonderie(ctx, fonderieImport(gurl, furl, false), slog.New(slog.DiscardHandler), &out); err != nil {
+		t.Fatalf("dry run: %v", err)
+	}
+	out.Reset()
+	err := ImportFonderie(ctx, fonderieImport(gurl, furl, true), slog.New(slog.DiscardHandler), &out)
+	if !errors.Is(err, ErrFonderieImportIncomplete) ||
+		err.Error() != "fonderie import incomplete: 1 conflicts or invalid builds" {
+		t.Fatalf("write: %v, want incomplete", err)
+	}
+	want := "fonderie finished builds: 1; imported: 0; unchanged: 0; conflicts: 1; invalid: 0\n" +
+		"conflict same-id: Gordon's row differs in ref, state; left as it is\n"
+	if out.String() != want {
+		t.Fatalf("report %q, want %q", out.String(), want)
 	}
 }
 
