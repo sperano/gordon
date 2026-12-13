@@ -418,7 +418,7 @@
 		closeStream?.();
 		closeStream = openTaskStream(
 			id,
-			s.cursor(),
+			() => s.cursor(),
 			{
 				task: (task) => {
 					const before = s.task.status;
@@ -582,6 +582,11 @@
 			{/if}
 			{#if streamStatus === 'reconnecting'}
 				<p class="notice" role="status">Live updates interrupted: reconnecting…</p>
+			{:else if streamStatus === 'disconnected'}
+				<p class="notice" role="status">
+					Live updates disconnected: retrying…
+					<button type="button" onclick={() => page && connect(page)}>Reconnect now</button>
+				</p>
 			{:else if streamStatus === 'closed'}
 				<p class="notice" role="status">
 					Live updates stopped.

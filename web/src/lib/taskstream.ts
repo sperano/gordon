@@ -3,8 +3,9 @@
 // come. The browser's EventSource reconnects by itself with the last
 // cursor it received; an interruption is reported only once the retries
 // have not reopened it for RECONNECT_NOTICE_DELAY_MS, so a blip or a
-// deploy goes unnoticed. A stream the server refuses or ends for good is
-// reported closed, and the page may open another from its own cursor.
+// deploy goes unnoticed. A stream the browser gives up on (the server or
+// the gateway refused it) is reported disconnected and opened again from
+// the page's cursor after a backoff; only a task gone closes it for good.
 import type { RunStreamData } from '../run/lib/stored';
 import type { Entry, TaskSummary } from './thread';
 
@@ -25,7 +26,13 @@ export interface RunEventMessage {
 	event: unknown;
 }
 
-export type StreamStatus = 'connecting' | 'open' | 'reconnecting' | 'closed';
+/**
+ * Where the stream stands: reconnecting while the browser's own retries
+ * have not reopened it for RECONNECT_NOTICE_DELAY_MS, disconnected once
+ * the browser gave it up (another is opened after a backoff), closed for
+ * good (the task is gone).
+ */
+export type StreamStatus = 'connecting' | 'open' | 'reconnecting' | 'disconnected' | 'closed';
 
 export interface StreamHandlers {
 	task: (task: TaskSummary) => void;
@@ -77,17 +84,34 @@ export function cursorOf(lastEntry: number, runs: ReadonlyMap<string, number>): 
 	return [String(lastEntry), ...parts.map(([uid, pos]) => `${uid}:${pos}`)].join(',');
 }
 
-/** Opens task id's stream from cursor and calls handlers until the returned close. */
+/**
+ * The first wait before the page opens a new stream once the browser gave
+ * one up (the server's own retry); it doubles up to RETRY_MAX_MS, and is
+ * back to RETRY_MIN_MS once a stream opens.
+ */
+export const RETRY_MIN_MS = 3_000;
+export const RETRY_MAX_MS = 30_000;
+
+/**
+ * Opens task id's stream from cursor() and calls handlers until the
+ * returned close. A stream the browser gives up on (a refusal such as a
+ * 503 when the server's stream slots are full, or a gateway's error page)
+ * is reported disconnected, and another is opened from cursor() after a
+ * backoff, until one opens: the page is never left neither updating nor
+ * saying so.
+ */
 export function openTaskStream(
 	id: string,
-	cursor: string,
+	cursor: () => string,
 	handlers: StreamHandlers,
 	open: OpenSource = (url) => new EventSource(url)
 ): () => void {
-	const source = open(streamURL(id, cursor));
+	let source: EventSourceLike | undefined;
 	let closed = false;
 	let plannedReconnect = false;
+	let wait = RETRY_MIN_MS;
 	let notice: ReturnType<typeof setTimeout> | undefined;
+	let retry: ReturnType<typeof setTimeout> | undefined;
 	const cancelNotice = () => {
 		clearTimeout(notice);
 		notice = undefined;
@@ -95,22 +119,19 @@ export function openTaskStream(
 	const close = () => {
 		closed = true;
 		cancelNotice();
-		source.close();
+		clearTimeout(retry);
+		source?.close();
 	};
-	handlers.status('connecting');
-	source.onopen = () => {
-		plannedReconnect = false;
+	const giveUp = (s: EventSourceLike) => {
 		cancelNotice();
-		handlers.status('open');
+		s.close();
+		const delay = wait;
+		wait = Math.min(wait * 2, RETRY_MAX_MS);
+		handlers.status('disconnected');
+		retry = setTimeout(connect, delay);
 	};
-	source.onerror = () => {
-		if (closed) {
-			return;
-		}
-		if (source.readyState === CLOSED) {
-			cancelNotice();
-			handlers.status('closed');
-		} else if (plannedReconnect) {
+	const interrupted = () => {
+		if (plannedReconnect) {
 			plannedReconnect = false;
 		} else if (notice === undefined) {
 			notice = setTimeout(() => {
@@ -119,28 +140,59 @@ export function openTaskStream(
 			}, RECONNECT_NOTICE_DELAY_MS);
 		}
 	};
-	const listen = <T>(name: string, handle: (data: T) => void) => {
-		source.addEventListener(name, (e) => {
-			let data: T;
-			try {
-				data = JSON.parse(e.data) as T;
-			} catch {
+	function connect() {
+		retry = undefined;
+		plannedReconnect = false;
+		if (source === undefined) {
+			// A retry stays disconnected until its stream opens.
+			handlers.status('connecting');
+		}
+		const s = open(streamURL(id, cursor()));
+		source = s;
+		const live = () => !closed && s === source;
+		s.onopen = () => {
+			if (!live()) {
 				return;
 			}
-			if (!closed) {
-				handle(data);
+			plannedReconnect = false;
+			wait = RETRY_MIN_MS;
+			cancelNotice();
+			handlers.status('open');
+		};
+		s.onerror = () => {
+			if (!live()) {
+				return;
 			}
+			if (s.readyState === CLOSED) {
+				giveUp(s);
+			} else {
+				interrupted();
+			}
+		};
+		const listen = <T>(name: string, handle: (data: T) => void) => {
+			s.addEventListener(name, (e) => {
+				let data: T;
+				try {
+					data = JSON.parse(e.data) as T;
+				} catch {
+					return;
+				}
+				if (live()) {
+					handle(data);
+				}
+			});
+		};
+		listen<TaskSummary>(STREAM_EVENTS.task, handlers.task);
+		listen<Entry>(STREAM_EVENTS.entry, handlers.entry);
+		listen<RunStreamData>(STREAM_EVENTS.run, handlers.run);
+		listen<RunEventMessage>(STREAM_EVENTS.runEvent, handlers.runEvent);
+		listen<unknown>(STREAM_EVENTS.reconnect, () => (plannedReconnect = true));
+		listen<unknown>(STREAM_EVENTS.gone, () => {
+			close();
+			handlers.gone();
+			handlers.status('closed');
 		});
-	};
-	listen<TaskSummary>(STREAM_EVENTS.task, handlers.task);
-	listen<Entry>(STREAM_EVENTS.entry, handlers.entry);
-	listen<RunStreamData>(STREAM_EVENTS.run, handlers.run);
-	listen<RunEventMessage>(STREAM_EVENTS.runEvent, handlers.runEvent);
-	listen<unknown>(STREAM_EVENTS.reconnect, () => (plannedReconnect = true));
-	listen<unknown>(STREAM_EVENTS.gone, () => {
-		close();
-		handlers.gone();
-		handlers.status('closed');
-	});
+	}
+	connect();
 	return close;
 }

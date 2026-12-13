@@ -89,11 +89,10 @@ func (a *API) taskEvents(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, msg)
 		return
 	}
-	if !acquire(a.streamSlots) {
-		writeError(w, http.StatusServiceUnavailable, ErrBusy)
+	if !a.acquireStream(w, RouteTaskEvents) {
 		return
 	}
-	defer func() { <-a.streamSlots }()
+	defer a.releaseStream()
 	s := &stream{api: a, w: w, rc: http.NewResponseController(w), id: id, after: at.entry, runs: at.runs}
 	task, err := s.readTask(r.Context())
 	switch {

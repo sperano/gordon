@@ -100,7 +100,11 @@ type Config struct {
 	Pods graph.PodReader
 	// Now is the failure limiter's clock (time.Now when nil).
 	Now func() time.Time
-	Log *slog.Logger
+	// StreamRefused is told the route (RouteTaskEvents,
+	// RouteGraphQLStream) of each event stream refused for want of a
+	// free stream slot; nil tells nobody.
+	StreamRefused func(route string)
+	Log           *slog.Logger
 }
 
 // API serves the web app's API.

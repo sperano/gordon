@@ -5,6 +5,8 @@ import {
 	cursorOf,
 	openTaskStream,
 	RECONNECT_NOTICE_DELAY_MS,
+	RETRY_MAX_MS,
+	RETRY_MIN_MS,
 	streamURL,
 	type StreamHandlers
 } from './taskstream';
@@ -24,9 +26,25 @@ function recorder() {
 
 function opened(cursor = '') {
 	const { calls, handlers } = recorder();
-	let source!: FakeSource;
-	const close = openTaskStream('7', cursor, handlers, (url) => (source = new FakeSource(url)));
-	return { calls, source, close };
+	const sources: FakeSource[] = [];
+	const at = { cursor };
+	const close = openTaskStream(
+		'7',
+		() => at.cursor,
+		handlers,
+		(url) => {
+			const s = new FakeSource(url);
+			sources.push(s);
+			return s;
+		}
+	);
+	return { calls, source: sources[0], sources, at, close };
+}
+
+/** Has the browser give source up, as it does on a refusal. */
+function giveUp(source: FakeSource) {
+	source.readyState = CLOSED;
+	source.onerror?.(new Event('error'));
 }
 
 describe('streamURL', () => {
@@ -81,17 +99,16 @@ describe('openTaskStream', () => {
 			vi.useRealTimers();
 		});
 
-		it('reports a retry that has not reopened once the delay passes, then a stream given up on as closed', () => {
+		it('reports a retry that has not reopened once the delay passes, then a stream given up on as disconnected', () => {
 			const { calls, source } = opened();
 			source.onerror?.(new Event('error'));
 			vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS - 1);
 			expect(calls.slice(1)).toEqual([]);
 			vi.advanceTimersByTime(1);
-			source.readyState = CLOSED;
-			source.onerror?.(new Event('error'));
+			giveUp(source);
 			expect(calls.slice(1)).toEqual([
 				['status', 'reconnecting'],
-				['status', 'closed']
+				['status', 'disconnected']
 			]);
 		});
 
@@ -118,13 +135,12 @@ describe('openTaskStream', () => {
 			expect(calls.slice(1)).toEqual([['status', 'reconnecting']]);
 		});
 
-		it('reports a stream given up on as closed at once, without a later reconnecting', () => {
+		it('reports a stream given up on as disconnected at once, without a later reconnecting', () => {
 			const { calls, source } = opened();
 			source.onerror?.(new Event('error'));
-			source.readyState = CLOSED;
-			source.onerror?.(new Event('error'));
+			giveUp(source);
 			vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS);
-			expect(calls.slice(1)).toEqual([['status', 'closed']]);
+			expect(calls.slice(1)).toEqual([['status', 'disconnected']]);
 		});
 
 		it('reports nothing once the page closes the stream during a retry', () => {
@@ -151,12 +167,11 @@ describe('openTaskStream', () => {
 			]);
 		});
 
-		it('reports a planned reconnect that the browser cannot retry as closed', () => {
+		it('reports a planned reconnect that the browser cannot retry as disconnected', () => {
 			const { calls, source } = opened();
 			source.emit('reconnect', {});
-			source.readyState = CLOSED;
-			source.onerror?.(new Event('error'));
-			expect(calls.slice(1)).toEqual([['status', 'closed']]);
+			giveUp(source);
+			expect(calls.slice(1)).toEqual([['status', 'disconnected']]);
 		});
 
 		it('reports a later interruption after a planned reconnect succeeds', () => {
@@ -172,6 +187,97 @@ describe('openTaskStream', () => {
 				['status', 'open'],
 				['status', 'reconnecting']
 			]);
+		});
+	});
+
+	describe('a stream given up on', () => {
+		beforeEach(() => {
+			vi.useFakeTimers();
+		});
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		it('is closed and opened again from the current cursor after RETRY_MIN_MS, disconnected until it opens', () => {
+			const { calls, source, sources, at } = opened('5');
+			giveUp(source);
+			expect(source.closed).toBe(true);
+			at.cursor = '9,ab:2';
+			vi.advanceTimersByTime(RETRY_MIN_MS - 1);
+			expect(sources).toHaveLength(1);
+			vi.advanceTimersByTime(1);
+			expect(sources.map((s) => s.url)).toEqual(['/api/tasks/7/events?after=5', '/api/tasks/7/events?after=9%2Cab%3A2']);
+			sources[1].onopen?.(new Event('open'));
+			sources[1].emit('entry', '{"id":"10"}');
+			expect(calls).toEqual([
+				['status', 'connecting'],
+				['status', 'disconnected'],
+				['status', 'open'],
+				['entry', { id: '10' }]
+			]);
+		});
+
+		it('is retried after a wait that doubles up to RETRY_MAX_MS while every retry is refused', () => {
+			const { sources } = opened();
+			const waits: number[] = [];
+			for (let i = 0; i < 6; i++) {
+				giveUp(sources[sources.length - 1]);
+				const before = sources.length;
+				let waited = 0;
+				while (sources.length === before) {
+					vi.advanceTimersByTime(RETRY_MIN_MS);
+					waited += RETRY_MIN_MS;
+				}
+				waits.push(waited);
+			}
+			expect(waits).toEqual([RETRY_MIN_MS, 2 * RETRY_MIN_MS, 4 * RETRY_MIN_MS, 8 * RETRY_MIN_MS, RETRY_MAX_MS, RETRY_MAX_MS]);
+		});
+
+		it('waits RETRY_MIN_MS again once a retry opened', () => {
+			const { sources } = opened();
+			giveUp(sources[0]);
+			vi.advanceTimersByTime(RETRY_MIN_MS);
+			giveUp(sources[1]);
+			vi.advanceTimersByTime(2 * RETRY_MIN_MS);
+			sources[2].onopen?.(new Event('open'));
+			giveUp(sources[2]);
+			vi.advanceTimersByTime(RETRY_MIN_MS);
+			expect(sources).toHaveLength(4);
+		});
+
+		it('ignores what the stream it gave up on sends later', () => {
+			const { calls, source, sources } = opened();
+			giveUp(source);
+			vi.advanceTimersByTime(RETRY_MIN_MS);
+			source.emit('entry', '{"id":"9"}');
+			source.onopen?.(new Event('open'));
+			source.onerror?.(new Event('error'));
+			vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS);
+			expect(sources).toHaveLength(2);
+			expect(calls).toEqual([
+				['status', 'connecting'],
+				['status', 'disconnected']
+			]);
+		});
+
+		it('is not opened again once the page closes the stream', () => {
+			const { calls, sources, close } = opened();
+			giveUp(sources[0]);
+			close();
+			vi.advanceTimersByTime(RETRY_MAX_MS);
+			expect(sources).toHaveLength(1);
+			expect(calls).toEqual([
+				['status', 'connecting'],
+				['status', 'disconnected']
+			]);
+		});
+
+		it('closes the retried stream when the page closes it', () => {
+			const { sources, close } = opened();
+			giveUp(sources[0]);
+			vi.advanceTimersByTime(RETRY_MIN_MS);
+			close();
+			expect(sources[1].closed).toBe(true);
 		});
 	});
 

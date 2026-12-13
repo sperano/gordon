@@ -24,11 +24,10 @@ func wantsStream(r *http.Request) bool {
 // token that opened it no longer holds (checked every PollInterval),
 // and then ends with gqlgen's `event: complete`.
 func (a *API) subscribe(w http.ResponseWriter, r *http.Request) {
-	if !acquire(a.streamSlots) {
-		writeError(w, http.StatusServiceUnavailable, ErrBusy)
+	if !a.acquireStream(w, RouteGraphQLStream) {
 		return
 	}
-	defer func() { <-a.streamSlots }()
+	defer a.releaseStream()
 	ctx, cancel := context.WithCancel(r.Context())
 	guarded := make(chan struct{})
 	go func() {

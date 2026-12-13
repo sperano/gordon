@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DescriptionsApi } from './description';
 import TaskPage from './TaskPage.svelte';
-import { CLOSED, RECONNECT_NOTICE_DELAY_MS } from './taskstream';
+import { CLOSED, RECONNECT_NOTICE_DELAY_MS, RETRY_MIN_MS } from './taskstream';
 import { FakeSource } from './taskstream.fake';
 import type { RunEventPage, Thread, ThreadSide } from './thread';
 import { entry, related, runMessage, stream, thread } from './thread.fixture';
@@ -330,17 +330,33 @@ describe('TaskPage', () => {
 		expect(subtasks.queryByRole('link')).toBeNull();
 	});
 
-	it('offers to reconnect a stream that stopped, from where the page stands', async () => {
+	it('says a stream given up on is disconnected and opens another from where the page stands', async () => {
+		const { sources, last } = setup({ thread: thread({ entries: [entry(4)] }) });
+		await settle();
+		vi.useFakeTimers();
+		const first = last();
+		await act(() => first.emit('entry', entry(5)));
+		first.readyState = CLOSED;
+		await act(() => first.onerror?.(new Event('error')));
+		expect(first.closed).toBe(true);
+		expect(screen.getByRole('status').textContent).toMatch('Live updates disconnected: retrying…');
+		await act(() => vi.advanceTimersByTime(RETRY_MIN_MS));
+		expect(sources).toHaveLength(2);
+		expect(last().url).toBe('/api/tasks/1/events?after=5');
+		expect(screen.getByRole('status').textContent).toMatch('Live updates disconnected: retrying…');
+		await act(() => last().onopen?.(new Event('open')));
+		expect(screen.queryByRole('status')).toBeNull();
+	});
+
+	it('offers to reconnect a disconnected stream at once, from where the page stands', async () => {
 		const { sources, last } = setup({ thread: thread({ entries: [entry(4)] }) });
 		await settle();
 		const first = last();
 		first.readyState = CLOSED;
 		await act(() => first.onerror?.(new Event('error')));
 		await act(() => first.emit('entry', entry(5)));
-		expect(screen.getByRole('status').textContent).toMatch('Live updates stopped.');
-		await fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Reconnect now' }));
 		expect(sources).toHaveLength(2);
-		expect(first.closed).toBe(true);
 		expect(last().url).toBe('/api/tasks/1/events?after=5');
 	});
 

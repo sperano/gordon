@@ -9,5 +9,7 @@ func (m *Metrics) web() {
 	m.WebStreams = counter("web_streams_total", "Web mode event streams that ended, by route and status class.",
 		"route", "status")
 	m.WebStreamsOpen = gauge("web_streams_open", "Web mode event streams open, by route.", "route")
-	m.Registry.MustRegister(m.WebRequests, m.WebStreams, m.WebStreamsOpen)
+	m.WebStreamsRefused = counter("web_streams_refused_total",
+		"Web mode event streams refused because every stream slot was taken, by route.", "route")
+	m.Registry.MustRegister(m.WebRequests, m.WebStreams, m.WebStreamsOpen, m.WebStreamsRefused)
 }
