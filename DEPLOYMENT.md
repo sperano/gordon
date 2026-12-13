@@ -2085,7 +2085,8 @@ the page asks (no cache, no watch; the page reads again every 10 s).
   variant; a run Gordon has no row of is, when fonderie's relay (see
   "Builds") lists a build of that Task name, the image build: "image
   build of gordon for production, main at 70778fd (push)", the
-  environment, ref, branch, commit and source each left out when unset;
+  environment, ref, branch, commit and source each left out when unset,
+  the branch also beside a ref equal to it;
   otherwise named "run <name>"); a warm
   ask Session's (label `kelos.dev/session`) by the routing project
   naming it (`SESSION`, "gordon ask chat bot with <variant>"); any

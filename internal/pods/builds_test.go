@@ -51,8 +51,9 @@ func TestDescribeBuild(t *testing.T) {
 			"image build of example for production, main at 0a1b2c3 (push)"},
 		"branch other than ref": {fonderie.Build{Image: "example", Ref: "v1.2.0", Branch: "release", SHA: "0a1b2c3", Source: "api"},
 			"image build of example, v1.2.0 (release) at 0a1b2c3 (api)"},
-		"short commit": {fonderie.Build{Image: "example", SHA: "0a1b"}, "image build of example at 0a1b"},
-		"image alone":  {fonderie.Build{Image: "example"}, "image build of example"},
+		"branch without ref": {fonderie.Build{Image: "example", Branch: "release"}, "image build of example, release"},
+		"short commit":       {fonderie.Build{Image: "example", SHA: "0a1b"}, "image build of example at 0a1b"},
+		"image alone":        {fonderie.Build{Image: "example"}, "image build of example"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			want := Description{Kind: KindRun, Text: c.want}

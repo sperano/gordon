@@ -49,13 +49,18 @@ func buildsByTask(ctx context.Context, b Builds) map[string]fonderie.Build {
 }
 
 // describeBuild describes the pod of image build b: its image and
-// environment, the ref and commit it builds, and what requested it.
+// environment, the ref (or, without one, the branch) and commit it
+// builds, and what requested it; a branch beside a ref shows only when
+// it differs from it.
 func describeBuild(b fonderie.Build) Description {
 	text := "image build of " + b.Image
 	if b.Environment != "" {
 		text += " for " + b.Environment
 	}
-	if b.Ref != "" {
+	switch {
+	case b.Ref == "" && b.Branch != "":
+		text += ", " + b.Branch
+	case b.Ref != "":
 		text += ", " + b.Ref
 		if b.Branch != "" && b.Branch != b.Ref {
 			text += " (" + b.Branch + ")"
