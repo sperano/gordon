@@ -1540,6 +1540,8 @@ behaviour.
   `gordon_web_streams_total{route,status}` and `gordon_web_streams_open{route}` (`web` only: the event
   streams, `task_events` and `graphql_stream` (a GraphQL operation POSTed for server-sent events), ended and open;
   long by design, so counted apart from the histogram; a refused stream ends at once with its `4xx` or `5xx`),
+  `gordon_web_streams_refused_total{route}` (`web` only: the event streams, `task_events` and `graphql_stream`,
+  refused 503 `busy` because all 16 stream slots were taken),
   plus the Go and process collectors. `gordon_action_attempts_total`'s
   `kind` includes `assign`, `sync-label`, `cancel-run`, `retract-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `close-pull-request`, `create-push-task` and `create-major-task`.
 
@@ -2128,6 +2130,8 @@ server do not change.
   404 an unknown task, 405 a method other than `GET`, 503 when the first
   read fails or 16 streams are already open. The mode's shutdown ends
   open streams (the browser reconnects to another pod).
+  A stream whose client or gateway closes the connection gives its slot
+  back at once, not at its next write.
 - **GraphQL streams**: `POST /api/graphql` with `Accept:
   text/event-stream` (gqlgen's SSE transport; a browser's `EventSource`
   cannot POST, so the page reads it with `fetch`) runs the operation as

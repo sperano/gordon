@@ -122,10 +122,12 @@ type Metrics struct {
 	AsksStalled prometheus.Counter
 	// WebRequests, WebStreams and WebStreamsOpen are the web mode's
 	// requests (webtiming.Timer): the short ones' durations, the event
-	// streams ended and open.
-	WebRequests    *prometheus.HistogramVec
-	WebStreams     *prometheus.CounterVec
-	WebStreamsOpen *prometheus.GaugeVec
+	// streams ended and open; WebStreamsRefused counts the streams
+	// refused for want of a stream slot (webapi.Config.StreamRefused).
+	WebRequests       *prometheus.HistogramVec
+	WebStreams        *prometheus.CounterVec
+	WebStreamsOpen    *prometheus.GaugeVec
+	WebStreamsRefused *prometheus.CounterVec
 }
 
 // RunGone is the RunsEnded phase of a run whose Task was gone before

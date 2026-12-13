@@ -686,7 +686,11 @@ labels, ntfy and auto-merge.
   review, read again every 30 s while the tab is visible and when it is
   shown, the count in the tab title); `/tasks/{id}` the task thread page
   (`src/lib/TaskPage.svelte`: the `task` query, then the task's event
-  stream; the header with the typed fields, pull requests, the image builds
+  stream (`src/lib/taskstream.ts`: a stream the browser gives up on, such
+  as one refused 503 while the stream slots are full, is shown
+  disconnected and opened again from the page's cursor, after 3 s
+  doubling up to 30 s, until one opens);
+  the header with the typed fields, pull requests, the image builds
   their merges started (each linked to the builds page at
   `/builds#build-<id>`, which marks that build, opens its recent list and
   shows its output) and who has the ball, the transcript with each run's

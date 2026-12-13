@@ -101,6 +101,7 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, 
 	relay := buildsRelay(cfg, s, log)
 	podsWithBuilds(pr, relay)
 	ac := apiConfig(cfg, tokensOn, log)
+	ac.StreamRefused = streamRefused(m)
 	ac.Fonderie = fonderieOf(relay)
 	ac.Pods = pr
 	api := webAPI(s, ac, public, tokens)
@@ -132,6 +133,11 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, 
 func requestTimer(cfg config.Web, m *metrics.Metrics, log *slog.Logger) *webtiming.Timer {
 	return &webtiming.Timer{Requests: m.WebRequests, Streams: m.WebStreams, StreamsOpen: m.WebStreamsOpen,
 		Slow: cfg.SlowRequest, Log: log, Classify: webapi.Route}
+}
+
+// streamRefused counts a refused event stream of route in m.
+func streamRefused(m *metrics.Metrics) func(route string) {
+	return func(route string) { m.WebStreamsRefused.WithLabelValues(route).Inc() }
 }
 
 // buildsRelay is the relay of fonderie's build queues the API serves:

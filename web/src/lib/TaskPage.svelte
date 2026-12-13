@@ -72,7 +72,7 @@
 	} from './relations';
 	import type { Decision, DecisionReceipt } from './subtasks';
 	import { Outbox, pollStored, STORED_OUTCOME_POLL_MS } from './outbox.svelte';
-	import { openTaskStream, type OpenSource, type StreamStatus } from './taskstream';
+	import { openTaskStream, type OpenSource, type ProbeStream, type StreamStatus } from './taskstream';
 	import {
 		awaitingPod,
 		liveRuns,
@@ -94,6 +94,8 @@
 		loadEvents: (uid: string, after: number) => Promise<RunEventPage>;
 		/** Opens the task's event stream (an EventSource by default). */
 		openSource?: OpenSource;
+		/** Asks a refused stream's status (a GET by default). */
+		probeStream?: ProbeStream;
 		/** Delays the rendering of streamed run events (tests render at once). */
 		defer?: Defer;
 		/** Sends the reply box's messages and the commands; without it the page only reads. */
@@ -136,6 +138,7 @@
 		loadSide,
 		loadEvents,
 		openSource,
+		probeStream,
 		defer,
 		commands,
 		newKey = () => crypto.randomUUID(),
@@ -418,7 +421,7 @@
 		closeStream?.();
 		closeStream = openTaskStream(
 			id,
-			s.cursor(),
+			() => s.cursor(),
 			{
 				task: (task) => {
 					const before = s.task.status;
@@ -437,7 +440,8 @@
 				gone: () => (missing = true),
 				status: (status) => (streamStatus = status)
 			},
-			openSource
+			openSource,
+			probeStream
 		);
 	}
 
@@ -588,6 +592,11 @@
 			{/if}
 			{#if streamStatus === 'reconnecting'}
 				<p class="notice" role="status">Live updates interrupted: reconnecting…</p>
+			{:else if streamStatus === 'disconnected'}
+				<p class="notice" role="status">
+					Live updates disconnected: retrying…
+					<button type="button" onclick={() => page && connect(page)}>Reconnect now</button>
+				</p>
 			{:else if streamStatus === 'closed'}
 				<p class="notice" role="status">
 					Live updates stopped.
