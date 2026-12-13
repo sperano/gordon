@@ -50,8 +50,10 @@ function history(): Thread {
 }
 
 it('draws the timeline and lists every event and run by time, with the tabs', async () => {
-	render(HistoryPage, { id: '1', load: loader(history()), now: () => NOW });
+	const onproject = vi.fn();
+	render(HistoryPage, { id: '1', load: loader(history()), now: () => NOW, onproject });
 	await settle();
+	expect(onproject).toHaveBeenCalledWith('gordon');
 	const tabs = screen.getByRole('navigation', { name: 'Task views' });
 	expect(within(tabs).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([
 		['Thread', '/tasks/1', null],

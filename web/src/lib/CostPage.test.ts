@@ -25,6 +25,7 @@ function data(over: Partial<CostPageData['cost']> = {}): CostPageData {
 	return {
 		id: '1',
 		vikunjaId: 1001,
+		project: 'gordon',
 		title: 'Add retry',
 		status: 'REVIEW',
 		cost: {
@@ -91,8 +92,10 @@ afterEach(() => {
 });
 
 it('shows the total, each run with its notes, the attempts of a run with several, and the tabs', async () => {
-	render(CostPage, { now: () => NOW, id: '1', load: loader(data()) });
+	const onproject = vi.fn();
+	render(CostPage, { now: () => NOW, id: '1', load: loader(data()), onproject });
 	await settle();
+	expect(onproject).toHaveBeenCalledWith('gordon');
 	expect(screen.getByRole('link', { name: 'Cost' }).getAttribute('aria-current')).toBe('page');
 	expect(screen.getByText(/for 2 runs/).textContent?.replace(/\s+/g, ' ')).toBe('at least $0.41 for 2 runs');
 	const table = screen.getByRole('table');

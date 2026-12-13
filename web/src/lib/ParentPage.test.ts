@@ -69,8 +69,8 @@ async function settle() {
 	await act(() => vi.advanceTimersByTimeAsync(0));
 }
 
-function renderPage(load = loader(GRAPH)) {
-	const r = render(ParentPage, { id: '10', load, now: () => NOW, refreshMs: REFRESH });
+function renderPage(load = loader(GRAPH), onproject?: (project: string) => void) {
+	const r = render(ParentPage, { id: '10', load, now: () => NOW, refreshMs: REFRESH, onproject });
 	return { load, ...r };
 }
 
@@ -85,8 +85,10 @@ function childCard(title: string) {
 
 describe('ParentPage', () => {
 	it('heads the page with the parent, its counts and a link to its thread', async () => {
-		renderPage();
+		const onproject = vi.fn();
+		renderPage(loader(GRAPH), onproject);
 		await settle();
+		expect(onproject).toHaveBeenCalledWith('courge');
 		const head = screen.getByRole('heading', { level: 2 });
 		expect(head.textContent).toBe('#110 Ingest reliability');
 		const facts = head.nextElementSibling!;

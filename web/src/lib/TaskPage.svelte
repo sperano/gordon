@@ -113,6 +113,8 @@
 		now?: () => number;
 		/** How often the ages are read again. */
 		clockMs?: number;
+		/** Reports the loaded task's project to the shell. */
+		onproject?: (project: string) => void;
 	}
 
 	let {
@@ -134,7 +136,8 @@
 		relationPollMs = RELATION_POLL_MS,
 		outcomePollMs = STORED_OUTCOME_POLL_MS,
 		now = Date.now,
-		clockMs = CLOCK_MS
+		clockMs = CLOCK_MS,
+		onproject
 	}: Props = $props();
 
 	/** The outbox slot of the reply box's messages; a command's is its name. */
@@ -460,6 +463,7 @@
 				}
 				const s = new ThreadState(thread, defer);
 				page = s;
+				onproject?.(thread.task.project);
 				connect(s);
 			})
 			.catch((e: unknown) => {

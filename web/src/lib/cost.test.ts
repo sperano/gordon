@@ -43,7 +43,7 @@ it('reads the cost query, null for no such task', async () => {
 	expect(bodies.map((b) => b.variables)).toEqual([{ id: '7' }, { id: '8' }]);
 	// Every field the cost page reads, written out here rather than taken from COST_QUERY.
 	const tokens = 'tokens { input output cacheRead cacheWrite reasoning }';
-	const want = `query TaskCost($id: ID!) { task(id: $id) { id vikunjaId title status cost {
+	const want = `query TaskCost($id: ID!) { task(id: $id) { id vikunjaId project title status cost {
 		status costUSD omittedRuns ${tokens}
 		runs { taskUid runName runner final status costUSD notes createdAt ${tokens}
 			attempts { id status costUSD source ${tokens} } } } } }`;

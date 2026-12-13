@@ -8,7 +8,7 @@ const TOKENS = 'tokens { input output cacheRead cacheWrite reasoning }';
 
 export const COST_QUERY = `query TaskCost($id: ID!) {
   task(id: $id) {
-    id vikunjaId title status
+    id vikunjaId project title status
     cost {
       status costUSD omittedRuns ${TOKENS}
       runs {
@@ -61,6 +61,7 @@ export interface TaskCost {
 export interface CostPageData {
 	id: string;
 	vikunjaId: number | null;
+	project: string;
 	title: string;
 	status: TaskStatus;
 	cost: TaskCost;

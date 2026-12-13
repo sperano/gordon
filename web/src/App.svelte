@@ -14,6 +14,7 @@
 	import PaletteSelect from './lib/PaletteSelect.svelte';
 	import ParentPage from './lib/ParentPage.svelte';
 	import PodsPage from './lib/PodsPage.svelte';
+	import ProjectMasthead from './lib/ProjectMasthead.svelte';
 	import SearchPage from './lib/SearchPage.svelte';
 	import SettingsPage from './lib/SettingsPage.svelte';
 	import SidebarProjects from './lib/SidebarProjects.svelte';
@@ -43,6 +44,7 @@
 	import { routeOf } from './lib/route';
 	import { queryOf, searchTasks, SEARCH_PATH } from './lib/search';
 	import { priorityApi } from './lib/priority';
+	import { projectRailColor } from './lib/projectchrome';
 	import { snoozeApi } from './lib/snooze';
 	import { settingsApi, settingsHref } from './lib/settings';
 	import { boardProject, loadProjects as readProjects } from './lib/sidebar';
@@ -158,9 +160,9 @@
 	} as const;
 	const heading = $derived(
 		route.page === 'board' || route.page === 'list'
-			? `${route.project ?? 'All projects'} / ${headings[route.page]}`
-			: route.page === 'settings' && route.project !== null
-				? `${route.project} / Settings`
+			? route.project === null
+				? `All projects / ${headings[route.page]}`
+				: headings[route.page]
 				: route.page === 'task'
 					? `${headings.task} ${route.id}`
 					: headings[route.page]
@@ -200,6 +202,20 @@
 	let chatting = $state(false);
 	/** Project colors saved since the sidebar made its one page-load read. */
 	let projectColors = $state<ReadonlyMap<string, string>>(new Map());
+	/** The sidebar's one page-load project read, shared with the masthead. */
+	let projectEntries = $state<import('./lib/board').ProjectEntry[]>([]);
+	/** A task-family or settings page reports its project after its own read. */
+	let loadedProject = $state<string | null>(null);
+	const routeProject = $derived(
+		route.page === 'board' || route.page === 'list' || route.page === 'settings' ? route.project : null
+	);
+	const currentProject = $derived(routeProject ?? loadedProject);
+	const currentProjectColor = $derived(
+		currentProject
+			? (projectColors.get(currentProject) ?? projectEntries.find((project) => project.name === currentProject)?.color ?? '')
+			: ''
+	);
+	const railColor = $derived(projectRailColor(currentProjectColor));
 	/** The board or list on screen, told of each task stored so it reads until the task shows. */
 	let boardPage = $state<{ created: (project: string) => void } | undefined>();
 	function openChat() {
@@ -324,15 +340,20 @@
 				</button>
 			</li>
 		</ul>
-		<SidebarProjects load={loadProjects} current={boardProject(route)} colors={projectColors} />
+		<SidebarProjects
+			load={loadProjects}
+			current={currentProject}
+			colors={projectColors}
+			onprojects={(projects) => (projectEntries = projects)}
+		/>
 		<div class="nav-foot">
 			<ThemeToggle />
 			<PaletteSelect />
 		</div>
 	</nav>
-	<div class="page">
+	<div class="page" class:project-colored={railColor !== ''} style={railColor ? `--project-color: ${railColor}` : undefined}>
 		<header class="top">
-			<h1>{heading}</h1>
+			<ProjectMasthead {heading} project={currentProject} />
 			<div class="top-end">
 				<AccountLimitsBar load={loadLimits} />
 				<NotificationBell
@@ -364,6 +385,7 @@
 					{priority}
 					{newKey}
 					{now}
+					onproject={(project) => (loadedProject = project)}
 				/>
 			{:else if route.page === 'graph'}
 				<ParentPage
@@ -374,11 +396,22 @@
 					{now}
 					{relations}
 					{newKey}
+					onproject={(project) => (loadedProject = project)}
 				/>
 			{:else if route.page === 'history'}
-				<HistoryPage id={route.id} load={(id) => loadThread(fetchFn, id)} {now} />
+				<HistoryPage
+					id={route.id}
+					load={(id) => loadThread(fetchFn, id)}
+					{now}
+					onproject={(project) => (loadedProject = project)}
+				/>
 			{:else if route.page === 'cost'}
-				<CostPage id={route.id} load={(id) => loadCost(fetchFn, id)} {now} />
+				<CostPage
+					id={route.id}
+					load={(id) => loadCost(fetchFn, id)}
+					{now}
+					onproject={(project) => (loadedProject = project)}
+				/>
 			{:else if route.page === 'vikunja'}
 				<VikunjaRedirect
 					vikunjaId={route.vikunjaId}
@@ -413,7 +446,14 @@
 			{:else if route.page === 'search'}
 				<SearchPage initial={queryOf(search)} search={(q) => searchTasks(fetchFn, q)} replace={replaceURL} {now} />
 			{:else if route.page === 'settings'}
-				<SettingsPage project={route.project} api={settings} {tokens} {now} oncolor={projectColorSaved} />
+				<SettingsPage
+					project={route.project}
+					api={settings}
+					{tokens}
+					{now}
+					oncolor={projectColorSaved}
+					onproject={(project) => (loadedProject = project)}
+				/>
 			{:else if route.page === 'new-project'}
 				<section class="surface new-task">
 					<NewProjectPage api={projects} {newKey} />
@@ -518,6 +558,9 @@
 		flex-direction: column;
 		min-width: 0;
 	}
+	.page.project-colored {
+		border-left: var(--project-rail-width) solid var(--project-color);
+	}
 	.top {
 		display: flex;
 		flex-wrap: wrap;
@@ -533,14 +576,16 @@
 		align-items: center;
 		gap: var(--space-2);
 	}
-	.top h1 {
-		margin: 0;
-		font-size: var(--font-size-md);
-	}
 	.main {
 		padding: var(--space-6);
 	}
 	.main h2 {
 		margin-top: 0;
+	}
+	@media (max-width: 48rem) {
+		.page.project-colored {
+			border-top: var(--project-rail-width) solid var(--project-color);
+			border-left: 0;
+		}
 	}
 </style>

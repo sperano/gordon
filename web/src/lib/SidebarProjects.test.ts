@@ -14,7 +14,8 @@ function section() {
 describe('SidebarProjects', () => {
 	it("links every project to its board and marks the current one's", async () => {
 		const load = vi.fn(async () => [projectEntry('gordon', { color: 'blue' }), projectEntry('a b'), projectEntry('wiki')]);
-		render(SidebarProjects, { load, current: 'a b' });
+		const onprojects = vi.fn();
+		render(SidebarProjects, { load, current: 'a b', onprojects });
 		await settle();
 		const links = within(section()).getAllByRole('link');
 		expect(links.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([
@@ -26,6 +27,11 @@ describe('SidebarProjects', () => {
 		expect(links[1].querySelector('.swatch')).toBeNull();
 		expect(links[2].querySelector('.swatch')).toBeNull();
 		expect(load).toHaveBeenCalledTimes(1);
+		expect(onprojects).toHaveBeenCalledWith([
+			projectEntry('gordon', { color: 'blue' }),
+			projectEntry('a b'),
+			projectEntry('wiki')
+		]);
 	});
 
 	it('marks no project current off a project board', async () => {

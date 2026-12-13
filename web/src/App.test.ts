@@ -15,7 +15,13 @@ const loadProjects = async () => [];
 describe('App', () => {
 	it('renders the shell with the theme switch and the inbox at /', async () => {
 		const load = vi.fn(async () => EMPTY);
-		render(App, { loadLimits, loadProjects, pathname: '/', load, now: () => 0 });
+		render(App, {
+			loadLimits,
+			loadProjects: async () => [projectEntry('gordon', { color: 'blue' })],
+			pathname: '/',
+			load,
+			now: () => 0
+		});
 		await act(() => Promise.resolve());
 		const nav = screen.getByRole('navigation', { name: 'Gordon' });
 		const brand = nav.querySelector('.brand');
@@ -28,6 +34,8 @@ describe('App', () => {
 		expect(inboxLink.getAttribute('href')).toBe('/');
 		expect(inboxLink.getAttribute('aria-current')).toBe('page');
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Inbox');
+		expect(screen.getByRole('heading', { level: 1 }).querySelector('a')).toBeNull();
+		expect(screen.getByRole('main').parentElement?.classList.contains('project-colored')).toBe(false);
 		expect(load).toHaveBeenCalledTimes(1);
 		expect(screen.getByRole('region', { name: 'Waiting on you' })).toBeTruthy();
 	});
@@ -53,7 +61,7 @@ describe('App', () => {
 		const fetchFn: Fetch = async () => new Response(JSON.stringify({ data: null }), { status: 200 });
 		render(App, {
 			loadLimits,
-			loadProjects,
+			loadProjects: async () => [projectEntry('gordon', { color: 'blue' })],
 			pathname: '/tasks/132',
 			load: vi.fn(async () => EMPTY),
 			now: () => 0,
@@ -80,7 +88,7 @@ describe('App', () => {
 		const sources: FakeSource[] = [];
 		render(App, {
 			loadLimits,
-			loadProjects,
+			loadProjects: async () => [projectEntry('gordon', { color: 'blue' })],
 			pathname: '/tasks/132',
 			load,
 			now: () => 0,
@@ -92,7 +100,12 @@ describe('App', () => {
 			}
 		});
 		await act(() => new Promise((r) => setTimeout(r, 0)));
-		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Task 132');
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('gordon/Task 132');
+		expect(screen.getByRole('heading', { level: 1 }).querySelector('a')?.getAttribute('href')).toBe('/board/gordon');
+		expect(screen.getByRole('main').parentElement?.classList.contains('project-colored')).toBe(true);
+		expect(screen.getByRole('main').parentElement?.getAttribute('style')).toContain('--color-parent-5');
+		const projects = within(screen.getByRole('navigation', { name: 'Gordon' })).getByRole('region', { name: 'Projects' });
+		expect(within(projects).getByRole('link', { name: 'gordon' }).getAttribute('aria-current')).toBe('page');
 		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Add retry');
 		expect(bodies.map((b) => b.variables)).toEqual([{ id: '132' }]);
 		expect(sources.map((s) => s.url)).toEqual(['/api/tasks/132/events?after=7']);
@@ -101,7 +114,7 @@ describe('App', () => {
 	});
 
 	it.each([
-		['/board/vigie', 'vigie / Board', 'vigie'],
+		['/board/vigie', 'vigie/Board', 'vigie'],
 		['/board', 'All projects / Board', null]
 	])("shows %s's board through the web API and sends a drop's command", async (pathname, heading, project) => {
 		const load = vi.fn(async () => EMPTY);
@@ -128,7 +141,7 @@ describe('App', () => {
 	});
 
 	it.each([
-		['/list/vigie', 'vigie / List', 'vigie'],
+		['/list/vigie', 'vigie/List', 'vigie'],
 		['/list', 'All projects / List', null]
 	])("shows %s's task list through the web API", async (pathname, heading, project) => {
 		const load = vi.fn(async () => EMPTY);
@@ -179,7 +192,8 @@ describe('App', () => {
 		};
 		render(App, { loadLimits, loadProjects, pathname: '/tasks/5/graph', load, now: () => 0, fetchFn });
 		await act(() => new Promise((r) => setTimeout(r, 0)));
-		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Subtasks');
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('gordon/Subtasks');
+		expect(screen.getByRole('main').parentElement?.classList.contains('project-colored')).toBe(false);
 		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('#101 Epic');
 		expect(bodies.map((b) => b.variables)).toEqual([{ id: '5' }]);
 		expect(load).not.toHaveBeenCalled();
