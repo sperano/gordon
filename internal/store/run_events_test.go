@@ -30,10 +30,15 @@ func followedRun(t *testing.T, s *store.Store) {
 	}
 }
 
+// claimAll claims at most limit streams of any class.
+func claimAll(limit int) store.StreamClaim {
+	return store.StreamClaim{Owner: "w", Limit: limit, Others: limit, TTL: streamTTL}
+}
+
 // claimStream claims the one stream there is.
 func claimStream(t *testing.T, s *store.Store) store.RunStream {
 	t.Helper()
-	got, err := s.ClaimRunStreams(ctx, "w", 10, streamTTL)
+	got, err := s.ClaimRunStreams(ctx, claimAll(10))
 	if err != nil || len(got) != 1 {
 		t.Fatalf("ClaimRunStreams = %+v, %v; want one stream", got, err)
 	}
@@ -43,7 +48,7 @@ func claimStream(t *testing.T, s *store.Store) store.RunStream {
 // noStream fails unless nothing is claimable.
 func noStream(t *testing.T, s *store.Store, why string) {
 	t.Helper()
-	if got, err := s.ClaimRunStreams(ctx, "w", 10, streamTTL); err != nil || len(got) != 0 {
+	if got, err := s.ClaimRunStreams(ctx, claimAll(10)); err != nil || len(got) != 0 {
 		t.Fatalf("ClaimRunStreams %s = %+v, %v; want none", why, got, err)
 	}
 }
@@ -142,7 +147,7 @@ func TestClaimRunStreamsFirstSighting(t *testing.T) {
 		storetest.Exec(t, dbURL, `DELETE FROM run_streams`)
 		storetest.Exec(t, dbURL, `UPDATE runs SET task_uid = $1, state = $2, task_exists = $3`,
 			streamUID, c.state, c.taskExists)
-		got, err := s.ClaimRunStreams(ctx, "w", 10, streamTTL)
+		got, err := s.ClaimRunStreams(ctx, claimAll(10))
 		if err != nil || len(got) != 1 || got[0].TaskUID != streamUID {
 			t.Fatalf("ClaimRunStreams of a run %s = %+v, %v; want its stream", c.name, got, err)
 		}

@@ -333,6 +333,7 @@ labels, ntfy and auto-merge.
   (a metrics failure leaves the usage out), each pod described from its
   run's stored identity (`kelos.dev/task`), its warm ask Session's project
   (`kelos.dev/session`) or its app name.
+  It also names the live pod of a task's runs (`RunPods`, `Run.pod`).
 - `internal/runstream`: The run events: each run's snapshot and updates,
   read in process from the `internal/podlog` hub, followed by the worker for
   every run of a task whose Kelos Task UID is known, and every fonderie
@@ -340,6 +341,9 @@ labels, ntfy and auto-merge.
   `run_attempts`, `run_events`), one lease per run, resumed from the stored
   cursor, a snapshot read again after a reset or a lost position, until the
   run ends or its Task is gone; streams past their retention deleted.
+  A claim takes the live runs the owner waits on (the task families) first
+  and keeps a quarter of the followers for them; gauges count the streams
+  waiting for a follower, by class.
 - `internal/worker`: Inbox processor (fresh state, a task read by its task
   key: a Gordon-only task from its row, labels and relations, any other from
   Vikunja with its relations to Gordon-only tasks added (`KeyedTasks`),

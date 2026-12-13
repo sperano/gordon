@@ -16,6 +16,7 @@
 	import TaskDescription from './TaskDescription.svelte';
 	import type { DescriptionsApi } from './description';
 	import RunBlock from './RunBlock.svelte';
+	import WaitingRun from './WaitingRun.svelte';
 	import TaskHeader from './TaskHeader.svelte';
 	import TaskProposals from './TaskProposals.svelte';
 	import TaskSidebar from './TaskSidebar.svelte';
@@ -72,7 +73,8 @@
 	import type { Decision, DecisionReceipt } from './subtasks';
 	import { Outbox, pollStored, STORED_OUTCOME_POLL_MS } from './outbox.svelte';
 	import { openTaskStream, type OpenSource, type StreamStatus } from './taskstream';
-	import { placeRuns, type Entry, type RunEventPage, type Thread, type ThreadSide } from './thread';
+	import { awaitingPod, liveRuns, placeRuns, WAITING_POD_POLL_MS, type ThreadItem } from './placeruns';
+	import type { Entry, RunEventPage, Thread, ThreadSide } from './thread';
 	import { ThreadState, type Defer } from './threadstate.svelte';
 
 	interface Props {
@@ -109,6 +111,8 @@
 		relationPollMs?: number;
 		/** How often it asks what became of a command the transcript holds nothing of yet. */
 		outcomePollMs?: number;
+		/** How often it reads its runs again while a run waits for output with no pod named yet. */
+		podPollMs?: number;
 		/** The clock the entries' ages are read from. */
 		now?: () => number;
 		/** How often the ages are read again. */
@@ -133,6 +137,7 @@
 		priority,
 		relationPollMs = RELATION_POLL_MS,
 		outcomePollMs = STORED_OUTCOME_POLL_MS,
+		podPollMs = WAITING_POD_POLL_MS,
 		now = Date.now,
 		clockMs = CLOCK_MS
 	}: Props = $props();
@@ -158,8 +163,11 @@
 	let localWrites = 0;
 
 	const items = $derived(
-		page ? placeRuns(page.entries, [...page.runs.values()].map((v) => v.header)) : []
+		page
+			? placeRuns(page.entries, [...page.runs.values()].map((v) => v.header), liveRuns(page.side.runs))
+			: []
 	);
+	const podAwaited = $derived(awaitingPod(items));
 
 	const tracked = $derived(page ? outbox.tracked(page.task.vikunjaId, page.entries) : []);
 	// A message leaves the box's list once the transcript holds it: the thread shows it from there.
@@ -359,6 +367,33 @@
 		return () => clearInterval(timer);
 	});
 
+	// A run waiting for its output names its pod once it has one: read the
+	// runs again until every waiting run's is named.
+	$effect(() => {
+		const s = page;
+		if (!podAwaited || !s) {
+			return;
+		}
+		const timer = setInterval(() => {
+			if (document.visibilityState !== 'hidden') {
+				void refreshSide(s);
+			}
+		}, podPollMs);
+		return () => clearInterval(timer);
+	});
+
+	/** An item's key in the thread. */
+	function itemKey(item: ThreadItem): string {
+		switch (item.kind) {
+			case 'entry':
+				return `e${item.entry.id}`;
+			case 'run':
+				return `r${item.uid}`;
+			default:
+				return `w${item.run}`;
+		}
+	}
+
 	function message(e: unknown): string {
 		return e instanceof Error ? e.message : String(e);
 	}
@@ -540,7 +575,7 @@
 				<p class="notice" role="note">The transcript is longer than this page reads: its oldest entries are shown.</p>
 			{/if}
 			<ol class="entries" aria-label="Thread">
-				{#each items as item (item.kind === 'entry' ? `e${item.entry.id}` : `r${item.uid}`)}
+				{#each items as item (itemKey(item))}
 					<li>
 						{#if item.kind === 'entry'}
 							<ThreadEntry
@@ -551,6 +586,8 @@
 								branches={branches.get(item.entry.id)}
 								onbranch={tasks ? () => (branching = item.entry) : undefined}
 							/>
+						{:else if item.kind === 'waiting'}
+							<WaitingRun run={item.run} pod={item.pod} />
 						{:else}
 							{@const view = page.runs.get(item.uid)}
 							{#if view}

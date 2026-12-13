@@ -6,9 +6,11 @@ import (
 	"github.com/sperano/gordon/internal/pods"
 )
 
-// PodReader reads the agents' namespace's live pods (pods.Reader).
+// PodReader reads the agents' namespace's live pods (pods.Reader): all
+// of them, or those of some runs.
 type PodReader interface {
 	Read(ctx context.Context) (pods.Snapshot, error)
+	RunPods(ctx context.Context, names []string) (map[string]string, error)
 }
 
 // PodRows weighs pods: a pod and its run's row each, at most pods.MaxPods.

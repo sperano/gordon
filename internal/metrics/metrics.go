@@ -92,6 +92,11 @@ type Metrics struct {
 	// deleted past their retention.
 	RunStreamFollows *prometheus.CounterVec
 	RunStreamsPruned prometheus.Counter
+	// RunStreamsWaiting counts the run streams waiting for a follower,
+	// by class (store.StreamClasses), and RunStreamsWaitingAge is how
+	// long the oldest of each class has waited.
+	RunStreamsWaiting    *prometheus.GaugeVec
+	RunStreamsWaitingAge *prometheus.GaugeVec
 	// SessionRequests counts the agent session store's requests, by
 	// operation (session.Ops) and result (session.Results), and
 	// SessionsPruned the sessions deleted past their retention.
@@ -187,6 +192,7 @@ func New() *Metrics {
 		m.GitHubReconciles, m.GitHubReconcileQueued, m.LimitRestarts, m.ConflictReconciles, m.ConflictReconcileQueued, m.ConflictReconcileDeferrals,
 		m.ReadinessReconciles, m.ReadinessReconcileQueued, m.UnstartedTasks,
 		m.TaskSyncs, m.TaskSyncChanged, m.MCPCalls, m.RunStreamFollows, m.RunStreamsPruned,
+		m.RunStreamsWaiting, m.RunStreamsWaitingAge,
 		m.SessionRequests, m.SessionsPruned, m.MessageRequests, m.RunsEnded, m.ReviewRunChecks, m.LongOpenChecks,
 		m.AskOldest, m.AsksStalled)
 	return m
@@ -225,6 +231,7 @@ func (m *Metrics) lifecycle() {
 	m.MessageRequests = counter("agent_message_requests_total", "Live runs' message requests by result.", "result")
 	m.runEnds()
 	m.asks()
+	m.runStreams()
 }
 
 // runEnds creates the run end metrics.

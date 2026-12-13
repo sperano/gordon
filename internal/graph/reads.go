@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/sperano/gordon/internal/store"
 )
@@ -358,7 +359,37 @@ func (r *Resolver) runs(ctx context.Context, key int64) ([]Run, error) {
 			Phase: optional(v.Phase), Generation: v.Generation, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 			End: runEnd(v.End)}
 	}
+	r.addRunPods(ctx, out)
 	return out, nil
+}
+
+// runFinished is a stored run's finished state.
+const runFinished = "finished"
+
+// addRunPods sets the pod of each run not finished that has a live one;
+// without a pod reader, or when its read fails (it logs why), none.
+func (r *Resolver) addRunPods(ctx context.Context, runs []Run) {
+	if r.Pods == nil {
+		return
+	}
+	var live []string
+	for _, rn := range runs {
+		if rn.State != runFinished && !slices.Contains(live, rn.Name) {
+			live = append(live, rn.Name)
+		}
+	}
+	if len(live) == 0 {
+		return
+	}
+	names, err := r.Pods.RunPods(ctx, live)
+	if err != nil {
+		return
+	}
+	for i := range runs {
+		if p, ok := names[runs[i].Name]; ok && runs[i].State != runFinished {
+			runs[i].Pod = &p
+		}
+	}
 }
 
 // runEnd is the RunEnd of a stored end, nil for none.

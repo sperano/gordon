@@ -10,13 +10,23 @@ import (
 	"github.com/sperano/gordon/internal/pods"
 )
 
-// fakePods answers snap and err to every read.
+// fakePods answers snap and err to every read, and runPods and err to
+// every run pods read, whose names it records in asked.
 type fakePods struct {
-	snap pods.Snapshot
-	err  error
+	snap    pods.Snapshot
+	runPods map[string]string
+	err     error
+	asked   *[][]string
 }
 
 func (f fakePods) Read(context.Context) (pods.Snapshot, error) { return f.snap, f.err }
+
+func (f fakePods) RunPods(_ context.Context, names []string) (map[string]string, error) {
+	if f.asked != nil {
+		*f.asked = append(*f.asked, names)
+	}
+	return f.runPods, f.err
+}
 
 const podsFields = `status namespace metrics truncated pods { name kind description taskId project agent phase node
 	createdAt startedAt ready containers restarts requests { cpuMillis memoryBytes } limits { cpuMillis memoryBytes }

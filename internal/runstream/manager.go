@@ -9,6 +9,7 @@ import (
 
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/podlog/contract"
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -34,14 +35,35 @@ const releaseTimeout = 5 * time.Second
 // through.
 type Store interface {
 	Recorder
-	ClaimRunStreams(ctx context.Context, owner string, limit int, ttl time.Duration) ([]store.RunStream, error)
+	ClaimRunStreams(ctx context.Context, c store.StreamClaim) ([]store.RunStream, error)
+	WaitingRunStreams(ctx context.Context, priority []string) (map[string]store.StreamWait, error)
 	RenewRunStream(ctx context.Context, l store.StreamLease, ttl time.Duration) error
 	ReleaseRunStream(ctx context.Context, l store.StreamLease, wait time.Duration) error
 	PruneRunStreams(ctx context.Context, retention time.Duration) (int64, error)
 }
 
+// prioritySlotDivisor sets the follower slots kept for the runs the
+// owner waits on: one in this many (rounded down) is never taken by
+// another stream, so a long pull-request run or a backfill cannot hold
+// every follower while an implementation or a follow-up starts.
+const prioritySlotDivisor = 4
+
+// PriorityFamilies are the run families whose live runs are followed
+// first: a task's agent runs, its follow-ups and its wakes.
+var PriorityFamilies = familyNames(run.TaskFamilies)
+
+func familyNames(fs []run.Family) []string {
+	out := make([]string, len(fs))
+	for i, f := range fs {
+		out[i] = string(f)
+	}
+	return out
+}
+
 // Manager follows at most Max streams at once, each in its own
-// goroutine, claimed by Tick, and deletes streams past Retention.
+// goroutine, claimed by Tick, and deletes streams past Retention. The
+// live runs of PriorityFamilies are claimed first, and Max /
+// prioritySlotDivisor slots are theirs alone.
 type Manager struct {
 	Store    Store
 	Follower *Follower
@@ -59,13 +81,15 @@ type Manager struct {
 
 	mu     sync.Mutex
 	active int
+	// others are the active follows of streams not of PriorityFamilies.
+	others int
 	wg     sync.WaitGroup
 }
 
 // Tick prunes the streams past their retention, records the build
 // Tasks (when Builds is set), then claims streams for the free follower
-// slots and follows each until it ends, fails or ctx
-// ends. Wait waits for the follows Tick started.
+// slots and follows each until it ends, fails or ctx ends, and last sets
+// the waiting streams' gauges. Wait waits for the follows Tick started.
 func (m *Manager) Tick(ctx context.Context) {
 	if n, err := m.Store.PruneRunStreams(ctx, m.Retention); err != nil {
 		m.Log.Warn("run stream prune failed", "error", err)
@@ -75,40 +99,81 @@ func (m *Manager) Tick(ctx context.Context) {
 	if m.Builds != nil {
 		m.Builds.Discover(ctx)
 	}
-	free := m.reserve()
+	m.claim(ctx)
+	m.measure(ctx)
+}
+
+// claim claims streams for the free slots and starts their follows.
+func (m *Manager) claim(ctx context.Context) {
+	free, others := m.reserve()
 	if free == 0 {
 		return
 	}
-	claimed, err := m.Store.ClaimRunStreams(ctx, m.Owner, free, m.Follower.TTL)
-	m.unreserve(free - len(claimed))
+	claimed, err := m.Store.ClaimRunStreams(ctx, store.StreamClaim{Owner: m.Owner, Limit: free, Others: others,
+		TTL: m.Follower.TTL, Priority: PriorityFamilies})
+	m.unreserve(free-len(claimed), others-countOthers(claimed))
 	if err != nil {
 		m.Log.Warn("run stream claim failed", "error", err)
 		return
 	}
 	for _, rs := range claimed {
 		m.wg.Go(func() {
-			defer m.unreserve(1)
+			defer m.unreserve(1, other(rs))
 			m.follow(ctx, rs)
 		})
 	}
 }
 
+// measure sets the gauges of the streams waiting for a follower; a
+// failed read leaves them as they were.
+func (m *Manager) measure(ctx context.Context) {
+	waiting, err := m.Store.WaitingRunStreams(ctx, PriorityFamilies)
+	if err != nil {
+		m.Log.Warn("run stream waiting read failed", "error", err)
+		return
+	}
+	m.Metrics.SetWaitingRunStreams(waiting)
+}
+
 // Wait returns once every follow Tick started has returned.
 func (m *Manager) Wait() { m.wg.Wait() }
 
-// reserve takes every free slot and returns how many.
-func (m *Manager) reserve() int {
+// reserve takes every free slot and every one of them streams not of
+// PriorityFamilies may take, and returns how many of each.
+func (m *Manager) reserve() (free, others int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	free := max(m.Max-m.active, 0)
+	free = max(m.Max-m.active, 0)
+	others = min(max(m.Max-m.Max/prioritySlotDivisor-m.others, 0), free)
 	m.active += free
-	return free
+	m.others += others
+	return free, others
 }
 
-func (m *Manager) unreserve(n int) {
+// unreserve gives n slots back, others of them taken by streams not of
+// PriorityFamilies.
+func (m *Manager) unreserve(n, others int) {
 	m.mu.Lock()
 	m.active -= n
+	m.others -= others
 	m.mu.Unlock()
+}
+
+// other is 1 for a stream not of PriorityFamilies, else 0.
+func other(rs store.RunStream) int {
+	if rs.Priority {
+		return 0
+	}
+	return 1
+}
+
+// countOthers counts the streams not of PriorityFamilies.
+func countOthers(streams []store.RunStream) int {
+	n := 0
+	for _, rs := range streams {
+		n += other(rs)
+	}
+	return n
 }
 
 // follow follows rs while a heartbeat renews its lease, then gives the

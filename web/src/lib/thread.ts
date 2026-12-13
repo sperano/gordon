@@ -7,7 +7,6 @@ import type { DescriptionFormat } from './description';
 import type { TaskMode, TaskOrigin } from './inbox';
 import type { TaskPriority } from './priority';
 import type { RunStreamData } from '../run/lib/stored';
-import { prStartRun } from './prstart';
 import { AGENT_SUBTASKS_FIELDS, OWN_PROPOSAL_FIELDS, type AgentSubtasks, type OwnProposal } from './subtasks';
 import { TASK_BUILD_FIELDS, type TaskBuild } from './builds';
 
@@ -42,7 +41,7 @@ const SIDE_FIELDS = `${SUMMARY}
     siblings { ...Related }
     pullRequests { repository number url }
     builds { ${TASK_BUILD_FIELDS} }
-    runs { name family agent state phase generation createdAt updatedAt
+    runs { name family agent state phase generation createdAt updatedAt pod
       end { phase message response startedAt completedAt durationSeconds headSha exitCode reason } }
     runStreams { taskUid runName run attempts events dropped sourceDropped ended createdAt updatedAt }
     ${AGENT_SUBTASKS_FIELDS}
@@ -162,6 +161,8 @@ export interface RunSummary {
 	updatedAt: string;
 	/** How its current generation ended; null (or absent) before it finished. */
 	end?: RunEnd | null;
+	/** Its live pod's name while it is not finished; null (or absent) without one. */
+	pod?: string | null;
 }
 
 /** How a run generation ended, kept after Kelos deletes its Task. */
@@ -426,9 +427,6 @@ export function statusTone(status: TaskStatus): string {
 	return status.toLowerCase().replaceAll('_', '-');
 }
 
-/** One row of the thread: an entry, or a run's output where it started. */
-export type ThreadItem = { kind: 'entry'; entry: Entry } | { kind: 'run'; uid: string };
-
 /** The transcript's run_event detail of a run that started. */
 export const RUN_STARTED = 'started';
 
@@ -458,70 +456,6 @@ export function historyOnly(entry: Pick<Entry, 'kind' | 'detail' | 'body'>): boo
 		return true;
 	}
 	return entry.kind === 'notice' && entry.detail === START_NOTICE;
-}
-
-/**
- * The thread in order: each entry, and each run stream where its run
- * started: right after the entry of its run's start (a run_event entry
- * whose ref is the run's name and whose detail is "started"), or in place
- * of Gordon's start notice on a pull request naming it (prStartRun),
- * whichever comes first; the n-th stream of a name at its n-th start. A
- * stream whose start is not in the transcript follows every entry, oldest
- * first. Entries historyOnly matches are left out, and so is every pull
- * request start notice, which still places its run's stream.
- */
-export function placeRuns(entries: Entry[], streams: Pick<RunStreamData, 'taskUid' | 'runName'>[]): ThreadItem[] {
-	const starts = new RunStarts(streams);
-	const items: ThreadItem[] = [];
-	for (const entry of entries) {
-		const announced = prStartRun(entry);
-		if (announced !== null) {
-			starts.count('notice', announced, items);
-			continue;
-		}
-		if (!historyOnly(entry)) {
-			items.push({ kind: 'entry', entry });
-		}
-		if (entry.kind === 'run_event' && entry.detail === RUN_STARTED) {
-			starts.count('event', entry.ref, items);
-		}
-	}
-	const placed = new Set(items.flatMap((i) => (i.kind === 'run' ? [i.uid] : [])));
-	for (const s of streams) {
-		if (!placed.has(s.taskUid)) {
-			items.push({ kind: 'run', uid: s.taskUid });
-		}
-	}
-	return items;
-}
-
-/**
- * The starts of each run name seen so far, by what marked them: its
- * run_event or its pull request start notice. The k-th of either marks
- * the name's k-th start, so a run announced both ways places one stream.
- */
-class RunStarts {
-	private readonly pending = new Map<string, string[]>();
-	private readonly seen = { event: new Map<string, number>(), notice: new Map<string, number>() };
-
-	constructor(streams: Pick<RunStreamData, 'taskUid' | 'runName'>[]) {
-		for (const s of streams) {
-			this.pending.set(s.runName, [...(this.pending.get(s.runName) ?? []), s.taskUid]);
-		}
-	}
-
-	/** Counts a start of name marked by mark; places its next stream in items when no other mark counted it. */
-	count(mark: 'event' | 'notice', name: string, items: ThreadItem[]): void {
-		const other = mark === 'event' ? this.seen.notice : this.seen.event;
-		const n = (this.seen[mark].get(name) ?? 0) + 1;
-		this.seen[mark].set(name, n);
-		if (n > (other.get(name) ?? 0)) {
-			const uid = this.pending.get(name)?.shift();
-			if (uid !== undefined) {
-				items.push({ kind: 'run', uid });
-			}
-		}
-	}
 }
 
 /** The thread page of a task (the app's route; see route.ts). */

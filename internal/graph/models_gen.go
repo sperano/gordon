@@ -700,6 +700,8 @@ type Run struct {
 	UpdatedAt  time.Time `json:"updatedAt"`
 	// How its current generation ended; null before the observer saw it finish (or when its Task was gone first).
 	End *RunEnd `json:"end,omitempty"`
+	// The name of its live (pending or running) pod while it is not finished; null without one, or when Gordon reads no pods or the read failed.
+	Pod *string `json:"pod,omitempty"`
 }
 
 // A run stream's cost: the sum of its attempts'.
