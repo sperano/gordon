@@ -679,7 +679,8 @@ labels, ntfy and auto-merge.
   shows its output) and who has the ball, the transcript with each run's
   stored output inline where it started (its run and command events,
   Gordon's start notices, its refusals of a start on a task assigned to
-  no agent (`refused no-agent-assignee`) and messages and reviews with a
+  no agent (`refused no-agent-assignee`, a refused `do` or `plan` message's
+  kept) and messages and reviews with a
   blank body (an approval with no text) left to the history tab; Gordon's start notice on
   a pull request (`src/lib/prstart.ts`) left out too, the output of the run
   it names shown in its place when the task has that run's stream), the
