@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { githubLabel, githubSummary, githubTitle, githubTone } from './githubLimits';
+import { githubLabel, githubSummary, githubTitle, githubTone, leftPercent } from './githubLimits';
 import { githubLimit } from './limits.fixture';
 
 describe('githubLabel', () => {
@@ -17,10 +17,25 @@ describe('githubSummary', () => {
 		vi.unstubAllEnvs();
 	});
 
-	it("writes what is left of the limit and the reset in the reader's time zone", () => {
+	it("writes the share of the limit left and the reset in the reader's time zone", () => {
 		// Not UTC (the suite's zone): 15:00 UTC is 10:00 in Toronto.
 		vi.stubEnv('TZ', 'America/Toronto');
-		expect(githubSummary(githubLimit())).toBe('GitHub: 8000/9300 left (resets Fri 10:00 EST)');
+		expect(githubSummary(githubLimit())).toBe('GitHub: 86% left (resets Fri 10:00 EST)');
+	});
+});
+
+describe('leftPercent', () => {
+	it.each([
+		[9300, 9300, 100],
+		[9299, 9300, 99],
+		[8000, 9300, 86],
+		[5769, 9300, 62],
+		[1, 9300, 0],
+		[0, 9300, 0],
+		[-5, 9300, 0],
+		[0, 0, 0]
+	])('%i left of %i is %i%%', (remaining, limit, want) => {
+		expect(leftPercent(githubLimit({ remaining, limit }))).toBe(want);
 	});
 });
 
@@ -37,7 +52,7 @@ describe('githubTone', () => {
 });
 
 describe('githubTitle', () => {
-	it('says what is used and when it was read', () => {
-		expect(githubTitle(githubLimit())).toBe('1300 used; read Fri 14:00 UTC');
+	it('gives the exact counts and when they were read', () => {
+		expect(githubTitle(githubLimit())).toBe('8000/9300 left, 1300 used; read Fri 14:00 UTC');
 	});
 });
