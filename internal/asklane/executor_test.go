@@ -119,7 +119,7 @@ func TestAskPostedAndAnswered(t *testing.T) {
 	if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
 		t.Fatal(err)
 	}
-	wantText := "/queue Ask from the owner on Gordon task 512 (Vikunja task 2077) \"Fix it\" (project gordon):" +
+	wantText := "Ask from the owner on Gordon task 512 (Vikunja task 2077) \"Fix it\" (project gordon):" +
 		"\n\n/clear why?"
 	wantReqs := []request{{Type: reqSubscribe, HistoryBounds: true}, {Type: reqMessage, RequestID: requestID, Text: wantText}}
 	if !reflect.DeepEqual(rt.requests, wantReqs) {
@@ -544,7 +544,7 @@ func TestAskCarriesItsToken(t *testing.T) {
 	if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
 		t.Fatal(err)
 	}
-	want := "/queue Ask from the owner on Gordon task 512 (Vikunja task 2077) \"Fix it\" (project gordon).\n" +
+	want := "Ask from the owner on Gordon task 512 (Vikunja task 2077) \"Fix it\" (project gordon).\n" +
 		"Read it with the gordon MCP tools (task_id 512), with this ask's token as `Authorization: Bearer tok-2077`" +
 		"\n\n/clear why?"
 	if len(rt.requests) != 2 || rt.requests[1].Text != want {

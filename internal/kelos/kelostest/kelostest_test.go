@@ -145,7 +145,7 @@ func TestListRefusesUnsupportedSelectors(t *testing.T) {
 	defer srv.Close()
 	srv.Put(named("a"))
 	c := &kelos.Client{BaseURL: srv.URL, Namespace: ns, HTTP: srv.Client()}
-	for _, sel := range []string{"k!=v", "k==v", "k in (a,b)", "k", "a=b,", "=v"} {
+	for _, sel := range []string{"k!=v", "k==v", "k in (a,b)", "a=b,", "=v", "k v"} {
 		_, err := c.List(context.Background(), sel)
 		var e *kelos.Error
 		if !errors.As(err, &e) || e.Status != http.StatusBadRequest || !strings.Contains(e.Message, "unsupported label selector") {
@@ -352,5 +352,31 @@ func TestDeleteAnswersASuccessStatus(t *testing.T) {
 	}
 	if _, ok := srv.Task("a"); ok {
 		t.Fatal("Task a still stored after the delete")
+	}
+}
+
+// TestListByALabelsPresence: a bare key selects the Tasks carrying the
+// label, whatever its value, and none without it.
+func TestListByALabelsPresence(t *testing.T) {
+	srv := kelostest.New(ns)
+	defer srv.Close()
+	with, other, without := named("with"), named("other"), named("without")
+	with.Metadata.Labels = map[string]string{"k": "1"}
+	other.Metadata.Labels = map[string]string{"k": ""}
+	without.Metadata.Labels = map[string]string{"j": "1"}
+	for _, task := range []kelos.Task{with, other, without} {
+		srv.Put(task)
+	}
+	c := &kelos.Client{BaseURL: srv.URL, Namespace: ns, HTTP: srv.Client()}
+	got, err := c.List(context.Background(), "k")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, task := range got {
+		names = append(names, task.Metadata.Name)
+	}
+	if want := []string{"with", "other"}; !slices.Equal(names, want) {
+		t.Fatalf("List(k) = %v, want %v", names, want)
 	}
 }

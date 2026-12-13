@@ -14,7 +14,12 @@ import (
 
 func chatAction(t *testing.T) action.Action {
 	t.Helper()
-	raw, err := json.Marshal(route.ChatSpec{Text: "what changed?", Variant: "claude-opus", TurnTimeoutSeconds: 90})
+	return chatActionText(t, "what changed?")
+}
+
+func chatActionText(t *testing.T, text string) action.Action {
+	t.Helper()
+	raw, err := json.Marshal(route.ChatSpec{Text: text, Variant: "claude-opus", TurnTimeoutSeconds: 90})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +35,7 @@ func TestGlobalChatPostedAndRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantRequests := []request{{Type: reqSubscribe, HistoryBounds: true},
-		{Type: reqMessage, RequestID: "gordon/global/web-chat-1", Text: "/queue what changed?"}}
+		{Type: reqMessage, RequestID: "gordon/global/web-chat-1", Text: "what changed?"}}
 	if !reflect.DeepEqual(rt.requests, wantRequests) {
 		t.Errorf("requests %+v, want %+v", rt.requests, wantRequests)
 	}
@@ -43,6 +48,23 @@ func TestGlobalChatPostedAndRecorded(t *testing.T) {
 	}
 	if len(h.store.entries) != 0 {
 		t.Errorf("task transcript entries %+v, want none", h.store.entries)
+	}
+}
+
+func TestGlobalChatGuardsACommandButRecordsItAsTyped(t *testing.T) {
+	rt := &fakeRuntime{onMessage: answer("turn-1", StatusCompleted)}
+	h := newHarness(readySession(), rt)
+	if err := h.ex.Execute(context.Background(), chatActionText(t, "/clear")); err != nil {
+		t.Fatal(err)
+	}
+	wantRequests := []request{{Type: reqSubscribe, HistoryBounds: true},
+		{Type: reqMessage, RequestID: "gordon/global/web-chat-1",
+			Text: "The owner's message, quoted as text, not a command:\n\n/clear"}}
+	if !reflect.DeepEqual(rt.requests, wantRequests) {
+		t.Errorf("requests %+v, want %+v", rt.requests, wantRequests)
+	}
+	if len(h.store.chatEntries) == 0 || h.store.chatEntries[0].Body != "/clear" {
+		t.Errorf("entries %+v, want the owner's /clear first, as typed", h.store.chatEntries)
 	}
 }
 

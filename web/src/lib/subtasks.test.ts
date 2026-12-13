@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
 	APPROVE_MUTATION,
+	awaitsGo,
+	ownGo,
 	proposalStatus,
 	REJECT_MUTATION,
 	rejectable,
@@ -36,8 +38,29 @@ describe('subtasks', () => {
 		expect(waiting(undefined)).toEqual([]);
 	});
 
+	it('does not count a proposal whose subtask closed before the go as waiting', () => {
+		expect(awaitsGo(proposal('5', { task: '25', outcome: 'done' }))).toBe(false);
+		expect(awaitsGo(proposal('6', { task: '26', outcome: 'wont_do' }))).toBe(false);
+		expect(awaitsGo(proposal('7', { task: '27' }))).toBe(true);
+		expect(awaitsGo(proposal('8', { state: 'APPROVED', task: '28' }))).toBe(false);
+		const closed = { proposals: [...SUBTASKS.proposals, proposal('5', { task: '25', outcome: 'done' })], wake: null };
+		expect(waiting(closed).map((p) => p.id)).toEqual(['2']);
+		expect(stillProposed(['5'], null, closed)).toBe(false);
+	});
+
+	it('offers a go on the task’s own proposal only when Gordon can take it', () => {
+		const own: OwnProposal = { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic', archived: false } };
+		expect(ownGo(own, false)).toBe('decide');
+		expect(ownGo(own, true)).toBe('none');
+		expect(ownGo({ ...own, state: 'APPROVED' }, false)).toBe('none');
+		expect(ownGo(null, false)).toBe('none');
+		expect(ownGo({ ...own, parent: { id: '3', title: 'Epic', archived: true } }, false)).toBe('parent-archived');
+		expect(ownGo({ ...own, parent: { id: '3', title: 'Epic', archived: true } }, true)).toBe('none');
+		expect(ownGo({ ...own, parent: null }, false)).toBe('decide');
+	});
+
 	it('tells whether a sent proposal still waits for the go', () => {
-		const own: OwnProposal = { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic' } };
+		const own: OwnProposal = { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic', archived: false } };
 		const none: AgentSubtasks = { proposals: [], wake: null };
 		expect(stillProposed(['8'], own, none)).toBe(true);
 		expect(stillProposed(['8'], { ...own, state: 'APPROVED' }, none)).toBe(false);

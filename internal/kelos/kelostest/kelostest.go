@@ -385,20 +385,22 @@ func (s *Server) resume(token string) (items []json.RawMessage, snap, start int,
 	return items, snap, start, nil
 }
 
-// requirement is key=value, or with absent the key's absence (!key).
+// requirement is key=value, or with absent the key's absence (!key),
+// or with present its presence whatever its value (key).
 type requirement struct {
-	key, value string
-	absent     bool
+	key, value      string
+	absent, present bool
 }
 
 // selector is every requirement of a label selector, repeated keys
 // included: as in the API server, a Task must meet them all.
 type selector []requirement
 
-// parseSelector reads equality selectors (k=v,k2=v2) and absence
-// selectors (!k), all the client sends (the drag-cancel's listing uses
-// !k); any other syntax (k!=v, k==v, k in (...), a bare k) is an error,
-// so a test cannot pass on a selector the fake misread.
+// parseSelector reads equality selectors (k=v,k2=v2), absence selectors
+// (!k) and existence selectors (a bare k), all the client sends (the
+// drag-cancel's listing uses !k, the image build observer's k); any other
+// syntax (k!=v, k==v, k in (...)) is an error, so a test cannot pass on a
+// selector the fake misread.
 func parseSelector(s string) (selector, error) {
 	var out selector
 	if s == "" {
@@ -407,6 +409,10 @@ func parseSelector(s string) (selector, error) {
 	for part := range strings.SplitSeq(s, ",") {
 		if k, ok := strings.CutPrefix(part, "!"); ok && k != "" && !strings.ContainsAny(k, "!=() ") {
 			out = append(out, requirement{key: k, absent: true})
+			continue
+		}
+		if part != "" && !strings.ContainsAny(part, "!=() ") {
+			out = append(out, requirement{key: part, present: true})
 			continue
 		}
 		k, v, ok := strings.Cut(part, "=")
@@ -421,7 +427,12 @@ func parseSelector(s string) (selector, error) {
 func (s selector) matches(labels map[string]string) bool {
 	for _, r := range s {
 		got, ok := labels[r.key]
-		if r.absent && ok || !r.absent && (!ok || got != r.value) {
+		switch {
+		case r.present:
+			if !ok {
+				return false
+			}
+		case r.absent && ok || !r.absent && (!ok || got != r.value):
 			return false
 		}
 	}

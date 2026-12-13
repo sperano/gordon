@@ -6,6 +6,7 @@ export function pod(over: Partial<Pod> = {}): Pod {
 		name: 'grdn-7-example-impl-opus-abcde',
 		kind: 'RUN',
 		description: 'implementation of example task 7 with claude-opus',
+		detail: 'implementation of example task "Fix the login" with claude-opus',
 		taskId: '7',
 		project: 'example',
 		agent: 'claude-opus',

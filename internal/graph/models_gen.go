@@ -106,12 +106,14 @@ type AskTurn struct {
 }
 
 // A task attachment: copied from Vikunja by the import (vikunjaId is its
-// Vikunja attachment), or uploaded in the web app (vikunjaId null). url is
-// where its content is served (GET, the web app's session), null when the
+// Vikunja attachment), or uploaded in the web app (vikunjaId null, uploadId
+// the upload it was copied from, which a description written in the web
+// app names as /api/uploads/<uploadId>). url is where its content is served (GET, the web app's session), null when the
 // import did not store it: missing says why (too_large, not_found).
 type Attachment struct {
 	ID          ID        `json:"id"`
 	VikunjaID   *int      `json:"vikunjaId,omitempty"`
+	UploadID    *ID       `json:"uploadId,omitempty"`
 	FileName    string    `json:"fileName"`
 	ContentType string    `json:"contentType"`
 	Size        int64     `json:"size"`
@@ -502,6 +504,8 @@ type Pod struct {
 	Kind PodKind `json:"kind"`
 	// What the pod is for ("implementation of gordon task 7 with claude-opus"); empty for another pod with no app name.
 	Description string `json:"description"`
+	// The description naming the run's Gordon task by its title in place of its id; null when the task's title is not known.
+	Detail *string `json:"detail,omitempty"`
 	// The Gordon task a run works on; null for none.
 	TaskID *ID `json:"taskId,omitempty"`
 	// The run's or Session's project; null for none.

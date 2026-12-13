@@ -35,5 +35,7 @@ function blockLines(block: Block): string[] {
 }
 
 function inlineText(nodes: readonly Inline[]): string {
-	return nodes.map((n) => (n.type === 'text' || n.type === 'code' ? n.text : inlineText(n.children))).join('');
+	return nodes
+		.map((n) => (n.type === 'text' || n.type === 'code' ? n.text : n.type === 'image' ? n.alt : inlineText(n.children)))
+		.join('');
 }

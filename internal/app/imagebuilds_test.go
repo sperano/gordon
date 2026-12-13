@@ -14,7 +14,13 @@ import (
 	"github.com/sperano/gordon/internal/buildcatalog"
 	"github.com/sperano/gordon/internal/buildintake"
 	"github.com/sperano/gordon/internal/buildqueue"
+	"github.com/sperano/gordon/internal/buildrun"
+	"github.com/sperano/gordon/internal/buildtask"
 	"github.com/sperano/gordon/internal/config"
+	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/kelos/kelostest"
+	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/upstream"
@@ -27,24 +33,36 @@ const testBuildCatalog = `{
 }`
 
 func TestImageBuildSchedulerOffWithoutCatalogue(t *testing.T) {
-	if sched := imageBuildScheduler(config.Worker{}, nil, nil); sched != nil {
+	if sched := imageBuildScheduler(config.Worker{}, nil, nil, nil); sched != nil {
 		t.Fatal("scheduler made without a catalogue")
 	}
 }
 
 // TestImageBuildTickUnderTheWorkerLease: the worker's tick takes the
 // lease as the worker's id, claims a due build with the configured
-// catalogue, and, with no Task submission yet, puts it back to queued
-// with the unwired reason.
+// catalogue, and, with no Task template or no Kelos API, puts it back to
+// queued with the reason naming what is missing.
 func TestImageBuildTickUnderTheWorkerLease(t *testing.T) {
-	s, dbURL := storetest.Open(t)
-	cat, err := buildcatalog.Load([]byte(testBuildCatalog))
-	if err != nil {
-		t.Fatal(err)
+	for name, tc := range map[string]struct {
+		template bool
+		missing  string
+	}{
+		"no template":        {false, "no task template"},
+		"template, no Kelos": {true, "no Kelos API"},
+	} {
+		t.Run(name, func(t *testing.T) { tickUnwired(t, tc.template, tc.missing) })
 	}
-	cfg := config.Worker{ID: "worker-7", LeaseTTL: time.Hour,
-		ImageBuilds: config.ImageBuilds{Catalog: cat, TickInterval: time.Second, MaxRunning: 1}}
-	sched := imageBuildScheduler(cfg, s, nil)
+}
+
+// tickUnwired runs one worker tick with no Kelos API, with or without a
+// Task template, and checks the claimed build is refused for missing.
+func tickUnwired(t *testing.T, template bool, missing string) {
+	s, dbURL := storetest.Open(t)
+	cfg := buildTasksConfig(t)
+	if !template {
+		cfg.ImageBuilds.Template = nil
+	}
+	sched := imageBuildScheduler(cfg, s, nil, nil)
 	ctx := context.Background()
 	if err := s.ImageBuilds().Insert(ctx, store.ImageBuild{ID: "m1", Image: "tool", Environment: "lab",
 		Kind: store.BuildManual, Ref: "main", State: store.BuildQueued, RequestedBy: "eric",
@@ -52,29 +70,29 @@ func TestImageBuildTickUnderTheWorkerLease(t *testing.T) {
 		t.Fatal(err)
 	}
 	var log bytes.Buffer
-	imageBuildTick(sched, slog.New(slog.NewTextHandler(&log, nil)))(ctx)
+	imageBuildTick(sched, nil, slog.New(slog.NewTextHandler(&log, nil)))(ctx)
 	var owner string
 	storetest.QueryRow(t, dbURL, `SELECT owner FROM worker_leases WHERE name = $1`, []any{store.LeaseImageBuilds}, &owner)
 	if owner != "worker-7" {
 		t.Fatalf("lease owner %q, want worker-7", owner)
 	}
 	got, err := s.ImageBuilds().Get(ctx, "m1")
-	if want := "start failed: " + errBuildTasksUnwired.Error(); err != nil || got.State != store.BuildQueued ||
+	if want := "start failed: image build Tasks are not wired: " + missing; err != nil || got.State != store.BuildQueued ||
 		got.Reason != want {
 		t.Fatalf("m1 = %s %q, %v; want queued %q", got.State, got.Reason, err, want)
 	}
-	if !strings.Contains(log.String(), `msg="image build tick failed" error="start m1: image build Tasks are not wired yet"`) {
+	if want := `msg="image build tick failed" error="start m1: image build Tasks are not wired: ` + missing + `"`; !strings.Contains(log.String(), want) {
 		t.Fatalf("log = %q", log.String())
 	}
 }
 
 func TestUnwiredBuildsRefuseEveryCall(t *testing.T) {
 	ctx := context.Background()
-	u := unwiredBuilds{}
-	if _, err := u.Start(ctx, store.ImageBuild{}); err != errBuildTasksUnwired {
+	u := unwiredBuilds{err: errNoKelosAPI}
+	if _, err := u.Start(ctx, store.ImageBuild{}); err != errNoKelosAPI {
 		t.Errorf("Start = %v", err)
 	}
-	if err := u.Stop(ctx, "t"); err != errBuildTasksUnwired {
+	if err := u.Stop(ctx, store.ImageBuild{}, "t"); err != errNoKelosAPI {
 		t.Errorf("Stop = %v", err)
 	}
 }
@@ -157,4 +175,173 @@ type failingHeads struct{}
 
 func (failingHeads) BranchHead(context.Context, string, string) (string, error) {
 	return "", errors.New("no head")
+}
+
+// TestUnwiredReasonNamesWhatIsMissing: the template first, then the
+// Kelos API.
+func TestUnwiredReasonNamesWhatIsMissing(t *testing.T) {
+	withTemplate := config.Worker{ImageBuilds: config.ImageBuilds{Template: &buildtask.Template{}}}
+	for name, tc := range map[string]struct {
+		cfg  config.Worker
+		want string
+	}{
+		"no template":        {config.Worker{}, "image build Tasks are not wired: no task template"},
+		"template, no Kelos": {withTemplate, "image build Tasks are not wired: no Kelos API"},
+	} {
+		if got := unwiredReason(tc.cfg).Error(); got != tc.want {
+			t.Errorf("%s: unwiredReason = %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
+// testTaskTemplate is a build Task template.
+const testTaskTemplate = `{"apiVersion": "kelos.dev/v1alpha2", "kind": "Task",
+  "spec": {"prompt": "request: {{.Request}}", "worker": {"type": "opencode",
+    "podOverrides": {"activeDeadlineSeconds": 3600}}}}`
+
+// buildTasksConfig is a worker configuration creating build Tasks.
+func buildTasksConfig(t *testing.T) config.Worker {
+	t.Helper()
+	cat, err := buildcatalog.Load([]byte(testBuildCatalog))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl, err := buildtask.ParseTemplate([]byte(testTaskTemplate), route.KelosNamespace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return config.Worker{ID: "worker-7", LeaseTTL: time.Hour, Routing: profile.Defaults(), Kelos: &config.Kelos{},
+		ImageBuilds: config.ImageBuilds{Catalog: cat, Template: tmpl, TickInterval: time.Second, MaxRunning: 1}}
+}
+
+// TestBuildTasksNeedTheTemplateAndKelos: without either, no build Task
+// writer, no observer and the unwired runner.
+func TestBuildTasksNeedTheTemplateAndKelos(t *testing.T) {
+	cfg := buildTasksConfig(t)
+	k := &kelos.Client{}
+	// Neither the writers nor the observer read it until they run.
+	s := &store.Store{}
+	noTemplate := cfg
+	noTemplate.ImageBuilds.Template = nil
+	noCatalog := cfg
+	noCatalog.ImageBuilds.Catalog = nil
+	for name, tc := range map[string]struct {
+		cfg config.Worker
+		k   *kelos.Client
+		on  bool
+	}{
+		"on": {cfg, k, true}, "no template": {noTemplate, k, false}, "no Kelos": {cfg, nil, false},
+		"no catalogue": {noCatalog, k, false},
+	} {
+		if got := buildTasksOn(tc.cfg, tc.k); got != tc.on {
+			t.Errorf("%s: buildTasksOn = %v, want %v", name, got, tc.on)
+		}
+		ex := executors(tc.cfg, s, tc.k, nil, nil, discardLog(), nil, nil)
+		_, create := ex[action.CreateBuildTask]
+		_, del := ex[action.DeleteBuildTask]
+		if create != tc.on || del != tc.on {
+			t.Errorf("%s: build task executors %v %v, want %v", name, create, del, tc.on)
+		}
+		sched := imageBuildScheduler(tc.cfg, s, tc.k, nil)
+		if obs := buildObserver(tc.cfg, s, tc.k, sched, discardLog()); (obs != nil) != tc.on {
+			t.Errorf("%s: observer %v, want %v", name, obs != nil, tc.on)
+		}
+	}
+	if ex := executors(cfg, s, k, nil, nil, discardLog(), nil, nil); ex[action.CreateBuildTask].(buildrun.Creator).Delay != time.Second {
+		t.Error("the creation's delay is not the tick interval")
+	}
+}
+
+// TestABuildRunsThroughTheOutbox: a tick claims a build and queues its
+// Task's creation, the creation's executor creates the Task, and the
+// next tick reports the Task's end.
+func TestABuildRunsThroughTheOutbox(t *testing.T) {
+	s, _ := storetest.Open(t)
+	srv := kelostest.New(route.KelosNamespace)
+	defer srv.Close()
+	k := &kelos.Client{BaseURL: srv.URL, Namespace: route.KelosNamespace, HTTP: srv.Client()}
+	cfg := buildTasksConfig(t)
+	sched := imageBuildScheduler(cfg, s, k, nil)
+	tick := imageBuildTick(sched, buildObserver(cfg, s, k, sched, discardLog()), discardLog())
+	ctx := context.Background()
+	if err := s.ImageBuilds().Insert(ctx, store.ImageBuild{ID: "m1", Image: "tool", Environment: "lab",
+		Kind: store.BuildManual, Ref: "main", State: store.BuildQueued, RequestedBy: "eric",
+		Source: store.BuildSourceAPI}); err != nil {
+		t.Fatal(err)
+	}
+	tick(ctx)
+	b, err := s.ImageBuilds().Get(ctx, "m1")
+	name, _ := buildtask.TaskName(b)
+	if err != nil || b.State != store.BuildRunning || b.TaskName != name {
+		t.Fatalf("m1 = %s %q, %v; want running %s", b.State, b.TaskName, err, name)
+	}
+	claimed, err := s.ClaimActions(ctx, "w", 2, time.Minute)
+	if err != nil || len(claimed) != 1 || claimed[0].Action.Kind != action.CreateBuildTask {
+		t.Fatalf("ClaimActions = %+v, %v; want the creation", claimed, err)
+	}
+	ex := executors(cfg, s, k, nil, nil, discardLog(), nil, nil)
+	if err := ex[action.CreateBuildTask].Execute(ctx, claimed[0].Action); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ActionDone(ctx, claimed[0].Lease); err != nil {
+		t.Fatal(err)
+	}
+	task, ok := srv.Task(name)
+	if !ok || task.Metadata.Labels[buildtask.LabelBuild] != "m1" {
+		t.Fatalf("Task %s = %+v, %v", name, task.Metadata, ok)
+	}
+	task.Status = &kelos.Status{Phase: kelos.PhaseSucceeded, Results: map[string]string{
+		buildtask.ResultKey: `{"status":"succeeded","reason":"pinned"}`}}
+	srv.Put(task)
+	tick(ctx)
+	if b, err = s.ImageBuilds().Get(ctx, "m1"); err != nil || b.State != store.BuildSucceeded || b.Reason != "pinned" {
+		t.Fatalf("m1 = %s %q, %v; want succeeded pinned", b.State, b.Reason, err)
+	}
+}
+
+// TestALostTaskFailsItsBuild: a running build whose created Task is
+// gone fails as lost on the next tick.
+func TestALostTaskFailsItsBuild(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	srv := kelostest.New(route.KelosNamespace)
+	defer srv.Close()
+	k := &kelos.Client{BaseURL: srv.URL, Namespace: route.KelosNamespace, HTTP: srv.Client()}
+	cfg := buildTasksConfig(t)
+	sched := imageBuildScheduler(cfg, s, k, nil)
+	tick := imageBuildTick(sched, buildObserver(cfg, s, k, sched, discardLog()), discardLog())
+	ctx := context.Background()
+	if err := s.ImageBuilds().Insert(ctx, store.ImageBuild{ID: "m1", Image: "tool", Environment: "lab",
+		Kind: store.BuildManual, Ref: "main", State: store.BuildQueued, RequestedBy: "eric",
+		Source: store.BuildSourceAPI}); err != nil {
+		t.Fatal(err)
+	}
+	tick(ctx)
+	storetest.Exec(t, dbURL, `UPDATE actions SET state = 'done' WHERE kind = $1`, string(action.CreateBuildTask))
+	tick(ctx)
+	b, err := s.ImageBuilds().Get(ctx, "m1")
+	if err != nil || b.State != store.BuildFailed || b.Reason != buildqueue.ReasonTaskLost {
+		t.Fatalf("m1 = %s %q, %v; want failed, task lost", b.State, b.Reason, err)
+	}
+}
+
+// TestImageBuildTickLogsAFailedObservation and still ticks.
+func TestImageBuildTickLogsAFailedObservation(t *testing.T) {
+	s, _ := storetest.Open(t)
+	srv := kelostest.New(route.KelosNamespace)
+	srv.Close()
+	k := &kelos.Client{BaseURL: srv.URL, Namespace: route.KelosNamespace, HTTP: srv.Client()}
+	cfg := buildTasksConfig(t)
+	sched := imageBuildScheduler(cfg, s, k, nil)
+	ctx := context.Background()
+	if err := s.ImageBuilds().Insert(ctx, store.ImageBuild{ID: "m1", Image: "tool", Environment: "lab",
+		Kind: store.BuildManual, Ref: "main", State: store.BuildRunning, RequestedBy: "eric",
+		Source: store.BuildSourceAPI, TaskName: "img-tool-m1-00000000"}); err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&log, nil))
+	imageBuildTick(sched, buildObserver(cfg, s, k, sched, logger), logger)(ctx)
+	if !strings.Contains(log.String(), `msg="image build observation failed" error="list build tasks: kelos list: `) {
+		t.Fatalf("log = %q", log.String())
+	}
 }

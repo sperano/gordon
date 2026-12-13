@@ -5,6 +5,8 @@ import (
 
 	"github.com/sperano/gordon/internal/buildcatalog"
 	"github.com/sperano/gordon/internal/buildqueue"
+	"github.com/sperano/gordon/internal/buildtask"
+	"github.com/sperano/gordon/internal/route"
 )
 
 // ImageBuilds is the image build scheduler's configuration (fonderie's
@@ -22,6 +24,10 @@ type ImageBuilds struct {
 	MaxRunning int
 	// ReconcileInterval paces the reconcile ticker's branch head reads.
 	ReconcileInterval time.Duration
+	// Template is the build Task template; nil when
+	// GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE is unset: no build Task is
+	// created, the claimed builds go back to queued.
+	Template *buildtask.Template
 }
 
 // The image build settings, named after fonderie's.
@@ -32,6 +38,7 @@ const (
 	ImageBuildRetryMaxDelayVar  = "GORDON_IMAGE_BUILD_RETRY_MAX_DELAY"
 	ImageBuildMaxRunningVar     = "GORDON_IMAGE_BUILD_MAX_RUNNING"
 	ImageBuildReconcileVar      = "GORDON_IMAGE_BUILD_RECONCILE_INTERVAL"
+	ImageBuildTaskTemplateVar   = "GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE"
 )
 
 // DefaultImageBuildTickInterval is fonderie's FONDERIE_TICK_INTERVAL
@@ -60,5 +67,24 @@ func (r *reader) imageBuilds() ImageBuilds {
 		}
 		c.Catalog = cat
 	}
+	if path := r.str(ImageBuildTaskTemplateVar, ""); path != "" {
+		tmpl, err := buildtask.LoadTemplate(path, route.KelosNamespace)
+		if err != nil {
+			r.fail("%s: %v", ImageBuildTaskTemplateVar, err)
+		}
+		c.Template = tmpl
+	}
 	return c
+}
+
+// checkImageBuildTemplate refuses a build Task template admission would
+// refuse (buildtask.Template.Admit) under the dispatch and routing
+// configurations.
+func (r *reader) checkImageBuildTemplate(c Worker) {
+	if c.ImageBuilds.Template == nil || c.Kelos == nil {
+		return
+	}
+	if err := c.ImageBuilds.Template.Admit(c.Kelos.Dispatch, c.Routing.Profiles); err != nil {
+		r.fail("%s: %v", ImageBuildTaskTemplateVar, err)
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"sort"
 
@@ -17,12 +18,36 @@ import (
 // it here turns a Task Kelos would refuse into an explicit reject at
 // decision time instead of a dead-lettered submission.
 func (b Builder) admit(t kelos.Task, prof profile.Resolved, d Data) error {
-	granted := append(slices.Clone(b.Config.CommonSecrets), b.Config.Profiles[prof.Profile].Secrets...)
+	var extra []string
 	// The run's own task's MCP token Secret, which no profile lists: the
 	// admission policy grants a Task its task's alone, as here.
 	if own, ok := d["mcp_token_secret"].(string); ok {
-		granted = append(granted, own)
+		extra = append(extra, own)
 	}
+	return b.Config.admitSecrets(t, prof.Profile, extra)
+}
+
+// ErrUnknownProfile is a profile the configuration does not list.
+var ErrUnknownProfile = errors.New("unknown execution profile")
+
+// AdmitProfile refuses a Task Gordon did not build (an image build's,
+// rendered from its template) that references a Secret the execution
+// profile name does not grant, or names a profile c does not list: the
+// admission check Build makes on the Tasks it builds.
+func (c Config) AdmitProfile(t kelos.Task, name string) error {
+	if _, ok := c.Profiles[name]; !ok {
+		return fmt.Errorf("%w %q", ErrUnknownProfile, name)
+	}
+	if t.Spec.Worker == nil {
+		return refuse(CodePod, "no spec.worker")
+	}
+	return c.admitSecrets(t, name, nil)
+}
+
+// admitSecrets refuses t when it references a Secret neither the common
+// secrets, the profile name's nor extra grant.
+func (c Config) admitSecrets(t kelos.Task, name string, extra []string) error {
+	granted := slices.Concat(c.CommonSecrets, c.Profiles[name].Secrets, extra)
 	referenced, err := referencedSecrets(t)
 	if err != nil {
 		return err
@@ -35,7 +60,7 @@ func (b Builder) admit(t kelos.Task, prof profile.Resolved, d Data) error {
 	}
 	if len(denied) > 0 {
 		sort.Strings(denied)
-		return refuse(CodeSecretNotGranted, "profile %q does not grant %v", prof.Profile, denied)
+		return refuse(CodeSecretNotGranted, "profile %q does not grant %v", name, denied)
 	}
 	return nil
 }

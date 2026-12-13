@@ -274,6 +274,28 @@ describe('ParentPage', () => {
 		expect(decide).toHaveBeenLastCalledWith('approve', '10', 'k1', ['1', '2']);
 	});
 
+	it('lists an archived parent\'s proposals without a decision', async () => {
+		const archived: TaskGraph = {
+			...GRAPH,
+			task: { ...PARENT, archived: true },
+			agentSubtasks: {
+				proposals: [
+					{ id: '1', title: 'Grafana panel', mode: 'DO', state: 'PROPOSED', task: '13', blockedBy: [], outcome: null },
+					{ id: '2', title: 'Alert rule', mode: 'DO', state: 'PROPOSED', task: null, blockedBy: [], outcome: null }
+				],
+				wake: null
+			}
+		};
+		const decide = vi.fn();
+		render(ParentPage, { id: '10', load: loader(archived), now: () => NOW, refreshMs: REFRESH, decide, newKey: () => 'k1' });
+		await settle();
+		const panel = screen.getByRole('region', { name: 'Agent subtasks' });
+		expect(within(panel).queryAllByRole('button')).toEqual([]);
+		expect(within(panel).getByRole('note').textContent?.trim()).toBe(
+			'This task is archived (read-only): Gordon refuses a go or no-go on its proposals, so they cannot be decided.'
+		);
+	});
+
 	describe('after a sent decision', () => {
 		// Shorter than REFRESH: the recorded answer, not the page's refresh, reads the graph again.
 		const OUTCOME_POLL = REFRESH / 4;

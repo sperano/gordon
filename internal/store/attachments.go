@@ -45,13 +45,19 @@ type AttachmentMeta struct {
 	SourcePath  string
 }
 
+// NoUploadID is the UploadID of an attachment not copied from an upload.
+const NoUploadID int64 = 0
+
 // StoredAttachment is an attachment as Gordon holds it: imported from
 // Vikunja, or copied from an upload.
 type StoredAttachment struct {
 	ID int64
 	// VikunjaID is the Vikunja attachment it mirrors, NoVikunjaID for one
 	// only Gordon holds (an upload).
-	VikunjaID   int64
+	VikunjaID int64
+	// UploadID is the upload it was copied from, NoUploadID for one the
+	// import copied from Vikunja.
+	UploadID    int64
 	FileName    string
 	ContentType string
 	Size        int64
@@ -178,7 +184,7 @@ func writeChunks(ctx context.Context, tx pgx.Tx, id int64, body io.Reader, maxBy
 
 // attachmentColumns are a StoredAttachment's columns of a, in
 // scanAttachment's order.
-const attachmentColumns = `a.id, coalesce(a.vikunja_id, 0), a.file_name, a.content_type, a.size, a.created_at, a.author,
+const attachmentColumns = `a.id, coalesce(a.vikunja_id, 0), coalesce(a.upload_id, 0), a.file_name, a.content_type, a.size, a.created_at, a.author,
 	coalesce(a.bytes, 0), a.missing`
 
 func scanAttachment(row pgx.Row) (StoredAttachment, error) {
@@ -189,7 +195,7 @@ func scanAttachment(row pgx.Row) (StoredAttachment, error) {
 // first, then a StoredAttachment.
 func scanAttachmentOf(row pgx.Row, first ...any) (StoredAttachment, error) {
 	var a StoredAttachment
-	err := row.Scan(append(first, &a.ID, &a.VikunjaID, &a.FileName, &a.ContentType, &a.Size, &a.CreatedAt, &a.Author,
+	err := row.Scan(append(first, &a.ID, &a.VikunjaID, &a.UploadID, &a.FileName, &a.ContentType, &a.Size, &a.CreatedAt, &a.Author,
 		&a.Bytes, &a.Missing)...)
 	return a, err
 }

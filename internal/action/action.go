@@ -130,6 +130,14 @@ const (
 	// request's key (BuildKey), Value its id. A request id the scheduler
 	// already knows is applied.
 	QueueImageBuild Kind = "queue-image-build"
+	// CreateBuildTask creates the Kelos Task of an image build's attempt
+	// (BuildTask): the target is the Task, Value the build id, Detail the
+	// attempt. Made only while the build runs that attempt.
+	CreateBuildTask Kind = "create-build-task"
+	// DeleteBuildTask deletes the Kelos Task of an image build's attempt
+	// (BuildTask) once the build no longer runs it: a cancel, a deadline,
+	// a Task no build owns.
+	DeleteBuildTask Kind = "delete-build-task"
 )
 
 // The values of a SetFixSuggestions action.
@@ -283,5 +291,15 @@ func UnfinishedReview(repo string, number int, check, sha, runName, ended string
 	a := New(ReviewCheck, PullRequest(repo, number), check+"@"+sha)
 	a.Detail = runName + "@" + ended
 	a.Key += ":" + runName
+	return a
+}
+
+// BuildTask is the create-build-task or delete-build-task action of the
+// Task name of an image build's attempt, in namespace: its key carries
+// the build id and the attempt, so each attempt's Task is its own intent.
+func BuildTask(kind Kind, namespace, name, buildID string, attempt int) Action {
+	a := New(kind, KelosTask(namespace, name), buildID)
+	a.Detail = strconv.Itoa(attempt)
+	a.Key += ":" + a.Detail
 	return a
 }

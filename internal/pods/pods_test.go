@@ -38,16 +38,26 @@ const (
 
 var created = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 
-// fakeRuns answers RunIdentities from ids, recording the names asked.
+// fakeRuns answers RunIdentities from ids, recording the names asked,
+// and TaskTitles from titles (titlesErr failing it), recording the ids
+// asked.
 type fakeRuns struct {
-	ids   map[string]run.Identity
-	err   error
-	asked []string
+	ids        map[string]run.Identity
+	err        error
+	asked      []string
+	titles     map[int64]string
+	titlesErr  error
+	askedTasks [][]int64
 }
 
 func (f *fakeRuns) RunIdentities(_ context.Context, names []string) (map[string]run.Identity, error) {
 	f.asked = names
 	return f.ids, f.err
+}
+
+func (f *fakeRuns) TaskTitles(_ context.Context, ids []int64) (map[int64]string, error) {
+	f.askedTasks = append(f.askedTasks, ids)
+	return f.titles, f.titlesErr
 }
 
 // pod is a fabricated pod with one container per request (cpu, memory).
@@ -119,7 +129,7 @@ func TestReadDescribesLivePodsWithTheirUsage(t *testing.T) {
 	metrics := metricsClient(t, podMetrics(runPod, [2]string{"1500m", "200Mi"}, [2]string{"250000n", "1Mi"}),
 		podMetrics(otherPod, [2]string{"4m", "32Mi"}))
 	runs := &fakeRuns{ids: map[string]run.Identity{runName: {Family: run.TaskImplement, Project: "example",
-		Variant: "claude-opus", GordonTaskID: 7}}}
+		Variant: "claude-opus", GordonTaskID: 7}}, titles: map[int64]string{7: "Fix the problem X"}}
 
 	snap, err := reader(kube, metrics, runs, nil).Read(context.Background())
 	if err != nil {
@@ -128,10 +138,11 @@ func TestReadDescribesLivePodsWithTheirUsage(t *testing.T) {
 	startedAt := started.UTC()
 	want := Snapshot{Namespace: testNamespace, Metrics: true, Pods: []Pod{
 		{Name: runPod, Phase: "Running", Node: "node-a", Created: created, Started: &startedAt, Ready: 1, Containers: 2, Restarts: 3,
-			Requests:    Resources{CPUMillis: 2100, MemoryBytes: 2<<30 + 64<<20},
-			Limits:      Resources{MemoryBytes: 16 << 30},
-			Usage:       &Resources{CPUMillis: 1501, MemoryBytes: 201 << 20},
-			Description: Description{Kind: KindRun, Text: "implementation of example task 7 with claude-opus", TaskID: 7, Project: "example", Agent: "claude-opus"}},
+			Requests: Resources{CPUMillis: 2100, MemoryBytes: 2<<30 + 64<<20},
+			Limits:   Resources{MemoryBytes: 16 << 30},
+			Usage:    &Resources{CPUMillis: 1501, MemoryBytes: 201 << 20},
+			Description: Description{Kind: KindRun, Text: "implementation of example task 7 with claude-opus",
+				Detail: `implementation of example task "Fix the problem X" with claude-opus`, TaskID: 7, Project: "example", Agent: "claude-opus"}},
 		{Name: noPhasePod, Node: "node-a", Created: created, Description: Description{Kind: KindOther}},
 		{Name: sessionPod, Phase: "Pending", Node: "node-a", Created: created, Containers: 1,
 			Requests:    Resources{CPUMillis: 1000, MemoryBytes: 1 << 30},
@@ -147,6 +158,64 @@ func TestReadDescribesLivePodsWithTheirUsage(t *testing.T) {
 	}
 	if !reflect.DeepEqual(runs.asked, []string{runName}) {
 		t.Fatalf("run names asked = %v; want [%s]", runs.asked, runName)
+	}
+	if !reflect.DeepEqual(runs.askedTasks, [][]int64{{7}}) {
+		t.Fatalf("task titles asked = %v; want [[7]]", runs.askedTasks)
+	}
+}
+
+// TestReadAsksEachTaskTitleOnceSorted: the runs' tasks are asked for
+// once each, sorted; a run without a Gordon task asks for none.
+func TestReadAsksEachTaskTitleOnceSorted(t *testing.T) {
+	kube := kubefake.NewClientset(
+		pod("grdn-9-a-x", corev1.PodRunning, map[string]string{RunLabel: "grdn-9-a"}),
+		pod("grdn-9-b-x", corev1.PodRunning, map[string]string{RunLabel: "grdn-9-b"}),
+		pod("grdn-3-a-x", corev1.PodRunning, map[string]string{RunLabel: "grdn-3-a"}),
+		pod("vik-4-a-x", corev1.PodRunning, map[string]string{RunLabel: "vik-4-a"}))
+	runs := &fakeRuns{ids: map[string]run.Identity{
+		"grdn-9-a": {Family: run.TaskImplement, Project: "example", GordonTaskID: 9},
+		"grdn-9-b": {Family: run.TaskFollowUp, Project: "example", GordonTaskID: 9},
+		"grdn-3-a": {Family: run.TaskImplement, Project: "example", GordonTaskID: 3},
+		"vik-4-a":  {Family: run.TaskImplement, Project: "example", TaskID: 4},
+	}}
+	if _, err := reader(kube, metricsClient(t), runs, nil).Read(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(runs.askedTasks, [][]int64{{3, 9}}) {
+		t.Fatalf("task titles asked = %v; want [[3 9]]", runs.askedTasks)
+	}
+}
+
+// TestReadWithoutTasksAsksNoTitle: no run with a Gordon task asks for
+// no title.
+func TestReadWithoutTasksAsksNoTitle(t *testing.T) {
+	kube := kubefake.NewClientset(pod("vik-4-a-x", corev1.PodRunning, map[string]string{RunLabel: "vik-4-a"}))
+	runs := &fakeRuns{ids: map[string]run.Identity{"vik-4-a": {Family: run.TaskImplement, Project: "example", TaskID: 4}}}
+	if _, err := reader(kube, metricsClient(t), runs, nil).Read(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if runs.askedTasks != nil {
+		t.Fatalf("task titles asked = %v; want none", runs.askedTasks)
+	}
+}
+
+// TestReadWithoutTitlesLogsAndLeavesDetailOut: a failed title read is
+// logged and leaves every Detail out, not an error.
+func TestReadWithoutTitlesLogsAndLeavesDetailOut(t *testing.T) {
+	kube := kubefake.NewClientset(pod(runPod, corev1.PodRunning, map[string]string{RunLabel: runName}))
+	runs := &fakeRuns{ids: map[string]run.Identity{runName: {Family: run.TaskImplement, Project: "example", GordonTaskID: 7}},
+		titles: map[int64]string{7: "ignored"}, titlesErr: errors.New("db down")}
+	var logs bytes.Buffer
+	snap, err := reader(kube, metricsClient(t), runs, slog.New(slog.NewTextHandler(&logs, nil))).Read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Description{Kind: KindRun, Text: "implementation of example task 7", TaskID: 7, Project: "example"}
+	if len(snap.Pods) != 1 || snap.Pods[0].Description != want {
+		t.Fatalf("Read = %+v; want one pod described %+v", snap.Pods, want)
+	}
+	if !strings.Contains(logs.String(), `msg="pod task titles unavailable" err="db down"`) {
+		t.Fatalf("log = %q; want the failed title read", logs.String())
 	}
 }
 

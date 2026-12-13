@@ -90,15 +90,15 @@ describe('BuildsPage', () => {
 		await show(builds({ snapshot: snapshot({ queues: [BUSY] }) }));
 		const busy = card('puckdb hollingsworth');
 		expect(rows(within(busy).getByRole('list', { name: 'Running' }))).toEqual([
-			'running main 0123456 started 5m ago api · eric image-build-puckdb-run-1 Output Cancel'
+			'running 0123456 started 5m ago api · eric image-build-puckdb-run-1 Output Cancel'
 		]);
 		expect(rows(within(busy).getByRole('list', { name: 'Pending' }))).toEqual([
-			'queued main 89abcde queued 2m ago push · github:eric Cancel',
-			'waiting main 0123456 queued 10m ago api · eric · due in 5m · attempt 2 · +2 merged quiet window until Dec 9, 2026, 12:05 UTC (in 5m) Cancel'
+			'queued 89abcde queued 2m ago push · github:eric Cancel',
+			'waiting 0123456 queued 10m ago api · eric · due in 5m · attempt 2 · +2 merged quiet window until Dec 9, 2026, 12:05 UTC (in 5m) Cancel'
 		]);
 		expect(rows(within(busy).getByRole('list', { name: 'Recent' }))).toEqual([
-			'succeeded main 0123456 finished 2h ago api · eric · took 9m pin PR',
-			'failed main finished 4h ago api · eric push: denied'
+			'succeeded 0123456 finished 2h ago api · eric · took 9m pin PR',
+			'failed finished 4h ago api · eric push: denied'
 		]);
 		expect(within(busy).getByText('Recent (2)').tagName).toBe('SUMMARY');
 		const pin = within(busy).getByRole('link', { name: 'pin PR' });

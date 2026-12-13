@@ -9,26 +9,37 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/buildintake"
 	"github.com/sperano/gordon/internal/buildqueue"
+	"github.com/sperano/gordon/internal/buildrun"
 	"github.com/sperano/gordon/internal/config"
+	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// errBuildTasksUnwired refuses a build Task until the worker submits
-// them through the outbox: the scheduler then leaves a claimed build
-// queued with this reason.
-var errBuildTasksUnwired = errors.New("image build Tasks are not wired yet")
+// errNoTaskTemplate and errNoKelosAPI refuse a build Task while the
+// worker has no Task template, or a template and no Kelos API: the
+// scheduler then leaves a claimed build queued with this reason.
+var (
+	errNoTaskTemplate = errors.New("image build Tasks are not wired: no task template")
+	errNoKelosAPI     = errors.New("image build Tasks are not wired: no Kelos API")
+)
 
-// unwiredBuilds is the scheduler's Runner until the worker creates
-// build Tasks: it refuses every call, so the scheduler starts nothing.
-type unwiredBuilds struct{}
-
-func (unwiredBuilds) Start(context.Context, store.ImageBuild) (buildqueue.Task, error) {
-	return buildqueue.Task{}, errBuildTasksUnwired
+// unwiredBuilds is the scheduler's Runner without a Task template or
+// Kelos API: it refuses every call with err, so the scheduler starts
+// nothing.
+type unwiredBuilds struct {
+	err error
 }
 
-func (unwiredBuilds) Stop(context.Context, string) error { return errBuildTasksUnwired }
+func (u unwiredBuilds) Start(context.Context, store.ImageBuild) (buildqueue.Task, error) {
+	return buildqueue.Task{}, u.err
+}
+
+func (u unwiredBuilds) Stop(context.Context, store.ImageBuild, string) error {
+	return u.err
+}
 
 // CheckRunReader reads the latest check run of each name on a commit
 // (upstream.GitHub.LatestCheckRuns).
@@ -57,15 +68,42 @@ type wallClock struct{}
 
 func (wallClock) Now() time.Time { return time.Now() }
 
+// buildTasksOn reports whether the worker creates build Tasks: image
+// builds on, a Task template and the Kelos API.
+func buildTasksOn(cfg config.Worker, k *kelos.Client) bool {
+	return cfg.ImageBuilds.Catalog != nil && cfg.ImageBuilds.Template != nil && k != nil
+}
+
+// unwiredReason is why buildTasksOn is false with a catalogue: no Task
+// template, or no Kelos API.
+func unwiredReason(cfg config.Worker) error {
+	if cfg.ImageBuilds.Template == nil {
+		return errNoTaskTemplate
+	}
+	return errNoKelosAPI
+}
+
+// buildRunner is the scheduler's Runner: the outbox's, in the Tasks'
+// namespace.
+func buildRunner(s *store.Store) buildrun.Runner {
+	return buildrun.Runner{Queue: s, Namespace: route.KelosNamespace}
+}
+
 // imageBuildScheduler is the image build scheduler over s, under the
-// worker's lease (its id, GORDON_LEASE_TTL), reading check runs through
-// checks; nil while the catalogue is unset (image builds off).
-func imageBuildScheduler(cfg config.Worker, s *store.Store, checks CheckRunReader) *buildqueue.Scheduler {
+// worker's lease (its id, GORDON_LEASE_TTL), creating build Tasks through
+// the outbox when buildTasksOn and reading check runs through checks; nil
+// while the catalogue is unset (image builds off).
+func imageBuildScheduler(cfg config.Worker, s *store.Store, k *kelos.Client,
+	checks CheckRunReader) *buildqueue.Scheduler {
 	ib := cfg.ImageBuilds
 	if ib.Catalog == nil {
 		return nil
 	}
-	return buildqueue.New(buildqueue.PG{Store: s}, unwiredBuilds{}, buildChecks{checks}, ib.Catalog, wallClock{},
+	var runner buildqueue.Runner = unwiredBuilds{err: unwiredReason(cfg)}
+	if buildTasksOn(cfg, k) {
+		runner = buildRunner(s)
+	}
+	return buildqueue.New(buildqueue.PG{Store: s}, runner, buildChecks{checks}, ib.Catalog, wallClock{},
 		buildqueue.WithBackoff(ib.Backoff), buildqueue.WithMaxRunning(ib.MaxRunning),
 		buildqueue.WithLease(buildqueue.Lease{Owner: cfg.ID, TTL: cfg.LeaseTTL}))
 }
@@ -84,10 +122,37 @@ func wireImageBuildIntake(cfg config.Worker, sched *buildqueue.Scheduler, proc *
 	executors[action.QueueImageBuild] = buildintake.Executor{Queue: sched}
 }
 
-// imageBuildTick runs one tick of sched, logging its error unless ctx
-// ended.
-func imageBuildTick(sched *buildqueue.Scheduler, log *slog.Logger) func(context.Context) {
+// buildObserver follows the build Tasks for sched; nil unless
+// buildTasksOn.
+func buildObserver(cfg config.Worker, s *store.Store, k *kelos.Client, sched *buildqueue.Scheduler,
+	log *slog.Logger) *buildrun.Observer {
+	if sched == nil || !buildTasksOn(cfg, k) {
+		return nil
+	}
+	return &buildrun.Observer{Builds: s.ImageBuilds(), Actions: s, Kelos: k, Completer: sched, Runner: buildRunner(s),
+		Deadline: cfg.ImageBuilds.Template.Deadline, Now: time.Now, Log: log}
+}
+
+// buildExecutors adds the build Task writers to out when buildTasksOn.
+func buildExecutors(out map[action.Kind]worker.Executor, cfg config.Worker, s *store.Store, k *kelos.Client) {
+	if !buildTasksOn(cfg, k) {
+		return
+	}
+	delay := cfg.ImageBuilds.TickInterval
+	out[action.CreateBuildTask] = buildrun.Creator{Builds: s.ImageBuilds(), Kelos: k,
+		Template: cfg.ImageBuilds.Template, Delay: delay}
+	out[action.DeleteBuildTask] = buildrun.Deleter{Builds: s.ImageBuilds(), Kelos: k, Delay: delay}
+}
+
+// imageBuildTick observes the build Tasks (when obs is not nil), then
+// runs one tick of sched, logging their errors unless ctx ended.
+func imageBuildTick(sched *buildqueue.Scheduler, obs *buildrun.Observer, log *slog.Logger) func(context.Context) {
 	return func(ctx context.Context) {
+		if obs != nil {
+			if err := obs.Once(ctx); err != nil && ctx.Err() == nil {
+				log.Warn("image build observation failed", "error", err)
+			}
+		}
 		if err := sched.Tick(ctx, time.Now()); err != nil && ctx.Err() == nil {
 			log.Warn("image build tick failed", "error", err)
 		}
@@ -105,15 +170,17 @@ func imageBuildReconcile(r *buildintake.Reconciler, log *slog.Logger) func(conte
 }
 
 // startImageBuilds runs, when image builds are on, the scheduler's tick
-// in g every GORDON_IMAGE_BUILD_TICK_INTERVAL and the reconcile ticker,
-// reading branch heads through heads, at once and then every
+// (observing the build Tasks first when buildTasksOn) in g every
+// GORDON_IMAGE_BUILD_TICK_INTERVAL and the reconcile ticker, reading
+// branch heads through heads, at once and then every
 // GORDON_IMAGE_BUILD_RECONCILE_INTERVAL.
-func startImageBuilds(g *group, cfg config.Worker, sched *buildqueue.Scheduler, heads buildintake.Heads,
-	log *slog.Logger) {
+func startImageBuilds(g *group, cfg config.Worker, s *store.Store, k *kelos.Client, sched *buildqueue.Scheduler,
+	heads buildintake.Heads, log *slog.Logger) {
 	if sched == nil {
 		return
 	}
-	tick := imageBuildTick(sched, log.With("pass", "image-builds"))
+	tlog := log.With("pass", "image-builds")
+	tick := imageBuildTick(sched, buildObserver(cfg, s, k, sched, tlog), tlog)
 	g.Go(func(ctx context.Context) error {
 		worker.Every(ctx, cfg.ImageBuilds.TickInterval, tick)
 		return nil

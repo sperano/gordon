@@ -1,47 +1,72 @@
-// The pods page's image puller filter: which pods are the agents' image
-// puller's, and the owner's choice to show them, kept in localStorage.
+// The pods page's filters: the infrastructure pods (the agents' image
+// puller, the cluster triage watcher) hidden unless the owner shows them,
+// each choice kept in localStorage.
 import type { Pod } from './pods';
 
-/**
- * The app name (app.kubernetes.io/name) of the DaemonSet that pre-pulls
- * the runner images on every node: Gordon describes another pod by it.
- */
-export const IMAGE_PULLER_APP = 'kelos-agent-image-puller';
-
-/** The localStorage key of the owner's choice ("true" shows the puller). */
-export const SHOW_IMAGE_PULLER_STORAGE_KEY = 'gordon.pods.showImagePuller';
-
-/** Whether the image puller is shown before the owner chooses. */
-export const DEFAULT_SHOW_IMAGE_PULLER = false;
-
-/** Whether p is one of the image puller's pods. */
-export function isImagePuller(p: Pod): boolean {
-	return p.kind === 'OTHER' && p.description === IMAGE_PULLER_APP;
+/** Pods of one application (app.kubernetes.io/name) the page hides by default. */
+export interface HiddenApp {
+	/** The app name Gordon describes the pod by. */
+	app: string;
+	/** The checkbox's label. */
+	label: string;
+	/** The localStorage key of the owner's choice ("true" shows the pods). */
+	storageKey: string;
 }
 
-/** pods, without the image puller's unless show. */
-export function shownPods(pods: Pod[], show: boolean): Pod[] {
-	return show ? pods : pods.filter((p) => !isImagePuller(p));
+/** The DaemonSet that pre-pulls the runner images on every node. */
+export const IMAGE_PULLER: HiddenApp = {
+	app: 'kelos-agent-image-puller',
+	label: 'Show the image pullers',
+	storageKey: 'gordon.pods.showImagePuller'
+};
+
+/** The Deployment that watches for failed pods and starts cluster triage. */
+export const TRIAGE_WATCHER: HiddenApp = {
+	app: 'cluster-triage-watcher',
+	label: 'Show the cluster triage watcher',
+	storageKey: 'gordon.pods.showTriageWatcher'
+};
+
+/** Every app the page hides by default, in the order of their checkboxes. */
+export const HIDDEN_APPS: readonly HiddenApp[] = [IMAGE_PULLER, TRIAGE_WATCHER];
+
+/** Whether a hidden app's pods are shown before the owner chooses. */
+export const DEFAULT_SHOW = false;
+
+/** Whether p is one of app's pods. */
+export function isAppPod(p: Pod, app: HiddenApp): boolean {
+	return p.kind === 'OTHER' && p.description === app.app;
 }
 
-/** The owner's choice in store; the default when unset, unknown or unreadable. */
-export function loadShowImagePuller(store: Storage | undefined): boolean {
+/** pods, without those of every app in HIDDEN_APPS that show does not name (by app name). */
+export function shownPods(pods: Pod[], show: ReadonlySet<string>): Pod[] {
+	const hidden = HIDDEN_APPS.filter((a) => !show.has(a.app));
+	return pods.filter((p) => !hidden.some((a) => isAppPod(p, a)));
+}
+
+/** The owner's choice for app in store; the default when unset, unknown or unreadable. */
+export function loadShow(store: Storage | undefined, app: HiddenApp): boolean {
 	let value: string | null = null;
 	try {
-		value = store?.getItem(SHOW_IMAGE_PULLER_STORAGE_KEY) ?? null;
+		value = store?.getItem(app.storageKey) ?? null;
 	} catch {
-		return DEFAULT_SHOW_IMAGE_PULLER;
+		return DEFAULT_SHOW;
 	}
 	if (value === 'true' || value === 'false') {
 		return value === 'true';
 	}
-	return DEFAULT_SHOW_IMAGE_PULLER;
+	return DEFAULT_SHOW;
 }
 
-/** Keeps show in store; a store that refuses (full, disabled) keeps it for this page only. */
-export function saveShowImagePuller(store: Storage | undefined, show: boolean) {
+/** The apps in HIDDEN_APPS the owner chose to show, read from store. */
+export function loadShown(store: Storage | undefined): Set<string> {
+	return new Set(HIDDEN_APPS.filter((a) => loadShow(store, a)).map((a) => a.app));
+}
+
+/** Keeps show for app in store; a store that refuses (full, disabled) keeps it for this page only. */
+export function saveShow(store: Storage | undefined, app: HiddenApp, show: boolean) {
 	try {
-		store?.setItem(SHOW_IMAGE_PULLER_STORAGE_KEY, String(show));
+		store?.setItem(app.storageKey, String(show));
 	} catch {
 		// The choice still applies to the page.
 	}

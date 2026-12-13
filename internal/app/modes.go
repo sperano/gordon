@@ -136,7 +136,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		return err
 	}
 	proc := processor(cfg, s, m, log, projects, github, keys)
-	builds := imageBuildScheduler(cfg, s, github)
+	builds := imageBuildScheduler(cfg, s, k, github)
 	ex := executors(cfg, s, k, app, m, log, github, keys)
 	wireImageBuildIntake(cfg, builds, proc, github, ex)
 	proc.State.Readiness = readinessReaders(cfg, k, app, s, github, s)
@@ -185,7 +185,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	startGitHubReconcile(g, cfg, s, github, m, log)
 	startRateLimits(g, cfg, s, app, log)
 	startReadinessReconcile(g, cfg, s, github, m, log)
-	startImageBuilds(g, cfg, builds, github, log)
+	startImageBuilds(g, cfg, s, k, builds, github, log)
 	if err := startRunEvents(g, cfg, s, k, m, log); err != nil {
 		g.cancel()
 		return err

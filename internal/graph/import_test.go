@@ -9,7 +9,8 @@ import (
 
 // TestImportedTask: the thread page reads the archive mark, the
 // description and the attachments the import wrote, a stored one with
-// its url and a missing one with why.
+// its url and a missing one with why, and one copied from an upload
+// with the upload's id.
 func TestImportedTask(t *testing.T) {
 	v := view(1, store.StatusDone, 0)
 	v.Archived = true
@@ -19,14 +20,18 @@ func TestImportedTask(t *testing.T) {
 		Attachments: map[int64][]store.StoredAttachment{1: {
 			{ID: 7, VikunjaID: 70, FileName: "a.png", ContentType: "image/png", Size: 3, Bytes: 3, CreatedAt: created, Author: "eric"},
 			{ID: 8, VikunjaID: 80, FileName: "big.iso", Size: 1 << 30, CreatedAt: created, Missing: store.MissingTooLarge},
+			{ID: 9, UploadID: 90, FileName: "pasted.png", ContentType: "image/png", Size: 4, Bytes: 4, CreatedAt: created,
+				Author: "eric"},
 		}}}
 	wantData(t, run(t, s, `{ task(id: "1") { archived description attachments {
-		id vikunjaId fileName contentType size author url missing } } }`), `{"task":{"archived":true,
+		id vikunjaId uploadId fileName contentType size author url missing } } }`), `{"task":{"archived":true,
 		"description":"\u003cp\u003eimported\u003c/p\u003e","attachments":[
-		{"id":"7","vikunjaId":70,"fileName":"a.png","contentType":"image/png","size":3,"author":"eric",
+		{"id":"7","vikunjaId":70,"uploadId":null,"fileName":"a.png","contentType":"image/png","size":3,"author":"eric",
 			"url":"/api/attachments/7","missing":null},
-		{"id":"8","vikunjaId":80,"fileName":"big.iso","contentType":"","size":1073741824,"author":"",
-			"url":null,"missing":"too_large"}]}}`)
+		{"id":"8","vikunjaId":80,"uploadId":null,"fileName":"big.iso","contentType":"","size":1073741824,"author":"",
+			"url":null,"missing":"too_large"},
+		{"id":"9","vikunjaId":null,"uploadId":"90","fileName":"pasted.png","contentType":"image/png","size":4,
+			"author":"eric","url":"/api/attachments/9","missing":null}]}}`)
 	wantData(t, run(t, s, `{ task(id: "2") { archived description attachments { id } } }`),
 		`{"task":{"archived":false,"description":null,"attachments":[]}}`)
 }

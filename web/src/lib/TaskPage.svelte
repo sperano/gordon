@@ -565,6 +565,8 @@
 			<TaskProposals
 				{id}
 				ownProposal={page.side.ownProposal}
+				closed={page.task.status === 'DONE' || page.task.status === 'WONT_DO'}
+				archived={page.task.archived}
 				agentSubtasks={page.side.agentSubtasks}
 				{decide}
 				outcome={commands?.outcome}
@@ -575,7 +577,11 @@
 			<TaskDescription
 				description={page.side.description}
 				format={page.side.descriptionFormat}
+				attachments={page.side.attachments}
 				onsave={descriptions && !page.task.archived ? (text) => saveDescription(descriptions, text) : undefined}
+				paste={attach && !page.task.archived
+					? { task: page.task.id, api: attach, onattached: () => page && refreshSide(page) }
+					: undefined}
 			/>
 			{#if error}
 				<p class="error" role="alert">Could not read the task: {error}</p>

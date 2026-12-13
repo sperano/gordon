@@ -26,6 +26,11 @@ func (f *fakeCommands) AcceptAgentCommand(_ context.Context, c event.Command) (s
 	if f.err != nil {
 		return "", false, f.err
 	}
+	// The store's own refusals: a tool whose command no agent may store
+	// fails here as it would live.
+	if _, err := store.AgentCommand(c); err != nil {
+		return "", false, err
+	}
 	for _, a := range f.accepted {
 		if a.Key == c.Key && a.Task == c.Task {
 			return c.DeliveryKey(), true, nil

@@ -188,7 +188,7 @@ func TestExpireInboxLeases(t *testing.T) {
 		t.Fatalf("ExpireLeases = %d, %v; want 1", inbox, err)
 	}
 	var owner *string
-	storetest.QueryRow(t, dbURL, `SELECT lease_owner FROM inbox`, nil, &owner)
+	storetest.QueryRow(t, dbURL, `SELECT lease_owner FROM inbox WHERE delivery_key = 'k'`, nil, &owner)
 	if owner != nil {
 		t.Fatalf("lease owner %q kept, want released", *owner)
 	}

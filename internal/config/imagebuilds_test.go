@@ -29,7 +29,7 @@ func TestImageBuildsOffByDefault(t *testing.T) {
 		t.Fatalf("image builds %+v, want %+v", c.ImageBuilds, want)
 	}
 	if s := c.String(); !strings.Contains(s, "image_builds=false image_build_tick=10s image_build_retry=1m0s..30m0s "+
-		"image_build_max_running=3 image_build_reconcile=15m0s ") {
+		"image_build_max_running=3 image_build_reconcile=15m0s image_build_tasks=false ") {
 		t.Fatalf("String() = %q", s)
 	}
 }
@@ -55,7 +55,7 @@ func TestImageBuildsLoad(t *testing.T) {
 		t.Fatalf("image builds %+v", ib)
 	}
 	if s := c.String(); !strings.Contains(s, "image_builds=true image_build_tick=5s image_build_retry=2m0s..1h0m0s "+
-		"image_build_max_running=1 image_build_reconcile=2m0s ") {
+		"image_build_max_running=1 image_build_reconcile=2m0s image_build_tasks=false ") {
 		t.Fatalf("String() = %q", s)
 	}
 }
@@ -78,6 +78,15 @@ func TestImageBuildsRefusals(t *testing.T) {
 			"GORDON_IMAGE_BUILD_CATALOG_FILE: catalogue: open " + missing},
 		"catalogue invalid": {map[string]string{ImageBuildCatalogVar: "CATALOG:{}"},
 			"GORDON_IMAGE_BUILD_CATALOG_FILE: catalogue: no images"},
+		"template unreadable": {map[string]string{ImageBuildTaskTemplateVar: missing},
+			"GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE: open " + missing},
+		"template invalid": {map[string]string{ImageBuildTaskTemplateVar: "TEMPLATE:" + `{"apiVersion": "v1", "kind": "Pod"}`},
+			"GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE: invalid image build task template: it renders a v1 Pod"},
+		"template in another namespace": {map[string]string{ImageBuildTaskTemplateVar: "TEMPLATE:" +
+			strings.Replace(testBuildTemplate, `"labels"`, `"namespace": "other", "labels"`, 1)},
+			`GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE: invalid image build task template: its namespace "other" is not "kelos-agents"`},
+		"template not admitted": {map[string]string{ImageBuildTaskTemplateVar: "TEMPLATE:" + testBuildTemplate},
+			`GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE: image build task template not admitted: label kelos.spe.quebec/profile "image-build-runner" names no routing profile`},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -86,11 +95,61 @@ func TestImageBuildsRefusals(t *testing.T) {
 				if body, ok := strings.CutPrefix(v, "CATALOG:"); ok {
 					v = file(t, "catalog.json", body)
 				}
+				if body, ok := strings.CutPrefix(v, "TEMPLATE:"); ok {
+					v = file(t, "task.json", body)
+				}
 				env[k] = v
 			}
 			if _, err := LoadWorker(envOf(env)); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("LoadWorker = %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// testBuildTemplate is a build Task template of the image-build-runner
+// profile, mounting the registry Secret.
+const testBuildTemplate = `{"apiVersion": "kelos.dev/v1alpha2", "kind": "Task",
+  "metadata": {"labels": {"kelos.spe.quebec/profile": "image-build-runner"}},
+  "spec": {"prompt": "request: {{.Request}}", "worker": {"type": "opencode", "podOverrides": {
+    "serviceAccountName": "image-build-runner", "activeDeadlineSeconds": 3600,
+    "volumes": [{"name": "registry", "secret": {"secretName": "registry"}}]}}}}`
+
+// runnerConfigs are dispatch and routing configurations listing the
+// image-build-runner profile, granting secret.
+func runnerConfigs(t *testing.T, env map[string]string, secret string) {
+	env["GORDON_DISPATCH_CONFIG_FILE"] = file(t, "dispatch.json", `{"version":"d-1","namespace":"kelos-agents",`+
+		`"profiles":{"image-build-runner":{"secrets":["`+secret+`"]}}}`)
+	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"pr_readiness":true},`+
+		`"profiles":{"image-build-runner":{"service_account":"image-build-runner"}}}`)
+}
+
+func TestImageBuildTaskTemplateLoads(t *testing.T) {
+	env := workerEnv(t)
+	runnerConfigs(t, env, "registry")
+	env[ImageBuildTaskTemplateVar] = file(t, "task.json", testBuildTemplate)
+	c, err := LoadWorker(envOf(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tmpl := c.ImageBuilds.Template; tmpl == nil || tmpl.Deadline != time.Hour {
+		t.Fatalf("template %+v, want one with a 1h deadline", tmpl)
+	}
+	if s := c.String(); !strings.Contains(s, " image_build_tasks=true ") {
+		t.Fatalf("String() = %q", s)
+	}
+}
+
+// TestImageBuildTaskTemplateNeedsItsSecretsGranted: the dispatch
+// configuration's profile must grant every Secret the Task mounts.
+func TestImageBuildTaskTemplateNeedsItsSecretsGranted(t *testing.T) {
+	env := workerEnv(t)
+	runnerConfigs(t, env, "other")
+	env[ImageBuildTaskTemplateVar] = file(t, "task.json", testBuildTemplate)
+	_, err := LoadWorker(envOf(env))
+	want := `GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE: image build task template not admitted: ` +
+		`secret-not-granted: profile "image-build-runner" does not grant [registry]`
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("LoadWorker = %v, want %q", err, want)
 	}
 }
