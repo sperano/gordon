@@ -49,6 +49,34 @@ func TestSubmitAnExistingIDReturnsItsRow(t *testing.T) {
 	})
 }
 
+func TestSubmitAnExistingIDOfAnotherKeyIsRefused(t *testing.T) {
+	cases := []struct {
+		name       string
+		image, env string
+		msg        string
+	}{
+		{"another image", "app", "prod", `invalid build request m1: the id is already image "tool"'s build for "lab"`},
+		{"another environment", "tool", "prod", `invalid build request m1: the id is already image "tool"'s build for "lab"`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			eachStore(t, func(t *testing.T, h *harness) {
+				first := h.submit(t, manual("m1", "tool", "lab"))
+				_, _, err := h.s.Submit(context.Background(), manual("m1", tc.image, tc.env))
+				if !errors.Is(err, buildqueue.ErrInvalidRequest) || err.Error() != tc.msg {
+					t.Fatalf("err = %v, want %q", err, tc.msg)
+				}
+				if got := h.get(t, "m1"); got.Image != first.Image || got.Environment != first.Environment {
+					t.Fatalf("row = %s/%s, want the first row's %s/%s", got.Image, got.Environment, first.Image, first.Environment)
+				}
+				if got := h.activeIDs(t); !reflect.DeepEqual(got, []string{"m1"}) {
+					t.Fatalf("active = %v, want [m1]", got)
+				}
+			})
+		})
+	}
+}
+
 func TestSubmitManualIsNeverMerged(t *testing.T) {
 	eachStore(t, func(t *testing.T, h *harness) {
 		h.submit(t, manual("m1", "app", "prod"))

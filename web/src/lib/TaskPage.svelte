@@ -72,7 +72,7 @@
 	} from './relations';
 	import type { Decision, DecisionReceipt } from './subtasks';
 	import { Outbox, pollStored, STORED_OUTCOME_POLL_MS } from './outbox.svelte';
-	import { openTaskStream, type OpenSource, type StreamStatus } from './taskstream';
+	import { openTaskStream, type OpenSource, type ProbeStream, type StreamStatus } from './taskstream';
 	import {
 		awaitingPod,
 		liveRuns,
@@ -94,6 +94,8 @@
 		loadEvents: (uid: string, after: number) => Promise<RunEventPage>;
 		/** Opens the task's event stream (an EventSource by default). */
 		openSource?: OpenSource;
+		/** Asks a refused stream's status (a GET by default). */
+		probeStream?: ProbeStream;
 		/** Delays the rendering of streamed run events (tests render at once). */
 		defer?: Defer;
 		/** Sends the reply box's messages and the commands; without it the page only reads. */
@@ -136,6 +138,7 @@
 		loadSide,
 		loadEvents,
 		openSource,
+		probeStream,
 		defer,
 		commands,
 		newKey = () => crypto.randomUUID(),
@@ -182,11 +185,11 @@
 	);
 	const podAwaited = $derived(awaitingPod(items));
 
-	const tracked = $derived(page ? outbox.tracked(page.task.vikunjaId, page.entries) : []);
+	const tracked = $derived(page ? outbox.tracked(page.task, page.entries) : []);
 	// A message leaves the box's list once the transcript holds it: the thread shows it from there.
 	const pendingMessages = $derived(tracked.filter((i) => i.slot === MESSAGE_SLOT && !i.inThread));
 	/** The stored commands nothing has decided yet, as a string: the poll restarts only when they change. */
-	const undecidedKeys = $derived(page ? outbox.undecided(page.task.vikunjaId, page.entries).join('\n') : '');
+	const undecidedKeys = $derived(page ? outbox.undecided(page.task, page.entries).join('\n') : '');
 	const doHintText = $derived(page ? doHint(page.task.status, page.task.mode, page.side.pullRequests, page.task.archived) : undefined);
 	const planHintText = $derived(page ? planHint(page.task.status, page.task.archived) : undefined);
 	const sentCommands = $derived(tracked.filter((i) => i.slot !== MESSAGE_SLOT && !i.slot.startsWith(RELATION_SLOT)));
@@ -235,7 +238,7 @@
 					page.side.runs,
 					page.task.archived,
 					page.task.deleted,
-					(page.task.autoMerge ?? false) || autoMergeSent(page.task.vikunjaId, autoMergeKeys, page.entries)
+					(page.task.autoMerge ?? false) || autoMergeSent(page.task, autoMergeKeys, page.entries)
 				).filter((c) => c.command !== START_SLOT || !startRecorded(sentCommands))
 			: []
 	);
@@ -418,7 +421,7 @@
 		closeStream?.();
 		closeStream = openTaskStream(
 			id,
-			s.cursor(),
+			() => s.cursor(),
 			{
 				task: (task) => {
 					const before = s.task.status;
@@ -437,7 +440,8 @@
 				gone: () => (missing = true),
 				status: (status) => (streamStatus = status)
 			},
-			openSource
+			openSource,
+			probeStream
 		);
 	}
 
@@ -588,6 +592,11 @@
 			{/if}
 			{#if streamStatus === 'reconnecting'}
 				<p class="notice" role="status">Live updates interrupted: reconnecting…</p>
+			{:else if streamStatus === 'disconnected'}
+				<p class="notice" role="status">
+					Live updates disconnected: retrying…
+					<button type="button" onclick={() => page && connect(page)}>Reconnect now</button>
+				</p>
 			{:else if streamStatus === 'closed'}
 				<p class="notice" role="status">
 					Live updates stopped.

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DescriptionsApi } from './description';
 import TaskPage from './TaskPage.svelte';
-import { CLOSED, RECONNECT_NOTICE_DELAY_MS } from './taskstream';
+import { CLOSED, RECONNECT_NOTICE_DELAY_MS, RETRY_MIN_MS } from './taskstream';
 import { FakeSource } from './taskstream.fake';
 import type { RunEventPage, Thread, ThreadSide } from './thread';
 import { entry, related, runMessage, stream, thread } from './thread.fixture';
@@ -24,12 +24,18 @@ interface Setup {
 	pages?: RunEventPage[];
 	now?: () => number;
 	clockMs?: number;
+	/** The status a refused stream's probe answers. */
+	probe?: number;
 }
+
+/** A refusal the page keeps retrying. */
+const SLOTS_FULL = 503;
+const UNAUTHORIZED = 401;
 
 /** How often the clock is read in the test of the ages. */
 const CLOCK_TEST_MS = 1000;
 
-function setup({ thread: t = thread(), side, pages = [], now, clockMs, descriptions }: Setup = {}) {
+function setup({ thread: t = thread(), side, pages = [], now, clockMs, descriptions, probe = SLOTS_FULL }: Setup = {}) {
 	const sources: FakeSource[] = [];
 	const load = vi.fn(async () => {
 		if (t instanceof Error) {
@@ -49,6 +55,7 @@ function setup({ thread: t = thread(), side, pages = [], now, clockMs, descripti
 			sources.push(s);
 			return s;
 		},
+		probeStream: async () => probe,
 		defer: (render: () => void) => render(),
 		...(descriptions ? { descriptions } : {}),
 		...(now ? { now } : {}),
@@ -330,17 +337,33 @@ describe('TaskPage', () => {
 		expect(subtasks.queryByRole('link')).toBeNull();
 	});
 
-	it('offers to reconnect a stream that stopped, from where the page stands', async () => {
+	it('says a stream given up on is disconnected and opens another from where the page stands', async () => {
+		const { sources, last } = setup({ thread: thread({ entries: [entry(4)] }) });
+		await settle();
+		vi.useFakeTimers();
+		const first = last();
+		await act(() => first.emit('entry', entry(5)));
+		first.readyState = CLOSED;
+		await act(() => first.onerror?.(new Event('error')));
+		expect(first.closed).toBe(true);
+		expect(screen.getByRole('status').textContent).toMatch('Live updates disconnected: retrying…');
+		await act(() => vi.advanceTimersByTime(RETRY_MIN_MS));
+		expect(sources).toHaveLength(2);
+		expect(last().url).toBe('/api/tasks/1/events?after=5');
+		expect(screen.getByRole('status').textContent).toMatch('Live updates disconnected: retrying…');
+		await act(() => last().onopen?.(new Event('open')));
+		expect(screen.queryByRole('status')).toBeNull();
+	});
+
+	it('offers to reconnect a disconnected stream at once, from where the page stands', async () => {
 		const { sources, last } = setup({ thread: thread({ entries: [entry(4)] }) });
 		await settle();
 		const first = last();
 		first.readyState = CLOSED;
 		await act(() => first.onerror?.(new Event('error')));
 		await act(() => first.emit('entry', entry(5)));
-		expect(screen.getByRole('status').textContent).toMatch('Live updates stopped.');
-		await fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Reconnect now' }));
 		expect(sources).toHaveLength(2);
-		expect(first.closed).toBe(true);
 		expect(last().url).toBe('/api/tasks/1/events?after=5');
 	});
 
@@ -366,6 +389,31 @@ describe('TaskPage', () => {
 		await act(() => last().emit('gone', { error: 'no such task' }));
 		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('No such task');
 		expect(last().closed).toBe(true);
+	});
+
+	it('says the task disappeared when its refused stream answers 404', async () => {
+		const { sources, last } = setup({ probe: 404 });
+		await settle();
+		const first = last();
+		first.readyState = CLOSED;
+		await act(() => first.onerror?.(new Event('error')));
+		await settle();
+		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('No such task');
+		expect(sources).toHaveLength(1);
+	});
+
+	it('says live updates stopped, and reconnects on demand, when its refused stream answers 401', async () => {
+		const { sources, last } = setup({ probe: UNAUTHORIZED });
+		await settle();
+		const first = last();
+		first.readyState = CLOSED;
+		await act(() => first.onerror?.(new Event('error')));
+		await settle();
+		expect(screen.getByRole('status').textContent).toBe('Live updates stopped. Reconnect');
+		expect(screen.queryByRole('heading', { name: 'No such task' })).toBeNull();
+		expect(sources).toHaveLength(1);
+		await fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+		expect(sources).toHaveLength(2);
 	});
 
 	it('says why the task could not be read', async () => {

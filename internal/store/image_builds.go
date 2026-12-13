@@ -5,35 +5,27 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/sperano/gordon/internal/buildrequest"
 )
 
 // Image builds: the image_builds table, both the queues of
 // internal/buildqueue and their history (fonderie's builds table).
 
-// MaxBuildIDLength bounds a build request id: the Kelos Task is named
-// after it, so an id is lowercase, as Kubernetes object names are.
-const MaxBuildIDLength = 30
-
-// buildIDPattern is 1 to MaxBuildIDLength of [a-z0-9-], starting and
-// ending with a letter or digit, so the Task name ending in it is a DNS
-// label.
-var buildIDPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$`)
-
-// buildIDRule describes buildIDPattern in errors.
-const buildIDRule = "must be 1 to %d of [a-z0-9-], starting and ending with a letter or digit"
+// MaxBuildIDLength bounds a build request id (buildrequest.MaxIDLength).
+const MaxBuildIDLength = buildrequest.MaxIDLength
 
 // BuildIDRule says what a valid build request id is.
-var BuildIDRule = fmt.Sprintf(buildIDRule, MaxBuildIDLength)
+var BuildIDRule = buildrequest.IDRule
 
 // ValidBuildID reports whether id is a valid build request id
 // (BuildIDRule).
-func ValidBuildID(id string) bool { return buildIDPattern.MatchString(id) }
+func ValidBuildID(id string) bool { return buildrequest.ValidID(id) }
 
 // BuildKind says how a build's ref is chosen.
 type BuildKind string
@@ -41,18 +33,18 @@ type BuildKind string
 const (
 	// BuildManual builds the ref it was asked for, never merged with
 	// another.
-	BuildManual BuildKind = "manual"
+	BuildManual BuildKind = buildrequest.KindManual
 	// BuildBranchHead builds the head of a branch; newer pushes coalesce.
-	BuildBranchHead BuildKind = "branch-head"
+	BuildBranchHead BuildKind = buildrequest.KindBranchHead
 )
 
 // BuildSource says where a build request came from.
 type BuildSource string
 
 const (
-	BuildSourceAPI       BuildSource = "api"
-	BuildSourcePush      BuildSource = "push"
-	BuildSourceReconcile BuildSource = "reconcile"
+	BuildSourceAPI       BuildSource = buildrequest.SourceAPI
+	BuildSourcePush      BuildSource = buildrequest.SourcePush
+	BuildSourceReconcile BuildSource = buildrequest.SourceReconcile
 )
 
 // BuildState is where a build is in its life.
@@ -150,8 +142,8 @@ type ImageBuild struct {
 // Validate checks the fields the schema constrains.
 func (b ImageBuild) Validate() error {
 	switch {
-	case !buildIDPattern.MatchString(b.ID):
-		return fmt.Errorf("%w: id %q "+buildIDRule, ErrBuildInvalid, b.ID, MaxBuildIDLength)
+	case !ValidBuildID(b.ID):
+		return fmt.Errorf("%w: id %q %s", ErrBuildInvalid, b.ID, BuildIDRule)
 	case b.Image == "" || b.Environment == "" || b.Ref == "" || b.RequestedBy == "":
 		return fmt.Errorf("%w %s: image, environment, ref and requested_by are required", ErrBuildInvalid, b.ID)
 	case !slices.Contains(buildKinds, b.Kind):
@@ -168,8 +160,8 @@ func (b ImageBuild) Validate() error {
 		return fmt.Errorf("%w %s: result is not JSON", ErrBuildInvalid, b.ID)
 	}
 	for _, m := range b.MergedIDs {
-		if !buildIDPattern.MatchString(m) {
-			return fmt.Errorf("%w %s: merged id %q "+buildIDRule, ErrBuildInvalid, b.ID, m, MaxBuildIDLength)
+		if !ValidBuildID(m) {
+			return fmt.Errorf("%w %s: merged id %q %s", ErrBuildInvalid, b.ID, m, BuildIDRule)
 		}
 	}
 	return nil

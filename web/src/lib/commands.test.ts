@@ -32,6 +32,7 @@ import {
 	SET_AGENT_MUTATION,
 	STARTED,
 	startRecorded,
+	taskKey,
 	type Outcome,
 	type RowCommand
 } from './commands';
@@ -223,7 +224,18 @@ describe('rowCommands', () => {
 	});
 });
 
+describe('taskKey', () => {
+	it('is the Vikunja id of a task that has one', () => {
+		expect(taskKey({ id: '7', vikunjaId: 1001 })).toBe(1001);
+	});
+
+	it('is the Gordon id of a Gordon-only task', () => {
+		expect(taskKey({ id: '1001734', vikunjaId: null })).toBe(1001734);
+	});
+});
+
 describe('autoMergeSent', () => {
+	const TASK = { id: '7', vikunjaId: 1001 };
 	const key = commandKey(1001, 'k1');
 	const command = entry(1, { source: 'gordon', kind: 'command', detail: 'merge-when-green', body: '', key });
 	const refused = (reason: string, unchanged: boolean) =>
@@ -236,25 +248,33 @@ describe('autoMergeSent', () => {
 		});
 
 	it('is off until the transcript holds an auto merge sent', () => {
-		expect(autoMergeSent(1001, [], [command])).toBe(false);
-		expect(autoMergeSent(1001, ['k1'], [])).toBe(false);
-		expect(autoMergeSent(1001, ['k2'], [command])).toBe(false);
+		expect(autoMergeSent(TASK, [], [command])).toBe(false);
+		expect(autoMergeSent(TASK, ['k1'], [])).toBe(false);
+		expect(autoMergeSent(TASK, ['k2'], [command])).toBe(false);
 	});
 
 	it('is on once one is recorded', () => {
-		expect(autoMergeSent(1001, ['k0', 'k1'], [command])).toBe(true);
+		expect(autoMergeSent(TASK, ['k0', 'k1'], [command])).toBe(true);
 	});
 
 	it('is on when one is refused because the task has it already', () => {
-		expect(autoMergeSent(1001, ['k1'], [command, refused('auto-merge-set', true)])).toBe(true);
+		expect(autoMergeSent(TASK, ['k1'], [command, refused('auto-merge-set', true)])).toBe(true);
 	});
 
 	it('is off when one is refused for another reason', () => {
-		expect(autoMergeSent(1001, ['k1'], [command, refused('auto-merge-off', false)])).toBe(false);
+		expect(autoMergeSent(TASK, ['k1'], [command, refused('auto-merge-off', false)])).toBe(false);
 	});
 
-	it('is off for a task without a Vikunja id, whose commands have no transcript key', () => {
-		expect(autoMergeSent(null, ['k1'], [command])).toBe(false);
+	it('reads a Gordon-only task by its Gordon id', () => {
+		const gordonOnly = entry(1, {
+			source: 'gordon',
+			kind: 'command',
+			detail: 'merge-when-green',
+			body: '',
+			key: 'command/task/1001734/web-k1'
+		});
+		expect(autoMergeSent({ id: '1001734', vikunjaId: null }, ['k1'], [gordonOnly])).toBe(true);
+		expect(autoMergeSent({ id: '1001734', vikunjaId: null }, ['k1'], [command])).toBe(false);
 	});
 });
 

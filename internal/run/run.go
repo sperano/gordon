@@ -121,6 +121,12 @@ const (
 	// same name.
 	TaskWake        Family = "task-wake"
 	TaskWakeDiscuss Family = "task-wake-discuss"
+	// ImageBuildPush queues a branch-head build of each catalogued image
+	// a push to one of its onPush branches builds; ImageBuildManual the
+	// manual build a signed image-build request asks for: model-free
+	// writes to the image build queue (fonderie's intake).
+	ImageBuildPush   Family = "image-build-push"
+	ImageBuildManual Family = "image-build-manual"
 )
 
 // WakeFamilies are the wake runs' families.
@@ -133,7 +139,7 @@ var Families = []Family{
 	VikunjaDoneCleanup, VikunjaChain, VikunjaFailure,
 	PRConflict, LimitRestart, PRReadiness, VikunjaQueued,
 	VikunjaBlockerWait, PushTask, PushTaskCatchUp, TaskCommand, PostMergeSteps,
-	VikunjaSubtasks, TaskWake, TaskWakeDiscuss,
+	VikunjaSubtasks, TaskWake, TaskWakeDiscuss, ImageBuildPush, ImageBuildManual,
 }
 
 // AgentFamilies are the families whose runs work on a Vikunja task as its

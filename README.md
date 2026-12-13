@@ -101,7 +101,8 @@ labels, ntfy and auto-merge.
   blocked or not (its pod waits for the blockers). `Defaults()` mirrors
   `values-hollingsworth.yaml` and its execution profiles, except the
   `image-build-runner` profile that file still renders, which `Defaults()`
-  omits: push image builds are fonderie's.
+  omits: image build Tasks are the image build scheduler's, never a routed
+  run's.
 - `internal/action`: Intended writes with durable keys, so an ambiguous
   write can be recovered before a retry.
 - `internal/route`: Decisions: `dispatch`, `act`, `ignore`, `reject`,
@@ -142,7 +143,11 @@ labels, ntfy and auto-merge.
   the PR readiness verdict and its writes; the push-trigger rules (a push to
   a rule's branch touching its paths, and the catch-up once the rule's task
   is done and the branch moved past its commit) and the task each creates
-  (in Gordon alone); the Renovate major tasks (one per major update a
+  (in Gordon alone); the image build intake (`image-build-push`: a
+  branch-head build of each catalogued image a push to its branch builds,
+  file patterns over the push's net change; `image-build-manual`: a signed
+  request's manual build, or a reject listing its body's problems); the
+  Renovate major tasks (one per major update a
   Renovate pull request of an opted-in repository proposes); the model-free
   commands (`task-command`: start, cancel, close as won't do, re-review,
   merge when green, set relation (refused with `relation-cycle` when a
@@ -606,9 +611,19 @@ labels, ntfy and auto-merge.
   `waiting` on required checks, retries with doubling backoff, a global
   running cap, cancel; every `image_builds` access in one locked
   transaction, a tick's claims fenced by its `worker_leases` lease (taken
-  in an upsert of its own, outside the lock). The Task runner and
-  the check run reads are interfaces ("Image build queue" in
-  DEPLOYMENT.md).
+  in an upsert of its own, outside the lock). The Task runner is an
+  interface (`internal/buildrun`'s in the worker); the check run reads
+  are wired with the GitHub App ("Image build queue" in DEPLOYMENT.md).
+- `internal/buildrequest`: The image build intake's pure part, which the
+  router decides on: the images a push builds (repository, `onPush`
+  branch, file patterns over the net change, Kelos' doublestar rule),
+  fonderie's request ids (`push-<sha12>-<hex6>`, `reconcile-...`), a
+  signed request's body validation into a manual build, and the
+  `queue-image-build` action carrying a request.
+- `internal/buildintake`: The outbox executor that submits a
+  `queue-image-build` action's request to the scheduler (an id it knows
+  is applied), and the reconcile ticker queueing each coalescing image's
+  branch head the queues lack ("Image builds on push" in DEPLOYMENT.md).
 - `internal/buildrun`: Image builds as Kelos Tasks through the outbox:
   the scheduler's Runner queues an attempt's `create-build-task` and
   `delete-build-task` actions (keyed by build id and attempt), their
@@ -692,13 +707,19 @@ labels, ntfy and auto-merge.
   review, read again every 30 s while the tab is visible and when it is
   shown, the count in the tab title); `/tasks/{id}` the task thread page
   (`src/lib/TaskPage.svelte`: the `task` query, then the task's event
-  stream; the header with the typed fields, pull requests, the image builds
+  stream (`src/lib/taskstream.ts`: a stream the browser gives up on, such
+  as one refused 503 while the stream slots are full, is shown
+  disconnected and opened again from the page's cursor, after 3 s
+  doubling up to 30 s, until one opens);
+  the header with the typed fields, pull requests, the image builds
   their merges started (each linked to the builds page at
   `/builds#build-<id>`, which marks that build, opens its recent list and
   shows its output) and who has the ball, the transcript with each run's
   stored output inline where it started (its run and command events,
-  Gordon's start notices and messages and reviews with a blank body (an
-  approval with no text) left to the history tab; Gordon's start notice on
+  Gordon's start notices, its refusals of a start on a task assigned to
+  no agent (`refused no-agent-assignee`, a refused `do` or `plan` message's
+  kept) and messages and reviews with a
+  blank body (an approval with no text) left to the history tab; Gordon's start notice on
   a pull request (`src/lib/prstart.ts`) left out too, the output of the run
   it names shown in its place when the task has that run's stream), the
   live one streaming and finished ones
