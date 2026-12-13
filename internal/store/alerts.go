@@ -22,9 +22,11 @@ func recordAlerts(ctx context.Context, tx pgx.Tx, in *route.AlertIntake) error {
 		return nil
 	}
 	// Each alert's statement locks its firing, then its cause: in cause
-	// key order, the order the alert pass locks causes in.
+	// key order, the order the alert pass locks causes in, and within a
+	// cause by firing, so two intakes never lock one cause's firings in
+	// opposite orders.
 	alerts := slices.Clone(in.Alerts)
-	slices.SortStableFunc(alerts, func(a, b route.IntakeAlert) int { return strings.Compare(a.Cause, b.Cause) })
+	slices.SortFunc(alerts, compareIntakeAlerts)
 	for _, a := range alerts {
 		var err error
 		if a.Status == alert.Resolved {
@@ -56,6 +58,18 @@ func recordAlerts(ctx context.Context, tx pgx.Tx, in *route.AlertIntake) error {
 		}
 	}
 	return nil
+}
+
+// compareIntakeAlerts orders alerts by cause, fingerprint and start: the
+// order recordAlerts locks their rows in.
+func compareIntakeAlerts(a, b route.IntakeAlert) int {
+	if c := strings.Compare(a.Cause, b.Cause); c != 0 {
+		return c
+	}
+	if c := strings.Compare(a.Fingerprint, b.Fingerprint); c != 0 {
+		return c
+	}
+	return a.StartsAt.Compare(b.StartsAt)
 }
 
 // AlertCause is a cause as the alert pass reads it; a zero time is one

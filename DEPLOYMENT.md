@@ -850,14 +850,16 @@ quote `{{.alerts}}`.
   name's workload (a ReplicaSet pod's generated suffixes dropped, a
   StatefulSet's ordinal, a DaemonSet's or Job's suffix), else the
   `instance`, the scrape `job` or the `node`. A firing (fingerprint and
-  start) counts once; its resolution once. Each alert pass first drops
-  the firings resolved more than 30 days ago
-  (`store.AlertFiringRetention`); a firing never resolved is kept. The
+  start) counts once; its resolution once. Before each alert pass takes
+  its lock, and outside its transaction, Gordon drops the firings
+  resolved more than 30 days ago (`store.AlertFiringRetention`); a
+  firing never resolved is kept. The
   causes and batches stay: one row per distinct cause and at most
   `max_runs_per_day` batches a day, and a cause's count keys its
   "fired again" comments.
 - **The alert pass** (a reconciler pass, one at a time across replicas
-  under an advisory lock, in one transaction). For each cause with new
+  under an advisory lock, in one transaction, after the retention drop
+  above). For each cause with new
   events, its triage task is the newest open task carrying the
   `cluster-triage` label whose description holds the key (on its own:
   `…/web` is not found in `…/web-api`):

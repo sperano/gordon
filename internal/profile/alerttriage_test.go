@@ -100,8 +100,12 @@ func TestValidateAlertTriageTakesTheLongestDurations(t *testing.T) {
 	if err := cfg.ValidateAlertTriage(); err != nil {
 		t.Fatalf("longest durations refused: %v", err)
 	}
-	if d := cfg.AlertTriage.Cooldown(); d <= 0 {
-		t.Errorf("cooldown %d wrapped", d)
+	want := time.Duration(MaxAlertSeconds) * time.Second
+	if d := cfg.AlertTriage.Cooldown(); d != want {
+		t.Errorf("cooldown %d, want %d", d, want)
+	}
+	if d := cfg.AlertTriage.Debounce(); d != want {
+		t.Errorf("debounce %d, want %d", d, want)
 	}
 }
 

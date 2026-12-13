@@ -228,6 +228,32 @@ func TestAlertPassCommentsOnTheOpenTaskOfARepeatAndAResolve(t *testing.T) {
 	}
 }
 
+// A cause whose earlier triage task is closed fires and resolves within
+// the debounce: a regression, kept queued rather than dropped as
+// short-lived.
+func TestAlertPassKeepsARegressionQueuedWhenItResolves(t *testing.T) {
+	for _, status := range []string{"done", "wont_do"} {
+		t.Run(status, func(t *testing.T) {
+			owner, dbURL := storetest.Open(t)
+			ws := workerStore(t, owner, dbURL)
+			labelledTask(t, dbURL, "Fingerprint: `"+crashCause+"`", status)
+			starts := alertNow.Add(-time.Minute)
+			recordAlerts(t, owner, ws, "alertmanager/body/1", crashAlert(alert.Firing, "0123456789abcdef", starts))
+			if out := alertPass(t, ws, alertNow); out.Waiting != 1 {
+				t.Fatalf("first pass %+v, want the cause queued", out)
+			}
+			recordAlerts(t, owner, ws, "alertmanager/body/2", crashAlert(alert.Resolved, "0123456789abcdef", starts))
+			if out := alertPass(t, ws, alertNow.Add(time.Minute)); out.Batch != 0 || out.Waiting != 1 {
+				t.Fatalf("pass after the resolve %+v, want the cause still queued", out)
+			}
+			if got := count(t, dbURL, `SELECT count(*) FROM alert_causes WHERE key = $1 AND queued_at = $2`,
+				crashCause, alertNow); got != 1 {
+				t.Fatal("cause unqueued or requeued, want queued_at kept")
+			}
+		})
+	}
+}
+
 func TestAlertPassQueuesAtTheLimitWithOneNotice(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	ws := workerStore(t, owner, dbURL)
