@@ -92,14 +92,24 @@ func TestHoldNoticeOfAMissingSession(t *testing.T) {
 }
 
 // TestHoldNoticeCutsALongSessionMessage: a status message longer than
-// MaxSessionMessage runes is cut, with an ellipsis.
+// MaxSessionMessage runes is cut, with an ellipsis; one of exactly
+// MaxSessionMessage runes is quoted whole.
 func TestHoldNoticeCutsALongSessionMessage(t *testing.T) {
-	s := readySession()
-	s.Status.Phase, s.Status.Message = kelos.SessionPending, strings.Repeat("é", MaxSessionMessage+1)
-	h := newHarness(s, &fakeRuntime{})
-	expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), errNotReady, LimitSession)
-	expectNotices(t, h.store, holdNotice("1", "The ask is held: Session ask-gordon is not ready (phase Pending). "+
-		"Session message: "+strings.Repeat("é", MaxSessionMessage)+"…."))
+	for _, c := range []struct {
+		name, message, quoted string
+	}{
+		{"over", strings.Repeat("é", MaxSessionMessage+1), strings.Repeat("é", MaxSessionMessage) + "…"},
+		{"at", strings.Repeat("é", MaxSessionMessage), strings.Repeat("é", MaxSessionMessage)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := readySession()
+			s.Status.Phase, s.Status.Message = kelos.SessionPending, c.message
+			h := newHarness(s, &fakeRuntime{})
+			expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), errNotReady, LimitSession)
+			expectNotices(t, h.store, holdNotice("1", "The ask is held: Session ask-gordon is not ready (phase Pending). "+
+				"Session message: "+c.quoted+"."))
+		})
+	}
 }
 
 // TestHoldNoticeOfABusySession: a Session busy with another turn holds

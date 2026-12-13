@@ -76,6 +76,10 @@ type Store interface {
 // in the runtime's journal, so a resend never posts it twice. While the
 // Session resumes, is busy or the turn still runs, the action is
 // deferred (no attempt counted) and looked at again after BusyDelay.
+// A task ask held back (its Session not ready or busy, a wait run out)
+// records a hold notice in the task's thread naming why, each time the
+// reason changes, and, once it reaches the Session, a notice that the
+// hold is over; a global ask records neither.
 type Executor struct {
 	Kelos Kelos
 	Dial  Dialer
