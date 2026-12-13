@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import PodsPage from './PodsPage.svelte';
 import type { Pods } from './pods';
@@ -110,12 +111,18 @@ it('lists the pods with their stats, nodes and agents, linking a run to its task
 	expect(link.getAttribute('href')).toBe('/tasks/7');
 	expect(within(list).queryAllByRole('link')).toHaveLength(1);
 	expect(screen.queryByRole('note')).toBeNull();
-	// A pod's name is set like the other cells: no code font, and the row header's class drops its bold.
+	// A pod's name is set like the other cells: no code font, and the class that drops the bold (next test).
 	const names = within(list).getAllByRole('rowheader');
 	expect(names.map((n) => n.textContent)).toEqual(['grdn-7-example-impl-opus-abcde', 'session-example-0']);
 	expect(names.map((n) => n.className.split(/\s+/).includes('name'))).toEqual([true, true]);
 	expect(list.querySelector('code')).toBeNull();
 	expect(document.title).toBe('pods · gordon');
+});
+
+// jsdom does not apply a component's scoped styles, so the rule is read from the source.
+it('sets the name class at normal weight, dropping the row header bold', () => {
+	const page = readFileSync('src/lib/PodsPage.svelte', 'utf8');
+	expect(page).toMatch(/\n\t\.name \{\n\t\tfont-weight: normal;\n\t\}/);
 });
 
 it('says when metrics-server did not answer, and shows no usage', async () => {
