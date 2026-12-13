@@ -2105,7 +2105,11 @@ the page asks (no cache, no watch; the page reads again every 10 s).
   for: a run's pod (label `kelos.dev/task`) by its stored identity
   (`kind: RUN`, a sentence such as "implementation of gordon task 7
   with claude-opus", `taskId` the Gordon id, `project`, `agent` the
-  variant; a run Gordon has no row of is, when fonderie's relay (see
+  variant, `detail` the sentence naming the task by its title,
+  'implementation of gordon task "Fix the login" with claude-opus',
+  which the page shows on hovering the link (null when the title is
+  unknown: a failed title read is logged as `pod task titles
+  unavailable` and leaves every `detail` null); a run Gordon has no row of is, when fonderie's relay (see
   "Builds") lists a build of that Task name, the image build: "image
   build of gordon for production, main at 70778fd (push)", the
   environment, ref, branch, commit and source each left out when unset,

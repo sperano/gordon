@@ -40,8 +40,9 @@ func (r *Resolver) readPods(ctx context.Context) *Pods {
 // podOf is a read pod as the schema has it.
 func podOf(p pods.Pod) Pod {
 	d := p.Description
-	out := Pod{Name: p.Name, Kind: podKinds[d.Kind], Description: d.Text, Project: optional(d.Project),
-		Agent: optional(d.Agent), Phase: p.Phase, Node: p.Node, CreatedAt: p.Created, StartedAt: p.Started,
+	out := Pod{Name: p.Name, Kind: podKinds[d.Kind], Description: d.Text, Detail: optional(d.Detail),
+		Project: optional(d.Project),
+		Agent:   optional(d.Agent), Phase: p.Phase, Node: p.Node, CreatedAt: p.Created, StartedAt: p.Started,
 		Ready: p.Ready, Containers: p.Containers, Restarts: p.Restarts,
 		Requests: podResources(p.Requests), Limits: podResources(p.Limits)}
 	if d.TaskID != 0 {

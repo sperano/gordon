@@ -46,9 +46,11 @@ var liveSelector = fields.AndSelectors(
 ).String()
 
 // Runs reads the stored identities of runs by name
-// (store.Store.RunIdentities).
+// (store.Store.RunIdentities) and the titles of tasks by Gordon id
+// (store.Store.TaskTitles).
 type Runs interface {
 	RunIdentities(ctx context.Context, names []string) (map[string]run.Identity, error)
+	TaskTitles(ctx context.Context, ids []int64) (map[int64]string, error)
 }
 
 // Reader reads Namespace's live pods through Kube, their usage through
@@ -138,9 +140,10 @@ func (r *Reader) read(ctx context.Context) (Snapshot, error) {
 		r.Log.Warn("pod metrics unavailable", "err", err)
 	}
 	builds := r.builds(ctx, live, ids)
+	titles := r.titles(ctx, ids)
 	for _, p := range live {
 		pod := podOf(p)
-		pod.Description = r.describe(p, ids, builds)
+		pod.Description = r.describe(p, ids, builds, titles)
 		if u, ok := usage[p.Name]; ok {
 			pod.Usage = &u
 		}
@@ -208,15 +211,40 @@ func (r *Reader) builds(ctx context.Context, pods []corev1.Pod, ids map[string]r
 	return nil
 }
 
+// titles are the titles of the runs' tasks, by Gordon id. A failed
+// read is logged and leaves every title out: the descriptions do not
+// need them.
+func (r *Reader) titles(ctx context.Context, ids map[string]run.Identity) map[int64]string {
+	var tasks []int64
+	for _, id := range ids {
+		if t := id.GordonTaskID; t != 0 && !slices.Contains(tasks, t) {
+			tasks = append(tasks, t)
+		}
+	}
+	if len(tasks) == 0 {
+		return nil
+	}
+	slices.Sort(tasks)
+	titles, err := r.Runs.TaskTitles(ctx, tasks)
+	if err != nil {
+		if r.Log != nil {
+			r.Log.Warn("pod task titles unavailable", "err", err)
+		}
+		return nil
+	}
+	return titles
+}
+
 // describe says what p is for: a run's (an image build's when builds
-// has its run), a Session's or another pod.
-func (r *Reader) describe(p corev1.Pod, ids map[string]run.Identity, builds map[string]fonderie.Build) Description {
+// has its run; titles has its task's title), a Session's or another pod.
+func (r *Reader) describe(p corev1.Pod, ids map[string]run.Identity, builds map[string]fonderie.Build,
+	titles map[int64]string) Description {
 	if n := p.Labels[RunLabel]; n != "" {
 		id, ok := ids[n]
 		if b, isBuild := builds[n]; !ok && isBuild {
 			return describeBuild(b)
 		}
-		return describeRun(n, id, ok)
+		return describeRun(n, id, ok, titles[id.GordonTaskID])
 	}
 	if s := p.Labels[SessionLabel]; s != "" {
 		return describeSession(s, r.Sessions)

@@ -19,9 +19,12 @@ const (
 
 // Description says what a pod is for: its kind, a sentence, and for a
 // run the task (Gordon id, 0 for none), project and agent variant.
+// Detail is Text naming the task by its title in place of its id ("" when
+// the task's title is not known).
 type Description struct {
 	Kind    string
 	Text    string
+	Detail  string
 	TaskID  int64
 	Project string
 	Agent   string
@@ -52,18 +55,29 @@ var prActions = map[run.Family]string{
 	run.PRConflict: "conflict fix",
 }
 
-// describeRun describes run name from its stored identity; a run the
-// store does not have (ok false) is described by its name alone.
-func describeRun(name string, id run.Identity, ok bool) Description {
+// describeRun describes run name from its stored identity, and its
+// Detail from its task's title ("" for none); a run the store does not
+// have (ok false) is described by its name alone.
+func describeRun(name string, id run.Identity, ok bool, title string) Description {
 	if !ok {
 		return Description{Kind: KindRun, Text: "run " + name}
 	}
 	d := Description{Kind: KindRun, TaskID: id.GordonTaskID, Project: id.Project, Agent: id.Variant}
-	d.Text = runAction(id) + " of " + runSubject(id)
-	if id.Variant != "" {
-		d.Text += " with " + id.Variant
+	d.Text = runSentence(id, "")
+	if title != "" && id.GordonTaskID != 0 {
+		d.Detail = runSentence(id, title)
 	}
 	return d
+}
+
+// runSentence is what the run does, on what, and with which agent; its
+// task is named by title, else by its id.
+func runSentence(id run.Identity, title string) string {
+	s := runAction(id) + " of " + runSubject(id, title)
+	if id.Variant != "" {
+		s += " with " + id.Variant
+	}
+	return s
 }
 
 // runAction is what the run does: its mode's for an implementation run,
@@ -93,10 +107,12 @@ func runAction(id run.Identity) string {
 
 // runSubject is what the run works on: its pull request for a run on
 // one (of its task, else of its workspace), else its project's task, by
-// Gordon id when it has one.
-func runSubject(id run.Identity) string {
+// title when one is given, else by Gordon id when it has one.
+func runSubject(id run.Identity, title string) string {
 	task := ""
 	switch {
+	case id.GordonTaskID != 0 && title != "":
+		task = fmt.Sprintf("%s task \"%s\"", projectOf(id), title)
 	case id.GordonTaskID != 0:
 		task = fmt.Sprintf("%s task %d", projectOf(id), id.GordonTaskID)
 	case id.PR == 0 && id.TaskID != 0:
