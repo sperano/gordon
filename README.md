@@ -335,6 +335,7 @@ labels, ntfy and auto-merge.
   row of, fonderie's build of that Task name (`builds.go`, through the
   web mode's relay), its warm ask Session's project
   (`kelos.dev/session`) or its app name.
+  A run's `Detail` names its task by title (`store.TaskTitles`).
   It also names the live pod of a task's runs (`RunPods`, `Run.pod`).
 - `internal/runstream`: The run events: each run's snapshot and updates,
   read in process from the `internal/podlog` hub, followed by the worker for

@@ -361,6 +361,7 @@ type ComplexityRoot struct {
 		Containers  func(childComplexity int) int
 		CreatedAt   func(childComplexity int) int
 		Description func(childComplexity int) int
+		Detail      func(childComplexity int) int
 		Kind        func(childComplexity int) int
 		Limits      func(childComplexity int) int
 		Name        func(childComplexity int) int
@@ -2234,6 +2235,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Pod.Description(childComplexity), true
+	case "Pod.detail":
+		if e.ComplexityRoot.Pod.Detail == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pod.Detail(childComplexity), true
 	case "Pod.kind":
 		if e.ComplexityRoot.Pod.Kind == nil {
 			break
@@ -4570,6 +4577,8 @@ func (ec *executionContext) childFields_Pod(ctx context.Context, field graphql.C
 		return ec.fieldContext_Pod_kind(ctx, field)
 	case "description":
 		return ec.fieldContext_Pod_description(ctx, field)
+	case "detail":
+		return ec.fieldContext_Pod_detail(ctx, field)
 	case "taskId":
 		return ec.fieldContext_Pod_taskId(ctx, field)
 	case "project":
@@ -12142,6 +12151,29 @@ func (ec *executionContext) _Pod_description(ctx context.Context, field graphql.
 	)
 }
 func (ec *executionContext) fieldContext_Pod_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Pod", field, false, false, "String")
+}
+
+func (ec *executionContext) _Pod_detail(ctx context.Context, field graphql.CollectedField, obj *Pod) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pod_detail(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Detail, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Pod_detail(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Pod", field, false, false, "String")
 }
 
@@ -22493,6 +22525,11 @@ func (ec *executionContext) _Pod(ctx context.Context, sel ast.SelectionSet, obj 
 		case "description":
 			out.Values[i] = ec._Pod_description(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "detail":
+			out.Values[i] = ec._Pod_detail(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "taskId":
