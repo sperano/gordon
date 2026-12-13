@@ -7,7 +7,7 @@
 import { graphql, type Fetch } from './api';
 import { dropCommand } from './board';
 import type { TaskMode } from './inbox';
-import type { CoreChoice, Entry, MemoryChoice, PullRequest, RunSummary, TaskStatus } from './thread';
+import type { CoreChoice, Entry, MemoryChoice, PullRequest, RunSummary, TaskStatus, TaskSummary } from './thread';
 
 export type MessageMode = 'ASK' | 'DO' | 'PLAN' | 'NOTE';
 
@@ -127,9 +127,20 @@ export function byteLength(text: string): number {
 	return new TextEncoder().encode(text).length;
 }
 
-/** The transcript key of the command a mutation stored under key on the task. */
-export function commandKey(vikunjaId: number, key: string): string {
-	return `command/task/${vikunjaId}/web-${key}`;
+/** The task a command is on, as the page holds it. */
+export type CommandTask = Pick<TaskSummary, 'id' | 'vikunjaId'>;
+
+/**
+ * The task key commands name the task by (Go's store.TaskRow.Key): its
+ * Vikunja id, or its Gordon id when it has none (a Gordon-only task).
+ */
+export function taskKey(task: CommandTask): number {
+	return task.vikunjaId ?? Number(task.id);
+}
+
+/** The transcript key of the command a mutation stored under key on the task with task key taskKey. */
+export function commandKey(taskKey: number, key: string): string {
+	return `command/task/${taskKey}/web-${key}`;
 }
 
 /** Ends the key of the notice of a command that did nothing. */
@@ -210,12 +221,9 @@ export const AUTO_MERGE_SET = 'auto-merge-set';
  * on already. It shows the label before the task sync reads it into the
  * task; a refusal recorded later takes it back.
  */
-export function autoMergeSent(vikunjaId: number | null, keys: string[], entries: Entry[]): boolean {
-	if (vikunjaId === null) {
-		return false;
-	}
+export function autoMergeSent(task: CommandTask, keys: string[], entries: Entry[]): boolean {
 	return keys.some((k) => {
-		const o = outcomeOf(commandKey(vikunjaId, k), entries);
+		const o = outcomeOf(commandKey(taskKey(task), k), entries);
 		return o.state === 'recorded' || (o.state === 'refused' && o.reason === AUTO_MERGE_SET);
 	});
 }

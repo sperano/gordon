@@ -182,11 +182,11 @@
 	);
 	const podAwaited = $derived(awaitingPod(items));
 
-	const tracked = $derived(page ? outbox.tracked(page.task.vikunjaId, page.entries) : []);
+	const tracked = $derived(page ? outbox.tracked(page.task, page.entries) : []);
 	// A message leaves the box's list once the transcript holds it: the thread shows it from there.
 	const pendingMessages = $derived(tracked.filter((i) => i.slot === MESSAGE_SLOT && !i.inThread));
 	/** The stored commands nothing has decided yet, as a string: the poll restarts only when they change. */
-	const undecidedKeys = $derived(page ? outbox.undecided(page.task.vikunjaId, page.entries).join('\n') : '');
+	const undecidedKeys = $derived(page ? outbox.undecided(page.task, page.entries).join('\n') : '');
 	const doHintText = $derived(page ? doHint(page.task.status, page.task.mode, page.side.pullRequests, page.task.archived) : undefined);
 	const planHintText = $derived(page ? planHint(page.task.status, page.task.archived) : undefined);
 	const sentCommands = $derived(tracked.filter((i) => i.slot !== MESSAGE_SLOT && !i.slot.startsWith(RELATION_SLOT)));
@@ -235,7 +235,7 @@
 					page.side.runs,
 					page.task.archived,
 					page.task.deleted,
-					(page.task.autoMerge ?? false) || autoMergeSent(page.task.vikunjaId, autoMergeKeys, page.entries)
+					(page.task.autoMerge ?? false) || autoMergeSent(page.task, autoMergeKeys, page.entries)
 				).filter((c) => c.command !== START_SLOT || !startRecorded(sentCommands))
 			: []
 	);
