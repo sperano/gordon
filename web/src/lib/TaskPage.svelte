@@ -575,7 +575,11 @@
 			<TaskDescription
 				description={page.side.description}
 				format={page.side.descriptionFormat}
+				attachments={page.side.attachments}
 				onsave={descriptions && !page.task.archived ? (text) => saveDescription(descriptions, text) : undefined}
+				paste={attach && !page.task.archived
+					? { task: page.task.id, api: attach, onattached: () => page && refreshSide(page) }
+					: undefined}
 			/>
 			{#if error}
 				<p class="error" role="alert">Could not read the task: {error}</p>

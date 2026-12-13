@@ -735,7 +735,12 @@ labels, ntfy and auto-merge.
   and sent as the task's `attachments` once every one is stored. The task
   page's attachments card (`AttachmentsCard.svelte`, `attachments.ts`)
   attaches picked files to an existing task the same way, then
-  `attachUploads` copies them into it (none on an archived task). Settings
+  `attachUploads` copies them into it (none on an archived task).
+  An image pasted into a description (the form's, or the task page's
+  editor, which attaches it at once) is also named where it was pasted,
+  `![name](/api/uploads/<upload id>)` or `/api/attachments/<id>`, and a
+  Markdown description shows each image it names that the task holds
+  (`src/lib/descriptionimages.ts`, `Attachment.uploadId`). Settings
   (`src/lib/settings.ts`, `SettingsPage.svelte`): `/settings` and
   `/settings/{project}`, a project's defaults in a form
   (`SettingsForm.svelte`: each change saved as it is made (a pick or a tick

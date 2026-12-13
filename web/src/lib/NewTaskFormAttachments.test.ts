@@ -50,7 +50,7 @@ async function saveAs(title: string) {
 describe('NewTaskForm attachments', () => {
 	it('uploads each picked file, lists it, and sends the stored ones by id', async () => {
 		const { api, created } = mount();
-		expect(screen.getByText('Markdown, saved as written: no token is read here. Paste or drop screenshots to attach them.')).toBeTruthy();
+		expect(screen.getByText('Markdown, saved as written: no token is read here. Paste screenshots to attach them and show them in the description, or drop files to attach them.')).toBeTruthy();
 		await pick(png('a.png'), png('b.png', 2048));
 		expect(api.upload.mock.calls.map(([f]) => f.name)).toEqual(['a.png', 'b.png']);
 		expect(listed()).toEqual(['a.png 3 B ×', 'b.png 2 KiB ×']);

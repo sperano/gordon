@@ -3,7 +3,9 @@ import { MAX_DESTINATION_SCAN, MAX_INLINE_DEPTH, parseInline, type Inline } from
 
 // The literal text a tree renders, as a reader sees it.
 function textOf(nodes: readonly Inline[]): string {
-  return nodes.map((n) => ('children' in n ? textOf(n.children) : n.text)).join('');
+  return nodes
+    .map((n) => ('children' in n ? textOf(n.children) : n.type === 'image' ? n.alt : n.text))
+    .join('');
 }
 
 function depthOf(nodes: readonly Inline[]): number {

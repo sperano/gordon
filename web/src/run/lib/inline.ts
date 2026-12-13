@@ -19,7 +19,9 @@ export type Inline =
   | { readonly type: 'strong'; readonly children: readonly Inline[] }
   | { readonly type: 'em'; readonly children: readonly Inline[] }
   | { readonly type: 'del'; readonly children: readonly Inline[] }
-  | { readonly type: 'link'; readonly href: string; readonly children: readonly Inline[] };
+  | { readonly type: 'link'; readonly href: string; readonly children: readonly Inline[] }
+  // Never parsed here: a task description's attachment images (lib/descriptionimages).
+  | { readonly type: 'image'; readonly src: string; readonly alt: string };
 
 type Wrapper = 'strong' | 'em' | 'del';
 

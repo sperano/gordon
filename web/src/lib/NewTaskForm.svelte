@@ -36,6 +36,7 @@
 	import { taskSearch } from './relations';
 	import { formatBytes } from '../run/lib/format';
 	import { uploadProblem, type UploadReceipt } from './uploads';
+	import { insertImage, uploadImage, withoutUpload } from './descriptionimages';
 
 	interface Props {
 		options: NewTaskProject[];
@@ -67,6 +68,8 @@
 	let uploading = $state<{ id: number; name: string }[]>([]);
 	let uploadErrors = $state<string[]>([]);
 	let nextUpload = 0;
+	/** The pasted images shown beside their uploads, as data URLs (the page's CSP admits no blob:). */
+	let previews = $state<Record<string, string>>({});
 	let error = $state<string | undefined>();
 	/** The task stored last, what became of it, and its draft (to edit again when it was not created). */
 	let notice = $state<(StoredTask & { draft: Draft; key: string }) | undefined>();
@@ -114,8 +117,11 @@
 		draft.relations = draft.relations.filter((r) => r.task !== task);
 	}
 
-	/** Uploads each file the task can still take; each stored one joins the draft. */
-	function attach(files: Iterable<File>) {
+	/** Uploads each file the task can still take; each stored one joins
+	 * the draft. With pasteAt, the files were pasted into the description:
+	 * each stored image is named there, from that offset on, and shown. */
+	function attach(files: Iterable<File>, pasteAt?: number) {
+		let at = pasteAt ?? 0;
 		const store = upload;
 		if (!store) {
 			return;
@@ -132,6 +138,12 @@
 			store(file)
 				.then((receipt) => {
 					draft.attachments = [...draft.attachments, receipt];
+					if (pasteAt !== undefined && file.type.startsWith('image/')) {
+						const before = draft.description.length;
+						draft.description = insertImage(draft.description, at, uploadImage(receipt.fileName, receipt.id));
+						at += draft.description.length - before;
+						preview(receipt.id, file);
+					}
 				})
 				.catch((e) => {
 					uploadErrors = [...uploadErrors, `Could not attach ${file.name}: ${failure(e)}`];
@@ -142,16 +154,30 @@
 		}
 	}
 
-	function detach(id: string) {
-		draft.attachments = draft.attachments.filter((a) => a.id !== id);
+	/** Reads file into the preview of upload id. */
+	function preview(id: string, file: File) {
+		const reader = new FileReader();
+		reader.onload = () => {
+			if (typeof reader.result === 'string') {
+				previews[id] = reader.result;
+			}
+		};
+		reader.readAsDataURL(file);
 	}
 
-	/** A pasted file (a screenshot) is attached, not pasted as text. */
-	function paste(e: ClipboardEvent) {
+	/** Takes upload id off the draft, and the images of it pasted into the description. */
+	function detach(id: string) {
+		draft.attachments = draft.attachments.filter((a) => a.id !== id);
+		draft.description = withoutUpload(draft.description, id);
+		delete previews[id];
+	}
+
+	/** A pasted file (a screenshot) is attached, not pasted as text, and named where it was pasted. */
+	function paste(e: ClipboardEvent & { currentTarget: HTMLTextAreaElement }) {
 		const files = [...(e.clipboardData?.files ?? [])];
 		if (upload && files.length > 0) {
 			e.preventDefault();
-			attach(files);
+			attach(files, e.currentTarget.selectionStart);
 		}
 	}
 
@@ -369,7 +395,7 @@
 			onpaste={paste}
 		></textarea>
 		<p class="muted" id={`${uid}-description-hint`}>
-			Markdown, saved as written: no token is read here.{upload ? ' Paste or drop screenshots to attach them.' : ''}
+			Markdown, saved as written: no token is read here.{upload ? ' Paste screenshots to attach them and show them in the description, or drop files to attach them.' : ''}
 		</p>
 	</div>
 	{#if upload}
@@ -379,6 +405,7 @@
 				<ul>
 					{#each draft.attachments as a (a.id)}
 						<li>
+							{#if previews[a.id]}<img class="preview" src={previews[a.id]} alt={a.fileName} />{/if}
 							{a.fileName} <span class="muted">{formatBytes(a.size)}</span>
 							<button type="button" aria-label={`Remove ${a.fileName}`} onclick={() => detach(a.id)}>×</button>
 						</li>
@@ -510,6 +537,11 @@
 	.attachments ul {
 		margin: 0;
 		padding-left: var(--space-4);
+	}
+	.preview {
+		display: block;
+		max-width: 100%;
+		max-height: 12rem;
 	}
 	.flags {
 		display: flex;

@@ -40,7 +40,7 @@ func TestGordonAttachmentsMigrateOverVikunjaOnes(t *testing.T) {
 			validateReadyToMergeV2Version)
 	}
 	list, err := s.TaskAttachments(ctx, task)
-	if err != nil || len(list) != 1 || list[0].VikunjaID != 77 || list[0].Missing != store.MissingGone {
+	if err != nil || len(list) != 1 || list[0].VikunjaID != 77 || list[0].UploadID != store.NoUploadID || list[0].Missing != store.MissingGone {
 		t.Fatalf("TaskAttachments = %+v, %v; want Vikunja attachment 77 as it was", list, err)
 	}
 	for name, q := range map[string]string{
