@@ -2,6 +2,7 @@
 // relations, pull requests, runs, siblings, stored run streams and its
 // whole transcript) and the stored events of a finished run, page by page.
 import { graphql, type Fetch } from './api';
+import { isAskHoldNotice } from './askhold';
 import type { MessageMode } from './commands';
 import type { DescriptionFormat } from './description';
 import type { TaskMode, TaskOrigin } from './inbox';
@@ -461,8 +462,9 @@ export const BLANK_HIDDEN_KINDS: ReadonlySet<string> = new Set(['owner_message',
 /**
  * Whether the thread leaves an entry out: HISTORY_ONLY_KINDS, blank
  * BLANK_HIDDEN_KINDS messages, every start notice of Gordon's (the
- * run's output shows where it started) and its refusal of a start on a
- * task assigned to no agent.
+ * run's output shows where it started), its refusal of a start on a
+ * task assigned to no agent and its ask hold and delivered notices (the
+ * ask's chip says where it stands: askhold.ts).
  */
 export function historyOnly(entry: Pick<Entry, 'kind' | 'detail' | 'body'>): boolean {
 	if (HISTORY_ONLY_KINDS.has(entry.kind)) {
@@ -474,7 +476,7 @@ export function historyOnly(entry: Pick<Entry, 'kind' | 'detail' | 'body'>): boo
 	if (entry.kind !== 'notice') {
 		return false;
 	}
-	if (entry.detail === START_NOTICE) {
+	if (entry.detail === START_NOTICE || isAskHoldNotice(entry)) {
 		return true;
 	}
 	return entry.detail === NO_AGENT_ASSIGNEE_REFUSAL && entry.body.startsWith(START_REFUSAL_BODY);

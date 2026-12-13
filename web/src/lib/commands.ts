@@ -5,6 +5,7 @@
 // keyed by the command once it is recorded, and a notice keyed by it and
 // REFUSED_SUFFIX when it did nothing.
 import { graphql, type Fetch } from './api';
+import { askHold } from './askhold';
 import { dropCommand } from './board';
 import type { TaskMode } from './inbox';
 import type { CoreChoice, Entry, MemoryChoice, PullRequest, RunSummary, TaskStatus, TaskSummary } from './thread';
@@ -426,6 +427,8 @@ export const MESSAGE_REF = 'message/';
 export interface Progress {
 	label: string;
 	tone: 'info' | 'running' | 'success' | 'danger' | 'neutral';
+	/** More than the label says (a held ask's notice), the chip's tooltip. */
+	title?: string;
 	/** The Gordon message whose queued follow-up can still be taken back. */
 	retract?: string;
 }
@@ -468,9 +471,7 @@ export function progressOf(entry: Entry, entries: Entry[]): Progress | undefined
 		return { label: `${entry.detail} · ${refusalText(outcome)}`, tone: outcome.unchanged ? 'neutral' : 'danger' };
 	}
 	if (entry.detail === 'ask') {
-		const reply = '/' + entry.key.slice('command/task/'.length);
-		const answered = entries.some((e) => e.kind === 'agent_reply' && !!e.key && e.key.startsWith('ask/') && e.key.endsWith(reply));
-		return answered ? { label: 'ask · answered', tone: 'success' } : { label: 'ask · answering…', tone: 'info' };
+		return askProgress(entry.key.slice('command/task/'.length), entries);
 	}
 	if (!entry.ref.startsWith(MESSAGE_REF)) {
 		return undefined;
@@ -485,6 +486,16 @@ export function progressOf(entry: Entry, entries: Entry[]): Progress | undefined
 		? { ...known, label: `${entry.detail} ${known.label}` }
 		: { label: `${entry.detail} · run ${last.detail}`, tone: 'neutral' as const };
 	return last.detail === 'queued' ? { ...p, retract: id } : p;
+}
+
+/** An ask's progress: answered (its reply keyed ask/<session>/<value>), or answering, held on its way to its Session (askHold). */
+function askProgress(value: string, entries: Entry[]): Progress {
+	const answered = entries.some((e) => e.kind === 'agent_reply' && !!e.key && e.key.startsWith('ask/') && e.key.endsWith('/' + value));
+	if (answered) {
+		return { label: 'ask · answered', tone: 'success' };
+	}
+	const hold = askHold(value, entries);
+	return hold ? { label: `ask · answering… · ${hold.label}`, tone: hold.tone, title: hold.text } : { label: 'ask · answering…', tone: 'info' };
 }
 
 /** The mode the reply box starts in: ask where the task takes one, else do. */

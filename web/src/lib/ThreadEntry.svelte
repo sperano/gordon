@@ -64,7 +64,7 @@
 				<time datetime={entry.at} title={formatTime(entry.at)}>{age(entry.at, now)}</time>
 				{#if label}<span class="chip">{label}</span>{/if}
 				{#if progress}
-					<span class="chip {progress.tone}" role="status">{progress.label}</span>
+					<span class="chip {progress.tone}" role="status" title={progress.title}>{progress.label}</span>
 					{#if progress.retract && onretract}
 						{@const message = progress.retract}
 						<button type="button" class="retract" onclick={() => onretract(message)}>Retract</button>
