@@ -91,3 +91,60 @@ func TestClearBuilderProbesLogsAFailure(t *testing.T) {
 		t.Fatalf("log = %q, want %s", log.String(), want)
 	}
 }
+
+// seedBuilderProbe records a healthy probe of platform.
+func seedBuilderProbe(t *testing.T, s *store.Store, platform string) {
+	t.Helper()
+	if _, err := s.RecordBuilderProbes(context.Background(), []store.BuilderProbe{{Platform: platform,
+		Address: "tcp://bk:1", State: "healthy", Workers: 1,
+		CheckedAt: time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestStartBuilderProbesOffClears: with the probes off, the worker clears
+// the recorded probes once and runs no round.
+func TestStartBuilderProbesOffClears(t *testing.T) {
+	s, _ := storetest.Open(t)
+	seedBuilderProbe(t, s, "linux/amd64")
+	g := newGroup(context.Background())
+	startBuilderProbesEvery(g, config.BuilderProbes{Interval: time.Minute}, s, slog.New(slog.DiscardHandler),
+		func(context.Context, time.Duration, func(context.Context)) {
+			t.Error("probe loop started with the probes off")
+		})
+	if err := g.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.BuilderProbes(context.Background()); err != nil || len(got) != 0 {
+		t.Fatalf("BuilderProbes = %+v, %v; want none", got, err)
+	}
+}
+
+// TestStartBuilderProbesOnRunsTheMonitor: with the probes on, the worker
+// runs the monitor's rounds at the configured interval instead of
+// clearing.
+func TestStartBuilderProbesOnRunsTheMonitor(t *testing.T) {
+	const interval = 7 * time.Second
+	s, _ := storetest.Open(t)
+	seedBuilderProbe(t, s, "linux/amd64")
+	addr := closedAddress(t)
+	cfg := config.BuilderProbes{Servers: map[string]string{"linux/arm64": addr},
+		CertDir: builderstest.WriteClientCerts(t), Interval: interval}
+	var gotInterval time.Duration
+	g := newGroup(context.Background())
+	startBuilderProbesEvery(g, cfg, s, slog.New(slog.DiscardHandler),
+		func(ctx context.Context, d time.Duration, fn func(context.Context)) {
+			gotInterval = d
+			fn(ctx)
+		})
+	if err := g.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	if gotInterval != interval {
+		t.Fatalf("interval = %s, want %s", gotInterval, interval)
+	}
+	got, err := s.BuilderProbes(context.Background())
+	if err != nil || len(got) != 1 || got[0].Platform != "linux/arm64" || got[0].State != "unreachable" {
+		t.Fatalf("BuilderProbes = %+v, %v; want only arm64, unreachable", got, err)
+	}
+}

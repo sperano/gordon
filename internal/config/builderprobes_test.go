@@ -82,7 +82,11 @@ func TestBuilderProbesRefusals(t *testing.T) {
 				`GORDON_BUILDKIT_SERVERS: linux/arm64 address "tcp://bk:0" is not tcp://host:port`},
 		"directory missing": {servers: testBuildKitServers, dir: func(t *testing.T) string {
 			return filepath.Join(t.TempDir(), "absent")
-		}, want: "is not a directory"},
+		}, want: "absent does not exist"},
+		"directory a file": {servers: testBuildKitServers, dir: regularFile, want: "plain is not a directory"},
+		"directory unreadable": {servers: testBuildKitServers, dir: func(t *testing.T) string {
+			return filepath.Join(regularFile(t), "sub")
+		}, want: "GORDON_BUILDKIT_CERT_DIR: stat "},
 		"certificate missing": {servers: testBuildKitServers, dir: func(t *testing.T) string {
 			dir := certDir(t)
 			if err := os.Remove(filepath.Join(dir, "tls.key")); err != nil {
@@ -123,6 +127,16 @@ func TestBuilderProbesRefusals(t *testing.T) {
 			}
 		})
 	}
+}
+
+// regularFile returns the path of a regular file named plain.
+func regularFile(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "plain")
+	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func TestValidTCPAddress(t *testing.T) {

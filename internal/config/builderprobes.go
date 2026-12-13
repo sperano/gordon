@@ -128,7 +128,12 @@ func allDigits(s string) bool {
 // BuildKitCertFiles as a regular, non-empty file.
 func checkCertDir(dir string) error {
 	info, err := os.Stat(dir)
-	if err != nil || !info.IsDir() {
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return fmt.Errorf("%s: %s does not exist", BuildKitCertDirVar, dir)
+	case err != nil:
+		return fmt.Errorf("%s: %w", BuildKitCertDirVar, err)
+	case !info.IsDir():
 		return fmt.Errorf("%s: %s is not a directory", BuildKitCertDirVar, dir)
 	}
 	var errs []error

@@ -50,6 +50,8 @@ func TestClassify(t *testing.T) {
 		{"tls alert", errors.New("remote error: tls: unknown certificate authority"), Refused},
 		{"grpc unauthenticated", status.Error(codes.Unauthenticated, "no client certificate"), Refused},
 		{"grpc permission denied, wrapped", fmt.Errorf("probe: %w", status.Error(codes.PermissionDenied, "denied")), Refused},
+		{"local certificate, missing file", fmt.Errorf("%w: reading the CA certificate: %w", ErrLocalCertificate, fs.ErrNotExist),
+			Refused},
 		{"anything else", errors.New("unexpected EOF"), Unreachable},
 		{"grpc internal", status.Error(codes.Internal, "boom"), Unreachable},
 	}
@@ -377,9 +379,10 @@ func TestProbeTLSConfigFailures(t *testing.T) {
 		want   string
 		wantIs error
 	}{
-		{"missing CA", func(f *tlsFiles) { f.CA = missing }, "reading the CA certificate: ", fs.ErrNotExist},
-		{"CA without a certificate", func(f *tlsFiles) { f.CA = notPEM }, "no certificate in the CA file " + notPEM, nil},
-		{"missing key", func(f *tlsFiles) { f.Key = missing }, "loading the client certificate: ", fs.ErrNotExist},
+		{"missing CA", func(f *tlsFiles) { f.CA = missing }, "local certificate: reading the CA certificate: ", fs.ErrNotExist},
+		{"CA without a certificate", func(f *tlsFiles) { f.CA = notPEM },
+			"local certificate: no certificate in the CA file " + notPEM, nil},
+		{"missing key", func(f *tlsFiles) { f.Key = missing }, "local certificate: loading the client certificate: ", fs.ErrNotExist},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -391,6 +394,12 @@ func TestProbeTLSConfigFailures(t *testing.T) {
 			}
 			if tt.wantIs != nil && !errors.Is(err, tt.wantIs) {
 				t.Fatalf("err = %v, want %v", err, tt.wantIs)
+			}
+			if !errors.Is(err, ErrLocalCertificate) {
+				t.Fatalf("err = %v, want ErrLocalCertificate", err)
+			}
+			if got := Classify(err); got != Refused {
+				t.Fatalf("Classify(%v) = %s, want refused", err, got)
 			}
 		})
 	}

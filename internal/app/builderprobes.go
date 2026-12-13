@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/sperano/gordon/internal/builders"
 	"github.com/sperano/gordon/internal/config"
@@ -32,8 +33,16 @@ func clearBuilderProbes(ctx context.Context, s builders.Recorder, log *slog.Logg
 // GORDON_BUILDER_PROBE_INTERVAL when the probes are on, or clears the
 // recorded probes once when they are off.
 func startBuilderProbes(g *group, cfg config.Worker, s *store.Store, log *slog.Logger) {
+	startBuilderProbesEvery(g, cfg.BuilderProbes, s, log, worker.Every)
+}
+
+// everyFunc runs fn every interval until ctx ends: worker.Every but in
+// tests.
+type everyFunc func(ctx context.Context, interval time.Duration, fn func(context.Context))
+
+func startBuilderProbesEvery(g *group, cfg config.BuilderProbes, s *store.Store, log *slog.Logger, every everyFunc) {
 	log = log.With("pass", "builder-probes")
-	m := builderProbeMonitor(cfg.BuilderProbes, s, log)
+	m := builderProbeMonitor(cfg, s, log)
 	if m == nil {
 		g.Go(func(ctx context.Context) error {
 			clearBuilderProbes(ctx, s, log)
@@ -42,7 +51,7 @@ func startBuilderProbes(g *group, cfg config.Worker, s *store.Store, log *slog.L
 		return
 	}
 	g.Go(func(ctx context.Context) error {
-		worker.Every(ctx, cfg.BuilderProbes.Interval, m.ProbeAll)
+		every(ctx, cfg.Interval, m.ProbeAll)
 		return nil
 	})
 }

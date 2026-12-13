@@ -1,8 +1,8 @@
 // Package builders probes the BuildKit builders the way the runner's
 // `docker buildx inspect --bootstrap` does: an mTLS connection to each
 // server and a ListWorkers call, nothing else. Monitor records the latest
-// result per platform in the store (builder_probes), which the web mode,
-// another pod, reads. The probes never gate scheduling: the runner's
+// result per platform in the store (builder_probes), for the web mode,
+// another pod, to read once it serves Gordon's builds. The probes never gate scheduling: the runner's
 // bootstrap stays the step that fails or defers a build when a builder is
 // down. fonderie's internal/builders, moved into the worker.
 package builders
@@ -32,6 +32,11 @@ const (
 	certFile = "tls.crt"
 	keyFile  = "tls.key"
 )
+
+// ErrLocalCertificate marks a probe that failed before dialing because
+// the certificate directory's files could not be loaded: a fault of
+// Gordon's side, which Classify reports as Refused whatever its cause.
+var ErrLocalCertificate = errors.New("local certificate")
 
 // Prober probes one BuildKit server and returns its number of workers.
 type Prober interface {
@@ -77,18 +82,19 @@ func dialBuildKit(ctx context.Context, address string, files tlsFiles) (workerLi
 
 // probeTLSConfig verifies the server against files.CA under
 // files.ServerName and presents the client certificate, in TLS 1.2 only.
+// Its errors wrap ErrLocalCertificate.
 func probeTLSConfig(files tlsFiles) (*tls.Config, error) {
 	ca, err := os.ReadFile(files.CA)
 	if err != nil {
-		return nil, fmt.Errorf("reading the CA certificate: %w", err)
+		return nil, fmt.Errorf("%w: reading the CA certificate: %w", ErrLocalCertificate, err)
 	}
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM(ca) {
-		return nil, fmt.Errorf("no certificate in the CA file %s", files.CA)
+		return nil, fmt.Errorf("%w: no certificate in the CA file %s", ErrLocalCertificate, files.CA)
 	}
 	cert, err := tls.LoadX509KeyPair(files.Cert, files.Key)
 	if err != nil {
-		return nil, fmt.Errorf("loading the client certificate: %w", err)
+		return nil, fmt.Errorf("%w: loading the client certificate: %w", ErrLocalCertificate, err)
 	}
 	return &tls.Config{ServerName: files.ServerName, RootCAs: roots, Certificates: []tls.Certificate{cert},
 		MinVersion: probeTLSVersion, MaxVersion: probeTLSVersion}, nil
@@ -155,7 +161,8 @@ const (
 	// past the probe timeout), or failed in a way not known to be a
 	// certificate problem.
 	Unreachable State = "unreachable"
-	// Refused: the TLS handshake or the certificate was rejected.
+	// Refused: the TLS handshake or the certificate was rejected, or
+	// Gordon's own certificate files could not be loaded.
 	Refused State = "refused"
 )
 
@@ -164,14 +171,18 @@ const (
 var tlsMarkers = []string{"x509", "tls:"}
 
 // Classify returns the state a probe's error puts its builder in: nil is
-// Healthy; a TLS handshake or certificate error (x509 or tls: in the
-// message, gRPC Unauthenticated or PermissionDenied) is Refused; anything
+// Healthy; ErrLocalCertificate or a TLS handshake or certificate error
+// (x509 or tls: in the message, gRPC Unauthenticated or PermissionDenied)
+// is Refused; anything
 // else is Unreachable: a dial failure, context.DeadlineExceeded, gRPC
 // Unavailable (checked after the TLS markers, as gRPC reports a failed
 // handshake as Unavailable), or an unknown error.
 func Classify(err error) State {
 	if err == nil {
 		return Healthy
+	}
+	if errors.Is(err, ErrLocalCertificate) {
+		return Refused
 	}
 	msg := err.Error()
 	for _, m := range tlsMarkers {
