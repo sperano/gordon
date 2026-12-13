@@ -7,7 +7,8 @@
 // identity token instead, which reaches its identity's tools only; the
 // owner's workstation agents' identity tokens name a task in every call.
 // A project's ask Session reads a task with the ask token minted for
-// that ask (MintAsk): the task token's reads, and no write.
+// that ask (MintAsk): the task token's reads, and its writes that
+// create and update tasks.
 package mcp
 
 import (
@@ -91,8 +92,8 @@ var ErrUnknownIdentity = errors.New("unknown MCP identity")
 
 // Principal is who a token authenticates: the agent of Vikunja task Task
 // (> 0), or the identity Identity (one of Identities, Task 0). Ask is set
-// for an ask token: Task's reads only, for the ask Session answering on
-// it.
+// for an ask token: Task's reads and task writes, for the ask Session
+// answering on it.
 type Principal struct {
 	Task     int64
 	Identity string
@@ -139,7 +140,7 @@ func (k *Keyring) MintIdentity(name string) (string, error) {
 // MintAsk returns the ask token of Vikunja task task (> 0):
 // gmcp1_ask-<task>_<MAC>, deterministic like a task token. The ask lane
 // hands it to the Session with each ask on the task; it reads what the
-// task's token reads and writes nothing.
+// task's token reads and creates and updates tasks (askToolNames).
 func (k *Keyring) MintAsk(task int64) string {
 	id := strconv.FormatInt(task, 10)
 	return tokenPrefix + tokenSep + AskTokenPrefix + id + tokenSep + base64.RawURLEncoding.EncodeToString(k.askMAC(id))

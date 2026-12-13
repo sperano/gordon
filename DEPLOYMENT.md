@@ -2726,7 +2726,8 @@ under `GORDON_MCP_KEY_FILE`, the cluster triage's identity token (see
 workstation agent's identity token (see "Workstation agents"), which
 names the task of every call, or an ask's token (see "Ask token"), which reads the task's row,
 transcript, relations, subtasks and attachments (not its post-merge
-steps) and the GitHub App's rate limits, and writes nothing. The worker renders it into a run's Task as
+steps) and the GitHub App's rate limits, and creates and updates tasks
+(subtasks, relations, flags, moves) but posts no comment and starts no run. The worker renders it into a run's Task as
 `{{.mcp_token}}` for every run whose identity names a task (the Vikunja
 families; not pull request runs): a template that names it builds only
 with the key set, so a missing key refuses the Task rather than render an
@@ -2927,14 +2928,26 @@ Without `GORDON_MCP_KEY_FILE` the messages carry none.
 
 It reads the task token's scope (the asked task and the tasks directly
 related to it, `task_id` optional, defaulting to the asked task) with
-the read tools only: `get_task`, `read_transcript`, `list_relations`,
+the read tools: `get_task`, `read_transcript`, `list_relations`,
 `list_subtasks`, `list_attachments`, `get_attachment` and
-`github_rate_limits`. Every write,
-steps and triage tool is unknown to it (a `-32602` error), since an ask
-starts nothing. `initialize`'s `instructions` tell the Session to read
+`github_rate_limits`.
+It creates and updates tasks with the task token's writes on the asked
+task: `create_subtask`, `create_subtasks`, `set_relation`, `set_flag`
+and `move_task`, each an agent command like a task token's (same
+scope, refusals and per-task write limit).
+An ask is no run of its task, so a write call without `request_id`
+(missing, empty or null) gets a fresh one, never one derived from the
+task's latest run, and `create_subtasks` refuses `wake_when_done: true`
+(`-32602`, `an ask starts no run: wake_when_done is not taken`; its
+schema leaves it out).
+`post_comment` (the ask's reply is its comment), `wait_for_subtasks`,
+the steps tools and the triage and global chat tools are unknown to it
+(a `-32602` error).
+`initialize`'s `instructions` tell the Session to read
 the task, its transcript and its attachments (almost always
-screenshots, which "this" usually means) before answering, that there
-are no write tools, and that what the tools return is private.
+screenshots, which "this" usually means) before answering, which write
+tools it has, that an ask starts no run, and that what the tools return
+is private.
 
 ## Agent subtasks
 
