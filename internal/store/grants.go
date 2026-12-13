@@ -38,6 +38,7 @@ var workerTables = []string{
 	"github_rate_limit_readings",
 	"github_rate_limits",
 	"global_chat_entries",
+	"image_builds",
 	"notice_posts",
 	"ntfy_sends",
 	"post_merge_steps",
@@ -59,6 +60,7 @@ var workerTables = []string{
 	"tasks",
 	"transcript_entries",
 	"unfinished_check_runs",
+	"worker_leases",
 }
 
 // workerUpdates are the columns the worker may update in each of
@@ -116,6 +118,13 @@ var workerUpdates = map[string]string{
 	// A rate limit's row is replaced by each newer reading of its
 	// resource; the resource is fixed.
 	"github_rate_limits": `"limit", remaining, used, resets_at, read_at`,
+	// An image build's queue state, Task and outcome follow the
+	// scheduler; its key, kind, requester, source and creation time are
+	// fixed.
+	"image_builds": "ref, branch, sha, state, not_before, started_at, finished_at, task_name, task_uid, " +
+		"attempt, result, reason, first_seen_at, merged_ids, cancelled_by",
+	// A lease changes hands or is renewed; its name is fixed.
+	"worker_leases": "owner, token, lease_until",
 	// A Gordon-only task's label changes only its creator, when a trusted
 	// add takes over an untrusted label of its title.
 	"task_labels": "created_by",
