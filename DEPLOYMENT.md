@@ -76,6 +76,12 @@ so that two changes granting different tables edit different lines.
     worker), never their parent, key or blockers, nothing deleted)
   - `task_labels` (a task's labels: `UPDATE` of `created_by` only, when a
     trusted add takes over an untrusted label, and `DELETE`)
+  - `image_builds` (the image build queue: "Image build queue"; `UPDATE` of
+    a build's queue state, Task and outcome, never its `id`, `image`,
+    `environment`, `kind`, `requested_by`, `source` or `created_at`;
+    nothing deleted)
+  - `worker_leases` (the image build scheduler's lease: `UPDATE` of
+    `owner`, `token` and `lease_until`, never its `name`; nothing deleted)
 
   and `UPDATE` of their mutable columns only (a request's outcome and
   `executed`, a run's state, rerun fields, built Task and observed Task
@@ -144,6 +150,8 @@ so that two changes granting different tables edit different lines.
   - `run_streams`
   - `run_attempts`
   - `run_events`
+  - `image_builds` (the image build queue, for the Builds page once it
+    reads Gordon's builds)
   - `task_attachments` and `task_attachment_chunks`
   - `github_rate_limits` (the GitHub App's rate limits the worker read:
     `githubRateLimits`)
@@ -345,6 +353,11 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_MCP_KEY_FILE` | empty (no tokens) | the agent MCP server's signing key (at least 32 bytes; see "Agent MCP server"): each run of a task gets its task's token as the `mcp_token` template variable and, in the Secret `mcp_token_secret` names, applied before its Task, each ask-lane message carries its task's ask token (see "Ask token"), and `gordon mcp-token cluster-triage` (or `workstation-<agent>`) prints an identity token. Read once at start: a rotated key applies on the next rollout and revokes every token minted before |
 | `GORDON_MCP_LISTEN_ADDR` | empty (off) | the agent listener: the MCP server (`POST /v2/mcp`), the session store (`/v2/sessions/`) and, with a dispatch configuration, the live runs' messages (`/v2/runs/`), for example `:8082`; needs `GORDON_MCP_KEY_FILE` |
 | `GORDON_SESSION_RETENTION` | `720h` | how long a stored agent session file is kept after its last upload ("Agent session store"); positive |
+| `GORDON_IMAGE_BUILD_CATALOG_FILE` | empty (off) | the image catalogue: `helm/kelos`' `catalog.json` (`imageBuilds.images` as JSON), the file the runner reads; read and validated once at start (an unreadable or invalid one refuses the worker). Unset, image builds are off: no scheduler tick runs ("Image build queue") |
+| `GORDON_IMAGE_BUILD_TICK_INTERVAL` | `10s` | pace of the image build scheduler's tick (positive); keep it well below `GORDON_LEASE_TTL`, which the tick renews its lease for |
+| `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY` | `1m` | how long a failed branch-head build waits before its second attempt; each later attempt waits twice the one before (positive) |
+| `GORDON_IMAGE_BUILD_RETRY_MAX_DELAY` | `30m` | the longest wait before a retry, a registry's requested delay included (positive, not below `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY`) |
+| `GORDON_IMAGE_BUILD_MAX_RUNNING` | `3` | how many image builds run at once across every image and environment (at least 1); the others stay queued |
 
 Removed settings: `GORDON_SHADOW`, `GORDON_SHADOW_WINDOW`,
 `GORDON_OWNERSHIP_FILE`, `GORDON_GITHUB_TOKEN_FILE` (whose files are never
@@ -550,6 +563,64 @@ routing configuration still holding `image_builds` loads, and the block is
 ignored (above). Build requests (the `image-build` source) stay
 `kelos-owned`. A push to a repository with a push-trigger rule is the
 `push-task` family's (below).
+
+## Image build queue
+
+fonderie's build queue is moving into the worker (`internal/buildqueue`,
+`internal/buildcatalog`); until the Task submission, the intake and the
+builder probes follow, it has no external effect and fonderie still
+builds. With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
+`GORDON_IMAGE_BUILD_TICK_INTERVAL` the worker ticks the scheduler:
+
+- **Store.** `image_builds` holds one row per build request, both the
+  queues and their history (fonderie's `builds`, its migrations 0001 to
+  0004 in one). Partial unique indexes keep at most one `running` row per
+  key `(image, environment)` and one pending (`queued` or `waiting`)
+  branch-head row per key and branch, whatever writes the row.
+- **Lock and lease.** Every scheduler read and write of `image_builds`
+  runs in a transaction holding one advisory lock (`gordon/image-builds`),
+  which serializes them across worker replicas as fonderie's mutex did in
+  its one process. A tick first takes or renews the `image-builds` row of
+  `worker_leases` for `GORDON_LEASE_TTL` as `GORDON_WORKER_ID`, in an
+  upsert of its own outside that lock, and does nothing while another
+  worker holds it; its claims (and the waits it records) are written in
+  one transaction that, once it holds the lock, refuses to start when the
+  lease is lost and otherwise share-locks the lease row until it commits,
+  so no other worker takes the lease meanwhile and a worker that lost it
+  decides nothing. Submit, completion and cancel take the lock but not
+  the lease.
+- **Scheduling.** One FIFO queue per key, at most one running build per
+  key and `GORDON_IMAGE_BUILD_MAX_RUNNING` across keys, the longest
+  waiting key first. A manual request is its own row, due at once. A
+  branch-head request merges into its key and branch's pending row (the
+  newer SHA replaces it, the request id joins `merged_ids`); it is due at
+  once when nothing of its key is ahead of it, else after the image's
+  `onPush.quietSeconds`, never later than `maxWaitSeconds` after its first
+  request. A due branch-head row waits (`waiting`, with the reason) until
+  every `onPush.requiredChecks` check run on its SHA passed.
+- **Retries.** A failed branch-head build is queued again for the same
+  SHA, attempt + 1, after `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY` doubled
+  per earlier attempt (capped at `GORDON_IMAGE_BUILD_RETRY_MAX_DELAY`; a
+  `registry-rate-limited` failure waits the runner's `retryAfterSeconds`
+  when longer), until the image's `maxAttempts` (`retry-exhausted`); not
+  when a newer head is pending. A manual build is never retried.
+- **Start failures.** A build whose Task fails to start goes back to
+  `queued` with `start failed: <error>`, due again after
+  `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY`. When a start's outcome cannot be
+  stored, its Task is stopped and the build goes back to `queued` with
+  `start not recorded`, due after the same delay; a build whose Task
+  could not be stopped stays `running` for the start-up recovery.
+  A build whose requeue fails as well stays `running`, holding its key
+  and a slot, until a later tick of the same worker writes the requeue;
+  a worker restart before that forgets it, and the recovery fails the
+  build with `task lost`.
+- **Cancel.** A queued or waiting build is cancelled at once; a running
+  one has its Task stopped first.
+
+Until the worker creates build Tasks and reads check runs, a claimed build
+goes back to `queued` with the reason `start failed: image build Tasks are
+not wired yet` (claimed again once its retry delay passed), and a gated one waits with `reading checks: image build
+check runs are not wired yet`; nothing queues a build yet.
 
 ## Push-trigger rules
 

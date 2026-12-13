@@ -14,6 +14,7 @@ var webTables = []string{
 	"agent_subtasks",
 	"github_rate_limits",
 	"global_chat_entries",
+	"image_builds",
 	"project_settings",
 	"pull_request_files",
 	"pull_request_merges",

@@ -588,6 +588,20 @@ labels, ntfy and auto-merge.
   run stream; `Task.builds`, the builds of the relay's latest snapshot of
   its pull requests' merge commits (by `sha`, or a `push-`/`reconcile-`
   build of one in `mergedIds`), and `PullRequest.mergeSha`.
+- `internal/buildcatalog`: The image catalogue Hollingsworth renders
+  (`helm/kelos` `catalog.json`), the scheduling fields only (repository,
+  environment, branches, platforms, `onPush`), validated at load with the
+  `onPush` defaults filled; a lookup refuses an unknown image or another
+  environment.
+- `internal/buildqueue`: The image build scheduler, fonderie's queue in the
+  worker: one FIFO queue per `(image, environment)` over `image_builds`,
+  branch-head requests coalesced, quiet window only behind another build,
+  `waiting` on required checks, retries with doubling backoff, a global
+  running cap, cancel; every `image_builds` access in one locked
+  transaction, a tick's claims fenced by its `worker_leases` lease (taken
+  in an upsert of its own, outside the lock). The Task runner and
+  the check run reads are interfaces ("Image build queue" in
+  DEPLOYMENT.md).
 - `internal/fonderie`: The web mode's client of fonderie, the image build
   queue: the snapshot (`GET /api/v1/queues`), the event stream (reconnected
   with backoff, a connection silent 45 s dropped), the cancel (fonderie's
