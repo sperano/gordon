@@ -4,6 +4,7 @@
 	import BuildsPage from './lib/BuildsPage.svelte';
 	import CostPage from './lib/CostPage.svelte';
 	import GlobalChatDialog from './lib/GlobalChatDialog.svelte';
+	import HelpPage from './lib/HelpPage.svelte';
 	import HistoryPage from './lib/HistoryPage.svelte';
 	import InboxPage from './lib/InboxPage.svelte';
 	import ListPage from './lib/ListPage.svelte';
@@ -42,6 +43,21 @@
 	import { loadPods as readPods, loadPodsStatus as readPodsStatus, PODS_HREF, type Pods, type PodsStatus } from './lib/pods';
 	import { relationsApi } from './lib/relations';
 	import { routeOf } from './lib/route';
+	import {
+		BOARD_HREF,
+		BOARD_KEY,
+		BUILDS_HREF,
+		BUILDS_KEY,
+		BUILDS_SHORTCUT,
+		CHAT_KEY,
+		HELP_HREF,
+		HELP_KEY,
+		INBOX_HREF,
+		INBOX_KEY,
+		NEW_TASK_KEY,
+		PODS_KEY,
+		SEARCH_KEY
+	} from './lib/shortcuts';
 	import { queryOf, searchTasks, SEARCH_PATH } from './lib/search';
 	import { priorityApi } from './lib/priority';
 	import { projectRailColor } from './lib/projectchrome';
@@ -156,6 +172,7 @@
 		builds: 'Builds',
 		pods: 'Pods',
 		search: 'Search',
+		help: 'Help',
 		'not-found': 'Not found'
 	} as const;
 	const heading = $derived(
@@ -168,25 +185,6 @@
 					: headings[route.page]
 	);
 
-	/** The key that opens the quick-add line from any page. */
-	const NEW_TASK_KEY = 'n';
-	/** The key that goes to the inbox from any other page. */
-	const INBOX_KEY = 'i';
-	const INBOX_HREF = '/';
-	/** The key that goes to the search page from any other page. */
-	const SEARCH_KEY = '/';
-	/** The key that opens the one global conversation. */
-	const CHAT_KEY = 'c';
-	/** The key that goes to every project's board from any page but a board. */
-	const BOARD_KEY = 'b';
-	const BOARD_HREF = '/board';
-	/** The key (Shift+b) that goes to the builds page, while its link shows. */
-	const BUILDS_KEY = 'B';
-	const BUILDS_HREF = '/builds';
-	/** BUILDS_KEY as aria-keyshortcuts names it. */
-	const BUILDS_SHORTCUT = 'Shift+B';
-	/** The key that goes to the pods page, while its link shows. */
-	const PODS_KEY = 'p';
 	const tasks = $derived(newTaskApi(fetchFn));
 	const commands = $derived(commandsApi(fetchFn));
 	const descriptions = $derived(descriptionsApi(fetchFn));
@@ -238,7 +236,8 @@
 		{ key: SEARCH_KEY, href: SEARCH_PATH, on: route.page !== 'search' },
 		{ key: BOARD_KEY, href: BOARD_HREF, on: route.page !== 'board', shift: false },
 		{ key: BUILDS_KEY, href: BUILDS_HREF, on: buildsOn && route.page !== 'builds', shift: true },
-		{ key: PODS_KEY, href: PODS_HREF, on: podsOn && route.page !== 'pods' }
+		{ key: PODS_KEY, href: PODS_HREF, on: podsOn && route.page !== 'pods' },
+		{ key: HELP_KEY, href: HELP_HREF, on: route.page !== 'help' }
 	]);
 
 	/** Whether `e` is the page key `k`; without `shift`, Shift is not looked at. */
@@ -327,6 +326,11 @@
 				<a
 					href={settingsHref(null)}
 					aria-current={route.page === 'settings' || route.page === 'new-project' ? 'page' : undefined}>Settings</a
+				>
+			</li>
+			<li>
+				<a href={HELP_HREF} aria-keyshortcuts={HELP_KEY} aria-current={route.page === 'help' ? 'page' : undefined}
+					>Help <kbd aria-hidden="true">{HELP_KEY}</kbd></a
 				>
 			</li>
 			<li class="new">
@@ -445,6 +449,8 @@
 				/>
 			{:else if route.page === 'search'}
 				<SearchPage initial={queryOf(search)} search={(q) => searchTasks(fetchFn, q)} replace={replaceURL} {now} />
+			{:else if route.page === 'help'}
+				<HelpPage />
 			{:else if route.page === 'settings'}
 				<SettingsPage
 					project={route.project}

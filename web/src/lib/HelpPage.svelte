@@ -1,0 +1,221 @@
+<script lang="ts">
+	// The help page: how to work with Gordon from the web app, in one
+	// place (it replaces the cheatsheet that used to live on a Vikunja
+	// task). Static text: the keys come from shortcuts.ts and keynav.ts,
+	// which the app binds, so this list cannot drift from them.
+	import { FIRST_KEY, LAST_KEY, NEXT_KEYS, PREV_KEYS } from './keynav';
+	import { GLOBAL_SHORTCUTS } from './shortcuts';
+
+	/** The page's sections, in order: the contents link to each by id. */
+	const SECTIONS = [
+		{ id: 'tasks', title: 'Tasks and their status' },
+		{ id: 'start', title: 'Starting, stopping and closing' },
+		{ id: 'messages', title: 'Talking to the agent' },
+		{ id: 'quick-add', title: 'Quick add' },
+		{ id: 'pull-requests', title: 'Pull requests' },
+		{ id: 'subtasks', title: 'Subtasks and chains' },
+		{ id: 'keys', title: 'Keyboard' }
+	] as const;
+</script>
+
+<section class="surface help">
+	<nav aria-label="Help contents">
+		<ul>
+			{#each SECTIONS as s (s.id)}
+				<li><a href={`#${s.id}`}>{s.title}</a></li>
+			{/each}
+		</ul>
+	</nav>
+
+	<h2 id="tasks">{SECTIONS[0].title}</h2>
+	<p>
+		Every task belongs to one project and has one agent (the project's default unless you pick another), a mode and
+		a status. Gordon moves the status itself:
+	</p>
+	<dl>
+		<dt>backlog</dt>
+		<dd>Not started, or stopped by Cancel.</dd>
+		<dt>queued</dt>
+		<dd>A start waits for the tasks blocking it to be done, or for a run limit; it starts by itself.</dd>
+		<dt>running</dt>
+		<dd>An agent run of the task is under way or about to start.</dd>
+		<dt>waiting on you</dt>
+		<dd>
+			A run ended with no pull request open: read its reply in the thread. Also after a pull request closed unmerged,
+			or while post-merge steps or subtask proposals wait for your go. These tasks fill the inbox.
+		</dd>
+		<dt>review</dt>
+		<dd>The agent's pull request is open; its reviews and checks are running.</dd>
+		<dt>ready to merge</dt>
+		<dd>Its checks and reviews passed and no agent is working on it.</dd>
+		<dt>done</dt>
+		<dd>The pull request merged (and its post-merge steps ran), or you closed it as done.</dd>
+		<dt>won't do</dt>
+		<dd>Closed without being done.</dd>
+	</dl>
+	<p>
+		The mode says what a start does: <strong>do</strong> works on a branch and opens a pull request,
+		<strong>plan</strong> answers read-only in the thread and commits nothing, <strong>ask</strong> (in a project with
+		an ask lane) has the project's warm session answer the description in seconds, changing nothing.
+	</p>
+
+	<h2 id="start">{SECTIONS[1].title}</h2>
+	<ul>
+		<li>
+			<strong>Start</strong>: the task page's Start button, or drag its card into the <em>running</em> column of the
+			board. A new task sent with <kbd>Ctrl</kbd>+<kbd>Enter</kbd> starts at once (an ask task is asked);
+			<kbd>Enter</kbd> only saves it.
+		</li>
+		<li><strong>Cancel</strong> stops a running or queued agent; its work so far stays on the branch.</li>
+		<li>
+			<strong>Close as done</strong> or <strong>Close as won't do</strong> closes the task and cancels its runs.
+			Dragging a card into the <em>done</em> column closes it as won't do.
+		</li>
+		<li><strong>Delete</strong> is for a task filed by mistake: it is closed and left off the board, the list and the inbox.</li>
+		<li>
+			The agent, cores and memory are changed on the task page; a run under way keeps what it started with. The
+			project's defaults (agent, mode, effort, reviewers, concurrency) are on its Settings page.
+		</li>
+	</ul>
+	<p>A refused command shows in the thread with its reason.</p>
+
+	<h2 id="messages">{SECTIONS[2].title}</h2>
+	<p>The reply box at the bottom of a task's thread sends a message in one of four modes:</p>
+	<dl>
+		<dt>Ask</dt>
+		<dd>The project's ask lane answers in seconds and changes nothing (only in a project with one).</dd>
+		<dt>Do</dt>
+		<dd>
+			The task's agent runs on the message after the run answering the task. On a started task it continues the work
+			(amending the open pull request); on a task not started or closed it only answers.
+		</dd>
+		<dt>Plan</dt>
+		<dd>The agent answers read-only and commits nothing, whatever the task's mode.</dd>
+		<dt>Note</dt>
+		<dd>Recorded in the thread for you; no agent reads it.</dd>
+	</dl>
+	<p>
+		A message still waiting for its run can be taken back. Typing <code>#</code> at the start of a word opens the
+		relation picker. On GitHub, your comment or review on an agent's pull request goes to that task's agent;
+		starting it with <code>/gordon</code> always makes it a request.
+	</p>
+	<p>
+		<strong>Chat</strong> (<kbd>c</kbd>) is one conversation with no task behind it: it reads every project's tasks
+		and changes nothing.
+	</p>
+
+	<h2 id="quick-add">{SECTIONS[3].title}</h2>
+	<p>
+		<kbd>n</kbd> opens a one-line form: the line is the title, and a word starting with a sigil sets a field.
+		<kbd>Tab</kbd> carries the line into the full form.
+	</p>
+	<table>
+		<thead><tr><th scope="col">Token</th><th scope="col">Sets</th></tr></thead>
+		<tbody>
+			<tr><td><code>+gordon</code></td><td>the project</td></tr>
+			<tr><td><code>@claude-opus</code></td><td>the agent</td></tr>
+			<tr><td><code>*do</code> <code>*plan</code> <code>*ask</code></td><td>the mode</td></tr>
+			<tr>
+				<td><code>*local</code> <code>*manual-steps</code> <code>*auto-merge</code> <code>*no-auto-merge</code></td>
+				<td>a flag</td>
+			</tr>
+			<tr><td><code>!high</code></td><td>the effort (one the agent takes)</td></tr>
+			<tr><td><code>cores:name</code> <code>mem:name</code></td><td>a configured cores or memory choice</td></tr>
+			<tr>
+				<td><code>#12</code> <code>#parent:12</code> <code>#blocked:12</code> <code>#related:12</code></td>
+				<td>a relation to task 12</td>
+			</tr>
+		</tbody>
+	</table>
+	<p>
+		Write <code>\@word</code> or <code>"@word"</code> to keep it as text. An unknown value shows as an error chip and is
+		never dropped.
+	</p>
+
+	<h2 id="pull-requests">{SECTIONS[4].title}</h2>
+	<ul>
+		<li>
+			Every push to an agent's pull request is reviewed. A blocking review, or suggestions when the task fixes
+			suggestions (a project setting, on by default), starts a follow-up run that fixes them, up to a round limit.
+			<strong>Re-review</strong> reviews the current head again.
+		</li>
+		<li>
+			Once checks and reviews pass, the task becomes <em>ready to merge</em>. A round limit reached with findings left
+			says so in the thread instead.
+		</li>
+		<li>
+			<strong>Auto merge</strong> (or <code>*auto-merge</code>) merges the pull request as soon as it is ready; a
+			merge GitHub refuses is reported in the thread.
+		</li>
+		<li>
+			<strong>Post-merge steps</strong>: when an agent declared recipes to run after the merge, the merged task waits
+			on you with their list; the <code>run-steps</code> command runs them in order, stopping at the first failure.
+			The web app has no button for it yet: send it through <code>POST /v2/tasks/&#123;id&#125;/commands</code>.
+		</li>
+		<li>
+			A task flagged <strong>manual steps after merge</strong> has commands for you to run by hand once merged (the
+			agent lists them in the thread). <strong>local</strong> means what is left needs an agent on your laptop.
+		</li>
+	</ul>
+
+	<h2 id="subtasks">{SECTIONS[5].title}</h2>
+	<ul>
+		<li>
+			An agent may split its task into subtasks. Plan subtasks start on their own; do subtasks are proposals that
+			wait on the parent's Subtasks page for Approve or Reject.
+		</li>
+		<li>A task waits for every task blocking it: its start stays queued until they are done.</li>
+		<li>
+			Starting a chain parent runs its subtasks, one at a time unless the project runs them in parallel; Cancel on
+			the parent pauses it. The Subtasks page shows the schedule.
+		</li>
+	</ul>
+
+	<h2 id="keys">{SECTIONS[6].title}</h2>
+	<p>Outside a text field, without Ctrl, Cmd or Alt:</p>
+	<table>
+		<thead><tr><th scope="col">Key</th><th scope="col">Does</th></tr></thead>
+		<tbody>
+			{#each GLOBAL_SHORTCUTS as s (s.keys)}
+				<tr><td><kbd>{s.keys}</kbd></td><td>{s.does}</td></tr>
+			{/each}
+			<tr>
+				<td><kbd>{NEXT_KEYS.join(' / ')}</kbd> <kbd>{PREV_KEYS.join(' / ')}</kbd> <kbd>{FIRST_KEY}</kbd> <kbd>{LAST_KEY}</kbd></td>
+				<td>Move along the rows of the inbox and the list; <kbd>Enter</kbd> opens one</td>
+			</tr>
+			<tr><td><kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Enter</kbd></td><td>Send a reply, a chat message or a description</td></tr>
+			<tr><td><kbd>Escape</kbd></td><td>Close a dialog</td></tr>
+		</tbody>
+	</table>
+</section>
+
+<style>
+	.help nav ul {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-3);
+		list-style: none;
+		margin: 0 0 var(--space-4);
+		padding: 0;
+	}
+	.help h2 {
+		margin-top: var(--space-4);
+	}
+	dt {
+		font-weight: 600;
+	}
+	dd {
+		margin: 0 0 var(--space-2) var(--space-4);
+	}
+	table {
+		border-collapse: collapse;
+		margin-bottom: var(--space-3);
+	}
+	th,
+	td {
+		text-align: left;
+		vertical-align: top;
+		padding: var(--space-1) var(--space-3) var(--space-1) 0;
+		border-top: 1px solid var(--color-border);
+	}
+</style>
