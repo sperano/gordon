@@ -1,15 +1,15 @@
 /*
  * Gordon's one theme: the colour tokens every page draws with, replacing
  * the three sets Vigie, Sillage and Lucarne each kept. Each colour is
- * declared once as light-dark(<light>, <dark>), so the two schemes sit side
+ * declared as light-dark(<light>, <dark>), so the two schemes sit side
  * by side; the root's color-scheme picks one. With no choice stored it is
  * the system's (prefers-color-scheme); the theme switch sets data-theme on
  * <html> to light or dark (src/lib/theme.ts, public/theme-init.js before the
- * first paint).
+ * first paint). A palette (below) overrides the page's own colours.
  *
  * Components use the tokens and never a colour of their own (`npm run
  * lint:colors`); src/lib/tokens.test.ts checks the contrast of every pair
- * the pages draw, in both schemes.
+ * the pages draw, in both schemes and every palette.
  */
 :root {
 	color-scheme: light dark;
@@ -156,6 +156,161 @@
 }
 :root[data-theme='dark'] {
 	color-scheme: dark;
+}
+
+/* The palettes: the palette switch sets data-palette on <html>
+ * (src/lib/palette.ts, public/theme-init.js before the first paint); none
+ * is blue, the tokens above. Each tints the page, the text, the navigation
+ * column and the accent toward its hue in both schemes; the tones (status,
+ * diff, chart, parent colours) keep their meaning and stay as they are. */
+:root[data-palette='red'] {
+	--color-bg: light-dark(#f8f3f3, #21100f);
+	--color-surface: light-dark(#ffffff, #301817);
+	--color-surface-sunken: light-dark(#f4eae9, #261312);
+	--color-fg: light-dark(#421a18, #f3e4e3);
+	--color-muted: light-dark(#7c5652, #c3a29f);
+	--color-border: light-dark(#ebd7d5, #4e2f2c);
+	--color-control-border: light-dark(#9c7d7a, #a2807c);
+	--color-hover: light-dark(#f9efee, #3a1e1b);
+	--color-selected: light-dark(#ffe4e1, #52221f);
+	--color-link: light-dark(#953d39, #eea19a);
+	--color-focus: light-dark(#b8031d, #f09790);
+	--color-shadow: light-dark(#ebd7d5, #120908);
+	--color-accent: light-dark(#bc292d, #eea19a);
+	--color-on-accent: light-dark(#ffffff, #21100f);
+	--color-nav-bg: light-dark(#421a18, #190b0a);
+	--color-nav-fg: light-dark(#ffffff, #f3e4e3);
+	--color-nav-muted: light-dark(#dcbcb8, #c3a29f);
+	--color-nav-hover: light-dark(#542724, #301817);
+	--color-nav-current: light-dark(#bc292d, #9b3633);
+	--color-nav-focus: light-dark(#f09790, #f09790);
+	--color-code-bg: light-dark(#f8eeed, #261311);
+	--color-chart-grid: light-dark(#eddad8, #492d2a);
+}
+
+:root[data-palette='orange'] {
+	--color-bg: light-dark(#f8f4f1, #1f1208);
+	--color-surface: light-dark(#ffffff, #2e1b0d);
+	--color-surface-sunken: light-dark(#f3ebe6, #24150a);
+	--color-fg: light-dark(#3f1e05, #f2e6de);
+	--color-muted: light-dark(#785945, #bfa594);
+	--color-border: light-dark(#e8d8ce, #4b3221);
+	--color-control-border: light-dark(#998070, #9e8371);
+	--color-hover: light-dark(#f8f0eb, #382010);
+	--color-selected: light-dark(#fce6d8, #4f2705);
+	--color-link: light-dark(#8e4701, #e7a87e);
+	--color-focus: light-dark(#954b01, #e8a06e);
+	--color-shadow: light-dark(#e8d8ce, #110a05);
+	--color-accent: light-dark(#a05100, #e7a87e);
+	--color-on-accent: light-dark(#ffffff, #1f1208);
+	--color-nav-bg: light-dark(#3f1e05, #180c05);
+	--color-nav-fg: light-dark(#ffffff, #f2e6de);
+	--color-nav-muted: light-dark(#d8bfae, #bfa594);
+	--color-nav-hover: light-dark(#502b0f, #2e1b0d);
+	--color-nav-current: light-dark(#a05100, #8e4701);
+	--color-nav-focus: light-dark(#e8a06e, #e8a06e);
+	--color-code-bg: light-dark(#f6efeb, #251509);
+	--color-chart-grid: light-dark(#ebdcd2, #473020);
+}
+
+:root[data-palette='green'] {
+	--color-bg: light-dark(#f2f6f3, #0b190e);
+	--color-surface: light-dark(#ffffff, #122516);
+	--color-surface-sunken: light-dark(#e8efe9, #0e1d11);
+	--color-fg: light-dark(#0c3017, #e1ece2);
+	--color-muted: light-dark(#4c6a52, #9ab29e);
+	--color-border: light-dark(#d2e0d4, #273f2c);
+	--color-control-border: light-dark(#768c79, #77917c);
+	--color-hover: light-dark(#edf4ee, #152d1b);
+	--color-selected: light-dark(#ddf1e0, #103d1e);
+	--color-link: light-dark(#186f36, #8cc998);
+	--color-focus: light-dark(#007634, #7fc78e);
+	--color-shadow: light-dark(#d2e0d4, #070e08);
+	--color-accent: light-dark(#027f39, #8cc998);
+	--color-on-accent: light-dark(#ffffff, #0b190e);
+	--color-nav-bg: light-dark(#0c3017, #071209);
+	--color-nav-fg: light-dark(#ffffff, #e1ece2);
+	--color-nav-muted: light-dark(#b4ccb8, #9ab29e);
+	--color-nav-hover: light-dark(#184023, #122516);
+	--color-nav-current: light-dark(#027f39, #017031);
+	--color-nav-focus: light-dark(#7fc78e, #7fc78e);
+	--color-code-bg: light-dark(#ecf3ed, #0d1d11);
+	--color-chart-grid: light-dark(#d6e3d8, #253c2a);
+}
+
+:root[data-palette='teal'] {
+	--color-bg: light-dark(#f1f6f6, #041919);
+	--color-surface: light-dark(#ffffff, #032626);
+	--color-surface-sunken: light-dark(#e5efef, #041e1e);
+	--color-fg: light-dark(#002f2f, #dcecec);
+	--color-muted: light-dark(#3b6a6a, #8fb3b3);
+	--color-border: light-dark(#cce1e0, #164040);
+	--color-control-border: light-dark(#6b8d8d, #6b9291);
+	--color-hover: light-dark(#eaf4f4, #022d2d);
+	--color-selected: light-dark(#d4f2f1, #003b3b);
+	--color-link: light-dark(#036b6b, #68cbca);
+	--color-focus: light-dark(#017071, #4cc8c8);
+	--color-shadow: light-dark(#cce1e0, #040e0e);
+	--color-accent: light-dark(#007979, #68cbca);
+	--color-on-accent: light-dark(#ffffff, #041919);
+	--color-nav-bg: light-dark(#002f2f, #021313);
+	--color-nav-fg: light-dark(#ffffff, #dcecec);
+	--color-nav-muted: light-dark(#a9cccc, #8fb3b3);
+	--color-nav-hover: light-dark(#023f3f, #032626);
+	--color-nav-current: light-dark(#007979, #026b6b);
+	--color-nav-focus: light-dark(#4cc8c8, #4cc8c8);
+	--color-code-bg: light-dark(#eaf3f3, #031e1e);
+	--color-chart-grid: light-dark(#d0e4e3, #173d3c);
+}
+
+:root[data-palette='purple'] {
+	--color-bg: light-dark(#f5f4f8, #171220);
+	--color-surface: light-dark(#ffffff, #231c30);
+	--color-surface-sunken: light-dark(#edebf3, #1b1626);
+	--color-fg: light-dark(#2d2042, #eae6f2);
+	--color-muted: light-dark(#655b7b, #aea6c1);
+	--color-border: light-dark(#ded9e9, #3c334d);
+	--color-control-border: light-dark(#89819a, #8d84a0);
+	--color-hover: light-dark(#f2f0f8, #2a2239);
+	--color-selected: light-dark(#eee7fd, #392953);
+	--color-link: light-dark(#684b96, #c1abeb);
+	--color-focus: light-dark(#7638bf, #bda3ee);
+	--color-shadow: light-dark(#ded9e9, #0d0a12);
+	--color-accent: light-dark(#7b47c0, #c1abeb);
+	--color-on-accent: light-dark(#ffffff, #171220);
+	--color-nav-bg: light-dark(#2d2042, #110d19);
+	--color-nav-fg: light-dark(#ffffff, #eae6f2);
+	--color-nav-muted: light-dark(#c8bfd9, #aea6c1);
+	--color-nav-hover: light-dark(#3c2d54, #231c30);
+	--color-nav-current: light-dark(#7b47c0, #6a479d);
+	--color-nav-focus: light-dark(#bda3ee, #bda3ee);
+	--color-code-bg: light-dark(#f2eff7, #1b1526);
+	--color-chart-grid: light-dark(#e1dcec, #393149);
+}
+
+:root[data-palette='pink'] {
+	--color-bg: light-dark(#f8f3f5, #1f1017);
+	--color-surface: light-dark(#ffffff, #2e1822);
+	--color-surface-sunken: light-dark(#f3eaed, #24131b);
+	--color-fg: light-dark(#3e1a2c, #f2e4ea);
+	--color-muted: light-dark(#785565, #bfa1ae);
+	--color-border: light-dark(#e8d6de, #4b2f3c);
+	--color-control-border: light-dark(#987c89, #9e7f8d);
+	--color-hover: light-dark(#f8eff2, #371d2a);
+	--color-selected: light-dark(#fce3ee, #4e2138);
+	--color-link: light-dark(#8d3c67, #e69fc0);
+	--color-focus: light-dark(#ac0f71, #e796bd);
+	--color-shadow: light-dark(#e8d6de, #11090d);
+	--color-accent: light-dark(#b02b78, #e69fc0);
+	--color-on-accent: light-dark(#ffffff, #1f1017);
+	--color-nav-bg: light-dark(#3e1a2c, #180b11);
+	--color-nav-fg: light-dark(#ffffff, #f2e4ea);
+	--color-nav-muted: light-dark(#d8bbc8, #bfa1ae);
+	--color-nav-hover: light-dark(#4f263b, #2e1822);
+	--color-nav-current: light-dark(#b02b78, #923667);
+	--color-nav-focus: light-dark(#e796bd, #e796bd);
+	--color-code-bg: light-dark(#f6eef2, #24121b);
+	--color-chart-grid: light-dark(#ebdae1, #472c39);
 }
 
 body {
