@@ -246,6 +246,7 @@ at most five tries of a read that failed for a transient reason).
 |---|---|---|
 | `GORDON_LISTEN_ADDR` | `:8080` | `GET`/`HEAD` of the app: its files, and the entry page for every client-side route; any other method 405. `/api/`: the web API (see "Web API") |
 | `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight requests on SIGTERM (an open event stream is cut when it ends; the browser reconnects) |
+| `GORDON_WEB_SLOW_REQUEST` | `1s` | a request (an event stream aside) that takes at least this long is logged at `warn`: `slow web request` with its `route` (as `gordon_web_request_duration_seconds`'s), `method`, `status`, `duration` (nanoseconds) and, for GraphQL, the `operation` its query names (`(anonymous)` without a name; none when the query did not parse). A positive duration; refused at start otherwise |
 | `GORDON_DATABASE_URL_FILE` | unset | the web role's URL: turns the web API on. Without it every `/api/` request answers 503 `{"error":"API not configured"}`. The mode starts whether the database answers or not; until it does, the API answers `database unavailable` |
 | `GORDON_FONDERIE_URL` | unset (off) | fonderie's base URL, for example `http://fonderie.fonderie.svc:8080` (no `/api/v1`): the web API relays its image-build queues and cancels (see "Builds"). Needs `GORDON_DATABASE_URL_FILE` and `GORDON_FONDERIE_TOKEN_FILE` (refused at start otherwise). Unset, `builds` answers status `OFF` and the page hides its link |
 | `GORDON_FONDERIE_TOKEN_FILE` | unset | fonderie's API bearer token (the content of fonderie's `FONDERIE_API_TOKEN_FILE`, the one vigie held): read at start (unreadable or empty refuses the start) and again on every call and stream connection, so a rotated Secret applies without a restart. Only with `GORDON_FONDERIE_URL` (refused at start alone) |
@@ -1459,6 +1460,12 @@ behaviour.
   `gordon_ask_oldest_open_age_seconds{kind}` (`ask-session`, `chat-session`:
   the oldest ask still tried, neither answered nor dead-lettered; see "Ask lane"),
   `gordon_ask_stall_notices_total` (asks whose task got a no-reply notice),
+  `gordon_web_request_duration_seconds{route,method,status}` (`web` only: both its listeners' requests, event streams
+  excluded; `route` is `app` (the app's files and pages), `graphql`, `attachment`, `upload`, `chat` or `api_other`
+  (an unknown `/api/` path); `method` `GET`, `HEAD`, `POST` or `other`; `status` `2xx`, `3xx`, `4xx` or `5xx`),
+  `gordon_web_streams_total{route,status}` and `gordon_web_streams_open{route}` (`web` only: the event
+  streams, `task_events` and `graphql_stream` (a GraphQL operation POSTed for server-sent events), ended and open;
+  long by design, so counted apart from the histogram; a refused stream ends at once with its `4xx` or `5xx`),
   plus the Go and process collectors. `gordon_action_attempts_total`'s
   `kind` includes `assign`, `sync-label`, `cancel-run`, `retract-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `close-pull-request`, `create-push-task` and `create-major-task`.
 

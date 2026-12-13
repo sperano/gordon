@@ -9,6 +9,7 @@ import (
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/usage"
+	"github.com/sperano/gordon/internal/webtiming"
 )
 
 // Web is the web mode's configuration. It serves the embedded app and,
@@ -62,6 +63,9 @@ type Web struct {
 	// Pods is where the pods page reads the agents' pods; nil (the
 	// default) turns the page off.
 	Pods *Pods
+	// SlowRequest is the duration from which a request (event streams
+	// aside) is logged (GORDON_WEB_SLOW_REQUEST).
+	SlowRequest time.Duration
 }
 
 // Pods is the pods page's Kubernetes read: the namespace, and the API
@@ -81,7 +85,8 @@ func LoadWeb(env Getenv) (Web, error) {
 		AdminAddr:     r.str("GORDON_ADMIN_ADDR", DefaultAdminAddr),
 		LogLevel:      r.logLevel(),
 		ShutdownGrace: r.duration("GORDON_SHUTDOWN_GRACE", DefaultShutdownGrace),
-		DatabaseURL:   r.secretFile("GORDON_DATABASE_URL_FILE")}
+		DatabaseURL:   r.secretFile("GORDON_DATABASE_URL_FILE"),
+		SlowRequest:   r.duration("GORDON_WEB_SLOW_REQUEST", webtiming.DefaultSlow)}
 	if c.DatabaseURL != "" {
 		before := len(r.errs)
 		c.Owner, c.Routing = r.webRouting()

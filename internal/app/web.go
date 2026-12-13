@@ -18,6 +18,7 @@ import (
 	"github.com/sperano/gordon/internal/usage"
 	"github.com/sperano/gordon/internal/web"
 	"github.com/sperano/gordon/internal/webapi"
+	"github.com/sperano/gordon/internal/webtiming"
 )
 
 // ServerWeb names the web mode's public listener.
@@ -72,7 +73,7 @@ func podReader(cfg config.Web, runs pods.Runs, log *slog.Logger) (graph.PodReade
 
 // serveWeb serves files as the web app and, when s is not nil, the API
 // reading s (and the pods through pr, when not nil): both on the public listener, probes and metrics on the
-// admin one, and with cfg.APIListenAddr the API alone on the token
+// admin one (the requests of the others timed there, requestTimer), and with cfg.APIListenAddr the API alone on the token
 // listener; its shutdown ends the API's event streams. With
 // cfg.FonderieURL and the API it follows fonderie's build queues
 // (buildsRelay) until ctx ends. Its only Kubernetes rights are pr's
@@ -92,7 +93,9 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, 
 	if h.Built() != nil {
 		log.Warn("web app not built: every page answers 503")
 	}
-	admin := &Admin{Check: h.Built, Metrics: metrics.New()}
+	m := metrics.New()
+	admin := &Admin{Check: h.Built, Metrics: m}
+	timer := requestTimer(cfg, m, log)
 	public, tokens := webServer(), webServer()
 	tokensOn := s != nil && cfg.APIListenAddr != ""
 	relay := buildsRelay(cfg, s, log)
@@ -100,8 +103,8 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, 
 	ac.Fonderie = fonderieOf(relay)
 	ac.Pods = pr
 	api := webAPI(s, ac, public, tokens)
-	public.Handler = webMux(h, api.Handler())
-	tokens.Handler = tokenMux(api.TokenHandler())
+	public.Handler = timer.Wrap(webMux(h, api.Handler()))
+	tokens.Handler = timer.Wrap(tokenMux(api.TokenHandler()))
 	listeners := []listener{{ServerAdmin, cfg.AdminAddr, adminServer(admin.Handler())}, {ServerWeb, cfg.ListenAddr, public}}
 	if tokensOn {
 		listeners = append(listeners, listener{ServerAPI, cfg.APIListenAddr, tokens})
@@ -121,6 +124,13 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, 
 	}
 	log.Info("web started")
 	return g.Wait()
+}
+
+// requestTimer times both listeners' requests into m, logging those
+// slower than cfg.SlowRequest.
+func requestTimer(cfg config.Web, m *metrics.Metrics, log *slog.Logger) *webtiming.Timer {
+	return &webtiming.Timer{Requests: m.WebRequests, Streams: m.WebStreams, StreamsOpen: m.WebStreamsOpen,
+		Slow: cfg.SlowRequest, Log: log, Classify: webapi.Route}
 }
 
 // buildsRelay is the relay of fonderie's build queues the API serves:

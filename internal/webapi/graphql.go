@@ -18,6 +18,7 @@ import (
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/onboard"
 	"github.com/sperano/gordon/internal/settings"
+	"github.com/sperano/gordon/internal/webtiming"
 )
 
 const (
@@ -53,9 +54,20 @@ func newGraphQL(c Config) (query, stream http.Handler) {
 		srv.Use(extension.Introspection{})
 		srv.Use(extension.FixedComplexityLimit(MaxComplexity))
 		srv.SetErrorPresenter(presenter(c.Log))
+		srv.AroundOperations(recordOperation)
 		return srv
 	}
 	return serve(transport.POST{}), serve(transport.SSE{KeepAlivePingInterval: KeepaliveInterval})
+}
+
+// recordOperation records the operation's name for the request's
+// timing (webtiming.SetOperation): the parsed operation's, so only a
+// name the query declares, never free text from the request.
+func recordOperation(ctx context.Context, next graphql.OperationHandler) graphql.ResponseHandler {
+	if oc := graphql.GetOperationContext(ctx); oc.Operation != nil {
+		webtiming.SetOperation(ctx, oc.Operation.Name)
+	}
+	return next(ctx)
 }
 
 // callerErrors are the caller's own mistakes: a bad id, limit, project
