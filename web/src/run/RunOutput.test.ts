@@ -1,8 +1,12 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import RunOutput from './RunOutput.svelte';
+import { eventMaker, type EventBody } from './dev/events';
 import { FIXTURE_RUNS } from './dev/fixtures';
 import { shownItems } from './lib/conversation';
+import { DIFF_PREVIEW_LINES } from './lib/diff';
+import { EXPAND_ALL_STORAGE_KEY } from './lib/expand';
+import { PREVIEW_LINES } from './lib/text';
 import { decodeHeader, StoredRun, type RunStreamData } from './lib/stored';
 import { WINDOW_STEP } from './lib/window';
 
@@ -103,5 +107,83 @@ describe('RunOutput', () => {
       'Following the log, 12 lines read',
     );
     expect(screen.getByRole('button', { name: 'Following new items' }).getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
+/** Lines in an output or a diff past what either shows before expanding. */
+const LONG_LINES = 60;
+const numbered = (prefix: string) =>
+  Array.from({ length: LONG_LINES }, (_, i) => `${prefix}${String(i + 1)}`).join('\n');
+const LONG_OUTPUT = numbered('out ');
+const LONG_DIFF = numbered('+diff ');
+
+/** A run of a Bash call with a long output, an edit with a long diff, reasoning, a runner notice and a raw line. */
+function longRun() {
+  const bodies: EventBody[] = [
+    { kind: 'tool_call', toolCall: { callId: 'c1', name: 'Bash', input: { command: 'make' } } },
+    { kind: 'tool_result', toolResult: { callId: 'c1', status: 'ok', output: LONG_OUTPUT } },
+    { kind: 'edit', edit: { path: 'a.go', change: 'update', diff: LONG_DIFF } },
+    { kind: 'message', message: { role: 'assistant', type: 'reasoning', text: 'Weighing the build.' } },
+    { kind: 'lifecycle', lifecycle: { phase: 'runner_notice', subtype: 'hook', detail: 'first\nsecond' } },
+    { kind: 'raw', raw: { reason: 'unknown_type', text: '{"type":"novel"}', bytes: 16 } },
+  ];
+  const events = bodies.map(eventMaker('a0'));
+  return runOf(header({ attempts: [attempt('a0')], events: events.length }), events);
+}
+
+const expandBox = () => screen.getByRole('checkbox', { name: 'Expand all' });
+const toolCard = () => screen.getByRole('article', { name: 'Tool call Bash' }).querySelector('details')!;
+const outputText = () => toolCard().querySelector('.output:last-of-type pre')!.textContent;
+/** Whether the reasoning, the runner notice and the raw line are open, in that order. */
+const othersOpen = () =>
+  ['details.reasoning', '.runner-notice details', 'details.raw'].map(
+    (selector) => document.querySelector<HTMLDetailsElement>(selector)!.open,
+  );
+const diffLineCount = () => document.querySelectorAll('.diff .line').length;
+
+describe('RunOutput expand all', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('starts collapsed, with each output and diff cut', () => {
+    render(RunOutput, { view: longRun().view(), live: false, store: localStorage });
+    expect((expandBox() as HTMLInputElement).checked).toBe(false);
+    expect(toolCard().open).toBe(false);
+    expect(othersOpen()).toEqual([false, false, false]);
+    expect(outputText()).toBe(LONG_OUTPUT.split('\n').slice(0, PREVIEW_LINES).join('\n'));
+    expect(screen.getByRole('button', { name: `Show all ${String(LONG_LINES)} lines` })).toBeTruthy();
+    expect(diffLineCount()).toBe(DIFF_PREVIEW_LINES);
+  });
+
+  it('opens every tool call, reasoning, notice and raw line with its whole output and diff when ticked, and keeps the choice', async () => {
+    render(RunOutput, { view: longRun().view(), live: false, store: localStorage });
+    await fireEvent.click(expandBox());
+    expect(toolCard().open).toBe(true);
+    expect(othersOpen()).toEqual([true, true, true]);
+    expect(outputText()).toBe(LONG_OUTPUT);
+    expect(diffLineCount()).toBe(LONG_LINES);
+    expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull();
+    expect(localStorage.getItem(EXPAND_ALL_STORAGE_KEY)).toBe('true');
+
+    await fireEvent.click(expandBox());
+    expect(toolCard().open).toBe(false);
+    expect(othersOpen()).toEqual([false, false, false]);
+    expect(diffLineCount()).toBe(DIFF_PREVIEW_LINES);
+    expect(localStorage.getItem(EXPAND_ALL_STORAGE_KEY)).toBe('false');
+  });
+
+  it('starts expanded when the kept choice says so', () => {
+    localStorage.setItem(EXPAND_ALL_STORAGE_KEY, 'true');
+    render(RunOutput, { view: longRun().view(), live: false, store: localStorage });
+    expect((expandBox() as HTMLInputElement).checked).toBe(true);
+    expect(toolCard().open).toBe(true);
+    expect(outputText()).toBe(LONG_OUTPUT);
+  });
+
+  it('is offered in the conversation only', async () => {
+    render(RunOutput, { view: longRun().view(), live: false, store: localStorage });
+    await fireEvent.click(screen.getByRole('button', { name: 'Inspector' }));
+    expect(screen.queryByRole('checkbox', { name: 'Expand all' })).toBeNull();
   });
 });

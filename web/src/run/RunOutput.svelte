@@ -2,10 +2,14 @@
   // A run's output inline in the task thread: Lucarne's conversation view
   // (conversation/Transcript.svelte and its items) over the events Gordon
   // stored, one attempt at a time, the latest by default; or Lucarne's
-  // inspector over the same events, one row each, for debugging.
+  // inspector over the same events, one row each, for debugging. "Expand all"
+  // opens every item of the conversation with its whole output (the reader's
+  // choice, kept in localStorage).
   import Transcript from './conversation/Transcript.svelte';
+  import { localStore } from '../lib/theme';
   import Inspector from './inspector/Inspector.svelte';
   import type { Attempt } from './lib/contract';
+  import { loadExpandAll, saveExpandAll } from './lib/expand';
   import { formatCount } from './lib/format';
   import { COVERAGE_LABELS, RUNNER_LABELS } from './lib/labels';
   import { LIMITS } from './lib/limits';
@@ -14,10 +18,13 @@
   let {
     view,
     live,
+    store = localStore(),
   }: {
     view: StoredRunView;
     /** Whether events may still arrive: the view then follows them. */
     live: boolean;
+    /** Where the reader's "Expand all" choice is kept (localStorage). */
+    store?: Storage;
   } = $props();
 
   const VIEW_LABELS = { conversation: 'Conversation', inspector: 'Inspector' } as const;
@@ -26,6 +33,14 @@
 
   let chosen: string | undefined = $state();
   let shownView: View = $state('conversation');
+  // The store is read once, when the run's output is shown.
+  // svelte-ignore state_referenced_locally
+  let expandAll = $state(loadExpandAll(store));
+
+  function toggleExpandAll(e: Event) {
+    expandAll = (e.currentTarget as HTMLInputElement).checked;
+    saveExpandAll(store, expandAll);
+  }
   const attempts = $derived(view.header.attempts);
   const selected: Attempt | undefined = $derived(
     attempts.find((a) => a.id === chosen) ?? attempts.at(-1),
@@ -39,16 +54,23 @@
 </script>
 
 <div class="run-output">
-  <div class="views" role="group" aria-label="View">
-    {#each VIEWS as v (v)}
-      <button
-        type="button"
-        aria-pressed={v === shownView}
-        onclick={() => {
-          shownView = v;
-        }}>{VIEW_LABELS[v]}</button
+  <div class="bar">
+    <div class="views" role="group" aria-label="View">
+      {#each VIEWS as v (v)}
+        <button
+          type="button"
+          aria-pressed={v === shownView}
+          onclick={() => {
+            shownView = v;
+          }}>{VIEW_LABELS[v]}</button
+        >
+      {/each}
+    </div>
+    {#if shownView === 'conversation'}
+      <label class="option"
+        ><input type="checkbox" checked={expandAll} onchange={toggleExpandAll} /> Expand all</label
       >
-    {/each}
+    {/if}
   </div>
   {#if attempts.length > 1}
     <div class="attempts" role="group" aria-label="Attempts">
@@ -88,6 +110,7 @@
           coverage={selected.coverage.state}
           limits={LIMITS}
           target={undefined}
+          {expandAll}
           {live}
         />
       {/if}
@@ -108,6 +131,18 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.25rem;
+  }
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .option {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: var(--font-size-sm);
   }
   .views button[aria-pressed='true'],
   .attempts button[aria-pressed='true'] {

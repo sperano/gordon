@@ -1,21 +1,20 @@
 <script lang="ts">
-  import { diffLines } from '../lib/diff';
+  import { DIFF_PREVIEW_LINES, diffLines } from '../lib/diff';
   import { formatCount } from '../lib/format';
+  import { wholeOutput } from './expand';
 
   let { diff }: { diff: string } = $props();
 
-  /** Diff lines shown until the diff is expanded. */
-  const DIFF_PREVIEW_LINES = 40;
-
+  const whole = wholeOutput();
   let expanded = $state(false);
   const lines = $derived(diffLines(diff));
-  const shown = $derived(expanded ? lines : lines.slice(0, DIFF_PREVIEW_LINES));
+  const shown = $derived(expanded || whole() ? lines : lines.slice(0, DIFF_PREVIEW_LINES));
 </script>
 
 <pre class="diff"><code
     >{#each shown as line, i (i)}<span class="line {line.kind}">{line.text}</span>{/each}</code
   ></pre>
-{#if lines.length > DIFF_PREVIEW_LINES}
+{#if lines.length > DIFF_PREVIEW_LINES && !whole()}
   <button type="button" aria-expanded={expanded} onclick={() => (expanded = !expanded)}>
     {expanded ? 'Show less' : `Show all ${formatCount(lines.length)} lines of the diff`}
   </button>

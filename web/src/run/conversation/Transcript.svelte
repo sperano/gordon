@@ -20,6 +20,7 @@
     type ItemWindow,
     type Target,
   } from '../lib/window';
+  import { provideWholeOutput } from './expand';
   import ItemView from './ItemView.svelte';
   import { whenVisible } from './visible';
 
@@ -55,6 +56,9 @@
     /** Whether the view keeps to the end as items arrive; the reader scrolling up pauses it. */
     following?: boolean;
   } = $props();
+
+  // Expanding all also shows every output, diff and input whole.
+  provideWholeOutput(() => expandAll);
 
   /** How close to the viewport's bottom the end must be for the reader to be at it. */
   const AT_END_SLACK_PX = 48;

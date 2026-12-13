@@ -1,6 +1,9 @@
 // The lines of a unified diff as an edit carries it, classified for
 // colouring. The text of each line is kept as written.
 
+/** Diff lines shown until the diff is expanded. */
+export const DIFF_PREVIEW_LINES = 40;
+
 export type DiffLineKind = 'add' | 'delete' | 'hunk' | 'header' | 'context';
 
 export interface DiffLine {

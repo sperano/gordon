@@ -1,6 +1,7 @@
 <script lang="ts">
   import { formatCount } from '../lib/format';
   import { preview } from '../lib/text';
+  import { wholeOutput } from './expand';
 
   let {
     text,
@@ -14,9 +15,10 @@
     prefix?: string;
   } = $props();
 
+  const whole = wholeOutput();
   let expanded = $state(false);
   const cut = $derived(preview(text));
-  const shown = $derived(expanded ? text : cut.text);
+  const shown = $derived(expanded || whole() ? text : cut.text);
   const showAll = $derived(
     cut.lines > 1 ? `Show all ${formatCount(cut.lines)} lines` : 'Show the whole line',
   );
@@ -25,7 +27,7 @@
 <figure class="output">
   <figcaption class="note">{label}</figcaption>
   <pre><code>{prefix}{shown}</code></pre>
-  {#if cut.clipped}
+  {#if cut.clipped && !whole()}
     <button type="button" aria-expanded={expanded} onclick={() => (expanded = !expanded)}>
       {expanded ? 'Show less' : showAll}
     </button>
