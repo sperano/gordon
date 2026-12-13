@@ -84,7 +84,7 @@ func TestBuilderProbesRefusals(t *testing.T) {
 			return filepath.Join(t.TempDir(), "absent")
 		}, want: "absent does not exist"},
 		"directory a file": {servers: testBuildKitServers, dir: regularFile, want: "plain is not a directory"},
-		"directory unreadable": {servers: testBuildKitServers, dir: func(t *testing.T) string {
+		"directory under a file": {servers: testBuildKitServers, dir: func(t *testing.T) string {
 			return filepath.Join(regularFile(t), "sub")
 		}, want: "GORDON_BUILDKIT_CERT_DIR: stat "},
 		"certificate missing": {servers: testBuildKitServers, dir: func(t *testing.T) string {
