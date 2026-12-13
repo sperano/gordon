@@ -50,6 +50,16 @@ describe('placeRuns', () => {
 		expect(placeRuns(entries, []).map(itemId)).toEqual(['2', '3', '4']);
 	});
 
+	it("leaves out Gordon's refusal of a start on a task assigned to no agent and keeps its other refusals", () => {
+		const entries = [
+			entry(1, { source: 'gordon', kind: 'notice', detail: 'refused no-agent-assignee', body: 'start was refused: no-agent-assignee' }),
+			entry(2, { source: 'gordon', kind: 'notice', detail: 'refused no-agent-label', body: 'start was refused: no-agent-label' }),
+			entry(3, { source: 'gordon', kind: 'notice', detail: 'unchanged run-active', body: 'start changed nothing: run-active' }),
+			entry(4, { kind: 'agent_reply', detail: 'refused no-agent-assignee' })
+		];
+		expect(placeRuns(entries, []).map(itemId)).toEqual(['2', '3', '4']);
+	});
+
 	it('leaves out verbose, HTML, empty and blank start notices too, with or without a stream', () => {
 		const verbose = 'TASK STARTED.\n\n| | |\n|---|---|\n| MODEL | `opus` |\n| EFFORT | `high` |\n| KELOS TASK | `grdn-1-gordon-impl-opus` |';
 		const html =

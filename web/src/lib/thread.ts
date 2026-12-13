@@ -440,6 +440,14 @@ export const HISTORY_ONLY_KINDS: ReadonlySet<string> = new Set(['run_event', 'co
 export const START_NOTICE = 'start';
 
 /**
+ * The details of Gordon's notices the thread leaves out: its start notice
+ * (the run's output shows where it started) and the refusal of a start on
+ * a task assigned to no agent (internal/transcript.refusal), which says
+ * nothing the owner acts on in the thread.
+ */
+export const HISTORY_ONLY_NOTICES: ReadonlySet<string> = new Set([START_NOTICE, 'refused no-agent-assignee']);
+
+/**
  * The message kinds the thread leaves out when their body is blank: a
  * GitHub review with no text (an approval, the review GitHub wraps around
  * an inline reply) is a header with nothing to read.
@@ -448,8 +456,7 @@ export const BLANK_HIDDEN_KINDS: ReadonlySet<string> = new Set(['owner_message',
 
 /**
  * Whether the thread leaves an entry out: HISTORY_ONLY_KINDS, blank
- * BLANK_HIDDEN_KINDS messages, and every start notice of Gordon's: the
- * run's output shows where it started.
+ * BLANK_HIDDEN_KINDS messages, and Gordon's HISTORY_ONLY_NOTICES.
  */
 export function historyOnly(entry: Pick<Entry, 'kind' | 'detail' | 'body'>): boolean {
 	if (HISTORY_ONLY_KINDS.has(entry.kind)) {
@@ -458,7 +465,7 @@ export function historyOnly(entry: Pick<Entry, 'kind' | 'detail' | 'body'>): boo
 	if (BLANK_HIDDEN_KINDS.has(entry.kind) && entry.body.trim() === '') {
 		return true;
 	}
-	return entry.kind === 'notice' && entry.detail === START_NOTICE;
+	return entry.kind === 'notice' && HISTORY_ONLY_NOTICES.has(entry.detail);
 }
 
 /** The thread page of a task (the app's route; see route.ts). */
