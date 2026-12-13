@@ -3519,7 +3519,10 @@ a notice says the hold is over, and the ask records no hold notice
 after it. Keys `ask-held/<session>/<value>/<n>` and
 `ask-held/<session>/<value>/delivered`, details `ask-held` and
 `ask-delivered`, author `policy.vikunja_service_user`; a global chat
-records none. A failed read or write of these notices keeps a deferral
+records none. The web thread leaves these notices to the history tab
+and shows the latest one's reason on the ask's chip instead (`ask ·
+answering… · relaunching session…`, the notice as its tooltip).
+A failed read or write of these notices keeps a deferral
 a deferral and is added to its reason; one of the delivered notice fails
 the attempt, retried.
 

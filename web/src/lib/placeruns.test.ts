@@ -50,6 +50,16 @@ describe('placeRuns', () => {
 		expect(placeRuns(entries, []).map(itemId)).toEqual(['2', '3', '4']);
 	});
 
+	it("leaves out Gordon's ask hold and delivered notices and keeps its stalled ask notice", () => {
+		const entries = [
+			entry(1, { source: 'gordon', kind: 'notice', detail: 'ask-held', body: 'The ask is held: Session s is busy with another turn.' }),
+			entry(2, { source: 'gordon', kind: 'notice', detail: 'ask-delivered', body: 'The ask reached Session s: it is no longer held.' }),
+			entry(3, { source: 'gordon', kind: 'notice', detail: 'ask-stalled' }),
+			entry(4, { kind: 'agent_reply', detail: 'ask-held' })
+		];
+		expect(placeRuns(entries, []).map(itemId)).toEqual(['3', '4']);
+	});
+
 	it("leaves out Gordon's refusal of a start on a task assigned to no agent and keeps its other refusals, a refused do or plan message's included", () => {
 		const entries = [
 			entry(1, { source: 'gordon', kind: 'notice', detail: 'refused no-agent-assignee', body: 'start was refused: no-agent-assignee' }),
