@@ -182,6 +182,8 @@
 	const BUILDS_HREF = '/builds';
 	/** BUILDS_KEY as aria-keyshortcuts names it. */
 	const BUILDS_SHORTCUT = 'Shift+B';
+	/** The key that goes to the pods page, while its link shows. */
+	const PODS_KEY = 'p';
 	const tasks = $derived(newTaskApi(fetchFn));
 	const commands = $derived(commandsApi(fetchFn));
 	const descriptions = $derived(descriptionsApi(fetchFn));
@@ -218,7 +220,8 @@
 		{ key: INBOX_KEY, href: INBOX_HREF, on: route.page !== 'inbox' },
 		{ key: SEARCH_KEY, href: SEARCH_PATH, on: route.page !== 'search' },
 		{ key: BOARD_KEY, href: BOARD_HREF, on: route.page !== 'board', shift: false },
-		{ key: BUILDS_KEY, href: BUILDS_HREF, on: buildsOn && route.page !== 'builds', shift: true }
+		{ key: BUILDS_KEY, href: BUILDS_HREF, on: buildsOn && route.page !== 'builds', shift: true },
+		{ key: PODS_KEY, href: PODS_HREF, on: podsOn && route.page !== 'pods' }
 	]);
 
 	/** Whether `e` is the page key `k`; without `shift`, Shift is not looked at. */
@@ -298,7 +301,9 @@
 			{/if}
 			{#if podsOn}
 				<li>
-					<a href={PODS_HREF} aria-current={route.page === 'pods' ? 'page' : undefined}>Pods</a>
+					<a href={PODS_HREF} aria-keyshortcuts={PODS_KEY} aria-current={route.page === 'pods' ? 'page' : undefined}
+						>Pods <kbd aria-hidden="true">{PODS_KEY}</kbd></a
+					>
 				</li>
 			{/if}
 			<li>
