@@ -445,6 +445,9 @@ labels, ntfy and auto-merge.
   Its reconcile pass records a notice on the task of an ask left without
   a reply past a threshold, with the reason it waits, and sets the gauge
   of the oldest ask still tried.
+  Each change of the reason an ask is held back (its Session not ready,
+  resuming, busy, missing, failed) records a notice on the task, and a
+  held ask's delivery records one that ends the hold.
 - `internal/session`: The agent session store, on the worker's agent
   listener beside the MCP server: a run's Claude Code session file put and
   read by the run's Kelos Task UID (and its task's latest), in Postgres

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -120,6 +121,36 @@ type fakeStore struct {
 	// has no row); rowErr fails their read.
 	gordonIDs map[int64]int64
 	rowErr    error
+	// notices are the keyed entries recorded besides replies, in order;
+	// noticeErr fails their writes and lastErr their reads.
+	notices   []store.TranscriptEntry
+	noticeErr error
+	lastErr   error
+}
+
+func (f *fakeStore) RecordKeyedEntry(_ context.Context, e store.TranscriptEntry) error {
+	if f.noticeErr != nil {
+		return f.noticeErr
+	}
+	for _, n := range f.notices {
+		if n.Key == e.Key {
+			return nil
+		}
+	}
+	f.notices = append(f.notices, e)
+	return nil
+}
+
+func (f *fakeStore) LastKeyedEntry(_ context.Context, task int64, prefix string) (store.TranscriptEntry, error) {
+	if f.lastErr != nil {
+		return store.TranscriptEntry{}, f.lastErr
+	}
+	for i := len(f.notices) - 1; i >= 0; i-- {
+		if n := f.notices[i]; n.TaskID == task && strings.HasPrefix(n.Key, prefix) {
+			return store.TranscriptEntry{TaskID: task, Key: n.Key, Body: n.Body}, nil
+		}
+	}
+	return store.TranscriptEntry{}, nil
 }
 
 func (f *fakeStore) TaskByKey(_ context.Context, vikunjaID int64) (int64, store.TaskRow, error) {

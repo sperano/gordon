@@ -55,6 +55,11 @@ type Dialer func(ctx context.Context, pod string) (Stream, error)
 type Store interface {
 	WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error
 	RecordAskReply(ctx context.Context, e store.TranscriptEntry) error
+	// RecordKeyedEntry records a hold notice unless its key is recorded
+	// already; LastKeyedEntry reads a task's latest entry whose key
+	// starts with a prefix (the zero entry without one).
+	RecordKeyedEntry(ctx context.Context, e store.TranscriptEntry) error
+	LastKeyedEntry(ctx context.Context, task int64, prefix string) (store.TranscriptEntry, error)
 	TranscriptKeyRecorded(ctx context.Context, key string) (bool, error)
 	// TaskByKey is the Gordon id (and row) of the task keyed key (its
 	// Vikunja id, or a Gordon-only task's Gordon id), which the message
@@ -71,6 +76,10 @@ type Store interface {
 // in the runtime's journal, so a resend never posts it twice. While the
 // Session resumes, is busy or the turn still runs, the action is
 // deferred (no attempt counted) and looked at again after BusyDelay.
+// A task ask held back (its Session missing, failed, suspended by its
+// spec, resuming, not ready or busy, or a wait run out) records a hold notice in the task's thread naming why, each time the
+// reason changes, and, once it reaches the Session, a notice that the
+// hold is over; a global ask records neither.
 type Executor struct {
 	Kelos Kelos
 	Dial  Dialer
@@ -88,6 +97,8 @@ type Executor struct {
 	// reads the task with through Gordon's MCP server (nil: no token, and
 	// the message names none).
 	Tokens AskTokens
+	// Author is the hold notices' author, Gordon's Vikunja service user.
+	Author string
 }
 
 // AskTokens mints a task's ask token: read-only, the task and the tasks
@@ -113,8 +124,9 @@ type ask struct {
 	global  bool
 	session string
 	// id is the message's request id; key is the reply's transcript key
-	// for an ask or global chat entry key for a chat.
-	id, key string
+	// for an ask or global chat entry key for a chat; value is the
+	// action's value.
+	id, key, value string
 	// gordonID is the task's Gordon id, read before the message is
 	// posted.
 	gordonID int64
@@ -134,7 +146,7 @@ func parseAsk(a action.Action) (ask, error) {
 	if !ok || name == "" || spec.Task <= 0 || a.Value == "" {
 		return ask{}, fmt.Errorf("ask %q: no session, task or value", a.Key)
 	}
-	return ask{spec: spec, session: name, id: "gordon/" + a.Value, key: ReplyKey(name, a.Value)}, nil
+	return ask{spec: spec, session: name, id: "gordon/" + a.Value, key: ReplyKey(name, a.Value), value: a.Value}, nil
 }
 
 func parseChat(a action.Action) (ask, error) {
@@ -171,9 +183,9 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	}
 	s, err := e.ready(ctx, q.session)
 	if err != nil {
-		return err
+		return e.noteHold(ctx, q, err)
 	}
-	return e.converse(ctx, string(a.Target), q, s)
+	return e.noteHold(ctx, q, e.converse(ctx, string(a.Target), q, s))
 }
 
 // gordonID is Vikunja task task's Gordon id, which the message names so
@@ -220,11 +232,12 @@ func (e *Executor) ready(ctx context.Context, name string) (kelos.Session, error
 	s, err := e.Kelos.GetSession(ctx, name)
 	switch {
 	case kelos.IsNotFound(err):
-		return s, fmt.Errorf("session %s not found", name)
+		return s, held(fmt.Errorf("session %s not found", name), "Session %s does not exist.", name)
 	case err != nil:
 		return s, err
 	case s.SuspendedBySpec():
-		return s, fmt.Errorf("session %s is suspended by its spec", name)
+		return s, held(fmt.Errorf("session %s is suspended by its spec", name),
+			"Session %s is suspended by its spec (the owner's switch; Gordon does not resume it).", name)
 	case s.IdleSuspended():
 		// An acknowledged request is an earlier resume, done: this
 		// suspension needs a request of its own.
@@ -233,11 +246,12 @@ func (e *Executor) ready(ctx context.Context, name string) (kelos.Session, error
 				return s, e.patchErr(err, "requesting session %s resume: %w", name)
 			}
 		}
-		return s, worker.Deferred(errResuming, LimitSession, e.BusyDelay)
+		return s, e.resuming(name)
 	case s.Status.Phase == kelos.SessionFailed:
-		return s, fmt.Errorf("session %s failed: %s", name, s.Status.Message)
+		return s, held(fmt.Errorf("session %s failed: %s", name, s.Status.Message), "Session %s failed.%s", name,
+			sessionMessage(s))
 	case s.Status.Phase != kelos.SessionReady || s.Status.PodName == "":
-		return s, worker.Deferred(errNotReady, LimitSession, e.BusyDelay)
+		return s, held(worker.Deferred(errNotReady, LimitSession, e.BusyDelay), "%s", notReadyHold(name, s))
 	}
 	if s.ResumeRequest() != "" && !s.ResumeAcknowledged() {
 		if err := e.Kelos.AcknowledgeResume(ctx, s); err != nil {
@@ -247,12 +261,18 @@ func (e *Executor) ready(ctx context.Context, name string) (kelos.Session, error
 	return s, nil
 }
 
+// resuming defers an ask while Session name resumes.
+func (e *Executor) resuming(name string) error {
+	return held(worker.Deferred(errResuming, LimitSession, e.BusyDelay),
+		"Session %s is resuming after its idle suspension.", name)
+}
+
 // patchErr defers an ask whose resume write lost a race (the Session
 // changed since it was read: another ask, the controller), to read it
 // again; any other failure is wrapped with format.
 func (e *Executor) patchErr(err error, format, name string) error {
 	if kelos.IsConflict(err) {
-		return worker.Deferred(errResuming, LimitSession, e.BusyDelay)
+		return e.resuming(name)
 	}
 	return fmt.Errorf(format, name, err)
 }
@@ -267,7 +287,8 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 	defer cancel()
 	stream, err := e.Dial(waitCtx, s.Status.PodName)
 	if err != nil {
-		return e.waitErr(waitCtx, fmt.Errorf("connecting to session %s: %w", q.session, err), errNoTime)
+		return e.waitErr(waitCtx, fmt.Errorf("connecting to session %s: %w", q.session, err),
+			held(errNoTime, "Gordon could not reach Session %s in time.", q.session))
 	}
 	defer stream.Close() //nolint:errcheck // the turn's outcome is read already
 	rt := newRuntime(stream)
@@ -277,6 +298,9 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 		locked = true
 		var err error
 		if t, err = e.post(rt, q); err != nil {
+			return err
+		}
+		if err := e.noteDelivered(ctx, q); err != nil {
 			return err
 		}
 		if q.global {
@@ -290,7 +314,8 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 		return e.record(ctx, q, t)
 	})
 	if err != nil && !locked {
-		return e.waitErr(waitCtx, fmt.Errorf("locking session %s: %w", q.session, err), errNoTime)
+		return e.waitErr(waitCtx, fmt.Errorf("locking session %s: %w", q.session, err),
+			held(errNoTime, "Gordon could not lock Session %s in time: another ask holds it.", q.session))
 	}
 	if t == nil {
 		if errors.Is(err, errBusy) {
@@ -298,7 +323,8 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 			return err
 		}
 		// Out of time before the journal told where the ask stands.
-		return e.waitErr(waitCtx, err, errNoReplay)
+		return e.waitErr(waitCtx, err,
+			held(errNoReplay, "Gordon could not read Session %s's journal in time.", q.session))
 	}
 	return e.waitErr(waitCtx, err, rt.conv.waiting(t))
 }
@@ -313,7 +339,8 @@ func (e *Executor) post(rt *runtime, q ask) (*turn, error) {
 		return t, nil
 	}
 	if b := rt.conv.blocker(); b != nil {
-		return nil, worker.Deferred(reasonError{errBusy, b.describe()}, LimitSession, e.BusyDelay)
+		return nil, held(worker.Deferred(reasonError{errBusy, b.describe()}, LimitSession, e.BusyDelay),
+			"Session %s is busy with another turn.", q.session)
 	}
 	if q.global {
 		return rt.send(q.id, q.chat.Text)
@@ -353,12 +380,16 @@ func (q ask) timeoutSeconds() int {
 }
 
 // waitErr defers an ask whose wait ran out, as reason (its turn still
-// going, or no time left to connect); any other error is returned as is.
+// going, or no time left to connect; a held reason holds the deferral);
+// any other error is returned as is.
 func (e *Executor) waitErr(waitCtx context.Context, err, reason error) error {
-	if waitCtx.Err() != nil {
-		return worker.Deferred(reason, "", e.BusyDelay)
+	if waitCtx.Err() == nil {
+		return err
 	}
-	return err
+	if h, ok := reason.(heldError); ok {
+		return heldError{err: worker.Deferred(h.err, "", e.BusyDelay), notice: h.notice}
+	}
+	return worker.Deferred(reason, "", e.BusyDelay)
 }
 
 // record appends the turn's reply to the task's transcript; a turn that
