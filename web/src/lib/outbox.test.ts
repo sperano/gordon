@@ -3,6 +3,9 @@ import { commandKey, type Outcome, type Receipt } from './commands';
 import { Outbox, pollStored } from './outbox.svelte';
 import { entry } from './thread.fixture';
 
+/** A task mirroring Vikunja task 1001: commands name it by its Vikunja id. */
+const TASK = { id: '7', vikunjaId: 1001 };
+
 const receipt = (duplicate = false): Receipt => ({ task: '1', command: 'do', duplicate });
 
 function keys() {
@@ -55,21 +58,31 @@ describe('Outbox', () => {
 	it('tracks each item against the transcript, and a slot stays busy until it is decided', async () => {
 		const box = new Outbox(keys());
 		await box.send('rereview', 'Re-review', '', async () => receipt());
-		expect(box.tracked(1001, []).map((i) => i.outcome)).toEqual([{ state: 'waiting' }]);
-		expect(box.busy('rereview', 1001, [])).toBe(true);
-		expect(box.busy('closeTask', 1001, [])).toBe(false);
+		expect(box.tracked(TASK, []).map((i) => i.outcome)).toEqual([{ state: 'waiting' }]);
+		expect(box.busy('rereview', TASK, [])).toBe(true);
+		expect(box.busy('closeTask', TASK, [])).toBe(false);
 		const recorded = [entry(1, { source: 'gordon', kind: 'command', key: commandKey(1001, 'k1') })];
-		expect(box.tracked(1001, recorded).map((i) => i.outcome)).toEqual([{ state: 'recorded' }]);
-		expect(box.busy('rereview', 1001, recorded)).toBe(false);
+		expect(box.tracked(TASK, recorded).map((i) => i.outcome)).toEqual([{ state: 'recorded' }]);
+		expect(box.busy('rereview', TASK, recorded)).toBe(false);
 	});
 
-	it('reads no transcript outcome for a task without a Vikunja task, only its stored row', async () => {
+	it('reads the outcome of a Gordon-only task under its Gordon id', async () => {
+		const box = new Outbox(keys());
+		await box.send('message', 'Ask', 'why?', async () => receipt());
+		const task = { id: '1001734', vikunjaId: null };
+		expect(box.tracked(task, []).map((i) => [i.outcome, i.inThread])).toEqual([[{ state: 'waiting' }, false]]);
+		expect(box.undecided(task, [])).toEqual(['k1']);
+		const recorded = [entry(1, { source: 'gordon', kind: 'command', key: 'command/task/1001734/web-k1' })];
+		expect(box.tracked(task, recorded).map((i) => [i.outcome, i.inThread])).toEqual([[{ state: 'recorded' }, true]]);
+		expect(box.undecided(task, recorded)).toEqual([]);
+		expect(box.busy('message', task, recorded)).toBe(false);
+	});
+
+	it('reads the outcome of a Vikunja task under its Vikunja id, not its Gordon id', async () => {
 		const box = new Outbox(keys());
 		await box.send('rereview', 'Re-review', '', async () => receipt());
-		const recorded = [entry(1, { source: 'gordon', kind: 'command', key: 'command/task/null/web-k1' })];
-		expect(box.tracked(null, recorded).map((i) => [i.outcome, i.inThread])).toEqual([[{ state: 'waiting' }, false]]);
-		box.settle('k1', { state: 'failed', reason: 'dead-lettered' });
-		expect(box.tracked(null, recorded).map((i) => i.outcome)).toEqual([{ state: 'failed', reason: 'dead-lettered' }]);
+		const byGordonId = [entry(1, { source: 'gordon', kind: 'command', key: 'command/task/7/web-k1' })];
+		expect(box.tracked({ id: '7', vikunjaId: 1001 }, byGordonId).map((i) => i.inThread)).toEqual([false]);
 	});
 
 	it('is not busy for a failed item', async () => {
@@ -77,7 +90,7 @@ describe('Outbox', () => {
 		await box.send('rereview', 'Re-review', '', async () => {
 			throw new Error('x');
 		});
-		expect(box.busy('rereview', 1001, [])).toBe(false);
+		expect(box.busy('rereview', TASK, [])).toBe(false);
 	});
 
 	it('keeps what a command is about with its item, through a retry', async () => {
@@ -161,16 +174,16 @@ describe('Outbox stored outcomes', () => {
 	it('takes what the stored row says while the transcript holds nothing, and the transcript over it', async () => {
 		const box = new Outbox(keys());
 		await box.send('rereview', 'Re-review', '', async () => receipt());
-		expect(box.undecided(1001, [])).toEqual(['k1']);
+		expect(box.undecided(TASK, [])).toEqual(['k1']);
 		box.settle('k1', { state: 'waiting' });
 		box.settle('nope', { state: 'recorded' });
-		expect(box.tracked(1001, []).map((i) => [i.outcome, i.inThread])).toEqual([[{ state: 'waiting' }, false]]);
+		expect(box.tracked(TASK, []).map((i) => [i.outcome, i.inThread])).toEqual([[{ state: 'waiting' }, false]]);
 		box.settle('k1', { state: 'failed', reason: 'dead-lettered' });
-		expect(box.tracked(1001, []).map((i) => [i.outcome, i.inThread])).toEqual([[{ state: 'failed', reason: 'dead-lettered' }, false]]);
-		expect(box.undecided(1001, [])).toEqual([]);
-		expect(box.busy('rereview', 1001, [])).toBe(false);
+		expect(box.tracked(TASK, []).map((i) => [i.outcome, i.inThread])).toEqual([[{ state: 'failed', reason: 'dead-lettered' }, false]]);
+		expect(box.undecided(TASK, [])).toEqual([]);
+		expect(box.busy('rereview', TASK, [])).toBe(false);
 		const recorded = [entry(1, { source: 'gordon', kind: 'command', key: commandKey(1001, 'k1') })];
-		expect(box.tracked(1001, recorded).map((i) => [i.outcome, i.inThread])).toEqual([[{ state: 'recorded' }, true]]);
+		expect(box.tracked(TASK, recorded).map((i) => [i.outcome, i.inThread])).toEqual([[{ state: 'recorded' }, true]]);
 	});
 
 	it('forgets a dismissed item\'s outcome', async () => {
@@ -180,7 +193,7 @@ describe('Outbox stored outcomes', () => {
 		box.dismiss('k1');
 		expect(box.items).toEqual([]);
 		await box.send('rereview', 'Re-review', '', async () => receipt());
-		expect(box.undecided(1001, [])).toEqual(['k1']);
+		expect(box.undecided(TASK, [])).toEqual(['k1']);
 	});
 
 	it('lists only stored items as undecided, not one sending or not sent', async () => {
@@ -189,7 +202,7 @@ describe('Outbox stored outcomes', () => {
 		await box.send('message', 'do', 'b', async () => {
 			throw new Error('x');
 		});
-		expect(box.undecided(1001, [])).toEqual([]);
+		expect(box.undecided(TASK, [])).toEqual([]);
 	});
 
 	it('polls each key while the page is visible, settling each decided answer and asking it no more', async () => {
@@ -209,7 +222,7 @@ describe('Outbox stored outcomes', () => {
 		expect(read).not.toHaveBeenCalled();
 		await vi.advanceTimersByTimeAsync(1);
 		expect(read.mock.calls).toEqual([['k1'], ['k2']]);
-		expect(box.tracked(1001, []).map((i) => i.outcome.state)).toEqual(['waiting', 'refused']);
+		expect(box.tracked(TASK, []).map((i) => i.outcome.state)).toEqual(['waiting', 'refused']);
 		await vi.advanceTimersByTimeAsync(100);
 		expect(read.mock.calls).toEqual([['k1'], ['k2'], ['k1']]);
 		const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
@@ -237,12 +250,12 @@ describe('Outbox stored outcomes', () => {
 		pollStored(box, ['k1', 'k2', 'k3'], read, 100, 350);
 		await vi.advanceTimersByTimeAsync(300);
 		expect(read).toHaveBeenCalledTimes(9);
-		expect(box.undecided(1001, [])).toEqual(['k1', 'k2', 'k3']);
+		expect(box.undecided(TASK, [])).toEqual(['k1', 'k2', 'k3']);
 		answers.k2 = { state: 'recorded' };
 		await vi.advanceTimersByTimeAsync(100);
 		expect(read).toHaveBeenCalledTimes(12);
-		expect(box.tracked(1001, []).map((i) => i.outcome)).toEqual([{ state: 'unknown' }, { state: 'recorded' }, { state: 'unknown' }]);
-		expect(box.undecided(1001, [])).toEqual([]);
+		expect(box.tracked(TASK, []).map((i) => i.outcome)).toEqual([{ state: 'unknown' }, { state: 'recorded' }, { state: 'unknown' }]);
+		expect(box.undecided(TASK, [])).toEqual([]);
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(read).toHaveBeenCalledTimes(12);
 	});
@@ -255,7 +268,7 @@ describe('Outbox stored outcomes', () => {
 		pollStored(box, ['k1'], read, 100, 350);
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(read).toHaveBeenCalledTimes(1);
-		expect(box.tracked(1001, []).map((i) => i.outcome)).toEqual([{ state: 'refused', unchanged: true, reason: 'nothing-to-do' }]);
+		expect(box.tracked(TASK, []).map((i) => i.outcome)).toEqual([{ state: 'refused', unchanged: true, reason: 'nothing-to-do' }]);
 	});
 
 	it('counts only visible ticks toward the limit', async () => {
@@ -270,10 +283,10 @@ describe('Outbox stored outcomes', () => {
 		expect(read).not.toHaveBeenCalled();
 		await vi.advanceTimersByTimeAsync(100);
 		expect(read).toHaveBeenCalledTimes(1);
-		expect(box.undecided(1001, [])).toEqual(['k1']);
+		expect(box.undecided(TASK, [])).toEqual(['k1']);
 		await vi.advanceTimersByTimeAsync(100);
 		expect(read).toHaveBeenCalledTimes(2);
-		expect(box.tracked(1001, []).map((i) => i.outcome)).toEqual([{ state: 'unknown' }]);
+		expect(box.tracked(TASK, []).map((i) => i.outcome)).toEqual([{ state: 'unknown' }]);
 	});
 
 	it('keeps each key’s visible ticks across calls, so a restart gives no fresh limit', async () => {
@@ -289,7 +302,7 @@ describe('Outbox stored outcomes', () => {
 		pollStored(box, ['k2'], read, 100, 300);
 		await vi.advanceTimersByTimeAsync(100);
 		expect(read.mock.calls).toEqual([['k1'], ['k2'], ['k1'], ['k2'], ['k2']]);
-		expect(box.tracked(1001, []).map((i) => i.outcome)).toEqual([{ state: 'recorded' }, { state: 'unknown' }]);
+		expect(box.tracked(TASK, []).map((i) => i.outcome)).toEqual([{ state: 'recorded' }, { state: 'unknown' }]);
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(read).toHaveBeenCalledTimes(5);
 	});

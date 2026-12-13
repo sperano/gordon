@@ -1,7 +1,7 @@
 // What the thread page sent and is waiting on: each message or command
 // from the click until the transcript says what became of it. An item is
 // replaced, never changed in place, so the page re-renders what changed.
-import { commandKey, outcomeOf, type Outcome, type Receipt } from './commands';
+import { commandKey, outcomeOf, taskKey, type CommandTask, type Outcome, type Receipt } from './commands';
 import type { Entry } from './thread';
 
 export interface Sent {
@@ -105,25 +105,24 @@ export class Outbox {
 	}
 
 	/** The keys of the stored items neither the transcript nor their row has decided. */
-	undecided(vikunjaId: number | null, entries: Entry[]): string[] {
-		return this.tracked(vikunjaId, entries)
+	undecided(task: CommandTask, entries: Entry[]): string[] {
+		return this.tracked(task, entries)
 			.filter((i) => i.state === 'stored' && i.outcome.state === 'waiting')
 			.map((i) => i.key);
 	}
 
 	/** Whether the slot has an item still on its way or waiting for the worker. */
-	busy(slot: string, vikunjaId: number | null, entries: Entry[]): boolean {
-		return this.tracked(vikunjaId, entries).some(
+	busy(slot: string, task: CommandTask, entries: Entry[]): boolean {
+		return this.tracked(task, entries).some(
 			(i) => i.slot === slot && (i.state === 'sending' || (i.state === 'stored' && i.outcome.state === 'waiting'))
 		);
 	}
 
 	/** Each item with its outcome in the transcript, else the one its stored row was read to say. */
-	tracked(vikunjaId: number | null, entries: Entry[]): Tracked[] {
+	tracked(task: CommandTask, entries: Entry[]): Tracked[] {
+		const key = taskKey(task);
 		return this.items.map((i) => {
-			// A task without a Vikunja task takes no command: nothing in its transcript decides one.
-			const outcome: Outcome =
-				vikunjaId === null ? { state: 'waiting' } : outcomeOf(commandKey(vikunjaId, i.key), entries);
+			const outcome = outcomeOf(commandKey(key, i.key), entries);
 			const inThread = outcome.state !== 'waiting';
 			return { ...i, outcome: inThread ? outcome : (this.read[i.key] ?? outcome), inThread };
 		});
