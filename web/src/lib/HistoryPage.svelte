@@ -22,9 +22,11 @@
 		/** The clock a running run's bar reaches, read at each refresh. */
 		now: () => number;
 		refreshMs?: number;
+		/** Reports the loaded task's project to the shell. */
+		onproject?: (project: string) => void;
 	}
 
-	let { id, load, now, refreshMs = REFRESH_MS }: Props = $props();
+	let { id, load, now, refreshMs = REFRESH_MS, onproject }: Props = $props();
 
 	let thread = $state<Thread | null | undefined>();
 	let error = $state<string | undefined>();
@@ -47,6 +49,7 @@
 			const t = await load(id);
 			readAt = now();
 			thread = t;
+			if (t) onproject?.(t.task.project);
 			error = undefined;
 		} catch (e) {
 			error = `Could not read the history: ${e instanceof Error ? e.message : String(e)}`;

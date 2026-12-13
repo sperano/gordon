@@ -27,6 +27,8 @@
 	--color-link: light-dark(#1f5f9e, #8cbcf2);
 	--color-focus: light-dark(#0b57d0, #8ab4f8);
 	--color-shadow: light-dark(#d5dde5, #080c10);
+	/* Replaced on a project page by its configured display colour. */
+	--project-color: var(--color-border);
 
 	/* The primary action (Send, New task): a filled button. */
 	--color-accent: light-dark(#1f62d0, #8cbcf2);
@@ -128,6 +130,7 @@
 
 	/* Spacing, radii, the focus ring. */
 	--space-1: 0.25rem;
+	--project-rail-width: 0.5rem;
 	--space-2: 0.5rem;
 	--space-3: 0.75rem;
 	--space-4: 1rem;

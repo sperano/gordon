@@ -11,9 +11,11 @@
 		current: string | null;
 		/** Colors saved on this page since the project list was read. */
 		colors?: ReadonlyMap<string, string>;
+		/** Reports the one project-list read to the shell. */
+		onprojects?: (projects: ProjectEntry[]) => void;
 	}
 
-	let { load, current, colors = new Map() }: Props = $props();
+	let { load, current, colors = new Map(), onprojects }: Props = $props();
 
 	let projects = $state<ProjectEntry[] | undefined>();
 	let failed = $state(false);
@@ -23,6 +25,7 @@
 	onMount(async () => {
 		try {
 			projects = await load();
+			onprojects?.(projects);
 		} catch {
 			failed = true;
 		}

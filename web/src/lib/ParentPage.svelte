@@ -37,6 +37,8 @@
 		/** How long, in visible time, a sent relation's or decision's outcome is read before it is shown as unknown. */
 		outcomePollLimitMs?: number;
 		relationPollMs?: number;
+		/** Reports the loaded task's project to the shell. */
+		onproject?: (project: string) => void;
 	}
 
 	let {
@@ -50,7 +52,8 @@
 		outcomePollLimitMs,
 		relationPollMs,
 		decide,
-		outcome
+		outcome,
+		onproject
 	}: Props = $props();
 	let deciding = $state(false);
 	const tracker = new DecisionTracker();
@@ -89,6 +92,7 @@
 		reading = true;
 		try {
 			graph = await load(id);
+			if (graph) onproject?.(graph.task.project);
 			error = undefined;
 		} catch (e) {
 			error = `Could not read the task: ${e instanceof Error ? e.message : String(e)}`;

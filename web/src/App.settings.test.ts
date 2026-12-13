@@ -80,8 +80,8 @@ describe('App settings', () => {
 	});
 
 	it.each([
-		['/settings', 'Settings', null],
-		['/settings/wiki', 'wiki / Settings', 'wiki']
+		['/settings', 'gordon/Settings', null],
+		['/settings/wiki', 'wiki/Settings', 'wiki']
 	])('shows the settings at %s without reading the inbox', async (path, heading, project) => {
 		const { bodies, fetchFn } = api();
 		const load = mount(path, fetchFn);

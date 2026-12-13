@@ -16,9 +16,11 @@
 		now: () => number;
 		/** Reports a successfully saved project color to the shell. */
 		oncolor?: (project: string, color: string) => void;
+		/** Reports the project selected by the settings read to the shell. */
+		onproject?: (project: string) => void;
 	}
 
-	let { project, api, tokens, now, oncolor }: Props = $props();
+	let { project, api, tokens, now, oncolor, onproject }: Props = $props();
 
 	const uid = $props.id();
 	let page = $state<SettingsPage | null | undefined>();
@@ -30,6 +32,7 @@
 		error = undefined;
 		try {
 			page = await api.load(project);
+			if (page) onproject?.(page.project);
 			reads += 1;
 		} catch (e) {
 			error = `Could not read the settings: ${failure(e)}`;

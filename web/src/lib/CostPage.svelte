@@ -19,9 +19,11 @@
 		/** The clock the runs' ages are read from, at each read. */
 		now: () => number;
 		refreshMs?: number;
+		/** Reports the loaded task's project to the shell. */
+		onproject?: (project: string) => void;
 	}
 
-	let { id, load, now, refreshMs = REFRESH_MS }: Props = $props();
+	let { id, load, now, refreshMs = REFRESH_MS, onproject }: Props = $props();
 
 	let page = $state<CostPageData | null | undefined>();
 	let error = $state<string | undefined>();
@@ -47,6 +49,7 @@
 		reading = true;
 		try {
 			page = await load(id);
+			if (page) onproject?.(page.project);
 			readAt = now();
 			error = undefined;
 		} catch (e) {

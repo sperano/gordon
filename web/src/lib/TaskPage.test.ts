@@ -163,7 +163,6 @@ describe('TaskPage', () => {
 		const header = screen.getByRole('banner');
 		expect(within(header).getByRole('heading', { level: 2 }).textContent).toBe('Add retry');
 		expect([...header.querySelectorAll('.fields > *')].map((c) => c.textContent)).toEqual([
-			'gordon',
 			'do',
 			'claude-opus',
 			'effort high',

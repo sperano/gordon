@@ -9,7 +9,6 @@ describe('TaskHeader', () => {
 		const task = { ...t.task, agent: null, effort: null, local: true, manualSteps: true, fixSuggestions: true, status: 'WAITING_ON_YOU' as const, mode: 'AWS_APPLY' as const };
 		const { container } = render(TaskHeader, { task, relations: t.relations, pullRequests: [] });
 		expect([...container.querySelectorAll('.fields > *')].map((c) => c.textContent)).toEqual([
-			'gordon',
 			'aws-apply',
 			'default agent',
 			'cores default',
@@ -23,7 +22,7 @@ describe('TaskHeader', () => {
 		expect(container.querySelector('.title .status')?.className).toContain('large');
 		expect(container.querySelector('.title .status svg')?.getAttribute('aria-hidden')).toBe('true');
 		expect(container.querySelector('dl')).toBeNull();
-		expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['gordon']);
+		expect(screen.queryAllByRole('link')).toEqual([]);
 	});
 
 	it('names what filed a task after its flags, and nothing for none', () => {
@@ -34,9 +33,9 @@ describe('TaskHeader', () => {
 			pullRequests: []
 		});
 		const chips = [...triaged.container.querySelectorAll('.fields > *')];
-		expect(chips.map((c) => c.textContent).slice(6, 8)).toEqual(['manual steps', 'cluster triage']);
-		expect(chips[7].getAttribute('title')).toBe('Filed by the cluster triage agent');
-		expect(chips[7].className).toBe('chip info');
+		expect(chips.map((c) => c.textContent).slice(5, 7)).toEqual(['manual steps', 'cluster triage']);
+		expect(chips[6].getAttribute('title')).toBe('Filed by the cluster triage agent');
+		expect(chips[6].className).toBe('chip info');
 		triaged.unmount();
 		const plain = render(TaskHeader, { task: { ...t.task, origin: null }, relations: t.relations, pullRequests: [] });
 		expect(plain.queryByText('cluster triage')).toBeNull();
@@ -49,7 +48,7 @@ describe('TaskHeader', () => {
 			relations: t.relations,
 			pullRequests: []
 		});
-		expect([...container.querySelectorAll('.fields > *')].map((c) => c.textContent).slice(2, 6)).toEqual([
+		expect([...container.querySelectorAll('.fields > *')].map((c) => c.textContent).slice(1, 5)).toEqual([
 			'claude-opus',
 			'effort high',
 			'cores cores-8',
@@ -57,12 +56,10 @@ describe('TaskHeader', () => {
 		]);
 	});
 
-	it('links the project chip to that project\'s board', () => {
+	it('leaves the project out because the shell masthead shows it', () => {
 		const t = thread();
 		render(TaskHeader, { task: { ...t.task, project: 'my proj' }, relations: t.relations, pullRequests: [] });
-		const link = screen.getByRole('link', { name: 'my proj' });
-		expect(link.getAttribute('href')).toBe('/board/my%20proj');
-		expect(link.getAttribute('title')).toBe('Back to the my proj board');
+		expect(screen.queryByText('my proj')).toBeNull();
 	});
 
 	it('says an archived task is read-only, and says nothing of a live one', () => {
@@ -98,7 +95,7 @@ describe('TaskHeader', () => {
 	it('shows the priority in force next to the mode, and none without one', () => {
 		const t = thread();
 		const shown = render(TaskHeader, { task: { ...t.task, priority: 'URGENT' as const }, relations: t.relations, pullRequests: [] });
-		const chip = shown.container.querySelectorAll('.fields > *')[2];
+		const chip = shown.container.querySelectorAll('.fields > *')[1];
 		expect(chip.textContent).toBe('priority urgent');
 		expect(chip.classList.contains('danger')).toBe(true);
 		shown.unmount();

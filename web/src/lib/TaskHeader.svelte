@@ -2,8 +2,7 @@
 	// The thread's header: the task's typed fields, its pull requests and
 	// the image builds their merges started (each linked on the builds
 	// page), who has the ball, and the tasks related to it
-	// (RelationEditor). The project chip leads back to that project's board.
-	import { boardHref } from './board';
+	// (RelationEditor). The shell masthead identifies and links the project.
 	import { DEFAULT_CHOICE } from './commands';
 	import type { TaskBuild } from './builds';
 	import { buildHref, finishedLabel, stateTone } from './buildsview';
@@ -65,7 +64,6 @@
 		<p class="archived" role="note">Deleted: left out of the board, the list and the inbox.</p>
 	{/if}
 	<p class="fields">
-		<a class="chip project" href={boardHref(task.project)} title="Back to the {task.project} board">{task.project}</a>
 		<span class="chip info">{modeLabel(task.mode)}</span>
 		{#if task.priority}<span class={priorityChip(task.priority)} title="Priority">priority {priorityLabel(task.priority)}</span>{/if}
 		<span class="chip">{task.agent ?? 'default agent'}</span>
