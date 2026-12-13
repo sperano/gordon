@@ -179,17 +179,51 @@ func TestRecoverUnrecorded(t *testing.T) {
 // TestAskWaitsForABusySession: another turn under way or pending holds
 // the ask back, posting nothing (the runtime would merge it).
 func TestAskWaitsForABusySession(t *testing.T) {
-	for name, journal := range map[string][]event{
-		"turn running": {{Type: evUserMessage, TurnID: "turn-1"}, {Type: evTurnStarted, TurnID: "turn-1"}},
-		"turn pending": {{Type: evUserMessage, TurnID: "turn-1"}},
-		"started only": {{Type: evTurnStarted, TurnID: "turn-1"}},
+	for name, c := range map[string]struct {
+		journal []event
+		detail  string
+	}{
+		"turn running": {[]event{{Type: evUserMessage, RequestID: "gordon/9/k", TurnID: "turn-1", Timestamp: &at},
+			{Type: evTurnStarted, TurnID: "turn-1"}},
+			"turn turn-1 (request gordon/9/k, running, message at 2026-12-07T12:00:00Z)"},
+		"turn pending": {[]event{{Type: evUserMessage, TurnID: "turn-1"}}, "turn turn-1 (waiting to start)"},
+		"started only": {[]event{{Type: evTurnStarted, TurnID: "turn-1"}}, "turn turn-1 (running)"},
+		"first open turn named": {[]event{{Type: evUserMessage, TurnID: "turn-1"},
+			{Type: evTurnCompleted, TurnID: "turn-1", Status: StatusCompleted}, {Type: evTurnStarted, TurnID: "turn-2"},
+			{Type: evUserMessage, TurnID: "turn-3"}}, "turn turn-2 (running)"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			rt := &fakeRuntime{journal: journal, onMessage: func(request) []event { panic("posted") }}
+			rt := &fakeRuntime{journal: c.journal, onMessage: func(request) []event { panic("posted") }}
 			h := newHarness(readySession(), rt)
-			expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), errBusy, LimitSession)
+			expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), reasonError{errBusy, c.detail},
+				LimitSession)
 			expectEntries(t, h.store)
 		})
+	}
+}
+
+// TestAskBusyWhenTheWaitRunsOut: a busy Session found in the journal
+// keeps its reason when the wait has run out by the time the attempt
+// returns; it is not reported as a journal not read in time.
+func TestAskBusyWhenTheWaitRunsOut(t *testing.T) {
+	rt := &fakeRuntime{journal: []event{{Type: evTurnStarted, TurnID: "turn-1"}},
+		onMessage: func(request) []event { panic("posted") }}
+	h := newHarness(readySession(), rt)
+	h.ex.MaxWait = time.Nanosecond
+	expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), reasonError{errBusy, "turn turn-1 (running)"},
+		LimitSession)
+	expectEntries(t, h.store)
+}
+
+// TestBusyReasonText: the deferral reason recorded as the action's last
+// error names the turn after the sentence.
+func TestBusyReasonText(t *testing.T) {
+	err := worker.Deferred(reasonError{errBusy, "turn turn-1 (running)"}, LimitSession, busyDelay)
+	if got, want := err.Error(), "deferred: session busy with another turn: turn turn-1 (running)"; got != want {
+		t.Errorf("error %q, want %q", got, want)
+	}
+	if !errors.Is(err, errBusy) {
+		t.Errorf("error %v does not wrap errBusy", err)
 	}
 }
 
@@ -215,7 +249,34 @@ func TestAskTurnNotDone(t *testing.T) {
 	h := newHarness(readySession(), rt)
 	h.ex.MaxWait = time.Nanosecond
 	err := h.ex.Execute(context.Background(), askAction(t))
-	expectDeferred(t, err, errRunning, "")
+	expectDeferred(t, err, reasonError{errRunning,
+		"turn turn-2 (request gordon/2077/k1, running, message at 2026-12-07T12:00:00Z)"}, "")
+	expectEntries(t, h.store)
+}
+
+// TestAskWaitsBehindAnotherTurn: an ask posted while nothing ran, whose
+// turn has not started when the wait runs out, names the turn it waits
+// behind.
+func TestAskWaitsBehindAnotherTurn(t *testing.T) {
+	journal := []event{{Type: evTurnStarted, TurnID: "turn-1"},
+		{Type: evUserMessage, RequestID: requestID, TurnID: "turn-2", Timestamp: &at}}
+	rt := &fakeRuntime{journal: journal, block: true}
+	h := newHarness(readySession(), rt)
+	h.ex.MaxWait = time.Nanosecond
+	expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), reasonError{errRunning,
+		"turn turn-2 (request gordon/2077/k1, waiting to start, message at 2026-12-07T12:00:00Z) behind turn turn-1 (running)"},
+		"")
+}
+
+// TestAskJournalNotReadInTime: a wait that runs out while the journal
+// replays (before it tells where the ask stands) defers the ask as such,
+// not as a running turn; nothing is posted.
+func TestAskJournalNotReadInTime(t *testing.T) {
+	rt := &fakeRuntime{block: true, onMessage: func(request) []event { panic("posted") }}
+	rt.subscribeHoldsHistoryEnd = true
+	h := newHarness(readySession(), rt)
+	h.ex.MaxWait = time.Nanosecond
+	expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), errNoReplay, "")
 	expectEntries(t, h.store)
 }
 
@@ -308,11 +369,15 @@ func TestAskNotOverdue(t *testing.T) {
 		started, stamped bool
 		timeout          int
 		after            time.Duration
+		detail           string
 	}{
-		"within its timeout": {true, true, 600, 600 * time.Second},
-		"not started":        {false, true, 600, time.Hour},
-		"no start time":      {true, false, 600, time.Hour},
-		"no timeout":         {true, true, 0, time.Hour},
+		"within its timeout": {true, true, 600, 600 * time.Second, "turn turn-2 (request gordon/2077/k1, running, " +
+			"message at 2026-12-07T12:00:00Z)"},
+		"not started": {false, true, 600, time.Hour, "turn turn-2 (request gordon/2077/k1, waiting to start, " +
+			"message at 2026-12-07T12:00:00Z)"},
+		"no start time": {true, false, 600, time.Hour, "turn turn-2 (request gordon/2077/k1, running)"},
+		"no timeout": {true, true, 0, time.Hour, "turn turn-2 (request gordon/2077/k1, running, " +
+			"message at 2026-12-07T12:00:00Z)"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			msg := event{Type: evUserMessage, RequestID: requestID, TurnID: "turn-2"}
@@ -331,7 +396,7 @@ func TestAskNotOverdue(t *testing.T) {
 			if c.timeout != spec.TurnTimeoutSeconds {
 				a = askActionWith(t, func(s *route.AskSpec) { s.TurnTimeoutSeconds = c.timeout })
 			}
-			expectDeferred(t, h.ex.Execute(context.Background(), a), errRunning, "")
+			expectDeferred(t, h.ex.Execute(context.Background(), a), reasonError{errRunning, c.detail}, "")
 			if len(rt.requests) != 1 {
 				t.Errorf("requests %+v, want no interrupt", rt.requests)
 			}

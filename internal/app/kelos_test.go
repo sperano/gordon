@@ -12,6 +12,7 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/argocd"
+	"github.com/sperano/gordon/internal/asklane"
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/event"
@@ -137,7 +138,8 @@ func TestHoldWiring(t *testing.T) {
 // TestPasses: the observer (its completion record first, then the
 // failure notices, then the step logs; the slot wake-ups when a run
 // finishes), the limit restarts, the steps wait, the slot wake-ups'
-// backstop, the subtask wakes' backstop and the stale drafts' sweep.
+// backstop, the subtask wakes' backstop, the stale drafts' sweep and the
+// stalled asks' notices.
 func TestPasses(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{}, Restart: config.Restart{Max: 4, Grace: time.Minute,
 		Fallback: time.Hour}, ReconcileInterval: 2 * time.Minute}
@@ -149,8 +151,12 @@ func TestPasses(t *testing.T) {
 	checks := checkReaderStub{}
 	m := metrics.New()
 	got := passes(cfg, nil, k, syncs, checks, m, discardLog())
-	if len(got) != 6 {
+	if len(got) != 7 {
 		t.Fatalf("passes %v", got)
+	}
+	if w, ok := got[6].(*asklane.StallWatch); !ok || w.Author != cfg.Routing.Policy.VikunjaServiceUser ||
+		w.Metrics != m || w.Now == nil || w.Log == nil {
+		t.Errorf("ask stall watch %+v, want the service user, the metrics, a clock and a logger", got[6])
 	}
 	if d, ok := got[5].(*lifecycle.DraftSweep); !ok || d.Store == nil || len(d.Projects) == 0 || d.Log == nil {
 		t.Errorf("draft sweep %+v, want the store, the projects and a logger", got[5])

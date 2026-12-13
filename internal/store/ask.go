@@ -18,16 +18,27 @@ func (s *Store) RecordAskReply(ctx context.Context, e TranscriptEntry) error {
 // decision, at the time of the write, under the task's transcript lock:
 // an entry whose key is recorded already adds nothing.
 func (s *Store) RecordKeyedEntry(ctx context.Context, e TranscriptEntry) error {
+	_, err := s.AddKeyedEntry(ctx, e)
+	return err
+}
+
+// AddKeyedEntry is RecordKeyedEntry reporting whether e was added:
+// false when an entry of its key was recorded already (by this caller
+// earlier or by another replica).
+func (s *Store) AddKeyedEntry(ctx context.Context, e TranscriptEntry) (bool, error) {
 	e = withoutNUL(e)
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	added := false
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT transcript_lock($1)`, e.TaskID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO transcript_entries (vikunja_id, source, kind, author, detail, ref, body, key)
+		tag, err := tx.Exec(ctx, `INSERT INTO transcript_entries (vikunja_id, source, kind, author, detail, ref, body, key)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (key) DO NOTHING`,
 			e.TaskID, string(e.Source), string(e.Kind), e.Author, e.Detail, e.Ref, e.Body, e.Key)
+		added = err == nil && tag.RowsAffected() == 1
 		return err
 	})
+	return added && err == nil, err
 }
 
 // TranscriptKeyRecorded reports whether a transcript entry of that key

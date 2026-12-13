@@ -438,6 +438,9 @@ labels, ntfy and auto-merge.
   (read from its row) and carrying the task's read-only MCP ask token; the
   turn's reply recorded in the task's transcript. Idempotent per ask by the
   runtime's request id and the reply's transcript key.
+  Its reconcile pass records a notice on the task of an ask left without
+  a reply past a threshold, with the reason it waits, and sets the gauge
+  of the oldest ask still tried.
 - `internal/session`: The agent session store, on the worker's agent
   listener beside the MCP server: a run's Claude Code session file put and
   read by the run's Kelos Task UID (and its task's latest), in Postgres

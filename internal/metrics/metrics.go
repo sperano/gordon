@@ -111,6 +111,10 @@ type Metrics struct {
 	// unfinished on an open head and started longer than
 	// store.CheckOpenThreshold ago, by kind (CheckKinds).
 	LongOpenChecks *prometheus.GaugeVec
+	// AskOldest is the age of the oldest ask still being tried, by
+	// kind (AskKinds); AsksStalled counts the stall notices recorded.
+	AskOldest   *prometheus.GaugeVec
+	AsksStalled prometheus.Counter
 }
 
 // RunGone is the RunsEnded phase of a run whose Task was gone before
@@ -183,7 +187,8 @@ func New() *Metrics {
 		m.GitHubReconciles, m.GitHubReconcileQueued, m.LimitRestarts, m.ConflictReconciles, m.ConflictReconcileQueued, m.ConflictReconcileDeferrals,
 		m.ReadinessReconciles, m.ReadinessReconcileQueued, m.UnstartedTasks,
 		m.TaskSyncs, m.TaskSyncChanged, m.MCPCalls, m.RunStreamFollows, m.RunStreamsPruned,
-		m.SessionRequests, m.SessionsPruned, m.MessageRequests, m.RunsEnded, m.ReviewRunChecks, m.LongOpenChecks)
+		m.SessionRequests, m.SessionsPruned, m.MessageRequests, m.RunsEnded, m.ReviewRunChecks, m.LongOpenChecks,
+		m.AskOldest, m.AsksStalled)
 	return m
 }
 
@@ -219,6 +224,7 @@ func (m *Metrics) lifecycle() {
 		Name: "agent_sessions_pruned_total", Help: "Stored agent sessions deleted after their retention."})
 	m.MessageRequests = counter("agent_message_requests_total", "Live runs' message requests by result.", "result")
 	m.runEnds()
+	m.asks()
 }
 
 // runEnds creates the run end metrics.
