@@ -136,7 +136,7 @@ var AgentCommands = []CommandName{CommandComment, CommandCreateSubtask, CommandS
 // AgentSharedCommands are the commands an agent sends through Gordon's
 // MCP server that the owner sends too (the /v2/ API and the web app take
 // them): unlike AgentCommands, nothing in them is posted as the agent's.
-var AgentSharedCommands = []CommandName{CommandMove}
+var AgentSharedCommands = []CommandName{CommandMove, CommandSetRelation}
 
 // AgentKeyPrefix starts the idempotency key of every command an agent's
 // write tool sends; the /v2/ API refuses keys with it, so an API client's
