@@ -74,6 +74,22 @@ func TestAgentSubtaskSchedule(t *testing.T) {
 	}
 }
 
+// TestAgentSubtaskScheduleDoneParent: a done parent's approved subtasks
+// still start: the owner's go may come after the parent closed.
+func TestAgentSubtaskScheduleDoneParent(t *testing.T) {
+	st := agentParent(agentSub(1, route.ProposalApproved, route.StatusBacklog, false),
+		agentSub(2, route.ProposalProposed, route.StatusBacklog, false))
+	st.Task.Done = true
+	fd, ok := decideAgentSubtasks(t, router(), st)
+	if !ok {
+		t.Fatal("no agent subtask family")
+	}
+	want := []route.Start{{TaskID: 101, Agent: "claude-opus", Chain: 40}}
+	if fd.Outcome != route.Act || !slices.Equal(fd.Starts, want) {
+		t.Errorf("outcome %s starts %+v, want act %+v", fd.Outcome, fd.Starts, want)
+	}
+}
+
 // TestAgentSubtaskScheduleNone: no family for a parent with nothing to
 // schedule, nor for a chain parent (its chain schedules them).
 func TestAgentSubtaskScheduleNone(t *testing.T) {
