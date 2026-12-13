@@ -128,6 +128,18 @@ type Metrics struct {
 	WebStreams        *prometheus.CounterVec
 	WebStreamsOpen    *prometheus.GaugeVec
 	WebStreamsRefused *prometheus.CounterVec
+	// AlertsReceived counts the alerts of the stored Alertmanager
+	// notifications, by status (AlertStatuses); AlertCausesQueued is how
+	// many causes wait for a batch; AlertTriageRuns and
+	// AlertTriageDeferrals count the batches queued and the passes held
+	// at the daily limit; AlertTriagePasses counts the alert passes by
+	// result and AlertComments the comments they recorded, by kind.
+	AlertsReceived       *prometheus.CounterVec
+	AlertCausesQueued    prometheus.Gauge
+	AlertTriageRuns      prometheus.Counter
+	AlertTriageDeferrals prometheus.Counter
+	AlertTriagePasses    *prometheus.CounterVec
+	AlertComments        *prometheus.CounterVec
 }
 
 // RunGone is the RunsEnded phase of a run whose Task was gone before
@@ -204,6 +216,7 @@ func New() *Metrics {
 		m.SessionRequests, m.SessionsPruned, m.MessageRequests, m.RunsEnded, m.ReviewRunChecks, m.LongOpenChecks,
 		m.AskOldest, m.AsksStalled)
 	m.web()
+	m.alerts()
 	return m
 }
 

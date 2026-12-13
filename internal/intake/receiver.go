@@ -27,7 +27,8 @@ import (
 )
 
 // Path is the legacy webhook route; {source} is a source name (github,
-// wiki-comment, image-build; vikunja is refused as an unknown source). PathV1 is the versioned route that
+// wiki-comment, image-build, alertmanager; vikunja is refused as an
+// unknown source). PathV1 is the versioned route that
 // replaces it. The receiver serves both (app.Receiver registers each on
 // the same handler) so a sender's already-configured webhook URL keeps
 // working until it moves to PathV1; nothing in this repository can update
@@ -61,10 +62,15 @@ const (
 )
 
 var reasons = []string{"", ReasonMethod, ReasonLength, ReasonTimeout, ReasonIncomplete, ReasonBusy, ReasonStore,
-	ReasonMalformed, ReasonUnsupported, ReasonUnknown, ReasonTooLarge, "signature-missing", "signature-invalid"}
+	ReasonMalformed, ReasonUnsupported, ReasonUnknown, ReasonTooLarge, "signature-missing", "signature-invalid",
+	ReasonNoAlerts}
 
 // keptHeaders are the headers a stored delivery keeps: what parsing needs.
 var keptHeaders = []string{event.GitHubEventHeader, event.GitHubDeliveryHeader}
+
+// authHeaders are the headers a source authenticates with, read for the
+// check and never stored.
+var authHeaders = []string{auth.GitHubHeader, auth.DispatchHeader, auth.BearerHeader}
 
 // bodyDigestBytes is how much of a body digest names an unparsed
 // source's delivery (wiki-comment, image-build).
@@ -190,14 +196,14 @@ func (rc *Receiver) store(ctx context.Context, r *http.Request, source event.Sou
 			d.Headers[h] = v
 		}
 	}
-	for _, h := range []string{auth.GitHubHeader, auth.DispatchHeader} {
+	for _, h := range authHeaders {
 		if v := r.Header.Get(h); v != "" {
 			d.Headers[h] = v
 		}
 	}
 	err := rc.Keys().Verify(d)
-	for _, h := range []string{auth.GitHubHeader, auth.DispatchHeader} {
-		delete(d.Headers, h) // verified; the signature is not kept
+	for _, h := range authHeaders {
+		delete(d.Headers, h) // verified; the signature or token is not kept
 	}
 	if err != nil {
 		return reject(auth.Status(err), authReason(err)), store.Delivery{}, 0
@@ -206,6 +212,15 @@ func (rc *Receiver) store(ctx context.Context, r *http.Request, source event.Sou
 	if !ok {
 		return a, sd, 0
 	}
+	if d.Source == event.SourceAlertmanager {
+		return rc.storeAlerts(ctx, sd)
+	}
+	return rc.accept(ctx, sd)
+}
+
+// accept stores a described delivery: 202 once stored, 200 for a
+// delivery stored before, 503 when the store refuses it.
+func (rc *Receiver) accept(ctx context.Context, sd store.Delivery) (answer, store.Delivery, int64) {
 	id, dup, err := rc.Inbox.Accept(ctx, sd)
 	switch {
 	case err != nil:
@@ -222,6 +237,9 @@ func (rc *Receiver) store(ctx context.Context, r *http.Request, source event.Sou
 // the answer when it is malformed or an event nobody routes.
 func describe(d event.Delivery) (store.Delivery, answer, bool) {
 	sd := store.Delivery{Source: d.Source, Headers: d.Headers, Body: d.Body}
+	if d.Source == event.SourceAlertmanager {
+		return describeAlerts(sd)
+	}
 	if d.Source != event.SourceGitHub {
 		sum := sha256.Sum256(d.Body)
 		sd.DeliveryKey = fmt.Sprintf("%s/body/%s", d.Source, hex.EncodeToString(sum[:bodyDigestBytes]))

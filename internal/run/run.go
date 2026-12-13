@@ -121,6 +121,12 @@ const (
 	// same name.
 	TaskWake        Family = "task-wake"
 	TaskWakeDiscuss Family = "task-wake-discuss"
+	// AlertIntake records the alerts of an Alertmanager notification
+	// (model-free: no run).
+	AlertIntake Family = "alert-intake"
+	// AlertTriage is the triage run of a batch of alert causes, the run
+	// of the batch's Gordon task, read-only in the triage mode.
+	AlertTriage Family = "alert-triage"
 )
 
 // WakeFamilies are the wake runs' families.
@@ -133,7 +139,7 @@ var Families = []Family{
 	VikunjaDoneCleanup, VikunjaChain, VikunjaFailure,
 	PRConflict, LimitRestart, PRReadiness, VikunjaQueued,
 	VikunjaBlockerWait, PushTask, PushTaskCatchUp, TaskCommand, PostMergeSteps,
-	VikunjaSubtasks, TaskWake, TaskWakeDiscuss,
+	VikunjaSubtasks, TaskWake, TaskWakeDiscuss, AlertIntake, AlertTriage,
 }
 
 // AgentFamilies are the families whose runs work on a Vikunja task as its
@@ -141,9 +147,10 @@ var Families = []Family{
 var AgentFamilies = []Family{TaskImplement, TaskDiscuss}
 
 // TaskFamilies are the families whose runs come from a Vikunja task: its
-// agent runs, its follow-ups and its wakes.
+// agent runs, its follow-ups and its wakes, and an alert batch's triage
+// run, its batch task's own.
 var TaskFamilies = append(slices.Clone(AgentFamilies), TaskFollowUp, TaskFollowUpAnswer, TaskFollowUpDiscuss,
-	TaskWake, TaskWakeDiscuss)
+	TaskWake, TaskWakeDiscuss, AlertTriage)
 
 // MaxNameLength is the Kubernetes label-value limit a Task name must fit:
 // Kelos copies the name into the kelos.dev/task label.
@@ -207,6 +214,8 @@ type Identity struct {
 	Attempt int `json:"attempt,omitempty"`
 	// Wake is a wake run's wake (its subtasks settled), from 1.
 	Wake int64 `json:"wake,omitempty"`
+	// Batch is an alert triage run's batch, from 1.
+	Batch int64 `json:"batch,omitempty"`
 }
 
 // noTaskNamePrefix starts the name of a run on a pull request with no
@@ -239,7 +248,12 @@ const (
 	conflictNameKind     = "conflict"
 	stepNameKind         = "step"
 	wakeNameKind         = "wake"
+	triageNameKind       = "triage"
 )
+
+// batchDetailPrefix starts an alert triage run's name detail, before its
+// batch id.
+const batchDetailPrefix = "b"
 
 // wakeDetailPrefix starts a wake run's name detail, before its wake id.
 const wakeDetailPrefix = "w"
@@ -315,6 +329,8 @@ func (i Identity) baseName(suffix string) string {
 	case TaskWake, TaskWakeDiscuss:
 		// One name across the two modes, as for follow-ups.
 		return i.taskName(wakeNameKind, fmt.Sprintf("%s%d", wakeDetailPrefix, i.Wake))
+	case AlertTriage:
+		return i.taskName(triageNameKind, fmt.Sprintf("%s%d", batchDetailPrefix, i.Batch))
 	default:
 		return ""
 	}

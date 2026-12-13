@@ -82,6 +82,13 @@ so that two changes granting different tables edit different lines.
     nothing deleted)
   - `worker_leases` (the image build scheduler's lease: `UPDATE` of
     `owner`, `token` and `lease_until`, never its `name`; nothing deleted)
+  - `alert_firings` (each Alertmanager firing once: "Alert triage";
+    `UPDATE` of `resolved_at` only; nothing deleted)
+  - `alert_causes` (each alert cause's counts, pending events, queue and
+    cooldown: `UPDATE` of every column but `key` and `first_seen_at`;
+    nothing deleted)
+  - `alert_batches` (each triage batch: `UPDATE` of `task_id` only, in the
+    transaction that inserts it; nothing deleted)
 
   and `UPDATE` of their mutable columns only (a request's outcome and
   `executed`, a run's state, rerun fields, built Task and observed Task
@@ -92,11 +99,11 @@ so that two changes granting different tables edit different lines.
   and `run_completions`; `internal/store/grants.go` lists the exact columns)
 - on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and
   `INSERT` of its own synthetic deliveries (requeues, the GitHub
-  reconciliations, its own start commands and agent commands: `source,
-  delivery_key, request_key, kind, scope, headers, body`, never
-  `body_digest`; and the agent commands its MCP server accepts; a row policy
-  refuses any row but `source` `vikunja`, `github` or `command` with the
-  `X-Gordon-Synthetic` header, or `command` with the
+  reconciliations, its own start commands, its alert batches and agent
+  commands: `source, delivery_key, request_key, kind, scope, headers,
+  body`, never `body_digest`; and the agent commands its MCP server
+  accepts; a row policy refuses any row but `source` `vikunja`, `github`,
+  `command` or `alertmanager` with the `X-Gordon-Synthetic` header, or `command` with the
   `X-Gordon-Agent-Command` header and without the synthetic one, whose
   body's command is an agent command on a task (kind `command/task`) or,
   under an `mcp-` key, the cluster triage's `create-task` on a project (kind
@@ -287,10 +294,11 @@ default, with `img-src` additionally allowing data URLs and
 
 | Variable | Default | |
 |---|---|---|
-| `GORDON_LISTEN_ADDR` | `:8080` | `POST /webhook/{github,wiki-comment,image-build}` and its versioned alias `POST /v1/webhook/{github,wiki-comment,image-build}` (same handler; senders still configured with the unversioned URL keep working). `vikunja` is an unknown source there (404): Gordon no longer takes Vikunja's webhooks. Not `/v2/` (404 here) |
+| `GORDON_LISTEN_ADDR` | `:8080` | `POST /webhook/{github,wiki-comment,image-build,alertmanager}` and its versioned alias `POST /v1/webhook/{github,wiki-comment,image-build,alertmanager}` (same handler; senders still configured with the unversioned URL keep working). `vikunja` is an unknown source there (404): Gordon no longer takes Vikunja's webhooks. Not `/v2/` (404 here) |
 | `GORDON_V2_LISTEN_ADDR` | `:8081` | the `/v2/` API tree alone, behind Authentik forward-auth: see "The /v2/ listener". Only the gateway's proxies and Gordon's own pods may reach it (a NetworkPolicy): it trusts `X-authentik-username` |
 | `GORDON_GITHUB_KEY_FILE` | — | `X-Hub-Signature-256` key (GitHub webhook secret) |
 | `GORDON_WIKI_COMMENT_KEY_FILE`, `GORDON_IMAGE_BUILD_KEY_FILE` | — | `X-Kelos-Signature-256` dispatch keys |
+| `GORDON_ALERTMANAGER_TOKEN_FILE` | — | Alertmanager's bearer token (`Authorization: Bearer <token>`, its receiver's `http_config.authorization.credentials_file`), compared rather than an HMAC: see "Alert triage" |
 | `GORDON_MAX_IN_FLIGHT` | `32` | requests read and stored at once; one client address gets a quarter. Each holds its whole declared body, so the receiver's memory limit must cover this times the largest body cap |
 | `GORDON_TRUSTED_PROXIES` | empty | comma-separated addresses or CIDRs of the webhook ingress proxy only (its pod or Service address, never the whole pod CIDR: any pod in a trusted range can choose its `X-Forwarded-For` and so the client its slots are charged to); a request from one is charged to the nearest untrusted `X-Forwarded-For` address. Required behind a proxy: otherwise every sender shares the proxy's quarter. Keep the receiver reachable from the ingress only (a NetworkPolicy) |
 | `GORDON_REQUEST_DEADLINE` | `30s` | whole request: slot wait and body |
@@ -299,7 +307,7 @@ default, with `img-src` additionally allowing data URLs and
 
 At least one key file is required, and each one set must be readable and
 non-empty at start; a source without a key refuses every delivery (403
-signed, 401 unsigned). Key files are re-read per request, so a rotated
+signed, 401 unsigned; for Alertmanager, 403 with a token, 401 without). Key files are re-read per request, so a rotated
 Secret applies without a restart. The proxy in front must append the
 client address to `X-Forwarded-For` (nginx `$proxy_add_x_forwarded_for`).
 
@@ -733,6 +741,109 @@ A rule failing these checks stops the worker at start.
   with the same dedupe; otherwise `push-task-current`. A branch that
   cannot be read retries the delivery.
 
+## Alert triage
+
+Off unless the routing file has an `alert_triage` block. Alertmanager
+posts every alert (firing and resolved) to the receiver; the worker
+batches the new causes into cluster-triage runs, read-only, and turns
+repeats and resolutions into model-free comments.
+
+```json
+"alert_triage": {
+  "project": "hollingsworth",
+  "variant": "claude-opus",
+  "effort": "high",
+  "profile": "cluster-triage",
+  "debounce_seconds": 300,
+  "cooldown_seconds": 21600,
+  "max_runs_per_day": 12,
+  "max_causes_per_run": 25
+}
+```
+
+`project` is a configured project (the batch tasks' and their runs'),
+`variant` a configured variant, `effort` optional (the variant's
+otherwise), `profile` a routing profile that must be read-only (the
+`triage` mode, like discuss, refuses a writing one: `kelos-triage`'s
+ServiceAccount and the clone-only Workspace). The last four default to
+the values shown; none may be negative. The worker refuses to start
+when the block's run could not resolve, when the dispatch configuration
+has no `alert-triage` template, or when that template's prompt does not
+quote `{{.alerts}}`.
+
+- **Intake.** `POST /webhook/alertmanager` (or `/v1/webhook/...`) with
+  `Authorization: Bearer <token>`, the token in
+  `GORDON_ALERTMANAGER_TOKEN_FILE` (re-read per request); 401 without
+  it, 403 with another, 413 above 4 MiB. The body must be an
+  Alertmanager v4 notification with 1 to 1000 alerts (400 otherwise).
+- **Sanitizing** (`internal/alert`). Each alert keeps its status,
+  `alertname` (a Prometheus name), `severity` (lowercase letters),
+  fingerprint, start and end, and the labels `namespace`, `pod`,
+  `container`, `job`, `instance`, `node`, `service`, `deployment`,
+  `statefulset`, `daemonset`, `cronjob` and `job_name`, each value a
+  Kubernetes name (`instance`: a host or IPv4 address with an optional
+  port). A label failing its check is dropped; an alert whose status,
+  name, fingerprint or times fail is dropped (counted `dropped`).
+  Annotations, the generator URL, the group's labels and every other
+  label are never stored: labels can come from any scraped pod, and
+  what is kept reaches a prompt. The receiver stores the sanitized
+  notification in place of the payload, named by its digest (an
+  unchanged resend of a group is a duplicate, 200); one with no alert
+  left is answered 202 `ignored` and not stored.
+- **Causes.** Each alert is recorded under its cause key,
+  `alert/<alertname>/<namespace>/<target>` (`-` for a missing part),
+  the target resolved like the pod watcher's fingerprint but from the
+  labels alone: a `deployment`, `statefulset`, `daemonset` or `cronjob`
+  label, a `job_name` (a CronJob's Job to its CronJob), else the pod
+  name's workload (a ReplicaSet pod's generated suffixes dropped, a
+  StatefulSet's ordinal, a DaemonSet's or Job's suffix), else the
+  `instance`, the scrape `job` or the `node`. A firing (fingerprint and
+  start) counts once; its resolution once.
+- **The alert pass** (a reconciler pass, one at a time across replicas
+  under an advisory lock, in one transaction). For each cause with new
+  events, its triage task is the newest open task carrying the
+  `cluster-triage` label whose description holds the key (on its own:
+  `…/web` is not found in `…/web-api`):
+  - fired again with an open triage task: a comment on that task, "fired
+    again at …, ×N" (N: the cause's firings so far), and no run;
+  - fired with no open task (new, or every triage task closed: a
+    regression): queued, unless a batch took it within the cooldown;
+  - resolved with an open triage task: a comment "resolved at …"; the task
+    stays open for the owner to close. A cause never triaged that fires
+    and resolves while queued within the debounce is taken off the queue
+    and only logged; any other resolution is only logged.
+- **Batches.** Once the oldest queued cause has waited the debounce,
+  the queued causes, oldest first and at most `max_causes_per_run`,
+  become one batch: a Gordon task in `project` (in the backlog, mode
+  discuss, titled `Alert triage: <alertnames>`, its Markdown description
+  listing the keys, create key `alert-batch:<batch id>`) and a synthetic
+  `alertmanager` delivery (`X-Gordon-Synthetic: alert-batch`, never
+  stored by the receiver) whose decision dispatches the task's
+  `alert-triage` run, `grdn-<task>-<project>-triage-b<batch>`, and makes
+  the task running. The run's Task comes from the dispatch
+  configuration's `alert-triage` template, whose data adds `task`,
+  `batch`, `alerts` (one Markdown line per key, in backticks) and
+  `causes`: never an alert's free text. Its run ends the task waiting on
+  the owner, with its run events, report and `/cost` page like any task
+  run's.
+- **The limit.** At `max_runs_per_day` batches in the rolling 24 hours
+  (the alert triage's own, apart from the pod watcher's), nothing is
+  dropped: the causes stay queued, one notice on the newest batch's task
+  says "limit reached" with how many wait (once per limit episode), and
+  they go first once a batch ages out.
+- **Comments** are notices on the task's thread, signed by
+  `policy.vikunja_service_user`, recorded once per key
+  (`gordon/alert-fired/<cause>/<N>`, `gordon/alert-resolved/<cause>/<end>`,
+  `gordon/alert-limit/<batch>`), their times in Los Angeles time, then
+  UTC.
+
+What the deployment must add for it: the token Secret mounted on the
+receiver and the same token in Alertmanager's receiver; the
+`alert_triage` block, its read-only routing profile and the
+`alert-triage` dispatch template (with the cluster triage's AgentConfig,
+so the run can file tasks through Gordon), and an admission rule for the
+`triage` mode; Alertmanager's pods admitted to the receiver's port.
+
 ## Implicit owner requests
 
 `policy.implicit_requests` (default `false`) makes an owner comment
@@ -826,8 +937,8 @@ Every task Gordon creates (a web app or cluster-triage `create-task`, an
 agent's subtask, a push-trigger rule's task, a Renovate major task, a
 `create-subtask`) is created in Gordon alone: a row of `tasks` without a
 Vikunja id, never a Vikunja task. Its creating action's command key is
-its `create_key` (unique: `task:`, `subtask:`, `push-task:` or
-`major-task:` and the key), by which a retry finds it; no mark is
+its `create_key` (unique: `task:`, `subtask:`, `push-task:`,
+`major-task:` or, for an alert batch's task, `alert-batch:` and the key), by which a retry finds it; no mark is
 searched in Vikunja.
 
 - **Task key** (`tasks.task_key`, v2 `0043`, generated): the Vikunja id
@@ -1542,6 +1653,14 @@ behaviour.
   long by design, so counted apart from the histogram; a refused stream ends at once with its `4xx` or `5xx`),
   `gordon_web_streams_refused_total{route}` (`web` only: the event streams, `task_events` and `graphql_stream`,
   refused 503 `busy` because all 16 stream slots were taken),
+  `gordon_alerts_received_total{status}` (`receiver` only: the alerts of each Alertmanager notification stored,
+  counted once, by `firing`, `resolved` or `dropped` (failed the sanitizing); see "Alert triage"),
+  `gordon_alert_causes_queued` (causes waiting for a triage batch after the last alert pass),
+  `gordon_alert_triage_runs_dispatched_total` (batches queued, one triage run each),
+  `gordon_alert_triage_deferrals_total` (alert passes that held due causes back at the daily run limit),
+  `gordon_alert_triage_passes_total{result}` (`ok`, `error`),
+  `gordon_alert_comments_total{kind}` (`alert-fired`, `alert-resolved`, `alert-limit`: the comments the alert
+  pass recorded),
   plus the Go and process collectors. `gordon_action_attempts_total`'s
   `kind` includes `assign`, `sync-label`, `cancel-run`, `retract-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `close-pull-request`, `create-push-task` and `create-major-task`.
 
@@ -1563,7 +1682,10 @@ create, through RBAC or authentication, or the create, admission included),
 `gordon_ask_oldest_open_age_seconds{kind="ask-session"}` above the
 Sessions' longest `turn_timeout_seconds` (an ask no turn ever answered),
 `gordon_run_streams_waiting_oldest_age_seconds{class="task"}` above a
-minute (a task run the owner waits on shows no output).
+minute (a task run the owner waits on shows no output),
+`gordon_alert_triage_passes_total{result="error"}` rising, and
+`gordon_alert_causes_queued` above zero for hours (the alert triage held
+at its daily limit).
 
 ## The /v2/ listener
 

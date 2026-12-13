@@ -23,14 +23,17 @@ type Roles struct {
 // workerTables are the tables the worker reads and inserts into; it
 // deletes only from workerDeletes, and it never changes the schema. The
 // inbox is the receiver's for webhooks: the worker inserts only its own synthetic
-// deliveries (workerInboxInsert: requeues, reconciliation and its own
-// start commands, never a body digest; a row policy refuses any row that
-// is not a Vikunja, GitHub or command delivery with the synthetic
-// header) and its MCP server's agent
+// deliveries (workerInboxInsert: requeues, reconciliation, its own
+// start commands and alert batches, never a body digest; a row policy
+// refuses any row that is not a Vikunja, GitHub, command or Alertmanager
+// delivery with the synthetic header) and its MCP server's agent
 // commands (a command row with the agent command header), and it updates only the queue
 // bookkeeping and the body (pruning).
 var workerTables = []string{
 	"actions",
+	"alert_batches",
+	"alert_causes",
+	"alert_firings",
 	"agent_sessions",
 	"agent_subtasks",
 	"decisions",
@@ -123,6 +126,14 @@ var workerUpdates = map[string]string{
 	// fixed.
 	"image_builds": "ref, branch, sha, state, not_before, started_at, finished_at, task_name, task_uid, " +
 		"attempt, result, reason, first_seen_at, merged_ids, cancelled_by",
+	// An alert cause's counts, pending events, queue and cooldown follow
+	// the intake and the alert pass; its key and first sighting are
+	// fixed. A firing's resolution is set once; a batch's task once,
+	// in the transaction that inserts it.
+	"alert_causes": "alertname, severity, fire_count, fired_pending, last_fired_at, resolved_pending, " +
+		"last_resolved_at, queued_at, dispatched_at, batch_id, updated_at",
+	"alert_firings": "resolved_at",
+	"alert_batches": "task_id",
 	// A lease changes hands or is renewed; its name is fixed.
 	"worker_leases": "owner, token, lease_until",
 	// A Gordon-only task's label changes only its creator, when a trusted
@@ -218,13 +229,14 @@ const (
 )
 
 // workerInsertCondition is the worker's insert check: a synthetic row
-// that is no agent's, or an agent's command row that is not synthetic
+// that is no agent's (an alert pass's batch among them), or an agent's
+// command row that is not synthetic
 // and carries one of event.AgentCommands or event.AgentSharedCommands on
 // a task or, under an agent's
 // key, one of event.AgentProjectCommands on a project.
 var (
 	workerInsertCondition = "(source IN ('" + string(event.SourceVikunja) + "', '" + string(event.SourceGitHub) +
-		"', '" + string(event.SourceCommand) + "') AND headers ? '" + SyntheticHeader + "' AND NOT headers ? '" +
+		"', '" + string(event.SourceCommand) + "', '" + string(event.SourceAlertmanager) + "') AND headers ? '" + SyntheticHeader + "' AND NOT headers ? '" +
 		event.AgentCommandHeader + "') OR (source = '" + string(event.SourceCommand) + "' AND headers ? '" +
 		event.AgentCommandHeader + "' AND NOT headers ? '" + SyntheticHeader + "' AND ((kind = '" +
 		string(event.CommandTask) + "' AND " + webBody + " ->> 'command' IN (" + sqlList(agentCommandNames()) +

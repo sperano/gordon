@@ -69,6 +69,9 @@ type Decision struct {
 	// proposals, its wake, the owner's go or no-go); the store writes
 	// them in the decision's transaction.
 	Subtasks *SubtaskWrites `json:"subtasks,omitempty"`
+	// Alerts are an Alertmanager notification's alerts; the store
+	// records them in the decision's transaction.
+	Alerts *AlertIntake `json:"alerts,omitempty"`
 }
 
 // DoingMark is a task's Doing state: Entry counts its card's entries into
