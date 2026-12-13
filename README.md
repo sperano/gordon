@@ -602,6 +602,19 @@ labels, ntfy and auto-merge.
   in an upsert of its own, outside the lock). The Task runner and
   the check run reads are interfaces ("Image build queue" in
   DEPLOYMENT.md).
+- `internal/buildrun`: Image builds as Kelos Tasks through the outbox:
+  the scheduler's Runner queues an attempt's `create-build-task` and
+  `delete-build-task` actions (keyed by build id and attempt), their
+  executors create the Task from the template while the build runs that
+  attempt and delete it once the build moved on, and the Observer reports
+  each Task's end, deadline or loss to the scheduler from the worker's
+  Task list ("Image build queue" in DEPLOYMENT.md).
+- `internal/buildtask`: The image build Task: the template
+  (`GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE`) and its checks, rendered with
+  the five request fields JSON-escaped; fonderie's Task names; the
+  `gordon.spe.quebec/image-build` and `-attempt` labels; the runner's
+  result JSON read back; and the admission check against the dispatch and
+  routing configurations' execution profile.
 - `internal/fonderie`: The web mode's client of fonderie, the image build
   queue: the snapshot (`GET /api/v1/queues`), the event stream (reconnected
   with backoff, a connection silent 45 s dropped), the cancel (fonderie's

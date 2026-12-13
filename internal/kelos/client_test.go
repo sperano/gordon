@@ -506,3 +506,53 @@ func TestDeleteOutcomes(t *testing.T) {
 		t.Fatalf("observed %s, want %s", o.list(), want)
 	}
 }
+
+// TestCreateObjectSendsTheWholeObject: fields Task does not model (the
+// pod's activeDeadlineSeconds) reach the API server, with the client's
+// namespace, apiVersion and kind set over the object's, and the caller's
+// map left as it was.
+func TestCreateObjectSendsTheWholeObject(t *testing.T) {
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if want := "/apis/kelos.dev/v1alpha2/namespaces/" + ns + "/tasks"; r.Method != http.MethodPost || r.URL.Path != want {
+			t.Errorf("%s %s, want POST %s", r.Method, r.URL.Path, want)
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		w.WriteHeader(http.StatusCreated)
+		fmt.Fprint(w, `{"metadata":{"name":"img-a","uid":"u-1"}}`)
+	}))
+	defer srv.Close()
+	c := &kelos.Client{BaseURL: srv.URL, Namespace: ns, HTTP: srv.Client()}
+	obj := map[string]any{"apiVersion": "v0", "metadata": map[string]any{"name": "img-a", "namespace": "other"},
+		"spec": map[string]any{"worker": map[string]any{"podOverrides": map[string]any{"activeDeadlineSeconds": 60}}}}
+	got, err := c.CreateObject(context.Background(), obj)
+	if err != nil || got.Metadata.UID != "u-1" {
+		t.Fatalf("CreateObject = %+v, %v", got.Metadata, err)
+	}
+	sent, _ := json.Marshal(body)
+	want := `{"apiVersion":"kelos.dev/v1alpha2","kind":"Task","metadata":{"name":"img-a","namespace":"kelos-agents"},` +
+		`"spec":{"worker":{"podOverrides":{"activeDeadlineSeconds":60}}}}`
+	if string(sent) != want {
+		t.Fatalf("sent %s, want %s", sent, want)
+	}
+	if meta := obj["metadata"].(map[string]any); meta["namespace"] != "other" || obj["apiVersion"] != "v0" {
+		t.Fatalf("the caller's object changed: %v", obj)
+	}
+}
+
+// TestCreateObjectWithoutMetadata: an object with no metadata gets one
+// holding the namespace.
+func TestCreateObjectWithoutMetadata(t *testing.T) {
+	srv := kelostest.New(ns)
+	defer srv.Close()
+	c := &kelos.Client{BaseURL: srv.URL, Namespace: ns, HTTP: srv.Client()}
+	_, err := c.CreateObject(context.Background(), map[string]any{"spec": map[string]any{}})
+	// The fake refuses a Task without a name: the request reached it with
+	// a metadata object in the right namespace (no namespace mismatch).
+	var e *kelos.Error
+	if !errors.As(err, &e) || e.Status != http.StatusBadRequest || e.Message != "invalid Task" {
+		t.Fatalf("CreateObject = %v, want 400 invalid Task", err)
+	}
+}

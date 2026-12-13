@@ -12,7 +12,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon import-vikunja` | a one-off Job (or the owner's shell), before Vikunja is switched off; see "Vikunja import" | schema owner (it writes the import's tables, which no runtime role writes) | owner URL, the worker's Vikunja read token | none |
 | `gordon mcp-token <identity>` | the owner's shell (or `kubectl exec` into the worker), once per key, to fill the identity's Secret or a workstation agent's MCP configuration; see "Cluster triage identity" and "Workstation agents" | none (no database) | the MCP signing key | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: see "Database rights" below | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
+| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews, image build Tasks) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
 | `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): see "Database rights" below | its database URL, when the API is on; fonderie's API token, when the builds are on (`GORDON_FONDERIE_TOKEN_FILE`, see "Builds"); with `GORDON_ACCOUNT_USAGE_DIR`, the subscription accounts' tokens (read only, to ask their providers for their usage) | none (`automountServiceAccountToken: false`), unless `GORDON_PODS_NAMESPACE` is set: then its ServiceAccount token, with `list` on `pods` and `pods.metrics.k8s.io` in that namespace alone (see "Pods") |
 
 ### Database rights
@@ -358,6 +358,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY` | `1m` | how long a failed branch-head build waits before its second attempt; each later attempt waits twice the one before (positive) |
 | `GORDON_IMAGE_BUILD_RETRY_MAX_DELAY` | `30m` | the longest wait before a retry, a registry's requested delay included (positive, not below `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY`) |
 | `GORDON_IMAGE_BUILD_MAX_RUNNING` | `3` | how many image builds run at once across every image and environment (at least 1); the others stay queued |
+| `GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE` | empty (none) | the build Task template (`helm/kelos`' fonderie `task.json`): a Go text/template of a `kelos.dev/v1alpha2` Task, read, checked and checked against admission once at start (an unreadable, invalid or unadmitted one refuses the worker). Unset, no build Task is created ("Image build queue") |
 
 Removed settings: `GORDON_SHADOW`, `GORDON_SHADOW_WINDOW`,
 `GORDON_OWNERSHIP_FILE`, `GORDON_GITHUB_TOKEN_FILE` (whose files are never
@@ -567,10 +568,11 @@ ignored (above). Build requests (the `image-build` source) stay
 ## Image build queue
 
 fonderie's build queue is moving into the worker (`internal/buildqueue`,
-`internal/buildcatalog`); until the Task submission, the intake and the
-builder probes follow, it has no external effect and fonderie still
-builds. With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
-`GORDON_IMAGE_BUILD_TICK_INTERVAL` the worker ticks the scheduler:
+`internal/buildcatalog`, `internal/buildtask`, `internal/buildrun`); until
+the intake and the builder probes follow, nothing queues a build and
+fonderie still builds. With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
+`GORDON_IMAGE_BUILD_TICK_INTERVAL` the worker observes the build Tasks
+(with a Task template), then ticks the scheduler:
 
 - **Store.** `image_builds` holds one row per build request, both the
   queues and their history (fonderie's `builds`, its migrations 0001 to
@@ -615,12 +617,50 @@ builds. With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
   a worker restart before that forgets it, and the recovery fails the
   build with `task lost`.
 - **Cancel.** A queued or waiting build is cancelled at once; a running
-  one has its Task stopped first.
+  one has its Task's deletion queued first.
+- **Tasks.** With `GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE` (and the Kelos
+  API), a start queues a `create-build-task` action and a stop a
+  `delete-build-task` one, through the outbox like every other write,
+  keyed by the Task, the build id and the attempt, on one inbox row the
+  migration `202612132205_image_build_actions` adds (`source` `gordon`,
+  `delivery_key` `gordon/image-builds`, done from the start); a deletion
+  waits for its attempt's creation. The template is filled with the
+  request id, image, environment, ref (the SHA once resolved) and attempt,
+  each JSON-escaped; it may set no name, no namespace but `kelos-agents`
+  and no `gordon.spe.quebec/` label, and must render a positive whole
+  `spec.worker.podOverrides.activeDeadlineSeconds`. At start, its
+  `kelos.spe.quebec/profile` must name a routing profile whose
+  ServiceAccount the pod runs as, and every Secret it references must be
+  granted by the dispatch configuration's common secrets or that
+  profile's (the golden Task: `internal/dispatch/testdata/image-build/`).
+  Task names are fonderie's, which `image_build_cli.py` computes:
+  `img-<image>-<build id>-<8 hex of sha256(image NUL id NUL attempt)>`,
+  the image cut so the name fits 63 characters. Gordon labels each Task
+  `gordon.spe.quebec/image-build` (the build id) and
+  `gordon.spe.quebec/image-build-attempt`; a Task of that name already
+  there is adopted only with both labels equal. A creation runs only
+  while the build runs that attempt (cancelled once it moved on, deferred
+  while it is queued again for it); a deletion only once it moved on
+  (deferred while it still runs or waits for that attempt), deleting the
+  Task it read, by UID, only when its labels are the attempt's.
+- **Observation.** Each tick lists the Tasks carrying
+  `gordon.spe.quebec/image-build` (after reading the running builds'
+  creations): an ended Task reports the runner's result JSON
+  (`status.results.result`; fonderie's status map, `no result` when it
+  is missing or still `running`); one running past its creation plus
+  `activeDeadlineSeconds` plus 10 minutes fails its build (`deadline`)
+  and is deleted; a running build whose Task is gone while its creation
+  is settled (done, dead-lettered or cancelled), or which has no Task
+  name and no creation two minutes after its start, fails as `task
+  lost`. A Task still running for a build no longer running that attempt
+  (cancelled while its Task was created) is deleted. The run streams
+  follow these Tasks as they follow fonderie's ("Run events").
 
-Until the worker creates build Tasks and reads check runs, a claimed build
-goes back to `queued` with the reason `start failed: image build Tasks are
-not wired yet` (claimed again once its retry delay passed), and a gated one waits with `reading checks: image build
-check runs are not wired yet`; nothing queues a build yet.
+Without a Task template, a claimed build goes back to `queued` with the
+reason `start failed: image build Tasks are not wired: no task template`
+(claimed again once its retry delay passed). Until the worker reads check
+runs, a gated build waits with `reading checks: image build check runs
+are not wired yet`.
 
 ## Push-trigger rules
 
@@ -1747,8 +1787,9 @@ past the caps). The `end` update (`run_finished`, `run_deleted`), a Task
 the namespace no longer holds (`run_not_found`) or a cursor at the end
 (`stream_closed`) ends the stream for good. Runs of no task, and runs
 whose Task was gone before they were followed, are not followed, except
-fonderie's image builds: before each claim the worker lists the Tasks
-labelled `fonderie.spe.quebec/build` in the Kelos namespace and records
+the image builds: before each claim the worker lists the Tasks
+labelled `fonderie.spe.quebec/build` or `gordon.spe.quebec/image-build`
+in the Kelos namespace and records
 a stream for each it does not hold yet (task `0`), claimed and followed
 like a run's, in the same follower slots. A claim takes the streams by
 class, the least recently updated first within each: `task`, the live

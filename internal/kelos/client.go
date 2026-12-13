@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -179,6 +180,27 @@ func (c *Client) collection() string {
 // Create creates t in the client's namespace and returns it as stored.
 func (c *Client) Create(ctx context.Context, t Task) (Task, error) {
 	t.APIVersion, t.Kind, t.Metadata.Namespace = APIVersion, KindTask, c.Namespace
+	body, err := json.Marshal(t)
+	if err != nil {
+		return Task{}, &Error{Op: "create", Err: err}
+	}
+	var out Task
+	err = c.do(ctx, "create", http.MethodPost, c.collection(), nil, body, maxObjectBytes, &out)
+	return out, err
+}
+
+// CreateObject creates the Task obj, a whole Task object Gordon did not
+// build field by field (a template's render, whose fields Task does not
+// all model), in the client's namespace, and returns it as stored.
+func (c *Client) CreateObject(ctx context.Context, obj map[string]any) (Task, error) {
+	t := maps.Clone(obj)
+	meta, _ := t["metadata"].(map[string]any) //nolint:errcheck // no metadata object: one is made
+	meta = maps.Clone(meta)
+	if meta == nil {
+		meta = map[string]any{}
+	}
+	meta["namespace"] = c.Namespace
+	t["apiVersion"], t["kind"], t["metadata"] = APIVersion, KindTask, meta
 	body, err := json.Marshal(t)
 	if err != nil {
 		return Task{}, &Error{Op: "create", Err: err}

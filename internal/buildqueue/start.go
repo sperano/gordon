@@ -54,7 +54,7 @@ func (s *Scheduler) start(ctx context.Context, b store.ImageBuild) error {
 	cancel()
 	if orphan != "" {
 		stop, cancel := s.cleanupContext(ctx)
-		serr := s.runner.Stop(stop, orphan)
+		serr := s.runner.Stop(stop, b, orphan)
 		cancel()
 		if serr != nil {
 			return errors.Join(err, fmt.Errorf("stop %s: %w", orphan, serr))

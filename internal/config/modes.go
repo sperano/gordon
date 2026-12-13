@@ -213,6 +213,7 @@ func LoadWorker(env Getenv) (Worker, error) {
 	r.checkGitHubWriter(c)
 	r.checkReadiness(c)
 	r.checkRunEvents(c)
+	r.checkImageBuildTemplate(c)
 	return c, r.err()
 }
 
@@ -269,7 +270,7 @@ func (c Worker) String() string {
 		"upstream=%v reconcile=%s retention=%s config=%s dispatch=%s kelos=%s "+
 		"github_writer=%v github_reconcile=%s conflict_reconcile=%s conflict_max_runs=%d conflict_rate_floor=%d github_rate_limit=%s readiness_reconcile=%s ntfy=%v "+
 		"run_events=%v run_event_followers=%d run_event_retention=%s "+
-		"image_builds=%v image_build_tick=%s image_build_retry=%s..%s image_build_max_running=%d %s",
+		"image_builds=%v image_build_tick=%s image_build_retry=%s..%s image_build_max_running=%d image_build_tasks=%v %s",
 		c.ID, c.Concurrency,
 		c.LeaseTTL, c.PollInterval, c.MaxAttempts, c.Backoff.Base, c.Backoff.Max, c.ProjectLimit, c.UpstreamLimit,
 		c.ReconcileInterval, c.BodyRetention, c.Routing.Version, dispatchVersion, kelosURL,
@@ -277,5 +278,5 @@ func (c Worker) String() string {
 		c.GitHub.ConflictInterval, c.GitHub.ConflictMaxRuns, c.GitHub.ConflictRateFloor, c.GitHub.RateLimitInterval, c.Readiness.ReconcileInterval, c.Readiness.NtfyToken != "",
 		c.RunEvents.On, c.RunEvents.Followers, c.RunEvents.Retention,
 		c.ImageBuilds.Catalog != nil, c.ImageBuilds.TickInterval, c.ImageBuilds.Backoff.Base, c.ImageBuilds.Backoff.Max,
-		c.ImageBuilds.MaxRunning, c.MCP)
+		c.ImageBuilds.MaxRunning, c.ImageBuilds.Template != nil, c.MCP)
 }

@@ -80,7 +80,7 @@ func (r *Runner) Start(ctx context.Context, b store.ImageBuild) (buildqueue.Task
 
 // Stop records taskName, or returns StopErr. It refuses a context already
 // done.
-func (r *Runner) Stop(ctx context.Context, taskName string) error {
+func (r *Runner) Stop(ctx context.Context, _ store.ImageBuild, taskName string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}

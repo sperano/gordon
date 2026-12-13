@@ -35,8 +35,9 @@ const FinishedPerKey = 10
 type Runner interface {
 	// Start creates the build's Task and returns its name and UID.
 	Start(ctx context.Context, b store.ImageBuild) (Task, error)
-	// Stop deletes the Task (a cancel).
-	Stop(ctx context.Context, taskName string) error
+	// Stop deletes taskName, the Task of b's attempt (a cancel, or a
+	// Task no row owns).
+	Stop(ctx context.Context, b store.ImageBuild, taskName string) error
 }
 
 // CheckRun is the latest check run of one name on a commit.
