@@ -13,7 +13,7 @@
 	import { snoozable, snoozeLabel, type SnoozeApi, type SnoozeState } from './snooze';
 	import StatusBadge from './StatusBadge.svelte';
 	import OriginChip from './OriginChip.svelte';
-	import { noCoresLabel, noMemoryLabel } from './resources';
+	import { NO_CORES_TITLE, NO_MEMORY_TITLE, noCoresLabel, noMemoryLabel } from './resources';
 	import {
 		ballOf,
 		threadHref,
@@ -75,8 +75,8 @@
 		{#if task.priority}<span class={priorityChip(task.priority)} title="Priority">priority {priorityLabel(task.priority)}</span>{/if}
 		<span class="chip">{task.agent ?? 'default agent'}</span>
 		{#if task.effort}<span class="chip">effort {task.effort}</span>{/if}
-		<span class="chip" title="The cores its runs request">cores {task.cores || noCoresLabel(coreChoices)}</span>
-		<span class="chip" title="The memory limit of its runs">memory {task.memory || noMemoryLabel(memoryChoices)}</span>
+		<span class="chip" title={task.cores ? 'The cores its runs request' : NO_CORES_TITLE}>cores {task.cores || noCoresLabel(coreChoices)}</span>
+		<span class="chip" title={task.memory ? 'The memory limit of its runs' : NO_MEMORY_TITLE}>memory {task.memory || noMemoryLabel(memoryChoices)}</span>
 		{#if task.local}<span class="chip warning">local</span>{/if}
 		{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}
 		<OriginChip origin={task.origin} />

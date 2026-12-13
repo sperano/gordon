@@ -519,7 +519,9 @@ The owner changes them with the `set-resources` command (the web app's
 <memory>` comment; see "Task commands"): the worker checks each name
 against its own dispatch file and writes the row through the outbox. A
 change applies from the task's next run. Setting a choice back to none
-lets the task's labels decide again.
+lets the task's labels decide again, else the default choice. The task
+header's chip names only the default, since the web app reads no labels;
+its tooltip says labels choose first.
 
 ### Run names, branches and the task's branch
 

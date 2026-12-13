@@ -54,6 +54,10 @@ describe('TaskHeader', () => {
 			'cores cores-8',
 			'memory 16Gi'
 		]);
+		expect([...container.querySelectorAll('.fields > *')].map((c) => c.getAttribute('title')).slice(3, 5)).toEqual([
+			'The cores its runs request',
+			'The memory limit of its runs'
+		]);
 	});
 
 	it('shows the configured default\'s value for a task without a choice', () => {
@@ -71,6 +75,10 @@ describe('TaskHeader', () => {
 		expect([...container.querySelectorAll('.fields > *')].map((c) => c.textContent).slice(3, 5)).toEqual([
 			'cores default (1 core)',
 			'memory default (16Gi)'
+		]);
+		expect([...container.querySelectorAll('.fields > *')].map((c) => c.getAttribute('title')).slice(3, 5)).toEqual([
+			"The cores its runs request: without a choice, its labels', else the default",
+			"The memory limit of its runs: without a choice, its labels', else the default"
 		]);
 	});
 
