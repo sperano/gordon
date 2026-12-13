@@ -1,8 +1,9 @@
-import { act, render, screen, within } from '@testing-library/svelte';
+import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import PodsPage from './PodsPage.svelte';
 import type { Pods } from './pods';
 import { pod, podsOf } from './pods.fixture';
+import { IMAGE_PULLER_APP, SHOW_IMAGE_PULLER_STORAGE_KEY } from './podsfilter';
 
 const MIB = 1024 ** 2;
 /** An hour after the fixture's pods started. */
@@ -39,6 +40,7 @@ function stats(): Record<string, string> {
 
 afterEach(() => {
 	vi.useRealTimers();
+	localStorage.clear();
 	document.title = '';
 });
 
@@ -212,4 +214,75 @@ it('says it is reading before the first answer', () => {
 		load: vi.fn(() => new Promise<Pods>(() => {}))
 	});
 	expect(screen.getByText('Reading the pods…')).toBeTruthy();
+});
+
+const puller = pod({
+	name: 'kelos-agent-image-puller-abcde',
+	kind: 'OTHER',
+	description: IMAGE_PULLER_APP,
+	taskId: null,
+	agent: null,
+	node: 'node-c',
+	restarts: 3
+});
+
+/** The names in the pods table. */
+function listed(): string[] {
+	return rows(screen.getAllByRole('table').at(-1)!)
+		.slice(1)
+		.map((r) => r[0]);
+}
+
+it('hides the image puller until shown, and keeps the choice', async () => {
+	render(PodsPage, {
+		now: () => NOW,
+		load: loader(podsOf([run, puller])),
+		store: localStorage
+	});
+	await settle();
+	const box = screen.getByRole('checkbox', {
+		name: 'Show the image puller'
+	}) as HTMLInputElement;
+	expect(box.checked).toBe(false);
+	expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('1 pod in agents');
+	expect(stats().Restarts).toBe('0');
+	expect(listed()).toEqual(['grdn-7-example-impl-opus-abcde']);
+	expect(rows(screen.getAllByRole('table')[0]).map((r) => r[0])).toEqual(['Node', 'node-a']);
+	await fireEvent.click(box);
+	expect(localStorage.getItem(SHOW_IMAGE_PULLER_STORAGE_KEY)).toBe('true');
+	expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('2 pods in agents');
+	expect(stats().Restarts).toBe('3');
+	expect(listed()).toEqual(['grdn-7-example-impl-opus-abcde', 'kelos-agent-image-puller-abcde']);
+	await fireEvent.click(box);
+	expect(localStorage.getItem(SHOW_IMAGE_PULLER_STORAGE_KEY)).toBe('false');
+	expect(listed()).toEqual(['grdn-7-example-impl-opus-abcde']);
+});
+
+it('shows the image puller when the owner chose it before', async () => {
+	localStorage.setItem(SHOW_IMAGE_PULLER_STORAGE_KEY, 'true');
+	render(PodsPage, {
+		now: () => NOW,
+		load: loader(podsOf([puller])),
+		store: localStorage
+	});
+	await settle();
+	expect(
+		(
+			screen.getByRole('checkbox', {
+				name: 'Show the image puller'
+			}) as HTMLInputElement
+		).checked
+	).toBe(true);
+	expect(listed()).toEqual(['kelos-agent-image-puller-abcde']);
+});
+
+it('says no pod runs when only the hidden image puller does', async () => {
+	render(PodsPage, {
+		now: () => NOW,
+		load: loader(podsOf([puller])),
+		store: localStorage
+	});
+	await settle();
+	expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('0 pods in agents');
+	expect(screen.getByText('No pod is running.')).toBeTruthy();
 });

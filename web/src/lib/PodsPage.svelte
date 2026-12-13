@@ -2,10 +2,14 @@
 	// The pods page: the agents' namespace's live pods, what each is for,
 	// and what they ask for and use, read every refreshMs while the tab is
 	// visible. A failed read keeps the last answer on screen under the error.
+	// The image puller's pods are left out of every figure and list unless
+	// the owner shows them (the choice kept in localStorage).
 	import { onMount } from 'svelte';
 	import { formatTime } from '../run/lib/format';
 	import { age, APP_TITLE, taskHref } from './inbox';
 	import { poll } from './poll';
+	import { loadShowImagePuller, saveShowImagePuller, shownPods } from './podsfilter';
+	import { localStore } from './theme';
 	import { formatCores, formatMemory, percent, podStats, PODS_REFRESH_MS, type Pods, type PodStats } from './pods';
 
 	interface Props {
@@ -14,15 +18,27 @@
 		/** The clock the pods' ages are read from, at each read. */
 		now: () => number;
 		refreshMs?: number;
+		/** Where the owner's choice to show the image puller is kept (localStorage). */
+		store?: Storage;
 	}
 
-	let { load, now, refreshMs = PODS_REFRESH_MS }: Props = $props();
+	let { load, now, refreshMs = PODS_REFRESH_MS, store = localStore() }: Props = $props();
+
+	// The store is read once: the app mounts a new page for each visit.
+	// svelte-ignore state_referenced_locally
+	let showPuller = $state(loadShowImagePuller(store));
 
 	let pods = $state<Pods | undefined>();
 	let error = $state<string | undefined>();
 	let readAt = $state(0);
 	let reading = false;
-	const stats = $derived(pods ? podStats(pods.pods) : undefined);
+	const shown = $derived(pods ? shownPods(pods.pods, showPuller) : []);
+	const stats = $derived(pods ? podStats(shown) : undefined);
+
+	function toggleShowPuller(e: Event) {
+		showPuller = (e.currentTarget as HTMLInputElement).checked;
+		saveShowImagePuller(store, showPuller);
+	}
 
 	async function refresh() {
 		if (reading) {
@@ -81,6 +97,7 @@
 	{:else if pods && stats}
 		<section class="surface" aria-labelledby="stats-heading">
 			<h2 id="stats-heading">{stats.pods} {stats.pods === 1 ? 'pod' : 'pods'} in <code>{pods.namespace}</code></h2>
+			<label class="option"><input type="checkbox" checked={showPuller} onchange={toggleShowPuller} /> Show the image puller</label>
 			{#if pods.truncated}
 				<p class="notice" role="note">The namespace holds more pods than one read lists: the figures are a lower bound.</p>
 			{/if}
@@ -134,7 +151,7 @@
 		{/if}
 		<section class="surface" aria-labelledby="pods-heading">
 			<h3 id="pods-heading">Pods</h3>
-			{#if pods.pods.length === 0}
+			{#if shown.length === 0}
 				<p class="hint">No pod is running.</p>
 			{:else}
 				<table>
@@ -152,7 +169,7 @@
 						</tr>
 					</thead>
 					<tbody>
-						{#each pods.pods as p (p.name)}
+						{#each shown as p (p.name)}
 							{@const at = p.startedAt ?? p.createdAt}
 							<tr>
 								<th scope="row"><code>{p.name}</code></th>
@@ -197,6 +214,12 @@
 	h2,
 	h3 {
 		margin: 0 0 var(--space-2);
+	}
+	.option {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		font-size: var(--font-size-sm);
 	}
 	.stats {
 		display: grid;
