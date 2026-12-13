@@ -16,7 +16,7 @@ export interface HiddenApp {
 /** The DaemonSet that pre-pulls the runner images on every node. */
 export const IMAGE_PULLER: HiddenApp = {
 	app: 'kelos-agent-image-puller',
-	label: 'Show the image puller',
+	label: 'Show the image pullers',
 	storageKey: 'gordon.pods.showImagePuller'
 };
 

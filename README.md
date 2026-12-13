@@ -776,7 +776,7 @@ labels, ntfy and auto-merge.
   node, age, readiness, restarts, requests, limits and usage, under the
   namespace's totals, read every few seconds while the tab is visible.
   The image puller's pods are left out of every figure and list unless
-  "Show the image puller" is ticked (`src/lib/podsfilter.ts`, the choice
+  "Show the image pullers" is ticked (`src/lib/podsfilter.ts`, the choice
   kept in `localStorage`, `gordon.pods.showImagePuller`).
   The cluster triage watcher's pods likewise, unless "Show the cluster
   triage watcher" is ticked (`gordon.pods.showTriageWatcher`).
