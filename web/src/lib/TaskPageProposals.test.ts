@@ -10,7 +10,7 @@ import { FakeSource } from './taskstream.fake';
 import type { Thread, ThreadSide } from './thread';
 import { thread } from './thread.fixture';
 
-const PROPOSED: OwnProposal = { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic' } };
+const PROPOSED: OwnProposal = { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic', archived: false } };
 const WAITING: AgentSubtasks = {
 	proposals: [{ id: '1', title: 'P1', mode: 'DO', state: 'PROPOSED', task: '21', blockedBy: [], outcome: null }],
 	wake: null
@@ -60,6 +60,28 @@ describe('TaskPage go or no-go', () => {
 		expect(loadSide).toHaveBeenCalledWith('1');
 		expect(screen.queryByRole('region', { name: 'Waiting for your go' })).toBeNull();
 		expect(screen.getByRole('status').textContent).toBe('1 proposal approved.');
+	});
+
+	it.each([
+		['done', { status: 'DONE', archived: false }],
+		["won't do", { status: 'WONT_DO', archived: false }],
+		['archived', { status: 'BACKLOG', archived: true }]
+	] as const)('shows no go on a subtask %s while its proposal is still proposed', async (_name, over) => {
+		const t = thread({ ownProposal: PROPOSED });
+		const closed = { ...t, task: { ...t.task, ...over } };
+		setup(closed, closed);
+		await wait();
+		expect(screen.queryByRole('region', { name: 'Waiting for your go' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+	});
+
+	it('offers no decision on an archived parent', async () => {
+		const t = thread({ agentSubtasks: WAITING });
+		const archived = { ...t, task: { ...t.task, archived: true } };
+		setup(archived, archived);
+		await wait();
+		expect(screen.getByRole('region', { name: 'Agent subtasks' })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
 	});
 
 	it("hides a parent's panel once no proposal waits", async () => {

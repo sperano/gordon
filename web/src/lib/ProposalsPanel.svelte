@@ -2,8 +2,10 @@
 	// The subtasks an agent created on its task: a row per proposal with
 	// its state or outcome, Approve and Reject on each one still waiting
 	// for the owner's go and on them all, and the wake the agent waits for.
+	// On an archived task (read-only: Gordon refuses a go or no-go on it)
+	// the rows only read.
 	import { threadHref } from './thread';
-	import { proposalStatus, rejectable, waiting, wakeText, type AgentSubtasks, type Decision } from './subtasks';
+	import { awaitsGo, proposalStatus, rejectable, waiting, wakeText, type AgentSubtasks, type Decision } from './subtasks';
 
 	interface Props {
 		subtasks: AgentSubtasks;
@@ -13,9 +15,11 @@
 		ondecide: (decision: Decision, proposals: string[]) => void;
 		/** A decision is under way: the buttons wait. */
 		busy?: boolean;
+		/** The task is archived: no decision is offered. */
+		archived?: boolean;
 	}
 
-	let { subtasks, ondecide, busy = false }: Props = $props();
+	let { subtasks, ondecide, busy = false, archived = false }: Props = $props();
 
 	const open = $derived(waiting(subtasks));
 	/** The ids of the proposals waiting that the panel shows: what "all" decides. */
@@ -43,12 +47,12 @@
 				{#if p.blockedBy.length > 0}
 					<span class="meta">after {p.blockedBy.map((b) => `“${titles.get(b) ?? b}”`).join(', ')}</span>
 				{/if}
-				{#if p.state === 'PROPOSED'}
+				{#if !archived && awaitsGo(p)}
 					<span class="actions">
 						<button type="button" disabled={busy} onclick={() => ondecide('approve', [p.id])}>Approve</button>
 						<button type="button" disabled={busy} onclick={() => ondecide('reject', [p.id])}>Reject</button>
 					</span>
-				{:else if rejectable(p)}
+				{:else if !archived && rejectable(p)}
 					<span class="actions">
 						<button type="button" disabled={busy} onclick={() => ondecide('reject', [p.id])}>Reject</button>
 					</span>
@@ -56,10 +60,15 @@
 			</li>
 		{/each}
 	</ul>
-	{#if open.length > 1}
+	{#if open.length > 1 && !archived}
 		<p class="actions all">
 			<button type="button" disabled={busy} onclick={() => ondecide('approve', shown)}>Approve all {open.length}</button>
 			<button type="button" disabled={busy} onclick={() => ondecide('reject', shown)}>Reject all {open.length}</button>
+		</p>
+	{/if}
+	{#if archived && open.length > 0}
+		<p class="hint" role="note">
+			This task is archived (read-only): Gordon refuses a go or no-go on its proposals, so they cannot be decided.
 		</p>
 	{/if}
 	<p class="hint">
