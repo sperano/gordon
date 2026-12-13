@@ -7,12 +7,12 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// NotificationLimit is the most notifications the notifications query
-// lists.
+// NotificationLimit is the most unread notifications the notifications
+// query lists.
 const NotificationLimit = 50
 
-// notifications reads the latest NotificationLimit notifications and the
-// unread count; an error for a kind the schema lacks.
+// notifications reads the latest NotificationLimit unread notifications
+// and the unread count; an error for a kind the schema lacks.
 func (r *Resolver) notifications(ctx context.Context) (*Notifications, error) {
 	ns, unread, err := r.Store.Notifications(ctx, NotificationLimit)
 	if err != nil {
@@ -44,8 +44,8 @@ func (r *Resolver) markNotificationsRead(ctx context.Context, upTo ID, task *ID)
 
 // notificationStore is the notifications' part of Store.
 type notificationStore interface {
-	// Notifications are the latest limit notifications, newest first,
-	// and the unread count (store.Store.Notifications).
+	// Notifications are the latest limit unread notifications, newest
+	// first, and the unread count (store.Store.Notifications).
 	Notifications(ctx context.Context, limit int) ([]store.Notification, int, error)
 	// MarkNotificationsRead marks read the unread ones up to upTo, only
 	// task's when not nil, and answers how many.

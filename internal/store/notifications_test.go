@@ -56,7 +56,7 @@ func TestStatusChangesNotify(t *testing.T) {
 }
 
 // TestNotificationSupersedesTheTasksUnread: a task's new notification
-// marks its unread ones read, not another task's.
+// marks its unread ones read, which leaves the list, not another task's.
 func TestNotificationSupersedesTheTasksUnread(t *testing.T) {
 	_, web, dbURL := webStore(t)
 	setStatus(t, dbURL, 101, store.StatusWaitingOnYou)
@@ -64,10 +64,26 @@ func TestNotificationSupersedesTheTasksUnread(t *testing.T) {
 	setStatus(t, dbURL, 101, store.StatusRunning)
 	setStatus(t, dbURL, 101, store.StatusReadyToMerge)
 	got, unread := notificationsOf(t, web, dbURL, 10)
-	want := []notification{{101, store.StatusReadyToMerge, false}, {102, store.StatusWaitingOnYou, false},
-		{101, store.StatusWaitingOnYou, true}}
+	want := []notification{{101, store.StatusReadyToMerge, false}, {102, store.StatusWaitingOnYou, false}}
 	if !slices.Equal(got, want) || unread != 2 {
 		t.Fatalf("notifications = %+v, %d unread; want %+v, 2", got, unread, want)
+	}
+}
+
+// TestNotificationsLimitSkipsTheRead: the limit counts only unread
+// notifications, so read ones newer than an unread one do not push it
+// out of the list.
+func TestNotificationsLimitSkipsTheRead(t *testing.T) {
+	_, web, dbURL := webStore(t)
+	for _, id := range []int64{101, 102, 103} {
+		setStatus(t, dbURL, id, store.StatusWaitingOnYou)
+	}
+	storetest.Exec(t, dbURL, `UPDATE notifications SET read_at = now()
+		WHERE task_id IN (SELECT id FROM tasks WHERE vikunja_id IN (102, 103))`)
+	got, unread := notificationsOf(t, web, dbURL, 1)
+	want := []notification{{101, store.StatusWaitingOnYou, false}}
+	if !slices.Equal(got, want) || unread != 1 {
+		t.Fatalf("notifications = %+v, %d unread; want %+v, 1", got, unread, want)
 	}
 }
 
@@ -100,7 +116,7 @@ func TestNotificationsLeaveOutDeletedTasks(t *testing.T) {
 }
 
 // TestMarkNotificationsRead: up to an id, for every task or only one;
-// a later notification stays unread.
+// a later notification stays unread, and the ones read leave the list.
 func TestMarkNotificationsRead(t *testing.T) {
 	_, web, dbURL := webStore(t)
 	for _, id := range []int64{101, 102, 103, 104} {
@@ -122,8 +138,7 @@ func TestMarkNotificationsRead(t *testing.T) {
 		t.Fatalf("MarkNotificationsRead again = %d, %v; want 0", n, err)
 	}
 	got, unread := notificationsOf(t, web, dbURL, 10)
-	want := []notification{{104, store.StatusWaitingOnYou, false}, {103, store.StatusWaitingOnYou, true},
-		{102, store.StatusWaitingOnYou, true}, {101, store.StatusWaitingOnYou, true}}
+	want := []notification{{104, store.StatusWaitingOnYou, false}}
 	if !slices.Equal(got, want) || unread != 1 {
 		t.Fatalf("notifications = %+v, %d unread; want %+v, 1", got, unread, want)
 	}

@@ -9,7 +9,7 @@ import (
 
 // Notification is one of the owner's notifications (v2 migration 0046):
 // task entered Kind (StatusWaitingOnYou or StatusReadyToMerge) at At.
-// ReadAt is nil while it is unread.
+// ReadAt is nil while it is unread: Notifications lists only those.
 type Notification struct {
 	ID      int64
 	Task    int64
@@ -20,11 +20,13 @@ type Notification struct {
 	ReadAt  *time.Time
 }
 
-// notificationsRead reads the latest $1 notifications, newest first,
-// with their task's title and project; a deleted task's are left out,
-// as the inbox leaves the task out.
+// notificationsRead reads the latest $1 unread notifications, newest
+// first, with their task's title and project: a read one is no longer
+// listed, and a deleted task's are left out, as the inbox leaves the
+// task out.
 const notificationsRead = `SELECT n.id, n.task_id, t.title, t.project, n.kind, n.at, n.read_at
-	FROM notifications n JOIN tasks t ON t.id = n.task_id WHERE t.deleted_at IS NULL
+	FROM notifications n JOIN tasks t ON t.id = n.task_id
+	WHERE n.read_at IS NULL AND t.deleted_at IS NULL
 	ORDER BY n.id DESC LIMIT $1`
 
 // notificationsUnread counts the unread notifications of the tasks not
@@ -32,9 +34,9 @@ const notificationsRead = `SELECT n.id, n.task_id, t.title, t.project, n.kind, n
 const notificationsUnread = `SELECT count(*) FROM notifications n JOIN tasks t ON t.id = n.task_id
 	WHERE n.read_at IS NULL AND t.deleted_at IS NULL`
 
-// Notifications reads the latest limit notifications, newest first, and
-// how many are unread in all (also those past limit), leaving out a
-// deleted task's.
+// Notifications reads the latest limit unread notifications, newest
+// first, and how many are unread in all (also those past limit), leaving
+// out a deleted task's. A notification marked read is not listed again.
 func (s *Store) Notifications(ctx context.Context, limit int) ([]Notification, int, error) {
 	rows, err := s.pool.Query(ctx, notificationsRead, limit)
 	if err != nil {

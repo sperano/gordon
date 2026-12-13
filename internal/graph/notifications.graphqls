@@ -1,10 +1,11 @@
 # The owner's notifications: one each time a task enters a status that
 # needs the owner, the inbox's waiting-on-you and ready-to-merge
 # sections (store.Notifications). A task's new notification marks its
-# unread ones read, so at most one per task is unread.
+# unread ones read, so at most one per task is unread. Only unread ones
+# are listed: a notification leaves the list once read.
 
 extend type Query {
-  "The latest notifications, newest first (at most 50), and how many are unread in all."
+  "The latest unread notifications, newest first (at most 50), and how many are unread in all."
   notifications: Notifications!
 }
 
@@ -29,7 +30,7 @@ type Notification {
   project: String!
   kind: NotificationKind!
   at: Time!
-  "When the owner read it; null while unread."
+  "When the owner read it; always null, as only unread ones are listed (kept for clients that still ask)."
   readAt: Time
 }
 

@@ -460,7 +460,7 @@ type Notification struct {
 	Project string           `json:"project"`
 	Kind    NotificationKind `json:"kind"`
 	At      time.Time        `json:"at"`
-	// When the owner read it; null while unread.
+	// When the owner read it; always null, as only unread ones are listed (kept for clients that still ask).
 	ReadAt *time.Time `json:"readAt,omitempty"`
 }
 
