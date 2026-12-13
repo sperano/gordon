@@ -1921,8 +1921,9 @@ server do not change.
   project has no ask lane, and shows no box for no mode); `FAN_OUT`,
   which the reply box does not send, is never listed. A
   transcript entry's `key` is what deduplicates it: the entry of a
-  command a mutation stored is keyed `command/task/<vikunjaId>/web-<key>`
-  and its refusal's notice that and `/refused`, by which the page shows
+  command a mutation stored is keyed `command/task/<task key>/web-<key>`,
+  the task key its Vikunja id or, for a task only in Gordon, its Gordon
+  id, and its refusal's notice that and `/refused`, by which the page shows
   each message and command it sent as waiting, recorded or refused. The
   web role's insert policy names the web commands, so `gordon migrate`
   of this version must have run before the web mode stores a `do` (it is
