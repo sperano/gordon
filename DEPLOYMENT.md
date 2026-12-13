@@ -3296,6 +3296,23 @@ failed attempts and that last reason (transcript key
 `policy.vikunja_service_user`; logged `ask without a reply`). The
 reply, when it comes, is recorded as before.
 
+Before that, the task's thread says why the ask waits, as soon as it
+does: each attempt held back (deferred, or failed by a Session missing,
+failed or suspended by its spec) records a notice naming the reason
+(`The ask is held: Session <name> is not ready (phase <phase>, no
+pod). Session message: <status.message>.`, resuming, busy with another
+turn, not reached, locked or read in time, missing, failed, suspended),
+unless the ask's latest hold notice says the same: one notice per
+change of reason, not per retry. The Session's status message is cut to
+`asklane.MaxSessionMessage` runes. Once a held ask reaches its Session,
+a notice says the hold is over, and the ask records no hold notice
+after it. Keys `ask-held/<session>/<value>/<n>` and
+`ask-held/<session>/<value>/delivered`, details `ask-held` and
+`ask-delivered`, author `policy.vikunja_service_user`; a global chat
+records none. A failed read or write of these notices keeps a deferral
+a deferral and is added to its reason; one of the delivered notice fails
+the attempt, retried.
+
 An ask changes no task status and is no task responder: it neither holds
 nor waits for the task's runs, and asks of every task of a project take
 the Session's turns one at a time. The Kubernetes rights it needs are in

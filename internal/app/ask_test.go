@@ -19,7 +19,8 @@ import (
 
 // TestAskWiring: with Kelos, the ask-session executor reads Sessions
 // through the Kelos client, records on the store, waits BusyDelay and
-// dials the runtime client in the Session pod's agent container; without
+// dials the runtime client in the Session pod's agent container, its hold
+// notices authored by Gordon's Vikunja user; without
 // Kelos there is none.
 func TestAskWiring(t *testing.T) {
 	var path, query string
@@ -29,13 +30,14 @@ func TestAskWiring(t *testing.T) {
 	}))
 	defer srv.Close()
 	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{BusyDelay: 9 * time.Second}}
+	cfg.Routing.Policy.VikunjaServiceUser = "gordon-bot"
 	s := &store.Store{}
 	k := &kelos.Client{BaseURL: srv.URL, Namespace: "kelos-agents", HTTP: srv.Client()}
 	ex, ok := executors(cfg, s, k, nil, nil, discardLog(), nil, nil, nil)[action.AskSession].(*asklane.Executor)
 	if !ok {
 		t.Fatal("no ask executor with Kelos")
 	}
-	if ex.Kelos != k || ex.Store != s || ex.BusyDelay != 9*time.Second || ex.Now == nil {
+	if ex.Kelos != k || ex.Store != s || ex.BusyDelay != 9*time.Second || ex.Now == nil || ex.Author != "gordon-bot" {
 		t.Errorf("executor %+v", ex)
 	}
 	if ex.Tokens != nil {

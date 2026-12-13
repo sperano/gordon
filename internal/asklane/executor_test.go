@@ -67,7 +67,7 @@ type harness struct {
 
 func newHarness(s kelos.Session, rt *fakeRuntime) *harness {
 	h := &harness{kelos: &fakeKelos{session: s}, store: &fakeStore{gordonIDs: map[int64]int64{2077: gordonTask}}, rt: rt}
-	h.ex = &Executor{Kelos: h.kelos, Store: h.store, BusyDelay: busyDelay,
+	h.ex = &Executor{Kelos: h.kelos, Store: h.store, BusyDelay: busyDelay, Author: noticeAuthor,
 		Now: func() time.Time { return at }, NewID: func() string { return "resume-1" },
 		Dial: func(ctx context.Context, pod string) (Stream, error) {
 			h.dialed = append(h.dialed, pod)
