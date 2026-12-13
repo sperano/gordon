@@ -1,7 +1,7 @@
 // The task page's go or no-go: a decision reads the page's surroundings
 // again, and the banner or panel goes once the proposals are decided; a
 // refusal its command's outcome reports stays on the page.
-import { act, fireEvent, render, screen } from '@testing-library/svelte';
+import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CommandsApi, Outcome } from './commands';
 import type { AgentSubtasks, Decision, OwnProposal } from './subtasks';
@@ -80,8 +80,8 @@ describe('TaskPage go or no-go', () => {
 		const archived = { ...t, task: { ...t.task, archived: true } };
 		setup(archived, archived);
 		await wait();
-		expect(screen.getByRole('region', { name: 'Agent subtasks' })).toBeTruthy();
-		expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+		const panel = screen.getByRole('region', { name: 'Agent subtasks' });
+		expect(within(panel).queryAllByRole('button')).toEqual([]);
 	});
 
 	it("hides a parent's panel once no proposal waits", async () => {
