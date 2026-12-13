@@ -9,10 +9,13 @@ import (
 
 // Choices are the trusted dispatch configuration's cores and memory
 // choices (core_labels, memory_labels): what a task's cores and memory
-// may name, and what each means.
+// may name, and what each means; and the names of the defaults among
+// them (default_cores, default_memory), "" for none.
 type Choices struct {
-	Cores  map[string]int
-	Memory map[string]string
+	Cores         map[string]int
+	Memory        map[string]string
+	DefaultCores  string
+	DefaultMemory string
 }
 
 // coreChoices are the configured cores choices, fewest cores first, then
@@ -20,7 +23,7 @@ type Choices struct {
 func (c Choices) coreChoices() []CoreChoice {
 	out := make([]CoreChoice, 0, len(c.Cores))
 	for name, cores := range c.Cores {
-		out = append(out, CoreChoice{Name: name, Cores: cores})
+		out = append(out, CoreChoice{Name: name, Cores: cores, Default: name == c.DefaultCores})
 	}
 	slices.SortFunc(out, func(a, b CoreChoice) int {
 		return cmp.Or(cmp.Compare(a.Cores, b.Cores), cmp.Compare(a.Name, b.Name))
@@ -35,7 +38,7 @@ func (c Choices) coreChoices() []CoreChoice {
 func (c Choices) memoryChoices() []MemoryChoice {
 	out := make([]MemoryChoice, 0, len(c.Memory))
 	for name, memory := range c.Memory {
-		out = append(out, MemoryChoice{Name: name, Memory: memory})
+		out = append(out, MemoryChoice{Name: name, Memory: memory, Default: name == c.DefaultMemory})
 	}
 	slices.SortFunc(out, func(a, b MemoryChoice) int {
 		return cmp.Or(compareMemory(a.Memory, b.Memory), cmp.Compare(a.Name, b.Name))

@@ -280,6 +280,8 @@ type CoreChoice struct {
 	Name string `json:"name"`
 	// The whole CPU cores its runs request.
 	Cores int `json:"cores"`
+	// Whether it is the default (default_cores): the one a task's runs take without a choice of their own.
+	Default bool `json:"default"`
 }
 
 // A stored createTask: the task appears in the project once the worker created it.
@@ -339,6 +341,8 @@ type MemoryChoice struct {
 	Name string `json:"name"`
 	// The memory limit of its runs, a Kubernetes quantity (8Gi).
 	Memory string `json:"memory"`
+	// Whether it is the default (default_memory): the one a task's runs take without a choice of their own.
+	Default bool `json:"default"`
 }
 
 // A token just minted: secret is shown this once.
@@ -410,9 +414,9 @@ type NewTaskFields struct {
 	// ASK, DO or PLAN: the other modes run only on a task their owner created in Vikunja.
 	Mode   *TaskMode `json:"mode,omitempty"`
 	Effort *string   `json:"effort,omitempty"`
-	// The name of a configured cores choice; null leaves the task's labels to select.
+	// The name of a configured cores choice; null leaves the task's labels, else the default choice, to select.
 	Cores *string `json:"cores,omitempty"`
-	// The name of a configured memory limit choice; null leaves the task's labels to select.
+	// The name of a configured memory limit choice; null leaves the task's labels, else the default choice, to select.
 	Memory      *string `json:"memory,omitempty"`
 	Local       *bool   `json:"local,omitempty"`
 	ManualSteps *bool   `json:"manualSteps,omitempty"`

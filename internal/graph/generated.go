@@ -222,8 +222,9 @@ type ComplexityRoot struct {
 	}
 
 	CoreChoice struct {
-		Cores func(childComplexity int) int
-		Name  func(childComplexity int) int
+		Cores   func(childComplexity int) int
+		Default func(childComplexity int) int
+		Name    func(childComplexity int) int
 	}
 
 	CreateTaskReceipt struct {
@@ -262,8 +263,9 @@ type ComplexityRoot struct {
 	}
 
 	MemoryChoice struct {
-		Memory func(childComplexity int) int
-		Name   func(childComplexity int) int
+		Default func(childComplexity int) int
+		Memory  func(childComplexity int) int
+		Name    func(childComplexity int) int
 	}
 
 	MintedApiToken struct {
@@ -1525,6 +1527,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.CoreChoice.Cores(childComplexity), true
+	case "CoreChoice.default":
+		if e.ComplexityRoot.CoreChoice.Default == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CoreChoice.Default(childComplexity), true
 	case "CoreChoice.name":
 		if e.ComplexityRoot.CoreChoice.Name == nil {
 			break
@@ -1657,6 +1665,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.LimitWindow.Type(childComplexity), true
 
+	case "MemoryChoice.default":
+		if e.ComplexityRoot.MemoryChoice.Default == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MemoryChoice.Default(childComplexity), true
 	case "MemoryChoice.memory":
 		if e.ComplexityRoot.MemoryChoice.Memory == nil {
 			break
@@ -4380,6 +4394,8 @@ func (ec *executionContext) childFields_CoreChoice(ctx context.Context, field gr
 		return ec.fieldContext_CoreChoice_name(ctx, field)
 	case "cores":
 		return ec.fieldContext_CoreChoice_cores(ctx, field)
+	case "default":
+		return ec.fieldContext_CoreChoice_default(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type CoreChoice", field.Name)
 }
@@ -4460,6 +4476,8 @@ func (ec *executionContext) childFields_MemoryChoice(ctx context.Context, field 
 		return ec.fieldContext_MemoryChoice_name(ctx, field)
 	case "memory":
 		return ec.fieldContext_MemoryChoice_memory(ctx, field)
+	case "default":
+		return ec.fieldContext_MemoryChoice_default(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type MemoryChoice", field.Name)
 }
@@ -9359,6 +9377,29 @@ func (ec *executionContext) fieldContext_CoreChoice_cores(_ context.Context, fie
 	return graphql.NewScalarFieldContext("CoreChoice", field, false, false, "Int")
 }
 
+func (ec *executionContext) _CoreChoice_default(ctx context.Context, field graphql.CollectedField, obj *CoreChoice) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CoreChoice_default(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Default, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CoreChoice_default(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CoreChoice", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _CreateTaskReceipt_project(ctx context.Context, field graphql.CollectedField, obj *CreateTaskReceipt) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -9899,6 +9940,29 @@ func (ec *executionContext) _MemoryChoice_memory(ctx context.Context, field grap
 }
 func (ec *executionContext) fieldContext_MemoryChoice_memory(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("MemoryChoice", field, false, false, "String")
+}
+
+func (ec *executionContext) _MemoryChoice_default(ctx context.Context, field graphql.CollectedField, obj *MemoryChoice) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MemoryChoice_default(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Default, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MemoryChoice_default(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MemoryChoice", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _MintedApiToken_token(ctx context.Context, field graphql.CollectedField, obj *MintedAPIToken) (ret graphql.Marshaler) {
@@ -21600,6 +21664,11 @@ func (ec *executionContext) _CoreChoice(ctx context.Context, sel ast.SelectionSe
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "default":
+			out.Values[i] = ec._CoreChoice_default(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -21876,6 +21945,11 @@ func (ec *executionContext) _MemoryChoice(ctx context.Context, sel ast.Selection
 			}
 		case "memory":
 			out.Values[i] = ec._MemoryChoice_memory(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "default":
+			out.Values[i] = ec._MemoryChoice_default(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

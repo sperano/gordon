@@ -1,11 +1,13 @@
 <script lang="ts">
 	// The command row's cores and memory selects: each lists the choices
-	// the task is not set to, "default" (its labels decide) among them,
+	// the task is not set to, "default" (with the configured default's
+	// value) among them,
 	// and sends the task's whole choice with the picked one changed. Each
 	// select shows its prompt: the header shows the task's choices. A
 	// change applies from the task's next run, which the row says while
 	// one is live.
-	import { DEFAULT_CHOICE, type ResourceChoice } from './commands';
+	import type { ResourceChoice } from './commands';
+	import { coresValue, noCoresLabel, noMemoryLabel } from './resources';
 	import type { CoreChoice, MemoryChoice } from './thread';
 
 	interface Props {
@@ -23,12 +25,12 @@
 	let { cores, memory, current, live, disabled, onchoose }: Props = $props();
 
 	const coreOptions = $derived(
-		[{ value: '', label: DEFAULT_CHOICE }, ...cores.map((c) => ({ value: c.name, label: `${c.name} (${c.cores} cores)` }))].filter(
+		[{ value: '', label: noCoresLabel(cores) }, ...cores.map((c) => ({ value: c.name, label: `${c.name} (${coresValue(c)})` }))].filter(
 			(o) => o.value !== current.cores
 		)
 	);
 	const memoryOptions = $derived(
-		[{ value: '', label: DEFAULT_CHOICE }, ...memory.map((m) => ({ value: m.name, label: `${m.name} (${m.memory})` }))].filter(
+		[{ value: '', label: noMemoryLabel(memory) }, ...memory.map((m) => ({ value: m.name, label: `${m.name} (${m.memory})` }))].filter(
 			(o) => o.value !== current.memory
 		)
 	);

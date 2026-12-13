@@ -51,6 +51,9 @@ func (c Config) Validate() error {
 			return fmt.Errorf("dispatch config: core label %q has %d cores, want a positive number", label, cores)
 		}
 	}
+	if err := c.validateDefaultChoices(); err != nil {
+		return err
+	}
 	for _, check := range []func() error{c.validateFamilies, c.validateWorkspaces, c.validateVariants,
 		c.validateProfiles, c.validateLimits} {
 		if err := check(); err != nil {

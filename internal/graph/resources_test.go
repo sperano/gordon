@@ -1,6 +1,7 @@
 package graph_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/graph"
@@ -73,3 +74,22 @@ func TestTaskChoices(t *testing.T) {
 			`{"task":`+want+`}`)
 	}
 }
+
+// TestChoicesMarkTheDefaults: the configured default_cores and
+// default_memory choices answer default true, every other false, both on
+// newTaskOptions and on a task.
+func TestChoicesMarkTheDefaults(t *testing.T) {
+	r := &graph.Resolver{Store: settingsStore(), Routing: testRouting(), Choices: graph.Choices{
+		Cores: map[string]int{"cores:2": 2, "cores:8": 8}, Memory: map[string]string{"memory:4": "4Gi", "memory:16": "16Gi"},
+		DefaultCores: "cores:2", DefaultMemory: "memory:16"}}
+	wantData(t, runResolver(t, r, `{ newTaskOptions { cores { name default } memory { name default } } }`),
+		`{"newTaskOptions":[`+markedDefaults+`,`+markedDefaults+`]}`)
+	r.Store = &graphtest.Store{Views: []store.TaskView{view(1, store.StatusBacklog, 0)}}
+	wantData(t, runResolver(t, r, `{ task(id: 1) { coreChoices { name default } memoryChoices { name default } } }`),
+		strings.NewReplacer(`"cores":`, `"coreChoices":`, `"memory":`, `"memoryChoices":`).Replace(`{"task":`+markedDefaults+`}`))
+}
+
+// markedDefaults are TestChoicesMarkTheDefaults' choices, the defaults
+// marked.
+const markedDefaults = `{"cores":[{"name":"cores:2","default":true},{"name":"cores:8","default":false}],
+	"memory":[{"name":"memory:4","default":false},{"name":"memory:16","default":true}]}`

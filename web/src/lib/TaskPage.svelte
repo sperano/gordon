@@ -552,6 +552,8 @@
 				relations={page.side.relations}
 				pullRequests={page.side.pullRequests}
 				builds={page.side.builds}
+				coreChoices={page.side.coreChoices}
+				memoryChoices={page.side.memoryChoices}
 				{snooze}
 				onsnooze={written}
 				{priority}

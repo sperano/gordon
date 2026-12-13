@@ -40,6 +40,11 @@ func TestValidateRefusals(t *testing.T) {
 			`arch label "amd64" has an empty architecture`},
 		"padded arch": {func(c *dispatch.Config) { c.ArchLabels = map[string]string{"amd64": "amd64 "} },
 			`arch label "amd64" has architecture "amd64 " with leading or trailing whitespace`},
+		"default cores not a choice": {func(c *dispatch.Config) {
+			c.CoreLabels, c.DefaultCores = map[string]int{"cores:2": 2}, "cores:4"
+		}, `default_cores "cores:4" is not a core_labels choice`},
+		"default memory without choices": {func(c *dispatch.Config) { c.DefaultMemory = "memory:8" },
+			`default_memory "memory:8" is not a memory_labels choice`},
 		"empty memory label": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{" ": "8Gi"} },
 			"memory_labels contains an empty label"},
 		"padded memory label": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{" ram:8 ": "8Gi"} },

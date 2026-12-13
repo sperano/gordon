@@ -23,9 +23,21 @@ func (b Builder) applyCoreLabel(in Input, pod *kelos.PodOverrides) (*kelos.PodOv
 }
 
 // selectedCores are the cores the run's task row chooses, else the
-// ones its labels select; a row naming a choice core_labels no longer
-// lists refuses the Task rather than falling back on the labels.
+// ones its labels select, else default_cores' for a run of a task; a row
+// naming a choice core_labels no longer lists refuses the Task rather
+// than falling back on the labels.
 func (b Builder) selectedCores(in Input) (int, bool, error) {
+	cores, ok, err := b.chosenCores(in)
+	if err != nil || ok {
+		return cores, ok, err
+	}
+	cores, ok = b.defaultCores(in)
+	return cores, ok, nil
+}
+
+// chosenCores are the cores the run's task row chooses, else the ones
+// its labels select.
+func (b Builder) chosenCores(in Input) (int, bool, error) {
 	if name := sourceResources(in).Cores; name != "" {
 		cores, ok := b.Config.CoreLabels[name]
 		if !ok {

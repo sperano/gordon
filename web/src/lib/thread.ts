@@ -26,8 +26,8 @@ export const ATTACHMENT_FIELDS = 'id vikunjaId uploadId fileName contentType siz
 const SIDE_FIELDS = `${SUMMARY}
     messageModes
     agents
-    coreChoices { name cores }
-    memoryChoices { name memory }
+    coreChoices { name cores default }
+    memoryChoices { name memory default }
     moveProjects
     description
     descriptionFormat
@@ -108,7 +108,7 @@ export interface TaskSummary {
 	mode: TaskMode;
 	agent: string | null;
 	effort: string | null;
-	/** The task's cores and memory choices, by name; null for none (its labels decide): read by the task page only. */
+	/** The task's cores and memory choices, by name; null for none (its labels', else the configured default): read by the task page only. */
 	cores?: string | null;
 	memory?: string | null;
 	local: boolean;
@@ -220,12 +220,16 @@ export interface Attachment {
 export interface CoreChoice {
 	name: string;
 	cores: number;
+	/** Whether it is the configured default: the one a task's runs take without a choice. */
+	default: boolean;
 }
 
 /** A memory limit choice a task may name: its name and the limit, a Kubernetes quantity (8Gi). */
 export interface MemoryChoice {
 	name: string;
 	memory: string;
+	/** Whether it is the configured default: the one a task's runs take without a choice. */
+	default: boolean;
 }
 
 export interface Thread {

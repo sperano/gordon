@@ -93,7 +93,7 @@ export interface CommandsApi {
 	command: (command: RowCommand, id: string, key: string) => Promise<Receipt>;
 	/** Makes agent the task's agent, the model its next runs take. */
 	setAgent: (id: string, key: string, agent: string) => Promise<Receipt>;
-	/** Sets the task's cores and memory choices ('' for none: its labels decide), from its next run. */
+	/** Sets the task's cores and memory choices ('' for none: its labels', else the configured default), from its next run. */
 	setResources: (id: string, key: string, choice: ResourceChoice) => Promise<Receipt>;
 	/** Moves the task to the routed project project. */
 	moveTask: (id: string, key: string, project: string) => Promise<Receipt>;
@@ -323,7 +323,7 @@ export function agentTargets(status: TaskStatus, archived: boolean, agents: stri
 /** The outbox slot of a cores or memory change. */
 export const RESOURCES_SLOT = 'setResources';
 
-/** A task's cores and memory choices, by name; '' for none, when its runs take their labels'. */
+/** A task's cores and memory choices, by name; '' for none, when its runs take their labels', else the configured default. */
 export interface ResourceChoice {
 	cores: string;
 	memory: string;
@@ -339,7 +339,7 @@ export interface ResourceOptions {
 	live: boolean;
 }
 
-/** How the header and the selects name no choice. */
+/** How the outbox line names no choice. */
 export const DEFAULT_CHOICE = 'default';
 
 /** The outbox line of a resources change. */

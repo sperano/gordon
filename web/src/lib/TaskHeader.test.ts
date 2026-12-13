@@ -56,6 +56,24 @@ describe('TaskHeader', () => {
 		]);
 	});
 
+	it('shows the configured default\'s value for a task without a choice', () => {
+		const t = thread();
+		const { container } = render(TaskHeader, {
+			task: { ...t.task, cores: null, memory: null },
+			relations: t.relations,
+			pullRequests: [],
+			coreChoices: [
+				{ name: 'cores-1', cores: 1, default: true },
+				{ name: 'cores-8', cores: 8, default: false }
+			],
+			memoryChoices: [{ name: 'memory-16', memory: '16Gi', default: true }]
+		});
+		expect([...container.querySelectorAll('.fields > *')].map((c) => c.textContent).slice(3, 5)).toEqual([
+			'cores default (1 core)',
+			'memory default (16Gi)'
+		]);
+	});
+
 	it('leaves the project out because the shell masthead shows it', () => {
 		const t = thread();
 		render(TaskHeader, { task: { ...t.task, project: 'my proj' }, relations: t.relations, pullRequests: [] });

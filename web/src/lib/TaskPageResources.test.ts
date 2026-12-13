@@ -13,12 +13,13 @@ const receipt = (command: string): Receipt => ({ task: '1', command, duplicate: 
 
 const CHOICES = {
 	coreChoices: [
-		{ name: 'cores-2', cores: 2 },
-		{ name: 'cores-8', cores: 8 }
+		{ name: 'cores-1', cores: 1, default: false },
+		{ name: 'cores-2', cores: 2, default: false },
+		{ name: 'cores-8', cores: 8, default: true }
 	],
 	memoryChoices: [
-		{ name: '8Gi', memory: '8Gi' },
-		{ name: '16Gi', memory: '16Gi' }
+		{ name: '8Gi', memory: '8Gi', default: false },
+		{ name: '16Gi', memory: '16Gi', default: false }
 	]
 };
 
@@ -71,12 +72,18 @@ const select = (name: string) => screen.getByRole('combobox', { name }) as HTMLS
 describe('TaskPage cores and memory', () => {
 	afterEach(cleanup);
 
-	it('offers every choice but the task\'s own, default among them', async () => {
+	it('offers every choice but the task\'s own, default among them with its value', async () => {
 		setup(chosen('WAITING_ON_YOU'));
 		await settle();
-		expect(options('Change cores')).toEqual(['Cores…', 'default', 'cores-8 (8 cores)']);
+		expect(options('Change cores')).toEqual(['Cores…', 'default (8 cores)', 'cores-1 (1 core)', 'cores-8 (8 cores)']);
 		expect(options('Change memory')).toEqual(['Memory…', '8Gi (8Gi)', '16Gi (16Gi)']);
 		expect(screen.queryByText(/apply from the next run/)).toBeNull();
+	});
+
+	it('names no choice plain default without a configured default', async () => {
+		setup(thread({ ...CHOICES, task: { ...thread().task, status: 'BACKLOG', cores: null, memory: '16Gi' } }));
+		await settle();
+		expect(options('Change memory')).toEqual(['Memory…', 'default', '8Gi (8Gi)']);
 	});
 
 	it('sends the whole choice with the one picked changed, waits, then shows it done', async () => {

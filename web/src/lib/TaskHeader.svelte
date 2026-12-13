@@ -3,7 +3,6 @@
 	// the image builds their merges started (each linked on the builds
 	// page), who has the ball, and the tasks related to it
 	// (RelationEditor). The shell masthead identifies and links the project.
-	import { DEFAULT_CHOICE } from './commands';
 	import type { TaskBuild } from './builds';
 	import { buildHref, finishedLabel, stateTone } from './buildsview';
 	import { modeLabel } from './inbox';
@@ -14,9 +13,12 @@
 	import { snoozable, snoozeLabel, type SnoozeApi, type SnoozeState } from './snooze';
 	import StatusBadge from './StatusBadge.svelte';
 	import OriginChip from './OriginChip.svelte';
+	import { noCoresLabel, noMemoryLabel } from './resources';
 	import {
 		ballOf,
 		threadHref,
+		type CoreChoice,
+		type MemoryChoice,
 		type PullRequest,
 		type Relations,
 		type TaskSummary
@@ -27,6 +29,8 @@
 		relations,
 		pullRequests,
 		builds = [],
+		coreChoices = [],
+		memoryChoices = [],
 		edits,
 		snooze,
 		onsnooze = () => {},
@@ -38,6 +42,9 @@
 		pullRequests: PullRequest[];
 		/** The image builds the merges of its pull requests started. */
 		builds?: TaskBuild[];
+		/** The configured cores and memory choices: a task without one shows the default's value. */
+		coreChoices?: CoreChoice[];
+		memoryChoices?: MemoryChoice[];
 		edits?: RelationEdits;
 		/** Snoozes the task; without it the snooze is only shown. */
 		snooze?: SnoozeApi;
@@ -68,8 +75,8 @@
 		{#if task.priority}<span class={priorityChip(task.priority)} title="Priority">priority {priorityLabel(task.priority)}</span>{/if}
 		<span class="chip">{task.agent ?? 'default agent'}</span>
 		{#if task.effort}<span class="chip">effort {task.effort}</span>{/if}
-		<span class="chip" title="The cores its runs request; default: its labels decide">cores {task.cores || DEFAULT_CHOICE}</span>
-		<span class="chip" title="The memory limit of its runs; default: its labels decide">memory {task.memory || DEFAULT_CHOICE}</span>
+		<span class="chip" title="The cores its runs request">cores {task.cores || noCoresLabel(coreChoices)}</span>
+		<span class="chip" title="The memory limit of its runs">memory {task.memory || noMemoryLabel(memoryChoices)}</span>
 		{#if task.local}<span class="chip warning">local</span>{/if}
 		{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}
 		<OriginChip origin={task.origin} />
