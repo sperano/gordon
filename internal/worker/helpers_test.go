@@ -3,6 +3,7 @@ package worker
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -108,12 +109,34 @@ func (f *fakeBranches) BranchSince(_ context.Context, repo, branch, base string)
 	return f.head.SHA, f.head.Files, f.head.Truncated, nil
 }
 
+// fakeChanges serves a push's net change: changes' files, or an error
+// carrying its Unknown text; nil fails as unavailable.
+type fakeChanges struct {
+	mu      sync.Mutex
+	changes *route.PushChanges
+	reads   []string
+}
+
+func (f *fakeChanges) NetChanges(_ context.Context, repo, base, head string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reads = append(f.reads, repo+":"+base+"..."+head)
+	switch {
+	case f.changes == nil:
+		return nil, &upstream.Error{Provider: upstream.ProviderGitHub, Class: upstream.Unavailable, Status: 503}
+	case f.changes.Unknown != "":
+		return nil, errors.New(f.changes.Unknown)
+	}
+	return f.changes.Files, nil
+}
+
 type env struct {
 	store    *store.Store
 	dbURL    string
 	tasks    *fakeTasks
 	prs      *fakePRs
 	branches *fakeBranches
+	changes  *fakeChanges
 	proc     *Processor
 	logs     *bytes.Buffer
 	metric   *metrics.Metrics
@@ -126,16 +149,17 @@ func newEnv(t *testing.T) *env {
 	m := metrics.New()
 	tasks, prs := &fakeTasks{tasks: map[int64]event.Task{}, comments: map[int64][]event.TaskComment{}}, &fakePRs{prs: map[string]event.PullRequest{},
 		history: map[string]route.PRHistory{}}
-	branches := &fakeBranches{}
+	branches, changes := &fakeBranches{}, &fakeChanges{}
 	cfg := profile.Defaults()
 	proc := &Processor{
 		Store: s, Router: route.Router{Config: cfg},
-		State: StateReader{Config: cfg, Tasks: tasks, Thread: tasks, PRs: prs, History: prs, Branches: branches, Linked: s, Refs: s},
+		State: StateReader{Config: cfg, Tasks: tasks, Thread: tasks, PRs: prs, History: prs, Branches: branches, Linked: s, Refs: s,
+			Changes: changes},
 		Owner: "test-worker", Concurrency: testConcurrency, LeaseTTL: testTTL, MaxAttempts: testMaxAttempts,
 		Backoff: testBackoff, Projects: &Limiter{}, DeferDelay: time.Second,
 		Metrics: m, Log: logging.New(logs, slog.LevelDebug),
 	}
-	return &env{store: s, dbURL: dbURL, tasks: tasks, prs: prs, branches: branches, proc: proc, logs: logs, metric: m}
+	return &env{store: s, dbURL: dbURL, tasks: tasks, prs: prs, branches: branches, changes: changes, proc: proc, logs: logs, metric: m}
 }
 
 // storedDelivery is a stored delivery of body as the receiver would keep it.

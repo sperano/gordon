@@ -1,0 +1,102 @@
+{
+  "description": "A signed image-build request queues a manual build of the ref it names.",
+  "delivery": {
+    "source": "image-build",
+    "body": {
+      "id": "20261213-120000-ab12",
+      "image": "lucarne",
+      "environment": "hollingsworth",
+      "ref": "main",
+      "requestedBy": "eric"
+    }
+  },
+  "state": {},
+  "ledger": {},
+  "image_catalog": {
+    "devbox": {
+      "repository": "sperano/hollingsworth",
+      "environment": "hollingsworth",
+      "branches": [
+        "main"
+      ],
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "onPush": {
+        "branches": [
+          "main"
+        ],
+        "filePatterns": {
+          "include": [
+            "docker/devbox/**"
+          ]
+        }
+      }
+    },
+    "kelos-tools": {
+      "repository": "sperano/hollingsworth",
+      "environment": "hollingsworth",
+      "branches": [
+        "main"
+      ],
+      "platforms": [
+        "linux/amd64"
+      ],
+      "onPush": {
+        "branches": [
+          "main"
+        ],
+        "filePatterns": {
+          "include": [
+            "docker/kelos-tools/**"
+          ]
+        }
+      }
+    },
+    "vigie": {
+      "repository": "sperano/vigie",
+      "environment": "hollingsworth",
+      "branches": [
+        "main"
+      ],
+      "platforms": [
+        "linux/arm64"
+      ],
+      "onPush": {
+        "branches": [
+          "main"
+        ],
+        "coalesce": true
+      }
+    },
+    "lucarne": {
+      "repository": "sperano/lucarne",
+      "environment": "hollingsworth",
+      "branches": [
+        "main"
+      ],
+      "platforms": [
+        "linux/arm64"
+      ]
+    }
+  },
+  "expect": {
+    "outcome": "act",
+    "families": [
+      {
+        "family": "image-build-manual",
+        "outcome": "act",
+        "actions": [
+          {
+            "key": "queue-image-build:image-build/lucarne/hollingsworth:20261213-120000-ab12",
+            "kind": "queue-image-build",
+            "target": "image-build/lucarne/hollingsworth",
+            "value": "20261213-120000-ab12",
+            "detail": "{\"id\":\"20261213-120000-ab12\",\"image\":\"lucarne\",\"environment\":\"hollingsworth\",\"kind\":\"manual\",\"ref\":\"main\",\"requested_by\":\"eric\",\"source\":\"api\"}"
+          }
+        ]
+      }
+    ]
+  }
+}

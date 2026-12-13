@@ -51,7 +51,7 @@ func replayFixture(t *testing.T, f replay.Fixture) {
 	r := f.Router()
 	e := newEnv(t)
 	e.proc.Router = r
-	e.proc.State.Config = r.Config
+	e.proc.State.Config, e.proc.State.Builds = r.Config, r.Builds
 	// A start reads its project's default agent: the fixtures configure
 	// none, as the empty project_settings table holds none.
 	e.proc.State.Defaults = e.store
@@ -76,6 +76,7 @@ func replayFixture(t *testing.T, f replay.Fixture) {
 	serveReadiness(e, f.State.Readiness)
 	serveLinkedTask(e, f.State.PRTask)
 	e.branches.head = f.State.PushHead
+	e.changes.changes = f.State.PushChanges
 	seedLedger(t, e, f.Ledger, fixtureProject(r, f))
 	if !deliver(t, e, f, r.Keys) {
 		return

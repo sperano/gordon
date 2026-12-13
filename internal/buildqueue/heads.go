@@ -2,8 +2,6 @@ package buildqueue
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 
 	"github.com/sperano/gordon/internal/store"
@@ -107,22 +105,4 @@ func activeHead(ctx context.Context, tx Tx, k key, branch, sha string) (store.Im
 		return *pending, true, nil
 	}
 	return store.ImageBuild{}, false, nil
-}
-
-// headIDSHALength is how much of the SHA a branch-head request id keeps;
-// headIDKeyLength how many hex digits of the key's hash follow it.
-const (
-	headIDSHALength = 12
-	headIDKeyLength = 6
-)
-
-// HeadRequestID is the id of the branch-head request prefix (push,
-// reconcile) makes for sha on the key (image, environment):
-// "<prefix>-<first 12 of sha>-<first 6 hex of SHA-256(image NUL
-// environment)>". One push can build several images, and ids are global,
-// so the key's hash keeps them apart; a redelivery of the same push gets
-// the same id, which Submit answers with the row it already made.
-func HeadRequestID(prefix, image, environment, sha string) string {
-	sum := sha256.Sum256([]byte(image + "\x00" + environment))
-	return prefix + "-" + sha[:min(len(sha), headIDSHALength)] + "-" + hex.EncodeToString(sum[:])[:headIDKeyLength]
 }

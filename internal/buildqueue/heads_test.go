@@ -130,17 +130,3 @@ func TestLastBuilt(t *testing.T) {
 		}
 	})
 }
-
-func TestHeadRequestID(t *testing.T) {
-	// The suffix is the first 6 hex digits of SHA-256("app\x00prod"),
-	// e61b11..., and of SHA-256("app\x00lab"), 708c91...
-	if got := buildqueue.HeadRequestID("push", "app", "prod", shaA); got != "push-aaaaaaaaaaaa-e61b11" {
-		t.Fatalf("HeadRequestID = %q, want push-aaaaaaaaaaaa-e61b11", got)
-	}
-	if got := buildqueue.HeadRequestID("reconcile", "app", "lab", shaB); got != "reconcile-bbbbbbbbbbbb-708c91" {
-		t.Fatalf("HeadRequestID = %q, want reconcile-bbbbbbbbbbbb-708c91", got)
-	}
-	if got := buildqueue.HeadRequestID("reconcile", "a-long-image-name-20", "env", shaA); !store.ValidBuildID(got) {
-		t.Fatalf("HeadRequestID = %q is not a valid request id", got)
-	}
-}

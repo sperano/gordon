@@ -127,6 +127,12 @@ const (
 	// AlertTriage is the triage run of a batch of alert causes, the run
 	// of the batch's Gordon task, read-only in the triage mode.
 	AlertTriage Family = "alert-triage"
+	// ImageBuildPush queues a branch-head build of each catalogued image
+	// a push to one of its onPush branches builds; ImageBuildManual the
+	// manual build a signed image-build request asks for: model-free
+	// writes to the image build queue (fonderie's intake).
+	ImageBuildPush   Family = "image-build-push"
+	ImageBuildManual Family = "image-build-manual"
 )
 
 // WakeFamilies are the wake runs' families.
@@ -140,6 +146,7 @@ var Families = []Family{
 	PRConflict, LimitRestart, PRReadiness, VikunjaQueued,
 	VikunjaBlockerWait, PushTask, PushTaskCatchUp, TaskCommand, PostMergeSteps,
 	VikunjaSubtasks, TaskWake, TaskWakeDiscuss, AlertIntake, AlertTriage,
+	ImageBuildPush, ImageBuildManual,
 }
 
 // AgentFamilies are the families whose runs work on a Vikunja task as its

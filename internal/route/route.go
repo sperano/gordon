@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/sperano/gordon/internal/auth"
+	"github.com/sperano/gordon/internal/buildrequest"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/run"
@@ -26,7 +27,6 @@ const (
 	ReasonNotOwner         = "not-owner"
 	ReasonNotRouted        = "family-not-routed"
 	ReasonRetired          = "family-retired"
-	ReasonKelosOwned       = "kelos-owned"
 	ReasonMalformed        = "malformed"
 	ReasonUnsupported      = "unsupported-event"
 	// ReasonNameTooLong refuses a run whose Task name exceeds
@@ -41,6 +41,9 @@ type Router struct {
 	// Choices are the cores and memory choices a create-task or
 	// set-resources may name.
 	Choices ResourceChoices
+	// Builds is the image catalogue a push and a signed image-build
+	// request are routed against; nil while image builds are off.
+	Builds buildrequest.Catalog
 }
 
 // Decide authenticates, parses and routes one delivery.
@@ -59,7 +62,7 @@ func (r Router) DecideAuthenticated(d event.Delivery, st State, led Ledger) Deci
 	case event.SourceWikiComment:
 		return Decision{Outcome: Ignore, Reason: ReasonRetired}
 	case event.SourceImageBuild:
-		return Decision{Outcome: Ignore, Reason: ReasonKelosOwned}
+		return r.manualBuild(d)
 	}
 	ev, err := parse(d)
 	if err != nil {
@@ -87,7 +90,7 @@ func (r Router) route(ev event.Event, st State, led Ledger) Decision {
 	case event.GitHubCheckRun:
 		return r.checkRun(ev, st, led)
 	case event.GitHubPush:
-		return r.push(ev)
+		return r.push(ev, st)
 	case event.CommandTask:
 		return r.command(ev, st, led)
 	case event.CommandProject:

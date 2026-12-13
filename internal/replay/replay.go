@@ -24,6 +24,7 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/auth"
+	"github.com/sperano/gordon/internal/buildcatalog"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
@@ -53,7 +54,13 @@ type Fixture struct {
 	// PushTasks, when set, are the push-trigger rules the fixture runs
 	// with: the defaults have none.
 	PushTasks []profile.PushTask `json:"push_tasks,omitempty"`
-	Expect    route.Decision     `json:"expect"`
+	// ImageCatalog, when set, is the image catalogue the fixture runs
+	// with (buildcatalog's JSON): the defaults have none, image builds
+	// off.
+	ImageCatalog json.RawMessage `json:"image_catalog,omitempty"`
+	Expect       route.Decision  `json:"expect"`
+	// catalog is ImageCatalog loaded.
+	catalog *buildcatalog.Catalog
 }
 
 // Delivery is the fixture's raw delivery.
@@ -199,13 +206,19 @@ func Load(dir string) ([]Fixture, error) {
 			return nil, fmt.Errorf("%s: trailing data after the fixture", p)
 		}
 		f.Name = filepath.Base(p)
+		if f.ImageCatalog != nil {
+			if f.catalog, err = buildcatalog.Load(f.ImageCatalog); err != nil {
+				return nil, fmt.Errorf("%s: %w", p, err)
+			}
+		}
 		out = append(out, f)
 	}
 	return out, nil
 }
 
 // Router is the router fixtures run against: the routing defaults (with
-// the fixture's push-trigger rules) and the fixture key for every source.
+// the fixture's push-trigger rules and image catalogue) and the fixture
+// key for every source.
 func (f Fixture) Router() route.Router {
 	keys := auth.Keys{}
 	for _, s := range []event.Source{event.SourceGitHub, event.SourceWikiComment, event.SourceImageBuild} {
@@ -213,7 +226,11 @@ func (f Fixture) Router() route.Router {
 	}
 	cfg := profile.Defaults()
 	cfg.PushTasks = f.PushTasks
-	return route.Router{Config: cfg, Keys: keys}
+	r := route.Router{Config: cfg, Keys: keys}
+	if f.catalog != nil {
+		r.Builds = f.catalog
+	}
+	return r
 }
 
 // Build turns the fixture's delivery into the bytes a receiver gets,

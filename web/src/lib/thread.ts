@@ -2,6 +2,7 @@
 // relations, pull requests, runs, siblings, stored run streams and its
 // whole transcript) and the stored events of a finished run, page by page.
 import { graphql, type Fetch } from './api';
+import { isAskHoldNotice } from './askhold';
 import type { MessageMode } from './commands';
 import type { DescriptionFormat } from './description';
 import type { TaskMode, TaskOrigin } from './inbox';
@@ -440,6 +441,18 @@ export const HISTORY_ONLY_KINDS: ReadonlySet<string> = new Set(['run_event', 'co
 export const START_NOTICE = 'start';
 
 /**
+ * The detail of Gordon's refusal of a command on a task assigned to no
+ * agent (internal/transcript.refusal). Its body names the command; the
+ * thread leaves out only the refusal of a start (START_REFUSAL_BODY),
+ * which says nothing the owner acts on there, and keeps a refused `do` or
+ * `plan` message's, the only answer that message gets.
+ */
+export const NO_AGENT_ASSIGNEE_REFUSAL = 'refused no-agent-assignee';
+
+/** The start of the body of Gordon's refusal of a start command. */
+export const START_REFUSAL_BODY = 'start was refused:';
+
+/**
  * The message kinds the thread leaves out when their body is blank: a
  * GitHub review with no text (an approval, the review GitHub wraps around
  * an inline reply) is a header with nothing to read.
@@ -448,8 +461,10 @@ export const BLANK_HIDDEN_KINDS: ReadonlySet<string> = new Set(['owner_message',
 
 /**
  * Whether the thread leaves an entry out: HISTORY_ONLY_KINDS, blank
- * BLANK_HIDDEN_KINDS messages, and every start notice of Gordon's: the
- * run's output shows where it started.
+ * BLANK_HIDDEN_KINDS messages, every start notice of Gordon's (the
+ * run's output shows where it started), its refusal of a start on a
+ * task assigned to no agent and its ask hold and delivered notices (the
+ * ask's chip says where it stands: askhold.ts).
  */
 export function historyOnly(entry: Pick<Entry, 'kind' | 'detail' | 'body'>): boolean {
 	if (HISTORY_ONLY_KINDS.has(entry.kind)) {
@@ -458,7 +473,13 @@ export function historyOnly(entry: Pick<Entry, 'kind' | 'detail' | 'body'>): boo
 	if (BLANK_HIDDEN_KINDS.has(entry.kind) && entry.body.trim() === '') {
 		return true;
 	}
-	return entry.kind === 'notice' && entry.detail === START_NOTICE;
+	if (entry.kind !== 'notice') {
+		return false;
+	}
+	if (entry.detail === START_NOTICE || isAskHoldNotice(entry)) {
+		return true;
+	}
+	return entry.detail === NO_AGENT_ASSIGNEE_REFUSAL && entry.body.startsWith(START_REFUSAL_BODY);
 }
 
 /** The thread page of a task (the app's route; see route.ts). */

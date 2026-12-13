@@ -112,12 +112,12 @@ describe('AccountLimitsBar', () => {
 		await act(() => vi.advanceTimersByTimeAsync(0));
 		expect(chips()).toEqual([
 			['Claude: no limit hit', 'chip success'],
-			['GitHub: 8000/9300 left (resets Fri 15:00 UTC)', 'chip success'],
-			['GitHub GraphQL: 500/5000 left (resets Fri 15:00 UTC)', 'chip warning'],
-			['GitHub search: 0/30 left (resets Fri 15:00 UTC)', 'chip danger']
+			['GitHub: 86% left (resets Fri 15:00 UTC)', 'chip success'],
+			['GitHub GraphQL: 10% left (resets Fri 15:00 UTC)', 'chip warning'],
+			['GitHub search: 0% left (resets Fri 15:00 UTC)', 'chip danger']
 		]);
 		const items = within(screen.getByRole('list', { name: 'Account limits' })).getAllByRole('listitem');
-		expect(items[1].getAttribute('title')).toBe('1300 used; read Fri 14:00 UTC');
+		expect(items[1].getAttribute('title')).toBe('8000/9300 left, 1300 used; read Fri 14:00 UTC');
 	});
 
 	it('keeps the last answer under a failed read and clears the mark once read', async () => {
@@ -152,7 +152,7 @@ describe('AccountLimitsBar', () => {
 		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
 		expect(chips()).toEqual([
 			['spare: no limit hit', 'chip success'],
-			['GitHub: 8000/9300 left (resets Fri 15:00 UTC)', 'chip success'],
+			['GitHub: 86% left (resets Fri 15:00 UTC)', 'chip success'],
 			['limits not read', 'chip warning']
 		]);
 		await act(() => vi.advanceTimersByTimeAsync(REFRESH));

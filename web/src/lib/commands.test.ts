@@ -406,6 +406,20 @@ describe('progressOf', () => {
 		expect(progressOf(ask, [ask, other, reply])).toEqual({ label: 'ask · answered', tone: 'success' });
 	});
 
+	it('says where a held ask stands until its reply', () => {
+		const ask = sent(1, 'ask');
+		const body = 'The ask is held: Session ask-gordon is resuming after its idle suspension.';
+		const held = entry(2, { source: 'gordon', kind: 'notice', detail: 'ask-held', key: 'ask-held/ask-gordon/1001/web-k1/1', body });
+		expect(progressOf(ask, [ask, held])).toEqual({ label: 'ask · answering… · relaunching session…', tone: 'info', title: body });
+		const failedBody = 'The ask is held: Session ask-gordon failed.';
+		const failed = entry(3, { source: 'gordon', kind: 'notice', detail: 'ask-held', key: 'ask-held/ask-gordon/1001/web-k1/2', body: failedBody });
+		expect(progressOf(ask, [ask, held, failed])).toEqual({ label: 'ask · answering… · held: session failed', tone: 'danger', title: failedBody });
+		const delivered = entry(4, { source: 'gordon', kind: 'notice', detail: 'ask-delivered', key: 'ask-held/ask-gordon/1001/web-k1/delivered' });
+		expect(progressOf(ask, [ask, held, delivered])).toEqual({ label: 'ask · answering…', tone: 'info' });
+		const reply = entry(5, { source: 'gordon', kind: 'agent_reply', key: 'ask/ask-gordon/1001/web-k1' });
+		expect(progressOf(ask, [ask, held, reply])).toEqual({ label: 'ask · answered', tone: 'success' });
+	});
+
 	it("follows a do through its run's events, retractable while queued", () => {
 		const run = 'vik-1001-gordon-followup-msg42';
 		const message = sent(1, 'do', 'message/42');
