@@ -633,13 +633,22 @@ labels, ntfy and auto-merge.
   style.
 - `web/`: The web app (Svelte 5, Vite, TypeScript): `src/app.css` is
   Gordon's one theme, the colour tokens that replace Vigie's, Sillage's and
-  Lucarne's three sets, each declared once as `light-dark(<light>, <dark>)`;
+  Lucarne's three sets, each declared as `light-dark(<light>, <dark>)`;
   the system's scheme (`prefers-color-scheme`) by default, and a System /
   Light / Dark switch that stores the choice in `localStorage`
   (`gordon.theme`) and sets `data-theme` on `<html>` (`public/theme-init.js`
-  applies it before the first paint). Components use the tokens, never a
+  applies it before the first paint).
+  A Colours select beside it picks a palette (blue by default, or red,
+  orange, green, teal, purple, pink: `src/lib/palette.ts`), stored as
+  `gordon.palette` and set as `data-palette` on `<html>`, whose
+  `app.css` block tints the page, surface, text, border, hover,
+  selected, link, focus, shadow, accent, navigation, code background and
+  chart grid tokens; the status, diff, chart series and parent tones stay
+  as they are.
+  Components use the tokens, never a
   colour of their own (`npm run lint:colors`); `src/lib/tokens.test.ts`
-  checks WCAG AA contrast of every pair the pages draw, in both schemes.
+  checks WCAG AA contrast of every pair the pages draw, in both schemes
+  and every palette.
   Pages by path (`src/lib/route.ts`; the web mode answers every client-side
   route with the app): the inbox at `/` (`src/lib/InboxPage.svelte`, the
   `inbox` query through `src/lib/api.ts`: tasks waiting on you and in

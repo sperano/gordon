@@ -11,6 +11,7 @@
 	import NewProjectPage from './lib/NewProjectPage.svelte';
 	import NotificationBell from './lib/NotificationBell.svelte';
 	import NewTaskPanel from './lib/NewTaskPanel.svelte';
+	import PaletteSelect from './lib/PaletteSelect.svelte';
 	import ParentPage from './lib/ParentPage.svelte';
 	import PodsPage from './lib/PodsPage.svelte';
 	import SearchPage from './lib/SearchPage.svelte';
@@ -326,6 +327,7 @@
 		<SidebarProjects load={loadProjects} current={boardProject(route)} colors={projectColors} />
 		<div class="nav-foot">
 			<ThemeToggle />
+			<PaletteSelect />
 		</div>
 	</nav>
 	<div class="page">

@@ -1,11 +1,12 @@
 // The theme's tokens, read from app.css: every colour resolves to a
 // colour in both schemes, every token a component uses exists, and every
-// pair the pages draw passes WCAG AA in both schemes.
+// pair the pages draw passes WCAG AA in both schemes and every palette.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PARENT_TONES } from './board';
 import { contrast } from './contrast';
+import { DEFAULT_PALETTE, PALETTES, type Palette } from './palette';
 
 // vitest runs from web/ (npm test).
 const SRC = join(process.cwd(), 'src');
@@ -27,10 +28,46 @@ const ALIAS = /^var\((--color-[a-z0-9-]+)\)$/;
 const ANY_DECLARATION = /^\s*(--[a-z0-9-]+):/gm;
 const allDeclared = new Set([...css.matchAll(ANY_DECLARATION)].map((m) => m[1]));
 
-const declared = new Map([...css.matchAll(DECLARATION)].map((m) => [m[1], m[2]]));
+const colours = (block: string) => new Map([...block.matchAll(DECLARATION)].map((m) => [m[1], m[2]]));
 
-function resolve(name: string, scheme: Scheme, seen: string[] = []): string {
-	const value = declared.get(name);
+// The :root block's colours: the default palette.
+const ROOT = /^:root \{$([\s\S]*?)^\}$/m;
+const declared = colours(ROOT.exec(css)?.[1] ?? '');
+
+// Each palette's overrides, by palette.
+const PALETTE_BLOCK = /^:root\[data-palette='([a-z]+)'\] \{$([\s\S]*?)^\}$/gm;
+const paletteBlocks = [...css.matchAll(PALETTE_BLOCK)].map((m): [string, Map<string, string>] => [m[1], colours(m[2])]);
+const overrides = new Map(paletteBlocks);
+
+// The colours a palette tints; every other colour (the status, diff,
+// chart series and parent tones) stays the same in every palette.
+const TINTED = [
+	'--color-bg',
+	'--color-surface',
+	'--color-surface-sunken',
+	'--color-fg',
+	'--color-muted',
+	'--color-border',
+	'--color-control-border',
+	'--color-hover',
+	'--color-selected',
+	'--color-link',
+	'--color-focus',
+	'--color-shadow',
+	'--color-accent',
+	'--color-on-accent',
+	'--color-nav-bg',
+	'--color-nav-fg',
+	'--color-nav-muted',
+	'--color-nav-hover',
+	'--color-nav-current',
+	'--color-nav-focus',
+	'--color-code-bg',
+	'--color-chart-grid'
+];
+
+function resolve(name: string, scheme: Scheme, palette: Palette = DEFAULT_PALETTE, seen: string[] = []): string {
+	const value = overrides.get(palette)?.get(name) ?? declared.get(name);
 	if (value === undefined) {
 		throw new Error(`${[...seen, name].join(' -> ')}: not declared`);
 	}
@@ -40,7 +77,7 @@ function resolve(name: string, scheme: Scheme, seen: string[] = []): string {
 	}
 	const alias = ALIAS.exec(value);
 	if (alias && !seen.includes(alias[1])) {
-		return resolve(alias[1], scheme, [...seen, name]);
+		return resolve(alias[1], scheme, palette, [...seen, name]);
 	}
 	throw new Error(`${name}: ${value} is neither light-dark(#light, #dark) nor var(--color-...)`);
 }
@@ -74,6 +111,22 @@ describe('colour tokens', () => {
 	it('reads non-colour tokens as declared', () => {
 		expect(allDeclared.has('--space-2')).toBe(true);
 		expect(allDeclared.has('--nav-width')).toBe(true);
+	});
+
+	it('declares one block for each palette but the default', () => {
+		expect(paletteBlocks.map(([p]) => p)).toEqual(PALETTES.filter((p) => p !== DEFAULT_PALETTE));
+	});
+
+	it.each(paletteBlocks)('%s overrides only declared colours, each a light-dark pair', (_, block) => {
+		expect(block.size).toBeGreaterThan(0);
+		for (const [name, value] of block) {
+			expect(declared.has(name), name).toBe(true);
+			expect(value, name).toMatch(PAIR);
+		}
+	});
+
+	it.each(paletteBlocks)('%s overrides exactly the tinted colours, no tone', (_, block) => {
+		expect([...block.keys()].sort()).toEqual([...TINTED].sort());
 	});
 
 	it('lets data-theme override the system scheme', () => {
@@ -131,9 +184,11 @@ const PAIRS: [string, string, number][] = [
 	...PARENTS.map((p): [string, string, number] => [`parent-${p}`, 'surface', GRAPHIC])
 ];
 
-describe.each(SCHEMES)('%s scheme contrast', (scheme) => {
+const SCHEME_PALETTES = SCHEMES.flatMap((s) => PALETTES.map((p): [Scheme, Palette] => [s, p]));
+
+describe.each(SCHEME_PALETTES)('%s scheme, %s palette contrast', (scheme, palette) => {
 	it.each(PAIRS)('%s on %s reaches %s:1', (fg, bg, min) => {
-		const ratio = contrast(resolve(`--color-${fg}`, scheme), resolve(`--color-${bg}`, scheme));
+		const ratio = contrast(resolve(`--color-${fg}`, scheme, palette), resolve(`--color-${bg}`, scheme, palette));
 		expect(ratio).toBeGreaterThanOrEqual(min);
 	});
 });
