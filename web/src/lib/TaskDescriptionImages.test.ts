@@ -155,6 +155,7 @@ describe("TaskDescription images", () => {
       ),
     );
     expect(onattached).not.toHaveBeenCalled();
+    expect(editor().value).toBe("Look");
     await pasteInto(4, file("big.png", "image/png", MAX_UPLOAD_BYTES + 1));
     expect(screen.getByRole("alert").textContent).toBe(
       "big.png is over 10 MiB",
@@ -174,6 +175,16 @@ describe("TaskDescription images", () => {
     );
     expect(onattached).toHaveBeenCalledTimes(1);
     expect(editor().value).toBe("Look");
+  });
+
+  it("takes the placeholder out when the attach answers with no attachment", async () => {
+    const api = fakeAttach();
+    api.attach.mockResolvedValueOnce([]);
+    const { onattached } = await openWith(api);
+    await pasteInto(4, file("none.png"));
+    await vi.waitFor(() => expect(onattached).toHaveBeenCalledTimes(1));
+    expect(editor().value).toBe("Look");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("saves nothing while a pasted file is being attached", async () => {
@@ -257,6 +268,39 @@ describe("TaskDescription images", () => {
     await vi.waitFor(() =>
       expect(editor().value).toBe(
         "Look\n\n![one.png](/api/attachments/141)\n\n",
+      ),
+    );
+    expect(api.upload).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts the pasted files still being attached toward the limit", async () => {
+    let finish: (r: UploadReceipt) => void = () => {};
+    const api = fakeAttach();
+    api.upload.mockImplementationOnce(
+      () => new Promise<UploadReceipt>((r) => (finish = r)),
+    );
+    const held = Array.from({ length: MAX_ATTACHMENTS - 1 }, (_, i) =>
+      stored(`${i + 1}`, null),
+    );
+    render(TaskDescription, {
+      description: "Look",
+      format: "MARKDOWN",
+      attachments: held,
+      onsave: vi.fn(async () => {}),
+      paste: { task: "5", api },
+    });
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Edit description" }),
+    );
+    await pasteInto(4, file("slow.png"));
+    await pasteInto(4, file("two.png"));
+    expect(screen.getByRole("alert").textContent).toBe(
+      `two.png: a task takes at most ${MAX_ATTACHMENTS} attachments`,
+    );
+    finish({ id: "50", fileName: "slow.png", size: 3 });
+    await vi.waitFor(() =>
+      expect(editor().value).toBe(
+        "Look\n\n![upload 50](/api/attachments/150)\n\n",
       ),
     );
     expect(api.upload).toHaveBeenCalledTimes(1);

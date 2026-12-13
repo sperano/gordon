@@ -42,8 +42,8 @@ describe("image references", () => {
     expect(uploadImage("image.png", "41")).toBe(
       "![image.png](/api/uploads/41)",
     );
-    expect(attachmentImage("a [b]\\c\nd.png", "7")).toBe(
-      "![a  b  c d.png](/api/attachments/7)",
+    expect(attachmentImage("a [b]c\nd.png", "7")).toBe(
+      "![a  b c d.png](/api/attachments/7)",
     );
   });
 
@@ -60,19 +60,25 @@ describe("image references", () => {
     expect(insertImage("start", -1, ref)).toBe(`${ref}\n\nstart`);
   });
 
-  it("keeps characters that would open inline Markdown out of the alt text", () => {
-    expect(uploadImage("a*b*_c_`d`~~e~~.png", "41")).toBe(
-      "![a b  c  d   e  .png](/api/uploads/41)",
+  it("escapes the characters that would open inline Markdown, so the alt text keeps them", () => {
+    const name = "a*b*_c_`d`~~e~~\\f.png";
+    expect(uploadImage(name, "41")).toBe(
+      "![a\\*b\\*\\_c\\_\\`d\\`\\~\\~e\\~\\~\\\\f.png](/api/uploads/41)",
     );
     const blocks = withImages(
-      parseMarkdown(attachmentImage("a*b*.png", "7")),
+      parseMarkdown(
+        `Look ${attachmentImage(name, "7")} and ${attachmentImage("my_shot.png", "8")}`,
+      ),
       SOURCES,
     );
     expect(blocks).toEqual([
       {
         type: "paragraph",
         children: [
-          { type: "image", src: "/api/attachments/7", alt: "a b .png" },
+          { type: "text", text: "Look " },
+          { type: "image", src: "/api/attachments/7", alt: name },
+          { type: "text", text: " and " },
+          { type: "image", src: "/api/attachments/8", alt: "my_shot.png" },
         ],
       },
     ]);
@@ -89,11 +95,14 @@ describe("image references", () => {
     ).toBe("text");
     const two = `a\n\n${uploadImage("x.png", "41")}\n\n${uploadImage("y.png", "41")}\n\nb`;
     expect(withoutUpload(two, "41")).toBe("a\n\nb");
+    expect(withoutUpload(`see ${uploadImage("x.png", "41")} now`, "41")).toBe(
+      "see  now",
+    );
   });
 
   it("replaces a placeholder with its reference, or takes it out, and leaves text without it alone", () => {
     const slot = pendingImage("a*b.png", 3);
-    expect(slot).toBe("![Uploading a b.png…](#pasting-3)");
+    expect(slot).toBe("![Uploading a\\*b.png…](#pasting-3)");
     const text = insertImage("before after", 6, slot);
     const ref = uploadImage("a.png", "41");
     expect(settleImage(text, slot, ref)).toBe(`before\n\n${ref}\n\n after`);

@@ -20,9 +20,12 @@ const ATTACHMENT_ROUTE = '/api/attachments/';
 const IMAGE_REF = /!\[([^\]\n]*)\]\((\/api\/(?:uploads|attachments)\/\d+)\)/g;
 
 /** Characters a file name loses in an image's alt text: they would end
- * it or the line, or open inline Markdown (emphasis, a code span) that
- * splits the reference across text nodes. */
-const ALT_UNSAFE = /[[\]\\\n\r*_`~]/g;
+ * it or the line. */
+const ALT_UNSAFE = /[[\]\n\r]/g;
+/** Characters escaped with a backslash in an image's alt text: they would
+ * open inline Markdown (emphasis, a code span) that splits the reference
+ * across text nodes. The parser drops the backslash, so the alt keeps them. */
+const ALT_ESCAPED = /[\\*_`~]/g;
 
 /** The image reference a description names upload id (a file named name) with. */
 export function uploadImage(name: string, id: string): string {
@@ -39,7 +42,7 @@ function imageRef(name: string, src: string): string {
 }
 
 function safeAlt(name: string): string {
-	return name.replace(ALT_UNSAFE, ' ');
+	return name.replace(ALT_UNSAFE, ' ').replace(ALT_ESCAPED, '\\$&');
 }
 
 /** The placeholder holding a pasted image's place until it is stored;
