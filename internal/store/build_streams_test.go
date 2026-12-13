@@ -37,7 +37,7 @@ func workerStore(t *testing.T, owner *store.Store, dbURL string) *store.Store {
 
 func claimedNames(t *testing.T, s *store.Store) []string {
 	t.Helper()
-	got, err := s.ClaimRunStreams(ctx, "w", 10, streamTTL)
+	got, err := s.ClaimRunStreams(ctx, claimAll(10))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,11 +92,11 @@ func TestClaimRunStreamsTakesTheOldestFirstAcrossRunsAndBuilds(t *testing.T) {
 		t.Fatal(err)
 	}
 	storetest.Exec(t, dbURL, `UPDATE run_streams SET updated_at = now() - interval '1 hour'`)
-	got, err := s.ClaimRunStreams(ctx, "w", 1, streamTTL)
+	got, err := s.ClaimRunStreams(ctx, claimAll(1))
 	if err != nil || len(got) != 1 || got[0].TaskUID != buildUID1 {
 		t.Fatalf("ClaimRunStreams(1) = %+v, %v; want the build", got, err)
 	}
-	got, err = s.ClaimRunStreams(ctx, "w", 1, streamTTL)
+	got, err = s.ClaimRunStreams(ctx, claimAll(1))
 	if err != nil || len(got) != 1 || got[0].TaskUID != streamUID || got[0].VikunjaID != transcriptTask {
 		t.Fatalf("ClaimRunStreams(1) again = %+v, %v; want the run", got, err)
 	}

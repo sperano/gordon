@@ -498,6 +498,7 @@ type ComplexityRoot struct {
 		Generation func(childComplexity int) int
 		Name       func(childComplexity int) int
 		Phase      func(childComplexity int) int
+		Pod        func(childComplexity int) int
 		State      func(childComplexity int) int
 		UpdatedAt  func(childComplexity int) int
 	}
@@ -2916,6 +2917,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Run.Phase(childComplexity), true
+	case "Run.pod":
+		if e.ComplexityRoot.Run.Pod == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Run.Pod(childComplexity), true
 	case "Run.state":
 		if e.ComplexityRoot.Run.State == nil {
 			break
@@ -4754,6 +4761,8 @@ func (ec *executionContext) childFields_Run(ctx context.Context, field graphql.C
 		return ec.fieldContext_Run_updatedAt(ctx, field)
 	case "end":
 		return ec.fieldContext_Run_end(ctx, field)
+	case "pod":
+		return ec.fieldContext_Run_pod(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Run", field.Name)
 }
@@ -15069,6 +15078,29 @@ func (ec *executionContext) fieldContext_Run_end(_ context.Context, field graphq
 	return fc, nil
 }
 
+func (ec *executionContext) _Run_pod(ctx context.Context, field graphql.CollectedField, obj *Run) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Run_pod(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Pod, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Run_pod(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Run", field, false, false, "String")
+}
+
 func (ec *executionContext) _RunCost_taskUid(ctx context.Context, field graphql.CollectedField, obj *RunCost) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -23159,6 +23191,11 @@ func (ec *executionContext) _Run(ctx context.Context, sel ast.SelectionSet, obj 
 			}
 		case "end":
 			out.Values[i] = ec._Run_end(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "pod":
+			out.Values[i] = ec._Run_pod(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}

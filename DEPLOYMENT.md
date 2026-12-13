@@ -1408,6 +1408,8 @@ behaviour.
   `gordon_task_sync_runs_total{result}` (`ok`, `error`, `skipped`: another replica's pass was running), `gordon_task_sync_changed_total`,
   `gordon_mcp_tool_calls_total{tool,result}` (a tool name or `other`; `ok`, `invalid`, `refused`, `not_found`, `unavailable`),
   `gordon_run_stream_follows_total{result}` (`ended`, `error`, `lease_lost`, `stopped`), `gordon_run_streams_pruned_total`,
+  `gordon_run_streams_waiting{class}` and `gordon_run_streams_waiting_oldest_age_seconds{class}` (`task`, `other`,
+  `backfill`: the streams a claim could take now and the longest wait of each class; see "Run events"),
   `gordon_agent_session_requests_total{op,result}` (`put`, `get`, `latest`; `ok`, `invalid`, `refused`, `not_found`, `unavailable`), `gordon_agent_sessions_pruned_total`,
   `gordon_agent_message_requests_total{result}` (`ok`, `invalid`, `refused`, `not_found`, `unavailable`),
   `gordon_runs_ended_total{family,phase}` (`Succeeded`, `Failed`, `gone`: its Task deleted before it was seen
@@ -1438,7 +1440,9 @@ completing its check),
 a submission's request: the lookup or the admission list before the
 create, through RBAC or authentication, or the create, admission included),
 `gordon_ask_oldest_open_age_seconds{kind="ask-session"}` above the
-Sessions' longest `turn_timeout_seconds` (an ask no turn ever answered).
+Sessions' longest `turn_timeout_seconds` (an ask no turn ever answered),
+`gordon_run_streams_waiting_oldest_age_seconds{class="task"}` above a
+minute (a task run the owner waits on shows no output).
 
 ## The /v2/ listener
 
@@ -1668,8 +1672,17 @@ whose Task was gone before they were followed, are not followed, except
 fonderie's image builds: before each claim the worker lists the Tasks
 labelled `fonderie.spe.quebec/build` in the Kelos namespace and records
 a stream for each it does not hold yet (task `0`), claimed and followed
-like a run's, in the same follower slots (the least recently updated
-stream first). The Builds page reads it (`buildOutput`, see "Builds").
+like a run's, in the same follower slots. A claim takes the streams by
+class, the least recently updated first within each: `task`, the live
+runs of a task's own families (implementation, discuss, follow-ups,
+wakes: the runs the owner waits on); `other`, every other live run (a
+pull request's reviews, follow-ups and conflicts) and the builds; then
+`backfill`, finished runs whose Task is still there or whose stream
+already started. A quarter of the
+followers (rounded down) is kept for `task` streams, so long pull-request
+runs or a backlog of finished runs never hold every follower while a task
+run starts. The Builds page reads a build's stream (`buildOutput`, see
+"Builds").
 
 Each stream keeps at most the hub's own bounds (20 000 events, 32 MiB of
 events); past them its oldest events are deleted, down to nine tenths,
@@ -2092,6 +2105,14 @@ the page asks (no cache, no watch; the page reads again every 10 s).
   naming it (`SESSION`, "gordon ask chat bot with <variant>"); any
   other by its `app.kubernetes.io/name` (`OTHER`). Weighs 1000 (a pod
   and its run's row each).
+- **`Run.pod`** (a task's `runs`): the name of each run's live pod while
+  the run is not finished, from one list of the task's live runs' pods
+  (label `kelos.dev/task`, the most recently created when a run has
+  several); null without `GORDON_PODS_NAMESPACE`, and every run's null
+  when the list fails (logged as `run pods unavailable`). The thread
+  shows it in the block of a run that started with no output stored yet
+  ("waiting for output"), and reads the runs again every 10 s until each
+  such run has its pod.
 - **Kubernetes**: through `GORDON_KELOS_API_URL`, `GORDON_KELOS_TOKEN_FILE`
   and `GORDON_KELOS_CA_FILE` (the worker's names, in-cluster by
   default), so the web pod mounts its ServiceAccount token

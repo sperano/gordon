@@ -779,6 +779,8 @@ type Run {
   updatedAt: Time!
   "How its current generation ended; null before the observer saw it finish (or when its Task was gone first)."
   end: RunEnd
+  "The name of its live (pending, running or unknown) pod while it is not finished; null without one, or when Gordon reads no pods or the read failed."
+  pod: String
 }
 
 "How a run generation ended, kept after Kelos deletes its Task."

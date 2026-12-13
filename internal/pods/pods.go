@@ -15,6 +15,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -146,6 +148,41 @@ func (r *Reader) read(ctx context.Context) (Snapshot, error) {
 	}
 	slices.SortFunc(snap.Pods, func(a, b Pod) int { return cmp.Compare(a.Name, b.Name) })
 	return snap, nil
+}
+
+// RunPods names the live pod of each of the runs names that has one,
+// by run name; a run with several (a retry's next pod while the last
+// ends) gets its most recently created. A failed list is logged too.
+func (r *Reader) RunPods(ctx context.Context, names []string) (map[string]string, error) {
+	out := map[string]string{}
+	if len(names) == 0 {
+		return out, nil
+	}
+	req, err := labels.NewRequirement(RunLabel, selection.In, names)
+	if err != nil {
+		return nil, fmt.Errorf("pods: run selector: %w", err)
+	}
+	list, err := r.Kube.CoreV1().Pods(r.Namespace).List(ctx, metav1.ListOptions{
+		LabelSelector: labels.NewSelector().Add(*req).String(), FieldSelector: liveSelector})
+	if err != nil {
+		if r.Log != nil {
+			r.Log.Warn("run pods unavailable", "err", err)
+		}
+		return nil, fmt.Errorf("pods: list runs' pods: %w", err)
+	}
+	created := map[string]metav1.Time{}
+	for _, p := range list.Items {
+		n := p.Labels[RunLabel]
+		if p.Status.Phase == corev1.PodSucceeded || p.Status.Phase == corev1.PodFailed || n == "" {
+			continue
+		}
+		if prev, ok := created[n]; ok && (p.CreationTimestamp.Before(&prev) ||
+			p.CreationTimestamp.Equal(&prev) && p.Name < out[n]) {
+			continue
+		}
+		out[n], created[n] = p.Name, p.CreationTimestamp
+	}
+	return out, nil
 }
 
 // runNames are the run names pods carry, each once, sorted.

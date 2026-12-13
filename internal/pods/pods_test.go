@@ -254,3 +254,61 @@ func TestReadMarksATruncatedList(t *testing.T) {
 			snap, opts.Limit, opts.FieldSelector, MaxPods, wantSelector)
 	}
 }
+
+// TestRunPodsNamesEachRunsLivePod: each asked run's live pod, its most
+// recently created when it has several (the name breaking a tie); ended
+// pods, and pods of runs not asked, are left out; the list asks the API
+// server for the runs' live pods alone.
+func TestRunPodsNamesEachRunsLivePod(t *testing.T) {
+	later := pod(runName+"-later", corev1.PodPending, map[string]string{RunLabel: runName})
+	later.CreationTimestamp = metav1.NewTime(created.Add(time.Minute))
+	failed := pod("grdn-8-failed", corev1.PodFailed, map[string]string{RunLabel: "grdn-8"})
+	failed.CreationTimestamp = metav1.NewTime(created.Add(time.Hour))
+	kube := kubefake.NewClientset(
+		pod(runPod, corev1.PodRunning, map[string]string{RunLabel: runName}),
+		later,
+		pod("grdn-8-a", corev1.PodRunning, map[string]string{RunLabel: "grdn-8"}),
+		pod("grdn-8-b", corev1.PodRunning, map[string]string{RunLabel: "grdn-8"}),
+		failed,
+		pod("grdn-9-done", corev1.PodSucceeded, map[string]string{RunLabel: "grdn-9"}),
+		pod("grdn-10-x", corev1.PodRunning, map[string]string{RunLabel: "grdn-10"}))
+	var opts metav1.ListOptions
+	kube.PrependReactor("list", "pods", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		opts = a.(k8stesting.ListActionImpl).ListOptions
+		return false, nil, nil
+	})
+	got, err := reader(kube, nil, &fakeRuns{}, nil).RunPods(context.Background(),
+		[]string{runName, "grdn-8", "grdn-9"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{runName: runName + "-later", "grdn-8": "grdn-8-b"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("RunPods = %v, want %v", got, want)
+	}
+	const wantLabels = "kelos.dev/task in (grdn-7-example-impl-opus,grdn-8,grdn-9)"
+	if opts.LabelSelector != wantLabels || opts.FieldSelector != "status.phase!=Succeeded,status.phase!=Failed" {
+		t.Fatalf("list selectors %q, %q; want %q and the live pods'", opts.LabelSelector, opts.FieldSelector, wantLabels)
+	}
+}
+
+// TestRunPodsOfNoRunListsNothing: no run names, no list.
+func TestRunPodsOfNoRunListsNothing(t *testing.T) {
+	kube := kubefake.NewClientset()
+	got, err := reader(kube, nil, &fakeRuns{}, nil).RunPods(context.Background(), nil)
+	if err != nil || len(got) != 0 || len(kube.Actions()) != 0 {
+		t.Fatalf("RunPods(nil) = %v, %v with %d calls; want empty and none", got, err, len(kube.Actions()))
+	}
+}
+
+// TestRunPodsFailsWithTheList: a refused list is the read's error.
+func TestRunPodsFailsWithTheList(t *testing.T) {
+	kube := kubefake.NewClientset()
+	kube.PrependReactor("list", "pods", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("forbidden")
+	})
+	got, err := reader(kube, nil, &fakeRuns{}, nil).RunPods(context.Background(), []string{runName})
+	if err == nil || err.Error() != "pods: list runs' pods: forbidden" || got != nil {
+		t.Fatalf("RunPods = %v, %v; want the list's error", got, err)
+	}
+}

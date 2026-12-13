@@ -21,6 +21,11 @@ type fakeStore struct {
 	ended     map[string]string
 	updates   []store.RunStreamUpdate
 	limits    []int
+	others    []int
+	priority  []string
+	waiting   map[string]store.StreamWait
+	waitErr   error
+	claimErr  error
 	releases  []time.Duration
 	renewErr  error
 	recordErr error
@@ -60,14 +65,39 @@ func (f *fakeStore) RecordRunStream(_ context.Context, l store.StreamLease, u st
 	return nil
 }
 
-func (f *fakeStore) ClaimRunStreams(_ context.Context, _ string, limit int, _ time.Duration) ([]store.RunStream, error) {
+// ClaimRunStreams claims as the store does: the priority streams first,
+// then the others, at most c.Others of them, each in its order.
+func (f *fakeStore) ClaimRunStreams(_ context.Context, c store.StreamClaim) ([]store.RunStream, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.limits = append(f.limits, limit)
-	n := min(limit, len(f.streams))
-	out := f.streams[:n]
-	f.streams = f.streams[n:]
+	f.limits, f.others, f.priority = append(f.limits, c.Limit), append(f.others, c.Others), c.Priority
+	if f.claimErr != nil {
+		return nil, f.claimErr
+	}
+	var out, left []store.RunStream
+	others := 0
+	for _, pass := range []bool{true, false} {
+		for _, rs := range f.streams {
+			if rs.Priority != pass {
+				continue
+			}
+			if len(out) < c.Limit && (rs.Priority || others < c.Others) {
+				out = append(out, rs)
+				others += other(rs)
+			} else {
+				left = append(left, rs)
+			}
+		}
+	}
+	f.streams = left
 	return out, nil
+}
+
+func (f *fakeStore) WaitingRunStreams(_ context.Context, priority []string) (map[string]store.StreamWait, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.priority = priority
+	return f.waiting, f.waitErr
 }
 
 func (f *fakeStore) RenewRunStream(_ context.Context, l store.StreamLease, _ time.Duration) error {
