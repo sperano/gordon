@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import NewTaskForm from './NewTaskForm.svelte';
 import { emptyDraft, SEARCH_DEBOUNCE_MS } from './newtask';
 import { fakeApi, keys, OPTIONS } from './newtask.fixture';
+import { ApiError } from './api';
+import type { UploadReceipt } from './uploads';
 
 async function settle() {
 	await act(() => new Promise((r) => setTimeout(r, SEARCH_DEBOUNCE_MS)));
@@ -67,6 +69,43 @@ describe('NewTaskForm pasted screenshots', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Remove one.png' }));
 		expect(description().value).toBe('A\n\n![two.png](/api/uploads/42)\n\n');
 		expect(previews()).toEqual(['two.png']);
+	});
+
+	it('names pasted images in paste order and in place, whatever order their uploads finish in', async () => {
+		const { api } = mount();
+		const finish: ((r: UploadReceipt) => void)[] = [];
+		api.upload.mockImplementation(() => new Promise<UploadReceipt>((r) => finish.push(r)));
+		await pasteAt('ab', 1, file('one.png'), file('two.png'));
+		expect(description().value).toBe(
+			'a\n\n![Uploading one.png…](#pasting-0)\n\n![Uploading two.png…](#pasting-1)\n\nb'
+		);
+		await fireEvent.input(description(), { target: { value: `typed ${description().value}` } });
+		finish[1]({ id: '52', fileName: 'two.png', size: 3 });
+		finish[0]({ id: '51', fileName: 'one.png', size: 3 });
+		await vi.waitFor(() =>
+			expect(description().value).toBe('typed a\n\n![one.png](/api/uploads/51)\n\n![two.png](/api/uploads/52)\n\nb')
+		);
+	});
+
+	it('takes a failed image placeholder out with its blank lines', async () => {
+		const { api } = mount();
+		api.upload.mockRejectedValueOnce(new ApiError('request body too large'));
+		await pasteAt('ab', 1, file('bad.png'));
+		await vi.waitFor(() => expect(screen.getByText('Could not attach bad.png: request body too large')).toBeTruthy());
+		expect(description().value).toBe('a\n\nb');
+	});
+
+	it('shows no preview of an image removed before it was read', async () => {
+		const { api } = mount();
+		let finish: (r: UploadReceipt) => void = () => {};
+		api.upload.mockImplementationOnce(() => new Promise<UploadReceipt>((r) => (finish = r)));
+		await pasteAt('', 0, file('one.png'));
+		finish({ id: '51', fileName: 'one.png', size: 3 });
+		await act(() => Promise.resolve());
+		await fireEvent.click(screen.getByRole('button', { name: 'Remove one.png' }));
+		await settle();
+		expect(previews()).toEqual([]);
+		expect(description().value).toBe('');
 	});
 
 	it('attaches a pasted file that is no image, and a dropped image, without naming them', async () => {

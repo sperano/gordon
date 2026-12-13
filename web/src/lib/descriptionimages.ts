@@ -19,8 +19,10 @@ const ATTACHMENT_ROUTE = '/api/attachments/';
 /** An image reference in text: its alt text and the upload or attachment it names. */
 const IMAGE_REF = /!\[([^\]\n]*)\]\((\/api\/(?:uploads|attachments)\/\d+)\)/g;
 
-/** Characters a file name loses in an image's alt text: they would end it, or the line. */
-const ALT_UNSAFE = /[[\]\\\n\r]/g;
+/** Characters a file name loses in an image's alt text: they would end
+ * it or the line, or open inline Markdown (emphasis, a code span) that
+ * splits the reference across text nodes. */
+const ALT_UNSAFE = /[[\]\\\n\r*_`~]/g;
 
 /** The image reference a description names upload id (a file named name) with. */
 export function uploadImage(name: string, id: string): string {
@@ -33,13 +35,63 @@ export function attachmentImage(name: string, id: string): string {
 }
 
 function imageRef(name: string, src: string): string {
-	return `![${name.replace(ALT_UNSAFE, ' ')}](${src})`;
+	return `![${safeAlt(name)}](${src})`;
 }
 
-/** text without its image references to upload id, and the blank line each was pasted with. */
+function safeAlt(name: string): string {
+	return name.replace(ALT_UNSAFE, ' ');
+}
+
+/** The placeholder holding a pasted image's place until it is stored;
+ * n tells the pastes of one text apart. Its target is no image address,
+ * so it is never shown as an image. */
+export function pendingImage(name: string, n: number): string {
+	return `![Uploading ${safeAlt(name)}…](#pasting-${n})`;
+}
+
+/** text with placeholder replaced by ref, or, when ref is '', taken out
+ * with the blank lines it was inserted with. A placeholder no longer in
+ * text (edited away, or the editor reopened) leaves text as it is. */
+export function settleImage(text: string, placeholder: string, ref: string): string {
+	const at = text.indexOf(placeholder);
+	if (at < 0) {
+		return text;
+	}
+	const end = at + placeholder.length;
+	return ref === '' ? cut(text, [[at, end]]) : text.slice(0, at) + ref + text.slice(end);
+}
+
+/** text without its image references to upload id, each with the blank
+ * lines around it merged into one break; the rest of text is unchanged. */
 export function withoutUpload(text: string, id: string): string {
 	const src = UPLOAD_ROUTE + id;
-	return text.replace(IMAGE_REF, (ref: string, _alt: string, at: string) => (at === src ? '' : ref)).replace(/\n{3,}/g, '\n\n');
+	const spans: [number, number][] = [];
+	for (const m of text.matchAll(IMAGE_REF)) {
+		if (m[2] === src) {
+			spans.push([m.index, m.index + m[0].length]);
+		}
+	}
+	return cut(text, spans);
+}
+
+/** text without spans (in order, not overlapping), each span's
+ * surrounding newlines merged into the longer of its two runs, or
+ * dropped at the start or end of text: undoes insertImage's spacing. */
+function cut(text: string, spans: readonly [number, number][]): string {
+	let out = '';
+	let from = 0;
+	for (const [start, end] of spans) {
+		out += text.slice(from, start);
+		const kept = out.replace(/\n+$/, '');
+		const before = out.length - kept.length;
+		from = end;
+		while (text[from] === '\n') {
+			from++;
+		}
+		const after = from - end;
+		out = kept === '' || from === text.length ? kept : kept + '\n'.repeat(Math.max(before, after));
+	}
+	return out + text.slice(from);
 }
 
 /** text with ref inserted at offset, on a paragraph of its own. */

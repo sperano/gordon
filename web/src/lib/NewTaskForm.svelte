@@ -36,7 +36,7 @@
 	import { taskSearch } from './relations';
 	import { formatBytes } from '../run/lib/format';
 	import { uploadProblem, type UploadReceipt } from './uploads';
-	import { insertImage, uploadImage, withoutUpload } from './descriptionimages';
+	import { insertImage, pendingImage, settleImage, uploadImage, withoutUpload } from './descriptionimages';
 
 	interface Props {
 		options: NewTaskProject[];
@@ -119,7 +119,8 @@
 
 	/** Uploads each file the task can still take; each stored one joins
 	 * the draft. With pasteAt, the files were pasted into the description:
-	 * each stored image is named there, from that offset on, and shown. */
+	 * each image holds its place there from that offset on, in paste order,
+	 * until it is stored and named there, and shown. */
 	function attach(files: Iterable<File>, pasteAt?: number) {
 		let at = pasteAt ?? 0;
 		const store = upload;
@@ -135,30 +136,42 @@
 			}
 			const id = nextUpload++;
 			uploading = [...uploading, { id, name: file.name }];
-			store(file)
-				.then((receipt) => {
-					draft.attachments = [...draft.attachments, receipt];
-					if (pasteAt !== undefined && file.type.startsWith('image/')) {
-						const before = draft.description.length;
-						draft.description = insertImage(draft.description, at, uploadImage(receipt.fileName, receipt.id));
-						at += draft.description.length - before;
-						preview(receipt.id, file);
-					}
-				})
-				.catch((e) => {
-					uploadErrors = [...uploadErrors, `Could not attach ${file.name}: ${failure(e)}`];
-				})
-				.finally(() => {
-					uploading = uploading.filter((u) => u.id !== id);
-				});
+			let slot = '';
+			if (pasteAt !== undefined && file.type.startsWith('image/')) {
+				slot = pendingImage(file.name, id);
+				const before = draft.description.length;
+				draft.description = insertImage(draft.description, at, slot);
+				at += draft.description.length - before;
+			}
+			void storeOne(store, file, id, slot);
 		}
 	}
 
-	/** Reads file into the preview of upload id. */
+	/** Stores file (upload id), and names it in place of its placeholder slot, if any. */
+	async function storeOne(store: (file: File) => Promise<UploadReceipt>, file: File, id: number, slot: string) {
+		let ref = '';
+		try {
+			const receipt = await store(file);
+			draft.attachments = [...draft.attachments, receipt];
+			if (slot !== '') {
+				ref = uploadImage(receipt.fileName, receipt.id);
+				preview(receipt.id, file);
+			}
+		} catch (e) {
+			uploadErrors = [...uploadErrors, `Could not attach ${file.name}: ${failure(e)}`];
+		} finally {
+			if (slot !== '') {
+				draft.description = settleImage(draft.description, slot, ref);
+			}
+			uploading = uploading.filter((u) => u.id !== id);
+		}
+	}
+
+	/** Reads file into the preview of upload id, unless it was removed meanwhile. */
 	function preview(id: string, file: File) {
 		const reader = new FileReader();
 		reader.onload = () => {
-			if (typeof reader.result === 'string') {
+			if (typeof reader.result === 'string' && draft.attachments.some((a) => a.id === id)) {
 				previews[id] = reader.result;
 			}
 		};
