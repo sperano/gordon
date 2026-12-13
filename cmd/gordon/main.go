@@ -1,8 +1,10 @@
 // Command gordon is Gordon's one binary. Its first argument picks the
 // mode: receiver (the public webhook intake), worker (decisions, actions
 // and reconciliation), web (the embedded web app) or migrate (schema and
-// role grants, as the schema owner) or import-vikunja (Vikunja's tasks
-// copied into Gordon, as the schema owner: a dry run unless --write).
+// role grants, as the schema owner), import-vikunja (Vikunja's tasks
+// copied into Gordon, as the schema owner: a dry run unless --write) or
+// import-fonderie (fonderie's finished image builds copied into Gordon,
+// likewise).
 // Configuration is environment variables; see DEPLOYMENT.md.
 package main
 
@@ -29,13 +31,16 @@ const (
 	exitUsage  = 2
 )
 
-// modeImport takes flags; modeMCPToken takes the identity.
+// modeImport and modeFonderie take flags; modeMCPToken takes the
+// identity.
 const (
 	modeImport   = "import-vikunja"
+	modeFonderie = "import-fonderie"
 	modeMCPToken = "mcp-token"
 )
 
-const usage = "usage: gordon receiver|worker|web|migrate|import-vikunja [flags]|mcp-token <identity>"
+const usage = "usage: gordon receiver|worker|web|migrate|import-vikunja [flags]|import-fonderie [--write]|" +
+	"mcp-token <identity>"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
@@ -45,7 +50,7 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, env config.Getenv, stdout, stderr io.Writer) int {
-	if len(args) == 0 || (len(args) > 1 && args[0] != modeImport && args[0] != modeMCPToken) ||
+	if len(args) == 0 || (len(args) > 1 && args[0] != modeImport && args[0] != modeFonderie && args[0] != modeMCPToken) ||
 		(args[0] == modeMCPToken && len(args) != 2) {
 		fmt.Fprintln(stderr, usage)
 		return exitUsage
@@ -73,6 +78,12 @@ func run(ctx context.Context, args []string, env config.Getenv, stdout, stderr i
 		if cfg, err = config.LoadImport(env, args[1:], vikunjaimport.DefaultMaxAttachmentBytes); err == nil {
 			// The report goes to stdout; the logs to stderr.
 			err = app.ImportVikunja(ctx, cfg, logger(stderr, cfg.LogLevel, args[0]), stdout)
+		}
+	case modeFonderie:
+		var cfg config.FonderieImport
+		if cfg, err = config.LoadFonderieImport(env, args[1:]); err == nil {
+			// The report goes to stdout; the logs to stderr.
+			err = app.ImportFonderie(ctx, cfg, logger(stderr, cfg.LogLevel, args[0]), stdout)
 		}
 	case modeMCPToken:
 		// The token goes to stdout; the logs to stderr.

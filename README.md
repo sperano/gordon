@@ -18,6 +18,9 @@ binary, and its API: the reads and the model-free commands) and `gordon migrate`
 `gordon import-vikunja` copies Vikunja's tasks, comments and attachments
 into Gordon, the only part of it that still reads Vikunja, a dry run unless `--write`,
 and `--verify` proves the copy (DEPLOYMENT.md, "Vikunja import").
+`gordon import-fonderie` copies fonderie's finished image builds into
+Gordon once fonderie is drained, a dry run unless `--write`
+(DEPLOYMENT.md, "Fonderie import").
 Every dispatched run gets its Kelos Task, built from the trusted dispatch
 configuration, and the outbox submits it. The outbox also performs the
 task lifecycle's writes on Gordon's own task rows (start notices, done
@@ -526,6 +529,10 @@ labels, ntfy and auto-merge.
   relations, and the origin a `cluster-triage` label marks) of a Vikunja
   task the import copies, from its labels, creator and assignees, never its
   status; it was the deleted task sync's derivation.
+- `internal/fonderieimport`: `gordon import-fonderie`: reads fonderie's
+  `builds` table in one read-only snapshot, refuses while a build is not
+  finished, and copies the finished builds `image_builds` lacks, comparing
+  (never overwriting) those it has.
 - `internal/graph`: The web app's GraphQL schema (`schema.graphqls`,
   `tokens.graphqls`, `projects.graphqls`, `builds.graphqls`,
   `snooze.graphqls`, `priority.graphqls`, `resources.graphqls` (a task's

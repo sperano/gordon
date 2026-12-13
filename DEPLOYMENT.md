@@ -10,6 +10,7 @@ first argument. Nothing here is deployed by this repository.
 |---|---|---|---|---|
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon import-vikunja` | a one-off Job (or the owner's shell), before Vikunja is switched off; see "Vikunja import" | schema owner (it writes the import's tables, which no runtime role writes) | owner URL, the worker's Vikunja read token | none |
+| `gordon import-fonderie` | a one-off Job (or the owner's shell), once fonderie is drained and before it is retired; see "Fonderie import" | schema owner (as `import-vikunja`), and a read-only role on fonderie's database | owner URL, fonderie's read-only URL | none |
 | `gordon mcp-token <identity>` | the owner's shell (or `kubectl exec` into the worker), once per key, to fill the identity's Secret or a workstation agent's MCP configuration; see "Cluster triage identity" and "Workstation agents" | none (no database) | the MCP signing key | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: see "Database rights" below | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
 | `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
@@ -251,6 +252,11 @@ are routed and how a task's row is derived), `GORDON_UPSTREAM_TIMEOUT`
 (default `2m`: one Vikunja read, an attachment's download included),
 `GORDON_RETRY_BASE` and `GORDON_RETRY_MAX` (the worker's backoff, between
 at most five tries of a read that failed for a transient reason).
+
+`import-fonderie` (see "Fonderie import"): `GORDON_DATABASE_URL_FILE` the
+schema owner's URL (as `migrate`'s), `GORDON_FONDERIE_DATABASE_URL_FILE`
+(required: a URL to fonderie's database whose role may `SELECT` its
+`builds` table; the import only reads it).
 
 `web` serves the web app embedded in the image (`internal/web`):
 
@@ -2667,6 +2673,41 @@ logs go to stderr.
   reported failed (the import reads every comment page to the end, and a
   page over 8 MiB again one comment a page, so the size cap holds per
   comment).
+
+## Fonderie import
+
+`gordon import-fonderie` copies fonderie's finished image builds
+(`succeeded`, `failed`, `superseded`, `deferred`, `cancelled`) into
+`image_builds`, so `Task.builds` and the queues' history survive
+fonderie's retirement. It runs once, as the schema owner, after `gordon
+migrate`, and only reads fonderie's database: its `builds` table, in one
+read-only, repeatable-read transaction.
+
+```sh
+gordon import-fonderie           # dry run: what a write would copy; writes nothing
+gordon import-fonderie --write   # copy; non-zero when a build could not be copied
+```
+
+- **Drained first.** While fonderie has a build `queued`, `waiting` or
+  `running`, the run refuses (`fonderie has builds not finished: 1
+  running; drain it first`) and copies nothing, dry run included: drain
+  fonderie, then run it.
+- **Idempotent.** A build is copied under its fonderie id with every
+  column Gordon's table has (its timestamps, attempt, result, Task name
+  and UID, merged ids and canceller included); fonderie's
+  `rate_limited_attempts`, which only counts a pending build's retries,
+  is not. A build Gordon already has under that id is compared and never
+  overwritten: equal, it is `unchanged`, so a second run copies nothing;
+  different, it is a `conflict` naming the columns that differ, and
+  Gordon's row is left as it is.
+- **Refused rows.** A build Gordon's table refuses (an id fonderie's first
+  schema allowed and Gordon's does not, such as one starting with `-`) is
+  listed as `invalid` with the reason; the rest are copied.
+- **Report.** stdout gets one summary line (`fonderie finished builds: N;
+  imported: N; unchanged: N; conflicts: N; invalid: N`, `to import` in a
+  dry run), then one line per conflict and invalid build; the logs go to
+  stderr. A write with a conflict or an invalid build exits non-zero
+  (`fonderie import incomplete`) after copying the rest.
 
 ## Task commands
 
