@@ -28,7 +28,7 @@ func (s *Scheduler) CancelBy(ctx context.Context, id, by string) (store.ImageBui
 	if err != nil || !stop {
 		return b, err
 	}
-	if err := s.runner.Stop(ctx, b.TaskName); err != nil {
+	if err := s.runner.Stop(ctx, b, b.TaskName); err != nil {
 		return store.ImageBuild{}, fmt.Errorf("stop %s: %w", b.TaskName, err)
 	}
 	return s.cancelStopped(ctx, id, by, b)

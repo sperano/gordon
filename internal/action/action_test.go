@@ -65,3 +65,20 @@ func TestUnfinishedReview(t *testing.T) {
 		t.Error("another run's completion shares the key")
 	}
 }
+
+// TestBuildTask: the key names the Task, the build and the attempt, so
+// each attempt's create and delete are their own intents.
+func TestBuildTask(t *testing.T) {
+	a := BuildTask(CreateBuildTask, "kelos-agents", "img-app-m1-0123abcd", "m1", 2)
+	if a.Kind != CreateBuildTask || a.Target != KelosTask("kelos-agents", "img-app-m1-0123abcd") || a.Value != "m1" ||
+		a.Detail != "2" || a.Key != "create-build-task:kelos/kelos-agents/img-app-m1-0123abcd:m1:2" {
+		t.Errorf("build task %+v", a)
+	}
+	if d := BuildTask(DeleteBuildTask, "kelos-agents", "img-app-m1-0123abcd", "m1", 2); d.Key == a.Key ||
+		d.Key != "delete-build-task:kelos/kelos-agents/img-app-m1-0123abcd:m1:2" {
+		t.Errorf("delete key %q", d.Key)
+	}
+	if BuildTask(CreateBuildTask, "kelos-agents", "img-app-m1-0123abcd", "m1", 3).Key == a.Key {
+		t.Error("two attempts share a key")
+	}
+}

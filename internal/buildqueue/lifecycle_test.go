@@ -217,6 +217,9 @@ func TestCancelARunningBuildFreesTheKey(t *testing.T) {
 		if !slices.Equal(h.runner.Stopped, []string{b.TaskName}) {
 			t.Fatalf("stopped = %v, want [%s]", h.runner.Stopped, b.TaskName)
 		}
+		if want := []string{"m1/1"}; !slices.Equal(h.runner.StoppedAttempts(), want) {
+			t.Fatalf("stopped attempts = %v, want %v", h.runner.StoppedAttempts(), want)
+		}
 		got := h.get(t, "m1")
 		wantState(t, got, store.BuildCancelled, buildqueue.ReasonCancelled)
 		wantTime(t, "finished_at", got.FinishedAt, now)
