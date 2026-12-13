@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/svelte';
+import { act, fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 import type { PodsStatus } from './lib/pods';
@@ -63,4 +63,67 @@ describe('App pods', () => {
 		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('1 pod in agents');
 		expect(loadPods).toHaveBeenCalledTimes(1);
 	});
+
+	it('names p on the Pods link', async () => {
+		await mountKeys('/nowhere');
+		const link = screen.getByRole('link', { name: 'Pods' });
+		expect(link.getAttribute('aria-keyshortcuts')).toBe('p');
+		expect(link.querySelector('kbd')?.textContent).toBe('p');
+	});
+
+	it.each(['/', '/board', '/builds', '/settings'])('goes to the pods page on p from %s', async (pathname) => {
+		const go = await mountKeys(pathname);
+		await fireEvent.keyDown(document.body, { key: 'p' });
+		expect(go).toHaveBeenCalledExactlyOnceWith('/pods');
+	});
+
+	it('stays put on p at the pods page', async () => {
+		const go = await mountKeys('/pods');
+		await fireEvent.keyDown(document.body, { key: 'p' });
+		expect(go).not.toHaveBeenCalled();
+	});
+
+	it('does nothing on p while the pods are off', async () => {
+		const go = await mountKeys('/nowhere', 'OFF');
+		await fireEvent.keyDown(document.body, { key: 'p' });
+		expect(go).not.toHaveBeenCalled();
+	});
+
+	it('does nothing on p while the pods status cannot be read', async () => {
+		const go = await mountKeys('/nowhere', new Error('database unavailable'));
+		await fireEvent.keyDown(document.body, { key: 'p' });
+		expect(go).not.toHaveBeenCalled();
+	});
+
+	it.each([{ ctrlKey: true }, { metaKey: true }, { altKey: true }])(
+		'leaves p with %o to the browser',
+		async (modifier) => {
+			const go = await mountKeys('/nowhere');
+			await fireEvent.keyDown(document.body, { key: 'p', ...modifier });
+			expect(go).not.toHaveBeenCalled();
+		}
+	);
 });
+
+/** Mounts the app at `pathname` with the pods `status` (an Error: unreadable); returns its go. */
+async function mountKeys(pathname: string, status: PodsStatus | Error = 'UP') {
+	const go = vi.fn();
+	render(App, {
+		loadLimits,
+		load,
+		pathname,
+		go,
+		now: () => 0,
+		loadProjects: async () => [],
+		loadBuildsStatus,
+		loadPodsStatus: async () => {
+			if (status instanceof Error) {
+				throw status;
+			}
+			return status;
+		},
+		loadPods: async () => podsOf([])
+	});
+	await settle();
+	return go;
+}

@@ -697,9 +697,10 @@ labels, ntfy and auto-merge.
   navigation's *New task* button or `n` opens from any page
   (`src/lib/NewTaskDialog.svelte`); `i` goes to the inbox from any other
   page (outside a text field and the open quick-add line, `b` to every
-  project's board from any page but a board, and Shift+B to the builds page
+  project's board from any page but a board, Shift+B to the builds page
   from any other page while its link shows (Shift held: Caps Lock alone does
-  not count)), parsed by the API as it is typed, never in the browser, each
+  not count), and `p` to the pods page from any other page while its link
+  shows), parsed by the API as it is typed, never in the browser, each
   token a chip whose × makes it text again and a token that names nothing
   flagged on its chip and never
   saved, Enter saving for later, Ctrl+Enter asking now and Tab opening the
