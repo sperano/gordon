@@ -1,6 +1,7 @@
 // The board page's data: one project's tasks (every project's but the
-// archived ones' without one) in a column per Gordon status, each task's parent for its colour
-// stripe, and the two commands a drag sends.
+// archived ones' without one) in a column per Gordon status, the agents'
+// subtasks awaiting the owner's go in a column of their own, each task's
+// parent for its colour stripe, and the two commands a drag sends.
 import { graphql, type Fetch } from './api';
 import type { TaskStatus, TaskSummary } from './thread';
 
@@ -8,12 +9,13 @@ export const BOARD_QUERY = `query Board($project: String) {
   board(project: $project) {
     project
     columns { status total tasks { ...BoardTask } }
+    needsApproval { total tasks { ...BoardTask } }
     parents { task parent { id vikunjaId title } }
   }
   projectList { name favorite archived color }
 }
 fragment BoardTask on TaskSummary {
-  id vikunjaId project title status mode agent effort local manualSteps origin archived createdAt updatedAt priority
+  id vikunjaId project title status mode agent effort local manualSteps origin archived createdAt updatedAt priority awaitingApproval
 }`;
 
 export const START_MUTATION = `mutation Start($id: ID!, $key: String!) {
@@ -40,11 +42,20 @@ export interface BoardColumn {
 	tasks: TaskSummary[];
 }
 
+/** The board's agents' subtasks awaiting the owner's go, whatever their
+ * status: out of their status's column. */
+export interface BoardLane {
+	/** Every task of the lane; tasks holds the most recent of them. */
+	total: number;
+	tasks: TaskSummary[];
+}
+
 export type BoardParentTask = Pick<TaskSummary, 'id' | 'vikunjaId' | 'title'>;
 
 export interface Board {
 	project: string | null;
 	columns: BoardColumn[];
+	needsApproval: BoardLane;
 	parents: { task: string; parent: BoardParentTask }[];
 }
 
@@ -138,9 +149,11 @@ export function dropCommand(from: TaskStatus, to: TaskStatus): BoardCommand | nu
 	return null;
 }
 
-/** Whether a task of status can be dragged: an open one that is not archived (read-only). */
-export function draggable(status: TaskStatus, archived = false): boolean {
-	return !archived && !CLOSED.includes(status);
+/** Whether task can be dragged: an open one that is neither archived
+ * (read-only) nor awaiting the owner's go (approved on its page, it
+ * starts in its turn). */
+export function draggable(task: Pick<TaskSummary, 'status' | 'archived' | 'awaitingApproval'>): boolean {
+	return !task.archived && !task.awaitingApproval && !CLOSED.includes(task.status);
 }
 
 /** How many parent stripe colours app.css has (--color-parent-1 to -N). */
@@ -168,14 +181,18 @@ export function commandMessage(command: BoardCommand, task: Pick<TaskSummary, 't
 	return duplicate ? `${verb} of “${task.title}” was already sent.` : `${verb} of “${task.title}” sent.`;
 }
 
-/** Every task of the board: the sum of its columns' totals. */
+/** Every task of the board: the sum of its columns' and its lane's totals. */
 export function taskCount(b: Board): number {
-	return b.columns.reduce((n, c) => n + c.total, 0);
+	return b.columns.reduce((n, c) => n + c.total, b.needsApproval.total);
 }
 
-/** The status of task id on the board; undefined when no column holds it. */
+/** The status of task id on the board; undefined when no column holds it
+ * (one awaiting approval included). */
 export function statusOf(b: Board, id: string): TaskStatus | undefined {
-	return b.columns.find((c) => c.tasks.some((t) => t.id === id))?.status;
+	return (
+		b.needsApproval.tasks.find((t) => t.id === id)?.status ??
+		b.columns.find((c) => c.tasks.some((t) => t.id === id))?.status
+	);
 }
 
 /** Whether a task created in project shows on the board of boardProject:

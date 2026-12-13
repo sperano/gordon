@@ -16,7 +16,7 @@ export const PAGE_LIMIT = 1000;
 const SUMMARY =
 	'id vikunjaId project title status mode agent effort cores memory local manualSteps fixSuggestions origin autoMerge archived ' +
 	'deleted createdAt updatedAt ' +
-	'snoozedUntil snoozedUntilUnblocked openBlockers priority';
+	'snoozedUntil snoozedUntilUnblocked openBlockers priority awaitingApproval';
 
 /** An attachment's fields, as the task query and attachUploads read them. */
 export const ATTACHMENT_FIELDS = 'id vikunjaId fileName contentType size createdAt author url missing';
@@ -132,6 +132,8 @@ export interface TaskSummary {
 	openBlockers?: number;
 	/** The owner's priority of the task; null without one. Read by the task page and the board. */
 	priority?: TaskPriority | null;
+	/** An open agent's subtask waiting for the owner's go. Read by the board. */
+	awaitingApproval?: boolean;
 }
 
 export type RelatedTask = Pick<TaskSummary, 'id' | 'vikunjaId' | 'project' | 'title' | 'status'>;

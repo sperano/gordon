@@ -118,15 +118,21 @@ type ComplexityRoot struct {
 	}
 
 	Board struct {
-		Columns func(childComplexity int) int
-		Parents func(childComplexity int) int
-		Project func(childComplexity int) int
+		Columns       func(childComplexity int) int
+		NeedsApproval func(childComplexity int) int
+		Parents       func(childComplexity int) int
+		Project       func(childComplexity int) int
 	}
 
 	BoardColumn struct {
 		Status func(childComplexity int) int
 		Tasks  func(childComplexity int) int
 		Total  func(childComplexity int) int
+	}
+
+	BoardLane struct {
+		Tasks func(childComplexity int) int
+		Total func(childComplexity int) int
 	}
 
 	BoardParent struct {
@@ -585,6 +591,7 @@ type ComplexityRoot struct {
 		Archived              func(childComplexity int) int
 		Attachments           func(childComplexity int) int
 		AutoMerge             func(childComplexity int) int
+		AwaitingApproval      func(childComplexity int) int
 		Builds                func(childComplexity int) int
 		CoreChoices           func(childComplexity int) int
 		Cores                 func(childComplexity int) int
@@ -653,6 +660,7 @@ type ComplexityRoot struct {
 		Agent                 func(childComplexity int) int
 		Archived              func(childComplexity int) int
 		AutoMerge             func(childComplexity int) int
+		AwaitingApproval      func(childComplexity int) int
 		CreatedAt             func(childComplexity int) int
 		Deleted               func(childComplexity int) int
 		Effort                func(childComplexity int) int
@@ -1112,6 +1120,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Board.Columns(childComplexity), true
+	case "Board.needsApproval":
+		if e.ComplexityRoot.Board.NeedsApproval == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Board.NeedsApproval(childComplexity), true
 	case "Board.parents":
 		if e.ComplexityRoot.Board.Parents == nil {
 			break
@@ -1143,6 +1157,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BoardColumn.Total(childComplexity), true
+
+	case "BoardLane.tasks":
+		if e.ComplexityRoot.BoardLane.Tasks == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BoardLane.Tasks(childComplexity), true
+	case "BoardLane.total":
+		if e.ComplexityRoot.BoardLane.Total == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BoardLane.Total(childComplexity), true
 
 	case "BoardParent.parent":
 		if e.ComplexityRoot.BoardParent.Parent == nil {
@@ -3269,6 +3296,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.AutoMerge(childComplexity), true
+	case "Task.awaitingApproval":
+		if e.ComplexityRoot.Task.AwaitingApproval == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.AwaitingApproval(childComplexity), true
 	case "Task.builds":
 		if e.ComplexityRoot.Task.Builds == nil {
 			break
@@ -3597,6 +3630,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TaskSummary.AutoMerge(childComplexity), true
+	case "TaskSummary.awaitingApproval":
+		if e.ComplexityRoot.TaskSummary.AwaitingApproval == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskSummary.AwaitingApproval(childComplexity), true
 	case "TaskSummary.createdAt":
 		if e.ComplexityRoot.TaskSummary.CreatedAt == nil {
 			break
@@ -4119,6 +4158,8 @@ func (ec *executionContext) childFields_Board(ctx context.Context, field graphql
 		return ec.fieldContext_Board_project(ctx, field)
 	case "columns":
 		return ec.fieldContext_Board_columns(ctx, field)
+	case "needsApproval":
+		return ec.fieldContext_Board_needsApproval(ctx, field)
 	case "parents":
 		return ec.fieldContext_Board_parents(ctx, field)
 	}
@@ -4135,6 +4176,16 @@ func (ec *executionContext) childFields_BoardColumn(ctx context.Context, field g
 		return ec.fieldContext_BoardColumn_tasks(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type BoardColumn", field.Name)
+}
+
+func (ec *executionContext) childFields_BoardLane(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "total":
+		return ec.fieldContext_BoardLane_total(ctx, field)
+	case "tasks":
+		return ec.fieldContext_BoardLane_tasks(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type BoardLane", field.Name)
 }
 
 func (ec *executionContext) childFields_BoardParent(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -4953,6 +5004,8 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_openBlockers(ctx, field)
 	case "priority":
 		return ec.fieldContext_Task_priority(ctx, field)
+	case "awaitingApproval":
+		return ec.fieldContext_Task_awaitingApproval(ctx, field)
 	case "messageModes":
 		return ec.fieldContext_Task_messageModes(ctx, field)
 	case "agents":
@@ -5095,6 +5148,8 @@ func (ec *executionContext) childFields_TaskSummary(ctx context.Context, field g
 		return ec.fieldContext_TaskSummary_openBlockers(ctx, field)
 	case "priority":
 		return ec.fieldContext_TaskSummary_priority(ctx, field)
+	case "awaitingApproval":
+		return ec.fieldContext_TaskSummary_awaitingApproval(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type TaskSummary", field.Name)
 }
@@ -7665,6 +7720,38 @@ func (ec *executionContext) fieldContext_Board_columns(_ context.Context, field 
 	return fc, nil
 }
 
+func (ec *executionContext) _Board_needsApproval(ctx context.Context, field graphql.CollectedField, obj *Board) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Board_needsApproval(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.NeedsApproval, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *BoardLane) graphql.Marshaler {
+			return ec.marshalNBoardLane2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBoardLane(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Board_needsApproval(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Board",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_BoardLane(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Board_parents(ctx context.Context, field graphql.CollectedField, obj *Board) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -7765,6 +7852,61 @@ func (ec *executionContext) _BoardColumn_tasks(ctx context.Context, field graphq
 func (ec *executionContext) fieldContext_BoardColumn_tasks(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "BoardColumn",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TaskSummary(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BoardLane_total(ctx context.Context, field graphql.CollectedField, obj *BoardLane) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BoardLane_total(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Total, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BoardLane_total(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BoardLane", field, false, false, "Int")
+}
+
+func (ec *executionContext) _BoardLane_tasks(ctx context.Context, field graphql.CollectedField, obj *BoardLane) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BoardLane_tasks(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Tasks, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []TaskSummary) graphql.Marshaler {
+			return ec.marshalNTaskSummary2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskSummaryᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BoardLane_tasks(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BoardLane",
 		Field:      field,
 		IsMethod:   false,
 		IsResolver: false,
@@ -16724,6 +16866,29 @@ func (ec *executionContext) fieldContext_Task_priority(_ context.Context, field 
 	return graphql.NewScalarFieldContext("Task", field, false, false, "TaskPriority")
 }
 
+func (ec *executionContext) _Task_awaitingApproval(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_awaitingApproval(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AwaitingApproval, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_awaitingApproval(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _Task_messageModes(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -18220,6 +18385,29 @@ func (ec *executionContext) _TaskSummary_priority(ctx context.Context, field gra
 }
 func (ec *executionContext) fieldContext_TaskSummary_priority(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "TaskPriority")
+}
+
+func (ec *executionContext) _TaskSummary_awaitingApproval(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskSummary_awaitingApproval(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AwaitingApproval, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskSummary_awaitingApproval(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _Tokens_input(ctx context.Context, field graphql.CollectedField, obj *Tokens) (ret graphql.Marshaler) {
@@ -20659,6 +20847,11 @@ func (ec *executionContext) _Board(ctx context.Context, sel ast.SelectionSet, ob
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "needsApproval":
+			out.Values[i] = ec._Board_needsApproval(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "parents":
 			out.Values[i] = ec._Board_parents(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -20704,6 +20897,44 @@ func (ec *executionContext) _BoardColumn(ctx context.Context, sel ast.SelectionS
 			}
 		case "tasks":
 			out.Values[i] = ec._BoardColumn_tasks(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var boardLaneImplementors = []string{"BoardLane"}
+
+func (ec *executionContext) _BoardLane(ctx context.Context, sel ast.SelectionSet, obj *BoardLane) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, boardLaneImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("BoardLane")
+		case "total":
+			out.Values[i] = ec._BoardLane_total(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "tasks":
+			out.Values[i] = ec._BoardLane_tasks(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -23811,6 +24042,11 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "awaitingApproval":
+			out.Values[i] = ec._Task_awaitingApproval(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "messageModes":
 			out.Values[i] = ec._Task_messageModes(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -24241,6 +24477,11 @@ func (ec *executionContext) _TaskSummary(ctx context.Context, sel ast.SelectionS
 		case "priority":
 			out.Values[i] = ec._TaskSummary_priority(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "awaitingApproval":
+			out.Values[i] = ec._TaskSummary_awaitingApproval(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		default:
@@ -24974,6 +25215,14 @@ func (ec *executionContext) marshalNBoardColumn2ᚕgithubᚗcomᚋsperanoᚋgord
 	}
 
 	return ret
+}
+
+func (ec *executionContext) marshalNBoardLane2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBoardLane(ctx context.Context, sel ast.SelectionSet, v *BoardLane) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "BoardLane!")
+		return graphql.Null
+	}
+	return ec._BoardLane(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNBoardParent2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBoardParent(ctx context.Context, sel ast.SelectionSet, v BoardParent) graphql.Marshaler {

@@ -123,8 +123,9 @@ func (s *Store) TaskView(_ context.Context, id int64) (store.TaskView, error) {
 	return v, nil
 }
 
-// Tasks implements graph.Store.
-func (s *Store) Tasks(_ context.Context, q store.TaskQuery) ([]store.TaskView, map[store.TaskStatus]int, error) {
+// Tasks implements graph.Store: a view's AwaitingApproval is the
+// test's to set.
+func (s *Store) Tasks(_ context.Context, q store.TaskQuery) ([]store.TaskView, map[store.TaskLane]int, error) {
 	s.Lock()
 	defer s.Unlock()
 	if err := s.read("Tasks"); err != nil {
@@ -137,16 +138,20 @@ func (s *Store) Tasks(_ context.Context, q store.TaskQuery) ([]store.TaskView, m
 			all = append(all, keyed(v))
 		}
 	}
+	// Each lane keeps its most recently changed, as the store ranks them;
+	// the answer is then ordered by status.
 	slices.SortFunc(all, func(a, b store.TaskView) int {
-		return cmp.Or(cmp.Compare(a.Row.Status, b.Row.Status), b.UpdatedAt.Compare(a.UpdatedAt), cmp.Compare(b.ID, a.ID))
+		return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), cmp.Compare(b.ID, a.ID))
 	})
-	totals := map[store.TaskStatus]int{}
+	totals := map[store.TaskLane]int{}
 	var out []store.TaskView
 	for _, v := range all {
-		if totals[v.Row.Status]++; totals[v.Row.Status] <= q.Limit {
+		lane := store.LaneOf(v, q.SplitApproval)
+		if totals[lane]++; totals[lane] <= q.Limit {
 			out = append(out, v)
 		}
 	}
+	slices.SortStableFunc(out, func(a, b store.TaskView) int { return cmp.Compare(a.Row.Status, b.Row.Status) })
 	return out, totals, nil
 }
 

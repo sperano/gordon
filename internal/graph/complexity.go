@@ -26,9 +26,10 @@ const AccountLimitRows = 20
 // worker reads (ghrate.Resources), with room to spare.
 const GitHubRateLimitRows = 4
 
-// BoardRows is the most rows board reads: one column per status, and
-// a parent for each of its tasks.
-var BoardRows = 2 * BoardColumnLimit * len(AllTaskStatus)
+// BoardRows is the most rows board reads: one column per status, the
+// lane of the tasks awaiting approval, and a parent for each of their
+// tasks.
+var BoardRows = 2 * BoardColumnLimit * (len(AllTaskStatus) + 1)
 
 // CostRows is the most rows a task's cost reads, as weighed: its streams
 // and a usage row for each (most runs have one attempt).

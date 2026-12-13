@@ -26,7 +26,7 @@
 
 	let { task, parent, projectColor, now, sending, ondragstart, ondragend }: Props = $props();
 
-	const canDrag = $derived(draggable(task.status, task.archived) && !sending);
+	const canDrag = $derived(draggable(task) && !sending);
 
 	function start(e: DragEvent) {
 		e.dataTransfer?.setData('text/plain', task.id);

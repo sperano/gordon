@@ -542,6 +542,8 @@ type TaskSummary {
   openBlockers: Int!
   "The owner's priority of the task (setPriority); null without one."
   priority: TaskPriority
+  "Whether the task is an open agent's subtask still waiting for the owner's go (approveSubtasks on its parent): it never starts before it."
+  awaitingApproval: Boolean!
 }
 
 "A task with what the thread page shows around it."
@@ -573,6 +575,8 @@ type Task {
   openBlockers: Int!
   "The owner's priority of the task (setPriority); null without one."
   priority: TaskPriority
+  "Whether the task is an open agent's subtask still waiting for the owner's go (approveSubtasks on its parent): it never starts before it."
+  awaitingApproval: Boolean!
   """
   The responders the reply box offers for the task: DO, PLAN then NOTE, and
   ASK first when the task's project has an ask lane; empty for a task of a project
@@ -992,15 +996,25 @@ type LimitWindow {
 
 type Board {
   project: String
-  "One column per status, in TaskStatus order."
+  "One column per status, in TaskStatus order, without the tasks of needsApproval."
   columns: [BoardColumn!]!
-  "The parent of each task of the columns that has one (the lowest id when it has several), ordered by task id."
+  "The open tasks waiting for the owner's go (awaitingApproval), whatever their status."
+  needsApproval: BoardLane!
+  "The parent of each task of the columns and needsApproval that has one (the lowest id when it has several), ordered by task id."
   parents: [BoardParent!]!
 }
 
 type BoardParent {
   task: ID!
   parent: TaskSummary!
+}
+
+"Tasks of the board outside the status columns."
+type BoardLane {
+  "Every task of the lane, of which tasks holds the most recently changed."
+  total: Int!
+  "The lane's 200 most recently changed tasks, most recent first: fewer than total when the lane holds more."
+  tasks: [TaskSummary!]!
 }
 
 type BoardColumn {

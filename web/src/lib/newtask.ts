@@ -35,6 +35,7 @@ export const CREATE_MUTATION = `mutation CreateTask($project: String!, $key: Str
 export const TASKS_QUERY = `query RelationTasks {
   board(project: null) {
     columns { tasks { id project title status } }
+    needsApproval { tasks { id project title status } }
   }
 }`;
 
@@ -186,14 +187,20 @@ export async function parseLine(
   ).parseQuickAdd;
 }
 
-/** Every project's most recent tasks, for the relation picker. */
+/** Every project's most recent tasks (the ones awaiting approval first), for the relation picker. */
 export async function loadRelationTasks(
   fetchFn: Fetch,
 ): Promise<RelationTask[]> {
   const data = await graphql<{
-    board: { columns: { tasks: RelationTask[] }[] };
+    board: {
+      columns: { tasks: RelationTask[] }[];
+      needsApproval: { tasks: RelationTask[] };
+    };
   }>(fetchFn, TASKS_QUERY);
-  return data.board.columns.flatMap((c) => c.tasks);
+  return [
+    ...data.board.needsApproval.tasks,
+    ...data.board.columns.flatMap((c) => c.tasks),
+  ];
 }
 
 /** The task of a Gordon id; null when there is none. */

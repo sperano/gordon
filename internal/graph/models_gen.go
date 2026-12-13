@@ -133,9 +133,11 @@ type AttemptCost struct {
 
 type Board struct {
 	Project *string `json:"project,omitempty"`
-	// One column per status, in TaskStatus order.
+	// One column per status, in TaskStatus order, without the tasks of needsApproval.
 	Columns []BoardColumn `json:"columns"`
-	// The parent of each task of the columns that has one (the lowest id when it has several), ordered by task id.
+	// The open tasks waiting for the owner's go (awaitingApproval), whatever their status.
+	NeedsApproval *BoardLane `json:"needsApproval"`
+	// The parent of each task of the columns and needsApproval that has one (the lowest id when it has several), ordered by task id.
 	Parents []BoardParent `json:"parents"`
 }
 
@@ -144,6 +146,14 @@ type BoardColumn struct {
 	// Every task of the column, of which tasks holds the most recently changed.
 	Total int `json:"total"`
 	// The column's 200 most recently changed tasks, most recent first: fewer than total when the column holds more.
+	Tasks []TaskSummary `json:"tasks"`
+}
+
+// Tasks of the board outside the status columns.
+type BoardLane struct {
+	// Every task of the lane, of which tasks holds the most recently changed.
+	Total int `json:"total"`
+	// The lane's 200 most recently changed tasks, most recent first: fewer than total when the lane holds more.
 	Tasks []TaskSummary `json:"tasks"`
 }
 
@@ -895,6 +905,8 @@ type TaskSummary struct {
 	OpenBlockers int `json:"openBlockers"`
 	// The owner's priority of the task (setPriority); null without one.
 	Priority *TaskPriority `json:"priority,omitempty"`
+	// Whether the task is an open agent's subtask still waiting for the owner's go (approveSubtasks on its parent): it never starts before it.
+	AwaitingApproval bool `json:"awaitingApproval"`
 }
 
 // Token counters as the runners reported them, each summed on its own (runners count cached input and reasoning differently).

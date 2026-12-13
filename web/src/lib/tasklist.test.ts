@@ -45,11 +45,16 @@ describe('rowsOf', () => {
 			[
 				summary({ id: '1', status: 'DONE' }),
 				summary({ id: '2', status: 'BACKLOG' }),
-				summary({ id: '3', status: 'RUNNING' })
+				summary({ id: '3', status: 'RUNNING' }),
+				summary({ id: '4', status: 'BACKLOG', awaitingApproval: true })
 			],
-			[{ task: '3', parent: EPIC }]
+			[
+				{ task: '3', parent: EPIC },
+				{ task: '4', parent: EPIC }
+			]
 		);
 		expect(rowsOf(b).map((r) => [r.task.id, r.parent?.id])).toEqual([
+			['4', '13'],
 			['2', undefined],
 			['3', '13'],
 			['1', undefined]
@@ -205,6 +210,12 @@ describe('unlisted', () => {
 		columnOf(b, 'DONE').total = 8;
 		expect(unlisted(b, false)).toBe(4);
 		expect(unlisted(b, true)).toBe(11);
+	});
+
+	it('counts the tasks awaiting approval the board did not read, open ones', () => {
+		const b = board([summary({ awaitingApproval: true })]);
+		b.needsApproval.total = 3;
+		expect(unlisted(b, false)).toBe(2);
 	});
 
 	it('is 0 when every task was read', () => {

@@ -68,6 +68,10 @@
 		</li>
 		<li><strong>Cancel</strong> stops a running or queued agent; its work so far stays on the branch.</li>
 		<li>
+			<strong>Approve</strong>: a subtask an agent proposes waits in the board's <em>needs approval</em> column, and
+			never starts, until it is approved or rejected on its page or its parent's.
+		</li>
+		<li>
 			<strong>Close as done</strong> or <strong>Close as won't do</strong> closes the task and cancels its runs.
 			Dragging a card into the <em>done</em> column closes it as won't do.
 		</li>

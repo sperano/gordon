@@ -64,7 +64,8 @@ describe('task field list', () => {
 		memory: true,
 		autoMerge: true,
 		deleted: true,
-		priority: true
+		priority: true,
+		awaitingApproval: true
 	};
 
 	it.each([

@@ -12,7 +12,6 @@
 		parentsByTask,
 		REFRESH_MS,
 		statusOf,
-		type BoardColumn as Column,
 		type BoardCommand,
 		type BoardPage,
 		type CommandReceipt,
@@ -21,7 +20,7 @@
 	} from './board';
 	import { BoardReader, errorMessage } from './boardreader.svelte';
 	import { poll } from './poll';
-	import type { TaskSummary } from './thread';
+	import type { TaskStatus, TaskSummary } from './thread';
 
 	interface Props {
 		/** The board's project; null for every project's. */
@@ -72,14 +71,14 @@
 		reader.created(project, taskProject);
 	}
 
-	/** Sends the command a drop of task on column means, then, once it is
+	/** Sends the command a drop of task on status's column means, then, once it is
 	 * stored, reads the board until the task leaves its column: the
 	 * worker decides the command from the fresh task, so the card moves
 	 * once the board shows its new status. A refused command leaves the
 	 * board as it was. */
-	async function drop(task: TaskSummary, column: Column) {
+	async function drop(task: TaskSummary, status: TaskStatus) {
 		dragging = undefined;
-		const command = dropCommand(task.status, column.status);
+		const command = dropCommand(task.status, status);
 		if (command === null || sending !== undefined) {
 			return;
 		}
@@ -139,6 +138,17 @@
 	{/if}
 	{#if reader.page}
 		<div class="columns">
+			<BoardColumn
+				column={reader.page.board.needsApproval}
+				{parents}
+				{projectColors}
+				now={reader.readAt}
+				{dragging}
+				{sending}
+				ondragstart={(task) => (dragging = task)}
+				ondragend={() => (dragging = undefined)}
+				ondrop={drop}
+			/>
 			{#each reader.page.board.columns as column (column.status)}
 				<BoardColumn
 					{column}

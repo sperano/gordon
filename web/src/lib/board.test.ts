@@ -51,7 +51,8 @@ describe('BOARD_QUERY', () => {
 		'archived',
 		'createdAt',
 		'updatedAt',
-		'priority'
+		'priority',
+		'awaitingApproval'
 	] as const satisfies readonly (keyof TaskSummary)[];
 
 	it('selects every field a card reads, and only those', () => {
@@ -166,13 +167,20 @@ describe('dropCommand', () => {
 });
 
 describe('draggable', () => {
+	const open = (status: TaskStatus) => ({ status, archived: false });
+
 	it('drags open tasks only', () => {
-		expect(['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW'].every((s) => draggable(s as TaskStatus))).toBe(
+		expect(['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW'].every((s) => draggable(open(s as TaskStatus)))).toBe(
 			true
 		);
-		expect(draggable('DONE')).toBe(false);
-		expect(draggable('WONT_DO')).toBe(false);
-		expect(draggable('BACKLOG', true)).toBe(false);
+		expect(draggable(open('DONE'))).toBe(false);
+		expect(draggable(open('WONT_DO'))).toBe(false);
+		expect(draggable({ status: 'BACKLOG', archived: true })).toBe(false);
+	});
+
+	it('does not drag a task awaiting approval', () => {
+		expect(draggable({ status: 'BACKLOG', archived: false, awaitingApproval: true })).toBe(false);
+		expect(draggable({ status: 'BACKLOG', archived: false, awaitingApproval: false })).toBe(true);
 	});
 });
 
@@ -218,6 +226,12 @@ describe('taskCount', () => {
 		expect(taskCount(b)).toBe(251);
 		expect(taskCount(board([]))).toBe(0);
 	});
+
+	it('counts the tasks awaiting approval', () => {
+		const b = board([summary({ id: '1' }), summary({ id: '2', awaitingApproval: true })]);
+		b.needsApproval.total = 7;
+		expect(taskCount(b)).toBe(8);
+	});
 });
 
 describe('statusOf', () => {
@@ -226,6 +240,11 @@ describe('statusOf', () => {
 		expect(statusOf(b, '2')).toBe('RUNNING');
 		expect(statusOf(b, '1')).toBe('BACKLOG');
 		expect(statusOf(b, '3')).toBeUndefined();
+	});
+
+	it('gives the status of a task awaiting approval', () => {
+		const b = board([summary({ id: '1', status: 'QUEUED', awaitingApproval: true })]);
+		expect(statusOf(b, '1')).toBe('QUEUED');
 	});
 });
 
