@@ -101,8 +101,8 @@ type Executor struct {
 	Author string
 }
 
-// AskTokens mints a task's ask token: read-only, the task and the tasks
-// related to it (mcp.Keyring).
+// AskTokens mints a task's ask token: it reads the task and the tasks
+// related to it, and creates and updates tasks from it (mcp.Keyring).
 type AskTokens interface {
 	MintAsk(task int64) string
 }

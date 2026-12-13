@@ -439,7 +439,7 @@ labels, ntfy and auto-merge.
   Session controller's idle-resume handshake when its idle policy scaled it
   to zero), as its own turn once no other turn runs, through the Session
   runtime's client over a pod exec, its header naming the task's Gordon id
-  (read from its row) and carrying the task's read-only MCP ask token; the
+  (read from its row) and carrying the task's MCP ask token; the
   turn's reply recorded in the task's transcript. Idempotent per ask by the
   runtime's request id and the reply's transcript key.
   Its reconcile pass records a notice on the task of an ask left without
@@ -485,7 +485,9 @@ labels, ntfy and auto-merge.
   which the
   ask lane hands the project's Session with each ask, reads the task's row,
   transcript, relations, subtasks and attachments in its task token's scope
-  (not its post-merge steps) and has no write tool. Every token except
+  (not its post-merge steps), and creates and updates tasks from it
+  (subtasks, relations, flags, moves) but posts no comment and asks for
+  no wake. Every token except
   `global-chat` also reads
   the GitHub App's stored rate limits (`github_rate_limits`).
 - `internal/argocd`: ArgoCD Application reads through the Kubernetes API:
