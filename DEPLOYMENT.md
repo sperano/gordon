@@ -3042,7 +3042,11 @@ created) and `subtask_wakes` (at most one pending wake per task).
   `subtasks-proposed` notice lists the proposals with the commands that
   decide them; the web app's parent page lists them with Approve and
   Reject (`approveSubtasks`, `rejectSubtasks`), the child's card shows
-  `PROPOSED`. The owner decides some or all, each proposal exactly once.
+  `PROPOSED`. On an archived parent the page lists them without Approve
+  or Reject and says why (the worker refuses a decision on it as
+  `task-archived`); a proposal whose subtask is done, won't do or
+  archived shows no go on the subtask's page.
+  The owner decides some or all, each proposal exactly once.
   The web app's "Approve all" and "Reject all" name the proposals the
   page shows; the one-word `/gordon approve-subtasks` (or
   `reject-subtasks`) comment names none and decides whatever is still

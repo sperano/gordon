@@ -565,6 +565,8 @@
 			<TaskProposals
 				{id}
 				ownProposal={page.side.ownProposal}
+				closed={page.task.status === 'DONE' || page.task.status === 'WONT_DO'}
+				archived={page.task.archived}
 				agentSubtasks={page.side.agentSubtasks}
 				{decide}
 				outcome={commands?.outcome}

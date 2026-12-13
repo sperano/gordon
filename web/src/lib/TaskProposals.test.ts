@@ -8,7 +8,7 @@ import type { ReadOutcome } from './decision.svelte';
 import type { AgentSubtasks, Decision, OwnProposal, SubtaskProposal } from './subtasks';
 import TaskProposals from './TaskProposals.svelte';
 
-const PROPOSED: OwnProposal = { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic' } };
+const PROPOSED: OwnProposal = { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic', archived: false } };
 const NONE: AgentSubtasks = { proposals: [], wake: null };
 const POLL_MS = 1_000;
 const POLL_LIMIT_MS = 3_000;
@@ -29,6 +29,8 @@ function setup(
 		agentSubtasks: AgentSubtasks;
 		decide: Decide | undefined;
 		outcome: ReadOutcome;
+		closed: boolean;
+		archived: boolean;
 	}> = {}
 ) {
 	const decide =
@@ -39,6 +41,8 @@ function setup(
 	const props = {
 		id: '10',
 		ownProposal: over.ownProposal === undefined ? PROPOSED : over.ownProposal,
+		closed: over.closed ?? false,
+		archived: over.archived ?? false,
 		agentSubtasks: over.agentSubtasks ?? NONE,
 		decide,
 		outcome: over.outcome,
@@ -123,6 +127,25 @@ describe('TaskProposals banner', () => {
 		expect(screen.queryAllByRole('button')).toEqual([]);
 	});
 
+	it.each([
+		['closed', { closed: true }],
+		['archived', { archived: true }]
+	] as const)('is hidden on a subtask %s before the go', (_name, over) => {
+		setup(over);
+		expect(banner()).toBeNull();
+		expect(screen.queryAllByRole('button')).toEqual([]);
+	});
+
+	it('offers no decision when the parent is archived, and says why', () => {
+		setup({ ownProposal: { ...PROPOSED, parent: { id: '3', title: 'Epic', archived: true } } });
+		const b = banner()!;
+		expect(b.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+			'Waiting for your go The agent of Epic proposed this subtask, but that task is archived (read-only): Gordon refuses a go or no-go on it, so this subtask cannot be approved.'
+		);
+		expect(within(b).getByRole('link', { name: 'Epic' }).getAttribute('href')).toBe('/tasks/3');
+		expect(screen.queryAllByRole('button')).toEqual([]);
+	});
+
 	it('is hidden on a task that is no agent subtask', () => {
 		setup({ ownProposal: null });
 		expect(banner()).toBeNull();
@@ -167,6 +190,12 @@ describe('TaskProposals panel', () => {
 		await settle();
 		expect(decide).toHaveBeenCalledExactlyOnceWith(decision, '10', 'k1', ['1', '5']);
 		expect(screen.getByRole('status').textContent).toBe(message);
+	});
+
+	it('offers no decision on an archived task', () => {
+		setup({ ownProposal: null, agentSubtasks: subtasks, archived: true });
+		expect(panel()).not.toBeNull();
+		expect(screen.queryAllByRole('button')).toEqual([]);
 	});
 
 	it.each([
