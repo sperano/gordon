@@ -105,9 +105,44 @@ func TestAlertIntakeRecordsAResolutionNeverSeenFiring(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	ws := workerStore(t, owner, dbURL)
 	recordAlerts(t, owner, ws, "alertmanager/body/1", crashAlert(alert.Resolved, "0123456789abcdef", alertNow.Add(-time.Hour)))
-	if got := count(t, dbURL, `SELECT count(*) FROM alert_causes WHERE key = $1 AND fire_count = 0 AND resolved_pending`,
-		crashCause); got != 1 {
-		t.Fatal("want the cause's resolution pending with no firing counted")
+	if got := count(t, dbURL, `SELECT count(*) FROM alert_causes WHERE key = $1 AND fire_count = 0 AND resolved_pending
+		AND last_fired_at IS NULL`, crashCause); got != 1 {
+		t.Fatal("want the cause's resolution pending with no firing counted nor fired time")
+	}
+}
+
+// A notification older than the stored times counts its new firing and
+// resolution but keeps the stored newest start and latest end.
+func TestAlertIntakeKeepsLaterStoredTimes(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	ws := workerStore(t, owner, dbURL)
+	starts := alertNow.Add(-time.Hour)
+	recordAlerts(t, owner, ws, "alertmanager/body/1", crashAlert(alert.Firing, "0123456789abcdef", starts),
+		crashAlert(alert.Resolved, "1111111111111111", starts))
+	earlier := starts.Add(-30 * time.Minute)
+	recordAlerts(t, owner, ws, "alertmanager/body/2", crashAlert(alert.Firing, "fedcba9876543210", earlier),
+		crashAlert(alert.Resolved, "2222222222222222", earlier))
+	if got := count(t, dbURL, `SELECT count(*) FROM alert_causes WHERE key = $1 AND fire_count = 2
+		AND last_fired_at = $2 AND resolved_pending AND last_resolved_at = $3`,
+		crashCause, starts, starts.Add(10*time.Minute)); got != 1 {
+		t.Fatal("want both firings counted and the stored newest start and latest end kept")
+	}
+}
+
+// A firing after a resolution the alert pass has not handled yet leaves
+// that resolution pending, with its end.
+func TestAlertIntakeFiringKeepsAPendingResolution(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	ws := workerStore(t, owner, dbURL)
+	starts := alertNow.Add(-time.Hour)
+	recordAlerts(t, owner, ws, "alertmanager/body/1", crashAlert(alert.Firing, "0123456789abcdef", starts))
+	recordAlerts(t, owner, ws, "alertmanager/body/2", crashAlert(alert.Resolved, "0123456789abcdef", starts))
+	refired := starts.Add(30 * time.Minute)
+	recordAlerts(t, owner, ws, "alertmanager/body/3", crashAlert(alert.Firing, "0123456789abcdef", refired))
+	if got := count(t, dbURL, `SELECT count(*) FROM alert_causes WHERE key = $1 AND fire_count = 2
+		AND last_fired_at = $2 AND resolved_pending AND last_resolved_at = $3`,
+		crashCause, refired, starts.Add(10*time.Minute)); got != 1 {
+		t.Fatal("want the refiring counted and the resolution still pending with its end")
 	}
 }
 

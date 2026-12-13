@@ -68,9 +68,10 @@ func TestCauseUpdatesFoldsEachCauseOnceInKeyOrder(t *testing.T) {
 		intakeAlert(alert.Resolved, c, "0000000000000003", "info", intakeT0),
 		intakeAlert(alert.Firing, b, "0000000000000002", "critical", intakeT0.Add(2*time.Minute)),
 		intakeAlert(alert.Firing, a, "0000000000000009", "warning", intakeT0),
-		intakeAlert(alert.Resolved, b, "0000000000000003", "warning", intakeT0.Add(-time.Hour)),
+		intakeAlert(alert.Resolved, b, "0000000000000003", "warning", intakeT0),
 		intakeAlert(alert.Firing, b, "0000000000000001", "warning", intakeT0.Add(5*time.Minute)),
-		intakeAlert(alert.Resolved, b, "0000000000000004", "warning", intakeT0),
+		// Last in firing order but ending first: the latest end is fp3's.
+		intakeAlert(alert.Resolved, b, "0000000000000004", "warning", intakeT0.Add(-time.Hour)),
 	})
 	want := []causeUpdate{
 		{Key: a, Name: "Crash", Severity: "warning", Fired: 1, LastFired: intakeT0},
