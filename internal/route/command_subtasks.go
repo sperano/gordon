@@ -80,15 +80,20 @@ func (r Router) runSubtaskCommand(res *commanded, c event.Command, proj profile.
 // subtaskState is the store's subtasks of t, refusing a done task and
 // retrying an unread state; nil once fd holds why.
 func subtaskState(fd *FamilyDecision, t event.Task, st State) *AgentSubtasks {
-	switch {
-	case t.Done:
+	if t.Done {
 		refuse(fd, ReasonTaskDone)
-	case st.AgentSubtasks == nil:
-		fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
-	default:
-		return st.AgentSubtasks
+		return nil
 	}
-	return nil
+	return storedSubtasks(fd, st)
+}
+
+// storedSubtasks is the store's subtasks of the command's task, retrying
+// an unread state; nil once fd holds why.
+func storedSubtasks(fd *FamilyDecision, st State) *AgentSubtasks {
+	if st.AgentSubtasks == nil {
+		fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
+	}
+	return st.AgentSubtasks
 }
 
 // cmdCreateSubtasks creates the subtasks an agent asks for, in t's
@@ -198,13 +203,15 @@ func cmdWaitSubtasks(fd *FamilyDecision, c event.Command, t event.Task, st State
 // none, and Parse refuses one on an agent's or a synthetic row). The
 // store makes each transition once, from proposed; a no-go naming an
 // approved subtask not created yet rejects it too (Rejectable). A
-// rejected subtask already created is closed as won't do.
+// rejected subtask already created is closed as won't do. A done parent
+// is decided too: an agent proposes follow-ups and its pull request
+// merging closes the parent before the owner reads them.
 func cmdDecideSubtasks(fd *FamilyDecision, c event.Command, t event.Task, st State) *SubtaskWrites {
 	if strings.HasPrefix(c.Key, event.AgentKeyPrefix) || strings.HasPrefix(c.Key, event.SyntheticKeyPrefix) {
 		fd.Outcome, fd.Reason = Reject, ReasonOwnerOnly
 		return nil
 	}
-	have := subtaskState(fd, t, st)
+	have := storedSubtasks(fd, st)
 	if have == nil {
 		return nil
 	}

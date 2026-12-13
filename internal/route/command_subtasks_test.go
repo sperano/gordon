@@ -179,6 +179,44 @@ func TestDecideSubtasks(t *testing.T) {
 	}
 }
 
+// TestDecideSubtasksDoneParent: the owner decides the proposals of a
+// done parent (its pull request merged before the owner read them), go
+// and no-go, requeuing it; an agent still creates none on it.
+func TestDecideSubtasksDoneParent(t *testing.T) {
+	for _, name := range []event.CommandName{event.CommandApproveSubtasks, event.CommandRejectSubtasks} {
+		t.Run(string(name), func(t *testing.T) {
+			st := subtasksState(have)
+			st.Task.Done = true
+			d, fd := decideCmd(t, router(), event.Command{Name: name, Proposals: []int64{1}}, st, replay.Ledger{})
+			expectFamily(t, fd, run.TaskCommand, route.Act, "")
+			if d.Subtasks == nil || d.Subtasks.Decide == nil || !slices.Equal(d.Subtasks.Decide.Proposals, []int64{1}) ||
+				d.Subtasks.Decide.Approve != (name == event.CommandApproveSubtasks) || len(d.Requeue) != 1 ||
+				d.Requeue[0].TaskID != 5 {
+				t.Errorf("writes %+v, requeue %+v", d.Subtasks, d.Requeue)
+			}
+		})
+	}
+	st := subtasksState(&route.AgentSubtasks{})
+	st.Task.Done = true
+	one := createSubtasks(event.CommandNewSubtask{Title: "T", Mode: event.SubtaskDo})
+	d, fd := decideCmd(t, router(), one, st, replay.Ledger{})
+	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonTaskDone)
+	if d.Subtasks != nil {
+		t.Errorf("writes %+v, want none", d.Subtasks)
+	}
+}
+
+// TestDecideSubtasksUnread: a go or no-go retries while the store's
+// subtasks are unread.
+func TestDecideSubtasksUnread(t *testing.T) {
+	c := event.Command{Name: event.CommandApproveSubtasks, Proposals: []int64{1}}
+	d, fd := decideCmd(t, router(), c, subtasksState(nil), replay.Ledger{})
+	expectFamily(t, fd, run.TaskCommand, route.Retry, route.ReasonStateUnavailable)
+	if d.Subtasks != nil {
+		t.Errorf("writes %+v, want none", d.Subtasks)
+	}
+}
+
 // TestWaitSubtasks: a wait names the task's own agent subtasks, or every
 // one no wake reported yet.
 func TestWaitSubtasks(t *testing.T) {

@@ -2968,6 +2968,9 @@ created) and `subtask_wakes` (at most one pending wake per task).
   created. An approved subtask whose task is not created yet can still
   be rejected by naming it (the web page shows Reject on it); once its
   task exists it is decided.
+  A done parent's proposals are decided too (its pull request often
+  merges before the owner reads them), and its approved subtasks start;
+  its agent creates no more.
 - **Not created.** When the create-task action of an agent's subtask is
   dead-lettered, the same transaction marks the subtask `failed` with
   the action's last error (`agent_subtasks.failure`, at most 300 bytes);
