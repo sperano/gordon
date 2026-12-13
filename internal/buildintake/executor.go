@@ -51,20 +51,22 @@ func (e Executor) Execute(ctx context.Context, a action.Action) error {
 }
 
 // Recover reports the request queued when the scheduler knows its id
-// (its own row, or the row that merged it).
+// (its own row, or the row that merged it) as a build of the request's
+// image and environment: a row of another key is another build reusing
+// the id, which Execute then refuses.
 func (e Executor) Recover(ctx context.Context, a action.Action) (bool, error) {
 	r, err := buildrequest.FromAction(a)
 	if err != nil {
 		return false, worker.Permanent(err)
 	}
-	_, err = e.Queue.Get(ctx, r.ID)
+	b, err := e.Queue.Get(ctx, r.ID)
 	switch {
 	case errors.Is(err, store.ErrBuildNotFound):
 		return false, nil
 	case err != nil:
 		return false, err
 	}
-	return true, nil
+	return b.Image == r.Image && b.Environment == r.Environment, nil
 }
 
 // refused reports a submit error no retry fixes.

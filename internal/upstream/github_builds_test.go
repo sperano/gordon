@@ -63,6 +63,20 @@ func TestGitHubNetChangesAhead(t *testing.T) {
 	}
 }
 
+// TestGitHubNetChangesIdentical: the same commit changes nothing, read
+// with the forward comparison alone.
+func TestGitHubNetChangesIdentical(t *testing.T) {
+	var paths []string
+	g := compareServer(t, map[string]string{comparePath(compareBase, compareHead): `{"status":"identical","files":[]}`}, &paths)
+	got, err := g.NetChanges(ctx, "o/r", compareBase, compareHead)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("NetChanges = %v, %v; want none", got, err)
+	}
+	if want := comparePath(compareBase, compareHead) + "?per_page=1"; len(paths) != 1 || paths[0] != want {
+		t.Fatalf("paths %v, want [%s]", paths, want)
+	}
+}
+
 func TestGitHubNetChangesReadsTheReverseWhenNotAhead(t *testing.T) {
 	for _, status := range []string{"behind", "diverged"} {
 		var paths []string

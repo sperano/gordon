@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/buildcatalog"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/logging"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
@@ -19,6 +21,8 @@ import (
 const (
 	changesBefore = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d"
 	changesAfter  = "4f2a9c1e0b7d3a5c8e6f1a2b3c4d5e6f7a8b9c0d"
+	// leakedToken is a credential logging.Scrub masks.
+	leakedToken = "Bearer abcdefghij123"
 )
 
 // changesEvent is a push to sperano/app's main from changesBefore.
@@ -73,6 +77,8 @@ func TestReadPushChangesFailureIsUnknown(t *testing.T) {
 		"read failed": {&fakeChanges{changes: &route.PushChanges{Unknown: "the comparison lists GitHub's maximum"}},
 			"the comparison lists GitHub's maximum"},
 		"no reader": {nil, errNoChanges.Error()},
+		"credential in the error": {&fakeChanges{changes: &route.PushChanges{Unknown: "compare: " + leakedToken + " refused"}},
+			"compare: " + logging.Redacted + " refused"},
 	}
 	for name, tc := range cases {
 		var log bytes.Buffer
@@ -81,7 +87,8 @@ func TestReadPushChangesFailureIsUnknown(t *testing.T) {
 			t.Errorf("%s: state %+v, %v; want unknown %q", name, st.PushChanges, err, tc.want)
 		}
 		if !strings.Contains(log.String(), `msg="the push's changed files are unknown: every image of its branch is queued"`) ||
-			!strings.Contains(log.String(), "repository=sperano/app") {
+			!strings.Contains(log.String(), "repository=sperano/app") || strings.Contains(log.String(), leakedToken) ||
+			!strings.Contains(log.String(), strconv.Quote(tc.want)) {
 			t.Errorf("%s: log = %q", name, log.String())
 		}
 	}

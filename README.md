@@ -604,9 +604,9 @@ labels, ntfy and auto-merge.
   `waiting` on required checks, retries with doubling backoff, a global
   running cap, cancel; every `image_builds` access in one locked
   transaction, a tick's claims fenced by its `worker_leases` lease (taken
-  in an upsert of its own, outside the lock). The Task runner and
-  the check run reads are interfaces ("Image build queue" in
-  DEPLOYMENT.md).
+  in an upsert of its own, outside the lock). The Task runner is an
+  interface; the check run reads are wired with the GitHub App ("Image
+  build queue" in DEPLOYMENT.md).
 - `internal/buildrequest`: The image build intake's pure part, which the
   router decides on: the images a push builds (repository, `onPush`
   branch, file patterns over the net change, Kelos' doublestar rule),

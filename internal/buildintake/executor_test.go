@@ -88,11 +88,21 @@ func TestExecutorRefusalsArePermanent(t *testing.T) {
 	unknown.Image = "gone"
 	otherBranch := pushRequest("push-2", "release", shaA)
 	badID := pushRequest("Push-3", "main", shaA)
+	wrongEnv := pushRequest("push-4", "main", shaA)
+	wrongEnv.Environment = "lab"
+	reused := buildrequest.Request{ID: "req-1", Image: "tool", Environment: "lab", Kind: buildrequest.KindManual,
+		Ref: "v1", RequestedBy: "eric", Source: buildrequest.SourceAPI}
+	if err := ex.Execute(ctx, reused.Action()); err != nil {
+		t.Fatal(err)
+	}
+	reused.Image, reused.Environment = "app", "prod"
 	cases := map[string]struct {
 		a    action.Action
 		want error
 	}{
 		"unknown image":   {unknown.Action(), buildcatalog.ErrUnknownImage},
+		"wrong env":       {wrongEnv.Action(), buildcatalog.ErrWrongEnvironment},
+		"reused id":       {reused.Action(), buildqueue.ErrInvalidRequest},
 		"not a branch":    {otherBranch.Action(), buildqueue.ErrInvalidRequest},
 		"invalid row":     {badID.Action(), store.ErrBuildInvalid},
 		"malformed":       {action.QueueBuild("app", "prod", "x", "{"), nil},
@@ -106,6 +116,10 @@ func TestExecutorRefusalsArePermanent(t *testing.T) {
 	}
 	if _, err := ex.Recover(ctx, action.QueueBuild("app", "prod", "x", "{")); !worker.IsPermanent(err) {
 		t.Errorf("Recover(malformed) = %v, want a permanent error", err)
+	}
+	// The id is tool's build, not app's: the reused request is not queued.
+	if done, err := ex.Recover(ctx, reused.Action()); done || err != nil {
+		t.Errorf("Recover(reused id) = %v, %v; want false", done, err)
 	}
 }
 

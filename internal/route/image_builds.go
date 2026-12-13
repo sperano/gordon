@@ -92,8 +92,10 @@ func hasPatterns(images []buildcatalog.Image) bool {
 // it brought in, so merging main into a branch and back would build
 // images the push did not change. When the net change is unknown (a
 // created branch, a failed or truncated comparison, an unread one),
-// every image of the branch is built, and the family's reason says why:
-// a needed build is never left out. false when it builds none.
+// every image of the branch is built, and, when an image of the branch
+// has file patterns (without one, every image is built anyway), the
+// family's reason says why: a needed build is never left out. false
+// when it builds none.
 func (r Router) pushBuilds(ev event.Event, changes *PushChanges) (FamilyDecision, bool) {
 	images := r.branchImages(ev)
 	if len(images) == 0 {

@@ -44,7 +44,9 @@ const (
 
 // Submit queues r and returns the row that carries it. An id already known
 // (a row's id or one of its merged ids) returns that row unchanged with
-// OutcomeExisting. A manual request is always its own row, due at once. A
+// OutcomeExisting, unless the row is of another image or environment: a
+// row's key never changes, so that request reuses the id for another
+// build and is refused with ErrInvalidRequest. A manual request is always its own row, due at once. A
 // branch-head request updates the key's pending row of the same branch
 // when there is one (OutcomeMerged), else adds a row. A branch-head row
 // with nothing ahead of it in its key's queue (no running build, no
@@ -70,6 +72,10 @@ func (s *Scheduler) submit(ctx context.Context, tx Tx, r Request) (store.ImageBu
 	existing, err := tx.FindRequest(ctx, r.ID)
 	switch {
 	case err == nil:
+		if existing.Image != r.Image || existing.Environment != r.Environment {
+			return store.ImageBuild{}, "", fmt.Errorf("%w %s: the id is already image %q's build for %q",
+				ErrInvalidRequest, r.ID, existing.Image, existing.Environment)
+		}
 		return existing, OutcomeExisting, nil
 	case !errors.Is(err, store.ErrBuildNotFound):
 		return store.ImageBuild{}, "", err

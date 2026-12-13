@@ -559,7 +559,8 @@ build requests as fonderie did, each queued on the image build scheduler
 ("Image build queue") by a `queue-image-build` outbox action (target
 `image-build/<image>/<environment>`, value the request id): submitting
 an id the scheduler already knows changes nothing, so a redelivery or a
-retried action queues nothing twice. Unset, none of this runs: a push to
+retried action queues nothing twice; one already known as a build of
+another image or environment is refused, a permanent failure. Unset, none of this runs: a push to
 a repository with no push-trigger rule is ignored `family-not-routed`,
 and a signed request `image-builds-off`.
 
@@ -574,11 +575,13 @@ and a signed request `image-builds-off`.
   (`compare/before...after`, plus `compare/after...before` when GitHub
   answers `behind` or `diverged`, a force push), a renamed file under
   both names. The payload's commit files are not used: a merge lists
-  every file it brought in. Every image of the branch is queued, the
-  family's reason saying why, when there is no `before` to compare with
+  every file it brought in. Every image of the branch is queued when
+  there is no `before` to compare with
   (`push-branch-created`) or the comparison failed or listed GitHub's
-  300-file maximum (`push-changes-unknown`, logged as a warning): a
-  needed build is never left out. A tag, a deleted branch or a push no
+  300-file maximum (`push-changes-unknown`, logged as a warning), the
+  family's reason saying why when an image of the branch has file
+  patterns (without one, every image is queued anyway): a needed build
+  is never left out. A tag, a deleted branch or a push no
   image takes queues nothing. The push-trigger rules ("Push-trigger
   rules") decide the same delivery, each its own family.
 - **Signed requests.** A request on the `image-build` source (signed

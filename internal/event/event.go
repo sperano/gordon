@@ -234,7 +234,8 @@ type Push struct {
 const branchRefPrefix = "refs/heads/"
 
 // NoBefore reports a push without a commit to compare with: one that
-// created its ref (the created flag, or an all-zero before).
+// created its ref (the created flag, or a before that is empty or all
+// zeros).
 func (p Push) NoBefore() bool { return p.Created || strings.Trim(p.Before, "0") == "" }
 
 // Valid reports a push with a ref and a full after commit.

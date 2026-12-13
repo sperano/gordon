@@ -21,6 +21,30 @@ func TestParseManualValid(t *testing.T) {
 	}
 }
 
+// TestParseManualLengthLimits: the limits count characters, not bytes,
+// and admit exactly their length.
+func TestParseManualLengthLimits(t *testing.T) {
+	cases := []struct {
+		name, ref, actor string
+		want             []string
+	}{
+		{"at the limits", strings.Repeat("r", buildrequest.MaxRefLength),
+			strings.Repeat("a", buildrequest.MaxActorLength), nil},
+		{"multi-byte at the limits", strings.Repeat("é", buildrequest.MaxRefLength),
+			strings.Repeat("é", buildrequest.MaxActorLength), nil},
+		{"multi-byte past the limits", strings.Repeat("é", buildrequest.MaxRefLength+1),
+			strings.Repeat("é", buildrequest.MaxActorLength+1),
+			[]string{"ref: over 200 characters", "requestedBy: over 100 characters"}},
+	}
+	c := loadCatalog(t)
+	for _, tc := range cases {
+		body := `{"id":"a","image":"lab","environment":"lab","ref":"` + tc.ref + `","requestedBy":"` + tc.actor + `"}`
+		if _, got := buildrequest.ParseManual([]byte(body), c); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: problems = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestParseManualProblems(t *testing.T) {
 	long := strings.Repeat("r", buildrequest.MaxRefLength+1)
 	actor := strings.Repeat("a", buildrequest.MaxActorLength+1)
