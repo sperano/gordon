@@ -762,7 +762,11 @@ labels, ntfy and auto-merge.
   Lucarne's Inspector (`src/run/inspector/`: the run's context, one row per
   event with search, filters and keyboard navigation, and the selected
   event's facts, related events and normalized JSON; no source lines, which
-  Gordon does not store, and no link per event). The thread page ends with
+  Gordon does not store, and no link per event).
+  The conversation's "Expand all" checkbox opens every item with its whole
+  output, input and diff (`src/run/lib/expand.ts`, the choice kept in
+  `localStorage`, `gordon.run.expandAll`).
+  The thread page ends with
   the reply box (`ReplyBox.svelte`: ask by default, do; Ctrl+Enter sends)
   and the one-click commands (`CommandRow.svelte`: start, highlighted, on an
   open task not running, what the board's drag to running sends
