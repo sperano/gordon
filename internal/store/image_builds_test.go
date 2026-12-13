@@ -108,7 +108,7 @@ func TestStoreUpdateWritesTheMutableColumns(t *testing.T) {
 		}
 		cleared := want
 		cleared.MergedIDs, cleared.Result, cleared.NotBefore, cleared.TaskName = nil, nil, nil, ""
-		cleared.Branch, cleared.SHA, cleared.Reason, cleared.CancelledBy = "", "", "", ""
+		cleared.SHA, cleared.Reason, cleared.CancelledBy = "", "", ""
 		cleared.TaskUID = ""
 		cleared.StartedAt, cleared.FinishedAt, cleared.FirstSeenAt = nil, nil, nil
 		if err := st.Update(ctx, cleared); err != nil {

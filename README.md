@@ -595,8 +595,9 @@ labels, ntfy and auto-merge.
   worker: one FIFO queue per `(image, environment)` over `image_builds`,
   branch-head requests coalesced, quiet window only behind another build,
   `waiting` on required checks, retries with doubling backoff, a global
-  running cap, cancel; every store access in one locked transaction, a
-  tick's claims fenced by its `worker_leases` lease. The Task runner and
+  running cap, cancel; every `image_builds` access in one locked
+  transaction, a tick's claims fenced by its `worker_leases` lease (taken
+  in an upsert of its own, outside the lock). The Task runner and
   the check run reads are interfaces ("Image build queue" in
   DEPLOYMENT.md).
 - `internal/fonderie`: The web mode's client of fonderie, the image build

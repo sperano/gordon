@@ -30,6 +30,11 @@ const (
 	DefaultMaxAttempts    = 3
 )
 
+// MaxWindowSeconds caps quietSeconds and maxWaitSeconds: a week, far
+// beyond any useful window and far below what overflows a time.Duration
+// once multiplied by time.Second.
+const MaxWindowSeconds = 7 * 24 * 60 * 60
+
 // The patterns image_build_request.py enforces on the same catalogue.
 var (
 	namePattern       = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,18}[a-z0-9])?$`)
@@ -164,8 +169,19 @@ func (img Image) validate() error {
 	return nil
 }
 
+// validBranch: a name git accepts as a branch, within refPattern: no
+// "..", no empty or dot-led component, no trailing "/" or ".", and no
+// ".lock" suffix on a component.
 func validBranch(b string) bool {
-	return refPattern.MatchString(b) && !strings.Contains(b, "..")
+	if !refPattern.MatchString(b) || strings.Contains(b, "..") || strings.HasSuffix(b, ".") {
+		return false
+	}
+	for c := range strings.SplitSeq(b, "/") {
+		if c == "" || strings.HasPrefix(c, ".") || strings.HasSuffix(c, ".lock") {
+			return false
+		}
+	}
+	return true
 }
 
 func (o *OnPush) validate(branches []string) error {
@@ -196,6 +212,12 @@ func (o *OnPush) validateTimings() error {
 	}
 	if o.MaxWaitSeconds < 0 {
 		return fmt.Errorf("onPush.maxWaitSeconds %d is negative", o.MaxWaitSeconds)
+	}
+	if o.QuietSeconds > MaxWindowSeconds {
+		return fmt.Errorf("onPush.quietSeconds %d is over %d", o.QuietSeconds, MaxWindowSeconds)
+	}
+	if o.MaxWaitSeconds > MaxWindowSeconds {
+		return fmt.Errorf("onPush.maxWaitSeconds %d is over %d", o.MaxWaitSeconds, MaxWindowSeconds)
 	}
 	if o.MaxAttempts < 0 {
 		return fmt.Errorf("onPush.maxAttempts %d is negative", o.MaxAttempts)

@@ -8,9 +8,10 @@
 // images does not flood the builders. It talks to
 // neither Kubernetes nor GitHub: starting a build goes through a Runner,
 // check runs through Heads. The store is the truth; the scheduler keeps no
-// state of its own between calls. Its store reads and writes run in
-// transactions holding one lock (Store.Locked), which serializes them
-// across worker replicas; the Runner and Heads calls run outside them.
+// state of its own between calls. Its reads and writes of the builds run
+// in transactions holding one lock (Store.Locked), which serializes them
+// across worker replicas; the lease take (Store.AcquireLease) and the
+// Runner and Heads calls run outside them.
 // A tick claims builds only under the worker lease it holds (Tick), so a
 // worker that lost it decides nothing.
 package buildqueue

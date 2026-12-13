@@ -3,7 +3,7 @@
 -- the transitions; the checks keep the vocabulary closed whatever writes
 -- the row. fonderie's migrations 0001 to 0004 in one.
 CREATE TABLE image_builds (
-    id            text        PRIMARY KEY CHECK (id ~ '^[a-z0-9-]{1,30}$'),
+    id            text        PRIMARY KEY CHECK (id ~ '^[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$'),
     image         text        NOT NULL,
     environment   text        NOT NULL,
     kind          text        NOT NULL CHECK (kind IN ('manual', 'branch-head')),
@@ -31,7 +31,10 @@ CREATE TABLE image_builds (
     -- merged into this row, oldest first.
     merged_ids    text[]      NOT NULL DEFAULT '{}',
     -- Who cancelled the build; NULL when not cancelled or not said.
-    cancelled_by  text
+    cancelled_by  text,
+    -- A branch-head row names its branch, so one_pending_head (which
+    -- ignores NULLs) holds for every pending head.
+    CHECK (kind = 'manual' OR branch IS NOT NULL)
 );
 
 CREATE INDEX image_builds_key_state ON image_builds (image, environment, state);

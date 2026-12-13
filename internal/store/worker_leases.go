@@ -58,17 +58,20 @@ func (s *Store) WithImageBuilds(ctx context.Context, fn func(ImageBuilds) error)
 
 // WithImageBuildsFenced is WithImageBuilds under lease l: once the lock
 // is held it refuses with ErrLeaseLost, writing nothing, when l's token
-// no longer holds the lease or the lease expired.
+// no longer holds the lease or the lease expired. Otherwise it keeps the
+// lease row share-locked until the transaction ends, so no other owner
+// takes the lease (AcquireWorkerLease waits) before fn's writes commit.
 func (s *Store) WithImageBuildsFenced(ctx context.Context, l WorkerLease, fn func(ImageBuilds) error) error {
 	return s.WithImageBuilds(ctx, func(ib ImageBuilds) error {
-		var held bool
-		err := ib.q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM worker_leases
-			WHERE name = $1 AND token = $2::uuid AND lease_until > clock_timestamp())`, l.Name, l.Token).Scan(&held)
+		var one int
+		err := ib.q.QueryRow(ctx, `SELECT 1 FROM worker_leases
+			WHERE name = $1 AND token = $2::uuid AND lease_until > clock_timestamp()
+			FOR SHARE`, l.Name, l.Token).Scan(&one)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrLeaseLost
+		}
 		if err != nil {
 			return err
-		}
-		if !held {
-			return ErrLeaseLost
 		}
 		return fn(ib)
 	})

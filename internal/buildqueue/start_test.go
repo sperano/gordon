@@ -18,6 +18,8 @@ type failing struct {
 	failNamed bool
 	// failFind fails every FindRequest.
 	failFind bool
+	// failRequeue fails every Update putting a row back to queued.
+	failRequeue bool
 	// hangNamed makes every Update of a row with a Task name wait for its
 	// context to be done, as a store too slow for the call's budget.
 	hangNamed bool
@@ -36,6 +38,9 @@ var (
 
 func (f failingTx) Update(ctx context.Context, b store.ImageBuild) error {
 	if f.f.failNamed && b.TaskName != "" {
+		return errDiskFull
+	}
+	if f.f.failRequeue && b.State == store.BuildQueued {
 		return errDiskFull
 	}
 	if f.f.hangNamed && b.TaskName != "" {
@@ -123,9 +128,14 @@ func TestATaskWhoseNameCannotBeStoredIsStopped(t *testing.T) {
 		stopErr error
 		want    string
 		stopped []string
+		// state and reason m1 is left with.
+		state  store.BuildState
+		reason string
 	}{
-		"stopped":     {nil, "disk full", []string{buildqueuetest.TaskName("m1", 1)}},
-		"stop failed": {errors.New("forbidden"), "disk full\nstop img-m1-1: forbidden", nil},
+		"stopped": {nil, "disk full", []string{buildqueuetest.TaskName("m1", 1)},
+			store.BuildQueued, buildqueue.ReasonStartNotRecorded},
+		"stop failed": {errors.New("forbidden"), "disk full\nstop img-m1-1: forbidden", nil,
+			store.BuildRunning, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, fs := failingHarness(t)
@@ -135,13 +145,98 @@ func TestATaskWhoseNameCannotBeStoredIsStopped(t *testing.T) {
 			if !errors.Is(err, errDiskFull) || err.Error() != tc.want {
 				t.Fatalf("Tick = %v, want %q", err, tc.want)
 			}
-			if got := h.get(t, "m1"); got.State != store.BuildRunning || got.TaskName != "" {
-				t.Fatalf("m1 = %s %q, want running with no Task (Recover marks it lost)", got.State, got.TaskName)
+			got := h.get(t, "m1")
+			wantState(t, got, tc.state, tc.reason)
+			if got.TaskName != "" {
+				t.Fatalf("m1 task = %q, want none", got.TaskName)
 			}
 			if !slices.Equal(h.runner.Stopped, tc.stopped) {
 				t.Fatalf("stopped = %v, want %v", h.runner.Stopped, tc.stopped)
 			}
 		})
+	}
+}
+
+// commitFailStore is a Store whose next Locked, once armed, runs fn and
+// then reports a failed commit, rolling fn's writes back.
+type commitFailStore struct {
+	buildqueue.Store
+	armed *bool
+}
+
+var errCommitFailed = errors.New("commit failed")
+
+func (s commitFailStore) Locked(ctx context.Context, fn func(buildqueue.Tx) error) error {
+	if !*s.armed {
+		return s.Store.Locked(ctx, fn)
+	}
+	*s.armed = false
+	err := s.Store.Locked(ctx, func(tx buildqueue.Tx) error {
+		if err := fn(tx); err != nil {
+			return err
+		}
+		return errCommitFailed
+	})
+	if errors.Is(err, errCommitFailed) {
+		return errCommitFailed
+	}
+	return err
+}
+
+func TestAStartWhoseRecordDoesNotCommitStopsTheTaskAndRequeues(t *testing.T) {
+	armed := false
+	h := newHarness(t, func(st buildqueue.Store) buildqueue.Store { return commitFailStore{Store: st, armed: &armed} })
+	h.submit(t, manual("m1", "tool", "lab"))
+	h.runner.OnStart = func(store.ImageBuild) { armed = true }
+	err := h.s.Tick(context.Background(), h.clock.Now())
+	if !errors.Is(err, errCommitFailed) || err.Error() != errCommitFailed.Error() {
+		t.Fatalf("Tick = %v, want only %v", err, errCommitFailed)
+	}
+	if want := []string{buildqueuetest.TaskName("m1", 1)}; !slices.Equal(h.runner.Stopped, want) {
+		t.Fatalf("stopped = %v, want %v", h.runner.Stopped, want)
+	}
+	got := h.get(t, "m1")
+	wantState(t, got, store.BuildQueued, buildqueue.ReasonStartNotRecorded)
+	wantNil(t, "started_at", got.StartedAt)
+	wantTime(t, "not_before", got.NotBefore, h.clock.Now().Add(buildqueue.DefaultRetryBaseDelay))
+	if got.TaskName != "" {
+		t.Fatalf("task = %q, want none", got.TaskName)
+	}
+	h.clock.Advance(buildqueue.DefaultRetryBaseDelay)
+	h.runner.OnStart = nil
+	h.tick(t)
+	if got := h.get(t, "m1"); got.State != store.BuildRunning || got.TaskName != buildqueuetest.TaskName("m1", 1) {
+		t.Fatalf("after the delay: %s %q, want running %q", got.State, got.TaskName, buildqueuetest.TaskName("m1", 1))
+	}
+}
+
+func TestAFailedStartWhoseUnclaimDoesNotCommitIsRequeued(t *testing.T) {
+	armed := false
+	h := newHarness(t, func(st buildqueue.Store) buildqueue.Store { return commitFailStore{Store: st, armed: &armed} })
+	h.submit(t, manual("m1", "tool", "lab"))
+	h.runner.StartErr = errors.New("boom")
+	h.runner.OnStart = func(store.ImageBuild) { armed = true }
+	err := h.s.Tick(context.Background(), h.clock.Now())
+	if want := "start m1: boom\ncommit failed"; err == nil || err.Error() != want {
+		t.Fatalf("Tick = %v, want %q", err, want)
+	}
+	if len(h.runner.Stopped) != 0 {
+		t.Fatalf("stopped %v, want none", h.runner.Stopped)
+	}
+	wantState(t, h.get(t, "m1"), store.BuildQueued, buildqueue.ReasonStartNotRecorded)
+}
+
+func TestAFailedRequeueAfterAFailedStartLeavesTheRowRunning(t *testing.T) {
+	h, fs := failingHarness(t)
+	h.submit(t, manual("m1", "tool", "lab"))
+	h.runner.StartErr = errors.New("boom")
+	h.runner.OnStart = func(store.ImageBuild) { fs.failRequeue = true }
+	err := h.s.Tick(context.Background(), h.clock.Now())
+	if want := "start m1: boom\ndisk full\nrequeue m1: disk full"; !errors.Is(err, errDiskFull) || err.Error() != want {
+		t.Fatalf("Tick = %v, want %q", err, want)
+	}
+	if got := h.get(t, "m1"); got.State != store.BuildRunning || got.TaskName != "" {
+		t.Fatalf("m1 = %s %q, want still running with no Task", got.State, got.TaskName)
 	}
 }
 
@@ -151,8 +246,8 @@ func TestARowThatCannotBeReadAfterStartStopsItsTask(t *testing.T) {
 		want     string
 		stopped  []string
 	}{
-		"started":      {nil, "lookup failed", []string{buildqueuetest.TaskName("m1", 1)}},
-		"start failed": {errors.New("boom"), "start m1: boom\nlookup failed", nil},
+		"started":      {nil, "lookup failed\nrequeue m1: lookup failed", []string{buildqueuetest.TaskName("m1", 1)}},
+		"start failed": {errors.New("boom"), "start m1: boom\nlookup failed\nrequeue m1: lookup failed", nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, fs := failingHarness(t)
@@ -170,6 +265,22 @@ func TestARowThatCannotBeReadAfterStartStopsItsTask(t *testing.T) {
 	}
 }
 
+// joined lists the causes errors.Join put in err, skipping any layer
+// of single-cause joins (Tick's own) first.
+func joined(err error) []error {
+	for {
+		j, ok := err.(interface{ Unwrap() []error })
+		if !ok {
+			return []error{err}
+		}
+		causes := j.Unwrap()
+		if len(causes) != 1 {
+			return causes
+		}
+		err = causes[0]
+	}
+}
+
 // testCleanupTimeout is the budget a test exhausts with a hanging store.
 const testCleanupTimeout = 10 * time.Millisecond
 
@@ -179,12 +290,16 @@ func TestASlowStoreLeavesTheOrphanStopItsOwnBudget(t *testing.T) {
 	h.submit(t, manual("m1", "tool", "lab"))
 	fs.hangNamed = true
 	err := h.s.Tick(context.Background(), h.clock.Now())
-	if !errors.Is(err, context.DeadlineExceeded) || err.Error() != context.DeadlineExceeded.Error() {
-		t.Fatalf("Tick = %v, want only the store's deadline", err)
+	// The Update's deadline, then the commit's, both the store's budget
+	// running out: no Stop error.
+	causes := joined(err)
+	if len(causes) != 2 || causes[0] != context.DeadlineExceeded || !errors.Is(causes[1], context.DeadlineExceeded) {
+		t.Fatalf("Tick = %v, want the Update's and the commit's deadlines only", err)
 	}
 	if want := []string{buildqueuetest.TaskName("m1", 1)}; !slices.Equal(h.runner.Stopped, want) {
 		t.Fatalf("stopped = %v, want %v", h.runner.Stopped, want)
 	}
+	wantState(t, h.get(t, "m1"), store.BuildQueued, buildqueue.ReasonStartNotRecorded)
 }
 
 // shutdownDuringStart returns a context that OnStart cancels after act,

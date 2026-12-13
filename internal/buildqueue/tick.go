@@ -18,8 +18,8 @@ import (
 // branch-head row whose required checks have not all passed is marked
 // waiting with the reason and skipped, so it does not hold back the rows
 // behind it; it is checked again on the next tick. A Start error leaves the
-// row queued with the error as its reason and ends the key's turn until
-// the next tick. Errors of one key do not stop the others; they are
+// row queued with the error as its reason, due again after the backoff's
+// base delay, and ends the key's turn until the next tick. Errors of one key do not stop the others; they are
 // returned joined.
 //
 // Tick first takes (or renews) the scheduler's worker lease and does

@@ -116,6 +116,40 @@ func TestLoadLeavesOnPushNilWithoutIt(t *testing.T) {
 	}
 }
 
+func TestLoadAcceptsTheLongestWindowAndBranchNames(t *testing.T) {
+	c, err := Load(catalogueWith(t, func(e map[string]any) {
+		e["branches"] = []any{"main", "release/v1.2", "a.b/c-d_e"}
+		e["onPush"] = map[string]any{
+			"branches": []string{"release/v1.2"}, "quietSeconds": MaxWindowSeconds, "maxWaitSeconds": MaxWindowSeconds,
+		}
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := c.Lookup("sample", "hollingsworth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := [2]int{img.OnPush.QuietSeconds, img.OnPush.MaxWaitSeconds}; got != [2]int{MaxWindowSeconds, MaxWindowSeconds} {
+		t.Fatalf("timings = %v, want both %d", got, MaxWindowSeconds)
+	}
+}
+
+func TestLoadAcceptsATwentyCharacterName(t *testing.T) {
+	name := strings.Repeat("a", 20)
+	data, err := json.Marshal(map[string]any{name: sample()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(data)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got := c.Names(); !reflect.DeepEqual(got, []string{name}) {
+		t.Fatalf("names = %v, want [%s]", got, name)
+	}
+}
+
 func TestLoadNamesTheFirstInvalidImageInNameOrder(t *testing.T) {
 	const invalidImages = 10
 	entries := make(map[string]any, invalidImages)
@@ -202,6 +236,12 @@ func TestLoadRefusesInvalidEntries(t *testing.T) {
 		{"branches empty", func(e map[string]any) { e["branches"] = []any{} }, "branches is empty"},
 		{"branch invalid", func(e map[string]any) { e["branches"] = []any{"-x"} }, `branch "-x" is not a valid branch name`},
 		{"branch with ..", func(e map[string]any) { e["branches"] = []any{"a..b"} }, `branch "a..b" is not a valid branch name`},
+		{"branch with trailing /", func(e map[string]any) { e["branches"] = []any{"release/"} }, `branch "release/" is not a valid branch name`},
+		{"branch with empty component", func(e map[string]any) { e["branches"] = []any{"a//b"} }, `branch "a//b" is not a valid branch name`},
+		{"branch with trailing .", func(e map[string]any) { e["branches"] = []any{"a."} }, `branch "a." is not a valid branch name`},
+		{"branch with .lock suffix", func(e map[string]any) { e["branches"] = []any{"x.lock"} }, `branch "x.lock" is not a valid branch name`},
+		{"branch component .lock", func(e map[string]any) { e["branches"] = []any{"x.lock/y"} }, `branch "x.lock/y" is not a valid branch name`},
+		{"branch component dot-led", func(e map[string]any) { e["branches"] = []any{"a/.b"} }, `branch "a/.b" is not a valid branch name`},
 		{"platforms empty", func(e map[string]any) { delete(e, "platforms") }, "platforms is empty"},
 		{"platform unknown", func(e map[string]any) { e["platforms"] = []any{"linux/s390x"} }, `platform "linux/s390x" is neither linux/amd64 nor linux/arm64`},
 		{"onPush branches empty", func(e map[string]any) { e["onPush"] = map[string]any{"coalesce": true} }, "onPush.branches is empty"},
@@ -214,6 +254,10 @@ func TestLoadRefusesInvalidEntries(t *testing.T) {
 		{"exclude pattern not a glob", onPush(map[string]any{"filePatterns": map[string]any{"exclude": []any{"a/{b"}}}), `onPush.filePatterns.exclude: "a/{b" is not a valid glob`},
 		{"quietSeconds negative", onPush(map[string]any{"quietSeconds": -1}), "onPush.quietSeconds -1 is negative"},
 		{"maxWaitSeconds negative", onPush(map[string]any{"maxWaitSeconds": -1}), "onPush.maxWaitSeconds -1 is negative"},
+		{"quietSeconds over the cap", onPush(map[string]any{"quietSeconds": MaxWindowSeconds + 1, "maxWaitSeconds": MaxWindowSeconds}),
+			"onPush.quietSeconds 604801 is over 604800"},
+		{"maxWaitSeconds over the cap", onPush(map[string]any{"maxWaitSeconds": 10_000_000_000}),
+			"onPush.maxWaitSeconds 10000000000 is over 604800"},
 		{"maxAttempts negative", onPush(map[string]any{"maxAttempts": -1}), "onPush.maxAttempts -1 is negative"},
 		{"maxWait below quiet", onPush(map[string]any{"quietSeconds": 60, "maxWaitSeconds": 30}), "onPush.maxWaitSeconds 30 is shorter than quietSeconds 60"},
 		{"maxWait below default quiet", onPush(map[string]any{"maxWaitSeconds": 30}), "onPush.maxWaitSeconds 30 is shorter than quietSeconds 300"},

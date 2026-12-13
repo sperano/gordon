@@ -160,6 +160,8 @@ func (b ImageBuild) Validate() error {
 		return fmt.Errorf("%w %s: unknown source %q", ErrBuildInvalid, b.ID, b.Source)
 	case !slices.Contains(buildStates, b.State):
 		return fmt.Errorf("%w %s: unknown state %q", ErrBuildInvalid, b.ID, b.State)
+	case b.Kind == BuildBranchHead && b.Branch == "":
+		return fmt.Errorf("%w %s: a branch-head build needs its branch", ErrBuildInvalid, b.ID)
 	case b.Attempt < 0:
 		return fmt.Errorf("%w %s: attempt %d is negative", ErrBuildInvalid, b.ID, b.Attempt)
 	case b.Result != nil && !json.Valid(b.Result):
@@ -205,8 +207,9 @@ func (ib ImageBuilds) Insert(ctx context.Context, b ImageBuild) error {
 }
 
 // Update writes every mutable column of b (all but id, image,
-// environment, kind, requested_by, source and created_at) as given: the
-// scheduler owns the timestamps. ErrBuildNotFound when no row has b's
+// environment, kind, requested_by, source and created_at) as given, but
+// for a zero Attempt, stored as 1 as Insert does: the scheduler owns the
+// timestamps. ErrBuildNotFound when no row has b's
 // id, ErrBuildConflict when the write would break a queue invariant.
 func (ib ImageBuilds) Update(ctx context.Context, b ImageBuild) error {
 	if err := b.Validate(); err != nil {

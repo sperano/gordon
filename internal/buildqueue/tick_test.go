@@ -174,7 +174,7 @@ func TestABranchHeadWithoutRequiredChecksStartsWithoutReadingThem(t *testing.T) 
 	})
 }
 
-func TestAStartErrorLeavesTheRowQueuedForTheNextTick(t *testing.T) {
+func TestAStartErrorLeavesTheRowQueuedForItsRetryDelay(t *testing.T) {
 	eachStore(t, func(t *testing.T, h *harness) {
 		h.submit(t, manual("m1", "tool", "lab"))
 		h.submit(t, manual("m2", "tool", "lab"))
@@ -186,11 +186,17 @@ func TestAStartErrorLeavesTheRowQueuedForTheNextTick(t *testing.T) {
 		got := h.get(t, "m1")
 		wantState(t, got, store.BuildQueued, "start failed: apiserver unavailable")
 		wantNil(t, "started_at", got.StartedAt)
+		wantTime(t, "not_before", got.NotBefore, h.clock.Now().Add(buildqueue.DefaultRetryBaseDelay))
 		wantState(t, h.get(t, "m2"), store.BuildQueued, "")
 		h.runner.StartErr = nil
+		// Within the delay, the key's next due row starts instead.
+		h.tick(t)
+		wantState(t, h.get(t, "m1"), store.BuildQueued, "start failed: apiserver unavailable")
+		wantState(t, h.get(t, "m2"), store.BuildRunning, "")
+		h.complete(t, "m2", buildqueue.StatusSucceeded, "")
+		h.clock.Advance(buildqueue.DefaultRetryBaseDelay)
 		h.tick(t)
 		wantState(t, h.get(t, "m1"), store.BuildRunning, "")
-		wantState(t, h.get(t, "m2"), store.BuildQueued, "")
 	})
 }
 

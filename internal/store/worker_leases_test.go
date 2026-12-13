@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 )
@@ -83,6 +84,33 @@ func TestWithImageBuildsFencedRefusesALostLease(t *testing.T) {
 	active, err := s.ImageBuilds().ListActive(ctx)
 	if want := []string{"held"}; err != nil || !slices.Equal(buildIDs(active), want) {
 		t.Fatalf("builds = %v, %v; want %v", buildIDs(active), err, want)
+	}
+}
+
+// TestWithImageBuildsFencedHoldsTheLeaseRowUntilItEnds: while fn runs,
+// the lease row is share-locked, so a takeover's update cannot take it
+// before fn's writes commit; once the transaction ends it can.
+func TestWithImageBuildsFencedHoldsTheLeaseRowUntilItEnds(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	l, _ := acquire(t, s, "worker-a")
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	const takeover = `SELECT 1 FROM worker_leases WHERE name = $1 FOR UPDATE NOWAIT`
+	err = s.WithImageBuildsFenced(ctx, l, func(store.ImageBuilds) error {
+		_, err := conn.Exec(ctx, takeover, store.LeaseImageBuilds)
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != lockNotAvailable {
+			t.Errorf("takeover during fn = %v, want lock_not_available", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("WithImageBuildsFenced = %v", err)
+	}
+	if _, err := conn.Exec(ctx, takeover, store.LeaseImageBuilds); err != nil {
+		t.Fatalf("takeover after the commit = %v, want nil", err)
 	}
 }
 

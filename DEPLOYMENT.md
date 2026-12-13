@@ -577,15 +577,18 @@ builds. With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
   0004 in one). Partial unique indexes keep at most one `running` row per
   key `(image, environment)` and one pending (`queued` or `waiting`)
   branch-head row per key and branch, whatever writes the row.
-- **Lock and lease.** Every scheduler read and write runs in a transaction
-  holding one advisory lock (`gordon/image-builds`), which serializes them
-  across worker replicas as fonderie's mutex did in its one process. A
-  tick first takes or renews the `image-builds` row of `worker_leases` for
-  `GORDON_LEASE_TTL` as `GORDON_WORKER_ID`, and does nothing while another
+- **Lock and lease.** Every scheduler read and write of `image_builds`
+  runs in a transaction holding one advisory lock (`gordon/image-builds`),
+  which serializes them across worker replicas as fonderie's mutex did in
+  its one process. A tick first takes or renews the `image-builds` row of
+  `worker_leases` for `GORDON_LEASE_TTL` as `GORDON_WORKER_ID`, in an
+  upsert of its own outside that lock, and does nothing while another
   worker holds it; its claims (and the waits it records) are written in
-  one transaction that refuses to commit once the lease is lost, so a
-  worker that lost it decides nothing. Submit, completion and cancel take
-  the lock but not the lease.
+  one transaction that, once it holds the lock, refuses to start when the
+  lease is lost and otherwise share-locks the lease row until it commits,
+  so no other worker takes the lease meanwhile and a worker that lost it
+  decides nothing. Submit, completion and cancel take the lock but not
+  the lease.
 - **Scheduling.** One FIFO queue per key, at most one running build per
   key and `GORDON_IMAGE_BUILD_MAX_RUNNING` across keys, the longest
   waiting key first. A manual request is its own row, due at once. A
@@ -601,12 +604,18 @@ builds. With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
   `registry-rate-limited` failure waits the runner's `retryAfterSeconds`
   when longer), until the image's `maxAttempts` (`retry-exhausted`); not
   when a newer head is pending. A manual build is never retried.
+- **Start failures.** A build whose Task fails to start goes back to
+  `queued` with `start failed: <error>`, due again after
+  `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY`. When a start's outcome cannot be
+  stored, its Task is stopped and the build goes back to `queued` with
+  `start not recorded`, due after the same delay; a build whose Task
+  could not be stopped stays `running` for the start-up recovery.
 - **Cancel.** A queued or waiting build is cancelled at once; a running
   one has its Task stopped first.
 
 Until the worker creates build Tasks and reads check runs, a claimed build
 goes back to `queued` with the reason `start failed: image build Tasks are
-not wired yet`, and a gated one waits with `reading checks: image build
+not wired yet` (claimed again once its retry delay passed), and a gated one waits with `reading checks: image build
 check runs are not wired yet`; nothing queues a build yet.
 
 ## Push-trigger rules

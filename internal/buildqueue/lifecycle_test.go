@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sperano/gordon/internal/buildcatalog"
 	"github.com/sperano/gordon/internal/buildqueue"
 	"github.com/sperano/gordon/internal/buildqueue/buildqueuetest"
 	"github.com/sperano/gordon/internal/store"
@@ -155,6 +156,27 @@ func TestRetriesOfAnImageGoneFromTheCatalogueUseTheDefault(t *testing.T) {
 	})
 }
 
+func TestRetriesOfAnImageWithoutOnPushUseTheDefault(t *testing.T) {
+	eachStore(t, func(t *testing.T, h *harness) {
+		for attempt := 1; attempt <= buildcatalog.DefaultMaxAttempts; attempt++ {
+			if attempt == 1 {
+				h.insert(t, store.ImageBuild{ID: "t1", Image: "tool", Environment: "lab", Kind: store.BuildBranchHead,
+					Ref: shaA, Branch: "main", SHA: shaA, State: store.BuildRunning, RequestedBy: "github",
+					Source: store.BuildSourcePush, CreatedAt: t0, Attempt: 1, TaskName: "t-t1"})
+			} else {
+				h.clock.Advance(buildqueue.DefaultRetryMaxDelay)
+				h.tick(t)
+			}
+			h.complete(t, "t1", buildqueue.StatusFailed, "x")
+		}
+		got := h.get(t, "t1")
+		wantState(t, got, store.BuildFailed, buildqueue.ReasonRetryExhausted)
+		if got.Attempt != buildcatalog.DefaultMaxAttempts {
+			t.Fatalf("attempt = %d, want %d", got.Attempt, buildcatalog.DefaultMaxAttempts)
+		}
+	})
+}
+
 func TestCancelAPendingBuild(t *testing.T) {
 	for _, state := range []store.BuildState{store.BuildQueued, store.BuildWaiting} {
 		t.Run(string(state), func(t *testing.T) {
@@ -254,6 +276,7 @@ func TestRecover(t *testing.T) {
 		run("renamed", "c", "task-renamed-1", "")
 		run("unnamed", "d", "", "")
 		run("uidless", "e", "task-uidless", "")
+		run("uidkept", "g", "task-uidkept", "uid-x")
 		h.submit(t, manual("queued", "tool", "lab"))
 		now := h.clock.Advance(time.Minute)
 		err := h.s.Recover(context.Background(), []buildqueue.TaskRef{
@@ -262,6 +285,7 @@ func TestRecover(t *testing.T) {
 			{BuildID: "renamed", TaskName: "task-renamed-0"},
 			{BuildID: "unnamed", TaskName: "task-unnamed", TaskUID: "uid-unnamed"},
 			{BuildID: "uidless", TaskName: "task-uidless", TaskUID: "uid-uidless"},
+			{BuildID: "uidkept", TaskName: "task-uidkept"},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -286,6 +310,10 @@ func TestRecover(t *testing.T) {
 		if got := h.get(t, "uidless"); got.State != store.BuildRunning || got.TaskName != "task-uidless" ||
 			got.TaskUID != "uid-uidless" {
 			t.Fatalf("uidless = %s %q uid %q, want running and adopting its Task's UID", got.State, got.TaskName, got.TaskUID)
+		}
+		if got := h.get(t, "uidkept"); got.State != store.BuildRunning || got.TaskName != "task-uidkept" ||
+			got.TaskUID != "uid-x" {
+			t.Fatalf("uidkept = %s %q uid %q, want running, keeping its UID", got.State, got.TaskName, got.TaskUID)
 		}
 		wantState(t, h.get(t, "queued"), store.BuildQueued, "")
 	})
