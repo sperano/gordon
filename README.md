@@ -335,6 +335,7 @@ labels, ntfy and auto-merge.
   row of, fonderie's build of that Task name (`builds.go`, through the
   web mode's relay), its warm ask Session's project
   (`kelos.dev/session`) or its app name.
+  A run's `Detail` names its task by title (`store.TaskTitles`).
   It also names the live pod of a task's runs (`RunPods`, `Run.pod`).
 - `internal/runstream`: The run events: each run's snapshot and updates,
   read in process from the `internal/podlog` hub, followed by the worker for
@@ -772,6 +773,8 @@ labels, ntfy and auto-merge.
   The image puller's pods are left out of every figure and list unless
   "Show the image pullers" is ticked (`src/lib/podsfilter.ts`, the choice
   kept in `localStorage`, `gordon.pods.showImagePuller`).
+  The cluster triage watcher's pods likewise, unless "Show the cluster
+  triage watcher" is ticked (`gordon.pods.showTriageWatcher`).
   `/builds` the
   builds page (`src/lib/BuildsPage.svelte`, linked from the navigation once
   `builds` answers something other than `OFF`, hidden before that and on a

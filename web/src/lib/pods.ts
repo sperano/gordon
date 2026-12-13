@@ -17,6 +17,8 @@ export interface Pod {
 	name: string;
 	kind: PodKind;
 	description: string;
+	/** The description naming the run's task by its title; null when the title is not known. */
+	detail: string | null;
 	taskId: string | null;
 	project: string | null;
 	agent: string | null;
@@ -46,7 +48,7 @@ export const PODS_QUERY = `query Pods {
   pods {
     status namespace metrics truncated
     pods {
-      name kind description taskId project agent phase node createdAt startedAt ready containers restarts
+      name kind description detail taskId project agent phase node createdAt startedAt ready containers restarts
       requests { ${RESOURCES} } limits { ${RESOURCES} } usage { ${RESOURCES} }
     }
   }
