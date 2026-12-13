@@ -341,3 +341,27 @@ it('shows the cluster triage watcher when the owner chose it before', async () =
 	).toBe(false);
 	expect(listed()).toEqual(['cluster-triage-watcher-6d4f-abcde']);
 });
+
+it('keeps the image puller shown while the cluster triage watcher is toggled', async () => {
+	localStorage.setItem(IMAGE_PULLER.storageKey, 'true');
+	render(PodsPage, {
+		now: () => NOW,
+		load: loader(podsOf([run, puller, watcher])),
+		store: localStorage
+	});
+	await settle();
+	const box = screen.getByRole('checkbox', {
+		name: 'Show the cluster triage watcher'
+	}) as HTMLInputElement;
+	expect(listed()).toEqual(['grdn-7-example-impl-opus-abcde', 'kelos-agent-image-puller-abcde']);
+	await fireEvent.click(box);
+	expect(localStorage.getItem(IMAGE_PULLER.storageKey)).toBe('true');
+	expect(listed()).toEqual([
+		'grdn-7-example-impl-opus-abcde',
+		'kelos-agent-image-puller-abcde',
+		'cluster-triage-watcher-6d4f-abcde'
+	]);
+	await fireEvent.click(box);
+	expect(localStorage.getItem(IMAGE_PULLER.storageKey)).toBe('true');
+	expect(listed()).toEqual(['grdn-7-example-impl-opus-abcde', 'kelos-agent-image-puller-abcde']);
+});
