@@ -172,7 +172,7 @@
 						{#each shown as p (p.name)}
 							{@const at = p.startedAt ?? p.createdAt}
 							<tr>
-								<th scope="row"><code>{p.name}</code></th>
+								<th scope="row" class="name">{p.name}</th>
 								<td>
 									{#if p.taskId}
 										<a href={taskHref({ id: p.taskId })}>{p.description}</a>
@@ -266,6 +266,10 @@
 		padding: var(--space-1) var(--space-2);
 		border-bottom: 1px solid var(--color-border);
 		vertical-align: top;
+	}
+	/* A pod's name reads like the other columns: a row header only for assistive technology. */
+	.name {
+		font-weight: normal;
 	}
 	.num {
 		text-align: right;

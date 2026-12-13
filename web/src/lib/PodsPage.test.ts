@@ -110,6 +110,11 @@ it('lists the pods with their stats, nodes and agents, linking a run to its task
 	expect(link.getAttribute('href')).toBe('/tasks/7');
 	expect(within(list).queryAllByRole('link')).toHaveLength(1);
 	expect(screen.queryByRole('note')).toBeNull();
+	// A pod's name is set like the other cells: no code font, and the row header's class drops its bold.
+	const names = within(list).getAllByRole('rowheader');
+	expect(names.map((n) => n.textContent)).toEqual(['grdn-7-example-impl-opus-abcde', 'session-example-0']);
+	expect(names.map((n) => n.className.split(/\s+/).includes('name'))).toEqual([true, true]);
+	expect(list.querySelector('code')).toBeNull();
 	expect(document.title).toBe('pods · gordon');
 });
 
