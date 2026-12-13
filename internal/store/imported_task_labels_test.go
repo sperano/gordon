@@ -162,6 +162,62 @@ func TestImportPrefersTheTrustedCreatorsLabel(t *testing.T) {
 	}
 }
 
+// TestReimportWithoutTrustedCreatorKeepsMigratedLabels: with no trusted
+// creator configured, the next import of a task the migration left
+// unmarked changes none of its labels and marks it copied, so a label
+// removed afterwards is not copied back.
+func TestReimportWithoutTrustedCreatorKeepsMigratedLabels(t *testing.T) {
+	dbURL := storetest.Database(t)
+	s, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.MigrateV2Before(ctx, importedTaskLabels); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := `{"id":201,"labels":[
+		{"id":3,"title":"merge when green","created_by":{"username":"mallory"}},
+		{"id":9,"title":"merge when green","created_by":{"username":"eric"}}]}`
+	seedImportedTask(t, dbURL, importParent, snapshot)
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	it := imported(importParent, "<p>a</p>")
+	it.Relations, it.Snapshot = nil, json.RawMessage(snapshot)
+	importOrFail(t, s, it)
+	want := map[string]string{"merge when green": "mallory"}
+	if got := labelsOf(t, s, importParent); !reflect.DeepEqual(got, want) {
+		t.Fatalf("labels %v, want %v", got, want)
+	}
+	if err := s.SetTaskLabel(ctx, importParent, "merge when green", "", false, false); err != nil {
+		t.Fatal(err)
+	}
+	importOrFail(t, s, it)
+	if got := labelsOf(t, s, importParent); len(got) != 0 {
+		t.Fatalf("labels after a second import %v, want none", got)
+	}
+}
+
+// TestFirstImportKeepsTheLabelsAlreadyInGordon: a first import onto a
+// task that already carries a label in Gordon copies none of its
+// snapshot's.
+func TestFirstImportKeepsTheLabelsAlreadyInGordon(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
+		VALUES ($1, 'gordon', 'T', 'backlog', 'do')`, int64(importParent))
+	storetest.Exec(t, dbURL, `INSERT INTO task_labels (task_id, title, created_by)
+		SELECT id, 'kept', 'owner' FROM tasks WHERE vikunja_id = $1`, int64(importParent))
+	it := imported(importParent, "<p>a</p>")
+	it.Relations, it.TrustedCreator = nil, "eric"
+	it.Snapshot = json.RawMessage(`{"id":201,"labels":[{"id":3,"title":"merge when green","created_by":{"username":"eric"}}]}`)
+	importOrFail(t, s, it)
+	want := map[string]string{"kept": "owner"}
+	if got := labelsOf(t, s, importParent); !reflect.DeepEqual(got, want) {
+		t.Fatalf("labels %v, want %v", got, want)
+	}
+}
+
 // TestReimportCopiesNoLabelBack: once a task's labels were copied, a
 // later import copies none of its snapshot's back, even after every
 // label was removed in Gordon.

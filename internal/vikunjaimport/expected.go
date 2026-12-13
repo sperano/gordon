@@ -34,7 +34,7 @@ func (r *taskRun) expected(in input, stored map[int64]int64) (store.ImportedTask
 	out := store.ImportedTask{Row: row, Archived: t.Done || !in.p.report.Routed, ProjectID: t.ProjectID,
 		Description: r.im.Rewriter.Apply(t.Description, stored), CreatedAt: in.it.Created, Snapshot: in.it.Raw,
 		TrustedCreator: cfg.Policy.AutoMergeLabelCreator}
-	// Every relation, as the task sync writes them: one to a task without
+	// Every relation, as the import writes them: one to a task without
 	// a row is skipped, and one to a task of a project this run leaves
 	// out (--project) is kept, not replaced away.
 	out.Relations = rels
