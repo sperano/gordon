@@ -92,19 +92,24 @@ func (o *Observer) Once(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("list build tasks: %w", err)
 	}
-	byOwner := map[buildtask.Owner]kelos.Task{}
+	// A build's Task is the one of its name, and only if it carries the
+	// build's labels: another Task with the same labels is not taken for
+	// it, whatever the list's order.
+	byName := make(map[string]kelos.Task, len(tasks))
 	for _, t := range tasks {
-		if owner, ok := buildtask.OwnerOf(t); ok {
-			byOwner[owner] = t
-		}
+		byName[t.Metadata.Name] = t
 	}
 	var errs []error
 	followed := map[buildtask.Owner]bool{}
 	for _, r := range running {
 		owner := buildtask.Owner{BuildID: r.build.ID, Attempt: attempt(r.build)}
 		followed[owner] = true
-		t, found := byOwner[owner]
-		if err := o.observe(ctx, r, t, found && t.Metadata.Name == r.name); err != nil {
+		t, found := byName[r.name]
+		if found {
+			got, ok := buildtask.OwnerOf(t)
+			found = ok && got == owner
+		}
+		if err := o.observe(ctx, r, t, found); err != nil {
 			errs = append(errs, fmt.Errorf("build %s: %w", r.build.ID, err))
 		}
 	}

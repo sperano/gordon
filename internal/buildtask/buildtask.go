@@ -5,7 +5,7 @@
 // API: internal/buildrun creates, deletes and observes the Tasks. It never
 // chooses what a Task runs: the template carries the image,
 // ServiceAccount, mounts and profile labels; Gordon fills only the request
-// fields, the name and its own labels.
+// fields, the name, the namespace and its own labels.
 package buildtask
 
 import (

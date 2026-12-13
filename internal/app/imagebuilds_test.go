@@ -60,7 +60,7 @@ func TestImageBuildTickUnderTheWorkerLease(t *testing.T) {
 		t.Fatalf("lease owner %q, want worker-7", owner)
 	}
 	got, err := s.ImageBuilds().Get(ctx, "m1")
-	if want := "start failed: " + errBuildTasksUnwired.Error(); err != nil || got.State != store.BuildQueued ||
+	if want := "start failed: image build Tasks are not wired: no task template"; err != nil || got.State != store.BuildQueued ||
 		got.Reason != want {
 		t.Fatalf("m1 = %s %q, %v; want queued %q", got.State, got.Reason, err, want)
 	}
@@ -71,15 +71,32 @@ func TestImageBuildTickUnderTheWorkerLease(t *testing.T) {
 
 func TestUnwiredBuildsRefuseEveryCall(t *testing.T) {
 	ctx := context.Background()
-	u := unwiredBuilds{}
-	if _, err := u.Start(ctx, store.ImageBuild{}); err != errBuildTasksUnwired {
+	u := unwiredBuilds{err: errNoKelosAPI}
+	if _, err := u.Start(ctx, store.ImageBuild{}); err != errNoKelosAPI {
 		t.Errorf("Start = %v", err)
 	}
-	if err := u.Stop(ctx, store.ImageBuild{}, "t"); err != errBuildTasksUnwired {
+	if err := u.Stop(ctx, store.ImageBuild{}, "t"); err != errNoKelosAPI {
 		t.Errorf("Stop = %v", err)
 	}
 	if _, err := u.Checks(ctx, "sperano/app", "sha"); err != errBuildChecksUnwired {
 		t.Errorf("Checks = %v", err)
+	}
+}
+
+// TestUnwiredReasonNamesWhatIsMissing: the template first, then the
+// Kelos API.
+func TestUnwiredReasonNamesWhatIsMissing(t *testing.T) {
+	withTemplate := config.Worker{ImageBuilds: config.ImageBuilds{Template: &buildtask.Template{}}}
+	for name, tc := range map[string]struct {
+		cfg  config.Worker
+		want string
+	}{
+		"no template":        {config.Worker{}, "image build Tasks are not wired: no task template"},
+		"template, no Kelos": {withTemplate, "image build Tasks are not wired: no Kelos API"},
+	} {
+		if got := unwiredReason(tc.cfg).Error(); got != tc.want {
+			t.Errorf("%s: unwiredReason = %q, want %q", name, got, tc.want)
+		}
 	}
 }
 

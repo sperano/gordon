@@ -241,6 +241,7 @@ func TestParseTemplateRefuses(t *testing.T) {
 		"negative":      {`{` + task + `"spec": {"worker": {"podOverrides": {"activeDeadlineSeconds": -5}}}}`, "activeDeadlineSeconds is not a positive integer"},
 		"fractional":    {`{` + task + `"spec": {"worker": {"podOverrides": {"activeDeadlineSeconds": 1.5}}}}`, "activeDeadlineSeconds is not a positive integer"},
 		"string":        {`{` + task + `"spec": {"worker": {"podOverrides": {"activeDeadlineSeconds": "600"}}}}`, "activeDeadlineSeconds is not a positive integer"},
+		"one above max": {`{` + task + `"spec": {"worker": {"podOverrides": {"activeDeadlineSeconds": 9223371437}}}}`, "spec.worker.podOverrides.activeDeadlineSeconds 9223371437 is above 9223371436"},
 		"overflowing":   {`{` + task + `"spec": {"worker": {"podOverrides": {"activeDeadlineSeconds": 10000000000}}}}`, "spec.worker.podOverrides.activeDeadlineSeconds 10000000000 is above 9223371436"},
 	}
 	for name, c := range cases {

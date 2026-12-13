@@ -33,10 +33,11 @@ const FinishedPerKey = 10
 
 // Runner starts and stops the Kelos Task of a build.
 type Runner interface {
-	// Start creates the build's Task and returns its name and UID.
+	// Start has the build's Task created, possibly after it returns, and
+	// returns its name; the UID is empty while the creation is queued.
 	Start(ctx context.Context, b store.ImageBuild) (Task, error)
-	// Stop deletes taskName, the Task of b's attempt (a cancel, or a
-	// Task no row owns).
+	// Stop has taskName, the Task of b's attempt, deleted (a cancel, or
+	// a Task no row owns), possibly after it returns.
 	Stop(ctx context.Context, b store.ImageBuild, taskName string) error
 }
 

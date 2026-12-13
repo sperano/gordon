@@ -74,7 +74,8 @@ type Manager struct {
 	// is claimed again.
 	RetryWait time.Duration
 	Retention time.Duration
-	// Builds, when set, records fonderie's build Tasks before each claim.
+	// Builds, when set, records the build Tasks (fonderie's and Gordon's)
+	// before each claim.
 	Builds  *Builds
 	Metrics *metrics.Metrics
 	Log     *slog.Logger

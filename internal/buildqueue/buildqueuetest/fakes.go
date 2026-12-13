@@ -46,6 +46,9 @@ type Runner struct {
 	StartErr, StopErr error
 	Started           []store.ImageBuild
 	Stopped           []string
+	// StoppedBuilds are the builds each recorded Stop received, in
+	// order.
+	StoppedBuilds []store.ImageBuild
 	// OnStart and OnStop, when set, run first in every Start or Stop,
 	// without the fake's lock: a test acts there while the call is in
 	// flight.
@@ -80,7 +83,7 @@ func (r *Runner) Start(ctx context.Context, b store.ImageBuild) (buildqueue.Task
 
 // Stop records taskName, or returns StopErr. It refuses a context already
 // done.
-func (r *Runner) Stop(ctx context.Context, _ store.ImageBuild, taskName string) error {
+func (r *Runner) Stop(ctx context.Context, b store.ImageBuild, taskName string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -93,7 +96,20 @@ func (r *Runner) Stop(ctx context.Context, _ store.ImageBuild, taskName string) 
 		return r.StopErr
 	}
 	r.Stopped = append(r.Stopped, taskName)
+	r.StoppedBuilds = append(r.StoppedBuilds, b)
 	return nil
+}
+
+// StoppedAttempts lists "<build id>/<attempt>" of each recorded Stop's
+// build, in order.
+func (r *Runner) StoppedAttempts() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]string, len(r.StoppedBuilds))
+	for i, b := range r.StoppedBuilds {
+		out[i] = fmt.Sprintf("%s/%d", b.ID, b.Attempt)
+	}
+	return out
 }
 
 // StartedIDs lists the ids of the started builds, in order.

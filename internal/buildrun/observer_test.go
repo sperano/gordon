@@ -212,6 +212,53 @@ func TestObserverMatchesTheTaskByNameAndLabels(t *testing.T) {
 	}
 }
 
+// TestObserverIsNotShadowedByASecondLabelledTask: a Task listed after
+// the build's own, with its labels under another name, does not hide it.
+func TestObserverIsNotShadowedByASecondLabelledTask(t *testing.T) {
+	b := recorded("m1", observeNow)
+	e := newObserveEnv(t, b)
+	e.creation(b, store.ActionDone)
+	e.putTask(b, observeNow, kelos.PhaseSucceeded, `{"status":"succeeded","reason":"pinned"}`)
+	shadow := ownedTask("zz-shadow", buildtask.Owner{BuildID: "m1", Attempt: 1})
+	shadow.Status = &kelos.Status{Phase: kelos.PhaseRunning}
+	e.srv.Put(shadow)
+	e.once(t)
+	if got := e.completer.results["m1"]; got.Status != buildqueue.StatusSucceeded || got.Reason != "pinned" {
+		t.Fatalf("reported %+v, want the build's own result", got)
+	}
+}
+
+// TestObserverMatchesTheLabelsOfTheNamedTask: a Task of the build's name
+// whose labels name another attempt is not its Task.
+func TestObserverMatchesTheLabelsOfTheNamedTask(t *testing.T) {
+	b := recorded("m1", observeNow)
+	e := newObserveEnv(t, b)
+	e.creation(b, store.ActionDone)
+	stale := ownedTask(b.TaskName, buildtask.Owner{BuildID: "m1", Attempt: 2})
+	stale.Status = &kelos.Status{Phase: kelos.PhaseSucceeded}
+	e.srv.Put(stale)
+	e.once(t)
+	if got := e.completer.results["m1"]; got.Reason != buildqueue.ReasonTaskLost {
+		t.Fatalf("reported %+v, want lost", got)
+	}
+}
+
+// TestObserverReportsAFinishedTaskPastItsDeadline: an ended Task reports
+// its result, however old, and is not deleted.
+func TestObserverReportsAFinishedTaskPastItsDeadline(t *testing.T) {
+	b := recorded("m1", observeNow.Add(-3*time.Hour))
+	e := newObserveEnv(t, b)
+	e.putTask(b, observeNow.Add(-observeDeadline-buildtask.TaskGrace-time.Hour), kelos.PhaseSucceeded,
+		`{"status":"succeeded","reason":"pinned"}`)
+	e.once(t)
+	if got := e.completer.results["m1"]; got.Status != buildqueue.StatusSucceeded || got.Reason != "pinned" {
+		t.Fatalf("reported %+v, want the parsed result", got)
+	}
+	if len(e.queue.keys()) != 0 {
+		t.Fatalf("queued %v", e.queue.keys())
+	}
+}
+
 // TestObserverTakesABuildThatMovedOnAsNoError: Completed's ErrNotRunning
 // (reported by another worker, cancelled) is no failure and logs no end.
 func TestObserverTakesABuildThatMovedOnAsNoError(t *testing.T) {

@@ -658,7 +658,8 @@ fonderie still builds. With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
 
 Without a Task template, a claimed build goes back to `queued` with the
 reason `start failed: image build Tasks are not wired: no task template`
-(claimed again once its retry delay passed). Until the worker reads check
+(or `no Kelos API` in place of `no task template` with a template and no
+Kelos API; claimed again once its retry delay passed). Until the worker reads check
 runs, a gated build waits with `reading checks: image build check runs
 are not wired yet`.
 
