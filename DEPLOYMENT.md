@@ -2727,7 +2727,7 @@ workstation agent's identity token (see "Workstation agents"), which
 names the task of every call, or an ask's token (see "Ask token"), which reads the task's row,
 transcript, relations, subtasks and attachments (not its post-merge
 steps) and the GitHub App's rate limits, and creates and updates tasks
-(subtasks, relations, flags, moves) but posts no comment and starts no run. The worker renders it into a run's Task as
+(subtasks, relations, flags, moves) but posts no comment and starts no run of its task (a `discuss` subtask it creates starts its own, as any does). The worker renders it into a run's Task as
 `{{.mcp_token}}` for every run whose identity names a task (the Vikunja
 families; not pull request runs): a template that names it builds only
 with the key set, so a missing key refuses the Task rather than render an

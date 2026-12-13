@@ -55,6 +55,9 @@ func TestAskTokenListsItsTools(t *testing.T) {
 	if !strings.Contains(toolNamed(toolList, ToolCreateSubtasks).Description, askWakeSentence) {
 		t.Fatal("the task token's create_subtasks lost its wake sentence")
 	}
+	if props := toolNamed(toolList, ToolCreateSubtasks).InputSchema["properties"].(map[string]any); props[askWakeProperty] == nil {
+		t.Fatalf("the task token's create_subtasks lost %s: %v", askWakeProperty, props)
+	}
 }
 
 func TestAskTokenInitializeGivesItsInstructions(t *testing.T) {
@@ -153,8 +156,8 @@ func TestAskTokenRefusesTheOtherTools(t *testing.T) {
 	}
 }
 
-// withAskCommands is withSubtasks (a run to derive request ids from,
-// projects to move to) with the own task's ask token.
+// withAskCommands is withMoves (withSubtasks with a run to derive request
+// ids from and projects to move to) with the own task's ask token.
 func withAskCommands(t *testing.T) (*fixture, *fakeCommands) {
 	f, cmds := withMoves(t)
 	f.token = keyring(t).MintAsk(ownTask)
