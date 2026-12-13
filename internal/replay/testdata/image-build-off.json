@@ -1,0 +1,19 @@
+{
+  "description": "While image builds are off (no catalogue), a signed image-build request is ignored.",
+  "delivery": {
+    "source": "image-build",
+    "body": {
+      "id": "req-1",
+      "image": "lucarne",
+      "environment": "hollingsworth",
+      "ref": "main",
+      "requestedBy": "eric"
+    }
+  },
+  "state": {},
+  "ledger": {},
+  "expect": {
+    "outcome": "ignore",
+    "reason": "image-builds-off"
+  }
+}

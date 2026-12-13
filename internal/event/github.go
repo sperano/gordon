@@ -65,9 +65,14 @@ type githubBody struct {
 	} `json:"check_run"`
 	// A push's fields.
 	Ref     string         `json:"ref"`
+	Before  string         `json:"before"`
 	After   string         `json:"after"`
+	Created bool           `json:"created"`
 	Deleted bool           `json:"deleted"`
 	Commits []githubCommit `json:"commits"`
+	Pusher  struct {
+		Name string `json:"name"`
+	} `json:"pusher"`
 	// Gordon is what a synthetic delivery adds: the Workspace whose
 	// conflict reconciliation found the conflict.
 	Gordon *struct {
@@ -262,8 +267,8 @@ const maxPushCommits = 2048
 // and the router refuses one a rule would route without a branch ref and
 // a full after commit (Push.Valid).
 func push(gh *GitHub, raw githubBody) error {
-	p := &Push{Ref: raw.Ref, After: raw.After, Deleted: raw.Deleted,
-		Truncated: len(raw.Commits) >= maxPushCommits}
+	p := &Push{Ref: raw.Ref, Before: raw.Before, After: raw.After, Created: raw.Created, Deleted: raw.Deleted,
+		Pusher: raw.Pusher.Name, Truncated: len(raw.Commits) >= maxPushCommits}
 	seen := map[string]bool{}
 	for _, c := range raw.Commits {
 		for _, batch := range [][]string{c.Added, c.Removed, c.Modified} {

@@ -347,16 +347,21 @@ func TestParseGitHubConflict(t *testing.T) {
 	}
 }
 
-const pushSHA = "0123456789abcdef0123456789abcdef01234567"
+const (
+	pushSHA = "0123456789abcdef0123456789abcdef01234567"
+	pushOld = "89abcdef0123456789abcdef0123456789abcdef"
+)
 
 func TestParseGitHubPush(t *testing.T) {
-	ev, err := ParseGitHub(github("push", "g7", `{"ref":"refs/heads/main","after":"`+pushSHA+`",`+
+	ev, err := ParseGitHub(github("push", "g7", `{"ref":"refs/heads/main","before":"`+pushOld+`","after":"`+pushSHA+`",`+
+		`"created":true,"pusher":{"name":"eric"},`+
 		`"repository":{"full_name":"sperano/vigie"},"sender":{"login":"sperano"},"commits":[`+
 		`{"added":["a.go"],"removed":["b.go"],"modified":["c.go","a.go"]},{"added":[],"removed":[],"modified":["b.go","d.go"]}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := &Push{Ref: "refs/heads/main", After: pushSHA, Files: []string{"a.go", "b.go", "c.go", "d.go"}}
+	want := &Push{Ref: "refs/heads/main", Before: pushOld, After: pushSHA, Created: true, Pusher: "eric",
+		Files: []string{"a.go", "b.go", "c.go", "d.go"}}
 	if ev.Kind != GitHubPush || ev.RequestKey != "" || ev.DeliveryKey != "github/delivery/g7" || !reflect.DeepEqual(ev.GitHub.Push, want) {
 		t.Errorf("push %+v %+v, want %+v", ev, ev.GitHub.Push, want)
 	}
@@ -370,6 +375,22 @@ func TestParseGitHubPush(t *testing.T) {
 	}
 	if p := tag.GitHub.Push; !p.Deleted || p.Branch() != "" || p.Files != nil {
 		t.Errorf("tag deletion %+v branch %q", p, p.Branch())
+	}
+}
+
+func TestPushNoBefore(t *testing.T) {
+	for name, c := range map[string]struct {
+		p    Push
+		want bool
+	}{
+		"before":       {Push{Before: pushOld}, false},
+		"created flag": {Push{Before: pushOld, Created: true}, true},
+		"zero before":  {Push{Before: strings.Repeat("0", 40)}, true},
+		"no before":    {Push{}, true},
+	} {
+		if got := c.p.NoBefore(); got != c.want {
+			t.Errorf("%s: NoBefore() = %v, want %v", name, got, c.want)
+		}
 	}
 }
 

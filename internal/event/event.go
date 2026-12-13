@@ -25,8 +25,9 @@ const (
 	// SourceWikiComment is the legacy Wiki.js comment poller's dispatch
 	// source. Its family is retired, never routed by Gordon.
 	SourceWikiComment Source = "wiki-comment"
-	// SourceImageBuild is the model-free image-build request source. Image
-	// builds stay with Kelos, never routed by Gordon.
+	// SourceImageBuild is the signed image-build request source: the
+	// router queues the manual build its body asks for (route's
+	// image-build-manual family).
 	SourceImageBuild Source = "image-build"
 )
 
@@ -211,11 +212,16 @@ type GitHub struct {
 type Push struct {
 	// Ref is the pushed ref (refs/heads/<branch>, refs/tags/<tag>).
 	Ref string
+	// Before is the commit the ref pointed to before the push: all zeros
+	// when the push created the ref.
+	Before string
 	// After is the commit the ref points to after the push: all zeros
 	// when the push deleted the ref.
 	After string
-	// Deleted is the payload's deleted flag.
-	Deleted bool
+	// Created and Deleted are the payload's created and deleted flags.
+	Created, Deleted bool
+	// Pusher is the payload's pusher name ("" when it names none).
+	Pusher string
 	// Files are the paths the push's commits added, removed or modified,
 	// each once, in payload order.
 	Files []string
@@ -226,6 +232,11 @@ type Push struct {
 
 // branchRefPrefix starts a branch's ref.
 const branchRefPrefix = "refs/heads/"
+
+// NoBefore reports a push without a commit to compare with: one that
+// created its ref (the created flag, or a before that is empty or all
+// zeros).
+func (p Push) NoBefore() bool { return p.Created || strings.Trim(p.Before, "0") == "" }
 
 // Valid reports a push with a ref and a full after commit.
 func (p Push) Valid() bool { return p.Ref != "" && IsCommitSHA(p.After) }

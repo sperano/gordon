@@ -40,6 +40,10 @@ type Reads struct {
 	// it, the head of its push-trigger rule's branch and whether the
 	// change since the task's commit touches the rule's paths.
 	PushCatchUp bool
+	// PushChanges reads a push's net change (from its before to its
+	// after, and back when the branch did not move forward), for the
+	// file patterns of the images it may build.
+	PushChanges bool
 	// ReviewInline reads whether the event's review has inline comments:
 	// an owner's bodyless review, an implicit request only with them.
 	// It is read after the pull request, and only when the fresh one is
@@ -124,6 +128,8 @@ func (r Router) Reads(ev event.Event) Reads {
 		return Reads{}
 	case event.GitHubIssueComment, event.GitHubReview, event.GitHubReviewComment:
 		return r.commentReads(ev)
+	case event.GitHubPush:
+		return Reads{PushChanges: r.needsPushChanges(ev)}
 	case event.GitHubCheckRun:
 		_, ok := r.Config.PRProject(ev.GitHub.Repository)
 		return Reads{Readiness: ok && ev.Action == event.ActionCompleted}

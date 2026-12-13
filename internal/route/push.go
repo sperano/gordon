@@ -17,8 +17,9 @@ const (
 	ReasonPushNotABranch = "push-not-a-branch"
 	// ReasonPushDeleted ignores a push that deleted its branch.
 	ReasonPushDeleted = "push-deleted"
-	// ReasonPushNotMatched ignores a push to a rule's repository that no
-	// rule takes: another branch, or no changed file matching its paths.
+	// ReasonPushNotMatched ignores a push to a rule's or a catalogued
+	// image's repository that neither takes: another branch, or no
+	// changed file matching a rule's paths or an image's file patterns.
 	ReasonPushNotMatched = "push-not-matched"
 	// ReasonPushTaskCurrent ignores a done push task whose branch has not
 	// moved past its commit with a change matching the rule's paths.
@@ -40,19 +41,20 @@ func (h PushHead) touches(rule profile.PushTask) bool {
 	return h.Truncated || anyMatch(rule.Paths, h.Files)
 }
 
-// push routes a verified push to the push-trigger rules it matches: one
-// create-push-task action per rule on the pushed repository whose branch
-// is the pushed branch and whose paths match a changed file, or any rule
-// of the branch when the payload lists GitHub's maximum of commits (its
-// files may miss a match). The signed
-// payload is the push itself, never stale: a commit and its files do not
-// change. Whether an undone task of the rule already exists is fresh
-// Vikunja state the create action checks when it writes, under a lock on
-// the project, so two pushes never create two tasks.
-func (r Router) push(ev event.Event) Decision {
+// push routes a verified push to the push-trigger rules it matches and
+// to the image builds it asks for (pushBuilds). A rule matches when it
+// is on the pushed repository, its branch is the pushed branch and its
+// paths match a changed file, or any rule of the branch when the payload
+// lists GitHub's maximum of commits (its files may miss a match): one
+// create-push-task action each. The signed payload is the push itself,
+// never stale: a commit and its files do not change. Whether an undone
+// task of the rule already exists is fresh Vikunja state the create
+// action checks when it writes, under a lock on the project, so two
+// pushes never create two tasks.
+func (r Router) push(ev event.Event, st State) Decision {
 	gh := ev.GitHub
 	rules := r.Config.PushTasksOn(gh.Repository)
-	if len(rules) == 0 {
+	if len(rules) == 0 && len(r.pushImages(gh.Repository)) == 0 {
 		return Decision{Outcome: Ignore, Reason: ReasonNotRouted}
 	}
 	p := *gh.Push
@@ -70,6 +72,9 @@ func (r Router) push(ev event.Event) Decision {
 			continue
 		}
 		out = append(out, r.createPushTask(run.PushTask, rule, p.After))
+	}
+	if fd, ok := r.pushBuilds(ev, st.PushChanges); ok {
+		out = append(out, fd)
 	}
 	if len(out) == 0 {
 		return Decision{Outcome: Ignore, Reason: ReasonPushNotMatched}
