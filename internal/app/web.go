@@ -96,6 +96,7 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, 
 	public, tokens := webServer(), webServer()
 	tokensOn := s != nil && cfg.APIListenAddr != ""
 	relay := buildsRelay(cfg, s, log)
+	podsWithBuilds(pr, relay)
 	ac := apiConfig(cfg, tokensOn, log)
 	ac.Fonderie = fonderieOf(relay)
 	ac.Pods = pr
@@ -132,6 +133,14 @@ func buildsRelay(cfg config.Web, s webapi.Store, log *slog.Logger) *fonderie.Rel
 	}
 	c := &fonderie.Client{BaseURL: cfg.FonderieURL, Token: fonderie.TokenFile(cfg.FonderieTokenFile)}
 	return fonderie.NewRelay(c, nil, log)
+}
+
+// podsWithBuilds has pr, when it is a pods.Reader, describe image-build
+// pods from relay's builds; without a relay they stay runs by name.
+func podsWithBuilds(pr graph.PodReader, relay *fonderie.Relay) {
+	if r, ok := pr.(*pods.Reader); ok && relay != nil {
+		r.Builds = relay
+	}
 }
 
 // fonderieOf is relay as the API takes it: a nil interface without one.

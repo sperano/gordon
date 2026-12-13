@@ -2082,7 +2082,11 @@ the page asks (no cache, no watch; the page reads again every 10 s).
   for: a run's pod (label `kelos.dev/task`) by its stored identity
   (`kind: RUN`, a sentence such as "implementation of gordon task 7
   with claude-opus", `taskId` the Gordon id, `project`, `agent` the
-  variant; a run Gordon has no row of is named "run <name>"); a warm
+  variant; a run Gordon has no row of is, when fonderie's relay (see
+  "Builds") lists a build of that Task name, the image build: "image
+  build of gordon for production, main at 70778fd (push)", the
+  environment, ref, branch, commit and source each left out when unset;
+  otherwise named "run <name>"); a warm
   ask Session's (label `kelos.dev/session`) by the routing project
   naming it (`SESSION`, "gordon ask chat bot with <variant>"); any
   other by its `app.kubernetes.io/name` (`OTHER`). Weighs 1000 (a pod

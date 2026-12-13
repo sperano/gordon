@@ -19,6 +19,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 
+	"github.com/sperano/gordon/internal/fonderie"
 	"github.com/sperano/gordon/internal/run"
 )
 
@@ -49,13 +50,15 @@ type Runs interface {
 }
 
 // Reader reads Namespace's live pods through Kube, their usage through
-// Metrics, and describes them from Runs and Sessions (by Session name).
+// Metrics, and describes them from Runs, Sessions (by Session name) and
+// Builds (an image build's run; nil when fonderie is off).
 type Reader struct {
 	Kube      kubernetes.Interface
 	Metrics   dynamic.Interface
 	Namespace string
 	Runs      Runs
 	Sessions  map[string]Session
+	Builds    Builds
 	// Log receives a failed metrics read, which the snapshot shows
 	// only as Metrics false; nil logs nothing.
 	Log *slog.Logger
@@ -132,9 +135,10 @@ func (r *Reader) read(ctx context.Context) (Snapshot, error) {
 	if err != nil && r.Log != nil {
 		r.Log.Warn("pod metrics unavailable", "err", err)
 	}
+	builds := r.builds(ctx, live, ids)
 	for _, p := range live {
 		pod := podOf(p)
-		pod.Description = r.describe(p, ids)
+		pod.Description = r.describe(p, ids, builds)
 		if u, ok := usage[p.Name]; ok {
 			pod.Usage = &u
 		}
@@ -156,10 +160,25 @@ func runNames(pods []corev1.Pod) []string {
 	return names
 }
 
-// describe says what p is for: a run's, a Session's or another pod.
-func (r *Reader) describe(p corev1.Pod, ids map[string]run.Identity) Description {
+// builds are fonderie's builds by Task name, read only when a run of
+// pods is not stored (an image build's is not).
+func (r *Reader) builds(ctx context.Context, pods []corev1.Pod, ids map[string]run.Identity) map[string]fonderie.Build {
+	for _, n := range runNames(pods) {
+		if _, ok := ids[n]; !ok {
+			return buildsByTask(ctx, r.Builds)
+		}
+	}
+	return nil
+}
+
+// describe says what p is for: a run's (an image build's when builds
+// has its run), a Session's or another pod.
+func (r *Reader) describe(p corev1.Pod, ids map[string]run.Identity, builds map[string]fonderie.Build) Description {
 	if n := p.Labels[RunLabel]; n != "" {
 		id, ok := ids[n]
+		if b, isBuild := builds[n]; !ok && isBuild {
+			return describeBuild(b)
+		}
 		return describeRun(n, id, ok)
 	}
 	if s := p.Labels[SessionLabel]; s != "" {

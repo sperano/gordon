@@ -331,7 +331,9 @@ labels, ntfy and auto-merge.
 - `internal/pods`: The web mode's read of the agents' namespace's live
   pods for the pods page: `list` on pods and on metrics-server's pod usage
   (a metrics failure leaves the usage out), each pod described from its
-  run's stored identity (`kelos.dev/task`), its warm ask Session's project
+  run's stored identity (`kelos.dev/task`) or, for a run Gordon has no
+  row of, fonderie's build of that Task name (`builds.go`, through the
+  web mode's relay), its warm ask Session's project
   (`kelos.dev/session`) or its app name.
 - `internal/runstream`: The run events: each run's snapshot and updates,
   read in process from the `internal/podlog` hub, followed by the worker for
