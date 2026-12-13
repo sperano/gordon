@@ -183,6 +183,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	startRateLimits(g, cfg, s, app, log)
 	startReadinessReconcile(g, cfg, s, github, m, log)
 	startImageBuilds(g, cfg, s, log)
+	startBuilderProbes(g, cfg, s, log)
 	if err := startRunEvents(g, cfg, s, k, m, log); err != nil {
 		g.cancel()
 		return err

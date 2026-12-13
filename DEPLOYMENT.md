@@ -80,6 +80,9 @@ so that two changes granting different tables edit different lines.
     a build's queue state, Task and outcome, never its `id`, `image`,
     `environment`, `kind`, `requested_by`, `source` or `created_at`;
     nothing deleted)
+  - `builder_probes` (the BuildKit builders' latest probes: "Builder
+    probes"; `UPDATE` of every column but `platform`, and `DELETE` of the
+    platforms no longer probed)
   - `worker_leases` (the image build scheduler's lease: `UPDATE` of
     `owner`, `token` and `lease_until`, never its `name`; nothing deleted)
 
@@ -152,6 +155,8 @@ so that two changes granting different tables edit different lines.
   - `run_events`
   - `image_builds` (the image build queue, for the Builds page once it
     reads Gordon's builds)
+  - `builder_probes` (the builders' latest probes, for the Builds page
+    once it reads Gordon's)
   - `task_attachments` and `task_attachment_chunks`
   - `github_rate_limits` (the GitHub App's rate limits the worker read:
     `githubRateLimits`)
@@ -358,6 +363,9 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY` | `1m` | how long a failed branch-head build waits before its second attempt; each later attempt waits twice the one before (positive) |
 | `GORDON_IMAGE_BUILD_RETRY_MAX_DELAY` | `30m` | the longest wait before a retry, a registry's requested delay included (positive, not below `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY`) |
 | `GORDON_IMAGE_BUILD_MAX_RUNNING` | `3` | how many image builds run at once across every image and environment (at least 1); the others stay queued |
+| `GORDON_BUILDKIT_SERVERS` | empty (off) | the BuildKit builders to probe: a JSON object of platform (`linux/amd64`, `linux/arm64`) to `tcp://host:port`, set together with `GORDON_BUILDKIT_CERT_DIR` (one without the other, an unknown platform or another address refuses the worker). Unset, no probe runs and the worker clears `builder_probes` at start ("Builder probes") |
+| `GORDON_BUILDKIT_CERT_DIR` | empty (off) | the directory holding the publish pool's client certificate, `ca.crt`, `tls.crt` and `tls.key` (each a non-empty regular file, checked at start; read again at every probe, so a rotated Secret applies without a restart) |
+| `GORDON_BUILDER_PROBE_INTERVAL` | `1m` | pace of the builder probe rounds (positive) |
 
 Removed settings: `GORDON_SHADOW`, `GORDON_SHADOW_WINDOW`,
 `GORDON_OWNERSHIP_FILE`, `GORDON_GITHUB_TOKEN_FILE` (whose files are never
@@ -567,9 +575,8 @@ ignored (above). Build requests (the `image-build` source) stay
 ## Image build queue
 
 fonderie's build queue is moving into the worker (`internal/buildqueue`,
-`internal/buildcatalog`); until the Task submission, the intake and the
-builder probes follow, it has no external effect and fonderie still
-builds. With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
+`internal/buildcatalog`); until the Task submission and the intake
+follow, it has no external effect and fonderie still builds. With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
 `GORDON_IMAGE_BUILD_TICK_INTERVAL` the worker ticks the scheduler:
 
 - **Store.** `image_builds` holds one row per build request, both the
@@ -621,6 +628,28 @@ Until the worker creates build Tasks and reads check runs, a claimed build
 goes back to `queued` with the reason `start failed: image build Tasks are
 not wired yet` (claimed again once its retry delay passed), and a gated one waits with `reading checks: image build
 check runs are not wired yet`; nothing queues a build yet.
+
+## Builder probes
+
+With `GORDON_BUILDKIT_SERVERS` and `GORDON_BUILDKIT_CERT_DIR` set, the
+worker probes each builder at start and then every
+`GORDON_BUILDER_PROBE_INTERVAL` (`internal/builders`, fonderie's builders
+strip), as the runner's `docker buildx inspect --bootstrap` does: an mTLS
+connection in TLS 1.2 only, verifying the server against `ca.crt` under
+the address's host name and presenting `tls.crt`, and one `ListWorkers`
+call, nothing else. A probe is `healthy` when it answers, `refused` on a
+TLS or certificate error (or gRPC `Unauthenticated`/`PermissionDenied`),
+and `unreachable` otherwise, past its 10 s timeout included. The probes
+never gate a build.
+
+A round's results replace each platform's row of `builder_probes`
+(state, workers, the error, `checked_at`, and `since`, kept while the
+state holds), in one transaction under the advisory lock
+`gordon/builder-probes`, which also deletes the platforms no longer
+configured; a probe older than its row (a slower replica's round) is
+dropped, and a round cut short by shutdown records nothing. Each worker
+replica probes. A change of state is logged (`warn` unless healthy), never
+the certificate. The web mode, another pod, reads the table.
 
 ## Push-trigger rules
 
