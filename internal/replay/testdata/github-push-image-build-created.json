@@ -1,0 +1,134 @@
+{
+  "description": "A push that created its branch has no before to compare with: every image of the branch is queued, whatever its file patterns.",
+  "delivery": {
+    "source": "github",
+    "headers": {
+      "X-GitHub-Delivery": "push-build-2",
+      "X-GitHub-Event": "push"
+    },
+    "body": {
+      "ref": "refs/heads/main",
+      "before": "0000000000000000000000000000000000000000",
+      "after": "4f2a9c1e0b7d3a5c8e6f1a2b3c4d5e6f7a8b9c0d",
+      "created": true,
+      "deleted": false,
+      "repository": {
+        "full_name": "sperano/hollingsworth"
+      },
+      "pusher": {
+        "name": "sperano"
+      },
+      "sender": {
+        "login": "sperano"
+      },
+      "commits": [
+        {
+          "id": "4f2a9c1e0b7d3a5c8e6f1a2b3c4d5e6f7a8b9c0d",
+          "added": [],
+          "removed": [],
+          "modified": [
+            "README.md"
+          ]
+        }
+      ]
+    }
+  },
+  "state": {},
+  "ledger": {},
+  "image_catalog": {
+    "devbox": {
+      "repository": "sperano/hollingsworth",
+      "environment": "hollingsworth",
+      "branches": [
+        "main"
+      ],
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "onPush": {
+        "branches": [
+          "main"
+        ],
+        "filePatterns": {
+          "include": [
+            "docker/devbox/**"
+          ]
+        }
+      }
+    },
+    "kelos-tools": {
+      "repository": "sperano/hollingsworth",
+      "environment": "hollingsworth",
+      "branches": [
+        "main"
+      ],
+      "platforms": [
+        "linux/amd64"
+      ],
+      "onPush": {
+        "branches": [
+          "main"
+        ],
+        "filePatterns": {
+          "include": [
+            "docker/kelos-tools/**"
+          ]
+        }
+      }
+    },
+    "vigie": {
+      "repository": "sperano/vigie",
+      "environment": "hollingsworth",
+      "branches": [
+        "main"
+      ],
+      "platforms": [
+        "linux/arm64"
+      ],
+      "onPush": {
+        "branches": [
+          "main"
+        ],
+        "coalesce": true
+      }
+    },
+    "lucarne": {
+      "repository": "sperano/lucarne",
+      "environment": "hollingsworth",
+      "branches": [
+        "main"
+      ],
+      "platforms": [
+        "linux/arm64"
+      ]
+    }
+  },
+  "expect": {
+    "outcome": "act",
+    "delivery_key": "github/delivery/push-build-2",
+    "families": [
+      {
+        "family": "image-build-push",
+        "outcome": "act",
+        "reason": "push-branch-created",
+        "actions": [
+          {
+            "key": "queue-image-build:image-build/devbox/hollingsworth:push-4f2a9c1e0b7d-88ff12",
+            "kind": "queue-image-build",
+            "target": "image-build/devbox/hollingsworth",
+            "value": "push-4f2a9c1e0b7d-88ff12",
+            "detail": "{\"id\":\"push-4f2a9c1e0b7d-88ff12\",\"image\":\"devbox\",\"environment\":\"hollingsworth\",\"kind\":\"branch-head\",\"branch\":\"main\",\"sha\":\"4f2a9c1e0b7d3a5c8e6f1a2b3c4d5e6f7a8b9c0d\",\"requested_by\":\"github:sperano\",\"source\":\"push\"}"
+          },
+          {
+            "key": "queue-image-build:image-build/kelos-tools/hollingsworth:push-4f2a9c1e0b7d-33a370",
+            "kind": "queue-image-build",
+            "target": "image-build/kelos-tools/hollingsworth",
+            "value": "push-4f2a9c1e0b7d-33a370",
+            "detail": "{\"id\":\"push-4f2a9c1e0b7d-33a370\",\"image\":\"kelos-tools\",\"environment\":\"hollingsworth\",\"kind\":\"branch-head\",\"branch\":\"main\",\"sha\":\"4f2a9c1e0b7d3a5c8e6f1a2b3c4d5e6f7a8b9c0d\",\"requested_by\":\"github:sperano\",\"source\":\"push\"}"
+          }
+        ]
+      }
+    ]
+  }
+}

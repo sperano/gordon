@@ -24,12 +24,12 @@ func TestImageBuildsOffByDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := ImageBuilds{TickInterval: DefaultImageBuildTickInterval, Backoff: buildqueue.DefaultBackoff,
-		MaxRunning: buildqueue.DefaultMaxRunning}
+		MaxRunning: buildqueue.DefaultMaxRunning, ReconcileInterval: DefaultImageBuildReconcileInterval}
 	if c.ImageBuilds != want {
 		t.Fatalf("image builds %+v, want %+v", c.ImageBuilds, want)
 	}
 	if s := c.String(); !strings.Contains(s, "image_builds=false image_build_tick=10s image_build_retry=1m0s..30m0s "+
-		"image_build_max_running=3 ") {
+		"image_build_max_running=3 image_build_reconcile=15m0s ") {
 		t.Fatalf("String() = %q", s)
 	}
 }
@@ -41,6 +41,7 @@ func TestImageBuildsLoad(t *testing.T) {
 	env[ImageBuildRetryBaseDelayVar] = "2m"
 	env[ImageBuildRetryMaxDelayVar] = "1h"
 	env[ImageBuildMaxRunningVar] = "1"
+	env[ImageBuildReconcileVar] = "2m"
 	c, err := LoadWorker(envOf(env))
 	if err != nil {
 		t.Fatal(err)
@@ -50,11 +51,11 @@ func TestImageBuildsLoad(t *testing.T) {
 		t.Fatalf("catalogue %v, want app and tool", ib.Catalog)
 	}
 	if ib.TickInterval != 5*time.Second || ib.Backoff != (buildqueue.Backoff{Base: 2 * time.Minute, Max: time.Hour}) ||
-		ib.MaxRunning != 1 {
+		ib.MaxRunning != 1 || ib.ReconcileInterval != 2*time.Minute {
 		t.Fatalf("image builds %+v", ib)
 	}
 	if s := c.String(); !strings.Contains(s, "image_builds=true image_build_tick=5s image_build_retry=2m0s..1h0m0s "+
-		"image_build_max_running=1 ") {
+		"image_build_max_running=1 image_build_reconcile=2m0s ") {
 		t.Fatalf("String() = %q", s)
 	}
 }
@@ -69,6 +70,8 @@ func TestImageBuildsRefusals(t *testing.T) {
 			"GORDON_IMAGE_BUILD_RETRY_MAX_DELAY 1m0s is below GORDON_IMAGE_BUILD_RETRY_BASE_DELAY 10m0s"},
 		"zero tick": {map[string]string{ImageBuildTickIntervalVar: "0s"},
 			`GORDON_IMAGE_BUILD_TICK_INTERVAL="0s": want a positive duration`},
+		"zero reconcile": {map[string]string{ImageBuildReconcileVar: "0s"},
+			`GORDON_IMAGE_BUILD_RECONCILE_INTERVAL="0s": want a positive duration`},
 		"no running build": {map[string]string{ImageBuildMaxRunningVar: "0"},
 			`GORDON_IMAGE_BUILD_MAX_RUNNING="0": want an integer >= 1`},
 		"catalogue unreadable": {map[string]string{ImageBuildCatalogVar: missing},

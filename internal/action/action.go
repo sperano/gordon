@@ -125,6 +125,11 @@ const (
 	// project, then its row's. A move command, once per command (its
 	// key ends the action's).
 	MoveTask Kind = "move-task"
+	// QueueImageBuild queues the image build request Detail (a
+	// buildrequest.Request as JSON) on the scheduler: Target is the
+	// request's key (BuildKey), Value its id. A request id the scheduler
+	// already knows is applied.
+	QueueImageBuild Kind = "queue-image-build"
 )
 
 // The values of a SetFixSuggestions action.
@@ -165,6 +170,12 @@ func KelosTask(namespace, name string) Target {
 // waiting for its turn never holds a slot of the Task writes'.
 func KelosSession(namespace, name string) Target {
 	return Target(fmt.Sprintf("kelos-session/%s/%s", namespace, name))
+}
+
+// BuildKey is an image build key's target: the scheduler's queue of
+// image in environment, its own provider (no upstream limit).
+func BuildKey(image, environment string) Target {
+	return Target(fmt.Sprintf("image-build/%s/%s", image, environment))
 }
 
 // Action is one intended write.
@@ -222,6 +233,15 @@ func PushTask(project int64, rule, sha string) Action {
 	a := New(CreatePushTask, VikunjaProject(project), rule)
 	a.Detail = sha
 	a.Key += ":" + sha
+	return a
+}
+
+// QueueBuild is the queue-image-build action of the request id on the
+// key (image, environment), detail its request: its key carries the id,
+// so each request is its own intent.
+func QueueBuild(image, environment, id, detail string) Action {
+	a := New(QueueImageBuild, BuildKey(image, environment), id)
+	a.Detail = detail
 	return a
 }
 

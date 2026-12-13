@@ -1,0 +1,118 @@
+{
+  "description": "A push to hollingsworth's main whose net change no image's file patterns admit queues nothing.",
+  "delivery": {
+    "source": "github",
+    "headers": {
+      "X-GitHub-Delivery": "push-build-4",
+      "X-GitHub-Event": "push"
+    },
+    "body": {
+      "ref": "refs/heads/main",
+      "before": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
+      "after": "4f2a9c1e0b7d3a5c8e6f1a2b3c4d5e6f7a8b9c0d",
+      "created": false,
+      "deleted": false,
+      "repository": {
+        "full_name": "sperano/hollingsworth"
+      },
+      "pusher": {
+        "name": "sperano"
+      },
+      "sender": {
+        "login": "sperano"
+      },
+      "commits": [
+        {
+          "id": "4f2a9c1e0b7d3a5c8e6f1a2b3c4d5e6f7a8b9c0d",
+          "added": [],
+          "removed": [],
+          "modified": [
+            "docker/devbox/Dockerfile"
+          ]
+        }
+      ]
+    }
+  },
+  "state": {
+    "push_changes": {
+      "files": [
+        "README.md"
+      ]
+    }
+  },
+  "ledger": {},
+  "image_catalog": {
+    "devbox": {
+      "repository": "sperano/hollingsworth",
+      "environment": "hollingsworth",
+      "branches": [
+        "main"
+      ],
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "onPush": {
+        "branches": [
+          "main"
+        ],
+        "filePatterns": {
+          "include": [
+            "docker/devbox/**"
+          ]
+        }
+      }
+    },
+    "kelos-tools": {
+      "repository": "sperano/hollingsworth",
+      "environment": "hollingsworth",
+      "branches": [
+        "main"
+      ],
+      "platforms": [
+        "linux/amd64"
+      ],
+      "onPush": {
+        "branches": [
+          "main"
+        ],
+        "filePatterns": {
+          "include": [
+            "docker/kelos-tools/**"
+          ]
+        }
+      }
+    },
+    "vigie": {
+      "repository": "sperano/vigie",
+      "environment": "hollingsworth",
+      "branches": [
+        "main"
+      ],
+      "platforms": [
+        "linux/arm64"
+      ],
+      "onPush": {
+        "branches": [
+          "main"
+        ],
+        "coalesce": true
+      }
+    },
+    "lucarne": {
+      "repository": "sperano/lucarne",
+      "environment": "hollingsworth",
+      "branches": [
+        "main"
+      ],
+      "platforms": [
+        "linux/arm64"
+      ]
+    }
+  },
+  "expect": {
+    "outcome": "ignore",
+    "reason": "push-not-matched",
+    "delivery_key": "github/delivery/push-build-4"
+  }
+}

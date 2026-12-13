@@ -358,6 +358,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY` | `1m` | how long a failed branch-head build waits before its second attempt; each later attempt waits twice the one before (positive) |
 | `GORDON_IMAGE_BUILD_RETRY_MAX_DELAY` | `30m` | the longest wait before a retry, a registry's requested delay included (positive, not below `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY`) |
 | `GORDON_IMAGE_BUILD_MAX_RUNNING` | `3` | how many image builds run at once across every image and environment (at least 1); the others stay queued |
+| `GORDON_IMAGE_BUILD_RECONCILE_INTERVAL` | `15m` | pace of the reconcile ticker's branch head reads (positive): one GitHub read per `onPush` branch of each coalescing image ("Image builds on push") |
 
 Removed settings: `GORDON_SHADOW`, `GORDON_SHADOW_WINDOW`,
 `GORDON_OWNERSHIP_FILE`, `GORDON_GITHUB_TOKEN_FILE` (whose files are never
@@ -553,23 +554,66 @@ template naming it refuses that run.
 
 ## Image builds on push
 
-Push builds are fonderie's (`sperano/fonderie`; Hollingsworth's
-`helm/fonderie`), which receives the GitHub `push` deliveries itself and
-queues the builds. Gordon submits no image build: the `image-build-push`
-family, its catalogue and the `image-build-runner` profile are gone, and a
-`push` delivery to a repository with no push-trigger rule is ignored
-`family-not-routed`. A
-routing configuration still holding `image_builds` loads, and the block is
-ignored (above). Build requests (the `image-build` source) stay
-`kelos-owned`. A push to a repository with a push-trigger rule is the
-`push-task` family's (below).
+With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, the worker takes in image
+build requests as fonderie did, each queued on the image build scheduler
+("Image build queue") by a `queue-image-build` outbox action (target
+`image-build/<image>/<environment>`, value the request id): submitting
+an id the scheduler already knows changes nothing, so a redelivery or a
+retried action queues nothing twice. Unset, none of this runs: a push to
+a repository with no push-trigger rule is ignored `family-not-routed`,
+and a signed request `image-builds-off`.
+
+- **Pushes.** A `push` to a branch of a catalogued image's
+  `onPush.branches`, in its repository, is the `image-build-push`
+  family: a branch-head request (kind `branch-head`, source `push`,
+  requested by `github:<pusher>`, id `push-<first 12 of the SHA>-<first
+  6 hex of SHA-256(image NUL environment)>`, fonderie's) of the pushed
+  SHA for each image without `onPush.filePatterns`, and for each whose
+  patterns admit the push's net change: the files whose content differs
+  between its `before` and `after`, read with the GitHub App
+  (`compare/before...after`, plus `compare/after...before` when GitHub
+  answers `behind` or `diverged`, a force push), a renamed file under
+  both names. The payload's commit files are not used: a merge lists
+  every file it brought in. Every image of the branch is queued, the
+  family's reason saying why, when there is no `before` to compare with
+  (`push-branch-created`) or the comparison failed or listed GitHub's
+  300-file maximum (`push-changes-unknown`, logged as a warning): a
+  needed build is never left out. A tag, a deleted branch or a push no
+  image takes queues nothing. The push-trigger rules ("Push-trigger
+  rules") decide the same delivery, each its own family.
+- **Signed requests.** A request on the `image-build` source (signed
+  with `GORDON_IMAGE_BUILD_KEY_FILE`, answered 202 once stored, a redelivery of the same body 200) is the
+  `image-build-manual` family: a manual build (source `api`) of the body's
+  `ref`, under its `id`. The body is fonderie's: a JSON object of strings
+  `id` (1 to 30 of `[a-z0-9-]`, starting and ending with a letter or
+  digit), `image` and `environment` (a catalogued image and its
+  environment), `ref` (at most 200 characters) and `requestedBy` (at most
+  100), each required, on one line; other fields are ignored. A body with
+  problems queues nothing: the decision is a reject
+  `image-build-invalid` whose `problems` list each bad field (`id: ...`,
+  `image: ...`, `environment: ...`, `ref: ...`, `requestedBy: ...`).
+- **Reconcile.** At start and every
+  `GORDON_IMAGE_BUILD_RECONCILE_INTERVAL`, the worker reads the head of
+  each `onPush` branch of each image with `onPush.coalesce` with the
+  GitHub App and queues it (source `reconcile`, requested by
+  `gordon:reconcile`, id `reconcile-...`) unless its key already has
+  that SHA pending, running, last built or cancelled, or has a pending
+  build of the branch: it catches a lost push delivery and the head that
+  moved while a build ran. It does not apply file patterns. A branch's
+  failed read is logged and the others go on.
+- **Required checks.** A due branch-head build waits until its image's
+  `onPush.requiredChecks` passed on its SHA, read with the GitHub App
+  (one page of 100 check runs; the highest check-run id per name, so a
+  re-run counts, as Hollingsworth's dispatcher did).
+
+The `image-build-runner` profile stays gone, and a routing configuration
+still holding `image_builds` loads, the block ignored (above).
 
 ## Image build queue
 
 fonderie's build queue is moving into the worker (`internal/buildqueue`,
-`internal/buildcatalog`); until the Task submission, the intake and the
-builder probes follow, it has no external effect and fonderie still
-builds. With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
+`internal/buildcatalog`); until the Task submission and the builder
+probes follow, it starts no build and fonderie still builds. With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
 `GORDON_IMAGE_BUILD_TICK_INTERVAL` the worker ticks the scheduler:
 
 - **Store.** `image_builds` holds one row per build request, both the
@@ -617,10 +661,10 @@ builds. With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
 - **Cancel.** A queued or waiting build is cancelled at once; a running
   one has its Task stopped first.
 
-Until the worker creates build Tasks and reads check runs, a claimed build
-goes back to `queued` with the reason `start failed: image build Tasks are
-not wired yet` (claimed again once its retry delay passed), and a gated one waits with `reading checks: image build
-check runs are not wired yet`; nothing queues a build yet.
+Until the worker creates build Tasks, a claimed build goes back to
+`queued` with the reason `start failed: image build Tasks are not wired
+yet` (claimed again once its retry delay passed); the intake ("Image
+builds on push") queues builds already.
 
 ## Push-trigger rules
 

@@ -1,5 +1,5 @@
 {
-  "description": "A merge to gordon's main, an image Gordon built on push until fonderie took push builds over, starts no run: a push routes to no family.",
+  "description": "A merge to gordon's main, a repository with neither a push-trigger rule nor (image builds off) a catalogued image, starts nothing: a push routes to no family.",
   "delivery": {
     "source": "github",
     "headers": {

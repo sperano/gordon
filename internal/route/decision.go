@@ -69,6 +69,9 @@ type Decision struct {
 	// proposals, its wake, the owner's go or no-go); the store writes
 	// them in the decision's transaction.
 	Subtasks *SubtaskWrites `json:"subtasks,omitempty"`
+	// Problems are what is wrong with a refused image build request's
+	// body (buildrequest.ParseManual), recorded with the decision.
+	Problems []string `json:"problems,omitempty"`
 }
 
 // DoingMark is a task's Doing state: Entry counts its card's entries into
@@ -170,6 +173,10 @@ type State struct {
 	// PushHead is the branch of the rule that created a done task, read
 	// only for such a task (Reads.PushCatchUp); nil when unread.
 	PushHead *PushHead `json:"push_head,omitempty"`
+	// PushChanges is a push's net change, read only when an image the
+	// push may build has file patterns (Reads.PushChanges); nil when
+	// unread.
+	PushChanges *PushChanges `json:"push_changes,omitempty"`
 	// ReviewInline is whether an owner's bodyless review has inline
 	// comments, read only for an implicit request (Reads.ReviewInline);
 	// nil when unread.

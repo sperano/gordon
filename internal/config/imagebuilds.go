@@ -20,6 +20,8 @@ type ImageBuilds struct {
 	Backoff buildqueue.Backoff
 	// MaxRunning caps the builds running at once, across every key.
 	MaxRunning int
+	// ReconcileInterval paces the reconcile ticker's branch head reads.
+	ReconcileInterval time.Duration
 }
 
 // The image build settings, named after fonderie's.
@@ -29,18 +31,24 @@ const (
 	ImageBuildRetryBaseDelayVar = "GORDON_IMAGE_BUILD_RETRY_BASE_DELAY"
 	ImageBuildRetryMaxDelayVar  = "GORDON_IMAGE_BUILD_RETRY_MAX_DELAY"
 	ImageBuildMaxRunningVar     = "GORDON_IMAGE_BUILD_MAX_RUNNING"
+	ImageBuildReconcileVar      = "GORDON_IMAGE_BUILD_RECONCILE_INTERVAL"
 )
 
 // DefaultImageBuildTickInterval is fonderie's FONDERIE_TICK_INTERVAL
 // default.
 const DefaultImageBuildTickInterval = 10 * time.Second
 
+// DefaultImageBuildReconcileInterval is fonderie's
+// FONDERIE_RECONCILE_INTERVAL default.
+const DefaultImageBuildReconcileInterval = 15 * time.Minute
+
 func (r *reader) imageBuilds() ImageBuilds {
 	c := ImageBuilds{TickInterval: r.duration(ImageBuildTickIntervalVar, DefaultImageBuildTickInterval),
 		Backoff: buildqueue.Backoff{
 			Base: r.duration(ImageBuildRetryBaseDelayVar, buildqueue.DefaultRetryBaseDelay),
 			Max:  r.duration(ImageBuildRetryMaxDelayVar, buildqueue.DefaultRetryMaxDelay)},
-		MaxRunning: r.integer(ImageBuildMaxRunningVar, buildqueue.DefaultMaxRunning, 1)}
+		MaxRunning:        r.integer(ImageBuildMaxRunningVar, buildqueue.DefaultMaxRunning, 1),
+		ReconcileInterval: r.duration(ImageBuildReconcileVar, DefaultImageBuildReconcileInterval)}
 	if c.Backoff.Max < c.Backoff.Base {
 		r.fail("%s %s is below %s %s", ImageBuildRetryMaxDelayVar, c.Backoff.Max,
 			ImageBuildRetryBaseDelayVar, c.Backoff.Base)

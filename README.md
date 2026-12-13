@@ -101,7 +101,8 @@ labels, ntfy and auto-merge.
   blocked or not (its pod waits for the blockers). `Defaults()` mirrors
   `values-hollingsworth.yaml` and its execution profiles, except the
   `image-build-runner` profile that file still renders, which `Defaults()`
-  omits: push image builds are fonderie's.
+  omits: image build Tasks are the image build scheduler's, never a routed
+  run's.
 - `internal/action`: Intended writes with durable keys, so an ambiguous
   write can be recovered before a retry.
 - `internal/route`: Decisions: `dispatch`, `act`, `ignore`, `reject`,
@@ -142,7 +143,11 @@ labels, ntfy and auto-merge.
   the PR readiness verdict and its writes; the push-trigger rules (a push to
   a rule's branch touching its paths, and the catch-up once the rule's task
   is done and the branch moved past its commit) and the task each creates
-  (in Gordon alone); the Renovate major tasks (one per major update a
+  (in Gordon alone); the image build intake (`image-build-push`: a
+  branch-head build of each catalogued image a push to its branch builds,
+  file patterns over the push's net change; `image-build-manual`: a signed
+  request's manual build, or a reject listing its body's problems); the
+  Renovate major tasks (one per major update a
   Renovate pull request of an opted-in repository proposes); the model-free
   commands (`task-command`: start, cancel, close as won't do, re-review,
   merge when green, set relation (refused with `relation-cycle` when a
@@ -602,6 +607,16 @@ labels, ntfy and auto-merge.
   in an upsert of its own, outside the lock). The Task runner and
   the check run reads are interfaces ("Image build queue" in
   DEPLOYMENT.md).
+- `internal/buildrequest`: The image build intake's pure part, which the
+  router decides on: the images a push builds (repository, `onPush`
+  branch, file patterns over the net change, Kelos' doublestar rule),
+  fonderie's request ids (`push-<sha12>-<hex6>`, `reconcile-...`), a
+  signed request's body validation into a manual build, and the
+  `queue-image-build` action carrying a request.
+- `internal/buildintake`: The outbox executor that submits a
+  `queue-image-build` action's request to the scheduler (an id it knows
+  is applied), and the reconcile ticker queueing each coalescing image's
+  branch head the queues lack ("Image builds on push" in DEPLOYMENT.md).
 - `internal/fonderie`: The web mode's client of fonderie, the image build
   queue: the snapshot (`GET /api/v1/queues`), the event stream (reconnected
   with backoff, a connection silent 45 s dropped), the cancel (fonderie's

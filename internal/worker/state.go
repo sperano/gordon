@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sperano/gordon/internal/buildrequest"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
@@ -121,6 +122,12 @@ type StateReader struct {
 	// Refs resolves a kelos/task-<id> branch's task (nil: a decision
 	// that needs one is retried).
 	Refs TaskRefs
+	// Builds is the image catalogue the router routes pushes against
+	// (nil: image builds off, no push's net change is read); Changes
+	// reads a push's net change for the images' file patterns (nil:
+	// unknown, so every image of the push is built).
+	Builds  buildrequest.Catalog
+	Changes PushChangeReader
 }
 
 // errNoBranches is a catch-up read with no branch reader configured.
@@ -130,7 +137,7 @@ var errNoBranches = errors.New("no branch reader")
 // whether an owner request was already handled.
 func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger) (route.State, error) {
 	var st route.State
-	need := route.Router{Config: s.Config}.Reads(ev)
+	need := route.Router{Config: s.Config, Builds: s.Builds}.Reads(ev)
 	if need.OwnerRequest && ev.RequestKey != "" && led.HandledRequest(ev.RequestKey) {
 		return st, nil
 	}
@@ -190,6 +197,9 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 	}
 	if need.PushCatchUp && st.Task != nil && (route.Router{Config: s.Config}).CatchUpTask(*st.Task) {
 		errs = append(errs, s.readPushHead(ctx, &st))
+	}
+	if need.PushChanges {
+		s.readPushChanges(ctx, ev, &st)
 	}
 	return st, errors.Join(errs...)
 }

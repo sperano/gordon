@@ -1,0 +1,92 @@
+{
+  "description": "A signed image-build request with a bad body queues nothing: its problems are recorded with the decision.",
+  "delivery": {
+    "source": "image-build",
+    "body": {
+      "id": "Req 1",
+      "image": "lucarne",
+      "environment": "prod",
+      "ref": "main"
+    }
+  },
+  "state": {},
+  "ledger": {},
+  "image_catalog": {
+    "devbox": {
+      "repository": "sperano/hollingsworth",
+      "environment": "hollingsworth",
+      "branches": [
+        "main"
+      ],
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "onPush": {
+        "branches": [
+          "main"
+        ],
+        "filePatterns": {
+          "include": [
+            "docker/devbox/**"
+          ]
+        }
+      }
+    },
+    "kelos-tools": {
+      "repository": "sperano/hollingsworth",
+      "environment": "hollingsworth",
+      "branches": [
+        "main"
+      ],
+      "platforms": [
+        "linux/amd64"
+      ],
+      "onPush": {
+        "branches": [
+          "main"
+        ],
+        "filePatterns": {
+          "include": [
+            "docker/kelos-tools/**"
+          ]
+        }
+      }
+    },
+    "vigie": {
+      "repository": "sperano/vigie",
+      "environment": "hollingsworth",
+      "branches": [
+        "main"
+      ],
+      "platforms": [
+        "linux/arm64"
+      ],
+      "onPush": {
+        "branches": [
+          "main"
+        ],
+        "coalesce": true
+      }
+    },
+    "lucarne": {
+      "repository": "sperano/lucarne",
+      "environment": "hollingsworth",
+      "branches": [
+        "main"
+      ],
+      "platforms": [
+        "linux/arm64"
+      ]
+    }
+  },
+  "expect": {
+    "outcome": "reject",
+    "reason": "image-build-invalid",
+    "problems": [
+      "id: must be 1 to 30 of [a-z0-9-], starting and ending with a letter or digit",
+      "environment: image \"lucarne\" is not built for \"prod\"",
+      "requestedBy: required"
+    ]
+  }
+}

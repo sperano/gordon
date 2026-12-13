@@ -136,6 +136,9 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		return err
 	}
 	proc := processor(cfg, s, m, log, projects, github, keys)
+	builds := imageBuildScheduler(cfg, s, github)
+	ex := executors(cfg, s, k, app, m, log, github, keys)
+	wireImageBuildIntake(cfg, builds, proc, github, ex)
 	proc.State.Readiness = readinessReaders(cfg, k, app, s, github, s)
 	syncs, err := argoCDSyncs(cfg, github)
 	if err != nil {
@@ -168,7 +171,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		worker.Loop(ctx, store.QueueInbox, cfg.ShutdownGrace, cfg.PollInterval, log, proc.Tick)
 		return nil
 	})
-	out := outbox(cfg, s, m, log, projects, executors(cfg, s, k, app, m, log, github, keys))
+	out := outbox(cfg, s, m, log, projects, ex)
 	g.Go(func(ctx context.Context) error {
 		worker.Loop(ctx, store.QueueActions, cfg.ShutdownGrace, cfg.PollInterval, log, out.Tick)
 		return nil
@@ -182,7 +185,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	startGitHubReconcile(g, cfg, s, github, m, log)
 	startRateLimits(g, cfg, s, app, log)
 	startReadinessReconcile(g, cfg, s, github, m, log)
-	startImageBuilds(g, cfg, s, log)
+	startImageBuilds(g, cfg, builds, github, log)
 	if err := startRunEvents(g, cfg, s, k, m, log); err != nil {
 		g.cancel()
 		return err
