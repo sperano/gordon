@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -36,7 +37,8 @@ func seedImportedTask(t *testing.T, dbURL string, id int64, snapshot string) {
 // created by ("" for none); a title carried twice keeps the label of the
 // lowest Vikunja label id, a label without a title is skipped, a null or
 // absent labels array copies nothing, and a task already carrying labels
-// keeps them as they are.
+// keeps them as they are. Every import is marked copied but one with a
+// title carried by two creators, which the next import settles.
 func TestImportedTaskLabelsMigration(t *testing.T) {
 	dbURL := storetest.Database(t)
 	s, err := store.Open(ctx, dbURL)
@@ -79,6 +81,102 @@ func TestImportedTaskLabelsMigration(t *testing.T) {
 	want := []keyedLabel{{301, "dup", "first"}, {301, "local", "eric"}, {301, "no creator", ""}, {304, "kept", "owner"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("labels %+v, want %+v", got, want)
+	}
+	marks, err := conn.Query(ctx, `SELECT vikunja_id, labels_copied FROM vikunja_imports ORDER BY vikunja_id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied, err := pgx.CollectRows(marks, pgx.RowToStructByPos[importMark])
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCopied := []importMark{{301, false}, {302, true}, {303, true}, {304, true}}
+	if !reflect.DeepEqual(copied, wantCopied) {
+		t.Fatalf("labels_copied %+v, want %+v", copied, wantCopied)
+	}
+}
+
+// importMark is an import record's labels_copied mark.
+type importMark struct {
+	Task   int64
+	Copied bool
+}
+
+// TestImportAfterTheMigrationGivesATitleToTheTrustedCreator: a task the
+// migration left unmarked (a title carried by two creators, the first
+// one untrusted) gets that title as its trusted creator's on its next
+// import, and a label removed in Gordon meanwhile is not copied back;
+// the import after that changes nothing.
+func TestImportAfterTheMigrationGivesATitleToTheTrustedCreator(t *testing.T) {
+	dbURL := storetest.Database(t)
+	s, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.MigrateV2Before(ctx, importedTaskLabels); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := `{"id":201,"labels":[
+		{"id":3,"title":"merge when green","created_by":{"username":"mallory"}},
+		{"id":9,"title":"merge when green","created_by":{"username":"eric"}},
+		{"id":5,"title":"local","created_by":{"username":"eric"}}]}`
+	seedImportedTask(t, dbURL, importParent, snapshot)
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetTaskLabel(ctx, importParent, "local", "", false, false); err != nil {
+		t.Fatal(err)
+	}
+	it := imported(importParent, "<p>a</p>")
+	it.Relations, it.Snapshot, it.TrustedCreator = nil, json.RawMessage(snapshot), "eric"
+	importOrFail(t, s, it)
+	want := map[string]string{"merge when green": "eric"}
+	if got := labelsOf(t, s, importParent); !reflect.DeepEqual(got, want) {
+		t.Fatalf("labels %v, want %v", got, want)
+	}
+	if err := s.SetTaskLabel(ctx, importParent, "merge when green", "", false, false); err != nil {
+		t.Fatal(err)
+	}
+	importOrFail(t, s, it)
+	if got := labelsOf(t, s, importParent); len(got) != 0 {
+		t.Fatalf("labels after a second import %v, want none", got)
+	}
+}
+
+// TestImportPrefersTheTrustedCreatorsLabel: a first import copying a
+// title carried twice keeps its trusted creator's label, even when an
+// untrusted one of that title was created first.
+func TestImportPrefersTheTrustedCreatorsLabel(t *testing.T) {
+	s, _ := storetest.Open(t)
+	it := imported(importParent, "<p>a</p>")
+	it.Relations, it.TrustedCreator = nil, "eric"
+	it.Snapshot = json.RawMessage(`{"id":201,"labels":[
+		{"id":3,"title":"merge when green","created_by":{"username":"mallory"}},
+		{"id":9,"title":"merge when green","created_by":{"username":"eric"}},
+		{"id":4,"title":"pr open","created_by":{"username":"gordon"}}]}`)
+	importOrFail(t, s, it)
+	want := map[string]string{"merge when green": "eric", "pr open": "gordon"}
+	if got := labelsOf(t, s, importParent); !reflect.DeepEqual(got, want) {
+		t.Fatalf("labels %v, want %v", got, want)
+	}
+}
+
+// TestReimportCopiesNoLabelBack: once a task's labels were copied, a
+// later import copies none of its snapshot's back, even after every
+// label was removed in Gordon.
+func TestReimportCopiesNoLabelBack(t *testing.T) {
+	s, _ := storetest.Open(t)
+	it := imported(importParent, "<p>a</p>")
+	it.Relations = nil
+	it.Snapshot = json.RawMessage(`{"id":201,"labels":[{"id":3,"title":"merge when green","created_by":{"username":"eric"}}]}`)
+	importOrFail(t, s, it)
+	if err := s.SetTaskLabel(ctx, importParent, "merge when green", "", false, false); err != nil {
+		t.Fatal(err)
+	}
+	importOrFail(t, s, it)
+	if got := labelsOf(t, s, importParent); len(got) != 0 {
+		t.Fatalf("labels after a re-import %v, want none", got)
 	}
 }
 

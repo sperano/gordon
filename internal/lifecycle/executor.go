@@ -28,7 +28,7 @@ type Locker interface {
 }
 
 // noticeLockTimeout bounds the check and the write held under a target
-// lock, so a slow Vikunja or store cannot keep the lock's session held
+// lock, so a slow store cannot keep the lock's session held
 // for longer. A write cut short is ambiguous and
 // recovered by its check.
 const noticeLockTimeout = time.Minute
@@ -104,10 +104,8 @@ type Executor struct {
 	// TaskMoves writes the project of a move-task's task row (nil: a
 	// move-task fails).
 	TaskMoves TaskMoves
-	// Gordon reads and writes the Gordon-only tasks: every task Gordon
-	// creates is one, and every write on one goes there instead of
-	// Vikunja (nil: tasks are read from Vikunja alone, and a create
-	// fails). Projects are the configured projects, whose Vikunja ids a
+	// Gordon reads and writes every task, in Gordon's tables (nil:
+	// every task read and write fails). Projects are the configured projects, whose Vikunja ids a
 	// Gordon-only task's read shows.
 	Gordon   GordonOnlyTasks
 	Projects []ProjectRef

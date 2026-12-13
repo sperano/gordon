@@ -12,8 +12,7 @@ import (
 
 // TaskAgents reads and writes a task row's agent (store.Store's
 // TaskAgent and WithSetAgent): TaskAgent says store.ErrNoTaskRow for a
-// task without a row, whose agent the task sync derives from its
-// assignees once it has one. WithSetAgent runs swap under the task's
+// task without a row, which has no agent in Gordon. WithSetAgent runs swap under the task's
 // lock unless a later set-agent supersedes the one keyed key, and then
 // writes the row's agent on the lock's transaction.
 type TaskAgents interface {

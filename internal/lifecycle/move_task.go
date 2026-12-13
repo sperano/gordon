@@ -13,8 +13,7 @@ import (
 
 // TaskMoves reads and writes a task row's project (store.Store's
 // TaskProject and WithMoveTask): TaskProject says store.ErrNoTaskRow
-// for a task without a row, whose project the task sync derives from
-// its Vikunja task once it has one. WithMoveTask runs move under the
+// for a task without a row, which has no project in Gordon. WithMoveTask runs move under the
 // task's lock unless a later move-task supersedes the one keyed key, and
 // then writes the row's project on the lock's transaction.
 type TaskMoves interface {

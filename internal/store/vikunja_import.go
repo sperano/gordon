@@ -46,6 +46,10 @@ type ImportedTask struct {
 	// Vikunja answered it.
 	ProjectID int64
 	Snapshot  json.RawMessage
+	// TrustedCreator is the creator whose label wins over an untrusted
+	// one of the same title (the auto-merge label's trusted creator), ""
+	// for none: Gordon keeps one creator per title (store.SetTaskLabel).
+	TrustedCreator string
 	// Entries are its task_created entry and comments, oldest first.
 	Entries []ImportedEntry
 }
@@ -118,36 +122,21 @@ func importTask(ctx context.Context, tx pgx.Tx, t ImportedTask) (ImportResult, e
 	if res.ID, err = importFields(ctx, tx, t, archivedAt); err != nil {
 		return res, fmt.Errorf("task fields: %w", err)
 	}
+	copied, err := labelState(ctx, tx, t.Row.VikunjaID)
+	if err != nil {
+		return res, fmt.Errorf("label copy mark: %w", err)
+	}
 	if _, err := tx.Exec(ctx, `INSERT INTO vikunja_imports (vikunja_id, task_id, vikunja_project_id, snapshot)
 		VALUES ($1, $2, $3, $4)
 		ON CONFLICT (vikunja_id) DO UPDATE SET task_id = $2, vikunja_project_id = $3, snapshot = $4,
 			imported_at = now()`, t.Row.VikunjaID, res.ID, t.ProjectID, t.Snapshot); err != nil {
 		return res, fmt.Errorf("import record: %w", err)
 	}
-	if err := importLabels(ctx, tx, res.ID, t.Snapshot); err != nil {
+	if err := importLabels(ctx, tx, res.ID, t, copied); err != nil {
 		return res, fmt.Errorf("labels: %w", err)
 	}
 	res.EntriesAdded, res.EntriesUpdated, err = importEntries(ctx, tx, t.Row.VikunjaID, t.Entries)
 	return res, err
-}
-
-// importLabels copies the snapshot's labels into task_labels for the task
-// of Gordon id id while it has none, as the migration
-// 202612130424_imported_task_labels.sql did for the tasks imported
-// before it: Gordon reads a task's labels there alone, and owns them once
-// it has any (a later import changes none). A title Vikunja carried twice
-// keeps the label created first.
-func importLabels(ctx context.Context, tx pgx.Tx, id int64, snapshot json.RawMessage) error {
-	_, err := tx.Exec(ctx, `INSERT INTO task_labels (task_id, title, created_by)
-		SELECT DISTINCT ON (l.value->>'title')
-			$1, l.value->>'title', coalesce(l.value->'created_by'->>'username', '')
-		FROM jsonb_array_elements(CASE WHEN jsonb_typeof($2::jsonb->'labels') = 'array'
-			THEN $2::jsonb->'labels' ELSE '[]'::jsonb END) l
-		WHERE coalesce(l.value->>'title', '') <> ''
-			AND NOT EXISTS (SELECT 1 FROM task_labels o WHERE o.task_id = $1)
-		ORDER BY l.value->>'title', (l.value->>'id')::bigint NULLS LAST
-		ON CONFLICT (task_id, title) DO NOTHING`, id, string(snapshot))
-	return err
 }
 
 // importFields closes the row when t closes it, then sets its archive
