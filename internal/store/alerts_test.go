@@ -111,6 +111,41 @@ func TestAlertIntakeRecordsAResolutionNeverSeenFiring(t *testing.T) {
 	}
 }
 
+// One notification out of order: each cause counts its new firings
+// (the resent one not again), keeps the newest start and the latest
+// end, and a cause only resolving keeps the severity it fired with.
+func TestAlertIntakeFoldsANotificationPerCause(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	ws := workerStore(t, owner, dbURL)
+	starts := alertNow.Add(-time.Hour)
+	other := "alert/KubePodCrashLooping/kelos-agents/api"
+	api := func(status alert.Status, fingerprint string, at time.Time) route.IntakeAlert {
+		a := crashAlert(status, fingerprint, at)
+		a.Cause = other
+		if status == alert.Firing {
+			a.Severity = "info"
+		}
+		return a
+	}
+	recordAlerts(t, owner, ws, "alertmanager/body/1", crashAlert(alert.Firing, "0123456789abcdef", starts),
+		api(alert.Firing, "aaaaaaaaaaaaaaaa", starts))
+	critical := crashAlert(alert.Firing, "fedcba9876543210", starts.Add(2*time.Minute))
+	critical.Severity = "critical"
+	recordAlerts(t, owner, ws, "alertmanager/body/2", api(alert.Resolved, "aaaaaaaaaaaaaaaa", starts),
+		crashAlert(alert.Firing, "1111111111111111", starts.Add(5*time.Minute)), critical,
+		crashAlert(alert.Firing, "0123456789abcdef", starts), crashAlert(alert.Resolved, "0123456789abcdef", starts))
+	if got := count(t, dbURL, `SELECT count(*) FROM alert_causes WHERE key = $1 AND fire_count = 3
+		AND fired_pending = 3 AND last_fired_at = $2 AND severity = 'critical' AND resolved_pending
+		AND last_resolved_at = $3`, crashCause, starts.Add(5*time.Minute), starts.Add(10*time.Minute)); got != 1 {
+		t.Fatal("crash cause not folded: want 3 firings, the newest start, critical, its resolution pending")
+	}
+	if got := count(t, dbURL, `SELECT count(*) FROM alert_causes WHERE key = $1 AND fire_count = 1
+		AND last_fired_at = $2 AND severity = 'info' AND resolved_pending AND last_resolved_at = $3`,
+		other, starts, starts.Add(10*time.Minute)); got != 1 {
+		t.Fatal("api cause: want 1 firing, its severity kept, its resolution pending")
+	}
+}
+
 func TestAlertPassBatchesANewCauseIntoOneRun(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	ws := workerStore(t, owner, dbURL)
