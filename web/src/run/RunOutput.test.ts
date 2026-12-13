@@ -117,12 +117,15 @@ const numbered = (prefix: string) =>
 const LONG_OUTPUT = numbered('out ');
 const LONG_DIFF = numbered('+diff ');
 
-/** A run of one Bash call with a long output, and an edit with a long diff. */
+/** A run of a Bash call with a long output, an edit with a long diff, reasoning, a runner notice and a raw line. */
 function longRun() {
   const bodies: EventBody[] = [
     { kind: 'tool_call', toolCall: { callId: 'c1', name: 'Bash', input: { command: 'make' } } },
     { kind: 'tool_result', toolResult: { callId: 'c1', status: 'ok', output: LONG_OUTPUT } },
     { kind: 'edit', edit: { path: 'a.go', change: 'update', diff: LONG_DIFF } },
+    { kind: 'message', message: { role: 'assistant', type: 'reasoning', text: 'Weighing the build.' } },
+    { kind: 'lifecycle', lifecycle: { phase: 'runner_notice', subtype: 'hook', detail: 'first\nsecond' } },
+    { kind: 'raw', raw: { reason: 'unknown_type', text: '{"type":"novel"}', bytes: 16 } },
   ];
   const events = bodies.map(eventMaker('a0'));
   return runOf(header({ attempts: [attempt('a0')], events: events.length }), events);
@@ -131,6 +134,11 @@ function longRun() {
 const expandBox = () => screen.getByRole('checkbox', { name: 'Expand all' });
 const toolCard = () => screen.getByRole('article', { name: 'Tool call Bash' }).querySelector('details')!;
 const outputText = () => toolCard().querySelector('.output:last-of-type pre')!.textContent;
+/** Whether the reasoning, the runner notice and the raw line are open, in that order. */
+const othersOpen = () =>
+  ['details.reasoning', '.runner-notice details', 'details.raw'].map(
+    (selector) => document.querySelector<HTMLDetailsElement>(selector)!.open,
+  );
 const diffLineCount = () => document.querySelectorAll('.diff .line').length;
 
 describe('RunOutput expand all', () => {
@@ -142,15 +150,17 @@ describe('RunOutput expand all', () => {
     render(RunOutput, { view: longRun().view(), live: false, store: localStorage });
     expect((expandBox() as HTMLInputElement).checked).toBe(false);
     expect(toolCard().open).toBe(false);
+    expect(othersOpen()).toEqual([false, false, false]);
     expect(outputText()).toBe(LONG_OUTPUT.split('\n').slice(0, PREVIEW_LINES).join('\n'));
     expect(screen.getByRole('button', { name: `Show all ${String(LONG_LINES)} lines` })).toBeTruthy();
     expect(diffLineCount()).toBe(DIFF_PREVIEW_LINES);
   });
 
-  it('opens every item with its whole output and diff when ticked, and keeps the choice', async () => {
+  it('opens every tool call, reasoning, notice and raw line with its whole output and diff when ticked, and keeps the choice', async () => {
     render(RunOutput, { view: longRun().view(), live: false, store: localStorage });
     await fireEvent.click(expandBox());
     expect(toolCard().open).toBe(true);
+    expect(othersOpen()).toEqual([true, true, true]);
     expect(outputText()).toBe(LONG_OUTPUT);
     expect(diffLineCount()).toBe(LONG_LINES);
     expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull();
@@ -158,6 +168,7 @@ describe('RunOutput expand all', () => {
 
     await fireEvent.click(expandBox());
     expect(toolCard().open).toBe(false);
+    expect(othersOpen()).toEqual([false, false, false]);
     expect(diffLineCount()).toBe(DIFF_PREVIEW_LINES);
     expect(localStorage.getItem(EXPAND_ALL_STORAGE_KEY)).toBe('false');
   });
