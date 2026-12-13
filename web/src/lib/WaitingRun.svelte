@@ -12,9 +12,9 @@
 	</header>
 	<p class="foot">
 		{#if pod}
-			Pod <code>{pod}</code> is up; its output shows here once Gordon follows it.
+			Its pod is <code>{pod}</code>; its output shows here once Gordon follows it.
 		{:else}
-			Its pod has not started yet.
+			Its pod is not known yet.
 		{/if}
 	</p>
 </section>

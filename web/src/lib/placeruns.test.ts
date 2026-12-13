@@ -169,6 +169,17 @@ describe('placeRuns', () => {
 			]);
 		});
 
+		it('does not wait while a stream of the run is still followed, after an earlier start with none', () => {
+			const entries = [started(1, 'impl'), entry(2), started(3, 'impl')];
+			expect(placeRuns(entries, [{ taskUid: 'a', runName: 'impl', ended: '' }], live).map(itemId)).toEqual([
+				'a',
+				'2'
+			]);
+			expect(placeRuns(entries, [{ taskUid: 'a', runName: 'impl', ended: 'run_finished' }], live).map(itemId)).toEqual(
+				['a', '2', 'waiting:impl@impl-x2k9p']
+			);
+		});
+
 		it("waits in place of Gordon's start notice on a pull request", () => {
 			const notice = entry(2, {
 				source: 'github',

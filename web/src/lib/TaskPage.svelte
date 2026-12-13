@@ -73,7 +73,14 @@
 	import type { Decision, DecisionReceipt } from './subtasks';
 	import { Outbox, pollStored, STORED_OUTCOME_POLL_MS } from './outbox.svelte';
 	import { openTaskStream, type OpenSource, type StreamStatus } from './taskstream';
-	import { awaitingPod, liveRuns, placeRuns, WAITING_POD_POLL_MS, type ThreadItem } from './placeruns';
+	import {
+		awaitingPod,
+		liveRuns,
+		placeRuns,
+		WAITING_POD_POLL_LIMIT_MS,
+		WAITING_POD_POLL_MS,
+		type ThreadItem
+	} from './placeruns';
 	import type { Entry, RunEventPage, Thread, ThreadSide } from './thread';
 	import { ThreadState, type Defer } from './threadstate.svelte';
 
@@ -113,6 +120,8 @@
 		outcomePollMs?: number;
 		/** How often it reads its runs again while a run waits for output with no pod named yet. */
 		podPollMs?: number;
+		/** How long it does so at most. */
+		podPollLimitMs?: number;
 		/** The clock the entries' ages are read from. */
 		now?: () => number;
 		/** How often the ages are read again. */
@@ -138,6 +147,7 @@
 		relationPollMs = RELATION_POLL_MS,
 		outcomePollMs = STORED_OUTCOME_POLL_MS,
 		podPollMs = WAITING_POD_POLL_MS,
+		podPollLimitMs = WAITING_POD_POLL_LIMIT_MS,
 		now = Date.now,
 		clockMs = CLOCK_MS
 	}: Props = $props();
@@ -368,14 +378,17 @@
 	});
 
 	// A run waiting for its output names its pod once it has one: read the
-	// runs again until every waiting run's is named.
+	// runs again until every waiting run's is named, for podPollLimitMs at most.
 	$effect(() => {
 		const s = page;
 		if (!podAwaited || !s) {
 			return;
 		}
+		const until = Date.now() + podPollLimitMs;
 		const timer = setInterval(() => {
-			if (document.visibilityState !== 'hidden') {
+			if (Date.now() > until) {
+				clearInterval(timer);
+			} else if (document.visibilityState !== 'hidden') {
 				void refreshSide(s);
 			}
 		}, podPollMs);

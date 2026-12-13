@@ -25,6 +25,7 @@ type fakeStore struct {
 	priority  []string
 	waiting   map[string]store.StreamWait
 	waitErr   error
+	claimErr  error
 	releases  []time.Duration
 	renewErr  error
 	recordErr error
@@ -70,6 +71,9 @@ func (f *fakeStore) ClaimRunStreams(_ context.Context, c store.StreamClaim) ([]s
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.limits, f.others, f.priority = append(f.limits, c.Limit), append(f.others, c.Others), c.Priority
+	if f.claimErr != nil {
+		return nil, f.claimErr
+	}
 	var out, left []store.RunStream
 	others := 0
 	for _, pass := range []bool{true, false} {

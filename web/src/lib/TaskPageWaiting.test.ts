@@ -19,7 +19,7 @@ function runOf(state: string, pod: string | null): RunSummary {
 		createdAt: '2026-12-06T12:00:00Z', updatedAt: '2026-12-06T12:00:00Z', pod };
 }
 
-function setup(t: Thread) {
+function setup(t: Thread, podPollLimitMs = POLL_MS * 1000) {
 	const sources: FakeSource[] = [];
 	const { entries, truncated, ...side } = t;
 	void entries;
@@ -37,7 +37,8 @@ function setup(t: Thread) {
 			return s;
 		},
 		defer: (render: () => void) => render(),
-		podPollMs: POLL_MS
+		podPollMs: POLL_MS,
+		podPollLimitMs
 	});
 	const emit = (type: string, value: unknown) => act(() => sources[sources.length - 1].emit(type, value));
 	return { now, loadSide, emit };
@@ -65,7 +66,7 @@ describe('TaskPage, a run waiting for its output', () => {
 	it('reads the runs again until its pod is named', async () => {
 		const { now, loadSide } = setup(thread({ entries: [started(1)], runs: [runOf('active', null)] }));
 		await settle();
-		expect(within(block()).getByText('Its pod has not started yet.')).toBeTruthy();
+		expect(within(block()).getByText('Its pod is not known yet.')).toBeTruthy();
 		await settle(POLL_MS * 3);
 		expect(loadSide).toHaveBeenCalled();
 		now.side = { ...now.side, runs: [runOf('active', 'pod-x2k9p')] };
@@ -74,6 +75,16 @@ describe('TaskPage, a run waiting for its output', () => {
 		const reads = loadSide.mock.calls.length;
 		await settle(POLL_MS * 3);
 		expect(loadSide.mock.calls.length).toBe(reads);
+	});
+
+	it('stops reading the runs at the poll limit when no pod is ever named', async () => {
+		const { loadSide } = setup(thread({ entries: [started(1)], runs: [runOf('active', null)] }), POLL_MS * 2);
+		await settle(POLL_MS * 4);
+		const reads = loadSide.mock.calls.length;
+		expect(reads).toBeGreaterThan(0);
+		await settle(POLL_MS * 4);
+		expect(loadSide.mock.calls.length).toBe(reads);
+		expect(within(block()).getByText('Its pod is not known yet.')).toBeTruthy();
 	});
 
 	it('shows nothing for a finished run with no output stored', async () => {

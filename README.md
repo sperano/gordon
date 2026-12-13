@@ -660,7 +660,10 @@ labels, ntfy and auto-merge.
   a pull request (`src/lib/prstart.ts`) left out too, the output of the run
   it names shown in its place when the task has that run's stream), the
   live one streaming and finished ones
-  collapsed, the runs, subtasks and siblings on the side; the description
+  collapsed, a started live run with no stored output yet a "waiting for
+  output" block naming its pod (`src/lib/WaitingRun.svelte`, placed by
+  `src/lib/placeruns.ts`; the page reads its runs again every 10 s, for
+  5 minutes at most, until each waiting run's pod is named), the runs, subtasks and siblings on the side; the description
   under the header, Vikunja's HTML or Gordon's Markdown, edited in place as
   Markdown (`TaskDescription.svelte`, `description.ts`: an HTML one
   converted for the editor, saved with `editDescription`)); `/board` for

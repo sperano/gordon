@@ -133,8 +133,10 @@ func TestManagerKeepsSlotsForTheOwnersRuns(t *testing.T) {
 	if !reflect.DeepEqual(st.limits, []int{4, 1}) || !reflect.DeepEqual(st.others, []int{3, 0}) {
 		t.Fatalf("claims (limit, others) = %v, %v; want [4 1], [3 0]", st.limits, st.others)
 	}
-	if !reflect.DeepEqual(st.priority, PriorityFamilies) {
-		t.Fatalf("priority families = %v, want %v", st.priority, PriorityFamilies)
+	wantPriority := []string{"task-implement", "task-discuss", "task-followup", "task-followup-answer",
+		"task-followup-discuss", "task-wake", "task-wake-discuss"}
+	if !reflect.DeepEqual(st.priority, wantPriority) {
+		t.Fatalf("priority families = %v, want %v", st.priority, wantPriority)
 	}
 	if len(st.streams) != 1 || st.streams[0].TaskUID != "d" {
 		t.Fatalf("left unclaimed %v, want d", st.streams)
@@ -201,4 +203,25 @@ func TestManagerMeasuresTheWaitingStreams(t *testing.T) {
 	st.waiting = nil
 	m.Tick(ctx(t))
 	check("after a failed read")
+	st.waitErr = nil
+	st.waiting = map[string]store.StreamWait{store.StreamClassBackfill: {Count: 1, Oldest: time.Minute}}
+	m.Tick(ctx(t))
+	want = map[string][2]float64{store.StreamClassTask: {0, 0}, store.StreamClassOther: {0, 0},
+		store.StreamClassBackfill: {1, 60}}
+	check("after a read without the task class")
+}
+
+// TestManagerFreesTheSlotsOfAFailedClaim: a claim the store refuses
+// gives every slot it reserved back, so the next tick claims them all.
+func TestManagerFreesTheSlotsOfAFailedClaim(t *testing.T) {
+	st := newFakeStore()
+	st.claimErr = errors.New("db down")
+	m := newManager(st, &fakeSource{}, 4)
+	m.Tick(ctx(t))
+	st.claimErr = nil
+	m.Tick(ctx(t))
+	m.Wait()
+	if !reflect.DeepEqual(st.limits, []int{4, 4}) || !reflect.DeepEqual(st.others, []int{3, 3}) {
+		t.Fatalf("claims (limit, others) = %v, %v; want [4 4], [3 3]", st.limits, st.others)
+	}
 }

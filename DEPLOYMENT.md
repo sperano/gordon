@@ -1717,7 +1717,8 @@ class, the least recently updated first within each: `task`, the live
 runs of a task's own families (implementation, discuss, follow-ups,
 wakes: the runs the owner waits on); `other`, every other live run (a
 pull request's reviews, follow-ups and conflicts) and the builds; then
-`backfill`, finished runs whose Task is still there. A quarter of the
+`backfill`, finished runs whose Task is still there or whose stream
+already started. A quarter of the
 followers (rounded down) is kept for `task` streams, so long pull-request
 runs or a backlog of finished runs never hold every follower while a task
 run starts. The Builds page reads a build's stream (`buildOutput`, see

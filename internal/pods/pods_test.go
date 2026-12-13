@@ -262,11 +262,14 @@ func TestReadMarksATruncatedList(t *testing.T) {
 func TestRunPodsNamesEachRunsLivePod(t *testing.T) {
 	later := pod(runName+"-later", corev1.PodPending, map[string]string{RunLabel: runName})
 	later.CreationTimestamp = metav1.NewTime(created.Add(time.Minute))
+	failed := pod("grdn-8-failed", corev1.PodFailed, map[string]string{RunLabel: "grdn-8"})
+	failed.CreationTimestamp = metav1.NewTime(created.Add(time.Hour))
 	kube := kubefake.NewClientset(
 		pod(runPod, corev1.PodRunning, map[string]string{RunLabel: runName}),
 		later,
 		pod("grdn-8-a", corev1.PodRunning, map[string]string{RunLabel: "grdn-8"}),
 		pod("grdn-8-b", corev1.PodRunning, map[string]string{RunLabel: "grdn-8"}),
+		failed,
 		pod("grdn-9-done", corev1.PodSucceeded, map[string]string{RunLabel: "grdn-9"}),
 		pod("grdn-10-x", corev1.PodRunning, map[string]string{RunLabel: "grdn-10"}))
 	var opts metav1.ListOptions
