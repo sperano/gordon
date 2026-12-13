@@ -22,7 +22,10 @@ import (
 // base delay, and ends the key's turn until the next tick. Errors of one key do not stop the others; they are
 // returned joined.
 //
-// Tick first takes (or renews) the scheduler's worker lease and does
+// Tick first retries the requeues earlier starts could not write (see
+// start), whether or not it holds the lease, so a row left running with
+// no Task frees its key and slot without waiting for a restart. It then
+// takes (or renews) the scheduler's worker lease and does
 // nothing while another worker holds it. It holds the store's lock only
 // while it reads and writes the store: it reads the check runs before it
 // claims the rows (a row whose SHA changed in between waits with
@@ -33,6 +36,12 @@ import (
 // store.ErrLeaseLost. A store error in that transaction (other than a
 // refused build, which writes nothing) rolls every claim back.
 func (s *Scheduler) Tick(ctx context.Context, now time.Time) error {
+	rerr := s.retryReleases(ctx)
+	return errors.Join(rerr, s.tick(ctx, now))
+}
+
+// tick is Tick after the requeues are retried.
+func (s *Scheduler) tick(ctx context.Context, now time.Time) error {
 	lease, held, err := s.store.AcquireLease(ctx, s.lease.Owner, s.lease.TTL)
 	if err != nil || !held {
 		return err

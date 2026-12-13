@@ -7,8 +7,9 @@
 // number of builds run at once (WithMaxRunning), so a merge touching many
 // images does not flood the builders. It talks to
 // neither Kubernetes nor GitHub: starting a build goes through a Runner,
-// check runs through Heads. The store is the truth; the scheduler keeps no
-// state of its own between calls. Its reads and writes of the builds run
+// check runs through Heads. The store is the truth; the only state the
+// scheduler keeps between calls is the requeues a start could not write,
+// which the next ticks retry (see start). Its reads and writes of the builds run
 // in transactions holding one lock (Store.Locked), which serializes them
 // across worker replicas; the lease take (Store.AcquireLease) and the
 // Runner and Heads calls run outside them.
@@ -20,6 +21,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/sperano/gordon/internal/buildcatalog"
@@ -148,6 +150,11 @@ type Scheduler struct {
 	// lease is the worker lease a tick claims under: its holder and how
 	// long each tick takes it for.
 	lease Lease
+	// mu guards unreleased.
+	mu sync.Mutex
+	// unreleased holds, by build id, the requeues start could not write,
+	// which the next ticks retry (retryReleases).
+	unreleased map[string]pendingRelease
 }
 
 // New returns a scheduler over st.

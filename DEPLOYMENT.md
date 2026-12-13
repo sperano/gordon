@@ -610,9 +610,10 @@ builds. With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
   stored, its Task is stopped and the build goes back to `queued` with
   `start not recorded`, due after the same delay; a build whose Task
   could not be stopped stays `running` for the start-up recovery.
-  A build whose requeue fails as well also stays `running`, holding its
-  key and a slot, until the worker restarts: its recovery fails it with
-  `task lost`.
+  A build whose requeue fails as well stays `running`, holding its key
+  and a slot, until a later tick of the same worker writes the requeue;
+  a worker restart before that forgets it, and the recovery fails the
+  build with `task lost`.
 - **Cancel.** A queued or waiting build is cancelled at once; a running
   one has its Task stopped first.
 

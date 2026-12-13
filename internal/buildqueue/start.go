@@ -33,11 +33,12 @@ const ReasonStartNotRecorded = "start not recorded"
 // failed), the row is put back to queued with ReasonStartNotRecorded in
 // a transaction of its own, once no Task of it runs: the started Task is
 // stopped first, and a row whose Task could not be stopped stays running
-// for Recover to adopt or fail. A requeue that fails too leaves the row
-// running with no Task, holding its key and a slot, until the worker's
-// next start, whose Recover fails it with ReasonTaskLost: nothing retries
-// it before, as the scheduler keeps no state between calls and a store
-// sweep could not tell it from a row whose Task still runs.
+// for Recover to adopt or fail. The requeue also takes back a row that
+// names the stopped Task (a record that landed though its commit
+// reported an error and the read-back failed). A requeue that fails too
+// is remembered in this process and retried by the next ticks (see
+// retryReleases); a restart forgets it, and Recover fails the row with
+// ReasonTaskLost instead.
 //
 // What follows Start runs under its own context, detached from ctx's
 // cancellation and bounded by s.cleanupTimeout: the store calls share one
@@ -60,25 +61,34 @@ func (s *Scheduler) start(ctx context.Context, b store.ImageBuild) error {
 		}
 	}
 	if err != nil {
-		release, cancel := context.WithTimeout(context.WithoutCancel(ctx), startCleanupTimeout)
-		defer cancel()
-		if rerr := s.release(release, b); rerr != nil {
+		p := pendingRelease{build: b, stopped: orphan}
+		if rerr := s.releaseDetached(ctx, p); rerr != nil {
+			s.remember(p)
 			err = errors.Join(err, fmt.Errorf("requeue %s: %w", b.ID, rerr))
 		}
 	}
 	return err
 }
 
-// release puts b back to queued with ReasonStartNotRecorded when its row
-// is still claimed by this start; a row already requeued, recorded,
-// cancelled or ended is left alone.
-func (s *Scheduler) release(ctx context.Context, b store.ImageBuild) error {
+// releaseDetached is release under a budget of startCleanupTimeout,
+// detached from ctx's cancellation.
+func (s *Scheduler) releaseDetached(ctx context.Context, p pendingRelease) error {
+	release, cancel := context.WithTimeout(context.WithoutCancel(ctx), startCleanupTimeout)
+	defer cancel()
+	return s.release(release, p)
+}
+
+// release puts p's build back to queued with ReasonStartNotRecorded when
+// its row is still claimed by this start: waiting for its Task, or naming
+// p.stopped, the Task this start stopped. A row already requeued,
+// recorded with another Task, cancelled or ended is left alone.
+func (s *Scheduler) release(ctx context.Context, p pendingRelease) error {
 	return s.store.Locked(ctx, func(tx Tx) error {
-		cur, err := tx.FindRequest(ctx, b.ID)
+		cur, err := tx.FindRequest(ctx, p.build.ID)
 		if err != nil {
 			return err
 		}
-		if !claimedBy(cur, b) {
+		if !claimedBy(cur, p.build) && !namesStopped(cur, p) {
 			return nil
 		}
 		return tx.Update(ctx, s.requeue(cur, ReasonStartNotRecorded))
@@ -92,10 +102,19 @@ func claimedBy(cur, b store.ImageBuild) bool {
 		cur.Attempt == b.Attempt && cur.TaskName == ""
 }
 
-// requeue returns b queued with reason, due after the backoff's base
-// delay.
+// namesStopped: cur is p's row, still running the attempt p claimed and
+// naming the Task this start stopped.
+func namesStopped(cur store.ImageBuild, p pendingRelease) bool {
+	b := p.build
+	return p.stopped != "" && cur.ID == b.ID && cur.State == store.BuildRunning &&
+		cur.Attempt == b.Attempt && cur.TaskName == p.stopped
+}
+
+// requeue returns b queued with reason and no Task, due after the
+// backoff's base delay.
 func (s *Scheduler) requeue(b store.ImageBuild, reason string) store.ImageBuild {
 	b.State, b.Reason, b.StartedAt = store.BuildQueued, reason, nil
+	b.TaskName, b.TaskUID = "", ""
 	b.NotBefore = ptr(s.clock.Now().Add(s.backoff.Base))
 	return b
 }

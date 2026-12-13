@@ -425,6 +425,11 @@ func TestAStartWhoseCommitCannotBeReadBackStopsTheTask(t *testing.T) {
 	if want := []string{buildqueuetest.TaskName("m1", 1)}; !slices.Equal(h.runner.Stopped, want) {
 		t.Fatalf("stopped = %v, want %v", h.runner.Stopped, want)
 	}
+	got := h.get(t, "m1")
+	wantState(t, got, store.BuildQueued, buildqueue.ReasonStartNotRecorded)
+	if got.TaskName != "" || got.TaskUID != "" {
+		t.Fatalf("m1 task = %q uid %q, want none", got.TaskName, got.TaskUID)
+	}
 }
 
 func TestAShutdownDuringAStartWhoseRecordDoesNotCommitRequeuesTheRow(t *testing.T) {
