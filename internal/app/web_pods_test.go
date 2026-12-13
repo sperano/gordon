@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/config"
+	"github.com/sperano/gordon/internal/fonderie"
 	"github.com/sperano/gordon/internal/pods"
 	"github.com/sperano/gordon/internal/profile"
 )
@@ -35,4 +36,20 @@ func TestPodReaderReadsTheConfiguredNamespace(t *testing.T) {
 	if r.Namespace != "agents" || len(r.Sessions) != 1 || r.Sessions["session-example"] != want {
 		t.Fatalf("reader of %q with sessions %+v; want agents and %+v", r.Namespace, r.Sessions, want)
 	}
+}
+
+// TestPodsWithBuilds: a pods reader describes image builds from the
+// relay; without a relay or a reader nothing changes.
+func TestPodsWithBuilds(t *testing.T) {
+	relay := fonderie.NewRelay(&fonderie.Client{BaseURL: "http://fonderie.example"}, nil, nil)
+	r := &pods.Reader{}
+	podsWithBuilds(r, nil)
+	if r.Builds != nil {
+		t.Fatalf("Builds without a relay = %v; want nil", r.Builds)
+	}
+	podsWithBuilds(r, relay)
+	if r.Builds != pods.Builds(relay) {
+		t.Fatalf("Builds = %v; want the relay", r.Builds)
+	}
+	podsWithBuilds(nil, relay) // no reader: no panic
 }
