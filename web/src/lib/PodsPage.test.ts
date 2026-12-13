@@ -82,7 +82,7 @@ it('lists the pods with their stats, nodes and agents, linking a run to its task
 		['node-b', '1', '20m', '1.0 GiB']
 	]);
 	expect(rows(list)).toEqual([
-		['Name', 'Description', 'Phase', 'Node', 'Age', 'CPU', 'Memory', 'Ready', 'Restarts'],
+		['Name ▲', 'Description', 'Phase', 'Node', 'Age', 'CPU', 'Memory', 'Ready', 'Restarts'],
 		[
 			'grdn-7-example-impl-opus-abcde',
 			'implementation of example task 7 with claude-opus',
@@ -332,7 +332,7 @@ it('hides the cluster triage watcher until shown, apart from the image puller, a
 	expect(localStorage.getItem(TRIAGE_WATCHER.storageKey)).toBe('true');
 	expect(localStorage.getItem(IMAGE_PULLER.storageKey)).toBeNull();
 	expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('2 pods in agents');
-	expect(listed()).toEqual(['grdn-7-example-impl-opus-abcde', 'cluster-triage-watcher-6d4f-abcde']);
+	expect(listed()).toEqual(['cluster-triage-watcher-6d4f-abcde', 'grdn-7-example-impl-opus-abcde']);
 	await fireEvent.click(box);
 	expect(localStorage.getItem(TRIAGE_WATCHER.storageKey)).toBe('false');
 	expect(listed()).toEqual(['grdn-7-example-impl-opus-abcde']);
@@ -378,11 +378,66 @@ it('keeps the image puller shown while the cluster triage watcher is toggled', a
 	await fireEvent.click(box);
 	expect(localStorage.getItem(IMAGE_PULLER.storageKey)).toBe('true');
 	expect(listed()).toEqual([
+		'cluster-triage-watcher-6d4f-abcde',
 		'grdn-7-example-impl-opus-abcde',
-		'kelos-agent-image-puller-abcde',
-		'cluster-triage-watcher-6d4f-abcde'
+		'kelos-agent-image-puller-abcde'
 	]);
 	await fireEvent.click(box);
 	expect(localStorage.getItem(IMAGE_PULLER.storageKey)).toBe('true');
 	expect(listed()).toEqual(['grdn-7-example-impl-opus-abcde', 'kelos-agent-image-puller-abcde']);
+});
+
+/** The pods table (the last one). */
+function podsTable(): HTMLElement {
+	return screen.getAllByRole('table').at(-1)!;
+}
+
+/** The pods table's names, in row order. */
+function podNames(): string[] {
+	return within(podsTable())
+		.getAllByRole('rowheader')
+		.map((n) => n.textContent!);
+}
+
+it('sorts the pods by a clicked header, reversing on a second click, and keeps the sort', async () => {
+	render(PodsPage, { now: () => NOW, load: loader(podsOf([run, session])) });
+	await settle();
+	expect(podNames()).toEqual(['grdn-7-example-impl-opus-abcde', 'session-example-0']);
+	expect(screen.getByRole('columnheader', { name: 'Name' }).getAttribute('aria-sort')).toBe('ascending');
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Restarts' }));
+	expect(podNames()).toEqual(['session-example-0', 'grdn-7-example-impl-opus-abcde']);
+	expect(screen.getByRole('columnheader', { name: 'Restarts' }).getAttribute('aria-sort')).toBe('descending');
+	expect(screen.getByRole('columnheader', { name: 'Name' }).getAttribute('aria-sort')).toBeNull();
+	expect(screen.getByRole('columnheader', { name: 'Restarts' }).textContent!.trim()).toBe('Restarts ▼');
+	expect(localStorage.getItem('gordon.pods.sort')).toBe('{"column":"restarts","direction":"desc"}');
+
+	await fireEvent.click(screen.getByRole('button', { name: 'Restarts' }));
+	expect(podNames()).toEqual(['grdn-7-example-impl-opus-abcde', 'session-example-0']);
+	expect(screen.getByRole('columnheader', { name: 'Restarts' }).getAttribute('aria-sort')).toBe('ascending');
+	expect(localStorage.getItem('gordon.pods.sort')).toBe('{"column":"restarts","direction":"asc"}');
+});
+
+it('sorts by the sort the owner chose before', async () => {
+	localStorage.setItem('gordon.pods.sort', '{"column":"cpu","direction":"asc"}');
+	render(PodsPage, { now: () => NOW, load: loader(podsOf([run, session])) });
+	await settle();
+	expect(podNames()).toEqual(['session-example-0', 'grdn-7-example-impl-opus-abcde']);
+	expect(within(podsTable()).getByRole('columnheader', { name: 'CPU' }).getAttribute('aria-sort')).toBe('ascending');
+});
+
+it('keeps the sort across a refresh', async () => {
+	vi.useFakeTimers();
+	const late = pod({ name: 'a-late', restarts: 5 });
+	const load = loader(podsOf([run, session]), podsOf([run, session, late]));
+	render(PodsPage, { now: () => NOW, load, refreshMs: 1000 });
+	await act(() => vi.advanceTimersByTimeAsync(0));
+	await fireEvent.click(screen.getByRole('button', { name: 'Restarts' }));
+	await act(() => vi.advanceTimersByTimeAsync(1000));
+	expect(podNames()).toEqual(['a-late', 'session-example-0', 'grdn-7-example-impl-opus-abcde']);
+});
+
+it('sets the header buttons like the plain headers', () => {
+	const source = readFileSync('src/lib/PodsPage.svelte', 'utf8');
+	expect(source).toMatch(/thead button \{[^}]*background: none;[^}]*border: none;[^}]*cursor: pointer;/);
 });
