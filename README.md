@@ -641,8 +641,10 @@ labels, ntfy and auto-merge.
   A Colours select beside it picks a palette (blue by default, or red,
   orange, green, teal, purple, pink: `src/lib/palette.ts`), stored as
   `gordon.palette` and set as `data-palette` on `<html>`, whose
-  `app.css` block tints the page, text, navigation and accent tokens;
-  the status, diff, chart and parent tones stay as they are.
+  `app.css` block tints the page, surface, text, border, hover,
+  selected, link, focus, shadow, accent, navigation, code background and
+  chart grid tokens; the status, diff, chart series and parent tones stay
+  as they are.
   Components use the tokens, never a
   colour of their own (`npm run lint:colors`); `src/lib/tokens.test.ts`
   checks WCAG AA contrast of every pair the pages draw, in both schemes

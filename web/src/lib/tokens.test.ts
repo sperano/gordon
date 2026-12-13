@@ -39,6 +39,33 @@ const PALETTE_BLOCK = /^:root\[data-palette='([a-z]+)'\] \{$([\s\S]*?)^\}$/gm;
 const paletteBlocks = [...css.matchAll(PALETTE_BLOCK)].map((m): [string, Map<string, string>] => [m[1], colours(m[2])]);
 const overrides = new Map(paletteBlocks);
 
+// The colours a palette tints; every other colour (the status, diff,
+// chart series and parent tones) stays the same in every palette.
+const TINTED = [
+	'--color-bg',
+	'--color-surface',
+	'--color-surface-sunken',
+	'--color-fg',
+	'--color-muted',
+	'--color-border',
+	'--color-control-border',
+	'--color-hover',
+	'--color-selected',
+	'--color-link',
+	'--color-focus',
+	'--color-shadow',
+	'--color-accent',
+	'--color-on-accent',
+	'--color-nav-bg',
+	'--color-nav-fg',
+	'--color-nav-muted',
+	'--color-nav-hover',
+	'--color-nav-current',
+	'--color-nav-focus',
+	'--color-code-bg',
+	'--color-chart-grid'
+];
+
 function resolve(name: string, scheme: Scheme, palette: Palette = DEFAULT_PALETTE, seen: string[] = []): string {
 	const value = overrides.get(palette)?.get(name) ?? declared.get(name);
 	if (value === undefined) {
@@ -96,6 +123,10 @@ describe('colour tokens', () => {
 			expect(declared.has(name), name).toBe(true);
 			expect(value, name).toMatch(PAIR);
 		}
+	});
+
+	it.each(paletteBlocks)('%s overrides exactly the tinted colours, no tone', (_, block) => {
+		expect([...block.keys()].sort()).toEqual([...TINTED].sort());
 	});
 
 	it('lets data-theme override the system scheme', () => {

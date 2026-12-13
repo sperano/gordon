@@ -160,9 +160,11 @@
 
 /* The palettes: the palette switch sets data-palette on <html>
  * (src/lib/palette.ts, public/theme-init.js before the first paint); none
- * is blue, the tokens above. Each tints the page, the text, the navigation
- * column and the accent toward its hue in both schemes; the tones (status,
- * diff, chart, parent colours) keep their meaning and stay as they are. */
+ * is blue, the tokens above. Each tints toward its hue, in both schemes, the
+ * page, surfaces, text, borders, hover and selected rows, links, focus ring,
+ * shadow, accent, navigation column, code background and chart grid; the
+ * tones (status, diff, chart series, parent colours) keep their meaning and
+ * stay as they are (src/lib/tokens.test.ts pins both lists). */
 :root[data-palette='red'] {
 	--color-bg: light-dark(#f8f3f3, #21100f);
 	--color-surface: light-dark(#ffffff, #301817);
