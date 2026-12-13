@@ -734,6 +734,9 @@ labels, ntfy and auto-merge.
   namespace's live pods, each described by what it is for, with its phase,
   node, age, readiness, restarts, requests, limits and usage, under the
   namespace's totals, read every few seconds while the tab is visible.
+  The image puller's pods are left out of every figure and list unless
+  "Show the image puller" is ticked (`src/lib/podsfilter.ts`, the choice
+  kept in `localStorage`, `gordon.pods.showImagePuller`).
   `/builds` the
   builds page (`src/lib/BuildsPage.svelte`, linked from the navigation once
   `builds` answers something other than `OFF`, hidden before that and on a
