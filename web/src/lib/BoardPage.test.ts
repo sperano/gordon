@@ -124,6 +124,7 @@ describe('BoardPage', () => {
 		expect(load).toHaveBeenCalledWith('gordon');
 		const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.replace(/\s+/g, ' ').trim());
 		expect(headings).toEqual([
+			'needs approval 0',
 			'backlog 1',
 			'queued 0',
 			'running 1',

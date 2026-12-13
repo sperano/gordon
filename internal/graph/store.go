@@ -13,7 +13,7 @@ import (
 // web app's commands they store.
 type Store interface {
 	TaskView(ctx context.Context, id int64) (store.TaskView, error)
-	Tasks(ctx context.Context, q store.TaskQuery) ([]store.TaskView, map[store.TaskStatus]int, error)
+	Tasks(ctx context.Context, q store.TaskQuery) ([]store.TaskView, map[store.TaskLane]int, error)
 	// SearchTasks are the tasks a search finds (store.Store.SearchTasks).
 	SearchTasks(ctx context.Context, q store.TaskSearch) ([]store.TaskView, error)
 	RelatedViews(ctx context.Context, id int64) ([]store.RelatedView, error)

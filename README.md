@@ -674,7 +674,9 @@ labels, ntfy and auto-merge.
   Markdown (`TaskDescription.svelte`, `description.ts`: an HTML one
   converted for the editor, saved with `editDescription`)); `/board` for
   every project and `/board/{project}` for one, the board page
-  (`src/lib/BoardPage.svelte`: the `board` query, a column per status read
+  (`src/lib/BoardPage.svelte`: the `board` query, a column per status
+  after a *needs approval* column of the agents' subtasks waiting for the
+  owner's go (`needsApproval`, out of their status's column), read
   again every 30 s like the inbox, an open task dragged onto running sending
   `startTask` and onto done `closeTask`); `/list` for every project and
   `/list/{project}` for one, the list page (`src/lib/ListPage.svelte`: the

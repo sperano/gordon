@@ -1,12 +1,14 @@
 <script lang="ts">
-	// One status of the board. Only running and done take a drop (start,
-	// close), and only of a task the drop would change (dropCommand).
+	// One status of the board, or its lane of the tasks awaiting the
+	// owner's go. Only running and done take a drop (start, close), and
+	// only of a task the drop would change (dropCommand).
 	import BoardCard from './BoardCard.svelte';
-	import { dropCommand, type BoardColumn, type BoardParentTask } from './board';
-	import { statusLabel, statusTone, type TaskSummary } from './thread';
+	import { dropCommand, type BoardColumn, type BoardLane, type BoardParentTask } from './board';
+	import { statusLabel, statusTone, type TaskStatus, type TaskSummary } from './thread';
 
 	interface Props {
-		column: BoardColumn;
+		/** A status's column, or the lane of the tasks awaiting approval (a BoardLane). */
+		column: BoardColumn | BoardLane;
 		parents: Map<string, BoardParentTask>;
 		/** Each project's color (a named theme color or a #rrggbb); empty means the ordinary card border. */
 		projectColors: Map<string, string>;
@@ -17,14 +19,17 @@
 		sending: string | undefined;
 		ondragstart: (task: TaskSummary) => void;
 		ondragend: () => void;
-		/** A task was dropped on the column, which takes it. */
-		ondrop: (task: TaskSummary, column: BoardColumn) => void;
+		/** A task was dropped on the column of status, which takes it. */
+		ondrop: (task: TaskSummary, status: TaskStatus) => void;
 	}
 
 	let { column, parents, projectColors, now, dragging, sending, ondragstart, ondragend, ondrop }: Props = $props();
 
-	const label = $derived(statusLabel(column.status));
-	const takes = $derived(dragging !== undefined && dropCommand(dragging.status, column.status) !== null);
+	/** The column's status; null for the lane awaiting approval, which takes no drop. */
+	const status = $derived('status' in column ? column.status : null);
+	const label = $derived(status === null ? 'needs approval' : statusLabel(status));
+	const tone = $derived(status === null ? 'needs-approval' : statusTone(status));
+	const takes = $derived(dragging !== undefined && status !== null && dropCommand(dragging.status, status) !== null);
 	let over = $state(false);
 
 	function dragover(e: DragEvent) {
@@ -40,16 +45,17 @@
 
 	function drop(e: DragEvent) {
 		over = false;
-		if (!takes || dragging === undefined) {
+		if (!takes || dragging === undefined || status === null) {
 			return;
 		}
 		e.preventDefault();
-		ondrop(dragging, column);
+		ondrop(dragging, status);
 	}
 </script>
 
 <section
-	class="column {statusTone(column.status)}"
+	class="column {tone}"
+	class:awaiting={status === null && column.total > 0}
 	class:takes
 	class:over={takes && over}
 	aria-label={label}
@@ -61,6 +67,9 @@
 		{label}
 		<span class="count">{column.total}</span>
 	</h2>
+	{#if status === null && column.total > 0}
+		<p class="more">Agents' subtasks: open one to approve or reject it.</p>
+	{/if}
 	{#if column.total > column.tasks.length}
 		<p class="more">The {column.tasks.length} most recent of {column.total}.</p>
 	{/if}
@@ -91,6 +100,10 @@
 		border: 2px dashed transparent;
 		border-radius: var(--radius);
 	}
+	.awaiting {
+		border-style: solid;
+		border-color: var(--color-attention);
+	}
 	.takes {
 		border-color: var(--color-accent);
 	}
@@ -109,6 +122,10 @@
 		padding: 0 var(--space-2);
 		font-size: var(--font-size-sm);
 		font-weight: 600;
+	}
+	.needs-approval .count {
+		color: var(--color-attention);
+		background: var(--color-attention-bg);
 	}
 	.backlog .count {
 		color: var(--color-status-backlog);

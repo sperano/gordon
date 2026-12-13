@@ -20,6 +20,7 @@ import {
 	PROJECT_STORAGE_KEY,
 	readProject,
 	settle,
+	TASKS_QUERY,
 	storeProject,
 	typedId,
 	withoutChip,
@@ -120,9 +121,17 @@ describe('the API calls', () => {
 		expect(bodies[0].variables).toEqual({ line: 'T @x', project: 'wiki' });
 	});
 
-	it('reads the tasks a relation may name from every board column', async () => {
-		const { fetchFn } = answering({ board: { columns: [{ tasks: [TASKS[0]] }, { tasks: [] }, { tasks: [TASKS[2]] }] } });
-		expect(await loadRelationTasks(fetchFn)).toEqual([TASKS[0], TASKS[2]]);
+	it('reads the tasks a relation may name from every board column, those awaiting approval first', async () => {
+		const { fetchFn, bodies } = answering({
+			board: {
+				columns: [{ tasks: [TASKS[0]] }, { tasks: [] }, { tasks: [TASKS[2]] }],
+				needsApproval: { tasks: [TASKS[1]] }
+			}
+		});
+		expect(await loadRelationTasks(fetchFn)).toEqual([TASKS[1], TASKS[0], TASKS[2]]);
+		expect(bodies[0].query).toBe(TASKS_QUERY);
+		expect(TASKS_QUERY).toContain('columns { tasks { id project title status } }');
+		expect(TASKS_QUERY).toContain('needsApproval { tasks { id project title status } }');
 	});
 });
 

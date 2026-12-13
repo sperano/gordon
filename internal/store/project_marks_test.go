@@ -119,7 +119,7 @@ func TestTasksHideArchivedLeavesArchivedProjectsOut(t *testing.T) {
 			out = append(out, v.Row.VikunjaID)
 		}
 		slices.Sort(out)
-		return out, totals[store.StatusBacklog]
+		return out, totals[store.TaskLane{Status: store.StatusBacklog}]
 	}
 	if got, total := ids(q); !slices.Equal(got, []int64{101, 103, 104, 105, 106}) || total != 5 {
 		t.Errorf("hidden = %v (total %d), want every task but alpha's 102", got, total)

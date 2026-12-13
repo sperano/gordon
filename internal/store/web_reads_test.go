@@ -1,8 +1,8 @@
 package store_test
 
 import (
+	"fmt"
 	"reflect"
-
 	"testing"
 	"time"
 
@@ -109,7 +109,7 @@ func TestWebTasksByStatusAndProject(t *testing.T) {
 	if got, want := vikunjaIDs(views), []int64{101, 103, 104}; !reflect.DeepEqual(got, want) {
 		t.Errorf("Tasks = %v, want %v (review, then waiting on you's two most recent)", got, want)
 	}
-	if want := map[store.TaskStatus]int{store.StatusReview: 1, store.StatusWaitingOnYou: 3}; !reflect.DeepEqual(totals, want) {
+	if want := map[store.TaskLane]int{{Status: store.StatusReview}: 1, {Status: store.StatusWaitingOnYou}: 3}; !reflect.DeepEqual(totals, want) {
 		t.Errorf("totals = %v, want %v", totals, want)
 	}
 	views, totals, err = web.Tasks(ctx, store.TaskQuery{Statuses: []store.TaskStatus{store.StatusWaitingOnYou}, Limit: 10})
@@ -117,7 +117,7 @@ func TestWebTasksByStatusAndProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got, want := vikunjaIDs(views), []int64{103, 105, 104, 102}; !reflect.DeepEqual(got, want) ||
-		totals[store.StatusWaitingOnYou] != 4 {
+		totals[store.TaskLane{Status: store.StatusWaitingOnYou}] != 4 {
 		t.Errorf("every project's Tasks = %v %v, want %v and 4", got, totals, want)
 	}
 }
@@ -417,4 +417,68 @@ func TestWebRoleReadsProjectSettings(t *testing.T) {
 	if _, err := web.ProjectSettings(ctx, "nowhere"); err != store.ErrNoProjectSettings {
 		t.Fatalf("web ProjectSettings of no project = %v, want ErrNoProjectSettings", err)
 	}
+}
+
+// proposal is an agent's subtask proposal of task 101: its Vikunja task
+// and its state.
+type proposal struct {
+	subtask int64
+	state   string
+}
+
+// proposeSubtasks records proposals.
+func proposeSubtasks(t *testing.T, dbURL string, proposals []proposal) {
+	t.Helper()
+	for _, p := range proposals {
+		storetest.Exec(t, dbURL, `INSERT INTO agent_subtasks (parent, key, batch, position, title, mode, state, subtask)
+			VALUES (101, $1, 'b', $2, 'x', 'do', $3, $4)`, fmt.Sprintf("k%d", p.subtask), p.subtask, p.state, p.subtask)
+	}
+}
+
+func TestWebTasksSplitApproval(t *testing.T) {
+	_, web, dbURL := webStore(t)
+	for i, v := range []int64{101, 102, 103, 104, 105, 106} {
+		setTask(t, dbURL, v, store.StatusBacklog, "gordon", i)
+	}
+	setTask(t, dbURL, 104, store.StatusDone, "gordon", 3)
+	setTask(t, dbURL, 106, store.StatusQueued, "gordon", 5)
+	proposeSubtasks(t, dbURL, []proposal{{102, "proposed"}, {103, "approved"}, {104, "proposed"}, {105, "proposed"},
+		{106, "proposed"}})
+	views, totals, err := web.Tasks(ctx, store.TaskQuery{Statuses: []store.TaskStatus{store.StatusBacklog,
+		store.StatusQueued, store.StatusDone}, Limit: 1, SplitApproval: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := vikunjaIDs(views), []int64{103, 104, 106}; !reflect.DeepEqual(got, want) {
+		t.Errorf("split Tasks = %v, want %v (each lane's most recent, by status: backlog, done, awaiting)", got, want)
+	}
+	backlog := store.TaskLane{Status: store.StatusBacklog}
+	if want := map[store.TaskLane]int{backlog: 2, store.ApprovalLane: 3, {Status: store.StatusDone}: 1}; !reflect.DeepEqual(totals, want) {
+		t.Errorf("split totals = %v, want %v (one lane of 102, 105 and 106 across statuses; approved 103 and done 104 are not awaiting)",
+			totals, want)
+	}
+	if got := awaitingIDs(views); !reflect.DeepEqual(got, []int64{106}) {
+		t.Errorf("awaiting approval = %v, want [106]", got)
+	}
+	views, totals, err = web.Tasks(ctx, store.TaskQuery{Statuses: []store.TaskStatus{store.StatusBacklog}, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[store.TaskLane]int{backlog: 4}; !reflect.DeepEqual(totals, want) {
+		t.Errorf("unsplit totals = %v, want %v", totals, want)
+	}
+	if got := awaitingIDs(views); !reflect.DeepEqual(got, []int64{105, 102}) {
+		t.Errorf("unsplit awaiting approval = %v, want [105 102]", got)
+	}
+}
+
+// awaitingIDs are the Vikunja ids of the views awaiting approval, in order.
+func awaitingIDs(views []store.TaskView) []int64 {
+	var out []int64
+	for _, v := range views {
+		if v.AwaitingApproval {
+			out = append(out, v.Row.VikunjaID)
+		}
+	}
+	return out
 }

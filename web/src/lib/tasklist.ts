@@ -89,7 +89,10 @@ export interface ListRow {
 /** Every task of the board with its parent, in column order. */
 export function rowsOf(board: Board): ListRow[] {
 	const parents = parentsByTask(board);
-	return board.columns.flatMap((c) => c.tasks.map((task) => ({ task, parent: parents.get(task.id) })));
+	return [...board.needsApproval.tasks, ...board.columns.flatMap((c) => c.tasks)].map((task) => ({
+		task,
+		parent: parents.get(task.id)
+	}));
 }
 
 /** Whether a row shows under filter (its title, or its #id, ignoring case) and the closed choice. */
@@ -170,7 +173,7 @@ export function nextSort(sort: ListSort, column: SortColumn): ListSort {
 export function unlisted(board: Board, showClosed: boolean): number {
 	return board.columns
 		.filter((c) => showClosed || !CLOSED.includes(c.status))
-		.reduce((n, c) => n + c.total - c.tasks.length, 0);
+		.reduce((n, c) => n + c.total - c.tasks.length, board.needsApproval.total - board.needsApproval.tasks.length);
 }
 
 /** columns with column shown or hidden, in LIST_COLUMNS order; title stays. */

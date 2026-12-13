@@ -32,13 +32,15 @@ const STATUSES: TaskStatus[] = [
 	'WONT_DO'
 ];
 
-/** A board with tasks in their status's column (totals their count). */
+/** A board with tasks in their status's column, or the lane awaiting
+ * approval for those awaiting it (totals their count). */
 export function board(tasks: TaskSummary[], parents: Board['parents'] = [], project: string | null = 'gordon'): Board {
+	const awaiting = tasks.filter((t) => t.awaitingApproval);
 	const columns: BoardColumn[] = STATUSES.map((status) => {
-		const of = tasks.filter((t) => t.status === status);
+		const of = tasks.filter((t) => t.status === status && !t.awaitingApproval);
 		return { status, total: of.length, tasks: of };
 	});
-	return { project, columns, parents };
+	return { project, columns, needsApproval: { total: awaiting.length, tasks: awaiting }, parents };
 }
 
 /** b's column of status. */

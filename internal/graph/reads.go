@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -122,11 +123,12 @@ func (r *Resolver) inbox(ctx context.Context) (*Inbox, error) {
 }
 
 // board reads project's tasks (every project's but the archived ones'
-// when nil), one column per
-// status in AllTaskStatus order. An empty project is refused: the store
-// reads "" as every project, which would answer a mislabelled board.
+// when nil), one column per status in AllTaskStatus order, and the open
+// tasks awaiting the owner's go in their own lane, out of their
+// status's column. An empty project is refused: the store reads "" as
+// every project, which would answer a mislabelled board.
 func (r *Resolver) board(ctx context.Context, project *string) (*Board, error) {
-	q := store.TaskQuery{Limit: BoardColumnLimit, HideArchived: project == nil}
+	q := store.TaskQuery{Limit: BoardColumnLimit, HideArchived: project == nil, SplitApproval: true}
 	if project != nil {
 		if *project == "" {
 			return nil, ErrBadProject
@@ -144,26 +146,57 @@ func (r *Resolver) board(ctx context.Context, project *string) (*Board, error) {
 	if err != nil {
 		return nil, err
 	}
-	for st, total := range totals {
-		if i, ok := index[st]; ok {
+	approval, err := approvalLane(views, totals)
+	if err != nil {
+		return nil, err
+	}
+	for lane, total := range totals {
+		if i, ok := index[lane.Status]; ok {
 			columns[i].Total = total
 		}
 	}
 	ids := make([]int64, 0, len(views))
 	for _, v := range views {
+		ids = append(ids, v.ID)
+		if v.AwaitingApproval {
+			continue
+		}
 		s, err := Summary(v)
 		if err != nil {
 			return nil, err
 		}
 		i := index[v.Row.Status]
 		columns[i].Tasks = append(columns[i].Tasks, s)
-		ids = append(ids, v.ID)
 	}
 	parents, err := r.boardParents(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	return &Board{Project: project, Columns: columns, Parents: parents}, nil
+	return &Board{Project: project, Columns: columns, NeedsApproval: approval, Parents: parents}, nil
+}
+
+// approvalLane is the board's lane of the tasks awaiting the owner's go
+// among views (read with TaskQuery.SplitApproval, which limits them as
+// one lane): the most recently changed first, and their count.
+func approvalLane(views []store.TaskView, totals map[store.TaskLane]int) (*BoardLane, error) {
+	lane := &BoardLane{Total: totals[store.ApprovalLane], Tasks: []TaskSummary{}}
+	var awaiting []store.TaskView
+	for _, v := range views {
+		if v.AwaitingApproval {
+			awaiting = append(awaiting, v)
+		}
+	}
+	slices.SortStableFunc(awaiting, func(a, b store.TaskView) int {
+		return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), cmp.Compare(b.ID, a.ID))
+	})
+	for _, v := range awaiting {
+		s, err := Summary(v)
+		if err != nil {
+			return nil, err
+		}
+		lane.Tasks = append(lane.Tasks, s)
+	}
+	return lane, nil
 }
 
 // boardParents reads the first parent of each of the tasks ids.
