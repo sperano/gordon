@@ -97,7 +97,7 @@
 	{:else if pods && stats}
 		<section class="surface" aria-labelledby="stats-heading">
 			<h2 id="stats-heading">{stats.pods} {stats.pods === 1 ? 'pod' : 'pods'} in <code>{pods.namespace}</code></h2>
-			<label class="option"><input type="checkbox" checked={showPuller} onchange={toggleShowPuller} /> Show the image puller</label>
+			<label class="option"><input type="checkbox" checked={showPuller} onchange={toggleShowPuller} /> Show the image pullers</label>
 			{#if pods.truncated}
 				<p class="notice" role="note">The namespace holds more pods than one read lists: the figures are a lower bound.</p>
 			{/if}

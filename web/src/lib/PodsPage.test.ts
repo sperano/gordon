@@ -241,7 +241,7 @@ it('hides the image puller until shown, and keeps the choice', async () => {
 	});
 	await settle();
 	const box = screen.getByRole('checkbox', {
-		name: 'Show the image puller'
+		name: 'Show the image pullers'
 	}) as HTMLInputElement;
 	expect(box.checked).toBe(false);
 	expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('1 pod in agents');
@@ -269,7 +269,7 @@ it('shows the image puller when the owner chose it before', async () => {
 	expect(
 		(
 			screen.getByRole('checkbox', {
-				name: 'Show the image puller'
+				name: 'Show the image pullers'
 			}) as HTMLInputElement
 		).checked
 	).toBe(true);
