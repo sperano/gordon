@@ -124,17 +124,16 @@ describe('BuildsPage list view', () => {
 			'State',
 			'Image',
 			'Environment',
-			'Ref',
 			'Commit',
 			'When',
 			'Details',
 			'Actions'
 		]);
 		expect(bodyRows()).toEqual([
-			'running puckdb hollingsworth main 0123456 started 5m ago api · eric Output Cancel',
-			'queued puckdb hollingsworth main 0123456 queued 2m ago api · eric Cancel',
-			'succeeded vigie hollingsworth main 0123456 finished 2h ago api · eric · took 9m pin PR Output',
-			'failed puckdb hollingsworth main finished 4h ago api · eric push: denied'
+			'running puckdb hollingsworth 0123456 started 5m ago api · eric Output Cancel',
+			'queued puckdb hollingsworth 0123456 queued 2m ago api · eric Cancel',
+			'succeeded vigie hollingsworth 0123456 finished 2h ago api · eric · took 9m pin PR Output',
+			'failed puckdb hollingsworth finished 4h ago api · eric push: denied'
 		]);
 		const pin = within(table()).getByRole('link', { name: 'pin PR' });
 		expect(pin.getAttribute('href')).toBe('https://github.com/sperano/hollingsworth/pull/900');
@@ -164,7 +163,7 @@ describe('BuildsPage list view', () => {
 				})
 			})
 		);
-		expect(bodyRows()).toEqual(['running puckdb hollingsworth main 0123456 started just now api · eric Cancel']);
+		expect(bodyRows()).toEqual(['running puckdb hollingsworth 0123456 started just now api · eric Cancel']);
 	});
 
 	it('cancels a build from the list after the confirmation and shows the answer above it', async () => {
@@ -266,7 +265,7 @@ describe('BuildsPage list view', () => {
 		const panel = screen.getByLabelText('Output of image-build-vigie-done-1');
 		const row = panel.closest('tr')!;
 		expect(row.previousElementSibling?.getAttribute('data-id')).toBe('done-1');
-		expect(row.querySelector('td')?.getAttribute('colspan')).toBe('8');
+		expect(row.querySelector('td')?.getAttribute('colspan')).toBe('7');
 		await fireEvent.click(screen.getByRole('button', { name: 'Hide output' }));
 		expect(screen.queryByLabelText('Output of image-build-vigie-done-1')).toBeNull();
 	});

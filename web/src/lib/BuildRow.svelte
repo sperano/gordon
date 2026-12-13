@@ -1,5 +1,5 @@
 <script lang="ts">
-	// One build of a queue: its state, ref, commit, facts and age; the
+	// One build of a queue: its state, commit, facts and age; the
 	// pin PR link when the runner opened one; the output of its Kelos Task,
 	// on demand; the cancel of a running or pending build, behind a
 	// confirmation. The build a link named (linked) is marked, scrolled to
@@ -21,7 +21,6 @@
 		momentOf,
 		momentText,
 		parseResult,
-		refText,
 		reasonText,
 		requestText,
 		shortSha,
@@ -63,7 +62,6 @@
 <li class="build" class:linked data-id={build.id} {@attach linked ? reveal : undefined}>
 	<div class="what">
 		<span class="chip {stateTone(build)}">{finishedLabel(build)}</span>
-		<span class="ref">{refText(build)}</span>
 		{#if build.sha}<code class="sha" title={build.sha}>{shortSha(build.sha)}</code>{/if}
 		<time datetime={moment.at} title={formatTime(moment.at)}>{momentText(moment, now)}</time>
 		{#if facts.length > 0}<span class="facts">{facts.join(FACT_SEP)}</span>{/if}
@@ -116,9 +114,6 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-1) var(--space-3);
-	}
-	.ref {
-		font-weight: 600;
 	}
 	.sha,
 	.mono {

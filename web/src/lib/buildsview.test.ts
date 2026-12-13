@@ -19,7 +19,6 @@ import {
 	platformLabel,
 	queueKey,
 	reasonText,
-	refText,
 	requestText,
 	shortSha,
 	stateTone,
@@ -63,14 +62,6 @@ describe('orderQueues', () => {
 describe('short forms', () => {
 	it('shortens a SHA to seven characters', () => {
 		expect(shortSha('0123456789abcdef')).toBe('0123456');
-	});
-
-	it.each([
-		[{ ref: 'main', branch: null }, 'main'],
-		[{ ref: 'main', branch: 'main' }, 'main'],
-		[{ ref: 'v1.2', branch: 'release' }, 'v1.2 (release)']
-	])('writes the ref of %o as %s', (b, text) => {
-		expect(refText(b)).toBe(text);
 	});
 
 	it('writes the request as source and requester', () => {

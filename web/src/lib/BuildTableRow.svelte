@@ -1,6 +1,6 @@
 <script lang="ts">
 	// One build of the builds list: a table row with its state, queue,
-	// ref, commit, age and facts, its output toggle and cancel; its
+	// commit, age and facts, its output toggle and cancel; its
 	// output, when shown, in a row of its own under it. The build a link
 	// named (linked) is marked, scrolled to and shows its output.
 	import { formatTime } from '../run/lib/format';
@@ -22,7 +22,6 @@
 		momentText,
 		parseResult,
 		reasonText,
-		refText,
 		requestText,
 		shortSha,
 		stateTone
@@ -66,7 +65,6 @@
 	<td class="state"><span class="chip {stateTone(build)}">{finishedLabel(build)}</span></td>
 	<td class="image">{build.image}</td>
 	<td class="env">{build.environment}</td>
-	<td class="ref">{refText(build)}</td>
 	<td class="sha">{#if build.sha}<code title={build.sha}>{shortSha(build.sha)}</code>{/if}</td>
 	<td class="when"><time datetime={moment.at} title={formatTime(moment.at)}>{momentText(moment, now)}</time></td>
 	<td class="details">
@@ -110,10 +108,6 @@
 	.sha,
 	.when {
 		white-space: nowrap;
-	}
-	.ref {
-		font-weight: 600;
-		overflow-wrap: anywhere;
 	}
 	.env,
 	.when,
