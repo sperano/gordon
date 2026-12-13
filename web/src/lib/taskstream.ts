@@ -6,7 +6,8 @@
 // deploy goes unnoticed. A stream the browser gives up on (the server or
 // the gateway refused it) is reported disconnected and opened again from
 // the page's cursor after a backoff, while its refusal is probed: a task
-// gone (404) or a refusal no retry can lift (another 4xx) closes it.
+// gone (404) or a refusal no retry can lift (another 4xx but 408 and
+// 429) closes it.
 import type { RunStreamData } from '../run/lib/stored';
 import type { Entry, TaskSummary } from './thread';
 

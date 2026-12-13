@@ -30,6 +30,7 @@ interface Setup {
 
 /** A refusal the page keeps retrying. */
 const SLOTS_FULL = 503;
+const UNAUTHORIZED = 401;
 
 /** How often the clock is read in the test of the ages. */
 const CLOCK_TEST_MS = 1000;
@@ -399,6 +400,20 @@ describe('TaskPage', () => {
 		await settle();
 		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('No such task');
 		expect(sources).toHaveLength(1);
+	});
+
+	it('says live updates stopped, and reconnects on demand, when its refused stream answers 401', async () => {
+		const { sources, last } = setup({ probe: UNAUTHORIZED });
+		await settle();
+		const first = last();
+		first.readyState = CLOSED;
+		await act(() => first.onerror?.(new Event('error')));
+		await settle();
+		expect(screen.getByRole('status').textContent).toBe('Live updates stopped. Reconnect');
+		expect(screen.queryByRole('heading', { name: 'No such task' })).toBeNull();
+		expect(sources).toHaveLength(1);
+		await fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+		expect(sources).toHaveLength(2);
 	});
 
 	it('says why the task could not be read', async () => {
