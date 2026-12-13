@@ -35,16 +35,28 @@ func TestImageBuildSchedulerOffWithoutCatalogue(t *testing.T) {
 
 // TestImageBuildTickUnderTheWorkerLease: the worker's tick takes the
 // lease as the worker's id, claims a due build with the configured
-// catalogue, and, with no Task template, puts it back to queued with the
-// unwired reason.
+// catalogue, and, with no Task template or no Kelos API, puts it back to
+// queued with the reason naming what is missing.
 func TestImageBuildTickUnderTheWorkerLease(t *testing.T) {
-	s, dbURL := storetest.Open(t)
-	cat, err := buildcatalog.Load([]byte(testBuildCatalog))
-	if err != nil {
-		t.Fatal(err)
+	for name, tc := range map[string]struct {
+		template bool
+		missing  string
+	}{
+		"no template":        {false, "no task template"},
+		"template, no Kelos": {true, "no Kelos API"},
+	} {
+		t.Run(name, func(t *testing.T) { tickUnwired(t, tc.template, tc.missing) })
 	}
-	cfg := config.Worker{ID: "worker-7", LeaseTTL: time.Hour,
-		ImageBuilds: config.ImageBuilds{Catalog: cat, TickInterval: time.Second, MaxRunning: 1}}
+}
+
+// tickUnwired runs one worker tick with no Kelos API, with or without a
+// Task template, and checks the claimed build is refused for missing.
+func tickUnwired(t *testing.T, template bool, missing string) {
+	s, dbURL := storetest.Open(t)
+	cfg := buildTasksConfig(t)
+	if !template {
+		cfg.ImageBuilds.Template = nil
+	}
 	sched := imageBuildScheduler(cfg, s, nil)
 	ctx := context.Background()
 	if err := s.ImageBuilds().Insert(ctx, store.ImageBuild{ID: "m1", Image: "tool", Environment: "lab",
@@ -60,11 +72,11 @@ func TestImageBuildTickUnderTheWorkerLease(t *testing.T) {
 		t.Fatalf("lease owner %q, want worker-7", owner)
 	}
 	got, err := s.ImageBuilds().Get(ctx, "m1")
-	if want := "start failed: image build Tasks are not wired: no task template"; err != nil || got.State != store.BuildQueued ||
+	if want := "start failed: image build Tasks are not wired: " + missing; err != nil || got.State != store.BuildQueued ||
 		got.Reason != want {
 		t.Fatalf("m1 = %s %q, %v; want queued %q", got.State, got.Reason, err, want)
 	}
-	if !strings.Contains(log.String(), `msg="image build tick failed" error="start m1: image build Tasks are not wired: no task template"`) {
+	if want := `msg="image build tick failed" error="start m1: image build Tasks are not wired: ` + missing + `"`; !strings.Contains(log.String(), want) {
 		t.Fatalf("log = %q", log.String())
 	}
 }
