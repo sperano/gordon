@@ -1,6 +1,7 @@
 package dispatch_test
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -79,6 +80,37 @@ func TestAlertTriageRefusedWithoutItsTemplate(t *testing.T) {
 		len(fd.Actions) != 0 {
 		t.Errorf("decision %s %s with %d runs, %d actions; want a reject naming the missing template",
 			fd.Outcome, fd.Reason, len(fd.Runs), len(fd.Actions))
+	}
+}
+
+// TestAlertTriageRefusedWithoutItsBatch prepares the run the router
+// decided for batch 41 with an event carrying no batch, or batch 42:
+// either is refused, with no Task.
+func TestAlertTriageRefusedWithoutItsBatch(t *testing.T) {
+	b := dispatch.Builder{Routing: triageRouting(), Config: fixture(t)}
+	s := alertBatch(alertBatchID)
+	for name, edit := range map[string]func(*event.Event){
+		"no batch":      func(ev *event.Event) { ev.Alerts.Batch = nil },
+		"no alerts":     func(ev *event.Event) { ev.Alerts = nil },
+		"another batch": func(ev *event.Event) { ev.Alerts.Batch.ID = alertBatchID + 1 },
+	} {
+		dec := route.Router{Config: b.Routing}.DecideAuthenticated(s.delivery, s.state, ledger{key: s.key})
+		ev, err := event.Parse(s.delivery)
+		if err != nil {
+			t.Fatal(err)
+		}
+		edit(&ev)
+		p := dispatch.Preparer{Builder: b, Transcripts: &fakeTranscripts{t: sampleTranscript()}}
+		p.Prepare(context.Background(), inboxID, ev, s.state, &dec)
+		if len(dec.Families) != 1 {
+			t.Fatalf("%s: families %+v, want the alert triage alone", name, dec.Families)
+		}
+		fd := dec.Families[0]
+		if fd.Family != run.AlertTriage || fd.Outcome != route.Reject ||
+			fd.Reason != dispatch.ReasonPrefix+dispatch.CodeNoBatch || len(fd.Runs) != 0 || len(fd.Actions) != 0 {
+			t.Errorf("%s: decision %s %s %s with %d runs, %d actions; want a reject naming the missing batch",
+				name, fd.Family, fd.Outcome, fd.Reason, len(fd.Runs), len(fd.Actions))
+		}
 	}
 }
 

@@ -188,7 +188,7 @@ func BatchTask(s Settings, causes []string) store.TaskRow {
 		title += fmt.Sprintf(" (+%d more)", more)
 	}
 	description := "Gordon's cluster triage of these Alertmanager alert causes " +
-		"(`alert/<alertname>/<namespace>/<workload or instance>`):\n\n" + dispatch.AlertLines(causes) +
+		"(`alert/<alertname>/<namespace>/<workload, instance, job or node>`):\n\n" + dispatch.AlertLines(causes) +
 		"\n\nThe run files a `cluster-triage` task per cause it finds, the cause key in its description. " +
 		"Repeats and resolutions of a cause with an open triage task are commented on that task; " +
 		"they start no run."

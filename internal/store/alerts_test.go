@@ -139,10 +139,59 @@ func TestAlertPassBatchesANewCauseIntoOneRun(t *testing.T) {
 		len(b.Causes) != 1 || b.Causes[0] != crashCause {
 		t.Fatalf("queued delivery %+v", ev)
 	}
-	// Firing again within the cooldown, with no task filed: no run.
+	// Firing again within the cooldown, with no task filed: no run. The
+	// batch's own task is no triage task (the run files one per cause,
+	// labelled cluster-triage): no comment on it either.
 	recordAlerts(t, owner, ws, "alertmanager/body/2", crashAlert(alert.Firing, "fedcba9876543210", alertNow.Add(10*time.Minute)))
-	if out := alertPass(t, ws, alertNow.Add(20*time.Minute)); out.Batch != 0 || out.Waiting != 0 {
+	if out := alertPass(t, ws, alertNow.Add(20*time.Minute)); out.Batch != 0 || out.Waiting != 0 || len(out.Notices) != 0 {
 		t.Fatalf("pass in the cooldown %+v, want nothing", out)
+	}
+	if got := notices(t, dbURL, out.Task, notice.AlertFired); got != 0 {
+		t.Errorf("%d fired comments on the batch's task, want none", got)
+	}
+}
+
+func TestAlertPassBatchesQueuedCausesOldestFirst(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	ws := workerStore(t, owner, dbURL)
+	// b queued before a: the batch lists b first, whatever the key order.
+	for _, c := range []struct {
+		key    string
+		queued time.Time
+	}{{"alert/A/ns/a", alertNow.Add(-time.Minute)}, {"alert/A/ns/b", alertNow.Add(-2 * time.Minute)}} {
+		storetest.Exec(t, dbURL, `INSERT INTO alert_causes (key, alertname, fire_count, last_fired_at, queued_at)
+			VALUES ($1, 'A', 1, $2, $2)`, c.key, c.queued)
+	}
+	out := alertPass(t, ws, alertNow.Add(5*time.Minute))
+	var causes []string
+	storetest.QueryRow(t, dbURL, `SELECT causes FROM alert_batches WHERE id = $1`, []any{out.Batch}, &causes)
+	if len(causes) != 2 || causes[0] != "alert/A/ns/b" || causes[1] != "alert/A/ns/a" {
+		t.Fatalf("batch causes %v, want b then a", causes)
+	}
+}
+
+func TestAlertPassPrunesOnlyOldResolvedFirings(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	ws := workerStore(t, owner, dbURL)
+	old := alertNow.Add(-store.AlertFiringRetention - time.Minute)
+	for _, f := range []struct {
+		fingerprint string
+		resolved    any
+	}{
+		{"000000000000000a", old},                      // resolved past the retention: dropped
+		{"000000000000000b", alertNow.Add(-time.Hour)}, // resolved lately: kept
+		{"000000000000000c", nil},                      // never resolved: kept
+	} {
+		storetest.Exec(t, dbURL, `INSERT INTO alert_firings (fingerprint, starts_at, cause_key, resolved_at)
+			VALUES ($1, $2, $3, $4)`, f.fingerprint, old.Add(-time.Hour), crashCause, f.resolved)
+	}
+	if out := alertPass(t, ws, alertNow); out.Pruned != 1 {
+		t.Fatalf("pass %+v, want one firing pruned", out)
+	}
+	var left []string
+	storetest.QueryRow(t, dbURL, `SELECT array_agg(fingerprint ORDER BY fingerprint) FROM alert_firings`, nil, &left)
+	if len(left) != 2 || left[0] != "000000000000000b" || left[1] != "000000000000000c" {
+		t.Fatalf("firings left %v, want b and c", left)
 	}
 }
 
@@ -150,12 +199,15 @@ func TestAlertPassCommentsOnTheOpenTaskOfARepeatAndAResolve(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	ws := workerStore(t, owner, dbURL)
 	task := labelledTask(t, dbURL, "Fingerprint: `"+crashCause+"`", "backlog")
-	labelledTask(t, dbURL, "`"+crashCause+"-api`", "backlog") // another cause's
+	apiTask := labelledTask(t, dbURL, "`"+crashCause+"-api`", "backlog") // another cause's
 	starts := alertNow.Add(-time.Minute)
-	recordAlerts(t, owner, ws, "alertmanager/body/1", crashAlert(alert.Firing, "0123456789abcdef", starts))
+	api := crashAlert(alert.Firing, "fedcba9876543210", starts)
+	api.Cause = crashCause + "-api"
+	recordAlerts(t, owner, ws, "alertmanager/body/1", crashAlert(alert.Firing, "0123456789abcdef", starts), api)
 	out := alertPass(t, ws, alertNow)
-	if out.Batch != 0 || out.Waiting != 0 || len(out.Notices) != 1 || notices(t, dbURL, task, notice.AlertFired) != 1 {
-		t.Fatalf("pass %+v, want one comment and no run", out)
+	if out.Batch != 0 || out.Waiting != 0 || len(out.Notices) != 2 || notices(t, dbURL, task, notice.AlertFired) != 1 ||
+		notices(t, dbURL, apiTask, notice.AlertFired) != 1 {
+		t.Fatalf("pass %+v, want one comment on each cause's task and no run", out)
 	}
 	var body string
 	storetest.QueryRow(t, dbURL, `SELECT body FROM transcript_entries WHERE vikunja_id = $1 AND detail = $2`,

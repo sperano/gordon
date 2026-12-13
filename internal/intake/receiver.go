@@ -208,12 +208,12 @@ func (rc *Receiver) store(ctx context.Context, r *http.Request, source event.Sou
 	if err != nil {
 		return reject(auth.Status(err), authReason(err)), store.Delivery{}, 0
 	}
+	if d.Source == event.SourceAlertmanager {
+		return rc.receiveAlerts(ctx, d)
+	}
 	sd, a, ok := describe(d)
 	if !ok {
 		return a, sd, 0
-	}
-	if d.Source == event.SourceAlertmanager {
-		return rc.storeAlerts(ctx, sd)
 	}
 	return rc.accept(ctx, sd)
 }
@@ -237,9 +237,6 @@ func (rc *Receiver) accept(ctx context.Context, sd store.Delivery) (answer, stor
 // the answer when it is malformed or an event nobody routes.
 func describe(d event.Delivery) (store.Delivery, answer, bool) {
 	sd := store.Delivery{Source: d.Source, Headers: d.Headers, Body: d.Body}
-	if d.Source == event.SourceAlertmanager {
-		return describeAlerts(sd)
-	}
 	if d.Source != event.SourceGitHub {
 		sum := sha256.Sum256(d.Body)
 		sd.DeliveryKey = fmt.Sprintf("%s/body/%s", d.Source, hex.EncodeToString(sum[:bodyDigestBytes]))

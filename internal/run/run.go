@@ -32,6 +32,7 @@
 //   - conflict: grdn-<task>-<workspace>-conflict-<pr>-<base8>-<head8>, else
 //     notask-<hash8>-conflict-<pr>-<base8>-<head8>
 //   - post-merge step: grdn-<task>-<project>-step<n>-<merge8>[-a<attempt>]
+//   - alert triage: grdn-<task>-<project>-triage-b<batch>
 //
 // ShortVariant drops a variant's vendor prefix, FollowUpKindCode names a
 // request kind by three letters, and the common reviewer, pr-challenger,

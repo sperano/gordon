@@ -64,7 +64,8 @@ labels, ntfy and auto-merge.
   `grdn-<task>-<project>-ansible-apply-<short variant>`, discuss
   `grdn-<task>-<project>-discuss-<short variant>` (the variant without its
   vendor prefix), Vikunja `/gordon` follow-up
-  `grdn-<task>-<project>-followup-cmt<id>`, post-merge step (mode
+  `grdn-<task>-<project>-followup-cmt<id>`, alert triage
+  `grdn-<task>-<project>-triage-b<batch>`, post-merge step (mode
   `model-free`) `grdn-<task>-<project>-step<n>-<merge8>`, its attempts after
   the first ending `-a<attempt>` instead of `-retry<n>`. A task's runs push
   its agent branch, `kelos/task-<Gordon id>`, or `kelos/vikunja-<Vikunja
@@ -238,7 +239,7 @@ labels, ntfy and auto-merge.
   alert's status, alertname, severity, fingerprint and times, and an
   allowlist of labels checked as Kubernetes names or host:port; no
   annotation or free text), its canonical stored form, and each alert's
-  cause key `alert/<alertname>/<namespace>/<workload or instance>`.
+  cause key `alert/<alertname>/<namespace>/<workload, instance, job or node>`.
 - `internal/alerttriage`: The alert pass (DEPLOYMENT.md "Alert triage"):
   from the causes' pending events and their open `cluster-triage` tasks,
   a model-free comment for a repeat or a resolve, the new causes queued

@@ -25,8 +25,8 @@ var (
 	generatedSuffix = regexp.MustCompile(`^(.+)-` + safeAlphabet + `{5}$`)
 )
 
-// CauseKey is the alert's cause: alert/<alertname>/<namespace>/<workload
-// or instance>, "-" for a part the labels do not give. Every part is a
+// CauseKey is the alert's cause: alert/<alertname>/<namespace>/<workload,
+// instance, job or node> (Target), "-" for a part the labels do not give. Every part is a
 // checked alertname or label value, none of which holds a slash.
 func CauseKey(a Alert) string {
 	ns := a.Labels[LabelNamespace]

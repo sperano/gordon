@@ -63,9 +63,14 @@ func TestParseAlertNotification(t *testing.T) {
 		t.Fatalf("event %+v", ev)
 	}
 	// Another synthetic kind is no batch: read as a notification.
-	other := Delivery{Source: SourceAlertmanager, Body: []byte(`{"id":1}`), Headers: map[string]string{SyntheticHeader: "requeue"}}
-	if _, err := Parse(other); !errors.Is(err, ErrMalformed) {
-		t.Errorf("other synthetic kind: err %v, want ErrMalformed", err)
+	other := Delivery{Source: SourceAlertmanager, Body: body, Headers: map[string]string{SyntheticHeader: "requeue"}}
+	ev, err = Parse(other)
+	if err != nil {
+		t.Fatalf("other synthetic kind: %v", err)
+	}
+	if ev.Kind != AlertNotification || ev.Alerts.Batch != nil || ev.Alerts.Notification == nil ||
+		len(ev.Alerts.Notification.Alerts) != 1 {
+		t.Errorf("other synthetic kind: event %+v, want the notification", ev)
 	}
 }
 

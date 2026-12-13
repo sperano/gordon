@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"time"
 
@@ -31,19 +32,16 @@ func scanAlertCause(r pgx.CollectableRow) (AlertCause, error) {
 	return c, err
 }
 
+// readAlertSnapshot reads the pass's causes, each locked, and their
+// triage tasks.
 func readAlertSnapshot(ctx context.Context, tx pgx.Tx, now time.Time, label string) (AlertSnapshot, error) {
 	snap := AlertSnapshot{Now: now, Open: map[string]int64{}, Closed: map[string]bool{}}
 	var err error
-	if snap.Pending, err = alertCauses(ctx, tx, `fired_pending > 0 OR resolved_pending ORDER BY key`); err != nil {
+	if err = lockAlertCauses(ctx, tx, &snap); err != nil {
 		return snap, err
 	}
-	if snap.Queued, err = alertCauses(ctx, tx, `queued_at IS NOT NULL ORDER BY queued_at, key`); err != nil {
+	if err = triageTasks(ctx, tx, label, &snap); err != nil {
 		return snap, err
-	}
-	for _, c := range snap.Pending {
-		if err := triageTasks(ctx, tx, label, c.Key, &snap); err != nil {
-			return snap, err
-		}
 	}
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM alert_batches WHERE created_at > $1`,
 		now.Add(-alertDay)).Scan(&snap.RunsToday); err != nil {
@@ -57,12 +55,30 @@ func readAlertSnapshot(ctx context.Context, tx pgx.Tx, now time.Time, label stri
 	return snap, err
 }
 
-func alertCauses(ctx context.Context, tx pgx.Tx, where string) ([]AlertCause, error) {
-	rows, err := tx.Query(ctx, `SELECT `+alertCauseColumns+` FROM alert_causes WHERE `+where+` FOR UPDATE`)
+// lockAlertCauses reads and locks the pending and the queued causes in
+// one statement, in key order, the order recordAlerts locks a
+// notification's causes in, so the pass and an intake never wait on
+// each other's locks in a cycle.
+func lockAlertCauses(ctx context.Context, tx pgx.Tx, snap *AlertSnapshot) error {
+	rows, err := tx.Query(ctx, `SELECT `+alertCauseColumns+` FROM alert_causes
+		WHERE fired_pending > 0 OR resolved_pending OR queued_at IS NOT NULL ORDER BY key FOR UPDATE`)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return pgx.CollectRows(rows, scanAlertCause)
+	all, err := pgx.CollectRows(rows, scanAlertCause)
+	if err != nil {
+		return err
+	}
+	for _, c := range all {
+		if c.FiredPending > 0 || c.ResolvedPending {
+			snap.Pending = append(snap.Pending, c)
+		}
+		if c.Queued() {
+			snap.Queued = append(snap.Queued, c)
+		}
+	}
+	slices.SortStableFunc(snap.Queued, func(a, b AlertCause) int { return a.QueuedAt.Compare(b.QueuedAt) })
+	return nil
 }
 
 // keyChars are the characters a cause key is made of: a description
@@ -70,39 +86,54 @@ func alertCauses(ctx context.Context, tx pgx.Tx, where string) ([]AlertCause, er
 // found inside a longer one (alert/A/ns/web in alert/A/ns/web-api).
 const keyChars = `A-Za-z0-9._:/-`
 
-// triageTasks records the cause's newest open triage task, and whether
-// a closed one exists: the tasks carrying label whose description holds
-// the key on its own.
-func triageTasks(ctx context.Context, tx pgx.Tx, label, key string, snap *AlertSnapshot) error {
-	rows, err := tx.Query(ctx, `SELECT t.task_key, t.status IN ('done', 'wont_do'), coalesce(t.description, '')
-		FROM tasks t
-		WHERE position($2 in coalesce(t.description, '')) > 0 AND t.deleted_at IS NULL
+// triageTasks records, for each pending cause, its newest open triage
+// task, and whether a closed one exists: the tasks carrying label whose
+// description holds the key on its own. One statement reads them for
+// every pending key.
+func triageTasks(ctx context.Context, tx pgx.Tx, label string, snap *AlertSnapshot) error {
+	if len(snap.Pending) == 0 {
+		return nil
+	}
+	keys := make([]string, len(snap.Pending))
+	for i, c := range snap.Pending {
+		keys[i] = c.Key
+	}
+	rows, err := tx.Query(ctx, `SELECT k.key, t.task_key, t.status IN ('done', 'wont_do'), coalesce(t.description, '')
+		FROM unnest($2::text[]) AS k(key)
+		JOIN tasks t ON position(k.key in coalesce(t.description, '')) > 0
+		WHERE t.deleted_at IS NULL
 			AND EXISTS (SELECT 1 FROM task_labels l WHERE l.task_id = t.id AND l.title = $1)
-		ORDER BY t.id DESC`, label, key)
+		ORDER BY k.key, t.id DESC`, label, keys)
 	if err != nil {
 		return err
 	}
-	holds := regexp.MustCompile(`(^|[^` + keyChars + `])` + regexp.QuoteMeta(key) + `($|[^` + keyChars + `])`)
 	type found struct {
+		key         string
 		task        int64
 		closed      bool
 		description string
 	}
 	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (found, error) {
 		var f found
-		err := r.Scan(&f.task, &f.closed, &f.description)
+		err := r.Scan(&f.key, &f.task, &f.closed, &f.description)
 		return f, err
 	})
 	if err != nil {
 		return err
 	}
+	holds := map[string]*regexp.Regexp{}
 	for _, f := range all {
+		h := holds[f.key]
+		if h == nil {
+			h = regexp.MustCompile(`(^|[^` + keyChars + `])` + regexp.QuoteMeta(f.key) + `($|[^` + keyChars + `])`)
+			holds[f.key] = h
+		}
 		switch {
-		case !holds.MatchString(f.description):
+		case !h.MatchString(f.description):
 		case f.closed:
-			snap.Closed[key] = true
-		case snap.Open[key] == 0:
-			snap.Open[key] = f.task
+			snap.Closed[f.key] = true
+		case snap.Open[f.key] == 0:
+			snap.Open[f.key] = f.task
 		}
 	}
 	return nil

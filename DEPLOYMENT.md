@@ -83,7 +83,9 @@ so that two changes granting different tables edit different lines.
   - `worker_leases` (the image build scheduler's lease: `UPDATE` of
     `owner`, `token` and `lease_until`, never its `name`; nothing deleted)
   - `alert_firings` (each Alertmanager firing once: "Alert triage";
-    `UPDATE` of `resolved_at` only; nothing deleted)
+    `UPDATE` of `resolved_at` only; `DELETE` of the firings resolved
+    more than `store.AlertFiringRetention`, 30 days, ago, by the alert
+    pass)
   - `alert_causes` (each alert cause's counts, pending events, queue and
     cooldown: `UPDATE` of every column but `key` and `first_seen_at`;
     nothing deleted)
@@ -133,8 +135,9 @@ so that two changes granting different tables edit different lines.
 - `DELETE` on `task_relations` (a relation a set-relation removes) and
   `post_merge_steps` (declared steps a new declaration replaces), besides
   the `run_streams`, `run_attempts`, `run_events`, `agent_sessions`,
-  `pull_request_drafts`, `github_rate_limit_readings`, `task_labels` and
-  `unfinished_check_runs` deletes above, and on no other table
+  `pull_request_drafts`, `github_rate_limit_readings`, `task_labels`,
+  `unfinished_check_runs` and `alert_firings` deletes above, and on no
+  other table
 - no DDL
 - a role distinct from the receiver's (`migrate` refuses one role for both)
 
@@ -423,7 +426,7 @@ hold Gordon's Tasks equal to the golden Tasks in
 | `memory_labels` | exact, unpadded Vikunja label names mapped to a Kubernetes memory quantity of at least one whole byte (`{"ram:16": "16Gi"}`), read on the same task as `core_labels` (a pull request's own labels select nothing); its keys are also the memory choices a task row may name (`tasks.memory`), which win over the labels: a row naming a key the file no longer has rejects the Task (`task-spec-unknown-memory-choice`); after the composed pod and any `core_labels` selection, a selection sets the resulting `resources.limits.memory` and lowers a composed `resources.requests.memory` above it to the same quantity (Kubernetes refuses a request above its limit); every other resource stays as composed; unconfigured labels are inert, aliases for one quantity (`16Gi`, `16384Mi`) may coexist, and labels selecting different quantities reject the Task (`memory-label-conflict`); an empty or padded label, or a value that is no quantity of whole bytes (`500m`, `1.5`), fails the configuration load |
 | `arch_labels` | exact, unpadded Vikunja label names mapped to a `kubernetes.io/arch` value (`{"amd64": "amd64"}`), read on the same task as `core_labels` (a pull request's own labels select nothing); every run of a labelled task, of every family, gets the requirement `kubernetes.io/arch In [<arch>]` appended to each required node-affinity term of its composed pod (one term holding only it when there is none; the rest of the affinity is untouched) and, when its runner declares one in the routing configuration's `runners.<name>.arch_images` (`{"amd64": "<image>"}`: architecture to image), that image in place of the runner's `image`; unconfigured labels are inert, aliases for one architecture may coexist, and labels selecting different architectures reject the Task (`arch-label-conflict`); an empty or padded label, architecture or `arch_images` architecture, or an empty `arch_images` image, fails the configuration load |
 | `common_secrets` | Secrets every profile may reference (the admission policy's `commonSecrets`: runner credentials, the variants' Vikunja and Authentik identities, Gordon's own, the run-link token) |
-| `families` | per family (`task-implement`, `task-discuss`, `task-followup`, `task-followup-answer`, `task-followup-discuss`, `pr-followup`, `pr-review`, `task-ops`, the ops runs' template: the legacy `vikunja-ops-*` spawners' `taskTemplate`, `task-aws-apply`, the aws-apply runs' template, `task-ansible-apply`, the ansible-apply runs' template, and `task-wake` and `task-wake-discuss`, the wake runs' templates (see "Agent subtasks"), whose `prompt` must quote `{{.wake}}` or the configuration is refused; each is required once its mode is on, and a run of the mode without it is rejected `task-spec-no-task-template`; a family may still be keyed by its name before the rename, `vikunja-` in place of `task-` (`vikunja-implement`, `vikunja-ops`, ...), read as the current one, but not under both names): `prompt`, `labels`, `annotations`, `agent_configs` (`@project` and `@vikunja` expand to the project's and the variant's), `ttl_seconds_after_finished`, `pod_failure_policy`, `pod` |
+| `families` | per family (`task-implement`, `task-discuss`, `task-followup`, `task-followup-answer`, `task-followup-discuss`, `pr-followup`, `pr-review`, `task-ops`, the ops runs' template: the legacy `vikunja-ops-*` spawners' `taskTemplate`, `task-aws-apply`, the aws-apply runs' template, `task-ansible-apply`, the ansible-apply runs' template, and `task-wake` and `task-wake-discuss`, the wake runs' templates (see "Agent subtasks"), whose `prompt` must quote `{{.wake}}` or the configuration is refused, and `alert-triage`, an alert batch's triage run (see "Alert triage"), required once the routing file has an `alert_triage` and whose `prompt` must quote `{{.alerts}}`; each is required once its mode is on, and a run of the mode without it is rejected `task-spec-no-task-template`; a family may still be keyed by its name before the rename, `vikunja-` in place of `task-` (`vikunja-implement`, `vikunja-ops`, ...), read as the current one, but not under both names): `prompt`, `labels`, `annotations`, `agent_configs` (`@project` and `@vikunja` expand to the project's and the variant's), `ttl_seconds_after_finished`, `pod_failure_policy`, `pod` |
 | `workspaces`, `profiles`, `variants` | pod pieces per Workspace (keyed by the project's writing Workspace; they apply to its read-only copy too), per execution profile (with the `secrets` it grants and its reserved pod `labels`, which nothing else may set) and per variant (`agent_config_suffix`, `vikunja_agent_config`, `pod`). Every routing variant and profile needs an entry, `{}` at least: a run without one is rejected (`task-spec-unknown-variant`, `task-spec-unknown-profile`) |
 | `pod` (each piece) | `labels` (profiles only), `resources`, `affinity`, `env`, `extraInitContainers`, `lastInitContainers`, `volumes`, `volumeMounts`: `resources` and `affinity` objects, each list entry an object with a `name`. Lists concatenate family, Workspace, profile, variant, then volumes repeated by `name` and volume mounts repeated by `mountPath` collapse to the first when equal and reject the Task (`task-spec-pod-invalid`) when they differ; an `env` entry, top-level or in an init container's `env`, marked `"gordonOmitIfEmpty": true` is dropped when its rendered `value` is empty and it has no `valueFrom` (a kept one loses the key), and the key is refused anywhere else; an unmarked entry whose `value` is empty stays without the `value` (the pod still gets the empty variable; the Kelos controller drops an empty `value` when it updates the Task, which the API server refuses as a spec change, so the Task never starts); every piece's `lastInitContainers` come after every piece's `extraInitContainers` (the family's `pr-opener` after the puckdb profile's `test-postgres`, as the spawners order them) |
 | `limits` | `default` and per-`variants` caps on unfinished, non-`Waiting` Tasks per variant (`vikunja.spe.quebec/variant`, legacy Tasks included); a Task still without a phase 15 minutes (`submit.UnstartedGrace`) after its creation was refused by the controller and is not counted, but logged and reported by `gordon_kelos_unstarted_tasks`; `0` is unbounded; a `variants` key not in `variants` is refused |
@@ -813,7 +816,9 @@ repeats and resolutions into model-free comments.
 otherwise), `profile` a routing profile that must be read-only (the
 `triage` mode, like discuss, refuses a writing one: `kelos-triage`'s
 ServiceAccount and the clone-only Workspace). The last four default to
-the values shown; none may be negative. The worker refuses to start
+the values shown; none may be negative, and neither
+`debounce_seconds` nor `cooldown_seconds` may exceed 9223372036 (the
+longest duration Go holds). The worker refuses to start
 when the block's run could not resolve, when the dispatch configuration
 has no `alert-triage` template, or when that template's prompt does not
 quote `{{.alerts}}`.
@@ -845,7 +850,12 @@ quote `{{.alerts}}`.
   name's workload (a ReplicaSet pod's generated suffixes dropped, a
   StatefulSet's ordinal, a DaemonSet's or Job's suffix), else the
   `instance`, the scrape `job` or the `node`. A firing (fingerprint and
-  start) counts once; its resolution once.
+  start) counts once; its resolution once. Each alert pass first drops
+  the firings resolved more than 30 days ago
+  (`store.AlertFiringRetention`); a firing never resolved is kept. The
+  causes and batches stay: one row per distinct cause and at most
+  `max_runs_per_day` batches a day, and a cause's count keys its
+  "fired again" comments.
 - **The alert pass** (a reconciler pass, one at a time across replicas
   under an advisory lock, in one transaction). For each cause with new
   events, its triage task is the newest open task carrying the

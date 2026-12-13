@@ -156,3 +156,39 @@ func TestKeptLabels(t *testing.T) {
 		t.Errorf("kept labels %q, want %q", got, want)
 	}
 }
+
+func TestNameCheckIsDNS1123Subdomain(t *testing.T) {
+	for v, want := range map[string]bool{
+		"web":           true,
+		"web-7d9c5b6f4": true,
+		"a.b-c.d":       true,
+		"a..b":          false,
+		"a.-b":          false,
+		"a-.b":          false,
+		".a":            false,
+		"a.":            false,
+		"A":             false,
+	} {
+		if got := isName(v); got != want {
+			t.Errorf("isName(%q) = %v, want %v", v, got, want)
+		}
+	}
+}
+
+func TestInstanceCheckBoundsThePort(t *testing.T) {
+	for v, want := range map[string]bool{
+		"macmini0":         true,
+		"macmini0:9100":    true,
+		"10.0.0.1:1":       true,
+		"Host.local:65535": true,
+		"host:0":           false,
+		"host:65536":       false,
+		"host:99999":       false,
+		"host:":            false,
+		"a..b:80":          false,
+	} {
+		if got := isInstance(v); got != want {
+			t.Errorf("isInstance(%q) = %v, want %v", v, got, want)
+		}
+	}
+}

@@ -62,6 +62,9 @@ func (p *Pass) report(planned Planned, done store.AlertPassed) {
 		p.Log.Warn("alert triage at its daily run limit; causes stay queued", "waiting", done.Waiting,
 			"limit", p.Settings.RunsPerDay)
 	}
+	if done.Pruned != 0 {
+		p.Log.Info("resolved alert firings pruned", "firings", done.Pruned)
+	}
 	if done.Batch != 0 {
 		p.Metrics.AlertTriageRuns.Inc()
 		p.Log.Info("alert batch queued", "batch", done.Batch, "task", done.Task, "causes", planned.Batch.Causes)

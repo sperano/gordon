@@ -236,3 +236,33 @@ func TestBatchTaskTitleNamesAtMostThreeAlerts(t *testing.T) {
 		t.Errorf("title %q", got)
 	}
 }
+
+// TestAQueuedCauseRefiredOrTriagedBeforeIsNotShortLived: a resolve
+// within the debounce drops a queued cause only while it is still
+// resolved and never triaged; a firing after the resolve, or a closed
+// triage task of the cause, keeps it queued.
+func TestAQueuedCauseRefiredOrTriagedBeforeIsNotShortLived(t *testing.T) {
+	base := store.AlertCause{Key: crash, FireCount: 2, QueuedAt: now.Add(-3 * time.Minute),
+		ResolvedPending: true, LastResolvedAt: now.Add(-2 * time.Minute), LastFiredAt: now.Add(-3 * time.Minute)}
+	refired := base
+	refired.LastFiredAt = now.Add(-time.Minute)
+	cases := map[string]struct {
+		cause  store.AlertCause
+		closed bool
+	}{
+		"fired after the resolve":  {refired, false},
+		"a closed triage task too": {base, true},
+	}
+	for name, c := range cases {
+		snap := snapshot(c.cause)
+		snap.Queued = []store.AlertCause{c.cause}
+		snap.Closed[crash] = c.closed
+		p := Plan(settings(), snap)
+		if len(p.Unqueue) != 0 || len(p.Queue) != 0 || p.Batch != nil {
+			t.Errorf("%s: plan %+v, want the cause kept queued", name, p)
+		}
+		if reason, ok := p.Skipped[crash]; ok {
+			t.Errorf("%s: skipped as %q, want not skipped", name, reason)
+		}
+	}
+}

@@ -10,8 +10,9 @@ import (
 // quote: the batch's cause keys.
 const AlertsDataKey = ".alerts"
 
-// alertsDatum matches the datum itself, not a longer one it prefixes.
-var alertsDatum = regexp.MustCompile(regexp.QuoteMeta(AlertsDataKey) + `($|[^\pL\pN_])`)
+// alertsDatum matches the datum itself, not a longer one it prefixes
+// (.alerts_count) nor a field path under it (.alerts.count).
+var alertsDatum = regexp.MustCompile(regexp.QuoteMeta(AlertsDataKey) + `($|[^\pL\pN_.-])`)
 
 // checkAlertTriage refuses a routing file with an alert_triage whose
 // dispatch configuration has no alert-triage Task template, or one whose

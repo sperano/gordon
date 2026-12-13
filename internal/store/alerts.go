@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -19,7 +21,11 @@ func recordAlerts(ctx context.Context, tx pgx.Tx, in *route.AlertIntake) error {
 	if in == nil {
 		return nil
 	}
-	for _, a := range in.Alerts {
+	// Each alert's statement locks its firing, then its cause: in cause
+	// key order, the order the alert pass locks causes in.
+	alerts := slices.Clone(in.Alerts)
+	slices.SortStableFunc(alerts, func(a, b route.IntakeAlert) int { return strings.Compare(a.Cause, b.Cause) })
+	for _, a := range alerts {
 		var err error
 		if a.Status == alert.Resolved {
 			_, err = tx.Exec(ctx, `WITH f AS (
@@ -123,7 +129,15 @@ type AlertPassed struct {
 	Batch, Task int64
 	Notices     []AlertNotice
 	Waiting     int
+	// Pruned counts the resolved firings dropped past their retention.
+	Pruned int64
 }
+
+// AlertFiringRetention is how long a resolved firing is kept: long past
+// any resend of it by Alertmanager, which would count it again once
+// dropped. A firing never resolved is kept, so its resends never count
+// twice.
+const AlertFiringRetention = 30 * 24 * time.Hour
 
 // alertLock serializes the alert passes of every worker.
 const alertLock = `SELECT pg_advisory_xact_lock(hashtext('gordon/alert-pass'))`
@@ -141,7 +155,15 @@ const alertDay = 24 * time.Hour
 func (s *Store) AlertPass(ctx context.Context, now time.Time, label, author string,
 	plan func(AlertSnapshot) AlertPlan) (AlertPassed, error) {
 	var out AlertPassed
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	// On its own, outside the pass's transaction: it locks firings, which
+	// an intake locks before their causes.
+	tag, err := s.pool.Exec(ctx, `DELETE FROM alert_firings WHERE resolved_at < $1`,
+		now.Add(-AlertFiringRetention))
+	if err != nil {
+		return out, err
+	}
+	pruned := tag.RowsAffected()
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, alertLock); err != nil {
 			return err
 		}
@@ -152,5 +174,6 @@ func (s *Store) AlertPass(ctx context.Context, now time.Time, label, author stri
 		out, err = applyAlertPlan(ctx, tx, now, author, plan(snap))
 		return err
 	})
+	out.Pruned = pruned
 	return out, err
 }

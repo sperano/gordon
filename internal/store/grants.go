@@ -157,9 +157,11 @@ var workerUpdates = map[string]string{
 // closed, or ready with the record older than the read's safety margin
 // (or cleared by its mark-ready), and the rate limit readings past their
 // retention, and the unfinished check runs a readiness read replaces or
-// that went unread too long; the rest is history.
+// that went unread too long, and the resolved alert firings past their
+// retention; the rest is history.
 var workerDeletes = []string{
 	"agent_sessions",
+	"alert_firings",
 	"github_rate_limit_readings",
 	"post_merge_steps",
 	"pull_request_drafts",

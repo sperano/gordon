@@ -67,6 +67,7 @@ func TestValidateAlertTriage(t *testing.T) {
 	if err := Defaults().ValidateAlertTriage(); err != nil {
 		t.Fatalf("no alert triage refused: %v", err)
 	}
+	tooLong := "alert_triage: debounce_seconds and cooldown_seconds must be at most 9223372036"
 	cases := map[string]struct {
 		edit func(*AlertTriage)
 		want string
@@ -79,6 +80,10 @@ func TestValidateAlertTriage(t *testing.T) {
 		"writing profile":   {func(a *AlertTriage) { a.Profile = ProfileDefault }, CodeReadOnlyViolation},
 		"negative debounce": {func(a *AlertTriage) { a.DebounceSeconds = -1 }, "must not be negative"},
 		"negative limit":    {func(a *AlertTriage) { a.MaxRunsPerDay = -1 }, "must not be negative"},
+		"negative cooldown": {func(a *AlertTriage) { a.CooldownSeconds = -1 }, "must not be negative"},
+		"negative causes":   {func(a *AlertTriage) { a.MaxCausesPerRun = -1 }, "must not be negative"},
+		"huge debounce":     {func(a *AlertTriage) { a.DebounceSeconds = MaxAlertSeconds + 1 }, tooLong},
+		"huge cooldown":     {func(a *AlertTriage) { a.CooldownSeconds = MaxAlertSeconds + 1 }, tooLong},
 	}
 	for name, c := range cases {
 		cfg := triageConfig()
@@ -86,6 +91,17 @@ func TestValidateAlertTriage(t *testing.T) {
 		if err := cfg.ValidateAlertTriage(); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: err %v, want %q", name, err, c.want)
 		}
+	}
+}
+
+func TestValidateAlertTriageTakesTheLongestDurations(t *testing.T) {
+	cfg := triageConfig()
+	cfg.AlertTriage.DebounceSeconds, cfg.AlertTriage.CooldownSeconds = MaxAlertSeconds, MaxAlertSeconds
+	if err := cfg.ValidateAlertTriage(); err != nil {
+		t.Fatalf("longest durations refused: %v", err)
+	}
+	if d := cfg.AlertTriage.Cooldown(); d <= 0 {
+		t.Errorf("cooldown %d wrapped", d)
 	}
 }
 

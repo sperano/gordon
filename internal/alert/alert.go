@@ -14,6 +14,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"time"
 )
 
@@ -72,11 +73,25 @@ var (
 	alertNamePattern   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
 	severityPattern    = regexp.MustCompile(`^[a-z]+$`)
 	fingerprintPattern = regexp.MustCompile(`^[0-9a-f]{16}$`)
-	// namePattern is a Kubernetes object name (a DNS-1123 subdomain).
-	namePattern = regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
+	// namePattern is a Kubernetes object name (a DNS-1123 subdomain):
+	// DNS-1123 labels joined by single dots.
+	namePattern = regexp.MustCompile(`^` + dnsLabel + `(\.` + dnsLabel + `)*$`)
 	// instancePattern is a host name or IPv4 address, with an optional
-	// port.
-	instancePattern = regexp.MustCompile(`^[A-Za-z0-9]([-A-Za-z0-9.]*[A-Za-z0-9])?(:[0-9]{1,5})?$`)
+	// port (checked against maxPort by isInstance).
+	instancePattern = regexp.MustCompile(`^` + hostLabel + `(\.` + hostLabel + `)*(:([0-9]{1,5}))?$`)
+)
+
+// dnsLabel and hostLabel are one label of a name: letters, digits and
+// inner dashes (a host name's in either case).
+const (
+	dnsLabel  = `[a-z0-9]([-a-z0-9]*[a-z0-9])?`
+	hostLabel = `[A-Za-z0-9]([-A-Za-z0-9]*[A-Za-z0-9])?`
+)
+
+// The range of an instance's port.
+const (
+	minPort = 1
+	maxPort = 65535
 )
 
 // keptLabels are the labels an alert keeps, each with its value check.
@@ -102,7 +117,19 @@ func KeptLabels() []string { return slices.Sorted(maps.Keys(keptLabels)) }
 func isName(v string) bool { return len(v) <= maxNameLength && namePattern.MatchString(v) }
 
 func isInstance(v string) bool {
-	return len(v) <= maxInstanceLength && instancePattern.MatchString(v)
+	if len(v) > maxInstanceLength {
+		return false
+	}
+	m := instancePattern.FindStringSubmatch(v)
+	if m == nil {
+		return false
+	}
+	port := m[len(m)-1]
+	if port == "" {
+		return true
+	}
+	n, err := strconv.Atoi(port)
+	return err == nil && n >= minPort && n <= maxPort
 }
 
 // Alert is one sanitized alert.

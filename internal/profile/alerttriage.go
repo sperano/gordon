@@ -2,6 +2,7 @@ package profile
 
 import (
 	"fmt"
+	"math"
 	"time"
 )
 
@@ -39,6 +40,10 @@ const (
 	DefaultAlertMaxRunsPerDay   = 12
 	DefaultAlertMaxCausesPerRun = 25
 )
+
+// MaxAlertSeconds bounds debounce_seconds and cooldown_seconds: the
+// most seconds a time.Duration holds, so neither wraps negative.
+const MaxAlertSeconds = int(math.MaxInt64 / int64(time.Second))
 
 // Debounce is DebounceSeconds, or its default.
 func (a AlertTriage) Debounce() time.Duration {
@@ -83,6 +88,9 @@ func (c Config) ValidateAlertTriage() error {
 	if a.DebounceSeconds < 0 || a.CooldownSeconds < 0 || a.MaxRunsPerDay < 0 || a.MaxCausesPerRun < 0 {
 		return fmt.Errorf("alert_triage: debounce_seconds, cooldown_seconds, max_runs_per_day and " +
 			"max_causes_per_run must not be negative")
+	}
+	if a.DebounceSeconds > MaxAlertSeconds || a.CooldownSeconds > MaxAlertSeconds {
+		return fmt.Errorf("alert_triage: debounce_seconds and cooldown_seconds must be at most %d", MaxAlertSeconds)
 	}
 	if a.Profile == "" {
 		return fmt.Errorf("alert_triage: profile is required")

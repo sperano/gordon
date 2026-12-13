@@ -80,28 +80,29 @@ func TestAlertmanagerResendIsADuplicateAndCountsNoAlerts(t *testing.T) {
 
 func TestAlertmanagerRefusals(t *testing.T) {
 	cases := map[string]struct {
-		req    func(t *testing.T) *http.Request
-		status int
-		reason string
+		req     func(t *testing.T) *http.Request
+		status  int
+		reason  string
+		dropped float64
 	}{
 		"no token": {func(t *testing.T) *http.Request {
 			r := signed(t, event.SourceAlertmanager, alertBody, nil)
 			r.Header.Del(auth.BearerHeader)
 			return r
-		}, http.StatusUnauthorized, "signature-missing"},
+		}, http.StatusUnauthorized, "signature-missing", 0},
 		"wrong token": {func(t *testing.T) *http.Request {
 			return signed(t, event.SourceAlertmanager, alertBody, map[string]string{auth.BearerHeader: "Bearer nope"})
-		}, http.StatusForbidden, "signature-invalid"},
+		}, http.StatusForbidden, "signature-invalid", 0},
 		"hmac instead of the token": {func(t *testing.T) *http.Request {
 			return signed(t, event.SourceAlertmanager, alertBody, map[string]string{
 				auth.DispatchHeader: "sha256=" + auth.Digest(testKey, []byte(alertBody)), auth.BearerHeader: ""})
-		}, http.StatusUnauthorized, "signature-missing"},
+		}, http.StatusUnauthorized, "signature-missing", 0},
 		"not a notification": {func(t *testing.T) *http.Request {
 			return signed(t, event.SourceAlertmanager, `{"version":"3","alerts":[]}`, nil)
-		}, http.StatusBadRequest, ReasonMalformed},
+		}, http.StatusBadRequest, ReasonMalformed, 0},
 		"no alert passes": {func(t *testing.T) *http.Request {
 			return signed(t, event.SourceAlertmanager, `{"version":"4","alerts":[{"status":"firing","labels":{"alertname":"a b"}}]}`, nil)
-		}, http.StatusAccepted, ReasonNoAlerts},
+		}, http.StatusAccepted, ReasonNoAlerts, 1},
 	}
 	for name, c := range cases {
 		h := alertHarness()
@@ -115,6 +116,9 @@ func TestAlertmanagerRefusals(t *testing.T) {
 		}
 		if got := h.intake("alertmanager", result, c.reason); got != 1 {
 			t.Errorf("%s: intake %s/%s = %v, want 1", name, result, c.reason, got)
+		}
+		if got := h.alertsReceived(metrics.AlertDropped); got != c.dropped {
+			t.Errorf("%s: dropped alerts %v, want %v", name, got, c.dropped)
 		}
 	}
 }
