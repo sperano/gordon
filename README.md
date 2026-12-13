@@ -613,6 +613,11 @@ labels, ntfy and auto-merge.
   request and a stream it opened checks it at each poll; failed
   authentications are counted per client and logged within a budget
   (`tokenlimit.go`).
+- `internal/webtiming`: The web mode's request timing, around both its
+  listeners: a duration histogram by route (`webapi.Route`), method and
+  status class, the event streams counted apart (ended and open), and a
+  `slow web request` log line from `GORDON_WEB_SLOW_REQUEST` on, naming
+  the GraphQL operation the API recorded (`SetOperation`).
 - `internal/apitoken`: The API tokens' format: `gordon_pat_` and 256 random
   bits in base64url, stored as their SHA-256 digest (no slow hash: the
   secret is not a person's), compared in constant time; lifetimes (90 days

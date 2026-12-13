@@ -120,6 +120,12 @@ type Metrics struct {
 	// kind (AskKinds); AsksStalled counts the stall notices recorded.
 	AskOldest   *prometheus.GaugeVec
 	AsksStalled prometheus.Counter
+	// WebRequests, WebStreams and WebStreamsOpen are the web mode's
+	// requests (webtiming.Timer): the short ones' durations, the event
+	// streams ended and open.
+	WebRequests    *prometheus.HistogramVec
+	WebStreams     *prometheus.CounterVec
+	WebStreamsOpen *prometheus.GaugeVec
 }
 
 // RunGone is the RunsEnded phase of a run whose Task was gone before
@@ -195,6 +201,7 @@ func New() *Metrics {
 		m.RunStreamsWaiting, m.RunStreamsWaitingAge,
 		m.SessionRequests, m.SessionsPruned, m.MessageRequests, m.RunsEnded, m.ReviewRunChecks, m.LongOpenChecks,
 		m.AskOldest, m.AsksStalled)
+	m.web()
 	return m
 }
 

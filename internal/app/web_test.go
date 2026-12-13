@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"reflect"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
 	"github.com/sperano/gordon/internal/intake"
+	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
@@ -92,8 +94,11 @@ func TestWebServesTheAppAndItsProbes(t *testing.T) {
 	if status, body := fetch(t, "http://"+addrs[ServerAdmin]+PathReadyz); status != http.StatusOK || body != "ready" {
 		t.Errorf("readyz = %d %q, want 200 ready", status, body)
 	}
-	if status, _ := fetch(t, "http://"+addrs[ServerAdmin]+PathMetrics); status != http.StatusOK {
-		t.Errorf("metrics = %d, want 200", status)
+	// The three entry pages above are the public listener's timed requests.
+	const timed = `gordon_web_request_duration_seconds_count{method="GET",route="app",status="2xx"} 3`
+	if status, body := fetch(t, "http://"+addrs[ServerAdmin]+PathMetrics); status != http.StatusOK ||
+		!strings.Contains(body, timed+"\n") {
+		t.Errorf("metrics = %d, want 200 with %s", status, timed)
 	}
 	if err := stop(); err != nil {
 		t.Fatalf("serveWeb returned %v after its context ended, want nil", err)
@@ -308,6 +313,11 @@ func TestWebServesTokensOnTheirOwnListener(t *testing.T) {
 	if status, _ := fetch(t, "http://"+addrs[ServerAPI]+"/"); status != http.StatusNotFound {
 		t.Errorf("GET / on the token listener = %d, want 404", status)
 	}
+	// That 404 is the only GET answered 4xx: the token listener is timed too.
+	const timed = `gordon_web_request_duration_seconds_count{method="GET",route="app",status="4xx"} 1`
+	if _, body := fetch(t, "http://"+addrs[ServerAdmin]+PathMetrics); !strings.Contains(body, timed+"\n") {
+		t.Errorf("metrics lack %s", timed)
+	}
 	if err := stop(); err != nil {
 		t.Fatalf("serveWeb returned %v", err)
 	}
@@ -452,5 +462,21 @@ func TestAPIConfigCarriesTheUsageReader(t *testing.T) {
 	}
 	if c := apiConfig(config.Web{}, false, nil); c.Usage != nil || c.TokensEnabled {
 		t.Fatalf("apiConfig without a usage directory = %#v, want no reader and no tokens", c)
+	}
+}
+
+func TestRequestTimerTakesTheConfiguredThreshold(t *testing.T) {
+	const slow = 250 * time.Millisecond
+	m := metrics.New()
+	log := slog.New(slog.DiscardHandler)
+	tm := requestTimer(config.Web{SlowRequest: slow}, m, log)
+	if tm.Slow != slow || tm.Log != log {
+		t.Fatalf("requestTimer = Slow %v, Log %p, want %v and %p", tm.Slow, tm.Log, slow, log)
+	}
+	if tm.Requests != m.WebRequests || tm.Streams != m.WebStreams || tm.StreamsOpen != m.WebStreamsOpen {
+		t.Fatal("requestTimer does not record into the web metrics")
+	}
+	if route, stream := tm.Classify(httptest.NewRequest(http.MethodPost, "/api/graphql", nil)); route != webapi.RouteGraphQL || stream {
+		t.Fatalf("Classify(POST /api/graphql) = %q, %v, want %q, not a stream", route, stream, webapi.RouteGraphQL)
 	}
 }
