@@ -33,7 +33,11 @@ const ReasonStartNotRecorded = "start not recorded"
 // failed), the row is put back to queued with ReasonStartNotRecorded in
 // a transaction of its own, once no Task of it runs: the started Task is
 // stopped first, and a row whose Task could not be stopped stays running
-// for Recover to adopt or fail.
+// for Recover to adopt or fail. A requeue that fails too leaves the row
+// running with no Task, holding its key and a slot, until the worker's
+// next start, whose Recover fails it with ReasonTaskLost: nothing retries
+// it before, as the scheduler keeps no state between calls and a store
+// sweep could not tell it from a row whose Task still runs.
 //
 // What follows Start runs under its own context, detached from ctx's
 // cancellation and bounded by s.cleanupTimeout: the store calls share one
@@ -104,9 +108,12 @@ func (s *Scheduler) cleanupContext(ctx context.Context) (context.Context, contex
 
 // recordStart stores the outcome of b's Start in a locked transaction
 // and returns the name of a Task to stop, when no row owns it. When the
-// transaction does not commit, nothing was recorded: a started Task is
-// returned to stop, and the error joins the outcome's error, if any, and
-// the commit's.
+// transaction reports a failed commit after recording the Task, the row
+// is read again (see recorded): a commit that landed all the same (the
+// connection lost after COMMIT) leaves the Task to its row, with no
+// error. Otherwise nothing was recorded: a started Task is returned to
+// stop, and the error joins the outcome's error, if any, and the
+// commit's.
 func (s *Scheduler) recordStart(ctx context.Context, b store.ImageBuild, task Task, startErr error) (string, error) {
 	var orphan string
 	var outcome error
@@ -114,13 +121,32 @@ func (s *Scheduler) recordStart(ctx context.Context, b store.ImageBuild, task Ta
 		orphan, outcome = s.recordStartIn(ctx, tx, b, task, startErr)
 		return nil
 	})
-	if err != nil {
-		if startErr == nil {
-			orphan = task.Name
-		}
-		return orphan, errors.Join(outcome, err)
+	if err == nil {
+		return orphan, outcome
 	}
-	return orphan, outcome
+	if startErr == nil && orphan == "" && outcome == nil && s.recorded(ctx, b, task) {
+		return "", nil
+	}
+	if startErr == nil {
+		orphan = task.Name
+	}
+	return orphan, errors.Join(outcome, err)
+}
+
+// recorded reports whether b's row names task, read in a transaction of
+// its own under a fresh cleanup budget (the record's may be spent). A
+// read that fails counts as not recorded, so the Task is stopped rather
+// than left running with no row.
+func (s *Scheduler) recorded(ctx context.Context, b store.ImageBuild, task Task) bool {
+	read, cancel := s.cleanupContext(ctx)
+	defer cancel()
+	var cur store.ImageBuild
+	err := s.store.Locked(read, func(tx Tx) error {
+		var err error
+		cur, err = tx.FindRequest(read, b.ID)
+		return err
+	})
+	return err == nil && cur.ID == b.ID && cur.Attempt == b.Attempt && cur.TaskName == task.Name
 }
 
 // recordStartIn is recordStart in the locked transaction tx.

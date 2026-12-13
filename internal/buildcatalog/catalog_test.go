@@ -116,7 +116,7 @@ func TestLoadLeavesOnPushNilWithoutIt(t *testing.T) {
 	}
 }
 
-func TestLoadAcceptsTheLongestWindowAndBranchNames(t *testing.T) {
+func TestLoadAcceptsTheLongestWindows(t *testing.T) {
 	c, err := Load(catalogueWith(t, func(e map[string]any) {
 		e["branches"] = []any{"main", "release/v1.2", "a.b/c-d_e"}
 		e["onPush"] = map[string]any{

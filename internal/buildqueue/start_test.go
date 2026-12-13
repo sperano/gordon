@@ -364,3 +364,80 @@ func TestAShutdownDuringAFailedStartRequeuesTheRow(t *testing.T) {
 		}
 	})
 }
+
+// commitLostStore is a Store whose next Locked, once armed, commits fn's
+// writes and then reports the commit failed, as a connection lost after
+// COMMIT; the Locked after it fails with next, when set.
+type commitLostStore struct {
+	buildqueue.Store
+	armed *bool
+	next  *error
+}
+
+func (s commitLostStore) Locked(ctx context.Context, fn func(buildqueue.Tx) error) error {
+	if *s.next != nil && !*s.armed {
+		err := *s.next
+		*s.next = nil
+		return err
+	}
+	if !*s.armed {
+		return s.Store.Locked(ctx, fn)
+	}
+	*s.armed = false
+	if err := s.Store.Locked(ctx, fn); err != nil {
+		return err
+	}
+	return errCommitFailed
+}
+
+func TestAStartWhoseCommitLandedDespiteAnErrorKeepsTheTask(t *testing.T) {
+	armed := false
+	var next error
+	h := newHarness(t, func(st buildqueue.Store) buildqueue.Store {
+		return commitLostStore{Store: st, armed: &armed, next: &next}
+	})
+	h.submit(t, manual("m1", "tool", "lab"))
+	h.runner.OnStart = func(store.ImageBuild) { armed = true }
+	if err := h.s.Tick(context.Background(), h.clock.Now()); err != nil {
+		t.Fatalf("Tick = %v, want nil", err)
+	}
+	if len(h.runner.Stopped) != 0 {
+		t.Fatalf("stopped %v, want none", h.runner.Stopped)
+	}
+	got := h.get(t, "m1")
+	if got.State != store.BuildRunning || got.TaskName != buildqueuetest.TaskName("m1", 1) {
+		t.Fatalf("m1 = %s %q, want running %q", got.State, got.TaskName, buildqueuetest.TaskName("m1", 1))
+	}
+}
+
+func TestAStartWhoseCommitCannotBeReadBackStopsTheTask(t *testing.T) {
+	armed := false
+	var next error
+	h := newHarness(t, func(st buildqueue.Store) buildqueue.Store {
+		return commitLostStore{Store: st, armed: &armed, next: &next}
+	})
+	h.submit(t, manual("m1", "tool", "lab"))
+	h.runner.OnStart = func(store.ImageBuild) { armed, next = true, errLookupFailed }
+	err := h.s.Tick(context.Background(), h.clock.Now())
+	if !errors.Is(err, errCommitFailed) || err.Error() != errCommitFailed.Error() {
+		t.Fatalf("Tick = %v, want only %v", err, errCommitFailed)
+	}
+	if want := []string{buildqueuetest.TaskName("m1", 1)}; !slices.Equal(h.runner.Stopped, want) {
+		t.Fatalf("stopped = %v, want %v", h.runner.Stopped, want)
+	}
+}
+
+func TestAShutdownDuringAStartWhoseRecordDoesNotCommitRequeuesTheRow(t *testing.T) {
+	armed := false
+	h := newHarness(t, func(st buildqueue.Store) buildqueue.Store { return commitFailStore{Store: st, armed: &armed} })
+	h.submit(t, manual("m1", "tool", "lab"))
+	ctx := shutdownDuringStart(h, func() { armed = true })
+	err := h.s.Tick(ctx, h.clock.Now())
+	if !errors.Is(err, errCommitFailed) || err.Error() != errCommitFailed.Error() {
+		t.Fatalf("Tick = %v, want only %v", err, errCommitFailed)
+	}
+	if want := []string{buildqueuetest.TaskName("m1", 1)}; !slices.Equal(h.runner.Stopped, want) {
+		t.Fatalf("stopped = %v, want %v", h.runner.Stopped, want)
+	}
+	wantState(t, h.get(t, "m1"), store.BuildQueued, buildqueue.ReasonStartNotRecorded)
+}
