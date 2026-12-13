@@ -1,33 +1,22 @@
 {
-  "description": "A task closed by hand with no live run has nothing to close: no label of Gordon's state is read or taken off; its row closes as done.",
+  "description": "A task closed with no live run has nothing to close: no label of Gordon's state is read or taken off; its row closes as done.",
   "delivery": {
     "source": "vikunja",
     "body": {
       "event_name": "task.updated",
-      "time": "2026-11-20T08:00:00Z",
       "data": {
         "task": {
           "id": 4130,
-          "project_id": 3,
-          "done": true,
-          "labels": [
-            {
-              "title": "in progress"
-            },
-            {
-              "title": "action-needed"
-            }
-          ],
-          "assignees": [
-            {
-              "username": "claude-opus"
-            }
-          ]
+          "project_id": 3
         },
-        "doer": {
-          "username": "eric"
+        "gordon": {
+          "requeue": "mark-done:vikunja/task/4130",
+          "depth": 0
         }
       }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
     }
   },
   "state": {
@@ -42,15 +31,14 @@
       "assignees": [
         "claude-opus"
       ],
-      "buckets": [
-        "Done"
-      ]
+      "buckets": [],
+      "gordon_only": true
     }
   },
   "ledger": {},
   "expect": {
     "outcome": "ignore",
-    "delivery_key": "vikunja/task.updated/4130/ddffee389bc121afd85448412086872e",
+    "delivery_key": "vikunja/task.updated/4130/05598f2d503c2628ccd8c76e0b99eb3d",
     "request_key": "vikunja/task/4130",
     "families": [
       {
@@ -81,9 +69,6 @@
         "title": "",
         "mode": "implement"
       }
-    },
-    "card": {
-      "task_id": 4130
     }
   }
 }

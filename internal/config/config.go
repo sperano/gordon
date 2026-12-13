@@ -132,15 +132,6 @@ func (r *reader) requiredSecretFile(name string) string {
 	return path
 }
 
-// optionalSecretFile is requiredSecretFile for a variable that may be
-// unset ("" disables the feature it backs).
-func (r *reader) optionalSecretFile(name string) string {
-	if r.str(name, "") == "" {
-		return ""
-	}
-	return r.requiredSecretFile(name)
-}
-
 // jsonFile decodes the file named by name's value into out, refusing
 // unknown fields; false when the variable is unset.
 func (r *reader) jsonFile(name string, out any) bool {

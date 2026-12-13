@@ -117,15 +117,3 @@ func (a vikunjaAttachment) toAttachment() Attachment {
 	}
 	return at
 }
-
-// AttachmentContent reads one attachment's bytes (GET
-// /tasks/{task}/attachments/{id}), capped at maxBytes (at most
-// MaxResponseBytes: a larger file is Invalid), with the Content-Type
-// Vikunja served it as.
-func (v Vikunja) AttachmentContent(ctx context.Context, task, id int64, maxBytes int) ([]byte, string, error) {
-	if task <= 0 || id <= 0 || maxBytes <= 0 {
-		return nil, "", &Error{Provider: ProviderVikunja, Class: Invalid,
-			Err: fmt.Errorf("task id %d, attachment id %d, budget %d", task, id, maxBytes)}
-	}
-	return v.Client.getRaw(ctx, fmt.Sprintf("/tasks/%d/attachments/%d", task, id), maxBytes)
-}

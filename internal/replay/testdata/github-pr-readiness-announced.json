@@ -100,20 +100,19 @@
           "assignees": [
             "claude-opus"
           ],
-          "buckets": [
-            "Review"
-          ]
+          "buckets": [],
+          "gordon_only": true
         },
         "task_comments": [
           {
             "id": 900001,
             "author": "gordon",
-            "body": "\u003cp\u003ePR CREATED: \u003ca href=\"https://github.com/sperano/lucarne/pull/7\"\u003esperano/lucarne#7\u003c/a\u003e. THE AGENT'S LOCAL CHECKS PASSED; GITHUB CHECKS AND AUTOMATED REVIEWS MAY STILL BE RUNNING. I'LL SPEAK UP AGAIN WHEN IT'S READY TO MERGE.\u003c/p\u003e\u003c!-- kelos:pr-open --\u003e"
+            "body": "<p>PR CREATED: <a href=\"https://github.com/sperano/lucarne/pull/7\">sperano/lucarne#7</a>. THE AGENT'S LOCAL CHECKS PASSED; GITHUB CHECKS AND AUTOMATED REVIEWS MAY STILL BE RUNNING. I'LL SPEAK UP AGAIN WHEN IT'S READY TO MERGE.</p><!-- kelos:pr-open -->"
           },
           {
             "id": 900002,
             "author": "gordon",
-            "body": "\u003cp\u003eREADY TO MERGE: \u003ca href=\"https://github.com/sperano/lucarne/pull/7\"\u003esperano/lucarne#7\u003c/a\u003e. HEAD \u003ccode\u003e01234567\u003c/code\u003e. CHECKS AND AUTOMATED REVIEW FOLLOW-UPS ARE FINISHED.\u003c/p\u003e\u003c!-- kelos:ready --\u003e"
+            "body": "<p>READY TO MERGE: <a href=\"https://github.com/sperano/lucarne/pull/7\">sperano/lucarne#7</a>. HEAD <code>01234567</code>. CHECKS AND AUTOMATED REVIEW FOLLOW-UPS ARE FINISHED.</p><!-- kelos:ready -->"
           }
         ],
         "ntfy_delivered": true,

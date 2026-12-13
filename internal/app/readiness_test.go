@@ -22,14 +22,13 @@ import (
 
 func TestReadinessKindsAreRouted(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults(), GitHubAPIURL: "https://api.example"}
-	cfg.Lifecycle.WriteTokenFile = "w"
 	cfg.Readiness = config.Readiness{NtfyURL: "https://ntfy.example", NtfyTopic: "t", NtfyToken: "n"}
 	app, err := githubapp.Load(appDir(t), cfg.GitHubAPIURL, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	out := map[action.Kind]worker.Executor{}
-	lifecycleExecutors(out, cfg, nil, nil, app, nil, nil)
+	lifecycleExecutors(out, cfg, nil, nil, app, nil)
 	if got := providers(t, out[action.Notify]); !slices.Equal(got, []string{upstream.ProviderVikunja}) {
 		t.Errorf("notify writes to %v", got)
 	}
@@ -38,20 +37,11 @@ func TestReadinessKindsAreRouted(t *testing.T) {
 	}
 	gh := out[action.MergePullRequest].(worker.ByProvider).Executors[upstream.ProviderGitHub].(*ghlife.Executor)
 	if _, ok := gh.Vikunja.(*lifecycle.Executor); !ok {
-		t.Errorf("a refused merge reports through %T, want the Vikunja writer", gh.Vikunja)
+		t.Errorf("a refused merge reports through %T, want the task lifecycle executor", gh.Vikunja)
 	}
 	vk := out[action.Notify].(worker.ByProvider).Executors[upstream.ProviderVikunja].(*lifecycle.Executor)
 	if vk.Ntfy == nil || vk.Ntfy.URL != "https://ntfy.example" || vk.Ntfy.Topic != "t" || vk.Ntfy.Token != "n" {
 		t.Errorf("ntfy %+v", vk.Ntfy)
-	}
-	// Without a Vikunja writer, a refused merge has nothing to report
-	// through: the field stays a nil interface, not a typed nil.
-	cfg.Lifecycle.WriteTokenFile = ""
-	out = map[action.Kind]worker.Executor{}
-	lifecycleExecutors(out, cfg, nil, nil, app, nil, nil)
-	gh = out[action.MergePullRequest].(worker.ByProvider).Executors[upstream.ProviderGitHub].(*ghlife.Executor)
-	if gh.Vikunja != nil {
-		t.Errorf("Vikunja %v without a writer", gh.Vikunja)
 	}
 	if n := ntfy(config.Worker{}); n != nil {
 		t.Errorf("ntfy %+v without a token", n)

@@ -11,7 +11,6 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/upstream"
 )
 
 const triageFP = "kelos-agents/TaskSpawner/pr-ready/Error"
@@ -26,7 +25,9 @@ func triageFixture(t *testing.T) (*fixture, *fakeCommands) {
 	t.Helper()
 	f := newFixture(t)
 	f.store.rows[2500] = gordonRow{20, triageRow}
-	f.vikunja.labels = map[int64][]string{2500: {"cluster-triage"}, ownTask: {"local"}}
+	f.store.labelled = map[string][]store.LabelledTask{"cluster-triage": {
+		{ID: 20, Project: "hollingsworth", Title: "pr-ready fails", Status: store.StatusDone,
+			Description: "<code>" + triageFP + "</code>"}}}
 	cmds := &fakeCommands{}
 	k := keyring(t)
 	token, err := k.MintIdentity(IdentityClusterTriage)
@@ -35,7 +36,7 @@ func triageFixture(t *testing.T) (*fixture, *fakeCommands) {
 	}
 	f.token = token
 	projects := func(name string) bool { return name == "gordon" || name == "hollingsworth" }
-	f.server = New(k, Reads{Store: f.store, Vikunja: f.vikunja, Commands: cmds, Projects: projects}, "abc123",
+	f.server = New(k, Reads{Store: f.store, Commands: cmds, Projects: projects}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	n := 0
@@ -184,10 +185,10 @@ func TestFileTriageTaskLongestDescription(t *testing.T) {
 
 func TestFileTriageTaskRefusals(t *testing.T) {
 	f, cmds := triageFixture(t)
-	f.store.rows[2600] = gordonRow{21, store.TaskRow{Project: "gordon", Title: "no Vikunja task"}}
+	f.store.rows[2600] = gordonRow{21, store.TaskRow{Project: "gordon", Title: "unlabelled"}}
 	for _, c := range []struct{ args, want, result string }{
 		{`{"project":"nowhere","title":"T","fingerprint":"a/B/c/D"}`, `project "nowhere" is not configured in Gordon`, ResultNotFound},
-		// 7 is a task, not a triage task; 99 does not exist; 21 has no Vikunja task.
+		// 7 is a task, not a triage task; 99 does not exist; 21 exists without the label.
 		{`{"project":"gordon","title":"T","fingerprint":"a/B/c/D","related_task_ids":[7]}`, "task 7 is no cluster triage task", ResultRefused},
 		{`{"project":"gordon","title":"T","fingerprint":"a/B/c/D","related_task_ids":[99]}`, "task 99 is no cluster triage task", ResultRefused},
 		{`{"project":"gordon","title":"T","fingerprint":"a/B/c/D","related_task_ids":[21]}`, "task 21 is no cluster triage task", ResultRefused},
@@ -241,15 +242,11 @@ func TestFileTriageTaskLimitAndFailures(t *testing.T) {
 		t.Errorf("inbox: %q", got)
 	}
 	cmds.err = nil
-	f.vikunja.err = &upstream.Error{Class: upstream.Unavailable}
-	if got := f.callError(ToolFileTriageTask, `{"project":"gordon","title":"T","fingerprint":"a/B/c/D","related_task_ids":[20]}`); got != "task unavailable, retry later" {
-		t.Errorf("Vikunja: %q", got)
+	f.store.labelErr = errors.New("db down")
+	if got := f.callError(ToolFileTriageTask, `{"project":"gordon","title":"T","fingerprint":"a/B/c/D","related_task_ids":[20]}`); got != "task labels unavailable, retry later" {
+		t.Errorf("labels: %q", got)
 	}
-	f.vikunja.err = &upstream.Error{Class: upstream.NotFound}
-	if got := f.callError(ToolFileTriageTask, `{"project":"gordon","title":"T","fingerprint":"a/B/c/D","related_task_ids":[20]}`); got != "task 20 is no cluster triage task" {
-		t.Errorf("deleted in Vikunja: %q", got)
-	}
-	f.vikunja.err = nil
+	f.store.labelErr = nil
 	f.store.idErr = map[int64]error{20: errors.New("db down")}
 	if got := f.callError(ToolFileTriageTask, `{"project":"gordon","title":"T","fingerprint":"a/B/c/D","related_task_ids":[20]}`); got != "task row unavailable, retry later" {
 		t.Errorf("row: %q", got)
@@ -262,7 +259,7 @@ func TestTriageToolsUnavailableWithoutInboxOrProjects(t *testing.T) {
 		"no projects": {Commands: &fakeCommands{}},
 	} {
 		f, _ := triageFixture(t)
-		reads.Store, reads.Vikunja = f.store, f.vikunja
+		reads.Store = f.store
 		f.server.reads = reads
 		for _, tool := range []string{ToolFileTriageTask, ToolFindTriageTasks} {
 			if got := f.callError(tool, `{"fingerprint":"a/B/c/D"}`); got != "triage tools unavailable here" {
@@ -272,23 +269,19 @@ func TestTriageToolsUnavailableWithoutInboxOrProjects(t *testing.T) {
 	}
 }
 
-// TestFindTriageTasks: the search keeps the labelled tasks holding the
-// fingerprint, oldest first, with the Gordon row's id and status when
-// the task sync mirrored it.
+// TestFindTriageTasks: the store's labelled tasks holding the whole
+// fingerprint are listed, oldest first, with their Gordon id, project and
+// status; a longer fingerprint holding it is left out.
 func TestFindTriageTasks(t *testing.T) {
 	f, _ := triageFixture(t)
 	fp := "<code>" + triageFP + "</code>"
-	f.vikunja.tasks = []event.Task{
-		{ID: 2700, Title: "new, not mirrored", Description: fp, Labels: []string{"cluster-triage"}},
-		{ID: 2500, Title: "pr-ready fails", Description: fp, Done: true, Labels: []string{"cluster-triage"}},
-		{ID: 2501, Title: "unlabelled", Description: fp},
-		{ID: 2502, Title: "other fingerprint", Description: "kelos-agents/TaskSpawner/pr-ready/OOMKilled",
-			Labels: []string{"cluster-triage"}},
-		{ID: 2503, Title: "longer reason", Description: "<code>" + triageFP + "Again</code>",
-			Labels: []string{"cluster-triage"}},
-		{ID: 2504, Title: "longer namespace", Description: "<code>old-" + triageFP + "</code>",
-			Labels: []string{"cluster-triage"}},
-	}
+	f.store.labelled = map[string][]store.LabelledTask{"cluster-triage": {
+		{ID: 20, Project: "hollingsworth", Title: "pr-ready fails", Status: store.StatusDone, Description: fp},
+		{ID: 22, Project: "gordon", Title: "other fingerprint", Description: "kelos-agents/TaskSpawner/pr-ready/OOMKilled"},
+		{ID: 23, Project: "gordon", Title: "longer reason", Description: "<code>" + triageFP + "Again</code>"},
+		{ID: 24, Project: "gordon", Title: "longer namespace", Description: "<code>old-" + triageFP + "</code>"},
+		{ID: 25, Project: "gordon", Title: "reopened", Status: store.StatusRunning, Description: fp},
+	}}
 	r := f.call(ToolFindTriageTasks, `{"fingerprint":"`+triageFP+`"}`)
 	var got TriageMatches
 	if r.IsError || json.Unmarshal(r.StructuredContent, &got) != nil {
@@ -296,51 +289,33 @@ func TestFindTriageTasks(t *testing.T) {
 	}
 	want := TriageMatches{Fingerprint: triageFP, Tasks: []TriageTask{
 		{TaskID: 20, Project: "hollingsworth", Title: "pr-ready fails", Done: true, Status: "done"},
-		{Title: "new, not mirrored"}}}
+		{TaskID: 25, Project: "gordon", Title: "reopened", Status: "running"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("matches %+v, want %+v", got, want)
-	}
-	if f.vikunja.searched != [2]string{triageFP, "done = false || done = true"} {
-		t.Errorf("searched %v", f.vikunja.searched)
 	}
 }
 
 func TestFindTriageTasksKeepsTheNewest(t *testing.T) {
 	f, _ := triageFixture(t)
+	var tasks []store.LabelledTask
 	for i := range MaxTriageMatches + 2 {
-		f.vikunja.tasks = append(f.vikunja.tasks, event.Task{ID: int64(3000 + i), Title: "t", Description: "a/B/c/D",
-			Labels: []string{"cluster-triage"}})
+		tasks = append(tasks, store.LabelledTask{ID: int64(3000 + i), Title: "t", Description: "a/B/c/D"})
 	}
+	f.store.labelled = map[string][]store.LabelledTask{"cluster-triage": tasks}
 	var got TriageMatches
 	if err := json.Unmarshal(f.call(ToolFindTriageTasks, `{"fingerprint":"a/B/c/D"}`).StructuredContent, &got); err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Tasks) != MaxTriageMatches {
-		t.Fatalf("%d matches, want %d", len(got.Tasks), MaxTriageMatches)
-	}
-	f.store.rows[3002] = gordonRow{40, store.TaskRow{VikunjaID: 3002, Title: "t"}}
-	if err := json.Unmarshal(f.call(ToolFindTriageTasks, `{"fingerprint":"a/B/c/D"}`).StructuredContent, &got); err != nil {
-		t.Fatal(err)
-	}
-	if got.Tasks[0].TaskID != 40 {
-		t.Fatalf("first match %+v, want task 3002 (Gordon 40): the two oldest dropped", got.Tasks[0])
+	if len(got.Tasks) != MaxTriageMatches || got.Tasks[0].TaskID != 3002 ||
+		got.Tasks[MaxTriageMatches-1].TaskID != int64(3000+MaxTriageMatches+1) {
+		t.Fatalf("matches %+v, want the newest %d: the two oldest dropped", got.Tasks, MaxTriageMatches)
 	}
 }
 
-func TestFindTriageTasksFailures(t *testing.T) {
+func TestFindTriageTasksRefusesABadFingerprint(t *testing.T) {
 	f, _ := triageFixture(t)
 	a := f.rpc("tools/call", `{"name":"find_triage_tasks","arguments":{"fingerprint":"no slash"}}`)
 	if a.Error == nil || a.Error.Code != codeInvalidParams || !strings.Contains(a.Error.Message, "fingerprint must be") {
 		t.Errorf("bad fingerprint: %+v", a.Error)
-	}
-	f.vikunja.err = &upstream.Error{Class: upstream.Unavailable}
-	if got := f.callError(ToolFindTriageTasks, `{"fingerprint":"a/B/c/D"}`); got != "task search unavailable, retry later" {
-		t.Errorf("Vikunja: %q", got)
-	}
-	f.vikunja.err = nil
-	f.vikunja.tasks = []event.Task{{ID: 2500, Description: "a/B/c/D", Labels: []string{"cluster-triage"}}}
-	f.store.err = errors.New("db down")
-	if got := f.callError(ToolFindTriageTasks, `{"fingerprint":"a/B/c/D"}`); got != "task row unavailable, retry later" {
-		t.Errorf("row: %q", got)
 	}
 }

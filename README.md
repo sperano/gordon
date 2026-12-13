@@ -2,9 +2,10 @@
 
 <img src="assets/gordon-8-bit.png" alt="Gordon Cole, 8-bit" width="160" align="right">
 
-Kelos tasks orchestrator: one Go application that verifies GitHub and
-Vikunja webhooks, decides deterministically whether and how to run, and
-submits ordinary Kelos Tasks. It is Hollingsworth's only dispatcher: it
+Kelos tasks orchestrator: one Go application that verifies GitHub
+webhooks, holds every task itself, decides deterministically whether and
+how to run, and submits ordinary Kelos Tasks. It no longer reads or
+writes Vikunja, whose tasks it imported (`gordon import-vikunja`). It is Hollingsworth's only dispatcher: it
 replaced the webhook glue and its project × model × mode TaskSpawner
 fan-out. Kelos stays the execution
 engine; Sillage keeps usage history and Lucarne run inspection.
@@ -15,12 +16,12 @@ webhook intake that stores each verified delivery before answering),
 periodic reconciliation), `gordon web` (the web app, embedded in the
 binary, and its API: the reads and the model-free commands) and `gordon migrate` (schema and role grants);
 `gordon import-vikunja` copies Vikunja's tasks, comments and attachments
-into Gordon before Vikunja is switched off, a dry run unless `--write`,
+into Gordon, the only part of it that still reads Vikunja, a dry run unless `--write`,
 and `--verify` proves the copy (DEPLOYMENT.md, "Vikunja import").
 Every dispatched run gets its Kelos Task, built from the trusted dispatch
 configuration, and the outbox submits it. The outbox also performs the
-Vikunja lifecycle's writes (start notices, drag-cancel, done cleanup,
-subtask chains, failure notices, the `gordon:<status>` label) with a write token, and the
+task lifecycle's writes on Gordon's own task rows (start notices, done
+cleanup, subtask chains, failure notices, labels, relations), and the
 GitHub lifecycle's (👀, follow-up drafts, round-cap and failure
 notices, skipped checks, superseded reviews, conflict runs, the pinned
 auto-merge) as the GitHub App; runs a subscription limit stopped are
@@ -45,8 +46,8 @@ labels, ntfy and auto-merge.
   resend of the same comment is the same request and a new `/gordon` comment
   is a new one.
 - `internal/auth`: Per-source signature checks in the legacy formats
-  (`X-Vikunja-Signature`, `X-Hub-Signature-256`, `X-Kelos-Signature-256`),
-  body caps and the 401/403/404/413 answers.
+  (`X-Hub-Signature-256`, `X-Kelos-Signature-256`), body caps and the
+  401/403/404/413 answers; a Vikunja webhook is an unknown source's (404).
 - `internal/run`: Run identities and deterministic Kelos Task names and
   branches. A name reads `<source>-<subject>-<action>-<detail>[-retry<n>]`,
   except review, whose reviewer code takes the action's place with no
@@ -105,26 +106,27 @@ labels, ntfy and auto-merge.
   write can be recovered before a retry.
 - `internal/route`: Decisions: `dispatch`, `act`, `ignore`, `reject`,
   `duplicate`, `stale`, `conflict` or `retry`, per family, from the
-  delivery, the fresh upstream state and the ledger; owner requests,
-  `/gordon` comments or, with `policy.implicit_requests`, any owner comment
-  on an agent-assigned task or agent pull request (one linked to a task by
+  delivery, the fresh state and the ledger (a task read from its row, a
+  pull request from GitHub); owner requests (a message sent through Gordon,
+  a `/gordon` pull request comment or, with `policy.implicit_requests`, any
+  owner comment on an agent pull request); Vikunja's own webhook events
+  (a task created, a comment) are not routed; an agent pull request is one
+  linked to a task by
   its `kelos/task-<Gordon id>` or `kelos/vikunja-<Vikunja id>` branch); a
   run on a pull request takes its variant, cores and memory limit from that
   linked task (its row's agent, else the project's default agent) and never
-  from the pull request's labels; the Vikunja lifecycle families (new-task
-  auto-assignment, the start a card moved into Doing sends (or a queued task
-  still waits to make), blocker waits and start notices, the drag-cancel a
-  card moved from Doing back to the backlog sends, the done cleanup that
-  closes a task marked done (its live runs cancelled), each decided from the
+  from the pull request's labels; the task lifecycle families, decided on
+  Gordon's own synthetic `task.updated` of a task it changed (the start a
+  queued task still waits to make, blocker waits and start notices, the
+  done cleanup that closes a task marked done (its live runs cancelled), each decided from the
   task row's status and never from a label of Gordon's state, which it
   neither reads nor writes (`in progress`, `action-needed`, `queued`),
   subtask chains (stepping while the parent's row is under way, each subtask
   started by a start command the chain queues, whose own decision posts the
   chain-started notice as it makes the subtask running; no card moved), the
-  notice on a card that entered Doing with no agent user, the notice on a
-  start waiting for its blockers) and the requeues of related tasks; the
+  notice on a start waiting for its blockers) and the requeues of related tasks; the
   task's status change (the row's `tasks.status`, Gordon's own: a started
-  run makes it running, a blocker wait queued, a drag-cancel backlog, a
+  run makes it running, a blocker wait queued, a
   start command running or, waiting for its blockers, queued, a cancel
   command backlog, a chain running, queued, waiting on you or, complete, in
   review, a post-merge step running or waiting on you, an agent PR opened
@@ -172,13 +174,11 @@ labels, ntfy and auto-merge.
   comment's notice, a create-subtask's own action, a set-flag's label, a
   set-fix-suggestions' own `set-fix-suggestions` action, which
   `internal/taskflag` writes to the task's row, a set-agent's own
-  `set-agent` action, which `internal/lifecycle` writes to the task's
-  Vikunja agent assignee (a Gordon-only task has none) and then its row, a
+  `set-agent` action, which `internal/lifecycle` writes to the task's row, a
   set-resources' own `set-resources` action, which `internal/taskflag`
   writes to the task's row's cores and memory choices (each a name the
   worker's dispatch file lists, checked by the router), a move's own
-  `move-task` action, which it writes to the Vikunja task's project (none
-  for a Gordon-only task) and then its row), and an ask is the `ask-session`
+  `move-task` action, which it writes to the task's row), and an ask is the `ask-session`
   action that posts the owner's message to the project's warm Kelos Session
   (`internal/asklane`), a fan-out one such action per ask Session of the
   project (`fan_out_sessions`); the sibling pull request overlap (a pair
@@ -341,8 +341,8 @@ labels, ntfy and auto-merge.
   cursor, a snapshot read again after a reset or a lost position, until the
   run ends or its Task is gone; streams past their retention deleted.
 - `internal/worker`: Inbox processor (fresh state, a task read by its task
-  key: a Gordon-only task from its row, labels and relations, any other from
-  Vikunja with its relations to Gordon-only tasks added (`KeyedTasks`),
+  key from its row, labels, relations and, for a task imported from
+  Vikunja, the creator its import snapshot names (`KeyedTasks`),
   route, build the Tasks, one fenced transaction with the transcript
   entries), outbox (recover an ambiguous write before retrying it, defer one
   the provider cannot take yet), limits, backoff, graceful loops and the
@@ -362,9 +362,8 @@ labels, ntfy and auto-merge.
   failure notices, a post-merge step's log on its task's transcript with its
   task's requeue, and the task's status: a task's own run that ended leaves
   its queued or running task waiting on you, a limit stop queues it).
-- `internal/upstream`: GET-only Vikunja (task with relations and label
-  creators, comments, task listings, labels, attachments and their bytes)
-  and GitHub (pull requests, their files, reviews and comments, listings)
+- `internal/upstream`: GET-only Vikunja (the import's: task listings,
+  comments, projects, attachments and their bytes) and GitHub (pull requests, their files, reviews and comments, listings)
   readers, bounded per provider.
 - `internal/githubapp`: The GitHub App's installation tokens (RS256 JWT),
   one per repository and kind of write or reads, cached until near expiry; a
@@ -406,8 +405,8 @@ labels, ntfy and auto-merge.
 - `internal/restart`: The limit restarts: Gordon's runs a subscription limit
   stopped, restarted as `<name>-retry<n>` once the limit reset, at most a
   configured number of times.
-- `internal/lifecycle`: The Vikunja writer and its outbox executors (labels,
-  buckets in every manual view, assignments, label sync, reactions, notices
+- `internal/lifecycle`: The task lifecycle's outbox executors, every write
+  on Gordon's own task rows (labels, assignments, label sync, notices
   recorded on the task's thread in Gordon, once per action key or intent,
   ntfy sends bookkept in `ntfy_sends`, push-trigger tasks created once per
   rule while one is undone and started by a start command queued once per
@@ -419,12 +418,11 @@ labels, ntfy and auto-merge.
   a push-trigger or Renovate task) created in Gordon alone, once per create
   key, with its typed fields on its row, its labels in `task_labels` and its
   relations in `task_relations` (then, for a task sent at once, its start or
-  ask command queued once), and every write on such a Gordon-only task made
-  to Gordon's tables instead of Vikunja, followed by the task's synthetic
-  `task.updated` (`gordon_only.go`), a merge-when-green's label as its
-  trusted creator made it, the `gordon:<status>` label a projection puts on
-  in place of any other status label, under a lock per task, created when
-  Gordon's user sees none, and skipped once the task row's status moved on),
+  ask command queued once), and every write on a task made to Gordon's
+  tables, followed by the task's synthetic `task.updated`
+  (`gordon_only.go`), a merge-when-green's label as its trusted creator made
+  it; the bucket moves, comment reactions and status label projections
+  queued before Vikunja's removal are applied with no write),
   the failure hook of the run observer (a failed PR run's notice, a
   succeeded follow-up's mark-ready, an ended review run's check completion),
   the reconciler's draft sweep (the mark-ready of a draft of Gordon's whose
@@ -513,21 +511,10 @@ labels, ntfy and auto-merge.
   each answer under the flag of the deployment's onboarding script that
   takes it. It reads no database and no GitHub: `internal/graph` serves it
   as `onboardProject`.
-- `internal/tasksync`: The task sync, on its interval
-  (`GORDON_VIKUNJA_RECONCILE_INTERVAL`): derives each open task's typed row
-  (mode, agent, flags, relations, and the origin a `cluster-triage` label
-  marks, which a later pass never clears) from its Vikunja labels and
-  assignees, never its status (a new row starts in the backlog, an existing
-  one keeps Gordon's) nor what Vikunja cannot say (a row keeps its effort,
-  and the mode ask a `create-task` stamped while Vikunja reads as do), fills
-  a row's cores and memory choices from its one `core_labels` or
-  `memory_labels` label only while the row has none (`Choices`, the worker's
-  dispatch file's), reads the open rows the listing lacks one by one (done,
-  deleted or moved; a bounded window that rotates each pass), and closes the
-  open rows of tasks done in Vikunja as done (as won't do when they carry
-  the `Won't Do` label) and of deleted or moved-out tasks as won't do. One
-  replica runs a pass at a time (an advisory lock held from the reads to the
-  writes).
+- `internal/vikunjaimport/derive`: The typed row (mode, agent, flags,
+  relations, and the origin a `cluster-triage` label marks) of a Vikunja
+  task the import copies, from its labels, creator and assignees, never its
+  status; it was the deleted task sync's derivation.
 - `internal/graph`: The web app's GraphQL schema (`schema.graphqls`,
   `tokens.graphqls`, `projects.graphqls`, `builds.graphqls`,
   `snooze.graphqls`, `priority.graphqls`, `resources.graphqls` (a task's

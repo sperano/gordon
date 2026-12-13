@@ -19,21 +19,7 @@ import (
 	"github.com/sperano/gordon/internal/transcript"
 )
 
-// countingComments answers with body (or err) and counts its reads.
-type countingComments struct {
-	body     string
-	err      error
-	reads    int
-	maxBytes int // the budget of the last read
-}
-
-func (c *countingComments) Comments(_ context.Context, _ int64, maxBytes int) (json.RawMessage, error) {
-	c.reads++
-	c.maxBytes = maxBytes
-	return json.RawMessage(c.body), c.err
-}
-
-func prepareWith(t *testing.T, cfg dispatch.Config, cr dispatch.CommentReader, s sample) route.Decision {
+func prepareWith(t *testing.T, cfg dispatch.Config, s sample) route.Decision {
 	t.Helper()
 	routing := profile.Defaults()
 	dec := route.Router{Config: routing}.DecideAuthenticated(s.delivery, s.state, ledger{})
@@ -41,7 +27,7 @@ func prepareWith(t *testing.T, cfg dispatch.Config, cr dispatch.CommentReader, s
 	if err != nil {
 		t.Fatal(err)
 	}
-	dispatch.Preparer{Builder: dispatch.Builder{Routing: routing, Config: cfg}, Comments: cr}.
+	dispatch.Preparer{Builder: dispatch.Builder{Routing: routing, Config: cfg}}.
 		Prepare(context.Background(), inboxID, ev, s.state, &dec)
 	return dec
 }
@@ -52,67 +38,50 @@ func withCommentsPrompt(cfg dispatch.Config) dispatch.Config {
 	f := cfg.Families[run.TaskImplement]
 	f.Prompt = "<vikunja-comments>\n{{.Context.comments}}\n</vikunja-comments>"
 	cfg.Families[run.TaskImplement] = f
-	cfg.Comments = true
 	return cfg
 }
 
-func TestCommentsQuotedOrLeftEmpty(t *testing.T) {
-	big := "[" + strings.Repeat(`{"id":1},`, 100) + `{"id":2}]`
-	cases := map[string]struct {
-		reader  *countingComments
-		max     int
-		comment string
-	}{
-		"fetched":      {&countingComments{body: "[]\n"}, 0, "<vikunja-comments>\n[]\n\n</vikunja-comments>"},
-		"fetch failed": {&countingComments{err: errors.New("vikunja down")}, 0, "<vikunja-comments>\n\n</vikunja-comments>"},
-		"over the cap": {&countingComments{body: big}, len(big) - 1, "<vikunja-comments>\n\n</vikunja-comments>"},
-		"at the cap":   {&countingComments{body: big}, len(big), "<vikunja-comments>\n" + big + "\n</vikunja-comments>"},
-		"comments off": {&countingComments{body: "[]"}, -1, "<vikunja-comments>\n\n</vikunja-comments>"},
+// TestCommentsSettingsIgnored: Gordon reads no comments any more, so the
+// removed comments settings leave Context.comments empty, whatever they say.
+func TestCommentsSettingsIgnored(t *testing.T) {
+	const empty = "<vikunja-comments>\n\n</vikunja-comments>"
+	cases := map[string]func(*dispatch.Config){
+		"defaults":     func(*dispatch.Config) {},
+		"comments on":  func(c *dispatch.Config) { c.Comments = true },
+		"comments off": func(c *dispatch.Config) { c.Comments = false },
+		"explicit cap": func(c *dispatch.Config) { c.Comments = true; c.CommentsMaxBytes = 10 },
+		"negative cap": func(c *dispatch.Config) { c.Comments = true; c.CommentsMaxBytes = -1 },
 	}
-	for name, tc := range cases {
+	for name, edit := range cases {
 		t.Run(name, func(t *testing.T) {
 			cfg := withCommentsPrompt(fixture(t))
-			switch {
-			case tc.max < 0:
-				cfg.Comments = false
-			case tc.max > 0:
-				cfg.CommentsMaxBytes = tc.max
-			}
-			dec := prepareWith(t, cfg, tc.reader, taskUpdated(vikunjaTask(gordonID), "claude-opus"))
-			prompt := dec.Families[0].Runs[0].Task.Spec.Prompt
-			if !strings.Contains(prompt, tc.comment) {
-				t.Fatalf("prompt lacks %q:\n%s", tc.comment, prompt)
-			}
-			want := 1
-			if tc.max < 0 {
-				want = 0
-			}
-			if tc.reader.reads != want {
-				t.Fatalf("%d comment reads, want %d", tc.reader.reads, want)
-			}
-			wantBudget := dispatch.DefaultCommentsMaxBytes
-			switch {
-			case tc.max < 0:
-				wantBudget = 0
-			case tc.max > 0:
-				wantBudget = tc.max
-			}
-			if tc.reader.maxBytes != wantBudget {
-				t.Fatalf("read with a budget of %d bytes, want %d", tc.reader.maxBytes, wantBudget)
+			edit(&cfg)
+			dec := prepareWith(t, cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"))
+			if got := dec.Families[0].Runs[0].Task.Spec.Prompt; got != empty {
+				t.Fatalf("prompt %q, want %q", got, empty)
 			}
 		})
 	}
 }
 
-func TestNoCommentOrTranscriptReadForGitHubRuns(t *testing.T) {
-	cr := &countingComments{body: "[]"}
+// TestGordonOnlyIsAlwaysTrue: every task is Gordon's alone, an imported
+// one included, so the template's gordon_only is true for a task whose
+// key is a Vikunja id.
+func TestGordonOnlyIsAlwaysTrue(t *testing.T) {
+	cfg := fixture(t)
+	f := cfg.Families[run.TaskImplement]
+	f.Prompt = "gordon_only={{.gordon_only}} task={{.task}}"
+	cfg.Families[run.TaskImplement] = f
+	dec := prepareWith(t, cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"))
+	want := "gordon_only=true task=" + strconv.FormatInt(taskID, 10)
+	if got := dec.Families[0].Runs[0].Task.Spec.Prompt; got != want {
+		t.Fatalf("prompt %q, want %q", got, want)
+	}
+}
+
+func TestNoTranscriptReadForGitHubRuns(t *testing.T) {
 	tr := &fakeTranscripts{t: sampleTranscript()}
 	dec := prepareTranscript(t, fixture(t), tr, prOpened())
-	// Comments on: a GitHub run would read them if the gating were wrong.
-	dec2 := prepareWith(t, withCommentsPrompt(fixture(t)), cr, prOpened())
-	if cr.reads != 0 || dec2.Families[0].Runs[0].Task == nil {
-		t.Fatalf("%d comment reads for a review, Task %v", cr.reads, dec2.Families[0].Runs[0].Task)
-	}
 	if len(tr.reads) != 0 || dec.Families[0].Runs[0].Task == nil {
 		t.Fatalf("%d transcript reads for a review, Task %v", len(tr.reads), dec.Families[0].Runs[0].Task)
 	}
@@ -151,7 +120,7 @@ const sampleRendered = `[2026-12-01 09:00 UTC] eric created the task "Ship the t
 // quotes its task's transcript, read once, without the entry the
 // delivery itself may have recorded on an earlier attempt.
 func TestTranscriptReadLeavesOutTheDecidedDelivery(t *testing.T) {
-	s := commentCreated(vikunjaTask(gordonID, "pr open"))
+	s := messageSent(vikunjaTask(gordonID, "pr open"))
 	ev, err := event.Parse(s.delivery)
 	if err != nil {
 		t.Fatal(err)
@@ -234,11 +203,11 @@ func withReviewPod(edit func(*dispatch.Pod), reason string) unbuildable {
 
 // TestUnbuildableTaskRejectsTheFamily: a Task the configuration cannot
 // build (or admission would refuse) is an explicit reject naming why,
-// with no run and no write left, the 👀 included.
+// with no run and no write left.
 func TestUnbuildableTaskRejectsTheFamily(t *testing.T) {
 	cases := map[string]unbuildable{
 		"no template": {func(c *dispatch.Config) { delete(c.Families, run.TaskFollowUp) },
-			commentCreated(vikunjaTask(gordonID, "pr open")), "task-spec-no-task-template"},
+			messageSent(vikunjaTask(gordonID, "pr open")), "task-spec-no-task-template"},
 		"missing variable": {func(c *dispatch.Config) {
 			f := c.Families[run.TaskImplement]
 			f.Prompt = "Task {{.task}} for {{.nobody}}"
@@ -318,7 +287,7 @@ func TestUnbuildableTaskRejectsTheFamily(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cfg := fixture(t)
 			tc.edit(&cfg)
-			dec := prepareWith(t, cfg, fakeComments("[]"), tc.sample)
+			dec := prepareWith(t, cfg, tc.sample)
 			fd := dec.Families[0]
 			if fd.Outcome != route.Reject || fd.Reason != tc.reason || len(fd.Runs) != 0 || len(fd.Actions) != 0 ||
 				dec.Outcome != route.Reject {
@@ -407,7 +376,7 @@ func TestReplayFixturesBuild(t *testing.T) {
 				return // refused before routing: nothing to build
 			}
 			r := f.Router()
-			dispatch.Preparer{Builder: dispatch.Builder{Routing: r.Config, Config: cfg}, Comments: fakeComments("[]")}.
+			dispatch.Preparer{Builder: dispatch.Builder{Routing: r.Config, Config: cfg}}.
 				Prepare(context.Background(), inboxID, ev, f.State, &dec)
 			got, _ := json.Marshal(dec)
 			want, _ := json.Marshal(f.Expect)

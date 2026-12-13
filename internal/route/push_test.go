@@ -170,7 +170,7 @@ func TestPushCatchUp(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			task := doneTask(r, "agentshared")
-			d := r.Decide(taskUpdated(t, *task), route.State{Task: task, PushHead: tc.head}, replay.Ledger{})
+			d := r.DecideAuthenticated(taskUpdated(t, *task), route.State{Task: task, PushHead: tc.head}, replay.Ledger{})
 			fd, ok := catchUp(d)
 			if !ok {
 				t.Fatalf("no catch-up in %+v", d)
@@ -208,7 +208,7 @@ func TestPushCatchUpTrustsOnlyGordonsTasks(t *testing.T) {
 	for name, edit := range edits {
 		task := doneTask(r, "agentshared")
 		edit(task)
-		d := r.Decide(taskUpdated(t, *task), route.State{Task: task, PushHead: head}, replay.Ledger{})
+		d := r.DecideAuthenticated(taskUpdated(t, *task), route.State{Task: task, PushHead: head}, replay.Ledger{})
 		if fd, ok := catchUp(d); ok {
 			t.Errorf("%s: catch-up %+v", name, fd)
 		}
@@ -225,7 +225,7 @@ func TestPushCatchUpNeedsAServiceUser(t *testing.T) {
 		t.Fatalf("creator %q, want none", task.CreatedBy)
 	}
 	head := &route.PushHead{SHA: pushSHA, Files: []string{"a"}}
-	d := r.Decide(taskUpdated(t, *task), route.State{Task: task, PushHead: head}, replay.Ledger{})
+	d := r.DecideAuthenticated(taskUpdated(t, *task), route.State{Task: task, PushHead: head}, replay.Ledger{})
 	if fd, ok := catchUp(d); ok {
 		t.Fatalf("catch-up %+v", fd)
 	}

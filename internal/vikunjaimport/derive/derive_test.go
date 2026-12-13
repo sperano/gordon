@@ -1,4 +1,4 @@
-package tasksync
+package derive
 
 import (
 	"reflect"

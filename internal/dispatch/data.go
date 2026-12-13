@@ -16,8 +16,7 @@ import (
 
 // Input is everything one run's Task is built from: the run as routed
 // (identity and resolved profile), the delivery and the fresh state the
-// router decided on, the inbox row that recorded it, and the task's
-// comments ("" when not fetched or the fetch failed) and, for a Vikunja
+// router decided on, the inbox row that recorded it, and, for a task's
 // family, the end of its transcript as transcript.Prompt renders it and
 // its row's title and description (nil: the fresh task's stand in).
 type Input struct {
@@ -25,7 +24,6 @@ type Input struct {
 	Event      event.Event
 	State      route.State
 	InboxID    int64
-	Comments   string
 	Transcript string
 	Brief      *store.TaskBrief
 }
@@ -42,15 +40,16 @@ type Input struct {
 //     not the run clones it: run.Identity.TaskBranch; "" for a run on a
 //     pull request, whose Branch is its head for a follow-up or a
 //     conflict run and "" for a review run);
-//   - Vikunja families: task (the task key: the Vikunja id, or the Gordon
-//     id of a task only Gordon holds), gordon_only (true for such a task:
-//     Vikunja has no task of its id, so nothing may read Vikunja with
-//     task), comment, Title (the task row's title), Body
+//   - Vikunja families: task (the task key: the Vikunja id of a task
+//     imported from Vikunja, or the Gordon id of a task Gordon created),
+//     gordon_only (always true: every task is Gordon's alone, so nothing
+//     may read Vikunja with task), comment, Title (the task row's title), Body
 //     (the description for implement and discuss, the request comment
 //     for follow-ups), description (the task row's), description_format
 //     ("HTML", Vikunja's, or "Markdown", edited in Gordon: the fresh
 //     Vikunja task's title and HTML description stand in while the row
-//     has no description or could not be read), author, Context.comments, Branch,
+//     has no description or could not be read), author, Context.comments
+//     (always "": Vikunja's comments are no longer read), Branch,
 //     transcript (the end of the task's transcript before this event,
 //     oldest first: transcript.Prompt), message ("" but for the
 //     follow-up of a Gordon-owned message, a do command: then the
@@ -201,7 +200,7 @@ func vikunjaData(d Data, in Input, owner string) {
 	if b := in.Brief; b != nil {
 		title, description, format = b.Title, b.Description.Text, b.Description.Format
 	}
-	d["task"], d["gordon_only"] = strconv.FormatInt(id.TaskID, 10), task.GordonOnly
+	d["task"], d["gordon_only"] = strconv.FormatInt(id.TaskID, 10), true
 	d["Title"], d["description"], d["Body"] = title, description, description
 	d["description_format"] = formatNames[format]
 	d["comment"], d["author"], d["message"] = "", "", ""
@@ -214,7 +213,7 @@ func vikunjaData(d Data, in Input, owner string) {
 		d["message"] = strconv.FormatInt(id.MessageID, 10)
 		d["author"], d["Body"] = owner, c.Text
 	}
-	d["Context"] = map[string]any{"comments": in.Comments}
+	d["Context"] = map[string]any{"comments": ""}
 	d["transcript"] = in.Transcript
 }
 

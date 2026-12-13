@@ -1,7 +1,6 @@
 package store_test
 
 import (
-	"context"
 	"errors"
 	"reflect"
 	"testing"
@@ -294,38 +293,6 @@ func TestSyncTasksRemovesRelationsThroughTheOtherTask(t *testing.T) {
 	want := []store.TaskRelation{{Task: 4, Kind: store.RelationBlockedBy, Other: 5}}
 	if got := relations(t, dbURL); !reflect.DeepEqual(got, want) {
 		t.Fatalf("relations %+v, want %+v", got, want)
-	}
-}
-
-// TestWithTaskSyncPass: fn runs under the lock; while another session
-// holds it, fn does not run and the pass reports false; fn's error is
-// returned.
-func TestWithTaskSyncPass(t *testing.T) {
-	s, dbURL := storetest.Open(t)
-	boom := errors.New("boom")
-	ran, err := s.WithTaskSyncPass(ctx, func(context.Context) error { return boom })
-	if !ran || !errors.Is(err, boom) {
-		t.Fatalf("WithTaskSyncPass = %v, %v; want ran with fn's error", ran, err)
-	}
-	holder, err := pgx.Connect(ctx, dbURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer holder.Close(ctx)
-	if _, err := holder.Exec(ctx, "SELECT pg_advisory_lock($1)", store.TaskPassLockKey); err != nil {
-		t.Fatal(err)
-	}
-	called := false
-	ran, err = s.WithTaskSyncPass(ctx, func(context.Context) error { called = true; return nil })
-	if ran || err != nil || called {
-		t.Fatalf("WithTaskSyncPass while held = %v, %v (fn called %v); want skipped", ran, err, called)
-	}
-	if _, err := holder.Exec(ctx, "SELECT pg_advisory_unlock($1)", store.TaskPassLockKey); err != nil {
-		t.Fatal(err)
-	}
-	ran, err = s.WithTaskSyncPass(ctx, func(context.Context) error { called = true; return nil })
-	if !ran || err != nil || !called {
-		t.Fatalf("WithTaskSyncPass after release = %v, %v (fn called %v); want ran", ran, err, called)
 	}
 }
 

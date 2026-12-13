@@ -50,8 +50,7 @@ func (r Router) updateStatus(proj profile.Project, t event.Task, families []Fami
 // familyStatus is the status change a family of a task.updated decision
 // makes, nil for none: a started run makes the task running (any
 // status: a task Gordon starts is open again), a blocker wait queued, a
-// drag-cancel back to the backlog (with no run to stop, only a start
-// still waiting: queued), a chain as chainStatus says, and the
+// chain as chainStatus says, and the
 // post-merge steps running
 // while a step runs, waiting on you for the owner's go or after a
 // failure, and done once every step succeeded.
@@ -61,14 +60,10 @@ func familyStatus(task int64, fd FamilyDecision, chainStarted bool) *StatusChang
 		return stepsStatus(task, fd)
 	case fd.Outcome == Dispatch:
 		return change(task, StatusRunning)
-	case fd.Family == run.VikunjaDragCancel && fd.Reason == ReasonNoLiveAgent:
-		return change(task, StatusBacklog, StatusQueued)
 	case fd.Outcome != Act:
 		return nil
 	case fd.Family == run.VikunjaBlockerWait:
 		return change(task, StatusQueued, OpenStatuses...)
-	case fd.Family == run.VikunjaDragCancel:
-		return change(task, StatusBacklog, OpenStatuses...)
 	case fd.Family == run.VikunjaChain:
 		return chainStatus(task, fd, chainStarted)
 	}

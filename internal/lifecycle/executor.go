@@ -16,12 +16,6 @@ import (
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// reactionEmoji maps the router's reaction names to the emoji Vikunja
-// stores (webhook_enricher.FOLLOWUP_REACTION, a discuss follow-up's 💬).
-// The router no longer queues the ⏳ of a held request; its name stays
-// for the reactions queued before.
-var reactionEmoji = map[string]string{"eyes": "👀", "hourglass": "⏳", "speech_balloon": "💬"}
-
 // Runs reads the runs a notice names.
 type Runs interface {
 	RunInfo(ctx context.Context, name string) (store.RunInfo, error)
@@ -34,7 +28,7 @@ type Locker interface {
 }
 
 // noticeLockTimeout bounds the check and the write held under a target
-// lock, so a slow Vikunja or store cannot keep the lock's session held
+// lock, so a slow store cannot keep the lock's session held
 // for longer. A write cut short is ambiguous and
 // recovered by its check.
 const noticeLockTimeout = time.Minute
@@ -47,16 +41,13 @@ type TaskMessages func(ctx context.Context, name string) (string, error)
 // gone or tells none); an error is a read that failed and is retried.
 type TaskLimits func(ctx context.Context, name string) (string, error)
 
-// Executor performs the Vikunja actions (the outbox's Executor).
+// Executor performs the task lifecycle's actions (the outbox's Executor).
 type Executor struct {
-	W      *Writer
 	Policy profile.Policy
-	// Agents are the agent variants' Vikunja users.
+	// Agents are the agent variants' users.
 	Agents []string
-	// AutoAssignUsers caches each opted-in project's configured user's id.
-	AutoAssignUsers map[int64]int64
-	Runs            Runs
-	Lock            Locker
+	Runs   Runs
+	Lock   Locker
 	// Notices reads the records of the notices posted on Vikunja before
 	// Thread kept them.
 	Notices NoticeLog
@@ -65,7 +56,7 @@ type Executor struct {
 	Thread Thread
 	// Sends keeps the ntfy sends' bookkeeping.
 	Sends NtfySends
-	// Tasks reads the task row whose status a projection writes.
+	// Tasks reads the task row whose status a notice checks.
 	Tasks TaskRows
 	Links Links
 	// VerboseStart posts the full start notice (opener, model, effort,
@@ -113,10 +104,8 @@ type Executor struct {
 	// TaskMoves writes the project of a move-task's task row (nil: a
 	// move-task fails).
 	TaskMoves TaskMoves
-	// Gordon reads and writes the Gordon-only tasks: every task Gordon
-	// creates is one, and every write on one goes there instead of
-	// Vikunja (nil: tasks are read from Vikunja alone, and a create
-	// fails). Projects are the configured projects, whose Vikunja ids a
+	// Gordon reads and writes every task, in Gordon's tables (nil:
+	// every task read and write fails). Projects are the configured projects, whose Vikunja ids a
 	// Gordon-only task's read shows.
 	Gordon   GordonOnlyTasks
 	Projects []ProjectRef
@@ -134,8 +123,9 @@ type Starts interface {
 	Queued(ctx context.Context, key string) (bool, error)
 }
 
-// ErrNotVikunja is an action this executor does not write.
-var ErrNotVikunja = errors.New("not a Vikunja action")
+// ErrNotVikunja is an action this executor does not write: its target
+// names no task (vikunja/task/<task key>, the targets' legacy form).
+var ErrNotVikunja = errors.New("not a task action")
 
 // target parses vikunja/task/<id> or vikunja/comment/<id>.
 func target(a action.Action) (kind string, id int64, err error) {
@@ -165,22 +155,28 @@ type handler struct {
 	write   func(ctx context.Context, a action.Action) error
 }
 
+// retired is the handler of a kind that wrote Vikunja's card alone (a
+// bucket move, a reaction on a comment, a status label projected on the
+// card): with Vikunja gone, an action of it queued before is applied.
+var retired = handler{
+	applied: func(context.Context, action.Action) (bool, error) { return true, nil },
+	write:   func(context.Context, action.Action) error { return nil },
+}
+
 func (e *Executor) handler(k action.Kind) (handler, bool) {
 	switch k {
 	case action.AddLabel:
 		return handler{e.labelApplied, e.addLabel}, true
 	case action.RemoveLabel:
 		return handler{e.unlabelApplied, e.removeLabel}, true
-	case action.MoveBucket:
-		return handler{e.moveApplied, e.move}, true
+	case action.MoveBucket, action.React, action.ProjectStatus:
+		return retired, true
 	case action.Assign:
 		return handler{e.assignApplied, e.assign}, true
 	case action.AssignIfUnassigned:
 		return handler{e.assignIfUnassignedApplied, e.assignIfUnassigned}, true
 	case action.SyncLabel:
 		return handler{e.syncApplied, e.sync}, true
-	case action.React:
-		return handler{e.reactApplied, e.react}, true
 	case action.MarkDone:
 		return handler{e.doneApplied, e.markDone}, true
 	case action.PostNotice:
@@ -193,8 +189,6 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 		return handler{e.majorTaskApplied, e.createMajorTask}, true // checks again under the target lock
 	case action.SetRelation:
 		return handler{e.relationApplied, e.setRelation}, true
-	case action.ProjectStatus:
-		return handler{e.projectApplied, e.project}, true
 	case action.CreateSubtask:
 		return handler{e.subtaskApplied, e.createSubtask}, true // checks again under the target lock
 	case action.CreateTask:
@@ -211,7 +205,7 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	h, ok := e.handler(a.Kind)
 	if !ok {
-		return worker.Permanent(fmt.Errorf("no Vikunja writer for %s", a.Kind))
+		return worker.Permanent(fmt.Errorf("no task writer for %s", a.Kind))
 	}
 	return e.once(ctx, h, a)
 }
@@ -261,6 +255,9 @@ func (e *Executor) labelApplied(ctx context.Context, a action.Action) (bool, err
 	}
 	has := hasLabel(t, a.Value)
 	if a.Detail == route.DetailTrusted {
+		if err := e.trustedCreator(a.Value); err != nil {
+			return false, err
+		}
 		has = hasLabelBy(t, a.Value, e.Policy.AutoMergeLabelCreator)
 	}
 	if !has {
@@ -279,32 +276,8 @@ func (e *Executor) held(ctx context.Context, name string) (bool, error) {
 	return err == nil && r.State == store.RunSubmitting, err
 }
 
-// labelID is the id of the label titled title.
-func (e *Executor) labelID(ctx context.Context, title string) (int64, error) {
-	label, ok, err := e.W.LabelID(ctx, title)
-	switch {
-	case err != nil:
-		return 0, err
-	case !ok:
-		return 0, worker.Permanent(fmt.Errorf("no label titled %q visible to Gordon", title))
-	}
-	return label, nil
-}
-
 func (e *Executor) addLabel(ctx context.Context, a action.Action) error {
-	id, _ := taskTarget(a)
-	if only, err := e.gordonOnly(ctx, id); err != nil || only {
-		return e.putGordonLabel(ctx, a, id, only, err)
-	}
-	find := e.labelID
-	if a.Detail == route.DetailTrusted {
-		find = e.trustedLabelID
-	}
-	label, err := find(ctx, a.Value)
-	if err != nil {
-		return err
-	}
-	return e.W.AddLabel(ctx, id, label)
+	return e.putActionLabel(ctx, a)
 }
 
 func (e *Executor) unlabelApplied(ctx context.Context, a action.Action) (bool, error) {
@@ -322,25 +295,9 @@ func (e *Executor) unlabelApplied(ctx context.Context, a action.Action) (bool, e
 	return e.autoMergeSynced(ctx, id, a.Value)
 }
 
-// removeLabel removes every label of that title, by the ids on the task
-// (Gordon may not see a label by title it did not create).
+// removeLabel takes the label of that title off the task.
 func (e *Executor) removeLabel(ctx context.Context, a action.Action) error {
-	id, _ := taskTarget(a)
-	if only, err := e.gordonOnly(ctx, id); err != nil || only {
-		return e.putGordonLabel(ctx, a, id, only, err)
-	}
-	t, err := e.task(ctx, id)
-	if err != nil {
-		return err
-	}
-	for _, l := range t.Labels {
-		if l.Title == a.Value {
-			if err := e.W.RemoveLabel(ctx, id, l.ID); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	return e.putActionLabel(ctx, a)
 }
 
 func (e *Executor) doneApplied(ctx context.Context, a action.Action) (bool, error) {
@@ -354,25 +311,29 @@ func (e *Executor) doneApplied(ctx context.Context, a action.Action) (bool, erro
 
 func (e *Executor) markDone(ctx context.Context, a action.Action) error {
 	id, _ := taskTarget(a)
-	if only, err := e.gordonOnly(ctx, id); err != nil || only {
-		if err != nil {
-			return err
-		}
-		return e.Gordon.CloseGordonTask(ctx, id)
-	}
-	return e.W.MarkDone(ctx, id)
+	return e.Gordon.CloseGordonTask(ctx, id)
 }
 
-// putGordonLabel puts an add-label's label on the Gordon-only task id, or
-// takes a remove-label's off: as its trusted creator made it for a
-// trusted add (route.DetailTrusted). err is the Gordon-only check's.
-func (e *Executor) putGordonLabel(ctx context.Context, a action.Action, id int64, only bool, err error) error {
-	if err != nil || !only {
-		return err
-	}
+// putActionLabel puts an add-label's label on its task, or takes a
+// remove-label's off: as its trusted creator made it for a trusted add
+// (route.DetailTrusted).
+func (e *Executor) putActionLabel(ctx context.Context, a action.Action) error {
+	id, _ := taskTarget(a)
 	creator := ""
 	if a.Detail == route.DetailTrusted {
+		if err := e.trustedCreator(a.Value); err != nil {
+			return err
+		}
 		creator = e.Policy.AutoMergeLabelCreator
 	}
 	return e.putLabel(ctx, id, a.Value, creator, a.Kind == action.AddLabel)
+}
+
+// trustedCreator fails a trusted label write for good when no trusted
+// creator is configured: the label could never count as trusted.
+func (e *Executor) trustedCreator(title string) error {
+	if e.Policy.AutoMergeLabelCreator == "" {
+		return worker.Permanent(fmt.Errorf("no trusted creator configured for label %q", title))
+	}
+	return nil
 }

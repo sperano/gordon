@@ -15,17 +15,28 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// firstGordonID is the Gordon id of the fake's first Gordon-only task:
-// above the fake Vikunja's ids, as Gordon-only ids are above Vikunja's
-// (the migration's floor).
-const firstGordonID = 5000
+// firstGordonID is the Gordon id, and task key, of the fake's first
+// task Gordon creates; firstImportedID the Gordon id of its first task
+// imported from Vikunja whose test names none (Task.Index), below them as
+// the import ran before Gordon created its own.
+const (
+	firstGordonID   = 5000
+	firstImportedID = 1000
+)
 
-// gordonTask is a Gordon-only task of the fake.
+// gordonTask is a task of the fake.
 type gordonTask struct {
 	createKey string
 	row       store.TaskRow
 	desc      string
 	labels    []store.TaskLabel
+}
+
+// imported is what the fake knows of a task imported from Vikunja: its
+// Gordon id (its task key is its Vikunja id) and its Vikunja creator.
+type imported struct {
+	id      int64
+	creator string
 }
 
 // gordonEdge is a relation as task_relations stores it, by task key.
@@ -35,44 +46,32 @@ type gordonEdge struct {
 	to   int64
 }
 
-// legacyTask is a task Vikunja holds that the fake's rows know of: its
-// project, description and whether it is closed.
-type legacyTask struct {
-	project, desc string
-	closed        bool
-}
-
-// fakeGordon is Gordon's store of Gordon-only tasks in memory, with the
-// store's semantics: one task per create key, labels by title, a flag's
-// label setting its flag, relations stored in one direction by key, a
-// close reading the won't-do label. vikunja are the tasks Vikunja holds
-// that have a row (a relation may name them), with their row status.
+// fakeGordon is Gordon's store of tasks in memory, with the store's
+// semantics: one task per create key, labels by title, a flag's label
+// setting its flag, relations stored in one direction by key, a close
+// reading the won't-do label, and ErrNoTask for a key naming no task.
+// imported are the tasks imported from Vikunja, by task key.
 type fakeGordon struct {
-	mu      sync.Mutex
-	next    int64
-	tasks   map[int64]*gordonTask
-	edges   []gordonEdge
-	vikunja map[int64]store.TaskStatus
-	legacy  map[int64]legacyTask
+	mu           sync.Mutex
+	next, nextIm int64
+	tasks        map[int64]*gordonTask
+	imported     map[int64]imported
+	edges        []gordonEdge
 	// writes are the writes made, in order.
 	writes []string
 	// fail fails every call; failCreate the creates only, failSync the
-	// auto-merge syncs only.
+	// auto-merge syncs only; failRead the reads of these task keys.
 	fail, failCreate, failSync error
+	failRead                   map[int64]error
+	// superseded reports every set-agent and move-task superseded;
+	// target and key are those of the last one's lock.
+	superseded  bool
+	target, key string
 }
 
 func newGordon() *fakeGordon {
-	return &fakeGordon{next: firstGordonID, tasks: map[int64]*gordonTask{}, vikunja: map[int64]store.TaskStatus{},
-		legacy: map[int64]legacyTask{}}
-}
-
-// withGordon is ex reading and writing g's Gordon-only tasks and rows,
-// project 3 configured as gordon (auto-assigning claude-opus), and its
-// updates queued in starts.
-func withGordon(ex *Executor, g *fakeGordon, starts Starts) *Executor {
-	ex.Gordon, ex.Tasks, ex.PushRows, ex.MajorRows, ex.Starts = g, g, g, g, starts
-	ex.Projects = []ProjectRef{{Name: "gordon", VikunjaID: 3, AutoAssignVariant: "claude-opus"}}
-	return ex
+	return &fakeGordon{next: firstGordonID, nextIm: firstImportedID, tasks: map[int64]*gordonTask{},
+		imported: map[int64]imported{}, failRead: map[int64]error{}}
 }
 
 func (g *fakeGordon) lock() func() {
@@ -80,7 +79,7 @@ func (g *fakeGordon) lock() func() {
 	return g.mu.Unlock
 }
 
-// add puts a Gordon-only task in the fake and returns its id.
+// add puts a task Gordon created in the fake and returns its id.
 func (g *fakeGordon) add(t gordonTask) int64 {
 	defer g.lock()()
 	return g.insert(t)
@@ -89,81 +88,98 @@ func (g *fakeGordon) add(t gordonTask) int64 {
 func (g *fakeGordon) insert(t gordonTask) int64 {
 	id := g.next
 	g.next++
+	defaults(&t)
+	t.row.Key = id
+	g.tasks[id] = &t
+	return id
+}
+
+func defaults(t *gordonTask) {
 	if t.row.Status == "" {
 		t.row.Status = store.StatusBacklog
 	}
 	if t.row.Mode == "" {
 		t.row.Mode = store.ModeDo
 	}
-	t.row.Key = id
-	g.tasks[id] = &t
-	return id
 }
 
-// get is Gordon-only task id, a copy.
-func (g *fakeGordon) get(id int64) gordonTask {
+// addImported puts the task imported from Vikunja task key, created
+// there by creator, in the fake, or replaces it (its relations kept), as
+// Gordon id id (0: the next free one).
+func (g *fakeGordon) addImported(key, id int64, creator string, t gordonTask) {
 	defer g.lock()()
-	t := *g.tasks[id]
+	if old, ok := g.imported[key]; ok && id == 0 {
+		id = old.id
+	}
+	if id == 0 {
+		id = g.nextIm
+		g.nextIm++
+	}
+	defaults(&t)
+	t.row.Key, t.row.VikunjaID = key, key
+	g.tasks[key] = &t
+	g.imported[key] = imported{id: id, creator: creator}
+}
+
+// gordonID is the Gordon id of the task keyed key.
+func (g *fakeGordon) gordonID(key int64) int64 {
+	if im, ok := g.imported[key]; ok {
+		return im.id
+	}
+	return key
+}
+
+// get is task key, a copy.
+func (g *fakeGordon) get(key int64) gordonTask {
+	defer g.lock()()
+	t := *g.tasks[key]
 	t.labels = slices.Clone(t.labels)
 	return t
 }
 
-// ids are the Gordon-only tasks' ids, ascending.
+// ids are the ids of the tasks Gordon created, ascending.
 func (g *fakeGordon) ids() []int64 {
 	defer g.lock()()
 	var out []int64
 	for id := range g.tasks {
-		out = append(out, id)
+		if _, ok := g.imported[id]; !ok {
+			out = append(out, id)
+		}
 	}
 	slices.Sort(out)
 	return out
 }
 
 func (g *fakeGordon) exists(key int64) bool {
-	_, gordon := g.tasks[key]
-	_, vikunja := g.vikunja[key]
-	return gordon || vikunja
+	_, ok := g.tasks[key]
+	return ok
 }
 
-func (g *fakeGordon) IsGordonOnly(_ context.Context, key int64) (bool, error) {
-	defer g.lock()()
-	_, ok := g.tasks[key]
-	return ok, g.fail
-}
+// noTask is the store's error for a key naming no task.
+func noTask(key int64) error { return fmt.Errorf("task key %d: %w", key, store.ErrNoTask) }
 
 func (g *fakeGordon) GordonTaskByKey(_ context.Context, key int64) (store.GordonTask, bool, error) {
 	defer g.lock()()
-	if g.fail != nil {
-		return store.GordonTask{}, false, g.fail
+	if err := cmp.Or(g.fail, g.failRead[key]); err != nil {
+		return store.GordonTask{}, false, err
 	}
 	t, ok := g.tasks[key]
 	if !ok {
 		return store.GordonTask{}, false, nil
 	}
-	return store.GordonTask{ID: key, Row: t.row, Description: t.desc, CreatedKey: t.createKey,
-		Labels: slices.Clone(t.labels), Relations: g.related(key, false)}, true, nil
+	return store.GordonTask{ID: g.gordonID(key), Row: t.row, Description: t.desc, CreatedKey: t.createKey,
+		Creator: g.imported[key].creator, Labels: slices.Clone(t.labels), Relations: g.related(key)}, true, nil
 }
 
-func (g *fakeGordon) GordonRelationsOf(_ context.Context, key int64) ([]store.KeyedRelated, error) {
-	defer g.lock()()
-	return g.related(key, true), g.fail
-}
-
-// related are the tasks related to key, both sides, by kind then id;
-// with gordonOnly only the Gordon-only ones.
-func (g *fakeGordon) related(key int64, gordonOnly bool) []store.KeyedRelated {
+// related are the tasks related to key, both sides, by kind then Gordon
+// id.
+func (g *fakeGordon) related(key int64) []store.KeyedRelated {
 	var out []store.KeyedRelated
 	add := func(kind store.RelatedKind, other int64) {
-		t, isGordon := g.tasks[other]
-		if gordonOnly && !isGordon {
-			return
-		}
-		r := store.KeyedRelated{Kind: kind, Key: other, GordonID: other}
-		if isGordon {
-			r.Project, r.Title = t.row.Project, t.row.Title
-			r.Done = t.row.Status == store.StatusDone || t.row.Status == store.StatusWontDo
-		}
-		out = append(out, r)
+		t := g.tasks[other]
+		out = append(out, store.KeyedRelated{Kind: kind, Key: other, GordonID: g.gordonID(other),
+			Project: t.row.Project, Title: t.row.Title,
+			Done: t.row.Status == store.StatusDone || t.row.Status == store.StatusWontDo})
 	}
 	for _, e := range g.edges {
 		switch {
@@ -176,10 +192,7 @@ func (g *fakeGordon) related(key int64, gordonOnly bool) []store.KeyedRelated {
 		}
 	}
 	slices.SortFunc(out, func(a, b store.KeyedRelated) int {
-		if a.Kind != b.Kind {
-			return strings.Compare(string(a.Kind), string(b.Kind))
-		}
-		return int(a.Key - b.Key)
+		return cmp.Or(strings.Compare(string(a.Kind), string(b.Kind)), cmp.Compare(a.GordonID, b.GordonID))
 	})
 	return out
 }
@@ -191,7 +204,7 @@ func (g *fakeGordon) SetTaskLabel(_ context.Context, key int64, title, createdBy
 	case g.fail != nil:
 		return g.fail
 	case !ok:
-		return store.ErrNotGordonOnly
+		return noTask(key)
 	}
 	has := slices.ContainsFunc(t.labels, func(l store.TaskLabel) bool { return l.Title == title })
 	switch {
@@ -222,7 +235,7 @@ func (g *fakeGordon) SyncGordonAutoMerge(_ context.Context, key int64, title, cr
 	case g.failSync != nil:
 		return g.failSync
 	case !ok:
-		return store.ErrNotGordonOnly
+		return noTask(key)
 	}
 	t.row.AutoMerge = slices.ContainsFunc(t.labels, func(l store.TaskLabel) bool {
 		return l.Title == title && l.CreatedBy == creator
@@ -260,8 +273,10 @@ func (g *fakeGordon) setEdge(key int64, kind string, other int64, remove bool) (
 	switch {
 	case err != nil:
 		return false, err
-	case !g.exists(e.from) || !g.exists(e.to):
-		return false, store.ErrNoTask
+	case !g.exists(e.from):
+		return false, noTask(e.from)
+	case !g.exists(e.to):
+		return false, noTask(e.to)
 	}
 	i := slices.Index(g.edges, e)
 	switch {
@@ -292,7 +307,7 @@ func (g *fakeGordon) SetGordonAgent(_ context.Context, key int64, agent string) 
 	case g.fail != nil:
 		return g.fail
 	case !ok:
-		return store.ErrNotGordonOnly
+		return noTask(key)
 	}
 	t.row.Agent = agent
 	g.writes = append(g.writes, fmt.Sprintf("agent %d %s", key, agent))
@@ -306,7 +321,7 @@ func (g *fakeGordon) CloseGordonTask(_ context.Context, key int64) error {
 	case g.fail != nil:
 		return g.fail
 	case !ok:
-		return store.ErrNotGordonOnly
+		return noTask(key)
 	case t.row.Status == store.StatusDone || t.row.Status == store.StatusWontDo:
 		return nil
 	}
@@ -333,7 +348,7 @@ func (g *fakeGordon) CreateGordonTask(_ context.Context, nt store.NewGordonTask)
 	}
 	for _, r := range nt.Relations {
 		if !g.exists(r.Other) {
-			return 0, false, store.ErrNoTask
+			return 0, false, noTask(r.Other)
 		}
 	}
 	t := gordonTask{createKey: nt.CreateKey, row: nt.Row, labels: slices.Clone(nt.Labels)}
@@ -368,21 +383,22 @@ func (g *fakeGordon) PushRuleTasks(_ context.Context, project, markPrefix string
 		return nil, g.fail
 	}
 	var out []store.RuleTask
-	consider := func(key int64, proj, d string, isClosed, legacy bool) {
-		if proj == project && strings.Contains(d, markPrefix) && isClosed == closed {
-			out = append(out, store.RuleTask{Key: key, Description: d, Legacy: legacy})
+	for key, t := range g.tasks {
+		_, legacy := g.imported[key]
+		isClosed := t.row.Status == store.StatusDone || t.row.Status == store.StatusWontDo
+		if t.row.Project == project && strings.Contains(t.desc, markPrefix) && isClosed == closed &&
+			(legacy || strings.HasPrefix(t.createKey, store.CreatePushTask+":")) {
+			out = append(out, store.RuleTask{Key: key, Description: t.desc, Legacy: legacy})
 		}
 	}
-	for id, t := range g.tasks {
-		if strings.HasPrefix(t.createKey, store.CreatePushTask+":") {
-			consider(id, t.row.Project, t.desc, t.row.Status == store.StatusDone || t.row.Status == store.StatusWontDo, false)
-		}
-	}
-	for key, l := range g.legacy {
-		consider(key, l.project, l.desc, l.closed, true)
-	}
-	slices.SortFunc(out, func(x, y store.RuleTask) int { return cmp.Compare(y.Key, x.Key) })
+	newestFirst(g, out, func(r store.RuleTask) int64 { return r.Key })
 	return out[:min(len(out), limit)], nil
+}
+
+// newestFirst sorts items by their task's Gordon id, highest first, as
+// the store does.
+func newestFirst[T any](g *fakeGordon, items []T, key func(T) int64) {
+	slices.SortFunc(items, func(x, y T) int { return cmp.Compare(g.gordonID(key(y)), g.gordonID(key(x))) })
 }
 
 func (g *fakeGordon) MarkedTasks(_ context.Context, createKey, project, mark string,
@@ -397,27 +413,24 @@ func (g *fakeGordon) MarkedTasks(_ context.Context, createKey, project, mark str
 		}
 	}
 	var legacy []int64
-	for key, l := range g.legacy {
-		if l.project == project && strings.Contains(l.desc, mark) && match(l.desc) {
+	for key := range g.imported {
+		t := g.tasks[key]
+		if t.row.Project == project && strings.Contains(t.desc, mark) && match(t.desc) {
 			legacy = append(legacy, key)
 		}
 	}
-	slices.SortFunc(legacy, func(x, y int64) int { return cmp.Compare(y, x) })
+	newestFirst(g, legacy, func(k int64) int64 { return k })
 	return false, legacy, nil
 }
 
-// TaskByKey reads the row of a Gordon-only task or of a task Vikunja
-// holds that has one (its status only).
+// TaskByKey reads the row of the task keyed key, pgx.ErrNoRows for none.
 func (g *fakeGordon) TaskByKey(_ context.Context, key int64) (int64, store.TaskRow, error) {
 	defer g.lock()()
 	if g.fail != nil {
 		return 0, store.TaskRow{}, g.fail
 	}
 	if t, ok := g.tasks[key]; ok {
-		return key, t.row, nil
-	}
-	if status, ok := g.vikunja[key]; ok {
-		return key + firstGordonID*2, store.TaskRow{VikunjaID: key, Key: key, Status: status}, nil
+		return g.gordonID(key), t.row, nil
 	}
 	return 0, store.TaskRow{}, pgx.ErrNoRows
 }
@@ -434,46 +447,8 @@ func (g *fakeGordon) WithTaskStatus(ctx context.Context, _ string, key int64,
 	return fn(ctx, row.Status)
 }
 
-// setStatus sets a Gordon-only task's status, as a decision does.
+// setStatus sets a task's status, as a decision does.
 func (g *fakeGordon) setStatus(id int64, s store.TaskStatus) {
 	defer g.lock()()
 	g.tasks[id].row.Status = s
-}
-
-// fakeStarts is the inbox's synthetic deliveries: queued in order, each
-// once.
-type fakeStarts struct {
-	queued []store.Delivery
-	// fail fails every Enqueue and Queued.
-	fail error
-}
-
-func (s *fakeStarts) Enqueue(_ context.Context, ds []store.Delivery) (int, error) {
-	if s.fail != nil {
-		return 0, s.fail
-	}
-	n := 0
-	for _, d := range ds {
-		if found, _ := s.Queued(context.Background(), d.DeliveryKey); !found {
-			s.queued = append(s.queued, d)
-			n++
-		}
-	}
-	return n, nil
-}
-
-func (s *fakeStarts) Queued(_ context.Context, key string) (bool, error) {
-	if s.fail != nil {
-		return false, s.fail
-	}
-	return slices.ContainsFunc(s.queued, func(d store.Delivery) bool { return d.DeliveryKey == key }), nil
-}
-
-// keys are the queued deliveries' keys, in order.
-func (s *fakeStarts) keys() []string {
-	var out []string
-	for _, d := range s.queued {
-		out = append(out, d.DeliveryKey)
-	}
-	return out
 }

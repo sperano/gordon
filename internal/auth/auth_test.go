@@ -32,7 +32,6 @@ func delivery(source event.Source, header, value string) event.Delivery {
 
 func TestVerifyAcceptsEachSourceFormat(t *testing.T) {
 	cases := []event.Delivery{
-		delivery(event.SourceVikunja, VikunjaHeader, vikunjaSig),
 		delivery(event.SourceGitHub, GitHubHeader, "sha256="+githubSig),
 		delivery(event.SourceWikiComment, DispatchHeader, "sha256="+wikiCommentSig),
 		delivery(event.SourceImageBuild, DispatchHeader, "sha256="+imageBuildSig),
@@ -53,9 +52,9 @@ func TestVerifyRefusals(t *testing.T) {
 		"unsigned":                         {keys, delivery(event.SourceGitHub, "X-Other", "x"), ErrUnsigned},
 		"wrong digest":                     {keys, delivery(event.SourceGitHub, GitHubHeader, "sha256="+strings.Repeat("0", 64)), ErrBadSignature},
 		"github no prefix":                 {keys, delivery(event.SourceGitHub, GitHubHeader, githubSig), ErrBadSignature},
-		"vikunja prefixed":                 {keys, delivery(event.SourceVikunja, VikunjaHeader, "sha256="+vikunjaSig), ErrBadSignature},
-		"no key for source":                {Keys{event.SourceGitHub: []byte("kv")}, delivery(event.SourceVikunja, VikunjaHeader, vikunjaSig), ErrBadSignature},
-		"github key on vikunja":            {keys, delivery(event.SourceVikunja, VikunjaHeader, githubSig), ErrBadSignature},
+		"no key for source":                {Keys{event.SourceWikiComment: []byte("kw")}, delivery(event.SourceGitHub, GitHubHeader, "sha256="+githubSig), ErrBadSignature},
+		"wrong key for source":             {Keys{event.SourceGitHub: []byte("kv")}, delivery(event.SourceGitHub, GitHubHeader, "sha256="+githubSig), ErrBadSignature},
+		"vikunja is an unknown source":     {keys, delivery(event.SourceVikunja, "X-Gordon-Signature", vikunjaSig), ErrUnknownSource},
 		"wiki-comment key on image-build":  {keys, delivery(event.SourceImageBuild, DispatchHeader, "sha256="+wikiCommentSig), ErrBadSignature},
 		"github header on dispatch source": {keys, delivery(event.SourceWikiComment, GitHubHeader, "sha256="+wikiCommentSig), ErrUnsigned},
 		"unknown source":                   {keys, delivery("cluster-triage", DispatchHeader, "sha256="+imageBuildSig), ErrUnknownSource},
@@ -79,8 +78,7 @@ func TestVerifyBodyCapsPerSource(t *testing.T) {
 		d    event.Delivery
 		want error
 	}{
-		"vikunja over its cap":               {sized(event.SourceVikunja, VikunjaHeader, "", "kv", MaxVikunjaBodyBytes+1), ErrTooLarge},
-		"github over the vikunja cap":        {sized(event.SourceGitHub, GitHubHeader, sha256Prefix, githubKey, MaxVikunjaBodyBytes+1), nil},
+		"github at its cap":                  {sized(event.SourceGitHub, GitHubHeader, sha256Prefix, githubKey, MaxGitHubBodyBytes), nil},
 		"github over its cap":                {sized(event.SourceGitHub, GitHubHeader, sha256Prefix, githubKey, MaxGitHubBodyBytes+1), ErrTooLarge},
 		"image-build at its cap":             {sized(event.SourceImageBuild, DispatchHeader, sha256Prefix, imageBuildKey, MaxDispatchBodyBytes), nil},
 		"image-build over its cap":           {sized(event.SourceImageBuild, DispatchHeader, sha256Prefix, imageBuildKey, MaxDispatchBodyBytes+1), ErrTooLarge},
@@ -114,6 +112,9 @@ func TestSign(t *testing.T) {
 	if _, _, err := Sign("nope", nil, nil); !errors.Is(err, ErrUnknownSource) {
 		t.Errorf("unknown source: %v", err)
 	}
+	if _, _, err := Sign(event.SourceVikunja, []byte("kv"), []byte("body")); !errors.Is(err, ErrUnknownSource) {
+		t.Errorf("vikunja source: %v", err)
+	}
 	if _, _, err := Sign(event.SourceGitHub, nil, []byte("body")); !errors.Is(err, ErrNoKey) {
 		t.Errorf("empty key: %v", err)
 	}
@@ -121,13 +122,19 @@ func TestSign(t *testing.T) {
 
 func TestMaxBodyBytes(t *testing.T) {
 	cases := map[event.Source]int{
-		event.SourceVikunja: MaxVikunjaBodyBytes, event.SourceGitHub: MaxGitHubBodyBytes,
+		event.SourceGitHub:      MaxGitHubBodyBytes,
 		event.SourceWikiComment: MaxDispatchBodyBytes, event.SourceImageBuild: MaxDispatchBodyBytes,
 	}
 	for src, want := range cases {
 		if got, ok := MaxBodyBytes(src); !ok || got != want {
 			t.Errorf("MaxBodyBytes(%s) = %d, %v; want %d", src, got, ok, want)
 		}
+	}
+	if _, ok := MaxBodyBytes(event.SourceVikunja); ok {
+		t.Error("MaxBodyBytes(vikunja) known")
+	}
+	if _, ok := Header(event.SourceVikunja); ok {
+		t.Error("Header(vikunja) known")
 	}
 	if _, ok := MaxBodyBytes("gitlab"); ok {
 		t.Error("MaxBodyBytes(gitlab) known")

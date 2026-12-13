@@ -37,17 +37,16 @@ func specAction(t *testing.T, spec route.NewTaskSpec) action.Action {
 	return a
 }
 
-// typedWorld is an executor reading the fake Vikunja (tasks 40 and 41
-// there, with rows) and creating in Gordon, with a first-message queue.
-func typedWorld(t *testing.T) (*fakeVikunja, *Executor, *fakeGordon, *fakeStarts) {
+// typedWorld is an executor whose store holds tasks 40 (running) and 41
+// (Gordon ids 140 and 141), imported from Vikunja, creating in Gordon,
+// with a first-message queue.
+func typedWorld(t *testing.T) (*fake, *Executor, *fakeGordon, *fakeStarts) {
 	t.Helper()
 	f := newFake(t)
-	f.board()
-	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
-	f.put(Task{ID: 41, ProjectID: 3, Title: "Blocker"})
-	g, starts := newGordon(), &fakeStarts{}
-	g.vikunja[40], g.vikunja[41] = store.StatusRunning, store.StatusBacklog
-	return f, withGordon(executor(f, nil), g, starts), g, starts
+	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent", Index: 140})
+	f.put(Task{ID: 41, ProjectID: 3, Title: "Blocker", Index: 141})
+	f.g.setStatus(40, store.StatusRunning)
+	return f, executor(f, nil), f.g, f.starts
 }
 
 // onlyCreated is the one Gordon-only task the fake holds.
@@ -62,10 +61,10 @@ func onlyCreated(t *testing.T, g *fakeGordon) int64 {
 
 // TestCreateTask: the task is created in Gordon alone, under the
 // action's create key, with its typed fields, its labels as Gordon's
-// user made them and its relations by task key; nothing is written to
-// Vikunja, and once done the action is recovered as applied.
+// user made them and its relations by task key, and once done the action
+// is recovered as applied.
 func TestCreateTask(t *testing.T) {
-	f, ex, g, _ := typedWorld(t)
+	_, ex, g, _ := typedWorld(t)
 	a := specAction(t, typedSpec())
 	if applied, err := ex.Recover(ctx, a); err != nil || applied {
 		t.Fatalf("Recover before = %v, %v; want not applied", applied, err)
@@ -83,13 +82,10 @@ func TestCreateTask(t *testing.T) {
 		t.Fatalf("task %+v\nwant %+v", got, want)
 	}
 	gt, _, _ := g.GordonTaskByKey(ctx, id)
-	wantRels := []store.KeyedRelated{{Kind: store.RelatedBlockedBy, Key: 41, GordonID: 41},
-		{Kind: store.RelatedParent, Key: 40, GordonID: 40}}
+	wantRels := []store.KeyedRelated{{Kind: store.RelatedBlockedBy, Key: 41, GordonID: 141, Project: "gordon", Title: "Blocker"},
+		{Kind: store.RelatedParent, Key: 40, GordonID: 140, Project: "gordon", Title: "Parent"}}
 	if !reflect.DeepEqual(gt.Relations, wantRels) {
 		t.Fatalf("relations %+v, want %+v", gt.Relations, wantRels)
-	}
-	if len(f.writes) != 0 {
-		t.Fatalf("Vikunja writes %v, want none", f.writes)
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
 		t.Fatalf("Recover after = %v, %v; want applied", applied, err)

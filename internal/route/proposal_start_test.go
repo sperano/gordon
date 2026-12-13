@@ -49,7 +49,7 @@ func TestStartRefusesUnapprovedProposal(t *testing.T) {
 				}
 			}
 			st.Task = fresh(5, 136, nil, "claude-opus")
-			d := router().Decide(updated(t, task(5, 136, nil, "claude-opus")), st, replay.Ledger{})
+			d := router().DecideAuthenticated(updated(t, task(5, 136, nil, "claude-opus")), st, replay.Ledger{})
 			expectFamily(t, d.Families[0], run.TaskImplement, c.outcome, c.reason)
 			if c.outcome != route.Dispatch && len(d.Families[0].Runs) != 0 {
 				t.Errorf("a drag started %+v", d.Families[0].Runs)

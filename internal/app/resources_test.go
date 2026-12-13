@@ -23,14 +23,14 @@ import (
 func TestRouterTakesTheResourceChoices(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults()}
 	p := processor(cfg, &store.Store{}, metrics.New(), slog.New(slog.DiscardHandler), &worker.Limiter{},
-		upstream.Vikunja{}, upstream.GitHub{}, nil)
+		upstream.GitHub{}, nil)
 	if got := p.Router.Choices; got.Cores != nil || got.Memory != nil {
 		t.Errorf("router choices %+v without Kelos, want none", got)
 	}
 	cfg.Kelos = &config.Kelos{Dispatch: dispatch.Config{CoreLabels: map[string]int{"cores:8": 8, "cores:2": 2},
 		MemoryLabels: map[string]string{"memory:16": "16Gi", "big": "64Gi"}}}
 	p = processor(cfg, &store.Store{}, metrics.New(), slog.New(slog.DiscardHandler), &worker.Limiter{},
-		upstream.Vikunja{}, upstream.GitHub{}, nil)
+		upstream.GitHub{}, nil)
 	want := route.ResourceChoices{Cores: []string{"cores:2", "cores:8"}, Memory: []string{"big", "memory:16"}}
 	if got := p.Router.Choices; !reflect.DeepEqual(got, want) {
 		t.Errorf("router choices %+v, want %+v", got, want)
@@ -41,7 +41,7 @@ func TestRouterTakesTheResourceChoices(t *testing.T) {
 // on a worker without Kelos too.
 func TestResourcesSetterIsRegistered(t *testing.T) {
 	s := &store.Store{}
-	ex := executors(config.Worker{Routing: profile.Defaults()}, s, nil, nil, nil, discardLog(), nil, nil, nil)
+	ex := executors(config.Worker{Routing: profile.Defaults()}, s, nil, nil, nil, discardLog(), nil, nil)
 	if got, ok := ex[action.SetResources].(taskflag.ResourcesSetter); !ok || got.Store != s {
 		t.Errorf("set-resources executor %#v, want the store's ResourcesSetter", ex[action.SetResources])
 	}

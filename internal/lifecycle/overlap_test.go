@@ -16,7 +16,6 @@ import (
 // and a detail naming no task is refused for good.
 func TestOverlapNoticesArePostedOnce(t *testing.T) {
 	f := newFake(t)
-	f.board()
 	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
 	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First"})
 	f.put(Task{ID: 42, ProjectID: 3, Index: 2, Title: "Second"})

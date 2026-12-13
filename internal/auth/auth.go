@@ -1,5 +1,6 @@
 // Package auth authenticates webhook deliveries by source, before any body
-// is parsed. Each source has its own key and signature header, so a holder
+// is parsed. Vikunja is no source any more: its webhooks are refused as
+// an unknown source's. Each source has its own key and signature header, so a holder
 // of one key cannot sign for another source; the formats are those the
 // legacy receivers check (hollingsworth helm/kelos/scripts/
 // dispatch_signature.py, github_reactor.py), so a source can be pointed at
@@ -19,7 +20,6 @@ import (
 
 // Signature headers and prefixes by source.
 const (
-	VikunjaHeader  = "X-Vikunja-Signature"
 	GitHubHeader   = "X-Hub-Signature-256"
 	DispatchHeader = "X-Kelos-Signature-256"
 	sha256Prefix   = "sha256="
@@ -27,7 +27,6 @@ const (
 
 // Body limits by source, the legacy receivers' caps.
 const (
-	MaxVikunjaBodyBytes  = 10 << 20
 	MaxGitHubBodyBytes   = 25 << 20
 	MaxDispatchBodyBytes = 10 << 20
 )
@@ -70,7 +69,6 @@ type scheme struct {
 }
 
 var schemes = map[event.Source]scheme{
-	event.SourceVikunja:     {VikunjaHeader, "", MaxVikunjaBodyBytes},
 	event.SourceGitHub:      {GitHubHeader, sha256Prefix, MaxGitHubBodyBytes},
 	event.SourceWikiComment: {DispatchHeader, sha256Prefix, MaxDispatchBodyBytes},
 	event.SourceImageBuild:  {DispatchHeader, sha256Prefix, MaxDispatchBodyBytes},

@@ -4,23 +4,19 @@
     "source": "vikunja",
     "body": {
       "event_name": "task.updated",
-      "time": "2026-12-04T08:00:00Z",
       "data": {
         "task": {
           "id": 5001,
-          "project_id": 1,
-          "done": true,
-          "description": "<p>Run it.</p>\n<p><code>gordon:push-task=agentshared@1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d</code></p>",
-          "assignees": [
-            {
-              "username": "claude-opus"
-            }
-          ]
+          "project_id": 1
         },
-        "doer": {
-          "username": "gordon"
+        "gordon": {
+          "requeue": "mark-done:vikunja/task/5001",
+          "depth": 0
         }
       }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
     }
   },
   "state": {
@@ -35,10 +31,9 @@
       "assignees": [
         "claude-opus"
       ],
-      "buckets": [
-        "Done"
-      ],
-      "created_by": "gordon"
+      "buckets": [],
+      "created_by": "gordon",
+      "gordon_only": true
     },
     "push_head": {
       "sha": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a291807",
@@ -68,7 +63,7 @@
   ],
   "expect": {
     "outcome": "act",
-    "delivery_key": "vikunja/task.updated/5001/73edd2864386b2ee7e0d00dd1b91276e",
+    "delivery_key": "vikunja/task.updated/5001/4b7396f83a73814b358468372ebfc5f7",
     "request_key": "vikunja/task/5001",
     "families": [
       {
@@ -113,9 +108,6 @@
         "title": "",
         "mode": "implement"
       }
-    },
-    "card": {
-      "task_id": 5001
     }
   }
 }

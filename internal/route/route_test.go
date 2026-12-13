@@ -17,7 +17,7 @@ var key = []byte("route-test-key")
 
 func router() route.Router {
 	return route.Router{Config: profile.Defaults(), Keys: auth.Keys{
-		event.SourceVikunja: key, event.SourceGitHub: key, event.SourceWikiComment: key, event.SourceImageBuild: key}}
+		event.SourceGitHub: key, event.SourceWikiComment: key, event.SourceImageBuild: key}}
 }
 
 func signed(t *testing.T, source event.Source, headers map[string]string, body any) event.Delivery {
@@ -25,6 +25,12 @@ func signed(t *testing.T, source event.Source, headers map[string]string, body a
 	raw, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if source == event.SourceVikunja {
+		// Vikunja is no signed source any more: its deliveries are the
+		// worker's own (task.updated re-decisions), decided with
+		// DecideAuthenticated.
+		return event.Delivery{Source: source, Headers: headers, Body: raw}
 	}
 	h, v, err := auth.Sign(source, key, raw)
 	if err != nil {
@@ -71,13 +77,13 @@ func keys(actions []action.Action) []string {
 func TestMalformedAndUnsupported(t *testing.T) {
 	r := router()
 	bad := signed(t, event.SourceVikunja, nil, map[string]any{"event_name": "task.updated", "data": map[string]any{}})
-	d := r.Decide(bad, route.State{}, replay.Ledger{})
+	d := r.DecideAuthenticated(bad, route.State{}, replay.Ledger{})
 	expect(t, d, route.Reject, route.ReasonMalformed)
 	if d.Status != 400 {
 		t.Errorf("status %d, want 400", d.Status)
 	}
 	other := signed(t, event.SourceVikunja, nil, map[string]any{"event_name": "project.updated", "data": map[string]any{"task": map[string]any{"id": 1}}})
-	expect(t, r.Decide(other, route.State{}, replay.Ledger{}), route.Ignore, route.ReasonUnsupported)
+	expect(t, r.DecideAuthenticated(other, route.State{}, replay.Ledger{}), route.Ignore, route.ReasonUnsupported)
 	check := signed(t, event.SourceGitHub, map[string]string{event.GitHubEventHeader: "check_run", event.GitHubDeliveryHeader: "g"},
 		map[string]any{"action": "completed", "repository": map[string]any{"full_name": "sperano/vigie"}})
 	expect(t, r.Decide(check, route.State{}, replay.Ledger{}), route.Reject, route.ReasonMalformed)
@@ -91,18 +97,52 @@ func TestMalformedAndUnsupported(t *testing.T) {
 
 func TestDecideAuthenticatedSkipsOnlyTheSignature(t *testing.T) {
 	r := route.Router{Config: profile.Defaults()}
-	unsigned := event.Delivery{Source: event.SourceVikunja,
-		Body: []byte(`{"event_name":"task.comment.created","data":{"task":{"id":1,"project_id":3},"comment":{"id":2,"comment":"hello"}}}`)}
+	unsigned := event.Delivery{Source: event.SourceGitHub,
+		Headers: map[string]string{event.GitHubEventHeader: "release", event.GitHubDeliveryHeader: "g"},
+		Body:    []byte(`{"action":"published","repository":{"full_name":"sperano/vigie"}}`)}
 	if d := r.Decide(unsigned, route.State{}, replay.Ledger{}); d.Outcome != route.Reject || d.Reason != "signature-missing" {
 		t.Fatalf("Decide unsigned = %s/%s, want reject/signature-missing", d.Outcome, d.Reason)
 	}
 	d := r.DecideAuthenticated(unsigned, route.State{}, replay.Ledger{})
-	if d.Outcome != route.Ignore || d.Reason != route.ReasonNotARequest || d.DeliveryKey != "vikunja/comment/2" {
-		t.Fatalf("DecideAuthenticated = %+v, want the routed ignore/not-a-request", d)
+	if d.Outcome != route.Ignore || d.Reason != route.ReasonUnsupported {
+		t.Fatalf("DecideAuthenticated = %+v, want the parsed ignore/unsupported", d)
 	}
 	other := event.Delivery{Source: "gitlab", Body: []byte(`{}`)}
 	if d := r.DecideAuthenticated(other, route.State{}, replay.Ledger{}); d.Outcome != route.Ignore || d.Reason != route.ReasonUnsupported {
 		t.Fatalf("DecideAuthenticated on an unknown source = %s/%s, want ignore/unsupported", d.Outcome, d.Reason)
+	}
+}
+
+// TestVikunjaWebhookIsAnUnknownSource: Vikunja signs nothing Gordon
+// accepts any more, so Decide refuses its delivery as an unknown
+// source's (404), whatever the keys hold.
+func TestVikunjaWebhookIsAnUnknownSource(t *testing.T) {
+	webhook := updated(t, task(5, 136, nil, "claude-opus"))
+	d := router().Decide(webhook, route.State{Task: fresh(5, 136, nil, "claude-opus")}, replay.Ledger{})
+	if d.Outcome != route.Reject || d.Reason != "unknown-source" || d.Status != 404 || len(d.Families) != 0 {
+		t.Fatalf("Decide = %+v, want reject/unknown-source 404 with no family", d)
+	}
+}
+
+// TestVikunjaCreatedAndCommentNotRouted: a Vikunja task.created (once
+// the auto-assign) and task_comment.created (once a follow-up or a
+// one-word command) are no longer routed, whatever the task and the
+// comment: no family, no action.
+func TestVikunjaCreatedAndCommentNotRouted(t *testing.T) {
+	st := route.State{Task: fresh(5, 136, nil, "claude-opus"), ParentsRead: true}
+	for name, d := range map[string]event.Delivery{
+		"task.created":          created(t, task(5, 136, nil)),
+		"/gordon comment":       comment(t, task(5, 136, nil, "claude-opus"), 9, "<p>/gordon fix it</p>", "eric"),
+		"one-word comment":      comment(t, task(5, 136, nil, "claude-opus"), 9, "<p>/gordon cancel</p>", "eric"),
+		"comment of no request": comment(t, task(5, 136, nil, "claude-opus"), 9, "<p>rename it</p>", "eric"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			dec := router().DecideAuthenticated(d, st, replay.Ledger{})
+			expect(t, dec, route.Ignore, route.ReasonNotRouted)
+			if len(dec.Families) != 0 || dec.StatusChange != nil || len(dec.Requeue) != 0 {
+				t.Fatalf("decision %+v, want nothing routed", dec)
+			}
+		})
 	}
 }
 

@@ -4,15 +4,16 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/sperano/gordon/internal/event"
 )
 
 // TestWorkerRequiresItsWriters: Gordon executes every family, so the
 // worker refuses to start without what their writes and reads need.
 func TestWorkerRequiresItsWriters(t *testing.T) {
 	cases := map[string]string{
-		"GORDON_DISPATCH_CONFIG_FILE":     "GORDON_DISPATCH_CONFIG_FILE is required: nothing could be submitted",
-		"GORDON_VIKUNJA_WRITE_TOKEN_FILE": "GORDON_VIKUNJA_WRITE_TOKEN_FILE is required: Gordon's Vikunja writes need it",
-		"GORDON_GITHUB_APP_DIR":           "GORDON_GITHUB_APP_DIR is required: Gordon's GitHub writes and reads need it",
+		"GORDON_DISPATCH_CONFIG_FILE": "GORDON_DISPATCH_CONFIG_FILE is required: nothing could be submitted",
+		"GORDON_GITHUB_APP_DIR":       "GORDON_GITHUB_APP_DIR is required: Gordon's GitHub writes and reads need it",
 	}
 	for name, want := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -35,6 +36,18 @@ func TestWorkerIgnoresRemovedSettings(t *testing.T) {
 		set  map[string]string
 		want []string
 	}{
+		// Vikunja is no longer read or written: its settings are tolerated
+		// whatever they hold (no file is opened, no URL parsed).
+		"vikunja reader and writer": {map[string]string{"GORDON_VIKUNJA_URL": "https://vikunja.example/api/v1/",
+			"GORDON_VIKUNJA_TOKEN_FILE": file(t, "vt", "vtoken\n"), "GORDON_VIKUNJA_WRITE_TOKEN_FILE": file(t, "wt", "wtoken\n"),
+			"GORDON_VIKUNJA_RECONCILE_INTERVAL": "5m"},
+			[]string{"GORDON_VIKUNJA_URL", "GORDON_VIKUNJA_TOKEN_FILE", "GORDON_VIKUNJA_WRITE_TOKEN_FILE",
+				"GORDON_VIKUNJA_RECONCILE_INTERVAL"}},
+		"vikunja settings invalid": {map[string]string{"GORDON_VIKUNJA_URL": "ftp://admin:hunter2@v",
+			"GORDON_VIKUNJA_TOKEN_FILE": "/nonexistent", "GORDON_VIKUNJA_WRITE_TOKEN_FILE": "/nonexistent",
+			"GORDON_VIKUNJA_RECONCILE_INTERVAL": "-1m"},
+			[]string{"GORDON_VIKUNJA_URL", "GORDON_VIKUNJA_TOKEN_FILE", "GORDON_VIKUNJA_WRITE_TOKEN_FILE",
+				"GORDON_VIKUNJA_RECONCILE_INTERVAL"}},
 		"previous chart": {map[string]string{"GORDON_SHADOW": "false", "GORDON_OWNERSHIP_FILE": file(t, "o.json",
 			`{"rules":[{"project":"*","family":"pr-review","owner":"gordon","evidence":["replay-parity"]}]}`)},
 			[]string{"GORDON_SHADOW", "GORDON_OWNERSHIP_FILE"}},
@@ -69,6 +82,38 @@ func TestWorkerIgnoresRemovedSettings(t *testing.T) {
 				t.Fatalf("deprecated %v, want %v", c.Deprecated, tc.want)
 			}
 		})
+	}
+}
+
+// TestWorkerLoadsWithoutVikunja: none of the Vikunja settings is needed,
+// the write token included.
+func TestWorkerLoadsWithoutVikunja(t *testing.T) {
+	env := workerEnv(t)
+	for _, k := range []string{"GORDON_VIKUNJA_URL", "GORDON_VIKUNJA_TOKEN_FILE", "GORDON_VIKUNJA_WRITE_TOKEN_FILE"} {
+		if _, set := env[k]; set {
+			t.Fatalf("workerEnv sets %s", k)
+		}
+	}
+	c, err := LoadWorker(envOf(env))
+	if err != nil || c.Deprecated != nil {
+		t.Fatalf("LoadWorker = %v, deprecated %v; want it loaded with none", err, c.Deprecated)
+	}
+}
+
+// TestReceiverIgnoresRemovedVikunjaKey: GORDON_VIKUNJA_KEY_FILE is tolerated
+// whatever it names (the file is not opened) and gives no source a key.
+func TestReceiverIgnoresRemovedVikunjaKey(t *testing.T) {
+	env := receiverEnv(t)
+	env["GORDON_VIKUNJA_KEY_FILE"] = "/nonexistent"
+	c, err := LoadReceiver(envOf(env))
+	if err != nil {
+		t.Fatalf("LoadReceiver = %v, want the removed key file ignored", err)
+	}
+	if want := []string{"GORDON_VIKUNJA_KEY_FILE"}; !slices.Equal(c.Deprecated, want) {
+		t.Fatalf("deprecated %v, want %v", c.Deprecated, want)
+	}
+	if _, has := c.KeyFiles[event.SourceVikunja]; has || len(c.KeyFiles) != 1 {
+		t.Fatalf("key files %v, want only the GitHub one", c.KeyFiles)
 	}
 }
 

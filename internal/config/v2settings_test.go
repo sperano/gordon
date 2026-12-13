@@ -10,7 +10,7 @@ import (
 
 func receiverEnv(t *testing.T) map[string]string {
 	return map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://r@db/g"),
-		"GORDON_VIKUNJA_KEY_FILE": file(t, "vk", "k")}
+		"GORDON_GITHUB_KEY_FILE": file(t, "gk", "k")}
 }
 
 func TestReceiverV2OffWithoutRoutingFile(t *testing.T) {

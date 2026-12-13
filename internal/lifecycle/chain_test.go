@@ -13,12 +13,11 @@ import (
 
 func TestChainNotices(t *testing.T) {
 	f := newFake(t)
-	f.board()
 	parent := Task{ID: 40, ProjectID: 3, Title: "Parent"}
 	parent.RelatedTasks = map[string][]Related{"subtask": {{ID: 42}, {ID: 41}}}
 	f.put(parent)
-	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Done: true, Assignees: []User{{Username: "eric"}, {Username: "claude-opus"}}})
-	f.put(Task{ID: 42, ProjectID: 3, Index: 2, Title: "Second", Done: true, Labels: []Label{{ID: 4, Title: "chain"}}})
+	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Done: true, Assignees: []User{{Username: "claude-opus"}}})
+	f.put(Task{ID: 42, ProjectID: 3, Index: 2, Title: "Second", Done: true, Labels: []Label{{Title: "chain"}}})
 	f.seed(41, Comment{ID: 1, Author: User{Username: gordon},
 		Comment: `<p>MERGED: <a href="https://github.com/o/r/pull/1">#1</a></p>` + "<!-- kelos:merged -->"})
 	f.seed(42, Comment{ID: 2, Author: User{Username: gordon},
@@ -61,7 +60,6 @@ func TestChainNotices(t *testing.T) {
 // and keeps the chain-done marker.
 func TestClosedChainDoneNotice(t *testing.T) {
 	f := newFake(t)
-	f.board()
 	parent := Task{ID: 40, ProjectID: 3, Title: "Parent"}
 	parent.RelatedTasks = map[string][]Related{"subtask": {{ID: 41}}}
 	f.put(parent)
@@ -101,7 +99,6 @@ func TestChainDoneVariantsAreDistinct(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFake(t)
-			f.board()
 			f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
 			f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: notice.HTML(c.earlier)})
 			if err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainDone, c.detail)); err != nil {
@@ -124,14 +121,13 @@ func TestChainDoneVariantsAreDistinct(t *testing.T) {
 // re-run under another decision posts nothing.
 func TestUnmarkedChainNoAgentIsNotPostedTwice(t *testing.T) {
 	text := notice.Chain{}.NoAgentText()
-	for name, earlier := range map[string]func(*fakeVikunja){
-		"html on vikunja": func(f *fakeVikunja) {
+	for name, earlier := range map[string]func(*fake){
+		"html on vikunja": func(f *fake) {
 			f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: notice.HTML(text)})
 		},
-		"markdown recorded": func(f *fakeVikunja) { f.thread.message(40, store.KindNotice, gordon, text) },
+		"markdown recorded": func(f *fake) { f.thread.message(40, store.KindNotice, gordon, text) },
 	} {
 		f := newFake(t)
-		f.board()
 		f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
 		earlier(f)
 		if err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainNoAgent, "")); err != nil {
@@ -159,7 +155,6 @@ func TestParallelChainStartedNotice(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFake(t)
-			f.board()
 			f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
 			f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
 			ex := executor(f, nil)
@@ -181,7 +176,6 @@ func TestParallelChainStartedNotice(t *testing.T) {
 // good.
 func TestChainCycleNotice(t *testing.T) {
 	f := newFake(t)
-	f.board()
 	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
 	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First"})
 	f.put(Task{ID: 42, ProjectID: 3, Index: 2, Title: "Second"})

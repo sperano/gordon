@@ -40,7 +40,8 @@ func TestVikunjaTaskLabelCreators(t *testing.T) {
 			{"title":"auto-merge","created_by":{"username":"mallory"}},{"title":"in progress","created_by":null},
 			{"title":"pr open"}]}`)
 	})
-	got, err := Vikunja{c}.Task(ctx, 42)
+	it, err := Vikunja{c}.ImportTask(ctx, 42)
+	got := it.Task
 	want := map[string][]string{"auto-merge": {"eric", "mallory"}}
 	if err != nil || !reflect.DeepEqual(got.LabelCreators, want) ||
 		!slices.Equal(got.Labels, []string{"auto-merge", "auto-merge", "in progress", "pr open"}) {
@@ -62,8 +63,8 @@ func TestRefusedReadNamesItsRoute(t *testing.T) {
 		}
 		fmt.Fprint(w, `{"id":42}`)
 	})
-	if _, err := (Vikunja{c}).Task(ctx, 42); err != nil {
-		t.Fatalf("Task = %v, want the task route allowed", err)
+	if _, err := (Vikunja{c}).ImportTask(ctx, 42); err != nil {
+		t.Fatalf("ImportTask = %v, want the task route allowed", err)
 	}
 	_, err := Vikunja{c}.Attachments(ctx, 42)
 	var e *Error
@@ -81,14 +82,14 @@ func TestRefusedReadNamesItsRoute(t *testing.T) {
 func TestFailedReadPathBeforeAnyResponse(t *testing.T) {
 	c := &Client{Provider: ProviderVikunja, BaseURL: "http://127.0.0.1:1",
 		TokenFile: filepath.Join(t.TempDir(), "missing"), HTTP: http.DefaultClient}
-	_, err := Vikunja{c}.Task(ctx, 7)
+	_, err := Vikunja{c}.ImportTask(ctx, 7)
 	var e *Error
 	if !errors.As(err, &e) || e.Class != Unavailable || e.Status != 0 || e.Path != "/tasks/7" ||
 		!strings.HasPrefix(err.Error(), "vikunja: unavailable on GET /tasks/7: token: ") {
 		t.Fatalf("missing token file = %v, want unavailable on GET /tasks/7", err)
 	}
-	_, err = Vikunja{c}.Task(ctx, 0)
+	_, err = Vikunja{c}.ImportTask(ctx, 0)
 	if !errors.As(err, &e) || e.Path != "" || err.Error() != "vikunja: invalid: task id 0" {
-		t.Fatalf("Task(0) = %v, want an invalid read naming no route", err)
+		t.Fatalf("ImportTask(0) = %v, want an invalid read naming no route", err)
 	}
 }

@@ -12,8 +12,7 @@ import (
 
 // TaskAgents reads and writes a task row's agent (store.Store's
 // TaskAgent and WithSetAgent): TaskAgent says store.ErrNoTaskRow for a
-// task without a row, whose agent the task sync derives from its
-// assignees once it has one. WithSetAgent runs swap under the task's
+// task without a row, which has no agent in Gordon. WithSetAgent runs swap under the task's
 // lock unless a later set-agent supersedes the one keyed key, and then
 // writes the row's agent on the lock's transaction.
 type TaskAgents interface {
@@ -58,13 +57,9 @@ func (e *Executor) agentAssignees(t Task) []string {
 	return out
 }
 
-// setAgent runs swapAgent holding the task's lock, so two set-agent
-// actions of one task never both read the same assignees and leave two
-// agents assigned, then has the row's agent written: once Vikunja says
-// so, so the task sync, which reads the agent from the assignees, never
-// takes it back. An action a later set-agent of the task supersedes
-// changes nothing, so the owner's last command wins whichever action
-// takes the lock first.
+// setAgent has the row's agent written holding the task's lock. An
+// action a later set-agent of the task supersedes changes nothing, so the
+// owner's last command wins whichever action takes the lock first.
 func (e *Executor) setAgent(ctx context.Context, a action.Action) error {
 	id, err := taskTarget(a)
 	if err != nil {
@@ -72,39 +67,8 @@ func (e *Executor) setAgent(ctx context.Context, a action.Action) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, noticeLockTimeout)
 	defer cancel()
-	_, err = e.TaskAgents.WithSetAgent(ctx, string(a.Target), a.Key, id, a.Value, func(ctx context.Context) error {
-		return e.swapAgent(ctx, a, id)
+	_, err = e.TaskAgents.WithSetAgent(ctx, string(a.Target), a.Key, id, a.Value, func(context.Context) error {
+		return nil
 	})
 	return err
-}
-
-// swapAgent unassigns task id's other agent users and assigns the
-// action's agent unless it has it. An agent that is no user of the
-// task's project fails before anything is unassigned.
-func (e *Executor) swapAgent(ctx context.Context, a action.Action, id int64) error {
-	if only, err := e.gordonOnly(ctx, id); err != nil || only {
-		// The row write after it is all a Gordon-only task's agent is.
-		return err
-	}
-	t, err := e.task(ctx, id)
-	if err != nil {
-		return err
-	}
-	var user int64
-	if !slices.ContainsFunc(t.Assignees, func(u User) bool { return u.Username == a.Value }) {
-		if user, err = e.projectUser(ctx, t, a.Value); err != nil {
-			return err
-		}
-	}
-	for _, u := range t.Assignees {
-		if u.Username != a.Value && slices.Contains(e.Agents, u.Username) {
-			if err := e.W.Unassign(ctx, id, u.ID); err != nil {
-				return err
-			}
-		}
-	}
-	if user != 0 {
-		return e.W.Assign(ctx, id, user)
-	}
-	return nil
 }

@@ -30,11 +30,6 @@ func TestFamilyStatus(t *testing.T) {
 		{"start ignored", FamilyDecision{Family: run.TaskImplement, Outcome: Ignore, Reason: ReasonBlocked}, nil, false},
 		{"blocker wait", FamilyDecision{Family: run.VikunjaBlockerWait, Outcome: Act},
 			&StatusChange{TaskID: 5, Status: StatusQueued, From: OpenStatuses}, false},
-		{"drag-cancel", FamilyDecision{Family: run.VikunjaDragCancel, Outcome: Act},
-			&StatusChange{TaskID: 5, Status: StatusBacklog, From: OpenStatuses}, false},
-		{"drag with no live run", FamilyDecision{Family: run.VikunjaDragCancel, Outcome: Ignore, Reason: ReasonNoLiveAgent},
-			&StatusChange{TaskID: 5, Status: StatusBacklog, From: []string{StatusQueued}}, false},
-		{"drag in review", FamilyDecision{Family: run.VikunjaDragCancel, Outcome: Ignore, Reason: ReasonPROpen}, nil, false},
 		{"done cleanup", FamilyDecision{Family: run.VikunjaDoneCleanup, Outcome: Act}, nil, false},
 		{"chain steps", FamilyDecision{Family: run.VikunjaChain, Outcome: Act},
 			&StatusChange{TaskID: 5, Status: StatusRunning, From: chainActiveStatuses}, false},
@@ -89,7 +84,7 @@ func TestUpdateStatusTakesTheFirstFamily(t *testing.T) {
 	got := r.updateStatus(proj, tk, []FamilyDecision{
 		{Family: run.TaskImplement, Outcome: Ignore},
 		{Family: run.VikunjaBlockerWait, Outcome: Act},
-		{Family: run.VikunjaDragCancel, Outcome: Act},
+		{Family: run.PostMergeSteps, Outcome: Dispatch},
 	}, false)
 	want := &StatusChange{TaskID: 5, Status: StatusQueued, From: OpenStatuses,
 		Seed: &TaskSeed{Project: proj.Name, Title: "T", Mode: profile.ModeImplement}}

@@ -187,7 +187,7 @@ type Comment struct {
 }
 
 // seed adds Vikunja comments to task's thread.
-func (f *fakeVikunja) seed(task int64, cs ...Comment) {
+func (f *fake) seed(task int64, cs ...Comment) {
 	for _, c := range cs {
 		f.thread.comment(task, c.ID, c.Author.Username, c.Comment)
 	}
@@ -195,7 +195,7 @@ func (f *fakeVikunja) seed(task int64, cs ...Comment) {
 
 // posts are the messages on task's thread, seeded and recorded, oldest
 // first.
-func (f *fakeVikunja) posts(task int64) []Comment {
+func (f *fake) posts(task int64) []Comment {
 	f.thread.mu.Lock()
 	defer f.thread.mu.Unlock()
 	var out []Comment

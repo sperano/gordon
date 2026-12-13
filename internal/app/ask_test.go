@@ -31,7 +31,7 @@ func TestAskWiring(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{BusyDelay: 9 * time.Second}}
 	s := &store.Store{}
 	k := &kelos.Client{BaseURL: srv.URL, Namespace: "kelos-agents", HTTP: srv.Client()}
-	ex, ok := executors(cfg, s, k, nil, nil, discardLog(), nil, nil, nil)[action.AskSession].(*asklane.Executor)
+	ex, ok := executors(cfg, s, k, nil, nil, discardLog(), nil, nil)[action.AskSession].(*asklane.Executor)
 	if !ok {
 		t.Fatal("no ask executor with Kelos")
 	}
@@ -52,11 +52,11 @@ func TestAskWiring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keyed, _ := executors(cfg, s, k, nil, nil, discardLog(), nil, nil, keys)[action.AskSession].(*asklane.Executor)
+	keyed, _ := executors(cfg, s, k, nil, nil, discardLog(), nil, keys)[action.AskSession].(*asklane.Executor)
 	if keyed == nil || keyed.Tokens != keys {
 		t.Errorf("keyed executor %+v, want the keyring's tokens", keyed)
 	}
-	if _, ok := executors(config.Worker{Routing: profile.Defaults()}, s, nil, nil, nil, discardLog(), nil, nil, nil)[action.AskSession]; ok {
+	if _, ok := executors(config.Worker{Routing: profile.Defaults()}, s, nil, nil, nil, discardLog(), nil, nil)[action.AskSession]; ok {
 		t.Error("an ask executor without Kelos")
 	}
 }

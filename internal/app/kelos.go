@@ -43,12 +43,12 @@ func newKelos(cfg config.Worker, m *metrics.Metrics) (*kelos.Client, error) {
 
 // executors are the outbox executors of this release: the task flag
 // and resources writes to the store, Kelos Task submission, run cancellation and review
-// supersede when Kelos is configured, the Vikunja writer with a write
-// token and the GitHub writer with the App. A writer missing leaves its
-// actions queued (deferred), never dropped. prs is the GitHub reader the
-// Vikunja writer reads pull requests through.
+// supersede when Kelos is configured, the task lifecycle's writer and the
+// GitHub writer with the App. A writer missing leaves its actions queued
+// (deferred), never dropped. prs is the GitHub reader the lifecycle's
+// writer reads pull requests through.
 func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubapp.App, m *metrics.Metrics,
-	log *slog.Logger, autoAssignUsers map[int64]int64, prs lifecycle.PullRequests, keys *mcp.Keyring) map[action.Kind]worker.Executor {
+	log *slog.Logger, prs lifecycle.PullRequests, keys *mcp.Keyring) map[action.Kind]worker.Executor {
 	out := map[action.Kind]worker.Executor{}
 	if k != nil {
 		submitter := &submit.Executor{Runs: s, Kelos: k, Limits: cfg.Kelos.Dispatch.Limits,
@@ -64,7 +64,7 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 	}
 	out[action.SetFixSuggestions] = taskflag.SuggestionsSetter{Store: s}
 	out[action.SetResources] = taskflag.ResourcesSetter{Store: s}
-	lifecycleExecutors(out, cfg, s, k, app, autoAssignUsers, prs)
+	lifecycleExecutors(out, cfg, s, k, app, prs)
 	return out
 }
 

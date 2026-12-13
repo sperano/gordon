@@ -61,14 +61,6 @@ type Decision struct {
 	// StatusChange changes the task row's status; the store writes it in the
 	// decision's transaction.
 	StatusChange *StatusChange `json:"status_change,omitempty"`
-	// Card is what the task's card shows of its status: the store
-	// projects the row's status when the card does not show it.
-	Card *Card `json:"card,omitempty"`
-	// Projection is the status label (`gordon:<status>`) the store
-	// queued, when the row's status changed or the card does not show
-	// it: no router sets it. Its actions sit apart from the families,
-	// whose outcomes it does not change.
-	Projection *FamilyDecision `json:"projection,omitempty"`
 	// BindSteps binds the task's declared post-merge steps to the merge
 	// of its pull request; the store writes it in the decision's
 	// transaction.

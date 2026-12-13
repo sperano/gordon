@@ -115,7 +115,7 @@ func (r *taskRun) write(ctx context.Context, in input, d *diff) error {
 }
 
 // writeTask writes the task under the pass lock, from a fresh read when
-// fresh (the state a task sync pass would write meanwhile is no newer).
+// fresh.
 func (r *taskRun) writeTask(ctx context.Context, in *input, idmap map[int64]int64, fresh bool) error {
 	return r.im.Lock.Hold(ctx, func(ctx context.Context) error {
 		if fresh {

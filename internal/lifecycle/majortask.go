@@ -77,7 +77,7 @@ type MajorTaskRows interface {
 var errNoMajorRows = errors.New("no major task rows")
 
 // majorTaskExists reports the update's task in Gordon, done or not: the
-// one its create key names, or one Vikunja holds carrying the update's
+// one its create key names, or one Gordon holds carrying the update's
 // mark that Gordon's user created (a pasted mark counts for nothing).
 func (e *Executor) majorTaskExists(ctx context.Context, plan majorPlan) (bool, error) {
 	if e.MajorRows == nil {

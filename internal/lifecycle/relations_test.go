@@ -1,11 +1,14 @@
 package lifecycle
 
 import (
+	"errors"
+	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
 
@@ -21,6 +24,7 @@ func relationAction(task int64, value string, remove bool) action.Action {
 func TestSetRelationAddsOnce(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
+	f.put(Task{ID: 7, ProjectID: 3})
 	ex := executor(f, nil)
 	a := relationAction(5, "blocked:7", false)
 	for range 2 {
@@ -31,27 +35,8 @@ func TestSetRelationAddsOnce(t *testing.T) {
 	if got := f.get(5).RelatedTasks["blocked"]; len(got) != 1 || got[0].ID != 7 {
 		t.Fatalf("blocked %+v, want task 7 once", got)
 	}
-	if want := []string{"PUT /tasks/5/relations"}; !slices.Equal(f.writes, want) {
-		t.Errorf("writes %v, want %v: the second execution found it applied", f.writes, want)
-	}
-}
-
-// TestSetRelationRecoversALostAnswer: a create whose answer was lost is
-// found applied on the retry, never created twice.
-func TestSetRelationRecoversALostAnswer(t *testing.T) {
-	f := newFake(t)
-	f.put(Task{ID: 5, ProjectID: 3})
-	f.failNext["PUT ^/tasks/(\\d+)/relations$"] = true
-	ex := executor(f, nil)
-	a := relationAction(5, "related:7", false)
-	if err := ex.Execute(ctx, a); err == nil {
-		t.Fatal("the lost answer was a success")
-	}
-	if err := ex.Execute(ctx, a); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.get(5).RelatedTasks["related"]; len(got) != 1 {
-		t.Fatalf("related %+v, want task 7 once", got)
+	if want := []string{"relation 5 blocked 7 remove=false"}; !slices.Equal(f.g.writes, want) {
+		t.Errorf("writes %v, want %v: the second execution found it applied", f.g.writes, want)
 	}
 }
 
@@ -68,16 +53,36 @@ func TestSetRelationRemoves(t *testing.T) {
 	if got := f.get(5).RelatedTasks["subtask"]; len(got) != 1 || got[0].ID != 8 {
 		t.Fatalf("subtasks %+v, want only task 8", got)
 	}
-	if want := []string{"DELETE /tasks/5/relations/subtask/7"}; !slices.Equal(f.writes, want) {
-		t.Errorf("writes %v, want %v", f.writes, want)
+	if want := []string{"relation 5 subtask 7 remove=true"}; !slices.Equal(f.g.writes, want) {
+		t.Errorf("writes %v, want %v", f.g.writes, want)
 	}
 }
 
+// TestRemoveRelationGoneIsRemoved: removing a relation the tasks do not
+// have writes nothing, and is applied once both tasks' updates are
+// queued.
 func TestRemoveRelationGoneIsRemoved(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
-	if err := f.writer().RemoveRelation(ctx, 5, 7, "related"); err != nil {
-		t.Fatalf("removing an absent relation: %v, want nil", err)
+	f.put(Task{ID: 7, ProjectID: 3})
+	ex := executor(f, nil)
+	a := relationAction(5, "related:7", true)
+	if err := ex.Execute(ctx, a); err != nil || len(f.g.writes) != 0 || len(f.starts.queued) != 2 {
+		t.Fatalf("Execute = %v, writes %v, queued %v; want nil, none, both updates", err, f.g.writes, f.starts.keys())
+	}
+	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
+		t.Fatalf("Recover = %v, %v; want applied", applied, err)
+	}
+}
+
+// TestSetRelationToNoTask: a relation to a task key naming no task is
+// the store's ErrNoTask, and writes nothing.
+func TestSetRelationToNoTask(t *testing.T) {
+	f := newFake(t)
+	f.put(Task{ID: 5, ProjectID: 3})
+	err := executor(f, nil).Execute(ctx, relationAction(5, "blocked:404", false))
+	if !errors.Is(err, store.ErrNoTask) || !worker.IsPermanent(err) || len(f.g.writes) != 0 {
+		t.Fatalf("Execute = %v, writes %v; want a permanent ErrNoTask, none", err, f.g.writes)
 	}
 }
 
@@ -95,47 +100,52 @@ func TestSetRelationRefusesMalformedValues(t *testing.T) {
 	}
 }
 
-// TestTrustedLabelIsTheCreatorsOwn: a merge-when-green's label is the
-// trusted creator's, whichever label of the title the listing gives
-// first, and another creator's label on the task does not count as it.
+// TestTrustedLabelIsTheCreatorsOwn: a merge-when-green's label on a task
+// imported from Vikunja is the trusted creator's: another creator's
+// label of the title does not count as it and becomes the trusted
+// creator's, once.
 func TestTrustedLabelIsTheCreatorsOwn(t *testing.T) {
 	f := newFake(t)
-	f.board()
-	f.labels[4], f.labels[5] = f.labels[5], f.labels[4] // mallory's auto-merge listed first
-	f.put(Task{ID: 5, ProjectID: 3, Labels: []Label{{ID: 6, Title: "auto-merge", CreatedBy: User{Username: "mallory"}}}})
+	f.put(Task{ID: 5, ProjectID: 3, Labels: []Label{{Title: "auto-merge", CreatedBy: User{Username: "mallory"}}}})
 	ex := executor(f, nil)
 	a := action.New(action.AddLabel, action.VikunjaTask(5), "auto-merge")
 	a.Detail = route.DetailTrusted
+	if applied, err := ex.Recover(ctx, a); err != nil || applied {
+		t.Fatalf("Recover = %v, %v; want not applied: mallory's label is not the trusted one", applied, err)
+	}
 	for range 2 {
 		if err := ex.Execute(ctx, a); err != nil {
 			t.Fatal(err)
 		}
 	}
-	ids := []int64{}
-	for _, l := range f.get(5).Labels {
-		ids = append(ids, l.ID)
+	got := f.g.get(5)
+	if want := []store.TaskLabel{{Title: "auto-merge", CreatedBy: "eric"}}; !reflect.DeepEqual(got.labels, want) ||
+		!got.row.AutoMerge {
+		t.Fatalf("labels %+v, auto-merge %v; want %+v, on", got.labels, got.row.AutoMerge, want)
 	}
-	if want := []int64{6, 5}; !slices.Equal(ids, want) {
-		t.Fatalf("labels %v, want mallory's and eric's (%v), eric's added once", ids, want)
+	if want := []string{"label 5 auto-merge true by eric"}; !slices.Equal(f.g.writes, want) {
+		t.Fatalf("writes %v, want %v: the second execution found it applied", f.g.writes, want)
 	}
 }
 
-func TestTrustedLabelRefusals(t *testing.T) {
+// TestTrustedLabelWithoutATrustedCreator: with no trusted creator
+// configured, a trusted add-label fails for good, read or written, and
+// writes nothing: the label could never count as trusted.
+func TestTrustedLabelWithoutATrustedCreator(t *testing.T) {
 	f := newFake(t)
-	f.board()
-	f.labels = slices.DeleteFunc(f.labels, func(l Label) bool { return l.CreatedBy.Username == "eric" })
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
+	ex.Policy.AutoMergeLabelCreator = ""
 	a := action.New(action.AddLabel, action.VikunjaTask(5), "auto-merge")
 	a.Detail = route.DetailTrusted
-	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
-		t.Errorf("no label by the trusted creator: %v, want permanent", err)
+	const want = `permanent: no trusted creator configured for label "auto-merge"`
+	if applied, err := ex.Recover(ctx, a); applied || !worker.IsPermanent(err) || err.Error() != want {
+		t.Fatalf("Recover = %v, %v; want a permanent %q", applied, err, want)
 	}
-	ex.Policy.AutoMergeLabelCreator = ""
-	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
-		t.Errorf("no trusted creator configured: %v, want permanent", err)
+	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) || err.Error() != want {
+		t.Fatalf("Execute = %v, want a permanent %q", err, want)
 	}
-	if len(f.get(5).Labels) != 0 {
-		t.Errorf("labels %+v, want none", f.get(5).Labels)
+	if len(f.g.writes) != 0 {
+		t.Fatalf("writes %v, want none", f.g.writes)
 	}
 }

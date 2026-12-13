@@ -14,7 +14,6 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -37,7 +36,7 @@ type fakeStore struct {
 	relErr     error
 	// idErr fails TaskByID of these Gordon ids only.
 	idErr map[int64]error
-	// labelled are the Gordon-only tasks carrying a label, by its title,
+	// labelled are the tasks carrying a label, by its title,
 	// oldest first.
 	labelled map[string][]store.LabelledTask
 	// labelErr fails the label reads only.
@@ -186,35 +185,12 @@ func (f *fakeStore) TaskTranscript(_ context.Context, id, after int64, limit int
 	return 0, out, nil
 }
 
-// fakeVikunja serves task labels and searches.
-type fakeVikunja struct {
-	labels map[int64][]string
-	// tasks are the tasks a search answers, whatever it asks; searched
-	// records its last search and filter.
-	tasks    []event.Task
-	searched [2]string
-	err      error
-}
-
-func (f *fakeVikunja) Task(_ context.Context, id int64) (event.Task, error) {
-	if f.err != nil {
-		return event.Task{}, f.err
-	}
-	return event.Task{ID: id, Labels: f.labels[id]}, nil
-}
-
-func (f *fakeVikunja) SearchTasks(_ context.Context, search, filter string) ([]event.Task, error) {
-	f.searched = [2]string{search, filter}
-	return f.tasks, f.err
-}
-
 // fixture is a server over fakes: own task 2080 is Gordon task 7, whose
 // parent is 8 (Vikunja 2074) and subtask 9 (Vikunja 2108); 11 (Vikunja
 // 2300) is another subtask of 8, two relations away; 10 is unrelated.
 type fixture struct {
 	t        *testing.T
 	store    *fakeStore
-	vikunja  *fakeVikunja
 	server   *Server
 	token    string
 	observed []string
@@ -246,11 +222,10 @@ func newFixture(t *testing.T) *fixture {
 				8: {Text: "Edited *M1*", Format: store.FormatMarkdown, Set: true},
 			},
 		},
-		vikunja: &fakeVikunja{},
 	}
 	k := keyring(t)
 	f.token = k.Mint(ownTask)
-	f.server = New(k, Reads{Store: f.store, Vikunja: f.vikunja}, "abc123",
+	f.server = New(k, Reads{Store: f.store}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	return f

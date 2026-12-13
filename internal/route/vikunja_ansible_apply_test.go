@@ -32,7 +32,7 @@ func ansibleApplyRouter() route.Router {
 }
 
 func TestAnsibleApplyStartDispatchesTheAnsibleApplyRun(t *testing.T) {
-	d := ansibleApplyRouter().Decide(startedBy(t, task(opsTask, hollingsworthID, []string{ansibleApplyLabel}, "claude-opus"), opsOwner),
+	d := ansibleApplyRouter().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, []string{ansibleApplyLabel}, "claude-opus"), opsOwner),
 		route.State{Task: createdBy(opsOwner, hollingsworthID, ansibleApplyLabel)}, replay.Ledger{})
 	fd := d.Families[0]
 	expectFamily(t, fd, run.TaskImplement, route.Dispatch, "")
@@ -46,7 +46,7 @@ func TestAnsibleApplyStartDispatchesTheAnsibleApplyRun(t *testing.T) {
 		!slices.Contains(rn.Profile.Capabilities, profile.AnsibleApply) {
 		t.Fatalf("ansible-apply run %+v", rn)
 	}
-	plain := router().Decide(startedBy(t, task(opsTask, hollingsworthID, nil, "claude-opus"), opsOwner),
+	plain := router().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, nil, "claude-opus"), opsOwner),
 		route.State{Task: createdBy(opsOwner, hollingsworthID)}, replay.Ledger{}).Families[0]
 	if got, want := kinds(fd.Actions), kinds(plain.Actions); !slices.Equal(got, want) {
 		t.Fatalf("ansible-apply actions %v, implementation's %v", got, want)
@@ -63,7 +63,7 @@ func TestAnsibleApplyStartNeedsTheOwner(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			d := ansibleApplyRouter().Decide(startedBy(t, task(opsTask, hollingsworthID, []string{ansibleApplyLabel}, "claude-opus"), c.doer),
+			d := ansibleApplyRouter().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, []string{ansibleApplyLabel}, "claude-opus"), c.doer),
 				route.State{Task: createdBy(c.creator, hollingsworthID, ansibleApplyLabel)}, replay.Ledger{})
 			fd := d.Families[0]
 			expectFamily(t, fd, run.TaskImplement, route.Ignore, c.reason)
@@ -100,7 +100,7 @@ func TestAnsibleApplyModePrecedence(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			d := c.r.Decide(startedBy(t, task(opsTask, hollingsworthID, c.labels, "claude-opus"), opsOwner),
+			d := c.r.DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, c.labels, "claude-opus"), opsOwner),
 				route.State{Task: createdBy(opsOwner, hollingsworthID, c.labels...)}, replay.Ledger{})
 			fd := d.Families[0]
 			if fd.Outcome != c.outcome || fd.Reason != c.reason {
@@ -122,7 +122,7 @@ func TestAnsibleApplyModePrecedence(t *testing.T) {
 func TestBlockedAnsibleApplyStartDispatches(t *testing.T) {
 	tk := createdBy(opsOwner, hollingsworthID, ansibleApplyLabel)
 	tk.Relations.BlockedBy = []event.Related{{ID: 9, ProjectID: hollingsworthID}}
-	d := ansibleApplyRouter().Decide(startedBy(t, task(opsTask, hollingsworthID, []string{ansibleApplyLabel}, "claude-opus"), opsOwner),
+	d := ansibleApplyRouter().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, []string{ansibleApplyLabel}, "claude-opus"), opsOwner),
 		route.State{Task: tk}, replay.Ledger{})
 	fd := d.Families[0]
 	expectFamily(t, fd, run.TaskImplement, route.Dispatch, "")

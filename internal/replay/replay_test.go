@@ -2,6 +2,7 @@ package replay
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,7 +16,7 @@ const fixtureDir = "testdata"
 
 // minFixtures is the committed fixture count: deleting one fails, and
 // the glob cannot silently match nothing.
-const minFixtures = 79
+const minFixtures = 69
 
 func load(t *testing.T) []Fixture {
 	t.Helper()
@@ -69,7 +70,7 @@ func TestFixturesCoverOutcomes(t *testing.T) {
 }
 
 func TestBuildSignatureModes(t *testing.T) {
-	f := Fixture{Name: "x", Delivery: Delivery{Source: "vikunja", Body: json.RawMessage(`{"a": 1}`)}}
+	f := Fixture{Name: "x", Delivery: Delivery{Source: "github", Body: json.RawMessage(`{"a": 1}`)}}
 	d, err := f.Build()
 	if err != nil {
 		t.Fatal(err)
@@ -78,22 +79,58 @@ func TestBuildSignatureModes(t *testing.T) {
 		t.Errorf("body %q, want compacted", d.Body)
 	}
 	// HMAC-SHA256 of {"a":1} under FixtureKey, computed with Python's hmac.
-	const want = "e61b6c517214507b603ebbfa23647a3ae5f31905e187d49856c3a8bb524b415f"
-	if got := d.Header("X-Vikunja-Signature"); got != want {
+	const want = "sha256=e61b6c517214507b603ebbfa23647a3ae5f31905e187d49856c3a8bb524b415f"
+	if got := d.Header("X-Hub-Signature-256"); got != want {
 		t.Errorf("signature %q, want %q", got, want)
 	}
 	f.Delivery.Signature = SignatureMissing
-	f.Delivery.Headers = map[string]string{"x-vikunja-signature": want, "X-Other": "kept"}
+	f.Delivery.Headers = map[string]string{"x-hub-signature-256": want, "X-Other": "kept"}
 	d, err = f.Build()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Header("X-Vikunja-Signature") != "" || d.Header("X-Other") != "kept" {
+	if d.Header("X-Hub-Signature-256") != "" || d.Header("X-Other") != "kept" {
 		t.Errorf("missing-signature headers %v, want only X-Other", d.Headers)
 	}
 	f.Delivery.Signature = "bogus"
 	if _, err := f.Build(); err == nil || err.Error() != `x: unknown signature mode "bogus"` {
 		t.Errorf("unknown signature mode: err %v", err)
+	}
+}
+
+// TestBuildLeavesUnknownSourceUnsigned: a source the receiver has no
+// signature scheme for (Vikunja's, a command's) is built as sent, its
+// headers kept and none added, rather than failing to sign.
+func TestBuildLeavesUnknownSourceUnsigned(t *testing.T) {
+	f := Fixture{Name: "x", Delivery: Delivery{Source: "vikunja", Headers: map[string]string{"X-Vikunja-Signature": "sig"},
+		Body: json.RawMessage(`{"a": 1}`)}}
+	d, err := f.Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"X-Vikunja-Signature": "sig"}; !maps.Equal(d.Headers, want) {
+		t.Errorf("headers %v, want %v", d.Headers, want)
+	}
+}
+
+// TestAuthenticated: a command and a delivery carrying Gordon's synthetic
+// header skip the receiver; a webhook, of any source, does not.
+func TestAuthenticated(t *testing.T) {
+	cases := []struct {
+		name    string
+		d       Delivery
+		skipped bool
+	}{
+		{"command", Delivery{Source: "command"}, true},
+		{"synthetic", Delivery{Source: "vikunja", Headers: map[string]string{"x-gordon-synthetic": "requeue"}}, true},
+		{"empty synthetic header", Delivery{Source: "vikunja", Headers: map[string]string{"X-Gordon-Synthetic": ""}}, false},
+		{"vikunja webhook", Delivery{Source: "vikunja"}, false},
+		{"github webhook", Delivery{Source: "github"}, false},
+	}
+	for _, c := range cases {
+		if got := (Fixture{Delivery: c.d}).Authenticated(); got != c.skipped {
+			t.Errorf("%s: Authenticated() = %v, want %v", c.name, got, c.skipped)
+		}
 	}
 }
 

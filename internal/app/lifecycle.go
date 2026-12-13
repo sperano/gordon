@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"slices"
 
 	"github.com/sperano/gordon/internal/action"
@@ -17,14 +16,14 @@ import (
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/submit"
-	"github.com/sperano/gordon/internal/tasksync"
 	"github.com/sperano/gordon/internal/transcript"
 	"github.com/sperano/gordon/internal/upstream"
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// vikunjaKinds are the action kinds the Vikunja writer performs.
-var vikunjaKinds = []action.Kind{action.React, action.AddLabel, action.RemoveLabel, action.MoveBucket,
+// taskKinds are the action kinds the task lifecycle's writer performs,
+// on targets naming a task (vikunja/task/<task key>, their legacy form).
+var taskKinds = []action.Kind{action.React, action.AddLabel, action.RemoveLabel, action.MoveBucket,
 	action.MarkDone, action.PostNotice, action.Assign, action.AssignIfUnassigned, action.SyncLabel, action.Notify,
 	action.CreatePushTask, action.CreateMajorTask, action.SetRelation, action.ProjectStatus, action.CreateSubtask,
 	action.CreateTask, action.SetAgent, action.MoveTask}
@@ -40,12 +39,12 @@ func agentUsers(cfg config.Worker) []string {
 }
 
 // lifecycleExecutors registers the run cancellation, the retraction of
-// queued messages and the review supersede (with Kelos), and under each kind the Vikunja writer (with a
-// write token) and the GitHub writer (with the App) perform, routed by
-// the target's provider: a provider without its writer defers the
-// action, which stays queued.
+// queued messages and the review supersede (with Kelos), and under each
+// kind the task lifecycle's writer and the GitHub writer (with the App)
+// perform, routed by the target's provider: a provider without its writer
+// defers the action, which stays queued.
 func lifecycleExecutors(out map[action.Kind]worker.Executor, cfg config.Worker, s *store.Store, k *kelos.Client,
-	app *githubapp.App, autoAssignUsers map[int64]int64, prs lifecycle.PullRequests) {
+	app *githubapp.App, prs lifecycle.PullRequests) {
 	if k != nil {
 		out[action.CancelRun] = &submit.Canceller{Store: s, Kelos: k}
 		out[action.RetractRun] = &submit.Retractor{Store: s, Kelos: k}
@@ -60,15 +59,11 @@ func lifecycleExecutors(out map[action.Kind]worker.Executor, cfg config.Worker, 
 			providers[kind][provider] = ex
 		}
 	}
-	vex := vikunjaExecutor(cfg, s, k, autoAssignUsers, prs)
-	if vex != nil {
-		register(upstream.ProviderVikunja, vex, vikunjaKinds)
-	}
+	tex := taskExecutor(cfg, s, k, prs)
+	register(upstream.ProviderVikunja, tex, taskKinds)
 	if app != nil {
 		gex := githubExecutor(cfg, s, k, app)
-		if vex != nil {
-			gex.Vikunja = vex
-		}
+		gex.Vikunja = tex
 		register(upstream.ProviderGitHub, gex, githubKinds)
 	}
 	for kind, byProvider := range providers {
@@ -76,17 +71,11 @@ func lifecycleExecutors(out map[action.Kind]worker.Executor, cfg config.Worker, 
 	}
 }
 
-// vikunjaExecutor is the Vikunja writer's executor, nil without a write
-// token; prs reads the pull requests its major-upgrade tasks describe.
-func vikunjaExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, autoAssignUsers map[int64]int64,
-	prs lifecycle.PullRequests) *lifecycle.Executor {
-	l := cfg.Lifecycle
-	if l.WriteTokenFile == "" {
-		return nil
-	}
+// taskExecutor is the task lifecycle's executor; prs reads the pull
+// requests its major-upgrade tasks describe.
+func taskExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, prs lifecycle.PullRequests) *lifecycle.Executor {
 	ex := &lifecycle.Executor{
-		W:      &lifecycle.Writer{BaseURL: cfg.VikunjaURL, TokenFile: l.WriteTokenFile, HTTP: &http.Client{Timeout: cfg.UpstreamTimeout}},
-		Policy: cfg.Routing.Policy, Agents: agentUsers(cfg), AutoAssignUsers: autoAssignUsers,
+		Policy: cfg.Routing.Policy, Agents: agentUsers(cfg),
 		Runs: s, Lock: s, Notices: s, Thread: thread{transcript.Thread{Store: s, Service: cfg.Routing.Policy.VikunjaServiceUser}, s},
 		Sends: s, Tasks: s, Namespace: route.KelosNamespace,
 		MaxRestarts: cfg.Restart.Max, Ntfy: ntfy(cfg),
@@ -121,29 +110,6 @@ type thread struct {
 // links make the notices' links to the task's page in the web app.
 func links(cfg config.Worker, tasks lifecycle.TaskIDs) lifecycle.Links {
 	return lifecycle.Links{Web: cfg.Lifecycle.WebURL, Tasks: tasks}
-}
-
-func resolveAutoAssignUsers(ctx context.Context, cfg config.Worker) (map[int64]int64, error) {
-	out := map[int64]int64{}
-	if cfg.Lifecycle.WriteTokenFile == "" {
-		return out, nil
-	}
-	w := &lifecycle.Writer{BaseURL: cfg.VikunjaURL, TokenFile: cfg.Lifecycle.WriteTokenFile,
-		HTTP: &http.Client{Timeout: cfg.UpstreamTimeout}}
-	for _, project := range cfg.Routing.Projects {
-		if project.AutoAssignVariant == "" {
-			continue
-		}
-		id, ok, err := w.ProjectUser(ctx, project.VikunjaID, project.AutoAssignVariant)
-		if err != nil {
-			return nil, fmt.Errorf("resolve auto-assign user for project %s: %w", project.Name, err)
-		}
-		if !ok {
-			return nil, fmt.Errorf("auto-assign user %q has no access to project %s", project.AutoAssignVariant, project.Name)
-		}
-		out[project.VikunjaID] = id
-	}
-	return out, nil
 }
 
 // taskLimits reads the limit that stopped a Task for its restart notices:
@@ -194,31 +160,4 @@ func endedHooks(cfg config.Worker, checks submit.CheckReader, m *metrics.Metrics
 	log *slog.Logger) []submit.FinishHook {
 	return []submit.FinishHook{&submit.ReviewChecks{GitHub: checks, Projects: cfg.Routing.Projects, Metrics: m,
 		Log: log.With("pass", "review-check")}}
-}
-
-// taskSyncer is the task sync, nil when its interval is off.
-func taskSyncer(cfg config.Worker, s *store.Store, vikunja upstream.Vikunja, m *metrics.Metrics,
-	log *slog.Logger) *tasksync.Syncer {
-	if cfg.Lifecycle.TaskSyncInterval <= 0 {
-		return nil
-	}
-	ts := &tasksync.Syncer{Vikunja: vikunja, Store: s, Config: cfg.Routing, Metrics: m,
-		Log: log.With("pass", "task-sync")}
-	if cfg.Kelos != nil {
-		ts.Choices = tasksync.Choices{Cores: cfg.Kelos.Dispatch.CoreLabels, Memory: cfg.Kelos.Dispatch.MemoryLabels}
-	}
-	return ts
-}
-
-// startTaskSync runs the task sync in g, on its interval, when it is on.
-func startTaskSync(g *group, cfg config.Worker, s *store.Store, vikunja upstream.Vikunja, m *metrics.Metrics,
-	log *slog.Logger) {
-	ts := taskSyncer(cfg, s, vikunja, m, log)
-	if ts == nil {
-		return
-	}
-	g.Go(func(ctx context.Context) error {
-		worker.Every(ctx, cfg.Lifecycle.TaskSyncInterval, func(ctx context.Context) { ts.Once(ctx) }) //nolint:errcheck // logged and counted
-		return nil
-	})
 }

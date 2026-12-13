@@ -58,8 +58,7 @@ func (r Router) linksTask(ev event.Event) bool {
 
 func prRef(pr event.PullRequest) string { return fmt.Sprintf("%s#%d", pr.Repository, pr.Number) }
 
-// prOpen labels the task `pr open`, moves it to Review unless it is done,
-// and announces the PR once.
+// prOpen labels the task `pr open` and announces the PR once.
 func (r Router) prOpen(fd *FamilyDecision, sent, pr event.PullRequest, t event.Task) {
 	if pr.State != event.PullRequestOpen {
 		fd.Outcome, fd.Reason = Stale, ReasonPullRequestClosed
@@ -68,9 +67,6 @@ func (r Router) prOpen(fd *FamilyDecision, sent, pr event.PullRequest, t event.T
 	p, target := r.Config.Policy, action.VikunjaTask(t.ID)
 	if !t.HasLabel(p.PROpenLabel) {
 		fd.Actions = append(fd.Actions, action.New(action.AddLabel, target, p.PROpenLabel))
-	}
-	if !t.Done && !t.InBucket(p.ReviewBucket) {
-		fd.Actions = append(fd.Actions, action.New(action.MoveBucket, target, p.ReviewBucket))
 	}
 	fd.Actions = append(fd.Actions, action.Notice(target, NoticePROpen, prRef(sent)))
 	fd.Outcome = Act

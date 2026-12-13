@@ -1,33 +1,22 @@
 {
-  "description": "A chain parent with two agent users starts nothing and asks for exactly one.",
+  "description": "A running chain parent with two agent users starts nothing and asks for exactly one.",
   "delivery": {
     "source": "vikunja",
     "body": {
       "event_name": "task.updated",
-      "time": "2026-11-20T08:00:00Z",
       "data": {
         "task": {
           "id": 4360,
-          "project_id": 3,
-          "done": false,
-          "labels": [
-            {
-              "title": "chain"
-            }
-          ],
-          "assignees": [
-            {
-              "username": "claude-opus"
-            },
-            {
-              "username": "gpt-sol"
-            }
-          ]
+          "project_id": 3
         },
-        "doer": {
-          "username": "eric"
+        "gordon": {
+          "requeue": "command/task/4360/start-1",
+          "depth": 1
         }
       }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
     }
   },
   "state": {
@@ -42,9 +31,7 @@
         "claude-opus",
         "gpt-sol"
       ],
-      "buckets": [
-        "Doing"
-      ],
+      "buckets": [],
       "relations": {
         "subtasks": [
           {
@@ -53,7 +40,8 @@
             "done": false
           }
         ]
-      }
+      },
+      "gordon_only": true
     },
     "subtasks": [
       {
@@ -62,24 +50,30 @@
         "done": false,
         "labels": [],
         "assignees": [],
-        "buckets": [
-          "To-Do"
-        ],
-        "index": 1
+        "buckets": [],
+        "index": 1,
+        "gordon_only": true
       }
     ]
   },
-  "ledger": {},
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4360,
+        "status": "running"
+      }
+    ]
+  },
   "expect": {
     "outcome": "act",
-    "delivery_key": "vikunja/task.updated/4360/bb87ac8d6fe9ddf9d974826ffeaaa351",
+    "delivery_key": "vikunja/task.updated/4360/98409d832a82d62c308ff955655681c6",
     "request_key": "vikunja/task/4360",
     "families": [
       {
         "family": "task-implement",
         "project": "hollingsworth",
         "outcome": "ignore",
-        "reason": "chain-parent"
+        "reason": "not-in-doing"
       },
       {
         "family": "vikunja-chain",
@@ -98,20 +92,22 @@
     ],
     "doing": {
       "task_id": 4360,
-      "entry": 1,
-      "in_doing": true
+      "entry": 0,
+      "in_doing": false
     },
     "status_change": {
       "task_id": 4360,
       "status": "waiting_on_you",
+      "from": [
+        "queued",
+        "running",
+        "waiting_on_you"
+      ],
       "seed": {
         "project": "hollingsworth",
         "title": "",
         "mode": "implement"
       }
-    },
-    "card": {
-      "task_id": 4360
     }
   }
 }

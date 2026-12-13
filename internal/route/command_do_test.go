@@ -33,10 +33,10 @@ func decideMessage(t *testing.T, r route.Router, name event.CommandName, id int6
 	return dec, family(t, dec)
 }
 
-// TestCommandDoModes: a do starts the run a `/gordon` comment on the task
-// would in each mode (TestImplicitTaskCommentModes), named after the
-// message instead of a comment, with its start notice and no reaction:
-// no comment exists to react to.
+// TestCommandDoModes: a do starts the follow-up of the task's mode, on
+// the branch once the task row shows its start happened or its pull
+// request is open (never from the in-progress label), named after the
+// message, with its start notice and no reaction.
 func TestCommandDoModes(t *testing.T) {
 	const branch, runName = "kelos/vikunja-5", "vik-5-sillage-followup-msg42"
 	cases := []struct {
@@ -48,6 +48,8 @@ func TestCommandDoModes(t *testing.T) {
 	}{
 		{"answer", nil, "", run.TaskFollowUpAnswer, ""},
 		{"answer on a backlog row", nil, route.StatusBacklog, run.TaskFollowUpAnswer, ""},
+		{"answer on a queued row", nil, route.StatusQueued, run.TaskFollowUpAnswer, ""},
+		{"the in-progress label is not read", []string{"in progress"}, route.StatusBacklog, run.TaskFollowUpAnswer, ""},
 		{"answer on a done row", nil, route.StatusDone, run.TaskFollowUpAnswer, ""},
 		{"follow-up while running", nil, route.StatusRunning, run.TaskFollowUp, branch},
 		{"follow-up in review", nil, route.StatusReview, run.TaskFollowUp, branch},
@@ -80,46 +82,41 @@ func TestCommandDoModes(t *testing.T) {
 	}
 }
 
-// TestCommandDoIsDecidedAsItsComment: a do and a `/gordon` comment on the
-// same task and ledger get the same family, outcome, reason, run (but
-// for its name and request) and status change.
-func TestCommandDoIsDecidedAsItsComment(t *testing.T) {
+// TestCommandDoGates: on a running row, a do on a task with one agent
+// follows up on its branch (a discuss task answers read-only, a done one
+// answers without the branch); the no-agent label, no agent and two
+// agents refuse it, writing nothing: no reaction, no unanswered notice.
+func TestCommandDoGates(t *testing.T) {
 	done := fresh(5, 136, nil, "claude-opus")
 	done.Done = true
-	cases := map[string]*event.Task{
-		"assigned":   fresh(5, 136, nil, "claude-opus"),
-		"discuss":    fresh(5, 136, []string{"discuss"}, "claude-opus"),
-		"done":       done,
-		"no agent":   fresh(5, 136, []string{"no-agent"}, "claude-opus"),
-		"unassigned": fresh(5, 136, nil),
-		"two agents": fresh(5, 136, nil, "claude-opus", "gpt-sol"),
+	cases := []struct {
+		name    string
+		task    *event.Task
+		family  run.Family
+		outcome route.Outcome
+		reason  string
+		branch  string
+	}{
+		{"assigned", fresh(5, 136, nil, "claude-opus"), run.TaskFollowUp, route.Dispatch, "", "kelos/vikunja-5"},
+		{"discuss", fresh(5, 136, []string{"discuss"}, "claude-opus"), run.TaskFollowUpDiscuss, route.Dispatch, "", ""},
+		{"done", done, run.TaskFollowUpAnswer, route.Dispatch, "", ""},
+		{"no agent", fresh(5, 136, []string{"no-agent"}, "claude-opus"), run.TaskFollowUp, route.Ignore, route.ReasonNoAgentLabel, ""},
+		{"unassigned", fresh(5, 136, nil), run.TaskFollowUp, route.Ignore, route.ReasonNoAgentAssignee, ""},
+		{"two agents", fresh(5, 136, nil, "claude-opus", "gpt-sol"), run.TaskFollowUp, route.Conflict, route.ReasonMultipleAgents, ""},
 	}
-	for name, tk := range cases {
-		t.Run(name, func(t *testing.T) {
-			led := rowStatus(route.StatusRunning)
-			sent := task(5, 136, tk.Labels, tk.Assignees...)
-			sent["done"] = tk.Done
-			want := family(t, router().Decide(comment(t, sent, 9, "<p>/gordon also cover the README</p>", "eric"),
-				route.State{Task: tk}, led))
-			d, got := decideDo(t, router(), messageID, tk, led)
-			if got.Family != want.Family || got.Outcome != want.Outcome || got.Reason != want.Reason {
-				t.Fatalf("do %s %s/%q, comment %s %s/%q", got.Family, got.Outcome, got.Reason,
-					want.Family, want.Outcome, want.Reason)
-			}
-			if len(got.Runs) != len(want.Runs) {
-				t.Fatalf("do runs %+v, comment runs %+v", got.Runs, want.Runs)
-			}
-			if got.Outcome != route.Dispatch {
-				// A refused message writes nothing on the Vikunja task,
-				// where it was not sent: no reaction, no unanswered notice.
-				if len(got.Actions) != 0 || d.StatusChange != nil {
-					t.Errorf("actions %v, status %+v; want none", keys(got.Actions), d.StatusChange)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d, fd := decideDo(t, router(), messageID, c.task, rowStatus(route.StatusRunning))
+			expectFamily(t, fd, c.family, c.outcome, c.reason)
+			if c.outcome != route.Dispatch {
+				if len(fd.Runs) != 0 || len(fd.Actions) != 0 || d.StatusChange != nil {
+					t.Errorf("runs %+v, actions %v, status %+v; want none", fd.Runs, keys(fd.Actions), d.StatusChange)
 				}
 				return
 			}
-			g, w := got.Runs[0], want.Runs[0]
-			if g.Branch != w.Branch || g.Identity.Variant != w.Identity.Variant || g.Identity.Family != w.Identity.Family {
-				t.Errorf("do run %+v, comment run %+v", g, w)
+			if len(fd.Runs) != 1 || fd.Runs[0].Branch != c.branch || fd.Runs[0].Identity.Variant != "claude-opus" ||
+				fd.Runs[0].Identity.Family != c.family {
+				t.Errorf("runs %+v, want one %s run of claude-opus on %q", fd.Runs, c.family, c.branch)
 			}
 		})
 	}
@@ -161,7 +158,7 @@ func TestCommandDoNeedsAConfiguredFreshTask(t *testing.T) {
 		route.Ignore, route.ReasonProjectNotConfigured)
 }
 
-// TestCommandDoReads: a do reads what a `/gordon` comment does.
+// TestCommandDoReads: a do reads its fresh task, as an owner request.
 func TestCommandDoReads(t *testing.T) {
 	ev, err := event.Parse(cmd(t, event.Command{Name: event.CommandDo, Text: "x"}))
 	if err != nil {

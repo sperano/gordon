@@ -62,9 +62,8 @@
       "assignees": [
         "claude-opus"
       ],
-      "buckets": [
-        "Review"
-      ]
+      "buckets": [],
+      "gordon_only": true
     }
   },
   "ledger": {},

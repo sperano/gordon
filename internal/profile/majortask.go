@@ -8,11 +8,10 @@ import (
 )
 
 // MajorTask opts a repository into Renovate major-upgrade tasks: a pull
-// request by Author on Repository carrying Label gets one Vikunja task in
-// the project ProjectID per major update it proposes, left in the
-// project's default bucket with no label. In an auto-assign project
-// (Hollingsworth) vikunja-auto-assign then assigns the agent user, so an
-// agent starts only once the owner moves the card to Doing.
+// request by Author on Repository carrying Label gets one task in
+// Gordon, in the project of Vikunja id ProjectID, per major update it
+// proposes, in the backlog with no label and the project's auto-assign
+// agent, if any: an agent starts only once the owner starts it.
 type MajorTask struct {
 	Repository string `json:"repository"`
 	// ProjectID is the Vikunja project the tasks are created in.

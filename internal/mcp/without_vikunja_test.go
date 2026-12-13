@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/upstream"
 )
 
 // gordonOnlyID is the Gordon id of a task of the own task's project,
@@ -23,12 +22,10 @@ func withGordonOnly(f *fixture) {
 	f.store.relations[7] = append(f.store.relations[7],
 		store.RelatedTask{Kind: store.RelatedRelated, ID: gordonOnlyID, Row: gordonOnlyRow})
 	f.store.descriptions[gordonOnlyID] = store.TaskDescription{Text: "Only *here*", Format: store.FormatMarkdown, Set: true}
-	f.vikunja.err = &upstream.Error{Class: upstream.Unauthorized}
 }
 
 // TestGetTaskWithoutVikunja: a related task without a Vikunja task reads
-// without vikunja_id and with its row's description, and Vikunja is not
-// asked.
+// without vikunja_id and with its row's description.
 func TestGetTaskWithoutVikunja(t *testing.T) {
 	f := newFixture(t)
 	withGordonOnly(f)
@@ -42,7 +39,7 @@ func TestGetTaskWithoutVikunja(t *testing.T) {
 }
 
 // TestAttachmentsWithoutVikunja: a task without a Vikunja task lists and
-// gets the attachments Gordon holds of it, without asking Vikunja.
+// gets the attachments Gordon holds of it.
 func TestAttachmentsWithoutVikunja(t *testing.T) {
 	f := newFixture(t)
 	withGordonOnly(f)

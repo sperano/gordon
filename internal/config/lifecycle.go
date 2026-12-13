@@ -6,19 +6,8 @@ import (
 	"github.com/sperano/gordon/internal/profile"
 )
 
-// Lifecycle is the worker's Vikunja lifecycle configuration (Gordon 06).
+// Lifecycle is the worker's task lifecycle configuration (Gordon 06).
 type Lifecycle struct {
-	// WriteTokenFile is the file of the Vikunja token the lifecycle's
-	// writes use (labels, buckets, assignments, reactions; notices are
-	// recorded on the task's thread, attachments in Gordon's store), ""
-	// for none: Vikunja actions then stay queued, deferred, as before
-	// this stage. Re-read on every write, so a rotated Secret applies
-	// without a restart.
-	WriteTokenFile string
-	// TaskSyncInterval paces the task sync (0: off). It is still read
-	// from GORDON_VIKUNJA_RECONCILE_INTERVAL, the name of the deleted
-	// Vikunja reconciliation it shared.
-	TaskSyncInterval time.Duration
 	// WebURL is Gordon's web app, whose task pages the start, restart
 	// and failure notices link (<web>/tasks/<Gordon id>), and the chain
 	// and blocker notices too, by Vikunja id (<web>/vikunja/tasks/<id>);
@@ -37,10 +26,7 @@ const (
 )
 
 func (r *reader) lifecycle() Lifecycle {
-	l := Lifecycle{WriteTokenFile: r.optionalSecretFile("GORDON_VIKUNJA_WRITE_TOKEN_FILE"),
-		TaskSyncInterval: r.offDuration("GORDON_VIKUNJA_RECONCILE_INTERVAL"),
-		WebURL:           r.optionalURL("GORDON_WEB_URL"),
-		VerboseStart:     r.startNotice()}
+	l := Lifecycle{WebURL: r.optionalURL("GORDON_WEB_URL"), VerboseStart: r.startNotice()}
 	return l
 }
 
@@ -79,18 +65,8 @@ func (r *reader) optionalURL(name string) string {
 	return r.baseURL(name, "")
 }
 
-// checkWriter refuses a worker without a token to write to Vikunja with
-// (its labels, notices and status labels would queue for ever) or without the
-// policy its notices key on.
-func (r *reader) checkWriter(c Worker) {
-	if c.Lifecycle.WriteTokenFile == "" {
-		r.fail("GORDON_VIKUNJA_WRITE_TOKEN_FILE is required: Gordon's Vikunja writes need it")
-	}
-	r.checkLifecyclePolicy(c.Routing.Policy)
-}
-
-// checkLifecyclePolicy refuses an empty policy field the Vikunja families
-// need: Gordon's own user (without it no notice is trusted, so each is
+// checkLifecyclePolicy refuses an empty policy field the task lifecycle
+// needs: Gordon's own user (without it no notice is trusted, so each is
 // posted again) and the web base its links and chain notices match on.
 func (r *reader) checkLifecyclePolicy(p profile.Policy) {
 	for _, f := range []struct{ name, value string }{

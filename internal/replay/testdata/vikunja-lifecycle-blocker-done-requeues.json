@@ -4,27 +4,19 @@
     "source": "vikunja",
     "body": {
       "event_name": "task.updated",
-      "time": "2026-11-20T08:00:00Z",
       "data": {
         "task": {
           "id": 5000,
-          "project_id": 3,
-          "done": true,
-          "labels": [
-            {
-              "title": "in progress"
-            }
-          ],
-          "assignees": [
-            {
-              "username": "claude-opus"
-            }
-          ]
+          "project_id": 3
         },
-        "doer": {
-          "username": "eric"
+        "gordon": {
+          "requeue": "mark-done:vikunja/task/5000",
+          "depth": 0
         }
       }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
     }
   },
   "state": {
@@ -38,9 +30,7 @@
       "assignees": [
         "claude-opus"
       ],
-      "buckets": [
-        "Done"
-      ],
+      "buckets": [],
       "relations": {
         "blocking": [
           {
@@ -61,13 +51,14 @@
             "done": false
           }
         ]
-      }
+      },
+      "gordon_only": true
     }
   },
   "ledger": {},
   "expect": {
     "outcome": "ignore",
-    "delivery_key": "vikunja/task.updated/5000/f9c4697253e3782b4bf20bfa3b86eff2",
+    "delivery_key": "vikunja/task.updated/5000/45346112fa5c0c045579f024967c98bb",
     "request_key": "vikunja/task/5000",
     "families": [
       {
@@ -110,9 +101,6 @@
         "title": "",
         "mode": "implement"
       }
-    },
-    "card": {
-      "task_id": 5000
     }
   }
 }

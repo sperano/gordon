@@ -47,20 +47,6 @@ func TestListAttachments(t *testing.T) {
 	}
 }
 
-// TestListAttachmentsNeedsNoVikunja: the list is Gordon's: a Vikunja
-// that fails every read changes nothing.
-func TestListAttachmentsNeedsNoVikunja(t *testing.T) {
-	f := newFixture(t)
-	withAttachments(f)
-	f.vikunja.err = errors.New("vikunja down")
-	if r := f.call(ToolListAttachments, `{}`); r.IsError {
-		t.Fatalf("%+v", r)
-	}
-	if r := f.call(ToolGetAttachment, `{"attachment_id":4}`); r.IsError {
-		t.Fatalf("%+v", r)
-	}
-}
-
 func TestGetAttachmentImage(t *testing.T) {
 	f := newFixture(t)
 	withAttachments(f)

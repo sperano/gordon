@@ -85,8 +85,8 @@ func TestMergeStepsNone(t *testing.T) {
 	if err := executor(f, nil).Execute(ctx, mergeStepsAction("sperano/vigie#4")); err != nil || len(f.posts(5)) != 2 {
 		t.Fatalf("no steps: %v, %+v", err, f.posts(5))
 	}
-	if len(f.writes) != 0 {
-		t.Errorf("writes %v, want none", f.writes)
+	if len(f.g.writes) != 0 {
+		t.Errorf("writes %v, want none", f.g.writes)
 	}
 }
 

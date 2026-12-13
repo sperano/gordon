@@ -96,11 +96,6 @@ func (l ledger) RunTask(int64, route.TaskSeed) run.TaskKey {
 	return l.key
 }
 func (ledger) PRRuns(string, int) []route.RunRecord { return nil }
-func (f fakeComments) Comments(context.Context, int64, int) (json.RawMessage, error) {
-	return json.RawMessage(f), nil
-}
-
-type fakeComments string
 
 // fakeTranscripts answers every read with t (or err) and records the
 // reads' arguments.
@@ -160,14 +155,6 @@ func taskUpdated(t event.Task, variant string) sample {
 			"labels": labels, "assignees": []map[string]string{{"username": variant}},
 			"buckets": []map[string]string{{"title": "Doing"}}},
 		"doer": map[string]string{"username": "eric"}}})
-	return sample{event.Delivery{Source: event.SourceVikunja, Body: body}, route.State{Task: &t}, run.TaskKey{}}
-}
-
-func commentCreated(t event.Task) sample {
-	body, _ := json.Marshal(map[string]any{"event_name": "task.comment.created", "data": map[string]any{
-		"task":    map[string]any{"id": t.ID, "project_id": t.ProjectID, "title": t.Title, "description": t.Description},
-		"comment": map[string]any{"id": commentID, "comment": "<p>/gordon please fix</p>"},
-		"doer":    map[string]string{"username": "eric"}}})
 	return sample{event.Delivery{Source: event.SourceVikunja, Body: body}, route.State{Task: &t}, run.TaskKey{}}
 }
 
@@ -268,7 +255,7 @@ func decided(t *testing.T, b dispatch.Builder, s sample, family run.Family) rout
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := dispatch.Preparer{Builder: b, Comments: fakeComments(comments), Transcripts: &fakeTranscripts{t: sampleTranscript()}}
+	p := dispatch.Preparer{Builder: b, Transcripts: &fakeTranscripts{t: sampleTranscript()}}
 	p.Prepare(context.Background(), inboxID, ev, s.state, &dec)
 	for _, fd := range dec.Families {
 		if fd.Family == family {
@@ -294,15 +281,15 @@ func TestTasksMatchGoldens(t *testing.T) {
 		{"implement-sonnet", taskUpdated(vikunjaTask(gordonID), "claude-sonnet"), run.TaskImplement, profile.ModeImplement},
 		{"implement-puckdb", taskUpdated(vikunjaTask(puckdbID), "claude-opus"), run.TaskImplement, profile.ModeImplement},
 		{"discuss", taskUpdated(vikunjaTask(gordonID, "discuss"), "claude-opus"), run.TaskDiscuss, profile.ModeDiscuss},
-		{"followup", commentCreated(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp, profile.ModeFollowUp},
-		{"followup-answer", commentCreated(vikunjaTask(gordonID)), run.TaskFollowUpAnswer, profile.ModeAnswer},
-		{"followup-discuss", commentCreated(vikunjaTask(gordonID, "discuss")), run.TaskFollowUpDiscuss, profile.ModeDiscuss},
+		{"followup", messageSent(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp, profile.ModeFollowUp},
+		{"followup-answer", messageSent(vikunjaTask(gordonID)), run.TaskFollowUpAnswer, profile.ModeAnswer},
+		{"followup-discuss", messageSent(vikunjaTask(gordonID, "discuss")), run.TaskFollowUpDiscuss, profile.ModeDiscuss},
 		{"pr-followup", prComment(), run.PRFollowUp, profile.ModeFollowUp},
 		{"pr-review", prOpened(), run.PRReview, profile.ModeReview},
 		{"pr-conflict", conflicted(), run.PRConflict, profile.ModeFollowUp},
 		// A task whose runs are keyed by its Gordon id.
 		{"implement-task-id", byGordonID(taskUpdated(vikunjaTask(gordonID), "claude-opus")), run.TaskImplement, profile.ModeImplement},
-		{"followup-answer-task-id", byGordonID(commentCreated(vikunjaTask(gordonID))), run.TaskFollowUpAnswer, profile.ModeAnswer},
+		{"followup-answer-task-id", byGordonID(messageSent(vikunjaTask(gordonID))), run.TaskFollowUpAnswer, profile.ModeAnswer},
 		{"pr-followup-task-branch", onTaskBranch(prComment()), run.PRFollowUp, profile.ModeFollowUp},
 	}
 	for _, tc := range cases {
@@ -372,9 +359,9 @@ func TestPermissionModes(t *testing.T) {
 	}{
 		{taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement, "default", "", "gordon", false, "kelos/vikunja-1624"},
 		{taskUpdated(vikunjaTask(gordonID, "discuss"), "claude-opus"), run.TaskDiscuss, "discuss-default", "", "gordon-readonly", true, "kelos/vikunja-1624"},
-		{commentCreated(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp, "default", "", "gordon", false, "kelos/vikunja-1624"},
-		{commentCreated(vikunjaTask(gordonID)), run.TaskFollowUpAnswer, "default", "", "gordon", false, ""},
-		{commentCreated(vikunjaTask(gordonID, "discuss")), run.TaskFollowUpDiscuss, "discuss-default", "", "gordon-readonly", true, ""},
+		{messageSent(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp, "default", "", "gordon", false, "kelos/vikunja-1624"},
+		{messageSent(vikunjaTask(gordonID)), run.TaskFollowUpAnswer, "default", "", "gordon", false, ""},
+		{messageSent(vikunjaTask(gordonID, "discuss")), run.TaskFollowUpDiscuss, "discuss-default", "", "gordon-readonly", true, ""},
 		{prComment(), run.PRFollowUp, "default", "", "gordon", false, "kelos/vikunja-1624"},
 		{prOpened(), run.PRReview, "review", "pr-review", "gordon", false, ""},
 		{taskUpdated(vikunjaTask(puckdbID), "claude-opus"), run.TaskImplement, "puckdb", "image-build-submitter", "puckdb", false, "kelos/vikunja-1624"},

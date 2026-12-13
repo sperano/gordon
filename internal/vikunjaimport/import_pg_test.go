@@ -9,8 +9,8 @@ import (
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
-	"github.com/sperano/gordon/internal/tasksync"
 	"github.com/sperano/gordon/internal/upstream"
+	"github.com/sperano/gordon/internal/vikunjaimport/derive"
 )
 
 // png is an attachment's content.
@@ -187,7 +187,7 @@ func TestImportWritesTheOrigin(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	f := newFake()
 	f.projects = []upstream.Project{{ID: alphaID, Title: "Alpha"}, {ID: betaID, Title: "Beta"}}
-	f.task(1, alphaID, false, tasksync.ClusterTriageLabel).task(2, alphaID, false)
+	f.task(1, alphaID, false, derive.ClusterTriageLabel).task(2, alphaID, false)
 	im := testImporter(t, s, f)
 	run(t, im, Options{Write: true})
 	verifyClean(t, im, Options{})
@@ -224,5 +224,25 @@ func TestVerifyAcceptsAKeptAskMode(t *testing.T) {
 	rep := run(t, im, Options{})
 	if got, want := projectOf(t, rep, "alpha").Differences, []string{"task 1: mode", "task 2: mode"}; !slices.Equal(got, want) {
 		t.Fatalf("differences %q, want %q", got, want)
+	}
+}
+
+// TestImportGivesATitleToTheTrustedCreator: a task whose snapshot carries
+// a title twice, an untrusted label first, gets that title as the
+// routing configuration's trusted auto-merge creator's.
+func TestImportGivesATitleToTheTrustedCreator(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	f := newFake()
+	f.projects = []upstream.Project{{ID: alphaID, Title: "Alpha"}, {ID: betaID, Title: "Beta"}}
+	p := testConfig().Policy
+	f.fields[1] = map[string]any{"labels": []map[string]any{
+		{"id": 3, "title": p.AutoMergeLabel, "created_by": map[string]string{"username": "mallory"}},
+		{"id": 9, "title": p.AutoMergeLabel, "created_by": map[string]string{"username": p.AutoMergeLabelCreator}}}}
+	f.task(1, alphaID, false)
+	run(t, testImporter(t, s, f), Options{Write: true})
+	if n := count(t, dbURL, `SELECT count(*) FROM task_labels l JOIN tasks t ON t.id = l.task_id
+		WHERE t.vikunja_id = 1 AND l.title = $1 AND l.created_by = $2`,
+		p.AutoMergeLabel, p.AutoMergeLabelCreator); n != 1 {
+		t.Fatalf("%d labels %q by %q, want 1", n, p.AutoMergeLabel, p.AutoMergeLabelCreator)
 	}
 }

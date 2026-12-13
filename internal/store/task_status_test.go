@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -45,7 +44,8 @@ func TestModeOfCoversEveryLabelMode(t *testing.T) {
 }
 
 // projections are the project-status actions queued on inbox row id, as
-// key family/project.
+// key family/project: a status change no longer queues any (Gordon no
+// longer projects a task's status onto Vikunja).
 func projections(t *testing.T, dbURL string, id int64) []string {
 	t.Helper()
 	conn, err := pgx.Connect(ctx, dbURL)
@@ -86,22 +86,19 @@ func ignored() route.Decision {
 }
 
 // TestCompleteChangesTheStatus: a decision's status change is written
-// in its transaction when the row's status is one it changes from, and
-// the new status is projected under its own family, the delivery's
-// outcome staying the families'; a change from another status writes
-// and projects nothing.
+// in its transaction when the row's status is one it changes from, the
+// delivery's outcome staying the families'; it queues no projection of
+// the new status, so a decision whose families act on nothing is not
+// executed; a change from another status writes nothing.
 func TestCompleteChangesTheStatus(t *testing.T) {
 	for _, c := range []struct {
-		name       string
-		from       []string
-		want       store.TaskStatus
-		projection []string
+		name string
+		from []string
+		want store.TaskStatus
 	}{
-		{"from any", nil, store.StatusWaitingOnYou,
-			[]string{"project-status:vikunja/task/5:waiting_on_you vikunja-projection/gordon"}},
-		{"from running", []string{route.StatusQueued, route.StatusRunning}, store.StatusWaitingOnYou,
-			[]string{"project-status:vikunja/task/5:waiting_on_you vikunja-projection/gordon"}},
-		{"from review only", []string{route.StatusReview}, store.StatusRunning, nil},
+		{"from any", nil, store.StatusWaitingOnYou},
+		{"from running", []string{route.StatusQueued, route.StatusRunning}, store.StatusWaitingOnYou},
+		{"from review only", []string{route.StatusReview}, store.StatusRunning},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s, dbURL := storetest.Open(t)
@@ -119,55 +116,16 @@ func TestCompleteChangesTheStatus(t *testing.T) {
 			if st := statusOf(t, s); st != c.want {
 				t.Fatalf("status %q, want %q", st, c.want)
 			}
-			if p := projections(t, dbURL, id); !slices.Equal(p, c.projection) {
-				t.Fatalf("projections %v, want %v", p, c.projection)
+			if p := projections(t, dbURL, id); len(p) != 0 {
+				t.Fatalf("projections %v, want none", p)
 			}
-			if (got.Projection != nil) != (c.projection != nil) {
-				t.Fatalf("recorded projection %+v, want one: %v", got.Projection, c.projection != nil)
+			if n := count(t, dbURL, `SELECT count(*) FROM actions WHERE inbox_id = $1`, id); n != 0 {
+				t.Fatalf("%d actions queued, want none", n)
 			}
 			var executed bool
 			storetest.QueryRow(t, dbURL, `SELECT executed FROM decisions WHERE inbox_id = $1`, []any{id}, &executed)
-			if executed != (c.projection != nil) {
-				t.Fatalf("executed %v, want %v", executed, c.projection != nil)
-			}
-		})
-	}
-}
-
-// TestCompleteProjectsWhatTheCardLacks: a decision's card that does not
-// show the row's status gets it projected, changed or not; one that shows
-// it gets nothing; a task without a row projects nothing.
-func TestCompleteProjectsWhatTheCardLacks(t *testing.T) {
-	for _, c := range []struct {
-		name       string
-		row        bool
-		shown      string
-		change     *route.StatusChange
-		projection []string
-	}{
-		{"unshown", true, "", nil, []string{"project-status:vikunja/task/5:running vikunja-projection/gordon"}},
-		{"stale", true, route.StatusBacklog, nil, []string{"project-status:vikunja/task/5:running vikunja-projection/gordon"}},
-		{"shown", true, route.StatusRunning, nil, nil},
-		{"shown, then changed", true, route.StatusRunning,
-			&route.StatusChange{TaskID: 5, Status: route.StatusDone},
-			[]string{"project-status:vikunja/task/5:done vikunja-projection/gordon"}},
-		{"changed to what it shows", true, route.StatusDone,
-			&route.StatusChange{TaskID: 5, Status: route.StatusDone}, nil},
-		{"no row", false, "", nil, nil},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			s, dbURL := storetest.Open(t)
-			if c.row {
-				syncAs(t, s, dbURL, taskRow(5, store.StatusRunning))
-			}
-			id := accept(t, s, "k")
-			dec := ignored()
-			dec.Card, dec.StatusChange = &route.Card{TaskID: 5, Shown: c.shown}, c.change
-			if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, dec); err != nil {
-				t.Fatal(err)
-			}
-			if p := projections(t, dbURL, id); !slices.Equal(p, c.projection) {
-				t.Fatalf("projections %v, want %v", p, c.projection)
+			if executed {
+				t.Fatal("executed, want not: the status change queues nothing")
 			}
 		})
 	}
@@ -176,7 +134,7 @@ func TestCompleteProjectsWhatTheCardLacks(t *testing.T) {
 // TestStatusChangeSeedsANewRow: a seeded change of a task without a row
 // creates it in the change's status (whatever it changes from), with the
 // seed's project, title and mode and its project's default agent and
-// effort; an unseeded one creates nothing.
+// effort, and queues no projection; an unseeded one creates nothing.
 func TestStatusChangeSeedsANewRow(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{{Project: "gordon", DefaultAgent: "claude-opus",
@@ -205,8 +163,8 @@ func TestStatusChangeSeedsANewRow(t *testing.T) {
 	if err != nil || row != want {
 		t.Fatalf("row %+v, %v; want %+v", row, err, want)
 	}
-	if p, want := projections(t, dbURL, id), []string{"project-status:vikunja/task/5:running vikunja-projection/gordon"}; !slices.Equal(p, want) {
-		t.Fatalf("projections %v, want %v", p, want)
+	if p := projections(t, dbURL, id); len(p) != 0 {
+		t.Fatalf("projections %v, want none", p)
 	}
 }
 
@@ -353,8 +311,8 @@ func TestDuplicateRequestChangesNoStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.StatusChange != nil || got.Projection != nil {
-		t.Fatalf("duplicate kept change %+v, projection %+v", got.StatusChange, got.Projection)
+	if got.StatusChange != nil {
+		t.Fatalf("duplicate kept change %+v", got.StatusChange)
 	}
 	if st := statusOf(t, s); st != store.StatusWaitingOnYou {
 		t.Fatalf("status %q, want waiting_on_you", st)
@@ -364,9 +322,9 @@ func TestDuplicateRequestChangesNoStatus(t *testing.T) {
 	}
 }
 
-// TestChangeRunStatus: a run's end changes its task's status once, the
-// projection queued on the run generation's inbox row; a second telling
-// changes and queues nothing more.
+// TestChangeRunStatus: a run's end changes its task's status, a second
+// telling changing nothing more; neither queues a projection on the run
+// generation's inbox row.
 func TestChangeRunStatus(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	syncAs(t, s, dbURL, taskRow(5, store.StatusRunning))
@@ -383,9 +341,8 @@ func TestChangeRunStatus(t *testing.T) {
 	if st := statusOf(t, s); st != store.StatusWaitingOnYou {
 		t.Fatalf("status %q, want waiting_on_you", st)
 	}
-	want := []string{"project-status:vikunja/task/5:waiting_on_you vikunja-projection/gordon"}
-	if p := projections(t, dbURL, id); !slices.Equal(p, want) {
-		t.Fatalf("projections %v, want %v", p, want)
+	if p := projections(t, dbURL, id); len(p) != 0 {
+		t.Fatalf("projections %v, want none", p)
 	}
 }
 

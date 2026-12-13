@@ -36,7 +36,7 @@ func (f *fakeSubtasks) LatestTaskRun(context.Context, int64) (string, error) { r
 func withSubtasks(t *testing.T) (*fixture, *fakeCommands, *fakeSubtasks) {
 	f, cmds := withCommands(t)
 	subs := &fakeSubtasks{run: "vik-2080-gordon-impl-opus"}
-	f.server = New(keyring(t), Reads{Store: f.store, Vikunja: f.vikunja, Commands: cmds, Subtasks: subs}, "abc123",
+	f.server = New(keyring(t), Reads{Store: f.store, Commands: cmds, Subtasks: subs}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	return f, cmds, subs

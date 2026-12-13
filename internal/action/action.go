@@ -82,10 +82,9 @@ const (
 	// SetRelation adds the Vikunja relation Value ("<relation kind>:<other
 	// task>") to the target task, or removes it when Detail is "remove".
 	SetRelation Kind = "set-relation"
-	// ProjectStatus makes the target task carry the status label of the
-	// status Value (`gordon:<status>`) and no other one, while the task's
-	// status still is Value; a task whose status changed since is left to
-	// the newer decision's action.
+	// ProjectStatus was the projection of the status Value onto the
+	// target task's `gordon:<status>` label; since Vikunja's removal one
+	// still queued is applied with no write.
 	ProjectStatus Kind = "project-status"
 	// CreateSubtask creates a subtask of the target task in its project
 	// and relates them, once per Value (the agent command's key, which

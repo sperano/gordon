@@ -127,8 +127,8 @@ const taskSyncLock = "gordon-task-sync"
 // taskSyncLock, which SyncTasks takes on a pool connection inside it.
 const taskPassLockKey int64 = 0x676f72646f6e2d70
 
-// taskPassReleaseTimeout bounds the unlock and the close of the pass's
-// lock session, so a database that stopped answering cannot hold the
+// taskPassReleaseTimeout bounds the unlock and the close of the pass
+// lock's session, so a database that stopped answering cannot hold the
 // caller.
 const taskPassReleaseTimeout = 5 * time.Second
 
@@ -169,33 +169,6 @@ func (s *Store) SyncTasks(ctx context.Context, rows []TaskRow, rels []TaskRelati
 		return nil
 	})
 	return changed, err
-}
-
-// WithTaskSyncPass runs fn holding the database-wide task sync pass lock
-// and reports true, or reports false without running fn when another
-// session holds it: a replica's pass then skips instead of writing a
-// Vikunja snapshot older than the one the running pass reads. The lock
-// is taken on a session of its own, outside the pool, so fn keeps the
-// pool; closing the session releases it in any case.
-func (s *Store) WithTaskSyncPass(ctx context.Context, fn func(context.Context) error) (bool, error) {
-	conn, err := pgx.ConnectConfig(ctx, s.pool.Config().ConnConfig.Copy())
-	if err != nil {
-		return false, fmt.Errorf("task sync pass session: %w", err)
-	}
-	defer func() {
-		release, cancel := context.WithTimeout(context.WithoutCancel(ctx), taskPassReleaseTimeout)
-		defer cancel()
-		_, _ = conn.Exec(release, "SELECT pg_advisory_unlock($1)", taskPassLockKey) //nolint:errcheck // the close below releases it too
-		_ = conn.Close(release)                                                     //nolint:errcheck // a failed close still ends the session
-	}()
-	var locked bool
-	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", taskPassLockKey).Scan(&locked); err != nil {
-		return false, fmt.Errorf("task sync pass lock: %w", err)
-	}
-	if !locked {
-		return false, nil
-	}
-	return true, fn(ctx)
 }
 
 // lastPerTask keeps each Vikunja id's last row, in first-seen order.

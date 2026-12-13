@@ -92,10 +92,6 @@ func templateFamily(id run.Identity) run.Family {
 	}
 }
 
-// DefaultCommentsMaxBytes caps the task comments a prompt quotes (the
-// legacy contextSources maxResponseBytes).
-const DefaultCommentsMaxBytes = 256 << 10
-
 // DefaultTranscriptMaxBytes caps the rendered transcript a prompt quotes
 // when the configuration sets no cap.
 const DefaultTranscriptMaxBytes = 128 << 10
@@ -112,9 +108,9 @@ type Config struct {
 	// Namespace is where Tasks are created: route.KelosNamespace, the
 	// namespace every submit action names.
 	Namespace string `json:"namespace"`
-	// Comments fetches the Vikunja task's comments for Context.comments;
-	// CommentsMaxBytes caps them (a larger answer is left out, as a
-	// failed legacy fetch was).
+	// Comments and CommentsMaxBytes are removed settings, still accepted:
+	// Vikunja's comments are no longer read, so Context.comments is always
+	// "" (the transcript quotes the task's messages).
 	Comments         bool `json:"comments"`
 	CommentsMaxBytes int  `json:"comments_max_bytes,omitempty"`
 	// TranscriptMaxBytes caps the rendered transcript a Vikunja run's
@@ -228,12 +224,4 @@ func (c Config) transcriptMax() int {
 		return DefaultTranscriptMaxBytes
 	}
 	return c.TranscriptMaxBytes
-}
-
-// commentsMax is the comments cap in effect.
-func (c Config) commentsMax() int {
-	if c.CommentsMaxBytes == 0 {
-		return DefaultCommentsMaxBytes
-	}
-	return c.CommentsMaxBytes
 }

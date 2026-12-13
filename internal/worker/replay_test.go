@@ -52,6 +52,9 @@ func replayFixture(t *testing.T, f replay.Fixture) {
 	e := newEnv(t)
 	e.proc.Router = r
 	e.proc.State.Config = r.Config
+	// A start reads its project's default agent: the fixtures configure
+	// none, as the empty project_settings table holds none.
+	e.proc.State.Defaults = e.store
 	if f.State.Task != nil {
 		e.tasks.tasks[f.State.Task.ID] = *f.State.Task
 		e.tasks.comments[f.State.Task.ID] = f.State.Comments
@@ -104,12 +107,11 @@ func replayFixture(t *testing.T, f replay.Fixture) {
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	wantProjection, _ := json.Marshal(seededProjection(exp, f.Ledger, fixtureProject(r, f)))
-	haveProjection, _ := json.Marshal(got.Projection)
-	if !bytes.Equal(wantProjection, haveProjection) {
-		t.Fatalf("recorded projection %s, want %s", haveProjection, wantProjection)
+	// The store queues no status projection any more: Gordon's status is
+	// its own, never written back to Vikunja.
+	if n := e.count(t, `SELECT count(*) FROM actions WHERE kind = $1`, string(action.ProjectStatus)); n != 0 {
+		t.Fatalf("decision queued %d project-status actions, want none", n)
 	}
-	got.Projection = nil
 	want, _ := json.Marshal(exp)
 	have, _ := json.Marshal(got)
 	if !bytes.Equal(want, have) {
@@ -125,36 +127,6 @@ func fixtureProject(r route.Router, f replay.Fixture) string {
 	}
 	p, _ := r.Config.Project(f.State.Task.ProjectID)
 	return p.Name
-}
-
-// seededProjection is the projection the store queues for a fixture's
-// decision on a database holding only the ledger's task rows (project
-// project): the row's status, once the decision's change applied to it
-// (a seeded change creates a missing row), projected when it changed or
-// the card shows another; with no row there is nothing to project.
-func seededProjection(dec route.Decision, l replay.Ledger, project string) *route.FamilyDecision {
-	c, task := dec.StatusChange, int64(0)
-	switch {
-	case dec.Card != nil:
-		task = dec.Card.TaskID
-	case c != nil:
-		task = c.TaskID
-	default:
-		return nil
-	}
-	status, changed := l.TaskStatus(task), false
-	switch {
-	case c == nil:
-	case status == "" && c.Seed != nil:
-		status, project, changed = c.Status, c.Seed.Project, true
-	case status != "" && status != c.Status && (len(c.From) == 0 || slices.Contains(c.From, status)):
-		status, changed = c.Status, true
-	}
-	if status == "" || (dec.Card == nil && !changed) || (dec.Card != nil && dec.Card.Shown == status) {
-		return nil
-	}
-	return &route.FamilyDecision{Family: run.VikunjaProjection, Project: project, Outcome: route.Act,
-		Actions: []action.Action{action.New(action.ProjectStatus, action.VikunjaTask(task), status)}}
 }
 
 // serveLinkedTask puts the fixture's linked task behind the readers: its
@@ -259,43 +231,62 @@ func (f *fixtureReadiness) OpenPullRequests(context.Context, string) ([]upstream
 	return f.open, nil
 }
 
-// deliver stores the fixture's delivery: through the receiver, or, for a
-// synthetic one (a reconciliation's), as the worker queues its own: no
-// receiver ever stores one, nor keeps its header. False when the
-// receiver's answer ends the fixture.
+// deliver stores the fixture's delivery: through the receiver, or, for
+// one that never passes it (replay.Fixture.Authenticated: a command, or
+// a synthetic delivery the worker queues itself), as Gordon stores it,
+// without the receiver's signature. False when the receiver's answer
+// ends the fixture.
 func deliver(t *testing.T, e *env, f replay.Fixture, keys auth.Keys) bool {
 	t.Helper()
 	d, err := f.Build()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Header(event.SyntheticHeader) != "" {
-		enqueueSynthetic(t, e, d)
-		return true
+	if f.Authenticated() {
+		return !refusedAsStored(t, f.Expect, enqueueAuthenticated(t, e, d))
 	}
 	return !answeredByReceiver(t, e, f.Expect, post(t, e, keys, d))
 }
 
-// enqueueSynthetic stores a synthetic GitHub delivery as the worker's
-// reconciliations do (store.GitHubSynthetic's keys), signature dropped.
-func enqueueSynthetic(t *testing.T, e *env, d event.Delivery) {
+// enqueueAuthenticated stores a delivery the receiver never sees as
+// Gordon queues it (store.GitHubSynthetic's keys, a command's), its
+// signature header, if any, dropped; it returns the rows stored, 0 for a
+// delivery key the inbox already holds.
+func enqueueAuthenticated(t *testing.T, e *env, d event.Delivery) int {
 	t.Helper()
 	sig, _ := auth.Header(d.Source)
 	headers := map[string]string{}
 	for k, v := range d.Headers {
-		if k != sig {
+		if sig == "" || k != sig {
 			headers[k] = v
 		}
 	}
-	ev, err := event.ParseGitHub(event.Delivery{Source: d.Source, Headers: headers, Body: d.Body})
+	ev, err := event.Parse(event.Delivery{Source: d.Source, Headers: headers, Body: d.Body})
 	if err != nil {
 		t.Fatal(err)
 	}
 	sd := store.Delivery{Source: d.Source, DeliveryKey: ev.DeliveryKey, RequestKey: ev.RequestKey, Kind: ev.Kind,
 		Scope: ev.Scope(), Headers: headers, Body: d.Body}
-	if n, err := e.store.Enqueue(context.Background(), []store.Delivery{sd}); err != nil || n != 1 {
-		t.Fatalf("Enqueue = %d, %v", n, err)
+	n, err := e.store.Enqueue(context.Background(), []store.Delivery{sd})
+	if err != nil {
+		t.Fatal(err)
 	}
+	return n
+}
+
+// refusedAsStored checks the inbox's answer to a delivery Gordon queues
+// itself; true when the fixture ends there: a redelivery of a stored
+// key, which the inbox refuses before any routing.
+func refusedAsStored(t *testing.T, exp route.Decision, stored int) bool {
+	t.Helper()
+	redelivery := exp.Outcome == route.Duplicate && exp.Reason == route.ReasonRedelivery
+	switch {
+	case redelivery && stored != 0:
+		t.Fatalf("redelivery stored %d rows, want none", stored)
+	case !redelivery && stored != 1:
+		t.Fatalf("delivery stored %d rows, want 1", stored)
+	}
+	return redelivery
 }
 
 // answeredByReceiver checks the receiver's answer; true when the fixture

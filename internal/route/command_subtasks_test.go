@@ -179,27 +179,6 @@ func TestDecideSubtasks(t *testing.T) {
 	}
 }
 
-// TestDecideSubtasksWord: the owner's one-word `/gordon approve-subtasks`
-// comment names no proposal: it decides every one still proposed when
-// it is processed (the store's commit), and with none waiting it is
-// refused with the unanswered notice.
-func TestDecideSubtasksWord(t *testing.T) {
-	word := comment(t, task(5, 136, nil, "claude-opus"), 9, "<p>/gordon approve-subtasks</p>", "eric")
-	d := router().Decide(word, subtasksState(have), replay.Ledger{})
-	fd := family(t, d)
-	expectFamily(t, fd, run.TaskCommand, route.Act, "")
-	if d.Subtasks == nil || d.Subtasks.Decide == nil || !d.Subtasks.Decide.Approve ||
-		len(d.Subtasks.Decide.Proposals) != 0 || len(d.Requeue) != 1 {
-		t.Errorf("writes %+v, requeue %+v, want a go on every proposal", d.Subtasks, d.Requeue)
-	}
-	d = router().Decide(word, subtasksState(&route.AgentSubtasks{}), replay.Ledger{})
-	fd = family(t, d)
-	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonNoProposals)
-	if d.Subtasks != nil || !slices.Contains(keys(fd.Actions), "post-notice:vikunja/task/5:unanswered:9:no-proposals") {
-		t.Errorf("writes %+v, actions %v, want only the unanswered notice", d.Subtasks, keys(fd.Actions))
-	}
-}
-
 // TestWaitSubtasks: a wait names the task's own agent subtasks, or every
 // one no wake reported yet.
 func TestWaitSubtasks(t *testing.T) {

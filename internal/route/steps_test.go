@@ -53,7 +53,7 @@ func ptr[T any](v T) *T { return &v }
 // update in state st.
 func stepsFamily(t *testing.T, r route.Router, st route.State, led replay.Ledger) (route.FamilyDecision, bool) {
 	t.Helper()
-	d := r.Decide(updated(t, task(5, 136, nil)), st, led)
+	d := r.DecideAuthenticated(updated(t, task(5, 136, nil)), st, led)
 	return familyOf(d, run.PostMergeSteps)
 }
 
@@ -349,27 +349,5 @@ func TestCommandRunSteps(t *testing.T) {
 				t.Errorf("steps %s %v, want dispatch %v", steps.Outcome, names, c.stepRuns)
 			}
 		})
-	}
-}
-
-func TestOneWordRunSteps(t *testing.T) {
-	r := stepsRouter()
-	st := route.State{Task: fresh(5, 136, nil), Steps: bound()}
-	d := r.Decide(comment(t, task(5, 136, nil), 9, "<p>/gordon run-steps</p>", "eric"), st, replay.Ledger{})
-	if len(d.Families) != 2 {
-		t.Fatalf("families %+v", d.Families)
-	}
-	if got := keys(d.Families[0].Actions); !slices.Equal(got, []string{"react:vikunja/comment/9:eyes"}) {
-		t.Errorf("command actions %v", got)
-	}
-	if got := d.Families[1].Runs; len(got) != 1 || got[0].Name != "vik-5-sillage-step1-01234567" {
-		t.Errorf("step runs %+v", got)
-	}
-	d = r.Decide(comment(t, task(5, 136, nil), 9, "<p>/gordon run-steps</p>", "eric"),
-		route.State{Task: fresh(5, 136, nil), Steps: &route.Steps{}}, replay.Ledger{})
-	fd := family(t, d)
-	want := []string{"react:vikunja/comment/9:eyes", "post-notice:vikunja/task/5:unanswered:9:" + route.ReasonNoPendingSteps}
-	if got := keys(fd.Actions); !slices.Equal(got, want) {
-		t.Errorf("refused go %v, want %v", got, want)
 	}
 }

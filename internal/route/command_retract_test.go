@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -65,18 +64,5 @@ func TestCommandRetract(t *testing.T) {
 				t.Errorf("status change %+v, want none", *d.StatusChange)
 			}
 		})
-	}
-}
-
-func TestOneWordCommentRetracts(t *testing.T) {
-	queued := queuedFollowUp("vik-5-sillage-followup-cmt9001", run.TaskFollowUp, 9001)
-	st := route.State{Task: inBucket("Doing", nil, "claude-opus")}
-	d := router().Decide(comment(t, task(5, 136, nil, "claude-opus"), 9, "<p>/gordon retract</p>", "eric"), st,
-		replay.Ledger{Runs: []route.RunRecord{liveRun, queued}})
-	fd := family(t, d)
-	expectFamily(t, fd, run.TaskCommand, route.Act, "")
-	want := []string{"react:vikunja/comment/9:eyes", "retract-run:vikunja/task/5"}
-	if got := keys(fd.Actions); !slices.Equal(got, want) || fd.Actions[1].Detail != queued.Name {
-		t.Errorf("actions %v (%q), want %v of %s", got, fd.Actions[1].Detail, want, queued.Name)
 	}
 }

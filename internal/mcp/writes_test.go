@@ -45,7 +45,7 @@ func withCommands(t *testing.T) (*fixture, *fakeCommands) {
 	f := newFixture(t)
 	f.store.rows[2400] = gordonRow{12, otherProjectRow}
 	cmds := &fakeCommands{}
-	f.server = New(keyring(t), Reads{Store: f.store, Vikunja: f.vikunja, Commands: cmds}, "abc123",
+	f.server = New(keyring(t), Reads{Store: f.store, Commands: cmds}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	n := 0

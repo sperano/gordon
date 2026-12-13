@@ -1,0 +1,31 @@
+{
+  "description": "A GitHub delivery without a signature is refused before parsing.",
+  "delivery": {
+    "source": "github",
+    "signature": "missing",
+    "headers": {
+      "X-GitHub-Delivery": "push-signature-missing",
+      "X-GitHub-Event": "push"
+    },
+    "body": {
+      "ref": "refs/heads/main",
+      "before": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
+      "after": "4f2a9c1e0b7d3a5c8e6f1a2b3c4d5e6f7a8b9c0d",
+      "deleted": false,
+      "repository": {
+        "full_name": "sperano/hollingsworth"
+      },
+      "sender": {
+        "login": "sperano"
+      },
+      "commits": []
+    }
+  },
+  "state": {},
+  "ledger": {},
+  "expect": {
+    "outcome": "reject",
+    "reason": "signature-missing",
+    "status": 401
+  }
+}

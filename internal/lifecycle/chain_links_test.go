@@ -7,6 +7,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/store"
 )
 
 // gordonLinks is Gordon's web app as the deployment configures it.
@@ -17,7 +18,6 @@ var gordonLinks = Links{Web: "https://gordon.example", Tasks: &fakeRows{}}
 // finds.
 func TestChainNoticeLinksGordon(t *testing.T) {
 	f := newFake(t)
-	f.board()
 	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
 	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
 	ex := executor(f, nil)
@@ -41,7 +41,6 @@ func TestChainNoticeLinksGordon(t *testing.T) {
 // again.
 func TestChainNoticeAfterVikunjaLink(t *testing.T) {
 	f := newFake(t)
-	f.board()
 	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
 	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
 	old := notice.Chain{Web: "https://vikunja.example", StartBucket: "Doing"}.
@@ -60,9 +59,7 @@ func TestChainNoticeAfterVikunjaLink(t *testing.T) {
 // TestBlockerWaitNoticeLinksGordon: with Gordon's web app configured, the
 // blocker-wait notice links each blocker's Gordon page.
 func TestBlockerWaitNoticeLinksGordon(t *testing.T) {
-	f := newFake(t)
-	f.put(blockedTask(false, "To-Do"))
-	ex, _ := projector(f, queuedRow)
+	f, ex := blockedWorld(t, blockedTask(false), store.StatusQueued)
 	ex.Links = gordonLinks
 	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.BlockerWait, "1")); err != nil {
 		t.Fatal(err)

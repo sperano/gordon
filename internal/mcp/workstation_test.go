@@ -30,7 +30,7 @@ func workstationFixture(t *testing.T) (*fixture, *fakeCommands) {
 	}
 	f.token = token
 	subs := &fakeSubtasks{run: "vik-2080-gordon-impl-opus"}
-	f.server = New(k, Reads{Store: f.store, Vikunja: f.vikunja, Commands: cmds, Subtasks: subs}, "abc123",
+	f.server = New(k, Reads{Store: f.store, Commands: cmds, Subtasks: subs}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	n := 0
@@ -196,16 +196,34 @@ func TestWorkstationTaskFailures(t *testing.T) {
 	f.store.idErr = map[int64]error{40: errors.New("down")}
 	for _, c := range []struct{ args, want string }{
 		{`{"task_id":99}`, "task 99 not found"},
-		{`{"task_id":30}`, "task 30 has no Vikunja task: the tools reach tasks with one only"},
 		{`{"task_id":40}`, "task row unavailable, retry later"},
 	} {
 		if got := f.callError(ToolGetTask, c.args); got != c.want {
 			t.Errorf("%s: %q, want %q", c.args, got, c.want)
 		}
 	}
-	want := []string{"get_task/not_found", "get_task/not_found", "get_task/unavailable"}
+	want := []string{"get_task/not_found", "get_task/unavailable"}
 	if !reflect.DeepEqual(f.observed, want) {
 		t.Errorf("observed %v, want %v", f.observed, want)
+	}
+}
+
+// TestWorkstationReachesATaskWithoutAVikunjaID: a task Gordon created is
+// read and written like any other, named by its task key.
+func TestWorkstationReachesATaskWithoutAVikunjaID(t *testing.T) {
+	f, cmds := workstationFixture(t)
+	var got Task
+	if err := json.Unmarshal(f.call(ToolGetTask, `{"task_id":30}`).StructuredContent, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != 30 || got.VikunjaID != 0 || got.Title != "web only" {
+		t.Errorf("get_task(30) = %+v", got)
+	}
+	accepted(t, f.call(ToolPostComment, `{"task_id":30,"text":"Done."}`))
+	want := []event.Command{{Key: "mcp-post_comment-r1", Task: 2900, Name: event.CommandComment, Text: "Done.",
+		Author: workstationClaude}}
+	if !reflect.DeepEqual(cmds.accepted, want) {
+		t.Fatalf("commands %+v, want %+v", cmds.accepted, want)
 	}
 }
 

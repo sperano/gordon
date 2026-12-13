@@ -2,14 +2,11 @@ package store
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
-	"github.com/sperano/gordon/internal/run"
 )
 
 // taskModes maps the mode a task's start runs in to its task mode.
@@ -28,17 +25,6 @@ func ModeOf(m profile.Mode) TaskMode {
 		return mode
 	}
 	return ModeDo
-}
-
-// recordStatus writes the decision's status change, then queues the
-// projection of the row's status (projectStatus); it returns the
-// projection queued, nil for none.
-func recordStatus(ctx context.Context, tx pgx.Tx, inboxID int64, dec route.Decision) (*route.FamilyDecision, error) {
-	changed, err := changeStatus(ctx, tx, dec)
-	if err != nil {
-		return nil, err
-	}
-	return projectStatus(ctx, tx, inboxID, dec, changed)
 }
 
 // changeStatus writes the decision's status change, if any (with the
@@ -64,34 +50,6 @@ func markDeleted(ctx context.Context, tx pgx.Tx, vikunjaID int64) error {
 		return fmt.Errorf("mark task %d deleted: %w", vikunjaID, err)
 	}
 	return nil
-}
-
-// projectStatus queues the projection of the row's status when it
-// changed or the decision's card shows another (a task without a row
-// projects nothing); it returns the projection queued, nil for none. The
-// card and the change name one task: a task.updated decision's.
-func projectStatus(ctx context.Context, tx pgx.Tx, inboxID int64, dec route.Decision, changed bool) (*route.FamilyDecision, error) {
-	var task int64
-	shown := ""
-	switch {
-	case dec.Card != nil:
-		task, shown = dec.Card.TaskID, dec.Card.Shown
-	case changed:
-		task = dec.StatusChange.TaskID
-	default:
-		return nil, nil
-	}
-	var project, status string
-	err := tx.QueryRow(ctx, `SELECT project, status FROM tasks WHERE task_key = $1`, task).Scan(&project, &status)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && status == shown) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	fd := &route.FamilyDecision{Family: run.VikunjaProjection, Project: project, Outcome: route.Act,
-		Actions: []action.Action{action.New(action.ProjectStatus, action.VikunjaTask(task), status)}}
-	return fd, insertActions(ctx, tx, inboxID, fd)
 }
 
 // seedTaskSQL creates the row of the Vikunja task $1 the task sync has
@@ -175,11 +133,11 @@ func targetStatus(ctx context.Context, tx pgx.Tx, c *route.StatusChange) (string
 }
 
 // ChangeRunStatus writes a status change a run's end makes (no decision
-// carries it), with the projection of the new status queued on the run
-// generation's inbox row when the status changed.
+// carries it). inboxID, the run generation's inbox row, is no longer
+// written to: the change queues no action.
 func (s *Store) ChangeRunStatus(ctx context.Context, inboxID int64, c route.StatusChange) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		_, err := recordStatus(ctx, tx, inboxID, route.Decision{StatusChange: &c})
+		_, err := changeStatus(ctx, tx, route.Decision{StatusChange: &c})
 		return err
 	})
 }

@@ -114,16 +114,21 @@ func TestWithMoveTaskSuperseded(t *testing.T) {
 	}
 }
 
-// TestWithMoveTaskWaitsForTheSyncPass: a move made while a task sync pass
-// runs writes its row once the pass is over, so the pass's old project
-// (listed before the move) does not stay.
+// TestWithMoveTaskWaitsForTheSyncPass: a move made while the import
+// holds the task sync's pass lock writes its row once the pass is over,
+// so the pass's old project (read before the move) does not stay.
 func TestWithMoveTaskWaitsForTheSyncPass(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	syncMoveRow(t, s, "vigie")
 	key := seedAction(t, dbURL, action.MoveTask, moveTarget, "c1", store.ActionRunning, "")
 	moved := make(chan struct{})
 	done := make(chan error, 1)
-	ran, err := s.WithTaskSyncPass(ctx, func(ctx context.Context) error {
+	lock, err := s.TaskSyncPassLock(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close(ctx)
+	err = lock.Hold(ctx, func(ctx context.Context) error {
 		go func() {
 			_, err := s.WithMoveTask(ctx, moveTarget, key, 12, "dummy", func(context.Context) error {
 				close(moved)
@@ -136,8 +141,8 @@ func TestWithMoveTaskWaitsForTheSyncPass(t *testing.T) {
 		syncMoveRow(t, s, "vigie")
 		return nil
 	})
-	if err != nil || !ran {
-		t.Fatalf("WithTaskSyncPass = %v, %v", ran, err)
+	if err != nil {
+		t.Fatalf("Hold = %v", err)
 	}
 	if err := <-done; err != nil {
 		t.Fatalf("WithMoveTask = %v", err)

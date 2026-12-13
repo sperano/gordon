@@ -56,18 +56,16 @@ func TestTaskRunsKeyedByGordonID(t *testing.T) {
 		}
 	})
 	t.Run("follow-up", func(t *testing.T) {
-		d := implicitRouter().Decide(comment(t, task(5, 136, nil, "claude-opus"), 9, implicitText, "eric"),
-			route.State{Task: fresh(5, 136, nil, "claude-opus")}, keyedByGordonID(rowStatus(route.StatusRunning)))
-		rn := onlyRun(t, family(t, d))
-		if rn.Name != "grdn-900-sillage-followup-cmt9" || rn.Branch != "kelos/task-900" {
+		_, fd := decideDo(t, router(), messageID, fresh(5, 136, nil, "claude-opus"), keyedByGordonID(rowStatus(route.StatusRunning)))
+		rn := onlyRun(t, fd)
+		if rn.Name != "grdn-900-sillage-followup-msg42" || rn.Branch != "kelos/task-900" {
 			t.Fatalf("run %s on %s", rn.Name, rn.Branch)
 		}
 	})
 	t.Run("answer", func(t *testing.T) {
-		d := implicitRouter().Decide(comment(t, task(5, 136, nil, "claude-opus"), 9, implicitText, "eric"),
-			route.State{Task: fresh(5, 136, nil, "claude-opus")}, keyedByGordonID(replay.Ledger{}))
-		rn := onlyRun(t, family(t, d))
-		if rn.Name != "grdn-900-sillage-followup-cmt9" || rn.Branch != "" || rn.Identity.TaskBranch() != "kelos/task-900" {
+		_, fd := decideDo(t, router(), messageID, fresh(5, 136, nil, "claude-opus"), keyedByGordonID(replay.Ledger{}))
+		rn := onlyRun(t, fd)
+		if rn.Name != "grdn-900-sillage-followup-msg42" || rn.Branch != "" || rn.Identity.TaskBranch() != "kelos/task-900" {
 			t.Fatalf("run %s on %q, task branch %q", rn.Name, rn.Branch, rn.Identity.TaskBranch())
 		}
 	})

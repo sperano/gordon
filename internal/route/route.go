@@ -78,12 +78,8 @@ func (r Router) DecideAuthenticated(d event.Delivery, st State, led Ledger) Deci
 
 func (r Router) route(ev event.Event, st State, led Ledger) Decision {
 	switch ev.Kind {
-	case event.VikunjaTaskCreated:
-		return r.taskCreated(ev, st)
 	case event.VikunjaTaskUpdated:
 		return r.taskUpdated(ev, st, led)
-	case event.VikunjaTaskCommentCreated:
-		return r.taskComment(ev, st, led)
 	case event.GitHubIssueComment, event.GitHubReview, event.GitHubReviewComment:
 		return r.prComment(ev, st, led)
 	case event.GitHubPullRequest:
@@ -195,23 +191,9 @@ func isRequest(text, trigger string, html bool) bool {
 	return regexp.MustCompile(prefix + regexp.QuoteMeta(trigger) + end).MatchString(text)
 }
 
-// IsVikunjaRequest reports whether a Vikunja comment's HTML is an owner
-// command for trigger, as the router matches it.
-func IsVikunjaRequest(text, trigger string) bool { return isRequest(text, trigger, true) }
-
 // IsGitHubRequest reports whether a GitHub comment's or review's Markdown
 // is an owner command for trigger, as the router matches it.
 func IsGitHubRequest(text, trigger string) bool { return isRequest(text, trigger, false) }
-
-// ImplicitVikunjaRequest reports whether a Vikunja comment without the
-// trigger is a request on its fresh task t (policy implicit_requests):
-// the owner's, on a task with one agent assignee, not done and without
-// the no-agent label.
-func (r Router) ImplicitVikunjaRequest(author, body string, t event.Task) bool {
-	p := r.Config.Policy
-	return p.ImplicitRequests && author == p.VikunjaOwner && !isRequest(body, p.Trigger, true) &&
-		r.followUpBlocker(t, t) == nil
-}
 
 // PRComment is a GitHub comment or review as the implicit-request
 // predicate sees it: Kind is its event.CommentKind* letter, ReviewID the

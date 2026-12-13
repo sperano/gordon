@@ -126,9 +126,8 @@ type Task struct {
 	// an agent branch naming it (run.TaskRef) and by the read of a
 	// Gordon-only task: 0 when unread or the task has no row.
 	GordonID int64 `json:"gordon_id,omitempty"`
-	// GordonOnly is a task only Gordon holds, read from its row
-	// (worker.KeyedTasks): ID is its Gordon id, and Vikunja has no task of
-	// that id.
+	// GordonOnly is a task read from its row (worker.KeyedTasks): every
+	// task since Gordon stopped reading Vikunja. ID is its task key.
 	GordonOnly bool  `json:"gordon_only,omitempty"`
 	ProjectID  int64 `json:"project_id"`
 	// Title and Description (HTML) are Vikunja's: a run's prompt quotes

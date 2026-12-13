@@ -1,78 +1,15 @@
 package vikunjaimport
 
 import (
-	"context"
-	"log/slog"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
-	"github.com/sperano/gordon/internal/tasksync"
 	"github.com/sperano/gordon/internal/upstream"
 )
-
-// syncer is the worker's task sync over the same fake.
-func syncer(s *store.Store, fake *fakeVikunja) *tasksync.Syncer {
-	return &tasksync.Syncer{Vikunja: fake, Store: s, Config: testConfig(), Metrics: metrics.New(),
-		Log: slog.New(slog.DiscardHandler)}
-}
-
-// TestImportAlongsideTheTaskSync: the task sync running throughout the
-// import never runs a pass while the import reads and writes a task,
-// and after both the verify is clean and a sync pass changes nothing.
-func TestImportAlongsideTheTaskSync(t *testing.T) {
-	s, _ := storetest.Open(t)
-	fake := world()
-	sy := syncer(s, fake)
-	var mu sync.Mutex
-	var overlapped []int64
-	fake.onRead = func(id int64) {
-		ran, err := s.WithTaskSyncPass(ctx, func(context.Context) error { return nil })
-		if err != nil || ran {
-			mu.Lock()
-			overlapped = append(overlapped, id)
-			mu.Unlock()
-		}
-	}
-	stop := make(chan struct{})
-	done := make(chan error, 1)
-	// stopSync ends the loop and waits for it, on every exit path (a
-	// failed run included, before the store's cleanup).
-	stopSync := sync.OnceValue(func() error { close(stop); return <-done })
-	t.Cleanup(func() { _ = stopSync() })
-	go func() {
-		for {
-			select {
-			case <-stop:
-				done <- nil
-				return
-			default:
-			}
-			if err := sy.Once(ctx); err != nil {
-				done <- err
-				return
-			}
-		}
-	}()
-	im := testImporter(t, s, fake)
-	run(t, im, Options{Write: true})
-	if err := stopSync(); err != nil {
-		t.Fatalf("task sync: %v", err)
-	}
-	if len(overlapped) > 0 {
-		t.Fatalf("a sync pass ran during the import's read of tasks %v", overlapped)
-	}
-	fake.onRead = nil
-	if err := sy.Once(ctx); err != nil {
-		t.Fatal(err)
-	}
-	verifyClean(t, im, Options{})
-}
 
 // TestTransientFailuresAreRetried: a read that fails a few times is
 // retried; one that keeps failing fails its task only, and the next run

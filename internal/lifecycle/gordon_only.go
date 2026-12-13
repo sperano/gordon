@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/sperano/gordon/internal/action"
@@ -11,14 +12,10 @@ import (
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// GordonOnlyTasks reads and writes the Gordon-only tasks, which only
-// Gordon holds (store.Store): every lifecycle write on one goes to its
-// row, its labels and its relations instead of Vikunja, which has no
-// task of its id.
+// GordonOnlyTasks reads and writes the tasks (store.Store): every
+// lifecycle write goes to a task's row, its labels and its relations.
 type GordonOnlyTasks interface {
-	IsGordonOnly(ctx context.Context, key int64) (bool, error)
 	GordonTaskByKey(ctx context.Context, key int64) (store.GordonTask, bool, error)
-	GordonRelationsOf(ctx context.Context, key int64) ([]store.KeyedRelated, error)
 	SetTaskLabel(ctx context.Context, key int64, title, createdBy string, on, trusted bool) error
 	SyncGordonAutoMerge(ctx context.Context, key int64, title, creator string) error
 	SetKeyedRelation(ctx context.Context, key int64, kind string, other int64, remove bool) (bool, error)
@@ -29,9 +26,9 @@ type GordonOnlyTasks interface {
 	GordonTaskByCreateKey(ctx context.Context, createKey string) (int64, bool, error)
 }
 
-// errNoGordonTasks is a create on an executor without Gordon's task
+// errNoGordonTasks is a write on an executor without Gordon's task
 // store.
-var errNoGordonTasks = errors.New("no Gordon-only task store")
+var errNoGordonTasks = errors.New("no task store")
 
 // relationKinds maps a stored relation's kind, from the read task's side,
 // to Vikunja's relation kind (Task.RelatedTasks).
@@ -41,48 +38,30 @@ var relationKinds = map[store.RelatedKind]string{
 	store.RelatedRelated: store.VikunjaRelated,
 }
 
-// task reads task id as the lifecycle writes it, by its task key: a
-// Gordon-only task from its row (gordonTask); any other from Vikunja,
-// with its relations to Gordon-only tasks added, which Vikunja cannot
-// list.
+// task reads the task keyed id as the lifecycle writes it
+// (gordonTask). A key naming no task fails for good: no retry finds it.
 func (e *Executor) task(ctx context.Context, id int64) (Task, error) {
-	if e.Gordon == nil {
-		return e.W.Task(ctx, id)
+	if err := e.requireGordon(); err != nil {
+		return Task{}, err
 	}
 	g, ok, err := e.Gordon.GordonTaskByKey(ctx, id)
 	switch {
 	case err != nil:
 		return Task{}, err
-	case ok:
-		return e.gordonTask(g), nil
+	case !ok:
+		return Task{}, worker.Permanent(fmt.Errorf("task key %d: %w", id, store.ErrNoTask))
 	}
-	t, err := e.W.Task(ctx, id)
-	if err != nil {
-		return Task{}, err
-	}
-	rels, err := e.Gordon.GordonRelationsOf(ctx, id)
-	if err != nil {
-		return Task{}, err
-	}
-	addRelated(&t, rels)
-	return t, nil
+	return e.gordonTask(g), nil
 }
 
-// gordonOnly reports task id Gordon-only: its writes go to Gordon.
-func (e *Executor) gordonOnly(ctx context.Context, id int64) (bool, error) {
-	if e.Gordon == nil {
-		return false, nil
-	}
-	return e.Gordon.IsGordonOnly(ctx, id)
-}
-
-// gordonTask is the Gordon-only task g as Vikunja would show it: its
-// labels by title (no Vikunja id), its agent as its one assignee, no
-// bucket, Gordon's service user as its creator when Gordon created it on
-// its own.
+// gordonTask is the task g as the lifecycle reads it: its task key as
+// its id, its labels by title, its agent as its one assignee, no bucket,
+// its creator (Gordon's service user when Gordon created it on its own,
+// a task imported from Vikunja's creator there).
 func (e *Executor) gordonTask(g store.GordonTask) Task {
-	t := Task{ID: g.ID, ProjectID: e.projectID(g.Row.Project), Title: g.Row.Title, Description: g.Description,
-		Index: g.ID, Done: g.Done(), Labels: []Label{}, Assignees: []User{}, Buckets: []Bucket{}}
+	t := Task{ID: g.Row.Key, ProjectID: e.projectID(g.Row.Project), Title: g.Row.Title, Description: g.Description,
+		Index: g.ID, Done: g.Done(), Labels: []Label{}, Assignees: []User{},
+		CreatedBy: User{Username: g.Creator}}
 	if g.CreatedByGordon() {
 		t.CreatedBy = User{Username: e.Policy.VikunjaServiceUser}
 	}
@@ -140,7 +119,7 @@ func addRelated(t *Task, rels []store.KeyedRelated) {
 	}
 }
 
-// putLabel puts the label titled title on the Gordon-only task id, as
+// putLabel puts the label titled title on the task id, as
 // created by creator ("": Gordon's service user), or takes it off; a
 // label put on as the trusted auto-merge creator becomes that creator's
 // even when the task carries an untrusted one of its title. A write of
@@ -162,7 +141,7 @@ func (e *Executor) isAutoMerge(title string) bool {
 	return e.Policy.AutoMergeLabel != "" && title == e.Policy.AutoMergeLabel
 }
 
-// syncAutoMerge sets the Gordon-only task id's auto-merge flag to whether
+// syncAutoMerge sets the task id's auto-merge flag to whether
 // it carries the auto-merge label as its trusted creator made it, when
 // title is that label.
 func (e *Executor) syncAutoMerge(ctx context.Context, id int64, title string) error {
@@ -175,7 +154,7 @@ func (e *Executor) syncAutoMerge(ctx context.Context, id int64, title string) er
 // autoMergeSynced reports the auto-merge flag of task id as syncAutoMerge
 // leaves it, so a write of the auto-merge label whose flag sync failed is
 // not applied yet and its retry syncs the flag. Always true for any other
-// label and for a task Vikunja holds, whose flag the task sync keeps.
+// label.
 func (e *Executor) autoMergeSynced(ctx context.Context, id int64, title string) (bool, error) {
 	if e.Gordon == nil || !e.isAutoMerge(title) {
 		return true, nil
@@ -198,23 +177,22 @@ func (e *Executor) requireGordon() error {
 	return nil
 }
 
-// announcedKinds are the writes after which Vikunja would send the
-// task's task.updated webhook, whose decision does what follows the
-// write (a done task's requeues of the tasks it blocked, its parent's
-// chain, the drag commands): on a Gordon-only task, which no webhook
-// names, the executor queues that update itself (announce).
+// announcedKinds are the writes whose task's update decision does what
+// follows the write (a done task's requeues of the tasks it blocked, its
+// parent's chain): with no Vikunja webhook naming the task, the executor
+// queues that update itself (announce).
 var announcedKinds = map[action.Kind]bool{action.AddLabel: true, action.RemoveLabel: true, action.SyncLabel: true,
 	action.Assign: true, action.AssignIfUnassigned: true, action.MarkDone: true, action.SetRelation: true,
 	action.SetAgent: true, action.MoveTask: true}
 
-// errNoAnnounceQueue is a write on a Gordon-only task with no inbox to
-// queue its update in.
-var errNoAnnounceQueue = errors.New("no queue for a Gordon-only task's update")
+// errNoAnnounceQueue is a write with no inbox to queue its task's update
+// in.
+var errNoAnnounceQueue = errors.New("no queue for a task's update")
 
-// updates are the synthetic task.updated deliveries a's write on
-// Gordon-only tasks stands for: one per Gordon-only task it changed (a
-// relation changes both of its tasks), named for the action, so each is
-// queued once. A write on no Gordon-only task has none.
+// updates are the synthetic task.updated deliveries a's write stands
+// for: one per task it changed (a relation changes both of its tasks),
+// named for the action, so each is queued once. A write on no task has
+// none.
 func (e *Executor) updates(ctx context.Context, a action.Action) ([]store.Delivery, error) {
 	if e.Gordon == nil || !announcedKinds[a.Kind] {
 		return nil, nil

@@ -1,7 +1,10 @@
 {
-  "description": "Vikunja retries the same task.updated body: its data digest is already in the ledger.",
+  "description": "Vikunja is no source of Gordon's any more: its webhook is refused as an unknown source (404) before its body is parsed, whatever signature header it carries, even for a task Gordon holds.",
   "delivery": {
     "source": "vikunja",
+    "headers": {
+      "X-Vikunja-Signature": "e61b6c517214507b603ebbfa23647a3ae5f31905e187d49856c3a8bb524b415f"
+    },
     "body": {
       "event_name": "task.updated",
       "time": "2026-11-19T08:00:00Z",
@@ -30,6 +33,8 @@
   "state": {
     "task": {
       "id": 4101,
+      "gordon_id": 101,
+      "gordon_only": true,
       "project_id": 3,
       "done": false,
       "labels": [
@@ -38,20 +43,21 @@
       "assignees": [
         "claude-opus"
       ],
-      "buckets": [
-        "Doing"
-      ]
+      "buckets": [],
+      "index": 101
     }
   },
   "ledger": {
-    "deliveries": [
-      "vikunja/task.updated/4101/3111b25e431d9abc456c45a817b91594"
+    "tasks": [
+      {
+        "task_id": 4101,
+        "status": "queued"
+      }
     ]
   },
   "expect": {
-    "outcome": "duplicate",
-    "reason": "redelivery",
-    "delivery_key": "vikunja/task.updated/4101/3111b25e431d9abc456c45a817b91594",
-    "request_key": "vikunja/task/4101"
+    "outcome": "reject",
+    "reason": "unknown-source",
+    "status": 404
   }
 }

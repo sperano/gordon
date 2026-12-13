@@ -4,23 +4,19 @@
     "source": "vikunja",
     "body": {
       "event_name": "task.updated",
-      "time": "2026-12-04T08:00:00Z",
       "data": {
         "task": {
           "id": 5005,
-          "project_id": 1,
-          "done": true,
-          "description": "<p>Run it.</p>\n<p><code>gordon:push-task=agentshared@1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d</code></p>",
-          "assignees": [
-            {
-              "username": "claude-opus"
-            }
-          ]
+          "project_id": 1
         },
-        "doer": {
-          "username": "gordon"
+        "gordon": {
+          "requeue": "mark-done:vikunja/task/5005",
+          "depth": 0
         }
       }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
     }
   },
   "state": {
@@ -35,10 +31,9 @@
       "assignees": [
         "claude-opus"
       ],
-      "buckets": [
-        "Done"
-      ],
-      "created_by": "gordon"
+      "buckets": [],
+      "created_by": "gordon",
+      "gordon_only": true
     }
   },
   "ledger": {},
@@ -61,7 +56,7 @@
   ],
   "expect": {
     "outcome": "retry",
-    "delivery_key": "vikunja/task.updated/5005/a9592702175d08f7308c3f49c6710c95",
+    "delivery_key": "vikunja/task.updated/5005/387545911f738302a37be05b5cf2cd6b",
     "request_key": "vikunja/task/5005",
     "families": [
       {
@@ -97,9 +92,6 @@
         "title": "",
         "mode": "implement"
       }
-    },
-    "card": {
-      "task_id": 5005
     }
   }
 }

@@ -46,6 +46,10 @@ type ImportedTask struct {
 	// Vikunja answered it.
 	ProjectID int64
 	Snapshot  json.RawMessage
+	// TrustedCreator is the creator whose label wins over an untrusted
+	// one of the same title (the auto-merge label's trusted creator), ""
+	// for none: Gordon keeps one creator per title (store.SetTaskLabel).
+	TrustedCreator string
 	// Entries are its task_created entry and comments, oldest first.
 	Entries []ImportedEntry
 }
@@ -118,11 +122,18 @@ func importTask(ctx context.Context, tx pgx.Tx, t ImportedTask) (ImportResult, e
 	if res.ID, err = importFields(ctx, tx, t, archivedAt); err != nil {
 		return res, fmt.Errorf("task fields: %w", err)
 	}
+	copied, err := labelState(ctx, tx, t.Row.VikunjaID)
+	if err != nil {
+		return res, fmt.Errorf("label copy mark: %w", err)
+	}
 	if _, err := tx.Exec(ctx, `INSERT INTO vikunja_imports (vikunja_id, task_id, vikunja_project_id, snapshot)
 		VALUES ($1, $2, $3, $4)
 		ON CONFLICT (vikunja_id) DO UPDATE SET task_id = $2, vikunja_project_id = $3, snapshot = $4,
 			imported_at = now()`, t.Row.VikunjaID, res.ID, t.ProjectID, t.Snapshot); err != nil {
 		return res, fmt.Errorf("import record: %w", err)
+	}
+	if err := importLabels(ctx, tx, res.ID, t, copied); err != nil {
+		return res, fmt.Errorf("labels: %w", err)
 	}
 	res.EntriesAdded, res.EntriesUpdated, err = importEntries(ctx, tx, t.Row.VikunjaID, t.Entries)
 	return res, err

@@ -98,10 +98,9 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 			return err
 		}
 		// The status goes before the transcript: the task row is locked
-		// before any transcript lock, the order the task sync takes them
-		// in, so the two never wait on each other.
-		changed, err := changeStatus(ctx, tx, dec)
-		if err != nil {
+		// before any transcript lock, the order every writer takes them
+		// in, so two never wait on each other.
+		if _, err := changeStatus(ctx, tx, dec); err != nil {
 			return err
 		}
 		if transcriptErr, err = recordTranscriptSavepoint(ctx, tx, l.ID, t); err != nil {
@@ -122,11 +121,6 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 		if len(dec.Families) > 0 {
 			dec.Outcome = route.Overall(dec.Families)
 		}
-		// The projection is queued after the families' actions.
-		if dec.Projection, err = projectStatus(ctx, tx, l.ID, dec, changed); err != nil {
-			return err
-		}
-		executed = executed || dec.Projection != nil
 		// The binding goes before the requeues: the task's next decision
 		// reads the bound steps.
 		if err := bindSteps(ctx, tx, dec.BindSteps); err != nil {
