@@ -342,78 +342,6 @@ func TestWordCommand(t *testing.T) {
 	}
 }
 
-func TestOneWordCommentSendsTheCommand(t *testing.T) {
-	r := router()
-	st := route.State{Task: inBucket("To-Do", nil, "claude-opus")}
-	d := r.Decide(comment(t, task(5, 136, nil, "claude-opus"), 9, "<p>/gordon start</p>", "eric"), st, replay.Ledger{})
-	fd := family(t, d)
-	expectFamily(t, fd, run.TaskCommand, route.Dispatch, "")
-	want := append([]string{"react:vikunja/comment/9:eyes"}, claimed...)
-	if got := keys(fd.Actions); !slices.Equal(got, want) {
-		t.Errorf("actions %v, want %v", got, want)
-	}
-}
-
-// TestOneWordCommentWithLeadingBlanks: a word command with blanks after
-// its paragraph tag, which WordCommand accepts, is sent as the command,
-// not taken for an implicit comment.
-func TestOneWordCommentWithLeadingBlanks(t *testing.T) {
-	r := router()
-	st := route.State{Task: inBucket("To-Do", nil, "claude-opus")}
-	d := r.Decide(comment(t, task(5, 136, nil, "claude-opus"), 9, "<p> /gordon start </p>", "eric"), st, replay.Ledger{})
-	fd := family(t, d)
-	expectFamily(t, fd, run.TaskCommand, route.Dispatch, "")
-	want := append([]string{"react:vikunja/comment/9:eyes"}, claimed...)
-	if got := keys(fd.Actions); !slices.Equal(got, want) {
-		t.Errorf("actions %v, want %v", got, want)
-	}
-	d = r.Decide(comment(t, task(5, 136, nil, "claude-opus"), 9, "<p> /gordon start</p>", "mallory"), st, replay.Ledger{})
-	expect(t, d, route.Reject, route.ReasonNotOwner)
-}
-
-func TestOneWordCommentRefusalIsUnanswered(t *testing.T) {
-	r := router()
-	cases := []struct {
-		name    string
-		sent    map[string]any
-		now     *event.Task
-		outcome route.Outcome
-		reason  string
-	}{
-		{"refused", task(5, 136, nil), inBucket("Doing", nil), route.Ignore, route.ReasonNoLiveAgent},
-		{"unknown project", task(5, 99, nil), nil, route.Ignore, route.ReasonProjectNotConfigured},
-		{"moved out since", task(5, 136, nil), &event.Task{ID: 5, ProjectID: 99}, route.Stale, route.ReasonProjectNotConfigured},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			d := r.Decide(comment(t, c.sent, 9, "<p>/gordon cancel</p>", "eric"), route.State{Task: c.now}, replay.Ledger{})
-			fd := family(t, d)
-			expectFamily(t, fd, run.TaskCommand, c.outcome, c.reason)
-			want := []string{"react:vikunja/comment/9:eyes", "post-notice:vikunja/task/5:unanswered:9:" + c.reason}
-			if got := keys(fd.Actions); !slices.Equal(got, want) {
-				t.Errorf("actions %v, want %v", got, want)
-			}
-		})
-	}
-}
-
-func TestOneWordCommentGuards(t *testing.T) {
-	r := router()
-	sent := task(5, 136, nil, "claude-opus")
-	d := r.Decide(comment(t, sent, 9, "<p>/gordon start</p>", "mallory"), route.State{}, replay.Ledger{})
-	expect(t, d, route.Reject, route.ReasonNotOwner)
-	d = r.Decide(comment(t, sent, 9, "<p>/gordon start</p>", "eric"), route.State{}, replay.Ledger{})
-	expect(t, d, route.Retry, route.ReasonStateUnavailable)
-	handled := replay.Ledger{Requests: []string{"vikunja/comment/9"}}
-	d = r.Decide(comment(t, sent, 9, "<p>/gordon start</p>", "eric"), route.State{Task: inBucket("To-Do", nil, "claude-opus")}, handled)
-	expect(t, d, route.Duplicate, route.ReasonRequestHandled)
-	// More than one word is a follow-up, not a command.
-	d = r.Decide(comment(t, sent, 9, "<p>/gordon start over</p>", "eric"), route.State{Task: fresh(5, 136, nil, "claude-opus")}, replay.Ledger{})
-	if fd := family(t, d); fd.Family == run.TaskCommand {
-		t.Errorf("a two-word request was a command: %+v", fd)
-	}
-}
-
 func TestCommandReads(t *testing.T) {
 	r := router()
 	cases := []struct {
@@ -432,13 +360,6 @@ func TestCommandReads(t *testing.T) {
 		}
 		if got := r.Reads(ev); got != c.want {
 			t.Errorf("%s reads %+v, want %+v", c.name, got, c.want)
-		}
-		cev, err := event.Parse(comment(t, task(5, 136, nil), 9, "<p>/gordon "+string(c.name)+"</p>", "eric"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := r.Reads(cev); got != c.want {
-			t.Errorf("/gordon %s reads %+v, want %+v", c.name, got, c.want)
 		}
 	}
 }

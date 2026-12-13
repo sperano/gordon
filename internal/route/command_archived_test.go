@@ -203,21 +203,6 @@ func TestArchiveDoesNotReachALiveTask(t *testing.T) {
 	expectFamily(t, fd, run.TaskCommand, route.Dispatch, "")
 }
 
-// TestOneWordCommentOnAnArchivedTaskIsUnanswered: the owner's
-// `/gordon start` on an archived task gets 👀 and the unanswered notice
-// naming the archive.
-func TestOneWordCommentOnAnArchivedTaskIsUnanswered(t *testing.T) {
-	st := route.State{Task: inBucket("To-Do", nil, "claude-opus")}
-	d := router().Decide(comment(t, task(5, 136, nil, "claude-opus"), 9, "<p>/gordon start</p>", "eric"), st,
-		archived(route.StatusWontDo))
-	fd := family(t, d)
-	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonTaskArchived)
-	want := []string{"react:vikunja/comment/9:eyes", "post-notice:vikunja/task/5:unanswered:9:" + route.ReasonTaskArchived}
-	if got := keys(fd.Actions); !slices.Equal(got, want) {
-		t.Errorf("actions %v, want %v", got, want)
-	}
-}
-
 // TestCancelStopsALiveRunOfAnArchivedTask: a run still live on an
 // archived task (done or not) can be cancelled, writing only the stop;
 // without a live run a cancel is refused as every command.

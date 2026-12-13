@@ -47,20 +47,6 @@ func TestCommandReReview(t *testing.T) {
 	}
 }
 
-func TestCommandReReviewFromAComment(t *testing.T) {
-	open := event.PullRequest{Repository: "sperano/sillage", Number: 12, State: "open", HeadSHA: "0123456789abcdef0123456789abcdef01234567"}
-	st := route.State{Task: inBucket("Review", nil, "claude-opus"), PullRequest: &open}
-	d := router().Decide(comment(t, task(5, 136, nil), 9, "<p>/gordon re-review</p>", "eric"), st, replay.Ledger{})
-	fd := family(t, d)
-	expectFamily(t, fd, run.TaskCommand, route.Act, "")
-	if got, want := keys(fd.Actions), []string{"react:vikunja/comment/9:eyes"}; !slices.Equal(got, want) {
-		t.Errorf("actions %v, want %v", got, want)
-	}
-	if len(d.Reviews) != 1 || d.Reviews[0].GUID != "gordon-command/vikunja/comment/9" {
-		t.Errorf("reviews %+v, want one keyed by the comment's request", d.Reviews)
-	}
-}
-
 func TestCommandMergeWhenGreen(t *testing.T) {
 	off := router()
 	off.Config.Policy.AutoMergeLabelCreator = ""

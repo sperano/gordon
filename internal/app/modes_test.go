@@ -14,14 +14,6 @@ import (
 	"github.com/sperano/gordon/internal/upstream"
 )
 
-func TestVikunjaReaderUsesConfiguredTokenFile(t *testing.T) {
-	cfg := config.Worker{VikunjaTokenFile: "/vikunja/token"}
-	r := vikunjaReader(cfg, metrics.New())
-	if got := r.Client.TokenFile; got != cfg.VikunjaTokenFile {
-		t.Fatalf("TokenFile = %q, want %q", got, cfg.VikunjaTokenFile)
-	}
-}
-
 func TestGitHubReaderReadsAsTheApp(t *testing.T) {
 	app := &githubapp.App{AppID: "1234", InstallationID: "77"}
 	r := githubReader(config.Worker{}, metrics.New(), app)

@@ -2,7 +2,6 @@ package dispatch
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 
@@ -12,12 +11,6 @@ import (
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/transcript"
 )
-
-// CommentReader reads a Vikunja task's comments as raw JSON, reading no
-// more than maxBytes of them.
-type CommentReader interface {
-	Comments(ctx context.Context, taskID int64, maxBytes int) (json.RawMessage, error)
-}
 
 // TranscriptReader reads the end of a Vikunja task's transcript
 // (store.Store.RecentTranscript).
@@ -33,8 +26,7 @@ type BriefReader interface {
 
 // Preparer builds the Task of every run a decision dispatches.
 type Preparer struct {
-	Builder  Builder
-	Comments CommentReader
+	Builder Builder
 	// Transcripts reads the transcript a Vikunja run's prompt quotes;
 	// without it the prompt says the transcript could not be read.
 	Transcripts TranscriptReader
@@ -49,7 +41,7 @@ type Preparer struct {
 // refusal is: half a family is never submitted. A decision left with no
 // run does not make its task running either (notRunning).
 func (p Preparer) Prepare(ctx context.Context, inboxID int64, ev event.Event, st route.State, dec *route.Decision) {
-	comments, fetched, rejected := "", false, false
+	rejected := false
 	transcripts := map[int64]string{}
 	briefs := map[int64]*store.TaskBrief{}
 	for i := range dec.Families {
@@ -58,14 +50,11 @@ func (p Preparer) Prepare(ctx context.Context, inboxID int64, ev event.Event, st
 			rn := &fd.Runs[j]
 			in := Input{Run: *rn, Event: ev, State: st, InboxID: inboxID}
 			if vikunjaFamily(rn.Identity.Family) {
-				if p.Builder.Config.Comments && !fetched {
-					comments, fetched = p.comments(ctx, rn.Identity.TaskID), true
-				}
 				task := rn.Identity.TaskID
 				if _, ok := transcripts[task]; !ok {
 					transcripts[task], briefs[task] = p.transcript(ctx, task, ev), p.brief(ctx, task)
 				}
-				in.Comments, in.Transcript, in.Brief = comments, transcripts[task], briefs[task]
+				in.Transcript, in.Brief = transcripts[task], briefs[task]
 			}
 			t, err := p.Builder.Build(in)
 			if err != nil {
@@ -112,21 +101,6 @@ func notRunning(dec *route.Decision) {
 		}
 	}
 	dec.StatusChange = nil
-}
-
-// comments reads the task's comments; "" when the read fails or the
-// answer is over the cap, as a failed legacy fetch (failurePolicy
-// Ignore): the prompts tell the agent to read them itself.
-func (p Preparer) comments(ctx context.Context, taskID int64) string {
-	if p.Comments == nil {
-		return ""
-	}
-	limit := p.Builder.Config.commentsMax()
-	raw, err := p.Comments.Comments(ctx, taskID, limit)
-	if err != nil || len(raw) > limit {
-		return ""
-	}
-	return string(raw)
 }
 
 // transcript renders the end of the task's transcript, leaving out the

@@ -14,9 +14,6 @@ const MigrationLockKey = migrationLockKey
 // GordonTables exposes the tables a role's grants are revoked on.
 var GordonTables = gordonTables
 
-// TaskPassLockKey exposes the task sync pass lock key to the external tests.
-const TaskPassLockKey = taskPassLockKey
-
 // MigrateTo applies the v1 migrations up to version (a numbered one), for the tests of a
 // later migration's effect on rows of an earlier schema.
 func (s *Store) MigrateTo(ctx context.Context, version int) error {

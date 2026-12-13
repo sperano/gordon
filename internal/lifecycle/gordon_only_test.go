@@ -1,8 +1,8 @@
 package lifecycle
 
 import (
-	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strconv"
@@ -15,20 +15,20 @@ import (
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// onlyWorld is the board with Vikunja task 5 of project 3, and a
-// Gordon-only task of project gordon (Vikunja 3) with the agent
-// claude-opus, both with rows; the executor writes Gordon's.
-func onlyWorld(t *testing.T) (*fakeVikunja, *Executor, *fakeGordon, *fakeStarts, int64) {
+// onlyWorld is task 5 of project gordon (Vikunja 3), imported from
+// Vikunja, and a task Gordon created in that project with the agent
+// claude-opus.
+func onlyWorld(t *testing.T) (*fake, *Executor, *fakeGordon, *fakeStarts, int64) {
 	t.Helper()
 	f := newFake(t)
-	f.board()
-	f.put(Task{ID: 5, ProjectID: 3, Title: "Vikunja's"})
-	g, starts := newGordon(), &fakeStarts{}
-	g.vikunja[5] = store.StatusRunning
-	id := g.add(gordonTask{createKey: "task:3/k", desc: "<p>D</p>", row: store.TaskRow{Project: "gordon",
+	f.put(Task{ID: 5, ProjectID: 3, Title: "Vikunja's", Index: importedID})
+	id := f.g.add(gordonTask{createKey: "task:3/k", desc: "<p>D</p>", row: store.TaskRow{Project: "gordon",
 		Title: "Gordon's", Agent: "claude-opus"}})
-	return f, withGordon(executor(f, nil), g, starts), g, starts, id
+	return f, executor(f, nil), f.g, f.starts, id
 }
+
+// importedID is the Gordon id of onlyWorld's imported task 5.
+const importedID = 105
 
 // updateKey is the delivery key of the update a's write on task id
 // stands for.
@@ -41,7 +41,7 @@ func updateKey(t *testing.T, id int64, a action.Action) string {
 	return d.DeliveryKey
 }
 
-// announced fails t unless a's write on the Gordon-only task id is
+// announced fails t unless a's write on the task id is
 // recovered as applied and has queued the task's update.
 func announced(t *testing.T, ex *Executor, starts *fakeStarts, id int64, a action.Action) {
 	t.Helper()
@@ -53,13 +53,14 @@ func announced(t *testing.T, ex *Executor, starts *fakeStarts, id int64, a actio
 	}
 }
 
-// TestTaskReadsAGordonOnlyTaskFromGordon: the executor reads a
-// Gordon-only task from its row, its labels by title with their
-// creators, its agent its one assignee, no bucket, the configured
-// project's Vikunja id; a task Vikunja holds reads from Vikunja with its
-// relations to Gordon-only tasks added.
+// TestTaskReadsAGordonOnlyTaskFromGordon: the executor reads a task
+// from its row, its labels by title with their creators, its agent its
+// one assignee, the configured project's Vikunja id and its relations;
+// a task imported from Vikunja reads the same way, its creator its
+// import's, and a task Gordon created on its own is created by Gordon's
+// user.
 func TestTaskReadsAGordonOnlyTaskFromGordon(t *testing.T) {
-	_, ex, g, _, id := onlyWorld(t)
+	f, ex, g, _, id := onlyWorld(t)
 	if err := g.SetTaskLabel(ctx, id, "auto-merge", "eric", true, false); err != nil {
 		t.Fatal(err)
 	}
@@ -69,16 +70,19 @@ func TestTaskReadsAGordonOnlyTaskFromGordon(t *testing.T) {
 	got, err := ex.task(ctx, id)
 	want := Task{ID: id, ProjectID: 3, Title: "Gordon's", Description: "<p>D</p>", Index: id,
 		Labels: []Label{{Title: "auto-merge", CreatedBy: User{Username: "eric"}}}, Assignees: []User{{Username: "claude-opus"}},
-		Buckets: []Bucket{}, RelatedTasks: map[string][]Related{store.VikunjaParentTask: {{ID: 5, Index: 5}}}}
+		RelatedTasks: map[string][]Related{store.VikunjaParentTask: {{ID: 5, Title: "Vikunja's", Index: importedID}}}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("task %+v, %v\nwant %+v", got, err, want)
 	}
+	f.put(Task{ID: 5, ProjectID: 3, Title: "Vikunja's", Description: "<p>V</p>", CreatedBy: User{Username: "alice"},
+		Done: true})
 	parent, err := ex.task(ctx, 5)
-	wantSub := []Related{{ID: id, Title: "Gordon's", Index: id}}
-	if err != nil || parent.Title != "Vikunja's" || !reflect.DeepEqual(parent.RelatedTasks[store.VikunjaSubtask], wantSub) {
-		t.Fatalf("parent %+v, %v; want Vikunja's with subtask %+v", parent, err, wantSub)
+	wantParent := Task{ID: 5, ProjectID: 3, Title: "Vikunja's", Description: "<p>V</p>", Index: importedID,
+		CreatedBy: User{Username: "alice"}, Done: true, Labels: []Label{}, Assignees: []User{},
+		RelatedTasks: map[string][]Related{store.VikunjaSubtask: {{ID: id, Title: "Gordon's", Index: id}}}}
+	if err != nil || !reflect.DeepEqual(parent, wantParent) {
+		t.Fatalf("parent %+v, %v\nwant %+v", parent, err, wantParent)
 	}
-	g.vikunja = map[int64]store.TaskStatus{}
 	g.tasks[id].createKey = PushCreateKey("r", "abc")
 	if got, _ := ex.task(ctx, id); got.CreatedBy.Username != gordon {
 		t.Fatalf("a push task's creator %q, want Gordon's user", got.CreatedBy.Username)
@@ -93,10 +97,10 @@ func TestTaskReadsAGordonOnlyTaskFromGordon(t *testing.T) {
 // TestLabelsOnAGordonOnlyTask: an add-label puts the label on in Gordon,
 // a trusted one as its trusted creator made it, a remove-label takes it
 // off, and a won't-do label then a mark-done close the task won't do;
-// nothing is written to Vikunja, and each write queues the task's update
-// once, without which it is not recovered as applied.
+// each write queues the task's update once, without which it is not
+// recovered as applied.
 func TestLabelsOnAGordonOnlyTask(t *testing.T) {
-	f, ex, g, starts, id := onlyWorld(t)
+	_, ex, g, starts, id := onlyWorld(t)
 	target := action.VikunjaTask(id)
 	add := action.New(action.AddLabel, target, "chain")
 	trusted := action.New(action.AddLabel, target, "auto-merge")
@@ -123,8 +127,8 @@ func TestLabelsOnAGordonOnlyTask(t *testing.T) {
 	if !reflect.DeepEqual(got.labels, want) || got.row.Status != store.StatusWontDo {
 		t.Fatalf("labels %+v, status %s; want %+v, won't do", got.labels, got.row.Status, want)
 	}
-	if len(f.writes) != 0 || len(starts.queued) != 5 {
-		t.Fatalf("Vikunja writes %v, %d updates; want none, 5", f.writes, len(starts.queued))
+	if len(starts.queued) != 5 {
+		t.Fatalf("%d updates, want 5", len(starts.queued))
 	}
 	if err := ex.Execute(ctx, add); err != nil || len(starts.queued) != 5 {
 		t.Fatalf("repeat: %v, %d updates; want its update queued once", err, len(starts.queued))
@@ -270,12 +274,10 @@ func TestTrustedLabelOverAnUntrustedOne(t *testing.T) {
 }
 
 // TestAgentsOfAGordonOnlyTask: an assign, an assign-if-unassigned and a
-// set-agent write the Gordon-only task's agent, never Vikunja, and each
-// queues the task's update.
+// set-agent write the task's agent on its row, and each queues the
+// task's update.
 func TestAgentsOfAGordonOnlyTask(t *testing.T) {
-	f, ex, g, starts, id := onlyWorld(t)
-	rows := taskAgents{}
-	ex.TaskAgents = rows
+	_, ex, g, starts, id := onlyWorld(t)
 	g.tasks[id].row.Agent = ""
 	target := action.VikunjaTask(id)
 	ifUnassigned := action.New(action.AssignIfUnassigned, target, "claude-opus")
@@ -302,27 +304,19 @@ func TestAgentsOfAGordonOnlyTask(t *testing.T) {
 		t.Fatalf("assign to an unassigned task: %v, agent %q", err, g.get(id).row.Agent)
 	}
 	announced(t, ex, starts, id, assign)
-	rows[id] = "gpt-sol"
 	setAgent := action.New(action.SetAgent, target, "claude-opus")
-	if err := ex.Execute(ctx, setAgent); err != nil || rows[id] != "claude-opus" {
-		t.Fatalf("set-agent: %v, row %q", err, rows[id])
+	if err := ex.Execute(ctx, setAgent); err != nil || g.get(id).row.Agent != "claude-opus" {
+		t.Fatalf("set-agent: %v, agent %q", err, g.get(id).row.Agent)
 	}
-	g.tasks[id].row.Agent = rows[id] // one row in the store: the agent the task reads
 	announced(t, ex, starts, id, setAgent)
-	if len(f.writes) != 0 {
-		t.Fatalf("Vikunja writes %v, want none", f.writes)
-	}
 }
 
 // TestBoardOfAGordonOnlyTask: a bucket move and a status projection have
-// nothing to write on a Gordon-only task, and a move-task writes its
-// row's project only and queues the task's update.
+// nothing to write on a task, and a move-task writes its row's project
+// only and queues the task's update in its new project.
 func TestBoardOfAGordonOnlyTask(t *testing.T) {
-	f, ex, g, starts, id := onlyWorld(t)
+	_, ex, g, starts, id := onlyWorld(t)
 	target := action.VikunjaTask(id)
-	moves := &taskProjects{rows: map[int64]string{id: "gordon"}}
-	ex.TaskMoves = movesInGordon{moves, g}
-	ex.Projects = append(ex.Projects, ProjectRef{Name: "vigie", VikunjaID: 4})
 	g.setStatus(id, store.StatusRunning)
 	for _, a := range []action.Action{action.New(action.MoveBucket, target, "Doing"),
 		action.New(action.ProjectStatus, target, string(store.StatusRunning))} {
@@ -335,44 +329,26 @@ func TestBoardOfAGordonOnlyTask(t *testing.T) {
 	}
 	move := action.New(action.MoveTask, target, "4")
 	move.Detail = "vigie"
-	if err := ex.Execute(ctx, move); err != nil || moves.rows[id] != "vigie" {
-		t.Fatalf("move-task: %v, rows %v", err, moves.rows)
+	if err := ex.Execute(ctx, move); err != nil || g.get(id).row.Project != "vigie" {
+		t.Fatalf("move-task: %v, project %q", err, g.get(id).row.Project)
 	}
 	if applied, err := ex.Recover(ctx, move); err != nil || !applied {
 		t.Fatalf("move-task: Recover = %v, %v; want applied", applied, err)
 	}
-	// The update names the task's new project, as Vikunja's would.
 	d, err := store.TaskUpdate(id, 4, event.Synthetic{Requeue: move.Key})
-	if err != nil || !slices.Contains(starts.keys(), d.DeliveryKey) {
-		t.Fatalf("move-task: queued %v, want its update in project 4 (%v)", starts.keys(), err)
+	if err != nil || !slices.Equal(starts.keys(), []string{d.DeliveryKey}) {
+		t.Fatalf("move-task: queued %v, want only its update in project 4 (%v)", starts.keys(), err)
 	}
-	if len(f.writes) != 0 {
-		t.Fatalf("Vikunja writes %v, want none", f.writes)
+	if want := []string{fmt.Sprintf("project %d vigie", id)}; !slices.Equal(g.writes, want) {
+		t.Fatalf("writes %v, want %v", g.writes, want)
 	}
-}
-
-// movesInGordon writes a move's project on the Gordon-only task's row
-// too, as the store's one row holds what both read.
-type movesInGordon struct {
-	*taskProjects
-	g *fakeGordon
-}
-
-func (m movesInGordon) WithMoveTask(ctx context.Context, target, key string, id int64, project string,
-	move func(context.Context) error) (bool, error) {
-	done, err := m.taskProjects.WithMoveTask(ctx, target, key, id, project, move)
-	if err == nil {
-		defer m.g.lock()()
-		m.g.tasks[id].row.Project = project
-	}
-	return done, err
 }
 
 // TestRelationsWithAGordonOnlyTask: a set-relation between a task
-// Vikunja holds and a Gordon-only one, from either side, is written in
-// Gordon alone, and queues the Gordon-only task's update only.
+// imported from Vikunja and one Gordon created, from either side, is
+// written in Gordon's relations, and queues both tasks' updates.
 func TestRelationsWithAGordonOnlyTask(t *testing.T) {
-	f, ex, g, starts, id := onlyWorld(t)
+	_, ex, g, starts, id := onlyWorld(t)
 	for _, a := range []action.Action{
 		action.New(action.SetRelation, action.VikunjaTask(5), route.RelationValue(store.VikunjaSubtask, id)),
 		action.New(action.SetRelation, action.VikunjaTask(id), route.RelationValue(store.VikunjaBlocked, 5)),
@@ -385,10 +361,11 @@ func TestRelationsWithAGordonOnlyTask(t *testing.T) {
 		}
 	}
 	gt, _, _ := g.GordonTaskByKey(ctx, id)
-	want := []store.KeyedRelated{{Kind: store.RelatedBlockedBy, Key: 5, GordonID: 5}, {Kind: store.RelatedParent, Key: 5, GordonID: 5}}
-	if !reflect.DeepEqual(gt.Relations, want) || len(f.writes) != 0 || len(starts.queued) != 2 {
-		t.Fatalf("relations %+v, Vikunja writes %v, %d updates; want %+v, none, 2", gt.Relations, f.writes,
-			len(starts.queued), want)
+	want := []store.KeyedRelated{
+		{Kind: store.RelatedBlockedBy, Key: 5, GordonID: importedID, Project: "gordon", Title: "Vikunja's"},
+		{Kind: store.RelatedParent, Key: 5, GordonID: importedID, Project: "gordon", Title: "Vikunja's"}}
+	if !reflect.DeepEqual(gt.Relations, want) || len(starts.queued) != 4 {
+		t.Fatalf("relations %+v, %d updates; want %+v, 4 (both tasks of each)", gt.Relations, len(starts.queued), want)
 	}
 	remove := action.New(action.SetRelation, action.VikunjaTask(5), route.RelationValue(store.VikunjaSubtask, id))
 	remove.Key += ":" + route.DetailRemove
@@ -406,7 +383,7 @@ func TestRelationsWithAGordonOnlyTask(t *testing.T) {
 // each sync queueing the task's update.
 func TestSyncLabelOnAGordonOnlyTask(t *testing.T) {
 	f, ex, g, starts, id := onlyWorld(t)
-	f.put(Task{ID: 5, ProjectID: 3, Labels: []Label{{ID: 5, Title: "auto-merge", CreatedBy: User{Username: "eric"}}}})
+	f.put(Task{ID: 5, ProjectID: 3, Labels: []Label{{Title: "auto-merge", CreatedBy: User{Username: "eric"}}}})
 	sync := action.New(action.SyncLabel, action.VikunjaTask(id), "auto-merge")
 	sync.Detail = "5"
 	if err := g.SetTaskLabel(ctx, id, "auto-merge", "mallory", true, false); err != nil {
@@ -436,10 +413,10 @@ func TestSyncLabelOnAGordonOnlyTask(t *testing.T) {
 	}
 }
 
-// TestSyncLabelFromAGordonOnlyTask: a Vikunja subtask of a Gordon-only
-// parent takes the trusted label of that title from Vikunja.
+// TestSyncLabelFromAGordonOnlyTask: an imported subtask of a parent
+// Gordon created takes the parent's trusted label of that title.
 func TestSyncLabelFromAGordonOnlyTask(t *testing.T) {
-	f, ex, g, _, id := onlyWorld(t)
+	_, ex, g, _, id := onlyWorld(t)
 	if err := g.SetTaskLabel(ctx, id, "auto-merge", "eric", true, false); err != nil {
 		t.Fatal(err)
 	}
@@ -448,21 +425,22 @@ func TestSyncLabelFromAGordonOnlyTask(t *testing.T) {
 	if err := ex.Execute(ctx, sync); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.get(5).Labels; len(got) != 1 || got[0].ID != 5 {
-		t.Fatalf("labels %+v, want eric's auto-merge (5)", got)
+	if got, want := g.get(5).labels, []store.TaskLabel{{Title: "auto-merge", CreatedBy: "eric"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("labels %+v, want %+v", got, want)
 	}
 }
 
-// TestUpdatesOfGordonOnlyTasks: a write on a task Vikunja holds queues
-// no update; on a Gordon-only one it needs the queue, and a failed
-// Gordon read fails the action.
+// TestUpdatesOfGordonOnlyTasks: a write on a task imported from Vikunja
+// queues its update as one on a task Gordon created does; a write needs
+// the queue, and a failed Gordon read fails the action.
 func TestUpdatesOfGordonOnlyTasks(t *testing.T) {
 	_, ex, g, starts, id := onlyWorld(t)
-	if err := ex.Execute(ctx, action.New(action.AddLabel, action.VikunjaTask(5), "chain")); err != nil {
+	imported := action.New(action.AddLabel, action.VikunjaTask(5), "chain")
+	if err := ex.Execute(ctx, imported); err != nil {
 		t.Fatal(err)
 	}
-	if len(starts.queued) != 0 {
-		t.Fatalf("queued %v for a Vikunja task", starts.keys())
+	if want := []string{updateKey(t, 5, imported)}; !slices.Equal(starts.keys(), want) {
+		t.Fatalf("queued %v, want %v", starts.keys(), want)
 	}
 	ex.Starts = nil
 	a := action.New(action.AddLabel, action.VikunjaTask(id), "chain")

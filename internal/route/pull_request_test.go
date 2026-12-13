@@ -1,10 +1,12 @@
 package route_test
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/replay"
@@ -216,6 +218,31 @@ func TestReviewRunsDeduplicateAndRefuse(t *testing.T) {
 	expectFamily(t, refused, run.PRReview, route.Reject, profile.CodeUnsupportedEffort)
 	if len(refused.Runs) != 0 || len(refused.Actions) != 0 {
 		t.Errorf("refused review keeps runs %v actions %v", refused.Runs, keys(refused.Actions))
+	}
+}
+
+// TestPROpenOnAnOpenTask: an agent PR opened on an open task out of the
+// Review bucket labels it `pr open` and announces the PR, and moves no
+// card: Gordon's status (review) is the decision's, not a bucket.
+func TestPROpenOnAnOpenTask(t *testing.T) {
+	agent := prOpts{action: "opened", author: "sperano", head: "kelos/vikunja-5"}
+	open := &event.Task{ID: 5, Labels: []string{"in progress"}, Buckets: []string{"Doing"}}
+	d := router().Decide(prEvent(t, agent), withLinked(route.State{PullRequest: openPR(), Task: open}), replay.Ledger{})
+	if len(d.Families) != 2 {
+		t.Fatalf("families %+v", d.Families)
+	}
+	fd := d.Families[1]
+	expectFamily(t, fd, run.PROpen, route.Act, "")
+	want := []action.Action{
+		{Key: "add-label:vikunja/task/5:pr open", Kind: action.AddLabel, Target: action.VikunjaTask(5), Value: "pr open"},
+		{Key: "post-notice:vikunja/task/5:pr-open:sperano/vigie#4", Kind: action.PostNotice, Target: action.VikunjaTask(5),
+			Value: route.NoticePROpen, Detail: "sperano/vigie#4"},
+	}
+	if !reflect.DeepEqual(fd.Actions, want) {
+		t.Errorf("actions\n%+v\nwant\n%+v", fd.Actions, want)
+	}
+	if slices.ContainsFunc(fd.Actions, func(a action.Action) bool { return a.Kind == action.MoveBucket }) {
+		t.Errorf("pr-open queued a move-bucket: %v", keys(fd.Actions))
 	}
 }
 

@@ -113,18 +113,16 @@ func (e *Executor) pushRuleTask(ctx context.Context, project, prefix, rule strin
 	return 0, pushtask.Mark{}, nil
 }
 
-// madeByGordon reports a task found by its mark Gordon's own: a
-// Gordon-only one (its create key says so), or one Vikunja holds (legacy)
-// that Gordon's user created. One Vikunja no longer has is not.
+// madeByGordon reports a task found by its mark Gordon's own: one Gordon
+// created (its create key says so), or one imported from Vikunja
+// (legacy) that Gordon's Vikunja user created, as its import snapshot
+// shows.
 func (e *Executor) madeByGordon(ctx context.Context, key int64, legacy bool) (bool, error) {
 	if !legacy {
 		return true, nil
 	}
-	t, err := e.W.Task(ctx, key)
-	switch {
-	case IsNotFound(err):
-		return false, nil
-	case err != nil:
+	t, err := e.task(ctx, key)
+	if err != nil {
 		return false, err
 	}
 	return t.CreatedBy.Username == e.Policy.VikunjaServiceUser, nil

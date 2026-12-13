@@ -15,12 +15,18 @@ import "github.com/sperano/gordon/internal/profile"
 // was Lucarne's API, which the run events were read from: the worker
 // reads them from the pods (GORDON_RUN_EVENTS). GORDON_LUCARNE_URL and
 // GORDON_SILLAGE_URL were the notices' run and activity links: they link
-// the task's page in Gordon's web app (GORDON_WEB_URL). A deployment may still
-// set them, so they are never refused; the worker logs the ones set.
+// the task's page in Gordon's web app (GORDON_WEB_URL). GORDON_VIKUNJA_URL,
+// GORDON_VIKUNJA_TOKEN_FILE, GORDON_VIKUNJA_WRITE_TOKEN_FILE and
+// GORDON_VIKUNJA_RECONCILE_INTERVAL were Vikunja's API, the worker's read
+// and write tokens and the task sync's interval: Gordon no longer reads
+// or writes Vikunja (the import, gordon import-vikunja, reads its own
+// GORDON_VIKUNJA_URL and GORDON_VIKUNJA_TOKEN_FILE). A deployment may
+// still set them, so they are never refused; the worker logs the ones set.
 var RemovedWorkerVars = []string{"GORDON_SHADOW", "GORDON_SHADOW_WINDOW", "GORDON_OWNERSHIP_FILE", "GORDON_GITHUB_TOKEN_FILE",
 	"GORDON_SILLAGE_API_URL", "GORDON_COST_WAIT", "GORDON_COST_DEADLINE", "GORDON_COST_REFRESH", "GORDON_COST_LIVE_FOR",
 	"GORDON_FOLLOWUP_LOOKBACK", "GORDON_FOLLOWUP_REDISPATCH_AFTER", "GORDON_LUCARNE_API_URL",
-	"GORDON_LUCARNE_URL", "GORDON_SILLAGE_URL"}
+	"GORDON_LUCARNE_URL", "GORDON_SILLAGE_URL", "GORDON_VIKUNJA_URL", "GORDON_VIKUNJA_TOKEN_FILE",
+	"GORDON_VIKUNJA_WRITE_TOKEN_FILE", "GORDON_VIKUNJA_RECONCILE_INTERVAL"}
 
 // removed lists the names of vars that are set, in vars' order.
 func (r *reader) removed(vars []string) []string {

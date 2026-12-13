@@ -33,7 +33,7 @@ var taskKeyCases = []taskKeyCase{
 // label, every label mode on.
 func labelModeStart(t *testing.T, label string, led replay.Ledger) route.FamilyDecision {
 	t.Helper()
-	d := ansibleApplyRouter().Decide(startedBy(t, task(opsTask, hollingsworthID, []string{label}, "claude-opus"), opsOwner),
+	d := ansibleApplyRouter().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, []string{label}, "claude-opus"), opsOwner),
 		route.State{Task: createdBy(opsOwner, hollingsworthID, label)}, led)
 	return d.Families[0]
 }
@@ -67,14 +67,14 @@ func TestTaskRunsLeadWithTheGordonID(t *testing.T) {
 		{"ansible-apply", "hollingsworth-ansible-apply-opus", true, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
 			return labelModeStart(t, ansibleApplyLabel, led)
 		}},
-		{"follow-up", "sillage-followup-cmt9", true, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
+		{"follow-up", "sillage-followup-msg42", true, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
 			led.Tasks = rowStatus(route.StatusRunning).Tasks
-			return family(t, implicitRouter().Decide(comment(t, task(5, 136, nil, "claude-opus"), 9, implicitText, "eric"),
-				route.State{Task: fresh(5, 136, nil, "claude-opus")}, led))
+			_, fd := decideDo(t, router(), messageID, fresh(5, 136, nil, "claude-opus"), led)
+			return fd
 		}},
-		{"answer", "sillage-followup-cmt9", false, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
-			return family(t, implicitRouter().Decide(comment(t, task(5, 136, nil, "claude-opus"), 9, implicitText, "eric"),
-				route.State{Task: fresh(5, 136, nil, "claude-opus")}, led))
+		{"answer", "sillage-followup-msg42", false, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
+			_, fd := decideDo(t, router(), messageID, fresh(5, 136, nil, "claude-opus"), led)
+			return fd
 		}},
 		{"wake", "sillage-wake-w3", true, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
 			led.Tasks = rowStatus(route.StatusRunning).Tasks

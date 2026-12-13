@@ -55,7 +55,7 @@ func prepareWake(t *testing.T, b dispatch.Builder, s sample) route.Decision {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := dispatch.Preparer{Builder: b, Comments: fakeComments(comments), Transcripts: &fakeTranscripts{t: sampleTranscript()}}
+	p := dispatch.Preparer{Builder: b, Transcripts: &fakeTranscripts{t: sampleTranscript()}}
 	p.Prepare(context.Background(), inboxID, ev, s.state, &dec)
 	return dec
 }

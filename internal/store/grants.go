@@ -154,8 +154,9 @@ var workerDeletes = []string{
 // importTables are the tables the Vikunja import writes, as the schema
 // owner (gordon import-vikunja); of the runtime roles, the web role reads
 // the attachments (webTables), the worker inserts the uploads it copies
-// into a task's attachments (workerAttachmentTables), and the web role
-// too, on an upload copy's columns only (webAttachmentInsert).
+// into a task's attachments (workerAttachmentTables) and reads a task's
+// import snapshot (workerImportColumns), and the web role inserts
+// uploads too, on an upload copy's columns only (webAttachmentInsert).
 var importTables = []string{
 	"task_attachment_chunks",
 	"task_attachments",
@@ -170,6 +171,11 @@ var uploadTables = []string{
 	"upload_chunks",
 	"uploads",
 }
+
+// workerImportColumns are the vikunja_imports columns the worker reads: a
+// task imported from Vikunja's creator comes from its snapshot
+// (GordonTaskByKey). The import alone writes them.
+const workerImportColumns = "vikunja_id, snapshot"
 
 // workerAttachmentTables are the attachments the worker reads and
 // inserts into: an upload copied into a task's attachments
@@ -434,7 +440,8 @@ func workerGrants(name, revoke, usage string) []string {
 		"GRANT SELECT, UPDATE (" + workerInboxColumns + ") ON inbox TO " + role,
 		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role,
 		"GRANT SELECT ON " + strings.Join(uploadTables, ", ") + " TO " + role,
-		"GRANT SELECT, INSERT ON " + strings.Join(workerAttachmentTables, ", ") + " TO " + role}
+		"GRANT SELECT, INSERT ON " + strings.Join(workerAttachmentTables, ", ") + " TO " + role,
+		"GRANT SELECT (" + workerImportColumns + ") ON vikunja_imports TO " + role}
 	for _, t := range workerTables {
 		stmts = append(stmts, fmt.Sprintf("GRANT SELECT, INSERT ON %s TO %s", t, role))
 		if cols, ok := workerUpdates[t]; ok {

@@ -142,11 +142,10 @@ func TestRetractOfTheLastMessageIdlesTheTask(t *testing.T) {
 				t.Fatalf("status %q, want %q", got, c.want)
 			}
 			var projections int
-			storetest.QueryRow(t, e.dbURL, `SELECT count(*) FROM actions a JOIN runs r ON r.inbox_id = a.inbox_id
-				WHERE r.name = $1 AND a.kind = $2 AND a.value = 'waiting_on_you'`,
-				[]any{fu, string(action.ProjectStatus)}, &projections)
-			if want := map[bool]int{true: 1, false: 0}[c.want == "waiting_on_you"]; projections != want {
-				t.Fatalf("%d status projections on the retracted run's row, want %d", projections, want)
+			storetest.QueryRow(t, e.dbURL, `SELECT count(*) FROM actions WHERE kind = $1`,
+				[]any{string(action.ProjectStatus)}, &projections)
+			if projections != 0 {
+				t.Fatalf("%d status projections queued, want none: the status is Gordon's row alone", projections)
 			}
 		})
 	}

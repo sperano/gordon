@@ -4,30 +4,19 @@
     "source": "vikunja",
     "body": {
       "event_name": "task.updated",
-      "time": "2026-11-20T08:00:00Z",
       "data": {
         "task": {
           "id": 4310,
-          "project_id": 3,
-          "done": false,
-          "labels": [
-            {
-              "title": "chain"
-            },
-            {
-              "title": "in progress"
-            }
-          ],
-          "assignees": [
-            {
-              "username": "claude-opus"
-            }
-          ]
+          "project_id": 3
         },
-        "doer": {
-          "username": "eric"
+        "gordon": {
+          "requeue": "vikunja/task.updated/4311/x",
+          "depth": 1
         }
       }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
     }
   },
   "state": {
@@ -42,9 +31,7 @@
       "assignees": [
         "claude-opus"
       ],
-      "buckets": [
-        "Doing"
-      ],
+      "buckets": [],
       "relations": {
         "subtasks": [
           {
@@ -53,7 +40,8 @@
             "done": false
           }
         ]
-      }
+      },
+      "gordon_only": true
     },
     "subtasks": [
       {
@@ -64,9 +52,7 @@
         "assignees": [
           "gpt-sol"
         ],
-        "buckets": [
-          "To-Do"
-        ],
+        "buckets": [],
         "index": 1,
         "relations": {
           "subtasks": [
@@ -76,21 +62,29 @@
               "done": false
             }
           ]
-        }
+        },
+        "gordon_only": true
       }
     ]
   },
-  "ledger": {},
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4310,
+        "status": "running"
+      }
+    ]
+  },
   "expect": {
     "outcome": "act",
-    "delivery_key": "vikunja/task.updated/4310/e1a11fa391eeaffdbd94a9c4249077ba",
+    "delivery_key": "vikunja/task.updated/4310/2a3b5c27673cf0be769f526fadc78fe6",
     "request_key": "vikunja/task/4310",
     "families": [
       {
         "family": "task-implement",
         "project": "hollingsworth",
         "outcome": "ignore",
-        "reason": "chain-parent"
+        "reason": "not-in-doing"
       },
       {
         "family": "vikunja-chain",
@@ -119,20 +113,22 @@
     ],
     "doing": {
       "task_id": 4310,
-      "entry": 1,
-      "in_doing": true
+      "entry": 0,
+      "in_doing": false
     },
     "status_change": {
       "task_id": 4310,
       "status": "running",
+      "from": [
+        "queued",
+        "running",
+        "waiting_on_you"
+      ],
       "seed": {
         "project": "hollingsworth",
         "title": "",
         "mode": "implement"
       }
-    },
-    "card": {
-      "task_id": 4310
     }
   }
 }

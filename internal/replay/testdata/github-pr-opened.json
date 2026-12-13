@@ -1,5 +1,5 @@
 {
-  "description": "An agent PR opens: pr-challenger and the Go reviewer (a .go file changed, no TypeScript) review it, and its task is labelled, moved to Review and told.",
+  "description": "An agent PR opens: pr-challenger and the Go reviewer (a .go file changed, no TypeScript) review it, and its task is labelled and told, its row going to review.",
   "delivery": {
     "source": "github",
     "headers": {
@@ -78,9 +78,8 @@
       "assignees": [
         "claude-opus"
       ],
-      "buckets": [
-        "Doing"
-      ]
+      "buckets": [],
+      "gordon_only": true
     }
   },
   "expect": {
@@ -101,11 +100,11 @@
               "workspace": "lucarne",
               "variant": "claude-opus",
               "reviewer": "pr-challenger",
+              "gordon_task_id": 401,
+              "gordon_lead": true,
               "pr": 7,
               "head_sha": "0123456789abcdef0123456789abcdef01234567",
-              "head_ref": "kelos/vikunja-4401",
-              "gordon_task_id": 401,
-              "gordon_lead": true
+              "head_ref": "kelos/vikunja-4401"
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",
@@ -135,11 +134,11 @@
               "workspace": "lucarne",
               "variant": "claude-sonnet",
               "reviewer": "idiomatic-go",
+              "gordon_task_id": 401,
+              "gordon_lead": true,
               "pr": 7,
               "head_sha": "0123456789abcdef0123456789abcdef01234567",
-              "head_ref": "kelos/vikunja-4401",
-              "gordon_task_id": 401,
-              "gordon_lead": true
+              "head_ref": "kelos/vikunja-4401"
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",
@@ -197,12 +196,6 @@
             "kind": "add-label",
             "target": "vikunja/task/4401",
             "value": "pr open"
-          },
-          {
-            "key": "move-bucket:vikunja/task/4401:Review",
-            "kind": "move-bucket",
-            "target": "vikunja/task/4401",
-            "value": "Review"
           },
           {
             "key": "post-notice:vikunja/task/4401:pr-open:sperano/lucarne#7",

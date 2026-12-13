@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"reflect"
-	"slices"
 	"testing"
 	"time"
 
@@ -18,23 +17,21 @@ import (
 // waiting_on_you.
 var settleChange = route.StatusChange{TaskID: 5, Status: route.StatusWaitingOnYou, From: []string{route.StatusRunning}}
 
-const settleProjection = "project-status:vikunja/task/5:waiting_on_you vikunja-projection/gordon"
-
-// TestSettleTaskStatus: the change is written, its projection queued on
-// the generation's row, only when busy, given the task's responders,
-// reports none answering; busy's error is returned and writes nothing.
+// TestSettleTaskStatus: the change is written only when busy, given the
+// task's responders, reports none answering; busy's error is returned
+// and writes nothing; no projection is queued on the generation's row
+// in any case.
 func TestSettleTaskStatus(t *testing.T) {
 	errBusy := errors.New("lookup failed")
 	for _, c := range []struct {
-		name    string
-		busy    bool
-		err     error
-		want    store.TaskStatus
-		project []string
+		name string
+		busy bool
+		err  error
+		want store.TaskStatus
 	}{
-		{"idle", false, nil, store.StatusWaitingOnYou, []string{settleProjection}},
-		{"busy", true, nil, store.StatusRunning, nil},
-		{"error", false, errBusy, store.StatusRunning, nil},
+		{"idle", false, nil, store.StatusWaitingOnYou},
+		{"busy", true, nil, store.StatusRunning},
+		{"error", false, errBusy, store.StatusRunning},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s, dbURL := storetest.Open(t)
@@ -55,8 +52,8 @@ func TestSettleTaskStatus(t *testing.T) {
 			if st := statusOf(t, s); st != c.want {
 				t.Fatalf("status %q, want %q", st, c.want)
 			}
-			if p := projections(t, dbURL, id); !slices.Equal(p, c.project) {
-				t.Fatalf("projections %v, want %v", p, c.project)
+			if p := projections(t, dbURL, id); len(p) != 0 {
+				t.Fatalf("projections %v, want none", p)
 			}
 		})
 	}

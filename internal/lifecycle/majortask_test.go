@@ -53,18 +53,12 @@ func majorRule() profile.MajorTask {
 // pull request's body body.
 func majorExecutor(t *testing.T, body string) (*Executor, *fakePRs, *fakeGordon) {
 	t.Helper()
-	ex, prs, g, _ := majorWorld(t, body)
-	return ex, prs, g
-}
-
-// majorWorld is majorExecutor with its Vikunja.
-func majorWorld(t *testing.T, body string) (*Executor, *fakePRs, *fakeGordon, *fakeVikunja) {
 	t.Helper()
 	prs := &fakePRs{prs: map[int]event.PullRequest{12: {Repository: majorRepo, Number: 12, URL: majorURL, Body: body}}}
-	f, g := newFake(t), newGordon()
-	ex := withGordon(executor(f, nil), g, &fakeStarts{})
+	f := newFake(t)
+	ex := executor(f, nil)
 	ex.MajorTasks, ex.PRs = []profile.MajorTask{majorRule()}, prs
-	return ex, prs, g, f
+	return ex, prs, f.g
 }
 
 func majorAction(key string) action.Action { return action.MajorTask(3, majorRepo, 12, key) }
@@ -112,9 +106,10 @@ func TestCreateMajorTaskWithoutAutoAssign(t *testing.T) {
 	}
 }
 
-// TestCreateMajorTaskDedupe: the update's task, Gordon's or one Vikunja
-// holds with the update's mark that Gordon's user created, done or not,
-// creates nothing; a Vikunja task of another major (a longer one
+// TestCreateMajorTaskDedupe: the update's task, Gordon's or one imported
+// from Vikunja with the update's mark that Gordon's Vikunja user created
+// (its import's creator), done or not, creates nothing; an imported task
+// of another major (a longer one
 // included), another package, another project, or with the mark pasted
 // by another user does not count.
 func TestCreateMajorTaskDedupe(t *testing.T) {
@@ -135,8 +130,8 @@ func TestCreateMajorTaskDedupe(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			ex, _, g, f := majorWorld(t, majorBody)
-			legacyAt(f, g, 50, tc.creator, tc.legacy)
+			ex, _, g := majorExecutor(t, majorBody)
+			legacyAt(g, 50, tc.creator, tc.legacy)
 			a := majorAction(majorKey)
 			if applied, err := ex.Recover(ctx, a); err != nil || applied == tc.creates {
 				t.Fatalf("Recover = %v, %v, want applied %v", applied, err, !tc.creates)
@@ -151,14 +146,14 @@ func TestCreateMajorTaskDedupe(t *testing.T) {
 	}
 }
 
-// TestCreateMajorTaskLegacyReadFails: a failed Vikunja read of a task
-// Vikunja holds carrying the update's mark creates nothing and is
-// retried.
+// TestCreateMajorTaskLegacyReadFails: a failed read of an imported task
+// carrying the update's mark creates nothing and is retried.
 func TestCreateMajorTaskLegacyReadFails(t *testing.T) {
-	ex, _, g, f := majorWorld(t, majorBody)
-	legacyAt(f, g, 50, gordon, legacyTask{project: "gordon", desc: "<p><code>" + majorMark + "</code></p>"})
-	f.refuse["GET /tasks/50"] = true
-	if err := ex.Execute(ctx, majorAction(majorKey)); err == nil || worker.IsPermanent(err) || len(g.ids()) != 0 {
+	ex, _, g := majorExecutor(t, majorBody)
+	legacyAt(g, 50, gordon, legacyTask{project: "gordon", desc: "<p><code>" + majorMark + "</code></p>"})
+	down := errors.New("db down")
+	g.failRead[50] = down
+	if err := ex.Execute(ctx, majorAction(majorKey)); !errors.Is(err, down) || worker.IsPermanent(err) || len(g.ids()) != 0 {
 		t.Fatalf("Execute = %v, %d tasks; want a retryable failure creating nothing", err, len(g.ids()))
 	}
 }

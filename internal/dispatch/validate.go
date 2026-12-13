@@ -26,9 +26,6 @@ func (c Config) Validate() error {
 		// Every submit action targets kelos/<route.KelosNamespace>/<name>.
 		return fmt.Errorf("dispatch config: namespace %q, want %q", c.Namespace, route.KelosNamespace)
 	}
-	if c.CommentsMaxBytes < 0 {
-		return fmt.Errorf("dispatch config: comments_max_bytes %d is negative", c.CommentsMaxBytes)
-	}
 	if c.TranscriptMaxBytes < 0 {
 		return fmt.Errorf("dispatch config: transcript_max_bytes %d is negative", c.TranscriptMaxBytes)
 	}

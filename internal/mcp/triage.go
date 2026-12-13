@@ -1,21 +1,16 @@
 package mcp
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/jackc/pgx/v5"
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/upstream"
 )
 
 // The cluster triage identity's tools.
@@ -54,10 +49,6 @@ const fingerprintLineReserve = len("\n\n"+fingerprintLinePrefix+fingerprintLineS
 // MaxTriageDescription bounds file_triage_task's description, so the
 // fingerprint line still fits in event.MaxSubtaskDescText.
 const MaxTriageDescription = event.MaxSubtaskDescText - fingerprintLineReserve
-
-// triageSearchFilter is the Vikunja filter of the fingerprint search:
-// open and done tasks, so a regression is filed as a new related task.
-const triageSearchFilter = "done = false || done = true"
 
 // triageInstructions is what initialize tells the cluster triage agent.
 const triageInstructions = "Gordon's cluster triage tools. find_triage_tasks lists the open and done tasks filed " +
@@ -122,12 +113,6 @@ func checkFingerprint(fp string) *toolError {
 	return nil
 }
 
-// isTriageTask reports whether a Vikunja task is the cluster triage's
-// task of fingerprint fp ("" for any).
-func isTriageTask(t event.Task, fp string) bool {
-	return slices.Contains(t.Labels, route.ClusterTriageLabel) && (fp == "" || holdsFingerprint(t.Description, fp))
-}
-
 // holdsFingerprint reports whether text holds fingerprint fp as a whole
 // token: an occurrence with no fingerprint character (nor a slash) right
 // before or after it, so a longer fingerprint holding fp does not count.
@@ -161,8 +146,7 @@ func isFingerprintByte(b byte) bool {
 	return b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || strings.IndexByte("._-/", b) >= 0
 }
 
-// TriageTask is a task find_triage_tasks found: TaskID is 0 while the
-// task sync has not mirrored it yet (Status is then "").
+// TriageTask is a task find_triage_tasks found.
 type TriageTask struct {
 	TaskID  int64  `json:"task_id"`
 	Project string `json:"project,omitempty"`
@@ -182,9 +166,7 @@ type findArgs struct {
 }
 
 // findTriageTasks lists the cluster triage's tasks of a fingerprint, the
-// tasks labelled cluster-triage whose description holds it: Vikunja's
-// search for the ones it holds (filed before Gordon created its tasks
-// itself), then Gordon's own, newer.
+// tasks labelled cluster-triage whose description holds it.
 func (s *Server) findTriageTasks(ctx context.Context, _ int64, raw json.RawMessage) (any, *toolError) {
 	var a findArgs
 	if err := decodeArgs(raw, &a); err != nil {
@@ -193,24 +175,7 @@ func (s *Server) findTriageTasks(ctx context.Context, _ int64, raw json.RawMessa
 	if err := checkFingerprint(a.Fingerprint); err != nil {
 		return nil, err
 	}
-	found, err := s.reads.Vikunja.SearchTasks(ctx, a.Fingerprint, triageSearchFilter)
-	if err != nil {
-		return nil, s.vikunjaError("task search", err)
-	}
-	found = slices.DeleteFunc(found, func(t event.Task) bool { return !isTriageTask(t, a.Fingerprint) })
-	slices.SortFunc(found, func(x, y event.Task) int { return cmp.Compare(x.ID, y.ID) })
 	out := TriageMatches{Fingerprint: a.Fingerprint, Tasks: []TriageTask{}}
-	for _, t := range found {
-		m := TriageTask{Title: t.Title, Done: t.Done}
-		id, row, err := s.reads.Store.TaskByKey(ctx, t.ID)
-		switch {
-		case err == nil:
-			m.TaskID, m.Project, m.Status = id, row.Project, string(row.Status)
-		case !errors.Is(err, pgx.ErrNoRows):
-			return nil, s.unavailable("task row", err)
-		}
-		out.Tasks = append(out.Tasks, m)
-	}
 	own, err := s.reads.Store.GordonTasksLabelled(ctx, route.ClusterTriageLabel, a.Fingerprint,
 		func(d string) bool { return holdsFingerprint(d, a.Fingerprint) }, MaxTriageMatches)
 	if err != nil {
@@ -314,9 +279,9 @@ func withFingerprint(description, fp string) string {
 }
 
 // triageTaskKey is the task key of Gordon task id when it is a cluster
-// triage task (its label read from Gordon for a Gordon-only task, from
-// Vikunja for any other); any other task is refused the same whether or
-// not it exists, so the identity learns nothing of other tasks.
+// triage task (it carries the label); any other task is refused the same
+// whether or not it exists, so the identity learns nothing of other
+// tasks.
 func (s *Server) triageTaskKey(ctx context.Context, id int64) (int64, *toolError) {
 	refused := fail(ResultRefused, "task %d is no cluster triage task", id)
 	row, err := s.reads.Store.TaskByID(ctx, id)
@@ -325,25 +290,13 @@ func (s *Server) triageTaskKey(ctx context.Context, id int64) (int64, *toolError
 		return 0, refused
 	case err != nil:
 		return 0, s.unavailable("task row", err)
-	case row.VikunjaID == store.NoVikunjaID:
-		labelled, err := s.reads.Store.HasTaskLabel(ctx, id, route.ClusterTriageLabel)
-		switch {
-		case err != nil:
-			return 0, s.unavailable("task labels", err)
-		case !labelled:
-			return 0, refused
-		}
-		return row.Key, nil
 	}
-	t, err := s.reads.Vikunja.Task(ctx, row.VikunjaID)
+	labelled, err := s.reads.Store.HasTaskLabel(ctx, id, route.ClusterTriageLabel)
 	switch {
-	case upstream.ClassOf(err) == upstream.NotFound:
-		return 0, refused
 	case err != nil:
-		return 0, s.unavailable("task", err)
-	}
-	if !isTriageTask(t, "") {
+		return 0, s.unavailable("task labels", err)
+	case !labelled:
 		return 0, refused
 	}
-	return row.VikunjaID, nil
+	return row.Key, nil
 }

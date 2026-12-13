@@ -70,7 +70,7 @@ func notifyAction() action.Action {
 }
 
 // sends are the sends of ntfyHead on task 5.
-func sends(f *fakeVikunja) []store.NtfySend { return f.sends.of(5, ntfyHead) }
+func sends(f *fake) []store.NtfySend { return f.sends.of(5, ntfyHead) }
 
 func TestNotifySendsOnceWithItsBookkeeping(t *testing.T) {
 	f, n := newFake(t), newNtfy(t, http.StatusOK)
@@ -97,8 +97,8 @@ func TestNotifySendsOnceWithItsBookkeeping(t *testing.T) {
 	if got, want := sends(f), []store.NtfySend{{Attempt: 1, Outcome: store.NtfyDelivered}}; !slices.Equal(got, want) {
 		t.Errorf("sends %+v, want %+v", got, want)
 	}
-	if len(f.writes) != 0 {
-		t.Errorf("Vikunja writes %v, want none: the bookkeeping is Gordon's", f.writes)
+	if len(f.g.writes) != 0 {
+		t.Errorf("task writes %v, want none: the bookkeeping is the sends'", f.g.writes)
 	}
 }
 
@@ -182,8 +182,8 @@ func TestNotifyRefusesWhatWouldLeakTheToken(t *testing.T) {
 		clean.put(Task{ID: 5, ProjectID: 3})
 		ex := executor(clean, nil)
 		ex.Ntfy = p
-		if err := ex.Execute(ctx, notifyAction()); !worker.IsPermanent(err) || len(clean.writes) != 0 {
-			t.Errorf("%s: %v with writes %v, want permanent and nothing reserved", name, err, clean.writes)
+		if err := ex.Execute(ctx, notifyAction()); !worker.IsPermanent(err) || len(clean.sends.of(5, ntfyHead)) != 0 {
+			t.Errorf("%s: %v with sends %v, want permanent and nothing reserved", name, err, clean.sends.of(5, ntfyHead))
 		}
 	}
 	bad := notifyAction()

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"log/slog"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,10 +29,10 @@ import (
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// The held-run world: the gordon project's task heldID, assigned to
-// claude-opus in Doing, whose run waits behind the variant limit of one.
+// The held-run world: the gordon project's task heldID, imported from
+// Vikunja with the agent claude-opus, whose run waits behind the variant
+// limit of one.
 const (
-	gordonProject = 147
 	heldID        = 1624
 	heldTTL       = time.Minute
 	heldBusyDelay = 5 * time.Minute
@@ -42,32 +41,6 @@ const (
 	otherTask     = "other-1"
 )
 
-// vikunjaTasks reads the fake's tasks as the router's fresh state.
-type vikunjaTasks struct{ f *fakeVikunja }
-
-func (v vikunjaTasks) Task(_ context.Context, id int64) (event.Task, error) {
-	t := v.f.get(id)
-	out := event.Task{ID: t.ID, ProjectID: t.ProjectID, Title: "Ship it", Description: "<p>now</p>", Done: t.Done,
-		Labels: labels(t), Buckets: []string{}}
-	for _, u := range t.Assignees {
-		out.Assignees = append(out.Assignees, u.Username)
-	}
-	for _, b := range t.Buckets {
-		if !slices.Contains(out.Buckets, b.Title) {
-			out.Buckets = append(out.Buckets, b.Title)
-		}
-	}
-	return out, nil
-}
-
-func (vikunjaTasks) TaskComments(context.Context, int64) ([]event.TaskComment, error) {
-	return nil, nil
-}
-
-func (vikunjaTasks) Comments(context.Context, int64, int) (json.RawMessage, error) {
-	return json.RawMessage("[]"), nil
-}
-
 type noPRs struct{}
 
 func (noPRs) PullRequest(context.Context, string, int, bool) (event.PullRequest, error) {
@@ -75,13 +48,12 @@ func (noPRs) PullRequest(context.Context, string, int, bool) (event.PullRequest,
 }
 
 // heldWorld is a worker with every executor the held run's lifecycle
-// takes, against Postgres, a fake Kelos and a fake Vikunja.
+// takes, against Postgres and a fake Kelos.
 type heldWorld struct {
 	store *store.Store
 	dbURL string
 	kelos *kelostest.Server
 	api   *kelos.Client
-	vik   *fakeVikunja
 	proc  *worker.Processor
 	out   *worker.Outbox
 	holds *Holds
@@ -97,22 +69,23 @@ func newHeldWorld(t *testing.T) *heldWorld {
 	s, dbURL := storetest.Open(t)
 	srv := kelostest.New(route.KelosNamespace)
 	t.Cleanup(srv.Close)
-	w := &heldWorld{store: s, dbURL: dbURL, kelos: srv, vik: newFake(t), m: metrics.New(),
+	w := &heldWorld{store: s, dbURL: dbURL, kelos: srv, m: metrics.New(),
 		log: logging.New(&bytes.Buffer{}, slog.LevelDebug), gordonID: storetest.LegacyTaskGordonID(t, dbURL, heldID, "gordon")}
+	storetest.Exec(t, dbURL, `UPDATE tasks SET agent = 'claude-opus', title = 'Ship it' WHERE id = $1`, w.gordonID)
 	w.api = &kelos.Client{BaseURL: srv.URL, Namespace: route.KelosNamespace, HTTP: srv.Client()}
-	w.board()
 	routing := profile.Defaults()
 	cfg := dispatchFixture(t)
 	cfg.Limits = dispatch.Limits{Default: 1}
 	backoff := worker.Backoff{Base: time.Second, Max: time.Minute}
 	w.proc = &worker.Processor{Store: s, Router: route.Router{Config: routing},
-		State: worker.StateReader{Config: routing, Tasks: vikunjaTasks{w.vik}, Thread: w.thread(routing), PRs: noPRs{}},
-		Tasks: dispatch.Preparer{Builder: dispatch.Builder{Routing: routing, Config: cfg}, Comments: vikunjaTasks{w.vik}},
+		State: worker.StateReader{Config: routing, Tasks: worker.KeyedTasks{Config: routing, Gordon: s},
+			Thread: w.thread(routing), PRs: noPRs{}, Defaults: s},
+		Tasks: dispatch.Preparer{Builder: dispatch.Builder{Routing: routing, Config: cfg}},
 		Owner: "w", Concurrency: 4, LeaseTTL: heldTTL, MaxAttempts: 3, Backoff: backoff,
 		Projects: &worker.Limiter{}, DeferDelay: time.Second, Metrics: w.m, Log: w.log}
 	w.holds = &Holds{Store: s}
-	vik := &Executor{W: w.vik.writer(), Policy: routing.Policy, Agents: []string{"claude-opus"}, Runs: s, Lock: s, Notices: s,
-		Thread: w.thread(routing), Namespace: route.KelosNamespace}
+	vik := &Executor{Policy: routing.Policy, Agents: []string{"claude-opus"}, Runs: s, Lock: s, Notices: s,
+		Thread: w.thread(routing), Namespace: route.KelosNamespace, Gordon: s, Tasks: s, Starts: s}
 	ex := map[action.Kind]worker.Executor{
 		action.SubmitTask: &submit.Executor{Runs: s, Kelos: w.api, Limits: cfg.Limits, BusyDelay: heldBusyDelay,
 			Holds: w.holds, Metrics: w.m, Log: w.log},
@@ -143,37 +116,35 @@ func dispatchFixture(t *testing.T) dispatch.Config {
 	return c
 }
 
-// board is the gordon project's Kanban, its labels and task heldID in
-// Doing.
-func (w *heldWorld) board() {
-	f := w.vik
-	f.views[gordonProject] = []View{{ID: 1, Kind: "kanban", BucketMode: "manual"}}
-	for i, title := range []string{"To-Do", "Doing", "Review"} {
-		f.buckets[1] = append(f.buckets[1], Bucket{ID: 10 + int64(i), Title: title, ViewID: 1})
-	}
-	f.labels = []Label{{ID: 1, Title: "in progress"}, {ID: 7, Title: "queued"}}
-	f.put(Task{ID: heldID, ProjectID: gordonProject, Assignees: []User{{ID: 7, Username: "claude-opus"}},
-		Buckets: []Bucket{f.buckets[1][1]}})
-}
-
-// update stores a task.updated of task heldID and decides it.
-func (w *heldWorld) update(t *testing.T, bucket string) {
+// command stores the owner's command name on task heldID, keyed key,
+// and decides it.
+func (w *heldWorld) command(t *testing.T, name event.CommandName, key string) {
 	t.Helper()
-	body, _ := json.Marshal(map[string]any{"event_name": "task.updated", "data": map[string]any{
-		"task": map[string]any{"id": heldID, "project_id": gordonProject,
-			"assignees": []map[string]string{{"username": "claude-opus"}}, "buckets": []map[string]string{{"title": bucket}}},
-		"doer": map[string]string{"username": "eric"}}})
-	ev, err := event.Parse(event.Delivery{Source: event.SourceVikunja, Body: body})
+	body, err := json.Marshal(event.Command{Key: key, Task: heldID, Name: name})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := w.store.Accept(ctx, store.Delivery{Source: event.SourceVikunja, DeliveryKey: ev.DeliveryKey + bucket,
-		RequestKey: ev.RequestKey, Kind: ev.Kind, Scope: ev.Scope(), Body: body}); err != nil {
+	ev, err := event.Parse(event.Delivery{Source: event.SourceCommand, Body: body})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := w.store.Accept(ctx, store.Delivery{Source: event.SourceCommand, DeliveryKey: ev.DeliveryKey,
+		RequestKey: ev.RequestKey, Kind: ev.Kind, Scope: ev.Scope(), Headers: map[string]string{}, Body: body}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.proc.Tick(ctx, ctx); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// labels are the held task's labels.
+func (w *heldWorld) labels(t *testing.T) []store.TaskLabel {
+	t.Helper()
+	g, ok, err := w.store.GordonTaskByKey(ctx, heldID)
+	if err != nil || !ok {
+		t.Fatalf("held task: %v, found %v", err, ok)
+	}
+	return g.Labels
 }
 
 // drain performs actions until none is due, the orphans of a
@@ -245,9 +216,9 @@ func (w *heldWorld) submitState(t *testing.T) string {
 // held defers the run once: one notice, no label, no Task.
 func (w *heldWorld) held(t *testing.T) {
 	t.Helper()
-	w.update(t, "Doing")
+	w.command(t, event.CommandStart, "start-1")
 	w.drain(t)
-	if got := labels(w.vik.get(heldID)); len(got) != 0 {
+	if got := w.labels(t); len(got) != 0 {
 		t.Fatalf("labels of the held task %v, want none", got)
 	}
 	want := notice.QueuedText("", notice.Hold{Run: w.runName(), Reason: notice.HoldLimit, Variant: "claude-opus",
@@ -281,7 +252,7 @@ func TestRunDeferredThenSubmitted(t *testing.T) {
 	if st := w.submitState(t); st != store.ActionDone || len(w.kelos.Creates()) != 1 {
 		t.Fatalf("submission %s with %d creates, want done and one", st, len(w.kelos.Creates()))
 	}
-	if got := labels(w.vik.get(heldID)); len(got) != 0 {
+	if got := w.labels(t); len(got) != 0 {
 		t.Fatalf("labels of the started task %v, want none", got)
 	}
 	if ns := w.queuedNotices(t); len(ns) != 1 {
@@ -289,26 +260,23 @@ func TestRunDeferredThenSubmitted(t *testing.T) {
 	}
 }
 
-// TestRunDeferredThenCancelled: a held run whose card is dragged back to
-// the backlog is cancelled before any Task, and no Task is created once
-// the slot frees.
+// TestRunDeferredThenCancelled: a held run whose task the owner cancels
+// is cancelled before any Task, and no Task is created once the slot
+// frees.
 func TestRunDeferredThenCancelled(t *testing.T) {
 	w := newHeldWorld(t)
 	w.held(t)
-	w.vik.mu.Lock()
-	w.vik.tasks[heldID].Buckets = []Bucket{w.vik.buckets[1][0]}
-	w.vik.mu.Unlock()
-	w.update(t, "To-Do")
+	w.command(t, event.CommandCancel, "cancel-1")
 	w.drain(t)
 	if st, rs := w.submitState(t), w.runState(t); st != store.ActionDone || rs != store.RunFinished || len(w.kelos.Creates()) != 0 {
 		t.Fatalf("cancelled run %s, submission %s, %d creates; want finished, done, none", rs, st, len(w.kelos.Creates()))
 	}
-	if got := labels(w.vik.get(heldID)); len(got) != 0 {
+	if got := w.labels(t); len(got) != 0 {
 		t.Fatalf("labels of the cancelled task %v, want none", got)
 	}
 	w.kelos.SetPhase(otherTask, kelos.PhaseSucceeded)
 	w.retry(t)
-	if got := labels(w.vik.get(heldID)); len(got) != 0 || len(w.kelos.Creates()) != 0 {
+	if got := w.labels(t); len(got) != 0 || len(w.kelos.Creates()) != 0 {
 		t.Fatalf("after the slot freed: labels %v, %d creates; want none", got, len(w.kelos.Creates()))
 	}
 }
@@ -329,7 +297,7 @@ func TestRunDeferredThenDeadLettered(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.drain(t)
-	if got, rs := labels(w.vik.get(heldID)), w.runState(t); len(got) != 0 || rs != store.RunFinished {
+	if got, rs := w.labels(t), w.runState(t); len(got) != 0 || rs != store.RunFinished {
 		t.Fatalf("dead-lettered run %s, labels %v; want finished, none", rs, got)
 	}
 }

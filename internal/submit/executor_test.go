@@ -60,10 +60,6 @@ func (f *tasks) Task(_ context.Context, id int64) (event.Task, error) {
 
 func (f *tasks) TaskComments(context.Context, int64) ([]event.TaskComment, error) { return nil, nil }
 
-func (f *tasks) Comments(context.Context, int64, int) (json.RawMessage, error) {
-	return json.RawMessage("[]"), nil
-}
-
 type noPRs struct{}
 
 func (noPRs) PullRequest(context.Context, string, int, bool) (event.PullRequest, error) {
@@ -112,7 +108,7 @@ func newEnv(t *testing.T, limits dispatch.Limits) *env {
 	backoff := worker.Backoff{Base: time.Second, Max: time.Minute}
 	e.proc = &worker.Processor{Store: s, Router: route.Router{Config: routing},
 		State: worker.StateReader{Config: routing, Tasks: e.tasks, PRs: noPRs{}},
-		Tasks: dispatch.Preparer{Builder: dispatch.Builder{Routing: routing, Config: cfg}, Comments: e.tasks},
+		Tasks: dispatch.Preparer{Builder: dispatch.Builder{Routing: routing, Config: cfg}},
 		Owner: "w", Concurrency: 4, LeaseTTL: testTTL, MaxAttempts: 3, Backoff: backoff,
 		Projects: &worker.Limiter{}, DeferDelay: time.Second, Metrics: e.metrics, Log: log}
 	e.exec = &Executor{Runs: s, Kelos: e.api, Limits: limits, BusyDelay: busyDelay, Metrics: e.metrics, Log: log}

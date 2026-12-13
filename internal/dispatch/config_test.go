@@ -20,7 +20,6 @@ func TestValidateRefusals(t *testing.T) {
 		want string
 	}{
 		"other namespace": {func(c *dispatch.Config) { c.Namespace = "default" }, `namespace "default", want "kelos-agents"`},
-		"negative cap":    {func(c *dispatch.Config) { c.CommentsMaxBytes = -1 }, "comments_max_bytes -1 is negative"},
 		"negative transcript cap": {func(c *dispatch.Config) { c.TranscriptMaxBytes = -1 },
 			"transcript_max_bytes -1 is negative"},
 		"transcript cap below the note": {func(c *dispatch.Config) { c.TranscriptMaxBytes = transcript.MinMaxBytes - 1 },
@@ -225,5 +224,15 @@ func TestConfigDecodesAndAcceptsMemoryLabels(t *testing.T) {
 	}
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("Validate = %v, want nil", err)
+	}
+}
+
+// TestValidateIgnoresTheRemovedCommentsSettings: comments_max_bytes is a
+// removed setting a deployment may still carry, whatever its value.
+func TestValidateIgnoresTheRemovedCommentsSettings(t *testing.T) {
+	c := fixture(t)
+	c.Comments, c.CommentsMaxBytes = true, -1
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
 	}
 }

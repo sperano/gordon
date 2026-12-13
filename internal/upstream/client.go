@@ -191,20 +191,6 @@ func (c *Client) getHeader(ctx context.Context, path string, query url.Values, o
 	return value, nil
 }
 
-// getRaw reads path's body as it is, capped at limit bytes (at most
-// MaxResponseBytes), with the response's Content-Type.
-func (c *Client) getRaw(ctx context.Context, path string, limit int) ([]byte, string, error) {
-	var contentType string
-	body, _, start, err := c.fetchWith(ctx, path, nil, "*/*", limit, func(resp *http.Response) {
-		contentType = resp.Header.Get("Content-Type")
-	})
-	if err != nil {
-		return nil, "", err
-	}
-	c.observe(ResultOK, time.Since(start))
-	return body, contentType, nil
-}
-
 // fetchWith sends the GET and reads its 2xx body, capped at limit
 // bytes, calling onOK (when set) with the response before the body is
 // read; every failure is observed and returned as an *Error. It returns

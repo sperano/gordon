@@ -6,9 +6,9 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/tasksync"
 	"github.com/sperano/gordon/internal/transcript"
 	"github.com/sperano/gordon/internal/upstream"
+	"github.com/sperano/gordon/internal/vikunjaimport/derive"
 )
 
 // modeledKinds are Vikunja's relation kinds Gordon stores (folded into
@@ -30,7 +30,7 @@ type input struct {
 // every NUL stripped (withoutNUL), and whether it held one.
 func (r *taskRun) expected(in input, stored map[int64]int64) (store.ImportedTask, bool) {
 	t, cfg := in.it.Task, r.im.Config
-	row, rels := tasksync.Derive(cfg, in.p.conf, t)
+	row, rels := derive.Derive(cfg, in.p.conf, t)
 	out := store.ImportedTask{Row: row, Archived: t.Done || !in.p.report.Routed, ProjectID: t.ProjectID,
 		Description: r.im.Rewriter.Apply(t.Description, stored), CreatedAt: in.it.Created, Snapshot: in.it.Raw}
 	// Every relation, as the task sync writes them: one to a task without

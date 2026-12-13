@@ -25,24 +25,22 @@ func subtaskAction(t *testing.T, title string) action.Action {
 	return a
 }
 
-// subtaskWorld is the parent, Vikunja task 5 of project 3, and an
-// executor creating in Gordon.
-func subtaskWorld(t *testing.T) (*fakeVikunja, *Executor, *fakeGordon) {
+// subtaskWorld is the parent, task 5 of project gordon (Vikunja 3)
+// imported from Vikunja and running, and an executor creating in Gordon.
+func subtaskWorld(t *testing.T) (*fake, *Executor, *fakeGordon) {
 	t.Helper()
 	f := newFake(t)
-	f.board()
 	f.put(Task{ID: 5, ProjectID: 3, Title: "parent"})
-	g := newGordon()
-	g.vikunja[5] = store.StatusRunning
-	return f, withGordon(executor(f, nil), g, &fakeStarts{}), g
+	f.g.setStatus(5, store.StatusRunning)
+	return f, executor(f, nil), f.g
 }
 
 // TestCreateSubtask: the subtask is created in Gordon, in the parent's
 // project, under the action's create key, and related to the parent
-// there; nothing is written to Vikunja; once done the action is
-// recovered as applied, and a repeat creates nothing more.
+// there; once done the action is recovered as applied, and a repeat
+// creates nothing more.
 func TestCreateSubtask(t *testing.T) {
-	f, ex, g := subtaskWorld(t)
+	_, ex, g := subtaskWorld(t)
 	a := subtaskAction(t, "Child")
 	if applied, err := ex.Recover(ctx, a); err != nil || applied {
 		t.Fatalf("Recover before = %v, %v; want not applied", applied, err)
@@ -57,8 +55,8 @@ func TestCreateSubtask(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("subtask %+v\nwant %+v", got, want)
 	}
-	if has, _ := g.HasKeyedRelation(ctx, 5, store.VikunjaSubtask, id); !has || len(f.writes) != 0 {
-		t.Fatalf("subtask of 5 %v, Vikunja writes %v; want related, no write", has, f.writes)
+	if has, _ := g.HasKeyedRelation(ctx, 5, store.VikunjaSubtask, id); !has {
+		t.Fatal("the subtask is not related to 5")
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
 		t.Fatalf("Recover after = %v, %v; want applied", applied, err)

@@ -131,19 +131,11 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	if err != nil {
 		return err
 	}
-	autoAssignUsers, err := resolveAutoAssignUsers(ctx, cfg)
-	if err != nil {
-		return err
-	}
-	// One Vikunja reader for the router and the task sync, so the
-	// Vikunja upstream limit bounds their reads together (the lifecycle
-	// writer reads through its own client, under the outbox's limiter).
-	vikunja := vikunjaReader(cfg, m)
 	keys, err := mcpKeyring(cfg)
 	if err != nil {
 		return err
 	}
-	proc := processor(cfg, s, m, log, projects, vikunja, github, keys)
+	proc := processor(cfg, s, m, log, projects, github, keys)
 	proc.State.Readiness = readinessReaders(cfg, k, app, s, github, s)
 	syncs, err := argoCDSyncs(cfg, github)
 	if err != nil {
@@ -163,7 +155,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		admin.Drain()
 		return nil
 	})
-	reads := mcp.Reads{Store: s, Vikunja: vikunja, Steps: s, Commands: s, Subtasks: s, RateLimits: s,
+	reads := mcp.Reads{Store: s, Steps: s, Commands: s, Subtasks: s, RateLimits: s,
 		StepRules: mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: syncs != nil},
 		Projects:  func(name string) bool { _, ok := cfg.Routing.ProjectNamed(name); return ok }}
 	if err := startMCP(g, log, cfg, reads, s, messageSource(s, k), keys, m, onListen); err != nil {
@@ -176,7 +168,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		worker.Loop(ctx, store.QueueInbox, cfg.ShutdownGrace, cfg.PollInterval, log, proc.Tick)
 		return nil
 	})
-	out := outbox(cfg, s, m, log, projects, executors(cfg, s, k, app, m, log, autoAssignUsers, github, keys))
+	out := outbox(cfg, s, m, log, projects, executors(cfg, s, k, app, m, log, github, keys))
 	g.Go(func(ctx context.Context) error {
 		worker.Loop(ctx, store.QueueActions, cfg.ShutdownGrace, cfg.PollInterval, log, out.Tick)
 		return nil
@@ -187,7 +179,6 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		worker.Every(ctx, cfg.ReconcileInterval, func(ctx context.Context) { rec.Once(ctx) }) //nolint:errcheck // logged and counted
 		return nil
 	})
-	startTaskSync(g, cfg, s, vikunja, m, log)
 	startGitHubReconcile(g, cfg, s, github, m, log)
 	startRateLimits(g, cfg, s, app, log)
 	startReadinessReconcile(g, cfg, s, github, m, log)
@@ -217,13 +208,6 @@ func upstreamObserver(m *metrics.Metrics) upstream.Observer {
 	}
 }
 
-// vikunjaReader is the GET-only Vikunja client of the worker's token.
-func vikunjaReader(cfg config.Worker, m *metrics.Metrics) upstream.Vikunja {
-	return upstream.Vikunja{Client: &upstream.Client{Provider: upstream.ProviderVikunja, BaseURL: cfg.VikunjaURL,
-		TokenFile: cfg.VikunjaTokenFile, HTTP: &http.Client{Timeout: cfg.UpstreamTimeout},
-		Limit: upstream.NewLimit(cfg.UpstreamLimit[upstream.ProviderVikunja]), Observe: upstreamObserver(m)}}
-}
-
 // gitHubAppAndReader loads the GitHub App and the GitHub reader that
 // reads as it.
 func gitHubAppAndReader(cfg config.Worker, m *metrics.Metrics) (*githubapp.App, upstream.GitHub, error) {
@@ -249,10 +233,10 @@ func githubReader(cfg config.Worker, m *metrics.Metrics, app *githubapp.App) ups
 }
 
 func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.Logger, projects *worker.Limiter,
-	vikunja upstream.Vikunja, github upstream.GitHub, keys *mcp.Keyring) *worker.Processor {
+	github upstream.GitHub, keys *mcp.Keyring) *worker.Processor {
 	p := &worker.Processor{
 		Store: s, Router: route.Router{Config: cfg.Routing, Choices: resourceChoices(cfg)},
-		State: worker.StateReader{Config: cfg.Routing, Tasks: worker.KeyedTasks{Config: cfg.Routing, Vikunja: vikunja, Gordon: s},
+		State: worker.StateReader{Config: cfg.Routing, Tasks: worker.KeyedTasks{Config: cfg.Routing, Gordon: s},
 			PRs: github, History: github,
 			Thread:   transcript.Thread{Store: s, Service: cfg.Routing.Policy.VikunjaServiceUser},
 			Branches: github, Reviews: github, TaskPRs: s, Defaults: s, Linked: s, Relations: s, Steps: s, Refs: s,
@@ -262,15 +246,14 @@ func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 		DeferDelay: cfg.DeferDelay, Metrics: m, Log: log,
 	}
 	if cfg.Kelos != nil {
-		// The task comments a prompt quotes are one more Vikunja read; its
-		// title, description and transcript are read from the store.
+		// A prompt's title, description and transcript are read from the
+		// store.
 		b := dispatch.Builder{Routing: cfg.Routing, Config: cfg.Kelos.Dispatch}
 		if keys != nil {
 			// A nil *Keyring in the interface would mint with no key.
 			b.MCPTokens = keys
 		}
-		p.Tasks = dispatch.Preparer{Builder: b, Comments: dispatch.KeyedComments{Vikunja: vikunja, Gordon: s},
-			Transcripts: s, Briefs: s}
+		p.Tasks = dispatch.Preparer{Builder: b, Transcripts: s, Briefs: s}
 	}
 	return p
 }

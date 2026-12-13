@@ -2,8 +2,12 @@
 // holds one delivery as the receiver gets it, the fresh upstream state
 // Gordon would read, the ledger of handled work, and the exact decision
 // Gordon must reach.
-// Fixtures carry no real secret: the harness signs each body with
-// FixtureKey unless the fixture asks for a missing or wrong signature.
+// Fixtures carry no real secret: the harness signs each body of a source
+// the receiver authenticates with FixtureKey unless the fixture asks for
+// a missing or wrong signature. A delivery Gordon queued itself
+// (event.SyntheticHeader) is decided as the worker decides it, without
+// the receiver's authentication, as is a command, which Gordon's own
+// authenticated API stores.
 package replay
 
 import (
@@ -204,7 +208,7 @@ func Load(dir string) ([]Fixture, error) {
 // the fixture's push-trigger rules) and the fixture key for every source.
 func (f Fixture) Router() route.Router {
 	keys := auth.Keys{}
-	for _, s := range []event.Source{event.SourceVikunja, event.SourceGitHub, event.SourceWikiComment, event.SourceImageBuild} {
+	for _, s := range []event.Source{event.SourceGitHub, event.SourceWikiComment, event.SourceImageBuild} {
 		keys[s] = FixtureKey
 	}
 	cfg := profile.Defaults()
@@ -212,7 +216,10 @@ func (f Fixture) Router() route.Router {
 	return route.Router{Config: cfg, Keys: keys}
 }
 
-// Build turns the fixture's delivery into the signed bytes a receiver gets.
+// Build turns the fixture's delivery into the bytes a receiver gets,
+// signed when its source has a signature scheme: a source the receiver
+// does not know (Vikunja's) is sent unsigned, as the receiver refuses it
+// before reading any signature.
 func (f Fixture) Build() (event.Delivery, error) {
 	var body bytes.Buffer
 	if err := json.Compact(&body, f.Delivery.Body); err != nil {
@@ -227,6 +234,9 @@ func (f Fixture) Build() (event.Delivery, error) {
 	case SignatureValid:
 	default:
 		return event.Delivery{}, fmt.Errorf("%s: unknown signature mode %q", f.Name, f.Delivery.Signature)
+	}
+	if _, known := auth.Header(f.Delivery.Source); !known {
+		key = nil
 	}
 	headers := f.headers(key == nil)
 	if key != nil {
@@ -253,11 +263,31 @@ func (f Fixture) headers(unsigned bool) map[string]string {
 	return headers
 }
 
-// Run decides the fixture's delivery.
+// Authenticated reports a delivery that reaches the worker without
+// passing the webhook receiver: a command, or a delivery Gordon queued
+// itself (event.SyntheticHeader).
+func (f Fixture) Authenticated() bool {
+	if f.Delivery.Source == event.SourceCommand {
+		return true
+	}
+	for k, v := range f.Delivery.Headers {
+		if strings.EqualFold(k, event.SyntheticHeader) && v != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// Run decides the fixture's delivery: a webhook as the receiver
+// authenticates it and the worker routes it, an Authenticated delivery
+// as the worker routes it.
 func (f Fixture) Run() (route.Decision, error) {
 	d, err := f.Build()
 	if err != nil {
 		return route.Decision{}, err
+	}
+	if f.Authenticated() {
+		return f.Router().DecideAuthenticated(d, f.State, f.Ledger), nil
 	}
 	return f.Router().Decide(d, f.State, f.Ledger), nil
 }

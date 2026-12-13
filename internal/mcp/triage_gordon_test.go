@@ -19,21 +19,19 @@ const gordonTriageID = 300
 func withGordonTriage(f *fixture) {
 	f.store.rows[gordonTriageID] = gordonRow{gordonTriageID, store.TaskRow{Project: "gordon", Title: "again",
 		Status: store.StatusBacklog}}
-	f.store.labelled = map[string][]store.LabelledTask{"cluster-triage": {
+	f.store.labelled["cluster-triage"] = append(f.store.labelled["cluster-triage"], []store.LabelledTask{
 		{ID: 299, Project: "gordon", Title: "other fingerprint", Status: store.StatusDone, Description: triageFP + "Again"},
 		{ID: gordonTriageID, Project: "gordon", Title: "again", Status: store.StatusBacklog,
 			Description: "Fingerprint: `" + triageFP + "`"},
-	}}
+	}...)
 }
 
-// TestFindTriageTasksAddsGordonsOwn: the Gordon-only triage tasks of the
-// fingerprint follow Vikunja's matches, a longer fingerprint holding it
-// left out.
-func TestFindTriageTasksAddsGordonsOwn(t *testing.T) {
+// TestFindTriageTasksListsImportedAndGordonsOwn: the triage task imported
+// from Vikunja (Gordon 20) and the one Gordon filed itself are both listed,
+// oldest first, a longer fingerprint holding it left out.
+func TestFindTriageTasksListsImportedAndGordonsOwn(t *testing.T) {
 	f, _ := triageFixture(t)
 	withGordonTriage(f)
-	f.vikunja.tasks = []event.Task{{ID: 2500, Title: "pr-ready fails", Description: triageFP, Done: true,
-		Labels: []string{"cluster-triage"}}}
 	var got TriageMatches
 	if err := json.Unmarshal(f.call(ToolFindTriageTasks, `{"fingerprint":"`+triageFP+`"}`).StructuredContent, &got); err != nil {
 		t.Fatal(err)
@@ -55,13 +53,12 @@ func TestFindTriageTasksGordonReadFails(t *testing.T) {
 	}
 }
 
-// TestTriageMovesAndRelatesGordonsOwnFiling: a Gordon-only task labelled
-// cluster-triage is moved and related by its task key (its Gordon id)
-// without asking Vikunja; one without the label is refused.
+// TestTriageMovesAndRelatesGordonsOwnFiling: a task labelled
+// cluster-triage is moved and related by its task key (its Gordon id for
+// one Gordon filed); one without the label is refused.
 func TestTriageMovesAndRelatesGordonsOwnFiling(t *testing.T) {
 	f, cmds := triageFixture(t)
 	withGordonTriage(f)
-	f.vikunja.err = errors.New("Vikunja must not be read")
 	accepted(t, f.call(ToolMoveTask, `{"project":"hollingsworth","task_id":300}`))
 	r := f.call(ToolFileTriageTask, `{"project":"gordon","title":"T","fingerprint":"`+triageFP+`","related_task_ids":[300]}`)
 	if r.IsError {
@@ -79,6 +76,17 @@ func TestTriageMovesAndRelatesGordonsOwnFiling(t *testing.T) {
 	f.store.labelErr, f.store.labelled = nil, nil
 	if got := f.callError(ToolMoveTask, `{"project":"gordon","task_id":300}`); got != "task 300 is no cluster triage task" {
 		t.Fatalf("unlabelled: %q", got)
+	}
+}
+
+// TestTriageMovesAnImportedTaskByItsVikunjaID: an imported triage task
+// (Gordon 20, Vikunja 2500) is reached by its task key, 2500.
+func TestTriageMovesAnImportedTaskByItsVikunjaID(t *testing.T) {
+	f, cmds := triageFixture(t)
+	accepted(t, f.call(ToolMoveTask, `{"project":"gordon","task_id":20,"request_id":"m1"}`))
+	want := []event.Command{{Key: "mcp-move_task-m1", Task: 2500, Name: event.CommandMove, Project: "gordon"}}
+	if !reflect.DeepEqual(cmds.accepted, want) {
+		t.Fatalf("accepted %+v, want %+v", cmds.accepted, want)
 	}
 }
 

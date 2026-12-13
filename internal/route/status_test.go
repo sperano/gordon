@@ -11,60 +11,6 @@ import (
 	"github.com/sperano/gordon/internal/route"
 )
 
-func TestStatusLabel(t *testing.T) {
-	if got := route.StatusLabel(route.StatusWaitingOnYou); got != "gordon:waiting_on_you" {
-		t.Fatalf("StatusLabel = %q, want gordon:waiting_on_you", got)
-	}
-	for title, want := range map[string]bool{"gordon:running": true, "gordon:waiting_on_you": true,
-		"gordon:ready_to_merge": true, "gordon:wont_do": true, "gordon:": false, "gordon:urgent": false,
-		"gordon": false, "in progress": false, "kelos:gordon:running": false} {
-		if got := route.IsStatusLabel(title); got != want {
-			t.Errorf("IsStatusLabel(%q) = %v, want %v", title, got, want)
-		}
-	}
-}
-
-func TestProjected(t *testing.T) {
-	for _, c := range []struct {
-		name   string
-		labels []string
-		want   bool
-	}{
-		{"alone", []string{"gordon:running"}, true},
-		{"beside other labels", []string{"in progress", "gordon:running", "chain"}, true},
-		{"missing", []string{"in progress"}, false},
-		{"none", nil, false},
-		{"another status", []string{"gordon:backlog"}, false},
-		{"beside another status", []string{"gordon:running", "gordon:backlog"}, false},
-		{"beside a gordon: label of no status", []string{"gordon:running", "gordon:urgent"}, true},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			if got := route.Projected(event.Task{Labels: c.labels}, route.StatusRunning); got != c.want {
-				t.Fatalf("Projected = %v, want %v", got, c.want)
-			}
-		})
-	}
-}
-
-func TestShown(t *testing.T) {
-	for _, c := range []struct {
-		name   string
-		labels []string
-		want   string
-	}{
-		{"none", []string{"in progress"}, ""},
-		{"one", []string{"in progress", "gordon:review"}, route.StatusReview},
-		{"beside a gordon: label of no status", []string{"gordon:urgent", "gordon:running"}, route.StatusRunning},
-		{"several", []string{"gordon:running", "gordon:backlog"}, ""},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			if got := route.Shown(event.Task{Labels: c.labels}); got != c.want {
-				t.Fatalf("Shown = %q, want %q", got, c.want)
-			}
-		})
-	}
-}
-
 func expectChange(t *testing.T, got, want *route.StatusChange) {
 	t.Helper()
 	if !reflect.DeepEqual(got, want) {
@@ -80,54 +26,40 @@ var (
 	closeableStatuses = append(slices.Clone(openStatuses), "done")
 )
 
-// TestTaskUpdatedStatus: every update of a configured task carries its
-// card; a done task closes, as won't do with the Won't Do label, seeding
-// the row of a task the sync has not seen; an update that moves nothing
-// changes no status.
+// TestTaskUpdatedStatus: a done task closes, as won't do with the Won't
+// Do label, seeding the row of a task the store has not seen; an update
+// that moves nothing changes no status.
 func TestTaskUpdatedStatus(t *testing.T) {
 	r := router()
 	for _, c := range []struct {
 		name   string
 		fresh  *event.Task
-		card   *route.Card
 		change *route.StatusChange
 	}{
-		{"running, unshown", &event.Task{ID: 5, ProjectID: 136, Title: "T", Labels: []string{"in progress"}},
-			&route.Card{TaskID: 5}, nil},
-		{"shown", &event.Task{ID: 5, ProjectID: 136, Title: "T", Labels: []string{"in progress", "gordon:running"}},
-			&route.Card{TaskID: 5, Shown: "running"}, nil},
-		{"done", &event.Task{ID: 5, ProjectID: 136, Title: "T", Done: true, Labels: []string{"gordon:running"}},
-			&route.Card{TaskID: 5, Shown: "running"},
+		{"running", &event.Task{ID: 5, ProjectID: 136, Title: "T", Labels: []string{"in progress"}}, nil},
+		{"done", &event.Task{ID: 5, ProjectID: 136, Title: "T", Done: true},
 			&route.StatusChange{TaskID: 5, Status: "done", From: openStatuses, Seed: sillageSeed}},
 		{"won't do", &event.Task{ID: 5, ProjectID: 136, Title: "T", Done: true, Labels: []string{route.WontDoLabel}},
-			&route.Card{TaskID: 5},
 			&route.StatusChange{TaskID: 5, Status: "wont_do", From: closeableStatuses, Seed: sillageSeed}},
 		// The label alone closes nothing: the task must be done too.
-		{"won't do label, open", &event.Task{ID: 5, ProjectID: 136, Title: "T", Labels: []string{route.WontDoLabel}},
-			&route.Card{TaskID: 5}, nil},
+		{"won't do label, open", &event.Task{ID: 5, ProjectID: 136, Title: "T", Labels: []string{route.WontDoLabel}}, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			d := r.Decide(updated(t, task(5, 136, nil, "claude-opus")), route.State{Task: c.fresh}, replay.Ledger{})
-			if !reflect.DeepEqual(d.Card, c.card) {
-				t.Fatalf("card %+v, want %+v", d.Card, c.card)
-			}
+			d := r.DecideAuthenticated(updated(t, task(5, 136, nil, "claude-opus")), route.State{Task: c.fresh}, replay.Ledger{})
 			expectChange(t, d.StatusChange, c.change)
-			if d.Projection != nil {
-				t.Fatalf("router queued a projection %+v: the store does", *d.Projection)
-			}
 		})
 	}
 }
 
 // TestUnconfiguredTaskHasNoStatus: a task of no configured project has
-// no card nor status change, nor has a task the state could not read.
+// no status change, nor has a task the state could not read.
 func TestUnconfiguredTaskHasNoStatus(t *testing.T) {
 	r := router()
-	other := r.Decide(updated(t, task(5, 999, nil)), route.State{Task: &event.Task{ID: 5, ProjectID: 999, Done: true}}, replay.Ledger{})
-	unread := r.Decide(updated(t, task(5, 136, nil)), route.State{}, replay.Ledger{})
+	other := r.DecideAuthenticated(updated(t, task(5, 999, nil)), route.State{Task: &event.Task{ID: 5, ProjectID: 999, Done: true}}, replay.Ledger{})
+	unread := r.DecideAuthenticated(updated(t, task(5, 136, nil)), route.State{}, replay.Ledger{})
 	for name, d := range map[string]route.Decision{"unconfigured": other, "unread": unread} {
-		if d.Card != nil || d.StatusChange != nil {
-			t.Errorf("%s: card %+v, change %+v, want none", name, d.Card, d.StatusChange)
+		if d.StatusChange != nil {
+			t.Errorf("%s: change %+v, want none", name, d.StatusChange)
 		}
 	}
 }
@@ -176,14 +108,13 @@ func TestFollowUpStatus(t *testing.T) {
 	r := router()
 	waiting := fresh(5, 136, []string{"action-needed"}, "claude-opus")
 	waiting.Title = "T"
-	d := r.Decide(comment(t, task(5, 136, nil, "claude-opus"), 9, "<p>/gordon fix it</p>", "eric"),
-		route.State{Task: waiting}, replay.Ledger{})
+	d, _ := decideDo(t, r, messageID, waiting, replay.Ledger{})
 	expect(t, d, route.Dispatch, "")
 	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "running",
 		From: []string{"backlog", "queued", "waiting_on_you", "review", "ready_to_merge", "done", "wont_do"},
 		Seed: sillageSeed})
-	d = r.Decide(comment(t, task(5, 136, nil, "claude-opus"), 9, "<p>/gordon fix it</p>", "eric"),
-		route.State{Task: &event.Task{ID: 5, ProjectID: 136, Done: true}}, replay.Ledger{})
+	done := &event.Task{ID: 5, ProjectID: 136, Done: true}
+	d, _ = decideDo(t, r, messageID, done, replay.Ledger{})
 	if d.Outcome == route.Dispatch {
 		t.Fatalf("follow-up on a done task dispatched")
 	}

@@ -20,10 +20,10 @@ func agentReply(key, text string) action.Action {
 
 // TestAgentReplyIsRecordedAsTheAgents: the reply is recorded on the
 // task's thread as the agent's, its Markdown as written, keyed by the
-// action, and nothing is posted on Vikunja; a retry records nothing more.
+// action, and the task's row is not written; a retry records nothing
+// more.
 func TestAgentReplyIsRecordedAsTheAgents(t *testing.T) {
 	f := newFake(t)
-	f.board()
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
 	a := agentReply("mcp-post_comment-1", "Done: **see** the PR.")
@@ -40,8 +40,8 @@ func TestAgentReplyIsRecordedAsTheAgents(t *testing.T) {
 	if got := f.thread.recorded(5); len(got) != 1 || got[0] != want[0] {
 		t.Fatalf("recorded %+v, want %+v", got, want)
 	}
-	if len(f.writes) != 0 {
-		t.Fatalf("Vikunja writes %v, want none", f.writes)
+	if len(f.g.writes) != 0 {
+		t.Fatalf("task writes %v, want none", f.g.writes)
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
 		t.Fatalf("Recover after = %v, %v, want applied", applied, err)
@@ -78,7 +78,6 @@ func TestAgentReplyRecordFailureIsReturned(t *testing.T) {
 // replies: they are keyed by their requests.
 func TestAgentRepliesOfOneTextAreTwo(t *testing.T) {
 	f := newFake(t)
-	f.board()
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
 	for _, key := range []string{"mcp-post_comment-1", "mcp-post_comment-2"} {
@@ -120,7 +119,6 @@ func TestAgentReplyIsNoNotice(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFake(t)
-			f.board()
 			f.put(Task{ID: 5, ProjectID: 3})
 			ex := executor(f, nil)
 			md := "MERGED: [#1](https://github.com/o/r/pull/1)"

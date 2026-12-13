@@ -42,7 +42,7 @@ func TestMCPKeyringOnlyWithAKey(t *testing.T) {
 func preparer(t *testing.T, keys *mcp.Keyring) dispatch.Preparer {
 	t.Helper()
 	cfg := config.Worker{Kelos: &config.Kelos{}}
-	p := processor(cfg, nil, metrics.New(), slog.New(slog.DiscardHandler), &worker.Limiter{}, upstream.Vikunja{},
+	p := processor(cfg, nil, metrics.New(), slog.New(slog.DiscardHandler), &worker.Limiter{},
 		upstream.GitHub{}, keys)
 	prep, ok := p.Tasks.(dispatch.Preparer)
 	if !ok {

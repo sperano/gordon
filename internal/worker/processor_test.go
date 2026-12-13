@@ -226,21 +226,56 @@ func TestCrashAfterPersistIsDecidedOnce(t *testing.T) {
 	}
 }
 
+// The implementation task's pull request: Hollingsworth's, on the
+// task's branch, its linked task's Gordon id prGordonID.
+const (
+	prRepository = "sperano/hollingsworth"
+	prNumber     = 42
+	prGordonID   = 401
+	prCommentID  = 700001
+)
+
+// servePR puts the implementation task's open pull request and its
+// linked task, assigned to claude-opus, behind the readers.
+func servePR(e *env) {
+	e.prs.prs[fmt.Sprintf("%s#%d", prRepository, prNumber)] = event.PullRequest{Repository: prRepository,
+		Number: prNumber, State: "open", Author: "sperano", HeadRef: fmt.Sprintf("kelos/vikunja-%d", implementTaskID),
+		HeadSHA: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", HeadRepo: prRepository, BaseRef: "main"}
+	serveLinkedTask(e, &route.PRTask{Ref: run.VikunjaRef(implementTaskID), ID: implementTaskID,
+		Agent: "claude-opus", GordonID: prGordonID})
+}
+
+// ownerPRComment is the owner's /gordon comment on the pull request, as
+// GitHub delivers it under delivery GUID guid.
+func ownerPRComment(t *testing.T, guid string) store.Delivery {
+	t.Helper()
+	body := fmt.Sprintf(`{"action":"created","sender":{"login":"sperano"},"repository":{"full_name":%q},`+
+		`"issue":{"number":%d,"pull_request":{"url":"https://api.github.com/repos/%s/pulls/%d"}},`+
+		`"comment":{"id":%d,"body":"/gordon address the review"}}`, prRepository, prNumber, prRepository, prNumber,
+		prCommentID)
+	return storedDelivery(t, event.SourceGitHub,
+		map[string]string{"X-GitHub-Event": "issue_comment", "X-GitHub-Delivery": guid}, body)
+}
+
+// Two GitHub deliveries of one comment, as a redelivery under a new GUID
+// or a reconciler's resend carries it.
+const (
+	firstGUID  = "11111111-2222-3333-4444-555555555555"
+	secondGUID = "11111111-2222-3333-4444-666666666666"
+)
+
+// TestResendOfHandledRequestIsDuplicate: the owner's PR comment delivered
+// again under another delivery is the request already handled: a
+// duplicate that submits nothing more.
 func TestResendOfHandledRequestIsDuplicate(t *testing.T) {
 	e := newEnv(t)
-	comment := func(redispatch string) string {
-		return `{"event_name":"task.comment.created","data":{"task":{"id":4101,"project_id":3},` +
-			`"comment":{"id":88,"comment":"<p>/gordon fix it</p>"},"doer":{"username":"eric"}` + redispatch + `}}`
-	}
-	task := eligible()
-	task.Labels = append(task.Labels, "in progress")
-	e.tasks.tasks[implementTaskID] = task
-	first := e.accept(t, storedDelivery(t, event.SourceVikunja, nil, comment("")))
+	servePR(e)
+	first := e.accept(t, ownerPRComment(t, firstGUID))
 	e.tick(t)
 	if d := recorded(t, e, first); d.Outcome != route.Dispatch {
 		t.Fatalf("first request: %s/%s, want dispatch", d.Outcome, d.Reason)
 	}
-	second := e.accept(t, storedDelivery(t, event.SourceVikunja, nil, comment(`,"redispatch":"2026-11-20T00:00:00Z"`)))
+	second := e.accept(t, ownerPRComment(t, secondGUID))
 	e.tick(t)
 	if d := recorded(t, e, second); d.Outcome != route.Duplicate || d.Reason != route.ReasonRequestHandled {
 		t.Fatalf("resend: %s/%s, want duplicate/request-handled", d.Outcome, d.Reason)
@@ -250,18 +285,20 @@ func TestResendOfHandledRequestIsDuplicate(t *testing.T) {
 	}
 }
 
-// ownerCommentOn is the owner's /gordon comment on a task of project.
-func ownerCommentOn(project int) string {
-	return fmt.Sprintf(`{"event_name":"task.comment.created","data":{"task":{"id":4101,"project_id":%d},`+
-		`"comment":{"id":91,"comment":"/gordon go"},"doer":{"username":"eric"}}}`, project)
+// doneRequeueOn is Gordon's synthetic task.updated of a done task 4101 of
+// project.
+func doneRequeueOn(project int) string {
+	return fmt.Sprintf(`{"event_name":"task.updated","data":{"task":{"id":4101,"project_id":%d,"done":true},`+
+		`"gordon":{"requeue":"test/4101","depth":1}}}`, project)
 }
 
 func TestTransientReadRetriesEvenWhenTheRouterWouldDecide(t *testing.T) {
-	// An unconfigured project's request is answered without the task, but
-	// the read looks for a move into a configured project: an outage must
-	// not turn it into an unanswered decision.
+	// An unconfigured project's done task is decided without its fresh
+	// read (it requeues nothing then), but the read looks for the tasks it
+	// blocked: an outage must not turn it into a decision without them.
 	e := newEnv(t)
-	id := e.accept(t, storedDelivery(t, event.SourceVikunja, nil, ownerCommentOn(unconfiguredProject)))
+	id := e.accept(t, storedDelivery(t, event.SourceVikunja,
+		map[string]string{event.SyntheticHeader: store.SyntheticRequeue}, doneRequeueOn(unconfiguredProject)))
 	e.tasks.down = true
 	e.tick(t)
 	st, attempts, lastErr := e.inboxRow(t, id)

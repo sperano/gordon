@@ -79,19 +79,6 @@ func TestMessageFollowUpIsBuilt(t *testing.T) {
 	}
 }
 
-// TestCommentFollowUpHasNoMessage keeps a comment's follow-up as it was:
-// the comment named, the message empty.
-func TestCommentFollowUpHasNoMessage(t *testing.T) {
-	rn, _ := prepared(t, fixture(t), commentCreated(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp)
-	prompt := rn.Task.Spec.Prompt
-	if !strings.Contains(prompt, "Owner: eric\nComment: 9001\n") || strings.Contains(prompt, "Message:") {
-		t.Fatalf("prompt:\n%s", prompt)
-	}
-	if got := rn.Task.Metadata.Annotations["vikunja.spe.quebec/comment"]; got != "9001" {
-		t.Fatalf("comment annotation %q", got)
-	}
-}
-
 // TestMessageFollowUpRefusesACommentOnlyTemplate is a dispatch
 // configuration written before Gordon-owned messages: its follow-up
 // templates name the comment without asking for the message. A message's
@@ -113,11 +100,6 @@ func TestMessageFollowUpRefusesACommentOnlyTemplate(t *testing.T) {
 			if fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeTemplate ||
 				len(fd.Runs) != 0 || len(fd.Actions) != 0 {
 				t.Fatalf("decision %+v", fd)
-			}
-			// The same configuration still builds a comment's follow-up.
-			rn, _ := preparedBy(t, b, commentCreated(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp)
-			if rn.Task == nil {
-				t.Fatal("a comment's follow-up was not built")
 			}
 		})
 	}

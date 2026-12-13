@@ -44,8 +44,8 @@ const MaxRequeueDepth = 2
 // submitted (announce_start.py): the failure label a new attempt makes
 // stale comes off and the start notice is posted, each after the
 // submission, so a run that is never created announces nothing. The
-// task's status (running) is the decision's, which the projection label
-// shows: no in-progress label, no move into Doing.
+// task's status (running) is the decision's: no in-progress label, no
+// move into Doing.
 func (r Router) announce(fd *FamilyDecision, t event.Task, rn Run, submit action.Action) {
 	target := action.VikunjaTask(t.ID)
 	if l := r.Config.Policy.AgentErrorLabel; l != "" && t.HasLabel(l) {
@@ -61,35 +61,9 @@ func (r Router) dragged(t event.Task) bool {
 	return p.BacklogBucket != "" && !t.Done && t.InBucket(p.BacklogBucket) && !t.InBucket(p.DoingBucket)
 }
 
-// dragCancel is the cancel command a card moved from Doing back to the
-// backlog sends (drag_cancel.py): the task's live implementation and
-// discuss runs are cancelled (a queued submission never created, a live
-// Task deleted), then the stop notice is posted. A task in review or
-// ready to merge is finished, not stopped; one with no live run has
-// nothing to stop (a start still waiting for its blockers is dropped by
-// its status: familyStatus). A chain with no live run of its own
-// leaves the drag to its chain, which pauses it (Router.chain).
-func (r Router) dragCancel(proj profile.Project, t event.Task, led Ledger, mv move) (FamilyDecision, bool) {
-	live := liveRuns(t, led)
-	if !mv.left || len(live) == 0 && r.chainStart(t, 0) {
-		return FamilyDecision{}, false
-	}
-	fd := r.family(run.VikunjaDragCancel, proj.Name)
-	switch {
-	case inReview(mv.status):
-		fd.Outcome, fd.Reason = Ignore, ReasonPROpen
-	case len(live) == 0:
-		fd.Outcome, fd.Reason = Ignore, ReasonNoLiveAgent
-	default:
-		r.stopRuns(&fd, t, live, notice.Stop)
-		fd.Outcome = Act
-	}
-	return fd, true
-}
-
 // stopRuns cancels the task's live runs, then posts the stop notice of
-// kind (notice.Stop for a drag out of Doing, notice.CancelStop for a
-// cancel command); it returns the cancellation.
+// kind (notice.CancelStop for a cancel command); it returns the
+// cancellation.
 func (r Router) stopRuns(fd *FamilyDecision, t event.Task, live []string, kind string) action.Action {
 	cancel := r.cancelRuns(fd, t, live)
 	fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(t.ID), kind, cancel.Detail).WaitFor(cancel))

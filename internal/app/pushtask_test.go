@@ -16,11 +16,11 @@ import (
 // create-push-task with the routing file's rules, finding a rule's tasks
 // in the store and creating them there, for the configured projects.
 func TestVikunjaExecutorTakesThePushTasks(t *testing.T) {
-	cfg := config.Worker{Routing: profile.Defaults(), Lifecycle: config.Lifecycle{WriteTokenFile: "/token"}}
+	cfg := config.Worker{Routing: profile.Defaults()}
 	cfg.Routing.PushTasks = []profile.PushTask{{Name: "agentshared"}}
 	cfg.Routing.Projects = []profile.Project{{Name: "gordon", VikunjaID: 12, AutoAssignVariant: "claude-opus"}}
 	out := map[action.Kind]worker.Executor{}
-	lifecycleExecutors(out, cfg, nil, nil, nil, nil, nil)
+	lifecycleExecutors(out, cfg, nil, nil, nil, nil)
 	vk, ok := out[action.CreatePushTask].(worker.ByProvider).Executors[upstream.ProviderVikunja].(*lifecycle.Executor)
 	if !ok {
 		t.Fatalf("create-push-task executors %+v", out[action.CreatePushTask])
@@ -34,14 +34,14 @@ func TestVikunjaExecutorTakesThePushTasks(t *testing.T) {
 	}
 }
 
-// TestVikunjaExecutorTakesTheMajorTasks: the Vikunja writer performs
+// TestVikunjaExecutorTakesTheMajorTasks: the lifecycle executor performs
 // create-major-task with the routing file's rules and the GitHub reader
 // passed in.
 func TestVikunjaExecutorTakesTheMajorTasks(t *testing.T) {
-	cfg := config.Worker{Routing: profile.Defaults(), Lifecycle: config.Lifecycle{WriteTokenFile: "/token"}}
+	cfg := config.Worker{Routing: profile.Defaults()}
 	prs := upstream.GitHub{Client: &upstream.Client{BaseURL: "https://github.example"}}
 	out := map[action.Kind]worker.Executor{}
-	lifecycleExecutors(out, cfg, nil, nil, nil, nil, prs)
+	lifecycleExecutors(out, cfg, nil, nil, nil, prs)
 	vk, ok := out[action.CreateMajorTask].(worker.ByProvider).Executors[upstream.ProviderVikunja].(*lifecycle.Executor)
 	if !ok {
 		t.Fatalf("create-major-task executors %+v", out[action.CreateMajorTask])

@@ -9,8 +9,8 @@ import (
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
-	"github.com/sperano/gordon/internal/tasksync"
 	"github.com/sperano/gordon/internal/upstream"
+	"github.com/sperano/gordon/internal/vikunjaimport/derive"
 )
 
 // png is an attachment's content.
@@ -187,7 +187,7 @@ func TestImportWritesTheOrigin(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	f := newFake()
 	f.projects = []upstream.Project{{ID: alphaID, Title: "Alpha"}, {ID: betaID, Title: "Beta"}}
-	f.task(1, alphaID, false, tasksync.ClusterTriageLabel).task(2, alphaID, false)
+	f.task(1, alphaID, false, derive.ClusterTriageLabel).task(2, alphaID, false)
 	im := testImporter(t, s, f)
 	run(t, im, Options{Write: true})
 	verifyClean(t, im, Options{})

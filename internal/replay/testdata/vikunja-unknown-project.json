@@ -4,23 +4,19 @@
     "source": "vikunja",
     "body": {
       "event_name": "task.updated",
-      "time": "2026-11-19T08:00:00Z",
       "data": {
         "task": {
           "id": 4102,
-          "project_id": 99,
-          "done": false,
-          "labels": [],
-          "assignees": [
-            {
-              "username": "claude-opus"
-            }
-          ]
+          "project_id": 99
         },
-        "doer": {
-          "username": "eric"
+        "gordon": {
+          "requeue": "vikunja/task.updated/5000/x",
+          "depth": 1
         }
       }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
     }
   },
   "state": {},
@@ -28,7 +24,7 @@
   "expect": {
     "outcome": "ignore",
     "reason": "project-not-configured",
-    "delivery_key": "vikunja/task.updated/4102/b22888ef9c22f2351aeb1d7a01695034",
+    "delivery_key": "vikunja/task.updated/4102/464e845c9c24bb2c6f966c6765158bc6",
     "request_key": "vikunja/task/4102"
   }
 }

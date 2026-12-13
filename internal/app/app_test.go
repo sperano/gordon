@@ -33,9 +33,15 @@ const (
 	waitFor      = 30 * time.Second
 	pollEvery    = 20 * time.Millisecond
 	testGrace    = 5 * time.Second
-	// A task.updated of an eligible Hollingsworth (project 3) task.
-	taskBody = `{"event_name":"task.updated","data":{"task":{"id":4101,"project_id":3,"done":false,` +
-		`"labels":[{"title":"feature"}],"assignees":[{"username":"claude-opus"}]},"doer":{"username":"eric"}}}`
+	// testGitHubDelivery is the id of the GitHub pull_request delivery the
+	// tests post.
+	testGitHubDelivery = "e2e-delivery"
+	// testTaskKey is the key of the Hollingsworth task the tests start.
+	testTaskKey = 4101
+	// pullRequestBody is a pull_request delivery of a repository no project
+	// routes.
+	pullRequestBody = `{"action":"opened","repository":{"full_name":"sperano/unrouted"},` +
+		`"pull_request":{"number":3,"head":{"sha":"abc"}}}`
 )
 
 // methods records the upstream requests a fake provider receives.
@@ -133,7 +139,7 @@ func eventually(t *testing.T, what string, cond func() bool) {
 }
 
 // service is a receiver and a worker on their own database roles, with
-// fake GitHub and Vikunja behind the worker; without an edit the worker
+// fake GitHub behind the worker; without an edit the worker
 // has no Kelos API and no writer, so its actions stay queued.
 type service struct {
 	ownerURL string
@@ -152,33 +158,18 @@ func startService(t *testing.T, edits ...func(*config.Worker)) *service {
 	t.Helper()
 	receiverURL, workerURL, ownerURL := roles(t)
 	dir := t.TempDir()
-	svc := &service{ownerURL: ownerURL, key: []byte("e2e-vikunja-key"), upstream: &methods{}, logs: &syncBuffer{},
+	svc := &service{ownerURL: ownerURL, key: []byte("e2e-github-key"), upstream: &methods{}, logs: &syncBuffer{},
 		done: make(chan error, 2)}
-	vikunja := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		svc.upstream.add(r)
-		if strings.HasSuffix(r.URL.Path, "/comments") {
-			if r.URL.Query().Get("page") != "1" {
-				fmt.Fprint(w, `[]`) // past the last page
-				return
-			}
-			fmt.Fprint(w, `[{"id":1,"comment":"<p>earlier</p>"}]`)
-			return
-		}
-		fmt.Fprint(w, `{"id":4101,"project_id":3,"title":"Ship it","description":"<p>now</p>","labels":[{"title":"feature"}],
-			"assignees":[{"username":"claude-opus"}],"buckets":[{"title":"Doing"}]}`)
-	}))
-	t.Cleanup(vikunja.Close)
 	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		svc.upstream.add(r)
 		w.WriteHeader(http.StatusNotFound)
 	}))
 	t.Cleanup(github.Close)
 	rcfg := config.Receiver{Common: config.Common{DatabaseURL: receiverURL, AdminAddr: "127.0.0.1:0"},
-		ListenAddr: "127.0.0.1:0", KeyFiles: map[event.Source]string{event.SourceVikunja: writeFile(t, dir, "vk", string(svc.key))},
+		ListenAddr: "127.0.0.1:0", KeyFiles: map[event.Source]string{event.SourceGitHub: writeFile(t, dir, "gk", string(svc.key))},
 		MaxInFlight: config.DefaultMaxInFlight, RequestDeadline: config.DefaultRequestDeadline, ShutdownGrace: testGrace,
 		V2ListenAddr: "127.0.0.1:0", V2Owner: testV2Owner, Routing: profile.Defaults()}
 	wcfg := config.Worker{Common: config.Common{DatabaseURL: workerURL, AdminAddr: "127.0.0.1:0"}, ID: "e2e",
-		VikunjaURL: vikunja.URL, VikunjaTokenFile: writeFile(t, dir, "vikunja-token", "vt"),
 		GitHubAPIURL:  github.URL,
 		UpstreamLimit: map[string]int{"vikunja": 1, "github": 1}, Concurrency: 2, LeaseTTL: time.Minute,
 		PollInterval: pollEvery, MaxAttempts: 3, ProjectLimit: 1, DeferDelay: time.Second,
@@ -198,22 +189,50 @@ func startService(t *testing.T, edits ...func(*config.Worker)) *service {
 	return svc
 }
 
-func (svc *service) post(t *testing.T, body string) int {
+// post sends the GitHub delivery of a pull request to the receiver's
+// legacy route.
+func (svc *service) post(t *testing.T) int {
 	t.Helper()
-	return svc.postPath(t, "/webhook/vikunja", body)
+	return svc.postPath(t, "/webhook/github", event.SourceGitHub, pullRequestBody)
 }
 
-func (svc *service) postPath(t *testing.T, path, body string) int {
+// postPath sends body to path, signed as source's delivery.
+func (svc *service) postPath(t *testing.T, path string, source event.Source, body string) int {
 	t.Helper()
-	sig, value, _ := auth.Sign(event.SourceVikunja, svc.key, []byte(body))
+	sig, value, _ := auth.Sign(source, svc.key, []byte(body))
 	req, _ := http.NewRequest(http.MethodPost, "http://"+svc.receiver[ServerPublic]+path, strings.NewReader(body))
 	req.Header.Set(sig, value)
+	req.Header.Set(event.GitHubEventHeader, event.GitHubEventPullRequest)
+	req.Header.Set(event.GitHubDeliveryHeader, testGitHubDelivery)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
 	return resp.StatusCode
+}
+
+// startTask seeds the Hollingsworth task testTaskKey in the store, as a
+// task a Vikunja import left, and queues the start command Gordon's own
+// web app sends for it; it returns the task's Gordon id.
+func (svc *service) startTask(t *testing.T) int64 {
+	t.Helper()
+	gordon := storetest.LegacyTaskGordonID(t, svc.ownerURL, testTaskKey, "hollingsworth")
+	storetest.Exec(t, svc.ownerURL, `UPDATE tasks SET title = 'Ship it', description = '<p>now</p>' WHERE id = $1`, gordon)
+	s, err := store.Open(context.Background(), svc.ownerURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	d, err := store.StartCommand(event.Command{Key: store.StartKey("e2e"), Task: testTaskKey, Name: event.CommandStart,
+		Agent: "claude-opus"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.Enqueue(context.Background(), []store.Delivery{d}); err != nil || n != 1 {
+		t.Fatalf("Enqueue = %d, %v; want the start command stored", n, err)
+	}
+	return gordon
 }
 
 func (svc *service) count(t *testing.T, sql string) int {
@@ -225,21 +244,22 @@ func (svc *service) count(t *testing.T, sql string) int {
 
 func TestServiceEndToEnd(t *testing.T) {
 	svc := startService(t)
-	if code := svc.post(t, taskBody); code != http.StatusAccepted {
+	if code := svc.post(t); code != http.StatusAccepted {
 		t.Fatalf("receiver answered %d, want 202", code)
 	}
-	eventually(t, "the decision", func() bool { return svc.count(t, `SELECT count(*) FROM decisions`) == 1 })
-	if n := svc.count(t, `SELECT count(*) FROM decisions WHERE outcome = 'dispatch' AND executed`); n != 1 {
-		t.Fatal("decision is not an executed dispatch")
-	}
+	eventually(t, "the GitHub decision", func() bool { return svc.count(t, `SELECT count(*) FROM decisions`) == 1 })
+	svc.startTask(t)
+	eventually(t, "the start decision", func() bool {
+		return svc.count(t, `SELECT count(*) FROM decisions WHERE outcome = 'dispatch' AND executed`) == 1
+	})
 	if n := svc.count(t, `SELECT count(*) FROM runs`); n != 1 {
 		t.Fatalf("%d runs recorded, want the implementation run", n)
 	}
 	if n := svc.count(t, `SELECT count(*) FROM actions WHERE kind = 'submit-task' AND state = 'pending'`); n != 1 {
 		t.Fatalf("%d pending submissions, want 1 (no Kelos API to submit to)", n)
 	}
-	if calls := svc.upstream.list(); len(calls) != 1 || calls[0] != "GET /tasks/4101" {
-		t.Fatalf("upstream calls %v, want only the one task read", calls)
+	if calls := svc.upstream.list(); len(calls) != 0 {
+		t.Fatalf("upstream calls %v, want none: the task is read from the store", calls)
 	}
 	for _, addr := range []string{svc.receiver[ServerAdmin], svc.worker[ServerAdmin]} {
 		if code, _ := httpGet(t, "http://"+addr+"/readyz"); code != http.StatusOK {
@@ -247,13 +267,12 @@ func TestServiceEndToEnd(t *testing.T) {
 		}
 	}
 	_, rm := httpGet(t, "http://"+svc.receiver[ServerAdmin]+"/metrics")
-	if !strings.Contains(rm, `gordon_intake_requests_total{reason="",result="accepted",source="vikunja"} 1`) {
+	if !strings.Contains(rm, `gordon_intake_requests_total{reason="",result="accepted",source="github"} 1`) {
 		t.Fatal("receiver metrics lack the accepted delivery")
 	}
 	eventually(t, "worker metrics", func() bool {
 		_, wm := httpGet(t, "http://"+svc.worker[ServerAdmin]+"/metrics")
-		return strings.Contains(wm, `gordon_decisions_total{executed="true",family="task-implement",outcome="dispatch",source="vikunja"} 1`) &&
-			strings.Contains(wm, `gordon_upstream_requests_total{provider="vikunja",result="ok"} 1`) &&
+		return strings.Contains(wm, `gordon_decisions_total{executed="true",family="task-command",outcome="dispatch",source="command"} 1`) &&
 			strings.Contains(wm, `gordon_reconcile_runs_total{result="ok"}`)
 	})
 	svc.cancel()
@@ -272,7 +291,7 @@ func TestServiceEndToEnd(t *testing.T) {
 // one (intake.Path) that existing senders are still configured with.
 func TestServiceWebhookVersionedPath(t *testing.T) {
 	svc := startService(t)
-	if code := svc.postPath(t, "/v1/webhook/vikunja", taskBody); code != http.StatusAccepted {
+	if code := svc.postPath(t, "/v1/webhook/github", event.SourceGitHub, pullRequestBody); code != http.StatusAccepted {
 		t.Fatalf("receiver answered %d, want 202", code)
 	}
 	eventually(t, "the decision", func() bool { return svc.count(t, `SELECT count(*) FROM decisions`) == 1 })
@@ -281,6 +300,20 @@ func TestServiceWebhookVersionedPath(t *testing.T) {
 		if err := <-svc.done; err != nil {
 			t.Fatalf("mode exited with %v, want a clean shutdown", err)
 		}
+	}
+}
+
+// TestServiceRefusesVikunjaWebhooks: the receiver answers a Vikunja
+// delivery on either route with 404 and stores nothing.
+func TestServiceRefusesVikunjaWebhooks(t *testing.T) {
+	svc := startService(t)
+	for _, path := range []string{"/webhook/vikunja", "/v1/webhook/vikunja"} {
+		if code := svc.postPath(t, path, event.SourceGitHub, pullRequestBody); code != http.StatusNotFound {
+			t.Fatalf("%s answered %d, want 404", path, code)
+		}
+	}
+	if n := svc.count(t, `SELECT count(*) FROM inbox`); n != 0 {
+		t.Fatalf("%d inbox rows stored for refused deliveries", n)
 	}
 }
 

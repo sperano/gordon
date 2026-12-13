@@ -1,7 +1,6 @@
 package upstream
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -152,67 +151,5 @@ func TestVikunjaAttachmentsRefusesBadTaskID(t *testing.T) {
 	_, err := Vikunja{&Client{}}.Attachments(ctx, 0)
 	if ClassOf(err) != Invalid {
 		t.Fatalf("err %v", err)
-	}
-}
-
-func TestVikunjaAttachmentContent(t *testing.T) {
-	c, o := client(t, ProviderVikunja, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/tasks/5/attachments/3" || r.Header.Get("Accept") != "*/*" ||
-			r.Header.Get("Authorization") != "Bearer test-token" {
-			t.Errorf("request %s accept %q", r.URL, r.Header.Get("Accept"))
-		}
-		w.Header().Set("Content-Type", "image/png")
-		w.Write([]byte("\x89PNG"))
-	})
-	body, ct, err := Vikunja{c}.AttachmentContent(ctx, 5, 3, 16)
-	if err != nil || string(body) != "\x89PNG" || ct != "image/png" {
-		t.Fatalf("AttachmentContent = %q, %q, %v", body, ct, err)
-	}
-	if !reflect.DeepEqual(o.results, []string{"vikunja/ok"}) {
-		t.Fatalf("observed %v", o.results)
-	}
-}
-
-func TestVikunjaAttachmentContentErrorStatusIsNotTooLarge(t *testing.T) {
-	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusBadRequest)
-	})
-	_, _, err := Vikunja{c}.AttachmentContent(ctx, 5, 3, 4)
-	if ClassOf(err) != Invalid || errors.Is(err, ErrTooLarge) {
-		t.Fatalf("err %v, want Invalid and not ErrTooLarge", err)
-	}
-}
-
-func TestVikunjaAttachmentContentOverBudgetIsInvalid(t *testing.T) {
-	c, o := client(t, ProviderVikunja, func(w http.ResponseWriter, _ *http.Request) {
-		w.Write([]byte("12345"))
-	})
-	_, _, err := Vikunja{c}.AttachmentContent(ctx, 5, 3, 4)
-	var e *Error
-	if !errors.As(err, &e) || e.Class != Invalid || e.Path != "/tasks/5/attachments/3" ||
-		!strings.Contains(err.Error(), "response over 4 bytes") || !errors.Is(err, ErrTooLarge) {
-		t.Fatalf("err %v", err)
-	}
-	if !reflect.DeepEqual(o.results, []string{"vikunja/invalid"}) {
-		t.Fatalf("observed %v", o.results)
-	}
-}
-
-func TestVikunjaAttachmentContentNotFound(t *testing.T) {
-	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, _ *http.Request) {
-		http.NotFound(w, nil)
-	})
-	_, _, err := Vikunja{c}.AttachmentContent(ctx, 5, 3, 4)
-	if ClassOf(err) != NotFound {
-		t.Fatalf("err %v", err)
-	}
-}
-
-func TestVikunjaAttachmentContentRefusesBadArguments(t *testing.T) {
-	for _, args := range [][3]int64{{0, 3, 4}, {5, 0, 4}, {5, 3, 0}} {
-		_, _, err := Vikunja{&Client{}}.AttachmentContent(ctx, args[0], args[1], int(args[2]))
-		if ClassOf(err) != Invalid {
-			t.Errorf("%v: err %v", args, err)
-		}
 	}
 }

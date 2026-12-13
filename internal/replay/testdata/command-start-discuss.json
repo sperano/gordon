@@ -1,30 +1,11 @@
 {
-  "description": "A discuss card in Doing starts a read-only discuss run; puckdb keeps its read-only database access.",
+  "description": "The owner's start on a discuss task starts a read-only discuss run; puckdb keeps its read-only database access.",
   "delivery": {
-    "source": "vikunja",
+    "source": "command",
     "body": {
-      "event_name": "task.updated",
-      "time": "2026-11-19T08:00:00Z",
-      "data": {
-        "task": {
-          "id": 4201,
-          "project_id": 6,
-          "done": false,
-          "labels": [
-            {
-              "title": "discuss"
-            }
-          ],
-          "assignees": [
-            {
-              "username": "gpt-astra"
-            }
-          ]
-        },
-        "doer": {
-          "username": "eric"
-        }
-      }
+      "key": "start-1",
+      "task": 4201,
+      "command": "start"
     }
   },
   "state": {
@@ -38,9 +19,9 @@
       "assignees": [
         "gpt-astra"
       ],
-      "buckets": [
-        "Doing"
-      ]
+      "buckets": [],
+      "gordon_only": true,
+      "gordon_id": 201
     }
   },
   "ledger": {
@@ -60,11 +41,11 @@
   },
   "expect": {
     "outcome": "dispatch",
-    "delivery_key": "vikunja/task.updated/4201/d6ceaa4b7573164cf6062d4bc8746a6c",
-    "request_key": "vikunja/task/4201",
+    "delivery_key": "command/task/4201/start-1",
+    "request_key": "command/task/4201/start-1",
     "families": [
       {
-        "family": "task-discuss",
+        "family": "task-command",
         "project": "puckdb",
         "outcome": "dispatch",
         "runs": [
@@ -120,11 +101,6 @@
         ]
       }
     ],
-    "doing": {
-      "task_id": 4201,
-      "entry": 1,
-      "in_doing": true
-    },
     "status_change": {
       "task_id": 4201,
       "status": "running",
@@ -133,9 +109,6 @@
         "title": "",
         "mode": "discuss"
       }
-    },
-    "card": {
-      "task_id": 4201
     }
   }
 }

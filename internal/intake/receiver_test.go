@@ -27,8 +27,10 @@ var testKey = []byte("intake-test-key")
 const (
 	testSlots    = 4
 	testDeadline = 5 * time.Second
-	commentBody  = `{"event_name":"task.comment.created","data":{"task":{"id":5,"project_id":7},` +
-		`"comment":{"id":9,"comment":"/gordon secret-prompt ghp_abcdefghijklmnopqrstuvwxyz"},"doer":{"username":"eric"}}}`
+	prBody       = `{"action":"opened","repository":{"full_name":"sperano/gordon"},` +
+		`"pull_request":{"number":3,"head":{"sha":"abc"},"title":"secret-prompt ghp_abcdefghijklmnopqrstuvwxyz"}}`
+	vikunjaBody = `{"event_name":"task.comment.created","data":{"task":{"id":5,"project_id":7},` +
+		`"comment":{"id":9,"comment":"/gordon x"},"doer":{"username":"eric"}}}`
 )
 
 // memInbox stores deliveries like the real inbox: once per delivery key.
@@ -88,6 +90,13 @@ func signed(t *testing.T, source event.Source, body string, headers map[string]s
 	return req
 }
 
+// signedPR is a verified GitHub pull_request delivery with the given id.
+func signedPR(t *testing.T, guid string) *http.Request {
+	t.Helper()
+	return signed(t, event.SourceGitHub, prBody, map[string]string{
+		event.GitHubEventHeader: "pull_request", event.GitHubDeliveryHeader: guid})
+}
+
 func (h harness) do(req *http.Request) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	h.mux().ServeHTTP(rec, req)
@@ -100,7 +109,7 @@ func (h harness) intake(source, result, reason string) float64 {
 
 func TestAcceptsAndStoresVerifiedDelivery(t *testing.T) {
 	h := newHarness()
-	rec := h.do(signed(t, event.SourceVikunja, commentBody, nil))
+	rec := h.do(signedPR(t, "guid-1"))
 	if rec.Code != http.StatusAccepted || strings.TrimSpace(rec.Body.String()) != "accepted" {
 		t.Fatalf("answer %d %q, want 202 accepted", rec.Code, rec.Body.String())
 	}
@@ -108,29 +117,53 @@ func TestAcceptsAndStoresVerifiedDelivery(t *testing.T) {
 		t.Fatalf("%d rows stored, want 1", len(h.inbox.rows))
 	}
 	got := h.inbox.rows[0]
-	if got.DeliveryKey != "vikunja/comment/9" || got.RequestKey != "vikunja/comment/9" ||
-		got.Kind != event.VikunjaTaskCommentCreated || got.Scope != "vikunja/project/7" ||
-		string(got.Body) != commentBody || len(got.Headers) != 0 {
-		t.Fatalf("stored %+v, want the comment keys, scope, body and no signature header", got)
+	if got.DeliveryKey != "github/delivery/guid-1" || got.Scope != "github/sperano/gordon" ||
+		string(got.Body) != prBody || len(got.Headers) != 2 {
+		t.Fatalf("stored %+v, want the delivery key, scope, body and the two event headers", got)
 	}
-	if h.intake("vikunja", ResultAccepted, "") != 1 {
+	if _, kept := got.Headers[auth.GitHubHeader]; kept {
+		t.Fatalf("stored headers keep the signature: %+v", got.Headers)
+	}
+	if h.intake("github", ResultAccepted, "") != 1 {
 		t.Fatal("accepted delivery not counted")
 	}
-	for _, leak := range []string{"secret-prompt", "ghp_", "/gordon"} {
+	for _, leak := range []string{"secret-prompt", "ghp_"} {
 		if strings.Contains(h.logs.String(), leak) {
 			t.Fatalf("log line leaks %q: %s", leak, h.logs.String())
 		}
 	}
-	if !strings.Contains(h.logs.String(), `"delivery_key":"vikunja/comment/9"`) ||
+	if !strings.Contains(h.logs.String(), `"delivery_key":"github/delivery/guid-1"`) ||
 		!strings.Contains(h.logs.String(), `"inbox_id":1`) {
 		t.Fatalf("log line lacks the correlation keys: %s", h.logs.String())
 	}
 }
 
+func TestVikunjaWebhookIsAnUnknownSource(t *testing.T) {
+	for _, path := range []string{"/webhook/vikunja", "/v1/webhook/vikunja"} {
+		h := newHarness()
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(vikunjaBody))
+		req.Header.Set("X-Gordon-Signature", strings.Repeat("0", 64))
+		mux := http.NewServeMux()
+		mux.Handle(Path, h.rc)
+		mux.Handle(PathV1, h.rc)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound || strings.TrimSpace(rec.Body.String()) != ReasonUnknown {
+			t.Fatalf("%s answered %d %q, want 404 %s", path, rec.Code, rec.Body.String(), ReasonUnknown)
+		}
+		if len(h.inbox.rows) != 0 {
+			t.Fatalf("%s stored %d rows", path, len(h.inbox.rows))
+		}
+		if h.intake("vikunja", ResultRejected, ReasonUnknown) != 1 {
+			t.Fatalf("%s not counted as rejected/%s", path, ReasonUnknown)
+		}
+	}
+}
+
 func TestRedeliveryIsDuplicateWithoutSecondRow(t *testing.T) {
 	h := newHarness()
-	h.do(signed(t, event.SourceVikunja, commentBody, nil))
-	rec := h.do(signed(t, event.SourceVikunja, commentBody, nil))
+	h.do(signedPR(t, "guid-1"))
+	rec := h.do(signedPR(t, "guid-1"))
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "duplicate" || len(h.inbox.rows) != 1 {
 		t.Fatalf("redelivery answered %d %q with %d rows, want 200 duplicate and 1 row", rec.Code, rec.Body.String(), len(h.inbox.rows))
 	}
@@ -173,14 +206,6 @@ func TestGitHubBodyResentUnderNewDeliveryIsDuplicate(t *testing.T) {
 	}
 }
 
-func TestVikunjaDeliveryHasNoBodyDigest(t *testing.T) {
-	h := newHarness()
-	h.do(signed(t, event.SourceVikunja, commentBody, nil))
-	if d := h.inbox.rows[0].BodyDigest; d != nil {
-		t.Fatalf("vikunja body digest %x, want none (its key comes from the signed body)", d)
-	}
-}
-
 func TestDispatchSourcesKeyedByBodyDigest(t *testing.T) {
 	h := newHarness()
 	h.do(signed(t, event.SourceWikiComment, `{"page":1}`, nil))
@@ -206,45 +231,44 @@ func TestRefusals(t *testing.T) {
 			return httptest.NewRequest(http.MethodPost, "/webhook/gitlab", strings.NewReader("{}"))
 		}, http.StatusNotFound, ResultRejected, ReasonUnknown},
 		{"wrong method", func(t *testing.T) *http.Request {
-			return httptest.NewRequest(http.MethodGet, "/webhook/vikunja", nil)
+			return httptest.NewRequest(http.MethodGet, "/webhook/github", nil)
 		}, http.StatusMethodNotAllowed, ResultRejected, ReasonMethod},
 		{"no length", func(t *testing.T) *http.Request {
-			r := signed(t, event.SourceVikunja, commentBody, nil)
+			r := signedPR(t, "guid-1")
 			r.ContentLength = -1
 			return r
 		}, http.StatusLengthRequired, ResultRejected, ReasonLength},
 		{"over cap", func(t *testing.T) *http.Request {
-			r := signed(t, event.SourceVikunja, commentBody, nil)
-			r.ContentLength = auth.MaxVikunjaBodyBytes + 1
+			r := signedPR(t, "guid-1")
+			r.ContentLength = auth.MaxGitHubBodyBytes + 1
 			r.Body = io.NopCloser(failingReader{t})
 			return r
 		}, http.StatusRequestEntityTooLarge, ResultRejected, ReasonTooLarge},
 		{"cut short", func(t *testing.T) *http.Request {
-			r := signed(t, event.SourceVikunja, commentBody, nil)
-			r.ContentLength = int64(len(commentBody) + 10)
+			r := signedPR(t, "guid-1")
+			r.ContentLength = int64(len(prBody) + 10)
 			return r
 		}, http.StatusBadRequest, ResultRejected, ReasonIncomplete},
 		{"unsigned", func(t *testing.T) *http.Request {
-			return httptest.NewRequest(http.MethodPost, "/webhook/vikunja", strings.NewReader(commentBody))
+			return httptest.NewRequest(http.MethodPost, "/webhook/github", strings.NewReader(prBody))
 		}, http.StatusUnauthorized, ResultRejected, "signature-missing"},
 		{"bad signature", func(t *testing.T) *http.Request {
-			r := signed(t, event.SourceVikunja, commentBody, nil)
-			r.Header.Set(auth.VikunjaHeader, strings.Repeat("0", 64))
+			r := signedPR(t, "guid-1")
+			r.Header.Set(auth.GitHubHeader, "sha256="+strings.Repeat("0", 64))
 			return r
 		}, http.StatusForbidden, ResultRejected, "signature-invalid"},
 		{"signed for another body", func(t *testing.T) *http.Request {
-			r := signed(t, event.SourceVikunja, `{}`, nil)
-			r.Body, r.ContentLength = io.NopCloser(strings.NewReader(commentBody)), int64(len(commentBody))
+			r := signed(t, event.SourceGitHub, `{}`, map[string]string{
+				event.GitHubEventHeader: "pull_request", event.GitHubDeliveryHeader: "guid-1"})
+			r.Body, r.ContentLength = io.NopCloser(strings.NewReader(prBody)), int64(len(prBody))
 			return r
 		}, http.StatusForbidden, ResultRejected, "signature-invalid"},
-		{"malformed", func(t *testing.T) *http.Request {
-			return signed(t, event.SourceVikunja, `{"event_name":"task.updated","data":{"task":{}}}`, nil)
-		}, http.StatusBadRequest, ResultRejected, ReasonMalformed},
 		{"github without delivery id", func(t *testing.T) *http.Request {
 			return signed(t, event.SourceGitHub, `{}`, map[string]string{event.GitHubEventHeader: "push"})
 		}, http.StatusBadRequest, ResultRejected, ReasonMalformed},
 		{"unsupported event", func(t *testing.T) *http.Request {
-			return signed(t, event.SourceVikunja, `{"event_name":"project.created","data":{}}`, nil)
+			return signed(t, event.SourceGitHub, `{}`, map[string]string{
+				event.GitHubEventHeader: "star", event.GitHubDeliveryHeader: "guid-1"})
 		}, http.StatusAccepted, ResultIgnored, ReasonUnsupported},
 	}
 	for _, tc := range cases {
@@ -277,15 +301,15 @@ func (f failingReader) Read([]byte) (int, error) {
 func TestStoreFailureIsNotAcknowledged(t *testing.T) {
 	h := newHarness()
 	h.inbox.err = errors.New("connection refused")
-	rec := h.do(signed(t, event.SourceVikunja, commentBody, nil))
+	rec := h.do(signedPR(t, "guid-1"))
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("answer %d with the store down, want 503 so the sender retries", rec.Code)
 	}
-	if h.intake("vikunja", ResultUnavailable, ReasonStore) != 1 {
+	if h.intake("github", ResultUnavailable, ReasonStore) != 1 {
 		t.Fatal("store failure not counted")
 	}
 	h.inbox.err = nil
-	if rec := h.do(signed(t, event.SourceVikunja, commentBody, nil)); rec.Code != http.StatusAccepted {
+	if rec := h.do(signedPR(t, "guid-1")); rec.Code != http.StatusAccepted {
 		t.Fatalf("retry after the outage answered %d, want 202", rec.Code)
 	}
 }
@@ -293,7 +317,7 @@ func TestStoreFailureIsNotAcknowledged(t *testing.T) {
 func TestBusyWhenPeerShareIsHeld(t *testing.T) {
 	h := newHarness()
 	h.rc.Deadline = 50 * time.Millisecond
-	req := signed(t, event.SourceVikunja, commentBody, nil)
+	req := signedPR(t, "guid-1")
 	p := h.rc.Proxies.Peer(req)
 	held := max(1, testSlots/PeerShares)
 	for range held {
@@ -304,7 +328,7 @@ func TestBusyWhenPeerShareIsHeld(t *testing.T) {
 	if rec := h.do(req); rec.Code != http.StatusServiceUnavailable || len(h.inbox.rows) != 0 {
 		t.Fatalf("answer %d with the peer's share held, want 503 and nothing stored", rec.Code)
 	}
-	if h.intake("vikunja", ResultUnavailable, ReasonBusy) != 1 {
+	if h.intake("github", ResultUnavailable, ReasonBusy) != 1 {
 		t.Fatal("busy refusal not counted")
 	}
 }
@@ -318,7 +342,7 @@ func TestPeerShareIsPerClientBehindTrustedProxy(t *testing.T) {
 	}
 	h.rc.Proxies = proxies
 	via := func(client string) *http.Request {
-		req := signed(t, event.SourceVikunja, commentBody, nil)
+		req := signedPR(t, "guid-1")
 		req.RemoteAddr = "10.42.0.9:40000" // the ingress proxy
 		req.Header.Set(ForwardedForHeader, client)
 		return req

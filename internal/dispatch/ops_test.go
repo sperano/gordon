@@ -95,11 +95,11 @@ func TestOpsTask(t *testing.T) {
 	}
 }
 
-// TestFollowUpPROpenerTakesTheBranch: a Vikunja task comment follow-up's
+// TestFollowUpPROpenerTakesTheBranch: a message follow-up's
 // PR opener takes the Task's branch, whatever its name.
 func TestFollowUpPROpenerTakesTheBranch(t *testing.T) {
 	cfg := fixture(t)
-	rn, _ := prepared(t, cfg, commentCreated(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp)
+	rn, _ := prepared(t, cfg, messageSent(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp)
 	if rn.Task == nil {
 		t.Fatal("run has no Task")
 	}

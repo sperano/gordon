@@ -12,7 +12,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon import-vikunja` | a one-off Job (or the owner's shell), before Vikunja is switched off; see "Vikunja import" | schema owner (it writes the import's tables, which no runtime role writes) | owner URL, the worker's Vikunja read token | none |
 | `gordon mcp-token <identity>` | the owner's shell (or `kubectl exec` into the worker), once per key, to fill the identity's Secret or a workstation agent's MCP configuration; see "Cluster triage identity" and "Workstation agents" | none (no database) | the MCP signing key | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: see "Database rights" below | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
+| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
 | `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): see "Database rights" below | its database URL, when the API is on; fonderie's API token, when the builds are on (`GORDON_FONDERIE_TOKEN_FILE`, see "Builds"); with `GORDON_ACCOUNT_USAGE_DIR`, the subscription accounts' tokens (read only, to ask their providers for their usage) | none (`automountServiceAccountToken: false`), unless `GORDON_PODS_NAMESPACE` is set: then its ServiceAccount token, with `list` on `pods` and `pods.metrics.k8s.io` in that namespace alone (see "Pods") |
 
 ### Database rights
@@ -74,8 +74,8 @@ so that two changes granting different tables edit different lines.
     `requests`, `results`, `updated_at`, `fired_at` and `tried_at` updated
     (a task's status write cancels its wake through a trigger, as the
     worker), never their parent, key or blockers, nothing deleted)
-  - `task_labels` (a Gordon-only task's labels: `UPDATE` of `created_by`
-    only, when a trusted add takes over an untrusted label, and `DELETE`)
+  - `task_labels` (a task's labels: `UPDATE` of `created_by` only, when a
+    trusted add takes over an untrusted label, and `DELETE`)
 
   and `UPDATE` of their mutable columns only (a request's outcome and
   `executed`, a run's state, rerun fields, built Task and observed Task
@@ -110,11 +110,14 @@ so that two changes granting different tables edit different lines.
   `task_attachments` and `task_attachment_chunks` (a new task's uploads,
   copied into its attachments, never attached in Vikunja; the MCP server's
   `list_attachments` and `get_attachment`; nothing updated or deleted)
+- `SELECT (vikunja_id, snapshot)` on `vikunja_imports` (the creator a
+  task imported from Vikunja counts as, from its import snapshot; nothing
+  written: the import writes it, as the schema owner)
 - `SELECT, INSERT, DELETE` on `unfinished_check_runs` (the check runs a
   readiness read found unfinished on a pull request's head: each read
   replaces the pull request's rows, and the reconcile prunes the rows not
   read within `store.CheckReadFreshness`; nothing updated)
-- `DELETE` on `task_relations` (a relation removed in Vikunja) and
+- `DELETE` on `task_relations` (a relation a set-relation removes) and
   `post_merge_steps` (declared steps a new declaration replaces), besides
   the `run_streams`, `run_attempts`, `run_events`, `agent_sessions`,
   `pull_request_drafts`, `github_rate_limit_readings`, `task_labels` and
@@ -274,9 +277,8 @@ default, with `img-src` additionally allowing data URLs and
 
 | Variable | Default | |
 |---|---|---|
-| `GORDON_LISTEN_ADDR` | `:8080` | `POST /webhook/{vikunja,github,wiki-comment,image-build}` and its versioned alias `POST /v1/webhook/{vikunja,github,wiki-comment,image-build}` (same handler; senders still configured with the unversioned URL keep working). Not `/v2/` (404 here) |
+| `GORDON_LISTEN_ADDR` | `:8080` | `POST /webhook/{github,wiki-comment,image-build}` and its versioned alias `POST /v1/webhook/{github,wiki-comment,image-build}` (same handler; senders still configured with the unversioned URL keep working). `vikunja` is an unknown source there (404): Gordon no longer takes Vikunja's webhooks. Not `/v2/` (404 here) |
 | `GORDON_V2_LISTEN_ADDR` | `:8081` | the `/v2/` API tree alone, behind Authentik forward-auth: see "The /v2/ listener". Only the gateway's proxies and Gordon's own pods may reach it (a NetworkPolicy): it trusts `X-authentik-username` |
-| `GORDON_VIKUNJA_KEY_FILE` | — | `X-Vikunja-Signature` key (Vikunja webhook secret) |
 | `GORDON_GITHUB_KEY_FILE` | — | `X-Hub-Signature-256` key (GitHub webhook secret) |
 | `GORDON_WIKI_COMMENT_KEY_FILE`, `GORDON_IMAGE_BUILD_KEY_FILE` | — | `X-Kelos-Signature-256` dispatch keys |
 | `GORDON_MAX_IN_FLIGHT` | `32` | requests read and stored at once; one client address gets a quarter. Each holds its whole declared body, so the receiver's memory limit must cover this times the largest body cap |
@@ -292,22 +294,21 @@ Secret applies without a restart. The proxy in front must append the
 client address to `X-Forwarded-For` (nginx `$proxy_add_x_forwarded_for`).
 
 Removed receiver settings: `GORDON_V2_TOKEN_FILE` (the `/v2/` bearer
-token, replaced by Authentik). A deployment may still set it: it is
-ignored (the file is not opened) and logged at start (`ignoring removed
-settings`, `config.RemovedReceiverVars`).
+token, replaced by Authentik) and `GORDON_VIKUNJA_KEY_FILE` (Vikunja's
+webhook key: Gordon no longer takes Vikunja's webhooks). A deployment may
+still set them: they are ignored (their files are not opened) and logged
+at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 
 `worker`:
 
 | Variable | Default | |
 |---|---|---|
 | `GORDON_WORKER_ID` | hostname | lease owner name (the pod name) |
-| `GORDON_VIKUNJA_URL` | required | API base, e.g. `https://vikunja.example/api/v1` |
-| `GORDON_VIKUNJA_TOKEN_FILE` | required | read token: `GET /tasks/{id}` (`tasks.read_one`) and its comments (`tasks_comments.read_all`, for a prompt's `.Context.comments`); with the task sync also `GET /tasks` (listing, `tasks.read_all`). Vikunja answers a route the token lacks with 401, which the worker logs as `vikunja: unauthorized (HTTP 401) on GET <path>` and retries. Re-read per request, so a rotated Secret applies without a restart |
 | `GORDON_GITHUB_API_URL` | `https://api.github.com` | |
 | `GORDON_ROUTING_CONFIG_FILE` | `profile.Defaults()` | JSON `profile.Config` (unknown fields refused) |
 | `GORDON_WORKER_CONCURRENCY` | `4` | per queue: inbox items decided at once, and separately outbox actions performed at once (up to twice this in flight per process) |
-| `GORDON_PROJECT_LIMIT` | `2` | per project or repository (the delivery's Vikunja project or GitHub repository), inbox and outbox together; `0` is unbounded |
-| `GORDON_UPSTREAM_LIMITS` | `vikunja=4,github=4` | per provider: reads in flight, and separately outbox actions in flight; each provider at most once. Kelos submissions take the default, 4 |
+| `GORDON_PROJECT_LIMIT` | `2` | per project or repository (the task's project or the GitHub repository), inbox and outbox together; `0` is unbounded |
+| `GORDON_UPSTREAM_LIMITS` | `vikunja=4,github=4` | per provider: reads in flight, and separately outbox actions in flight; each provider at most once. `vikunja` now bounds only the outbox's task actions (their targets keep the `vikunja/task/<task key>` form), which write Gordon's own rows. Kelos submissions take the default, 4 |
 | `GORDON_LEASE_TTL` | `2m` | must exceed `GORDON_UPSTREAM_TIMEOUT`; an item's fresh-state reads, and each outbox attempt (recovery and write), are cut at half of it, the write then being ambiguous |
 | `GORDON_UPSTREAM_TIMEOUT` | `10s` | one upstream request |
 | `GORDON_POLL_INTERVAL` | `1s` | idle wait between claims |
@@ -323,9 +324,7 @@ settings`, `config.RemovedReceiverVars`).
 | `GORDON_KELOS_CA_FILE` | the pod's ServiceAccount `ca.crt` | CA bundle trusted for the API server; an empty value is the same as unset |
 | `GORDON_KELOS_BUSY_DELAY` | `30s` | wait of a submission deferred by a full variant limit, a held branch, a task answered by another run or a timed-out wait for the admission lock |
 | `GORDON_ARGOCD_NAMESPACE` | empty (off) | where the worker reads ArgoCD Applications (`get` on `applications.argoproj.io`), through the Kubernetes API, token and CA above, for the post-merge steps that wait for a sync; off, such a step cannot be declared |
-| `GORDON_VIKUNJA_WRITE_TOKEN_FILE` | required | the token the Vikunja lifecycle writes with (labels, buckets, assignees and reactions on the owner's comments; never a comment nor an attachment: a new task's attachments are Gordon's alone: notices and agent replies are recorded on the task's thread in Gordon), Gordon Cole's (`policy.vikunja_service_user`): of the comments it posted before, only that user's count as Gordon's notices. The worker is also refused with an empty `policy.vikunja_service_user` or `policy.vikunja_web_url`. Re-read per request, so a rotated Secret applies without a restart |
-| `GORDON_VIKUNJA_RECONCILE_INTERVAL` | `0` (off) | pace of the task sync (the name is the deleted Vikunja reconciliation's, which it shared): every pass lists the configured projects' open tasks (`tasks.read_all` on the read token) and writes their typed `tasks` rows and relations from their labels, creators and assignees, never their status (Gordon's decisions set it) nor a cores or memory choice a row already has (it fills one from the task's one `core_labels` or `memory_labels` label only while the row has none), and closes the open rows of tasks done in Vikunja (won't do with the `Won't Do` label) (it reads, one by one, at most 25 open rows a pass that the listing no longer has, each pass starting after the last row the previous one read). One replica runs a pass at a time: a replica whose interval comes while another's pass runs skips it. Gordon no longer sweeps Vikunja for task changes or owner requests a webhook missed: a lost `task.updated` or `/gordon` comment is acted on only when the task's next delivery arrives |
-| `GORDON_VIKUNJA_START_NOTICE` | `terse` | the Vikunja task's start notice's form, recorded on the task's thread in Gordon (not posted on Vikunja): `terse` is only the Kelos Task's name, linked to the task's page (plain, without `GORDON_WEB_URL`); `verbose` is the opener, the plan line (`PLAN MODE.`), the MODEL / EFFORT / KELOS TASK table, the `gordon` link to the task's page and the closer. Neither carries a marker. Gordon posts no start notice on a pull request. Any other value refuses the worker. sillage, which parsed the verbose form as a start announcement on Vikunja, no longer finds a Vikunja task's start notice there |
+| `GORDON_VIKUNJA_START_NOTICE` | `terse` | a task's start notice's form, recorded on the task's thread in Gordon (not posted on Vikunja): `terse` is only the Kelos Task's name, linked to the task's page (plain, without `GORDON_WEB_URL`); `verbose` is the opener, the plan line (`PLAN MODE.`), the MODEL / EFFORT / KELOS TASK table, the `gordon` link to the task's page and the closer. Neither carries a marker. Gordon posts no start notice on a pull request. Any other value refuses the worker. sillage, which parsed the verbose form as a start announcement on Vikunja, no longer finds a Vikunja task's start notice there |
 | `GORDON_WEB_URL` | empty | the web app's base URL (`https://gordon.spe.quebec`): the start, restart and failure notices link the task's page, `<web>/tasks/<Gordon id>` (on a pull request, only the failure notice links it: the task its `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch names, only on a private repository); unset, or a task without a row, no link. The chain and blocker-wait notices link each task by its task key (its Vikunja id, or a Gordon-only task's Gordon id), `<web>/vikunja/tasks/<key>`, which opens its Gordon page; unset, they link Vikunja's task page (`policy.vikunja_web_url`) |
 | `GORDON_RUN_EVENTS` | `off` | `on`: the worker reads each run's output from its pods and stores it ("Run events"); needs `GORDON_RUN_EVENTS_CLUSTER` (the run keys' cluster; its former name `GORDON_LUCARNE_CLUSTER` is still read while it is unset) and the pod RBAC in `kelos-agents`. Any other value refuses the worker. `GORDON_LUCARNE_API_URL`, which pointed the follower at Lucarne's API, is a removed setting: ignored and logged |
 | `GORDON_RUN_EVENTS_FOLLOWERS` | `8` | runs one worker follows at once, each holding up to 64 MiB in memory while followed (its retained events and as much of replay); at least 1 |
@@ -351,8 +350,13 @@ opened), `GORDON_SILLAGE_API_URL` and `GORDON_COST_WAIT`,
 `GORDON_COST_DEADLINE`, `GORDON_COST_REFRESH`, `GORDON_COST_LIVE_FOR`,
 `GORDON_FOLLOWUP_LOOKBACK`, `GORDON_FOLLOWUP_REDISPATCH_AFTER` (the
 deleted Vikunja reconciliation's request window), `GORDON_LUCARNE_API_URL`,
-and `GORDON_LUCARNE_URL`, `GORDON_SILLAGE_URL` (the notices' former run and
-activity links, replaced by `GORDON_WEB_URL`) are ignored, whatever their value, and logged once at start (`ignoring removed
+`GORDON_LUCARNE_URL`, `GORDON_SILLAGE_URL` (the notices' former run and
+activity links, replaced by `GORDON_WEB_URL`), and `GORDON_VIKUNJA_URL`,
+`GORDON_VIKUNJA_TOKEN_FILE`, `GORDON_VIKUNJA_WRITE_TOKEN_FILE` and
+`GORDON_VIKUNJA_RECONCILE_INTERVAL` (Vikunja's API, the worker's read and
+write tokens and the deleted task sync's pace: the worker no longer reads
+or writes Vikunja; `import-vikunja` reads its own `GORDON_VIKUNJA_URL` and
+`GORDON_VIKUNJA_TOKEN_FILE`) are ignored, whatever their value, and logged once at start (`ignoring removed
 settings`): Gordon executes every family, reads GitHub as the App, and
 posts no completion cost notices (Lucarne's run page shows a run's cost;
 `0008_drop_cost_notices.sql` drops their table, finishes any unfinished
@@ -622,7 +626,9 @@ A rule failing these checks stops the worker at start.
 `policy.implicit_requests` (default `false`) makes an owner comment
 without `policy.trigger` a request, as if it started with it:
 
-- on Vikunja, a `vikunja_owner` comment on a configured project's task
+- on Vikunja (before Vikunja's removal: Gordon takes no Vikunja comment
+  any more; a `do` message sent through Gordon is the owner's request on a
+  task), a `vikunja_owner` comment on a configured project's task
   with one agent assignee, not done (nor won't do) and without
   `no-agent` (the mode follows the labels, as for `/gordon`). On a closed
   task only a `/gordon` comment or a `do` message is a request: it gets a
@@ -724,28 +730,28 @@ searched in Vikunja.
   above it, so the two never meet; the unique index on the key still
   makes a Vikunja id reaching the floor fail its sync instead of sharing
   a key.
-- **Reads**: the router reads a Gordon-only task from its row
-  (`worker.KeyedTasks`): its labels (`task_labels`, with who made each),
-  its agent as its one assignee, its relations from `task_relations`, no
-  Kanban bucket, done once `done` or `wont_do`, its creator Gordon's user
-  only for a push or Renovate task. A task Vikunja holds is read from
-  Vikunja with its relations to Gordon-only tasks added. A run's prompt
-  quotes no Vikunja comments for a Gordon-only task (`[]`).
-- **Writes**: the lifecycle's actions on a Gordon-only task write Gordon
-  instead of Vikunja: labels to `task_labels` (a flag's label sets its
-  flag), the agent to its row, a mark-done closes the row (`wont_do`
-  with the `Won't Do` label, else `done`), a relation with a Gordon-only
-  task on either side to `task_relations` (the task sync never deletes
-  one), a move-task its row's project; a bucket move and the status
-  projection have nothing to write. After each such write Gordon queues
-  the task's synthetic `task.updated` (keyed by the action), the update
-  Vikunja's webhook would have sent, so what follows a write (the
-  requeues of the tasks a done task blocked, its parent's chain, the done
-  cleanup) happens as for a Vikunja task; the action is not applied
+- **Reads** (since Vikunja's removal, every task): the router reads a
+  task from its row by its task key (`worker.KeyedTasks`): its labels
+  (`task_labels`, with who made each), its agent as its one assignee, its
+  relations from `task_relations`, no Kanban bucket, done once `done` or
+  `wont_do`, its creator Gordon's user for a push or Renovate task, the
+  Vikunja creator its import snapshot names for a task imported from
+  Vikunja. A key naming no task is read as not found. A run's prompt quotes
+  no Vikunja comments (`.Context.comments` is `""`; the transcript quotes
+  the task's messages).
+- **Writes**: the lifecycle's actions write Gordon's tables: labels to
+  `task_labels` (a flag's label sets its flag), the agent to its row, a
+  mark-done closes the row (`wont_do` with the `Won't Do` label, else
+  `done`), a relation to `task_relations`, a move-task its row's project; a
+  bucket move, a reaction and the status projection have nothing to write.
+  After each such write Gordon queues the task's synthetic `task.updated`
+  (keyed by the action), the update Vikunja's webhook sent, so what
+  follows a write (the requeues of the tasks a done task blocked, its
+  parent's chain, the done cleanup) happens; the action is not applied
   before that update is queued.
-- **Templates**: `.task` is the task key; `.gordon_only` is `true` for a
-  Gordon-only task, whose id no Vikunja read may use (a pod script
-  reading Vikunja renders no `VIKUNJA_TASK_ID` for one).
+- **Templates**: `.task` is the task key; `.gordon_only` is always
+  `true`: no task id may be used to read Vikunja (a pod script reading
+  Vikunja renders no `VIKUNJA_TASK_ID`).
 - A Gordon-only task has no Kanban card: it starts on a start command
   (the web app's, a create-task's `send`, a push rule's) and waits for
   its blockers as a queued task does; a label-mode run (ops, aws-apply,
@@ -754,6 +760,26 @@ searched in Vikunja.
 
 ## Vikunja lifecycle (Gordon 06)
 
+Gordon no longer reads or writes Vikunja (nextgen Gordon M5.2): every
+task is read from its row by its task key and every lifecycle write goes
+to Gordon's own tables (labels to `task_labels`, relations to
+`task_relations`, the agent, the project and the close to the row), each
+followed by the task's synthetic `task.updated`, which takes the place of
+Vikunja's webhook. Vikunja's webhooks are refused (an unknown source),
+the task sync is deleted, and so are the families only Vikunja's own
+events or its card fed: the new-task assignment (`vikunja-auto-assign`),
+the drag-cancel (`vikunja-drag-cancel`), the notice on a card entering
+Doing unassigned (`vikunja-doing-unassigned`) and the `gordon:<status>`
+label projection (`vikunja-projection`). A bucket move, a reaction on a
+comment or a status label projection queued before is applied with no
+write. A task imported from Vikunja keeps its Vikunja id as its task key;
+its labels were copied from its import snapshot (v2 migration
+`202612130424_imported_task_labels.sql`), and the creator its push or
+Renovate mark is checked against is the snapshot's. The other families
+below keep their `vikunja-` names, which the ledger records; what they
+say of cards, buckets, the write token and comments on Vikunja describes
+the tasks before the removal.
+
 Gordon decides the Vikunja lifecycle the legacy hooks, init containers and
 reconcilers performed, as durable actions on its families, and writes
 with the write token; the routing configuration's `policy` carries the
@@ -761,21 +787,13 @@ buckets and labels (`backlog_bucket`, `agent_error_label`,
 `auto_merge_label` and its trusted `auto_merge_label_creator`,
 `vikunja_service_user`, `vikunja_web_url`, and `pr_readiness`, legacy
 `PR_READINESS_ENABLED`: the pr-open notice promises a ready-to-merge
-one). Gordon's state is the task row's status, which the
-`gordon:<status>` label projects (below): Gordon writes no `in progress`,
+one). Gordon's state is the task row's status: Gordon writes no `in progress`,
 `action-needed` or `queued` label and reads none, and moves no card into
 Doing when a task's run starts, a chain's included (Chains, below). The policy's `in_progress_label`,
 `action_needed_label`, `queued_label` and `cancel_reaction` are removed:
 a routing file still setting them loads, and the worker logs them once
 at start (`ignoring removed routing fields`).
 
-- **New-task assignment** (`vikunja-auto-assign`): a project's
-  `auto_assign_variant` opts it in. A `task.created` snapshot and the fresh
-  task must both be unassigned and lack `no-agent`, `chain`, and `discuss`;
-  a subtask of a `chain` parent waits for chain handoff. The worker resolves
-  each configured username to a project user id at startup and refuses an
-  unknown or inaccessible user. The executor rechecks assignment, labels,
-  and project before writing, so a retry never adds a second assignee.
 - **Start** (`task-implement`, `task-discuss`): a card moved into
   Doing is a start command (the Doing state each `task.updated` records,
   below, tells the move apart from a card staying there), and a task
@@ -845,16 +863,6 @@ at start (`ignoring removed routing fields`).
   also an ansible-apply label or profile equal to either other mode's, on
   or off, and the `ansible-apply` capability in any profile but
   `ansible_apply_profile`.
-- **Drag-cancel** (`vikunja-drag-cancel`): a card the last recorded
-  update saw in Doing, now in the backlog bucket and in no Doing bucket,
-  is a cancel command: with a live run and the task neither in `review` nor
-  `ready_to_merge`, the
-  runs are cancelled under the admission lock (a queued submission is
-  never created), the task's live agent Tasks deleted (limit restarts and
-  legacy spawners' included), then the stop notice posted; no label
-  comes off. A card already
-  in the backlog when no update saw it in Doing (a run a start command
-  started) stops nothing.
 - **One responder per task**: a run of a Vikunja task (implementation,
   discuss, follow-ups) is submitted only while no other run of the task
   answers it: none whose Kelos Task has not finished (checked against
@@ -890,24 +898,6 @@ at start (`ignoring removed routing fields`).
   is posted once the run started or stopped. No label is written: the task stays `running`. The first
   deferral of any action, and each change of its reason, is logged at
   info (`action held back`), later ones at debug.
-- **Unassigned in Doing** (`vikunja-doing-unassigned`): every
-  `task.updated` decision of a configured project with a fresh task
-  snapshot records the task's Doing state (an undone card in the Doing
-  bucket, or not) and counts its entries into Doing; an unconfigured
-  project, a missing snapshot or a task moved out of the configured
-  projects records nothing. A decision with an older entry than the
-  recorded one changes neither the entry nor whether the card is in
-  Doing. A card
-  that just entered Doing (seen there by a webhook or a requeue, after a
-  decision saw it elsewhere or none saw it yet) with no agent user
-  assigned gets one `doing-unassigned` notice naming the agent users and
-  `no-agent`, keyed by the entry; no label. A card staying in Doing gets
-  no second notice; leaving and
-  coming back is a new entry. Tasks the start skips for another reason
-  get none: done, a row that says it started (`in-progress`), `no-agent`,
-  a `chain` parent (its own chain notice), several agents. A leave no
-  webhook brought is not recorded, so the next entry after it posts
-  nothing.
 - **Waiting for blockers** (`vikunja-blocker-wait`): an implementation
   or discuss start held only by an open task blocking it gets one
   `blocker-wait` notice per Doing entry (keyed like `doing-unassigned`),
@@ -1032,38 +1022,18 @@ at start (`ignoring removed routing fields`).
   starts a run on it. The task sync no longer derives the status: it
   starts a new row in `backlog` and closes the open rows of tasks done in
   Vikunja as `done`, or `wont_do` with the `Won't Do` label.
-- **Status label** (`vikunja-projection`): the store projects the row's
-  status on the card as one label, `gordon:<status>` (`backlog`, `queued`,
-  `running`, `waiting_on_you`, `review`, `ready_to_merge`, `done`,
-  `wont_do`), queued as a
-  `project-status` action apart from the decision's families, whose
-  outcomes it does not change: whenever a status changes, and on every
-  `task.updated` decision of a configured project whose card does not
-  show the row's status alone. The executor reads the row when it runs,
-  and again under a lock per task before writing, and leaves an action
-  whose status is no longer the row's to the change that moved it;
-  otherwise it removes every other status label (a `gordon:` label of no
-  status, such as `gordon:urgent`, stays) and adds this one, creating it
-  as Gordon's user (`PUT /labels`, under a lock per title) when that user
-  sees no label of that title. Gordon writes the label and nothing reads
-  it but the projection, to skip a write the card already shows.
-
 ### What the Vikunja families need
 
 | Family | Needs |
 |---|---|
-| `vikunja-auto-assign` | the write token; each configured user must have project access; the `task.created` webhook relay |
 | `task-implement`, `task-discuss` | dispatch config and Task `create`; the write token; Tasks without the `wait-for-blockers`, `announce-start` and `sillage-marker` init containers; the task rows (the start reads the row's status) |
 | `task-followup`, `-answer`, `-discuss` | as above |
 | `task-wake`, `task-wake-discuss` | as above; their dispatch templates (see "Agent subtasks") |
 | `vikunja-subtasks` | nothing more: its starts are `start` commands, decided like the owner's |
-| `vikunja-drag-cancel` | the write token; `list` and `delete` on `tasks` |
 | `vikunja-done-cleanup`, `vikunja-chain` | the write token |
 | `vikunja-failure` | the write token |
 | `vikunja-queued` | the write token |
-| `vikunja-doing-unassigned` | the write token |
 | `vikunja-blocker-wait` | the write token; the task rows (the notice is posted only while the row is `queued`) |
-| `vikunja-projection` | the write token, allowed to create labels (`labels.create`) unless each `gordon:<status>` label already exists visible to Gordon's user; the task rows (a task without a row is not projected). A card is projected on its task's next `task.updated` decision: nothing sweeps cards no webhook brought |
 | `push-task`, `push-task-catch-up` | the write token; `push_tasks` in the routing configuration; `push` deliveries of the rules' repositories; the App's read installation on them (catch-up); each rule's labels visible to Gordon's user and its agent with access to the project |
 | `renovate-major-task` | the write token; `renovate_major_tasks` in the routing configuration; `pull_request` deliveries of the rules' repositories; the App's read installation on them |
 
@@ -2390,6 +2360,15 @@ is switched off, and proves the copy complete. It only sends Vikunja
 `GET`s, and runs as the schema owner (its tables are written by no
 runtime role) after `gordon migrate`.
 
+Since Vikunja's removal (nextgen Gordon M5.2) the worker reads tasks from
+their rows only, and a task imported from Vikunja takes its labels from
+its import snapshot once, when the v2 migration
+`202612130424_imported_task_labels.sql` runs (a task that already has
+labels in Gordon keeps them). An import copies the labels of a task
+that has none in Gordon the same way, and changes no task's labels once
+it has some. Run the import's `--write` once more before deploying that
+release, so the snapshots the migration copies from are current.
+
 ```sh
 gordon import-vikunja                       # dry run: what a write would do; writes nothing
 gordon import-vikunja --write               # import; non-zero when a task failed or conflicts
@@ -2682,7 +2661,9 @@ or 403 the identity, 404 an unknown task, 405 another method (with
 `Allow`), 413 a larger body, 503 when the routes are off, the database
 fails or four requests are already in flight.
 
-The owner's one-word Vikunja comment `/gordon <command>` (`start`,
+Before Vikunja's removal (Gordon takes no Vikunja comment any more: the
+web app and the `/v2/` API send these commands), the owner's one-word
+Vikunja comment `/gordon <command>` (`start`,
 `cancel`, `close`, `complete`, `re-review`, `merge-when-green`, `run-steps`, `retract`: every queued message,
 `approve-subtasks` and `reject-subtasks`: every proposal still waiting), and `/gordon set-resources
 <cores> <memory>` (two choice names, `default` for none; a name with a blank cannot be sent this way),

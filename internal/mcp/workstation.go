@@ -102,7 +102,7 @@ func (s *Server) callWorkstation(ctx context.Context, identity string, params js
 }
 
 // workstationTask reads a workstation call's task_id and returns the
-// Vikunja task it names with the arguments the tool reads: without
+// task key of the task it names with the arguments the tool reads: without
 // task_id (the named task is the call's own), and with a fresh
 // request_id when the tool takes one and the call has none (an empty
 // or null one counts as none: the tools would derive it from the
@@ -128,10 +128,8 @@ func (s *Server) workstationTask(ctx context.Context, tool string, raw json.RawM
 		return 0, nil, fail(ResultNotFound, "task %d not found", id)
 	case err != nil:
 		return 0, nil, s.unavailable("task row", err)
-	case row.VikunjaID == store.NoVikunjaID:
-		return 0, nil, fail(ResultNotFound, "task %d has no Vikunja task: the tools reach tasks with one only", id)
 	}
-	return row.VikunjaID, json.RawMessage(marshal(args)), nil
+	return row.Key, json.RawMessage(marshal(args)), nil
 }
 
 // hasRequestID reports whether args carry a non-empty request_id; a

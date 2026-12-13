@@ -156,9 +156,8 @@ func TestHoldsSkipRunsOfNoTask(t *testing.T) {
 
 // heldExecutor is the Vikunja executor with task 5 open and the run in
 // state.
-func heldExecutor(t *testing.T, state string) (*Executor, *fakeVikunja) {
+func heldExecutor(t *testing.T, state string) (*Executor, *fake) {
 	f := newFake(t)
-	f.board()
 	f.put(Task{ID: 5, ProjectID: 3})
 	rs := runs{}
 	if state != "" {

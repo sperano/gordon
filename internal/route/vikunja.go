@@ -34,12 +34,8 @@ const (
 	NoticeMergeSteps = notice.MergeSteps
 )
 
-// reactionEyes is the 👀 a follow-up request gets.
+// reactionEyes is the 👀 a GitHub follow-up request gets.
 const reactionEyes = "eyes"
-
-// reactionTalk is the 💬 a discuss follow-up request also gets: it says
-// the agent answers read-only, in place of a comment saying so.
-const reactionTalk = "speech_balloon"
 
 // blocked holds why a task cannot start a run, and whether that is a
 // conflict rather than plain ineligibility.
@@ -121,8 +117,6 @@ func (r Router) taskUpdated(ev event.Event, st State, led Ledger) Decision {
 	dec := Decision{Families: []FamilyDecision{start}, Doing: &mv.mark}
 	for _, f := range []func() (FamilyDecision, bool){
 		func() (FamilyDecision, bool) { return r.blockerWait(proj, fresh, start, mv.mark) },
-		func() (FamilyDecision, bool) { return r.doingUnassigned(proj, fresh, mv) },
-		func() (FamilyDecision, bool) { return r.dragCancel(proj, fresh, led, mv) },
 		func() (FamilyDecision, bool) { return r.doneClose(proj, fresh, led) },
 		func() (FamilyDecision, bool) { return r.chain(proj, st, led, mv) },
 		func() (FamilyDecision, bool) { return r.agentSubtasks(proj, st) },
@@ -135,7 +129,6 @@ func (r Router) taskUpdated(ev event.Event, st State, led Ledger) Decision {
 	}
 	dec.Requeue = r.requeues(ev, fresh)
 	dec.StatusChange = r.updateStatus(proj, fresh, dec.Families, chainStarted(mv))
-	dec.Card = card(fresh)
 	return dec
 }
 

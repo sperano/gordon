@@ -32,7 +32,7 @@ func (s *Store) TaskResponders(ctx context.Context, task int64, except string) (
 }
 
 // SettleTaskStatus writes c, the status change a task's last responder
-// ending makes, with the projection queued on generation inboxID's row,
+// ending makes (inboxID, its generation's row, is no longer written to),
 // unless busy reports one of the task's responders still answering it.
 // It locks the task's row first, in the transaction it reads the
 // responders and writes the status on: a decision changing that task's
@@ -52,7 +52,7 @@ func (s *Store) SettleTaskStatus(ctx context.Context, inboxID int64, c route.Sta
 		if b, err := busy(ctx, others); b || err != nil {
 			return err
 		}
-		_, err = recordStatus(ctx, tx, inboxID, route.Decision{StatusChange: &c})
+		_, err = changeStatus(ctx, tx, route.Decision{StatusChange: &c})
 		return err
 	})
 }

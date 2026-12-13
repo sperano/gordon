@@ -8,10 +8,12 @@ const DefaultV2ListenAddr = ":8081"
 
 // RemovedReceiverVars are the receiver settings earlier releases read and
 // this one ignores: GORDON_V2_TOKEN_FILE was the /v2/ bearer token, which
-// Authentik forward-auth replaced (its file is not opened). A deployment
-// may still set them, so they are never refused; the receiver logs the
-// ones set.
-var RemovedReceiverVars = []string{"GORDON_V2_TOKEN_FILE"}
+// Authentik forward-auth replaced (its file is not opened), and
+// GORDON_VIKUNJA_KEY_FILE the key Vikunja's webhooks were signed with,
+// which Gordon no longer receives (its file is not opened either). A
+// deployment may still set them, so they are never refused; the receiver
+// logs the ones set.
+var RemovedReceiverVars = []string{"GORDON_V2_TOKEN_FILE", "GORDON_VIKUNJA_KEY_FILE"}
 
 // v2Settings reads the routing configuration that turns on the receiver's
 // /v2/ settings and transcript routes, and returns the owner, the only

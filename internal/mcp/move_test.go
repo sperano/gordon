@@ -22,7 +22,7 @@ func withMoves(t *testing.T) (*fixture, *fakeCommands) {
 		{ID: 2, State: route.ProposalProposed},
 	}}
 	projects := func(name string) bool { return name == "gordon" || name == "dummy" }
-	f.server = New(keyring(t), Reads{Store: f.store, Vikunja: f.vikunja, Commands: cmds, Subtasks: subs,
+	f.server = New(keyring(t), Reads{Store: f.store, Commands: cmds, Subtasks: subs,
 		Projects: projects}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))

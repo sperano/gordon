@@ -32,7 +32,7 @@ func expectNoBlockerWait(t *testing.T, d route.Decision) {
 func TestBlockerWaitOnBlockedStart(t *testing.T) {
 	starts := map[run.Family][]string{run.TaskImplement: nil, run.TaskDiscuss: {"discuss"}}
 	for family, labels := range starts {
-		d := router().Decide(updated(t, task(5, 136, labels, "claude-opus")),
+		d := router().DecideAuthenticated(updated(t, task(5, 136, labels, "claude-opus")),
 			route.State{Task: blockedBy(labels, "claude-opus")}, replay.Ledger{})
 		expectFamily(t, d.Families[0], family, route.Ignore, route.ReasonBlocked)
 		fd, ok := familyOf(d, run.VikunjaBlockerWait)
@@ -67,7 +67,7 @@ func TestBlockerWaitKeyedByEntry(t *testing.T) {
 		{"re-entry", doingLedger(1, false), "post-notice:vikunja/task/5:blocker-wait:2"},
 	}
 	for _, c := range cases {
-		fd, ok := familyOf(r.Decide(ev, st, c.led), run.VikunjaBlockerWait)
+		fd, ok := familyOf(r.DecideAuthenticated(ev, st, c.led), run.VikunjaBlockerWait)
 		if !ok {
 			t.Fatalf("%s: no blocker-wait family", c.name)
 		}
@@ -108,7 +108,7 @@ func TestBlockerWaitSkips(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			d := router().Decide(updated(t, task(5, 136, c.task.Labels, c.task.Assignees...)),
+			d := router().DecideAuthenticated(updated(t, task(5, 136, c.task.Labels, c.task.Assignees...)),
 				route.State{Task: c.task}, c.led)
 			if fd := d.Families[0]; fd.Outcome != c.want || fd.Reason == route.ReasonBlocked {
 				t.Fatalf("start %s/%q, want %s for another reason", fd.Outcome, fd.Reason, c.want)
@@ -123,7 +123,7 @@ func TestBlockerWaitSkips(t *testing.T) {
 func TestBlockerWaitSkipsLabelModeRuns(t *testing.T) {
 	tk := createdBy(opsOwner, hollingsworthID, opsLabel)
 	tk.Relations.BlockedBy = []event.Related{{ID: 9, ProjectID: hollingsworthID}}
-	d := opsRouter().Decide(startedBy(t, task(opsTask, hollingsworthID, []string{opsLabel}, "claude-opus"), opsOwner),
+	d := opsRouter().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, []string{opsLabel}, "claude-opus"), opsOwner),
 		route.State{Task: tk}, replay.Ledger{})
 	expectFamily(t, d.Families[0], run.TaskImplement, route.Dispatch, "")
 	expectNoBlockerWait(t, d)

@@ -22,12 +22,10 @@ func noticeLog(ex *Executor) *lifecycletest.NoticeLog { return ex.Notices.(*life
 
 // TestNoticeIsRecordedOnTheThread: a notice is recorded on the task's
 // thread as Gordon's, its text byte for byte, its detail the notice's
-// kind and its key the action's, with no action marker; nothing is
-// posted on Vikunja, and the key alone keeps it from being recorded
-// again.
+// kind and its key the action's, with no action marker; the task's row
+// is not written, and the key alone keeps it from being recorded again.
 func TestNoticeIsRecordedOnTheThread(t *testing.T) {
 	f := newFake(t)
-	f.board()
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
 	a := action.Notice(action.VikunjaTask(5), notice.Stop, "run-a")
@@ -44,8 +42,8 @@ func TestNoticeIsRecordedOnTheThread(t *testing.T) {
 	if strings.Contains(want.Body, "gordon:action") {
 		t.Fatal("the notice carries an action marker")
 	}
-	if len(f.writes) != 0 {
-		t.Fatalf("Vikunja writes %v, want none", f.writes)
+	if len(f.g.writes) != 0 {
+		t.Fatalf("task writes %v, want none", f.g.writes)
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
 		t.Fatalf("Recover = %v, %v, want applied by its key", applied, err)
@@ -78,7 +76,6 @@ func TestNoticePostedOnVikunjaCounts(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFake(t)
-			f.board()
 			f.put(Task{ID: 5, ProjectID: 3})
 			ex := executor(f, nil)
 			f.thread.comment(5, 7, c.author, c.body(ex))
@@ -99,7 +96,6 @@ func TestNoticePostedOnVikunjaCounts(t *testing.T) {
 // even though entry 5001 holds its text.
 func TestNoticeRecordedWithoutAKeyIsNoPost(t *testing.T) {
 	f := newFake(t)
-	f.board()
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
 	a := action.Notice(action.VikunjaTask(5), notice.Stop, "run-a")
@@ -116,7 +112,7 @@ func TestNoticeRecordedWithoutAKeyIsNoPost(t *testing.T) {
 // recordOnLock records the notice under the action's marker on task 5
 // (another worker winning the race) before running fn.
 type recordOnLock struct {
-	f   *fakeVikunja
+	f   *fake
 	key string
 }
 
@@ -133,7 +129,6 @@ func (l recordOnLock) WithTargetLock(ctx context.Context, target string, fn func
 // dedupe.
 func TestNoticeChecksAgainUnderTheLock(t *testing.T) {
 	f := newFake(t)
-	f.board()
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
 	a := action.Notice(action.VikunjaTask(5), notice.Stop, "run-a")
@@ -153,16 +148,15 @@ func TestNoticeErrors(t *testing.T) {
 	boom := errors.New("boom")
 	for _, c := range []struct {
 		name string
-		set  func(*Executor, *fakeVikunja)
+		set  func(*Executor, *fake)
 	}{
-		{"thread read", func(_ *Executor, f *fakeVikunja) { f.thread.readErr = boom }},
-		{"thread messages read", func(_ *Executor, f *fakeVikunja) { f.thread.commentsErr = boom }},
-		{"post record read", func(ex *Executor, _ *fakeVikunja) { noticeLog(ex).ReadErr = boom }},
-		{"record", func(_ *Executor, f *fakeVikunja) { f.thread.writeErr = boom }},
+		{"thread read", func(_ *Executor, f *fake) { f.thread.readErr = boom }},
+		{"thread messages read", func(_ *Executor, f *fake) { f.thread.commentsErr = boom }},
+		{"post record read", func(ex *Executor, _ *fake) { noticeLog(ex).ReadErr = boom }},
+		{"record", func(_ *Executor, f *fake) { f.thread.writeErr = boom }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFake(t)
-			f.board()
 			f.put(Task{ID: 5, ProjectID: 3})
 			ex := executor(f, nil)
 			c.set(ex, f)

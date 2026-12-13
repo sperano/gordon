@@ -68,14 +68,12 @@ const (
 	// PRConflict resolves a confirmed merge conflict of an agent pull
 	// request, one run per base and head pair (conflictspawners.yaml).
 	PRConflict Family = "pr-conflict"
-	// The Vikunja lifecycle families (Gordon 06): model-free writes, each
-	// the successor of one legacy hook or reconciler.
-	VikunjaDragCancel  Family = "vikunja-drag-cancel"
+	// The task lifecycle families (Gordon 06): model-free writes, each
+	// the successor of one legacy hook or reconciler. Their names keep the
+	// vikunja- prefix the ledger records them under.
 	VikunjaDoneCleanup Family = "vikunja-done-cleanup"
 	VikunjaChain       Family = "vikunja-chain"
 	VikunjaFailure     Family = "vikunja-failure"
-	// VikunjaAutoAssign assigns opted-in projects' new unassigned tasks.
-	VikunjaAutoAssign Family = "vikunja-auto-assign"
 	// LimitRestart restarts Gordon's runs a subscription limit stopped
 	// (limit_reaper.py), once the limit reset.
 	LimitRestart Family = "limit-restart"
@@ -86,10 +84,6 @@ const (
 	// VikunjaQueued explains on its Vikunja task a run Gordon holds back
 	// from Kelos: model-free writes with no legacy implementation.
 	VikunjaQueued Family = "vikunja-queued"
-	// VikunjaDoingUnassigned explains a card that entered Doing with no
-	// agent user assigned, which starts nothing: model-free writes with
-	// no legacy implementation.
-	VikunjaDoingUnassigned Family = "vikunja-doing-unassigned"
 	// VikunjaBlockerWait explains a start whose run waits for the open
 	// tasks blocking it (the task row queued): model-free writes with no
 	// legacy implementation.
@@ -109,11 +103,6 @@ const (
 	// dispatch or a chain parent's start of its chain; a cancel's stopped
 	// runs or paused chain), with no legacy implementation.
 	TaskCommand Family = "task-command"
-	// VikunjaProjection writes a Vikunja task's status label
-	// (`gordon:<status>`), the projection of its task row's status: the
-	// router reads it back only to skip a write the card already shows
-	// (route.Card). A model-free write with no legacy implementation.
-	VikunjaProjection Family = "vikunja-projection"
 	// PostMergeSteps runs a task's declared post-merge steps once its pull
 	// request merged and the owner said go: one model-free runner Task
 	// per step, in order, stopping at the first failure; its model-free
@@ -141,9 +130,9 @@ var WakeFamilies = []Family{TaskWake, TaskWakeDiscuss}
 var Families = []Family{
 	TaskImplement, TaskDiscuss, TaskFollowUp, TaskFollowUpAnswer,
 	TaskFollowUpDiscuss, PRFollowUp, PRReview, PROpen, MergeClose,
-	VikunjaDragCancel, VikunjaDoneCleanup, VikunjaChain, VikunjaFailure, VikunjaAutoAssign,
-	PRConflict, LimitRestart, PRReadiness, VikunjaQueued, VikunjaDoingUnassigned,
-	VikunjaBlockerWait, PushTask, PushTaskCatchUp, TaskCommand, VikunjaProjection, PostMergeSteps,
+	VikunjaDoneCleanup, VikunjaChain, VikunjaFailure,
+	PRConflict, LimitRestart, PRReadiness, VikunjaQueued,
+	VikunjaBlockerWait, PushTask, PushTaskCatchUp, TaskCommand, PostMergeSteps,
 	VikunjaSubtasks, TaskWake, TaskWakeDiscuss,
 }
 

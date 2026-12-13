@@ -9,24 +9,19 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/upstream"
 )
 
-// fakeGordonTasks holds Gordon-only tasks by key and the Gordon-held
-// relations of any task, by its key.
+// fakeGordonTasks holds tasks by their task key.
 type fakeGordonTasks struct {
 	tasks map[int64]store.GordonTask
-	rels  map[int64][]store.KeyedRelated
 	err   error
 }
 
 func (f fakeGordonTasks) GordonTaskByKey(_ context.Context, key int64) (store.GordonTask, bool, error) {
 	t, ok := f.tasks[key]
 	return t, ok, f.err
-}
-
-func (f fakeGordonTasks) GordonRelationsOf(_ context.Context, key int64) ([]store.KeyedRelated, error) {
-	return f.rels[key], f.err
 }
 
 // keyedConfig routes project gordon (Vikunja 12), Gordon's service user
@@ -38,85 +33,120 @@ func keyedConfig() profile.Config {
 	return c
 }
 
-// TestKeyedTasksReadsAGordonOnlyTaskFromItsRow: a Gordon-only task reads
-// from its row, never from Vikunja: its project's Vikunja id, its labels
-// with their creators, its agent as its one assignee, no bucket, its
-// relations by task key, done once closed; Gordon's user is its creator
-// only for a task Gordon created on its own.
-func TestKeyedTasksReadsAGordonOnlyTaskFromItsRow(t *testing.T) {
-	g := store.GordonTask{ID: 300, Row: store.TaskRow{Project: "gordon", Title: "T", Status: store.StatusWontDo,
-		Agent: "claude-opus"}, Description: "<p>D</p>", CreatedKey: "push-task:r/abc",
-		Labels: []store.TaskLabel{{Title: "auto-merge", CreatedBy: "eric"}, {Title: "local"}},
-		Relations: []store.KeyedRelated{{Kind: store.RelatedParent, Key: 2309, GordonID: 7, Project: "gordon", Title: "P"},
-			{Kind: store.RelatedBlockedBy, Key: 301, GordonID: 301, Project: "other", Title: "B", Done: true}}}
-	vikunja := &fakeTasks{down: true}
-	k := KeyedTasks{Config: keyedConfig(), Vikunja: vikunja, Gordon: fakeGordonTasks{tasks: map[int64]store.GordonTask{300: g}}}
-	got, err := k.Task(context.Background(), 300)
+// keyedTask reads key from a store holding only g, keyed by its task key.
+func keyedTask(t *testing.T, g store.GordonTask) event.Task {
+	t.Helper()
+	k := KeyedTasks{Config: keyedConfig(), Gordon: fakeGordonTasks{tasks: map[int64]store.GordonTask{g.Row.Key: g}}}
+	got, err := k.Task(context.Background(), g.Row.Key)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return got
+}
+
+// TestKeyedTasksReadsAGordonTaskFromItsRow: a task Gordon created reads
+// from its row: its task key as its id, its Gordon id as its index, its
+// project's Vikunja id, its labels with their creators, its agent as its
+// one assignee, no bucket, its relations by task key (each once, unknown
+// kinds left out), done once closed; Gordon's user is its creator for a
+// task Gordon created on its own (a push rule's).
+func TestKeyedTasksReadsAGordonTaskFromItsRow(t *testing.T) {
+	g := store.GordonTask{ID: 300, Row: store.TaskRow{Key: 300, Project: "gordon", Title: "T",
+		Status: store.StatusWontDo, Agent: "claude-opus"}, Description: "<p>D</p>", CreatedKey: "push-task:r/abc",
+		Labels: []store.TaskLabel{{Title: "auto-merge", CreatedBy: "eric"}, {Title: "local"}},
+		Relations: []store.KeyedRelated{{Kind: store.RelatedParent, Key: 2309, GordonID: 7, Project: "gordon", Title: "P"},
+			{Kind: store.RelatedParent, Key: 2309, GordonID: 7, Project: "gordon", Title: "P"},
+			{Kind: store.RelatedBlockedBy, Key: 301, GordonID: 301, Project: "other", Title: "B", Done: true},
+			{Kind: "unknown", Key: 9}}}
 	want := event.Task{ID: 300, GordonID: 300, GordonOnly: true, ProjectID: 12, Title: "T", Description: "<p>D</p>",
 		Done: true, Labels: []string{"auto-merge", "local"}, Assignees: []string{"claude-opus"}, Buckets: []string{},
 		Index: 300, CreatedBy: "gordon-bot", LabelCreators: map[string][]string{"auto-merge": {"eric"}},
 		Relations: event.Relations{Parents: []event.Related{{ID: 2309, ProjectID: 12, Title: "P", Index: 7}},
 			BlockedBy: []event.Related{{ID: 301, Title: "B", Index: 301, Done: true}}}}
-	if !reflect.DeepEqual(got, want) {
+	if got := keyedTask(t, g); !reflect.DeepEqual(got, want) {
 		t.Fatalf("task %+v\nwant %+v", got, want)
 	}
-	if vikunja.reads != 0 {
-		t.Fatalf("Vikunja read %d times, want never", vikunja.reads)
+	g.CreatedKey = "major-task:r/dep"
+	if got := keyedTask(t, g); got.CreatedBy != "gordon-bot" {
+		t.Fatalf("major task creator %q, want gordon-bot", got.CreatedBy)
 	}
 	g.CreatedKey, g.Row.Agent = "task:12/k", ""
-	k.Gordon = fakeGordonTasks{tasks: map[int64]store.GordonTask{300: g}}
-	if got, _ := k.Task(context.Background(), 300); got.CreatedBy != "" || len(got.Assignees) != 0 {
+	if got := keyedTask(t, g); got.CreatedBy != "" || !reflect.DeepEqual(got.Assignees, []string{}) {
 		t.Fatalf("task created on a command: creator %q, assignees %v; want none", got.CreatedBy, got.Assignees)
 	}
 }
 
-// TestKeyedTasksAddsGordonRelationsToAVikunjaTask: a task Vikunja holds
-// reads from Vikunja, with its relations to Gordon-only tasks added, each
-// once.
-func TestKeyedTasksAddsGordonRelationsToAVikunjaTask(t *testing.T) {
-	vikunja := &fakeTasks{tasks: map[int64]event.Task{2309: {ID: 2309, ProjectID: 12,
-		Relations: event.Relations{Subtasks: []event.Related{{ID: 2310}}}}}}
-	rels := map[int64][]store.KeyedRelated{2309: {{Kind: store.RelatedSubtask, Key: 300, GordonID: 300, Project: "gordon",
-		Title: "S"}, {Kind: store.RelatedSubtask, Key: 2310}, {Kind: "unknown", Key: 9}}}
-	k := KeyedTasks{Config: keyedConfig(), Vikunja: vikunja, Gordon: fakeGordonTasks{rels: rels}}
-	got, err := k.Task(context.Background(), 2309)
+// TestKeyedTasksReadsAnImportedTaskFromItsRow: a task imported from
+// Vikunja reads from its row too, by its task key (its Vikunja id), with
+// its Gordon id as its index and its Vikunja creator from the import
+// snapshot.
+func TestKeyedTasksReadsAnImportedTaskFromItsRow(t *testing.T) {
+	g := store.GordonTask{ID: 41, Row: store.TaskRow{Key: 2309, Project: "gordon", Title: "Imported",
+		Status: store.StatusBacklog}, Creator: "eric",
+		Relations: []store.KeyedRelated{{Kind: store.RelatedSubtask, Key: 300, GordonID: 300, Project: "gordon", Title: "S"}}}
+	want := event.Task{ID: 2309, GordonID: 41, GordonOnly: true, ProjectID: 12, Title: "Imported",
+		Labels: []string{}, Assignees: []string{}, Buckets: []string{}, Index: 41, CreatedBy: "eric",
+		Relations: event.Relations{Subtasks: []event.Related{{ID: 300, ProjectID: 12, Title: "S", Index: 300}}}}
+	if got := keyedTask(t, g); !reflect.DeepEqual(got, want) {
+		t.Fatalf("task %+v\nwant %+v", got, want)
+	}
+	g.CreatedKey = "push-task:r/abc"
+	if got := keyedTask(t, g); got.CreatedBy != "gordon-bot" {
+		t.Fatalf("push task creator %q, want Gordon's service user", got.CreatedBy)
+	}
+}
+
+// TestKeyedTasksMissingKeyIsNotFound: a key naming no task is a
+// not-found read wrapping store.ErrNoTask, so the router decides
+// without it instead of retrying.
+func TestKeyedTasksMissingKeyIsNotFound(t *testing.T) {
+	_, err := (KeyedTasks{Config: keyedConfig(), Gordon: fakeGordonTasks{}}).Task(context.Background(), 7)
+	var uerr *upstream.Error
+	if !errors.As(err, &uerr) || uerr.Class != upstream.NotFound || uerr.Provider != taskProvider ||
+		!errors.Is(err, store.ErrNoTask) {
+		t.Fatalf("missing key: %v, want a %s not-found error wrapping ErrNoTask", err, taskProvider)
+	}
+}
+
+// TestKeyedTasksReadFailure: a failed store read fails the read with its
+// error.
+func TestKeyedTasksReadFailure(t *testing.T) {
+	down := errors.New("db down")
+	_, err := (KeyedTasks{Gordon: fakeGordonTasks{err: down}}).Task(context.Background(), 1)
+	if !errors.Is(err, down) {
+		t.Fatalf("store read: %v, want %v", err, down)
+	}
+}
+
+// TestKeyedTasksReadsTheStore: through the real store, an imported task
+// reads by its Vikunja id with its Gordon id as its index, its creator
+// from its import snapshot, its labels as SetTaskLabel wrote them and
+// its relations by task key.
+func TestKeyedTasksReadsTheStore(t *testing.T) {
+	e := newEnv(t)
+	const parent, child = 2309, 2310
+	if _, err := e.store.SyncTasks(ctx, []store.TaskRow{
+		{VikunjaID: parent, Project: "gordon", Title: "P", Status: store.StatusBacklog, Mode: store.ModeDo},
+		{VikunjaID: child, Project: "gordon", Title: "C", Status: store.StatusDone, Mode: store.ModeDo}},
+		[]store.TaskRelation{{Task: child, Kind: store.RelationParent, Other: parent}}); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, e.dbURL, `INSERT INTO vikunja_imports (vikunja_id, task_id, vikunja_project_id, snapshot)
+		SELECT vikunja_id, id, 12, '{"created_by":{"username":"eric"}}' FROM tasks WHERE vikunja_id = $1`, parent)
+	if err := e.store.SetTaskLabel(ctx, parent, "auto-merge", "eric", true, true); err != nil {
+		t.Fatal(err)
+	}
+	gordonParent, gordonChild := rowGordonID(t, e, parent), rowGordonID(t, e, child)
+	got, err := (KeyedTasks{Config: keyedConfig(), Gordon: e.store}).Task(ctx, parent)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []event.Related{{ID: 2310}, {ID: 300, ProjectID: 12, Title: "S", Index: 300}}
-	if !reflect.DeepEqual(got.Relations.Subtasks, want) || got.GordonOnly {
-		t.Fatalf("subtasks %+v (Gordon-only %v), want %+v", got.Relations.Subtasks, got.GordonOnly, want)
+	want := event.Task{ID: parent, GordonID: gordonParent, GordonOnly: true, ProjectID: 12, Title: "P",
+		Labels: []string{"auto-merge"}, Assignees: []string{}, Buckets: []string{}, Index: gordonParent,
+		CreatedBy: "eric", LabelCreators: map[string][]string{"auto-merge": {"eric"}},
+		Relations: event.Relations{Subtasks: []event.Related{{ID: child, ProjectID: 12, Title: "C",
+			Index: gordonChild, Done: true}}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("task %+v\nwant %+v", got, want)
 	}
-}
-
-// TestKeyedTasksReadFailures: a failed Gordon read, a failed Vikunja read
-// and a failed relation read each fail the read.
-func TestKeyedTasksReadFailures(t *testing.T) {
-	down := errors.New("db down")
-	ctx := context.Background()
-	if _, err := (KeyedTasks{Vikunja: &fakeTasks{}, Gordon: fakeGordonTasks{err: down}}).Task(ctx, 1); !errors.Is(err, down) {
-		t.Errorf("Gordon read: %v", err)
-	}
-	if _, err := (KeyedTasks{Vikunja: &fakeTasks{down: true}, Gordon: fakeGordonTasks{}}).Task(ctx, 1); upstream.ClassOf(err) != upstream.Unavailable {
-		t.Errorf("Vikunja read: %v, want unavailable", err)
-	}
-	vikunja := &fakeTasks{tasks: map[int64]event.Task{1: {ID: 1}}}
-	failRels := fakeGordonTasks{}
-	k := KeyedTasks{Vikunja: vikunja, Gordon: relsDown{failRels, down}}
-	if _, err := k.Task(ctx, 1); !errors.Is(err, down) {
-		t.Errorf("relation read: %v", err)
-	}
-}
-
-// relsDown fails the relation reads only.
-type relsDown struct {
-	fakeGordonTasks
-	err error
-}
-
-func (r relsDown) GordonRelationsOf(context.Context, int64) ([]store.KeyedRelated, error) {
-	return nil, r.err
 }

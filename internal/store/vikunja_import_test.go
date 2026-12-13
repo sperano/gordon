@@ -1,7 +1,6 @@
 package store_test
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -212,29 +211,6 @@ func TestImportArchivesAClosedTask(t *testing.T) {
 	}
 }
 
-// TestPassLockHoldsOffTheTaskSync: while the import holds the pass lock,
-// a task sync pass is skipped; after it, the pass runs.
-func TestPassLockHoldsOffTheTaskSync(t *testing.T) {
-	s, _ := storetest.Open(t)
-	lock, err := s.TaskSyncPassLock(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer lock.Close(ctx)
-	err = lock.Hold(ctx, func(c context.Context) error {
-		if ran, err := s.WithTaskSyncPass(c, func(context.Context) error { return nil }); ran || err != nil {
-			t.Errorf("pass under the import's lock ran = %v, %v; want skipped", ran, err)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ran, err := s.WithTaskSyncPass(ctx, func(context.Context) error { return nil }); !ran || err != nil {
-		t.Fatalf("pass after the lock was released ran = %v, %v", ran, err)
-	}
-}
-
 // The v2 versions of the pull request files' migration and of the
 // import's, which follows it.
 const (
@@ -366,5 +342,58 @@ func TestImportClosingASubtaskAddsNoEventToItsParent(t *testing.T) {
 	if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE kind = 'subtask_event'
 		AND vikunja_id = 201 AND detail = 'done' AND ref = '204'`); n != 1 {
 		t.Fatalf("%d subtask events after the sync closed a subtask, want 1", n)
+	}
+}
+
+// labelsOf are task key's labels, title to creator.
+func labelsOf(t *testing.T, s *store.Store, key int64) map[string]string {
+	t.Helper()
+	g, ok, err := s.GordonTaskByKey(ctx, key)
+	if err != nil || !ok {
+		t.Fatalf("GordonTaskByKey(%d) = %v, %v", key, ok, err)
+	}
+	out := map[string]string{}
+	for _, l := range g.Labels {
+		out[l.Title] = l.CreatedBy
+	}
+	return out
+}
+
+// TestImportCopiesTheLabelsOfATaskWithNone: a task new to Gordon takes
+// its snapshot's labels (a title carried twice keeps the label created
+// first, one without a title is skipped); a later import changes none of
+// them once it has some.
+func TestImportCopiesTheLabelsOfATaskWithNone(t *testing.T) {
+	s, _ := storetest.Open(t)
+	it := imported(importParent, "<p>a</p>")
+	it.Relations = nil
+	it.Snapshot = json.RawMessage(`{"id":201,"labels":[
+		{"id":7,"title":"pr open","created_by":{"username":"gordon"}},
+		{"id":3,"title":"merge when green","created_by":{"username":"eric"}},
+		{"id":9,"title":"merge when green","created_by":{"username":"mallory"}},
+		{"id":4,"title":""},
+		{"id":5,"title":"local"}]}`)
+	importOrFail(t, s, it)
+	want := map[string]string{"pr open": "gordon", "merge when green": "eric", "local": ""}
+	if got := labelsOf(t, s, importParent); !reflect.DeepEqual(got, want) {
+		t.Fatalf("labels %v, want %v", got, want)
+	}
+	it.Snapshot = json.RawMessage(`{"id":201,"labels":[{"id":8,"title":"discuss","created_by":{"username":"eric"}}]}`)
+	importOrFail(t, s, it)
+	if got := labelsOf(t, s, importParent); !reflect.DeepEqual(got, want) {
+		t.Fatalf("labels after a re-import %v, want %v unchanged", got, want)
+	}
+}
+
+// TestImportOfATaskWithoutLabelsCopiesNone: a snapshot whose labels are
+// null copies nothing.
+func TestImportOfATaskWithoutLabelsCopiesNone(t *testing.T) {
+	s, _ := storetest.Open(t)
+	it := imported(importParent, "<p>a</p>")
+	it.Relations = nil
+	it.Snapshot = json.RawMessage(`{"id":201,"labels":null}`)
+	importOrFail(t, s, it)
+	if got := labelsOf(t, s, importParent); len(got) != 0 {
+		t.Fatalf("labels %v, want none", got)
 	}
 }

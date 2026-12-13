@@ -45,7 +45,7 @@ func TestChainCompleteClosesOnlyANestedChain(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			d := r.Decide(updated(t, task(40, 136, []string{"chain"})), c.st, running)
+			d := r.DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), c.st, running)
 			fd, ok := familyOf(d, run.VikunjaChain)
 			if !ok || fd.Outcome != route.Act || fd.Reason != route.ReasonChainComplete {
 				t.Fatalf("chain family %+v (found %v), want act chain-complete", fd, ok)
@@ -68,7 +68,7 @@ func TestChainCompleteClosesOnlyANestedChain(t *testing.T) {
 // says why.
 func TestNestedChainClosesAfterItsNotice(t *testing.T) {
 	st := completeChain([]event.Task{{ID: 30, Labels: []string{"chain"}}}, true)
-	d := router().Decide(updated(t, task(40, 136, []string{"chain"})), st, replay.Ledger{})
+	d := router().DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), st, replay.Ledger{})
 	fd, _ := familyOf(d, run.VikunjaChain)
 	i := slices.IndexFunc(fd.Actions, func(a action.Action) bool { return a.Kind == action.MarkDone })
 	if i < 0 || fd.Actions[i].After != "post-notice:vikunja/task/40:chain-done:closed" {
@@ -83,7 +83,7 @@ func TestClosedChainRedecisionWritesNoNotice(t *testing.T) {
 	st := completeChain([]event.Task{{ID: 30, Labels: []string{"chain"}}}, true)
 	st.Task.Done = true
 	st.Task.Labels = append(st.Task.Labels, "in progress")
-	d := router().Decide(updated(t, task(40, 136, []string{"chain"})), st, replay.Ledger{})
+	d := router().DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), st, replay.Ledger{})
 	fd, ok := familyOf(d, run.VikunjaChain)
 	if !ok || fd.Reason != route.ReasonTaskDone {
 		t.Fatalf("chain family %+v (found %v), want task-done", fd, ok)
@@ -100,7 +100,7 @@ func TestClosedNestedChainRequeuesTheChainAbove(t *testing.T) {
 	r := router()
 	closed := completeChain(nil, false).Task
 	closed.Done, closed.Labels, closed.Buckets = true, []string{"chain"}, []string{"Done"}
-	d := r.Decide(updated(t, task(40, 136, []string{"chain"})), route.State{Task: closed}, replay.Ledger{})
+	d := r.DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), route.State{Task: closed}, replay.Ledger{})
 	if got := requeued(d); !slices.Equal(got, []int64{30}) {
 		t.Fatalf("requeued %v, want the chain above", got)
 	}
@@ -109,7 +109,7 @@ func TestClosedNestedChainRequeuesTheChainAbove(t *testing.T) {
 	step := *closed
 	step.Index = 1
 	next := event.Task{ID: 42, ProjectID: 136, Buckets: []string{"To-Do"}, Index: 2}
-	d = r.Decide(synthetic(t, 30, 136, map[string]any{"requeue": "k", "depth": 1}),
+	d = r.DecideAuthenticated(synthetic(t, 30, 136, map[string]any{"requeue": "k", "depth": 1}),
 		route.State{Task: above, Subtasks: []event.Task{step, next}},
 		replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 30, Status: route.StatusRunning}}})
 	want := []route.Start{{TaskID: 42, Agent: "claude-opus", Chain: 30}}
@@ -152,10 +152,7 @@ func TestChainPauseFollowsTheRow(t *testing.T) {
 		t.Run(c.status, func(t *testing.T) {
 			led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: c.status}},
 				Doing: []route.DoingMark{{TaskID: 40, Entry: 1, InDoing: true}}}
-			d := router().Decide(updated(t, task(40, 136, []string{"chain"})), route.State{Task: paused}, led)
-			if _, ok := familyOf(d, run.VikunjaDragCancel); ok {
-				t.Error("a drag-cancel family decided the chain's drag")
-			}
+			d := router().DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), route.State{Task: paused}, led)
 			fd, ok := familyOf(d, run.VikunjaChain)
 			if !ok || fd.Outcome != c.outcome || fd.Reason != route.ReasonChainPaused || len(fd.Actions) != 0 {
 				t.Fatalf("chain family %+v (found %v), want %s chain-paused with no action", fd, ok, c.outcome)
@@ -177,19 +174,19 @@ func TestChainWaitsForASubtaskByItsRow(t *testing.T) {
 	sub := event.Task{ID: 41, ProjectID: 136, Labels: []string{"in progress"}, Buckets: []string{"To-Do"}, Index: 1}
 	for _, status := range []string{route.StatusQueued, route.StatusRunning, route.StatusReview, route.StatusWaitingOnYou} {
 		led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 41, Status: status}}}
-		d := router().Decide(updated(t, task(40, 136, []string{"chain"})), route.State{Task: parent, Subtasks: []event.Task{sub}}, led)
+		d := router().DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), route.State{Task: parent, Subtasks: []event.Task{sub}}, led)
 		if fd, _ := familyOf(d, run.VikunjaChain); fd.Reason != route.ReasonChainWaiting || len(fd.Actions) != 0 {
 			t.Errorf("subtask %s: chain %+v, want waiting with no action", status, fd)
 		}
 	}
 	led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 41, Status: route.StatusBacklog}}}
-	d := router().Decide(updated(t, task(40, 136, []string{"chain"})), route.State{Task: parent, Subtasks: []event.Task{sub}}, led)
+	d := router().DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), route.State{Task: parent, Subtasks: []event.Task{sub}}, led)
 	if got, want := starts(d), []route.Start{{TaskID: 41, Agent: "claude-opus", Chain: 40}}; !slices.Equal(got, want) {
 		t.Errorf("an idle subtask with an old in-progress label: started %v, want %v", got, want)
 	}
 	inDoing := sub
 	inDoing.Buckets = []string{"Doing", "Review"}
-	d = router().Decide(updated(t, task(40, 136, []string{"chain"})), route.State{Task: parent, Subtasks: []event.Task{inDoing}}, led)
+	d = router().DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), route.State{Task: parent, Subtasks: []event.Task{inDoing}}, led)
 	if got := starts(d); len(got) != 1 {
 		t.Errorf("an idle subtask in Doing and Review: started %v, want its start: its bucket is not read", got)
 	}
@@ -234,7 +231,7 @@ func TestChainStepsFromItsRow(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			d := router().Decide(updated(t, task(40, 136, []string{"chain"})), route.State{Task: c.tk, Subtasks: c.subs}, c.led)
+			d := router().DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), route.State{Task: c.tk, Subtasks: c.subs}, c.led)
 			fd, _ := familyOf(d, run.VikunjaChain)
 			expectFamily(t, fd, run.VikunjaChain, c.outcome, c.reason)
 			if len(fd.Starts) != c.starts {

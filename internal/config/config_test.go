@@ -39,12 +39,9 @@ const readinessRouting = `{"policy":{"pr_readiness":true}}`
 func workerEnv(t *testing.T) map[string]string {
 	return map[string]string{
 		"GORDON_DATABASE_URL_FILE":            file(t, "db", "postgres://worker:pw@db/gordon\n"),
-		"GORDON_VIKUNJA_URL":                  "https://vikunja.example/api/v1/",
-		"GORDON_VIKUNJA_TOKEN_FILE":           file(t, "vt", "vtoken\n"),
 		"GORDON_WORKER_ID":                    "worker-0",
 		"GORDON_DISPATCH_CONFIG_FILE":         file(t, "dispatch.json", `{"version":"d-1","namespace":"kelos-agents"}`),
 		"GORDON_ROUTING_CONFIG_FILE":          file(t, "routing.json", readinessRouting),
-		"GORDON_VIKUNJA_WRITE_TOKEN_FILE":     file(t, "wt", "wtoken\n"),
 		"GORDON_GITHUB_APP_DIR":               "/var/run/github-app",
 		"GORDON_READINESS_RECONCILE_INTERVAL": "1m",
 		"GORDON_NTFY_URL":                     "https://ntfy.example/",
@@ -62,12 +59,8 @@ func TestWorkerDefaults(t *testing.T) {
 	if c.Deprecated != nil {
 		t.Fatalf("deprecated settings %v, want none", c.Deprecated)
 	}
-	if c.DatabaseURL != "postgres://worker:pw@db/gordon" || c.VikunjaTokenFile != env["GORDON_VIKUNJA_TOKEN_FILE"] {
-		t.Fatalf("secrets read as %q %q, want the database URL's content and the token's path",
-			c.DatabaseURL, c.VikunjaTokenFile)
-	}
-	if c.VikunjaURL != "https://vikunja.example/api/v1" || c.GitHubAPIURL != DefaultGitHubAPIURL {
-		t.Fatalf("urls %q %q", c.VikunjaURL, c.GitHubAPIURL)
+	if c.DatabaseURL != "postgres://worker:pw@db/gordon" || c.GitHubAPIURL != DefaultGitHubAPIURL {
+		t.Fatalf("database URL %q, GitHub API %q; want the file's content and the default", c.DatabaseURL, c.GitHubAPIURL)
 	}
 	if c.Concurrency != DefaultConcurrency || c.LeaseTTL != DefaultLeaseTTL || c.MaxAttempts != DefaultMaxAttempts ||
 		c.Backoff.Base != DefaultRetryBase || c.Backoff.Max != DefaultRetryMax || c.ProjectLimit != DefaultProjectLimit ||
@@ -202,32 +195,28 @@ func TestWorkerRefusals(t *testing.T) {
 		set  map[string]string
 		want string
 	}{
-		"missing database":      {map[string]string{"GORDON_DATABASE_URL_FILE": ""}, "GORDON_DATABASE_URL_FILE is required"},
-		"unreadable token":      {map[string]string{"GORDON_VIKUNJA_TOKEN_FILE": "/nonexistent"}, "GORDON_VIKUNJA_TOKEN_FILE: open /nonexistent"},
-		"empty token":           {map[string]string{"GORDON_VIKUNJA_TOKEN_FILE": "EMPTY"}, "GORDON_VIKUNJA_TOKEN_FILE: "},
-		"whitespace-only token": {map[string]string{"GORDON_VIKUNJA_TOKEN_FILE": "BLANK"}, "GORDON_VIKUNJA_TOKEN_FILE: "},
-		"bad duration":          {map[string]string{"GORDON_LEASE_TTL": "soon"}, `GORDON_LEASE_TTL="soon"`},
-		"zero concurrency":      {map[string]string{"GORDON_WORKER_CONCURRENCY": "0"}, `GORDON_WORKER_CONCURRENCY="0"`},
-		"unknown provider":      {map[string]string{"GORDON_UPSTREAM_LIMITS": "gitlab=2"}, `"gitlab=2"`},
-		"zero limit":            {map[string]string{"GORDON_UPSTREAM_LIMITS": "vikunja=0"}, `"vikunja=0": want vikunja=<n>`},
-		"limit without n":       {map[string]string{"GORDON_UPSTREAM_LIMITS": "github"}, `"github": want vikunja=<n>`},
-		"provider twice":        {map[string]string{"GORDON_UPSTREAM_LIMITS": "github=2,github=9"}, "GORDON_UPSTREAM_LIMITS: github given twice"},
-		"zero lease":            {map[string]string{"GORDON_LEASE_TTL": "0s"}, `GORDON_LEASE_TTL="0s"`},
-		"trailing json":         {map[string]string{"GORDON_ROUTING_CONFIG_FILE": "TRAILING"}, "content after the JSON value"},
-		"null json":             {map[string]string{"GORDON_ROUTING_CONFIG_FILE": "NULL"}, "null is not a configuration"},
-		"root vikunja url":      {map[string]string{"GORDON_VIKUNJA_URL": "/"}, `GORDON_VIKUNJA_URL="": want an http or https URL`},
-		"no scheme":             {map[string]string{"GORDON_GITHUB_API_URL": "api.github.com"}, `GORDON_GITHUB_API_URL="api.github.com"`},
-		"ftp url":               {map[string]string{"GORDON_VIKUNJA_URL": "ftp://vikunja"}, `GORDON_VIKUNJA_URL="ftp://vikunja"`},
-		"url with query":        {map[string]string{"GORDON_VIKUNJA_URL": "https://v/api/v1?x=1"}, "GORDON_VIKUNJA_URL: want a base URL without a query or fragment"},
-		"url with bare ?":       {map[string]string{"GORDON_VIKUNJA_URL": "https://v/api/v1?"}, "without a query or fragment"},
-		"url fragment":          {map[string]string{"GORDON_GITHUB_API_URL": "https://api.github.com#top"}, "GORDON_GITHUB_API_URL: want a base URL without a query or fragment"},
-		"url bare #":            {map[string]string{"GORDON_GITHUB_API_URL": "https://api.github.com#"}, "without a query or fragment"},
-		"backoff inverted":      {map[string]string{"GORDON_RETRY_BASE": "1m", "GORDON_RETRY_MAX": "1s"}, "below GORDON_RETRY_BASE"},
-		"lease too short":       {map[string]string{"GORDON_LEASE_TTL": "5s"}, "must exceed GORDON_UPSTREAM_TIMEOUT"},
-		"bad log level":         {map[string]string{"GORDON_LOG_LEVEL": "loud"}, "GORDON_LOG_LEVEL"},
-		"no vikunja url":        {map[string]string{"GORDON_VIKUNJA_URL": ""}, "GORDON_VIKUNJA_URL is required"},
-		"unknown field":         {map[string]string{"GORDON_ROUTING_CONFIG_FILE": "ROUTING"}, "unknown field"},
-		"no dispatch":           {map[string]string{"GORDON_DISPATCH_CONFIG_FILE": ""}, "GORDON_DISPATCH_CONFIG_FILE is required"},
+		"missing database": {map[string]string{"GORDON_DATABASE_URL_FILE": ""}, "GORDON_DATABASE_URL_FILE is required"},
+		"bad duration":     {map[string]string{"GORDON_LEASE_TTL": "soon"}, `GORDON_LEASE_TTL="soon"`},
+		"zero concurrency": {map[string]string{"GORDON_WORKER_CONCURRENCY": "0"}, `GORDON_WORKER_CONCURRENCY="0"`},
+		"unknown provider": {map[string]string{"GORDON_UPSTREAM_LIMITS": "gitlab=2"}, `"gitlab=2"`},
+		"zero limit":       {map[string]string{"GORDON_UPSTREAM_LIMITS": "vikunja=0"}, `"vikunja=0": want vikunja=<n>`},
+		"limit without n":  {map[string]string{"GORDON_UPSTREAM_LIMITS": "github"}, `"github": want vikunja=<n>`},
+		"provider twice":   {map[string]string{"GORDON_UPSTREAM_LIMITS": "github=2,github=9"}, "GORDON_UPSTREAM_LIMITS: github given twice"},
+		"zero lease":       {map[string]string{"GORDON_LEASE_TTL": "0s"}, `GORDON_LEASE_TTL="0s"`},
+		"trailing json":    {map[string]string{"GORDON_ROUTING_CONFIG_FILE": "TRAILING"}, "content after the JSON value"},
+		"null json":        {map[string]string{"GORDON_ROUTING_CONFIG_FILE": "NULL"}, "null is not a configuration"},
+		"root github url":  {map[string]string{"GORDON_GITHUB_API_URL": "/"}, `GORDON_GITHUB_API_URL="": want an http or https URL`},
+		"no scheme":        {map[string]string{"GORDON_GITHUB_API_URL": "api.github.com"}, `GORDON_GITHUB_API_URL="api.github.com"`},
+		"ftp url":          {map[string]string{"GORDON_GITHUB_API_URL": "ftp://vikunja"}, `GORDON_GITHUB_API_URL="ftp://vikunja"`},
+		"url with query":   {map[string]string{"GORDON_GITHUB_API_URL": "https://v/api/v1?x=1"}, "GORDON_GITHUB_API_URL: want a base URL without a query or fragment"},
+		"url with bare ?":  {map[string]string{"GORDON_GITHUB_API_URL": "https://v/api/v1?"}, "without a query or fragment"},
+		"url fragment":     {map[string]string{"GORDON_GITHUB_API_URL": "https://api.github.com#top"}, "GORDON_GITHUB_API_URL: want a base URL without a query or fragment"},
+		"url bare #":       {map[string]string{"GORDON_GITHUB_API_URL": "https://api.github.com#"}, "without a query or fragment"},
+		"backoff inverted": {map[string]string{"GORDON_RETRY_BASE": "1m", "GORDON_RETRY_MAX": "1s"}, "below GORDON_RETRY_BASE"},
+		"lease too short":  {map[string]string{"GORDON_LEASE_TTL": "5s"}, "must exceed GORDON_UPSTREAM_TIMEOUT"},
+		"bad log level":    {map[string]string{"GORDON_LOG_LEVEL": "loud"}, "GORDON_LOG_LEVEL"},
+		"unknown field":    {map[string]string{"GORDON_ROUTING_CONFIG_FILE": "ROUTING"}, "unknown field"},
+		"no dispatch":      {map[string]string{"GORDON_DISPATCH_CONFIG_FILE": ""}, "GORDON_DISPATCH_CONFIG_FILE is required"},
 		"dispatch namespace": {map[string]string{"GORDON_DISPATCH_CONFIG_FILE": "DISPATCH_NS"},
 			`namespace "default", want "kelos-agents"`},
 		"dispatch unknown field": {map[string]string{"GORDON_DISPATCH_CONFIG_FILE": "DISPATCH_FIELD"}, `unknown field "namespaec"`},
@@ -235,24 +224,24 @@ func TestWorkerRefusals(t *testing.T) {
 			`GORDON_KELOS_API_URL="k8s"`},
 		"kelos url userinfo": {map[string]string{"GORDON_DISPATCH_CONFIG_FILE": "DISPATCH",
 			"GORDON_KELOS_API_URL": "https://admin:hunter2@k8s:6443"}, "GORDON_KELOS_API_URL: want a URL without user information"},
-		"vikunja url userinfo": {map[string]string{"GORDON_VIKUNJA_URL": "https://bot@v/api/v1"},
-			"GORDON_VIKUNJA_URL: want a URL without user information"},
-		"userinfo, wrong scheme": {map[string]string{"GORDON_VIKUNJA_URL": "ftp://admin:hunter2@v"},
-			"GORDON_VIKUNJA_URL: want a URL without user information"},
-		"userinfo, no host": {map[string]string{"GORDON_VIKUNJA_URL": "https://admin:hunter2@"},
-			"GORDON_VIKUNJA_URL: want a URL without user information"},
-		"userinfo, no scheme": {map[string]string{"GORDON_VIKUNJA_URL": "admin:hunter2@v"},
-			"GORDON_VIKUNJA_URL: want an http or https URL with a host"},
+		"github url userinfo": {map[string]string{"GORDON_GITHUB_API_URL": "https://bot@v/api/v1"},
+			"GORDON_GITHUB_API_URL: want a URL without user information"},
+		"userinfo, wrong scheme": {map[string]string{"GORDON_GITHUB_API_URL": "ftp://admin:hunter2@v"},
+			"GORDON_GITHUB_API_URL: want a URL without user information"},
+		"userinfo, no host": {map[string]string{"GORDON_GITHUB_API_URL": "https://admin:hunter2@"},
+			"GORDON_GITHUB_API_URL: want a URL without user information"},
+		"userinfo, no scheme": {map[string]string{"GORDON_GITHUB_API_URL": "admin:hunter2@v"},
+			"GORDON_GITHUB_API_URL: want an http or https URL with a host"},
 		"userinfo, no scheme or port": {map[string]string{"GORDON_GITHUB_API_URL": "admin:hunter2@api.github.com"},
 			"GORDON_GITHUB_API_URL: want an http or https URL with a host"},
-		"secret in query": {map[string]string{"GORDON_VIKUNJA_URL": "https://v/api/v1?sig=hunter2"},
-			"GORDON_VIKUNJA_URL: want a base URL without a query or fragment"},
+		"secret in query": {map[string]string{"GORDON_GITHUB_API_URL": "https://v/api/v1?sig=hunter2"},
+			"GORDON_GITHUB_API_URL: want a base URL without a query or fragment"},
 		"secret in fragment": {map[string]string{"GORDON_GITHUB_API_URL": "https://api.github.com#t=hunter2"},
 			"GORDON_GITHUB_API_URL: want a base URL without a query or fragment"},
-		"at sign in query": {map[string]string{"GORDON_VIKUNJA_URL": "https://v/api/v1?u=admin:hunter2@x"},
-			"GORDON_VIKUNJA_URL: want a base URL without a query or fragment"},
-		"userinfo, unparseable": {map[string]string{"GORDON_VIKUNJA_URL": "https://admin:hunter2@v:port"},
-			"GORDON_VIKUNJA_URL: want an http or https URL with a host"},
+		"at sign in query": {map[string]string{"GORDON_GITHUB_API_URL": "https://v/api/v1?u=admin:hunter2@x"},
+			"GORDON_GITHUB_API_URL: want a base URL without a query or fragment"},
+		"userinfo, unparseable": {map[string]string{"GORDON_GITHUB_API_URL": "https://admin:hunter2@v:port"},
+			"GORDON_GITHUB_API_URL: want an http or https URL with a host"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -292,12 +281,12 @@ func TestWorkerRefusals(t *testing.T) {
 func TestReceiver(t *testing.T) {
 	key := file(t, "vk", "k")
 	env := map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://r@db/g"),
-		"GORDON_VIKUNJA_KEY_FILE": key, "GORDON_MAX_IN_FLIGHT": "8"}
+		"GORDON_GITHUB_KEY_FILE": key, "GORDON_MAX_IN_FLIGHT": "8"}
 	c, err := LoadReceiver(envOf(env))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(c.KeyFiles, map[event.Source]string{event.SourceVikunja: key}) || c.MaxInFlight != 8 ||
+	if !reflect.DeepEqual(c.KeyFiles, map[event.Source]string{event.SourceGitHub: key}) || c.MaxInFlight != 8 ||
 		c.RequestDeadline != DefaultRequestDeadline || c.ShutdownGrace != DefaultShutdownGrace ||
 		c.ListenAddr != DefaultListenAddr || len(c.TrustedProxies) != 0 {
 		t.Fatalf("receiver config %+v", c)
@@ -316,8 +305,8 @@ func TestReceiver(t *testing.T) {
 	for name, tc := range map[string]struct{ k, v, want string }{
 		"zero in flight": {"GORDON_MAX_IN_FLIGHT", "0", `GORDON_MAX_IN_FLIGHT="0"`},
 		"bad proxy":      {"GORDON_TRUSTED_PROXIES", "10.0.0.0/33", "GORDON_TRUSTED_PROXIES"},
-		"empty key file": {"GORDON_VIKUNJA_KEY_FILE", "EMPTY", " is empty"},
-		"key directory":  {"GORDON_VIKUNJA_KEY_FILE", "DIR", "GORDON_VIKUNJA_KEY_FILE: read "},
+		"empty key file": {"GORDON_GITHUB_KEY_FILE", "EMPTY", " is empty"},
+		"key directory":  {"GORDON_GITHUB_KEY_FILE", "DIR", "GORDON_GITHUB_KEY_FILE: read "},
 	} {
 		bad := maps.Clone(env)
 		switch tc.v {
@@ -332,8 +321,9 @@ func TestReceiver(t *testing.T) {
 			t.Errorf("%s: LoadReceiver = %v, want an error containing %q", name, err, tc.want)
 		}
 	}
-	delete(env, "GORDON_VIKUNJA_KEY_FILE")
-	if _, err := LoadReceiver(envOf(env)); err == nil || !strings.Contains(err.Error(), "no source key file") {
+	delete(env, "GORDON_GITHUB_KEY_FILE")
+	if _, err := LoadReceiver(envOf(env)); err == nil ||
+		!strings.Contains(err.Error(), "no source key file set (GORDON_GITHUB_KEY_FILE, ...)") {
 		t.Fatalf("LoadReceiver without keys = %v", err)
 	}
 	env["GORDON_GITHUB_KEY_FILE"] = "/nonexistent"

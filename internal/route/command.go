@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
@@ -126,39 +125,6 @@ func (r Router) command(ev event.Event, st State, led Ledger) Decision {
 	}
 	res := r.runCommand(*ev.Command, proj, *st.Task, st, led)
 	res.status = r.commandStatus(*ev.Command, proj, *st.Task, res)
-	return r.commandDecision(ev, res)
-}
-
-// commandComment routes a one-word `/gordon <command>` comment of the
-// owner: the command with the comment's 👀, or the unanswered notice
-// naming why it was refused.
-func (r Router) commandComment(ev event.Event, st State, led Ledger, cmd event.Command) Decision {
-	if led.HandledRequest(ev.RequestKey) {
-		return Decision{Outcome: Duplicate, Reason: ReasonRequestHandled}
-	}
-	if _, known := r.Config.Project(ev.Vikunja.Task.ProjectID); known && st.Task == nil {
-		return Decision{Outcome: Retry, Reason: ReasonStateUnavailable}
-	}
-	c, task := ev.Vikunja.Comment, ev.Vikunja.Task.ID
-	react := action.New(action.React, action.VikunjaComment(c.ID), reactionEyes)
-	proj, known, moved := r.projectOf(ev.Vikunja.Task.ProjectID, st.Task)
-	if !known {
-		fd, o := r.family(run.TaskCommand, ""), Ignore
-		if moved {
-			o = Stale
-		}
-		unanswered(&fd, o, ReasonProjectNotConfigured, task, c.ID, react)
-		return Decision{Families: []FamilyDecision{fd}}
-	}
-	cmd.Task = task
-	res := r.runCommand(cmd, proj, *st.Task, st, led)
-	res.status = r.commandStatus(cmd, proj, *st.Task, res)
-	if res.fd.Outcome == Act || res.fd.Outcome == Dispatch {
-		res.fd.Actions = append([]action.Action{react}, res.fd.Actions...)
-	} else {
-		res.fd.Actions = nil
-		unanswered(&res.fd, res.fd.Outcome, res.fd.Reason, task, c.ID, react)
-	}
 	return r.commandDecision(ev, res)
 }
 

@@ -11,13 +11,13 @@ import (
 	"github.com/sperano/gordon/internal/route"
 )
 
-// A Gordon-only task is a task Gordon created without a Vikunja task
-// (nextgen Gordon M5.2d): its row is all there is, keyed by its Gordon id
-// (its task key, TaskRow.Key), with its labels in task_labels and its
-// relations in task_relations alone.
+// Every task is Gordon's alone (nextgen Gordon M5.2): its row is all
+// there is, read and written by its task key (TaskRow.Key: the Vikunja id
+// of a task imported from Vikunja, the Gordon id of one Gordon created),
+// with its labels in task_labels and its relations in task_relations. The
+// names saying "Gordon-only" date from when Vikunja still held some tasks.
 
-// TaskLabel is a label of a Gordon-only task and whom it counts as
-// created by.
+// TaskLabel is a label of a task and whom it counts as created by.
 type TaskLabel struct {
 	Title     string
 	CreatedBy string
@@ -34,40 +34,41 @@ type KeyedRelated struct {
 	Done     bool
 }
 
-// GordonTask is a Gordon-only task as the router reads it.
+// GordonTask is a task as the router reads it.
 type GordonTask struct {
-	// ID is its Gordon id, which is also its task key.
+	// ID is its Gordon id; Row.Key its task key.
 	ID          int64
 	Row         TaskRow
 	Description string
 	CreatedKey  string
-	Labels      []TaskLabel
-	Relations   []KeyedRelated
+	// Creator is the Vikunja user who created a task imported from
+	// Vikunja, as its import snapshot shows; "" for a task Gordon
+	// created.
+	Creator   string
+	Labels    []TaskLabel
+	Relations []KeyedRelated
 }
 
 // Done reports a closed task: done or won't do.
 func (t GordonTask) Done() bool { return t.Row.Status == StatusDone || t.Row.Status == StatusWontDo }
 
-// Gordon-only task errors.
-var (
-	// ErrNotGordonOnly is a Gordon-only write on a task Vikunja holds, or
-	// on no task.
-	ErrNotGordonOnly = errors.New("not a Gordon-only task")
-	// ErrNoCreateKey is a Gordon-only create without its command key.
-	ErrNoCreateKey = errors.New("a Gordon-only task needs its create key")
-)
+// ErrNoCreateKey is a create without its command key.
+var ErrNoCreateKey = errors.New("a task Gordon creates needs its create key")
 
-// GordonTaskByKey reads the Gordon-only task whose task key is key; ok is
-// false when key names a task Vikunja holds or none.
+// GordonTaskByKey reads the task whose task key is key; ok is false when
+// key names none.
 func (s *Store) GordonTaskByKey(ctx context.Context, key int64) (GordonTask, bool, error) {
-	t := GordonTask{ID: key}
+	var t GordonTask
 	var status, mode, createKey string
-	err := s.pool.QueryRow(ctx, `SELECT project, title, status, mode, coalesce(agent, ''), coalesce(effort, ''),
-			flag_local, flag_manual_steps, flag_fix_suggestions, coalesce(cores, ''), coalesce(memory, ''),
-			coalesce(description, ''), coalesce(create_key, '')
-		FROM tasks WHERE id = $1 AND vikunja_id IS NULL`, key).
-		Scan(&t.Row.Project, &t.Row.Title, &status, &mode, &t.Row.Agent, &t.Row.Effort, &t.Row.Local,
-			&t.Row.ManualSteps, &t.Row.FixSuggestions, &t.Row.Cores, &t.Row.Memory, &t.Description, &createKey)
+	err := s.pool.QueryRow(ctx, `SELECT t.id, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
+			coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, t.flag_auto_merge,
+			coalesce(t.cores, ''), coalesce(t.memory, ''), coalesce(t.description, ''), coalesce(t.create_key, ''),
+			coalesce(i.snapshot->'created_by'->>'username', '')
+		FROM tasks t LEFT JOIN vikunja_imports i ON i.vikunja_id = t.vikunja_id
+		WHERE t.task_key = $1`, key).
+		Scan(&t.ID, &t.Row.Project, &t.Row.Title, &status, &mode, &t.Row.Agent, &t.Row.Effort, &t.Row.Local,
+			&t.Row.ManualSteps, &t.Row.FixSuggestions, &t.Row.AutoMerge, &t.Row.Cores, &t.Row.Memory,
+			&t.Description, &createKey, &t.Creator)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return GordonTask{}, false, nil
 	}
@@ -75,32 +76,16 @@ func (s *Store) GordonTaskByKey(ctx context.Context, key int64) (GordonTask, boo
 		return GordonTask{}, false, err
 	}
 	t.Row.Key, t.Row.Status, t.Row.Mode, t.CreatedKey = key, TaskStatus(status), TaskMode(mode), createKey
-	if t.Labels, err = s.taskLabels(ctx, key); err != nil {
+	if t.Labels, err = s.taskLabels(ctx, t.ID); err != nil {
 		return GordonTask{}, false, err
 	}
-	t.Relations, err = s.keyedRelations(ctx, key, false)
+	t.Relations, err = s.keyedRelations(ctx, key)
 	return t, err == nil, err
 }
 
-// IsGordonOnly reports a task key naming a Gordon-only task.
-func (s *Store) IsGordonOnly(ctx context.Context, key int64) (bool, error) {
-	var yes bool
-	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tasks WHERE id = $1 AND vikunja_id IS NULL)`, key).
-		Scan(&yes)
-	return yes, err
-}
-
-// GordonRelationsOf reads the relations of the task whose task key is
-// key to the Gordon-only tasks: the ones Vikunja cannot list, since only
-// Gordon holds them.
-func (s *Store) GordonRelationsOf(ctx context.Context, key int64) ([]KeyedRelated, error) {
-	return s.keyedRelations(ctx, key, true)
-}
-
 // keyedRelations reads every task related to the task keyed key, both
-// sides of the stored relations, ordered by kind then Gordon id; with
-// gordonOnly, only the Gordon-only ones.
-func (s *Store) keyedRelations(ctx context.Context, key int64, gordonOnly bool) ([]KeyedRelated, error) {
+// sides of the stored relations, ordered by kind then Gordon id.
+func (s *Store) keyedRelations(ctx context.Context, key int64) ([]KeyedRelated, error) {
 	rows, err := s.pool.Query(ctx, `SELECT r.kind, o.task_key, o.id, o.project, o.title,
 			o.status IN ('done', 'wont_do')
 		FROM tasks me CROSS JOIN LATERAL (
@@ -112,8 +97,8 @@ func (s *Store) keyedRelations(ctx context.Context, key int64, gordonOnly bool) 
 				task_id
 			FROM task_relations WHERE other_id = me.id
 		) r JOIN tasks o ON o.id = r.id
-		WHERE me.task_key = $1 AND (NOT $2 OR o.vikunja_id IS NULL)
-		ORDER BY r.kind, o.id`, key, gordonOnly)
+		WHERE me.task_key = $1
+		ORDER BY r.kind, o.id`, key)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +111,7 @@ func (s *Store) keyedRelations(ctx context.Context, key int64, gordonOnly bool) 
 	})
 }
 
-// taskLabels reads a Gordon-only task's labels, by title.
+// taskLabels reads the labels of the task of Gordon id id, by title.
 func (s *Store) taskLabels(ctx context.Context, id int64) ([]TaskLabel, error) {
 	rows, err := s.pool.Query(ctx, `SELECT title, created_by FROM task_labels WHERE task_id = $1 ORDER BY title`, id)
 	if err != nil {
@@ -135,25 +120,24 @@ func (s *Store) taskLabels(ctx context.Context, id int64) ([]TaskLabel, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[TaskLabel])
 }
 
-// flagLabels are the labels a Gordon-only task's flags stand for, which
-// a label write keeps its row's flag columns equal to (as the task sync
-// does for a Vikunja task).
+// flagLabels are the labels a task's flags stand for, which a label
+// write keeps its row's flag columns equal to.
 var flagLabels = map[string]string{route.LocalLabel: "flag_local", route.ManualStepsLabel: "flag_manual_steps"}
 
-// SetTaskLabel puts the label title on the Gordon-only task keyed key,
-// as created by createdBy, or takes it off; a flag's label also sets its
-// flag. A label it already carries keeps its creator, unless the add is
-// trusted (createdBy is the trusted creator): then it becomes
-// createdBy's, as Vikunja would add the trusted label beside an
-// untrusted one of the same title. ErrNotGordonOnly when key names no
-// Gordon-only task.
+// SetTaskLabel puts the label title on the task keyed key, as created
+// by createdBy, or takes it off; a flag's label also sets its flag. A
+// label it already carries keeps its creator, unless the add is trusted
+// (createdBy is the trusted creator): then it becomes createdBy's, as
+// Vikunja would add the trusted label beside an untrusted one of the
+// same title. ErrNoTask when key names no task.
 func (s *Store) SetTaskLabel(ctx context.Context, key int64, title, createdBy string, on, trusted bool) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockGordonOnly(ctx, tx, key); err != nil {
+		id, err := lockTask(ctx, tx, key)
+		if err != nil {
 			return err
 		}
 		q := `DELETE FROM task_labels WHERE task_id = $1 AND title = $2`
-		args := []any{key, title}
+		args := []any{id, title}
 		if on {
 			q = `INSERT INTO task_labels (task_id, title, created_by) VALUES ($1, $2, $3)
 				ON CONFLICT (task_id, title) DO UPDATE SET created_by = EXCLUDED.created_by
@@ -167,39 +151,38 @@ func (s *Store) SetTaskLabel(ctx context.Context, key int64, title, createdBy st
 		if !ok {
 			return nil
 		}
-		_, err := tx.Exec(ctx, `UPDATE tasks SET `+col+` = $2, updated_at = now() WHERE id = $1 AND `+col+` <> $2`,
-			key, on)
+		_, err = tx.Exec(ctx, `UPDATE tasks SET `+col+` = $2, updated_at = now() WHERE id = $1 AND `+col+` <> $2`,
+			id, on)
 		return err
 	})
 }
 
-// SyncGordonAutoMerge sets the Gordon-only task's auto-merge flag to
-// whether it carries the label title as creator made it: the copy of the
-// trusted auto-merge label the web app reads, which the task sync keeps
-// for a Vikunja task. ErrNotGordonOnly when key names no Gordon-only
-// task.
+// SyncGordonAutoMerge sets the task's auto-merge flag to whether it
+// carries the label title as creator made it: the copy of the trusted
+// auto-merge label the web app reads. ErrNoTask when key names no task.
 func (s *Store) SyncGordonAutoMerge(ctx context.Context, key int64, title, creator string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockGordonOnly(ctx, tx, key); err != nil {
+		id, err := lockTask(ctx, tx, key)
+		if err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE tasks t SET flag_auto_merge = l.has, updated_at = now()
+		_, err = tx.Exec(ctx, `UPDATE tasks t SET flag_auto_merge = l.has, updated_at = now()
 			FROM (SELECT EXISTS (SELECT 1 FROM task_labels WHERE task_id = $1 AND title = $2 AND created_by = $3)
 				AS has) l
-			WHERE t.id = $1 AND t.flag_auto_merge <> l.has`, key, title, creator)
+			WHERE t.id = $1 AND t.flag_auto_merge <> l.has`, id, title, creator)
 		return err
 	})
 }
 
-// lockGordonOnly locks the Gordon-only task's row, ErrNotGordonOnly when
-// there is none.
-func lockGordonOnly(ctx context.Context, tx pgx.Tx, key int64) error {
-	var one int
-	err := tx.QueryRow(ctx, `SELECT 1 FROM tasks WHERE id = $1 AND vikunja_id IS NULL FOR NO KEY UPDATE`, key).Scan(&one)
+// lockTask locks the row of the task keyed key and returns its Gordon
+// id, ErrNoTask when there is none.
+func lockTask(ctx context.Context, tx pgx.Tx, key int64) (int64, error) {
+	var id int64
+	err := tx.QueryRow(ctx, `SELECT id FROM tasks WHERE task_key = $1 FOR NO KEY UPDATE`, key).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("task %d: %w", key, ErrNotGordonOnly)
+		return 0, fmt.Errorf("task key %d: %w", key, ErrNoTask)
 	}
-	return err
+	return id, err
 }
 
 // Vikunja's relation kinds, as a set-relation action names them.
@@ -304,34 +287,34 @@ func gordonIDsOfKeys(ctx context.Context, tx pgx.Tx, a, b int64) ([2]int64, erro
 	return out, nil
 }
 
-// SetGordonAgent makes agent the Gordon-only task's agent (its one
-// assignee), ErrNotGordonOnly when key names no Gordon-only task.
+// SetGordonAgent makes agent the task's agent (its one assignee),
+// ErrNoTask when key names no task.
 func (s *Store) SetGordonAgent(ctx context.Context, key int64, agent string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockGordonOnly(ctx, tx, key); err != nil {
+		id, err := lockTask(ctx, tx, key)
+		if err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE tasks SET agent = nullif($2, ''), updated_at = now()
-			WHERE id = $1 AND agent IS DISTINCT FROM nullif($2, '')`, key, agent)
+		_, err = tx.Exec(ctx, `UPDATE tasks SET agent = nullif($2, ''), updated_at = now()
+			WHERE id = $1 AND agent IS DISTINCT FROM nullif($2, '')`, id, agent)
 		return err
 	})
 }
 
-// CloseGordonTask closes the open Gordon-only task: what marking a
-// Vikunja task done is for one, read as the task sync reads a done
-// Vikunja task: won't do when it carries the won't-do label, else done.
-// A closed one keeps its status; ErrNotGordonOnly when key names no
-// Gordon-only task.
+// CloseGordonTask closes the open task: won't do when it carries the
+// won't-do label, else done. A closed one keeps its status; ErrNoTask
+// when key names no task.
 // The new status settles its parent's wake as any status change does.
 func (s *Store) CloseGordonTask(ctx context.Context, key int64) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockGordonOnly(ctx, tx, key); err != nil {
+		id, err := lockTask(ctx, tx, key)
+		if err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, `UPDATE tasks SET updated_at = now(), status = CASE WHEN EXISTS
 				(SELECT 1 FROM task_labels WHERE task_id = $1 AND title = $4) THEN $3 ELSE $2 END
 			WHERE id = $1 AND status <> ALL($5)`,
-			key, string(StatusDone), string(StatusWontDo), route.WontDoLabel, closedStatuses)
+			id, string(StatusDone), string(StatusWontDo), route.WontDoLabel, closedStatuses)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
@@ -350,7 +333,7 @@ func (s *Store) TaskIDByKey(ctx context.Context, key int64) (int64, error) {
 	return id, err
 }
 
-// LabelledTask is a Gordon-only task a label search found.
+// LabelledTask is a task a label search found.
 type LabelledTask struct {
 	ID          int64
 	Project     string
@@ -359,7 +342,7 @@ type LabelledTask struct {
 	Description string
 }
 
-// GordonTasksLabelled lists the Gordon-only tasks carrying the label
+// GordonTasksLabelled lists the tasks carrying the label
 // title whose description holds text and that keep accepts (a text's
 // own syntax: one may be another's prefix), by Gordon id, at most limit
 // (the newest kept: a refused one never takes the place of an older one
@@ -368,7 +351,7 @@ func (s *Store) GordonTasksLabelled(ctx context.Context, title, text string, kee
 	limit int) ([]LabelledTask, error) {
 	rows, err := s.pool.Query(ctx, `SELECT t.id, t.project, t.title, t.status, coalesce(t.description, '')
 		FROM tasks t
-		WHERE t.vikunja_id IS NULL AND position($2 in coalesce(t.description, '')) > 0
+		WHERE position($2 in coalesce(t.description, '')) > 0
 			AND EXISTS (SELECT 1 FROM task_labels l WHERE l.task_id = t.id AND l.title = $1)
 		ORDER BY t.id DESC`, title, text)
 	if err != nil {
@@ -393,7 +376,7 @@ func (s *Store) GordonTasksLabelled(ctx context.Context, title, text string, kee
 	return out, nil
 }
 
-// HasTaskLabel reports the Gordon-only task id carrying the label title.
+// HasTaskLabel reports the task of Gordon id id carrying the label title.
 func (s *Store) HasTaskLabel(ctx context.Context, id int64, title string) (bool, error) {
 	var yes bool
 	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM task_labels WHERE task_id = $1 AND title = $2)`,

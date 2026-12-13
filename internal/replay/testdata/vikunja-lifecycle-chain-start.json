@@ -1,30 +1,22 @@
 {
-  "description": "A chain parent dragged into Doing starts (its row running) and queues a start command of its lowest-index open subtask, with the parent's agent for a subtask that has none: the subtask's own decision assigns it, synchronises its auto-merge label, starts its run and posts the chain-started notice. No card is moved. A chain-started marker in the owner's own comment proves nothing.",
+  "description": "A chain parent the owner's start set running, requeued, queues a start command of its lowest-index open subtask, with the parent's agent for a subtask that has none: the subtask's own decision assigns it, synchronises its auto-merge label, starts its run and posts the chain-started notice. A chain-started marker in the owner's own comment proves nothing.",
   "delivery": {
     "source": "vikunja",
     "body": {
       "event_name": "task.updated",
-      "time": "2026-11-20T08:00:00Z",
       "data": {
         "task": {
           "id": 4300,
-          "project_id": 3,
-          "done": false,
-          "labels": [
-            {
-              "title": "chain"
-            }
-          ],
-          "assignees": [
-            {
-              "username": "claude-opus"
-            }
-          ]
+          "project_id": 3
         },
-        "doer": {
-          "username": "eric"
+        "gordon": {
+          "requeue": "command/task/4300/start-1",
+          "depth": 1
         }
       }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
     }
   },
   "state": {
@@ -38,9 +30,7 @@
       "assignees": [
         "claude-opus"
       ],
-      "buckets": [
-        "Doing"
-      ],
+      "buckets": [],
       "relations": {
         "subtasks": [
           {
@@ -54,7 +44,8 @@
             "done": false
           }
         ]
-      }
+      },
+      "gordon_only": true
     },
     "subtasks": [
       {
@@ -63,10 +54,9 @@
         "done": false,
         "labels": [],
         "assignees": [],
-        "buckets": [
-          "To-Do"
-        ],
-        "index": 2
+        "buckets": [],
+        "index": 2,
+        "gordon_only": true
       },
       {
         "id": 4301,
@@ -74,10 +64,9 @@
         "done": false,
         "labels": [],
         "assignees": [],
-        "buckets": [
-          "To-Do"
-        ],
-        "index": 1
+        "buckets": [],
+        "index": 1,
+        "gordon_only": true
       }
     ],
     "comments": [
@@ -88,17 +77,24 @@
       }
     ]
   },
-  "ledger": {},
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4300,
+        "status": "running"
+      }
+    ]
+  },
   "expect": {
     "outcome": "act",
-    "delivery_key": "vikunja/task.updated/4300/13d2bfbd6e0bc15eaf9b40cb9115e5d5",
+    "delivery_key": "vikunja/task.updated/4300/805ccabebaf2818d799fe388039bb48d",
     "request_key": "vikunja/task/4300",
     "families": [
       {
         "family": "task-implement",
         "project": "hollingsworth",
         "outcome": "ignore",
-        "reason": "chain-parent"
+        "reason": "not-in-doing"
       },
       {
         "family": "vikunja-chain",
@@ -131,20 +127,22 @@
     ],
     "doing": {
       "task_id": 4300,
-      "entry": 1,
-      "in_doing": true
+      "entry": 0,
+      "in_doing": false
     },
     "status_change": {
       "task_id": 4300,
       "status": "running",
+      "from": [
+        "queued",
+        "running",
+        "waiting_on_you"
+      ],
       "seed": {
         "project": "hollingsworth",
         "title": "",
         "mode": "implement"
       }
-    },
-    "card": {
-      "task_id": 4300
     }
   }
 }

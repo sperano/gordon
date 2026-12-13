@@ -1,0 +1,63 @@
+{
+  "description": "A start while the task's run is still active starts nothing: the run of the same Task, named with the task's former vik- lead.",
+  "delivery": {
+    "source": "command",
+    "body": {
+      "key": "start-1",
+      "task": 4101,
+      "command": "start"
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4101,
+      "project_id": 3,
+      "done": false,
+      "labels": [
+        "feature",
+        "urgent"
+      ],
+      "assignees": [
+        "claude-opus"
+      ],
+      "buckets": [],
+      "gordon_only": true,
+      "gordon_id": 101
+    }
+  },
+  "ledger": {
+    "runs": [
+      {
+        "name": "vik-4101-hollingsworth-impl-opus",
+        "active": true,
+        "exists": true
+      }
+    ],
+    "tasks": [
+      {
+        "task_id": 4101,
+        "status": "backlog"
+      }
+    ],
+    "gordon_ids": [
+      {
+        "task_id": 4101,
+        "gordon_id": 101,
+        "vikunja_branch": true
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "duplicate",
+    "delivery_key": "command/task/4101/start-1",
+    "request_key": "command/task/4101/start-1",
+    "families": [
+      {
+        "family": "task-command",
+        "project": "hollingsworth",
+        "outcome": "duplicate",
+        "reason": "run-active"
+      }
+    ]
+  }
+}

@@ -3,7 +3,6 @@ package config
 import (
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestLifecycleDefaults(t *testing.T) {
@@ -11,43 +10,20 @@ func TestLifecycleDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := c.Lifecycle
-	if l.WriteTokenFile == "" || l.TaskSyncInterval != 0 || l.WebURL != "" || l.VerboseStart {
-		t.Fatalf("lifecycle defaults %+v: the writer, no task sync", l)
+	if l := c.Lifecycle; l != (Lifecycle{}) {
+		t.Fatalf("lifecycle defaults %+v, want none set", l)
 	}
 }
 
 func TestLifecycleOverrides(t *testing.T) {
 	env := workerEnv(t)
-	env["GORDON_VIKUNJA_WRITE_TOKEN_FILE"] = file(t, "w", "wtoken\n")
-	writeTokenFile := env["GORDON_VIKUNJA_WRITE_TOKEN_FILE"]
-	env["GORDON_VIKUNJA_RECONCILE_INTERVAL"] = "5m"
 	env["GORDON_WEB_URL"] = "https://gordon.example/"
 	c, err := LoadWorker(envOf(env))
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := c.Lifecycle
-	if l.WriteTokenFile != writeTokenFile || l.TaskSyncInterval != 5*time.Minute ||
-		l.WebURL != "https://gordon.example" {
+	if l := c.Lifecycle; l.WebURL != "https://gordon.example" {
 		t.Fatalf("lifecycle overrides %+v", l)
-	}
-	if !strings.Contains(c.String(), "vikunja_writer=true task_sync=5m0s") || strings.Contains(c.String(), "wtoken") {
-		t.Fatalf("start log %q", c.String())
-	}
-}
-
-func TestTaskSyncIntervalZeroIsOff(t *testing.T) {
-	for _, v := range []string{"0", "0s"} {
-		env := workerEnv(t)
-		env["GORDON_VIKUNJA_RECONCILE_INTERVAL"] = v
-		c, err := LoadWorker(envOf(env))
-		if err != nil {
-			t.Fatalf("GORDON_VIKUNJA_RECONCILE_INTERVAL=%s: %v", v, err)
-		}
-		if c.Lifecycle.TaskSyncInterval != 0 {
-			t.Fatalf("GORDON_VIKUNJA_RECONCILE_INTERVAL=%s: interval %s, want off", v, c.Lifecycle.TaskSyncInterval)
-		}
 	}
 }
 
@@ -56,13 +32,9 @@ func TestLifecycleRefusals(t *testing.T) {
 		set  map[string]string
 		want string
 	}{
-		"negative reconcile interval": {map[string]string{"GORDON_VIKUNJA_RECONCILE_INTERVAL": "-1m"},
-			`GORDON_VIKUNJA_RECONCILE_INTERVAL="-1m"`},
 		"bad start notice": {map[string]string{"GORDON_VIKUNJA_START_NOTICE": "loud"},
 			`GORDON_VIKUNJA_START_NOTICE="loud": want "terse" or "verbose"`},
 		"bad web url": {map[string]string{"GORDON_WEB_URL": "gordon"}, `GORDON_WEB_URL="gordon"`},
-		"no writer": {map[string]string{"GORDON_VIKUNJA_WRITE_TOKEN_FILE": ""},
-			"GORDON_VIKUNJA_WRITE_TOKEN_FILE is required: Gordon's Vikunja writes need it"},
 		"no service user": {routingWith(`"vikunja_service_user":""`),
 			"GORDON_ROUTING_CONFIG_FILE policy vikunja_service_user is empty"},
 		"no web url": {routingWith(`"vikunja_web_url":""`), "policy vikunja_web_url is empty"},

@@ -3,7 +3,7 @@
 // and proves the copy complete. It only reads Vikunja.
 //
 // Every task of every routed project is imported: its typed row and
-// relations, derived as the task sync derives them (internal/tasksync),
+// relations, derived from its labels and assignees (internal/vikunjaimport/derive),
 // its description, its creation and comments as transcript entries under
 // the keys their webhook deliveries record them with (so neither path
 // duplicates the other), its attachments (content in Postgres up to a

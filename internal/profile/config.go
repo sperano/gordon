@@ -208,7 +208,7 @@ type Policy struct {
 	PullRequestAuthors []string `json:"pull_request_authors"`
 	// ImplicitRequests makes an owner comment without the trigger a
 	// request on a task assigned to an agent or on an agent pull request
-	// (route.Router.ImplicitVikunjaRequest, ImplicitGitHubRequest).
+	// (route.Router.ImplicitGitHubRequest).
 	ImplicitRequests  bool     `json:"implicit_requests,omitempty"`
 	ReviewSkipAuthors []string `json:"review_skip_authors"`
 	DiscussLabel      string   `json:"discuss_label"`

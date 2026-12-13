@@ -5,9 +5,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/upstream"
 )
 
 // Store is what the tools read from Gordon's database.
@@ -31,28 +29,16 @@ type Store interface {
 	SearchTasks(ctx context.Context, q store.TaskSearch) ([]store.TaskView, error)
 	AttachmentContent(ctx context.Context, id int64, start func(store.StoredAttachment) error,
 		write func(chunk []byte) error) error
-	// GordonTasksLabelled lists the newest Gordon-only tasks carrying a
-	// label whose description holds a text and that keep accepts, and
-	// HasTaskLabel reports one carrying a label: the cluster triage's
-	// tasks Vikunja does not hold.
+	// GordonTasksLabelled lists the newest tasks carrying a label whose
+	// description holds a text and that keep accepts, and HasTaskLabel
+	// reports one carrying a label: the cluster triage's tasks.
 	GordonTasksLabelled(ctx context.Context, title, text string, keep func(string) bool, limit int) ([]store.LabelledTask, error)
 	HasTaskLabel(ctx context.Context, id int64, title string) (bool, error)
 }
 
-// Vikunja is what the tools read from Vikunja: what Gordon's rows do not
-// hold yet (a task's labels, the cluster triage's search).
-type Vikunja interface {
-	// Task is a Vikunja task: the cluster triage reads its labels.
-	Task(ctx context.Context, id int64) (event.Task, error)
-	// SearchTasks lists the tasks matching filter whose title or
-	// description holds search: the cluster triage's fingerprint search.
-	SearchTasks(ctx context.Context, search, filter string) ([]event.Task, error)
-}
-
 // Reads are the server's sources.
 type Reads struct {
-	Store   Store
-	Vikunja Vikunja
+	Store Store
 	// Steps reads and declares post-merge steps (nil: the steps tools
 	// answer unavailable), checked against StepRules.
 	Steps     Steps
@@ -122,12 +108,4 @@ func (s *Server) target(ctx context.Context, own, taskID int64) (scoped, *toolEr
 func (s *Server) unavailable(what string, err error) *toolError {
 	s.log.Warn("mcp read failed", "read", what, "err", err)
 	return fail(ResultUnavailable, "%s unavailable, retry later", what)
-}
-
-// vikunjaError answers a failed Vikunja read: not found, or unavailable.
-func (s *Server) vikunjaError(what string, err error) *toolError {
-	if upstream.ClassOf(err) == upstream.NotFound {
-		return fail(ResultNotFound, "%s not found in Vikunja", what)
-	}
-	return s.unavailable(what, err)
 }

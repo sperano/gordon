@@ -5,7 +5,7 @@
 // the Won't Do label, gone or moved out). It never derives a status:
 // Gordon's decisions set it (route.StatusChange), a new row starting in
 // the backlog. It is the backfill of nextgen Gordon M1.1.
-package tasksync
+package derive
 
 import (
 	"strings"
@@ -33,9 +33,9 @@ const (
 // new row starts in the backlog and an existing one keeps its own. Effort
 // is left empty too: Vikunja has no per-task effort, so a new task takes
 // its project's default and an existing one keeps its own
-// (store.SyncTasks). The description is Vikunja's HTML without the NUL
+// (store.ImportTask). The description is Vikunja's HTML without the NUL
 // characters PostgreSQL text refuses, which fills the row's only while it
-// has none (store.SyncTasks); nil for an empty one, so a description
+// has none (store.ImportTask); nil for an empty one, so a description
 // written in Vikunja later still fills the row.
 func Derive(cfg profile.Config, proj profile.Project, t event.Task) (store.TaskRow, []store.TaskRelation) {
 	row := store.TaskRow{

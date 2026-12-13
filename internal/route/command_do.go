@@ -10,16 +10,14 @@ import (
 // message has no id to name its run after.
 const ReasonNoMessageID = "message-without-id"
 
-// cmdDo routes a do or a plan command: the owner's message sent through Gordon
-// instead of as a Vikunja comment. It is decided as a `/gordon` comment
-// on the fresh task is (taskComment): the same blockers (a closed task
-// answered), the same mode
-// (followUpMode), the same follow-up run and status change, so it queues
-// behind the task's responder, is retracted and counts against the
-// limits like a comment's. Its inbox row is the message: that row's id
-// names the run in place of a comment id. No comment exists to react to,
-// and a refusal is the decision's reason rather than an unanswered notice
-// on the Vikunja task, where the message was not sent.
+// cmdDo routes a do or a plan command: the owner's message sent through
+// Gordon, the only way a task gets an owner request now that Vikunja
+// comments are not routed. It is decided on the fresh task: a closed task
+// answered (requestBlocker), its mode by followUpMode, a follow-up run and
+// status change, so it queues behind the task's responder, is retracted
+// and counts against the limits. Its inbox row is the message: that row's
+// id names the run. No comment exists to react to, and a refusal is the
+// decision's reason rather than an unanswered notice.
 //
 // A plan is a do the task's agent answers in plan mode whatever the
 // task's mode or state: a discuss answer, read-only.

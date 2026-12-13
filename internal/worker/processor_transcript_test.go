@@ -1,12 +1,14 @@
 package worker
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
@@ -33,29 +35,33 @@ func (e *env) transcriptRows(t *testing.T) [][4]string {
 	return out
 }
 
-// TestDecisionRecordsTheTranscript: the owner's request lands on its
-// task's transcript with the run it queued; a reconciler resend of the
-// request, a duplicate, adds nothing.
+// TestDecisionRecordsTheTranscript: the owner's PR request lands on its
+// linked task's transcript (its run, a pull request's follow-up, names no
+// task and adds no run event); a resend of the request, a duplicate,
+// adds nothing.
 func TestDecisionRecordsTheTranscript(t *testing.T) {
 	e := newEnv(t)
-	task := eligible()
-	task.Labels = append(task.Labels, "in progress")
-	e.tasks.tasks[implementTaskID] = task
-	e.accept(t, storedDelivery(t, event.SourceVikunja, nil, ownerCommentOn(3)))
+	servePR(e)
+	e.accept(t, ownerPRComment(t, firstGUID))
 	e.tick(t)
-	resend := `{"event_name":"task.comment.created","data":{"task":{"id":4101,"project_id":3},` +
-		`"comment":{"id":91,"comment":"/gordon go"},"doer":{"username":"eric"},"redispatch":"2026-12-06T00:00:00Z"}}`
-	e.accept(t, storedDelivery(t, event.SourceVikunja, nil, resend))
+	e.accept(t, ownerPRComment(t, secondGUID))
 	e.tick(t)
-	want := [][4]string{{"4101", "owner_message", "eric", ""}, {"4101", "run_event", "claude-opus", "queued"}}
+	want := [][4]string{{"4101", "owner_message", "sperano", ""}}
 	if got := e.transcriptRows(t); !reflect.DeepEqual(got, want) {
 		t.Fatalf("transcript %v, want %v", got, want)
 	}
+	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1`, prFollowupRun); n != 1 {
+		t.Fatalf("%d runs named %s, want 1", n, prFollowupRun)
+	}
 }
+
+// prFollowupRun is the follow-up run ownerPRComment's request starts.
+var prFollowupRun = fmt.Sprintf("grdn-%d-hollingsworth-followup-%d-cmt%d", prGordonID, prNumber, prCommentID)
 
 func TestUnconfiguredProjectHasNoTranscript(t *testing.T) {
 	e := newEnv(t)
-	e.accept(t, storedDelivery(t, event.SourceVikunja, nil, ownerCommentOn(unconfiguredProject)))
+	e.accept(t, storedDelivery(t, event.SourceVikunja,
+		map[string]string{event.SyntheticHeader: store.SyntheticRequeue}, doneRequeueOn(unconfiguredProject)))
 	e.tick(t)
 	if got := e.transcriptRows(t); len(got) != 0 {
 		t.Fatalf("transcript %v, want none", got)
@@ -68,17 +74,17 @@ func TestFailedTranscriptKeepsTheDecision(t *testing.T) {
 	e := newEnv(t)
 	storetest.Exec(t, e.dbURL, `ALTER TABLE transcript_entries
 		ADD CONSTRAINT no_owner_message CHECK (kind <> 'owner_message')`)
-	task := eligible()
-	task.Labels = append(task.Labels, "in progress")
-	e.tasks.tasks[implementTaskID] = task
-	id := e.accept(t, storedDelivery(t, event.SourceVikunja, nil, ownerCommentOn(3)))
+	servePR(e)
+	id := e.accept(t, ownerPRComment(t, firstGUID))
 	e.tick(t)
 	if state, attempts, lastErr := e.inboxRow(t, id); state != "done" || attempts != 1 || lastErr != "" {
 		t.Fatalf("inbox row %s/%d/%q, want done/1/\"\"", state, attempts, lastErr)
 	}
-	want := [][4]string{{"4101", "run_event", "claude-opus", "queued"}}
-	if got := e.transcriptRows(t); !reflect.DeepEqual(got, want) {
-		t.Fatalf("transcript %v, want %v", got, want)
+	if got := e.transcriptRows(t); len(got) != 0 {
+		t.Fatalf("transcript %v, want none", got)
+	}
+	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1 AND inbox_id = $2`, prFollowupRun, id); n != 1 {
+		t.Fatalf("%d runs named %s for the request, want 1", n, prFollowupRun)
 	}
 	const logged = `"msg":"transcript entries dropped; the decision is recorded"`
 	if !strings.Contains(e.logs.String(), logged) || !strings.Contains(e.logs.String(), "no_owner_message") {

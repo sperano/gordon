@@ -30,13 +30,19 @@ func pushRule() profile.PushTask {
 
 // pushWorld is an executor of the rule creating in Gordon, with an empty
 // start queue.
-func pushWorld(t *testing.T) (*fakeVikunja, *Executor, *fakeGordon, *fakeStarts) {
+func pushWorld(t *testing.T) (*fake, *Executor, *fakeGordon, *fakeStarts) {
 	t.Helper()
 	f := newFake(t)
-	g, starts := newGordon(), &fakeStarts{}
-	ex := withGordon(executor(f, nil), g, starts)
+	ex := executor(f, nil)
 	ex.PushTasks = []profile.PushTask{pushRule()}
-	return f, ex, g, starts
+	return f, ex, f.g, f.starts
+}
+
+// legacyTask is a task imported from Vikunja as Gordon's rows hold it:
+// its project, description and whether it is closed.
+type legacyTask struct {
+	project, desc string
+	closed        bool
 }
 
 // pushOf is a Gordon-only task the rule created for sha.
@@ -48,9 +54,9 @@ func pushOf(sha string, status store.TaskStatus) gordonTask {
 // TestCreatePushTask: the task is created in Gordon as titled and
 // described (with its mark), labelled as Gordon's user made the rule's
 // labels, its agent the rule's, and its start command queued with that
-// agent as Gordon's own synthetic command; nothing is written to Vikunja.
+// agent as Gordon's own synthetic command.
 func TestCreatePushTask(t *testing.T) {
-	f, ex, g, starts := pushWorld(t)
+	_, ex, g, starts := pushWorld(t)
 	a := action.PushTask(3, "agentshared", pushSHA)
 	if applied, err := ex.Recover(ctx, a); err != nil || applied {
 		t.Fatalf("Recover before = %v, %v, want not applied", applied, err)
@@ -73,44 +79,41 @@ func TestCreatePushTask(t *testing.T) {
 		!maps.Equal(starts.queued[0].Headers, map[string]string{store.SyntheticHeader: store.SyntheticStart}) {
 		t.Fatalf("queued %+v, want the start command %s", starts.queued, wantBody)
 	}
-	if len(f.writes) != 0 {
-		t.Fatalf("Vikunja writes %v, want none", f.writes)
-	}
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
 		t.Fatalf("Recover after = %v, %v, want applied", applied, err)
 	}
 }
 
 // TestCreatePushTaskDedupe: an undone task of the rule for another
-// commit, Gordon's or one Vikunja holds that Gordon's user created,
-// takes the push: nothing is created and the action is applied; a done
-// one, or one Vikunja holds with a mark pasted by another user, does
-// not, and a pasted one newer than Gordon's does not hide it.
+// commit, Gordon's or one imported from Vikunja that Gordon's Vikunja
+// user created (its import's creator), takes the push: nothing is
+// created and the action is applied; a done one, or an imported one with
+// a mark pasted by another user, does not, and a pasted one newer than
+// Gordon's does not hide it.
 func TestCreatePushTaskDedupe(t *testing.T) {
 	open := legacyTask{project: "gordon", desc: pushtask.Description(pushRule(), pushOther)}
 	for name, c := range map[string]struct {
-		setup  func(*fakeVikunja, *fakeGordon)
+		setup  func(*fakeGordon)
 		create bool
 	}{
-		"Gordon's open": {func(_ *fakeVikunja, g *fakeGordon) { g.add(pushOf(pushOther, store.StatusRunning)) }, false},
-		"Vikunja's open": {func(f *fakeVikunja, g *fakeGordon) {
-			legacyAt(f, g, 2300, gordon, open)
+		"Gordon's open":                         {func(g *fakeGordon) { g.add(pushOf(pushOther, store.StatusRunning)) }, false},
+		"imported open":                         {func(g *fakeGordon) { legacyAt(g, 2300, gordon, open) }, false},
+		"imported open, pasted by another user": {func(g *fakeGordon) { legacyAt(g, 2300, "alice", open) }, true},
+		"imported open under a newer pasted one": {func(g *fakeGordon) {
+			legacyAt(g, 2300, gordon, open)
+			legacyAt(g, 2301, "alice", legacyTask{project: "gordon", desc: pushtask.Description(pushRule(), pushSHA)})
 		}, false},
-		"Vikunja's open, pasted by another user": {func(f *fakeVikunja, g *fakeGordon) {
-			legacyAt(f, g, 2300, "alice", open)
+		"imported closed": {func(g *fakeGordon) {
+			legacyAt(g, 2300, gordon, legacyTask{project: "gordon", desc: open.desc, closed: true})
 		}, true},
-		"Vikunja's open under a newer pasted one": {func(f *fakeVikunja, g *fakeGordon) {
-			legacyAt(f, g, 2300, gordon, open)
-			legacyAt(f, g, 2301, "alice", legacyTask{project: "gordon", desc: pushtask.Description(pushRule(), pushSHA)})
-		}, false},
-		"Gordon's done": {func(_ *fakeVikunja, g *fakeGordon) { g.add(pushOf(pushOther, store.StatusDone)) }, true},
-		"another project's": {func(f *fakeVikunja, g *fakeGordon) {
-			legacyAt(f, g, 2300, gordon, legacyTask{project: "other", desc: open.desc})
+		"Gordon's done": {func(g *fakeGordon) { g.add(pushOf(pushOther, store.StatusDone)) }, true},
+		"another project's": {func(g *fakeGordon) {
+			legacyAt(g, 2300, gordon, legacyTask{project: "other", desc: open.desc})
 		}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f, ex, g, starts := pushWorld(t)
-			c.setup(f, g)
+			_, ex, g, starts := pushWorld(t)
+			c.setup(g)
 			before := len(g.ids())
 			a := action.PushTask(3, "agentshared", pushSHA)
 			if applied, err := ex.Recover(ctx, a); err != nil || applied == c.create {
@@ -127,32 +130,39 @@ func TestCreatePushTaskDedupe(t *testing.T) {
 	}
 }
 
-// TestCreatePushTaskLegacyRead: a failed Vikunja read of a task Vikunja
-// holds carrying the rule's mark creates nothing and is retried; one
-// Vikunja no longer has counts for nothing.
+// TestCreatePushTaskLegacyRead: a failed read of an imported task
+// carrying the rule's mark creates nothing and is retried; once read, its
+// creator (Gordon's Vikunja user) makes it the rule's, so the push
+// creates nothing.
 func TestCreatePushTaskLegacyRead(t *testing.T) {
-	f, ex, g, starts := pushWorld(t)
-	legacyAt(f, g, 2300, gordon, legacyTask{project: "gordon", desc: pushtask.Description(pushRule(), pushOther)})
-	f.refuse["GET /tasks/2300"] = true
+	_, ex, g, starts := pushWorld(t)
+	legacyAt(g, 2300, gordon, legacyTask{project: "gordon", desc: pushtask.Description(pushRule(), pushOther)})
+	down := errors.New("db down")
+	g.failRead[2300] = down
 	a := action.PushTask(3, "agentshared", pushSHA)
-	if err := ex.Execute(ctx, a); err == nil || worker.IsPermanent(err) || len(g.ids()) != 0 || len(starts.queued) != 0 {
+	if err := ex.Execute(ctx, a); !errors.Is(err, down) || worker.IsPermanent(err) || len(g.ids()) != 0 ||
+		len(starts.queued) != 0 {
 		t.Fatalf("Execute = %v, %d tasks, queued %d; want a retryable failure creating nothing", err, len(g.ids()),
 			len(starts.queued))
 	}
-	delete(f.refuse, "GET /tasks/2300")
-	f.mu.Lock()
-	delete(f.tasks, 2300)
-	f.mu.Unlock()
-	if err := ex.Execute(ctx, a); err != nil || len(g.ids()) != 1 || len(starts.queued) != 1 {
-		t.Fatalf("Execute = %v, %d tasks, queued %d; want the commit's task", err, len(g.ids()), len(starts.queued))
+	delete(g.failRead, 2300)
+	if err := ex.Execute(ctx, a); err != nil || len(g.ids()) != 0 || len(starts.queued) != 0 {
+		t.Fatalf("Execute = %v, %d tasks, queued %d; want the imported task taking the push", err, len(g.ids()),
+			len(starts.queued))
+	}
+	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
+		t.Fatalf("Recover = %v, %v; want applied", applied, err)
 	}
 }
 
-// legacyAt is a task Vikunja holds, created by creator, that Gordon's
-// rows know of as l.
-func legacyAt(f *fakeVikunja, g *fakeGordon, key int64, creator string, l legacyTask) {
-	f.put(Task{ID: key, ProjectID: 3, Description: l.desc, Done: l.closed, CreatedBy: User{Username: creator}})
-	g.legacy[key] = l
+// legacyAt is the task imported from Vikunja task key, created there by
+// creator, as l.
+func legacyAt(g *fakeGordon, key int64, creator string, l legacyTask) {
+	row := store.TaskRow{Project: l.project, Title: "imported", Status: store.StatusBacklog}
+	if l.closed {
+		row.Status = store.StatusDone
+	}
+	g.addImported(key, 0, creator, gordonTask{row: row, desc: l.desc})
 }
 
 // TestCreatePushTaskFinishesTheCommitsTask: the commit's task found again

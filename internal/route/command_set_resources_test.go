@@ -136,30 +136,3 @@ func equalCommand(a, b event.Command) bool {
 	}
 	return a.Key == b.Key && a.Name == b.Name && a.Task == b.Task
 }
-
-// TestResourcesCommentSendsTheCommand: the owner's `/gordon
-// set-resources` comment is the command, keyed by its comment: 👀, then
-// the action. Refused, it is answered with the unanswered notice; a
-// comment of anyone else is rejected.
-func TestResourcesCommentSendsTheCommand(t *testing.T) {
-	r := choicesRouter()
-	sent := task(5, 136, nil, "claude-opus")
-	st := route.State{Task: inBucket("To-Do", nil, "claude-opus")}
-	d := r.Decide(comment(t, sent, 9, "<p>/gordon set-resources cores-8 default</p>", "eric"), st, replay.Ledger{})
-	fd := family(t, d)
-	expectFamily(t, fd, run.TaskCommand, route.Act, "")
-	want := append([]action.Action{action.New(action.React, action.VikunjaComment(9), "eyes")},
-		resourcesAction("gordon-comment-9", `{"cores":"cores-8","memory":""}`)...)
-	if !slices.Equal(fd.Actions, want) {
-		t.Errorf("actions %+v, want %+v", fd.Actions, want)
-	}
-	d = r.Decide(comment(t, sent, 9, "<p>/gordon set-resources cores-64 default</p>", "eric"), st, replay.Ledger{})
-	fd = family(t, d)
-	expectFamily(t, fd, run.TaskCommand, route.Reject, route.ReasonUnknownCores)
-	wantKeys := []string{"react:vikunja/comment/9:eyes", "post-notice:vikunja/task/5:unanswered:9:" + route.ReasonUnknownCores}
-	if got := keys(fd.Actions); !slices.Equal(got, wantKeys) {
-		t.Errorf("refused: actions %v, want %v", got, wantKeys)
-	}
-	d = r.Decide(comment(t, sent, 9, "<p>/gordon set-resources cores-8 default</p>", "mallory"), st, replay.Ledger{})
-	expect(t, d, route.Reject, route.ReasonNotOwner)
-}

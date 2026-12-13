@@ -56,7 +56,7 @@ func runningLedger(rows ...replay.TaskStatus) replay.Ledger {
 // decideChain decides parent 40's update and returns its chain family.
 func decideChain(t *testing.T, r route.Router, st route.State, led replay.Ledger) (route.Decision, route.FamilyDecision) {
 	t.Helper()
-	d := r.Decide(updated(t, task(40, sillage, []string{"chain"})), st, led)
+	d := r.DecideAuthenticated(updated(t, task(40, sillage, []string{"chain"})), st, led)
 	fd, ok := familyOf(d, run.VikunjaChain)
 	if !ok {
 		t.Fatalf("no chain family in %+v", d)
@@ -253,7 +253,7 @@ func TestScheduleIsDeterministic(t *testing.T) {
 func TestFinishedChildUnblocksAndWakesItsParent(t *testing.T) {
 	child := &event.Task{ID: 42, ProjectID: sillage, Done: true, Relations: event.Relations{
 		Parents: []event.Related{{ID: 40, ProjectID: sillage}}, Blocking: []event.Related{{ID: 43, ProjectID: sillage}}}}
-	d := parallelRouter().Decide(updated(t, task(42, sillage, nil)), route.State{Task: child}, replay.Ledger{})
+	d := parallelRouter().DecideAuthenticated(updated(t, task(42, sillage, nil)), route.State{Task: child}, replay.Ledger{})
 	if got := requeued(d); !slices.Equal(got, []int64{40, 43}) {
 		t.Fatalf("requeued %v, want the parent and the blocked sibling", got)
 	}

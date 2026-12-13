@@ -2,23 +2,19 @@ package lifecycle
 
 import (
 	"errors"
-	"net/http"
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/worker"
 )
 
-// queuedRow is task 5's row waiting for its blockers.
-var queuedRow = map[int64]store.TaskStatus{5: store.StatusQueued}
-
-func blockedTask(done bool, buckets ...string) Task {
+// blockedTask is task 5 of project gordon, blocked by tasks 41, 42
+// (done) and 43, and blocking task 60.
+func blockedTask(done bool) Task {
 	t := Task{ID: 5, ProjectID: 3, Done: done}
-	for _, b := range buckets {
-		t.Buckets = append(t.Buckets, Bucket{ID: 1, Title: b, ViewID: 1})
-	}
 	t.RelatedTasks = map[string][]Related{
 		"blocked":  {{ID: 41, Title: "First", Index: 3}, {ID: 42, Title: "Done one", Index: 4, Done: true}, {ID: 43, Title: "Last", Index: 5}},
 		"blocking": {{ID: 60, Title: "Not a blocker", Index: 9}},
@@ -26,14 +22,22 @@ func blockedTask(done bool, buckets ...string) Task {
 	return t
 }
 
+// blockedWorld is an executor whose store holds t, its row in status.
+func blockedWorld(t *testing.T, task Task, status store.TaskStatus) (*fake, *Executor) {
+	t.Helper()
+	f := newFake(t)
+	f.put(task)
+	if status != "" {
+		f.g.setStatus(task.ID, status)
+	}
+	return f, executor(f, nil)
+}
+
 // TestBlockerWaitNotice: the notice lists the task's open blockers from
 // its fresh read (a done blocker and the tasks it blocks left out) and is
-// posted once per entry; the next entry's posts again. The card's bucket
-// is not read: a start command leaves it in the backlog.
+// posted once per entry; the next entry's posts again.
 func TestBlockerWaitNotice(t *testing.T) {
-	f := newFake(t)
-	f.put(blockedTask(false, "To-Do"))
-	ex, _ := projector(f, queuedRow)
+	f, ex := blockedWorld(t, blockedTask(false), store.StatusQueued)
 	want := notice.Blocked{Web: "https://vikunja.example", DoingBucket: "Doing", Blockers: []event.Task{
 		{ID: 41, Title: "First", Index: 3}, {ID: 43, Title: "Last", Index: 5}}}.Text()
 	first := action.Notice(action.VikunjaTask(5), notice.BlockerWait, "1")
@@ -54,28 +58,24 @@ func TestBlockerWaitNotice(t *testing.T) {
 	}
 }
 
-// TestBlockerWaitNoticeSkips: a task done, whose row no longer waits
-// (started, cancelled back to the backlog, or none), or with every
-// blocker done by the time the notice runs gets none, and the action
-// completes.
+// TestBlockerWaitNoticeSkips: a task whose row no longer waits
+// (done, started, or cancelled back to the backlog), or with every blocker
+// done by the time the notice runs gets none, and the action completes.
 func TestBlockerWaitNoticeSkips(t *testing.T) {
-	unblocked := blockedTask(false, "Doing")
+	unblocked := blockedTask(false)
 	unblocked.RelatedTasks["blocked"] = []Related{{ID: 41, Title: "First", Done: true}}
 	cases := map[string]struct {
-		task Task
-		rows map[int64]store.TaskStatus
+		task   Task
+		status store.TaskStatus
 	}{
-		"done":          {blockedTask(true, "Doing"), queuedRow},
-		"running":       {blockedTask(false, "Doing"), map[int64]store.TaskStatus{5: store.StatusRunning}},
-		"backlog":       {blockedTask(false, "Doing"), map[int64]store.TaskStatus{5: store.StatusBacklog}},
-		"no row":        {blockedTask(false, "Doing"), nil},
-		"blockers done": {unblocked, queuedRow},
+		"done":          {blockedTask(true), store.StatusDone},
+		"running":       {blockedTask(false), store.StatusRunning},
+		"backlog":       {blockedTask(false), store.StatusBacklog},
+		"blockers done": {unblocked, store.StatusQueued},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			f := newFake(t)
-			f.put(c.task)
-			ex, _ := projector(f, c.rows)
+			f, ex := blockedWorld(t, c.task, c.status)
 			if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.BlockerWait, "1")); err != nil {
 				t.Fatal(err)
 			}
@@ -86,21 +86,21 @@ func TestBlockerWaitNoticeSkips(t *testing.T) {
 	}
 }
 
-// TestBlockerWaitNoticeReadFails: a failed task or row read posts
-// nothing and returns the error, so the action retries.
+// TestBlockerWaitNoticeReadFails: a task key naming no task has no row
+// that waits, so it gets no notice; a failed row read posts nothing and
+// returns the error, so the action retries.
 func TestBlockerWaitNoticeReadFails(t *testing.T) {
 	f := newFake(t)
-	ex, rows := projector(f, queuedRow)
+	ex := executor(f, nil)
 	err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.BlockerWait, "1"))
-	var status *ErrStatus
-	if !errors.As(err, &status) || status.Status != http.StatusNotFound || status.Method != http.MethodGet ||
-		len(f.posts(5)) != 0 {
-		t.Fatalf("missing task: %v, %d comments", err, len(f.posts(5)))
+	if err != nil || len(f.posts(5)) != 0 {
+		t.Fatalf("missing task: %v, %d comments; want none", err, len(f.posts(5)))
 	}
-	f.put(blockedTask(false, "Doing"))
-	rows.err = errors.New("db down")
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.BlockerWait, "1")); !errors.Is(err, rows.err) ||
-		len(f.posts(5)) != 0 {
+	f.put(blockedTask(false))
+	f.g.setStatus(5, store.StatusQueued)
+	f.g.fail = errors.New("db down")
+	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.BlockerWait, "1")); !errors.Is(err, f.g.fail) ||
+		worker.IsPermanent(err) || len(f.posts(5)) != 0 {
 		t.Fatalf("a failed row read: %v, %d comments; want the error and none", err, len(f.posts(5)))
 	}
 }

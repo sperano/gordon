@@ -26,8 +26,8 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// Path is the legacy webhook route; {source} is a source name (vikunja,
-// github, wiki-comment, image-build). PathV1 is the versioned route that
+// Path is the legacy webhook route; {source} is a source name (github,
+// wiki-comment, image-build; vikunja is refused as an unknown source). PathV1 is the versioned route that
 // replaces it. The receiver serves both (app.Receiver registers each on
 // the same handler) so a sender's already-configured webhook URL keeps
 // working until it moves to PathV1; nothing in this repository can update
@@ -190,13 +190,13 @@ func (rc *Receiver) store(ctx context.Context, r *http.Request, source event.Sou
 			d.Headers[h] = v
 		}
 	}
-	for _, h := range []string{auth.VikunjaHeader, auth.GitHubHeader, auth.DispatchHeader} {
+	for _, h := range []string{auth.GitHubHeader, auth.DispatchHeader} {
 		if v := r.Header.Get(h); v != "" {
 			d.Headers[h] = v
 		}
 	}
 	err := rc.Keys().Verify(d)
-	for _, h := range []string{auth.VikunjaHeader, auth.GitHubHeader, auth.DispatchHeader} {
+	for _, h := range []string{auth.GitHubHeader, auth.DispatchHeader} {
 		delete(d.Headers, h) // verified; the signature is not kept
 	}
 	if err != nil {
@@ -222,7 +222,7 @@ func (rc *Receiver) store(ctx context.Context, r *http.Request, source event.Sou
 // the answer when it is malformed or an event nobody routes.
 func describe(d event.Delivery) (store.Delivery, answer, bool) {
 	sd := store.Delivery{Source: d.Source, Headers: d.Headers, Body: d.Body}
-	if d.Source != event.SourceVikunja && d.Source != event.SourceGitHub {
+	if d.Source != event.SourceGitHub {
 		sum := sha256.Sum256(d.Body)
 		sd.DeliveryKey = fmt.Sprintf("%s/body/%s", d.Source, hex.EncodeToString(sum[:bodyDigestBytes]))
 		return sd, answer{}, true

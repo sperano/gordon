@@ -42,7 +42,6 @@ type Receiver struct {
 
 // keyVars names each source's key file variable.
 var keyVars = map[event.Source]string{
-	event.SourceVikunja:     "GORDON_VIKUNJA_KEY_FILE",
 	event.SourceGitHub:      "GORDON_GITHUB_KEY_FILE",
 	event.SourceWikiComment: "GORDON_WIKI_COMMENT_KEY_FILE",
 	event.SourceImageBuild:  "GORDON_IMAGE_BUILD_KEY_FILE",
@@ -84,7 +83,7 @@ func LoadReceiver(env Getenv) (Receiver, error) {
 		c.KeyFiles[src] = path
 	}
 	if len(c.KeyFiles) == 0 {
-		r.fail("no source key file set (GORDON_VIKUNJA_KEY_FILE, GORDON_GITHUB_KEY_FILE, ...)")
+		r.fail("no source key file set (GORDON_GITHUB_KEY_FILE, ...)")
 	}
 	c.V2Owner, c.Routing = r.v2Settings()
 	return c, r.err()
@@ -103,10 +102,8 @@ type Worker struct {
 	// worker ignores and logs once at start.
 	RemovedRouting []string
 
-	VikunjaURL       string
-	VikunjaTokenFile string
-	GitHubAPIURL     string
-	UpstreamLimit    map[string]int
+	GitHubAPIURL  string
+	UpstreamLimit map[string]int
 
 	Concurrency       int
 	LeaseTTL          time.Duration
@@ -122,7 +119,7 @@ type Worker struct {
 
 	// Kelos is the Task submission configuration; LoadWorker requires it.
 	Kelos *Kelos
-	// Lifecycle is the Vikunja lifecycle's writer, task sync and links.
+	// Lifecycle is the task lifecycle's notices and links.
 	Lifecycle Lifecycle
 	// GitHub is the GitHub lifecycle's App and reconciliation.
 	GitHub GitHub
@@ -158,15 +155,13 @@ func LoadWorker(env Getenv) (Worker, error) {
 	r := &reader{env: env}
 	host, _ := os.Hostname()
 	c := Worker{Common: r.common(), Deprecated: r.removed(RemovedWorkerVars), ID: r.str("GORDON_WORKER_ID", host),
-		Routing:          profile.Defaults(),
-		VikunjaURL:       r.baseURL("GORDON_VIKUNJA_URL", ""),
-		VikunjaTokenFile: r.requiredSecretFile("GORDON_VIKUNJA_TOKEN_FILE"),
-		GitHubAPIURL:     r.baseURL("GORDON_GITHUB_API_URL", DefaultGitHubAPIURL),
-		UpstreamLimit:    r.limits("GORDON_UPSTREAM_LIMITS"),
-		Concurrency:      r.integer("GORDON_WORKER_CONCURRENCY", DefaultConcurrency, 1),
-		LeaseTTL:         r.duration("GORDON_LEASE_TTL", DefaultLeaseTTL),
-		PollInterval:     r.duration("GORDON_POLL_INTERVAL", DefaultPollInterval),
-		MaxAttempts:      r.integer("GORDON_MAX_ATTEMPTS", DefaultMaxAttempts, 1),
+		Routing:       profile.Defaults(),
+		GitHubAPIURL:  r.baseURL("GORDON_GITHUB_API_URL", DefaultGitHubAPIURL),
+		UpstreamLimit: r.limits("GORDON_UPSTREAM_LIMITS"),
+		Concurrency:   r.integer("GORDON_WORKER_CONCURRENCY", DefaultConcurrency, 1),
+		LeaseTTL:      r.duration("GORDON_LEASE_TTL", DefaultLeaseTTL),
+		PollInterval:  r.duration("GORDON_POLL_INTERVAL", DefaultPollInterval),
+		MaxAttempts:   r.integer("GORDON_MAX_ATTEMPTS", DefaultMaxAttempts, 1),
 		Backoff: worker.Backoff{Base: r.duration("GORDON_RETRY_BASE", DefaultRetryBase),
 			Max: r.duration("GORDON_RETRY_MAX", DefaultRetryMax)},
 		ProjectLimit:      r.integer("GORDON_PROJECT_LIMIT", DefaultProjectLimit, 0),
@@ -209,7 +204,7 @@ func LoadWorker(env Getenv) (Worker, error) {
 	c.Readiness = r.readiness()
 	c.MCP = r.mcp()
 	c.RunEvents = r.runEvents()
-	r.checkWriter(c)
+	r.checkLifecyclePolicy(c.Routing.Policy)
 	r.checkSteps(c)
 	r.checkWake(c)
 	r.checkGitHubWriter(c)
@@ -268,13 +263,13 @@ func (c Worker) String() string {
 		dispatchVersion, kelosURL = c.Kelos.Dispatch.Version, c.Kelos.APIURL
 	}
 	return fmt.Sprintf("id=%s concurrency=%d lease=%s poll=%s attempts=%d backoff=%s..%s project_limit=%d "+
-		"upstream=%v reconcile=%s retention=%s config=%s dispatch=%s kelos=%s vikunja_writer=%v "+
-		"task_sync=%s github_writer=%v github_reconcile=%s conflict_reconcile=%s conflict_max_runs=%d conflict_rate_floor=%d github_rate_limit=%s readiness_reconcile=%s ntfy=%v "+
+		"upstream=%v reconcile=%s retention=%s config=%s dispatch=%s kelos=%s "+
+		"github_writer=%v github_reconcile=%s conflict_reconcile=%s conflict_max_runs=%d conflict_rate_floor=%d github_rate_limit=%s readiness_reconcile=%s ntfy=%v "+
 		"run_events=%v run_event_followers=%d run_event_retention=%s %s",
 		c.ID, c.Concurrency,
 		c.LeaseTTL, c.PollInterval, c.MaxAttempts, c.Backoff.Base, c.Backoff.Max, c.ProjectLimit, c.UpstreamLimit,
 		c.ReconcileInterval, c.BodyRetention, c.Routing.Version, dispatchVersion, kelosURL,
-		c.Lifecycle.WriteTokenFile != "", c.Lifecycle.TaskSyncInterval, c.GitHub.AppDir != "", c.GitHub.ReconcileInterval,
+		c.GitHub.AppDir != "", c.GitHub.ReconcileInterval,
 		c.GitHub.ConflictInterval, c.GitHub.ConflictMaxRuns, c.GitHub.ConflictRateFloor, c.GitHub.RateLimitInterval, c.Readiness.ReconcileInterval, c.Readiness.NtfyToken != "",
 		c.RunEvents.On, c.RunEvents.Followers, c.RunEvents.Retention, c.MCP)
 }

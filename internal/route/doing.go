@@ -49,24 +49,6 @@ func (r Router) move(t event.Task, led Ledger) move {
 	return mv
 }
 
-// doingUnassigned explains a card that just entered Doing with no agent
-// user assigned, which would otherwise start nothing silently: one notice
-// per entry (keyed by it). A task the start
-// skips for another reason gets none: done, already in progress,
-// no-agent, or a chain parent (whose own no-agent notice says it).
-func (r Router) doingUnassigned(proj profile.Project, t event.Task, mv move) (FamilyDecision, bool) {
-	if !mv.entered {
-		return FamilyDecision{}, false
-	}
-	if b := r.startBlocker(t, mv.status); b == nil || b.reason != ReasonNoAgentAssignee {
-		return FamilyDecision{}, false
-	}
-	fd := r.family(run.VikunjaDoingUnassigned, proj.Name)
-	post := action.Notice(action.VikunjaTask(t.ID), notice.DoingUnassigned, strconv.Itoa(mv.mark.Entry))
-	fd.Outcome, fd.Reason, fd.Actions = Act, ReasonNoAgentAssignee, []action.Action{post}
-	return fd, true
-}
-
 // blockerWait explains a start that waits for the open tasks blocking it,
 // which would otherwise start nothing silently until the last one is
 // done: one notice per Doing entry (keyed by it), listing the blockers

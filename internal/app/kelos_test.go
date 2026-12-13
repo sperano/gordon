@@ -3,9 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"net/http"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -53,22 +51,15 @@ func TestServiceSubmitsToKelos(t *testing.T) {
 	srv := kelostest.New(route.KelosNamespace)
 	defer srv.Close()
 	token := writeFile(t, t.TempDir(), "token", kelosToken+"\n")
-	// The fixture's prompts quote the transcript only; the comments read
-	// stays on, as configurations that still quote the comments have it,
-	// so the worker's comment reader wiring is exercised too.
 	d := dispatchFixture(t)
-	d.Comments = true
 	svc := startService(t, func(c *config.Worker) {
 		c.Kelos = &config.Kelos{Dispatch: d, APIURL: srv.URL, TokenFile: token, BusyDelay: time.Second}
 	})
 	// A legacy task's row: its runs lead with its Gordon id and push
 	// kelos/vikunja-4101.
-	gordon := storetest.LegacyTaskGordonID(t, svc.ownerURL, 4101, "hollingsworth")
-	if code := svc.post(t, taskBody); code != http.StatusAccepted {
-		t.Fatalf("receiver answered %d, want 202", code)
-	}
-	// taskBody's implementation run, as the router names it.
-	name := run.Identity{Family: run.TaskImplement, Project: "hollingsworth", Variant: "claude-opus", TaskID: 4101}.
+	gordon := svc.startTask(t)
+	// The start command's implementation run, as the router names it.
+	name := run.Identity{Family: run.TaskImplement, Project: "hollingsworth", Variant: "claude-opus", TaskID: testTaskKey}.
 		Keyed(run.TaskKey{GordonID: gordon, VikunjaBranch: true}).Name()
 	eventually(t, "the Task", func() bool { _, ok := srv.Task(name); return ok })
 	task, _ := srv.Task(name)
@@ -90,9 +81,6 @@ func TestServiceSubmitsToKelos(t *testing.T) {
 	}
 	if srv.Authorization() != "Bearer "+kelosToken {
 		t.Fatalf("Kelos Authorization %q", srv.Authorization())
-	}
-	if calls := svc.upstream.list(); !slices.Contains(calls, "GET /tasks/4101/comments") {
-		t.Fatalf("upstream calls %v lack the comments read", calls)
 	}
 	eventually(t, "the active run", func() bool {
 		return svc.count(t, `SELECT count(*) FROM runs WHERE state = 'active' AND task_exists`) == 1
@@ -116,8 +104,8 @@ func TestServiceSubmitsToKelos(t *testing.T) {
 			t.Fatalf("mode exited with %v", err)
 		}
 	}
-	if strings.Contains(svc.logs.String(), kelosToken) || strings.Contains(svc.logs.String(), "<p>earlier</p>") {
-		t.Fatal("a token or a comment reached the log")
+	if strings.Contains(svc.logs.String(), kelosToken) {
+		t.Fatal("a token reached the log")
 	}
 }
 
@@ -126,7 +114,7 @@ func TestServiceSubmitsToKelos(t *testing.T) {
 func TestHoldWiring(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{}}
 	s := &store.Store{}
-	ex, ok := executors(cfg, s, &kelos.Client{}, nil, nil, discardLog(), nil, nil, nil)[action.SubmitTask].(*submit.Executor)
+	ex, ok := executors(cfg, s, &kelos.Client{}, nil, nil, discardLog(), nil, nil)[action.SubmitTask].(*submit.Executor)
 	if !ok {
 		t.Fatal("no submit executor with Kelos")
 	}

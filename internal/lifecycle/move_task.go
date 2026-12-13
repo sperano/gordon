@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"strconv"
 
 	"github.com/sperano/gordon/internal/action"
@@ -62,42 +61,18 @@ func (e *Executor) moveTaskApplied(ctx context.Context, a action.Action) (bool, 
 	return name == a.Detail, err
 }
 
-// moveTask moves the Vikunja task holding the task's lock, then has the
-// row's project written: once Vikunja says so, so the task sync, which
-// reads the project from the Vikunja task, never moves it back. An
+// moveTask has the row's project written holding the task's lock. An
 // action a later move-task of the task supersedes changes nothing, so
 // the last command wins whichever action takes the lock first.
 func (e *Executor) moveTask(ctx context.Context, a action.Action) error {
-	id, project, err := moveTarget(a)
+	id, _, err := moveTarget(a)
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, noticeLockTimeout)
 	defer cancel()
-	_, err = e.TaskMoves.WithMoveTask(ctx, string(a.Target), a.Key, id, a.Detail, func(ctx context.Context) error {
-		if only, err := e.gordonOnly(ctx, id); err != nil || only {
-			// The row write after it is all a Gordon-only task's move is.
-			return err
-		}
-		return e.W.MoveTask(ctx, id, project)
+	_, err = e.TaskMoves.WithMoveTask(ctx, string(a.Target), a.Key, id, a.Detail, func(context.Context) error {
+		return nil
 	})
 	return err
-}
-
-// MoveTask moves a task to another project: Vikunja's update replaces
-// the task, so the task as read now is sent back with its project
-// changed, without its bucket (one of the old project's views), so that
-// Vikunja puts it in the new project's default bucket. A task already
-// there is left as it is.
-func (w *Writer) MoveTask(ctx context.Context, task, project int64) error {
-	var raw map[string]any
-	if err := w.get(ctx, fmt.Sprintf("/tasks/%d", task), nil, &raw); err != nil {
-		return err
-	}
-	if id, ok := raw["project_id"].(float64); ok && int64(id) == project {
-		return nil
-	}
-	raw["project_id"] = project
-	delete(raw, "bucket_id")
-	return w.do(ctx, http.MethodPost, fmt.Sprintf("/tasks/%d", task), nil, raw, nil)
 }
