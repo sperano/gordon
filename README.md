@@ -704,7 +704,11 @@ labels, ntfy and auto-merge.
   tasks, closed and archived ones too, whose title or description holds
   every word, the task of a typed id first; the query kept in the address as
   `?q=`), which `/` opens from any other page (outside a text field and the
-  open quick-add line). Task creation (`src/lib/newtask.ts`, the
+  open quick-add line). `/help` the help page
+  (`src/lib/HelpPage.svelte`: statuses, commands, reply modes, quick-add
+  tokens, pull requests, subtasks and the keys, these read from
+  `src/lib/shortcuts.ts` and `src/lib/keynav.ts`, which bind them), which
+  `?` opens from any other page. Task creation (`src/lib/newtask.ts`, the
   `newTaskOptions` and `parseQuickAdd` queries and the `createTask`
   mutation): the quick-add line (`src/lib/QuickAdd.svelte`) in a dialog the
   navigation's *New task* button or `n` opens from any page
