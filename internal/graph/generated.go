@@ -106,6 +106,7 @@ type ComplexityRoot struct {
 		Missing     func(childComplexity int) int
 		Size        func(childComplexity int) int
 		URL         func(childComplexity int) int
+		UploadID    func(childComplexity int) int
 		VikunjaID   func(childComplexity int) int
 	}
 
@@ -1077,6 +1078,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Attachment.URL(childComplexity), true
+	case "Attachment.uploadId":
+		if e.ComplexityRoot.Attachment.UploadID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Attachment.UploadID(childComplexity), true
 	case "Attachment.vikunjaId":
 		if e.ComplexityRoot.Attachment.VikunjaID == nil {
 			break
@@ -4125,6 +4132,8 @@ func (ec *executionContext) childFields_Attachment(ctx context.Context, field gr
 		return ec.fieldContext_Attachment_id(ctx, field)
 	case "vikunjaId":
 		return ec.fieldContext_Attachment_vikunjaId(ctx, field)
+	case "uploadId":
+		return ec.fieldContext_Attachment_uploadId(ctx, field)
 	case "fileName":
 		return ec.fieldContext_Attachment_fileName(ctx, field)
 	case "contentType":
@@ -7387,6 +7396,29 @@ func (ec *executionContext) _Attachment_vikunjaId(ctx context.Context, field gra
 }
 func (ec *executionContext) fieldContext_Attachment_vikunjaId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Attachment", field, false, false, "Int")
+}
+
+func (ec *executionContext) _Attachment_uploadId(ctx context.Context, field graphql.CollectedField, obj *Attachment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Attachment_uploadId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UploadID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ID) graphql.Marshaler {
+			return ec.marshalOID2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Attachment_uploadId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Attachment", field, false, false, "ID")
 }
 
 func (ec *executionContext) _Attachment_fileName(ctx context.Context, field graphql.CollectedField, obj *Attachment) (ret graphql.Marshaler) {
@@ -20750,6 +20782,11 @@ func (ec *executionContext) _Attachment(ctx context.Context, sel ast.SelectionSe
 			}
 		case "vikunjaId":
 			out.Values[i] = ec._Attachment_vikunjaId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "uploadId":
+			out.Values[i] = ec._Attachment_uploadId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}

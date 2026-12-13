@@ -19,7 +19,7 @@ const SUMMARY =
 	'snoozedUntil snoozedUntilUnblocked openBlockers priority awaitingApproval';
 
 /** An attachment's fields, as the task query and attachUploads read them. */
-export const ATTACHMENT_FIELDS = 'id vikunjaId fileName contentType size createdAt author url missing';
+export const ATTACHMENT_FIELDS = 'id vikunjaId uploadId fileName contentType size createdAt author url missing';
 
 /** The task's fields and what changes around its thread as it goes. */
 const SIDE_FIELDS = `${SUMMARY}
@@ -201,10 +201,11 @@ export function entryAuthor(entry: Pick<Entry, 'author' | 'reviewer' | 'source'>
 	return entry.reviewer || entry.author || entry.source;
 }
 
-/** An attachment Gordon holds: imported from Vikunja (vikunjaId), or uploaded in the web app (vikunjaId null). url is where its content is served, null when not stored (missing says why). */
+/** An attachment Gordon holds: imported from Vikunja (vikunjaId), or uploaded in the web app (vikunjaId null, uploadId the upload it was copied from). url is where its content is served, null when not stored (missing says why). */
 export interface Attachment {
 	id: string;
 	vikunjaId: number | null;
+	uploadId?: string | null;
 	fileName: string;
 	contentType: string;
 	size: number;

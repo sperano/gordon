@@ -2030,7 +2030,8 @@ server do not change.
   run, see "Vikunja import"),
   `Task.description` and `Task.descriptionFormat` (see "Task
   descriptions"), `Task.attachments` (imported ones with their `vikunjaId`, uploaded
-  ones with `vikunjaId` null; `url` `/api/attachments/<id>` when the
+  ones with `vikunjaId` null; `uploadId` the upload an uploaded one was
+  copied from, else null; `url` `/api/attachments/<id>` when the
   content is stored, else `missing` `too_large` or `not_found`) and
   `taskByVikunjaId(vikunjaId)`, the Gordon task of that task key (a
   former Vikunja id, or a Gordon-only task's Gordon id; `null` when

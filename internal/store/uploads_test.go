@@ -104,8 +104,8 @@ func uploadTaskRow(t *testing.T, s *store.Store, vikunjaID int64) int64 {
 }
 
 // TestCopyUploadsCopiesOnce: each upload becomes the task's stored
-// attachment, in order, content and author included, with no Vikunja
-// attachment; a second copy answers the same attachments and stores
+// attachment, in order, content and author included, naming the upload
+// it was copied from and no Vikunja attachment; a second copy answers the same attachments and stores
 // nothing new.
 func TestCopyUploadsCopiesOnce(t *testing.T) {
 	s, dbURL := storetest.Open(t)
@@ -123,9 +123,9 @@ func TestCopyUploadsCopiesOnce(t *testing.T) {
 		t.Fatalf("CopyUploads = %+v, %v", got, err)
 	}
 	want := []store.StoredAttachment{
-		{ID: got[0].ID, FileName: "notes.txt", ContentType: "text/plain", Size: 5, CreatedAt: got[0].CreatedAt,
+		{ID: got[0].ID, UploadID: notes.ID, FileName: "notes.txt", ContentType: "text/plain", Size: 5, CreatedAt: got[0].CreatedAt,
 			Author: "eric", Bytes: 5},
-		{ID: got[1].ID, FileName: "shot.png", ContentType: "image/png", Size: 9, CreatedAt: got[1].CreatedAt,
+		{ID: got[1].ID, UploadID: shot.ID, FileName: "shot.png", ContentType: "image/png", Size: 9, CreatedAt: got[1].CreatedAt,
 			Author: "eric", Bytes: 9},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -135,8 +135,8 @@ func TestCopyUploadsCopiesOnce(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(again, want[1:]) {
 		t.Fatalf("second CopyUploads = %+v, %v; want %+v", again, err, want[1:])
 	}
-	if list, err := s.TaskAttachments(ctx, task); err != nil || len(list) != 2 {
-		t.Fatalf("TaskAttachments = %+v, %v; want the two copies", list, err)
+	if list, err := s.TaskAttachments(ctx, task); err != nil || len(list) != 2 || list[1].UploadID != shot.ID {
+		t.Fatalf("TaskAttachments = %+v, %v; want the two copies, naming their uploads", list, err)
 	}
 	if _, data := content(t, s, got[1].ID); string(data) != "png bytes" {
 		t.Fatalf("content %q", data)
