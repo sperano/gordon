@@ -175,7 +175,7 @@
 								<th scope="row" class="name">{p.name}</th>
 								<td>
 									{#if p.taskId}
-										<a href={taskHref({ id: p.taskId })}>{p.description}</a>
+										<a href={taskHref({ id: p.taskId })} title={p.detail ?? undefined}>{p.description}</a>
 									{:else}
 										{p.description}
 									{/if}

@@ -50,6 +50,7 @@ const session = pod({
 	name: 'session-example-0',
 	kind: 'SESSION',
 	description: 'example ask chat bot with claude-opus',
+	detail: null,
 	taskId: null,
 	node: 'node-b',
 	restarts: 1,
@@ -58,7 +59,7 @@ const session = pod({
 	usage: { cpuMillis: 20, memoryBytes: 1024 * MIB }
 });
 
-it('lists the pods with their stats, nodes and agents, linking a run to its task', async () => {
+it('lists the pods with their stats, nodes and agents, linking a run to its task titled on hover', async () => {
 	render(PodsPage, { now: () => NOW, load: loader(podsOf([run, session])) });
 	await settle();
 	expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('2 pods in agents');
@@ -109,6 +110,7 @@ it('lists the pods with their stats, nodes and agents, linking a run to its task
 		name: 'implementation of example task 7 with claude-opus'
 	});
 	expect(link.getAttribute('href')).toBe('/tasks/7');
+	expect(link.getAttribute('title')).toBe('implementation of example task "Fix the login" with claude-opus');
 	expect(within(list).queryAllByRole('link')).toHaveLength(1);
 	expect(screen.queryByRole('note')).toBeNull();
 	// A pod's name is set like the other cells: no code font, and the class that drops the bold (next test).
@@ -123,6 +125,13 @@ it('lists the pods with their stats, nodes and agents, linking a run to its task
 it('sets the name class at normal weight, dropping the row header bold', () => {
 	const page = readFileSync('src/lib/PodsPage.svelte', 'utf8');
 	expect(page).toMatch(/\n\t\.name \{\n\t\tfont-weight: normal;\n\t\}/);
+});
+
+it('gives a run link no hover text when its task title is not known', async () => {
+	render(PodsPage, { now: () => NOW, load: loader(podsOf([pod({ detail: null })])) });
+	await settle();
+	const link = screen.getByRole('link', { name: 'implementation of example task 7 with claude-opus' });
+	expect(link.hasAttribute('title')).toBe(false);
 });
 
 it('says when metrics-server did not answer, and shows no usage', async () => {

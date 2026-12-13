@@ -502,6 +502,8 @@ type Pod struct {
 	Kind PodKind `json:"kind"`
 	// What the pod is for ("implementation of gordon task 7 with claude-opus"); empty for another pod with no app name.
 	Description string `json:"description"`
+	// The description naming the run's Gordon task by its title in place of its id; null when the task's title is not known.
+	Detail *string `json:"detail,omitempty"`
 	// The Gordon task a run works on; null for none.
 	TaskID *ID `json:"taskId,omitempty"`
 	// The run's or Session's project; null for none.
