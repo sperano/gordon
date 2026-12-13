@@ -30,7 +30,7 @@ type Query {
   the worker read them (or with its reads off).
   """
   githubRateLimits: [GitHubRateLimit!]!
-  "The board page: the tasks of one project (every project's but the archived ones' when project is null; an empty project is refused), in one column per status."
+  "The board page: the tasks of one project (every project's but the archived ones' when project is null; an empty project is refused), in one column per status, and the open tasks awaiting the owner's approval in needsApproval."
   board(project: String): Board!
   "The parent page: a task, its subtasks with their last message and the blocked-by edges between them; null when there is no such task."
   taskGraph(id: ID!): TaskGraph
