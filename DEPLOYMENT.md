@@ -2211,8 +2211,9 @@ Two pages write outside the task commands; both are the owner's only.
   denied`). An archived task is refused. Neither the task sync nor the
   Vikunja import writes it, and nothing routes on it. `TaskSummary.priority`
   reads it, null without one.
-- **`notifications`** lists the owner's latest 50 notifications, newest
-  first, and how many are unread in all, leaving out a deleted task's;
+- **`notifications`** lists the owner's latest 50 unread notifications,
+  newest first (a read one leaves the list), and how many are unread in
+  all, leaving out a deleted task's;
   **`markNotificationsRead(upTo,
   task)`** marks read the unread ones whose id is at most `upTo` (only
   `task`'s when given) and answers how many (`notifications`, v2 migration

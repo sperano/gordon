@@ -185,7 +185,7 @@
 					{/each}
 				</ul>
 			{:else if notes}
-				<p class="meta">Nothing yet.</p>
+				<p class="meta">No unread notifications.</p>
 			{/if}
 			{#if permission === 'default'}
 				<button type="button" onclick={enableAlerts}>Enable desktop alerts</button>

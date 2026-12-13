@@ -9,24 +9,17 @@ import (
 )
 
 // Notifications implements graph.Store as store.Store.Notifications
-// does: the newest (highest id) first, at most limit, and every unread
-// one counted.
+// does: only the unread, the newest (highest id) first, at most limit,
+// and every unread one counted.
 func (s *Store) Notifications(_ context.Context, limit int) ([]store.Notification, int, error) {
 	s.Lock()
 	defer s.Unlock()
 	if err := s.read("Notifications"); err != nil {
 		return nil, 0, err
 	}
-	out := slices.SortedFunc(slices.Values(s.Notes), func(a, b store.Notification) int {
-		return cmp.Compare(b.ID, a.ID)
-	})
-	unread := 0
-	for _, n := range out {
-		if n.ReadAt == nil {
-			unread++
-		}
-	}
-	return out[:min(limit, len(out))], unread, nil
+	unread := slices.DeleteFunc(slices.Clone(s.Notes), func(n store.Notification) bool { return n.ReadAt != nil })
+	slices.SortFunc(unread, func(a, b store.Notification) int { return cmp.Compare(b.ID, a.ID) })
+	return unread[:min(limit, len(unread))], len(unread), nil
 }
 
 // MarkNotificationsRead implements graph.Store as

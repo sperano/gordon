@@ -132,13 +132,13 @@ describe("NotificationBell", () => {
     ]);
   });
 
-  it("has no count and says nothing came yet without notifications", async () => {
+  it("has no count and says none is unread without notifications", async () => {
     setup(fakeApi({ unread: 0, items: [] }));
     await settle();
     const bell = screen.getByRole("button", { name: "Notifications" });
     expect(bell.querySelector(".count")).toBeNull();
     await fireEvent.click(bell);
-    expect(screen.getByText("Nothing yet.")).toBeTruthy();
+    expect(screen.getByText("No unread notifications.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Mark all read" })).toBeNull();
   });
 

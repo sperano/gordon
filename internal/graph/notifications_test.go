@@ -31,11 +31,10 @@ func noteStore() *graphtest.Store {
 
 const noteFields = `{ unread items { id task title project kind at readAt } }`
 
-func TestNotificationsAnswersNewestFirstWithTheUnreadCount(t *testing.T) {
+func TestNotificationsAnswersTheUnreadNewestFirstWithTheirCount(t *testing.T) {
 	wantData(t, run(t, noteStore(), `{ notifications `+noteFields+` }`), `{"notifications":{"unread":2,"items":[
 		{"id":"3","task":"7","title":"Fix it","project":"gordon","kind":"READY_TO_MERGE","at":"2026-12-11T08:00:00Z","readAt":null},
-		{"id":"2","task":"8","title":"Docs","project":"wiki","kind":"WAITING_ON_YOU","at":"2026-12-11T08:00:00Z","readAt":null},
-		{"id":"1","task":"7","title":"Fix it","project":"gordon","kind":"WAITING_ON_YOU","at":"2026-12-11T08:00:00Z","readAt":"2026-12-11T08:00:00Z"}]}}`)
+		{"id":"2","task":"8","title":"Docs","project":"wiki","kind":"WAITING_ON_YOU","at":"2026-12-11T08:00:00Z","readAt":null}]}}`)
 }
 
 func TestNotificationsReadsAtMostTheLimit(t *testing.T) {
@@ -71,18 +70,18 @@ func TestNotificationsPassesTheStoresError(t *testing.T) {
 	wantError(t, run(t, s, `{ notifications { unread } }`), "db down", `null`)
 }
 
-func TestMarkNotificationsReadUpToAnID(t *testing.T) {
+func TestMarkNotificationsReadUpToAnIDRemovesThemFromTheList(t *testing.T) {
 	s := noteStore()
 	wantData(t, run(t, s, `mutation { markNotificationsRead(upTo: "2") }`), `{"markNotificationsRead":1}`)
 	wantData(t, run(t, s, `{ notifications { unread items { id readAt } } }`), `{"notifications":{"unread":1,"items":[
-		{"id":"3","readAt":null},{"id":"2","readAt":"2026-12-11T09:00:00Z"},{"id":"1","readAt":"2026-12-11T08:00:00Z"}]}}`)
+		{"id":"3","readAt":null}]}}`)
 }
 
-func TestMarkNotificationsReadOfOneTask(t *testing.T) {
+func TestMarkNotificationsReadOfOneTaskRemovesOnlyItsFromTheList(t *testing.T) {
 	s := noteStore()
 	wantData(t, run(t, s, `mutation { markNotificationsRead(upTo: "3", task: "7") }`), `{"markNotificationsRead":1}`)
 	wantData(t, run(t, s, `{ notifications { unread items { id readAt } } }`), `{"notifications":{"unread":1,"items":[
-		{"id":"3","readAt":"2026-12-11T09:00:00Z"},{"id":"2","readAt":null},{"id":"1","readAt":"2026-12-11T08:00:00Z"}]}}`)
+		{"id":"2","readAt":null}]}}`)
 }
 
 func TestMarkNotificationsReadPassesTheStoresError(t *testing.T) {
