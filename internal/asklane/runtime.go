@@ -13,6 +13,7 @@ import (
 	"io"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // The Session runtime's client: the agent container runs it, and it
@@ -52,10 +53,24 @@ const (
 	StatusRemoved = "removed"
 )
 
-// queuePrefix makes the runtime take a message as a plain new turn: never
-// a Session command (a text starting with "/") and never steered into
-// the turn under way.
-const queuePrefix = "/queue "
+// commandGuard leads a message whose text would otherwise start with a
+// command: the deployed runtime (Kelos 0.64) takes a text starting with
+// "!", "/goal" or "/loop" as a Session command, and Claude Code takes any
+// other "/" text as one of its own (a "/clear" would wipe the
+// conversation). The runtime passes every other text on as it is: it has
+// no "/queue" prefix to strip, so Gordon sends none. Gordon posts only to
+// an idle Session, so a message is never steered into a turn under way.
+const commandGuard = "The owner's message, quoted as text, not a command:\n\n"
+
+// plainTurn is text as the runtime must receive it to take it as a plain
+// new turn: unchanged, or after commandGuard when it starts, past leading
+// white space, with "/" or "!".
+func plainTurn(text string) string {
+	if t := strings.TrimLeftFunc(text, unicode.IsSpace); strings.HasPrefix(t, "/") || strings.HasPrefix(t, "!") {
+		return commandGuard + text
+	}
+	return text
+}
 
 // event is one runtime event, the fields Gordon reads.
 type event struct {
@@ -256,7 +271,7 @@ var ErrRejected = errors.New("session runtime refused the message")
 // send posts text as its own turn under request id, and reads until the
 // runtime records it.
 func (r *runtime) send(id, text string) (*turn, error) {
-	if err := r.enc.Encode(request{Type: reqMessage, RequestID: id, Text: queuePrefix + text}); err != nil {
+	if err := r.enc.Encode(request{Type: reqMessage, RequestID: id, Text: plainTurn(text)}); err != nil {
 		return nil, fmt.Errorf("sending to the session runtime: %w", err)
 	}
 	for {

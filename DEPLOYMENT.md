@@ -3287,6 +3287,11 @@ of that Session, and recovers an ambiguous write from the Session runtime
 journal. This command names no task or project and carries no per-ask MCP
 token; the Session's deployed AgentConfig supplies its global read-only
 identity.
+The text is posted as typed,
+except that one starting (past white space) with `/` or `!` is led by
+`The owner's message, quoted as text, not a command:` and a blank line,
+so neither the runtime (`!`, `/goal`, `/loop`) nor Claude Code (`/clear`
+and its other commands) takes it as a command.
 
 The owner message is recorded before the Session write and its reply when
 the turn ends in `global_chat_entries`, each once under the command key.
@@ -3367,8 +3372,7 @@ key>`. Each attempt:
    ask's request id (`gordon/<value>`) is not posted again; otherwise,
    while another turn runs or waits (the runtime would merge a second
    pending message into it), the ask is deferred (`gordon_deferred_total`
-   limit `session`), else it is posted as its own turn (`/queue `
-   first, so a text starting with `/` is never a Session command) as
+   limit `session`), else it is posted as its own turn as
    `Ask from the owner on Gordon task <gordon id> (Vikunja task <id>)
    "<title>" (project <name>).`, then, on its own line, ``Read it with
    the gordon MCP tools (task_id <gordon id>), with this ask's token as
