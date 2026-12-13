@@ -773,6 +773,8 @@ labels, ntfy and auto-merge.
   The image puller's pods are left out of every figure and list unless
   "Show the image puller" is ticked (`src/lib/podsfilter.ts`, the choice
   kept in `localStorage`, `gordon.pods.showImagePuller`).
+  The cluster triage watcher's pods likewise, unless "Show the cluster
+  triage watcher" is ticked (`gordon.pods.showTriageWatcher`).
   `/builds` the
   builds page (`src/lib/BuildsPage.svelte`, linked from the navigation once
   `builds` answers something other than `OFF`, hidden before that and on a
