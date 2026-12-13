@@ -814,6 +814,9 @@ labels, ntfy and auto-merge.
   kept in `localStorage`, `gordon.pods.showImagePuller`).
   The cluster triage watcher's pods likewise, unless "Show the cluster
   triage watcher" is ticked (`gordon.pods.showTriageWatcher`).
+  A click on a pod column's header sorts the pods by it, a second click
+  the other way, by name until the owner picks (`src/lib/podsort.ts`, the
+  choice kept in `localStorage`, `gordon.pods.sort`).
   `/builds` the
   builds page (`src/lib/BuildsPage.svelte`, linked from the navigation once
   `builds` answers something other than `OFF`, hidden before that and on a

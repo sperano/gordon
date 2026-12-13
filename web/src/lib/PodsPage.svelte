@@ -4,13 +4,15 @@
 	// visible. A failed read keeps the last answer on screen under the error.
 	// The image puller's and the cluster triage watcher's pods are left out
 	// of every figure and list unless the owner shows them (each choice kept
-	// in localStorage).
+	// in localStorage). A click on a pod column's header sorts the pods by
+	// it (kept in localStorage too).
 	import { onMount } from 'svelte';
 	import { formatTime } from '../run/lib/format';
 	import { age, APP_TITLE, taskHref } from './inbox';
 	import { poll } from './poll';
 	import { HIDDEN_APPS, loadShown, saveShow, shownPods, type HiddenApp } from './podsfilter';
 	import { localStore } from './theme';
+	import { loadPodSort, nextPodSort, POD_COLUMNS, savePodSort, sortPods, type PodSortColumn } from './podsort';
 	import { formatCores, formatMemory, percent, podStats, PODS_REFRESH_MS, type Pods, type PodStats } from './pods';
 
 	interface Props {
@@ -19,7 +21,7 @@
 		/** The clock the pods' ages are read from, at each read. */
 		now: () => number;
 		refreshMs?: number;
-		/** Where the owner's choices to show the hidden apps are kept (localStorage). */
+		/** Where the owner's choices to show the hidden apps and the sort are kept (localStorage). */
 		store?: Storage;
 	}
 
@@ -28,6 +30,8 @@
 	// The store is read once: the app mounts a new page for each visit.
 	// svelte-ignore state_referenced_locally
 	let show = $state(loadShown(store));
+	// svelte-ignore state_referenced_locally
+	let sort = $state(loadPodSort(store));
 
 	let pods = $state<Pods | undefined>();
 	let error = $state<string | undefined>();
@@ -35,6 +39,19 @@
 	let reading = false;
 	const shown = $derived(pods ? shownPods(pods.pods, show) : []);
 	const stats = $derived(pods ? podStats(shown) : undefined);
+	const sorted = $derived(sortPods(shown, sort));
+
+	function sortBy(column: PodSortColumn) {
+		sort = nextPodSort(sort, column);
+		savePodSort(store, sort);
+	}
+
+	function ariaSort(column: PodSortColumn): 'ascending' | 'descending' | undefined {
+		if (column !== sort.column) {
+			return undefined;
+		}
+		return sort.direction === 'asc' ? 'ascending' : 'descending';
+	}
 
 	function toggleShow(app: HiddenApp, e: Event) {
 		const checked = (e.currentTarget as HTMLInputElement).checked;
@@ -169,19 +186,17 @@
 				<table>
 					<thead>
 						<tr>
-							<th scope="col">Name</th>
-							<th scope="col">Description</th>
-							<th scope="col">Phase</th>
-							<th scope="col">Node</th>
-							<th scope="col">Age</th>
-							<th scope="col" class="num">CPU</th>
-							<th scope="col" class="num">Memory</th>
-							<th scope="col" class="num">Ready</th>
-							<th scope="col" class="num">Restarts</th>
+							{#each POD_COLUMNS as c (c.column)}
+								<th scope="col" class:num={c.num} aria-sort={ariaSort(c.column)}>
+									<button type="button" onclick={() => sortBy(c.column)}>
+										{c.label}{#if c.column === sort.column}<span aria-hidden="true">{sort.direction === 'asc' ? ' ▲' : ' ▼'}</span>{/if}
+									</button>
+								</th>
+							{/each}
 						</tr>
 					</thead>
 					<tbody>
-						{#each shown as p (p.name)}
+						{#each sorted as p (p.name)}
 							{@const at = p.startedAt ?? p.createdAt}
 							<tr>
 								<th scope="row" class="name">{p.name}</th>
@@ -283,6 +298,16 @@
 		padding: var(--space-1) var(--space-2);
 		border-bottom: 1px solid var(--color-border);
 		vertical-align: top;
+	}
+	thead button {
+		padding: 0;
+		font: inherit;
+		font-weight: 700;
+		color: inherit;
+		background: none;
+		border: none;
+		cursor: pointer;
+		white-space: nowrap;
 	}
 	/* A pod's name reads like the other columns: a row header only for assistive technology. */
 	.name {
