@@ -4,7 +4,10 @@ import {
 	CLOSED,
 	cursorOf,
 	openTaskStream,
+	PROBE_FAILED,
+	probeStream,
 	RECONNECT_NOTICE_DELAY_MS,
+	refusal,
 	RETRY_MAX_MS,
 	RETRY_MIN_MS,
 	streamURL,
@@ -24,10 +27,15 @@ function recorder() {
 	return { calls, handlers };
 }
 
+/** A refusal status the retry backoff keeps retrying. */
+const SLOTS_FULL = 503;
+
+/** Opens a stream whose probes stay pending until the test answers them. */
 function opened(cursor = '') {
 	const { calls, handlers } = recorder();
 	const sources: FakeSource[] = [];
 	const at = { cursor };
+	const probes: { url: string; answer: (status: number) => void }[] = [];
 	const close = openTaskStream(
 		'7',
 		() => at.cursor,
@@ -36,9 +44,10 @@ function opened(cursor = '') {
 			const s = new FakeSource(url);
 			sources.push(s);
 			return s;
-		}
+		},
+		(url) => new Promise<number>((answer) => probes.push({ url, answer }))
 	);
-	return { calls, source: sources[0], sources, at, close };
+	return { calls, source: sources[0], sources, at, close, probes };
 }
 
 /** Has the browser give source up, as it does on a refusal. */
@@ -224,10 +233,11 @@ describe('openTaskStream', () => {
 				giveUp(sources[sources.length - 1]);
 				const before = sources.length;
 				let waited = 0;
-				while (sources.length === before) {
+				for (let step = 0; step < RETRY_MAX_MS / RETRY_MIN_MS && sources.length === before; step++) {
 					vi.advanceTimersByTime(RETRY_MIN_MS);
 					waited += RETRY_MIN_MS;
 				}
+				expect(sources.length, `retry ${i} opened within RETRY_MAX_MS`).toBe(before + 1);
 				waits.push(waited);
 			}
 			expect(waits).toEqual([RETRY_MIN_MS, 2 * RETRY_MIN_MS, 4 * RETRY_MIN_MS, 8 * RETRY_MIN_MS, RETRY_MAX_MS, RETRY_MAX_MS]);
@@ -281,6 +291,100 @@ describe('openTaskStream', () => {
 		});
 	});
 
+	describe('the probe of a refusal', () => {
+		beforeEach(() => {
+			vi.useFakeTimers();
+		});
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		it("asks the refused stream's own address", () => {
+			const { source, probes } = opened('5');
+			giveUp(source);
+			expect(probes.map((p) => p.url)).toEqual(['/api/tasks/7/events?after=5']);
+		});
+
+		it('closes the stream as gone on a 404, and opens no other', async () => {
+			const { calls, source, sources, probes } = opened();
+			giveUp(source);
+			probes[0].answer(404);
+			await vi.advanceTimersByTimeAsync(RETRY_MAX_MS);
+			expect(sources).toHaveLength(1);
+			expect(calls).toEqual([
+				['status', 'connecting'],
+				['status', 'disconnected'],
+				['gone', null],
+				['status', 'closed']
+			]);
+		});
+
+		it('closes a retry already opened when the 404 comes after it', async () => {
+			const { calls, sources, probes } = opened();
+			giveUp(sources[0]);
+			vi.advanceTimersByTime(RETRY_MIN_MS);
+			probes[0].answer(404);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(sources[1].closed).toBe(true);
+			expect(calls.slice(-2)).toEqual([
+				['gone', null],
+				['status', 'closed']
+			]);
+		});
+
+		it('stops on a refusal a retry cannot lift, without calling the task gone', async () => {
+			const { calls, source, sources, probes } = opened();
+			giveUp(source);
+			probes[0].answer(401);
+			await vi.advanceTimersByTimeAsync(RETRY_MAX_MS);
+			expect(sources).toHaveLength(1);
+			expect(calls).toEqual([
+				['status', 'connecting'],
+				['status', 'disconnected'],
+				['status', 'closed']
+			]);
+		});
+
+		it('keeps retrying on a refusal a retry can lift', async () => {
+			const { calls, source, sources, probes } = opened();
+			giveUp(source);
+			probes[0].answer(SLOTS_FULL);
+			await vi.advanceTimersByTimeAsync(RETRY_MIN_MS);
+			expect(sources).toHaveLength(2);
+			expect(calls).toEqual([
+				['status', 'connecting'],
+				['status', 'disconnected']
+			]);
+		});
+
+		it('is ignored once a stream opened since the refusal', async () => {
+			const { calls, sources, probes } = opened();
+			giveUp(sources[0]);
+			vi.advanceTimersByTime(RETRY_MIN_MS);
+			sources[1].onopen?.(new Event('open'));
+			probes[0].answer(404);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(sources[1].closed).toBe(false);
+			expect(calls).toEqual([
+				['status', 'connecting'],
+				['status', 'disconnected'],
+				['status', 'open']
+			]);
+		});
+
+		it('is ignored once the page closed the stream', async () => {
+			const { calls, source, probes, close } = opened();
+			giveUp(source);
+			close();
+			probes[0].answer(404);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(calls).toEqual([
+				['status', 'connecting'],
+				['status', 'disconnected']
+			]);
+		});
+	});
+
 	it('closes on gone and reports it', () => {
 		const { calls, source } = opened();
 		source.emit('gone', '{"error":"no such task"}');
@@ -299,5 +403,57 @@ describe('openTaskStream', () => {
 		source.onerror?.(new Event('error'));
 		expect(source.closed).toBe(true);
 		expect(calls).toEqual([['status', 'connecting']]);
+	});
+});
+
+describe('refusal', () => {
+	it.each([
+		[404, 'gone'],
+		[400, 'stopped'],
+		[401, 'stopped'],
+		[403, 'stopped'],
+		[499, 'stopped'],
+		[408, 'retry'],
+		[429, 'retry'],
+		[500, 'retry'],
+		[502, 'retry'],
+		[SLOTS_FULL, 'retry'],
+		[200, 'retry'],
+		[PROBE_FAILED, 'retry']
+	])('reads %i as %s', (status, want) => {
+		expect(refusal(status)).toBe(want);
+	});
+});
+
+describe('probeStream', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it("returns the answer's status and drops the request", async () => {
+		let signal: AbortSignal | undefined;
+		let accept: string | undefined;
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (_url: string, init: RequestInit) => {
+				signal = init.signal ?? undefined;
+				accept = new Headers(init.headers).get('Accept') ?? undefined;
+				return new Response(null, { status: 404 });
+			})
+		);
+		expect(await probeStream('/api/tasks/7/events')).toBe(404);
+		expect(fetch).toHaveBeenCalledWith('/api/tasks/7/events', expect.anything());
+		expect(accept).toBe('text/event-stream');
+		expect(signal?.aborted).toBe(true);
+	});
+
+	it('returns PROBE_FAILED when no answer came', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => {
+				throw new TypeError('network');
+			})
+		);
+		expect(await probeStream('/api/tasks/7/events')).toBe(PROBE_FAILED);
 	});
 });

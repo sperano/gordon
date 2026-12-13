@@ -5,7 +5,8 @@
 // have not reopened it for RECONNECT_NOTICE_DELAY_MS, so a blip or a
 // deploy goes unnoticed. A stream the browser gives up on (the server or
 // the gateway refused it) is reported disconnected and opened again from
-// the page's cursor after a backoff; only a task gone closes it for good.
+// the page's cursor after a backoff, while its refusal is probed: a task
+// gone (404) or a refusal no retry can lift (another 4xx) closes it.
 import type { RunStreamData } from '../run/lib/stored';
 import type { Entry, TaskSummary } from './thread';
 
@@ -46,6 +47,7 @@ export interface StreamHandlers {
 
 /** What the page needs of an EventSource. */
 export interface EventSourceLike {
+	readonly url: string;
 	readonly readyState: number;
 	onopen: ((e: Event) => void) | null;
 	onerror: ((e: Event) => void) | null;
@@ -54,6 +56,51 @@ export interface EventSourceLike {
 }
 
 export type OpenSource = (url: string) => EventSourceLike;
+
+/**
+ * Asks the stream's address again for the HTTP status of its refusal
+ * (EventSource does not tell it), PROBE_FAILED when no answer came.
+ */
+export type ProbeStream = (url: string) => Promise<number>;
+
+/** What a probe that got no HTTP answer (a network failure) returns. */
+export const PROBE_FAILED = 0;
+
+/** The page's default probe: a GET dropped as soon as its status arrives. */
+export const probeStream: ProbeStream = async (url) => {
+	const ctrl = new AbortController();
+	try {
+		const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: 'text/event-stream' } });
+		return res.status;
+	} catch {
+		return PROBE_FAILED;
+	} finally {
+		ctrl.abort();
+	}
+};
+
+const HTTP_NOT_FOUND = 404;
+const HTTP_REQUEST_TIMEOUT = 408;
+const HTTP_TOO_MANY_REQUESTS = 429;
+const HTTP_CLIENT_ERROR_MIN = 400;
+const HTTP_SERVER_ERROR_MIN = 500;
+
+/**
+ * What a refused stream's probed status means: gone (no such task),
+ * stopped (a refusal a retry cannot lift: a bad cursor, a lost session),
+ * or retry (no slot free, a gateway error, no answer, or an answer that
+ * would now open).
+ */
+export function refusal(status: number): 'gone' | 'stopped' | 'retry' {
+	if (status === HTTP_NOT_FOUND) {
+		return 'gone';
+	}
+	const client = status >= HTTP_CLIENT_ERROR_MIN && status < HTTP_SERVER_ERROR_MIN;
+	if (client && status !== HTTP_REQUEST_TIMEOUT && status !== HTTP_TOO_MANY_REQUESTS) {
+		return 'stopped';
+	}
+	return 'retry';
+}
 
 /**
  * How long an unplanned interruption lasts before it is reported
@@ -98,18 +145,23 @@ export const RETRY_MAX_MS = 30_000;
  * 503 when the server's stream slots are full, or a gateway's error page)
  * is reported disconnected, and another is opened from cursor() after a
  * backoff, until one opens: the page is never left neither updating nor
- * saying so.
+ * saying so. The refusal is probed meanwhile: unless a stream opened
+ * since, a 404 closes the stream as gone and another permanent refusal
+ * (refusal) closes it.
  */
 export function openTaskStream(
 	id: string,
 	cursor: () => string,
 	handlers: StreamHandlers,
-	open: OpenSource = (url) => new EventSource(url)
+	open: OpenSource = (url) => new EventSource(url),
+	probe: ProbeStream = probeStream
 ): () => void {
 	let source: EventSourceLike | undefined;
 	let closed = false;
 	let plannedReconnect = false;
 	let wait = RETRY_MIN_MS;
+	// Streams opened so far: a probe answered after one opened is stale.
+	let opens = 0;
 	let notice: ReturnType<typeof setTimeout> | undefined;
 	let retry: ReturnType<typeof setTimeout> | undefined;
 	const cancelNotice = () => {
@@ -129,6 +181,18 @@ export function openTaskStream(
 		wait = Math.min(wait * 2, RETRY_MAX_MS);
 		handlers.status('disconnected');
 		retry = setTimeout(connect, delay);
+		void probed(s.url, opens);
+	};
+	const probed = async (url: string, opensAtGiveUp: number) => {
+		const verdict = refusal(await probe(url));
+		if (closed || opens !== opensAtGiveUp || verdict === 'retry') {
+			return;
+		}
+		close();
+		if (verdict === 'gone') {
+			handlers.gone();
+		}
+		handlers.status('closed');
 	};
 	const interrupted = () => {
 		if (plannedReconnect) {
@@ -155,6 +219,7 @@ export function openTaskStream(
 				return;
 			}
 			plannedReconnect = false;
+			opens++;
 			wait = RETRY_MIN_MS;
 			cancelNotice();
 			handlers.status('open');

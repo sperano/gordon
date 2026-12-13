@@ -24,12 +24,17 @@ interface Setup {
 	pages?: RunEventPage[];
 	now?: () => number;
 	clockMs?: number;
+	/** The status a refused stream's probe answers. */
+	probe?: number;
 }
+
+/** A refusal the page keeps retrying. */
+const SLOTS_FULL = 503;
 
 /** How often the clock is read in the test of the ages. */
 const CLOCK_TEST_MS = 1000;
 
-function setup({ thread: t = thread(), side, pages = [], now, clockMs, descriptions }: Setup = {}) {
+function setup({ thread: t = thread(), side, pages = [], now, clockMs, descriptions, probe = SLOTS_FULL }: Setup = {}) {
 	const sources: FakeSource[] = [];
 	const load = vi.fn(async () => {
 		if (t instanceof Error) {
@@ -49,6 +54,7 @@ function setup({ thread: t = thread(), side, pages = [], now, clockMs, descripti
 			sources.push(s);
 			return s;
 		},
+		probeStream: async () => probe,
 		defer: (render: () => void) => render(),
 		...(descriptions ? { descriptions } : {}),
 		...(now ? { now } : {}),
@@ -382,6 +388,17 @@ describe('TaskPage', () => {
 		await act(() => last().emit('gone', { error: 'no such task' }));
 		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('No such task');
 		expect(last().closed).toBe(true);
+	});
+
+	it('says the task disappeared when its refused stream answers 404', async () => {
+		const { sources, last } = setup({ probe: 404 });
+		await settle();
+		const first = last();
+		first.readyState = CLOSED;
+		await act(() => first.onerror?.(new Event('error')));
+		await settle();
+		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('No such task');
+		expect(sources).toHaveLength(1);
 	});
 
 	it('says why the task could not be read', async () => {
