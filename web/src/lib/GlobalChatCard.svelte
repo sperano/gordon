@@ -27,8 +27,11 @@
 	let readError = $state<string | undefined>();
 	/** Why the last switch failed; only the next switch clears it, not a poll's answer. */
 	let switchError = $state<string | undefined>();
-	/** Only a change of this restarts the switch poll, so an answer does not reset its limit. */
+	/** Of the answers, only a change of this restarts the switch poll, so a poll's answer does not reset its limit. */
 	const switching = $derived(session?.switching === true);
+	/** Counts the switches the owner started here: each one restarts the poll and its limit,
+	 * even when the Session was already switching when it answered. */
+	let switchesStarted = $state(0);
 
 	/** Applies an answer; the owner's pick stays unless it was the choice the answer replaces. */
 	function show(chat: GlobalChat) {
@@ -49,7 +52,11 @@
 		saving = true;
 		switchError = undefined;
 		await reads.run(
-			() => api.setTemplate(picked),
+			async () => {
+				const chat = await api.setTemplate(picked);
+				switchesStarted++;
+				return chat;
+			},
 			(e) => {
 				switchError = `Could not switch the global chat: ${failure(e)}`;
 			}
@@ -61,6 +68,7 @@
 
 	// A switch ends without telling Settings: read the Session again until it does.
 	$effect(() => {
+		void switchesStarted;
 		if (!switching) {
 			return;
 		}

@@ -150,6 +150,71 @@ describe('GlobalChatCard', () => {
 		}
 	});
 
+	it('reads a new switch again with a fresh limit after the last one gave up', async () => {
+		vi.useFakeTimers();
+		try {
+			const api = setup({ load: vi.fn(async () => SWITCHING) });
+			await act(() => vi.advanceTimersByTimeAsync(0));
+			await act(() => vi.advanceTimersByTimeAsync(LIMIT_MS + POLL_MS));
+			expect(api.load).toHaveBeenCalledTimes(4);
+			await fireEvent.change(select(), { target: { value: 'claude' } });
+			await fireEvent.click(switchButton());
+			await act(() => vi.advanceTimersByTimeAsync(0));
+			expect(api.setTemplate).toHaveBeenCalledWith('claude');
+			await act(() => vi.advanceTimersByTimeAsync(LIMIT_MS));
+			expect(api.load).toHaveBeenCalledTimes(7);
+			await act(() => vi.advanceTimersByTimeAsync(5 * POLL_MS));
+			expect(api.load).toHaveBeenCalledTimes(7);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('gives a switch that starts after the last one ended its own limit', async () => {
+		vi.useFakeTimers();
+		try {
+			const done = globalChat({ session: session({ chosen: CODEX, running: CODEX }) });
+			const api = setup({
+				load: vi.fn().mockResolvedValueOnce(SWITCHING).mockResolvedValueOnce(done).mockResolvedValue(SWITCHING)
+			});
+			await act(() => vi.advanceTimersByTimeAsync(0));
+			await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+			expect(api.load).toHaveBeenCalledTimes(2);
+			expect(screen.queryByRole('status')).toBeNull();
+			await fireEvent.change(select(), { target: { value: 'claude' } });
+			await fireEvent.click(switchButton());
+			await act(() => vi.advanceTimersByTimeAsync(0));
+			expect(screen.getByRole('status').textContent).toBe(
+				'Switching to gpt-sol · gpt-5.5-codex: asks wait until it is ready.'
+			);
+			// The first switch's limit ends at LIMIT_MS; this one's runs LIMIT_MS from its start.
+			await act(() => vi.advanceTimersByTimeAsync(LIMIT_MS));
+			expect(api.load).toHaveBeenCalledTimes(5);
+			await act(() => vi.advanceTimersByTimeAsync(5 * POLL_MS));
+			expect(api.load).toHaveBeenCalledTimes(5);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("clears the last switch's failure when the next switch is accepted", async () => {
+		const api = setup({
+			setTemplate: vi
+				.fn()
+				.mockRejectedValueOnce(new Error('a switch is under way'))
+				.mockResolvedValue(globalChat({ session: session({ chosen: CODEX, running: CODEX }) }))
+		});
+		await settle();
+		await fireEvent.change(select(), { target: { value: 'codex' } });
+		await fireEvent.click(switchButton());
+		await settle();
+		expect(screen.getByRole('alert').textContent).toBe('Could not switch the global chat: a switch is under way');
+		await fireEvent.click(switchButton());
+		await settle();
+		expect(api.setTemplate).toHaveBeenCalledTimes(2);
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
 	it("keeps a switch's failure while the poll answers", async () => {
 		vi.useFakeTimers();
 		try {
