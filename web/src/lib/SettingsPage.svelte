@@ -3,6 +3,7 @@
 	import ApiTokensCard from './ApiTokensCard.svelte';
 	import AskLaneCard from './AskLaneCard.svelte';
 	import SettingsForm from './SettingsForm.svelte';
+	import SidebarPrefsCard from './SidebarPrefsCard.svelte';
 	import { failure } from './newtask';
 	import { NEW_PROJECT_HREF, settingsHref, type SettingsApi, type SettingsPage } from './settings';
 	import type { TokensApi } from './apitokens';
@@ -18,9 +19,14 @@
 		oncolor?: (project: string, color: string) => void;
 		/** Reports the project selected by the settings read to the shell. */
 		onproject?: (project: string) => void;
+		/** Whether the sidebar hides the archived projects (this browser's choice). */
+		hideArchived?: boolean;
+		/** Reports a change of that choice to the shell, which keeps it. */
+		onhidearchived?: (hide: boolean) => void;
 	}
 
-	let { project, api, tokens, now, oncolor, onproject }: Props = $props();
+	let { project, api, tokens, now, oncolor, onproject, hideArchived = false, onhidearchived = () => {} }: Props =
+		$props();
 
 	const uid = $props.id();
 	let page = $state<SettingsPage | null | undefined>();
@@ -103,6 +109,7 @@
 	{:else if !error}
 		<p class="muted">Reading the settings…</p>
 	{/if}
+	<SidebarPrefsCard {hideArchived} {onhidearchived} />
 	<ApiTokensCard api={tokens} {now} />
 </div>
 

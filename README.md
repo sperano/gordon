@@ -825,7 +825,11 @@ labels, ntfy and auto-merge.
   its ask lane read-only (`AskLaneCard.svelte`), and the API tokens for
   native clients (`apitokens.ts`, `ApiTokensCard.svelte`,
   `MintTokenForm.svelte`: minted with a name and an expiry, shown once,
-  listed with their state and last use, revoked after a confirmation);
+  listed with their state and last use, revoked after a confirmation),
+  and the sidebar's choice to hide the archived projects from its project
+  list, the one on screen excepted (`SidebarPrefsCard.svelte`,
+  `src/lib/sidebarprefs.ts`, kept in `localStorage`,
+  `gordon.sidebar.hideArchived`, applied at once);
   `/projects/new` the new-project form (`src/lib/newproject.ts`,
   `NewProjectForm.svelte`), which creates the onboarding task. `/pods` the
   pods page (`src/lib/PodsPage.svelte`, `src/lib/pods.ts`, linked from the
