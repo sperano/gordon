@@ -373,6 +373,23 @@ func TestChatHeldWhileTheRecordedSessionIsGone(t *testing.T) {
 	}
 }
 
+// TestChatSessionReadFailureIsNotAHold: a managed chat whose Session
+// read fails for another reason than not found returns that error as it
+// is, without a hold notice or a read of the choice past replacing's.
+func TestChatSessionReadFailureIsNotAHold(t *testing.T) {
+	g := &failingState{fakeGlobal: &fakeGlobal{state: runningCodex()}, err: errors.New("row read")}
+	h := managedHarness(codexSession(), &fakeRuntime{}, g.fakeGlobal)
+	h.ex.Global.Store = g
+	h.kelos.getErr = errDown
+	if err := h.ex.Execute(context.Background(), untaskedChat(t)); err != errDown {
+		t.Fatalf("err %v, want %v itself", err, errDown)
+	}
+	expectNotices(t, h.store)
+	if g.calls != 1 {
+		t.Errorf("choice read %d times, want 1 (replacing's only)", g.calls)
+	}
+}
+
 // failingState fails the row's read from its second call: the first is
 // replacing's, which lets the chat reach the Session.
 type failingState struct {
