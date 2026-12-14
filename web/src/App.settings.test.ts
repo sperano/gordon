@@ -1,6 +1,6 @@
 // The settings page and the new-project form from the shell, through the
 // web API's transport.
-import { act, fireEvent, render, screen } from '@testing-library/svelte';
+import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 import type { Fetch } from './lib/api';
@@ -8,6 +8,8 @@ import { OPTIONS } from './lib/newproject.fixture';
 import { tokens } from './lib/apitokens.fixture';
 import { projectEntry } from './lib/board.fixture';
 import { page, settings } from './lib/settings.fixture';
+import { HIDE_ARCHIVED_STORAGE_KEY } from './lib/sidebarprefs';
+import { memoryStore } from './lib/storage.fixture';
 
 const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
 const loadLimits = async () => ({ accounts: [], github: [] });
@@ -55,7 +57,12 @@ async function settle() {
 	await act(() => new Promise((r) => setTimeout(r, 0)));
 }
 
-function mount(pathname: string, fetchFn: Fetch, projectEntries = [] as ReturnType<typeof projectEntry>[]) {
+function mount(
+	pathname: string,
+	fetchFn: Fetch,
+	projectEntries = [] as ReturnType<typeof projectEntry>[],
+	store: Storage = memoryStore()
+) {
 	const load = vi.fn(async () => EMPTY);
 	render(App, {
 		loadLimits,
@@ -64,7 +71,8 @@ function mount(pathname: string, fetchFn: Fetch, projectEntries = [] as ReturnTy
 		load,
 		now: () => Date.parse('2026-12-07T13:00:00Z'),
 		fetchFn,
-		newKey: () => 'key-1'
+		newKey: () => 'key-1',
+		store
 	});
 	return load;
 }
@@ -178,5 +186,33 @@ describe('App settings', () => {
 			project: { name: 'courge', existing: true, agentConfigs: null, ciChecks: null }
 		});
 		expect(screen.getByRole('status').textContent).toContain('Onboard sperano/courge');
+	});
+
+	it('hides the archived projects from the sidebar from the settings page, and keeps the choice', async () => {
+		const { fetchFn } = api();
+		const store = memoryStore();
+		mount('/settings/gordon', fetchFn, [projectEntry('gordon'), projectEntry('old', { archived: true })], store);
+		await settle();
+		const listed = () => within(screen.getByRole('region', { name: 'Projects' })).getAllByRole('link').map((a) => a.textContent);
+		const box = screen.getByRole('checkbox', { name: 'Hide the archived projects' }) as HTMLInputElement;
+		expect(box.checked).toBe(false);
+		expect(listed()).toEqual(['gordon', 'old']);
+		await fireEvent.click(box);
+		expect(listed()).toEqual(['gordon']);
+		expect(store.getItem(HIDE_ARCHIVED_STORAGE_KEY)).toBe('true');
+		await fireEvent.click(box);
+		expect(listed()).toEqual(['gordon', 'old']);
+		expect(store.getItem(HIDE_ARCHIVED_STORAGE_KEY)).toBe('false');
+	});
+
+	it('reads the kept choice when the app starts', async () => {
+		const { fetchFn } = api();
+		const store = memoryStore({ [HIDE_ARCHIVED_STORAGE_KEY]: 'true' });
+		mount('/settings/gordon', fetchFn, [projectEntry('gordon'), projectEntry('old', { archived: true })], store);
+		await settle();
+		const sidebar = screen.getByRole('region', { name: 'Projects' });
+		expect(within(sidebar).getAllByRole('link').map((a) => a.textContent)).toEqual(['gordon']);
+		const box = screen.getByRole('checkbox', { name: 'Hide the archived projects' }) as HTMLInputElement;
+		expect(box.checked).toBe(true);
 	});
 });

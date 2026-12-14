@@ -64,6 +64,8 @@
 	import { snoozeApi } from './lib/snooze';
 	import { settingsApi, settingsHref } from './lib/settings';
 	import { boardProject, loadProjects as readProjects } from './lib/sidebar';
+	import { loadHideArchived, saveHideArchived } from './lib/sidebarprefs';
+	import { localStore } from './lib/theme';
 	import { tokensApi } from './lib/apitokens';
 	import { sendDecision } from './lib/subtasks';
 	import VikunjaRedirect from './lib/VikunjaRedirect.svelte';
@@ -106,6 +108,8 @@
 		alerts?: Alerts;
 		/** Puts an address in place of the page's without loading it (history.replaceState by default). */
 		replaceURL?: (href: string) => void;
+		/** Where the owner's sidebar choices are kept (localStorage). */
+		store?: Storage;
 	}
 
 	let {
@@ -126,8 +130,17 @@
 		go = (href) => window.location.assign(href),
 		notifications = notificationsApi((input, init) => fetch(input, init)),
 		alerts = browserAlerts,
-		replaceURL = (href) => window.history.replaceState(null, '', href)
+		replaceURL = (href) => window.history.replaceState(null, '', href),
+		store = localStore()
 	}: Props = $props();
+
+	/** Whether the sidebar hides the archived projects: read once, kept on each change. */
+	// svelte-ignore state_referenced_locally
+	let hideArchived = $state(loadHideArchived(store));
+	function setHideArchived(hide: boolean) {
+		hideArchived = hide;
+		saveHideArchived(store, hide);
+	}
 
 	/** Whether the builds page has its link: hidden until the builds are read. */
 	let buildsOn = $state(false);
@@ -348,6 +361,7 @@
 			load={loadProjects}
 			current={currentProject}
 			colors={projectColors}
+			{hideArchived}
 			onprojects={(projects) => (projectEntries = projects)}
 		/>
 		<div class="nav-foot">
@@ -459,6 +473,8 @@
 					{now}
 					oncolor={projectColorSaved}
 					onproject={(project) => (loadedProject = project)}
+					{hideArchived}
+					onhidearchived={setHideArchived}
 				/>
 			{:else if route.page === 'new-project'}
 				<section class="surface new-task">

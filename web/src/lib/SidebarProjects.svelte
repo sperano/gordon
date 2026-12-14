@@ -3,6 +3,7 @@
 	import { boardHref } from './board';
 	import type { ProjectEntry } from './board';
 	import ProjectColor from './ProjectColor.svelte';
+	import { sidebarProjects } from './sidebarprefs';
 
 	interface Props {
 		/** Reads the projects (loadProjects bound to fetch). */
@@ -11,14 +12,17 @@
 		current: string | null;
 		/** Colors saved on this page since the project list was read. */
 		colors?: ReadonlyMap<string, string>;
+		/** Whether the archived projects stay off the list (the current one stays). */
+		hideArchived?: boolean;
 		/** Reports the one project-list read to the shell. */
 		onprojects?: (projects: ProjectEntry[]) => void;
 	}
 
-	let { load, current, colors = new Map(), onprojects }: Props = $props();
+	let { load, current, colors = new Map(), hideArchived = false, onprojects }: Props = $props();
 
 	let projects = $state<ProjectEntry[] | undefined>();
 	let failed = $state(false);
+	const listed = $derived(projects && sidebarProjects(projects, hideArchived, current));
 
 	/** Read once per page: every link is a plain href, so moving to
 	 * another page reads the list again. */
@@ -38,9 +42,11 @@
 		<p class="note">Projects not read.</p>
 	{:else if projects?.length === 0}
 		<p class="note">No project has tasks yet.</p>
-	{:else if projects}
+	{:else if listed?.length === 0}
+		<p class="note">Every project is archived.</p>
+	{:else if listed}
 		<ul>
-			{#each projects as p (p.name)}
+			{#each listed as p (p.name)}
 				<li>
 					<a href={boardHref(p.name)} aria-current={current === p.name ? 'page' : undefined}
 						><ProjectColor color={colors.has(p.name) ? colors.get(p.name)! : p.color} /><span>{p.name}</span></a

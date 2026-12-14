@@ -63,4 +63,32 @@ describe('SidebarProjects', () => {
 		render(SidebarProjects, { load: () => new Promise<ReturnType<typeof projectEntry>[]>(() => {}), current: null });
 		expect(section().textContent?.trim()).toBe('Projects');
 	});
+
+	it('hides the archived projects but the current one when asked', async () => {
+		const load = async () => [
+			projectEntry('gordon'),
+			projectEntry('old', { archived: true }),
+			projectEntry('gone', { archived: true })
+		];
+		render(SidebarProjects, { load, current: 'gone', hideArchived: true });
+		await settle();
+		expect(within(section()).getAllByRole('link').map((a) => a.textContent)).toEqual(['gordon', 'gone']);
+	});
+
+	it('says when every project is archived and hidden', async () => {
+		render(SidebarProjects, {
+			load: async () => [projectEntry('old', { archived: true })],
+			current: null,
+			hideArchived: true
+		});
+		await settle();
+		expect(within(section()).queryAllByRole('link')).toEqual([]);
+		expect(section().textContent).toContain('Every project is archived.');
+	});
+
+	it('lists the archived projects by default', async () => {
+		render(SidebarProjects, { load: async () => [projectEntry('old', { archived: true })], current: null });
+		await settle();
+		expect(within(section()).getAllByRole('link').map((a) => a.textContent)).toEqual(['old']);
+	});
 });
