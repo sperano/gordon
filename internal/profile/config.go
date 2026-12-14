@@ -198,6 +198,9 @@ type Config struct {
 	// post-merge steps and the runner that runs them; none turns the
 	// steps off.
 	PostMergeSteps PostMergeSteps `json:"post_merge_steps,omitzero"`
+	// AlertTriage turns Alertmanager's alerts into triage runs; nil is
+	// off.
+	AlertTriage *AlertTriage `json:"alert_triage,omitempty"`
 }
 
 // Policy holds the labels, buckets and identities routing keys on.

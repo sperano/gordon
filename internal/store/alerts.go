@@ -1,0 +1,128 @@
+package store
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// AlertCause is a cause as the alert pass reads it; a zero time is one
+// not set.
+type AlertCause struct {
+	Key             string
+	AlertName       string
+	Severity        string
+	FireCount       int
+	FiredPending    int
+	LastFiredAt     time.Time
+	ResolvedPending bool
+	LastResolvedAt  time.Time
+	QueuedAt        time.Time
+	DispatchedAt    time.Time
+}
+
+// Queued reports a cause waiting for a batch.
+func (c AlertCause) Queued() bool { return !c.QueuedAt.IsZero() }
+
+// AlertSnapshot is what one alert pass decides from, read under the
+// alert lock.
+type AlertSnapshot struct {
+	Now time.Time
+	// Pending are the causes with events the pass has not handled, by
+	// key; Queued the causes waiting for a batch, oldest first.
+	Pending []AlertCause
+	Queued  []AlertCause
+	// Open is each pending cause's open triage task (its task key), the
+	// newest; Closed the pending causes with a done or won't-do one.
+	Open   map[string]int64
+	Closed map[string]bool
+	// RunsToday counts the batches of the rolling day before Now.
+	RunsToday int
+	// LastBatch and LastBatchTask are the newest batch and its task, 0
+	// for none.
+	LastBatch, LastBatchTask int64
+}
+
+// AlertNotice is a model-free comment the pass records on a task's
+// thread, once per key.
+type AlertNotice struct {
+	Task int64
+	Key  string
+	Kind string
+	Body string
+}
+
+// AlertBatchPlan is a batch to make: its causes, and its task's fields.
+type AlertBatchPlan struct {
+	Causes []string
+	Task   TaskRow
+}
+
+// AlertPlan is what an alert pass writes.
+type AlertPlan struct {
+	// Handled are the causes whose pending events the pass handled.
+	Handled []string
+	// Queue are the causes that wait for a batch from Now; Unqueue the
+	// queued ones dropped.
+	Queue   []string
+	Unqueue []string
+	Notices []AlertNotice
+	Batch   *AlertBatchPlan
+}
+
+// AlertPassed is what an alert pass wrote: its batch (0: none) with the
+// batch's task, the notices recorded (not recorded before), and the
+// causes left waiting.
+type AlertPassed struct {
+	Batch, Task int64
+	Notices     []AlertNotice
+	Waiting     int
+	// Pruned counts the resolved firings dropped past their retention.
+	Pruned int64
+}
+
+// AlertFiringRetention is how long a resolved firing is kept: long past
+// any resend of it by Alertmanager, which would count it again once
+// dropped. A firing never resolved is kept, so its resends never count
+// twice.
+const AlertFiringRetention = 30 * 24 * time.Hour
+
+// alertLock serializes the alert passes of every worker.
+const alertLock = `SELECT pg_advisory_xact_lock(hashtext('gordon/alert-pass'))`
+
+// AlertCreateKind is the create key kind of an alert batch's task.
+const AlertCreateKind = "alert-batch"
+
+// alertDay is the window of the daily run limit.
+const alertDay = 24 * time.Hour
+
+// AlertPass runs one alert pass in one transaction under the alert lock:
+// it reads the snapshot (the triage tasks found by label, their
+// descriptions holding a cause key), asks plan for the writes and makes
+// them. author signs the notices.
+func (s *Store) AlertPass(ctx context.Context, now time.Time, label, author string,
+	plan func(AlertSnapshot) AlertPlan) (AlertPassed, error) {
+	var out AlertPassed
+	// On its own, outside the pass's transaction: it locks firings, which
+	// an intake locks before their causes.
+	tag, err := s.pool.Exec(ctx, `DELETE FROM alert_firings WHERE resolved_at < $1`,
+		now.Add(-AlertFiringRetention))
+	if err != nil {
+		return out, err
+	}
+	pruned := tag.RowsAffected()
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, alertLock); err != nil {
+			return err
+		}
+		snap, err := readAlertSnapshot(ctx, tx, now, label)
+		if err != nil {
+			return err
+		}
+		out, err = applyAlertPlan(ctx, tx, now, author, plan(snap))
+		return err
+	})
+	out.Pruned = pruned
+	return out, err
+}

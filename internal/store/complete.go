@@ -97,6 +97,9 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 		if err := recordSubtasks(ctx, tx, &dec); err != nil {
 			return err
 		}
+		if err := recordAlerts(ctx, tx, dec.Alerts); err != nil {
+			return err
+		}
 		// The status goes before the transcript: the task row is locked
 		// before any transcript lock, the order every writer takes them
 		// in, so two never wait on each other.

@@ -302,7 +302,14 @@ func TestTasksMatchGoldens(t *testing.T) {
 // keys that vary per delivery checked apart.
 func matchBuiltGolden(t *testing.T, cfg dispatch.Config, name string, s sample, family run.Family, mode profile.Mode) {
 	t.Helper()
-	rn, _ := prepared(t, cfg, s, family)
+	matchBuiltGoldenWith(t, dispatch.Builder{Routing: profile.Defaults(), Config: cfg}, name, s, family, mode)
+}
+
+// matchBuiltGoldenWith is matchBuiltGolden with the Builder b.
+func matchBuiltGoldenWith(t *testing.T, b dispatch.Builder, name string, s sample, family run.Family, mode profile.Mode) {
+	t.Helper()
+	cfg := b.Config
+	rn, _ := preparedBy(t, b, s, family)
 	if rn.Task == nil {
 		t.Fatal("run has no Task")
 	}

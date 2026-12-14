@@ -1,0 +1,65 @@
+{
+  "apiVersion": "kelos.dev/v1alpha2",
+  "kind": "Task",
+  "metadata": {
+    "name": "grdn-900-hollingsworth-triage-b41",
+    "namespace": "kelos-agents",
+    "labels": {
+      "kelos.spe.quebec/mode": "triage",
+      "kelos.spe.quebec/profile": "cluster-triage",
+      "kelos.spe.quebec/role": "cluster-triage",
+      "vikunja.spe.quebec/task": "900",
+      "vikunja.spe.quebec/variant": "claude-opus"
+    },
+    "annotations": {
+      "gordon.spe.quebec/alert-batch": "41"
+    }
+  },
+  "spec": {
+    "prompt": "Alert triage, batch 41 (Gordon task 900): Alertmanager fired these alerts,\neach named by its cause key, alert/<alertname>/<namespace>/<workload or instance>:\n\n- `alert/KubePodCrashLooping/kelos-agents/web`\n- `alert/HostDown/-/macmini0:9100`\n\nFollow \"Alerts\" in your instructions: look for one cause across them first, then\nfile one task per cause through Gordon, the cause key as its fingerprint.\n",
+    "worker": {
+      "type": "claude-code",
+      "image": "ericsperano/kelos-claude-code:0.64.0-20261120-031945-6f37b61",
+      "model": "claude-opus-5-5[1m]",
+      "effort": "medium",
+      "credentials": {
+        "type": "oauth",
+        "secretRef": {
+          "name": "claude-oauth"
+        }
+      },
+      "workspaceRef": {
+        "name": "hollingsworth-readonly"
+      },
+      "agentConfigRefs": [
+        {
+          "name": "base"
+        },
+        {
+          "name": "cluster-triage"
+        }
+      ],
+      "podOverrides": {
+        "serviceAccountName": "kelos-triage",
+        "labels": {
+          "gordon.spe.quebec/inbox": "42"
+        },
+        "env": [
+          {
+            "name": "KELOS_AGENT",
+            "value": "claude-opus"
+          },
+          {
+            "name": "AGENT_MODEL",
+            "value": "claude-opus-5-5[1m]"
+          },
+          {
+            "name": "AGENT_EFFORT",
+            "value": "medium"
+          }
+        ]
+      }
+    },
+    "ttlSecondsAfterFinished": 259200
+  }
+}

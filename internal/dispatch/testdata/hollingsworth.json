@@ -25,6 +25,37 @@
     "vikunja-agent-qwen-coder"
   ],
   "families": {
+    "alert-triage": {
+      "agent_configs": [
+        "base",
+        "cluster-triage"
+      ],
+      "annotations": {
+        "gordon.spe.quebec/alert-batch": "{{.batch}}"
+      },
+      "labels": {
+        "kelos.spe.quebec/role": "cluster-triage",
+        "vikunja.spe.quebec/task": "{{.task}}"
+      },
+      "pod": {
+        "env": [
+          {
+            "name": "KELOS_AGENT",
+            "value": "{{.variant}}"
+          },
+          {
+            "name": "AGENT_MODEL",
+            "value": "{{.model}}"
+          },
+          {
+            "name": "AGENT_EFFORT",
+            "value": "{{.effort}}"
+          }
+        ]
+      },
+      "prompt": "Alert triage, batch {{.batch}} (Gordon task {{.gordon_task}}): Alertmanager fired these alerts,\neach named by its cause key, alert/<alertname>/<namespace>/<workload or instance>:\n\n{{.alerts}}\n\nFollow \"Alerts\" in your instructions: look for one cause across them first, then\nfile one task per cause through Gordon, the cause key as its fingerprint.\n",
+      "ttl_seconds_after_finished": 259200
+    },
     "pr-conflict": {
       "prompt": "Resolve the confirmed merge conflict on pull request #{{.number}} in {{.repository}}: {{.title}}\n\nPR: {{.url}}\nBranch: {{.branch}}\nBase ref: {{.base_ref}}\nExpected PR base SHA (GitHub base.sha, not the base branch tip): {{.base_sha}}\nExpected head SHA: {{.head_sha}}\nExpected mergeability: false / dirty\nExpected variant: {{.variant}}\nLabel prefix: kelos:\nCurrent variants: claude-opus, claude-sonnet, claude-fable, claude-haiku, gpt-sol, gpt-astra, deepseek, qwen-coder\nDefault variant: claude-opus\nOwner: sperano\nPR authors: sperano, gordon-cole-ai[bot]\n\nFollow the PR conflict-resolution procedure in your instructions.\n",
       "labels": {

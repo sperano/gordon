@@ -49,7 +49,8 @@ type Store interface {
 const prioritySlotDivisor = 4
 
 // PriorityFamilies are the run families whose live runs are followed
-// first: a task's agent runs, its follow-ups and its wakes.
+// first: a task's agent runs, its follow-ups and its wakes, and an alert
+// batch's triage run (run.TaskFamilies).
 var PriorityFamilies = familyNames(run.TaskFamilies)
 
 func familyNames(fs []run.Family) []string {

@@ -32,6 +32,8 @@ func TestKeyedNames(t *testing.T) {
 		{Identity{Family: TaskFollowUpAnswer, Project: "vigie", TaskID: 12, MessageID: 3}, "grdn-7-vigie-followup-msg3", ""},
 		{Identity{Family: TaskWake, Project: "vigie", TaskID: 12, Wake: 2, Retry: 1}, "grdn-7-vigie-wake-w2-retry1", "task"},
 		{Identity{Family: PostMergeSteps, Project: "vigie", TaskID: 12, Step: 1, HeadSHA: "0123456789"}, "grdn-7-vigie-step1-01234567", ""},
+		{Identity{Family: AlertTriage, Project: "hollingsworth", Variant: "claude-opus", TaskID: 12, Batch: 41},
+			"grdn-7-hollingsworth-triage-b41", ""},
 		{Identity{Family: PRFollowUp, Workspace: "vigie", PR: 4, CommentKind: "r", CommentID: 9, HeadRef: "kelos/vikunja-12"},
 			"grdn-7-vigie-followup-4-rev9", "kelos/vikunja-12"},
 		{Identity{Family: PRReview, Workspace: "vigie", Reviewer: "pr-challenger", PR: 4, HeadSHA: "0123456789",

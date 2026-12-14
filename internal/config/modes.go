@@ -45,6 +45,9 @@ var keyVars = map[event.Source]string{
 	event.SourceGitHub:      "GORDON_GITHUB_KEY_FILE",
 	event.SourceWikiComment: "GORDON_WIKI_COMMENT_KEY_FILE",
 	event.SourceImageBuild:  "GORDON_IMAGE_BUILD_KEY_FILE",
+	// Alertmanager's bearer token (http_config.authorization), compared
+	// rather than an HMAC key.
+	event.SourceAlertmanager: "GORDON_ALERTMANAGER_TOKEN_FILE",
 }
 
 // Receiver defaults: the legacy bounded_http caps.
@@ -193,7 +196,7 @@ func LoadWorker(env Getenv) (Worker, error) {
 	}
 	for _, validate := range []func() error{c.Routing.ValidateRunners, c.Routing.ValidateLabelModes,
 		c.Routing.ValidatePushTasks, c.Routing.ValidateMajorTasks, c.Routing.ValidatePostMergeSteps,
-		c.Routing.ValidateAskSessions} {
+		c.Routing.ValidateAskSessions, c.Routing.ValidateAlertTriage} {
 		if err := validate(); err != nil {
 			r.fail("GORDON_ROUTING_CONFIG_FILE: %v", err)
 		}
@@ -213,6 +216,7 @@ func LoadWorker(env Getenv) (Worker, error) {
 	r.checkLifecyclePolicy(c.Routing.Policy)
 	r.checkSteps(c)
 	r.checkWake(c)
+	r.checkAlertTriage(c)
 	r.checkGitHubWriter(c)
 	r.checkReadiness(c)
 	r.checkRunEvents(c)

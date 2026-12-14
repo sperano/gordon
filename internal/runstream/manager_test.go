@@ -134,7 +134,7 @@ func TestManagerKeepsSlotsForTheOwnersRuns(t *testing.T) {
 		t.Fatalf("claims (limit, others) = %v, %v; want [4 1], [3 0]", st.limits, st.others)
 	}
 	wantPriority := []string{"task-implement", "task-discuss", "task-followup", "task-followup-answer",
-		"task-followup-discuss", "task-wake", "task-wake-discuss"}
+		"task-followup-discuss", "task-wake", "task-wake-discuss", "alert-triage"}
 	if !reflect.DeepEqual(st.priority, wantPriority) {
 		t.Fatalf("priority families = %v, want %v", st.priority, wantPriority)
 	}
