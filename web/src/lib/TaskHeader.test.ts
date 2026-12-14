@@ -54,6 +54,101 @@ describe('TaskHeader', () => {
 			'cores cores-8',
 			'memory 16Gi'
 		]);
+		expect([...container.querySelectorAll('.fields > *')].map((c) => c.getAttribute('title')).slice(3, 5)).toEqual([
+			'The cores its runs request',
+			'The memory limit of its runs'
+		]);
+	});
+
+	it('shows the configured default\'s value for a task without a choice', () => {
+		const t = thread();
+		const { container } = render(TaskHeader, {
+			task: { ...t.task, cores: null, memory: null },
+			relations: t.relations,
+			pullRequests: [],
+			coreChoices: [
+				{ name: 'cores-1', cores: 1, default: true },
+				{ name: 'cores-8', cores: 8, default: false }
+			],
+			memoryChoices: [{ name: 'memory-16', memory: '16Gi', default: true }]
+		});
+		expect([...container.querySelectorAll('.fields > *')].map((c) => c.textContent).slice(3, 5)).toEqual([
+			'cores default (1 core)',
+			'memory default (16Gi)'
+		]);
+		expect([...container.querySelectorAll('.fields > *')].map((c) => c.getAttribute('title')).slice(3, 5)).toEqual([
+			"The cores its runs request: without a choice, its labels', else the default",
+			"The memory limit of its runs: without a choice, its labels', else the default"
+		]);
+	});
+
+	it('shows the choice its labels select, marked, for a task without a choice of its own', () => {
+		const t = thread();
+		const { container } = render(TaskHeader, {
+			task: { ...t.task, cores: null, memory: null },
+			labelChoices: { cores: 'cores-8', memory: 'memory-4', coresConflict: false, memoryConflict: false },
+			relations: t.relations,
+			pullRequests: [],
+			coreChoices: [{ name: 'cores-1', cores: 1, default: true }],
+			memoryChoices: [{ name: 'memory-16', memory: '16Gi', default: true }]
+		});
+		const chips = [...container.querySelectorAll('.fields > *')].slice(3, 5);
+		expect(chips.map((c) => c.textContent)).toEqual(['cores cores-8 (labels)', 'memory memory-4 (labels)']);
+		expect(chips.map((c) => c.getAttribute('title'))).toEqual([
+			'The cores its labels choose: its runs take them without a choice of their own',
+			'The memory limit its labels choose: its runs take it without a choice of their own'
+		]);
+	});
+
+	it('shows its labels\' conflict, not the default, for a task without a choice whose labels select different ones', () => {
+		const t = thread();
+		const { container } = render(TaskHeader, {
+			task: { ...t.task, cores: null, memory: null },
+			labelChoices: { cores: null, memory: null, coresConflict: true, memoryConflict: true },
+			relations: t.relations,
+			pullRequests: [],
+			coreChoices: [{ name: 'cores-1', cores: 1, default: true }],
+			memoryChoices: [{ name: 'memory-16', memory: '16Gi', default: true }]
+		});
+		const chips = [...container.querySelectorAll('.fields > *')].slice(3, 5);
+		expect(chips.map((c) => c.textContent)).toEqual(['cores labels conflict', 'memory labels conflict']);
+		expect(chips.map((c) => c.getAttribute('title'))).toEqual([
+			'Its labels select different cores: its runs are refused until it has a choice of its own',
+			'Its labels select different memory limits: its runs are refused until it has a choice of its own'
+		]);
+	});
+
+	it('shows its own choice over its labels\' conflict', () => {
+		const t = thread();
+		const { container } = render(TaskHeader, {
+			task: { ...t.task, cores: 'cores-2', memory: null },
+			labelChoices: { cores: null, memory: 'memory-4', coresConflict: true, memoryConflict: false },
+			relations: t.relations,
+			pullRequests: []
+		});
+		const chips = [...container.querySelectorAll('.fields > *')].slice(3, 5);
+		expect(chips.map((c) => c.textContent)).toEqual(['cores cores-2', 'memory memory-4 (labels)']);
+		expect(chips.map((c) => c.getAttribute('title'))).toEqual([
+			'The cores its runs request',
+			'The memory limit its labels choose: its runs take it without a choice of their own'
+		]);
+	});
+
+	it('shows its own choice before its labels\', and the default where the labels select none', () => {
+		const t = thread();
+		const { container } = render(TaskHeader, {
+			task: { ...t.task, cores: 'cores-2', memory: null },
+			labelChoices: { cores: 'cores-8', memory: null, coresConflict: false, memoryConflict: false },
+			relations: t.relations,
+			pullRequests: [],
+			memoryChoices: [{ name: 'memory-16', memory: '16Gi', default: true }]
+		});
+		const chips = [...container.querySelectorAll('.fields > *')].slice(3, 5);
+		expect(chips.map((c) => c.textContent)).toEqual(['cores cores-2', 'memory default (16Gi)']);
+		expect(chips.map((c) => c.getAttribute('title'))).toEqual([
+			'The cores its runs request',
+			"The memory limit of its runs: without a choice, its labels', else the default"
+		]);
 	});
 
 	it('leaves the project out because the shell masthead shows it', () => {

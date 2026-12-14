@@ -42,7 +42,8 @@ func wholePositiveBytes(value string) bool {
 }
 
 // applyMemoryLabel sets the worker's memory limit to the one
-// selectedMemory picks (the task row's choice, else its labels), and lowers a composed memory request above it to the limit, which
+// selectedMemory picks (the task row's choice, else its labels, else the
+// default), and lowers a composed memory request above it to the limit, which
 // Kubernetes requires; the rest of the composed resources stay intact, and
 // an unconfigured label stays inert.
 func (b Builder) applyMemoryLabel(in Input, pod *kelos.PodOverrides) (*kelos.PodOverrides, error) {
@@ -58,10 +59,21 @@ func (b Builder) applyMemoryLabel(in Input, pod *kelos.PodOverrides) (*kelos.Pod
 }
 
 // selectedMemory is the memory limit the run's task row chooses, else
+// the one its labels select, else default_memory's for a run of a task.
+func (b Builder) selectedMemory(in Input) (string, bool, error) {
+	memory, ok, err := b.chosenMemory(in)
+	if err != nil || ok {
+		return memory, ok, err
+	}
+	memory, ok = b.defaultMemory(in)
+	return memory, ok, nil
+}
+
+// chosenMemory is the memory limit the run's task row chooses, else
 // the one its labels select: aliases of one quantity ("1Gi" and
 // "1024Mi") agree, different ones refuse the Task, and so does a row
 // naming a choice memory_labels no longer lists.
-func (b Builder) selectedMemory(in Input) (string, bool, error) {
+func (b Builder) chosenMemory(in Input) (string, bool, error) {
 	if name := sourceResources(in).Memory; name != "" {
 		memory, ok := b.Config.MemoryLabels[name]
 		if !ok {

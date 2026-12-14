@@ -205,7 +205,8 @@ labels, ntfy and auto-merge.
   not; a run's CPU request and memory limit come from its task row's cores
   and memory choices (`route.State.TaskResources`, or the linked task's
   `route.PRTask.Resources` for a run on a pull request), else from the
-  task's `core_labels` and `memory_labels` labels, and a row naming a choice
+  task's `core_labels` and `memory_labels` labels, else from
+  `default_cores` and `default_memory` for a run of a task, and a row naming a choice
   the file no longer lists refuses the Task; a `gordonOmitIfEmpty` env entry
   (top-level or in an init container) is dropped when its value renders
   empty and it has no `valueFrom`; a Task referencing a Secret its profile

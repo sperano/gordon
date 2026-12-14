@@ -5,14 +5,15 @@
 import { graphql, type Fetch } from "./api";
 import { outcomeFrom, type ApiOutcome, type Outcome } from "./commands";
 import type { TaskMode } from "./inbox";
+import type { CoreChoice, MemoryChoice } from "./thread";
 import { uploadFile, type UploadReceipt } from "./uploads";
 
 export const OPTIONS_QUERY = `query NewTaskOptions {
   newTaskOptions {
     project defaultAgent defaultMode defaultEffort modes defaultAutoMerge
     agents { name efforts }
-    cores { name cores }
-    memory { name memory }
+    cores { name cores default }
+    memory { name memory default }
   }
 }`;
 
@@ -73,8 +74,8 @@ export interface NewTaskProject {
    * auto-merge label and its creator are configured). */
   defaultAutoMerge: boolean;
   agents: NewTaskAgent[];
-  cores: { name: string; cores: number }[];
-  memory: { name: string; memory: string }[];
+  cores: CoreChoice[];
+  memory: MemoryChoice[];
 }
 
 export type ChipKind =

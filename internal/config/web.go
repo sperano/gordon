@@ -60,6 +60,11 @@ type Web struct {
 	// choices newTaskOptions lists. Empty while the file is unset.
 	CoreChoices   map[string]int
 	MemoryChoices map[string]string
+	// DefaultCoreChoice and DefaultMemoryChoice are its default_cores and
+	// default_memory: the choices a task's runs take without one of its
+	// own, "" for none.
+	DefaultCoreChoice   string
+	DefaultMemoryChoice string
 	// Pods is where the pods page reads the agents' pods; nil (the
 	// default) turns the page off.
 	Pods *Pods
@@ -95,33 +100,34 @@ func LoadWeb(env Getenv) (Web, error) {
 	c.APIListenAddr, c.APITrustedProxies = r.tokenListener(c)
 	c.FonderieURL, c.FonderieTokenFile = r.fonderie(c)
 	c.UsageDir, c.UsageEvery = r.accountUsage(c)
-	c.CoreChoices, c.MemoryChoices = r.resourceChoices(c)
+	r.resourceChoices(&c)
 	c.Pods = r.pods(c)
 	return c, r.err()
 }
 
-// resourceChoices reads the cores and memory choices from the worker's
-// dispatch configuration, checked by the dispatch file's own Validate
-// (its choices among them), not by the worker's step and wake checks; none
-// while GORDON_DISPATCH_CONFIG_FILE is unset. It needs the database: the
-// choices are the API's.
-func (r *reader) resourceChoices(c Web) (map[string]int, map[string]string) {
+// resourceChoices reads the cores and memory choices and their defaults
+// from the worker's dispatch configuration into c, checked by the
+// dispatch file's own Validate (its choices among them), not by the
+// worker's step and wake checks; none while GORDON_DISPATCH_CONFIG_FILE
+// is unset. It needs the database: the choices are the API's.
+func (r *reader) resourceChoices(c *Web) {
 	if r.str("GORDON_DISPATCH_CONFIG_FILE", "") == "" {
-		return nil, nil
+		return
 	}
 	if c.DatabaseURL == "" {
 		r.fail("GORDON_DISPATCH_CONFIG_FILE needs GORDON_DATABASE_URL_FILE: its choices are the web API's")
-		return nil, nil
+		return
 	}
 	var d dispatch.Config
 	if !r.jsonFile("GORDON_DISPATCH_CONFIG_FILE", &d) {
-		return nil, nil
+		return
 	}
 	if err := d.Validate(); err != nil {
 		r.fail("GORDON_DISPATCH_CONFIG_FILE: %v", err)
-		return nil, nil
+		return
 	}
-	return d.CoreLabels, d.MemoryLabels
+	c.CoreChoices, c.MemoryChoices = d.CoreLabels, d.MemoryLabels
+	c.DefaultCoreChoice, c.DefaultMemoryChoice = d.DefaultCores, d.DefaultMemory
 }
 
 // pods reads the pods page's namespace and API server: nil without

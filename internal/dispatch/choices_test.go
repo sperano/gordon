@@ -100,9 +100,11 @@ func TestRowWithoutChoiceTakesLabels(t *testing.T) {
 
 // TestRowChoiceNotConfiguredRefusesTask: a row naming a choice the
 // configuration no longer lists refuses the Task with its own code,
-// rather than falling back on the labels.
+// rather than falling back on the labels or the configured default.
 func TestRowChoiceNotConfiguredRefusesTask(t *testing.T) {
 	cfg := choicesFixture(t)
+	cfg.DefaultCores = rowCores
+	cfg.DefaultMemory = rowMemory
 	labelled := taskUpdated(vikunjaTask(gordonID, labelCores, labelMemory), "claude-opus")
 	cases := []struct {
 		name string

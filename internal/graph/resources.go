@@ -2,6 +2,7 @@ package graph
 
 import (
 	"cmp"
+	"context"
 	"slices"
 
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -9,10 +10,13 @@ import (
 
 // Choices are the trusted dispatch configuration's cores and memory
 // choices (core_labels, memory_labels): what a task's cores and memory
-// may name, and what each means.
+// may name, and what each means; and the names of the defaults among
+// them (default_cores, default_memory), "" for none.
 type Choices struct {
-	Cores  map[string]int
-	Memory map[string]string
+	Cores         map[string]int
+	Memory        map[string]string
+	DefaultCores  string
+	DefaultMemory string
 }
 
 // coreChoices are the configured cores choices, fewest cores first, then
@@ -20,7 +24,7 @@ type Choices struct {
 func (c Choices) coreChoices() []CoreChoice {
 	out := make([]CoreChoice, 0, len(c.Cores))
 	for name, cores := range c.Cores {
-		out = append(out, CoreChoice{Name: name, Cores: cores})
+		out = append(out, CoreChoice{Name: name, Cores: cores, Default: name == c.DefaultCores})
 	}
 	slices.SortFunc(out, func(a, b CoreChoice) int {
 		return cmp.Or(cmp.Compare(a.Cores, b.Cores), cmp.Compare(a.Name, b.Name))
@@ -35,7 +39,7 @@ func (c Choices) coreChoices() []CoreChoice {
 func (c Choices) memoryChoices() []MemoryChoice {
 	out := make([]MemoryChoice, 0, len(c.Memory))
 	for name, memory := range c.Memory {
-		out = append(out, MemoryChoice{Name: name, Memory: memory})
+		out = append(out, MemoryChoice{Name: name, Memory: memory, Default: name == c.DefaultMemory})
 	}
 	slices.SortFunc(out, func(a, b MemoryChoice) int {
 		return cmp.Or(compareMemory(a.Memory, b.Memory), cmp.Compare(a.Name, b.Name))
@@ -68,4 +72,44 @@ func (r *Resolver) taskChoices(project string) ([]CoreChoice, []MemoryChoice) {
 		return []CoreChoice{}, []MemoryChoice{}
 	}
 	return r.Choices.coreChoices(), r.Choices.memoryChoices()
+}
+
+// labelChoices are the cores and memory choices task id's labels select,
+// as dispatch reads them (core_labels and memory_labels keys among its
+// labels): none for a label that is no configured choice, and none, with
+// the conflict marked, when two of its labels select different cores or
+// memory limits (dispatch refuses a run whose task has no choice of its
+// own).
+func (r *Resolver) labelChoices(ctx context.Context, id int64) (*LabelChoices, error) {
+	labels, err := r.Store.TaskLabelTitles(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	cores, coresConflict := labelChoice(labels, r.Choices.Cores, func(a, b int) bool { return a == b })
+	memory, memoryConflict := labelChoice(labels, r.Choices.Memory, func(a, b string) bool { return compareMemory(a, b) == 0 })
+	return &LabelChoices{
+		Cores:          cores,
+		CoresConflict:  coresConflict,
+		Memory:         memory,
+		MemoryConflict: memoryConflict,
+	}, nil
+}
+
+// labelChoice is the first of labels (in their order) that choices
+// lists, nil when none does; nil and true when another one it lists
+// means something same does not hold equal.
+func labelChoice[V any](labels []string, choices map[string]V, same func(a, b V) bool) (*string, bool) {
+	var first *string
+	for _, label := range labels {
+		value, ok := choices[label]
+		switch {
+		case !ok:
+			continue
+		case first == nil:
+			first = &label
+		case !same(choices[*first], value):
+			return nil, true
+		}
+	}
+	return first, false
 }

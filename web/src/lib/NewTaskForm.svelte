@@ -4,6 +4,7 @@
 	import { boardHref } from './board';
 	import { isBranch } from './branch';
 	import { modeLabel } from './inbox';
+	import { coresValue, noCoresLabel, noMemoryLabel } from './resources';
 	import { noticeOutro } from './motion';
 	import RelationPicker from './RelationPicker.svelte';
 	import {
@@ -365,16 +366,16 @@
 		<div class="field">
 			<label for={`${uid}-cores`}>Cores</label>
 			<select id={`${uid}-cores`} bind:value={draft.cores}>
-				<option value="">Labels decide</option>
+				<option value="">{noCoresLabel(project?.cores ?? [], 'Default')}</option>
 				{#each project?.cores ?? [] as choice (choice.name)}
-					<option value={choice.name}>{choice.name} ({choice.cores} {choice.cores === 1 ? 'core' : 'cores'})</option>
+					<option value={choice.name}>{choice.name} ({coresValue(choice)})</option>
 				{/each}
 			</select>
 		</div>
 		<div class="field">
 			<label for={`${uid}-memory`}>Memory</label>
 			<select id={`${uid}-memory`} bind:value={draft.memory}>
-				<option value="">Labels decide</option>
+				<option value="">{noMemoryLabel(project?.memory ?? [], 'Default')}</option>
 				{#each project?.memory ?? [] as choice (choice.name)}
 					<option value={choice.name}>{choice.name} ({choice.memory})</option>
 				{/each}
