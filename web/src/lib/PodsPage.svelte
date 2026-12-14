@@ -4,15 +4,18 @@
 	// visible. A failed read keeps the last answer on screen under the error.
 	// The image puller's and the cluster triage watcher's pods are left out
 	// of every figure and list unless the owner shows them (each choice kept
-	// in localStorage). A click on a pod column's header sorts the pods by
-	// it (kept in localStorage too).
+	// in localStorage). A click on a column's header sorts the pods or the
+	// nodes by it (each kept in localStorage too).
 	import { onMount } from 'svelte';
 	import { formatTime } from '../run/lib/format';
 	import { age, APP_TITLE, taskHref } from './inbox';
 	import { poll } from './poll';
 	import { HIDDEN_APPS, loadShown, saveShow, shownPods, type HiddenApp } from './podsfilter';
 	import { localStore } from './theme';
+	import { loadNodeSort, nextNodeSort, NODE_COLUMNS, nodeLabel, saveNodeSort, sortNodes, type NodeSortColumn } from './nodesort';
 	import { loadPodSort, nextPodSort, POD_COLUMNS, savePodSort, sortPods, type PodSortColumn } from './podsort';
+	import SortButton from './SortButton.svelte';
+	import { ariaSort } from './tablesort';
 	import { formatCores, formatMemory, percent, podStats, PODS_REFRESH_MS, type Pods, type PodStats } from './pods';
 
 	interface Props {
@@ -21,7 +24,7 @@
 		/** The clock the pods' ages are read from, at each read. */
 		now: () => number;
 		refreshMs?: number;
-		/** Where the owner's choices to show the hidden apps and the sort are kept (localStorage). */
+		/** Where the owner's choices to show the hidden apps and the sorts are kept (localStorage). */
 		store?: Storage;
 	}
 
@@ -32,6 +35,8 @@
 	let show = $state(loadShown(store));
 	// svelte-ignore state_referenced_locally
 	let sort = $state(loadPodSort(store));
+	// svelte-ignore state_referenced_locally
+	let nodeSort = $state(loadNodeSort(store));
 
 	let pods = $state<Pods | undefined>();
 	let error = $state<string | undefined>();
@@ -40,17 +45,16 @@
 	const shown = $derived(pods ? shownPods(pods.pods, show) : []);
 	const stats = $derived(pods ? podStats(shown) : undefined);
 	const sorted = $derived(sortPods(shown, sort));
+	const sortedNodes = $derived(stats ? sortNodes(stats.nodes, nodeSort) : []);
 
 	function sortBy(column: PodSortColumn) {
 		sort = nextPodSort(sort, column);
 		savePodSort(store, sort);
 	}
 
-	function ariaSort(column: PodSortColumn): 'ascending' | 'descending' | undefined {
-		if (column !== sort.column) {
-			return undefined;
-		}
-		return sort.direction === 'asc' ? 'ascending' : 'descending';
+	function sortNodesBy(column: NodeSortColumn) {
+		nodeSort = nextNodeSort(nodeSort, column);
+		saveNodeSort(store, nodeSort);
 	}
 
 	function toggleShow(app: HiddenApp, e: Event) {
@@ -163,12 +167,18 @@
 				<h3 id="nodes-heading">Nodes</h3>
 				<table>
 					<thead>
-						<tr><th scope="col">Node</th><th scope="col" class="num">Pods</th><th scope="col" class="num">CPU</th><th scope="col" class="num">Memory</th></tr>
+						<tr>
+							{#each NODE_COLUMNS as c (c.column)}
+								<th scope="col" class:num={c.num} aria-sort={ariaSort(nodeSort, c.column)}>
+									<SortButton label={c.label} direction={c.column === nodeSort.column ? nodeSort.direction : undefined} onsort={() => sortNodesBy(c.column)} />
+								</th>
+							{/each}
+						</tr>
 					</thead>
 					<tbody>
-						{#each stats.nodes as n (n.node)}
+						{#each sortedNodes as n (n.node)}
 							<tr>
-								<th scope="row">{n.node || 'unscheduled'}</th>
+								<th scope="row">{nodeLabel(n)}</th>
 								<td class="num">{n.pods}</td>
 								<td class="num">{pods.metrics ? formatCores(n.usage.cpuMillis) : '–'}</td>
 								<td class="num">{pods.metrics ? formatMemory(n.usage.memoryBytes) : '–'}</td>
@@ -187,10 +197,8 @@
 					<thead>
 						<tr>
 							{#each POD_COLUMNS as c (c.column)}
-								<th scope="col" class:num={c.num} aria-sort={ariaSort(c.column)}>
-									<button type="button" onclick={() => sortBy(c.column)}>
-										{c.label}{#if c.column === sort.column}<span aria-hidden="true">{sort.direction === 'asc' ? ' ▲' : ' ▼'}</span>{/if}
-									</button>
+								<th scope="col" class:num={c.num} aria-sort={ariaSort(sort, c.column)}>
+									<SortButton label={c.label} direction={c.column === sort.column ? sort.direction : undefined} onsort={() => sortBy(c.column)} />
 								</th>
 							{/each}
 						</tr>
@@ -298,16 +306,6 @@
 		padding: var(--space-1) var(--space-2);
 		border-bottom: 1px solid var(--color-border);
 		vertical-align: top;
-	}
-	thead button {
-		padding: 0;
-		font: inherit;
-		font-weight: 700;
-		color: inherit;
-		background: none;
-		border: none;
-		cursor: pointer;
-		white-space: nowrap;
 	}
 	/* A pod's name reads like the other columns: a row header only for assistive technology. */
 	.name {
