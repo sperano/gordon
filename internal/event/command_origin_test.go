@@ -31,8 +31,8 @@ func TestCreateTaskOriginShape(t *testing.T) {
 }
 
 // TestCreateTaskOriginByRow: only an agent's row sets an origin, and an
-// agent's create-task always has one and takes none of the owner's
-// extras.
+// agent's create-task, with an origin (the triage's) or without (a task
+// agent's), takes none of the owner's extras.
 func TestCreateTaskOriginByRow(t *testing.T) {
 	agent := map[string]string{event.AgentCommandHeader: "mcp"}
 	web := map[string]string{event.WebCommandHeader: "web"}
@@ -60,7 +60,15 @@ func TestCreateTaskOriginByRow(t *testing.T) {
 		{"owner's triage task", triage(nil), nil, "only an agent's create-task takes an origin"},
 		{"Gordon's triage task", triage(nil), synthetic, "only an agent's create-task takes an origin"},
 		{"web app's plain task", plain, web, ""},
-		{"agent's plain task", plain, agent, "an agent's create-task takes an origin"},
+		{"agent's plain task", plain, agent, ""},
+		{"agent's sent plain task", func() []byte {
+			b, err := json.Marshal(event.Command{Key: "mcp-k", Name: event.CommandCreateTask, Project: "gordon",
+				NewTask: &event.CommandNewTask{Title: "T", Send: true}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return b
+		}(), agent, "an agent's create-task neither sends, branches nor attaches"},
 		{"agent's sent task", triage(func(n *event.CommandNewTask) { n.Send = true }), agent,
 			"an agent's create-task neither sends, branches nor attaches"},
 		{"agent's branch", triage(func(n *event.CommandNewTask) {

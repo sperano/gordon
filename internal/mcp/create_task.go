@@ -1,0 +1,116 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+
+	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/store"
+)
+
+// ToolCreateTask files a standalone task, related to the agent's own.
+const ToolCreateTask = "create_task"
+
+// createTaskNote tells the agent what create_task queued.
+const createTaskNote = "Queued: Gordon creates the task in the project's backlog shortly, related to your task; " +
+	"nothing starts it but the owner. It appears in list_relations once created."
+
+// createTaskTool is create_task for an agent with a task of its own.
+var createTaskTool = writeTool(ToolCreateTask, "Create task", "File a standalone task (not a subtask) in a "+
+	"configured project, your task's when project is omitted: work outside your task's scope, a follow-up or a "+
+	"bug you found. Gordon relates it to your task and leaves it in the backlog: nothing starts it but the owner. "+
+	"Prefer create_subtasks for a split of your own task. "+derivedRequestIDNote, map[string]any{
+	"project": map[string]any{"type": "string", "maxLength": event.MaxProjectNameLength,
+		"description": "Gordon project name; omitted: your task's."},
+	"title": map[string]any{"type": "string", "maxLength": event.MaxSubtaskTitle},
+	"description": map[string]any{"type": "string", "maxLength": event.MaxSubtaskDescText,
+		"description": "Markdown (GitHub flavour); raw HTML is dropped."},
+	"mode": map[string]any{"type": "string", "enum": subtaskModes,
+		"description": "plan (formerly discuss, still read): answers without a branch. do: implements on its own branch."},
+	"agent":  map[string]any{"type": "string", "description": "Agent variant; omitted: the project's default."},
+	"effort": map[string]any{"type": "string", "description": "Effort; omitted: the project's and agent's."},
+}, "title", "mode")
+
+// CreatedTask is create_task's answer: Gordon queued the task, or a
+// request_id queued before (Duplicate), whose first request is the one
+// created.
+type CreatedTask struct {
+	Project   string `json:"project"`
+	RequestID string `json:"request_id"`
+	Duplicate bool   `json:"duplicate"`
+	Note      string `json:"note"`
+}
+
+type createTaskArgs struct {
+	writeArgs
+	Project     string `json:"project"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Mode        string `json:"mode"`
+	Agent       string `json:"agent"`
+	Effort      string `json:"effort"`
+}
+
+func (a createTaskArgs) check() *toolError {
+	if !slices.Contains(subtaskModes, a.Mode) {
+		return invalid("mode must be one of %v", subtaskModes)
+	}
+	return a.writeArgs.check()
+}
+
+// createTask queues a create-task in a configured project (the token's
+// task's by default), related to the token's task: the owner sees which
+// task filed it, and the agent reads it as a related task. It carries no
+// origin: a task an agent working on another task files is the owner's
+// kind of task (migration 0047_task_origin.sql).
+func (s *Server) createTask(ctx context.Context, task int64, raw json.RawMessage) (any, *toolError) {
+	var a createTaskArgs
+	t, err := s.own(ctx, task, raw, &a)
+	if err != nil {
+		return nil, err
+	}
+	project := a.Project
+	if project == "" {
+		project = t.Row.Project
+	}
+	if err := s.configured(project); err != nil {
+		return nil, err
+	}
+	mode := a.Mode
+	if mode == subtaskPlan {
+		mode = event.NewTaskDiscuss
+	}
+	c := event.Command{Name: event.CommandCreateTask, Project: project, NewTask: &event.CommandNewTask{
+		Title: a.Title, Description: a.Description, Mode: mode, Agent: a.Agent, Effort: a.Effort,
+		Relations: []event.CommandRelation{{Kind: event.RelationRelated, Other: t.Row.Key}}}}
+	if err := s.deriveRequestID(ctx, t, &a.writeArgs, c); err != nil {
+		return nil, err
+	}
+	return s.sendCreateTask(ctx, a.writeArgs, c, t.Row.Key)
+}
+
+// sendCreateTask stores the create-task c the agents of task filer file
+// under the call's request id (a fresh one when it has none).
+func (s *Server) sendCreateTask(ctx context.Context, w writeArgs, c event.Command, filer int64) (any, *toolError) {
+	id := w.RequestID
+	if id == "" {
+		id = s.newRequestID()
+	}
+	c.Key = store.AgentFiledTaskKey(ToolCreateTask, filer, id)
+	if err := c.Validate(); err != nil {
+		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
+	}
+	_, dup, err := s.reads.Commands.AcceptAgentFiledTask(ctx, c, filer)
+	if errors.Is(err, store.ErrAgentCommandLimit) {
+		return nil, fail(ResultRefused, "the limit of %d created tasks per %s for your task, or of %d for all agents, "+
+			"is reached, retry later", store.MaxAgentFiledTasksPerTask, store.AgentCommandWindow,
+			store.MaxAgentProjectCommands)
+	}
+	if err != nil {
+		return nil, s.unavailable("inbox", err)
+	}
+	return structured(CreatedTask{Project: c.Project, RequestID: id, Duplicate: dup, Note: createTaskNote}), nil
+}

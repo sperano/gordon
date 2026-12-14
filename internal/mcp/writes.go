@@ -18,6 +18,7 @@ import (
 // outbox, like the /v2/ API's.
 type Commands interface {
 	AcceptAgentCommand(ctx context.Context, c event.Command) (string, bool, error)
+	AcceptAgentFiledTask(ctx context.Context, c event.Command, filer int64) (string, bool, error)
 }
 
 // Write tool names.

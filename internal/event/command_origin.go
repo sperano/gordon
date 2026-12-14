@@ -14,9 +14,10 @@ const OriginClusterTriage = "cluster-triage"
 // NewTaskOrigins are the origins a create-task may give its task.
 var NewTaskOrigins = []string{OriginClusterTriage}
 
-// AgentProjectCommands are the commands on a project only an agent
-// without a task of its own sends, through Gordon's MCP server (the
-// cluster triage identity): a create-task with an origin.
+// AgentProjectCommands are the commands on a project an agent sends
+// through Gordon's MCP server: a create-task, the cluster triage
+// identity's (with its origin) or a task agent's standalone task (with
+// none, related to the agent's task).
 var AgentProjectCommands = []CommandName{CommandCreateTask}
 
 // validOrigin checks a new task's origin's shape.
@@ -28,9 +29,8 @@ func (n CommandNewTask) validOrigin() error {
 }
 
 // checkCreateTaskOrigin refuses a create-task its row may not send: an
-// origin on any row but an agent's, and on an agent's row a create-task
-// without an origin or with what only the owner gives a task (a first
-// message, a branch, uploads, auto-merge).
+// origin on any row but an agent's, and on an agent's row what only the
+// owner gives a task (a first message, a branch, uploads, auto-merge).
 func checkCreateTaskOrigin(c Command, agent bool) error {
 	n := c.NewTask
 	if c.Name != CommandCreateTask || n == nil {
@@ -41,8 +41,6 @@ func checkCreateTaskOrigin(c Command, agent bool) error {
 		return fmt.Errorf("%w: only an agent's create-task takes an origin", ErrMalformed)
 	case !agent:
 		return nil
-	case n.Origin == "":
-		return fmt.Errorf("%w: an agent's create-task takes an origin", ErrMalformed)
 	case n.Send || n.BranchedFrom != 0 || len(n.Attachments) > 0:
 		return fmt.Errorf("%w: an agent's create-task neither sends, branches nor attaches", ErrMalformed)
 	case n.AutoMerge:

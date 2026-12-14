@@ -26,7 +26,7 @@ const (
 var Tools = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolListSubtasks,
 	ToolListAttachments, ToolGetAttachment, ToolSetPostMergeSteps, ToolListPostMergeSteps,
 	ToolPostComment, ToolCreateSubtask, ToolSetRelation, ToolSetFlag, ToolCreateSubtasks, ToolWaitSubtasks,
-	ToolFileTriageTask, ToolFindTriageTasks, ToolGitHubRateLimits, ToolSearchTasks}
+	ToolFileTriageTask, ToolFindTriageTasks, ToolGitHubRateLimits, ToolSearchTasks, ToolMoveTask, ToolCreateTask}
 
 // Tool call results, the fixed set of the result label.
 const (
@@ -83,7 +83,7 @@ func readTool(name, title, description string, props map[string]any, required ..
 		Annotations: map[string]any{"readOnlyHint": true, "openWorldHint": false}}
 }
 
-// toolList is the answer of tools/list, in Tools order.
+// toolList is the answer of tools/list.
 var toolList = append([]tool{
 	readTool(ToolGetTask, "Get task", "A task's typed fields (status, mode, agent, effort, flags) and its "+
 		"description (description_format: html, Vikunja's, or markdown, edited in Gordon).", nil),
@@ -106,7 +106,7 @@ var toolList = append([]tool{
 		"an image, text, or a base64 blob.", MaxAttachmentBytes), map[string]any{
 		"attachment_id": map[string]any{"type": "integer", "minimum": 1, "description": "From list_attachments."},
 	}, "attachment_id"),
-}, slices.Concat(stepTools, writeTools, subtaskTools, []tool{moveTool, rateLimitsTool})...)
+}, slices.Concat(stepTools, writeTools, subtaskTools, []tool{moveTool, createTaskTool, rateLimitsTool})...)
 
 // toolError is a failed call, answered as a tool result with isError so
 // the agent reads why.
@@ -179,6 +179,7 @@ func (s *Server) runners() map[string]runner {
 		ToolCreateSubtasks: s.withCommands(s.createSubtasks),
 		ToolWaitSubtasks:   s.withCommands(s.waitForSubtasks),
 		ToolMoveTask:       s.withCommands(s.moveTask),
+		ToolCreateTask:     s.withCommands(s.createTask),
 		// Every token reads the rate limits: they name no task.
 		ToolGitHubRateLimits: s.githubRateLimits,
 	}

@@ -19,7 +19,22 @@ import (
 // is a duplicate.
 type fakeCommands struct {
 	accepted []event.Command
+	filers   []int64
 	err      error
+}
+
+// AcceptAgentFiledTask records filer and refuses, like the store, a key
+// store.AgentFiledTaskKey did not make for filer.
+func (f *fakeCommands) AcceptAgentFiledTask(ctx context.Context, c event.Command, filer int64) (string, bool, error) {
+	tool, _, _ := strings.Cut(strings.TrimPrefix(c.Key, event.AgentKeyPrefix), "-")
+	if !strings.HasPrefix(c.Key, store.AgentFiledTaskKey(tool, filer, "")) {
+		return "", false, fmt.Errorf("%w: key %q of another filer", event.ErrMalformed, c.Key)
+	}
+	key, dup, err := f.AcceptAgentCommand(ctx, c)
+	if err == nil && !dup {
+		f.filers = append(f.filers, filer)
+	}
+	return key, dup, err
 }
 
 func (f *fakeCommands) AcceptAgentCommand(_ context.Context, c event.Command) (string, bool, error) {

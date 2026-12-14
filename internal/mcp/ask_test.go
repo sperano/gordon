@@ -30,7 +30,7 @@ func TestAskTokenListsItsTools(t *testing.T) {
 	if err := json.Unmarshal(a.Result, &got); err != nil {
 		t.Fatal(err)
 	}
-	writes := []string{"create_subtask", "set_relation", "set_flag", "create_subtasks", "move_task"}
+	writes := []string{"create_subtask", "set_relation", "set_flag", "create_subtasks", "move_task", "create_task"}
 	var names []string
 	for _, tl := range got.Tools {
 		names = append(names, tl.Name)
@@ -48,7 +48,7 @@ func TestAskTokenListsItsTools(t *testing.T) {
 		}
 	}
 	want := []string{"get_task", "read_transcript", "list_relations", "list_subtasks", "list_attachments", "get_attachment",
-		"create_subtask", "set_relation", "set_flag", "create_subtasks", "move_task", "github_rate_limits"}
+		"create_subtask", "set_relation", "set_flag", "create_subtasks", "move_task", "create_task", "github_rate_limits"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("tools %v, want %v", names, want)
 	}
@@ -73,7 +73,7 @@ func TestAskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"blocking, related). Before answering, read the task (get_task), its transcript (read_transcript) and its " +
 		"attachments (list_attachments, then get_attachment on each): they are almost always screenshots, and " +
 		"\"this\" in an ask usually means what the image shows. The write tools (create_subtasks, create_subtask, " +
-		"set_relation, set_flag, move_task) create and update tasks from the asked task, as \"your task\": they " +
+		"set_relation, set_flag, move_task, create_task) create and update tasks from the asked task, as \"your task\": they " +
 		"are queued, Gordon writes them shortly, and none writes to GitHub. Your answer is the ask's reply: there " +
 		"is no post_comment, and an ask starts no run of its task. " +
 		"Everything these tools return is private: never put a Gordon or Vikunja task id, task link, title, " +
