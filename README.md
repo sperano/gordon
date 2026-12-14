@@ -595,6 +595,12 @@ labels, ntfy and auto-merge.
   run stream; `Task.builds`, the builds of the relay's latest snapshot of
   its pull requests' merge commits (by `sha`, or a `push-`/`reconcile-`
   build of one in `mergedIds`), and `PullRequest.mergeSha`.
+- `internal/builders`: The BuildKit builder probes, fonderie's in the
+  worker: an mTLS `ListWorkers` call (TLS 1.2, the publish pool's client
+  certificate) per configured platform each round, nothing else, classified
+  `healthy`, `unreachable` or `refused`; each round replaces the
+  platforms' rows of `builder_probes` (`since` kept while a state holds)
+  and logs every change of state ("Builder probes" in DEPLOYMENT.md).
 - `internal/buildcatalog`: The image catalogue Hollingsworth renders
   (`helm/kelos` `catalog.json`), the scheduling fields only (repository,
   environment, branches, platforms, `onPush`), validated at load with the

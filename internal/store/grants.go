@@ -33,6 +33,7 @@ var workerTables = []string{
 	"actions",
 	"agent_sessions",
 	"agent_subtasks",
+	"builder_probes",
 	"decisions",
 	"doing_entries",
 	"github_rate_limit_readings",
@@ -123,6 +124,8 @@ var workerUpdates = map[string]string{
 	// fixed.
 	"image_builds": "ref, branch, sha, state, not_before, started_at, finished_at, task_name, task_uid, " +
 		"attempt, result, reason, first_seen_at, merged_ids, cancelled_by",
+	// A builder's probe is replaced by its next; its platform is fixed.
+	"builder_probes": "address, state, workers, error, checked_at, since",
 	// A lease changes hands or is renewed; its name is fixed.
 	"worker_leases": "owner, token, lease_until",
 	// A Gordon-only task's label changes only its creator, when a trusted
@@ -146,9 +149,11 @@ var workerUpdates = map[string]string{
 // closed, or ready with the record older than the read's safety margin
 // (or cleared by its mark-ready), and the rate limit readings past their
 // retention, and the unfinished check runs a readiness read replaces or
-// that went unread too long; the rest is history.
+// that went unread too long, and the probes of builders no longer
+// configured; the rest is history.
 var workerDeletes = []string{
 	"agent_sessions",
+	"builder_probes",
 	"github_rate_limit_readings",
 	"post_merge_steps",
 	"pull_request_drafts",

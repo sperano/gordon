@@ -12,7 +12,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon import-vikunja` | a one-off Job (or the owner's shell), before Vikunja is switched off; see "Vikunja import" | schema owner (it writes the import's tables, which no runtime role writes) | owner URL, the worker's Vikunja read token | none |
 | `gordon mcp-token <identity>` | the owner's shell (or `kubectl exec` into the worker), once per key, to fill the identity's Secret or a workstation agent's MCP configuration; see "Cluster triage identity" and "Workstation agents" | none (no database) | the MCP signing key | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: see "Database rights" below | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews, image build Tasks) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
+| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the MCP signing key, the BuildKit client certificate when the probes are on (`GORDON_BUILDKIT_CERT_DIR`, see "Builder probes") | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews, image build Tasks) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
 | `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): see "Database rights" below | its database URL, when the API is on; fonderie's API token, when the builds are on (`GORDON_FONDERIE_TOKEN_FILE`, see "Builds"); with `GORDON_ACCOUNT_USAGE_DIR`, the subscription accounts' tokens (read only, to ask their providers for their usage) | none (`automountServiceAccountToken: false`), unless `GORDON_PODS_NAMESPACE` is set: then its ServiceAccount token, with `list` on `pods` and `pods.metrics.k8s.io` in that namespace alone (see "Pods") |
 
 ### Database rights
@@ -80,6 +80,9 @@ so that two changes granting different tables edit different lines.
     a build's queue state, Task and outcome, never its `id`, `image`,
     `environment`, `kind`, `requested_by`, `source` or `created_at`;
     nothing deleted)
+  - `builder_probes` (the BuildKit builders' latest probes: "Builder
+    probes"; `UPDATE` of every column but `platform`, and `DELETE` of the
+    platforms no longer probed)
   - `worker_leases` (the image build scheduler's lease: `UPDATE` of
     `owner`, `token` and `lease_until`, never its `name`; nothing deleted)
 
@@ -154,6 +157,8 @@ so that two changes granting different tables edit different lines.
   - `run_events`
   - `image_builds` (the image build queue, for the Builds page once it
     reads Gordon's builds)
+  - `builder_probes` (the builders' latest probes, for the Builds page
+    once it reads Gordon's)
   - `task_attachments` and `task_attachment_chunks`
   - `github_rate_limits` (the GitHub App's rate limits the worker read:
     `githubRateLimits`)
@@ -362,6 +367,9 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_IMAGE_BUILD_MAX_RUNNING` | `3` | how many image builds run at once across every image and environment (at least 1); the others stay queued |
 | `GORDON_IMAGE_BUILD_RECONCILE_INTERVAL` | `15m` | pace of the reconcile ticker's branch head reads (positive): one GitHub read per `onPush` branch of each coalescing image ("Image builds on push") |
 | `GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE` | empty (none) | the build Task template (`helm/kelos`' fonderie `task.json`): a Go text/template of a `kelos.dev/v1alpha2` Task, read, checked and checked against admission once at start (an unreadable, invalid or unadmitted one refuses the worker). Unset, no build Task is created ("Image build queue") |
+| `GORDON_BUILDKIT_SERVERS` | empty (off) | the BuildKit builders to probe: a JSON object of platform (`linux/amd64`, `linux/arm64`) to `tcp://host:port`, set together with `GORDON_BUILDKIT_CERT_DIR` (one without the other, an unknown platform or another address refuses the worker). Unset, no probe runs and the worker clears `builder_probes` at start ("Builder probes") |
+| `GORDON_BUILDKIT_CERT_DIR` | empty (off) | the directory holding the publish pool's client certificate, `ca.crt`, `tls.crt` and `tls.key` (each a non-empty regular file, checked at start; read again at every probe, so a rotated Secret applies without a restart) |
+| `GORDON_BUILDER_PROBE_INTERVAL` | `1m` | pace of the builder probe rounds (positive) |
 
 Removed settings: `GORDON_SHADOW`, `GORDON_SHADOW_WINDOW`,
 `GORDON_OWNERSHIP_FILE`, `GORDON_GITHUB_TOKEN_FILE` (whose files are never
@@ -628,9 +636,8 @@ still holding `image_builds` loads, the block ignored (above).
 ## Image build queue
 
 fonderie's build queue is moving into the worker (`internal/buildqueue`,
-`internal/buildcatalog`, `internal/buildtask`, `internal/buildrun`); until
-the builder probes follow, fonderie still builds. With
-`GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
+`internal/buildcatalog`, `internal/buildtask`, `internal/buildrun`);
+fonderie still builds. With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
 `GORDON_IMAGE_BUILD_TICK_INTERVAL` the worker observes the build Tasks
 (with a Task template), then ticks the scheduler:
 
@@ -721,6 +728,30 @@ reason `start failed: image build Tasks are not wired: no task template`
 (or `no Kelos API` in place of `no task template` with a template and no
 Kelos API; claimed again once its retry delay passed). The intake ("Image
 builds on push") queues builds already.
+
+## Builder probes
+
+With `GORDON_BUILDKIT_SERVERS` and `GORDON_BUILDKIT_CERT_DIR` set, the
+worker probes each builder at start and then every
+`GORDON_BUILDER_PROBE_INTERVAL` (`internal/builders`, fonderie's builders
+strip), as the runner's `docker buildx inspect --bootstrap` does: an mTLS
+connection in TLS 1.2 only, verifying the server against `ca.crt` under
+the address's host name and presenting `tls.crt`, and one `ListWorkers`
+call, nothing else. A probe is `healthy` when it answers, `refused` on a
+TLS or certificate error (or gRPC `Unauthenticated`/`PermissionDenied`,
+or the worker's own certificate files failing to load),
+and `unreachable` otherwise, past its 10 s timeout included. The probes
+never gate a build.
+
+A round's results replace each platform's row of `builder_probes`
+(state, workers, the error, `checked_at`, and `since`, kept while the
+state holds), in one transaction under the advisory lock
+`gordon/builder-probes`, which also deletes the platforms no longer
+configured; a probe older than its row (a slower replica's round) is
+dropped, and a round cut short by shutdown records nothing. Each worker
+replica probes. A change of state is logged (`warn` unless healthy), never
+the certificate. The web mode, another pod, will read the table once it
+serves Gordon's builds; nothing reads it yet.
 
 ## Push-trigger rules
 
