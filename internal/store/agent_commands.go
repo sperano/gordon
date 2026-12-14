@@ -66,10 +66,25 @@ const AgentCommandWindow = time.Hour
 // room.
 const MaxAgentProjectCommands = 20
 
+// MaxAgentFiledTasksPerTask bounds, within MaxAgentProjectCommands, the
+// tasks the agents of one task file (create_task) within
+// AgentCommandWindow: one agent in a loop cannot use up the room of
+// every other task's agents.
+const MaxAgentFiledTasksPerTask = 5
+
 // ErrAgentCommandLimit refuses an agent command past its limit:
 // MaxAgentCommandsPerTask on its task, MaxAgentProjectCommands for a
-// command on a project.
+// command on a project, MaxAgentFiledTasksPerTask for a task's filed
+// tasks.
 var ErrAgentCommandLimit = errors.New("agent command limit reached")
+
+// agentLimit is one limit an agent command counts toward: at most max
+// agent commands whose delivery keys match the LIKE pattern within
+// AgentCommandWindow.
+type agentLimit struct {
+	pattern string
+	max     int
+}
 
 // AcceptAgentCommand stores the agent command c, unless a command with
 // its key is stored already (dup), with the worker's inbox columns; it
@@ -82,15 +97,52 @@ func (s *Store) AcceptAgentCommand(ctx context.Context, c event.Command) (string
 	if c.Kind() == event.CommandProject {
 		limit = MaxAgentProjectCommands
 	}
-	return s.acceptAgentCommand(ctx, c, limit)
+	_, pattern := agentCommandScope(c)
+	return s.acceptAgentCommand(ctx, c, agentLimit{pattern, limit})
 }
 
-func (s *Store) acceptAgentCommand(ctx context.Context, c event.Command, limit int) (string, bool, error) {
+// AgentFiledTaskKey is the key of the create-task the agents of task
+// filer store through tool under request id id: the filer in the key
+// keeps its own count (MaxAgentFiledTasksPerTask), and one task's
+// request id never answers dup for another's.
+func AgentFiledTaskKey(tool string, filer int64, id string) string {
+	return agentFilerPrefix(tool, filer) + id
+}
+
+func agentFilerPrefix(tool string, filer int64) string {
+	return event.AgentKeyPrefix + tool + "-" + strconv.FormatInt(filer, 10) + "-"
+}
+
+// AcceptAgentFiledTask is AcceptAgentCommand for a create-task the
+// agents of task filer file, keyed by AgentFiledTaskKey: it also counts
+// toward filer's MaxAgentFiledTasksPerTask.
+func (s *Store) AcceptAgentFiledTask(ctx context.Context, c event.Command, filer int64) (string, bool, error) {
+	return s.acceptAgentFiledTask(ctx, c, filer, MaxAgentProjectCommands, MaxAgentFiledTasksPerTask)
+}
+
+func (s *Store) acceptAgentFiledTask(ctx context.Context, c event.Command, filer int64, toolMax, filerMax int) (string, bool, error) {
+	prefix := agentFilerPrefix(agentKeyTool(c.Key), filer)
+	if c.Name != event.CommandCreateTask || !strings.HasPrefix(c.Key, prefix) {
+		return "", false, fmt.Errorf("%w: %q is no create-task key of task %d", event.ErrMalformed, c.Key, filer)
+	}
+	_, pattern := agentCommandScope(c)
+	return s.acceptAgentCommand(ctx, c, agentLimit{pattern, toolMax},
+		agentLimit{event.ProjectCommandKey("%", escapeLike(prefix)) + "%", filerMax})
+}
+
+// acceptAgentCommand stores c unless it is a duplicate or any of limits
+// is reached.
+func (s *Store) acceptAgentCommand(ctx context.Context, c event.Command, limits ...agentLimit) (string, bool, error) {
 	d, err := AgentCommand(c)
 	if err != nil {
 		return "", false, err
 	}
-	scope, pattern := agentCommandScope(c)
+	scope, _ := agentCommandScope(c)
+	patterns := make([]string, len(limits))
+	maxes := make([]int64, len(limits))
+	for i, l := range limits {
+		patterns[i], maxes[i] = l.pattern, int64(l.max)
+	}
 	inserted := false
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := agentCommandLock(ctx, tx, scope); err != nil {
@@ -100,11 +152,12 @@ func (s *Store) acceptAgentCommand(ctx context.Context, c event.Command, limit i
 		err := tx.QueryRow(ctx, `INSERT INTO inbox (source, delivery_key, request_key, kind, scope, headers, body)
 			SELECT $1, $2, $3, $4, $5, $6, $7
 			WHERE NOT EXISTS (SELECT 1 FROM inbox WHERE delivery_key = $2)
-			  AND (SELECT count(*) FROM inbox WHERE source = $1 AND headers ? $8 AND delivery_key LIKE $9
-			       AND received_at > now() - make_interval(secs => $10)) < $11
+			  AND NOT EXISTS (SELECT 1 FROM unnest($9::text[], $11::bigint[]) AS l(pattern, max_rows)
+			       WHERE (SELECT count(*) FROM inbox WHERE source = $1 AND headers ? $8 AND delivery_key LIKE l.pattern
+			              AND received_at > now() - make_interval(secs => $10)) >= l.max_rows)
 			ON CONFLICT DO NOTHING RETURNING id`,
 			string(d.Source), d.DeliveryKey, d.RequestKey, string(d.Kind), d.Scope, d.Headers, d.Body,
-			event.AgentCommandHeader, pattern, AgentCommandWindow.Seconds(), limit).Scan(&id)
+			event.AgentCommandHeader, patterns, AgentCommandWindow.Seconds(), maxes).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}

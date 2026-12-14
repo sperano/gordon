@@ -50,12 +50,15 @@ func TestCreateTaskQueuesARelatedTask(t *testing.T) {
 	if got != (CreatedTask{Project: "gordon", RequestID: "r1", Note: createTaskNote}) {
 		t.Errorf("answer %+v", got)
 	}
-	want := []event.Command{{Key: "mcp-create_task-r1", Name: event.CommandCreateTask, Project: "gordon",
+	want := []event.Command{{Key: "mcp-create_task-2080-r1", Name: event.CommandCreateTask, Project: "gordon",
 		NewTask: &event.CommandNewTask{Title: "Flaky test", Description: "Seen in CI.", Mode: event.NewTaskDiscuss,
 			Agent: "codex", Effort: "high",
 			Relations: []event.CommandRelation{{Kind: event.RelationRelated, Other: ownTask}}}}}
 	if !reflect.DeepEqual(cmds.accepted, want) {
 		t.Fatalf("accepted %+v, want %+v", cmds.accepted, want)
+	}
+	if !reflect.DeepEqual(cmds.filers, []int64{ownTask}) {
+		t.Errorf("filers %v, want the own task", cmds.filers)
 	}
 	if !reflect.DeepEqual(f.observed, []string{"create_task/ok"}) {
 		t.Errorf("observed %v", f.observed)
@@ -74,7 +77,7 @@ func TestCreateTaskInAnotherProject(t *testing.T) {
 		t.Fatalf("repeat %+v, want a duplicate", got)
 	}
 	if len(cmds.accepted) != 1 || cmds.accepted[0].Project != "vigie" || cmds.accepted[0].NewTask.Mode != event.NewTaskDo ||
-		cmds.accepted[0].Key != "mcp-create_task-mine" {
+		cmds.accepted[0].Key != "mcp-create_task-2080-mine" {
 		t.Fatalf("accepted %+v", cmds.accepted)
 	}
 }
@@ -119,7 +122,7 @@ func TestCreateTaskRefusals(t *testing.T) {
 		t.Errorf("no title: %+v, want invalid params naming the title", a.Error)
 	}
 	cmds.err = store.ErrAgentCommandLimit
-	if msg := f.callError(ToolCreateTask, `{"title":"T","mode":"do"}`); msg != "agents reached their limit of 20 created tasks per 1h0m0s, retry later" {
+	if msg := f.callError(ToolCreateTask, `{"title":"T","mode":"do"}`); msg != "the limit of 5 created tasks per 1h0m0s for your task, or of 20 for all agents, is reached, retry later" {
 		t.Errorf("limit: %q", msg)
 	}
 	if len(cmds.accepted) != 0 {

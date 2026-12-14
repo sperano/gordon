@@ -192,3 +192,68 @@ func TestAgentProjectCommandLimitPerTool(t *testing.T) {
 		t.Fatalf("create_task past its limit = %v, want ErrAgentCommandLimit", err)
 	}
 }
+
+// filedTask is task filer's agents' create_task under request id id in
+// project gordon.
+func filedTask(filer int64, id string) event.Command {
+	return event.Command{Key: store.AgentFiledTaskKey("create_task", filer, id), Name: event.CommandCreateTask,
+		Project: "gordon", NewTask: &event.CommandNewTask{Title: "Follow-up"}}
+}
+
+// TestAgentFiledTaskLimitPerTask: one task's filed tasks count toward
+// its own limit, which leaves another task's room whole (task 55 is not
+// counted with task 5), and every task's filed tasks still count toward
+// the tool's limit; one request id is no duplicate across tasks.
+func TestAgentFiledTaskLimitPerTask(t *testing.T) {
+	owner, _ := storetest.Open(t)
+	const toolMax, filerMax = 4, 2
+	for _, f := range []struct {
+		filer int64
+		id    string
+	}{{5, "a"}, {5, "b"}, {55, "a"}} {
+		c := filedTask(f.filer, f.id)
+		if _, dup, err := owner.AcceptAgentFiledTaskWithin(ctx, c, f.filer, toolMax, filerMax); err != nil || dup {
+			t.Fatalf("%s = %t, %v; want stored", c.DeliveryKey(), dup, err)
+		}
+	}
+	if _, _, err := owner.AcceptAgentFiledTaskWithin(ctx, filedTask(5, "c"), 5, toolMax, filerMax); !errors.Is(err, store.ErrAgentCommandLimit) {
+		t.Fatalf("task 5 past its limit = %v, want ErrAgentCommandLimit", err)
+	}
+	if _, dup, err := owner.AcceptAgentFiledTaskWithin(ctx, filedTask(5, "a"), 5, toolMax, filerMax); err != nil || !dup {
+		t.Fatalf("task 5 repeat = %t, %v; want a duplicate", dup, err)
+	}
+	if _, dup, err := owner.AcceptAgentFiledTaskWithin(ctx, filedTask(55, "b"), 55, toolMax, filerMax); err != nil || dup {
+		t.Fatalf("task 55 within its limit = %t, %v; want stored", dup, err)
+	}
+	if _, _, err := owner.AcceptAgentFiledTaskWithin(ctx, filedTask(7, "a"), 7, toolMax, filerMax); !errors.Is(err, store.ErrAgentCommandLimit) {
+		t.Fatalf("task 7 past the tool's limit = %v, want ErrAgentCommandLimit", err)
+	}
+}
+
+// TestAgentFiledTaskDefaultLimit: AcceptAgentFiledTask refuses a task's
+// filed task past MaxAgentFiledTasksPerTask.
+func TestAgentFiledTaskDefaultLimit(t *testing.T) {
+	owner, _ := storetest.Open(t)
+	for i := range store.MaxAgentFiledTasksPerTask {
+		if _, dup, err := owner.AcceptAgentFiledTask(ctx, filedTask(5, strconv.Itoa(i)), 5); err != nil || dup {
+			t.Fatalf("filed task %d = %t, %v; want stored", i, dup, err)
+		}
+	}
+	if _, _, err := owner.AcceptAgentFiledTask(ctx, filedTask(5, "over"), 5); !errors.Is(err, store.ErrAgentCommandLimit) {
+		t.Fatalf("filed task past the limit = %v, want ErrAgentCommandLimit", err)
+	}
+}
+
+// TestAgentFiledTaskKeyOfAnotherTask: a key not made for the filer, or a
+// command other than create-task, is refused before it is stored.
+func TestAgentFiledTaskKeyOfAnotherTask(t *testing.T) {
+	owner, _ := storetest.Open(t)
+	flag := event.Command{Task: 5, Key: store.AgentFiledTaskKey("set_flag", 5, "a"), Name: event.CommandSetFlag,
+		Flag: &event.CommandFlag{Name: event.FlagLocal, Set: true}}
+	for name, c := range map[string]event.Command{"other filer": filedTask(55, "a"), "unprefixed": triageTask("gordon", "mcp-create_task-a"),
+		"set-flag": flag} {
+		if _, _, err := owner.AcceptAgentFiledTask(ctx, c, 5); !errors.Is(err, event.ErrMalformed) {
+			t.Errorf("%s: %v, want ErrMalformed", name, err)
+		}
+	}
+}

@@ -89,24 +89,25 @@ func (s *Server) createTask(ctx context.Context, task int64, raw json.RawMessage
 	if err := s.deriveRequestID(ctx, t, &a.writeArgs, c); err != nil {
 		return nil, err
 	}
-	return s.sendCreateTask(ctx, a.writeArgs, c)
+	return s.sendCreateTask(ctx, a.writeArgs, c, t.Row.Key)
 }
 
-// sendCreateTask stores the create-task c under the call's request id
-// (a fresh one when it has none).
-func (s *Server) sendCreateTask(ctx context.Context, w writeArgs, c event.Command) (any, *toolError) {
+// sendCreateTask stores the create-task c the agents of task filer file
+// under the call's request id (a fresh one when it has none).
+func (s *Server) sendCreateTask(ctx context.Context, w writeArgs, c event.Command, filer int64) (any, *toolError) {
 	id := w.RequestID
 	if id == "" {
 		id = s.newRequestID()
 	}
-	c.Key = event.AgentKeyPrefix + ToolCreateTask + "-" + id
+	c.Key = store.AgentFiledTaskKey(ToolCreateTask, filer, id)
 	if err := c.Validate(); err != nil {
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 	}
-	_, dup, err := s.reads.Commands.AcceptAgentCommand(ctx, c)
+	_, dup, err := s.reads.Commands.AcceptAgentFiledTask(ctx, c, filer)
 	if errors.Is(err, store.ErrAgentCommandLimit) {
-		return nil, fail(ResultRefused, "agents reached their limit of %d created tasks per %s, retry later",
-			store.MaxAgentProjectCommands, store.AgentCommandWindow)
+		return nil, fail(ResultRefused, "the limit of %d created tasks per %s for your task, or of %d for all agents, "+
+			"is reached, retry later", store.MaxAgentFiledTasksPerTask, store.AgentCommandWindow,
+			store.MaxAgentProjectCommands)
 	}
 	if err != nil {
 		return nil, s.unavailable("inbox", err)

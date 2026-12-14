@@ -41,7 +41,8 @@ labels, ntfy and auto-merge.
   cluster triage's through the MCP server's `file_triage_task`,
   `command/project/<project>/mcp-file_triage_task-<request id>`, and a
   task agent's standalone task through its `create_task`,
-  `command/project/<project>/mcp-create_task-<request id>`). A
+  `command/project/<project>/mcp-create_task-<task key>-<request id>`,
+  the task key the filing task's). A
   *delivery key* names one transport delivery (GitHub's `X-GitHub-Delivery`;
   a Vikunja comment's id; a `task.updated`'s data digest, as the legacy
   `$.data` cache). A *request key* names the owner request behind it, so a
