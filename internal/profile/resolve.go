@@ -70,7 +70,12 @@ type Resolved struct {
 	Capabilities     []Capability      `json:"capabilities"`
 }
 
-var modes = []Mode{ModeImplement, ModeDiscuss, ModeFollowUp, ModeAnswer, ModeReview, ModeOps, ModeAWSApply, ModeAnsibleApply}
+var modes = []Mode{ModeImplement, ModeDiscuss, ModeFollowUp, ModeAnswer, ModeReview, ModeOps, ModeAWSApply, ModeAnsibleApply,
+	ModeTriage}
+
+// readOnlyModes are the modes whose runs must have a read-only profile:
+// every other mode needs a writing one.
+var readOnlyModes = []Mode{ModeDiscuss, ModeTriage}
 
 // Resolve returns the run's profile, or an *Error.
 func (c Config) Resolve(r Request) (Resolved, error) {
@@ -175,6 +180,12 @@ func (c Config) defaultProfile(p Project, m Mode) string {
 	if lm, ok := c.LabelMode(m); ok {
 		return lm.Profile
 	}
+	if m == ModeTriage {
+		if c.AlertTriage == nil {
+			return ""
+		}
+		return c.AlertTriage.Profile
+	}
 	if name, ok := p.Profiles[m]; ok {
 		return name
 	}
@@ -188,7 +199,7 @@ func (c Config) defaultProfile(p Project, m Mode) string {
 	}
 }
 
-// checkProfile enforces that a discuss run is read-only whatever else it
+// checkProfile enforces that a discuss or triage run is read-only whatever else it
 // asks for, that every capability is classified, that a read-only profile
 // carries no writing capability, and that a writing mode gets a profile
 // that is not read-only and grants at least one writing capability.
@@ -204,13 +215,14 @@ func checkProfile(name string, p Profile, m Mode) error {
 		}
 		grantsWrite = grantsWrite || writing
 	}
-	if m == ModeDiscuss && !p.ReadOnly {
-		return refuse(CodeReadOnlyViolation, "discuss needs a read-only profile, %q writes", name)
+	readOnly := slices.Contains(readOnlyModes, m)
+	if readOnly && !p.ReadOnly {
+		return refuse(CodeReadOnlyViolation, "%s needs a read-only profile, %q writes", m, name)
 	}
-	if m != ModeDiscuss && p.ReadOnly {
+	if !readOnly && p.ReadOnly {
 		return refuse(CodeReadOnlyViolation, "%s needs a writing profile, %q is read-only", m, name)
 	}
-	if m != ModeDiscuss && !grantsWrite {
+	if !readOnly && !grantsWrite {
 		return refuse(CodeReadOnlyViolation, "%s needs a writing profile, %q grants no writing capability", m, name)
 	}
 	return nil

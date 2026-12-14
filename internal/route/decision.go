@@ -69,6 +69,9 @@ type Decision struct {
 	// proposals, its wake, the owner's go or no-go); the store writes
 	// them in the decision's transaction.
 	Subtasks *SubtaskWrites `json:"subtasks,omitempty"`
+	// Alerts are an Alertmanager notification's alerts; the store
+	// records them in the decision's transaction.
+	Alerts *AlertIntake `json:"alerts,omitempty"`
 	// Problems are what is wrong with a refused image build request's
 	// body (buildrequest.ParseManual), recorded with the decision.
 	Problems []string `json:"problems,omitempty"`

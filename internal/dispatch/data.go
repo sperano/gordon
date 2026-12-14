@@ -86,6 +86,11 @@ type Input struct {
 //     the previous one stored (internal/session);
 //   - task-wake and task-wake-discuss, the fired wake's fields (route.State.Wake): wake
 //     (route.WakeText, also the Body) and wake_id;
+//   - alert-triage, the batch's fields (event.AlertBatch, never an
+//     alert's free text: the receiver kept none): task (the batch task's
+//     Gordon id), batch (its id), alerts (one line per cause key, each
+//     in backticks: "- `alert/<alertname>/<namespace>/<target>`", oldest
+//     queued first) and causes (the keys, a list);
 //   - post-merge-steps, the step's fields from the task's bound steps
 //     (route.State.Steps), never from the payload: recipe, args (a list)
 //     and args_json (the list as a JSON array), step and steps (its
@@ -116,6 +121,8 @@ func (b Builder) data(in Input, proj profile.Project) (Data, error) {
 	case id.Family == run.PostMergeSteps:
 		d["task"] = strconv.FormatInt(id.TaskID, 10)
 		return d, stepData(d, in)
+	case id.Family == run.AlertTriage:
+		return d, alertData(d, in)
 	case in.Event.Vikunja != nil:
 		vikunjaData(d, in, b.Routing.Policy.VikunjaOwner)
 		if slices.Contains(run.WakeFamilies, id.Family) {

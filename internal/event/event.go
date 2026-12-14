@@ -88,6 +88,9 @@ type Event struct {
 	InboxID int64
 	Vikunja *Vikunja
 	GitHub  *GitHub
+	// Alerts is an Alertmanager delivery's notification or batch
+	// (SourceAlertmanager).
+	Alerts *Alerts
 	// Command is a command delivery's command (SourceCommand), whose
 	// Vikunja part names only the task id (a create-task, on a project,
 	// has none).
@@ -308,13 +311,15 @@ func contains(items []string, want string) bool {
 }
 
 // Parse parses an authenticated delivery of a routed source (Vikunja,
-// GitHub or a command); any other source is ErrUnsupported.
+// GitHub, Alertmanager or a command); any other source is ErrUnsupported.
 func Parse(d Delivery) (Event, error) {
 	switch d.Source {
 	case SourceGitHub:
 		return ParseGitHub(d)
 	case SourceVikunja:
 		return ParseVikunja(d.Body)
+	case SourceAlertmanager:
+		return ParseAlertmanager(d)
 	case SourceCommand:
 		ev, err := ParseCommand(d.Body)
 		if err != nil {

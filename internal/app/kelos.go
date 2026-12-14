@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/sperano/gordon/internal/alerttriage"
 	"github.com/sperano/gordon/internal/argocd"
 	"github.com/sperano/gordon/internal/asklane"
 
@@ -89,8 +90,8 @@ func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, keys *mcp.K
 // passes are the reconciler's Kelos passes: the run observer (which wakes
 // the chains waiting for the slot a finished run frees), the limit
 // restarts, the steps wait, the slot wake-ups' backstop, the subtask
-// wakes' backstop, the stale drafts' mark-ready and the stalled asks'
-// notices.
+// wakes' backstop, the stale drafts' mark-ready, the stalled asks'
+// notices and, with the routing file's alert_triage, the alert pass.
 func passes(cfg config.Worker, s *store.Store, k *kelos.Client, syncs *argocd.Syncs, checks submit.CheckReader,
 	m *metrics.Metrics, log *slog.Logger) []worker.Pass {
 	if k == nil {
@@ -98,13 +99,25 @@ func passes(cfg config.Worker, s *store.Store, k *kelos.Client, syncs *argocd.Sy
 	}
 	slots := &worker.SlotWake{Store: s, Config: cfg.Routing, Interval: cfg.ReconcileInterval, Now: time.Now,
 		Log: log.With("pass", "slot-wake")}
-	return []worker.Pass{&submit.Observer{Store: s, Kelos: k, Finished: finishHooks(cfg, s),
+	out := []worker.Pass{&submit.Observer{Store: s, Kelos: k, Finished: finishHooks(cfg, s),
 		Ended: endedHooks(cfg, checks, m, log), Freed: slots,
 		Metrics: m, Log: log.With("pass", "observe")}, limitRestarts(cfg, s, k, m, log),
 		stepsWait(cfg, s, syncs, log), slots, &worker.WakeBackstop{Store: s, Log: log.With("pass", "wake-backstop")},
 		&lifecycle.DraftSweep{Store: s, Projects: cfg.Routing.Projects, Log: log.With("pass", "draft-sweep")},
 		&asklane.StallWatch{Store: s, Author: cfg.Routing.Policy.VikunjaServiceUser, Now: time.Now, Metrics: m,
 			Log: log.With("pass", "ask-stall")}}
+	return append(out, alertPasses(cfg, s, m, log)...)
+}
+
+// alertPasses is the alert pass, when the routing file has an
+// alert_triage.
+func alertPasses(cfg config.Worker, s alerttriage.Store, m *metrics.Metrics, log *slog.Logger) []worker.Pass {
+	a := cfg.Routing.AlertTriage
+	if a == nil {
+		return nil
+	}
+	return []worker.Pass{&alerttriage.Pass{Store: s, Settings: alerttriage.SettingsOf(*a),
+		Author: cfg.Routing.Policy.VikunjaServiceUser, Now: time.Now, Metrics: m, Log: log.With("pass", "alerts")}}
 }
 
 // stepsWait is the steps wait pass; without an ArgoCD reader (syncs

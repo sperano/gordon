@@ -23,12 +23,19 @@ const (
 	GitHubHeader   = "X-Hub-Signature-256"
 	DispatchHeader = "X-Kelos-Signature-256"
 	sha256Prefix   = "sha256="
+	// BearerHeader carries a bearer-token source's token (Alertmanager's
+	// http_config.authorization), which is compared, not an HMAC.
+	BearerHeader = "Authorization"
+	bearerPrefix = "Bearer "
 )
 
 // Body limits by source, the legacy receivers' caps.
 const (
 	MaxGitHubBodyBytes   = 25 << 20
 	MaxDispatchBodyBytes = 10 << 20
+	// MaxAlertmanagerBodyBytes bounds a notification: alert.MaxAlerts
+	// alerts with their annotations.
+	MaxAlertmanagerBodyBytes = 4 << 20
 )
 
 // Refusals, each with the HTTP status a receiver answers.
@@ -66,19 +73,24 @@ type scheme struct {
 	header   string
 	prefix   string
 	maxBytes int
+	// bearer compares the header's token with the key, where the other
+	// schemes check an HMAC of the body under it.
+	bearer bool
 }
 
 var schemes = map[event.Source]scheme{
-	event.SourceGitHub:      {GitHubHeader, sha256Prefix, MaxGitHubBodyBytes},
-	event.SourceWikiComment: {DispatchHeader, sha256Prefix, MaxDispatchBodyBytes},
-	event.SourceImageBuild:  {DispatchHeader, sha256Prefix, MaxDispatchBodyBytes},
+	event.SourceGitHub:       {GitHubHeader, sha256Prefix, MaxGitHubBodyBytes, false},
+	event.SourceWikiComment:  {DispatchHeader, sha256Prefix, MaxDispatchBodyBytes, false},
+	event.SourceImageBuild:   {DispatchHeader, sha256Prefix, MaxDispatchBodyBytes, false},
+	event.SourceAlertmanager: {BearerHeader, bearerPrefix, MaxAlertmanagerBodyBytes, true},
 }
 
-// Keys holds each source's signing key. A source without a key accepts
-// nothing.
+// Keys holds each source's signing key, or a bearer-token source's
+// token. A source without a key accepts nothing.
 type Keys map[event.Source][]byte
 
-// Verify returns nil when the delivery is signed under its source's key.
+// Verify returns nil when the delivery is signed under its source's key,
+// or for a bearer-token source carries its token.
 func (k Keys) Verify(d event.Delivery) error {
 	s, ok := schemes[d.Source]
 	if !ok {
@@ -95,8 +107,11 @@ func (k Keys) Verify(d event.Delivery) error {
 	if len(key) == 0 || !strings.HasPrefix(got, s.prefix) {
 		return ErrBadSignature
 	}
-	want := Digest(key, d.Body)
-	if !hmac.Equal([]byte(got[len(s.prefix):]), []byte(want)) {
+	want := []byte(Digest(key, d.Body))
+	if s.bearer {
+		want = key
+	}
+	if !hmac.Equal([]byte(got[len(s.prefix):]), want) {
 		return ErrBadSignature
 	}
 	return nil
@@ -108,7 +123,8 @@ func MaxBodyBytes(source event.Source) (int, bool) {
 	return s.maxBytes, ok
 }
 
-// Header is the signature header of source; false for an unknown source.
+// Header is the signature (or bearer token) header of source; false for
+// an unknown source.
 func Header(source event.Source) (string, bool) {
 	s, ok := schemes[source]
 	return s.header, ok
@@ -121,8 +137,9 @@ func Digest(key, body []byte) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-// Sign returns the header name and value that sign body for source; an
-// empty key is refused, as Verify refuses it.
+// Sign returns the header name and value that sign body for source (a
+// bearer-token source's: the token); an empty key is refused, as Verify
+// refuses it.
 func Sign(source event.Source, key, body []byte) (header, value string, err error) {
 	s, ok := schemes[source]
 	if !ok {
@@ -130,6 +147,9 @@ func Sign(source event.Source, key, body []byte) (header, value string, err erro
 	}
 	if len(key) == 0 {
 		return "", "", ErrNoKey
+	}
+	if s.bearer {
+		return s.header, s.prefix + string(key), nil
 	}
 	return s.header, s.prefix + Digest(key, body), nil
 }

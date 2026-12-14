@@ -46,7 +46,8 @@ labels, ntfy and auto-merge.
   resend of the same comment is the same request and a new `/gordon` comment
   is a new one.
 - `internal/auth`: Per-source signature checks in the legacy formats
-  (`X-Hub-Signature-256`, `X-Kelos-Signature-256`), body caps and the
+  (`X-Hub-Signature-256`, `X-Kelos-Signature-256`) and Alertmanager's
+  bearer token, body caps and the
   401/403/404/413 answers; a Vikunja webhook is an unknown source's (404).
 - `internal/run`: Run identities and deterministic Kelos Task names and
   branches. A name reads `<source>-<subject>-<action>-<detail>[-retry<n>]`,
@@ -63,7 +64,8 @@ labels, ntfy and auto-merge.
   `grdn-<task>-<project>-ansible-apply-<short variant>`, discuss
   `grdn-<task>-<project>-discuss-<short variant>` (the variant without its
   vendor prefix), Vikunja `/gordon` follow-up
-  `grdn-<task>-<project>-followup-cmt<id>`, post-merge step (mode
+  `grdn-<task>-<project>-followup-cmt<id>`, alert triage
+  `grdn-<task>-<project>-triage-b<batch>`, post-merge step (mode
   `model-free`) `grdn-<task>-<project>-step<n>-<merge8>`, its attempts after
   the first ending `-a<attempt>` instead of `-retry<n>`. A task's runs push
   its agent branch, `kelos/task-<Gordon id>`, or `kelos/vikunja-<Vikunja
@@ -234,6 +236,17 @@ labels, ntfy and auto-merge.
   notes rendered from Markdown) and its mark
   `gordon:renovate-major=<repository>:<key>` (counted only on a task
   Gordon's own Vikunja user created).
+- `internal/alert`: Alertmanager's webhook notification sanitized (each
+  alert's status, alertname, severity, fingerprint and times, and an
+  allowlist of labels checked as Kubernetes names or host:port; no
+  annotation or free text), its canonical stored form, and each alert's
+  cause key `alert/<alertname>/<namespace>/<workload, instance, job or node>`.
+- `internal/alerttriage`: The alert pass (DEPLOYMENT.md "Alert triage"):
+  from the causes' pending events and their open `cluster-triage` tasks,
+  a model-free comment for a repeat or a resolve, the new causes queued
+  and, after the debounce, batched into one Gordon task and its read-only
+  `alert-triage` run, at most a daily number of runs, the rest kept
+  queued with one notice.
 - `internal/quickadd`: The quick-add line's grammar, the only place a task's
   tokens are read: `+project`, `@agent`, `*mode` or `*flag`, `!effort`,
   `cores:<choice>`, `mem:<choice>` and `#` relations at the start of a word,
