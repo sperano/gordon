@@ -14,7 +14,6 @@ import (
 	"github.com/99designs/gqlgen/graphql/handler/transport"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 
-	"github.com/sperano/gordon/internal/fonderie"
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/onboard"
 	"github.com/sperano/gordon/internal/settings"
@@ -45,8 +44,8 @@ const (
 // Accept: text/event-stream), with a comment every KeepaliveInterval.
 func newGraphQL(c Config) (query, stream http.Handler) {
 	r := &graph.Resolver{Store: c.Store, Routing: c.Routing, Owner: c.Owner, OnboardProject: c.OnboardProject,
-		TokensEnabled: c.TokensEnabled, Fonderie: c.Fonderie, Usage: c.Usage, Choices: c.Choices,
-		Pods: c.Pods}
+		TokensEnabled: c.TokensEnabled, Usage: c.Usage, Choices: c.Choices, Pods: c.Pods,
+		BuildsTicker: c.BuildsTicker}
 	schema := graph.NewExecutableSchema(graph.NewConfig(r))
 	serve := func(t graphql.Transport) http.Handler {
 		srv := handler.New(schema)
@@ -77,30 +76,24 @@ func recordOperation(ctx context.Context, next graphql.OperationHandler) graphql
 // or changed since they were read, a new project's refused answers, an
 // onboardProject while the form is off, the token fields' refusals
 // (a token calling them, minting while tokens are off, a bad name or
-// expiry, a name taken, an unknown token), and a cancelBuild while
-// fonderie is off or of a bad build id, a snooze's refusals (its
+// expiry, a name taken, an unknown token), a bad build id or build
+// Task name, a snooze's refusals (its
 // arguments, a past end, no open blocker, a closed task), and an edit
 // of an archived task (its description or priority).
 var callerErrors = []error{graph.ErrBadID, graph.ErrBadLimit, graph.ErrBadProject, graph.ErrBadKey, graph.ErrNoTask,
 	graph.ErrNoOtherTask, graph.ErrUnknownProject, graph.ErrBadCommand, settings.ErrInvalid, graph.ErrNoSettings,
 	graph.ErrSettingsChanged, onboard.ErrInvalid, graph.ErrOnboardingOff, graph.ErrForwardAuthOnly, graph.ErrTokensOff,
-	graph.ErrBadTokenName, graph.ErrBadTokenExpiry, graph.ErrTokenNameTaken, graph.ErrNoToken, graph.ErrBuildsOff,
-	graph.ErrBadBuildID, graph.ErrSnoozeChoice, graph.ErrSnoozeDays, graph.ErrSnoozePast, graph.ErrNoOpenBlocker,
+	graph.ErrBadTokenName, graph.ErrBadTokenExpiry, graph.ErrTokenNameTaken, graph.ErrNoToken, graph.ErrBadBuildID,
+	graph.ErrBadTaskName, graph.ErrSnoozeChoice, graph.ErrSnoozeDays, graph.ErrSnoozePast, graph.ErrNoOpenBlocker,
 	graph.ErrTaskClosed, graph.ErrDescriptionArchived}
 
 // presenter shows the caller's own mistakes (callerErrors, a query the
-// schema refuses) as they are, fonderie's failures as
-// fonderie.ErrUnavailable alone, logged (their cause names its URL or
-// token file), and any other failure (the database) as ErrUnavailable,
-// logged: its message can carry SQL.
+// schema refuses) as they are, and any other failure (the database) as
+// ErrUnavailable, logged: its message can carry SQL.
 func presenter(log *slog.Logger) graphql.ErrorPresenterFunc {
 	return func(ctx context.Context, err error) *gqlerror.Error {
 		if slices.ContainsFunc(callerErrors, func(e error) bool { return errors.Is(err, e) }) {
 			return graphql.DefaultErrorPresenter(ctx, err)
-		}
-		if errors.Is(err, fonderie.ErrUnavailable) {
-			log.Warn("fonderie call failed", "error", err)
-			return graphql.DefaultErrorPresenter(ctx, errors.New(fonderie.ErrUnavailable.Error()))
 		}
 		var gqlErr *gqlerror.Error
 		if errors.As(err, &gqlErr) && gqlErr.Unwrap() == nil {

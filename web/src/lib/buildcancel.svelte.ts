@@ -3,7 +3,8 @@
 // for Confirm or Keep, those sent and not answered yet, and each build's
 // last answer until it is dismissed.
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-import { cancelText, cancelTone, type Build, type CancelResult } from './builds';
+import { cancelText, cancelTone, type Build } from './builds';
+import type { Watched } from './newtaskoutcome';
 import { queueKey, type CancelControls } from './buildsview';
 
 /** A cancel's answer as the view shows it. */
@@ -28,9 +29,10 @@ export class BuildCancels {
 	 */
 	readonly notices = new SvelteMap<string, CancelNotice>();
 
-	readonly #cancel: (id: string) => Promise<CancelResult>;
+	/** Sends the cancel of a build under a fresh key and resolves what became of it. */
+	readonly #cancel: (id: string) => Promise<Watched>;
 
-	constructor(cancel: (id: string) => Promise<CancelResult>) {
+	constructor(cancel: (id: string) => Promise<Watched>) {
 		this.#cancel = cancel;
 	}
 

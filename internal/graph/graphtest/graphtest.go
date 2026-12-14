@@ -29,6 +29,10 @@ type Store struct {
 	PRs     []store.PRLink
 	Entries map[int64][]store.TranscriptRecord // by Gordon id
 	Streams map[int64][]store.RunStreamView    // by Vikunja id, oldest first
+	// Builds are the image builds, in any order; Builders the builders'
+	// probes, by platform.
+	Builds   []store.ImageBuild
+	Builders []store.BuilderProbe
 	// BuildStreams are the build Tasks' streams, by Task name.
 	BuildStreams map[string]store.RunStreamView
 	Events       map[string][]store.StoredRunEvent // by Task UID, in stream order

@@ -1,7 +1,7 @@
-// What the builds page draws of fonderie's snapshot: the queue order, the
+// What the builds page draws of Gordon's snapshot: the queue order, the
 // short forms and the tones, carried over from Vigie's Builds view. The
-// states are fonderie's words: the page only picks each one's tone.
-import type { Build, BuildQueue, Builder, BuildsStatus } from './builds';
+// states are the store's words: the page only picks each one's tone.
+import type { Build, BuildQueue, Builder } from './builds';
 import { formatTime } from '../run/lib/format';
 import { age } from './inbox';
 
@@ -67,7 +67,7 @@ export function queueActive(q: Pick<BuildQueue, 'running' | 'pending'>): boolean
 	return q.running !== null || q.pending.length > 0;
 }
 
-/** The cards' order: active queues first, then fonderie's (image, environment) order. */
+/** The cards' order: active queues first, then Gordon's (image, environment) order. */
 export function orderQueues(queues: readonly BuildQueue[]): BuildQueue[] {
 	return queues
 		.map((q, i) => ({ q, i }))
@@ -193,7 +193,7 @@ export function dueText(b: Pick<Build, 'notBefore'>, now: number): string {
 	return ahead > 0 ? `due in ${formatSpan(ahead)}` : '';
 }
 
-/** An RFC 3339 time with its zone, as fonderie writes one into a reason. */
+/** An RFC 3339 time with its zone, as Gordon writes one into a reason. */
 const REASON_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})/g;
 
 /** A reason with each RFC 3339 time in it written for the reader:
@@ -250,14 +250,9 @@ export function momentText(m: Moment, now: number): string {
 export interface CancelControls {
 	/** The cancel waits for Confirm or Keep. */
 	confirming: boolean;
-	/** The cancel was sent and fonderie has not answered yet. */
+	/** The cancel was sent and Gordon has not said what became of it yet. */
 	cancelling: boolean;
 	onask: () => void;
 	onconfirm: () => void;
 	onkeep: () => void;
-}
-
-/** Whether the page's snapshot is not live: fonderie went down, or Gordon's stream is lost. */
-export function isStale(status: BuildsStatus, streamOpen: boolean): boolean {
-	return status === 'DOWN' || !streamOpen;
 }

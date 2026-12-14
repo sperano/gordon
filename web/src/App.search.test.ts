@@ -23,7 +23,7 @@ function mount(pathname: string, search = '', fetchFn?: Fetch) {
 		load: async () => EMPTY,
 		loadLimits: async () => ({ accounts: [], github: [] }),
 		loadProjects: async () => [],
-		loadBuildsStatus: async () => 'OFF' as const,
+		loadBuildsAvailable: async () => false,
 		now: () => 0,
 		fetchFn:
 			fetchFn ?? (async () => new Response(JSON.stringify({ data: { newTaskOptions: OPTIONS } }), { status: 200 }))

@@ -11,61 +11,30 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sperano/gordon/internal/fonderie"
+	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/store"
 )
 
-// feedFonderie is a graph.Fonderie whose Watch relays feed until its
-// context ends, and whose Cancel answers err.
-type feedFonderie struct {
-	feed chan fonderie.State
-	err  error
-}
-
-func (f *feedFonderie) State(context.Context) fonderie.State { return fonderie.State{} }
-
-func (f *feedFonderie) Watch(ctx context.Context) <-chan fonderie.State {
-	out := make(chan fonderie.State)
-	go func() {
-		defer close(out)
-		for {
-			select {
-			case st := <-f.feed:
-				select {
-				case out <- st:
-				case <-ctx.Done():
-					return
-				}
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
-	return out
-}
-
-func (f *feedFonderie) Cancel(context.Context, string, string) (fonderie.CancelResult, error) {
-	return fonderie.CancelResult{}, f.err
-}
-
-var downSince = time.Date(2026, 12, 9, 9, 30, 0, 0, time.UTC)
-
 const (
-	subscription = `subscription { builds { status downSince } }`
-	upEvent      = "event: next\ndata: {\"data\":{\"builds\":{\"status\":\"UP\",\"downSince\":null}}}\n\n"
-	downEvent    = "event: next\ndata: {\"data\":{\"builds\":{\"status\":\"DOWN\",\"downSince\":\"2026-12-09T09:30:00Z\"}}}\n\n"
+	subscription = `subscription { builds { snapshot { queues { image } } } }`
+	emptyEvent   = "event: next\ndata: {\"data\":{\"builds\":{\"snapshot\":{\"queues\":[]}}}}\n\n"
+	appEvent     = "event: next\ndata: {\"data\":{\"builds\":{\"snapshot\":{\"queues\":[{\"image\":\"app\"}]}}}}\n\n"
 	complete     = "event: complete\n\n"
 	// opened is what gqlgen's transport writes first.
 	opened = ":\n\n"
 )
 
-func fonderieAPI(f graph.Fonderie, log *bytes.Buffer) *API {
+// buildsAPI is the API over s, its builds subscription ticking on ticks
+// (nil: never), logging to log (nil: nowhere).
+func buildsAPI(s *graphtest.Store, ticks chan time.Time, log *bytes.Buffer) *API {
 	l := slog.New(slog.DiscardHandler)
 	if log != nil {
 		l = slog.New(slog.NewTextHandler(log, nil))
 	}
-	return New(Config{Store: &graphtest.Store{}, Owner: owner, Routing: testRouting(), Fonderie: f, Log: l})
+	return New(Config{Store: s, Owner: owner, Routing: testRouting(), Log: l,
+		BuildsTicker: func() (<-chan time.Time, func()) { return ticks, func() {} }})
 }
 
 // tellingRecorder is a recorder that tells writes of each write.
@@ -123,6 +92,17 @@ func subscribeOn(t *testing.T, a *API, h http.Handler, hdr http.Header) subscrib
 	return subscribed{driven: d, writes: w.writes}
 }
 
+// opens waits for the stream's opening and its first answer, the empty
+// builds.
+func (s subscribed) opens() {
+	s.t.Helper()
+	for _, want := range []string{opened, emptyEvent} {
+		if w := s.written(); w != want {
+			s.t.Fatalf("write %q, want %q", w, want)
+		}
+	}
+}
+
 // maxTestWrites bounds the writes a test stream makes without the test
 // reading them.
 const maxTestWrites = 16
@@ -133,9 +113,9 @@ func ownerHeader() http.Header {
 	return h
 }
 
-func TestBuildsSubscriptionSendsEachStateAndTheDownEvent(t *testing.T) {
-	f := &feedFonderie{feed: make(chan fonderie.State)}
-	a := fonderieAPI(f, nil)
+func TestBuildsSubscriptionSendsEachChange(t *testing.T) {
+	s, ticks := &graphtest.Store{}, make(chan time.Time)
+	a := buildsAPI(s, ticks, nil)
 	// Every query slot taken: a stream holds a stream slot, not one of
 	// them.
 	for range maxQueries {
@@ -148,16 +128,18 @@ func TestBuildsSubscriptionSendsEachStateAndTheDownEvent(t *testing.T) {
 	if w := d.written(); w != opened {
 		t.Fatalf("first write %q, want %q", w, opened)
 	}
-	f.feed <- fonderie.State{Status: fonderie.Up}
-	if w := d.written(); w != upEvent {
-		t.Fatalf("write %q, want %q", w, upEvent)
+	if w := d.written(); w != emptyEvent {
+		t.Fatalf("write %q, want %q", w, emptyEvent)
 	}
-	// fonderie goes down while the stream is open: the page is told.
-	f.feed <- fonderie.State{Status: fonderie.Down, DownSince: downSince}
-	if w := d.written(); w != downEvent {
-		t.Fatalf("write %q, want %q", w, downEvent)
+	// A build is queued meanwhile: the next read tells the page.
+	s.Lock()
+	s.Builds = []store.ImageBuild{{ID: "b-1", Image: "app", Environment: "lab", State: store.BuildQueued}}
+	s.Unlock()
+	ticks <- stamp
+	if w := d.written(); w != appEvent {
+		t.Fatalf("write %q, want %q", w, appEvent)
 	}
-	if got, want := d.close(), opened+upEvent+downEvent+complete; got != want {
+	if got, want := d.close(), opened+emptyEvent+appEvent+complete; got != want {
 		t.Fatalf("stream %q, want %q", got, want)
 	}
 	hdr := d.rec.Header()
@@ -171,7 +153,7 @@ func TestBuildsSubscriptionSendsEachStateAndTheDownEvent(t *testing.T) {
 }
 
 func TestBuildsSubscriptionIsBusyWithoutAStreamSlot(t *testing.T) {
-	a := fonderieAPI(&feedFonderie{feed: make(chan fonderie.State)}, nil)
+	a := buildsAPI(&graphtest.Store{}, nil, nil)
 	for range maxStreams {
 		a.streamSlots <- struct{}{}
 	}
@@ -181,26 +163,28 @@ func TestBuildsSubscriptionIsBusyWithoutAStreamSlot(t *testing.T) {
 }
 
 func TestBuildsSubscriptionEndsOnShutdown(t *testing.T) {
-	a := fonderieAPI(&feedFonderie{feed: make(chan fonderie.State)}, nil)
+	a := buildsAPI(&graphtest.Store{}, nil, nil)
 	d := subscribeOn(t, a, a.Handler(), ownerHeader())
 	d.idle()
+	d.opens()
 	a.Shutdown()
-	if got, want := d.ended(), opened+complete; got != want {
+	if got, want := d.ended(), opened+emptyEvent+complete; got != want {
 		t.Fatalf("stream %q, want %q", got, want)
 	}
 }
 
 func TestBuildsSubscriptionEndsAfterItsLifetime(t *testing.T) {
-	a := fonderieAPI(&feedFonderie{feed: make(chan fonderie.State)}, nil)
+	a := buildsAPI(&graphtest.Store{}, nil, nil)
 	d := subscribeOn(t, a, a.Handler(), ownerHeader())
 	d.idle()
+	d.opens()
 	for i := 1; i < lifetimeTicks; i++ {
 		if !d.tick() {
 			t.Fatalf("stream ended after %d ticks, want %d", i, lifetimeTicks)
 		}
 	}
 	d.ticker.ticks <- stamp
-	if got, want := d.ended(), opened+complete; got != want {
+	if got, want := d.ended(), opened+emptyEvent+complete; got != want {
 		t.Fatalf("stream %q, want %q", got, want)
 	}
 }
@@ -209,12 +193,11 @@ func TestBuildsSubscriptionEndsOnTokenRevocation(t *testing.T) {
 	s := &graphtest.Store{}
 	var log bytes.Buffer
 	a, secret, _ := tokenAPI(t, s, &log)
-	a.cfg.Fonderie = &feedFonderie{feed: make(chan fonderie.State)}
-	a.graphql, a.graphqlStream = newGraphQL(a.cfg)
 	hdr := http.Header{}
 	hdr.Set("Authorization", "Bearer "+secret)
 	d := subscribeOn(t, a, a.TokenHandler(), hdr)
 	d.idle()
+	d.opens()
 	if !d.tick() {
 		t.Fatal("stream ended while its token holds")
 	}
@@ -222,7 +205,7 @@ func TestBuildsSubscriptionEndsOnTokenRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.ticker.ticks <- stamp
-	if got, want := d.ended(), opened+complete; got != want {
+	if got, want := d.ended(), opened+emptyEvent+complete; got != want {
 		t.Fatalf("stream %q, want %q", got, want)
 	}
 	if !strings.Contains(log.String(), "GraphQL stream ended: its API token no longer holds") ||
@@ -231,38 +214,35 @@ func TestBuildsSubscriptionEndsOnTokenRevocation(t *testing.T) {
 	}
 }
 
-func TestBuildsOffThroughTheAPI(t *testing.T) {
-	a := fonderieAPI(nil, nil)
-	rec := serve(a.Handler(), http.MethodPost, PathGraphQL, owner, query(`{ builds { status } }`))
-	if got, want := strings.TrimSpace(rec.Body.String()), `{"data":{"builds":{"status":"OFF"}}}`; got != want {
+// TestCancelBuildThroughTheAPI: the browser's cancelBuild is stored as
+// the owner's command.
+func TestCancelBuildThroughTheAPI(t *testing.T) {
+	s := &graphtest.Store{}
+	a := buildsAPI(s, nil, nil)
+	rec := serve(a.Handler(), http.MethodPost, PathGraphQL, owner,
+		query(`mutation { cancelBuild(id: "b-1", key: "k") { build duplicate } }`))
+	if got, want := strings.TrimSpace(rec.Body.String()), `{"data":{"cancelBuild":{"build":"b-1","duplicate":false}}}`; got != want {
 		t.Fatalf("answer %q, want %q", got, want)
 	}
-	rec = serve(a.Handler(), http.MethodPost, PathGraphQL, owner, query(`mutation { cancelBuild(id: "b-1") { outcome } }`))
-	if got := rec.Body.String(); !strings.Contains(got, `"message":"fonderie is not configured"`) {
-		t.Fatalf("cancel while off: %q", got)
+	if len(s.Commands) != 1 || s.Commands[0].Name != event.CommandCancelBuild || s.Commands[0].Build != "b-1" {
+		t.Fatalf("commands %+v, want the cancel-build of b-1", s.Commands)
 	}
 }
 
-func TestCancelBuildUnavailableHidesItsCause(t *testing.T) {
-	cause := errors.New(`Delete "http://fonderie.fonderie.svc:8080/api/v1/builds/b-1": open /var/run/secrets/fonderie/token: no such file`)
-	var log bytes.Buffer
-	a := fonderieAPI(&feedFonderie{err: errors.Join(fonderie.ErrUnavailable, cause)}, &log)
-	rec := serve(a.Handler(), http.MethodPost, PathGraphQL, owner, query(`mutation { cancelBuild(id: "b-1") { outcome } }`))
-	want := `{"errors":[{"message":"fonderie unavailable","path":["cancelBuild"]}],"data":null}`
-	if got := strings.TrimSpace(rec.Body.String()); got != want {
-		t.Fatalf("answer %q, want %q", got, want)
-	}
-	if !strings.Contains(log.String(), "fonderie call failed") || !strings.Contains(log.String(), "fonderie.svc") {
-		t.Errorf("log %q, want the cause logged", log.String())
-	}
-}
-
-func TestCancelBuildBadIDIsTheCallersMistake(t *testing.T) {
-	var log bytes.Buffer
-	a := fonderieAPI(&feedFonderie{}, &log)
-	rec := serve(a.Handler(), http.MethodPost, PathGraphQL, owner, query(`mutation { cancelBuild(id: "") { outcome } }`))
-	if got := rec.Body.String(); !strings.Contains(got, `"message":"`+graph.ErrBadBuildID.Error()+`"`) || log.Len() != 0 {
-		t.Fatalf("answer %q, log %q; want the refusal shown, nothing logged", got, log.String())
+// TestBuildRefusalsAreTheCallersMistake: a bad build id or build Task
+// name is shown as it is, nothing logged.
+func TestBuildRefusalsAreTheCallersMistake(t *testing.T) {
+	for q, want := range map[string]error{
+		`mutation { cancelBuild(id: "", key: "k") { build } }`: graph.ErrBadBuildID,
+		`{ build(id: "B 1") { id } }`:                          graph.ErrBadBuildID,
+		`{ buildOutput(taskName: "") { taskUid } }`:            graph.ErrBadTaskName,
+	} {
+		var log bytes.Buffer
+		a := buildsAPI(&graphtest.Store{}, nil, &log)
+		rec := serve(a.Handler(), http.MethodPost, PathGraphQL, owner, query(q))
+		if got := rec.Body.String(); !strings.Contains(got, `"message":"`+want.Error()+`"`) || log.Len() != 0 {
+			t.Errorf("%s: answer %q, log %q; want the refusal shown, nothing logged", q, got, log.String())
+		}
 	}
 }
 
@@ -295,7 +275,7 @@ func TestStillHoldsLogsEachFailure(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var log bytes.Buffer
-			a := fonderieAPI(nil, &log)
+			a := buildsAPI(&graphtest.Store{}, nil, &log)
 			err := a.stillHolds(withTokenCheck(tt.parent, tt.check), tt.timeout)
 			if !errors.Is(err, tt.wantErr) || (tt.wantErr == nil && err != nil) {
 				t.Errorf("stillHolds = %v, want %v", err, tt.wantErr)

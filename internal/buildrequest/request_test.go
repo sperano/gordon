@@ -1,6 +1,7 @@
 package buildrequest_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -12,6 +13,23 @@ const (
 	shaA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	shaB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 )
+
+// TestHeadIDPrefixes: every branch-head id of a commit starts with one
+// of its prefixes; a short SHA is taken whole.
+func TestHeadIDPrefixes(t *testing.T) {
+	want := []string{"push-aaaaaaaaaaaa-", "reconcile-aaaaaaaaaaaa-"}
+	if got := buildrequest.HeadIDPrefixes(shaA); !slices.Equal(got, want) {
+		t.Fatalf("HeadIDPrefixes = %q, want %q", got, want)
+	}
+	for _, p := range []string{"push", "reconcile"} {
+		if id := buildrequest.HeadID(p, "app", "lab", shaA); !strings.HasPrefix(id, want[0]) && !strings.HasPrefix(id, want[1]) {
+			t.Errorf("HeadID %q starts with no prefix of %q", id, want)
+		}
+	}
+	if got := buildrequest.HeadIDPrefixes("abc"); !slices.Equal(got, []string{"push-abc-", "reconcile-abc-"}) {
+		t.Fatalf("HeadIDPrefixes(short) = %q", got)
+	}
+}
 
 func TestHeadID(t *testing.T) {
 	// The suffix is the first 6 hex digits of SHA-256("app\x00prod"),

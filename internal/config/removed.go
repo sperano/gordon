@@ -28,6 +28,14 @@ var RemovedWorkerVars = []string{"GORDON_SHADOW", "GORDON_SHADOW_WINDOW", "GORDO
 	"GORDON_LUCARNE_URL", "GORDON_SILLAGE_URL", "GORDON_VIKUNJA_URL", "GORDON_VIKUNJA_TOKEN_FILE",
 	"GORDON_VIKUNJA_WRITE_TOKEN_FILE", "GORDON_VIKUNJA_RECONCILE_INTERVAL"}
 
+// RemovedWebVars are the web mode settings earlier releases read and
+// this one ignores: GORDON_FONDERIE_URL and GORDON_FONDERIE_TOKEN_FILE
+// were fonderie's API and bearer token, whose build queues the web mode
+// relayed: it reads Gordon's own image builds from the store (its token
+// file is not opened). A deployment may still set them, so they are
+// never refused; the web mode logs the ones set.
+var RemovedWebVars = []string{"GORDON_FONDERIE_URL", "GORDON_FONDERIE_TOKEN_FILE"}
+
 // removed lists the names of vars that are set, in vars' order.
 func (r *reader) removed(vars []string) []string {
 	var out []string

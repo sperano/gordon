@@ -32,7 +32,7 @@
 <section class="list" aria-label="Builds">
 	<CancelNotices {cancels} />
 	{#if rows.length === 0}
-		<p class="note">fonderie lists no builds.</p>
+		<p class="note">No build is queued, running or recent.</p>
 	{:else}
 		<div class="scroll">
 			<table>

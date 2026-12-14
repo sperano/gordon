@@ -17,7 +17,7 @@ function mount() {
 		load: async () => EMPTY,
 		loadLimits: async () => ({ accounts: [], github: [] }),
 		loadProjects: async () => [],
-		loadBuildsStatus: async () => 'OFF' as const,
+		loadBuildsAvailable: async () => false,
 		fetchFn,
 		newKey: () => 'key-1',
 		now: () => 0

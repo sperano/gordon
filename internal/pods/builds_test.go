@@ -1,42 +1,53 @@
 package pods
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"log/slog"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
 	kubefake "k8s.io/client-go/kubernetes/fake"
 
-	"github.com/sperano/gordon/internal/fonderie"
 	"github.com/sperano/gordon/internal/run"
+	"github.com/sperano/gordon/internal/store"
 )
 
 // Fabricated build Task names.
 const (
-	buildTask   = "img-example-push-0a1b2c3d4e5f-abc123-01234567"
-	pendingTask = "img-example-push-0a1b2c3d4e5f-def456-89abcdef"
-	doneTask    = "img-example-api-0a1b2c3d4e5f-fed654-76543210"
-	fullSHA     = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
+	buildTask = "img-example-push-0a1b2c3d4e5f-abc123-01234567"
+	fullSHA   = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
 )
 
-// fakeBuilds answers State with snap, counting the reads.
+// fakeBuilds answers BuildsByTask from builds (by Task name), or err;
+// asked records each call's names.
 type fakeBuilds struct {
-	snap  *fonderie.Snapshot
-	reads int
+	builds map[string]store.ImageBuild
+	err    error
+	asked  [][]string
 }
 
-func (f *fakeBuilds) State(context.Context) fonderie.State {
-	f.reads++
-	return fonderie.State{Status: fonderie.Up, Snapshot: f.snap}
+func (f *fakeBuilds) BuildsByTask(_ context.Context, names []string) (map[string]store.ImageBuild, error) {
+	f.asked = append(f.asked, slices.Clone(names))
+	if f.err != nil {
+		return nil, f.err
+	}
+	out := map[string]store.ImageBuild{}
+	for _, n := range names {
+		if b, ok := f.builds[n]; ok {
+			out[n] = b
+		}
+	}
+	return out, nil
 }
 
-func buildSnapshot() *fonderie.Snapshot {
-	running := fonderie.Build{ID: "b-1", Image: "example", Environment: "production", Ref: "main", SHA: fullSHA,
-		Source: "push", TaskName: buildTask}
-	return &fonderie.Snapshot{Queues: []fonderie.Queue{{Image: "example", Environment: "production", Running: &running,
-		Pending:  []fonderie.Build{{ID: "b-2", Image: "example", Source: "push", TaskName: pendingTask}, {ID: "b-3", Image: "example"}},
-		Finished: []fonderie.Build{{ID: "b-0", Image: "example", Source: "api", TaskName: doneTask}}}}}
+func runningBuild() store.ImageBuild {
+	return store.ImageBuild{ID: "b-1", Image: "example", Environment: "production", Ref: "main", SHA: fullSHA,
+		Source: store.BuildSourcePush, TaskName: buildTask}
 }
 
 // TestDescribeBuild: a build is described by its image, environment,
@@ -44,16 +55,16 @@ func buildSnapshot() *fonderie.Snapshot {
 // out when unset.
 func TestDescribeBuild(t *testing.T) {
 	for name, c := range map[string]struct {
-		build fonderie.Build
+		build store.ImageBuild
 		want  string
 	}{
-		"every field": {fonderie.Build{Image: "example", Environment: "production", Ref: "main", Branch: "main", SHA: fullSHA, Source: "push"},
-			"image build of example for production, main at 0a1b2c3 (push)"},
-		"branch other than ref": {fonderie.Build{Image: "example", Ref: "v1.2.0", Branch: "release", SHA: "0a1b2c3", Source: "api"},
-			"image build of example, v1.2.0 (release) at 0a1b2c3 (api)"},
-		"branch without ref": {fonderie.Build{Image: "example", Branch: "release"}, "image build of example, release"},
-		"short commit":       {fonderie.Build{Image: "example", SHA: "0a1b"}, "image build of example at 0a1b"},
-		"image alone":        {fonderie.Build{Image: "example"}, "image build of example"},
+		"every field": {store.ImageBuild{Image: "example", Environment: "production", Ref: "main", Branch: "main",
+			SHA: fullSHA, Source: store.BuildSourcePush}, "image build of example for production, main at 0a1b2c3 (push)"},
+		"branch other than ref": {store.ImageBuild{Image: "example", Ref: "v1.2.0", Branch: "release", SHA: "0a1b2c3",
+			Source: store.BuildSourceAPI}, "image build of example, v1.2.0 (release) at 0a1b2c3 (api)"},
+		"branch without ref": {store.ImageBuild{Image: "example", Branch: "release"}, "image build of example, release"},
+		"short commit":       {store.ImageBuild{Image: "example", SHA: "0a1b"}, "image build of example at 0a1b"},
+		"image alone":        {store.ImageBuild{Image: "example"}, "image build of example"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			want := Description{Kind: KindRun, Text: c.want}
@@ -64,37 +75,20 @@ func TestDescribeBuild(t *testing.T) {
 	}
 }
 
-// TestBuildsByTask: running, pending and finished builds by Task name,
-// those without one left out; none without a relay or a snapshot.
-func TestBuildsByTask(t *testing.T) {
-	snap := buildSnapshot()
-	got := buildsByTask(context.Background(), &fakeBuilds{snap: snap})
-	q := snap.Queues[0]
-	want := map[string]fonderie.Build{buildTask: *q.Running, pendingTask: q.Pending[0], doneTask: q.Finished[0]}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("buildsByTask = %+v; want %+v", got, want)
-	}
-	if got := buildsByTask(context.Background(), nil); got != nil {
-		t.Fatalf("buildsByTask(nil) = %+v; want nil", got)
-	}
-	if got := buildsByTask(context.Background(), &fakeBuilds{}); got != nil {
-		t.Fatalf("buildsByTask without a snapshot = %+v; want nil", got)
-	}
-}
-
 // TestReadDescribesAnImageBuild: the pod of a run the store does not
-// have but fonderie builds is described as the build; a stored run is
-// still described by its identity, and one neither knows by its name.
+// have but a build's Task is described as the build; a stored run is
+// still described by its identity (the builds are not asked for it),
+// and one neither knows by its name.
 func TestReadDescribesAnImageBuild(t *testing.T) {
 	kube := kubefake.NewClientset(
 		pod(buildTask+"-abcde", corev1.PodRunning, map[string]string{RunLabel: buildTask}),
 		pod(runPod, corev1.PodRunning, map[string]string{RunLabel: runName}),
 		pod(unknownRunPod, corev1.PodRunning, map[string]string{RunLabel: "grdn-8-example-impl-opus"}))
 	runs := &fakeRuns{ids: map[string]run.Identity{runName: {Family: run.TaskImplement, Project: "example", GordonTaskID: 7}}}
-	snap := buildSnapshot()
-	snap.Queues[0].Finished = append(snap.Queues[0].Finished, fonderie.Build{Image: "other", TaskName: runName})
+	builds := &fakeBuilds{builds: map[string]store.ImageBuild{buildTask: runningBuild(),
+		runName: {Image: "other", TaskName: runName}}}
 	r := reader(kube, metricsClient(t), runs, nil)
-	r.Builds = &fakeBuilds{snap: snap}
+	r.Builds = builds
 	got, err := r.Read(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -112,20 +106,43 @@ func TestReadDescribesAnImageBuild(t *testing.T) {
 	if len(got.Pods) != len(want) {
 		t.Fatalf("Read = %d pods; want %d", len(got.Pods), len(want))
 	}
+	if !reflect.DeepEqual(builds.asked, [][]string{{"grdn-8-example-impl-opus", buildTask}}) {
+		t.Fatalf("builds asked for %q; want the two runs not stored", builds.asked)
+	}
 }
 
-// TestReadSkipsBuildsWhenEveryRunIsStored: fonderie's builds are read
-// only for a run the store does not have.
+// TestReadSkipsBuildsWhenEveryRunIsStored: the builds are read only for
+// a run the store does not have.
 func TestReadSkipsBuildsWhenEveryRunIsStored(t *testing.T) {
 	kube := kubefake.NewClientset(pod(runPod, corev1.PodRunning, map[string]string{RunLabel: runName}))
 	runs := &fakeRuns{ids: map[string]run.Identity{runName: {Family: run.TaskImplement, Project: "example"}}}
-	builds := &fakeBuilds{snap: buildSnapshot()}
+	builds := &fakeBuilds{}
 	r := reader(kube, metricsClient(t), runs, nil)
 	r.Builds = builds
 	if _, err := r.Read(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if builds.reads != 0 {
-		t.Fatalf("builds read %d times; want 0", builds.reads)
+	if len(builds.asked) != 0 {
+		t.Fatalf("builds asked for %q; want nothing", builds.asked)
+	}
+}
+
+// TestReadLogsAFailedBuildsRead: the build pod is then described as a
+// run by its name, and the page still reads.
+func TestReadLogsAFailedBuildsRead(t *testing.T) {
+	kube := kubefake.NewClientset(pod(buildTask+"-abcde", corev1.PodRunning, map[string]string{RunLabel: buildTask}))
+	var log bytes.Buffer
+	r := reader(kube, metricsClient(t), &fakeRuns{}, slog.New(slog.NewTextHandler(&log, nil)))
+	r.Builds = &fakeBuilds{err: errors.New("database down")}
+	got, err := r.Read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Description{Kind: KindRun, Text: "run " + buildTask}
+	if len(got.Pods) != 1 || got.Pods[0].Description != want {
+		t.Fatalf("Read = %+v; want the pod described as %+v", got.Pods, want)
+	}
+	if !strings.Contains(log.String(), `msg="pod image builds unavailable" err="database down"`) {
+		t.Fatalf("log %q; want the failed read", log.String())
 	}
 }

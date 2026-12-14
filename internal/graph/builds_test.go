@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,71 +15,46 @@ import (
 	"github.com/99designs/gqlgen/graphql/handler"
 	"github.com/99designs/gqlgen/graphql/handler/transport"
 
-	"github.com/sperano/gordon/internal/fonderie"
+	"github.com/sperano/gordon/internal/buildqueue"
+	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
 	"github.com/sperano/gordon/internal/store"
 )
 
 var (
-	snapAt    = time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC)
-	buildAt   = time.Date(2026, 12, 9, 8, 0, 0, 0, time.UTC)
-	fonderieD = time.Date(2026, 12, 9, 9, 30, 0, 0, time.UTC)
+	snapAt  = time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC)
+	buildAt = time.Date(2026, 12, 9, 8, 0, 0, 0, time.UTC)
 )
 
-// fakeFonderie is a graph.Fonderie answering state, each of states on
-// Watch, then closing it, and cancel to every cancel, recording its
-// arguments.
-type fakeFonderie struct {
-	state   fonderie.State
-	states  []fonderie.State
-	cancel  fonderie.CancelResult
-	err     error
-	cancels []string // "id as actor"
-}
-
-func (f *fakeFonderie) State(context.Context) fonderie.State { return f.state }
-
-func (f *fakeFonderie) Watch(context.Context) <-chan fonderie.State {
-	out := make(chan fonderie.State, len(f.states))
-	for _, st := range f.states {
-		out <- st
-	}
-	close(out)
-	return out
-}
-
-func (f *fakeFonderie) Cancel(_ context.Context, id, actor string) (fonderie.CancelResult, error) {
-	f.cancels = append(f.cancels, id+" as "+actor)
-	return f.cancel, f.err
-}
-
-// fullSnapshot has a queue with a running build carrying every field, a
-// pending and a finished one, an idle queue, and two builders.
-func fullSnapshot() *fonderie.Snapshot {
+// fullBuilds are a running build of puckdb carrying every field, a
+// queued and a finished one, a finished build of vigie, and two
+// builders.
+func fullBuilds() *graphtest.Store {
 	started := buildAt.Add(time.Minute)
-	running := fonderie.Build{ID: "b-1", Image: "puckdb", Environment: "hollingsworth", Kind: "branch-head",
-		Ref: "main", Branch: "main", SHA: "abc", State: "running", Reason: "quiet window", RequestedBy: "eric",
-		Source: "push", Attempt: 2, TaskName: "img-puckdb-b-1", CreatedAt: buildAt, NotBefore: &started,
+	running := store.ImageBuild{ID: "b-1", Image: "puckdb", Environment: "hollingsworth", Kind: store.BuildBranchHead,
+		Ref: "main", Branch: "main", SHA: "abc", State: store.BuildRunning, Reason: "quiet window", RequestedBy: "eric",
+		Source: store.BuildSourcePush, Attempt: 2, TaskName: "img-puckdb-b-1", CreatedAt: buildAt, NotBefore: &started,
 		FirstSeenAt: &buildAt, StartedAt: &started, FinishedAt: &started, CancelledBy: "eric",
 		MergedIDs: []string{"b-0"}, Result: json.RawMessage(`{"status":"published"}`)}
-	bare := fonderie.Build{ID: "b-2", Image: "puckdb", Environment: "hollingsworth", Kind: "manual", Ref: "v1",
-		State: "queued", RequestedBy: "eric", Source: "api", Attempt: 1, CreatedAt: buildAt}
-	return &fonderie.Snapshot{GeneratedAt: snapAt,
-		Builders: []fonderie.Builder{
+	queued := store.ImageBuild{ID: "b-2", Image: "puckdb", Environment: "hollingsworth", Kind: store.BuildManual,
+		Ref: "v1", State: store.BuildQueued, RequestedBy: "eric", Source: store.BuildSourceAPI, Attempt: 1,
+		CreatedAt: buildAt.Add(time.Second)}
+	done := queued
+	done.ID, done.State, done.FinishedAt = "b-0", store.BuildSucceeded, &started
+	vigie := done
+	vigie.ID, vigie.Image = "v-1", "vigie"
+	return &graphtest.Store{Builds: []store.ImageBuild{vigie, queued, done, running},
+		Builders: []store.BuilderProbe{
 			{Platform: "linux/amd64", Address: "tcp://a:1234", State: "healthy", Workers: 1, CheckedAt: snapAt, Since: buildAt},
 			{Platform: "linux/arm64", Address: "tcp://b:1234", State: "unreachable", CheckedAt: snapAt, Since: buildAt,
-				Error: "timeout"}},
-		Queues: []fonderie.Queue{
-			{Image: "puckdb", Environment: "hollingsworth", Running: &running, Pending: []fonderie.Build{bare},
-				Finished: []fonderie.Build{bare}},
-			{Image: "vigie", Environment: "hollingsworth", Pending: []fonderie.Build{}, Finished: []fonderie.Build{}}}}
+				Error: "timeout"}}}
 }
 
 const (
 	buildFields = `id image environment kind ref branch sha state reason requestedBy source attempt taskName
 		createdAt notBefore firstSeenAt startedAt finishedAt cancelledBy mergedIds result`
-	buildsFields = `status downSince snapshot { generatedAt
+	buildsFields = `snapshot { generatedAt
 		builders { platform address state workers checkedAt since error }
 		queues { image environment running { ` + buildFields + ` } pending { id branch mergedIds result }
 		finished { id } } }`
@@ -93,169 +69,313 @@ const (
 		{"platform":"linux/arm64","address":"tcp://b:1234","state":"unreachable","workers":0,
 		 "checkedAt":"2026-12-09T09:00:00Z","since":"2026-12-09T08:00:00Z","error":"timeout"}],
 		"queues":[{"image":"puckdb","environment":"hollingsworth","running":` + fullRunning + `,
-		"pending":[{"id":"b-2","branch":null,"mergedIds":[],"result":null}],"finished":[{"id":"b-2"}]},
-		{"image":"vigie","environment":"hollingsworth","running":null,"pending":[],"finished":[]}]}`
+		"pending":[{"id":"b-2","branch":null,"mergedIds":[],"result":null}],"finished":[{"id":"b-0"}]},
+		{"image":"vigie","environment":"hollingsworth","running":null,"pending":[],"finished":[{"id":"v-1"}]}]}`
 )
 
-func buildsResolver(f graph.Fonderie) *graph.Resolver {
-	return &graph.Resolver{Store: nil, Routing: testRouting(), Owner: "eric", Fonderie: f}
+// buildsResolver reads s at snapAt, ticking the subscription on ticks.
+func buildsResolver(s graph.Store, ticks chan time.Time) *graph.Resolver {
+	return tickedResolver(s, ticks, nil)
 }
 
-func TestBuildsOffWithoutFonderie(t *testing.T) {
-	a := runCaller(t, buildsResolver(nil), browser, `{ builds { `+buildsFields+` } }`)
-	wantData(t, a, `{"builds":{"status":"OFF","downSince":null,"snapshot":null}}`)
+// tickedResolver is buildsResolver closing stopped (when not nil) once
+// the subscription stopped its ticker: its goroutine is then done.
+func tickedResolver(s graph.Store, ticks chan time.Time, stopped chan struct{}) *graph.Resolver {
+	return &graph.Resolver{Store: s, Routing: testRouting(), Owner: "eric", Now: func() time.Time { return snapAt },
+		BuildsTicker: func() (<-chan time.Time, func()) {
+			return ticks, func() {
+				if stopped != nil {
+					close(stopped)
+				}
+			}
+		}}
 }
 
-func TestBuildsAnswersTheSnapshot(t *testing.T) {
-	f := &fakeFonderie{state: fonderie.State{Status: fonderie.Up, Snapshot: fullSnapshot()}}
-	a := runCaller(t, buildsResolver(f), browser, `{ builds { `+buildsFields+` } }`)
-	wantData(t, a, `{"builds":{"status":"UP","downSince":null,"snapshot":`+fullSnapshotJSON+`}}`)
+func TestFinishedPerKeyIsTheSchedulers(t *testing.T) {
+	if graph.FinishedPerKey != buildqueue.FinishedPerKey {
+		t.Fatalf("FinishedPerKey = %d, want buildqueue's %d", graph.FinishedPerKey, buildqueue.FinishedPerKey)
+	}
 }
 
-func TestBuildsSaysDownKeepingTheLastSnapshot(t *testing.T) {
-	snap := &fonderie.Snapshot{GeneratedAt: snapAt, Queues: []fonderie.Queue{}}
-	f := &fakeFonderie{state: fonderie.State{Status: fonderie.Down, Snapshot: snap, DownSince: fonderieD}}
-	a := runCaller(t, buildsResolver(f), native, `{ builds { status downSince snapshot { generatedAt builders { platform } queues { image } } } }`)
-	wantData(t, a, `{"builds":{"status":"DOWN","downSince":"2026-12-09T09:30:00Z",
-		"snapshot":{"generatedAt":"2026-12-09T09:00:00Z","builders":null,"queues":[]}}}`)
+// TestBuildsAnswersTheStoredQueues: one queue per key holding builds,
+// sorted, its running, pending and finished builds; an API token may
+// read them.
+func TestBuildsAnswersTheStoredQueues(t *testing.T) {
+	for name, c := range map[string]graph.Caller{"browser": browser, "token": native} {
+		t.Run(name, func(t *testing.T) {
+			s := fullBuilds()
+			wantData(t, runCaller(t, buildsResolver(s, nil), c, `{ builds { `+buildsFields+` } }`),
+				`{"builds":{"snapshot":`+fullSnapshotJSON+`}}`)
+		})
+	}
 }
 
-func TestBuildsKeepsAnEmptyBuildersList(t *testing.T) {
-	snap := &fonderie.Snapshot{GeneratedAt: snapAt, Builders: []fonderie.Builder{}, Queues: []fonderie.Queue{}}
-	f := &fakeFonderie{state: fonderie.State{Status: fonderie.Up, Snapshot: snap}}
-	a := runCaller(t, buildsResolver(f), browser, `{ builds { snapshot { builders { platform } } } }`)
-	wantData(t, a, `{"builds":{"snapshot":{"builders":[]}}}`)
+// TestBuildsShowsEachKeysLatestFinished: a queue shows FinishedPerKey
+// finished builds, the newest first.
+func TestBuildsShowsEachKeysLatestFinished(t *testing.T) {
+	s := &graphtest.Store{}
+	for i := range graph.FinishedPerKey + 1 {
+		at := buildAt.Add(time.Duration(i) * time.Minute)
+		s.Builds = append(s.Builds, store.ImageBuild{ID: "b-" + string(rune('a'+i)), Image: "app", Environment: "lab",
+			State: store.BuildFailed, CreatedAt: at, FinishedAt: &at})
+	}
+	a := runResolver(t, buildsResolver(s, nil), `{ builds { snapshot { queues { finished { id } } } } }`)
+	var got struct {
+		Builds struct {
+			Snapshot struct {
+				Queues []struct{ Finished []struct{ ID string } }
+			}
+		}
+	}
+	if err := json.Unmarshal(a.Data, &got); err != nil || len(got.Builds.Snapshot.Queues) != 1 {
+		t.Fatalf("answer %s, %v", a.Data, err)
+	}
+	var ids []string
+	for _, b := range got.Builds.Snapshot.Queues[0].Finished {
+		ids = append(ids, b.ID)
+	}
+	want := []string{"b-k", "b-j", "b-i", "b-h", "b-g", "b-f", "b-e", "b-d", "b-c", "b-b"}
+	if !slices.Equal(ids, want) {
+		t.Fatalf("finished %v, want the %d newest %v", ids, graph.FinishedPerKey, want)
+	}
 }
 
-func TestBuildsConnecting(t *testing.T) {
-	f := &fakeFonderie{state: fonderie.State{Status: fonderie.Connecting}}
-	a := runCaller(t, buildsResolver(f), browser, `{ builds { status downSince snapshot { generatedAt } } }`)
-	wantData(t, a, `{"builds":{"status":"CONNECTING","downSince":null,"snapshot":null}}`)
+func TestBuildsEmpty(t *testing.T) {
+	wantData(t, runResolver(t, buildsResolver(&graphtest.Store{}, nil), `{ builds { snapshot { generatedAt builders { platform } queues { image } } } }`),
+		`{"builds":{"snapshot":{"generatedAt":"2026-12-09T09:00:00Z","builders":[],"queues":[]}}}`)
 }
 
-// subscribe runs the builds subscription over server-sent events until
-// it completes, and returns its events' data.
-func subscribe(t *testing.T, r *graph.Resolver) []string {
+func TestBuildsFailsWithTheStore(t *testing.T) {
+	s := fullBuilds()
+	s.Fail = map[string]error{"BuildsView": errors.New("connection refused")}
+	wantError(t, runResolver(t, buildsResolver(s, nil), `{ builds { snapshot { generatedAt } } }`), "connection refused", `null`)
+}
+
+// TestBuildByID: a build by its id or by a request id it absorbed, for
+// the browser and an API token (the laptop CLI); null for an unknown id.
+func TestBuildByID(t *testing.T) {
+	for _, c := range []graph.Caller{browser, native} {
+		r := buildsResolver(fullBuilds(), nil)
+		wantData(t, runCaller(t, r, c, `{ build(id: "b-1") { `+buildFields+` } }`), `{"build":`+fullRunning+`}`)
+		wantData(t, runCaller(t, r, c, `{ merged: build(id: "b-0") { id state } none: build(id: "b-9") { id } }`),
+			`{"merged":{"id":"b-0","state":"succeeded"},"none":null}`)
+	}
+}
+
+func TestBuildRefusals(t *testing.T) {
+	for _, id := range []string{"", "B-1", "-b", strings.Repeat("a", store.MaxBuildIDLength+1)} {
+		s := fullBuilds()
+		wantError(t, runResolver(t, buildsResolver(s, nil), `{ build(id: "`+id+`") { id } }`), graph.ErrBadBuildID.Error(),
+			`{"build":null}`)
+		if n := s.Reads["ImageBuild"]; n != 0 {
+			t.Errorf("id %q: store read %d times, want 0", id, n)
+		}
+	}
+	s := fullBuilds()
+	s.Fail = map[string]error{"ImageBuild": errors.New("connection refused")}
+	wantError(t, runResolver(t, buildsResolver(s, nil), `{ build(id: "b-1") { id } }`), "connection refused", `{"build":null}`)
+}
+
+// subscription runs the builds subscription over server-sent events
+// with r, calling run (given the request's cancel) meanwhile, and
+// returns its events' data once the stream ended.
+func subscription(t *testing.T, r *graph.Resolver, run func(cancel func())) []string {
 	t.Helper()
 	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(r)))
 	srv.AddTransport(transport.SSE{})
-	body, _ := json.Marshal(map[string]string{"query": `subscription { builds { status downSince snapshot { generatedAt } } }`})
-	req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
-	req = req.WithContext(graph.WithCaller(req.Context(), browser))
+	body, _ := json.Marshal(map[string]string{"query": `subscription { builds { snapshot { queues { image pending { id } } } } }`})
+	ctx, cancel := context.WithCancel(graph.WithCaller(context.Background(), browser))
+	defer cancel()
+	req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body)).WithContext(ctx)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
 	rec := httptest.NewRecorder()
-	srv.ServeHTTP(rec, req)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		srv.ServeHTTP(rec, req)
+	}()
+	run(cancel)
+	<-done
 	var data []string
 	for frame := range strings.SplitSeq(rec.Body.String(), "\n\n") {
-		switch {
-		case strings.HasPrefix(frame, "event: next\ndata: "):
-			data = append(data, strings.TrimPrefix(frame, "event: next\ndata: "))
-		case frame == "event: complete":
-			data = append(data, "complete")
+		if d, ok := strings.CutPrefix(frame, "event: next\ndata: "); ok {
+			data = append(data, d)
 		}
 	}
 	return data
 }
 
-func TestBuildsSubscriptionCarriesEachStateAndTheDownEvent(t *testing.T) {
-	snap := &fonderie.Snapshot{GeneratedAt: snapAt, Queues: []fonderie.Queue{}}
-	f := &fakeFonderie{states: []fonderie.State{{Status: fonderie.Connecting}, {Status: fonderie.Up, Snapshot: snap},
-		{Status: fonderie.Down, Snapshot: snap, DownSince: fonderieD}}}
-	got := subscribe(t, buildsResolver(f))
-	want := []string{
-		`{"data":{"builds":{"status":"CONNECTING","downSince":null,"snapshot":null}}}`,
-		`{"data":{"builds":{"status":"UP","downSince":null,"snapshot":{"generatedAt":"2026-12-09T09:00:00Z"}}}}`,
-		`{"data":{"builds":{"status":"DOWN","downSince":"2026-12-09T09:30:00Z","snapshot":{"generatedAt":"2026-12-09T09:00:00Z"}}}}`,
-		"complete",
+// pendingIDs are the ids of b's one queue's pending builds.
+func pendingIDs(t *testing.T, b *graph.Builds) []string {
+	t.Helper()
+	if len(b.Snapshot.Queues) != 1 {
+		t.Fatalf("queues %+v, want one", b.Snapshot.Queues)
 	}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Errorf("events\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	var out []string
+	for _, p := range b.Snapshot.Queues[0].Pending {
+		out = append(out, p.ID)
+	}
+	return out
+}
+
+// TestBuildsSubscriptionAnswersEachChange: the builds now, then at each
+// tick only when they changed, until the client leaves; a failed read
+// in between is skipped. A tick is taken only once the previous one's
+// read is over, so each send below waits for the one before.
+func TestBuildsSubscriptionAnswersEachChange(t *testing.T) {
+	s := &graphtest.Store{Builds: []store.ImageBuild{{ID: "b-1", Image: "app", Environment: "lab",
+		State: store.BuildQueued, CreatedAt: buildAt}}}
+	ticks, stopped := make(chan time.Time), make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	out, err := tickedResolver(s, ticks, stopped).WatchBuilds(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := pendingIDs(t, <-out); !slices.Equal(got, []string{"b-1"}) {
+		t.Fatalf("first answer %v, want b-1", got)
+	}
+	ticks <- snapAt // unchanged: nothing sent
+	s.Lock()
+	s.Builds = append(s.Builds, store.ImageBuild{ID: "b-2", Image: "app", Environment: "lab",
+		State: store.BuildQueued, CreatedAt: buildAt.Add(time.Second)})
+	s.Fail = map[string]error{"BuildsView": errors.New("connection refused")}
+	s.Unlock()
+	ticks <- snapAt // failed: skipped
+	s.Lock()
+	s.Fail = nil
+	s.Unlock()
+	ticks <- snapAt // changed: sent
+	if got := pendingIDs(t, <-out); !slices.Equal(got, []string{"b-1", "b-2"}) {
+		t.Fatalf("answer after the change %v, want b-1 and b-2", got)
+	}
+	ticks <- snapAt // unchanged again: nothing sent
+	cancel()
+	<-stopped
+	if b, open := <-out; open {
+		t.Fatalf("answer %+v after the client left, want the channel closed", b)
+	}
+	s.Lock()
+	defer s.Unlock()
+	if n := s.Reads["BuildsView"]; n != 5 {
+		t.Errorf("BuildsView read %d times, want the first and one per tick", n)
 	}
 }
 
-func TestBuildsSubscriptionOffAnswersOnce(t *testing.T) {
-	got := subscribe(t, buildsResolver(nil))
-	want := []string{`{"data":{"builds":{"status":"OFF","downSince":null,"snapshot":null}}}`, "complete"}
-	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Errorf("events %q, want %q", got, want)
+// TestBuildsSubscriptionStopsWhileItsAnswerWaits: a client gone while a
+// changed answer waits to be taken ends the subscription.
+func TestBuildsSubscriptionStopsWhileItsAnswerWaits(t *testing.T) {
+	s := &graphtest.Store{}
+	ticks, stopped := make(chan time.Time), make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	out, err := tickedResolver(s, ticks, stopped).WatchBuilds(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Lock()
+	s.Builds = []store.ImageBuild{{ID: "b-1", Image: "app", Environment: "lab", State: store.BuildQueued}}
+	s.Unlock()
+	ticks <- snapAt // changed, but the first answer is still untaken: the send waits
+	cancel()
+	<-stopped
+	if b := <-out; len(b.Snapshot.Queues) != 0 {
+		t.Fatalf("first answer %+v, want the empty builds", b)
+	}
+	if _, open := <-out; open {
+		t.Fatal("the changed answer was sent after the client left")
 	}
 }
 
-const cancelFields = `outcome build { id state cancelledBy } message problems state`
+// TestBuildsSubscriptionFailsWithItsFirstRead: no stream without a
+// first answer.
+func TestBuildsSubscriptionFailsWithItsFirstRead(t *testing.T) {
+	s := &graphtest.Store{Fail: map[string]error{"BuildsView": errors.New("connection refused")}}
+	got := subscription(t, buildsResolver(s, make(chan time.Time)), func(func()) {})
+	if len(got) != 1 || !strings.Contains(got[0], `"message":"connection refused"`) {
+		t.Fatalf("events %q, want the read's error", got)
+	}
+}
 
-func TestCancelBuildOutcomes(t *testing.T) {
-	cancelled := &fonderie.Build{ID: "b-1", State: "cancelled", CancelledBy: "eric", CreatedAt: buildAt}
-	for _, tc := range []struct {
-		name   string
-		result fonderie.CancelResult
-		want   string
-	}{
-		{"cancelled", fonderie.CancelResult{Outcome: fonderie.Cancelled, Build: cancelled},
-			`{"outcome":"CANCELLED","build":{"id":"b-1","state":"cancelled","cancelledBy":"eric"},"message":null,"problems":[],"state":null}`},
-		{"invalid", fonderie.CancelResult{Outcome: fonderie.Invalid, Problems: []string{"X-Fonderie-Actor: too long"}},
-			`{"outcome":"INVALID","build":null,"message":null,"problems":["X-Fonderie-Actor: too long"],"state":null}`},
-		{"not found", fonderie.CancelResult{Outcome: fonderie.NotFound, Message: "build not found"},
-			`{"outcome":"NOT_FOUND","build":null,"message":"build not found","problems":[],"state":null}`},
-		{"not cancellable", fonderie.CancelResult{Outcome: fonderie.NotCancellable, Message: "not cancellable", State: "succeeded"},
-			`{"outcome":"NOT_CANCELLABLE","build":null,"message":"not cancellable","problems":[],"state":"succeeded"}`},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := &fakeFonderie{cancel: tc.result}
-			a := runCaller(t, buildsResolver(f), browser, `mutation { cancelBuild(id: "b-1") { `+cancelFields+` } }`)
-			wantData(t, a, `{"cancelBuild":`+tc.want+`}`)
-			if len(f.cancels) != 1 || f.cancels[0] != "b-1 as eric" {
-				t.Errorf("cancels %q, want b-1 as eric", f.cancels)
-			}
-		})
+// TestCancelBuildStoresACommand: cancelBuild stores the owner's
+// cancel-build under the web key, with the token it was sent with; the
+// same key again is a duplicate.
+func TestCancelBuildStoresACommand(t *testing.T) {
+	s := &graphtest.Store{}
+	r := buildsResolver(s, nil)
+	wantData(t, runCaller(t, r, browser, `mutation { cancelBuild(id: "b-1", key: "k") { build duplicate } }`),
+		`{"cancelBuild":{"build":"b-1","duplicate":false}}`)
+	wantData(t, runCaller(t, r, native, `mutation { cancelBuild(id: "b-1", key: "k") { build duplicate } }`),
+		`{"cancelBuild":{"build":"b-1","duplicate":true}}`)
+	wantData(t, runCaller(t, r, native, `mutation { cancelBuild(id: "b-2", key: "k2") { build duplicate } }`),
+		`{"cancelBuild":{"build":"b-2","duplicate":false}}`)
+	want := []event.Command{{Key: "web-k", Name: event.CommandCancelBuild, Build: "b-1"},
+		{Key: "web-k2", Name: event.CommandCancelBuild, Build: "b-2"}}
+	if !slices.EqualFunc(s.Commands, want, func(a, b event.Command) bool { return a.Key == b.Key && a.Name == b.Name && a.Build == b.Build }) ||
+		!slices.Equal(s.CommandTokens, []int64{0, 1}) {
+		t.Fatalf("commands %+v tokens %v, want %+v by the browser then token 1", s.Commands, s.CommandTokens, want)
 	}
 }
 
 func TestCancelBuildRefusals(t *testing.T) {
-	long := strings.Repeat("a", graph.MaxBuildIDBytes+1)
-	for _, tc := range []struct {
-		name   string
-		f      *fakeFonderie
-		caller graph.Caller
-		id     string
-		want   string
-	}{
-		{"off", nil, browser, "b-1", graph.ErrBuildsOff.Error()},
-		{"token caller", &fakeFonderie{}, native, "b-1", graph.ErrForwardAuthOnly.Error()},
-		{"empty id", &fakeFonderie{}, browser, "", graph.ErrBadBuildID.Error()},
-		{"long id", &fakeFonderie{}, browser, long, graph.ErrBadBuildID.Error()},
-		{"unavailable", &fakeFonderie{err: errors.Join(fonderie.ErrUnavailable, errors.New("dial"))}, browser, "b-1",
-			"fonderie unavailable\ndial"},
+	for name, c := range map[string]struct{ id, key, want string }{
+		"bad id":  {"B 1", "k", graph.ErrBadBuildID.Error()},
+		"long id": {strings.Repeat("a", store.MaxBuildIDLength+1), "k", graph.ErrBadBuildID.Error()},
+		"bad key": {"b-1", "a b", graph.ErrBadKey.Error()},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var f graph.Fonderie
-			if tc.f != nil {
-				f = tc.f
-			}
-			a := runCaller(t, buildsResolver(f), tc.caller, `mutation { cancelBuild(id: "`+tc.id+`") { outcome } }`)
-			wantError(t, a, tc.want, `null`)
-			if tc.f != nil && tc.want != "fonderie unavailable\ndial" && len(tc.f.cancels) != 0 {
-				t.Errorf("fonderie called: %q", tc.f.cancels)
+		t.Run(name, func(t *testing.T) {
+			s := &graphtest.Store{}
+			a := runCaller(t, buildsResolver(s, nil), browser,
+				`mutation { cancelBuild(id: "`+c.id+`", key: "`+c.key+`") { build } }`)
+			wantError(t, a, c.want, `null`)
+			if len(s.Commands) != 0 {
+				t.Errorf("commands stored %+v, want none", s.Commands)
 			}
 		})
 	}
-}
-
-func TestCancelBuildTakesAnIDOfTheMaximumLength(t *testing.T) {
-	id := strings.Repeat("a", graph.MaxBuildIDBytes)
-	f := &fakeFonderie{cancel: fonderie.CancelResult{Outcome: fonderie.NotFound, Message: "build not found"}}
-	a := runCaller(t, buildsResolver(f), browser, `mutation { cancelBuild(id: "`+id+`") { outcome } }`)
-	wantData(t, a, `{"cancelBuild":{"outcome":"NOT_FOUND"}}`)
-	if len(f.cancels) != 1 || f.cancels[0] != id+" as eric" {
-		t.Errorf("cancels %q, want the %d-byte id as eric", f.cancels, graph.MaxBuildIDBytes)
-	}
+	s := &graphtest.Store{Fail: map[string]error{"AcceptWebCommand": errors.New("connection refused")}}
+	wantError(t, runCaller(t, buildsResolver(s, nil), browser, `mutation { cancelBuild(id: "b-1", key: "k") { build } }`),
+		"connection refused", `null`)
 }
 
 func TestCancelBuildWeighsAsACommand(t *testing.T) {
-	c := graph.NewConfig(buildsResolver(nil))
-	if got := c.Complexity.Mutation.CancelBuild(1, "b-1"); got != 1+graph.CommandCost {
+	c := graph.NewConfig(buildsResolver(nil, nil))
+	if got := c.Complexity.Mutation.CancelBuild(1, "b-1", "k"); got != 1+graph.CommandCost {
 		t.Errorf("cancelBuild weighs %d, want %d", got, 1+graph.CommandCost)
 	}
+}
+
+// TestCancelBuildOutcome: a cancelBuild waits until its build is
+// cancelled, or says why it was not.
+func TestCancelBuildOutcome(t *testing.T) {
+	const key = "command/global/web-k"
+	cases := map[string]struct {
+		status *store.CommandStatus
+		want   string
+	}{
+		"not stored": {nil, `{"state":"WAITING","unchanged":false,"reason":null}`},
+		"pending":    {&store.CommandStatus{State: store.InboxPending}, `{"state":"WAITING","unchanged":false,"reason":null}`},
+		"cancelling": {&store.CommandStatus{State: store.InboxDone}, `{"state":"WAITING","unchanged":false,"reason":null}`},
+		"cancelled":  {&store.CommandStatus{State: store.InboxDone, Note: store.NoteCreated}, `{"state":"RECORDED","unchanged":false,"reason":null}`},
+		"finished": {&store.CommandStatus{State: store.InboxDone, Note: "refused build-finished"},
+			`{"state":"REFUSED","unchanged":false,"reason":"build-finished"}`},
+		"failed": {&store.CommandStatus{State: store.InboxDone, Note: "failed stop img-x: 503"},
+			`{"state":"FAILED","unchanged":false,"reason":"stop img-x: 503"}`},
+		"dead-lettered": {&store.CommandStatus{State: store.InboxFailed, Note: "store-unavailable: x"},
+			`{"state":"FAILED","unchanged":false,"reason":"store-unavailable: x"}`},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := &graphtest.Store{}
+			if c.status != nil {
+				s.Statuses = map[string]store.CommandStatus{key: *c.status}
+			}
+			wantData(t, run(t, s, `{ cancelBuildOutcome(key: "k") { state unchanged reason } }`),
+				`{"cancelBuildOutcome":`+c.want+`}`)
+		})
+	}
+	wantError(t, run(t, &graphtest.Store{}, `{ cancelBuildOutcome(key: "a b") { state } }`), graph.ErrBadKey.Error(), `null`)
 }
 
 // buildStreamStore holds the stream of build Task img-puckdb-b-1.

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/config"
-	"github.com/sperano/gordon/internal/fonderie"
+	"github.com/sperano/gordon/internal/graph/graphtest"
 	"github.com/sperano/gordon/internal/pods"
 	"github.com/sperano/gordon/internal/profile"
 )
@@ -39,17 +39,17 @@ func TestPodReaderReadsTheConfiguredNamespace(t *testing.T) {
 }
 
 // TestPodsWithBuilds: a pods reader describes image builds from the
-// relay; without a relay or a reader nothing changes.
+// store; without the API or a reader nothing changes.
 func TestPodsWithBuilds(t *testing.T) {
-	relay := fonderie.NewRelay(&fonderie.Client{BaseURL: "http://fonderie.example"}, nil, nil)
+	s := &graphtest.Store{}
 	r := &pods.Reader{}
 	podsWithBuilds(r, nil)
 	if r.Builds != nil {
-		t.Fatalf("Builds without a relay = %v; want nil", r.Builds)
+		t.Fatalf("Builds without the API = %v; want nil", r.Builds)
 	}
-	podsWithBuilds(r, relay)
-	if r.Builds != pods.Builds(relay) {
-		t.Fatalf("Builds = %v; want the relay", r.Builds)
+	podsWithBuilds(r, s)
+	if r.Builds != pods.Builds(s) {
+		t.Fatalf("Builds = %v; want the store", r.Builds)
 	}
-	podsWithBuilds(nil, relay) // no reader: no panic
+	podsWithBuilds(nil, s) // no reader: no panic
 }

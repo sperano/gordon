@@ -21,7 +21,7 @@ async function mount(pathname: string) {
 		load: async () => EMPTY,
 		loadLimits: async () => ({ accounts: [], github: [] }),
 		loadProjects: async () => [],
-		loadBuildsStatus: async () => 'UP',
+		loadBuildsAvailable: async () => true,
 		subscribeBuilds: () => () => {},
 		now: () => 0,
 		fetchFn

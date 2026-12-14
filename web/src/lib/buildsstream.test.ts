@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GRAPHQL_PATH, type Fetch } from './api';
 import { BUILDS_SUBSCRIPTION, type Builds } from './builds';
-import { builds } from './builds.fixture';
+import { builds, snapshot } from './builds.fixture';
 import { openBuildsStream, RETRY_MAX_MS, RETRY_MIN_MS, SILENCE_MS, type Connection, type Timer } from './buildsstream';
 
 /** One stream the fake server holds open: the test writes it and ends it. */
@@ -93,9 +93,9 @@ describe('openBuildsStream', () => {
 		expect(JSON.parse(init.body as string)).toEqual({ query: BUILDS_SUBSCRIPTION });
 		streams[0].write(': ping\n\n');
 		streams[0].next(builds());
-		streams[0].next(builds({ status: 'DOWN', downSince: '2026-12-09T12:01:00Z' }));
+		streams[0].next(builds({ snapshot: snapshot({ generatedAt: '2026-12-09T12:01:00Z' }) }));
 		await vi.waitFor(() => expect(seen).toHaveLength(2));
-		expect(seen.map((b) => b.status)).toEqual(['UP', 'DOWN']);
+		expect(seen.map((b) => b.snapshot.generatedAt)).toEqual(['2026-12-09T12:00:00Z', '2026-12-09T12:01:00Z']);
 		expect(connections).toEqual([{ state: 'connecting' }, { state: 'open' }]);
 	});
 
@@ -121,18 +121,6 @@ describe('openBuildsStream', () => {
 		streams[0].next(builds());
 		streams[0].end();
 		await vi.waitFor(() => expect(connections.at(-1)).toEqual({ state: 'retrying', error: 'the stream ended', retryInMs: RETRY_MIN_MS }));
-	});
-
-	it('stops for good once the builds are off', async () => {
-		const { fetchFn, streams } = server();
-		const { timer, live } = manualTimer();
-		const { seen, connections } = open(fetchFn, timer);
-		await vi.waitFor(() => expect(streams).toHaveLength(1));
-		streams[0].next(builds({ status: 'OFF', snapshot: null }));
-		streams[0].complete();
-		await vi.waitFor(() => expect(connections.at(-1)).toEqual({ state: 'closed' }));
-		expect(seen.map((b) => b.status)).toEqual(['OFF']);
-		expect(live()).toEqual([]);
 	});
 
 	it("waits longer after each failure, up to the maximum, and again the minimum after an answer", async () => {

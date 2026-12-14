@@ -73,6 +73,14 @@ func HeadID(prefix, image, environment, sha string) string {
 	return prefix + "-" + sha[:min(len(sha), headIDSHALength)] + "-" + hex.EncodeToString(sum[:])[:headIDKeyLength]
 }
 
+// HeadIDPrefixes are what the branch-head request ids of commit sha
+// start with, whatever their key: one per id prefix (HeadID up to its
+// key's hash).
+func HeadIDPrefixes(sha string) []string {
+	short := sha[:min(len(sha), headIDSHALength)]
+	return []string{PushIDPrefix + "-" + short + "-", ReconcileIDPrefix + "-" + short + "-"}
+}
+
 // Request is one build request, as a queue-image-build action carries it
 // (its Detail, as JSON) to the scheduler.
 type Request struct {

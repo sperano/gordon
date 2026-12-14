@@ -33,10 +33,15 @@ type actionEnd struct {
 	failure string
 }
 
+// notedActions are the kinds whose end notes their command's inbox row
+// (CommandStatus), as the web app reads a command with no transcript
+// entry: a create-task, a cancel-image-build.
+var notedActions = "'" + string(action.CreateTask) + "', '" + string(action.CancelImageBuild) + "'"
+
 // finishAction runs finish, the fenced UPDATE of a leased action
 // (RETURNING inbox_id, kind, value), and in the same transaction what its
-// end means: for a create-task, end.note on its command's inbox row (the
-// same statement) and the agent subtask it was to create failed with
+// end means: for a create-task or a cancel-image-build (notedActions),
+// end.note on its command's inbox row (the same statement) and the agent subtask it was to create failed with
 // end.failure (failUncreated). When finish updates nothing (a stale
 // lease) it returns ErrLeaseLost and writes nothing else.
 func (s *Store) finishAction(ctx context.Context, end actionEnd, finish string, args ...any) error {
@@ -45,7 +50,7 @@ func (s *Store) finishAction(ctx context.Context, end actionEnd, finish string, 
 		var u unmade
 		err := tx.QueryRow(ctx, `WITH a AS (`+finish+`),
 			noted AS (UPDATE inbox i SET last_error = $`+n+`::text FROM a
-				WHERE i.id = a.inbox_id AND a.kind = '`+string(action.CreateTask)+`' AND $`+n+`::text <> '')
+				WHERE i.id = a.inbox_id AND a.kind IN (`+notedActions+`) AND $`+n+`::text <> '')
 			SELECT inbox_id, kind, value FROM a`, append(args, end.note)...).Scan(&u.InboxID, &u.Kind, &u.Value)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):

@@ -13,7 +13,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon mcp-token <identity>` | the owner's shell (or `kubectl exec` into the worker), once per key, to fill the identity's Secret or a workstation agent's MCP configuration; see "Cluster triage identity" and "Workstation agents" | none (no database) | the MCP signing key | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: see "Database rights" below | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
 | `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the MCP signing key, the BuildKit client certificate when the probes are on (`GORDON_BUILDKIT_CERT_DIR`, see "Builder probes") | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews, image build Tasks) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
-| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): see "Database rights" below | its database URL, when the API is on; fonderie's API token, when the builds are on (`GORDON_FONDERIE_TOKEN_FILE`, see "Builds"); with `GORDON_ACCOUNT_USAGE_DIR`, the subscription accounts' tokens (read only, to ask their providers for their usage) | none (`automountServiceAccountToken: false`), unless `GORDON_PODS_NAMESPACE` is set: then its ServiceAccount token, with `list` on `pods` and `pods.metrics.k8s.io` in that namespace alone (see "Pods") |
+| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): see "Database rights" below | its database URL, when the API is on; with `GORDON_ACCOUNT_USAGE_DIR`, the subscription accounts' tokens (read only, to ask their providers for their usage) | none (`automountServiceAccountToken: false`), unless `GORDON_PODS_NAMESPACE` is set: then its ServiceAccount token, with `list` on `pods` and `pods.metrics.k8s.io` in that namespace alone (see "Pods") |
 
 ### Database rights
 
@@ -143,7 +143,7 @@ so that two changes granting different tables edit different lines.
   - `task_labels` (the cores and memory choices a task's labels select:
     `Task.labelChoices`)
   - `task_pull_requests`
-  - `pull_request_merges` (a task's merge commits, matched to fonderie's
+  - `pull_request_merges` (a task's merge commits, matched to the image
     builds: `Task.builds`)
   - `pull_request_files`
   - `transcript_entries`
@@ -155,10 +155,9 @@ so that two changes granting different tables edit different lines.
   - `run_streams`
   - `run_attempts`
   - `run_events`
-  - `image_builds` (the image build queue, for the Builds page once it
-    reads Gordon's builds)
-  - `builder_probes` (the builders' latest probes, for the Builds page
-    once it reads Gordon's)
+  - `image_builds` (the image build queue: the Builds page, `build`,
+    `Task.builds` and the pods page's build pods)
+  - `builder_probes` (the builders' latest probes: the Builds page)
   - `task_attachments` and `task_attachment_chunks`
   - `github_rate_limits` (the GitHub App's rate limits the worker read:
     `githubRateLimits`)
@@ -267,8 +266,6 @@ at most five tries of a read that failed for a transient reason).
 | `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight requests on SIGTERM (an open event stream is cut when it ends; the browser reconnects) |
 | `GORDON_WEB_SLOW_REQUEST` | `1s` | a request (an event stream aside) that takes at least this long is logged at `warn`: `slow web request` with its `route` (as `gordon_web_request_duration_seconds`'s), `method`, `status`, `duration` (nanoseconds) and, for GraphQL, the `operation` its query names (`(anonymous)` without a name; none when the query did not parse). A positive duration; refused at start otherwise |
 | `GORDON_DATABASE_URL_FILE` | unset | the web role's URL: turns the web API on. Without it every `/api/` request answers 503 `{"error":"API not configured"}`. The mode starts whether the database answers or not; until it does, the API answers `database unavailable` |
-| `GORDON_FONDERIE_URL` | unset (off) | fonderie's base URL, for example `http://fonderie.fonderie.svc:8080` (no `/api/v1`): the web API relays its image-build queues and cancels (see "Builds"). Needs `GORDON_DATABASE_URL_FILE` and `GORDON_FONDERIE_TOKEN_FILE` (refused at start otherwise). Unset, `builds` answers status `OFF` and the page hides its link |
-| `GORDON_FONDERIE_TOKEN_FILE` | unset | fonderie's API bearer token (the content of fonderie's `FONDERIE_API_TOKEN_FILE`, the one vigie held): read at start (unreadable or empty refuses the start) and again on every call and stream connection, so a rotated Secret applies without a restart. Only with `GORDON_FONDERIE_URL` (refused at start alone) |
 | `GORDON_PODS_NAMESPACE` | unset (off) | web mode: the namespace whose live pods the pods page lists (the agents', `kelos-agents`; see "Pods"), read through `GORDON_KELOS_API_URL`, `GORDON_KELOS_TOKEN_FILE` and `GORDON_KELOS_CA_FILE` (in-cluster by default). Needs `GORDON_DATABASE_URL_FILE` (refused at start otherwise). Unset, `pods` answers status `OFF` and the page hides its link |
 | `GORDON_DISPATCH_CONFIG_FILE` | unset | the worker's dispatch file (mount the same one), checked by its own validation (its choices among them), not by the worker's step and wake checks against the routing file: its `core_labels` and `memory_labels` are the cores and memory choices `newTaskOptions`, `Task.coreChoices` and `Task.memoryChoices` list (see "Cores and memory choices"). Needs `GORDON_DATABASE_URL_FILE` (refused at start otherwise). Unset, they list no choice |
 | `GORDON_ROUTING_CONFIG_FILE` | — | required with `GORDON_DATABASE_URL_FILE`: its `policy.vikunja_owner` (the built-in `eric` when the file leaves it out; refused when empty) is the one user the API answers, and its `projects` are the projects `createTask` may name, with their ask sessions, and its agents and their efforts the ones a new task may take (the worker's file: the router decides each `create-task` against its own copy, so mount the same one) |
@@ -277,6 +274,12 @@ at most five tries of a read that failed for a transient reason).
 | `GORDON_ACCOUNT_USAGE_DIR` | unset (off) | only with `GORDON_DATABASE_URL_FILE` (refused at start otherwise): the directory holding the subscription accounts' tokens, one sub-directory per credential Secret named as the routing file's runners name it, holding the Secret's key: `claude-oauth/CLAUDE_CODE_OAUTH_TOKEN`, `codex-oauth/CODEX_AUTH_JSON` (a projected volume of those Secrets, mounted read-only without `subPath` so a rotation or `just kelos-claude-use` reaches the files), and, optionally, each account's own copy beside its credential, `<credential>-<account>/<key>` (`claude-oauth-primary/CLAUDE_CODE_OAUTH_TOKEN`, `claude-oauth-secondary/CLAUDE_CODE_OAUTH_TOKEN`; an optional Secret's directory may be empty). The header names the account in use (`Claude · primary (1)`) when exactly one copy holds the credential's token, comparing their hashes; with no copy, or several, it names none. The header then shows each account's share used of its 5 h and weekly windows: a Claude token makes a one-token Messages request to `api.anthropic.com` and reads its rate-limit headers, a Codex login reads `chatgpt.com/backend-api/wham/usage` with its access token (never refreshed). An account without its file has no usage. The web pod then needs egress to both hosts on 443. Unset, no provider is asked and the web mode holds no token |
 | `GORDON_ACCOUNT_USAGE_EVERY` | `5m` | with `GORDON_ACCOUNT_USAGE_DIR`: how long a reading of an account (a failed one included) is reused before its provider is asked again; a changed token is asked at once |
 | `GORDON_ONBOARD_PROJECT` | unset | only with `GORDON_DATABASE_URL_FILE`: the routing-file project whose agents onboard a repository (the deployment repository's). It turns the new-project form on: the form's onboarding task is created there. Refused at start when it is not one of the routing file's projects; unset, the form says it is off and `onboardProject` is refused |
+
+Removed web settings: `GORDON_FONDERIE_URL` and
+`GORDON_FONDERIE_TOKEN_FILE` (fonderie's API and bearer token: the web
+mode reads Gordon's own image builds, see "Builds"). A deployment may
+still set them: they are ignored (the token file is not opened) and
+logged at start (`ignoring removed settings`, `config.RemovedWebVars`).
 
 It holds no token or key (but the subscription accounts' with
 `GORDON_ACCOUNT_USAGE_DIR`), and the app itself authenticates nobody: put it
@@ -684,7 +687,9 @@ fonderie still builds. With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
   a worker restart before that forgets it, and the recovery fails the
   build with `task lost`.
 - **Cancel.** A queued or waiting build is cancelled at once; a running
-  one has its Task's deletion queued first.
+  one has its Task's deletion queued first. The owner's cancel is the
+  `cancel-build` command (`cancelBuild`, "Builds"), carried out by a
+  `cancel-image-build` action.
 - **Tasks.** With `GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE` (and the Kelos
   API), a start queues a `create-build-task` action and a stop a
   `delete-build-task` one, through the outbox like every other write,
@@ -750,8 +755,8 @@ state holds), in one transaction under the advisory lock
 configured; a probe older than its row (a slower replica's round) is
 dropped, and a round cut short by shutdown records nothing. Each worker
 replica probes. A change of state is logged (`warn` unless healthy), never
-the certificate. The web mode, another pod, will read the table once it
-serves Gordon's builds; nothing reads it yet.
+the certificate. The web mode, another pod, reads the table for the
+Builds page's builders ("Builds").
 
 ## Push-trigger rules
 
@@ -1941,8 +1946,8 @@ server do not change.
   `busy`). Introspection is on. The schema is
   `internal/graph/schema.graphqls`, one query per screen: `task(id)` (the
   thread page: fields, `relations`, `siblings` (the other subtasks of
-  its parents), `pullRequests`, `builds` (fonderie's builds the merges of
-  its pull requests started, from the latest snapshot; see "Builds"),
+  its parents), `pullRequests`, `builds` (the image builds the merges of
+  its pull requests started; see "Builds"),
   `runs`, `runStreams` (the stored output
   of its runs, see "Run events": the 100 most recently created streams,
   oldest first, Lucarne's run and attempts as JSON text), `cost` (what
@@ -2237,62 +2242,60 @@ server do not change.
 
 ### Builds
 
-The web mode relays fonderie's image-build queues (Vigie's Builds view;
-fonderie's API is in sperano/fonderie `DEPLOYMENT.md`), when
-`GORDON_FONDERIE_URL` is set. The web mode, not the worker, holds the
-client: it is what streams to the page, and the worker has no listener
-the page reads. It calls fonderie with `Authorization: Bearer` and
-`GORDON_FONDERIE_TOKEN_FILE`'s content.
+The web mode reads Gordon's own image builds from the database: the
+`image_builds` rows the worker's scheduler keeps ("Image build queue")
+and the `builder_probes` rows its probes write ("Builder probes"). It
+holds no other client: the web role only reads those two tables.
 
-- **The relay** follows `GET /api/v1/events` for the mode's lifetime and
-  keeps the latest snapshot. A connection that fails, ends, or stays
-  silent 45 s (fonderie sends a keepalive every 15 s; the wait for the
-  answer's headers counts) is dropped and reconnected after 1 s, doubling
-  to 30 s, back to 1 s after a connection that delivered a snapshot. The
-  relay is `DOWN` from the first failed or ended connection until the
-  next snapshot (`downSince` the first failure), keeping the last
-  snapshot. Before the stream's first snapshot or failure, a `builds`
-  query reads `GET /api/v1/queues` once instead. Failures are logged
-  (`fonderie unavailable`, with fonderie's URL), never shown.
-- **`builds`** (query): `status` (`OFF` without `GORDON_FONDERIE_URL`,
-  `CONNECTING`, `UP` or `DOWN`), `downSince` and `snapshot`: fonderie's
-  snapshot typed (`generatedAt`, `builders`: null when fonderie's probes
-  are off, `queues` with `running`, `pending` and `finished` builds;
-  each build's fields as fonderie names them, `result` as JSON text,
-  `state`, `kind` and `source` as fonderie's strings). fonderie's build
-  `links` are not relayed.
-- **`builds`** (subscription, see "GraphQL streams"): the state at once,
-  then again at each change: a snapshot, and fonderie going down while
-  the page's stream is open (`status: DOWN`, the last snapshot kept), so
-  the page never keeps saying "connected" on a dead relay. A slow
-  stream gets the latest state, not a backlog. With `OFF`, one answer
-  and `complete`.
-- **`cancelBuild(id)`** (forward auth only: refused to an API token,
-  like the token fields) sends `DELETE /api/v1/builds/{id}` with
-  `X-Fonderie-Actor` the owner, and answers fonderie's documented
-  answers as `outcome`: `CANCELLED` (200, `build`), `INVALID` (400,
-  `problems`), `NOT_FOUND` (404, `message`), `NOT_CANCELLABLE` (409,
-  `message` and the build's `state`). Any other answer (a wrong token's
-  401, a 5xx, an undocumented status, an unreadable body) or no answer
-  is the error `fonderie unavailable`, its cause logged, no URL or token
-  path in it. Refused `fonderie is not configured` while off, `a build id
-  must be 1 to 100 bytes` for an empty or longer id; weighs 1000 like the
-  other mutations. Not an outbox action: the owner's cancel is relayed
-  synchronously, as Vigie's was, and fonderie's cancel is idempotent (a
-  repeat answers `NOT_CANCELLABLE`).
+- **`builds`** (query): `snapshot`, one read of the store (a read-only
+  repeatable-read transaction): `generatedAt` (the read's time),
+  `builders` (the latest probe of each platform; empty while the probes
+  are off or before their first round) and `queues`, one per
+  `(image, environment)` holding builds, sorted by image then
+  environment, each with its `running` build, its `pending` ones in start
+  order and its last 10 `finished` ones, newest first; a catalogued image
+  that never built has no queue. `result` is the runner's JSON as text,
+  `state`, `kind` and `source` the store's strings. An API token may read
+  it.
+- **`builds`** (subscription, see "GraphQL streams"): the builds at once,
+  then again whenever they changed: the worker, another pod, signals
+  nothing, so the stream reads the store again every 5 s
+  (`graph.BuildsPollInterval`) and answers only a read that differs from
+  the last answer (its `generatedAt` aside). A failed first read fails
+  the stream; a later one is skipped.
+- **`build(id)`** (query): the build a request id names, its own row or
+  the branch-head row that absorbed it (`mergedIds`); null when none.
+  Open to API tokens: the laptop CLI (`image_build_cli.py`) follows the
+  build it requested by its id. Refused `a build id must be 1 to 30 of
+  a-z 0-9 -, starting and ending with a letter or digit` otherwise.
+- **`cancelBuild(id, key)`**: an owner command, `cancel-build` (see "Task
+  commands"), stored in the inbox under `command/global/web-<key>` and
+  answered at once (`build`, `duplicate`). The worker decides it against
+  the build's fresh row: refused `image-builds-off` without a catalogue,
+  `build-not-found` for an id no build has (nor merged), `build-finished`
+  for a finished build (not cancellable); otherwise a
+  `cancel-image-build` action cancels the row as the owner
+  (`cancelled_by` the routing's `policy.vikunja_owner`), deleting its
+  Task through the outbox when it runs. A build that finished between
+  the decision and the action is left as it is, the action made.
+  Refused for a bad id (as `build`) or key; weighs 1000 like the other
+  mutations. An API token may send it, like every other command.
+- **`cancelBuildOutcome(key)`** (query): what became of the cancel stored
+  under `key`, read from its inbox row: `WAITING` until the action is
+  made (then `RECORDED`), `REFUSED` with the decision's reason, `FAILED`
+  with why once the command or its action is dead-lettered. The page
+  polls it, as the new-task form polls `createTaskOutcome`.
 - **`buildOutput(taskName)`** (query): the run stream the worker stored
   from the pods of a build's Kelos Task ("Run events"), by the build's
   `taskName`, its events then read with `runEvents` by its `taskUid`;
   null while Gordon holds none (not followed yet, `GORDON_RUN_EVENTS`
-  off, or past its retention). Read from the database, so it does not
-  need fonderie; refused `a build task name must be 1 to 63 bytes` for
-  an empty or longer name. The page shows it under a build's row on
-  demand (*Output*), in the task pages' run view, read again every 3 s
-  until the stream ends.
-- **Network**: the web pod needs egress to fonderie's Service, and
-  fonderie's default-deny ingress policy must admit the web pod (it
-  admitted vigie's). The token is fonderie's bearer secret
-  (`tofu/fonderie`), mirrored into Gordon's namespace.
+  off, or past its retention); refused `a build task name must be 1 to
+  63 bytes` for an empty or longer name. The page shows it under a
+  build's row on demand (*Output*), in the task pages' run view, read
+  again every 3 s until the stream ends.
+- `Task.builds` reads the builds of the task's merge commits
+  (`pull_request_merges`): those of the commit, and the branch-head rows
+  that merged a `push-` or `reconcile-` request of it, oldest first.
 
 ### Pods
 
@@ -2318,8 +2321,9 @@ the page asks (no cache, no watch; the page reads again every 10 s).
   'implementation of gordon task "Fix the login" with claude-opus',
   which the page shows on hovering the link (null when the title is
   unknown: a failed title read is logged as `pod task titles
-  unavailable` and leaves every `detail` null); a run Gordon has no row of is, when fonderie's relay (see
-  "Builds") lists a build of that Task name, the image build: "image
+  unavailable` and leaves every `detail` null); a run Gordon has no row of is, when
+  `image_builds` holds a build of that Task name (see "Builds"; a failed
+  read is logged as `pod image builds unavailable`), the image build: "image
   build of gordon for production, main at 70778fd (push)", the
   environment, ref, branch, commit and source each left out when unset,
   the branch also beside a ref equal to it;
@@ -2850,6 +2854,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `set-resources` | the task row's `cores` and `memory` choices set to `resources` (`{"cores","memory"}`, each the name of a `core_labels` / `memory_labels` choice of the worker's dispatch configuration, `""` for none: NULL, the task's labels, else `default_cores` / `default_memory`, decide): a `set-resources` action on `vikunja/task/<id>`, detail the choices (JSON), its key ending in the command's, that writes the row on the task lock's transaction (a task without a row has nothing written); an action a set-resources of the task queued after it supersedes (one not dead-lettered or cancelled) changes nothing, whichever takes the lock first, so the owner's last command is the row's whole choice. Rejected with `unknown-cores-choice` or `unknown-memory-choice` (a worker without Kelos lists no choice); refused with `task-done` and `task-archived`. A live run keeps the resources it started with: the change applies from the task's next run. A NULL choice leaves the task's labels, else the default choices, to decide (see the dispatch's row choices) | its next runs request the choices' cores and memory limit |
 | `move` (owner, and agents through `move_task`) | the task moved to `project` (a configured project's name): a `move-task` action on `vikunja/task/<id>`, value the project's Vikunja id, detail its name, its key ending in the command's, that writes the task row's `project` on the task lock's transaction (no Vikunja write); an action a move of the task queued after it supersedes changes nothing. Rejected with `unknown-project`; refused with `run-active` while an implementation or discuss run of the task is live, `pr-open` while it is in `review` or `ready_to_merge` or its latest linked agent pull request (read fresh) is open, and `task-archived`; a move to the task's own project is the duplicate `same-project`. Its runs, branch and transcript keep their names (they are keyed by the task's ids, not its project) | the task's next runs take the new project's Workspace, repository and settings |
 | `delete` (owner only) | a task filed by mistake: its live implementation and discuss runs cancelled, its latest linked agent pull request (read fresh), when open, closed unmerged (a `close-pull-request` action, after the cancel), an open task closed as `close` closes it (the `Won't Do` label, then done; keys ending in the command's), the row `wont_do` (a closed row keeps its status), and `tasks.deleted_at` set in the decision's transaction: the board, the list and the inbox (`Tasks`) leave the task out, its page, transcript and runs stay. A task deleted already is the duplicate `task-deleted`; refused with `task-archived` | — |
+| `cancel-build` (web app: `cancelBuild`) | the cancel of image build `build` (a request id: its own row, or the branch-head row that merged it), read fresh: a `cancel-image-build` action on the build's queue (`image-build/<image>/<environment>`, key ending in the command's) cancels it as `policy.vikunja_owner`, deleting its Task when it runs; a build finished meanwhile is left as it is. Refused with `image-builds-off` without a catalogue, `build-not-found` or `build-finished`; it waits (`retry`) while the build cannot be read. A command on no task: inbox kind `command/global`, delivery `command/global/<key>`; its row notes the action's end (`created`, or `failed <why>`), which `cancelBuildOutcome` reads (see "Builds") | — |
 
 The worker refuses from the task row and the fresh task, and the refusal
 is the decision's reason: `task-done`, `in-progress` (a row `running`,

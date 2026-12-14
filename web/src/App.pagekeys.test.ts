@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 import type { Fetch } from './lib/api';
 import { board, projectEntry } from './lib/board.fixture';
-import type { BuildsStatus } from './lib/builds';
 import { OPTIONS } from './lib/newtask.fixture';
 
 const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
@@ -18,7 +17,7 @@ const fetchFn: Fetch = async (_input, init) => {
 };
 const settle = () => act(() => new Promise((r) => setTimeout(r, 0)));
 
-async function mount(pathname: string, builds: BuildsStatus = 'UP') {
+async function mount(pathname: string, builds = true) {
 	const go = vi.fn();
 	render(App, {
 		pathname,
@@ -26,7 +25,7 @@ async function mount(pathname: string, builds: BuildsStatus = 'UP') {
 		load: async () => EMPTY,
 		loadLimits: async () => ({ accounts: [], github: [] }),
 		loadProjects: async () => [],
-		loadBuildsStatus: async () => builds,
+		loadBuildsAvailable: async () => builds,
 		subscribeBuilds: () => () => {},
 		now: () => 0,
 		fetchFn
@@ -108,7 +107,7 @@ describe('App builds shortcut', () => {
 	});
 
 	it('does nothing on Shift+B while the builds are off', async () => {
-		const go = await mount('/nowhere', 'OFF');
+		const go = await mount('/nowhere', false);
 		await fireEvent.keyDown(document.body, { key: 'B', shiftKey: true });
 		expect(go).not.toHaveBeenCalled();
 	});
@@ -132,7 +131,7 @@ describe('App builds shortcut', () => {
 	});
 
 	it('does nothing on Shift+B with Caps Lock on while the builds are off', async () => {
-		const go = await mount('/nowhere', 'OFF');
+		const go = await mount('/nowhere', false);
 		await fireEvent.keyDown(document.body, { key: 'b', shiftKey: true });
 		expect(go).not.toHaveBeenCalled();
 	});

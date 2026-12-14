@@ -1,7 +1,7 @@
 // The builds subscription over server-sent events: POST /api/graphql with
 // Accept: text/event-stream, read with fetch. It reconnects when the
-// stream ends (its lifetime, a deploy), fails or goes silent, and stops
-// for good once the web API says the builds are off.
+// stream ends (its lifetime, a deploy), fails or goes silent, until it is
+// stopped.
 import { GRAPHQL_PATH, type Fetch } from './api';
 import { BUILDS_SUBSCRIPTION, type Builds } from './builds';
 import { SseParser } from './sse';
@@ -16,9 +16,7 @@ export const SILENCE_MS = 45_000;
 export type Connection =
 	| { state: 'connecting' }
 	| { state: 'open' }
-	| { state: 'retrying'; error: string; retryInMs: number }
-	/** The builds are off: nothing more will come. */
-	| { state: 'closed' };
+	| { state: 'retrying'; error: string; retryInMs: number };
 
 export interface BuildsStreamHandlers {
 	onbuilds: (builds: Builds) => void;
@@ -42,7 +40,7 @@ interface Answer {
 }
 
 /** Why one connection ended. */
-type End = { kind: 'off' } | { kind: 'ended' } | { kind: 'failed'; error: string };
+type End = { kind: 'ended' } | { kind: 'failed'; error: string };
 
 class Ended extends Error {
 	constructor(readonly end: End) {
@@ -65,7 +63,7 @@ async function refusal(res: Response): Promise<string> {
 }
 
 /** Hands one `next` event's builds to the page; throws Ended for an error answer. */
-function deliver(data: string, handlers: BuildsStreamHandlers): Builds {
+function deliver(data: string, handlers: BuildsStreamHandlers): void {
 	let answer: Answer | null;
 	try {
 		answer = JSON.parse(data) as Answer | null;
@@ -83,7 +81,6 @@ function deliver(data: string, handlers: BuildsStreamHandlers): Builds {
 		throw new Ended({ kind: 'failed', error: 'the answer has no data' });
 	}
 	handlers.onbuilds(builds);
-	return builds;
 }
 
 /** Follows the builds subscription through fetchFn until the stop. */
@@ -132,30 +129,25 @@ export function openBuildsStream(fetchFn: Fetch, handlers: BuildsStreamHandlers,
 		handlers.onconnection({ state: 'open' });
 		const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
 		const parser = new SseParser();
-		let off = false;
 		for (;;) {
 			const { done, value } = await reader.read();
 			if (done) {
-				return off ? { kind: 'off' } : { kind: 'ended' };
+				return { kind: 'ended' };
 			}
 			watch();
 			for (const ev of parser.feed(value)) {
 				if (ev.event === 'next') {
-					off = deliver(ev.data, handlers).status === 'OFF';
+					deliver(ev.data, handlers);
 					wait = RETRY_MIN_MS;
 				} else if (ev.event === 'complete') {
 					reader.cancel().catch(() => {});
-					return off ? { kind: 'off' } : { kind: 'ended' };
+					return { kind: 'ended' };
 				}
 			}
 		}
 	}
 
 	function settle(end: End): void {
-		if (end.kind === 'off') {
-			handlers.onconnection({ state: 'closed' });
-			return;
-		}
 		// wait is back to its minimum after each answer, so a stream that ran
 		// (its lifetime ended) comes back at once, and one that keeps failing
 		// or ending without an answer waits longer each time.

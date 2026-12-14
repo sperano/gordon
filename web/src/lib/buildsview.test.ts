@@ -10,7 +10,6 @@ import {
 	failureText,
 	finishedLabel,
 	formatSpan,
-	isStale,
 	mergedText,
 	momentOf,
 	momentText,
@@ -45,7 +44,7 @@ describe('formatSpan', () => {
 });
 
 describe('orderQueues', () => {
-	it("puts active queues first and keeps fonderie's order otherwise", () => {
+	it("puts active queues first and keeps the store's order otherwise", () => {
 		const idleA = queue({ image: 'a' });
 		const running = queue({ image: 'b', running: build() });
 		const idleC = queue({ image: 'c' });
@@ -190,17 +189,6 @@ describe('ages and facts', () => {
 			label: 'finished',
 			at: '2026-12-09T11:00:00Z'
 		});
-	});
-});
-
-describe('isStale', () => {
-	it.each([
-		['UP', true, false],
-		['CONNECTING', true, false],
-		['DOWN', true, true],
-		['UP', false, true]
-	] as const)('with status %s and the stream open %s is %s', (status, open, stale) => {
-		expect(isStale(status, open)).toBe(stale);
 	});
 });
 

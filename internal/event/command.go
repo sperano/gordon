@@ -15,7 +15,8 @@ const SourceCommand Source = "command"
 // CommandTask is the kind of a command on one task.
 const CommandTask Kind = "command/task"
 
-// CommandGlobal is a command on Gordon's one global conversation.
+// CommandGlobal is a command on no task or project: a chat on Gordon's
+// one global conversation, or a cancel-build.
 const CommandGlobal Kind = "command/global"
 
 // CommandName is one model-free command.
@@ -103,7 +104,7 @@ var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, Comm
 	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
 	CommandPlan, CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandComment, CommandCreateSubtask,
 	CommandSetFlag, CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake,
-	CommandMove, CommandDelete, CommandChat}
+	CommandMove, CommandDelete, CommandChat, CommandCancelBuild}
 
 // SubtaskCommands are the agent-created subtask commands: each takes
 // only its own argument (validSubtaskCommand).
@@ -150,12 +151,12 @@ const AgentCommandHeader = "X-Gordon-Agent-Command"
 
 // WebCommands are the commands the web app sends through GraphQL or
 // /v2/chat: every command the owner sends through the /v2/ API, and
-// create-task. Its database role may store no other (store.Grant's row
+// create-task, chat and cancel-build. Its database role may store no other (store.Grant's row
 // policy): never an agent's.
 var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview, CommandMergeWhenGreen,
 	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo, CommandPlan,
 	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandCreateTask, CommandApproveSubtasks,
-	CommandRejectSubtasks, CommandMove, CommandDelete, CommandChat}
+	CommandRejectSubtasks, CommandMove, CommandDelete, CommandChat, CommandCancelBuild}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.
 const WebCommandHeader = "X-Gordon-Web-Command"
@@ -279,6 +280,9 @@ type Command struct {
 	// Resources are a set-resources' cores and memory choices; nil for
 	// any other command.
 	Resources *CommandResources `json:"resources,omitempty"`
+	// Build is the image build a cancel-build cancels (its request id);
+	// "" for any other command.
+	Build string `json:"build,omitempty"`
 }
 
 // SyntheticKeyPrefix starts the idempotency key of every start command
@@ -287,10 +291,10 @@ type Command struct {
 const SyntheticKeyPrefix = "gordon-"
 
 // DeliveryKey names the command: the same key on the same task (or, for
-// a create-task, in the same project) is one command, however often it
-// is sent.
+// a create-task, in the same project; for a chat or a cancel-build,
+// anywhere) is one command, however often it is sent.
 func (c Command) DeliveryKey() string {
-	if c.Name == CommandChat {
+	if c.globalCommand() {
 		return "command/global/" + c.Key
 	}
 	if c.Name == CommandCreateTask {
@@ -325,8 +329,14 @@ func (c Command) Validate() error {
 	if c.Name == CommandCreateTask {
 		return c.validCreateTask()
 	}
+	if c.Build != "" && c.Name != CommandCancelBuild {
+		return fmt.Errorf("%w: only cancel-build takes a build", ErrMalformed)
+	}
 	if c.Name == CommandChat {
 		return c.validChat()
+	}
+	if c.Name == CommandCancelBuild {
+		return c.validCancelBuild()
 	}
 	if c.Name == CommandMove {
 		return c.validMove()

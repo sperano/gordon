@@ -1,13 +1,13 @@
 <script lang="ts">
-	// The BuildKit builders' health, as fonderie's latest probes saw it.
+	// The BuildKit builders' health, as Gordon's latest probes saw it.
 	import { formatTime } from '../run/lib/format';
 	import type { Builder } from './builds';
 	import { builderTone, platformLabel, workersText } from './buildsview';
 	import { age } from './inbox';
 
 	interface Props {
-		/** Null when fonderie's probes are off. */
-		builders: Builder[] | null;
+		/** Empty while the probes are off or before their first round ends. */
+		builders: Builder[];
 		/** The time the ages are measured against (ms since the epoch). */
 		now: number;
 	}
@@ -17,9 +17,7 @@
 
 <section class="builders" aria-labelledby="builders-heading">
 	<h2 id="builders-heading">Builders</h2>
-	{#if builders === null}
-		<p class="note">fonderie does not probe its builders.</p>
-	{:else if builders.length === 0}
+	{#if builders.length === 0}
 		<p class="note">No probe has finished yet.</p>
 	{:else}
 		<ul>

@@ -1,11 +1,9 @@
-// fonderie's image-build queues, as the web API relays them (the builds
-// query, subscription and cancelBuild mutation): the types, the
-// operations, and the cancel's outcome in words.
+// Gordon's image-build queues, as the web API reads them from the store
+// (the builds query, subscription and cancelBuild mutation): the types,
+// the operations, and the cancel's outcome in words.
 import { graphql, type Fetch } from './api';
-
-/** OFF: no fonderie configured; CONNECTING: the web mode heard nothing yet;
- * UP: the snapshot is live; DOWN: fonderie went away, the snapshot is the last one heard. */
-export type BuildsStatus = 'OFF' | 'CONNECTING' | 'UP' | 'DOWN';
+import { outcomeFrom, type ApiOutcome, type Outcome } from './commands';
+import { CREATE_POLL_LIMIT_MS, CREATE_POLL_MS, watchCreate, type Watched } from './newtaskoutcome';
 
 /** A build a task's merge started, as the task page shows it (Task.builds). */
 export type TaskBuild = Pick<Build, 'id' | 'image' | 'environment' | 'state' | 'result'>;
@@ -13,7 +11,7 @@ export type TaskBuild = Pick<Build, 'id' | 'image' | 'environment' | 'state' | '
 /** The fields of Task.builds the task page reads. */
 export const TASK_BUILD_FIELDS = 'id image environment state result';
 
-/** One build request; state, kind and source are fonderie's strings as sent. */
+/** One build request; state, kind and source are the store's strings as sent. */
 export interface Build {
 	id: string;
 	image: string;
@@ -69,24 +67,19 @@ export interface Builder {
 
 export interface BuildSnapshot {
 	generatedAt: string;
-	/** Null when fonderie's probes are off; empty until their first round ends. */
-	builders: Builder[] | null;
+	/** Empty while the worker's probes are off and before their first round ends. */
+	builders: Builder[];
 	queues: BuildQueue[];
 }
 
 export interface Builds {
-	status: BuildsStatus;
-	/** When fonderie went down, for DOWN. */
-	downSince: string | null;
-	/** Null while OFF and before the first snapshot. */
-	snapshot: BuildSnapshot | null;
+	snapshot: BuildSnapshot;
 }
 
 const BUILD_FIELDS = `id image environment kind ref branch sha state reason requestedBy source
       attempt taskName createdAt notBefore startedAt finishedAt cancelledBy mergedIds result`;
 
-const BUILDS_FIELDS = `status downSince
-    snapshot {
+const BUILDS_FIELDS = `snapshot {
       generatedAt
       builders { platform address state workers checkedAt since error }
       queues {
@@ -102,60 +95,96 @@ export const BUILDS_SUBSCRIPTION = `subscription Builds {
   builds { ${BUILDS_FIELDS} }
 }`;
 
-/** The navigation's question: is the builds page on at all. */
-export const BUILDS_STATUS_QUERY = `query BuildsStatus { builds { status } }`;
+/** The navigation's question: can the builds be read at all (a light read of the snapshot's time). */
+export const BUILDS_AVAILABLE_QUERY = `query BuildsStatus { builds { snapshot { generatedAt } } }`;
 
-export const CANCEL_BUILD_MUTATION = `mutation CancelBuild($id: String!) {
-  cancelBuild(id: $id) { outcome message problems state }
+export const CANCEL_BUILD_MUTATION = `mutation CancelBuild($id: String!, $key: String!) {
+  cancelBuild(id: $id, key: $key) { build duplicate }
 }`;
 
-/** Reads whether the deployment configures fonderie (OFF hides the page's link). */
-export async function loadBuildsStatus(fetchFn: Fetch): Promise<BuildsStatus> {
-	return (await graphql<{ builds: { status: BuildsStatus } }>(fetchFn, BUILDS_STATUS_QUERY)).builds.status;
+export const CANCEL_OUTCOME_QUERY = `query CancelBuildOutcome($key: String!) {
+  cancelBuildOutcome(key: $key) { state unchanged reason }
+}`;
+
+/** Reads the builds once: true when they answered (the page's link shows), else it rejects. */
+export async function loadBuildsAvailable(fetchFn: Fetch): Promise<boolean> {
+	await graphql<{ builds: { snapshot: { generatedAt: string } } }>(fetchFn, BUILDS_AVAILABLE_QUERY);
+	return true;
 }
 
-export type CancelOutcome = 'CANCELLED' | 'INVALID' | 'NOT_FOUND' | 'NOT_CANCELLABLE';
-
-export interface CancelResult {
-	outcome: CancelOutcome;
-	/** fonderie's error, for NOT_FOUND and NOT_CANCELLABLE (and INVALID without problems). */
-	message: string | null;
-	/** What fonderie refused, for INVALID. */
-	problems: string[];
-	/** The finished build's state, for NOT_CANCELLABLE. */
-	state: string | null;
+/** A stored cancelBuild. */
+export interface CancelReceipt {
+	build: string;
+	/** The key was sent before: the first cancel under it stands. */
+	duplicate: boolean;
 }
 
-/** Asks fonderie, through the web API, to cancel build id. */
-export async function cancelBuild(fetchFn: Fetch, id: string): Promise<CancelResult> {
-	return (await graphql<{ cancelBuild: CancelResult }>(fetchFn, CANCEL_BUILD_MUTATION, { id })).cancelBuild;
+/** Stores the cancel of build id under key; the worker decides it afterwards. */
+export async function cancelBuild(fetchFn: Fetch, id: string, key: string): Promise<CancelReceipt> {
+	return (await graphql<{ cancelBuild: CancelReceipt }>(fetchFn, CANCEL_BUILD_MUTATION, { id, key })).cancelBuild;
 }
 
-/** What the page says of a cancel fonderie answered. */
-export function cancelText(id: string, r: CancelResult): string {
-	switch (r.outcome) {
-		case 'CANCELLED':
+/** What became of the cancel stored under key: recorded once the build is cancelled. */
+export async function cancelOutcome(fetchFn: Fetch, key: string): Promise<Outcome> {
+	return outcomeFrom((await graphql<{ cancelBuildOutcome: ApiOutcome }>(fetchFn, CANCEL_OUTCOME_QUERY, { key })).cancelBuildOutcome);
+}
+
+/**
+ * Sends the cancel of build id under key, then asks its outcome every
+ * pollMs until it is decided or limitMs passed (unknown). A failed send
+ * rejects; the same key may be sent again.
+ */
+export async function cancelAndWatch(
+	fetchFn: Fetch,
+	id: string,
+	key: string,
+	pollMs = CREATE_POLL_MS,
+	limitMs = CREATE_POLL_LIMIT_MS
+): Promise<Watched> {
+	await cancelBuild(fetchFn, id, key);
+	return new Promise<Watched>((resolve) => {
+		watchCreate(() => cancelOutcome(fetchFn, key), resolve, pollMs, limitMs);
+	});
+}
+
+/** What the page says of a cancel's outcome. */
+export function cancelText(id: string, o: Watched): string {
+	switch (o.state) {
+		case 'recorded':
 			return `Build ${id} cancelled.`;
-		case 'NOT_CANCELLABLE':
-			return r.state ? `Build ${id} already finished (${r.state}).` : `Build ${id} already finished.`;
-		case 'NOT_FOUND':
-			return `Build ${id} not found.`;
-		case 'INVALID': {
-			const why = r.problems.length > 0 ? r.problems.join('; ') : (r.message ?? '');
-			return why ? `fonderie refused to cancel build ${id}: ${why}.` : `fonderie refused to cancel build ${id}.`;
-		}
+		case 'refused':
+			switch (o.reason) {
+				case 'build-finished':
+					return `Build ${id} already finished.`;
+				case 'build-not-found':
+					return `Build ${id} not found.`;
+				case 'image-builds-off':
+					return `Image builds are off: build ${id} was not cancelled.`;
+				default:
+					return `Cancel of build ${id} refused: ${o.reason}.`;
+			}
+		case 'failed':
+			return `Could not cancel build ${id}: ${o.reason}.`;
+		case 'waiting':
+		case 'unknown':
+			return `The cancel of build ${id} is still pending: Gordon has not said yet what became of it.`;
 	}
 }
 
-/** The tone of a cancel's answer: done, nothing left to cancel, or refused. */
-export function cancelTone(r: Pick<CancelResult, 'outcome'>): 'success' | 'warning' | 'danger' {
-	switch (r.outcome) {
-		case 'CANCELLED':
+/** The tone of a cancel's answer: done, nothing left to cancel or still pending, or refused. */
+export function cancelTone(o: Watched): 'success' | 'warning' | 'danger' {
+	switch (o.state) {
+		case 'recorded':
 			return 'success';
-		case 'NOT_CANCELLABLE':
-		case 'NOT_FOUND':
+		case 'waiting':
+		case 'unknown':
 			return 'warning';
-		case 'INVALID':
+		case 'refused':
+			return REFUSALS_NOTHING_TO_CANCEL.includes(o.reason) ? 'warning' : 'danger';
+		case 'failed':
 			return 'danger';
 	}
 }
+
+/** The refusal reasons that mean there was nothing to cancel, not that the cancel was wrong. */
+const REFUSALS_NOTHING_TO_CANCEL = ['build-finished', 'build-not-found', 'image-builds-off'];

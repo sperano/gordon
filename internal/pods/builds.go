@@ -3,56 +3,25 @@ package pods
 import (
 	"context"
 
-	"github.com/sperano/gordon/internal/fonderie"
+	"github.com/sperano/gordon/internal/store"
 )
 
-// Builds is fonderie's build queues as the web mode relays them
-// (*fonderie.Relay): what describes an image build's pod, which the
-// runs table never names.
+// Builds reads the image builds by their Kelos Task name
+// (store.Store.BuildsByTask): what describes an image build's pod, which
+// the runs table never names. A name no build has is left out.
 type Builds interface {
-	State(ctx context.Context) fonderie.State
+	BuildsByTask(ctx context.Context, names []string) (map[string]store.ImageBuild, error)
 }
 
 // shortSHALength is the characters of a commit a description shows (the
 // builds page's too).
 const shortSHALength = 7
 
-// buildsByTask are the builds of b's latest snapshot by their Kelos Task
-// name: running, pending and finished. Nil b, no snapshot yet or no
-// build with a Task name gives none.
-func buildsByTask(ctx context.Context, b Builds) map[string]fonderie.Build {
-	if b == nil {
-		return nil
-	}
-	snap := b.State(ctx).Snapshot
-	if snap == nil {
-		return nil
-	}
-	out := map[string]fonderie.Build{}
-	add := func(build fonderie.Build) {
-		if build.TaskName != "" {
-			out[build.TaskName] = build
-		}
-	}
-	for _, q := range snap.Queues {
-		for _, build := range q.Finished {
-			add(build)
-		}
-		for _, build := range q.Pending {
-			add(build)
-		}
-		if q.Running != nil {
-			add(*q.Running)
-		}
-	}
-	return out
-}
-
 // describeBuild describes the pod of image build b: its image and
 // environment, the ref (or, without one, the branch) and commit it
 // builds, and what requested it; a branch beside a ref shows only when
 // it differs from it.
-func describeBuild(b fonderie.Build) Description {
+func describeBuild(b store.ImageBuild) Description {
 	text := "image build of " + b.Image
 	if b.Environment != "" {
 		text += " for " + b.Environment
@@ -70,7 +39,7 @@ func describeBuild(b fonderie.Build) Description {
 		text += " at " + shortSHA(b.SHA)
 	}
 	if b.Source != "" {
-		text += " (" + b.Source + ")"
+		text += " (" + string(b.Source) + ")"
 	}
 	return Description{Kind: KindRun, Text: text}
 }

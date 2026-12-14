@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sperano/gordon/internal/fonderie"
 	"github.com/sperano/gordon/internal/graph/graphtest"
 )
 
@@ -93,7 +92,7 @@ func TestTaskStreamFreesItsSlotOnceItsClientGoes(t *testing.T) {
 }
 
 func TestBuildsSubscriptionFreesItsSlotOnceItsClientGoes(t *testing.T) {
-	a := fonderieAPI(&feedFonderie{feed: make(chan fonderie.State)}, nil)
+	a := buildsAPI(&graphtest.Store{}, nil, nil)
 	s := serveReal(t, a)
 	req, _ := http.NewRequest(http.MethodPost, s.srv.URL+PathGraphQL, strings.NewReader(query(subscription)))
 	req.Header = ownerHeader()
@@ -106,7 +105,6 @@ func TestBuildsSubscriptionFreesItsSlotOnceItsClientGoes(t *testing.T) {
 func TestRefusedStreamsAreToldByRoute(t *testing.T) {
 	var refused []string
 	a := New(Config{Store: &graphtest.Store{}, Owner: owner, Routing: testRouting(),
-		Fonderie:      &feedFonderie{feed: make(chan fonderie.State)},
 		StreamRefused: func(route string) { refused = append(refused, route) }})
 	for range maxStreams {
 		a.streamSlots <- struct{}{}

@@ -7,7 +7,7 @@ import { pod, podsOf } from './lib/pods.fixture';
 const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
 const loadLimits = async () => ({ accounts: [], github: [] });
 const load = async () => EMPTY;
-const loadBuildsStatus = async () => 'OFF' as const;
+const loadBuildsAvailable = async () => false;
 const settle = () => act(() => new Promise((r) => setTimeout(r, 0)));
 
 describe('App pods', () => {
@@ -21,7 +21,7 @@ describe('App pods', () => {
 			load,
 			pathname: '/',
 			now: () => 0,
-			loadBuildsStatus,
+			loadBuildsAvailable,
 			loadPodsStatus: async () => status
 		});
 		await settle();
@@ -38,7 +38,7 @@ describe('App pods', () => {
 			load,
 			pathname: '/',
 			now: () => 0,
-			loadBuildsStatus,
+			loadBuildsAvailable,
 			loadPodsStatus
 		});
 		await settle();
@@ -53,7 +53,7 @@ describe('App pods', () => {
 			load,
 			pathname: '/pods',
 			now: () => Date.parse('2026-12-12T11:01:00Z'),
-			loadBuildsStatus,
+			loadBuildsAvailable,
 			loadPodsStatus: async () => 'UP',
 			loadPods
 		});
@@ -115,7 +115,7 @@ async function mountKeys(pathname: string, status: PodsStatus | Error = 'UP') {
 		go,
 		now: () => 0,
 		loadProjects: async () => [],
-		loadBuildsStatus,
+		loadBuildsAvailable,
 		loadPodsStatus: async () => {
 			if (status instanceof Error) {
 				throw status;

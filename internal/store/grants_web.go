@@ -1,6 +1,7 @@
 package store
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -124,7 +125,7 @@ var webReadCondition = "source = '" + string(event.SourceCommand) + "' AND heade
 // agent command header, without a chain, under a key starting with
 // event.WebKeyPrefix, and either a task command of event.WebCommands
 // (kind event.CommandTask), a create-task (kind event.CommandProject),
-// or a chat command (kind event.CommandGlobal):
+// or a chat or cancel-build command (kind event.CommandGlobal):
 // never an agent's command.
 var webInsertCondition = "source = '" + string(event.SourceCommand) + "' AND headers ? '" + event.WebCommandHeader +
 	"' AND NOT headers ? '" + SyntheticHeader + "' AND NOT headers ? '" + event.AgentCommandHeader +
@@ -133,18 +134,21 @@ var webInsertCondition = "source = '" + string(event.SourceCommand) + "' AND hea
 	sqlList(webTaskCommands()) + ")) OR (kind = '" + string(event.CommandProject) +
 	"' AND delivery_key LIKE 'command/project/%/" + event.WebKeyPrefix + "%' AND " + webBody + " ->> 'command' = '" +
 	string(event.CommandCreateTask) + "') OR (kind = '" + string(event.CommandGlobal) +
-	"' AND delivery_key LIKE 'command/global/" + event.WebKeyPrefix + "%' AND " + webBody + " ->> 'command' = '" +
-	string(event.CommandChat) + "'))"
+	"' AND delivery_key LIKE 'command/global/" + event.WebKeyPrefix + "%' AND " + webBody + " ->> 'command' IN (" +
+	sqlList(webGlobalCommands) + ")))"
+
+// webGlobalCommands are the web commands on no task or project.
+var webGlobalCommands = []string{string(event.CommandChat), string(event.CommandCancelBuild)}
 
 // webBody is an inbox row's body as JSON, in webInsertCondition.
 const webBody = "convert_from(body, 'UTF8')::jsonb"
 
 // webTaskCommands are the web commands on a task: every one but
-// create-task, which is on a project.
+// create-task, which is on a project, and the global ones.
 func webTaskCommands() []string {
 	var out []string
 	for _, c := range event.WebCommands {
-		if c != event.CommandCreateTask && c != event.CommandChat {
+		if c != event.CommandCreateTask && !slices.Contains(webGlobalCommands, string(c)) {
 			out = append(out, string(c))
 		}
 	}

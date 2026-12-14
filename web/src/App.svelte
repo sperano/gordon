@@ -23,7 +23,7 @@
 	import ThemeToggle from './lib/ThemeToggle.svelte';
 	import type { Fetch } from './lib/api';
 	import { loadBoard, markProject, sendCommand } from './lib/board';
-	import { cancelBuild, loadBuildsStatus as readBuildsStatus, type BuildsStatus } from './lib/builds';
+	import { cancelAndWatch, loadBuildsAvailable as readBuildsAvailable } from './lib/builds';
 	import { buildTarget } from './lib/buildsview';
 	import { loadBuildOutput } from './lib/buildoutput';
 	import { openBuildsStream, type OpenBuildsStream } from './lib/buildsstream';
@@ -90,8 +90,8 @@
 		openSource?: OpenSource;
 		/** A fresh idempotency key for each board drop and each new task. */
 		newKey?: () => string;
-		/** Reads whether the builds are on (OFF hides their link). */
-		loadBuildsStatus?: () => Promise<BuildsStatus>;
+		/** Reads whether the builds answer (a failed read hides their link). */
+		loadBuildsAvailable?: () => Promise<boolean>;
 		/** Opens the builds subscription (through fetchFn by default). */
 		subscribeBuilds?: OpenBuildsStream;
 		/** Reads whether the pods page is on (OFF hides its link). */
@@ -119,7 +119,7 @@
 		fetchFn = (input, init) => fetch(input, init),
 		openSource,
 		newKey,
-		loadBuildsStatus = () => readBuildsStatus((input, init) => fetch(input, init)),
+		loadBuildsAvailable = () => readBuildsAvailable((input, init) => fetch(input, init)),
 		subscribeBuilds,
 		loadPodsStatus = () => readPodsStatus((input, init) => fetch(input, init)),
 		loadPods,
@@ -129,11 +129,11 @@
 		replaceURL = (href) => window.history.replaceState(null, '', href)
 	}: Props = $props();
 
-	/** Whether the builds page has its link: hidden until the API says the builds are on. */
+	/** Whether the builds page has its link: hidden until the builds are read. */
 	let buildsOn = $state(false);
 	$effect(() => {
-		loadBuildsStatus().then(
-			(status) => (buildsOn = status !== 'OFF'),
+		loadBuildsAvailable().then(
+			(available) => (buildsOn = available),
 			() => (buildsOn = false)
 		);
 	});
@@ -439,7 +439,7 @@
 			{:else if route.page === 'builds'}
 				<BuildsPage
 					subscribe={builds}
-					cancel={(id) => cancelBuild(fetchFn, id)}
+					cancel={(id) => cancelAndWatch(fetchFn, id, (newKey ?? (() => crypto.randomUUID()))())}
 					output={{
 						stream: (name) => loadBuildOutput(fetchFn, name),
 						events: (uid, after) => loadRunEvents(fetchFn, uid, after)

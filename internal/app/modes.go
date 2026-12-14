@@ -138,7 +138,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	proc := processor(cfg, s, m, log, projects, github, keys)
 	builds := imageBuildScheduler(cfg, s, k, github)
 	ex := executors(cfg, s, k, app, m, log, github, keys)
-	wireImageBuildIntake(cfg, builds, proc, github, ex)
+	wireImageBuildIntake(cfg, builds, s.ImageBuilds(), proc, github, ex)
 	proc.State.Readiness = readinessReaders(cfg, k, app, s, github, s)
 	syncs, err := argoCDSyncs(cfg, github)
 	if err != nil {

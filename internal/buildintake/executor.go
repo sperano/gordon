@@ -1,8 +1,9 @@
 // Package buildintake feeds the image build scheduler (internal/buildqueue)
 // from outside it, as fonderie's webhook and reconcile ticker did: the
 // outbox executor of the queue-image-build actions the router decides
-// for a push or a signed request (buildrequest), and the reconcile
-// ticker that queues the branch heads the queues lack.
+// for a push or a signed request (buildrequest), that of the
+// cancel-image-build actions of the owner's cancel-build, and the
+// reconcile ticker that queues the branch heads the queues lack.
 package buildintake
 
 import (
