@@ -59,16 +59,16 @@ var ErrNoCreateKey = errors.New("a task Gordon creates needs its create key")
 // key names none.
 func (s *Store) GordonTaskByKey(ctx context.Context, key int64) (GordonTask, bool, error) {
 	var t GordonTask
-	var status, mode, createKey string
+	var status, mode, createKey, origin string
 	err := s.pool.QueryRow(ctx, `SELECT t.id, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
 			coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, t.flag_auto_merge,
 			coalesce(t.cores, ''), coalesce(t.memory, ''), coalesce(t.description, ''), coalesce(t.create_key, ''),
-			coalesce(i.snapshot->'created_by'->>'username', '')
+			coalesce(i.snapshot->'created_by'->>'username', ''), coalesce(t.origin, '')
 		FROM tasks t LEFT JOIN vikunja_imports i ON i.vikunja_id = t.vikunja_id
 		WHERE t.task_key = $1`, key).
 		Scan(&t.ID, &t.Row.Project, &t.Row.Title, &status, &mode, &t.Row.Agent, &t.Row.Effort, &t.Row.Local,
 			&t.Row.ManualSteps, &t.Row.FixSuggestions, &t.Row.AutoMerge, &t.Row.Cores, &t.Row.Memory,
-			&t.Description, &createKey, &t.Creator)
+			&t.Description, &createKey, &t.Creator, &origin)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return GordonTask{}, false, nil
 	}
@@ -76,6 +76,7 @@ func (s *Store) GordonTaskByKey(ctx context.Context, key int64) (GordonTask, boo
 		return GordonTask{}, false, err
 	}
 	t.Row.Key, t.Row.Status, t.Row.Mode, t.CreatedKey = key, TaskStatus(status), TaskMode(mode), createKey
+	t.Row.Origin = TaskOrigin(origin)
 	if t.Labels, err = s.taskLabels(ctx, t.ID); err != nil {
 		return GordonTask{}, false, err
 	}
@@ -302,8 +303,9 @@ func (s *Store) SetGordonAgent(ctx context.Context, key int64, agent string) err
 }
 
 // CloseGordonTask closes the open task: won't do when it carries the
-// won't-do label, else done. A closed one keeps its status; ErrNoTask
-// when key names no task.
+// won't-do label, else done. A closed one keeps its status, and so does
+// the global chat task, whose status Gordon never writes; ErrNoTask when
+// key names no task.
 // The new status settles its parent's wake as any status change does.
 func (s *Store) CloseGordonTask(ctx context.Context, key int64) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -313,7 +315,7 @@ func (s *Store) CloseGordonTask(ctx context.Context, key int64) error {
 		}
 		tag, err := tx.Exec(ctx, `UPDATE tasks SET updated_at = now(), status = CASE WHEN EXISTS
 				(SELECT 1 FROM task_labels WHERE task_id = $1 AND title = $4) THEN $3 ELSE $2 END
-			WHERE id = $1 AND status <> ALL($5)`,
+			WHERE id = $1 AND status <> ALL($5) AND origin IS DISTINCT FROM '`+string(OriginGlobalChat)+`'`,
 			id, string(StatusDone), string(StatusWontDo), route.WontDoLabel, closedStatuses)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err

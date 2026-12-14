@@ -461,7 +461,7 @@ func TestStatusChangeOnAGordonOnlyTask(t *testing.T) {
 	if g, _, _ := s.GordonTaskByKey(ctx, id); g.Row.Status != store.StatusRunning || g.Row.Title != "G task:12/k" {
 		t.Fatalf("row %+v, want the Gordon-only task running, its title kept", g.Row)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks`); n != 1 {
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE `+notGlobalChat); n != 1 {
 		t.Fatalf("%d task rows, want 1", n)
 	}
 }

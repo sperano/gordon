@@ -156,7 +156,13 @@ type Task struct {
 	// a label of that title on the task (a fresh read only): an auto-merge
 	// label counts only when its trusted creator made it.
 	LabelCreators map[string][]string `json:"label_creators,omitempty"`
+	// Origin is the task row's origin (store.TaskOrigin), "" for none: the
+	// router takes only an ask on the global chat task (OriginGlobalChat).
+	Origin string `json:"origin,omitempty"`
 }
+
+// OriginGlobalChat is the origin of the one task holding the global chat.
+const OriginGlobalChat = "global-chat"
 
 // Comment is a Vikunja task comment.
 type Comment struct {

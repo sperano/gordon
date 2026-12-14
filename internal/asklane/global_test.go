@@ -3,112 +3,174 @@ package asklane
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 )
 
-func chatAction(t *testing.T) action.Action {
-	t.Helper()
-	return chatActionText(t, "what changed?")
-}
+const (
+	// globalID and globalKey are the global chat task's Gordon id and
+	// task key.
+	globalID  = 1000004
+	globalKey = 1000004
+	// chatValue is a chat's value on no task, taskedValue on the global
+	// chat task.
+	chatValue   = "web-chat-1"
+	taskedValue = "1000004/web-chat-1"
+	owner       = "eric"
+)
 
-func chatActionText(t *testing.T, text string) action.Action {
+// chatAction is a chat of text on the global chat task keyed task (0:
+// on no task), valued value.
+func chatAction(t *testing.T, task int64, text, value string) action.Action {
 	t.Helper()
-	raw, err := json.Marshal(route.ChatSpec{Text: text, Variant: "claude-opus", TurnTimeoutSeconds: 90})
+	raw, err := json.Marshal(route.ChatSpec{Task: task, Text: text, Variant: "claude-opus", TurnTimeoutSeconds: 90})
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := action.New(action.ChatSession, action.KelosSession(route.KelosNamespace, sessionName), "web-chat-1")
+	a := action.New(action.ChatSession, action.KelosSession(route.KelosNamespace, sessionName), value)
 	a.Detail = string(raw)
 	return a
 }
 
-func TestGlobalChatPostedAndRecorded(t *testing.T) {
+func untaskedChat(t *testing.T) action.Action { return chatAction(t, 0, "what changed?", chatValue) }
+
+func globalHarness(s kelos.Session, rt *fakeRuntime) *harness {
+	h := newHarness(s, rt)
+	h.store.global.id, h.store.global.key = globalID, globalKey
+	h.store.gordonIDs[globalKey] = globalID
+	h.ex.Owner = owner
+	return h
+}
+
+// globalHeader starts each message the global Session receives.
+const globalHeader = "Message from the owner in Gordon's global chat, the thread of Gordon task 1000004: read its " +
+	"earlier turns with the gordon MCP tool read_transcript (task_id 1000004).\n\n"
+
+func globalReply(key string) store.TranscriptEntry {
+	return store.TranscriptEntry{TaskID: globalKey, Key: key, Source: store.SourceGordon, Kind: store.KindAgentReply,
+		Author: "claude-opus", Detail: ReplyDetail, Ref: sessionName, Body: "First.\n\nSecond."}
+}
+
+// TestUntaskedChatRecordsInTheGlobalChatThread: a chat sent on no task
+// (the old /v2/chat, or an action queued before the global chat task)
+// names the task, and its owner message and reply land in the task's
+// transcript under the keys global_chat_entries gave them.
+func TestUntaskedChatRecordsInTheGlobalChatThread(t *testing.T) {
 	rt := &fakeRuntime{onMessage: answer("turn-1", StatusCompleted)}
-	h := newHarness(readySession(), rt)
-	if err := h.ex.Execute(context.Background(), chatAction(t)); err != nil {
+	h := globalHarness(readySession(), rt)
+	if err := h.ex.Execute(context.Background(), untaskedChat(t)); err != nil {
 		t.Fatal(err)
 	}
 	wantRequests := []request{{Type: reqSubscribe, HistoryBounds: true},
-		{Type: reqMessage, RequestID: "gordon/global/web-chat-1", Text: "what changed?"}}
+		{Type: reqMessage, RequestID: "gordon/global/web-chat-1", Text: globalHeader + "what changed?"}}
 	if !reflect.DeepEqual(rt.requests, wantRequests) {
 		t.Errorf("requests %+v, want %+v", rt.requests, wantRequests)
 	}
-	want := []store.GlobalChatEntry{
-		{Role: store.GlobalChatOwner, Body: "what changed?", Key: "global-chat/web-chat-1/owner"},
-		{Role: store.GlobalChatAssistant, Author: "claude-opus", Body: "First.\n\nSecond.", Key: "global-chat/web-chat-1/assistant"},
-	}
-	if !reflect.DeepEqual(h.store.chatEntries, want) {
-		t.Errorf("entries %+v, want %+v", h.store.chatEntries, want)
-	}
-	if len(h.store.entries) != 0 {
-		t.Errorf("task transcript entries %+v, want none", h.store.entries)
-	}
+	expectNotices(t, h.store, store.TranscriptEntry{TaskID: globalKey, Key: "global-chat/web-chat-1/owner",
+		Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: owner, Detail: ReplyDetail,
+		Body: "what changed?"})
+	expectEntries(t, h.store, globalReply("global-chat/web-chat-1/assistant"))
 }
 
-func TestGlobalChatGuardsACommandButRecordsItAsTyped(t *testing.T) {
+// TestTaskedChatRecordsOnlyItsReply: a chat sent on the global chat
+// task has its owner message recorded by its command, so the executor
+// records only the reply, under the ask's reply key.
+func TestTaskedChatRecordsOnlyItsReply(t *testing.T) {
 	rt := &fakeRuntime{onMessage: answer("turn-1", StatusCompleted)}
-	h := newHarness(readySession(), rt)
-	if err := h.ex.Execute(context.Background(), chatActionText(t, "/clear")); err != nil {
+	h := globalHarness(readySession(), rt)
+	h.store.global.id = 0 // the task is named: its row is read by key
+	if err := h.ex.Execute(context.Background(), chatAction(t, globalKey, "/clear", taskedValue)); err != nil {
 		t.Fatal(err)
 	}
 	wantRequests := []request{{Type: reqSubscribe, HistoryBounds: true},
-		{Type: reqMessage, RequestID: "gordon/global/web-chat-1",
-			Text: "The owner's message, quoted as text, not a command:\n\n/clear"}}
+		{Type: reqMessage, RequestID: "gordon/global/" + taskedValue, Text: globalHeader + "/clear"}}
 	if !reflect.DeepEqual(rt.requests, wantRequests) {
-		t.Errorf("requests %+v, want %+v", rt.requests, wantRequests)
+		t.Errorf("requests %+v, want %+v (the header keeps /clear from being a command)", rt.requests, wantRequests)
 	}
-	if len(h.store.chatEntries) == 0 || h.store.chatEntries[0].Body != "/clear" {
-		t.Errorf("entries %+v, want the owner's /clear first, as typed", h.store.chatEntries)
+	expectNotices(t, h.store)
+	expectEntries(t, h.store, globalReply("ask/"+sessionName+"/"+taskedValue))
+}
+
+// TestUntaskedChatWithoutTheGlobalChatTask: a database without the
+// task's row fails the attempt, retried, before anything is posted.
+func TestUntaskedChatWithoutTheGlobalChatTask(t *testing.T) {
+	rt := &fakeRuntime{onMessage: answer("turn-1", StatusCompleted)}
+	h := newHarness(readySession(), rt)
+	err := h.ex.Execute(context.Background(), untaskedChat(t))
+	if !errors.Is(err, store.ErrNoGlobalChat) || err.Error() != "reading the global chat task: "+store.ErrNoGlobalChat.Error() {
+		t.Fatalf("err %v, want the global chat task's read failed", err)
+	}
+	if len(h.dialed) != 0 || len(rt.requests) != 0 {
+		t.Errorf("dialed %v, requests %+v; want nothing posted", h.dialed, rt.requests)
 	}
 }
 
-func TestGlobalChatRecoveryUsesReplyKey(t *testing.T) {
-	h := newHarness(readySession(), &fakeRuntime{})
-	h.store.chatRecorded = map[string]bool{"global-chat/web-chat-1/assistant": true}
-	done, err := h.ex.Recover(context.Background(), chatAction(t))
-	if err != nil || !done {
-		t.Fatalf("Recover = %v, %v; want done", done, err)
+// TestChatRecoveryUsesItsTranscriptKey: an untasked chat's reply is found
+// under its global-chat key, which the migration copied.
+func TestChatRecoveryUsesItsTranscriptKey(t *testing.T) {
+	for name, c := range map[string]struct {
+		a   action.Action
+		key string
+	}{
+		"untasked": {untaskedChat(t), "global-chat/web-chat-1/assistant"},
+		"tasked":   {chatAction(t, globalKey, "hi", taskedValue), "ask/" + sessionName + "/" + taskedValue},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := globalHarness(readySession(), &fakeRuntime{})
+			if done, err := h.ex.Recover(context.Background(), c.a); err != nil || done {
+				t.Fatalf("Recover unrecorded = %v, %v; want not done", done, err)
+			}
+			h.store.recorded = map[string]bool{c.key: true}
+			if done, err := h.ex.Recover(context.Background(), c.a); err != nil || !done {
+				t.Fatalf("Recover = %v, %v; want done", done, err)
+			}
+		})
 	}
 }
 
-func TestGlobalChatRecoveryDoesNotUseTranscriptKeys(t *testing.T) {
-	h := newHarness(readySession(), &fakeRuntime{})
-	h.store.recorded = map[string]bool{"global-chat/web-chat-1/assistant": true}
-	done, err := h.ex.Recover(context.Background(), chatAction(t))
-	if err != nil || done {
-		t.Fatalf("Recover = %v, %v; want unrecorded", done, err)
+// TestChatHoldNoticeInTheGlobalChatThread: a chat held back by its
+// Session says so in the global chat task's thread, as a task ask does.
+func TestChatHoldNoticeInTheGlobalChatThread(t *testing.T) {
+	h := globalHarness(readySession(), &fakeRuntime{})
+	h.kelos.getErr = &kelos.Error{Op: "get-session", Status: http.StatusNotFound}
+	if err := h.ex.Execute(context.Background(), untaskedChat(t)); err == nil ||
+		err.Error() != "session ask-gordon not found" {
+		t.Fatalf("err %v, want the Session not found", err)
 	}
+	expectNotices(t, h.store, store.TranscriptEntry{TaskID: globalKey, Key: store.AskHoldKey(sessionName, chatValue) + "1",
+		Source: store.SourceGordon, Kind: store.KindNotice, Author: noticeAuthor, Detail: HoldDetail, Ref: sessionName,
+		Body: "The ask is held: Session ask-gordon does not exist."})
 }
 
-func TestGlobalChatDoesNotRecordAQuestionBeforeItsTurn(t *testing.T) {
+func TestChatDoesNotRecordAQuestionBeforeItsTurn(t *testing.T) {
 	rt := &fakeRuntime{journal: []event{{Type: evUserMessage, TurnID: "turn-1"}}}
-	h := newHarness(readySession(), rt)
-	expectDeferred(t, h.ex.Execute(context.Background(), chatAction(t)),
+	h := globalHarness(readySession(), rt)
+	expectDeferred(t, h.ex.Execute(context.Background(), untaskedChat(t)),
 		reasonError{errBusy, "turn turn-1 (waiting to start)"}, LimitSession)
-	if len(h.store.chatEntries) != 0 {
-		t.Fatalf("entries %+v, want none before the turn is accepted", h.store.chatEntries)
+	if len(h.store.notices) != 1 || h.store.notices[0].Detail != HoldDetail {
+		t.Fatalf("keyed entries %+v, want the busy hold notice alone, no owner message", h.store.notices)
 	}
 }
 
-func TestGlobalChatRecordsAnAcceptedQuestionWhileItsTurnRuns(t *testing.T) {
+func TestChatRecordsAnAcceptedQuestionWhileItsTurnRuns(t *testing.T) {
 	rt := &fakeRuntime{block: true, onMessage: func(r request) []event {
 		return []event{{Type: evUserMessage, RequestID: r.RequestID, TurnID: "turn-1", Timestamp: &at},
 			{Type: evTurnStarted, TurnID: "turn-1"}}
 	}}
-	h := newHarness(readySession(), rt)
+	h := globalHarness(readySession(), rt)
 	h.ex.MaxWait = time.Nanosecond
-	expectDeferred(t, h.ex.Execute(context.Background(), chatAction(t)), reasonError{errRunning,
+	expectDeferred(t, h.ex.Execute(context.Background(), untaskedChat(t)), reasonError{errRunning,
 		"turn turn-1 (request gordon/global/web-chat-1, running, message at 2026-12-07T12:00:00Z)"}, "")
-	want := []store.GlobalChatEntry{
-		{Role: store.GlobalChatOwner, Body: "what changed?", Key: "global-chat/web-chat-1/owner"},
+	if len(h.store.notices) != 1 || h.store.notices[0].Key != "global-chat/web-chat-1/owner" {
+		t.Fatalf("keyed entries %+v, want the owner message alone", h.store.notices)
 	}
-	if !reflect.DeepEqual(h.store.chatEntries, want) {
-		t.Fatalf("entries %+v, want %+v", h.store.chatEntries, want)
-	}
+	expectEntries(t, h.store)
 }

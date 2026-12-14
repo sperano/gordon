@@ -107,13 +107,18 @@ type commanded struct {
 	notice *FamilyDecision
 }
 
-// command routes a /v2/ API command from the fresh task.
+// command routes a /v2/ API command from the fresh task; on the global
+// chat task, only an ask (globalTaskCommand).
 func (r Router) command(ev event.Event, st State, led Ledger) Decision {
 	if led.HandledRequest(ev.RequestKey) {
 		return Decision{Outcome: Duplicate, Reason: ReasonRequestHandled}
 	}
 	if st.Task == nil {
 		return Decision{Outcome: Retry, Reason: ReasonStateUnavailable}
+	}
+	if st.Task.Origin == event.OriginGlobalChat {
+		// Before the project: the global chat task's is no configured one.
+		return r.globalTaskCommand(ev, *st.Task)
 	}
 	proj, ok := r.Config.Project(st.Task.ProjectID)
 	if !ok {

@@ -26,7 +26,8 @@ const (
 	MarkArchived MarkKind = "archived"
 )
 
-// ErrNoProject refuses a mark on a project no task has.
+// ErrNoProject refuses a mark on a project no task has (the global chat
+// task's reserved project included).
 var ErrNoProject = errors.New("no task has this project")
 
 // ErrNoMarker refuses a mark without who set it.
@@ -43,21 +44,22 @@ var markUpserts = map[MarkKind]string{
 
 func markUpsert(column string) string {
 	return `INSERT INTO project_marks (project, ` + column + `, updated_by)
-		SELECT $1, $2, $3 WHERE EXISTS (SELECT 1 FROM tasks WHERE project = $1)
+		SELECT $1, $2, $3 WHERE EXISTS (SELECT 1 FROM tasks t WHERE project = $1 AND ` + notGlobalChat + `)
 		ON CONFLICT (project) DO UPDATE SET ` + column + ` = EXCLUDED.` + column + `,
 			updated_at = now(), updated_by = EXCLUDED.updated_by
 	RETURNING project, favorite, archived,
 		coalesce((SELECT color FROM project_settings WHERE project = $1), '')`
 }
 
-// ProjectMarks reads every project that has tasks with its marks: the
+// ProjectMarks reads every project that has tasks (the global chat
+// task's reserved project is none) with its marks: the
 // favorites first, then the others, the archived ones last (whether
 // favorite or not), each part by name.
 func (s *Store) ProjectMarks(ctx context.Context) ([]ProjectMark, error) {
 	rows, err := s.pool.Query(ctx, `SELECT project, favorite, archived, color FROM (
 			SELECT p.project, coalesce(m.favorite, false) AS favorite, coalesce(m.archived, false) AS archived,
 				coalesce(s.color, '') AS color
-			FROM (SELECT DISTINCT project FROM tasks) p LEFT JOIN project_marks m ON m.project = p.project
+			FROM (SELECT DISTINCT project FROM tasks t WHERE `+notGlobalChat+`) p LEFT JOIN project_marks m ON m.project = p.project
 			LEFT JOIN project_settings s ON s.project = p.project
 		) p ORDER BY archived, NOT (favorite AND NOT archived), project`)
 	if err != nil {

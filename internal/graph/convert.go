@@ -29,15 +29,17 @@ func Summary(v store.TaskView) (TaskSummary, error) {
 	return TaskSummary{ID: ID(v.ID), VikunjaID: vikunjaID(v.Row.VikunjaID), Project: v.Row.Project, Title: v.Row.Title,
 		Status: status, Mode: mode, Agent: optional(v.Row.Agent), Effort: optional(v.Row.Effort),
 		Local: v.Row.Local, ManualSteps: v.Row.ManualSteps, FixSuggestions: v.Row.FixSuggestions, Origin: origin,
+		Kind:      kindOf(v),
 		AutoMerge: v.Row.AutoMerge, Archived: v.Archived, Deleted: v.Deleted, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, SnoozedUntil: v.Snooze.Until,
 		SnoozedUntilUnblocked: v.Snooze.ForBlockers, OpenBlockers: v.OpenBlockers, Priority: priority,
 		AwaitingApproval: v.AwaitingApproval}, nil
 }
 
-// originOf is v's origin as the schema's enum, nil for none; an error
-// for a value the schema lacks.
+// originOf is v's origin as the schema's enum, nil for none and for the
+// global chat task (its kind says it); an error for a value the schema
+// lacks.
 func originOf(v store.TaskView) (*TaskOrigin, error) {
-	if v.Row.Origin == store.OriginNone {
+	if v.Row.Origin == store.OriginNone || v.Row.Origin == store.OriginGlobalChat {
 		return nil, nil
 	}
 	o := TaskOrigin(enumName(string(v.Row.Origin)))

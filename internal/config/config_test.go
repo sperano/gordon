@@ -124,6 +124,16 @@ func TestWorkerRefusesUnknownAutoAssignVariant(t *testing.T) {
 	}
 }
 
+func TestWorkerRefusesTheGlobalChatProject(t *testing.T) {
+	env := workerEnv(t)
+	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"projects":[{"name":"global"}]}`)
+	_, err := LoadWorker(envOf(env))
+	const want = `GORDON_ROUTING_CONFIG_FILE: project "global": the name is reserved for the global chat task`
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("error %v, want it to hold %q", err, want)
+	}
+}
+
 func TestWorkerOpsMode(t *testing.T) {
 	env := workerEnv(t)
 	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"ops_profile":"cluster-operator",`+

@@ -70,7 +70,7 @@ func sessionMessage(s kelos.Session) string {
 	return " Session message: " + strings.TrimSuffix(m, ".") + "."
 }
 
-// noteHold records, on a task ask held back by err (a heldError), a
+// noteHold records, on an ask held back by err (a heldError), a
 // notice naming why, unless its latest hold notice says so already or
 // it reached its Session. It returns err without its notice, joined
 // with a failed read or write.
@@ -79,9 +79,7 @@ func (e *Executor) noteHold(ctx context.Context, q ask, err error) error {
 	if !ok {
 		return err
 	}
-	if err = h.err; q.global {
-		return err
-	}
+	err = h.err
 	prefix := store.AskHoldKey(q.session, q.value)
 	last, rerr := e.Store.LastKeyedEntry(ctx, q.spec.Task, prefix)
 	if rerr != nil {
@@ -115,12 +113,9 @@ func holdSeq(key, prefix string) int {
 	return n
 }
 
-// noteDelivered records, on a task ask that was held back, that it
+// noteDelivered records, on an ask that was held back, that it
 // reached its Session: the hold is over.
 func (e *Executor) noteDelivered(ctx context.Context, q ask) error {
-	if q.global {
-		return nil
-	}
 	prefix := store.AskHoldKey(q.session, q.value)
 	last, err := e.Store.LastKeyedEntry(ctx, q.spec.Task, prefix)
 	if err != nil {

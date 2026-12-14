@@ -299,6 +299,12 @@ type GitHubRateLimit struct {
 	ReadAt time.Time `json:"readAt"`
 }
 
+// The global chat task.
+type GlobalChat struct {
+	// Its Gordon id: the task query reads its thread.
+	ID ID `json:"id"`
+}
+
 type GraphEdge struct {
 	Task      ID `json:"task"`
 	BlockedBy ID `json:"blockedBy"`
@@ -899,8 +905,10 @@ type TaskSummary struct {
 	ManualSteps bool    `json:"manualSteps"`
 	// Whether review bots' suggestions, not only their blocking findings, start follow-ups on the task's pull requests.
 	FixSuggestions bool `json:"fixSuggestions"`
-	// What filed the task; null for the owner, or an agent other than the cluster triage agent.
+	// What filed the task; null for the owner, an agent other than the cluster triage agent, and the global chat task.
 	Origin *TaskOrigin `json:"origin,omitempty"`
+	// What the task is: a task, or the global chat task, whose thread is the global chat.
+	Kind TaskKind `json:"kind"`
 	// Whether the task carries the trusted auto-merge label (mergeWhenGreen), as the task sync last read it: its pull request is merged once its checks and reviews pass.
 	AutoMerge bool `json:"autoMerge"`
 	// A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused.
@@ -1723,6 +1731,64 @@ func (e *ScheduleState) UnmarshalJSON(b []byte) error {
 }
 
 func (e ScheduleState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What a task is.
+type TaskKind string
+
+const (
+	// A task of a project.
+	TaskKindTask TaskKind = "TASK"
+	// The global chat task.
+	TaskKindGlobalChat TaskKind = "GLOBAL_CHAT"
+)
+
+var AllTaskKind = []TaskKind{
+	TaskKindTask,
+	TaskKindGlobalChat,
+}
+
+func (e TaskKind) IsValid() bool {
+	switch e {
+	case TaskKindTask, TaskKindGlobalChat:
+		return true
+	}
+	return false
+}
+
+func (e TaskKind) String() string {
+	return string(e)
+}
+
+func (e *TaskKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = TaskKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid TaskKind", str)
+	}
+	return nil
+}
+
+func (e TaskKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *TaskKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e TaskKind) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

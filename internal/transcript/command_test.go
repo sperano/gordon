@@ -209,6 +209,29 @@ func TestCommandEntryNeedsAConfiguredFreshTask(t *testing.T) {
 	}
 }
 
+// TestGlobalChatTaskEntries: the global chat task's project is no
+// configured one, yet its commands are recorded: an ask is the owner's
+// message, a refused command its refusal notice.
+func TestGlobalChatTaskEntries(t *testing.T) {
+	cfg := config()
+	st := route.State{Task: &event.Task{ID: taskID, Origin: event.OriginGlobalChat}}
+	ask := Of(cfg, commandEvent(t, event.Command{Name: event.CommandAsk, Text: "hi"}), st, route.Decision{})
+	want := []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1", Source: store.SourceGordon,
+		Kind: store.KindOwnerMessage, Author: cfg.Policy.VikunjaOwner, Detail: "ask", Body: "hi"}}
+	if !reflect.DeepEqual(ask.Entries, want) {
+		t.Fatalf("ask: %+v\nwant %+v", ask.Entries, want)
+	}
+	refused := route.Decision{Families: []route.FamilyDecision{{Outcome: route.Ignore, Reason: route.ReasonGlobalTask}}}
+	start := Of(cfg, commandEvent(t, event.Command{Name: event.CommandStart}), st, refused)
+	want = []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1", Source: store.SourceGordon,
+		Kind: store.KindCommand, Detail: "start"}, {TaskID: taskID, Key: "command/task/2077/k-1/refused",
+		Source: store.SourceGordon, Kind: store.KindNotice, Author: "gordon", Detail: "refused global-task",
+		Body: "start was refused: global-task"}}
+	if !reflect.DeepEqual(start.Entries, want) {
+		t.Fatalf("start: %+v\nwant %+v", start.Entries, want)
+	}
+}
+
 func TestCommandDetail(t *testing.T) {
 	cases := map[string]event.Command{
 		"close":                         {Name: event.CommandClose},

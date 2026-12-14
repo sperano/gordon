@@ -288,7 +288,8 @@ labels, ntfy and auto-merge.
   /v2/tasks/{id}` (a task's status row), `POST /v2/tasks/{id}/commands`
   (a model-free command, stored in the inbox under its idempotency key for
   the worker to decide), and `GET`/`POST /v2/chat` (the global conversation's
-  bounded entries and an owner message under its idempotency key).
+  bounded entries, read from the global chat task's transcript, and an
+  owner message under its idempotency key).
 - `internal/intake`: The receiver: method, declared length against the
   source cap, bounded slots per client address, body read under the request
   deadline, signature, delivery keys, then the stored row; 2xx only once

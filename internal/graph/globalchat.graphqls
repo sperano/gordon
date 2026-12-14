@@ -1,0 +1,23 @@
+extend type Query {
+  """
+  The global chat: the one task whose thread is the owner's conversation
+  with the global Session. The board, the inbox, the project list and the
+  search leave it out; on it, sendMessage takes ASK alone, and every other
+  command is refused.
+  """
+  globalChat: GlobalChat!
+}
+
+"The global chat task."
+type GlobalChat {
+  "Its Gordon id: the task query reads its thread."
+  id: ID!
+}
+
+"What a task is."
+enum TaskKind {
+  "A task of a project."
+  TASK
+  "The global chat task."
+  GLOBAL_CHAT
+}

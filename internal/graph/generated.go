@@ -237,6 +237,10 @@ type ComplexityRoot struct {
 		Used      func(childComplexity int) int
 	}
 
+	GlobalChat struct {
+		ID func(childComplexity int) int
+	}
+
 	GraphEdge struct {
 		BlockedBy func(childComplexity int) int
 		Task      func(childComplexity int) int
@@ -446,6 +450,7 @@ type ComplexityRoot struct {
 		CommandOutcome     func(childComplexity int, id ID, key string) int
 		CreateTaskOutcome  func(childComplexity int, project string, key string) int
 		GithubRateLimits   func(childComplexity int) int
+		GlobalChat         func(childComplexity int) int
 		Inbox              func(childComplexity int) int
 		NewProjectOptions  func(childComplexity int) int
 		NewTaskOptions     func(childComplexity int) int
@@ -611,6 +616,7 @@ type ComplexityRoot struct {
 		Effort                func(childComplexity int) int
 		FixSuggestions        func(childComplexity int) int
 		ID                    func(childComplexity int) int
+		Kind                  func(childComplexity int) int
 		LabelChoices          func(childComplexity int) int
 		Local                 func(childComplexity int) int
 		ManualSteps           func(childComplexity int) int
@@ -675,6 +681,7 @@ type ComplexityRoot struct {
 		Effort                func(childComplexity int) int
 		FixSuggestions        func(childComplexity int) int
 		ID                    func(childComplexity int) int
+		Kind                  func(childComplexity int) int
 		Local                 func(childComplexity int) int
 		ManualSteps           func(childComplexity int) int
 		Mode                  func(childComplexity int) int
@@ -791,6 +798,7 @@ type QueryResolver interface {
 	CancelBuildOutcome(ctx context.Context, key string) (*CommandOutcome, error)
 	Notifications(ctx context.Context) (*Notifications, error)
 	Pods(ctx context.Context) (*Pods, error)
+	GlobalChat(ctx context.Context) (*GlobalChat, error)
 }
 type SubscriptionResolver interface {
 	Builds(ctx context.Context) (<-chan *Builds, error)
@@ -1574,6 +1582,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.GitHubRateLimit.Used(childComplexity), true
+
+	case "GlobalChat.id":
+		if e.ComplexityRoot.GlobalChat.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalChat.ID(childComplexity), true
 
 	case "GraphEdge.blockedBy":
 		if e.ComplexityRoot.GraphEdge.BlockedBy == nil {
@@ -2651,6 +2666,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.GithubRateLimits(childComplexity), true
+	case "Query.globalChat":
+		if e.ComplexityRoot.Query.GlobalChat == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.GlobalChat(childComplexity), true
 	case "Query.inbox":
 		if e.ComplexityRoot.Query.Inbox == nil {
 			break
@@ -3422,6 +3443,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.ID(childComplexity), true
+	case "Task.kind":
+		if e.ComplexityRoot.Task.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.Kind(childComplexity), true
 	case "Task.labelChoices":
 		if e.ComplexityRoot.Task.LabelChoices == nil {
 			break
@@ -3726,6 +3753,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TaskSummary.ID(childComplexity), true
+	case "TaskSummary.kind":
+		if e.ComplexityRoot.TaskSummary.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskSummary.Kind(childComplexity), true
 	case "TaskSummary.local":
 		if e.ComplexityRoot.TaskSummary.Local == nil {
 			break
@@ -4034,7 +4067,7 @@ func newExecutionContext(
 	}
 }
 
-//go:embed "schema.graphqls" "tokens.graphqls" "projects.graphqls" "builds.graphqls" "snooze.graphqls" "notifications.graphqls" "resources.graphqls" "priority.graphqls" "pods.graphqls"
+//go:embed "schema.graphqls" "tokens.graphqls" "projects.graphqls" "builds.graphqls" "snooze.graphqls" "notifications.graphqls" "resources.graphqls" "priority.graphqls" "pods.graphqls" "globalchat.graphqls"
 var sourcesFS embed.FS
 
 func sourceData(filename string) string {
@@ -4055,6 +4088,7 @@ var sources = []*ast.Source{
 	{Name: "resources.graphqls", Input: sourceData("resources.graphqls"), BuiltIn: false},
 	{Name: "priority.graphqls", Input: sourceData("priority.graphqls"), BuiltIn: false},
 	{Name: "pods.graphqls", Input: sourceData("pods.graphqls"), BuiltIn: false},
+	{Name: "globalchat.graphqls", Input: sourceData("globalchat.graphqls"), BuiltIn: false},
 }
 var parsedSchema = gqlparser.MustLoadSchema(sources...)
 
@@ -4450,6 +4484,14 @@ func (ec *executionContext) childFields_GitHubRateLimit(ctx context.Context, fie
 		return ec.fieldContext_GitHubRateLimit_readAt(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type GitHubRateLimit", field.Name)
+}
+
+func (ec *executionContext) childFields_GlobalChat(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_GlobalChat_id(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type GlobalChat", field.Name)
 }
 
 func (ec *executionContext) childFields_GraphEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -5058,6 +5100,8 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_fixSuggestions(ctx, field)
 	case "origin":
 		return ec.fieldContext_Task_origin(ctx, field)
+	case "kind":
+		return ec.fieldContext_Task_kind(ctx, field)
 	case "autoMerge":
 		return ec.fieldContext_Task_autoMerge(ctx, field)
 	case "archived":
@@ -5204,6 +5248,8 @@ func (ec *executionContext) childFields_TaskSummary(ctx context.Context, field g
 		return ec.fieldContext_TaskSummary_fixSuggestions(ctx, field)
 	case "origin":
 		return ec.fieldContext_TaskSummary_origin(ctx, field)
+	case "kind":
+		return ec.fieldContext_TaskSummary_kind(ctx, field)
 	case "autoMerge":
 		return ec.fieldContext_TaskSummary_autoMerge(ctx, field)
 	case "archived":
@@ -9555,6 +9601,29 @@ func (ec *executionContext) _GitHubRateLimit_readAt(ctx context.Context, field g
 }
 func (ec *executionContext) fieldContext_GitHubRateLimit_readAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("GitHubRateLimit", field, false, false, "Time")
+}
+
+func (ec *executionContext) _GlobalChat_id(ctx context.Context, field graphql.CollectedField, obj *GlobalChat) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalChat_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ID) graphql.Marshaler {
+			return ec.marshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalChat_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GlobalChat", field, false, false, "ID")
 }
 
 func (ec *executionContext) _GraphEdge_task(ctx context.Context, field graphql.CollectedField, obj *GraphEdge) (ret graphql.Marshaler) {
@@ -14420,6 +14489,38 @@ func (ec *executionContext) fieldContext_Query_pods(_ context.Context, field gra
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_globalChat(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_globalChat(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().GlobalChat(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *GlobalChat) graphql.Marshaler {
+			return ec.marshalNGlobalChat2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGlobalChat(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_globalChat(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_GlobalChat(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query___type(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -16904,6 +17005,29 @@ func (ec *executionContext) fieldContext_Task_origin(_ context.Context, field gr
 	return graphql.NewScalarFieldContext("Task", field, false, false, "TaskOrigin")
 }
 
+func (ec *executionContext) _Task_kind(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v TaskKind) graphql.Marshaler {
+			return ec.marshalNTaskKind2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "TaskKind")
+}
+
 func (ec *executionContext) _Task_autoMerge(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -18455,6 +18579,29 @@ func (ec *executionContext) _TaskSummary_origin(ctx context.Context, field graph
 }
 func (ec *executionContext) fieldContext_TaskSummary_origin(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "TaskOrigin")
+}
+
+func (ec *executionContext) _TaskSummary_kind(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskSummary_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v TaskKind) graphql.Marshaler {
+			return ec.marshalNTaskKind2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskSummary_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "TaskKind")
 }
 
 func (ec *executionContext) _TaskSummary_autoMerge(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
@@ -21911,6 +22058,39 @@ func (ec *executionContext) _GitHubRateLimit(ctx context.Context, sel ast.Select
 	return out
 }
 
+var globalChatImplementors = []string{"GlobalChat"}
+
+func (ec *executionContext) _GlobalChat(ctx context.Context, sel ast.SelectionSet, obj *GlobalChat) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, globalChatImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("GlobalChat")
+		case "id":
+			out.Values[i] = ec._GlobalChat_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var graphEdgeImplementors = []string{"GraphEdge"}
 
 func (ec *executionContext) _GraphEdge(ctx context.Context, sel ast.SelectionSet, obj *GraphEdge) graphql.Marshaler {
@@ -23408,6 +23588,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_pods(ctx, field)
 				})
+		case "globalChat":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_globalChat(ctx, field)
+				})
 		case "__type":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Query___type(ctx, field)
@@ -24329,6 +24515,11 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "kind":
+			out.Values[i] = ec._Task_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "autoMerge":
 			out.Values[i] = ec._Task_autoMerge(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -24770,6 +24961,11 @@ func (ec *executionContext) _TaskSummary(ctx context.Context, sel ast.SelectionS
 		case "origin":
 			out.Values[i] = ec._TaskSummary_origin(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "kind":
+			out.Values[i] = ec._TaskSummary_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		case "autoMerge":
@@ -25797,6 +25993,14 @@ func (ec *executionContext) marshalNGitHubRateLimit2ᚕgithubᚗcomᚋsperanoᚋ
 	return ret
 }
 
+func (ec *executionContext) marshalNGlobalChat2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGlobalChat(ctx context.Context, sel ast.SelectionSet, v *GlobalChat) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "GlobalChat!")
+		return graphql.Null
+	}
+	return ec._GlobalChat(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNGraphEdge2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGraphEdge(ctx context.Context, sel ast.SelectionSet, v GraphEdge) graphql.Marshaler {
 	return ec._GraphEdge(ctx, sel, &v)
 }
@@ -26490,6 +26694,16 @@ func (ec *executionContext) marshalNTaskCost2ᚖgithubᚗcomᚋsperanoᚋgordon�
 		return graphql.Null
 	}
 	return ec._TaskCost(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNTaskKind2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskKind(ctx context.Context, v any) (TaskKind, error) {
+	var res TaskKind
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNTaskKind2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskKind(ctx context.Context, sel ast.SelectionSet, v TaskKind) graphql.Marshaler {
+	return v
 }
 
 func (ec *executionContext) marshalNTaskMessage2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskMessage(ctx context.Context, sel ast.SelectionSet, v TaskMessage) graphql.Marshaler {

@@ -40,6 +40,10 @@ func world() *fakeVikunja {
 // TestDryRunWritesNothing: a dry run reports what a write would import,
 // the unrouted project's tasks counted but not imported, and writes no
 // row.
+// importedOnly leaves out of a count of a table's rows those a migration
+// wrote: the global chat task, by table.
+var importedOnly = map[string]string{"tasks": " WHERE origin IS DISTINCT FROM 'global-chat'"}
+
 func TestDryRunWritesNothing(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	rep := run(t, testImporter(t, s, world()), Options{})
@@ -59,7 +63,7 @@ func TestDryRunWritesNothing(t *testing.T) {
 		t.Fatal("a dry run on an empty Gordon reports no difference")
 	}
 	for _, table := range []string{"tasks", "transcript_entries", "task_attachments", "vikunja_imports"} {
-		if n := count(t, dbURL, "SELECT count(*) FROM "+table); n != 0 {
+		if n := count(t, dbURL, "SELECT count(*) FROM "+table+importedOnly[table]); n != 0 {
 			t.Fatalf("dry run wrote %d rows to %s", n, table)
 		}
 	}
@@ -129,7 +133,7 @@ func TestInterruptedRunResumes(t *testing.T) {
 	if _, err := im.Run(c, Options{Write: true}); err == nil {
 		t.Fatal("an interrupted run reported no error")
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks`); n != 1 {
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks`+importedOnly["tasks"]); n != 1 {
 		t.Fatalf("%d tasks after the interruption, want the first one only", n)
 	}
 	if rep := run(t, im, Options{}); rep.Differences() == 0 {
