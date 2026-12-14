@@ -74,12 +74,18 @@ func (s *Store) ImageBuild(_ context.Context, id string) (store.ImageBuild, erro
 			return b, nil
 		}
 	}
+	var merging []store.ImageBuild
 	for _, b := range s.Builds {
 		if slices.Contains(b.MergedIDs, id) {
-			return b, nil
+			merging = append(merging, b)
 		}
 	}
-	return store.ImageBuild{}, fmt.Errorf("%w: %s", store.ErrBuildNotFound, id)
+	if len(merging) == 0 {
+		return store.ImageBuild{}, fmt.Errorf("%w: %s", store.ErrBuildNotFound, id)
+	}
+	return slices.MinFunc(merging, func(a, b store.ImageBuild) int {
+		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), strings.Compare(a.ID, b.ID))
+	}), nil
 }
 
 // BuildsOfCommits implements graph.Store: the Builds of one of shas, or

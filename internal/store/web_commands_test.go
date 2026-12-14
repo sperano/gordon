@@ -3,6 +3,7 @@ package store_test
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"reflect"
 	"testing"
 
@@ -241,7 +242,7 @@ func forgedWebRows(t *testing.T) map[string]store.Delivery {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return map[string]store.Delivery{
+	rows := map[string]store.Delivery{
 		"vikunja comment": delivery("forged-webhook"),
 		"github source":   with(func(d *store.Delivery) { d.Source = event.SourceGitHub }),
 		"unmarked start":  with(func(d *store.Delivery) { d.Headers = map[string]string{"X-Test": "1"} }),
@@ -263,6 +264,35 @@ func forgedWebRows(t *testing.T) map[string]store.Delivery {
 		"synthetic start": with(func(d *store.Delivery) { d.Headers[store.SyntheticHeader] = store.SyntheticStart }),
 		"agent command":   with(func(d *store.Delivery) { d.Headers[event.AgentCommandHeader] = "1" }),
 		"other kind":      with(func(d *store.Delivery) { d.Kind = event.VikunjaTaskCommentCreated }),
+	}
+	maps.Copy(rows, forgedGlobalRows(t, start))
+	return rows
+}
+
+// forgedGlobalRows are global inbox rows (a chat's or a cancel-build's
+// kind) the web role's insert policy refuses, start being a stored task
+// command.
+func forgedGlobalRows(t *testing.T, start store.Delivery) map[string]store.Delivery {
+	t.Helper()
+	cancel, err := store.WebCommand(event.Command{Key: event.WebKeyPrefix + "k", Name: event.CommandCancelBuild,
+		Build: "b-1"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := func(d store.Delivery, f func(*store.Delivery)) store.Delivery {
+		d.Headers = maps.Clone(d.Headers)
+		f(&d)
+		return d
+	}
+	return map[string]store.Delivery{
+		"unprefixed cancel-build": edit(cancel, func(d *store.Delivery) { d.DeliveryKey = "command/global/k" }),
+		"cancel-build as task": edit(cancel, func(d *store.Delivery) {
+			d.Kind, d.DeliveryKey = event.CommandTask, "command/task/101/"+event.WebKeyPrefix+"k"
+		}),
+		"task command as global": edit(start, func(d *store.Delivery) {
+			d.Kind, d.DeliveryKey = event.CommandGlobal, "command/global/"+event.WebKeyPrefix+"k"
+		}),
+		"agent cancel-build": edit(cancel, func(d *store.Delivery) { d.Headers[event.AgentCommandHeader] = "1" }),
 	}
 }
 

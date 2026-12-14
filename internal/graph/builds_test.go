@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -157,9 +158,28 @@ func TestBuildByID(t *testing.T) {
 	for _, c := range []graph.Caller{browser, native} {
 		r := buildsResolver(fullBuilds(), nil)
 		wantData(t, runCaller(t, r, c, `{ build(id: "b-1") { `+buildFields+` } }`), `{"build":`+fullRunning+`}`)
-		wantData(t, runCaller(t, r, c, `{ merged: build(id: "b-0") { id state } none: build(id: "b-9") { id } }`),
-			`{"merged":{"id":"b-0","state":"succeeded"},"none":null}`)
+		wantData(t, runCaller(t, r, c, `{ own: build(id: "b-0") { id state } none: build(id: "b-9") { id } }`),
+			`{"own":{"id":"b-0","state":"succeeded"},"none":null}`)
 	}
+	s := fullBuilds()
+	s.Builds = slices.DeleteFunc(s.Builds, func(b store.ImageBuild) bool { return b.ID == "b-0" })
+	wantData(t, runResolver(t, buildsResolver(s, nil), `{ merged: build(id: "b-0") { id state } }`),
+		`{"merged":{"id":"b-1","state":"running"}}`)
+}
+
+// TestBuildByAbsorbedIDIsTheOldestMerging: of two builds that merged a
+// request id, build(id) answers the one created first, whatever their
+// stored order.
+func TestBuildByAbsorbedIDIsTheOldestMerging(t *testing.T) {
+	older := store.ImageBuild{ID: "b-2", Image: "app", Environment: "lab", State: store.BuildSucceeded,
+		CreatedAt: buildAt, MergedIDs: []string{"b-0"}}
+	newer := older
+	newer.ID, newer.State, newer.CreatedAt = "b-1", store.BuildRunning, buildAt.Add(time.Second)
+	tied := older
+	tied.ID = "b-3"
+	s := &graphtest.Store{Builds: []store.ImageBuild{newer, tied, older}}
+	wantData(t, runResolver(t, buildsResolver(s, nil), `{ build(id: "b-0") { id state } }`),
+		`{"build":{"id":"b-2","state":"succeeded"}}`)
 }
 
 func TestBuildRefusals(t *testing.T) {
@@ -221,15 +241,20 @@ func pendingIDs(t *testing.T, b *graph.Builds) []string {
 
 // TestBuildsSubscriptionAnswersEachChange: the builds now, then at each
 // tick only when they changed, until the client leaves; a failed read
-// in between is skipped. A tick is taken only once the previous one's
-// read is over, so each send below waits for the one before.
+// in between is skipped. The clock moves on each read, so an unchanged
+// answer differs only in when it was read. A tick is taken only once the
+// previous one's read is over, so each send below waits for the one
+// before.
 func TestBuildsSubscriptionAnswersEachChange(t *testing.T) {
 	s := &graphtest.Store{Builds: []store.ImageBuild{{ID: "b-1", Image: "app", Environment: "lab",
 		State: store.BuildQueued, CreatedAt: buildAt}}}
 	ticks, stopped := make(chan time.Time), make(chan struct{})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	out, err := tickedResolver(s, ticks, stopped).WatchBuilds(ctx)
+	r := tickedResolver(s, ticks, stopped)
+	var reads atomic.Int64
+	r.Now = func() time.Time { return snapAt.Add(time.Duration(reads.Add(1)) * time.Second) }
+	out, err := r.WatchBuilds(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
