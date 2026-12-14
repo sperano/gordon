@@ -1,6 +1,6 @@
 // A Storage for the tests: a Map behind the Storage interface.
 
-/** A Storage over a Map; throwing makes every read and write throw. */
+/** A Storage over a Map; throwing makes getItem and setItem throw. */
 export function memoryStore(entries: Record<string, string> = {}, throwing = false): Storage {
 	const m = new Map(Object.entries(entries));
 	const guard = () => {
