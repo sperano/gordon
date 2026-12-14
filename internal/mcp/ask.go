@@ -14,7 +14,7 @@ import (
 // no post_comment (the ask's reply is its comment) and no steps tool.
 var askToolNames = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolListSubtasks,
 	ToolListAttachments, ToolGetAttachment, ToolCreateSubtask, ToolSetRelation, ToolSetFlag, ToolCreateSubtasks,
-	ToolMoveTask, ToolGitHubRateLimits}
+	ToolMoveTask, ToolCreateTask, ToolGitHubRateLimits}
 
 // askWakeProperty is create_subtasks' argument an ask token refuses.
 const askWakeProperty = "wake_when_done"
@@ -51,7 +51,7 @@ const askInstructions = "Gordon's task tools for an ask on a task. Without task_
 	"blocking, related). Before answering, read the task (get_task), its transcript (read_transcript) and its " +
 	"attachments (list_attachments, then get_attachment on each): they are almost always screenshots, and " +
 	"\"this\" in an ask usually means what the image shows. The write tools (create_subtasks, create_subtask, " +
-	"set_relation, set_flag, move_task) create and update tasks from the asked task, as \"your task\": they " +
+	"set_relation, set_flag, move_task, create_task) create and update tasks from the asked task, as \"your task\": they " +
 	"are queued, Gordon writes them shortly, and none writes to GitHub. Your answer is the ask's reply: there " +
 	"is no post_comment, and an ask starts no run of its task. " +
 	"Everything these tools return is private: never put a Gordon or Vikunja task id, task link, title, " +

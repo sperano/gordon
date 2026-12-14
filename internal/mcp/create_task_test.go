@@ -1,0 +1,131 @@
+package mcp
+
+import (
+	"encoding/json"
+	"io"
+	"log/slog"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/store"
+)
+
+// withCreateTask is withCommands with projects gordon and vigie
+// configured and, with subs, a subtask reader whose latest run derives
+// request ids.
+func withCreateTask(t *testing.T, subs bool) (*fixture, *fakeCommands) {
+	t.Helper()
+	f, cmds := withCommands(t)
+	reads := Reads{Store: f.store, Commands: cmds,
+		Projects: func(name string) bool { return name == "gordon" || name == "vigie" }}
+	if subs {
+		reads.Subtasks = &fakeSubtasks{run: "vik-2080-gordon-impl-opus-retry2"}
+	}
+	next := f.server.newRequestID
+	f.server = New(keyring(t), reads, "abc123",
+		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	f.server.newRequestID = next
+	return f, cmds
+}
+
+func createdTask(t *testing.T, r toolResult) CreatedTask {
+	t.Helper()
+	var c CreatedTask
+	if r.IsError || json.Unmarshal(r.StructuredContent, &c) != nil {
+		t.Fatalf("result %+v", r)
+	}
+	return c
+}
+
+// TestCreateTaskQueuesARelatedTask: create_task queues a create-task in
+// the own task's project by default, related to the own task, its plan
+// mode read as discuss, with no origin, under a fresh request id.
+func TestCreateTaskQueuesARelatedTask(t *testing.T) {
+	f, cmds := withCreateTask(t, false)
+	got := createdTask(t, f.call(ToolCreateTask, `{"title":"Flaky test","description":"Seen in CI.","mode":"plan",`+
+		`"agent":"codex","effort":"high"}`))
+	if got != (CreatedTask{Project: "gordon", RequestID: "r1", Note: createTaskNote}) {
+		t.Errorf("answer %+v", got)
+	}
+	want := []event.Command{{Key: "mcp-create_task-r1", Name: event.CommandCreateTask, Project: "gordon",
+		NewTask: &event.CommandNewTask{Title: "Flaky test", Description: "Seen in CI.", Mode: event.NewTaskDiscuss,
+			Agent: "codex", Effort: "high",
+			Relations: []event.CommandRelation{{Kind: event.RelationRelated, Other: ownTask}}}}}
+	if !reflect.DeepEqual(cmds.accepted, want) {
+		t.Fatalf("accepted %+v, want %+v", cmds.accepted, want)
+	}
+	if !reflect.DeepEqual(f.observed, []string{"create_task/ok"}) {
+		t.Errorf("observed %v", f.observed)
+	}
+}
+
+// TestCreateTaskInAnotherProject: project names any configured project;
+// a repeated request_id answers the first request's duplicate.
+func TestCreateTaskInAnotherProject(t *testing.T) {
+	f, cmds := withCreateTask(t, false)
+	args := `{"project":"vigie","title":"Probe","mode":"do","request_id":"mine"}`
+	if got := createdTask(t, f.call(ToolCreateTask, args)); got.Project != "vigie" || got.RequestID != "mine" || got.Duplicate {
+		t.Fatalf("answer %+v", got)
+	}
+	if got := createdTask(t, f.call(ToolCreateTask, args)); !got.Duplicate || got.RequestID != "mine" {
+		t.Fatalf("repeat %+v, want a duplicate", got)
+	}
+	if len(cmds.accepted) != 1 || cmds.accepted[0].Project != "vigie" || cmds.accepted[0].NewTask.Mode != event.NewTaskDo ||
+		cmds.accepted[0].Key != "mcp-create_task-mine" {
+		t.Fatalf("accepted %+v", cmds.accepted)
+	}
+}
+
+// TestCreateTaskDerivesItsRequestID: without request_id the id is
+// derived from the logical run (retry suffix stripped) and the call, so
+// a retried identical call is stored once and a different one is new.
+func TestCreateTaskDerivesItsRequestID(t *testing.T) {
+	f, cmds := withCreateTask(t, true)
+	args := `{"title":"Probe","mode":"do"}`
+	first := createdTask(t, f.call(ToolCreateTask, args))
+	again := createdTask(t, f.call(ToolCreateTask, args))
+	other := createdTask(t, f.call(ToolCreateTask, `{"title":"Other","mode":"do"}`))
+	wantID := derivedRequestID("vik-2080-gordon-impl-opus", event.Command{Name: event.CommandCreateTask,
+		Project: "gordon", NewTask: &event.CommandNewTask{Title: "Probe", Mode: event.NewTaskDo,
+			Relations: []event.CommandRelation{{Kind: event.RelationRelated, Other: ownTask}}}})
+	if first.RequestID != wantID || first.Duplicate || !again.Duplicate || again.RequestID != wantID ||
+		other.RequestID == wantID || other.Duplicate {
+		t.Fatalf("first %+v, again %+v, other %+v; want %q twice then a new id", first, again, other, wantID)
+	}
+	if len(cmds.accepted) != 2 {
+		t.Fatalf("accepted %+v, want two commands", cmds.accepted)
+	}
+}
+
+// TestCreateTaskRefusals: an unconfigured project, a missing or ask
+// mode, a write without an inbox and a full limit are refused, and
+// nothing is queued.
+func TestCreateTaskRefusals(t *testing.T) {
+	f, cmds := withCreateTask(t, false)
+	if msg := f.callError(ToolCreateTask, `{"project":"nowhere","title":"T","mode":"do"}`); msg != `project "nowhere" is not configured in Gordon` {
+		t.Errorf("unconfigured project: %q", msg)
+	}
+	for _, args := range []string{`{"title":"T"}`, `{"title":"T","mode":"ask"}`} {
+		a := f.rpc("tools/call", `{"name":"create_task","arguments":`+args+`}`)
+		if a.Error == nil || a.Error.Code != codeInvalidParams || a.Error.Message != "mode must be one of [plan do discuss]" {
+			t.Errorf("%s: %+v, want invalid params", args, a.Error)
+		}
+	}
+	if a := f.rpc("tools/call", `{"name":"create_task","arguments":{"mode":"do"}}`); a.Error == nil ||
+		a.Error.Code != codeInvalidParams || !strings.Contains(a.Error.Message, "title") {
+		t.Errorf("no title: %+v, want invalid params naming the title", a.Error)
+	}
+	cmds.err = store.ErrAgentCommandLimit
+	if msg := f.callError(ToolCreateTask, `{"title":"T","mode":"do"}`); msg != "agents reached their limit of 20 created tasks per 1h0m0s, retry later" {
+		t.Errorf("limit: %q", msg)
+	}
+	if len(cmds.accepted) != 0 {
+		t.Fatalf("accepted %+v, want none", cmds.accepted)
+	}
+	if msg := newFixture(t).callError(ToolCreateTask, `{"title":"T","mode":"do"}`); msg != "write tools unavailable here" {
+		t.Errorf("without an inbox: %q", msg)
+	}
+}

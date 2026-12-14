@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -41,7 +42,7 @@ func AgentCommand(c event.Command) (Delivery, error) {
 		Kind: c.Kind(), Headers: map[string]string{event.AgentCommandHeader: agentCommandHeaderValue},
 		Body: raw}
 	// What the router would refuse on an agent's row (a create-task
-	// without an origin) is never stored.
+	// that sends or branches) is never stored.
 	if _, err := event.Parse(event.Delivery{Source: d.Source, Headers: d.Headers, Body: d.Body}); err != nil {
 		return Delivery{}, err
 	}
@@ -57,10 +58,12 @@ const MaxAgentCommandsPerTask = 60
 // in, by the rows' received_at.
 const AgentCommandWindow = time.Hour
 
-// MaxAgentProjectCommands bounds the agent commands on projects (the
-// cluster triage identity's filed tasks), all projects together, within
-// AgentCommandWindow: a triage run steered by injected log text cannot
-// flood the board.
+// MaxAgentProjectCommands bounds the agent commands on projects of one
+// MCP tool (the cluster triage identity's filed tasks; every task
+// agent's standalone tasks), all projects together, within
+// AgentCommandWindow: a triage run steered by injected log text, or an
+// agent in a loop, cannot flood the board, nor use up the other tool's
+// room.
 const MaxAgentProjectCommands = 20
 
 // ErrAgentCommandLimit refuses an agent command past its limit:
@@ -118,19 +121,35 @@ func (s *Store) acceptAgentCommand(ctx context.Context, c event.Command, limit i
 // the limit count and the insert of one limit's agent commands.
 const agentCommandLockPrefix = "gordon-agent-commands:"
 
-// agentProjectScope is the lock scope of the agent commands on projects,
-// counted together: no task id is ever "project".
-const agentProjectScope = "project"
+// agentProjectScope prefixes the lock scope of the agent commands on
+// projects of one tool, counted together: no task id starts "project".
+const agentProjectScope = "project:"
 
 // agentCommandScope is c's limit: its lock scope (its task id, or
-// agentProjectScope) and the LIKE pattern of the delivery keys it counts
-// (a task id, the prefixes and the % hold no other LIKE wildcard).
+// agentProjectScope and the tool of its key) and the LIKE pattern of the
+// delivery keys it counts (a task id and the prefixes hold no LIKE
+// wildcard; a tool name's underscores are escaped).
 func agentCommandScope(c event.Command) (scope, pattern string) {
 	if c.Kind() == event.CommandProject {
-		return agentProjectScope, event.ProjectCommandKey("%", event.AgentKeyPrefix) + "%"
+		tool := agentKeyTool(c.Key)
+		return agentProjectScope + tool,
+			event.ProjectCommandKey("%", escapeLike(event.AgentKeyPrefix+tool+"-")) + "%"
 	}
 	return strconv.FormatInt(c.Task, 10), event.Command{Task: c.Task, Key: event.AgentKeyPrefix}.DeliveryKey() + "%"
 }
+
+// agentKeyTool is the MCP tool of an agent command's key,
+// <event.AgentKeyPrefix><tool>-<request id>: a tool name holds no dash.
+func agentKeyTool(key string) string {
+	tool, _, _ := strings.Cut(strings.TrimPrefix(key, event.AgentKeyPrefix), "-")
+	return tool
+}
+
+// likeEscaper escapes LIKE's wildcards and its escape character.
+var likeEscaper = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
+
+// escapeLike is s matched literally by a LIKE pattern.
+func escapeLike(s string) string { return likeEscaper.Replace(s) }
 
 // agentCommandLock takes scope's agent command lock for tx, so
 // concurrent calls of one scope count each other's rows and cannot

@@ -19,9 +19,10 @@ func triageTask(project, key string) event.Command {
 		NewTask: &event.CommandNewTask{Title: "CrashLoop", Origin: event.OriginClusterTriage}}
 }
 
-// TestAgentProjectCommandDelivery: an agent's create-task is a project
-// command delivery the router parses back; one without an origin, or a
-// task command no agent sends, is refused before it is stored.
+// TestAgentProjectCommandDelivery: an agent's create-task, with or
+// without an origin, is a project command delivery the router parses
+// back; one that sends its task, or a task command no agent sends, is
+// refused before it is stored.
 func TestAgentProjectCommandDelivery(t *testing.T) {
 	c := triageTask("sillage", "mcp-file_triage_task-r1")
 	d, err := store.AgentCommand(c)
@@ -37,10 +38,15 @@ func TestAgentProjectCommandDelivery(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(ev.Command, &c) {
 		t.Fatalf("parsed %+v, %v; want the command back", ev.Command, err)
 	}
-	plain := triageTask("sillage", "mcp-file_triage_task-r2")
+	plain := triageTask("sillage", "mcp-create_task-r2")
 	plain.NewTask.Origin = ""
-	if _, err := store.AgentCommand(plain); !errors.Is(err, event.ErrMalformed) {
-		t.Errorf("create-task without an origin: %v, want ErrMalformed", err)
+	if d, err := store.AgentCommand(plain); err != nil || d.DeliveryKey != "command/project/sillage/mcp-create_task-r2" {
+		t.Errorf("create-task without an origin: %+v, %v; want it stored", d, err)
+	}
+	sent := triageTask("sillage", "mcp-create_task-r3")
+	sent.NewTask.Send = true
+	if _, err := store.AgentCommand(sent); !errors.Is(err, event.ErrMalformed) {
+		t.Errorf("create-task that sends: %v, want ErrMalformed", err)
 	}
 	if _, err := store.AgentCommand(event.Command{Key: "mcp-k", Task: 5, Name: event.CommandClose}); !errors.Is(err, event.ErrMalformed) {
 		t.Errorf("close: %v, want ErrMalformed", err)
@@ -156,5 +162,33 @@ func TestAgentProjectCommandDefaultLimit(t *testing.T) {
 	_, dup, err := owner.AcceptAgentCommand(ctx, triageTask("sillage", "mcp-file_triage_task-over"))
 	if !errors.Is(err, store.ErrAgentCommandLimit) || dup {
 		t.Fatalf("command %d = %t, %v; want ErrAgentCommandLimit", projectLimit+1, dup, err)
+	}
+}
+
+// TestAgentProjectCommandLimitPerTool: each MCP tool's project commands
+// count against their own limit: the triage's filed tasks leave the task
+// agents' create_task room whole, and a key whose tool differs only
+// where the tool name has an underscore (a LIKE wildcard) is not counted
+// with it.
+func TestAgentProjectCommandLimitPerTool(t *testing.T) {
+	owner, _ := storetest.Open(t)
+	for _, c := range []event.Command{triageTask("gordon", "mcp-file_triage_task-a"),
+		triageTask("gordon", "mcp-file_triage_task-b"), triageTask("gordon", "mcp-createXtask-a"),
+		triageTask("gordon", "mcp-createXtask-b")} {
+		if _, dup, err := owner.AcceptAgentCommandWithin(ctx, c, agentLimit); err != nil || dup {
+			t.Fatalf("%s = %t, %v; want stored", c.DeliveryKey(), dup, err)
+		}
+	}
+	for _, key := range []string{"mcp-create_task-a", "mcp-create_task-b"} {
+		c := triageTask("sillage", key)
+		c.NewTask.Origin = ""
+		if _, dup, err := owner.AcceptAgentCommandWithin(ctx, c, agentLimit); err != nil || dup {
+			t.Fatalf("%s = %t, %v; want stored within create_task's own limit", c.DeliveryKey(), dup, err)
+		}
+	}
+	over := triageTask("sillage", "mcp-create_task-c")
+	over.NewTask.Origin = ""
+	if _, _, err := owner.AcceptAgentCommandWithin(ctx, over, agentLimit); !errors.Is(err, store.ErrAgentCommandLimit) {
+		t.Fatalf("create_task past its limit = %v, want ErrAgentCommandLimit", err)
 	}
 }
