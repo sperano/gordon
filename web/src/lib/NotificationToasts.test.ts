@@ -150,6 +150,28 @@ describe("NotificationToasts", () => {
     expect(dismiss.mock.calls).toEqual([["1"], ["2"]]);
   });
 
+  it("lets go of the focus hold when the focused toast leaves without a focusout", async () => {
+    const { dismiss, view } = setup();
+    const button = screen.getByRole("button", { name: "Dismiss Docs" });
+    button.focus();
+    await advance(VISIBLE * 2);
+    expect(dismiss).not.toHaveBeenCalled();
+    await view.rerender({ toasts: [FIRST] });
+    expect(document.activeElement).toBe(document.body);
+    await advance(VISIBLE - 1);
+    expect(dismiss).not.toHaveBeenCalled();
+    await advance(1);
+    expect(dismiss.mock.calls).toEqual([["1"]]);
+  });
+
+  it("keeps the focus hold when another toast leaves", async () => {
+    const { dismiss, view } = setup();
+    screen.getByRole("link", { name: "Fix it" }).focus();
+    await view.rerender({ toasts: [FIRST] });
+    await advance(VISIBLE * 2);
+    expect(dismiss).not.toHaveBeenCalled();
+  });
+
   it("dismisses nothing once removed from the page", async () => {
     const { dismiss, view } = setup();
     view.unmount();

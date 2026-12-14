@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { taskHref } from './inbox';
 	import { kindLabel, type Notification } from './notifications';
 	import { TOAST_MS } from './toasts';
@@ -19,6 +19,7 @@
 	let focused = $state(false);
 	const held = $derived(pointed || focused);
 	const timers = new Map<string, ReturnType<typeof setTimeout>>();
+	let stack: HTMLElement | undefined = $state();
 
 	function clear(id: string) {
 		clearTimeout(timers.get(id));
@@ -49,6 +50,17 @@
 		}
 	});
 
+	// Removing the focused toast need not fire focusout (browsers differ),
+	// so once the list changes the hold is checked against the page.
+	$effect(() => {
+		void toasts;
+		untrack(() => {
+			if (focused && !stack?.contains(document.activeElement)) {
+				focused = false;
+			}
+		});
+	});
+
 	onDestroy(() => [...timers.keys()].forEach(clear));
 
 	function release(e: FocusEvent) {
@@ -60,6 +72,7 @@
 </script>
 
 <section
+	bind:this={stack}
 	class="toasts"
 	aria-label="New notifications"
 	aria-live="polite"
