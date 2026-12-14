@@ -88,6 +88,8 @@
 	} from './placeruns';
 	import { isGlobalChat, type Entry, type RunEventPage, type Thread, type ThreadSide } from './thread';
 	import { ThreadState, type Defer } from './threadstate.svelte';
+	import { loadHidePRNotices, saveHidePRNotices, shownItems } from './threadprefs';
+	import { localStore } from './theme';
 
 	interface Props {
 		id: string;
@@ -139,6 +141,8 @@
 		globalChat?: GlobalChatApi;
 		/** How often that header reads the Session again while it switches templates. */
 		switchPollMs?: number;
+		/** Where the owner's choice to hide the pull request notices is kept (localStorage). */
+		store?: Storage;
 	}
 
 	let {
@@ -166,8 +170,16 @@
 		clockMs = CLOCK_MS,
 		onproject,
 		globalChat,
-		switchPollMs = SWITCH_POLL_MS
+		switchPollMs = SWITCH_POLL_MS,
+		store = localStore()
 	}: Props = $props();
+
+	// svelte-ignore state_referenced_locally
+	let hidePRNotices = $state(loadHidePRNotices(store));
+	function setHidePRNotices(hide: boolean) {
+		hidePRNotices = hide;
+		saveHidePRNotices(store, hide);
+	}
 
 	/** The outbox slot of the reply box's messages; a command's is its name. */
 	const MESSAGE_SLOT = 'message';
@@ -631,8 +643,16 @@
 			{#if page.truncated}
 				<p class="notice" role="note">The transcript is longer than this page reads: its oldest entries are shown.</p>
 			{/if}
+			<label class="filter">
+				<input
+					type="checkbox"
+					checked={!hidePRNotices}
+					onchange={(e) => setHidePRNotices(!e.currentTarget.checked)}
+				/>
+				Show pull request notices
+			</label>
 			<ol class="entries" aria-label="Thread">
-				{#each items as item (itemKey(item))}
+				{#each shownItems(items, hidePRNotices) as item (itemKey(item))}
 					<li>
 						{#if item.kind === 'entry'}
 							<ThreadEntry
@@ -760,6 +780,13 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-4);
+	}
+	.filter {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		align-self: flex-end;
+		color: var(--color-muted);
 	}
 	.empty,
 	.loading {

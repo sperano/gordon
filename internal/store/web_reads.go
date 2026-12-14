@@ -108,9 +108,11 @@ const openBlockers = `(SELECT count(*) FROM task_relations ob_r JOIN tasks ob_t 
 	WHERE ob_r.task_id = t.id AND ob_r.kind = 'blocked_by' AND ob_t.status NOT IN ('done', 'wont_do'))`
 
 // awaitingApproval is SQL true for an open task t that is an agent's
-// subtask still proposed: it waits for the owner's go.
+// subtask still proposed: it waits for the owner's go. A proposal names
+// its subtask by task key, the Gordon id of a Gordon-only task (which
+// has no Vikunja id).
 const awaitingApproval = `(t.status NOT IN ('done', 'wont_do') AND EXISTS (SELECT 1 FROM agent_subtasks aw_a
-	WHERE aw_a.subtask = t.vikunja_id AND aw_a.state = 'proposed'))`
+	WHERE aw_a.subtask = t.task_key AND aw_a.state = 'proposed'))`
 
 // notActionable is SQL true for a task t the owner cannot act on yet
 // (TaskQuery.Actionable).

@@ -472,6 +472,50 @@ func TestWebTasksSplitApproval(t *testing.T) {
 	}
 }
 
+// TestWebTasksSplitApprovalGordonOnly: a Gordon-only subtask (no Vikunja
+// id, its proposal naming its Gordon id) still proposed is in the approval
+// lane, and leaves it for its status's once approved.
+func TestWebTasksSplitApprovalGordonOnly(t *testing.T) {
+	owner, web, dbURL := webStore(t)
+	sub := newGordon(t, owner, "subtask:101/1")
+	proposeSubtasks(t, dbURL, []proposal{{sub, "proposed"}})
+	query := store.TaskQuery{Statuses: []store.TaskStatus{store.StatusBacklog}, Limit: 10, SplitApproval: true}
+	views, totals, err := web.Tasks(ctx, query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := awaitingGordonIDs(views); !reflect.DeepEqual(got, []int64{sub}) {
+		t.Errorf("awaiting approval = %v, want [%d]", got, sub)
+	}
+	backlog := store.TaskLane{Status: store.StatusBacklog}
+	if want := map[store.TaskLane]int{backlog: 6, store.ApprovalLane: 1}; !reflect.DeepEqual(totals, want) {
+		t.Errorf("split totals = %v, want %v", totals, want)
+	}
+	storetest.Exec(t, dbURL, `UPDATE agent_subtasks SET state = 'approved' WHERE subtask = $1`, sub)
+	views, totals, err = web.Tasks(ctx, query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := awaitingGordonIDs(views); got != nil {
+		t.Errorf("approved: awaiting approval = %v, want none", got)
+	}
+	if want := map[store.TaskLane]int{backlog: 7}; !reflect.DeepEqual(totals, want) {
+		t.Errorf("approved: totals = %v, want %v", totals, want)
+	}
+}
+
+// awaitingGordonIDs are the Gordon ids of the views awaiting approval, in
+// order.
+func awaitingGordonIDs(views []store.TaskView) []int64 {
+	var out []int64
+	for _, v := range views {
+		if v.AwaitingApproval {
+			out = append(out, v.ID)
+		}
+	}
+	return out
+}
+
 // awaitingIDs are the Vikunja ids of the views awaiting approval, in order.
 func awaitingIDs(views []store.TaskView) []int64 {
 	var out []int64
