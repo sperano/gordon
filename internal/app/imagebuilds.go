@@ -110,9 +110,10 @@ func imageBuildScheduler(cfg config.Worker, s *store.Store, k *kelos.Client,
 
 // wireImageBuildIntake makes the router route pushes and signed
 // image-build requests against the catalogue, reading a push's net
-// change through changes, and registers the executor that queues the
-// builds it decides on sched; nothing while image builds are off.
-func wireImageBuildIntake(cfg config.Worker, sched *buildqueue.Scheduler, proc *worker.Processor,
+// change through changes, and a cancel-build's build through builds, and
+// registers the executors that queue the builds it decides on sched and
+// cancel those the owner cancels; nothing while image builds are off.
+func wireImageBuildIntake(cfg config.Worker, sched *buildqueue.Scheduler, builds worker.BuildReader, proc *worker.Processor,
 	changes worker.PushChangeReader, executors map[action.Kind]worker.Executor) {
 	if sched == nil {
 		return
@@ -120,6 +121,8 @@ func wireImageBuildIntake(cfg config.Worker, sched *buildqueue.Scheduler, proc *
 	proc.Router.Builds, proc.State.Builds = cfg.ImageBuilds.Catalog, cfg.ImageBuilds.Catalog
 	proc.State.Changes = changes
 	executors[action.QueueImageBuild] = buildintake.Executor{Queue: sched}
+	executors[action.CancelImageBuild] = buildintake.CancelExecutor{Queue: sched}
+	proc.State.ImageBuilds = builds
 }
 
 // buildObserver follows the build Tasks for sched; nil unless

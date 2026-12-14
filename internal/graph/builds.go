@@ -1,38 +1,45 @@
 package graph
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+	"time"
 
-	"github.com/sperano/gordon/internal/fonderie"
+	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/store"
 )
 
-// Fonderie is the web mode's relay of fonderie (*fonderie.Relay): the
-// builds query, its subscription and cancelBuild.
-type Fonderie interface {
-	State(ctx context.Context) fonderie.State
-	Watch(ctx context.Context) <-chan fonderie.State
-	Cancel(ctx context.Context, id, actor string) (fonderie.CancelResult, error)
-}
-
-// MaxBuildIDBytes bounds a cancelled build's id: fonderie's are at most
-// 30 bytes, a merged branch-head's a few more.
-const MaxBuildIDBytes = 100
+// FinishedPerKey is how many finished builds a queue shows, newest
+// first (buildqueue.FinishedPerKey, which a test keeps equal).
+const FinishedPerKey = 10
 
 // MaxTaskNameBytes bounds a build Task's name: a Kubernetes object name,
-// which fonderie cuts to 63 bytes.
+// 63 bytes.
 const MaxTaskNameBytes = 63
 
+// BuildsPollInterval is how often the builds subscription reads the
+// store again: the worker, another pod, signals no change.
+const BuildsPollInterval = 5 * time.Second
+
 var (
-	// ErrBuildsOff refuses cancelBuild while the deployment configures no
-	// fonderie.
-	ErrBuildsOff = errors.New("fonderie is not configured")
-	// ErrBadBuildID refuses an empty or oversized build id.
-	ErrBadBuildID = errors.New("a build id must be 1 to 100 bytes")
+	// ErrBadBuildID refuses a build id that is no build request id.
+	ErrBadBuildID = fmt.Errorf("a build id must be 1 to %d of a-z 0-9 -, starting and ending with a letter or digit",
+		store.MaxBuildIDLength)
 	// ErrBadTaskName refuses an empty or oversized build Task name.
 	ErrBadTaskName = errors.New("a build task name must be 1 to 63 bytes")
 )
+
+// checkBuildID refuses an id that is no build request id.
+func checkBuildID(id string) error {
+	if !store.ValidBuildID(id) {
+		return ErrBadBuildID
+	}
+	return nil
+}
 
 // buildOutput reads the stored stream of build Task name: nil when the
 // store holds none.
@@ -51,116 +58,155 @@ func (r *Resolver) buildOutput(ctx context.Context, name string) (*RunStream, er
 	return &s, nil
 }
 
-// readBuilds answers the builds query: OFF without a relay.
-func (r *Resolver) readBuilds(ctx context.Context) *Builds {
-	if r.Fonderie == nil {
-		return offBuilds()
+// readBuild answers build(id): nil when no build has (or merged) id.
+func (r *Resolver) readBuild(ctx context.Context, id string) (*Build, error) {
+	if err := checkBuildID(id); err != nil {
+		return nil, err
 	}
-	return buildsOf(r.Fonderie.State(ctx))
+	b, err := r.Store.ImageBuild(ctx, id)
+	if errors.Is(err, store.ErrBuildNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return buildOf(b), nil
 }
 
-func offBuilds() *Builds { return &Builds{Status: BuildsStatusOff} }
-
-// watchBuilds answers the builds subscription: the relay's states until
-// ctx ends; one OFF answer without a relay.
-func (r *Resolver) watchBuilds(ctx context.Context) <-chan *Builds {
-	if r.Fonderie == nil {
-		out := make(chan *Builds, 1)
-		out <- offBuilds()
-		close(out)
-		return out
+// readBuilds answers the builds query: one read of the store.
+func (r *Resolver) readBuilds(ctx context.Context) (*Builds, error) {
+	v, err := r.Store.BuildsView(ctx, FinishedPerKey)
+	if err != nil {
+		return nil, err
 	}
-	states := r.Fonderie.Watch(ctx)
-	out := make(chan *Builds)
+	return &Builds{Snapshot: snapshotOf(v, r.now())}, nil
+}
+
+// watchBuilds answers the builds subscription: the builds now, then
+// again at each tick of r's builds ticker when they changed, until ctx
+// ends. A failed first read fails the subscription; a later one is
+// skipped (the next tick reads again).
+func (r *Resolver) watchBuilds(ctx context.Context) (<-chan *Builds, error) {
+	first, err := r.readBuilds(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ticks, stop := r.buildsTicker()
+	out := make(chan *Builds, 1)
+	out <- first
 	go func() {
+		defer stop()
 		defer close(out)
-		for st := range states {
+		last := first.Snapshot
+		for {
 			select {
-			case out <- buildsOf(st):
+			case <-ctx.Done():
+				return
+			case <-ticks:
+			}
+			b, err := r.readBuilds(ctx)
+			if err != nil || sameSnapshot(last, b.Snapshot) {
+				continue
+			}
+			last = b.Snapshot
+			select {
+			case out <- b:
 			case <-ctx.Done():
 				return
 			}
 		}
 	}()
-	return out
-}
-
-// cancelBuild cancels build id as the caller.
-func (r *Resolver) cancelBuild(ctx context.Context, id string) (*CancelBuildResult, error) {
-	if r.Fonderie == nil {
-		return nil, ErrBuildsOff
-	}
-	if id == "" || len(id) > MaxBuildIDBytes {
-		return nil, ErrBadBuildID
-	}
-	res, err := r.Fonderie.Cancel(ctx, id, CallerOf(ctx).User)
-	if err != nil {
-		return nil, err
-	}
-	out := &CancelBuildResult{Outcome: cancelOutcomes[res.Outcome], Message: optional(res.Message),
-		Problems: nonNil(res.Problems), State: optional(res.State)}
-	if res.Build != nil {
-		out.Build = buildOf(*res.Build)
-	}
 	return out, nil
 }
 
-var cancelOutcomes = map[fonderie.CancelOutcome]CancelBuildOutcome{
-	fonderie.Cancelled:      CancelBuildOutcomeCancelled,
-	fonderie.Invalid:        CancelBuildOutcomeInvalid,
-	fonderie.NotFound:       CancelBuildOutcomeNotFound,
-	fonderie.NotCancellable: CancelBuildOutcomeNotCancellable,
-}
-
-var buildsStatuses = map[fonderie.Status]BuildsStatus{
-	fonderie.Connecting: BuildsStatusConnecting,
-	fonderie.Up:         BuildsStatusUp,
-	fonderie.Down:       BuildsStatusDown,
-}
-
-func buildsOf(st fonderie.State) *Builds {
-	b := &Builds{Status: buildsStatuses[st.Status]}
-	if !st.DownSince.IsZero() {
-		b.DownSince = &st.DownSince
+// buildsTicker is r.BuildsTicker's, else a ticker of BuildsPollInterval.
+func (r *Resolver) buildsTicker() (<-chan time.Time, func()) {
+	if r.BuildsTicker != nil {
+		return r.BuildsTicker()
 	}
-	if st.Snapshot != nil {
-		b.Snapshot = snapshotOf(*st.Snapshot)
-	}
-	return b
+	t := time.NewTicker(BuildsPollInterval)
+	return t.C, t.Stop
 }
 
-func snapshotOf(s fonderie.Snapshot) *BuildSnapshot {
-	out := &BuildSnapshot{GeneratedAt: s.GeneratedAt, Queues: make([]BuildQueue, 0, len(s.Queues))}
-	if s.Builders != nil {
-		out.Builders = make([]Builder, 0, len(s.Builders))
-		for _, b := range s.Builders {
-			out.Builders = append(out.Builders, Builder{Platform: b.Platform, Address: b.Address, State: b.State,
-				Workers: b.Workers, CheckedAt: b.CheckedAt, Since: b.Since, Error: optional(b.Error)})
+// sameSnapshot reports two snapshots equal but for when they were read.
+func sameSnapshot(a, b *BuildSnapshot) bool {
+	x, y := *a, *b
+	x.GeneratedAt, y.GeneratedAt = time.Time{}, time.Time{}
+	return reflect.DeepEqual(x, y)
+}
+
+// cancelBuild stores the owner's cancel-build of build id under the
+// client's key.
+func (r *Resolver) cancelBuild(ctx context.Context, id, key string) (*CancelBuildReceipt, error) {
+	if err := checkKey(key); err != nil {
+		return nil, err
+	}
+	if err := checkBuildID(id); err != nil {
+		return nil, err
+	}
+	dup, err := r.accept(ctx, event.Command{Key: event.WebKeyPrefix + key, Name: event.CommandCancelBuild, Build: id})
+	if err != nil {
+		return nil, err
+	}
+	return &CancelBuildReceipt{Build: id, Duplicate: dup}, nil
+}
+
+// cancelBuildOutcome is what the row of the cancelBuild stored under key
+// says of it: RECORDED once the build is cancelled (the note its action
+// leaves), WAITING before.
+func (r *Resolver) cancelBuildOutcome(ctx context.Context, key string) (*CommandOutcome, error) {
+	if err := checkKey(key); err != nil {
+		return nil, err
+	}
+	c := event.Command{Key: event.WebKeyPrefix + key, Name: event.CommandCancelBuild}
+	return r.storedOutcome(ctx, c.DeliveryKey(), CommandStateWaiting)
+}
+
+// snapshotOf is v as the schema shows it, read at now: one queue per
+// key holding builds, sorted by image then environment.
+func snapshotOf(v store.BuildsView, now time.Time) *BuildSnapshot {
+	out := &BuildSnapshot{GeneratedAt: now.UTC(), Builders: make([]Builder, 0, len(v.Builders))}
+	for _, p := range v.Builders {
+		out.Builders = append(out.Builders, Builder{Platform: p.Platform, Address: p.Address, State: p.State,
+			Workers: p.Workers, CheckedAt: p.CheckedAt, Since: p.Since, Error: optional(p.Error)})
+	}
+	queues := map[[2]string]*BuildQueue{}
+	get := func(b store.ImageBuild) *BuildQueue {
+		k := [2]string{b.Image, b.Environment}
+		q, ok := queues[k]
+		if !ok {
+			q = &BuildQueue{Image: b.Image, Environment: b.Environment, Pending: []Build{}, Finished: []Build{}}
+			queues[k] = q
+		}
+		return q
+	}
+	for _, b := range v.Active {
+		q := get(b)
+		if b.State == store.BuildRunning {
+			q.Running = buildOf(b)
+		} else {
+			q.Pending = append(q.Pending, *buildOf(b))
 		}
 	}
-	for _, q := range s.Queues {
-		bq := BuildQueue{Image: q.Image, Environment: q.Environment, Pending: buildsOfList(q.Pending),
-			Finished: buildsOfList(q.Finished)}
-		if q.Running != nil {
-			bq.Running = buildOf(*q.Running)
-		}
-		out.Queues = append(out.Queues, bq)
+	for _, b := range v.Finished {
+		q := get(b)
+		q.Finished = append(q.Finished, *buildOf(b))
 	}
+	out.Queues = make([]BuildQueue, 0, len(queues))
+	for _, q := range queues {
+		out.Queues = append(out.Queues, *q)
+	}
+	slices.SortFunc(out.Queues, func(a, b BuildQueue) int {
+		return cmp.Or(cmp.Compare(a.Image, b.Image), cmp.Compare(a.Environment, b.Environment))
+	})
 	return out
 }
 
-func buildsOfList(in []fonderie.Build) []Build {
-	out := make([]Build, 0, len(in))
-	for _, b := range in {
-		out = append(out, *buildOf(b))
-	}
-	return out
-}
-
-func buildOf(b fonderie.Build) *Build {
-	out := &Build{ID: b.ID, Image: b.Image, Environment: b.Environment, Kind: b.Kind, Ref: b.Ref,
-		Branch: optional(b.Branch), Sha: optional(b.SHA), State: b.State, Reason: optional(b.Reason),
-		RequestedBy: b.RequestedBy, Source: b.Source, Attempt: b.Attempt, TaskName: optional(b.TaskName),
+// buildOf is a stored build as the schema shows it.
+func buildOf(b store.ImageBuild) *Build {
+	out := &Build{ID: b.ID, Image: b.Image, Environment: b.Environment, Kind: string(b.Kind), Ref: b.Ref,
+		Branch: optional(b.Branch), Sha: optional(b.SHA), State: string(b.State), Reason: optional(b.Reason),
+		RequestedBy: b.RequestedBy, Source: string(b.Source), Attempt: b.Attempt, TaskName: optional(b.TaskName),
 		CreatedAt: b.CreatedAt, NotBefore: b.NotBefore, FirstSeenAt: b.FirstSeenAt, StartedAt: b.StartedAt,
 		FinishedAt: b.FinishedAt, CancelledBy: optional(b.CancelledBy), MergedIds: nonNil(b.MergedIDs)}
 	if len(b.Result) > 0 {

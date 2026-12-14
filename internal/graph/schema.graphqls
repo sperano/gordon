@@ -1,7 +1,7 @@
 # Gordon's client API (nextgen Gordon M3.3, M4.1): one query per screen of
 # the web app, and a mutation per model-free command. A task's live data
 # comes from the per-task event stream (GET /api/tasks/{id}/events), not
-# from this schema; the one subscription, fonderie's builds, is in
+# from this schema; the one subscription, the image builds, is in
 # builds.graphqls.
 
 "An RFC 3339 time."
@@ -603,13 +603,10 @@ type Task {
   "The agent pull requests linked to the task, highest number first."
   pullRequests: [PullRequest!]!
   """
-  The image builds the merges of the task's pull requests started:
-  fonderie's builds whose sha is a merge commit of pullRequests, or that
-  absorbed a push or reconcile build of one (mergedIds), as the latest
-  snapshot of fonderie holds them (the running, pending and last 10
-  finished builds of each queue), in its queue order. Empty while
-  fonderie is off or before its first snapshot, and once the build left
-  the snapshot.
+  The image builds the merges of the task's pull requests started: the
+  builds whose sha is a merge commit of pullRequests, or that absorbed a
+  push or reconcile build of one (mergedIds), oldest first. Empty while
+  none does (image builds off, or no merged pull request).
   """
   builds: [Build!]!
   "The task's runs, most recently created first."

@@ -86,6 +86,9 @@ type Reads struct {
 	SubtaskDefaults bool
 	// Wake reads the fired wake a wake command names into State.Wake.
 	Wake bool
+	// Build reads, for a cancel-build, the image build of this request
+	// id into State.Build ("" reads none).
+	Build string
 }
 
 // ChainTask reports a fresh chain parent whose chain steps through its
@@ -125,6 +128,9 @@ func (r Router) Reads(ev event.Event) Reads {
 		_, ok := r.Config.ProjectNamed(ev.Command.Project)
 		return Reads{NewTaskDefaults: ok}
 	case event.CommandGlobal:
+		if ev.Command.Name == event.CommandCancelBuild && r.Builds != nil {
+			return Reads{Build: ev.Command.Build}
+		}
 		return Reads{}
 	case event.GitHubIssueComment, event.GitHubReview, event.GitHubReviewComment:
 		return r.commentReads(ev)

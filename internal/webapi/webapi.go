@@ -48,11 +48,15 @@ const (
 	ErrUnavailable      = "database unavailable"
 )
 
-// Store is what the API reads and writes: the resolvers' store, and the
-// token lookup of the token listener.
+// Store is what the API reads and writes: the resolvers' store, the
+// token lookup of the token listener, and the image builds of the pods
+// page.
 type Store interface {
 	graph.Store
 	AuthenticateAPIToken(ctx context.Context, hash []byte, touchEvery time.Duration) (store.APITokenAuth, error)
+	// BuildsByTask are the image builds by Task name, which describe the
+	// pods page's image build pods (store.Store.BuildsByTask).
+	BuildsByTask(ctx context.Context, names []string) (map[string]store.ImageBuild, error)
 }
 
 // Chat reads the taskless global conversation and stores a web command.
@@ -82,10 +86,6 @@ type Config struct {
 	// TokensEnabled is whether the mode serves TokenHandler on a listener
 	// of its own: without it no token is minted (graph.ErrTokensOff).
 	TokensEnabled bool
-	// Fonderie relays fonderie's build queues (the builds query and
-	// subscription, cancelBuild); nil while the deployment configures
-	// none.
-	Fonderie graph.Fonderie
 	// Proxies are the trusted proxies in front of the token listener (the
 	// gateway's): a failed authentication is charged to the client they
 	// forward, not to them.
@@ -100,6 +100,10 @@ type Config struct {
 	Pods graph.PodReader
 	// Now is the failure limiter's clock (time.Now when nil).
 	Now func() time.Time
+	// BuildsTicker is the builds subscription's ticks
+	// (graph.Resolver.BuildsTicker); nil ticks every
+	// graph.BuildsPollInterval.
+	BuildsTicker func() (<-chan time.Time, func())
 	// StreamRefused is told the route (RouteTaskEvents,
 	// RouteGraphQLStream) of each event stream refused for want of a
 	// free stream slot; nil tells nobody.

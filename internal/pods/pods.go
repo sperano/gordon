@@ -21,8 +21,8 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 
-	"github.com/sperano/gordon/internal/fonderie"
 	"github.com/sperano/gordon/internal/run"
+	"github.com/sperano/gordon/internal/store"
 )
 
 // Labels a pod is described by.
@@ -55,7 +55,7 @@ type Runs interface {
 
 // Reader reads Namespace's live pods through Kube, their usage through
 // Metrics, and describes them from Runs, Sessions (by Session name) and
-// Builds (an image build's run; nil when fonderie is off).
+// Builds (an image build's run; nil describes it as a run by name).
 type Reader struct {
 	Kube      kubernetes.Interface
 	Metrics   dynamic.Interface
@@ -200,15 +200,30 @@ func runNames(pods []corev1.Pod) []string {
 	return names
 }
 
-// builds are fonderie's builds by Task name, read only when a run of
-// pods is not stored (an image build's is not).
-func (r *Reader) builds(ctx context.Context, pods []corev1.Pod, ids map[string]run.Identity) map[string]fonderie.Build {
+// builds are the image builds of the runs of pods not stored (an image
+// build's is not), by Task name; none without Builds or such a run. A
+// failed read is logged and leaves them described as runs by name.
+func (r *Reader) builds(ctx context.Context, pods []corev1.Pod, ids map[string]run.Identity) map[string]store.ImageBuild {
+	if r.Builds == nil {
+		return nil
+	}
+	var names []string
 	for _, n := range runNames(pods) {
 		if _, ok := ids[n]; !ok {
-			return buildsByTask(ctx, r.Builds)
+			names = append(names, n)
 		}
 	}
-	return nil
+	if len(names) == 0 {
+		return nil
+	}
+	builds, err := r.Builds.BuildsByTask(ctx, names)
+	if err != nil {
+		if r.Log != nil {
+			r.Log.Warn("pod image builds unavailable", "err", err)
+		}
+		return nil
+	}
+	return builds
 }
 
 // titles are the titles of the runs' tasks, by Gordon id. A failed
@@ -237,7 +252,7 @@ func (r *Reader) titles(ctx context.Context, ids map[string]run.Identity) map[in
 
 // describe says what p is for: a run's (an image build's when builds
 // has its run; titles has its task's title), a Session's or another pod.
-func (r *Reader) describe(p corev1.Pod, ids map[string]run.Identity, builds map[string]fonderie.Build,
+func (r *Reader) describe(p corev1.Pod, ids map[string]run.Identity, builds map[string]store.ImageBuild,
 	titles map[int64]string) Description {
 	if n := p.Labels[RunLabel]; n != "" {
 		id, ok := ids[n]

@@ -1,4 +1,4 @@
-// The builds page's list view: every build of fonderie's snapshot in one
+// The builds page's list view: every build of Gordon's snapshot in one
 // table, and the owner's choice between it and the queues, kept in
 // localStorage.
 import type { Build, BuildQueue } from './builds';

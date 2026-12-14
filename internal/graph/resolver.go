@@ -28,9 +28,6 @@ type Resolver struct {
 	// TokensEnabled is whether the deployment serves the token listener:
 	// without it, mintApiToken is refused (ErrTokensOff).
 	TokensEnabled bool
-	// Fonderie relays fonderie's build queues (builds, cancelBuild); nil
-	// while the deployment configures none (status OFF).
-	Fonderie Fonderie
 	// Choices are the cores and memory choices newTaskOptions lists:
 	// none while the deployment gives the web app no dispatch
 	// configuration.
@@ -41,9 +38,12 @@ type Resolver struct {
 	// Pods reads the agents' namespace's pods; nil while the deployment
 	// names none (status OFF).
 	Pods PodReader
-	// Now is the clock accountLimits assesses the limits against;
-	// nil is time.Now.
+	// Now is the clock accountLimits assesses the limits against, and
+	// the builds' read time; nil is time.Now.
 	Now func() time.Time
+	// BuildsTicker starts the builds subscription's ticks and returns
+	// them with their stop; nil ticks every BuildsPollInterval.
+	BuildsTicker func() (<-chan time.Time, func())
 }
 
 // now is r.Now's time, else the wall clock's.

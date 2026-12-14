@@ -1,9 +1,9 @@
 <script lang="ts">
-	// The builds page: fonderie's image-build queues and builders, live
+	// The builds page: Gordon's image-build queues and builders, live
 	// from the builds subscription, with the cancel of a pending or running
 	// build, and each build's output, as a card per queue or as one table
-	// of every build (the owner's choice, kept in localStorage). fonderie
-	// going down shows a banner and marks the last snapshot stale.
+	// of every build (the owner's choice, kept in localStorage). A lost
+	// stream marks the last snapshot stale.
 	import { onMount } from 'svelte';
 	import { formatTime } from '../run/lib/format';
 	import BuildersList from './BuildersList.svelte';
@@ -11,7 +11,8 @@
 	import BuildsTable from './BuildsTable.svelte';
 	import { BuildCancels } from './buildcancel.svelte';
 	import type { OutputReaders } from './buildoutput';
-	import type { Builds, CancelResult } from './builds';
+	import type { Builds } from './builds';
+	import type { Watched } from './newtaskoutcome';
 	import type { Connection, OpenBuildsStream } from './buildsstream';
 	import {
 		BUILDS_VIEW_LABELS,
@@ -20,7 +21,7 @@
 		saveBuildsView,
 		type BuildsView
 	} from './buildslist';
-	import { isStale, orderQueues, queueKey } from './buildsview';
+	import { orderQueues, queueKey } from './buildsview';
 	import { CLOCK_MS } from './inbox';
 	import { localStore } from './theme';
 
@@ -29,7 +30,8 @@
 	interface Props {
 		/** Opens the builds subscription (openBuildsStream bound to fetch). */
 		subscribe: OpenBuildsStream;
-		cancel: (id: string) => Promise<CancelResult>;
+		/** Sends the cancel of a build and resolves what became of it. */
+		cancel: (id: string) => Promise<Watched>;
 		/** Reads a build's output (loadBuildOutput and loadRunEvents bound to fetch). */
 		output: OutputReaders;
 		/** The clock the ages are measured against. */
@@ -62,21 +64,19 @@
 	let connection = $state<Connection>({ state: 'connecting' });
 	let time = $state(0);
 
-	const snapshot = $derived(builds?.snapshot ?? null);
-	const stale = $derived(builds !== undefined && isStale(builds.status, connection.state === 'open'));
+	const snapshot = $derived(builds?.snapshot);
+	const stale = $derived(builds !== undefined && connection.state !== 'open');
 	const queues = $derived(snapshot ? orderQueues(snapshot.queues) : []);
-	const statusText = $derived(connectionText(connection, builds));
+	const statusText = $derived(connectionText(connection));
 
-	function connectionText(c: Connection, b: Builds | undefined): string {
+	function connectionText(c: Connection): string {
 		switch (c.state) {
 			case 'connecting':
 				return 'Connecting…';
 			case 'open':
-				return b?.status === 'UP' ? 'Live' : b?.status === 'DOWN' ? 'fonderie down' : 'Connected';
+				return 'Live';
 			case 'retrying':
 				return `Reconnecting in ${Math.ceil(c.retryInMs / SECOND_MS)}s: ${c.error}`;
-			case 'closed':
-				return 'Off';
 		}
 	}
 
@@ -99,46 +99,32 @@
 
 <div class="builds">
 	<p class="stream" role="status">{statusText}</p>
-	{#if builds?.status === 'OFF'}
-		<section class="surface">
-			<p>The builds are off: this deployment configures no fonderie.</p>
-		</section>
-	{:else}
-		{#if builds?.status === 'DOWN'}
-			<p class="banner" role="alert">
-				<strong>fonderie down</strong>{#if builds.downSince}{' '}since <time datetime={builds.downSince}
-						>{formatTime(builds.downSince)}</time
-					>{/if}.
-				{#if snapshot}What follows is its last snapshot, no longer live.{:else}Gordon has no snapshot of it yet.{/if}
+	{#if snapshot}
+		<div class="snapshot" class:stale>
+			<p class="as-of">
+				{#if stale}<span class="chip warning">stale</span>{/if}
+				Snapshot of <time datetime={snapshot.generatedAt}>{formatTime(snapshot.generatedAt)}</time>
 			</p>
-		{/if}
-		{#if snapshot}
-			<div class="snapshot" class:stale>
-				<p class="as-of">
-					{#if stale}<span class="chip warning">stale</span>{/if}
-					Snapshot of <time datetime={snapshot.generatedAt}>{formatTime(snapshot.generatedAt)}</time>
-				</p>
-				<BuildersList builders={snapshot.builders} now={time} />
-				<div class="views" role="group" aria-label="View">
-					{#each BUILDS_VIEWS as v (v)}
-						<button type="button" aria-pressed={view === v} onclick={() => pick(v)}>{BUILDS_VIEW_LABELS[v]}</button>
+			<BuildersList builders={snapshot.builders} now={time} />
+			<div class="views" role="group" aria-label="View">
+				{#each BUILDS_VIEWS as v (v)}
+					<button type="button" aria-pressed={view === v} onclick={() => pick(v)}>{BUILDS_VIEW_LABELS[v]}</button>
+				{/each}
+			</div>
+			{#if view === 'list'}
+				<BuildsTable {queues} now={time} live={!stale} {cancels} {output} {linked} />
+			{:else}
+				<div class="queues">
+					{#each queues as queue (queueKey(queue))}
+						<BuildQueueCard {queue} now={time} live={!stale} {cancels} {output} {linked} />
+					{:else}
+						<p class="note">No build is queued, running or recent.</p>
 					{/each}
 				</div>
-				{#if view === 'list'}
-					<BuildsTable {queues} now={time} live={!stale} {cancels} {output} {linked} />
-				{:else}
-					<div class="queues">
-						{#each queues as queue (queueKey(queue))}
-							<BuildQueueCard {queue} now={time} live={!stale} {cancels} {output} {linked} />
-						{:else}
-							<p class="note">fonderie lists no queues.</p>
-						{/each}
-					</div>
-				{/if}
-			</div>
-		{:else if builds?.status !== 'DOWN'}
-			<p class="note">Waiting for fonderie's first snapshot…</p>
-		{/if}
+			{/if}
+		</div>
+	{:else}
+		<p class="note">Waiting for the first snapshot…</p>
 	{/if}
 </div>
 
@@ -159,13 +145,6 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-	}
-	.banner {
-		margin: 0;
-		padding: var(--space-2) var(--space-4);
-		border-radius: var(--radius);
-		color: var(--color-danger);
-		background: var(--color-danger-bg);
 	}
 	.snapshot {
 		display: flex;

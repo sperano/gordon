@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/config"
-	"github.com/sperano/gordon/internal/fonderie"
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/intake"
 	"github.com/sperano/gordon/internal/metrics"
@@ -74,16 +73,13 @@ func podReader(cfg config.Web, runs pods.Runs, log *slog.Logger) (graph.PodReade
 // serveWeb serves files as the web app and, when s is not nil, the API
 // reading s (and the pods through pr, when not nil): both on the public listener, probes and metrics on the
 // admin one (the requests of the others timed there, requestTimer), and with cfg.APIListenAddr the API alone on the token
-// listener; its shutdown ends the API's event streams. With
-// cfg.FonderieURL and the API it follows fonderie's build queues
-// (buildsRelay) until ctx ends. Its only Kubernetes rights are pr's
-// reads (the pods page, when configured, with the ServiceAccount token
-// cfg.Pods names), and it holds no other token but fonderie's and the
-// subscription accounts' it reads from
+// listener; its shutdown ends the API's event streams. Its only
+// Kubernetes rights are pr's reads (the pods page, when configured, with
+// the ServiceAccount token cfg.Pods names), and it holds no other token
+// but the subscription accounts' it reads from
 // cfg.UsageDir to ask their providers for their usage; readiness needs
 // the app's entry page (not the database: the app still loads without
-// it, and the API answers 503 meanwhile; nor fonderie: the builds say
-// it is down).
+// it, and the API answers 503 meanwhile).
 func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, pr graph.PodReader, log *slog.Logger,
 	onListen OnListen) error {
 	h, err := web.New(files)
@@ -98,11 +94,9 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, 
 	timer := requestTimer(cfg, m, log)
 	public, tokens := webServer(), webServer()
 	tokensOn := s != nil && cfg.APIListenAddr != ""
-	relay := buildsRelay(cfg, s, log)
-	podsWithBuilds(pr, relay)
+	podsWithBuilds(pr, s)
 	ac := apiConfig(cfg, tokensOn, log)
 	ac.StreamRefused = streamRefused(m)
-	ac.Fonderie = fonderieOf(relay)
 	ac.Pods = pr
 	api := webAPI(s, ac, public, tokens)
 	public.Handler = timer.Wrap(webMux(h, api.Handler()))
@@ -121,9 +115,7 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, 
 		admin.Drain()
 		return nil
 	})
-	if relay != nil {
-		g.Go(relay.Run)
-	}
+	warnRemovedSettings(log, cfg.Deprecated)
 	log.Info("web started")
 	return g.Wait()
 }
@@ -140,31 +132,12 @@ func streamRefused(m *metrics.Metrics) func(route string) {
 	return func(route string) { m.WebStreamsRefused.WithLabelValues(route).Inc() }
 }
 
-// buildsRelay is the relay of fonderie's build queues the API serves:
-// nil without fonderie's URL or without the API. Its token file is read
-// on every call, so a rotated token applies without a restart.
-func buildsRelay(cfg config.Web, s webapi.Store, log *slog.Logger) *fonderie.Relay {
-	if cfg.FonderieURL == "" || s == nil {
-		return nil
-	}
-	c := &fonderie.Client{BaseURL: cfg.FonderieURL, Token: fonderie.TokenFile(cfg.FonderieTokenFile)}
-	return fonderie.NewRelay(c, nil, log)
-}
-
 // podsWithBuilds has pr, when it is a pods.Reader, describe image-build
-// pods from relay's builds; without a relay they stay runs by name.
-func podsWithBuilds(pr graph.PodReader, relay *fonderie.Relay) {
-	if r, ok := pr.(*pods.Reader); ok && relay != nil {
-		r.Builds = relay
+// pods from the builds s stores; without the API they stay runs by name.
+func podsWithBuilds(pr graph.PodReader, s webapi.Store) {
+	if r, ok := pr.(*pods.Reader); ok && s != nil {
+		r.Builds = s
 	}
-}
-
-// fonderieOf is relay as the API takes it: a nil interface without one.
-func fonderieOf(relay *fonderie.Relay) graph.Fonderie {
-	if relay == nil {
-		return nil
-	}
-	return relay
 }
 
 // sharedFailureBudgetWarning is logged at start when the token listener

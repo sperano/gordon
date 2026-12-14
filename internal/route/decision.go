@@ -180,6 +180,10 @@ type State struct {
 	// push may build has file patterns (Reads.PushChanges); nil when
 	// unread.
 	PushChanges *PushChanges `json:"push_changes,omitempty"`
+	// Build is a cancel-build's build, read only for one (Reads.Build);
+	// BuildRead distinguishes no such build (nil) from a failed read.
+	Build     *BuildRef `json:"build,omitempty"`
+	BuildRead bool      `json:"build_read,omitempty"`
 	// ReviewInline is whether an owner's bodyless review has inline
 	// comments, read only for an implicit request (Reads.ReviewInline);
 	// nil when unread.

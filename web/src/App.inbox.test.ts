@@ -20,7 +20,7 @@ function mount(pathname: string) {
     load: async () => EMPTY,
     loadLimits: async () => ({ accounts: [], github: [] }),
     loadProjects: async () => [],
-    loadBuildsStatus: async () => "OFF" as const,
+    loadBuildsAvailable: async () => false,
     now: () => 0,
     fetchFn,
   });

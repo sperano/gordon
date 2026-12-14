@@ -128,6 +128,9 @@ type StateReader struct {
 	// unknown, so every image of the push is built).
 	Builds  buildrequest.Catalog
 	Changes PushChangeReader
+	// ImageBuilds reads a cancel-build's build (nil: its decision is
+	// retried).
+	ImageBuilds BuildReader
 }
 
 // errNoBranches is a catch-up read with no branch reader configured.
@@ -200,6 +203,9 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 	}
 	if need.PushChanges {
 		s.readPushChanges(ctx, ev, &st)
+	}
+	if need.Build != "" {
+		errs = append(errs, s.readBuild(ctx, need.Build, &st))
 	}
 	return st, errors.Join(errs...)
 }

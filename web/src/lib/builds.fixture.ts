@@ -1,5 +1,5 @@
 // Builds for the tests: every field set, overridable.
-import type { Build, BuildQueue, Builder, Builds, BuildSnapshot, CancelResult } from './builds';
+import type { Build, BuildQueue, Builder, Builds, BuildSnapshot } from './builds';
 
 export function build(over: Partial<Build> = {}): Build {
 	return {
@@ -49,9 +49,5 @@ export function snapshot(over: Partial<BuildSnapshot> = {}): BuildSnapshot {
 }
 
 export function builds(over: Partial<Builds> = {}): Builds {
-	return { status: 'UP', downSince: null, snapshot: snapshot(), ...over };
-}
-
-export function cancelResult(over: Partial<CancelResult> = {}): CancelResult {
-	return { outcome: 'CANCELLED', message: null, problems: [], state: null, ...over };
+	return { snapshot: snapshot(), ...over };
 }

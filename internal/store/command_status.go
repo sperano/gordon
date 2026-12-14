@@ -18,8 +18,9 @@ const (
 // web app reads (CommandStatus) where no transcript entry says what
 // became of the command. The decision writes the verdict of a command
 // that did nothing (Transcript.Verdict: "refused <reason>", "unchanged
-// <reason>"); a create-task's action then writes NoteCreated, or
-// NoteFailed, a space and why, once it is dead-lettered (finishAction).
+// <reason>"); a create-task's or a cancel-build's action then writes
+// NoteCreated once made, or NoteFailed, a space and why, once it is
+// dead-lettered (finishAction).
 // A batch of agent subtasks shares its command's row: each create notes
 // it in turn, and a failure (the later creates cancelled behind it)
 // leaves the row noted failed with the first failure's reason.

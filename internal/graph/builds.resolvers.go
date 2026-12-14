@@ -10,13 +10,18 @@ import (
 )
 
 // CancelBuild is the resolver for the cancelBuild field.
-func (r *mutationResolver) CancelBuild(ctx context.Context, id string) (*CancelBuildResult, error) {
-	return r.cancelBuild(ctx, id)
+func (r *mutationResolver) CancelBuild(ctx context.Context, id string, key string) (*CancelBuildReceipt, error) {
+	return r.cancelBuild(ctx, id, key)
 }
 
 // Builds is the resolver for the builds field.
 func (r *queryResolver) Builds(ctx context.Context) (*Builds, error) {
-	return r.readBuilds(ctx), nil
+	return r.readBuilds(ctx)
+}
+
+// Build is the resolver for the build field.
+func (r *queryResolver) Build(ctx context.Context, id string) (*Build, error) {
+	return r.readBuild(ctx, id)
 }
 
 // BuildOutput is the resolver for the buildOutput field.
@@ -24,9 +29,14 @@ func (r *queryResolver) BuildOutput(ctx context.Context, taskName string) (*RunS
 	return r.buildOutput(ctx, taskName)
 }
 
+// CancelBuildOutcome is the resolver for the cancelBuildOutcome field.
+func (r *queryResolver) CancelBuildOutcome(ctx context.Context, key string) (*CommandOutcome, error) {
+	return r.cancelBuildOutcome(ctx, key)
+}
+
 // Builds is the resolver for the builds field.
 func (r *subscriptionResolver) Builds(ctx context.Context) (<-chan *Builds, error) {
-	return r.watchBuilds(ctx), nil
+	return r.watchBuilds(ctx)
 }
 
 // Subscription returns SubscriptionResolver implementation.

@@ -351,8 +351,8 @@ labels, ntfy and auto-merge.
   pods for the pods page: `list` on pods and on metrics-server's pod usage
   (a metrics failure leaves the usage out), each pod described from its
   run's stored identity (`kelos.dev/task`) or, for a run Gordon has no
-  row of, fonderie's build of that Task name (`builds.go`, through the
-  web mode's relay), its warm ask Session's project
+  row of, the image build of that Task name (`builds.go`, read from
+  `image_builds`), its warm ask Session's project
   (`kelos.dev/session`) or its app name.
   A run's `Detail` names its task by title (`store.TaskTitles`).
   It also names the live pod of a task's runs (`RunPods`, `Run.pod`).
@@ -599,15 +599,17 @@ labels, ntfy and auto-merge.
   notifications (`notifications.read_at`, directly: no command),
   `Task.messageModes` says which modes a task takes, and each transcript
   entry carries its `key`. The API tokens' fields (`apiTokens`,
-  `mintApiToken`, `revokeApiToken`) and `cancelBuild` carry
+  `mintApiToken`, `revokeApiToken`) carry
   `@forwardAuthOnly` (`caller.go`): a caller authenticated by a token
   (`Caller.Via`, set by `internal/webapi`) reaches every other field as the
-  owner, never these. `builds.graphqls`: fonderie's build queues (`builds`,
-  query and subscription) and `cancelBuild`, through `internal/fonderie`'s
-  relay; status `OFF` without one; and `buildOutput`, a build Task's stored
-  run stream; `Task.builds`, the builds of the relay's latest snapshot of
-  its pull requests' merge commits (by `sha`, or a `push-`/`reconcile-`
-  build of one in `mergedIds`), and `PullRequest.mergeSha`.
+  owner, never these. `builds.graphqls`: Gordon's image build queues read
+  from the store (`builds`, query and subscription, the subscription
+  re-reading every `BuildsPollInterval` and answering each change),
+  `build(id)` (the laptop CLI's), `cancelBuild`, the owner's
+  `cancel-build` command, with `cancelBuildOutcome`, and `buildOutput`, a
+  build Task's stored run stream; `Task.builds`, the builds of its pull
+  requests' merge commits (by `sha`, or a `push-`/`reconcile-` request of
+  one in `mergedIds`), and `PullRequest.mergeSha`.
 - `internal/builders`: The BuildKit builder probes, fonderie's in the
   worker: an mTLS `ListWorkers` call (TLS 1.2, the publish pool's client
   certificate) per configured platform each round, nothing else, classified
@@ -636,7 +638,9 @@ labels, ntfy and auto-merge.
   `queue-image-build` action carrying a request.
 - `internal/buildintake`: The outbox executor that submits a
   `queue-image-build` action's request to the scheduler (an id it knows
-  is applied), and the reconcile ticker queueing each coalescing image's
+  is applied), the one that cancels a `cancel-image-build` action's build
+  (the owner's `cancel-build`; a finished build left as it is), and the
+  reconcile ticker queueing each coalescing image's
   branch head the queues lack ("Image builds on push" in DEPLOYMENT.md).
 - `internal/buildrun`: Image builds as Kelos Tasks through the outbox:
   the scheduler's Runner queues an attempt's `create-build-task` and
@@ -651,13 +655,6 @@ labels, ntfy and auto-merge.
   `gordon.spe.quebec/image-build` and `-attempt` labels; the runner's
   result JSON read back; and the admission check against the dispatch and
   routing configurations' execution profile.
-- `internal/fonderie`: The web mode's client of fonderie, the image build
-  queue: the snapshot (`GET /api/v1/queues`), the event stream (reconnected
-  with backoff, a connection silent 45 s dropped), the cancel (fonderie's
-  200/400/404/409 as typed outcomes, anything else `ErrUnavailable`), its
-  bearer token read from its file on every call; the `Relay` keeping the
-  latest snapshot and telling its watchers of each one and of fonderie going
-  down.
 - `internal/runcost`: A task's cost as its runs' runners reported it
   (Sillage's cost view folded in as a local query): per attempt, its last
   session-scope usage (a running total) or the sum of its step-scope usage;
@@ -843,19 +840,20 @@ labels, ntfy and auto-merge.
   choice kept in `localStorage`, `gordon.pods.sort`).
   `/builds` the
   builds page (`src/lib/BuildsPage.svelte`, linked from the navigation once
-  `builds` answers something other than `OFF`, hidden before that and on a
-  failed read): fonderie's queues live from the `builds` subscription, read
+  a `builds` read answers, hidden before that and on a failed read):
+  Gordon's image build queues live from the `builds` subscription, read
   with `fetch` (`src/lib/buildsstream.ts`: reconnects with backoff, drops a
   stream silent past 45 s), a card per queue (the running build, the pending
   ones, the recent finished ones) or, with the Queues / List switch (kept in
   `localStorage`, `gordon.builds.view`), one table of every build
   (`BuildsTable.svelte`, `buildslist.ts`: running, then pending, then the
-  recent ones newest first), the builders' health, a banner while
-  fonderie is down with the last snapshot marked stale (also while Gordon's
-  own stream is lost; no cancel then), the cancel of a pending or running
-  build after a confirmation (`cancelBuild`: cancelled, already finished,
-  not found or refused; one cancel state for both views,
-  `buildcancel.svelte.ts`, so a cancel in flight or its answer survives a
+  recent ones newest first), the builders' health, the snapshot marked
+  stale while the page's own stream is lost (no cancel then), the cancel
+  of a pending or running build after a confirmation (`cancelBuild` under
+  a fresh key, then `cancelBuildOutcome` polled until decided: cancelled,
+  already finished, not found, refused or failed; one cancel state for
+  both views, `buildcancel.svelte.ts`, so a cancel in flight or its answer
+  survives a
   switch of view), and each build's output on demand
   (`BuildOutputPanel.svelte`, `buildoutput.ts`: the `buildOutput` stream and
   its `runEvents` in the run view, read again until it ends). `src/run/` is

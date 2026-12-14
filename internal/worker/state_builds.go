@@ -7,7 +7,38 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/logging"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
 )
+
+// BuildReader reads the image build a request id names: its own row,
+// else the row that merged it; store.ErrBuildNotFound without one
+// (store.ImageBuilds.FindRequest).
+type BuildReader interface {
+	FindRequest(ctx context.Context, id string) (store.ImageBuild, error)
+}
+
+// errNoBuildReader is a build read with no reader configured.
+var errNoBuildReader = errors.New("no image build reader")
+
+// readBuild reads a cancel-build's build: none found is a read (the
+// router refuses it), a failure leaves it unread (the router retries).
+func (s StateReader) readBuild(ctx context.Context, id string, st *route.State) error {
+	if s.ImageBuilds == nil {
+		return errNoBuildReader
+	}
+	b, err := s.ImageBuilds.FindRequest(ctx, id)
+	switch {
+	case errors.Is(err, store.ErrBuildNotFound):
+		st.BuildRead = true
+		return nil
+	case err != nil:
+		return err
+	}
+	st.Build = &route.BuildRef{ID: b.ID, Image: b.Image, Environment: b.Environment, State: string(b.State),
+		Finished: b.State.Finished()}
+	st.BuildRead = true
+	return nil
+}
 
 // PushChangeReader reads the files whose content differs between two
 // commits (upstream.GitHub.NetChanges).

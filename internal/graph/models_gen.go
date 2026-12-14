@@ -164,7 +164,7 @@ type BoardParent struct {
 	Parent *TaskSummary `json:"parent"`
 }
 
-// A build request. state, kind and source are fonderie's strings as sent.
+// A build request. state, kind and source are the store's strings.
 type Build struct {
 	ID          string `json:"id"`
 	Image       string `json:"image"`
@@ -204,11 +204,11 @@ type BuildQueue struct {
 	Finished []Build `json:"finished"`
 }
 
-// fonderie's snapshot: one queue per catalogued (image, environment) and per other one still holding builds, sorted by image then environment.
+// One read of the queues: one queue per (image, environment) holding builds, sorted by image then environment.
 type BuildSnapshot struct {
 	GeneratedAt time.Time `json:"generatedAt"`
-	// The BuildKit builders' latest probes, by platform; null when fonderie's probes are off, empty until their first round ends.
-	Builders []Builder    `json:"builders,omitempty"`
+	// The BuildKit builders' latest probes, by platform; empty while the worker's probes are off or before their first round ends.
+	Builders []Builder    `json:"builders"`
 	Queues   []BuildQueue `json:"queues"`
 }
 
@@ -228,24 +228,16 @@ type Builder struct {
 }
 
 type Builds struct {
-	Status BuildsStatus `json:"status"`
-	// When fonderie went down, for DOWN.
-	DownSince *time.Time `json:"downSince,omitempty"`
-	// The latest snapshot; null while OFF and before the first.
-	Snapshot *BuildSnapshot `json:"snapshot,omitempty"`
+	// The queues and builders, as one read of the store.
+	Snapshot *BuildSnapshot `json:"snapshot"`
 }
 
-// fonderie's answer to a cancel.
-type CancelBuildResult struct {
-	Outcome CancelBuildOutcome `json:"outcome"`
-	// The build as cancelled, for CANCELLED.
-	Build *Build `json:"build,omitempty"`
-	// fonderie's error, for NOT_FOUND and NOT_CANCELLABLE (and INVALID without problems).
-	Message *string `json:"message,omitempty"`
-	// What fonderie refused, for INVALID.
-	Problems []string `json:"problems"`
-	// The finished build's state, for NOT_CANCELLABLE.
-	State *string `json:"state,omitempty"`
+// A stored cancelBuild: cancelBuildOutcome reads what became of it.
+type CancelBuildReceipt struct {
+	// The build id the command names.
+	Build string `json:"build"`
+	// The key was already sent: the first cancelBuild sent with it is the one decided.
+	Duplicate bool `json:"duplicate"`
 }
 
 // A chain's subtasks as the scheduler sees them from the ledger, and its project's concurrency slots.
@@ -1035,132 +1027,6 @@ func (e *AccountLimitState) UnmarshalJSON(b []byte) error {
 }
 
 func (e AccountLimitState) MarshalJSON() ([]byte, error) {
-	var buf bytes.Buffer
-	e.MarshalGQL(&buf)
-	return buf.Bytes(), nil
-}
-
-type BuildsStatus string
-
-const (
-	// The deployment configures no fonderie.
-	BuildsStatusOff BuildsStatus = "OFF"
-	// The web mode has heard nothing yet (it just started).
-	BuildsStatusConnecting BuildsStatus = "CONNECTING"
-	// The snapshot is live.
-	BuildsStatusUp BuildsStatus = "UP"
-	// fonderie's stream failed or ended and has not answered since: the snapshot, if any, is the last one heard.
-	BuildsStatusDown BuildsStatus = "DOWN"
-)
-
-var AllBuildsStatus = []BuildsStatus{
-	BuildsStatusOff,
-	BuildsStatusConnecting,
-	BuildsStatusUp,
-	BuildsStatusDown,
-}
-
-func (e BuildsStatus) IsValid() bool {
-	switch e {
-	case BuildsStatusOff, BuildsStatusConnecting, BuildsStatusUp, BuildsStatusDown:
-		return true
-	}
-	return false
-}
-
-func (e BuildsStatus) String() string {
-	return string(e)
-}
-
-func (e *BuildsStatus) UnmarshalGQL(v any) error {
-	str, ok := v.(string)
-	if !ok {
-		return fmt.Errorf("enums must be strings")
-	}
-
-	*e = BuildsStatus(str)
-	if !e.IsValid() {
-		return fmt.Errorf("%s is not a valid BuildsStatus", str)
-	}
-	return nil
-}
-
-func (e BuildsStatus) MarshalGQL(w io.Writer) {
-	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
-}
-
-func (e *BuildsStatus) UnmarshalJSON(b []byte) error {
-	s, err := strconv.Unquote(string(b))
-	if err != nil {
-		return err
-	}
-	return e.UnmarshalGQL(s)
-}
-
-func (e BuildsStatus) MarshalJSON() ([]byte, error) {
-	var buf bytes.Buffer
-	e.MarshalGQL(&buf)
-	return buf.Bytes(), nil
-}
-
-type CancelBuildOutcome string
-
-const (
-	// 200: cancelled.
-	CancelBuildOutcomeCancelled CancelBuildOutcome = "CANCELLED"
-	// 400: fonderie refused the request (problems says why).
-	CancelBuildOutcomeInvalid CancelBuildOutcome = "INVALID"
-	// 404: no build has that id.
-	CancelBuildOutcomeNotFound CancelBuildOutcome = "NOT_FOUND"
-	// 409: the build has finished.
-	CancelBuildOutcomeNotCancellable CancelBuildOutcome = "NOT_CANCELLABLE"
-)
-
-var AllCancelBuildOutcome = []CancelBuildOutcome{
-	CancelBuildOutcomeCancelled,
-	CancelBuildOutcomeInvalid,
-	CancelBuildOutcomeNotFound,
-	CancelBuildOutcomeNotCancellable,
-}
-
-func (e CancelBuildOutcome) IsValid() bool {
-	switch e {
-	case CancelBuildOutcomeCancelled, CancelBuildOutcomeInvalid, CancelBuildOutcomeNotFound, CancelBuildOutcomeNotCancellable:
-		return true
-	}
-	return false
-}
-
-func (e CancelBuildOutcome) String() string {
-	return string(e)
-}
-
-func (e *CancelBuildOutcome) UnmarshalGQL(v any) error {
-	str, ok := v.(string)
-	if !ok {
-		return fmt.Errorf("enums must be strings")
-	}
-
-	*e = CancelBuildOutcome(str)
-	if !e.IsValid() {
-		return fmt.Errorf("%s is not a valid CancelBuildOutcome", str)
-	}
-	return nil
-}
-
-func (e CancelBuildOutcome) MarshalGQL(w io.Writer) {
-	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
-}
-
-func (e *CancelBuildOutcome) UnmarshalJSON(b []byte) error {
-	s, err := strconv.Unquote(string(b))
-	if err != nil {
-		return err
-	}
-	return e.UnmarshalGQL(s)
-}
-
-func (e CancelBuildOutcome) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

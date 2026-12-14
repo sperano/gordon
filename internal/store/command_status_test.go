@@ -102,8 +102,46 @@ func TestCreateTaskActionNotesItsCommand(t *testing.T) {
 	}
 }
 
-// TestOtherActionsNoteNothing: only a create-task's action notes its
-// row; another's finish leaves the row's note alone, and a finish under
+// cancelBuildKey is the delivery key of the cancel-build web-cb.
+const cancelBuildKey = "command/global/web-cb"
+
+// TestCancelBuildActionNotesItsCommand: a cancel-build's action, once
+// done or dead-lettered, notes its command's inbox row, which the web
+// role reads: the Builds page says the build was cancelled, or why not.
+func TestCancelBuildActionNotesItsCommand(t *testing.T) {
+	cases := map[string]struct {
+		finish func(s *store.Store, l store.Lease) error
+		want   string
+	}{
+		"made": {func(s *store.Store, l store.Lease) error { return s.ActionDone(ctx, l) }, store.NoteCreated},
+		"failed": {func(s *store.Store, l store.Lease) error { return s.ActionFailed(ctx, l, "stop failed") },
+			"failed stop failed"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			owner, web, _ := webStore(t)
+			cmd := event.Command{Key: "web-cb", Name: event.CommandCancelBuild, Build: "b-1"}
+			it := storeWebCommand(t, owner, web, cmd)
+			d := route.Decision{Families: []route.FamilyDecision{{Family: run.TaskCommand, Outcome: route.Act,
+				Actions: []action.Action{action.CancelBuild("app", "prod", "b-1", "eric", "web-cb")}}}}
+			if _, err := owner.Complete(ctx, it.Lease, d); err != nil {
+				t.Fatal(err)
+			}
+			if st := webStatus(t, web, cancelBuildKey); st != (store.CommandStatus{State: store.InboxDone}) {
+				t.Fatalf("decided: %+v, want done without a note", st)
+			}
+			if err := c.finish(owner, claimAction(t, owner, "w").Lease); err != nil {
+				t.Fatal(err)
+			}
+			if st := webStatus(t, web, cancelBuildKey); st != (store.CommandStatus{State: store.InboxDone, Note: c.want}) {
+				t.Fatalf("finished: %+v, want the note %q", st, c.want)
+			}
+		})
+	}
+}
+
+// TestOtherActionsNoteNothing: only a create-task's or a
+// cancel-build's action notes its row; another's finish leaves the row's note alone, and a finish under
 // a lost lease is refused as before.
 func TestOtherActionsNoteNothing(t *testing.T) {
 	s, dbURL := queued(t)

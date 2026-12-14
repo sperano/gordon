@@ -3,9 +3,10 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import BuildsPage from './BuildsPage.svelte';
 import type { OutputReaders } from './buildoutput';
 import { BUILDS_VIEW_STORAGE_KEY } from './buildslist';
-import type { Builds, CancelResult } from './builds';
-import { build, builds, cancelResult, queue, snapshot } from './builds.fixture';
-import type { BuildsStreamHandlers } from './buildsstream';
+import type { Builds } from './builds';
+import type { Watched } from './newtaskoutcome';
+import { build, builds, queue, snapshot } from './builds.fixture';
+import type { BuildsStreamHandlers, Connection } from './buildsstream';
 
 const NOW = Date.parse('2026-12-09T12:00:00Z');
 
@@ -55,7 +56,7 @@ function noOutput(): OutputReaders {
 }
 
 interface Options {
-	cancel?: (id: string) => Promise<CancelResult>;
+	cancel?: (id: string) => Promise<Watched>;
 	output?: OutputReaders;
 	linked?: string;
 	items?: Record<string, string>;
@@ -69,7 +70,7 @@ async function show(value: Builds, opts: Options = {}) {
 		return () => {};
 	};
 	const items = opts.items ?? { [BUILDS_VIEW_STORAGE_KEY]: 'list' };
-	const cancel = vi.fn(opts.cancel ?? (async () => cancelResult()));
+	const cancel = vi.fn(opts.cancel ?? (async (): Promise<Watched> => ({ state: 'recorded' })));
 	const output = opts.output ?? noOutput();
 	const view = render(BuildsPage, {
 		subscribe,
@@ -82,7 +83,8 @@ async function show(value: Builds, opts: Options = {}) {
 	await act(() => handlers!.onconnection({ state: 'open' }));
 	await act(() => handlers!.onbuilds(value));
 	const send = (b: Builds) => act(() => handlers!.onbuilds(b));
-	return { view, items, cancel, output, send };
+	const connect = (c: Connection) => act(() => handlers!.onconnection(c));
+	return { view, items, cancel, output, send, connect };
 }
 
 const text = (el: Element) => el.textContent?.replace(/\s+/g, ' ').trim();
@@ -140,9 +142,9 @@ describe('BuildsPage list view', () => {
 		expect(within(table()).getAllByText('0123456')[0].getAttribute('title')).toBe(RUNNING.sha);
 	});
 
-	it('says when fonderie lists no build', async () => {
+	it('says when no build is listed', async () => {
 		await show(builds({ snapshot: snapshot({ queues: [queue()] }) }));
-		expect(screen.getByText('fonderie lists no builds.')).toBeTruthy();
+		expect(screen.getByText('No build is queued, running or recent.')).toBeTruthy();
 		expect(screen.queryByRole('table')).toBeNull();
 	});
 
@@ -179,14 +181,14 @@ describe('BuildsPage list view', () => {
 		expect(screen.queryByText('Build pend-1 cancelled.')).toBeNull();
 	});
 
-	it('says the cancel is on its way until fonderie answers', async () => {
-		let answer!: (r: CancelResult) => void;
-		await show(PAGE, { cancel: () => new Promise<CancelResult>((r) => (answer = r)) });
+	it('says the cancel is on its way until Gordon says what became of it', async () => {
+		let answer!: (r: Watched) => void;
+		await show(PAGE, { cancel: () => new Promise<Watched>((r) => (answer = r)) });
 		await fireEvent.click(screen.getByRole('button', { name: 'Cancel build pend-1' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 		expect(screen.getByText('Cancelling…')).toBeTruthy();
 		expect(screen.queryByRole('button', { name: 'Cancel build pend-1' })).toBeNull();
-		await act(() => answer(cancelResult()));
+		await act(() => answer({ state: 'recorded' }));
 		expect(screen.queryByText('Cancelling…')).toBeNull();
 		expect(screen.getByText('Build pend-1 cancelled.')).toBeTruthy();
 	});
@@ -194,14 +196,14 @@ describe('BuildsPage list view', () => {
 	it("shows a list cancel's answer on its queue's card only after a switch of view, and back in the list", async () => {
 		await show(PAGE, {
 			cancel: async () => {
-				throw new Error('fonderie unavailable');
+				throw new Error('Gordon unavailable');
 			}
 		});
 		await fireEvent.click(screen.getByRole('button', { name: 'Cancel build run-1' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 		await act(() => Promise.resolve());
 		await fireEvent.click(viewButton('Queues'));
-		const message = 'Could not cancel build run-1: fonderie unavailable';
+		const message = 'Could not cancel build run-1: Gordon unavailable';
 		expect(within(screen.getByRole('region', { name: 'puckdb hollingsworth' })).getByText(message).className).toContain('danger');
 		expect(within(screen.getByRole('region', { name: 'vigie hollingsworth' })).queryByText(message)).toBeNull();
 		await fireEvent.click(viewButton('List'));
@@ -209,17 +211,17 @@ describe('BuildsPage list view', () => {
 	});
 
 	it('keeps a cancel sent from a queue in flight in the list, and shows its answer there', async () => {
-		let answer!: (r: CancelResult) => void;
+		let answer!: (r: Watched) => void;
 		const { cancel } = await show(PAGE, {
 			items: {},
-			cancel: () => new Promise<CancelResult>((r) => (answer = r))
+			cancel: () => new Promise<Watched>((r) => (answer = r))
 		});
 		await fireEvent.click(screen.getByRole('button', { name: 'Cancel build pend-1' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 		await fireEvent.click(viewButton('List'));
 		expect(screen.getByText('Cancelling…')).toBeTruthy();
 		expect(screen.queryByRole('button', { name: 'Cancel build pend-1' })).toBeNull();
-		await act(() => answer(cancelResult()));
+		await act(() => answer({ state: 'recorded' }));
 		expect(cancel.mock.calls).toEqual([['pend-1']]);
 		expect(within(screen.getByRole('region', { name: 'Builds' })).getByText('Build pend-1 cancelled.')).toBeTruthy();
 		await fireEvent.click(viewButton('Queues'));
@@ -244,13 +246,8 @@ describe('BuildsPage list view', () => {
 	});
 
 	it('offers no cancel on a stale snapshot', async () => {
-		await show(
-			builds({
-				status: 'DOWN',
-				downSince: null,
-				snapshot: snapshot({ queues: QUEUES })
-			})
-		);
+		const { connect } = await show(builds({ snapshot: snapshot({ queues: QUEUES }) }));
+		await connect({ state: 'retrying', error: 'Gordon is unreachable', retryInMs: 2000 });
 		expect(bodyRows()).toHaveLength(4);
 		expect(screen.queryAllByRole('button', { name: /^Cancel build/ })).toEqual([]);
 	});

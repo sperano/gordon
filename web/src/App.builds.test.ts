@@ -1,52 +1,60 @@
 import { act, fireEvent, render, screen } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 import type { Fetch } from './lib/api';
 import { BUILD_OUTPUT_QUERY } from './lib/buildoutput';
-import { CANCEL_BUILD_MUTATION, type BuildsStatus } from './lib/builds';
+import { CANCEL_BUILD_MUTATION, CANCEL_OUTCOME_QUERY } from './lib/builds';
+import { CREATE_POLL_MS } from './lib/newtaskoutcome';
 import { RUN_EVENTS_QUERY } from './lib/thread';
 import { runMessage, stream } from './lib/thread.fixture';
-import { build, builds, cancelResult, queue, snapshot } from './lib/builds.fixture';
+import { build, builds, queue, snapshot } from './lib/builds.fixture';
 import type { BuildsStreamHandlers } from './lib/buildsstream';
 
 const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
 const loadLimits = async () => ({ accounts: [], github: [] });
 const load = async () => EMPTY;
+const KEY = '00000000-0000-4000-8000-000000000001';
 const settle = () => act(() => new Promise((r) => setTimeout(r, 0)));
 
 describe('App builds', () => {
-	it.each<[BuildsStatus, boolean]>([
-		['OFF', false],
-		['CONNECTING', true],
-		['UP', true],
-		['DOWN', true]
-	])('with the builds %s shows their link: %s', async (status, shown) => {
-		render(App, { loadLimits, load, pathname: '/', now: () => 0, loadBuildsStatus: async () => status });
-		await settle();
-		const link = screen.queryByRole('link', { name: 'Builds' });
-		expect(link?.getAttribute('href')).toBe(shown ? '/builds' : undefined);
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.restoreAllMocks();
 	});
 
-	it('hides the link when the status cannot be read', async () => {
-		const loadBuildsStatus = vi.fn(async (): Promise<BuildsStatus> => {
+	it('shows the link once the builds are read', async () => {
+		render(App, { loadLimits, load, pathname: '/', now: () => 0, loadBuildsAvailable: async () => true });
+		await settle();
+		expect(screen.getByRole('link', { name: 'Builds' }).getAttribute('href')).toBe('/builds');
+	});
+
+	it('hides the link when the builds cannot be read', async () => {
+		const loadBuildsAvailable = vi.fn(async (): Promise<boolean> => {
 			throw new Error('database unavailable');
 		});
-		render(App, { loadLimits, load, pathname: '/', now: () => 0, loadBuildsStatus });
+		render(App, { loadLimits, load, pathname: '/', now: () => 0, loadBuildsAvailable });
 		await settle();
-		expect(loadBuildsStatus).toHaveBeenCalledTimes(1);
+		expect(loadBuildsAvailable).toHaveBeenCalledTimes(1);
 		expect(screen.queryByRole('link', { name: 'Builds' })).toBeNull();
 	});
 
-	it.each(['/builds', '/builds/'])('shows the builds page at %s and cancels through the web API', async (pathname) => {
+	it.each(['/builds', '/builds/'])('shows the builds page at %s and cancels through the web API with a key and polls its outcome', async (pathname) => {
 		let handlers: BuildsStreamHandlers | undefined;
 		const subscribeBuilds = vi.fn((h: BuildsStreamHandlers) => {
 			handlers = h;
 			return () => {};
 		});
+		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+		vi.spyOn(crypto, 'randomUUID').mockReturnValue('00000000-0000-4000-8000-000000000001');
 		const bodies: { query: string; variables: Record<string, unknown> }[] = [];
 		const fetchFn: Fetch = async (_input, init) => {
-			bodies.push(JSON.parse(init.body as string));
-			return new Response(JSON.stringify({ data: { cancelBuild: cancelResult() } }), { status: 200 });
+			const body = JSON.parse(init.body as string);
+			bodies.push(body);
+			const data =
+				body.query === CANCEL_BUILD_MUTATION
+					? { cancelBuild: { build: 'b-9', duplicate: false } }
+					: { cancelBuildOutcome: { state: 'RECORDED', unchanged: false, reason: null } };
+			return new Response(JSON.stringify({ data }), { status: 200 });
 		};
 		const inbox = vi.fn(load);
 		render(App, {
@@ -56,7 +64,7 @@ describe('App builds', () => {
 			now: () => Date.parse('2026-12-09T12:00:00Z'),
 			fetchFn,
 			subscribeBuilds,
-			loadBuildsStatus: async () => 'UP'
+			loadBuildsAvailable: async () => true
 		});
 		await settle();
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Builds');
@@ -70,7 +78,11 @@ describe('App builds', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Cancel build b-9' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 		await settle();
-		expect(bodies).toEqual([{ query: CANCEL_BUILD_MUTATION, variables: { id: 'b-9' } }]);
+		expect(bodies).toEqual([{ query: CANCEL_BUILD_MUTATION, variables: { id: 'b-9', key: KEY } }]);
+		expect(screen.getByText('Cancelling…')).toBeTruthy();
+		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
+		await settle();
+		expect(bodies.slice(1)).toEqual([{ query: CANCEL_OUTCOME_QUERY, variables: { key: KEY } }]);
 		expect(screen.getByText('Build b-9 cancelled.')).toBeTruthy();
 	});
 
@@ -97,7 +109,7 @@ describe('App builds', () => {
 			now: () => Date.parse('2026-12-09T12:00:00Z'),
 			fetchFn,
 			subscribeBuilds,
-			loadBuildsStatus: async () => 'UP'
+			loadBuildsAvailable: async () => true
 		});
 		await settle();
 		await act(() => {
@@ -129,7 +141,7 @@ describe('App builds', () => {
 			hash: '#build-b-9',
 			now: () => Date.parse('2026-12-09T12:00:00Z'),
 			subscribeBuilds,
-			loadBuildsStatus: async () => 'UP'
+			loadBuildsAvailable: async () => true
 		});
 		await settle();
 		await act(() => {

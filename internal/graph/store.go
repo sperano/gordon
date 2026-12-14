@@ -34,6 +34,15 @@ type Store interface {
 	// store.ErrNoRunStream when there is none.
 	BuildRunStream(ctx context.Context, name string) (store.RunStreamView, error)
 	RunEvents(ctx context.Context, uid string, after int64, limit int) ([]store.StoredRunEvent, error)
+	// BuildsView is the image build queues and builders now, each key's
+	// perKey latest finished builds (store.Store.BuildsView).
+	BuildsView(ctx context.Context, perKey int) (store.BuildsView, error)
+	// ImageBuild is the build a request id names; store.ErrBuildNotFound
+	// when none does.
+	ImageBuild(ctx context.Context, id string) (store.ImageBuild, error)
+	// BuildsOfCommits are the builds of commits shas
+	// (store.Store.BuildsOfCommits).
+	BuildsOfCommits(ctx context.Context, shas []string) ([]store.ImageBuild, error)
 	TaskUsage(ctx context.Context, vikunjaID int64, limit int) (store.TaskUsageView, error)
 	RunSlotUse(ctx context.Context, project string) (store.SlotUse, error)
 	// AccountActivitySince is each account's limit stops and latest

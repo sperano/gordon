@@ -2,8 +2,9 @@ import { act, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import BuildsPage from './BuildsPage.svelte';
 import type { OutputReaders } from './buildoutput';
-import type { Builds, CancelResult } from './builds';
-import { build, builder, builds, cancelResult, queue, snapshot } from './builds.fixture';
+import type { Builds } from './builds';
+import type { Watched } from './newtaskoutcome';
+import { build, builder, builds, queue, snapshot } from './builds.fixture';
 import type { BuildsStreamHandlers, Connection } from './buildsstream';
 
 const NOW = Date.parse('2026-12-09T12:00:00Z');
@@ -60,7 +61,9 @@ function subscription() {
 	return { subscribe, stop, send, connect };
 }
 
-function canceller(answer: CancelResult | Error = cancelResult()) {
+const RECORDED: Watched = { state: 'recorded' };
+
+function canceller(answer: Watched | Error = RECORDED) {
 	return vi.fn(async (_id: string) => {
 		if (answer instanceof Error) {
 			throw answer;
@@ -130,9 +133,9 @@ describe('BuildsPage', () => {
 		expect(within(card('sillage hollingsworth')).queryByText(/^Recent/)).toBeNull();
 	});
 
-	it('says when fonderie lists no queue', async () => {
+	it('says when no queue holds a build', async () => {
 		await show(builds({ snapshot: snapshot({ queues: [] }) }));
-		expect(screen.getByText('fonderie lists no queues.')).toBeTruthy();
+		expect(screen.getByText('No build is queued, running or recent.')).toBeTruthy();
 	});
 
 	it("shows the builders' health", async () => {
@@ -152,12 +155,9 @@ describe('BuildsPage', () => {
 		expect(within(list).getByText('healthy').className).toContain('success');
 	});
 
-	it.each([
-		[null, 'fonderie does not probe its builders.'],
-		[[], 'No probe has finished yet.']
-	])('says builders %o as %s', async (list, text) => {
-		await show(builds({ snapshot: snapshot({ builders: list }) }));
-		expect(within(screen.getByRole('region', { name: 'Builders' })).getByText(text)).toBeTruthy();
+	it('says when no probe has finished', async () => {
+		await show(builds({ snapshot: snapshot({ builders: [] }) }));
+		expect(within(screen.getByRole('region', { name: 'Builders' })).getByText('No probe has finished yet.')).toBeTruthy();
 	});
 
 	it('updates from the subscription without a reload', async () => {
@@ -171,65 +171,34 @@ describe('BuildsPage', () => {
 		expect(screen.getByRole('status').textContent).toBe('Live');
 	});
 
-	it('shows the down banner and marks the last snapshot stale, without cancel', async () => {
-		const { send } = await show(builds({ snapshot: snapshot({ queues: [BUSY] }) }));
-		expect(screen.queryByRole('alert')).toBeNull();
-		expect(screen.queryByText('stale')).toBeNull();
-		await send(builds({ status: 'DOWN', downSince: '2026-12-09T11:59:00Z', snapshot: snapshot({ queues: [BUSY] }) }));
-		const banner = screen.getByRole('alert');
-		expect(banner.textContent?.replace(/\s+/g, ' ').trim()).toMatch(
-			/^fonderie down since .+\. What follows is its last snapshot, no longer live\.$/
-		);
-		expect(banner.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-09T11:59:00Z');
-		expect(screen.getByText('stale').className).toBe('chip warning');
-		expect(screen.getByText('stale').closest('.snapshot')?.classList.contains('stale')).toBe(true);
-		expect(screen.queryAllByRole('button', { name: /^Cancel build/ })).toEqual([]);
-		expect(screen.getByRole('status').textContent).toBe('fonderie down');
-		await send(builds({ snapshot: snapshot({ queues: [BUSY] }) }));
-		expect(screen.queryByRole('alert')).toBeNull();
-		expect(screen.queryByText('stale')).toBeNull();
-	});
-
-	it('says when fonderie is down before any snapshot', async () => {
-		await show(builds({ status: 'DOWN', downSince: '2026-12-09T11:59:00Z', snapshot: null }));
-		expect(screen.getByRole('alert').textContent).toContain('Gordon has no snapshot of it yet.');
-		expect(screen.queryByText("Waiting for fonderie's first snapshot…")).toBeNull();
-	});
-
-	it('shows the down banner without a time when fonderie gives none', async () => {
-		await show(builds({ status: 'DOWN', downSince: null, snapshot: snapshot({ queues: [BUSY] }) }));
-		const banner = screen.getByRole('alert');
-		expect(banner.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-			'fonderie down. What follows is its last snapshot, no longer live.'
-		);
-		expect(banner.querySelector('time')).toBeNull();
-		expect(screen.getByText('stale').className).toBe('chip warning');
-	});
-
 	it("marks the snapshot stale while Gordon's own stream is lost", async () => {
 		const { connect } = await show(builds({ snapshot: snapshot({ queues: [BUSY] }) }));
 		await connect({ state: 'retrying', error: 'Gordon is unreachable', retryInMs: 2000 });
-		expect(screen.getByText('stale')).toBeTruthy();
+		expect(screen.getByText('stale').className).toBe('chip warning');
+		expect(screen.getByText('stale').closest('.snapshot')?.classList.contains('stale')).toBe(true);
 		expect(screen.queryByRole('alert')).toBeNull();
 		expect(screen.getByRole('status').textContent).toBe('Reconnecting in 2s: Gordon is unreachable');
 		expect(screen.queryAllByRole('button', { name: /^Cancel build/ })).toEqual([]);
+		await connect({ state: 'open' });
+		expect(screen.queryByText('stale')).toBeNull();
+		expect(screen.getAllByRole('button', { name: /^Cancel build/ }).length).toBeGreaterThan(0);
 	});
 
-	it('waits for the first snapshot while fonderie is connecting', async () => {
+	it('is not stale while its stream is open', async () => {
+		await show(builds({ snapshot: snapshot({ queues: [BUSY] }) }));
+		expect(screen.queryByText('stale')).toBeNull();
+		expect(screen.getAllByRole('button', { name: /^Cancel build/ }).length).toBeGreaterThan(0);
+	});
+
+	it('waits for the first snapshot', async () => {
 		const sub = subscription();
 		render(BuildsPage, { subscribe: sub.subscribe, cancel: canceller(), output: noOutput(), now: () => NOW });
 		expect(screen.getByRole('status').textContent).toBe('Connecting…');
 		await sub.connect({ state: 'open' });
-		await sub.send(builds({ status: 'CONNECTING', snapshot: null }));
-		expect(screen.getByText("Waiting for fonderie's first snapshot…")).toBeTruthy();
-		expect(screen.getByRole('status').textContent).toBe('Connected');
-	});
-
-	it('says the builds are off', async () => {
-		const sub = await show(builds({ status: 'OFF', snapshot: null }));
-		await sub.connect({ state: 'closed' });
-		expect(screen.getByText('The builds are off: this deployment configures no fonderie.')).toBeTruthy();
-		expect(screen.getByRole('status').textContent).toBe('Off');
+		expect(screen.getByText('Waiting for the first snapshot…')).toBeTruthy();
+		expect(screen.getByRole('status').textContent).toBe('Live');
+		await sub.send(builds());
+		expect(screen.queryByText('Waiting for the first snapshot…')).toBeNull();
 	});
 
 	it('stops the subscription when it goes', async () => {
@@ -242,7 +211,7 @@ describe('BuildsPage', () => {
 describe('BuildsPage cancel', () => {
 	const PAGE = builds({ snapshot: snapshot({ queues: [BUSY] }) });
 
-	async function confirmCancel(answer: CancelResult | Error, id = 'pend-1') {
+	async function confirmCancel(answer: Watched | Error, id = 'pend-1') {
 		const page = await show(PAGE, canceller(answer));
 		await fireEvent.click(screen.getByRole('button', { name: `Cancel build ${id}` }));
 		const confirm = screen.getByRole('button', { name: 'Confirm' });
@@ -254,10 +223,14 @@ describe('BuildsPage cancel', () => {
 	}
 
 	it.each([
-		[cancelResult(), 'Build pend-1 cancelled.', 'success'],
-		[cancelResult({ outcome: 'NOT_CANCELLABLE', message: 'build finished', state: 'succeeded' }), 'Build pend-1 already finished (succeeded).', 'warning'],
-		[cancelResult({ outcome: 'NOT_FOUND', message: 'no build pend-1' }), 'Build pend-1 not found.', 'warning']
-	])('confirms, sends the cancel and shows %o', async (answer, text, tone) => {
+		[RECORDED, 'Build pend-1 cancelled.', 'success'],
+		[{ state: 'refused', unchanged: false, reason: 'build-finished' }, 'Build pend-1 already finished.', 'warning'],
+		[{ state: 'refused', unchanged: false, reason: 'build-not-found' }, 'Build pend-1 not found.', 'warning'],
+		[{ state: 'refused', unchanged: false, reason: 'image-builds-off' }, 'Image builds are off: build pend-1 was not cancelled.', 'warning'],
+		[{ state: 'refused', unchanged: false, reason: 'odd' }, 'Cancel of build pend-1 refused: odd.', 'danger'],
+		[{ state: 'failed', reason: 'gave up' }, 'Could not cancel build pend-1: gave up.', 'danger'],
+		[{ state: 'unknown' }, 'The cancel of build pend-1 is still pending: Gordon has not said yet what became of it.', 'warning']
+	] as [Watched, string, string][])('confirms, sends the cancel and shows %o', async (answer, text, tone) => {
 		const { cancel } = await confirmCancel(answer);
 		expect(cancel.mock.calls).toEqual([['pend-1']]);
 		const notice = within(card('puckdb hollingsworth')).getByText(text);
@@ -268,34 +241,34 @@ describe('BuildsPage cancel', () => {
 	});
 
 	it('shows a failed cancel', async () => {
-		await confirmCancel(new Error('fonderie unavailable'), 'run-1');
-		expect(screen.getByText('Could not cancel build run-1: fonderie unavailable').className).toContain('danger');
+		await confirmCancel(new Error('Gordon unavailable'), 'run-1');
+		expect(screen.getByText('Could not cancel build run-1: Gordon unavailable').className).toContain('danger');
 	});
 
-	it('says the cancel is on its way until fonderie answers', async () => {
-		let answer!: (r: CancelResult) => void;
-		const cancel = vi.fn(() => new Promise<CancelResult>((r) => (answer = r)));
+	it('says the cancel is on its way until Gordon says what became of it', async () => {
+		let answer!: (r: Watched) => void;
+		const cancel = vi.fn(() => new Promise<Watched>((r) => (answer = r)));
 		await show(PAGE, cancel);
 		await fireEvent.click(screen.getByRole('button', { name: 'Cancel build run-1' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 		expect(screen.getByText('Cancelling…')).toBeTruthy();
 		expect(screen.queryByRole('button', { name: 'Cancel build run-1' })).toBeNull();
-		await act(() => answer(cancelResult()));
+		await act(() => answer(RECORDED));
 		expect(screen.queryByText('Cancelling…')).toBeNull();
 		expect(screen.getByText('Build run-1 cancelled.')).toBeTruthy();
 	});
 
 	it("keeps each build's outcome when cancels in one queue are answered together", async () => {
-		const answers = new Map<string, (r: CancelResult) => void>();
-		const cancel = vi.fn((id: string) => new Promise<CancelResult>((r) => answers.set(id, r)));
+		const answers = new Map<string, (r: Watched) => void>();
+		const cancel = vi.fn((id: string) => new Promise<Watched>((r) => answers.set(id, r)));
 		await show(PAGE, cancel);
 		for (const id of ['run-1', 'pend-1']) {
 			await fireEvent.click(screen.getByRole('button', { name: `Cancel build ${id}` }));
 			await fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 		}
 		expect(cancel.mock.calls).toEqual([['run-1'], ['pend-1']]);
-		await act(() => answers.get('pend-1')!(cancelResult({ outcome: 'NOT_FOUND', message: 'no build pend-1' })));
-		await act(() => answers.get('run-1')!(cancelResult()));
+		await act(() => answers.get('pend-1')!({ state: 'refused', unchanged: false, reason: 'build-not-found' }));
+		await act(() => answers.get('run-1')!(RECORDED));
 		const notices = within(card('puckdb hollingsworth'))
 			.getAllByRole('status')
 			.map((n) => n.firstChild?.textContent?.trim());

@@ -66,6 +66,19 @@ func TestUnfinishedReview(t *testing.T) {
 	}
 }
 
+// TestCancelBuild: the key names the build's queue, the build and the
+// command, so two cancels of one build are two intents.
+func TestCancelBuild(t *testing.T) {
+	a := CancelBuild("app", "lab", "b-1", "eric", "web-c1")
+	if a.Kind != CancelImageBuild || a.Target != BuildKey("app", "lab") || a.Value != "b-1" || a.Detail != "eric" ||
+		a.Key != "cancel-image-build:image-build/app/lab:b-1:web-c1" {
+		t.Errorf("cancel build %+v", a)
+	}
+	if CancelBuild("app", "lab", "b-1", "eric", "web-c2").Key == a.Key {
+		t.Error("two commands share a key")
+	}
+}
+
 // TestBuildTask: the key names the Task, the build and the attempt, so
 // each attempt's create and delete are their own intents.
 func TestBuildTask(t *testing.T) {

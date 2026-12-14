@@ -263,7 +263,7 @@ export interface Thread {
 	relations: Relations;
 	siblings: RelatedTask[];
 	pullRequests: PullRequest[];
-	/** The image builds the merges of its pull requests started, as fonderie's latest snapshot holds them. */
+	/** The image builds the merges of its pull requests started, as Gordon's latest snapshot holds them. */
 	builds: TaskBuild[];
 	runs: RunSummary[];
 	runStreams: RunStreamData[];

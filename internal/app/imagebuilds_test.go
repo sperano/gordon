@@ -132,18 +132,25 @@ func TestWireImageBuildIntake(t *testing.T) {
 	}
 	proc := &worker.Processor{}
 	ex := map[action.Kind]worker.Executor{}
-	wireImageBuildIntake(config.Worker{}, nil, proc, upstream.GitHub{}, ex)
-	if proc.Router.Builds != nil || proc.State.Builds != nil || proc.State.Changes != nil || len(ex) != 0 {
+	wireImageBuildIntake(config.Worker{}, nil, nil, proc, upstream.GitHub{}, ex)
+	if proc.Router.Builds != nil || proc.State.Builds != nil || proc.State.Changes != nil ||
+		proc.State.ImageBuilds != nil || len(ex) != 0 {
 		t.Fatalf("image builds off wired %+v, %v", proc.Router.Builds, ex)
 	}
 	cfg := config.Worker{ImageBuilds: config.ImageBuilds{Catalog: cat}}
 	sched := buildqueue.New(nil, unwiredBuilds{}, buildChecks{}, cat, wallClock{})
-	wireImageBuildIntake(cfg, sched, proc, upstream.GitHub{}, ex)
-	if proc.Router.Builds != cat || proc.State.Builds != cat || proc.State.Changes != (upstream.GitHub{}) {
-		t.Fatalf("router catalogue %v, changes %v", proc.Router.Builds, proc.State.Changes)
+	reader := store.ImageBuilds{}
+	wireImageBuildIntake(cfg, sched, reader, proc, upstream.GitHub{}, ex)
+	if proc.Router.Builds != cat || proc.State.Builds != cat || proc.State.Changes != (upstream.GitHub{}) ||
+		proc.State.ImageBuilds != reader {
+		t.Fatalf("router catalogue %v, changes %v, builds %v", proc.Router.Builds, proc.State.Changes,
+			proc.State.ImageBuilds)
 	}
 	if got, ok := ex[action.QueueImageBuild].(buildintake.Executor); !ok || got.Queue != sched {
 		t.Fatalf("queue-image-build executor = %#v", ex[action.QueueImageBuild])
+	}
+	if got, ok := ex[action.CancelImageBuild].(buildintake.CancelExecutor); !ok || got.Queue != sched {
+		t.Fatalf("cancel-image-build executor = %#v", ex[action.CancelImageBuild])
 	}
 }
 

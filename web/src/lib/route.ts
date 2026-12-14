@@ -42,7 +42,7 @@ const SETTINGS_PATH = /^\/settings(?:\/([^/]+))?\/?$/;
  * at /vikunja/tasks/{id}, a board at /board and /board/{project}, a task
  * list at /list and /list/{project}, the
  * new-task form at /new, a project's settings at /settings and
- * /settings/{project}, the new-project form at /projects/new, fonderie's
+ * /settings/{project}, the new-project form at /projects/new, Gordon's
  * image builds at /builds, the agents' pods at /pods, the task search at /search (its query in the
  * address's search part, search.ts queryOf), the help page at /help. */
 export function routeOf(pathname: string): Route {

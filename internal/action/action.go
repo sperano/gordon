@@ -138,6 +138,11 @@ const (
 	// (BuildTask) once the build no longer runs it: a cancel, a deadline,
 	// a Task no build owns.
 	DeleteBuildTask Kind = "delete-build-task"
+	// CancelImageBuild cancels the image build Value on the scheduler
+	// (the owner's cancel-build command, once per command: its key ends
+	// the action's): Target is the build's key (BuildKey), Detail who
+	// cancelled it. A build already finished is left as it is.
+	CancelImageBuild Kind = "cancel-image-build"
 )
 
 // The values of a SetFixSuggestions action.
@@ -250,6 +255,17 @@ func PushTask(project int64, rule, sha string) Action {
 func QueueBuild(image, environment, id, detail string) Action {
 	a := New(QueueImageBuild, BuildKey(image, environment), id)
 	a.Detail = detail
+	return a
+}
+
+// CancelBuild is the cancel-image-build action of the cancel-build
+// command key on build id of the key (image, environment), by who
+// cancels: its key carries the command's, so each command is its own
+// intent.
+func CancelBuild(image, environment, id, by, key string) Action {
+	a := New(CancelImageBuild, BuildKey(image, environment), id)
+	a.Detail = by
+	a.Key += ":" + key
 	return a
 }
 

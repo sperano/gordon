@@ -80,7 +80,7 @@ func (s *Store) ClaimActions(ctx context.Context, owner string, limit int, ttl t
 const releaseLease = `lease_token = NULL, lease_owner = NULL, lease_until = NULL`
 
 // ActionDone records the write as made (or found already made); a
-// create-task's command is noted NoteCreated.
+// create-task's or a cancel-image-build's command is noted NoteCreated.
 func (s *Store) ActionDone(ctx context.Context, l Lease) error {
 	return s.finishAction(ctx, actionEnd{note: NoteCreated}, `UPDATE actions SET state = 'done', finished_at = now(),
 		last_error = '', `+releaseLease+` WHERE id = $1 AND lease_token = $2::uuid AND state = 'running'
@@ -180,8 +180,8 @@ func (s *Store) cancelOrphanLevel(ctx context.Context) (int64, error) {
 	return n, err
 }
 
-// ActionFailed dead-letters the action; a create-task's command is noted
-// NoteFailed and reason, and the agent subtask it was to create is failed
+// ActionFailed dead-letters the action; a create-task's or a
+// cancel-image-build's command is noted NoteFailed and reason, and the agent subtask it was to create is failed
 // with reason (failUncreated), in the same transaction.
 func (s *Store) ActionFailed(ctx context.Context, l Lease, reason string) error {
 	return s.finishAction(ctx, actionEnd{note: NoteFailed + " " + reason, failure: reason},

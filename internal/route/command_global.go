@@ -18,7 +18,12 @@ type ChatSpec struct {
 	TurnTimeoutSeconds int    `json:"turn_timeout_seconds"`
 }
 
-func (r Router) globalCommand(ev event.Event) Decision {
+// globalCommand routes a command on no task: a cancel-build, or a chat
+// to the global Session.
+func (r Router) globalCommand(ev event.Event, st State) Decision {
+	if ev.Command.Name == event.CommandCancelBuild {
+		return r.cancelBuild(ev, st)
+	}
 	fd := r.family(run.TaskCommand, "")
 	s := r.Config.GlobalSession
 	if s == nil {

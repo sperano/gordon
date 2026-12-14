@@ -1,6 +1,6 @@
 <script lang="ts">
 	// A build's cancel: the Cancel button, then Confirm or Keep (Escape
-	// keeps), then "Cancelling…" until fonderie answers.
+	// keeps), then "Cancelling…" until Gordon says what became of it.
 	import type { CancelControls } from './buildsview';
 
 	let { id, cancel }: { id: string; cancel: CancelControls } = $props();
