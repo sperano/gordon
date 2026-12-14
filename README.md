@@ -227,6 +227,10 @@ labels, ntfy and auto-merge.
   re-read per request), the Session reads and idle-resume annotation
   patches, and a pod exec stream over the API server's websocket;
   `kelostest` is a fake API for tests, with `Diff` of two Tasks.
+  Also the global Session's create and delete (UID precondition), its
+  workspace claim's read and a command run to its end (`Run`);
+  `kelostest` serves the Sessions (optionally left terminating) and
+  claims, not `Run`.
 - `internal/replay`: Sanitized deliveries in `testdata/` with their fresh
   state, ledger and exact expected decisions.
 - `internal/pushtask`: The title and description of a push-trigger rule's
@@ -472,6 +476,16 @@ labels, ntfy and auto-merge.
   Each change of the reason an ask is held back (its Session not ready,
   resuming, busy, missing, failed) records a notice on the task, and a
   held ask's delivery records one that ends the hold.
+  A chat to a global Session Gordon owns waits while it is replaced, is
+  answered under the running template's variant, and runs the template's
+  refresh command in the pod before its turn (a failure goes ahead, with
+  a notice).
+- `internal/globalsession`: The global chat's Session when the routing
+  file gives `global_session` templates: a reconcile pass that compares
+  the live Session with the owner's choice (`global_session` row) and
+  queues a replace action, and its executor, which deletes another
+  Session, waits for it and its workspace claim to go, and creates the
+  chosen template's.
 - `internal/session`: The agent session store, on the worker's agent
   listener beside the MCP server: a run's Claude Code session file put and
   read by the run's Kelos Task UID (and its task's latest), in Postgres

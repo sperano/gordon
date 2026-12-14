@@ -46,7 +46,7 @@ func TestWebChatReadsAndSends(t *testing.T) {
 
 func webChatAPI(f *fakeWebChat) *API {
 	routing := testRouting()
-	routing.GlobalSession = &profile.AskSession{Name: "global-chat", Variant: "claude-opus"}
+	routing.GlobalSession = &profile.GlobalSession{AskSession: profile.AskSession{Name: "global-chat", Variant: "claude-opus"}}
 	return New(Config{Store: &graphtest.Store{}, Chat: f, Owner: owner, Routing: routing})
 }
 

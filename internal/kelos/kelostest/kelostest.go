@@ -3,7 +3,9 @@
 // API server serves it (create, get, list with a label selector and
 // pages), with AlreadyExists on a taken name, an optional admission check
 // and failure injection (refuse a create, or apply it and drop the
-// response).
+// response); and its sessions collection (create, get, delete with a
+// UID precondition, optionally left terminating) and the
+// PersistentVolumeClaims a test puts.
 package kelostest
 
 import (
@@ -47,6 +49,8 @@ type Server struct {
 	// snapshots are the lists being paged, by continue-token prefix: a
 	// later page reads the list as its first page saw it.
 	snapshots [][]json.RawMessage
+	// sessions is the Sessions collection (sessions.go).
+	sessions sessionStore
 }
 
 // DropResponse in FailCreates runs the create (admission, the name
@@ -56,7 +60,8 @@ const DropResponse = 0
 
 // New starts a fake API for namespace.
 func New(namespace string) *Server {
-	s := &Server{Namespace: namespace, tasks: map[string]json.RawMessage{}}
+	s := &Server{Namespace: namespace, tasks: map[string]json.RawMessage{},
+		sessions: sessionStore{objects: map[string]map[string]any{}, claims: map[string]bool{}}}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	return s
 }
@@ -151,6 +156,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.lastAuth = r.Header.Get("Authorization")
 	s.mu.Unlock()
+	if s.serveSessions(w, r) {
+		return
+	}
 	prefix := fmt.Sprintf("/apis/%s/%s/namespaces/%s/tasks", kelos.Group, kelos.Version, s.Namespace)
 	rest, ok := strings.CutPrefix(r.URL.Path, prefix)
 	switch {

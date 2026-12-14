@@ -23,7 +23,7 @@ func chatDelivery(t *testing.T) event.Delivery {
 
 func TestGlobalChatCommand(t *testing.T) {
 	r := router()
-	r.Config.GlobalSession = &profile.AskSession{Name: "global-chat", Variant: "claude-opus", TurnTimeoutSeconds: 90}
+	r.Config.GlobalSession = &profile.GlobalSession{AskSession: profile.AskSession{Name: "global-chat", Variant: "claude-opus", TurnTimeoutSeconds: 90}}
 	d := r.DecideAuthenticated(chatDelivery(t), route.State{}, replay.Ledger{})
 	if d.Outcome != route.Act || d.DeliveryKey != "command/global/web-chat-1" || len(d.Families) != 1 {
 		t.Fatalf("decision %+v, want one acted global command", d)
@@ -67,7 +67,7 @@ func globalTask() *event.Task {
 // key, and it changes no status.
 func TestGlobalTaskAsk(t *testing.T) {
 	r := router()
-	r.Config.GlobalSession = &profile.AskSession{Name: "global-chat", Variant: "claude-opus", TurnTimeoutSeconds: 90}
+	r.Config.GlobalSession = &profile.GlobalSession{AskSession: profile.AskSession{Name: "global-chat", Variant: "claude-opus", TurnTimeoutSeconds: 90}}
 	d, fd := decideCmd(t, r, event.Command{Name: event.CommandAsk, Task: 1000004, Text: "what changed?"},
 		route.State{Task: globalTask()}, replay.Ledger{})
 	expectFamily(t, fd, run.TaskCommand, route.Act, "")
@@ -109,7 +109,7 @@ func TestGlobalTaskAskOff(t *testing.T) {
 // change, even with a global Session.
 func TestGlobalTaskRefusesEveryOtherCommand(t *testing.T) {
 	r := router()
-	r.Config.GlobalSession = &profile.AskSession{Name: "global-chat", Variant: "claude-opus"}
+	r.Config.GlobalSession = &profile.GlobalSession{AskSession: profile.AskSession{Name: "global-chat", Variant: "claude-opus"}}
 	commands := taskCommands(t)
 	if len(commands) != len(event.CommandNames)-3 {
 		t.Fatalf("%d task commands of %d, want every one but create-task, chat and cancel-build", len(commands), len(event.CommandNames))

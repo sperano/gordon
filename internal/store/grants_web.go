@@ -16,6 +16,7 @@ var webTables = []string{
 	"builder_probes",
 	"github_rate_limits",
 	"global_chat_entries",
+	"global_session",
 	"image_builds",
 	"project_settings",
 	"pull_request_files",
@@ -81,6 +82,11 @@ const webNotificationUpdate = "read_at"
 // webPriorityColumns are the tasks columns the web role updates for the
 // owner's priority (store.SetTaskPriority).
 const webPriorityColumns = "priority, updated_at"
+
+// webGlobalSessionColumns are the global_session columns the web role
+// updates: the owner's choice of template (store.SetGlobalSessionTemplate),
+// never what the worker saw running.
+const webGlobalSessionColumns = "template, revision, updated_at, updated_by"
 
 // webSnoozeColumns are the tasks columns the web role updates for the
 // owner's snooze (store.SnoozeTask); webDescriptionColumns are the
@@ -166,7 +172,8 @@ func sqlList(values []string) string {
 // project's settings (receiverSettingsColumns: never its name, never a
 // new row), the insert of a web command and its row's progress
 // (webInboxColumns), never a stored body, a task's snooze
-// (webSnoozeColumns) and priority (webPriorityColumns), the API tokens
+// (webSnoozeColumns) and priority (webPriorityColumns), the global chat's
+// Session template (webGlobalSessionColumns), the API tokens
 // (webTokenInsert, webTokenUpdate) and the notifications' read mark
 // (webNotificationUpdate).
 func webGrants(name, revoke, usage string) []string {
@@ -185,6 +192,7 @@ func webGrants(name, revoke, usage string) []string {
 		"GRANT UPDATE (" + receiverSettingsColumns + ") ON project_settings TO " + role,
 		"GRANT UPDATE (" + webDescriptionColumns + ") ON tasks TO " + role,
 		"GRANT UPDATE (" + webPriorityColumns + ") ON tasks TO " + role,
+		"GRANT UPDATE (" + webGlobalSessionColumns + ") ON global_session TO " + role,
 		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role,
 		"GRANT SELECT (" + webInboxColumns + ") ON inbox TO " + role,
 		"GRANT SELECT, INSERT (" + webTokenInsert + "), UPDATE (" + webTokenUpdate + ") ON api_tokens TO " + role,

@@ -29,7 +29,7 @@ func TestValidateAskSessions(t *testing.T) {
 
 func TestValidateGlobalSession(t *testing.T) {
 	c := Defaults()
-	c.GlobalSession = validAsk()
+	c.GlobalSession = &GlobalSession{AskSession: *validAsk()}
 	if err := c.ValidateAskSessions(); err != nil {
 		t.Fatal(err)
 	}

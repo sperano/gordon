@@ -74,7 +74,7 @@ func (p Project) FansOut() bool { return len(p.FanOut()) >= MinFanOutSessions }
 // answer is told apart by its agent).
 func (c Config) ValidateAskSessions() error {
 	if c.GlobalSession != nil {
-		if err := c.validAskSession(*c.GlobalSession); err != nil {
+		if err := c.validGlobalSession(*c.GlobalSession); err != nil {
 			return fmt.Errorf("global_session %w", err)
 		}
 	}

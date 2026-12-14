@@ -238,7 +238,22 @@ type ComplexityRoot struct {
 	}
 
 	GlobalChat struct {
-		ID func(childComplexity int) int
+		ID      func(childComplexity int) int
+		Session func(childComplexity int) int
+	}
+
+	GlobalChatSession struct {
+		Chosen    func(childComplexity int) int
+		Running   func(childComplexity int) int
+		Switching func(childComplexity int) int
+		Templates func(childComplexity int) int
+		UpdatedAt func(childComplexity int) int
+	}
+
+	GlobalChatTemplate struct {
+		Model   func(childComplexity int) int
+		Name    func(childComplexity int) int
+		Variant func(childComplexity int) int
 	}
 
 	GraphEdge struct {
@@ -302,6 +317,7 @@ type ComplexityRoot struct {
 		SendMessage           func(childComplexity int, id ID, key string, mode MessageMode, text string) int
 		SetAgent              func(childComplexity int, id ID, key string, agent string) int
 		SetFixSuggestions     func(childComplexity int, id ID, key string, on bool) int
+		SetGlobalChatTemplate func(childComplexity int, template string) int
 		SetPriority           func(childComplexity int, id ID, priority *TaskPriority) int
 		SetProjectArchived    func(childComplexity int, project string, archived bool) int
 		SetProjectFavorite    func(childComplexity int, project string, favorite bool) int
@@ -772,6 +788,7 @@ type MutationResolver interface {
 	MarkNotificationsRead(ctx context.Context, upTo ID, task *ID) (int, error)
 	SetResources(ctx context.Context, id ID, key string, cores string, memory string) (*CommandReceipt, error)
 	SetPriority(ctx context.Context, id ID, priority *TaskPriority) (*TaskSummary, error)
+	SetGlobalChatTemplate(ctx context.Context, template string) (*GlobalChat, error)
 }
 type QueryResolver interface {
 	Task(ctx context.Context, id ID) (*Task, error)
@@ -1589,6 +1606,62 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.GlobalChat.ID(childComplexity), true
+	case "GlobalChat.session":
+		if e.ComplexityRoot.GlobalChat.Session == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalChat.Session(childComplexity), true
+
+	case "GlobalChatSession.chosen":
+		if e.ComplexityRoot.GlobalChatSession.Chosen == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalChatSession.Chosen(childComplexity), true
+	case "GlobalChatSession.running":
+		if e.ComplexityRoot.GlobalChatSession.Running == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalChatSession.Running(childComplexity), true
+	case "GlobalChatSession.switching":
+		if e.ComplexityRoot.GlobalChatSession.Switching == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalChatSession.Switching(childComplexity), true
+	case "GlobalChatSession.templates":
+		if e.ComplexityRoot.GlobalChatSession.Templates == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalChatSession.Templates(childComplexity), true
+	case "GlobalChatSession.updatedAt":
+		if e.ComplexityRoot.GlobalChatSession.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalChatSession.UpdatedAt(childComplexity), true
+
+	case "GlobalChatTemplate.model":
+		if e.ComplexityRoot.GlobalChatTemplate.Model == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalChatTemplate.Model(childComplexity), true
+	case "GlobalChatTemplate.name":
+		if e.ComplexityRoot.GlobalChatTemplate.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalChatTemplate.Name(childComplexity), true
+	case "GlobalChatTemplate.variant":
+		if e.ComplexityRoot.GlobalChatTemplate.Variant == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalChatTemplate.Variant(childComplexity), true
 
 	case "GraphEdge.blockedBy":
 		if e.ComplexityRoot.GraphEdge.BlockedBy == nil {
@@ -1958,6 +2031,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetFixSuggestions(childComplexity, args["id"].(ID), args["key"].(string), args["on"].(bool)), true
+	case "Mutation.setGlobalChatTemplate":
+		if e.ComplexityRoot.Mutation.SetGlobalChatTemplate == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setGlobalChatTemplate_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetGlobalChatTemplate(childComplexity, args["template"].(string)), true
 	case "Mutation.setPriority":
 		if e.ComplexityRoot.Mutation.SetPriority == nil {
 			break
@@ -4490,8 +4574,38 @@ func (ec *executionContext) childFields_GlobalChat(ctx context.Context, field gr
 	switch field.Name {
 	case "id":
 		return ec.fieldContext_GlobalChat_id(ctx, field)
+	case "session":
+		return ec.fieldContext_GlobalChat_session(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type GlobalChat", field.Name)
+}
+
+func (ec *executionContext) childFields_GlobalChatSession(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "templates":
+		return ec.fieldContext_GlobalChatSession_templates(ctx, field)
+	case "chosen":
+		return ec.fieldContext_GlobalChatSession_chosen(ctx, field)
+	case "running":
+		return ec.fieldContext_GlobalChatSession_running(ctx, field)
+	case "switching":
+		return ec.fieldContext_GlobalChatSession_switching(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_GlobalChatSession_updatedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type GlobalChatSession", field.Name)
+}
+
+func (ec *executionContext) childFields_GlobalChatTemplate(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_GlobalChatTemplate_name(ctx, field)
+	case "variant":
+		return ec.fieldContext_GlobalChatTemplate_variant(ctx, field)
+	case "model":
+		return ec.fieldContext_GlobalChatTemplate_model(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type GlobalChatTemplate", field.Name)
 }
 
 func (ec *executionContext) childFields_GraphEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -6031,6 +6145,20 @@ func (ec *executionContext) field_Mutation_setFixSuggestions_args(ctx context.Co
 		return nil, err
 	}
 	args["on"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setGlobalChatTemplate_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "template",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["template"] = arg0
 	return args, nil
 }
 
@@ -9626,6 +9754,249 @@ func (ec *executionContext) fieldContext_GlobalChat_id(_ context.Context, field 
 	return graphql.NewScalarFieldContext("GlobalChat", field, false, false, "ID")
 }
 
+func (ec *executionContext) _GlobalChat_session(ctx context.Context, field graphql.CollectedField, obj *GlobalChat) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalChat_session(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Session, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *GlobalChatSession) graphql.Marshaler {
+			return ec.marshalOGlobalChatSession2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGlobalChatSession(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalChat_session(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "GlobalChat",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_GlobalChatSession(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _GlobalChatSession_templates(ctx context.Context, field graphql.CollectedField, obj *GlobalChatSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalChatSession_templates(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Templates, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []GlobalChatTemplate) graphql.Marshaler {
+			return ec.marshalNGlobalChatTemplate2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGlobalChatTemplateᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalChatSession_templates(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "GlobalChatSession",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_GlobalChatTemplate(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _GlobalChatSession_chosen(ctx context.Context, field graphql.CollectedField, obj *GlobalChatSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalChatSession_chosen(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Chosen, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *GlobalChatTemplate) graphql.Marshaler {
+			return ec.marshalNGlobalChatTemplate2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGlobalChatTemplate(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalChatSession_chosen(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "GlobalChatSession",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_GlobalChatTemplate(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _GlobalChatSession_running(ctx context.Context, field graphql.CollectedField, obj *GlobalChatSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalChatSession_running(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Running, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *GlobalChatTemplate) graphql.Marshaler {
+			return ec.marshalOGlobalChatTemplate2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGlobalChatTemplate(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalChatSession_running(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "GlobalChatSession",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_GlobalChatTemplate(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _GlobalChatSession_switching(ctx context.Context, field graphql.CollectedField, obj *GlobalChatSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalChatSession_switching(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Switching, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalChatSession_switching(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GlobalChatSession", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _GlobalChatSession_updatedAt(ctx context.Context, field graphql.CollectedField, obj *GlobalChatSession) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalChatSession_updatedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UpdatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalChatSession_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GlobalChatSession", field, false, false, "Time")
+}
+
+func (ec *executionContext) _GlobalChatTemplate_name(ctx context.Context, field graphql.CollectedField, obj *GlobalChatTemplate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalChatTemplate_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalChatTemplate_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GlobalChatTemplate", field, false, false, "String")
+}
+
+func (ec *executionContext) _GlobalChatTemplate_variant(ctx context.Context, field graphql.CollectedField, obj *GlobalChatTemplate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalChatTemplate_variant(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Variant, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalChatTemplate_variant(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GlobalChatTemplate", field, false, false, "String")
+}
+
+func (ec *executionContext) _GlobalChatTemplate_model(ctx context.Context, field graphql.CollectedField, obj *GlobalChatTemplate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalChatTemplate_model(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Model, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalChatTemplate_model(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GlobalChatTemplate", field, false, false, "String")
+}
+
 func (ec *executionContext) _GraphEdge_task(ctx context.Context, field graphql.CollectedField, obj *GraphEdge) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -11515,6 +11886,50 @@ func (ec *executionContext) fieldContext_Mutation_setPriority(ctx context.Contex
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_setPriority_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_setGlobalChatTemplate(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setGlobalChatTemplate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetGlobalChatTemplate(ctx, fc.Args["template"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *GlobalChat) graphql.Marshaler {
+			return ec.marshalNGlobalChat2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGlobalChat(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setGlobalChatTemplate(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_GlobalChat(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setGlobalChatTemplate_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -22074,6 +22489,107 @@ func (ec *executionContext) _GlobalChat(ctx context.Context, sel ast.SelectionSe
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "session":
+			out.Values[i] = ec._GlobalChat_session(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var globalChatSessionImplementors = []string{"GlobalChatSession"}
+
+func (ec *executionContext) _GlobalChatSession(ctx context.Context, sel ast.SelectionSet, obj *GlobalChatSession) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, globalChatSessionImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("GlobalChatSession")
+		case "templates":
+			out.Values[i] = ec._GlobalChatSession_templates(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "chosen":
+			out.Values[i] = ec._GlobalChatSession_chosen(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "running":
+			out.Values[i] = ec._GlobalChatSession_running(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "switching":
+			out.Values[i] = ec._GlobalChatSession_switching(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updatedAt":
+			out.Values[i] = ec._GlobalChatSession_updatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var globalChatTemplateImplementors = []string{"GlobalChatTemplate"}
+
+func (ec *executionContext) _GlobalChatTemplate(ctx context.Context, sel ast.SelectionSet, obj *GlobalChatTemplate) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, globalChatTemplateImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("GlobalChatTemplate")
+		case "name":
+			out.Values[i] = ec._GlobalChatTemplate_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "variant":
+			out.Values[i] = ec._GlobalChatTemplate_variant(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "model":
+			out.Values[i] = ec._GlobalChatTemplate_model(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -22592,6 +23108,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "setPriority":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_setPriority(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setGlobalChatTemplate":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setGlobalChatTemplate(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -26001,6 +26524,34 @@ func (ec *executionContext) marshalNGlobalChat2ᚖgithubᚗcomᚋsperanoᚋgordo
 	return ec._GlobalChat(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNGlobalChatTemplate2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGlobalChatTemplate(ctx context.Context, sel ast.SelectionSet, v GlobalChatTemplate) graphql.Marshaler {
+	return ec._GlobalChatTemplate(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNGlobalChatTemplate2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGlobalChatTemplateᚄ(ctx context.Context, sel ast.SelectionSet, v []GlobalChatTemplate) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNGlobalChatTemplate2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGlobalChatTemplate(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNGlobalChatTemplate2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGlobalChatTemplate(ctx context.Context, sel ast.SelectionSet, v *GlobalChatTemplate) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "GlobalChatTemplate!")
+		return graphql.Null
+	}
+	return ec._GlobalChatTemplate(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNGraphEdge2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGraphEdge(ctx context.Context, sel ast.SelectionSet, v GraphEdge) graphql.Marshaler {
 	return ec._GraphEdge(ctx, sel, &v)
 }
@@ -27110,6 +27661,20 @@ func (ec *executionContext) marshalOBuild2ᚖgithubᚗcomᚋsperanoᚋgordonᚋi
 		return graphql.Null
 	}
 	return ec._Build(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOGlobalChatSession2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGlobalChatSession(ctx context.Context, sel ast.SelectionSet, v *GlobalChatSession) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._GlobalChatSession(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOGlobalChatTemplate2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGlobalChatTemplate(ctx context.Context, sel ast.SelectionSet, v *GlobalChatTemplate) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._GlobalChatTemplate(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalOID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx context.Context, v any) ([]ID, error) {

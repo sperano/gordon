@@ -113,12 +113,12 @@ func TestV2APIOwnerRoutesAreWired(t *testing.T) {
 func TestV2APIChatFollowsGlobalSession(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
-		global  *profile.AskSession
+		global  *profile.GlobalSession
 		status  int
 		message string
 	}{
 		{"off", nil, http.StatusServiceUnavailable, "global chat is not configured"},
-		{"on", &profile.AskSession{Name: "global", Variant: "claude-opus"}, http.StatusBadRequest,
+		{"on", &profile.GlobalSession{AskSession: profile.AskSession{Name: "global", Variant: "claude-opus"}}, http.StatusBadRequest,
 			"after must be non-negative and limit must be from 1 to 200"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

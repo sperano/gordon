@@ -8,10 +8,52 @@ extend type Query {
   globalChat: GlobalChat!
 }
 
+extend type Mutation {
+  """
+  Chooses the global chat's Session template by name (one of
+  globalChat.session.templates). A new choice makes Gordon replace the
+  Session: the new one starts without the old one's conversation (the
+  thread stays), and asks wait until it is ready. Choosing the template
+  already chosen (the configuration's first while none was picked)
+  changes nothing. Refused when Gordon does not own the
+  Session (no templates configured) or no template has that name.
+  """
+  setGlobalChatTemplate(template: String!): GlobalChat!
+}
+
 "The global chat task."
 type GlobalChat {
   "Its Gordon id: the task query reads its thread."
   id: ID!
+  """
+  The Session behind it when Gordon owns it (the configuration gives it
+  templates); null when the Session is deployed with Kelos.
+  """
+  session: GlobalChatSession
+}
+
+"The global chat's Session, which Gordon creates from the template chosen in Settings."
+type GlobalChatSession {
+  "The templates Settings offers, in the configuration's order."
+  templates: [GlobalChatTemplate!]!
+  "The template chosen: the configuration's first until the owner picks one, or once the picked one is no longer configured."
+  chosen: GlobalChatTemplate!
+  "The template of the Session Gordon last saw running; null before it saw one, or for a template no longer configured."
+  running: GlobalChatTemplate
+  "True while the Session does not run the chosen template yet: its replace is due or under way, and asks wait for it."
+  switching: Boolean!
+  "When the choice was last made; null while it was never made."
+  updatedAt: Time
+}
+
+"A Session template the global chat may run."
+type GlobalChatTemplate {
+  "Its name, what setGlobalChatTemplate takes."
+  name: String!
+  "The agent variant the Session runs."
+  variant: String!
+  "The variant's model."
+  model: String!
 }
 
 "What a task is."

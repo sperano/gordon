@@ -56,8 +56,9 @@ const (
 // Observer records one API request: its operation, result and duration.
 type Observer func(op, result string, d time.Duration)
 
-// Client reads and creates Tasks, reads and patches Sessions and execs
-// into pods, in one namespace.
+// Client reads and creates Tasks, reads, creates, patches and deletes
+// Sessions, reads PersistentVolumeClaims and execs into pods, in one
+// namespace.
 type Client struct {
 	BaseURL   string
 	Namespace string
@@ -430,7 +431,8 @@ const (
 var Results = []string{ResultOK, ResultNotFound, ResultRefused, ResultError, ResultTooLarge}
 
 // Ops lists every observed operation.
-var Ops = []string{"create", "get", "list", "delete", opGetSession, opPatchSession, opExec, opApplySecret}
+var Ops = []string{"create", "get", "list", "delete", opGetSession, opPatchSession, opCreateSession,
+	opDeleteSession, opGetClaim, opExec, opApplySecret}
 
 func (c *Client) observe(op string, err error, d time.Duration) {
 	if c.Observe == nil {

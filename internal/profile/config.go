@@ -169,8 +169,8 @@ type Config struct {
 	Projects       []Project          `json:"projects"`
 	// GlobalSession is the one warm Session behind Gordon's global chat;
 	// nil turns the global conversation off.
-	GlobalSession *AskSession `json:"global_session,omitempty"`
-	ReviewProfile string      `json:"review_profile"`
+	GlobalSession *GlobalSession `json:"global_session,omitempty"`
+	ReviewProfile string         `json:"review_profile"`
 	// OpsProfile is the ops mode's profile (executionProfiles.system.ops),
 	// "" while the ops mode is off.
 	OpsProfile string `json:"ops_profile,omitempty"`

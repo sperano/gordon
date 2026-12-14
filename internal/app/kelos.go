@@ -12,11 +12,13 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/githubapp"
+	"github.com/sperano/gordon/internal/globalsession"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/mcp"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/restart"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/submit"
 	"github.com/sperano/gordon/internal/taskflag"
@@ -44,7 +46,8 @@ func newKelos(cfg config.Worker, m *metrics.Metrics) (*kelos.Client, error) {
 
 // executors are the outbox executors of this release: the task flag
 // and resources writes to the store, Kelos Task submission, run cancellation and review
-// supersede when Kelos is configured, the image build Tasks' creation and
+// supersede, the asks and the global Session's replace when Kelos is
+// configured, the image build Tasks' creation and
 // deletion when they are on (buildTasksOn), the task lifecycle's writer and the
 // GitHub writer with the App. A writer missing leaves its actions queued
 // (deferred), never dropped. prs is the GitHub reader the lifecycle's
@@ -63,6 +66,10 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 		out[action.SubmitTask] = submitter
 		out[action.AskSession] = askExecutor(cfg, s, k, keys)
 		out[action.ChatSession] = askExecutor(cfg, s, k, keys)
+		if g := cfg.Routing.GlobalSession; g != nil {
+			out[action.ReplaceGlobalSession] = &globalsession.Executor{Kelos: k, Store: s, Global: *g,
+				BusyDelay: cfg.Kelos.BusyDelay, Log: log.With("executor", string(action.ReplaceGlobalSession))}
+		}
 	}
 	out[action.SetFixSuggestions] = taskflag.SuggestionsSetter{Store: s}
 	out[action.SetResources] = taskflag.ResourcesSetter{Store: s}
@@ -73,7 +80,8 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 
 // askExecutor posts ask-lane messages to the projects' warm Sessions
 // through the Kelos API, in the Tasks' namespace; with keys, each carries
-// its task's ask token.
+// its task's ask token. When Gordon owns the global Session (its
+// templates), chats wait for its replace and run its template's refresh.
 func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, keys *mcp.Keyring) *asklane.Executor {
 	ex := &asklane.Executor{Kelos: k, Store: s, BusyDelay: cfg.Kelos.BusyDelay, Now: time.Now,
 		Author: cfg.Routing.Policy.VikunjaServiceUser, Owner: cfg.Routing.Policy.VikunjaOwner,
@@ -84,6 +92,12 @@ func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, keys *mcp.K
 		// A nil *Keyring in the interface would mint with no key.
 		ex.Tokens = keys
 	}
+	if g := cfg.Routing.GlobalSession; g != nil && g.Managed() {
+		ex.Global = &asklane.GlobalLifecycle{Config: *g, Store: s,
+			Refresh: func(ctx context.Context, pod string, command []string) error {
+				return k.Run(ctx, pod, asklane.AgentContainer, command)
+			}}
+	}
 	return ex
 }
 
@@ -91,7 +105,9 @@ func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, keys *mcp.K
 // the chains waiting for the slot a finished run frees), the limit
 // restarts, the steps wait, the slot wake-ups' backstop, the subtask
 // wakes' backstop, the stale drafts' mark-ready, the stalled asks'
-// notices and, with the routing file's alert_triage, the alert pass.
+// notices, the global Session's (which creates or replaces it when
+// Gordon owns it) and, with the routing file's alert_triage, the alert
+// pass.
 func passes(cfg config.Worker, s *store.Store, k *kelos.Client, syncs *argocd.Syncs, checks submit.CheckReader,
 	m *metrics.Metrics, log *slog.Logger) []worker.Pass {
 	if k == nil {
@@ -105,7 +121,9 @@ func passes(cfg config.Worker, s *store.Store, k *kelos.Client, syncs *argocd.Sy
 		stepsWait(cfg, s, syncs, log), slots, &worker.WakeBackstop{Store: s, Log: log.With("pass", "wake-backstop")},
 		&lifecycle.DraftSweep{Store: s, Projects: cfg.Routing.Projects, Log: log.With("pass", "draft-sweep")},
 		&asklane.StallWatch{Store: s, Author: cfg.Routing.Policy.VikunjaServiceUser, Now: time.Now, Metrics: m,
-			Log: log.With("pass", "ask-stall")}}
+			Log: log.With("pass", "ask-stall")},
+		&globalsession.Pass{Store: s, Kelos: k, Global: cfg.Routing.GlobalSession, Namespace: route.KelosNamespace,
+			Log: log.With("pass", "global-session")}}
 	return append(out, alertPasses(cfg, s, m, log)...)
 }
 

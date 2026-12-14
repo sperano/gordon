@@ -337,7 +337,7 @@ func post(t *testing.T, e *env, keys auth.Keys, d event.Delivery) int {
 
 func (e *env) assertStored(t *testing.T, want int) {
 	t.Helper()
-	if n := e.count(t, `SELECT count(*) FROM inbox WHERE delivery_key NOT LIKE 'seed/%' AND delivery_key <> 'gordon/image-builds'`); n != want {
+	if n := e.count(t, `SELECT count(*) FROM inbox WHERE delivery_key NOT LIKE 'seed/%' AND delivery_key NOT IN ('gordon/image-builds', 'gordon/global-session')`); n != want {
 		t.Fatalf("%d deliveries stored, want %d", n, want)
 	}
 }

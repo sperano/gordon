@@ -46,7 +46,7 @@ func TestGlobalChatMessageModes(t *testing.T) {
 	routing := testRouting()
 	wantData(t, runResolver(t, &graph.Resolver{Store: globalChatStore(), Routing: routing}, query),
 		`{"task":{"messageModes":[],"agents":[],"moveProjects":[]}}`)
-	routing.GlobalSession = &profile.AskSession{Name: "global-chat", Variant: "claude-opus"}
+	routing.GlobalSession = &profile.GlobalSession{AskSession: profile.AskSession{Name: "global-chat", Variant: "claude-opus"}}
 	wantData(t, runResolver(t, &graph.Resolver{Store: globalChatStore(), Routing: routing}, query),
 		`{"task":{"messageModes":["ASK"],"agents":[],"moveProjects":[]}}`)
 }
