@@ -1,7 +1,7 @@
 // The owner's notifications: a task entering a status that needs the
-// owner (waiting on you, ready to merge), read by the header's bell and,
-// while the browser allows it, shown as desktop alerts for the ones that
-// arrive while a tab is open.
+// owner (waiting on you, ready to merge), read by the header's bell. The
+// ones that arrive while a tab is open show as toasts in the page (toasts.ts)
+// and, while the browser allows it, as desktop alerts.
 import { graphql, type Fetch } from "./api";
 
 export const NOTIFICATIONS_QUERY = `query Notifications {
