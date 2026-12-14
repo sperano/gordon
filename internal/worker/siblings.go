@@ -13,6 +13,10 @@ import (
 type PullRequestFiles interface {
 	RecordPullRequest(ctx context.Context, pr event.PullRequest, withFiles bool) error
 	Siblings(ctx context.Context, ids []int64) ([]route.Sibling, error)
+	// TrialMerges and BranchUpdates read what Gordon recorded of the
+	// pull request's trial merges (of its head) and branch updates.
+	TrialMerges(ctx context.Context, repo string, number int, head string) ([]route.TrialMerge, error)
+	BranchUpdates(ctx context.Context, repo string, number int) ([]route.BranchUpdate, error)
 }
 
 // recordPR records a pull request just read (none without a recorder)
@@ -70,7 +74,19 @@ func (s StateReader) readSiblings(ctx context.Context, rd *route.Readiness) erro
 		}
 	}
 	rd.Siblings = sibs
-	return nil
+	return s.readSiblingMerges(ctx, rd)
+}
+
+// readSiblingMerges reads the recorded trial merges of the readiness
+// state's head and the branch updates of its pull request.
+func (s StateReader) readSiblingMerges(ctx context.Context, rd *route.Readiness) error {
+	pr := rd.PullRequest
+	var err error
+	if rd.Trials, err = s.PRFiles.TrialMerges(ctx, pr.Repository, pr.Number, pr.HeadSHA); err != nil {
+		return err
+	}
+	rd.BranchUpdates, err = s.PRFiles.BranchUpdates(ctx, pr.Repository, pr.Number)
+	return err
 }
 
 // refreshOverlapping reads again from GitHub each of a sibling's pull
@@ -89,7 +105,7 @@ func (s StateReader) refreshOverlapping(ctx context.Context, files []string, prs
 		if err := s.recordPR(ctx, fresh, false); err != nil {
 			return err
 		}
-		prs[i].State = route.PRStateOf(fresh)
+		prs[i].State, prs[i].Head = route.PRStateOf(fresh), fresh.HeadSHA
 	}
 	return nil
 }

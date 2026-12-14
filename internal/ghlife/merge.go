@@ -27,7 +27,11 @@ type pullState struct {
 	Merged bool   `json:"merged"`
 	Head   struct {
 		SHA string `json:"sha"`
+		Ref string `json:"ref"`
 	} `json:"head"`
+	Base struct {
+		Ref string `json:"ref"`
+	} `json:"base"`
 }
 
 func (e *Executor) pullState(ctx context.Context, t Target) (pullState, error) {

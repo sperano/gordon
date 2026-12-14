@@ -11,6 +11,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/githubapp"
 	"github.com/sperano/gordon/internal/lifecycle"
+	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/worker"
 )
@@ -43,6 +44,11 @@ type Executor struct {
 	Drafts Drafts
 	// Projects locate a pull request's projects (their follow-up runs).
 	Projects []profile.Project
+	// Siblings records the sibling trial merges and branch updates (nil:
+	// they fail); Bounds holds them back as the conflict runs' bounds do
+	// (nil: unbounded).
+	Siblings SiblingMerges
+	Bounds   *ConflictBounds
 }
 
 // handler is one kind: applied checks whether the write is already
@@ -74,6 +80,10 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 		return handler{e.mergeApplied, e.merge}, true
 	case action.ClosePullRequest:
 		return handler{e.closeApplied, e.closePull}, true
+	case action.TrialMerge:
+		return handler{e.trialApplied, e.trialMerge}, true
+	case action.UpdateBranch:
+		return handler{e.updateApplied, e.updateBranch}, true
 	}
 	return handler{}, false
 }
@@ -294,9 +304,14 @@ func (e *Executor) postCheck(ctx context.Context, a action.Action, t Target) err
 	return e.W.REST(ctx, t.Repo, githubapp.Checks, http.MethodPost, path("repos", t.Owner, t.Name, "check-runs"), body, nil)
 }
 
-// SkippedSummary is review_skip.check_run_body's summary. A "label" kind
+// SkippedSummary is review_skip.check_run_body's summary; a "base" kind
+// is a branch update's push, carrying the reviewed head's check. A "label" kind
 // is a skip an earlier release queued for a `kelos:no-review` PR.
 func SkippedSummary(check, kind, value string) string {
+	if kind == "base" {
+		return fmt.Sprintf("This push only brought in the base branch, and `%s` passed on the reviewed head `%s`. "+
+			"This check is skipped so that the required `%s` check does not hold the merge.", check, notice.ShortSHA(value), check)
+	}
 	which := fmt.Sprintf("labelled `%s`", value)
 	switch kind {
 	case "author":

@@ -67,6 +67,13 @@ func Deferred(err error, limit string, delay time.Duration) error {
 	return deferredError{err: err, limit: limit, delay: delay}
 }
 
+// DeferredLimit is the limit a Deferred err names, false for an error
+// that is no deferral.
+func DeferredLimit(err error) (string, bool) {
+	d, ok := errors.AsType[deferredError](err)
+	return d.limit, ok
+}
+
 // cancelledError is a write not made because what it served was stopped
 // meanwhile (a run cancelled under the admission lock).
 type cancelledError struct{ reason string }

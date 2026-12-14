@@ -57,6 +57,8 @@ var workerTables = []string{
 	"run_events",
 	"run_streams",
 	"runs",
+	"sibling_branch_updates",
+	"sibling_trial_merges",
 	"subtask_wakes",
 	"task_labels",
 	"task_pull_requests",

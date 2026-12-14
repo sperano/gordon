@@ -110,6 +110,27 @@ func (r Reads) Committed(ctx context.Context, repo, commit string) (time.Time, e
 	return answer.Commit.Committer.Date, err
 }
 
+// Parents are the commit's parents, first parent first.
+func (r Reads) Parents(ctx context.Context, repo, commit string) ([]string, error) {
+	rp, err := headOf(repo, commit)
+	if err != nil {
+		return nil, err
+	}
+	var answer struct {
+		Parents []struct {
+			SHA string `json:"sha"`
+		} `json:"parents"`
+	}
+	if err := r.W.REST(ctx, rp, contentsRead, http.MethodGet, path("repos", rp.Owner, rp.Name, "commits", commit), nil, &answer); err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(answer.Parents))
+	for _, p := range answer.Parents {
+		out = append(out, p.SHA)
+	}
+	return out, nil
+}
+
 // reviewThreadsQuery is poll_review_bot.REVIEW_THREADS_QUERY.
 const reviewThreadsQuery = `query($owner: String!, $repo: String!, $number: Int!,
                               $after: String, $pageSize: Int!, $commentLimit: Int!) {

@@ -74,21 +74,20 @@ func (g *gate) mergeWanted() bool {
 }
 
 // merge merges the ready head, pinned to its SHA, when the task asks for
-// it (auto_merge.run), unless an earlier sibling's open pull request
-// changes the same files: then the head waits, and its task says why
-// once per head. Only this merge waits; the owner's is never held.
+// it (auto_merge.run), unless mergeHold holds it: an earlier sibling's
+// open pull request changes the same files and their trial merge
+// conflicts (its task says why once per head), or a trial merge or a
+// branch update is still under way. Only this merge waits; the owner's
+// is never held.
 func (g *gate) merge(after *action.Action) {
 	if !g.mergeWanted() {
 		return
 	}
 	pr := g.rd.PullRequest
-	if earlier, held := g.heldBy(g.found); held {
-		h := notice.Held{SHA: pr.HeadSHA, Earlier: earlier}
-		a := action.Notice(g.target, notice.MergeHeld, h.Detail())
-		if after != nil {
-			a = a.WaitFor(*after)
+	if h := g.mergeHold(); h.held() {
+		if h.conflicting != 0 {
+			g.heldNotice(h.conflicting, after)
 		}
-		g.add(a)
 		return
 	}
 	a := action.New(action.MergePullRequest, action.PullRequest(pr.Repository, pr.Number), pr.HeadSHA)

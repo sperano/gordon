@@ -172,6 +172,9 @@ func TestSkippedChecks(t *testing.T) {
 	if got := SkippedSummary("review/x", "branch", "onboard/"); got != "Pull requests from a `onboard/` branch are not reviewed. This check is skipped so that the required `review/x` check does not hold the merge." {
 		t.Errorf("branch summary %q", got)
 	}
+	if got := SkippedSummary("review/x", "base", "0123456789abcdef"); got != "This push only brought in the base branch, and `review/x` passed on the reviewed head `01234567`. This check is skipped so that the required `review/x` check does not hold the merge." {
+		t.Errorf("base summary %q", got)
+	}
 	bad := a
 	bad.Detail = "nothing"
 	bad.Value = "review/x@feedbeef"

@@ -65,6 +65,16 @@ const (
 	// Value (auto_merge.py); Detail is the Vikunja task a refusal is
 	// reported on.
 	MergePullRequest Kind = "merge-pull-request"
+	// TrialMerge merges, on a short-lived branch GitHub deletes again,
+	// the head of a sibling's overlapping pull request into the target
+	// pull request's head Value, and records whether it merged cleanly;
+	// Detail is "<sibling pull request>@<sibling head SHA>" (Trial).
+	TrialMerge Kind = "trial-merge"
+	// UpdateBranch merges the target pull request's base into its head
+	// Value (GitHub's update-branch, pinned to Value) once a sibling's
+	// overlapping pull request merged, and records the outcome; Detail
+	// is the merged sibling pull request (BranchUpdate).
+	UpdateBranch Kind = "update-branch"
 	// ClosePullRequest closes the target pull request unmerged (a delete
 	// command's, once per command: its key ends the action's); one merged
 	// or closed already is left as it is.
@@ -316,6 +326,26 @@ func UnfinishedReview(repo string, number int, check, sha, runName, ended string
 func BuildTask(kind Kind, namespace, name, buildID string, attempt int) Action {
 	a := New(kind, KelosTask(namespace, name), buildID)
 	a.Detail = strconv.Itoa(attempt)
+	a.Key += ":" + a.Detail
+	return a
+}
+
+// Trial is the trial-merge action of the pull request's head with the
+// sibling pull request's head: its key carries both heads, so each pair
+// of heads is its own intent.
+func Trial(repo string, number int, head string, sibling int, siblingHead string) Action {
+	a := New(TrialMerge, PullRequest(repo, number), head)
+	a.Detail = fmt.Sprintf("%d@%s", sibling, siblingHead)
+	a.Key += ":" + a.Detail
+	return a
+}
+
+// BranchUpdate is the update-branch action of the pull request's head
+// after the sibling pull request merged: its key carries the head and
+// the sibling, so each merge a head misses is its own intent.
+func BranchUpdate(repo string, number int, head string, sibling int) Action {
+	a := New(UpdateBranch, PullRequest(repo, number), head)
+	a.Detail = strconv.Itoa(sibling)
 	a.Key += ":" + a.Detail
 	return a
 }

@@ -193,7 +193,10 @@ labels, ntfy and auto-merge.
   (`internal/asklane`), a fan-out one such action per ask Session of the
   project (`fan_out_sessions`); the sibling pull request overlap (a pair
   notice on the parent, and merge when green held behind an earlier
-  overlapping sibling); the post-merge steps (`post-merge-steps`: the steps
+  overlapping sibling unless a `trial-merge` of their heads is clean, and
+  an `update-branch` once an overlapping sibling merged, whose push carries
+  the reviewed head's passed review checks instead of starting reviewers);
+  the post-merge steps (`post-merge-steps`: the steps
   an agent declared bound to its pull request's merge commit, then waiting
   for the owner's go, one model-free runner Task per step, in order, each
   after its ArgoCD Application synced the merge when it names one, stopping
@@ -416,6 +419,9 @@ labels, ntfy and auto-merge.
   runs in flight at a time and none while the stored `core` budget is below
   its floor), the readiness backstop and reads (check runs, commit dates,
   review threads) and the merge pinned to the head.
+  It also makes the sibling pull requests' trial merges (on a short-lived
+  `gordon-trial-` branch, since GitHub's merges API takes only a branch)
+  and branch updates, within the conflict runs' bounds.
 - `internal/limits`: What the run completions tell of the agents'
   subscription accounts (each oauth credential Secret a configured runner
   uses): the limit stops still in force, and whether a run on the account

@@ -146,14 +146,14 @@ func (s *Store) siblingEdges(ctx context.Context, ids []int64, byID map[int64]*r
 }
 
 func (s *Store) siblingPRs(ctx context.Context, ids []int64, byID map[int64]*route.Sibling) error {
-	rows, err := s.pool.Query(ctx, `SELECT vikunja_id, repository, number, state, files FROM pull_request_files
+	rows, err := s.pool.Query(ctx, `SELECT vikunja_id, repository, number, state, head_sha, files FROM pull_request_files
 		WHERE vikunja_id = ANY($1) ORDER BY repository, number`, ids)
 	if err != nil {
 		return err
 	}
 	var id int64
 	var pr route.SiblingPR
-	_, err = pgx.ForEachRow(rows, []any{&id, &pr.Repository, &pr.Number, &pr.State, &pr.Files}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&id, &pr.Repository, &pr.Number, &pr.State, &pr.Head, &pr.Files}, func() error {
 		byID[id].PRs = append(byID[id].PRs, pr)
 		pr.Files = nil
 		return nil

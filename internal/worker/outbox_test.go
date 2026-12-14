@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -488,5 +489,16 @@ func TestFirstDeferralIsLoggedAtInfo(t *testing.T) {
 	perform(t, o)
 	if n := heldLines(e); n != 2 {
 		t.Fatalf("%d held lines after a new reason, want two", n)
+	}
+}
+
+// TestDeferredLimitNamesTheLimit: a deferral, wrapped or not, tells its
+// limit; any other error is no deferral.
+func TestDeferredLimitNamesTheLimit(t *testing.T) {
+	if l, ok := DeferredLimit(fmt.Errorf("held: %w", Deferred(errors.New("cap"), "cap", 0))); !ok || l != "cap" {
+		t.Errorf("DeferredLimit = %q, %v; want cap", l, ok)
+	}
+	if _, ok := DeferredLimit(errors.New("plain")); ok {
+		t.Error("a plain error read as a deferral")
 	}
 }

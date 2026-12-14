@@ -406,3 +406,17 @@ func TestReadinessReconcilerKeepsGoing(t *testing.T) {
 		t.Error("unexpected cancellation")
 	}
 }
+
+// TestReadsParents: a commit's parents in order, first parent first; a
+// bad SHA is refused for good.
+func TestReadsParents(t *testing.T) {
+	r, _ := readsGitHub(t, map[string][]any{"/repos/sperano/vigie/commits/" + mergeHead: {map[string]any{
+		"parents": []any{map[string]any{"sha": "aaaa"}, map[string]any{"sha": "bbbb"}}}}})
+	got, err := r.Parents(ctx, "sperano/vigie", mergeHead)
+	if err != nil || !slices.Equal(got, []string{"aaaa", "bbbb"}) {
+		t.Errorf("Parents = %v, %v", got, err)
+	}
+	if _, err := r.Parents(ctx, "sperano/vigie", "../x"); !worker.IsPermanent(err) {
+		t.Errorf("bad SHA: %v", err)
+	}
+}

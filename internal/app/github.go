@@ -20,7 +20,8 @@ import (
 
 // githubKinds are the action kinds the GitHub writer performs.
 var githubKinds = []action.Kind{action.React, action.AddLabel, action.RemoveLabel, action.ConvertDraft, action.MarkReady,
-	action.SkippedChecks, action.ReviewCheck, action.PostNotice, action.MergePullRequest, action.ClosePullRequest}
+	action.SkippedChecks, action.ReviewCheck, action.PostNotice, action.MergePullRequest, action.ClosePullRequest,
+	action.TrialMerge, action.UpdateBranch}
 
 // newGitHubApp loads the GitHub App the writes act as, nil without
 // GORDON_GITHUB_APP_DIR: GitHub actions then stay queued (deferred).
@@ -39,6 +40,8 @@ func githubExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, app *git
 		W:      &ghlife.Writer{App: app, BaseURL: cfg.GitHubAPIURL, HTTP: &http.Client{Timeout: cfg.UpstreamTimeout}},
 		Policy: cfg.Routing.Policy, Runs: s, Lock: s, Notices: s, MaxRestarts: cfg.Restart.Max,
 		Links: links(cfg, s), Namespace: route.KelosNamespace, Drafts: s, Projects: cfg.Routing.Projects,
+		Siblings: s, Bounds: &ghlife.ConflictBounds{Store: s, MaxRuns: cfg.GitHub.ConflictMaxRuns,
+			RateFloor: cfg.GitHub.ConflictRateFloor},
 	}
 	if k != nil {
 		ex.Messages, ex.Limits = taskMessages(k), taskLimits(k)

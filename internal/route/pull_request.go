@@ -18,13 +18,19 @@ const (
 	ReasonHeadMoved   = "head-moved"
 	ReasonReopened    = "pull-request-reopened"
 	ReasonNoReviewers = "no-reviewers"
+	// ReasonBaseUpdate is a push that only brought in the base (Gordon's
+	// branch update): the reviewed head's review checks are carried.
+	ReasonBaseUpdate = "base-update"
 )
 
-// actionReady takes a PR out of draft.
-const actionReady = "ready_for_review"
+// actionReady takes a PR out of draft; actionSynchronize is a push to it.
+const (
+	actionReady       = "ready_for_review"
+	actionSynchronize = "synchronize"
+)
 
 // reviewActions start reviews (prReview.actions).
-var reviewActions = []string{"opened", "synchronize", actionReady}
+var reviewActions = []string{"opened", actionSynchronize, actionReady}
 
 // openActions link a new agent PR to its task (mergespawners.yaml).
 var openActions = []string{"opened", "reopened"}
@@ -109,12 +115,43 @@ func (r Router) review(ev event.Event, proj profile.Project, st State, led Ledge
 		fd.Outcome, fd.Reason = Stale, ReasonHeadMoved
 	case pr.Draft:
 		fd.Outcome, fd.Reason = Stale, ReasonDraft
+	case r.carryReviews(&fd, proj, pr, st.BaseUpdate):
 	default:
 		if t, ok := prTask(&fd, pr, st); ok {
 			r.reviewRuns(&fd, proj, pr, t.Key(), led)
 		}
 	}
 	return fd
+}
+
+// carryReviews posts, on a head that is Gordon's branch update of a
+// reviewed head (bu), each review check the pull request expects as
+// skipped, when every one of them passed on that head: a push that only
+// brings in the base starts no reviewer. A head whose reviews did not
+// all pass (a review under way, a failure) is reviewed again.
+func (r Router) carryReviews(fd *FamilyDecision, proj profile.Project, pr event.PullRequest, bu *BaseUpdate) bool {
+	if bu == nil {
+		return false
+	}
+	reviewers := r.reviewers(proj, pr.Files)
+	latest := latestRuns(bu.Checks)
+	for _, rv := range reviewers {
+		c, ok := latest[ReviewCheckPrefix+rv.Name]
+		if !ok || c.Status != event.CheckRunCompleted || !slices.Contains(acceptable, c.Conclusion) {
+			return false
+		}
+	}
+	if len(reviewers) == 0 {
+		return false
+	}
+	fd.Outcome, fd.Reason = Act, ReasonBaseUpdate
+	target := action.PullRequest(pr.Repository, pr.Number)
+	for _, rv := range reviewers {
+		a := action.New(action.SkippedChecks, target, ReviewCheckPrefix+rv.Name+"@"+pr.HeadSHA)
+		a.Detail = SkipByBase + bu.From
+		fd.Actions = append(fd.Actions, a)
+	}
+	return true
 }
 
 func (r Router) reviewRuns(fd *FamilyDecision, proj profile.Project, pr event.PullRequest, key run.TaskKey, led Ledger) {
@@ -183,6 +220,8 @@ func (r Router) requiredChecks() []string {
 const (
 	SkipByAuthor = "author:"
 	SkipByBranch = "branch:"
+	// SkipByBase is a base-only push: its value is the reviewed head.
+	SkipByBase = "base:"
 )
 
 // skipChecks posts each required review check as skipped on the head;

@@ -54,6 +54,11 @@ type Readiness struct {
 	// subtasks, the task included, with their pull requests.
 	Parent   int64     `json:"parent,omitempty"`
 	Siblings []Sibling `json:"siblings,omitempty"`
+	// Trials are the recorded trial merges of the head with its
+	// siblings' heads; BranchUpdates the recorded updates of its branch
+	// after a sibling's pull request merged (read with Siblings).
+	Trials        []TrialMerge   `json:"trials,omitempty"`
+	BranchUpdates []BranchUpdate `json:"branch_updates,omitempty"`
 }
 
 // KelosTask is what the readiness gate reads of a Kelos Task: its name,
@@ -246,6 +251,7 @@ func (g *gate) decide(fd *FamilyDecision) {
 	}
 	g.found = g.overlaps()
 	g.overlapNotices(g.found)
+	g.branchUpdates()
 	reason := g.verdictWrites()
 	fd.Actions = g.actions
 	fd.Outcome, fd.Reason = Act, reason
