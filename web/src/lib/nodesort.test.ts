@@ -55,6 +55,13 @@ describe('sortNodes', () => {
 		expect(names({ column: 'cpu', direction: 'desc' })).toEqual(['Node-b', 'node-a', 'unscheduled']);
 	});
 
+	it('breaks ties by the name shown, case aside', () => {
+		// Equal pods: a code-point compare would put "Node-b" first.
+		const tied: NodeStats = { ...b, pods: a.pods };
+		expect(sortNodes([tied, a], { column: 'pods', direction: 'asc' }).map(nodeLabel)).toEqual(['node-a', 'Node-b']);
+		expect(sortNodes([tied, a], DEFAULT_NODE_SORT).map(nodeLabel)).toEqual(['node-a', 'Node-b']);
+	});
+
 	it('leaves its input in place', () => {
 		const input = [b, none, a];
 		sortNodes(input, DEFAULT_NODE_SORT);
