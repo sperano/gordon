@@ -78,7 +78,8 @@ func (r *Resolver) taskChoices(project string) ([]CoreChoice, []MemoryChoice) {
 // as dispatch reads them (core_labels and memory_labels keys among its
 // labels): none for a label that is no configured choice, and none, with
 // the conflict marked, when two of its labels select different cores or
-// memory limits (dispatch refuses the run).
+// memory limits (dispatch refuses a run whose task has no choice of its
+// own).
 func (r *Resolver) labelChoices(ctx context.Context, id int64) (*LabelChoices, error) {
 	labels, err := r.Store.TaskLabelTitles(ctx, id)
 	if err != nil {
