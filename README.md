@@ -759,7 +759,13 @@ labels, ntfy and auto-merge.
   collapsed, a started live run with no stored output yet a "waiting for
   output" block naming its pod (`src/lib/WaitingRun.svelte`, placed by
   `src/lib/placeruns.ts`; the page reads its runs again every 10 s, for
-  5 minutes at most, until each waiting run's pod is named), the runs, subtasks and siblings on the side; the description
+  5 minutes at most, until each waiting run's pod is named),
+  a "Show pull request notices" checkbox above the transcript that, when
+  cleared, hides its pull request events and Gordon's pull request
+  notices (opened, merged, ready to merge, round limit, checks missing,
+  auto-merge refused; `src/lib/threadprefs.ts`, kept in `localStorage`,
+  `gordon.thread.hidePRNotices`),
+  the runs, subtasks and siblings on the side; the description
   under the header, Vikunja's HTML or Gordon's Markdown, edited in place as
   Markdown (`TaskDescription.svelte`, `description.ts`: an HTML one
   converted for the editor, saved with `editDescription`)); `/board` for
