@@ -124,7 +124,9 @@ var (
 	errBusy     = errors.New("session busy with another turn")
 	errRunning  = errors.New("turn still running")
 	errNoTime   = errors.New("no time left to reach the session")
-	errNoReplay = errors.New("session journal not read in time")
+	// errNoSession reads "session <name> not found".
+	errNoSession = errors.New("not found")
+	errNoReplay  = errors.New("session journal not read in time")
 )
 
 // ask is a decoded ask-session or chat-session action.
@@ -207,7 +209,7 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	}
 	s, err := e.ready(ctx, q.session)
 	if err != nil {
-		return e.noteHold(ctx, q, err)
+		return e.noteHold(ctx, q, e.absent(ctx, q, err))
 	}
 	return e.noteHold(ctx, q, e.converse(ctx, string(a.Target), e.fromTemplate(q, s), s))
 }
@@ -275,7 +277,7 @@ func (e *Executor) ready(ctx context.Context, name string) (kelos.Session, error
 	s, err := e.Kelos.GetSession(ctx, name)
 	switch {
 	case kelos.IsNotFound(err):
-		return s, held(fmt.Errorf("session %s not found", name), "Session %s does not exist.", name)
+		return s, held(fmt.Errorf("session %s %w", name, errNoSession), "Session %s does not exist.", name)
 	case err != nil:
 		return s, err
 	case s.SuspendedBySpec():

@@ -332,3 +332,59 @@ func TestChatRechecksUnderTheLock(t *testing.T) {
 		t.Fatalf("err %v, want the read failure", err)
 	}
 }
+
+// TestChatHeldWhileTheRecordedSessionIsGone: the Session recorded as
+// running the choice is gone (a replace to another template deleted it,
+// then failed, and the owner chose its template again) while no replace
+// is queued yet: the chat is held as being replaced (no attempt
+// counted), or with the error of the replace to that template that
+// failed for good; a failed read of the row is an error.
+func TestChatHeldWhileTheRecordedSessionIsGone(t *testing.T) {
+	notFound := &kelos.Error{Op: "get-session", Status: http.StatusNotFound}
+	state := runningCodex()
+	state.Revision = 3
+	for name, tc := range map[string]struct {
+		g    *fakeGlobal
+		hold string
+	}{
+		"no failure": {&fakeGlobal{state: state},
+			"The ask is held: Session ask-gordon is being replaced with template codex, chosen in Settings."},
+		"failed for good": {&fakeGlobal{state: state, failed: true, failure: codexFailure()},
+			"The ask is held: Gordon could not replace Session ask-gordon with template codex, chosen in " +
+				"Settings (creating session ask-gordon: refused): choose another template, or fix this one in " +
+				"the routing configuration."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := managedHarness(codexSession(), &fakeRuntime{}, tc.g)
+			h.kelos.getErr = notFound
+			expectDeferred(t, h.ex.Execute(context.Background(), untaskedChat(t)), errReplacing, LimitSession)
+			expectNotices(t, h.store, replaceHold(tc.hold))
+		})
+	}
+
+	g := &fakeGlobal{state: state}
+	h := managedHarness(codexSession(), &fakeRuntime{}, g)
+	h.kelos.getErr = notFound
+	readErr := errors.New("row down")
+	h.ex.Global.Store = &failingState{fakeGlobal: g, err: readErr}
+	err := h.ex.Execute(context.Background(), untaskedChat(t))
+	if !errors.Is(err, readErr) || !strings.Contains(err.Error(), "global session's choice") {
+		t.Fatalf("err %v, want the read failure", err)
+	}
+}
+
+// failingState fails the row's read from its second call: the first is
+// replacing's, which lets the chat reach the Session.
+type failingState struct {
+	*fakeGlobal
+	err   error
+	calls int
+}
+
+func (f *failingState) GlobalSessionState(ctx context.Context) (store.GlobalSession, error) {
+	f.calls++
+	if f.calls > 1 {
+		return store.GlobalSession{}, f.err
+	}
+	return f.fakeGlobal.GlobalSessionState(ctx)
+}

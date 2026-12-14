@@ -56,7 +56,8 @@ func (e *Executor) managed(q ask) bool {
 // replacing holds a chat while its Session is replaced: a replace
 // queued or under way, or a choice of template no Session runs yet. A
 // replace to the chosen template that failed for good is named in the
-// hold: it is not retried until the choice or the template changes.
+// hold (replaceHold): it is not retried until the choice or the template
+// changes.
 func (e *Executor) replacing(ctx context.Context, q ask) error {
 	if !e.managed(q) {
 		return nil
@@ -72,6 +73,29 @@ func (e *Executor) replacing(ctx context.Context, q ask) error {
 	if !open && !globalsession.Switching(e.Global.Config, state) {
 		return nil
 	}
+	return e.replaceHold(ctx, q, state, open)
+}
+
+// absent holds a chat whose Session Gordon owns but which is missing
+// (err from ready) as being replaced: the Session recorded as running
+// may be gone (a replace deleted it, then failed to create the next
+// one) while the reconcile pass has not queued its replace yet. Any
+// other err is returned as it is.
+func (e *Executor) absent(ctx context.Context, q ask, err error) error {
+	if !e.managed(q) || !errors.Is(err, errNoSession) {
+		return err
+	}
+	state, serr := e.Global.Store.GlobalSessionState(ctx)
+	if serr != nil {
+		return fmt.Errorf("reading the global session's choice: %w", serr)
+	}
+	return e.replaceHold(ctx, q, state, false)
+}
+
+// replaceHold holds a chat while the Session is replaced for the choice
+// in state; with no replace open, a replace to that choice that failed
+// for good is named instead.
+func (e *Executor) replaceHold(ctx context.Context, q ask, state store.GlobalSession, open bool) error {
 	want := globalsession.Desired(e.Global.Config, state)
 	hold := worker.Deferred(errReplacing, LimitSession, e.BusyDelay)
 	if !open {
