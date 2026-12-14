@@ -65,8 +65,9 @@ type Store interface {
 	// Vikunja id, or a Gordon-only task's Gordon id), which the message
 	// names; pgx.ErrNoRows when it has no row yet.
 	TaskByKey(ctx context.Context, vikunjaID int64) (int64, store.TaskRow, error)
-	RecordGlobalChatEntry(ctx context.Context, e store.GlobalChatEntry) error
-	GlobalChatKeyRecorded(ctx context.Context, key string) (bool, error)
+	// GlobalChatTask is the global chat task's Gordon id and task key
+	// (store.ErrNoGlobalChat without one).
+	GlobalChatTask(ctx context.Context) (id, key int64, err error)
 }
 
 // Executor performs ask-session actions: it resumes the Session when
@@ -76,10 +77,11 @@ type Store interface {
 // in the runtime's journal, so a resend never posts it twice. While the
 // Session resumes, is busy or the turn still runs, the action is
 // deferred (no attempt counted) and looked at again after BusyDelay.
-// A task ask held back (its Session missing, failed, suspended by its
+// An ask held back (its Session missing, failed, suspended by its
 // spec, resuming, not ready or busy, or a wait run out) records a hold notice in the task's thread naming why, each time the
 // reason changes, and, once it reaches the Session, a notice that the
-// hold is over; a global ask records neither.
+// hold is over. A chat (a chat-session action) is an ask on the global
+// chat task, to the global Session: its thread is that task's.
 type Executor struct {
 	Kelos Kelos
 	Dial  Dialer
@@ -99,6 +101,9 @@ type Executor struct {
 	Tokens AskTokens
 	// Author is the hold notices' author, Gordon's Vikunja service user.
 	Author string
+	// Owner is the author of the owner message of a chat sent on no
+	// task, which the executor records (the owner's Vikunja user).
+	Owner string
 }
 
 // AskTokens mints a task's ask token: it reads the task and the tasks
@@ -117,22 +122,28 @@ var (
 	errNoReplay = errors.New("session journal not read in time")
 )
 
-// ask is a decoded ask-session action.
+// ask is a decoded ask-session or chat-session action.
 type ask struct {
-	spec    route.AskSpec
-	chat    route.ChatSpec
-	global  bool
-	session string
-	// id is the message's request id; key is the reply's transcript key
-	// for an ask or global chat entry key for a chat; value is the
-	// action's value.
+	// spec is the ask; a chat's names its text, variant and timeout, and
+	// the global chat task once it is read (globalTask).
+	spec route.AskSpec
+	// global is a chat, to the global Session; untasked a chat sent on no
+	// task (route.ChatSpec.Task 0), whose owner message the executor
+	// records.
+	global, untasked bool
+	session          string
+	// id is the message's request id; key is the reply's transcript key;
+	// value is the action's value.
 	id, key, value string
 	// gordonID is the task's Gordon id, read before the message is
 	// posted.
 	gordonID int64
 }
 
-const globalChatKeyPrefix = "global-chat/"
+// GlobalChatKeyPrefix starts the transcript keys of a chat sent on no
+// task: its owner message's and its reply's (the keys its entries had in
+// global_chat_entries, which the migration copied as they were).
+const GlobalChatKeyPrefix = "global-chat/"
 
 func parseAsk(a action.Action) (ask, error) {
 	if a.Kind == action.ChatSession {
@@ -158,9 +169,13 @@ func parseChat(a action.Action) (ask, error) {
 	if !ok || name == "" || spec.Text == "" || spec.Variant == "" || a.Value == "" {
 		return ask{}, fmt.Errorf("chat %q: no session, text, variant or value", a.Key)
 	}
-	base := globalChatKeyPrefix + a.Value
-	return ask{chat: spec, global: true, session: name, id: "gordon/global/" + a.Value,
-		key: base + "/assistant"}, nil
+	q := ask{spec: route.AskSpec{Task: spec.Task, Text: spec.Text, Variant: spec.Variant,
+		TurnTimeoutSeconds: spec.TurnTimeoutSeconds}, global: true, untasked: spec.Task == 0, session: name,
+		id: "gordon/global/" + a.Value, key: ReplyKey(name, a.Value), value: a.Value}
+	if q.untasked {
+		q.key = GlobalChatKeyPrefix + a.Value + "/assistant"
+	}
+	return q, nil
 }
 
 // ReplyKey is the transcript key of an ask's reply.
@@ -176,16 +191,30 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	if err != nil || done {
 		return err
 	}
-	if !q.global {
-		if q.gordonID, err = e.gordonID(ctx, q.spec.Task); err != nil {
-			return err
-		}
+	if q, err = e.task(ctx, q); err != nil {
+		return err
 	}
 	s, err := e.ready(ctx, q.session)
 	if err != nil {
 		return e.noteHold(ctx, q, err)
 	}
 	return e.noteHold(ctx, q, e.converse(ctx, string(a.Target), q, s))
+}
+
+// task reads the Gordon id of q's task, and the global chat task of a
+// chat sent on no task.
+func (e *Executor) task(ctx context.Context, q ask) (ask, error) {
+	if !q.untasked {
+		var err error
+		q.gordonID, err = e.gordonID(ctx, q.spec.Task)
+		return q, err
+	}
+	id, key, err := e.Store.GlobalChatTask(ctx)
+	if err != nil {
+		return q, fmt.Errorf("reading the global chat task: %w", err)
+	}
+	q.gordonID, q.spec.Task = id, key
+	return q, nil
 }
 
 // gordonID is Vikunja task task's Gordon id, which the message names so
@@ -214,15 +243,18 @@ func (e *Executor) Recover(ctx context.Context, a action.Action) (bool, error) {
 }
 
 func (e *Executor) recorded(ctx context.Context, q ask) (bool, error) {
-	if q.global {
-		return e.Store.GlobalChatKeyRecorded(ctx, q.key)
-	}
 	return e.Store.TranscriptKeyRecorded(ctx, q.key)
 }
 
-func (e *Executor) recordGlobalOwner(ctx context.Context, q ask) error {
-	return e.Store.RecordGlobalChatEntry(ctx, store.GlobalChatEntry{Role: store.GlobalChatOwner,
-		Body: q.chat.Text, Key: globalChatKeyPrefix + strings.TrimPrefix(q.id, "gordon/global/") + "/owner"})
+// recordOwner records the owner message of a chat sent on no task in
+// the global chat task's thread, as a command records an ask's.
+func (e *Executor) recordOwner(ctx context.Context, q ask) error {
+	if !q.untasked {
+		return nil
+	}
+	return e.Store.RecordKeyedEntry(ctx, store.TranscriptEntry{TaskID: q.spec.Task,
+		Key: GlobalChatKeyPrefix + q.value + "/owner", Source: store.SourceGordon, Kind: store.KindOwnerMessage,
+		Author: e.Owner, Detail: ReplyDetail, Body: q.spec.Text})
 }
 
 // ready returns the Session once its pod runs: an idle-suspended one is
@@ -303,10 +335,8 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 		if err := e.noteDelivered(ctx, q); err != nil {
 			return err
 		}
-		if q.global {
-			if err := e.recordGlobalOwner(ctx, q); err != nil {
-				return err
-			}
+		if err := e.recordOwner(ctx, q); err != nil {
+			return err
 		}
 		if err := e.await(rt, t, q); err != nil {
 			return err
@@ -343,7 +373,7 @@ func (e *Executor) post(rt *runtime, q ask) (*turn, error) {
 			"Session %s is busy with another turn.", q.session)
 	}
 	if q.global {
-		return rt.send(q.id, q.chat.Text)
+		return rt.send(q.id, GlobalMessage(q.gordonID, q.spec.Text))
 	}
 	return rt.send(q.id, Message(q.spec, q.gordonID, e.askToken(q.spec.Task)))
 }
@@ -353,7 +383,7 @@ func (e *Executor) post(rt *runtime, q ask) (*turn, error) {
 func (e *Executor) await(rt *runtime, t *turn, q ask) error {
 	interrupted := false
 	for !t.completed {
-		if !interrupted && t.started && e.overdue(t, q.timeoutSeconds()) {
+		if !interrupted && t.started && e.overdue(t, q.spec.TurnTimeoutSeconds) {
 			if err := rt.interrupt(q.id + "/interrupt"); err != nil {
 				return err
 			}
@@ -370,13 +400,6 @@ func (e *Executor) await(rt *runtime, t *turn, q ask) error {
 func (e *Executor) overdue(t *turn, timeoutSeconds int) bool {
 	return t.at != nil && timeoutSeconds > 0 &&
 		e.now().Sub(*t.at) > time.Duration(timeoutSeconds)*time.Second
-}
-
-func (q ask) timeoutSeconds() int {
-	if q.global {
-		return q.chat.TurnTimeoutSeconds
-	}
-	return q.spec.TurnTimeoutSeconds
 }
 
 // waitErr defers an ask whose wait ran out, as reason (its turn still
@@ -401,10 +424,6 @@ func (e *Executor) record(ctx context.Context, q ask, t *turn) error {
 	}
 	if body == "" {
 		body = fmt.Sprintf("(no reply: the session's turn ended %s)", t.status)
-	}
-	if q.global {
-		return e.Store.RecordGlobalChatEntry(ctx, store.GlobalChatEntry{Role: store.GlobalChatAssistant,
-			Author: q.chat.Variant, Body: body, Key: q.key})
 	}
 	return e.Store.RecordAskReply(ctx, store.TranscriptEntry{TaskID: q.spec.Task, Key: q.key,
 		Source: store.SourceGordon, Kind: store.KindAgentReply, Author: q.spec.Variant, Detail: detail,
@@ -435,6 +454,15 @@ func Message(spec route.AskSpec, gordonID int64, token string) string {
 	}
 	return fmt.Sprintf("%s.\nRead it with the gordon MCP tools (task_id %d), with this ask's token as "+
 		"`Authorization: Bearer %s`\n\n%s", header, gordonID, token, spec.Text)
+}
+
+// GlobalMessage is what the global Session receives for a chat: the
+// global chat task whose thread it is, by its Gordon id gordonID (the
+// task_id its MCP tools read the earlier turns with), then the owner's
+// text.
+func GlobalMessage(gordonID int64, text string) string {
+	return fmt.Sprintf("Message from the owner in Gordon's global chat, the thread of Gordon task %d: read its "+
+		"earlier turns with the gordon MCP tool read_transcript (task_id %d).\n\n%s", gordonID, gordonID, text)
 }
 
 // waitUntil is when this attempt stops waiting for the turn. It is on

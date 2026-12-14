@@ -46,11 +46,11 @@ func sqlString(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
 }
 
-// SearchTasks reads up to q.Limit tasks q finds, but the deleted ones,
-// archived and closed tasks included: task q.ID first, then the tasks
-// whose title holds every word, then the others, each group most
-// recently changed first (then the highest id). No word and no id finds
-// nothing.
+// SearchTasks reads up to q.Limit tasks q finds, but the deleted ones
+// and the global chat task, archived and closed tasks included: task q.ID
+// first, then the tasks whose title holds every word, then the others,
+// each group most recently changed first (then the highest id). No word
+// and no id finds nothing.
 func (s *Store) SearchTasks(ctx context.Context, q TaskSearch) ([]TaskView, error) {
 	if len(q.Words) == 0 && q.ID == 0 {
 		return []TaskView{}, nil
@@ -60,7 +60,7 @@ func (s *Store) SearchTasks(ctx context.Context, q TaskSearch) ([]TaskView, erro
 		words = []string{}
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+taskViewColumns+` FROM tasks t
-		WHERE t.deleted_at IS NULL AND (t.id = $2 OR (cardinality($1::text[]) > 0 AND NOT EXISTS (
+		WHERE t.deleted_at IS NULL AND `+notGlobalChat+` AND (t.id = $2 OR (cardinality($1::text[]) > 0 AND NOT EXISTS (
 			SELECT 1 FROM unnest($1::text[]) w WHERE strpos(`+searchText+`, lower(w)) = 0)))
 		ORDER BY t.id = $2 DESC,
 			NOT EXISTS (SELECT 1 FROM unnest($1::text[]) w WHERE strpos(lower(t.title), lower(w)) = 0) DESC,

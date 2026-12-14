@@ -105,10 +105,13 @@ type TaskRow struct {
 type TaskOrigin string
 
 // Task origins: OriginNone for the owner or another agent, OriginClusterTriage
-// for a task the cluster triage agent filed.
+// for a task the cluster triage agent filed, OriginGlobalChat for the one
+// task holding the global chat (created by its migration, in the reserved
+// profile.GlobalChatProject).
 const (
 	OriginNone          TaskOrigin = ""
 	OriginClusterTriage TaskOrigin = "cluster-triage"
+	OriginGlobalChat    TaskOrigin = "global-chat"
 )
 
 // TaskRelation is a relation between two tasks, by Vikunja task id.

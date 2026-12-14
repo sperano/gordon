@@ -8,6 +8,7 @@ schema:
   - resources.graphqls
   - priority.graphqls
   - pods.graphqls
+  - globalchat.graphqls
 exec:
   filename: generated.go
   package: graph

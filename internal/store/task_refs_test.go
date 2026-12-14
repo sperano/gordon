@@ -87,7 +87,8 @@ func TestLedgerRunTask(t *testing.T) {
 		}
 	}
 	var titles []string
-	storetest.QueryRow(t, dbURL, `SELECT array_agg(DISTINCT project || '/' || title || '/' || mode) FROM tasks`, nil, &titles)
+	storetest.QueryRow(t, dbURL, `SELECT array_agg(DISTINCT project || '/' || title || '/' || mode) FROM tasks
+		WHERE `+notGlobalChat, nil, &titles)
 	if len(titles) != 1 || titles[0] != schedProject+"/T/do" {
 		t.Errorf("rows %v, want every existing row as it was", titles)
 	}
@@ -104,7 +105,7 @@ func TestLedgerRunTaskSeedsTheRow(t *testing.T) {
 	if got := failed.RunTask(99, seed); got != (run.TaskKey{}) {
 		t.Errorf("RunTask on a failed ledger = %+v, want the zero key", got)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks`); n != 0 {
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE `+notGlobalChat); n != 0 {
 		t.Fatalf("a failed ledger wrote %d rows", n)
 	}
 	led := s.Ledger(ctx)

@@ -150,3 +150,23 @@ func TestKeyedTasksReadsTheStore(t *testing.T) {
 		t.Fatalf("task %+v\nwant %+v", got, want)
 	}
 }
+
+// TestKeyedTasksReadsTheGlobalChatTask: the global chat task its
+// migration created reads with its origin, which the router checks
+// before its project (the reserved one, configured nowhere: 0).
+func TestKeyedTasksReadsTheGlobalChatTask(t *testing.T) {
+	e := newEnv(t)
+	id, key, err := e.store.GlobalChatTask(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := (KeyedTasks{Config: keyedConfig(), Gordon: e.store}).Task(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := event.Task{ID: key, GordonID: id, GordonOnly: true, Title: "Global chat", Labels: []string{},
+		Assignees: []string{}, Buckets: []string{}, Index: id, Origin: event.OriginGlobalChat}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("task %+v\nwant %+v", got, want)
+	}
+}

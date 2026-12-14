@@ -2,7 +2,10 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // GlobalChatRole is who wrote an entry in Gordon's one global conversation.
@@ -13,7 +16,13 @@ const (
 	GlobalChatAssistant GlobalChatRole = "assistant"
 )
 
-// GlobalChatEntry is one persisted global conversation message.
+// ErrNoGlobalChat is a read of the global chat task where it has no row:
+// the database is older than its migration.
+var ErrNoGlobalChat = errors.New("the global chat task has no row")
+
+// GlobalChatEntry is one message of the global conversation, as the
+// /v2/chat API gives it: an owner message or an agent reply of the
+// global chat task's transcript.
 type GlobalChatEntry struct {
 	ID     int64          `json:"id"`
 	At     time.Time      `json:"at"`
@@ -23,15 +32,32 @@ type GlobalChatEntry struct {
 	Key    string         `json:"-"`
 }
 
-// GlobalChatEntries reads entries after id, oldest first, up to limit.
+// GlobalChatTask reads the global chat task (origin global-chat): its
+// Gordon id and its task key; ErrNoGlobalChat without one.
+func (s *Store) GlobalChatTask(ctx context.Context) (id, key int64, err error) {
+	err = s.pool.QueryRow(ctx, `SELECT id, task_key FROM tasks WHERE origin = $1`, string(OriginGlobalChat)).
+		Scan(&id, &key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, 0, ErrNoGlobalChat
+	}
+	return id, key, err
+}
+
+// globalChatMessages selects the global chat task's owner messages and
+// agent replies, by transcript entry id, as GlobalChatEntry columns.
+const globalChatMessages = `SELECT e.id, e.at,
+		CASE e.kind WHEN 'owner_message' THEN 'owner' ELSE 'assistant' END, e.author, e.body, coalesce(e.key, '')
+	FROM transcript_entries e JOIN tasks t ON t.task_key = e.vikunja_id
+	WHERE t.origin = 'global-chat' AND e.kind IN ('owner_message', 'agent_reply')`
+
+// GlobalChatEntries reads the global chat task's messages after
+// transcript entry id after, oldest first, up to limit; a negative after
+// reads the latest limit messages, oldest first.
 func (s *Store) GlobalChatEntries(ctx context.Context, after int64, limit int) ([]GlobalChatEntry, error) {
-	query := `SELECT id, at, role, author, body, key
-		FROM global_chat_entries WHERE id > $1 ORDER BY id LIMIT $2`
+	query := globalChatMessages + ` AND e.id > $1 ORDER BY e.id LIMIT $2`
 	args := []any{after, limit}
 	if after < 0 {
-		query = `SELECT id, at, role, author, body, key FROM
-			(SELECT id, at, role, author, body, key FROM global_chat_entries ORDER BY id DESC LIMIT $1) recent
-			ORDER BY id`
+		query = `SELECT * FROM (` + globalChatMessages + ` ORDER BY e.id DESC LIMIT $1) recent ORDER BY id`
 		args = []any{limit}
 	}
 	rows, err := s.pool.Query(ctx, query, args...)
@@ -48,18 +74,4 @@ func (s *Store) GlobalChatEntries(ctx context.Context, after int64, limit int) (
 		out = append(out, e)
 	}
 	return out, rows.Err()
-}
-
-// RecordGlobalChatEntry records e once by key.
-func (s *Store) RecordGlobalChatEntry(ctx context.Context, e GlobalChatEntry) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO global_chat_entries (role, author, body, key)
-		VALUES ($1, $2, $3, $4) ON CONFLICT (key) DO NOTHING`, e.Role, e.Author, e.Body, e.Key)
-	return err
-}
-
-// GlobalChatKeyRecorded reports whether an entry under key exists.
-func (s *Store) GlobalChatKeyRecorded(ctx context.Context, key string) (bool, error) {
-	var ok bool
-	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM global_chat_entries WHERE key = $1)`, key).Scan(&ok)
-	return ok, err
 }

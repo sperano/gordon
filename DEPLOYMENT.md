@@ -32,7 +32,8 @@ so that two changes granting different tables edit different lines.
   `flag_manual_steps`, `flag_fix_suggestions`, `origin`) on `tasks` (the
   `/v2/` transcript, status and commands)
 - `SELECT` on `transcript_entries` (the `/v2/` transcript)
-- `SELECT` on `global_chat_entries` (the `/v2/` chat)
+- `SELECT` on `global_chat_entries` (until a later migration drops it; the
+  `/v2/` chat reads the global chat task's transcript)
 - a `/v2/` command is an `inbox` row of source `command`
 
 `gordon worker`, as worker:
@@ -51,8 +52,11 @@ so that two changes granting different tables edit different lines.
   - `pull_request_merges` (a merged agent pull request's merge commit)
   - `transcript_entries` (never updated: the transcript triggers on `runs`,
     `tasks` and `task_relations` insert as the worker too)
-  - `global_chat_entries` (the global conversation's owner and reply
-    entries, never updated)
+  - `global_chat_entries` (an older pod's global conversation entries,
+    never updated, which a trigger copies to the global chat task's
+    transcript; this version writes none itself: a trigger on
+    `transcript_entries`, as the schema owner, mirrors the global chat's
+    owner messages and replies there for older pods' recovery and reads)
   - `notice_posts`
   - `ntfy_sends` (an ntfy send's reservation, then its `outcome` and
     `updated_at` updated, never its task, head or attempt; nothing deleted)
@@ -2971,7 +2975,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `set-relation` | the Vikunja relation (`parent`, `subtask`, `blocked_by`, `blocking`, `related`) added, or removed with `"remove": true`, between any two tasks, whatever their projects. A parent, subtask, blocker or blocked task that would close a cycle is refused with `relation-cycle`: the fresh task already stands the other way to the other task, or Gordon's stored relations of that kind (`task_relations`) lead back from it | the requeues: the relation is written to `task_relations` at once, and so shows in the web app |
 | `run-steps` | the next post-merge step's runner Task (the first, or a failed one again as its next attempt) | the post-merge steps family runs the rest (see "Post-merge steps") |
 | `retract` | the task's queued messages taken back: each follow-up still waiting for its Task (only the one answering the Vikunja comment `comment` or the Gordon message `message`, when one is given) finished under the admission lock, its submission cancelled; one whose Task was created meanwhile is left running. When the retraction leaves no run of the task answering it (none unfinished, and no finished run whose Task Kelos still runs), the row goes from `running` to `waiting_on_you`, decided after the admission lock is released, on the task's locked row; refused with `nothing-queued` when nothing is queued | — |
-| `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"), on an open or a closed (done or won't do) task alike, whose status it leaves alone; refused with `ask-lane-off` when the project has no `ask_session` | the Session's reply joins the transcript when its turn ends |
+| `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"), on an open or a closed (done or won't do) task alike, whose status it leaves alone; refused with `ask-lane-off` when the project has no `ask_session`. On the global chat task, posted to `global_session` instead (refused `global-chat-off` without it), the one command that task takes: every other is refused `global-task` (see "Global conversation") | the Session's reply joins the transcript when its turn ends |
 | `fan-out` | the owner's `text` posted to every ask Session of the project side by side: its `ask_session` and each `fan_out_sessions` entry (see "Ask lane"), one `ask-session` action each; refused with `fan-out-off` when the project has fewer than two (the web app's `sendMessage(mode: FAN_OUT)` refuses it before storing it) | each Session's reply joins the transcript under its agent when its turn ends |
 | `do` | the owner's `text` (Markdown) as a message to the task's agent, owned by Gordon: the command's inbox row is the message and that row's id its id. Decided as a `/gordon` comment on the task is (same blockers: `no-agent-label`, the assignment's; same mode: an answer on a task closed (done or won't do), a discuss answer, a follow-up on the branch once the task started or its pull request is open, else an answer; same status change to `running`, none on a closed task), into the same family's run, named `grdn-<task>-<project>-followup-msg<id>` and carrying `message_id` where a comment's carries `comment_id`. It waits behind the run answering the task, counts against the limits and is retracted like a comment's follow-up. No reaction (there is no comment) and, when refused, no unanswered notice on the Vikunja task: the refusal is the decision's reason and a notice in the thread. Nothing is posted to Vikunja for the message, its start notice or the agent's reply: all three are on the task's thread | the follow-up run; its start notice on the task's thread |
 | `plan` | a `do` its agent answers in plan mode whatever the task's mode or state: decided as a do (same blockers, the same `message_id`, run name, queue, limits, retract and status change), but always into the discuss follow-up (`task-followup-discuss`, mode `discuss`): read-only, without the task's branch, committing nothing. Its transcript entry is an `owner_message`, detail `plan`, its ref the message's | the discuss answer; its start notice on the task's thread |
@@ -3555,31 +3559,57 @@ again.
 
 ## Global conversation
 
-Gordon can keep one taskless conversation with one Kelos Session. The
-routing file's top-level `global_session` uses the ask Session contract:
+Gordon keeps one conversation with one Kelos Session, held by one
+Gordon-only task: the global chat task, of origin `global-chat`, which
+migration `202612141622_global_chat_task.sql` creates in the reserved
+project `global` (a routing file naming a project `global` fails the
+worker's start). A partial unique index allows one such task. The routing
+file's top-level `global_session` uses the ask Session contract:
 
 ```json
 {"global_session":{"name":"global-chat","variant":"claude-opus","turn_timeout_seconds":1800}}
 ```
 
-Without it a `chat` command is refused as `global-chat-off`. With it,
+The router reads the task's `origin` before its project: on the global
+chat task it takes `ask` alone, posted to `global_session`, and refuses
+every other command (start, set-agent, modes, relations, move, close,
+delete...) as `global-task`. The ask is a `chat-session` action valued
+`<task key>/<command key>` whose detail names the task; its owner message
+is the command's transcript entry, as any ask's, and its reply an
+`agent_reply` (detail `ask`, author the variant, ref the Session, key
+`ask/<session>/<value>`). Hold notices go to the task's thread as an
+ask's do. Gordon never writes the task's status. The board, the inbox,
+the search (the web's and `search_tasks`) and the project lists leave
+the task out; the web reads it through `globalChat { id }` and the
+`task` query, where `kind` is `GLOBAL_CHAT` and `messageModes` is `ASK`
+alone (none without `global_session`).
+
+Without `global_session` a chat or an ask on the task is refused as
+`global-chat-off`. Until the web app switches to the task's thread,
 `POST /v2/chat` takes `Idempotency-Key` and `{"text":"..."}` and stores a
 `command/global/<key>` inbox row. The worker queues one durable
-`chat-session` action against
+`chat-session` action (no task in its detail) against
 `kelos-session/kelos-agents/<name>`, serializes it with every other turn
 of that Session, and recovers an ambiguous write from the Session runtime
-journal. This command names no task or project and carries no per-ask MCP
-token; the Session's deployed AgentConfig supplies its global read-only
-identity.
-The text is posted as typed,
-except that one starting (past white space) with `/` or `!` is led by
-`The owner's message, quoted as text, not a command:` and a blank line,
-so neither the runtime (`!`, `/goal`, `/loop`) nor Claude Code (`/clear`
-and its other commands) takes it as a command.
+journal. Neither carries a per-ask MCP token; the Session's deployed AgentConfig
+supplies its global read-only identity, which reads any task by id.
+Each message the Session receives starts `Message from the owner in
+Gordon's global chat, the thread of Gordon task <id>: read its earlier
+turns with the gordon MCP tool read_transcript (task_id <id>).`, a blank
+line, then the text as typed (so neither the runtime nor Claude Code
+takes a leading `/` or `!` as a command).
 
-The owner message is recorded before the Session write and its reply when
-the turn ends in `global_chat_entries`, each once under the command key.
-`GET /v2/chat` returns the latest 200 entries in ascending display order;
+For a `command/global` chat, the executor records the owner message (key
+`global-chat/<key>/owner`, author `policy.vikunja_owner`) once the Session
+accepts it and the reply when the turn ends (`global-chat/<key>/assistant`),
+both in the global chat task's transcript. The migration copied
+`global_chat_entries` there in order under the same keys, so an action
+queued before it finds its reply recorded; until a later migration drops
+the table, a trigger copies each entry an older pod still writes to it,
+and another mirrors each of these owner messages and replies back into
+it, so an older pod's ask recovery and `/v2/chat` see them.
+`GET /v2/chat` returns the latest 200 of the task's owner messages and
+replies (entry ids are the transcript's) in ascending display order;
 `after=<id>&limit=<1..200>` pages forward. Both routes are on the receiver's
 owner-only `/v2/` listener and the web app's forward-authenticated origin.
 The web route prefixes the caller's idempotency key with `web-`, as its
@@ -3708,8 +3738,8 @@ change of reason, not per retry. The Session's status message is cut to
 a notice says the hold is over, and the ask records no hold notice
 after it. Keys `ask-held/<session>/<value>/<n>` and
 `ask-held/<session>/<value>/delivered`, details `ask-held` and
-`ask-delivered`, author `policy.vikunja_service_user`; a global chat
-records none. The web thread leaves these notices to the history tab
+`ask-delivered`, author `policy.vikunja_service_user`; a global chat's
+go to the global chat task's thread. The web thread leaves these notices to the history tab
 and shows the latest one's reason on the ask's chip instead (`ask ·
 answering… · relaunching session…`, the notice as its tooltip).
 A failed read or write of these notices keeps a deferral

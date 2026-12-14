@@ -108,9 +108,7 @@ func (f *fakeKelos) AcknowledgeResume(context.Context, kelos.Session) error {
 // elsewhere.
 type fakeStore struct {
 	recorded      map[string]bool
-	chatRecorded  map[string]bool
 	entries       []store.TranscriptEntry
-	chatEntries   []store.GlobalChatEntry
 	locks         []string
 	lockDeadlines []bool
 	recordErr     error
@@ -121,6 +119,10 @@ type fakeStore struct {
 	// has no row); rowErr fails their read.
 	gordonIDs map[int64]int64
 	rowErr    error
+	// global is the global chat task's Gordon id and task key (none when
+	// its id is 0); globalErr fails its read.
+	global    struct{ id, key int64 }
+	globalErr error
 	// notices are the keyed entries recorded besides replies, in order;
 	// noticeErr fails their writes and lastErr their reads.
 	notices   []store.TranscriptEntry
@@ -196,22 +198,14 @@ func (f *fakeStore) TranscriptKeyRecorded(_ context.Context, key string) (bool, 
 	return f.recorded[key], f.keyErr
 }
 
-func (f *fakeStore) RecordGlobalChatEntry(_ context.Context, e store.GlobalChatEntry) error {
-	if f.recordErr != nil {
-		return f.recordErr
+func (f *fakeStore) GlobalChatTask(context.Context) (int64, int64, error) {
+	switch {
+	case f.globalErr != nil:
+		return 0, 0, f.globalErr
+	case f.global.id == 0:
+		return 0, 0, store.ErrNoGlobalChat
 	}
-	if f.chatRecorded == nil {
-		f.chatRecorded = map[string]bool{}
-	}
-	if !f.chatRecorded[e.Key] {
-		f.chatRecorded[e.Key] = true
-		f.chatEntries = append(f.chatEntries, e)
-	}
-	return nil
-}
-
-func (f *fakeStore) GlobalChatKeyRecorded(_ context.Context, key string) (bool, error) {
-	return f.chatRecorded[key], f.keyErr
+	return f.global.id, f.global.key, nil
 }
 
 var errDown = errors.New("down")

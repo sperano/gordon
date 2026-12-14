@@ -68,7 +68,8 @@ const seedTaskSQL = `INSERT INTO tasks
 // applyStatus sets the task row's status to c's when the row's is one of
 // c.From (any when empty), or creates the row in that status from c.Seed
 // when the task has none (its agent, effort and fix-suggestions flag its
-// project's defaults); it reports whether the row's status changed.
+// project's defaults); it reports whether the row's status changed. The
+// global chat task's status is never written.
 func applyStatus(ctx context.Context, tx pgx.Tx, c *route.StatusChange) (bool, error) {
 	if s := c.Seed; s != nil {
 		tag, err := tx.Exec(ctx, seedTaskSQL, c.TaskID, s.Project, s.Title, c.Status, string(ModeOf(s.Mode)),
@@ -101,7 +102,8 @@ func applyStatus(ctx context.Context, tx pgx.Tx, c *route.StatusChange) (bool, e
 		from = []string{}
 	}
 	tag, err := tx.Exec(ctx, `UPDATE tasks SET status = $2, updated_at = now()
-		WHERE task_key = $1 AND status <> $2 AND (cardinality($3::text[]) = 0 OR status = ANY($3))`,
+		WHERE task_key = $1 AND status <> $2 AND (cardinality($3::text[]) = 0 OR status = ANY($3))
+			AND origin IS DISTINCT FROM '`+string(OriginGlobalChat)+`'`,
 		c.TaskID, status, from)
 	if err != nil || tag.RowsAffected() == 0 {
 		return false, err

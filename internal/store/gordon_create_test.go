@@ -77,7 +77,7 @@ func TestCreateGordonTaskRefusals(t *testing.T) {
 	if err == nil || err.Error() != `relation kind "sibling"` {
 		t.Fatalf("unknown kind: %v", err)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks`); n != 0 {
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE `+notGlobalChat); n != 0 {
 		t.Fatalf("%d tasks, want none", n)
 	}
 }

@@ -202,16 +202,6 @@ func TestNoNoticesForAnAskNeverHeld(t *testing.T) {
 	expectNotices(t, h.store)
 }
 
-// TestNoHoldNoticeForAGlobalChat: a chat has no task to tell; its error
-// is unchanged.
-func TestNoHoldNoticeForAGlobalChat(t *testing.T) {
-	s := readySession()
-	s.Status.Phase = kelos.SessionPending
-	h := newHarness(s, &fakeRuntime{})
-	expectDeferred(t, h.ex.Execute(context.Background(), chatAction(t)), errNotReady, LimitSession)
-	expectNotices(t, h.store)
-}
-
 // TestHoldNoticeStoreFailures: a failed read or write of the notices
 // keeps the ask deferred (no attempt counted) and adds what failed.
 func TestHoldNoticeStoreFailures(t *testing.T) {

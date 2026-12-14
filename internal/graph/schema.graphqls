@@ -524,8 +524,10 @@ type TaskSummary {
   manualSteps: Boolean!
   "Whether review bots' suggestions, not only their blocking findings, start follow-ups on the task's pull requests."
   fixSuggestions: Boolean!
-  "What filed the task; null for the owner, or an agent other than the cluster triage agent."
+  "What filed the task; null for the owner, an agent other than the cluster triage agent, and the global chat task."
   origin: TaskOrigin
+  "What the task is: a task, or the global chat task, whose thread is the global chat."
+  kind: TaskKind!
   "Whether the task carries the trusted auto-merge label (mergeWhenGreen), as the task sync last read it: its pull request is merged once its checks and reviews pass."
   autoMerge: Boolean!
   "A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused."
@@ -561,6 +563,8 @@ type Task {
   manualSteps: Boolean!
   fixSuggestions: Boolean!
   origin: TaskOrigin
+  "What the task is: a task, or the global chat task, whose thread is the global chat."
+  kind: TaskKind!
   "Whether the task carries the trusted auto-merge label (mergeWhenGreen), as the task sync last read it."
   autoMerge: Boolean!
   archived: Boolean!
@@ -579,9 +583,10 @@ type Task {
   awaitingApproval: Boolean!
   """
   The responders the reply box offers for the task: DO, PLAN then NOTE, and
-  ASK first when the task's project has an ask lane; empty for a task of a project
-  the configuration does not name, where the worker would decide no
-  message. FAN_OUT is not listed: sendMessage refuses it on a task whose
+  ASK first when the task's project has an ask lane; ASK alone on the
+  global chat task (none without a global Session); empty for a task of
+  a project the configuration does not name, where the worker would
+  decide no message. FAN_OUT is not listed: sendMessage refuses it on a task whose
   project has fewer than two ask Sessions.
   """
   messageModes: [MessageMode!]!

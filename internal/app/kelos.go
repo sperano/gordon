@@ -76,7 +76,7 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 // its task's ask token.
 func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, keys *mcp.Keyring) *asklane.Executor {
 	ex := &asklane.Executor{Kelos: k, Store: s, BusyDelay: cfg.Kelos.BusyDelay, Now: time.Now,
-		Author: cfg.Routing.Policy.VikunjaServiceUser,
+		Author: cfg.Routing.Policy.VikunjaServiceUser, Owner: cfg.Routing.Policy.VikunjaOwner,
 		Dial: func(ctx context.Context, pod string) (asklane.Stream, error) {
 			return k.Exec(ctx, pod, asklane.AgentContainer, asklane.RuntimeCommand)
 		}}

@@ -62,6 +62,15 @@ func (r *Resolver) messageModes(project string) []MessageMode {
 	return []MessageMode{MessageModeAsk, MessageModeDo, MessageModePlan, MessageModeNote}
 }
 
+// taskMessageModes are the reply box's responders for a message to task
+// v: the global chat task's, or its project's.
+func (r *Resolver) taskMessageModes(v store.TaskView) []MessageMode {
+	if v.Row.Origin == store.OriginGlobalChat {
+		return r.globalMessageModes()
+	}
+	return r.messageModes(v.Row.Project)
+}
+
 // relationKinds are the command relation kind of each schema kind.
 var relationKinds = map[RelationKind]event.RelationKind{RelationKindParent: event.RelationParent,
 	RelationKindSubtask: event.RelationSubtask, RelationKindBlockedBy: event.RelationBlockedBy,

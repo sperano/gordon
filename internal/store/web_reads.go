@@ -146,10 +146,10 @@ func (s *Store) TaskView(ctx context.Context, id int64) (TaskView, error) {
 	return v, err
 }
 
-// Tasks reads the tasks q selects, but the deleted ones, each lane's
-// most recently changed first (then the highest id), ordered by status,
-// and how many tasks each lane has in all; a lane without tasks has no
-// count.
+// Tasks reads the tasks q selects, but the deleted ones and the global
+// chat task, each lane's most recently changed first (then the highest
+// id), ordered by status, and how many tasks each lane has in all; a lane
+// without tasks has no count.
 func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskLane]int, error) {
 	statuses := make([]string, len(q.Statuses))
 	for i, st := range q.Statuses {
@@ -160,6 +160,7 @@ func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskLan
 			SELECT t.*, count(*) OVER (PARTITION BY `+lane+`) AS total,
 				row_number() OVER (PARTITION BY `+lane+` ORDER BY t.updated_at DESC, t.id DESC) AS rank
 			FROM tasks t WHERE t.status = ANY($1) AND ($2 = '' OR t.project = $2) AND t.deleted_at IS NULL
+				AND `+notGlobalChat+`
 				AND NOT ($4 AND EXISTS (SELECT 1 FROM project_marks m WHERE m.project = t.project AND m.archived))
 				AND NOT ($5 AND `+notActionable+`)
 		) t WHERE t.rank <= $3
@@ -177,6 +178,11 @@ func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskLan
 	})
 	return views, totals, err
 }
+
+// notGlobalChat leaves out the global chat task (tasks t), which the
+// board, the inbox, the project list and the search never show: its page
+// is the global chat.
+const notGlobalChat = `t.origin IS DISTINCT FROM '` + string(OriginGlobalChat) + `'`
 
 // LaneOf is the lane of task v: ApprovalLane when split is set
 // (TaskQuery.SplitApproval) and v awaits approval, else its status's.
@@ -269,9 +275,10 @@ func (s *Store) PullRequestsOf(ctx context.Context, ids []int64) ([]PRLink, erro
 	})
 }
 
-// TaskProjects reads the projects that have tasks, ordered.
+// TaskProjects reads the projects that have tasks, ordered: the global
+// chat task's reserved project is none.
 func (s *Store) TaskProjects(ctx context.Context) ([]string, error) {
-	rows, err := s.pool.Query(ctx, `SELECT DISTINCT project FROM tasks ORDER BY project`)
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT project FROM tasks t WHERE `+notGlobalChat+` ORDER BY project`)
 	if err != nil {
 		return nil, err
 	}
