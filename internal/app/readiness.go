@@ -55,8 +55,8 @@ func readinessReaders(cfg config.Worker, k *kelos.Client, app *githubapp.App, se
 }
 
 // baseUpdates tells Gordon's branch updates apart (worker.BaseUpdateReader):
-// the updates recorded in the store, the commits and check runs as the
-// App reads them.
+// the updates recorded in the store, the commits, comparisons and check
+// runs as the App reads them.
 type baseUpdates struct {
 	store *store.Store
 	reads ghlife.Reads
@@ -68,6 +68,10 @@ func (b baseUpdates) BranchUpdates(ctx context.Context, repo string, number int)
 
 func (b baseUpdates) Parents(ctx context.Context, repo, commit string) ([]string, error) {
 	return b.reads.Parents(ctx, repo, commit)
+}
+
+func (b baseUpdates) Compare(ctx context.Context, repo, base, head string) (worker.Comparison, error) {
+	return b.reads.Compare(ctx, repo, base, head)
 }
 
 func (b baseUpdates) CheckRuns(ctx context.Context, repo, commit string) ([]event.CheckRun, error) {

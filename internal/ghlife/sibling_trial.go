@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
@@ -33,6 +34,10 @@ const TrialBranchPrefix = "gordon-trial-"
 // trialMessage is the message of a trial merge's commits: [skip ci]
 // keeps a push-triggered workflow from running on the branch.
 const trialMessage = "[skip ci] Gordon trial merge"
+
+// trialDeleteTimeout bounds a trial branch's deletion, which runs past
+// the attempt's own deadline or cancellation.
+const trialDeleteTimeout = 30 * time.Second
 
 // errNoSiblingMerges is a sibling write with no ledger to record it.
 var errNoSiblingMerges = errors.New("no sibling merge ledger")
@@ -104,11 +109,15 @@ func trialBranch(t Target, ts trialSpec) string {
 }
 
 // tryMerge makes the trial and deletes its branch: clean, conflict, or
-// failed for any other refusal; an error is retried.
+// failed for any other refusal; an error is retried. The branch is
+// deleted even once the attempt timed out or was cancelled, so a trial
+// whose retries run out leaves no branch behind.
 func (e *Executor) tryMerge(ctx context.Context, t Target, ts trialSpec) (string, error) {
 	branch := trialBranch(t, ts)
 	result, err := e.mergeOnBranch(ctx, t, ts, branch)
-	if derr := e.deleteBranch(ctx, t, branch); err == nil && derr != nil {
+	dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), trialDeleteTimeout)
+	defer cancel()
+	if derr := e.deleteBranch(dctx, t, branch); err == nil && derr != nil {
 		return "", derr
 	}
 	return result, err

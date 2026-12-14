@@ -113,13 +113,39 @@ func TestBranchUpdateApplied(t *testing.T) {
 	}
 }
 
-// TestBranchUpdateRefusesABadAction: a detail naming no pull request is
-// refused for good.
+// TestBranchUpdateRefusesABadAction: a detail naming no pull request, a
+// sibling number that is not positive and a head that is not a SHA are
+// refused for good, writing nothing.
 func TestBranchUpdateRefusesABadAction(t *testing.T) {
-	bad := updateAction()
-	bad.Detail = "x"
-	if err := siblingExecutor(newFakeGit(t), &fakeSiblingMerges{}).Execute(context.Background(), bad); !worker.IsPermanent(err) {
-		t.Errorf("err %v, want permanent", err)
+	cases := map[string]func(*action.Action){
+		"not a number":     func(a *action.Action) { a.Detail = "x" },
+		"sibling zero":     func(a *action.Action) { a.Detail = "0" },
+		"sibling negative": func(a *action.Action) { a.Detail = "-9" },
+		"head":             func(a *action.Action) { a.Value = "notasha" },
+	}
+	for name, spoil := range cases {
+		f := newFakeGit(t)
+		bad := updateAction()
+		spoil(&bad)
+		if err := siblingExecutor(f, &fakeSiblingMerges{}).Execute(context.Background(), bad); !worker.IsPermanent(err) ||
+			len(f.called()) != 0 {
+			t.Errorf("%s: %v, calls %v; want permanent and no call", name, err, f.called())
+		}
+	}
+}
+
+// TestBranchUpdateRefusesABadBaseBranch: a pull request whose base
+// branch is empty or holds ".." is refused for good, with no comparison
+// and no update.
+func TestBranchUpdateRefusesABadBaseBranch(t *testing.T) {
+	for _, base := range []string{"", "a..b"} {
+		f, l := newFakeGit(t), &fakeSiblingMerges{}
+		f.baseRef = base
+		err := siblingExecutor(f, l).Execute(context.Background(), updateAction())
+		if !worker.IsPermanent(err) || slices.ContainsFunc(f.called(), func(c string) bool { return !strings.HasPrefix(c, "GET /repos/sperano/vigie/pulls/") }) ||
+			len(l.updates) != 0 {
+			t.Errorf("%q: err %v calls %v recorded %+v; want permanent, no compare or update", base, err, f.called(), l.updates)
+		}
 	}
 }
 

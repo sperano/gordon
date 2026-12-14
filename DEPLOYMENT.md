@@ -1676,7 +1676,8 @@ repository, a repository without an entry is refused; `cubic_repos`,
   OVERLAP notice per pair, and the later one's merge when green waits
   (MERGE WHEN GREEN WAITS on its task, once per head) until the earlier
   one is merged or closed, or its task is done, won't do or back in the
-  backlog. Earlier is the scheduler's order: blocked-by among the
+  backlog, unless a trial merge of the two heads is clean (next item).
+  Earlier is the scheduler's order: blocked-by among the
   siblings, then position, then id; a cycle is cut in position order, so
   the first one never waits. Only Gordon's merge waits: labels, the ready
   notice and a merge by hand are unchanged. A merged or closed pull
@@ -1692,7 +1693,8 @@ repository, a repository without an entry is refused; `cubic_repos`,
   commit of the later head's tree on that head, a short-lived branch
   `gordon-trial-<pr>-<head8>-<sibling>-<sibling head8>` at it, merges the
   earlier head into it (201 clean, 409 conflict, any other refusal failed)
-  and deletes the branch. A clean trial lifts the wait; a conflict or a
+  and deletes the branch, even after the attempt timed out or was
+  cancelled. A clean trial lifts the wait; a conflict or a
   failure keeps it and posts MERGE WHEN GREEN WAITS; while the trial is
   queued the merge waits silently. A sibling head not read fresh is not
   tried and holds as before.
@@ -1705,10 +1707,16 @@ repository, a repository without an entry is refused; `cubic_repos`,
   another refusal (a workflow file) `refused`. Gordon's merge when green
   waits for a branch update queued and not recorded, and for one GitHub
   accepted until its push lands (at most `route.BranchUpdateLanding`).
-  The push of an accepted update (a merge commit whose first parent is the
-  head Gordon updated) starts no reviewer when every review check the pull
-  request expects passed on that head: each is posted skipped, naming it;
-  otherwise it is reviewed as any push. A head that moved after an
+  The push of an accepted update starts no reviewer when it brings in
+  only the base and every review check the pull request expects passed on
+  the head it updated: each is posted skipped, naming that head;
+  otherwise it is reviewed as any push. Only the base: a merge commit
+  whose first parent is the head Gordon updated, whose second is on the
+  base branch, and which changes, against that second parent, exactly the
+  files the updated head changed, each with the updated head's blob or,
+  for a file the base changed too, the same hunks (compared without their
+  line numbers); a listing GitHub truncates, or a file without a patch,
+  is reviewed. A head that moved after an
   ambiguous update is not taken for Gordon's: its push is reviewed.
 - Both write through the outbox (keyed by the pull request, its head and
   the sibling's head or merged pull request), need `contents` and `pull

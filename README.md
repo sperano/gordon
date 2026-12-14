@@ -194,8 +194,9 @@ labels, ntfy and auto-merge.
   project (`fan_out_sessions`); the sibling pull request overlap (a pair
   notice on the parent, and merge when green held behind an earlier
   overlapping sibling unless a `trial-merge` of their heads is clean, and
-  an `update-branch` once an overlapping sibling merged, whose push carries
-  the reviewed head's passed review checks instead of starting reviewers);
+  an `update-branch` once an overlapping sibling merged, whose push, when
+  it brings in only the base, carries the reviewed head's passed review
+  checks instead of starting reviewers);
   the post-merge steps (`post-merge-steps`: the steps
   an agent declared bound to its pull request's merge commit, then waiting
   for the owner's go, one model-free runner Task per step, in order, each

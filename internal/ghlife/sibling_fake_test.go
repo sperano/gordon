@@ -39,8 +39,10 @@ type fakeGit struct {
 	// answered (empty: unchanged).
 	headAfter string
 	status    map[string]int
-	calls     []string
-	bodies    map[string]map[string]any
+	// onMerge runs when the trial merge is asked, before it is answered.
+	onMerge func()
+	calls   []string
+	bodies  map[string]map[string]any
 }
 
 func newFakeGit(t *testing.T) *fakeGit {
@@ -96,6 +98,9 @@ func (f *fakeGit) serve(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	f.bodies[o] = body
+	if o == "merge" && f.onMerge != nil {
+		f.onMerge()
+	}
 	if st := f.status[o]; st != 0 {
 		if o == "update-branch" && st == http.StatusUnprocessableEntity && f.headAfter != "" {
 			f.head = f.headAfter

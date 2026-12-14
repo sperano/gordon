@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
@@ -112,17 +111,14 @@ func (e *Executor) putUpdate(ctx context.Context, t Target, head string) (string
 
 // behind reports whether head misses commits of the base branch base.
 func (e *Executor) behind(ctx context.Context, t Target, base, head string) (bool, error) {
-	if base == "" || strings.Contains(base, "..") {
-		return false, worker.Permanent(fmt.Errorf("base branch %q", base))
-	}
-	parts := strings.Split(base, "/")
-	for i, s := range parts {
-		parts[i] = url.PathEscape(s)
+	b, err := compareRef(base)
+	if err != nil {
+		return false, err
 	}
 	var cmp struct {
 		BehindBy int `json:"behind_by"`
 	}
-	p := path("repos", t.Owner, t.Name, "compare") + "/" + strings.Join(parts, "/") + "..." + url.PathEscape(head) + "?per_page=1"
+	p := path("repos", t.Owner, t.Name, "compare") + "/" + b + "..." + url.PathEscape(head) + "?per_page=1"
 	if err := e.W.REST(ctx, t.Repo, contentsRead, http.MethodGet, p, nil, &cmp); err != nil {
 		return false, err
 	}

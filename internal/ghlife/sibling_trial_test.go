@@ -2,6 +2,7 @@ package ghlife
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -102,17 +103,35 @@ func TestTrialMergeAmbiguousRecordsNothing(t *testing.T) {
 
 // TestTrialMergeFailedDeleteRetries: a branch GitHub would not delete
 // fails the attempt (retried) before anything is recorded; one already
-// gone is no error.
+// gone (404, or 422 for a missing ref) is no error.
 func TestTrialMergeFailedDeleteRetries(t *testing.T) {
 	f, l := newFakeGit(t), &fakeSiblingMerges{}
 	f.status["delete-ref"] = http.StatusServiceUnavailable
-	if err := siblingExecutor(f, l).Execute(context.Background(), trialAction()); err == nil || len(l.trials) != 0 {
+	err := siblingExecutor(f, l).Execute(context.Background(), trialAction())
+	if !worker.IsAmbiguous(err) || len(l.trials) != 0 {
 		t.Errorf("err %v recorded %+v, want a retry and nothing recorded", err, l.trials)
 	}
-	f, l = newFakeGit(t), &fakeSiblingMerges{}
-	f.status["delete-ref"] = http.StatusNotFound
-	if err := siblingExecutor(f, l).Execute(context.Background(), trialAction()); err != nil || len(l.trials) != 1 {
-		t.Errorf("err %v recorded %+v, want the trial recorded", err, l.trials)
+	for _, gone := range []int{http.StatusNotFound, http.StatusUnprocessableEntity} {
+		f, l = newFakeGit(t), &fakeSiblingMerges{}
+		f.status["delete-ref"] = gone
+		if err := siblingExecutor(f, l).Execute(context.Background(), trialAction()); err != nil || len(l.trials) != 1 ||
+			l.trials[0].Result != route.TrialClean {
+			t.Errorf("%d: err %v recorded %+v, want the clean trial recorded", gone, err, l.trials)
+		}
+	}
+}
+
+// TestTrialMergeCancelledStillDeletesTheBranch: an attempt cancelled
+// while its merge is under way still deletes its branch, and records
+// nothing.
+func TestTrialMergeCancelledStillDeletesTheBranch(t *testing.T) {
+	f, l := newFakeGit(t), &fakeSiblingMerges{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.onMerge = cancel
+	err := siblingExecutor(f, l).Execute(ctx, trialAction())
+	if !errors.Is(err, context.Canceled) || len(l.trials) != 0 || !slices.Contains(f.called(), "DELETE "+trialRef) {
+		t.Errorf("err %v recorded %+v calls %v, want cancelled, nothing recorded, the branch deleted", err, l.trials, f.called())
 	}
 }
 
@@ -139,15 +158,28 @@ func TestTrialMergeApplied(t *testing.T) {
 	}
 }
 
-// TestTrialMergeRefusesABadAction: a detail naming no sibling and head is
-// refused for good, as is a trial with no ledger.
+// TestTrialMergeRefusesABadAction: a detail naming no sibling and head,
+// a sibling number that is not positive, a sibling head or head that is
+// not a SHA are refused for good, writing nothing, as is a trial with no
+// ledger.
 func TestTrialMergeRefusesABadAction(t *testing.T) {
-	f := newFakeGit(t)
-	bad := trialAction()
-	bad.Detail = "9"
-	if err := siblingExecutor(f, &fakeSiblingMerges{}).Execute(context.Background(), bad); !worker.IsPermanent(err) {
-		t.Errorf("bad detail: %v, want permanent", err)
+	cases := map[string]func(*action.Action){
+		"no head":          func(a *action.Action) { a.Detail = "9" },
+		"sibling zero":     func(a *action.Action) { a.Detail = "0@" + sibHead },
+		"sibling negative": func(a *action.Action) { a.Detail = "-9@" + sibHead },
+		"sibling head":     func(a *action.Action) { a.Detail = "9@notasha" },
+		"head":             func(a *action.Action) { a.Value = "notasha" },
 	}
+	for name, spoil := range cases {
+		f := newFakeGit(t)
+		bad := trialAction()
+		spoil(&bad)
+		if err := siblingExecutor(f, &fakeSiblingMerges{}).Execute(context.Background(), bad); !worker.IsPermanent(err) ||
+			len(f.called()) != 0 {
+			t.Errorf("%s: %v, calls %v; want permanent and no call", name, err, f.called())
+		}
+	}
+	f := newFakeGit(t)
 	if err := (&Executor{W: f.writer()}).Execute(context.Background(), trialAction()); !worker.IsPermanent(err) {
 		t.Errorf("no ledger: %v, want permanent", err)
 	}

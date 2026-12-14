@@ -81,6 +81,24 @@ func TestHeldNoticeNamesTheEarliestUncleanSibling(t *testing.T) {
 	}
 }
 
+// TestHeldNoticeNamesTheEarliestOfTwoUncleanSiblings: with two earlier
+// overlapping siblings whose trials both conflict, listed latest first,
+// the notice names the earliest by index.
+func TestHeldNoticeNamesTheEarliestOfTwoUncleanSiblings(t *testing.T) {
+	first := earlierWithHead()
+	first.Index = 0
+	other := siblingPR(11, "main.go")
+	other.Head = readyHead
+	second := route.Sibling{Task: 8, Index: 1, Status: route.StatusReview, PRs: []route.SiblingPR{other}}
+	rd := mergeWanted(second, first)
+	rd.Trials = []route.TrialMerge{{Sibling: 11, SiblingHead: readyHead, Result: route.TrialConflict},
+		{Sibling: 9, SiblingHead: siblingHead, Result: route.TrialConflict}}
+	got := keys(decideReady(t, rd, replay.Ledger{}).Actions)
+	if slices.Contains(got, mergeKey) || !slices.Contains(got, heldNotice(7)) || slices.Contains(got, heldNotice(8)) {
+		t.Errorf("actions %v, want only the hold behind 7", got)
+	}
+}
+
 // TestNoTrialWithoutMergeWhenGreen: a task not asking for merge when
 // green tries nothing (the trial only decides Gordon's merge).
 func TestNoTrialWithoutMergeWhenGreen(t *testing.T) {
