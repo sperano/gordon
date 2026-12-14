@@ -145,6 +145,8 @@
 	/* The shell. */
 	--nav-width: 13.75rem;
 	--page-narrow: 60rem;
+	/* The notification toasts in the page's corner. */
+	--toast-width: 24rem;
 	/* The sidebar's 8-bit portrait, drawn far smaller than its source. */
 	--brand-portrait: 6rem;
 	--page-wide: 90rem;

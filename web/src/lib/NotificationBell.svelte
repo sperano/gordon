@@ -14,7 +14,9 @@
 		type Notifications,
 		type NotificationsApi
 	} from './notifications';
+	import NotificationToasts from './NotificationToasts.svelte';
 	import { poll } from './poll';
+	import { addToasts, dropToast } from './toasts';
 
 	interface Props {
 		api: NotificationsApi;
@@ -25,9 +27,11 @@
 		/** Opens a page (a desktop alert's click). */
 		go: (href: string) => void;
 		refreshMs?: number;
+		/** How long a toast stays (toasts.ts's TOAST_MS by default). */
+		toastMs?: number;
 	}
 
-	let { api, alerts, currentTask = null, now, go, refreshMs = REFRESH_MS }: Props = $props();
+	let { api, alerts, currentTask = null, now, go, refreshMs = REFRESH_MS, toastMs }: Props = $props();
 
 	let notes = $state<Notifications | undefined>();
 	/** The last read failed; cleared by the next read that answers. */
@@ -36,8 +40,10 @@
 	let markFailed = $state(false);
 	let open = $state(false);
 	let permission = $state<AlertPermission>('unsupported');
-	/** The highest id this tab has read: only later ones alert. None
-	 * before the first read, which alerts nothing. */
+	/** The notifications that arrived while this tab was open, on screen. */
+	let toasts = $state<Notification[]>([]);
+	/** The highest id this tab has read: only later ones toast or
+	 * alert. None before the first read, which does neither. */
 	let seen: number | undefined;
 	/** The read in flight, if any, and whether one asked to read again
 	 * after it (a mark's, which a read started before it cannot see). */
@@ -73,12 +79,14 @@
 			readFailed = true;
 			return;
 		}
-		const arrived =
-			seen !== undefined && alerts.permission() === 'granted' ? arrivedAfter(next.items, seen) : [];
+		const arrived = seen !== undefined ? arrivedAfter(next.items, seen) : [];
 		seen = Math.max(seen ?? 0, latestId(next.items));
 		notes = next;
 		readFailed = false;
-		arrived.forEach(showAlert);
+		toasts = addToasts(toasts, arrived, currentTask);
+		if (alerts.permission() === 'granted') {
+			arrived.forEach(showAlert);
+		}
 	}
 
 	function showAlert(n: Notification) {
@@ -195,6 +203,8 @@
 		</section>
 	{/if}
 </div>
+
+<NotificationToasts {toasts} dismiss={(id) => (toasts = dropToast(toasts, id))} visibleMs={toastMs} />
 
 <style>
 	.bell {
