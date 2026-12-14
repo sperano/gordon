@@ -388,7 +388,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_IMAGE_BUILD_CATALOG_FILE` | empty (off) | the image catalogue: `helm/kelos`' `catalog.json` (`imageBuilds.images` as JSON), the file the runner reads; read and validated once at start (an unreadable or invalid one refuses the worker). Unset, image builds are off: no scheduler tick runs ("Image build queue") |
 | `GORDON_IMAGE_BUILD_TICK_INTERVAL` | `10s` | pace of the image build scheduler's tick (positive); keep it well below `GORDON_LEASE_TTL`, which the tick renews its lease for |
 | `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY` | `1m` | how long a failed branch-head build waits before its second attempt; each later attempt waits twice the one before (positive) |
-| `GORDON_IMAGE_BUILD_RETRY_MAX_DELAY` | `30m` | the longest wait before a retry, a registry's requested delay included (positive, not below `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY`) |
+| `GORDON_IMAGE_BUILD_RETRY_MAX_DELAY` | `30m` | the longest wait before a retry, a registry's requested delay included; a GitHub rate limit's reset may be waited for longer, up to 1 h 5 min (positive, not below `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY`) |
 | `GORDON_IMAGE_BUILD_MAX_RUNNING` | `3` | how many image builds run at once across every image and environment (at least 1); the others stay queued |
 | `GORDON_IMAGE_BUILD_RECONCILE_INTERVAL` | `15m` | pace of the reconcile ticker's branch head reads (positive): one GitHub read per `onPush` branch of each coalescing image ("Image builds on push") |
 | `GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE` | empty (none) | the build Task template (`helm/kelos`' fonderie `task.json`): a Go text/template of a `kelos.dev/v1alpha2` Task, read, checked and checked against admission once at start (an unreadable, invalid or unadmitted one refuses the worker). Unset, no build Task is created ("Image build queue") |
@@ -696,7 +696,10 @@ fonderie still builds. With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
   SHA, attempt + 1, after `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY` doubled
   per earlier attempt (capped at `GORDON_IMAGE_BUILD_RETRY_MAX_DELAY`; a
   `registry-rate-limited` failure waits the runner's `retryAfterSeconds`
-  when longer), until the image's `maxAttempts` (`retry-exhausted`); not
+  when longer; a `github-rate-limited` one too, past that cap, up to
+  1 h 5 min or the cap when longer, so the retry, which redoes only the
+  promotion once the image was pushed, lands after the limit's reset),
+  until the image's `maxAttempts` (`retry-exhausted`); not
   when a newer head is pending. A manual build is never retried.
 - **Start failures.** A build whose Task fails to start goes back to
   `queued` with `start failed: <error>`, due again after

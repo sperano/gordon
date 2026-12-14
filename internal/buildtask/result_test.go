@@ -84,6 +84,7 @@ func TestParseResultReadsTheFailureClassification(t *testing.T) {
 		"rate limited with a delay":  {failed + `,"failureClass":"registry-rate-limited","retryAfterSeconds":30}`, limited, seconds(30)},
 		"zero delay":                 {failed + `,"failureClass":"registry-rate-limited","retryAfterSeconds":0}`, limited, seconds(0)},
 		"largest delay":              {failed + `,"failureClass":"registry-rate-limited","retryAfterSeconds":9223372036}`, limited, seconds(maxRetryAfterSeconds)},
+		"github rate limited":        {failed + `,"failureClass":"github-rate-limited","retryAfterSeconds":3000,"rateLimitResetAt":"2026-12-14T22:00:00Z"}`, buildqueue.FailureGitHubRateLimited, seconds(3000)},
 		"rate limited without delay": {failed + `,"failureClass":"registry-rate-limited"}`, limited, nil},
 		"unclassified":               {failed + `}`, "", nil},
 		"unknown class kept":         {failed + `,"failureClass":"registry-gone","retryAfterSeconds":5}`, "registry-gone", seconds(5)},
