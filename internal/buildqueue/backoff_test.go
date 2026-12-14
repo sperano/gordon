@@ -45,6 +45,43 @@ func TestBackoffDelay(t *testing.T) {
 	}
 }
 
+func TestBackoffDelayOfAGitHubRateLimit(t *testing.T) {
+	b := buildqueue.Backoff{Base: time.Minute, Max: 30 * time.Minute}
+	github := func(d *time.Duration) buildqueue.Result {
+		return buildqueue.Result{FailureClass: buildqueue.FailureGitHubRateLimited, RetryAfter: d}
+	}
+	cases := []struct {
+		name    string
+		backoff buildqueue.Backoff
+		attempt int
+		result  buildqueue.Result
+		want    time.Duration
+	}{
+		{"a delay past Max waits it", b, 1, github(after(50 * time.Minute)), 50 * time.Minute},
+		{"a delay at the cap waits it", b, 1, github(after(65 * time.Minute)), 65 * time.Minute},
+		{"a delay past the cap is capped", b, 1, github(after(3 * time.Hour)), 65 * time.Minute},
+		{"a delay within Max waits it", b, 1, github(after(5 * time.Minute)), 5 * time.Minute},
+		{"a shorter delay keeps the backoff", b, 4, github(after(time.Minute)), 8 * time.Minute},
+		{"without a delay, the backoff alone", b, 3, github(nil), 4 * time.Minute},
+		{"without a delay, the backoff stays capped at Max", b, 10, github(nil), 30 * time.Minute},
+		{"a Max past the cap caps the delay instead",
+			buildqueue.Backoff{Base: time.Minute, Max: 2 * time.Hour}, 1, github(after(3 * time.Hour)), 2 * time.Hour},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.backoff.Delay(c.attempt, c.result); got != c.want {
+				t.Fatalf("Delay(%d) = %s, want %s", c.attempt, got, c.want)
+			}
+		})
+	}
+}
+
+func TestMaxGitHubRateLimitDelay(t *testing.T) {
+	if want := 65 * time.Minute; buildqueue.MaxGitHubRateLimitDelay != want {
+		t.Fatalf("MaxGitHubRateLimitDelay = %s, want %s", buildqueue.MaxGitHubRateLimitDelay, want)
+	}
+}
+
 func TestBackoffDelayNeverOverflowsNearTheLargestMax(t *testing.T) {
 	b := buildqueue.Backoff{Base: math.MaxInt64/2 + 1, Max: math.MaxInt64}
 	if got := b.Delay(2, buildqueue.Result{}); got != math.MaxInt64 {

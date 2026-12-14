@@ -112,6 +112,44 @@ func TestARetryHonoursTheRegistryDelayWithinTheCap(t *testing.T) {
 	}
 }
 
+func TestARetryWaitsForTheGitHubRateLimitResetPastTheCap(t *testing.T) {
+	cases := []struct {
+		name   string
+		result buildqueue.Result
+		wait   time.Duration
+	}{
+		{"until the reset", buildqueue.Result{FailureClass: buildqueue.FailureGitHubRateLimited,
+			RetryAfter: after(50 * time.Minute)}, 50 * time.Minute},
+		{"no longer than the GitHub cap", buildqueue.Result{FailureClass: buildqueue.FailureGitHubRateLimited,
+			RetryAfter: after(2 * time.Hour)}, buildqueue.MaxGitHubRateLimitDelay},
+		{"the backoff without a delay", buildqueue.Result{FailureClass: buildqueue.FailureGitHubRateLimited},
+			time.Minute},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			eachStore(t, func(t *testing.T, h *harness) {
+				h.submit(t, plainPush("p1", shaA))
+				h.tick(t)
+				c.result.Reason = "promote: rate limited"
+				h.fail(t, "p1", c.result)
+				wantState(t, h.get(t, "p1"), store.BuildQueued, "attempt 1 failed: promote: rate limited")
+				h.wantRetryAt(t, "p1", 2, h.clock.Now().Add(c.wait))
+			}, buildqueue.WithBackoff(buildqueue.Backoff{Base: time.Minute, Max: 10 * time.Minute}))
+		})
+	}
+}
+
+func TestAGitHubRateLimitedManualBuildIsNotRetried(t *testing.T) {
+	eachStore(t, func(t *testing.T, h *harness) {
+		h.running(t, "m1")
+		h.fail(t, "m1", buildqueue.Result{Reason: "promote: rate limited",
+			FailureClass: buildqueue.FailureGitHubRateLimited, RetryAfter: after(time.Hour)})
+		got := h.get(t, "m1")
+		wantState(t, got, store.BuildFailed, "promote: rate limited")
+		wantNil(t, "not_before", got.NotBefore)
+	})
+}
+
 func TestARateLimitedManualBuildIsNotRetried(t *testing.T) {
 	eachStore(t, func(t *testing.T, h *harness) {
 		h.running(t, "m1")

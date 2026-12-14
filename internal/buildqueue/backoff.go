@@ -7,6 +7,17 @@ import "time"
 // registry's Retry-After.
 const FailureRegistryRateLimited = "registry-rate-limited"
 
+// FailureGitHubRateLimited is the runner's failureClass for a GitHub call
+// (usually at promote) refused by the App installation's rate limit; its
+// RetryAfter is the time left until the limit resets.
+const FailureGitHubRateLimited = "github-rate-limited"
+
+// MaxGitHubRateLimitDelay bounds the wait a github-rate-limited failure's
+// RetryAfter asks for, in place of Backoff.Max when Max is shorter: a
+// primary limit resets at most an hour after its window opened, and a
+// retry before the reset fails again. The extra minutes absorb clock skew.
+const MaxGitHubRateLimitDelay = time.Hour + 5*time.Minute
+
 // The default Backoff: a failed first attempt waits a minute, each later
 // one twice the one before, never more than half an hour.
 const (
@@ -19,16 +30,32 @@ var DefaultBackoff = Backoff{Base: DefaultRetryBaseDelay, Max: DefaultRetryMaxDe
 
 // Backoff is how long a failed branch-head build waits before its next
 // attempt: Base after attempt 1, doubled for each later attempt, capped at
-// Max.
+// Max, unless a rate limit's RetryAfter asks for longer (see Delay).
+// Manual builds are never retried, so only branch-head builds wait it.
 type Backoff struct {
 	Base, Max time.Duration
 }
 
 // Delay is the wait before the attempt after failed attempt attempt (1 or
-// more). result's RetryAfter lengthens it, up to Max, when result is a
-// registry rate limit; a failure of any other class, or of none, waits the
-// exponential delay alone, and so does a rate limit without a RetryAfter.
+// more): the exponential delay, capped at Max, lengthened by result's
+// RetryAfter when result is a rate limit and RetryAfter is longer. A
+// registry rate limit's RetryAfter is capped at Max; a GitHub rate
+// limit's at the longer of Max and MaxGitHubRateLimitDelay, since its
+// reset is a fixed time and an earlier retry is wasted. A failure of any
+// other class, or of none, waits the exponential delay alone, and so does
+// a rate limit without a RetryAfter.
 func (b Backoff) Delay(attempt int, result Result) time.Duration {
+	d := b.exponential(attempt)
+	limit, ok := b.retryAfterCap(result.FailureClass)
+	if ok && result.RetryAfter != nil && *result.RetryAfter > d {
+		d = min(*result.RetryAfter, limit)
+	}
+	return d
+}
+
+// exponential is Base doubled for each attempt after the first, capped at
+// Max.
+func (b Backoff) exponential(attempt int) time.Duration {
 	d := b.Base
 	for i := 1; i < attempt && d < b.Max; i++ {
 		if d > b.Max/2 {
@@ -37,10 +64,19 @@ func (b Backoff) Delay(attempt int, result Result) time.Duration {
 			d *= 2
 		}
 	}
-	if result.FailureClass == FailureRegistryRateLimited && result.RetryAfter != nil && *result.RetryAfter > d {
-		d = *result.RetryAfter
-	}
 	return min(d, b.Max)
+}
+
+// retryAfterCap is the longest RetryAfter a failure of class may wait;
+// false when the class's RetryAfter is ignored.
+func (b Backoff) retryAfterCap(class string) (time.Duration, bool) {
+	switch class {
+	case FailureRegistryRateLimited:
+		return b.Max, true
+	case FailureGitHubRateLimited:
+		return max(b.Max, MaxGitHubRateLimitDelay), true
+	}
+	return 0, false
 }
 
 // Option configures New.
