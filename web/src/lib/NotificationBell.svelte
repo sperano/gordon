@@ -42,8 +42,8 @@
 	let permission = $state<AlertPermission>('unsupported');
 	/** The notifications that arrived while this tab was open, on screen. */
 	let toasts = $state<Notification[]>([]);
-	/** The highest id this tab has read: only later ones alert. None
-	 * before the first read, which alerts nothing. */
+	/** The highest id this tab has read: only later ones toast or
+	 * alert. None before the first read, which does neither. */
 	let seen: number | undefined;
 	/** The read in flight, if any, and whether one asked to read again
 	 * after it (a mark's, which a read started before it cannot see). */

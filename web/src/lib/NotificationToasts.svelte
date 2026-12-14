@@ -13,8 +13,11 @@
 
 	let { toasts, dismiss, visibleMs = TOAST_MS }: Props = $props();
 
-	/** Pointer or focus in the stack: no toast leaves under the reader. */
-	let held = $state(false);
+	/** Pointer or focus in the stack: no toast leaves under the reader.
+	 * Each is tracked apart, so one leaving keeps the other's hold. */
+	let pointed = $state(false);
+	let focused = $state(false);
+	const held = $derived(pointed || focused);
 	const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
 	function clear(id: string) {
@@ -51,7 +54,7 @@
 	function release(e: FocusEvent) {
 		const to = e.relatedTarget;
 		if (!(to instanceof Node && (e.currentTarget as Node).contains(to))) {
-			held = false;
+			focused = false;
 		}
 	}
 </script>
@@ -60,9 +63,9 @@
 	class="toasts"
 	aria-label="New notifications"
 	aria-live="polite"
-	onmouseenter={() => (held = true)}
-	onmouseleave={() => (held = false)}
-	onfocusin={() => (held = true)}
+	onmouseenter={() => (pointed = true)}
+	onmouseleave={() => (pointed = false)}
+	onfocusin={() => (focused = true)}
 	onfocusout={release}
 >
 	{#each toasts as n (n.id)}

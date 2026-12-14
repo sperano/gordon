@@ -124,6 +124,32 @@ describe("NotificationToasts", () => {
     expect(dismiss.mock.calls).toEqual([["1"], ["2"]]);
   });
 
+  it("keeps the hold of focus in the stack when the pointer leaves", async () => {
+    const { dismiss, stack } = setup();
+    const link = screen.getByRole("link", { name: "Fix it" });
+    await fireEvent.focusIn(link);
+    await fireEvent.mouseEnter(stack);
+    await fireEvent.mouseLeave(stack);
+    await advance(VISIBLE * 2);
+    expect(dismiss).not.toHaveBeenCalled();
+    await fireEvent.focusOut(link, { relatedTarget: document.body });
+    await advance(VISIBLE);
+    expect(dismiss.mock.calls).toEqual([["1"], ["2"]]);
+  });
+
+  it("keeps the hold of the pointer over the stack when focus leaves", async () => {
+    const { dismiss, stack } = setup();
+    const link = screen.getByRole("link", { name: "Fix it" });
+    await fireEvent.mouseEnter(stack);
+    await fireEvent.focusIn(link);
+    await fireEvent.focusOut(link, { relatedTarget: null });
+    await advance(VISIBLE * 2);
+    expect(dismiss).not.toHaveBeenCalled();
+    await fireEvent.mouseLeave(stack);
+    await advance(VISIBLE);
+    expect(dismiss.mock.calls).toEqual([["1"], ["2"]]);
+  });
+
   it("dismisses nothing once removed from the page", async () => {
     const { dismiss, view } = setup();
     view.unmount();
