@@ -9,6 +9,11 @@ import (
 	"context"
 )
 
+// SetGlobalChatTemplate is the resolver for the setGlobalChatTemplate field.
+func (r *mutationResolver) SetGlobalChatTemplate(ctx context.Context, template string) (*GlobalChat, error) {
+	return r.setGlobalChatTemplate(ctx, template)
+}
+
 // GlobalChat is the resolver for the globalChat field.
 func (r *queryResolver) GlobalChat(ctx context.Context) (*GlobalChat, error) {
 	return r.globalChat(ctx)

@@ -14,6 +14,7 @@ import (
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/globalsession"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/kelos/kelostest"
 	"github.com/sperano/gordon/internal/lifecycle"
@@ -123,11 +124,37 @@ func TestHoldWiring(t *testing.T) {
 	}
 }
 
+// TestGlobalSessionWiring: with a global Session, the replace executor
+// is registered; with templates, the chats get the lifecycle, refreshing
+// through the client.
+func TestGlobalSessionWiring(t *testing.T) {
+	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{BusyDelay: time.Second}}
+	s, k := &store.Store{}, &kelos.Client{}
+	if _, ok := executors(cfg, s, k, nil, nil, discardLog(), nil, nil)[action.ReplaceGlobalSession]; ok {
+		t.Fatal("a replace executor without a global Session")
+	}
+	g := &profile.GlobalSession{AskSession: profile.AskSession{Name: "global-chat", Variant: "claude-opus"}}
+	cfg.Routing.GlobalSession = g
+	ex := executors(cfg, s, k, nil, nil, discardLog(), nil, nil)
+	if r, ok := ex[action.ReplaceGlobalSession].(*globalsession.Executor); !ok || r.Kelos != k || r.Store != s ||
+		r.Global.Name != "global-chat" || r.BusyDelay != time.Second || r.Log == nil {
+		t.Fatalf("replace executor %+v", ex[action.ReplaceGlobalSession])
+	}
+	if chat := ex[action.ChatSession].(*asklane.Executor); chat.Global != nil {
+		t.Fatalf("an unmanaged Session's chats got a lifecycle %+v", chat.Global)
+	}
+	g.Templates = []profile.SessionTemplate{{Name: "claude", Variant: "claude-opus"}}
+	chat := executors(cfg, s, k, nil, nil, discardLog(), nil, nil)[action.ChatSession].(*asklane.Executor)
+	if chat.Global == nil || chat.Global.Store != s || chat.Global.Refresh == nil || !chat.Global.Config.Managed() {
+		t.Fatalf("chat lifecycle %+v", chat.Global)
+	}
+}
+
 // TestPasses: the observer (its completion record first, then the
 // failure notices, then the step logs; the slot wake-ups when a run
 // finishes), the limit restarts, the steps wait, the slot wake-ups'
-// backstop, the subtask wakes' backstop, the stale drafts' sweep and the
-// stalled asks' notices.
+// backstop, the subtask wakes' backstop, the stale drafts' sweep, the
+// stalled asks' notices and the global Session's pass.
 func TestPasses(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{}, Restart: config.Restart{Max: 4, Grace: time.Minute,
 		Fallback: time.Hour}, ReconcileInterval: 2 * time.Minute}
@@ -139,8 +166,12 @@ func TestPasses(t *testing.T) {
 	checks := checkReaderStub{}
 	m := metrics.New()
 	got := passes(cfg, nil, k, syncs, checks, m, discardLog())
-	if len(got) != 7 {
+	if len(got) != 8 {
 		t.Fatalf("passes %v", got)
+	}
+	if p, ok := got[7].(*globalsession.Pass); !ok || p.Kelos != k || p.Global != cfg.Routing.GlobalSession ||
+		p.Namespace != "kelos-agents" || p.Log == nil {
+		t.Errorf("global session pass %+v, want the client, the configuration's Session, the namespace and a logger", got[7])
 	}
 	if w, ok := got[6].(*asklane.StallWatch); !ok || w.Author != cfg.Routing.Policy.VikunjaServiceUser ||
 		w.Metrics != m || w.Now == nil || w.Log == nil {

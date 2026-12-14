@@ -57,12 +57,15 @@ func (r Router) chat(ev event.Event, task int64, value string) Decision {
 		refuse(&fd, ReasonGlobalChatOff)
 		return Decision{Families: []FamilyDecision{fd}}
 	}
-	fd.Outcome, fd.Actions = Act, []action.Action{chatAction(*s, task, ev.Command.Text, value)}
+	a := s.AskSession
+	a.Variant = s.DefaultVariant()
+	fd.Outcome, fd.Actions = Act, []action.Action{chatAction(a, task, ev.Command.Text, value)}
 	return Decision{Families: []FamilyDecision{fd}}
 }
 
 // chatAction is the chat-session action posting text to the global
-// Session s.
+// Session s; its variant is the one replies are authored by when the
+// executor cannot tell the running Session's template.
 func chatAction(s profile.AskSession, task int64, text, value string) action.Action {
 	spec := ChatSpec{Task: task, Text: text, Variant: s.Variant, TurnTimeoutSeconds: int(s.TurnTimeout().Seconds())}
 	detail, err := json.Marshal(spec)

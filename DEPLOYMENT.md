@@ -12,7 +12,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon import-vikunja` | a one-off Job (or the owner's shell), before Vikunja is switched off; see "Vikunja import" | schema owner (it writes the import's tables, which no runtime role writes) | owner URL, the worker's Vikunja read token | none |
 | `gordon mcp-token <identity>` | the owner's shell (or `kubectl exec` into the worker), once per key, to fill the identity's Secret or a workstation agent's MCP configuration; see "Cluster triage identity" and "Workstation agents" | none (no database) | the MCP signing key | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: see "Database rights" below | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the MCP signing key, the BuildKit client certificate when the probes are on (`GORDON_BUILDKIT_CERT_DIR`, see "Builder probes") | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews, image build Tasks) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
+| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the MCP signing key, the BuildKit client certificate when the probes are on (`GORDON_BUILDKIT_CERT_DIR`, see "Builder probes") | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews, image build Tasks) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; once `global_session` has `templates` (see "Global conversation"), also `create` and `delete` on `kelos.dev` `sessions` and `get` on `persistentvolumeclaims` there (`delete`, `get` and `patch` can be scoped to the global Session with `resourceNames`, and the claim's `get` to `workspace-<name>-0`; `create` cannot be name-scoped); with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
 | `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): see "Database rights" below | its database URL, when the API is on; with `GORDON_ACCOUNT_USAGE_DIR`, the subscription accounts' tokens (read only, to ask their providers for their usage) | none (`automountServiceAccountToken: false`), unless `GORDON_PODS_NAMESPACE` is set: then its ServiceAccount token, with `list` on `pods` and `pods.metrics.k8s.io` in that namespace alone (see "Pods") |
 
 ### Database rights
@@ -98,6 +98,9 @@ so that two changes granting different tables edit different lines.
     nothing deleted)
   - `alert_batches` (each triage batch: `UPDATE` of `task_id` only, in the
     transaction that inserts it; nothing deleted)
+  - `global_session` (the global chat's Session: "Global conversation";
+    `UPDATE` of `running_template`, `running_revision`, `running_uid` and
+    `running_at` only, never the owner's choice; nothing deleted)
 
   and `UPDATE` of their mutable columns only (a request's outcome and
   `executed`, a run's state, rerun fields, built Task and observed Task
@@ -193,6 +196,10 @@ so that two changes granting different tables edit different lines.
 - `UPDATE` of a project's defaults and `updated_by` on `project_settings`
   (the receiver's columns: the settings page; never `project` or
   `created_at`, no insert or delete)
+- `SELECT` on `global_session` and `UPDATE` of its `template`,
+  `revision`, `updated_at` and `updated_by` (the owner's choice of the
+  global chat's Session template, `setGlobalChatTemplate`; never what the
+  worker saw running, no insert or delete)
 - `UPDATE` of `description`, `description_format`, `description_edited_at`,
   `description_edited_by` and `updated_at` on `tasks` (the description
   editor, `editDescription`; its transcript entry is written by a `SECURITY
@@ -2539,6 +2546,14 @@ Two pages write outside the task commands; both are the owner's only.
   are refused `permission denied`); a project no task has is refused
   `no such project`. `board` without a project leaves the archived
   projects' tasks out; an archived project's own board still shows them.
+- **`globalChat { session }`** reads the global chat's Session when
+  Gordon owns it (see "Gordon-managed global Session"): the templates,
+  the one chosen, the one running with its model, and `switching`.
+  **`setGlobalChatTemplate(template)`** records the owner's choice
+  (`global_session`, v2 migration `202612141819_global_session.sql`; run
+  `gordon migrate` of this version first, or it is refused `permission
+  denied`); the worker replaces the Session. A name no template has, or a
+  `global_session` without templates, is refused.
 - **`snoozeTask(id, days | until | untilUnblocked)`** snoozes a task, and
   **`unsnoozeTask(id)`** ends its snooze (`tasks.snoozed_until` and
   `snoozed_for_blockers`, v2 migration `0025`, written directly: no
@@ -3615,10 +3630,89 @@ owner-only `/v2/` listener and the web app's forward-authenticated origin.
 The web route prefixes the caller's idempotency key with `web-`, as its
 other commands do.
 
-The Session itself is deployed by Hollingsworth with its read-only clones,
-wiki and MCP identity. To remain always up it has no idle suspension or
-deletion policy. Gordon still tolerates and resumes an idle-suspended
-Session because the executor is shared with the ask lane.
+Without `templates` (above), the Session itself is deployed by
+Hollingsworth with its read-only clones, wiki and MCP identity. To remain
+always up it has no idle suspension or deletion policy. Gordon still
+tolerates and resumes an idle-suspended Session because the executor is
+shared with the ask lane.
+
+### Gordon-managed global Session
+
+With `templates`, Gordon owns the Session instead: the owner picks its
+agent in Settings, and changing it replaces the Session.
+
+```json
+{"global_session":{"name":"global-chat","turn_timeout_seconds":1800,"templates":[
+  {"name":"claude","variant":"claude-opus","spec":{"worker":{"type":"claude-code","...":"..."}},
+   "refresh_command":["python3","/opt/kelos-global-chat/global_refresh.py"]},
+  {"name":"codex","variant":"gpt-sol","spec":{"worker":{"type":"codex","...":"..."}}}]}}
+```
+
+Each template is trusted configuration: `name` (a DNS label, what the
+setting names), `variant` (its model is the one the web app shows; its
+runner's `type` must be the spec's `spec.worker.type`), `spec` (the
+`kelos.dev/v1alpha2` SessionSpec, copied as is), optional `labels` and
+`annotations` (none under `gordon.spe.quebec/`), and an optional
+`refresh_command`. `variant` at the top may then be left out: the first
+template's authors a reply from a Session whose template Gordon cannot
+tell. The Session's `name` is at most 52 characters (Kelos names its
+StatefulSet, and so its workspace claim `workspace-<name>-0`, after it).
+The worker refuses to start on an invalid template.
+
+The choice is one row of `global_session` (migration
+`202612141819_global_session.sql`): the template's name (`''` for the
+first) and a revision the web role bumps on each new choice
+(`setGlobalChatTemplate`), and the template, revision and UID of the
+Session the worker last saw running from it. `globalChat.session` shows
+the templates, the choice, the running template's model and
+`switching`, true while the Session does not run the choice yet.
+
+A reconcile pass (at the worker's start, then each
+`GORDON_RECONCILE_INTERVAL`) reads the choice and the live Session. A
+Session carrying the chosen template's name and content hash (Gordon's
+`gordon.spe.quebec/global-template` and `global-template-hash`
+annotations) is recorded as running. Anything else (no Session, one
+terminating, another template's, Hollingsworth's unannotated one, or one
+made from a template whose configuration changed since) queues one
+`replace-global-session` action on the inbox row `gordon/global-session`,
+keyed by the revision, the template, its hash and the UID of the Session
+last seen running, while no other such action is open. The action, under
+the Session's target lock (an ask posting to it holds the same lock):
+
+1. does nothing when the choice moved on since it was queued (the pass
+   queues the newer one);
+2. records a Session already made from the template (a create whose
+   answer was lost);
+3. otherwise deletes the Session, its UID as the precondition, with
+   background propagation, and waits (deferred, no attempt counted) until
+   it is gone;
+4. waits until its workspace claim is gone too: Kelos sets the Session as
+   the claim's controller (`blockOwnerDeletion: false`), so the garbage
+   collector deletes the claim after the Session, and a new Session of the
+   same name would otherwise find the old claim, controlled by the old
+   Session, and fail to reconcile. The new Session gets a fresh claim; the
+   old clone and conversation are not reused;
+5. creates the Session from the template, labelled
+   `gordon.spe.quebec/global-session` and annotated with the template,
+   its hash and the revision, and records it.
+
+A replace that failed for good (an invalid spec the API refuses) is not
+tried again until the choice or the template changes.
+
+While a replace is open, or the choice is not the one seen running, an
+ask on the global chat is held (deferred, no attempt counted) with a hold
+notice naming the template; once the new Session is ready it goes out.
+Its reply is authored by the running template's variant. Before posting
+each turn, the worker runs the running template's `refresh_command` in
+the Session pod's agent container through `pods/exec`, for at most 20
+seconds; a failure or timeout lets the turn go ahead and records a
+notice (detail `ask-refresh-failed`) in the thread, once per ask. This
+replaces Claude Code's `UserPromptSubmit` hook for runners that have no
+such hook.
+
+Hand the Session over by removing it from Hollingsworth's chart in the
+same change that adds `templates`: the pass replaces a Session it did not
+create, and ArgoCD would recreate a Session it still renders.
 
 ## Ask lane
 

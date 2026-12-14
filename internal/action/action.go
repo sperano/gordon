@@ -105,6 +105,13 @@ const (
 	// ChatSession posts a message to Gordon's global Kelos Session and
 	// records the taskless conversation, once per command key.
 	ChatSession Kind = "chat-session"
+	// ReplaceGlobalSession makes the target, the global chat's Session,
+	// one created from the template Detail names (globalsession.Spec,
+	// JSON): any other Session of that name is deleted, its end waited
+	// for, then the template's created. Value carries the choice's
+	// revision, the template and the Session it replaces, so each
+	// replacement is its own intent.
+	ReplaceGlobalSession Kind = "replace-global-session"
 	// SetFixSuggestions sets the fix-suggestions flag of the target
 	// task's row in Gordon's store to Value (FlagOn or FlagOff), the
 	// owner's set-fix-suggestions command, once per command (its key

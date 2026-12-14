@@ -81,7 +81,9 @@ type Store interface {
 // spec, resuming, not ready or busy, or a wait run out) records a hold notice in the task's thread naming why, each time the
 // reason changes, and, once it reaches the Session, a notice that the
 // hold is over. A chat (a chat-session action) is an ask on the global
-// chat task, to the global Session: its thread is that task's.
+// chat task, to the global Session: its thread is that task's. When
+// Gordon owns the global Session (Global), a chat is also held while
+// the Session is replaced, and runs the template's refresh first.
 type Executor struct {
 	Kelos Kelos
 	Dial  Dialer
@@ -104,6 +106,9 @@ type Executor struct {
 	// Owner is the author of the owner message of a chat sent on no
 	// task, which the executor records (the owner's Vikunja user).
 	Owner string
+	// Global is the global Session's lifecycle when Gordon owns it (nil:
+	// the Session is deployed with Kelos).
+	Global *GlobalLifecycle
 }
 
 // AskTokens mints a task's ask token: it reads the task and the tasks
@@ -138,6 +143,9 @@ type ask struct {
 	// gordonID is the task's Gordon id, read before the message is
 	// posted.
 	gordonID int64
+	// refresh is the command run in the Session pod before the message
+	// is posted (a chat to a Session Gordon created from a template).
+	refresh []string
 }
 
 // GlobalChatKeyPrefix starts the transcript keys of a chat sent on no
@@ -194,11 +202,14 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	if q, err = e.task(ctx, q); err != nil {
 		return err
 	}
+	if err := e.replacing(ctx, q); err != nil {
+		return e.noteHold(ctx, q, err)
+	}
 	s, err := e.ready(ctx, q.session)
 	if err != nil {
 		return e.noteHold(ctx, q, err)
 	}
-	return e.noteHold(ctx, q, e.converse(ctx, string(a.Target), q, s))
+	return e.noteHold(ctx, q, e.converse(ctx, string(a.Target), e.fromTemplate(q, s), s))
 }
 
 // task reads the Gordon id of q's task, and the global chat task of a
@@ -329,7 +340,7 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 	err = e.Store.WithTargetLock(waitCtx, target, func(context.Context) error {
 		locked = true
 		var err error
-		if t, err = e.post(rt, q); err != nil {
+		if t, err = e.post(ctx, waitCtx, rt, q, s.Status.PodName); err != nil {
 			return err
 		}
 		if err := e.noteDelivered(ctx, q); err != nil {
@@ -360,8 +371,9 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 }
 
 // post finds the message in the runtime's journal, or posts it when the
-// Session has no other turn under way or waiting.
-func (e *Executor) post(rt *runtime, q ask) (*turn, error) {
+// Session (its pod pod) has no other turn under way or waiting, after
+// its refresh command when it has one.
+func (e *Executor) post(ctx, waitCtx context.Context, rt *runtime, q ask, pod string) (*turn, error) {
 	if err := rt.replay(); err != nil {
 		return nil, err
 	}
@@ -371,6 +383,9 @@ func (e *Executor) post(rt *runtime, q ask) (*turn, error) {
 	if b := rt.conv.blocker(); b != nil {
 		return nil, held(worker.Deferred(reasonError{errBusy, b.describe()}, LimitSession, e.BusyDelay),
 			"Session %s is busy with another turn.", q.session)
+	}
+	if err := e.refresh(ctx, waitCtx, q, pod); err != nil {
+		return nil, err
 	}
 	if q.global {
 		return rt.send(q.id, GlobalMessage(q.gordonID, q.spec.Text))

@@ -163,3 +163,19 @@ func execStatus(raw []byte) error {
 func (s *ExecStream) Close() error {
 	return s.conn.Close(websocket.StatusNormalClosure, "")
 }
+
+// Run runs command in container of pod with no input, its output
+// dropped, until it ends: nil once it ended successfully, an *ExecError
+// when it failed, or the error that cut it short (ctx's end).
+func (c *Client) Run(ctx context.Context, pod, container string, command []string) error {
+	s, err := c.Exec(ctx, pod, container, command)
+	if err != nil {
+		return err
+	}
+	defer s.Close() //nolint:errcheck // the outcome is read already
+	if err := s.CloseStdin(); err != nil {
+		return err
+	}
+	_, err = io.Copy(io.Discard, s)
+	return err
+}

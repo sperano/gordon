@@ -41,6 +41,8 @@ type Store struct {
 	PRFiles      map[int64][]string                // open PRs' files, by Vikunja id
 	// Settings are the projects' settings, by project.
 	Settings map[string]store.ProjectSettings
+	// Global is the global chat Session's row.
+	Global store.GlobalSession
 	// SettingsNow is the UpdatedAt an edit of a project's settings gets.
 	SettingsNow time.Time
 	// Asks are the ask lanes' activity, by "<project>/<session>".

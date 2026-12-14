@@ -42,6 +42,7 @@ var workerTables = []string{
 	"github_rate_limit_readings",
 	"github_rate_limits",
 	"global_chat_entries",
+	"global_session",
 	"image_builds",
 	"notice_posts",
 	"ntfy_sends",
@@ -137,6 +138,9 @@ var workerUpdates = map[string]string{
 	"alert_batches": "task_id",
 	// A builder's probe is replaced by its next; its platform is fixed.
 	"builder_probes": "address, state, workers, error, checked_at, since",
+	// The global Session's row: the worker records the Session it saw
+	// running; the owner's choice is the web role's.
+	"global_session": "running_template, running_revision, running_uid, running_at",
 	// A lease changes hands or is renewed; its name is fixed.
 	"worker_leases": "owner, token, lease_until",
 	// A Gordon-only task's label changes only its creator, when a trusted

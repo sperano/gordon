@@ -16,6 +16,11 @@ type Store interface {
 	// GlobalChatTask is the global chat task's Gordon id and task key
 	// (store.ErrNoGlobalChat without one).
 	GlobalChatTask(ctx context.Context) (id, key int64, err error)
+	// GlobalSessionState is the owner's choice of the global chat's
+	// Session template and the Session last seen running;
+	// SetGlobalSessionTemplate records a choice.
+	GlobalSessionState(ctx context.Context) (store.GlobalSession, error)
+	SetGlobalSessionTemplate(ctx context.Context, template, by string) (store.GlobalSession, error)
 	Tasks(ctx context.Context, q store.TaskQuery) ([]store.TaskView, map[store.TaskLane]int, error)
 	// SearchTasks are the tasks a search finds (store.Store.SearchTasks).
 	SearchTasks(ctx context.Context, q store.TaskSearch) ([]store.TaskView, error)

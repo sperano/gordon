@@ -162,3 +162,45 @@ func TestExecUnreachable(t *testing.T) {
 		t.Fatalf("err %v, want an exec not sent", err)
 	}
 }
+
+// TestRun: the command's stdin is closed, its output dropped, and its
+// status is the outcome.
+func TestRun(t *testing.T) {
+	for _, tc := range []struct {
+		name, status string
+		want         string
+	}{
+		{"success", `{"status":"Success"}`, ""},
+		{"failure", `{"status":"Failure","message":"command terminated with non-zero exit code: exit status 2"}`,
+			"exec: command terminated with non-zero exit code: exit status 2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, got := execServer(t, kelos.ExecProtocolV5, func(ctx context.Context, conn *websocket.Conn) {
+				expectFrame(ctx, t, conn, []byte{255, 0})
+				write(ctx, t, conn, []byte("\x01pulled\n"))
+				write(ctx, t, conn, append([]byte{3}, tc.status...))
+				_ = conn.Close(websocket.StatusNormalClosure, "")
+			})
+			err := c.Run(context.Background(), "global-chat-0", "kelos-agent", []string{"refresh", "--all"})
+			if (tc.want == "" && err != nil) || (tc.want != "" && (err == nil || err.Error() != tc.want)) {
+				t.Fatalf("Run = %v, want %q", err, tc.want)
+			}
+			var e *kelos.ExecError
+			if tc.want != "" && !errors.As(err, &e) {
+				t.Fatalf("Run = %T, want an *ExecError", err)
+			}
+			if q := (*got)[0].URL.Query(); q["command"][0] != "refresh" || q["command"][1] != "--all" ||
+				q.Get("container") != "kelos-agent" {
+				t.Fatalf("query %v", q)
+			}
+		})
+	}
+}
+
+func TestRunConnectFailure(t *testing.T) {
+	c := &kelos.Client{BaseURL: "http://127.0.0.1:1", Namespace: ns, HTTP: http.DefaultClient}
+	var e *kelos.Error
+	if err := c.Run(context.Background(), "p", "c", []string{"x"}); !errors.As(err, &e) || e.Op != "exec" {
+		t.Fatalf("Run = %v, want an exec Error", err)
+	}
+}

@@ -303,6 +303,33 @@ type GitHubRateLimit struct {
 type GlobalChat struct {
 	// Its Gordon id: the task query reads its thread.
 	ID ID `json:"id"`
+	// The Session behind it when Gordon owns it (the configuration gives it
+	// templates); null when the Session is deployed with Kelos.
+	Session *GlobalChatSession `json:"session,omitempty"`
+}
+
+// The global chat's Session, which Gordon creates from the template chosen in Settings.
+type GlobalChatSession struct {
+	// The templates Settings offers, in the configuration's order.
+	Templates []GlobalChatTemplate `json:"templates"`
+	// The template chosen: the configuration's first until the owner picks one, or once the picked one is no longer configured.
+	Chosen *GlobalChatTemplate `json:"chosen"`
+	// The template of the Session Gordon last saw running; null before it saw one, or for a template no longer configured.
+	Running *GlobalChatTemplate `json:"running,omitempty"`
+	// True while the Session does not run the chosen template yet: its replace is due or under way, and asks wait for it.
+	Switching bool `json:"switching"`
+	// When the choice was last made; null while it was never made.
+	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
+}
+
+// A Session template the global chat may run.
+type GlobalChatTemplate struct {
+	// Its name, what setGlobalChatTemplate takes.
+	Name string `json:"name"`
+	// The agent variant the Session runs.
+	Variant string `json:"variant"`
+	// The variant's model.
+	Model string `json:"model"`
 }
 
 type GraphEdge struct {
