@@ -174,3 +174,27 @@ func TestChatRecordsAnAcceptedQuestionWhileItsTurnRuns(t *testing.T) {
 	}
 	expectEntries(t, h.store)
 }
+
+// TestChatDeliveredNoticeInTheGlobalChatThread: a chat on no task held
+// back by a Session not ready, then delivered, records the hold and its
+// end in the global chat task's thread, before the owner message.
+func TestChatDeliveredNoticeInTheGlobalChatThread(t *testing.T) {
+	notReady := readySession()
+	notReady.Status.Phase = kelos.SessionPending
+	h := globalHarness(notReady, &fakeRuntime{onMessage: answer("turn-1", StatusCompleted)})
+	expectDeferred(t, h.ex.Execute(context.Background(), untaskedChat(t)), errNotReady, LimitSession)
+	h.kelos.session = readySession()
+	if err := h.ex.Execute(context.Background(), untaskedChat(t)); err != nil {
+		t.Fatal(err)
+	}
+	prefix := store.AskHoldKey(sessionName, chatValue)
+	expectNotices(t, h.store,
+		store.TranscriptEntry{TaskID: globalKey, Key: prefix + "1", Source: store.SourceGordon, Kind: store.KindNotice,
+			Author: noticeAuthor, Detail: HoldDetail, Ref: sessionName,
+			Body: "The ask is held: Session ask-gordon is not ready (phase Pending)."},
+		store.TranscriptEntry{TaskID: globalKey, Key: prefix + "delivered", Source: store.SourceGordon,
+			Kind: store.KindNotice, Author: noticeAuthor, Detail: DeliveredDetail, Ref: sessionName,
+			Body: "The ask reached Session ask-gordon: it is no longer held."},
+		store.TranscriptEntry{TaskID: globalKey, Key: "global-chat/web-chat-1/owner", Source: store.SourceGordon,
+			Kind: store.KindOwnerMessage, Author: owner, Detail: ReplyDetail, Body: "what changed?"})
+}

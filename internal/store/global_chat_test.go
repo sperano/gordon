@@ -71,9 +71,18 @@ func TestGlobalChatTaskMigration(t *testing.T) {
 	t1, t2 := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC), time.Date(2026, 12, 10, 9, 1, 0, 0, time.UTC)
 	storetest.Exec(t, dbURL, `INSERT INTO global_chat_entries (at, role, author, body, key) VALUES
 		($1, 'owner', '', 'hi', 'global-chat/a/owner'),
-		($2, 'assistant', 'claude-opus', 'hello', 'global-chat/a/assistant')`, t1, t2)
+		($2, 'assistant', 'claude-opus', 'hello', 'global-chat/a/assistant'),
+		($2, 'owner', '', 'taken', 'global-chat/taken/owner')`, t1, t2)
+	// A transcript key the copy finds taken: the copy skips it, the
+	// entry already there stays as it was.
+	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, author, body, key)
+		VALUES (77, 'gordon', 'owner_message', 'eric', 'first', 'global-chat/taken/owner')`)
 	if _, err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE key = 'global-chat/taken/owner'
+		AND vikunja_id = 77 AND body = 'first'`); n != 1 {
+		t.Fatalf("taken key: %d entries as first recorded, want 1", n)
 	}
 	id, key, err := s.GlobalChatTask(ctx)
 	if err != nil {
@@ -81,6 +90,10 @@ func TestGlobalChatTaskMigration(t *testing.T) {
 	}
 	if id < 1000000 || key != id {
 		t.Fatalf("GlobalChatTask = %d, %d; want a Gordon-only id, its own key", id, key)
+	}
+	g, ok, err := s.GordonTaskByKey(ctx, key)
+	if err != nil || !ok || g.ID != id || g.Row.Origin != store.OriginGlobalChat || g.Row.Status != store.StatusBacklog {
+		t.Fatalf("GordonTaskByKey = %+v, %v, %v; want task %d of origin global-chat, backlog", g.Row, ok, err, id)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE id = $1 AND vikunja_id IS NULL AND project = 'global'
 		AND title = 'Global chat' AND status = 'backlog' AND mode = 'ask'`, id); n != 1 {

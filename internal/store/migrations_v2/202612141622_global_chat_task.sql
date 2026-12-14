@@ -19,6 +19,12 @@ $$;
 -- The conversation so far, in order, under each entry's own key: an ask
 -- the outbox still holds finds its reply recorded by that key. Owner
 -- messages and replies are an ask's, as on a task (detail 'ask').
+-- The lock holds an older pod's write until this commits, the trigger
+-- below with it: an entry is either copied here or by the trigger.
+-- lock_timeout bounds the stall behind a long transaction, past which
+-- this migration fails and the pod retries it on its next start.
+SET LOCAL lock_timeout = '500ms';
+LOCK TABLE global_chat_entries IN SHARE ROW EXCLUSIVE MODE;
 SELECT transcript_lock(global_chat_task_key());
 INSERT INTO transcript_entries (vikunja_id, at, source, kind, author, detail, body, key)
 SELECT global_chat_task_key(), at, 'gordon',
@@ -44,3 +50,23 @@ END $$;
 
 CREATE TRIGGER global_chat_entry_copy AFTER INSERT ON global_chat_entries
     FOR EACH ROW EXECUTE FUNCTION global_chat_entry_copy();
+
+-- The other way too: an older pod's ask recovery and /v2/chat read
+-- global_chat_entries, so an owner message or reply a newer pod records
+-- under a chat's key gets a row there. A later migration drops this
+-- with the table.
+CREATE FUNCTION global_chat_entry_mirror() RETURNS trigger LANGUAGE plpgsql
+    SECURITY DEFINER SET search_path FROM CURRENT AS $$
+BEGIN
+    IF NEW.vikunja_id = global_chat_task_key() THEN
+        INSERT INTO global_chat_entries (at, role, author, body, key)
+        VALUES (NEW.at, CASE NEW.kind WHEN 'owner_message' THEN 'owner' ELSE 'assistant' END, NEW.author,
+            NEW.body, NEW.key)
+        ON CONFLICT (key) DO NOTHING;
+    END IF;
+    RETURN NULL;
+END $$;
+
+CREATE TRIGGER global_chat_entry_mirror AFTER INSERT ON transcript_entries
+    FOR EACH ROW WHEN (NEW.key LIKE 'global-chat/%' AND NEW.kind IN ('owner_message', 'agent_reply') AND NEW.body <> '')
+    EXECUTE FUNCTION global_chat_entry_mirror();

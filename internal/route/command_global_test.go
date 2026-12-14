@@ -104,25 +104,34 @@ func TestGlobalTaskAskOff(t *testing.T) {
 }
 
 // TestGlobalTaskRefusesEveryOtherCommand: on the global chat task every
-// command but an ask is refused as global-task, with no action and no
-// status change, even with a global Session.
+// command on a task but an ask (taskCommands, so a new command is
+// covered too) is refused as global-task, with no action and no status
+// change, even with a global Session.
 func TestGlobalTaskRefusesEveryOtherCommand(t *testing.T) {
 	r := router()
 	r.Config.GlobalSession = &profile.AskSession{Name: "global-chat", Variant: "claude-opus"}
-	for _, c := range []event.Command{
-		{Name: event.CommandStart}, {Name: event.CommandCancel}, {Name: event.CommandClose},
-		{Name: event.CommandComplete}, {Name: event.CommandReReview}, {Name: event.CommandMergeWhenGreen},
-		{Name: event.CommandDelete}, {Name: event.CommandRunSteps},
-		{Name: event.CommandDo, Text: "x"}, {Name: event.CommandPlan, Text: "x"}, {Name: event.CommandNote, Text: "x"},
-		{Name: event.CommandFanOut, Text: "x"}, {Name: event.CommandSetAgent, Agent: "claude-opus"},
-		{Name: event.CommandMove, Project: "gordon"},
-		{Name: event.CommandSetRelation, Relation: &event.CommandRelation{Kind: event.RelationRelated, Other: 5}},
-	} {
+	commands := taskCommands(t)
+	if len(commands) != len(event.CommandNames)-3 {
+		t.Fatalf("%d task commands of %d, want every one but create-task, chat and cancel-build", len(commands), len(event.CommandNames))
+	}
+	for _, c := range commands {
+		if c.Name == event.CommandAsk {
+			continue
+		}
 		t.Run(string(c.Name), func(t *testing.T) {
 			c.Task = 1000004
-			d, fd := decideCmd(t, r, c, route.State{Task: globalTask()}, replay.Ledger{})
-			expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonGlobalTask)
-			if len(fd.Actions) != 0 || d.StatusChange != nil || len(d.Requeue) != 0 {
+			st := route.State{Task: globalTask()}
+			d := r.DecideAuthenticated(cmd(t, c), st, replay.Ledger{})
+			if c.Name == event.CommandWake {
+				// Gordon's own: only a synthetic command carries it.
+				c.Key = "gordon-wake-1"
+				d = r.DecideAuthenticated(gordonCmd(t, c), st, replay.Ledger{})
+			}
+			if len(d.Families) != 1 {
+				t.Fatalf("decision %+v, want one family", d)
+			}
+			expectFamily(t, d.Families[0], run.TaskCommand, route.Ignore, route.ReasonGlobalTask)
+			if len(d.Families[0].Actions) != 0 || d.StatusChange != nil || len(d.Requeue) != 0 || len(d.Reviews) != 0 {
 				t.Fatalf("decision %+v, want nothing but the refusal", d)
 			}
 		})

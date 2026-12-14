@@ -37,13 +37,13 @@ func world() *fakeVikunja {
 	return f
 }
 
-// TestDryRunWritesNothing: a dry run reports what a write would import,
-// the unrouted project's tasks counted but not imported, and writes no
-// row.
 // importedOnly leaves out of a count of a table's rows those a migration
 // wrote: the global chat task, by table.
 var importedOnly = map[string]string{"tasks": " WHERE origin IS DISTINCT FROM 'global-chat'"}
 
+// TestDryRunWritesNothing: a dry run reports what a write would import,
+// the unrouted project's tasks counted but not imported, and writes no
+// row.
 func TestDryRunWritesNothing(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	rep := run(t, testImporter(t, s, world()), Options{})

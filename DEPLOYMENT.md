@@ -54,7 +54,9 @@ so that two changes granting different tables edit different lines.
     `tasks` and `task_relations` insert as the worker too)
   - `global_chat_entries` (an older pod's global conversation entries,
     never updated, which a trigger copies to the global chat task's
-    transcript; this version writes none)
+    transcript; this version writes none itself: a trigger on
+    `transcript_entries`, as the schema owner, mirrors the global chat's
+    owner messages and replies there for older pods' recovery and reads)
   - `notice_posts`
   - `ntfy_sends` (an ntfy send's reservation, then its `outcome` and
     `updated_at` updated, never its task, head or attempt; nothing deleted)
@@ -3603,7 +3605,9 @@ accepts it and the reply when the turn ends (`global-chat/<key>/assistant`),
 both in the global chat task's transcript. The migration copied
 `global_chat_entries` there in order under the same keys, so an action
 queued before it finds its reply recorded; until a later migration drops
-the table, a trigger copies each entry an older pod still writes to it.
+the table, a trigger copies each entry an older pod still writes to it,
+and another mirrors each of these owner messages and replies back into
+it, so an older pod's ask recovery and `/v2/chat` see them.
 `GET /v2/chat` returns the latest 200 of the task's owner messages and
 replies (entry ids are the transcript's) in ascending display order;
 `after=<id>&limit=<1..200>` pages forward. Both routes are on the receiver's
