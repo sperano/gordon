@@ -109,7 +109,8 @@ func trialBranch(t Target, ts trialSpec) string {
 }
 
 // tryMerge makes the trial and deletes its branch: clean, conflict, or
-// failed for any other refusal; an error is retried. The branch is
+// failed for any other refusal; an error is retried, the delete's joined
+// to the merge's when both failed. The branch is
 // deleted even once the attempt timed out or was cancelled, so a trial
 // whose retries run out leaves no branch behind.
 func (e *Executor) tryMerge(ctx context.Context, t Target, ts trialSpec) (string, error) {
@@ -117,8 +118,8 @@ func (e *Executor) tryMerge(ctx context.Context, t Target, ts trialSpec) (string
 	result, err := e.mergeOnBranch(ctx, t, ts, branch)
 	dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), trialDeleteTimeout)
 	defer cancel()
-	if derr := e.deleteBranch(dctx, t, branch); err == nil && derr != nil {
-		return "", derr
+	if derr := e.deleteBranch(dctx, t, branch); derr != nil {
+		return "", errors.Join(err, derr)
 	}
 	return result, err
 }

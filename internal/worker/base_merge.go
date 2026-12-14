@@ -19,12 +19,14 @@ type Comparison struct {
 }
 
 // ChangedFile is a file of a comparison: its path, its change, its blob
-// on the head side and its patch (empty for a binary or too large diff).
+// on the head side, its patch (empty for a binary or too large diff) and,
+// for a rename, the path it was renamed from.
 type ChangedFile struct {
-	Filename string `json:"filename"`
-	Status   string `json:"status"`
-	SHA      string `json:"sha"`
-	Patch    string `json:"patch"`
+	Filename         string `json:"filename"`
+	Status           string `json:"status"`
+	SHA              string `json:"sha"`
+	Patch            string `json:"patch"`
+	PreviousFilename string `json:"previous_filename"`
 }
 
 // The comparison statuses of a commit on the base branch: the base is
@@ -58,15 +60,16 @@ func (s StateReader) baseOnlyMerge(ctx context.Context, pr event.PullRequest, fr
 
 // sameChanges reports whether now (the merge against the base) changes
 // the files own (the reviewed head against its merge base) changes, each
-// the same way: the same blob, or, for a file the base changed too
-// (inBase), the same hunks wherever they now start.
+// the same way: the same status and rename source, and the same blob or,
+// for a file the base changed too (inBase), the same hunks wherever they
+// now start.
 func sameChanges(own, now, inBase []ChangedFile) bool {
 	if len(own) != len(now) {
 		return false
 	}
 	for _, n := range now {
 		i := slices.IndexFunc(own, func(o ChangedFile) bool { return o.Filename == n.Filename })
-		if i < 0 || own[i].Status != n.Status {
+		if i < 0 || own[i].Status != n.Status || own[i].PreviousFilename != n.PreviousFilename {
 			return false
 		}
 		if own[i].SHA == n.SHA {

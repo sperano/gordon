@@ -1715,8 +1715,9 @@ repository, a repository without an entry is refused; `cubic_repos`,
   base branch, and which changes, against that second parent, exactly the
   files the updated head changed, each with the updated head's blob or,
   for a file the base changed too, the same hunks (compared without their
-  line numbers); a listing GitHub truncates, or a file without a patch,
-  is reviewed. A head that moved after an
+  line numbers), and a renamed file renamed from the same path; a
+  listing GitHub truncates, or a shared file whose blob differs and has
+  no patch, is reviewed. A head that moved after an
   ambiguous update is not taken for Gordon's: its push is reviewed.
 - Both write through the outbox (keyed by the pull request, its head and
   the sibling's head or merged pull request), need `contents` and `pull

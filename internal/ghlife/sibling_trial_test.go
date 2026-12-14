@@ -121,6 +121,29 @@ func TestTrialMergeFailedDeleteRetries(t *testing.T) {
 	}
 }
 
+// TestTrialMergeKeepsBothErrors: an attempt whose merge and branch
+// delete both fail returns both, the delete's not dropped, and records
+// nothing.
+func TestTrialMergeKeepsBothErrors(t *testing.T) {
+	f, l := newFakeGit(t), &fakeSiblingMerges{}
+	f.status["merge"] = http.StatusBadGateway
+	f.status["delete-ref"] = http.StatusServiceUnavailable
+	err := siblingExecutor(f, l).Execute(context.Background(), trialAction())
+	var statuses []int
+	var joined interface{ Unwrap() []error }
+	if errors.As(err, &joined) {
+		for _, e := range joined.Unwrap() {
+			if st := (*ErrStatus)(nil); errors.As(e, &st) {
+				statuses = append(statuses, st.Status)
+			}
+		}
+	}
+	want := []int{http.StatusBadGateway, http.StatusServiceUnavailable}
+	if !worker.IsAmbiguous(err) || !slices.Equal(statuses, want) || len(l.trials) != 0 {
+		t.Errorf("err %v statuses %v recorded %+v, want both errors %v and nothing recorded", err, statuses, l.trials, want)
+	}
+}
+
 // TestTrialMergeCancelledStillDeletesTheBranch: an attempt cancelled
 // while its merge is under way still deletes its branch, and records
 // nothing.
