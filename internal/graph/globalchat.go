@@ -61,8 +61,9 @@ func (r *Resolver) globalTemplate(t profile.SessionTemplate) GlobalChatTemplate 
 	return GlobalChatTemplate{Name: t.Name, Variant: t.Variant, Model: r.Routing.Variants[t.Variant].Model}
 }
 
-// setGlobalChatTemplate records the owner's choice of template: the
-// worker's reconcile pass replaces the Session.
+// setGlobalChatTemplate records the owner's choice of template, unless
+// it is the one chosen already: the worker's reconcile pass replaces the
+// Session.
 func (r *Resolver) setGlobalChatTemplate(ctx context.Context, template string) (*GlobalChat, error) {
 	g := r.Routing.GlobalSession
 	if g == nil || !g.Managed() {
@@ -71,8 +72,16 @@ func (r *Resolver) setGlobalChatTemplate(ctx context.Context, template string) (
 	if _, ok := g.Template(template); !ok {
 		return nil, fmt.Errorf("%w: %q", ErrUnknownTemplate, template)
 	}
-	if _, err := r.Store.SetGlobalSessionTemplate(ctx, template, r.Owner); err != nil {
+	state, err := r.Store.GlobalSessionState(ctx)
+	if err != nil {
 		return nil, err
+	}
+	// The template already chosen, the first one included while none was
+	// stored, is no new choice: no revision, no replace.
+	if g.Chosen(state.Template).Name != template {
+		if _, err := r.Store.SetGlobalSessionTemplate(ctx, template, r.Owner); err != nil {
+			return nil, err
+		}
 	}
 	return r.globalChat(ctx)
 }

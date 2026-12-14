@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/kelos"
@@ -91,9 +92,33 @@ func TestSessionCreateFailures(t *testing.T) {
 	if _, _, ok := srv.Session("g"); !ok {
 		t.Fatal("a dropped response's create was not applied")
 	}
-	bad := map[string]any{"metadata": map[string]any{"name": "g", "namespace": "other"}}
-	if _, err := c.CreateSession(ctx, bad); err == nil {
-		t.Fatal("create in another namespace accepted")
+}
+
+// TestSessionCreateNamespace: the client creates in its own namespace
+// whatever the object names, and the fake refuses a body naming another.
+func TestSessionCreateNamespace(t *testing.T) {
+	srv := kelostest.New(ns)
+	defer srv.Close()
+	c, ctx := sessionClient(srv), context.Background()
+	other := map[string]any{"metadata": map[string]any{"name": "h", "namespace": "other"}}
+	if _, err := c.CreateSession(ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	creates := srv.SessionCreates()
+	if got := creates[len(creates)-1]["metadata"].(map[string]any)["namespace"]; got != ns {
+		t.Fatalf("created in namespace %v, want %s", got, ns)
+	}
+	body := strings.NewReader(`{"metadata":{"name":"i","namespace":"other"}}`)
+	resp, err := srv.Client().Post(srv.URL+"/apis/"+kelos.Group+"/"+kelos.Version+"/namespaces/"+ns+"/sessions", "application/json", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("a body naming another namespace answered %d, want 400", resp.StatusCode)
+	}
+	if _, _, ok := srv.Session("i"); ok {
+		t.Fatal("a body naming another namespace was stored")
 	}
 }
 

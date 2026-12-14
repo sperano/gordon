@@ -115,6 +115,9 @@ type fakeStore struct {
 	keyErr        error
 	lockErr       error
 	lockWaits     bool
+	// onLock runs when the lock is taken, before fn: what changed while
+	// the ask waited for it.
+	onLock func()
 	// gordonIDs are the tasks' Gordon ids by Vikunja id (a task left out
 	// has no row); rowErr fails their read.
 	gordonIDs map[int64]int64
@@ -176,6 +179,9 @@ func (f *fakeStore) WithTargetLock(ctx context.Context, target string, fn func(c
 	if f.lockWaits {
 		<-ctx.Done()
 		return ctx.Err()
+	}
+	if f.onLock != nil {
+		f.onLock()
 	}
 	return fn(ctx)
 }

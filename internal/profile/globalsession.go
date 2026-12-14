@@ -135,7 +135,11 @@ func (c Config) validTemplate(t SessionTemplate) error {
 	if len(t.RefreshCommand) > 0 && t.RefreshCommand[0] == "" {
 		return fmt.Errorf("%s: refresh_command starts with an empty program", t.Name)
 	}
-	if err := checkSpec(t.Spec, c.Runners[v.Runner].Type); err != nil {
+	r, ok := c.Runners[v.Runner]
+	if !ok {
+		return fmt.Errorf("%s: variant %q's runner %q is not in runners", t.Name, t.Variant, v.Runner)
+	}
+	if err := checkSpec(t.Spec, r.Type); err != nil {
 		return fmt.Errorf("%s: %w", t.Name, err)
 	}
 	return nil

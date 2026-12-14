@@ -339,6 +339,9 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 	var t *turn
 	err = e.Store.WithTargetLock(waitCtx, target, func(context.Context) error {
 		locked = true
+		if err := e.stillCurrent(ctx, q, s); err != nil {
+			return err
+		}
 		var err error
 		if t, err = e.post(ctx, waitCtx, rt, q, s.Status.PodName); err != nil {
 			return err

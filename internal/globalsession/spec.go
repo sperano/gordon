@@ -96,8 +96,12 @@ func RunningTemplate(g profile.GlobalSession, s kelos.Session) (profile.SessionT
 // revision: the template's spec, labels and annotations, with Gordon's
 // added.
 func Render(g profile.GlobalSession, t profile.SessionTemplate, revision int64) (map[string]any, error) {
+	// UseNumber keeps the spec's numbers as written: float64 would round
+	// or reformat large ones.
 	var spec map[string]any
-	if err := json.Unmarshal(t.Spec, &spec); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(t.Spec))
+	dec.UseNumber()
+	if err := dec.Decode(&spec); err != nil {
 		return nil, fmt.Errorf("template %s spec: %w", t.Name, err)
 	}
 	labels := maps.Clone(t.Labels)
@@ -135,9 +139,10 @@ func Action(namespace string, g profile.GlobalSession, want Spec, previous strin
 }
 
 // Switching reports an owner's choice the Session does not run yet: no
-// Session seen running, or one seen for an older choice or another
-// template.
+// Session seen running, or one seen running another template. A Session
+// recorded for an older revision of the same template (a choice changed
+// and changed back) is the choice: its replace, if one is still queued,
+// is open and holds asks on its own.
 func Switching(g profile.GlobalSession, state store.GlobalSession) bool {
-	return !state.Running || state.RunningRevision != state.Revision ||
-		state.RunningTemplate != g.Chosen(state.Template).Name
+	return !state.Running || state.RunningTemplate != g.Chosen(state.Template).Name
 }

@@ -2,6 +2,7 @@ package asklane
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -44,6 +45,7 @@ type GlobalLifecycle struct {
 type GlobalStore interface {
 	GlobalSessionState(ctx context.Context) (store.GlobalSession, error)
 	GlobalSessionActionOpen(ctx context.Context) (bool, error)
+	LastGlobalSessionFailure(ctx context.Context) (store.GlobalSessionFailure, bool, error)
 }
 
 // managed reports a chat to a Session Gordon owns.
@@ -52,7 +54,9 @@ func (e *Executor) managed(q ask) bool {
 }
 
 // replacing holds a chat while its Session is replaced: a replace
-// queued or under way, or a choice of template no Session runs yet.
+// queued or under way, or a choice of template no Session runs yet. A
+// replace to the chosen template that failed for good is named in the
+// hold: it is not retried until the choice or the template changes.
 func (e *Executor) replacing(ctx context.Context, q ask) error {
 	if !e.managed(q) {
 		return nil
@@ -68,9 +72,59 @@ func (e *Executor) replacing(ctx context.Context, q ask) error {
 	if !open && !globalsession.Switching(e.Global.Config, state) {
 		return nil
 	}
-	return held(worker.Deferred(errReplacing, LimitSession, e.BusyDelay),
-		"Session %s is being replaced with template %s, chosen in Settings.", q.session,
-		e.Global.Config.Chosen(state.Template).Name)
+	want := globalsession.Desired(e.Global.Config, state)
+	hold := worker.Deferred(errReplacing, LimitSession, e.BusyDelay)
+	if !open {
+		reason, failed, err := e.replaceFailure(ctx, want)
+		if err != nil {
+			return err
+		}
+		if failed {
+			return held(hold, "Gordon could not replace Session %s with template %s, chosen in Settings (%s): "+
+				"choose another template, or fix this one in the routing configuration.", q.session, want.Template,
+				cut(reason))
+		}
+	}
+	return held(hold, "Session %s is being replaced with template %s, chosen in Settings.", q.session,
+		want.Template)
+}
+
+// replaceFailure is the error of the newest replace when it failed for
+// good making want's template as it is now.
+func (e *Executor) replaceFailure(ctx context.Context, want globalsession.Spec) (string, bool, error) {
+	f, failed, err := e.Global.Store.LastGlobalSessionFailure(ctx)
+	if err != nil {
+		return "", false, fmt.Errorf("reading the global session's last replace: %w", err)
+	}
+	var spec globalsession.Spec
+	if !failed || json.Unmarshal([]byte(f.Detail), &spec) != nil || spec.Template != want.Template ||
+		spec.Hash != want.Hash {
+		return "", false, nil
+	}
+	return f.LastError, true, nil
+}
+
+// stillCurrent, under the Session's target lock (which a replace takes
+// for its writes), checks again that no replace is due and that the
+// Session is still s, the one read before the lock: a replace queued or
+// made meanwhile holds the chat instead of posting to a Session being
+// deleted, or with the old one's template.
+func (e *Executor) stillCurrent(ctx context.Context, q ask, s kelos.Session) error {
+	if !e.managed(q) {
+		return nil
+	}
+	if err := e.replacing(ctx, q); err != nil {
+		return err
+	}
+	cur, err := e.Kelos.GetSession(ctx, q.session)
+	if err != nil && !kelos.IsNotFound(err) {
+		return fmt.Errorf("reading session %s again: %w", q.session, err)
+	}
+	if err != nil || cur.Metadata.UID != s.Metadata.UID || cur.Metadata.DeletionTimestamp != "" {
+		return held(worker.Deferred(errReplacing, LimitSession, e.BusyDelay),
+			"Session %s was replaced while this ask waited for it.", q.session)
+	}
+	return nil
 }
 
 // fromTemplate gives a chat the variant and refresh command of the

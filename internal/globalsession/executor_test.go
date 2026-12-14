@@ -75,8 +75,8 @@ func TestReplaceSwapsTheSession(t *testing.T) {
 	srv.PutClaim("workspace-global-chat-0")
 	a := replaceOf(st, "session-uid-1")
 	expectWait(t, ex.Execute(ctx, a), errReplacing)
-	if d := srv.SessionDeletes(); len(d) != 1 {
-		t.Fatalf("deletes %v", d)
+	if d, uids := srv.SessionDeletes(), srv.SessionDeleteUIDs(); len(d) != 1 || !reflect.DeepEqual(uids, []string{"session-uid-1"}) {
+		t.Fatalf("deletes %v with UIDs %v, want one with the UID read", d, uids)
 	}
 	expectWait(t, ex.Execute(ctx, a), errTerminating)
 	srv.ReapSession("global-chat")
@@ -141,12 +141,19 @@ func TestReplaceSuperseded(t *testing.T) {
 }
 
 // TestReplaceAfterARevertedChoice: a choice changed and changed back
-// keeps its action: the template and hash are the same.
+// keeps its action: the template and hash are the same. The other
+// template's action, queued in between, is superseded.
 func TestReplaceAfterARevertedChoice(t *testing.T) {
 	st := &fakeStore{state: storeState("claude", 1)}
 	ex, srv := executor(t, st)
 	a := replaceOf(st, "")
+	st.state = storeState("codex", 2)
+	between := replaceOf(st, "")
 	st.state = storeState("claude", 3)
+	if err := ex.Execute(ctx, between); err != nil || len(srv.SessionCreates()) != 0 {
+		t.Fatalf("the reverted choice's action = %v, creates %d; want done with no write", err,
+			len(srv.SessionCreates()))
+	}
 	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}

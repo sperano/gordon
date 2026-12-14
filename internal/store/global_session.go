@@ -115,3 +115,29 @@ func (s *Store) GlobalSessionActionOpen(ctx context.Context) (bool, error) {
 		GlobalSessionInbox, ActionPending, ActionRunning, ActionAmbiguous).Scan(&open)
 	return open, err
 }
+
+// GlobalSessionFailure is the newest global Session action when it
+// failed for good: its Detail (the replace's globalsession.Spec) and
+// LastError.
+type GlobalSessionFailure struct {
+	Detail    string
+	LastError string
+}
+
+// LastGlobalSessionFailure reads the newest global Session action and
+// reports it when it failed (false when there is none, or it did not
+// fail).
+func (s *Store) LastGlobalSessionFailure(ctx context.Context) (GlobalSessionFailure, bool, error) {
+	var f GlobalSessionFailure
+	var state string
+	err := s.pool.QueryRow(ctx, `SELECT a.state, a.detail, coalesce(a.last_error, '')
+		FROM actions a JOIN inbox i ON i.id = a.inbox_id
+		WHERE i.delivery_key = $1 ORDER BY a.id DESC LIMIT 1`, GlobalSessionInbox).Scan(&state, &f.Detail, &f.LastError)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return GlobalSessionFailure{}, false, nil
+	}
+	if err != nil || state != ActionFailed {
+		return GlobalSessionFailure{}, false, err
+	}
+	return f, true, nil
+}

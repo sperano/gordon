@@ -86,11 +86,34 @@ func TestSetGlobalChatTemplateRefusals(t *testing.T) {
 	s := globalChatStore()
 	wantError(t, runResolver(t, managedResolver(s), mutation), `no such global chat template: "gemini"`, `null`)
 	wantError(t, run(t, s, `mutation { setGlobalChatTemplate(template: "claude") { id } }`),
-		graph.ErrGlobalSessionUnmanaged.Error(), `null`)
+		"the global chat's Session has no templates: it is deployed with Kelos", `null`)
 	if s.Reads["SetGlobalSessionTemplate"] != 0 {
 		t.Fatal("a refused choice was written")
 	}
 	s.Fail = map[string]error{"SetGlobalSessionTemplate": errors.New("db down")}
 	wantError(t, runResolver(t, managedResolver(s), `mutation { setGlobalChatTemplate(template: "codex") { id } }`),
 		"db down", `null`)
+}
+
+// TestSetGlobalChatTemplateAlreadyChosen: the template chosen already,
+// the configuration's first while none was stored, is not written
+// again: no revision, so no replace.
+func TestSetGlobalChatTemplateAlreadyChosen(t *testing.T) {
+	s := globalChatStore()
+	wantData(t, runResolver(t, managedResolver(s),
+		`mutation { setGlobalChatTemplate(template: "claude") { session { chosen { name } } } }`),
+		`{"setGlobalChatTemplate":{"session":{"chosen":{"name":"claude"}}}}`)
+	if s.Reads["SetGlobalSessionTemplate"] != 0 || s.Global.Revision != 0 {
+		t.Fatalf("the first template, chosen by default, was written again: %+v", s.Global)
+	}
+}
+
+func TestSetGlobalChatTemplateStateReadFailure(t *testing.T) {
+	s := globalChatStore()
+	s.Fail = map[string]error{"GlobalSessionState": errors.New("db down")}
+	wantError(t, runResolver(t, managedResolver(s), `mutation { setGlobalChatTemplate(template: "codex") { id } }`),
+		"db down", `null`)
+	if s.Reads["SetGlobalSessionTemplate"] != 0 {
+		t.Fatal("a choice was written without reading the current one")
+	}
 }

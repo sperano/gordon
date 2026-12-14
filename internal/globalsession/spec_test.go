@@ -19,13 +19,14 @@ func TestHash(t *testing.T) {
 	if Hash(spaced) != base {
 		t.Error("whitespace changed the hash")
 	}
-	variant, spec, refresh, label := claude(), claude(), claude(), claude()
+	variant, spec, refresh, label, annotation := claude(), claude(), claude(), claude(), claude()
 	variant.Variant = "claude-sonnet"
 	spec.Spec = json.RawMessage(`{"worker":{"type":"claude-code","x":1}}`)
 	refresh.RefreshCommand = []string{"other"}
 	label.Labels = map[string]string{"app": "other"}
+	annotation.Annotations = map[string]string{"note": "other"}
 	for name, h := range map[string]string{"variant": Hash(variant), "spec": Hash(spec), "refresh": Hash(refresh),
-		"label": Hash(label)} {
+		"label": Hash(label), "annotation": Hash(annotation)} {
 		if h == base {
 			t.Errorf("a changed %s kept the hash", name)
 		}
@@ -53,6 +54,25 @@ func TestRenderKeepsTheTemplate(t *testing.T) {
 	}
 }
 
+// TestRenderKeepsTheSpecNumbers: numbers are written back as the
+// template has them, not through float64.
+func TestRenderKeepsTheSpecNumbers(t *testing.T) {
+	tmpl := claude()
+	tmpl.Spec = json.RawMessage(`{"worker":{"type":"claude-code"},"big":9007199254740993,"large":100000000000000000000000,"ratio":0.5}`)
+	obj, err := Render(global(), tmpl, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(obj["spec"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"big":9007199254740993,"large":100000000000000000000000,"ratio":0.5,"worker":{"type":"claude-code"}}`
+	if string(b) != want {
+		t.Fatalf("spec %s, want %s", b, want)
+	}
+}
+
 func TestSwitchingAndRunningTemplate(t *testing.T) {
 	g := global()
 	for _, tc := range []struct {
@@ -64,8 +84,8 @@ func TestSwitchingAndRunningTemplate(t *testing.T) {
 		{"running the choice", store.GlobalSession{Template: "codex", Revision: 2, Running: true,
 			RunningTemplate: "codex", RunningRevision: 2}, false},
 		{"default running", store.GlobalSession{Running: true, RunningTemplate: "claude"}, false},
-		{"older choice", store.GlobalSession{Template: "codex", Revision: 2, Running: true,
-			RunningTemplate: "codex", RunningRevision: 1}, true},
+		{"same template, older choice", store.GlobalSession{Template: "codex", Revision: 3, Running: true,
+			RunningTemplate: "codex", RunningRevision: 1}, false},
 		{"other template", store.GlobalSession{Template: "codex", Revision: 2, Running: true,
 			RunningTemplate: "claude", RunningRevision: 2}, true},
 	} {

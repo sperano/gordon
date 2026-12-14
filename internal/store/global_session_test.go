@@ -123,3 +123,28 @@ func TestGlobalSessionStateWithoutTheRow(t *testing.T) {
 		t.Fatalf("state = %v, want ErrNoGlobalSession", err)
 	}
 }
+
+// TestLastGlobalSessionFailure: only the newest action is read, and it
+// is reported only when it failed.
+func TestLastGlobalSessionFailure(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	if _, failed, err := s.LastGlobalSessionFailure(ctx); err != nil || failed {
+		t.Fatalf("before any action = %v, %v", failed, err)
+	}
+	older := replaceAction("1/claude/h/none")
+	if err := s.QueueGlobalSessionAction(ctx, older); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, dbURL, `UPDATE actions SET state = 'failed', last_error = 'refused' WHERE key = $1`, older.Key)
+	f, failed, err := s.LastGlobalSessionFailure(ctx)
+	if err != nil || !failed || f != (store.GlobalSessionFailure{Detail: older.Detail, LastError: "refused"}) {
+		t.Fatalf("failed action = %+v, %v, %v", f, failed, err)
+	}
+	newer := replaceAction("2/claude/h/none")
+	if err := s.QueueGlobalSessionAction(ctx, newer); err != nil {
+		t.Fatal(err)
+	}
+	if _, failed, err := s.LastGlobalSessionFailure(ctx); err != nil || failed {
+		t.Fatalf("with a newer pending action = %v, %v", failed, err)
+	}
+}

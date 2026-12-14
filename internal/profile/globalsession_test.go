@@ -127,3 +127,22 @@ func TestValidateManagedGlobalSessionRefusals(t *testing.T) {
 		}
 	}
 }
+
+// TestGlobalSessionTemplateUnknownRunner: a template whose variant's
+// runner is not configured is refused, even with a spec whose worker
+// type is the missing runner's empty one.
+func TestGlobalSessionTemplateUnknownRunner(t *testing.T) {
+	c := Defaults()
+	g := managedGlobal()
+	v := c.Variants[g.Templates[1].Variant]
+	v.Runner = "nobody"
+	c.Variants["orphan"] = v
+	g.Templates[1].Variant = "orphan"
+	g.Templates[1].Spec = json.RawMessage(`{"worker":{}}`)
+	c.GlobalSession = g
+	err := c.ValidateAskSessions()
+	const want = `global_session templates[1] codex: variant "orphan"'s runner "nobody" is not in runners`
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+}

@@ -255,8 +255,13 @@ func TestServiceEndToEnd(t *testing.T) {
 	if n := svc.count(t, `SELECT count(*) FROM runs`); n != 1 {
 		t.Fatalf("%d runs recorded, want the implementation run", n)
 	}
-	if n := svc.count(t, `SELECT count(*) FROM actions WHERE kind = 'submit-task' AND state = 'pending'`); n != 1 {
-		t.Fatalf("%d pending submissions, want 1 (no Kelos API to submit to)", n)
+	// The outbox claims the submission (running) and defers it back to
+	// pending, having no Kelos API to submit to: wait for it pending.
+	eventually(t, "the pending submission", func() bool {
+		return svc.count(t, `SELECT count(*) FROM actions WHERE kind = 'submit-task' AND state = 'pending'`) == 1
+	})
+	if n := svc.count(t, `SELECT count(*) FROM actions WHERE kind = 'submit-task'`); n != 1 {
+		t.Fatalf("%d submissions, want 1", n)
 	}
 	if calls := svc.upstream.list(); len(calls) != 0 {
 		t.Fatalf("upstream calls %v, want none: the task is read from the store", calls)

@@ -228,9 +228,9 @@ labels, ntfy and auto-merge.
   patches, and a pod exec stream over the API server's websocket;
   `kelostest` is a fake API for tests, with `Diff` of two Tasks.
   Also the global Session's create and delete (UID precondition), its
-  workspace claim's read and a command run to its end (`Run`), which
-  `kelostest` serves too (Sessions, optionally left terminating, and
-  claims).
+  workspace claim's read and a command run to its end (`Run`);
+  `kelostest` serves the Sessions (optionally left terminating) and
+  claims, not `Run`.
 - `internal/replay`: Sanitized deliveries in `testdata/` with their fresh
   state, ledger and exact expected decisions.
 - `internal/pushtask`: The title and description of a push-trigger rule's

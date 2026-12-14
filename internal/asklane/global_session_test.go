@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
@@ -24,12 +25,19 @@ type fakeGlobal struct {
 	// refresh its last command.
 	refreshErr error
 	pods       []string
+	// failure is the newest replace when failed; failErr fails its read.
+	failure store.GlobalSessionFailure
+	failed  bool
+	failErr error
 }
 
 func (f *fakeGlobal) GlobalSessionState(context.Context) (store.GlobalSession, error) {
 	return f.state, f.err
 }
 func (f *fakeGlobal) GlobalSessionActionOpen(context.Context) (bool, error) { return f.open, f.err }
+func (f *fakeGlobal) LastGlobalSessionFailure(context.Context) (store.GlobalSessionFailure, bool, error) {
+	return f.failure, f.failed, f.failErr
+}
 
 func templates() profile.GlobalSession {
 	return profile.GlobalSession{AskSession: profile.AskSession{Name: sessionName}, Templates: []profile.SessionTemplate{
@@ -80,7 +88,7 @@ func replaceHold(body string) store.TranscriptEntry {
 // notice naming the template, without reaching the Session.
 func TestChatHeldWhileTheSessionIsReplaced(t *testing.T) {
 	for name, g := range map[string]*fakeGlobal{
-		"replace open": {state: runningCodex(), open: true},
+		"replace open": {state: runningCodex(), open: true, failed: true, failure: codexFailure()},
 		"new choice":   {state: store.GlobalSession{Template: "codex", Revision: 2, Running: true, RunningTemplate: "claude"}},
 		"none running": {state: store.GlobalSession{Template: "codex", Revision: 1}},
 	} {
@@ -213,4 +221,114 @@ func TestTaskAskIgnoresTheGlobalLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectEntries(t, h.store, reply(ReplyDetail, "First.\n\nSecond."))
+}
+
+// codexFailure is a replace to template codex, as configured, that
+// failed for good.
+func codexFailure() store.GlobalSessionFailure {
+	detail, err := json.Marshal(globalsession.Spec{Template: "codex", Hash: globalsession.Hash(templates().Templates[1]),
+		Revision: 1})
+	if err != nil {
+		panic(err)
+	}
+	return store.GlobalSessionFailure{Detail: string(detail), LastError: "creating session ask-gordon: refused"}
+}
+
+// TestChatHeldByAFailedReplace: a replace to the chosen template that
+// failed for good holds the chat with its error, not as under way; one
+// that failed for another template, or for this one's older content,
+// still reads as under way.
+func TestChatHeldByAFailedReplace(t *testing.T) {
+	none := store.GlobalSession{Template: "codex", Revision: 1}
+	h := managedHarness(codexSession(), &fakeRuntime{}, &fakeGlobal{state: none, failed: true, failure: codexFailure()})
+	expectDeferred(t, h.ex.Execute(context.Background(), untaskedChat(t)), errReplacing, LimitSession)
+	expectNotices(t, h.store, replaceHold("The ask is held: Gordon could not replace Session ask-gordon with "+
+		"template codex, chosen in Settings (creating session ask-gordon: refused): choose another template, "+
+		"or fix this one in the routing configuration."))
+
+	other := codexFailure()
+	other.Detail = `{"template":"claude","hash":"x","revision":1}`
+	stale := codexFailure()
+	stale.Detail = `{"template":"codex","hash":"old","revision":1}`
+	for name, f := range map[string]store.GlobalSessionFailure{"other template": other, "older content": stale,
+		"bad detail": {Detail: "{", LastError: "x"}} {
+		t.Run(name, func(t *testing.T) {
+			h := managedHarness(codexSession(), &fakeRuntime{}, &fakeGlobal{state: none, failed: true, failure: f})
+			expectDeferred(t, h.ex.Execute(context.Background(), untaskedChat(t)), errReplacing, LimitSession)
+			expectNotices(t, h.store, replaceHold(
+				"The ask is held: Session ask-gordon is being replaced with template codex, chosen in Settings."))
+		})
+	}
+}
+
+// TestChatFailedReplaceReadFailure: a failed read of the last replace
+// is an error, not a hold.
+func TestChatFailedReplaceReadFailure(t *testing.T) {
+	g := &fakeGlobal{state: store.GlobalSession{Template: "codex", Revision: 1}, failErr: errDown}
+	h := managedHarness(codexSession(), &fakeRuntime{}, g)
+	err := h.ex.Execute(context.Background(), untaskedChat(t))
+	if !errors.Is(err, errDown) || !strings.Contains(err.Error(), "global session's last replace") {
+		t.Fatalf("err %v, want the read failure", err)
+	}
+	expectNotices(t, h.store)
+}
+
+// TestChatRepickedTemplateIsNotHeld: a Session recorded for an older
+// revision of the chosen template (a choice changed and changed back
+// before its replace ran) runs the choice: the chat goes through.
+func TestChatRepickedTemplateIsNotHeld(t *testing.T) {
+	rt := &fakeRuntime{onMessage: answer("turn-1", StatusCompleted)}
+	state := runningCodex()
+	state.Revision = 3
+	h := managedHarness(codexSession(), rt, &fakeGlobal{state: state})
+	if err := h.ex.Execute(context.Background(), untaskedChat(t)); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.store.entries) != 1 {
+		t.Fatalf("entries %+v, want the reply", h.store.entries)
+	}
+}
+
+// TestChatRechecksUnderTheLock: a replace queued, or a Session replaced
+// or deleted, while the chat waited for the Session's lock holds it
+// without posting; a failed read is an error.
+func TestChatRechecksUnderTheLock(t *testing.T) {
+	replaced := codexSession()
+	replaced.Metadata.UID = "u2"
+	deleting := codexSession()
+	deleting.Metadata.DeletionTimestamp = "2026-12-14T18:00:00Z"
+	const gone = "The ask is held: Session ask-gordon was replaced while this ask waited for it."
+	for name, tc := range map[string]struct {
+		change func(*harness, *fakeGlobal)
+		hold   string
+	}{
+		"replace queued": {func(_ *harness, g *fakeGlobal) { g.open = true },
+			"The ask is held: Session ask-gordon is being replaced with template codex, chosen in Settings."},
+		"new uid":  {func(h *harness, _ *fakeGlobal) { h.kelos.session = replaced }, gone},
+		"deleting": {func(h *harness, _ *fakeGlobal) { h.kelos.session = deleting }, gone},
+		"deleted": {func(h *harness, _ *fakeGlobal) {
+			h.kelos.getErr = &kelos.Error{Op: "get-session", Status: http.StatusNotFound}
+		}, gone},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rt := &fakeRuntime{onMessage: answer("turn-1", StatusCompleted)}
+			g := &fakeGlobal{state: runningCodex()}
+			h := managedHarness(codexSession(), rt, g)
+			h.store.onLock = func() { tc.change(h, g) }
+			expectDeferred(t, h.ex.Execute(context.Background(), untaskedChat(t)), errReplacing, LimitSession)
+			expectNotices(t, h.store, replaceHold(tc.hold))
+			for _, r := range rt.requests {
+				if r.Type == reqMessage {
+					t.Fatal("the message was posted")
+				}
+			}
+		})
+	}
+
+	h := managedHarness(codexSession(), &fakeRuntime{}, &fakeGlobal{state: runningCodex()})
+	h.store.onLock = func() { h.kelos.getErr = errDown }
+	if err := h.ex.Execute(context.Background(), untaskedChat(t)); !errors.Is(err, errDown) ||
+		!strings.Contains(err.Error(), "reading session ask-gordon again") {
+		t.Fatalf("err %v, want the read failure", err)
+	}
 }

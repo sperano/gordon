@@ -14,7 +14,8 @@ extend type Mutation {
   globalChat.session.templates). A new choice makes Gordon replace the
   Session: the new one starts without the old one's conversation (the
   thread stays), and asks wait until it is ready. Choosing the template
-  already chosen changes nothing. Refused when Gordon does not own the
+  already chosen (the configuration's first while none was picked)
+  changes nothing. Refused when Gordon does not own the
   Session (no templates configured) or no template has that name.
   """
   setGlobalChatTemplate(template: String!): GlobalChat!

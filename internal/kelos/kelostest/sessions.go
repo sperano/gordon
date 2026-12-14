@@ -17,6 +17,8 @@ type sessionStore struct {
 	claims  map[string]bool
 	creates []map[string]any
 	deletes []string
+	// deleteUIDs are the deletes' UID preconditions, "" for none.
+	deleteUIDs []string
 	// failCreates answers the next Session creates with these statuses
 	// (DropResponse: apply the create, then drop the connection).
 	failCreates []int
@@ -88,6 +90,14 @@ func (s *Server) SessionDeletes() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.sessions.deletes)
+}
+
+// SessionDeleteUIDs are the UID preconditions of the deletes
+// SessionDeletes lists ("" for a delete without one), in order.
+func (s *Server) SessionDeleteUIDs() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.sessions.deleteUIDs)
 }
 
 // PutClaim adds the PersistentVolumeClaim name; RemoveClaim removes it.
@@ -239,6 +249,7 @@ func (s *Server) deleteSession(w http.ResponseWriter, r *http.Request, name stri
 		return
 	}
 	s.sessions.deletes = append(s.sessions.deletes, name)
+	s.sessions.deleteUIDs = append(s.sessions.deleteUIDs, opts.Preconditions.UID)
 	if s.sessions.holdDeletes {
 		meta["deletionTimestamp"] = terminatingAt
 	} else {
