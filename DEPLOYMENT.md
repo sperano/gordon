@@ -1713,9 +1713,10 @@ repository, a repository without an entry is refused; `cubic_repos`,
   otherwise it is reviewed as any push. Only the base: a merge commit
   whose first parent is the head Gordon updated, whose second is on the
   base branch, and which changes, against that second parent, exactly the
-  files the updated head changed, each with the updated head's blob or,
-  for a file the base changed too, the same hunks (compared without their
-  line numbers), and a renamed file renamed from the same path; a
+  files the updated head changed, each with the updated head's status
+  and blob or, for a file the base changed too, the same hunks (compared
+  without their line numbers), and a renamed file renamed from the same
+  path; a
   listing GitHub truncates, or a shared file whose blob differs and has
   no patch, is reviewed. A head that moved after an
   ambiguous update is not taken for Gordon's: its push is reviewed.
