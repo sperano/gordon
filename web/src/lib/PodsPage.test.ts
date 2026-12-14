@@ -77,7 +77,7 @@ it('lists the pods with their stats, nodes and agents, linking a run to its task
 	expect([...document.querySelectorAll('.chips li')].map((li) => li.textContent)).toEqual(['claude-opus 1']);
 	const [nodes, list] = screen.getAllByRole('table');
 	expect(rows(nodes)).toEqual([
-		['Node', 'Pods', 'CPU', 'Memory'],
+		['Node', 'Pods ▼', 'CPU', 'Memory'],
 		['node-a', '1', '1.50 cores', '512 MiB'],
 		['node-b', '1', '20m', '1.0 GiB']
 	]);
@@ -438,6 +438,84 @@ it('keeps the sort across a refresh', async () => {
 });
 
 it('sets the header buttons like the plain headers', () => {
-	const source = readFileSync('src/lib/PodsPage.svelte', 'utf8');
-	expect(source).toMatch(/thead button \{[^}]*background: none;[^}]*border: none;[^}]*cursor: pointer;/);
+	const source = readFileSync('src/lib/SortButton.svelte', 'utf8');
+	expect(source).toMatch(/button \{[^}]*background: none;[^}]*border: none;[^}]*cursor: pointer;/);
+});
+
+/** The nodes table (the first one). */
+function nodesTable(): HTMLElement {
+	return screen.getAllByRole('table')[0];
+}
+
+/** The nodes table's names, in row order. */
+function nodeNames(): string[] {
+	return within(nodesTable())
+		.getAllByRole('rowheader')
+		.map((n) => n.textContent!);
+}
+
+/** Two pods on node-b, one on node-a, one unscheduled; node-a uses the most CPU. */
+const spread = [
+	run,
+	session,
+	pod({
+		name: 'session-example-1',
+		node: 'node-b',
+		usage: { cpuMillis: 10, memoryBytes: MIB }
+	}),
+	pod({ name: 'pending-0', node: '', phase: 'Pending', usage: null })
+];
+
+function nodeHeader(name: string): HTMLElement {
+	return within(nodesTable()).getByRole('columnheader', { name });
+}
+
+it('sorts the nodes by a clicked header, reversing on a second click, and keeps the sort apart from the pods', async () => {
+	render(PodsPage, { now: () => NOW, load: loader(podsOf(spread)) });
+	await settle();
+	// The most pods first, ties by the name shown.
+	expect(nodeNames()).toEqual(['node-b', 'node-a', 'unscheduled']);
+	expect(nodeHeader('Pods').getAttribute('aria-sort')).toBe('descending');
+
+	await fireEvent.click(within(nodesTable()).getByRole('button', { name: 'CPU' }));
+	expect(nodeNames()).toEqual(['node-a', 'node-b', 'unscheduled']);
+	expect(nodeHeader('CPU').getAttribute('aria-sort')).toBe('descending');
+	expect(nodeHeader('CPU').textContent!.trim()).toBe('CPU ▼');
+	expect(nodeHeader('Pods').getAttribute('aria-sort')).toBeNull();
+	expect(localStorage.getItem('gordon.pods.nodeSort')).toBe('{"column":"cpu","direction":"desc"}');
+	// The pods keep their own sort.
+	expect(localStorage.getItem('gordon.pods.sort')).toBeNull();
+	expect(within(podsTable()).getByRole('columnheader', { name: 'Name' }).getAttribute('aria-sort')).toBe('ascending');
+	expect(within(podsTable()).getByRole('columnheader', { name: 'CPU' }).getAttribute('aria-sort')).toBeNull();
+
+	await fireEvent.click(within(nodesTable()).getByRole('button', { name: 'Node' }));
+	expect(nodeNames()).toEqual(['node-a', 'node-b', 'unscheduled']);
+	expect(nodeHeader('Node').getAttribute('aria-sort')).toBe('ascending');
+	await fireEvent.click(within(nodesTable()).getByRole('button', { name: 'Node' }));
+	expect(nodeNames()).toEqual(['unscheduled', 'node-b', 'node-a']);
+	expect(localStorage.getItem('gordon.pods.nodeSort')).toBe('{"column":"node","direction":"desc"}');
+});
+
+it('sorts the nodes by the sort the owner chose before', async () => {
+	localStorage.setItem('gordon.pods.nodeSort', '{"column":"memory","direction":"asc"}');
+	render(PodsPage, { now: () => NOW, load: loader(podsOf(spread)) });
+	await settle();
+	// Unscheduled uses nothing, node-a 512 MiB, node-b 1 GiB and 1 MiB.
+	expect(nodeNames()).toEqual(['unscheduled', 'node-a', 'node-b']);
+	expect(nodeHeader('Memory').getAttribute('aria-sort')).toBe('ascending');
+});
+
+it('keeps the nodes sort across a refresh', async () => {
+	vi.useFakeTimers();
+	const late = pod({
+		name: 'a-late',
+		node: 'node-c',
+		usage: { cpuMillis: 9000, memoryBytes: MIB }
+	});
+	const load = loader(podsOf(spread), podsOf([...spread, late]));
+	render(PodsPage, { now: () => NOW, load, refreshMs: 1000 });
+	await act(() => vi.advanceTimersByTimeAsync(0));
+	await fireEvent.click(within(nodesTable()).getByRole('button', { name: 'CPU' }));
+	await act(() => vi.advanceTimersByTimeAsync(1000));
+	expect(nodeNames()).toEqual(['node-c', 'node-a', 'node-b', 'unscheduled']);
 });

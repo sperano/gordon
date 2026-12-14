@@ -841,6 +841,9 @@ labels, ntfy and auto-merge.
   A click on a pod column's header sorts the pods by it, a second click
   the other way, by name until the owner picks (`src/lib/podsort.ts`, the
   choice kept in `localStorage`, `gordon.pods.sort`).
+  The nodes table sorts the same way, the most pods first until the owner
+  picks (`src/lib/nodesort.ts`, `gordon.pods.nodeSort`); both share
+  `src/lib/tablesort.ts` and `src/lib/SortButton.svelte`.
   `/builds` the
   builds page (`src/lib/BuildsPage.svelte`, linked from the navigation once
   `builds` answers something other than `OFF`, hidden before that and on a
