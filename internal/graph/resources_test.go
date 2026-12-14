@@ -1,6 +1,7 @@
 package graph_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -93,3 +94,37 @@ func TestChoicesMarkTheDefaults(t *testing.T) {
 // marked.
 const markedDefaults = `{"cores":[{"name":"cores:2","default":true},{"name":"cores:8","default":false}],
 	"memory":[{"name":"memory:4","default":false},{"name":"memory:16","default":true}]}`
+
+// TestTaskLabelChoices: a task's labelChoices name the configured
+// choices its labels select, aliases of one memory limit agreeing (the
+// first by name answered); none for labels that select no choice, or
+// select different cores or memory limits, as dispatch refuses them.
+func TestTaskLabelChoices(t *testing.T) {
+	choices := graph.Choices{Cores: map[string]int{"cores:2": 2, "cores:8": 8, "eight": 8},
+		Memory: map[string]string{"mem:1g": "1Gi", "mem:1024m": "1024Mi", "mem:16": "16Gi"}}
+	for name, tc := range map[string]struct {
+		labels []string
+		want   string
+	}{
+		"selected":  {[]string{"cores:8", "local", "mem:16"}, `{"cores":"cores:8","memory":"mem:16"}`},
+		"aliases":   {[]string{"cores:8", "eight", "mem:1024m", "mem:1g"}, `{"cores":"cores:8","memory":"mem:1024m"}`},
+		"conflicts": {[]string{"cores:2", "cores:8", "mem:16", "mem:1g"}, `{"cores":null,"memory":null}`},
+		"none":      {[]string{"local", "discuss"}, `{"cores":null,"memory":null}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusBacklog, 0)},
+				Labels: map[int64][]string{1: tc.labels}}
+			r := &graph.Resolver{Store: s, Routing: testRouting(), Choices: choices}
+			wantData(t, runResolver(t, r, `{ task(id: 1) { labelChoices { cores memory } } }`),
+				`{"task":{"labelChoices":`+tc.want+`}}`)
+		})
+	}
+}
+
+// TestTaskLabelChoicesReadError: a failed label read fails the field.
+func TestTaskLabelChoicesReadError(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusBacklog, 0)},
+		Fail: map[string]error{"TaskLabelTitles": errors.New("boom")}}
+	r := &graph.Resolver{Store: s, Routing: testRouting()}
+	wantError(t, runResolver(t, r, `{ task(id: 1) { labelChoices { cores } } }`), "boom", `{"task":null}`)
+}

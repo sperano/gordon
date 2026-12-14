@@ -12,6 +12,16 @@ extend type Task {
   coreChoices: [CoreChoice!]!
   "The memory limit choices setResources takes, smallest first (then by name); empty for a task of a project the configuration does not name, or when the deployment gives the web app none."
   memoryChoices: [MemoryChoice!]!
+  "The cores and memory limit choices its labels select, which its runs take without a choice of their own."
+  labelChoices: LabelChoices!
+}
+
+"The cores and memory limit choices a task's labels select (core_labels and memory_labels keys among its labels)."
+type LabelChoices {
+  "The name of the cores choice its labels select; null when they select none, or select different cores (its runs are then refused)."
+  cores: String
+  "The name of the memory limit choice its labels select, the first by name among aliases of one limit; null when they select none, or different limits (its runs are then refused)."
+  memory: String
 }
 
 extend type Mutation {

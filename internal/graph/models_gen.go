@@ -324,6 +324,14 @@ type Inbox struct {
 	ReadyToMergePullRequests []TaskPullRequests `json:"readyToMergePullRequests"`
 }
 
+// The cores and memory limit choices a task's labels select (core_labels and memory_labels keys among its labels).
+type LabelChoices struct {
+	// The name of the cores choice its labels select; null when they select none, or select different cores (its runs are then refused).
+	Cores *string `json:"cores,omitempty"`
+	// The name of the memory limit choice its labels select, the first by name among aliases of one limit; null when they select none, or different limits (its runs are then refused).
+	Memory *string `json:"memory,omitempty"`
+}
+
 type LimitWindow struct {
 	// The agent image's limit-type (five_hour, weekly); empty when it reported none.
 	Type string `json:"type"`

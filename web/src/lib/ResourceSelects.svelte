@@ -1,20 +1,22 @@
 <script lang="ts">
 	// The command row's cores and memory selects: each lists the choices
-	// the task is not set to, "default" (with the configured default's
-	// value) among them,
+	// the task is not set to, none among them (its labels' choice, else
+	// "default" with the configured default's value),
 	// and sends the task's whole choice with the picked one changed. Each
 	// select shows its prompt: the header shows the task's choices. A
 	// change applies from the task's next run, which the row says while
 	// one is live.
 	import type { ResourceChoice } from './commands';
-	import { coresValue, noCoresLabel, noMemoryLabel } from './resources';
-	import type { CoreChoice, MemoryChoice } from './thread';
+	import { coresValue, unsetCoresLabel, unsetMemoryLabel } from './resources';
+	import type { CoreChoice, LabelChoices, MemoryChoice } from './thread';
 
 	interface Props {
 		cores: CoreChoice[];
 		memory: MemoryChoice[];
 		/** The task's choices, '' for none. */
 		current: ResourceChoice;
+		/** The choices the task's labels select: what none reads as when they select one. */
+		labels?: LabelChoices | null;
 		/** Whether a run of the task is live: it keeps what it started with. */
 		live: boolean;
 		/** While a change is on its way: the selects wait. */
@@ -22,15 +24,15 @@
 		onchoose: (choice: ResourceChoice) => void;
 	}
 
-	let { cores, memory, current, live, disabled, onchoose }: Props = $props();
+	let { cores, memory, current, labels, live, disabled, onchoose }: Props = $props();
 
 	const coreOptions = $derived(
-		[{ value: '', label: noCoresLabel(cores) }, ...cores.map((c) => ({ value: c.name, label: `${c.name} (${coresValue(c)})` }))].filter(
+		[{ value: '', label: unsetCoresLabel(cores, labels) }, ...cores.map((c) => ({ value: c.name, label: `${c.name} (${coresValue(c)})` }))].filter(
 			(o) => o.value !== current.cores
 		)
 	);
 	const memoryOptions = $derived(
-		[{ value: '', label: noMemoryLabel(memory) }, ...memory.map((m) => ({ value: m.name, label: `${m.name} (${m.memory})` }))].filter(
+		[{ value: '', label: unsetMemoryLabel(memory, labels) }, ...memory.map((m) => ({ value: m.name, label: `${m.name} (${m.memory})` }))].filter(
 			(o) => o.value !== current.memory
 		)
 	);

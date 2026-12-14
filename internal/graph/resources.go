@@ -2,6 +2,7 @@ package graph
 
 import (
 	"cmp"
+	"context"
 	"slices"
 
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -71,4 +72,38 @@ func (r *Resolver) taskChoices(project string) ([]CoreChoice, []MemoryChoice) {
 		return []CoreChoice{}, []MemoryChoice{}
 	}
 	return r.Choices.coreChoices(), r.Choices.memoryChoices()
+}
+
+// labelChoices are the cores and memory choices task id's labels select,
+// as dispatch reads them (core_labels and memory_labels keys among its
+// labels): none for a label that is no configured choice, and none when
+// two of its labels select different cores or memory limits.
+func (r *Resolver) labelChoices(ctx context.Context, id int64) (*LabelChoices, error) {
+	labels, err := r.Store.TaskLabelTitles(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return &LabelChoices{
+		Cores:  labelChoice(labels, r.Choices.Cores, func(a, b int) bool { return a == b }),
+		Memory: labelChoice(labels, r.Choices.Memory, func(a, b string) bool { return compareMemory(a, b) == 0 }),
+	}, nil
+}
+
+// labelChoice is the first of labels (in their order) that choices
+// lists, nil when none does or when another one it lists means
+// something same does not hold equal.
+func labelChoice[V any](labels []string, choices map[string]V, same func(a, b V) bool) *string {
+	var first *string
+	for _, label := range labels {
+		value, ok := choices[label]
+		switch {
+		case !ok:
+			continue
+		case first == nil:
+			first = &label
+		case !same(choices[*first], value):
+			return nil
+		}
+	}
+	return first
 }

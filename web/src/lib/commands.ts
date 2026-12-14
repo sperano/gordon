@@ -8,7 +8,7 @@ import { graphql, type Fetch } from './api';
 import { askHold } from './askhold';
 import { dropCommand } from './board';
 import type { TaskMode } from './inbox';
-import type { CoreChoice, Entry, MemoryChoice, PullRequest, RunSummary, TaskStatus, TaskSummary } from './thread';
+import type { CoreChoice, Entry, LabelChoices, MemoryChoice, PullRequest, RunSummary, TaskStatus, TaskSummary } from './thread';
 
 export type MessageMode = 'ASK' | 'DO' | 'PLAN' | 'NOTE';
 
@@ -335,6 +335,8 @@ export interface ResourceOptions {
 	memory: MemoryChoice[];
 	/** The task's choices, '' for none. */
 	current: ResourceChoice;
+	/** The choices its labels select: what none reads as when they select one. */
+	labels?: LabelChoices | null;
 	/** Whether a run of the task is live: it keeps what it started with. */
 	live: boolean;
 }
