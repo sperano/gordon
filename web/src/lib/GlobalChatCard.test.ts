@@ -170,7 +170,7 @@ describe('GlobalChatCard', () => {
 		}
 	});
 
-	it('gives a switch that starts after the last one ended its own limit', async () => {
+	it('gives a switch that starts after the last one was answered done its own limit', async () => {
 		vi.useFakeTimers();
 		try {
 			const done = globalChat({ session: session({ chosen: CODEX, running: CODEX }) });
@@ -187,7 +187,7 @@ describe('GlobalChatCard', () => {
 			expect(screen.getByRole('status').textContent).toBe(
 				'Switching to gpt-sol · gpt-5.5-codex: asks wait until it is ready.'
 			);
-			// The first switch's limit ends at LIMIT_MS; this one's runs LIMIT_MS from its start.
+			// The first switch ended at POLL_MS on a done answer, not its limit; this one's limit runs LIMIT_MS from its start.
 			await act(() => vi.advanceTimersByTimeAsync(LIMIT_MS));
 			expect(api.load).toHaveBeenCalledTimes(5);
 			await act(() => vi.advanceTimersByTimeAsync(5 * POLL_MS));
