@@ -13,12 +13,12 @@ import {
 import type { NodeStats } from './pods';
 
 const a: NodeStats = {
-	node: 'Node-a',
+	node: 'node-a',
 	pods: 2,
 	usage: { cpuMillis: 100, memoryBytes: 300 }
 };
 const b: NodeStats = {
-	node: 'node-b',
+	node: 'Node-b',
 	pods: 1,
 	usage: { cpuMillis: 500, memoryBytes: 100 }
 };
@@ -32,26 +32,27 @@ const names = (sort: NodeSort) => sortNodes([b, none, a], sort).map(nodeLabel);
 
 describe('nodeLabel', () => {
 	it('names a node, and the pods not scheduled yet', () => {
-		expect(nodeLabel(a)).toBe('Node-a');
+		expect(nodeLabel(a)).toBe('node-a');
 		expect(nodeLabel(none)).toBe('unscheduled');
 	});
 });
 
 describe('sortNodes', () => {
 	it.each<[NodeSortColumn, string[]]>([
-		// By the name shown, case aside: "unscheduled" after the nodes.
-		['node', ['Node-a', 'node-b', 'unscheduled']],
+		// By the name shown, case aside ("node-a" before "Node-b", which a
+		// code-point compare puts first): "unscheduled" after the nodes.
+		['node', ['node-a', 'Node-b', 'unscheduled']],
 		// Ties (2 pods each) by the name shown.
-		['pods', ['node-b', 'Node-a', 'unscheduled']],
-		['cpu', ['unscheduled', 'Node-a', 'node-b']],
-		['memory', ['unscheduled', 'node-b', 'Node-a']]
+		['pods', ['Node-b', 'node-a', 'unscheduled']],
+		['cpu', ['unscheduled', 'node-a', 'Node-b']],
+		['memory', ['unscheduled', 'Node-b', 'node-a']]
 	])('sorts by %s ascending', (column, want) => {
 		expect(names({ column, direction: 'asc' })).toEqual(want);
 	});
 
 	it('reverses the order descending, ties still by name ascending', () => {
-		expect(names(DEFAULT_NODE_SORT)).toEqual(['Node-a', 'unscheduled', 'node-b']);
-		expect(names({ column: 'cpu', direction: 'desc' })).toEqual(['node-b', 'Node-a', 'unscheduled']);
+		expect(names(DEFAULT_NODE_SORT)).toEqual(['node-a', 'unscheduled', 'Node-b']);
+		expect(names({ column: 'cpu', direction: 'desc' })).toEqual(['Node-b', 'node-a', 'unscheduled']);
 	});
 
 	it('leaves its input in place', () => {
