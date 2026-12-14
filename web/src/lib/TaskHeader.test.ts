@@ -21,6 +21,7 @@ describe('TaskHeader', () => {
 		expect(container.querySelector('.title .status')?.textContent).toBe('waiting on you');
 		expect(container.querySelector('.title .status')?.className).toContain('large');
 		expect(container.querySelector('.title .status svg')?.getAttribute('aria-hidden')).toBe('true');
+		expect([...container.querySelectorAll('.title > *')].map((c) => c.tagName)).toEqual(['SPAN', 'H2']);
 		expect(container.querySelector('dl')).toBeNull();
 		expect(screen.queryAllByRole('link')).toEqual([]);
 	});

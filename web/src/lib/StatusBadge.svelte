@@ -1,6 +1,7 @@
 <script lang="ts">
 	// A task's status in its colour (app.css --color-status-*). The large
-	// badge, the task page's, leads with the status's icon.
+	// badge, the task page's, leads with the status's icon and sits before
+	// the title.
 	import { STATUS_ICON_VIEWBOX, statusIcon } from './statusicon';
 	import { statusLabel, statusTone, type TaskStatus } from './thread';
 
@@ -31,9 +32,9 @@
 	.large {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-2);
-		padding: var(--space-1) var(--space-4);
-		font-size: var(--font-size-lg);
+		gap: var(--space-1);
+		padding: var(--space-1) var(--space-3);
+		font-size: var(--font-size-md);
 	}
 	.icon {
 		width: 1em;
