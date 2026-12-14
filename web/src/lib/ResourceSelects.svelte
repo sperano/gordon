@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The command row's cores and memory selects: each lists the choices
-	// the task is not set to, none among them (its labels' choice, else
+	// the task is not set to, none among them (its labels' choice or their
+	// conflict, else
 	// "default" with the configured default's value),
 	// and sends the task's whole choice with the picked one changed. Each
 	// select shows its prompt: the header shows the task's choices. A

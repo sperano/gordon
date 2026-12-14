@@ -22,6 +22,10 @@ type LabelChoices {
   cores: String
   "The name of the memory limit choice its labels select, the first by name among aliases of one limit; null when they select none, or different limits (its runs are then refused)."
   memory: String
+  "Whether its labels select different cores, which refuses its runs while it has no cores choice of its own."
+  coresConflict: Boolean!
+  "Whether its labels select different memory limits, which refuses its runs while it has no memory choice of its own."
+  memoryConflict: Boolean!
 }
 
 extend type Mutation {

@@ -330,6 +330,10 @@ type LabelChoices struct {
 	Cores *string `json:"cores,omitempty"`
 	// The name of the memory limit choice its labels select, the first by name among aliases of one limit; null when they select none, or different limits (its runs are then refused).
 	Memory *string `json:"memory,omitempty"`
+	// Whether its labels select different cores, which refuses its runs while it has no cores choice of its own.
+	CoresConflict bool `json:"coresConflict"`
+	// Whether its labels select different memory limits, which refuses its runs while it has no memory choice of its own.
+	MemoryConflict bool `json:"memoryConflict"`
 }
 
 type LimitWindow struct {

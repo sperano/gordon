@@ -510,7 +510,8 @@ the task's labels is deleted): a NULL choice leaves the run to the task's
 to the file's `default_cores` and `default_memory` choice, when set (a
 pull request linked to no task keeps its composed pod's). The web app
 shows no choice by the choice its labels select ("cores:8 (labels)",
-`Task.labelChoices`, none when they select different values), else by
+`Task.labelChoices`), "labels conflict" when they select different
+values (dispatch refuses the run), else by
 the default's value ("default (2 cores)"), and plain
 "default" while the file sets none. A choice the row
 has is never overwritten or cleared but by the owner. The web API answers a task's choices

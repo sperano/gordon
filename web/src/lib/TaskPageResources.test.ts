@@ -73,11 +73,32 @@ describe('TaskPage cores and memory', () => {
 	afterEach(cleanup);
 
 	it('offers none as its labels\' choice when the labels select one, as the default otherwise', async () => {
-		const labelled = chosen('WAITING_ON_YOU', { labelChoices: { cores: 'cores-8', memory: null } });
+		const labelled = chosen('WAITING_ON_YOU', {
+			labelChoices: { cores: 'cores-8', memory: null, coresConflict: false, memoryConflict: false }
+		});
 		setup({ ...labelled, task: { ...labelled.task, memory: '8Gi' } });
 		await settle();
 		expect(options('Change cores')).toEqual(['Cores…', 'cores-8 (labels)', 'cores-1 (1 core)', 'cores-8 (8 cores)']);
 		expect(options('Change memory')).toEqual(['Memory…', 'default', '16Gi (16Gi)']);
+	});
+
+	it('offers none as its labels\' conflict when they select different ones', async () => {
+		const labelled = chosen('WAITING_ON_YOU', {
+			labelChoices: { cores: null, memory: null, coresConflict: false, memoryConflict: true }
+		});
+		setup({ ...labelled, task: { ...labelled.task, memory: '8Gi' } });
+		await settle();
+		expect(options('Change memory')).toEqual(['Memory…', 'labels conflict', '16Gi (16Gi)']);
+	});
+
+	it('shows the header chips by its labels\' choice, and their conflict rather than the default', async () => {
+		const labelled = chosen('WAITING_ON_YOU', {
+			labelChoices: { cores: 'cores-8', memory: null, coresConflict: false, memoryConflict: true }
+		});
+		setup({ ...labelled, task: { ...labelled.task, cores: null } });
+		await settle();
+		const chips = [...document.querySelectorAll('.task-header .fields > *')].slice(3, 5);
+		expect(chips.map((c) => c.textContent)).toEqual(['cores cores-8 (labels)', 'memory labels conflict']);
 	});
 
 	it('offers every choice but the task\'s own, default among them with its value', async () => {

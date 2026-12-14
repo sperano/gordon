@@ -97,8 +97,9 @@ const markedDefaults = `{"cores":[{"name":"cores:2","default":true},{"name":"cor
 
 // TestTaskLabelChoices: a task's labelChoices name the configured
 // choices its labels select, aliases of one memory limit agreeing (the
-// first by name answered); none for labels that select no choice, or
-// select different cores or memory limits, as dispatch refuses them.
+// first by name answered); none for labels that select no choice, and
+// none with the conflict marked for labels that select different cores
+// or memory limits, as dispatch refuses them.
 func TestTaskLabelChoices(t *testing.T) {
 	choices := graph.Choices{Cores: map[string]int{"cores:2": 2, "cores:8": 8, "eight": 8},
 		Memory: map[string]string{"mem:1g": "1Gi", "mem:1024m": "1024Mi", "mem:16": "16Gi"}}
@@ -106,16 +107,18 @@ func TestTaskLabelChoices(t *testing.T) {
 		labels []string
 		want   string
 	}{
-		"selected":  {[]string{"cores:8", "local", "mem:16"}, `{"cores":"cores:8","memory":"mem:16"}`},
-		"aliases":   {[]string{"cores:8", "eight", "mem:1024m", "mem:1g"}, `{"cores":"cores:8","memory":"mem:1024m"}`},
-		"conflicts": {[]string{"cores:2", "cores:8", "mem:16", "mem:1g"}, `{"cores":null,"memory":null}`},
-		"none":      {[]string{"local", "discuss"}, `{"cores":null,"memory":null}`},
+		"selected":        {[]string{"cores:8", "local", "mem:16"}, `{"cores":"cores:8","memory":"mem:16","coresConflict":false,"memoryConflict":false}`},
+		"aliases":         {[]string{"cores:8", "eight", "mem:1024m", "mem:1g"}, `{"cores":"cores:8","memory":"mem:1024m","coresConflict":false,"memoryConflict":false}`},
+		"conflicts":       {[]string{"cores:2", "cores:8", "mem:16", "mem:1g"}, `{"cores":null,"memory":null,"coresConflict":true,"memoryConflict":true}`},
+		"cores conflict":  {[]string{"cores:2", "cores:8", "mem:16"}, `{"cores":null,"memory":"mem:16","coresConflict":true,"memoryConflict":false}`},
+		"memory conflict": {[]string{"cores:8", "mem:16", "mem:1g"}, `{"cores":"cores:8","memory":null,"coresConflict":false,"memoryConflict":true}`},
+		"none":            {[]string{"local", "discuss"}, `{"cores":null,"memory":null,"coresConflict":false,"memoryConflict":false}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusBacklog, 0)},
 				Labels: map[int64][]string{1: tc.labels}}
 			r := &graph.Resolver{Store: s, Routing: testRouting(), Choices: choices}
-			wantData(t, runResolver(t, r, `{ task(id: 1) { labelChoices { cores memory } } }`),
+			wantData(t, runResolver(t, r, `{ task(id: 1) { labelChoices { cores memory coresConflict memoryConflict } } }`),
 				`{"task":{"labelChoices":`+tc.want+`}}`)
 		})
 	}

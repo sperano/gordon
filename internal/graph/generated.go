@@ -255,8 +255,10 @@ type ComplexityRoot struct {
 	}
 
 	LabelChoices struct {
-		Cores  func(childComplexity int) int
-		Memory func(childComplexity int) int
+		Cores          func(childComplexity int) int
+		CoresConflict  func(childComplexity int) int
+		Memory         func(childComplexity int) int
+		MemoryConflict func(childComplexity int) int
 	}
 
 	LimitWindow struct {
@@ -1648,12 +1650,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.LabelChoices.Cores(childComplexity), true
+	case "LabelChoices.coresConflict":
+		if e.ComplexityRoot.LabelChoices.CoresConflict == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LabelChoices.CoresConflict(childComplexity), true
 	case "LabelChoices.memory":
 		if e.ComplexityRoot.LabelChoices.Memory == nil {
 			break
 		}
 
 		return e.ComplexityRoot.LabelChoices.Memory(childComplexity), true
+	case "LabelChoices.memoryConflict":
+		if e.ComplexityRoot.LabelChoices.MemoryConflict == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LabelChoices.MemoryConflict(childComplexity), true
 
 	case "LimitWindow.active":
 		if e.ComplexityRoot.LimitWindow.Active == nil {
@@ -4487,6 +4501,10 @@ func (ec *executionContext) childFields_LabelChoices(ctx context.Context, field 
 		return ec.fieldContext_LabelChoices_cores(ctx, field)
 	case "memory":
 		return ec.fieldContext_LabelChoices_memory(ctx, field)
+	case "coresConflict":
+		return ec.fieldContext_LabelChoices_coresConflict(ctx, field)
+	case "memoryConflict":
+		return ec.fieldContext_LabelChoices_memoryConflict(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type LabelChoices", field.Name)
 }
@@ -9864,6 +9882,52 @@ func (ec *executionContext) _LabelChoices_memory(ctx context.Context, field grap
 }
 func (ec *executionContext) fieldContext_LabelChoices_memory(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("LabelChoices", field, false, false, "String")
+}
+
+func (ec *executionContext) _LabelChoices_coresConflict(ctx context.Context, field graphql.CollectedField, obj *LabelChoices) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LabelChoices_coresConflict(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CoresConflict, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LabelChoices_coresConflict(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LabelChoices", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _LabelChoices_memoryConflict(ctx context.Context, field graphql.CollectedField, obj *LabelChoices) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LabelChoices_memoryConflict(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MemoryConflict, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LabelChoices_memoryConflict(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LabelChoices", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _LimitWindow_type(ctx context.Context, field graphql.CollectedField, obj *LimitWindow) (ret graphql.Marshaler) {
@@ -22010,6 +22074,16 @@ func (ec *executionContext) _LabelChoices(ctx context.Context, sel ast.Selection
 		case "memory":
 			out.Values[i] = ec._LabelChoices_memory(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "coresConflict":
+			out.Values[i] = ec._LabelChoices_coresConflict(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "memoryConflict":
+			out.Values[i] = ec._LabelChoices_memoryConflict(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		default:

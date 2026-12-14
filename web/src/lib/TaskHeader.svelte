@@ -13,14 +13,7 @@
 	import { snoozable, snoozeLabel, type SnoozeApi, type SnoozeState } from './snooze';
 	import StatusBadge from './StatusBadge.svelte';
 	import OriginChip from './OriginChip.svelte';
-	import {
-		LABEL_CORES_TITLE,
-		LABEL_MEMORY_TITLE,
-		NO_CORES_TITLE,
-		NO_MEMORY_TITLE,
-		unsetCoresLabel,
-		unsetMemoryLabel
-	} from './resources';
+	import { unsetCoresLabel, unsetCoresTitle, unsetMemoryLabel, unsetMemoryTitle } from './resources';
 	import {
 		ballOf,
 		threadHref,
@@ -51,7 +44,7 @@
 		pullRequests: PullRequest[];
 		/** The image builds the merges of its pull requests started. */
 		builds?: TaskBuild[];
-		/** The configured cores and memory choices: a task without one shows its labels' choice, else the default's value. */
+		/** The configured cores and memory choices: a task without one shows its labels' choice (or their conflict), else the default's value. */
 		coreChoices?: CoreChoice[];
 		memoryChoices?: MemoryChoice[];
 		/** The choices its labels select, shown for a task without a choice of its own. */
@@ -69,12 +62,8 @@
 
 	const ball = $derived(ballOf(task.status));
 	const snoozed = $derived(snoozeLabel(task));
-	const coresTitle = $derived(
-		task.cores ? 'The cores its runs request' : labelChoices?.cores ? LABEL_CORES_TITLE : NO_CORES_TITLE
-	);
-	const memoryTitle = $derived(
-		task.memory ? 'The memory limit of its runs' : labelChoices?.memory ? LABEL_MEMORY_TITLE : NO_MEMORY_TITLE
-	);
+	const coresTitle = $derived(task.cores ? 'The cores its runs request' : unsetCoresTitle(labelChoices));
+	const memoryTitle = $derived(task.memory ? 'The memory limit of its runs' : unsetMemoryTitle(labelChoices));
 </script>
 
 <header class="task-header">

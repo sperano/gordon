@@ -27,7 +27,7 @@ const SIDE_FIELDS = `${SUMMARY}
     messageModes
     agents
     coreChoices { name cores default }
-    labelChoices { cores memory }
+    labelChoices { cores memory coresConflict memoryConflict }
     memoryChoices { name memory default }
     moveProjects
     description
@@ -225,10 +225,12 @@ export interface CoreChoice {
 	default: boolean;
 }
 
-/** The cores and memory choices a task's labels select, by name; null for none. */
+/** The cores and memory choices a task's labels select, by name; null for none, and whether they select different ones (its runs are refused). */
 export interface LabelChoices {
 	cores: string | null;
 	memory: string | null;
+	coresConflict: boolean;
+	memoryConflict: boolean;
 }
 
 /** A memory limit choice a task may name: its name and the limit, a Kubernetes quantity (8Gi). */
