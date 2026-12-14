@@ -257,7 +257,8 @@ func TestLoadWebReadsTheResourceChoices(t *testing.T) {
 	env := map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
 		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{}`),
 		"GORDON_DISPATCH_CONFIG_FILE": file(t, "dispatch.json", `{"version":"d-1","namespace":"kelos-agents",
-			"core_labels":{"cores:8":8},"memory_labels":{"memory:16":"16Gi"}}`)}
+			"core_labels":{"cores:8":8},"memory_labels":{"memory:16":"16Gi"},
+			"default_cores":"cores:8","default_memory":"memory:16"}`)}
 	c, err := LoadWeb(envOf(env))
 	if err != nil {
 		t.Fatalf("LoadWeb: %v", err)
@@ -266,9 +267,12 @@ func TestLoadWebReadsTheResourceChoices(t *testing.T) {
 		!reflect.DeepEqual(c.MemoryChoices, map[string]string{"memory:16": "16Gi"}) {
 		t.Fatalf("LoadWeb() choices %v %v, want cores:8 and memory:16", c.CoreChoices, c.MemoryChoices)
 	}
+	if c.DefaultCoreChoice != "cores:8" || c.DefaultMemoryChoice != "memory:16" {
+		t.Fatalf("LoadWeb() defaults %q %q, want cores:8 and memory:16", c.DefaultCoreChoice, c.DefaultMemoryChoice)
+	}
 	delete(env, "GORDON_DISPATCH_CONFIG_FILE")
 	none, err := LoadWeb(envOf(env))
-	if err != nil || none.CoreChoices != nil || none.MemoryChoices != nil {
+	if err != nil || none.CoreChoices != nil || none.MemoryChoices != nil || none.DefaultCoreChoice != "" || none.DefaultMemoryChoice != "" {
 		t.Fatalf("LoadWeb() without the file: choices %v %v, %v; want none", none.CoreChoices, none.MemoryChoices, err)
 	}
 }

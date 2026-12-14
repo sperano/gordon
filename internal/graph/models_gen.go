@@ -280,6 +280,8 @@ type CoreChoice struct {
 	Name string `json:"name"`
 	// The whole CPU cores its runs request.
 	Cores int `json:"cores"`
+	// Whether it is the default (default_cores): the one a task's runs take without a choice of their own.
+	Default bool `json:"default"`
 }
 
 // A stored createTask: the task appears in the project once the worker created it.
@@ -322,6 +324,18 @@ type Inbox struct {
 	ReadyToMergePullRequests []TaskPullRequests `json:"readyToMergePullRequests"`
 }
 
+// The cores and memory limit choices a task's labels select (core_labels and memory_labels keys among its labels).
+type LabelChoices struct {
+	// The name of the cores choice its labels select; null when they select none, or select different cores (its runs are then refused).
+	Cores *string `json:"cores,omitempty"`
+	// The name of the memory limit choice its labels select, the first by name among aliases of one limit; null when they select none, or different limits (its runs are then refused).
+	Memory *string `json:"memory,omitempty"`
+	// Whether its labels select different cores, which refuses its runs while it has no cores choice of its own.
+	CoresConflict bool `json:"coresConflict"`
+	// Whether its labels select different memory limits, which refuses its runs while it has no memory choice of its own.
+	MemoryConflict bool `json:"memoryConflict"`
+}
+
 type LimitWindow struct {
 	// The agent image's limit-type (five_hour, weekly); empty when it reported none.
 	Type string `json:"type"`
@@ -339,6 +353,8 @@ type MemoryChoice struct {
 	Name string `json:"name"`
 	// The memory limit of its runs, a Kubernetes quantity (8Gi).
 	Memory string `json:"memory"`
+	// Whether it is the default (default_memory): the one a task's runs take without a choice of their own.
+	Default bool `json:"default"`
 }
 
 // A token just minted: secret is shown this once.
@@ -410,9 +426,9 @@ type NewTaskFields struct {
 	// ASK, DO or PLAN: the other modes run only on a task their owner created in Vikunja.
 	Mode   *TaskMode `json:"mode,omitempty"`
 	Effort *string   `json:"effort,omitempty"`
-	// The name of a configured cores choice; null leaves the task's labels to select.
+	// The name of a configured cores choice; null leaves the task's labels, else the default choice, to select.
 	Cores *string `json:"cores,omitempty"`
-	// The name of a configured memory limit choice; null leaves the task's labels to select.
+	// The name of a configured memory limit choice; null leaves the task's labels, else the default choice, to select.
 	Memory      *string `json:"memory,omitempty"`
 	Local       *bool   `json:"local,omitempty"`
 	ManualSteps *bool   `json:"manualSteps,omitempty"`

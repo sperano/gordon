@@ -222,8 +222,9 @@ type ComplexityRoot struct {
 	}
 
 	CoreChoice struct {
-		Cores func(childComplexity int) int
-		Name  func(childComplexity int) int
+		Cores   func(childComplexity int) int
+		Default func(childComplexity int) int
+		Name    func(childComplexity int) int
 	}
 
 	CreateTaskReceipt struct {
@@ -253,6 +254,13 @@ type ComplexityRoot struct {
 		WaitingOnYou             func(childComplexity int) int
 	}
 
+	LabelChoices struct {
+		Cores          func(childComplexity int) int
+		CoresConflict  func(childComplexity int) int
+		Memory         func(childComplexity int) int
+		MemoryConflict func(childComplexity int) int
+	}
+
 	LimitWindow struct {
 		Active     func(childComplexity int) int
 		ResetKnown func(childComplexity int) int
@@ -262,8 +270,9 @@ type ComplexityRoot struct {
 	}
 
 	MemoryChoice struct {
-		Memory func(childComplexity int) int
-		Name   func(childComplexity int) int
+		Default func(childComplexity int) int
+		Memory  func(childComplexity int) int
+		Name    func(childComplexity int) int
 	}
 
 	MintedApiToken struct {
@@ -605,6 +614,7 @@ type ComplexityRoot struct {
 		Effort                func(childComplexity int) int
 		FixSuggestions        func(childComplexity int) int
 		ID                    func(childComplexity int) int
+		LabelChoices          func(childComplexity int) int
 		Local                 func(childComplexity int) int
 		ManualSteps           func(childComplexity int) int
 		Memory                func(childComplexity int) int
@@ -799,6 +809,8 @@ type TaskResolver interface {
 	AgentSubtasks(ctx context.Context, obj *Task) (*AgentSubtasks, error)
 	ProposalState(ctx context.Context, obj *Task) (*ProposalState, error)
 	OwnProposal(ctx context.Context, obj *Task) (*OwnProposal, error)
+
+	LabelChoices(ctx context.Context, obj *Task) (*LabelChoices, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -1525,6 +1537,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.CoreChoice.Cores(childComplexity), true
+	case "CoreChoice.default":
+		if e.ComplexityRoot.CoreChoice.Default == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CoreChoice.Default(childComplexity), true
 	case "CoreChoice.name":
 		if e.ComplexityRoot.CoreChoice.Name == nil {
 			break
@@ -1626,6 +1644,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Inbox.WaitingOnYou(childComplexity), true
 
+	case "LabelChoices.cores":
+		if e.ComplexityRoot.LabelChoices.Cores == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LabelChoices.Cores(childComplexity), true
+	case "LabelChoices.coresConflict":
+		if e.ComplexityRoot.LabelChoices.CoresConflict == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LabelChoices.CoresConflict(childComplexity), true
+	case "LabelChoices.memory":
+		if e.ComplexityRoot.LabelChoices.Memory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LabelChoices.Memory(childComplexity), true
+	case "LabelChoices.memoryConflict":
+		if e.ComplexityRoot.LabelChoices.MemoryConflict == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LabelChoices.MemoryConflict(childComplexity), true
+
 	case "LimitWindow.active":
 		if e.ComplexityRoot.LimitWindow.Active == nil {
 			break
@@ -1657,6 +1700,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.LimitWindow.Type(childComplexity), true
 
+	case "MemoryChoice.default":
+		if e.ComplexityRoot.MemoryChoice.Default == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MemoryChoice.Default(childComplexity), true
 	case "MemoryChoice.memory":
 		if e.ComplexityRoot.MemoryChoice.Memory == nil {
 			break
@@ -3382,6 +3431,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.ID(childComplexity), true
+	case "Task.labelChoices":
+		if e.ComplexityRoot.Task.LabelChoices == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.LabelChoices(childComplexity), true
 	case "Task.local":
 		if e.ComplexityRoot.Task.Local == nil {
 			break
@@ -4380,6 +4435,8 @@ func (ec *executionContext) childFields_CoreChoice(ctx context.Context, field gr
 		return ec.fieldContext_CoreChoice_name(ctx, field)
 	case "cores":
 		return ec.fieldContext_CoreChoice_cores(ctx, field)
+	case "default":
+		return ec.fieldContext_CoreChoice_default(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type CoreChoice", field.Name)
 }
@@ -4438,6 +4495,20 @@ func (ec *executionContext) childFields_Inbox(ctx context.Context, field graphql
 	return nil, fmt.Errorf("no field named %q was found under type Inbox", field.Name)
 }
 
+func (ec *executionContext) childFields_LabelChoices(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "cores":
+		return ec.fieldContext_LabelChoices_cores(ctx, field)
+	case "memory":
+		return ec.fieldContext_LabelChoices_memory(ctx, field)
+	case "coresConflict":
+		return ec.fieldContext_LabelChoices_coresConflict(ctx, field)
+	case "memoryConflict":
+		return ec.fieldContext_LabelChoices_memoryConflict(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type LabelChoices", field.Name)
+}
+
 func (ec *executionContext) childFields_LimitWindow(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "type":
@@ -4460,6 +4531,8 @@ func (ec *executionContext) childFields_MemoryChoice(ctx context.Context, field 
 		return ec.fieldContext_MemoryChoice_name(ctx, field)
 	case "memory":
 		return ec.fieldContext_MemoryChoice_memory(ctx, field)
+	case "default":
+		return ec.fieldContext_MemoryChoice_default(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type MemoryChoice", field.Name)
 }
@@ -5066,6 +5139,8 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_coreChoices(ctx, field)
 	case "memoryChoices":
 		return ec.fieldContext_Task_memoryChoices(ctx, field)
+	case "labelChoices":
+		return ec.fieldContext_Task_labelChoices(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Task", field.Name)
 }
@@ -9359,6 +9434,29 @@ func (ec *executionContext) fieldContext_CoreChoice_cores(_ context.Context, fie
 	return graphql.NewScalarFieldContext("CoreChoice", field, false, false, "Int")
 }
 
+func (ec *executionContext) _CoreChoice_default(ctx context.Context, field graphql.CollectedField, obj *CoreChoice) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CoreChoice_default(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Default, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CoreChoice_default(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CoreChoice", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _CreateTaskReceipt_project(ctx context.Context, field graphql.CollectedField, obj *CreateTaskReceipt) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -9740,6 +9838,98 @@ func (ec *executionContext) fieldContext_Inbox_readyToMergePullRequests(_ contex
 	return fc, nil
 }
 
+func (ec *executionContext) _LabelChoices_cores(ctx context.Context, field graphql.CollectedField, obj *LabelChoices) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LabelChoices_cores(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Cores, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_LabelChoices_cores(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LabelChoices", field, false, false, "String")
+}
+
+func (ec *executionContext) _LabelChoices_memory(ctx context.Context, field graphql.CollectedField, obj *LabelChoices) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LabelChoices_memory(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Memory, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_LabelChoices_memory(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LabelChoices", field, false, false, "String")
+}
+
+func (ec *executionContext) _LabelChoices_coresConflict(ctx context.Context, field graphql.CollectedField, obj *LabelChoices) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LabelChoices_coresConflict(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CoresConflict, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LabelChoices_coresConflict(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LabelChoices", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _LabelChoices_memoryConflict(ctx context.Context, field graphql.CollectedField, obj *LabelChoices) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LabelChoices_memoryConflict(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MemoryConflict, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LabelChoices_memoryConflict(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LabelChoices", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _LimitWindow_type(ctx context.Context, field graphql.CollectedField, obj *LimitWindow) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -9899,6 +10089,29 @@ func (ec *executionContext) _MemoryChoice_memory(ctx context.Context, field grap
 }
 func (ec *executionContext) fieldContext_MemoryChoice_memory(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("MemoryChoice", field, false, false, "String")
+}
+
+func (ec *executionContext) _MemoryChoice_default(ctx context.Context, field graphql.CollectedField, obj *MemoryChoice) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MemoryChoice_default(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Default, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MemoryChoice_default(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MemoryChoice", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _MintedApiToken_token(ctx context.Context, field graphql.CollectedField, obj *MintedAPIToken) (ret graphql.Marshaler) {
@@ -17565,6 +17778,38 @@ func (ec *executionContext) fieldContext_Task_memoryChoices(_ context.Context, f
 	return fc, nil
 }
 
+func (ec *executionContext) _Task_labelChoices(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_labelChoices(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Task().LabelChoices(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *LabelChoices) graphql.Marshaler {
+			return ec.marshalNLabelChoices2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐLabelChoices(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_labelChoices(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Task",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_LabelChoices(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _TaskCost_status(ctx context.Context, field graphql.CollectedField, obj *TaskCost) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -21600,6 +21845,11 @@ func (ec *executionContext) _CoreChoice(ctx context.Context, sel ast.SelectionSe
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "default":
+			out.Values[i] = ec._CoreChoice_default(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -21805,6 +22055,54 @@ func (ec *executionContext) _Inbox(ctx context.Context, sel ast.SelectionSet, ob
 	return out
 }
 
+var labelChoicesImplementors = []string{"LabelChoices"}
+
+func (ec *executionContext) _LabelChoices(ctx context.Context, sel ast.SelectionSet, obj *LabelChoices) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, labelChoicesImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("LabelChoices")
+		case "cores":
+			out.Values[i] = ec._LabelChoices_cores(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "memory":
+			out.Values[i] = ec._LabelChoices_memory(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "coresConflict":
+			out.Values[i] = ec._LabelChoices_coresConflict(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "memoryConflict":
+			out.Values[i] = ec._LabelChoices_memoryConflict(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var limitWindowImplementors = []string{"LimitWindow"}
 
 func (ec *executionContext) _LimitWindow(ctx context.Context, sel ast.SelectionSet, obj *LimitWindow) graphql.Marshaler {
@@ -21876,6 +22174,11 @@ func (ec *executionContext) _MemoryChoice(ctx context.Context, sel ast.Selection
 			}
 		case "memory":
 			out.Values[i] = ec._MemoryChoice_memory(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "default":
+			out.Values[i] = ec._MemoryChoice_default(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -24238,6 +24541,12 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "labelChoices":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Task_labelChoices(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -25622,6 +25931,14 @@ func (ec *executionContext) marshalNInt642int64(ctx context.Context, sel ast.Sel
 		graphql.AddInvalidNullFromMarshaler(ctx, "Int64!")
 	}
 	return res
+}
+
+func (ec *executionContext) marshalNLabelChoices2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐLabelChoices(ctx context.Context, sel ast.SelectionSet, v *LabelChoices) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "LabelChoices!")
+		return graphql.Null
+	}
+	return ec._LabelChoices(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNLimitWindow2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐLimitWindow(ctx context.Context, sel ast.SelectionSet, v LimitWindow) graphql.Marshaler {

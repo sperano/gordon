@@ -131,6 +131,14 @@ type Config struct {
 	// map do nothing; two labels selecting different quantities refuse
 	// the Task.
 	MemoryLabels map[string]string `json:"memory_labels,omitempty"`
+	// DefaultCores and DefaultMemory name the core_labels and
+	// memory_labels choices a task's runs take when neither its row nor
+	// its labels choose one ("" for none: the composed pod's own): the
+	// value the web app shows and preselects instead of an unnamed
+	// default. A run with no task (a pull request linked to none) keeps
+	// the composed pod's.
+	DefaultCores  string `json:"default_cores,omitempty"`
+	DefaultMemory string `json:"default_memory,omitempty"`
 	// ArchLabels maps trusted Vikunja label names to a
 	// kubernetes.io/arch value: every run of a task so labelled is pinned
 	// to nodes of that architecture and uses its runner's arch_images

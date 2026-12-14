@@ -207,7 +207,8 @@ labels, ntfy and auto-merge.
   not; a run's CPU request and memory limit come from its task row's cores
   and memory choices (`route.State.TaskResources`, or the linked task's
   `route.PRTask.Resources` for a run on a pull request), else from the
-  task's `core_labels` and `memory_labels` labels, and a row naming a choice
+  task's `core_labels` and `memory_labels` labels, else from
+  `default_cores` and `default_memory` for a run of a task, and a row naming a choice
   the file no longer lists refuses the Task; a `gordonOmitIfEmpty` env entry
   (top-level or in an init container) is dropped when its value renders
   empty and it has no `valueFrom`; a Task referencing a Secret its profile
@@ -607,6 +608,12 @@ labels, ntfy and auto-merge.
   run stream; `Task.builds`, the builds of the relay's latest snapshot of
   its pull requests' merge commits (by `sha`, or a `push-`/`reconcile-`
   build of one in `mergedIds`), and `PullRequest.mergeSha`.
+- `internal/builders`: The BuildKit builder probes, fonderie's in the
+  worker: an mTLS `ListWorkers` call (TLS 1.2, the publish pool's client
+  certificate) per configured platform each round, nothing else, classified
+  `healthy`, `unreachable` or `refused`; each round replaces the
+  platforms' rows of `builder_probes` (`since` kept while a state holds)
+  and logs every change of state ("Builder probes" in DEPLOYMENT.md).
 - `internal/buildcatalog`: The image catalogue Hollingsworth renders
   (`helm/kelos` `catalog.json`), the scheduling fields only (repository,
   environment, branches, platforms, `onPush`), validated at load with the
@@ -831,6 +838,9 @@ labels, ntfy and auto-merge.
   kept in `localStorage`, `gordon.pods.showImagePuller`).
   The cluster triage watcher's pods likewise, unless "Show the cluster
   triage watcher" is ticked (`gordon.pods.showTriageWatcher`).
+  A click on a pod column's header sorts the pods by it, a second click
+  the other way, by name until the owner picks (`src/lib/podsort.ts`, the
+  choice kept in `localStorage`, `gordon.pods.sort`).
   `/builds` the
   builds page (`src/lib/BuildsPage.svelte`, linked from the navigation once
   `builds` answers something other than `OFF`, hidden before that and on a

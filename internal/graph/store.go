@@ -17,6 +17,8 @@ type Store interface {
 	// SearchTasks are the tasks a search finds (store.Store.SearchTasks).
 	SearchTasks(ctx context.Context, q store.TaskSearch) ([]store.TaskView, error)
 	RelatedViews(ctx context.Context, id int64) ([]store.RelatedView, error)
+	// TaskLabelTitles are a task's label titles, by Gordon id.
+	TaskLabelTitles(ctx context.Context, id int64) ([]string, error)
 	BlockedByAmong(ctx context.Context, ids []int64) ([]store.BlockedByEdge, error)
 	FirstParents(ctx context.Context, ids []int64) ([]store.ParentView, error)
 	LastMessages(ctx context.Context, ids []int64) ([]store.TaskMessage, error)

@@ -57,11 +57,13 @@ describe('NewTaskForm', () => {
 		expect(field<HTMLSelectElement>('Mode').value).toBe('ASK');
 		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do', 'plan']);
 		expect([...field<HTMLSelectElement>('Cores').options].map((o) => o.textContent)).toEqual([
-			'Labels decide', 'cores:1 (1 core)', 'cores:2 (2 cores)', 'cores:8 (8 cores)'
+			'Default (2 cores)', 'cores:1 (1 core)', 'cores:2 (2 cores)', 'cores:8 (8 cores)'
 		]);
 		expect([...field<HTMLSelectElement>('Memory').options].map((o) => o.textContent)).toEqual([
-			'Labels decide', 'memory:4 (4Gi)', 'memory:16 (16Gi)'
+			'Default (16Gi)', 'memory:4 (4Gi)', 'memory:16 (16Gi)'
 		]);
+		expect(field<HTMLSelectElement>('Cores').value).toBe('');
+		expect(field<HTMLSelectElement>('Memory').value).toBe('');
 		expect(efforts()).toEqual(['Default (high)', 'low', 'medium', 'high', 'xhigh']);
 		expect(document.querySelector('input[type="file"]')).toBeNull();
 		expect(screen.getByText('Markdown, saved as written: no token is read here.')).toBeTruthy();
@@ -85,6 +87,9 @@ describe('NewTaskForm', () => {
 		expect(field<HTMLSelectElement>('Agent').options[0].textContent).toBe('Default (claude-opus)');
 		expect(field<HTMLSelectElement>('Cores').value).toBe('');
 		expect(field<HTMLSelectElement>('Memory').value).toBe('');
+		// wiki configures no default: no choice reads plain Default.
+		expect(field<HTMLSelectElement>('Cores').options[0].textContent).toBe('Default');
+		expect(field<HTMLSelectElement>('Memory').options[0].textContent).toBe('Default');
 	});
 
 	it('saves for later with typed fields, then starts a new task under a new key', async () => {

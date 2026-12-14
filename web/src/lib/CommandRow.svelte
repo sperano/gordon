@@ -139,6 +139,7 @@
 						cores={resources.cores}
 						memory={resources.memory}
 						current={resources.current}
+						labels={resources.labels}
 						live={resources.live}
 						disabled={busy.has(RESOURCES_SLOT)}
 						onchoose={(choice) => onresources?.(choice)}

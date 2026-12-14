@@ -22,13 +22,17 @@ export const OPTIONS: NewTaskProject[] = [
 		modes: ['ASK', 'DO', 'PLAN'],
 		defaultAutoMerge: true,
 		agents: AGENTS,
-		cores: [{ name: 'cores:1', cores: 1 }, { name: 'cores:2', cores: 2 }, { name: 'cores:8', cores: 8 }],
-		memory: [{ name: 'memory:4', memory: '4Gi' }, { name: 'memory:16', memory: '16Gi' }]
+		cores: [
+			{ name: 'cores:1', cores: 1, default: false },
+			{ name: 'cores:2', cores: 2, default: true },
+			{ name: 'cores:8', cores: 8, default: false }
+		],
+		memory: [{ name: 'memory:4', memory: '4Gi', default: false }, { name: 'memory:16', memory: '16Gi', default: true }]
 	},
 	{
 		project: 'wiki', defaultAgent: 'claude-opus', defaultMode: 'DO', defaultEffort: null,
 		modes: ['DO', 'PLAN'], defaultAutoMerge: true, agents: AGENTS,
-		cores: [{ name: 'cores:2', cores: 2 }], memory: [{ name: 'memory:4', memory: '4Gi' }]
+		cores: [{ name: 'cores:2', cores: 2, default: false }], memory: [{ name: 'memory:4', memory: '4Gi', default: false }]
 	}
 ];
 

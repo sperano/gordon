@@ -12,7 +12,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon import-vikunja` | a one-off Job (or the owner's shell), before Vikunja is switched off; see "Vikunja import" | schema owner (it writes the import's tables, which no runtime role writes) | owner URL, the worker's Vikunja read token | none |
 | `gordon mcp-token <identity>` | the owner's shell (or `kubectl exec` into the worker), once per key, to fill the identity's Secret or a workstation agent's MCP configuration; see "Cluster triage identity" and "Workstation agents" | none (no database) | the MCP signing key | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: see "Database rights" below | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews, image build Tasks) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
+| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the MCP signing key, the BuildKit client certificate when the probes are on (`GORDON_BUILDKIT_CERT_DIR`, see "Builder probes") | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews, image build Tasks) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
 | `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): see "Database rights" below | its database URL, when the API is on; fonderie's API token, when the builds are on (`GORDON_FONDERIE_TOKEN_FILE`, see "Builds"); with `GORDON_ACCOUNT_USAGE_DIR`, the subscription accounts' tokens (read only, to ask their providers for their usage) | none (`automountServiceAccountToken: false`), unless `GORDON_PODS_NAMESPACE` is set: then its ServiceAccount token, with `list` on `pods` and `pods.metrics.k8s.io` in that namespace alone (see "Pods") |
 
 ### Database rights
@@ -80,6 +80,9 @@ so that two changes granting different tables edit different lines.
     a build's queue state, Task and outcome, never its `id`, `image`,
     `environment`, `kind`, `requested_by`, `source` or `created_at`;
     nothing deleted)
+  - `builder_probes` (the BuildKit builders' latest probes: "Builder
+    probes"; `UPDATE` of every column but `platform`, and `DELETE` of the
+    platforms no longer probed)
   - `worker_leases` (the image build scheduler's lease: `UPDATE` of
     `owner`, `token` and `lease_until`, never its `name`; nothing deleted)
   - `alert_firings` (each Alertmanager firing once: "Alert triage";
@@ -147,6 +150,8 @@ so that two changes granting different tables edit different lines.
   - `schema_migrations` and `schema_migrations_v2`
   - `tasks`
   - `task_relations`
+  - `task_labels` (the cores and memory choices a task's labels select:
+    `Task.labelChoices`)
   - `task_pull_requests`
   - `pull_request_merges` (a task's merge commits, matched to fonderie's
     builds: `Task.builds`)
@@ -162,6 +167,8 @@ so that two changes granting different tables edit different lines.
   - `run_events`
   - `image_builds` (the image build queue, for the Builds page once it
     reads Gordon's builds)
+  - `builder_probes` (the builders' latest probes, for the Builds page
+    once it reads Gordon's)
   - `task_attachments` and `task_attachment_chunks`
   - `github_rate_limits` (the GitHub App's rate limits the worker read:
     `githubRateLimits`)
@@ -371,6 +378,9 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_IMAGE_BUILD_MAX_RUNNING` | `3` | how many image builds run at once across every image and environment (at least 1); the others stay queued |
 | `GORDON_IMAGE_BUILD_RECONCILE_INTERVAL` | `15m` | pace of the reconcile ticker's branch head reads (positive): one GitHub read per `onPush` branch of each coalescing image ("Image builds on push") |
 | `GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE` | empty (none) | the build Task template (`helm/kelos`' fonderie `task.json`): a Go text/template of a `kelos.dev/v1alpha2` Task, read, checked and checked against admission once at start (an unreadable, invalid or unadmitted one refuses the worker). Unset, no build Task is created ("Image build queue") |
+| `GORDON_BUILDKIT_SERVERS` | empty (off) | the BuildKit builders to probe: a JSON object of platform (`linux/amd64`, `linux/arm64`) to `tcp://host:port`, set together with `GORDON_BUILDKIT_CERT_DIR` (one without the other, an unknown platform or another address refuses the worker). Unset, no probe runs and the worker clears `builder_probes` at start ("Builder probes") |
+| `GORDON_BUILDKIT_CERT_DIR` | empty (off) | the directory holding the publish pool's client certificate, `ca.crt`, `tls.crt` and `tls.key` (each a non-empty regular file, checked at start; read again at every probe, so a rotated Secret applies without a restart) |
+| `GORDON_BUILDER_PROBE_INTERVAL` | `1m` | pace of the builder probe rounds (positive) |
 
 Removed settings: `GORDON_SHADOW`, `GORDON_SHADOW_WINDOW`,
 `GORDON_OWNERSHIP_FILE`, `GORDON_GITHUB_TOKEN_FILE` (whose files are never
@@ -423,6 +433,7 @@ hold Gordon's Tasks equal to the golden Tasks in
 | `comments`, `comments_max_bytes` | removed: accepted and ignored, since Vikunja comments are no longer read; `Context.comments` is always `""` |
 | `transcript_max_bytes` | cap on `.transcript`, a Vikunja run's quote of its task's transcript (default 128 KiB): see "Prompt transcript" |
 | `core_labels` | exact, unpadded Vikunja label names mapped to positive whole-core CPU requests, read on a Vikunja run's task and, for a run on a pull request (follow-up, review, conflict), on its linked task (a pull request's own labels select nothing; one linked to no task selects none); its keys are also the cores choices a task row may name (`tasks.cores`, see "Cores and memory choices"), which win over the labels: a row naming a key the file no longer has rejects the Task (`task-spec-unknown-core-choice`) instead of falling back on the labels; after the family, Workspace, profile and variant pod pieces are composed, a selection replaces only the resulting `resources.requests.cpu`; unconfigured labels are inert, aliases for one value may coexist, and labels selecting different values reject the Task |
+| `default_cores`, `default_memory` | the name of a `core_labels` / `memory_labels` choice a task's runs take when neither its row nor its labels choose one (a run on a pull request linked to no task keeps its composed pod's); unset (the default), such a run keeps its composed pod's; a name the map does not list fails the configuration load. The web app shows it, by its value, as the task's default |
 | `memory_labels` | exact, unpadded Vikunja label names mapped to a Kubernetes memory quantity of at least one whole byte (`{"ram:16": "16Gi"}`), read on the same task as `core_labels` (a pull request's own labels select nothing); its keys are also the memory choices a task row may name (`tasks.memory`), which win over the labels: a row naming a key the file no longer has rejects the Task (`task-spec-unknown-memory-choice`); after the composed pod and any `core_labels` selection, a selection sets the resulting `resources.limits.memory` and lowers a composed `resources.requests.memory` above it to the same quantity (Kubernetes refuses a request above its limit); every other resource stays as composed; unconfigured labels are inert, aliases for one quantity (`16Gi`, `16384Mi`) may coexist, and labels selecting different quantities reject the Task (`memory-label-conflict`); an empty or padded label, or a value that is no quantity of whole bytes (`500m`, `1.5`), fails the configuration load |
 | `arch_labels` | exact, unpadded Vikunja label names mapped to a `kubernetes.io/arch` value (`{"amd64": "amd64"}`), read on the same task as `core_labels` (a pull request's own labels select nothing); every run of a labelled task, of every family, gets the requirement `kubernetes.io/arch In [<arch>]` appended to each required node-affinity term of its composed pod (one term holding only it when there is none; the rest of the affinity is untouched) and, when its runner declares one in the routing configuration's `runners.<name>.arch_images` (`{"amd64": "<image>"}`: architecture to image), that image in place of the runner's `image`; unconfigured labels are inert, aliases for one architecture may coexist, and labels selecting different architectures reject the Task (`arch-label-conflict`); an empty or padded label, architecture or `arch_images` architecture, or an empty `arch_images` image, fails the configuration load |
 | `common_secrets` | Secrets every profile may reference (the admission policy's `commonSecrets`: runner credentials, the variants' Vikunja and Authentik identities, Gordon's own, the run-link token) |
@@ -514,7 +525,14 @@ failed read retries the delivery.
 
 Nothing fills a NULL column any more (the task sync that filled it from
 the task's labels is deleted): a NULL choice leaves the run to the task's
-`core_labels` and `memory_labels` labels, as before. A choice the row
+`core_labels` and `memory_labels` labels, as before, and with no label
+to the file's `default_cores` and `default_memory` choice, when set (a
+pull request linked to no task keeps its composed pod's). The web app
+shows no choice by the choice its labels select ("cores:8 (labels)",
+`Task.labelChoices`), "labels conflict" when they select different
+values (dispatch refuses the run), else by
+the default's value ("default (2 cores)"), and plain
+"default" while the file sets none. A choice the row
 has is never overwritten or cleared but by the owner. The web API answers a task's choices
 (`Task.cores`, `Task.memory`) and lists the file's choices in
 `newTaskOptions`, `Task.coreChoices` and `Task.memoryChoices`, when the
@@ -525,7 +543,9 @@ The owner changes them with the `set-resources` command (the web app's
 <memory>` comment; see "Task commands"): the worker checks each name
 against its own dispatch file and writes the row through the outbox. A
 change applies from the task's next run. Setting a choice back to none
-lets the task's labels decide again.
+lets the task's labels decide again, else the default choice. The task
+header's chip names only the default, since the web app reads no labels;
+its tooltip says labels choose first.
 
 ### Run names, branches and the task's branch
 
@@ -627,9 +647,8 @@ still holding `image_builds` loads, the block ignored (above).
 ## Image build queue
 
 fonderie's build queue is moving into the worker (`internal/buildqueue`,
-`internal/buildcatalog`, `internal/buildtask`, `internal/buildrun`); until
-the builder probes follow, fonderie still builds. With
-`GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
+`internal/buildcatalog`, `internal/buildtask`, `internal/buildrun`);
+fonderie still builds. With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
 `GORDON_IMAGE_BUILD_TICK_INTERVAL` the worker observes the build Tasks
 (with a Task template), then ticks the scheduler:
 
@@ -720,6 +739,30 @@ reason `start failed: image build Tasks are not wired: no task template`
 (or `no Kelos API` in place of `no task template` with a template and no
 Kelos API; claimed again once its retry delay passed). The intake ("Image
 builds on push") queues builds already.
+
+## Builder probes
+
+With `GORDON_BUILDKIT_SERVERS` and `GORDON_BUILDKIT_CERT_DIR` set, the
+worker probes each builder at start and then every
+`GORDON_BUILDER_PROBE_INTERVAL` (`internal/builders`, fonderie's builders
+strip), as the runner's `docker buildx inspect --bootstrap` does: an mTLS
+connection in TLS 1.2 only, verifying the server against `ca.crt` under
+the address's host name and presenting `tls.crt`, and one `ListWorkers`
+call, nothing else. A probe is `healthy` when it answers, `refused` on a
+TLS or certificate error (or gRPC `Unauthenticated`/`PermissionDenied`,
+or the worker's own certificate files failing to load),
+and `unreachable` otherwise, past its 10 s timeout included. The probes
+never gate a build.
+
+A round's results replace each platform's row of `builder_probes`
+(state, workers, the error, `checked_at`, and `since`, kept while the
+state holds), in one transaction under the advisory lock
+`gordon/builder-probes`, which also deletes the platforms no longer
+configured; a probe older than its row (a slower replica's round) is
+dropped, and a round cut short by shutdown records nothing. Each worker
+replica probes. A change of state is logged (`warn` unless healthy), never
+the certificate. The web mode, another pod, will read the table once it
+serves Gordon's builds; nothing reads it yet.
 
 ## Push-trigger rules
 
@@ -2938,7 +2981,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `set-flag` (agents only) | the flag's label (`local`, or `manual steps after merge` for `manual_steps`) added or removed in `task_labels` | the row's flag, written with the label |
 | `set-fix-suggestions` | the task row's fix-suggestions flag set to `fix_suggestions` (`true` or `false`) in Gordon's store: a `set-fix-suggestions` action on `vikunja/task/<id>`, value `on` or `off`, its key ending in the command's (each command its own write; the last one decided wins). A task without a row has no flag: the action is done without a write | the task's pull requests count review bots' suggestions, or stop, from their next review or readiness pass |
 | `set-agent` | `agent` (a configured agent variant) made the task's one agent: a `set-agent` action on `vikunja/task/<id>`, value the agent, its key ending in the command's, that writes the task row's `agent` on the task lock's transaction (no Vikunja write); an action a set-agent of the task queued after it supersedes (one not dead-lettered or cancelled) changes nothing, whichever takes the lock first. Rejected with `unknown-agent`; refused with `task-done`, `no-agent-label`, `run-active` while an implementation or discuss run of the task is live (it keeps the agent it started with). A command naming the task's current agent still queues the action, which then writes nothing unless an earlier set-agent still queued changes the agent first, so the last command wins. The row's effort is left as it is | the task's next start, follow-up, conflict run and wake take the agent (its model) |
-| `set-resources` | the task row's `cores` and `memory` choices set to `resources` (`{"cores","memory"}`, each the name of a `core_labels` / `memory_labels` choice of the worker's dispatch configuration, `""` for none: NULL, the task's labels decide): a `set-resources` action on `vikunja/task/<id>`, detail the choices (JSON), its key ending in the command's, that writes the row on the task lock's transaction (a task without a row has nothing written); an action a set-resources of the task queued after it supersedes (one not dead-lettered or cancelled) changes nothing, whichever takes the lock first, so the owner's last command is the row's whole choice. Rejected with `unknown-cores-choice` or `unknown-memory-choice` (a worker without Kelos lists no choice); refused with `task-done` and `task-archived`. A live run keeps the resources it started with: the change applies from the task's next run. A NULL choice leaves the task's labels to decide (see the dispatch's row choices) | its next runs request the choices' cores and memory limit |
+| `set-resources` | the task row's `cores` and `memory` choices set to `resources` (`{"cores","memory"}`, each the name of a `core_labels` / `memory_labels` choice of the worker's dispatch configuration, `""` for none: NULL, the task's labels, else `default_cores` / `default_memory`, decide): a `set-resources` action on `vikunja/task/<id>`, detail the choices (JSON), its key ending in the command's, that writes the row on the task lock's transaction (a task without a row has nothing written); an action a set-resources of the task queued after it supersedes (one not dead-lettered or cancelled) changes nothing, whichever takes the lock first, so the owner's last command is the row's whole choice. Rejected with `unknown-cores-choice` or `unknown-memory-choice` (a worker without Kelos lists no choice); refused with `task-done` and `task-archived`. A live run keeps the resources it started with: the change applies from the task's next run. A NULL choice leaves the task's labels, else the default choices, to decide (see the dispatch's row choices) | its next runs request the choices' cores and memory limit |
 | `move` (owner, and agents through `move_task`) | the task moved to `project` (a configured project's name): a `move-task` action on `vikunja/task/<id>`, value the project's Vikunja id, detail its name, its key ending in the command's, that writes the task row's `project` on the task lock's transaction (no Vikunja write); an action a move of the task queued after it supersedes changes nothing. Rejected with `unknown-project`; refused with `run-active` while an implementation or discuss run of the task is live, `pr-open` while it is in `review` or `ready_to_merge` or its latest linked agent pull request (read fresh) is open, and `task-archived`; a move to the task's own project is the duplicate `same-project`. Its runs, branch and transcript keep their names (they are keyed by the task's ids, not its project) | the task's next runs take the new project's Workspace, repository and settings |
 | `delete` (owner only) | a task filed by mistake: its live implementation and discuss runs cancelled, its latest linked agent pull request (read fresh), when open, closed unmerged (a `close-pull-request` action, after the cancel), an open task closed as `close` closes it (the `Won't Do` label, then done; keys ending in the command's), the row `wont_do` (a closed row keeps its status), and `tasks.deleted_at` set in the decision's transaction: the board, the list and the inbox (`Tasks`) leave the task out, its page, transcript and runs stay. A task deleted already is the duplicate `task-deleted`; refused with `task-archived` | — |
 

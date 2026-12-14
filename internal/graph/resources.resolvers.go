@@ -16,3 +16,8 @@ func (r *mutationResolver) SetResources(ctx context.Context, id ID, key string, 
 	return r.command(ctx, id, key, event.Command{Name: event.CommandSetResources,
 		Resources: &event.CommandResources{Cores: cores, Memory: memory}})
 }
+
+// LabelChoices is the resolver for the labelChoices field.
+func (r *taskResolver) LabelChoices(ctx context.Context, obj *Task) (*LabelChoices, error) {
+	return r.labelChoices(ctx, int64(obj.ID))
+}
