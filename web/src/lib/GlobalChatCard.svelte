@@ -5,9 +5,18 @@
 	// starts without the old one's conversation, the thread stays.
 	import { onMount } from 'svelte';
 	import { failure } from './newtask';
-	import { templateLabel, type GlobalChatApi, type GlobalChatSession } from './globalchat';
+	import { SWITCH_POLL_MS, templateLabel, type GlobalChat, type GlobalChatApi, type GlobalChatSession } from './globalchat';
+	import { pollSwitch, SessionReads, SWITCH_POLL_LIMIT_MS } from './switchpoll';
 
-	let { api }: { api: GlobalChatApi } = $props();
+	interface Props {
+		api: GlobalChatApi;
+		/** How often it reads the Session again while it is switching. */
+		pollMs?: number;
+		/** How long it reads a switch again at most. */
+		pollLimitMs?: number;
+	}
+
+	let { api, pollMs = SWITCH_POLL_MS, pollLimitMs = SWITCH_POLL_LIMIT_MS }: Props = $props();
 
 	const uid = $props.id();
 	/** Undefined before the read; null when the Session is deployed with Kelos. */
@@ -16,33 +25,42 @@
 	let saving = $state(false);
 	let error = $state<string | undefined>();
 
-	function show(s: GlobalChatSession | null) {
-		session = s;
-		picked = s?.chosen.name ?? '';
+	/** Applies an answer; the owner's pick stays unless it was the choice the answer replaces. */
+	function show(chat: GlobalChat) {
+		const before = session?.chosen.name ?? '';
+		session = chat.session;
+		if (picked === before) {
+			picked = chat.session?.chosen.name ?? '';
+		}
+		error = undefined;
 	}
 
-	async function read() {
-		error = undefined;
-		try {
-			show((await api.load()).session);
-		} catch (e) {
-			error = `Could not read the global chat: ${failure(e)}`;
-		}
-	}
+	/** The reads of the Session: the first one, a switch's answer and the switch poll's. */
+	const reads = new SessionReads(show, (e) => {
+		error = `Could not read the global chat: ${failure(e)}`;
+	});
 
 	async function save() {
 		saving = true;
 		error = undefined;
-		try {
-			show((await api.setTemplate(picked)).session);
-		} catch (e) {
-			error = `Could not switch the global chat: ${failure(e)}`;
-		} finally {
-			saving = false;
-		}
+		await reads.run(
+			() => api.setTemplate(picked),
+			(e) => {
+				error = `Could not switch the global chat: ${failure(e)}`;
+			}
+		);
+		saving = false;
 	}
 
-	onMount(() => void read());
+	onMount(() => void reads.run(() => api.load()));
+
+	// A switch ends without telling Settings: read the Session again until it does.
+	$effect(() => {
+		if (!session?.switching) {
+			return;
+		}
+		return pollSwitch(reads, () => api.load(), pollMs, pollLimitMs);
+	});
 </script>
 
 <section class="surface global-chat" aria-labelledby={`${uid}-title`}>

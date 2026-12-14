@@ -8,15 +8,17 @@ async function settle() {
 	await act(() => new Promise((r) => setTimeout(r, 0)));
 }
 
+const POLL_MS = 1_000;
+
 function setup(api: Partial<GlobalChatApi> = {}) {
 	const full: GlobalChatApi = {
 		load: vi.fn(async () => globalChat()),
-		setTemplate: vi.fn(
-			async (): Promise<GlobalChat> => globalChat({ session: session({ chosen: CODEX, switching: true }) })
+		setTemplate: vi.fn(async (): Promise<GlobalChat> =>
+			globalChat({ session: session({ chosen: CODEX, switching: true }) })
 		),
 		...api
 	};
-	render(GlobalChatCard, { api: full });
+	render(GlobalChatCard, { api: full, pollMs: POLL_MS });
 	return full;
 }
 
@@ -33,7 +35,9 @@ describe('GlobalChatCard', () => {
 		]);
 		expect(select().value).toBe('claude');
 		expect(switchButton().disabled).toBe(true);
-		expect(screen.getByText('Switching restarts the global Session and drops its conversation; the thread stays.')).toBeTruthy();
+		expect(
+			screen.getByText('Switching restarts the global Session and drops its conversation; the thread stays.')
+		).toBeTruthy();
 		expect(screen.queryByRole('status')).toBeNull();
 	});
 
@@ -53,7 +57,9 @@ describe('GlobalChatCard', () => {
 	});
 
 	it('says why a switch failed and keeps the pick', async () => {
-		setup({ setTemplate: vi.fn(async () => Promise.reject(new Error('no such global chat template: "codex"'))) });
+		setup({
+			setTemplate: vi.fn(async () => Promise.reject(new Error('no such global chat template: "codex"')))
+		});
 		await settle();
 		await fireEvent.change(select(), { target: { value: 'codex' } });
 		await fireEvent.click(switchButton());
@@ -73,9 +79,54 @@ describe('GlobalChatCard', () => {
 	});
 
 	it('says why the chat could not be read', async () => {
-		setup({ load: vi.fn(async () => Promise.reject(new Error('database unavailable'))) });
+		setup({
+			load: vi.fn(async () => Promise.reject(new Error('database unavailable')))
+		});
 		await settle();
 		expect(screen.getByRole('alert').textContent).toBe('Could not read the global chat: database unavailable');
 		expect(screen.queryByText('Reading the global chat…')).toBeNull();
+	});
+
+	it('keeps the select and Switch disabled until the switch answers', async () => {
+		let answer!: (c: GlobalChat) => void;
+		setup({
+			setTemplate: vi.fn(() => new Promise<GlobalChat>((r) => (answer = r)))
+		});
+		await settle();
+		await fireEvent.change(select(), { target: { value: 'codex' } });
+		await fireEvent.click(switchButton());
+		await settle();
+		expect(select().disabled).toBe(true);
+		expect(switchButton().disabled).toBe(true);
+		answer(globalChat({ session: session({ chosen: CODEX, running: CODEX }) }));
+		await settle();
+		expect(select().disabled).toBe(false);
+	});
+
+	it('reads the Session again until the switch is over, then clears its status', async () => {
+		vi.useFakeTimers();
+		try {
+			const done = globalChat({
+				session: session({ chosen: CODEX, running: CODEX })
+			});
+			const api = setup({
+				load: vi.fn().mockResolvedValueOnce(globalChat()).mockResolvedValue(done)
+			});
+			await act(() => vi.advanceTimersByTimeAsync(0));
+			await fireEvent.change(select(), { target: { value: 'codex' } });
+			await fireEvent.click(switchButton());
+			await act(() => vi.advanceTimersByTimeAsync(0));
+			expect(screen.getByRole('status').textContent).toBe(
+				'Switching to gpt-sol · gpt-5.5-codex: asks wait until it is ready.'
+			);
+			await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+			expect(api.load).toHaveBeenCalledTimes(2);
+			expect(screen.queryByRole('status')).toBeNull();
+			expect(select().value).toBe('codex');
+			await act(() => vi.advanceTimersByTimeAsync(3 * POLL_MS));
+			expect(api.load).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

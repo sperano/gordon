@@ -105,7 +105,7 @@
 	</p>
 	<p>
 		<strong>Chat</strong> (<kbd>c</kbd>) is the global chat: one thread, no project's, whose ask reads every
-		project's tasks and changes nothing. Its header names the model the global Session runs; Settings chooses it.
+		project's tasks and changes nothing. When Settings chooses the global Session's model, the chat's header names it.
 	</p>
 
 	<h2 id="quick-add">{SECTIONS[3].title}</h2>

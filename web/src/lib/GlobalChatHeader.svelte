@@ -6,33 +6,38 @@
 	import { onMount } from 'svelte';
 	import { failure } from './newtask';
 	import { modelLine, SWITCH_POLL_MS, type GlobalChatApi, type GlobalChatSession } from './globalchat';
+	import { pollSwitch, SessionReads, SWITCH_POLL_LIMIT_MS } from './switchpoll';
 
 	interface Props {
 		/** Reads the Session; without it the header names the chat alone. */
 		api?: GlobalChatApi;
 		/** How often it reads the Session again while it is switching. */
 		pollMs?: number;
+		/** How long it reads a switch again at most. */
+		pollLimitMs?: number;
 	}
 
-	let { api, pollMs = SWITCH_POLL_MS }: Props = $props();
+	let { api, pollMs = SWITCH_POLL_MS, pollLimitMs = SWITCH_POLL_LIMIT_MS }: Props = $props();
 
 	/** Undefined before the first read; null when the Session is deployed with Kelos. */
 	let session = $state<GlobalChatSession | null | undefined>();
 	let error = $state<string | undefined>();
 	const line = $derived(session ? modelLine(session) : undefined);
 
-	async function read(chat: GlobalChatApi) {
-		try {
-			session = (await chat.load()).session;
+	const reads = new SessionReads(
+		(chat) => {
+			session = chat.session;
 			error = undefined;
-		} catch (e) {
+		},
+		(e) => {
 			error = failure(e);
 		}
-	}
+	);
 
 	onMount(() => {
-		if (api) {
-			void read(api);
+		const chat = api;
+		if (chat) {
+			void reads.run(() => chat.load());
 		}
 	});
 
@@ -42,8 +47,7 @@
 		if (!chat || !session?.switching) {
 			return;
 		}
-		const timer = setInterval(() => void read(chat), pollMs);
-		return () => clearInterval(timer);
+		return pollSwitch(reads, () => chat.load(), pollMs, pollLimitMs);
 	});
 </script>
 

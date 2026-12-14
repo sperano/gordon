@@ -3615,10 +3615,11 @@ The web app shows the global chat at `/chat` (key `c`): the task page of
 the global chat task, its thread, reply box (ask alone), retract and
 retry, hold notices, attachments and branching a message into a new task
 kept, every other control left out, and its header naming the running
-template's variant and model (`globalChat.session.running`), or the
-chosen one's while it is switching. The taskless chat it used before
-(`/v2/chat`, the `chat` command under `command/global/<key>`) is gone: a
-`chat` row left in the inbox is refused as malformed. A `chat-session`
+template's variant and model (`globalChat.session.running`) and, while
+it is switching, also "switching to" the chosen one's model. The
+taskless chat it used before (`/v2/chat`, the `chat` command under
+`command/global/<key>`) is gone: a `chat` row left in the inbox is
+refused as malformed. A `chat-session`
 action such a command queued before (no task in its detail) is still
 executed: the executor records its owner message (key
 `global-chat/<key>/owner`, author `policy.vikunja_owner`) once the

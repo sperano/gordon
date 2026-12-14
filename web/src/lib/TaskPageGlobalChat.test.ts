@@ -103,7 +103,7 @@ describe('TaskPage of the global chat', () => {
 		expect(screen.getByRole('region', { name: 'Attachments' })).toBeTruthy();
 	});
 
-	it('keeps the thread and an ask-only reply box with no relation picker', async () => {
+	it('keeps the thread and a reply box sending the modes Gordon offers (ask alone), with no relation picker', async () => {
 		const { commands } = setup();
 		await settle();
 		expect(screen.getByText('Cover the backoff cap')).toBeTruthy();
