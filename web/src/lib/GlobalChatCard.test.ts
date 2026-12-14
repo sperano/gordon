@@ -9,6 +9,10 @@ async function settle() {
 }
 
 const POLL_MS = 1_000;
+const LIMIT_MS = 3_000;
+const SWITCHING = globalChat({
+	session: session({ chosen: CODEX, switching: true })
+});
 
 function setup(api: Partial<GlobalChatApi> = {}) {
 	const full: GlobalChatApi = {
@@ -18,7 +22,7 @@ function setup(api: Partial<GlobalChatApi> = {}) {
 		),
 		...api
 	};
-	render(GlobalChatCard, { api: full, pollMs: POLL_MS });
+	render(GlobalChatCard, { api: full, pollMs: POLL_MS, pollLimitMs: LIMIT_MS });
 	return full;
 }
 
@@ -125,6 +129,74 @@ describe('GlobalChatCard', () => {
 			expect(select().value).toBe('codex');
 			await act(() => vi.advanceTimersByTimeAsync(3 * POLL_MS));
 			expect(api.load).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('gives up reading a switch that never ends once the limit passed, though every answer is new', async () => {
+		vi.useFakeTimers();
+		try {
+			const api = setup({
+				load: vi.fn(async () => globalChat({ session: session({ chosen: CODEX, switching: true }) }))
+			});
+			await act(() => vi.advanceTimersByTimeAsync(0));
+			await act(() => vi.advanceTimersByTimeAsync(LIMIT_MS));
+			expect(api.load).toHaveBeenCalledTimes(4);
+			await act(() => vi.advanceTimersByTimeAsync(5 * POLL_MS));
+			expect(api.load).toHaveBeenCalledTimes(4);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("keeps a switch's failure while the poll answers", async () => {
+		vi.useFakeTimers();
+		try {
+			setup({
+				load: vi.fn(async () => SWITCHING),
+				setTemplate: vi.fn(async () => Promise.reject(new Error('a switch is under way')))
+			});
+			await act(() => vi.advanceTimersByTimeAsync(0));
+			await fireEvent.change(select(), { target: { value: 'claude' } });
+			await fireEvent.click(switchButton());
+			await act(() => vi.advanceTimersByTimeAsync(2 * POLL_MS));
+			expect(screen.getByRole('alert').textContent).toBe('Could not switch the global chat: a switch is under way');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('keeps an unsaved pick when a poll answers', async () => {
+		vi.useFakeTimers();
+		try {
+			const pending = globalChat({ session: session({ switching: true }) });
+			const load = vi.fn().mockResolvedValueOnce(pending).mockResolvedValue(globalChat());
+			setup({ load });
+			await act(() => vi.advanceTimersByTimeAsync(0));
+			await fireEvent.change(select(), { target: { value: 'codex' } });
+			await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+			expect(load).toHaveBeenCalledTimes(2);
+			expect(select().value).toBe('codex');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('follows a choice made elsewhere when nothing was picked', async () => {
+		vi.useFakeTimers();
+		try {
+			const pending = globalChat({ session: session({ switching: true }) });
+			const moved = globalChat({
+				session: session({ chosen: CODEX, running: CODEX })
+			});
+			const load = vi.fn().mockResolvedValueOnce(pending).mockResolvedValue(moved);
+			setup({ load });
+			await act(() => vi.advanceTimersByTimeAsync(0));
+			expect(select().value).toBe('claude');
+			await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+			expect(load).toHaveBeenCalledTimes(2);
+			expect(select().value).toBe('codex');
 		} finally {
 			vi.useRealTimers();
 		}

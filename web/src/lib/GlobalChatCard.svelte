@@ -23,7 +23,12 @@
 	let session = $state<GlobalChatSession | null | undefined>();
 	let picked = $state('');
 	let saving = $state(false);
-	let error = $state<string | undefined>();
+	/** Why the last read failed; the next answer clears it. */
+	let readError = $state<string | undefined>();
+	/** Why the last switch failed; only the next switch clears it, not a poll's answer. */
+	let switchError = $state<string | undefined>();
+	/** Only a change of this restarts the switch poll, so an answer does not reset its limit. */
+	const switching = $derived(session?.switching === true);
 
 	/** Applies an answer; the owner's pick stays unless it was the choice the answer replaces. */
 	function show(chat: GlobalChat) {
@@ -32,21 +37,21 @@
 		if (picked === before) {
 			picked = chat.session?.chosen.name ?? '';
 		}
-		error = undefined;
+		readError = undefined;
 	}
 
 	/** The reads of the Session: the first one, a switch's answer and the switch poll's. */
 	const reads = new SessionReads(show, (e) => {
-		error = `Could not read the global chat: ${failure(e)}`;
+		readError = `Could not read the global chat: ${failure(e)}`;
 	});
 
 	async function save() {
 		saving = true;
-		error = undefined;
+		switchError = undefined;
 		await reads.run(
 			() => api.setTemplate(picked),
 			(e) => {
-				error = `Could not switch the global chat: ${failure(e)}`;
+				switchError = `Could not switch the global chat: ${failure(e)}`;
 			}
 		);
 		saving = false;
@@ -56,7 +61,7 @@
 
 	// A switch ends without telling Settings: read the Session again until it does.
 	$effect(() => {
-		if (!session?.switching) {
+		if (!switching) {
 			return;
 		}
 		return pollSwitch(reads, () => api.load(), pollMs, pollLimitMs);
@@ -86,11 +91,14 @@
 		{/if}
 	{:else if session === null}
 		<p class="muted">The global Session is deployed with Kelos: its model is not chosen here.</p>
-	{:else if !error}
+	{:else if !readError}
 		<p class="muted">Reading the global chat…</p>
 	{/if}
-	{#if error}
-		<p class="error" role="alert">{error}</p>
+	{#if switchError}
+		<p class="error" role="alert">{switchError}</p>
+	{/if}
+	{#if readError}
+		<p class="error" role="alert">{readError}</p>
 	{/if}
 </section>
 

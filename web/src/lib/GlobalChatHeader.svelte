@@ -23,6 +23,8 @@
 	let session = $state<GlobalChatSession | null | undefined>();
 	let error = $state<string | undefined>();
 	const line = $derived(session ? modelLine(session) : undefined);
+	/** Only a change of this restarts the switch poll, so an answer does not reset its limit. */
+	const switching = $derived(session?.switching === true);
 
 	const reads = new SessionReads(
 		(chat) => {
@@ -44,7 +46,7 @@
 	// A switch ends without any event on the task: read the Session again until it does.
 	$effect(() => {
 		const chat = api;
-		if (!chat || !session?.switching) {
+		if (!chat || !switching) {
 			return;
 		}
 		return pollSwitch(reads, () => chat.load(), pollMs, pollLimitMs);

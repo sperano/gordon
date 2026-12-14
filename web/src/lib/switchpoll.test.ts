@@ -97,13 +97,16 @@ describe('pollSwitch', () => {
 		stop();
 	});
 
-	it('reads nothing while the tab is hidden', async () => {
-		vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+	it('reads nothing while the tab is hidden, and reads again once it is visible', async () => {
+		const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
 		const { reads } = recorder();
 		const read = vi.fn(async () => SWITCHING);
 		const stop = pollSwitch(reads, read, POLL_MS, LIMIT_MS);
 		await vi.advanceTimersByTimeAsync(2 * POLL_MS);
 		expect(read).not.toHaveBeenCalled();
+		visibility.mockReturnValue('visible');
+		await vi.advanceTimersByTimeAsync(POLL_MS);
+		expect(read).toHaveBeenCalledTimes(1);
 		stop();
 	});
 
