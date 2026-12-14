@@ -1,0 +1,91 @@
+<script lang="ts">
+	// The global chat's header, in place of a task's: its name and the
+	// model its Session runs, beside its variant, and the model it is
+	// switching to while Gordon replaces the Session (read again until the
+	// switch is over). Settings chooses the model.
+	import { onMount } from 'svelte';
+	import { failure } from './newtask';
+	import { modelLine, SWITCH_POLL_MS, type GlobalChatApi, type GlobalChatSession } from './globalchat';
+
+	interface Props {
+		/** Reads the Session; without it the header names the chat alone. */
+		api?: GlobalChatApi;
+		/** How often it reads the Session again while it is switching. */
+		pollMs?: number;
+	}
+
+	let { api, pollMs = SWITCH_POLL_MS }: Props = $props();
+
+	/** Undefined before the first read; null when the Session is deployed with Kelos. */
+	let session = $state<GlobalChatSession | null | undefined>();
+	let error = $state<string | undefined>();
+	const line = $derived(session ? modelLine(session) : undefined);
+
+	async function read(chat: GlobalChatApi) {
+		try {
+			session = (await chat.load()).session;
+			error = undefined;
+		} catch (e) {
+			error = failure(e);
+		}
+	}
+
+	onMount(() => {
+		if (api) {
+			void read(api);
+		}
+	});
+
+	// A switch ends without any event on the task: read the Session again until it does.
+	$effect(() => {
+		const chat = api;
+		if (!chat || !session?.switching) {
+			return;
+		}
+		const timer = setInterval(() => void read(chat), pollMs);
+		return () => clearInterval(timer);
+	});
+</script>
+
+<header class="chat-header">
+	<h2>Global chat</h2>
+	{#if line}
+		<p class="model">
+			{#if line.running}
+				<span class="chip info" title="The variant the global Session runs">{line.running.variant}</span>
+				<code title="Its model">{line.running.model}</code>
+			{/if}
+			{#if line.switchingTo}
+				<span class="chip warning" role="status">switching to <code>{line.switchingTo.model}</code></span>
+			{/if}
+		</p>
+	{/if}
+	{#if error}
+		<p class="error" role="alert">Could not read the global Session: {error}</p>
+	{/if}
+</header>
+
+<style>
+	.chat-header {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	h2,
+	p {
+		margin: 0;
+	}
+	.model {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+		font-size: var(--font-size-sm);
+	}
+	.error {
+		padding: var(--space-2) var(--space-4);
+		border-radius: var(--radius-sm);
+		color: var(--color-danger);
+		background: var(--color-danger-bg);
+	}
+</style>

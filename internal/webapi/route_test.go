@@ -24,7 +24,7 @@ func TestRouteNamesEachRequest(t *testing.T) {
 		{http.MethodPost, "/api/tasks/7/events", "", RouteTaskEvents, false},
 		{http.MethodGet, "/api/attachments/3", "", RouteAttachment, false},
 		{http.MethodPost, PathUploads, "", RouteUpload, false},
-		{http.MethodGet, PathChat, "", RouteChat, false},
+		{http.MethodGet, "/v2/chat", "", RouteApp, false},
 		{http.MethodGet, "/api/nothing", "", RouteAPIOther, false},
 		{http.MethodGet, "/api/tasks/7/events/more", "", RouteAPIOther, false},
 		{http.MethodGet, "/api//graphql", "", RouteAPIOther, false},

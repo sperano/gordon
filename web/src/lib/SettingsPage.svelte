@@ -2,11 +2,13 @@
 	import { onMount } from 'svelte';
 	import ApiTokensCard from './ApiTokensCard.svelte';
 	import AskLaneCard from './AskLaneCard.svelte';
+	import GlobalChatCard from './GlobalChatCard.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 	import SidebarPrefsCard from './SidebarPrefsCard.svelte';
 	import { failure } from './newtask';
 	import { NEW_PROJECT_HREF, settingsHref, type SettingsApi, type SettingsPage } from './settings';
 	import type { TokensApi } from './apitokens';
+	import type { GlobalChatApi } from './globalchat';
 
 	interface Props {
 		/** The page's project; null for the first configured one. */
@@ -23,10 +25,21 @@
 		hideArchived?: boolean;
 		/** Reports a change of that choice to the shell, which keeps it. */
 		onhidearchived?: (hide: boolean) => void;
+		/** The global chat section's, which is no project's; without it the section is left out. */
+		globalChat?: GlobalChatApi;
 	}
 
-	let { project, api, tokens, now, oncolor, onproject, hideArchived = false, onhidearchived = () => {} }: Props =
-		$props();
+	let {
+		project,
+		api,
+		tokens,
+		now,
+		oncolor,
+		onproject,
+		hideArchived = false,
+		onhidearchived = () => {},
+		globalChat
+	}: Props = $props();
 
 	const uid = $props.id();
 	let page = $state<SettingsPage | null | undefined>();
@@ -108,6 +121,9 @@
 		<p class="muted">No project is configured: there are no settings to show.</p>
 	{:else if !error}
 		<p class="muted">Reading the settings…</p>
+	{/if}
+	{#if globalChat}
+		<GlobalChatCard api={globalChat} />
 	{/if}
 	<SidebarPrefsCard {hideArchived} {onhidearchived} />
 	<ApiTokensCard api={tokens} {now} />

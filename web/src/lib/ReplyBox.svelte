@@ -49,10 +49,22 @@
 		doHint?: string;
 		/** What a plan does on this task (planHint). */
 		planHint?: string;
+		/** Why no message can be sent when modes is empty; by default, the project is not routed. */
+		offNote?: string;
 	}
 
-	let { project, modes, pending, onsend, onretry, ondiscard, relate, doHint = DO_HINTS.work, planHint = PLAN_HINTS.open }: Props =
-		$props();
+	let {
+		project,
+		modes,
+		pending,
+		onsend,
+		onretry,
+		ondiscard,
+		relate,
+		doHint = DO_HINTS.work,
+		planHint = PLAN_HINTS.open,
+		offNote
+	}: Props = $props();
 
 	const MODE_HINTS = $derived<Record<MessageMode, string>>({
 		ASK: 'Ask: the ask lane answers in seconds and changes nothing.',
@@ -176,7 +188,8 @@
 	{/if}
 	{#if modes.length === 0}
 		<p class="off" role="note">
-			No message can be sent: project {project} is not in Gordon's routing configuration, so no agent would read it.
+			{offNote ??
+				`No message can be sent: project ${project} is not in Gordon's routing configuration, so no agent would read it.`}
 		</p>
 	{:else}
 		<form

@@ -19,10 +19,10 @@ const MaxBuildIDLength = 30
 // starting and ending with a letter or digit.
 var buildID = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
 
-// globalCommand reports a command on no task or project: a chat, a
+// globalCommand reports a command on no task or project: a
 // cancel-build.
 func (c Command) globalCommand() bool {
-	return c.Name == CommandChat || c.Name == CommandCancelBuild
+	return c.Name == CommandCancelBuild
 }
 
 // validCancelBuild checks a cancel-build: its key and build id, and none

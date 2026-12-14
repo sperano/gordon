@@ -104,8 +104,8 @@
 		starting it with <code>/gordon</code> always makes it a request.
 	</p>
 	<p>
-		<strong>Chat</strong> (<kbd>c</kbd>) is one conversation with no task behind it: it reads every project's tasks
-		and changes nothing.
+		<strong>Chat</strong> (<kbd>c</kbd>) is the global chat: one thread, no project's, whose ask reads every
+		project's tasks and changes nothing. Its header names the model the global Session runs; Settings chooses it.
 	</p>
 
 	<h2 id="quick-add">{SECTIONS[3].title}</h2>

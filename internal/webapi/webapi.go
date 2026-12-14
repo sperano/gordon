@@ -17,7 +17,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/intake"
 	"github.com/sperano/gordon/internal/profile"
@@ -29,7 +28,6 @@ const (
 	Prefix         = "/api/"
 	PathGraphQL    = Prefix + "graphql"
 	PathTaskEvents = Prefix + "tasks/{id}/events"
-	PathChat       = "/v2/chat"
 )
 
 // OwnerHeader names the caller: the forward auth (Authentik) sets it, and
@@ -59,19 +57,12 @@ type Store interface {
 	BuildsByTask(ctx context.Context, names []string) (map[string]store.ImageBuild, error)
 }
 
-// Chat reads the taskless global conversation and stores a web command.
-type Chat interface {
-	GlobalChatEntries(ctx context.Context, after int64, limit int) ([]store.GlobalChatEntry, error)
-	AcceptWebCommand(ctx context.Context, c event.Command, tokenID int64) (key string, dup bool, err error)
-}
-
 // Config is the API's: the store it reads and the owner, the only user
 // it answers ("" answers nobody), and the trusted routing configuration,
 // whose projects a task may be created in and whose agents, efforts and
 // ask lanes a new task's fields are checked against.
 type Config struct {
 	Store Store
-	Chat  Chat
 	// Attachments serves the imported attachments' content; nil answers
 	// every one not found.
 	Attachments Attachments
@@ -171,7 +162,6 @@ func (a *API) routes() http.Handler {
 	mux.HandleFunc(PathTaskEvents, a.taskEvents)
 	mux.HandleFunc(PathAttachment, a.attachment)
 	mux.HandleFunc(PathUploads, a.upload)
-	mux.HandleFunc(PathChat, a.chat)
 	mux.HandleFunc(Prefix, func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, ErrNotFound)
 	})

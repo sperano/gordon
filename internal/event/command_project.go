@@ -101,8 +101,7 @@ func (n CommandNewTask) BranchParent() int64 {
 // router still checks it names a configured project.
 var projectName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
-// Kind is the inbox kind of c: CommandGlobal for a chat or a
-// cancel-build, CommandProject for a create-task, CommandTask for every
+// Kind is the inbox kind of c: CommandGlobal for a cancel-build, CommandProject for a create-task, CommandTask for every
 // other command.
 func (c Command) Kind() Kind {
 	if c.globalCommand() {

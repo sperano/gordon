@@ -120,69 +120,6 @@ func TestGlobalChatTaskMigration(t *testing.T) {
 	}
 }
 
-// TestGlobalChatEntriesReadTheTranscript: the /v2/chat read gives the
-// global chat task's owner messages and replies (not its notices, nor
-// another task's entries), the latest window in display order, then
-// forward from an entry id, through the web role.
-func TestGlobalChatEntriesReadTheTranscript(t *testing.T) {
-	owner, dbURL := storetest.Open(t)
-	webRole := role(t, dbURL)
-	if err := owner.Grant(ctx, store.Roles{Worker: role(t, dbURL), Web: webRole}); err != nil {
-		t.Fatal(err)
-	}
-	web, err := store.Open(ctx, storetest.WithUser(t, dbURL, webRole, rolePassword))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer web.Close()
-	empty, err := web.GlobalChatEntries(ctx, -1, 2)
-	if err != nil || empty == nil || len(empty) != 0 {
-		t.Fatalf("empty GlobalChatEntries = %+v, %v; want non-nil empty slice", empty, err)
-	}
-	_, key, err := owner.GlobalChatTask(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range []store.TranscriptEntry{
-		{TaskID: key, Kind: store.KindOwnerMessage, Author: "eric", Body: "one", Key: "one"},
-		{TaskID: key, Kind: store.KindAgentReply, Author: "claude-opus", Body: "two", Key: "two"},
-		{TaskID: key, Kind: store.KindNotice, Author: "gordon", Body: "held", Key: "held"},
-		{TaskID: 77, Kind: store.KindOwnerMessage, Author: "eric", Body: "elsewhere", Key: "elsewhere"},
-		{TaskID: key, Kind: store.KindOwnerMessage, Author: "eric", Body: "three", Key: "three"},
-	} {
-		e.Source = store.SourceGordon
-		if err := owner.RecordKeyedEntry(ctx, e); err != nil {
-			t.Fatal(err)
-		}
-	}
-	latest, err := web.GlobalChatEntries(ctx, -1, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []store.GlobalChatEntry{{Role: store.GlobalChatAssistant, Author: "claude-opus", Body: "two", Key: "two"},
-		{Role: store.GlobalChatOwner, Author: "eric", Body: "three", Key: "three"}}
-	if got := chatMessages(latest); !reflect.DeepEqual(got, want) {
-		t.Fatalf("latest %+v, want %+v in display order", got, want)
-	}
-	after, err := web.GlobalChatEntries(ctx, latest[0].ID, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := chatMessages(after); !reflect.DeepEqual(got, want[1:]) {
-		t.Fatalf("after %+v, want %+v", got, want[1:])
-	}
-}
-
-// chatMessages are entries without their ids and times.
-func chatMessages(entries []store.GlobalChatEntry) []store.GlobalChatEntry {
-	out := make([]store.GlobalChatEntry, len(entries))
-	for i, e := range entries {
-		e.ID, e.At = 0, time.Time{}
-		out[i] = e
-	}
-	return out
-}
-
 // TestGlobalChatTaskLeftOutOfLists: the board and the inbox, the search
 // (by word and by its id) and the project lists never show the global
 // chat task, nor take a mark on its project.

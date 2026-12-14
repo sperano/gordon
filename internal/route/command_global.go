@@ -9,7 +9,8 @@ import (
 	"github.com/sperano/gordon/internal/run"
 )
 
-// ReasonGlobalChatOff refuses a chat command without a configured global Session.
+// ReasonGlobalChatOff refuses an ask on the global chat task without a
+// configured global Session.
 const ReasonGlobalChatOff = "global-chat-off"
 
 // ReasonGlobalTask refuses every command on the global chat task but an
@@ -18,22 +19,20 @@ const ReasonGlobalTask = "global-task"
 
 // ChatSpec is a global Session action's fixed message and runtime contract.
 type ChatSpec struct {
-	// Task is the global chat task's task key when the ask was sent on
-	// it (its owner message is the command's transcript entry); 0 for a
-	// chat command on no task, whose owner message the executor records.
+	// Task is the global chat task's task key (its owner message is the
+	// command's transcript entry); 0 only in a chat-session action the
+	// retired taskless chat command queued, whose owner message the
+	// executor records.
 	Task               int64  `json:"task,omitempty"`
 	Text               string `json:"text"`
 	Variant            string `json:"variant"`
 	TurnTimeoutSeconds int    `json:"turn_timeout_seconds"`
 }
 
-// globalCommand routes a command on no task: a cancel-build, or a chat
-// to the global Session.
+// globalCommand routes a command on no task: a cancel-build, the only
+// one.
 func (r Router) globalCommand(ev event.Event, st State) Decision {
-	if ev.Command.Name == event.CommandCancelBuild {
-		return r.cancelBuild(ev, st)
-	}
-	return r.chat(ev, 0, ev.Command.Key)
+	return r.cancelBuild(ev, st)
 }
 
 // globalTaskCommand routes a command on the global chat task t: an ask
@@ -48,8 +47,8 @@ func (r Router) globalTaskCommand(ev event.Event, t event.Task) Decision {
 }
 
 // chat posts the command's text to the global Session: a chat-session
-// action valued value, for the global chat task keyed task (0 for none),
-// refused without a global Session.
+// action valued value, for the global chat task keyed task, refused
+// without a global Session.
 func (r Router) chat(ev event.Event, task int64, value string) Decision {
 	fd := r.family(run.TaskCommand, "")
 	s := r.Config.GlobalSession

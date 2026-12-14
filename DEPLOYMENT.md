@@ -32,8 +32,7 @@ so that two changes granting different tables edit different lines.
   `flag_manual_steps`, `flag_fix_suggestions`, `origin`) on `tasks` (the
   `/v2/` transcript, status and commands)
 - `SELECT` on `transcript_entries` (the `/v2/` transcript)
-- `SELECT` on `global_chat_entries` (until a later migration drops it; the
-  `/v2/` chat reads the global chat task's transcript)
+- `SELECT` on `global_chat_entries` (until a later migration drops it)
 - a `/v2/` command is an `inbox` row of source `command`
 
 `gordon worker`, as worker:
@@ -1764,7 +1763,7 @@ behaviour.
   the oldest ask still tried, neither answered nor dead-lettered; see "Ask lane"),
   `gordon_ask_stall_notices_total` (asks whose task got a no-reply notice),
   `gordon_web_request_duration_seconds{route,method,status}` (`web` only: both its listeners' requests, event streams
-  excluded; `route` is `app` (the app's files and pages), `graphql`, `attachment`, `upload`, `chat` or `api_other`
+  excluded; `route` is `app` (the app's files and pages), `graphql`, `attachment`, `upload` or `api_other`
   (an unknown `/api/` path); `method` `GET`, `HEAD`, `POST` or `other`; `status` `2xx`, `3xx`, `4xx` or `5xx`),
   `gordon_web_streams_total{route,status}` and `gordon_web_streams_open{route}` (`web` only: the event
   streams, `task_events` and `graphql_stream` (a GraphQL operation POSTed for server-sent events), ended and open;
@@ -3599,36 +3598,38 @@ the task out; the web reads it through `globalChat { id }` and the
 `task` query, where `kind` is `GLOBAL_CHAT` and `messageModes` is `ASK`
 alone (none without `global_session`).
 
-Without `global_session` a chat or an ask on the task is refused as
-`global-chat-off`. Until the web app switches to the task's thread,
-`POST /v2/chat` takes `Idempotency-Key` and `{"text":"..."}` and stores a
-`command/global/<key>` inbox row. The worker queues one durable
-`chat-session` action (no task in its detail) against
-`kelos-session/kelos-agents/<name>`, serializes it with every other turn
-of that Session, and recovers an ambiguous write from the Session runtime
-journal. Neither carries a per-ask MCP token; the Session's deployed AgentConfig
-supplies its global read-only identity, which reads any task by id.
+Without `global_session` an ask on the task is refused as
+`global-chat-off`. The worker queues one durable `chat-session` action
+against `kelos-session/kelos-agents/<name>`, serializes it with every
+other turn of that Session, and recovers an ambiguous write from the
+Session runtime journal. Neither carries a per-ask MCP token; the
+Session's deployed AgentConfig supplies its global read-only identity,
+which reads any task by id.
 Each message the Session receives starts `Message from the owner in
 Gordon's global chat, the thread of Gordon task <id>: read its earlier
 turns with the gordon MCP tool read_transcript (task_id <id>).`, a blank
 line, then the text as typed (so neither the runtime nor Claude Code
 takes a leading `/` or `!` as a command).
 
-For a `command/global` chat, the executor records the owner message (key
-`global-chat/<key>/owner`, author `policy.vikunja_owner`) once the Session
-accepts it and the reply when the turn ends (`global-chat/<key>/assistant`),
-both in the global chat task's transcript. The migration copied
-`global_chat_entries` there in order under the same keys, so an action
-queued before it finds its reply recorded; until a later migration drops
-the table, a trigger copies each entry an older pod still writes to it,
-and another mirrors each of these owner messages and replies back into
-it, so an older pod's ask recovery and `/v2/chat` see them.
-`GET /v2/chat` returns the latest 200 of the task's owner messages and
-replies (entry ids are the transcript's) in ascending display order;
-`after=<id>&limit=<1..200>` pages forward. Both routes are on the receiver's
-owner-only `/v2/` listener and the web app's forward-authenticated origin.
-The web route prefixes the caller's idempotency key with `web-`, as its
-other commands do.
+The web app shows the global chat at `/chat` (key `c`): the task page of
+the global chat task, its thread, reply box (ask alone), retract and
+retry, hold notices, attachments and branching a message into a new task
+kept, every other control left out, and its header naming the running
+template's variant and model (`globalChat.session.running`), or the
+chosen one's while it is switching. The taskless chat it used before
+(`/v2/chat`, the `chat` command under `command/global/<key>`) is gone: a
+`chat` row left in the inbox is refused as malformed. A `chat-session`
+action such a command queued before (no task in its detail) is still
+executed: the executor records its owner message (key
+`global-chat/<key>/owner`, author `policy.vikunja_owner`) once the
+Session accepts it and the reply when the turn ends
+(`global-chat/<key>/assistant`), both in the global chat task's
+transcript. The migration copied `global_chat_entries` there in order
+under the same keys, so an action queued before it finds its reply
+recorded; until a later migration drops the table, a trigger copies each
+entry an older pod still writes to it, and another mirrors each of these
+owner messages and replies back into it, so an older pod's ask recovery
+sees them.
 
 Without `templates` (above), the Session itself is deployed by
 Hollingsworth with its read-only clones, wiki and MCP identity. To remain

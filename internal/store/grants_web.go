@@ -131,7 +131,7 @@ var webReadCondition = "source = '" + string(event.SourceCommand) + "' AND heade
 // agent command header, without a chain, under a key starting with
 // event.WebKeyPrefix, and either a task command of event.WebCommands
 // (kind event.CommandTask), a create-task (kind event.CommandProject),
-// or a chat or cancel-build command (kind event.CommandGlobal):
+// or a cancel-build command (kind event.CommandGlobal):
 // never an agent's command.
 var webInsertCondition = "source = '" + string(event.SourceCommand) + "' AND headers ? '" + event.WebCommandHeader +
 	"' AND NOT headers ? '" + SyntheticHeader + "' AND NOT headers ? '" + event.AgentCommandHeader +
@@ -144,7 +144,7 @@ var webInsertCondition = "source = '" + string(event.SourceCommand) + "' AND hea
 	sqlList(webGlobalCommands) + ")))"
 
 // webGlobalCommands are the web commands on no task or project.
-var webGlobalCommands = []string{string(event.CommandChat), string(event.CommandCancelBuild)}
+var webGlobalCommands = []string{string(event.CommandCancelBuild)}
 
 // webBody is an inbox row's body as JSON, in webInsertCondition.
 const webBody = "convert_from(body, 'UTF8')::jsonb"

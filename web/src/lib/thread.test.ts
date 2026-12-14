@@ -44,6 +44,7 @@ describe('task field list', () => {
 	const SUMMARY_FIELDS: Record<keyof TaskSummary, true> = {
 		id: true,
 		vikunjaId: true,
+		kind: true,
 		project: true,
 		title: true,
 		status: true,

@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Beside the thread: the task's runs, its subtasks and its siblings
-	// (the other subtasks of its parents).
+	// (the other subtasks of its parents), and its attachments; the
+	// attachments alone beside the global chat.
 	import { formatTime } from '../run/lib/format';
 	import { age } from './inbox';
 	import StatusBadge from './StatusBadge.svelte';
@@ -19,7 +20,8 @@
 		runs,
 		now,
 		subtasks,
-		siblings
+		siblings,
+		attachmentsOnly = false
 	}: {
 		id: string;
 		attachments: Attachment[];
@@ -33,6 +35,8 @@
 		now: number;
 		subtasks: RelatedTask[];
 		siblings: RelatedTask[];
+		/** Shows the attachments alone (the global chat has no runs or relations). */
+		attachmentsOnly?: boolean;
 	} = $props();
 </script>
 
@@ -49,49 +53,53 @@
 {/snippet}
 
 <aside class="sidebar">
-	<section class="surface" aria-label="Runs on this task">
-		<h3>Runs on this task</h3>
-		{#if runs.length === 0}
-			<p class="empty">No run yet.</p>
-		{:else}
-			<ul>
-				{#each runs as run (run.name)}
-					<li>
-						<span class="dot {run.state}" aria-hidden="true"></span>
-						<span class="name">{run.name}</span>
-						<span class="meta">
-							{run.agent ?? run.family} · {run.state}{run.phase ? ` (${run.phase})` : ''}
-							{#if run.generation > 1}· generation {run.generation}{/if}
-						</span>
-						<time class="meta" datetime={run.createdAt} title={formatTime(run.createdAt)}>{age(run.createdAt, now)}</time>
-						{#if run.end}
-							{@const summary = runEndText(run.end)}
-							{#if summary}<span class="meta">{summary}</span>{/if}
-							{#if run.end.message}<span class="meta">{run.end.message}</span>{/if}
-							{#if run.end.response}
-								<details class="meta">
-									<summary>Final message</summary>
-									<pre>{run.end.response}</pre>
-								</details>
+	{#if attachmentsOnly}
+		<AttachmentsCard task={id} {attachments} api={attach} {archived} {onattached} />
+	{:else}
+		<section class="surface" aria-label="Runs on this task">
+			<h3>Runs on this task</h3>
+			{#if runs.length === 0}
+				<p class="empty">No run yet.</p>
+			{:else}
+				<ul>
+					{#each runs as run (run.name)}
+						<li>
+							<span class="dot {run.state}" aria-hidden="true"></span>
+							<span class="name">{run.name}</span>
+							<span class="meta">
+								{run.agent ?? run.family} · {run.state}{run.phase ? ` (${run.phase})` : ''}
+								{#if run.generation > 1}· generation {run.generation}{/if}
+							</span>
+							<time class="meta" datetime={run.createdAt} title={formatTime(run.createdAt)}>{age(run.createdAt, now)}</time>
+							{#if run.end}
+								{@const summary = runEndText(run.end)}
+								{#if summary}<span class="meta">{summary}</span>{/if}
+								{#if run.end.message}<span class="meta">{run.end.message}</span>{/if}
+								{#if run.end.response}
+									<details class="meta">
+										<summary>Final message</summary>
+										<pre>{run.end.response}</pre>
+									</details>
+								{/if}
 							{/if}
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		{/if}
-	</section>
-	<section class="surface" aria-label="Subtasks">
-		<h3>Subtasks</h3>
-		{@render tasks(subtasks, 'None.')}
-		{#if subtasks.length > 0}
-			<p class="graph"><a href={graphHref(id)}>Dependency graph</a></p>
-		{/if}
-	</section>
-	<AttachmentsCard task={id} {attachments} api={attach} {archived} {onattached} />
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</section>
+		<section class="surface" aria-label="Subtasks">
+			<h3>Subtasks</h3>
+			{@render tasks(subtasks, 'None.')}
+			{#if subtasks.length > 0}
+				<p class="graph"><a href={graphHref(id)}>Dependency graph</a></p>
+			{/if}
+		</section>
+			<AttachmentsCard task={id} {attachments} api={attach} {archived} {onattached} />
 	<section class="surface" aria-label="Siblings">
-		<h3>Siblings</h3>
-		{@render tasks(siblings, 'No parent, or no other subtask under it.')}
-	</section>
+			<h3>Siblings</h3>
+			{@render tasks(siblings, 'No parent, or no other subtask under it.')}
+		</section>
+	{/if}
 </aside>
 
 <style>
