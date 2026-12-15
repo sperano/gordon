@@ -209,4 +209,20 @@ describe('ReplyBox', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 		expect(box().value).toBe('something new');
 	});
+
+	it('lists no mode without a choice and sends to the default one', async () => {
+		const onsend = vi.fn();
+		render(ReplyBox, { project: 'global', modes: ['ASK'], pending: [], onsend, onretry: vi.fn(), ondiscard: vi.fn(), choose: false });
+		expect(screen.queryByRole('group', { name: 'Send as' })).toBeNull();
+		expect(screen.queryAllByRole('radio')).toEqual([]);
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'what changed?' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+		expect(onsend.mock.calls).toEqual([['ASK', 'what changed?']]);
+	});
+
+	it('lists the modes by default', () => {
+		setup(['ASK']);
+		expect(screen.getByRole('group', { name: 'Send as' })).toBeTruthy();
+		expect(screen.getAllByRole('radio').map((r) => r.parentElement?.textContent?.trim())).toEqual(['ask', 'do', 'plan', 'note']);
+	});
 });
