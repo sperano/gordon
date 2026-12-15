@@ -10,8 +10,9 @@
 	// one it sent is not shown yet. The global chat task's page (/chat)
 	// keeps the thread, the reply box (ask alone), retract and retry,
 	// attachments and branching (into a new task), with GlobalChatHeader
-	// in place of everything else a project's task has.
-	import { onMount } from 'svelte';
+	// in place of everything else a project's task has, and opens scrolled
+	// to its end: the latest message and the reply box.
+	import { onMount, tick } from 'svelte';
 	import BranchDialog from './BranchDialog.svelte';
 	import { branchesOf, branchKey, type SentBranch } from './branch';
 	import CommandRow from './CommandRow.svelte';
@@ -530,6 +531,15 @@
 		}
 	}
 
+	/** The thread's box: the global chat's page opens scrolled to its end. */
+	let threadBox = $state<HTMLElement>();
+
+	/** Scrolls the global chat to its end once its thread is drawn. */
+	async function toChatEnd() {
+		await tick();
+		threadBox?.scrollIntoView({ block: 'end' });
+	}
+
 	onMount(() => {
 		let stopped = false;
 		load(id)
@@ -543,7 +553,9 @@
 				}
 				const s = new ThreadState(thread, defer);
 				page = s;
-				if (!isGlobalChat(thread.task)) {
+				if (isGlobalChat(thread.task)) {
+					void toChatEnd();
+				} else {
 					onproject?.(thread.task.project);
 				}
 				connect(s);
@@ -575,7 +587,7 @@
 	</section>
 {:else if page}
 	<div class="page">
-		<section class="surface thread">
+		<section class="surface thread" bind:this={threadBox}>
 			{#if chat}
 				<GlobalChatHeader api={globalChat} pollMs={switchPollMs} />
 			{:else}
