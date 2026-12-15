@@ -56,6 +56,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -131,6 +132,5 @@ describe("NotificationBell's toasts", () => {
     expect(stack.style.getPropertyValue("--toasts-top")).toBe("0px");
     await advance(REFRESH);
     expect(stack.style.getPropertyValue("--toasts-top")).toBe(top);
-    vi.restoreAllMocks();
   });
 });
