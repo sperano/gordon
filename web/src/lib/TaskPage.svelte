@@ -689,6 +689,7 @@
 					doHint={doHintText}
 					planHint={planHintText}
 					offNote={chat ? GLOBAL_CHAT_OFF : undefined}
+					choose={!chat}
 					onsend={(mode, text) => sendMessage(api, mode, text)}
 					onretry={(key) => void outbox.retry(key)}
 					ondiscard={(key) => outbox.dismiss(key)}
