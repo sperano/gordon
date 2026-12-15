@@ -915,7 +915,7 @@ labels, ntfy and auto-merge.
   the task's other agents (`agentTargets`: `setAgent`, the model its next
   runs take; none for an archived or closed task, or while it runs) and a
   *Move to…* select offering every other configured project (`moveTargets`:
-  `moveTask`, asked first; none for an archived or closed task, while it
+  `moveTask`, sent as soon as a project is picked; none for an archived or closed task, while it
   runs or while it is in review or ready to merge), sent through
   `commands.ts` and tracked by `outbox.svelte.ts` until the transcript holds
   their entry or their refusal, or `commandOutcome` says from the command's

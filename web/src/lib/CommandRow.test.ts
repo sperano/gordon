@@ -51,7 +51,7 @@ describe('CommandRow', () => {
 		expect(select.value).toBe('');
 	});
 
-	it('moves the task to the project picked once confirmed, then shows its prompt again', async () => {
+	it('moves the task to the project picked at once, asking nothing, then shows its prompt again', async () => {
 		const onmove = vi.fn();
 		render(CommandRow, {
 			commands: [],
@@ -67,15 +67,10 @@ describe('CommandRow', () => {
 		expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Move to…', 'dummy', 'sillage']);
 		await fireEvent.change(select, { target: { value: 'sillage' } });
 		expect(select.value).toBe('');
-		expect(onmove).not.toHaveBeenCalled();
-		const confirm = screen.getByRole('group', { name: 'Confirm move' });
-		expect(within(confirm).getByRole('alert').textContent).toBe('Move this task to sillage?');
-		await fireEvent.click(within(confirm).getByRole('button', { name: 'Keep as is' }));
-		expect(screen.queryByRole('group', { name: 'Confirm move' })).toBeNull();
+		expect(onmove.mock.calls).toEqual([['sillage']]);
+		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
 		await fireEvent.change(select, { target: { value: 'dummy' } });
-		await fireEvent.click(within(screen.getByRole('group', { name: 'Confirm move' })).getByRole('button', { name: 'Move' }));
-		expect(onmove.mock.calls).toEqual([['dummy']]);
-		expect(screen.queryByRole('group', { name: 'Confirm move' })).toBeNull();
+		expect(onmove.mock.calls).toEqual([['sillage'], ['dummy']]);
 	});
 
 	it('waits with the move select while a move is on its way', () => {
