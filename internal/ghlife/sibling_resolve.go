@@ -19,7 +19,7 @@ import (
 // requests and reads where each one's run stands (store.Store).
 type SiblingResolutions interface {
 	StartResolution(ctx context.Context, pr event.PullRequest, sibling int, siblingHead string) (bool, error)
-	RefuseResolution(ctx context.Context, k store.ResolutionKey) error
+	RefuseResolution(ctx context.Context, k store.ResolutionKey, headRef string) error
 	SettleResolution(ctx context.Context, k store.ResolutionKey, headRef, outcome string) (bool, error)
 	Resolution(ctx context.Context, k store.ResolutionKey) (route.Resolution, error)
 	ResolveRunOf(ctx context.Context, k store.ResolutionKey) (store.ResolveRun, error)
@@ -102,7 +102,7 @@ func (e *Executor) resolve(ctx context.Context, a action.Action, t Target) error
 		if result, err := refused(err); err != nil || result == "" {
 			return err
 		}
-		return e.Resolutions.RefuseResolution(ctx, k)
+		return e.Resolutions.RefuseResolution(ctx, k, p.Head.Ref)
 	}
 	pr := event.PullRequest{Repository: t.FullName(), Number: int(t.N), HeadSHA: ts.head, HeadRef: p.Head.Ref,
 		State: event.PullRequestOpen}

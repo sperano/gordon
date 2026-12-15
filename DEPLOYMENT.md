@@ -1536,6 +1536,9 @@ routing configuration's `policy` carries the round caps
   ignores it, `no-linked-task`), with the follow-up execution profile, and announces it on the pull
   request once submitted. An episode whose run finished is run again only
   once its Task is gone (its TTL), as the legacy Task name allowed.
+  A conflict whose head has an unsettled speculative resolution (Sibling
+  pull requests, below) is not queued: its replay or fallback brings in
+  the sibling's merge, and the scan counts it as unknown.
 - **A run on a pull request takes its linked task's fields**, never the
   pull request's labels: Gordon links an agent pull request to its task by
   its `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) head branch (`task_pull_requests`). After the
@@ -1750,7 +1753,8 @@ repository, a repository without an entry is refused; `cubic_repos`,
   `sibling_url`, `sibling_head`, `side_branch`, and `head_sha` the head it
   starts at), which merges the sibling's head into it, resolves the
   conflict and pushes there, never to the pull request. GitHub refusing
-  the branch settles it `failed`. Its run is decided from a synthetic
+  the branch settles it `failed` and queues a readiness decision of the
+  head, as any fallback does (below). Its run is decided from a synthetic
   delivery (`gordon-sibling-resolve`) against the fresh pull request,
   stale once its head moved.
 - While that resolution is not settled, the head is not branch-updated

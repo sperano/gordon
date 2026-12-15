@@ -431,8 +431,9 @@ labels, ntfy and auto-merge.
   and branch updates, within the conflict runs' bounds.
   It also starts, replays and discards their speculative conflict
   resolutions (the side branch, the replay through GitHub's commit, merge
-  and ref APIs, a fallback kicking the conflict reconciliation), within
-  the same bounds.
+  and ref APIs, a fallback kicking the conflict reconciliation); the
+  start and the replay wait within the same bounds, a discard (which
+  only settles the resolution and deletes its side branch) does not.
 - `internal/limits`: What the run completions tell of the agents'
   subscription accounts (each oauth credential Secret a configured runner
   uses): the limit stops still in force, and whether a run on the account

@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -25,11 +26,13 @@ type fakePRFiles struct {
 	// the last Resolutions read asked for.
 	resolutions  map[int][]route.Resolution
 	resolvedHead string
+	// updatesErr and resolutionsErr fail those reads.
+	updatesErr, resolutionsErr error
 }
 
 func (f *fakePRFiles) Resolutions(_ context.Context, _ string, number int, head string) ([]route.Resolution, error) {
 	f.resolvedHead = head
-	return f.resolutions[number], nil
+	return f.resolutions[number], f.resolutionsErr
 }
 
 func (f *fakePRFiles) TrialMerges(_ context.Context, _ string, _ int, head string) ([]route.TrialMerge, error) {
@@ -37,7 +40,7 @@ func (f *fakePRFiles) TrialMerges(_ context.Context, _ string, _ int, head strin
 }
 
 func (f *fakePRFiles) BranchUpdates(_ context.Context, _ string, number int) ([]route.BranchUpdate, error) {
-	return f.updates[number], nil
+	return f.updates[number], f.updatesErr
 }
 
 func (f *fakePRFiles) RecordPullRequest(_ context.Context, pr event.PullRequest, withFiles bool) error {
@@ -101,6 +104,30 @@ func TestReadinessWithoutParentReadsNoSibling(t *testing.T) {
 	st, err := r.Read(context.Background(), readinessEvent(4), replay.Ledger{})
 	if err != nil || st.Readiness[0].Siblings != nil || files.asked != nil || st.Readiness[0].Parent != 0 {
 		t.Fatalf("readiness %+v, asked %v, %v", st.Readiness, files.asked, err)
+	}
+}
+
+// TestReadinessSiblingMergeReadErrors: for a task with a parent, a failed read of the branch
+// updates or of the speculative resolutions fails the readiness read
+// with that error, rather than deciding from partial reads.
+func TestReadinessSiblingMergeReadErrors(t *testing.T) {
+	errRead := errors.New("ledger down")
+	for name, files := range map[string]*fakePRFiles{
+		"branch updates": {updatesErr: errRead},
+		"resolutions":    {resolutionsErr: errRead},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := readinessReader(&readinessFakes{}, profile.Defaults(), candidatePR(4, rdHead))
+			r.PRFiles = files
+			tasks := r.Tasks.(*fakeTasks)
+			self := tasks.tasks[54]
+			self.Relations.Parents = []event.Related{{ID: 9}}
+			tasks.tasks[54] = self
+			tasks.tasks[9] = event.Task{ID: 9, Relations: event.Relations{Subtasks: []event.Related{{ID: 54, Index: 1}}}}
+			if _, err := r.Read(context.Background(), readinessEvent(4), replay.Ledger{}); !errors.Is(err, errRead) {
+				t.Errorf("Read = %v, want %v", err, errRead)
+			}
+		})
 	}
 }
 

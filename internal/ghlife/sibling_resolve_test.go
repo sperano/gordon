@@ -92,21 +92,26 @@ func TestResolveRecordedIsApplied(t *testing.T) {
 }
 
 // TestResolveRefusedSideBranchFails: GitHub refusing the side branch
-// records the resolution failed (never tried again) and starts no run;
-// a server error is retried with nothing recorded.
+// records the resolution failed (never tried again) on the head's
+// branch, so its readiness decision follows, and starts no run; a
+// server error is retried with nothing recorded.
 func TestResolveRefusedSideBranchFails(t *testing.T) {
 	for _, c := range []struct {
 		status  int
 		want    string
 		retried bool
-	}{{http.StatusForbidden, route.ResolveFailed, false}, {http.StatusBadGateway, "", true}} {
+		settled []string
+	}{{http.StatusForbidden, route.ResolveFailed, false, []string{"failed kelos/vikunja-5"}},
+		{http.StatusBadGateway, "", true, nil}} {
 		f, l := newFakeRepo(t), newFakeResolutions()
 		f.pulls[earlierPR].state, f.pulls[earlierPR].merged = pullOpen, false
 		f.status["create-ref"] = c.status
 		err := resolveExecutor(f, l, new([]string)).Execute(context.Background(), speculation(action.SiblingResolve))
 		o, recorded := l.outcomes[resKey]
-		if (err != nil) != c.retried || o != c.want || recorded == c.retried || len(l.started) != 0 {
-			t.Errorf("status %d: err %v outcome %q recorded %v started %v", c.status, err, o, recorded, l.started)
+		if (err != nil) != c.retried || o != c.want || recorded == c.retried || len(l.started) != 0 ||
+			!slices.Equal(l.settled, c.settled) {
+			t.Errorf("status %d: err %v outcome %q recorded %v started %v settled %v", c.status, err, o, recorded,
+				l.started, l.settled)
 		}
 	}
 }
@@ -133,6 +138,10 @@ func pendingReplay(t *testing.T) (*fakeRepo, *fakeResolutions) {
 	return f, l
 }
 
+// holdsMessage is the holds commit's message for the tests' sibling.
+const holdsMessage = "main holds #9 at 22222222\n\nGordon squash-merged #9: this commit records that main holds " +
+	"its head, so the merge that follows replays the resolution instead of redoing it."
+
 // TestReplayReplaysTheResolution pins the replay: a commit of the base
 // tip's tree recording that the base holds the sibling's head, merged
 // into the side branch, then the pull request fast-forwarded to that
@@ -150,7 +159,7 @@ func TestReplayReplaysTheResolution(t *testing.T) {
 	}
 	c := f.bodies["commit"]
 	if c["tree"] != baseTree || !slices.Equal(c["parents"].([]any), []any{baseTip, sibHead}) ||
-		c["message"] != baseHoldsMessage("main", trialSpec{head: prHead, sibling: earlierPR, siblingHead: sibHead}) {
+		c["message"] != holdsMessage {
 		t.Errorf("commit %v, want the base tip's tree with the tip and the sibling's head as parents", c)
 	}
 	m := f.bodies["merge"]

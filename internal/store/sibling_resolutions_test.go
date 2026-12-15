@@ -97,12 +97,28 @@ func TestSettleResolutionOnce(t *testing.T) {
 	}
 }
 
+// refusedWake is the readiness decision a refusal of resolveKey queues.
+const refusedWake = "github/delivery/gordon-readiness/sperano/vigie/4/head4/resolve/9/sib1/failed"
+
 // TestRefuseResolution: a refused start is recorded failed at once, with
-// no delivery, and leaves a resolution already recorded as it is.
+// no run's delivery but one readiness decision of the head on its
+// branch, and leaves a resolution already recorded as it is.
 func TestRefuseResolution(t *testing.T) {
 	s, dbURL := resolutionStore(t)
-	if err := s.RefuseResolution(ctx, resolveKey); err != nil {
+	if err := s.RefuseResolution(ctx, resolveKey, "kelos/vikunja-11"); err != nil {
 		t.Fatal(err)
+	}
+	if keys := readinessQueued(t, dbURL); !slices.Equal(keys, []string{refusedWake}) {
+		t.Fatalf("queued %v, want one readiness decision %s", keys, refusedWake)
+	}
+	var headers map[string]string
+	var body []byte
+	storetest.QueryRow(t, dbURL, `SELECT headers, body FROM inbox WHERE delivery_key = $1`, []any{refusedWake},
+		&headers, &body)
+	ev, err := event.Parse(event.Delivery{Source: event.SourceGitHub, Headers: headers, Body: body})
+	if err != nil || ev.Action != event.ActionReadiness || ev.GitHub.PullRequest.HeadSHA != "head4" ||
+		ev.GitHub.PullRequest.HeadRef != "kelos/vikunja-11" {
+		t.Errorf("queued event %+v %+v, %v; want the head's readiness decision on its branch", ev, ev.GitHub, err)
 	}
 	if res, err := s.Resolution(ctx, resolveKey); err != nil || res.Outcome != route.ResolveFailed {
 		t.Errorf("Resolution = %+v, %v; want failed", res, err)
@@ -116,14 +132,14 @@ func TestRefuseResolution(t *testing.T) {
 	if _, err := s.StartResolution(ctx, event.PullRequest{Repository: prRepo, Number: 4, HeadSHA: "head4"}, 9, "sib2"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RefuseResolution(ctx, other); err != nil {
+	if err := s.RefuseResolution(ctx, other, "kelos/vikunja-11"); err != nil {
 		t.Fatal(err)
 	}
 	if res, err := s.Resolution(ctx, other); err != nil || res.Outcome != "" {
 		t.Errorf("Resolution = %+v, %v; want the started one still pending", res, err)
 	}
-	if keys := readinessQueued(t, dbURL); len(keys) != 1 {
-		t.Errorf("queued %v, want only the started one's delivery", keys)
+	if keys := readinessQueued(t, dbURL); !slices.Equal(keys, []string{other.DeliveryKey(), refusedWake}) {
+		t.Errorf("queued %v, want only the started one's delivery added", keys)
 	}
 	if _, err := s.Resolution(ctx, store.ResolutionKey{Repository: prRepo, Number: 5}); err != store.ErrNoResolution {
 		t.Errorf("unknown resolution: %v, want ErrNoResolution", err)
@@ -155,12 +171,15 @@ func TestResolveRunOf(t *testing.T) {
 		t.Errorf("queued = %+v, %v", r, err)
 	}
 	storetest.Exec(t, dbURL, `UPDATE inbox SET state = 'done' WHERE delivery_key = $1`, resolveKey.DeliveryKey())
-	seedResolveRun(t, dbURL, "other-pr", 5, "head4", "sib1", "active", "Running")
-	seedResolveRun(t, dbURL, "other-head", 4, "head5", "sib1", "active", "Running")
-	seedResolveRun(t, dbURL, "other-sibling", 4, "head4", "sib2", "active", "Running")
 	seedResolveRun(t, dbURL, "first", 4, "head4", "sib1", store.RunFinished, "Failed")
 	storetest.Exec(t, dbURL, `UPDATE runs SET created_at = now() - interval '1 hour' WHERE name = 'first'`)
 	seedResolveRun(t, dbURL, "first-retry1", 4, "head4", "sib1", store.RunFinished, "Succeeded")
+	// Newer than the resolution's own runs: only the identity filters
+	// keep them out.
+	seedResolveRun(t, dbURL, "other-pr", 5, "head4", "sib1", "active", "Running")
+	seedResolveRun(t, dbURL, "other-head", 4, "head5", "sib1", "active", "Running")
+	seedResolveRun(t, dbURL, "other-sibling", 4, "head4", "sib2", "active", "Running")
+	storetest.Exec(t, dbURL, `UPDATE runs SET created_at = now() + interval '1 hour' WHERE name LIKE 'other-%'`)
 	want := store.ResolveRun{Found: true, State: store.RunFinished, Phase: "Succeeded"}
 	if r, err := s.ResolveRunOf(ctx, resolveKey); err != nil || r != want {
 		t.Errorf("ResolveRunOf = %+v, %v; want %+v", r, err, want)

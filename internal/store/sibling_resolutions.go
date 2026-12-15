@@ -65,12 +65,26 @@ func (s *Store) StartResolution(ctx context.Context, pr event.PullRequest, sibli
 
 // RefuseResolution records a resolution GitHub refused to start (its
 // side branch), settled failed at once: it is not tried again, and no
-// run starts.
-func (s *Store) RefuseResolution(ctx context.Context, k ResolutionKey) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO sibling_resolutions
-		(repository, number, head_sha, sibling, sibling_head, outcome, settled_at) VALUES ($1, $2, $3, $4, $5, $6, now())
-		ON CONFLICT DO NOTHING`, k.Repository, k.Number, k.Head, k.Sibling, k.SiblingHead, route.ResolveFailed)
-	return err
+// run starts. Like any fallback, it queues a readiness decision of the
+// pull request's head headRef branch, so its branch update and conflict
+// run follow.
+func (s *Store) RefuseResolution(ctx context.Context, k ResolutionKey, headRef string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `INSERT INTO sibling_resolutions
+			(repository, number, head_sha, sibling, sibling_head, outcome, settled_at) VALUES ($1, $2, $3, $4, $5, $6, now())
+			ON CONFLICT DO NOTHING`, k.Repository, k.Number, k.Head, k.Sibling, k.SiblingHead, route.ResolveFailed)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		return wakeFallback(ctx, tx, k, headRef, route.ResolveFailed)
+	})
+}
+
+// wakeFallback queues the readiness decision of a resolution settled
+// outcome, other than replayed, of the pull request's head headRef.
+func wakeFallback(ctx context.Context, tx pgx.Tx, k ResolutionKey, headRef, outcome string) error {
+	pr := event.PullRequest{Repository: k.Repository, Number: k.Number, HeadSHA: k.Head, HeadRef: headRef}
+	return wakeReadiness(ctx, tx, pr, fmt.Sprintf("resolve/%d/%s/%s", k.Sibling, k.SiblingHead, outcome))
 }
 
 // SettleResolution sets an unsettled resolution's outcome
@@ -91,8 +105,7 @@ func (s *Store) SettleResolution(ctx context.Context, k ResolutionKey, headRef, 
 		if outcome == route.ResolveReplayed {
 			return nil
 		}
-		pr := event.PullRequest{Repository: k.Repository, Number: k.Number, HeadSHA: k.Head, HeadRef: headRef}
-		return wakeReadiness(ctx, tx, pr, fmt.Sprintf("resolve/%d/%s/%s", k.Sibling, k.SiblingHead, outcome))
+		return wakeFallback(ctx, tx, k, headRef, outcome)
 	})
 	return settled, err
 }

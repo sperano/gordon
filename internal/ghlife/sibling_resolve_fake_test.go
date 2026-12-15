@@ -245,9 +245,10 @@ func (f *fakeResolutions) StartResolution(_ context.Context, pr event.PullReques
 	return true, nil
 }
 
-func (f *fakeResolutions) RefuseResolution(_ context.Context, k store.ResolutionKey) error {
+func (f *fakeResolutions) RefuseResolution(_ context.Context, k store.ResolutionKey, headRef string) error {
 	if _, ok := f.outcomes[k]; !ok {
 		f.outcomes[k] = route.ResolveFailed
+		f.settled = append(f.settled, route.ResolveFailed+" "+headRef)
 	}
 	return nil
 }

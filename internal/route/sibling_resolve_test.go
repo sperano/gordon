@@ -207,10 +207,12 @@ func TestSiblingResolveDispatch(t *testing.T) {
 
 // TestSiblingResolveRefusals: no run without the Task template, for a
 // webhook, before the pull request is read, or once it moved, closed,
-// became a draft or was opened by another author.
+// became a draft, was opened by another author or comes from another
+// repository.
 func TestSiblingResolveRefusals(t *testing.T) {
-	moved, closed, draft, other := openPR(), openPR(), openPR(), openPR()
+	moved, closed, draft, other, foreign := openPR(), openPR(), openPR(), openPR(), openPR()
 	moved.HeadSHA, closed.State, draft.Draft, other.Author = "def67890", "closed", true, "mallory"
+	foreign.HeadRepo = "mallory/vigie"
 	cases := []struct {
 		name    string
 		r       route.Router
@@ -226,6 +228,7 @@ func TestSiblingResolveRefusals(t *testing.T) {
 		{"closed", resolving(), resolveEvent(t, false), conflictState(closed, ""), route.Stale, route.ReasonPullRequestClosed},
 		{"draft", resolving(), resolveEvent(t, false), conflictState(draft, ""), route.Stale, route.ReasonDraft},
 		{"author", resolving(), resolveEvent(t, false), conflictState(other, ""), route.Reject, route.ReasonAuthorNotAllowed},
+		{"foreign", resolving(), resolveEvent(t, false), conflictState(foreign, ""), route.Ignore, route.ReasonForeignHead},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
