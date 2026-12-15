@@ -6,6 +6,8 @@
 	// plan starts that follow-up in plan mode, read-only, whatever the
 	// task's mode;
 	// note only records the text in the thread, and no model reads it.
+	// Without a choice (the global chat, which only asks), the modes are
+	// not listed and the message goes to the default one.
 	// A sent message stays listed here until the transcript holds it; once
 	// its stored row says Gordon recorded it, its line shows no state, as
 	// the thread is about to show the message itself.
@@ -51,6 +53,8 @@
 		planHint?: string;
 		/** Why no message can be sent when modes is empty; by default, the project is not routed. */
 		offNote?: string;
+		/** Whether the modes are listed to pick from; false sends every message to the default mode. */
+		choose?: boolean;
 	}
 
 	let {
@@ -63,7 +67,8 @@
 		relate,
 		doHint = DO_HINTS.work,
 		planHint = PLAN_HINTS.open,
-		offNote
+		offNote,
+		choose = true
 	}: Props = $props();
 
 	const MODE_HINTS = $derived<Record<MessageMode, string>>({
@@ -198,15 +203,17 @@
 				submit();
 			}}
 		>
-			<fieldset class="modes">
-				<legend>Send as</legend>
-				{#each ALL_MODES as m (m)}
-					<label title={MODE_HINTS[m]}>
-						<input type="radio" name="reply-mode" value={m} checked={mode === m} disabled={!modes.includes(m)} onchange={() => (chosen = m)} />
-						{MODE_LABELS[m]}
-					</label>
-				{/each}
-			</fieldset>
+			{#if choose}
+				<fieldset class="modes">
+					<legend>Send as</legend>
+					{#each ALL_MODES as m (m)}
+						<label title={MODE_HINTS[m]}>
+							<input type="radio" name="reply-mode" value={m} checked={mode === m} disabled={!modes.includes(m)} onchange={() => (chosen = m)} />
+							{MODE_LABELS[m]}
+						</label>
+					{/each}
+				</fieldset>
+			{/if}
 			<textarea
 				aria-label="Message"
 				rows="3"

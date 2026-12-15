@@ -103,11 +103,12 @@ describe('TaskPage of the global chat', () => {
 		expect(screen.getByRole('region', { name: 'Attachments' })).toBeTruthy();
 	});
 
-	it('keeps the thread and a reply box sending the modes Gordon offers (ask alone), with no relation picker', async () => {
+	it('keeps the thread and a reply box sending as ask with no mode to pick and no relation picker', async () => {
 		const { commands } = setup();
 		await settle();
 		expect(screen.getByText('Cover the backoff cap')).toBeTruthy();
-		expect(screen.queryByRole('radio', { name: /Do/ })).toBeNull();
+		expect(screen.queryByRole('group', { name: 'Send as' })).toBeNull();
+		expect(screen.queryAllByRole('radio')).toEqual([]);
 		expect(screen.queryByText(/relates a task/)).toBeNull();
 		await fireEvent.input(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'and now?' } });
 		await fireEvent.keyDown(screen.getByRole('textbox', { name: 'Message' }), { key: 'Enter', ctrlKey: true });
@@ -178,5 +179,33 @@ describe('TaskPage of the global chat', () => {
 		setup(chatThread(), { load: vi.fn(async () => Promise.reject(new Error('database unavailable'))), setTemplate: vi.fn() });
 		await settle();
 		expect(screen.getByRole('alert').textContent).toBe('Could not read the global Session: database unavailable');
+	});
+
+	it('opens scrolled to the end of the thread, its reply box in view', async () => {
+		const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+		try {
+			setup();
+			await settle();
+			expect(scroll).toHaveBeenCalledTimes(1);
+			expect(scroll).toHaveBeenCalledWith({ block: 'end' });
+			const box = scroll.mock.contexts[0] as HTMLElement;
+			expect(box.querySelector('ol[aria-label="Thread"]')).not.toBeNull();
+			expect(within(box).getByText('Cover the backoff cap')).toBeTruthy();
+			expect(within(box).getByRole('textbox', { name: 'Message' })).toBeTruthy();
+		} finally {
+			scroll.mockRestore();
+		}
+	});
+
+	it("leaves a project's task page where it opens", async () => {
+		const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+		try {
+			setup(thread({ entries: [REPLY] }));
+			await settle();
+			expect(screen.getByText('Cover the backoff cap')).toBeTruthy();
+			expect(scroll).not.toHaveBeenCalled();
+		} finally {
+			scroll.mockRestore();
+		}
 	});
 });
