@@ -8,6 +8,7 @@ import { OPTIONS } from './lib/newproject.fixture';
 import { tokens } from './lib/apitokens.fixture';
 import { projectEntry } from './lib/board.fixture';
 import { page, settings } from './lib/settings.fixture';
+import { globalChat } from './lib/globalchat.fixture';
 import { HIDE_ARCHIVED_STORAGE_KEY } from './lib/sidebarprefs';
 import { memoryStore } from './lib/storage.fixture';
 
@@ -29,6 +30,9 @@ function api(savedColor: (draft: string) => string = (draft) => draft) {
 		if (body.query.includes('apiTokens')) {
 			tokenBodies.push(body);
 			return new Response(JSON.stringify({ data: { apiTokens: tokens() } }), { status: 200 });
+		}
+		if (body.query.includes('globalChat')) {
+			return new Response(JSON.stringify({ data: { globalChat: globalChat() } }), { status: 200 });
 		}
 		bodies.push(body);
 		let data: unknown;
@@ -107,6 +111,15 @@ describe('App settings', () => {
 		await settle();
 		expect(tokenBodies).toHaveLength(1);
 		expect(screen.getByRole('region', { name: 'API tokens' }).textContent).toContain('laptop');
+	});
+
+	it('shows the global chat section on the settings page, its chosen model selected', async () => {
+		const { fetchFn } = api();
+		mount('/settings', fetchFn);
+		await settle();
+		const section = screen.getByRole('region', { name: 'Global chat' });
+		const select = within(section).getByRole('combobox', { name: 'Model' }) as HTMLSelectElement;
+		expect(select.value).toBe('claude');
 	});
 
 	it('saves an edit through the mutation as it is made, against the time the settings were read', async () => {

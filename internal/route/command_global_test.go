@@ -12,46 +12,16 @@ import (
 	"github.com/sperano/gordon/internal/run"
 )
 
-func chatDelivery(t *testing.T) event.Delivery {
-	t.Helper()
-	raw, err := json.Marshal(event.Command{Key: "web-chat-1", Name: event.CommandChat, Text: "what changed?"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return event.Delivery{Source: event.SourceCommand, Body: raw}
-}
-
-func TestGlobalChatCommand(t *testing.T) {
+// TestChatCommandRefused: a taskless chat command, which the retired
+// /v2/chat stored, is no command any more: one left in the inbox is
+// refused as malformed, with no action, even with a global Session.
+func TestChatCommandRefused(t *testing.T) {
 	r := router()
 	r.Config.GlobalSession = &profile.GlobalSession{AskSession: profile.AskSession{Name: "global-chat", Variant: "claude-opus", TurnTimeoutSeconds: 90}}
-	d := r.DecideAuthenticated(chatDelivery(t), route.State{}, replay.Ledger{})
-	if d.Outcome != route.Act || d.DeliveryKey != "command/global/web-chat-1" || len(d.Families) != 1 {
-		t.Fatalf("decision %+v, want one acted global command", d)
-	}
-	fd := d.Families[0]
-	expectFamily(t, fd, run.TaskCommand, route.Act, "")
-	if len(fd.Actions) != 1 {
-		t.Fatalf("actions %+v, want one", fd.Actions)
-	}
-	a := fd.Actions[0]
-	if a.Kind != action.ChatSession || a.Target != "kelos-session/kelos-agents/global-chat" ||
-		a.Value != "web-chat-1" {
-		t.Fatalf("action %+v, want global Session chat", a)
-	}
-	var spec route.ChatSpec
-	if err := json.Unmarshal([]byte(a.Detail), &spec); err != nil {
-		t.Fatal(err)
-	}
-	if spec.Text != "what changed?" || spec.Variant != "claude-opus" || spec.TurnTimeoutSeconds != 90 {
-		t.Errorf("spec %+v, want fixed message, variant and timeout", spec)
-	}
-}
-
-func TestGlobalChatCommandOff(t *testing.T) {
-	d := router().DecideAuthenticated(chatDelivery(t), route.State{}, replay.Ledger{})
-	if d.Outcome != route.Ignore || len(d.Families) != 1 || d.Families[0].Reason != route.ReasonGlobalChatOff ||
-		len(d.Families[0].Actions) != 0 {
-		t.Fatalf("decision %+v, want global-chat-off refusal", d)
+	raw := []byte(`{"key":"web-chat-1","command":"chat","text":"what changed?"}`)
+	d := r.DecideAuthenticated(event.Delivery{Source: event.SourceCommand, Body: raw}, route.State{}, replay.Ledger{})
+	if d.Outcome != route.Reject || d.Reason != route.ReasonMalformed || len(d.Families) != 0 {
+		t.Fatalf("decision %+v, want a malformed refusal", d)
 	}
 }
 
@@ -93,7 +63,7 @@ func TestGlobalTaskAsk(t *testing.T) {
 }
 
 // TestGlobalTaskAskOff: without a global Session, an ask on the global
-// chat task is refused as a chat is.
+// chat task is refused global-chat-off.
 func TestGlobalTaskAskOff(t *testing.T) {
 	_, fd := decideCmd(t, router(), event.Command{Name: event.CommandAsk, Task: 1000004, Text: "hi"},
 		route.State{Task: globalTask()}, replay.Ledger{})
@@ -111,8 +81,8 @@ func TestGlobalTaskRefusesEveryOtherCommand(t *testing.T) {
 	r := router()
 	r.Config.GlobalSession = &profile.GlobalSession{AskSession: profile.AskSession{Name: "global-chat", Variant: "claude-opus"}}
 	commands := taskCommands(t)
-	if len(commands) != len(event.CommandNames)-3 {
-		t.Fatalf("%d task commands of %d, want every one but create-task, chat and cancel-build", len(commands), len(event.CommandNames))
+	if len(commands) != len(event.CommandNames)-2 {
+		t.Fatalf("%d task commands of %d, want every one but create-task and cancel-build", len(commands), len(event.CommandNames))
 	}
 	for _, c := range commands {
 		if c.Name == event.CommandAsk {

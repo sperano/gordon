@@ -8,7 +8,7 @@ import { outcomeOf, refusalText, REFUSED_SUFFIX } from './commands';
 import { isHtml, sanitize, withoutComments, type HtmlNode } from './html';
 import { isMarkdownNotice, noticeLines } from './notice';
 import { createVariables, emptyDraft, type Draft, type NewTaskProject } from './newtask';
-import { entryAuthor, type Entry, type TaskSummary } from './thread';
+import { entryAuthor, isGlobalChat, type Entry, type TaskSummary } from './thread';
 
 /** The ref of a branch's command: the entry it was branched from follows. */
 export const ENTRY_REF = 'entry/';
@@ -58,12 +58,21 @@ function titleOf(text: string): string {
  * The draft of a subtask branched from entry of task's thread: the
  * task's project, the message's first line as its title, the message
  * quoted as its description, the task as its parent. All of it can be
- * edited in the form.
+ * edited in the form. From the global chat, a plain new task instead:
+ * the first project's, with no parent, so no branch either.
  */
 export function branchDraft(options: NewTaskProject[], task: TaskSummary, entry: Entry): Draft {
 	const text = messageText(entry);
 	const quote = text.split('\n').map((l) => (l === '' ? '>' : `> ${l}`)).join('\n');
 	const who = entryAuthor(entry);
+	if (isGlobalChat(task)) {
+		// The global chat is no project's and takes no subtask: a plain new task in the first project.
+		return {
+			...emptyDraft(options, null),
+			title: titleOf(text),
+			description: `${quote}\n\nBranched from a message by ${who} in the global chat.\n`
+		};
+	}
 	return {
 		...emptyDraft(options, task.project),
 		title: titleOf(text),

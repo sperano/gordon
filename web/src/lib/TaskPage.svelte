@@ -7,11 +7,16 @@
 	// header and the reply box set the task's relations, and any message
 	// can be branched into a subtask; a relation is drawn once Gordon read
 	// it back from Vikunja, so the page reads its surroundings again while
-	// one it sent is not shown yet.
+	// one it sent is not shown yet. The global chat task's page (/chat)
+	// keeps the thread, the reply box (ask alone), retract and retry,
+	// attachments and branching (into a new task), with GlobalChatHeader
+	// in place of everything else a project's task has.
 	import { onMount } from 'svelte';
 	import BranchDialog from './BranchDialog.svelte';
 	import { branchesOf, branchKey, type SentBranch } from './branch';
 	import CommandRow from './CommandRow.svelte';
+	import GlobalChatHeader from './GlobalChatHeader.svelte';
+	import { SWITCH_POLL_MS, type GlobalChatApi } from './globalchat';
 	import ReplyBox from './ReplyBox.svelte';
 	import TaskDescription from './TaskDescription.svelte';
 	import type { DescriptionsApi } from './description';
@@ -81,7 +86,7 @@
 		WAITING_POD_POLL_MS,
 		type ThreadItem
 	} from './placeruns';
-	import type { Entry, RunEventPage, Thread, ThreadSide } from './thread';
+	import { isGlobalChat, type Entry, type RunEventPage, type Thread, type ThreadSide } from './thread';
 	import { ThreadState, type Defer } from './threadstate.svelte';
 	import { loadHidePRNotices, saveHidePRNotices, shownItems } from './threadprefs';
 	import { localStore } from './theme';
@@ -130,8 +135,12 @@
 		now?: () => number;
 		/** How often the ages are read again. */
 		clockMs?: number;
-		/** Reports the loaded task's project to the shell. */
+		/** Reports the loaded task's project to the shell (not the global chat's, which is no project's). */
 		onproject?: (project: string) => void;
+		/** Reads the global chat's Session for its header. */
+		globalChat?: GlobalChatApi;
+		/** How often that header reads the Session again while it switches templates. */
+		switchPollMs?: number;
 		/** Where the owner's choice to hide the pull request notices is kept (localStorage). */
 		store?: Storage;
 	}
@@ -160,6 +169,8 @@
 		now = Date.now,
 		clockMs = CLOCK_MS,
 		onproject,
+		globalChat,
+		switchPollMs = SWITCH_POLL_MS,
 		store = localStore()
 	}: Props = $props();
 
@@ -172,11 +183,15 @@
 
 	/** The outbox slot of the reply box's messages; a command's is its name. */
 	const MESSAGE_SLOT = 'message';
+	const GLOBAL_CHAT_TITLE = 'Global chat';
+	const GLOBAL_CHAT_OFF = "No message can be sent: Gordon's routing configuration has no global Session.";
 	const RETRACT_SLOT = 'retract:';
 	// svelte-ignore state_referenced_locally
 	const outbox = new Outbox(newKey);
 
 	let page = $state<ThreadState | undefined>();
+	/** The global chat task: its page hides what a project's task has. */
+	const chat = $derived(page ? isGlobalChat(page.task) : false);
 	// svelte-ignore state_referenced_locally
 	let clock = $state(now());
 	let missing = $state(false);
@@ -528,7 +543,9 @@
 				}
 				const s = new ThreadState(thread, defer);
 				page = s;
-				onproject?.(thread.task.project);
+				if (!isGlobalChat(thread.task)) {
+					onproject?.(thread.task.project);
+				}
 				connect(s);
 			})
 			.catch((e: unknown) => {
@@ -547,7 +564,7 @@
 	});
 
 	$effect(() => {
-		document.title = page ? `${page.task.title} · ${APP_TITLE}` : APP_TITLE;
+		document.title = page ? `${chat ? GLOBAL_CHAT_TITLE : page.task.title} · ${APP_TITLE}` : APP_TITLE;
 	});
 </script>
 
@@ -559,6 +576,9 @@
 {:else if page}
 	<div class="page">
 		<section class="surface thread">
+			{#if chat}
+				<GlobalChatHeader api={globalChat} pollMs={switchPollMs} />
+			{:else}
 			<TaskTabs {id} current="thread" />
 			<TaskHeader
 				task={page.task}
@@ -603,6 +623,7 @@
 					? { task: page.task.id, api: attach, onattached: () => page && refreshSide(page) }
 					: undefined}
 			/>
+			{/if}
 			{#if error}
 				<p class="error" role="alert">Could not read the task: {error}</p>
 			{/if}
@@ -641,6 +662,7 @@
 								onretract={commands ? (m) => commands && retract(commands, m) : undefined}
 								branches={branches.get(item.entry.id)}
 								onbranch={tasks ? () => (branching = item.entry) : undefined}
+								branchNew={chat}
 							/>
 						{:else if item.kind === 'waiting'}
 							<WaitingRun run={item.run} pod={item.pod} />
@@ -666,10 +688,11 @@
 					pending={pendingMessages}
 					doHint={doHintText}
 					planHint={planHintText}
+					offNote={chat ? GLOBAL_CHAT_OFF : undefined}
 					onsend={(mode, text) => sendMessage(api, mode, text)}
 					onretry={(key) => void outbox.retry(key)}
 					ondiscard={(key) => outbox.dismiss(key)}
-					relate={relations && search
+					relate={relations && search && !chat
 						? {
 								search,
 								problem: relationIssue,
@@ -678,6 +701,7 @@
 							}
 						: undefined}
 				/>
+				{#if !chat}
 				<CommandRow
 					commands={applicable}
 					agents={agentChoices}
@@ -692,6 +716,7 @@
 					onretry={(key) => void outbox.retry(key)}
 					ondismiss={(key) => outbox.dismiss(key)}
 				/>
+				{/if}
 			{/if}
 		</section>
 		{#if tasks && branching}
@@ -719,6 +744,7 @@
 			now={clock}
 			subtasks={page.side.relations.subtasks}
 			siblings={page.side.siblings}
+			attachmentsOnly={chat}
 		/>
 	</div>
 {:else if error}

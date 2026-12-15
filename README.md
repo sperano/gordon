@@ -36,8 +36,8 @@ labels, ntfy and auto-merge.
   commands the `/v2/` API, the web app and the agent MCP server's write
   tools store (source `command`, delivery and request key
   `command/task/<task key>/<idempotency key>`; the web app's `create-task`,
-  on a project, `command/project/<project>/<idempotency key>`; global chat,
-  `command/global/<idempotency key>`; and the
+  on a project, `command/project/<project>/<idempotency key>`; a
+  cancel-build, `command/global/<idempotency key>`; and the
   cluster triage's through the MCP server's `file_triage_task`,
   `command/project/<project>/mcp-file_triage_task-<request id>`, and a
   task agent's standalone task through its `create_task`,
@@ -291,9 +291,7 @@ labels, ntfy and auto-merge.
   `GET /v2/tasks/{id}/transcript` (a task's transcript, paged), `GET
   /v2/tasks/{id}` (a task's status row), `POST /v2/tasks/{id}/commands`
   (a model-free command, stored in the inbox under its idempotency key for
-  the worker to decide), and `GET`/`POST /v2/chat` (the global conversation's
-  bounded entries, read from the global chat task's transcript, and an
-  owner message under its idempotency key).
+  the worker to decide).
 - `internal/intake`: The receiver: method, declared length against the
   source cap, bounded slots per client address, body read under the request
   deadline, signature, delivery keys, then the stored row; 2xx only once

@@ -93,6 +93,14 @@ describe('routeOf', () => {
 		expect(routeOf(path)).toEqual({ page: 'help' });
 	});
 
+	it.each(['/chat', '/chat/'])('shows the global chat at %s', (path) => {
+		expect(routeOf(path)).toEqual({ page: 'chat' });
+	});
+
+	it('has no page under /chat', () => {
+		expect(routeOf('/chat/1')).toEqual({ page: 'not-found' });
+	});
+
 	it('has no page under /help', () => {
 		expect(routeOf('/help/keys')).toEqual({ page: 'not-found' });
 	});

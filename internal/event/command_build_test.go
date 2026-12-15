@@ -59,8 +59,6 @@ func TestCommandCancelBuildValidation(t *testing.T) {
 		"project":      {event.Command{Key: "k", Project: "p", Name: event.CommandCancelBuild, Build: "b-1"}, "names no task or project"},
 		"text":         {event.Command{Key: "k", Name: event.CommandCancelBuild, Build: "b-1", Text: "x"}, "takes only its build"},
 		"agent":        {event.Command{Key: "k", Name: event.CommandCancelBuild, Build: "b-1", Agent: "claude"}, "takes only its build"},
-		"build on another command": {event.Command{Key: "k", Name: event.CommandChat, Text: "x", Build: "b-1"},
-			"only cancel-build takes a build"},
 		"build on a task command": {event.Command{Key: "k", Task: 5, Name: event.CommandStart, Build: "b-1"},
 			"only cancel-build takes a build"},
 	} {

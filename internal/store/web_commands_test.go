@@ -122,13 +122,12 @@ func ownerCommands() []event.Command {
 	move.Project = "dummy"
 	resources := webCommand(event.CommandSetResources, "resources")
 	resources.Resources = &event.CommandResources{Cores: "cores-8"}
-	chat := event.Command{Key: event.WebKeyPrefix + "chat", Name: event.CommandChat, Text: "what changed?"}
 	cancelBuild := event.Command{Key: event.WebKeyPrefix + "cancel-build", Name: event.CommandCancelBuild, Build: "b-1"}
 	return []event.Command{do, plan, note, start, webCommand(event.CommandCancel, "cancel"), webCommand(event.CommandClose, "close"),
 		webCommand(event.CommandComplete, "complete"),
 		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"), rel,
 		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, fix, setAgent, resources, webCreate("create"),
-		approve, reject, move, webCommand(event.CommandDelete, "delete"), chat, cancelBuild}
+		approve, reject, move, webCommand(event.CommandDelete, "delete"), cancelBuild}
 }
 
 // TestWebRoleStoresEveryWebCommand: each command of event.WebCommands
@@ -269,8 +268,7 @@ func forgedWebRows(t *testing.T) map[string]store.Delivery {
 	return rows
 }
 
-// forgedGlobalRows are global inbox rows (a chat's or a cancel-build's
-// kind) the web role's insert policy refuses, start being a stored task
+// forgedGlobalRows are global inbox rows (a cancel-build's kind) the web role's insert policy refuses, start being a stored task
 // command.
 func forgedGlobalRows(t *testing.T, start store.Delivery) map[string]store.Delivery {
 	t.Helper()
@@ -293,6 +291,10 @@ func forgedGlobalRows(t *testing.T, start store.Delivery) map[string]store.Deliv
 			d.Kind, d.DeliveryKey = event.CommandGlobal, "command/global/"+event.WebKeyPrefix+"k"
 		}),
 		"agent cancel-build": edit(cancel, func(d *store.Delivery) { d.Headers[event.AgentCommandHeader] = "1" }),
+		// The retired taskless chat: the web app no longer stores one.
+		"chat": edit(cancel, func(d *store.Delivery) {
+			d.Body = []byte(`{"key":"` + event.WebKeyPrefix + `k","command":"chat","text":"what changed?"}`)
+		}),
 	}
 }
 

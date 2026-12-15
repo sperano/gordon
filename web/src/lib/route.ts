@@ -18,6 +18,7 @@ export type Route =
 	| { page: 'pods' }
 	| { page: 'search' }
 	| { page: 'help' }
+	| { page: 'chat' }
 	| { page: 'not-found' };
 
 const TASK_PATH = /^\/tasks\/(\d+)\/?$/;
@@ -44,7 +45,7 @@ const SETTINGS_PATH = /^\/settings(?:\/([^/]+))?\/?$/;
  * new-task form at /new, a project's settings at /settings and
  * /settings/{project}, the new-project form at /projects/new, Gordon's
  * image builds at /builds, the agents' pods at /pods, the task search at /search (its query in the
- * address's search part, search.ts queryOf), the help page at /help. */
+ * address's search part, search.ts queryOf), the help page at /help, the global chat at /chat. */
 export function routeOf(pathname: string): Route {
 	if (pathname === '/' || pathname === '/inbox' || pathname === '/inbox/') {
 		return { page: 'inbox' };
@@ -63,6 +64,9 @@ export function routeOf(pathname: string): Route {
 	}
 	if (pathname === '/help' || pathname === '/help/') {
 		return { page: 'help' };
+	}
+	if (pathname === '/chat' || pathname === '/chat/') {
+		return { page: 'chat' };
 	}
 	const task = TASK_PATH.exec(pathname);
 	if (task) {

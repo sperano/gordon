@@ -15,7 +15,7 @@ import { TASK_BUILD_FIELDS, type TaskBuild } from './builds';
 export const PAGE_LIMIT = 1000;
 
 const SUMMARY =
-	'id vikunjaId project title status mode agent effort cores memory local manualSteps fixSuggestions origin autoMerge archived ' +
+	'id vikunjaId kind project title status mode agent effort cores memory local manualSteps fixSuggestions origin autoMerge archived ' +
 	'deleted createdAt updatedAt ' +
 	'snoozedUntil snoozedUntilUnblocked openBlockers priority awaitingApproval';
 
@@ -99,8 +99,18 @@ export type TaskStatus =
 	| 'DONE'
 	| 'WONT_DO';
 
+/** What a task is: a project's, or the global chat's (its page hides what a project's task has). */
+export type TaskKind = 'TASK' | 'GLOBAL_CHAT';
+
+/** Whether task is the global chat task. */
+export function isGlobalChat(task: Pick<TaskSummary, 'kind'>): boolean {
+	return task.kind === 'GLOBAL_CHAT';
+}
+
 export interface TaskSummary {
 	id: string;
+	/** Read by the task page only. */
+	kind?: TaskKind;
 	/** The Vikunja task the task mirrors; null for a task only Gordon holds. */
 	vikunjaId: number | null;
 	project: string;

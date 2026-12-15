@@ -3,7 +3,7 @@
 	import BoardPage from './lib/BoardPage.svelte';
 	import BuildsPage from './lib/BuildsPage.svelte';
 	import CostPage from './lib/CostPage.svelte';
-	import GlobalChatDialog from './lib/GlobalChatDialog.svelte';
+	import ChatPage from './lib/ChatPage.svelte';
 	import HelpPage from './lib/HelpPage.svelte';
 	import HistoryPage from './lib/HistoryPage.svelte';
 	import InboxPage from './lib/InboxPage.svelte';
@@ -32,7 +32,7 @@
 	import { attachApi } from './lib/attachments';
 	import { avatarURL } from './lib/avatar';
 	import { loadCost } from './lib/cost';
-	import { chatApi } from './lib/chat';
+	import { CHAT_HREF, globalChatApi } from './lib/globalchat';
 	import { isShortcut } from './lib/dialog';
 	import { loadInbox, type Inbox } from './lib/inbox';
 	import { loadLimits as readLimits, type HeaderLimits } from './lib/limits';
@@ -186,6 +186,7 @@
 		pods: 'Pods',
 		search: 'Search',
 		help: 'Help',
+		chat: 'Global chat',
 		'not-found': 'Not found'
 	} as const;
 	const heading = $derived(
@@ -208,9 +209,8 @@
 	const attach = $derived(attachApi(fetchFn));
 	const snooze = $derived(snoozeApi(fetchFn));
 	const priority = $derived(priorityApi(fetchFn));
-	const chat = $derived(chatApi(fetchFn));
+	const globalChat = $derived(globalChatApi(fetchFn));
 	let adding = $state(false);
-	let chatting = $state(false);
 	/** Project colors saved since the sidebar made its one page-load read. */
 	let projectColors = $state<ReadonlyMap<string, string>>(new Map());
 	/** The sidebar's one page-load project read, shared with the masthead. */
@@ -229,12 +229,7 @@
 	const railColor = $derived(projectRailColor(currentProjectColor));
 	/** The board or list on screen, told of each task stored so it reads until the task shows. */
 	let boardPage = $state<{ created: (project: string) => void } | undefined>();
-	function openChat() {
-		adding = false;
-		chatting = true;
-	}
 	function openNewTask() {
-		chatting = false;
 		adding = true;
 	}
 
@@ -250,7 +245,8 @@
 		{ key: BOARD_KEY, href: BOARD_HREF, on: route.page !== 'board', shift: false },
 		{ key: BUILDS_KEY, href: BUILDS_HREF, on: buildsOn && route.page !== 'builds', shift: true },
 		{ key: PODS_KEY, href: PODS_HREF, on: podsOn && route.page !== 'pods' },
-		{ key: HELP_KEY, href: HELP_HREF, on: route.page !== 'help' }
+		{ key: HELP_KEY, href: HELP_HREF, on: route.page !== 'help' },
+		{ key: CHAT_KEY, href: CHAT_HREF, on: route.page !== 'chat' }
 	]);
 
 	/** Whether `e` is the page key `k`; without `shift`, Shift is not looked at. */
@@ -269,12 +265,7 @@
 	}
 
 	function keydown(e: KeyboardEvent) {
-		if (adding || chatting) {
-			return;
-		}
-		if (isShortcut(e, CHAT_KEY)) {
-			e.preventDefault();
-			openChat();
+		if (adding) {
 			return;
 		}
 		if (route.page !== 'new' && isShortcut(e, NEW_TASK_KEY)) {
@@ -291,6 +282,28 @@
 </script>
 
 <svelte:window onkeydown={keydown} />
+
+{#snippet taskPage(id: string)}
+	<TaskPage
+		{id}
+		load={(id) => loadThread(fetchFn, id)}
+		loadSide={(id) => loadSide(fetchFn, id)}
+		loadEvents={(uid, after) => loadRunEvents(fetchFn, uid, after)}
+		{openSource}
+		{commands}
+		{relations}
+		{tasks}
+		{descriptions}
+		decide={(decision, id, key, proposals) => sendDecision(fetchFn, decision, id, key, proposals)}
+		{attach}
+		{snooze}
+		{priority}
+		{newKey}
+		{now}
+		onproject={(project) => (loadedProject = project)}
+		{globalChat}
+	/>
+{/snippet}
 
 
 <div class="shell">
@@ -346,10 +359,10 @@
 					>Help <kbd aria-hidden="true">{HELP_KEY}</kbd></a
 				>
 			</li>
-			<li class="new">
-				<button type="button" aria-keyshortcuts={CHAT_KEY} onclick={openChat}>
-					Chat <kbd aria-hidden="true">{CHAT_KEY}</kbd>
-				</button>
+			<li>
+				<a href={CHAT_HREF} aria-keyshortcuts={CHAT_KEY} aria-current={route.page === 'chat' ? 'page' : undefined}
+					>Chat <kbd aria-hidden="true">{CHAT_KEY}</kbd></a
+				>
 			</li>
 			<li class="new">
 				<button type="button" class="primary" aria-keyshortcuts={NEW_TASK_KEY} onclick={openNewTask}>
@@ -387,24 +400,7 @@
 			{#if route.page === 'inbox'}
 				<InboxPage {load} {now} />
 			{:else if route.page === 'task'}
-				<TaskPage
-					id={route.id}
-					load={(id) => loadThread(fetchFn, id)}
-					loadSide={(id) => loadSide(fetchFn, id)}
-					loadEvents={(uid, after) => loadRunEvents(fetchFn, uid, after)}
-					{openSource}
-					{commands}
-					{relations}
-					{tasks}
-					{descriptions}
-					decide={(decision, id, key, proposals) => sendDecision(fetchFn, decision, id, key, proposals)}
-					{attach}
-					{snooze}
-					{priority}
-					{newKey}
-					{now}
-					onproject={(project) => (loadedProject = project)}
-				/>
+				{@render taskPage(route.id)}
 			{:else if route.page === 'graph'}
 				<ParentPage
 					id={route.id}
@@ -465,6 +461,8 @@
 				<SearchPage initial={queryOf(search)} search={(q) => searchTasks(fetchFn, q)} replace={replaceURL} {now} />
 			{:else if route.page === 'help'}
 				<HelpPage />
+			{:else if route.page === 'chat'}
+				<ChatPage api={globalChat} thread={taskPage} />
 			{:else if route.page === 'settings'}
 				<SettingsPage
 					project={route.project}
@@ -475,6 +473,7 @@
 					onproject={(project) => (loadedProject = project)}
 					{hideArchived}
 					onhidearchived={setHideArchived}
+					{globalChat}
 				/>
 			{:else if route.page === 'new-project'}
 				<section class="surface new-task">
@@ -501,9 +500,6 @@
 		onclose={() => (adding = false)}
 		oncreated={(p) => boardPage?.created(p)}
 	/>
-{/if}
-{#if chatting}
-	<GlobalChatDialog api={chat} {newKey} onclose={() => (chatting = false)} />
 {/if}
 
 <style>

@@ -14,7 +14,6 @@ const (
 	RouteTaskEvents    = "task_events"
 	RouteAttachment    = "attachment"
 	RouteUpload        = "upload"
-	RouteChat          = "chat"
 	RouteAPIOther      = "api_other"
 )
 
@@ -23,7 +22,7 @@ const (
 var routeNames = func() *http.ServeMux {
 	mux := http.NewServeMux()
 	for pattern, name := range map[string]string{PathGraphQL: RouteGraphQL, PathTaskEvents: RouteTaskEvents,
-		PathAttachment: RouteAttachment, PathUploads: RouteUpload, PathChat: RouteChat, Prefix: RouteAPIOther} {
+		PathAttachment: RouteAttachment, PathUploads: RouteUpload, Prefix: RouteAPIOther} {
 		mux.Handle(pattern, routeName(name))
 	}
 	return mux
@@ -38,7 +37,7 @@ func (routeName) ServeHTTP(http.ResponseWriter, *http.Request) {}
 // whether it is a long-lived event stream: a task's events, or a GraphQL
 // operation POSTed for server-sent events (subscribe).
 func Route(r *http.Request) (name string, stream bool) {
-	if !strings.HasPrefix(r.URL.Path, Prefix) && r.URL.Path != PathChat {
+	if !strings.HasPrefix(r.URL.Path, Prefix) {
 		return RouteApp, false
 	}
 	h, _ := routeNames.Handler(r)

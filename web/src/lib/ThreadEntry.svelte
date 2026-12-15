@@ -22,9 +22,11 @@
 		branches?: Branch[];
 		/** Opens the form that branches this message into a subtask; absent, no button. */
 		onbranch?: () => void;
+		/** Branches into a plain new task rather than a subtask (the global chat's). */
+		branchNew?: boolean;
 	}
 
-	let { entry, now, progress, onretract, branches = [], onbranch }: Props = $props();
+	let { entry, now, progress, onretract, branches = [], onbranch, branchNew = false }: Props = $props();
 
 	const KIND_LABELS: Record<string, string> = {
 		task_created: 'created the task',
@@ -72,8 +74,11 @@
 				{:else if entry.detail}<span class="chip info">{entry.detail}</span>{/if}
 				{#if link}<a href={link} target="_blank" rel="noopener noreferrer">source</a>{/if}
 				{#if onbranch}
-					<button type="button" class="branch" title="Create a subtask of this task from this message" onclick={onbranch}
-						>Branch into subtask</button
+					<button
+						type="button"
+						class="branch"
+						title={branchNew ? 'Create a task from this message' : 'Create a subtask of this task from this message'}
+						onclick={onbranch}>{branchNew ? 'Branch into a new task' : 'Branch into subtask'}</button
 					>
 				{/if}
 			</header>
