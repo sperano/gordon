@@ -66,15 +66,13 @@ func (c *ConflictReconciler) belowFloor(ctx context.Context, repo string) (bool,
 	if err != nil {
 		return false, fmt.Errorf("github rate limits: %w", err)
 	}
-	for _, l := range limits {
-		if l.Resource == rateResource && l.Remaining < c.RateFloor && l.ResetsAt.After(c.now()) {
-			c.deferred(DeferRateFloor)
-			c.Log.Info("conflict runs deferred: GitHub budget below its floor", "repository", repo,
-				"remaining", l.Remaining, "floor", c.RateFloor, "resets_at", l.ResetsAt)
-			return true, nil
-		}
+	l, low := lowBudget(limits, c.RateFloor, c.now())
+	if low {
+		c.deferred(DeferRateFloor)
+		c.Log.Info("conflict runs deferred: GitHub budget below its floor", "repository", repo,
+			"remaining", l.Remaining, "floor", c.RateFloor, "resets_at", l.ResetsAt)
 	}
-	return false, nil
+	return low, nil
 }
 
 // unstored are ds without the deliveries the inbox holds already: one

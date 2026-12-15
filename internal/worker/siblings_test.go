@@ -18,6 +18,17 @@ type fakePRFiles struct {
 	status   map[int64]string
 	prs      map[int64][]route.SiblingPR
 	asked    []int64
+	// trials are by head; updates by pull request number.
+	trials  map[string][]route.TrialMerge
+	updates map[int][]route.BranchUpdate
+}
+
+func (f *fakePRFiles) TrialMerges(_ context.Context, _ string, _ int, head string) ([]route.TrialMerge, error) {
+	return f.trials[head], nil
+}
+
+func (f *fakePRFiles) BranchUpdates(_ context.Context, _ string, number int) ([]route.BranchUpdate, error) {
+	return f.updates[number], nil
 }
 
 func (f *fakePRFiles) RecordPullRequest(_ context.Context, pr event.PullRequest, withFiles bool) error {
@@ -111,7 +122,33 @@ func TestReadinessReadsAnOverlappingSiblingAgain(t *testing.T) {
 	if sib.Task != 56 || sib.PRs[0].State != route.PRStateMerged || sib.PRs[1].State != route.PRStateOpen {
 		t.Errorf("sibling %+v, want PR 6 read merged, PR 7 untouched", sib)
 	}
+	if sib.PRs[0].Head != "f00d" || sib.PRs[1].Head != "" {
+		t.Errorf("sibling heads %q, %q, want PR 6's fresh head and PR 7's untouched", sib.PRs[0].Head, sib.PRs[1].Head)
+	}
 	if !slices.Equal(files.recorded, []string{"kelos/vikunja-54 files", "kelos/vikunja-56 state"}) {
 		t.Errorf("recorded %v", files.recorded)
+	}
+}
+
+// TestReadinessReadsTheSiblingMerges: a task with a parent reads the
+// trial merges of its head and the branch updates of its pull request.
+func TestReadinessReadsTheSiblingMerges(t *testing.T) {
+	r := readinessReader(&readinessFakes{}, profile.Defaults(), candidatePR(4, rdHead))
+	trial := route.TrialMerge{Sibling: 6, SiblingHead: "f00d", Result: route.TrialClean}
+	update := route.BranchUpdate{Sibling: 7, From: "beef", Result: route.UpdateCurrent}
+	r.PRFiles = &fakePRFiles{trials: map[string][]route.TrialMerge{rdHead: {trial}, "other": {{Sibling: 8}}},
+		updates: map[int][]route.BranchUpdate{4: {update}, 5: {{Sibling: 9}}}}
+	tasks := r.Tasks.(*fakeTasks)
+	self := tasks.tasks[54]
+	self.Relations.Parents = []event.Related{{ID: 9}}
+	tasks.tasks[54] = self
+	tasks.tasks[9] = event.Task{ID: 9, Relations: event.Relations{Subtasks: []event.Related{{ID: 54, Index: 1}}}}
+	st, err := r.Read(context.Background(), readinessEvent(4), replay.Ledger{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rd := st.Readiness[0]
+	if !slices.Equal(rd.Trials, []route.TrialMerge{trial}) || !slices.Equal(rd.BranchUpdates, []route.BranchUpdate{update}) {
+		t.Errorf("trials %+v updates %+v, want the head's and the pull request's", rd.Trials, rd.BranchUpdates)
 	}
 }

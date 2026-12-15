@@ -28,11 +28,14 @@ func PRStateOf(pr event.PullRequest) string {
 	return PRStateOpen
 }
 
-// SiblingPR is a sibling subtask's pull request as Gordon last read it.
+// SiblingPR is a sibling subtask's pull request as Gordon last read it:
+// its head is the fresh one for an open pull request overlapping the
+// readiness read's.
 type SiblingPR struct {
 	Repository string   `json:"repository"`
 	Number     int      `json:"number"`
 	State      string   `json:"state"`
+	Head       string   `json:"head,omitempty"`
 	Files      []string `json:"files,omitempty"`
 }
 
@@ -147,21 +150,4 @@ func (g *gate) ranks() map[int64]int {
 		out[id] = i
 	}
 	return out
-}
-
-// heldBy is the earliest live sibling ahead of the gate's task whose
-// open pull request overlaps the gate's, false for none: Gordon's merge
-// when green waits for it.
-func (g *gate) heldBy(found []overlap) (int64, bool) {
-	rank := g.ranks()
-	best, ok := int64(0), false
-	for _, o := range found {
-		if !o.sibling.live() || rank[o.sibling.Task] >= rank[g.rd.Task.ID] {
-			continue
-		}
-		if !ok || rank[o.sibling.Task] < rank[best] {
-			best, ok = o.sibling.Task, true
-		}
-	}
-	return best, ok
 }

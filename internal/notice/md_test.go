@@ -55,8 +55,8 @@ func TestHTML(t *testing.T) {
 func TestMarkdownNoticesRenderAsTheirHTML(t *testing.T) {
 	same := map[string][]string{
 		"texts": {"cancel_stop", "chain_cycle", "chain_no_agent", "chain_started", "chain_started_nested",
-			"chain_started_parallel", "chain_started_parallel_nested", "chain_stopped", "chain_waiting", "merge_held",
-			"merged", "pr_open", "pr_open_ready", "pr_overlap", "start_link_fu_discuss", "start_link_impl", "stop"},
+			"chain_started_parallel", "chain_started_parallel_nested", "chain_stopped", "chain_waiting",
+			"merged", "pr_open", "pr_open_ready", "start_link_fu_discuss", "start_link_impl", "stop"},
 		"blockers_texts":  {"one_blocker", "two_blockers_one_unindexed"},
 		"doing_texts":     {"doing_unassigned"},
 		"readiness_texts": {"checks_missing_many", "checks_missing_one", "merge_refused", "ready", "ready_escaped", "round_limit_many", "round_limit_one"},

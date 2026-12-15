@@ -18,6 +18,9 @@ type Reads struct {
 	Branch run.TaskRef
 	// PullRequest reads the event's pull request, Files its changed files.
 	PullRequest, Files bool
+	// BaseUpdate reads whether a synchronize's fresh head is Gordon's
+	// branch update of an earlier head, with that head's check runs.
+	BaseUpdate bool
 	// OwnerRequest marks an owner request (`/gordon` or implicit), whose
 	// state the router reads only once it knows the request is not
 	// handled yet.
@@ -155,6 +158,7 @@ func (r Router) Reads(ev event.Event) Reads {
 		out := Reads{PullRequest: reviews || links || major, Files: reviews}
 		if reviews {
 			out.LinkedTask = proj.Name
+			out.BaseUpdate = ev.Action == actionSynchronize
 		}
 		if ref, ok := run.ParseBranch(ev.GitHub.PullRequest.HeadRef); ok && links {
 			out.Steps = ev.Action == closedAction

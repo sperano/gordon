@@ -214,6 +214,10 @@ type State struct {
 	// Wake is the fired wake a wake command runs (Reads.Wake); nil
 	// unread or when the store holds no such fired wake of the task.
 	Wake *FiredWake `json:"wake,omitempty"`
+	// BaseUpdate is a synchronize's fresh head when it is Gordon's
+	// branch update of an earlier head (Reads.BaseUpdate); nil for any
+	// other head or when unread.
+	BaseUpdate *BaseUpdate `json:"base_update,omitempty"`
 }
 
 // PRHistory is what the review-round caps count rounds from.

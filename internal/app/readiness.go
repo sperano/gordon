@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/config"
+	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/ghlife"
 	"github.com/sperano/gordon/internal/githubapp"
 	"github.com/sperano/gordon/internal/kelos"
@@ -51,6 +52,40 @@ func readinessReaders(cfg config.Worker, k *kelos.Client, app *githubapp.App, se
 		rd.Kelos = kelosTasks{k}
 	}
 	return rd
+}
+
+// baseUpdates tells Gordon's branch updates apart (worker.BaseUpdateReader):
+// the updates recorded in the store, the commits, comparisons and check
+// runs as the App reads them.
+type baseUpdates struct {
+	store *store.Store
+	reads ghlife.Reads
+}
+
+func (b baseUpdates) BranchUpdates(ctx context.Context, repo string, number int) ([]route.BranchUpdate, error) {
+	return b.store.BranchUpdates(ctx, repo, number)
+}
+
+func (b baseUpdates) Parents(ctx context.Context, repo, commit string) ([]string, error) {
+	return b.reads.Parents(ctx, repo, commit)
+}
+
+func (b baseUpdates) Compare(ctx context.Context, repo, base, head string) (worker.Comparison, error) {
+	return b.reads.Compare(ctx, repo, base, head)
+}
+
+func (b baseUpdates) CheckRuns(ctx context.Context, repo, commit string) ([]event.CheckRun, error) {
+	return b.reads.CheckRuns(ctx, repo, commit)
+}
+
+// baseUpdateReader is the state reader's branch update reads, nil without
+// an App (every push is then reviewed).
+func baseUpdateReader(cfg config.Worker, app *githubapp.App, s *store.Store) worker.BaseUpdateReader {
+	if app == nil {
+		return nil
+	}
+	return baseUpdates{store: s, reads: ghlife.Reads{W: &ghlife.Writer{App: app, BaseURL: cfg.GitHubAPIURL,
+		HTTP: &http.Client{Timeout: cfg.UpstreamTimeout}}}}
 }
 
 // ntfyTimeout is pr_ready_notify.DEFAULT_TIMEOUT_SECONDS.

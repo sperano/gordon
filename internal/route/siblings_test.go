@@ -62,15 +62,16 @@ func TestEarlierOverlappingSiblingHoldsMergeWhenGreen(t *testing.T) {
 }
 
 // TestHoldLiftsWhenTheEarlierSiblingIsDone pins no deadlock: the hold
-// goes once the earlier sibling's pull request is merged or closed
-// unmerged, or its task is done, cancelled (back in the backlog) or
+// goes once the earlier sibling's pull request is merged (of other files:
+// an overlapping one waits for the branch update, sibling_merges_test) or
+// closed unmerged, or its task is done, cancelled (back in the backlog) or
 // closed; and a later sibling or one changing other files holds nothing.
 func TestHoldLiftsWhenTheEarlierSiblingIsDone(t *testing.T) {
 	prOf := func(state string, files ...string) []route.SiblingPR {
 		return []route.SiblingPR{{Repository: repo, Number: 9, State: state, Files: files}}
 	}
 	cases := map[string]route.Sibling{
-		"merged":          {Task: 7, Index: 1, Status: route.StatusDone, PRs: prOf(route.PRStateMerged, "main.go")},
+		"merged":          {Task: 7, Index: 1, Status: route.StatusDone, PRs: prOf(route.PRStateMerged, "other.go")},
 		"closed":          {Task: 7, Index: 1, Status: route.StatusWaitingOnYou, PRs: prOf(route.PRStateClosed, "main.go")},
 		"task done":       {Task: 7, Index: 1, Done: true, PRs: prOf(route.PRStateOpen, "main.go")},
 		"cancelled":       {Task: 7, Index: 1, Status: route.StatusBacklog, PRs: prOf(route.PRStateOpen, "main.go")},

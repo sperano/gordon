@@ -69,6 +69,9 @@ so that two changes granting different tables edit different lines.
     before a new one)
   - `pull_request_files` (an agent pull request's state and changed files;
     every column but its key updated)
+  - `sibling_trial_merges` and `sibling_branch_updates` (a sibling pull
+    request's trial merges and branch updates: inserted once, never
+    updated or deleted)
   - `pull_request_drafts` (Gordon's record of a pull request it converted to
     a draft: `UPDATE` of `drafted_at` only, and `DELETE`)
   - `agent_subtasks` and `subtask_wakes` (an agent's subtasks and its wake
@@ -374,8 +377,8 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_GITHUB_RECONCILE_INTERVAL` | `0` (off) | pace of the GitHub reconciliation: for each configured repository's open pull requests by a pull-request author, the owner's `/gordon` (and, with `policy.implicit_requests`, implicit) comments, inline comments and reviews and each review bot's latest review with a body, not handled yet, and those pull requests closed from an agent branch, are queued as synthetic deliveries, each once |
 | `GORDON_GITHUB_RECONCILE_LOOKBACK`, `GORDON_GITHUB_RECONCILE_GRACE` | `24h`, `10m` | its window: submitted, created or closed within the first, and longer ago than the second (the webhook may still be on its way) |
 | `GORDON_CONFLICT_RECONCILE_INTERVAL` | `0` (off) | pace of the conflict reconciliation: for each configured Workspace, the repository's open agent PRs based on the Workspace's ref (`base_ref` of its first project, `main` by default) or stacked on another such PR are read one by one, and each GitHub reports in conflict (mergeable `false`, `dirty`) whose episode has no run left is queued, once an hour. A `push` to a Workspace's ref also scans that repository's Workspaces 10 s later, then every 10 s while a candidate's mergeability is not computed yet (GitHub computes it after the base moves), the scan held conflicts back (`GORDON_CONFLICT_MAX_RUNS`, `GORDON_CONFLICT_RATE_FLOOR`) or it fails, at most 6 scans per push; this interval is then only the backstop (a dropped kick, a push to a stacked PR's head branch). One read-only GitHub read per candidate PR and pass |
-| `GORDON_CONFLICT_MAX_RUNS` | `2` (`0`: unbounded) | most conflict runs in flight at once: runs of the `pr-conflict` family not finished, plus conflict deliveries queued and not decided yet. A pass queues only as many confirmed conflicts as are free (in delivery key order; one whose delivery the inbox holds already takes no slot) and reads nothing from GitHub when none is; the rest are found again by a later pass (the periodic one, or a push's kicked scans), so a merge that puts every open agent PR in conflict starts them a few at a time instead of all at once. A held-back conflict is not a failed attempt |
-| `GORDON_CONFLICT_RATE_FLOOR` | `1000` (`0`: off) | the conflict reconciliation queues nothing, and reads nothing from GitHub, while the stored `core` reading (`GORDON_GITHUB_RATE_LIMIT_INTERVAL`) has fewer requests left than this and its reset is still ahead; a reading whose reset passed holds nothing back, so the conflicts resume on the first pass after the reset. Without readings (the rate limit reads off) it holds nothing back |
+| `GORDON_CONFLICT_MAX_RUNS` | `2` (`0`: unbounded) | most conflict runs in flight at once: runs of the `pr-conflict` family not finished, plus conflict deliveries queued and not decided yet. A pass queues only as many confirmed conflicts as are free (in delivery key order; one whose delivery the inbox holds already takes no slot) and reads nothing from GitHub when none is; the rest are found again by a later pass (the periodic one, or a push's kicked scans), so a merge that puts every open agent PR in conflict starts them a few at a time instead of all at once. A held-back conflict is not a failed attempt. A sibling trial merge or branch update waits (deferred) while the conflict runs fill this bound |
+| `GORDON_CONFLICT_RATE_FLOOR` | `1000` (`0`: off) | the conflict reconciliation queues nothing, and reads nothing from GitHub, while the stored `core` reading (`GORDON_GITHUB_RATE_LIMIT_INTERVAL`) has fewer requests left than this and its reset is still ahead; a reading whose reset passed holds nothing back, so the conflicts resume on the first pass after the reset. Without readings (the rate limit reads off) it holds nothing back. The sibling trial merges and branch updates wait (deferred) below it too |
 | `GORDON_GITHUB_RATE_LIMIT_INTERVAL` | `5m` (`0`: off) | pace of the GitHub App installation's rate limit reads, for the web header: `GET /rate_limit` (it does not count against the limit) with an installation token minted for no one repository and `metadata: read` only, its `core` and `graphql` resources stored in `github_rate_limits` (each replica writes; an older reading never replaces a newer one) and in their history, `github_rate_limit_readings` (kept 3 h; the MCP server's `github_rate_limits`). The installation's budget is shared by Gordon's GitHub reads and writes and every agent's `GH_TOKEN`. A failed read is logged and leaves the last reading; the web mode reads the table and never holds a GitHub key |
 | `GORDON_LIMIT_RESTART_MAX` | `3` | restarts of one chain after a subscription limit; then the gave-up notice |
 | `GORDON_LIMIT_RESTART_GRACE`, `GORDON_LIMIT_RESTART_FALLBACK` | `2m`, `1h` | a limit stop restarts this long after its reset; without a known reset time, the fallback after its Task's completion |
@@ -1682,7 +1685,8 @@ repository, a repository without an entry is refused; `cubic_repos`,
   OVERLAP notice per pair, and the later one's merge when green waits
   (MERGE WHEN GREEN WAITS on its task, once per head) until the earlier
   one is merged or closed, or its task is done, won't do or back in the
-  backlog. Earlier is the scheduler's order: blocked-by among the
+  backlog, unless a trial merge of the two heads is clean (next item).
+  Earlier is the scheduler's order: blocked-by among the
   siblings, then position, then id; a cycle is cut in position order, so
   the first one never waits. Only Gordon's merge waits: labels, the ready
   notice and a merge by hand are unchanged. A merged or closed pull
@@ -1690,6 +1694,47 @@ repository, a repository without an entry is refused; `cubic_repos`,
   readiness read re-reads an overlapping sibling still recorded open, so
   a missed event never holds a merge for good. The web app marks the
   subtasks whose pull requests overlap (`ScheduleNode.overlapsWith`).
+- **Sibling trial merges and branch updates** (migration
+  `202612141817_sibling_merges`): before the later head waits, Gordon
+  tries the merge of the two heads (`trial-merge`, once per pair of heads,
+  only for a head ready and asking for merge when green). GitHub's merges
+  API takes only a branch as its base, so the trial creates a `[skip ci]`
+  commit of the later head's tree on that head, a short-lived branch
+  `gordon-trial-<pr>-<head8>-<sibling>-<sibling head8>` at it, merges the
+  earlier head into it (201 clean, 409 conflict, any other refusal failed)
+  and deletes the branch, even after the attempt timed out or was
+  cancelled. A clean trial lifts the wait; a conflict or a
+  failure keeps it and posts MERGE WHEN GREEN WAITS; while the trial is
+  queued the merge waits silently. A sibling head not read fresh is not
+  tried and holds as before.
+- Once an overlapping sibling pull request merged, each open sibling pull
+  request changing a common file gets an `update-branch` (once per pull
+  request and merged sibling): unless the head already holds its base
+  branch (compare, `current`), GitHub's update-branch pinned to the head
+  merges the base into it (`updated`), so its checks run again; a 422 on
+  an unmoved head is recorded `conflict` and left to the conflict run,
+  another refusal (a workflow file) `refused`. Gordon's merge when green
+  waits for a branch update queued and not recorded, and for one GitHub
+  accepted until its push lands (at most `route.BranchUpdateLanding`).
+  The push of an accepted update starts no reviewer when it brings in
+  only the base and every review check the pull request expects passed on
+  the head it updated: each is posted skipped, naming that head;
+  otherwise it is reviewed as any push. Only the base: a merge commit
+  whose first parent is the head Gordon updated, whose second is on the
+  base branch, and which changes, against that second parent, exactly the
+  files the updated head changed, each with the updated head's status
+  and blob or, for a file the base changed too, the same hunks (compared
+  without their line numbers), and a renamed file renamed from the same
+  path; a
+  listing GitHub truncates, or a shared file whose blob differs and has
+  no patch, is reviewed. A head that moved after an
+  ambiguous update is not taken for Gordon's: its push is reviewed.
+- Both write through the outbox (keyed by the pull request, its head and
+  the sibling's head or merged pull request), need `contents` and `pull
+  requests` write (the merge's token), are held back (deferred, not
+  failed) while the conflict runs fill `GORDON_CONFLICT_MAX_RUNS` or the
+  core budget is below `GORDON_CONFLICT_RATE_FLOOR`, and once recorded
+  queue a readiness decision of the head.
 
 ### What the GitHub families need
 
