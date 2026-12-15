@@ -360,13 +360,12 @@ describe('TaskPage command row', () => {
 		expect(screen.queryByRole('combobox', { name: 'Change agent' })).toBeNull();
 	});
 
-	it('moves the task from the select once confirmed, and offers none once it is in review', async () => {
+	it('moves the task as soon as a project is picked, and offers none once it is in review', async () => {
 		const { commands, emit, status } = setup(thread({ task: { ...thread().task, status: 'WAITING_ON_YOU' } }));
 		await settle();
 		const select = screen.getByRole('combobox', { name: 'Move to project' });
 		expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Move to…', 'dummy', 'sillage']);
 		await fireEvent.change(select, { target: { value: 'dummy' } });
-		await fireEvent.click(within(screen.getByRole('group', { name: 'Confirm move' })).getByRole('button', { name: 'Move' }));
 		await settle();
 		expect(commands.moveTask).toHaveBeenCalledWith('1', 'k1', 'dummy');
 		const sent = within(screen.getByRole('list', { name: 'Commands sent' }));

@@ -6,7 +6,7 @@
 	// board's drag to running would. The agent select changes the agent (the
 	// model) the task's next runs take, the cores and memory selects the
 	// resources they request; the project select moves a misfiled task to
-	// another routed project, once confirmed. A command that turns a
+	// another routed project at once. A command that turns a
 	// setting on (auto merge) shows pressed, and sends nothing, while the
 	// setting is on.
 	import {
@@ -64,15 +64,12 @@
 	const offers = $derived(commands.length > 0 || agents.length > 0 || projects.length > 0 || hasResources);
 
 	let confirming = $state<RowCommandSpec | undefined>();
-	/** The project a move waits for its confirmation to. */
-	let moving = $state<string | undefined>();
 
 	function click(spec: RowCommandSpec) {
 		if (spec.on) {
 			return;
 		}
 		if (spec.confirm) {
-			moving = undefined;
 			confirming = spec;
 		} else {
 			onsend(spec);
@@ -92,15 +89,6 @@
 		const project = e.currentTarget.value;
 		// The select always shows its prompt: the header shows the task's project.
 		e.currentTarget.value = '';
-		if (project) {
-			confirming = undefined;
-			moving = project;
-		}
-	}
-
-	function confirmMove() {
-		const project = moving;
-		moving = undefined;
 		if (project) {
 			onmove?.(project);
 		}
@@ -180,13 +168,6 @@
 				<span role="alert">{confirming.confirm}</span>
 				<button type="button" class="primary" onclick={confirm}>{confirming.label}</button>
 				<button type="button" onclick={() => (confirming = undefined)}>Keep as is</button>
-			</div>
-		{/if}
-		{#if moving}
-			<div class="confirm" role="group" aria-label="Confirm move">
-				<span role="alert">Move this task to {moving}?</span>
-				<button type="button" class="primary" onclick={confirmMove}>Move</button>
-				<button type="button" onclick={() => (moving = undefined)}>Keep as is</button>
 			</div>
 		{/if}
 		{#if sent.length > 0}
