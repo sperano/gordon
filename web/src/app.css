@@ -65,6 +65,11 @@
 	--color-success-strong: light-dark(#15803d, #4ade80);
 	--color-on-success-strong: light-dark(#ffffff, #052e16);
 
+	/* The notification toasts: a soft blue card edged with the accent, so
+	 * it stands out from the page's white or slate surfaces. */
+	--color-toast-bg: light-dark(#e0ecfc, #1e3656);
+	--color-toast-border: var(--color-accent);
+
 	/* The board's parent stripes: a parent's subtasks share one, by its id
 	 * (board.ts parentTone); marks on the card's surface. */
 	--color-parent-1: light-dark(#6d4fc2, #b6a5f5);
@@ -145,7 +150,7 @@
 	/* The shell. */
 	--nav-width: 13.75rem;
 	--page-narrow: 60rem;
-	/* The notification toasts in the page's corner. */
+	/* The notification toasts in the page's top right corner. */
 	--toast-width: 24rem;
 	/* The sidebar's 8-bit portrait, drawn far smaller than its source. */
 	--brand-portrait: 6rem;

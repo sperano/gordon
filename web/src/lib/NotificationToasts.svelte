@@ -95,8 +95,8 @@
 <style>
 	.toasts {
 		position: fixed;
+		top: var(--space-4);
 		right: var(--space-4);
-		bottom: var(--space-4);
 		z-index: 20;
 		display: flex;
 		flex-direction: column;
@@ -111,6 +111,10 @@
 		justify-content: space-between;
 		gap: var(--space-2);
 		padding: var(--space-2) var(--space-4);
+		background: var(--color-toast-bg);
+		border-color: var(--color-toast-border);
+		border-left-width: var(--space-1);
+		box-shadow: 0 var(--space-1) var(--space-3) var(--color-shadow);
 		pointer-events: auto;
 	}
 	.text {
