@@ -180,4 +180,32 @@ describe('TaskPage of the global chat', () => {
 		await settle();
 		expect(screen.getByRole('alert').textContent).toBe('Could not read the global Session: database unavailable');
 	});
+
+	it('opens scrolled to the end of the thread, its reply box in view', async () => {
+		const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+		try {
+			setup();
+			await settle();
+			expect(scroll).toHaveBeenCalledTimes(1);
+			expect(scroll).toHaveBeenCalledWith({ block: 'end' });
+			const box = scroll.mock.contexts[0] as HTMLElement;
+			expect(box.querySelector('ol[aria-label="Thread"]')).not.toBeNull();
+			expect(within(box).getByText('Cover the backoff cap')).toBeTruthy();
+			expect(within(box).getByRole('textbox', { name: 'Message' })).toBeTruthy();
+		} finally {
+			scroll.mockRestore();
+		}
+	});
+
+	it("leaves a project's task page where it opens", async () => {
+		const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+		try {
+			setup(thread({ entries: [REPLY] }));
+			await settle();
+			expect(screen.getByText('Cover the backoff cap')).toBeTruthy();
+			expect(scroll).not.toHaveBeenCalled();
+		} finally {
+			scroll.mockRestore();
+		}
+	});
 });
