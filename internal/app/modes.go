@@ -138,6 +138,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	proc := processor(cfg, s, m, log, projects, github, keys)
 	builds := imageBuildScheduler(cfg, s, k, github)
 	ex := executors(cfg, s, k, app, m, log, github, keys)
+	wireResolutionKick(ex, proc)
 	wireImageBuildIntake(cfg, builds, s.ImageBuilds(), proc, github, ex)
 	proc.State.Readiness = readinessReaders(cfg, k, app, s, github, s)
 	proc.State.BaseUpdates = baseUpdateReader(cfg, app, s)
@@ -241,7 +242,8 @@ func githubReader(cfg config.Worker, m *metrics.Metrics, app *githubapp.App) ups
 func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.Logger, projects *worker.Limiter,
 	github upstream.GitHub, keys *mcp.Keyring) *worker.Processor {
 	p := &worker.Processor{
-		Store: s, Router: route.Router{Config: cfg.Routing, Choices: resourceChoices(cfg)},
+		Store: s, Router: route.Router{Config: cfg.Routing, Choices: resourceChoices(cfg),
+			SiblingResolve: cfg.SiblingResolveOn()},
 		State: worker.StateReader{Config: cfg.Routing, Tasks: worker.KeyedTasks{Config: cfg.Routing, Gordon: s},
 			PRs: github, History: github,
 			Thread:   transcript.Thread{Store: s, Service: cfg.Routing.Policy.VikunjaServiceUser},

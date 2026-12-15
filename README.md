@@ -196,7 +196,11 @@ labels, ntfy and auto-merge.
   overlapping sibling unless a `trial-merge` of their heads is clean, and
   an `update-branch` once an overlapping sibling merged, whose push, when
   it brings in only the base, carries the reviewed head's passed review
-  checks instead of starting reviewers);
+  checks instead of starting reviewers;
+  a `sibling-resolve` when the trial conflicts and the earlier sibling is
+  ready to merge: a `pr-conflict` run that resolves the conflict on a
+  `gordon-resolve-` side branch, then a `sibling-replay` of it once the
+  sibling merged with that head, or a `sibling-discard` once a head moved);
   the post-merge steps (`post-merge-steps`: the steps
   an agent declared bound to its pull request's merge commit, then waiting
   for the owner's go, one model-free runner Task per step, in order, each
@@ -425,6 +429,10 @@ labels, ntfy and auto-merge.
   It also makes the sibling pull requests' trial merges (on a short-lived
   `gordon-trial-` branch, since GitHub's merges API takes only a branch)
   and branch updates, within the conflict runs' bounds.
+  It also starts, replays and discards their speculative conflict
+  resolutions (the side branch, the replay through GitHub's commit, merge
+  and ref APIs, a fallback kicking the conflict reconciliation), within
+  the same bounds.
 - `internal/limits`: What the run completions tell of the agents'
   subscription accounts (each oauth credential Secret a configured runner
   uses): the limit stops still in force, and whether a run on the account

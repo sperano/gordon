@@ -44,6 +44,10 @@ type Router struct {
 	// Builds is the image catalogue a push and a signed image-build
 	// request are routed against; nil while image builds are off.
 	Builds buildrequest.Catalog
+	// SiblingResolve starts speculative conflict resolutions of sibling
+	// pull requests: on only when the dispatch configuration has their
+	// Task template (dispatch.SiblingConflictFamily).
+	SiblingResolve bool
 }
 
 // Decide authenticates, parses and routes one delivery.

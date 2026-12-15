@@ -37,6 +37,24 @@ func TestRouterTakesTheResourceChoices(t *testing.T) {
 	}
 }
 
+// TestRouterStartsResolutionsWithTheirTemplate: the worker's router
+// starts speculative resolutions only when the dispatch file has their
+// Task template.
+func TestRouterStartsResolutionsWithTheirTemplate(t *testing.T) {
+	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{}}
+	p := processor(cfg, &store.Store{}, metrics.New(), slog.New(slog.DiscardHandler), &worker.Limiter{},
+		upstream.GitHub{}, nil)
+	if p.Router.SiblingResolve {
+		t.Error("router starts resolutions without their template")
+	}
+	cfg.Kelos.Dispatch.Families = dispatch.Families{dispatch.SiblingConflictFamily: {Prompt: "{{.side_branch}}"}}
+	p = processor(cfg, &store.Store{}, metrics.New(), slog.New(slog.DiscardHandler), &worker.Limiter{},
+		upstream.GitHub{}, nil)
+	if !p.Router.SiblingResolve {
+		t.Error("router starts no resolution with their template")
+	}
+}
+
 // TestResourcesSetterIsRegistered: the store performs set-resources,
 // on a worker without Kelos too.
 func TestResourcesSetterIsRegistered(t *testing.T) {

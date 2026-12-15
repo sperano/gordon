@@ -75,6 +75,17 @@ const (
 	// overlapping pull request merged, and records the outcome; Detail
 	// is the merged sibling pull request (BranchUpdate).
 	UpdateBranch Kind = "update-branch"
+	// SiblingResolve starts the speculative resolution of the target
+	// pull request's head Value against a ready sibling's head its trial
+	// merge conflicted with: a side branch at Value and the run that
+	// resolves the conflict on it. SiblingReplay replays a finished one
+	// onto the pull request once the sibling merged with that head, or
+	// falls back; SiblingDiscard drops one a moved head made stale. Each
+	// one's Detail is "<sibling pull request>@<sibling head SHA>"
+	// (Speculation).
+	SiblingResolve Kind = "sibling-resolve"
+	SiblingReplay  Kind = "sibling-replay"
+	SiblingDiscard Kind = "sibling-discard"
 	// ClosePullRequest closes the target pull request unmerged (a delete
 	// command's, once per command: its key ends the action's); one merged
 	// or closed already is left as it is.
@@ -353,6 +364,17 @@ func Trial(repo string, number int, head string, sibling int, siblingHead string
 func BranchUpdate(repo string, number int, head string, sibling int) Action {
 	a := New(UpdateBranch, PullRequest(repo, number), head)
 	a.Detail = strconv.Itoa(sibling)
+	a.Key += ":" + a.Detail
+	return a
+}
+
+// Speculation is a speculative resolution's action of kind (SiblingResolve,
+// SiblingReplay or SiblingDiscard) for the pull request's head and the
+// sibling pull request's head: its key carries both heads, so each pair
+// of heads is its own intent.
+func Speculation(kind Kind, repo string, number int, head string, sibling int, siblingHead string) Action {
+	a := New(kind, PullRequest(repo, number), head)
+	a.Detail = fmt.Sprintf("%d@%s", sibling, siblingHead)
 	a.Key += ":" + a.Detail
 	return a
 }

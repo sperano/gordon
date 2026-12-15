@@ -30,3 +30,11 @@ func PullRequestPayload(action string, pr PullRequest) any {
 	body.Repository.FullName = pr.Repository
 	return body
 }
+
+// SiblingResolvePayload is the synthetic pull_request body of pr's
+// speculative resolution against r (ActionSiblingResolve).
+func SiblingResolvePayload(pr PullRequest, r SiblingResolve) any {
+	body := PullRequestPayload(ActionSiblingResolve, pr).(githubBody)
+	body.Gordon = &gordonFields{Sibling: r.Sibling, SiblingHead: r.SiblingHead}
+	return body
+}

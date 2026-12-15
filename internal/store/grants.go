@@ -59,6 +59,7 @@ var workerTables = []string{
 	"run_streams",
 	"runs",
 	"sibling_branch_updates",
+	"sibling_resolutions",
 	"sibling_trial_merges",
 	"subtask_wakes",
 	"task_labels",
@@ -119,6 +120,8 @@ var workerUpdates = map[string]string{
 	// A wake gains members and requests while pending (the backstop
 	// marks its tries), then fires or is cancelled; its parent is fixed.
 	"subtask_wakes": "state, members, requests, results, updated_at, fired_at, tried_at",
+	// A speculative resolution is settled once; its heads are fixed.
+	"sibling_resolutions": "outcome, settled_at",
 	// An ntfy send's reservation gets its outcome; its head and attempt
 	// are fixed.
 	"ntfy_sends": "outcome, updated_at",

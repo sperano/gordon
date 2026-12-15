@@ -72,6 +72,9 @@ so that two changes granting different tables edit different lines.
   - `sibling_trial_merges` and `sibling_branch_updates` (a sibling pull
     request's trial merges and branch updates: inserted once, never
     updated or deleted)
+  - `sibling_resolutions` (a sibling pull request's speculative conflict
+    resolutions: inserted once, then `outcome` and `settled_at` set once;
+    nothing deleted)
   - `pull_request_drafts` (Gordon's record of a pull request it converted to
     a draft: `UPDATE` of `drafted_at` only, and `DELETE`)
   - `agent_subtasks` and `subtask_wakes` (an agent's subtasks and its wake
@@ -377,8 +380,8 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_GITHUB_RECONCILE_INTERVAL` | `0` (off) | pace of the GitHub reconciliation: for each configured repository's open pull requests by a pull-request author, the owner's `/gordon` (and, with `policy.implicit_requests`, implicit) comments, inline comments and reviews and each review bot's latest review with a body, not handled yet, and those pull requests closed from an agent branch, are queued as synthetic deliveries, each once |
 | `GORDON_GITHUB_RECONCILE_LOOKBACK`, `GORDON_GITHUB_RECONCILE_GRACE` | `24h`, `10m` | its window: submitted, created or closed within the first, and longer ago than the second (the webhook may still be on its way) |
 | `GORDON_CONFLICT_RECONCILE_INTERVAL` | `0` (off) | pace of the conflict reconciliation: for each configured Workspace, the repository's open agent PRs based on the Workspace's ref (`base_ref` of its first project, `main` by default) or stacked on another such PR are read one by one, and each GitHub reports in conflict (mergeable `false`, `dirty`) whose episode has no run left is queued, once an hour. A `push` to a Workspace's ref also scans that repository's Workspaces 10 s later, then every 10 s while a candidate's mergeability is not computed yet (GitHub computes it after the base moves), the scan held conflicts back (`GORDON_CONFLICT_MAX_RUNS`, `GORDON_CONFLICT_RATE_FLOOR`) or it fails, at most 6 scans per push; this interval is then only the backstop (a dropped kick, a push to a stacked PR's head branch). One read-only GitHub read per candidate PR and pass |
-| `GORDON_CONFLICT_MAX_RUNS` | `2` (`0`: unbounded) | most conflict runs in flight at once: runs of the `pr-conflict` family not finished, plus conflict deliveries queued and not decided yet. A pass queues only as many confirmed conflicts as are free (in delivery key order; one whose delivery the inbox holds already takes no slot) and reads nothing from GitHub when none is; the rest are found again by a later pass (the periodic one, or a push's kicked scans), so a merge that puts every open agent PR in conflict starts them a few at a time instead of all at once. A held-back conflict is not a failed attempt. A sibling trial merge or branch update waits (deferred) while the conflict runs fill this bound |
-| `GORDON_CONFLICT_RATE_FLOOR` | `1000` (`0`: off) | the conflict reconciliation queues nothing, and reads nothing from GitHub, while the stored `core` reading (`GORDON_GITHUB_RATE_LIMIT_INTERVAL`) has fewer requests left than this and its reset is still ahead; a reading whose reset passed holds nothing back, so the conflicts resume on the first pass after the reset. Without readings (the rate limit reads off) it holds nothing back. The sibling trial merges and branch updates wait (deferred) below it too |
+| `GORDON_CONFLICT_MAX_RUNS` | `2` (`0`: unbounded) | most conflict runs in flight at once: runs of the `pr-conflict` family not finished, plus conflict deliveries queued and not decided yet. A pass queues only as many confirmed conflicts as are free (in delivery key order; one whose delivery the inbox holds already takes no slot) and reads nothing from GitHub when none is; the rest are found again by a later pass (the periodic one, or a push's kicked scans), so a merge that puts every open agent PR in conflict starts them a few at a time instead of all at once. A held-back conflict is not a failed attempt. A sibling trial merge, branch update, speculative resolution or replay waits (deferred) while the conflict runs fill this bound, a speculative resolution's run and its queued delivery counted among them. A conflict whose head has a speculative resolution not settled yet is left to its replay (counted as an unknown mergeability, so a kicked scan looks again) |
+| `GORDON_CONFLICT_RATE_FLOOR` | `1000` (`0`: off) | the conflict reconciliation queues nothing, and reads nothing from GitHub, while the stored `core` reading (`GORDON_GITHUB_RATE_LIMIT_INTERVAL`) has fewer requests left than this and its reset is still ahead; a reading whose reset passed holds nothing back, so the conflicts resume on the first pass after the reset. Without readings (the rate limit reads off) it holds nothing back. The sibling trial merges, branch updates, speculative resolutions and replays wait (deferred) below it too |
 | `GORDON_GITHUB_RATE_LIMIT_INTERVAL` | `5m` (`0`: off) | pace of the GitHub App installation's rate limit reads, for the web header: `GET /rate_limit` (it does not count against the limit) with an installation token minted for no one repository and `metadata: read` only, its `core` and `graphql` resources stored in `github_rate_limits` (each replica writes; an older reading never replaces a newer one) and in their history, `github_rate_limit_readings` (kept 3 h; the MCP server's `github_rate_limits`). The installation's budget is shared by Gordon's GitHub reads and writes and every agent's `GH_TOKEN`. A failed read is logged and leaves the last reading; the web mode reads the table and never holds a GitHub key |
 | `GORDON_LIMIT_RESTART_MAX` | `3` | restarts of one chain after a subscription limit; then the gave-up notice |
 | `GORDON_LIMIT_RESTART_GRACE`, `GORDON_LIMIT_RESTART_FALLBACK` | `2m`, `1h` | a limit stop restarts this long after its reset; without a known reset time, the fallback after its Task's completion |
@@ -453,7 +456,7 @@ hold Gordon's Tasks equal to the golden Tasks in
 | `memory_labels` | exact, unpadded Vikunja label names mapped to a Kubernetes memory quantity of at least one whole byte (`{"ram:16": "16Gi"}`), read on the same task as `core_labels` (a pull request's own labels select nothing); its keys are also the memory choices a task row may name (`tasks.memory`), which win over the labels: a row naming a key the file no longer has rejects the Task (`task-spec-unknown-memory-choice`); after the composed pod and any `core_labels` selection, a selection sets the resulting `resources.limits.memory` and lowers a composed `resources.requests.memory` above it to the same quantity (Kubernetes refuses a request above its limit); every other resource stays as composed; unconfigured labels are inert, aliases for one quantity (`16Gi`, `16384Mi`) may coexist, and labels selecting different quantities reject the Task (`memory-label-conflict`); an empty or padded label, or a value that is no quantity of whole bytes (`500m`, `1.5`), fails the configuration load |
 | `arch_labels` | exact, unpadded Vikunja label names mapped to a `kubernetes.io/arch` value (`{"amd64": "amd64"}`), read on the same task as `core_labels` (a pull request's own labels select nothing); every run of a labelled task, of every family, gets the requirement `kubernetes.io/arch In [<arch>]` appended to each required node-affinity term of its composed pod (one term holding only it when there is none; the rest of the affinity is untouched) and, when its runner declares one in the routing configuration's `runners.<name>.arch_images` (`{"amd64": "<image>"}`: architecture to image), that image in place of the runner's `image`; unconfigured labels are inert, aliases for one architecture may coexist, and labels selecting different architectures reject the Task (`arch-label-conflict`); an empty or padded label, architecture or `arch_images` architecture, or an empty `arch_images` image, fails the configuration load |
 | `common_secrets` | Secrets every profile may reference (the admission policy's `commonSecrets`: runner credentials, the variants' Vikunja and Authentik identities, Gordon's own, the run-link token) |
-| `families` | per family (`task-implement`, `task-discuss`, `task-followup`, `task-followup-answer`, `task-followup-discuss`, `pr-followup`, `pr-review`, `task-ops`, the ops runs' template: the legacy `vikunja-ops-*` spawners' `taskTemplate`, `task-aws-apply`, the aws-apply runs' template, `task-ansible-apply`, the ansible-apply runs' template, and `task-wake` and `task-wake-discuss`, the wake runs' templates (see "Agent subtasks"), whose `prompt` must quote `{{.wake}}` or the configuration is refused, and `alert-triage`, an alert batch's triage run (see "Alert triage"), required once the routing file has an `alert_triage` and whose `prompt` must quote `{{.alerts}}`; each is required once its mode is on, and a run of the mode without it is rejected `task-spec-no-task-template`; a family may still be keyed by its name before the rename, `vikunja-` in place of `task-` (`vikunja-implement`, `vikunja-ops`, ...), read as the current one, but not under both names): `prompt`, `labels`, `annotations`, `agent_configs` (`@project` and `@vikunja` expand to the project's and the variant's), `ttl_seconds_after_finished`, `pod_failure_policy`, `pod` |
+| `families` | per family (`task-implement`, `task-discuss`, `task-followup`, `task-followup-answer`, `task-followup-discuss`, `pr-followup`, `pr-review`, `task-ops`, the ops runs' template: the legacy `vikunja-ops-*` spawners' `taskTemplate`, `task-aws-apply`, the aws-apply runs' template, `task-ansible-apply`, the ansible-apply runs' template, and `task-wake` and `task-wake-discuss`, the wake runs' templates (see "Agent subtasks"), whose `prompt` must quote `{{.wake}}` or the configuration is refused, and `alert-triage`, an alert batch's triage run (see "Alert triage"), required once the routing file has an `alert_triage` and whose `prompt` must quote `{{.alerts}}`, and `pr-conflict-sibling`, a speculative conflict resolution's `pr-conflict` run (see "Sibling pull requests"), whose `prompt` must quote `{{.side_branch}}`: without it Gordon starts no speculative resolution; each is required once its mode is on, and a run of the mode without it is rejected `task-spec-no-task-template`; a family may still be keyed by its name before the rename, `vikunja-` in place of `task-` (`vikunja-implement`, `vikunja-ops`, ...), read as the current one, but not under both names): `prompt`, `labels`, `annotations`, `agent_configs` (`@project` and `@vikunja` expand to the project's and the variant's), `ttl_seconds_after_finished`, `pod_failure_policy`, `pod` |
 | `workspaces`, `profiles`, `variants` | pod pieces per Workspace (keyed by the project's writing Workspace; they apply to its read-only copy too), per execution profile (with the `secrets` it grants and its reserved pod `labels`, which nothing else may set) and per variant (`agent_config_suffix`, `vikunja_agent_config`, `pod`). Every routing variant and profile needs an entry, `{}` at least: a run without one is rejected (`task-spec-unknown-variant`, `task-spec-unknown-profile`) |
 | `pod` (each piece) | `labels` (profiles only), `resources`, `affinity`, `env`, `extraInitContainers`, `lastInitContainers`, `volumes`, `volumeMounts`: `resources` and `affinity` objects, each list entry an object with a `name`. Lists concatenate family, Workspace, profile, variant, then volumes repeated by `name` and volume mounts repeated by `mountPath` collapse to the first when equal and reject the Task (`task-spec-pod-invalid`) when they differ; an `env` entry, top-level or in an init container's `env`, marked `"gordonOmitIfEmpty": true` is dropped when its rendered `value` is empty and it has no `valueFrom` (a kept one loses the key), and the key is refused anywhere else; an unmarked entry whose `value` is empty stays without the `value` (the pod still gets the empty variable; the Kelos controller drops an empty `value` when it updates the Task, which the API server refuses as a spec change, so the Task never starts); every piece's `lastInitContainers` come after every piece's `extraInitContainers` (the family's `pr-opener` after the puckdb profile's `test-postgres`, as the spawners order them) |
 | `limits` | `default` and per-`variants` caps on unfinished, non-`Waiting` Tasks per variant (`vikunja.spe.quebec/variant`, legacy Tasks included); a Task still without a phase 15 minutes (`submit.UnstartedGrace`) after its creation was refused by the controller and is not counted, but logged and reported by `gordon_kelos_unstarted_tasks`; `0` is unbounded; a `variants` key not in `variants` is refused |
@@ -1735,6 +1738,51 @@ repository, a repository without an entry is refused; `cubic_repos`,
   failed) while the conflict runs fill `GORDON_CONFLICT_MAX_RUNS` or the
   core budget is below `GORDON_CONFLICT_RATE_FLOOR`, and once recorded
   queue a readiness decision of the head.
+- **Speculative conflict resolution** (migration
+  `202612152307_sibling_resolutions`), only while the dispatch file has
+  the `pr-conflict-sibling` template: when the earliest sibling holding a
+  head's merge has a `conflict` trial with it (not `failed`) and its task
+  is ready to merge, Gordon starts the resolution of that pair of heads,
+  once (`sibling-resolve`): a branch
+  `gordon-resolve-<pr>-<head8>-<sibling>-<sibling head8>` at the head,
+  then a `pr-conflict` run named `<lead>-<workspace>-resolve-<pr>-<sibling
+  head8>-<head8>` on that branch, from the template (fields `sibling`,
+  `sibling_url`, `sibling_head`, `side_branch`, and `head_sha` the head it
+  starts at), which merges the sibling's head into it, resolves the
+  conflict and pushes there, never to the pull request. GitHub refusing
+  the branch settles it `failed`. Its run is decided from a synthetic
+  delivery (`gordon-sibling-resolve`) against the fresh pull request,
+  stale once its head moved.
+- While that resolution is not settled, the head is not branch-updated
+  after the sibling's merge (its merge when green waits), and the conflict
+  reconciliation leaves its conflict alone. Once the sibling merged,
+  `sibling-replay` waits for the run to end, then checks that the
+  sibling merged with the head the run used, the pull request is still at
+  its head, and the side branch moved and holds both heads. Gordon
+  squash-merges, so the base holds the sibling's change but not its head,
+  and GitHub's update-branch would redo the conflict the run resolved: the
+  replay instead creates a commit of the base tip's tree whose parents are
+  the tip and the sibling's head (it changes nothing, and records that the
+  base holds that head), merges it into the side branch (the merges API),
+  and fast-forwards the pull request's branch to that merge (a ref update,
+  not forced): one push, `replayed`, reviewed as any push (it carries
+  agent code, and no branch update is recorded for it). The pull
+  request's diff against its base is then its own change plus the
+  resolution. When the base moved on past the sibling's merge, the merge
+  brings that in too; a change of it conflicting with the resolution
+  refuses the merge (409).
+- Any check that fails, or a write GitHub refuses (the merge's 409, a
+  refused fast-forward, a workflow file the App may not write), settles
+  the resolution `failed`; a push to either pull request, a sibling closed
+  or merged with another head settles it `discarded` (`sibling-discard`,
+  once its run ended). Both delete the side branch, queue a readiness
+  decision of the head (its branch update follows, and its conflict run
+  on a conflict), and kick the conflict reconciliation of the base.
+  A replay deletes the side branch too. A side branch whose pull request
+  closes or merges before either stays until deleted by hand.
+- The three write through the outbox, keyed by the pull request, its head
+  and the sibling's head, with the trial merges' `contents` and `pull
+  requests` write.
 
 ### What the GitHub families need
 

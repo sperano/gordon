@@ -17,6 +17,7 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/config"
+	"github.com/sperano/gordon/internal/ghlife"
 	"github.com/sperano/gordon/internal/githubapp"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/kelos/kelostest"
@@ -86,7 +87,9 @@ func TestExecutorsRouteGitHubKindsToTheApp(t *testing.T) {
 		action.React: both, action.AddLabel: both, action.RemoveLabel: both, action.PostNotice: both,
 		action.ConvertDraft: {upstream.ProviderGitHub}, action.SkippedChecks: {upstream.ProviderGitHub},
 		action.ClosePullRequest: {upstream.ProviderGitHub},
-		action.MoveBucket:       {upstream.ProviderVikunja},
+		action.SiblingResolve:   {upstream.ProviderGitHub}, action.SiblingReplay: {upstream.ProviderGitHub},
+		action.SiblingDiscard: {upstream.ProviderGitHub},
+		action.MoveBucket:     {upstream.ProviderVikunja},
 	} {
 		if got := providers(t, out[kind]); !slices.Equal(got, want) {
 			t.Errorf("%s writes to %v, want %v", kind, got, want)
@@ -223,4 +226,32 @@ func checkReaders(t *testing.T, writer string, messages lifecycle.TaskMessages, 
 	if restarts != 5 {
 		t.Errorf("%s restarts %d, want 5", writer, restarts)
 	}
+}
+
+// TestResolutionKickReachesTheConflictScan: the GitHub writer's kick of
+// a fallen-back speculative resolution goes through the processor's
+// push kick, set after the writer was built, and does nothing while the
+// conflict reconciliation is off.
+func TestResolutionKickReachesTheConflictScan(t *testing.T) {
+	cfg := config.Worker{Routing: profile.Defaults(), GitHubAPIURL: "https://api.example"}
+	app, err := githubapp.Load(appDir(t), cfg.GitHubAPIURL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[action.Kind]worker.Executor{}
+	lifecycleExecutors(out, cfg, nil, nil, app, nil)
+	proc := &worker.Processor{}
+	wireResolutionKick(out, proc)
+	gex, ok := out[action.SiblingReplay].(worker.ByProvider).Executors[upstream.ProviderGitHub].(*ghlife.Executor)
+	if !ok || gex.Kick == nil {
+		t.Fatalf("GitHub writer %T without a kick", out[action.SiblingReplay])
+	}
+	gex.Kick("sperano/vigie", "main") // the reconciliation off: nothing to kick
+	var kicked []string
+	proc.Pushed = func(repo, branch string) { kicked = append(kicked, repo+" "+branch) }
+	gex.Kick("sperano/vigie", "main")
+	if !slices.Equal(kicked, []string{"sperano/vigie main"}) {
+		t.Errorf("kicked %v, want the push kick", kicked)
+	}
+	wireResolutionKick(map[action.Kind]worker.Executor{}, proc) // no GitHub writer: nothing to wire
 }

@@ -51,6 +51,8 @@ func (r Router) pullRequest(ev event.Event, st State, led Ledger) Decision {
 	switch ev.Action {
 	case event.ActionConflict:
 		return r.conflict(ev, st, led)
+	case event.ActionSiblingResolve:
+		return r.siblingResolve(ev, st, led)
 	case event.ActionReadiness:
 		if !ev.GitHub.Synthetic {
 			return Decision{Outcome: Ignore, Reason: ReasonActionNotRouted}

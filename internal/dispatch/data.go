@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -64,7 +65,12 @@ type Input struct {
 //     Payload.Review.ID, Payload.PullRequest.Head.SHA (and .GetSHA),
 //     Payload.PullRequest.Head.Ref, Payload.PullRequest.Base.Ref;
 //   - pr-conflict, the conflict dispatch's fields: id and ID (the
-//     episode), number, title, url, base_ref, base_sha, head_sha;
+//     episode), number, title, url, base_ref, base_sha, head_sha; a
+//     speculative resolution's (pr-conflict-sibling) also sibling (the
+//     earlier sibling pull request's number), sibling_url, sibling_head
+//     (the head to merge and resolve against) and side_branch (the
+//     Task's branch, at head_sha, which the resolution is pushed to);
+//     its head_sha is the identity's, the head the side branch starts at;
 //   - runs naming a Gordon task (run.Identity.GordonTaskID: a task's
 //     run, or a pull request's run whose head is a task's): gordon_task,
 //     that Gordon id, which links the task's page
@@ -187,6 +193,11 @@ func conflictData(d Data, in Input) {
 	d["id"], d["ID"] = in.Run.Identity.Episode, in.Run.Identity.Episode
 	d["number"], d["title"], d["url"] = strconv.Itoa(pr.Number), pr.Title, pr.URL
 	d["base_ref"], d["base_sha"], d["head_sha"] = pr.BaseRef, pr.BaseSHA, pr.HeadSHA
+	if id := in.Run.Identity; id.SiblingHead != "" {
+		d["sibling"], d["sibling_head"], d["side_branch"] = strconv.Itoa(id.Sibling), id.SiblingHead, id.SideBranch
+		d["sibling_url"] = fmt.Sprintf("https://github.com/%s/pull/%d", pr.Repository, id.Sibling)
+		d["head_sha"] = id.HeadSHA
+	}
 }
 
 // formatNames name a description's format in a prompt.
