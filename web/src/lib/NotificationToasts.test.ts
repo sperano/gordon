@@ -64,6 +64,13 @@ describe("NotificationToasts", () => {
     ).toBe("/tasks/8");
   });
 
+  it("starts the stack at the top it is given, the viewport's edge by default", async () => {
+    const { stack, view } = setup();
+    expect(stack.style.getPropertyValue("--toasts-top")).toBe("0px");
+    await view.rerender({ top: 48 });
+    expect(stack.style.getPropertyValue("--toasts-top")).toBe("48px");
+  });
+
   it("dismisses a toast from its button or its link", async () => {
     const { dismiss } = setup();
     await fireEvent.click(screen.getByRole("button", { name: "Dismiss Docs" }));
