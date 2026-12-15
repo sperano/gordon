@@ -188,6 +188,19 @@ func TestReplayWaitsForTheRun(t *testing.T) {
 	}
 }
 
+// TestReplaySharesTheConflictBounds: a replay waits (deferred at the
+// cap, nothing written or settled) while the conflict runs fill their
+// cap, even with its run succeeded.
+func TestReplaySharesTheConflictBounds(t *testing.T) {
+	f, l := pendingReplay(t)
+	ex := resolveExecutor(f, l, new([]string))
+	ex.Bounds = &ConflictBounds{Store: fakeBounds{inFlight: 2}, MaxRuns: 2}
+	err := ex.Execute(context.Background(), speculation(action.SiblingReplay))
+	if limit, ok := worker.DeferredLimit(err); !ok || limit != DeferCap || len(f.wrote()) != 0 || l.settled != nil {
+		t.Errorf("err %v writes %v settled %v, want deferred at the cap", err, f.wrote(), l.settled)
+	}
+}
+
 // TestReplayFallsBack pins every fallback: the resolution is settled
 // failed or discarded, its side branch deleted, the pull request's
 // branch left as it was, and the conflict reconciliation of its base
