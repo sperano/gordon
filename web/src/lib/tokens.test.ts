@@ -155,6 +155,15 @@ const PAIRS: [string, string, number][] = [
 	['fg', 'info-bg', TEXT],
 	['muted', 'info-bg', TEXT],
 	['link', 'info-bg', TEXT],
+	// A notification toast: its text, kind and project, task link,
+	// dismiss button, and its edge on the page.
+	['fg', 'toast-bg', TEXT],
+	['muted', 'toast-bg', TEXT],
+	['link', 'toast-bg', TEXT],
+	['focus', 'toast-bg', GRAPHIC],
+	['control-border', 'toast-bg', GRAPHIC],
+	['toast-border', 'bg', GRAPHIC],
+	['toast-border', 'surface', GRAPHIC],
 	['on-accent', 'accent', TEXT],
 	['accent', 'surface', GRAPHIC],
 	// The board column that takes the dragged task.

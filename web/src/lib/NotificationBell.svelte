@@ -42,6 +42,10 @@
 	let permission = $state<AlertPermission>('unsupported');
 	/** The notifications that arrived while this tab was open, on screen. */
 	let toasts = $state<Notification[]>([]);
+	/** The bell's bottom edge in the viewport when toasts last arrived
+	 * (0 once scrolled out of view): the stack starts below it. */
+	let toastsTop = $state(0);
+	let bell: HTMLElement | undefined;
 	/** The highest id this tab has read: only later ones toast or
 	 * alert. None before the first read, which does neither. */
 	let seen: number | undefined;
@@ -83,6 +87,9 @@
 		seen = Math.max(seen ?? 0, latestId(next.items));
 		notes = next;
 		readFailed = false;
+		if (arrived.length > 0) {
+			toastsTop = Math.max(0, bell?.getBoundingClientRect().bottom ?? 0);
+		}
 		toasts = addToasts(toasts, arrived, currentTask);
 		if (alerts.permission() === 'granted') {
 			arrived.forEach(showAlert);
@@ -156,7 +163,7 @@
 
 <svelte:window onkeydown={keydown} />
 
-<div class="bell">
+<div class="bell" bind:this={bell}>
 	<button
 		type="button"
 		aria-label={bellLabel(notes?.unread ?? 0)}
@@ -204,7 +211,7 @@
 	{/if}
 </div>
 
-<NotificationToasts {toasts} dismiss={(id) => (toasts = dropToast(toasts, id))} visibleMs={toastMs} />
+<NotificationToasts {toasts} dismiss={(id) => (toasts = dropToast(toasts, id))} visibleMs={toastMs} top={toastsTop} />
 
 <style>
 	.bell {

@@ -56,6 +56,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -114,5 +115,22 @@ describe("NotificationBell's toasts", () => {
     expect(toastTitles()).toEqual(["Docs"]);
     await advance(REFRESH);
     expect(toastTitles()).toEqual([]);
+  });
+
+  it.each([
+    ["below the bell", 48, "48px"],
+    ["at the top once the bell is scrolled out of view", -20, "0px"],
+  ])("starts the toasts %s", async (_, bottom, top) => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        return new DOMRect(0, 0, 0, this.classList.contains("bell") ? bottom : 0);
+      },
+    );
+    setup(fakeAlerts("unsupported"), null);
+    await advance(0);
+    const stack = screen.getByRole("region", { name: "New notifications" });
+    expect(stack.style.getPropertyValue("--toasts-top")).toBe("0px");
+    await advance(REFRESH);
+    expect(stack.style.getPropertyValue("--toasts-top")).toBe(top);
   });
 });

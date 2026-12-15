@@ -9,9 +9,12 @@
 		toasts: Notification[];
 		dismiss: (id: string) => void;
 		visibleMs?: number;
+		/** The viewport offset, in pixels, the stack starts below (the
+		 * bell's bottom edge, so no toast covers it). */
+		top?: number;
 	}
 
-	let { toasts, dismiss, visibleMs = TOAST_MS }: Props = $props();
+	let { toasts, dismiss, visibleMs = TOAST_MS, top = 0 }: Props = $props();
 
 	/** Pointer or focus in the stack: no toast leaves under the reader.
 	 * Each is tracked apart, so one leaving keeps the other's hold. */
@@ -74,6 +77,7 @@
 <section
 	bind:this={stack}
 	class="toasts"
+	style:--toasts-top={`${top}px`}
 	aria-label="New notifications"
 	aria-live="polite"
 	onmouseenter={() => (pointed = true)}
@@ -95,8 +99,8 @@
 <style>
 	.toasts {
 		position: fixed;
+		top: calc(var(--toasts-top) + var(--space-2));
 		right: var(--space-4);
-		bottom: var(--space-4);
 		z-index: 20;
 		display: flex;
 		flex-direction: column;
@@ -111,6 +115,10 @@
 		justify-content: space-between;
 		gap: var(--space-2);
 		padding: var(--space-2) var(--space-4);
+		background: var(--color-toast-bg);
+		border-color: var(--color-toast-border);
+		border-left-width: var(--space-1);
+		box-shadow: 0 var(--space-1) var(--space-3) var(--color-shadow);
 		pointer-events: auto;
 	}
 	.text {
