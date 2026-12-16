@@ -20,7 +20,7 @@ import (
 // through, both nil when the run events are off. The hub reads the
 // Kelos namespace's Tasks, Jobs, pods and logs from Kelos's API server,
 // with the worker's credentials, and follows at most one run per
-// follower. Through tasks it also lists fonderie's build Tasks, whose
+// follower. Through tasks it also lists the image build Tasks, whose
 // output is followed as a run's is.
 func runEvents(cfg config.Worker, s *store.Store, tasks runstream.TaskLister, m *metrics.Metrics,
 	log *slog.Logger) (*runstream.Manager, *podstream.Hub, error) {

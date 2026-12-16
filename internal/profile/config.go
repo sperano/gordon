@@ -184,8 +184,8 @@ type Config struct {
 	StackReviewers      map[string]Reviewer `json:"stack_reviewers"`
 	Policy              Policy              `json:"policy"`
 	// RemovedImageBuilds is the image_builds push catalogue earlier
-	// releases built images from; push builds are fonderie's now. It is
-	// decoded, so a routing file that still has it loads, and never read.
+	// releases built images from; push builds now follow the image build
+	// catalogue (GORDON_IMAGE_BUILD_CATALOG_FILE). It is decoded, so a routing file that still has it loads, and never read.
 	RemovedImageBuilds json.RawMessage `json:"image_builds,omitempty"`
 	// PushTasks are the push-trigger rules: a matching push creates a
 	// Vikunja task; none creates nothing.

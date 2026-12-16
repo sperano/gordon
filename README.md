@@ -368,7 +368,7 @@ labels, ntfy and auto-merge.
   It also names the live pod of a task's runs (`RunPods`, `Run.pod`).
 - `internal/runstream`: The run events: each run's snapshot and updates,
   read in process from the `internal/podlog` hub, followed by the worker for
-  every run of a task whose Kelos Task UID is known, and every fonderie
+  every run of a task whose Kelos Task UID is known, and every image
   build Task it lists (`builds.go`), and stored as it flows (`run_streams`,
   `run_attempts`, `run_events`), one lease per run, resumed from the stored
   cursor, a snapshot read again after a reset or a lost position, until the

@@ -393,7 +393,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_IMAGE_BUILD_RETRY_MAX_DELAY` | `30m` | the longest wait before a retry, a registry's requested delay included; a GitHub rate limit's reset may be waited for longer, up to 1 h 5 min (positive, not below `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY`) |
 | `GORDON_IMAGE_BUILD_MAX_RUNNING` | `3` | how many image builds run at once across every image and environment (at least 1); the others stay queued |
 | `GORDON_IMAGE_BUILD_RECONCILE_INTERVAL` | `15m` | pace of the reconcile ticker's branch head reads (positive): one GitHub read per `onPush` branch of each coalescing image ("Image builds on push") |
-| `GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE` | empty (none) | the build Task template (`helm/kelos`' fonderie `task.json`): a Go text/template of a `kelos.dev/v1alpha2` Task, read, checked and checked against admission once at start (an unreadable, invalid or unadmitted one refuses the worker). Unset, no build Task is created ("Image build queue") |
+| `GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE` | empty (none) | the build Task template (`helm/kelos`' `task.json`): a Go text/template of a `kelos.dev/v1alpha2` Task, read, checked and checked against admission once at start (an unreadable, invalid or unadmitted one refuses the worker). Unset, no build Task is created ("Image build queue") |
 | `GORDON_BUILDKIT_SERVERS` | empty (off) | the BuildKit builders to probe: a JSON object of platform (`linux/amd64`, `linux/arm64`) to `tcp://host:port`, set together with `GORDON_BUILDKIT_CERT_DIR` (one without the other, an unknown platform or another address refuses the worker). Unset, no probe runs and the worker clears `builder_probes` at start ("Builder probes") |
 | `GORDON_BUILDKIT_CERT_DIR` | empty (off) | the directory holding the publish pool's client certificate, `ca.crt`, `tls.crt` and `tls.key` (each a non-empty regular file, checked at start; read again at every probe, so a rotated Secret applies without a restart) |
 | `GORDON_BUILDER_PROBE_INTERVAL` | `1m` | pace of the builder probe rounds (positive) |
@@ -662,9 +662,9 @@ still holding `image_builds` loads, the block ignored (above).
 
 ## Image build queue
 
-fonderie's build queue is moving into the worker (`internal/buildqueue`,
-`internal/buildcatalog`, `internal/buildtask`, `internal/buildrun`);
-fonderie still builds. With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
+The image build queue, fonderie's before it was retired, runs in the
+worker (`internal/buildqueue`, `internal/buildcatalog`,
+`internal/buildtask`, `internal/buildrun`). With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
 `GORDON_IMAGE_BUILD_TICK_INTERVAL` the worker observes the build Tasks
 (with a Task template), then ticks the scheduler:
 
@@ -753,7 +753,7 @@ fonderie still builds. With `GORDON_IMAGE_BUILD_CATALOG_FILE` set, every
   name and no creation two minutes after its start, fails as `task
   lost`. A Task still running for a build no longer running that attempt
   (cancelled while its Task was created) is deleted. The run streams
-  follow these Tasks as they follow fonderie's ("Run events").
+  follow these Tasks ("Run events").
 
 Without a Task template, a claimed build goes back to `queued` with the
 reason `start failed: image build Tasks are not wired: no task template`
@@ -2078,7 +2078,7 @@ the namespace no longer holds (`run_not_found`) or a cursor at the end
 (`stream_closed`) ends the stream for good. Runs of no task, and runs
 whose Task was gone before they were followed, are not followed, except
 the image builds: before each claim the worker lists the Tasks
-labelled `fonderie.spe.quebec/build` or `gordon.spe.quebec/image-build`
+labelled `gordon.spe.quebec/image-build`
 in the Kelos namespace and records
 a stream for each it does not hold yet (task `0`), claimed and followed
 like a run's, in the same follower slots. A claim takes the streams by

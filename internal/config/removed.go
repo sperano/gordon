@@ -48,7 +48,7 @@ func (r *reader) removed(vars []string) []string {
 }
 
 // Removed routing fields. image_builds is the push image-build catalogue:
-// push builds are fonderie's, so Gordon submits none. The policy's
+// push builds follow the image build catalogue file instead. The policy's
 // in_progress_label, action_needed_label and queued_label named the
 // labels of Gordon's state the status label replaced. A routing file
 // rendered before Hollingsworth dropped them still loads. The policy's

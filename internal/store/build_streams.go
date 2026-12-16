@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Build streams: the output of fonderie's image builds, stored as a
+// Build streams: the output of the image builds, stored as a
 // task's runs are (run_streams, run_attempts, run_events) but with no
 // task (vikunja_id buildVikunjaID). The worker records each build Task
 // it lists; ClaimRunStreams then claims it like a run's stream.
@@ -19,7 +19,7 @@ const buildVikunjaID = 0
 // taskUIDForm is a Task UID as run_streams accepts it.
 var taskUIDForm = regexp.MustCompile(`^[0-9a-f-]+$`)
 
-// BuildTask is a fonderie build Task, by UID and name.
+// BuildTask is an image build Task, by UID and name.
 type BuildTask struct {
 	UID  string
 	Name string
