@@ -23,7 +23,10 @@ const t = thread({
 		entry(1, { body: '<p>please fix it</p>' }),
 		entry(2, { source: 'gordon', kind: 'notice', author: 'gordon', detail: 'pr-open', body: 'PR NOTICE OPENED' }),
 		entry(3, { source: 'github', kind: 'pr_event', author: 'bot', detail: 'merged', ref: 'https://github.com/o/r/pull/7', body: '' }),
-		entry(4, { source: 'gordon', kind: 'notice', author: 'gordon', detail: 'merge-steps', body: 'STEPS NOTICE' })
+		entry(4, { source: 'gordon', kind: 'notice', author: 'gordon', detail: 'merge-steps', body: 'STEPS NOTICE' }),
+		entry(5, { source: 'github', kind: 'review_verdict', author: 'gordon-cole-ai[bot]', detail: 'approve', body: 'BOT REVIEW' }),
+		entry(6, { source: 'github', kind: 'agent_reply', author: 'gordon-cole-ai[bot]', body: 'BOT REPLY' }),
+		entry(7, { source: 'github', kind: 'owner_message', author: 'sperano', body: 'OWNER ON GITHUB' })
 	]
 });
 
@@ -53,12 +56,17 @@ describe('TaskPage pull request notices', () => {
 		expect(box.checked).toBe(true);
 		expect(shown()).toContain('PR NOTICE OPENED');
 		expect(shown()).toContain('https://github.com/o/r/pull/7');
+		expect(shown()).toContain('BOT REVIEW');
+		expect(shown()).toContain('BOT REPLY');
 		await fireEvent.click(box);
 		expect(box.checked).toBe(false);
 		expect(shown()).not.toContain('PR NOTICE OPENED');
 		expect(shown()).not.toContain('https://github.com/o/r/pull/7');
 		expect(shown()).toContain('please fix it');
+		expect(shown()).not.toContain('BOT REVIEW');
+		expect(shown()).not.toContain('BOT REPLY');
 		expect(shown()).toContain('STEPS NOTICE');
+		expect(shown()).toContain('OWNER ON GITHUB');
 		expect(store.getItem(HIDE_PR_NOTICES_STORAGE_KEY)).toBe('true');
 		await fireEvent.click(box);
 		expect(shown()).toContain('PR NOTICE OPENED');

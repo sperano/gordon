@@ -24,6 +24,21 @@ describe('prNotice', () => {
 		expect(prNotice(entry(1, { source: 'github', kind: 'pr_event', detail }))).toBe(true);
 	});
 
+	it.each([
+		['review_verdict', 'gordon-cole-ai[bot]'],
+		['agent_reply', 'gordon-cole-ai[bot]'],
+		['comment', 'cubic-dev-ai[bot]']
+	])("matches a bot's GitHub %s by %s", (kind, author) => {
+		expect(prNotice(entry(1, { source: 'github', kind, author }))).toBe(true);
+	});
+
+	it("leaves out the owner's and other people's GitHub messages, and a bot-named author off GitHub", () => {
+		expect(prNotice(entry(1, { source: 'github', kind: 'owner_message', author: 'sperano' }))).toBe(false);
+		expect(prNotice(entry(1, { source: 'github', kind: 'comment', author: 'someone' }))).toBe(false);
+		expect(prNotice(entry(1, { source: 'github', kind: 'comment', author: 'bot[bot]x' }))).toBe(false);
+		expect(prNotice(entry(1, { source: 'vikunja', kind: 'agent_reply', author: 'gordon-cole-ai[bot]' }))).toBe(false);
+	});
+
 	it('leaves out the other notices, the after-merge steps included, and the messages', () => {
 		expect(prNotice(gordonNotice(1, 'merge-steps'))).toBe(false);
 		expect(prNotice(gordonNotice(1, 'failed'))).toBe(false);
@@ -39,7 +54,9 @@ describe('shownItems', () => {
 		{ kind: 'entry', entry: gordonNotice(2, 'pr-open') },
 		{ kind: 'run', uid: 'aa' },
 		{ kind: 'entry', entry: entry(3, { source: 'github', kind: 'pr_event', detail: 'merged' }) },
-		{ kind: 'waiting', run: 'r', pod: null }
+		{ kind: 'waiting', run: 'r', pod: null },
+		{ kind: 'entry', entry: entry(4, { source: 'github', kind: 'review_verdict', author: 'gordon-cole-ai[bot]' }) },
+		{ kind: 'entry', entry: entry(5, { source: 'github', kind: 'owner_message', author: 'sperano' }) }
 	];
 
 	it('keeps every item when the notices are shown', () => {
@@ -47,7 +64,7 @@ describe('shownItems', () => {
 	});
 
 	it('drops only the pull request notices when hidden', () => {
-		expect(shownItems(items, true)).toEqual([items[0], items[2], items[4]]);
+		expect(shownItems(items, true)).toEqual([items[0], items[2], items[4], items[6]]);
 	});
 });
 

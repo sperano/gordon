@@ -777,7 +777,9 @@ labels, ntfy and auto-merge.
   a "Show pull request notices" checkbox above the transcript that, when
   cleared, hides its pull request events and Gordon's pull request
   notices (opened, merged, ready to merge, round limit, checks missing,
-  auto-merge refused; `src/lib/threadprefs.ts`, kept in `localStorage`,
+  auto-merge refused) and the pull request messages and reviews of
+  `[bot]` logins (the GitHub App's and the review bots';
+  `src/lib/threadprefs.ts`, kept in `localStorage`,
   `gordon.thread.hidePRNotices`),
   the runs, subtasks and siblings on the side; the description
   under the header, Vikunja's HTML or Gordon's Markdown, edited in place as
