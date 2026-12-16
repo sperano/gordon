@@ -91,6 +91,14 @@ type conflictInbox struct {
 	// and, as the store's ON CONFLICT, skips those already there.
 	stored    map[string]bool
 	storedErr error
+	// replaying are the "<number>@<head>" heads with an unsettled
+	// speculative resolution; replayErr fails their read.
+	replaying map[string]bool
+	replayErr error
+}
+
+func (s *conflictInbox) ResolutionPending(_ context.Context, _ string, number int, head string) (bool, error) {
+	return s.replaying[fmt.Sprintf("%d@%s", number, head)], s.replayErr
 }
 
 func (s *conflictInbox) DeliveriesStored(_ context.Context, keys []string) (map[string]bool, error) {
@@ -466,5 +474,28 @@ func TestConflictPassErrors(t *testing.T) {
 	g = &conflictGitHub{}
 	if err := conflictReconciler(g, s, "vigie").Once(context.Background()); err != nil {
 		t.Errorf("empty pass: %v", err)
+	}
+}
+
+// TestConflictLeftToItsReplay: a conflict whose head has an unsettled
+// speculative resolution is not queued (its replay, or its fallback,
+// takes it) and makes a kicked scan look again; a failed read of it is
+// the pass's error, the conflict not queued either.
+func TestConflictLeftToItsReplay(t *testing.T) {
+	pr := conflictPR(vigie, 4, "kelos/vikunja-5", "main")
+	g := &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr)},
+		fresh: map[string]event.PullRequest{prKey(vigie, 4): dirty(pr)}}
+	s := &conflictInbox{rows: map[int64]int64{5: 7}, replaying: map[string]bool{"4@" + headA: true}}
+	again, err := conflictReconciler(g, s, "vigie").once(context.Background(), vigie)
+	if err != nil || len(s.queued) != 0 || !again {
+		t.Errorf("err %v queued %+v again %v, want nothing queued and another scan", err, s.queued, again)
+	}
+	s = &conflictInbox{rows: map[int64]int64{5: 7}, replayErr: errors.New("db down")}
+	if _, err := conflictReconciler(g, s, "vigie").once(context.Background(), vigie); err == nil || len(s.queued) != 0 {
+		t.Errorf("err %v queued %+v, want the read's error and nothing queued", err, s.queued)
+	}
+	s = &conflictInbox{rows: map[int64]int64{5: 7}, replaying: map[string]bool{"4@other": true}}
+	if err := conflictReconciler(g, s, "vigie").Once(context.Background()); err != nil || len(s.queued) != 1 {
+		t.Errorf("err %v queued %+v, want another head's resolution to hold nothing", err, s.queued)
 	}
 }

@@ -198,8 +198,16 @@ type Identity struct {
 	HeadSHA     string `json:"head_sha,omitempty"`
 	HeadRef     string `json:"head_ref,omitempty"`
 	// Episode is a conflict's base and head pair
-	// (reconcile_conflicts.conflict_payload's id).
+	// (reconcile_conflicts.conflict_payload's id); for a speculative
+	// resolution, its sibling's head in place of the base.
 	Episode string `json:"episode,omitempty"`
+	// Sibling and SiblingHead mark a PRConflict run that resolves the
+	// pull request's head HeadSHA against an earlier sibling pull
+	// request's head, not its base, on the side branch SideBranch (its
+	// Branch), never pushed to the pull request.
+	Sibling     int    `json:"sibling,omitempty"`
+	SiblingHead string `json:"sibling_head,omitempty"`
+	SideBranch  string `json:"side_branch,omitempty"`
 	// Retry is the limit restart this run is (limit_reaper.restart_name),
 	// 0 for the original run.
 	Retry int `json:"retry,omitempty"`
@@ -254,6 +262,7 @@ const (
 	discussNameKind      = "discuss"
 	followUpNameKind     = "followup"
 	conflictNameKind     = "conflict"
+	resolveNameKind      = "resolve"
 	stepNameKind         = "step"
 	wakeNameKind         = "wake"
 	triageNameKind       = "triage"
@@ -385,7 +394,12 @@ func (i Identity) Branch() string {
 	switch i.Family {
 	case TaskImplement, TaskDiscuss, TaskFollowUp, TaskWake:
 		return i.TaskBranch()
-	case PRFollowUp, PRConflict:
+	case PRConflict:
+		if i.SideBranch != "" {
+			return i.SideBranch
+		}
+		return i.HeadRef
+	case PRFollowUp:
 		return i.HeadRef
 	default:
 		return ""
@@ -443,13 +457,19 @@ func (i Identity) followUpName(suffix string) string {
 // conflictName is grdn-<task>-<workspace>-conflict-<pr>-<base8>-<head8>
 // (the episode without its route hash, taskLedName) for a run with a
 // task's lead (lead). Any other is notask-<hash8>-conflict-<pr>-<base8>-<head8>:
-// the route hash, not the workspace, keeps it within MaxNameLength.
+// the route hash, not the workspace, keeps it within MaxNameLength. A
+// speculative resolution's (SiblingHead) says resolve instead of
+// conflict, its episode's base the sibling's head.
 func (i Identity) conflictName(suffix string) string {
+	kind := conflictNameKind
+	if i.SiblingHead != "" {
+		kind = resolveNameKind
+	}
 	hash, sides, _ := strings.Cut(i.Episode, "-")
 	if lead, ok := i.lead(); ok && sides != "" {
-		return taskLedName(lead, i.Workspace, conflictNameKind+"-"+sides, suffix)
+		return taskLedName(lead, i.Workspace, kind+"-"+sides, suffix)
 	}
-	name := fmt.Sprintf("%s-%s-%s", noTaskNamePrefix, hash, conflictNameKind)
+	name := fmt.Sprintf("%s-%s-%s", noTaskNamePrefix, hash, kind)
 	if sides != "" {
 		name += "-" + sides
 	}

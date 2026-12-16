@@ -75,8 +75,16 @@ const AWSApplyFamily run.Family = "task-aws-apply"
 // their own prompt and PR-opener Task pattern.
 const AnsibleApplyFamily run.Family = "task-ansible-apply"
 
-// labelModeFamilies are the Families keys that name no run.Family.
-var labelModeFamilies = []run.Family{OpsFamily, AWSApplyFamily, AnsibleApplyFamily}
+// SiblingConflictFamily is the Families key of a speculative conflict
+// resolution's taskTemplate: a run.PRConflict run that resolves a pull
+// request's head against an earlier sibling's head on a side branch
+// (run.Identity.SiblingHead), with its own prompt. Without it the
+// router starts no such run (route.Router.SiblingResolve).
+const SiblingConflictFamily run.Family = "pr-conflict-sibling"
+
+// labelModeFamilies are the Families keys that name no run.Family: a
+// mode's template, or a speculative resolution's.
+var labelModeFamilies = []run.Family{OpsFamily, AWSApplyFamily, AnsibleApplyFamily, SiblingConflictFamily}
 
 // templateFamily is the Families key of a run's taskTemplate.
 func templateFamily(id run.Identity) run.Family {
@@ -87,6 +95,8 @@ func templateFamily(id run.Identity) run.Family {
 		return AWSApplyFamily
 	case id.Family == run.TaskImplement && id.AnsibleApply:
 		return AnsibleApplyFamily
+	case id.Family == run.PRConflict && id.SiblingHead != "":
+		return SiblingConflictFamily
 	default:
 		return id.Family
 	}

@@ -216,6 +216,7 @@ func LoadWorker(env Getenv) (Worker, error) {
 	r.checkLifecyclePolicy(c.Routing.Policy)
 	r.checkSteps(c)
 	r.checkWake(c)
+	r.checkSiblingResolve(c)
 	r.checkAlertTriage(c)
 	r.checkGitHubWriter(c)
 	r.checkReadiness(c)

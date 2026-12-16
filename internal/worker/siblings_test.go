@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -21,6 +22,17 @@ type fakePRFiles struct {
 	// trials are by head; updates by pull request number.
 	trials  map[string][]route.TrialMerge
 	updates map[int][]route.BranchUpdate
+	// resolutions are by pull request number; resolvedHead is the head
+	// the last Resolutions read asked for.
+	resolutions  map[int][]route.Resolution
+	resolvedHead string
+	// updatesErr and resolutionsErr fail those reads.
+	updatesErr, resolutionsErr error
+}
+
+func (f *fakePRFiles) Resolutions(_ context.Context, _ string, number int, head string) ([]route.Resolution, error) {
+	f.resolvedHead = head
+	return f.resolutions[number], f.resolutionsErr
 }
 
 func (f *fakePRFiles) TrialMerges(_ context.Context, _ string, _ int, head string) ([]route.TrialMerge, error) {
@@ -28,7 +40,7 @@ func (f *fakePRFiles) TrialMerges(_ context.Context, _ string, _ int, head strin
 }
 
 func (f *fakePRFiles) BranchUpdates(_ context.Context, _ string, number int) ([]route.BranchUpdate, error) {
-	return f.updates[number], nil
+	return f.updates[number], f.updatesErr
 }
 
 func (f *fakePRFiles) RecordPullRequest(_ context.Context, pr event.PullRequest, withFiles bool) error {
@@ -95,6 +107,30 @@ func TestReadinessWithoutParentReadsNoSibling(t *testing.T) {
 	}
 }
 
+// TestReadinessSiblingMergeReadErrors: for a task with a parent, a failed read of the branch
+// updates or of the speculative resolutions fails the readiness read
+// with that error, rather than deciding from partial reads.
+func TestReadinessSiblingMergeReadErrors(t *testing.T) {
+	errRead := errors.New("ledger down")
+	for name, files := range map[string]*fakePRFiles{
+		"branch updates": {updatesErr: errRead},
+		"resolutions":    {resolutionsErr: errRead},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := readinessReader(&readinessFakes{}, profile.Defaults(), candidatePR(4, rdHead))
+			r.PRFiles = files
+			tasks := r.Tasks.(*fakeTasks)
+			self := tasks.tasks[54]
+			self.Relations.Parents = []event.Related{{ID: 9}}
+			tasks.tasks[54] = self
+			tasks.tasks[9] = event.Task{ID: 9, Relations: event.Relations{Subtasks: []event.Related{{ID: 54, Index: 1}}}}
+			if _, err := r.Read(context.Background(), readinessEvent(4), replay.Ledger{}); !errors.Is(err, errRead) {
+				t.Errorf("Read = %v, want %v", err, errRead)
+			}
+		})
+	}
+}
+
 // TestReadinessReadsAnOverlappingSiblingAgain pins no deadlock on a
 // missed event: a sibling's pull request recorded open that changes the
 // same files is read again from GitHub, recorded, and the gate sees it
@@ -131,13 +167,17 @@ func TestReadinessReadsAnOverlappingSiblingAgain(t *testing.T) {
 }
 
 // TestReadinessReadsTheSiblingMerges: a task with a parent reads the
-// trial merges of its head and the branch updates of its pull request.
+// trial merges of its head, and the branch updates and speculative
+// resolutions of its pull request (those its head's decision needs).
 func TestReadinessReadsTheSiblingMerges(t *testing.T) {
 	r := readinessReader(&readinessFakes{}, profile.Defaults(), candidatePR(4, rdHead))
 	trial := route.TrialMerge{Sibling: 6, SiblingHead: "f00d", Result: route.TrialClean}
 	update := route.BranchUpdate{Sibling: 7, From: "beef", Result: route.UpdateCurrent}
-	r.PRFiles = &fakePRFiles{trials: map[string][]route.TrialMerge{rdHead: {trial}, "other": {{Sibling: 8}}},
-		updates: map[int][]route.BranchUpdate{4: {update}, 5: {{Sibling: 9}}}}
+	res := route.Resolution{Head: "beef", Sibling: 6, SiblingHead: "f00d"}
+	files := &fakePRFiles{trials: map[string][]route.TrialMerge{rdHead: {trial}, "other": {{Sibling: 8}}},
+		updates:     map[int][]route.BranchUpdate{4: {update}, 5: {{Sibling: 9}}},
+		resolutions: map[int][]route.Resolution{4: {res}, 5: {{Sibling: 9}}}}
+	r.PRFiles = files
 	tasks := r.Tasks.(*fakeTasks)
 	self := tasks.tasks[54]
 	self.Relations.Parents = []event.Related{{ID: 9}}
@@ -150,5 +190,8 @@ func TestReadinessReadsTheSiblingMerges(t *testing.T) {
 	rd := st.Readiness[0]
 	if !slices.Equal(rd.Trials, []route.TrialMerge{trial}) || !slices.Equal(rd.BranchUpdates, []route.BranchUpdate{update}) {
 		t.Errorf("trials %+v updates %+v, want the head's and the pull request's", rd.Trials, rd.BranchUpdates)
+	}
+	if !slices.Equal(rd.Resolutions, []route.Resolution{res}) || files.resolvedHead != rdHead {
+		t.Errorf("resolutions %+v for head %q, want the pull request's for %s", rd.Resolutions, files.resolvedHead, rdHead)
 	}
 }

@@ -53,6 +53,9 @@ type ConflictStore interface {
 	RunsInFlight(ctx context.Context, family, deliveryPrefix string) (int, error)
 	// GitHubRateLimits are the installation's latest stored budgets.
 	GitHubRateLimits(ctx context.Context) ([]store.GitHubRateLimit, error)
+	// ResolutionPending reports an unsettled speculative resolution of
+	// a pull request's head (store.Store.ResolutionPending).
+	ResolutionPending(ctx context.Context, repo string, number int, head string) (bool, error)
 }
 
 // ConflictReconciler is reconcile_conflicts.py, a pass: for each
@@ -158,8 +161,10 @@ type passResult struct {
 	held            bool
 }
 
-// again is whether a kicked scan should run again: a held-back conflict
-// or an unknown mergeability is only found by a later scan.
+// again is whether a kicked scan should run again: a held-back conflict,
+// an unknown mergeability or a conflict left to a speculative
+// resolution's replay (counted unknown: it may fall back) is only found
+// by a later scan.
 func (r passResult) again() bool {
 	return r.unknown > 0 || r.held
 }
@@ -218,7 +223,9 @@ type conflict struct {
 
 // scope finds one Workspace's confirmed conflicts and counts its
 // candidates whose mergeability GitHub has not computed yet; what it
-// found before a read failed is kept.
+// found before a read failed is kept. A conflict whose head has an
+// unsettled speculative resolution is left to it (its replay, or its
+// fallback's kick) and counted as unknown.
 func (c *ConflictReconciler) scope(ctx context.Context, s workspaceScope, prs []upstream.ListedPR) ([]conflict, int, error) {
 	bases := c.bases(s, prs)
 	var out []conflict
@@ -241,6 +248,12 @@ func (c *ConflictReconciler) scope(ctx context.Context, s workspaceScope, prs []
 		if !c.eligible(fresh, s, bases) || !fresh.Conflicting() {
 			continue
 		}
+		replaying, err := c.Store.ResolutionPending(ctx, s.repo, fresh.Number, fresh.HeadSHA)
+		if err != nil || replaying {
+			errs = append(errs, err)
+			unknown += countReplay(replaying)
+			continue
+		}
 		cf, err := c.conflict(ctx, s, fresh)
 		if err != nil {
 			errs = append(errs, err)
@@ -249,6 +262,15 @@ func (c *ConflictReconciler) scope(ctx context.Context, s workspaceScope, prs []
 		out = append(out, cf)
 	}
 	return out, unknown, errors.Join(errs...)
+}
+
+// countReplay is a conflict left to its speculative resolution's replay,
+// counted with the unknown ones so a kicked scan looks at it again.
+func countReplay(replaying bool) int {
+	if replaying {
+		return 1
+	}
+	return 0
 }
 
 // bases are the Workspace's ref and the heads of the open agent PRs

@@ -17,6 +17,9 @@ type PullRequestFiles interface {
 	// pull request's trial merges (of its head) and branch updates.
 	TrialMerges(ctx context.Context, repo string, number int, head string) ([]route.TrialMerge, error)
 	BranchUpdates(ctx context.Context, repo string, number int) ([]route.BranchUpdate, error)
+	// Resolutions reads the pull request's speculative resolutions a
+	// decision of its head needs (store.Store.Resolutions).
+	Resolutions(ctx context.Context, repo string, number int, head string) ([]route.Resolution, error)
 }
 
 // recordPR records a pull request just read (none without a recorder)
@@ -78,14 +81,18 @@ func (s StateReader) readSiblings(ctx context.Context, rd *route.Readiness) erro
 }
 
 // readSiblingMerges reads the recorded trial merges of the readiness
-// state's head and the branch updates of its pull request.
+// state's head, and the branch updates and speculative resolutions of
+// its pull request.
 func (s StateReader) readSiblingMerges(ctx context.Context, rd *route.Readiness) error {
 	pr := rd.PullRequest
 	var err error
 	if rd.Trials, err = s.PRFiles.TrialMerges(ctx, pr.Repository, pr.Number, pr.HeadSHA); err != nil {
 		return err
 	}
-	rd.BranchUpdates, err = s.PRFiles.BranchUpdates(ctx, pr.Repository, pr.Number)
+	if rd.BranchUpdates, err = s.PRFiles.BranchUpdates(ctx, pr.Repository, pr.Number); err != nil {
+		return err
+	}
+	rd.Resolutions, err = s.PRFiles.Resolutions(ctx, pr.Repository, pr.Number, pr.HeadSHA)
 	return err
 }
 

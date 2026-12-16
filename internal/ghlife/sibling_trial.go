@@ -49,11 +49,16 @@ type trialSpec struct {
 	sibling           int
 }
 
-func parseTrial(a action.Action) (trialSpec, error) {
+func parseTrial(a action.Action) (trialSpec, error) { return parseHeads(a, "trial merge") }
+
+// parseHeads reads an action naming a head (its Value) and a sibling
+// pull request's head (its Detail, "<sibling>@<sibling head>"); what
+// names the action in a refusal.
+func parseHeads(a action.Action, what string) (trialSpec, error) {
 	n, sibHead, ok := strings.Cut(a.Detail, "@")
 	sib, err := strconv.Atoi(n)
 	if !ok || err != nil || sib <= 0 || !sha.MatchString(sibHead) || !sha.MatchString(a.Value) {
-		return trialSpec{}, worker.Permanent(fmt.Errorf("trial merge %q of %q", a.Value, a.Detail))
+		return trialSpec{}, worker.Permanent(fmt.Errorf("%s %q of %q", what, a.Value, a.Detail))
 	}
 	return trialSpec{head: a.Value, siblingHead: sibHead, sibling: sib}, nil
 }
