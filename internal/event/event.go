@@ -210,11 +210,22 @@ type GitHub struct {
 	// reconciliation found the conflict.
 	Synthetic         bool
 	ConflictWorkspace string
+	// Resolve is a synthetic speculative resolution's sibling
+	// (ActionSiblingResolve); nil on any other delivery.
+	Resolve *SiblingResolve
 	// CheckRunHeadSHA is a check_run's head_sha: the head whose pull
 	// requests the readiness family decides.
 	CheckRunHeadSHA string
 	// Push is a push delivery's ref, commit and files; nil otherwise.
 	Push *Push
+}
+
+// SiblingResolve is what a speculative resolution's delivery names: the
+// earlier sibling pull request and the head its conflict is resolved
+// against.
+type SiblingResolve struct {
+	Sibling     int
+	SiblingHead string
 }
 
 // Push is what the push-trigger rules route a push on.

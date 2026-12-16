@@ -95,3 +95,17 @@ func TestBuildTask(t *testing.T) {
 		t.Error("two attempts share a key")
 	}
 }
+
+// TestSpeculationKeysBothHeads: a speculative resolution's action names
+// the head and the sibling's head, each kind and each pair of heads its
+// own key.
+func TestSpeculationKeysBothHeads(t *testing.T) {
+	a := Speculation(SiblingReplay, "sperano/vigie", 4, "abc", 9, "def")
+	if a.Key != "sibling-replay:github/sperano/vigie/pull/4:abc:9@def" || a.Value != "abc" || a.Detail != "9@def" {
+		t.Errorf("action %+v", a)
+	}
+	if Speculation(SiblingDiscard, "sperano/vigie", 4, "abc", 9, "def").Key == a.Key ||
+		Speculation(SiblingReplay, "sperano/vigie", 4, "abc", 9, "fed").Key == a.Key {
+		t.Error("two speculations share a key")
+	}
+}

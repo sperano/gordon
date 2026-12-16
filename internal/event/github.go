@@ -30,6 +30,12 @@ const GitHubDeliveryKeyPrefix = "github/delivery/"
 // with it.
 const ActionReadiness = "gordon-readiness"
 
+// ActionSiblingResolve is the pull_request action of a speculative
+// conflict resolution's synthetic delivery: the run that resolves the
+// pull request's conflict with an earlier sibling's head on a side
+// branch (SiblingResolve). Only a synthetic delivery is routed with it.
+const ActionSiblingResolve = "gordon-sibling-resolve"
+
 // ActionCompleted is a check_run's completed action, the only one the
 // readiness family routes.
 const ActionCompleted = "completed"
@@ -74,10 +80,16 @@ type githubBody struct {
 		Name string `json:"name"`
 	} `json:"pusher"`
 	// Gordon is what a synthetic delivery adds: the Workspace whose
-	// conflict reconciliation found the conflict.
-	Gordon *struct {
-		Workspace string `json:"workspace"`
-	} `json:"gordon"`
+	// conflict reconciliation found the conflict, or a speculative
+	// resolution's sibling pull request and its head.
+	Gordon *gordonFields `json:"gordon"`
+}
+
+// gordonFields are a synthetic delivery's own fields.
+type gordonFields struct {
+	Workspace   string `json:"workspace"`
+	Sibling     int    `json:"sibling,omitempty"`
+	SiblingHead string `json:"sibling_head,omitempty"`
 }
 
 // githubCommit is one commit of a push.
@@ -158,6 +170,9 @@ func ParseGitHub(d Delivery) (Event, error) {
 	gh := &GitHub{Repository: raw.Repository.FullName, Synthetic: d.Header(SyntheticHeader) != ""}
 	if gh.Synthetic && raw.Gordon != nil {
 		gh.ConflictWorkspace = raw.Gordon.Workspace
+		if g := raw.Gordon; g.Sibling > 0 {
+			gh.Resolve = &SiblingResolve{Sibling: g.Sibling, SiblingHead: g.SiblingHead}
+		}
 	}
 	ev := Event{
 		Source: SourceGitHub, Kind: kind, Action: raw.Action,

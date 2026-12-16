@@ -150,6 +150,11 @@ func (r Router) Reads(ev event.Event) Reads {
 		switch ev.Action {
 		case event.ActionConflict:
 			return r.conflictReads(ev)
+		case event.ActionSiblingResolve:
+			if !ev.GitHub.Synthetic || ev.GitHub.Resolve == nil {
+				return Reads{}
+			}
+			return Reads{PullRequest: true, LinkedTask: proj.Name}
 		case event.ActionReadiness:
 			return Reads{Readiness: ev.GitHub.Synthetic}
 		}

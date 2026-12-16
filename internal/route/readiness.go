@@ -59,6 +59,10 @@ type Readiness struct {
 	// after a sibling's pull request merged (read with Siblings).
 	Trials        []TrialMerge   `json:"trials,omitempty"`
 	BranchUpdates []BranchUpdate `json:"branch_updates,omitempty"`
+	// Resolutions are the recorded speculative resolutions of the pull
+	// request: those not settled, whatever their head, and every one of
+	// its head (read with Siblings).
+	Resolutions []Resolution `json:"resolutions,omitempty"`
 }
 
 // KelosTask is what the readiness gate reads of a Kelos Task: its name,
@@ -251,6 +255,7 @@ func (g *gate) decide(fd *FamilyDecision) {
 	}
 	g.found = g.overlaps()
 	g.overlapNotices(g.found)
+	g.settleResolutions()
 	g.branchUpdates()
 	reason := g.verdictWrites()
 	fd.Actions = g.actions

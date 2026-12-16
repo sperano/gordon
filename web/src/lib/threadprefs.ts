@@ -27,9 +27,23 @@ export const PR_NOTICE_DETAILS: ReadonlySet<string> = new Set([
 	'merge-refused'
 ]);
 
-/** Whether an entry is a pull request notice: a pull request event or one of Gordon's PR_NOTICE_DETAILS notices. */
-export function prNotice(entry: Pick<Entry, 'kind' | 'detail'>): boolean {
-	return entry.kind === PR_EVENT_KIND || (entry.kind === 'notice' && PR_NOTICE_DETAILS.has(entry.detail));
+/** The source of the entries read from a pull request on GitHub. */
+export const GITHUB_SOURCE = 'github';
+
+/** The suffix of a GitHub App's login (gordon-cole-ai[bot], a review bot's). */
+export const BOT_LOGIN_SUFFIX = '[bot]';
+
+/**
+ * Whether an entry is a pull request notice: a pull request event, one of
+ * Gordon's PR_NOTICE_DETAILS notices, or a bot's message on the pull
+ * request (Gordon's App replies and reviews, a review bot's findings).
+ */
+export function prNotice(entry: Pick<Entry, 'source' | 'kind' | 'author' | 'detail'>): boolean {
+	return (
+		entry.kind === PR_EVENT_KIND ||
+		(entry.kind === 'notice' && PR_NOTICE_DETAILS.has(entry.detail)) ||
+		(entry.source === GITHUB_SOURCE && entry.author.endsWith(BOT_LOGIN_SUFFIX))
+	);
 }
 
 /** The thread's items, without its pull request notices when hide. */

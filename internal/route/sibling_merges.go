@@ -101,11 +101,13 @@ func (g *gate) branchUpdate(sibling int) (BranchUpdate, bool) {
 
 // branchUpdates queues the update of the gate's branch from its base
 // after each overlapping sibling pull request merged, once per sibling:
-// its checks then run again on the merged code.
+// its checks then run again on the merged code. A head whose speculative
+// resolution against that sibling is not settled waits for its replay
+// instead (the merge waits too: no update is recorded).
 func (g *gate) branchUpdates() {
 	pr := g.rd.PullRequest
 	for _, m := range g.mergedOverlaps() {
-		if _, ok := g.branchUpdate(m.Number); !ok {
+		if _, ok := g.branchUpdate(m.Number); !ok && !g.resolving(m.Number) {
 			g.add(action.BranchUpdate(pr.Repository, pr.Number, pr.HeadSHA, m.Number))
 		}
 	}
@@ -154,7 +156,9 @@ func (h hold) held() bool { return h.conflicting != 0 || h.pending }
 // merges it waits for: each live sibling ahead (SiblingOrder) whose open
 // pull request overlaps holds the merge unless their heads' trial merge
 // was clean. A sibling head not read fresh is not tried: it holds as a
-// conflict does. A head whose branch update is under way waits too.
+// conflict does. A head whose branch update is under way waits too. The
+// earliest sibling holding it with a conflicting trial is resolved
+// speculatively once it is ready to merge (speculate).
 func (g *gate) mergeHold() hold {
 	rank := g.ranks()
 	ahead := slices.DeleteFunc(slices.Clone(g.found), func(o overlap) bool {
@@ -176,6 +180,9 @@ func (g *gate) mergeHold() hold {
 		}
 		if h.conflicting == 0 {
 			h.conflicting = o.sibling.Task
+			if ok && t.Result == TrialConflict {
+				g.speculate(o)
+			}
 		}
 	}
 	h.pending = h.pending || g.updating()

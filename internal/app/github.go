@@ -21,7 +21,7 @@ import (
 // githubKinds are the action kinds the GitHub writer performs.
 var githubKinds = []action.Kind{action.React, action.AddLabel, action.RemoveLabel, action.ConvertDraft, action.MarkReady,
 	action.SkippedChecks, action.ReviewCheck, action.PostNotice, action.MergePullRequest, action.ClosePullRequest,
-	action.TrialMerge, action.UpdateBranch}
+	action.TrialMerge, action.UpdateBranch, action.SiblingResolve, action.SiblingReplay, action.SiblingDiscard}
 
 // newGitHubApp loads the GitHub App the writes act as, nil without
 // GORDON_GITHUB_APP_DIR: GitHub actions then stay queued (deferred).
@@ -42,6 +42,10 @@ func githubExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, app *git
 		Links: links(cfg, s), Namespace: route.KelosNamespace, Drafts: s, Projects: cfg.Routing.Projects,
 		Siblings: s, Bounds: &ghlife.ConflictBounds{Store: s, MaxRuns: cfg.GitHub.ConflictMaxRuns,
 			RateFloor: cfg.GitHub.ConflictRateFloor},
+	}
+	if s != nil {
+		// A nil *Store in the interface would not read as no ledger.
+		ex.Resolutions = s
 	}
 	if k != nil {
 		ex.Messages, ex.Limits = taskMessages(k), taskLimits(k)
@@ -118,4 +122,24 @@ func startRateLimits(g *group, cfg config.Worker, s *store.Store, app *githubapp
 		worker.Every(ctx, cfg.GitHub.RateLimitInterval, func(ctx context.Context) { p.Once(ctx) }) //nolint:errcheck // logged
 		return nil
 	})
+}
+
+// wireResolutionKick has the GitHub writer of ex kick the conflict
+// reconciliation when a speculative resolution falls back, through
+// proc.Pushed (set by startConflictReconcile before the outbox starts;
+// nil while the reconciliation is off, and the kick does nothing).
+func wireResolutionKick(ex map[action.Kind]worker.Executor, proc *worker.Processor) {
+	bp, ok := ex[action.SiblingReplay].(worker.ByProvider)
+	if !ok {
+		return
+	}
+	gex, ok := bp.Executors[upstream.ProviderGitHub].(*ghlife.Executor)
+	if !ok {
+		return
+	}
+	gex.Kick = func(repo, branch string) {
+		if push := proc.Pushed; push != nil {
+			push(repo, branch)
+		}
+	}
 }

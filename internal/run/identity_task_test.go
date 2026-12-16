@@ -151,3 +151,22 @@ func TestTaskLeadPattern(t *testing.T) {
 		}
 	}
 }
+
+// TestSiblingResolutionName: a speculative resolution is a conflict run
+// named resolve, with its sibling's head in its episode, cloned and
+// pushed on its side branch, its task still its head branch's.
+func TestSiblingResolutionName(t *testing.T) {
+	id := Identity{Family: PRConflict, Workspace: "vigie", PR: 4, Episode: "1309fa22-4-89abcdef-01234567",
+		HeadRef: "kelos/vikunja-12", HeadSHA: "0123456789", Sibling: 9, SiblingHead: "89abcdef01",
+		SideBranch: "gordon-resolve-4-01234567-9-89abcdef"}
+	keyed := id.Keyed(newKey)
+	if keyed.Name() != "grdn-7-vigie-resolve-4-89abcdef-01234567" || keyed.Branch() != id.SideBranch {
+		t.Errorf("%s on %q", keyed.Name(), keyed.Branch())
+	}
+	if got := id.Keyed(TaskKey{}).Name(); got != "notask-1309fa22-resolve-4-89abcdef-01234567" {
+		t.Errorf("without a task: %s", got)
+	}
+	if got := (Identity{Family: PRConflict, HeadRef: "kelos/vikunja-12", Sibling: 9}).Branch(); got != "kelos/vikunja-12" {
+		t.Errorf("no side branch: %q, want the head", got)
+	}
+}

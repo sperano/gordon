@@ -49,6 +49,12 @@ type Executor struct {
 	// (nil: unbounded).
 	Siblings SiblingMerges
 	Bounds   *ConflictBounds
+	// Resolutions records the speculative resolutions of sibling pull
+	// requests (nil: their writes fail); Kick, when set, asks for a
+	// conflict scan of a repository's base branch once one falls back
+	// (ConflictReconciler.Kick).
+	Resolutions SiblingResolutions
+	Kick        func(repo, branch string)
 }
 
 // handler is one kind: applied checks whether the write is already
@@ -84,6 +90,12 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 		return handler{e.trialApplied, e.trialMerge}, true
 	case action.UpdateBranch:
 		return handler{e.updateApplied, e.updateBranch}, true
+	case action.SiblingResolve:
+		return handler{e.resolveApplied, e.resolve}, true
+	case action.SiblingReplay:
+		return handler{e.settledApplied, e.replay}, true
+	case action.SiblingDiscard:
+		return handler{e.settledApplied, e.discard}, true
 	}
 	return handler{}, false
 }
