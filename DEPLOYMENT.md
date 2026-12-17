@@ -1218,7 +1218,8 @@ move into Doing and the wait notice of a start held by its blockers
 (`vikunja-blocker-wait`), and the `gordon:<status>` label projection
 (`vikunja-projection`). No task has a Kanban bucket: the router reads
 none, and a fresh task carries at most one agent, its row's. A bucket
-move, a reaction on a comment or a status label projection queued
+move, a reaction on a comment, a status label projection or the
+unanswered notice of a task's `/gordon` comment queued
 before is finished as done by migration
 `202612170825_retired_task_actions.sql`, and the executor refuses the
 kind; a drag's stop notice, a
