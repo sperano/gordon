@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -33,13 +35,50 @@ func (s *Store) RecordAskReply(ctx context.Context, e TranscriptEntry, then *rou
 		if err != nil || !added || then == nil {
 			return err
 		}
-		var pending bool
-		if err := tx.QueryRow(ctx, askUnansweredSQL, strconv.FormatInt(then.TaskID, 10)).Scan(&pending); err != nil || pending {
-			return err
-		}
-		_, err = changeStatus(ctx, tx, route.Decision{StatusChange: then})
-		return err
+		return changeUnlessAsked(ctx, tx, *then)
 	})
+}
+
+// changeUnlessAsked writes c unless another ask on its task is under way
+// and unanswered (askUnansweredSQL). The caller holds the task row lock.
+func changeUnlessAsked(ctx context.Context, tx pgx.Tx, c route.StatusChange) error {
+	var pending bool
+	if err := tx.QueryRow(ctx, askUnansweredSQL, strconv.FormatInt(c.TaskID, 10)).Scan(&pending); err != nil || pending {
+		return err
+	}
+	_, err := changeStatus(ctx, tx, route.Decision{StatusChange: &c})
+	return err
+}
+
+// settleFailedAsk makes the ask task (ModeAsk) of a dead-lettered
+// ask-session action u wait on the owner, from running, once no other
+// ask on it is under way and unanswered: the failed ask was the last
+// thing keeping it running, and no reply will move it. The task row is
+// locked first, as RecordAskReply locks it, so of a reply and a failure
+// recorded at once the later sees the earlier. Any other action, a task
+// in another mode or without a row, is left alone.
+func settleFailedAsk(ctx context.Context, tx pgx.Tx, u unmade) error {
+	if action.Kind(u.Kind) != action.AskSession {
+		return nil
+	}
+	key, _, _ := strings.Cut(u.Value, "/")
+	task, err := strconv.ParseInt(key, 10, 64)
+	if err != nil {
+		return nil
+	}
+	if err := lockTaskRow(ctx, tx, task); err != nil {
+		return err
+	}
+	var askTask bool
+	err = tx.QueryRow(ctx, `SELECT mode = $2 FROM tasks WHERE task_key = $1`, task, string(ModeAsk)).Scan(&askTask)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil
+	case err != nil || !askTask:
+		return err
+	}
+	return changeUnlessAsked(ctx, tx, route.StatusChange{TaskID: task, Status: route.StatusWaitingOnYou,
+		From: []string{route.StatusRunning}})
 }
 
 // askUnansweredSQL reports whether an ask on task $1 is unfinished and

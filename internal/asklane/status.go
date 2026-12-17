@@ -10,8 +10,8 @@ import (
 // An ask task (store.ModeAsk) has no agent run: its ask is its work. So
 // it is running from the first attempt of an ask until the reply of its
 // last ask under way is recorded (store.RecordAskReply keeps it running
-// while another ask on it is unanswered), which leaves it waiting on the
-// owner, as a run's start and end move a do task. Any other task's status is left to its runs.
+// while another ask on it is unanswered), or its dead-letter
+// (store.ActionFailed) is, which leaves it waiting on the owner, as a run's start and end move a do task. Any other task's status is left to its runs.
 
 // askStartStatuses are the statuses an ask makes running: the backlog
 // (a task just created, its first message an ask) and waiting on the

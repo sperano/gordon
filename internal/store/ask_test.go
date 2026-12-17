@@ -88,8 +88,9 @@ func TestAskTaskStatus(t *testing.T) {
 
 // TestAskReplyWaitsForOtherAsks: a reply leaves an ask task running
 // while another ask on it (a fan-out's second Session) is unfinished and
-// unanswered; the last reply makes it wait on the owner. A failed ask,
-// an ask on another task and an action of another kind do not hold it.
+// unanswered (pending, running or ambiguous); the last reply makes it
+// wait on the owner. A failed ask, an ask on another task and an action
+// of another kind do not hold it.
 func TestAskReplyWaitsForOtherAsks(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	ws := workerStore(t, owner, dbURL)
@@ -97,6 +98,7 @@ func TestAskReplyWaitsForOtherAsks(t *testing.T) {
 	const value = "5/cmd"
 	seedTaskAsk(t, dbURL, action.AskSession, "ask-a", value, store.ActionRunning, `{"task":5}`)
 	seedTaskAsk(t, dbURL, action.AskSession, "ask-b", value, store.ActionPending, `{"task":5}`)
+	seedTaskAsk(t, dbURL, action.AskSession, "ask-unsure", value, store.ActionAmbiguous, `{"task":5}`)
 	seedTaskAsk(t, dbURL, action.AskSession, "ask-dead", value, store.ActionFailed, `{"task":5}`)
 	seedTaskAsk(t, dbURL, action.AskSession, "ask-other", "6/cmd", store.ActionRunning, `{"task":6}`)
 	seedTaskAsk(t, dbURL, action.React, "ask-c", value, store.ActionPending, `not json`)
@@ -112,8 +114,90 @@ func TestAskReplyWaitsForOtherAsks(t *testing.T) {
 	if err := ws.RecordAskReply(ctx, askReply("ask/ask-b/"+value), askWaiting()); err != nil {
 		t.Fatal(err)
 	}
+	if got := statusOf(t, ws); got != store.StatusRunning {
+		t.Fatalf("status with an ambiguous ask unanswered %q, want running", got)
+	}
+	if err := ws.RecordAskReply(ctx, askReply("ask/ask-unsure/"+value), askWaiting()); err != nil {
+		t.Fatal(err)
+	}
 	if got := statusOf(t, ws); got != store.StatusWaitingOnYou {
 		t.Fatalf("status after the last reply %q, want waiting_on_you", got)
+	}
+}
+
+// TestFailedAskSettlesTask: a dead-lettered ask leaves its running ask
+// task waiting on the owner once no other ask on it is unanswered (an
+// earlier ask's reply recorded); while another is, it stays running.
+func TestFailedAskSettlesTask(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// replied records the other ask's reply before the failure.
+		replied bool
+		want    store.TaskStatus
+	}{
+		{name: "other ask answered", replied: true, want: store.StatusWaitingOnYou},
+		{name: "other ask unanswered", want: store.StatusRunning},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ws, _ := failedAskTask(t, "ask")
+			if tc.replied {
+				if err := ws.RecordAskReply(ctx, askReply("ask/ask-a/5/cmd"), askWaiting()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			failClaimedAsk(t, ws)
+			if got := statusOf(t, ws); got != tc.want {
+				t.Fatalf("status after the failure %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestFailedAskLeavesOtherTasks: a dead-lettered ask, the last under way,
+// leaves alone a task in another mode and an ask task no longer running.
+func TestFailedAskLeavesOtherTasks(t *testing.T) {
+	for _, tc := range []struct {
+		name, mode, status string
+	}{
+		{name: "do task", mode: "do", status: "running"},
+		{name: "closed ask task", mode: "ask", status: "done"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ws, dbURL := failedAskTask(t, tc.mode)
+			storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE vikunja_id = $1`, int64(transcriptTask), tc.status)
+			if err := ws.RecordAskReply(ctx, askReply("ask/ask-a/5/cmd"), nil); err != nil {
+				t.Fatal(err)
+			}
+			failClaimedAsk(t, ws)
+			if got := statusOf(t, ws); got != store.TaskStatus(tc.status) {
+				t.Fatalf("status after the failure %q, want %q", got, tc.status)
+			}
+		})
+	}
+}
+
+// failedAskTask seeds the transcript task in mode, running, with two
+// asks: ask-a running, ask-b pending (the one failClaimedAsk fails).
+func failedAskTask(t *testing.T, mode string) (*store.Store, string) {
+	t.Helper()
+	owner, dbURL := storetest.Open(t)
+	ws := workerStore(t, owner, dbURL)
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
+		VALUES ($1, 'gordon', 'T', 'running', $2)`, int64(transcriptTask), mode)
+	seedTaskAsk(t, dbURL, action.AskSession, "ask-a", "5/cmd", store.ActionRunning, `{"task":5}`)
+	seedTaskAsk(t, dbURL, action.AskSession, "ask-b", "5/cmd", store.ActionPending, `{"task":5}`)
+	return ws, dbURL
+}
+
+// failClaimedAsk claims the pending ask and dead-letters it.
+func failClaimedAsk(t *testing.T, ws *store.Store) {
+	t.Helper()
+	c := claimAction(t, ws, "w")
+	if c.Action.Target != "kelos-session/kelos-agents/ask-b" {
+		t.Fatalf("claimed %q, want ask-b", c.Action.Target)
+	}
+	if err := ws.ActionFailed(ctx, c.Lease, "session failed"); err != nil {
+		t.Fatal(err)
 	}
 }
 
