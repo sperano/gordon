@@ -2865,9 +2865,10 @@ settings" above). What it wrote stays, as the schema owner wrote it:
   its former Vikunja id as its task key (`tasks.task_key`), and its
   creator, copied from its import snapshot, in `tasks.created_by` (the
   owner checks read it). Its Vikunja id column (`tasks.vikunja_id`) and
-  the task and project snapshots (`vikunja_imports`,
-  `vikunja_project_imports`) are dropped
-  (`202612170408_drop_vikunja_data`).
+  the task snapshots (`vikunja_imports`) are dropped
+  (`202612170408_drop_vikunja_data`), the project snapshots
+  (`vikunja_project_imports`) earlier
+  (`202612170304_stop_reading_vikunja`).
 - **Archived**: a task done in Vikunja was closed and archived
   (`tasks.archived_at`): read-only. The worker refuses every command on an
   archived task but a `cancel` of a run still live on it and an ask's
