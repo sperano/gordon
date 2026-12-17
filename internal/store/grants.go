@@ -25,7 +25,7 @@ type Roles struct {
 // inbox is the receiver's for webhooks: the worker inserts only its own synthetic
 // deliveries (workerInboxInsert: requeues, reconciliation, its own
 // start commands and alert batches, never a body digest; a row policy
-// refuses any row that is not a GitHub, command or Alertmanager
+// refuses any row that is not a task, GitHub, command or Alertmanager
 // delivery with the synthetic header) and its MCP server's agent
 // commands (a command row with the agent command header), and it updates only the queue
 // bookkeeping and the body (pruning).
@@ -244,7 +244,7 @@ const workerInboxInsert = "source, delivery_key, request_key, kind, scope, heade
 // Row policies on the inbox: every role may use any row (the column
 // grants decide what), except that the web role may insert only the web
 // app's commands (webInsertCondition) and the worker only synthetic
-// GitHub, command and Alertmanager deliveries (the requeues, the
+// task, GitHub, command and Alertmanager deliveries (the requeues, the
 // reconciliations, Gordon's own start commands and alert batches) and the agent
 // commands its MCP server accepts, which a column grant cannot express.
 const (
