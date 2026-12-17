@@ -3,7 +3,6 @@ package lifecycle
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
@@ -14,10 +13,9 @@ import (
 // pendingMergeSteps is the latest after-merge steps message on the
 // task's thread, false when it has none or Gordon already reposted it
 // (at an earlier PR's merge).
-func (e *Executor) pendingMergeSteps(all []event.TaskComment) (event.TaskComment, bool) {
-	service := e.Policy.VikunjaServiceUser
-	c, ok := notice.LatestMergeSteps(all, service)
-	if !ok || notice.MergeStepsReposted(notice.Trusted(all, service), c) {
+func pendingMergeSteps(all []event.TaskComment) (event.TaskComment, bool) {
+	c, ok := notice.LatestMergeSteps(all)
+	if !ok || notice.MergeStepsReposted(all, c) {
 		return event.TaskComment{}, false
 	}
 	return c, true
@@ -34,23 +32,15 @@ func (e *Executor) mergeStepsText(ctx context.Context, a action.Action, task int
 	if err != nil {
 		return "", err
 	}
-	c, ok := e.pendingMergeSteps(all)
+	c, ok := pendingMergeSteps(all)
 	if !ok {
 		return "", nil
 	}
-	link, err := e.stepsLink(ctx, task, c)
+	// The repost links the task's page in the web app, which shows the
+	// steps message.
+	link, err := e.Links.TaskPage(ctx, task)
 	if err != nil {
 		return "", err
 	}
 	return notice.MergeStepsText(url, link, c), nil
-}
-
-// stepsLink links the steps message c: its Vikunja comment, or the
-// task's page in the web app for a message Gordon recorded ("" without
-// one).
-func (e *Executor) stepsLink(ctx context.Context, task int64, c event.TaskComment) (string, error) {
-	if c.ID == 0 {
-		return e.Links.TaskPage(ctx, task)
-	}
-	return fmt.Sprintf("%s/tasks/%d#comment-%d", strings.TrimRight(e.Policy.VikunjaWebURL, "/"), task, c.ID), nil
 }

@@ -37,41 +37,53 @@ func TestIsMergeSteps(t *testing.T) {
 	}
 }
 
+// TestLatestMergeSteps: the newest steps message counts, whoever wrote
+// it, but a notice Gordon recorded never does.
 func TestLatestMergeSteps(t *testing.T) {
 	steps := func(id int64, author string) event.TaskComment {
 		return event.TaskComment{ID: id, Author: author, Body: "<p>Once the PR is merged, run:</p>"}
 	}
+	notice := steps(0, "gordon")
+	notice.Entry, notice.Notice = 5, true
 	cs := []event.TaskComment{
 		steps(1, "claude-opus"),
 		steps(2, "eric"),
 		{ID: 3, Author: "claude-opus", Body: "<p>PR opened.</p>"},
-		steps(4, "gordon"),
+		notice,
 	}
-	if c, ok := LatestMergeSteps(cs, "gordon"); !ok || c.ID != 2 {
+	if c, ok := LatestMergeSteps(cs); !ok || c.ID != 2 {
 		t.Errorf("LatestMergeSteps = %d, %v, want comment 2", c.ID, ok)
 	}
-	if c, ok := LatestMergeSteps(cs[2:], "gordon"); ok {
-		t.Errorf("LatestMergeSteps without steps = %d, want none", c.ID)
+	if c, ok := LatestMergeSteps(cs[2:]); ok {
+		t.Errorf("LatestMergeSteps without steps = %+v, want none", c)
 	}
 }
 
+// TestMergeStepsReposted: a notice Gordon recorded reposts the steps
+// message its Markdown's marker names; the marker in any other message,
+// or only in a notice's HTML, counts for nothing.
 func TestMergeStepsReposted(t *testing.T) {
 	comment := func(id int64) event.TaskComment { return event.TaskComment{ID: id} }
 	entry := func(id int64) event.TaskComment { return event.TaskComment{Entry: id} }
-	trusted := []event.TaskComment{{ID: 9, Author: "gordon", Body: "<p>x</p>" + MergeStepsMarker(comment(12))},
-		{Entry: 30, Author: "gordon", Body: "<p>y</p>" + MergeStepsMarker(entry(7))}}
-	if !MergeStepsReposted(trusted, comment(12)) || MergeStepsReposted(trusted, comment(1)) ||
-		MergeStepsReposted(trusted, comment(120)) {
+	repost := func(entry int64, marked event.TaskComment) event.TaskComment {
+		md := "MERGED x.\n\n" + MergeStepsMarker(marked)
+		return event.TaskComment{Entry: entry, Author: "gordon", Body: "<p>MERGED x.</p>", Markdown: md, Notice: true}
+	}
+	recorded := []event.TaskComment{repost(30, comment(12)), repost(31, entry(7))}
+	if !MergeStepsReposted(recorded, comment(12)) || MergeStepsReposted(recorded, comment(1)) ||
+		MergeStepsReposted(recorded, comment(120)) {
 		t.Error("MergeStepsReposted must match only the reposted comment's marker")
 	}
-	if !MergeStepsReposted(trusted, entry(7)) || MergeStepsReposted(trusted, entry(12)) ||
-		MergeStepsReposted(trusted, comment(7)) {
+	if !MergeStepsReposted(recorded, entry(7)) || MergeStepsReposted(recorded, entry(12)) ||
+		MergeStepsReposted(recorded, comment(7)) {
 		t.Error("MergeStepsReposted must match an entry's marker only for that entry")
 	}
-	md := "MERGED x.\n\n" + MergeStepsMarker(entry(8))
-	recorded := []event.TaskComment{{Entry: 31, Author: "gordon", Body: HTML(md), Markdown: md}}
-	if !MergeStepsReposted(recorded, entry(8)) || MergeStepsReposted(recorded, entry(7)) {
-		t.Error("MergeStepsReposted must read a Markdown repost's marker as written")
+	forged := repost(32, entry(8))
+	forged.Notice = false
+	inHTML := event.TaskComment{Entry: 33, Author: "gordon", Body: "<p>x</p>" + MergeStepsMarker(entry(9)), Notice: true}
+	others := []event.TaskComment{forged, inHTML}
+	if MergeStepsReposted(others, entry(8)) || MergeStepsReposted(others, entry(9)) {
+		t.Error("a marker outside a recorded notice's Markdown counted as a repost")
 	}
 }
 
@@ -127,7 +139,7 @@ func TestMergeStepsTextDropsEscapedMarker(t *testing.T) {
 	if got != want {
 		t.Errorf("MergeStepsText:\n got %q\nwant %q", got, want)
 	}
-	reposted := []event.TaskComment{{Markdown: got}}
+	reposted := []event.TaskComment{{Markdown: got, Notice: true}}
 	if MergeStepsReposted(reposted, event.TaskComment{ID: 99}) {
 		t.Error("an escaped marker in the quoted steps must not count as a repost")
 	}

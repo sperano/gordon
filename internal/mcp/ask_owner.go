@@ -26,8 +26,10 @@ type askOwnerTool struct {
 // askOwnerTools are the ask-only tools, after askToolNames' in the ask
 // token's tools/list: the lifecycle tools (start, cancel, close,
 // complete, delete), then the field tools (agent, fix-suggestions,
-// resources, description), then the thread tools (note, retract).
-var askOwnerTools = slices.Concat(lifecycleTools, fieldTools, messageTools)
+// resources, description), then the thread tools (note, retract), then
+// the pull request tools (re-review, merge when green, run steps), then
+// the proposal tools (the owner's go and no-go).
+var askOwnerTools = slices.Concat(lifecycleTools, fieldTools, messageTools, pullTools, proposalTools)
 
 // askOwnerToolDefs are askOwnerTools' definitions.
 func askOwnerToolDefs() []tool {
@@ -68,9 +70,10 @@ const errArchived = "task %d is archived (read-only): Gordon refuses every comma
 
 // refuseArchived refuses command name on task t when t is archived. A
 // cancel is left to the worker, which still stops a run live on an
-// archived task and refuses the rest.
+// archived task and refuses the rest; the owner's go and no-go on an
+// archived task's proposals (event.OwnerSubtaskCommands) are decided.
 func (s *Server) refuseArchived(ctx context.Context, t scoped, name event.CommandName) *toolError {
-	if name == event.CommandCancel {
+	if name == event.CommandCancel || slices.Contains(event.OwnerSubtaskCommands, name) {
 		return nil
 	}
 	archived, err := s.reads.Store.TaskArchivedByID(ctx, t.ID)
@@ -92,13 +95,22 @@ func (s *Server) refuseArchived(ctx context.Context, t scoped, name event.Comman
 // token naming its agent is refused.
 func (s *Server) sendForOwner(ctx context.Context, tool string, task, taskID int64, w writeArgs,
 	c event.Command) (any, *toolError) {
-	agent := askerOf(ctx)
-	if agent == "" {
+	if askerOf(ctx) == "" {
 		return nil, fail(ResultRefused, errNotAsk)
 	}
 	t, terr := s.target(ctx, task, taskID)
 	if terr != nil {
 		return nil, terr
+	}
+	return s.sendForOwnerTo(ctx, tool, t, w, c)
+}
+
+// sendForOwnerTo is sendForOwner on task t, in the ask's scope already.
+func (s *Server) sendForOwnerTo(ctx context.Context, tool string, t scoped, w writeArgs,
+	c event.Command) (any, *toolError) {
+	agent := askerOf(ctx)
+	if agent == "" {
+		return nil, fail(ResultRefused, errNotAsk)
 	}
 	if terr := s.refuseArchived(ctx, t, c.Name); terr != nil {
 		return nil, terr

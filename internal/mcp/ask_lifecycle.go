@@ -25,7 +25,7 @@ var ownerTaskIDProperty = map[string]any{"type": "integer", "minimum": 1,
 
 // ownerCommandNote ends every lifecycle tool's description: who it is
 // for, and where its refusals show.
-const ownerCommandNote = " Send it only when the owner asks for it: Gordon records it as yours, for the owner. " +
+const ownerCommandNote = " Send it only when the owner's message asks for it: Gordon records it as yours, for the owner. " +
 	"Queued: Gordon decides it from the task's fresh state, as the owner's command from the web app; one that " +
 	"does nothing gets a notice with its reason in the task's transcript (read_transcript)."
 
@@ -84,8 +84,9 @@ var lifecycleTools = []askOwnerTool{
 	lifecycleTool(ToolStartTask, "Start task", "For the owner: start the task (the board's drag to running). "+
 		"agent is assigned when the task has none. Gordon refuses a start of a done task, one already started, "+
 		"one whose project's start rules refuse it, and an agent's subtask the owner has not approved "+
-		"(proposed or rejected: proposal-not-approved): only the owner's go in the web app approves a "+
-		"proposal, and no ask sends it; an approved one starts like any task."+archivedNote+ownerCommandNote,
+		"(proposed or rejected: proposal-not-approved): only the owner's go approves a proposal (the web app, "+
+		"or approve_subtasks when the owner's message asks for it); an approved one starts like any task."+archivedNote+
+		ownerCommandNote,
 		false, map[string]any{"agent": startAgentProperty}, event.CommandStart),
 	lifecycleTool(ToolCancelTask, "Cancel task", "For the owner: cancel the task's live runs, or its queued "+
 		"start. On an archived task, only a run still live is stopped."+ownerCommandNote,

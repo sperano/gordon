@@ -4,10 +4,10 @@ import BoardPage from './BoardPage.svelte';
 import type { BoardPage as Page } from './board';
 import { board, boardPage, summary } from './board.fixture';
 
-const EPIC = { id: '13', vikunjaId: 113, title: 'Epic' };
-const PLAN = summary({ id: '1', vikunjaId: 101, title: 'Plan it', status: 'BACKLOG' });
-const PROPOSED = summary({ id: '2', vikunjaId: 102, title: 'Split it', status: 'BACKLOG', awaitingApproval: true });
-const QUEUED = summary({ id: '3', vikunjaId: 103, title: 'Wire it', status: 'QUEUED', awaitingApproval: true });
+const EPIC = { id: '13', title: 'Epic' };
+const PLAN = summary({ id: '1', title: 'Plan it', status: 'BACKLOG' });
+const PROPOSED = summary({ id: '2', title: 'Split it', status: 'BACKLOG', awaitingApproval: true });
+const QUEUED = summary({ id: '3', title: 'Wire it', status: 'QUEUED', awaitingApproval: true });
 const PAGE = boardPage(board([PLAN, PROPOSED, QUEUED], [{ task: '2', parent: EPIC }]));
 
 beforeEach(() => {

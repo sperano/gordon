@@ -113,8 +113,10 @@ var SubtaskCommands = []CommandName{CommandCreateSubtasks, CommandWaitSubtasks, 
 
 // OwnerSubtaskCommands are the owner's go and no-go on an agent's
 // proposals: never an agent's (an agent must not approve its own
-// proposals) nor Gordon's own. Parse refuses them on an agent's or a
-// synthetic row and the router on an agent's or Gordon's key.
+// proposals) nor Gordon's own, but an ask's for the owner
+// (AskOwnerCommands). Parse refuses them on a synthetic row and an
+// agent's row that is no ask's, and the router on Gordon's key and an
+// agent's key that is no ask's.
 var OwnerSubtaskCommands = []CommandName{CommandApproveSubtasks, CommandRejectSubtasks}
 
 // MessageCommands are the commands that post the owner's text to ask
@@ -199,6 +201,16 @@ var vikunjaRelationKinds = map[RelationKind]string{RelationParent: "parenttask",
 
 // VikunjaKind is Vikunja's relation_kind for k, "" for an unknown kind.
 func (k RelationKind) VikunjaKind() string { return vikunjaRelationKinds[k] }
+
+// inverseRelationKinds are the kind the other task stands to the task in
+// of each kind.
+var inverseRelationKinds = map[RelationKind]RelationKind{RelationParent: RelationSubtask,
+	RelationSubtask: RelationParent, RelationBlockedBy: RelationBlocking, RelationBlocking: RelationBlockedBy,
+	RelationRelated: RelationRelated}
+
+// Inverse is how the other task stands to a task that stands to it as k
+// (a parent's subtask, a blocker's blocked task), "" for an unknown kind.
+func (k RelationKind) Inverse() RelationKind { return inverseRelationKinds[k] }
 
 // MaxCommandKeyLength bounds a command's idempotency key.
 const MaxCommandKeyLength = 128

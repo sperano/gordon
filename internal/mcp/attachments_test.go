@@ -18,10 +18,10 @@ var created = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 func withAttachments(f *fixture) {
 	f.store.attachments = map[int64][]store.StoredAttachment{
 		7: {
-			{ID: 3, VikunjaID: 103, FileName: "shot.png", ContentType: "image/png", Size: 4, CreatedAt: created, Bytes: 4},
+			{ID: 3, FileName: "shot.png", ContentType: "image/png", Size: 4, CreatedAt: created, Bytes: 4},
 			{ID: 4, FileName: "notes.md", ContentType: "text/markdown; charset=utf-8", Size: 6, CreatedAt: created, Bytes: 6},
 			{ID: 5, FileName: "dump.bin", Size: 3, CreatedAt: created, Bytes: 3},
-			{ID: 6, VikunjaID: 106, FileName: "huge.iso", Size: 1 << 30, CreatedAt: created, Missing: store.MissingTooLarge},
+			{ID: 6, FileName: "huge.iso", Size: 1 << 30, CreatedAt: created, Missing: store.MissingTooLarge},
 		},
 		10: {{ID: 8, FileName: "secret.txt", ContentType: "text/plain", Size: 6, CreatedAt: created, Bytes: 6}},
 	}
@@ -33,10 +33,10 @@ func TestListAttachments(t *testing.T) {
 	withAttachments(f)
 	r := f.call(ToolListAttachments, `{}`)
 	want := `{"task_id":7,"attachments":[` +
-		`{"id":3,"vikunja_id":103,"name":"shot.png","mime":"image/png","size":4,"created":"2026-12-01T10:00:00Z"},` +
+		`{"id":3,"name":"shot.png","mime":"image/png","size":4,"created":"2026-12-01T10:00:00Z"},` +
 		`{"id":4,"name":"notes.md","mime":"text/markdown; charset=utf-8","size":6,"created":"2026-12-01T10:00:00Z"},` +
 		`{"id":5,"name":"dump.bin","mime":"","size":3,"created":"2026-12-01T10:00:00Z"},` +
-		`{"id":6,"vikunja_id":106,"name":"huge.iso","mime":"","size":1073741824,"created":"2026-12-01T10:00:00Z",` +
+		`{"id":6,"name":"huge.iso","mime":"","size":1073741824,"created":"2026-12-01T10:00:00Z",` +
 		`"missing":"too_large"}]}`
 	if r.IsError || string(r.StructuredContent) != want {
 		t.Fatalf("%s\nwant %s", r.StructuredContent, want)
@@ -52,7 +52,7 @@ func TestGetAttachmentImage(t *testing.T) {
 	withAttachments(f)
 	r := f.call(ToolGetAttachment, `{"attachment_id":3}`)
 	want := []map[string]any{
-		{"type": "text", "text": `{"id":3,"vikunja_id":103,"name":"shot.png","mime":"image/png","size":4,"created":"2026-12-01T10:00:00Z"}`},
+		{"type": "text", "text": `{"id":3,"name":"shot.png","mime":"image/png","size":4,"created":"2026-12-01T10:00:00Z"}`},
 		{"type": "image", "mimeType": "image/png", "data": base64.StdEncoding.EncodeToString([]byte("\x89PNG"))},
 	}
 	if r.IsError || !reflect.DeepEqual(r.Content, want) {

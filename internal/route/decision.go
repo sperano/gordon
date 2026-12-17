@@ -255,11 +255,10 @@ type Ledger interface {
 	// TaskDeleted reports whether a Vikunja task's row was deleted (the
 	// delete command): a second delete changes nothing.
 	TaskDeleted(taskID int64) bool
-	// RunTask is how a Vikunja task's new runs are keyed (run.TaskKey):
-	// by its row's Gordon id, a task without a row given one from seed
-	// first, their branch kept kelos/vikunja-<id> when its runs pushed
-	// it before.
-	RunTask(taskID int64, seed TaskSeed) run.TaskKey
+	// RunTask is the Gordon id a task's new runs are named and branched
+	// by (run.Identity.GordonTaskID): its row's, a task without a row
+	// given one from seed first.
+	RunTask(taskID int64, seed TaskSeed) int64
 }
 
 // overall is the strongest family outcome, by precedence.

@@ -63,7 +63,9 @@ func (r *reader) removed(vars []string) []string {
 // drafts directly. Its no_review_label skipped the review of an
 // image-build or onboarding pull request, which its head branch decides
 // alone. Its doing_bucket, review_bucket and backlog_bucket named the
-// Vikunja Kanban buckets, which no task Gordon reads has.
+// Vikunja Kanban buckets, which no task Gordon reads has. Its
+// vikunja_web_url was the base the chain notices linked without
+// Gordon's web app: they link only Gordon's pages.
 const (
 	RemovedImageBuildsField    = "image_builds"
 	RemovedInProgressField     = "policy.in_progress_label"
@@ -77,6 +79,7 @@ const (
 	RemovedDoingBucketField    = "policy.doing_bucket"
 	RemovedReviewBucketField   = "policy.review_bucket"
 	RemovedBacklogBucketField  = "policy.backlog_bucket"
+	RemovedVikunjaWebURLField  = "policy.vikunja_web_url"
 )
 
 // removedRouting lists the removed routing fields cfg sets, in a fixed
@@ -103,6 +106,7 @@ func removedRouting(cfg *profile.Config) []string {
 		{RemovedDoingBucketField, &p.RemovedDoingBucket},
 		{RemovedReviewBucketField, &p.RemovedReviewBucket},
 		{RemovedBacklogBucketField, &p.RemovedBacklogBucket},
+		{RemovedVikunjaWebURLField, &p.RemovedVikunjaWebURL},
 	} {
 		if *f.value != "" {
 			*f.value = ""

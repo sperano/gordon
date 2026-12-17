@@ -185,17 +185,16 @@ func QueryRow(t testing.TB, dbURL, sql string, args []any, dest ...any) {
 	}
 }
 
-// LegacyTaskGordonID is the Gordon id of the row of Vikunja task
-// vikunjaID, which leads its runs' names: a task without a row first
-// gets one in project, in the backlog, marked as a task whose runs keep
-// its kelos/vikunja-<id> branch (vikunja_run_names). For test setup only.
-func LegacyTaskGordonID(t testing.TB, dbURL string, vikunjaID int64, project string) int64 {
+// KeyedTaskGordonID is the Gordon id of the row of the task of task key
+// key (its ledger key), which names its runs and branch: a task without
+// a row first gets one in project, in the backlog. For test setup only.
+func KeyedTaskGordonID(t testing.TB, dbURL string, key int64, project string) int64 {
 	t.Helper()
 	var id int64
-	QueryRow(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode, vikunja_run_names)
-		VALUES ($1, $2, '', 'backlog', 'do', true)
-		ON CONFLICT (vikunja_id) DO UPDATE SET vikunja_id = EXCLUDED.vikunja_id RETURNING id`,
-		[]any{vikunjaID, project}, &id)
+	QueryRow(t, dbURL, `INSERT INTO tasks (task_key, project, title, status, mode)
+		VALUES ($1, $2, '', 'backlog', 'do')
+		ON CONFLICT (task_key) DO UPDATE SET task_key = EXCLUDED.task_key RETURNING id`,
+		[]any{key, project}, &id)
 	return id
 }
 

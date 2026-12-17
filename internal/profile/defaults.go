@@ -161,8 +161,7 @@ func policy() Policy {
 		MergeCloseLabels: []string{"pr open", "ready to merge", "round-limit-reached"},
 		CloseLabels:      []string{"pr open", "ready to merge", "round-limit-reached"},
 		AgentErrorLabel:  "agent-error",
-		AutoMergeLabel:   "auto-merge", AutoMergeLabelCreator: "eric",
-		VikunjaServiceUser: "gordon", VikunjaWebURL: "https://vikunja.spe.quebec",
+		AutoMergeLabel:   "auto-merge", AutoMergeLabelCreator: "eric", VikunjaServiceUser: "gordon",
 		MaxRoundsPerPR: defaultMaxRoundsPerPR, SuggestionsMaxRounds: defaultSuggestionsMaxRounds,
 		ReadyToMergeLabel: "ready to merge", RoundLimitLabel: "round-limit-reached", Readiness: readiness(),
 		ReviewBots: []Bot{

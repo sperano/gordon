@@ -23,11 +23,11 @@ const ReasonCompleteHeld = "complete-held"
 // stopped it, or it is archived with its row open), one in flight or
 // one still to start keeps it going; a chain with no subtask read is
 // never complete.
-func (r Router) chainComplete(st State, led Ledger) ([]planned, bool) {
+func (r Router) chainComplete(parent int64, st State, led Ledger) ([]planned, bool) {
 	if len(st.Subtasks) == 0 {
 		return nil, false
 	}
-	nodes := r.plan(slices.SortedFunc(slices.Values(st.Subtasks), scheduleOrder), st, led)
+	nodes := r.plan(parent, slices.SortedFunc(slices.Values(st.Subtasks), scheduleOrder), st, led)
 	return nodes, !slices.ContainsFunc(nodes, func(p planned) bool { return p.node.State != NodeFinished })
 }
 

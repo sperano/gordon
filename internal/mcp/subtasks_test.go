@@ -15,7 +15,9 @@ import (
 // fakeSubtasks answers the own task's agent subtasks and latest run.
 type fakeSubtasks struct {
 	have route.AgentSubtasks
-	run  string
+	// of are the subtasks of tasks other than ownTask, by Vikunja id.
+	of  map[int64]route.AgentSubtasks
+	run string
 	// err fails AgentSubtasksOf.
 	err error
 }
@@ -25,7 +27,7 @@ func (f *fakeSubtasks) AgentSubtasksOf(_ context.Context, task int64) (route.Age
 		return route.AgentSubtasks{}, f.err
 	}
 	if task != ownTask {
-		return route.AgentSubtasks{}, nil
+		return f.of[task], nil
 	}
 	return f.have, nil
 }

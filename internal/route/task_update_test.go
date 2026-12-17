@@ -21,7 +21,7 @@ func task(id, project int64, labels []string, assignees ...string) map[string]an
 }
 
 func fresh(id, project int64, labels []string, assignees ...string) *event.Task {
-	return &event.Task{ID: id, ProjectID: project, Labels: labels, Assignees: assignees}
+	return &event.Task{ID: id, GordonID: id, ProjectID: project, Labels: labels, Assignees: assignees}
 }
 
 // waitingStart is tk whose start waited for a blocker now done: with its
@@ -127,13 +127,13 @@ func TestFreshProjectWins(t *testing.T) {
 	moved := r.DecideAuthenticated(updated(t, task(5, 136, nil, "claude-opus")),
 		route.State{Task: waitingStart(fresh(5, 139, nil, "claude-opus"))}, rowStatus(route.StatusQueued))
 	fd := family(t, moved)
-	if fd.Project != "lucarne" || len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-lucarne-impl-opus" {
+	if fd.Project != "lucarne" || len(fd.Runs) != 1 || fd.Runs[0].Name != "grdn-5-lucarne-impl-opus" {
 		t.Errorf("moved task: project %q runs %+v", fd.Project, fd.Runs)
 	}
 	gone := r.DecideAuthenticated(updated(t, task(5, 136, nil, "claude-opus")), route.State{Task: fresh(5, 99, nil, "claude-opus")}, replay.Ledger{})
 	expect(t, gone, route.Stale, route.ReasonProjectNotConfigured)
 	_, fd = decideDo(t, r, messageID, fresh(5, 139, nil, "claude-opus"), replay.Ledger{})
-	if fd.Project != "lucarne" || len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-lucarne-followup-msg42" {
+	if fd.Project != "lucarne" || len(fd.Runs) != 1 || fd.Runs[0].Name != "grdn-5-lucarne-followup-msg42" {
 		t.Errorf("do on a moved task: project %q runs %+v", fd.Project, fd.Runs)
 	}
 	do := cmd(t, event.Command{Name: event.CommandDo, Text: "go"})
@@ -153,10 +153,10 @@ func TestDiscussRunDeduplicatesByItsOwnName(t *testing.T) {
 		return family(t, r.DecideAuthenticated(updated(t, task(5, 136, discuss, "claude-opus")),
 			route.State{Task: waitingStart(fresh(5, 136, discuss, "claude-opus"))}, led))
 	}
-	expectFamily(t, decide("vik-5-sillage-discuss-opus"), run.TaskDiscuss, route.Duplicate, route.ReasonRunExists)
-	fd := decide("vik-5-sillage-impl-opus")
+	expectFamily(t, decide("grdn-5-sillage-discuss-opus"), run.TaskDiscuss, route.Duplicate, route.ReasonRunExists)
+	fd := decide("grdn-5-sillage-impl-opus")
 	expectFamily(t, fd, run.TaskDiscuss, route.Dispatch, "")
-	if len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-sillage-discuss-opus" {
+	if len(fd.Runs) != 1 || fd.Runs[0].Name != "grdn-5-sillage-discuss-opus" {
 		t.Fatalf("discuss runs %+v", fd.Runs)
 	}
 }

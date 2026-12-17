@@ -65,7 +65,7 @@ func TestFamilyStatus(t *testing.T) {
 func TestUpdateStatusTakesTheFirstFamily(t *testing.T) {
 	r := Router{Config: profile.Defaults()}
 	proj, _ := r.Config.Project(136)
-	tk := event.Task{ID: 5, ProjectID: 136, Title: "T"}
+	tk := event.Task{ID: 5, GordonID: 5, ProjectID: 136, Title: "T"}
 	got := r.updateStatus(proj, tk, []FamilyDecision{
 		{Family: run.TaskImplement, Outcome: Ignore},
 		{Family: run.TaskChain, Outcome: Act, Reason: ReasonBlocked},
@@ -88,7 +88,7 @@ func TestUpdateStatusTakesTheFirstFamily(t *testing.T) {
 func TestCommandStatusOfRunSteps(t *testing.T) {
 	r := Router{Config: profile.Defaults()}
 	proj, _ := r.Config.Project(136)
-	tk := event.Task{ID: 5, ProjectID: 136, Title: "T"}
+	tk := event.Task{ID: 5, GordonID: 5, ProjectID: 136, Title: "T"}
 	runSteps := event.Command{Name: event.CommandRunSteps}
 	steps := FamilyDecision{Family: run.PostMergeSteps, Outcome: Dispatch}
 	got := r.commandStatus(runSteps, proj, tk, commanded{fd: FamilyDecision{Outcome: Act}, steps: &steps})

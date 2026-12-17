@@ -77,13 +77,11 @@ func TestTaskBuildsOfItsMerges(t *testing.T) {
 }
 
 // TestTaskBuildsEmpty: no builds for a task with no merged pull request
-// (the builds then unread) or without a Vikunja task, nor while no build
+// (the builds then unread), nor while no build
 // is of its merges.
 func TestTaskBuildsEmpty(t *testing.T) {
 	unmerged := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusReview, 0)}, Builds: mergeBuilds(),
 		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 68, TaskID: 1001}}}
-	gordonOnly := &graphtest.Store{Views: []store.TaskView{gordonOnlyView()}, Builds: mergeBuilds(),
-		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 66, TaskID: store.NoVikunjaID, MergeSHA: mergeA}}}
 	unbuilt := mergesStore()
 	unbuilt.Builds = nil
 	cases := []struct {
@@ -92,7 +90,6 @@ func TestTaskBuildsEmpty(t *testing.T) {
 		id   int
 	}{
 		{"no merged pull request", unmerged, 1},
-		{"no Vikunja task", gordonOnly, 3},
 		{"no build of its merges", unbuilt, 1},
 	}
 	for _, c := range cases {

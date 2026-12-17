@@ -32,12 +32,12 @@ func WakeKey(wake int64) string { return event.WakeCommand(0, wake).Key }
 // pending).
 //
 // Lock order: task rows, then the wake. A task-row write (applyStatus,
-// SyncTasks, CloseTasks, a run's status) locks its rows and then tries
+// a run's status) locks its rows and then tries
 // the wakes of their parents; a decision with subtask writes
 // (recordSubtasks) locks the parent's row before it locks the parent's
 // wake (recordWake, decideProposals), so its later changeStatus of that
 // row takes no new lock. Without that first lock, a decision recording
-// a wake on P (wake, then P's row) and a sync of P and its subtask S
+// a wake on P (wake, then P's row) and a status write of P and its subtask S
 // (P's row, then P's wake) deadlock. The paths that lock a wake and no
 // task row (LinkProposal, a dead-lettered create-task, the backstop)
 // take nothing after it. The reconciler's backstop (FirePendingWakes)

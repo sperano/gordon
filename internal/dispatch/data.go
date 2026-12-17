@@ -37,8 +37,8 @@ type Input struct {
 //     without its vendor prefix, as in an implementation or discuss run's
 //     name), reviewer, profile, mode, model, effort, branch (the Task's
 //     spec.branch), task_branch (the agent branch of the run's task,
-//     kelos/task-<Gordon id> or kelos/vikunja-<Vikunja id>, whether or
-//     not the run clones it: run.Identity.TaskBranch; "" for a run on a
+//     kelos/task-<Gordon id>, whether or not the run clones it:
+//     run.Identity.TaskBranch; "" for a run on a
 //     pull request, whose Branch is its head for a follow-up or a
 //     conflict run and "" for a review run);
 //   - Vikunja families: task (the task key: the Vikunja id of a task

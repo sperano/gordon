@@ -100,7 +100,7 @@ var toolList = append([]tool{
 	readTool(ToolListSubtasks, "List subtasks", "A task's subtasks with their status, mode and agent. For a "+
 		"task related to yours, only your task and tasks related to yours.", nil),
 	readTool(ToolListAttachments, "List attachments", "A task's attachments as Gordon holds them: id (get_attachment's "+
-		"attachment_id), vikunja_id (the Vikunja attachment it was imported from, if any), name, mime, size, created, "+
+		"attachment_id), name, mime, size, created, "+
 		"and missing when its content is not stored.", nil),
 	readTool(ToolGetAttachment, "Get attachment", fmt.Sprintf("One attachment's content (at most %d bytes): "+
 		"an image, text, or a base64 blob.", MaxAttachmentBytes), map[string]any{

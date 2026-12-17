@@ -124,13 +124,20 @@ func unblocked(id int64, variant string, labels ...string) event.Task {
 		Assignees: []string{variant}, Relations: event.Relations{BlockedBy: []event.Related{{ID: id + 1, Done: true}}}}
 }
 
-// implName is the name of the implementation run of legacy task id
-// (its runs on kelos/vikunja-<id>) by variant, its row given first.
+// implName is the name of the implementation run of imported task id by
+// variant, its row given first.
 func (e *env) implName(t *testing.T, id int64, variant string) string {
 	t.Helper()
-	gordon := storetest.LegacyTaskGordonID(t, e.dbURL, id, "gordon")
-	return run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: variant, TaskID: id}.
-		Keyed(run.TaskKey{GordonID: gordon, VikunjaBranch: true}).Name()
+	gordon := storetest.KeyedTaskGordonID(t, e.dbURL, id, "gordon")
+	return run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: variant, TaskID: id,
+		GordonTaskID: gordon}.Name()
+}
+
+// taskBranch is the agent branch of imported task id,
+// kelos/task-<Gordon id>, its row given first.
+func (e *env) taskBranch(t *testing.T, id int64) string {
+	t.Helper()
+	return run.GordonRef(storetest.KeyedTaskGordonID(t, e.dbURL, id, "gordon")).Branch()
 }
 
 // implement stores a task.updated for task id, its row queued for its
@@ -140,7 +147,7 @@ func (e *env) implement(t *testing.T, id int64, variant string) string {
 	t.Helper()
 	name := e.implName(t, id, variant)
 	// Its status label shown, the decision queues the submission alone.
-	storetest.Exec(t, e.dbURL, `UPDATE tasks SET status = 'queued' WHERE vikunja_id = $1`, id)
+	storetest.Exec(t, e.dbURL, `UPDATE tasks SET status = 'queued' WHERE task_key = $1`, id)
 	task := unblocked(id, variant, "gordon:running")
 	e.tasks.mu.Lock()
 	e.tasks.m[id] = task
@@ -219,7 +226,7 @@ func TestSubmitsTheBuiltTaskExactly(t *testing.T) {
 	var inbox int64
 	storetest.QueryRow(t, e.dbURL, `SELECT inbox_id FROM runs WHERE name = $1`, []any{name}, &inbox)
 	if creates[0].Metadata.Annotations[dispatch.InboxAnnotation] != strconv.FormatInt(inbox, 10) ||
-		creates[0].Metadata.Labels[dispatch.ProfileLabel] != "default" || creates[0].Spec.Branch != "kelos/vikunja-1624" {
+		creates[0].Metadata.Labels[dispatch.ProfileLabel] != "default" || creates[0].Spec.Branch != e.taskBranch(t, implementID) {
 		t.Fatalf("submitted metadata %+v branch %q", creates[0].Metadata, creates[0].Spec.Branch)
 	}
 	if st, exists := e.run(t, name); st != "active" || !exists || e.submissions(ResultCreated) != 1 {
@@ -381,13 +388,14 @@ func TestHeldBranchKeepsSubmissionQueued(t *testing.T) {
 	// A follow-up on the task's branch in its Workspace holds Kelos's lock;
 	// the read-only copy and other branches do not. They are listed first,
 	// so a check that ignored the Workspace or the branch would name them.
-	e.kelos.Put(running("vikunja-discuss-x", "claude-opus", "gordon-readonly", "kelos/vikunja-1624", kelos.PhaseRunning))
-	e.kelos.Put(running("other-branch", "claude-opus", "gordon", "kelos/vikunja-9", kelos.PhaseRunning))
-	e.kelos.Put(running("vikunja-fu-gordon-1624-c1", "claude-opus", "gordon", "kelos/vikunja-1624", kelos.PhaseRunning))
+	branch := e.taskBranch(t, implementID)
+	e.kelos.Put(running("vikunja-discuss-x", "claude-opus", "gordon-readonly", branch, kelos.PhaseRunning))
+	e.kelos.Put(running("other-branch", "claude-opus", "gordon", "kelos/task-9", kelos.PhaseRunning))
+	e.kelos.Put(running("vikunja-fu-gordon-1624-c1", "claude-opus", "gordon", branch, kelos.PhaseRunning))
 	name := e.implement(t, implementID, "claude-opus")
 	e.perform(t)
 	st, attempts, msg := e.action(t, name)
-	if st != store.ActionPending || attempts != 0 || msg != "branch kelos/vikunja-1624 held by vikunja-fu-gordon-1624-c1" ||
+	if st != store.ActionPending || attempts != 0 || msg != "branch "+branch+" held by vikunja-fu-gordon-1624-c1" ||
 		e.submissions(ResultBranch) != 1 ||
 		testutil.ToFloat64(e.metrics.Deferred.WithLabelValues(store.QueueActions, LimitBranch)) != 1 {
 		t.Fatalf("on a held branch: %s, %d attempts, %q", st, attempts, msg)
@@ -464,7 +472,7 @@ func TestDeferralsTellTheHolds(t *testing.T) {
 	e.kelos.Put(running("other-1", "claude-opus", "vigie", "", kelos.PhaseRunning))
 	name := e.implement(t, implementID, "claude-opus")
 	e.perform(t)
-	e.kelos.Put(running("vikunja-fu-gordon-1624-c1", "claude-sonnet", "gordon", "kelos/vikunja-1624", kelos.PhaseRunning))
+	e.kelos.Put(running("vikunja-fu-gordon-1624-c1", "claude-sonnet", "gordon", e.taskBranch(t, implementID), kelos.PhaseRunning))
 	e.due(t)
 	e.perform(t)
 	e.kelos.SetPhase("other-1", kelos.PhaseSucceeded)
@@ -473,7 +481,7 @@ func TestDeferralsTellTheHolds(t *testing.T) {
 	e.perform(t)
 	want := []notice.Hold{
 		{Run: name, Reason: notice.HoldLimit, Variant: "claude-opus", Running: 1, Limit: 1},
-		{Run: name, Reason: notice.HoldBranch, Branch: "kelos/vikunja-1624", Holder: "vikunja-fu-gordon-1624-c1"},
+		{Run: name, Reason: notice.HoldBranch, Branch: e.taskBranch(t, implementID), Holder: "vikunja-fu-gordon-1624-c1"},
 	}
 	if !slices.Equal(h.got, want) {
 		t.Fatalf("holds %+v, want %+v", h.got, want)

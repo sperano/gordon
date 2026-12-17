@@ -38,7 +38,7 @@ func decideMessage(t *testing.T, r route.Router, name event.CommandName, id int6
 // request is open (never from the in-progress label), named after the
 // message, with its start notice and no reaction.
 func TestCommandDoModes(t *testing.T) {
-	const branch, runName = "kelos/vikunja-5", "vik-5-sillage-followup-msg42"
+	const branch, runName = "kelos/task-5", "grdn-5-sillage-followup-msg42"
 	cases := []struct {
 		name   string
 		labels []string
@@ -97,7 +97,7 @@ func TestCommandDoGates(t *testing.T) {
 		reason  string
 		branch  string
 	}{
-		{"assigned", fresh(5, 136, nil, "claude-opus"), run.TaskFollowUp, route.Dispatch, "", "kelos/vikunja-5"},
+		{"assigned", fresh(5, 136, nil, "claude-opus"), run.TaskFollowUp, route.Dispatch, "", "kelos/task-5"},
 		{"discuss", fresh(5, 136, []string{"discuss"}, "claude-opus"), run.TaskFollowUpDiscuss, route.Dispatch, "", ""},
 		{"done", done, run.TaskFollowUpAnswer, route.Dispatch, "", ""},
 		{"no agent", fresh(5, 136, []string{"no-agent"}, "claude-opus"), run.TaskFollowUp, route.Ignore, route.ReasonNoAgentLabel, ""},
@@ -135,7 +135,7 @@ func TestCommandDoWithoutAnInboxRow(t *testing.T) {
 // TestCommandDoRunsOnce: the same message decided again finds its run,
 // and its request handled.
 func TestCommandDoRunsOnce(t *testing.T) {
-	const runName = "vik-5-sillage-followup-msg42"
+	const runName = "grdn-5-sillage-followup-msg42"
 	tk := fresh(5, 136, nil, "claude-opus")
 	_, fd := decideDo(t, router(), messageID, tk,
 		replay.Ledger{Runs: []route.RunRecord{{Name: runName, Active: true, Family: run.TaskFollowUpAnswer, TaskID: 5, Message: messageID}}})
@@ -172,12 +172,12 @@ func TestCommandDoReads(t *testing.T) {
 // of the message it names, or of every queued message, a comment's and a
 // Gordon message's alike.
 func TestCommandRetractMessage(t *testing.T) {
-	byComment := queuedFollowUp("vik-5-sillage-followup-cmt9001", run.TaskFollowUp, 9001)
-	byMessage := route.RunRecord{Name: "vik-5-sillage-followup-msg42", Active: true, Family: run.TaskFollowUp,
+	byComment := queuedFollowUp("grdn-5-sillage-followup-cmt9001", run.TaskFollowUp, 9001)
+	byMessage := route.RunRecord{Name: "grdn-5-sillage-followup-msg42", Active: true, Family: run.TaskFollowUp,
 		TaskID: 5, Message: 42}
-	other := route.RunRecord{Name: "vik-5-sillage-followup-msg43", Active: true, Family: run.TaskFollowUpAnswer,
+	other := route.RunRecord{Name: "grdn-5-sillage-followup-msg43", Active: true, Family: run.TaskFollowUpAnswer,
 		TaskID: 5, Message: 43}
-	started := route.RunRecord{Name: "vik-5-sillage-followup-msg44", Active: true, Exists: true,
+	started := route.RunRecord{Name: "grdn-5-sillage-followup-msg44", Active: true, Exists: true,
 		Family: run.TaskFollowUp, TaskID: 5, Message: 44}
 	cases := []struct {
 		name   string
@@ -214,7 +214,7 @@ func TestCommandRetractMessage(t *testing.T) {
 // mode whatever the task's mode or state, named after its message, with
 // its start notice, no reaction and the do's status change.
 func TestCommandPlanIsADiscussAnswer(t *testing.T) {
-	const runName = "vik-5-sillage-followup-msg42"
+	const runName = "grdn-5-sillage-followup-msg42"
 	done := fresh(5, 136, nil, "claude-opus")
 	done.Done = true
 	cases := []struct {

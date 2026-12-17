@@ -48,9 +48,6 @@ type Executor struct {
 	Agents []string
 	Runs   Runs
 	Lock   Locker
-	// Notices reads the records of the notices posted on Vikunja before
-	// Thread kept them.
-	Notices NoticeLog
 	// Thread is where the notices and the agents' replies are recorded,
 	// and the messages they are checked against are read.
 	Thread Thread

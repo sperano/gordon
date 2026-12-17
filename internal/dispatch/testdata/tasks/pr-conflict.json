@@ -22,8 +22,8 @@
     "namespace": "kelos-agents"
   },
   "spec": {
-    "branch": "kelos/vikunja-1624",
-    "prompt": "Resolve the confirmed merge conflict on pull request #7 in sperano/gordon: Add dispatch\n\nPR: https://github.com/sperano/gordon/pull/7\nBranch: kelos/vikunja-1624\nBase ref: main\nExpected PR base SHA (GitHub base.sha, not the base branch tip): 89abcdef0123456789abcdef0123456789abcdef\nExpected head SHA: 0123456789abcdef0123456789abcdef01234567\nExpected mergeability: false / dirty\nExpected variant: claude-opus\nLabel prefix: kelos:\nCurrent variants: claude-opus, claude-sonnet, claude-fable, claude-haiku, gpt-sol, gpt-astra, deepseek, qwen-coder\nDefault variant: claude-opus\nOwner: sperano\nPR authors: sperano, gordon-cole-ai[bot]\n\nFollow the PR conflict-resolution procedure in your instructions.\n",
+    "branch": "kelos/task-2051",
+    "prompt": "Resolve the confirmed merge conflict on pull request #7 in sperano/gordon: Add dispatch\n\nPR: https://github.com/sperano/gordon/pull/7\nBranch: kelos/task-2051\nBase ref: main\nExpected PR base SHA (GitHub base.sha, not the base branch tip): 89abcdef0123456789abcdef0123456789abcdef\nExpected head SHA: 0123456789abcdef0123456789abcdef01234567\nExpected mergeability: false / dirty\nExpected variant: claude-opus\nLabel prefix: kelos:\nCurrent variants: claude-opus, claude-sonnet, claude-fable, claude-haiku, gpt-sol, gpt-astra, deepseek, qwen-coder\nDefault variant: claude-opus\nOwner: sperano\nPR authors: sperano, gordon-cole-ai[bot]\n\nFollow the PR conflict-resolution procedure in your instructions.\n",
     "ttlSecondsAfterFinished": 604800,
     "worker": {
       "agentConfigRefs": [

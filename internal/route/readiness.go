@@ -148,7 +148,7 @@ func (r Router) readyPR(proj profile.Project, rd *Readiness, led Ledger, head st
 	fd := r.family(run.PRReadiness, proj.Name)
 	pr := rd.PullRequest
 	ref, _ := run.ParseBranch(pr.HeadRef)
-	linked := ref.Matches(rd.Task.ID, rd.Task.GordonID)
+	linked := ref.Matches(rd.Task.GordonID)
 	if why := r.readinessProblem(pr, head); why != "" {
 		fd.Outcome, fd.Reason = Ignore, why
 		if o, ok := candidateOutcomes[why]; ok {
@@ -202,14 +202,15 @@ func readyStatus(task int64, v readyVerdict) *StatusChange {
 
 // gate is one pull request's readiness gate and the writes it decides.
 type gate struct {
-	r       Router
-	proj    profile.Project
-	rd      *Readiness
-	led     Ledger
-	head    notice.Head
-	target  action.Target
-	trusted []event.TaskComment
-	actions []action.Action
+	r      Router
+	proj   profile.Project
+	rd     *Readiness
+	led    Ledger
+	head   notice.Head
+	target action.Target
+	// comments are the task's thread, where Gordon records its notices.
+	comments []event.TaskComment
+	actions  []action.Action
 	// created is the pr-open notice this decision posts, which every
 	// readiness notice waits for.
 	created *action.Action
@@ -223,9 +224,8 @@ type gate struct {
 func (r Router) gate(proj profile.Project, rd *Readiness, led Ledger) *gate {
 	pr := rd.PullRequest
 	return &gate{r: r, proj: proj, rd: rd, led: led,
-		head:    notice.Head{Repo: pr.Repository, Number: pr.Number, SHA: pr.HeadSHA},
-		target:  action.VikunjaTask(rd.Task.ID),
-		trusted: notice.Trusted(rd.TaskComments, r.Config.Policy.VikunjaServiceUser)}
+		head:   notice.Head{Repo: pr.Repository, Number: pr.Number, SHA: pr.HeadSHA},
+		target: action.VikunjaTask(rd.Task.ID), comments: rd.TaskComments}
 }
 
 // add queues a, after the pr-open notice when this decision posts one.
@@ -237,10 +237,9 @@ func (g *gate) add(a action.Action) action.Action {
 	return a
 }
 
-// posted reports a trusted notice of kind about this head.
-func (g *gate) posted(kind string) bool {
-	return slices.ContainsFunc(g.trusted, func(c event.TaskComment) bool { return notice.HeadPosted(c.Body, kind, g.head) })
-}
+// posted reports a notice of kind about this head Gordon recorded on the
+// task's thread.
+func (g *gate) posted(kind string) bool { return notice.HeadPosted(g.comments, g.target, kind, g.head) }
 
 // decide fills the family decision: the pr-open announcement it
 // re-checks (pr_open.announce_created), then the announced head's labels,
@@ -248,7 +247,7 @@ func (g *gate) posted(kind string) bool {
 func (g *gate) decide(fd *FamilyDecision) {
 	pr := g.rd.PullRequest
 	url := fmt.Sprintf("https://github.com/%s/pull/%d", pr.Repository, pr.Number)
-	if !slices.ContainsFunc(g.trusted, func(c event.TaskComment) bool { return notice.PROpenPosted(c.Body, url) }) {
+	if !notice.PROpenPosted(g.comments, g.target, url) {
 		created := action.Notice(g.target, NoticePROpen, prRef(pr))
 		g.actions = append(g.actions, created)
 		g.created = &created

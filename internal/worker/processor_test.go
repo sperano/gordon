@@ -42,15 +42,15 @@ func implementRun(t *testing.T, e *env) string {
 // led by the Gordon id of the task's row, which the decision created.
 func implementName(t *testing.T, e *env, id int64) string {
 	t.Helper()
-	return run.Identity{Family: run.TaskImplement, Project: "hollingsworth", Variant: "claude-opus", TaskID: id}.
-		Keyed(run.TaskKey{GordonID: rowGordonID(t, e, id)}).Name()
+	return run.Identity{Family: run.TaskImplement, Project: "hollingsworth", Variant: "claude-opus", TaskID: id,
+		GordonTaskID: rowGordonID(t, e, id)}.Name()
 }
 
 // rowGordonID is the Gordon id of the row of Vikunja task id, failing
 // the test without one.
 func rowGordonID(t *testing.T, e *env, id int64) int64 {
 	t.Helper()
-	gordon := e.count(t, `SELECT coalesce((SELECT id FROM tasks WHERE vikunja_id = $1), 0)`, id)
+	gordon := e.count(t, `SELECT coalesce((SELECT id FROM tasks WHERE task_key = $1), 0)`, id)
 	if gordon == 0 {
 		t.Fatalf("task %d has no row", id)
 	}
@@ -71,7 +71,7 @@ const doneBlockerID = 4096
 // waits for its blockers.
 func queueImplement(t *testing.T, dbURL string) {
 	t.Helper()
-	storetest.Exec(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (task_key, project, title, status, mode)
 		VALUES ($1, 'hollingsworth', '', 'queued', 'do')`, implementTaskID)
 }
 
@@ -242,22 +242,24 @@ func TestCrashAfterPersistIsDecidedOnce(t *testing.T) {
 }
 
 // The implementation task's pull request: Hollingsworth's, on the
-// task's branch, its linked task's Gordon id prGordonID.
+// task's branch.
 const (
 	prRepository = "sperano/hollingsworth"
 	prNumber     = 42
-	prGordonID   = 401
 	prCommentID  = 700001
 )
 
-// servePR puts the implementation task's open pull request and its
-// linked task, assigned to claude-opus, behind the readers.
-func servePR(e *env) {
+// servePR puts the implementation task's open pull request, on its
+// row's kelos/task-<Gordon id> branch, and its linked task, assigned to
+// claude-opus, behind the readers; it returns that Gordon id.
+func servePR(t *testing.T, e *env) int64 {
+	t.Helper()
+	gordon := rowGordonID(t, e, implementTaskID)
 	e.prs.prs[fmt.Sprintf("%s#%d", prRepository, prNumber)] = event.PullRequest{Repository: prRepository,
-		Number: prNumber, State: "open", Author: "sperano", HeadRef: fmt.Sprintf("kelos/vikunja-%d", implementTaskID),
+		Number: prNumber, State: "open", Author: "sperano", HeadRef: run.GordonRef(gordon).Branch(),
 		HeadSHA: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", HeadRepo: prRepository, BaseRef: "main"}
-	serveLinkedTask(e, &route.PRTask{Ref: run.VikunjaRef(implementTaskID), ID: implementTaskID,
-		Agent: "claude-opus", GordonID: prGordonID})
+	serveLinkedTask(e, &route.PRTask{Ref: run.GordonRef(gordon), ID: implementTaskID, Agent: "claude-opus"})
+	return gordon
 }
 
 // ownerPRComment is the owner's /gordon comment on the pull request, as
@@ -284,7 +286,7 @@ const (
 // duplicate that submits nothing more.
 func TestResendOfHandledRequestIsDuplicate(t *testing.T) {
 	e := newEnv(t)
-	servePR(e)
+	servePR(t, e)
 	first := e.accept(t, ownerPRComment(t, firstGUID))
 	e.tick(t)
 	if d := recorded(t, e, first); d.Outcome != route.Dispatch {

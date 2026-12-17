@@ -68,7 +68,7 @@ func wakeState(task *event.Task) route.State {
 // task done or cancelled gets the results and no run.
 func TestWake(t *testing.T) {
 	wake := event.Command{Key: "gordon-wake-3", Name: event.CommandWake, Wake: 3}
-	name := "vik-5-sillage-wake-w3"
+	name := "grdn-5-sillage-wake-w3"
 	for _, c := range []struct {
 		name    string
 		task    *event.Task
@@ -79,12 +79,12 @@ func TestWake(t *testing.T) {
 		family  run.Family
 	}{
 		{"follow-up", openTask(nil, "claude-opus"), rowStatus(route.StatusRunning), route.Dispatch, "",
-			run.LegacyBranchPrefix + "5", run.TaskWake},
+			run.BranchPrefix + "5", run.TaskWake},
 		{"discuss", openTask([]string{"discuss"}, "claude-opus"), rowStatus(route.StatusWaitingOnYou),
 			route.Dispatch, "", "", run.TaskWakeDiscuss},
 		{"cancelled", openTask(nil, "claude-opus"), rowStatus(route.StatusBacklog), route.Ignore,
 			route.ReasonWakeNoRun, "", run.TaskWake},
-		{"done", &event.Task{ID: 5, ProjectID: 136, Done: true, Assignees: []string{"claude-opus"}},
+		{"done", &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true, Assignees: []string{"claude-opus"}},
 			rowStatus(route.StatusDone), route.Ignore, route.ReasonWakeNoRun, "", run.TaskWake},
 		{"redelivered", openTask(nil, "claude-opus"), rowStatus(route.StatusRunning,
 			route.RunRecord{Name: name, Active: true, Exists: true, Family: run.TaskWake, TaskID: 5}),

@@ -35,7 +35,7 @@ func TestSiblingsOfATaskWithoutParentIsEmpty(t *testing.T) {
 
 func TestSiblingsFailWithTheParentsRead(t *testing.T) {
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0), {ID: 2, Row: store.TaskRow{
-		VikunjaID: 1002, Status: "archived", Mode: store.ModeDo}}, view(3, store.StatusRunning, 0)},
+		Key: 1002, Status: "archived", Mode: store.ModeDo}}, view(3, store.StatusRunning, 0)},
 		Relations: []store.TaskRelation{{Task: 1, Kind: store.RelationParent, Other: 3},
 			{Task: 2, Kind: store.RelationParent, Other: 3}}}
 	wantError(t, run(t, s, `{ task(id: 1) { siblings { id } } }`), `task 2: unknown status "archived"`,

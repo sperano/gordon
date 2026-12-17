@@ -67,7 +67,7 @@ func TestCommandSetResources(t *testing.T) {
 // list is rejected (a worker without choices lists none), a done task
 // refused and an archived one too; none writes.
 func TestCommandSetResourcesRefusals(t *testing.T) {
-	done := &event.Task{ID: 5, ProjectID: 136, Done: true}
+	done := &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}
 	for _, c := range []struct {
 		name    string
 		r       route.Router

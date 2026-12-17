@@ -78,7 +78,7 @@ func (f *fakeCommands) AcceptAgentCommand(_ context.Context, c event.Command) (s
 
 // otherProjectRow is Gordon task 12 (Vikunja 2400), of another project
 // and unrelated to the own task.
-var otherProjectRow = store.TaskRow{VikunjaID: 2400, Project: "vigie", Title: "elsewhere"}
+var otherProjectRow = store.TaskRow{Key: 2400, Project: "vigie", Title: "elsewhere"}
 
 // withCommands is the fixture with an inbox; its request ids count up
 // from r1.

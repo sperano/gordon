@@ -101,7 +101,7 @@ func TestResolveRefusedSideBranchFails(t *testing.T) {
 		want    string
 		retried bool
 		settled []string
-	}{{http.StatusForbidden, route.ResolveFailed, false, []string{"failed kelos/vikunja-5"}},
+	}{{http.StatusForbidden, route.ResolveFailed, false, []string{"failed kelos/task-5"}},
 		{http.StatusBadGateway, "", true, nil}} {
 		f, l := newFakeRepo(t), newFakeResolutions()
 		f.pulls[earlierPR].state, f.pulls[earlierPR].merged = pullOpen, false
@@ -153,7 +153,7 @@ func TestReplayReplaysTheResolution(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"POST /repos/sperano/vigie/git/commits", "POST /repos/sperano/vigie/merges",
-		"PATCH /repos/sperano/vigie/git/refs/heads/kelos/vikunja-5", "DELETE " + sideRef}
+		"PATCH /repos/sperano/vigie/git/refs/heads/kelos/task-5", "DELETE " + sideRef}
 	if got := f.wrote(); !slices.Equal(got, want) {
 		t.Fatalf("writes %v, want %v", got, want)
 	}
@@ -163,13 +163,13 @@ func TestReplayReplaysTheResolution(t *testing.T) {
 		t.Errorf("commit %v, want the base tip's tree with the tip and the sibling's head as parents", c)
 	}
 	m := f.bodies["merge"]
-	if m["base"] != side || m["head"] != holdsHead || m["commit_message"] != "Merge branch 'main' into kelos/vikunja-5" {
+	if m["base"] != side || m["head"] != holdsHead || m["commit_message"] != "Merge branch 'main' into kelos/task-5" {
 		t.Errorf("merge %v, want the holds commit merged into the side branch", m)
 	}
 	if ff := f.bodies["move-ref"]; ff["sha"] != sideMerge || ff["force"] != false {
 		t.Errorf("fast-forward %v, want the side branch's merge, not forced", ff)
 	}
-	if f.pulls[laterPR].head != sideMerge || !slices.Equal(l.settled, []string{"replayed kelos/vikunja-5"}) || kicks != nil {
+	if f.pulls[laterPR].head != sideMerge || !slices.Equal(l.settled, []string{"replayed kelos/task-5"}) || kicks != nil {
 		t.Errorf("head %s settled %v kicks %v, want replayed with no kick", f.pulls[laterPR].head, l.settled, kicks)
 	}
 }
@@ -238,7 +238,7 @@ func TestReplayFallsBack(t *testing.T) {
 			if err := resolveExecutor(f, l, &kicks).Execute(context.Background(), speculation(action.SiblingReplay)); err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Equal(l.settled, []string{c.want + " kelos/vikunja-5"}) || !slices.Equal(kicks, []string{"sperano/vigie main"}) {
+			if !slices.Equal(l.settled, []string{c.want + " kelos/task-5"}) || !slices.Equal(kicks, []string{"sperano/vigie main"}) {
 				t.Errorf("settled %v kicks %v, want %s and a kick of main", l.settled, kicks, c.want)
 			}
 			if _, exists := f.refs[side]; exists || f.pulls[laterPR].head != before {
@@ -262,7 +262,7 @@ func TestReplayFastForwardRefusedButLanded(t *testing.T) {
 	if err := resolveExecutor(f, l, new([]string)).Execute(context.Background(), speculation(action.SiblingReplay)); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(l.settled, []string{"replayed kelos/vikunja-5"}) {
+	if !slices.Equal(l.settled, []string{"replayed kelos/task-5"}) {
 		t.Errorf("settled %v, want replayed", l.settled)
 	}
 }
@@ -276,7 +276,7 @@ func TestReplayAlreadyFastForwarded(t *testing.T) {
 	if err := resolveExecutor(f, l, new([]string)).Execute(context.Background(), speculation(action.SiblingReplay)); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.wrote(); !slices.Equal(got, []string{"DELETE " + sideRef}) || !slices.Equal(l.settled, []string{"replayed kelos/vikunja-5"}) {
+	if got := f.wrote(); !slices.Equal(got, []string{"DELETE " + sideRef}) || !slices.Equal(l.settled, []string{"replayed kelos/task-5"}) {
 		t.Errorf("writes %v settled %v, want replayed with only the delete", got, l.settled)
 	}
 }
@@ -359,7 +359,7 @@ func TestDiscardWaitsForTheRunThenFallsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := f.wrote(); !slices.Equal(got, []string{"DELETE " + sideRef}) ||
-		!slices.Equal(l.settled, []string{"discarded kelos/vikunja-5"}) || !slices.Equal(kicks, []string{"sperano/vigie main"}) {
+		!slices.Equal(l.settled, []string{"discarded kelos/task-5"}) || !slices.Equal(kicks, []string{"sperano/vigie main"}) {
 		t.Errorf("writes %v settled %v kicks %v, want discarded, deleted and kicked", got, l.settled, kicks)
 	}
 }

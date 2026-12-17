@@ -1,12 +1,9 @@
 package lifecycle
 
 import (
-	"encoding/json"
-	"os"
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
-	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
 )
 
@@ -14,78 +11,60 @@ import (
 var gordonLinks = Links{Web: "https://gordon.example", Tasks: &fakeRows{}}
 
 // TestChainNoticeLinksGordon: with Gordon's web app configured, a chain
-// notice links its subtask's Gordon page, which the chain's started check
-// finds.
+// notice links its subtask's Gordon page, by its Gordon id; the notice
+// recorded is what the chain's started check finds.
 func TestChainNoticeLinksGordon(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
-	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
+	f.put(Task{ID: 41, ProjectID: 3, Index: 7, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
 	ex := executor(f, nil)
 	ex.Links = gordonLinks
 	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")); err != nil {
 		t.Fatal(err)
 	}
 	cs := f.posts(40)
-	if len(cs) != 1 || cs[0].Comment != "Next up: [\\#1 First](https://gordon.example/vikunja/tasks/41)" {
+	if len(cs) != 1 || cs[0].Comment != "Next up: [\\#7 First](https://gordon.example/tasks/7)" {
 		t.Fatalf("comments %+v, want one started notice linking Gordon's page", cs)
 	}
-	body := notice.HTML(cs[0].Comment)
-	if !notice.ChainStartedFor([]event.TaskComment{{Author: gordon, Body: body}}, gordon, 41) {
-		t.Errorf("the chain's started check missed %s", body)
-	}
-}
-
-// TestChainNoticeAfterVikunjaLink: a started notice posted before, linking
-// the subtask's Vikunja page, still counts: the new one is not posted
-// again.
-func TestChainNoticeAfterVikunjaLink(t *testing.T) {
-	f := newFake(t)
-	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
-	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
-	old := notice.Chain{Web: "https://vikunja.example"}.
-		StartedText(event.Task{ID: 41, Index: 1, Title: "First"})
-	f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: notice.HTML(old)})
-	ex := executor(f, nil)
-	ex.Links = gordonLinks
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")); err != nil {
-		t.Fatal(err)
-	}
-	if cs := f.posts(40); len(cs) != 1 {
-		t.Fatalf("comments %+v, want the earlier notice only", cs)
-	}
-}
-
-// TestChainNoticeAfterLegacyStarted: a started notice posted with the
-// legacy "NEXT UP IN THE CHAIN" opener, in each of its old variants, still
-// counts: the executor posts no new one.
-func TestChainNoticeAfterLegacyStarted(t *testing.T) {
-	b, err := os.ReadFile("../notice/testdata/html/texts.json")
+	thread, err := f.thread.TaskComments(ctx, 40)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var texts map[string]json.RawMessage
-	if err := json.Unmarshal(b, &texts); err != nil {
+	if !notice.ChainStartedFor(thread, action.VikunjaTask(40), 41) {
+		t.Errorf("the chain's started check missed %+v", thread)
+	}
+}
+
+// TestChainNoticeUnlinkedWithoutWeb: without Gordon's web app, a chain
+// notice names its subtask unlinked: it never links Vikunja.
+func TestChainNoticeUnlinkedWithoutWeb(t *testing.T) {
+	f := newFake(t)
+	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
+	f.put(Task{ID: 41, ProjectID: 3, Index: 7, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
+	ex := executor(f, nil)
+	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")); err != nil {
 		t.Fatal(err)
 	}
-	// The legacy goldens announce subtask 12, "#3 Ship <it> & \"more\"".
-	for _, key := range []string{"chain_started", "chain_started_nested", "chain_started_parallel", "chain_started_parallel_nested"} {
-		t.Run(key, func(t *testing.T) {
-			var old string
-			if err := json.Unmarshal(texts[key], &old); err != nil {
-				t.Fatalf("golden %s: %v", key, err)
-			}
-			f := newFake(t)
-			f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
-			f.put(Task{ID: 12, ProjectID: 3, Index: 3, Title: `Ship <it> & "more"`, Assignees: []User{{Username: "claude-opus"}}})
-			f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: old})
-			ex := executor(f, nil)
-			ex.Links = gordonLinks
-			if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "12")); err != nil {
-				t.Fatal(err)
-			}
-			if cs := f.posts(40); len(cs) != 1 || cs[0].Comment != old {
-				t.Fatalf("comments %+v, want the legacy notice only", cs)
-			}
-		})
+	if cs := f.posts(40); len(cs) != 1 || cs[0].Comment != "Next up: \\#7 First" {
+		t.Fatalf("comments %+v, want one unlinked started notice", cs)
+	}
+}
+
+// TestChainNoticeAfterVikunjaNotice: a started notice Gordon's user
+// posted on Vikunja, which Gordon never recorded, does not count: the
+// notice is recorded.
+func TestChainNoticeAfterVikunjaNotice(t *testing.T) {
+	f := newFake(t)
+	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
+	f.put(Task{ID: 41, ProjectID: 3, Index: 7, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
+	old := `<p>NEXT UP IN THE CHAIN: <a href="https://vikunja.example/tasks/41">#7</a>.</p><!-- kelos:chain-started -->`
+	f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: old})
+	ex := executor(f, nil)
+	a := action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")
+	if err := ex.Execute(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.thread.recorded(40); len(got) != 1 || got[0].Key != a.Key {
+		t.Fatalf("recorded %+v, want the started notice", got)
 	}
 }

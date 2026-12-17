@@ -194,10 +194,10 @@ func TestStateReaderReadsWhatTheRouterUses(t *testing.T) {
 			GitHub: &event.GitHub{Repository: repo, Body: request, PullRequest: event.PullRequest{Number: 3}}}, nil, nil, nil},
 		{"unconfigured repository", event.Event{Kind: event.GitHubReview, Action: "submitted", Actor: bot,
 			GitHub: &event.GitHub{Repository: "x/y", OnPullRequest: true, PullRequest: event.PullRequest{Number: 3}}}, nil, nil, nil},
-		{"agent PR opened", prEvent("opened", "kelos/vikunja-42", p.PullRequestAuthors[0]), nil, []int64{42}, []string{repo + "+files"}},
-		{"agent PR closed", prEvent("closed", "kelos/vikunja-42", p.PullRequestAuthors[0]), nil, []int64{42}, []string{repo}},
-		{"agent PR reopened", prEvent("reopened", "kelos/vikunja-42", p.PullRequestAuthors[0]), nil, []int64{42}, []string{repo}},
-		{"stranger's task branch", prEvent("closed", "kelos/vikunja-42", "mallory"), nil, nil, nil},
+		{"agent PR opened", prEvent("opened", "kelos/task-42", p.PullRequestAuthors[0]), nil, []int64{42}, []string{repo + "+files"}},
+		{"agent PR closed", prEvent("closed", "kelos/task-42", p.PullRequestAuthors[0]), nil, []int64{42}, []string{repo}},
+		{"agent PR reopened", prEvent("reopened", "kelos/task-42", p.PullRequestAuthors[0]), nil, []int64{42}, []string{repo}},
+		{"stranger's task branch", prEvent("closed", "kelos/task-42", "mallory"), nil, nil, nil},
 		{"other PR synchronized", prEvent("synchronize", "feature", "mallory"), nil, nil, []string{repo + "+files"}},
 		{"PR labeled", prEvent("labeled", "feature", p.PullRequestAuthors[0]), nil, nil, nil},
 		{"push", event.Event{Kind: event.GitHubPush, GitHub: &event.GitHub{Repository: repo}}, nil, nil, nil},
@@ -209,7 +209,7 @@ func TestStateReaderReadsWhatTheRouterUses(t *testing.T) {
 			if led == nil {
 				led = replay.Ledger{}
 			}
-			st, err := StateReader{Config: cfg, Tasks: tasks, PRs: prs, History: prs, Linked: &fakeLinked{}}.Read(context.Background(), tc.ev, led)
+			st, err := StateReader{Config: cfg, Tasks: tasks, PRs: prs, History: prs, Linked: &fakeLinked{}, Refs: &fakeRefs{}}.Read(context.Background(), tc.ev, led)
 			if err != nil {
 				t.Fatal(err)
 			}

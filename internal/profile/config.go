@@ -243,16 +243,19 @@ type Policy struct {
 	AnsibleApplyLabel    string   `json:"ansible_apply_label,omitempty"`
 	AnsibleApplyOwner    string   `json:"ansible_apply_owner,omitempty"`
 	AnsibleApplyProjects []string `json:"ansible_apply_projects,omitempty"`
-	// The Vikunja lifecycle (Gordon 06): the label a failure sets and a
+	// The task lifecycle (Gordon 06): the label a failure sets and a
 	// start clears, the chain's
-	// auto-merge label and its trusted creator, Gordon's own Vikunja
-	// user (only its comments count as notices) and the web base links
-	// point at.
+	// auto-merge label and its trusted creator, and Gordon's own user
+	// (the author of its notices and of the tasks it creates).
 	AgentErrorLabel       string `json:"agent_error_label,omitempty"`
 	AutoMergeLabel        string `json:"auto_merge_label,omitempty"`
 	AutoMergeLabelCreator string `json:"auto_merge_label_creator,omitempty"`
 	VikunjaServiceUser    string `json:"vikunja_service_user,omitempty"`
-	VikunjaWebURL         string `json:"vikunja_web_url,omitempty"`
+	// RemovedVikunjaWebURL is Vikunja's web base the chain notices
+	// linked without Gordon's web app: they link only Gordon's pages
+	// now. Decoded, so a routing file that still sets it loads, and
+	// never read.
+	RemovedVikunjaWebURL string `json:"vikunja_web_url,omitempty"`
 	// RemovedInProgressLabel, RemovedActionNeededLabel and
 	// RemovedQueuedLabel are the in-progress, owner-inbox and queued
 	// labels earlier releases wrote and read; the task's status label

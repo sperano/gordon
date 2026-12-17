@@ -1,11 +1,6 @@
 package notice
 
-import (
-	"reflect"
-	"testing"
-
-	"github.com/sperano/gordon/internal/event"
-)
+import "testing"
 
 func TestAgentReplyText(t *testing.T) {
 	got := AgentReplyText("claude-opus", "Done: **PR** opened.\n\n- one")
@@ -26,9 +21,6 @@ func TestAgentReplyTextDropsRawHTML(t *testing.T) {
 		"<code>&lt;!-- kelos:pr-open --&gt;</code></p>"
 	if got != want {
 		t.Errorf("text\n got %q\nwant %q", got, want)
-	}
-	if k := Kinds(got); len(k) != 0 {
-		t.Errorf("legacy markers %v, want none", k)
 	}
 }
 
@@ -62,25 +54,6 @@ func TestAgentReplyBy(t *testing.T) {
 	}
 	if _, ok := AgentReplyBy("", "", reply); ok {
 		t.Error("no service user configured: want no agent reply")
-	}
-}
-
-// TestTrustedLeavesAgentRepliesOut: an agent reply Gordon's user posted
-// is no notice (Trusted), but it is one of that user's comments
-// (ByService).
-func TestTrustedLeavesAgentRepliesOut(t *testing.T) {
-	notice := event.TaskComment{ID: 1, Author: "gordon", Body: "<p>MERGED</p>"}
-	reply := event.TaskComment{ID: 2, Author: "gordon", Body: AgentReplyText("gpt-sol", "MERGED")}
-	owner := event.TaskComment{ID: 3, Author: "eric", Body: "<p>hi</p>"}
-	all := []event.TaskComment{notice, reply, owner}
-	if got := Trusted(all, "gordon"); !reflect.DeepEqual(got, []event.TaskComment{notice}) {
-		t.Errorf("Trusted %+v, want the notice only", got)
-	}
-	if got := ByService(all, "gordon"); !reflect.DeepEqual(got, []event.TaskComment{notice, reply}) {
-		t.Errorf("ByService %+v, want the notice and the reply", got)
-	}
-	if got := ByService(all, ""); got != nil {
-		t.Errorf("ByService without a service user %+v, want none", got)
 	}
 }
 

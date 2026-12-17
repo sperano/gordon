@@ -19,13 +19,12 @@ export const SEARCH_PAGE_DEBOUNCE_MS = 250;
 
 export const SEARCH_QUERY = `query SearchTasks($query: String!, $limit: Int) {
   searchTasks(query: $query, limit: $limit) {
-    id vikunjaId project title status archived updatedAt
+    id project title status archived updatedAt
   }
 }`;
 
 export interface FoundTask {
 	id: string;
-	vikunjaId: number | null;
 	project: string;
 	title: string;
 	status: TaskStatus;

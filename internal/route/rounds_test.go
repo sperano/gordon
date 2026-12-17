@@ -72,31 +72,24 @@ func TestRoundCapCountsAnnouncedBotRounds(t *testing.T) {
 		{"another PR's run does not count", rounds(2), replay.Ledger{Runs: []route.RunRecord{
 			{Name: "pr-followup-vigie-5-r999", Family: run.PRFollowUp, Workspace: "vigie", PR: 5}}}, route.Dispatch, ""},
 		{"a submitted task-led run counts", rounds(2), replay.Ledger{Runs: []route.RunRecord{
-			{Name: "vik-5-vigie-followup-4-rev999-retry1", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
+			{Name: "grdn-5-vigie-followup-4-rev999-retry1", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
 		{"a task-led comment run does not count", rounds(2), replay.Ledger{Runs: []route.RunRecord{
-			{Name: "vik-5-vigie-followup-4-cmt999", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Dispatch, ""},
-		{"rounds announced by task-led names count", announcedAs(3, "vik-5-vigie-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
+			{Name: "grdn-5-vigie-followup-4-cmt999", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Dispatch, ""},
+		{"rounds announced by task-led names count", announcedAs(3, "grdn-5-vigie-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
 		{"rounds announced by coded pr- names count", announcedAs(3, "pr-vigie-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
 		{"rounds announced by older coded pr-followup names count", announcedAs(3, "pr-followup-vigie-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
 		{"rounds announced by notask names count", announcedAs(3, "notask-vigie-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
-		{"rounds announced by task-led names with the workspace code count", announcedAs(3, "vik-5-2374c080-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
+		{"rounds announced by task-led names with the workspace code count", announcedAs(3, "grdn-5-2374c080-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
 		{"a submitted notask run counts", rounds(2), replay.Ledger{Runs: []route.RunRecord{
 			{Name: "notask-vigie-followup-4-rev999-retry1", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
 		{"a submitted run with the workspace code counts", rounds(2), replay.Ledger{Runs: []route.RunRecord{
-			{Name: "vik-5-2374c080-followup-4-rev999", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
+			{Name: "grdn-5-2374c080-followup-4-rev999", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
 		{"another PR's notask announcements do not count", announcedAs(3, "notask-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
 		{"another PR's pr- announcements do not count", announcedAs(3, "pr-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
-		{"another PR's task-led announcements do not count", announcedAs(3, "vik-5-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
-		{"rounds announced by Gordon-id task-led names count", announcedAs(3, "task-900-vigie-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
-		{"rounds announced by Gordon-id names with the workspace code count", announcedAs(3, "task-900-2374c080-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
-		{"a submitted Gordon-id task-led run counts", rounds(2), replay.Ledger{Runs: []route.RunRecord{
-			{Name: "task-900-vigie-followup-4-rev999-retry1", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
-		{"another PR's Gordon-id announcements do not count", announcedAs(3, "task-900-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
-		{"rounds announced by grdn- names count", announcedAs(3, "grdn-7-vigie-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
-		{"rounds announced by grdn- names with the workspace code count", announcedAs(3, "grdn-7-2374c080-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
-		{"a submitted grdn- run counts", rounds(2), replay.Ledger{Runs: []route.RunRecord{
-			{Name: "grdn-7-vigie-followup-4-rev999-retry1", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
-		{"another PR's grdn- announcements do not count", announcedAs(3, "grdn-7-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
+		{"another PR's task-led announcements do not count", announcedAs(3, "grdn-5-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
+		// The former task-<id> and vik-<id> leads are no task-led names.
+		{"rounds announced by former task- names do not count", announcedAs(3, "task-900-vigie-followup-4-rev%d"), replay.Ledger{}, route.Dispatch, ""},
+		{"rounds announced by former vik- names do not count", announcedAs(3, "vik-5-vigie-followup-4-rev%d"), replay.Ledger{}, route.Dispatch, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -265,7 +258,7 @@ func TestCappedRequestIsNotDrafted(t *testing.T) {
 	// notice is posted on the pull request.
 	fd = family(t, r.Decide(botReview(t, cubic, "**1 issue found**", "now"),
 		withLinked(route.State{PullRequest: openPR(), History: rounds(0)}), replay.Ledger{}))
-	want := []string{"submit-task:kelos/kelos-agents/grdn-7-vigie-followup-4-rev88",
+	want := []string{"submit-task:kelos/kelos-agents/grdn-5-vigie-followup-4-rev88",
 		"convert-to-draft:github/sperano/vigie/pull/4"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Errorf("actions %v, want %v", got, want)

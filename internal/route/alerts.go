@@ -59,7 +59,7 @@ func (r Router) alertBatch(ev event.Event, led Ledger) Decision {
 		return Decision{Families: []FamilyDecision{fd}}
 	}
 	id := run.Identity{Family: run.AlertTriage, Project: b.Project, Variant: cfg.Variant, TaskID: b.Task,
-		Batch: b.ID}.Keyed(run.TaskKey{GordonID: b.Task})
+		GordonTaskID: b.Task, Batch: b.ID}
 	_, _, ok := r.submit(&fd, led, id, profile.Request{Project: b.Project, Variant: cfg.Variant,
 		Mode: profile.ModeTriage, Effort: cfg.Effort})
 	dec := Decision{Families: []FamilyDecision{fd}}

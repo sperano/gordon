@@ -55,10 +55,16 @@ type TaskComment struct {
 	// recorded rendered from its Markdown.
 	Body string `json:"body"`
 	// Markdown is a message Gordon recorded as written, "" for a Vikunja
-	// comment and for a notice Gordon recorded in HTML before its
-	// notices were Markdown.
-	Markdown string    `json:"markdown,omitempty"`
-	Created  time.Time `json:"created,omitzero"`
+	// comment.
+	Markdown string `json:"markdown,omitempty"`
+	// Key is the key of the entry Gordon recorded ("" for none): a
+	// notice's is its action's key (action.Notice).
+	Key string `json:"key,omitempty"`
+	// Notice is set on a notice Gordon recorded on the thread (a
+	// transcript entry of source gordon and kind notice): the only
+	// messages that count as Gordon's notices, whoever their author.
+	Notice  bool      `json:"notice,omitempty"`
+	Created time.Time `json:"created,omitzero"`
 	// Reactions maps a reaction value to the usernames who left it.
 	Reactions map[string][]string `json:"reactions,omitempty"`
 }

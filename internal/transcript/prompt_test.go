@@ -39,7 +39,7 @@ func TestEntryRendersEachKind(t *testing.T) {
 		"pr event": {store.TranscriptRecord{Kind: store.KindPREvent, Author: "bot", Detail: "merged",
 			Ref: "https://g/pull/7"}, "pull request merged by bot <https://g/pull/7>"},
 		"run event": {store.TranscriptRecord{Kind: store.KindRunEvent, Author: "claude-opus", Detail: "failed",
-			Ref: "vik-1-gordon-impl-opus"}, "run vik-1-gordon-impl-opus (claude-opus) failed"},
+			Ref: "grdn-1-gordon-impl-opus"}, "run grdn-1-gordon-impl-opus (claude-opus) failed"},
 		"subtask event": {store.TranscriptRecord{Kind: store.KindSubtaskEvent, Detail: "done", Ref: "12",
 			Body: "Step one"}, `subtask 12 "Step one" done`},
 		"command": {store.TranscriptRecord{Kind: store.KindCommand, Detail: "start claude-opus"},

@@ -22,14 +22,11 @@ func TestSetRelationCycleIsRefusedInTheThread(t *testing.T) {
 	e := newEnv(t)
 	e.proc.State.Relations = e.store
 	e.tasks.tasks[implementTaskID] = eligible()
-	row := func(id int64) store.TaskRow {
-		return store.TaskRow{VikunjaID: id, Project: "hollingsworth", Title: "T", Status: store.StatusBacklog, Mode: store.ModeDo}
+	for _, key := range []int64{implementTaskID, 7, 8, 9} {
+		seedTask(t, e, key, "hollingsworth", "T", store.StatusBacklog)
 	}
-	if _, err := e.store.SyncTasks(ctx, []store.TaskRow{row(implementTaskID), row(7), row(8), row(9)}, []store.TaskRelation{
-		{Task: 7, Kind: store.RelationBlockedBy, Other: 8}, {Task: 8, Kind: store.RelationBlockedBy, Other: implementTaskID},
-	}); err != nil {
-		t.Fatal(err)
-	}
+	seedRelation(t, e, 7, store.RelationBlockedBy, 8)
+	seedRelation(t, e, 8, store.RelationBlockedBy, implementTaskID)
 	id, _ := e.acceptWeb(t, webRelation("r1", event.RelationBlockedBy, 7))
 	e.tick(t)
 	if state, _, lastErr := e.inboxRow(t, id); state != "done" {

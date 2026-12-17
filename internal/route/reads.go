@@ -10,10 +10,10 @@ import (
 
 // Reads is the fresh upstream state the router reads to decide an event.
 type Reads struct {
-	// Task is the Vikunja task to read; 0 for none. Branch is, in its
-	// place, the task a kelos/task-<Gordon id> agent branch names, which
-	// the reader resolves to its Vikunja id and reads as Task (the zero
-	// ref for none: a kelos/vikunja-<id> branch sets Task).
+	// Task is the task to read, by its ledger key; 0 for none. Branch
+	// is, in its place, the task a kelos/task-<Gordon id> agent branch
+	// names, which the reader resolves to its ledger key and reads as
+	// Task (the zero ref for none).
 	Task   int64
 	Branch run.TaskRef
 	// PullRequest reads the event's pull request, Files its changed files.
@@ -171,10 +171,7 @@ func (r Router) Reads(ev event.Event) Reads {
 			out.BaseUpdate = ev.Action == actionSynchronize
 		}
 		if ref, ok := run.ParseBranch(ev.GitHub.PullRequest.HeadRef); ok && links {
-			out.Steps = ev.Action == closedAction
-			if out.Task = ref.ID; ref.Gordon {
-				out.Task, out.Branch = 0, ref
-			}
+			out.Steps, out.Branch = ev.Action == closedAction, ref
 		}
 		return out
 	}

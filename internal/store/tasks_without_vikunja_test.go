@@ -34,8 +34,17 @@ func vikunjaTask(t *testing.T, dbURL string, vikunja int64, title, status string
 	return id
 }
 
+// keyedTask inserts a task of task key key and returns its Gordon id.
+func keyedTask(t *testing.T, dbURL string, key int64, title, status string) int64 {
+	t.Helper()
+	var id int64
+	storetest.QueryRow(t, dbURL, `INSERT INTO tasks (task_key, project, title, status, mode)
+		VALUES ($1, 'gordon', $2, $3, 'do') RETURNING id`, []any{key, title, status}, &id)
+	return id
+}
+
 // TestMigrateTasksWithoutVikunjaAfterProjectMarks: a database migrated
-// through 0022 applies 0023 on top, keeping its rows' Vikunja ids, and
+// through 0022 applies 0023 on top, keeping its rows' keys, and
 // then takes a task without one; a second such task does not conflict
 // with the first on the unique Vikunja id.
 func TestMigrateTasksWithoutVikunjaAfterProjectMarks(t *testing.T) {
@@ -53,44 +62,39 @@ func TestMigrateTasksWithoutVikunjaAfterProjectMarks(t *testing.T) {
 	if n, err := s.Migrate(ctx); n != latest.V2-projectMarksV2Version || err != nil {
 		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations after 0022", n, err, latest.V2-projectMarksV2Version)
 	}
-	if row, err := s.TaskByID(ctx, before); err != nil || row.VikunjaID != 42 {
-		t.Fatalf("TaskByID(imported) = %+v, %v; want Vikunja id 42", row, err)
+	if row, err := s.TaskByID(ctx, before); err != nil || row.Key != 42 {
+		t.Fatalf("TaskByID(imported) = %+v, %v; want key 42", row, err)
 	}
 	first, second := gordonOnly(t, dbURL, "First", "backlog"), gordonOnly(t, dbURL, "Second", "backlog")
 	for _, id := range []int64{first, second} {
-		if row, err := s.TaskByID(ctx, id); err != nil || row.VikunjaID != store.NoVikunjaID {
-			t.Fatalf("TaskByID(%d) = %+v, %v; want no Vikunja id", id, row, err)
+		if row, err := s.TaskByID(ctx, id); err != nil || row.Key != id {
+			t.Fatalf("TaskByID(%d) = %+v, %v; want key %[1]d", id, row, err)
 		}
 	}
 }
 
 // TestGordonOnlyTaskReads: TaskView, TaskRelationsOf and TaskTranscript
-// show a task without a Vikunja task with Vikunja id 0 and its Gordon id
-// as its key (its transcript holds its subtask's event); the task sync's
-// open tasks, read back from Vikunja, leave it out, and the scheduler's
-// waiting parents name it by its key.
+// show a task keyed by its Gordon id (its transcript holds its
+// subtask's event), and the scheduler's waiting parents name it by its
+// key.
 func TestGordonOnlyTaskReads(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	parent := gordonOnly(t, dbURL, "Parent", "running")
-	child := vikunjaTask(t, dbURL, 7, "Child", "backlog")
+	child := keyedTask(t, dbURL, 7, "Child", "backlog")
 	storetest.Exec(t, dbURL, `INSERT INTO task_relations (task_id, kind, other_id) VALUES ($1, 'parent', $2)`,
 		child, parent)
 
 	v, err := s.TaskView(ctx, parent)
-	if err != nil || v.Row.VikunjaID != store.NoVikunjaID || v.Row.Key != parent || v.Row.Title != "Parent" {
-		t.Fatalf("TaskView = %+v, %v; want Parent without a Vikunja id, keyed %d", v, err, parent)
+	if err != nil || v.Row.Key != parent || v.Row.Title != "Parent" {
+		t.Fatalf("TaskView = %+v, %v; want Parent keyed %d", v, err, parent)
 	}
 	rel, err := s.TaskRelationsOf(ctx, child)
-	if err != nil || len(rel) != 1 || rel[0].ID != parent || rel[0].Row.VikunjaID != store.NoVikunjaID ||
-		rel[0].Row.Key != parent {
-		t.Fatalf("TaskRelationsOf(child) = %+v, %v; want the parent without a Vikunja id", rel, err)
+	if err != nil || len(rel) != 1 || rel[0].ID != parent || rel[0].Row.Key != parent {
+		t.Fatalf("TaskRelationsOf(child) = %+v, %v; want the parent keyed by its Gordon id", rel, err)
 	}
-	vikunja, entries, err := s.TaskTranscript(ctx, parent, 0, 10)
-	if err != nil || vikunja != store.NoVikunjaID || len(entries) != 1 || entries[0].Ref != "7" {
-		t.Fatalf("TaskTranscript = %d, %v, %v; want no Vikunja id and child 7's event", vikunja, entries, err)
-	}
-	if open, err := s.OpenTasks(ctx); err != nil || !slices.Equal(open, []int64{7}) {
-		t.Fatalf("OpenTasks = %v, %v; want [7]", open, err)
+	entries, err := s.TaskTranscript(ctx, parent, 0, 10)
+	if err != nil || len(entries) != 1 || entries[0].Ref != "7" {
+		t.Fatalf("TaskTranscript = %v, %v; want child 7's event", entries, err)
 	}
 	if got, err := s.WaitingParents(ctx, "gordon", 10); err != nil || !slices.Equal(got, []int64{parent}) {
 		t.Fatalf("WaitingParents = %v, %v; want [%d]", got, err, parent)
@@ -106,12 +110,12 @@ func TestGordonOnlyTaskReads(t *testing.T) {
 func TestSubtaskEventsWithoutVikunja(t *testing.T) {
 	_, dbURL := storetest.Open(t)
 	orphanParent := gordonOnly(t, dbURL, "Gordon parent", "running")
-	vikunjaChild := vikunjaTask(t, dbURL, 8, "Vikunja child", "backlog")
+	vikunjaChild := keyedTask(t, dbURL, 8, "Vikunja child", "backlog")
 	storetest.Exec(t, dbURL, `INSERT INTO task_relations (task_id, kind, other_id) VALUES ($1, 'parent', $2)`,
 		vikunjaChild, orphanParent)
 	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'done' WHERE id = $1`, vikunjaChild)
 
-	vikunjaParent := vikunjaTask(t, dbURL, 9, "Vikunja parent", "running")
+	vikunjaParent := keyedTask(t, dbURL, 9, "Vikunja parent", "running")
 	gordonChild := gordonOnly(t, dbURL, "Gordon child", "backlog")
 	storetest.Exec(t, dbURL, `INSERT INTO task_relations (task_id, kind, other_id) VALUES ($1, 'parent', $2)`,
 		gordonChild, vikunjaParent)

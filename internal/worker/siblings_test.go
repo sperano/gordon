@@ -81,7 +81,7 @@ func TestReadinessReadsTheSiblings(t *testing.T) {
 		t.Fatalf("state %+v, %v", st, err)
 	}
 	rd := st.Readiness[0]
-	if !slices.Equal(files.recorded, []string{"kelos/vikunja-54 files"}) {
+	if !slices.Equal(files.recorded, []string{"kelos/task-54 files"}) {
 		t.Errorf("recorded %v, want the PR with its files", files.recorded)
 	}
 	if rd.Parent != 7 || !slices.Equal(files.asked, []int64{60, 54, 61}) {
@@ -161,7 +161,7 @@ func TestReadinessReadsAnOverlappingSiblingAgain(t *testing.T) {
 	if sib.PRs[0].Head != "f00d" || sib.PRs[1].Head != "" {
 		t.Errorf("sibling heads %q, %q, want PR 6's fresh head and PR 7's untouched", sib.PRs[0].Head, sib.PRs[1].Head)
 	}
-	if !slices.Equal(files.recorded, []string{"kelos/vikunja-54 files", "kelos/vikunja-56 state"}) {
+	if !slices.Equal(files.recorded, []string{"kelos/task-54 files", "kelos/task-56 state"}) {
 		t.Errorf("recorded %v", files.recorded)
 	}
 }

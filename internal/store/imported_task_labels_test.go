@@ -102,7 +102,9 @@ type importMark struct {
 }
 
 // TestGrantWorkerReadsImportSnapshots: the worker role reads an imported
-// task's creator from its import snapshot (GordonTaskByKey), and of
+// task's creator (GordonTaskByKey, from tasks.created_by, not the
+// snapshot's other creator), and of the
+// import snapshots the previous release reads, of
 // vikunja_imports may read only vikunja_id and snapshot: its other
 // columns, and every write, are refused.
 func TestGrantWorkerReadsImportSnapshots(t *testing.T) {
@@ -112,6 +114,9 @@ func TestGrantWorkerReadsImportSnapshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	gid := importTaskAs(t, owner, dbURL, 2309, "eric")
+	storetest.Exec(t, dbURL, `INSERT INTO vikunja_imports (vikunja_id, task_id, vikunja_project_id, snapshot)
+		SELECT task_key, id, $2, $3::jsonb FROM tasks WHERE task_key = $1`, int64(2309), int64(importProject),
+		`{"id":2309,"created_by":{"username":"someone"}}`)
 	ws, err := store.Open(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
 	if err != nil {
 		t.Fatal(err)
@@ -128,8 +133,8 @@ func TestGrantWorkerReadsImportSnapshots(t *testing.T) {
 	var vikunjaID int64
 	var creator string
 	if err := conn.QueryRow(ctx, `SELECT vikunja_id, snapshot->'created_by'->>'username' FROM vikunja_imports`).
-		Scan(&vikunjaID, &creator); err != nil || vikunjaID != 2309 || creator != "eric" {
-		t.Fatalf("worker read of the snapshot = %d, %q, %v; want 2309, eric", vikunjaID, creator, err)
+		Scan(&vikunjaID, &creator); err != nil || vikunjaID != 2309 || creator != "someone" {
+		t.Fatalf("worker read of the snapshot = %d, %q, %v; want 2309, someone", vikunjaID, creator, err)
 	}
 	for _, q := range []string{
 		`SELECT task_id FROM vikunja_imports`,
