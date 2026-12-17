@@ -19,6 +19,7 @@ function setup(t: Thread = thread(), api: Partial<CommandsApi> = {}) {
 		setAgent: vi.fn(async () => receipt('set-agent')),
 		setResources: vi.fn(async () => receipt('set-resources')),
 		moveTask: vi.fn(async () => receipt('move')),
+		setMode: vi.fn(async () => receipt('set-mode')),
 		outcome: vi.fn(async () => ({ state: 'waiting' as const })),
 		...api
 	};
@@ -409,6 +410,22 @@ describe('TaskPage command row', () => {
 		expect(sent.getByRole('status').textContent).toBe('done');
 		await status('RUNNING');
 		expect(screen.queryByRole('combobox', { name: 'Change agent' })).toBeNull();
+	});
+
+	it('sets the mode as soon as one is picked, offering the project\'s ops targets', async () => {
+		const t = thread({ task: { ...thread().task, status: 'WAITING_ON_YOU' }, opsTargets: ['CLUSTER', 'AWS'] });
+		const { commands } = setup(t);
+		await settle();
+		const select = screen.getByRole('combobox', { name: 'Change mode' });
+		expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual([
+			'Change mode…',
+			'ops · cluster',
+			'ops · aws'
+		]);
+		await fireEvent.change(select, { target: { value: 'OPS:AWS' } });
+		await settle();
+		expect(commands.setMode).toHaveBeenCalledWith('1', 'k1', 'OPS', 'AWS');
+		expect(within(screen.getByRole('list', { name: 'Commands sent' })).getByText('Mode: ops · aws')).toBeTruthy();
 	});
 
 	it('moves the task as soon as a project is picked, and offers none once it is in review', async () => {

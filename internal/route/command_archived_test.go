@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -44,6 +45,8 @@ func withArguments(name event.CommandName) event.Command {
 		c.Project = "dummy"
 	case event.CommandSetResources:
 		c.Resources = &event.CommandResources{Memory: "16Gi"}
+	case event.CommandSetMode:
+		c.Mode, c.OpsTarget = event.SetModeOps, string(profile.TargetCluster)
 	}
 	return c
 }
@@ -86,6 +89,11 @@ func TestCommandsRefuseAnArchivedTask(t *testing.T) {
 		t.Run(string(c.Name), func(t *testing.T) {
 			st := route.State{Task: openTask(nil, "claude-opus")}
 			d, fd := decideCmd(t, router(), c, st, archived(route.StatusDone))
+			if slices.Contains(event.WebOnlyCommands, c.Name) {
+				// Only the web app's row carries it.
+				d = router().DecideAuthenticated(webCmd(t, c), st, archived(route.StatusDone))
+				fd = family(t, d)
+			}
 			if c.Name == event.CommandWake {
 				// Gordon's own: only a synthetic command carries it.
 				c.Key = "gordon-wake-1"

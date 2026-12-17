@@ -73,6 +73,7 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 	}
 	out[action.SetFixSuggestions] = taskflag.SuggestionsSetter{Store: s}
 	out[action.SetResources] = taskflag.ResourcesSetter{Store: s}
+	out[action.SetMode] = taskflag.ModeSetter{Store: s}
 	out[action.WebPush] = webPushExecutor(cfg, s)
 	lifecycleExecutors(out, cfg, s, k, app, prs)
 	buildExecutors(out, cfg, s, k)

@@ -144,13 +144,18 @@ func TestWorkerOpsMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if lm, _ := c.Routing.LabelMode(profile.ModeOps); !lm.Covers("hollingsworth") || lm.Owner != "eric" || lm.Profile != "cluster-operator" {
-		t.Fatalf("ops mode %+v", lm)
+	if om, _ := c.Routing.OpsMode(profile.ModeOps); !om.Covers("hollingsworth") || om.LegacyLabel != "ops" ||
+		om.LegacyOwner != "eric" || om.Profile != "cluster-operator" {
+		t.Fatalf("ops mode %+v", om)
+	}
+	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"pr_readiness":true,"ops_label":"ops"}}`)
+	if _, err := LoadWorker(envOf(env)); err != nil {
+		t.Fatalf("a retired ops_label without an owner: %v", err)
 	}
 	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"ops_label":"ops","ops_projects":["hollingsworth"]}}`)
 	if _, err := LoadWorker(envOf(env)); err == nil || !strings.Contains(err.Error(),
-		"GORDON_ROUTING_CONFIG_FILE: policy ops_owner is required with ops_label") {
-		t.Fatalf("ops without an owner: %v", err)
+		"GORDON_ROUTING_CONFIG_FILE: ops_profile is required with policy ops_projects") {
+		t.Fatalf("ops without a profile: %v", err)
 	}
 }
 
@@ -166,14 +171,14 @@ func TestWorkerAWSApplyMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lm, _ := c.Routing.LabelMode(profile.ModeAWSApply)
-	if lm.Label != "aws-apply" || !lm.Covers("hollingsworth") || lm.Owner != "eric" || lm.Profile != "aws-apply-operator" {
-		t.Fatalf("aws-apply mode %+v", lm)
+	om, _ := c.Routing.OpsMode(profile.ModeAWSApply)
+	if om.LegacyLabel != "aws-apply" || !om.Covers("hollingsworth") || om.LegacyOwner != "eric" || om.Profile != "aws-apply-operator" {
+		t.Fatalf("aws-apply mode %+v", om)
 	}
 	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"aws_apply_label":"aws-apply","aws_apply_projects":["hollingsworth"]}}`)
 	if _, err := LoadWorker(envOf(env)); err == nil || !strings.Contains(err.Error(),
-		"GORDON_ROUTING_CONFIG_FILE: policy aws_apply_owner is required with aws_apply_label: only the owner's events start an aws-apply run") {
-		t.Fatalf("aws-apply without an owner: %v", err)
+		"GORDON_ROUTING_CONFIG_FILE: aws_apply_profile is required with policy aws_apply_projects") {
+		t.Fatalf("aws-apply without a profile: %v", err)
 	}
 }
 
@@ -189,14 +194,14 @@ func TestWorkerAnsibleApplyMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lm, _ := c.Routing.LabelMode(profile.ModeAnsibleApply)
-	if lm.Label != "ansible-apply" || !lm.Covers("hollingsworth") || lm.Owner != "eric" || lm.Profile != "ansible-apply-operator" {
-		t.Fatalf("ansible-apply mode %+v", lm)
+	om, _ := c.Routing.OpsMode(profile.ModeAnsibleApply)
+	if om.LegacyLabel != "ansible-apply" || !om.Covers("hollingsworth") || om.LegacyOwner != "eric" || om.Profile != "ansible-apply-operator" {
+		t.Fatalf("ansible-apply mode %+v", om)
 	}
 	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"ansible_apply_label":"ansible-apply","ansible_apply_projects":["hollingsworth"]}}`)
 	if _, err := LoadWorker(envOf(env)); err == nil || !strings.Contains(err.Error(),
-		"GORDON_ROUTING_CONFIG_FILE: policy ansible_apply_owner is required with ansible_apply_label: only the owner's events start an ansible-apply run") {
-		t.Fatalf("ansible-apply without an owner: %v", err)
+		"GORDON_ROUTING_CONFIG_FILE: ansible_apply_profile is required with policy ansible_apply_projects") {
+		t.Fatalf("ansible-apply without a profile: %v", err)
 	}
 }
 

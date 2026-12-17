@@ -52,6 +52,9 @@ const (
 	// event.WebKeyPrefix, which the web app's commands use: one sent here
 	// would share their delivery keys.
 	ErrWebKey = "idempotency keys starting with " + event.WebKeyPrefix + " are reserved for the web app's commands"
+	// ErrWebOnlyCommand refuses a command only the owner's web app sends
+	// (event.WebOnlyCommands): a task's mode.
+	ErrWebOnlyCommand = "that command is the web app's alone: set a task's mode there"
 )
 
 // TaskStore is what the task routes read and write: the task rows and
@@ -198,6 +201,10 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 		FixSuggestions: body.FixSuggestions, Project: body.Project, Resources: body.Resources}
 	if slices.Contains(event.AgentCommands, c.Name) || slices.Contains(event.GordonCommands, c.Name) {
 		writeJSON(w, http.StatusBadRequest, Error{Error: ErrAgentCommand})
+		return
+	}
+	if slices.Contains(event.WebOnlyCommands, c.Name) {
+		writeJSON(w, http.StatusBadRequest, Error{Error: ErrWebOnlyCommand})
 		return
 	}
 	if strings.HasPrefix(key, event.AgentKeyPrefix) {

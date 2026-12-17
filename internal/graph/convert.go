@@ -27,7 +27,7 @@ func Summary(v store.TaskView) (TaskSummary, error) {
 		return TaskSummary{}, fmt.Errorf("task %d: %w", v.ID, err)
 	}
 	return TaskSummary{ID: ID(v.ID), Project: v.Row.Project, Title: v.Row.Title,
-		Status: status, Mode: mode, Agent: optional(v.Row.Agent), Effort: optional(v.Row.Effort),
+		Status: status, Mode: mode, OpsTarget: opsTargetEnum(v.Row.OpsTarget), Agent: optional(v.Row.Agent), Effort: optional(v.Row.Effort),
 		Local: v.Row.Local, ManualSteps: v.Row.ManualSteps, FixSuggestions: v.Row.FixSuggestions, Origin: origin,
 		Kind:      kindOf(v),
 		AutoMerge: v.Row.AutoMerge, Archived: v.Archived, Deleted: v.Deleted, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, SnoozedUntil: v.Snooze.Until,

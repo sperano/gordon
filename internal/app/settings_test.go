@@ -109,3 +109,43 @@ func TestV2APIOwnerRoutesAreWired(t *testing.T) {
 		}
 	}
 }
+
+// fakeMover records the labels and discuss label a move is given.
+type fakeMover struct {
+	modes   []store.LegacyOpsLabel
+	discuss string
+	err     error
+}
+
+func (f *fakeMover) MoveLabelledOpsTasks(_ context.Context, modes []store.LegacyOpsLabel, discuss string) (int, error) {
+	f.modes, f.discuss = modes, discuss
+	return len(modes), f.err
+}
+
+// TestMoveLabelledOpsTasksReadsTheRetiredKeys: the worker's start moves
+// the tasks of each retired label mode to its target, with the label,
+// owner and projects the configuration still holds, and fails on the
+// store's error.
+func TestMoveLabelledOpsTasksReadsTheRetiredKeys(t *testing.T) {
+	cfg := seedConfig(nil)
+	p := &cfg.Routing.Policy
+	p.DiscussLabel = "discuss"
+	p.OpsLabel, p.OpsOwner, p.OpsProjects = "ops", "eric", []string{"hollingsworth"}
+	p.AnsibleApplyLabel, p.AnsibleApplyOwner = "ansible-apply", "eric"
+	f := &fakeMover{}
+	if err := moveLabelledOpsTasks(context.Background(), cfg, f, discardLog()); err != nil {
+		t.Fatal(err)
+	}
+	want := []store.LegacyOpsLabel{
+		{Label: "ops", Owner: "eric", Target: "cluster", Projects: []string{"hollingsworth"}},
+		{Target: "aws"},
+		{Label: "ansible-apply", Owner: "eric", Target: "ansible"},
+	}
+	if !reflect.DeepEqual(f.modes, want) || f.discuss != "discuss" {
+		t.Fatalf("moved %+v with %q, want %+v with discuss", f.modes, f.discuss, want)
+	}
+	down := errors.New("down")
+	if err := moveLabelledOpsTasks(context.Background(), cfg, &fakeMover{err: down}, discardLog()); !errors.Is(err, down) {
+		t.Fatalf("moveLabelledOpsTasks = %v, want the store error", err)
+	}
+}

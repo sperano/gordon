@@ -151,8 +151,7 @@ type Task struct {
 	Index int64 `json:"index,omitempty"`
 	// Relations are the task's related tasks, fresh reads only.
 	Relations Relations `json:"relations,omitzero"`
-	// CreatedBy is the username of the task's creator: a label mode (ops,
-	// aws-apply, ansible-apply) starts only on its owner's tasks.
+	// CreatedBy is the username of the task's creator, "" when unknown.
 	CreatedBy string `json:"created_by,omitempty"`
 	// LabelCreators maps each label title to the usernames that created
 	// a label of that title on the task (a fresh read only): an auto-merge
@@ -161,6 +160,11 @@ type Task struct {
 	// Origin is the task row's origin (store.TaskOrigin), "" for none: the
 	// router takes only an ask on the global chat task (OriginGlobalChat).
 	Origin string `json:"origin,omitempty"`
+	// Mode is the task row's mode (store.TaskMode), and OpsTarget its ops
+	// target (profile.OpsTargets) when Mode is ops: only the owner's web
+	// command sets them (CommandSetMode, an ops create-task).
+	Mode      string `json:"mode,omitempty"`
+	OpsTarget string `json:"ops_target,omitempty"`
 }
 
 // OriginGlobalChat is the origin of the one task holding the global chat.
@@ -354,8 +358,9 @@ func Parse(d Delivery) (Event, error) {
 // the owner's go or no-go on an agent's proposals from Gordon's own row
 // or an agent's (AgentCommandHeader) but an ask's, which sends it for
 // the owner (askAgent checks the rest of an ask's row), a comment's
-// author from any row but an agent's, and a create-task's origin from
-// any row but an agent's (checkCreateTaskOrigin).
+// author from any row but an agent's, a create-task's origin from any
+// row but an agent's (checkCreateTaskOrigin), and a web-only command or
+// an ops create-task from any row but the web app's (checkWebOnly).
 func checkCommandOrigin(d Delivery, c Command) error {
 	synthetic, agent := d.Header(SyntheticHeader) != "", d.Header(AgentCommandHeader) != ""
 	ask := agent && d.Header(AskCommandHeader) != "" && strings.HasPrefix(c.Key, AskKeyPrefix)
@@ -368,6 +373,9 @@ func checkCommandOrigin(d Delivery, c Command) error {
 		return fmt.Errorf("%w: only the owner decides an agent's proposals", ErrMalformed)
 	case c.Author != "" && (synthetic || !agent):
 		return fmt.Errorf("%w: only an agent's comment takes an author", ErrMalformed)
+	}
+	if err := checkWebOnly(c, !synthetic && !agent && d.Header(WebCommandHeader) != "" && IsWebKey(c.Key)); err != nil {
+		return err
 	}
 	return checkCreateTaskOrigin(c, agent)
 }

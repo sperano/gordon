@@ -9,13 +9,14 @@ import (
 	"github.com/sperano/gordon/internal/route"
 )
 
-// taskModes maps the mode a task's start runs in to its task mode.
+// taskModes maps the mode a task's start runs in to its task mode: an
+// ops target's run is an ops task's (its target: profile.TargetOf).
 var taskModes = map[profile.Mode]TaskMode{
 	profile.ModeImplement:    ModeDo,
 	profile.ModeDiscuss:      ModeDiscuss,
 	profile.ModeOps:          ModeOps,
-	profile.ModeAWSApply:     ModeAWSApply,
-	profile.ModeAnsibleApply: ModeAnsibleApply,
+	profile.ModeAWSApply:     ModeOps,
+	profile.ModeAnsibleApply: ModeOps,
 }
 
 // ModeOf is the task mode of start mode m: do for a mode no task starts

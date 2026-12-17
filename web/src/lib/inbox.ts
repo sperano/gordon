@@ -24,6 +24,14 @@ export const REFRESH_MS = 30_000;
 
 export type TaskMode = 'ASK' | 'DO' | 'PLAN' | 'OPS' | 'AWS_APPLY' | 'ANSIBLE_APPLY';
 
+/** What an ops task's run may change: each target is its own backend. */
+export type OpsTarget = 'CLUSTER' | 'AWS' | 'ANSIBLE';
+
+/** An ops target as the form names it: AWS is aws. */
+export function opsTargetLabel(target: OpsTarget): string {
+	return target.toLowerCase();
+}
+
 /** What filed a task, when an agent filed it on its own (not the owner, nor an agent run on another task). */
 export type TaskOrigin = 'CLUSTER_TRIAGE';
 

@@ -61,11 +61,11 @@ func (s *Store) GordonTaskByKey(ctx context.Context, key int64) (GordonTask, boo
 	err := s.pool.QueryRow(ctx, `SELECT t.id, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
 			coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, t.flag_auto_merge,
 			coalesce(t.cores, ''), coalesce(t.memory, ''), coalesce(t.description, ''), coalesce(t.create_key, ''),
-			coalesce(t.created_by, ''), coalesce(t.origin, '')
+			coalesce(t.created_by, ''), coalesce(t.origin, ''), coalesce(t.ops_target, '')
 		FROM tasks t WHERE t.id = $1`, key).
 		Scan(&t.ID, &t.Row.Project, &t.Row.Title, &status, &mode, &t.Row.Agent, &t.Row.Effort, &t.Row.Local,
 			&t.Row.ManualSteps, &t.Row.FixSuggestions, &t.Row.AutoMerge, &t.Row.Cores, &t.Row.Memory,
-			&t.Description, &createKey, &t.Creator, &origin)
+			&t.Description, &createKey, &t.Creator, &origin, &t.Row.OpsTarget)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return GordonTask{}, false, nil
 	}

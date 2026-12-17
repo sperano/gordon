@@ -11,15 +11,17 @@ const AGENTS = [
 	{ name: 'gpt-sol', efforts: ['low', 'medium', 'high', 'xhigh'] }
 ];
 
-/** gordon: gpt-sol at high, ask by default; wiki: claude-opus, no ask
- * lane; auto-merge configured, so on by default in both. */
+/** gordon: gpt-sol at high, ask by default, the cluster and aws ops
+ * targets; wiki: claude-opus, no ask lane, no ops target; auto-merge
+ * configured, so on by default in both. */
 export const OPTIONS: NewTaskProject[] = [
 	{
 		project: 'gordon',
 		defaultAgent: 'gpt-sol',
 		defaultMode: 'ASK',
 		defaultEffort: 'high',
-		modes: ['ASK', 'DO', 'PLAN'],
+		modes: ['ASK', 'DO', 'PLAN', 'OPS'],
+		opsTargets: ['CLUSTER', 'AWS'],
 		defaultAutoMerge: true,
 		agents: AGENTS,
 		cores: [
@@ -31,7 +33,7 @@ export const OPTIONS: NewTaskProject[] = [
 	},
 	{
 		project: 'wiki', defaultAgent: 'claude-opus', defaultMode: 'DO', defaultEffort: null,
-		modes: ['DO', 'PLAN'], defaultAutoMerge: true, agents: AGENTS,
+		modes: ['DO', 'PLAN'], opsTargets: [], defaultAutoMerge: true, agents: AGENTS,
 		cores: [{ name: 'cores:2', cores: 2, default: false }], memory: [{ name: 'memory:4', memory: '4Gi', default: false }]
 	}
 ];

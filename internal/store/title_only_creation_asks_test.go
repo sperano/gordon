@@ -118,11 +118,11 @@ func createAskTask(t *testing.T, s *store.Store, dbURL, key, title, description,
 		SELECT id, 'create-task:vikunja/project/7:' || $1, 'create-task',
 			'vikunja/project/7', $1, $2, 'command', 'done'
 		FROM inbox WHERE delivery_key = $3`, key, detail, deliveryKey)
-	id, _, err := s.CreateGordonTask(ctx, store.NewGordonTask{CreateKey: "task:7/" + key,
-		Row: store.TaskRow{Project: "gordon", Title: title}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	// A raw insert, not CreateGordonTask: the schema stops before this
+	// migration, and the store's insert writes columns later ones add.
+	var id int64
+	storetest.QueryRow(t, dbURL, `INSERT INTO tasks (project, title, status, mode, create_key)
+		VALUES ('gordon', $1, 'backlog', 'do', $2) RETURNING id`, []any{title, "task:7/" + key}, &id)
 	return id
 }
 

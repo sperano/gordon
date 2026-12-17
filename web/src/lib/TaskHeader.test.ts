@@ -185,3 +185,12 @@ describe('TaskHeader', () => {
 		expect(links[0].getAttribute('title')).toBe('Image build push-0123456789ab-a1b2c3 (hollingsworth) on the builds page');
 	});
 });
+
+describe('TaskHeader ops mode', () => {
+	it('names an ops task\'s target beside its mode', () => {
+		const t = thread();
+		const task = { ...t.task, mode: 'OPS' as const, opsTarget: 'ANSIBLE' as const };
+		const { container } = render(TaskHeader, { task, relations: t.relations, pullRequests: [] });
+		expect(container.querySelector('.fields > .chip.info')?.textContent).toBe('ops · ansible');
+	});
+});

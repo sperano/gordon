@@ -119,8 +119,9 @@ func (r Router) unconfiguredDone(ev event.Event, st State) Decision {
 // decided again on each update (waitingStart); a start command decides
 // every other start (cmdStart). Eligible from the task row's status and
 // the fresh task, and waiting while a task blocking it is open; a
-// dispatched run is announced once submitted. A label-mode run starts
-// only on its mode owner's own update (ownerBlocker).
+// dispatched run is announced once submitted. An ops task's waiting
+// start is the owner's (cmdStart refuses any other), so it runs its
+// target's run like any other.
 func (r Router) agentStart(proj profile.Project, ev event.Event, fresh event.Task, have *AgentSubtasks, led Ledger, status string) FamilyDecision {
 	family, mode, refused := r.startMode(proj, fresh)
 	fd := r.family(family, proj.Name)
@@ -136,24 +137,17 @@ func (r Router) agentStart(proj profile.Project, ev event.Event, fresh event.Tas
 		fd.Outcome, fd.Reason = Ignore, ReasonProposalNotApproved
 		return fd
 	}
-	lm, labelMode := r.Config.LabelMode(mode)
-	if refused == "" && labelMode {
-		refused = ownerBlocker(lm, ev.Actor, fresh)
-	}
 	if refused != "" {
 		fd.Outcome, fd.Reason = Ignore, refused
 		return fd
 	}
-	// A label-mode run starts on the owner's event or never (a requeue
-	// has no doer), so it does not wait in Gordon: its pod waits for the
-	// blockers (its template's wait-for-blockers), as legacy's ops run did.
-	if !labelMode && len(fresh.OpenBlockers()) > 0 {
+	if len(fresh.OpenBlockers()) > 0 {
 		fd.Outcome, fd.Reason = Ignore, ReasonBlocked
 		return fd
 	}
 	variant, _ := r.assignment(fresh)
-	id := taskLed(fresh, run.Identity{Family: family, Project: proj.Name, Variant: variant, TaskID: fresh.ID,
-		Ops: mode == profile.ModeOps, AWSApply: mode == profile.ModeAWSApply, AnsibleApply: mode == profile.ModeAnsibleApply})
+	id := taskLed(fresh, opsIdentity(run.Identity{Family: family, Project: proj.Name, Variant: variant,
+		TaskID: fresh.ID}, mode))
 	if rn, submit, ok := r.submit(&fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode}); ok {
 		r.announce(&fd, fresh, rn, submit)
 	}

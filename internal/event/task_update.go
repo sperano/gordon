@@ -57,8 +57,7 @@ type taskUpdateData struct {
 // "task.updated", "data": {"task": {...}, "doer": {...}, "gordon":
 // Synthetic}}, the body Vikunja's task.updated webhook had. Gordon's own
 // (store.TaskUpdate) carries only the task's id and project and its
-// Synthetic: no doer, so it starts no label-mode run (route's
-// ownerBlocker). Any other event_name is ErrUnsupported before its data
+// Synthetic: no doer. Any other event_name is ErrUnsupported before its data
 // is checked.
 //
 // Its delivery key is the digest of its compacted data, so the same
