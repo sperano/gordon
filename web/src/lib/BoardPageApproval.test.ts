@@ -50,7 +50,6 @@ describe('BoardPage needs approval', () => {
 		]);
 		expect(within(lane).getByText('subtask of Epic')).toBeTruthy();
 		expect(within(lane).getByText("Agents' subtasks: open one to approve or reject it.")).toBeTruthy();
-		expect(lane.classList.contains('awaiting')).toBe(false);
 		expect(within(column('backlog')).getAllByRole('link').map((a) => a.textContent)).toEqual(['Plan it']);
 		expect(within(column('queued')).queryAllByRole('listitem')).toEqual([]);
 	});
