@@ -12,5 +12,6 @@ export function withoutRedundantCreationAsk(
 	entries: Entry[]
 ): Entry[] {
 	const key = `command/task/${task.id}/${NEW_TASK_COMMAND_KEY}`;
-	return entries.filter((entry) => entry.key !== key || entry.body !== task.title);
+	const creationTitle = entries.find((entry) => entry.kind === 'task_created')?.detail ?? task.title;
+	return entries.filter((entry) => entry.key !== key || entry.body !== creationTitle);
 }

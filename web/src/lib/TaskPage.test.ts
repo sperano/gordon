@@ -212,6 +212,21 @@ describe('TaskPage', () => {
 		expect(items[2].querySelector('.event')?.textContent).toMatch(/pull request\s*opened/);
 	});
 
+	it('hides only the title-only creation ask from the rendered thread', async () => {
+		const created = entry(1, { kind: 'task_created', detail: 'Add retry', body: '' });
+		const creationAsk = entry(2, {
+			source: 'gordon',
+			body: 'Add retry',
+			key: 'command/task/1/gordon-new-task'
+		});
+		const later = entry(3, { body: 'Add retry', key: 'command/task/1/web-later' });
+		const t = thread({ entries: [created, creationAsk, later] });
+		setup({ thread: t });
+		await settle();
+		expect(threadItems().map((item) => item.querySelector('.body')?.textContent)).toEqual([undefined, 'Add retry']);
+		expect(t.entries).toEqual([created, creationAsk, later]);
+	});
+
 	it('streams the live run inline in place of its start, and new entries after it', async () => {
 		const { last } = setup({ thread: thread({ entries: [entry(1), started(2)], runStreams: [stream('aa')] }) });
 		await settle();

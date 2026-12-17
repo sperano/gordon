@@ -25,4 +25,15 @@ describe('withoutRedundantCreationAsk', () => {
 		const later = { ...creationAsk, id: '2', key: 'command/task/5000/web-later' };
 		expect(withoutRedundantCreationAsk(task, [later])).toEqual([later]);
 	});
+
+	it("shows another task's title-only creation ask", () => {
+		const other = { ...creationAsk, key: 'command/task/6000/gordon-new-task' };
+		expect(withoutRedundantCreationAsk(task, [other])).toEqual([other]);
+	});
+
+	it('hides the title-only creation ask after the task is renamed', () => {
+		const created = entry(0, { kind: 'task_created', detail: task.title, body: '' });
+		const renamed = { ...task, title: 'Investigate the red build' };
+		expect(withoutRedundantCreationAsk(renamed, [created, creationAsk])).toEqual([created]);
+	});
 });
