@@ -532,15 +532,15 @@ labels, ntfy and auto-merge.
   `opencode`) gets the task tools with `task_id` required in every call: the
   named task is the call's own, and its replies are attributed to
   `workstation-<agent>`. The `global-chat` identity (`gordon mcp-token
-  global-chat`) has read-only task tools with `task_id` required and
-  `search_tasks` across projects. An ask token (`gmcp1_ask-<task>_<MAC>`),
+  global-chat`) gets a workstation agent's task tools, reads and writes,
+  its replies attributed to `global-chat`, plus `search_tasks` across
+  projects. An ask token (`gmcp1_ask-<task>_<MAC>`),
   which the
   ask lane hands the project's Session with each ask, reads the task's row,
   transcript, relations, subtasks and attachments in its task token's scope
   (not its post-merge steps), and creates and updates tasks from it
   (subtasks, relations, flags, moves) but posts no comment and asks for
-  no wake. Every token except
-  `global-chat` also reads
+  no wake. Every token, `global-chat`'s included, also reads
   the GitHub App's stored rate limits (`github_rate_limits`).
 - `internal/argocd`: ArgoCD Application reads through the Kubernetes API:
   whether an Application synced a commit of a repository (its revision on

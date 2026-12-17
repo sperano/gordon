@@ -50,7 +50,7 @@ func (r Router) runAgentCommand(fd *FamilyDecision, c event.Command, t event.Tas
 }
 
 // cmdComment records the agent's reply on its task's thread, named for
-// the command's author (a workstation agent), else the task's agent: a
+// the command's author (a workstation agent or the global chat), else the task's agent: a
 // post-notice whose key names the command and whose detail is the agent
 // and the text (notice.AgentReplyDetail).
 func (r Router) cmdComment(fd *FamilyDecision, c event.Command, t event.Task) {

@@ -56,7 +56,8 @@ const AskTokenPrefix = "ask-"
 const IdentityClusterTriage = "cluster-triage"
 
 // IdentityGlobalChat is the owner's always-on global chat Session. It
-// reads tasks across every configured project and has no write tools.
+// searches tasks across every configured project and gets a workstation
+// agent's tools on the task each call names.
 const IdentityGlobalChat = "global-chat"
 
 // IdentityWorkstationPrefix starts a workstation agent's identity,
