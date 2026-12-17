@@ -28,6 +28,7 @@ func TestTitleOnlyCreationAsksMigration(t *testing.T) {
 	described := createAskTask(t, s, dbURL, "described", "Described", "Do it", "ask")
 	started := createAskTask(t, s, dbURL, "started", "Started", "", "start")
 	mismatched := createAskTask(t, s, dbURL, "mismatched", "Expected", "", "ask")
+	wrongKind := createAskTask(t, s, dbURL, "wrong-kind", "Wrong kind", "", "ask")
 	storetest.Exec(t, dbURL, `UPDATE tasks SET title = 'Renamed title' WHERE id = $1`, id)
 	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries
 		(vikunja_id, source, kind, author, detail, body, key)
@@ -57,15 +58,17 @@ func TestTitleOnlyCreationAsksMigration(t *testing.T) {
 	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries
 		(vikunja_id, source, kind, author, detail, body, key)
 		VALUES ($1, 'gordon', 'owner_message', 'eric', 'ask', 'Original title', $2),
-		       ($3, 'gordon', 'owner_message', 'eric', 'ask', 'Described', $4),
-		       ($5, 'gordon', 'owner_message', 'eric', 'ask', 'Started', $6),
-		       ($7, 'gordon', 'owner_message', 'eric', 'ask', 'Different', $8)`,
-		id, creationAskKey(id), described, creationAskKey(described), started, creationAskKey(started),
+		       ($1, 'gordon', 'owner_message', 'eric', 'ask', 'Original title', $3),
+		       ($4, 'gordon', 'comment', 'eric', 'ask', 'Wrong kind', $5),
+		       ($6, 'gordon', 'owner_message', 'eric', 'ask', 'Described', $7),
+		       ($8, 'gordon', 'owner_message', 'eric', 'ask', 'Started', $9),
+		       ($10, 'gordon', 'owner_message', 'eric', 'ask', 'Different', $11)`,
+		id, creationAskKey(id), postMigrationAskKey(id), wrongKind, creationAskKey(wrongKind),
+		described, creationAskKey(described), started, creationAskKey(started),
 		mismatched, creationAskKey(mismatched))
-	entries, err = s.TaskTranscript(ctx, id, 0, 10)
-	if err != nil || len(entries) != 2 || entries[1].Ref != "creation/title-only" {
-		t.Fatalf("rolling-deployment ask = %+v, %v; want inserted creation ask marked", entries, err)
-	}
+	assertEntryRef(t, dbURL, creationAskKey(id), "creation/title-only")
+	assertEntryRef(t, dbURL, postMigrationAskKey(id), "")
+	assertEntryRef(t, dbURL, creationAskKey(wrongKind), "")
 	assertAskRef(t, s, described, "")
 	assertAskRef(t, s, started, "")
 	assertAskRef(t, s, mismatched, "")
@@ -131,6 +134,19 @@ func assertAskRef(t *testing.T, s *store.Store, task int64, want string) {
 	}
 }
 
+func assertEntryRef(t *testing.T, dbURL, key, want string) {
+	t.Helper()
+	var got string
+	storetest.QueryRow(t, dbURL, `SELECT ref FROM transcript_entries WHERE key = $1`, []any{key}, &got)
+	if got != want {
+		t.Fatalf("entry %q ref = %q; want %q", key, got, want)
+	}
+}
+
 func creationAskKey(task int64) string {
 	return "command/task/" + strconv.FormatInt(task, 10) + "/gordon-new-task"
+}
+
+func postMigrationAskKey(task int64) string {
+	return "command/task/" + strconv.FormatInt(task, 10) + "/web-after-migration"
 }
