@@ -62,7 +62,7 @@ interface InboxAnswer {
 
 export interface Inbox {
 	waitingOnYou: InboxTask[];
-	/** Agents' subtasks waiting for the owner's go, whatever their status: in no other list. */
+	/** Agents' open subtasks waiting for the owner's go, whatever their status: in no other list. */
 	awaitingApproval: InboxTask[];
 	/** In review, the pull request's head ready to merge. */
 	readyToMerge: InboxTask[];

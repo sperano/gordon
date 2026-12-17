@@ -105,7 +105,10 @@ var inboxStatuses = []store.TaskStatus{store.StatusWaitingOnYou, store.StatusRea
 // act on: neither snoozed nor, when waiting on the owner, blocked by an
 // open task (store.TaskQuery's Actionable). The tasks awaiting the
 // owner's go have a section of their own, whatever their status; the
-// others, one section per status.
+// others, one section per status. The two lanes are two reads, not one
+// snapshot: a task proposed or approved between them can be missing
+// from both or listed in both for that answer, which the next poll
+// corrects.
 func (r *Resolver) inbox(ctx context.Context) (*Inbox, error) {
 	views, _, err := r.Store.Tasks(ctx, store.TaskQuery{Statuses: inboxStatuses,
 		Limit: InboxLimit, Actionable: true, SplitApproval: true})

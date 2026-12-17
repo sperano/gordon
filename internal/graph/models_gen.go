@@ -338,8 +338,8 @@ type GraphEdge struct {
 type Inbox struct {
 	// Waiting on you, not awaiting approval.
 	WaitingOnYou []TaskSummary `json:"waitingOnYou"`
-	// An agent's subtask whose proposal waits for the owner's go, whatever
-	// its status: it is in no other list.
+	// An agent's open subtask whose proposal waits for the owner's go,
+	// whatever its status: it is in no other list.
 	AwaitingApproval []TaskSummary `json:"awaitingApproval"`
 	// In review, the pull request's head ready to merge, not awaiting approval.
 	ReadyToMerge []TaskSummary `json:"readyToMerge"`
