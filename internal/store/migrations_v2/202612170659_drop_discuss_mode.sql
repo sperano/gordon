@@ -9,16 +9,17 @@ ALTER TABLE tasks ADD CONSTRAINT tasks_mode_check CHECK (mode IN
     ('ask', 'do', 'ops', 'aws-apply', 'ansible-apply'));
 
 -- A discuss subtask was approved at its creation, for a read-only run.
--- One not started yet (no task row, or its row still in the backlog)
--- would now start an implementation run the owner never approved: it
--- goes back to proposed, for the owner's go as do. One started keeps
--- its state: its run is recorded and the parent's state shows it.
+-- One not started yet (no task row, or its row in the backlog or
+-- queued: a start still waiting, no run yet) would now start an
+-- implementation run the owner never approved: it goes back to
+-- proposed, for the owner's go as do. One started keeps its state: its
+-- run is recorded and the parent's state shows it.
 UPDATE agent_subtasks a SET mode = 'do',
     state = CASE WHEN u.unstarted THEN 'proposed' ELSE a.state END,
     decided_by = CASE WHEN u.unstarted THEN '' ELSE a.decided_by END,
     decided_at = CASE WHEN u.unstarted THEN NULL ELSE a.decided_at END
     FROM (SELECT id, state = 'approved' AND NOT EXISTS (SELECT 1 FROM tasks t
-            WHERE t.task_key = s.subtask AND t.status <> 'backlog') AS unstarted
+            WHERE t.task_key = s.subtask AND t.status NOT IN ('backlog', 'queued')) AS unstarted
         FROM agent_subtasks s WHERE mode = 'discuss') u
     WHERE a.id = u.id;
 ALTER TABLE agent_subtasks DROP CONSTRAINT agent_subtasks_mode_check;

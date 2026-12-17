@@ -17,14 +17,16 @@ const dropDiscussMode = "202612170659_drop_discuss_mode.sql"
 // TestDropDiscussModeRewritesRows: a task, an agent subtask and a
 // project default in discuss become do; rows in do are untouched. An
 // approved discuss subtask not started (no task row, or one in the
-// backlog) goes back to proposed, its decision cleared, so the owner
-// approves the implementation run it would now get; one whose task
-// started, and every do subtask, keeps its state and decision.
+// backlog or queued, its start waiting) goes back to proposed, its
+// decision cleared, so the owner approves the implementation run it
+// would now get; one whose task started, and every do subtask, keeps
+// its state and decision.
 func TestDropDiscussModeRewritesRows(t *testing.T) {
 	_, _, dbURL := migratedFromBefore(t, dropDiscussMode, func(dbURL string) {
 		storetest.Exec(t, dbURL, `INSERT INTO tasks (project, title, status, mode)
 			VALUES ('gordon', 'Plan', 'backlog', 'discuss'), ('gordon', 'Do', 'backlog', 'do'),
-				('gordon', 'Created', 'backlog', 'discuss'), ('gordon', 'Started', 'running', 'discuss')`)
+				('gordon', 'Created', 'backlog', 'discuss'), ('gordon', 'Started', 'running', 'discuss'),
+				('gordon', 'Queued', 'queued', 'discuss')`)
 		storetest.Exec(t, dbURL, `INSERT INTO agent_subtasks (parent, key, batch, position, title, mode, state, subtask,
 				decided_by, decided_at)
 			VALUES (1, 'b/0', 'b', 0, 'Plan', 'discuss', 'approved', NULL, 'eric', now()),
@@ -34,14 +36,16 @@ func TestDropDiscussModeRewritesRows(t *testing.T) {
 				(1, 'b/3', 'b', 3, 'Started', 'discuss', 'approved',
 					(SELECT task_key FROM tasks WHERE title = 'Started'), 'eric', now()),
 				(1, 'b/4', 'b', 4, 'Rejected', 'discuss', 'rejected', NULL, 'eric', now()),
-				(1, 'b/5', 'b', 5, 'Approved do', 'do', 'approved', NULL, 'eric', now())`)
+				(1, 'b/5', 'b', 5, 'Approved do', 'do', 'approved', NULL, 'eric', now()),
+				(1, 'b/6', 'b', 6, 'Queued', 'discuss', 'approved',
+					(SELECT task_key FROM tasks WHERE title = 'Queued'), 'eric', now())`)
 		storetest.Exec(t, dbURL, `INSERT INTO project_settings (project, default_agent, default_mode, concurrency_slots)
 			VALUES ('planned', 'claude-opus', 'discuss', 1), ('doing', 'claude-opus', 'do', 1)`)
 	})
 	for _, c := range []struct{ query, want string }{
 		{`SELECT mode FROM tasks WHERE title = 'Plan'`, "do"},
 		{`SELECT mode FROM tasks WHERE title = 'Do'`, "do"},
-		{`SELECT string_agg(mode, ',' ORDER BY position) FROM agent_subtasks WHERE batch = 'b'`, "do,do,do,do,do,do"},
+		{`SELECT string_agg(mode, ',' ORDER BY position) FROM agent_subtasks WHERE batch = 'b'`, "do,do,do,do,do,do,do"},
 		{`SELECT default_mode FROM project_settings WHERE project = 'planned'`, "do"},
 		{`SELECT default_mode FROM project_settings WHERE project = 'doing'`, "do"},
 	} {
@@ -56,9 +60,9 @@ func TestDropDiscussModeRewritesRows(t *testing.T) {
 	storetest.QueryRow(t, dbURL, `SELECT array_agg(state ORDER BY position), array_agg(decided_by ORDER BY position),
 		array_agg(decided_at IS NOT NULL ORDER BY position) FROM agent_subtasks WHERE batch = 'b'`, nil,
 		&states, &deciders, &decided)
-	wantStates := []string{"proposed", "proposed", "proposed", "approved", "rejected", "approved"}
-	wantDeciders := []string{"", "", "", "eric", "eric", "eric"}
-	wantDecided := []bool{false, false, false, true, true, true}
+	wantStates := []string{"proposed", "proposed", "proposed", "approved", "rejected", "approved", "proposed"}
+	wantDeciders := []string{"", "", "", "eric", "eric", "eric", ""}
+	wantDecided := []bool{false, false, false, true, true, true, false}
 	if !slices.Equal(states, wantStates) || !slices.Equal(deciders, wantDeciders) || !slices.Equal(decided, wantDecided) {
 		t.Errorf("subtasks %v %v %v, want %v %v %v", states, deciders, decided, wantStates, wantDeciders, wantDecided)
 	}
