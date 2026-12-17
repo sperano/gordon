@@ -580,6 +580,10 @@ labels, ntfy and auto-merge.
   parent's status alone). No run's token reaches them.
   No tool sends the owner's `do` or `plan`: their text would become a
   run's spec as the owner's words; an ask starts a run with `start_task`.
+  The ask token's `initialize` instructions (`askInstructions`) list
+  every write it has, task writes and ask-only tools alike, each sent
+  only when the owner's message asks for it, the rule every ask-only
+  tool's description repeats.
   Every token, `global-chat`'s included, also reads
   the GitHub App's stored rate limits (`github_rate_limits`).
 - `internal/argocd`: ArgoCD Application reads through the Kubernetes API:

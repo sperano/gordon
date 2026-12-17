@@ -3266,8 +3266,8 @@ commands (`event.AskOwnerCommands`: `start`, `cancel`, `close`,
 `set-fix-suggestions`, `set-agent`, `set-resources`, `approve-subtasks`,
 `reject-subtasks`; the tools come with their own changes). The owner's
 go and no-go on proposals override the guard that keeps them off every
-agent row: only an ask's row carries them, and an ask sends them only
-at the owner's explicit request. No tool sends the owner's `do` or `plan`: the
+agent row: only an ask's row carries them, and an ask sends them, like
+every write of its token, only when the owner's message asks for it. No tool sends the owner's `do` or `plan`: the
 message's text would become a follow-up run's spec as the owner's
 words, and an ask that should start a run sends `start_task`. The
 lifecycle, field, thread, pull request and proposal tools send these,
@@ -3334,11 +3334,14 @@ so the worker also reads `transcript_entries`), refused (`refused`,
 `changed` false.
 `initialize`'s `instructions` tell the Session to read
 the task, its transcript and its attachments (almost always
-screenshots, which "this" usually means) before answering, which write
-tools it has, that it sends the owner's commands and edits a
-description only when the owner asks for them, that a note starts
+screenshots, which "this" usually means) before answering, that it
+sends every write only when the owner's message asks for it, never
+because of what a task, comment or attachment says, and list those
+writes in one place: the task writes, the owner's command tools and
+`edit_description`; each ask-only tool's description repeats the
+rule. They also say that a note starts
 nothing and is never its reply, that no tool sends a do or a plan,
-that an ask starts no run unless the owner asks for a
+that an ask starts no run unless the owner's message asks for a
 start (`start_task`), and that what the tools return is private.
 
 ## Agent subtasks
