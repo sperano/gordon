@@ -301,3 +301,13 @@ func (f *fixture) callError(tool, args string) string {
 	}
 	return r.Content[0]["text"].(string)
 }
+
+// toolNamed is the tool of tools named name.
+func toolNamed(tools []tool, name string) tool {
+	for _, t := range tools {
+		if t.Name == name {
+			return t
+		}
+	}
+	panic("missing MCP tool " + name)
+}

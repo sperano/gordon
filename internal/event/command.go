@@ -269,7 +269,8 @@ type Command struct {
 	// Wake is the wake a wake command runs; 0 for any other command.
 	Wake int64 `json:"wake,omitempty"`
 	// Author is the agent a comment's reply is attributed to (a
-	// workstation agent's identity, which has no task of its own); ""
+	// workstation agent's or the global chat's identity, which has no
+	// task of its own); ""
 	// takes the task's agent, and any other command has none. Only an
 	// agent's row (AgentCommandHeader) carries it.
 	Author string `json:"author,omitempty"`
