@@ -65,8 +65,9 @@ func TestChainNotices(t *testing.T) {
 	}
 }
 
-// TestClosedChainDoneNotice pins that a nested chain's chain-done notice
-// (detail closed) says the card is closed, not that it goes to Review.
+// TestClosedChainDoneNotice pins that a chain's chain-done notice
+// (detail closed) says the card is closed, not that it goes to Review,
+// and keeps the chain-done marker.
 func TestClosedChainDoneNotice(t *testing.T) {
 	f := newFake(t)
 	parent := Task{ID: 40, ProjectID: 3, Title: "Parent"}
@@ -81,7 +82,7 @@ func TestClosedChainDoneNotice(t *testing.T) {
 	if len(cs) != 1 {
 		t.Fatalf("%d comments on the parent", len(cs))
 	}
-	want := "CHAIN COMPLETE. EVERY SUBTASK IS DONE. THE CARD IS CLOSED, SO THE CHAIN ABOVE MOVES ON.\n\nMERGED:\n\n" +
+	want := "CHAIN COMPLETE. EVERY SUBTASK IS DONE. THE CARD IS CLOSED. A CHAIN ABOVE, IF ANY, MOVES ON.\n\nMERGED:\n\n" +
 		"- [https://github.com/o/r/pull/1](https://github.com/o/r/pull/1)"
 	if cs[0].Comment != want {
 		t.Errorf("closed done notice %s, want %s", cs[0].Comment, want)

@@ -31,8 +31,8 @@ type planned struct {
 	archived, waitsOnArchived bool
 }
 
-// chainStep waits, starts subtasks, or finishes (run_chain): a step that
-// writes nothing is ignored. Its schedule (the subtasks'
+// chainStep waits or starts subtasks (run_chain): a step that writes
+// nothing is ignored. Its schedule (the subtasks'
 // nodes) is the family's, which the store records and whose starts it
 // admits.
 func (r Router) chainStep(fd *FamilyDecision, proj profile.Project, parent event.Task, agent string, st State, led Ledger) {
@@ -42,11 +42,9 @@ func (r Router) chainStep(fd *FamilyDecision, proj profile.Project, parent event
 	case len(subs) == 0:
 		fd.Reason = ReasonChainNoTasks
 	default:
+		// A complete chain never gets here: Router.chain completes it.
 		nodes := r.plan(parent.ID, subs, st, led)
-		if !slices.ContainsFunc(nodes, func(p planned) bool { return p.node.State != NodeFinished }) {
-			fd.Reason = ReasonChainComplete
-			r.complete(fd, parent, st)
-		} else if proj.ParallelSubtasks {
+		if proj.ParallelSubtasks {
 			r.stepParallel(fd, parent, agent, nodes)
 		} else {
 			r.stepSequential(fd, parent, agent, nodes)

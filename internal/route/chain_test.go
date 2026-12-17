@@ -26,53 +26,12 @@ func chainRunning(rows ...replay.TaskStatus) replay.Ledger {
 	return replay.Ledger{Tasks: append([]replay.TaskStatus{{TaskID: 40, Status: route.StatusRunning}}, rows...)}
 }
 
-// TestChainCompleteClosesOnlyANestedChain pins how a complete chain ends:
-// one that is a step of a chain above (a parent carries the chain label)
-// posts its closed notice, then marks itself done; a top-level one, a
-// parent without the chain label or unread parents included, posts the
-// notice and its row goes to review for the owner. No card is moved.
-func TestChainCompleteClosesOnlyANestedChain(t *testing.T) {
-	r := router()
-	review := []string{"post-notice:task/40:chain-done"}
-	running := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusRunning}}}
-	cases := []struct {
-		name   string
-		st     route.State
-		want   []string
-		status string
-	}{
-		{"nested", completeChain([]event.Task{{ID: 30, Labels: []string{"chain"}}}, true),
-			[]string{"mark-done:task/40", "post-notice:task/40:chain-done:closed"}, ""},
-		{"plain parent", completeChain([]event.Task{{ID: 30, Labels: []string{"bug"}}}, true), review, route.StatusReview},
-		{"no parent", completeChain(nil, true), review, route.StatusReview},
-		{"parents unread", completeChain([]event.Task{{ID: 30, Labels: []string{"chain"}}}, false), review, route.StatusReview},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			d := r.DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), c.st, running)
-			fd, ok := familyOf(d, run.TaskChain)
-			if !ok || fd.Outcome != route.Act || fd.Reason != route.ReasonChainComplete {
-				t.Fatalf("chain family %+v (found %v), want act chain-complete", fd, ok)
-			}
-			if keys := replay.WriteKeys(d); !slices.Equal(keys, c.want) {
-				t.Errorf("wrote %v, want %v", keys, c.want)
-			}
-			var want *route.StatusChange
-			if c.status != "" {
-				want = &route.StatusChange{TaskID: 40, Status: c.status,
-					From: []string{route.StatusQueued, route.StatusRunning, route.StatusWaitingOnYou}, Seed: d.StatusChange.Seed}
-			}
-			expectChange(t, d.StatusChange, want)
-		})
-	}
-}
-
-// TestNestedChainClosesAfterItsNotice pins the order: the parent is marked
+// TestChainClosesAfterItsNotice pins the order: the parent is marked
 // done only once its chain-done notice landed, so a closed card always
 // says why.
-func TestNestedChainClosesAfterItsNotice(t *testing.T) {
-	st := completeChain([]event.Task{{ID: 30, Labels: []string{"chain"}}}, true)
-	d := router().DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), st, chainRunning())
+func TestChainClosesAfterItsNotice(t *testing.T) {
+	st := completeChain(nil, false)
+	d := router().DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), st, replay.Ledger{})
 	fd, _ := familyOf(d, run.TaskChain)
 	i := slices.IndexFunc(fd.Actions, func(a action.Action) bool { return a.Kind == action.MarkDone })
 	if i < 0 || fd.Actions[i].After != "post-notice:task/40:chain-done:closed" {

@@ -179,13 +179,25 @@ func TestChainWaitsForAnAnnouncedBlockedSubtask(t *testing.T) {
 }
 
 // TestChainTaskReadsOnlyAStepping pins which chain parents get their
-// subtasks read: only one the chain steps through (its row under way;
-// open, unheld, unblocked), never a done, idle, held or blocked one.
+// subtasks read: one the chain steps through (its row under way; open,
+// unheld, unblocked), or an open one whose subtasks are all done (it may
+// close) whatever its row, blockers, and discuss or no-agent label; never
+// one without the chain label, nor a done one, nor, until its subtasks
+// are all done, an idle, blocked, or discuss- or no-agent-labelled one.
 func TestChainTaskReadsOnlyAStepping(t *testing.T) {
 	r := router()
 	base := event.Task{ID: 40, GordonID: 40, ProjectID: 136, Labels: []string{"chain"}}
 	row := func(status string) replay.Ledger {
 		return replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: status}}}
+	}
+	// complete gives the parent two subtasks, both done, then applies edit.
+	complete := func(edit func(*event.Task)) func(*event.Task) {
+		return func(t *event.Task) {
+			t.Relations.Subtasks = []event.Related{{ID: 41, Done: true}, {ID: 42, Done: true}}
+			if edit != nil {
+				edit(t)
+			}
+		}
 	}
 	cases := []struct {
 		name string
@@ -204,6 +216,20 @@ func TestChainTaskReadsOnlyAStepping(t *testing.T) {
 		{"discuss", func(t *event.Task) { t.Labels = append(t.Labels, "discuss") }, row(route.StatusRunning), false},
 		{"no-agent", func(t *event.Task) { t.Labels = append(t.Labels, "no-agent") }, row(route.StatusRunning), false},
 		{"blocked", func(t *event.Task) { t.Relations.BlockedBy = []event.Related{{ID: 9}} }, row(route.StatusRunning), false},
+		{"complete, idle", complete(nil), row(route.StatusBacklog), true},
+		{"complete, in review", complete(nil), row(route.StatusReview), true},
+		{"complete, no row", complete(nil), replay.Ledger{}, true},
+		{"complete, discuss", complete(func(t *event.Task) { t.Labels = append(t.Labels, "discuss") }),
+			row(route.StatusRunning), true},
+		{"complete, no-agent", complete(func(t *event.Task) { t.Labels = append(t.Labels, "no-agent") }),
+			row(route.StatusRunning), true},
+		{"complete, blocked", complete(func(t *event.Task) { t.Relations.BlockedBy = []event.Related{{ID: 9}} }),
+			row(route.StatusRunning), true},
+		{"complete, done", complete(func(t *event.Task) { t.Done = true }), row(route.StatusRunning), false},
+		{"complete, no chain label", complete(func(t *event.Task) { t.Labels = nil }), row(route.StatusRunning), false},
+		{"one subtask open, idle", func(t *event.Task) {
+			t.Relations.Subtasks = []event.Related{{ID: 41, Done: true}, {ID: 42}}
+		}, row(route.StatusBacklog), false},
 	}
 	for _, c := range cases {
 		tk := base
