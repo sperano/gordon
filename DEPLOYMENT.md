@@ -1477,8 +1477,7 @@ routing configuration's `policy` carries the round caps
   the `set-fix-suggestions` command ("Task commands"; the web app's
   `setFixSuggestions` mutation), both ways, at any time. A new task row
   takes its project's `fix_suggestions` setting (on by default, and on for
-  a project without settings, "Project settings"); the Vikunja import
-  never rewrites it, and no cap touches it. The v2 migration
+  a project without settings, "Project settings"); no cap touches it. The v2 migration
   `0017_fix_suggestions` adds the flag and the project setting and
   backfills both ON: every task row and every project that exists when it
   runs. An open pull request whose task's flag the old label did not
@@ -1924,11 +1923,9 @@ the agent's variant limit from the dispatch configuration's `limits`, and
 fix suggestions on.
 It never rewrites a row, so an edit survives restarts and configuration
 changes; a project removed from the configuration keeps its row. A task
-row the Vikunja import creates after its project's row exists takes the default
-agent and effort when Vikunja gives it none (no assignee; Vikunja has no
-effort), and the fix-suggestions setting; later passes keep a row's agent
-or effort when Vikunja has none, and never touch its fix-suggestions
-flag.
+row the retired Vikunja import created after its project's row existed
+took the default agent and effort when Vikunja gave it none, and the
+fix-suggestions setting.
 The mode and reviewers are stored only: routing, the review family and
 the limits still read the configuration. The slots cap the parallel
 chains of the project (`parallel_subtasks`, Chains above) and nothing
@@ -2660,8 +2657,8 @@ Two pages write outside the task commands; both are the owner's only.
   `MEDIUM`, `HIGH` or `URGENT`, or clears it with `null` (`tasks.priority`,
   v2 migration `0045`, written directly: no command, no Vikunja write; run
   `gordon migrate` of this version first, or it is refused `permission
-  denied`). An archived task is refused. Neither the task sync nor the
-  Vikunja import writes it, and nothing routes on it. `TaskSummary.priority`
+  denied`). An archived task is refused. The task sync never writes it,
+  and nothing routes on it. `TaskSummary.priority`
   reads it, null without one.
 - **`notifications`** lists the owner's latest 50 unread notifications,
   newest first (a read one leaves the list), and how many are unread in

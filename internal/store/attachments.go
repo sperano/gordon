@@ -19,9 +19,11 @@ const AttachmentChunkBytes = 1 << 20
 
 // Why an attachment's content is not stored (task_attachments.missing).
 const (
-	// MissingTooLarge is content over the import's cap.
+	// MissingTooLarge is content the retired Vikunja import found over
+	// its cap.
 	MissingTooLarge = "too_large"
-	// MissingGone is an attachment Vikunja listed but no longer served.
+	// MissingGone is an attachment Vikunja listed but no longer served
+	// to the retired import.
 	MissingGone = "not_found"
 )
 

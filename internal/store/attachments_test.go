@@ -2,6 +2,8 @@ package store_test
 
 import (
 	"bytes"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -23,23 +25,70 @@ func content(t *testing.T, s *store.Store, id int64) (store.StoredAttachment, []
 }
 
 // seedImportedAttachment records an attachment of Vikunja task task's
-// row with its content in one chunk, as the retired Vikunja import
-// stored it, and returns its id.
-func seedImportedAttachment(t *testing.T, dbURL string, task int64, content string) int64 {
+// row with its content in chunks, as the retired Vikunja import stored
+// it, and returns its id. The chunks are inserted last first, so a read
+// that ignores their order reads them reversed.
+func seedImportedAttachment(t *testing.T, dbURL string, task int64, chunks ...string) int64 {
 	t.Helper()
+	content := strings.Join(chunks, "")
 	var id int64
 	storetest.QueryRow(t, dbURL, `INSERT INTO task_attachments
 			(vikunja_id, task_id, file_name, content_type, size, created_at, author, source_path, bytes, sha256, missing)
 		SELECT 1, id, 'a.png', 'image/png', $2, $3, 'eric', '/tasks/201/attachments/1', $2, sha256($4::bytea), ''
 		FROM tasks WHERE task_key = $1 RETURNING id`,
 		[]any{task, len(content), importBase, []byte(content)}, &id)
-	storetest.Exec(t, dbURL, `INSERT INTO task_attachment_chunks (attachment_id, n, data) VALUES ($1, 0, $2)`,
-		id, []byte(content))
+	for n := len(chunks) - 1; n >= 0; n-- {
+		storetest.Exec(t, dbURL, `INSERT INTO task_attachment_chunks (attachment_id, n, data) VALUES ($1, $2, $3)`,
+			id, n, []byte(chunks[n]))
+	}
 	return id
 }
 
-// TestImportedAttachmentGrants: the web role reads imported attachments,
-// the worker writes none of the import's tables but may unarchive a task.
+// TestAttachmentContentReadsChunksInOrder: the content is written chunk
+// by chunk in their order, whatever order they were inserted in.
+func TestAttachmentContentReadsChunksInOrder(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	if _, err := owner.SyncTasks(ctx, []store.TaskRow{taskRow(importParent, store.StatusBacklog)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	id := seedImportedAttachment(t, dbURL, importParent, "first-", "second-", "third")
+	var chunks []string
+	err := owner.AttachmentContent(ctx, id, func(store.StoredAttachment) error { return nil },
+		func(chunk []byte) error { chunks = append(chunks, string(chunk)); return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"first-", "second-", "third"}; strings.Join(chunks, "|") != strings.Join(want, "|") {
+		t.Fatalf("chunks %q, want %q", chunks, want)
+	}
+}
+
+// TestAttachmentContentWithoutContent: an unknown id, and an attachment
+// recorded without its content, are ErrNoAttachment, before start.
+func TestAttachmentContentWithoutContent(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	if _, err := owner.SyncTasks(ctx, []store.TaskRow{taskRow(importParent, store.StatusBacklog)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var missing int64
+	storetest.QueryRow(t, dbURL, `INSERT INTO task_attachments
+			(vikunja_id, task_id, file_name, content_type, size, created_at, author, source_path, missing)
+		SELECT 2, id, 'b.png', 'image/png', 9, $2, 'eric', '/tasks/201/attachments/2', $3
+		FROM tasks WHERE task_key = $1 RETURNING id`,
+		[]any{int64(importParent), importBase, store.MissingTooLarge}, &missing)
+	for _, id := range []int64{missing, missing + 1} {
+		started := false
+		err := owner.AttachmentContent(ctx, id, func(store.StoredAttachment) error { started = true; return nil },
+			func([]byte) error { t.Fatalf("attachment %d wrote a chunk", id); return nil })
+		if !errors.Is(err, store.ErrNoAttachment) || started {
+			t.Errorf("AttachmentContent %d = %v (started %v), want ErrNoAttachment before start", id, err, started)
+		}
+	}
+}
+
+// TestImportedAttachmentGrants: the web role reads imported attachments
+// and deletes none; the worker writes none of the import's tables, and
+// its task sync of an archived task still succeeds.
 func TestImportedAttachmentGrants(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	worker, web := role(t, dbURL), role(t, dbURL)

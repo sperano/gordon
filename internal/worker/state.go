@@ -14,7 +14,7 @@ import (
 	"github.com/sperano/gordon/internal/route"
 )
 
-// TaskReader reads a fresh Vikunja task.
+// TaskReader reads a fresh task by its Vikunja id.
 type TaskReader interface {
 	Task(ctx context.Context, id int64) (event.Task, error)
 }

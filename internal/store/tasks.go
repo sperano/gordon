@@ -409,9 +409,9 @@ func syncedIDs(rows []TaskRow) []int64 {
 
 // OpenTasks are the Vikunja ids of the task rows not done nor won't do,
 // ascending, but for the archived ones and those without a Vikunja task
-// (nothing to read back from Vikunja): the import archives the tasks of
-// projects Gordon does not route as they are, which the sync would
-// otherwise close as moved out.
+// (nothing to read back from Vikunja): the retired import archived the
+// tasks of projects Gordon does not route as they were, which the sync
+// would otherwise close as moved out.
 func (s *Store) OpenTasks(ctx context.Context) ([]int64, error) {
 	rows, err := s.pool.Query(ctx, `SELECT vikunja_id FROM tasks WHERE status <> ALL($1) AND archived_at IS NULL
 			AND vikunja_id IS NOT NULL

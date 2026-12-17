@@ -210,6 +210,22 @@ func TestGitHubPullRequestWithoutFilesReadsOnce(t *testing.T) {
 	}
 }
 
+// TestStaticAuthorizationIsSent: without an Authorizer, each request
+// carries the client's static Authorization header.
+func TestStaticAuthorizationIsSent(t *testing.T) {
+	var got []string
+	c, _ := client(t, ProviderGitHub, func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Header.Get("Authorization"))
+		fmt.Fprint(w, `{"number":1,"state":"open"}`)
+	})
+	if err := readPR(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"Bearer test-token"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("authorization headers %q, want %q", got, want)
+	}
+}
+
 func TestGitHubPullRequestRefusesOtherNumber(t *testing.T) {
 	c, o := client(t, ProviderGitHub, func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, `{"number":8,"state":"open"}`)

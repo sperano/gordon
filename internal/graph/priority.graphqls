@@ -1,5 +1,5 @@
-# The owner's priority of a task: Gordon holds it alone (neither the task
-# sync nor the Vikunja import writes it), and nothing routes on it.
+# The owner's priority of a task: Gordon holds it alone (the task sync
+# never writes it), and nothing routes on it.
 
 "A task's priority, lowest first."
 enum TaskPriority {
