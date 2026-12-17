@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"time"
@@ -55,9 +56,15 @@ type Sender struct {
 	Now func() time.Time
 }
 
-// errSend is a request that got no answer. The transport's error is
-// dropped: a url.Error carries the endpoint, a capability URL.
-var errSend = errors.New("web push: request failed")
+// errSend is a request that never left: no connection was made (the
+// name did not resolve, the address is not public, the push service
+// refused it). The transport's error is dropped, here and in
+// ErrUnconfirmed: a url.Error carries the endpoint, a capability URL.
+var errSend = errors.New("web push: request not sent")
+
+// ErrUnconfirmed is a request that got no answer once connected: the
+// push service may have taken the message, so it is not sent again.
+var ErrUnconfirmed = errors.New("web push: request sent, no answer")
 
 // ErrConfig is a sender without its key, subject or client.
 var ErrConfig = errors.New("web push is not configured")
@@ -83,7 +90,10 @@ func (s *Sender) Send(ctx context.Context, sub Subscription, m Message) (Result,
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, errSend
+		if notSent(err) {
+			return 0, errSend
+		}
+		return 0, ErrUnconfirmed
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxDrain))
 	resp.Body.Close()
@@ -94,6 +104,14 @@ func (s *Sender) Send(ctx context.Context, sub Subscription, m Message) (Result,
 		return 0, fmt.Errorf("web push: HTTP %d", resp.StatusCode)
 	}
 	return Delivered, nil
+}
+
+// notSent reports a transport error from before any connection: a
+// failed dial. Anything later (a TLS handshake, a timeout, a reset) may
+// come after the push service read the request.
+func notSent(err error) bool {
+	var op *net.OpError
+	return errors.As(err, &op) && op.Op == "dial"
 }
 
 // request is the push request of m for sub: its body encrypted with a

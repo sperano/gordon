@@ -1,7 +1,6 @@
 package app
 
 import (
-	"net/http"
 	"time"
 
 	"github.com/sperano/gordon/internal/config"
@@ -19,7 +18,7 @@ func webPushExecutor(cfg config.Worker, s *store.Store) *webpush.Executor {
 	ex := &webpush.Executor{Store: s}
 	if cfg.WebPush.On() {
 		ex.Pusher = &webpush.Sender{Key: cfg.WebPush.Key, Subject: cfg.WebPush.Subject,
-			HTTP: &http.Client{Timeout: webPushTimeout}}
+			HTTP: webpush.NewClient(webPushTimeout)}
 	}
 	return ex
 }

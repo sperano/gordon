@@ -122,10 +122,34 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	var errs []error
 	for _, sub := range subs {
 		if st := states[sub.ID]; !st.done() {
-			errs = append(errs, e.sendOne(ctx, note, sub, st.next, m))
+			if err := e.sendOne(ctx, note, sub, st.next, m); err != nil {
+				errs = append(errs, err)
+			}
 		}
 	}
-	return errors.Join(errs...)
+	return sendsError(errs)
+}
+
+// sendsError is the action's error from its failed sends: Permanent when
+// every one failed in a way a retry repeats (a subscription or message
+// the sender refuses, a sender without its configuration), so the
+// action is not retried for nothing.
+func sendsError(errs []error) error {
+	if len(errs) == 0 {
+		return nil
+	}
+	for _, err := range errs {
+		if !refused(err) {
+			return errors.Join(errs...)
+		}
+	}
+	return worker.Permanent(errors.Join(errs...))
+}
+
+// refused reports a send the sender refused before making it, which
+// fails the same way every time.
+func refused(err error) bool {
+	return errors.Is(err, ErrSubscription) || errors.Is(err, ErrPayloadTooLarge) || errors.Is(err, ErrConfig)
 }
 
 // Recover reports the action applied when nothing is left to send.
@@ -186,26 +210,46 @@ func (e *Executor) read(ctx context.Context, note int64) (*store.PushNote, []sto
 
 // sendOne reserves attempt, sends m to sub, then records the outcome: a
 // subscription its push service no longer knows is dropped. An outcome
-// left unrecorded keeps the reservation pending, which stops every later
-// send of the notification to sub.
+// left unrecorded, or a request that got no answer once sent
+// (ErrUnconfirmed, an ambiguous error), keeps the reservation pending,
+// which stops every later send of the notification to sub.
 func (e *Executor) sendOne(ctx context.Context, note int64, sub store.PushSubscription, attempt int, m Message) error {
 	if err := e.Store.ReserveWebPushSend(ctx, note, sub.ID, attempt); err != nil {
 		return err
 	}
 	res, err := e.Pusher.Send(ctx, Subscription{Endpoint: sub.Endpoint, P256dh: sub.P256dh, Auth: sub.Auth}, m)
 	switch {
+	case errors.Is(err, ErrUnconfirmed):
+		return worker.Ambiguous(err)
 	case err != nil:
-		if rerr := e.recordOutcome(ctx, note, sub.ID, attempt, store.WebPushFailed); rerr != nil {
-			return errors.Join(err, fmt.Errorf("web push failed, failure not recorded: %w", rerr))
-		}
-		return err
+		return e.failed(ctx, note, sub.ID, attempt, err)
 	case res == Gone:
-		return e.Store.DropPushSubscription(ctx, sub.ID)
+		return e.drop(ctx, note, sub.ID, attempt)
 	}
 	if err := e.recordOutcome(ctx, note, sub.ID, attempt, store.WebPushDelivered); err != nil {
 		return fmt.Errorf("web push sent, delivery not recorded: %w", err)
 	}
 	return nil
+}
+
+// failed records a send that did not reach the push service, which a
+// retry makes again; err is why.
+func (e *Executor) failed(ctx context.Context, note, sub int64, attempt int, err error) error {
+	if rerr := e.recordOutcome(ctx, note, sub, attempt, store.WebPushFailed); rerr != nil {
+		return errors.Join(err, fmt.Errorf("web push failed, failure not recorded: %w", rerr))
+	}
+	return err
+}
+
+// drop forgets a subscription its push service answered is gone. The
+// send is recorded failed first, so a drop that fails leaves no pending
+// reservation behind: the retry sends again, hears gone again and drops
+// it then.
+func (e *Executor) drop(ctx context.Context, note, sub int64, attempt int) error {
+	if err := e.recordOutcome(ctx, note, sub, attempt, store.WebPushFailed); err != nil {
+		return fmt.Errorf("web push subscription gone, not recorded: %w", err)
+	}
+	return e.Store.DropPushSubscription(ctx, sub)
 }
 
 // recordOutcome records a send's outcome, up to OutcomeWriteAttempts

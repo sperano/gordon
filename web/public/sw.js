@@ -15,12 +15,21 @@ var ICON = '/icon-192.png';
 /** The GraphQL path the subscription change reports to (src/lib/api.ts). */
 var GRAPHQL_PATH = '/api/graphql';
 
-/** path when it is a path on this origin ("/tasks/7"), "/" otherwise:
- * a payload never opens another site. */
+/** path when it resolves to a path on this origin ("/tasks/7"), "/"
+ * otherwise: a payload never opens another site. The URL parser decides,
+ * as it is the one that opens it ("//", "/\\", a tab or a newline it
+ * strips all lead elsewhere). */
 function samePath(path) {
-	return typeof path === 'string' && path.charAt(0) === '/' && path.charAt(1) !== '/' && path.charAt(1) !== '\\'
-		? path
-		: '/';
+	if (typeof path !== 'string' || path.charAt(0) !== '/') {
+		return '/';
+	}
+	var u;
+	try {
+		u = new URL(path, self.location.origin);
+	} catch (e) {
+		return '/';
+	}
+	return u.origin === self.location.origin ? u.pathname + u.search + u.hash : '/';
 }
 
 /** The payload's fields, defaults for any missing or not a string. */
@@ -77,19 +86,33 @@ self.addEventListener('notificationclick', function (event) {
 	);
 });
 
-/** Sends one GraphQL operation with the session's cookie. */
+/** Sends one GraphQL operation with the session's cookie; it rejects
+ * unless Gordon answered it without errors. */
 function graphql(query, variables) {
 	return fetch(GRAPHQL_PATH, {
 		method: 'POST',
 		credentials: 'same-origin',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ query: query, variables: variables })
+	}).then(function (res) {
+		if (!res.ok) {
+			throw new Error('HTTP ' + res.status);
+		}
+		return res.json().then(function (body) {
+			if (body && Array.isArray(body.errors) && body.errors.length > 0) {
+				throw new Error(String(body.errors[0].message));
+			}
+			return body;
+		});
 	});
 }
 
 // The browser renewed the subscription (an expiry, a key rotation):
 // subscribe again with the same key and tell Gordon, which forgets the
-// old endpoint.
+// old endpoint once the new one is stored. A store that fails leaves
+// the old endpoint (its push service answers it is gone, and the worker
+// drops it) and the event rejects; the bell's panel stores the new one
+// the next time it reads the state (src/lib/webpush.ts's restorePush).
 self.addEventListener('pushsubscriptionchange', function (event) {
 	var old = event.oldSubscription;
 	var options = old && old.options;

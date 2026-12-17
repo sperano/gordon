@@ -1,6 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { disablePush, enablePush, pushState, type PushApi, type PushDevice, type PushState } from './webpush';
+	import {
+		disablePush,
+		enablePush,
+		pushState,
+		restorePush,
+		type PushApi,
+		type PushDevice,
+		type PushState
+	} from './webpush';
 
 	interface Props {
 		api: PushApi;
@@ -16,6 +24,8 @@
 	/** What failed last, cleared by the next success. */
 	let failure = $state('');
 
+	/** Reads the state, and stores a subscribed device's subscription
+	 * again (restorePush); never throws. */
 	async function read() {
 		try {
 			key = await api.key();
@@ -23,24 +33,33 @@
 			failure = '';
 		} catch {
 			failure = 'push state not read';
+			return;
+		}
+		if (status === 'subscribed') {
+			await restorePush(api, device).catch(() => {
+				failure = 'push subscription not stored';
+			});
 		}
 	}
 
 	async function toggle(on: boolean) {
 		busy = true;
+		let failed = '';
 		try {
 			if (on && key !== null) {
 				await enablePush(api, device, key);
 			} else {
 				await disablePush(api, device);
 			}
-			failure = '';
 		} catch {
-			failure = on ? 'push not turned on' : 'push not turned off';
-		} finally {
-			busy = false;
+			failed = on ? 'push not turned on' : 'push not turned off';
 		}
 		await read();
+		// Set after the read, whose success clears the failure shown.
+		if (failed !== '') {
+			failure = failed;
+		}
+		busy = false;
 	}
 
 	onMount(() => {

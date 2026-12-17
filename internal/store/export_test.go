@@ -136,3 +136,7 @@ func (s *Store) MigrateBefore(ctx context.Context, name string) error {
 	}
 	return fmt.Errorf("no v1 migration %s", name)
 }
+
+// PushSubscriptionsLock exposes SavePushSubscription's advisory lock key
+// to the store's tests.
+const PushSubscriptionsLock = pushSubscriptionsLock

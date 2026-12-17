@@ -12,9 +12,10 @@ import (
 // The web push subscriptions' refusals, the caller's own mistakes.
 var (
 	ErrWebPushOff = errors.New("web push is off: the deployment sets no VAPID public key")
-	// ErrBadSubscription wraps the reason webpush.Subscription.Validate
-	// gives.
-	ErrBadSubscription      = errors.New("bad push subscription")
+	// ErrBadSubscription is webpush.ErrSubscription, which the reason
+	// webpush.Subscription.Validate gives wraps: the caller sees that
+	// reason alone ("invalid push subscription: ...").
+	ErrBadSubscription      = webpush.ErrSubscription
 	ErrTooManySubscriptions = fmt.Errorf("at most %d browsers may subscribe at once", store.MaxPushSubscriptions)
 )
 
@@ -43,7 +44,7 @@ func (r *Resolver) subscribeWebPush(ctx context.Context, endpoint, p256dh, auth 
 	}
 	sub := webpush.Subscription{Endpoint: endpoint, P256dh: p256dh, Auth: auth}
 	if err := sub.Validate(); err != nil {
-		return false, fmt.Errorf("%w: %w", ErrBadSubscription, err)
+		return false, err
 	}
 	err := r.Store.SavePushSubscription(ctx, endpoint, p256dh, auth)
 	if errors.Is(err, store.ErrTooManyPushSubscriptions) {

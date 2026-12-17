@@ -6,6 +6,12 @@ import { fakeDevice, fakePushApi, KEYS } from './webpush.fixture';
 const ON = 'Push notifications to this device';
 const OFF = 'Stop pushing to this device';
 
+/** Runs every pending promise callback: a macrotask starts only once the
+ * microtask queue is empty. No time is waited for. */
+function drain(): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 describe('PushToggle', () => {
 	it('shows nothing while the deployment pushes nothing', async () => {
 		const api = fakePushApi(null);
@@ -33,11 +39,40 @@ describe('PushToggle', () => {
 		expect(await screen.findByRole('button', { name: ON })).toBeTruthy();
 	});
 
-	it('says so when Gordon did not store the subscription', async () => {
-		render(PushToggle, { api: fakePushApi('BKEY', { subscribe: true }), device: fakeDevice() });
+	it('says so when Gordon did not store the subscription, after the state is read again', async () => {
+		const device = fakeDevice();
+		render(PushToggle, { api: fakePushApi('BKEY', { subscribe: true }), device });
 		await fireEvent.click(await screen.findByRole('button', { name: ON }));
-		expect(await screen.findByText('push not turned on')).toBeTruthy();
-		expect(await screen.findByRole('button', { name: ON })).toBeTruthy();
+		await waitFor(() => expect(device.current).toHaveBeenCalledTimes(2));
+		await drain();
+		expect(screen.getByText('push not turned on')).toBeTruthy();
+		expect(screen.getByRole('button', { name: ON })).toBeTruthy();
+	});
+
+	it('says so when the device did not unsubscribe, still offering to turn it off', async () => {
+		const api = fakePushApi('BKEY');
+		const device = fakeDevice({ permission: 'granted', subscribed: true, failingUnsubscribe: true });
+		render(PushToggle, { api, device });
+		await fireEvent.click(await screen.findByRole('button', { name: OFF }));
+		await waitFor(() => expect(device.current).toHaveBeenCalledTimes(4));
+		await drain();
+		expect(screen.getByText('push not turned off')).toBeTruthy();
+		expect(screen.getByRole('button', { name: OFF })).toBeTruthy();
+		expect(api.unsubscribe).not.toHaveBeenCalled();
+	});
+
+	it("stores a subscribed device's subscription again when it reads the state", async () => {
+		const api = fakePushApi('BKEY');
+		render(PushToggle, { api, device: fakeDevice({ permission: 'granted', subscribed: true }) });
+		await waitFor(() => expect(api.subscribe).toHaveBeenCalledWith(KEYS));
+		expect(await screen.findByRole('button', { name: OFF })).toBeTruthy();
+	});
+
+	it('says so when the subscription read cannot be stored again', async () => {
+		const api = fakePushApi('BKEY', { subscribe: true });
+		render(PushToggle, { api, device: fakeDevice({ permission: 'granted', subscribed: true }) });
+		expect(await screen.findByText('push subscription not stored')).toBeTruthy();
+		expect(screen.getByRole('button', { name: OFF })).toBeTruthy();
 	});
 
 	it('says so when the state cannot be read', async () => {

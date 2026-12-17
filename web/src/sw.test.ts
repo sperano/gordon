@@ -14,14 +14,14 @@ interface FakeWindow {
 }
 
 /** Loads the worker with windows open; its listeners, and what it did. */
-function load(windows: FakeWindow[] = []) {
+function load(windows: FakeWindow[] = [], answer: () => Response = () => new Response('{}')) {
 	const listeners = new Map<string, (e: unknown) => void>();
 	const showNotification = vi.fn(async () => undefined);
 	const openWindow = vi.fn(async () => null);
 	const subscribe = vi.fn(async () => ({
 		toJSON: () => ({ endpoint: 'https://push.example/new', keys: { p256dh: 'NP', auth: 'NA' } })
 	}));
-	const fetchFn = vi.fn(async () => new Response('{}'));
+	const fetchFn = vi.fn(async () => answer());
 	const self = {
 		addEventListener: (name: string, fn: (e: unknown) => void) => listeners.set(name, fn),
 		skipWaiting: vi.fn(),
@@ -81,7 +81,7 @@ describe('the service worker', () => {
 		});
 	});
 
-	it.each(['//evil.example/x', '/\\evil.example', 'https://evil.example/', 'tasks/7'])(
+	it.each(['//evil.example/x', '/\\evil.example', '/\t/evil.example', '/\n/evil.example', 'https://evil.example/', 'tasks/7'])(
 		'never opens another site from the url %j',
 		async (url) => {
 			const sw = load();
@@ -132,6 +132,24 @@ describe('the service worker', () => {
 			{ endpoint: 'https://push.example/new', p256dh: 'NP', auth: 'NA' },
 			{ endpoint: 'https://push.example/old' }
 		]);
+	});
+
+	it.each([
+		['an HTTP error', () => new Response('denied', { status: 502 }), 'HTTP 502'],
+		[
+			'a GraphQL error',
+			() => new Response(JSON.stringify({ errors: [{ message: 'at most 20 browsers may subscribe at once' }] })),
+			'at most 20 browsers may subscribe at once'
+		]
+	])('keeps the old endpoint when Gordon answers the renewal with %s', async (_name, answer, message) => {
+		const sw = load([], answer);
+		const renewal = dispatch(sw.listeners, 'pushsubscriptionchange', {
+			oldSubscription: { endpoint: 'https://push.example/old', options: { applicationServerKey: new Uint8Array([4]) } }
+		});
+		await expect(renewal).rejects.toThrow(message);
+		const queries = sw.fetchFn.mock.calls.map((c) => JSON.parse((c as unknown as [string, RequestInit])[1].body as string).query);
+		expect(queries).toHaveLength(1);
+		expect(queries[0]).toContain('subscribeWebPush');
 	});
 
 	it('keeps a renewed subscription whose endpoint did not change', async () => {

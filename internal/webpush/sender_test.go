@@ -5,6 +5,7 @@ import (
 	"crypto/ecdh"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -137,13 +138,22 @@ func TestSendFollowsNoRedirect(t *testing.T) {
 	}
 }
 
-// TestSendHidesTheEndpointOfAFailedRequest: the endpoint is a
-// capability URL; the error names none.
-func TestSendHidesTheEndpointOfAFailedRequest(t *testing.T) {
-	_, err := sender(t, &pushService{err: errors.New("dial push.example.net/send/abc")}).
-		Send(context.Background(), rfcSubscription, Message{})
-	if !errors.Is(err, errSend) || strings.Contains(err.Error(), "abc") {
-		t.Fatalf("Send = %v, want errSend", err)
+// TestSendTellsAnUnsentRequestFromAnUnconfirmedOne: a failed dial is a
+// request never sent; any later failure may follow its delivery. Neither
+// error names the endpoint, a capability URL.
+func TestSendTellsAnUnsentRequestFromAnUnconfirmedOne(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  error
+		want error
+	}{
+		"dial":    {&net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connect push.example.net/send/abc: refused")}, errSend},
+		"read":    {&net.OpError{Op: "read", Net: "tcp", Err: errors.New("reset push.example.net/send/abc")}, ErrUnconfirmed},
+		"timeout": {errors.New("push.example.net/send/abc: context deadline exceeded"), ErrUnconfirmed},
+	} {
+		_, err := sender(t, &pushService{err: tc.err}).Send(context.Background(), rfcSubscription, Message{})
+		if err != tc.want || strings.Contains(err.Error(), "abc") {
+			t.Errorf("%s: Send = %v, want %v", name, err, tc.want)
+		}
 	}
 }
 

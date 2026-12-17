@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Fetch } from './api';
 import {
+	browserPush,
 	disablePush,
 	enablePush,
 	keyBytes,
@@ -8,6 +9,7 @@ import {
 	pushApi,
 	pushState,
 	registerServiceWorker,
+	restorePush,
 	SERVICE_WORKER_PATH,
 	SUBSCRIBE_WEB_PUSH,
 	UNSUBSCRIBE_WEB_PUSH,
@@ -88,6 +90,48 @@ describe('enablePush and disablePush', () => {
 		const api = fakePushApi('BKEY');
 		await disablePush(api, fakeDevice());
 		expect(api.unsubscribe).not.toHaveBeenCalled();
+	});
+});
+
+describe('restorePush', () => {
+	it("stores the device's subscription again", async () => {
+		const api = fakePushApi('BKEY');
+		await restorePush(api, fakeDevice({ subscribed: true }));
+		expect(api.subscribe).toHaveBeenCalledWith(KEYS);
+	});
+
+	it('asks Gordon nothing for a device not subscribed', async () => {
+		const api = fakePushApi('BKEY');
+		await restorePush(api, fakeDevice());
+		expect(api.subscribe).not.toHaveBeenCalled();
+	});
+
+	it("rejects with Gordon's refusal", async () => {
+		const api = fakePushApi('BKEY', { subscribe: true });
+		await expect(restorePush(api, fakeDevice({ subscribed: true }))).rejects.toThrow('database unavailable');
+	});
+});
+
+describe('browserPush', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('refuses to subscribe without a registered service worker, rather than wait for one', async () => {
+		const getRegistration = vi.fn(async () => undefined);
+		vi.stubGlobal('navigator', { serviceWorker: { getRegistration } });
+		await expect(browserPush.subscribe('AQID')).rejects.toThrow('no service worker registered');
+		expect(getRegistration).toHaveBeenCalledOnce();
+	});
+
+	it("subscribes through the registration with the key's bytes", async () => {
+		const subscribe = vi.fn(async () => ({
+			endpoint: KEYS.endpoint,
+			toJSON: () => ({ endpoint: KEYS.endpoint, keys: { p256dh: KEYS.p256dh, auth: KEYS.auth } })
+		}));
+		vi.stubGlobal('navigator', { serviceWorker: { getRegistration: async () => ({ pushManager: { subscribe } }) } });
+		expect(await browserPush.subscribe('AQID')).toEqual(KEYS);
+		expect(subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: new Uint8Array([1, 2, 3]) });
 	});
 });
 

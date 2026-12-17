@@ -70,8 +70,15 @@ func TestEncryptRefusesAPayloadPastTheRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := encrypt([]byte(strings.Repeat("x", MaxPayload)), rfcReceiver(t), as, b64(t, rfcSalt)); err != nil {
-		t.Fatalf("encrypt of MaxPayload bytes = %v, want nil", err)
+	// RFC 8291 section 4: 4096 bytes of record hold a 3993-byte plaintext
+	// (86 of header, 16 of tag, 1 of padding delimiter).
+	const rfcMaxPlaintext, rfcMaxRecord = 3993, 4096
+	if MaxPayload != rfcMaxPlaintext {
+		t.Fatalf("MaxPayload = %d, want %d", MaxPayload, rfcMaxPlaintext)
+	}
+	out, err := encrypt([]byte(strings.Repeat("x", MaxPayload)), rfcReceiver(t), as, b64(t, rfcSalt))
+	if err != nil || len(out) > rfcMaxRecord {
+		t.Fatalf("encrypt of MaxPayload bytes = %d bytes, %v; want at most %d, nil", len(out), err, rfcMaxRecord)
 	}
 	_, err = encrypt([]byte(strings.Repeat("x", MaxPayload+1)), rfcReceiver(t), as, b64(t, rfcSalt))
 	if !errors.Is(err, ErrPayloadTooLarge) {

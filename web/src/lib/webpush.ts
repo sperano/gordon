@@ -78,8 +78,9 @@ export async function pushState(key: string | null, device: PushDevice): Promise
 }
 
 /** Subscribes the device with key and stores it in Gordon; a browser
- * that subscribed but could not be stored is unsubscribed again, so it
- * never believes it gets pushes Gordon does not send. */
+ * that subscribed but could not be stored is unsubscribed again where it
+ * can be (a failure there is ignored: the store's error is the one
+ * thrown), so it rarely believes it gets pushes Gordon does not send. */
 export async function enablePush(api: PushApi, device: PushDevice, key: string): Promise<void> {
 	const sub = await device.subscribe(key);
 	try {
@@ -87,6 +88,16 @@ export async function enablePush(api: PushApi, device: PushDevice, key: string):
 	} catch (e) {
 		await device.unsubscribe().catch(() => null);
 		throw e;
+	}
+}
+
+/** Stores the device's current subscription in Gordon again, if it has
+ * one (Gordon renews a stored endpoint's keys): a subscription the
+ * service worker renewed but could not store reaches Gordon this way. */
+export async function restorePush(api: PushApi, device: PushDevice): Promise<void> {
+	const sub = await device.current();
+	if (sub !== null) {
+		await api.subscribe(sub);
 	}
 }
 
@@ -131,7 +142,12 @@ export const browserPush: PushDevice = {
 		return sub === null ? null : keysOf(sub);
 	},
 	subscribe: async (key) => {
-		const reg = await navigator.serviceWorker.ready;
+		// getRegistration, not ready, as in current: a worker that never
+		// registered would leave the click waiting forever.
+		const reg = await navigator.serviceWorker.getRegistration();
+		if (!reg) {
+			throw new Error('no service worker registered');
+		}
 		const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
 		return keysOf(sub);
 	},

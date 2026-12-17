@@ -4,8 +4,11 @@ import type { PushApi, PushDevice, PushKeys } from './webpush';
 
 export const KEYS: PushKeys = { endpoint: 'https://push.example/phone', p256dh: 'BP', auth: 'AU' };
 
-/** A device with permission and, when subscribed, KEYS. */
-export function fakeDevice(opts: { supported?: boolean; permission?: NotificationPermission; subscribed?: boolean } = {}) {
+/** A device with permission and, when subscribed, KEYS; its unsubscribe
+ * fails when failingUnsubscribe. */
+export function fakeDevice(
+	opts: { supported?: boolean; permission?: NotificationPermission; subscribed?: boolean; failingUnsubscribe?: boolean } = {}
+) {
 	let sub: PushKeys | null = opts.subscribed ? KEYS : null;
 	return {
 		supported: vi.fn(() => opts.supported ?? true),
@@ -16,6 +19,9 @@ export function fakeDevice(opts: { supported?: boolean; permission?: Notificatio
 			return KEYS;
 		}),
 		unsubscribe: vi.fn(async () => {
+			if (opts.failingUnsubscribe) {
+				throw new Error('push service unavailable');
+			}
 			const endpoint = sub?.endpoint ?? null;
 			sub = null;
 			return endpoint;

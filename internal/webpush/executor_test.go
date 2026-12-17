@@ -22,7 +22,10 @@ type fakeStore struct {
 	// outcomeFails fails that many outcome writes, then succeeds.
 	outcomeFails int
 	readErr      error
-	dropped      []int64
+	reserveErr   error
+	// dropFails fails that many drops, then succeeds.
+	dropFails int
+	dropped   []int64
 }
 
 func (f *fakeStore) PushNote(_ context.Context, id int64) (store.PushNote, error) {
@@ -40,6 +43,10 @@ func (f *fakeStore) PushSubscriptions(context.Context) ([]store.PushSubscription
 }
 
 func (f *fakeStore) DropPushSubscription(_ context.Context, id int64) error {
+	if f.dropFails > 0 {
+		f.dropFails--
+		return errors.New("database down")
+	}
 	f.dropped = append(f.dropped, id)
 	f.subs = slices.DeleteFunc(f.subs, func(s store.PushSubscription) bool { return s.ID == id })
 	f.sends = slices.DeleteFunc(f.sends, func(s store.WebPushSend) bool { return s.Subscription == id })
@@ -51,6 +58,9 @@ func (f *fakeStore) WebPushSends(_ context.Context, note int64) ([]store.WebPush
 }
 
 func (f *fakeStore) ReserveWebPushSend(_ context.Context, note, sub int64, attempt int) error {
+	if f.reserveErr != nil {
+		return f.reserveErr
+	}
 	for _, s := range f.sends {
 		if s.Subscription == sub && s.Attempt == attempt {
 			return errors.New("duplicate reservation")
@@ -186,6 +196,82 @@ func TestExecuteDropsAGoneSubscription(t *testing.T) {
 	}
 	if want := []store.WebPushSend{sent(2, 1, store.WebPushDelivered)}; !slices.Equal(s.sends, want) {
 		t.Fatalf("sends = %+v, want %+v", s.sends, want)
+	}
+}
+
+// TestExecuteRetriesTheDropOfAGoneSubscription: a drop that fails
+// leaves the send recorded failed, not pending, so the retry sends
+// again, hears gone again and drops it.
+func TestExecuteRetriesTheDropOfAGoneSubscription(t *testing.T) {
+	s, p := twoSubs(), &fakePusher{results: map[string]Result{phone: Gone}}
+	s.subs = s.subs[:1]
+	s.dropFails = 1
+	ex := &Executor{Store: s, Pusher: p}
+	if err := ex.Execute(context.Background(), pushAction); err == nil || err.Error() != "database down" {
+		t.Fatalf("Execute = %v, want the drop's error", err)
+	}
+	if want := []store.WebPushSend{sent(1, 1, store.WebPushFailed)}; !slices.Equal(s.sends, want) {
+		t.Fatalf("sends = %+v, want %+v", s.sends, want)
+	}
+	if err := ex.Execute(context.Background(), pushAction); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(p.sent, []string{phone, phone}) || !slices.Equal(s.dropped, []int64{1}) || len(s.subs) != 0 {
+		t.Fatalf("sent %v, dropped %v, left %+v; want two sends and 1 dropped", p.sent, s.dropped, s.subs)
+	}
+}
+
+// TestExecuteNeverResendsAnUnconfirmedSend: a request that got no answer
+// once sent may have been delivered: it stays pending, the action is
+// ambiguous, and recovery finds nothing left to send.
+func TestExecuteNeverResendsAnUnconfirmedSend(t *testing.T) {
+	s, p := twoSubs(), &fakePusher{errs: map[string]error{phone: ErrUnconfirmed}}
+	ex := &Executor{Store: s, Pusher: p}
+	err := ex.Execute(context.Background(), pushAction)
+	if !worker.IsAmbiguous(err) || !errors.Is(err, ErrUnconfirmed) || worker.IsPermanent(err) {
+		t.Fatalf("Execute = %v, want ambiguous ErrUnconfirmed", err)
+	}
+	want := []store.WebPushSend{sent(1, 1, store.WebPushPending), sent(2, 1, store.WebPushDelivered)}
+	if !slices.Equal(s.sends, want) {
+		t.Fatalf("sends = %+v, want %+v", s.sends, want)
+	}
+	if applied, err := ex.Recover(context.Background(), pushAction); err != nil || !applied {
+		t.Fatalf("Recover = %v, %v; want applied", applied, err)
+	}
+}
+
+// TestExecuteSendsNothingUnreserved: a reservation that fails stops its
+// send; the error makes the action retry.
+func TestExecuteSendsNothingUnreserved(t *testing.T) {
+	s, p := twoSubs(), &fakePusher{}
+	s.reserveErr = errors.New("database down")
+	err := (&Executor{Store: s, Pusher: p}).Execute(context.Background(), pushAction)
+	if err == nil || err.Error() != "database down\ndatabase down" || worker.IsPermanent(err) {
+		t.Fatalf("Execute = %q, want the retryable reservation errors", err)
+	}
+	if len(p.sent) != 0 || len(s.sends) != 0 {
+		t.Fatalf("sent to %v with sends %+v, want nothing", p.sent, s.sends)
+	}
+}
+
+// TestExecuteFailsPermanentlyWhenEverySendIsRefused: refusals a retry
+// repeats fail the action for good; one transient failure among them
+// keeps it retried.
+func TestExecuteFailsPermanentlyWhenEverySendIsRefused(t *testing.T) {
+	refusals := map[string]error{phone: ErrSubscription, laptop: ErrPayloadTooLarge}
+	err := (&Executor{Store: twoSubs(), Pusher: &fakePusher{errs: refusals}}).Execute(context.Background(), pushAction)
+	if !worker.IsPermanent(err) || !errors.Is(err, ErrSubscription) || !errors.Is(err, ErrPayloadTooLarge) {
+		t.Fatalf("Execute = %v, want permanent", err)
+	}
+	err = (&Executor{Store: twoSubs(), Pusher: &fakePusher{errs: map[string]error{phone: ErrConfig}}}).
+		Execute(context.Background(), pushAction)
+	if !worker.IsPermanent(err) || !errors.Is(err, ErrConfig) {
+		t.Fatalf("Execute = %v, want permanent ErrConfig", err)
+	}
+	mixed := map[string]error{phone: ErrSubscription, laptop: errors.New("web push: HTTP 503")}
+	err = (&Executor{Store: twoSubs(), Pusher: &fakePusher{errs: mixed}}).Execute(context.Background(), pushAction)
+	if err == nil || worker.IsPermanent(err) || err.Error() != ErrSubscription.Error()+"\nweb push: HTTP 503" {
+		t.Fatalf("Execute = %v, want the retryable pair", err)
 	}
 }
 

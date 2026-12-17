@@ -2892,7 +2892,9 @@ the browsers subscribed to them, as system notifications, by Web Push
   never an address, and the browser's keys; at most
   `store.MaxPushSubscriptions` browsers). "Stop pushing to this device"
   removes it. A browser that renews its subscription has the service
-  worker store the new one and remove the old.
+  worker store the new one and then remove the old; the panel stores
+  the browser's subscription again each time it reads the state, so a
+  renewal the service worker could not store reaches Gordon then.
 - **Sending**: the trigger that adds a notification also queues its
   `web-push` outbox action (key `web-push:gordon/notification/<id>`, on
   the `gordon/web-push` inbox row) in the same transaction, while at least
@@ -2903,14 +2905,23 @@ the browsers subscribed to them, as system notifications, by Web Push
   `web_push_sends` before it is made, then gets its outcome, as ntfy's
   sends: a subscription delivered, or with a send whose outcome could not
   be recorded, gets no other send of that notification; a failed one
-  makes the action retry the subscriptions that failed alone. A push
+  makes the action retry the subscriptions that failed alone. A request
+  that got no answer once connected (a timeout, a reset) may have been
+  delivered: it stays unconfirmed and is not sent again. A push
   service answering 404 or 410 has the subscription deleted. A
   notification read (or superseded by its task's next) or a deleted
   task's before its action runs is not sent.
+- **Addresses**: the worker connects only to public addresses: an
+  endpoint whose name resolves to a loopback, private, shared
+  (`100.64.0.0/10`), link-local or multicast address is refused when
+  dialled, and no proxy is used.
 - **What it says**: the kind and the task's title, the project, and the
   task's page, which a click opens (or focuses). The push services
-  (Google's for Chrome and Android, Apple's, Mozilla's) see only the
-  encrypted payload, its size and the endpoint.
+  (Google's for Chrome and Android, Apple's, Mozilla's) cannot read the
+  payload; they see its size, the endpoint, the VAPID token (Gordon's
+  public key and `GORDON_WEB_PUSH_SUBJECT`), the `TTL` and `Urgency`
+  headers, and the `Topic` header, which names the task's id
+  (`task-<id>`).
 - **Catches**: on iOS and iPadOS, Web Push works only in Gordon added to
   the Home Screen (16.4 or later) and opened from there; the panel says
   so in a browser without Web Push. Android delivers through Google's

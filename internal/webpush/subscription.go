@@ -27,8 +27,9 @@ var ErrSubscription = errors.New("invalid push subscription")
 
 // Validate refuses a subscription Gordon could not send to, or should
 // not: an endpoint that is not an HTTPS URL on a host name (an IP
-// literal is no push service's, and the worker must not be pointed at
-// the cluster's addresses), or keys that do not decode.
+// literal is no push service's), or keys that do not decode. A name that
+// resolves to the cluster's or the host's addresses passes: NewClient's
+// dialer refuses it.
 func (s Subscription) Validate() error {
 	if err := validEndpoint(s.Endpoint); err != nil {
 		return err

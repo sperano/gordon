@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
@@ -134,6 +136,47 @@ func TestSavePushSubscriptionRenewsAndCaps(t *testing.T) {
 	}
 }
 
+// TestSavePushSubscriptionWaitsForAConcurrentSave: a new endpoint saved
+// while another save holds the lock, one subscription short of the cap,
+// waits for it and is refused once it commits. Without the lock its
+// count would not see the uncommitted row and both would be stored.
+func TestSavePushSubscriptionWaitsForAConcurrentSave(t *testing.T) {
+	p := openPushStores(t)
+	for i := 1; i < store.MaxPushSubscriptions; i++ {
+		subscribeEndpoint(t, p.web, fmt.Sprintf("https://push.example/%d", i))
+	}
+	holder, err := pgx.Connect(ctx, p.dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close(ctx)
+	tx, err := holder.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // committed below
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+		store.PushSubscriptionsLock); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO push_subscriptions (endpoint, p256dh, auth)
+		VALUES ('https://push.example/held', 'k', 's')`); err != nil {
+		t.Fatal(err)
+	}
+	saved := make(chan error, 1)
+	go func() { saved <- p.web.SavePushSubscription(ctx, "https://push.example/late", "k", "s") }()
+	waitForLockedSession(t, p.dbURL, saved)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-saved; !errors.Is(err, store.ErrTooManyPushSubscriptions) {
+		t.Fatalf("save behind a concurrent one at the cap = %v, want ErrTooManyPushSubscriptions", err)
+	}
+	if subs, err := p.worker.PushSubscriptions(ctx); err != nil || len(subs) != store.MaxPushSubscriptions {
+		t.Fatalf("subscriptions = %d, %v; want %d", len(subs), err, store.MaxPushSubscriptions)
+	}
+}
+
 func TestDeletePushSubscription(t *testing.T) {
 	p := openPushStores(t)
 	subscribeEndpoint(t, p.web, "https://push.example/a")
@@ -224,8 +267,8 @@ func TestPushNoteReadAndDeleted(t *testing.T) {
 }
 
 // TestGrantPushRights: the worker never stores, renews or re-keys a
-// subscription; the web role never writes a send nor picks a
-// subscription's id.
+// subscription; the web role never writes a send, picks a subscription's
+// id nor points a stored subscription at another endpoint.
 func TestGrantPushRights(t *testing.T) {
 	p := openPushStores(t)
 	deniedAs(t, p.dbURL, p.workerRole,
@@ -234,7 +277,8 @@ func TestGrantPushRights(t *testing.T) {
 	deniedAs(t, p.dbURL, p.webRole,
 		`INSERT INTO web_push_sends (notification_id, subscription_id, attempt) VALUES (1, 1, 1)`,
 		`UPDATE web_push_sends SET outcome = 'failed'`,
-		`INSERT INTO push_subscriptions (id, endpoint, p256dh, auth) OVERRIDING SYSTEM VALUE VALUES (9, 'https://x', 'k', 's')`)
+		`INSERT INTO push_subscriptions (id, endpoint, p256dh, auth) OVERRIDING SYSTEM VALUE VALUES (9, 'https://x', 'k', 's')`,
+		`UPDATE push_subscriptions SET endpoint = 'https://attacker.example/'`)
 }
 
 // webPushMigration is the migration that adds Web Push.

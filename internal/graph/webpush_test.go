@@ -48,9 +48,9 @@ func TestSubscribeWebPushRefusals(t *testing.T) {
 	wantError(t, runPush(t, s, "", subscribe("https://push.example/a", pushP256dh, pushAuth)),
 		graph.ErrWebPushOff.Error(), "null")
 	wantError(t, runPush(t, s, pushKey, subscribe("http://push.example/a", pushP256dh, pushAuth)),
-		"bad push subscription: invalid push subscription: the endpoint must be an https URL", "null")
+		"invalid push subscription: the endpoint must be an https URL", "null")
 	wantError(t, runPush(t, s, pushKey, subscribe("https://push.example/a", pushP256dh, "AA")),
-		"bad push subscription: invalid push subscription: auth is not a base64url 16-byte secret", "null")
+		"invalid push subscription: auth is not a base64url 16-byte secret", "null")
 	if len(s.PushSubs) != 0 || s.Reads["SavePushSubscription"] != 0 {
 		t.Fatalf("a refused subscription was stored: %+v", s.PushSubs)
 	}

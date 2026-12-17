@@ -20,6 +20,11 @@ const MaxPushSubscriptions = 20
 // MaxPushSubscriptions.
 var ErrTooManyPushSubscriptions = errors.New("too many push subscriptions")
 
+// pushSubscriptionsLock is the advisory lock key every
+// SavePushSubscription holds around its count and insert, so two new
+// browsers subscribing at once cannot both pass the cap.
+const pushSubscriptionsLock = "gordon/push-subscriptions"
+
 // PushSubscription is a browser subscribed to the notifications
 // (push_subscriptions): its push service's endpoint and its keys.
 type PushSubscription struct {
@@ -31,9 +36,15 @@ type PushSubscription struct {
 
 // SavePushSubscription stores a browser's subscription, or renews the
 // keys of the one stored under its endpoint (a browser subscribing
-// again); a new one past MaxPushSubscriptions is refused.
+// again); a new one past MaxPushSubscriptions is refused. Saves are
+// serialised by pushSubscriptionsLock: under READ COMMITTED, two inserts
+// counting at once would each see room for one more.
 func (s *Store) SavePushSubscription(ctx context.Context, endpoint, p256dh, auth string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+			pushSubscriptionsLock); err != nil {
+			return err
+		}
 		tag, err := tx.Exec(ctx, `UPDATE push_subscriptions SET p256dh = $2, auth = $3, updated_at = now()
 			WHERE endpoint = $1`, endpoint, p256dh, auth)
 		if err != nil || tag.RowsAffected() > 0 {
