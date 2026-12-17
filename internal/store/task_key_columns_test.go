@@ -14,8 +14,13 @@ import (
 )
 
 // taskKeyColumns is the migration renaming the vikunja_id columns of
-// the tables naming a task by its key to task_key.
+// the tables naming a task by its key to task_key: the first of four,
+// adding the column and its sync trigger.
 const taskKeyColumns = "202612170732_task_key_columns.sql"
+
+// taskKeyBackfill is the second, filling the rows written before the
+// first and validating its checks.
+const taskKeyBackfill = "202612170747_task_key_backfill.sql"
 
 // notNullViolation is PostgreSQL's SQLSTATE for a NOT NULL failure.
 const notNullViolation = "23502"
@@ -137,6 +142,82 @@ func TestTaskKeyColumnsSyncUpdates(t *testing.T) {
 		if got := keys(t, dbURL, "pull_request_files"); got != step.want {
 			t.Errorf("after %s ($1 = %d): keys = %q, want %q", step.stmt, step.key, got, step.want)
 		}
+	}
+}
+
+// TestTaskKeyColumnsSyncUpdatesEveryTable: in every renamed table, an
+// update of vikunja_id (the previous release) moves task_key with it,
+// and one of task_key (this release) moves vikunja_id.
+func TestTaskKeyColumnsSyncUpdatesEveryTable(t *testing.T) {
+	_, dbURL := storetest.Open(t)
+	const byLegacy, byTaskKey = 9, 10
+	for _, kt := range keyedTables {
+		storetest.Exec(t, dbURL, fmt.Sprintf(kt.insert, "task_key"), int64(8))
+		storetest.Exec(t, dbURL, `UPDATE `+kt.name+` SET vikunja_id = $1`, int64(byLegacy))
+		if got, want := keys(t, dbURL, kt.name), "9/9"; got != want {
+			t.Errorf("%s keys after an update of vikunja_id = %q, want %q", kt.name, got, want)
+		}
+		storetest.Exec(t, dbURL, `UPDATE `+kt.name+` SET task_key = $1`, int64(byTaskKey))
+		if got, want := keys(t, dbURL, kt.name), "10/10"; got != want {
+			t.Errorf("%s keys after an update of task_key = %q, want %q", kt.name, got, want)
+		}
+	}
+}
+
+// TestTaskKeyColumnsConstraints: once migrated, task_key is NOT NULL in
+// every renamed table, its range check is validated, and the NOT VALID
+// stand-in for NOT NULL the backfill validated is gone.
+func TestTaskKeyColumnsConstraints(t *testing.T) {
+	_, dbURL := storetest.Open(t)
+	for _, kt := range keyedTables {
+		var notNull, validated bool
+		var standIns int
+		storetest.QueryRow(t, dbURL, `SELECT a.attnotnull,
+				(SELECT convalidated FROM pg_constraint WHERE conname = $1::text || '_task_key_check'),
+				(SELECT count(*) FROM pg_constraint WHERE conname = $1::text || '_task_key_not_null')
+			FROM pg_attribute a WHERE a.attrelid = $1::text::regclass AND a.attname = 'task_key'`,
+			[]any{kt.name}, &notNull, &validated, &standIns)
+		if !notNull || !validated || standIns != 0 {
+			t.Errorf("%s: task_key NOT NULL = %v, %s_task_key_check validated = %v, stand-ins left = %d; want true, true, 0",
+				kt.name, notNull, kt.name, validated, standIns)
+		}
+	}
+}
+
+// TestTaskKeyBackfillBesideWriters: the backfill and the validation of
+// the checks commit while another transaction holds uncommitted inserts
+// (the previous release's, by vikunja_id) in every renamed table: they
+// take no lock that waits on a pod's reads or writes.
+func TestTaskKeyBackfillBesideWriters(t *testing.T) {
+	dbURL := storetest.Database(t)
+	s, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	if err := s.MigrateV2Before(ctx, taskKeyBackfill); err != nil {
+		t.Fatal(err)
+	}
+	holder, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { holder.Close(ctx) }) //nolint:errcheck // test teardown
+	tx, err := holder.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { tx.Rollback(ctx) }) //nolint:errcheck // never committed
+	for _, kt := range keyedTables {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(kt.insert, "vikunja_id"), int64(3)); err != nil {
+			t.Fatalf("%s insert: %v", kt.name, err)
+		}
+	}
+	// The guard only ends a wait the migration's lock_timeout failed to.
+	guarded, cancel := context.WithTimeout(ctx, lockWaitGuard)
+	defer cancel()
+	if err := s.ApplyV2(guarded, taskKeyBackfill); err != nil {
+		t.Fatalf("backfill beside uncommitted inserts = %v, want nil", err)
 	}
 }
 

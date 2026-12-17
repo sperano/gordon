@@ -1160,6 +1160,13 @@ its `create_key` (unique: `task:`, `subtask:`, `push-task:`,
   `task_key` for the previous release, and a trigger (`_task_key_sync`,
   firing before the tables' other triggers) copies whichever column an
   insert or update sets into the other.
+  The rename spans four migrations (`202612170732_task_key_columns`,
+  `202612170747_task_key_backfill`, `202612170748_task_key_indexes`,
+  `202612170749_task_key_not_null`) so no table stays ACCESS EXCLUSIVE
+  locked while its rows are rewritten or scanned: the backfill and the
+  validation of the checks let every pod read and write, the index
+  builds let it read, and `SET NOT NULL` is proved by a validated check
+  without a scan.
 - **Reads** (every task): the router reads a
   task from its row by its task key (`worker.KeyedTasks`): its labels
   (`task_labels`, with who made each), its agent as its one assignee, its
