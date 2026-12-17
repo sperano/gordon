@@ -3312,6 +3312,18 @@ commands like a task token's, but `create_task`, which counts toward the
 named task's limit of filed tasks and every agent's per-tool limit (see
 its row in "Agent MCP server").
 
+After the task token's tools, the identity lists the ask's lifecycle
+tools (`start_task`, `cancel_task`, `close_task`, `complete_task`,
+`delete_task`; see "Ask token"), `task_id` required. Each sends the
+owner's command on the named task as an ask's does: an archived task
+refused at once but by `cancel_task`, stored as
+`command/task/<task key>/mcp-ask-<tool>-<request id>` (a random request
+id without one; the same one stored once) with
+`X-Gordon-Ask-Command: workstation-<agent>`, counted toward the task's
+agent commands, and decided by the worker from the task's fresh state.
+Its transcript entry is `workstation-<agent>`'s, ref `ask-for-owner`.
+The global chat does not list them.
+
 ### Global chat identity
 
 The global chat's Session (see "Global conversation") holds the
@@ -3425,7 +3437,8 @@ worker decides it as the owner's command from the web app; its
 transcript entry is the agent's (author the agent, ref
 `ask-for-owner`, a do's or a plan's `ask-for-owner/message/<id>`), never the owner's own, and one that did nothing gets
 its refusal notice. A task token (a run's or a review's), an identity
-token (the triage's, the global chat's, a workstation agent's) or an ask
+token (the triage's, the global chat's, a workstation agent's, but for
+the lifecycle tools: see "Workstation agents") or an ask
 token without its agent never sends one: the tools are unknown to the
 first ones and refuse the last (`only an ask, for the owner, sends the
 owner's commands`); the router refuses such a row from any other origin
