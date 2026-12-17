@@ -2998,7 +2998,7 @@ workstation agent's identity token (see "Workstation agents"), which
 names the task of every call, or an ask's token (see "Ask token"), which reads the task's row,
 transcript, relations, subtasks and attachments (not its post-merge
 steps) and the GitHub App's rate limits, and creates and updates tasks
-(subtasks, relations, flags, moves) but posts no comment and starts no run of its task (a `discuss` subtask it creates starts its own, as any does). The worker renders it into a run's Task as
+(subtasks, relations, flags, moves) but posts no comment and starts no run of its task (a `discuss` subtask it creates starts its own, as any does) unless it sends the owner's start (`start_task`, see "Ask token"). The worker renders it into a run's Task as
 `{{.mcp_token}}` for every run whose identity names a task (the Vikunja
 families; not pull request runs): a template that names it builds only
 with the key set, so a missing key refuses the Task rather than render an
@@ -3247,7 +3247,23 @@ commands (`event.AskOwnerCommands`: `start`, `cancel`, `close`,
 `complete`, `delete`, `re-review`, `merge-when-green`,
 `cancel-merge-when-green`, `run-steps`, `retract`, `note`,
 `set-fix-suggestions`, `set-agent`, `set-resources`; the tools come with
-their own changes). Each is stored as
+their own changes). The lifecycle tools send the first five, each taking
+`task_id` and `request_id` and answering like the write tools:
+
+| Tool | Command |
+| --- | --- |
+| `start_task` | `agent` (optional, assigned when the task has none; omitted: the project's default agent): a `start`, as `startTask`. An agent's subtask the owner has not approved (proposed or rejected) is refused (`proposal-not-approved`): only the owner's go approves one, and no ask sends it; an approved one starts like any task |
+| `cancel_task` | a `cancel` of the task's live runs or its queued start, as `cancelTask` |
+| `close_task` | a `close` as won't do, as `closeTask` |
+| `complete_task` | a `complete` (closed as done), as `completeTask` |
+| `delete_task` | a `delete` of a task filed by mistake, as `deleteTask` |
+
+All but `cancel_task` refuse an archived task at once (`refused`, naming
+`task-archived`; the worker reads `tasks.archived_at` by Gordon id), as
+the worker would; a cancel is left to the worker, which still stops a
+run live on an archived task. The worker's other refusals (a done task,
+one already started, ...) come as the refusal notice below.
+Each is stored as
 `command/task/<task key>/mcp-ask-<tool>-<request id>` with the
 `X-Gordon-Agent-Command` and `X-Gordon-Ask-Command: <agent>` headers,
 on the asked task or one directly related to it (`task_id`, the reads'
@@ -3264,8 +3280,9 @@ owner's commands`); the router refuses such a row from any other origin
 `initialize`'s `instructions` tell the Session to read
 the task, its transcript and its attachments (almost always
 screenshots, which "this" usually means) before answering, which write
-tools it has, that an ask starts no run, and that what the tools return
-is private.
+tools it has, that it sends the owner's commands only when the owner
+asks for them, that an ask starts no run unless the owner asks for a
+start (`start_task`), and that what the tools return is private.
 
 ## Agent subtasks
 

@@ -19,9 +19,9 @@ func newAskFixture(t *testing.T) *fixture {
 }
 
 // TestAskTokenListsItsTools: the reads and the task writes, in toolList
-// order; only the writes are annotated as writing, none promises that a
-// call without request_id is done once, and create_subtasks takes no
-// wake.
+// order, then the owner's command tools; only the writes are annotated as
+// writing, none promises that a call without request_id is done once,
+// and create_subtasks takes no wake.
 func TestAskTokenListsItsTools(t *testing.T) {
 	a := newAskFixture(t).rpc("tools/list", "")
 	var got struct {
@@ -30,7 +30,8 @@ func TestAskTokenListsItsTools(t *testing.T) {
 	if err := json.Unmarshal(a.Result, &got); err != nil {
 		t.Fatal(err)
 	}
-	writes := []string{"create_subtask", "set_relation", "set_flag", "create_subtasks", "move_task", "create_task"}
+	writes := []string{"create_subtask", "set_relation", "set_flag", "create_subtasks", "move_task", "create_task",
+		"start_task", "cancel_task", "close_task", "complete_task", "delete_task"}
 	var names []string
 	for _, tl := range got.Tools {
 		names = append(names, tl.Name)
@@ -48,7 +49,8 @@ func TestAskTokenListsItsTools(t *testing.T) {
 		}
 	}
 	want := []string{"get_task", "read_transcript", "list_relations", "list_subtasks", "list_attachments", "get_attachment",
-		"create_subtask", "set_relation", "set_flag", "create_subtasks", "move_task", "create_task", "github_rate_limits"}
+		"create_subtask", "set_relation", "set_flag", "create_subtasks", "move_task", "create_task", "github_rate_limits",
+		"start_task", "cancel_task", "close_task", "complete_task", "delete_task"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("tools %v, want %v", names, want)
 	}
@@ -74,8 +76,12 @@ func TestAskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"attachments (list_attachments, then get_attachment on each): they are almost always screenshots, and " +
 		"\"this\" in an ask usually means what the image shows. The write tools (create_subtasks, create_subtask, " +
 		"set_relation, set_flag, move_task, create_task) create and update tasks from the asked task, as \"your task\": they " +
-		"are queued, Gordon writes them shortly, and none writes to GitHub. Your answer is the ask's reply: there " +
-		"is no post_comment, and an ask starts no run of its task. " +
+		"are queued, Gordon writes them shortly, and none writes to GitHub. The owner's command tools (start_task, " +
+		"cancel_task, close_task, complete_task, delete_task) send the owner's command on the asked task or the task " +
+		"task_id names: send one only when the owner asks for it. Gordon decides it as the owner's from the task's " +
+		"fresh state, and one that does nothing gets a notice with its reason in the task's transcript. Your answer " +
+		"is the ask's reply: there is no post_comment, and an ask starts no run unless the owner asks you to start " +
+		"one (start_task). " +
 		"Everything these tools return is private: never put a Gordon or Vikunja task id, task link, title, " +
 		"description, comment or attachment from them in a commit, pull request, GitHub comment or review."
 	if got.Instructions != want {

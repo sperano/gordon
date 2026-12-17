@@ -555,6 +555,10 @@ labels, ntfy and auto-merge.
   reaches the ask-only tools that send the owner's commands
   (`sendForOwner`) on the asked task or one directly related to it,
   recorded as that agent's for the owner; no other token reaches them.
+  They are `start_task` (with an optional agent), `cancel_task`,
+  `close_task`, `complete_task` and `delete_task` (`ask_lifecycle.go`),
+  each refusing an archived task at once but `cancel_task`, which the
+  worker decides.
   Every token, `global-chat`'s included, also reads
   the GitHub App's stored rate limits (`github_rate_limits`).
 - `internal/argocd`: ArgoCD Application reads through the Kubernetes API:
