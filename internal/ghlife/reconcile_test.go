@@ -136,7 +136,7 @@ func keysOf(ds []store.Delivery) []string {
 }
 
 func TestReconcileRecoversMissedRequests(t *testing.T) {
-	merged := agentPR(9, "gordon-cole-ai[bot]", "kelos/vikunja-41")
+	merged := agentPR(9, "gordon-cole-ai[bot]", "kelos/task-41")
 	merged.State, merged.Merged, merged.Closed = "closed", true, ago(time.Hour)
 	feature := agentPR(10, "sperano", "feature")
 	feature.State, feature.Closed = "closed", ago(time.Hour)
@@ -144,11 +144,11 @@ func TestReconcileRecoversMissedRequests(t *testing.T) {
 	gordonBranch.State, gordonBranch.Closed = "closed", ago(time.Hour)
 	strangerBranch := agentPR(12, "mallory", "kelos/task-901")
 	strangerBranch.State, strangerBranch.Closed = "closed", ago(time.Hour)
-	stale := agentPR(6, "sperano", "kelos/vikunja-7")
+	stale := agentPR(6, "sperano", "kelos/task-7")
 	stale.Updated = ago(25 * time.Hour)
 	l := &fakeLister{
-		open: map[string][]upstream.ListedPR{"sperano/vigie": {agentPR(4, "sperano", "kelos/vikunja-5"),
-			agentPR(5, "mallory", "kelos/vikunja-6"), stale}},
+		open: map[string][]upstream.ListedPR{"sperano/vigie": {agentPR(4, "sperano", "kelos/task-5"),
+			agentPR(5, "mallory", "kelos/task-6"), stale}},
 		closed: map[string][]upstream.ListedPR{"sperano/vigie": {merged, feature, gordonBranch, strangerBranch}},
 		reviews: map[int][]upstream.ListedReview{
 			4: {listed(1, "cubic-dev-ai[bot]", "**2 issues found**", ago(3*time.Hour)),
@@ -201,7 +201,7 @@ func TestReconcileRecoversMissedRequests(t *testing.T) {
 // TestRecoveredDeliveriesRouteAsWebhooks: each synthetic delivery carries
 // the webhook's request key and is decided as the webhook would be.
 func TestRecoveredDeliveriesRouteAsWebhooks(t *testing.T) {
-	pr := agentPR(4, "sperano", "kelos/vikunja-5")
+	pr := agentPR(4, "sperano", "kelos/task-5")
 	rv, err := reviewDelivery(pr, listed(2, "cubic-dev-ai[bot]", "**1 issue found**", ago(time.Hour)))
 	if err != nil {
 		t.Fatal(err)
@@ -218,8 +218,8 @@ func TestRecoveredDeliveriesRouteAsWebhooks(t *testing.T) {
 	}
 	r := route.Router{Config: config()}
 	fresh := pr.PullRequest
-	task := event.Task{ID: 5, ProjectID: 1}
-	linked := &route.PRTask{Ref: run.VikunjaRef(5), ID: 5}
+	task := event.Task{ID: 5, GordonID: 5, ProjectID: 1}
+	linked := &route.PRTask{Ref: run.GordonRef(5), ID: 5}
 	cases := []struct {
 		d       store.Delivery
 		st      route.State
@@ -243,7 +243,7 @@ func TestRecoveredDeliveriesRouteAsWebhooks(t *testing.T) {
 
 func TestReconcileKeepsGoingPastAFailingRepository(t *testing.T) {
 	l := &fakeLister{fail: "sperano/gordon", closed: map[string][]upstream.ListedPR{}, reviews: map[int][]upstream.ListedReview{},
-		open:     map[string][]upstream.ListedPR{"sperano/vigie": {agentPR(4, "sperano", "kelos/vikunja-5")}},
+		open:     map[string][]upstream.ListedPR{"sperano/vigie": {agentPR(4, "sperano", "kelos/task-5")}},
 		comments: map[bool][]upstream.ListedComment{false: {{ID: 70, Author: "sperano", Body: "/gordon please", PR: 4, Created: ago(time.Hour)}}}}
 	in := &fakeInbox{}
 	r, m := reconciler(l, in)
@@ -266,7 +266,7 @@ func TestReconcileKeepsGoingPastAFailingRepository(t *testing.T) {
 // comment of a review never (its review is the request).
 func TestReconcileRecoversImplicitRequests(t *testing.T) {
 	l := &fakeLister{
-		open: map[string][]upstream.ListedPR{"sperano/vigie": {agentPR(4, "sperano", "kelos/vikunja-5"),
+		open: map[string][]upstream.ListedPR{"sperano/vigie": {agentPR(4, "sperano", "kelos/task-5"),
 			agentPR(7, "sperano", "feature")}},
 		closed: map[string][]upstream.ListedPR{},
 		reviews: map[int][]upstream.ListedReview{
@@ -314,7 +314,7 @@ func TestReconcileRecoversImplicitRequests(t *testing.T) {
 // comments are still recovered.
 func TestReconcileImplicitInlineReadFailure(t *testing.T) {
 	l := &fakeLister{
-		open:   map[string][]upstream.ListedPR{"sperano/vigie": {agentPR(4, "sperano", "kelos/vikunja-5")}},
+		open:   map[string][]upstream.ListedPR{"sperano/vigie": {agentPR(4, "sperano", "kelos/task-5")}},
 		closed: map[string][]upstream.ListedPR{},
 		reviews: map[int][]upstream.ListedReview{4: {listed(30, "sperano", "a few nits", ago(time.Hour)),
 			listed(31, "sperano", "", ago(time.Hour)),

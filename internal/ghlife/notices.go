@@ -194,10 +194,11 @@ func (e *Executor) render(ctx context.Context, a action.Action, t Target) (strin
 	return "", worker.Permanent(fmt.Errorf("no GitHub notice %q", a.Value))
 }
 
-// runTask is the run's task: its identity's (run.Identity.Task), or the
-// one its pull request's agent branch names; the zero ref for none.
+// runTask is the run's task: its identity's Gordon id
+// (run.Identity.Task), or the one its pull request's agent branch names;
+// the zero ref for none.
 func runTask(r store.RunInfo) run.TaskRef {
-	if r.Identity.TaskID != 0 {
+	if r.Identity.GordonTaskID != 0 {
 		return r.Identity.Task()
 	}
 	ref, _ := run.ParseBranch(r.Identity.HeadRef)
@@ -249,9 +250,7 @@ func (e *Executor) failedText(ctx context.Context, name string, t Target) (strin
 	if err != nil || !repo.Private {
 		return notice.PRFailedText(f), err
 	}
-	if f.TaskURL, err = e.Links.RefPage(ctx, task); err != nil {
-		return "", err
-	}
+	f.TaskURL = e.Links.RefPage(task)
 	if e.Messages != nil {
 		if f.Message, err = e.Messages(ctx, name); err != nil {
 			return "", err

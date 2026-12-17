@@ -19,7 +19,7 @@ const (
 	bot       = "gordon-cole-ai[bot]"
 	owner     = "sperano"
 	vowner    = "eric"
-	agentHead = "kelos/vikunja-2077"
+	agentHead = "kelos/task-2077"
 )
 
 func config() profile.Config {
@@ -55,6 +55,14 @@ func agentPR() event.PullRequest {
 		URL: "https://github.com/sperano/gordon/pull/52", State: "open"}
 }
 
+// taskRead is st with the agent branch's task read: the agent head names
+// Gordon id taskID, which a task Gordon created also has as its ledger
+// key.
+func taskRead(st route.State) route.State {
+	st.Task = &event.Task{ID: taskID, GordonID: taskID}
+	return st
+}
+
 func link() []store.PRLink { return []store.PRLink{{Repository: repo, Number: 52, TaskID: taskID}} }
 
 func prEventOf(action string, pr event.PullRequest) event.Event {
@@ -77,7 +85,7 @@ func TestPullRequestEvents(t *testing.T) {
 		{"closed", agentPR(), PRClosed},
 	}
 	for _, c := range cases {
-		got := Of(config(), prEventOf(c.action, c.pr), route.State{}, route.Decision{})
+		got := Of(config(), prEventOf(c.action, c.pr), taskRead(route.State{}), route.Decision{})
 		want := store.Transcript{Links: link(), Entries: []store.TranscriptEntry{{TaskID: taskID, Repository: repo,
 			Number: 52, Key: "github/sperano/gordon/pull/52/" + c.action + "/sha", Source: store.SourceGitHub,
 			Kind: store.KindPREvent, Author: owner, Detail: c.detail, Ref: "https://github.com/sperano/gordon/pull/52"}}}
@@ -92,7 +100,7 @@ func TestPullRequestEvents(t *testing.T) {
 func TestPullRequestMergedFreshly(t *testing.T) {
 	fresh := agentPR()
 	fresh.Merged = true
-	got := Of(config(), prEventOf("closed", agentPR()), route.State{PullRequest: &fresh}, route.Decision{})
+	got := Of(config(), prEventOf("closed", agentPR()), taskRead(route.State{PullRequest: &fresh}), route.Decision{})
 	if len(got.Entries) != 1 || got.Entries[0].Detail != PRMerged {
 		t.Fatalf("entries %+v, want merged", got.Entries)
 	}
@@ -121,7 +129,7 @@ func TestMergeCommitIsLinked(t *testing.T) {
 	for _, c := range cases {
 		delivery := agentPR()
 		delivery.Merged = true
-		got := Of(config(), prEventOf("closed", delivery), route.State{PullRequest: c.fresh}, route.Decision{})
+		got := Of(config(), prEventOf("closed", delivery), taskRead(route.State{PullRequest: c.fresh}), route.Decision{})
 		want := []store.PRLink{{Repository: repo, Number: 52, TaskID: taskID, MergeSHA: c.want}}
 		if !reflect.DeepEqual(got.Links, want) {
 			t.Errorf("%s: links %+v, want %+v", c.name, got.Links, want)
@@ -130,7 +138,7 @@ func TestMergeCommitIsLinked(t *testing.T) {
 }
 
 func TestPullRequestOtherActionLinksOnly(t *testing.T) {
-	got := Of(config(), prEventOf("synchronize", agentPR()), route.State{}, route.Decision{})
+	got := Of(config(), prEventOf("synchronize", agentPR()), taskRead(route.State{}), route.Decision{})
 	if want := (store.Transcript{Links: link()}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("synchronize: %+v, want only the link", got)
 	}
@@ -142,10 +150,10 @@ func TestNonAgentPullRequestAddsNothing(t *testing.T) {
 	stranger := agentPR()
 	stranger.Author = "stranger"
 	zero := agentPR()
-	zero.HeadRef = "kelos/vikunja-0"
+	zero.HeadRef = "kelos/task-0"
 	for name, pr := range map[string]event.PullRequest{"other branch": handmade, "other author": stranger,
 		"task 0": zero} {
-		if got := Of(config(), prEventOf("opened", pr), route.State{}, route.Decision{}); !reflect.DeepEqual(got, store.Transcript{}) {
+		if got := Of(config(), prEventOf("opened", pr), taskRead(route.State{}), route.Decision{}); !reflect.DeepEqual(got, store.Transcript{}) {
 			t.Errorf("%s: %+v, want nothing", name, got)
 		}
 	}
@@ -154,7 +162,7 @@ func TestNonAgentPullRequestAddsNothing(t *testing.T) {
 func TestReconciledDeliveryIsRecorded(t *testing.T) {
 	synthetic := prEventOf("closed", agentPR())
 	synthetic.GitHub.Synthetic = true
-	got := Of(config(), synthetic, route.State{}, route.Decision{})
+	got := Of(config(), synthetic, taskRead(route.State{}), route.Decision{})
 	want := store.Transcript{Links: link(), Entries: []store.TranscriptEntry{{TaskID: taskID, Repository: repo,
 		Number: 52, Key: "github/sperano/gordon/pull/52/closed/sha", Source: store.SourceGitHub,
 		Kind: store.KindPREvent, Author: owner, Detail: PRClosed, Ref: "https://github.com/sperano/gordon/pull/52"}}}
@@ -205,7 +213,7 @@ func TestIssueCommentFindsItsTaskThroughTheLink(t *testing.T) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
 	}
 	fresh := agentPR()
-	got = Of(config(), ghComment(event.GitHubIssueComment, "created", owner, "x"), route.State{PullRequest: &fresh}, route.Decision{})
+	got = Of(config(), ghComment(event.GitHubIssueComment, "created", owner, "x"), taskRead(route.State{PullRequest: &fresh}), route.Decision{})
 	if !reflect.DeepEqual(got.Links, link()) || got.Entries[0].TaskID != taskID {
 		t.Fatalf("with the fresh pull request: %+v, want its link and task", got)
 	}
@@ -292,7 +300,7 @@ func TestInlineCommentRecordsItsReview(t *testing.T) {
 }
 
 // TestGordonBranchLinksTheTaskRead: a pull request on a kelos/task-<id>
-// branch links the Vikunja task its Gordon id resolved to, once the
+// branch links the task its Gordon id resolved to, once the
 // decision read that task (fresh, or as the pull request's linked task);
 // unread, or read for another Gordon id, it links nothing (its pull
 // request event, which needs the link, records nothing either).
@@ -310,7 +318,7 @@ func TestGordonBranchLinksTheTaskRead(t *testing.T) {
 		{"linked task", route.State{PRTask: &route.PRTask{Ref: ref, ID: taskID}}, true},
 		{"unread", route.State{}, false},
 		{"another Gordon id", route.State{Task: &event.Task{ID: taskID, GordonID: gordonID + 1}}, false},
-		{"linked to another branch", route.State{PRTask: &route.PRTask{Ref: run.VikunjaRef(gordonID), ID: taskID}}, false},
+		{"linked to another branch", route.State{PRTask: &route.PRTask{Ref: run.GordonRef(gordonID + 1), ID: taskID}}, false},
 		{"linked without a Vikunja task", route.State{PRTask: &route.PRTask{Ref: ref}}, false},
 	}
 	for _, c := range cases {

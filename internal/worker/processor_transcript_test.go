@@ -41,7 +41,7 @@ func (e *env) transcriptRows(t *testing.T) [][4]string {
 // adds nothing.
 func TestDecisionRecordsTheTranscript(t *testing.T) {
 	e := newEnv(t)
-	servePR(e)
+	gordon := servePR(t, e)
 	e.accept(t, ownerPRComment(t, firstGUID))
 	e.tick(t)
 	e.accept(t, ownerPRComment(t, secondGUID))
@@ -50,13 +50,16 @@ func TestDecisionRecordsTheTranscript(t *testing.T) {
 	if got := e.transcriptRows(t); !reflect.DeepEqual(got, want) {
 		t.Fatalf("transcript %v, want %v", got, want)
 	}
-	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1`, prFollowupRun); n != 1 {
-		t.Fatalf("%d runs named %s, want 1", n, prFollowupRun)
+	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1`, prFollowupRun(gordon)); n != 1 {
+		t.Fatalf("%d runs named %s, want 1", n, prFollowupRun(gordon))
 	}
 }
 
-// prFollowupRun is the follow-up run ownerPRComment's request starts.
-var prFollowupRun = fmt.Sprintf("grdn-%d-hollingsworth-followup-%d-cmt%d", prGordonID, prNumber, prCommentID)
+// prFollowupRun is the follow-up run ownerPRComment's request starts on
+// the pull request of the task of Gordon id gordon.
+func prFollowupRun(gordon int64) string {
+	return fmt.Sprintf("grdn-%d-hollingsworth-followup-%d-cmt%d", gordon, prNumber, prCommentID)
+}
 
 func TestUnconfiguredProjectHasNoTranscript(t *testing.T) {
 	e := newEnv(t)
@@ -74,7 +77,7 @@ func TestFailedTranscriptKeepsTheDecision(t *testing.T) {
 	e := newEnv(t)
 	storetest.Exec(t, e.dbURL, `ALTER TABLE transcript_entries
 		ADD CONSTRAINT no_owner_message CHECK (kind <> 'owner_message')`)
-	servePR(e)
+	gordon := servePR(t, e)
 	id := e.accept(t, ownerPRComment(t, firstGUID))
 	e.tick(t)
 	if state, attempts, lastErr := e.inboxRow(t, id); state != "done" || attempts != 1 || lastErr != "" {
@@ -83,8 +86,8 @@ func TestFailedTranscriptKeepsTheDecision(t *testing.T) {
 	if got := e.transcriptRows(t); len(got) != 0 {
 		t.Fatalf("transcript %v, want none", got)
 	}
-	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1 AND inbox_id = $2`, prFollowupRun, id); n != 1 {
-		t.Fatalf("%d runs named %s for the request, want 1", n, prFollowupRun)
+	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1 AND inbox_id = $2`, prFollowupRun(gordon), id); n != 1 {
+		t.Fatalf("%d runs named %s for the request, want 1", n, prFollowupRun(gordon))
 	}
 	const logged = `"msg":"transcript entries dropped; the decision is recorded"`
 	if !strings.Contains(e.logs.String(), logged) || !strings.Contains(e.logs.String(), "no_owner_message") {

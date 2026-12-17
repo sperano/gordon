@@ -35,22 +35,18 @@ type LinkedTask struct {
 	// FixSuggestions is the task row's fix-suggestions flag; without a
 	// row the project's setting, DefaultFixSuggestions without settings.
 	FixSuggestions bool
-	// GordonID is the task row's Gordon id: 0 when there is no task or
-	// no row yet.
-	GordonID int64
 	// Resources are the task row's cores and memory choices: none when
 	// there is no task, no row yet, or a row without a choice.
 	Resources route.Resources
 }
 
-// LinkedTask reads, in one query, the row of the Vikunja task vikunjaID
-// (0: the pull request is linked to none) and the settings of project.
+// LinkedTask reads, in one query, the row of the task of ledger key
+// vikunjaID (0: the pull request is linked to none) and the settings of project.
 // A missing row or settings row is no error: its fields are empty, or
 // the defaults.
 func (s *Store) LinkedTask(ctx context.Context, vikunjaID int64, project string) (LinkedTask, error) {
 	var t LinkedTask
 	err := s.pool.QueryRow(ctx, `SELECT
-			coalesce((SELECT id FROM tasks WHERE task_key = $1), 0),
 			coalesce((SELECT project FROM tasks WHERE task_key = $1), ''),
 			coalesce((SELECT agent FROM tasks WHERE task_key = $1), ''),
 			coalesce((SELECT default_agent FROM project_settings WHERE project = $2), ''),
@@ -58,7 +54,7 @@ func (s *Store) LinkedTask(ctx context.Context, vikunjaID int64, project string)
 				(SELECT fix_suggestions FROM project_settings WHERE project = $2), $3),
 			coalesce((SELECT cores FROM tasks WHERE task_key = $1), ''),
 			coalesce((SELECT memory FROM tasks WHERE task_key = $1), '')`,
-		vikunjaID, project, DefaultFixSuggestions).Scan(&t.GordonID, &t.Project, &t.Agent, &t.DefaultAgent, &t.FixSuggestions,
+		vikunjaID, project, DefaultFixSuggestions).Scan(&t.Project, &t.Agent, &t.DefaultAgent, &t.FixSuggestions,
 		&t.Resources.Cores, &t.Resources.Memory)
 	return t, err
 }
