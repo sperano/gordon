@@ -11,6 +11,7 @@ import (
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
+	"github.com/sperano/gordon/internal/transcript"
 )
 
 // messageText is the Gordon-owned message of the samples below.
@@ -74,6 +75,37 @@ func TestMessageFollowUpIsBuilt(t *testing.T) {
 			}
 			if got, ok := rn.Task.Metadata.Annotations["vikunja.spe.quebec/comment"]; !ok || got != "" {
 				t.Errorf("comment annotation %q (%v)", got, ok)
+			}
+		})
+	}
+}
+
+// TestAskMessageFollowUpQuotesTheRelay: the follow-up of a do or a plan
+// an ask sent for the owner quotes its text as the ask's relay, naming
+// its agent, never as the owner's own words; the owner is still the
+// task's owner.
+func TestAskMessageFollowUpQuotesTheRelay(t *testing.T) {
+	cfg := fixture(t)
+	for _, name := range []event.CommandName{event.CommandDo, event.CommandPlan} {
+		t.Run(string(name), func(t *testing.T) {
+			task := vikunjaTask(gordonID, "pr open")
+			body, _ := json.Marshal(event.Command{Key: event.AskKeyPrefix + "send_do-r1", Task: task.ID, Name: name,
+				Text: messageText})
+			s := sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID,
+				Headers: map[string]string{event.AgentCommandHeader: "mcp", event.AskCommandHeader: "claude-opus"}},
+				route.State{Task: &task}, 0}
+			family := run.TaskFollowUp
+			if name == event.CommandPlan {
+				family = run.TaskFollowUpDiscuss
+			}
+			rn, _ := prepared(t, cfg, s, family)
+			prompt := rn.Task.Spec.Prompt
+			want := "<request>\n" + transcript.Relayed("claude-opus", messageText) + "\n</request>"
+			if !strings.Contains(prompt, want) || !strings.Contains(prompt, "Owner: eric\nMessage: 42 (sent through Gordon)\n") {
+				t.Errorf("prompt lacks %q:\n%s", want, prompt)
+			}
+			if !strings.Contains(want, "Relayed for the owner by the ask agent claude-opus") {
+				t.Errorf("relay %q names no agent", want)
 			}
 		})
 	}

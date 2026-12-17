@@ -52,7 +52,7 @@ type Web struct {
 	// (GORDON_ACCOUNT_USAGE_EVERY), set with UsageDir only.
 	UsageEvery time.Duration
 	// CoreChoices and MemoryChoices are the worker's dispatch
-	// configuration's core_labels and memory_labels
+	// configuration's core_choices and memory_choices
 	// (GORDON_DISPATCH_CONFIG_FILE, optional here): the cores and memory
 	// choices newTaskOptions lists. Empty while the file is unset.
 	CoreChoices   map[string]int
@@ -128,7 +128,7 @@ func (r *reader) resourceChoices(c *Web) {
 		r.fail("GORDON_DISPATCH_CONFIG_FILE: %v", err)
 		return
 	}
-	c.CoreChoices, c.MemoryChoices = d.CoreLabels, d.MemoryLabels
+	c.CoreChoices, c.MemoryChoices = d.CoreChoices, d.MemoryChoices
 	c.DefaultCoreChoice, c.DefaultMemoryChoice = d.DefaultCores, d.DefaultMemory
 }
 

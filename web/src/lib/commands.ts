@@ -8,7 +8,7 @@ import { graphql, type Fetch } from './api';
 import { askHold } from './askhold';
 import { dropCommand } from './board';
 import type { TaskMode } from './inbox';
-import type { CoreChoice, Entry, LabelChoices, MemoryChoice, PullRequest, RunSummary, TaskStatus, TaskSummary } from './thread';
+import type { CoreChoice, Entry, MemoryChoice, PullRequest, RunSummary, TaskStatus, TaskSummary } from './thread';
 
 export type MessageMode = 'ASK' | 'DO' | 'PLAN' | 'NOTE';
 
@@ -94,7 +94,7 @@ export interface CommandsApi {
 	command: (command: RowCommand, id: string, key: string) => Promise<Receipt>;
 	/** Makes agent the task's agent, the model its next runs take. */
 	setAgent: (id: string, key: string, agent: string) => Promise<Receipt>;
-	/** Sets the task's cores and memory choices ('' for none: its labels', else the configured default), from its next run. */
+	/** Sets the task's cores and memory choices ('' for none: the configured default), from its next run. */
 	setResources: (id: string, key: string, choice: ResourceChoice) => Promise<Receipt>;
 	/** Moves the task to the routed project project. */
 	moveTask: (id: string, key: string, project: string) => Promise<Receipt>;
@@ -343,7 +343,7 @@ export function agentTargets(status: TaskStatus, archived: boolean, agents: stri
 /** The outbox slot of a cores or memory change. */
 export const RESOURCES_SLOT = 'setResources';
 
-/** A task's cores and memory choices, by name; '' for none, when its runs take their labels', else the configured default. */
+/** A task's cores and memory choices, by name; '' for none, when its runs take the configured default. */
 export interface ResourceChoice {
 	cores: string;
 	memory: string;
@@ -355,8 +355,6 @@ export interface ResourceOptions {
 	memory: MemoryChoice[];
 	/** The task's choices, '' for none. */
 	current: ResourceChoice;
-	/** The choices its labels select: what none reads as when they select one. */
-	labels?: LabelChoices | null;
 	/** Whether a run of the task is live: it keeps what it started with. */
 	live: boolean;
 }
@@ -458,6 +456,15 @@ export function notDoneText(o: Extract<Outcome, { state: 'refused' | 'failed' }>
 /** The ref of the entry of a message sent with mode DO or PLAN: its id follows. */
 export const MESSAGE_REF = 'message/';
 
+/** What precedes MESSAGE_REF in the ref of a do or a plan an ask relayed for the owner (send_do, send_plan). */
+export const ASK_FOR_OWNER_REF = 'ask-for-owner/';
+
+/** The message id the ref of a do's or a plan's entry names, the owner's or an ask's for the owner; undefined for any other ref. */
+export function messageIdOf(ref: string): string | undefined {
+	const own = ref.startsWith(ASK_FOR_OWNER_REF) ? ref.slice(ASK_FOR_OWNER_REF.length) : ref;
+	return own.startsWith(MESSAGE_REF) ? own.slice(MESSAGE_REF.length) : undefined;
+}
+
 /** How far a message sent through Gordon got. */
 export interface Progress {
 	label: string;
@@ -508,10 +515,10 @@ export function progressOf(entry: Entry, entries: Entry[]): Progress | undefined
 	if (entry.detail === 'ask') {
 		return askProgress(entry.key.slice('command/task/'.length), entries);
 	}
-	if (!entry.ref.startsWith(MESSAGE_REF)) {
+	const id = messageIdOf(entry.ref);
+	if (id === undefined) {
 		return undefined;
 	}
-	const id = entry.ref.slice(MESSAGE_REF.length);
 	const last = followUpEvents(id, entries).at(-1);
 	if (!last) {
 		return { label: `${entry.detail} · deciding…`, tone: 'info' };

@@ -379,9 +379,9 @@ input NewTaskFields {
   "ASK, DO or PLAN: the other modes (ops, aws-apply, ansible-apply) never run on a task Gordon created."
   mode: TaskMode
   effort: String
-  "The name of a configured cores choice; null leaves the task's labels, else the default choice, to select."
+  "The name of a configured cores choice; null leaves the default choice to select."
   cores: String
-  "The name of a configured memory limit choice; null leaves the task's labels, else the default choice, to select."
+  "The name of a configured memory limit choice; null leaves the default choice to select."
   memory: String
   local: Boolean = false
   manualSteps: Boolean = false

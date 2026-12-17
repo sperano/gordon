@@ -23,6 +23,7 @@ import {
 	outcomeFrom,
 	outcomeOf,
 	webOutcomeOf,
+	messageIdOf,
 	progressOf,
 	refusalText,
 	RETRACT_MUTATION,
@@ -493,6 +494,21 @@ describe('progressOf', () => {
 			label: 'plan · refused: no-agent-label',
 			tone: 'danger'
 		});
+	});
+
+	it("follows a do an ask relayed for the owner by the message its ref names, retractable while queued", () => {
+		const run = 'grdn-1001-gordon-followup-msg44';
+		const message = sent(1, 'do', 'ask-for-owner/message/44');
+		expect(progressOf(message, [message])).toEqual({ label: 'do · deciding…', tone: 'info' });
+		expect(progressOf(message, [message, runEvent(2, 'queued', run)])).toEqual({ label: 'do · queued', tone: 'info', retract: '44' });
+	});
+
+	it('reads the message id of a do or a plan ref only', () => {
+		expect(messageIdOf('message/42')).toBe('42');
+		expect(messageIdOf('ask-for-owner/message/44')).toBe('44');
+		expect(messageIdOf('ask-for-owner')).toBeUndefined();
+		expect(messageIdOf('ask-for-owner/other/1')).toBeUndefined();
+		expect(messageIdOf('x/message/1')).toBeUndefined();
 	});
 
 	it("reads a retry of the message's run, and no other message's", () => {

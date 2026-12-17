@@ -86,7 +86,8 @@ func TestAgentPRIsATaskBranch(t *testing.T) {
 }
 
 // TestReviewRunsWaitForTheLinkedTask: a review run reads the pull
-// request's linked task (its labels select the run's cores) and retries
+// request's linked task (its row's choices select the run's cores and
+// memory) and retries
 // while it is unread; a skipped review needs none.
 func TestReviewRunsWaitForTheLinkedTask(t *testing.T) {
 	r := router()

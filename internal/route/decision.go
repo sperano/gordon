@@ -139,7 +139,7 @@ type State struct {
 	PRTask *PRTask `json:"pr_task,omitempty"`
 	// TaskResources are the fresh task's row's cores and memory choices
 	// (Task's, by its task key), which a run on the task takes before
-	// its labels: empty for a task without a row or a choice, nil when
+	// the configured defaults: empty for a task without a row or a choice, nil when
 	// unread.
 	TaskResources *Resources `json:"task_resources,omitempty"`
 	// Subtasks and Comments are a chain task's fresh subtasks (in its

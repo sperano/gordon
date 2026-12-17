@@ -82,7 +82,6 @@ export function thread(over: Partial<Thread> = {}): Thread {
 		agents: ['claude-opus', 'claude-sonnet', 'gpt-sol'],
 		coreChoices: [],
 		memoryChoices: [],
-		labelChoices: { cores: null, memory: null, coresConflict: false, memoryConflict: false },
 		moveProjects: ['dummy', 'sillage'],
 		description: null,
 		descriptionFormat: 'HTML',

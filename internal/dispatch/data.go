@@ -13,6 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/session"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/transcript"
 )
 
 // Input is everything one run's Task is built from: the run as routed
@@ -54,7 +55,8 @@ type Input struct {
 //     transcript (the end of the task's transcript before this event,
 //     oldest first: transcript.Prompt), message ("" but for the
 //     follow-up of a Gordon-owned message, a do command: then the
-//     message's id, Body its Markdown text, author the owner, and
+//     message's id, Body its Markdown text (an ask's for the owner
+//     framed as its relay: transcript.Relayed), author the owner, and
 //     comment unset, so a template that names the comment without
 //     asking for the message first fails to build rather than render a
 //     comment that does not exist);
@@ -204,7 +206,8 @@ func conflictData(d Data, in Input) {
 var formatNames = map[store.DescriptionFormat]string{store.FormatHTML: "HTML", store.FormatMarkdown: "Markdown"}
 
 // taskData are a task family's fields; owner is the author of a
-// Gordon-owned message, which only the owner sends.
+// Gordon-owned message, which only the owner sends: an ask's for the
+// owner (event.Event.Ask) is quoted as its relay (transcript.Relayed).
 func taskData(d Data, in Input, owner string) {
 	v, id := in.Event.OnTask, in.Run.Identity
 	// The task's row is authoritative for its title and description
@@ -226,6 +229,10 @@ func taskData(d Data, in Input, owner string) {
 		delete(d, "comment")
 		d["message"] = strconv.FormatInt(id.MessageID, 10)
 		d["author"], d["Body"] = owner, c.Text
+		if in.Event.Ask != "" {
+			// The ask's words for the owner, never quoted as the owner's.
+			d["Body"] = transcript.Relayed(in.Event.Ask, c.Text)
+		}
 	}
 	d["Context"] = map[string]any{"comments": ""}
 	d["transcript"] = in.Transcript

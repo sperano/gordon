@@ -171,9 +171,10 @@ labels, ntfy and auto-merge.
   (`AskOwnerCommands`: start, cancel, close, complete, delete, re-review,
   merge when green and its cancel, run-steps, retract, note,
   set-fix-suggestions, set-agent, set-resources, approve-subtasks,
-  reject-subtasks; only on an ask's row,
+  reject-subtasks, do, plan; only on an ask's row,
   `X-Gordon-Ask-Command`, decided as the owner's and recorded in the
-  transcript as the ask's agent's, ref `ask-for-owner`),
+  transcript as the ask's agent's, ref `ask-for-owner`, a do's or a
+  plan's `ask-for-owner/message/<id>`),
   the owner's go or no-go on an agent's proposed
   subtasks (approve-subtasks, reject-subtasks: web, `/v2/` and `/gordon`
   and an ask for the owner, never a run's agent) and Gordon's own wake of a task whose awaited
@@ -221,9 +222,9 @@ labels, ntfy and auto-merge.
   repeated volumes and mounts collapse when equal and refuse the Task when
   not; a run's CPU request and memory limit come from its task row's cores
   and memory choices (`route.State.TaskResources`, or the linked task's
-  `route.PRTask.Resources` for a run on a pull request), else from the
-  task's `core_labels` and `memory_labels` labels, else from
-  `default_cores` and `default_memory` for a run of a task, and a row naming a choice
+  `route.PRTask.Resources` for a run on a pull request), else from
+  `default_cores` and `default_memory` for a run of a task (labels select
+  neither), and a row naming a choice
   the file no longer lists refuses the Task; a `gordonOmitIfEmpty` env entry
   (top-level or in an init container) is dropped when its value renders
   empty and it has no `valueFrom`; a Task referencing a Secret its profile
@@ -309,7 +310,7 @@ labels, ntfy and auto-merge.
   holds (an imported task's former Vikunja id, every other task's Gordon
   id), an imported task's creator `created_by`, and a
   Gordon-only task's `create_key`, its labels in `task_labels`, the cores
-  and memory choices (`cores`, `memory`: a `core_labels` or `memory_labels`
+  and memory choices (`cores`, `memory`: a `core_choices` or `memory_choices`
   name, read for dispatch by `TaskResources` and `LinkedTask`), the owner's
   priority, `priority` (low, medium, high or urgent; Gordon's alone, which
   the web role sets and no sync writes), and the owner's snooze,
@@ -581,8 +582,15 @@ labels, ntfy and auto-merge.
   proposals of the subtasks named or every one still waiting; an
   archived parent's included (the worker decides an ask's, leaving the
   parent's status alone). No run's token reaches them.
-  No tool sends the owner's `do` or `plan`: their text would become a
-  run's spec as the owner's words; an ask starts a run with `start_task`.
+  `send_do` and `send_plan` (`ask_relay.go`) send the owner's `do` and
+  `plan` the same way, their text (`instruction`, at most 16 KiB as the
+  web app's) the owner's instruction in the ask's words: `send_do` is
+  how an ask resumes a task that has run (waiting on the owner, in
+  review), where `start_task` is refused (`in-progress`). Their entry
+  is the ask's relay (author the agent), never the owner's own, and
+  the run reads the text so (`transcript.Relayed`: the follow-up's
+  prompt, a message delivered into a live run by `internal/inject`, and
+  the prompt transcript's `(ask, relaying ...)` header).
   The ask token's `initialize` instructions (`askInstructions`) list
   every write it has, task writes and ask-only tools alike, each sent
   only when the owner's message asks for it, the rule every ask-only

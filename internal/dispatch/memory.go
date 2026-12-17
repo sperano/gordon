@@ -12,18 +12,18 @@ import (
 	"github.com/sperano/gordon/internal/kelos"
 )
 
-func (c Config) validateMemoryLabels() error {
-	for _, label := range slices.Sorted(maps.Keys(c.MemoryLabels)) {
-		trimmed := strings.TrimSpace(label)
+func (c Config) validateMemoryChoices() error {
+	for _, name := range slices.Sorted(maps.Keys(c.MemoryChoices)) {
+		trimmed := strings.TrimSpace(name)
 		if trimmed == "" {
-			return fmt.Errorf("dispatch config: memory_labels contains an empty label")
+			return fmt.Errorf("dispatch config: memory_choices contains an empty name")
 		}
-		if trimmed != label {
-			return fmt.Errorf("dispatch config: memory label %q has leading or trailing whitespace", label)
+		if trimmed != name {
+			return fmt.Errorf("dispatch config: memory choice %q has leading or trailing whitespace", name)
 		}
-		value := c.MemoryLabels[label]
+		value := c.MemoryChoices[name]
 		if !wholePositiveBytes(value) {
-			return fmt.Errorf("dispatch config: memory label %q has memory %q, want a positive whole number of bytes as a Kubernetes quantity", label, value)
+			return fmt.Errorf("dispatch config: memory choice %q has memory %q, want a positive whole number of bytes as a Kubernetes quantity", name, value)
 		}
 	}
 	return nil
@@ -41,12 +41,11 @@ func wholePositiveBytes(value string) bool {
 	return bytes > 0 && q.Cmp(*resource.NewQuantity(bytes, resource.BinarySI)) == 0
 }
 
-// applyMemoryLabel sets the worker's memory limit to the one
-// selectedMemory picks (the task row's choice, else its labels, else the
-// default), and lowers a composed memory request above it to the limit, which
-// Kubernetes requires; the rest of the composed resources stay intact, and
-// an unconfigured label stays inert.
-func (b Builder) applyMemoryLabel(in Input, pod *kelos.PodOverrides) (*kelos.PodOverrides, error) {
+// applyMemory sets the worker's memory limit to the one selectedMemory
+// picks, and lowers a composed memory request above it to the limit,
+// which Kubernetes requires; the rest of the composed resources stay
+// intact.
+func (b Builder) applyMemory(in Input, pod *kelos.PodOverrides) (*kelos.PodOverrides, error) {
 	memory, ok, err := b.selectedMemory(in)
 	if err != nil || !ok {
 		return pod, err
@@ -59,46 +58,19 @@ func (b Builder) applyMemoryLabel(in Input, pod *kelos.PodOverrides) (*kelos.Pod
 }
 
 // selectedMemory is the memory limit the run's task row chooses, else
-// the one its labels select, else default_memory's for a run of a task.
+// default_memory's for a run of a task; its labels select none. A row
+// naming a choice memory_choices no longer lists refuses the Task rather
+// than falling back on the default.
 func (b Builder) selectedMemory(in Input) (string, bool, error) {
-	memory, ok, err := b.chosenMemory(in)
-	if err != nil || ok {
-		return memory, ok, err
-	}
-	memory, ok = b.defaultMemory(in)
-	return memory, ok, nil
-}
-
-// chosenMemory is the memory limit the run's task row chooses, else
-// the one its labels select: aliases of one quantity ("1Gi" and
-// "1024Mi") agree, different ones refuse the Task, and so does a row
-// naming a choice memory_labels no longer lists.
-func (b Builder) chosenMemory(in Input) (string, bool, error) {
 	if name := sourceResources(in).Memory; name != "" {
-		memory, ok := b.Config.MemoryLabels[name]
+		memory, ok := b.Config.MemoryChoices[name]
 		if !ok {
-			return "", false, refuse(CodeUnknownMemoryChoice, "the task chooses memory %q, which memory_labels does not list", name)
+			return "", false, refuse(CodeUnknownMemoryChoice, "the task chooses memory %q, which memory_choices does not list", name)
 		}
 		return memory, true, nil
 	}
-	selected := ""
-	for _, label := range sourceLabels(in) {
-		memory, ok := b.Config.MemoryLabels[label]
-		if !ok {
-			continue
-		}
-		if selected != "" {
-			cmp, err := compareQuantities(selected, memory)
-			if err != nil {
-				return "", false, err
-			}
-			if cmp != 0 {
-				return "", false, refuse(CodeMemoryLabelConflict, "labels select both %s and %s of memory", selected, memory)
-			}
-		}
-		selected = memory
-	}
-	return selected, selected != "", nil
+	memory, ok := b.defaultMemory(in)
+	return memory, ok, nil
 }
 
 func resourcesWithMemoryLimit(raw json.RawMessage, memory string) (json.RawMessage, error) {

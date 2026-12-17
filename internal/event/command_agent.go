@@ -109,6 +109,13 @@ func CheckDescription(s string) error {
 	return checkText("description", s, MaxSubtaskDescText, false)
 }
 
+// CheckText refuses a required text named name as checkText does: an
+// MCP tool whose argument becomes a command's text names its own
+// argument in the refusal.
+func CheckText(name, s string, max int) error {
+	return checkText(name, s, max, true)
+}
+
 // checkText refuses a text over max bytes, one that is not UTF-8 or holds
 // a NUL (PostgreSQL text refuses it), and an empty or blank one when it
 // is required.

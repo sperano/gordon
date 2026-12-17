@@ -2,14 +2,13 @@ package graph
 
 import (
 	"cmp"
-	"context"
 	"slices"
 
 	"k8s.io/apimachinery/pkg/api/resource"
 )
 
 // Choices are the trusted dispatch configuration's cores and memory
-// choices (core_labels, memory_labels): what a task's cores and memory
+// choices (core_choices, memory_choices): what a task's cores and memory
 // may name, and what each means; and the names of the defaults among
 // them (default_cores, default_memory), "" for none.
 type Choices struct {
@@ -72,44 +71,4 @@ func (r *Resolver) taskChoices(project string) ([]CoreChoice, []MemoryChoice) {
 		return []CoreChoice{}, []MemoryChoice{}
 	}
 	return r.Choices.coreChoices(), r.Choices.memoryChoices()
-}
-
-// labelChoices are the cores and memory choices task id's labels select,
-// as dispatch reads them (core_labels and memory_labels keys among its
-// labels): none for a label that is no configured choice, and none, with
-// the conflict marked, when two of its labels select different cores or
-// memory limits (dispatch refuses a run whose task has no choice of its
-// own).
-func (r *Resolver) labelChoices(ctx context.Context, id int64) (*LabelChoices, error) {
-	labels, err := r.Store.TaskLabelTitles(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	cores, coresConflict := labelChoice(labels, r.Choices.Cores, func(a, b int) bool { return a == b })
-	memory, memoryConflict := labelChoice(labels, r.Choices.Memory, func(a, b string) bool { return compareMemory(a, b) == 0 })
-	return &LabelChoices{
-		Cores:          cores,
-		CoresConflict:  coresConflict,
-		Memory:         memory,
-		MemoryConflict: memoryConflict,
-	}, nil
-}
-
-// labelChoice is the first of labels (in their order) that choices
-// lists, nil when none does; nil and true when another one it lists
-// means something same does not hold equal.
-func labelChoice[V any](labels []string, choices map[string]V, same func(a, b V) bool) (*string, bool) {
-	var first *string
-	for _, label := range labels {
-		value, ok := choices[label]
-		switch {
-		case !ok:
-			continue
-		case first == nil:
-			first = &label
-		case !same(choices[*first], value):
-			return nil, true
-		}
-	}
-	return first, false
 }

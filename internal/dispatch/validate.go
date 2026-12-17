@@ -36,19 +36,19 @@ func (c Config) Validate() error {
 	if err := c.validateArchLabels(); err != nil {
 		return err
 	}
-	if err := c.validateMemoryLabels(); err != nil {
+	if err := c.validateMemoryChoices(); err != nil {
 		return err
 	}
-	for _, label := range slices.Sorted(maps.Keys(c.CoreLabels)) {
-		trimmed := strings.TrimSpace(label)
+	for _, name := range slices.Sorted(maps.Keys(c.CoreChoices)) {
+		trimmed := strings.TrimSpace(name)
 		if trimmed == "" {
-			return fmt.Errorf("dispatch config: core_labels contains an empty label")
+			return fmt.Errorf("dispatch config: core_choices contains an empty name")
 		}
-		if trimmed != label {
-			return fmt.Errorf("dispatch config: core label %q has leading or trailing whitespace", label)
+		if trimmed != name {
+			return fmt.Errorf("dispatch config: core choice %q has leading or trailing whitespace", name)
 		}
-		if cores := c.CoreLabels[label]; cores <= 0 {
-			return fmt.Errorf("dispatch config: core label %q has %d cores, want a positive number", label, cores)
+		if cores := c.CoreChoices[name]; cores <= 0 {
+			return fmt.Errorf("dispatch config: core choice %q has %d cores, want a positive number", name, cores)
 		}
 	}
 	if err := c.validateDefaultChoices(); err != nil {

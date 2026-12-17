@@ -173,7 +173,7 @@ describe('TaskPage', () => {
 			'do',
 			'claude-opus',
 			'effort high',
-			'cores default',
+			'default cores',
 			'memory default',
 			'sperano/gordon#72',
 			'ball: agent'

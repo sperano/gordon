@@ -27,7 +27,6 @@ var webTables = []string{
 	"subtask_wakes",
 	"task_attachment_chunks",
 	"task_attachments",
-	"task_labels",
 	"task_pull_requests",
 	"task_relations",
 	"tasks",

@@ -8,9 +8,11 @@ import (
 
 // The ask-only tools that write to the task's thread for the owner: a
 // note, as the web app's sendMessage in note mode, and a retract of the
-// queued messages, as its retract. No tool sends the owner's do or plan
-// message: its text would become a run's spec as the owner's words, and
-// an ask that should start a run sends the owner's start (start_task).
+// queued messages, as its retract. The owner's do and plan messages are
+// the relay tools' (send_do, send_plan, ask_relay.go): their text becomes
+// a run's spec, so it is the owner's instruction in the ask's words,
+// recorded as the ask's relay (its agent, the ask's ref) and framed as
+// such wherever a run reads it, never as text the owner typed.
 const (
 	ToolAddNote = "add_note"
 	ToolRetract = "retract"
