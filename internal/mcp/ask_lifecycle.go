@@ -19,9 +19,9 @@ const (
 )
 
 // ownerTaskIDProperty is the task_id of an owner's command tool: the
-// reads' scope.
+// reads' scope, any task.
 var ownerTaskIDProperty = map[string]any{"type": "integer", "minimum": 1,
-	"description": "Gordon id of the asked task or of a task directly related to it; omitted: the asked task."}
+	"description": "Gordon id of any task, in any project; omitted: the asked task."}
 
 // ownerCommandNote ends every lifecycle tool's description: who it is
 // for, and where its refusals show.

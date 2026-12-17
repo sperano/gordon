@@ -57,8 +57,8 @@ func proposalTool(name, title, description string, destructive bool, command eve
 // parentTaskIDProperty is a proposal tool's task_id: the parent whose
 // proposals it decides.
 var parentTaskIDProperty = map[string]any{"type": "integer", "minimum": 1,
-	"description": "Gordon id of the task whose agent proposed the subtasks (their parent): the asked task or a " +
-		"task directly related to it; omitted: the asked task."}
+	"description": "Gordon id of the task whose agent proposed the subtasks (their parent): any task; " +
+		"omitted: the asked task."}
 
 // decideProposals sends command, the owner's go or no-go, on the
 // proposals of the task task_id names: the ones subtask_ids names, each

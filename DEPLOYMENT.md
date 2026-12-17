@@ -3190,9 +3190,9 @@ when only Gordon holds it), the MAC an HMAC-SHA256 of the task id
 under `GORDON_MCP_KEY_FILE`, the cluster triage's identity token (see
 "Cluster triage identity"), which reaches only that identity's tools, a
 workstation agent's identity token (see "Workstation agents"), which
-names the task of every call, or an ask's token (see "Ask token"), which reads the task's row,
+names the task of every call, or an ask's token (see "Ask token"), which reads any task's row,
 transcript, relations, subtasks and attachments (not its post-merge
-steps) and the GitHub App's rate limits, and creates and updates tasks
+steps), finds tasks with `search_tasks`, reads the GitHub App's rate limits, and creates and updates tasks
 (subtasks, relations, flags, moves) but posts no comment and starts no run of its task unless it sends the owner's start or do (`start_task`, `send_do`, see "Ask token"). The worker renders it into a run's Task as
 `{{.mcp_token}}` for every run whose identity names a task (the task
 families; not pull request runs): a template that names it builds only
@@ -3223,7 +3223,8 @@ never an agent), 405 another method than `POST`, 413 a body over 64 KiB,
 503 with eight requests in flight. Each request's reads are bounded to
 30 s.
 
-A token reads its own task and the tasks directly related to it (parent,
+A token other than an ask's (see "Ask token") reads its own task and
+the tasks directly related to it (parent,
 subtask, blocked by, blocking, related, from Gordon's `task_relations`);
 any other task id is refused with the same message whether or not it
 exists. `list_relations` and `list_subtasks` of a related task list only
@@ -3247,7 +3248,7 @@ writes no task of the token's but a new one):
 | `create_subtasks` | `subtasks` (required, 1 to 8 of `{"title","description","mode","agent","effort","blocked_by"}`: `mode` optional, `do` its only value, `blocked_by` positions of earlier subtasks of the call), `wake_when_done`: a `create-subtasks` command; refused at once on a task that is itself an agent's subtask, or past 24 agent subtasks on the task (the worker checks both again as it records them) |
 | `create_subtask` | `title` (required, at most 250 bytes), `description` (Markdown, at most 16 KiB): `create_subtasks` with one `do` subtask |
 | `wait_for_subtasks` | `task_ids` (at most 64 Gordon ids of the task's agent subtasks; none: every one not yet reported): a `wait-for-subtasks` command |
-| `set_relation` | `kind` (`parent`, `subtask`, `blocked_by`, `blocking`, `related`: how the token's task stands to the other), `other_task_id` (a Gordon task id in the token's task's project or already related to it; any other is refused like an out-of-scope read; the task itself is invalid), `remove`; an ask token's only, `task_id` (the task the relation starts from: omitted, the asked task; else a task directly related to it, and `other_task_id` then must be the asked task or directly related to it too; a task token naming another task is refused): a `set-relation` command on that task naming the other by its task key. A parent or a blocker whose stored relations (`task_relations`) already lead back is refused at once (`refused`, closes a cycle), as the worker would (`relation-cycle`) |
+| `set_relation` | `kind` (`parent`, `subtask`, `blocked_by`, `blocking`, `related`: how the token's task stands to the other), `other_task_id` (a Gordon task id in the token's task's project or already related to it; any other is refused like an out-of-scope read; the task itself is invalid), `remove`; an ask token's only, `task_id` (the task the relation starts from: omitted, the asked task; else any task, and `other_task_id` then any other task, whatever its project or relations, a missing one at either end refused as `task <id> not found`; a task token naming another task is refused): a `set-relation` command on that task naming the other by its task key. A parent or a blocker whose stored relations (`task_relations`) already lead back is refused at once (`refused`, closes a cycle), as the worker would (`relation-cycle`) |
 | `set_flag` | `flag` (`local` or `manual_steps`), `value` (required boolean): a `set-flag` command |
 | `github_rate_limits` | no argument: `{"resources":[{"resource","limit","used","remaining","resets_at","read_at","used_per_minute","history":[{"limit","used","remaining","resets_at","read_at"}]}],"note"}`, the GitHub App installation's rate limits the worker stored (see `GORDON_GITHUB_RATE_LIMIT_INTERVAL`), by resource (`core`, `graphql`): the latest reading, the last 24 readings oldest first (`github_rate_limit_readings`, kept 3 h; every worker replica records its own readings, so 24 span two hours at the default interval with one replica and about two hours divided by N with N), and `used_per_minute` (rounded to a tenth) between the oldest and the latest reading of the current window (same `resets_at`), left out without two such readings. `note` says the spend is not attributed per caller (Gordon and every agent's `GH_TOKEN` share the budget, and `/rate_limit` gives only its total) and which worker metrics count Gordon's own calls; without a reading `resources` is empty and `note` also says why. Task, ask and identity tokens read it; the `global-chat` identity without `task_id`. |
 | `move_task` | `project` (required, a configured project's name; another is refused not found), `task_id` (a Gordon id of a subtask the token's task's agent created, its proposal's task; omitted: the token's own task; any other task is refused the same whether or not it exists): a `move` command on that task |
@@ -3431,20 +3432,26 @@ endpoint. Deterministic per task and revoked by rotating the key like
 the others; the session store and the live-run message route refuse it.
 Without `GORDON_MCP_KEY_FILE` the messages carry none.
 
-It reads the task token's scope (the asked task and the tasks directly
-related to it, `task_id` optional, defaulting to the asked task) with
-the read tools: `get_task`, `read_transcript`, `list_relations`,
-`list_subtasks`, `list_attachments`, `get_attachment` and
-`github_rate_limits`.
+It reads every task (`task_id` optional, defaulting to the asked task;
+any other Gordon id of any project, a missing one refused as
+`task <id> not found`) with the read tools: `get_task`,
+`read_transcript`, `list_relations`, `list_subtasks` (neither filtered
+to a scope), `list_attachments`, `get_attachment` and
+`github_rate_limits`, and finds tasks with the global chat's
+`search_tasks` (see "Global chat identity"). The owner asks about any
+task from any other, so neither the reads nor its writes keep the task
+token's one-hop scope.
+A relation it sets is the owner's, like one set on the task page: it
+widens the one-hop scope of both tasks' task tokens, a run of either
+then reading the other (across projects too).
 It creates and updates tasks with the task token's writes on the asked
 task: `create_subtask`, `create_subtasks`, `set_relation`, `set_flag`,
 `move_task` and `create_task`, each an agent command like a task token's (same
-scope, refusals and limits: the per-task write limit, and for `create_task`
+refusals and limits: the per-task write limit, and for `create_task`
 the asked task's limit of filed tasks and every agent's per-tool limit
 instead).
-Its `set_relation` also takes `task_id`, so it relates any two tasks
-of the read scope (the asked task and the tasks directly related to it),
-neither necessarily the asked one; the command is the task's it starts
+Its `set_relation` also takes `task_id`, so it relates any two tasks,
+in any projects, neither necessarily the asked one; the command is the task's it starts
 from, counted toward that task's write limit.
 An ask is no run of its task, so a write call without `request_id`
 (missing, empty or null) gets a fresh one, never one derived from the
@@ -3511,8 +3518,7 @@ one already started, ...) come as the refusal notice below.
 Each is stored as
 `command/task/<task key>/mcp-ask-<tool>-<request id>` with the
 `X-Gordon-Agent-Command` and `X-Gordon-Ask-Command: <agent>` headers,
-on the asked task or one directly related to it (`task_id`, the reads'
-scope), and counts toward the task's 60 agent commands an hour. The
+on the asked task or any other (`task_id`, the reads' scope), and counts toward the task's 60 agent commands an hour. The
 worker decides it as the owner's command from the web app; its
 transcript entry is the agent's (author the agent, ref
 `ask-for-owner`, a do's `ask-for-owner/message/<id>`), never the owner's own, and one that did nothing gets

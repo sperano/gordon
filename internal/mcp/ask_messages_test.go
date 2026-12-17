@@ -72,25 +72,13 @@ func TestMessageToolsRefuseBadArguments(t *testing.T) {
 	}
 }
 
-// TestMessageToolsKeepTheAsksScope: each tool reaches a task directly
-// related to the asked one, and refuses a second hop's, an unrelated or
-// a missing task alike.
-func TestMessageToolsKeepTheAsksScope(t *testing.T) {
+// TestMessageToolsReachAnyTask: each tool reaches any task, related to the asked one or
+// not, and refuses a missing one as not found.
+func TestMessageToolsReachAnyTask(t *testing.T) {
 	for _, c := range messageCases {
 		t.Run(c.tool+c.args, func(t *testing.T) {
 			f, cmds := lifecycleFixture(t)
-			if a := accepted(t, f.call(c.tool, withTaskID(c.args, "8"))); a.TaskID != 8 {
-				t.Errorf("answer %+v, want task 8", a)
-			}
-			for _, id := range []string{"10", "11", "99"} {
-				got := f.callError(c.tool, withTaskID(c.args, id))
-				if want := "task " + id + " is neither your task nor directly related to it"; got != want {
-					t.Errorf("task %s: %q, want %q", id, got, want)
-				}
-			}
-			if len(cmds.accepted) != 1 || cmds.accepted[0].Task != 2074 || cmds.accepted[0].Name != c.command.Name {
-				t.Errorf("commands %+v, want one %s on the parent (Vikunja 2074)", cmds.accepted, c.command.Name)
-			}
+			checkReachesAnyTask(t, f, cmds, c.tool, func(id string) string { return withTaskID(c.args, id) }, c.command.Name)
 		})
 	}
 }
