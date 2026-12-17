@@ -122,9 +122,11 @@ func labelledTasks(ctx context.Context, tx pgx.Tx, labels []string) ([]labelledT
 }
 
 // moveToOps gives task t mode ops and m's target, and takes m's label
-// off it, unless its row changed since labelledTasks read it: an owner's
-// set-mode committed meanwhile (the UPDATE re-reads the row it waited
-// for) wins. moved reports the move.
+// off it, unless the row's mode or ops target changed since labelledTasks
+// read it: an owner's set-mode committed meanwhile that changes either
+// (the UPDATE re-reads the row it waited for) wins. A set-mode leaving
+// both as they were (do on a do task) changes nothing the move sees, so
+// the move still applies. moved reports the move.
 func moveToOps(ctx context.Context, tx pgx.Tx, t labelledTask, m LegacyOpsLabel) (moved bool, err error) {
 	tag, err := tx.Exec(ctx, `UPDATE tasks SET mode = 'ops', ops_target = $2, updated_at = now()
 		WHERE id = $1 AND mode = $3 AND ops_target IS NULL`, t.id, m.Target, string(t.mode))

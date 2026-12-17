@@ -250,10 +250,41 @@ func TestMoveLabelledOpsTasksWithoutOwner(t *testing.T) {
 
 // TestMoveLabelledOpsTasksYieldsToSetMode: an owner's set-mode that
 // commits after the move read a labelled task, while the move waits for
-// the row, wins: the move skips the task and leaves its label.
+// the row, wins when it changes the mode or the ops target: the move
+// skips the task and leaves its label.
 func TestMoveLabelledOpsTasksYieldsToSetMode(t *testing.T) {
-	s, dbURL := storetest.Open(t)
-	key := labelled(t, dbURL, "ops", "hollingsworth", "do", "eric", "ops")
+	cases := map[string]struct {
+		update string
+		mode   store.TaskMode
+		target string
+	}{
+		"mode and target": {`UPDATE tasks SET mode = 'ops', ops_target = 'aws' WHERE task_key = $1`, store.ModeOps, "aws"},
+		"mode only":       {`UPDATE tasks SET mode = 'discuss' WHERE task_key = $1`, store.ModeDiscuss, ""},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			s, dbURL := storetest.Open(t)
+			key := labelled(t, dbURL, "ops", "hollingsworth", "do", "eric", "ops")
+			moved, err := moveWhileUpdating(t, s, dbURL, c.update, key)
+			if err != nil || moved != 0 {
+				t.Fatalf("move = %d, %v; want none", moved, err)
+			}
+			if mode, target := modeOf(t, s, key); mode != c.mode || target != c.target {
+				t.Errorf("mode %q target %q, want the set-mode's %q %q", mode, target, c.mode, c.target)
+			}
+			if n := count(t, dbURL, `SELECT count(*) FROM task_labels l JOIN tasks t ON t.id = l.task_id
+				WHERE t.task_key = $1`, key); n != 1 {
+				t.Errorf("%d labels, want the label kept", n)
+			}
+		})
+	}
+}
+
+// moveWhileUpdating runs MoveLabelledOpsTasks while another transaction
+// holds task key's row, applies update (taking key as $1) once the move
+// waits for that row, commits it and returns the move's result.
+func moveWhileUpdating(t *testing.T, s *store.Store, dbURL, update string, key int64) (int, error) {
+	t.Helper()
 	conn, err := pgx.Connect(ctx, dbURL)
 	if err != nil {
 		t.Fatal(err)
@@ -277,22 +308,14 @@ func TestMoveLabelledOpsTasksYieldsToSetMode(t *testing.T) {
 		done <- result{moved, err}
 	}()
 	waitForLockWait(t, dbURL)
-	if _, err := tx.Exec(ctx, `UPDATE tasks SET mode = 'ops', ops_target = 'aws' WHERE task_key = $1`, key); err != nil {
+	if _, err := tx.Exec(ctx, update, key); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if r := <-done; r.err != nil || r.moved != 0 {
-		t.Fatalf("move = %d, %v; want none", r.moved, r.err)
-	}
-	if mode, target := modeOf(t, s, key); mode != store.ModeOps || target != "aws" {
-		t.Errorf("mode %q target %q, want the set-mode's ops aws", mode, target)
-	}
-	if n := count(t, dbURL, `SELECT count(*) FROM task_labels l JOIN tasks t ON t.id = l.task_id
-		WHERE t.task_key = $1`, key); n != 1 {
-		t.Errorf("%d labels, want the label kept", n)
-	}
+	r := <-done
+	return r.moved, r.err
 }
 
 // TestSeededRowTakesItsOpsTarget: a row a status change or a run seeds
