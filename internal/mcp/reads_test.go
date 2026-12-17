@@ -54,7 +54,7 @@ func transcriptEntries(n int) []store.TranscriptRecord {
 	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 	out := make([]store.TranscriptRecord, n)
 	for i := range out {
-		out[i] = store.TranscriptRecord{ID: int64(i + 1), At: at, Source: store.SourceVikunja,
+		out[i] = store.TranscriptRecord{ID: int64(i + 1), At: at, Source: store.SourceImported,
 			Kind: store.KindOwnerMessage, Author: "eric", Body: "<p>go</p>"}
 	}
 	return out

@@ -132,7 +132,7 @@ func (b Builder) data(in Input, proj profile.Project) (Data, error) {
 	case id.Family == run.AlertTriage:
 		return d, alertData(d, in)
 	case in.Event.OnTask != nil:
-		taskData(d, in, b.Routing.Policy.VikunjaOwner)
+		taskData(d, in, b.Routing.Policy.Owner)
 		if slices.Contains(run.WakeFamilies, id.Family) {
 			return d, wakeData(d, in)
 		}

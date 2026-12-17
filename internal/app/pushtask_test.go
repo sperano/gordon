@@ -18,7 +18,7 @@ import (
 func TestVikunjaExecutorTakesThePushTasks(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults()}
 	cfg.Routing.PushTasks = []profile.PushTask{{Name: "agentshared"}}
-	cfg.Routing.Projects = []profile.Project{{Name: "gordon", VikunjaID: 12, AutoAssignVariant: "claude-opus"}}
+	cfg.Routing.Projects = []profile.Project{{Name: "gordon", ID: 12, AutoAssignVariant: "claude-opus"}}
 	out := map[action.Kind]worker.Executor{}
 	lifecycleExecutors(out, cfg, nil, nil, nil, nil)
 	vk, ok := out[action.CreatePushTask].(worker.ByProvider).Executors[upstream.ProviderTask].(*lifecycle.Executor)
@@ -28,7 +28,7 @@ func TestVikunjaExecutorTakesThePushTasks(t *testing.T) {
 	if len(vk.PushTasks) != 1 || vk.PushTasks[0].Name != "agentshared" || vk.PushRows == nil || vk.Gordon == nil {
 		t.Fatalf("executor push tasks %+v, rows %v, Gordon %v", vk.PushTasks, vk.PushRows, vk.Gordon)
 	}
-	want := []lifecycle.ProjectRef{{Name: "gordon", VikunjaID: 12, AutoAssignVariant: "claude-opus"}}
+	want := []lifecycle.ProjectRef{{Name: "gordon", ID: 12, AutoAssignVariant: "claude-opus"}}
 	if !reflect.DeepEqual(vk.Projects, want) {
 		t.Fatalf("executor projects %+v, want %+v", vk.Projects, want)
 	}

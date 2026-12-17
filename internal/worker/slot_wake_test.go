@@ -43,8 +43,8 @@ func (s *slotStore) Enqueue(_ context.Context, ds []store.Delivery) (int, error)
 // slotConfig has a parallel project and a sequential one.
 func slotConfig() profile.Config {
 	return profile.Config{Projects: []profile.Project{
-		{Name: "par", VikunjaID: 3, ParallelSubtasks: true},
-		{Name: "seq", VikunjaID: 4},
+		{Name: "par", ID: 3, ParallelSubtasks: true},
+		{Name: "seq", ID: 4},
 	}}
 }
 

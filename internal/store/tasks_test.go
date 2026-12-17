@@ -58,14 +58,14 @@ func relations(t *testing.T, dbURL string) []store.TaskRelation {
 
 // agentEffortNull reports whether a task row's agent and effort columns
 // are NULL in the database (TaskByKey reads NULL as "").
-func agentEffortNull(t *testing.T, dbURL string, vikunjaID int64) (agent, effort bool) {
+func agentEffortNull(t *testing.T, dbURL string, taskID int64) (agent, effort bool) {
 	t.Helper()
 	conn, err := pgx.Connect(ctx, dbURL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	if err := conn.QueryRow(ctx, `SELECT agent IS NULL, effort IS NULL FROM tasks WHERE task_key = $1`, vikunjaID).
+	if err := conn.QueryRow(ctx, `SELECT agent IS NULL, effort IS NULL FROM tasks WHERE task_key = $1`, taskID).
 		Scan(&agent, &effort); err != nil {
 		t.Fatal(err)
 	}

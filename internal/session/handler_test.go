@@ -55,41 +55,41 @@ func (f *fakeStore) PutSession(_ context.Context, p store.SessionPut) (store.Ses
 	if p.TaskUID == "" && p.RunName == runOf5 && strconv.FormatInt(p.InboxID, 10) == inboxOf5 {
 		p.TaskUID = runUID
 	}
-	if r, ok := f.runs[p.TaskUID]; !ok || r.task != p.VikunjaID {
+	if r, ok := f.runs[p.TaskUID]; !ok || r.task != p.TaskID {
 		return store.Session{}, store.ErrNotTaskRun
 	}
 	sum := sha256.Sum256(p.Body)
-	s := store.Session{TaskUID: p.TaskUID, VikunjaID: p.VikunjaID, RunName: runOf5, SessionID: p.SessionID,
+	s := store.Session{TaskUID: p.TaskUID, TaskID: p.TaskID, RunName: runOf5, SessionID: p.SessionID,
 		Body: p.Body, Bytes: int64(len(p.Body)), SHA256: sum[:]}
-	if f.sessions[p.VikunjaID] == nil {
-		f.sessions[p.VikunjaID] = map[string]store.Session{}
+	if f.sessions[p.TaskID] == nil {
+		f.sessions[p.TaskID] = map[string]store.Session{}
 	}
-	f.sessions[p.VikunjaID][p.TaskUID] = s
-	f.latest[p.VikunjaID] = p.TaskUID
+	f.sessions[p.TaskID][p.TaskUID] = s
+	f.latest[p.TaskID] = p.TaskUID
 	s.Body = nil
 	return s, nil
 }
 
-func (f *fakeStore) SessionOf(_ context.Context, vikunjaID int64, uid string) (store.Session, error) {
+func (f *fakeStore) SessionOf(_ context.Context, taskID int64, uid string) (store.Session, error) {
 	if f.err != nil {
 		return store.Session{}, f.err
 	}
-	s, ok := f.sessions[vikunjaID][uid]
+	s, ok := f.sessions[taskID][uid]
 	if !ok {
 		return store.Session{}, store.ErrNoSession
 	}
 	return s, nil
 }
 
-func (f *fakeStore) LatestSession(ctx context.Context, vikunjaID int64) (store.Session, error) {
+func (f *fakeStore) LatestSession(ctx context.Context, taskID int64) (store.Session, error) {
 	if f.err != nil {
 		return store.Session{}, f.err
 	}
-	uid, ok := f.latest[vikunjaID]
+	uid, ok := f.latest[taskID]
 	if !ok {
 		return store.Session{}, store.ErrNoSession
 	}
-	return f.SessionOf(ctx, vikunjaID, uid)
+	return f.SessionOf(ctx, taskID, uid)
 }
 
 // fixture is a handler over a fresh fake store, recording what it
@@ -405,9 +405,9 @@ type deadlineStore struct {
 	deadline time.Time
 }
 
-func (d *deadlineStore) LatestSession(ctx context.Context, vikunjaID int64) (store.Session, error) {
+func (d *deadlineStore) LatestSession(ctx context.Context, taskID int64) (store.Session, error) {
 	d.deadline, _ = ctx.Deadline()
-	return d.fakeStore.LatestSession(ctx, vikunjaID)
+	return d.fakeStore.LatestSession(ctx, taskID)
 }
 
 // deadlineRecorder records the connection deadlines a handler sets

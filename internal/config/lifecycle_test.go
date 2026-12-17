@@ -35,8 +35,8 @@ func TestLifecycleRefusals(t *testing.T) {
 		"bad start notice": {map[string]string{"GORDON_START_NOTICE": "loud"},
 			`GORDON_START_NOTICE="loud": want "terse" or "verbose"`},
 		"bad web url": {map[string]string{"GORDON_WEB_URL": "gordon"}, `GORDON_WEB_URL="gordon"`},
-		"no service user": {routingWith(`"vikunja_service_user":""`),
-			"GORDON_ROUTING_CONFIG_FILE policy vikunja_service_user is empty"},
+		"no service user": {routingWith(`"service_user":""`),
+			"GORDON_ROUTING_CONFIG_FILE policy service_user is empty"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -49,7 +49,7 @@ func TestLifecycleRefusals(t *testing.T) {
 	}
 	// A routing file overriding one policy field keeps the others.
 	env := workerEnv(t)
-	setFiles(t, env, routingWith(`"vikunja_service_user":"x"`))
+	setFiles(t, env, routingWith(`"service_user":"x"`))
 	if _, err := LoadWorker(envOf(env)); err != nil {
 		t.Fatalf("worker with a complete policy: %v", err)
 	}

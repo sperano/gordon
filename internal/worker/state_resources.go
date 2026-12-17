@@ -9,7 +9,7 @@ import (
 // TaskResourceReader reads a task row's cores and memory choices
 // (store.Store.TaskResources).
 type TaskResourceReader interface {
-	TaskResources(ctx context.Context, vikunjaID int64) (route.Resources, error)
+	TaskResources(ctx context.Context, taskID int64) (route.Resources, error)
 }
 
 // readTaskResources reads the fresh task's row's cores and memory

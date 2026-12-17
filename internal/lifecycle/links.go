@@ -31,20 +31,20 @@ type TaskIDs interface {
 	TaskByKey(ctx context.Context, key int64) (int64, store.TaskRow, error)
 }
 
-// MayLink is whether a notice of the task keyed vikunjaID can carry a
+// MayLink is whether a notice of the task keyed taskID can carry a
 // link at all, known without a read: a base and a task.
-func (l Links) MayLink(vikunjaID int64) bool {
-	return l.Web != "" && vikunjaID != 0
+func (l Links) MayLink(taskID int64) bool {
+	return l.Web != "" && taskID != 0
 }
 
-// TaskPage is the page of the task keyed vikunjaID (its task key: the
+// TaskPage is the page of the task keyed taskID (its task key: the
 // former Vikunja id, or a Gordon-only task's Gordon id): "" without a base, a
 // task (0) or its row; a failed read is returned, to be retried.
-func (l Links) TaskPage(ctx context.Context, vikunjaID int64) (string, error) {
-	if !l.MayLink(vikunjaID) {
+func (l Links) TaskPage(ctx context.Context, taskID int64) (string, error) {
+	if !l.MayLink(taskID) {
 		return "", nil
 	}
-	id, _, err := l.Tasks.TaskByKey(ctx, vikunjaID)
+	id, _, err := l.Tasks.TaskByKey(ctx, taskID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return "", nil

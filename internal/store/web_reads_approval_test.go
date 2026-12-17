@@ -35,7 +35,7 @@ func TestWebTasksApprovalAnyStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := vikunjaIDs(views), []int64{105, 102, 101, 106}; !reflect.DeepEqual(got, want) {
+	if got, want := taskIDs(views), []int64{105, 102, 101, 106}; !reflect.DeepEqual(got, want) {
 		t.Errorf("Tasks = %v, want %v (not approved 103 or done 104)", got, want)
 	}
 	want := map[store.TaskLane]int{store.ApprovalLane: 3, {Status: store.StatusWaitingOnYou}: 1}
@@ -53,7 +53,7 @@ func TestWebTasksWithoutApprovalAnyStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := vikunjaIDs(views), []int64{101, 106}; !reflect.DeepEqual(got, want) {
+	if got, want := taskIDs(views), []int64{101, 106}; !reflect.DeepEqual(got, want) {
 		t.Errorf("Tasks = %v, want %v", got, want)
 	}
 }

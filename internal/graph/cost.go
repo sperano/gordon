@@ -9,8 +9,8 @@ import (
 
 // cost reads what a task's runs cost, from its most recent
 // MaxTaskRunStreams streams.
-func (r *Resolver) cost(ctx context.Context, vikunjaID int64) (*TaskCost, error) {
-	v, err := r.Store.TaskUsage(ctx, vikunjaID, MaxTaskRunStreams)
+func (r *Resolver) cost(ctx context.Context, taskID int64) (*TaskCost, error) {
+	v, err := r.Store.TaskUsage(ctx, taskID, MaxTaskRunStreams)
 	if err != nil {
 		return nil, err
 	}

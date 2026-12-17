@@ -82,7 +82,7 @@ func (e *Executor) postNotice(ctx context.Context, a action.Action) error {
 			return err
 		}
 		return e.Thread.RecordKeyedEntry(ctx, store.TranscriptEntry{TaskID: id, Key: a.Key, Source: store.SourceGordon,
-			Kind: store.KindNotice, Author: e.Policy.VikunjaServiceUser, Detail: a.Value, Body: text})
+			Kind: store.KindNotice, Author: e.Policy.ServiceUser, Detail: a.Value, Body: text})
 	})
 }
 

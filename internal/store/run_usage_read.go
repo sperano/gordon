@@ -63,16 +63,16 @@ type TaskUsageView struct {
 }
 
 // TaskUsage reads a task's run usage from one snapshot.
-func (s *Store) TaskUsage(ctx context.Context, vikunjaID int64, limit int) (TaskUsageView, error) {
+func (s *Store) TaskUsage(ctx context.Context, taskID int64, limit int) (TaskUsageView, error) {
 	var v TaskUsageView
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly},
 		func(tx pgx.Tx) error {
 			var err error
-			if v.Streams, err = taskRunStreams(ctx, tx, vikunjaID, limit); err != nil {
+			if v.Streams, err = taskRunStreams(ctx, tx, taskID, limit); err != nil {
 				return err
 			}
 			if err = tx.QueryRow(ctx, `SELECT count(*) FROM run_streams WHERE vikunja_id = $1 AND vikunja_id <> $2`,
-				vikunjaID, buildVikunjaID).Scan(&v.Total); err != nil {
+				taskID, buildVikunjaID).Scan(&v.Total); err != nil {
 				return err
 			}
 			v.Usage, err = attemptUsage(ctx, tx, v.Streams)

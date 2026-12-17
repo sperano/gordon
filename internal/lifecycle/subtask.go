@@ -52,7 +52,7 @@ func (e *Executor) subtaskApplied(ctx context.Context, a action.Action) (bool, e
 	if err != nil || !ok {
 		return false, err
 	}
-	return e.Gordon.HasKeyedRelation(ctx, p.parent, store.VikunjaSubtask, id)
+	return e.Gordon.HasKeyedRelation(ctx, p.parent, store.RelationActionSubtask, id)
 }
 
 // createSubtask creates the subtask in Gordon, in its parent's project,
@@ -75,6 +75,6 @@ func (e *Executor) createSubtask(ctx context.Context, a action.Action) error {
 	if err != nil {
 		return err
 	}
-	_, err = e.Gordon.SetKeyedRelation(ctx, p.parent, store.VikunjaSubtask, id, false)
+	_, err = e.Gordon.SetKeyedRelation(ctx, p.parent, store.RelationActionSubtask, id, false)
 	return err
 }

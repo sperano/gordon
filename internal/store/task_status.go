@@ -43,11 +43,11 @@ func changeStatus(ctx context.Context, tx pgx.Tx, dec route.Decision) (bool, err
 
 // markDeleted marks the task's row deleted (a delete command's
 // status change); a row deleted already keeps its first time.
-func markDeleted(ctx context.Context, tx pgx.Tx, vikunjaID int64) error {
+func markDeleted(ctx context.Context, tx pgx.Tx, taskID int64) error {
 	_, err := tx.Exec(ctx, `UPDATE tasks SET deleted_at = now(), updated_at = now()
-		WHERE task_key = $1 AND deleted_at IS NULL`, vikunjaID)
+		WHERE task_key = $1 AND deleted_at IS NULL`, taskID)
 	if err != nil {
-		return fmt.Errorf("mark task %d deleted: %w", vikunjaID, err)
+		return fmt.Errorf("mark task %d deleted: %w", taskID, err)
 	}
 	return nil
 }
