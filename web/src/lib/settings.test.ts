@@ -52,6 +52,18 @@ describe('settings data', () => {
 		expect(bodies[0].query).toContain('projectList { name archived }');
 	});
 
+	it('keeps the page\'s own archived project in the switch it reads', async () => {
+		const { fetchFn } = answering({
+			projectSettings: page({ project: 'old', projects: ['gordon', 'old', 'older'] }),
+			projectList: [
+				{ name: 'gordon', archived: false },
+				{ name: 'old', archived: true },
+				{ name: 'older', archived: true }
+			]
+		});
+		expect((await loadSettings(fetchFn, null))?.projects).toEqual(['gordon', 'old']);
+	});
+
 	it('keeps the page\'s own project in the switch when it is archived', () => {
 		const marks = [
 			{ name: 'old', archived: true },
