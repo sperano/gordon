@@ -9,13 +9,8 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/tasklabel"
 	"github.com/sperano/gordon/internal/worker"
-)
-
-// Legacy Task labels a cancellation selects on (drag_cancel.py).
-const (
-	TaskLabel = "vikunja.spe.quebec/task"
-	RoleLabel = "vikunja.spe.quebec/role"
 )
 
 // CancelStore is the part of the store a cancellation uses.
@@ -62,9 +57,20 @@ func (c *Canceller) task(a action.Action) (string, error) {
 	return id, nil
 }
 
+// liveSelectors select a task's Tasks without a role, once per label
+// prefix (tasklabel.Prefixes); a role under either prefix excludes.
+func liveSelectors(task string) []string {
+	var out []string
+	for _, p := range tasklabel.Prefixes {
+		out = append(out, fmt.Sprintf("%s%s=%s,!%s,!%s", p, tasklabel.Task, task,
+			tasklabel.Name(tasklabel.Role), tasklabel.LegacyName(tasklabel.Role)))
+	}
+	return out
+}
+
 // live lists the task's agent Tasks that have not finished, by name.
 func (c *Canceller) live(ctx context.Context, task string) ([]kelos.Metadata, error) {
-	tasks, err := c.Kelos.List(ctx, fmt.Sprintf("%s=%s,!%s", TaskLabel, task, RoleLabel))
+	tasks, err := listEach(ctx, c.Kelos, liveSelectors(task))
 	if err != nil {
 		return nil, err
 	}

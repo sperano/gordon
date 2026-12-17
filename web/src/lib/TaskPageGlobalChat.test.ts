@@ -127,7 +127,9 @@ describe('TaskPage of the global chat', () => {
 	it('branches a message into a new task of the first project, with no parent', async () => {
 		const { created } = setup();
 		await settle();
-		await fireEvent.click(screen.getByRole('button', { name: 'Branch into a new task' }));
+		const branch = screen.getByRole('button', { name: 'Branch into a new task' });
+		expect(branch.classList.contains('reveal')).toBe(false);
+		await fireEvent.click(branch);
 		await settle();
 		const dialog = within(screen.getByRole('dialog', { name: 'Branch into a new task' }));
 		expect(dialog.getByLabelText<HTMLTextAreaElement>('Description').value).toBe(

@@ -25,6 +25,7 @@ import (
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
+	"github.com/sperano/gordon/internal/tasklabel"
 	"github.com/sperano/gordon/internal/upstream"
 )
 
@@ -218,10 +219,10 @@ func (f *fixtureReadiness) ReviewThreads(_ context.Context, repo string, n int) 
 	return nil, nil
 }
 
-// Tasks serves every fixture Task for the Workspace selector, none for
-// the task's: the union is the fixture's list.
+// Tasks serves every fixture Task for the new-key Workspace selector,
+// none for the others: the union is the fixture's list.
 func (f *fixtureReadiness) Tasks(_ context.Context, selector string) ([]route.KelosTask, error) {
-	if !strings.HasPrefix(selector, route.WorkspaceLabel+" in ") {
+	if !strings.HasPrefix(selector, tasklabel.Name(tasklabel.Workspace)+" in ") {
 		return nil, nil
 	}
 	var out []route.KelosTask

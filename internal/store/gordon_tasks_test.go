@@ -63,7 +63,7 @@ func TestWorkerRoleCreatesAGordonOnlyTaskAndQueuesItsFirstMessage(t *testing.T) 
 	if err := ws.CloseGordonTask(ctx, id); err != nil {
 		t.Fatalf("worker CloseGordonTask = %v", err)
 	}
-	d, err := store.NewTaskCommand(event.Command{Key: "gordon-new-task", Task: id, Name: event.CommandAsk, Text: "why?"})
+	d, err := store.NewTaskCommand(event.Command{Key: "gordon-new-task", Task: id, Name: event.CommandAsk, Text: "why?"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

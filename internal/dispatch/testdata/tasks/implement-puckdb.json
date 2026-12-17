@@ -3,17 +3,17 @@
   "kind": "Task",
   "metadata": {
     "annotations": {
-      "vikunja.spe.quebec/repository": "sperano/puckdb",
-      "vikunja.spe.quebec/source": "vikunja",
-      "vikunja.spe.quebec/source-instance": "vikunja.spe.quebec"
+      "task.spe.quebec/repository": "sperano/puckdb",
+      "task.spe.quebec/source": "vikunja",
+      "task.spe.quebec/source-instance": "vikunja.spe.quebec"
     },
     "labels": {
       "kelos.dev/taskspawner": "vikunja-puckdb-claude-opus",
       "kelos.spe.quebec/mode": "implement",
       "kelos.spe.quebec/profile": "puckdb",
-      "vikunja.spe.quebec/project": "puckdb",
-      "vikunja.spe.quebec/task": "2051",
-      "vikunja.spe.quebec/variant": "claude-opus"
+      "task.spe.quebec/project": "puckdb",
+      "task.spe.quebec/task": "2051",
+      "task.spe.quebec/variant": "claude-opus"
     },
     "name": "grdn-2051-puckdb-impl-opus",
     "namespace": "kelos-agents"

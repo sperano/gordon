@@ -167,11 +167,11 @@ func TestReadinessNotReadyVerdicts(t *testing.T) {
 		{"last check settling", func(rd *route.Readiness) { rd.CheckRuns[2].CompletedAt = soon }, replay.Ledger{},
 			route.ReasonChecksSettling},
 		{"task's Kelos Task running", func(rd *route.Readiness) {
-			rd.Tasks = []route.KelosTask{{Name: "vikunja-fu-vigie-5-c9", Phase: "Running", Labels: map[string]string{route.TaskLabel: "5"}}}
+			rd.Tasks = []route.KelosTask{{Name: "vikunja-fu-vigie-5-c9", Phase: "Running", Labels: map[string]string{taskLabel: "5"}}}
 		}, replay.Ledger{}, route.ReasonTasksActive},
 		{"PR's review Task pending", func(rd *route.Readiness) {
 			rd.Tasks = []route.KelosTask{{Name: "review-vigie-pr-challenger-4-01234567", Labels: map[string]string{
-				route.RoleLabel: "pr-review", route.PRLabel: "4"}, Annotations: map[string]string{route.RepositoryAnnotation: repo}}}
+				roleLabel: "pr-review", prKey: "4"}, Annotations: map[string]string{repositoryKey: repo}}}
 		}, replay.Ledger{}, route.ReasonTasksActive},
 		{"Gordon's queued conflict run", func(*route.Readiness) {}, replay.Ledger{Runs: []route.RunRecord{{
 			Name: "pr-conflict-x", Active: true, Family: run.PRConflict, Workspace: "vigie", PR: 4}}}, route.ReasonTasksActive},
@@ -181,9 +181,12 @@ func TestReadinessNotReadyVerdicts(t *testing.T) {
 	for _, c := range cases {
 		rd := readyState()
 		c.change(&rd)
-		fd := decideReady(t, rd, c.led)
-		if fd.Outcome != route.Ignore || fd.Reason != c.reason || len(fd.Actions) != 0 {
-			t.Errorf("%s: %s/%q %v, want ignore/%q and no write", c.name, fd.Outcome, fd.Reason, keys(fd.Actions), c.reason)
+		for _, k := range bothKeys(rd) {
+			prefix, rd := k.prefix, k.rd
+			fd := decideReady(t, rd, c.led)
+			if fd.Outcome != route.Ignore || fd.Reason != c.reason || len(fd.Actions) != 0 {
+				t.Errorf("%s, %s: %s/%q %v, want ignore/%q and no write", c.name, prefix, fd.Outcome, fd.Reason, keys(fd.Actions), c.reason)
+			}
 		}
 	}
 }
@@ -195,11 +198,11 @@ func TestReadinessIgnoresWhatDoesNotHoldIt(t *testing.T) {
 		led    replay.Ledger
 	}{
 		{"finished Task of the task", func(rd *route.Readiness) {
-			rd.Tasks = []route.KelosTask{{Name: "vikunja-vigie-claude-opus-5", Phase: "Succeeded", Labels: map[string]string{route.TaskLabel: "5"}}}
+			rd.Tasks = []route.KelosTask{{Name: "vikunja-vigie-claude-opus-5", Phase: "Succeeded", Labels: map[string]string{taskLabel: "5"}}}
 		}, replay.Ledger{}},
 		{"another PR's follow-up", func(rd *route.Readiness) {
-			rd.Tasks = []route.KelosTask{{Name: "pr-followup-vigie-44-c1", Labels: map[string]string{route.RoleLabel: "pr-followup",
-				route.PRLabel: "44"}, Annotations: map[string]string{route.RepositoryAnnotation: repo}}}
+			rd.Tasks = []route.KelosTask{{Name: "pr-followup-vigie-44-c1", Labels: map[string]string{roleLabel: "pr-followup",
+				prKey: "44"}, Annotations: map[string]string{repositoryKey: repo}}}
 		}, replay.Ledger{}},
 		{"stray Cubic check on a repository Cubic does not review", func(rd *route.Readiness) {
 			rd.CheckRuns = append(rd.CheckRuns, check(9, route.CubicCheck, "queued", "", time.Time{}))
@@ -210,15 +213,18 @@ func TestReadinessIgnoresWhatDoesNotHoldIt(t *testing.T) {
 		{"Gordon's finished task run", func(*route.Readiness) {}, replay.Ledger{Runs: []route.RunRecord{{
 			Name: "vikunja-vigie-claude-opus-5", Family: run.TaskImplement, TaskID: 5, Exists: true}}}},
 		{"legacy waiter of another head", func(rd *route.Readiness) {
-			rd.Tasks = []route.KelosTask{{Name: "pr-ready-x", Phase: "Running", Labels: map[string]string{route.RoleLabel: "pr-readiness"},
-				Annotations: map[string]string{route.RepositoryAnnotation: repo, route.SHAAnnotation: "fedcba9876543210fedcba9876543210fedcba98"}}}
+			rd.Tasks = []route.KelosTask{{Name: "pr-ready-x", Phase: "Running", Labels: map[string]string{roleLabel: "pr-readiness"},
+				Annotations: map[string]string{repositoryKey: repo, shaKey: "fedcba9876543210fedcba9876543210fedcba98"}}}
 		}, replay.Ledger{}},
 	}
 	for _, c := range cases {
 		rd := readyState()
 		c.change(&rd)
-		if fd := decideReady(t, rd, c.led); fd.Reason != route.ReasonReady {
-			t.Errorf("%s: %s/%q, want ready", c.name, fd.Outcome, fd.Reason)
+		for _, k := range bothKeys(rd) {
+			prefix, rd := k.prefix, k.rd
+			if fd := decideReady(t, rd, c.led); fd.Reason != route.ReasonReady {
+				t.Errorf("%s, %s: %s/%q, want ready", c.name, prefix, fd.Outcome, fd.Reason)
+			}
 		}
 	}
 }
@@ -341,8 +347,8 @@ func TestReadinessAnnouncedHead(t *testing.T) {
 		}, []string{"remove-label:" + readyTask + ":ready to merge"}, route.Act},
 		{"a follow-up started since", func(rd *route.Readiness) {
 			rd.Task.Labels = append(rd.Task.Labels, "ready to merge")
-			rd.Tasks = []route.KelosTask{{Name: "pr-followup-vigie-4-c1", Labels: map[string]string{route.RoleLabel: "pr-followup",
-				route.PRLabel: "4"}, Annotations: map[string]string{route.RepositoryAnnotation: repo}}}
+			rd.Tasks = []route.KelosTask{{Name: "pr-followup-vigie-4-c1", Labels: map[string]string{roleLabel: "pr-followup",
+				prKey: "4"}, Annotations: map[string]string{repositoryKey: repo}}}
 		}, []string{"remove-label:" + readyTask + ":ready to merge"}, route.Act},
 	}
 	for _, c := range cases {
@@ -389,25 +395,28 @@ func TestReadinessCandidates(t *testing.T) {
 		{"not a task branch", func(rd *route.Readiness) { rd.PullRequest.HeadRef = "image-build/x" }, route.Ignore, route.ReasonNotATaskBranch},
 		{"task not read", func(rd *route.Readiness) { rd.Task.ID, rd.Task.GordonID = 0, 0 }, route.Retry, route.ReasonStateUnavailable},
 		{"legacy pr-open Task announcing", func(rd *route.Readiness) {
-			rd.Tasks = []route.KelosTask{{Name: "pr-open-x", Labels: map[string]string{route.RoleLabel: "pr-open"},
-				Annotations: map[string]string{route.RepositoryAnnotation: repo, route.PRAnnotation: "4"}}}
+			rd.Tasks = []route.KelosTask{{Name: "pr-open-x", Labels: map[string]string{roleLabel: "pr-open"},
+				Annotations: map[string]string{repositoryKey: repo, prKey: "4"}}}
 		}, route.Ignore, route.ReasonAnnouncementActive},
 		{"legacy waiter of the head", func(rd *route.Readiness) {
-			rd.Tasks = []route.KelosTask{{Name: "pr-ready-x", Phase: "Running", Labels: map[string]string{route.RoleLabel: "pr-readiness"},
-				Annotations: map[string]string{route.RepositoryAnnotation: repo, route.SHAAnnotation: readyHead}}}
+			rd.Tasks = []route.KelosTask{{Name: "pr-ready-x", Phase: "Running", Labels: map[string]string{roleLabel: "pr-readiness"},
+				Annotations: map[string]string{repositoryKey: repo, shaKey: readyHead}}}
 		}, route.Ignore, route.ReasonAnnouncementActive},
 	}
 	for _, c := range cases {
 		rd := readyState()
 		c.change(&rd)
-		fd := decideReady(t, rd, replay.Ledger{})
-		if fd.Outcome != c.outcome || fd.Reason != c.reason || len(fd.Actions) != 0 {
-			t.Errorf("%s: %s/%q %v, want %s/%q", c.name, fd.Outcome, fd.Reason, keys(fd.Actions), c.outcome, c.reason)
+		for _, k := range bothKeys(rd) {
+			prefix, rd := k.prefix, k.rd
+			fd := decideReady(t, rd, replay.Ledger{})
+			if fd.Outcome != c.outcome || fd.Reason != c.reason || len(fd.Actions) != 0 {
+				t.Errorf("%s, %s: %s/%q %v, want %s/%q", c.name, prefix, fd.Outcome, fd.Reason, keys(fd.Actions), c.outcome, c.reason)
+			}
 		}
 	}
 	finishedWaiter := readyState()
-	finishedWaiter.Tasks = []route.KelosTask{{Name: "pr-ready-x", Phase: "Succeeded", Labels: map[string]string{route.RoleLabel: "pr-readiness"},
-		Annotations: map[string]string{route.RepositoryAnnotation: repo, route.SHAAnnotation: readyHead}}}
+	finishedWaiter.Tasks = []route.KelosTask{{Name: "pr-ready-x", Phase: "Succeeded", Labels: map[string]string{roleLabel: "pr-readiness"},
+		Annotations: map[string]string{repositoryKey: repo, shaKey: readyHead}}}
 	if fd := decideReady(t, finishedWaiter, replay.Ledger{}); fd.Reason != route.ReasonReady {
 		t.Errorf("a finished waiter held the head: %q", fd.Reason)
 	}

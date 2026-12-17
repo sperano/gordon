@@ -34,6 +34,7 @@ import (
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/tasklabel"
 )
 
 // Defaults: limit_reaper.py's MAX_RESTARTS, RESET_GRACE_SECONDS and
@@ -45,16 +46,9 @@ const (
 	DefaultBatch       = 200
 )
 
-// Task labels a group is keyed on (limit_reaper.group_key).
-const (
-	taskLabel      = "vikunja.spe.quebec/task"
-	projectLabel   = "vikunja.spe.quebec/project"
-	roleLabel      = "vikunja.spe.quebec/role"
-	workspaceLabel = "vikunja.spe.quebec/workspace"
-	reviewerLabel  = "vikunja.spe.quebec/reviewer"
-	prLabel        = "vikunja.spe.quebec/pr"
-	reviewRole     = "pr-review"
-)
+// reviewRole is the role of a review Task, grouped by reviewer and pull
+// request (limit_reaper.group_key).
+const reviewRole = "pr-review"
 
 // modelFreeRoles are limit_reaper.MODEL_FREE_ROLES: Tasks that run no
 // model never stop at a limit and hold no group.
@@ -162,7 +156,7 @@ func (r *Reaper) sort(ctx context.Context, failed []store.FailedRun, tasks []kel
 	busy := map[string]bool{}
 	for _, t := range tasks {
 		byName[t.Metadata.Name] = t
-		if !slices.Contains(modelFreeRoles, t.Metadata.Labels[roleLabel]) && !t.Finished() {
+		if !slices.Contains(modelFreeRoles, tasklabel.Get(t.Metadata.Labels, tasklabel.Role)) && !t.Finished() {
 			busy[groupKey(t)] = true
 		}
 	}
@@ -187,14 +181,15 @@ func (r *Reaper) sort(ctx context.Context, failed []store.FailedRun, tasks []kel
 // forms alike).
 func groupKey(t kelos.Task) string {
 	l := t.Metadata.Labels
-	if id, ok := l[taskLabel]; ok {
-		return strings.Join([]string{"vikunja", l[projectLabel], id}, "\x00")
+	get := func(key string) string { return tasklabel.Get(l, key) }
+	if id, ok := tasklabel.Lookup(l, tasklabel.Task); ok {
+		return strings.Join([]string{"task", get(tasklabel.Project), id}, "\x00")
 	}
-	if l[roleLabel] == reviewRole {
-		return strings.Join([]string{reviewRole, l[workspaceLabel], l[reviewerLabel], l[prLabel]}, "\x00")
+	if get(tasklabel.Role) == reviewRole {
+		return strings.Join([]string{reviewRole, get(tasklabel.Workspace), get(tasklabel.Reviewer), get(tasklabel.PR)}, "\x00")
 	}
 	name := followUpSuffix.ReplaceAllString(run.StripRetry(t.Metadata.Name), "")
-	return "name\x00" + followUpGroupName(name, l[workspaceLabel])
+	return "name\x00" + followUpGroupName(name, get(tasklabel.Workspace))
 }
 
 // followUpGroupName is the pull request a follow-up's name groups on,

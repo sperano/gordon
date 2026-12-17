@@ -56,14 +56,14 @@ func TestReadinessStatusFollowsTheVerdict(t *testing.T) {
 		}, route.ReasonAlreadyAnnounced, toReview},
 		{"announced head a follow-up works on", func() route.Readiness {
 			rd := announced()
-			rd.Tasks = []route.KelosTask{{Name: "pr-followup-vigie-4-c1", Labels: map[string]string{route.RoleLabel: "pr-followup",
-				route.PRLabel: "4"}, Annotations: map[string]string{route.RepositoryAnnotation: repo}}}
+			rd.Tasks = []route.KelosTask{{Name: "pr-followup-vigie-4-c1", Labels: map[string]string{roleLabel: "pr-followup",
+				prKey: "4"}, Annotations: map[string]string{repositoryKey: repo}}}
 			return rd
 		}, route.ReasonAlreadyAnnounced, toReview},
 		{"announcement Task active", func() route.Readiness {
 			rd := readyState()
 			rd.Tasks = []route.KelosTask{{Name: "pr-open-vigie-4", Phase: "Running", Labels: map[string]string{
-				route.RoleLabel: "pr-open", route.PRLabel: "4"}, Annotations: map[string]string{route.RepositoryAnnotation: repo}}}
+				roleLabel: "pr-open", prKey: "4"}, Annotations: map[string]string{repositoryKey: repo}}}
 			return rd
 		}, route.ReasonAnnouncementActive, toReview},
 		{"draft", func() route.Readiness {
