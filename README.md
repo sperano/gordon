@@ -540,7 +540,10 @@ labels, ntfy and auto-merge.
   project, and reaches no task tool. A workstation agent's identity token
   (`gordon mcp-token workstation-<agent>`, for `claude`, `codex` and
   `opencode`) gets the task tools with `task_id` required in every call: the
-  named task is the call's own, and its replies are attributed to
+  named task is the call's own
+  (`create_task` alone takes it as optional: without it, `project` is
+  required and the task is related to no task),
+  and its replies are attributed to
   `workstation-<agent>`; it also gets the ask's lifecycle tools
   (`start_task`, `cancel_task`, `close_task`, `complete_task`,
   `delete_task`), each sending the owner's command as an ask's,

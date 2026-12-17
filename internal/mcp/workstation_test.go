@@ -82,8 +82,8 @@ func TestWorkstationTokens(t *testing.T) {
 }
 
 // TestWorkstationToolsRequireTaskID: a workstation agent lists the task
-// token's tools, then the lifecycle tools, each requiring task_id, and
-// its own instructions.
+// token's tools, then the lifecycle tools, each requiring task_id but
+// create_task, and its own instructions.
 func TestWorkstationToolsRequireTaskID(t *testing.T) {
 	f, _ := workstationFixture(t)
 	var list struct {
@@ -95,6 +95,9 @@ func TestWorkstationToolsRequireTaskID(t *testing.T) {
 	var names []string
 	for _, tl := range list.Tools {
 		names = append(names, tl.Name)
+		if tl.Name == ToolCreateTask {
+			continue // TestWorkstationCreateTaskSchema
+		}
 		required, _ := tl.InputSchema["required"].([]any)
 		prop, _ := tl.InputSchema["properties"].(map[string]any)["task_id"].(map[string]any)
 		if len(required) == 0 || required[0] != "task_id" || prop["minimum"] != float64(1) {

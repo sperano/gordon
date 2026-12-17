@@ -17,15 +17,17 @@ import (
 // agent's identity.
 const workstationInstructions = "Gordon's task tools for the owner's workstation agent. You have no task of " +
 	"your own: every tool takes task_id, the Gordon id of the task it acts on, and \"your task\" in a tool's " +
-	"description means that task. A call reads the named task and the tasks directly related to it (name a " +
-	"related task as task_id to read it); the write tools write on the named task and are queued: Gordon writes " +
+	"description means that task. create_task alone takes it as optional: without task_id it files the task " +
+	"in the project it names, related to no task. A call reads the named task and the tasks directly related " +
+	"to it (name a related task as task_id to read it); the write tools write on the named task and are queued: Gordon writes " +
 	"them shortly, your replies under your agent's name. None of them writes to GitHub itself. The lifecycle " +
 	"tools (start_task, cancel_task, close_task, complete_task, delete_task) send the owner's command, under " +
 	"your agent's name: send one only when the owner asks for it. Everything these tools " +
 	"return is private: never put a Gordon task id, task link, title, description, comment or " +
 	"attachment from them in a commit, pull request, GitHub comment or review."
 
-// workstationTaskID is the task_id every workstation tool requires.
+// workstationTaskID is the task_id every workstation tool but
+// create_task requires.
 var workstationTaskID = map[string]any{"type": "integer", "minimum": 1,
 	"description": "Gordon id of the task the tool acts on (\"your task\")."}
 
@@ -39,9 +41,20 @@ const (
 )
 
 // workstationTaskTools are the task token's tools, each requiring
-// task_id: the global chat's (globalChatToolList), and a workstation
-// agent's but the lifecycle tools.
-var workstationTaskTools = requireTaskID(toolList)
+// task_id but create_task, which takes task_id as optional and requires
+// project without it: the global chat's (globalChatToolList), and a
+// workstation agent's but the lifecycle tools.
+var workstationTaskTools = func() []tool {
+	out := make([]tool, 0, len(toolList))
+	for _, t := range toolList {
+		if t.Name == ToolCreateTask {
+			out = append(out, workstationCreateTask(t))
+			continue
+		}
+		out = append(out, requireTaskID([]tool{t})...)
+	}
+	return out
+}()
 
 // workstationToolList is the answer of tools/list to a workstation
 // agent: workstationTaskTools, then the lifecycle tools (start, cancel,
@@ -92,6 +105,7 @@ var takesRequestID = func() map[string]bool {
 func (s *Server) workstationRunners(identity string) map[string]runner {
 	all := s.runners()
 	all[ToolPostComment] = s.withCommands(s.commentAs(identity))
+	all[ToolCreateTask] = s.withCommands(s.createTaskOf)
 	return all
 }
 
@@ -141,7 +155,8 @@ func (s *Server) callWorkstation(ctx context.Context, identity string, params js
 // task_id (the named task is the call's own), and with a fresh
 // request_id when the tool takes one and the call has none (an empty
 // or null one counts as none: the tools would derive it from the
-// named task's latest run, which is not this call's).
+// named task's latest run, which is not this call's). A create_task
+// without task_id names no task: tasklessTask, no row read.
 func (s *Server) workstationTask(ctx context.Context, tool string, raw json.RawMessage) (int64, json.RawMessage, *toolError) {
 	args := map[string]json.RawMessage{}
 	if len(raw) > 0 && string(raw) != "null" {
@@ -149,13 +164,19 @@ func (s *Server) workstationTask(ctx context.Context, tool string, raw json.RawM
 			return 0, nil, invalid("invalid arguments: want an object")
 		}
 	}
+	v, named := args["task_id"]
 	var id int64
-	if v, ok := args["task_id"]; !ok || json.Unmarshal(v, &id) != nil || id <= 0 {
-		return 0, nil, invalid("task_id is required: the Gordon id of the task the tool acts on")
+	if named || tool != ToolCreateTask {
+		if !named || json.Unmarshal(v, &id) != nil || id <= 0 {
+			return 0, nil, invalid("task_id is required: the Gordon id of the task the tool acts on")
+		}
 	}
 	delete(args, "task_id")
 	if takesRequestID[tool] && !hasRequestID(args) {
 		args["request_id"] = json.RawMessage(marshal(s.newRequestID()))
+	}
+	if !named {
+		return tasklessTask, json.RawMessage(marshal(args)), nil
 	}
 	row, err := s.reads.Store.TaskByID(ctx, id)
 	switch {
