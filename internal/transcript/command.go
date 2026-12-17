@@ -33,6 +33,14 @@ const MessageRefPrefix = "message/"
 // MessageRef is the ref of the entry of Gordon-owned message id.
 func MessageRef(id int64) string { return MessageRefPrefix + strconv.FormatInt(id, 10) }
 
+// IsAskRelay reports whether ref is the ref of an entry an ask sent for
+// the owner: RefAskForOwner, or for a do or a plan RefAskForOwner, "/"
+// and the message's ref (MessageRef), which a retract names and the web
+// app follows.
+func IsAskRelay(ref string) bool {
+	return ref == RefAskForOwner || strings.HasPrefix(ref, RefAskForOwner+"/")
+}
+
 // A refusal's verdicts, the first word of its notice's detail: the
 // command was refused, or changed nothing because the task was already
 // as it asked.
@@ -51,7 +59,8 @@ const RefusalKeySuffix = "/refused"
 // fan-out, a do, a plan or a note is the owner's message (owner_message,
 // detail "ask", "fan-out", "do", "plan" or "note", body its text; a do's
 // or a plan's ref names the message), an ask's command for the owner
-// the ask's agent's (ref RefAskForOwner),
+// the ask's agent's (ref RefAskForOwner, a do's or a plan's followed by
+// "/" and the message's: IsAskRelay),
 // whatever its outcome. A command that did nothing adds a notice saying
 // why (refusal), and its verdict whatever its task: the inbox row of a
 // command with no entry (a create-task, a command on a task no
@@ -86,8 +95,9 @@ func commandEntries(cfg profile.Config, ev event.Event, st route.State, dec rout
 	}
 	if ev.Ask != "" {
 		// Sent by an ask for the owner, not the owner's own: its agent and
-		// the ask's ref say so.
-		e.Author, e.Ref = ev.Ask, RefAskForOwner
+		// the ask's ref say so, a do's or a plan's still naming its
+		// message.
+		e.Author, e.Ref = ev.Ask, askRef(e.Ref)
 	}
 	entries := []store.TranscriptEntry{e}
 	if m, ok := relationMirror(ev, e, dec); ok {
@@ -97,6 +107,15 @@ func commandEntries(cfg profile.Config, ev event.Event, st route.State, dec rout
 		entries = append(entries, n)
 	}
 	return store.Transcript{Entries: entries}
+}
+
+// askRef is the ref of an ask's entry whose own ref is ref: the ask's,
+// followed by a message's ref.
+func askRef(ref string) string {
+	if strings.HasPrefix(ref, MessageRefPrefix) {
+		return RefAskForOwner + "/" + ref
+	}
+	return RefAskForOwner
 }
 
 // MirrorKeySuffix ends the key of a set-relation's entry on its other

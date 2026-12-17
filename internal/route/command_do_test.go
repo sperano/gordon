@@ -280,3 +280,39 @@ func TestCommandPlanBlockers(t *testing.T) {
 		})
 	}
 }
+
+// TestCommandDoFromAnAsk: an ask's do for the owner, on its row under its
+// key, resumes a task waiting on the owner as the owner's own do does:
+// the follow-up on its branch, named after the message; an ask's plan is
+// a read-only discuss answer; the no-agent label refuses it alike.
+func TestCommandDoFromAnAsk(t *testing.T) {
+	cases := []struct {
+		name    event.CommandName
+		labels  []string
+		family  run.Family
+		outcome route.Outcome
+		reason  string
+		branch  string
+	}{
+		{event.CommandDo, nil, run.TaskFollowUp, route.Dispatch, "", "kelos/task-5"},
+		{event.CommandPlan, nil, run.TaskFollowUpDiscuss, route.Dispatch, "", ""},
+		{event.CommandDo, []string{"no-agent"}, run.TaskFollowUp, route.Ignore, route.ReasonNoAgentLabel, ""},
+	}
+	for _, c := range cases {
+		d := askCmd(t, event.Command{Key: event.AskKeyPrefix + "send_do-r1", Name: c.name, Text: "go ahead"})
+		d.InboxID = messageID
+		dec := router().DecideAuthenticated(d, route.State{Task: fresh(5, 136, c.labels, "claude-opus")},
+			rowStatus(route.StatusWaitingOnYou))
+		fd := family(t, dec)
+		expectFamily(t, fd, c.family, c.outcome, c.reason)
+		if c.outcome != route.Dispatch {
+			if len(fd.Runs) != 0 {
+				t.Errorf("%s %v: runs %+v, want none", c.name, c.labels, fd.Runs)
+			}
+			continue
+		}
+		if len(fd.Runs) != 1 || fd.Runs[0].Name != "grdn-5-sillage-followup-msg42" || fd.Runs[0].Branch != c.branch {
+			t.Errorf("%s: runs %+v, want the message's follow-up on %q", c.name, fd.Runs, c.branch)
+		}
+	}
+}

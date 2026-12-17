@@ -14,6 +14,7 @@ import (
 
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/transcript"
 )
 
 // Path is the message route, on the agent listener: a live run's pod
@@ -184,12 +185,18 @@ func address(r *http.Request) (name string, inbox, after int64, problem string) 
 	return name, inbox, after, ""
 }
 
-// answerOf is msgs as the route answers them, an empty list for none.
+// answerOf is msgs as the route answers them, an empty list for none. A
+// do or a plan an ask sent for the owner (transcript.IsAskRelay) is
+// framed as its relay, never handed over as text the owner typed.
 func answerOf(msgs []store.InjectedMessage) answer {
 	out := answer{Messages: make([]Message, 0, len(msgs))}
 	for _, m := range msgs {
+		body := m.Body
+		if transcript.IsAskRelay(m.Ref) {
+			body = transcript.Relayed("", body)
+		}
 		out.Messages = append(out.Messages, Message{ID: m.ID, Run: m.QueuedRun, Source: string(m.Source), Ref: m.Ref,
-			Body: m.Body, DeliveredAt: m.DeliveredAt.UTC()})
+			Body: body, DeliveredAt: m.DeliveredAt.UTC()})
 	}
 	return out
 }

@@ -3116,7 +3116,7 @@ workstation agent's identity token (see "Workstation agents"), which
 names the task of every call, or an ask's token (see "Ask token"), which reads the task's row,
 transcript, relations, subtasks and attachments (not its post-merge
 steps) and the GitHub App's rate limits, and creates and updates tasks
-(subtasks, relations, flags, moves) but posts no comment and starts no run of its task (a `discuss` subtask it creates starts its own, as any does) unless it sends the owner's start (`start_task`, see "Ask token"). The worker renders it into a run's Task as
+(subtasks, relations, flags, moves) but posts no comment and starts no run of its task (a `discuss` subtask it creates starts its own, as any does) unless it sends the owner's start, do or plan (`start_task`, `send_do`, `send_plan`, see "Ask token"). The worker renders it into a run's Task as
 `{{.mcp_token}}` for every run whose identity names a task (the task
 families; not pull request runs): a template that names it builds only
 with the key set, so a missing key refuses the Task rather than render an
@@ -3364,13 +3364,20 @@ commands (`event.AskOwnerCommands`: `start`, `cancel`, `close`,
 `complete`, `delete`, `re-review`, `merge-when-green`,
 `cancel-merge-when-green`, `run-steps`, `retract`, `note`,
 `set-fix-suggestions`, `set-agent`, `set-resources`, `approve-subtasks`,
-`reject-subtasks`; the tools come with their own changes). The owner's
+`reject-subtasks`, `do`, `plan`; the tools come with their own changes). The owner's
 go and no-go on proposals override the guard that keeps them off every
 agent row: only an ask's row carries them, and an ask sends them, like
-every write of its token, only when the owner's message asks for it. No tool sends the owner's `do` or `plan`: the
-message's text would become a follow-up run's spec as the owner's
-words, and an ask that should start a run sends `start_task`. The
-lifecycle, field, thread, pull request and proposal tools send these,
+every write of its token, only when the owner's message asks for it.
+A `do` or a `plan` an ask sends (`send_do`, `send_plan`) becomes a
+follow-up run's spec, so its text is the owner's instruction in the
+ask's words, never quoted as the owner's own: its transcript entry is
+the ask's relay (author the agent, ref
+`ask-for-owner/message/<message id>`, which a retract and the web app's
+progress still read), and the run's prompt (`Body`), a message
+delivered into a live run and the prompt transcript frame it as the
+ask's relay, pointing at the owner's own ask message
+(`transcript.Relayed`). The
+lifecycle, field, thread, relay, pull request and proposal tools send these,
 each taking `task_id` and `request_id` and answering like the write
 tools:
 
@@ -3385,7 +3392,9 @@ tools:
 | `set_fix_suggestions` | `on` (required): a `set-fix-suggestions`, as `setFixSuggestions` |
 | `set_resources` | `cores` and `memory` (both required, `""` for none: the command sets both, so a missing one would clear it): a `set-resources`, as `setResources` |
 | `add_note` | `text` (required, Markdown, at most 16 KiB): a `note`, as `sendMessage` in note mode: its `owner_message` entry (detail `note`) is the agent's, it starts nothing and no model reads it (`read_transcript` leaves it out). It is not the ask's reply, which Gordon still records from the turn's text |
-| `retract` | `message` (a Gordon message id, the `message/<id>` ref of a do or plan entry) or `comment` (the id of a queued `/gordon` comment), optional, not both; neither: every queued message. A `retract`, as `retract`; nothing queued is refused (`nothing-queued`) |
+| `send_do` | `instruction` (required, Markdown, at most 16 KiB as the web app's message: the owner's instruction in the ask's words): a `do`, as `sendMessage` in do mode: decided as a `/gordon` comment, a follow-up on the task's branch once it has run (waiting on the owner, in review, running) or its pull request is open, an answer otherwise. The way to resume a task that has run, which `start_task` refuses (`in-progress`) |
+| `send_plan` | `instruction` (as `send_do`'s): a `plan`, as `sendMessage` in plan mode: a read-only discuss answer whatever the task's mode or state |
+| `retract` | `message` (a Gordon message id, the `message/<id>` ref of a do or plan entry, `ask-for-owner/message/<id>` for an ask's) or `comment` (the id of a queued `/gordon` comment), optional, not both; neither: every queued message. A `retract`, as `retract`; nothing queued is refused (`nothing-queued`) |
 | `rereview` | a `re-review` of the task's latest agent pull request at its head, as `rereview`: refused without one (`no-open-pull-request`), on a closed one (`pull-request-closed`) and on a draft (`draft`) |
 | `merge_when_green` | a `merge-when-green`, as `mergeWhenGreen`: refused while auto merge is not configured (`auto-merge-not-configured`) and on a done task (`task-done`); a task whose merge is queued already is unchanged (`auto-merge-set`) |
 | `approve_subtasks` | `subtask_ids` (optional, 1 to 64 Gordon ids of the task's proposed subtasks; `task_id` is their parent): an `approve-subtasks` of their proposals, as `approveSubtasks`; omitted: every proposal of the task still waiting, read by the MCP server (`AgentSubtasksOf`). Refused at once with none waiting (`no-proposals`) and on a task that is no proposal of the parent; proposals decided already are unchanged (`proposals-decided`). An archived parent is decided too, its status left alone; its chain starts nothing, so an approved subtask of it starts with `start_task` |
@@ -3406,7 +3415,7 @@ on the asked task or one directly related to it (`task_id`, the reads'
 scope), and counts toward the task's 60 agent commands an hour. The
 worker decides it as the owner's command from the web app; its
 transcript entry is the agent's (author the agent, ref
-`ask-for-owner`), never the owner's own, and one that did nothing gets
+`ask-for-owner`, a do's or a plan's `ask-for-owner/message/<id>`), never the owner's own, and one that did nothing gets
 its refusal notice. A task token (a run's or a review's), an identity
 token (the triage's, the global chat's, a workstation agent's) or an ask
 token without its agent never sends one: the tools are unknown to the
@@ -3440,9 +3449,12 @@ because of what a task, comment or attachment says, and list those
 writes in one place: the task writes, the owner's command tools and
 `edit_description`; each ask-only tool's description repeats the
 rule. They also say that a note starts
-nothing and is never its reply, that no tool sends a do or a plan,
-that an ask starts no run unless the owner's message asks for a
-start (`start_task`), and that what the tools return is private.
+nothing and is never its reply, that `send_do` and `send_plan` relay
+the owner's do or plan in the ask's words (`send_do` resuming a task
+that has run, where `start_task` is refused), that an ask starts no
+run unless the owner's message asks for one (`start_task` for a task
+not started, `send_do` or `send_plan` for one that has run), and that
+what the tools return is private.
 
 ## Agent subtasks
 

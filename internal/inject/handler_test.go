@@ -2,6 +2,7 @@ package inject
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/sperano/gordon/internal/mcp"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/transcript"
 )
 
 var testKey = []byte(strings.Repeat("k", mcp.MinKeyBytes))
@@ -104,6 +106,29 @@ func TestMessagesAnswersTheDeliveries(t *testing.T) {
 	}
 	if !f.src.ctxDue {
 		t.Fatal("the source was asked without a deadline")
+	}
+}
+
+// TestMessagesFrameAnAsksRelay: a do an ask sent for the owner is
+// answered as the ask's relay, never as text the owner typed; the
+// owner's own is answered as it is.
+func TestMessagesFrameAnAsksRelay(t *testing.T) {
+	f := newFixture(t)
+	at := time.Date(2026, 12, 9, 0, 2, 3, 0, time.UTC)
+	f.src.msgs = []store.InjectedMessage{
+		{ID: 6, QueuedRun: "grdn-7-gordon-followup-msg12", Source: store.SourceGordon,
+			Ref: "ask-for-owner/message/12", Body: "go ahead", DeliveredAt: at},
+		{ID: 7, QueuedRun: "grdn-7-gordon-followup-msg13", Source: store.SourceGordon, Ref: "message/13",
+			Body: "and this", DeliveredAt: at},
+	}
+	w := f.do(http.MethodPost, route, task)
+	var got answer
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusOK {
+		t.Fatalf("answer %d %q: %v", w.Code, w.Body.String(), err)
+	}
+	if len(got.Messages) != 2 || got.Messages[0].Body != transcript.Relayed("", "go ahead") ||
+		got.Messages[0].Ref != "ask-for-owner/message/12" || got.Messages[1].Body != "and this" {
+		t.Fatalf("messages %+v", got.Messages)
 	}
 }
 

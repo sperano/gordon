@@ -12,16 +12,17 @@ import (
 // read tools and the writes that create or update tasks. The ask-only
 // tools that act for the owner (askOwnerTools: the lifecycle commands,
 // the field tools and the description edit, the owner's note and
-// retract, the pull request's re-review, merge when green and go for
-// its post-merge steps, and the owner's go and no-go on an agent's
+// retract, the owner's do and plan messages relayed in the ask's words,
+// the pull request's re-review, merge when green and go for its
+// post-merge steps, and the owner's go and no-go on an agent's
 // proposals) follow them. An ask sends any of these writes only when the
 // owner's message asks for it (askInstructions). An ask is no run of its
 // task: nothing wakes it, so it gets neither wait_for_subtasks nor
 // create_subtasks' wake, no post_comment (the ask's reply is its
-// comment), no tool that declares or lists steps (only run_steps, the
-// owner's go) and none that sends the owner's do or plan message. A run
-// of a task starts only from the owner's start it sends for the owner
-// (start_task).
+// comment) and no tool that declares or lists steps (only run_steps, the
+// owner's go). A run of a task starts only from what it sends for the
+// owner: a start (start_task), or a do or a plan message (send_do,
+// send_plan) on a task that has already run.
 var askToolNames = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolListSubtasks,
 	ToolListAttachments, ToolGetAttachment, ToolCreateSubtask, ToolSetRelation, ToolSetFlag, ToolCreateSubtasks,
 	ToolMoveTask, ToolCreateTask, ToolGitHubRateLimits}
@@ -74,14 +75,17 @@ const askInstructions = "Gordon's task tools for an ask on a task. Without task_
 	"from the asked task, as \"your task\": they are queued, Gordon writes them shortly, and none writes to " +
 	"GitHub. set_relation's task_id relates any two tasks you read: the asked task and those directly " +
 	"related to it. The owner's command tools (start_task, cancel_task, close_task, complete_task, delete_task, " +
-	"set_agent, set_fix_suggestions, set_resources, add_note, retract, rereview, merge_when_green, run_steps, " +
-	"approve_subtasks, reject_subtasks) send the owner's command on the asked task or the task task_id names: " +
+	"set_agent, set_fix_suggestions, set_resources, add_note, retract, send_do, send_plan, rereview, " +
+	"merge_when_green, run_steps, approve_subtasks, reject_subtasks) send the owner's command on the asked task or the task task_id names: " +
 	"Gordon decides it as the owner's from the task's fresh state, and one that does nothing gets a notice with " +
 	"its reason in the task's transcript. edit_description replaces that task's description at once, recorded " +
 	"as your edit. add_note records the owner's note, which starts nothing and no model reads; retract takes " +
-	"back the task's queued messages. Your answer is the ask's reply, which Gordon records from your turn's " +
-	"text: never send it as a note. There is no post_comment, no tool sends the owner's do or plan message, and " +
-	"an ask starts no run unless the owner's message asks you to start one (start_task). " +
+	"back the task's queued messages. send_do and send_plan relay the owner's do or plan message, the owner's " +
+	"instruction in your words, recorded as your relay: send_do is how a task that has already run (waiting on " +
+	"the owner, in review) resumes when the owner says go ahead, where start_task is refused. Your answer is " +
+	"the ask's reply, which Gordon records from your turn's text: never send it as a note. There is no " +
+	"post_comment, and an ask starts no run unless the owner's message asks you to (start_task for a task not " +
+	"started, send_do or send_plan for one that has run). " +
 	"Everything these tools return is private: never put a Gordon task id, task link, title, " +
 	"description, comment or attachment from them in a commit, pull request, GitHub comment or review."
 
