@@ -53,16 +53,23 @@ func TestAskEntry(t *testing.T) {
 	}
 }
 
-func TestTitleOnlyCreationAskEntry(t *testing.T) {
-	ev := commandEvent(t, event.Command{Name: event.CommandAsk, Text: "Original title"})
-	ev.Synthetic = store.SyntheticNewTaskTitleOnly
-	cfg := config()
-	got := Of(cfg, ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}, route.Decision{})
-	want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1",
-		Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: cfg.Policy.VikunjaOwner,
-		Detail: DetailAsk, Ref: TitleOnlyCreationRef, Body: "Original title"}}}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %+v\nwant %+v", got, want)
+func TestCreationAskEntry(t *testing.T) {
+	for _, c := range []struct{ synthetic, ref string }{
+		{store.SyntheticNewTaskTitleOnly, TitleOnlyCreationRef},
+		{store.SyntheticNewTask, ""},
+	} {
+		t.Run(c.synthetic, func(t *testing.T) {
+			ev := commandEvent(t, event.Command{Name: event.CommandAsk, Text: "Original title"})
+			ev.Synthetic = c.synthetic
+			cfg := config()
+			got := Of(cfg, ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}, route.Decision{})
+			want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1",
+				Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: cfg.Policy.VikunjaOwner,
+				Detail: DetailAsk, Ref: c.ref, Body: "Original title"}}}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("got %+v\nwant %+v", got, want)
+			}
+		})
 	}
 }
 

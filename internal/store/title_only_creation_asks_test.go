@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"encoding/json"
 	"strconv"
 	"testing"
 
@@ -23,30 +24,21 @@ func TestTitleOnlyCreationAsksMigration(t *testing.T) {
 	if err := s.MigrateV2Before(ctx, titleOnlyCreationAsks); err != nil {
 		t.Fatal(err)
 	}
-	storetest.Exec(t, dbURL, `INSERT INTO inbox
-		(source, delivery_key, request_key, kind, scope, headers, body)
-		VALUES ('command', 'command/project/gordon/web-create', 'command/project/gordon/web-create',
-			'command/project', '', '{}', '{}')`)
-	storetest.Exec(t, dbURL, `INSERT INTO actions
-		(inbox_id, key, kind, target, value, detail, family, state)
-		SELECT id, 'create-task:vikunja/project/7:web-create', 'create-task',
-			'vikunja/project/7', 'web-create',
-			'{"title":"Original title","description":"","then":"ask","message":"Original title"}',
-			'command', 'done'
-		FROM inbox WHERE delivery_key = 'command/project/gordon/web-create'`)
-	id, _, err := s.CreateGordonTask(ctx, store.NewGordonTask{
-		CreateKey: "task:7/web-create",
-		Row:       store.TaskRow{Project: "gordon", Title: "Original title"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	id := createAskTask(t, s, dbURL, "web-create", "Original title", "", "ask")
+	described := createAskTask(t, s, dbURL, "described", "Described", "Do it", "ask")
+	started := createAskTask(t, s, dbURL, "started", "Started", "", "start")
+	mismatched := createAskTask(t, s, dbURL, "mismatched", "Expected", "", "ask")
 	storetest.Exec(t, dbURL, `UPDATE tasks SET title = 'Renamed title' WHERE id = $1`, id)
 	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries
 		(vikunja_id, source, kind, author, detail, body, key)
 		VALUES ($1, 'gordon', 'owner_message', 'eric', 'ask', 'Original title', $2),
-		       ($1, 'gordon', 'owner_message', 'eric', 'ask', 'Original title', $3)`,
-		id, creationAskKey(id), "command/task/"+strconv.FormatInt(id, 10)+"/web-later")
+		       ($1, 'gordon', 'owner_message', 'eric', 'ask', 'Original title', $3),
+		       ($4, 'gordon', 'owner_message', 'eric', 'ask', 'Described', $5),
+		       ($6, 'gordon', 'owner_message', 'eric', 'ask', 'Started', $7),
+		       ($8, 'gordon', 'owner_message', 'eric', 'ask', 'Different', $9)`,
+		id, creationAskKey(id), "command/task/"+strconv.FormatInt(id, 10)+"/web-later",
+		described, creationAskKey(described), started, creationAskKey(started),
+		mismatched, creationAskKey(mismatched))
 	if _, err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -57,13 +49,56 @@ func TestTitleOnlyCreationAsksMigration(t *testing.T) {
 	if entries[0].Ref != "creation/title-only" || entries[1].Ref != "" {
 		t.Fatalf("ask refs = %q, %q; want only creation ask marked", entries[0].Ref, entries[1].Ref)
 	}
-	storetest.Exec(t, dbURL, `DELETE FROM transcript_entries WHERE key = $1`, creationAskKey(id))
+	assertAskRef(t, s, described, "")
+	assertAskRef(t, s, started, "")
+	assertAskRef(t, s, mismatched, "")
+	storetest.Exec(t, dbURL, `DELETE FROM transcript_entries WHERE key IN ($1, $2, $3, $4)`,
+		creationAskKey(id), creationAskKey(described), creationAskKey(started), creationAskKey(mismatched))
 	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries
 		(vikunja_id, source, kind, author, detail, body, key)
-		VALUES ($1, 'gordon', 'owner_message', 'eric', 'ask', 'Original title', $2)`, id, creationAskKey(id))
+		VALUES ($1, 'gordon', 'owner_message', 'eric', 'ask', 'Original title', $2),
+		       ($3, 'gordon', 'owner_message', 'eric', 'ask', 'Described', $4),
+		       ($5, 'gordon', 'owner_message', 'eric', 'ask', 'Started', $6),
+		       ($7, 'gordon', 'owner_message', 'eric', 'ask', 'Different', $8)`,
+		id, creationAskKey(id), described, creationAskKey(described), started, creationAskKey(started),
+		mismatched, creationAskKey(mismatched))
 	_, entries, err = s.TaskTranscript(ctx, id, 0, 10)
 	if err != nil || len(entries) != 2 || entries[1].Ref != "creation/title-only" {
 		t.Fatalf("rolling-deployment ask = %+v, %v; want inserted creation ask marked", entries, err)
+	}
+	assertAskRef(t, s, described, "")
+	assertAskRef(t, s, started, "")
+	assertAskRef(t, s, mismatched, "")
+}
+
+func createAskTask(t *testing.T, s *store.Store, dbURL, key, title, description, then string) int64 {
+	t.Helper()
+	deliveryKey := "command/project/gordon/" + key
+	detail, err := json.Marshal(map[string]string{"title": title, "description": description, "then": then, "message": title})
+	if err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, dbURL, `INSERT INTO inbox
+		(source, delivery_key, request_key, kind, scope, headers, body)
+		VALUES ('command', $1, $1, 'command/project', '', '{}', '{}')`, deliveryKey)
+	storetest.Exec(t, dbURL, `INSERT INTO actions
+		(inbox_id, key, kind, target, value, detail, family, state)
+		SELECT id, 'create-task:vikunja/project/7:' || $1, 'create-task',
+			'vikunja/project/7', $1, $2, 'command', 'done'
+		FROM inbox WHERE delivery_key = $3`, key, detail, deliveryKey)
+	id, _, err := s.CreateGordonTask(ctx, store.NewGordonTask{CreateKey: "task:7/" + key,
+		Row: store.TaskRow{Project: "gordon", Title: title}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func assertAskRef(t *testing.T, s *store.Store, task int64, want string) {
+	t.Helper()
+	_, entries, err := s.TaskTranscript(ctx, task, 0, 10)
+	if err != nil || len(entries) != 1 || entries[0].Ref != want {
+		t.Fatalf("task %d entries = %+v, %v; want one ask with ref %q", task, entries, err, want)
 	}
 }
 

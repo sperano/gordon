@@ -132,6 +132,7 @@ func TestCreateTaskQueuesItsFirstMessage(t *testing.T) {
 		then, message, description, body, synthetic string
 	}{
 		{route.ThenStart, "", "<p>Do it.</p>", `{"key":"gordon-new-task","task":5000,"command":"start","agent":"claude-opus"}`, store.SyntheticNewTask},
+		{route.ThenStart, "", "", `{"key":"gordon-new-task","task":5000,"command":"start","agent":"claude-opus"}`, store.SyntheticNewTask},
 		{route.ThenAsk, "why?", "<p>Do it.</p>", `{"key":"gordon-new-task","task":5000,"command":"ask","text":"why?"}`, store.SyntheticNewTask},
 		{route.ThenAsk, "Fix the parser", "", `{"key":"gordon-new-task","task":5000,"command":"ask","text":"Fix the parser"}`, store.SyntheticNewTaskTitleOnly},
 		{"", "", "<p>Do it.</p>", "", ""},

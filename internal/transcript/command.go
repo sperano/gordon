@@ -26,7 +26,8 @@ const (
 const MessageRefPrefix = "message/"
 
 // TitleOnlyCreationRef marks the synthetic first ask of a task created
-// without a description. It is display metadata; prompts do not render refs.
+// without a description. It is thread display metadata and is excluded from
+// prompts.
 const TitleOnlyCreationRef = "creation/title-only"
 
 // MessageRef is the ref of the entry of Gordon-owned message id.
