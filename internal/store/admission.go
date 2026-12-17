@@ -70,18 +70,18 @@ func (s *Store) WithTargetLock(ctx context.Context, target string, fn func(conte
 }
 
 // WithTaskStatus runs fn holding target's lock (WithTargetLock's), with
-// the status of the row of task vikunjaID ("" when there
+// the status of the row of task taskID ("" when there
 // is none) read on the lock's own transaction after the lock is taken:
 // fn sees the latest committed status, and the read needs no second pool
 // connection.
-func (s *Store) WithTaskStatus(ctx context.Context, target string, vikunjaID int64,
+func (s *Store) WithTaskStatus(ctx context.Context, target string, taskID int64,
 	fn func(context.Context, TaskStatus) error) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := targetLock(ctx, tx, target); err != nil {
 			return err
 		}
 		var status string
-		err := tx.QueryRow(ctx, `SELECT status FROM tasks WHERE task_key = $1`, vikunjaID).Scan(&status)
+		err := tx.QueryRow(ctx, `SELECT status FROM tasks WHERE task_key = $1`, taskID).Scan(&status)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("reading the task row: %w", err)
 		}

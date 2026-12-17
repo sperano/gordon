@@ -12,7 +12,7 @@ import (
 // TaskPullRequests finds a task's agent pull request
 // (store.Store.TaskPullRequest).
 type TaskPullRequests interface {
-	TaskPullRequest(ctx context.Context, vikunjaID int64) (repository string, number int, ok bool, err error)
+	TaskPullRequest(ctx context.Context, taskID int64) (repository string, number int, ok bool, err error)
 }
 
 // ProjectDefaults reads a project's settings (store.Store.ProjectSettings).

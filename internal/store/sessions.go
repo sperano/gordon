@@ -25,7 +25,7 @@ var errRunAddress = errors.New("store: a session put names its run by TaskUID, o
 // inbox row of its Task: all a pod reads of its Task), the session id
 // Gordon chose for the task and the file's bytes.
 type SessionPut struct {
-	VikunjaID int64
+	TaskID    int64
 	TaskUID   string
 	RunName   string
 	InboxID   int64
@@ -46,7 +46,7 @@ func (p SessionPut) addressed() bool {
 // read without it (PutSession's answer).
 type Session struct {
 	TaskUID   string
-	VikunjaID int64
+	TaskID    int64
 	RunName   string
 	SessionID string
 	Body      []byte
@@ -56,7 +56,7 @@ type Session struct {
 	UpdatedAt time.Time
 }
 
-// PutSession stores the session file of a run of task p.VikunjaID,
+// PutSession stores the session file of a run of task p.TaskID,
 // replacing the one stored for that run before. The run is the one
 // whose current Task has UID p.TaskUID (runs.task_uid) or, with no UID,
 // the one named p.RunName whose current generation is p.InboxID
@@ -68,7 +68,7 @@ func (s *Store) PutSession(ctx context.Context, p SessionPut) (Session, error) {
 		return Session{}, errRunAddress
 	}
 	sum := sha256.Sum256(p.Body)
-	out := Session{VikunjaID: p.VikunjaID, SessionID: p.SessionID, Bytes: int64(len(p.Body)), SHA256: sum[:]}
+	out := Session{TaskID: p.TaskID, SessionID: p.SessionID, Bytes: int64(len(p.Body)), SHA256: sum[:]}
 	err := s.pool.QueryRow(ctx, `INSERT INTO agent_sessions
 			(task_uid, task_key, run_name, session_id, body, bytes, sha256)
 		SELECT r.task_uid, $2, r.name, $3, $4, $5, $6 FROM runs r
@@ -79,7 +79,7 @@ func (s *Store) PutSession(ctx context.Context, p SessionPut) (Session, error) {
 			body = EXCLUDED.body, bytes = EXCLUDED.bytes, sha256 = EXCLUDED.sha256, updated_at = now()
 		WHERE agent_sessions.task_key = EXCLUDED.task_key
 		RETURNING task_uid, run_name, created_at, updated_at`,
-		p.TaskUID, p.VikunjaID, p.SessionID, p.Body, out.Bytes, out.SHA256, p.RunName, p.InboxID).
+		p.TaskUID, p.TaskID, p.SessionID, p.Body, out.Bytes, out.SHA256, p.RunName, p.InboxID).
 		Scan(&out.TaskUID, &out.RunName, &out.CreatedAt, &out.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Session{}, ErrNotTaskRun
@@ -95,7 +95,7 @@ const sessionColumns = `task_uid, task_key, run_name, session_id::text, body, by
 
 func scanSession(row pgx.Row) (Session, error) {
 	var out Session
-	err := row.Scan(&out.TaskUID, &out.VikunjaID, &out.RunName, &out.SessionID, &out.Body, &out.Bytes,
+	err := row.Scan(&out.TaskUID, &out.TaskID, &out.RunName, &out.SessionID, &out.Body, &out.Bytes,
 		&out.SHA256, &out.CreatedAt, &out.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Session{}, ErrNoSession
@@ -103,19 +103,19 @@ func scanSession(row pgx.Row) (Session, error) {
 	return out, err
 }
 
-// SessionOf reads the session file of run uid of task vikunjaID;
+// SessionOf reads the session file of run uid of task taskID;
 // ErrNoSession when there is none (or the run is another task's).
-func (s *Store) SessionOf(ctx context.Context, vikunjaID int64, uid string) (Session, error) {
+func (s *Store) SessionOf(ctx context.Context, taskID int64, uid string) (Session, error) {
 	return scanSession(s.pool.QueryRow(ctx, `SELECT `+sessionColumns+` FROM agent_sessions
-		WHERE task_key = $1 AND task_uid = $2`, vikunjaID, uid))
+		WHERE task_key = $1 AND task_uid = $2`, taskID, uid))
 }
 
-// LatestSession reads the session file of task vikunjaID written last
+// LatestSession reads the session file of task taskID written last
 // (the task's conversation as it stood when a run last ended);
 // ErrNoSession when the task has none.
-func (s *Store) LatestSession(ctx context.Context, vikunjaID int64) (Session, error) {
+func (s *Store) LatestSession(ctx context.Context, taskID int64) (Session, error) {
 	return scanSession(s.pool.QueryRow(ctx, `SELECT `+sessionColumns+` FROM agent_sessions
-		WHERE task_key = $1 ORDER BY updated_at DESC, task_uid DESC LIMIT 1`, vikunjaID))
+		WHERE task_key = $1 ORDER BY updated_at DESC, task_uid DESC LIMIT 1`, taskID))
 }
 
 // PruneSessions deletes the sessions whose last write is older than

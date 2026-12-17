@@ -10,12 +10,12 @@ import (
 )
 
 // askEntry adds a transcript entry of a task at minute past noon.
-func askEntry(t *testing.T, dbURL string, vikunjaID int64, minute int, source store.TranscriptSource,
+func askEntry(t *testing.T, dbURL string, taskID int64, minute int, source store.TranscriptSource,
 	kind store.TranscriptKind, detail, ref string) {
 	t.Helper()
 	at := time.Date(2026, 12, 7, 12, minute, 0, 0, time.UTC)
 	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, at, source, kind, detail, ref)
-		VALUES ($1, $2, $3, $4, $5, $6)`, vikunjaID, at, string(source), string(kind), detail, ref)
+		VALUES ($1, $2, $3, $4, $5, $6)`, taskID, at, string(source), string(kind), detail, ref)
 }
 
 // TestAskActivity: the web role reads a project's last ask and its
@@ -35,7 +35,7 @@ func TestAskActivity(t *testing.T) {
 	// None of these is the project's ask lane: a do message, a Vikunja
 	// comment, an agent's other reply, another Session's, another project's.
 	askEntry(t, dbURL, 103, 5, gordon, owned, "do", "message/9")
-	askEntry(t, dbURL, 103, 6, store.SourceVikunja, owned, "ask", "")
+	askEntry(t, dbURL, 103, 6, store.SourceImported, owned, "ask", "")
 	askEntry(t, dbURL, 103, 7, gordon, store.KindAgentReply, "asked", "ask-gordon")
 	askEntry(t, dbURL, 103, 8, gordon, store.KindAgentReply, "ask", "ask-other")
 	askEntry(t, dbURL, 106, 9, gordon, owned, "ask", "")

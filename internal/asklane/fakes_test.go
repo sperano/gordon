@@ -165,15 +165,15 @@ func (f *fakeStore) LastKeyedEntry(_ context.Context, task int64, prefix string)
 	return store.TranscriptEntry{}, nil
 }
 
-func (f *fakeStore) TaskByKey(_ context.Context, vikunjaID int64) (int64, store.TaskRow, error) {
+func (f *fakeStore) TaskByKey(_ context.Context, taskID int64) (int64, store.TaskRow, error) {
 	if f.rowErr != nil {
 		return 0, store.TaskRow{}, f.rowErr
 	}
-	id, ok := f.gordonIDs[vikunjaID]
+	id, ok := f.gordonIDs[taskID]
 	if !ok {
 		return 0, store.TaskRow{}, pgx.ErrNoRows
 	}
-	return id, store.TaskRow{Key: vikunjaID, Mode: f.modes[vikunjaID]}, nil
+	return id, store.TaskRow{Key: taskID, Mode: f.modes[taskID]}, nil
 }
 
 func (f *fakeStore) ChangeTaskStatus(_ context.Context, c route.StatusChange) error {

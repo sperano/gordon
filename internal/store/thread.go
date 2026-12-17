@@ -11,11 +11,11 @@ import (
 var ThreadKinds = []TranscriptKind{KindOwnerMessage, KindAgentReply, KindNotice, KindComment}
 
 // TaskThread reads the messages (ThreadKinds) of task
-// vikunjaID's transcript in transcript order: the comments (an imported
+// taskID's transcript in transcript order: the comments (an imported
 // one included) and the notices and replies Gordon
 // recorded itself, not its pull requests' GitHub comments. The owner's
 // notes are messages too.
-func (s *Store) TaskThread(ctx context.Context, vikunjaID int64) ([]TranscriptRecord, error) {
+func (s *Store) TaskThread(ctx context.Context, taskID int64) ([]TranscriptRecord, error) {
 	kinds := make([]string, len(ThreadKinds))
 	for i, k := range ThreadKinds {
 		kinds[i] = string(k)
@@ -23,7 +23,7 @@ func (s *Store) TaskThread(ctx context.Context, vikunjaID int64) ([]TranscriptRe
 	rows, err := s.pool.Query(ctx, `SELECT `+transcriptColumns+`
 		FROM transcript_entries e `+reviewJoin+`
 		WHERE e.task_key = $1 AND e.kind = ANY($2) AND e.source <> $3
-		ORDER BY `+transcriptOrder("e."), vikunjaID, kinds, string(SourceGitHub))
+		ORDER BY `+transcriptOrder("e."), taskID, kinds, string(SourceGitHub))
 	if err != nil {
 		return nil, err
 	}

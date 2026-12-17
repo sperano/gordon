@@ -12,11 +12,11 @@ import (
 
 // insertStream stores a stream of a Vikunja task created minutes after a
 // fixed time, with attempts (their ids).
-func insertStream(t *testing.T, dbURL, uid string, vikunjaID int64, minutes int, attempts ...string) {
+func insertStream(t *testing.T, dbURL, uid string, taskID int64, minutes int, attempts ...string) {
 	t.Helper()
 	at := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC).Add(time.Duration(minutes) * time.Minute)
 	storetest.Exec(t, dbURL, `INSERT INTO run_streams (task_uid, run_name, task_key, created_at, updated_at)
-		VALUES ($1, 'run-' || $1, $2, $3, $3)`, uid, vikunjaID, at)
+		VALUES ($1, 'run-' || $1, $2, $3, $3)`, uid, taskID, at)
 	for _, a := range attempts {
 		storetest.Exec(t, dbURL, `INSERT INTO run_attempts (task_uid, attempt_id, body) VALUES ($1, $2, $3)`,
 			uid, a, `{"id":"`+a+`"}`)
@@ -52,7 +52,7 @@ func TestTaskRunStreamsReadsTheMostRecentOldestFirst(t *testing.T) {
 		t.Fatalf("TaskRunStreams = %q, want %q", streamSummary(got), want)
 	}
 	c := got[2]
-	if c.VikunjaID != 101 || c.Events != 7 || c.Dropped != 2 || c.SourceDropped != 1 || c.Ended != store.StreamRunFinished ||
+	if c.TaskID != 101 || c.Events != 7 || c.Dropped != 2 || c.SourceDropped != 1 || c.Ended != store.StreamRunFinished ||
 		!c.CreatedAt.Equal(time.Date(2026, 12, 6, 12, 3, 0, 0, time.UTC)) {
 		t.Fatalf("stream cc = %+v", c)
 	}

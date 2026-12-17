@@ -29,14 +29,14 @@ func (r Router) cmdMove(fd *FamilyDecision, c event.Command, t event.Task, pr *e
 	switch {
 	case !ok:
 		fd.Outcome, fd.Reason = Reject, ReasonUnknownProject
-	case proj.VikunjaID == t.ProjectID:
+	case proj.ID == t.ProjectID:
 		fd.Outcome, fd.Reason = Duplicate, ReasonSameProject
 	case len(liveRuns(t, led)) > 0:
 		refuse(fd, ReasonRunActive)
 	case inReview(led.TaskStatus(t.ID)) || pr != nil && pr.State == event.PullRequestOpen:
 		refuse(fd, ReasonPROpen)
 	default:
-		a := action.New(action.MoveTask, action.Task(t.ID), strconv.FormatInt(proj.VikunjaID, 10))
+		a := action.New(action.MoveTask, action.Task(t.ID), strconv.FormatInt(proj.ID, 10))
 		a.Key += ":" + c.Key
 		a.Detail = proj.Name
 		fd.Outcome, fd.Actions = Act, []action.Action{a}

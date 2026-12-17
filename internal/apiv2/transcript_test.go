@@ -56,7 +56,7 @@ func records(n int) []store.TranscriptRecord {
 	out := make([]store.TranscriptRecord, n)
 	for i := range out {
 		out[i] = store.TranscriptRecord{ID: int64(i + 1), At: testAt.Add(time.Duration(i) * time.Minute),
-			Source: store.SourceVikunja, Kind: store.KindOwnerMessage, Author: "eric", Body: "<p>m</p>"}
+			Source: store.SourceImported, Kind: store.KindOwnerMessage, Author: "eric", Body: "<p>m</p>"}
 	}
 	return out
 }
@@ -79,7 +79,7 @@ func getTranscript(api *API, target, user string) *httptest.ResponseRecorder {
 
 func TestTranscriptReadsAPage(t *testing.T) {
 	f := &fakeTranscript{entries: []store.TranscriptRecord{
-		{ID: 3, At: testAt, Source: store.SourceVikunja, Kind: store.KindOwnerMessage, Author: "eric",
+		{ID: 3, At: testAt, Source: store.SourceImported, Kind: store.KindOwnerMessage, Author: "eric",
 			Ref: "https://v/tasks/2077#comment-1", Body: "<p>go</p>"},
 		{ID: 5, At: testAt.Add(time.Minute), Source: store.SourceGordon, Kind: store.KindRunEvent,
 			Author: "claude-opus", Detail: "queued", Ref: "vik-2077-gordon-impl-opus"},

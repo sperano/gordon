@@ -54,7 +54,7 @@ func (w *CompleteParentsSweep) Once(ctx context.Context) error {
 		if !ok {
 			continue
 		}
-		d, err := store.TaskUpdate(p.Task, proj.VikunjaID, event.Synthetic{Reconcile: CompleteParentsKey})
+		d, err := store.TaskUpdate(p.Task, proj.ID, event.Synthetic{Reconcile: CompleteParentsKey})
 		if err != nil {
 			return fmt.Errorf("complete parent %d: %w", p.Task, err)
 		}

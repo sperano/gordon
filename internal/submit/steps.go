@@ -41,7 +41,7 @@ func (s *StepLogs) Finished(ctx context.Context, r store.ObservedRun, t kelos.Ta
 	if i < 0 {
 		return nil
 	}
-	return s.Store.RecordStepLog(ctx, store.StepLog{Task: r.TaskID, Project: s.Projects[i].VikunjaID, Run: r.Name,
+	return s.Store.RecordStepLog(ctx, store.StepLog{Task: r.TaskID, Project: s.Projects[i].ID, Run: r.Name,
 		Phase: t.Phase(), Log: tail(t.Response(), MaxStepLogBytes)})
 }
 

@@ -11,11 +11,11 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// gordonIDOf is the Gordon id of Vikunja task vikunjaID's row.
-func gordonIDOf(t *testing.T, dbURL string, vikunjaID int64) int64 {
+// gordonIDOf is the Gordon id of the row keyed taskID.
+func gordonIDOf(t *testing.T, dbURL string, taskID int64) int64 {
 	t.Helper()
 	var id int64
-	storetest.QueryRow(t, dbURL, `SELECT id FROM tasks WHERE task_key = $1`, []any{vikunjaID}, &id)
+	storetest.QueryRow(t, dbURL, `SELECT id FROM tasks WHERE task_key = $1`, []any{taskID}, &id)
 	return id
 }
 

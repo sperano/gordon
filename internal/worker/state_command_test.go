@@ -166,7 +166,7 @@ func TestStateReaderReadsAStartsDefaultAgent(t *testing.T) {
 		t.Fatalf("unconfigured project: state %+v (%v), reads %v, want no settings read", st, err, defaults.projects)
 	}
 	noSettings := profile.Defaults()
-	noSettings.Projects = append(noSettings.Projects, profile.Project{Name: "empty", VikunjaID: 77})
+	noSettings.Projects = append(noSettings.Projects, profile.Project{Name: "empty", ID: 77})
 	tasks := commandTasks()
 	tasks.tasks[9] = event.Task{ID: 9, ProjectID: 77}
 	sr = StateReader{Config: noSettings, Tasks: tasks, Defaults: defaults}

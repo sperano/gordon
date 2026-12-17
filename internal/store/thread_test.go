@@ -21,13 +21,13 @@ func TestTaskThreadReadsTheTasksMessages(t *testing.T) {
 			VALUES ($1, $2, $3, $4, 'a', $5, NULLIF($5, ''), $6)`, task, old, string(source), string(kind), key, historical)
 	}
 	insert(5, store.SourceGordon, store.KindNotice, "notice", false)
-	insert(5, store.SourceVikunja, store.KindOwnerMessage, "vikunja/comment/1", false)
+	insert(5, store.SourceImported, store.KindOwnerMessage, "vikunja/comment/1", false)
 	insert(5, store.SourceGitHub, store.KindOwnerMessage, "github/1", false)
 	insert(5, store.SourceGordon, store.KindRunEvent, "run", false)
 	insert(5, store.SourceGordon, store.KindCommand, "command", false)
 	insert(5, store.SourceGordon, store.KindAgentReply, "reply", false)
-	insert(5, store.SourceVikunja, store.KindComment, "vikunja/comment/0", true)
-	insert(5, store.SourceVikunja, store.KindTaskCreated, "created", false)
+	insert(5, store.SourceImported, store.KindComment, "vikunja/comment/0", true)
+	insert(5, store.SourceImported, store.KindTaskCreated, "created", false)
 	insert(6, store.SourceGordon, store.KindNotice, "elsewhere", false)
 	rs, err := s.TaskThread(ctx, 5)
 	if err != nil {

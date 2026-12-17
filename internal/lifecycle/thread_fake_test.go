@@ -46,15 +46,15 @@ func newThread(p profile.Policy) *fakeThread { return &fakeThread{policy: p, nex
 func (f *fakeThread) comment(task, id int64, author, body string) {
 	kind := store.KindComment
 	switch {
-	case author != "" && author == f.policy.VikunjaOwner:
+	case author != "" && author == f.policy.Owner:
 		kind = store.KindOwnerMessage
-	case author != "" && author == f.policy.VikunjaServiceUser:
+	case author != "" && author == f.policy.ServiceUser:
 		kind = store.KindNotice
 	}
-	if agent, ok := notice.AgentReplyBy(author, f.policy.VikunjaServiceUser, body); ok {
+	if agent, ok := notice.AgentReplyBy(author, f.policy.ServiceUser, body); ok {
 		kind, author = store.KindAgentReply, agent
 	}
-	f.add(task, store.TranscriptEntry{TaskID: task, Source: store.SourceVikunja, Kind: kind, Author: author,
+	f.add(task, store.TranscriptEntry{TaskID: task, Source: store.SourceImported, Kind: kind, Author: author,
 		Body: body, Key: fmt.Sprintf("vikunja/comment/%d", id)}, fakeNow)
 }
 
@@ -68,7 +68,7 @@ func (f *fakeThread) message(task int64, kind store.TranscriptKind, author, body
 // Gordon records it (postNotice).
 func (f *fakeThread) notice(task int64, a action.Action, body string) int64 {
 	return f.add(task, store.TranscriptEntry{TaskID: task, Source: store.SourceGordon, Kind: store.KindNotice,
-		Author: f.policy.VikunjaServiceUser, Detail: a.Value, Key: a.Key, Body: body}, fakeNow)
+		Author: f.policy.ServiceUser, Detail: a.Value, Key: a.Key, Body: body}, fakeNow)
 }
 
 func (f *fakeThread) add(task int64, e store.TranscriptEntry, at time.Time) int64 {
@@ -94,7 +94,7 @@ func (f *fakeThread) TaskComments(_ context.Context, task int64) ([]event.TaskCo
 	if err != nil {
 		return nil, err
 	}
-	return transcript.Comments(rs, f.policy.VikunjaServiceUser), nil
+	return transcript.Comments(rs, f.policy.ServiceUser), nil
 }
 
 func (f *fakeThread) RecordKeyedEntry(_ context.Context, e store.TranscriptEntry) error {

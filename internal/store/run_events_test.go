@@ -89,7 +89,7 @@ func TestClaimRunStreams(t *testing.T) {
 	storetest.Exec(t, dbURL, `UPDATE runs SET state = 'active', task_exists = true`)
 	first := claimStream(t, s)
 	want := store.RunStream{StreamLease: store.StreamLease{TaskUID: streamUID, Token: first.Token},
-		RunName: runName, VikunjaID: transcriptTask}
+		RunName: runName, TaskID: transcriptTask}
 	if first.Token == "" || first != want {
 		t.Fatalf("claimed %+v, want %+v", first, want)
 	}
@@ -173,7 +173,7 @@ func TestRecordRunStream(t *testing.T) {
 	}
 	wantAttempts := []store.RunAttempt{{ID: "a0", Body: json.RawMessage(`{"id":"a0"}`)},
 		{ID: "a1", Body: json.RawMessage(`{"id":"a1","v":3}`)}}
-	if v.RunName != runName || v.VikunjaID != transcriptTask || string(v.Run) != `{"phase":"running"}` ||
+	if v.RunName != runName || v.TaskID != transcriptTask || string(v.Run) != `{"phase":"running"}` ||
 		v.Events != 3 || v.Dropped != 0 || v.SourceDropped != 2 || v.Ended != "" ||
 		!reflect.DeepEqual(v.Attempts, wantAttempts) {
 		t.Fatalf("RunStreamOf = %+v", v)

@@ -171,7 +171,7 @@ func (n CommandNewTask) validFields() error {
 	}
 	for i, r := range n.Relations {
 		switch {
-		case r.Kind.VikunjaKind() == "":
+		case r.Kind.ActionKind() == "":
 			return fmt.Errorf("%w: unknown relation kind %q", ErrMalformed, r.Kind)
 		case r.Other <= 0:
 			return fmt.Errorf("%w: other_task must be a positive task id", ErrMalformed)

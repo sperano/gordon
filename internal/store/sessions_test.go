@@ -26,7 +26,7 @@ const (
 
 func putSession(t *testing.T, s *store.Store, task int64, uid, body string) store.Session {
 	t.Helper()
-	got, err := s.PutSession(ctx, store.SessionPut{VikunjaID: task, TaskUID: uid, SessionID: sessionID,
+	got, err := s.PutSession(ctx, store.SessionPut{TaskID: task, TaskUID: uid, SessionID: sessionID,
 		Body: []byte(body)})
 	if err != nil {
 		t.Fatalf("PutSession %s: %v", uid, err)
@@ -44,7 +44,7 @@ func TestPutSessionStoresTheRunsFile(t *testing.T) {
 	}
 	got, err := s.SessionOf(ctx, 5, streamUID)
 	if err != nil || string(got.Body) != sessionFile || got.RunName != runName || got.SessionID != sessionID ||
-		got.VikunjaID != 5 || got.TaskUID != streamUID || hex.EncodeToString(got.SHA256) != sessionFileSHA {
+		got.TaskID != 5 || got.TaskUID != streamUID || hex.EncodeToString(got.SHA256) != sessionFileSHA {
 		t.Fatalf("SessionOf = %+v, %v", got, err)
 	}
 }
@@ -60,7 +60,7 @@ func runInbox(t *testing.T, dbURL string) int64 {
 func TestPutSessionByRunNameStoresUnderTheRunsTaskUID(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	followedRun(t, s)
-	put, err := s.PutSession(ctx, store.SessionPut{VikunjaID: 5, RunName: runName, InboxID: runInbox(t, dbURL),
+	put, err := s.PutSession(ctx, store.SessionPut{TaskID: 5, RunName: runName, InboxID: runInbox(t, dbURL),
 		SessionID: sessionID, Body: []byte(sessionFile)})
 	if err != nil || put.TaskUID != streamUID || put.RunName != runName {
 		t.Fatalf("PutSession = %+v, %v", put, err)
@@ -85,7 +85,7 @@ func TestPutSessionByRunNameRefusesWhatIsNoRunOfTheTask(t *testing.T) {
 		name  string
 		inbox int64
 	}{{6, runName, inbox}, {5, "vik-5-p-unknown", inbox}, {5, notSubmitted, inbox}, {5, runName, inbox + 1}} {
-		_, err := s.PutSession(ctx, store.SessionPut{VikunjaID: c.task, RunName: c.name, InboxID: c.inbox,
+		_, err := s.PutSession(ctx, store.SessionPut{TaskID: c.task, RunName: c.name, InboxID: c.inbox,
 			SessionID: sessionID, Body: []byte(sessionFile)})
 		if !errors.Is(err, store.ErrNotTaskRun) {
 			t.Errorf("PutSession task %d run %s/%d = %v, want ErrNotTaskRun", c.task, c.name, c.inbox, err)
@@ -110,7 +110,7 @@ func TestPutSessionNamesItsRunOneWay(t *testing.T) {
 		{RunName: runName},
 		{InboxID: inbox},
 	} {
-		p.VikunjaID, p.SessionID, p.Body = 5, sessionID, []byte(sessionFile)
+		p.TaskID, p.SessionID, p.Body = 5, sessionID, []byte(sessionFile)
 		if _, err := s.PutSession(ctx, p); err == nil || errors.Is(err, store.ErrNotTaskRun) {
 			t.Errorf("PutSession %q/%q/%d = %v, want an addressing error", p.TaskUID, p.RunName, p.InboxID, err)
 		}
@@ -125,7 +125,7 @@ func TestPutSessionReplacesTheRunsFile(t *testing.T) {
 	followedRun(t, s)
 	first := putSession(t, s, 5, streamUID, "old\n")
 	storetest.Exec(t, dbURL, `UPDATE agent_sessions SET updated_at = updated_at - interval '1 hour'`)
-	second, err := s.PutSession(ctx, store.SessionPut{VikunjaID: 5, TaskUID: streamUID, SessionID: nextSessionID,
+	second, err := s.PutSession(ctx, store.SessionPut{TaskID: 5, TaskUID: streamUID, SessionID: nextSessionID,
 		Body: []byte(sessionFile)})
 	if err != nil {
 		t.Fatal(err)
@@ -150,7 +150,7 @@ func TestPutSessionRefusesAUIDThatIsNoRunOfTheTask(t *testing.T) {
 		task int64
 		uid  string
 	}{{6, streamUID}, {5, nextUID}} {
-		_, err := s.PutSession(ctx, store.SessionPut{VikunjaID: c.task, TaskUID: c.uid, SessionID: sessionID,
+		_, err := s.PutSession(ctx, store.SessionPut{TaskID: c.task, TaskUID: c.uid, SessionID: sessionID,
 			Body: []byte(sessionFile)})
 		if !errors.Is(err, store.ErrNotTaskRun) {
 			t.Errorf("PutSession task %d uid %s = %v, want ErrNotTaskRun", c.task, c.uid, err)

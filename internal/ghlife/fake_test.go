@@ -310,15 +310,15 @@ type taskIDs struct {
 	err error
 }
 
-func (t taskIDs) TaskByKey(_ context.Context, vikunjaID int64) (int64, store.TaskRow, error) {
+func (t taskIDs) TaskByKey(_ context.Context, taskID int64) (int64, store.TaskRow, error) {
 	if t.err != nil {
 		return 0, store.TaskRow{}, t.err
 	}
-	id, ok := t.ids[vikunjaID]
+	id, ok := t.ids[taskID]
 	if !ok {
 		return 0, store.TaskRow{}, pgx.ErrNoRows
 	}
-	return id, store.TaskRow{Key: vikunjaID}, nil
+	return id, store.TaskRow{Key: taskID}, nil
 }
 
 // pages link a web app on which Vikunja tasks 5 and 7 are Gordon's 41

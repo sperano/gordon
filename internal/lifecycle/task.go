@@ -33,7 +33,7 @@ type Task struct {
 	Labels      []Label
 	Assignees   []User
 	// RelatedTasks holds the related tasks by legacy relation kind
-	// (store.VikunjaParentTask, ...).
+	// (store.RelationActionParentTask, ...).
 	RelatedTasks map[string][]Related
 }
 

@@ -59,7 +59,7 @@ func runStore(streams ...store.RunStreamView) *graphtest.Store {
 }
 
 func runStream(uid, ended string, events int) store.RunStreamView {
-	return store.RunStreamView{TaskUID: uid, RunName: "vik-2001", VikunjaID: 2001, Ended: ended, Events: events,
+	return store.RunStreamView{TaskUID: uid, RunName: "vik-2001", TaskID: 2001, Ended: ended, Events: events,
 		CreatedAt: stamp, UpdatedAt: stamp}
 }
 

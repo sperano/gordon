@@ -144,7 +144,7 @@ func (r Router) cmdCreateSubtasks(fd *FamilyDecision, proj profile.Project, c ev
 			proposed = append(proposed, notice.Proposed{Title: item.Title, Mode: item.Mode})
 		}
 		spec.Proposal, spec.SiblingBlockers = true, p.BlockedBy
-		a := createTask(proj.VikunjaID, key, spec)
+		a := createTask(proj.ID, key, spec)
 		if i > 0 {
 			a = a.WaitFor(fd.Actions[len(fd.Actions)-1])
 		}

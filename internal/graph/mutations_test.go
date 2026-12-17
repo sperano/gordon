@@ -226,7 +226,7 @@ func TestMessageModeWithoutACommandIsRefused(t *testing.T) {
 // order; a task of a project the configuration does not name has none.
 func TestTaskMoveProjects(t *testing.T) {
 	routing := testRouting()
-	routing.Projects = append([]profile.Project{{Name: "dummy", VikunjaID: 3}, {Name: "alpha", VikunjaID: 4}}, routing.Projects...)
+	routing.Projects = append([]profile.Project{{Name: "dummy", ID: 3}, {Name: "alpha", ID: 4}}, routing.Projects...)
 	for project, want := range map[string]string{
 		"gordon": `["alpha","dummy","wiki"]`,
 		"dummy":  `["alpha","gordon","wiki"]`,

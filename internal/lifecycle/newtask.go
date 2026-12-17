@@ -161,7 +161,7 @@ func (e *Executor) newGordonTask(p newTaskPlan) store.NewGordonTask {
 		Local: slices.Contains(spec.Labels, route.LocalLabel), ManualSteps: slices.Contains(spec.Labels, route.ManualStepsLabel),
 		Description: store.FillDescription(spec.Description)}}
 	for _, l := range spec.Labels {
-		t.Labels = append(t.Labels, store.TaskLabel{Title: l, CreatedBy: e.Policy.VikunjaServiceUser})
+		t.Labels = append(t.Labels, store.TaskLabel{Title: l, CreatedBy: e.Policy.ServiceUser})
 	}
 	if spec.AutoMergeLabel != "" {
 		t.Labels = append(t.Labels, store.TaskLabel{Title: spec.AutoMergeLabel, CreatedBy: e.Policy.AutoMergeLabelCreator})
@@ -305,7 +305,7 @@ func (e *Executor) queueFirstMessage(ctx context.Context, id int64, spec route.N
 // project, "" when none is.
 func (e *Executor) projectName(project int64) string {
 	for _, p := range e.Projects {
-		if p.VikunjaID == project {
+		if p.ID == project {
 			return p.Name
 		}
 	}

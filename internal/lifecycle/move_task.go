@@ -17,8 +17,8 @@ import (
 // task's lock unless a later move-task supersedes the one keyed key, and
 // then writes the row's project on the lock's transaction.
 type TaskMoves interface {
-	TaskProject(ctx context.Context, vikunjaID int64) (string, error)
-	WithMoveTask(ctx context.Context, target, key string, vikunjaID int64, project string,
+	TaskProject(ctx context.Context, taskID int64) (string, error)
+	WithMoveTask(ctx context.Context, target, key string, taskID int64, project string,
 		move func(context.Context) error) (superseded bool, err error)
 }
 

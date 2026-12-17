@@ -73,7 +73,7 @@
       "agent_configs": [
         "base",
         "@project",
-        "@vikunja",
+        "@mcp",
         "pr-conflict"
       ],
       "ttl_seconds_after_finished": 604800,
@@ -390,7 +390,7 @@
       "agent_configs": [
         "base",
         "@project",
-        "@vikunja",
+        "@mcp",
         "pr-followup"
       ],
       "annotations": {
@@ -1299,7 +1299,7 @@
       "agent_configs": [
         "base",
         "@project",
-        "@vikunja"
+        "@mcp"
       ],
       "annotations": {
         "task.spe.quebec/repository": "{{.repository}}",
@@ -1752,7 +1752,7 @@
       "agent_configs": [
         "base",
         "@project",
-        "@vikunja",
+        "@mcp",
         "vikunja-followup"
       ],
       "annotations": {
@@ -2302,7 +2302,7 @@
       "agent_configs": [
         "base",
         "@project",
-        "@vikunja",
+        "@mcp",
         "vikunja-followup"
       ],
       "annotations": {
@@ -2703,7 +2703,7 @@
       "agent_configs": [
         "base",
         "@project",
-        "@vikunja",
+        "@mcp",
         "vikunja-followup"
       ],
       "annotations": {
@@ -3108,7 +3108,7 @@
       "agent_configs": [
         "base",
         "@project",
-        "@vikunja"
+        "@mcp"
       ],
       "annotations": {
         "task.spe.quebec/repository": "{{.repository}}",
@@ -3706,7 +3706,7 @@
       "agent_configs": [
         "base",
         "@project",
-        "@vikunja",
+        "@mcp",
         "vikunja-followup"
       ],
       "annotations": {
@@ -4255,7 +4255,7 @@
       "agent_configs": [
         "base",
         "@project",
-        "@vikunja",
+        "@mcp",
         "vikunja-followup"
       ],
       "annotations": {
@@ -4888,25 +4888,25 @@
   },
   "variants": {
     "claude-fable": {
-      "vikunja_agent_config": "vikunja-claude-fable"
+      "mcp_agent_config": "vikunja-claude-fable"
     },
     "claude-haiku": {
-      "vikunja_agent_config": "vikunja-claude-haiku"
+      "mcp_agent_config": "vikunja-claude-haiku"
     },
     "claude-opus": {
-      "vikunja_agent_config": "vikunja-claude-opus"
+      "mcp_agent_config": "vikunja-claude-opus"
     },
     "claude-sonnet": {
-      "vikunja_agent_config": "vikunja-claude-sonnet"
+      "mcp_agent_config": "vikunja-claude-sonnet"
     },
     "deepseek": {
       "agent_config_suffix": "-opencode"
     },
     "gpt-astra": {
-      "vikunja_agent_config": "vikunja-gpt-astra"
+      "mcp_agent_config": "vikunja-gpt-astra"
     },
     "gpt-sol": {
-      "vikunja_agent_config": "vikunja-gpt-sol"
+      "mcp_agent_config": "vikunja-gpt-sol"
     },
     "qwen-coder": {
       "agent_config_suffix": "-opencode"
