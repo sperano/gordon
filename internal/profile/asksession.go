@@ -22,10 +22,12 @@ const maxSessionName = 253
 // sessionName is a DNS-1123 subdomain: what a Session's name may be.
 var sessionName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`)
 
-// AskSession is a project's warm Kelos Session (kelos.dev Session, in
-// the Kelos namespace) that answers its ask-lane messages. The Session
-// itself, its worker, credentials and idle policy, is deployed with
-// Kelos; Gordon only resumes it when idle-suspended and talks to it.
+// AskSession is a project's Kelos Session (kelos.dev Session, in the
+// Kelos namespace) that answers its ask-lane messages. A warm Session,
+// its worker, credentials and idle policy, is deployed with Kelos;
+// Gordon only resumes it when idle-suspended and talks to it. An
+// on-demand one (OnDemand) Gordon creates from its template when an ask
+// finds none, and Kelos deletes once idle.
 type AskSession struct {
 	// Name is the Session's name.
 	Name string `json:"name"`
@@ -35,6 +37,10 @@ type AskSession struct {
 	// TurnTimeoutSeconds bounds one ask's turn; 0 takes
 	// DefaultAskTurnTimeout.
 	TurnTimeoutSeconds int `json:"turn_timeout_seconds,omitempty"`
+	// OnDemand has Gordon create the Session, from its template in the
+	// Kelos namespace's ask-session-templates ConfigMap, when an ask
+	// finds none (a project's Sessions only).
+	OnDemand bool `json:"on_demand,omitempty"`
 }
 
 // TurnTimeout is how long one ask's turn may run.
@@ -57,6 +63,24 @@ func (p Project) FanOut() []AskSession {
 		return nil
 	}
 	return append([]AskSession{*p.AskSession}, p.FanOutSessions...)
+}
+
+// OnDemandSessions are the names of the projects' on-demand Sessions,
+// ask and fan-out ones (nil without one).
+func (c Config) OnDemandSessions() map[string]bool {
+	var out map[string]bool
+	for _, p := range c.Projects {
+		for _, a := range p.FanOut() {
+			if !a.OnDemand {
+				continue
+			}
+			if out == nil {
+				out = map[string]bool{}
+			}
+			out[a.Name] = true
+		}
+	}
+	return out
 }
 
 // MinFanOutSessions is the fewest Sessions a fan-out asks: fewer is an
