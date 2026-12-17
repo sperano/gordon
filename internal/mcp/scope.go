@@ -49,6 +49,9 @@ type Reads struct {
 	// Commands stores the write tools' commands (nil: they answer
 	// unavailable).
 	Commands Commands
+	// Descriptions writes an ask's description edit (nil:
+	// edit_description answers unavailable).
+	Descriptions DescriptionEditor
 	// Projects reports whether a name is a configured project's: the
 	// projects the cluster triage files in (nil: its tools answer
 	// unavailable).
