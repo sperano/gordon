@@ -1,5 +1,5 @@
 {
-  "description": "Every subtask of a running chain done: one chain-done notice, and the parent's row goes to review for the owner to close.",
+  "description": "Every subtask of a running top-level chain done: the closed chain-done notice, then the parent marked done after it; its row changes with the close, not here.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -84,10 +84,17 @@
         "reason": "chain-complete",
         "actions": [
           {
-            "key": "post-notice:vikunja/task/4330:chain-done",
+            "key": "post-notice:vikunja/task/4330:chain-done:closed",
             "kind": "post-notice",
             "target": "vikunja/task/4330",
-            "value": "chain-done"
+            "value": "chain-done",
+            "detail": "closed"
+          },
+          {
+            "key": "mark-done:vikunja/task/4330",
+            "kind": "mark-done",
+            "target": "vikunja/task/4330",
+            "after": "post-notice:vikunja/task/4330:chain-done:closed"
           }
         ],
         "schedule": {
@@ -108,20 +115,6 @@
       "task_id": 4330,
       "entry": 0,
       "in_doing": false
-    },
-    "status_change": {
-      "task_id": 4330,
-      "status": "review",
-      "from": [
-        "queued",
-        "running",
-        "waiting_on_you"
-      ],
-      "seed": {
-        "project": "hollingsworth",
-        "title": "",
-        "mode": "implement"
-      }
     }
   }
 }

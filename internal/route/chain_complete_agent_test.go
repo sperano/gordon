@@ -1,0 +1,174 @@
+package route_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/replay"
+	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/run"
+)
+
+// splitParent is agentParent with its created agent subtasks as its
+// fresh subtask relations, each done when its row is closed, and the
+// owner's extra subtasks.
+func splitParent(items []route.AgentSubtask, owners ...event.Related) route.State {
+	st := agentParent(items...)
+	for _, a := range items {
+		if a.Subtask != 0 {
+			done := a.Status == route.StatusDone || a.Status == route.StatusWontDo
+			st.Task.Relations.Subtasks = append(st.Task.Relations.Subtasks, event.Related{ID: a.Subtask, Done: done})
+		}
+	}
+	st.Task.Relations.Subtasks = append(st.Task.Relations.Subtasks, owners...)
+	return st
+}
+
+// settledItems are two agent subtasks of parent 40, one done, one closed
+// as won't do, and a third the owner rejected (closed as won't do).
+func settledItems() []route.AgentSubtask {
+	a := route.ProposalApproved
+	return []route.AgentSubtask{agentSub(1, a, route.StatusDone, true), agentSub(2, a, route.StatusWontDo, true),
+		agentSub(3, route.ProposalRejected, route.StatusWontDo, false)}
+}
+
+func decideSplit(t *testing.T, st route.State, led replay.Ledger) route.Decision {
+	t.Helper()
+	return router().DecideAuthenticated(updated(t, task(40, sillage, nil)), st, led)
+}
+
+// TestSplitParentClosesOnceItsSubtasksSettle pins the case a chain label
+// never covered: a task its agent split (create_subtasks), its subtasks
+// started one after the other as a chain's, closes as a complete chain
+// does once every subtask is finished (done, won't do, rejected, or an
+// owner's subtask archived with its row closed), from any open row.
+func TestSplitParentClosesOnceItsSubtasksSettle(t *testing.T) {
+	archived := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusWaitingOnYou},
+		{TaskID: 60, Status: route.StatusDone}}, Archived: []int64{60}}
+	cases := []struct {
+		name string
+		st   route.State
+		led  replay.Ledger
+	}{
+		{"waiting on the owner", splitParent(settledItems()),
+			replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusWaitingOnYou}}}},
+		{"running row, no live run", splitParent(settledItems()),
+			replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusRunning}}}},
+		{"owner's archived closed subtask", splitParent(settledItems(), event.Related{ID: 60}), archived},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d := decideSplit(t, c.st, c.led)
+			fd, ok := familyOf(d, run.VikunjaSubtasks)
+			if !ok {
+				t.Fatalf("no subtasks family in %+v", d)
+			}
+			expectFamily(t, fd, run.VikunjaSubtasks, route.Act, route.ReasonChainComplete)
+			if keys := replay.WriteKeys(d); !slices.Equal(keys, closeWrites) {
+				t.Errorf("wrote %v, want %v", keys, closeWrites)
+			}
+			expectChange(t, d.StatusChange, nil)
+		})
+	}
+}
+
+// TestSplitParentHeldOpen pins the split parents left open once their
+// subtasks are finished: a pending wake or one fired already (its agent
+// continues the work), a start waiting (queued), a live run of its own,
+// its pull request open, the no-agent or plan (discuss) label.
+func TestSplitParentHeldOpen(t *testing.T) {
+	waiting := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusWaitingOnYou}}}
+	pending := splitParent(settledItems())
+	pending.AgentSubtasks.Wake = &route.PendingWake{ID: 1, Members: []int64{1, 2}}
+	reported := splitParent(settledItems())
+	reported.AgentSubtasks.Items[0].Reported = true
+	liveRun := replay.Ledger{Tasks: waiting.Tasks,
+		Runs: []route.RunRecord{{Name: "grdn-40-x", Active: true, Exists: true, Family: run.TaskWake, TaskID: 40}}}
+	labelled := func(l string) route.State {
+		st := splitParent(settledItems())
+		st.Task.Labels = []string{l}
+		return st
+	}
+	cases := []struct {
+		name string
+		st   route.State
+		led  replay.Ledger
+	}{
+		{"wake pending", pending, waiting},
+		{"wake fired", reported, waiting},
+		{"start queued", splitParent(settledItems()),
+			replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusQueued}}}},
+		{"run live", splitParent(settledItems()), liveRun},
+		{"pull request open", labelled("pr open"), waiting},
+		{"no-agent", labelled("no-agent"), waiting},
+		{"plan", labelled("discuss"), waiting},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d := decideSplit(t, c.st, c.led)
+			fd, _ := familyOf(d, run.VikunjaSubtasks)
+			expectFamily(t, fd, run.VikunjaSubtasks, route.Ignore, route.ReasonCompleteHeld)
+			if keys := replay.WriteKeys(d); len(keys) != 0 {
+				t.Errorf("wrote %v, want nothing", keys)
+			}
+		})
+	}
+}
+
+// TestSplitParentNotComplete pins the split parents that are not
+// complete, so no subtasks family closes them: a subtask open (the
+// agent's or the owner's), a proposal waiting for the owner's go, one
+// approved and not created yet, one that failed to be created, and a
+// task with subtasks but none its agent's.
+func TestSplitParentNotComplete(t *testing.T) {
+	waiting := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusWaitingOnYou}}}
+	with := func(extra route.AgentSubtask) route.State {
+		return splitParent(append(settledItems(), extra))
+	}
+	cases := []struct {
+		name string
+		st   route.State
+	}{
+		{"agent subtask in review", with(agentSub(4, route.ProposalApproved, route.StatusReview, true))},
+		{"owner's subtask open", splitParent(settledItems(), event.Related{ID: 60})},
+		{"proposal waiting", with(route.AgentSubtask{ID: 4, State: route.ProposalProposed})},
+		{"approved, not created", with(route.AgentSubtask{ID: 4, State: route.ProposalApproved})},
+		{"failed", with(route.AgentSubtask{ID: 4, State: route.ProposalFailed})},
+		{"owner's subtasks only", splitParent(nil, event.Related{ID: 60, Done: true})},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d := decideSplit(t, c.st, waiting)
+			if keys := replay.WriteKeys(d); slices.Contains(keys, "mark-done:vikunja/task/40") {
+				t.Errorf("wrote %v, want no close", keys)
+			}
+			if fd, ok := familyOf(d, run.VikunjaSubtasks); ok && fd.Reason == route.ReasonChainComplete {
+				t.Errorf("subtasks family %+v, want no completion", fd)
+			}
+		})
+	}
+}
+
+// TestClosedOrArchivedSplitParentIsLeftAlone pins that a split parent
+// already closed, or archived (read-only), gets no family: no notice, no
+// close.
+func TestClosedOrArchivedSplitParentIsLeftAlone(t *testing.T) {
+	done := splitParent(settledItems())
+	done.Task.Done = true
+	archived := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusWaitingOnYou}}, Archived: []int64{40}}
+	for name, c := range map[string]struct {
+		st  route.State
+		led replay.Ledger
+	}{"done": {done, replay.Ledger{}}, "archived": {splitParent(settledItems()), archived}} {
+		t.Run(name, func(t *testing.T) {
+			d := decideSplit(t, c.st, c.led)
+			if fd, ok := familyOf(d, run.VikunjaSubtasks); ok {
+				t.Errorf("subtasks family %+v, want none", fd)
+			}
+			if keys := replay.WriteKeys(d); len(keys) != 0 {
+				t.Errorf("wrote %v, want nothing", keys)
+			}
+		})
+	}
+}

@@ -28,13 +28,20 @@ const ReasonSubtasksWaiting = "subtasks-waiting"
 // subtask's own start decides the rest (its open Vikunja blockers queue
 // it). A done parent still starts them: the owner's go on its proposals
 // comes after it closed. A task whose agent subtasks are all settled or
-// none approved has no family.
-func (r Router) agentSubtasks(proj profile.Project, st State) (FamilyDecision, bool) {
+// none approved has no family, unless they are all finished: then it
+// is closed as a complete chain is (agentDone).
+func (r Router) agentSubtasks(proj profile.Project, st State, led Ledger) (FamilyDecision, bool) {
 	parent, have := *st.Task, st.AgentSubtasks
-	if have == nil || r.chainParent(parent) || !slices.ContainsFunc(have.Items, schedulable) {
+	if have == nil || r.chainParent(parent) {
 		return FamilyDecision{}, false
 	}
 	fd := r.family(run.VikunjaSubtasks, proj.Name)
+	if r.agentDone(&fd, parent, have, led) {
+		return fd, true
+	}
+	if !slices.ContainsFunc(have.Items, schedulable) {
+		return FamilyDecision{}, false
+	}
 	agent, b := r.assignment(parent)
 	if b != nil {
 		agent = ""

@@ -272,3 +272,17 @@ func TestStartLinkText(t *testing.T) {
 		}
 	}
 }
+
+// TestDoneClosedReadsTheNestedOnlyText pins that a closed chain-done
+// notice in Markdown posted before every chain closed (its sentence named
+// "the chain above") still reads as closed, so its chain is not sent a
+// second closed notice; the open variant never does.
+func TestDoneClosedReadsTheNestedOnlyText(t *testing.T) {
+	before := "CHAIN COMPLETE. EVERY SUBTASK IS DONE. THE CARD IS CLOSED, SO THE CHAIN ABOVE MOVES ON.\n\nMERGED:\n\n- NONE ON RECORD."
+	if !DoneClosed(before) {
+		t.Errorf("DoneClosed(%q) = false, want true", before)
+	}
+	if open := (Chain{}).DoneText(nil, false); DoneClosed(open) {
+		t.Errorf("DoneClosed(%q) = true, want false", open)
+	}
+}

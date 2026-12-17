@@ -30,12 +30,18 @@ func (r Router) chain(proj profile.Project, st State, led Ledger, mv move) (Fami
 	}
 	fd := r.family(run.VikunjaChain, proj.Name)
 	started := chainStarted(mv)
+	nodes, complete := r.chainComplete(st, led)
 	switch {
 	case parent.Done:
 		fd.Outcome, fd.Reason = Ignore, ReasonTaskDone
 	case led.TaskArchived(parent.ID):
-		// Read-only, as done: its chain starts nothing.
+		// Read-only, as done: its chain starts nothing, closes nothing.
 		fd.Outcome, fd.Reason = Ignore, ReasonTaskArchived
+	case complete:
+		// Whatever its row says (under way, idle, or in review from
+		// before every chain closed): nothing is left to step.
+		r.complete(&fd, parent, led)
+		fd.Schedule = schedule(parent, proj, nodes)
 	case mv.left:
 		r.pause(&fd, mv.status)
 	case !started && !slices.Contains(chainActiveStatuses, mv.status):
@@ -82,28 +88,6 @@ func (r Router) pause(fd *FamilyDecision, status string) {
 // (chainStatus): stepping through its subtasks, held for the owner, or
 // waiting for the tasks blocking it.
 var chainActiveStatuses = []string{StatusQueued, StatusRunning, StatusWaitingOnYou}
-
-// complete finishes a chain whose subtasks are all done. A nested chain
-// (a parent of its own carries the chain label) closes itself after its
-// notice, so the chain above counts it done and moves on; a top-level
-// chain goes to review (its row: chainStatus) for the owner to look over
-// and close. No card is moved.
-func (r Router) complete(fd *FamilyDecision, parent event.Task, st State) {
-	target := action.VikunjaTask(parent.ID)
-	if r.nested(st) {
-		note := action.Notice(target, notice.ChainDone, notice.ChainClosed)
-		fd.Actions = append(fd.Actions, note, action.New(action.MarkDone, target, "").WaitFor(note))
-		return
-	}
-	fd.Actions = append(fd.Actions, action.Notice(target, notice.ChainDone, ""))
-}
-
-// nested reports a chain that is itself a step of a chain: one of its
-// fresh parents carries the chain label. Unread parents count as none.
-func (r Router) nested(st State) bool {
-	l := r.Config.Policy.ChainLabel
-	return st.ParentsRead && slices.ContainsFunc(st.Parents, func(t event.Task) bool { return t.HasLabel(l) })
-}
 
 // inFlight reports an open subtask queued, running, in review or waiting
 // on the owner: its row showing its start happened or waits (for its

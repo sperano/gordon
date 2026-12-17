@@ -115,22 +115,28 @@ func (c Chain) NoAgentText() string {
 		chainNoAgentMark, codes(c.AgentUsers))
 }
 
-// ChainClosed is the chain-done detail of a nested chain, which Gordon
-// closes itself instead of leaving it in review for the owner.
+// ChainClosed is the chain-done detail of a chain Gordon closes itself
+// (every chain since 2026-12-17, a nested one before) instead of leaving
+// it in review for the owner.
 const ChainClosed = "closed"
 
 // chainClosedText is the sentence only a closed chain-done notice says.
-const chainClosedText = " THE CARD IS CLOSED, SO THE CHAIN ABOVE MOVES ON."
+const chainClosedText = " THE CARD IS CLOSED. A CHAIN ABOVE, IF ANY, MOVES ON."
 
-// DoneClosed reports a chain-done notice of a nested chain Gordon closed,
-// telling it apart from the top-level one, which goes to review for the
-// owner to close.
+// chainClosedMark is what every closed chain-done notice says, a nested
+// chain's posted before every chain closed included (" THE CARD IS
+// CLOSED, SO THE CHAIN ABOVE MOVES ON.").
+const chainClosedMark = " THE CARD IS CLOSED"
+
+// DoneClosed reports a chain-done notice of a chain Gordon closed,
+// telling it apart from one posted before 2026-12-17 on a top-level
+// chain, which went to review for the owner to close.
 func DoneClosed(text string) bool {
-	return strings.Contains(text, chainClosedText)
+	return strings.Contains(text, chainClosedMark)
 }
 
-// DoneText is subtask_chain.done_comment; closed is a nested chain's,
-// whose card Gordon closes so the chain above moves on.
+// DoneText is subtask_chain.done_comment; closed is that of a chain
+// Gordon closes, which a chain above, if any, then counts done.
 func (c Chain) DoneText(prs []string, closed bool) string {
 	items := []string{"- NONE ON RECORD."}
 	if len(prs) > 0 {

@@ -153,8 +153,9 @@ func TestGlobalSessionWiring(t *testing.T) {
 // TestPasses: the observer (its completion record first, then the
 // failure notices, then the step logs; the slot wake-ups when a run
 // finishes), the limit restarts, the steps wait, the slot wake-ups'
-// backstop, the subtask wakes' backstop, the stale drafts' sweep, the
-// stalled asks' notices and the global Session's pass.
+// backstop, the subtask wakes' backstop, the complete parents' sweep,
+// the stale drafts' sweep, the stalled asks' notices and the global
+// Session's pass.
 func TestPasses(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{}, Restart: config.Restart{Max: 4, Grace: time.Minute,
 		Fallback: time.Hour}, ReconcileInterval: 2 * time.Minute}
@@ -166,19 +167,22 @@ func TestPasses(t *testing.T) {
 	checks := checkReaderStub{}
 	m := metrics.New()
 	got := passes(cfg, nil, k, syncs, checks, m, discardLog())
-	if len(got) != 8 {
+	if len(got) != 9 {
 		t.Fatalf("passes %v", got)
 	}
-	if p, ok := got[7].(*globalsession.Pass); !ok || p.Kelos != k || p.Global != cfg.Routing.GlobalSession ||
+	if p, ok := got[8].(*globalsession.Pass); !ok || p.Kelos != k || p.Global != cfg.Routing.GlobalSession ||
 		p.Namespace != "kelos-agents" || p.Log == nil {
-		t.Errorf("global session pass %+v, want the client, the configuration's Session, the namespace and a logger", got[7])
+		t.Errorf("global session pass %+v, want the client, the configuration's Session, the namespace and a logger", got[8])
 	}
-	if w, ok := got[6].(*asklane.StallWatch); !ok || w.Author != cfg.Routing.Policy.VikunjaServiceUser ||
+	if w, ok := got[7].(*asklane.StallWatch); !ok || w.Author != cfg.Routing.Policy.VikunjaServiceUser ||
 		w.Metrics != m || w.Now == nil || w.Log == nil {
-		t.Errorf("ask stall watch %+v, want the service user, the metrics, a clock and a logger", got[6])
+		t.Errorf("ask stall watch %+v, want the service user, the metrics, a clock and a logger", got[7])
 	}
-	if d, ok := got[5].(*lifecycle.DraftSweep); !ok || d.Store == nil || len(d.Projects) == 0 || d.Log == nil {
-		t.Errorf("draft sweep %+v, want the store, the projects and a logger", got[5])
+	if d, ok := got[6].(*lifecycle.DraftSweep); !ok || d.Store == nil || len(d.Projects) == 0 || d.Log == nil {
+		t.Errorf("draft sweep %+v, want the store, the projects and a logger", got[6])
+	}
+	if c, ok := got[5].(*worker.CompleteParentsSweep); !ok || c.Store == nil || len(c.Config.Projects) == 0 || c.Log == nil {
+		t.Errorf("complete parents sweep %+v, want the store, the projects and a logger", got[5])
 	}
 	obs, ok := got[0].(*submit.Observer)
 	if !ok || len(obs.Finished) != 4 || len(obs.Ended) != 1 {

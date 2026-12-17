@@ -282,7 +282,7 @@ func (e *Executor) restartText(ctx context.Context, name string, task int64) (st
 
 // chain is what the chain notices name, each task linked to its page in
 // Gordon's web app (Vikunja's without one). No review bucket: a complete
-// chain's card is not moved (its row goes to review), so its done notice
+// chain's card is not moved (its row closes), so its done notice
 // promises no move.
 func (e *Executor) chain() notice.Chain {
 	p := e.Policy

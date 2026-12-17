@@ -31,7 +31,7 @@ type planned struct {
 	archived, waitsOnArchived bool
 }
 
-// chainStep waits, starts subtasks, or finishes (run_chain). A chain
+// chainStep waits or starts subtasks (run_chain). A chain
 // just started acts even when it only waits (its row goes running, or
 // queued while every open subtask is blocked), so its next decisions step
 // it; one with no subtasks is not started. Its schedule (the subtasks'
@@ -44,11 +44,9 @@ func (r Router) chainStep(fd *FamilyDecision, proj profile.Project, parent event
 	case len(subs) == 0:
 		fd.Reason = ReasonChainNoTasks
 	default:
+		// A complete chain never gets here: Router.chain completes it.
 		nodes := r.plan(subs, st, led)
-		if !slices.ContainsFunc(nodes, func(p planned) bool { return p.node.State != NodeFinished }) {
-			fd.Reason = ReasonChainComplete
-			r.complete(fd, parent, st)
-		} else if proj.ParallelSubtasks {
+		if proj.ParallelSubtasks {
 			r.stepParallel(fd, parent, agent, nodes)
 		} else {
 			r.stepSequential(fd, parent, agent, nodes)

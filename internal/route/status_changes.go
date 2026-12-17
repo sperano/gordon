@@ -80,8 +80,9 @@ var chainHolds = []string{notice.ChainStopped, notice.ChainWaiting, notice.Chain
 // (ReasonChainStuck) or an archived open task does (ReasonChainArchived),
 // back to the backlog once
 // paused, queued while it waits for the tasks blocking it or its
-// subtasks, in review once a top-level chain is complete (a nested one is
-// marked done instead), running while it starts or waits for a subtask.
+// subtasks, running while it starts or waits for a subtask. A complete
+// chain changes none: it is marked done (its row closes with the write),
+// or held open as it was.
 // A chain under way changes only from a status under way, so a decision
 // that read it before a pause cannot undo the pause; one a drag just
 // started changes from any status (a task Gordon starts is open again).
@@ -93,7 +94,6 @@ func chainStatus(task int64, fd FamilyDecision, started bool) *StatusChange {
 	held := slices.ContainsFunc(fd.Actions, func(a action.Action) bool {
 		return a.Kind == action.PostNotice && slices.Contains(chainHolds, a.Value)
 	}) && len(fd.Starts) == 0 && fd.Reason != ReasonChainWaiting
-	closes := slices.ContainsFunc(fd.Actions, func(a action.Action) bool { return a.Kind == action.MarkDone })
 	switch {
 	case held || fd.Reason == ReasonChainStuck || fd.Reason == ReasonChainArchived:
 		return change(task, StatusWaitingOnYou, from...)
@@ -101,8 +101,6 @@ func chainStatus(task int64, fd FamilyDecision, started bool) *StatusChange {
 		return change(task, StatusBacklog, chainActiveStatuses...)
 	case fd.Reason == ReasonBlocked:
 		return change(task, StatusQueued, from...)
-	case fd.Reason == ReasonChainComplete && !closes:
-		return change(task, StatusReview, from...)
 	case fd.Reason == "" || fd.Reason == ReasonChainWaiting:
 		return change(task, StatusRunning, from...)
 	}
