@@ -82,25 +82,13 @@ func TestLifecycleToolsButStartTakeNoAgent(t *testing.T) {
 	}
 }
 
-// TestLifecycleToolsKeepTheAsksScope: each tool reaches a task directly
-// related to the asked one, and refuses a second hop's, an unrelated or
-// a missing task alike.
-func TestLifecycleToolsKeepTheAsksScope(t *testing.T) {
+// TestLifecycleToolsReachAnyTask: each tool reaches any task, related to the asked one or
+// not, and refuses a missing one as not found.
+func TestLifecycleToolsReachAnyTask(t *testing.T) {
 	for _, c := range lifecycleCases {
 		t.Run(c.tool, func(t *testing.T) {
 			f, cmds := lifecycleFixture(t)
-			if a := accepted(t, f.call(c.tool, `{"task_id":8}`)); a.TaskID != 8 {
-				t.Errorf("answer %+v, want task 8", a)
-			}
-			for _, id := range []string{"10", "11", "99"} {
-				got := f.callError(c.tool, `{"task_id":`+id+`}`)
-				if want := "task " + id + " is neither your task nor directly related to it"; got != want {
-					t.Errorf("task %s: %q, want %q", id, got, want)
-				}
-			}
-			if len(cmds.accepted) != 1 || cmds.accepted[0].Task != 2074 || cmds.accepted[0].Name != c.command {
-				t.Errorf("commands %+v, want one %s on the parent (Vikunja 2074)", cmds.accepted, c.command)
-			}
+			checkReachesAnyTask(t, f, cmds, c.tool, func(id string) string { return `{"task_id":` + id + `}` }, c.command)
 		})
 	}
 }

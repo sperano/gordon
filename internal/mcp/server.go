@@ -220,7 +220,7 @@ func validID(id json.RawMessage) bool {
 // dispatch runs one request's method for principal who: a task's agent
 // gets the task tools, the cluster triage identity its own, a
 // workstation agent's identity the task tools on the task each call
-// names, an ask token the task tools' reads and task writes.
+// names, an ask token the task tools' reads (of any task) and task writes.
 func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any, *rpcError) {
 	switch req.Method {
 	case "initialize":
@@ -248,7 +248,7 @@ func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any,
 		case IsWorkstation(who.Identity):
 			return s.callWorkstation(ctx, who.Identity, req.Params)
 		case who.Ask:
-			return s.callTool(withAsker(ctx, who.Agent), who.Task, s.askRunners(), req.Params)
+			return s.callTool(withAnyTask(withAsker(ctx, who.Agent)), who.Task, s.askRunners(), req.Params)
 		}
 		return s.callTool(ctx, who.Task, s.runners(), req.Params)
 	default:
