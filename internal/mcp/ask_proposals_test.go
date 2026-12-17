@@ -45,7 +45,8 @@ func proposalFixture(t *testing.T) (*fixture, *fakeCommands, *fakeSubtasks) {
 
 // TestProposalToolsSendTheOwnersCommand: each tool stores the owner's go
 // or no-go on the asked task, recorded as the ask's agent's: on every
-// proposal still waiting without subtask_ids, else on the proposals of
+// proposal still waiting without subtask_ids (omitted or null), else on
+// the proposals of
 // the subtasks it names, a decided one included (the worker finds it
 // decided).
 func TestProposalToolsSendTheOwnersCommand(t *testing.T) {
@@ -54,10 +55,13 @@ func TestProposalToolsSendTheOwnersCommand(t *testing.T) {
 			f, cmds, _ := proposalFixture(t)
 			a := accepted(t, f.call(c.tool, `{}`))
 			b := accepted(t, f.call(c.tool, `{"subtask_ids":[12,9],"request_id":"go"}`))
+			accepted(t, f.call(c.tool, `{"subtask_ids":null,"request_id":"null"}`))
 			want := []event.Command{
 				{Key: "mcp-ask-" + c.tool + "-r1", Task: ownTask, Name: c.command, Proposals: []int64{1, 2}},
-				{Key: "mcp-ask-" + c.tool + "-go", Task: ownTask, Name: c.command, Proposals: []int64{3, 1}}}
-			if !reflect.DeepEqual(cmds.accepted, want) || !reflect.DeepEqual(cmds.askers, []string{askAgent, askAgent}) {
+				{Key: "mcp-ask-" + c.tool + "-go", Task: ownTask, Name: c.command, Proposals: []int64{3, 1}},
+				{Key: "mcp-ask-" + c.tool + "-null", Task: ownTask, Name: c.command, Proposals: []int64{1, 2}}}
+			askers := []string{askAgent, askAgent, askAgent}
+			if !reflect.DeepEqual(cmds.accepted, want) || !reflect.DeepEqual(cmds.askers, askers) {
 				t.Errorf("commands %+v by %v, want %+v by %s", cmds.accepted, cmds.askers, want, askAgent)
 			}
 			if a != (Accepted{TaskID: 7, RequestID: "r1", Note: acceptedNote}) ||
@@ -188,7 +192,9 @@ func TestProposalToolsNeedAnAskNamingItsAgent(t *testing.T) {
 }
 
 // TestProposalToolDefinitions: each tool takes task_id, subtask_ids and
-// request_id, none required; only reject_subtasks is destructive; each
+// request_id, none required; subtask_ids holds 1 to
+// event.MaxProposalsPerCommand positive ids; only reject_subtasks is
+// destructive; each
 // says an archived parent is decided and ends with the owner's command
 // note.
 func TestProposalToolDefinitions(t *testing.T) {
@@ -200,6 +206,11 @@ func TestProposalToolDefinitions(t *testing.T) {
 		}
 		if got := tl.InputSchema["required"]; got != nil {
 			t.Errorf("%s: required %#v, want none", c.tool, got)
+		}
+		ids := tl.InputSchema["properties"].(map[string]any)["subtask_ids"].(map[string]any)
+		if ids["type"] != "array" || ids["minItems"] != 1 || ids["maxItems"] != event.MaxProposalsPerCommand ||
+			!reflect.DeepEqual(ids["items"], map[string]any{"type": "integer", "minimum": 1}) {
+			t.Errorf("%s: subtask_ids %v", c.tool, ids)
 		}
 		if got := tl.Annotations["destructiveHint"]; got != c.destructive {
 			t.Errorf("%s: destructiveHint %v, want %v", c.tool, got, c.destructive)

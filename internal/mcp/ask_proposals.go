@@ -20,7 +20,8 @@ const (
 
 // decideArgs are a proposal tool's arguments: the parent (task_id) and
 // the Gordon ids of the proposed subtasks it decides, omitted (nil) for
-// every proposal of it still waiting; an empty list is refused.
+// every proposal of it still waiting (null too); an empty list is
+// refused.
 type decideArgs struct {
 	lifecycleArgs
 	SubtaskIDs []int64 `json:"subtask_ids"`
