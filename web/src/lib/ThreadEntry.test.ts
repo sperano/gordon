@@ -228,7 +228,7 @@ describe('ThreadEntry', () => {
 		]);
 	});
 
-	it("keeps the global chat's branch into a new task always shown, with its branches listed", () => {
+	it("gives the global chat's branch into a new task no reveal class, and lists its branches", () => {
 		const { container } = render(ThreadEntry, { now: NOW,
 			entry: entry(1),
 			onbranch: vi.fn(),
