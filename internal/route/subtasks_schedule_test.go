@@ -159,12 +159,14 @@ func TestAgentSubtaskStartMakesTheParentRunning(t *testing.T) {
 // TestAgentSubtasksSettledParentWaitsOnTheOwner: a running parent whose
 // agent subtasks all settled (or wait for the owner's go) waits on the
 // owner; one with a subtask still to settle, a pending wake, a run of
-// its own under way, or not running changes nothing.
+// its own or a post-merge step under way, or not running changes
+// nothing.
 func TestAgentSubtasksSettledParentWaitsOnTheOwner(t *testing.T) {
 	a, p := route.ProposalApproved, route.ProposalProposed
 	done := agentSub(1, a, route.StatusDone, true)
 	proposed := agentSub(2, p, route.StatusBacklog, false)
 	active := route.RunRecord{Name: "own", Active: true, Exists: true, Family: run.TaskImplement, TaskID: 40}
+	step := route.RunRecord{Name: "step", Active: true, Exists: true, Family: run.PostMergeSteps, TaskID: 40}
 	for _, c := range []struct {
 		name    string
 		items   []route.AgentSubtask
@@ -179,6 +181,7 @@ func TestAgentSubtasksSettledParentWaitsOnTheOwner(t *testing.T) {
 			parentLedger(route.StatusRunning), false},
 		{"wake pending", []route.AgentSubtask{done}, true, parentLedger(route.StatusRunning), false},
 		{"own run", []route.AgentSubtask{done}, false, parentLedger(route.StatusRunning, active), false},
+		{"step run", []route.AgentSubtask{done}, false, parentLedger(route.StatusRunning, step), false},
 		{"not running", []route.AgentSubtask{done}, false, parentLedger(route.StatusWaitingOnYou), false},
 		{"no subtasks", nil, false, parentLedger(route.StatusRunning), false},
 	} {

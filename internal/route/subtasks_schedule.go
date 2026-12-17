@@ -77,8 +77,8 @@ func (r Router) agentSubtasks(proj profile.Project, st State, led Ledger) (Famil
 // subtasksSettled is the family of a parent the start of its agent
 // subtasks made running, once none is left in flight: every one is
 // settled or waits for the owner's go, no wake of it is pending (the
-// wake's run takes it from running) and no run of its own is active
-// (its end sets the status). It changes nothing but the status: the
+// wake's run takes it from running) and no run of its own, a post-merge
+// step's included, is active (its end sets the status). It changes nothing but the status: the
 // parent waits on the owner (ReasonSubtasksSettled).
 func (r Router) subtasksSettled(proj profile.Project, parent event.Task, have AgentSubtasks, led Ledger) (FamilyDecision, bool) {
 	if len(have.Items) == 0 || have.Wake != nil || led.TaskStatus(parent.ID) != StatusRunning {
@@ -90,13 +90,18 @@ func (r Router) subtasksSettled(proj profile.Project, parent event.Task, have Ag
 	}) {
 		return FamilyDecision{}, false
 	}
-	if slices.ContainsFunc(led.TaskRuns(parent.ID, run.TaskFamilies), func(rec RunRecord) bool { return rec.Active }) {
+	if slices.ContainsFunc(led.TaskRuns(parent.ID, parentRunFamilies), func(rec RunRecord) bool { return rec.Active }) {
 		return FamilyDecision{}, false
 	}
 	fd := r.family(run.VikunjaSubtasks, proj.Name)
 	fd.Outcome, fd.Reason = Ignore, ReasonSubtasksSettled
 	return fd, true
 }
+
+// parentRunFamilies are the families of a parent's own runs whose end
+// sets its status: its task runs and its post-merge steps (a step run
+// keeps it running: stepsStatus).
+var parentRunFamilies = append(slices.Clone(run.TaskFamilies), run.PostMergeSteps)
 
 // chainParent reports a task the chain family schedules.
 func (r Router) chainParent(t event.Task) bool {

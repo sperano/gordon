@@ -176,7 +176,8 @@ labels, ntfy and auto-merge.
   only, never an agent) and Gordon's own wake of a task whose awaited
   subtasks are settled (`wake`, the only path that starts that task's next
   run, family `task-wake`; the agent subtasks' scheduling family
-  `vikunja-subtasks` starts children only): a start dispatches its run and a
+  `vikunja-subtasks` starts children only, though a start makes the
+  parent `running`): a start dispatches its run and a
   cancel stops the live runs directly, from the task row (a chain parent's
   start makes its row running and requeues it), the others are the writes of
   the existing action whose family then acts (a re-review's synthetic

@@ -3506,8 +3506,8 @@ created) and `subtask_wakes` (at most one pending wake per task).
   and no subtask is in flight (every start waits for a slot). A
   `running` parent goes back to `waiting_on_you` on its next decision
   once every agent subtask is settled or waits for the go, unless a wake
-  of it is pending (the wake's run takes it) or a run of its own is
-  active (`subtasks-settled`).
+  of it is pending (the wake's run takes it) or a run of its own, a
+  post-merge step's included, is active (`subtasks-settled`).
 - **Wake.** `wait_for_subtasks`, or `create_subtasks` with
   `wake_when_done`, records a wake request over the named subtasks; a
   task has one pending wake, a new request joining it. The agent then
@@ -3524,7 +3524,8 @@ created) and `subtask_wakes` (at most one pending wake per task).
   notice and starts the parent's next run, `task-wake` (or
   `task-wake-discuss` on a discuss task), named
   `grdn-<task>-<project>-wake-w<id>`. It is the only path that starts the
-  parent: the scheduler starts children only. A wake that fired on a
+  parent: the scheduler starts children only (it sets the parent's
+  status, never runs it: "Parent status" above). A wake that fired on a
   task since closed, put in the backlog, or under a follow-up only posts the results
   (`wake-no-run`). A wake that starts no run on a task left queued or
   running (the owner added `no-agent` or removed its agent before the
