@@ -224,11 +224,8 @@ type RunRecord struct {
 	// Family and TaskID locate the run on its task.
 	Family run.Family `json:"family,omitempty"`
 	TaskID int64      `json:"task_id,omitempty"`
-	// Comment is the owner's request a follow-up answers (0 for any
+	// Message is the Gordon-owned message a follow-up answers (0 for any
 	// other run).
-	Comment int64 `json:"comment,omitempty"`
-	// Message is the Gordon-owned message a follow-up answers in place
-	// of a comment (0 for any other run).
 	Message int64 `json:"message,omitempty"`
 	// Workspace and PR locate a PR follow-up run on its pull request.
 	Workspace string `json:"workspace,omitempty"`

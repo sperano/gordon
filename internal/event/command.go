@@ -260,13 +260,9 @@ type Command struct {
 	// FixSuggestions is the value a set-fix-suggestions gives the task's
 	// fix-suggestions flag; nil for any other command.
 	FixSuggestions *bool `json:"fix_suggestions,omitempty"`
-	// Comment is the comment whose queued follow-up a retract
-	// takes back; 0 takes back every queued one, and any other command
-	// has none.
-	Comment int64 `json:"comment,omitempty"`
 	// Message is the Gordon message (a do command's inbox row id) whose
-	// queued follow-up a retract takes back, in place of Comment; 0 for
-	// any other command.
+	// queued follow-up a retract takes back; 0 takes back every queued
+	// one, and any other command has none.
 	Message int64 `json:"message,omitempty"`
 	// Chain is the chain parent whose chain starts the task with this
 	// start (its Agent then only fills a task with no agent); 0 for any
@@ -397,16 +393,10 @@ func (c Command) Validate() error {
 		return fmt.Errorf("%w: unknown command %q", ErrMalformed, c.Name)
 	case c.Chain != 0 && (c.Name != CommandStart || c.Chain < 0 || c.Chain == c.Task):
 		return fmt.Errorf("%w: only start takes a chain, another positive task id", ErrMalformed)
-	case c.Comment != 0 && c.Name != CommandRetract:
-		return fmt.Errorf("%w: only retract takes a comment", ErrMalformed)
-	case c.Comment < 0:
-		return fmt.Errorf("%w: comment must be a positive comment id", ErrMalformed)
 	case c.Message != 0 && c.Name != CommandRetract:
 		return fmt.Errorf("%w: only retract takes a message", ErrMalformed)
 	case c.Message < 0:
 		return fmt.Errorf("%w: message must be a positive Gordon message id", ErrMalformed)
-	case c.Message != 0 && c.Comment != 0:
-		return fmt.Errorf("%w: retract takes a comment or a message, not both", ErrMalformed)
 	case c.Name == CommandSetFixSuggestions:
 		return c.validFixSuggestions()
 	case c.FixSuggestions != nil:

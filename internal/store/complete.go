@@ -38,7 +38,7 @@ var requestKinds = map[event.Kind]bool{
 // Complete finishes a claimed row with its decision, in one transaction
 // fenced by the lease: the decision; for each family that has runs or
 // actions, its runs and its actions in the outbox (an unanswered owner
-// request's reaction and notice included); the task row's status change
+// request's writes included); the task row's status change
 // and the projection of its status; the decision's requeues (synthetic
 // inbox rows); and the handled request.
 //
@@ -170,7 +170,7 @@ func finishItem(ctx context.Context, tx pgx.Tx, l Lease, verdict string) (kind, 
 
 // recordsRequest reports a decision that handles its owner request: one
 // that dispatches or acts, or queues writes (an unanswered request's
-// reaction and notice).
+// reaction).
 func recordsRequest(dec route.Decision) bool {
 	o := dec.Outcome
 	if len(dec.Families) > 0 {

@@ -272,7 +272,6 @@ func TestCommandDetail(t *testing.T) {
 		"move dummy":                {Name: event.CommandMove, Project: "dummy"},
 		"retract":                   {Name: event.CommandRetract},
 		"ask":                       {Name: event.CommandAsk, Text: "why?"},
-		"retract comment 9001":      {Name: event.CommandRetract, Comment: 9001},
 		"retract message 42":        {Name: event.CommandRetract, Message: 42},
 		"do":                        {Name: event.CommandDo, Text: "go"},
 		"set-flag manual_steps off": {Name: event.CommandSetFlag, Flag: &event.CommandFlag{Name: event.FlagManualSteps}},

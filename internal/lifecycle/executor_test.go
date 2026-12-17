@@ -113,22 +113,24 @@ func TestLabelConditions(t *testing.T) {
 	}
 }
 
-// TestRetiredKindsWriteNothing: a bucket move, a reaction and a status
-// projection queued before Vikunja was retired are applied, whatever
-// their target, and write nothing.
-func TestRetiredKindsWriteNothing(t *testing.T) {
+// TestRetiredKindsHaveNoWriter: the kinds that only wrote a Vikunja card
+// (a bucket move, a reaction on a task comment, a status projection) are
+// no task writes any more: one is refused for good and never recovered,
+// writing nothing (202612170825_retired_task_actions.sql finished those
+// still queued).
+func TestRetiredKindsHaveNoWriter(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
-	for _, a := range []action.Action{action.New(action.MoveBucket, action.Task(5), "Doing"),
+	for _, a := range []action.Action{action.New("move-bucket", action.Task(5), "Doing"),
 		action.New(action.React, action.TaskComment(9), "eyes"),
-		action.New(action.ProjectStatus, action.Task(5), string(store.StatusRunning)),
-		action.New(action.MoveBucket, action.Task(404), "Doing")} {
-		if applied, err := ex.Recover(ctx, a); err != nil || !applied {
-			t.Fatalf("%s: Recover = %v, %v; want applied", a.Key, applied, err)
+		action.New("project-status", action.Task(5), string(store.StatusRunning))} {
+		if applied, err := ex.Recover(ctx, a); err != nil || applied {
+			t.Fatalf("%s: Recover = %v, %v; want not applied", a.Key, applied, err)
 		}
-		if err := ex.Execute(ctx, a); err != nil {
-			t.Fatalf("%s: Execute = %v", a.Key, err)
+		err := ex.Execute(ctx, a)
+		if want := "permanent: no task writer for " + string(a.Kind); !worker.IsPermanent(err) || err.Error() != want {
+			t.Fatalf("%s: Execute = %v, want %s", a.Key, err, want)
 		}
 	}
 	if len(f.g.writes) != 0 || len(f.starts.queued) != 0 {
@@ -256,29 +258,26 @@ func TestMarkDone(t *testing.T) {
 	}
 }
 
-// TestUnansweredAndStop renders the notices: the unanswered one reads
-// the task's agent now; the cancel stop notice names the deleted Tasks and
-// says nothing of an in-progress label the task still carries.
-func TestUnansweredAndStop(t *testing.T) {
+// TestStopNoticeAndRetiredUnanswered renders the cancel stop notice: it
+// names the deleted Tasks and says nothing of an in-progress label the
+// task still carries. The retired unanswered notice has no text: one
+// still queued is refused for good, posting nothing.
+func TestStopNoticeAndRetiredUnanswered(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3, Labels: []Label{{Title: "in progress"}},
 		Assignees: []User{{Username: "claude-opus"}}})
 	ex := executor(f, nil)
-	if err := ex.Execute(ctx, action.Notice(action.Task(5), notice.Unanswered, "9:multiple-agent-assignees")); err != nil {
-		t.Fatal(err)
-	}
 	if err := ex.Execute(ctx, action.Notice(action.Task(5), notice.CancelStop, "a,b")); err != nil {
 		t.Fatal(err)
 	}
-	cs := f.posts(5)
-	if len(cs) != 2 || !strings.Contains(cs[0].Comment, "(COMMENT 9)") ||
-		!strings.Contains(cs[0].Comment, "(`claude-opus`)") ||
-		!strings.Contains(cs[1].Comment, "`a`, `b`") ||
-		strings.Contains(cs[1].Comment, "LABEL COULD NOT BE REMOVED") {
-		t.Fatalf("comments %+v", cs)
+	err := ex.Execute(ctx, action.Notice(action.Task(5), "unanswered", "9:multiple-agent-assignees"))
+	if !worker.IsPermanent(err) || err.Error() != `permanent: no text for notice kind "unanswered"` {
+		t.Fatalf("unanswered notice: %v, want permanent: no text for its kind", err)
 	}
-	if err := ex.Execute(ctx, action.Notice(action.Task(5), notice.Unanswered, "bad")); !worker.IsPermanent(err) {
-		t.Fatalf("malformed detail: %v, want permanent", err)
+	cs := f.posts(5)
+	if len(cs) != 1 || !strings.Contains(cs[0].Comment, "`a`, `b`") ||
+		strings.Contains(cs[0].Comment, "LABEL COULD NOT BE REMOVED") {
+		t.Fatalf("comments %+v, want the stop notice alone", cs)
 	}
 }
 

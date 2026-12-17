@@ -19,7 +19,6 @@ const (
 	React        Kind = "react"
 	AddLabel     Kind = "add-label"
 	RemoveLabel  Kind = "remove-label"
-	MoveBucket   Kind = "move-bucket"
 	MarkDone     Kind = "mark-done"
 	PostNotice   Kind = "post-notice"
 	ConvertDraft Kind = "convert-to-draft"
@@ -104,10 +103,6 @@ const (
 	// SetRelation adds the relation Value ("<relation kind>:<other
 	// task>") to the target task, or removes it when Detail is "remove".
 	SetRelation Kind = "set-relation"
-	// ProjectStatus was the projection of the status Value onto the
-	// target task's `gordon:<status>` label; one
-	// still queued is applied with no write.
-	ProjectStatus Kind = "project-status"
 	// CreateSubtask creates a subtask of the target task in its project
 	// and relates them, once per Value (the agent command's key, which
 	// the subtask's description carries as its mark); Detail is the

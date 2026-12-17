@@ -17,7 +17,7 @@ const ReasonNoMessageID = "message-without-id"
 // status change, so it queues behind the task's responder, is retracted
 // and counts against the limits. Its inbox row is the message: that row's
 // id names the run. No comment exists to react to, and a refusal is the
-// decision's reason rather than an unanswered notice.
+// decision's reason.
 //
 // A plan is a do the task's agent answers in plan mode whatever the
 // task's mode or state: a discuss answer, read-only.

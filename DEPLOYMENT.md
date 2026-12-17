@@ -1072,8 +1072,8 @@ without `policy.trigger` a request, as if it started with it:
   the worker reads (`GET /pulls/{n}/reviews/{id}/comments`) on an agent
   pull request only.
 
-An implicit comment that meets none of this is ignored without a 👀 or an
-unanswered notice; a `/gordon` comment keeps both. Request keys and their
+An implicit comment that meets none of this is ignored without a 👀; a
+`/gordon` comment keeps it. Request keys and their
 dedupe are unchanged, and the GitHub reconciliation recovers implicit
 requests with the same predicate (nothing recovers a missed
 comment on a task). Loop safety rests on no automation commenting as
@@ -2084,7 +2084,7 @@ author the variant) and the subtask events on each parent (`subtask_event`:
 `added`, `removed` or the subtask's new status, ref its task key, body its
 title). A `/v2/` command adds a `command` entry (source `gordon`, detail the
 command and its arguments, `start claude-opus`, `set-relation blocked_by
-12`, `set-flag local on`, `retract comment 9001`, `set-resources cores cores-8 memory default`; an agent command's text and subtask title stay
+12`, `set-flag local on`, `retract message 42`, `set-resources cores cores-8 memory default`; an agent command's text and subtask title stay
 out); a `/gordon` command comment is its comment's entry.
 A `set-relation` that acted (an agent's too) also adds a `command`
 entry to its other task's thread (key the command's and `/other`, detail
@@ -2106,7 +2106,7 @@ command of the owner's that did nothing also adds a `notice` (source
 task was already as asked (the duplicates of "Task commands"), body the
 sentence as literal Markdown (`re-review was refused: no-open-pull-request`). It is where a
 command sent through Gordon learns its refusal, since no comment
-exists for an unanswered notice to answer; Gordon's own commands and an
+exists for a notice to answer; Gordon's own commands and an
 agent's add none. Gordon's notices (`notice`, source `gordon`, author
 `service_user`, detail the notice's kind, body its Markdown, key
 the action's; notices recorded before were HTML, and every reader takes
@@ -2364,8 +2364,8 @@ server do not change.
   project; the task itself is refused here, a relation that would close
   a cycle by the worker, `relation-cycle`),
   `runSteps` `run-steps`, `retract(id, key, comment, message)` `retract`
-  (`comment` the id of a queued `/gordon` comment, or `message` a Gordon message id,
-  never both) and `sendMessage(id, key, mode, text)`: `ask` for `mode:
+  (`message` a Gordon message id; `comment`, deprecated, is refused:
+  no follow-up answers a comment any more) and `sendMessage(id, key, mode, text)`: `ask` for `mode:
   ASK`, `fan-out` for `mode: FAN_OUT` (refused before it is stored on a
   task whose project has fewer than two ask Sessions), `do` for `mode:
   DO`, `plan` for `mode: PLAN`, `note` for `mode: NOTE`; `approveSubtasks(id, key, proposals)` `approve-subtasks` and
@@ -3079,10 +3079,10 @@ decided as the follow-up families decide a `/gordon` comment:
 | `cancel-merge-when-green` | the `auto_merge_label` taken off; the duplicate `auto-merge-unset` when the task does not carry it as its `auto_merge_label_creator` made it, refused with `auto-merge-not-configured` without the label and its creator configured and `task-done` on a done task | the readiness family no longer merges the task's pull request |
 | `set-relation` | the relation (`parent`, `subtask`, `blocked_by`, `blocking`, `related`) added, or removed with `"remove": true`, between any two tasks, whatever their projects. A parent, subtask, blocker or blocked task that would close a cycle is refused with `relation-cycle`: the fresh task already stands the other way to the other task, or Gordon's stored relations of that kind (`task_relations`) lead back from it | the requeues: the relation is written to `task_relations` at once, and so shows in the web app |
 | `run-steps` | the next post-merge step's runner Task (the first, or a failed one again as its next attempt) | the post-merge steps family runs the rest (see "Post-merge steps") |
-| `retract` | the task's queued messages taken back: each follow-up still waiting for its Task (only the one answering the queued `/gordon` comment `comment` or the Gordon message `message`, when one is given) finished under the admission lock, its submission cancelled; one whose Task was created meanwhile is left running. When the retraction leaves no run of the task answering it (none unfinished, and no finished run whose Task Kelos still runs), the row goes from `running` to `waiting_on_you`, decided after the admission lock is released, on the task's locked row; refused with `nothing-queued` when nothing is queued | — |
+| `retract` | the task's queued messages taken back: each follow-up still waiting for its Task (only the one answering the Gordon message `message`, when one is given) finished under the admission lock, its submission cancelled; one whose Task was created meanwhile is left running. When the retraction leaves no run of the task answering it (none unfinished, and no finished run whose Task Kelos still runs), the row goes from `running` to `waiting_on_you`, decided after the admission lock is released, on the task's locked row; refused with `nothing-queued` when nothing is queued | — |
 | `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"), on an open or a closed (done or won't do) task alike, whose status it leaves alone but on an ask-mode task, which it makes running from the backlog or waiting on you, and its reply (or its dead-letter) waiting on you again once no other ask on the task is unanswered; refused with `ask-lane-off` when the project has no `ask_session`. On the global chat task, posted to `global_session` instead (refused `global-chat-off` without it), the one command that task takes: every other is refused `global-task` (see "Global conversation") | the Session's reply joins the transcript when its turn ends |
 | `fan-out` | the owner's `text` posted to every ask Session of the project side by side: its `ask_session` and each `fan_out_sessions` entry (see "Ask lane"), one `ask-session` action each; refused with `fan-out-off` when the project has fewer than two (the web app's `sendMessage(mode: FAN_OUT)` refuses it before storing it) | each Session's reply joins the transcript under its agent when its turn ends |
-| `do` | the owner's `text` (Markdown) as a message to the task's agent, owned by Gordon: the command's inbox row is the message and that row's id its id. Decided as a `/gordon` comment on the task is (same blockers: `no-agent-label`, the assignment's; same mode: an answer on a task closed (done or won't do), a discuss answer, a follow-up on the branch once the task started or its pull request is open, else an answer; same status change to `running`, none on a closed task), into the same family's run, named `grdn-<task>-<project>-followup-msg<id>` and carrying `message_id` where a comment's carries `comment_id`. It waits behind the run answering the task, counts against the limits and is retracted like a comment's follow-up. No reaction (there is no comment) and, when refused, no unanswered notice on the task: the refusal is the decision's reason and a notice in the thread. The message, its start notice and the agent's reply are all on the task's thread | the follow-up run; its start notice on the task's thread |
+| `do` | the owner's `text` (Markdown) as a message to the task's agent, owned by Gordon: the command's inbox row is the message and that row's id its id. Decided as a `/gordon` comment on the task is (same blockers: `no-agent-label`, the assignment's; same mode: an answer on a task closed (done or won't do), a discuss answer, a follow-up on the branch once the task started or its pull request is open, else an answer; same status change to `running`, none on a closed task), into the same family's run, named `grdn-<task>-<project>-followup-msg<id>` and carrying `message_id` where a comment's carries `comment_id`. It waits behind the run answering the task, counts against the limits and is retracted (`retract`). No reaction (there is no comment); when refused, the refusal is the decision's reason and a notice in the thread. The message, its start notice and the agent's reply are all on the task's thread | the follow-up run; its start notice on the task's thread |
 | `plan` | a `do` its agent answers in plan mode whatever the task's mode or state: decided as a do (same blockers, the same `message_id`, run name, queue, limits, retract and status change), but always into the discuss follow-up (`task-followup-discuss`, mode `discuss`): read-only, without the task's branch, committing nothing. Its transcript entry is an `owner_message`, detail `plan`, its ref the message's | the discuss answer; its start notice on the task's thread |
 | `note` | nothing but the owner's `text` (Markdown) recorded in the task's transcript as an `owner_message`, detail `note`: no run, no ask, no status change. It is for the record: no model reads it, as run prompts' transcript and the MCP server's `read_transcript` leave notes out. Refused only on an archived task | — |
 | `comment` (agents only) | the agent's reply recorded on the task's thread (see "Agent MCP server") | — |
@@ -3120,12 +3120,10 @@ decision's `dispatch`, one waiting for its blockers `act` with reason
 `blocked`.
 
 `POST /v2/tasks/{id}/commands` (the Gordon task id) takes
-`{"command","agent","relation":{"kind","other_task","remove"},"comment","message","text","proposals","fix_suggestions","project","resources":{"cores","memory"}}` (at most
+`{"command","agent","relation":{"kind","other_task","remove"},"message","text","proposals","fix_suggestions","project","resources":{"cores","memory"}}` (at most
 128 KiB, nothing else; `agent` only with `start` and always with `set-agent`, 1 to 64 of
-`A-Z a-z 0-9 . _ -`; `comment` only with `retract`, a positive
-id of a queued `/gordon` comment; `message` only with `retract`, a positive Gordon message id
-(the `message/<id>` ref of a `do`'s transcript entry), never with
-`comment`; `text` only and always with `ask`, `fan-out`, `do`, `plan` and `note`, Markdown of at most
+`A-Z a-z 0-9 . _ -`; `message` only with `retract`, a positive Gordon message id
+(the `message/<id>` ref of a `do`'s transcript entry); `text` only and always with `ask`, `fan-out`, `do`, `plan` and `note`, Markdown of at most
 16 KiB, UTF-8 without NUL and not blank; `proposals` only and always with `approve-subtasks` and `reject-subtasks`, 1 to 64 positive proposal ids; `fix_suggestions` (a boolean)
 only and always with `set-fix-suggestions`; `resources` only and always with `set-resources`, both names,
 each `""` or at most 64 bytes of printable UTF-8; `project` only and always with `move`, 1 to 64 of
@@ -3161,7 +3159,7 @@ send these commands. The owner's one-word comment `/gordon <command>`
 `approve-subtasks` and `reject-subtasks`: every proposal still waiting), and `/gordon set-resources
 <cores> <memory>` (two choice names, `default` for none; a name with a blank cannot be sent this way),
 keyed `gordon-comment-<comment id>`, sent the same command
-instead of a follow-up when comments were read: 👀 when it acted or dispatched, 👀 and the unanswered notice naming
+instead of a follow-up when comments were read: 👀 when it acted or dispatched, 👀 and a notice naming
 the reason when it was refused.
 
 ## Agent MCP server
@@ -3489,7 +3487,7 @@ tools:
 | `add_note` | `text` (required, Markdown, at most 16 KiB): a `note`, as `sendMessage` in note mode: its `owner_message` entry (detail `note`) is the agent's, it starts nothing and no model reads it (`read_transcript` leaves it out). It is not the ask's reply, which Gordon still records from the turn's text |
 | `send_do` | `instruction` (required, Markdown, at most 16 KiB as the web app's message: the owner's instruction in the ask's words): a `do`, as `sendMessage` in do mode: decided as a `/gordon` comment, a follow-up on the task's branch once it has run (waiting on the owner, in review, running) or its pull request is open, an answer otherwise. The way to resume a task that has run, which `start_task` refuses (`in-progress`) |
 | `send_plan` | `instruction` (as `send_do`'s): a `plan`, as `sendMessage` in plan mode: a read-only discuss answer whatever the task's mode or state |
-| `retract` | `message` (a Gordon message id, the `message/<id>` ref of a do or plan entry, `ask-for-owner/message/<id>` for an ask's) or `comment` (the id of a queued `/gordon` comment), optional, not both; neither: every queued message. A `retract`, as `retract`; nothing queued is refused (`nothing-queued`) |
+| `retract` | `message` (a Gordon message id, the `message/<id>` ref of a do or plan entry, `ask-for-owner/message/<id>` for an ask's), optional; none: every queued message. A `retract`, as `retract`; nothing queued is refused (`nothing-queued`) |
 | `rereview` | a `re-review` of the task's latest agent pull request at its head, as `rereview`: refused without one (`no-open-pull-request`), on a closed one (`pull-request-closed`) and on a draft (`draft`) |
 | `merge_when_green` | a `merge-when-green`, as `mergeWhenGreen`: refused while auto merge is not configured (`auto-merge-not-configured`) and on a done task (`task-done`); a task whose merge is queued already is unchanged (`auto-merge-set`) |
 | `approve_subtasks` | `subtask_ids` (optional, 1 to 64 Gordon ids of the task's proposed subtasks; `task_id` is their parent): an `approve-subtasks` of their proposals, as `approveSubtasks`; omitted: every proposal of the task still waiting, read by the MCP server (`AgentSubtasksOf`). Refused at once with none waiting (`no-proposals`) and on a task that is no proposal of the parent; proposals decided already are unchanged (`proposals-decided`). An archived parent is decided too, its status left alone; its chain starts nothing, so an approved subtask of it starts with `start_task` |

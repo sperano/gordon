@@ -37,8 +37,6 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 	switch a.Value {
 	case notice.Start:
 		return e.startText(ctx, a.Detail, task)
-	case notice.Unanswered:
-		return e.unansweredText(ctx, a.Detail, task)
 	case notice.CancelStop:
 		return notice.CancelText(p.Trigger, strings.Split(a.Detail, ",")), nil
 	case notice.Failed:
@@ -89,26 +87,6 @@ func (e *Executor) startText(ctx context.Context, name string, task int64) (stri
 		return notice.StartLinkText(s), nil
 	}
 	return notice.StartText(s), nil
-}
-
-func (e *Executor) unansweredText(ctx context.Context, detail string, task int64) (string, error) {
-	cs, reason, ok := strings.Cut(detail, ":")
-	comment, err := strconv.ParseInt(cs, 10, 64)
-	if !ok || err != nil {
-		return "", worker.Permanent(fmt.Errorf("unanswered detail %q", detail))
-	}
-	t, err := e.task(ctx, task)
-	if err != nil {
-		return "", err
-	}
-	var assigned []string
-	for _, u := range t.Assignees {
-		if slices.Contains(e.Agents, u.Username) {
-			assigned = append(assigned, u.Username)
-		}
-	}
-	item := notice.UnansweredReason(reason, e.Policy.NoAgentLabel, e.Agents, assigned)
-	return notice.UnansweredText(e.Policy.Trigger, comment, []string{item}), nil
 }
 
 // pullRequestText is the pr-open or merged notice of the pull request

@@ -83,7 +83,7 @@ func TestFollowUpWaitsForTheTasksLiveRun(t *testing.T) {
 	e.perform(t)
 	h := &allHolds{}
 	e.exec.Holds = h
-	fu := e.followUp(t, impl, implementID, 9001)
+	fu := e.messageFollowUp(t, impl, implementID, 9001)
 	e.perform(t)
 	st, attempts, msg := e.action(t, fu)
 	if st != store.ActionPending || attempts != 0 || msg != "task answered first by "+impl ||

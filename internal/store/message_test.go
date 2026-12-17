@@ -36,11 +36,11 @@ func TestMessageRunIsReadByItsMessage(t *testing.T) {
 	recorded(t, s, "k1", dec.RequestKey, dec)
 	led := s.Ledger(ctx)
 	got := led.TaskRuns(5, []run.Family{run.TaskFollowUp})
-	if led.Err != nil || len(got) != 1 || got[0].Name != name || got[0].Message != 42 || got[0].Comment != 0 {
+	if led.Err != nil || len(got) != 1 || got[0].Name != name || got[0].Message != 42 {
 		t.Fatalf("TaskRuns = %+v (%v), want the run of message 42", got, led.Err)
 	}
 	r, err := s.RunToSubmit(ctx, name)
-	if err != nil || r.MessageID != 42 || r.CommentID != 0 || r.TaskID != 5 {
+	if err != nil || r.MessageID != 42 || r.TaskID != 5 {
 		t.Fatalf("RunToSubmit = %+v, %v; want message 42 and no comment", r, err)
 	}
 }

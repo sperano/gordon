@@ -172,8 +172,7 @@ func TestLedgerTaskRuns(t *testing.T) {
 	recorded(t, s, "k1", "vikunja/comment/1", submitOnly())
 	led := s.Ledger(ctx)
 	got := led.TaskRuns(5, []run.Family{run.TaskFollowUp})
-	if led.Err != nil || len(got) != 1 || got[0].Name != runName || !got[0].Active || got[0].Family != run.TaskFollowUp ||
-		got[0].Comment != 1 {
+	if led.Err != nil || len(got) != 1 || got[0].Name != runName || !got[0].Active || got[0].Family != run.TaskFollowUp {
 		t.Fatalf("TaskRuns = %+v (%v)", got, led.Err)
 	}
 	if other := led.TaskRuns(5, run.AgentFamilies); len(other) != 0 {

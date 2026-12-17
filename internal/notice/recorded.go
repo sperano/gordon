@@ -22,7 +22,6 @@ const (
 	Start        = "start"
 	Stop         = "stop"
 	Discuss      = "discuss"
-	Unanswered   = "unanswered"
 	Failed       = "failed"
 	ChainStarted = "chain-started"
 	ChainWaiting = "chain-waiting"

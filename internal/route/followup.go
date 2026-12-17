@@ -51,9 +51,9 @@ type followUpBlock struct {
 	reason  string
 }
 
-// followUpBlocker is why no agent answers a wake, in unanswered_notice.reasons()
-// order: a closed task (done or won't do) gets none, and a task done
-// since the comment was sent is stale.
+// followUpBlocker is why no agent answers a wake: a closed task (done or
+// won't do) gets none, and a task done since the comment was sent is
+// stale.
 func (r Router) followUpBlocker(sent, fresh event.Task) *followUpBlock {
 	switch {
 	case fresh.Done && !sent.Done:

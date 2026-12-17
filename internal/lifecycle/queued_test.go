@@ -55,7 +55,7 @@ func TestHoldsQueueTheHoldOnItsRun(t *testing.T) {
 	q := &queueLog{}
 	h := &Holds{Store: q}
 	r := store.SubmitRun{Name: runName, InboxID: 9, Family: run.TaskFollowUp, Project: "hollingsworth", TaskID: 5,
-		CommentID: 7}
+		MessageID: 7}
 	if err := h.Held(ctx, r, limitHold); err != nil {
 		t.Fatal(err)
 	}

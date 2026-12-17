@@ -24,22 +24,18 @@ type addNoteArgs struct {
 	Text string `json:"text"`
 }
 
-// retractArgs are retract's; both ids omitted take back every queued
-// message. They are pointers so that an id given as 0, which
+// retractArgs are retract's; the message id omitted takes back every
+// queued message. It is a pointer so that an id given as 0, which
 // event.Command reads as not set, is refused instead of widening the
 // retract to every queued message.
 type retractArgs struct {
 	lifecycleArgs
 	Message *int64 `json:"message"`
-	Comment *int64 `json:"comment"`
 }
 
-// Refusals of a retract id given but not positive, worded as the
-// command's Validate words a negative one.
-const (
-	msgRetractMessageID = "message must be a positive Gordon message id"
-	msgRetractCommentID = "comment must be a positive comment id"
-)
+// msgRetractMessageID refuses a retract message id given but not
+// positive, worded as the command's Validate words a negative one.
+const msgRetractMessageID = "message must be a positive Gordon message id"
 
 // retractID is id's value, 0 when omitted; a given id that is not
 // positive is refused with msg.
@@ -74,11 +70,7 @@ func decodeRetract(raw json.RawMessage) (lifecycleArgs, event.Command, *toolErro
 	if err != nil {
 		return lifecycleArgs{}, event.Command{}, err
 	}
-	comment, err := retractID(a.Comment, msgRetractCommentID)
-	if err != nil {
-		return lifecycleArgs{}, event.Command{}, err
-	}
-	return a.lifecycleArgs, event.Command{Name: event.CommandRetract, Message: message, Comment: comment}, nil
+	return a.lifecycleArgs, event.Command{Name: event.CommandRetract, Message: message}, nil
 }
 
 // positiveIDProperty is an optional positive id described by description.
@@ -97,12 +89,11 @@ var messageTools = []askOwnerTool{
 		[]string{"text"}, decodeAddNote),
 	destructive(fieldTool(ToolRetract, "Retract", "For the owner: take back the task's queued messages "+
 		"(do or plan follow-ups not started yet), as the web app's retract: every one, or only the one message "+
-		"or comment names. It starts nothing and stops no run already started; with nothing queued, Gordon "+
+		"names. It starts nothing and stops no run already started; with nothing queued, Gordon "+
 		"refuses it (nothing-queued)."+archivedNote+ownerCommandNote,
 		map[string]any{
 			"message": positiveIDProperty("Gordon message id: the number after message/ in the ref of a do or " +
-				"plan entry of read_transcript. Omitted with comment: every queued message."),
-			"comment": positiveIDProperty("Comment id of a queued /gordon comment, in place of message."),
+				"plan entry of read_transcript. Omitted: every queued message."),
 		}, nil, decodeRetract)),
 }
 

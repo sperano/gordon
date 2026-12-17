@@ -168,7 +168,7 @@ func TestCompleteSecondDeliveryOfARequestQueuesNothing(t *testing.T) {
 }
 
 // unanswered is an owner request no agent answers: ignored, with its
-// reaction and notice.
+// writes.
 func unanswered(actions ...action.Action) route.Decision {
 	return route.Decision{Outcome: route.Ignore, RequestKey: "vikunja/comment/1", Families: []route.FamilyDecision{{
 		Family: run.TaskFollowUpAnswer, Project: "gordon",
@@ -179,17 +179,17 @@ func TestCompleteQueuesAnUnansweredRequestsActions(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	id := accept(t, s, "k")
 	it := claimOne(t, s, "w")
-	react := action.New(action.React, action.TaskComment(1), "eyes")
-	notice := action.Notice(action.TaskComment(1), route.NoticeUnanswered, "task-done")
-	got, err := s.Complete(ctx, it.Lease, unanswered(react, notice))
+	react := action.New(action.React, action.GitHubComment("o/r", "c", 1), "eyes")
+	draft := action.New(action.ConvertDraft, action.PullRequest("o/r", 2), "")
+	got, err := s.Complete(ctx, it.Lease, unanswered(react, draft))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Outcome != route.Ignore || got.Families[0].Outcome != route.Ignore || got.Families[0].Reason != "task-done" {
 		t.Fatalf("decision = %s/%s, want the router's ignore/task-done", got.Outcome, got.Families[0].Reason)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM actions WHERE inbox_id = $1 AND kind IN ('react', 'post-notice')`, id); n != 2 {
-		t.Fatalf("%d actions queued, want the reaction and the notice", n)
+	if n := count(t, dbURL, `SELECT count(*) FROM actions WHERE inbox_id = $1 AND kind IN ('react', 'convert-to-draft')`, id); n != 2 {
+		t.Fatalf("%d actions queued, want the reaction and the draft conversion", n)
 	}
 	var executed bool
 	var outcome string

@@ -311,22 +311,12 @@ func TestAgentsOfAGordonOnlyTask(t *testing.T) {
 	announced(t, ex, starts, id, setAgent)
 }
 
-// TestBoardOfAGordonOnlyTask: a bucket move and a status projection have
-// nothing to write on a task, and a move-task writes its row's project
-// only and queues the task's update in its new project.
+// TestBoardOfAGordonOnlyTask: a move-task writes its row's project only
+// and queues the task's update in its new project.
 func TestBoardOfAGordonOnlyTask(t *testing.T) {
 	_, ex, g, starts, id := onlyWorld(t)
 	target := action.Task(id)
 	g.setStatus(id, store.StatusRunning)
-	for _, a := range []action.Action{action.New(action.MoveBucket, target, "Doing"),
-		action.New(action.ProjectStatus, target, string(store.StatusRunning))} {
-		if applied, err := ex.Recover(ctx, a); err != nil || !applied {
-			t.Fatalf("%s: Recover = %v, %v; want applied", a.Kind, applied, err)
-		}
-		if err := ex.Execute(ctx, a); err != nil {
-			t.Fatalf("%s: %v", a.Kind, err)
-		}
-	}
 	move := action.New(action.MoveTask, target, "4")
 	move.Detail = "vigie"
 	if err := ex.Execute(ctx, move); err != nil || g.get(id).row.Project != "vigie" {

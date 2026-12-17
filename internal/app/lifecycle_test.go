@@ -66,8 +66,8 @@ func TestTaskLimits(t *testing.T) {
 }
 
 // TestTaskExecutorIsAlwaysRegistered: the task lifecycle executor performs
-// each of its kinds, the retired project-status among them, with no Vikunja
-// token or URL configured, and is the only executor of project-status.
+// each of its kinds with no Vikunja token or URL configured, and is the
+// only executor of set-relation.
 func TestTaskExecutorIsAlwaysRegistered(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults()}
 	out := map[action.Kind]worker.Executor{}
@@ -81,7 +81,7 @@ func TestTaskExecutorIsAlwaysRegistered(t *testing.T) {
 			t.Errorf("%s executors %+v, want the task lifecycle executor", kind, byProvider.Executors)
 		}
 	}
-	if byProvider := out[action.ProjectStatus].(worker.ByProvider); len(byProvider.Executors) != 1 {
-		t.Fatalf("project-status executors %+v, want the lifecycle executor alone", byProvider.Executors)
+	if byProvider := out[action.SetRelation].(worker.ByProvider); len(byProvider.Executors) != 1 {
+		t.Fatalf("set-relation executors %+v, want the lifecycle executor alone", byProvider.Executors)
 	}
 }

@@ -158,8 +158,8 @@ func decisionOutcome(dec route.Decision) route.Outcome {
 }
 
 // refusal is the notice of a command the decision did nothing for: a
-// command sent through Gordon has no comment an unanswered notice
-// could answer, so its thread says why itself. Its detail is the verdict
+// command sent through Gordon has no comment a notice could answer, so
+// its thread says why itself. Its detail is the verdict
 // and the decision's reason ("refused no-open-pull-request", "unchanged
 // auto-merge-set"), its body the sentence, as literal Markdown.
 func refusal(cfg profile.Config, ev event.Event, task int64, dec route.Decision) (store.TranscriptEntry, bool) {
@@ -242,9 +242,6 @@ func CommandDetail(c event.Command) string {
 	}
 	if c.FixSuggestions != nil {
 		parts = append(parts, flagValues[*c.FixSuggestions])
-	}
-	if c.Comment != 0 {
-		parts = append(parts, "comment", strconv.FormatInt(c.Comment, 10))
 	}
 	if c.Message != 0 {
 		parts = append(parts, "message", strconv.FormatInt(c.Message, 10))

@@ -219,8 +219,7 @@ labels, ntfy and auto-merge.
   at the first failure, and the task finished once every step succeeded). A
   `do` command (`command_do.go`) is the owner's message owned by Gordon:
   decided as a `/gordon` comment on the task is, its inbox row's id naming
-  the run; a `retract` takes back a comment's or a message's queued
-  follow-up.
+  the run; a `retract` takes back a message's queued follow-up.
 - `internal/dispatch`: The Task a run submits: the resolved profile (agent,
   model, effort, ServiceAccount, Workspace) plus per-family, per-Workspace,
   per-profile and per-variant templates (prompt, labels, annotations, agent
@@ -324,9 +323,8 @@ labels, ntfy and auto-merge.
   the description are the only columns the web role may `UPDATE`, ended by
   triggers on new activity and on the last open blocker settling or its
   blocked-by relation being removed; `task_relations`: parent, blocked by,
-  related; a decision's status change written in its transaction, a task the
-  sync has not seen created from its seed, and the row's status projected as
-  a `project-status` action when it changed or the card shows another), the
+  related; a decision's status change written in its transaction, and a
+  task the sync has not seen created from its seed), the
   synthetic deliveries a decision asks for (requeues, re-reviews, and
   Gordon's own start commands, keyed `gordon-<digest of the deciding
   delivery>`), project settings (`project_settings`: the defaults a new task
@@ -689,8 +687,8 @@ labels, ntfy and auto-merge.
   a dead letter, a task no configured project holds) says of a command
   stored under a key, and `createTaskOutcome`, what a stored `createTask`
   became, from its inbox row. `graphtest` is its in-memory store for tests.
-  `sendMessage` takes `ASK`, `FAN_OUT` or `DO`, `retract` a comment or a
-  Gordon message, `setProjectFavorite` and `setProjectArchived` write the
+  `sendMessage` takes `ASK`, `FAN_OUT` or `DO`, `retract` a Gordon
+  message (its deprecated `comment` is refused), `setProjectFavorite` and `setProjectArchived` write the
   owner's marks on a project that has tasks (`project_marks`, directly: no
   command), `setPriority` writes the owner's priority of a task
   (`tasks.priority`, directly: no command), `snoozeTask` and `unsnoozeTask`

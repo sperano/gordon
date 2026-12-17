@@ -139,7 +139,7 @@ func (c Command) validCreateTask() error {
 	case c.NewTask == nil:
 		return fmt.Errorf("%w: create-task needs a new task", ErrMalformed)
 	case c.Agent != "" || c.Relation != nil || c.Text != "" || c.Subtask != nil || c.Flag != nil ||
-		c.Comment != 0 || c.Chain != 0 || c.subtaskArgsSet():
+		c.Chain != 0 || c.subtaskArgsSet():
 		return fmt.Errorf("%w: create-task takes only its project and its new task", ErrMalformed)
 	}
 	if err := checkText("title", c.NewTask.Title, MaxSubtaskTitle, true); err != nil {
@@ -242,7 +242,7 @@ func (c Command) validMove() error {
 	case c.Task <= 0:
 		return fmt.Errorf("%w: task must be a positive task id", ErrMalformed)
 	case c.NewTask != nil || c.Agent != "" || c.Relation != nil || c.Text != "" || c.Subtask != nil ||
-		c.Flag != nil || c.FixSuggestions != nil || c.Comment != 0 || c.Message != 0 || c.Chain != 0 ||
+		c.Flag != nil || c.FixSuggestions != nil || c.Message != 0 || c.Chain != 0 ||
 		c.subtaskArgsSet():
 		return fmt.Errorf("%w: move takes only its project", ErrMalformed)
 	}
