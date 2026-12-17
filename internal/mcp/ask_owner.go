@@ -27,9 +27,11 @@ type askOwnerTool struct {
 // token's tools/list: the lifecycle tools (start, cancel, close,
 // complete, delete), then the field tools (agent, fix-suggestions,
 // resources, description), then the thread tools (note, retract), then
-// the pull request tools (re-review, merge when green, run steps), then
+// the relay tools (the owner's do and plan messages), then the pull
+// request tools (re-review, merge when green, run steps), then
 // the proposal tools (the owner's go and no-go).
-var askOwnerTools = slices.Concat(lifecycleTools, fieldTools, messageTools, pullTools, proposalTools)
+var askOwnerTools = slices.Concat(lifecycleTools, fieldTools, messageTools, relayTools, pullTools,
+	proposalTools)
 
 // askOwnerToolDefs are askOwnerTools' definitions.
 func askOwnerToolDefs() []tool {

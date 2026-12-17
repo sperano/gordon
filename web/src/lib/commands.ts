@@ -456,6 +456,15 @@ export function notDoneText(o: Extract<Outcome, { state: 'refused' | 'failed' }>
 /** The ref of the entry of a message sent with mode DO or PLAN: its id follows. */
 export const MESSAGE_REF = 'message/';
 
+/** What precedes MESSAGE_REF in the ref of a do or a plan an ask relayed for the owner (send_do, send_plan). */
+export const ASK_FOR_OWNER_REF = 'ask-for-owner/';
+
+/** The message id the ref of a do's or a plan's entry names, the owner's or an ask's for the owner; undefined for any other ref. */
+export function messageIdOf(ref: string): string | undefined {
+	const own = ref.startsWith(ASK_FOR_OWNER_REF) ? ref.slice(ASK_FOR_OWNER_REF.length) : ref;
+	return own.startsWith(MESSAGE_REF) ? own.slice(MESSAGE_REF.length) : undefined;
+}
+
 /** How far a message sent through Gordon got. */
 export interface Progress {
 	label: string;
@@ -506,10 +515,10 @@ export function progressOf(entry: Entry, entries: Entry[]): Progress | undefined
 	if (entry.detail === 'ask') {
 		return askProgress(entry.key.slice('command/task/'.length), entries);
 	}
-	if (!entry.ref.startsWith(MESSAGE_REF)) {
+	const id = messageIdOf(entry.ref);
+	if (id === undefined) {
 		return undefined;
 	}
-	const id = entry.ref.slice(MESSAGE_REF.length);
 	const last = followUpEvents(id, entries).at(-1);
 	if (!last) {
 		return { label: `${entry.detail} · deciding…`, tone: 'info' };

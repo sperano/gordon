@@ -387,3 +387,42 @@ func TestAskProposalDecisionEntries(t *testing.T) {
 		}
 	}
 }
+
+// TestAskMessageEntries: an ask's do or plan for the owner is an owner's
+// message by the ask's agent, its ref the ask's followed by the
+// message's (which a retract names and the web app follows), its text
+// the ask's; the owner's own keeps the owner and the message's ref.
+func TestAskMessageEntries(t *testing.T) {
+	st := route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}
+	dispatched := route.Decision{Families: []route.FamilyDecision{{Outcome: route.Dispatch}}}
+	for _, name := range []event.CommandName{event.CommandDo, event.CommandPlan} {
+		ev := askEvent(t, event.Command{Name: name, Text: "go ahead"})
+		ev.InboxID = 42
+		got := Of(config(), ev, st, dispatched)
+		want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/mcp-ask-t-r1",
+			Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: "claude-opus", Detail: string(name),
+			Ref: "ask-for-owner/message/42", Body: "go ahead"}}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %+v\nwant %+v", name, got, want)
+		}
+		if !IsAskRelay(got.Entries[0].Ref) {
+			t.Errorf("%s: ref %q is no ask's relay", name, got.Entries[0].Ref)
+		}
+		own := commandEvent(t, event.Command{Name: name, Text: "go ahead"})
+		own.InboxID = 42
+		if e := Of(config(), own, st, dispatched).Entries[0]; e.Author != "eric" || e.Ref != "message/42" || IsAskRelay(e.Ref) {
+			t.Errorf("%s: the owner's own entry %+v", name, e)
+		}
+	}
+}
+
+// TestIsAskRelay: the ask's ref alone or followed by "/" and more; no
+// other ref, a message's included.
+func TestIsAskRelay(t *testing.T) {
+	for ref, want := range map[string]bool{"ask-for-owner": true, "ask-for-owner/message/42": true,
+		"message/42": false, "": false, "ask-for-owners": false, "x/ask-for-owner": false} {
+		if got := IsAskRelay(ref); got != want {
+			t.Errorf("IsAskRelay(%q) = %v, want %v", ref, got, want)
+		}
+	}
+}

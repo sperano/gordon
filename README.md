@@ -171,9 +171,10 @@ labels, ntfy and auto-merge.
   (`AskOwnerCommands`: start, cancel, close, complete, delete, re-review,
   merge when green and its cancel, run-steps, retract, note,
   set-fix-suggestions, set-agent, set-resources, approve-subtasks,
-  reject-subtasks; only on an ask's row,
+  reject-subtasks, do, plan; only on an ask's row,
   `X-Gordon-Ask-Command`, decided as the owner's and recorded in the
-  transcript as the ask's agent's, ref `ask-for-owner`),
+  transcript as the ask's agent's, ref `ask-for-owner`, a do's or a
+  plan's `ask-for-owner/message/<id>`),
   the owner's go or no-go on an agent's proposed
   subtasks (approve-subtasks, reject-subtasks: web, `/v2/` and `/gordon`
   and an ask for the owner, never a run's agent) and Gordon's own wake of a task whose awaited
@@ -581,8 +582,15 @@ labels, ntfy and auto-merge.
   proposals of the subtasks named or every one still waiting; an
   archived parent's included (the worker decides an ask's, leaving the
   parent's status alone). No run's token reaches them.
-  No tool sends the owner's `do` or `plan`: their text would become a
-  run's spec as the owner's words; an ask starts a run with `start_task`.
+  `send_do` and `send_plan` (`ask_relay.go`) send the owner's `do` and
+  `plan` the same way, their text (`instruction`, at most 16 KiB as the
+  web app's) the owner's instruction in the ask's words: `send_do` is
+  how an ask resumes a task that has run (waiting on the owner, in
+  review), where `start_task` is refused (`in-progress`). Their entry
+  is the ask's relay (author the agent), never the owner's own, and
+  the run reads the text so (`transcript.Relayed`: the follow-up's
+  prompt, a message delivered into a live run by `internal/inject`, and
+  the prompt transcript's `(ask, relaying ...)` header).
   The ask token's `initialize` instructions (`askInstructions`) list
   every write it has, task writes and ask-only tools alike, each sent
   only when the owner's message asks for it, the rule every ask-only

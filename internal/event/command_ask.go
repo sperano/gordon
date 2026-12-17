@@ -12,13 +12,15 @@ import (
 // a reviewer's, the triage's or a workstation agent's. The owner's go
 // and no-go on proposals (OwnerSubtaskCommands) are among them: an ask
 // sends them only at the owner's explicit request, and no other agent's
-// row carries them. The owner's messages that start a run (do, plan) or
-// an ask (ask, fan-out), and the commands on a project or on no task are
-// none of them.
+// row carries them. The owner's do and plan messages are too: their text
+// is the owner's instruction in the ask's words, recorded and quoted as
+// the ask's relay, never as text the owner typed. The messages that
+// start an ask (ask, fan-out), and the commands on a project or on no
+// task are none of them.
 var AskOwnerCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandDelete,
 	CommandReReview, CommandMergeWhenGreen, CommandCancelMergeWhenGreen, CommandRunSteps, CommandRetract,
 	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandApproveSubtasks,
-	CommandRejectSubtasks}
+	CommandRejectSubtasks, CommandDo, CommandPlan}
 
 // AskCommandHeader marks the inbox row of an owner's command an ask
 // Session sent (AskOwnerCommands); its value is the ask's agent. The row
