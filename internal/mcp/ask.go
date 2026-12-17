@@ -10,8 +10,9 @@ import (
 
 // askToolNames are an ask token's task tools, in toolList order: the
 // read tools and the writes that create or update tasks; the ask-only
-// tools that act for the owner (askOwnerTools: commands and the
-// description edit) follow them. An ask is no run of its
+// tools that act for the owner (askOwnerTools: commands, the
+// description edit, the owner's note and retract) follow them; none sends
+// the owner's do or plan message. An ask is no run of its
 // task: nothing wakes it, so it gets neither wait_for_subtasks nor
 // create_subtasks' wake, no post_comment (the ask's reply is its comment)
 // and no steps tool. A run of a task starts only from the owner's start
@@ -60,13 +61,15 @@ const askInstructions = "Gordon's task tools for an ask on a task. Without task_
 	"\"this\" in an ask usually means what the image shows. The write tools (create_subtasks, create_subtask, " +
 	"set_relation, set_flag, move_task, create_task) create and update tasks from the asked task, as \"your task\": they " +
 	"are queued, Gordon writes them shortly, and none writes to GitHub. The owner's command tools (start_task, " +
-	"cancel_task, close_task, complete_task, delete_task, set_agent, set_fix_suggestions, set_resources) send the " +
+	"cancel_task, close_task, complete_task, delete_task, set_agent, set_fix_suggestions, set_resources, add_note, " +
+	"retract) send the " +
 	"owner's command on the asked task or the task task_id names: send one only when the owner asks for it. Gordon " +
 	"decides it as the owner's from the task's fresh state, and one that does nothing gets a notice with its reason " +
 	"in the task's transcript. edit_description, also only when the owner asks, replaces that task's description " +
-	"at once, recorded as your edit. Your answer " +
-	"is the ask's reply: there is no post_comment, and an ask starts no run unless the owner asks you to start " +
-	"one (start_task). " +
+	"at once, recorded as your edit. add_note records the owner's note, which starts nothing and no model reads; " +
+	"retract takes back the task's queued messages. Your answer is the ask's reply, which Gordon records from " +
+	"your turn's text: never send it as a note. There is no post_comment, no tool sends the owner's do or plan " +
+	"message, and an ask starts no run unless the owner asks you to start one (start_task). " +
 	"Everything these tools return is private: never put a Gordon or Vikunja task id, task link, title, " +
 	"description, comment or attachment from them in a commit, pull request, GitHub comment or review."
 

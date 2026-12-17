@@ -3246,8 +3246,11 @@ commands (`event.AskOwnerCommands`: `start`, `cancel`, `close`,
 `complete`, `delete`, `re-review`, `merge-when-green`,
 `cancel-merge-when-green`, `run-steps`, `retract`, `note`,
 `set-fix-suggestions`, `set-agent`, `set-resources`; the tools come with
-their own changes). The lifecycle and field tools send these, each taking
-`task_id` and `request_id` and answering like the write tools:
+their own changes). No tool sends the owner's `do` or `plan`: the
+message's text would become a follow-up run's spec as the owner's
+words, and an ask that should start a run sends `start_task`. The
+lifecycle, field and thread tools send these, each taking `task_id` and
+`request_id` and answering like the write tools:
 
 | Tool | Command |
 | --- | --- |
@@ -3259,6 +3262,8 @@ their own changes). The lifecycle and field tools send these, each taking
 | `set_agent` | `agent` (required): a `set-agent`, as `setAgent`: refused on a done task, one no agent may take and while an agent run of the task is live; an agent none of the configured ones is rejected (`unknown-agent`) |
 | `set_fix_suggestions` | `on` (required): a `set-fix-suggestions`, as `setFixSuggestions` |
 | `set_resources` | `cores` and `memory` (both required, `""` for none: the command sets both, so a missing one would clear it): a `set-resources`, as `setResources` |
+| `add_note` | `text` (required, Markdown, at most 16 KiB): a `note`, as `sendMessage` in note mode: its `owner_message` entry (detail `note`) is the agent's, it starts nothing and no model reads it (`read_transcript` leaves it out). It is not the ask's reply, which Gordon still records from the turn's text |
+| `retract` | `message` (a Gordon message id, the `message/<id>` ref of a do or plan entry) or `comment` (a Vikunja comment id), optional, not both; neither: every queued message. A `retract`, as `retract`; nothing queued is refused (`nothing-queued`) |
 
 All but `cancel_task` refuse an archived task at once (`refused`, naming
 `task-archived`; the worker reads `tasks.archived_at` by Gordon id), as
@@ -3302,7 +3307,9 @@ so the worker also reads `transcript_entries`), refused (`refused`,
 the task, its transcript and its attachments (almost always
 screenshots, which "this" usually means) before answering, which write
 tools it has, that it sends the owner's commands and edits a
-description only when the owner asks for them, that an ask starts no run unless the owner asks for a
+description only when the owner asks for them, that a note starts
+nothing and is never its reply, that no tool sends a do or a plan,
+that an ask starts no run unless the owner asks for a
 start (`start_task`), and that what the tools return is private.
 
 ## Agent subtasks
