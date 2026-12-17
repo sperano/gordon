@@ -25,6 +25,9 @@ var fieldCommandCases = []struct {
 
 // withTaskID is args, a JSON object, with task_id id added.
 func withTaskID(args, id string) string {
+	if args == `{}` {
+		return `{"task_id":` + id + `}`
+	}
 	return `{"task_id":` + id + `,` + strings.TrimPrefix(args, "{")
 }
 
