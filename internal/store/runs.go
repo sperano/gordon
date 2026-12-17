@@ -28,11 +28,8 @@ type SubmitRun struct {
 	// of none), for the notice of a held submission.
 	Project string
 	TaskID  int64
-	// CommentID is the owner's request a follow-up answers (0 for a run
-	// of none): a queued one can be retracted.
-	CommentID int64
-	// MessageID is the Gordon-owned message a follow-up answers in place
-	// of a comment (0 for any other run).
+	// MessageID is the Gordon-owned message a follow-up answers (0 for
+	// any other run): a queued one can be retracted.
 	MessageID int64
 }
 
@@ -49,10 +46,9 @@ func (r SubmitRun) Stopped() bool { return r.State == runFinished }
 func (s *Store) RunToSubmit(ctx context.Context, name string) (SubmitRun, error) {
 	r := SubmitRun{Name: name}
 	err := s.pool.QueryRow(ctx, `SELECT inbox_id, coalesce(identity->>'variant', ''), family, state, task,
-			project, coalesce((identity->>'task_id')::bigint, 0), coalesce((identity->>'comment_id')::bigint, 0),
-			coalesce((identity->>'message_id')::bigint, 0)
+			project, coalesce((identity->>'task_id')::bigint, 0), coalesce((identity->>'message_id')::bigint, 0)
 		FROM runs WHERE name = $1`, name).Scan(&r.InboxID, &r.Variant, &r.Family, &r.State, &r.Task, &r.Project, &r.TaskID,
-		&r.CommentID, &r.MessageID)
+		&r.MessageID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SubmitRun{}, ErrNoRun
 	}

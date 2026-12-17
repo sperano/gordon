@@ -153,20 +153,6 @@ func TestCommandRelationIsStored(t *testing.T) {
 	}
 }
 
-func TestCommandRetractCommentIsStored(t *testing.T) {
-	f := &fakeTasks{}
-	if rec := postCommand(tasksAPI(t, f), commandsPath, "k-3", `{"command":"retract","comment":9001}`); rec.Code != http.StatusAccepted {
-		t.Fatalf("status %d %s, want 202", rec.Code, rec.Body)
-	}
-	var stored event.Command
-	if err := json.Unmarshal(f.accepted[0].Body, &stored); err != nil {
-		t.Fatal(err)
-	}
-	if want := (event.Command{Key: "k-3", Task: testTaskKey, Name: event.CommandRetract, Comment: 9001}); !reflect.DeepEqual(stored, want) {
-		t.Errorf("stored %+v, want %+v", stored, want)
-	}
-}
-
 // TestCommandAskIsStored: an ask's text is stored with it, its longest
 // text fully escaped fits the body cap.
 func TestCommandAskIsStored(t *testing.T) {
@@ -244,14 +230,12 @@ func TestCommandRefusals(t *testing.T) {
 		{"bad key", commandsPath, "a b", `{"command":"start"}`, http.StatusBadRequest,
 			"idempotency key must be 1 to 128 characters of A-Z a-z 0-9 . _ : ~ -"},
 		{"unknown command", commandsPath, "k", `{"command":"reboot"}`, http.StatusBadRequest, `unknown command \"reboot\"`},
-		{"comment off retract", commandsPath, "k", `{"command":"cancel","comment":9001}`, http.StatusBadRequest,
-			"only retract takes a comment"},
 		{"ask without text", commandsPath, "k", `{"command":"ask"}`, http.StatusBadRequest, "text is required"},
 		{"do without text", commandsPath, "k", `{"command":"do"}`, http.StatusBadRequest, "text is required"},
 		{"message off retract", commandsPath, "k", `{"command":"cancel","message":12}`, http.StatusBadRequest,
 			"only retract takes a message"},
-		{"retract of a comment and a message", commandsPath, "k", `{"command":"retract","comment":9001,"message":12}`,
-			http.StatusBadRequest, "retract takes a comment or a message, not both"},
+		{"retract of a comment", commandsPath, "k", `{"command":"retract","comment":9001}`,
+			http.StatusBadRequest, `invalid body: json: unknown field \"comment\"`},
 		{"text off ask", commandsPath, "k", `{"command":"close","text":"x"}`, http.StatusBadRequest,
 			"only ask, do, comment, create-subtask and set-flag take a text, a subtask or a flag"},
 		{"agent comment with text", commandsPath, "k", `{"command":"comment","text":"x"}`, http.StatusBadRequest, ErrAgentCommand},

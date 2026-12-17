@@ -317,11 +317,9 @@ func TestCommandDoReads(t *testing.T) {
 }
 
 // TestCommandRetractMessage: a retract takes back the queued follow-up
-// of the message it names, or of every queued message, a comment's and a
-// Gordon message's alike; a queued implementation run a do started is
-// no message.
+// of the message it names, or of every queued message; a queued
+// implementation run a do started is no message.
 func TestCommandRetractMessage(t *testing.T) {
-	byComment := queuedFollowUp("grdn-5-sillage-followup-cmt9001", run.TaskFollowUp, 9001)
 	byMessage := route.RunRecord{Name: followUpName, Active: true, Family: run.TaskFollowUp, TaskID: 5, Message: 42}
 	other := route.RunRecord{Name: "grdn-5-sillage-followup-msg43", Active: true, Family: run.TaskFollowUp,
 		TaskID: 5, Message: 43}
@@ -334,11 +332,9 @@ func TestCommandRetractMessage(t *testing.T) {
 		runs   []route.RunRecord
 		detail string
 	}{
-		{"the message named", event.Command{Message: 42}, []route.RunRecord{liveRun, byComment, byMessage, other}, byMessage.Name},
-		{"every queued message", event.Command{}, []route.RunRecord{liveRun, byComment, byMessage, other},
-			byComment.Name + "," + byMessage.Name + "," + other.Name},
-		{"a comment id is not a message id", event.Command{Comment: 42}, []route.RunRecord{liveRun, byMessage}, ""},
-		{"a message id is not a comment id", event.Command{Message: 9001}, []route.RunRecord{liveRun, byComment}, ""},
+		{"the message named", event.Command{Message: 42}, []route.RunRecord{liveRun, byMessage, other}, byMessage.Name},
+		{"every queued message", event.Command{}, []route.RunRecord{liveRun, byMessage, other},
+			byMessage.Name + "," + other.Name},
 		{"a started message is answering", event.Command{Message: 44}, []route.RunRecord{started}, ""},
 		{"a message not queued", event.Command{Message: 99}, []route.RunRecord{liveRun, byMessage}, ""},
 		{"a queued start is no message", event.Command{}, []route.RunRecord{queuedImpl}, ""},

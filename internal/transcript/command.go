@@ -156,8 +156,8 @@ func decisionOutcome(dec route.Decision) route.Outcome {
 }
 
 // refusal is the notice of a command the decision did nothing for: a
-// command sent through Gordon has no comment an unanswered notice
-// could answer, so its thread says why itself. Its detail is the verdict
+// command sent through Gordon has no comment a notice could answer, so
+// its thread says why itself. Its detail is the verdict
 // and the decision's reason ("refused no-open-pull-request", "unchanged
 // auto-merge-set"), its body the sentence, as literal Markdown.
 func refusal(cfg profile.Config, ev event.Event, task int64, dec route.Decision) (store.TranscriptEntry, bool) {
@@ -214,10 +214,9 @@ var flagValues = map[bool]string{true: "on", false: "off"}
 // "set-relation remove related 12", "set-flag local on",
 // "set-fix-suggestions off", "move dummy", "set-resources cores 4-cores
 // memory default", a chain step's
-// "start claude-opus chain 12", "retract comment 9001", "retract message
-// 12", "ask", "do". A comment's, an ask's or a do's text and a subtask's
-// title stay out: the reply is its own entry, the subtask its subtask
-// event.
+// "start claude-opus chain 12", "retract message 12", "ask", "do". A
+// comment's, an ask's or a do's text and a subtask's title stay out: the
+// reply is its own entry, the subtask its subtask event.
 func CommandDetail(c event.Command) string {
 	parts := []string{string(c.Name)}
 	if c.Agent != "" {
@@ -240,9 +239,6 @@ func CommandDetail(c event.Command) string {
 	}
 	if c.FixSuggestions != nil {
 		parts = append(parts, flagValues[*c.FixSuggestions])
-	}
-	if c.Comment != 0 {
-		parts = append(parts, "comment", strconv.FormatInt(c.Comment, 10))
 	}
 	if c.Message != 0 {
 		parts = append(parts, "message", strconv.FormatInt(c.Message, 10))

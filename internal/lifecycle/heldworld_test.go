@@ -92,7 +92,7 @@ func newHeldWorld(t *testing.T) *heldWorld {
 			Holds: w.holds, Metrics: w.m, Log: w.log},
 		action.CancelRun: &submit.Canceller{Store: s, Kelos: w.api},
 	}
-	for _, k := range []action.Kind{action.AddLabel, action.RemoveLabel, action.MoveBucket, action.PostNotice} {
+	for _, k := range []action.Kind{action.AddLabel, action.RemoveLabel, action.PostNotice} {
 		ex[k] = vik
 	}
 	w.out = &worker.Outbox{Store: s, Executors: ex, Owner: "w", Concurrency: 8, LeaseTTL: heldTTL, MaxAttempts: 3,

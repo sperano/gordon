@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/auth"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/intake"
@@ -115,11 +114,6 @@ func replayFixture(t *testing.T, f replay.Fixture) {
 	var got route.Decision
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
-	}
-	// The store queues no status projection any more: Gordon's status is
-	// its own, never written back to Vikunja.
-	if n := e.count(t, `SELECT count(*) FROM actions WHERE kind = $1`, string(action.ProjectStatus)); n != 0 {
-		t.Fatalf("decision queued %d project-status actions, want none", n)
 	}
 	want, _ := json.Marshal(exp)
 	have, _ := json.Marshal(got)

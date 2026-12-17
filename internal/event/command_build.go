@@ -34,7 +34,7 @@ func (c Command) validCancelBuild() error {
 	case c.Task != 0 || c.Project != "":
 		return fmt.Errorf("%w: cancel-build names no task or project", ErrMalformed)
 	case c.Agent != "" || c.Text != "" || c.NewTask != nil || c.Relation != nil || c.Subtask != nil ||
-		c.Flag != nil || c.FixSuggestions != nil || c.Resources != nil || c.Comment != 0 || c.Message != 0 ||
+		c.Flag != nil || c.FixSuggestions != nil || c.Resources != nil || c.Message != 0 ||
 		c.Chain != 0 || c.Subtasks != nil || len(c.WaitFor) != 0 || len(c.Proposals) != 0 || c.Wake != 0:
 		return fmt.Errorf("%w: cancel-build takes only its build", ErrMalformed)
 	case len(c.Build) > MaxBuildIDLength || !buildID.MatchString(c.Build):

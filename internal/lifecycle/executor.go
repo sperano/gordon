@@ -161,22 +161,12 @@ type handler struct {
 	write   func(ctx context.Context, a action.Action) error
 }
 
-// retired is the handler of a kind that only wrote a card Gordon no longer
-// has (a bucket move, a reaction on a comment, a status label projected on
-// the card): an action of it queued before is applied.
-var retired = handler{
-	applied: func(context.Context, action.Action) (bool, error) { return true, nil },
-	write:   func(context.Context, action.Action) error { return nil },
-}
-
 func (e *Executor) handler(k action.Kind) (handler, bool) {
 	switch k {
 	case action.AddLabel:
 		return handler{e.labelApplied, e.addLabel}, true
 	case action.RemoveLabel:
 		return handler{e.unlabelApplied, e.removeLabel}, true
-	case action.MoveBucket, action.React, action.ProjectStatus:
-		return retired, true
 	case action.Assign:
 		return handler{e.assignApplied, e.assign}, true
 	case action.AssignIfUnassigned:

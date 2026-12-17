@@ -36,6 +36,10 @@ var ErrUnknownProject = errors.New("no such project")
 // refuses too (event.Command.Validate): its reason follows.
 var ErrBadCommand = errors.New("bad command")
 
+// ErrRetractComment refuses a retract naming a comment: no follow-up
+// answers one any more (each answers a Gordon message).
+var ErrRetractComment = fmt.Errorf("%w: retract takes a message, no longer a comment", ErrBadCommand)
+
 // messageCommands are the command each message mode sends.
 var messageCommands = map[MessageMode]event.CommandName{MessageModeAsk: event.CommandAsk,
 	MessageModeFanOut: event.CommandFanOut, MessageModeDo: event.CommandDo, MessageModeNote: event.CommandNote}
@@ -159,13 +163,15 @@ func (r *Resolver) setRelation(ctx context.Context, id ID, key string, kind Rela
 }
 
 // retract stores a retract of the task's queued messages (only the one
-// answering comment comment or Gordon message message, when one
-// is given).
+// answering Gordon message message, when one is given). The schema
+// still takes comment, which named a Vikunja comment's follow-up, so a
+// client sending it is refused (ErrRetractComment) rather than taking
+// back every queued message.
 func (r *Resolver) retract(ctx context.Context, id ID, key string, comment, message *ID) (*CommandReceipt, error) {
-	c := event.Command{Name: event.CommandRetract}
 	if comment != nil {
-		c.Comment = int64(*comment)
+		return nil, ErrRetractComment
 	}
+	c := event.Command{Name: event.CommandRetract}
 	if message != nil {
 		c.Message = int64(*message)
 	}

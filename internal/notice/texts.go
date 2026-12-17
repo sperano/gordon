@@ -8,8 +8,8 @@ import (
 )
 
 // Gordon Cole's voice: the legacy scripts' exact lines
-// (wait_for_blockers.py, drag_cancel.py, unanswered_notice.py,
-// subtask_chain.py, report_failures.py, pr_open.py, merge_close.py), so the owner, vigie and sillage
+// (wait_for_blockers.py, drag_cancel.py, subtask_chain.py,
+// report_failures.py, pr_open.py, merge_close.py), so the owner, vigie and sillage
 // read the same notices whoever posts them.
 var (
 	TaskStartedLines = []string{
@@ -29,7 +29,6 @@ var (
 const (
 	startCloser   = "COFFEE TIME! REPORT TO FOLLOW."
 	setbackCloser = "WE'VE ALL HAD OUR SOCKS TOSSED AROUND."
-	unansweredMk  = "NO AGENT WILL ANSWER"
 	agentVerdict  = "THAT'S NO BACKEND HICCUP. READ THE LOGS BEFORE YOU RETRY"
 	// maxFailureChars is report_failures.MAX_ERROR_CHARS.
 	maxFailureChars = 300
@@ -121,20 +120,6 @@ const stoppedTail = "ANYTHING THE STOPPED ONE PUSHED STAYS ON THE TASK'S BRANCH.
 func CancelText(trigger string, names []string) string {
 	return fmt.Sprintf("CANCELLED. THE AGENT IS OFF THE CASE. KELOS TASKS DELETED: %s. "+
 		"SEND %s TO START A NEW AGENT. "+stoppedTail, codes(names), code(trigger+" start"))
-}
-
-// UnansweredText is unanswered_notice.notice_text with its reasons: the
-// request it answers is the task's comment comment.
-func UnansweredText(trigger string, comment int64, reasons []string) string {
-	items := make([]string, len(reasons))
-	for i, r := range reasons {
-		items[i] = "- " + r
-	}
-	t := code(trigger)
-	return paragraphs(fmt.Sprintf("%s THIS %s COMMENT (COMMENT %d):", unansweredMk, t, comment),
-		strings.Join(items, "\n"),
-		fmt.Sprintf("FIX THAT, THEN SPEAK UP AGAIN: POST THE REQUEST AS A NEW %s COMMENT. EDITING THE OLD "+
-			"COMMENT STARTS NOTHING. I DON'T HEAR EDITS. LONG STORY.", t))
 }
 
 // FailedInfo is what a failure notice shows.

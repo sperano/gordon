@@ -141,12 +141,6 @@ func TestRetractOfTheLastMessageIdlesTheTask(t *testing.T) {
 			if got := e.status(t, implementID); got != c.want {
 				t.Fatalf("status %q, want %q", got, c.want)
 			}
-			var projections int
-			storetest.QueryRow(t, e.dbURL, `SELECT count(*) FROM actions WHERE kind = $1`,
-				[]any{string(action.ProjectStatus)}, &projections)
-			if projections != 0 {
-				t.Fatalf("%d status projections queued, want none: the status is Gordon's row alone", projections)
-			}
 		})
 	}
 }

@@ -29,7 +29,7 @@ func (c Command) validResources() error {
 	case r == nil:
 		return fmt.Errorf("%w: set-resources needs resources", ErrMalformed)
 	case c.Agent != "" || c.Relation != nil || c.Text != "" || c.Subtask != nil || c.Flag != nil ||
-		c.FixSuggestions != nil || c.Comment != 0 || c.Message != 0 || c.Chain != 0 || c.subtaskArgsSet():
+		c.FixSuggestions != nil || c.Message != 0 || c.Chain != 0 || c.subtaskArgsSet():
 		return fmt.Errorf("%w: set-resources takes only its resources", ErrMalformed)
 	case !validChoice(r.Cores):
 		return fmt.Errorf("%w: cores must be empty or at most %d bytes of printable UTF-8", ErrMalformed, MaxChoiceLength)

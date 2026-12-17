@@ -82,7 +82,7 @@ type CommandSubtasks struct {
 // its subtask ids, approve and reject their proposal ids, wake its wake.
 func (c Command) validSubtaskCommand() error {
 	others := []bool{c.Text != "", c.Subtask != nil, c.Flag != nil, c.Agent != "", c.Relation != nil,
-		c.Comment != 0, c.Chain != 0}
+		c.Chain != 0}
 	if slices.Contains(others, true) || c.argsBesides(c.Name) {
 		return fmt.Errorf("%w: %s takes only its own argument", ErrMalformed, c.Name)
 	}

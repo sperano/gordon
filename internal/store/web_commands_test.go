@@ -99,7 +99,7 @@ func ownerCommands() []event.Command {
 	rel := webCommand(event.CommandSetRelation, "rel")
 	rel.Relation = &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 102}
 	retract := webCommand(event.CommandRetract, "retract")
-	retract.Comment = 9001
+	retract.Message = 9001
 	ask := webCommand(event.CommandAsk, "ask")
 	ask.Text = "why?"
 	fanOut := webCommand(event.CommandFanOut, "fan-out")

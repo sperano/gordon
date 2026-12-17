@@ -25,7 +25,5 @@
  "start_link_impl": "[vikunja-gordon-claude-opus-1626](https://gordon.example/tasks/41)",
  "subtasks_proposed": "SUBTASKS PROPOSED: AGENT `claude-opus` PROPOSES 2 SUBTASKS THAT WAIT FOR YOUR GO.\n\n1. Fix \\<it\\> (`do`)\n2. Test (`do`)\n\nAPPROVE OR REJECT THEM ONE BY ONE ON THE TASK'S PAGE, OR ALL AT ONCE WITH `/gordon approve-subtasks` OR `/gordon reject-subtasks`. NOTHING STARTS BEFORE YOUR GO.",
  "subtasks_proposed_one": "SUBTASKS PROPOSED: AGENT `claude-opus` PROPOSES 1 SUBTASK THAT WAITS FOR YOUR GO.\n\n1. Fix (`do`)\n\nAPPROVE OR REJECT THEM ONE BY ONE ON THE TASK'S PAGE, OR ALL AT ONCE WITH `/gordon approve-subtasks` OR `/gordon reject-subtasks`. NOTHING STARTS BEFORE YOUR GO.",
- "subtasks_settled": "SUBTASKS SETTLED: EVERY SUBTASK AGENT `claude-opus` WAITED FOR IS SETTLED.\n\n- TASK 40 A \\& B (`do`): `done`\n- PROPOSAL C (`do`): `rejected`",
- "unanswered": "NO AGENT WILL ANSWER THIS `/gordon` COMMENT (COMMENT 77):\n\n- IT IS ASSIGNED TO NO AGENT USER: ASSIGN ONE OF `claude-opus`, `gpt-sol`\n\nFIX THAT, THEN SPEAK UP AGAIN: POST THE REQUEST AS A NEW `/gordon` COMMENT. EDITING THE OLD COMMENT STARTS NOTHING. I DON'T HEAR EDITS. LONG STORY.",
- "unanswered_two": "NO AGENT WILL ANSWER THIS `/gordon` COMMENT (COMMENT 78):\n\n- IT IS ASSIGNED TO SEVERAL AGENT USERS (`claude-opus`, `gpt-sol`): UNASSIGN ALL BUT ONE\n\nFIX THAT, THEN SPEAK UP AGAIN: POST THE REQUEST AS A NEW `/gordon` COMMENT. EDITING THE OLD COMMENT STARTS NOTHING. I DON'T HEAR EDITS. LONG STORY."
+ "subtasks_settled": "SUBTASKS SETTLED: EVERY SUBTASK AGENT `claude-opus` WAITED FOR IS SETTLED.\n\n- TASK 40 A \\& B (`do`): `done`\n- PROPOSAL C (`do`): `rejected`"
 }

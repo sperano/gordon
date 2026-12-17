@@ -23,10 +23,10 @@ import (
 
 // taskKinds are the action kinds the task lifecycle's writer performs,
 // on the task provider's targets (task/<Gordon id>, task/project/<id>).
-var taskKinds = []action.Kind{action.React, action.AddLabel, action.RemoveLabel, action.MoveBucket,
-	action.MarkDone, action.PostNotice, action.Assign, action.AssignIfUnassigned, action.SyncLabel, action.Notify,
-	action.CreatePushTask, action.CreateMajorTask, action.SetRelation, action.ProjectStatus, action.CreateSubtask,
-	action.CreateTask, action.SetAgent, action.MoveTask}
+var taskKinds = []action.Kind{action.AddLabel, action.RemoveLabel, action.MarkDone, action.PostNotice,
+	action.Assign, action.AssignIfUnassigned, action.SyncLabel, action.Notify, action.CreatePushTask,
+	action.CreateMajorTask, action.SetRelation, action.CreateSubtask, action.CreateTask, action.SetAgent,
+	action.MoveTask}
 
 // agentUsers are the routing configuration's agent variants, sorted.
 func agentUsers(cfg config.Worker) []string {

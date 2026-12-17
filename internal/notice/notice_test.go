@@ -42,9 +42,6 @@ func TestTextsGolden(t *testing.T) {
 	c := Chain{Web: "https://gordon.example/", NoAgentLabel: "no-agent",
 		AgentUsers: []string{"claude-opus", "gpt-sol"}}
 	sub := event.Task{ID: 12, GordonID: 41, Index: 3, Title: `Ship <it> & "more"`}
-	unanswered := func(c int64, assigned []string, reason string) string {
-		return UnansweredText("/gordon", c, []string{UnansweredReason(reason, "no-agent", []string{"claude-opus", "gpt-sol"}, assigned)})
-	}
 	cases := map[string]string{
 		"start_impl": StartText(StartInfo{Task: "vikunja-gordon-claude-opus-1626", Model: "claude-opus-5-5[1m]",
 			Effort: "medium", TaskURL: "https://gordon.example/tasks/41"}),
@@ -54,8 +51,6 @@ func TestTextsGolden(t *testing.T) {
 		"start_link_fu": StartLinkText(StartInfo{Task: "vikunja-fu-gordon-1626-c9", Model: "m", Effort: "high",
 			FollowUp: true}),
 		"cancel_stop":       CancelText("/gordon", []string{"vikunja-a-claude-opus-5"}),
-		"unanswered":        unanswered(77, nil, "no-agent-assignee"),
-		"unanswered_two":    unanswered(78, []string{"claude-opus", "gpt-sol"}, "multiple-agent-assignees"),
 		"chain_started":     c.StartedText(sub),
 		"chain_waiting":     c.WaitingText(sub),
 		"chain_stopped":     c.StoppedText(sub),

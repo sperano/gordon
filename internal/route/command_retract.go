@@ -17,20 +17,14 @@ const ReasonNothingQueued = "nothing-queued"
 var followUpFamilies = []run.Family{run.TaskFollowUp}
 
 // retracts reports whether retract c takes back the queued follow-up rec:
-// the one answering the comment or the Gordon message it names,
-// every one when it names neither.
+// the one answering the Gordon message it names, every one when it names
+// none.
 func retracts(c event.Command, rec RunRecord) bool {
-	switch {
-	case c.Comment != 0:
-		return rec.Comment == c.Comment
-	case c.Message != 0:
-		return rec.Message == c.Message
-	}
-	return true
+	return c.Message == 0 || rec.Message == c.Message
 }
 
-// cmdRetract is a retract: the task's queued follow-ups (those of
-// c.Comment or c.Message only, when it names one) taken back before they
+// cmdRetract is a retract: the task's queued follow-ups (that of
+// c.Message only, when it names one) taken back before they
 // start. The
 // ledger's view may be stale, so the retraction re-checks each run under
 // the admission lock and leaves one that started meanwhile; the

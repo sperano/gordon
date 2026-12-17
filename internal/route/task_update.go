@@ -8,8 +8,7 @@ import (
 	"github.com/sperano/gordon/internal/run"
 )
 
-// Task eligibility reasons. The ones a follow-up shares are also the
-// legacy unanswered-notice reasons (unanswered_notice.reasons()).
+// Task eligibility reasons, the reasons a decision refuses with.
 const (
 	ReasonProjectNotConfigured = "project-not-configured"
 	ReasonTaskDone             = "task-done"
@@ -24,7 +23,6 @@ const (
 
 // Notice kinds, as the action keys name them.
 const (
-	NoticeUnanswered = notice.Unanswered
 	NoticePROpen     = notice.PROpen
 	NoticeMerged     = notice.Merged
 	NoticeMergeSteps = notice.MergeSteps
