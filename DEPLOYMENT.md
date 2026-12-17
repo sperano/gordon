@@ -380,7 +380,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_KELOS_CA_FILE` | the pod's ServiceAccount `ca.crt` | CA bundle trusted for the API server; an empty value is the same as unset |
 | `GORDON_KELOS_BUSY_DELAY` | `30s` | wait of a submission deferred by a full variant limit, a held branch, a task answered by another run or a timed-out wait for the admission lock |
 | `GORDON_ARGOCD_NAMESPACE` | empty (off) | where the worker reads ArgoCD Applications (`get` on `applications.argoproj.io`), through the Kubernetes API, token and CA above, for the post-merge steps that wait for a sync; off, such a step cannot be declared |
-| `GORDON_START_NOTICE` | `terse` | a task's start notice's form, recorded on the task's thread in Gordon (not posted on Vikunja): `terse` is only the Kelos Task's name, linked to the task's page (plain, without `GORDON_WEB_URL`); `verbose` is the opener, the plan line (`PLAN MODE.`), the MODEL / EFFORT / KELOS TASK table, the `gordon` link to the task's page and the closer. Neither carries a marker. Gordon posts no start notice on a pull request. Any other value refuses the worker. Its former name, `GORDON_VIKUNJA_START_NOTICE`, is ignored (listed among the deprecated settings). sillage, which parsed the verbose form as a start announcement on Vikunja, no longer finds a Vikunja task's start notice there |
+| `GORDON_START_NOTICE` | `terse` | a task's start notice's form, recorded on the task's thread in Gordon (not posted on Vikunja): `terse` is only the Kelos Task's name, linked to the task's page (plain, without `GORDON_WEB_URL`); `verbose` is the opener, the plan line (`PLAN MODE.`), the MODEL / EFFORT / KELOS TASK table, the `gordon` link to the task's page and the closer. Neither carries a marker. Gordon posts no start notice on a pull request. Any other value refuses the worker. Its former name, `GORDON_VIKUNJA_START_NOTICE`, is ignored (listed among the removed settings below). sillage, which parsed the verbose form as a start announcement on Vikunja, no longer finds a Vikunja task's start notice there |
 | `GORDON_WEB_URL` | empty | the web app's base URL (`https://gordon.spe.quebec`): the start, restart and failure notices link the task's page, `<web>/tasks/<Gordon id>` (on a pull request, only the failure notice links it: the task its `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch names, only on a private repository); unset, or a task without a row, no link. The chain notices link each task by its task key (its Vikunja id, or a Gordon-only task's Gordon id), `<web>/vikunja/tasks/<key>`, which opens its Gordon page; unset, they link Vikunja's task page (`policy.vikunja_web_url`) |
 | `GORDON_RUN_EVENTS` | `off` | `on`: the worker reads each run's output from its pods and stores it ("Run events"); needs `GORDON_RUN_EVENTS_CLUSTER` (the run keys' cluster; its former name `GORDON_LUCARNE_CLUSTER` is still read while it is unset) and the pod RBAC in `kelos-agents`. Any other value refuses the worker. `GORDON_LUCARNE_API_URL`, which pointed the follower at Lucarne's API, is a removed setting: ignored and logged |
 | `GORDON_RUN_EVENTS_FOLLOWERS` | `8` | runs one worker follows at once, each holding up to 64 MiB in memory while followed (its retained events and as much of replay); at least 1 |
@@ -422,7 +422,9 @@ activity links, replaced by `GORDON_WEB_URL`), and `GORDON_VIKUNJA_URL`,
 `GORDON_VIKUNJA_RECONCILE_INTERVAL` (Vikunja's API, the worker's read and
 write tokens and the deleted task sync's pace: Gordon no longer reads
 or writes Vikunja, and the `import-vikunja` command that last read them
-is deleted) are ignored, whatever their value, and logged once at start (`ignoring removed
+is deleted), and
+`GORDON_VIKUNJA_START_NOTICE` (`GORDON_START_NOTICE`'s former name)
+are ignored, whatever their value, and logged once at start (`ignoring removed
 settings`): Gordon executes every family, reads GitHub as the App, and
 posts no completion cost notices (Lucarne's run page shows a run's cost;
 `0008_drop_cost_notices.sql` drops their table, finishes any unfinished
@@ -1139,8 +1141,10 @@ doing-unassigned or a blocker-wait notice queued before fails
 permanently (`no text for notice kind`). A task imported from Vikunja keeps its Vikunja id as its task key;
 its labels were copied from its import snapshot (v2 migration
 `202612130424_imported_task_labels.sql`), and the creator its push or
-Renovate mark is checked against is the snapshot's. The other families
-below keep their `vikunja-` names, which the ledger records; what they
+Renovate mark is checked against is the snapshot's. The families
+below, and the deleted ones above, were named `vikunja-<name>` before:
+v1 migration `202612170134_gordon_names.sql` renamed them `task-<name>`
+in the ledger (runs, actions, run completions). What they
 say of cards, buckets, the write token and comments on Vikunja describes
 the tasks before the removal.
 
@@ -1980,14 +1984,12 @@ since, writing nothing. See "Web API".
 
 Each task has a transcript: one ordered list of what happened on it, each
 entry with its source (`vikunja`, `github`, `gordon`), kind, author and
-time. The worker appends, in the transaction that records a delivery's
-decision and whatever the outcome, the task's creation (`task_created`:
-detail the title, body the description), each Vikunja comment
-(`owner_message` by `vikunja_owner`, `notice` by `vikunja_service_user`
-but for the agent replies it posted for the MCP server's `post_comment`
-before they were recorded in Gordon (`agent_reply`, author the agent its
-marker names), `agent_reply` by an agent variant, `comment` otherwise)
-and, on an agent
+time. Its `vikunja` entries (the task's creation, `task_created`, and
+its Vikunja comments) were imported from Vikunja: no source delivers
+Vikunja's `task.created` or `task.comment.created` any more (both are
+unsupported), so no delivery appends them.
+The worker appends, in the transaction that records a delivery's
+decision and whatever the outcome, on an agent
 pull request (an allowed author's `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch), each
 posted comment and submitted review (`owner_message` by `github_owner`,
 `review_verdict` for a review bot's review with detail `blocking`,

@@ -1,9 +1,14 @@
 package store_test
 
 import (
+	"errors"
+	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 )
@@ -119,4 +124,57 @@ func readInboxRow(t *testing.T, dbURL string, id int64) inboxRow {
 	storetest.QueryRow(t, dbURL, `SELECT source, delivery_key, request_key, kind, scope FROM inbox WHERE id = $1`,
 		[]any{id}, &r.source, &r.deliveryKey, &r.requestKey, &r.kind, &r.scope)
 	return r
+}
+
+// unparsedTaskUpdateError is the guard trigger's refusal of a task
+// update ignored as unsupported (202612170134_gordon_names.sql).
+const unparsedTaskUpdateError = "left to a worker that parses the task source"
+
+// pgRaiseException is the SQLSTATE of a plpgsql RAISE EXCEPTION.
+const pgRaiseException = "P0001"
+
+// TestUnparsedTaskUpdateRefused: a worker that ignores a task update as
+// an unsupported event (one of the release before, which has no task
+// source) has its decision refused and the row stays pending for one
+// that parses it; any other decision of the row, and the same decision
+// of another source's row, are recorded.
+func TestUnparsedTaskUpdateRefused(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	worker := role(t, dbURL)
+	if err := owner.Grant(ctx, store.Roles{Worker: worker}); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := store.Open(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	update, err := store.TaskUpdate(7, 3, event.Synthetic{Requeue: "k"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, dup, err := owner.Accept(ctx, update); err != nil || dup {
+		t.Fatalf("Accept(task update) = %v, %v; want new row", dup, err)
+	}
+	unsupported := route.Decision{Outcome: route.Ignore, Reason: route.ReasonUnsupported}
+
+	it := claimOne(t, ws, "old")
+	_, err = ws.CompleteWith(ctx, it.Lease, unsupported, store.Transcript{})
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != pgRaiseException || !strings.Contains(pgErr.Message, unparsedTaskUpdateError) {
+		t.Fatalf("unsupported decision of a task update: %v; want the trigger's refusal", err)
+	}
+	var state string
+	storetest.QueryRow(t, dbURL, `SELECT state FROM inbox WHERE id = $1`, []any{it.ID}, &state)
+	if state != "pending" {
+		t.Fatalf("refused task update state = %q, want pending", state)
+	}
+	if _, err := ws.CompleteWith(ctx, it.Lease, route.Decision{Outcome: route.Ignore}, store.Transcript{}); err != nil {
+		t.Fatalf("parsed decision of the task update: %v", err)
+	}
+
+	accept(t, owner, "github-unsupported")
+	if _, err := ws.CompleteWith(ctx, claimOne(t, ws, "w").Lease, unsupported, store.Transcript{}); err != nil {
+		t.Fatalf("unsupported decision of a github delivery: %v", err)
+	}
 }

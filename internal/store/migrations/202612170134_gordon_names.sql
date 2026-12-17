@@ -27,7 +27,12 @@
 -- nothing reads by family, and its task updates under the vikunja
 -- source, which the worker insert policy no longer admits once the
 -- grants are applied: its decision fails and is retried by the new
--- worker, until it is replaced.
+-- worker, until it is replaced. It cannot parse a task-source row (a
+-- moved one or one the new worker queued) either, and would ignore it
+-- as an unsupported event; the trigger below refuses that decision, so
+-- the row is retried until a new worker decides it. The new worker
+-- never decides one of its own task updates so: it queues only updates
+-- it parses.
 UPDATE runs SET family = 'task-' || substr(family, length('vikunja-') + 1)
 WHERE family LIKE 'vikunja-%';
 
@@ -49,3 +54,17 @@ UPDATE inbox SET source = 'task', kind = 'task/updated',
         THEN 'task/project/' || substr(scope, length('vikunja/project/') + 1) ELSE scope END
 WHERE source = 'vikunja' AND kind = 'vikunja/task.updated' AND state <> 'done'
     AND delivery_key LIKE 'vikunja/task.updated/%';
+
+CREATE FUNCTION decisions_refuse_unparsed_task_update() RETURNS trigger LANGUAGE plpgsql
+    SECURITY DEFINER SET search_path FROM CURRENT AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM inbox WHERE id = NEW.inbox_id AND source = 'task') THEN
+        RAISE EXCEPTION 'task update % ignored as unsupported: left to a worker that parses the task source',
+            NEW.inbox_id;
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER decisions_refuse_unparsed_task_update BEFORE INSERT ON decisions
+    FOR EACH ROW WHEN (NEW.outcome = 'ignore' AND NEW.reason = 'unsupported-event')
+    EXECUTE FUNCTION decisions_refuse_unparsed_task_update();
