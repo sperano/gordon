@@ -14,6 +14,10 @@ import (
 // reads of Vikunja's.
 const stopReadingVikunja = "202612170304_stop_reading_vikunja.sql"
 
+// backfillTaskCreators is the migration copying imported tasks' creators,
+// kept apart from stopReadingVikunja's exclusive lock on tasks.
+const backfillTaskCreators = "202612170338_backfill_task_creators.sql"
+
 // migratedFromBefore opens a database migrated up to before, lets seed
 // write into it, then applies every migration and connects to it.
 func migratedFromBefore(t *testing.T, before string, seed func(dbURL string)) (*store.Store, *pgx.Conn, string) {
@@ -70,6 +74,38 @@ func TestStopReadingVikunjaKeepsKeysAndCreators(t *testing.T) {
 		if key != c.key || !equalPtr(creator, c.creator) {
 			t.Errorf("%s: key %d, creator %v; want %d, %v", c.id, key, deref(creator), c.key, deref(c.creator))
 		}
+	}
+}
+
+// TestCreatorsBackfillIsItsOwnMigration: the migration holding the
+// exclusive lock on tasks only adds created_by; the next one fills it.
+func TestCreatorsBackfillIsItsOwnMigration(t *testing.T) {
+	dbURL := storetest.Database(t)
+	s, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	if err := s.MigrateV2Before(ctx, stopReadingVikunja); err != nil {
+		t.Fatal(err)
+	}
+	seedImportedTask(t, dbURL, 301, `{"id":301,"created_by":{"username":"eric"}}`)
+	if err := s.ApplyV2(ctx, stopReadingVikunja); err != nil {
+		t.Fatal(err)
+	}
+	creator := func() string {
+		var c *string
+		storetest.QueryRow(t, dbURL, `SELECT created_by FROM tasks WHERE vikunja_id = 301`, nil, &c)
+		return deref(c)
+	}
+	if got := creator(); got != "<nil>" {
+		t.Errorf("creator before the backfill %q, want <nil>", got)
+	}
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := creator(); got != "eric" {
+		t.Errorf("creator after the backfill %q, want eric", got)
 	}
 }
 

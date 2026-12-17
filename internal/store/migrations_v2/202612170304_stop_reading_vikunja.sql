@@ -11,10 +11,12 @@
 -- Gordon id, as before. The previous release never writes it; a row it
 -- inserts with a Vikunja id (a status change's seed) still takes that id
 -- as its key until the later migration drops the column.
--- The locks below (ACCESS EXCLUSIVE on tasks, through the backfill) hold
--- every pod's task traffic until this commits. lock_timeout bounds the
--- stall behind a long transaction, past which this migration fails and
--- the pod retries it on its next start.
+-- The locks below (ACCESS EXCLUSIVE on tasks, held to the commit) stop
+-- every pod's task traffic, so this migration is DDL only: SET NOT NULL's
+-- scan is its one pass over tasks, and the creators' backfill is the
+-- next migration (202612170338_backfill_task_creators), under row locks.
+-- lock_timeout bounds the stall behind a long transaction, past which
+-- this migration fails and the pod retries it on its next start.
 SET LOCAL lock_timeout = '500ms';
 ALTER TABLE tasks ALTER COLUMN task_key DROP EXPRESSION;
 ALTER TABLE tasks ALTER COLUMN task_key SET NOT NULL;
@@ -28,12 +30,10 @@ END $$;
 CREATE TRIGGER tasks_task_key_default BEFORE INSERT ON tasks
     FOR EACH ROW EXECUTE FUNCTION tasks_task_key_default();
 
--- created_by: who created a task imported from Vikunja, copied from its
--- import snapshot (the owner checks of the router read it); NULL for a
--- task Gordon created (its create_key says so).
+-- created_by: who created a task imported from Vikunja (the owner checks
+-- of the router read it), filled by the next migration; NULL for a task
+-- Gordon created (its create_key says so).
 ALTER TABLE tasks ADD COLUMN created_by text CHECK (created_by <> '');
-UPDATE tasks t SET created_by = nullif(i.snapshot->'created_by'->>'username', '')
-FROM vikunja_imports i WHERE i.task_id = t.id;
 
 -- An attachment's Vikunja path is no longer written: an upload's copy
 -- leaves it to its default.
