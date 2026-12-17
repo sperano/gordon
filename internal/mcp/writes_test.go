@@ -20,7 +20,28 @@ import (
 type fakeCommands struct {
 	accepted []event.Command
 	filers   []int64
-	err      error
+	// askers are the agents of the owner's commands an ask sent, one per
+	// accepted ask command.
+	askers []string
+	err    error
+}
+
+// AcceptAskOwnerCommand records the ask's agent and refuses what the
+// store refuses (store.AskOwnerCommand).
+func (f *fakeCommands) AcceptAskOwnerCommand(_ context.Context, c event.Command, agent string) (string, bool, error) {
+	if f.err != nil {
+		return "", false, f.err
+	}
+	if _, err := store.AskOwnerCommand(c, agent); err != nil {
+		return "", false, err
+	}
+	for _, a := range f.accepted {
+		if a.Key == c.Key && a.Task == c.Task {
+			return c.DeliveryKey(), true, nil
+		}
+	}
+	f.accepted, f.askers = append(f.accepted, c), append(f.askers, agent)
+	return c.DeliveryKey(), false, nil
 }
 
 // AcceptAgentFiledTask records filer and refuses, like the store, a key

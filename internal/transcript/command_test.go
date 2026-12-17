@@ -265,3 +265,48 @@ func TestCommandDetail(t *testing.T) {
 		}
 	}
 }
+
+// askEvent is the ask of agent claude-opus's command c, parsed from its
+// row as the worker parses it.
+func askEvent(t *testing.T, c event.Command) event.Event {
+	t.Helper()
+	c.Key, c.Task = event.AskKeyPrefix+"t-r1", taskID
+	raw, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev, err := event.Parse(event.Delivery{Source: event.SourceCommand, Body: raw,
+		Headers: map[string]string{event.AgentCommandHeader: "mcp", event.AskCommandHeader: "claude-opus"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ev
+}
+
+// TestAskForOwnerEntries: an ask's command for the owner is its agent's,
+// with the ask's ref, never the owner's own (a note too); one that did
+// nothing says why in the thread, which the owner reads.
+func TestAskForOwnerEntries(t *testing.T) {
+	st := route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}
+	acted := route.Decision{Families: []route.FamilyDecision{{Outcome: route.Act}}}
+	key := "command/task/2077/mcp-ask-t-r1"
+	got := Of(config(), askEvent(t, event.Command{Name: event.CommandClose}), st, acted)
+	want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: key, Source: store.SourceGordon,
+		Kind: store.KindCommand, Author: "claude-opus", Detail: "close", Ref: RefAskForOwner}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("close: got %+v\nwant %+v", got, want)
+	}
+	got = Of(config(), askEvent(t, event.Command{Name: event.CommandNote, Text: "tried *X*"}), st, acted)
+	want = store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: key, Source: store.SourceGordon,
+		Kind: store.KindOwnerMessage, Author: "claude-opus", Detail: "note", Ref: RefAskForOwner, Body: "tried *X*"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("note: got %+v\nwant %+v", got, want)
+	}
+	refused := route.Decision{Families: []route.FamilyDecision{{Outcome: route.Ignore, Reason: "task-done"}}}
+	got = Of(config(), askEvent(t, event.Command{Name: event.CommandStart}), st, refused)
+	notice := store.TranscriptEntry{TaskID: taskID, Key: key + "/refused", Source: store.SourceGordon,
+		Kind: store.KindNotice, Author: "gordon", Detail: "refused task-done", Body: "start was refused: task-done"}
+	if len(got.Entries) != 2 || !reflect.DeepEqual(got.Entries[1], notice) || got.Verdict != "refused task-done" {
+		t.Errorf("refused start: got %+v, want the command's and %+v", got, notice)
+	}
+}

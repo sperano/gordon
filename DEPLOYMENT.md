@@ -120,11 +120,17 @@ so that two changes granting different tables edit different lines.
   body`, never `body_digest`; and the agent commands its MCP server
   accepts; a row policy refuses any row but `source` `vikunja`, `github`,
   `command` or `alertmanager` with the `X-Gordon-Synthetic` header, or `command` with the
-  `X-Gordon-Agent-Command` header and without the synthetic one, whose
+  `X-Gordon-Agent-Command` header and without the synthetic one or the
+  `X-Gordon-Ask-Command` header, whose
   body's command is an agent command on a task (kind `command/task`) or,
   under an `mcp-` key, the cluster triage's `create-task` on a project (kind
   `command/project`): never the owner's `approve-subtasks` or
-  `reject-subtasks`, nor Gordon's own `wake`)
+  `reject-subtasks`, nor Gordon's own `wake`;
+  and, with both the `X-Gordon-Agent-Command` and the
+  `X-Gordon-Ask-Command` header, without the synthetic one or a `chain`,
+  under an `mcp-ask-` key on a task (kind `command/task`), one of the
+  owner's commands an ask sends for the owner (`event.AskOwnerCommands`;
+  "Ask token"); an agent row without the ask header carries none of them)
 - `SELECT, INSERT, DELETE` on `run_streams`, `run_attempts` and `run_events`
   (the run events: "Run events") with `UPDATE` of a stream's position,
   state, counts and lease and of an attempt's `body` only (never a stream's
@@ -3231,6 +3237,30 @@ schema leaves it out).
 `post_comment` (the ask's reply is its comment), `wait_for_subtasks`,
 the steps tools and the triage and global chat tools are unknown to it
 (a `-32602` error).
+An ask message's token names the Session's agent (its variant) too:
+`gmcp1_ask-<Vikunja task id>_<agent in base64url>_<MAC>`, the MAC an
+HMAC-SHA256 of `gordon-mcp/v1/ask-agent/<Vikunja task id>/<agent>` (the
+hollingsworth ask hook's pattern, `gmcp1_ask-<id>_[A-Za-z0-9_-]+`, still
+takes it). A variant that is no agent name gets the token without one.
+Only such a token reaches the ask-only tools that send the owner's
+commands (`event.AskOwnerCommands`: `start`, `cancel`, `close`,
+`complete`, `delete`, `re-review`, `merge-when-green`,
+`cancel-merge-when-green`, `run-steps`, `retract`, `note`,
+`set-fix-suggestions`, `set-agent`, `set-resources`; the tools come with
+their own changes). Each is stored as
+`command/task/<task key>/mcp-ask-<tool>-<request id>` with the
+`X-Gordon-Agent-Command` and `X-Gordon-Ask-Command: <agent>` headers,
+on the asked task or one directly related to it (`task_id`, the reads'
+scope), and counts toward the task's 60 agent commands an hour. The
+worker decides it as the owner's command from the web app; its
+transcript entry is the agent's (author the agent, ref
+`ask-for-owner`), never the owner's own, and one that did nothing gets
+its refusal notice. A task token (a run's or a review's), an identity
+token (the triage's, the global chat's, a workstation agent's) or an ask
+token without its agent never sends one: the tools are unknown to the
+first ones and refuse the last (`only an ask, for the owner, sends the
+owner's commands`); the router refuses such a row from any other origin
+(`malformed`).
 `initialize`'s `instructions` tell the Session to read
 the task, its transcript and its attachments (almost always
 screenshots, which "this" usually means) before answering, which write

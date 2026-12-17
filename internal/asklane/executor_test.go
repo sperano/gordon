@@ -525,32 +525,51 @@ func TestAskWaitsForTheTaskRow(t *testing.T) {
 	}
 }
 
-// fakeTokens mints "tok-<task>" and records the tasks it minted for.
-type fakeTokens struct{ minted []int64 }
+// fakeTokens mints "tok-<task>-<agent>" (MintAskAs, refusing an agent
+// with a space) or "tok-<task>" (MintAsk) and records what it minted for.
+type fakeTokens struct{ minted []string }
 
 func (f *fakeTokens) MintAsk(task int64) string {
-	f.minted = append(f.minted, task)
+	f.minted = append(f.minted, strconv.FormatInt(task, 10))
 	return "tok-" + strconv.FormatInt(task, 10)
 }
 
+func (f *fakeTokens) MintAskAs(task int64, agent string) (string, error) {
+	if agent == "" || strings.Contains(agent, " ") {
+		return "", errors.New("no agent name")
+	}
+	f.minted = append(f.minted, strconv.FormatInt(task, 10)+"/"+agent)
+	return "tok-" + strconv.FormatInt(task, 10) + "-" + agent, nil
+}
+
 // TestAskCarriesItsToken: with Tokens, the message carries the asked
-// task's ask token (minted for its Vikunja id) and the Gordon id to pass
-// as task_id.
+// task's ask token, minted for its Vikunja id and the Session's agent
+// (its variant), and the Gordon id to pass as task_id; an agent that is
+// no agent name gets the token without one.
 func TestAskCarriesItsToken(t *testing.T) {
-	rt := &fakeRuntime{onMessage: answer("turn-1", StatusCompleted)}
-	h := newHarness(readySession(), rt)
-	tokens := &fakeTokens{}
-	h.ex.Tokens = tokens
-	if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
-		t.Fatal(err)
-	}
-	want := "Ask from the owner on Gordon task 512 (Vikunja task 2077) \"Fix it\" (project gordon).\n" +
-		"Read it with the gordon MCP tools (task_id 512), with this ask's token as `Authorization: Bearer tok-2077`" +
-		"\n\n/clear why?"
-	if len(rt.requests) != 2 || rt.requests[1].Text != want {
-		t.Fatalf("requests %+v\nwant text %q", rt.requests, want)
-	}
-	if !reflect.DeepEqual(tokens.minted, []int64{2077}) {
-		t.Errorf("minted for %v, want [2077]", tokens.minted)
+	for _, c := range []struct {
+		name, variant, token, minted string
+	}{
+		{"agent", "claude-opus", "tok-2077-claude-opus", "2077/claude-opus"},
+		{"no agent name", "claude opus", "tok-2077", "2077"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			rt := &fakeRuntime{onMessage: answer("turn-1", StatusCompleted)}
+			h := newHarness(readySession(), rt)
+			tokens := &fakeTokens{}
+			h.ex.Tokens = tokens
+			if err := h.ex.Execute(context.Background(), askActionWith(t, func(s *route.AskSpec) { s.Variant = c.variant })); err != nil {
+				t.Fatal(err)
+			}
+			want := "Ask from the owner on Gordon task 512 (Vikunja task 2077) \"Fix it\" (project gordon).\n" +
+				"Read it with the gordon MCP tools (task_id 512), with this ask's token as `Authorization: Bearer " +
+				c.token + "`\n\n/clear why?"
+			if len(rt.requests) != 2 || rt.requests[1].Text != want {
+				t.Fatalf("requests %+v\nwant text %q", rt.requests, want)
+			}
+			if !reflect.DeepEqual(tokens.minted, []string{c.minted}) {
+				t.Errorf("minted for %v, want [%s]", tokens.minted, c.minted)
+			}
+		})
 	}
 }
