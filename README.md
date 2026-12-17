@@ -567,9 +567,11 @@ labels, ntfy and auto-merge.
   (`ask_fields.go`) send `set-agent`, `set-fix-suggestions` and
   `set-resources` the same way, each refusing an archived task at once.
   `edit_description` writes the task's description at once, as the web
-  app's `editDescription` (`store.EditTaskDescription`, its editor and
+  app's `editDescription` (`store.EditAskDescription`, its editor and
   transcript author the ask's agent), through the worker's
-  `Reads.Descriptions`.
+  `Reads.Descriptions`, refusing an agent's change past
+  `store.MaxAskDescriptionEditsPerTask` per task within
+  `store.AgentCommandWindow`.
   Every token, `global-chat`'s included, also reads
   the GitHub App's stored rate limits (`github_rate_limits`).
 - `internal/argocd`: ArgoCD Application reads through the Kubernetes API:

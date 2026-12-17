@@ -3291,7 +3291,7 @@ owner's commands`); the router refuses such a row from any other origin
 `edit_description` (`description`, required, Markdown, at most 16 KiB,
 UTF-8 without NUL; `task_id` optional) is no command: like the web app's
 `editDescription` ("Task descriptions"), the worker's MCP server writes
-the description at once (`store.EditTaskDescription`, the worker's
+the description at once (`store.EditAskDescription`, the worker's
 `UPDATE` of the description columns on `tasks`), its editor
 (`description_edited_by`) the ask's agent, so the trigger's
 `edit-description` transcript entry names the agent, never the owner.
@@ -3299,7 +3299,14 @@ It answers `{task_id, changed}` (`changed` false when the description
 already was that text), takes no `request_id` (the edit is idempotent),
 refuses an archived task (`refused`, `task <id> is archived (read-only):
 its description is not edited`) and keeps the same scope and token rule
-as the command tools; it does not count toward the agent command limit.
+as the command tools. It does not count toward the agent command limit
+but has its own: an ask agent's changes of one task stop at 10 within
+the hour (`store.MaxAskDescriptionEditsPerTask`, counted by the agent's
+`edit-description` transcript entries under a per-task advisory lock,
+so the worker also reads `transcript_entries`), refused (`refused`,
+`task <id> reached its limit of 10 description edits of yours per
+1h0m0s, retry later`); the text the task already has still answers
+`changed` false.
 `initialize`'s `instructions` tell the Session to read
 the task, its transcript and its attachments (almost always
 screenshots, which "this" usually means) before answering, which write

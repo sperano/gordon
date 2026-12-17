@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/sperano/gordon/internal/event"
@@ -22,10 +23,11 @@ const (
 )
 
 // DescriptionEditor writes a task's description as the owner's editor
-// does (store.Store.EditTaskDescription): Markdown, recorded in the
-// task's transcript with its editor, refused on an archived task.
+// does, for an ask's agent (store.Store.EditAskDescription): Markdown,
+// recorded in the task's transcript with its editor, refused on an
+// archived task and past the agent's edit limit (ErrAgentCommandLimit).
 type DescriptionEditor interface {
-	EditTaskDescription(ctx context.Context, id int64, text, by string) (bool, error)
+	EditAskDescription(ctx context.Context, id int64, text, agent string) (bool, error)
 }
 
 // fieldTool is the ask-only tool name sending the command decode makes
@@ -154,6 +156,10 @@ type editDescriptionArgs struct {
 // app's editor does.
 const errDescriptionArchived = "task %d is archived (read-only): its description is not edited"
 
+// errDescriptionLimit refuses a change past the ask agent's edit limit
+// (store.MaxAskDescriptionEditsPerTask).
+const errDescriptionLimit = "task %d reached its limit of %d description edits of yours per %s, retry later"
+
 // editDescriptionTool is edit_description: written at once, as the web
 // app's editor writes it (no command, no request_id), its editor the
 // ask's agent.
@@ -162,7 +168,8 @@ func editDescriptionTool() askOwnerTool {
 		"the task's description with description, Markdown (GitHub flavour), as the owner's editor in the web " +
 		"app does. Written at once, not queued: the task's transcript records the edit as yours, the task " +
 		"sync never overwrites it, and changed is false when the description already was exactly that text. " +
-		"Send it only when the owner asks for it. An archived task is refused.",
+		"Send it only when the owner asks for it. An archived task is refused, and so is a change past " +
+		fmt.Sprintf("%d edits of yours per task within %s.", store.MaxAskDescriptionEditsPerTask, store.AgentCommandWindow),
 		InputSchema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"description"},
 			"properties": map[string]any{"task_id": ownerTaskIDProperty, "description": map[string]any{
 				"type": "string", "maxLength": event.MaxSubtaskDescText, "description": "The whole new " +
@@ -195,10 +202,13 @@ func (s *Server) editDescription(ctx context.Context, task int64, raw json.RawMe
 	if terr != nil {
 		return nil, terr
 	}
-	changed, err := s.reads.Descriptions.EditTaskDescription(ctx, t.ID, *a.Description, agent)
+	changed, err := s.reads.Descriptions.EditAskDescription(ctx, t.ID, *a.Description, agent)
 	switch {
 	case errors.Is(err, store.ErrTaskArchived):
 		return nil, fail(ResultRefused, errDescriptionArchived, t.ID)
+	case errors.Is(err, store.ErrAgentCommandLimit):
+		return nil, fail(ResultRefused, errDescriptionLimit, t.ID, store.MaxAskDescriptionEditsPerTask,
+			store.AgentCommandWindow)
 	case errors.Is(err, store.ErrNoTask):
 		return nil, fail(ResultNotFound, "task %d not found", t.ID)
 	case err != nil:
