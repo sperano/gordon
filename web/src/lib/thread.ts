@@ -128,7 +128,7 @@ export interface TaskSummary {
 	origin?: TaskOrigin | null;
 	/** Whether the task carries the trusted auto-merge label, as the task sync last read it: read by the task page only. */
 	autoMerge?: boolean;
-	/** Archived by the import: read-only, every command on it refused. */
+	/** Archived by the import: read-only, every command on it refused but a cancel of a run still live on it and the owner's subtask approvals or rejections. */
 	archived: boolean;
 	/** Deleted by the owner (deleteTask): off the board, the list and the inbox. */
 	deleted?: boolean;

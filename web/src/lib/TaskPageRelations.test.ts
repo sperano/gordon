@@ -121,6 +121,8 @@ describe('TaskPage relations', () => {
 		expect(button().disabled).toBe(true);
 		expect(changes()!.textContent).toContain('Remove blocked by #4');
 		await emit('entry', entry(50, { source: 'gordon', kind: 'command', detail: 'set-relation blocked_by 1004 remove', key: commandKey(1001, 'k1') }));
+		await settle();
+		expect(changes()!.textContent).toContain('accepted · goes once Gordon applies it');
 		synced({ blockedBy: [] });
 		await settle(POLL_MS * 3);
 		expect(header().queryByRole('link', { name: 'Blocker task' })).toBeNull();

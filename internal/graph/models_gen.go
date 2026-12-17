@@ -935,7 +935,7 @@ type TaskSummary struct {
 	Kind TaskKind `json:"kind"`
 	// Whether the task carries the trusted auto-merge label (mergeWhenGreen), as the task sync last read it: its pull request is merged once its checks and reviews pass.
 	AutoMerge bool `json:"autoMerge"`
-	// A task the import archived (closed before it, or of a project Gordon does not route): read-only, every command on it refused.
+	// A task the import archived (closed before it, or of a project Gordon does not route): read-only, every command on it refused but a cancel of a run still live on it and the owner's subtask approvals or rejections.
 	Archived bool `json:"archived"`
 	// A task the owner deleted (deleteTask): left out of the board, the list and the inbox; its page and transcript stay.
 	Deleted   bool      `json:"deleted"`

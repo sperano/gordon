@@ -6,8 +6,8 @@ import (
 	"github.com/sperano/gordon/internal/notice"
 )
 
-// Labels of the task flags a set-flag command sets (the task sync reads
-// them back into the task row).
+// Labels of the task flags a set-flag command sets (in the task's
+// task_labels).
 const (
 	LocalLabel       = "local"
 	ManualStepsLabel = "manual steps after merge"

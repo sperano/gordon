@@ -17,7 +17,7 @@ type Delivery struct {
 	RequestKey  string
 	Kind        event.Kind
 	// Scope is the project hint the worker limits concurrency on: a
-	// project name or a GitHub repository; "" when none.
+	// task's project id (task/project/<id>) or a GitHub repository; "" when none.
 	Scope   string
 	Headers map[string]string
 	Body    []byte

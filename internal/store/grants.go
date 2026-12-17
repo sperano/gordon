@@ -240,8 +240,8 @@ const workerInboxInsert = "source, delivery_key, request_key, kind, scope, heade
 // Row policies on the inbox: every role may use any row (the column
 // grants decide what), except that the web role may insert only the web
 // app's commands (webInsertCondition) and the worker only synthetic
-// GitHub and command deliveries (the requeues, the
-// reconciliations and Gordon's own start commands) and the agent
+// GitHub, command and Alertmanager deliveries (the requeues, the
+// reconciliations, Gordon's own start commands and alert batches) and the agent
 // commands its MCP server accepts, which a column grant cannot express.
 const (
 	inboxAnyRowPolicy  = "gordon_any_row"

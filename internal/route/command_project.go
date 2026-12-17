@@ -65,9 +65,9 @@ type NewTaskSpec struct {
 	Effort string `json:"effort,omitempty"`
 	Cores  string `json:"cores,omitempty"`
 	Memory string `json:"memory,omitempty"`
-	// Labels are the labels the task carries: the discuss label
-	// of a discuss task and its flags', which the task sync reads back,
-	// and its origin's (ClusterTriageLabel), which it does not.
+	// Labels are the labels the task carries, written to its
+	// task_labels: the discuss label of a discuss task, its flags' and
+	// its origin's (ClusterTriageLabel).
 	Labels []string `json:"labels,omitempty"`
 	// AutoMergeLabel is the trusted auto-merge label (the policy's, as its
 	// creator made it) the task carries from the start; "" for none.
@@ -203,8 +203,7 @@ func newTaskThen(mode string, n event.CommandNewTask) (then, message string) {
 // projectCommand routes a command on a project (event.CommandProject):
 // a create-task, decided from the trusted configuration and the
 // project's settings (no upstream read: the task does not exist yet).
-// The created task's row is written by its action, then kept by the
-// task sync.
+// The created task's row is written by its action.
 func (r Router) projectCommand(ev event.Event, st State, led Ledger) Decision {
 	if led.HandledRequest(ev.RequestKey) {
 		return Decision{Outcome: Duplicate, Reason: ReasonRequestHandled}

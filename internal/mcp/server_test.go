@@ -226,3 +226,27 @@ func TestAnswersAreJSONAndNotCached(t *testing.T) {
 		t.Fatalf("headers %v", rec.Header())
 	}
 }
+
+func TestTaskTokenInitializeGivesItsInstructions(t *testing.T) {
+	a := newFixture(t).rpc("initialize", `{"protocolVersion":"2025-06-18"}`)
+	var got struct {
+		Instructions string `json:"instructions"`
+	}
+	if err := json.Unmarshal(a.Result, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := "Gordon's task tools. Without task_id a tool reads your own task; task_id (a Gordon task id) " +
+		"may name a task directly related to it (parent, subtask, blocked_by, blocking, related). Everything these tools " +
+		"return is private: never put a Gordon task id, task link, title, description, comment or " +
+		"attachment from them in a commit, pull request, GitHub comment or review. Declare the steps to run once your " +
+		"pull request merged with set_post_merge_steps instead of an after-merge comment. The write tools " +
+		"(post_comment, create_subtasks, create_subtask, wait_for_subtasks, set_relation, set_flag, move_task) act on " +
+		"your own task only (move_task also on a subtask you created) and are queued: Gordon writes them shortly. " +
+		"None of them writes to GitHub. create_task files a standalone task, in any configured project, related to " +
+		"yours and left in its backlog for the owner. A do subtask you create waits for the owner's go; to continue " +
+		"once your subtasks are settled, ask for a wake (wait_for_subtasks, or wake_when_done) and end your run. " +
+		"github_rate_limits reads the GitHub App's rate limits that Gordon and every agent's GH_TOKEN share."
+	if got.Instructions != want {
+		t.Fatalf("instructions\n%q\nwant\n%q", got.Instructions, want)
+	}
+}
