@@ -265,6 +265,7 @@ describe('TaskPage command row', () => {
 		await fireEvent.click(autoMergeButton());
 		await settle();
 		expect(commands.command).toHaveBeenCalledWith('cancelMergeWhenGreen', '1', 'k1');
+		expect(screen.getByRole('list', { name: 'Commands sent' }).textContent?.replace(/\s+/g, ' ')).toContain('Auto merge off sent · waiting for Gordon to decide');
 		expect(autoMergeButton().textContent?.trim()).toBe('✓ Auto merge on');
 		expect(autoMergeButton().disabled).toBe(true);
 		const key = commandKey(1001, 'k1');
@@ -287,6 +288,9 @@ describe('TaskPage command row', () => {
 		await emit('entry', entry(10, { source: 'gordon', kind: 'command', author: '', detail: 'cancel-merge-when-green', body: '', key }));
 		await emit('entry', entry(11, { source: 'gordon', kind: 'notice', author: 'gordon', detail: 'refused task-done', body: 'cancel-merge-when-green was refused: task-done', key: `${key}/refused` }));
 		expect(autoMergeButton().textContent?.trim()).toBe('✓ Auto merge on');
+		const sent = screen.getByRole('list', { name: 'Commands sent' });
+		expect(sent.textContent?.replace(/\s+/g, ' ')).toContain('Auto merge off');
+		expect(sent.textContent).not.toContain('Auto merge on');
 	});
 
 	it('turns an auto merge sent from the page back off, then on again', async () => {

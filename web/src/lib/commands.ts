@@ -157,6 +157,8 @@ export interface RowCommandSpec {
 	hint: string;
 	/** For a toggle, whether its setting is on: its button shows pressed, and its command turns the setting off. */
 	on?: boolean;
+	/** What the Commands sent list names the command, when its label names the setting instead. */
+	sent?: string;
 }
 
 /**
@@ -212,9 +214,10 @@ export const MERGE_WHEN_GREEN: RowCommand = 'mergeWhenGreen';
 export const CANCEL_MERGE_WHEN_GREEN: RowCommand = 'cancelMergeWhenGreen';
 
 /** The auto-merge button while the task's auto merge is on: a click turns it off. */
-export const AUTO_MERGE_ON: Pick<RowCommandSpec, 'command' | 'label' | 'hint'> = {
+export const AUTO_MERGE_ON: Pick<RowCommandSpec, 'command' | 'label' | 'hint' | 'sent'> = {
 	command: CANCEL_MERGE_WHEN_GREEN,
 	label: 'Auto merge on',
+	sent: 'Auto merge off',
 	hint: 'Auto merge is on: the pull request is merged once its checks and reviews pass. Click to turn it off'
 };
 

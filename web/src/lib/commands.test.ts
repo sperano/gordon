@@ -216,6 +216,7 @@ describe('rowCommands', () => {
 			command: 'cancelMergeWhenGreen',
 			label: 'Auto merge on',
 			hint: 'Auto merge is on: the pull request is merged once its checks and reviews pass. Click to turn it off',
+			sent: 'Auto merge off',
 			on: true
 		});
 	});

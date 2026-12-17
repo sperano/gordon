@@ -310,7 +310,7 @@
 	}
 
 	function sendCommand(api: CommandsApi, spec: RowCommandSpec) {
-		void outbox.send(spec.command, spec.label, '', (key) => {
+		void outbox.send(spec.command, spec.sent ?? spec.label, '', (key) => {
 			const toggle = spec.command === MERGE_WHEN_GREEN || spec.command === CANCEL_MERGE_WHEN_GREEN;
 			if (toggle && !autoMergeSends.some((s) => s.key === key)) {
 				autoMergeSends = [...autoMergeSends, { key, on: spec.command === MERGE_WHEN_GREEN }];
