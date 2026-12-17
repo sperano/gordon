@@ -1,6 +1,8 @@
 package lifecycle
 
 import (
+	"encoding/json"
+	"os"
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
@@ -67,5 +69,40 @@ func TestBlockerWaitNoticeLinksGordon(t *testing.T) {
 		"NO AGENT STARTS UNTIL EVERY ONE OF THEM IS DONE; THEN THE AGENT STARTS BY ITSELF."
 	if cs := f.posts(5); len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want one %q", cs, want)
+	}
+}
+
+// TestChainNoticeAfterLegacyStarted: a started notice posted with the
+// legacy "NEXT UP IN THE CHAIN" opener, in each of its old variants, still
+// counts: the executor posts no new one.
+func TestChainNoticeAfterLegacyStarted(t *testing.T) {
+	b, err := os.ReadFile("../notice/testdata/html/texts.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var texts map[string]json.RawMessage
+	if err := json.Unmarshal(b, &texts); err != nil {
+		t.Fatal(err)
+	}
+	// The legacy goldens announce subtask 12, "#3 Ship <it> & \"more\"".
+	for _, key := range []string{"chain_started", "chain_started_nested", "chain_started_parallel", "chain_started_parallel_nested"} {
+		t.Run(key, func(t *testing.T) {
+			var old string
+			if err := json.Unmarshal(texts[key], &old); err != nil {
+				t.Fatalf("golden %s: %v", key, err)
+			}
+			f := newFake(t)
+			f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
+			f.put(Task{ID: 12, ProjectID: 3, Index: 3, Title: `Ship <it> & "more"`, Assignees: []User{{Username: "claude-opus"}}})
+			f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: old})
+			ex := executor(f, nil)
+			ex.Links = gordonLinks
+			if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "12")); err != nil {
+				t.Fatal(err)
+			}
+			if cs := f.posts(40); len(cs) != 1 || cs[0].Comment != old {
+				t.Fatalf("comments %+v, want the legacy notice only", cs)
+			}
+		})
 	}
 }
