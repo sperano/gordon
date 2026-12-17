@@ -570,6 +570,10 @@ labels, ntfy and auto-merge.
   and `retract` the same way: a note joins the transcript as the
   agent's for the owner and starts nothing, apart from the ask's reply,
   which Gordon still records from the turn's text.
+  `rereview`, `merge_when_green` and `run_steps` (`ask_pulls.go`) send
+  `re-review`, `merge-when-green` and `run-steps` the same way, each
+  refusing an archived task at once; the worker's other refusals (no
+  open pull request, a done task, no pending step, ...) come as notices.
   No tool sends the owner's `do` or `plan`: their text would become a
   run's spec as the owner's words; an ask starts a run with `start_task`.
   Every token, `global-chat`'s included, also reads

@@ -26,8 +26,9 @@ type askOwnerTool struct {
 // askOwnerTools are the ask-only tools, after askToolNames' in the ask
 // token's tools/list: the lifecycle tools (start, cancel, close,
 // complete, delete), then the field tools (agent, fix-suggestions,
-// resources, description), then the thread tools (note, retract).
-var askOwnerTools = slices.Concat(lifecycleTools, fieldTools, messageTools)
+// resources, description), then the thread tools (note, retract), then
+// the pull request tools (re-review, merge when green, run steps).
+var askOwnerTools = slices.Concat(lifecycleTools, fieldTools, messageTools, pullTools)
 
 // askOwnerToolDefs are askOwnerTools' definitions.
 func askOwnerToolDefs() []tool {

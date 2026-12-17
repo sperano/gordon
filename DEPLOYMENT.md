@@ -3257,8 +3257,8 @@ commands (`event.AskOwnerCommands`: `start`, `cancel`, `close`,
 their own changes). No tool sends the owner's `do` or `plan`: the
 message's text would become a follow-up run's spec as the owner's
 words, and an ask that should start a run sends `start_task`. The
-lifecycle, field and thread tools send these, each taking `task_id` and
-`request_id` and answering like the write tools:
+lifecycle, field, thread and pull request tools send these, each
+taking `task_id` and `request_id` and answering like the write tools:
 
 | Tool | Command |
 | --- | --- |
@@ -3272,6 +3272,9 @@ lifecycle, field and thread tools send these, each taking `task_id` and
 | `set_resources` | `cores` and `memory` (both required, `""` for none: the command sets both, so a missing one would clear it): a `set-resources`, as `setResources` |
 | `add_note` | `text` (required, Markdown, at most 16 KiB): a `note`, as `sendMessage` in note mode: its `owner_message` entry (detail `note`) is the agent's, it starts nothing and no model reads it (`read_transcript` leaves it out). It is not the ask's reply, which Gordon still records from the turn's text |
 | `retract` | `message` (a Gordon message id, the `message/<id>` ref of a do or plan entry) or `comment` (a Vikunja comment id), optional, not both; neither: every queued message. A `retract`, as `retract`; nothing queued is refused (`nothing-queued`) |
+| `rereview` | a `re-review` of the task's latest agent pull request at its head, as `rereview`: refused without one (`no-open-pull-request`), on a closed one (`pull-request-closed`) and on a draft (`draft`) |
+| `merge_when_green` | a `merge-when-green`, as `mergeWhenGreen`: refused while auto merge is not configured (`auto-merge-not-configured`) and on a done task (`task-done`); a task whose merge is queued already is unchanged (`auto-merge-set`) |
+| `run_steps` | a `run-steps`, the owner's go for the task's next post-merge step, as `runSteps`: refused while no recipe is allowlisted (`post-merge-steps-off`), on a done task (`task-done`), with no step pending (`no-pending-steps`) and while the step waits for its ArgoCD Application (`waiting-for-argocd`); a step already running is unchanged (`run-active`) |
 
 All but `cancel_task` refuse an archived task at once (`refused`, naming
 `task-archived`; the worker reads `tasks.archived_at` by Gordon id), as
