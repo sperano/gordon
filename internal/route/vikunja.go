@@ -1,8 +1,6 @@
 package route
 
 import (
-	"slices"
-
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
@@ -17,13 +15,11 @@ const (
 	ReasonTaskDone             = "task-done"
 	ReasonNoAgentLabel         = "no-agent-label"
 	ReasonNoAgentAssignee      = "no-agent-assignee"
-	ReasonMultipleAgents       = "multiple-agent-assignees"
-	ReasonNotInDoing           = "not-in-doing"
-	// ReasonStayedInDoing is an update of a card already in Doing: only
-	// its move into Doing starts a run.
-	ReasonStayedInDoing = "stayed-in-doing"
-	ReasonInProgress    = "in-progress"
-	ReasonChain         = "chain-parent"
+	// ReasonNoStartWaiting is an update of a task with no start waiting
+	// for its blockers: only a start command starts a run.
+	ReasonNoStartWaiting = "no-start-waiting"
+	ReasonInProgress     = "in-progress"
+	ReasonChain          = "chain-parent"
 )
 
 // Notice kinds, as the action keys name them.
@@ -37,23 +33,19 @@ const (
 // reactionEyes is the 👀 a GitHub follow-up request gets.
 const reactionEyes = "eyes"
 
-// blocked holds why a task cannot start a run, and whether that is a
-// conflict rather than plain ineligibility.
+// blocked holds why a task cannot start a run.
 type blocked struct {
-	reason   string
-	conflict bool
+	reason string
 }
 
-// assignment returns the task's single agent variant.
+// assignment returns the task's agent variant: the agent of its row, the
+// one assignee a fresh read gives it (KeyedTasks).
 func (r Router) assignment(t event.Task) (string, *blocked) {
-	switch agents := r.agents(t); len(agents) {
-	case 0:
+	agents := r.agents(t)
+	if len(agents) == 0 {
 		return "", &blocked{reason: ReasonNoAgentAssignee}
-	case 1:
-		return agents[0], nil
-	default:
-		return "", &blocked{reason: ReasonMultipleAgents, conflict: true}
 	}
+	return agents[0], nil
 }
 
 // startedStatuses are the row statuses of a task whose start already
@@ -62,17 +54,15 @@ func (r Router) assignment(t event.Task) (string, *blocked) {
 // start waiting) and an idle or closed one start.
 var startedStatuses = []string{StatusRunning, StatusReview, StatusReadyToMerge, StatusWaitingOnYou}
 
-// startBlocker is why a task cannot start an implementation or discuss
-// run, from its row's status and its fresh labels and assignees
-// (taskspawners.yaml's filters), never from its bucket or the in-progress
-// label.
-func (r Router) startBlocker(t event.Task, status string) *blocked {
+// startBlocker is why a fresh task cannot start the implementation or
+// discuss run it waits to start (its row queued: waitingStart), from its
+// labels and agent (taskspawners.yaml's filters), never from the
+// in-progress label.
+func (r Router) startBlocker(t event.Task) *blocked {
 	p := r.Config.Policy
 	switch {
 	case t.Done:
 		return &blocked{reason: ReasonTaskDone}
-	case slices.Contains(startedStatuses, status):
-		return &blocked{reason: ReasonInProgress}
 	case t.HasLabel(p.NoAgentLabel):
 		return &blocked{reason: ReasonNoAgentLabel}
 	case t.HasLabel(p.ChainLabel) && !t.HasLabel(p.DiscussLabel):
@@ -80,24 +70,6 @@ func (r Router) startBlocker(t event.Task, status string) *blocked {
 	}
 	_, b := r.assignment(t)
 	return b
-}
-
-// judge turns the blockers of the event's snapshot and of the fresh state
-// into an outcome: blocked now but not when sent is stale.
-func judge(fd *FamilyDecision, sent, now *blocked) bool {
-	if now == nil {
-		return true
-	}
-	fd.Reason = now.reason
-	switch {
-	case now.conflict:
-		fd.Outcome = Conflict
-	case sent == nil:
-		fd.Outcome = Stale
-	default:
-		fd.Outcome = Ignore
-	}
-	return false
 }
 
 func (r Router) taskUpdated(ev event.Event, st State, led Ledger) Decision {
@@ -112,13 +84,11 @@ func (r Router) taskUpdated(ev event.Event, st State, led Ledger) Decision {
 		return Decision{Outcome: Stale, Reason: ReasonProjectNotConfigured}
 	}
 	fresh := *st.Task
-	mv := r.move(fresh, led)
-	start := r.agentStart(proj, ev, fresh, st.AgentSubtasks, led, mv)
-	dec := Decision{Families: []FamilyDecision{start}, Doing: &mv.mark}
+	status := led.TaskStatus(fresh.ID)
+	dec := Decision{Families: []FamilyDecision{r.agentStart(proj, ev, fresh, st.AgentSubtasks, led, status)}}
 	for _, f := range []func() (FamilyDecision, bool){
-		func() (FamilyDecision, bool) { return r.blockerWait(proj, fresh, start, mv.mark) },
 		func() (FamilyDecision, bool) { return r.doneClose(proj, fresh, led) },
-		func() (FamilyDecision, bool) { return r.chain(proj, st, led, mv) },
+		func() (FamilyDecision, bool) { return r.chain(proj, st, led, status) },
 		func() (FamilyDecision, bool) { return r.agentSubtasks(proj, st, led) },
 		func() (FamilyDecision, bool) { return r.pushCatchUp(fresh, st.PushHead) },
 		func() (FamilyDecision, bool) { return r.postMergeSteps(proj, fresh, st, led) },
@@ -128,7 +98,7 @@ func (r Router) taskUpdated(ev event.Event, st State, led Ledger) Decision {
 		}
 	}
 	dec.Requeue = r.requeues(ev, fresh)
-	dec.StatusChange = r.updateStatus(proj, fresh, dec.Families, chainStarted(mv))
+	dec.StatusChange = r.updateStatus(proj, fresh, dec.Families)
 	return dec
 }
 
@@ -144,24 +114,22 @@ func (r Router) unconfiguredDone(ev event.Event, st State) Decision {
 	return dec
 }
 
-// agentStart decides a task's implementation, discuss or label-mode run
-// (taskspawners.yaml): the start command a card moved into Doing sends,
-// or the start a task still waits to make for its blockers, decided again
-// on each update (waitingStart); a card dragged back to the backlog
-// starts nothing. Eligible
-// from the task row's status and the fresh task, and waiting while a task
-// blocking it is open; a dispatched run is announced once submitted.
-func (r Router) agentStart(proj profile.Project, ev event.Event, fresh event.Task, have *AgentSubtasks, led Ledger, mv move) FamilyDecision {
+// agentStart decides a task's implementation or discuss run
+// (taskspawners.yaml): the start a task waits to make for its blockers,
+// decided again on each update (waitingStart); a start command decides
+// every other start (cmdStart). Eligible from the task row's status and
+// the fresh task, and waiting while a task blocking it is open; a
+// dispatched run is announced once submitted. A label-mode run starts
+// only on its mode owner's own update (ownerBlocker).
+func (r Router) agentStart(proj profile.Project, ev event.Event, fresh event.Task, have *AgentSubtasks, led Ledger, status string) FamilyDecision {
 	family, mode, refused := r.startMode(proj, fresh)
 	fd := r.family(family, proj.Name)
-	if !fresh.Done && !mv.entered && !waitingStart(fresh, mv) {
-		fd.Outcome, fd.Reason = Ignore, ReasonNotInDoing
-		if mv.mark.InDoing {
-			fd.Reason = ReasonStayedInDoing
-		}
+	if !fresh.Done && !waitingStart(fresh, status) {
+		fd.Outcome, fd.Reason = Ignore, ReasonNoStartWaiting
 		return fd
 	}
-	if !judge(&fd, r.startBlocker(ev.Vikunja.Task, mv.status), r.startBlocker(fresh, mv.status)) {
+	if b := r.startBlocker(fresh); b != nil {
+		fd.Outcome, fd.Reason = Ignore, b.reason
 		return fd
 	}
 	if have.Unapproved() {
@@ -193,11 +161,11 @@ func (r Router) agentStart(proj profile.Project, ev event.Event, fresh event.Tas
 }
 
 // waitingStart reports a start still waiting for its blockers, which
-// any update but the drag back decides again: a queued row of a task
-// with blockers. A limit stop also queues its task, but its restart
-// starts it: without blockers, a queued row waits for that instead.
-func waitingStart(t event.Task, mv move) bool {
-	return mv.status == StatusQueued && !mv.left && len(t.Relations.BlockedBy) > 0
+// any update decides again: a queued row of a task with blockers. A
+// limit stop also queues its task, but its restart starts it: without
+// blockers, a queued row waits for that instead.
+func waitingStart(t event.Task, status string) bool {
+	return status == StatusQueued && len(t.Relations.BlockedBy) > 0
 }
 
 // projectOf is the task's configured project: the fresh task's when it

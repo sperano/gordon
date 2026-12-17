@@ -221,12 +221,12 @@ func TestReviewRunsDeduplicateAndRefuse(t *testing.T) {
 	}
 }
 
-// TestPROpenOnAnOpenTask: an agent PR opened on an open task out of the
-// Review bucket labels it `pr open` and announces the PR, and moves no
-// card: Gordon's status (review) is the decision's, not a bucket.
+// TestPROpenOnAnOpenTask: an agent PR opened on an open task labels it
+// `pr open` and announces the PR, and moves no card: Gordon's status
+// (review) is the decision's.
 func TestPROpenOnAnOpenTask(t *testing.T) {
 	agent := prOpts{action: "opened", author: "sperano", head: "kelos/vikunja-5"}
-	open := &event.Task{ID: 5, Labels: []string{"in progress"}, Buckets: []string{"Doing"}}
+	open := &event.Task{ID: 5, Labels: []string{"in progress"}}
 	d := router().Decide(prEvent(t, agent), withLinked(route.State{PullRequest: openPR(), Task: open}), replay.Ledger{})
 	if len(d.Families) != 2 {
 		t.Fatalf("families %+v", d.Families)
@@ -249,7 +249,7 @@ func TestPROpenOnAnOpenTask(t *testing.T) {
 func TestTaskLink(t *testing.T) {
 	r := router()
 	agent := prOpts{action: "opened", author: "sperano", head: "kelos/vikunja-5"}
-	done := &event.Task{ID: 5, Done: true, Labels: []string{"pr open"}, Buckets: []string{"Doing"}}
+	done := &event.Task{ID: 5, Done: true, Labels: []string{"pr open"}}
 	d := r.Decide(prEvent(t, agent), withLinked(route.State{PullRequest: openPR(), Task: done}), replay.Ledger{})
 	if len(d.Families) != 2 {
 		t.Fatalf("families %+v", d.Families)

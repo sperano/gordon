@@ -97,8 +97,6 @@ func TestCommandDoOnClosedTask(t *testing.T) {
 func TestExplicitRequestOnClosedTaskStillGated(t *testing.T) {
 	unassigned := closed()
 	unassigned.Assignees = nil
-	twoAgents := closed()
-	twoAgents.Assignees = []string{"claude-opus", "gpt-sol"}
 	cases := []struct {
 		name    string
 		task    *event.Task
@@ -107,7 +105,6 @@ func TestExplicitRequestOnClosedTaskStillGated(t *testing.T) {
 	}{
 		{"no-agent", closed("no-agent"), route.Ignore, route.ReasonNoAgentLabel},
 		{"unassigned", unassigned, route.Ignore, route.ReasonNoAgentAssignee},
-		{"two agents", twoAgents, route.Conflict, route.ReasonMultipleAgents},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

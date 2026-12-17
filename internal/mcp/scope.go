@@ -17,6 +17,9 @@ type Store interface {
 	// there is none.
 	TaskByID(ctx context.Context, id int64) (store.TaskRow, error)
 	TaskRelationsOf(ctx context.Context, id int64) ([]store.RelatedTask, error)
+	// TaskArchivedByID reports whether Gordon task id is archived (the
+	// ask's owner's commands refuse one at once).
+	TaskArchivedByID(ctx context.Context, id int64) (bool, error)
 	TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error)
 	// TaskDescription is the description of a Gordon task id.
 	TaskDescription(ctx context.Context, id int64) (store.TaskDescription, error)

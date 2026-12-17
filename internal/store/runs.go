@@ -42,7 +42,7 @@ type SubmitRun struct {
 func (r SubmitRun) Submitted() bool { return r.State != runSubmitting }
 
 // Stopped reports a run finished before its Task was created by this
-// submission (a drag-cancel, or the observer finishing it).
+// submission (a cancel, or the observer finishing it).
 func (r SubmitRun) Stopped() bool { return r.State == runFinished }
 
 // RunToSubmit reads a run by Task name; ErrNoRun when there is none.

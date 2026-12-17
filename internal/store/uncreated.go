@@ -27,10 +27,12 @@ type unmade struct {
 // actionEnd is what an action's end writes besides the action: note, a
 // create-task's command row's outcome note ("" for none), and failure,
 // why the agent subtask a create-task was to create could not be ("" to
-// leave it).
+// leave it), and askFailed, that the action was dead-lettered, which
+// settles an ask-session action's ask task (settleFailedAsk).
 type actionEnd struct {
-	note    string
-	failure string
+	note      string
+	failure   string
+	askFailed bool
 }
 
 // notedActions are the kinds whose end notes their command's inbox row
@@ -42,7 +44,8 @@ var notedActions = "'" + string(action.CreateTask) + "', '" + string(action.Canc
 // (RETURNING inbox_id, kind, value), and in the same transaction what its
 // end means: for a create-task or a cancel-image-build (notedActions),
 // end.note on its command's inbox row (the same statement) and the agent subtask it was to create failed with
-// end.failure (failUncreated). When finish updates nothing (a stale
+// end.failure (failUncreated), and, for end.askFailed, the ask task it
+// held settled (settleFailedAsk). When finish updates nothing (a stale
 // lease) it returns ErrLeaseLost and writes nothing else.
 func (s *Store) finishAction(ctx context.Context, end actionEnd, finish string, args ...any) error {
 	n := strconv.Itoa(len(args) + 1)
@@ -55,8 +58,16 @@ func (s *Store) finishAction(ctx context.Context, end actionEnd, finish string, 
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return ErrLeaseLost
-		case err != nil || end.failure == "":
+		case err != nil:
 			return err
+		}
+		if end.askFailed {
+			if err := settleFailedAsk(ctx, tx, u); err != nil {
+				return err
+			}
+		}
+		if end.failure == "" {
+			return nil
 		}
 		return failUncreated(ctx, tx, u.Kind, u.Value, end.failure)
 	})

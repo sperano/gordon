@@ -31,7 +31,6 @@
       "assignees": [
         "claude-opus"
       ],
-      "buckets": [],
       "relations": {
         "subtasks": [
           {
@@ -54,7 +53,6 @@
         "assignees": [
           "claude-opus"
         ],
-        "buckets": [],
         "index": 1,
         "gordon_only": true
       }
@@ -88,7 +86,7 @@
         "family": "task-implement",
         "project": "hollingsworth",
         "outcome": "ignore",
-        "reason": "not-in-doing"
+        "reason": "no-start-waiting"
       },
       {
         "family": "vikunja-chain",
@@ -108,11 +106,6 @@
           ]
         }
       }
-    ],
-    "doing": {
-      "task_id": 4395,
-      "entry": 0,
-      "in_doing": false
-    }
+    ]
   }
 }

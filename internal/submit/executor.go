@@ -141,7 +141,7 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 // createLocked creates the run's Task holding the database-wide admission
 // lock: the limit and branch check and the create that follows hold it
 // together, so no two submissions, in any replica, both pass a check one
-// of them fills; and a drag to the backlog cancels runs under it, so the
+// of them fills; and a cancel stops runs under it, so the
 // run is read again and one cancelled since the first read is never
 // created.
 func (e *Executor) createLocked(ctx context.Context, r store.SubmitRun) error {
@@ -201,7 +201,7 @@ func (e *Executor) variantLimit(r store.SubmitRun) int {
 }
 
 // locked reports a submission created under the admission lock: a checked
-// one, or a run a drag-cancel can stop (run.AgentFamilies). Any other is
+// one, or a run a cancel can stop (run.AgentFamilies). Any other is
 // created without the lock.
 func (e *Executor) locked(r store.SubmitRun) bool {
 	return e.checked(r) || slices.Contains(run.AgentFamilies, r.Family)

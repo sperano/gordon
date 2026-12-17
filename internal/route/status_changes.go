@@ -24,10 +24,10 @@ var completableStatuses = append(slices.Clone(OpenStatuses), StatusWontDo)
 // updateStatus is the status change a task.updated decision makes: a done
 // task closes (won't do with the Won't Do label), an open one takes the
 // change of the first of its families that moves it; nil when none
-// does. chainStarted is a drag that starts a chain (chainStarted). An open task whose row is closed stays closed until Gordon
+// does. An open task whose row is closed stays closed until Gordon
 // starts a run on it: an update that reopened it cannot be told from the
 // updates of Gordon's own close, which reach Vikunja one write at a time.
-func (r Router) updateStatus(proj profile.Project, t event.Task, families []FamilyDecision, chainStarted bool) *StatusChange {
+func (r Router) updateStatus(proj profile.Project, t event.Task, families []FamilyDecision) *StatusChange {
 	var c *StatusChange
 	switch {
 	case t.Done && t.HasLabel(WontDoLabel):
@@ -36,7 +36,7 @@ func (r Router) updateStatus(proj profile.Project, t event.Task, families []Fami
 		c = change(t.ID, StatusDone, OpenStatuses...)
 	default:
 		for _, fd := range families {
-			if c = familyStatus(t.ID, fd, chainStarted); c != nil {
+			if c = familyStatus(t.ID, fd); c != nil {
 				break
 			}
 		}
@@ -49,12 +49,12 @@ func (r Router) updateStatus(proj profile.Project, t event.Task, families []Fami
 
 // familyStatus is the status change a family of a task.updated decision
 // makes, nil for none: a started run makes the task running (any
-// status: a task Gordon starts is open again), a blocker wait queued, a
-// chain as chainStatus says, an agent's subtasks as subtasksStatus says,
+// status: a task Gordon starts is open again), a chain as chainStatus
+// says, an agent's subtasks as subtasksStatus says,
 // and the post-merge steps running
 // while a step runs, waiting on you for the owner's go or after a
 // failure, and done once every step succeeded.
-func familyStatus(task int64, fd FamilyDecision, chainStarted bool) *StatusChange {
+func familyStatus(task int64, fd FamilyDecision) *StatusChange {
 	switch {
 	case fd.Family == run.PostMergeSteps:
 		return stepsStatus(task, fd)
@@ -64,10 +64,8 @@ func familyStatus(task int64, fd FamilyDecision, chainStarted bool) *StatusChang
 		return change(task, StatusRunning)
 	case fd.Outcome != Act:
 		return nil
-	case fd.Family == run.VikunjaBlockerWait:
-		return change(task, StatusQueued, OpenStatuses...)
 	case fd.Family == run.VikunjaChain:
-		return chainStatus(task, fd, chainStarted)
+		return chainStatus(task, fd)
 	}
 	return nil
 }
@@ -80,27 +78,19 @@ var chainHolds = []string{notice.ChainStopped, notice.ChainWaiting, notice.Chain
 // waiting on the owner while a notice holds it and nothing starts or is
 // in flight, or while only held or cycle subtasks keep it
 // (ReasonChainStuck) or an archived open task does (ReasonChainArchived),
-// back to the backlog once
-// paused, queued while it waits for the tasks blocking it or its
-// subtasks, running while it starts or waits for a subtask. A complete
-// chain changes none: it is marked done (its row closes with the write),
-// or held open as it was.
-// A chain under way changes only from a status under way, so a decision
-// that read it before a pause cannot undo the pause; one a drag just
-// started changes from any status (a task Gordon starts is open again).
-func chainStatus(task int64, fd FamilyDecision, started bool) *StatusChange {
+// queued while it waits for its subtasks' blockers, running while it
+// starts or waits for a subtask. A complete chain changes none: it is
+// marked done (its row closes with the write), or held open as it was.
+// A chain changes only from a status under way, so a decision that read
+// it before a pause cannot undo the pause.
+func chainStatus(task int64, fd FamilyDecision) *StatusChange {
 	from := chainActiveStatuses
-	if started {
-		from = nil
-	}
 	held := slices.ContainsFunc(fd.Actions, func(a action.Action) bool {
 		return a.Kind == action.PostNotice && slices.Contains(chainHolds, a.Value)
 	}) && len(fd.Starts) == 0 && fd.Reason != ReasonChainWaiting
 	switch {
 	case held || fd.Reason == ReasonChainStuck || fd.Reason == ReasonChainArchived:
 		return change(task, StatusWaitingOnYou, from...)
-	case fd.Reason == ReasonChainPaused:
-		return change(task, StatusBacklog, chainActiveStatuses...)
 	case fd.Reason == ReasonBlocked:
 		return change(task, StatusQueued, from...)
 	case fd.Reason == "" || fd.Reason == ReasonChainWaiting:

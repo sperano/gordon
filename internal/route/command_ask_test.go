@@ -28,7 +28,7 @@ func askRouter(a *profile.AskSession) route.Router {
 // task's status, and it changes no status.
 func TestCommandAsk(t *testing.T) {
 	r := askRouter(&profile.AskSession{Name: "ask-sillage", Variant: "claude-sonnet", TurnTimeoutSeconds: 120})
-	task := inBucket("Doing", nil, "claude-opus")
+	task := openTask(nil, "claude-opus")
 	task.Title = "Fix the chart"
 	for _, status := range []string{"", route.StatusRunning, route.StatusReview} {
 		t.Run("status "+status, func(t *testing.T) {
@@ -60,7 +60,7 @@ func TestCommandAsk(t *testing.T) {
 func TestCommandAskDefaultTimeout(t *testing.T) {
 	r := askRouter(&profile.AskSession{Name: "ask-sillage", Variant: "claude-sonnet"})
 	_, fd := decideCmd(t, r, event.Command{Name: event.CommandAsk, Text: "why?"},
-		route.State{Task: inBucket("To-Do", nil)}, replay.Ledger{})
+		route.State{Task: openTask(nil)}, replay.Ledger{})
 	var spec route.AskSpec
 	if err := json.Unmarshal([]byte(fd.Actions[0].Detail), &spec); err != nil {
 		t.Fatal(err)
@@ -76,7 +76,7 @@ func TestCommandAskRefusals(t *testing.T) {
 		task   *event.Task
 		reason string
 	}{
-		"ask lane off":            {askRouter(nil), inBucket("To-Do", nil), route.ReasonAskOff},
+		"ask lane off":            {askRouter(nil), openTask(nil), route.ReasonAskOff},
 		"ask lane off, task done": {askRouter(nil), closed(), route.ReasonAskOff},
 	}
 	for name, c := range cases {

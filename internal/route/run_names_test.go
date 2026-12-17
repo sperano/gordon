@@ -33,6 +33,7 @@ var taskKeyCases = []taskKeyCase{
 // label, every label mode on.
 func labelModeStart(t *testing.T, label string, led replay.Ledger) route.FamilyDecision {
 	t.Helper()
+	led.Tasks = queuedRow.Tasks
 	d := ansibleApplyRouter().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, []string{label}, "claude-opus"), opsOwner),
 		route.State{Task: createdBy(opsOwner, hollingsworthID, label)}, led)
 	return d.Families[0]
@@ -50,12 +51,12 @@ func TestTaskRunsLeadWithTheGordonID(t *testing.T) {
 	}{
 		{"implementation", "sillage-impl-opus", true, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
 			_, fd := decideCmd(t, router(), event.Command{Name: event.CommandStart},
-				route.State{Task: inBucket("To-Do", nil, "claude-opus")}, led)
+				route.State{Task: openTask(nil, "claude-opus")}, led)
 			return fd
 		}},
 		{"discuss", "sillage-discuss-opus", true, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
 			_, fd := decideCmd(t, router(), event.Command{Name: event.CommandStart},
-				route.State{Task: inBucket("To-Do", []string{"discuss"}, "claude-opus")}, led)
+				route.State{Task: openTask([]string{"discuss"}, "claude-opus")}, led)
 			return fd
 		}},
 		{"ops", "hollingsworth-ops-opus", true, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
@@ -78,7 +79,7 @@ func TestTaskRunsLeadWithTheGordonID(t *testing.T) {
 		}},
 		{"wake", "sillage-wake-w3", true, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
 			led.Tasks = rowStatus(route.StatusRunning).Tasks
-			return router().DecideAuthenticated(gordonCmd(t, wake), wakeState(inBucket("Doing", nil, "claude-opus")), led).Families[0]
+			return router().DecideAuthenticated(gordonCmd(t, wake), wakeState(openTask(nil, "claude-opus")), led).Families[0]
 		}},
 		{"post-merge step", "sillage-step2-01234567", false, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
 			st := route.State{Task: fresh(5, 136, nil), Steps: bound(succeeded("s1")), Synced: ptr(true)}
@@ -156,7 +157,7 @@ func TestRunsUnderFormerNamesAreDuplicates(t *testing.T) {
 		t.Run(former, func(t *testing.T) {
 			led := legacyKeyed(replay.Ledger{Runs: []route.RunRecord{{Name: former, Active: true}}})
 			_, fd := decideCmd(t, router(), event.Command{Name: event.CommandStart},
-				route.State{Task: inBucket("To-Do", nil, "claude-opus")}, led)
+				route.State{Task: openTask(nil, "claude-opus")}, led)
 			expectFamily(t, fd, run.TaskCommand, route.Duplicate, route.ReasonRunActive)
 		})
 	}

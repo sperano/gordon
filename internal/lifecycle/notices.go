@@ -13,7 +13,6 @@ import (
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/restart"
 	"github.com/sperano/gordon/internal/run"
-	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
 
@@ -83,8 +82,6 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 		return e.startText(ctx, a.Detail, task)
 	case notice.Unanswered:
 		return e.unansweredText(ctx, a.Detail, task)
-	case notice.Stop:
-		return notice.StopText(p.BacklogBucket, p.DoingBucket, strings.Split(a.Detail, ",")), nil
 	case notice.CancelStop:
 		return notice.CancelText(p.Trigger, strings.Split(a.Detail, ",")), nil
 	case notice.Failed:
@@ -105,10 +102,6 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 	case notice.RestartGaveUp:
 		lt, err := e.limitType(ctx, a.Detail)
 		return notice.GaveUpText(a.Detail, lt, e.maxRestarts()), err
-	case notice.DoingUnassigned:
-		return notice.Unassigned{DoingBucket: p.DoingBucket, NoAgentLabel: p.NoAgentLabel, AgentUsers: e.Agents}.Text(), nil
-	case notice.BlockerWait:
-		return e.blockedText(ctx, task)
 	case notice.Queued:
 		h, err := notice.ParseHold(a.Detail)
 		if err != nil {
@@ -118,33 +111,6 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 	}
 	return e.chainText(ctx, a, task)
 }
-
-// blockedText is the blocker-wait notice from the task's fresh
-// blockers: "" (nothing to post) once its row no longer waits (queued),
-// it is done, or none is open.
-func (e *Executor) blockedText(ctx context.Context, task int64) (string, error) {
-	status, err := e.rowStatus(ctx, task)
-	if err != nil || status != store.StatusQueued {
-		return "", err
-	}
-	t, err := e.task(ctx, task)
-	if err != nil || t.Done {
-		return "", err
-	}
-	var open []event.Task
-	for _, b := range t.RelatedTasks[relationBlocked] {
-		if !b.Done {
-			open = append(open, event.Task{ID: b.ID, Title: b.Title, Index: b.Index})
-		}
-	}
-	if len(open) == 0 {
-		return "", nil
-	}
-	return notice.Blocked{Web: e.Links.NoticeBase(e.Policy.VikunjaWebURL), DoingBucket: e.Policy.DoingBucket, Blockers: open}.Text(), nil
-}
-
-// relationBlocked is Vikunja's relation kind of the tasks blocking one.
-const relationBlocked = "blocked"
 
 var followUps = []run.Family{run.TaskFollowUp, run.TaskFollowUpAnswer, run.TaskFollowUpDiscuss,
 	run.TaskWake, run.TaskWakeDiscuss}
@@ -281,12 +247,10 @@ func (e *Executor) restartText(ctx context.Context, name string, task int64) (st
 }
 
 // chain is what the chain notices name, each task linked to its page in
-// Gordon's web app (Vikunja's without one). No review bucket: a complete
-// chain's card is not moved (its row closes), so its done notice
-// promises no move.
+// Gordon's web app (Vikunja's without one).
 func (e *Executor) chain() notice.Chain {
 	p := e.Policy
-	return notice.Chain{Web: e.Links.NoticeBase(p.VikunjaWebURL), StartBucket: p.DoingBucket,
+	return notice.Chain{Web: e.Links.NoticeBase(p.VikunjaWebURL),
 		NoAgentLabel: p.NoAgentLabel, AgentUsers: e.Agents}
 }
 

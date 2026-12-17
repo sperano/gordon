@@ -21,7 +21,14 @@ func task(id, project int64, labels []string, assignees ...string) map[string]an
 }
 
 func fresh(id, project int64, labels []string, assignees ...string) *event.Task {
-	return &event.Task{ID: id, ProjectID: project, Labels: labels, Assignees: assignees, Buckets: []string{"Doing"}}
+	return &event.Task{ID: id, ProjectID: project, Labels: labels, Assignees: assignees}
+}
+
+// waitingStart is tk whose start waited for a blocker now done: with its
+// row queued, an update starts it.
+func waitingStart(tk *event.Task) *event.Task {
+	tk.Relations.BlockedBy = append(tk.Relations.BlockedBy, event.Related{ID: 7, ProjectID: tk.ProjectID, Done: true})
+	return tk
 }
 
 func updated(t *testing.T, tk map[string]any) event.Delivery {
@@ -37,32 +44,28 @@ func comment(t *testing.T, tk map[string]any, id int64, text, doer string) event
 		"data": map[string]any{"task": tk, "comment": map[string]any{"id": id, "comment": text}, "doer": map[string]any{"username": doer}}})
 }
 
+// TestTaskUpdatedEligibility pins what a start waiting for its blockers
+// (its row queued, its blocker done) is judged by once they are done:
+// the fresh task's labels and agent, never the in-progress label.
 func TestTaskUpdatedEligibility(t *testing.T) {
 	r := router()
 	cases := []struct {
 		name    string
-		sent    []string
-		now     []string
-		status  string
+		tk      *event.Task
 		family  run.Family
 		outcome route.Outcome
 		reason  string
 	}{
-		{"chain parent", []string{"chain"}, []string{"chain"}, "", run.TaskImplement, route.Ignore, route.ReasonChain},
-		{"chain discuss", []string{"chain", "discuss"}, []string{"chain", "discuss"}, "", run.TaskDiscuss, route.Dispatch, ""},
-		{"the in-progress label is not read", []string{"in progress"}, []string{"in progress"}, route.StatusBacklog,
-			run.TaskImplement, route.Dispatch, ""},
-		{"running", nil, nil, route.StatusRunning, run.TaskImplement, route.Ignore, route.ReasonInProgress},
-		{"in review", nil, nil, route.StatusReview, run.TaskImplement, route.Ignore, route.ReasonInProgress},
-		{"waiting on the owner", nil, nil, route.StatusWaitingOnYou, run.TaskImplement, route.Ignore, route.ReasonInProgress},
-		{"queued", nil, nil, route.StatusQueued, run.TaskImplement, route.Dispatch, ""},
-		{"reopened", nil, nil, route.StatusDone, run.TaskImplement, route.Dispatch, ""},
-		{"no-agent", []string{"no-agent"}, []string{"no-agent"}, "", run.TaskImplement, route.Ignore, route.ReasonNoAgentLabel},
-		{"no-agent since", nil, []string{"no-agent"}, "", run.TaskImplement, route.Stale, route.ReasonNoAgentLabel},
+		{"chain parent", fresh(5, 136, []string{"chain"}, "claude-opus"), run.TaskImplement, route.Ignore, route.ReasonChain},
+		{"chain discuss", fresh(5, 136, []string{"chain", "discuss"}, "claude-opus"), run.TaskDiscuss, route.Dispatch, ""},
+		{"the in-progress label is not read", fresh(5, 136, []string{"in progress"}, "claude-opus"), run.TaskImplement,
+			route.Dispatch, ""},
+		{"no-agent", fresh(5, 136, []string{"no-agent"}, "claude-opus"), run.TaskImplement, route.Ignore, route.ReasonNoAgentLabel},
+		{"no agent assigned", fresh(5, 136, nil), run.TaskImplement, route.Ignore, route.ReasonNoAgentAssignee},
+		{"an assignee that is no agent", fresh(5, 136, nil, "eric"), run.TaskImplement, route.Ignore, route.ReasonNoAgentAssignee},
 	}
 	for _, c := range cases {
-		led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 5, Status: c.status}}}
-		d := r.DecideAuthenticated(updated(t, task(5, 136, c.sent, "claude-opus")), route.State{Task: fresh(5, 136, c.now, "claude-opus")}, led)
+		d := r.DecideAuthenticated(updated(t, task(5, 136, nil)), route.State{Task: waitingStart(c.tk)}, rowStatus(route.StatusQueued))
 		// The agent family comes first; a chain parent adds its chain's.
 		t.Run(c.name, func(t *testing.T) {
 			if len(d.Families) == 0 {
@@ -71,25 +74,27 @@ func TestTaskUpdatedEligibility(t *testing.T) {
 			expectFamily(t, d.Families[0], c.family, c.outcome, c.reason)
 		})
 	}
+	done := waitingStart(fresh(5, 136, nil, "claude-opus"))
+	done.Done = true
+	expectFamily(t, family(t, r.DecideAuthenticated(updated(t, task(5, 136, nil)), route.State{Task: done}, replay.Ledger{})),
+		run.TaskImplement, route.Ignore, route.ReasonTaskDone)
 	retry := r.DecideAuthenticated(updated(t, task(5, 136, nil, "claude-opus")), route.State{}, replay.Ledger{})
 	expect(t, retry, route.Retry, route.ReasonStateUnavailable)
 }
 
-// TestOnlyAMoveIntoDoingStarts: a card's update starts its run only when
-// the card moved into Doing, or while its row is queued with blockers (a
-// start waiting for them; a queued task without blockers waits for its
-// limit restart); a card dragged back to the backlog starts nothing.
-func TestOnlyAMoveIntoDoingStarts(t *testing.T) {
+// TestOnlyAWaitingStartStarts: an update starts a task's run only while
+// its row is queued with blockers, all done now (a start waiting for
+// them); a queued task without blockers waits for its limit restart, and
+// a task whose row is not queued starts only by a start command.
+func TestOnlyAWaitingStartStarts(t *testing.T) {
 	r := router()
-	inDoing := []route.DoingMark{{TaskID: 5, Entry: 1, InDoing: true}}
-	out := []route.DoingMark{{TaskID: 5, Entry: 1}}
-	backlog := &event.Task{ID: 5, ProjectID: 136, Assignees: []string{"claude-opus"}, Buckets: []string{"To-Do"}}
-	doneBlocker := event.Relations{BlockedBy: []event.Related{{ID: 7, ProjectID: 136, Done: true}}}
-	waitingInDoing := fresh(5, 136, nil, "claude-opus")
-	waitingInDoing.Relations = doneBlocker
-	waitingInBacklog := *backlog
-	waitingInBacklog.Relations = doneBlocker
-	queued := []replay.TaskStatus{{TaskID: 5, Status: route.StatusQueued}}
+	waiting := fresh(5, 136, nil, "claude-opus")
+	waiting.Relations = event.Relations{BlockedBy: []event.Related{{ID: 7, ProjectID: 136, Done: true}}}
+	stillBlocked := fresh(5, 136, nil, "claude-opus")
+	stillBlocked.Relations = event.Relations{BlockedBy: []event.Related{{ID: 7, ProjectID: 136}}}
+	row := func(status string) replay.Ledger {
+		return replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 5, Status: status}}}
+	}
 	cases := []struct {
 		name    string
 		tk      *event.Task
@@ -97,16 +102,13 @@ func TestOnlyAMoveIntoDoingStarts(t *testing.T) {
 		outcome route.Outcome
 		reason  string
 	}{
-		{"entered", fresh(5, 136, nil, "claude-opus"), replay.Ledger{Doing: out}, route.Dispatch, ""},
-		{"stayed in Doing", fresh(5, 136, nil, "claude-opus"), replay.Ledger{Doing: inDoing}, route.Ignore, route.ReasonStayedInDoing},
-		{"stayed in Doing without an agent", fresh(5, 136, nil), replay.Ledger{Doing: inDoing}, route.Ignore, route.ReasonStayedInDoing},
-		{"stayed in Doing, waiting for its blockers", waitingInDoing, replay.Ledger{Doing: inDoing, Tasks: queued}, route.Dispatch, ""},
-		{"stayed in Doing, queued without blockers", fresh(5, 136, nil, "claude-opus"), replay.Ledger{Doing: inDoing, Tasks: queued},
-			route.Ignore, route.ReasonStayedInDoing},
-		{"in the backlog", backlog, replay.Ledger{}, route.Ignore, route.ReasonNotInDoing},
-		{"in the backlog, waiting for its blockers", &waitingInBacklog, replay.Ledger{Doing: out, Tasks: queued}, route.Dispatch, ""},
-		{"dragged back, waiting for its blockers", &waitingInBacklog, replay.Ledger{Doing: inDoing, Tasks: queued},
-			route.Ignore, route.ReasonNotInDoing},
+		{"queued, its blockers done", waiting, row(route.StatusQueued), route.Dispatch, ""},
+		{"queued, still blocked", stillBlocked, row(route.StatusQueued), route.Ignore, route.ReasonBlocked},
+		{"queued without blockers", fresh(5, 136, nil, "claude-opus"), row(route.StatusQueued),
+			route.Ignore, route.ReasonNoStartWaiting},
+		{"in the backlog, its blockers done", waiting, row(route.StatusBacklog), route.Ignore, route.ReasonNoStartWaiting},
+		{"no row", fresh(5, 136, nil, "claude-opus"), replay.Ledger{}, route.Ignore, route.ReasonNoStartWaiting},
+		{"running", waiting, row(route.StatusRunning), route.Ignore, route.ReasonNoStartWaiting},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -122,7 +124,8 @@ func TestOnlyAMoveIntoDoingStarts(t *testing.T) {
 // on one moved out of them.
 func TestFreshProjectWins(t *testing.T) {
 	r := router()
-	moved := r.DecideAuthenticated(updated(t, task(5, 136, nil, "claude-opus")), route.State{Task: fresh(5, 139, nil, "claude-opus")}, replay.Ledger{})
+	moved := r.DecideAuthenticated(updated(t, task(5, 136, nil, "claude-opus")),
+		route.State{Task: waitingStart(fresh(5, 139, nil, "claude-opus"))}, rowStatus(route.StatusQueued))
 	fd := family(t, moved)
 	if fd.Project != "lucarne" || len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-lucarne-impl-opus" {
 		t.Errorf("moved task: project %q runs %+v", fd.Project, fd.Runs)
@@ -146,9 +149,9 @@ func TestDiscussRunDeduplicatesByItsOwnName(t *testing.T) {
 	r := router()
 	discuss := []string{"discuss"}
 	decide := func(name string) route.FamilyDecision {
-		led := replay.Ledger{Runs: []route.RunRecord{{Name: name, Exists: true, Family: run.TaskDiscuss, TaskID: 5}}}
+		led := rowStatus(route.StatusQueued, route.RunRecord{Name: name, Exists: true, Family: run.TaskDiscuss, TaskID: 5})
 		return family(t, r.DecideAuthenticated(updated(t, task(5, 136, discuss, "claude-opus")),
-			route.State{Task: fresh(5, 136, discuss, "claude-opus")}, led))
+			route.State{Task: waitingStart(fresh(5, 136, discuss, "claude-opus"))}, led))
 	}
 	expectFamily(t, decide("vik-5-sillage-discuss-opus"), run.TaskDiscuss, route.Duplicate, route.ReasonRunExists)
 	fd := decide("vik-5-sillage-impl-opus")

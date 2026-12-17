@@ -21,8 +21,7 @@ var closeWrites = []string{"mark-done:vikunja/task/40", "post-notice:vikunja/tas
 // changes with the close, not in the decision; no card is moved.
 func TestChainCompleteClosesEveryChain(t *testing.T) {
 	r := router()
-	running := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusRunning}},
-		Doing: []route.DoingMark{{TaskID: 40, Entry: 1, InDoing: true}}}
+	running := chainRunning()
 	row := func(status string) replay.Ledger {
 		return replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: status}}}
 	}

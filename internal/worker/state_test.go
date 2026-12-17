@@ -13,7 +13,7 @@ import (
 
 // TestStateReaderReadsACompleteChain pins that a chain whose subtasks
 // are all done in its fresh relations gets them read whatever its row
-// (idle here: no row, not in Doing), so the router can close it, and
+// (idle here: no row), so the router can close it, and
 // that no parent is read (every complete chain closes, nested or not);
 // an idle chain with a subtask open, or with none at all, is read alone.
 func TestStateReaderReadsACompleteChain(t *testing.T) {
@@ -143,16 +143,16 @@ func TestStateReaderSkipsTheInlineReadOffAnAgentPR(t *testing.T) {
 // are read from the task's thread; without a thread reader the chain is
 // left unread (the router retries), as with a failed read.
 func TestStateReaderWithoutAThreadLeavesTheChainUnread(t *testing.T) {
-	chain := event.Task{ID: 1, ProjectID: 3, Labels: []string{"chain"}, Buckets: []string{"Doing"},
+	chain := event.Task{ID: 1, ProjectID: 3, Labels: []string{"chain"},
 		Relations: event.Relations{Subtasks: []event.Related{{ID: 2}}}}
 	tasks := &fakeTasks{tasks: map[int64]event.Task{1: chain, 2: {ID: 2}}}
-	st, err := StateReader{Config: profile.Defaults(), Tasks: tasks}.Read(context.Background(), chainUpdate(1), replay.Ledger{})
+	st, err := StateReader{Config: profile.Defaults(), Tasks: tasks}.Read(context.Background(), chainUpdate(1), chainRunning)
 	if st.Task != nil || !errors.Is(err, errNoThread) {
 		t.Fatalf("state %+v, err %v; want no state and %v", st, err, errNoThread)
 	}
 	tasks.down = true
 	st, err = StateReader{Config: profile.Defaults(), Tasks: noThreadTasks{tasks}, Thread: tasks}.Read(context.Background(),
-		chainUpdate(1), replay.Ledger{})
+		chainUpdate(1), chainRunning)
 	var ue *upstream.Error
 	if st.Task != nil || !errors.As(err, &ue) || ue.Class != upstream.Unavailable {
 		t.Fatalf("thread down: state %+v, err %v; want no state and the unavailable read", st, err)

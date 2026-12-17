@@ -54,10 +54,8 @@ func TestHTML(t *testing.T) {
 // that recognises a notice by its HTML reads both alike.
 func TestMarkdownNoticesRenderAsTheirHTML(t *testing.T) {
 	same := map[string][]string{
-		"texts": {"cancel_stop", "chain_cycle", "chain_no_agent", "chain_stopped", "chain_waiting",
-			"merged", "pr_open", "pr_open_ready", "start_link_fu_discuss", "start_link_impl", "stop"},
-		"blockers_texts":  {"one_blocker", "two_blockers_one_unindexed"},
-		"doing_texts":     {"doing_unassigned"},
+		"texts": {"cancel_stop", "chain_cycle", "chain_no_agent", "chain_waiting",
+			"merged", "pr_open", "pr_open_ready", "start_link_fu_discuss", "start_link_impl"},
 		"readiness_texts": {"checks_missing_many", "checks_missing_one", "merge_refused", "ready", "ready_escaped", "round_limit_many", "round_limit_one"},
 		"restart_texts":   {"gave_up", "gave_up_bare", "restart_bare"},
 		"steps_texts":     {"done", "done_long_sha_edge", "done_short_sha", "failed"},

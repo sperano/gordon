@@ -43,7 +43,7 @@ func onlyRun(t *testing.T, fd route.FamilyDecision) route.Run {
 func TestTaskRunsKeyedByGordonID(t *testing.T) {
 	t.Run("start command", func(t *testing.T) {
 		_, fd := decideCmd(t, router(), event.Command{Name: event.CommandStart},
-			route.State{Task: inBucket("To-Do", nil, "claude-opus")}, keyedByGordonID(replay.Ledger{}))
+			route.State{Task: openTask(nil, "claude-opus")}, keyedByGordonID(replay.Ledger{}))
 		rn := onlyRun(t, fd)
 		if rn.Name != "grdn-900-sillage-impl-opus" || rn.Branch != "kelos/task-900" ||
 			rn.Identity.TaskID != 5 || rn.Identity.GordonTaskID != gordonTask {
@@ -71,7 +71,7 @@ func TestTaskRunsKeyedByGordonID(t *testing.T) {
 	})
 	t.Run("wake", func(t *testing.T) {
 		wake := event.Command{Key: "gordon-wake-3", Name: event.CommandWake, Wake: 3}
-		d := router().DecideAuthenticated(gordonCmd(t, wake), wakeState(inBucket("Doing", nil, "claude-opus")),
+		d := router().DecideAuthenticated(gordonCmd(t, wake), wakeState(openTask(nil, "claude-opus")),
 			keyedByGordonID(rowStatus(route.StatusRunning)))
 		rn := onlyRun(t, d.Families[0])
 		if rn.Name != "grdn-900-sillage-wake-w3" || rn.Branch != "kelos/task-900" {
@@ -117,7 +117,7 @@ func TestTaskLinkOnAGordonBranch(t *testing.T) {
 		task    *event.Task
 		outcome route.Outcome
 	}{
-		{"matched", &event.Task{ID: 5, GordonID: gordonTask, Buckets: []string{"Doing"}}, route.Act},
+		{"matched", &event.Task{ID: 5, GordonID: gordonTask}, route.Act},
 		{"another Gordon id", &event.Task{ID: 5, GordonID: gordonTask + 1}, route.Retry},
 		{"no Gordon id read", &event.Task{ID: gordonTask}, route.Retry},
 	} {

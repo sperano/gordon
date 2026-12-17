@@ -146,9 +146,6 @@ type Task struct {
 	Done        bool     `json:"done"`
 	Labels      []string `json:"labels"`
 	Assignees   []string `json:"assignees"`
-	// Buckets holds bucket titles; nil when the snapshot did not carry
-	// them (a raw task.updated or any comment delivery).
-	Buckets []string `json:"buckets"`
 	// Index is the task's number in its project, the chain order.
 	Index int64 `json:"index,omitempty"`
 	// Relations are the task's related tasks, fresh reads only.
@@ -182,9 +179,6 @@ func (t Task) HasLabel(title string) bool { return contains(t.Labels, title) }
 func (t Task) LabelBy(title, creator string) bool {
 	return creator != "" && contains(t.LabelCreators[title], creator)
 }
-
-// InBucket reports whether the task is in a bucket of that title.
-func (t Task) InBucket(title string) bool { return contains(t.Buckets, title) }
 
 // GitHub is the part of a GitHub delivery Gordon routes on.
 type GitHub struct {

@@ -15,36 +15,40 @@ import (
 	"github.com/sperano/gordon/internal/upstream"
 )
 
+// chainRunning is a ledger in which task 1's chain is under way: its row
+// running.
+var chainRunning = replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 1, Status: "running"}}}
+
 func chainUpdate(id int64) event.Event {
 	return event.Event{Kind: event.VikunjaTaskUpdated, RequestKey: "vikunja/task/1",
 		Vikunja: &event.Vikunja{Task: event.Task{ID: id, ProjectID: 3}}}
 }
 
-// TestStateReaderReadsAChainsSubtasks: a chain parent in Doing is read
-// with its subtasks and comments; any other task, a paused or done chain
-// parent included, alone; a failed subtask read leaves the whole state
+// TestStateReaderReadsAChainsSubtasks: a chain parent under way (its row
+// running) is read with its subtasks and comments; any other task, an
+// idle or done chain parent included, alone; a failed subtask read leaves the whole state
 // unread (the router retries).
 func TestStateReaderReadsAChainsSubtasks(t *testing.T) {
-	parent := event.Task{ID: 1, ProjectID: 3, Labels: []string{"chain"}, Buckets: []string{"Doing"},
+	parent := event.Task{ID: 1, ProjectID: 3, Labels: []string{"chain"},
 		Relations: event.Relations{Subtasks: []event.Related{{ID: 2}, {ID: 3}}}}
-	paused, done := parent, parent
-	paused.ID, paused.Buckets = 5, []string{"To-Do"}
+	idle, done := parent, parent
+	idle.ID = 5
 	done.ID, done.Done = 6, true
 	tasks := &fakeTasks{tasks: map[int64]event.Task{1: parent, 2: {ID: 2}, 3: {ID: 3}, 4: {ID: 4, ProjectID: 3},
-		5: paused, 6: done}, comments: map[int64][]event.TaskComment{1: {{ID: 9, Author: "gordon"}}}}
+		5: idle, 6: done}, comments: map[int64][]event.TaskComment{1: {{ID: 9, Author: "gordon"}}}}
 	sr := StateReader{Config: profile.Defaults(), Tasks: tasks, Thread: tasks}
-	st, err := sr.Read(context.Background(), chainUpdate(1), replay.Ledger{})
+	st, err := sr.Read(context.Background(), chainUpdate(1), chainRunning)
 	if err != nil || st.Task == nil || len(st.Subtasks) != 2 || st.Subtasks[1].ID != 3 || len(st.Comments) != 1 {
 		t.Fatalf("chain state %+v (%v)", st, err)
 	}
 	for _, id := range []int64{4, 5, 6} {
 		tasks.reads = 0
-		if st, err := sr.Read(context.Background(), chainUpdate(id), replay.Ledger{}); err != nil || st.Subtasks != nil || tasks.reads != 1 {
+		if st, err := sr.Read(context.Background(), chainUpdate(id), chainRunning); err != nil || st.Subtasks != nil || tasks.reads != 1 {
 			t.Fatalf("task %d read %d times, subtasks %v (%v), want the task alone", id, tasks.reads, st.Subtasks, err)
 		}
 	}
 	delete(tasks.tasks, 3)
-	st, err = sr.Read(context.Background(), chainUpdate(1), replay.Ledger{})
+	st, err = sr.Read(context.Background(), chainUpdate(1), chainRunning)
 	var ue *upstream.Error
 	if st.Task != nil || !errors.As(err, &ue) || ue.Class != upstream.NotFound {
 		t.Fatalf("missing subtask: task %v, err %v, want no state and the not-found read", st.Task, err)
@@ -151,7 +155,7 @@ func TestDoneBlockerStartsTheTaskItHeld(t *testing.T) {
 	blocked := eligible()
 	blocked.Relations.BlockedBy = []event.Related{{ID: 9, ProjectID: 136, Done: true}}
 	e.tasks.tasks[blocked.ID] = blocked
-	e.tasks.tasks[9] = event.Task{ID: 9, ProjectID: 136, Done: true, Buckets: []string{"Done"},
+	e.tasks.tasks[9] = event.Task{ID: 9, ProjectID: 136, Done: true,
 		Relations: event.Relations{Blocking: []event.Related{{ID: blocked.ID, ProjectID: 3}}}}
 	body := `{"event_name":"task.updated","data":{"task":{"id":9,"project_id":136,"done":true}}}`
 	e.accept(t, storedDelivery(t, event.SourceVikunja, nil, body))

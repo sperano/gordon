@@ -37,7 +37,7 @@ func cancelOf(task string, runs ...string) action.Action {
 	return a
 }
 
-// TestCancelDeletesTheLiveAgentTasks: a drag deletes the task's live
+// TestCancelDeletesTheLiveAgentTasks: a cancel deletes the task's live
 // implementation and discuss Tasks, a limit restart and a legacy
 // spawner's included, never a follow-up, a finished Task or another task's.
 func TestCancelDeletesTheLiveAgentTasks(t *testing.T) {
@@ -175,7 +175,7 @@ func TestCancelNeverDeletesATaskRecreatedSinceTheList(t *testing.T) {
 	}
 }
 
-// TestCancelledRunIsNeverCreated: a drag before the queued submission
+// TestCancelledRunIsNeverCreated: a cancel before the queued submission
 // ran finishes the run; the submission then creates nothing.
 func TestCancelledRunIsNeverCreated(t *testing.T) {
 	e := newEnv(t, dispatch.Limits{})
@@ -196,7 +196,7 @@ func TestCancelledRunIsNeverCreated(t *testing.T) {
 	}
 }
 
-// cancelOnAdmission is the store with a drag-cancel landing between the
+// cancelOnAdmission is the store with a cancel landing between the
 // submission's first read of its run and its admission lock.
 type cancelOnAdmission struct {
 	*store.Store

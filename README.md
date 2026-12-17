@@ -83,7 +83,7 @@ labels, ntfy and auto-merge.
   `notask-<workspace>-<reviewer>-<pr>-<sha8>`, `notask-<route
   hash>-conflict-<pr>-<base8>-<head8>`. Runs that already exist keep their
   `task-<Gordon id>` or `vik-<Vikunja id>` names: parsers of Task names and
-  branches (drag-cancel, review-round cap, conflict start notice,
+  branches (cancel, review-round cap, conflict start notice,
   limit-restart groups, `task_pull_requests` linking) read the three leads
   and both branches, the router's duplicate check and the conflict
   reconciler find a run under its former name (`run.Identity.FormerNames`),
@@ -120,7 +120,7 @@ labels, ntfy and auto-merge.
   linked task (its row's agent, else the project's default agent) and never
   from the pull request's labels; the task lifecycle families, decided on
   Gordon's own synthetic `task.updated` of a task it changed (the start a
-  queued task still waits to make, blocker waits and start notices, the
+  queued task still waits to make and its start notice, the
   done cleanup that closes a task marked done (its live runs cancelled), each decided from the
   task row's status and never from a label of Gordon's state, which it
   neither reads nor writes (`in progress`, `action-needed`, `queued`),
@@ -128,10 +128,10 @@ labels, ntfy and auto-merge.
   started by a start command the chain queues, whose own decision posts the
   chain-started notice as it makes the subtask running; no card moved; a
   complete chain, or a task its agent split whose subtasks are all
-  finished, gets the closed chain-done notice and is marked done), the
-  notice on a start waiting for its blockers) and the requeues of related tasks; the
+  finished, gets the closed chain-done notice and is marked done))
+  and the requeues of related tasks; the
   task's status change (the row's `tasks.status`, Gordon's own: a started
-  run makes it running, a blocker wait queued, a
+  run makes it running, a start waiting for its blockers queued, a
   start command running or, waiting for its blockers, queued, a cancel
   command backlog, a chain running, queued or waiting on you, a post-merge step running or waiting on you, an agent PR opened
   review, merged done or, with post-merge steps, waiting on you, closed
@@ -140,8 +140,7 @@ labels, ntfy and auto-merge.
   end puts the task back in review while its pull request is open; except on
   a task done or won't do, which its read-only answer leaves closed), a
   close command won't do, a task marked done done or, with the Won't Do
-  label, won't do) and the card each configured task's `task.updated` shows
-  of it, outside the families and their outcomes; the review-round caps and
+  label, won't do), outside the families and their outcomes; the review-round caps and
   superseded reviews (no start notice on a pull request); the conflict runs;
   the PR readiness verdict and its writes; the push-trigger rules (a push to
   a rule's branch touching its paths, and the catch-up once the rule's task
@@ -407,7 +406,7 @@ labels, ntfy and auto-merge.
   Vikunja task (another run of the task live, or one queued before it) keep
   submissions queued and tell the lifecycle why, a model-free run counting
   against no variant; a run cancelled meanwhile is never created), the run
-  cancellation (drag-cancel), the retraction of queued messages (with the
+  cancellation (a cancel, a close or a done task's), the retraction of queued messages (with the
   waiting-on-you status of a task it leaves no run answering, written on the
   task's locked row), the review supersede, the run observer (state and
   `task_exists` from Kelos, its finish hooks: the run completion record, the
@@ -501,6 +500,10 @@ labels, ntfy and auto-merge.
   Each change of the reason an ask is held back (its Session not ready,
   resuming, busy, missing, failed) records a notice on the task, and a
   held ask's delivery records one that ends the hold.
+  An ask on an ask-mode task makes it running (from the backlog or
+  waiting on you) and its reply, recorded with the change, waiting on you
+  once no other ask on the task is unanswered. A dead-lettered ask
+  makes it waiting on you too, once no other is unanswered.
   A chat to a global Session Gordon owns waits while it is replaced, is
   answered under the running template's variant, and runs the template's
   refresh command in the pod before its turn (a failure goes ahead, with
@@ -557,6 +560,10 @@ labels, ntfy and auto-merge.
   reaches the ask-only tools that send the owner's commands
   (`sendForOwner`) on the asked task or one directly related to it,
   recorded as that agent's for the owner; no other token reaches them.
+  They are `start_task` (with an optional agent), `cancel_task`,
+  `close_task`, `complete_task` and `delete_task` (`ask_lifecycle.go`),
+  each refusing an archived task at once but `cancel_task`, which the
+  worker decides.
   Every token, `global-chat`'s included, also reads
   the GitHub App's stored rate limits (`github_rate_limits`).
 - `internal/argocd`: ArgoCD Application reads through the Kubernetes API:

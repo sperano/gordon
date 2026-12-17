@@ -20,9 +20,9 @@ type askOwnerTool struct {
 }
 
 // askOwnerTools are the ask-only tools, after askToolNames' in the ask
-// token's tools/list. The tools that send the owner's commands add
-// themselves here.
-var askOwnerTools []askOwnerTool
+// token's tools/list: the lifecycle tools (start, cancel, close,
+// complete, delete).
+var askOwnerTools = lifecycleTools
 
 // askOwnerToolDefs are askOwnerTools' definitions.
 func askOwnerToolDefs() []tool {
@@ -56,9 +56,32 @@ func askerOf(ctx context.Context) string {
 // ask token naming its agent.
 const errNotAsk = "only an ask, for the owner, sends the owner's commands"
 
+// errArchived refuses an owner's command on an archived task, as the
+// worker would (route.ReasonTaskArchived).
+const errArchived = "task %d is archived (read-only): Gordon refuses every command on it but a cancel of a " +
+	"run still live (task-archived)"
+
+// refuseArchived refuses command name on task t when t is archived. A
+// cancel is left to the worker, which still stops a run live on an
+// archived task and refuses the rest.
+func (s *Server) refuseArchived(ctx context.Context, t scoped, name event.CommandName) *toolError {
+	if name == event.CommandCancel {
+		return nil
+	}
+	archived, err := s.reads.Store.TaskArchivedByID(ctx, t.ID)
+	if err != nil {
+		return s.unavailable("task row", err)
+	}
+	if archived {
+		return fail(ResultRefused, errArchived, t.ID)
+	}
+	return nil
+}
+
 // sendForOwner stores the owner's command c of tool on Gordon task
 // taskID (0: the asked task; else a task directly related to it, as the
-// reads' scope), sent by the ask of the call's token for the owner: keyed
+// reads' scope; an archived one refused, refuseArchived), sent by the ask
+// of the call's token for the owner: keyed
 // by event.AskKeyPrefix, the tool and the call's request id (a fresh one
 // when it has none), recorded as the ask's agent's. Any token but an ask
 // token naming its agent is refused.
@@ -70,6 +93,9 @@ func (s *Server) sendForOwner(ctx context.Context, tool string, task, taskID int
 	}
 	t, terr := s.target(ctx, task, taskID)
 	if terr != nil {
+		return nil, terr
+	}
+	if terr := s.refuseArchived(ctx, t, c.Name); terr != nil {
 		return nil, terr
 	}
 	id := w.RequestID

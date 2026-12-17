@@ -39,7 +39,7 @@ func want(t *testing.T, texts map[string]json.RawMessage, key string) string {
 
 func TestTextsGolden(t *testing.T) {
 	l := golden(t)
-	c := Chain{Web: "https://vikunja.example", StartBucket: "Doing", ReviewBucket: "Review", NoAgentLabel: "no-agent",
+	c := Chain{Web: "https://vikunja.example", NoAgentLabel: "no-agent",
 		AgentUsers: []string{"claude-opus", "gpt-sol"}}
 	sub := event.Task{ID: 12, Index: 3, Title: `Ship <it> & "more"`}
 	unanswered := func(c int64, assigned []string, reason string) string {
@@ -54,7 +54,6 @@ func TestTextsGolden(t *testing.T) {
 			Effort: "medium", TaskURL: "https://gordon.example/tasks/41"}),
 		"start_link_fu_discuss": StartLinkText(StartInfo{Task: "vikunja-fu-gordon-1626-c9", Model: "m", Effort: "high",
 			FollowUp: true, Discuss: true}),
-		"stop":              StopText("To-Do", "Doing", []string{"vikunja-a-claude-opus-5", "vikunja-a-claude-opus-5-retry1"}),
 		"cancel_stop":       CancelText("/gordon", []string{"vikunja-a-claude-opus-5"}),
 		"unanswered":        unanswered(77, nil, "no-agent-assignee"),
 		"unanswered_two":    unanswered(78, []string{"claude-opus", "gpt-sol"}, "multiple-agent-assignees"),
@@ -124,7 +123,7 @@ func TestTrustOnlyGordon(t *testing.T) {
 // Gordon's, and for no task whose id only ends or starts the same.
 func TestChainStartedForLinks(t *testing.T) {
 	for _, web := range []string{"https://vikunja.example", "https://gordon.example/vikunja"} {
-		c := Chain{Web: web, StartBucket: "Doing"}
+		c := Chain{Web: web}
 		body := HTML(c.StartedText(event.Task{ID: 12, Index: 3, Title: "x"}))
 		ours := []event.TaskComment{{ID: 1, Author: "gordon", Body: body}}
 		if !ChainStartedFor(ours, "gordon", 12) {
@@ -142,7 +141,7 @@ func TestChainStartedForLinks(t *testing.T) {
 // legacy marker is found by its opening phrase in its HTML, by Gordon's
 // user only.
 func TestChainStartedWithoutMarker(t *testing.T) {
-	c := Chain{Web: "https://vikunja.example", StartBucket: "Doing"}
+	c := Chain{Web: "https://vikunja.example"}
 	body := HTML(c.StartedText(event.Task{ID: 12, Index: 3, Title: "x"}))
 	if !ChainStartedFor([]event.TaskComment{{ID: 1, Author: "gordon", Body: body}}, "gordon", 12) {
 		t.Errorf("Gordon's unmarked chain-started notice was not found: %s", body)

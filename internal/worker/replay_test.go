@@ -49,7 +49,7 @@ func TestReplayThroughTheService(t *testing.T) {
 
 func replayFixture(t *testing.T, f replay.Fixture) {
 	r := f.Router()
-	e := newEnv(t)
+	e := newBareEnv(t)
 	e.proc.Router = r
 	e.proc.State.Config, e.proc.State.Builds = r.Config, r.Builds
 	// A start reads its project's default agent: the fixtures configure
@@ -343,7 +343,7 @@ func (e *env) assertStored(t *testing.T, want int) {
 }
 
 // seedLedger writes the fixture's ledger: decided deliveries, handled
-// requests and runs (attached to one seed delivery), and Doing states.
+// requests and runs (attached to one seed delivery), and task rows.
 func seedLedger(t *testing.T, e *env, l replay.Ledger, project string) {
 	t.Helper()
 	storetest.Exec(t, e.dbURL, `INSERT INTO inbox (source, delivery_key, state) VALUES ('vikunja', 'seed/ledger', 'done')`)
@@ -366,10 +366,6 @@ func seedLedger(t *testing.T, e *env, l replay.Ledger, project string) {
 		identity, _ := json.Marshal(map[string]any{"family": family, "task_id": r.TaskID}) //nolint:errcheck // plain map
 		storetest.Exec(t, e.dbURL, `INSERT INTO runs (name, family, inbox_id, identity, profile, state, task_exists)
 			VALUES ($1, $2, `+seed+`, $3, '{}', $4, $5)`, r.Name, family, identity, state, r.Exists)
-	}
-	for _, m := range l.Doing {
-		storetest.Exec(t, e.dbURL, `INSERT INTO doing_entries (task_id, entry, in_doing) VALUES ($1, $2, $3)`,
-			m.TaskID, m.Entry, m.InDoing)
 	}
 	// A task row the fixture keys takes its Gordon id, marked when its
 	// runs keep its kelos/vikunja-<id> branch; any other predates the

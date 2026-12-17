@@ -57,9 +57,22 @@ func rowGordonID(t *testing.T, e *env, id int64) int64 {
 	return int64(gordon)
 }
 
+// eligible is implementBody's task, whose start waited for its blocker,
+// now done: with its row queued (queueImplement), an update starts it.
 func eligible() event.Task {
 	return event.Task{ID: implementTaskID, ProjectID: 3, Labels: []string{"feature"},
-		Assignees: []string{"claude-opus"}, Buckets: []string{"Doing"}}
+		Assignees: []string{"claude-opus"}, Relations: event.Relations{BlockedBy: []event.Related{{ID: doneBlockerID, Done: true}}}}
+}
+
+// doneBlockerID is the done task eligible's start waited for.
+const doneBlockerID = 4096
+
+// queueImplement gives implementBody's task its row, queued: a start that
+// waits for its blockers.
+func queueImplement(t *testing.T, dbURL string) {
+	t.Helper()
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
+		VALUES ($1, 'hollingsworth', '', 'queued', 'do')`, implementTaskID)
 }
 
 func implementDelivery(t *testing.T) (*env, int64) {
@@ -419,12 +432,12 @@ func TestGordonFamilyWithNothingQueuedIsNotExecuted(t *testing.T) {
 	e := newEnv(t)
 	e.accept(t, storedDelivery(t, event.SourceVikunja, nil, implementBody))
 	idle := eligible()
-	idle.Buckets = []string{"To-Do"}
+	idle.Relations = event.Relations{}
 	idle.Labels = append(idle.Labels, "gordon:backlog") // no projection to queue
 	e.tasks.tasks[implementTaskID] = idle
 	e.tick(t)
 	if n := e.count(t, `SELECT count(*) FROM actions`) + e.count(t, `SELECT count(*) FROM runs`); n != 0 {
-		t.Fatalf("%d actions or runs queued for a task not in Doing", n)
+		t.Fatalf("%d actions or runs queued for a task with no start waiting", n)
 	}
 	if strings.Contains(e.logs.String(), `"executed":true`) {
 		t.Fatalf("log says executed for a family with nothing queued: %s", e.logs.String())

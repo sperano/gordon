@@ -48,8 +48,8 @@ func IsChain(text, kind string) bool {
 
 // Chain is what a chain notice names.
 type Chain struct {
-	Web, StartBucket, ReviewBucket, NoAgentLabel string
-	AgentUsers                                   []string
+	Web, NoAgentLabel string
+	AgentUsers        []string
 }
 
 // TaskLink is subtask_chain.task_link.
@@ -86,11 +86,11 @@ func (c Chain) WaitingText(t event.Task) string {
 		"MOVES ON. I'LL KEEP THE COFFEE WARM.", chainWaitingMark, c.TaskLink(t), code(c.NoAgentLabel))
 }
 
-// StoppedText is subtask_chain.stopped_comment.
+// StoppedText is the notice of a chain whose subtask t the owner stopped
+// after the chain started it: the chain does not start it again.
 func (c Chain) StoppedText(t event.Task) string {
-	b := code(c.StartBucket)
-	return fmt.Sprintf("%s: %s. YOU PULLED IT OFF %s, SO I WON'T PUSH IT BACK. DRAG IT TO %s TO RETRY, OR "+
-		"MARK IT DONE TO SKIP IT, AND THE CHAIN MOVES ON.", chainStoppedMark, c.TaskLink(t), b, b)
+	return fmt.Sprintf("%s: %s. YOU STOPPED IT, SO I WON'T START IT AGAIN. START IT YOURSELF TO RETRY, OR "+
+		"MARK IT DONE TO SKIP IT, AND THE CHAIN MOVES ON.", chainStoppedMark, c.TaskLink(t))
 }
 
 // NoAgentText is subtask_chain.no_agent_comment.
@@ -131,11 +131,8 @@ func (c Chain) DoneText(prs []string, closed bool) string {
 		}
 	}
 	next := " LOOK IT OVER AND CLOSE IT YOURSELF."
-	switch {
-	case closed:
+	if closed {
 		next = chainClosedText
-	case c.ReviewBucket != "":
-		next = fmt.Sprintf(" THE CARD GOES TO %s.", code(c.ReviewBucket)) + next
 	}
 	return paragraphs(fmt.Sprintf("%s. EVERY SUBTASK IS DONE.%s", chainDoneMark, next), "MERGED:",
 		strings.Join(items, "\n"))

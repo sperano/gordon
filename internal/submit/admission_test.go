@@ -43,7 +43,7 @@ func TestUncheckedSubmissionTakesNoAdmission(t *testing.T) {
 }
 
 // TestUncheckedAgentRunTakesTheAdmission: an implementation run with no
-// limit and no branch is still created under the lock a drag-cancel holds.
+// limit and no branch is still created under the lock a cancel holds.
 func TestUncheckedAgentRunTakesTheAdmission(t *testing.T) {
 	e := newEnv(t, dispatch.Limits{})
 	runs := &countingRuns{Runs: e.store}

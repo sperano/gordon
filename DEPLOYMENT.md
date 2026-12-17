@@ -109,8 +109,9 @@ so that two changes granting different tables edit different lines.
   and `UPDATE` of their mutable columns only (a request's outcome and
   `executed`, a run's state, rerun fields, built Task and observed Task
   (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue
-  columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task
-  row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's
+  columns, a task's Doing state (`entry`, `in_doing`, `updated_at`; no
+  decision records it any more, kept for a worker of an earlier release
+  during a rolling deployment), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's
   comment and attempt (never its `key` or `target`); nothing on `decisions`
   and `run_completions`; `internal/store/grants.go` lists the exact columns)
 - on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and
@@ -367,7 +368,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_KELOS_BUSY_DELAY` | `30s` | wait of a submission deferred by a full variant limit, a held branch, a task answered by another run or a timed-out wait for the admission lock |
 | `GORDON_ARGOCD_NAMESPACE` | empty (off) | where the worker reads ArgoCD Applications (`get` on `applications.argoproj.io`), through the Kubernetes API, token and CA above, for the post-merge steps that wait for a sync; off, such a step cannot be declared |
 | `GORDON_VIKUNJA_START_NOTICE` | `terse` | a task's start notice's form, recorded on the task's thread in Gordon (not posted on Vikunja): `terse` is only the Kelos Task's name, linked to the task's page (plain, without `GORDON_WEB_URL`); `verbose` is the opener, the plan line (`PLAN MODE.`), the MODEL / EFFORT / KELOS TASK table, the `gordon` link to the task's page and the closer. Neither carries a marker. Gordon posts no start notice on a pull request. Any other value refuses the worker. sillage, which parsed the verbose form as a start announcement on Vikunja, no longer finds a Vikunja task's start notice there |
-| `GORDON_WEB_URL` | empty | the web app's base URL (`https://gordon.spe.quebec`): the start, restart and failure notices link the task's page, `<web>/tasks/<Gordon id>` (on a pull request, only the failure notice links it: the task its `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch names, only on a private repository); unset, or a task without a row, no link. The chain and blocker-wait notices link each task by its task key (its Vikunja id, or a Gordon-only task's Gordon id), `<web>/vikunja/tasks/<key>`, which opens its Gordon page; unset, they link Vikunja's task page (`policy.vikunja_web_url`) |
+| `GORDON_WEB_URL` | empty | the web app's base URL (`https://gordon.spe.quebec`): the start, restart and failure notices link the task's page, `<web>/tasks/<Gordon id>` (on a pull request, only the failure notice links it: the task its `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch names, only on a private repository); unset, or a task without a row, no link. The chain notices link each task by its task key (its Vikunja id, or a Gordon-only task's Gordon id), `<web>/vikunja/tasks/<key>`, which opens its Gordon page; unset, they link Vikunja's task page (`policy.vikunja_web_url`) |
 | `GORDON_RUN_EVENTS` | `off` | `on`: the worker reads each run's output from its pods and stores it ("Run events"); needs `GORDON_RUN_EVENTS_CLUSTER` (the run keys' cluster; its former name `GORDON_LUCARNE_CLUSTER` is still read while it is unset) and the pod RBAC in `kelos-agents`. Any other value refuses the worker. `GORDON_LUCARNE_API_URL`, which pointed the follower at Lucarne's API, is a removed setting: ignored and logged |
 | `GORDON_RUN_EVENTS_FOLLOWERS` | `8` | runs one worker follows at once, each holding up to 64 MiB in memory while followed (its retained events and as much of replay); at least 1 |
 | `GORDON_RUN_EVENTS_RETENTION` | `720h` | how long a stored run stream is kept after its last write (its end, for a finished run) |
@@ -1099,8 +1100,8 @@ searched in Vikunja.
 - A Gordon-only task has no Kanban card: it starts on a start command
   (the web app's, a create-task's `send`, a push rule's) and waits for
   its blockers as a queued task does; a label-mode run (ops, aws-apply,
-  ansible-apply), which starts only on its owner's own move into Doing,
-  never starts on one.
+  ansible-apply), which starts only on its owner's own update (no
+  delivery carries one any more), never starts on one.
 
 ## Vikunja lifecycle (Gordon 06)
 
@@ -1113,10 +1114,15 @@ Vikunja's webhook. Vikunja's webhooks are refused (an unknown source),
 the task sync is deleted, and so are the families only Vikunja's own
 events or its card fed: the new-task assignment (`vikunja-auto-assign`),
 the drag-cancel (`vikunja-drag-cancel`), the notice on a card entering
-Doing unassigned (`vikunja-doing-unassigned`) and the `gordon:<status>`
-label projection (`vikunja-projection`). A bucket move, a reaction on a
-comment or a status label projection queued before is applied with no
-write. A task imported from Vikunja keeps its Vikunja id as its task key;
+Doing unassigned (`vikunja-doing-unassigned`), the start on a card's
+move into Doing and the wait notice of a start held by its blockers
+(`vikunja-blocker-wait`), and the `gordon:<status>` label projection
+(`vikunja-projection`). No task has a Kanban bucket: the router reads
+none, and a fresh task carries at most one agent, its row's. A bucket
+move, a reaction on a comment or a status label projection queued
+before is applied with no write; a drag's stop notice, a
+doing-unassigned or a blocker-wait notice queued before fails
+permanently (`no text for notice kind`). A task imported from Vikunja keeps its Vikunja id as its task key;
 its labels were copied from its import snapshot (v2 migration
 `202612130424_imported_task_labels.sql`), and the creator its push or
 Renovate mark is checked against is the snapshot's. The other families
@@ -1127,30 +1133,29 @@ the tasks before the removal.
 Gordon decides the Vikunja lifecycle the legacy hooks, init containers and
 reconcilers performed, as durable actions on its families, and writes
 with the write token; the routing configuration's `policy` carries the
-buckets and labels (`backlog_bucket`, `agent_error_label`,
+labels (`agent_error_label`,
 `auto_merge_label` and its trusted `auto_merge_label_creator`,
 `vikunja_service_user`, `vikunja_web_url`, and `pr_readiness`, legacy
 `PR_READINESS_ENABLED`: the pr-open notice promises a ready-to-merge
 one). Gordon's state is the task row's status: Gordon writes no `in progress`,
 `action-needed` or `queued` label and reads none, and moves no card into
 Doing when a task's run starts, a chain's included (Chains, below). The policy's `in_progress_label`,
-`action_needed_label`, `queued_label` and `cancel_reaction` are removed:
+`action_needed_label`, `queued_label` and `cancel_reaction`, and its
+buckets (`doing_bucket`, `review_bucket`, `backlog_bucket`), are removed:
 a routing file still setting them loads, and the worker logs them once
 at start (`ignoring removed routing fields`).
 
 - **Start** (`task-implement`, `task-discuss`): a `start` command
   starts a task, and a task with blockers whose row is `queued` (a start
   waiting for them) is started again on each update; a `queued` task
-  without blockers (a limit stop) waits for its restart. The start is decided from the task row's status and the fresh
-  task's labels and assignees, never from its bucket or `in progress`: a
-  row `running`, in `review`, `ready_to_merge` or `waiting_on_you` is `in-progress`; a
-  `queued`, `backlog` or closed row (a task reopened in Vikunja) starts.
+  without blockers (a limit stop) waits for its restart; any other update
+  starts nothing (`no-start-waiting`). The waiting start is decided from
+  the fresh task's labels and agent, never from `in progress`.
 - **Blockers and start notices** (`task-implement`, `task-discuss`): a run
   (an ops, aws-apply or ansible-apply run aside, below) waits, unsubmitted, while a task blocking it (any project) is open,
-  and says so (`vikunja-blocker-wait`, below); a blocker getting done requeues the tasks it blocked. Once submitted, the
+  its row `queued`; a blocker getting done requeues the tasks it blocked. Once submitted, the
   run is announced: the stale `agent-error` label off and the start
-  notice; no label goes on and the card is not moved (its status label
-  shows `running`). Follow-ups announce their start the same way. Each
+  notice; no label goes on (its status shows `running`). Follow-ups announce their start the same way. Each
   waits for its run's submission: a refused submission announces nothing.
 - **Ops runs** (`task-implement`): with the routing config's
   `policy.ops_label` set, a task of a `policy.ops_projects` project carrying
@@ -1166,7 +1171,7 @@ at start (`ignoring removed routing fields`).
   doer and never starts an ops run: after a missed webhook the owner has
   to touch the task again. `discuss` and `chain`
   win over the ops label. The
-  ops run is the task's implementation run for the start notice, drag-cancel,
+  ops run is the task's implementation run for the start notice, cancel,
   failures and limit restarts; follow-ups, reviews and conflict
   runs on it use their usual profiles. The worker refuses an ops label
   without an owner, projects or profile, a label another policy label
@@ -1239,16 +1244,6 @@ at start (`ignoring removed routing fields`).
   is posted once the run started or stopped. No label is written: the task stays `running`. The first
   deferral of any action, and each change of its reason, is logged at
   info (`action held back`), later ones at debug.
-- **Waiting for blockers** (`vikunja-blocker-wait`): an implementation
-  or discuss start held only by an open task blocking it gets one
-  `blocker-wait` notice per Doing entry (keyed like `doing-unassigned`),
-  linking the blockers still open when it is posted and saying the agent
-  starts by itself once they are done. Nothing is posted if, by then, the
-  task's row no longer waits (`queued`), the task is done or no blocker is
-  open; its card's bucket is not read (a start command leaves it where it
-  is). A start skipped for another reason (no agent, `in-progress`,
-  `no-agent`, a `chain` parent) and a label-mode run (submitted at once,
-  its pod waiting) get none.
 - **Done cleanup** (`vikunja-done-cleanup`): a task marked done is a
   close: its live implementation and discuss runs are cancelled. A done
   task with no live run has nothing to close (its row's status is the
@@ -1258,8 +1253,7 @@ at start (`ignoring removed routing fields`).
   one subtask at a time. A chain steps while its row is under way
   (`queued`, `running` or `waiting_on_you`): a `start` command (below)
   starts it, its row `running`, or `queued` while a task blocking it is
-  open; a `cancel` command pauses it, its row back in `backlog`. No
-  bucket is read and no card is moved. The chain starts its next subtask with a
+  open; a `cancel` command pauses it, its row back in `backlog`. The chain starts its next subtask with a
   `start` command it queues in its own decision's transaction (Gordon's
   own, idempotency key `gordon-` and a digest of the deciding delivery,
   naming the parent and its agent); the subtask's own decision of it
@@ -1351,6 +1345,10 @@ at start (`ignoring removed routing fields`).
   decision of each does); a Vikunja follow-up run makes an idle, in-review
   (`review` or `ready_to_merge`: the owner asks for a change) or
   reopened task `running`;
+  an ask's attempt makes an ask-mode task `running` from `backlog` or
+  `waiting_on_you`, and its reply, recorded with no other ask on the
+  task unanswered, `waiting_on_you` from `running`, as does its
+  dead-letter (`ActionFailed`, in the same transaction);
   the close command makes it `wont_do` at once, the complete command
   `done`; a task marked done is
   `done`, or `wont_do` with the `Won't Do` label; the end of a task's own
@@ -1374,7 +1372,6 @@ at start (`ignoring removed routing fields`).
 | `vikunja-done-cleanup`, `vikunja-chain` | the write token |
 | `vikunja-failure` | the write token |
 | `vikunja-queued` | the write token |
-| `vikunja-blocker-wait` | the write token; the task rows (the notice is posted only while the row is `queued`) |
 | `push-task`, `push-task-catch-up` | the write token; `push_tasks` in the routing configuration; `push` deliveries of the rules' repositories; the App's read installation on them (catch-up); each rule's labels visible to Gordon's user and its agent with access to the project |
 | `renovate-major-task` | the write token; `renovate_major_tasks` in the routing configuration; `pull_request` deliveries of the rules' repositories; the App's read installation on them |
 
@@ -1578,7 +1575,7 @@ routing configuration's `policy` carries the round caps
   correlation and Gordon annotations, `kelos.spe.quebec/limit-restarts`
   and `limit-restart-of`) `GORDON_LIMIT_RESTART_GRACE` after the reset, as a
   run of the stopped run's generation (submitted through the outbox, its
-  limits and held branch, followed by the observer, stopped by a drag),
+  limits and held branch, followed by the observer, stopped by a cancel),
   once no Task of its group (the Vikunja task, the reviewer's pull
   request, the pull request's follow-ups) is pending or running; older
   stops of the group are superseded, and after `GORDON_LIMIT_RESTART_MAX`
@@ -2875,9 +2872,7 @@ settings" above). What it wrote stays, as the schema owner wrote it:
 ## Task commands
 
 The model-free commands. A start, a cancel and a close decide their
-runs from the task row's status and the ledger, as the Kanban drag does
-(a card moved into Doing is a start, back to the backlog a cancel,
-marked done a close); the others are the writes of a Gordon action (an
+runs from the task row's status and the ledger; the others are the writes of a Gordon action (an
 existing one, or `create-subtask`'s, `create-task`'s, `ask`'s, `set-fix-suggestions`'s, `set-agent`'s, `set-resources`'s or `move`'s own), so the family that
 action belongs to, if any, does the rest from the update it causes
 (`ask`'s `ask-session` belongs to none: it records its reply itself, see
@@ -2886,8 +2881,8 @@ decided as the follow-up families decide a `/gordon` comment:
 
 | Command | Does | Then |
 | --- | --- | --- |
-| `start` | the agent assigned when the task has none (`agent` from the body, else the project's `default_agent`), then the implementation or discuss run dispatched once the assignment is made; with a task blocking it open, only the assignment, the row `queued`. A `chain` parent instead starts its chain: the agent assigned when it has none, the row `running` (`queued` while blocked) and its own decision requeued so its chain steps (unless the start assigned the agent: that update decides it) | the start notice (no label, no move into Doing); a queued start runs once its blockers are done |
-| `cancel` | the live runs cancelled and a stop notice posted that, the card not being moved, says to send `<trigger> start` for a new agent (a drag-cancel's says to move the card back to Doing), the row back in `backlog`; with no live run, a `queued` start dropped back to `backlog`, or a `chain` under way paused (`backlog`); refused with `no-live-agent` otherwise and `pr-open` while the task is in `review` or `ready_to_merge` | — |
+| `start` | the agent assigned when the task has none (`agent` from the body, else the project's `default_agent`), then the implementation or discuss run dispatched once the assignment is made; with a task blocking it open, only the assignment, the row `queued`. A `chain` parent instead starts its chain: the agent assigned when it has none, the row `running` (`queued` while blocked) and its own decision requeued so its chain steps (unless the start assigned the agent: that update decides it) | the start notice (no label); a queued start runs once its blockers are done |
+| `cancel` | the live runs cancelled and a stop notice posted that says to send `<trigger> start` for a new agent, the row back in `backlog`; with no live run, a `queued` start dropped back to `backlog`, or a `chain` under way paused (`backlog`); refused with `no-live-agent` otherwise and `pr-open` while the task is in `review` or `ready_to_merge` | — |
 | `close` | the live runs cancelled, the `Won't Do` label, the task marked done | the done cleanup |
 | `complete` | the live runs cancelled, the task marked done (no `Won't Do` label: done, as a merged pull request or a finished chain closes it), the row `done`; refused with `task-done` on a done task | the done cleanup |
 | `re-review` | a synthetic `pull_request` `synchronize` of the task's latest linked agent pull request at its fresh head | the review family (a head already reviewed stays a duplicate there) |
@@ -2896,7 +2891,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `set-relation` | the Vikunja relation (`parent`, `subtask`, `blocked_by`, `blocking`, `related`) added, or removed with `"remove": true`, between any two tasks, whatever their projects. A parent, subtask, blocker or blocked task that would close a cycle is refused with `relation-cycle`: the fresh task already stands the other way to the other task, or Gordon's stored relations of that kind (`task_relations`) lead back from it | the requeues: the relation is written to `task_relations` at once, and so shows in the web app |
 | `run-steps` | the next post-merge step's runner Task (the first, or a failed one again as its next attempt) | the post-merge steps family runs the rest (see "Post-merge steps") |
 | `retract` | the task's queued messages taken back: each follow-up still waiting for its Task (only the one answering the Vikunja comment `comment` or the Gordon message `message`, when one is given) finished under the admission lock, its submission cancelled; one whose Task was created meanwhile is left running. When the retraction leaves no run of the task answering it (none unfinished, and no finished run whose Task Kelos still runs), the row goes from `running` to `waiting_on_you`, decided after the admission lock is released, on the task's locked row; refused with `nothing-queued` when nothing is queued | — |
-| `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"), on an open or a closed (done or won't do) task alike, whose status it leaves alone; refused with `ask-lane-off` when the project has no `ask_session`. On the global chat task, posted to `global_session` instead (refused `global-chat-off` without it), the one command that task takes: every other is refused `global-task` (see "Global conversation") | the Session's reply joins the transcript when its turn ends |
+| `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"), on an open or a closed (done or won't do) task alike, whose status it leaves alone but on an ask-mode task, which it makes running from the backlog or waiting on you, and its reply (or its dead-letter) waiting on you again once no other ask on the task is unanswered; refused with `ask-lane-off` when the project has no `ask_session`. On the global chat task, posted to `global_session` instead (refused `global-chat-off` without it), the one command that task takes: every other is refused `global-task` (see "Global conversation") | the Session's reply joins the transcript when its turn ends |
 | `fan-out` | the owner's `text` posted to every ask Session of the project side by side: its `ask_session` and each `fan_out_sessions` entry (see "Ask lane"), one `ask-session` action each; refused with `fan-out-off` when the project has fewer than two (the web app's `sendMessage(mode: FAN_OUT)` refuses it before storing it) | each Session's reply joins the transcript under its agent when its turn ends |
 | `do` | the owner's `text` (Markdown) as a message to the task's agent, owned by Gordon: the command's inbox row is the message and that row's id its id. Decided as a `/gordon` comment on the task is (same blockers: `no-agent-label`, the assignment's; same mode: an answer on a task closed (done or won't do), a discuss answer, a follow-up on the branch once the task started or its pull request is open, else an answer; same status change to `running`, none on a closed task), into the same family's run, named `grdn-<task>-<project>-followup-msg<id>` and carrying `message_id` where a comment's carries `comment_id`. It waits behind the run answering the task, counts against the limits and is retracted like a comment's follow-up. No reaction (there is no comment) and, when refused, no unanswered notice on the Vikunja task: the refusal is the decision's reason and a notice in the thread. Nothing is posted to Vikunja for the message, its start notice or the agent's reply: all three are on the task's thread | the follow-up run; its start notice on the task's thread |
 | `plan` | a `do` its agent answers in plan mode whatever the task's mode or state: decided as a do (same blockers, the same `message_id`, run name, queue, limits, retract and status change), but always into the discuss follow-up (`task-followup-discuss`, mode `discuss`): read-only, without the task's branch, committing nothing. Its transcript entry is an `owner_message`, detail `plan`, its ref the message's | the discuss answer; its start notice on the task's thread |
@@ -2918,10 +2913,10 @@ decided as the follow-up families decide a `/gordon` comment:
 The worker refuses from the task row and the fresh task, and the refusal
 is the decision's reason: `task-done`, `in-progress` (a row `running`,
 in `review`, `ready_to_merge` or `waiting_on_you`), `no-agent-label`,
-`no-agent-assignee`, `multiple-agent-assignees`, `other-agent-assigned`,
+`no-agent-assignee`, `other-agent-assigned`,
 `unknown-agent`, `conflicting-label-modes`, `label-mode-needs-owner` (an
 ops, aws-apply or ansible-apply start only starts on its owner's own
-move), `no-live-agent`, `pr-open`,
+update), `no-live-agent`, `pr-open`,
 `no-open-pull-request`, `pull-request-closed`, `draft`,
 `auto-merge-not-configured`, `post-merge-steps-off`, `no-pending-steps`,
 `waiting-for-argocd`, `nothing-queued`, `ask-lane-off`, `fan-out-off`, `subtask-depth`, `subtask-cap`,
@@ -3004,7 +2999,7 @@ workstation agent's identity token (see "Workstation agents"), which
 names the task of every call, or an ask's token (see "Ask token"), which reads the task's row,
 transcript, relations, subtasks and attachments (not its post-merge
 steps) and the GitHub App's rate limits, and creates and updates tasks
-(subtasks, relations, flags, moves) but posts no comment and starts no run of its task (a `discuss` subtask it creates starts its own, as any does). The worker renders it into a run's Task as
+(subtasks, relations, flags, moves) but posts no comment and starts no run of its task (a `discuss` subtask it creates starts its own, as any does) unless it sends the owner's start (`start_task`, see "Ask token"). The worker renders it into a run's Task as
 `{{.mcp_token}}` for every run whose identity names a task (the Vikunja
 families; not pull request runs): a template that names it builds only
 with the key set, so a missing key refuses the Task rather than render an
@@ -3253,7 +3248,23 @@ commands (`event.AskOwnerCommands`: `start`, `cancel`, `close`,
 `complete`, `delete`, `re-review`, `merge-when-green`,
 `cancel-merge-when-green`, `run-steps`, `retract`, `note`,
 `set-fix-suggestions`, `set-agent`, `set-resources`; the tools come with
-their own changes). Each is stored as
+their own changes). The lifecycle tools send the first five, each taking
+`task_id` and `request_id` and answering like the write tools:
+
+| Tool | Command |
+| --- | --- |
+| `start_task` | `agent` (optional, assigned when the task has none; omitted: the project's default agent): a `start`, as `startTask`. An agent's subtask the owner has not approved (proposed or rejected) is refused (`proposal-not-approved`): only the owner's go approves one, and no ask sends it; an approved one starts like any task |
+| `cancel_task` | a `cancel` of the task's live runs or its queued start, as `cancelTask` |
+| `close_task` | a `close` as won't do, as `closeTask` |
+| `complete_task` | a `complete` (closed as done), as `completeTask` |
+| `delete_task` | a `delete` of a task filed by mistake, as `deleteTask` |
+
+All but `cancel_task` refuse an archived task at once (`refused`, naming
+`task-archived`; the worker reads `tasks.archived_at` by Gordon id), as
+the worker would; a cancel is left to the worker, which still stops a
+run live on an archived task. The worker's other refusals (a done task,
+one already started, ...) come as the refusal notice below.
+Each is stored as
 `command/task/<task key>/mcp-ask-<tool>-<request id>` with the
 `X-Gordon-Agent-Command` and `X-Gordon-Ask-Command: <agent>` headers,
 on the asked task or one directly related to it (`task_id`, the reads'
@@ -3270,8 +3281,9 @@ owner's commands`); the router refuses such a row from any other origin
 `initialize`'s `instructions` tell the Session to read
 the task, its transcript and its attachments (almost always
 screenshots, which "this" usually means) before answering, which write
-tools it has, that an ask starts no run, and that what the tools return
-is private.
+tools it has, that it sends the owner's commands only when the owner
+asks for them, that an ask starts no run unless the owner asks for a
+start (`start_task`), and that what the tools return is private.
 
 ## Agent subtasks
 
@@ -3338,7 +3350,7 @@ created) and `subtask_wakes` (at most one pending wake per task).
   the project's slots, through `start` commands under the scheduler
   lock, like a chain's. Nothing but the owner's go starts a proposed or
   rejected subtask: the owner's `start` command (web or `/gordon start`)
-  and a card moved into Doing are refused with `proposal-not-approved`
+  and a start waiting for its blockers are refused with `proposal-not-approved`
   (approve it first), and the commit checks again whatever the decision
   read: a chain's or the scheduler's start of one is dropped (its node
   `proposed`, or `finished` once rejected), and a start run of one is

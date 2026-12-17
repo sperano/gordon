@@ -31,13 +31,11 @@ type planned struct {
 	archived, waitsOnArchived bool
 }
 
-// chainStep waits or starts subtasks (run_chain). A chain
-// just started acts even when it only waits (its row goes running, or
-// queued while every open subtask is blocked), so its next decisions step
-// it; one with no subtasks is not started. Its schedule (the subtasks'
+// chainStep waits or starts subtasks (run_chain): a step that writes
+// nothing is ignored. Its schedule (the subtasks'
 // nodes) is the family's, which the store records and whose starts it
 // admits.
-func (r Router) chainStep(fd *FamilyDecision, proj profile.Project, parent event.Task, agent string, st State, led Ledger, started bool) {
+func (r Router) chainStep(fd *FamilyDecision, proj profile.Project, parent event.Task, agent string, st State, led Ledger) {
 	subs := slices.SortedFunc(slices.Values(st.Subtasks), scheduleOrder)
 	fd.Outcome = Act
 	switch {
@@ -55,8 +53,7 @@ func (r Router) chainStep(fd *FamilyDecision, proj profile.Project, parent event
 	}
 	// One kept by an archived open task acts, writing nothing, so its
 	// row shows it waits on the owner: nothing else will wake it.
-	if len(fd.Actions) == 0 && len(fd.Starts) == 0 && (!started || fd.Reason == ReasonChainNoTasks) &&
-		fd.Reason != ReasonChainArchived {
+	if len(fd.Actions) == 0 && len(fd.Starts) == 0 && fd.Reason != ReasonChainArchived {
 		fd.Outcome = Ignore
 	}
 }

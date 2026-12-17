@@ -59,7 +59,7 @@ func TestKeyedTasksReadsAGordonTaskFromItsRow(t *testing.T) {
 			{Kind: store.RelatedBlockedBy, Key: 301, GordonID: 301, Project: "other", Title: "B", Done: true},
 			{Kind: "unknown", Key: 9}}}
 	want := event.Task{ID: 300, GordonID: 300, GordonOnly: true, ProjectID: 12, Title: "T", Description: "<p>D</p>",
-		Done: true, Labels: []string{"auto-merge", "local"}, Assignees: []string{"claude-opus"}, Buckets: []string{},
+		Done: true, Labels: []string{"auto-merge", "local"}, Assignees: []string{"claude-opus"},
 		Index: 300, CreatedBy: "gordon-bot", LabelCreators: map[string][]string{"auto-merge": {"eric"}},
 		Relations: event.Relations{Parents: []event.Related{{ID: 2309, ProjectID: 12, Title: "P", Index: 7}},
 			BlockedBy: []event.Related{{ID: 301, Title: "B", Index: 301, Done: true}}}}
@@ -85,7 +85,7 @@ func TestKeyedTasksReadsAnImportedTaskFromItsRow(t *testing.T) {
 		Status: store.StatusBacklog}, Creator: "eric",
 		Relations: []store.KeyedRelated{{Kind: store.RelatedSubtask, Key: 300, GordonID: 300, Project: "gordon", Title: "S"}}}
 	want := event.Task{ID: 2309, GordonID: 41, GordonOnly: true, ProjectID: 12, Title: "Imported",
-		Labels: []string{}, Assignees: []string{}, Buckets: []string{}, Index: 41, CreatedBy: "eric",
+		Labels: []string{}, Assignees: []string{}, Index: 41, CreatedBy: "eric",
 		Relations: event.Relations{Subtasks: []event.Related{{ID: 300, ProjectID: 12, Title: "S", Index: 300}}}}
 	if got := keyedTask(t, g); !reflect.DeepEqual(got, want) {
 		t.Fatalf("task %+v\nwant %+v", got, want)
@@ -142,7 +142,7 @@ func TestKeyedTasksReadsTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := event.Task{ID: parent, GordonID: gordonParent, GordonOnly: true, ProjectID: 12, Title: "P",
-		Labels: []string{"auto-merge"}, Assignees: []string{}, Buckets: []string{}, Index: gordonParent,
+		Labels: []string{"auto-merge"}, Assignees: []string{}, Index: gordonParent,
 		CreatedBy: "eric", LabelCreators: map[string][]string{"auto-merge": {"eric"}},
 		Relations: event.Relations{Subtasks: []event.Related{{ID: child, ProjectID: 12, Title: "C",
 			Index: gordonChild, Done: true}}}}
@@ -165,7 +165,7 @@ func TestKeyedTasksReadsTheGlobalChatTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := event.Task{ID: key, GordonID: id, GordonOnly: true, Title: "Global chat", Labels: []string{},
-		Assignees: []string{}, Buckets: []string{}, Index: id, Origin: event.OriginGlobalChat}
+		Assignees: []string{}, Index: id, Origin: event.OriginGlobalChat}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("task %+v\nwant %+v", got, want)
 	}

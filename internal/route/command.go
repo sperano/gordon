@@ -12,13 +12,13 @@ import (
 )
 
 // Command refusal reasons, besides the shared ones (task-done,
-// in-progress, no-agent-label, no-agent-assignee, multiple-agent-assignees,
+// in-progress, no-agent-label, no-agent-assignee,
 // conflicting-label-modes, no-live-agent, pr-open, no-open-pull-request,
 // pull-request-closed, draft) and the shared duplicate run-active.
 const (
 	// ReasonLabelModeStart refuses a start of a label-mode task (ops,
-	// aws-apply, ansible-apply): such a run starts only on its owner's own
-	// move into Doing, never on Gordon's.
+	// aws-apply, ansible-apply): such a run starts only on its owner's
+	// own update (ownerBlocker), never on Gordon's.
 	ReasonLabelModeStart = "label-mode-needs-owner"
 	// ReasonUnknownAgent refuses a start naming a user that is no agent.
 	ReasonUnknownAgent = "unknown-agent"

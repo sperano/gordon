@@ -76,8 +76,6 @@ type Ledger struct {
 	Deliveries []string          `json:"deliveries,omitempty"`
 	Requests   []string          `json:"requests,omitempty"`
 	Runs       []route.RunRecord `json:"runs,omitempty"`
-	// Doing are the recorded Doing states of tasks.
-	Doing []route.DoingMark `json:"doing,omitempty"`
 	// Tasks are the task rows' statuses.
 	Tasks []TaskStatus `json:"tasks,omitempty"`
 	// Archived are the tasks whose rows the import archived.
@@ -131,16 +129,6 @@ func (l Ledger) TaskArchived(taskID int64) bool { return slices.Contains(l.Archi
 
 // TaskDeleted reports whether the task's row was deleted.
 func (l Ledger) TaskDeleted(taskID int64) bool { return slices.Contains(l.Deleted, taskID) }
-
-// DoingEntry returns the task's recorded Doing state, zero when none.
-func (l Ledger) DoingEntry(taskID int64) route.DoingMark {
-	for _, m := range l.Doing {
-		if m.TaskID == taskID {
-			return m
-		}
-	}
-	return route.DoingMark{}
-}
 
 func (l Ledger) SeenDelivery(key string) bool   { return slices.Contains(l.Deliveries, key) }
 func (l Ledger) HandledRequest(key string) bool { return slices.Contains(l.Requests, key) }

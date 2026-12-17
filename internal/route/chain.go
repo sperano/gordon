@@ -16,20 +16,17 @@ import (
 // let start, as the project's slots allow; from the parent's row
 // status, its fresh state, its fresh subtasks and its comments. A chain
 // steps while its row says it is under way (chainActiveStatuses): a start
-// command or its card entering Doing (a drag is a start) starts it, a
-// cancel command or its card leaving Doing for the backlog pauses it; no
-// bucket is read but through the drag the ledger records. Every write is
+// command starts it, a cancel command pauses it. Every write is
 // idempotent and every notice posted once (its recorded comment of
 // Gordon's own), so concurrent or repeated decisions of one parent
 // converge, and a subtask the chain already started is never started
 // again: the owner stopping it holds the chain.
-func (r Router) chain(proj profile.Project, st State, led Ledger, mv move) (FamilyDecision, bool) {
+func (r Router) chain(proj profile.Project, st State, led Ledger, status string) (FamilyDecision, bool) {
 	p, parent := r.Config.Policy, *st.Task
 	if p.ChainLabel == "" || !parent.HasLabel(p.ChainLabel) {
 		return FamilyDecision{}, false
 	}
 	fd := r.family(run.VikunjaChain, proj.Name)
-	started := chainStarted(mv)
 	nodes, complete := r.chainComplete(st, led)
 	switch {
 	case parent.Done:
@@ -42,19 +39,14 @@ func (r Router) chain(proj profile.Project, st State, led Ledger, mv move) (Fami
 		// before every chain closed): nothing is left to step.
 		r.complete(&fd, parent, led)
 		fd.Schedule = schedule(parent, proj, nodes)
-	case mv.left:
-		r.pause(&fd, mv.status)
-	case !started && !slices.Contains(chainActiveStatuses, mv.status):
+	case !slices.Contains(chainActiveStatuses, status):
 		fd.Outcome, fd.Reason = Ignore, ReasonChainIdle
 	case parent.HasLabel(p.DiscussLabel) || parent.HasLabel(p.NoAgentLabel):
 		fd.Outcome, fd.Reason = Ignore, ReasonChainHeld
 	case len(parent.OpenBlockers()) > 0:
-		// A chain started while blocked waits queued: its blockers getting
-		// done requeue it.
+		// A chain under way while blocked waits queued: its blockers
+		// getting done requeue it.
 		fd.Outcome, fd.Reason = Ignore, ReasonBlocked
-		if started {
-			fd.Outcome = Act
-		}
 	default:
 		agent, b := r.assignment(parent)
 		if b != nil {
@@ -62,26 +54,9 @@ func (r Router) chain(proj profile.Project, st State, led Ledger, mv move) (Fami
 			fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(parent.ID), notice.ChainNoAgent, ""))
 			return fd, true
 		}
-		r.chainStep(&fd, proj, parent, agent, st, led, started)
+		r.chainStep(&fd, proj, parent, agent, st, led)
 	}
 	return fd, true
-}
-
-// chainStarted reports a drag that starts a chain: its card entered Doing
-// while its row was not under way.
-func chainStarted(mv move) bool {
-	return mv.entered && !slices.Contains(chainActiveStatuses, mv.status)
-}
-
-// pause is a chain dragged back to the backlog: it acts, writing
-// nothing, while the parent's row still shows it under way, so its
-// status goes back to the backlog (chainStatus); a paused chain is
-// ignored.
-func (r Router) pause(fd *FamilyDecision, status string) {
-	fd.Outcome, fd.Reason = Ignore, ReasonChainPaused
-	if slices.Contains(chainActiveStatuses, status) {
-		fd.Outcome = Act
-	}
 }
 
 // chainActiveStatuses are the parent row statuses of a chain under way
@@ -91,8 +66,8 @@ var chainActiveStatuses = []string{StatusQueued, StatusRunning, StatusWaitingOnY
 
 // inFlight reports an open subtask queued, running, in review or waiting
 // on the owner: its row showing its start happened or waits (for its
-// blockers, or a limit), or its pull request open. Its bucket is not
-// read: the chain starts it by a command, not a move.
+// blockers, or a limit), or its pull request open: the chain starts it
+// by a command.
 func (r Router) inFlight(t event.Task, led Ledger) bool {
 	p := r.Config.Policy
 	if p.PROpenLabel != "" && t.HasLabel(p.PROpenLabel) {

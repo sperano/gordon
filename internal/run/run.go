@@ -85,10 +85,6 @@ const (
 	// VikunjaQueued explains on its Vikunja task a run Gordon holds back
 	// from Kelos: model-free writes with no legacy implementation.
 	VikunjaQueued Family = "vikunja-queued"
-	// VikunjaBlockerWait explains a start whose run waits for the open
-	// tasks blocking it (the task row queued): model-free writes with no
-	// legacy implementation.
-	VikunjaBlockerWait Family = "vikunja-blocker-wait"
 	// PushTask creates the Vikunja task of a push-trigger rule a push to
 	// its branch matched; PushTaskCatchUp the next one once the rule's
 	// task is done and the branch moved past its commit with a matching
@@ -145,13 +141,13 @@ var Families = []Family{
 	TaskFollowUpDiscuss, PRFollowUp, PRReview, PROpen, MergeClose,
 	VikunjaDoneCleanup, VikunjaChain, VikunjaFailure,
 	PRConflict, LimitRestart, PRReadiness, VikunjaQueued,
-	VikunjaBlockerWait, PushTask, PushTaskCatchUp, TaskCommand, PostMergeSteps,
+	PushTask, PushTaskCatchUp, TaskCommand, PostMergeSteps,
 	VikunjaSubtasks, TaskWake, TaskWakeDiscuss, AlertIntake, AlertTriage,
 	ImageBuildPush, ImageBuildManual,
 }
 
 // AgentFamilies are the families whose runs work on a Vikunja task as its
-// agent (the implementation and discuss runs a drag to the backlog stops).
+// agent (the implementation and discuss runs a cancel stops).
 var AgentFamilies = []Family{TaskImplement, TaskDiscuss}
 
 // TaskFamilies are the families whose runs come from a Vikunja task: its
