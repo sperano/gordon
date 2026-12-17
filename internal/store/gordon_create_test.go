@@ -28,7 +28,7 @@ func TestCreateGordonTask(t *testing.T) {
 	nt := store.NewGordonTask{CreateKey: "task:12/k", Row: store.TaskRow{Project: "gordon", Title: "T", Local: true,
 		Cores: "cores:8", Memory: "memory:16", Description: &desc},
 		Labels:    []store.TaskLabel{{Title: "local", CreatedBy: "gordon-bot"}},
-		Relations: []store.KeyedRelation{{Kind: store.VikunjaParentTask, Other: 2309}}}
+		Relations: []store.KeyedRelation{{Kind: store.RelationActionParentTask, Other: 2309}}}
 	id, created, err := s.CreateGordonTask(ctx, nt)
 	if err != nil || !created {
 		t.Fatalf("create = %d, %v, %v", id, created, err)
@@ -68,7 +68,7 @@ func TestCreateGordonTaskRefusals(t *testing.T) {
 		t.Fatalf("no key: %v", err)
 	}
 	_, _, err := s.CreateGordonTask(ctx, store.NewGordonTask{CreateKey: "task:12/k", Row: store.TaskRow{Project: "gordon"},
-		Relations: []store.KeyedRelation{{Kind: store.VikunjaBlocked, Other: 99}}})
+		Relations: []store.KeyedRelation{{Kind: store.RelationActionBlocked, Other: 99}}})
 	if !errors.Is(err, store.ErrNoTask) {
 		t.Fatalf("relation to no task: %v", err)
 	}

@@ -296,13 +296,13 @@ func (s *Store) AcceptWebCommand(_ context.Context, c event.Command, tokenID int
 }
 
 // TaskRuns implements graph.Store.
-func (s *Store) TaskRuns(_ context.Context, vikunjaID int64) ([]store.RunView, error) {
+func (s *Store) TaskRuns(_ context.Context, taskID int64) ([]store.RunView, error) {
 	s.Lock()
 	defer s.Unlock()
 	if err := s.read("TaskRuns"); err != nil {
 		return nil, err
 	}
-	out := slices.Clone(s.Runs[vikunjaID])
+	out := slices.Clone(s.Runs[taskID])
 	slices.SortFunc(out, func(a, b store.RunView) int {
 		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(a.Name, b.Name))
 	})
@@ -310,7 +310,7 @@ func (s *Store) TaskRuns(_ context.Context, vikunjaID int64) ([]store.RunView, e
 }
 
 // TaskPullRequests implements graph.Store.
-func (s *Store) TaskPullRequests(_ context.Context, vikunjaID int64) ([]store.PRLink, error) {
+func (s *Store) TaskPullRequests(_ context.Context, taskID int64) ([]store.PRLink, error) {
 	s.Lock()
 	defer s.Unlock()
 	if err := s.read("TaskPullRequests"); err != nil {
@@ -318,7 +318,7 @@ func (s *Store) TaskPullRequests(_ context.Context, vikunjaID int64) ([]store.PR
 	}
 	var out []store.PRLink
 	for _, l := range s.PRs {
-		if l.TaskID == vikunjaID {
+		if l.TaskID == taskID {
 			out = append(out, l)
 		}
 	}
@@ -392,13 +392,13 @@ func (s *Store) TaskProjects(context.Context) ([]string, error) {
 }
 
 // TaskRunStreams implements graph.Store: the limit last of Streams.
-func (s *Store) TaskRunStreams(_ context.Context, vikunjaID int64, limit int) ([]store.RunStreamView, error) {
+func (s *Store) TaskRunStreams(_ context.Context, taskID int64, limit int) ([]store.RunStreamView, error) {
 	s.Lock()
 	defer s.Unlock()
 	if err := s.read("TaskRunStreams"); err != nil {
 		return nil, err
 	}
-	all := s.Streams[vikunjaID]
+	all := s.Streams[taskID]
 	return slices.Clone(all[max(0, len(all)-limit):]), nil
 }
 
@@ -464,13 +464,13 @@ func (s *Store) GitHubRateLimits(context.Context) ([]store.GitHubRateLimit, erro
 	return s.RateLimits, nil
 }
 
-func (s *Store) TaskUsage(_ context.Context, vikunjaID int64, limit int) (store.TaskUsageView, error) {
+func (s *Store) TaskUsage(_ context.Context, taskID int64, limit int) (store.TaskUsageView, error) {
 	s.Lock()
 	defer s.Unlock()
 	if err := s.read("TaskUsage"); err != nil {
 		return store.TaskUsageView{}, err
 	}
-	all := s.Streams[vikunjaID]
+	all := s.Streams[taskID]
 	v := store.TaskUsageView{Streams: slices.Clone(all[max(0, len(all)-limit):]), Total: len(all)}
 	for _, st := range v.Streams {
 		v.Usage = append(v.Usage, s.Usage[st.TaskUID]...)

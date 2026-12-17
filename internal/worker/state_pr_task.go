@@ -15,7 +15,7 @@ import (
 // LinkedTasks reads what a run on a pull request takes from its linked
 // task's row and its project's settings (store.Store.LinkedTask).
 type LinkedTasks interface {
-	LinkedTask(ctx context.Context, vikunjaID int64, project string) (store.LinkedTask, error)
+	LinkedTask(ctx context.Context, taskID int64, project string) (store.LinkedTask, error)
 }
 
 // errNoLinkedTasks is a linked task read with no reader configured.

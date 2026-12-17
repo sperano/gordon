@@ -41,10 +41,10 @@ type LinkedTask struct {
 }
 
 // LinkedTask reads, in one query, the row of the task of Gordon id
-// vikunjaID (0: the pull request is linked to none) and the settings of project.
+// taskID (0: the pull request is linked to none) and the settings of project.
 // A missing row or settings row is no error: its fields are empty, or
 // the defaults.
-func (s *Store) LinkedTask(ctx context.Context, vikunjaID int64, project string) (LinkedTask, error) {
+func (s *Store) LinkedTask(ctx context.Context, taskID int64, project string) (LinkedTask, error) {
 	var t LinkedTask
 	err := s.pool.QueryRow(ctx, `SELECT
 			coalesce((SELECT project FROM tasks WHERE id = $1), ''),
@@ -54,18 +54,18 @@ func (s *Store) LinkedTask(ctx context.Context, vikunjaID int64, project string)
 				(SELECT fix_suggestions FROM project_settings WHERE project = $2), $3),
 			coalesce((SELECT cores FROM tasks WHERE id = $1), ''),
 			coalesce((SELECT memory FROM tasks WHERE id = $1), '')`,
-		vikunjaID, project, DefaultFixSuggestions).Scan(&t.Project, &t.Agent, &t.DefaultAgent, &t.FixSuggestions,
+		taskID, project, DefaultFixSuggestions).Scan(&t.Project, &t.Agent, &t.DefaultAgent, &t.FixSuggestions,
 		&t.Resources.Cores, &t.Resources.Memory)
 	return t, err
 }
 
 // TaskResources reads the cores and memory choices of the row of the task
-// keyed vikunjaID: none when it has no row or the row no
+// keyed taskID: none when it has no row or the row no
 // choice.
-func (s *Store) TaskResources(ctx context.Context, vikunjaID int64) (route.Resources, error) {
+func (s *Store) TaskResources(ctx context.Context, taskID int64) (route.Resources, error) {
 	var r route.Resources
 	err := s.pool.QueryRow(ctx, `SELECT coalesce(cores, ''), coalesce(memory, '') FROM tasks WHERE id = $1`,
-		vikunjaID).Scan(&r.Cores, &r.Memory)
+		taskID).Scan(&r.Cores, &r.Memory)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return route.Resources{}, nil
 	}
@@ -73,16 +73,16 @@ func (s *Store) TaskResources(ctx context.Context, vikunjaID int64) (route.Resou
 }
 
 // SetFixSuggestions sets the fix-suggestions flag of the task
-// vikunjaID's row to on (the owner's set-fix-suggestions command); a
+// taskID's row to on (the owner's set-fix-suggestions command); a
 // flag already so is left as it is. ErrNoTaskRow when the task has no
 // row.
-func (s *Store) SetFixSuggestions(ctx context.Context, vikunjaID int64, on bool) error {
+func (s *Store) SetFixSuggestions(ctx context.Context, taskID int64, on bool) error {
 	var exists bool
 	err := s.pool.QueryRow(ctx, `WITH set AS (
 			UPDATE tasks SET flag_fix_suggestions = $2, updated_at = now()
 			WHERE id = $1 AND flag_fix_suggestions <> $2
 		)
-		SELECT EXISTS (SELECT 1 FROM tasks WHERE id = $1)`, vikunjaID, on).Scan(&exists)
+		SELECT EXISTS (SELECT 1 FROM tasks WHERE id = $1)`, taskID, on).Scan(&exists)
 	switch {
 	case err != nil:
 		return err
@@ -93,11 +93,11 @@ func (s *Store) SetFixSuggestions(ctx context.Context, vikunjaID int64, on bool)
 }
 
 // FixSuggestions reads the fix-suggestions flag of the task
-// vikunjaID's row; ErrNoTaskRow when it has no row.
-func (s *Store) FixSuggestions(ctx context.Context, vikunjaID int64) (bool, error) {
+// taskID's row; ErrNoTaskRow when it has no row.
+func (s *Store) FixSuggestions(ctx context.Context, taskID int64) (bool, error) {
 	var on bool
 	err := s.pool.QueryRow(ctx, `SELECT flag_fix_suggestions FROM tasks WHERE id = $1`,
-		vikunjaID).Scan(&on)
+		taskID).Scan(&on)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, ErrNoTaskRow
 	}

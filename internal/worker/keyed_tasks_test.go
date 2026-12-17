@@ -28,8 +28,8 @@ func (f fakeGordonTasks) GordonTaskByKey(_ context.Context, key int64) (store.Go
 // gordon-bot.
 func keyedConfig() profile.Config {
 	c := profile.Defaults()
-	c.Projects = []profile.Project{{Name: "gordon", VikunjaID: 12}}
-	c.Policy.VikunjaServiceUser = "gordon-bot"
+	c.Projects = []profile.Project{{Name: "gordon", ID: 12}}
+	c.Policy.ServiceUser = "gordon-bot"
 	return c
 }
 

@@ -48,7 +48,7 @@ func entries(t *testing.T, dbURL string) []entry {
 }
 
 func ownerMessage(key string) store.TranscriptEntry {
-	return store.TranscriptEntry{TaskID: transcriptTask, Key: key, Source: store.SourceVikunja,
+	return store.TranscriptEntry{TaskID: transcriptTask, Key: key, Source: store.SourceImported,
 		Kind: store.KindOwnerMessage, Author: "eric", Body: "<p>go</p>"}
 }
 
@@ -156,7 +156,7 @@ func TestCompleteWithRecordsMessagesAtTheirReceivedTime(t *testing.T) {
 
 func TestCompleteWithDropsNULCharacters(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	e := store.TranscriptEntry{TaskID: transcriptTask, Key: "vikunja/comment/1", Source: store.SourceVikunja,
+	e := store.TranscriptEntry{TaskID: transcriptTask, Key: "vikunja/comment/1", Source: store.SourceImported,
 		Kind: store.KindComment, Author: "a\x00b", Detail: "c\x00d", Ref: "e\x00f", Body: "<p>g\x00o</p>"}
 	completeWith(t, s, "k1", route.Decision{Outcome: route.Ignore}, store.Transcript{Entries: []store.TranscriptEntry{e}})
 	want := []entry{{Task: transcriptTask, Source: "vikunja", Kind: "comment", Author: "ab", Detail: "cd", Ref: "ef",
@@ -330,7 +330,7 @@ func TestTaskTranscriptOrdersAndPages(t *testing.T) {
 		var bodies []string
 		var ids []int64
 		for _, r := range recs {
-			if r.Source != store.SourceVikunja || r.Kind != store.KindComment {
+			if r.Source != store.SourceImported || r.Kind != store.KindComment {
 				t.Fatalf("record %+v, want a vikunja comment", r)
 			}
 			bodies, ids = append(bodies, r.Body), append(ids, r.ID)

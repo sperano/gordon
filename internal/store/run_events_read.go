@@ -19,7 +19,7 @@ var ErrNoRunStream = errors.New("no such run stream")
 type RunStreamView struct {
 	TaskUID       string
 	RunName       string
-	VikunjaID     int64
+	TaskID        int64
 	Run           json.RawMessage
 	Attempts      []RunAttempt
 	Events        int
@@ -61,7 +61,7 @@ const runStreamColumns = `task_uid, run_name, vikunja_id, run::text, events, dro
 func scanRunStream(r pgx.Row) (RunStreamView, error) {
 	var v RunStreamView
 	var run *string
-	err := r.Scan(&v.TaskUID, &v.RunName, &v.VikunjaID, &run, &v.Events, &v.Dropped, &v.SourceDropped, &v.Ended,
+	err := r.Scan(&v.TaskUID, &v.RunName, &v.TaskID, &run, &v.Events, &v.Dropped, &v.SourceDropped, &v.Ended,
 		&v.CreatedAt, &v.UpdatedAt)
 	if run != nil {
 		v.Run = json.RawMessage(*run)
@@ -102,12 +102,12 @@ func readAttempts(ctx context.Context, tx pgx.Tx, uid string) ([]RunAttempt, err
 // its attempts, from one snapshot: the limit most recently created,
 // oldest first (ties by Task UID). Build streams (vikunja_id
 // buildVikunjaID) belong to no task: task id 0 reads none.
-func (s *Store) TaskRunStreams(ctx context.Context, vikunjaID int64, limit int) ([]RunStreamView, error) {
+func (s *Store) TaskRunStreams(ctx context.Context, taskID int64, limit int) ([]RunStreamView, error) {
 	var out []RunStreamView
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly},
 		func(tx pgx.Tx) error {
 			var err error
-			out, err = taskRunStreams(ctx, tx, vikunjaID, limit)
+			out, err = taskRunStreams(ctx, tx, taskID, limit)
 			return err
 		})
 	if err != nil {
@@ -117,10 +117,10 @@ func (s *Store) TaskRunStreams(ctx context.Context, vikunjaID int64, limit int) 
 }
 
 // taskRunStreams is TaskRunStreams in tx.
-func taskRunStreams(ctx context.Context, tx pgx.Tx, vikunjaID int64, limit int) ([]RunStreamView, error) {
+func taskRunStreams(ctx context.Context, tx pgx.Tx, taskID int64, limit int) ([]RunStreamView, error) {
 	rows, err := tx.Query(ctx, `SELECT * FROM (SELECT `+runStreamColumns+` FROM run_streams
 		WHERE vikunja_id = $1 AND vikunja_id <> $3 ORDER BY created_at DESC, task_uid DESC LIMIT $2) s
-		ORDER BY created_at, task_uid`, vikunjaID, limit, buildVikunjaID)
+		ORDER BY created_at, task_uid`, taskID, limit, buildVikunjaID)
 	if err != nil {
 		return nil, err
 	}

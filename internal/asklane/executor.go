@@ -64,9 +64,9 @@ type Store interface {
 	RecordKeyedEntry(ctx context.Context, e store.TranscriptEntry) error
 	LastKeyedEntry(ctx context.Context, task int64, prefix string) (store.TranscriptEntry, error)
 	TranscriptKeyRecorded(ctx context.Context, key string) (bool, error)
-	// TaskByKey is the Gordon id (and row) of the task keyed key, which
+	// TaskByKey is the Gordon id (and row) of the task of Gordon id taskID, which
 	// the message names; pgx.ErrNoRows when it has no row yet.
-	TaskByKey(ctx context.Context, vikunjaID int64) (int64, store.TaskRow, error)
+	TaskByKey(ctx context.Context, taskID int64) (int64, store.TaskRow, error)
 	// GlobalChatTask is the global chat task's Gordon id, twice
 	// (store.ErrNoGlobalChat without one).
 	GlobalChatTask(ctx context.Context) (id, key int64, err error)
@@ -104,7 +104,7 @@ type Executor struct {
 	// the message names none).
 	Tokens AskTokens
 	// Author is the hold notices' author, Gordon's service user
-	// (policy vikunja_service_user).
+	// (policy service_user).
 	Author string
 	// Owner is the author of the owner message of a chat sent on no
 	// task, which the executor records (the owner's user).

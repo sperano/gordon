@@ -150,7 +150,7 @@ func TestTaskMode(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := r.TaskMode(c.proj, event.Task{ID: opsTask, ProjectID: c.proj.VikunjaID, Labels: c.labels}); got != c.want {
+			if got := r.TaskMode(c.proj, event.Task{ID: opsTask, ProjectID: c.proj.ID, Labels: c.labels}); got != c.want {
 				t.Fatalf("TaskMode = %q, want %q", got, c.want)
 			}
 		})

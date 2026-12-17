@@ -17,8 +17,8 @@ import (
 
 // Store is the part of the store the flag writes use.
 type Store interface {
-	SetFixSuggestions(ctx context.Context, vikunjaID int64, on bool) error
-	FixSuggestions(ctx context.Context, vikunjaID int64) (bool, error)
+	SetFixSuggestions(ctx context.Context, taskID int64, on bool) error
+	FixSuggestions(ctx context.Context, taskID int64) (bool, error)
 }
 
 // SuggestionsSetter performs action.SetFixSuggestions: it sets the

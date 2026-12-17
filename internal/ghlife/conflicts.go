@@ -41,7 +41,7 @@ type ConflictLister interface {
 type ConflictStore interface {
 	Enqueue(ctx context.Context, ds []store.Delivery) (int, error)
 	RunsTaken(ctx context.Context, names []string) (map[string]bool, error)
-	LinkedTask(ctx context.Context, vikunjaID int64, project string) (store.LinkedTask, error)
+	LinkedTask(ctx context.Context, taskID int64, project string) (store.LinkedTask, error)
 	// DeliveriesStored are the keys among keys the inbox holds already,
 	// whatever their state (store.Store.DeliveriesStored).
 	DeliveriesStored(ctx context.Context, keys []string) (map[string]bool, error)

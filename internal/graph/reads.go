@@ -346,8 +346,8 @@ func (r *Resolver) relations(ctx context.Context, id int64) (*Relations, error) 
 }
 
 // pullRequests reads a task's agent pull requests.
-func (r *Resolver) pullRequests(ctx context.Context, vikunjaID int64) ([]PullRequest, error) {
-	links, err := r.Store.TaskPullRequests(ctx, vikunjaID)
+func (r *Resolver) pullRequests(ctx context.Context, taskID int64) ([]PullRequest, error) {
+	links, err := r.Store.TaskPullRequests(ctx, taskID)
 	if err != nil {
 		return nil, err
 	}

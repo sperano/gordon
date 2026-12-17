@@ -34,7 +34,7 @@ func TestWorkerRoleCreatesAGordonOnlyTaskAndQueuesItsFirstMessage(t *testing.T) 
 	defer ws.Close()
 	id, created, err := ws.CreateGordonTask(ctx, store.NewGordonTask{CreateKey: "task:12/k", Row: store.TaskRow{
 		Project: "gordon", Title: "T", Mode: store.ModeAsk}, Labels: []store.TaskLabel{{Title: "discuss"}},
-		Relations: []store.KeyedRelation{{Kind: store.VikunjaParentTask, Other: 2309}}})
+		Relations: []store.KeyedRelation{{Kind: store.RelationActionParentTask, Other: 2309}}})
 	if err != nil || !created {
 		t.Fatalf("worker CreateGordonTask = %d, %v, %v", id, created, err)
 	}
@@ -57,7 +57,7 @@ func TestWorkerRoleCreatesAGordonOnlyTaskAndQueuesItsFirstMessage(t *testing.T) 
 	if err := ws.SetGordonAgent(ctx, id, "claude-opus"); err != nil {
 		t.Fatalf("worker SetGordonAgent = %v", err)
 	}
-	if _, err := ws.SetKeyedRelation(ctx, id, store.VikunjaParentTask, 2309, true); err != nil {
+	if _, err := ws.SetKeyedRelation(ctx, id, store.RelationActionParentTask, 2309, true); err != nil {
 		t.Fatalf("worker SetKeyedRelation remove = %v", err)
 	}
 	if err := ws.CloseGordonTask(ctx, id); err != nil {
@@ -230,11 +230,11 @@ func TestSetKeyedRelation(t *testing.T) {
 		other int64
 		want  []store.KeyedRelated
 	}{
-		{store.VikunjaParentTask, 2309, []store.KeyedRelated{{Kind: store.RelatedParent, Key: 2309, GordonID: vik, Project: "gordon", Title: "T", Done: true}}},
-		{store.VikunjaSubtask, 2309, []store.KeyedRelated{{Kind: store.RelatedSubtask, Key: 2309, GordonID: vik, Project: "gordon", Title: "T", Done: true}}},
-		{store.VikunjaBlocked, b, []store.KeyedRelated{{Kind: store.RelatedBlockedBy, Key: b, GordonID: b, Project: "gordon", Title: "G task:12/b"}}},
-		{store.VikunjaBlocking, b, []store.KeyedRelated{{Kind: store.RelatedBlocking, Key: b, GordonID: b, Project: "gordon", Title: "G task:12/b"}}},
-		{store.VikunjaRelated, b, []store.KeyedRelated{{Kind: store.RelatedRelated, Key: b, GordonID: b, Project: "gordon", Title: "G task:12/b"}}},
+		{store.RelationActionParentTask, 2309, []store.KeyedRelated{{Kind: store.RelatedParent, Key: 2309, GordonID: vik, Project: "gordon", Title: "T", Done: true}}},
+		{store.RelationActionSubtask, 2309, []store.KeyedRelated{{Kind: store.RelatedSubtask, Key: 2309, GordonID: vik, Project: "gordon", Title: "T", Done: true}}},
+		{store.RelationActionBlocked, b, []store.KeyedRelated{{Kind: store.RelatedBlockedBy, Key: b, GordonID: b, Project: "gordon", Title: "G task:12/b"}}},
+		{store.RelationActionBlocking, b, []store.KeyedRelated{{Kind: store.RelatedBlocking, Key: b, GordonID: b, Project: "gordon", Title: "G task:12/b"}}},
+		{store.RelationActionRelated, b, []store.KeyedRelated{{Kind: store.RelatedRelated, Key: b, GordonID: b, Project: "gordon", Title: "G task:12/b"}}},
 	} {
 		for i, want := range []bool{true, false} {
 			if changed, err := s.SetKeyedRelation(ctx, a, c.kind, c.other, false); err != nil || changed != want {
@@ -260,7 +260,7 @@ func TestSetKeyedRelation(t *testing.T) {
 	if _, err := s.HasKeyedRelation(ctx, a, "sibling", b); err == nil {
 		t.Fatal("unknown kind read: no error")
 	}
-	if _, err := s.SetKeyedRelation(ctx, a, store.VikunjaRelated, 77, false); !errors.Is(err, store.ErrNoTask) {
+	if _, err := s.SetKeyedRelation(ctx, a, store.RelationActionRelated, 77, false); !errors.Is(err, store.ErrNoTask) {
 		t.Fatalf("relation to no task: %v", err)
 	}
 }
@@ -270,10 +270,10 @@ func TestSetKeyedRelation(t *testing.T) {
 func TestRelatedPairInEitherOrder(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	a, b := newGordon(t, s, "task:12/a"), newGordon(t, s, "task:12/b")
-	if _, err := s.SetKeyedRelation(ctx, b, store.VikunjaRelated, a, false); err != nil {
+	if _, err := s.SetKeyedRelation(ctx, b, store.RelationActionRelated, a, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SetKeyedRelation(ctx, a, store.VikunjaRelated, b, false); err != nil {
+	if _, err := s.SetKeyedRelation(ctx, a, store.RelationActionRelated, b, false); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM task_relations WHERE task_id = $1 AND other_id = $2 AND kind = 'related'`,
@@ -281,7 +281,7 @@ func TestRelatedPairInEitherOrder(t *testing.T) {
 		t.Fatalf("%d related rows, want 1 (lower id first)", n)
 	}
 	for _, from := range []int64{a, b} {
-		if has, err := s.HasKeyedRelation(ctx, from, store.VikunjaRelated, a+b-from); !has || err != nil {
+		if has, err := s.HasKeyedRelation(ctx, from, store.RelationActionRelated, a+b-from); !has || err != nil {
 			t.Fatalf("from %d: has = %v, %v", from, has, err)
 		}
 	}
@@ -401,7 +401,7 @@ func newGordonDesc(t *testing.T, s *store.Store, key, desc string) int64 {
 func TestGordonOnlyTranscriptByKey(t *testing.T) {
 	s, _ := storetest.Open(t)
 	parent := newGordon(t, s, "task:12/p")
-	sub := newGordon(t, s, "subtask:p/1", store.KeyedRelation{Kind: store.VikunjaParentTask, Other: parent})
+	sub := newGordon(t, s, "subtask:p/1", store.KeyedRelation{Kind: store.RelationActionParentTask, Other: parent})
 	if _, err := s.EditTaskDescription(ctx, parent, "new *text*", "eric"); err != nil {
 		t.Fatal(err)
 	}

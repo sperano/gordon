@@ -11,13 +11,13 @@ import (
 
 // WithSetAgent runs swap holding target's lock (WithTargetLock's) for
 // the set-agent action keyed key, then sets the agent of the
-// task vikunjaID's row to agent on the lock's own transaction, so the
+// task taskID's row to agent on the lock's own transaction, so the
 // write needs no second pool connection (a task without a row has
 // nothing to write). It returns superseded, without calling swap, when
 // a set-agent of target queued after this one is still to run or was
 // made (neither dead-lettered nor cancelled): that one carries the
 // owner's later choice, whichever takes the lock first.
-func (s *Store) WithSetAgent(ctx context.Context, target, key string, vikunjaID int64, agent string,
+func (s *Store) WithSetAgent(ctx context.Context, target, key string, taskID int64, agent string,
 	swap func(context.Context) error) (superseded bool, err error) {
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := targetLock(ctx, tx, target); err != nil {
@@ -30,8 +30,8 @@ func (s *Store) WithSetAgent(ctx context.Context, target, key string, vikunjaID 
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE tasks SET agent = $2, updated_at = now()
-			WHERE id = $1 AND agent IS DISTINCT FROM $2`, vikunjaID, agent); err != nil {
-			return fmt.Errorf("set agent of task %d: %w", vikunjaID, err)
+			WHERE id = $1 AND agent IS DISTINCT FROM $2`, taskID, agent); err != nil {
+			return fmt.Errorf("set agent of task %d: %w", taskID, err)
 		}
 		return nil
 	})
@@ -55,12 +55,12 @@ func laterAction(ctx context.Context, tx pgx.Tx, kind action.Kind, target, key s
 	return later, nil
 }
 
-// TaskAgent reads the agent of the task vikunjaID's row ("" for
+// TaskAgent reads the agent of the task taskID's row ("" for
 // none); ErrNoTaskRow when it has no row.
-func (s *Store) TaskAgent(ctx context.Context, vikunjaID int64) (string, error) {
+func (s *Store) TaskAgent(ctx context.Context, taskID int64) (string, error) {
 	var agent string
 	err := s.pool.QueryRow(ctx, `SELECT coalesce(agent, '') FROM tasks WHERE id = $1`,
-		vikunjaID).Scan(&agent)
+		taskID).Scan(&agent)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrNoTaskRow
 	}

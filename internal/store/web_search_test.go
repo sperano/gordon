@@ -42,7 +42,7 @@ func TestWebSearchTasksRanksTitleMatchesFirst(t *testing.T) {
 	}
 	// Titles 103 (minute 3) then 101 (1); descriptions 102 (5), then 104
 	// (4, its text between tags); deleted 106 left out.
-	if got, want := vikunjaIDs(views), []int64{103, 101, 102, 104}; !reflect.DeepEqual(got, want) {
+	if got, want := taskIDs(views), []int64{103, 101, 102, 104}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("SearchTasks(search) = %v, want %v", got, want)
 	}
 }
@@ -53,7 +53,7 @@ func TestWebSearchTasksNeedsEveryWord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := vikunjaIDs(views), []int64{103, 102}; !reflect.DeepEqual(got, want) {
+	if got, want := taskIDs(views), []int64{103, 102}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("SearchTasks(BOX search) = %v, want %v", got, want)
 	}
 }
@@ -66,7 +66,7 @@ func TestWebSearchTasksSkipsHTMLTags(t *testing.T) {
 			t.Fatal(err)
 		}
 		if len(views) != 0 {
-			t.Errorf("SearchTasks(%q) = %v, want none: tags are not text", word, vikunjaIDs(views))
+			t.Errorf("SearchTasks(%q) = %v, want none: tags are not text", word, taskIDs(views))
 		}
 	}
 }
@@ -90,7 +90,7 @@ func TestWebSearchTasksDecodesHTMLEntities(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := vikunjaIDs(views); !reflect.DeepEqual(got, c.want) {
+		if got := taskIDs(views); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("SearchTasks(%q) = %v, want %v", c.word, got, c.want)
 		}
 	}
@@ -110,7 +110,7 @@ func TestWebSearchTasksKeepsMarkdownEntitiesLiteral(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := vikunjaIDs(views); !reflect.DeepEqual(got, c.want) {
+		if got := taskIDs(views); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("SearchTasks(%q) = %v, want %v", c.word, got, c.want)
 		}
 	}
@@ -123,20 +123,20 @@ func TestWebSearchTasksPutsTheTypedIDFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := vikunjaIDs(views), []int64{105, 103}; !reflect.DeepEqual(got, want) {
+	if got, want := taskIDs(views), []int64{105, 103}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("SearchTasks(search, id of 105, limit 2) = %v, want %v", got, want)
 	}
 	views, err = web.SearchTasks(ctx, store.TaskSearch{ID: id, Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := vikunjaIDs(views), []int64{105}; !reflect.DeepEqual(got, want) {
+	if got, want := taskIDs(views), []int64{105}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("SearchTasks(id of 105) = %v, want %v", got, want)
 	}
 	deleted := gordonID(t, owner, 106)
 	views, err = web.SearchTasks(ctx, store.TaskSearch{ID: deleted, Limit: 10})
 	if err != nil || len(views) != 0 {
-		t.Fatalf("SearchTasks(id of deleted 106) = %v, %v, want none", vikunjaIDs(views), err)
+		t.Fatalf("SearchTasks(id of deleted 106) = %v, %v, want none", taskIDs(views), err)
 	}
 }
 
@@ -148,7 +148,7 @@ func TestWebSearchTasksIncludesClosedAndArchived(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := vikunjaIDs(views), []int64{103, 101, 102, 104}; !reflect.DeepEqual(got, want) {
+	if got, want := taskIDs(views), []int64{103, 101, 102, 104}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("SearchTasks(search) = %v, want %v", got, want)
 	}
 	if !views[0].Archived || views[1].Row.Status != store.StatusDone {

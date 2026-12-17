@@ -49,7 +49,7 @@ type Store interface {
 	// BuildsOfCommits are the builds of commits shas
 	// (store.Store.BuildsOfCommits).
 	BuildsOfCommits(ctx context.Context, shas []string) ([]store.ImageBuild, error)
-	TaskUsage(ctx context.Context, vikunjaID int64, limit int) (store.TaskUsageView, error)
+	TaskUsage(ctx context.Context, taskID int64, limit int) (store.TaskUsageView, error)
 	RunSlotUse(ctx context.Context, project string) (store.SlotUse, error)
 	// AccountActivitySince is each account's limit stops and latest
 	// success among the runs completed since a time.
@@ -57,7 +57,7 @@ type Store interface {
 	// GitHubRateLimits are the App installation's rate limits the
 	// worker last read, by resource.
 	GitHubRateLimits(ctx context.Context) ([]store.GitHubRateLimit, error)
-	OpenPullRequestFiles(ctx context.Context, vikunjaIDs []int64) (map[int64][]string, error)
+	OpenPullRequestFiles(ctx context.Context, taskIDs []int64) (map[int64][]string, error)
 	// EntryTask is the task whose transcript holds an entry;
 	// store.ErrNoEntry when there is none.
 	EntryTask(ctx context.Context, id int64) (int64, error)

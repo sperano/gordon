@@ -250,7 +250,8 @@ type Ledger interface {
 	TaskStatus(taskID int64) string
 	// TaskArchived reports whether a task's row is archived (the
 	// read-only tasks of the Vikunja import): every command on it but a cancel
-	// of a run still live on it is refused.
+	// of a run still live on it and the owner's go or no-go on its agent's
+	// subtasks is refused.
 	TaskArchived(taskID int64) bool
 	// TaskDeleted reports whether a task's row was deleted (the
 	// delete command): a second delete changes nothing.

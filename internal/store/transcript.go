@@ -15,8 +15,10 @@ import (
 type TranscriptSource string
 
 const (
-	SourceVikunja TranscriptSource = "vikunja"
-	SourceGitHub  TranscriptSource = "github"
+	// SourceImported is an entry imported from Vikunja before Gordon
+	// owned its tasks; the stored value keeps its name.
+	SourceImported TranscriptSource = "vikunja"
+	SourceGitHub   TranscriptSource = "github"
 	// SourceGordon is an event Gordon recorded itself: a run's or a
 	// subtask's (the transcript triggers of migration v2 0004).
 	SourceGordon TranscriptSource = "gordon"
@@ -287,9 +289,9 @@ func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) 
 // TaskPullRequest is the agent pull request Gordon linked to a
 // task, the highest numbered when it linked several; ok is false when it
 // linked none.
-func (s *Store) TaskPullRequest(ctx context.Context, vikunjaID int64) (repository string, number int, ok bool, err error) {
+func (s *Store) TaskPullRequest(ctx context.Context, taskID int64) (repository string, number int, ok bool, err error) {
 	err = s.pool.QueryRow(ctx, `SELECT repository, number FROM task_pull_requests WHERE vikunja_id = $1
-		ORDER BY number DESC, repository LIMIT 1`, vikunjaID).Scan(&repository, &number)
+		ORDER BY number DESC, repository LIMIT 1`, taskID).Scan(&repository, &number)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", 0, false, nil
 	}
@@ -310,11 +312,11 @@ type RecentTranscript struct {
 }
 
 // RecentTranscript reads the newest limit entries of task
-// vikunjaID's transcript (the last in transcriptOrder), leaving out the entries whose key is in
+// taskID's transcript (the last in transcriptOrder), leaving out the entries whose key is in
 // exclude (the delivery being decided, recorded by an earlier attempt)
 // and the owner's notes, which no model reads. Started looks at every
 // entry, the excluded ones included.
-func (s *Store) RecentTranscript(ctx context.Context, vikunjaID int64, exclude []string, limit int) (RecentTranscript, error) {
+func (s *Store) RecentTranscript(ctx context.Context, taskID int64, exclude []string, limit int) (RecentTranscript, error) {
 	var out RecentTranscript
 	if exclude == nil {
 		exclude = []string{}
@@ -322,7 +324,7 @@ func (s *Store) RecentTranscript(ctx context.Context, vikunjaID int64, exclude [
 	rows, err := s.pool.Query(ctx, `SELECT `+transcriptColumns+`
 		FROM transcript_entries e `+reviewJoin+`
 		WHERE e.vikunja_id = $1 AND (e.key IS NULL OR NOT e.key = ANY($2)) AND NOT `+noteCondition+`
-		ORDER BY `+transcriptOrderDesc("e.")+` LIMIT $3`, vikunjaID, exclude, limit+1)
+		ORDER BY `+transcriptOrderDesc("e.")+` LIMIT $3`, taskID, exclude, limit+1)
 	if err != nil {
 		return out, err
 	}
@@ -336,7 +338,7 @@ func (s *Store) RecentTranscript(ctx context.Context, vikunjaID int64, exclude [
 	slices.Reverse(newest)
 	out.Entries = newest
 	err = s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM transcript_entries
-		WHERE vikunja_id = $1 AND kind = $2)`, vikunjaID, string(KindTaskCreated)).Scan(&out.Started)
+		WHERE vikunja_id = $1 AND kind = $2)`, taskID, string(KindTaskCreated)).Scan(&out.Started)
 	return out, err
 }
 

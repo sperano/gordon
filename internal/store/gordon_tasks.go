@@ -185,11 +185,11 @@ func lockTask(ctx context.Context, tx pgx.Tx, key int64) (int64, error) {
 
 // The relation kinds, as a set-relation action names them.
 const (
-	VikunjaParentTask = "parenttask"
-	VikunjaSubtask    = "subtask"
-	VikunjaBlocked    = "blocked"
-	VikunjaBlocking   = "blocking"
-	VikunjaRelated    = "related"
+	RelationActionParentTask = "parenttask"
+	RelationActionSubtask    = "subtask"
+	RelationActionBlocked    = "blocked"
+	RelationActionBlocking   = "blocking"
+	RelationActionRelated    = "related"
 )
 
 // storedEdge is the relation (Gordon id, kind, other key) folded
@@ -197,15 +197,15 @@ const (
 // for an unknown kind.
 func storedEdge(key int64, kind string, other int64) (from int64, stored RelationKind, to int64, ok bool) {
 	switch kind {
-	case VikunjaParentTask:
+	case RelationActionParentTask:
 		return key, RelationParent, other, true
-	case VikunjaSubtask:
+	case RelationActionSubtask:
 		return other, RelationParent, key, true
-	case VikunjaBlocked:
+	case RelationActionBlocked:
 		return key, RelationBlockedBy, other, true
-	case VikunjaBlocking:
+	case RelationActionBlocking:
 		return other, RelationBlockedBy, key, true
-	case VikunjaRelated:
+	case RelationActionRelated:
 		return min(key, other), RelationRelated, max(key, other), true
 	}
 	return 0, "", 0, false

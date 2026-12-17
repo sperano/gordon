@@ -10,14 +10,14 @@ import (
 )
 
 // SetResources sets the cores and memory choices of the task
-// vikunjaID's row to r ("" for none, NULL) for the set-resources action
+// taskID's row to r ("" for none, NULL) for the set-resources action
 // keyed key on target, holding target's lock (WithTargetLock's). It
 // returns superseded, writing nothing, when a set-resources of target
 // queued after this one is still to run or was made (neither
 // dead-lettered nor cancelled): that one carries the owner's later
 // choice, whichever takes the lock first. A task without a row has
 // nothing to write.
-func (s *Store) SetResources(ctx context.Context, target, key string, vikunjaID int64,
+func (s *Store) SetResources(ctx context.Context, target, key string, taskID int64,
 	r route.Resources) (superseded bool, err error) {
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := targetLock(ctx, tx, target); err != nil {
@@ -28,8 +28,8 @@ func (s *Store) SetResources(ctx context.Context, target, key string, vikunjaID 
 		}
 		if _, err := tx.Exec(ctx, `UPDATE tasks SET cores = NULLIF($2, ''), memory = NULLIF($3, ''), updated_at = now()
 			WHERE id = $1 AND (cores IS DISTINCT FROM NULLIF($2, '') OR memory IS DISTINCT FROM NULLIF($3, ''))`,
-			vikunjaID, r.Cores, r.Memory); err != nil {
-			return fmt.Errorf("set resources of task %d: %w", vikunjaID, err)
+			taskID, r.Cores, r.Memory); err != nil {
+			return fmt.Errorf("set resources of task %d: %w", taskID, err)
 		}
 		return nil
 	})

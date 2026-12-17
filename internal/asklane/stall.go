@@ -46,7 +46,7 @@ type StallStore interface {
 type StallWatch struct {
 	Store StallStore
 	// Author is the notice's author, Gordon's service user
-	// (policy vikunja_service_user).
+	// (policy service_user).
 	Author string
 	// After is the stall threshold (DefaultStallAfter when zero).
 	After   time.Duration

@@ -92,7 +92,7 @@ func (s *Store) ClaimRunStreams(ctx context.Context, c StreamClaim) ([]RunStream
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (RunStream, error) {
 		var rs RunStream
-		err := r.Scan(&rs.TaskUID, &rs.Token, &rs.RunName, &rs.VikunjaID, &rs.Epoch, &rs.LastSeq, &rs.Priority)
+		err := r.Scan(&rs.TaskUID, &rs.Token, &rs.RunName, &rs.TaskID, &rs.Epoch, &rs.LastSeq, &rs.Priority)
 		return rs, err
 	})
 }

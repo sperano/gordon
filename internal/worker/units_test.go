@@ -176,7 +176,7 @@ func TestStateReaderReadsWhatTheRouterUses(t *testing.T) {
 		prs   []string
 	}{
 		{"task.updated configured", event.Event{Kind: event.TaskUpdated,
-			OnTask: &event.OnTask{Task: event.Task{ID: 5, ProjectID: cfg.Projects[0].VikunjaID}}}, nil, []int64{5}, nil},
+			OnTask: &event.OnTask{Task: event.Task{ID: 5, ProjectID: cfg.Projects[0].ID}}}, nil, []int64{5}, nil},
 		{"task.updated unconfigured", event.Event{Kind: event.TaskUpdated,
 			OnTask: &event.OnTask{Task: event.Task{ID: 5, ProjectID: -1}}}, nil, nil, nil},
 		{"owner PR request", onPR(event.GitHubIssueComment, "created", p.GitHubOwner, request), nil, nil, []string{repo}},

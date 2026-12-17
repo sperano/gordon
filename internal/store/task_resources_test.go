@@ -23,11 +23,11 @@ func syncRows(t *testing.T, s *store.Store, rows ...store.TaskRow) int {
 	return n
 }
 
-// resourcesOf reads task vikunjaID's row's choices, failing the test on
+// resourcesOf reads task taskID's row's choices, failing the test on
 // an error.
-func resourcesOf(t *testing.T, s *store.Store, vikunjaID int64) route.Resources {
+func resourcesOf(t *testing.T, s *store.Store, taskID int64) route.Resources {
 	t.Helper()
-	r, err := s.TaskResources(ctx, vikunjaID)
+	r, err := s.TaskResources(ctx, taskID)
 	if err != nil {
 		t.Fatal(err)
 	}

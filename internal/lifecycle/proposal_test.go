@@ -83,7 +83,7 @@ func TestCreateTaskLinksAnAgentSubtask(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := proposals.links[newTaskCmdKey].Subtask
-	if has, _ := g.HasKeyedRelation(ctx, id, store.VikunjaBlocked, sibling); !has || len(starts.queued) != 1 {
+	if has, _ := g.HasKeyedRelation(ctx, id, store.RelationActionBlocked, sibling); !has || len(starts.queued) != 1 {
 		t.Fatalf("blocked by the sibling %v, queued %v; want both", has, starts.keys())
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {

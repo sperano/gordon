@@ -171,8 +171,8 @@ func closeRejected(dec *route.Decision, subtasks []int64) error {
 // waiting on the owner to running once no proposal of it waits and a
 // wake of it is pending: after the owner's go, or a wake request
 // decided once the run that asked for it ended. An archived parent,
-// whose proposals an ask still decides for the owner, keeps its status
-// (resumableParent): Gordon starts no run of it.
+// whose proposals the owner (or an ask for the owner) still decides,
+// keeps its status (resumableParent): Gordon starts no run of it.
 func resumeWaitingParent(ctx context.Context, tx pgx.Tx, dec *route.Decision, parent int64) error {
 	var waking bool
 	if err := tx.QueryRow(ctx, resumableParent, parent).Scan(&waking); err != nil {

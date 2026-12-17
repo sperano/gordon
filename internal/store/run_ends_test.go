@@ -113,7 +113,7 @@ func TestClaimRunStreamsOfPullRequestRuns(t *testing.T) {
 	storetest.Exec(t, dbURL, `UPDATE runs SET identity = identity || jsonb_build_object('gordon_task_id', $1::bigint)`,
 		id)
 	got := claimStream(t, s)
-	if got.VikunjaID != 77 || got.RunName != runName {
+	if got.TaskID != 77 || got.RunName != runName {
 		t.Fatalf("claimed %+v, want the run under task key 77", got)
 	}
 }

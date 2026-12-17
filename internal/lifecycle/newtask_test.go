@@ -177,7 +177,7 @@ func TestCreateTaskResumesAfterALostStep(t *testing.T) {
 		t.Fatalf("first Execute = %v, want the inbox failure", err)
 	}
 	id := onlyCreated(t, g)
-	if _, err := g.SetKeyedRelation(ctx, id, store.VikunjaBlocked, 41, true); err != nil {
+	if _, err := g.SetKeyedRelation(ctx, id, store.RelationActionBlocked, 41, true); err != nil {
 		t.Fatal(err)
 	}
 	starts.fail = nil
@@ -187,7 +187,7 @@ func TestCreateTaskResumesAfterALostStep(t *testing.T) {
 	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	if has, _ := g.HasKeyedRelation(ctx, id, store.VikunjaBlocked, 41); !has || len(g.ids()) != 1 || len(starts.queued) != 1 {
+	if has, _ := g.HasKeyedRelation(ctx, id, store.RelationActionBlocked, 41); !has || len(g.ids()) != 1 || len(starts.queued) != 1 {
 		t.Fatalf("blocked %v, %d tasks, %d queued; want related again, one task, its start", has, len(g.ids()),
 			len(starts.queued))
 	}

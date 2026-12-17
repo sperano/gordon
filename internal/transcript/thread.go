@@ -12,7 +12,7 @@ import (
 
 // ThreadStore reads a task's messages (store.Store.TaskThread).
 type ThreadStore interface {
-	TaskThread(ctx context.Context, vikunjaID int64) ([]store.TranscriptRecord, error)
+	TaskThread(ctx context.Context, taskID int64) ([]store.TranscriptRecord, error)
 }
 
 // Thread reads a task's messages as the router and the lifecycle read a
@@ -55,7 +55,7 @@ func Comments(rs []store.TranscriptRecord, service string) []event.TaskComment {
 	for _, r := range rs {
 		c := event.TaskComment{Author: r.Author, Body: r.Body, Created: r.At}
 		switch r.Source {
-		case store.SourceVikunja:
+		case store.SourceImported:
 			id, ok := commentID(r.Key)
 			if !ok {
 				continue

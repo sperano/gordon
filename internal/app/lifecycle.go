@@ -76,7 +76,7 @@ func lifecycleExecutors(out map[action.Kind]worker.Executor, cfg config.Worker, 
 func taskExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, prs lifecycle.PullRequests) *lifecycle.Executor {
 	ex := &lifecycle.Executor{
 		Policy: cfg.Routing.Policy, Agents: agentUsers(cfg),
-		Runs: s, Lock: s, Thread: thread{transcript.Thread{Store: s, Service: cfg.Routing.Policy.VikunjaServiceUser}, s},
+		Runs: s, Lock: s, Thread: thread{transcript.Thread{Store: s, Service: cfg.Routing.Policy.ServiceUser}, s},
 		Sends: s, Tasks: s, Namespace: route.KelosNamespace,
 		MaxRestarts: cfg.Restart.Max, Ntfy: ntfy(cfg),
 		Links: links(cfg, s), VerboseStart: cfg.Lifecycle.VerboseStart,
@@ -90,12 +90,12 @@ func taskExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, prs lifecy
 	return ex
 }
 
-// projectRefs are the configured projects' names, vikunja_id values and
-// auto-assign agents.
+// projectRefs are the configured projects' names, ids and auto-assign
+// agents.
 func projectRefs(c profile.Config) []lifecycle.ProjectRef {
 	out := make([]lifecycle.ProjectRef, len(c.Projects))
 	for i, p := range c.Projects {
-		out[i] = lifecycle.ProjectRef{Name: p.Name, VikunjaID: p.VikunjaID, AutoAssignVariant: p.AutoAssignVariant}
+		out[i] = lifecycle.ProjectRef{Name: p.Name, ID: p.ID, AutoAssignVariant: p.AutoAssignVariant}
 	}
 	return out
 }

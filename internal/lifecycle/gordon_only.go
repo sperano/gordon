@@ -33,9 +33,9 @@ var errNoGordonTasks = errors.New("no task store")
 // relationKinds maps a stored relation's kind, from the read task's side,
 // to the legacy relation kind (Task.RelatedTasks).
 var relationKinds = map[store.RelatedKind]string{
-	store.RelatedParent: store.VikunjaParentTask, store.RelatedSubtask: store.VikunjaSubtask,
-	store.RelatedBlockedBy: store.VikunjaBlocked, store.RelatedBlocking: store.VikunjaBlocking,
-	store.RelatedRelated: store.VikunjaRelated,
+	store.RelatedParent: store.RelationActionParentTask, store.RelatedSubtask: store.RelationActionSubtask,
+	store.RelatedBlockedBy: store.RelationActionBlocked, store.RelatedBlocking: store.RelationActionBlocking,
+	store.RelatedRelated: store.RelationActionRelated,
 }
 
 // task reads the task keyed id as the lifecycle writes it
@@ -63,7 +63,7 @@ func (e *Executor) gordonTask(g store.GordonTask) Task {
 		Index: g.ID, Done: g.Done(), Labels: []Label{}, Assignees: []User{},
 		CreatedBy: User{Username: g.Creator}}
 	if g.CreatedByGordon() {
-		t.CreatedBy = User{Username: e.Policy.VikunjaServiceUser}
+		t.CreatedBy = User{Username: e.Policy.ServiceUser}
 	}
 	for _, l := range g.Labels {
 		t.Labels = append(t.Labels, Label{Title: l.Title, CreatedBy: User{Username: l.CreatedBy}})
@@ -75,29 +75,29 @@ func (e *Executor) gordonTask(g store.GordonTask) Task {
 	return t
 }
 
-// projectID is the id (vikunja_id) of the configured project named name, 0
+// projectID is the id of the configured project named name, 0
 // when none is.
 func (e *Executor) projectID(name string) int64 {
 	i := slices.IndexFunc(e.Projects, func(p ProjectRef) bool { return p.Name == name })
 	if i < 0 {
 		return 0
 	}
-	return e.Projects[i].VikunjaID
+	return e.Projects[i].ID
 }
 
-// ProjectRef is a configured project's name, id (vikunja_id) and the agent
+// ProjectRef is a configured project's name, id and the agent
 // its new tasks are assigned to ("" for none: profile.Project's
 // AutoAssignVariant).
 type ProjectRef struct {
 	Name              string
-	VikunjaID         int64
+	ID                int64
 	AutoAssignVariant string
 }
 
 // autoAssignVariant is the agent the configured project of id
 // project assigns its new tasks to, "" for none.
 func (e *Executor) autoAssignVariant(project int64) string {
-	i := slices.IndexFunc(e.Projects, func(p ProjectRef) bool { return p.VikunjaID == project })
+	i := slices.IndexFunc(e.Projects, func(p ProjectRef) bool { return p.ID == project })
 	if i < 0 {
 		return ""
 	}
@@ -128,7 +128,7 @@ func addRelated(t *Task, rels []store.KeyedRelated) {
 func (e *Executor) putLabel(ctx context.Context, id int64, title, creator string, on bool) error {
 	trusted := creator != "" && creator == e.Policy.AutoMergeLabelCreator
 	if creator == "" {
-		creator = e.Policy.VikunjaServiceUser
+		creator = e.Policy.ServiceUser
 	}
 	if err := e.Gordon.SetTaskLabel(ctx, id, title, creator, on, trusted); err != nil {
 		return err

@@ -188,7 +188,7 @@ type storeThread struct {
 
 // thread is the world's task threads, in its store.
 func (w *heldWorld) thread(routing profile.Config) storeThread {
-	return storeThread{transcript.Thread{Store: w.store, Service: routing.Policy.VikunjaServiceUser}, w.store}
+	return storeThread{transcript.Thread{Store: w.store, Service: routing.Policy.ServiceUser}, w.store}
 }
 
 // queuedNotices are the hold notices on the task's thread.
