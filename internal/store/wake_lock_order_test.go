@@ -62,7 +62,7 @@ func rowHolder(t *testing.T, dbURL string) pgx.Tx {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { tx.Rollback(ctx) }) //nolint:errcheck // committed by the test
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE task_key = $1 FOR UPDATE`, subtaskParent); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE id = $1 FOR UPDATE`, subtaskParent); err != nil {
 		t.Fatal(err)
 	}
 	return tx

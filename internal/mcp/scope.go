@@ -10,8 +10,8 @@ import (
 
 // Store is what the tools read from Gordon's database.
 type Store interface {
-	// TaskByKey is the row of a task key (store.TaskRow.Key) with its
-	// Gordon id; pgx.ErrNoRows when there is none.
+	// TaskByKey is the row of a Gordon id (store.TaskRow.Key) with that
+	// id; pgx.ErrNoRows when there is none.
 	TaskByKey(ctx context.Context, key int64) (int64, store.TaskRow, error)
 	// TaskByID is the row of a Gordon task id; store.ErrNoTask when
 	// there is none.

@@ -152,7 +152,7 @@ func projectModes(proj profile.Project) []TaskMode {
 }
 
 // newTask is the command's new task of title, description and fields:
-// its relations' tasks by task key (ErrNoOtherTask for one that does
+// its relations' tasks by Gordon id (ErrNoOtherTask for one that does
 // not exist).
 func (r *Resolver) newTask(ctx context.Context, title string, description *string, f *NewTaskFields) (*event.CommandNewTask, error) {
 	nt := &event.CommandNewTask{Title: title}

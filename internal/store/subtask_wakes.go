@@ -123,7 +123,7 @@ func lockMembers(ctx context.Context, tx pgx.Tx, parent int64) error {
 		parent); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE task_key IN
+	_, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE id IN
 		(SELECT subtask FROM agent_subtasks WHERE parent = $1 AND subtask IS NOT NULL) ORDER BY id FOR SHARE`, parent)
 	return err
 }
@@ -281,7 +281,7 @@ func agentSubtasks(ctx context.Context, q querier, parent int64) ([]route.AgentS
 				AND r.family = ANY($2)),
 			EXISTS (SELECT 1 FROM subtask_wakes f WHERE f.parent = a.parent AND f.state = 'fired' AND a.id = ANY(f.members)),
 			a.failure
-		FROM agent_subtasks a LEFT JOIN tasks t ON t.task_key = a.subtask
+		FROM agent_subtasks a LEFT JOIN tasks t ON t.id = a.subtask
 		WHERE a.parent = $1 ORDER BY a.id`, parent, taskFamilyNames())
 	if err != nil {
 		return nil, err

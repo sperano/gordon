@@ -287,11 +287,11 @@ func TestSubtaskEvents(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'running' WHERE task_key IN (2, 3)`)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'running' WHERE id IN (2, 3)`)
 	if _, err := s.CloseSeeded(ctx, []int64{2}, store.StatusDone); err != nil {
 		t.Fatal(err)
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'running' WHERE task_key = 2`)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'running' WHERE id = 2`)
 	if _, err := s.SeedTasks(ctx, rows[1:2], nil); err != nil {
 		t.Fatal(err)
 	}

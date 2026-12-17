@@ -10,7 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// TaskRows reads a task's row by its task key (store.Store.TaskByKey).
+// TaskRows reads a task's row by its Gordon id (store.Store.TaskByKey).
 type TaskRows interface {
 	TaskByKey(ctx context.Context, vikunjaID int64) (int64, store.TaskRow, error)
 }

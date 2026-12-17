@@ -42,9 +42,6 @@ type ConflictStore interface {
 	Enqueue(ctx context.Context, ds []store.Delivery) (int, error)
 	RunsTaken(ctx context.Context, names []string) (map[string]bool, error)
 	LinkedTask(ctx context.Context, vikunjaID int64, project string) (store.LinkedTask, error)
-	// ResolveTask is the ledger key of the task an agent branch names
-	// (store.Store.ResolveTask).
-	ResolveTask(ctx context.Context, ref run.TaskRef) (int64, error)
 	// DeliveriesStored are the keys among keys the inbox holds already,
 	// whatever their state (store.Store.DeliveriesStored).
 	DeliveriesStored(ctx context.Context, keys []string) (map[string]bool, error)
@@ -315,13 +312,13 @@ func (c *ConflictReconciler) eligible(pr event.PullRequest, s workspaceScope, ba
 // conflict takes the project's default agent.
 func (c *ConflictReconciler) variant(ctx context.Context, s workspaceScope, pr event.PullRequest) (string, int64, error) {
 	ref, _ := route.LinkedTask(pr)
-	id, err := c.Store.ResolveTask(ctx, ref)
+	lt, err := c.Store.LinkedTask(ctx, ref.ID, s.project)
 	if err != nil {
 		return "", 0, fmt.Errorf("pull request %d: linked task: %w", pr.Number, err)
 	}
-	lt, err := c.Store.LinkedTask(ctx, id, s.project)
-	if err != nil {
-		return "", 0, fmt.Errorf("pull request %d: linked task: %w", pr.Number, err)
+	var id int64
+	if lt.Project != "" {
+		id = ref.ID
 	}
 	if lt.Project != "" && !c.Config.ServesRepository(lt.Project, pr.Repository) {
 		lt.Agent = ""

@@ -18,9 +18,6 @@ func expectChange(t *testing.T, got, want *route.StatusChange) {
 	}
 }
 
-// sillageSeed is task 5's row seed, a task of project sillage (136).
-var sillageSeed = &route.TaskSeed{Project: "sillage", Title: "T", Mode: profile.ModeImplement}
-
 var (
 	openStatuses      = []string{"backlog", "queued", "running", "waiting_on_you", "review", "ready_to_merge"}
 	closeableStatuses = append(slices.Clone(openStatuses), "done")
@@ -38,9 +35,9 @@ func TestTaskUpdatedStatus(t *testing.T) {
 	}{
 		{"running", &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Title: "T", Labels: []string{"in progress"}}, nil},
 		{"done", &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Title: "T", Done: true},
-			&route.StatusChange{TaskID: 5, Status: "done", From: openStatuses, Seed: sillageSeed}},
+			&route.StatusChange{TaskID: 5, Status: "done", From: openStatuses}},
 		{"won't do", &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Title: "T", Done: true, Labels: []string{route.WontDoLabel}},
-			&route.StatusChange{TaskID: 5, Status: "wont_do", From: closeableStatuses, Seed: sillageSeed}},
+			&route.StatusChange{TaskID: 5, Status: "wont_do", From: closeableStatuses}},
 		// The label alone closes nothing: the task must be done too.
 		{"won't do label, open", &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Title: "T", Labels: []string{route.WontDoLabel}}, nil},
 	} {
@@ -73,7 +70,7 @@ func TestCommandStatus(t *testing.T) {
 	open := openTask(nil, "claude-opus")
 	open.Title = "T"
 	d, _ := decideCmd(t, r, event.Command{Name: event.CommandClose}, route.State{Task: open}, replay.Ledger{})
-	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "wont_do", From: closeableStatuses, Seed: sillageSeed})
+	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "wont_do", From: closeableStatuses})
 	done := openTask(nil, "claude-opus")
 	done.Done = true
 	d, _ = decideCmd(t, r, event.Command{Name: event.CommandClose}, route.State{Task: done}, replay.Ledger{})
@@ -83,20 +80,20 @@ func TestCommandStatus(t *testing.T) {
 	if fd.Outcome != route.Act {
 		t.Fatalf("cancel %s %s, want act", fd.Outcome, fd.Reason)
 	}
-	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "backlog", From: route.OpenStatuses, Seed: sillageSeed})
+	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "backlog", From: route.OpenStatuses})
 	d, _ = decideCmd(t, r, event.Command{Name: event.CommandCancel}, route.State{Task: open}, replay.Ledger{})
 	expectChange(t, d.StatusChange, nil)
 
 	d, _ = decideCmd(t, r, event.Command{Name: event.CommandStart}, route.State{Task: open}, replay.Ledger{})
-	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "running", Seed: sillageSeed})
+	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "running"})
 	blocked := *open
 	blocked.Relations.BlockedBy = []event.Related{{ID: 7, ProjectID: 136}}
 	d, _ = decideCmd(t, r, event.Command{Name: event.CommandStart}, route.State{Task: &blocked}, replay.Ledger{})
-	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "queued", Seed: sillageSeed})
+	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "queued"})
 	chain := openTask([]string{"chain"}, "claude-opus")
 	chain.Title = "T"
 	d, _ = decideCmd(t, r, event.Command{Name: event.CommandStart}, route.State{Task: chain}, replay.Ledger{})
-	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "running", Seed: sillageSeed})
+	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "running"})
 	d, _ = decideCmd(t, r, event.Command{Name: event.CommandStart}, route.State{Task: open}, rowStatus(route.StatusRunning))
 	expectChange(t, d.StatusChange, nil)
 }
@@ -111,8 +108,7 @@ func TestFollowUpStatus(t *testing.T) {
 	d, _ := decideDo(t, r, messageID, waiting, replay.Ledger{})
 	expect(t, d, route.Dispatch, "")
 	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "running",
-		From: []string{"backlog", "queued", "waiting_on_you", "review", "ready_to_merge", "done", "wont_do"},
-		Seed: sillageSeed})
+		From: []string{"backlog", "queued", "waiting_on_you", "review", "ready_to_merge", "done", "wont_do"}})
 	done := &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}
 	d, _ = decideDo(t, r, messageID, done, replay.Ledger{})
 	if d.Outcome == route.Dispatch {

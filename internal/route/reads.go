@@ -10,9 +10,9 @@ import (
 
 // Reads is the fresh upstream state the router reads to decide an event.
 type Reads struct {
-	// Task is the task to read, by its ledger key; 0 for none. Branch
+	// Task is the task to read, by its Gordon id; 0 for none. Branch
 	// is, in its place, the task a kelos/task-<Gordon id> agent branch
-	// names, which the reader resolves to its ledger key and reads as
+	// names, which the reader resolves to its Gordon id and reads as
 	// Task (the zero ref for none).
 	Task   int64
 	Branch run.TaskRef

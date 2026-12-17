@@ -45,8 +45,7 @@ func (e *Executor) branchRecorded(ctx context.Context, a action.Action, spec rou
 	return recorded, nil
 }
 
-// recordBranch records the created task (Gordon-only: its task key is
-// its Gordon id) in the thread of the parent it was branched from,
+// recordBranch records the created task in the thread of the parent it was branched from,
 // unless it is recorded already.
 func (e *Executor) recordBranch(ctx context.Context, a action.Action, id int64, spec route.NewTaskSpec) error {
 	if recorded, err := e.branchRecorded(ctx, a, spec); err != nil || recorded {

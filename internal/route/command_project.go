@@ -42,7 +42,7 @@ type ProjectDefaults struct {
 }
 
 // NewTaskRelation is a relation of a created task: the legacy relation
-// kind and the other task's task key.
+// kind and the other task's Gordon id.
 type NewTaskRelation struct {
 	Kind  string `json:"kind"`
 	Other int64  `json:"other"`

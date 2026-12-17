@@ -19,7 +19,7 @@ type TranscriptReader interface {
 }
 
 // BriefReader reads the title and description of the task row of a
-// task key (store.Store.TaskBriefByKey).
+// Gordon id (store.Store.TaskBriefByKey).
 type BriefReader interface {
 	TaskBriefByKey(ctx context.Context, key int64) (store.TaskBrief, error)
 }

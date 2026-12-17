@@ -165,7 +165,7 @@ type Identity struct {
 	Workspace string `json:"workspace,omitempty"`
 	Variant   string `json:"variant,omitempty"`
 	Reviewer  string `json:"reviewer,omitempty"`
-	// TaskID is the run's task as the ledger keys it; a pull-request run
+	// TaskID is the run's task as the Gordon ids it; a pull-request run
 	// has none (its branch is its head). GordonTaskID is its task's
 	// Gordon id, which alone names the run (grdn-<GordonTaskID>) and its
 	// task's branch (kelos/task-<GordonTaskID>, TaskBranch); a
@@ -365,7 +365,7 @@ func (i Identity) implKind() string {
 
 // taskName is a task run's name, <lead>-<project>-<kind>-<detail>, or
 // notask-<TaskID>-<project>-<kind>-<detail> without a Gordon id (an
-// identity stored before every run had one): its ledger key keeps two
+// identity stored before every run had one): its Gordon id keeps two
 // tasks' runs apart.
 func (i Identity) taskName(kind, detail string) string {
 	lead, ok := i.lead()

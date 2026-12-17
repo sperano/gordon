@@ -33,7 +33,7 @@ func snoozeStore(t *testing.T) (owner, web *store.Store, dbURL string) {
 // setStatus puts Vikunja task id in status, as Gordon's decisions do.
 func setStatus(t *testing.T, dbURL string, id int64, status store.TaskStatus) {
 	t.Helper()
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE task_key = $1`, id, string(status))
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE id = $1`, id, string(status))
 }
 
 // snoozeOf reads Vikunja task id's snooze and open blockers.
@@ -121,7 +121,7 @@ func TestSnoozeTaskRefusals(t *testing.T) {
 		t.Errorf("unknown task: err = %v, want ErrNoTask", err)
 	}
 	// Ending a closed task's snooze is taken.
-	storetest.Exec(t, dbURL, `UPDATE tasks SET snoozed_until = $2 WHERE task_key = $1`, int64(105), farFuture)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET snoozed_until = $2 WHERE id = $1`, int64(105), farFuture)
 	if got := snooze(t, web, 105, store.Snooze{}); got != (store.Snooze{}) {
 		t.Errorf("unsnooze of a done task = %+v", got)
 	}
@@ -151,7 +151,7 @@ func TestInboxLeavesOutSnoozedAndBlockedTasks(t *testing.T) {
 	snooze(t, web, 104, store.Snooze{Until: &end})
 	snooze(t, web, 103, store.Snooze{ForBlockers: true})
 	// An expired timed snooze is over: 106 is listed again.
-	storetest.Exec(t, dbURL, `UPDATE tasks SET snoozed_until = $2 WHERE task_key = $1`, int64(106), farPast)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET snoozed_until = $2 WHERE id = $1`, int64(106), farPast)
 	if got := inbox(t, web); !slices.Equal(got, []int64{105, 106}) {
 		t.Fatalf("inbox = %v, want 105 and 106", got)
 	}

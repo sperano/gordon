@@ -24,22 +24,20 @@ type Links struct {
 // taskPages is the web app's path of the task pages, /tasks/{id}.
 const taskPages = "/tasks/"
 
-// TaskIDs reads the Gordon id of the task row with a task key (a
-// task key, or the Gordon id of a Gordon-only task); pgx.ErrNoRows
-// when there is none.
+// TaskIDs reads the task row of a Gordon id, with its Gordon id;
+// pgx.ErrNoRows when there is none.
 type TaskIDs interface {
 	TaskByKey(ctx context.Context, key int64) (int64, store.TaskRow, error)
 }
 
-// MayLink is whether a notice of the task keyed vikunjaID can carry a
+// MayLink is whether a notice of the task vikunjaID can carry a
 // link at all, known without a read: a base and a task.
 func (l Links) MayLink(vikunjaID int64) bool {
 	return l.Web != "" && vikunjaID != 0
 }
 
-// TaskPage is the page of the task keyed vikunjaID (its task key: the
-// former Vikunja id, or a Gordon-only task's Gordon id): "" without a base, a
-// task (0) or its row; a failed read is returned, to be retried.
+// TaskPage is the page of the task of Gordon id vikunjaID: "" without a
+// base, a task (0) or its row; a failed read is returned, to be retried.
 func (l Links) TaskPage(ctx context.Context, vikunjaID int64) (string, error) {
 	if !l.MayLink(vikunjaID) {
 		return "", nil

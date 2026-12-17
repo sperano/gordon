@@ -49,7 +49,7 @@ func (e RunEnd) Duration() (time.Duration, bool) {
 	return e.Completed.Sub(*e.Started), true
 }
 
-// TaskRuns reads the runs of the task of task key key, the most recently
+// TaskRuns reads the runs of the task of Gordon id key, the most recently
 // created first: the runs whose identity names it by its key (task_id)
 // or by its Gordon id (gordon_task_id: the runs on its pull requests,
 // which have no task_id), each with its current generation's end.
@@ -63,9 +63,8 @@ func (s *Store) TaskRuns(ctx context.Context, key int64) ([]RunView, error) {
 		LEFT JOIN LATERAL (SELECT body->'container' AS container FROM run_attempts
 			WHERE task_uid = c.task_uid AND c.task_uid <> ''
 			ORDER BY body->'container'->>'finishedAt' DESC NULLS LAST, attempt_id DESC LIMIT 1) a ON true
-		WHERE r.identity->>'task_id' = $1
-			OR r.identity->>'gordon_task_id' = (SELECT id::text FROM tasks WHERE task_key = $2)
-		ORDER BY r.created_at DESC, r.name`, strconv.FormatInt(key, 10), key)
+		WHERE r.identity->>'task_id' = $1 OR r.identity->>'gordon_task_id' = $1
+		ORDER BY r.created_at DESC, r.name`, strconv.FormatInt(key, 10))
 	if err != nil {
 		return nil, err
 	}

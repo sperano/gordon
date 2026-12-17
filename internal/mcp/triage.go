@@ -278,7 +278,7 @@ func withFingerprint(description, fp string) string {
 	return strings.TrimRight(description, "\n") + "\n\n" + line
 }
 
-// triageTaskKey is the task key of Gordon task id when it is a cluster
+// triageTaskKey is the Gordon id of Gordon task id when it is a cluster
 // triage task (it carries the label); any other task is refused the same
 // whether or not it exists, so the identity learns nothing of other
 // tasks.

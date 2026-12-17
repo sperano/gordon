@@ -46,11 +46,11 @@ func implementName(t *testing.T, e *env, id int64) string {
 		GordonTaskID: rowGordonID(t, e, id)}.Name()
 }
 
-// rowGordonID is the Gordon id of the row of Vikunja task id, failing
-// the test without one.
+// rowGordonID is the Gordon id of the row of task id (id itself),
+// failing the test without one.
 func rowGordonID(t *testing.T, e *env, id int64) int64 {
 	t.Helper()
-	gordon := e.count(t, `SELECT coalesce((SELECT id FROM tasks WHERE task_key = $1), 0)`, id)
+	gordon := e.count(t, `SELECT coalesce((SELECT id FROM tasks WHERE id = $1), 0)`, id)
 	if gordon == 0 {
 		t.Fatalf("task %d has no row", id)
 	}
@@ -71,8 +71,8 @@ const doneBlockerID = 4096
 // waits for its blockers.
 func queueImplement(t *testing.T, dbURL string) {
 	t.Helper()
-	storetest.Exec(t, dbURL, `INSERT INTO tasks (task_key, project, title, status, mode)
-		VALUES ($1, 'hollingsworth', '', 'queued', 'do')`, implementTaskID)
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (id, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES ($1, 'hollingsworth', '', 'queued', 'do')`, implementTaskID)
 }
 
 func implementDelivery(t *testing.T) (*env, int64) {

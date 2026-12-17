@@ -8,11 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
@@ -94,12 +90,11 @@ func newGordon(t *testing.T, s *store.Store, key string, rels ...store.KeyedRela
 // gordonIDFloor is migration 0043's floor of Gordon-only task ids.
 const gordonIDFloor = 1000000
 
-// TestGordonOnlyIDsAboveTheFloor: Gordon ids drawn one per synced
-// Vikunja task run in Vikunja's range, yet a Gordon-only task created
-// after them takes an id at or above the floor, clear of every Vikunja
-// id, and no row can take a key another task holds.
+// TestGordonOnlyIDsAboveTheFloor: rows seeded under ids in Vikunja's
+// range leave the sequence alone: a task Gordon creates after them takes
+// an id at or above the floor.
 func TestGordonOnlyIDsAboveTheFloor(t *testing.T) {
-	s, dbURL := storetest.Open(t)
+	s, _ := storetest.Open(t)
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(1, store.StatusBacklog), taskRow(2, store.StatusBacklog),
 		taskRow(3, store.StatusBacklog), taskRow(4, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
@@ -107,41 +102,26 @@ func TestGordonOnlyIDsAboveTheFloor(t *testing.T) {
 	if id := newGordon(t, s, "task:12/floor"); id < gordonIDFloor {
 		t.Fatalf("Gordon-only id %d, want at least %d", id, gordonIDFloor)
 	}
-	conn, err := pgx.Connect(ctx, dbURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close(ctx)
-	_, err = conn.Exec(ctx, `INSERT INTO tasks (task_key, project, title, status, mode)
-		VALUES (2, 'gordon', 'T', 'backlog', 'do')`)
-	if pgErr := (*pgconn.PgError)(nil); !errors.As(err, &pgErr) || pgErr.ConstraintName != "tasks_task_key" {
-		t.Fatalf("a row taking task 2's key: %v, want the key's unique violation", err)
-	}
 }
 
-// TestTaskKeysStayApart: a task from Vikunja keeps its Vikunja id as its
-// key, read back by it with its own Gordon id.
-func TestTaskKeysStayApart(t *testing.T) {
-	s, dbURL := storetest.Open(t)
+// TestTasksReadByTheirID: a task is read back by its Gordon id, which is
+// also its row's key; an id no row has reads nothing.
+func TestTasksReadByTheirID(t *testing.T) {
+	s, _ := storetest.Open(t)
 	id := newGordon(t, s, "task:12/k")
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(2309, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE task_key = 2309 AND id <> task_key`); n != 1 {
-		t.Fatal("a Vikunja task's key is not its Vikunja id")
-	}
-	if g, ok, err := s.GordonTaskByKey(ctx, 2309); !ok || err != nil || g.ID != gordonID(t, s, 2309) || g.Row.Key != 2309 {
-		t.Fatalf("GordonTaskByKey(Vikunja task) = %d (key %d), %v, %v; want Gordon id %d, key 2309", g.ID, g.Row.Key,
-			ok, err, gordonID(t, s, 2309))
-	}
-	if g, ok, err := s.GordonTaskByKey(ctx, id); !ok || err != nil || g.ID != id || g.Row.Key != id {
-		t.Fatalf("GordonTaskByKey(Gordon-only task) = %d (key %d), %v, %v; want %d", g.ID, g.Row.Key, ok, err, id)
+	for _, want := range []int64{2309, id} {
+		if g, ok, err := s.GordonTaskByKey(ctx, want); !ok || err != nil || g.ID != want || g.Row.Key != want {
+			t.Fatalf("GordonTaskByKey(%d) = %d (key %d), %v, %v", want, g.ID, g.Row.Key, ok, err)
+		}
+		if got, err := s.TaskIDByKey(ctx, want); err != nil || got != want {
+			t.Fatalf("TaskIDByKey(%d) = %d, %v", want, got, err)
+		}
 	}
 	if _, ok, err := s.GordonTaskByKey(ctx, 99999); ok || err != nil {
 		t.Fatalf("GordonTaskByKey(none) = %v, %v; want not found", ok, err)
-	}
-	if got, err := s.TaskIDByKey(ctx, 2309); err != nil || got != gordonID(t, s, 2309) {
-		t.Fatalf("TaskIDByKey = %d, %v", got, err)
 	}
 	if _, err := s.TaskIDByKey(ctx, 99999); !errors.Is(err, store.ErrNoTask) {
 		t.Fatalf("TaskIDByKey(none) = %v", err)
@@ -201,7 +181,7 @@ func importTaskAs(t *testing.T, s *store.Store, dbURL string, id int64, creator 
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{withDescription(taskRow(id, store.StatusBacklog), triageText)}, nil); err != nil {
 		t.Fatalf("SyncTasks %d: %v", id, err)
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET created_by = $2 WHERE task_key = $1`, id, creator)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET created_by = $2 WHERE id = $1`, id, creator)
 	return gordonID(t, s, id)
 }
 
@@ -388,8 +368,9 @@ func TestGordonTasksLabelled(t *testing.T) {
 	if err != nil || len(got) != 2 || got[0].ID != ids[1] || got[1].ID != ids[3] || got[1].Status != store.StatusBacklog {
 		t.Fatalf("labelled = %+v, %v; want tasks %d and %d", got, err, ids[1], ids[3])
 	}
-	imported := importTaskAs(t, s, dbURL, 2309, "eric")
-	if err := s.SetTaskLabel(ctx, 2309, "cluster-triage", "", true, false); err != nil {
+	// An imported task, newer by id than the tasks created above.
+	imported := importTaskAs(t, s, dbURL, newestImported, "eric")
+	if err := s.SetTaskLabel(ctx, imported, "cluster-triage", "", true, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err = s.GordonTasksLabelled(ctx, "cluster-triage", "a/B/c/D", keep, 3)
@@ -398,6 +379,10 @@ func TestGordonTasksLabelled(t *testing.T) {
 		t.Fatalf("labelled = %+v, %v; want tasks %d, %d and the imported %d", got, err, ids[1], ids[3], imported)
 	}
 }
+
+// newestImported is the id of an imported task above every id the
+// tests' created tasks draw from the sequence.
+const newestImported = 9000000
 
 // newGordonDesc creates a Gordon-only task with a description.
 func newGordonDesc(t *testing.T, s *store.Store, key, desc string) int64 {
@@ -438,16 +423,14 @@ func TestGordonOnlyTranscriptByKey(t *testing.T) {
 	}
 }
 
-// TestStatusChangeOnAGordonOnlyTask: a decision's seeded status change
-// naming a Gordon-only task's key changes its row and inserts none (no
-// Vikunja task of that id is seeded).
+// TestStatusChangeOnAGordonOnlyTask: a decision's status change naming a
+// task Gordon created changes its row and inserts none.
 func TestStatusChangeOnAGordonOnlyTask(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	id := newGordon(t, s, "task:12/k")
 	accept(t, s, "k1")
 	dec := ignored()
-	dec.StatusChange = &route.StatusChange{TaskID: id, Status: route.StatusRunning,
-		Seed: &route.TaskSeed{Project: "gordon", Title: "Seed", Mode: profile.ModeImplement}}
+	dec.StatusChange = &route.StatusChange{TaskID: id, Status: route.StatusRunning}
 	if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, dec); err != nil {
 		t.Fatal(err)
 	}

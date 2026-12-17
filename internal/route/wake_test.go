@@ -66,7 +66,7 @@ func sameChange(got, want *route.StatusChange) bool {
 		return got == want
 	}
 	return got.TaskID == want.TaskID && got.Status == want.Status && slices.Equal(got.From, want.From) &&
-		got.Seed == nil && !got.UnlessWaking
+		!got.UnlessWaking
 }
 
 // TestWakeInReviewKeepsTheStatus: a wake on a task whose pull request is

@@ -127,10 +127,7 @@ func (s StateReader) readOne(ctx context.Context, repo string, number int) (rout
 		return rd, nil
 	}
 	ref, _ := run.ParseBranch(pr.HeadRef)
-	taskID, err := s.resolveTask(ctx, ref)
-	if err != nil {
-		return rd, err
-	}
+	taskID := ref.ID
 	steps := []func() error{
 		func() (err error) {
 			// A failed read records none: rows of an earlier read may

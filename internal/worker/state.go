@@ -13,7 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/route"
 )
 
-// TaskReader reads a fresh task by its task key.
+// TaskReader reads a fresh task by its Gordon id.
 type TaskReader interface {
 	Task(ctx context.Context, id int64) (event.Task, error)
 }
@@ -121,9 +121,6 @@ type StateReader struct {
 	// Subtasks reads a task's agent-created subtasks and fired wakes
 	// (nil: a decision that needs them is retried).
 	Subtasks AgentSubtaskReader
-	// Refs resolves a kelos/task-<id> branch's task (nil: a decision
-	// that needs one is retried).
-	Refs TaskRefs
 	// Builds is the image catalogue the router routes pushes against
 	// (nil: image builds off, no push's net change is read); Changes
 	// reads a push's net change for the images' file patterns (nil:

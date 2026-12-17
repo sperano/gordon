@@ -35,7 +35,7 @@ func (r Router) cmdDo(ev event.Event, proj profile.Project, t event.Task, led Le
 	default:
 		r.followUp(&fd, led, proj, t, request{message: ev.InboxID}, mode)
 	}
-	return Decision{Families: []FamilyDecision{fd}, StatusChange: r.followUpStatus(proj, t, fd)}
+	return Decision{Families: []FamilyDecision{fd}, StatusChange: followUpStatus(t, fd)}
 }
 
 // isMessageRun reports whether name is a message command answered by a

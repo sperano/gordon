@@ -34,14 +34,14 @@ labels, ntfy and auto-merge.
   requeues and reconciliations of a task), GitHub events, and the model-free
   commands the `/v2/` API, the web app and the agent MCP server's write
   tools store (source `command`, delivery and request key
-  `command/task/<task key>/<idempotency key>`; the web app's `create-task`,
+  `command/task/<task id>/<idempotency key>`; the web app's `create-task`,
   on a project, `command/project/<project>/<idempotency key>`; a
   cancel-build, `command/global/<idempotency key>`; and the
   cluster triage's through the MCP server's `file_triage_task`,
   `command/project/<project>/mcp-file_triage_task-<request id>`, and a
   task agent's standalone task through its `create_task`,
-  `command/project/<project>/mcp-create_task-<task key>-<request id>`,
-  the task key the filing task's). A
+  `command/project/<project>/mcp-create_task-<task id>-<request id>`,
+  the task id the filing task's). A
   *delivery key* names one transport delivery (GitHub's `X-GitHub-Delivery`;
   a task update's data digest, as the legacy `$.data` cache). A *request key* names the owner request behind it, so a
   resend of the same comment is the same request and a new `/gordon` comment
@@ -54,11 +54,10 @@ labels, ntfy and auto-merge.
   branches. A name reads `<source>-<subject>-<action>-<detail>[-retry<n>]`,
   except review, whose reviewer code takes the action's place with no
   separate word (`<source>-<subject>-<reviewer>-<detail>`): a run tied to a
-  task leads with `grdn-<Gordon id>` (`grdn-<task>` below; a task with no
-  row gets one before its run is named), one on a PR with no task with
-  `notask-`, and a limit restart of a task run stored without a Gordon id
-  with `notask-<ledger key>` (it keeps its `kelos/vikunja-<ledger key>`
-  branch); a task-led name that would pass the 63-character label limit
+  task leads with `grdn-<Gordon id>` (`grdn-<task>` below), one on a PR
+  with no task with `notask-`, and a limit restart of a task run stored
+  without a Gordon id with `notask-<former key>` (it keeps its
+  `kelos/vikunja-<former key>` branch); a task-led name that would pass the 63-character label limit
   keeps its lead and carries the workspace's code (the first 8 hex digits of
   its SHA-256) in place of the workspace. Implementation
   `grdn-<task>-<project>-impl-<short variant>`, ops
@@ -71,8 +70,8 @@ labels, ntfy and auto-merge.
   `grdn-<task>-<project>-triage-b<batch>`, post-merge step (mode
   `model-free`) `grdn-<task>-<project>-step<n>-<merge8>`, its attempts after
   the first ending `-a<attempt>` instead of `-retry<n>`. A task's runs push
-  its agent branch, `kelos/task-<Gordon id>`, whatever its ledger key: the
-  Gordon id alone names a run and a branch. On an agent PR (a
+  its agent branch, `kelos/task-<Gordon id>`: the Gordon id alone names a
+  run and a branch. On an agent PR (a
   `kelos/task-<id>` head, its id the lead):
   follow-up `grdn-<task>-<workspace>-followup-<pr>-<code><id>` (request kind
   `cmt`, `inl` or `rev`), review
@@ -86,7 +85,7 @@ labels, ntfy and auto-merge.
   conflict start notice, limit-restart groups, `task_pull_requests`
   linking) read the `grdn-` lead and `kelos/task-` branches only, plus the
   `notask-` and older `pr-` names; a run named `task-<Gordon id>` or
-  `vik-<task key>` before is no longer found by its task. A follow-up
+  `vik-<task id>` before is no longer found by its task. A follow-up
   of a message sent through Gordon (a `do` or `plan` command) is named
   `…-followup-msg<id>` after the message, where a comment's is
   `…-followup-cmt<id>`.
@@ -306,9 +305,10 @@ labels, ntfy and auto-merge.
   stored.
 - `internal/store`: Postgres: the inbox, decisions, handled requests, runs,
   the action outbox and the typed task rows (`tasks`: status, mode, agent,
-  effort, flags, the task key `task_key` every table keyed "by task key"
-  holds (an imported task's former Vikunja id, every other task's Gordon
-  id), an imported task's creator `created_by`, and a
+  effort, flags, the Gordon id `id` every table naming a task holds
+  (`task_key`, an imported task's former Vikunja id before
+  `202612170633_key_tasks_by_id`, equals it and is no longer read), an
+  imported task's creator `created_by`, and a
   Gordon-only task's `create_key`, its labels in `task_labels`, the cores
   and memory choices (`cores`, `memory`: a `core_choices` or `memory_choices`
   name, read for dispatch by `TaskResources` and `LinkedTask`), the owner's

@@ -6,7 +6,6 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
-	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/run"
 )
 
@@ -27,7 +26,7 @@ var completableStatuses = append(slices.Clone(OpenStatuses), StatusWontDo)
 // does. An open task whose row is closed stays closed until Gordon
 // starts a run on it: an update that reopened it cannot be told from the
 // updates of Gordon's own close, which arrive one write at a time.
-func (r Router) updateStatus(proj profile.Project, t event.Task, families []FamilyDecision) *StatusChange {
+func updateStatus(t event.Task, families []FamilyDecision) *StatusChange {
 	var c *StatusChange
 	switch {
 	case t.Done && t.HasLabel(WontDoLabel):
@@ -40,9 +39,6 @@ func (r Router) updateStatus(proj profile.Project, t event.Task, families []Fami
 				break
 			}
 		}
-	}
-	if c != nil {
-		c.Seed = r.seed(proj, t)
 	}
 	return c
 }
@@ -142,13 +138,11 @@ var followUpStatuses = slices.Concat(idleStatuses, reviewStatuses, []string{Stat
 // run started on an idle, in-review or reopened task makes it running; a
 // task already running stays as it is, and so does one closed (done or
 // won't do): its answer leaves it closed.
-func (r Router) followUpStatus(proj profile.Project, t event.Task, fd FamilyDecision) *StatusChange {
+func followUpStatus(t event.Task, fd FamilyDecision) *StatusChange {
 	if fd.Outcome != Dispatch || t.Done {
 		return nil
 	}
-	c := change(t.ID, StatusRunning, followUpStatuses...)
-	c.Seed = r.seed(proj, t)
-	return c
+	return change(t.ID, StatusRunning, followUpStatuses...)
 }
 
 // commandStatus is the status change of a command's decision: a start
@@ -160,7 +154,7 @@ func (r Router) followUpStatus(proj profile.Project, t event.Task, fd FamilyDeci
 // refuses a closed task, so a closed row is a reopened task's,
 // open again); a chain's start makes it running from any status, its
 // chain then stepping from that row.
-func (r Router) commandStatus(c event.Command, proj profile.Project, t event.Task, res commanded) *StatusChange {
+func commandStatus(c event.Command, t event.Task, res commanded) *StatusChange {
 	var s *StatusChange
 	switch {
 	case c.Name == event.CommandWake:
@@ -188,7 +182,6 @@ func (r Router) commandStatus(c event.Command, proj profile.Project, t event.Tas
 	default:
 		return nil
 	}
-	s.Seed = r.seed(proj, t)
 	return s
 }
 

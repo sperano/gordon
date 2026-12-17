@@ -2,9 +2,6 @@ package route
 
 import (
 	"slices"
-
-	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
 )
 
 // Task statuses, the values of the task row's status (store.TaskStatus).
@@ -46,9 +43,6 @@ type StatusChange struct {
 	// From limits the change to a row in one of these statuses; empty,
 	// any row.
 	From []string `json:"from,omitempty"`
-	// Seed creates the row of a task the task sync has not seen yet, in
-	// Status; nil changes an existing row only.
-	Seed *TaskSeed `json:"seed,omitempty"`
 	// UnlessWaking leaves a task waiting for its subtasks as it is: one
 	// with a pending wake and no proposal waiting for the owner's go
 	// stays running (the end of the run that asked for the wake).
@@ -61,19 +55,6 @@ type StatusChange struct {
 	// Delete marks the row deleted (a delete command), whatever its
 	// status: the board, the list and the inbox leave it out.
 	Delete bool `json:"delete,omitempty"`
-}
-
-// TaskSeed is what a new task row needs besides its status; the task
-// sync fills the rest (agent, flags, relations) on its next pass.
-type TaskSeed struct {
-	Project string       `json:"project"`
-	Title   string       `json:"title"`
-	Mode    profile.Mode `json:"mode"`
-}
-
-// seed is t's row seed, as a task of proj.
-func (r Router) seed(proj profile.Project, t event.Task) *TaskSeed {
-	return &TaskSeed{Project: proj.Name, Title: t.Title, Mode: r.TaskMode(proj, t)}
 }
 
 // change is a change of task's status to status, from the statuses from

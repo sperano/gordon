@@ -100,7 +100,7 @@ type ParentView struct {
 
 // taskViewColumns are a TaskView's columns of tasks t, in scanTaskView's
 // order.
-const taskViewColumns = `t.id, t.task_key, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
+const taskViewColumns = `t.id, t.id, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
 	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, coalesce(t.cores, ''),
 	coalesce(t.memory, ''), t.flag_auto_merge, coalesce(t.origin, ''), t.created_at, t.updated_at,
 	t.archived_at IS NOT NULL, t.deleted_at IS NOT NULL,
@@ -114,9 +114,9 @@ const openBlockers = `(SELECT count(*) FROM task_relations ob_r JOIN tasks ob_t 
 
 // awaitingApproval is SQL true for an open task t that is an agent's
 // subtask still proposed: it waits for the owner's go. A proposal names
-// its subtask by task key.
+// its subtask by Gordon id.
 const awaitingApproval = `(t.status NOT IN ('done', 'wont_do') AND EXISTS (SELECT 1 FROM agent_subtasks aw_a
-	WHERE aw_a.subtask = t.task_key AND aw_a.state = 'proposed'))`
+	WHERE aw_a.subtask = t.id AND aw_a.state = 'proposed'))`
 
 // notActionable is SQL true for a task t the owner cannot act on yet
 // (TaskQuery.Actionable).
@@ -272,11 +272,11 @@ func (s *Store) TaskPullRequests(ctx context.Context, key int64) ([]PRLink, erro
 }
 
 // PullRequestsOf reads every agent pull request linked to the tasks of
-// Gordon ids ids, with its recorded merge commit, by Gordon id (TaskID),
+// Gordon ids, with its recorded merge commit, by Gordon id (TaskID),
 // then each task's highest number first.
 func (s *Store) PullRequestsOf(ctx context.Context, ids []int64) ([]PRLink, error) {
 	rows, err := s.pool.Query(ctx, `SELECT p.repository, p.number, t.id, coalesce(m.merge_sha, '')
-		FROM tasks t JOIN task_pull_requests p ON p.vikunja_id = t.task_key
+		FROM tasks t JOIN task_pull_requests p ON p.vikunja_id = t.id
 			LEFT JOIN pull_request_merges m USING (repository, number)
 		WHERE t.id = ANY($1) ORDER BY t.id, p.number DESC, p.repository`, ids)
 	if err != nil {
@@ -322,7 +322,7 @@ func (s *Store) LastMessages(ctx context.Context, ids []int64) ([]TaskMessage, e
 	rows, err := s.pool.Query(ctx, `SELECT t.id, `+transcriptColumns+`
 		FROM tasks t CROSS JOIN LATERAL (
 			SELECT * FROM transcript_entries e
-			WHERE e.vikunja_id = t.task_key AND e.kind = ANY($2)
+			WHERE e.vikunja_id = t.id AND e.kind = ANY($2)
 			ORDER BY `+transcriptOrderDesc("e.")+` LIMIT 1
 		) e `+reviewJoin+`
 		WHERE t.id = ANY($1)

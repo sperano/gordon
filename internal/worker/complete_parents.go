@@ -28,7 +28,7 @@ type CompleteParentsStore interface {
 // subtasks were all closed before Gordon closed complete chains at every
 // level: no subtask closing again would decide it. Its decision closes
 // it, or leaves it open, as any parent's (route.Router's complete). The
-// sweep pages through them by task key, one page per reconciler pass,
+// sweep pages through them by Gordon id, one page per reconciler pass,
 // until a pass finds fewer parents than its bound, then runs no more: a
 // subtask closing later requeues its parents itself.
 type CompleteParentsSweep struct {

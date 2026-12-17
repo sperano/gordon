@@ -20,7 +20,7 @@
         "gpt-astra"
       ],
       "gordon_only": true,
-      "gordon_id": 201
+      "gordon_id": 4201
     }
   },
   "ledger": {
@@ -28,12 +28,6 @@
       {
         "task_id": 4201,
         "status": "backlog"
-      }
-    ],
-    "gordon_ids": [
-      {
-        "task_id": 4201,
-        "gordon_id": 201
       }
     ]
   },
@@ -48,14 +42,14 @@
         "outcome": "dispatch",
         "runs": [
           {
-            "name": "grdn-201-puckdb-discuss-astra",
-            "branch": "kelos/task-201",
+            "name": "grdn-4201-puckdb-discuss-astra",
+            "branch": "kelos/task-4201",
             "identity": {
               "family": "task-discuss",
               "project": "puckdb",
               "variant": "gpt-astra",
               "task_id": 4201,
-              "gordon_task_id": 201
+              "gordon_task_id": 4201
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",
@@ -82,29 +76,24 @@
         ],
         "actions": [
           {
-            "key": "submit-task:kelos/kelos-agents/grdn-201-puckdb-discuss-astra",
+            "key": "submit-task:kelos/kelos-agents/grdn-4201-puckdb-discuss-astra",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/grdn-201-puckdb-discuss-astra"
+            "target": "kelos/kelos-agents/grdn-4201-puckdb-discuss-astra"
           },
           {
-            "key": "post-notice:task/4201:start:grdn-201-puckdb-discuss-astra",
+            "key": "post-notice:task/4201:start:grdn-4201-puckdb-discuss-astra",
             "kind": "post-notice",
             "target": "task/4201",
             "value": "start",
-            "detail": "grdn-201-puckdb-discuss-astra",
-            "after": "submit-task:kelos/kelos-agents/grdn-201-puckdb-discuss-astra"
+            "detail": "grdn-4201-puckdb-discuss-astra",
+            "after": "submit-task:kelos/kelos-agents/grdn-4201-puckdb-discuss-astra"
           }
         ]
       }
     ],
     "status_change": {
       "task_id": 4201,
-      "status": "running",
-      "seed": {
-        "project": "puckdb",
-        "title": "",
-        "mode": "discuss"
-      }
+      "status": "running"
     }
   }
 }

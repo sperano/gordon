@@ -125,7 +125,7 @@ func TestSettleSeesADecisionsRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // committed below
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE task_key = 5 FOR NO KEY UPDATE`); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE id = 5 FOR NO KEY UPDATE`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO runs (name, family, inbox_id, identity, profile, state)

@@ -102,7 +102,7 @@ func (s *Server) callWorkstation(ctx context.Context, identity string, params js
 }
 
 // workstationTask reads a workstation call's task_id and returns the
-// task key of the task it names with the arguments the tool reads: without
+// Gordon id of the task it names with the arguments the tool reads: without
 // task_id (the named task is the call's own), and with a fresh
 // request_id when the tool takes one and the call has none (an empty
 // or null one counts as none: the tools would derive it from the

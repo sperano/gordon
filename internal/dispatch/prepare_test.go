@@ -109,9 +109,9 @@ func prepareTranscript(t *testing.T, cfg dispatch.Config, tr *fakeTranscripts, s
 func transcriptBlock(text string) string { return "<transcript>\n" + text + "\n</transcript>" }
 
 // sampleRendered is sampleTranscript as the prompt quotes it.
-const sampleRendered = `[2026-12-01 09:00 UTC] eric created the task "Ship the thing" <https://vikunja.example/tasks/1624>
+const sampleRendered = `[2026-12-01 09:00 UTC] eric created the task "Ship the thing" <https://vikunja.example/tasks/2051>
 
-[2026-12-01 09:05 UTC] eric (owner) <https://vikunja.example/tasks/1624#comment-1>:
+[2026-12-01 09:05 UTC] eric (owner) <https://vikunja.example/tasks/2051#comment-1>:
 <p>earlier</p>
 
 [2026-12-01 09:06 UTC] run grdn-2051-gordon-impl-opus (claude-opus) queued`
@@ -327,7 +327,7 @@ func TestPodTemplatesRendered(t *testing.T) {
 	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
 	env := rn.Task.Spec.Worker.PodOverrides.Env
 	if string(env[0]) != `{"name": "LITERAL",  "value": "x"}` ||
-		string(env[1]) != `{"name":"NESTED","valueFrom":{"secretKeyRef":{"key":"1624","name":"vikunja-agent-claude-opus"}}}` {
+		string(env[1]) != `{"name":"NESTED","valueFrom":{"secretKeyRef":{"key":"2051","name":"vikunja-agent-claude-opus"}}}` {
 		t.Fatalf("env %s / %s", env[0], env[1])
 	}
 }

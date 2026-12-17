@@ -24,13 +24,13 @@ func gordonOnly(t *testing.T, dbURL, title, status string) int64 {
 	return id
 }
 
-// vikunjaTask inserts a task mirroring Vikunja task vikunja and returns
-// its Gordon id.
+// vikunjaTask inserts a task mirroring Vikunja task vikunja, its Gordon id
+// the same (so the later re-key leaves it as it is), and returns that id.
 func vikunjaTask(t *testing.T, dbURL string, vikunja int64, title, status string) int64 {
 	t.Helper()
 	var id int64
-	storetest.QueryRow(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
-		VALUES ($1, 'gordon', $2, $3, 'do') RETURNING id`, []any{vikunja, title, status}, &id)
+	storetest.QueryRow(t, dbURL, `INSERT INTO tasks (id, vikunja_id, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES ($1, $1, 'gordon', $2, $3, 'do') RETURNING id`, []any{vikunja, title, status}, &id)
 	return id
 }
 
@@ -38,8 +38,8 @@ func vikunjaTask(t *testing.T, dbURL string, vikunja int64, title, status string
 func keyedTask(t *testing.T, dbURL string, key int64, title, status string) int64 {
 	t.Helper()
 	var id int64
-	storetest.QueryRow(t, dbURL, `INSERT INTO tasks (task_key, project, title, status, mode)
-		VALUES ($1, 'gordon', $2, $3, 'do') RETURNING id`, []any{key, title, status}, &id)
+	storetest.QueryRow(t, dbURL, `INSERT INTO tasks (id, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES ($1, 'gordon', $2, $3, 'do') RETURNING id`, []any{key, title, status}, &id)
 	return id
 }
 

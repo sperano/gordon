@@ -20,8 +20,8 @@ func labelModeStart(t *testing.T, label string, led replay.Ledger) route.FamilyD
 }
 
 // TestTaskRunsLeadWithTheGordonID: every family that starts a run of a
-// task names it grdn-<Gordon id>-... and pushes kelos/task-<Gordon id>,
-// never its ledger key's.
+// task names it grdn-<Gordon id>-... and pushes kelos/task-<Gordon id>:
+// the task's id is its Gordon id.
 func TestTaskRunsLeadWithTheGordonID(t *testing.T) {
 	wake := event.Command{Key: "gordon-wake-3", Name: event.CommandWake, Wake: 3}
 	families := []struct {
@@ -67,10 +67,10 @@ func TestTaskRunsLeadWithTheGordonID(t *testing.T) {
 			return fd
 		}},
 	}
-	const lead, taskBranch = "grdn-900-", "kelos/task-900"
+	const lead, taskBranch = "grdn-5-", "kelos/task-5"
 	for _, f := range families {
 		t.Run(f.name, func(t *testing.T) {
-			rn := onlyRun(t, f.decide(t, keyedByGordonID(replay.Ledger{})))
+			rn := onlyRun(t, f.decide(t, replay.Ledger{}))
 			branch := ""
 			if f.branched {
 				branch = taskBranch

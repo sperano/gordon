@@ -67,14 +67,14 @@ func gordonID(t *testing.T, s *store.Store, vikunjaID int64) int64 {
 func setTask(t *testing.T, dbURL string, vikunjaID int64, status store.TaskStatus, project string, minutes int) {
 	t.Helper()
 	at := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC).Add(time.Duration(minutes) * time.Minute)
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2, project = $3, updated_at = $4 WHERE task_key = $1`,
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2, project = $3, updated_at = $4 WHERE id = $1`,
 		vikunjaID, string(status), project, at)
 }
 
 func TestWebTaskView(t *testing.T) {
 	owner, web, dbURL := webStore(t)
 	storetest.Exec(t, dbURL, `UPDATE tasks SET agent = 'claude-opus', effort = 'high', flag_local = true,
-		mode = 'aws-apply', title = 'Deploy', origin = 'cluster-triage' WHERE task_key = 102`)
+		mode = 'aws-apply', title = 'Deploy', origin = 'cluster-triage' WHERE id = 102`)
 	setTask(t, dbURL, 102, store.StatusRunning, "courge", 5)
 	id := gordonID(t, owner, 102)
 	v, err := web.TaskView(ctx, id)
@@ -396,8 +396,8 @@ func TestGrantReusedWorkerRoleAsWebKeepsNoWrite(t *testing.T) {
 		t.Fatalf("web TaskProjects = %v", err)
 	}
 	conn := roleConn(t, dbURL, reused)
-	if _, err := conn.Exec(ctx, `INSERT INTO tasks (task_key, project, title, status, mode)
-		VALUES (900, 'gordon', 'T', 'backlog', 'do')`); !denied(err) {
+	if _, err := conn.Exec(ctx, `INSERT INTO tasks (project, title, status, mode)
+		VALUES ('gordon', 'T', 'backlog', 'do')`); !denied(err) {
 		t.Fatalf("former worker's task insert = %v, want permission denied", err)
 	}
 }

@@ -28,7 +28,7 @@ func TestNewKeyringRefusesShortKey(t *testing.T) {
 
 func TestMintIsTheHMACOfTheTask(t *testing.T) {
 	h := hmac.New(sha256.New, testKey)
-	h.Write([]byte("gordon-mcp/v1/task/2080"))
+	h.Write([]byte("gordon-mcp/v2/task/2080"))
 	want := "gmcp1_2080_" + base64.RawURLEncoding.EncodeToString(h.Sum(nil))
 	if got := keyring(t).Mint(2080); got != want {
 		t.Fatalf("Mint = %q, want %q", got, want)
@@ -87,5 +87,17 @@ func TestVerifyRefusesForgedTokens(t *testing.T) {
 		if task, err := k.Verify(token); !errors.Is(err, errBadToken) || task != 0 {
 			t.Errorf("%s: Verify(%q) = %d, %v; want errBadToken", name, token, task, err)
 		}
+	}
+}
+
+// TestVerifyRefusesAVersion1Token: a task token minted under the version
+// 1 context, which named a task by its key (an imported task's former
+// Vikunja id), is refused, whatever task it names.
+func TestVerifyRefusesAVersion1Token(t *testing.T) {
+	h := hmac.New(sha256.New, testKey)
+	h.Write([]byte("gordon-mcp/v1/task/2080"))
+	old := "gmcp1_2080_" + base64.RawURLEncoding.EncodeToString(h.Sum(nil))
+	if task, err := keyring(t).Verify(old); !errors.Is(err, errBadToken) || task != 0 {
+		t.Fatalf("Verify(v1 token) = %d, %v; want errBadToken", task, err)
 	}
 }

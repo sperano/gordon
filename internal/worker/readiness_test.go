@@ -83,7 +83,7 @@ func readinessReader(f *readinessFakes, cfg profile.Config, prs ...event.PullReq
 		id := int64(50 + pr.Number)
 		tasks.tasks[id] = event.Task{ID: id}
 	}
-	return StateReader{Config: cfg, Tasks: tasks, Thread: tasks, PRs: gh, History: gh, Refs: &fakeRefs{},
+	return StateReader{Config: cfg, Tasks: tasks, Thread: tasks, PRs: gh, History: gh,
 		Linked: f, Readiness: Readiness{GitHub: f, Kelos: f, Ntfy: f, Open: f, Now: func() time.Time { return rdNow }}}
 }
 
@@ -121,31 +121,28 @@ func TestStateReaderReadsOnePullRequestsReadiness(t *testing.T) {
 }
 
 // TestStateReaderReadsAGordonBranchsReadiness: a candidate on a
-// kelos/task-<id> branch reads everything of the task its Gordon id
-// resolves to, the task carrying that Gordon id; a failed resolution
-// reads nothing past the pull request.
+// kelos/task-<id> branch reads everything of the task of that Gordon id,
+// the task carrying it; a branch naming a task no row has fails the read.
 func TestStateReaderReadsAGordonBranchsReadiness(t *testing.T) {
 	pr := candidatePR(4, rdHead)
 	pr.HeadRef = "kelos/task-900"
 	f := &readinessFakes{}
 	r := readinessReader(f, profile.Defaults(), pr)
-	r.Refs = &fakeRefs{ids: map[int64]int64{900: 54}}
+	r.Tasks.(*fakeTasks).tasks[900] = event.Task{ID: 900}
 	st, err := r.Read(context.Background(), readinessEvent(4), replay.Ledger{})
 	if err != nil || len(st.Readiness) != 1 {
 		t.Fatalf("state %+v, %v", st, err)
 	}
-	if rd := st.Readiness[0]; rd.Task.ID != 54 || rd.Task.GordonID != 900 {
-		t.Errorf("task %+v, want task 54 with Gordon id 900", rd.Task)
+	if rd := st.Readiness[0]; rd.Task.ID != 900 || rd.Task.GordonID != 900 {
+		t.Errorf("task %+v, want task 900 with Gordon id 900", rd.Task)
 	}
-	if !slices.Contains(f.reads, "kelos vikunja.spe.quebec/task=54") || !slices.Contains(f.reads, "linked 54@vigie") {
-		t.Errorf("reads %v, want task 54's", f.reads)
+	if !slices.Contains(f.reads, "kelos vikunja.spe.quebec/task=900") || !slices.Contains(f.reads, "linked 900@vigie") {
+		t.Errorf("reads %v, want task 900's", f.reads)
 	}
-	down := errors.New("rows down")
-	f = &readinessFakes{}
-	r = readinessReader(f, profile.Defaults(), pr)
-	r.Refs = &fakeRefs{err: down}
-	if _, err := r.Read(context.Background(), readinessEvent(4), replay.Ledger{}); !errors.Is(err, down) || len(f.reads) != 0 {
-		t.Errorf("failed resolution: %v after reads %v", err, f.reads)
+	pr.HeadRef = "kelos/task-901"
+	r = readinessReader(&readinessFakes{}, profile.Defaults(), pr)
+	if _, err := r.Read(context.Background(), readinessEvent(4), replay.Ledger{}); upstream.ClassOf(err) != upstream.NotFound {
+		t.Errorf("task without a row: %v, want not found", err)
 	}
 }
 

@@ -60,9 +60,9 @@ func TestVikunjaImportMigrationFollowsPullRequestFiles(t *testing.T) {
 	var archived, historical bool
 	var files int
 	storetest.QueryRow(t, dbURL, `SELECT t.archived_at IS NOT NULL, e.historical,
-			(SELECT count(*) FROM pull_request_files WHERE vikunja_id = t.task_key)
-		FROM tasks t JOIN transcript_entries e ON e.vikunja_id = t.task_key WHERE t.task_key = $1`,
-		[]any{int64(importParent)}, &archived, &historical, &files)
+			(SELECT count(*) FROM pull_request_files WHERE vikunja_id = t.id)
+		FROM tasks t JOIN transcript_entries e ON e.vikunja_id = t.id WHERE t.title = 'T'`,
+		nil, &archived, &historical, &files)
 	if archived || historical || files != 1 {
 		t.Fatalf("archived %v, historical %v, %d pull request rows; want the 0012 rows as they were", archived,
 			historical, files)

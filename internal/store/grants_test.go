@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
@@ -531,7 +530,7 @@ func waitForLockWaiters(t *testing.T, conn *pgx.Conn, errs <-chan error) {
 // TestGrantWorkerSyncsTasks: the worker writes, closes and reads task
 // rows, fills an unset description, edits one as an ask's
 // edit_description does (recorded in the transcript as the ask agent's),
-// seeds and changes their status, and replaces their relations, but never
+// changes their status, and replaces their relations, but never
 // changes a row's ids, deletes a task or rewrites a relation; the receiver reads only a task's
 // ids (TestTranscriptGrants), no other column and no relation.
 func TestGrantWorkerSyncsTasks(t *testing.T) {
@@ -551,7 +550,7 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if _, err := ws.SeedTasks(ctx, rows, parent); err != nil {
 		t.Fatalf("worker SyncTasks: %v", err)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE task_key = 1 AND description = '<p>Spec</p>'
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE id = 1 AND description = '<p>Spec</p>'
 		AND description_format = 'html'`); n != 1 {
 		t.Fatalf("%d rows with the description the worker's sync filled, want 1", n)
 	}
@@ -568,22 +567,24 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if _, err := ws.SeedTasks(ctx, rows, parent); err != nil {
 		t.Fatalf("worker SyncTasks: %v", err)
 	}
+	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(7, store.StatusBacklog)}, nil); err != nil {
+		t.Fatal(err)
+	}
 	id := accept(t, owner, "k")
-	seeded := route.Decision{StatusChange: &route.StatusChange{TaskID: 7, Status: route.StatusRunning,
-		Seed: &route.TaskSeed{Project: "gordon", Title: "T", Mode: profile.ModeImplement}}}
-	if _, err := ws.Complete(ctx, claimOne(t, ws, "w").Lease, seeded); err != nil {
-		t.Fatalf("worker Complete of a seeded status change: %v", err)
+	running := route.Decision{StatusChange: &route.StatusChange{TaskID: 7, Status: route.StatusRunning}}
+	if _, err := ws.Complete(ctx, claimOne(t, ws, "w").Lease, running); err != nil {
+		t.Fatalf("worker Complete of a status change: %v", err)
 	}
 	if err := ws.ChangeRunStatus(ctx, id, route.StatusChange{TaskID: 2, Status: route.StatusWaitingOnYou}); err != nil {
 		t.Fatalf("worker ChangeRunStatus: %v", err)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE (task_key, status) IN ((7, 'running'), (2, 'waiting_on_you'))`); n != 2 {
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE (id, status) IN ((7, 'running'), (2, 'waiting_on_you'))`); n != 2 {
 		t.Fatalf("%d rows changed by the worker's status writes, want 2", n)
 	}
 	if err := ws.SetFixSuggestions(ctx, 2, false); err != nil {
 		t.Fatalf("worker SetFixSuggestions: %v", err)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE task_key = 2 AND NOT flag_fix_suggestions`); n != 1 {
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE id = 2 AND NOT flag_fix_suggestions`); n != 1 {
 		t.Fatalf("%d rows with the flag cleared by the worker, want 1", n)
 	}
 	if _, err := ws.WithSetAgent(ctx, "task/2", "set-agent:task/2:gpt-sol:k", 2, "gpt-sol",
@@ -600,11 +601,11 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if r, err := ws.TaskResources(ctx, 2); err != nil || r != (route.Resources{Cores: "cores-8", Memory: "16Gi"}) {
 		t.Fatalf("worker TaskResources = %+v, %v; want cores-8 16Gi", r, err)
 	}
-	gid := int64(count(t, dbURL, `SELECT id FROM tasks WHERE task_key = 2`))
+	gid := int64(count(t, dbURL, `SELECT id FROM tasks WHERE id = 2`))
 	if changed, err := ws.EditAskDescription(ctx, gid, "Ask *edit*", "claude-opus"); err != nil || !changed {
 		t.Fatalf("worker EditAskDescription = %v, %v; want changed", changed, err)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE task_key = 2 AND description = 'Ask *edit*'
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE id = 2 AND description = 'Ask *edit*'
 		AND description_format = 'markdown' AND description_edited_by = 'claude-opus'
 		AND description_edited_at IS NOT NULL`); n != 1 {
 		t.Fatalf("%d rows with the worker's description edit, want 1", n)
@@ -626,7 +627,7 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if _, err := ws.Complete(ctx, claimOne(t, ws, "w").Lease, deleted); err != nil {
 		t.Fatalf("worker Complete of a delete: %v", err)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE task_key = 2 AND deleted_at IS NOT NULL`); n != 1 {
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE id = 2 AND deleted_at IS NOT NULL`); n != 1 {
 		t.Fatalf("%d rows deleted by the worker's delete, want 1", n)
 	}
 	conn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
@@ -635,7 +636,7 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	}
 	defer conn.Close(ctx)
 	for _, q := range []string{
-		`UPDATE tasks SET task_key = task_key + 10`,
+		`UPDATE tasks SET id = DEFAULT`,
 		`UPDATE tasks SET created_at = now()`,
 		`DELETE FROM tasks`,
 		`UPDATE task_relations SET kind = 'related'`,

@@ -37,7 +37,7 @@ func globalEntries(t *testing.T, dbURL string) []globalEntry {
 	}
 	defer conn.Close(ctx)
 	rows, err := conn.Query(ctx, `SELECT e.at, e.kind, e.author, e.detail, e.body, e.key FROM transcript_entries e
-		JOIN tasks t ON t.task_key = e.vikunja_id WHERE t.origin = 'global-chat' ORDER BY e.id`)
+		JOIN tasks t ON t.id = e.vikunja_id WHERE t.origin = 'global-chat' ORDER BY e.id`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,9 @@ func TestGlobalChatTaskMigration(t *testing.T) {
 		($2, 'assistant', 'claude-opus', 'hello', 'global-chat/a/assistant'),
 		($2, 'owner', '', 'taken', 'global-chat/taken/owner')`, t1, t2)
 	// A transcript key the copy finds taken: the copy skips it, the
-	// entry already there stays as it was.
+	// entry already there (in task 77's thread) stays as it was.
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (id, vikunja_id, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES (77, 77, 'gordon', 'T', 'backlog', 'do')`)
 	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, author, body, key)
 		VALUES (77, 'gordon', 'owner_message', 'eric', 'first', 'global-chat/taken/owner')`)
 	if _, err := s.Migrate(ctx); err != nil {

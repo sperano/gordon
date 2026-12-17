@@ -131,73 +131,28 @@ func TestCompleteChangesTheStatus(t *testing.T) {
 	}
 }
 
-// TestStatusChangeSeedsANewRow: a seeded change of a task without a row
-// creates it in the change's status (whatever it changes from), with the
-// seed's project, title and mode and its project's default agent and
-// effort, and queues no projection; an unseeded one creates nothing.
-func TestStatusChangeSeedsANewRow(t *testing.T) {
-	s, dbURL := storetest.Open(t)
-	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{{Project: "gordon", DefaultAgent: "claude-opus",
-		DefaultMode: store.ModeDo, DefaultEffort: "high", ConcurrencySlots: 1}}); err != nil {
-		t.Fatal(err)
-	}
-	unseeded := ignored()
-	unseeded.StatusChange = &route.StatusChange{TaskID: 5, Status: route.StatusRunning}
+// TestStatusChangeWithoutARow: a status change of a task without a row
+// creates none.
+func TestStatusChangeWithoutARow(t *testing.T) {
+	s, _ := storetest.Open(t)
+	dec := ignored()
+	dec.StatusChange = &route.StatusChange{TaskID: 5, Status: route.StatusRunning}
 	accept(t, s, "k1")
-	if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, unseeded); err != nil {
+	if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, dec); err != nil {
 		t.Fatal(err)
 	}
 	if st := statusOf(t, s); st != "" {
-		t.Fatalf("unseeded change created a row in %q", st)
-	}
-	id := accept(t, s, "k2")
-	seeded := ignored()
-	seeded.StatusChange = &route.StatusChange{TaskID: 5, Status: route.StatusRunning, From: []string{route.StatusReview},
-		Seed: &route.TaskSeed{Project: "gordon", Title: "New", Mode: profile.ModeDiscuss}}
-	if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, seeded); err != nil {
-		t.Fatal(err)
-	}
-	_, row, err := s.TaskByKey(ctx, 5)
-	want := store.TaskRow{Key: 5, Project: "gordon", Title: "New", Status: store.StatusRunning,
-		Mode: store.ModeDiscuss, Agent: "claude-opus", Effort: "high"}
-	if err != nil || row != want {
-		t.Fatalf("row %+v, %v; want %+v", row, err, want)
-	}
-	if p := projections(t, dbURL, id); len(p) != 0 {
-		t.Fatalf("projections %v, want none", p)
+		t.Fatalf("a change created a row in %q", st)
 	}
 }
 
-// TestStatusChangeSeedsUnsettledProjectRow: a seeded change for a task of
-// a project with no settings row creates the row with fix suggestions on
-// (store.DefaultFixSuggestions) and no default agent or effort.
-func TestStatusChangeSeedsUnsettledProjectRow(t *testing.T) {
-	s, _ := storetest.Open(t)
-	accept(t, s, "k1")
-	seeded := ignored()
-	seeded.StatusChange = &route.StatusChange{TaskID: 5, Status: route.StatusRunning,
-		Seed: &route.TaskSeed{Project: "unsettled", Title: "New", Mode: profile.ModeDiscuss}}
-	if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, seeded); err != nil {
-		t.Fatal(err)
-	}
-	_, row, err := s.TaskByKey(ctx, 5)
-	want := store.TaskRow{Key: 5, Project: "unsettled", Title: "New", Status: store.StatusRunning,
-		Mode: store.ModeDiscuss, FixSuggestions: true}
-	if err != nil || row != want {
-		t.Fatalf("row %+v, %v; want %+v", row, err, want)
-	}
-}
-
-// TestSeededChangeOnAnExistingRow: a seeded change of a task that has a
-// row changes its status alone, from the statuses it names, and never
-// rewrites the row's project, title, mode, agent or effort with the
-// seed's.
-func TestSeededChangeOnAnExistingRow(t *testing.T) {
+// TestStatusChangeOnAnExistingRow: a change of a task that has a row
+// changes its status alone, from the statuses it names.
+func TestStatusChangeOnAnExistingRow(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	stored := taskRow(5, store.StatusRunning)
 	stored.Agent, stored.Effort = "claude-opus", "high"
 	syncAs(t, s, dbURL, stored)
-	seed := &route.TaskSeed{Project: "other", Title: "Seeded", Mode: profile.ModeDiscuss}
 	for i, c := range []struct {
 		from []string
 		want store.TaskStatus
@@ -206,7 +161,7 @@ func TestSeededChangeOnAnExistingRow(t *testing.T) {
 		{[]string{route.StatusRunning}, store.StatusReview},
 	} {
 		dec := ignored()
-		dec.StatusChange = &route.StatusChange{TaskID: 5, Status: route.StatusReview, From: c.from, Seed: seed}
+		dec.StatusChange = &route.StatusChange{TaskID: 5, Status: route.StatusReview, From: c.from}
 		accept(t, s, fmt.Sprintf("k%d", i))
 		if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, dec); err != nil {
 			t.Fatal(err)
@@ -279,7 +234,7 @@ func TestWithTaskStatusReadsAfterTheLock(t *testing.T) {
 		})
 	}()
 	waitForLockWaiter(t, dbURL)
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE task_key = $1`, int64(5), string(store.StatusDone))
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE id = $1`, int64(5), string(store.StatusDone))
 	if _, err := holder.Exec(ctx, `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, "gordon-target:"+target); err != nil {
 		t.Fatal(err)
 	}
@@ -425,24 +380,5 @@ func TestRunEndReviewIfPROpenFrom(t *testing.T) {
 	}
 	if got := taskStatus(t, dbURL, 710); got != route.StatusDone {
 		t.Errorf("status %s, want done", got)
-	}
-}
-
-// TestSeededChangeSpendsNoIDOnAnExistingRow: a seeded status change of a
-// task that has a row draws no Gordon id, so the next task seeded takes
-// the id right after its row's.
-func TestSeededChangeSpendsNoIDOnAnExistingRow(t *testing.T) {
-	s, dbURL := storetest.Open(t)
-	seed := &route.TaskSeed{Project: "gordon", Title: "New", Mode: profile.ModeDiscuss}
-	for i, task := range []int64{5, 5, 5, 6} {
-		dec := ignored()
-		dec.StatusChange = &route.StatusChange{TaskID: task, Status: route.StatusRunning, Seed: seed}
-		accept(t, s, fmt.Sprintf("k%d", i))
-		if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, dec); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got, want := gordonIDOf(t, dbURL, 6), gordonIDOf(t, dbURL, 5)+1; got != want {
-		t.Fatalf("task 6's Gordon id %d, want %d", got, want)
 	}
 }

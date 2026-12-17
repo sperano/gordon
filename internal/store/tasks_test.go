@@ -25,7 +25,7 @@ func syncAs(t *testing.T, s *store.Store, dbURL string, row store.TaskRow) {
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 		t.Fatal(err)
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE task_key = $1`, row.Key, string(row.Status))
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE id = $1`, row.Key, string(row.Status))
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -39,9 +39,9 @@ func relations(t *testing.T, dbURL string) []store.TaskRelation {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	rows, err := conn.Query(ctx, `SELECT a.task_key, r.kind, b.task_key FROM task_relations r
+	rows, err := conn.Query(ctx, `SELECT a.id, r.kind, b.id FROM task_relations r
 		JOIN tasks a ON a.id = r.task_id JOIN tasks b ON b.id = r.other_id
-		ORDER BY a.task_key, r.kind, b.task_key`)
+		ORDER BY a.id, r.kind, b.id`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func agentEffortNull(t *testing.T, dbURL string, vikunjaID int64) (agent, effort
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	if err := conn.QueryRow(ctx, `SELECT agent IS NULL, effort IS NULL FROM tasks WHERE task_key = $1`, vikunjaID).
+	if err := conn.QueryRow(ctx, `SELECT agent IS NULL, effort IS NULL FROM tasks WHERE id = $1`, vikunjaID).
 		Scan(&agent, &effort); err != nil {
 		t.Fatal(err)
 	}

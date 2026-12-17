@@ -120,7 +120,7 @@ func TestPushRuleTasks(t *testing.T) {
 	if got, err := s.PushRuleTasks(ctx, "gordon", mark, true, 2); len(got) != 0 || err != nil {
 		t.Fatalf("closed without a creator = %+v, %v; want none", got, err)
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET created_by = 'eric' WHERE task_key = 2309`)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET created_by = 'eric' WHERE id = 2309`)
 	got, err = s.PushRuleTasks(ctx, "gordon", mark, true, 2)
 	if want := []store.RuleTask{{Key: 2309, Description: *withMark("aaa"), Legacy: true}}; err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("closed = %+v, %v; want the Vikunja one %+v", got, err, want)
@@ -145,7 +145,7 @@ func TestMarkedTasks(t *testing.T) {
 		func(string) bool { return true }); own || len(legacy) != 0 || err != nil {
 		t.Fatalf("without a creator: %v, %v, %v; want none", own, legacy, err)
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET created_by = 'eric' WHERE task_key IN (2309, 2310)`)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET created_by = 'eric' WHERE id IN (2309, 2310)`)
 	newGordon(t, s, "major-task:a/x@2")
 	for _, c := range []struct {
 		key, project, mark string

@@ -42,8 +42,7 @@ type Input struct {
 //     run.Identity.TaskBranch; "" for a run on a
 //     pull request, whose Branch is its head for a follow-up or a
 //     conflict run and "" for a review run);
-//   - Task families: task (the task key: the former Vikunja id of a task
-//     imported from Vikunja, or the Gordon id of a task Gordon created),
+//   - Task families: task (the Gordon id),
 //     gordon_only (always true: every task is Gordon's alone, so nothing
 //     may read upstream with task), comment, Title (the task row's title), Body
 //     (the description for implement and discuss, the request comment
@@ -79,7 +78,7 @@ type Input struct {
 //     (https://<gordon>/tasks/<gordon_task>) and is the task_id of
 //     Gordon's MCP tools. Unset otherwise, so a template naming it
 //     fails to build rather than render a link to no task;
-//   - runs of a task (the task key in the identity) when the
+//   - runs of a task (the Gordon id in the identity) when the
 //     Builder mints MCP tokens: mcp_token, the task's token for Gordon's
 //     agent MCP server (internal/mcp), and mcp_token_secret, the name
 //     of the Secret holding it under MCPTokenSecretKey, which the

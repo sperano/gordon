@@ -128,7 +128,7 @@ func TestKeyedTasksReadsTheStore(t *testing.T) {
 	seedTask(t, e, parent, "gordon", "P", store.StatusBacklog)
 	seedTask(t, e, child, "gordon", "C", store.StatusDone)
 	seedRelation(t, e, child, store.RelationParent, parent)
-	storetest.Exec(t, e.dbURL, `UPDATE tasks SET created_by = 'eric' WHERE task_key = $1`, parent)
+	storetest.Exec(t, e.dbURL, `UPDATE tasks SET created_by = 'eric' WHERE id = $1`, parent)
 	if err := e.store.SetTaskLabel(ctx, parent, "auto-merge", "eric", true, true); err != nil {
 		t.Fatal(err)
 	}

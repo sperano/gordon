@@ -212,12 +212,13 @@ func (svc *service) postPath(t *testing.T, path string, source event.Source, bod
 	return resp.StatusCode
 }
 
-// startTask seeds the Hollingsworth task testTaskKey in the store, as a
-// task a Vikunja import left, and queues the start command Gordon's own
-// web app sends for it; it returns the task's Gordon id.
+// startTask seeds the Hollingsworth task testTaskKey in the store and
+// queues the start command Gordon's own web app sends for it; it returns
+// the task's Gordon id.
 func (svc *service) startTask(t *testing.T) int64 {
 	t.Helper()
-	gordon := storetest.KeyedTaskGordonID(t, svc.ownerURL, testTaskKey, "hollingsworth")
+	gordon := int64(testTaskKey)
+	storetest.Task(t, svc.ownerURL, gordon, "hollingsworth")
 	storetest.Exec(t, svc.ownerURL, `UPDATE tasks SET title = 'Ship it', description = '<p>now</p>' WHERE id = $1`, gordon)
 	s, err := store.Open(context.Background(), svc.ownerURL)
 	if err != nil {

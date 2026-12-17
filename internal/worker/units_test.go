@@ -209,7 +209,7 @@ func TestStateReaderReadsWhatTheRouterUses(t *testing.T) {
 			if led == nil {
 				led = replay.Ledger{}
 			}
-			st, err := StateReader{Config: cfg, Tasks: tasks, PRs: prs, History: prs, Linked: &fakeLinked{}, Refs: &fakeRefs{}}.Read(context.Background(), tc.ev, led)
+			st, err := StateReader{Config: cfg, Tasks: tasks, PRs: prs, History: prs, Linked: &fakeLinked{}}.Read(context.Background(), tc.ev, led)
 			if err != nil {
 				t.Fatal(err)
 			}

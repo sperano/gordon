@@ -23,7 +23,7 @@
           "login": "sperano"
         },
         "head": {
-          "ref": "kelos/task-401",
+          "ref": "kelos/task-4401",
           "sha": "0123456789abcdef0123456789abcdef01234567",
           "repo": {
             "full_name": "sperano/lucarne"
@@ -44,7 +44,7 @@
       "draft": false,
       "merged": false,
       "author": "sperano",
-      "head_ref": "kelos/task-401",
+      "head_ref": "kelos/task-4401",
       "head_sha": "0123456789abcdef0123456789abcdef01234567",
       "head_repo": "sperano/lucarne",
       "base_ref": "main",
@@ -53,7 +53,7 @@
     },
     "task": {
       "id": 4401,
-      "gordon_id": 401,
+      "gordon_id": 4401,
       "project_id": 139,
       "done": false,
       "labels": [

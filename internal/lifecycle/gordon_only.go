@@ -54,7 +54,7 @@ func (e *Executor) task(ctx context.Context, id int64) (Task, error) {
 	return e.gordonTask(g), nil
 }
 
-// gordonTask is the task g as the lifecycle reads it: its task key as
+// gordonTask is the task g as the lifecycle reads it: its Gordon id as
 // its id, its labels by title, its agent as its one assignee, no bucket,
 // its creator (Gordon's service user when Gordon created it on its own,
 // a task imported from Vikunja, the creator it had there).

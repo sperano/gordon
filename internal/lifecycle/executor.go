@@ -117,7 +117,7 @@ type Starts interface {
 }
 
 // ErrNotTask is an action this executor does not write: its target
-// names no task (task/<task key>, task/project/<id> or task/comment/<id>).
+// names no task (task/<Gordon id>, task/project/<id> or task/comment/<id>).
 var ErrNotTask = errors.New("not a task action")
 
 // The kinds of target the task provider's targets name.

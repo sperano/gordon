@@ -27,7 +27,7 @@ func messageSent(t event.Task) sample {
 // a plan.
 func messageSentAs(name event.CommandName, t event.Task) sample {
 	body, _ := json.Marshal(event.Command{Key: "web-k1", Task: t.ID, Name: name, Text: messageText})
-	return sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID}, route.State{Task: &t}, 0}
+	return sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID}, route.State{Task: &t}}
 }
 
 // TestMessageFollowUpIsBuilt renders the follow-up of a Gordon-owned
@@ -93,7 +93,7 @@ func TestAskMessageFollowUpQuotesTheRelay(t *testing.T) {
 				Text: messageText})
 			s := sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID,
 				Headers: map[string]string{event.AgentCommandHeader: "mcp", event.AskCommandHeader: "claude-opus"}},
-				route.State{Task: &task}, 0}
+				route.State{Task: &task}}
 			family := run.TaskFollowUp
 			if name == event.CommandPlan {
 				family = run.TaskFollowUpDiscuss

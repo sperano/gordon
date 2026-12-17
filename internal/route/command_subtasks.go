@@ -50,7 +50,7 @@ const (
 // arguments is unique only per task), and a valid command key.
 func BatchKey(parent int64, key string) string { return fmt.Sprintf("t%d.%s", parent, key) }
 
-// SubtaskKey is the create-task key of the subtask at position of the
+// SubtaskKey is the create-Gordon id of the subtask at position of the
 // batch: the mark its task carries, and its proposal's key.
 func SubtaskKey(batch string, position int) string { return fmt.Sprintf("%s.%d", batch, position) }
 
@@ -176,7 +176,7 @@ func (r Router) agentName(t event.Task) string {
 }
 
 // cmdWaitSubtasks records the agent's wake request over the subtasks
-// it names (task keys of its agent subtasks), or over every agent
+// it names (Gordon ids of its agent subtasks), or over every agent
 // subtask of t no fired wake reported: one pending wake per task, a new
 // request joining it.
 func cmdWaitSubtasks(fd *FamilyDecision, c event.Command, t event.Task, st State) *SubtaskWrites {
