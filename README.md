@@ -490,6 +490,8 @@ labels, ntfy and auto-merge.
   Each change of the reason an ask is held back (its Session not ready,
   resuming, busy, missing, failed) records a notice on the task, and a
   held ask's delivery records one that ends the hold.
+  An ask on an ask-mode task makes it running (from the backlog or
+  waiting on you) and its reply, recorded with the change, waiting on you.
   A chat to a global Session Gordon owns waits while it is replaced, is
   answered under the running template's variant, and runs the template's
   refresh command in the pod before its turn (a failure goes ahead, with

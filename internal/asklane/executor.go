@@ -54,7 +54,10 @@ type Dialer func(ctx context.Context, pod string) (Stream, error)
 // records replies.
 type Store interface {
 	WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error
-	RecordAskReply(ctx context.Context, e store.TranscriptEntry) error
+	// RecordAskReply records a reply and, with it, the status change
+	// then (nil for none); ChangeTaskStatus writes a status change.
+	RecordAskReply(ctx context.Context, e store.TranscriptEntry, then *route.StatusChange) error
+	ChangeTaskStatus(ctx context.Context, c route.StatusChange) error
 	// RecordKeyedEntry records a hold notice unless its key is recorded
 	// already; LastKeyedEntry reads a task's latest entry whose key
 	// starts with a prefix (the zero entry without one).
@@ -143,8 +146,9 @@ type ask struct {
 	// value is the action's value.
 	id, key, value string
 	// gordonID is the task's Gordon id, read before the message is
-	// posted.
+	// posted; askTask reports the task in ask mode (askStatus).
 	gordonID int64
+	askTask  bool
 	// refresh is the command run in the Session pod before the message
 	// is posted (a chat to a Session Gordon created from a template).
 	refresh []string
@@ -204,6 +208,9 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	if q, err = e.task(ctx, q); err != nil {
 		return err
 	}
+	if err := e.markRunning(ctx, q); err != nil {
+		return err
+	}
 	if err := e.replacing(ctx, q); err != nil {
 		return e.noteHold(ctx, q, err)
 	}
@@ -218,8 +225,8 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 // chat sent on no task.
 func (e *Executor) task(ctx context.Context, q ask) (ask, error) {
 	if !q.untasked {
-		var err error
-		q.gordonID, err = e.gordonID(ctx, q.spec.Task)
+		id, row, err := e.gordonID(ctx, q.spec.Task)
+		q.gordonID, q.askTask = id, !q.global && row.Mode == store.ModeAsk
 		return q, err
 	}
 	id, key, err := e.Store.GlobalChatTask(ctx)
@@ -232,17 +239,17 @@ func (e *Executor) task(ctx context.Context, q ask) (ask, error) {
 
 // gordonID is Vikunja task task's Gordon id, which the message names so
 // the Session reads the task through Gordon's MCP tools without a
-// lookup. A task without a row yet fails the attempt, retried: the task
-// sync adds it.
-func (e *Executor) gordonID(ctx context.Context, task int64) (int64, error) {
-	id, _, err := e.Store.TaskByKey(ctx, task)
+// lookup, and its row. A task without a row yet fails the attempt,
+// retried: the task sync adds it.
+func (e *Executor) gordonID(ctx context.Context, task int64) (int64, store.TaskRow, error) {
+	id, row, err := e.Store.TaskByKey(ctx, task)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, fmt.Errorf("task %d has no Gordon row yet", task)
+		return 0, row, fmt.Errorf("task %d has no Gordon row yet", task)
 	}
 	if err != nil {
-		return 0, fmt.Errorf("reading task %d's Gordon id: %w", task, err)
+		return 0, row, fmt.Errorf("reading task %d's Gordon id: %w", task, err)
 	}
-	return id, nil
+	return id, row, nil
 }
 
 // Recover reports an ask whose reply is recorded; any other ask is
@@ -447,7 +454,7 @@ func (e *Executor) record(ctx context.Context, q ask, t *turn) error {
 	}
 	return e.Store.RecordAskReply(ctx, store.TranscriptEntry{TaskID: q.spec.Task, Key: q.key,
 		Source: store.SourceGordon, Kind: store.KindAgentReply, Author: q.spec.Variant, Detail: detail,
-		Ref: q.session, Body: body})
+		Ref: q.session, Body: body}, answered(q))
 }
 
 // ReplyDetail is an ask reply entry's detail; a turn that did not
