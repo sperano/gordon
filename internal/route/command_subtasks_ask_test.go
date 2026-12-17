@@ -57,8 +57,9 @@ func TestDecideSubtasksFromAnAsk(t *testing.T) {
 
 // TestDecideSubtasksArchivedParent: the owner's go and no-go on an
 // archived parent's proposals, from any origin, and an ask's for the
-// owner are decided, changing no status; an agent's that is no ask's is
-// still refused as the owner's only, as on a live parent.
+// owner are decided, changing no status; an agent's that is no ask's, and
+// one under Gordon's synthetic key, are still refused as the owner's
+// only, as on a live parent.
 func TestDecideSubtasksArchivedParent(t *testing.T) {
 	for _, name := range event.OwnerSubtaskCommands {
 		t.Run(string(name), func(t *testing.T) {
@@ -80,6 +81,12 @@ func TestDecideSubtasksArchivedParent(t *testing.T) {
 			expectFamily(t, fd, run.TaskCommand, route.Reject, route.ReasonOwnerOnly)
 			if d.Subtasks != nil {
 				t.Errorf("agent's: writes %+v, want none", d.Subtasks)
+			}
+			synthetic := event.Command{Key: event.SyntheticKeyPrefix + "x", Name: name, Proposals: []int64{1}}
+			d, fd = decideCmd(t, router(), synthetic, subtasksState(have), archived(route.StatusDone))
+			expectFamily(t, fd, run.TaskCommand, route.Reject, route.ReasonOwnerOnly)
+			if d.Subtasks != nil {
+				t.Errorf("Gordon's key: writes %+v, want none", d.Subtasks)
 			}
 		})
 	}

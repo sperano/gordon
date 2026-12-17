@@ -123,7 +123,7 @@ func TestLifecycleToolsRefuseAnArchivedTask(t *testing.T) {
 			}
 			for _, tc := range []struct{ args, id string }{{`{}`, "7"}, {`{"task_id":8}`, "8"}} {
 				want := "task " + tc.id + " is archived (read-only): Gordon refuses every command on it but a cancel " +
-					"of a run still live (task-archived)"
+					"of a run still live and a go or no-go on its agent's subtasks (task-archived)"
 				if got := f.callError(c.tool, tc.args); got != want {
 					t.Errorf("task %s: %q, want %q", tc.id, got, want)
 				}

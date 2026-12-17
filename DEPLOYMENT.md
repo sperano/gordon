@@ -2450,7 +2450,8 @@ server do not change.
   row: an agent's command, a chain step, another key, header or kind.
 - **Imported tasks**: `Task.archived` and `TaskSummary.archived` (read
   only: the worker refuses every command on it but a cancel of a live
-  run, see "Imported Vikunja tasks"),
+  run and the owner's go or no-go on its agent's subtasks, see
+  "Imported Vikunja tasks"),
   `Task.description` and `Task.descriptionFormat` (see "Task
   descriptions"), `Task.attachments` (`uploadId` the upload an uploaded one was
   copied from, else null; `url` `/api/attachments/<id>` when the
