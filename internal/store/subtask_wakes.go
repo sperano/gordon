@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -16,7 +15,7 @@ import (
 const SyntheticWake = "wake"
 
 // WakeKey is the idempotency key of wake's command: one per wake.
-func WakeKey(wake int64) string { return fmt.Sprintf("%swake-%d", event.SyntheticKeyPrefix, wake) }
+func WakeKey(wake int64) string { return event.WakeCommand(0, wake).Key }
 
 // A wake fires once, whatever path tries it, by this argument: every
 // write that can settle a member (a task row's status, a run recorded
@@ -170,8 +169,7 @@ func fireWake(ctx context.Context, tx pgx.Tx, wake int64) (bool, error) {
 		updated_at = now() WHERE id = $1`, wake, raw); err != nil {
 		return false, err
 	}
-	d, err := syntheticCommand(event.Command{Key: WakeKey(wake), Task: parent, Name: event.CommandWake, Wake: wake},
-		SyntheticWake)
+	d, err := syntheticCommand(event.WakeCommand(parent, wake), SyntheticWake)
 	if err != nil {
 		return false, err
 	}

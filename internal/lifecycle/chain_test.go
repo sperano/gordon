@@ -55,7 +55,7 @@ func TestChainNotices(t *testing.T) {
 	}
 }
 
-// TestClosedChainDoneNotice pins that a nested chain's chain-done notice
+// TestClosedChainDoneNotice pins that a chain's chain-done notice
 // (detail closed) says the card is closed, not that it goes to Review,
 // and keeps the chain-done marker.
 func TestClosedChainDoneNotice(t *testing.T) {

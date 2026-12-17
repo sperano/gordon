@@ -286,6 +286,12 @@ type Command struct {
 // refuses keys with it, so an API client's command never takes one.
 const SyntheticKeyPrefix = "gordon-"
 
+// WakeCommand is the wake command Gordon queues on parent when its wake
+// fires: one per wake (its key).
+func WakeCommand(parent, wake int64) Command {
+	return Command{Key: fmt.Sprintf("%swake-%d", SyntheticKeyPrefix, wake), Task: parent, Name: CommandWake, Wake: wake}
+}
+
 // DeliveryKey names the command: the same key on the same task (or, for
 // a create-task, in the same project; for a cancel-build,
 // anywhere) is one command, however often it is sent.

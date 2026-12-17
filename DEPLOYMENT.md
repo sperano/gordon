@@ -3510,8 +3510,9 @@ created) and `subtask_wakes` (at most one pending wake per task).
   `vikunja-subtasks` family posts the closed chain-done notice and marks
   it done after it. It stays open, as a chain does, with a live run,
   its pull request open, or the `no-agent` or discuss label, and also
-  while a wake is pending or fired (its agent continues the work) or its
-  start is `queued`. A task whose subtasks are all the owner's is not
+  while a wake is pending, or fired with its `wake` command not decided
+  yet (a wake run it starts then holds it while live), or its start is
+  `queued`. A task whose subtasks are all the owner's is not
   closed.
 - **Sweep.** The reconciler's `complete-parents` pass
   (`CompleteParentsSweep`) queues, once per worker start, a synthetic

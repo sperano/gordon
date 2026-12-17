@@ -26,8 +26,7 @@ type Reads struct {
 	// handled yet.
 	OwnerRequest bool
 	// Chain reads, once the task is read and ChainTask holds for it, its
-	// subtasks and its comments, and its parents once every subtask is
-	// done.
+	// subtasks and its comments.
 	Chain bool
 	// Parents reads a created task's parents to avoid pre-assigning a
 	// chain subtask before the chain hands it off.

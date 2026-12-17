@@ -73,16 +73,53 @@ func TestSplitParentClosesOnceItsSubtasksSettle(t *testing.T) {
 	}
 }
 
+// firedWake is a split parent whose wake 7 fired: it reported its
+// subtasks.
+func firedWake() route.State {
+	st := splitParent(settledItems())
+	for i := range st.AgentSubtasks.Items {
+		st.AgentSubtasks.Items[i].Reported = true
+	}
+	st.AgentSubtasks.Fired = []int64{firedWakeID}
+	return st
+}
+
+const firedWakeID = 7
+
+// wakeDecided is a ledger where wake 7's command on task 40 was decided.
+func wakeDecided(runs ...route.RunRecord) replay.Ledger {
+	return replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusWaitingOnYou}},
+		Deliveries: []string{"command/task/40/gordon-wake-7"}, Runs: runs}
+}
+
+// TestSplitParentClosesOnceItsWakeRunEnded pins the regression where a
+// fired wake held its parent forever: once the wake's command was
+// decided and its run ended (or none was started), the parent closes.
+func TestSplitParentClosesOnceItsWakeRunEnded(t *testing.T) {
+	ended := route.RunRecord{Name: "grdn-40-x-wake-w7", Exists: true, Family: run.TaskWake, TaskID: 40}
+	for name, led := range map[string]replay.Ledger{"run ended": wakeDecided(ended), "no run": wakeDecided()} {
+		t.Run(name, func(t *testing.T) {
+			d := decideSplit(t, firedWake(), led)
+			fd, _ := familyOf(d, run.VikunjaSubtasks)
+			expectFamily(t, fd, run.VikunjaSubtasks, route.Act, route.ReasonChainComplete)
+			if keys := replay.WriteKeys(d); !slices.Equal(keys, closeWrites) {
+				t.Errorf("wrote %v, want %v", keys, closeWrites)
+			}
+		})
+	}
+}
+
 // TestSplitParentHeldOpen pins the split parents left open once their
-// subtasks are finished: a pending wake or one fired already (its agent
-// continues the work), a start waiting (queued), a live run of its own,
-// its pull request open, the no-agent or plan (discuss) label.
+// subtasks are finished: a pending wake, one fired whose command is not
+// decided yet or whose run is live (its agent continues the work), a
+// start waiting (queued), a live run of its own, its pull request open,
+// the no-agent or plan (discuss) label.
 func TestSplitParentHeldOpen(t *testing.T) {
 	waiting := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusWaitingOnYou}}}
 	pending := splitParent(settledItems())
 	pending.AgentSubtasks.Wake = &route.PendingWake{ID: 1, Members: []int64{1, 2}}
-	reported := splitParent(settledItems())
-	reported.AgentSubtasks.Items[0].Reported = true
+	wakeLive := wakeDecided(route.RunRecord{Name: "grdn-40-x-wake-w7", Active: true, Exists: true,
+		Family: run.TaskWake, TaskID: 40})
 	liveRun := replay.Ledger{Tasks: waiting.Tasks,
 		Runs: []route.RunRecord{{Name: "grdn-40-x", Active: true, Exists: true, Family: run.TaskWake, TaskID: 40}}}
 	labelled := func(l string) route.State {
@@ -96,7 +133,8 @@ func TestSplitParentHeldOpen(t *testing.T) {
 		led  replay.Ledger
 	}{
 		{"wake pending", pending, waiting},
-		{"wake fired", reported, waiting},
+		{"wake fired, command not decided", firedWake(), waiting},
+		{"wake fired, its run live", firedWake(), wakeLive},
 		{"start queued", splitParent(settledItems()),
 			replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusQueued}}}},
 		{"run live", splitParent(settledItems()), liveRun},

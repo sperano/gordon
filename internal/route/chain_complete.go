@@ -10,10 +10,11 @@ import (
 )
 
 // ReasonCompleteHeld is a parent whose subtasks are all finished that
-// Gordon leaves open for the owner (closeHold): a run of its own is
-// live or its start waits, its pull request is open, it carries the
-// no-agent or plan (discuss) label, or its agent asked to be woken
-// once its subtasks settle.
+// Gordon leaves open: a run of its own is live, its pull request is
+// open, or it carries the no-agent or plan (discuss) label (closeHold);
+// or, for a task its agent split (agentDone), its start waits (queued)
+// or a wake of its agent is pending or fired and not decided yet
+// (awaitsWake).
 const ReasonCompleteHeld = "complete-held"
 
 // chainComplete reports a chain whose subtasks are all finished (plan:
@@ -82,23 +83,26 @@ func agentComplete(parent event.Task, have *AgentSubtasks, led Ledger) bool {
 }
 
 // awaitsWake reports a task whose agent asked to be woken once its
-// subtasks settle: a wake pending, or one fired already (it reported a
-// subtask). Its run continues the work, so Gordon leaves it open; a
-// fired wake's run may not be recorded yet when the task is decided.
-func awaitsWake(have *AgentSubtasks) bool {
-	return have.Wake != nil || slices.ContainsFunc(have.Items, func(a AgentSubtask) bool { return a.Reported })
+// subtasks settle: a wake pending, or one fired whose wake command is
+// not decided yet (its run not recorded). Once that command is decided,
+// the wake's run, while live, holds the task (closeHold); a run that
+// ended, or a wake refused, no longer does.
+func awaitsWake(parent int64, have *AgentSubtasks, led Ledger) bool {
+	return have.Wake != nil || slices.ContainsFunc(have.Fired, func(w int64) bool {
+		return !led.SeenDelivery(event.WakeCommand(parent, w).DeliveryKey())
+	})
 }
 
 // agentDone finishes a task that is no chain parent once its subtasks
 // are all finished (agentComplete), as a chain does (complete): its
 // agent's subtasks start as a chain's (agentSubtasks), so they end as
 // one. A task closed or archived, one whose start waits (queued), or
-// one waiting for a wake is left as it is.
+// one waiting for a wake (awaitsWake) is left as it is.
 func (r Router) agentDone(fd *FamilyDecision, parent event.Task, have *AgentSubtasks, led Ledger) bool {
 	if parent.Done || led.TaskArchived(parent.ID) || !agentComplete(parent, have, led) {
 		return false
 	}
-	if awaitsWake(have) || led.TaskStatus(parent.ID) == StatusQueued {
+	if awaitsWake(parent.ID, have, led) || led.TaskStatus(parent.ID) == StatusQueued {
 		fd.Outcome, fd.Reason = Ignore, ReasonCompleteHeld
 		return true
 	}

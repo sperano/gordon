@@ -72,7 +72,8 @@ type PendingWake struct {
 
 // AgentSubtasks is what the store holds of a task's agent-created
 // subtasks: its proposals, in creation order, whether the task is itself
-// one (an agent subtask creates none: depth one), and its pending wake.
+// one (an agent subtask creates none: depth one), its pending wake and
+// its fired wakes.
 type AgentSubtasks struct {
 	Items []AgentSubtask `json:"items,omitempty"`
 	// Nested is whether the task is itself an agent's subtask, Own the
@@ -80,6 +81,8 @@ type AgentSubtasks struct {
 	Nested bool         `json:"nested,omitempty"`
 	Own    string       `json:"own,omitempty"`
 	Wake   *PendingWake `json:"wake,omitempty"`
+	// Fired are the ids of the task's fired wakes, in id order.
+	Fired []int64 `json:"fired,omitempty"`
 }
 
 // Unapproved reports a task that is an agent's subtask the owner has not

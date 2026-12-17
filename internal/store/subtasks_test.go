@@ -217,6 +217,19 @@ func TestWakeFiresAtRecordTime(t *testing.T) {
 	if err != nil || len(w.Results) != 1 || w.Results[0].Outcome != route.OutcomeDone || w.Results[0].Subtask != 100 {
 		t.Fatalf("fired %+v, %v", w, err)
 	}
+	// The parent's read names the fired wake, whose command the router
+	// looks up by its delivery key (route's awaitsWake).
+	fired := wakeCommands(t, dbURL)
+	if have, err := s.AgentSubtasksOf(ctx, subtaskParent); err != nil || have.Wake != nil ||
+		!slices.Equal(have.Fired, fired) {
+		t.Fatalf("AgentSubtasksOf = %+v, %v; want fired %v, none pending", have, err, fired)
+	}
+	var queued bool
+	storetest.QueryRow(t, dbURL, `SELECT EXISTS (SELECT 1 FROM inbox WHERE delivery_key = $1)`,
+		[]any{event.WakeCommand(subtaskParent, fired[0]).DeliveryKey()}, &queued)
+	if !queued {
+		t.Fatalf("no inbox row keyed %q", event.WakeCommand(subtaskParent, fired[0]).DeliveryKey())
+	}
 	// Nothing left to wait for: a new request is refused at commit.
 	got := complete(t, s, "w2", commandDecision("w2", &route.SubtaskWrites{Parent: subtaskParent, WakeKey: "t40.w2"}))
 	if fd := got.Families[0]; fd.Outcome != route.Ignore || fd.Reason != route.ReasonNothingToWaitFor {
