@@ -9,22 +9,23 @@ import (
 	"github.com/sperano/gordon/internal/run"
 )
 
-// queuedFollowUp is task 5's follow-up of comment, waiting for its Task.
-func queuedFollowUp(name string, family run.Family, comment int64) route.RunRecord {
-	return route.RunRecord{Name: name, Active: true, Family: family, TaskID: 5, Comment: comment}
+// queuedFollowUp is task 5's follow-up of Gordon message message,
+// waiting for its Task.
+func queuedFollowUp(name string, family run.Family, message int64) route.RunRecord {
+	return route.RunRecord{Name: name, Active: true, Family: family, TaskID: 5, Message: message}
 }
 
 func TestCommandRetract(t *testing.T) {
-	first := queuedFollowUp("grdn-5-sillage-followup-cmt9001", run.TaskFollowUp, 9001)
-	second := queuedFollowUp("grdn-5-sillage-followup-cmt9002", run.TaskFollowUp, 9002)
-	third := queuedFollowUp("grdn-5-sillage-followup-cmt9003", run.TaskFollowUp, 9003)
-	started := route.RunRecord{Name: "grdn-5-sillage-followup-cmt9004", Active: true, Exists: true,
-		Family: run.TaskFollowUp, TaskID: 5, Comment: 9004}
-	answered := route.RunRecord{Name: "grdn-5-sillage-followup-cmt9005", Family: run.TaskFollowUp, TaskID: 5, Comment: 9005}
+	first := queuedFollowUp("grdn-5-sillage-followup-msg9001", run.TaskFollowUp, 9001)
+	second := queuedFollowUp("grdn-5-sillage-followup-msg9002", run.TaskFollowUp, 9002)
+	third := queuedFollowUp("grdn-5-sillage-followup-msg9003", run.TaskFollowUp, 9003)
+	started := route.RunRecord{Name: "grdn-5-sillage-followup-msg9004", Active: true, Exists: true,
+		Family: run.TaskFollowUp, TaskID: 5, Message: 9004}
+	answered := route.RunRecord{Name: "grdn-5-sillage-followup-msg9005", Family: run.TaskFollowUp, TaskID: 5, Message: 9005}
 	queuedImpl := route.RunRecord{Name: "grdn-5-sillage-impl-opus", Active: true, Family: run.TaskImplement, TaskID: 5}
 	cases := []struct {
 		name    string
-		comment int64
+		message int64
 		runs    []route.RunRecord
 		outcome route.Outcome
 		reason  string
@@ -45,7 +46,7 @@ func TestCommandRetract(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			led := rowStatus(route.StatusRunning, c.runs...)
-			d, fd := decideCmd(t, router(), event.Command{Name: event.CommandRetract, Comment: c.comment},
+			d, fd := decideCmd(t, router(), event.Command{Name: event.CommandRetract, Message: c.message},
 				route.State{Task: openTask(nil, "claude-opus")}, led)
 			expectFamily(t, fd, run.TaskCommand, c.outcome, c.reason)
 			var want []string

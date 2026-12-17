@@ -57,7 +57,6 @@ func TestSetFixSuggestionsValidate(t *testing.T) {
 		{"with a relation", with(func(c *event.Command) {
 			c.Relation = &event.CommandRelation{Kind: event.RelationRelated, Other: 7}
 		}), "takes only fix_suggestions"},
-		{"with a comment", with(func(c *event.Command) { c.Comment = 9 }), "only retract takes a comment"},
 		{"value on another command", with(func(c *event.Command) { c.Name = event.CommandCancel }),
 			"only set-fix-suggestions takes fix_suggestions"},
 		{"value on set-flag", with(func(c *event.Command) {

@@ -158,24 +158,6 @@ func recordedPRs(target action.Target, c event.TaskComment) []string {
 	return out
 }
 
-// UnansweredReason is one unanswered_notice.reasons item for a router
-// reason code; assigned are the agent users on the task.
-func UnansweredReason(reason, noAgentLabel string, agents, assigned []string) string {
-	switch reason {
-	case "project-not-configured":
-		return "ITS PROJECT HAS NO KELOS SPAWNER: ADD IT TO " + code("vikunjaSpawners.projects")
-	case "task-done":
-		return "IT IS DONE: OPEN A NEW TASK FOR MORE WORK"
-	case "no-agent-label":
-		return fmt.Sprintf("IT CARRIES %s, WHICH KEEPS EVERY AGENT OFF IT", code(noAgentLabel))
-	case "no-agent-assignee":
-		return "IT IS ASSIGNED TO NO AGENT USER: ASSIGN ONE OF " + codes(agents)
-	case "multiple-agent-assignees":
-		return fmt.Sprintf("IT IS ASSIGNED TO SEVERAL AGENT USERS (%s): UNASSIGN ALL BUT ONE", codes(assigned))
-	}
-	return code(reason)
-}
-
 // CycleDetail is a chain-cycle notice's detail: its members' ids, sorted,
 // joined by "-", so one cycle is noticed once whichever decision sees it.
 func CycleDetail(members []int64) string {

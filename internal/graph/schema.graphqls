@@ -133,13 +133,12 @@ type Mutation {
   "Queues the owner's go for the task's next post-merge step."
   runSteps(id: ID!, key: String!): CommandReceipt!
   """
-  Queues the take-back of the task's queued messages: only the one
-  answering comment comment (an imported task's comment), or the Gordon
-  message message (a
-  sendMessage DO's, named by its entry's ref), when one is given; both
-  are refused.
+  Queues the take-back of the task's queued messages: only the Gordon
+  message message (a sendMessage DO's, named by its entry's ref), when
+  one is given. comment, which named a Vikunja comment's follow-up, is
+  refused.
   """
-  retract(id: ID!, key: String!, comment: ID, message: ID): CommandReceipt!
+  retract(id: ID!, key: String!, comment: ID @deprecated(reason: "No follow-up answers a comment any more: name a message, or none."), message: ID): CommandReceipt!
   """
   Queues the owner's message text (Markdown, at most 16 KiB) to the task's
   responder of mode. It joins the transcript once the worker decided it,

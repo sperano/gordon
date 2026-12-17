@@ -52,7 +52,7 @@ func (c Command) validSetMode() error {
 	case !slices.Contains(SetModes, c.Mode):
 		return fmt.Errorf("%w: set-mode takes a mode, one of %v", ErrMalformed, SetModes)
 	case c.Agent != "" || c.Relation != nil || c.Text != "" || c.Subtask != nil || c.Flag != nil ||
-		c.FixSuggestions != nil || c.Comment != 0 || c.Message != 0 || c.Chain != 0 || c.subtaskArgsSet() ||
+		c.FixSuggestions != nil || c.Message != 0 || c.Chain != 0 || c.subtaskArgsSet() ||
 		c.Project != "" || c.NewTask != nil:
 		return fmt.Errorf("%w: set-mode takes only its mode and ops_target", ErrMalformed)
 	}

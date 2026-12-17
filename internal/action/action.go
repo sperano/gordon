@@ -19,7 +19,6 @@ const (
 	React        Kind = "react"
 	AddLabel     Kind = "add-label"
 	RemoveLabel  Kind = "remove-label"
-	MoveBucket   Kind = "move-bucket"
 	MarkDone     Kind = "mark-done"
 	PostNotice   Kind = "post-notice"
 	ConvertDraft Kind = "convert-to-draft"
@@ -104,10 +103,6 @@ const (
 	// SetRelation adds the relation Value ("<relation kind>:<other
 	// task>") to the target task, or removes it when Detail is "remove".
 	SetRelation Kind = "set-relation"
-	// ProjectStatus was the projection of the status Value onto the
-	// target task's `gordon:<status>` label; one
-	// still queued is applied with no write.
-	ProjectStatus Kind = "project-status"
 	// CreateSubtask creates a subtask of the target task in its project
 	// and relates them, once per Value (the agent command's key, which
 	// the subtask's description carries as its mark); Detail is the
@@ -264,11 +259,11 @@ type Action struct {
 	// or the username an assign gives the task; "" when the kind needs
 	// none.
 	Value string `json:"value,omitempty"`
-	// Detail qualifies a notice (the unanswered reason code, the pull
-	// request a pr-open or merged notice names, the run or subtask it is
-	// about), names the runs a cancel-run stops (comma-separated) or the
-	// task a sync-label copies from, or carries a GitHub reaction's
-	// subject node id; it is not part of a reaction's key.
+	// Detail qualifies a notice (the pull request a pr-open or merged
+	// notice names, the run or subtask it is about), names the runs a
+	// cancel-run stops (comma-separated) or the task a sync-label copies
+	// from, or carries a GitHub reaction's subject node id; it is not part
+	// of a reaction's key.
 	Detail string `json:"detail,omitempty"`
 	// After is the key of an action of the same decision that must be
 	// done first ("" for none): a start notice waits for its run's submission,

@@ -58,12 +58,12 @@ func TestParseCommandRunSteps(t *testing.T) {
 }
 
 func TestParseCommandRetract(t *testing.T) {
-	ev, err := event.ParseCommand([]byte(`{"key":"k","task":5,"command":"retract","comment":9001}`))
+	ev, err := event.ParseCommand([]byte(`{"key":"k","task":5,"command":"retract"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ev.Action != "retract" || ev.Command == nil || ev.Command.Name != event.CommandRetract || ev.Command.Comment != 9001 {
-		t.Errorf("event %+v, want a retract of comment 9001", ev)
+	if ev.Action != "retract" || ev.Command == nil || ev.Command.Name != event.CommandRetract || ev.Command.Message != 0 {
+		t.Errorf("event %+v, want a retract of every queued message", ev)
 	}
 	if !slices.Contains(event.WordCommands, event.CommandRetract) {
 		t.Errorf("retract missing from WordCommands %v", event.WordCommands)
@@ -165,8 +165,24 @@ func TestParseCommandRetractMessage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ev.Command.Name != event.CommandRetract || ev.Command.Message != 12 || ev.Command.Comment != 0 {
+	if ev.Command.Name != event.CommandRetract || ev.Command.Message != 12 {
 		t.Errorf("command %+v, want a retract of message 12", ev.Command)
+	}
+}
+
+// TestParseCommandRefusesARemovedComment: a retract stored with the
+// comment id it took before its removal is refused, never read as a
+// retract of every queued message.
+func TestParseCommandRefusesARemovedComment(t *testing.T) {
+	const want = "malformed delivery: retract takes a message, no longer a comment"
+	for _, body := range []string{
+		`{"key":"k","task":5,"command":"retract","comment":9001}`,
+		`{"key":"k","task":5,"command":"retract","comment":0}`,
+	} {
+		_, err := event.ParseCommand([]byte(body))
+		if !errors.Is(err, event.ErrMalformed) || err.Error() != want {
+			t.Errorf("ParseCommand(%s) = %v, want %q", body, err, want)
+		}
 	}
 }
 
@@ -221,11 +237,6 @@ func TestCommandValidate(t *testing.T) {
 		{"negative chain", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Chain: -9}, "only start takes a chain, another positive task id"},
 		{"chain of itself", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Chain: 5}, "only start takes a chain"},
 		{"retract", event.Command{Key: "k", Task: 5, Name: event.CommandRetract}, ""},
-		{"retract of a comment", event.Command{Key: "k", Task: 5, Name: event.CommandRetract, Comment: 9001}, ""},
-		{"negative comment", event.Command{Key: "k", Task: 5, Name: event.CommandRetract, Comment: -1}, "malformed delivery: comment must be a positive comment id"},
-		{"comment off retract", event.Command{Key: "k", Task: 5, Name: event.CommandCancel, Comment: 9001}, "only retract takes a comment"},
-		{"comment on set-relation", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation, Relation: rel(event.RelationRelated, 6), Comment: 9001}, "only retract takes a comment"},
-		{"comment on an agent command", event.Command{Key: "k", Task: 5, Name: event.CommandComment, Text: "x", Comment: 9001}, "only retract takes a comment"},
 		{"retract with an agent", event.Command{Key: "k", Task: 5, Name: event.CommandRetract, Agent: "x"}, "only start and set-agent take an agent"},
 		{"ask", event.Command{Key: "k", Task: 5, Name: event.CommandAsk, Text: "why?"}, ""},
 		{"longest ask", event.Command{Key: "k", Task: 5, Name: event.CommandAsk, Text: strings.Repeat("a", event.MaxAskText)}, ""},
@@ -246,7 +257,6 @@ func TestCommandValidate(t *testing.T) {
 		{"blank do", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: "\t"}, "text is required"},
 		{"do with a NUL", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: "a\x00b"}, "text must be UTF-8 text without NUL"},
 		{"do with an agent", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: "x", Agent: "claude-opus"}, "do takes only its text"},
-		{"do with a comment", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: "x", Comment: 9001}, "only retract takes a comment"},
 		{"do with a message", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: "x", Message: 12}, "only retract takes a message"},
 		{"do with a chain", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: "x", Chain: 9}, "only start takes a chain"},
 		{"note", event.Command{Key: "k", Task: 5, Name: event.CommandNote, Text: "for the record"}, ""},
@@ -256,7 +266,6 @@ func TestCommandValidate(t *testing.T) {
 		{"retract of a message", event.Command{Key: "k", Task: 5, Name: event.CommandRetract, Message: 12}, ""},
 		{"negative message", event.Command{Key: "k", Task: 5, Name: event.CommandRetract, Message: -1}, "message must be a positive Gordon message id"},
 		{"message off retract", event.Command{Key: "k", Task: 5, Name: event.CommandCancel, Message: 12}, "only retract takes a message"},
-		{"retract of a comment and a message", event.Command{Key: "k", Task: 5, Name: event.CommandRetract, Comment: 9001, Message: 12}, "a comment or a message, not both"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

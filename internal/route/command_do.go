@@ -27,7 +27,7 @@ const ReasonNoMessageID = "message-without-id"
 // transcript as part of the spec; on a closed task (done or won't do),
 // refused as a start is (task-done): the owner asks, or files a new
 // task. No comment exists to react to, and a refusal is the decision's
-// reason rather than an unanswered notice.
+// reason.
 func (r Router) cmdDo(ev event.Event, proj profile.Project, t event.Task, st State, led Ledger) Decision {
 	if ev.InboxID <= 0 {
 		fd := r.family(run.TaskFollowUp, proj.Name)

@@ -19,7 +19,6 @@ var messageCases = []struct {
 	{ToolAddNote, `{"text":"tried *X*: no luck"}`, event.Command{Name: event.CommandNote, Text: "tried *X*: no luck"}},
 	{ToolRetract, `{}`, event.Command{Name: event.CommandRetract}},
 	{ToolRetract, `{"message":42}`, event.Command{Name: event.CommandRetract, Message: 42}},
-	{ToolRetract, `{"comment":3301}`, event.Command{Name: event.CommandRetract, Comment: 3301}},
 }
 
 // TestMessageToolsSendTheOwnersCommand: each tool stores its owner's
@@ -43,9 +42,9 @@ func TestMessageToolsSendTheOwnersCommand(t *testing.T) {
 }
 
 // TestMessageToolsRefuseBadArguments: a missing, blank or oversized note,
-// a retract naming both a message and a comment or a zero or negative id
-// (0 would otherwise retract every queued message), and
-// another tool's argument are refused before anything is stored.
+// a retract naming a comment (no follow-up answers one any more) or a
+// zero or negative message id (0 would otherwise retract every queued
+// message), and another tool's argument are refused before anything is stored.
 func TestMessageToolsRefuseBadArguments(t *testing.T) {
 	long := strings.Repeat("n", event.MaxAskText+1)
 	cases := []struct{ tool, args, want string }{
@@ -53,11 +52,9 @@ func TestMessageToolsRefuseBadArguments(t *testing.T) {
 		{ToolAddNote, `{"text":"  "}`, "text is required"},
 		{ToolAddNote, `{"text":"` + long + `"}`, "text is over 16384 bytes"},
 		{ToolAddNote, `{"text":"n","message":1}`, `invalid arguments: json: unknown field "message"`},
-		{ToolRetract, `{"message":1,"comment":2}`, "retract takes a comment or a message, not both"},
+		{ToolRetract, `{"comment":2}`, `invalid arguments: json: unknown field "comment"`},
 		{ToolRetract, `{"message":-1}`, "message must be a positive Gordon message id"},
-		{ToolRetract, `{"comment":-1}`, "comment must be a positive comment id"},
 		{ToolRetract, `{"message":0}`, "message must be a positive Gordon message id"},
-		{ToolRetract, `{"comment":0}`, "comment must be a positive comment id"},
 		{ToolRetract, `{"text":"n"}`, `invalid arguments: json: unknown field "text"`},
 	}
 	for _, c := range cases {
@@ -138,7 +135,7 @@ func TestMessageToolDefinitions(t *testing.T) {
 		{ToolAddNote, []string{"request_id", "task_id", "text"}, []string{"text"}, false,
 			"starts nothing: no run, no ask, and no model reads it (read_transcript leaves notes out). It is not " +
 				"your answer: your reply is the ask's, which Gordon records from your turn's text."},
-		{ToolRetract, []string{"comment", "message", "request_id", "task_id"}, nil, true,
+		{ToolRetract, []string{"message", "request_id", "task_id"}, nil, true,
 			"with nothing queued, Gordon refuses it (nothing-queued)."},
 	}
 	for _, c := range cases {
@@ -156,15 +153,5 @@ func TestMessageToolDefinitions(t *testing.T) {
 		if !strings.Contains(tl.Description, c.says) || !strings.HasSuffix(tl.Description, archivedNote+ownerCommandNote) {
 			t.Errorf("%s: description %q", c.tool, tl.Description)
 		}
-	}
-}
-
-// TestRetractCommentProperty: retract's comment argument is described
-// without naming the tracker the comment came from.
-func TestRetractCommentProperty(t *testing.T) {
-	props := toolNamed(askToolList, ToolRetract).InputSchema["properties"].(map[string]any)
-	want := "Comment id of a queued /gordon comment, in place of message."
-	if got := props["comment"].(map[string]any)["description"]; got != want {
-		t.Errorf("comment description %q, want %q", got, want)
 	}
 }

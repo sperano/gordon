@@ -241,9 +241,6 @@ func TestPROpenOnAnOpenTask(t *testing.T) {
 	if !reflect.DeepEqual(fd.Actions, want) {
 		t.Errorf("actions\n%+v\nwant\n%+v", fd.Actions, want)
 	}
-	if slices.ContainsFunc(fd.Actions, func(a action.Action) bool { return a.Kind == action.MoveBucket }) {
-		t.Errorf("pr-open queued a move-bucket: %v", keys(fd.Actions))
-	}
 }
 
 func TestTaskLink(t *testing.T) {

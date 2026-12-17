@@ -21,12 +21,12 @@ var Outcomes = []string{string(route.Dispatch), string(route.Act), string(route.
 
 // ActionKinds are the kind label values.
 var ActionKinds = []string{string(action.SubmitTask), string(action.React), string(action.AddLabel),
-	string(action.RemoveLabel), string(action.MoveBucket), string(action.MarkDone), string(action.PostNotice),
+	string(action.RemoveLabel), string(action.MarkDone), string(action.PostNotice),
 	string(action.ConvertDraft), string(action.MarkReady), string(action.SkippedChecks), string(action.ReviewCheck), string(action.Assign), string(action.SyncLabel),
 	string(action.AssignIfUnassigned),
 	string(action.CancelRun), string(action.RetractRun), string(action.SupersedeReviews), string(action.Notify), string(action.MergePullRequest),
 	string(action.CreatePushTask), string(action.CreateMajorTask), string(action.SetRelation),
-	string(action.ProjectStatus), string(action.CreateSubtask), string(action.AskSession), string(action.ChatSession), string(action.CreateTask),
+	string(action.CreateSubtask), string(action.AskSession), string(action.ChatSession), string(action.CreateTask),
 	string(action.SetFixSuggestions), string(action.SetAgent), string(action.SetResources), string(action.SetMode),
 	string(action.MoveTask),
 	string(action.ClosePullRequest),

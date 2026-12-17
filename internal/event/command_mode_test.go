@@ -134,7 +134,6 @@ func TestSetModeRefusesOtherArguments(t *testing.T) {
 		"subtask":         func(c *event.Command) { c.Subtask = &event.CommandSubtask{} },
 		"flag":            func(c *event.Command) { c.Flag = &event.CommandFlag{} },
 		"fix suggestions": func(c *event.Command) { c.FixSuggestions = &on },
-		"comment":         func(c *event.Command) { c.Comment = 1 },
 		"message":         func(c *event.Command) { c.Message = 1 },
 		"chain":           func(c *event.Command) { c.Chain = 1 },
 		"wake":            func(c *event.Command) { c.Wake = 1 },
