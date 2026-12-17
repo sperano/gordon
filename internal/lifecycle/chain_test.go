@@ -33,7 +33,7 @@ func TestChainNotices(t *testing.T) {
 	if len(cs) != 2 {
 		t.Fatalf("%d comments on the parent", len(cs))
 	}
-	if !strings.Contains(cs[0].Comment, "[\\#1 First](https://vikunja.example/tasks/41). AGENT `claude-opus`") {
+	if cs[0].Comment != "Next up: [\\#1 First](https://vikunja.example/tasks/41)" {
 		t.Errorf("started notice %s", cs[0].Comment)
 	}
 	if !strings.Contains(cs[1].Comment, "- [https://github.com/o/r/pull/1](https://github.com/o/r/pull/1)\n"+
@@ -139,35 +139,22 @@ func TestUnmarkedChainNoAgentIsNotPostedTwice(t *testing.T) {
 	}
 }
 
-// TestParallelChainStartedNotice pins the started notice of a subtask of
-// a parent in a parallel project: side by side, not one at a time, with
-// the opener the chain's in-flight check finds; a parent elsewhere keeps
-// the sequential text.
-func TestParallelChainStartedNotice(t *testing.T) {
-	for _, c := range []struct {
-		name     string
-		parallel map[int64]bool
-		want     string
-	}{
-		{"parallel project", map[int64]bool{3: true}, "SIDE BY SIDE"},
-		{"other project", map[int64]bool{9: true}, "ONE CASE AT A TIME"},
-		{"none", nil, "ONE CASE AT A TIME"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			f := newFake(t)
-			f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
-			f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
-			ex := executor(f, nil)
-			ex.ParallelProjects = c.parallel
-			if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")); err != nil {
-				t.Fatal(err)
-			}
-			cs := f.posts(40)
-			if len(cs) != 1 || !strings.Contains(cs[0].Comment, c.want) ||
-				!notice.ChainStartedFor([]event.TaskComment{{Author: gordon, Body: notice.HTML(cs[0].Comment)}}, gordon, 41) {
-				t.Fatalf("comments %+v, want one started notice saying %q", cs, c.want)
-			}
-		})
+// TestChainStartedNotice pins the started notice of a subtask: its link
+// alone, whatever its agent, its own subtasks or its parent's project,
+// with the opener the chain's in-flight check finds.
+func TestChainStartedNotice(t *testing.T) {
+	f := newFake(t)
+	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
+	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
+	ex := executor(f, nil)
+	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")); err != nil {
+		t.Fatal(err)
+	}
+	cs := f.posts(40)
+	const want = "Next up: [\\#1 First](https://vikunja.example/tasks/41)"
+	if len(cs) != 1 || cs[0].Comment != want ||
+		!notice.ChainStartedFor([]event.TaskComment{{Author: gordon, Body: notice.HTML(cs[0].Comment)}}, gordon, 41) {
+		t.Fatalf("comments %+v, want one started notice %q", cs, want)
 	}
 }
 

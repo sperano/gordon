@@ -132,7 +132,7 @@ func TestSequentialChainStartsOneAtATime(t *testing.T) {
 // blocks waits on it while the others go on.
 func TestParallelChainNeverRestartsAStartedSubtask(t *testing.T) {
 	stopped := notice.HTML(notice.Chain{Web: "https://vikunja.spe.quebec", StartBucket: "Doing"}.
-		ParallelStartedText(event.Task{ID: 42, Index: 2}, "claude-opus", false))
+		StartedText(event.Task{ID: 42, Index: 2}))
 	prOpen := node(44, 4, nil)
 	prOpen.Labels = []string{"pr open"}
 	st := graphParent(node(41, 1, nil), node(42, 2, nil), node(43, 3, []int64{42}), prOpen, node(45, 5, nil))

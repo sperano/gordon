@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
@@ -26,8 +25,7 @@ func TestChainNoticeLinksGordon(t *testing.T) {
 		t.Fatal(err)
 	}
 	cs := f.posts(40)
-	if len(cs) != 1 || !strings.HasPrefix(cs[0].Comment,
-		"NEXT UP IN THE CHAIN: [\\#1 First](https://gordon.example/vikunja/tasks/41). AGENT `claude-opus`") {
+	if len(cs) != 1 || cs[0].Comment != "Next up: [\\#1 First](https://gordon.example/vikunja/tasks/41)" {
 		t.Fatalf("comments %+v, want one started notice linking Gordon's page", cs)
 	}
 	body := notice.HTML(cs[0].Comment)
@@ -44,7 +42,7 @@ func TestChainNoticeAfterVikunjaLink(t *testing.T) {
 	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
 	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
 	old := notice.Chain{Web: "https://vikunja.example", StartBucket: "Doing"}.
-		StartedText(event.Task{ID: 41, Index: 1, Title: "First"}, "claude-opus", false)
+		StartedText(event.Task{ID: 41, Index: 1, Title: "First"})
 	f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: notice.HTML(old)})
 	ex := executor(f, nil)
 	ex.Links = gordonLinks

@@ -82,7 +82,7 @@ func taskExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, prs lifecy
 		Links: links(cfg, s), VerboseStart: cfg.Lifecycle.VerboseStart,
 		PushTasks: cfg.Routing.PushTasks, PushRows: s, Starts: s, Branches: s, TaskAgents: s, TaskMoves: s,
 		Proposals: s, Uploads: s, Gordon: s, Projects: projectRefs(cfg.Routing),
-		MajorTasks: cfg.Routing.MajorTasks, PRs: prs, MajorRows: s, ParallelProjects: cfg.Routing.ParallelProjects(),
+		MajorTasks: cfg.Routing.MajorTasks, PRs: prs, MajorRows: s,
 	}
 	if k != nil {
 		ex.Messages, ex.Limits = taskMessages(k), taskLimits(k)
