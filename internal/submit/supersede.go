@@ -10,16 +10,14 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/tasklabel"
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// Labels and annotation of a review Task (reviewspawners.yaml,
-// supersede_reviews.py).
+// The role of a review Task (reviewspawners.yaml, supersede_reviews.py)
+// and the restart annotation it reads.
 const (
-	WorkspaceLabel = "vikunja.spe.quebec/workspace"
-	ReviewerLabel  = "vikunja.spe.quebec/reviewer"
-	PRLabel        = "vikunja.spe.quebec/pr"
-	ReviewRole     = "pr-review"
+	ReviewRole = "pr-review"
 	// RestartOf marks a limit-reaper restart: newer than every Task of
 	// its PR, it reviews an older push and supersedes nothing.
 	RestartOf = "kelos.spe.quebec/limit-restart-of"
@@ -54,6 +52,17 @@ func (s *Superseder) run(a action.Action) (string, error) {
 	return parts[2], nil
 }
 
+// reviewSelectors select the reviewer's review Tasks in the Workspace,
+// once per label prefix (tasklabel.Prefixes).
+func reviewSelectors(workspace, reviewer string) []string {
+	var out []string
+	for _, p := range tasklabel.Prefixes {
+		out = append(out, fmt.Sprintf("%s%s=%s,%s%s=%s,%s%s=%s", p, tasklabel.Role, ReviewRole,
+			p, tasklabel.Workspace, workspace, p, tasklabel.Reviewer, reviewer))
+	}
+	return out
+}
+
 // older lists the live review Tasks the run supersedes: none when its
 // own Task is not listed (gone already) or is a limit restart.
 func (s *Superseder) older(ctx context.Context, name string) ([]kelos.Metadata, error) {
@@ -62,8 +71,7 @@ func (s *Superseder) older(ctx context.Context, name string) ([]kelos.Metadata, 
 		return nil, err
 	}
 	id := info.Identity
-	tasks, err := s.Kelos.List(ctx, fmt.Sprintf("%s=%s,%s=%s,%s=%s", RoleLabel, ReviewRole,
-		WorkspaceLabel, id.Workspace, ReviewerLabel, id.Reviewer))
+	tasks, err := listEach(ctx, s.Kelos, reviewSelectors(id.Workspace, id.Reviewer))
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +91,8 @@ func (s *Superseder) older(ctx context.Context, name string) ([]kelos.Metadata, 
 	for _, t := range tasks {
 		m := t.Metadata
 		at, err := time.Parse(time.RFC3339, m.CreationTimestamp)
-		if m.Name == name || m.Labels[PRLabel] != own.Labels[PRLabel] || t.Finished() || err != nil || !at.Before(created) {
+		samePR := tasklabel.Get(m.Labels, tasklabel.PR) == tasklabel.Get(own.Labels, tasklabel.PR)
+		if m.Name == name || !samePR || t.Finished() || err != nil || !at.Before(created) {
 			continue
 		}
 		out = append(out, m)

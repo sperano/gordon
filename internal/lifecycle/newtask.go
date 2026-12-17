@@ -127,7 +127,7 @@ func firstMessage(id int64, spec route.NewTaskSpec) (d store.Delivery, ok bool, 
 	default:
 		return store.Delivery{}, false, fmt.Errorf("create-task then %q", spec.Then)
 	}
-	d, err = store.NewTaskCommand(c)
+	d, err = store.NewTaskCommand(c, spec.Then == route.ThenAsk && spec.Description == "")
 	return d, err == nil, err
 }
 

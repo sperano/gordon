@@ -9,6 +9,7 @@ import (
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/store/storetest"
+	"github.com/sperano/gordon/internal/tasklabel"
 	"github.com/sperano/gordon/internal/worker"
 )
 
@@ -18,8 +19,17 @@ const (
 )
 
 func reviewTask(name, reviewer, pr, phase, created string) kelos.Task {
+	return prefixedReviewTask(tasklabel.Prefix, name, reviewer, pr, phase, created)
+}
+
+// legacyReviewTask is reviewTask labelled before the label rename.
+func legacyReviewTask(name, reviewer, pr, phase, created string) kelos.Task {
+	return prefixedReviewTask(tasklabel.LegacyPrefix, name, reviewer, pr, phase, created)
+}
+
+func prefixedReviewTask(p, name, reviewer, pr, phase, created string) kelos.Task {
 	return kelos.Task{Metadata: kelos.Metadata{Name: name, CreationTimestamp: created, Labels: map[string]string{
-		RoleLabel: ReviewRole, WorkspaceLabel: "gordon", ReviewerLabel: reviewer, PRLabel: pr}},
+		p + tasklabel.Role: ReviewRole, p + tasklabel.Workspace: "gordon", p + tasklabel.Reviewer: reviewer, p + tasklabel.PR: pr}},
 		Spec: kelos.Spec{Prompt: "x"}, Status: &kelos.Status{Phase: phase}}
 }
 
@@ -53,7 +63,8 @@ func supersede(name string) action.Action {
 
 // TestSupersedeDeletesOlderReviewsOfThePR: the review of a newer head
 // deletes the unfinished review Tasks of the same PR by the same
-// reviewer created before it, a legacy spawner's included, and finishes
+// reviewer created before it, a legacy spawner's (labelled under the
+// legacy prefix) included, and finishes
 // Gordon's older runs; nothing newer, finished, of another reviewer or
 // of another PR.
 func TestSupersedeDeletesOlderReviewsOfThePR(t *testing.T) {
@@ -63,7 +74,8 @@ func TestSupersedeDeletesOlderReviewsOfThePR(t *testing.T) {
 	for _, tk := range []kelos.Task{
 		reviewTask(ownReview, "pr-challenger", "7", kelos.PhasePending, "2026-11-21T10:00:00Z"),
 		reviewTask(olderReview, "pr-challenger", "7", kelos.PhaseRunning, "2026-11-21T09:00:00Z"),
-		reviewTask("review-gordon-pr-challenger-7-legacy01", "pr-challenger", "7", "", "2026-11-21T09:30:00Z"),
+		legacyReviewTask("review-gordon-pr-challenger-7-legacy01", "pr-challenger", "7", "", "2026-11-21T09:30:00Z"),
+		legacyReviewTask("review-gordon-pr-challenger-8-legacy02", "pr-challenger", "8", kelos.PhaseRunning, "2026-11-21T09:00:00Z"),
 		reviewTask("review-gordon-pr-challenger-7-done0001", "pr-challenger", "7", kelos.PhaseSucceeded, "2026-11-21T08:00:00Z"),
 		reviewTask("review-gordon-pr-challenger-7-newer001", "pr-challenger", "7", kelos.PhaseRunning, "2026-11-21T11:00:00Z"),
 		reviewTask("review-gordon-pr-challenger-8-aaaaaaaa", "pr-challenger", "8", kelos.PhaseRunning, "2026-11-21T09:00:00Z"),

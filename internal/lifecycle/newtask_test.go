@@ -129,16 +129,18 @@ func TestCreateTaskAddsTheTrustedAutoMergeLabel(t *testing.T) {
 // queues nothing; the action is not applied before it is queued.
 func TestCreateTaskQueuesItsFirstMessage(t *testing.T) {
 	for _, c := range []struct {
-		then, message, body string
+		then, message, description, body, synthetic string
 	}{
-		{route.ThenStart, "", `{"key":"gordon-new-task","task":5000,"command":"start","agent":"claude-opus"}`},
-		{route.ThenAsk, "why?", `{"key":"gordon-new-task","task":5000,"command":"ask","text":"why?"}`},
-		{"", "", ""},
+		{route.ThenStart, "", "<p>Do it.</p>", `{"key":"gordon-new-task","task":5000,"command":"start","agent":"claude-opus"}`, store.SyntheticNewTask},
+		{route.ThenStart, "", "", `{"key":"gordon-new-task","task":5000,"command":"start","agent":"claude-opus"}`, store.SyntheticNewTask},
+		{route.ThenAsk, "why?", "<p>Do it.</p>", `{"key":"gordon-new-task","task":5000,"command":"ask","text":"why?"}`, store.SyntheticNewTask},
+		{route.ThenAsk, "Fix the parser", "", `{"key":"gordon-new-task","task":5000,"command":"ask","text":"Fix the parser"}`, store.SyntheticNewTaskTitleOnly},
+		{"", "", "<p>Do it.</p>", "", ""},
 	} {
 		t.Run(c.then, func(t *testing.T) {
 			_, ex, _, starts := typedWorld(t)
 			spec := typedSpec()
-			spec.Then, spec.Message = c.then, c.message
+			spec.Then, spec.Message, spec.Description = c.then, c.message, c.description
 			a := specAction(t, spec)
 			if err := ex.Execute(ctx, a); err != nil {
 				t.Fatal(err)
@@ -150,6 +152,7 @@ func TestCreateTaskQueuesItsFirstMessage(t *testing.T) {
 				return
 			}
 			if len(starts.queued) != 1 || string(starts.queued[0].Body) != c.body ||
+				starts.queued[0].Headers[store.SyntheticHeader] != c.synthetic ||
 				starts.queued[0].DeliveryKey != "command/task/5000/gordon-new-task" {
 				t.Fatalf("queued %+v, want %s", starts.queued, c.body)
 			}

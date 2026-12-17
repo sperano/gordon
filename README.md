@@ -409,6 +409,10 @@ labels, ntfy and auto-merge.
   failure notices, a post-merge step's log on its task's transcript with its
   task's requeue, and the task's status: a task's own run that ended leaves
   its queued or running task waiting on you, a limit stop queues it).
+- `internal/tasklabel`: The Kelos Task label and annotation keys the
+  dispatch configuration and Gordon share, under `task.spe.quebec/`,
+  each read under its legacy `vikunja.spe.quebec/` key too while Tasks
+  rendered with it live.
 - `internal/upstream`: GET-only GitHub reader (pull requests, their files, reviews and comments, listings),
   bounded per provider.
 - `internal/githubapp`: The GitHub App's installation tokens (RS256 JWT),
@@ -540,9 +544,16 @@ labels, ntfy and auto-merge.
   project, and reaches no task tool. A workstation agent's identity token
   (`gordon mcp-token workstation-<agent>`, for `claude`, `codex` and
   `opencode`) gets the task tools with `task_id` required in every call: the
-  named task is the call's own, and its replies are attributed to
-  `workstation-<agent>`. The `global-chat` identity (`gordon mcp-token
-  global-chat`) gets a workstation agent's task tools, reads and writes,
+  named task is the call's own
+  (`create_task` alone takes it as optional: without it, `project` is
+  required and the task is related to no task),
+  and its replies are attributed to
+  `workstation-<agent>`; it also gets the ask's lifecycle tools
+  (`start_task`, `cancel_task`, `close_task`, `complete_task`,
+  `delete_task`), each sending the owner's command as an ask's,
+  attributed to `workstation-<agent>`. The `global-chat` identity
+  (`gordon mcp-token global-chat`) gets a workstation agent's task tools
+  (not the lifecycle tools), reads and writes,
   its replies attributed to `global-chat`, plus `search_tasks` across
   projects. An ask token (`gmcp1_ask-<task>_<MAC>`),
   which the
@@ -555,7 +566,9 @@ labels, ntfy and auto-merge.
   (`gmcp1_ask-<task>_<agent in base64url>_<MAC>`, `MintAskAs`) also
   reaches the ask-only tools that send the owner's commands
   (`sendForOwner`) on the asked task or one directly related to it,
-  recorded as that agent's for the owner; no other token reaches them.
+  recorded as that agent's for the owner; no other token reaches them,
+  but a workstation agent's identity, which reaches the lifecycle tools
+  below.
   They are `start_task` (with an optional agent), `cancel_task`,
   `close_task`, `complete_task` and `delete_task` (`ask_lifecycle.go`),
   each refusing an archived task at once but `cancel_task`, which the

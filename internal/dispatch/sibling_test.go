@@ -77,7 +77,7 @@ func TestSiblingResolutionTask(t *testing.T) {
 	if task.Spec.Branch != side || task.Metadata.Name != "grdn-2051-gordon-resolve-7-fedcba98-01234567" {
 		t.Errorf("Task %s on %q", task.Metadata.Name, task.Spec.Branch)
 	}
-	if task.Metadata.Labels["vikunja.spe.quebec/role"] != "pr-conflict" {
+	if task.Metadata.Labels["task.spe.quebec/role"] != "pr-conflict" {
 		t.Errorf("labels %v, want the conflict template's", task.Metadata.Labels)
 	}
 }

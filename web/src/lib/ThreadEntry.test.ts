@@ -216,7 +216,9 @@ describe('ThreadEntry', () => {
 				{ state: 'refused', key: 'c', title: 'Third', why: 'refused: unknown-agent' }
 			]
 		});
-		await fireEvent.click(screen.getByRole('button', { name: 'Branch into subtask' }));
+		const button = screen.getByRole('button', { name: 'Branch into subtask' });
+		expect(button.classList.contains('reveal')).toBe(true);
+		await fireEvent.click(button);
 		expect(onbranch).toHaveBeenCalledTimes(1);
 		expect(screen.getByRole('link', { name: 'Cover the cap' }).getAttribute('href')).toBe('/tasks/77');
 		expect([...container.querySelectorAll('.branches .chip')].map((c) => c.textContent)).toEqual([
@@ -224,6 +226,19 @@ describe('ThreadEntry', () => {
 			'branching · Gordon is creating the subtask',
 			'branch refused: unknown-agent'
 		]);
+	});
+
+	it("gives the global chat's branch into a new task no reveal class, and lists its branches", () => {
+		const { container } = render(ThreadEntry, { now: NOW,
+			entry: entry(1),
+			onbranch: vi.fn(),
+			branchNew: true,
+			branches: [{ state: 'created', key: 'a', title: 'Cover the cap', task: '77' }]
+		});
+		const button = screen.getByRole('button', { name: 'Branch into a new task' });
+		expect(button.classList.contains('reveal')).toBe(false);
+		expect(button.getAttribute('title')).toBe('Create a task from this message');
+		expect([...container.querySelectorAll('.branches .chip')].map((c) => c.textContent)).toEqual(['branched']);
 	});
 
 	it('links the subtask an event names, and has no branch button on an event', () => {

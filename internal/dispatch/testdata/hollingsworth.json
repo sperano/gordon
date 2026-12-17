@@ -35,7 +35,7 @@
       },
       "labels": {
         "kelos.spe.quebec/role": "cluster-triage",
-        "vikunja.spe.quebec/task": "{{.task}}"
+        "task.spe.quebec/task": "{{.task}}"
       },
       "pod": {
         "env": [
@@ -59,16 +59,16 @@
     "pr-conflict": {
       "prompt": "Resolve the confirmed merge conflict on pull request #{{.number}} in {{.repository}}: {{.title}}\n\nPR: {{.url}}\nBranch: {{.branch}}\nBase ref: {{.base_ref}}\nExpected PR base SHA (GitHub base.sha, not the base branch tip): {{.base_sha}}\nExpected head SHA: {{.head_sha}}\nExpected mergeability: false / dirty\nExpected variant: {{.variant}}\nLabel prefix: kelos:\nCurrent variants: claude-opus, claude-sonnet, claude-fable, claude-haiku, gpt-sol, gpt-astra, deepseek, qwen-coder\nDefault variant: claude-opus\nOwner: sperano\nPR authors: sperano, gordon-cole-ai[bot]\n\nFollow the PR conflict-resolution procedure in your instructions.\n",
       "labels": {
-        "vikunja.spe.quebec/workspace": "{{.workspace}}",
-        "vikunja.spe.quebec/pr": "{{.number}}",
-        "vikunja.spe.quebec/role": "pr-conflict"
+        "task.spe.quebec/workspace": "{{.workspace}}",
+        "task.spe.quebec/pr": "{{.number}}",
+        "task.spe.quebec/role": "pr-conflict"
       },
       "annotations": {
-        "vikunja.spe.quebec/delivery": "{{.ID}}",
-        "vikunja.spe.quebec/pr": "{{.number}}",
-        "vikunja.spe.quebec/repository": "{{.repository}}",
-        "vikunja.spe.quebec/source": "github",
-        "vikunja.spe.quebec/source-instance": "github.com"
+        "task.spe.quebec/delivery": "{{.ID}}",
+        "task.spe.quebec/pr": "{{.number}}",
+        "task.spe.quebec/repository": "{{.repository}}",
+        "task.spe.quebec/source": "github",
+        "task.spe.quebec/source-instance": "github.com"
       },
       "agent_configs": [
         "base",
@@ -394,17 +394,17 @@
         "pr-followup"
       ],
       "annotations": {
-        "vikunja.spe.quebec/comment": "{{if ne .Event \"pull_request_review\"}}{{.Payload.Comment.ID}}{{end}}",
-        "vikunja.spe.quebec/event": "{{.Event}}",
-        "vikunja.spe.quebec/pr": "{{.Number}}",
-        "vikunja.spe.quebec/repository": "{{.repository}}",
-        "vikunja.spe.quebec/review": "{{if eq .Event \"pull_request_review\"}}{{.Payload.Review.ID}}{{else if eq .Event \"pull_request_review_comment\"}}{{.Payload.Comment.PullRequestReviewID}}{{end}}",
-        "vikunja.spe.quebec/source": "github",
-        "vikunja.spe.quebec/source-instance": "github.com"
+        "task.spe.quebec/comment": "{{if ne .Event \"pull_request_review\"}}{{.Payload.Comment.ID}}{{end}}",
+        "task.spe.quebec/event": "{{.Event}}",
+        "task.spe.quebec/pr": "{{.Number}}",
+        "task.spe.quebec/repository": "{{.repository}}",
+        "task.spe.quebec/review": "{{if eq .Event \"pull_request_review\"}}{{.Payload.Review.ID}}{{else if eq .Event \"pull_request_review_comment\"}}{{.Payload.Comment.PullRequestReviewID}}{{end}}",
+        "task.spe.quebec/source": "github",
+        "task.spe.quebec/source-instance": "github.com"
       },
       "labels": {
-        "vikunja.spe.quebec/role": "pr-followup",
-        "vikunja.spe.quebec/workspace": "{{.workspace}}"
+        "task.spe.quebec/role": "pr-followup",
+        "task.spe.quebec/workspace": "{{.workspace}}"
       },
       "pod": {
         "affinity": {
@@ -970,18 +970,18 @@
         "reviewer"
       ],
       "annotations": {
-        "vikunja.spe.quebec/event": "pull_request",
-        "vikunja.spe.quebec/pr": "{{.Number}}",
-        "vikunja.spe.quebec/repository": "{{.repository}}",
-        "vikunja.spe.quebec/sha": "{{.Payload.PullRequest.Head.SHA}}",
-        "vikunja.spe.quebec/source": "github",
-        "vikunja.spe.quebec/source-instance": "github.com"
+        "task.spe.quebec/event": "pull_request",
+        "task.spe.quebec/pr": "{{.Number}}",
+        "task.spe.quebec/repository": "{{.repository}}",
+        "task.spe.quebec/sha": "{{.Payload.PullRequest.Head.SHA}}",
+        "task.spe.quebec/source": "github",
+        "task.spe.quebec/source-instance": "github.com"
       },
       "labels": {
-        "vikunja.spe.quebec/pr": "{{.Number}}",
-        "vikunja.spe.quebec/reviewer": "{{.reviewer}}",
-        "vikunja.spe.quebec/role": "pr-review",
-        "vikunja.spe.quebec/workspace": "{{.workspace}}"
+        "task.spe.quebec/pr": "{{.Number}}",
+        "task.spe.quebec/reviewer": "{{.reviewer}}",
+        "task.spe.quebec/role": "pr-review",
+        "task.spe.quebec/workspace": "{{.workspace}}"
       },
       "pod": {
         "affinity": {
@@ -1302,13 +1302,13 @@
         "@mcp"
       ],
       "annotations": {
-        "vikunja.spe.quebec/repository": "{{.repository}}",
-        "vikunja.spe.quebec/source": "vikunja",
-        "vikunja.spe.quebec/source-instance": "vikunja.spe.quebec"
+        "task.spe.quebec/repository": "{{.repository}}",
+        "task.spe.quebec/source": "vikunja",
+        "task.spe.quebec/source-instance": "vikunja.spe.quebec"
       },
       "labels": {
-        "vikunja.spe.quebec/project": "{{.project}}",
-        "vikunja.spe.quebec/task": "{{.task}}"
+        "task.spe.quebec/project": "{{.project}}",
+        "task.spe.quebec/task": "{{.task}}"
       },
       "pod": {
         "affinity": {
@@ -1756,15 +1756,15 @@
         "vikunja-followup"
       ],
       "annotations": {
-        "vikunja.spe.quebec/comment": "{{if .message}}{{else}}{{.comment}}{{end}}",
-        "vikunja.spe.quebec/repository": "{{.repository}}",
-        "vikunja.spe.quebec/source": "vikunja",
-        "vikunja.spe.quebec/source-instance": "vikunja.spe.quebec"
+        "task.spe.quebec/comment": "{{if .message}}{{else}}{{.comment}}{{end}}",
+        "task.spe.quebec/repository": "{{.repository}}",
+        "task.spe.quebec/source": "vikunja",
+        "task.spe.quebec/source-instance": "vikunja.spe.quebec"
       },
       "labels": {
-        "vikunja.spe.quebec/project": "{{.project}}",
-        "vikunja.spe.quebec/role": "task-followup",
-        "vikunja.spe.quebec/task": "{{.task}}"
+        "task.spe.quebec/project": "{{.project}}",
+        "task.spe.quebec/role": "task-followup",
+        "task.spe.quebec/task": "{{.task}}"
       },
       "pod": {
         "affinity": {
@@ -2306,15 +2306,15 @@
         "vikunja-followup"
       ],
       "annotations": {
-        "vikunja.spe.quebec/comment": "{{if .message}}{{else}}{{.comment}}{{end}}",
-        "vikunja.spe.quebec/repository": "{{.repository}}",
-        "vikunja.spe.quebec/source": "vikunja",
-        "vikunja.spe.quebec/source-instance": "vikunja.spe.quebec"
+        "task.spe.quebec/comment": "{{if .message}}{{else}}{{.comment}}{{end}}",
+        "task.spe.quebec/repository": "{{.repository}}",
+        "task.spe.quebec/source": "vikunja",
+        "task.spe.quebec/source-instance": "vikunja.spe.quebec"
       },
       "labels": {
-        "vikunja.spe.quebec/project": "{{.project}}",
-        "vikunja.spe.quebec/role": "task-followup",
-        "vikunja.spe.quebec/task": "{{.task}}"
+        "task.spe.quebec/project": "{{.project}}",
+        "task.spe.quebec/role": "task-followup",
+        "task.spe.quebec/task": "{{.task}}"
       },
       "pod": {
         "affinity": {
@@ -2707,15 +2707,15 @@
         "vikunja-followup"
       ],
       "annotations": {
-        "vikunja.spe.quebec/comment": "{{if .message}}{{else}}{{.comment}}{{end}}",
-        "vikunja.spe.quebec/repository": "{{.repository}}",
-        "vikunja.spe.quebec/source": "vikunja",
-        "vikunja.spe.quebec/source-instance": "vikunja.spe.quebec"
+        "task.spe.quebec/comment": "{{if .message}}{{else}}{{.comment}}{{end}}",
+        "task.spe.quebec/repository": "{{.repository}}",
+        "task.spe.quebec/source": "vikunja",
+        "task.spe.quebec/source-instance": "vikunja.spe.quebec"
       },
       "labels": {
-        "vikunja.spe.quebec/project": "{{.project}}",
-        "vikunja.spe.quebec/role": "task-followup",
-        "vikunja.spe.quebec/task": "{{.task}}"
+        "task.spe.quebec/project": "{{.project}}",
+        "task.spe.quebec/role": "task-followup",
+        "task.spe.quebec/task": "{{.task}}"
       },
       "pod": {
         "affinity": {
@@ -3111,13 +3111,13 @@
         "@mcp"
       ],
       "annotations": {
-        "vikunja.spe.quebec/repository": "{{.repository}}",
-        "vikunja.spe.quebec/source": "vikunja",
-        "vikunja.spe.quebec/source-instance": "vikunja.spe.quebec"
+        "task.spe.quebec/repository": "{{.repository}}",
+        "task.spe.quebec/source": "vikunja",
+        "task.spe.quebec/source-instance": "vikunja.spe.quebec"
       },
       "labels": {
-        "vikunja.spe.quebec/project": "{{.project}}",
-        "vikunja.spe.quebec/task": "{{.task}}"
+        "task.spe.quebec/project": "{{.project}}",
+        "task.spe.quebec/task": "{{.task}}"
       },
       "pod": {
         "affinity": {
@@ -3710,14 +3710,14 @@
         "vikunja-followup"
       ],
       "annotations": {
-        "vikunja.spe.quebec/repository": "{{.repository}}",
-        "vikunja.spe.quebec/source": "vikunja",
-        "vikunja.spe.quebec/source-instance": "vikunja.spe.quebec"
+        "task.spe.quebec/repository": "{{.repository}}",
+        "task.spe.quebec/source": "vikunja",
+        "task.spe.quebec/source-instance": "vikunja.spe.quebec"
       },
       "labels": {
-        "vikunja.spe.quebec/project": "{{.project}}",
-        "vikunja.spe.quebec/role": "task-wake",
-        "vikunja.spe.quebec/task": "{{.task}}"
+        "task.spe.quebec/project": "{{.project}}",
+        "task.spe.quebec/role": "task-wake",
+        "task.spe.quebec/task": "{{.task}}"
       },
       "pod": {
         "affinity": {
@@ -4259,14 +4259,14 @@
         "vikunja-followup"
       ],
       "annotations": {
-        "vikunja.spe.quebec/repository": "{{.repository}}",
-        "vikunja.spe.quebec/source": "vikunja",
-        "vikunja.spe.quebec/source-instance": "vikunja.spe.quebec"
+        "task.spe.quebec/repository": "{{.repository}}",
+        "task.spe.quebec/source": "vikunja",
+        "task.spe.quebec/source-instance": "vikunja.spe.quebec"
       },
       "labels": {
-        "vikunja.spe.quebec/project": "{{.project}}",
-        "vikunja.spe.quebec/role": "task-wake",
-        "vikunja.spe.quebec/task": "{{.task}}"
+        "task.spe.quebec/project": "{{.project}}",
+        "task.spe.quebec/role": "task-wake",
+        "task.spe.quebec/task": "{{.task}}"
       },
       "pod": {
         "affinity": {

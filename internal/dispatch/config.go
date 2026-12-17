@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 
 	"github.com/sperano/gordon/internal/run"
+	"github.com/sperano/gordon/internal/tasklabel"
 )
 
 // Reserved Task metadata keys: only Gordon sets them, a Config entry that
@@ -26,11 +27,12 @@ const (
 	// policy checks the Task against (Hollingsworth executionProfiles).
 	ProfileLabel = "kelos.spe.quebec/profile"
 	ModeLabel    = "kelos.spe.quebec/mode"
-	// DiscussLabel marks a discuss Task (the failure reporter, admission).
-	DiscussLabel = "vikunja.spe.quebec/discuss"
+	// DiscussLabel marks a discuss Task (admission).
+	DiscussLabel = tasklabel.Prefix + tasklabel.Discuss
 	// VariantLabel is the run's variant: the per-variant concurrency
-	// limit counts the Tasks carrying it, the legacy spawners' included.
-	VariantLabel = "vikunja.spe.quebec/variant"
+	// limit counts the Tasks carrying it or its legacy key, the
+	// legacy spawners' and sessions' included.
+	VariantLabel = tasklabel.Prefix + tasklabel.Variant
 	// ManagedLabel marks a Task Gordon submitted.
 	ManagedLabel = "gordon.spe.quebec/managed"
 	// InboxAnnotation is the inbox row whose decision recorded this
@@ -46,7 +48,10 @@ const (
 	VersionAnnotation = "gordon.spe.quebec/config-version"
 )
 
-var reservedKeys = []string{ProfileLabel, ModeLabel, DiscussLabel, VariantLabel, ManagedLabel, InboxAnnotation, VersionAnnotation}
+// reservedKeys include the legacy discuss and variant keys, which Gordon
+// still reads.
+var reservedKeys = []string{ProfileLabel, ModeLabel, DiscussLabel, VariantLabel, ManagedLabel, InboxAnnotation,
+	VersionAnnotation, tasklabel.LegacyName(tasklabel.Discuss), tasklabel.LegacyName(tasklabel.Variant)}
 
 // Agent config list entries that expand to a list.
 const (
