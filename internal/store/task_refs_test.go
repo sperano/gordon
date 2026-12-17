@@ -35,7 +35,7 @@ func TestResolveTask(t *testing.T) {
 	}{
 		{"Gordon ref", run.GordonRef(gordonIDOf(t, dbURL, 11)), 11},
 		{"no row", run.GordonRef(gordonOnly + 100), 0},
-		{"no Vikunja task: its Gordon id is its key", run.GordonRef(gordonOnly), gordonOnly},
+		{"Gordon-only task: its Gordon id is its key", run.GordonRef(gordonOnly), gordonOnly},
 	}
 	for _, c := range cases {
 		if got, err := s.ResolveTask(ctx, c.ref); err != nil || got != c.want {

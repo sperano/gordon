@@ -15,7 +15,7 @@ import (
 
 const triageFP = "kelos-agents/TaskSpawner/pr-ready/Error"
 
-// triageRow is Gordon task 20 (Vikunja 2500), an earlier triage task of
+// triageRow is Gordon task 20 (task key 2500), an earlier triage task of
 // triageFP, done.
 var triageRow = store.TaskRow{Key: 2500, Project: "hollingsworth", Title: "pr-ready fails", Status: store.StatusDone}
 

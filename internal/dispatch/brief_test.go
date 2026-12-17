@@ -46,7 +46,7 @@ func briefConfig(t *testing.T) dispatch.Config {
 // brief reader br (none when nil).
 func briefPrompt(t *testing.T, br *fakeBriefs) string {
 	t.Helper()
-	s := taskUpdated(vikunjaTask(gordonID), "claude-opus")
+	s := taskUpdated(blockedTask(gordonID), "claude-opus")
 	routing := profile.Defaults()
 	dec := route.Router{Config: routing}.DecideAuthenticated(s.delivery, s.state, ledger{})
 	ev, err := event.Parse(s.delivery)
@@ -76,7 +76,7 @@ func promptEnd(title, format, description string) string {
 
 // TestPromptQuotesTheRowsDescription: an implementation's prompt quotes
 // its task row's title and description, edited in Gordon (Markdown),
-// read once, not the fresh Vikunja task's.
+// read once, not the delivered task's.
 func TestPromptQuotesTheRowsDescription(t *testing.T) {
 	br := &fakeBriefs{b: store.TaskBrief{Title: "Ship it in Gordon",
 		Description: store.TaskDescription{Text: "Make it *so*.", Format: store.FormatMarkdown, Set: true}}}
@@ -89,7 +89,7 @@ func TestPromptQuotesTheRowsDescription(t *testing.T) {
 	}
 }
 
-// TestPromptQuotesTheRowsHTML: a row's description from Vikunja is named
+// TestPromptQuotesTheRowsHTML: an imported row's description is named
 // HTML.
 func TestPromptQuotesTheRowsHTML(t *testing.T) {
 	br := &fakeBriefs{b: store.TaskBrief{Title: "Row title",
@@ -100,7 +100,7 @@ func TestPromptQuotesTheRowsHTML(t *testing.T) {
 }
 
 // TestPromptFallsBackToTheFreshTask: without a reader, a failed read or
-// a row with no description, the prompt quotes the fresh Vikunja task's
+// a row with no description, the prompt quotes the delivered task's
 // title and HTML description.
 func TestPromptFallsBackToTheFreshTask(t *testing.T) {
 	want := promptEnd(title, "HTML", desc)

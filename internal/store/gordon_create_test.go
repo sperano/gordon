@@ -14,7 +14,7 @@ import (
 // TestCreateGordonTask: a Gordon-only task is created once per create
 // key, in the backlog, its empty agent and effort its project's
 // defaults, its mode do when none is given, with its labels and
-// relations; its task key is its Gordon id, and it has no Vikunja id.
+// relations; its task key is its Gordon id.
 func TestCreateGordonTask(t *testing.T) {
 	s, _ := storetest.Open(t)
 	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{{Project: "gordon", DefaultAgent: "claude-fable",
@@ -84,7 +84,7 @@ func TestCreateGordonTaskRefusals(t *testing.T) {
 
 // TestPushRuleTasks: a rule's tasks open or closed, newest first and at
 // most the limit, are the Gordon-only push tasks carrying its mark and
-// the tasks Vikunja holds carrying it (Legacy); another Gordon-only task
+// the imported tasks carrying it (Legacy); another Gordon-only task
 // carrying the mark counts for nothing.
 func TestPushRuleTasks(t *testing.T) {
 	s, dbURL := storetest.Open(t)
@@ -123,7 +123,7 @@ func TestPushRuleTasks(t *testing.T) {
 	storetest.Exec(t, dbURL, `UPDATE tasks SET created_by = 'eric' WHERE task_key = 2309`)
 	got, err = s.PushRuleTasks(ctx, "gordon", mark, true, 2)
 	if want := []store.RuleTask{{Key: 2309, Description: *withMark("aaa"), Legacy: true}}; err != nil || !reflect.DeepEqual(got, want) {
-		t.Fatalf("closed = %+v, %v; want the Vikunja one %+v", got, err, want)
+		t.Fatalf("closed = %+v, %v; want the imported one %+v", got, err, want)
 	}
 	if got, err := s.PushRuleTasks(ctx, "other", mark, true, 2); len(got) != 0 || err != nil {
 		t.Fatalf("another project's = %+v, %v; want none", got, err)
@@ -131,7 +131,7 @@ func TestPushRuleTasks(t *testing.T) {
 }
 
 // TestMarkedTasks: the task of a purpose is its create key's (own), else
-// the Vikunja-held tasks of the project carrying its mark that the match
+// the imported tasks of the project carrying its mark that the match
 // accepts, newest first.
 func TestMarkedTasks(t *testing.T) {
 	s, dbURL := storetest.Open(t)

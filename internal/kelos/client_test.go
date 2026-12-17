@@ -54,7 +54,7 @@ func client(t *testing.T, srv *kelostest.Server) (*kelos.Client, *observed) {
 
 func task(name string) kelos.Task {
 	return kelos.Task{Metadata: kelos.Metadata{Name: name, Labels: map[string]string{"v": "a"}},
-		Spec: kelos.Spec{Prompt: "p", Branch: "kelos/vikunja-1", Worker: &kelos.Worker{Type: "claude-code",
+		Spec: kelos.Spec{Prompt: "p", Branch: "kelos/task-1", Worker: &kelos.Worker{Type: "claude-code",
 			WorkspaceRef: &kelos.Ref{Name: "gordon"}}}}
 }
 

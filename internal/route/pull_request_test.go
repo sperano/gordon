@@ -168,7 +168,7 @@ func TestReadyForReviewAfterDraftPush(t *testing.T) {
 }
 
 // TestReviewRunNameFromFreshBranch: only the fresh head branch decides
-// whether a review is named after its Vikunja task.
+// whether a review is named after its task.
 func TestReviewRunNameFromFreshBranch(t *testing.T) {
 	r := router()
 	other := openPR()

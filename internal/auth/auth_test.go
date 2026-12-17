@@ -114,7 +114,7 @@ func TestSign(t *testing.T) {
 		t.Errorf("unknown source: %v", err)
 	}
 	if _, _, err := Sign(event.SourceTask, []byte("kv"), []byte("body")); !errors.Is(err, ErrUnknownSource) {
-		t.Errorf("vikunja source: %v", err)
+		t.Errorf("task source: %v", err)
 	}
 	if _, _, err := Sign(event.SourceGitHub, nil, []byte("body")); !errors.Is(err, ErrNoKey) {
 		t.Errorf("empty key: %v", err)
@@ -132,10 +132,10 @@ func TestMaxBodyBytes(t *testing.T) {
 		}
 	}
 	if _, ok := MaxBodyBytes(event.SourceTask); ok {
-		t.Error("MaxBodyBytes(vikunja) known")
+		t.Error("MaxBodyBytes(task) known")
 	}
 	if _, ok := Header(event.SourceTask); ok {
-		t.Error("Header(vikunja) known")
+		t.Error("Header(task) known")
 	}
 	if _, ok := MaxBodyBytes("gitlab"); ok {
 		t.Error("MaxBodyBytes(gitlab) known")

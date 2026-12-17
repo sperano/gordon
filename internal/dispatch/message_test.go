@@ -46,7 +46,7 @@ func askMessageSent(t event.Task, agent string) sample {
 // quotes the comment.
 func TestMessageFollowUpIsBuilt(t *testing.T) {
 	cfg := fixture(t)
-	rn, _ := prepared(t, cfg, messageSent(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp)
+	rn, _ := prepared(t, cfg, messageSent(blockedTask(gordonID, "pr open")), run.TaskFollowUp)
 	if rn.Name != "grdn-2051-gordon-followup-msg42" || rn.Task == nil || rn.Task.Metadata.Name != rn.Name {
 		t.Fatalf("run %q, Task %+v", rn.Name, rn.Task)
 	}
@@ -81,12 +81,12 @@ func TestMessageFollowUpIsBuilt(t *testing.T) {
 // or comment is named.
 func TestMessageStartQuotesTheDescription(t *testing.T) {
 	cfg := fixture(t)
-	rn, _ := prepared(t, cfg, messageSent(vikunjaTask(gordonID)), run.TaskCommand)
+	rn, _ := prepared(t, cfg, messageSent(blockedTask(gordonID)), run.TaskCommand)
 	if rn.Name != "grdn-2051-gordon-impl-opus" || rn.Task == nil || rn.Task.Metadata.Name != rn.Name ||
 		rn.Identity.Family != run.TaskImplement || rn.Identity.MessageID != 0 {
 		t.Fatalf("run %q %+v, Task %+v", rn.Name, rn.Identity, rn.Task)
 	}
-	start, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
+	start, _ := prepared(t, cfg, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
 	prompt := rn.Task.Spec.Prompt
 	// The start's prompt, with the message as the transcript's newest entry.
 	want := strings.Replace(start.Task.Spec.Prompt, transcriptBlock(sampleRendered),
@@ -108,7 +108,7 @@ func TestMessageStartQuotesTheDescription(t *testing.T) {
 // owner.
 func TestAskMessageFollowUpQuotesTheRelay(t *testing.T) {
 	cfg := fixture(t)
-	rn, _ := prepared(t, cfg, askMessageSent(vikunjaTask(gordonID, "pr open"), "claude-opus"), run.TaskFollowUp)
+	rn, _ := prepared(t, cfg, askMessageSent(blockedTask(gordonID, "pr open"), "claude-opus"), run.TaskFollowUp)
 	prompt := rn.Task.Spec.Prompt
 	want := "<request>\n" + transcript.Relayed("claude-opus", messageText) + "\n</request>"
 	if !strings.Contains(prompt, want) || !strings.Contains(prompt, "Owner: eric\nMessage: 42 (sent through Gordon)\n") {
@@ -136,7 +136,7 @@ func TestMessageFollowUpRefusesACommentOnlyTemplate(t *testing.T) {
 			}
 			cfg.Families[run.TaskFollowUp] = fam
 			b := dispatch.Builder{Routing: profile.Defaults(), Config: cfg}
-			fd := decided(t, b, messageSent(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp)
+			fd := decided(t, b, messageSent(blockedTask(gordonID, "pr open")), run.TaskFollowUp)
 			if fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeTemplate ||
 				len(fd.Runs) != 0 || len(fd.Actions) != 0 {
 				t.Fatalf("decision %+v", fd)
@@ -158,7 +158,7 @@ func TestRefusedBuildLeavesTheTaskNotRunning(t *testing.T) {
 				fam.Prompt = "Comment: {{.comment}}"
 				cfg.Families[run.TaskFollowUp] = fam
 			}
-			s := messageSent(vikunjaTask(gordonID, "pr open"))
+			s := messageSent(blockedTask(gordonID, "pr open"))
 			b := dispatch.Builder{Routing: profile.Defaults(), Config: cfg}
 			dec := route.Router{Config: b.Routing}.DecideAuthenticated(s.delivery, s.state, ledger{})
 			if dec.StatusChange == nil || dec.StatusChange.Status != route.StatusRunning {

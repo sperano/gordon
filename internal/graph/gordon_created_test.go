@@ -7,22 +7,22 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// gordonOnlyView is task 3, which has no Vikunja task.
+// gordonOnlyView is task 3, created in Gordon (no imported task key).
 func gordonOnlyView() store.TaskView {
 	v := view(3, store.StatusBacklog, 0)
 	v.Row.Key = 0
 	return v
 }
 
-func withoutVikunjaStore() *graphtest.Store {
+func gordonCreatedStore() *graphtest.Store {
 	return &graphtest.Store{Views: []store.TaskView{view(1, store.StatusBacklog, 0), gordonOnlyView()}}
 }
 
-// TestTaskWithoutVikunjaAnswersNull: a task without a Vikunja task reads
+// TestGordonCreatedTaskAnswersEmpty: a task created in Gordon reads
 // as a task and as a summary, and its runs, pull
 // requests, run streams, cost and agent subtasks read empty.
-func TestTaskWithoutVikunjaAnswersNull(t *testing.T) {
-	s := withoutVikunjaStore()
+func TestGordonCreatedTaskAnswersEmpty(t *testing.T) {
+	s := gordonCreatedStore()
 	wantData(t, run(t, s, `{ task(id: 3) { id title runs { name } pullRequests { number }
 		runStreams { runName } cost { status costUSD runs { taskUid } } agentSubtasks { proposals { id } } } }`),
 		`{"task":{"id":"3","title":"Task C","runs":[],"pullRequests":[],"runStreams":[],
@@ -32,11 +32,11 @@ func TestTaskWithoutVikunjaAnswersNull(t *testing.T) {
 		`{"inbox":{"review":[{"id":"3"}]}}`)
 }
 
-// TestCommandWithoutVikunja: a command on a task without a Vikunja task,
+// TestCommandOnAGordonCreatedTask: a command on a task created in Gordon,
 // a relation to one and a new task's relation to one are stored naming
 // it by its task key, its Gordon id; the outcome of a command on one
 // reads as any other's.
-func TestCommandWithoutVikunja(t *testing.T) {
+func TestCommandOnAGordonCreatedTask(t *testing.T) {
 	for name, c := range map[string]struct {
 		q         string
 		task, rel int64
@@ -44,7 +44,7 @@ func TestCommandWithoutVikunja(t *testing.T) {
 		"start":       {`mutation { startTask(id: 3, key: "k") { task } }`, 3, 0},
 		"relation to": {`mutation { setRelation(id: 1, key: "k", kind: RELATED, other: 3) { task } }`, 1001, 3},
 	} {
-		s := withoutVikunjaStore()
+		s := gordonCreatedStore()
 		if got := run(t, s, c.q).messages(); len(got) != 0 {
 			t.Fatalf("%s: errors %q", name, got)
 		}
@@ -53,7 +53,7 @@ func TestCommandWithoutVikunja(t *testing.T) {
 			t.Errorf("%s: stored %+v, want task %d, other %d", name, s.Commands, c.task, c.rel)
 		}
 	}
-	s := withoutVikunjaStore()
+	s := gordonCreatedStore()
 	q := `mutation { createTask(project: "gordon", key: "n", title: "T", fields: {relations: [{kind: PARENT, other: 3}]}) { duplicate } }`
 	if got := run(t, s, q).messages(); len(got) != 0 {
 		t.Fatalf("new relation: errors %q", got)
@@ -64,9 +64,9 @@ func TestCommandWithoutVikunja(t *testing.T) {
 	wantData(t, run(t, s, `{ commandOutcome(id: 3, key: "k") { state } }`), `{"commandOutcome":{"state":"WAITING"}}`)
 }
 
-// TestParseQuickAddRelatesATaskWithoutVikunja: a relation to a task
-// without a Vikunja task is a chip like any other.
-func TestParseQuickAddRelatesATaskWithoutVikunja(t *testing.T) {
+// TestParseQuickAddRelatesAGordonCreatedTask: a relation to a task
+// created in Gordon is a chip like any other.
+func TestParseQuickAddRelatesAGordonCreatedTask(t *testing.T) {
 	s := settingsStore()
 	s.Views = []store.TaskView{view(1, store.StatusBacklog, 0), gordonOnlyView()}
 	wantData(t, run(t, s, `{ parseQuickAdd(line: "T #3", project: "gordon") { ok relations { task }
@@ -75,11 +75,11 @@ func TestParseQuickAddRelatesATaskWithoutVikunja(t *testing.T) {
 		"detail":"Task C","error":null}]}}`)
 }
 
-// TestTaskWithoutVikunjaReadsItsRunsByGordonID: the runs and pull
-// requests of a task without a Vikunja task are the ones keyed by its
+// TestGordonCreatedTaskReadsItsRunsByGordonID: the runs and pull
+// requests of a task created in Gordon are the ones keyed by its
 // task key, its Gordon id.
-func TestTaskWithoutVikunjaReadsItsRunsByGordonID(t *testing.T) {
-	s := withoutVikunjaStore()
+func TestGordonCreatedTaskReadsItsRunsByGordonID(t *testing.T) {
+	s := gordonCreatedStore()
 	s.Runs = map[int64][]store.RunView{3: {{Name: "grdn-3-gordon-impl-opus", Family: "task-implement"}}}
 	s.PRs = []store.PRLink{{Repository: "sperano/gordon", Number: 9, TaskID: 3}}
 	wantData(t, run(t, s, `{ task(id: 3) { runs { name } pullRequests { number } } }`),

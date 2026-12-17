@@ -51,7 +51,7 @@ func TestDraftSweep(t *testing.T) {
 	st := &sweepStore{stale: []store.StaleDraft{
 		{Repository: "sperano/gordon", Number: 110, DraftedAt: at, Run: "vik-2297-gordon-followup-110-rev6254092397",
 			InboxID: 7, Project: "gordon"}}}
-	projects := []profile.Project{{Name: "gordon", Repository: "sperano/gordon"}, {Name: "vikunja-only"},
+	projects := []profile.Project{{Name: "gordon", Repository: "sperano/gordon"}, {Name: "no-repository"},
 		{Name: "vigie", Repository: "sperano/vigie"}}
 	d := &DraftSweep{Store: st, Projects: projects, Log: sweepLog()}
 	if err := d.Once(context.Background()); err != nil {
@@ -73,7 +73,7 @@ func TestDraftSweep(t *testing.T) {
 // stale draft queues nothing; a failed list or queue is returned.
 func TestDraftSweepNothing(t *testing.T) {
 	st := &sweepStore{}
-	if err := (&DraftSweep{Store: st, Projects: []profile.Project{{Name: "vikunja-only"}}, Log: sweepLog()}).Once(context.Background()); err != nil || st.listed {
+	if err := (&DraftSweep{Store: st, Projects: []profile.Project{{Name: "no-repository"}}, Log: sweepLog()}).Once(context.Background()); err != nil || st.listed {
 		t.Errorf("without repositories: %v, listed %v", err, st.listed)
 	}
 	projects := []profile.Project{{Name: "gordon", Repository: "sperano/gordon"}}

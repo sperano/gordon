@@ -48,8 +48,8 @@ func TestSetTaskPriority(t *testing.T) {
 	}
 }
 
-// TestTaskPriorityOutlivesTheSync: the task sync, which rewrites a row
-// from Vikunja, keeps its priority, and the task lists read it.
+// TestTaskPriorityOutlivesTheSync: the task seed, which rewrites a
+// row, keeps its priority, and the task lists read it.
 func TestTaskPriorityOutlivesTheSync(t *testing.T) {
 	owner, web, _ := webStore(t)
 	id := gordonID(t, owner, 102)
@@ -92,9 +92,9 @@ func TestSetTaskPriorityRefusals(t *testing.T) {
 	}
 }
 
-// TestSetTaskPriorityWithoutVikunja: a task only Gordon holds takes a
+// TestSetTaskPriorityOfAGordonOnlyTask: a task only Gordon holds takes a
 // priority too.
-func TestSetTaskPriorityWithoutVikunja(t *testing.T) {
+func TestSetTaskPriorityOfAGordonOnlyTask(t *testing.T) {
 	_, web, dbURL := webStore(t)
 	id := gordonOnly(t, dbURL, "Gordon only", "backlog")
 	if changed, err := web.SetTaskPriority(ctx, id, store.PriorityMedium); err != nil || !changed {

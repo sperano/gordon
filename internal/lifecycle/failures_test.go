@@ -27,7 +27,7 @@ func (q *queued) QueueRunActions(_ context.Context, inboxID int64, family run.Fa
 }
 
 func TestFailures(t *testing.T) {
-	failed := store.ObservedRun{Name: "vikunja-gordon-claude-opus-5", InboxID: 3, Family: run.TaskImplement,
+	failed := store.ObservedRun{Name: "grdn-5-gordon-impl-opus", InboxID: 3, Family: run.TaskImplement,
 		Project: "gordon", TaskID: 5}
 	followUp := failed
 	followUp.Name, followUp.Family = "grdn-5-gordon-followup-msg9", run.TaskFollowUp
@@ -43,7 +43,7 @@ func TestFailures(t *testing.T) {
 		want  []string
 	}{
 		{"failed", failed, kelos.PhaseFailed, []string{
-			"post-notice:task/5:failed:vikunja-gordon-claude-opus-5|vikunja-gordon-claude-opus-5",
+			"post-notice:task/5:failed:grdn-5-gordon-impl-opus|grdn-5-gordon-impl-opus",
 			"add-label:task/5:agent-error|"}},
 		{"failed follow-up", followUp, kelos.PhaseFailed, []string{
 			"post-notice:task/5:failed:grdn-5-gordon-followup-msg9|grdn-5-gordon-followup-msg9",
@@ -89,7 +89,7 @@ func (q *familyQueue) QueueRunActions(ctx context.Context, inboxID int64, family
 func TestFailuresSkipLimitStops(t *testing.T) {
 	q := &queued{}
 	f := &Failures{Store: q, Policy: profile.Defaults().Policy}
-	r := store.ObservedRun{Name: "vikunja-gordon-claude-opus-5", InboxID: 3, Family: run.TaskImplement, Project: "gordon", TaskID: 5}
+	r := store.ObservedRun{Name: "grdn-5-gordon-impl-opus", InboxID: 3, Family: run.TaskImplement, Project: "gordon", TaskID: 5}
 	stop := kelos.Task{Status: &kelos.Status{Phase: kelos.PhaseFailed, Results: map[string]string{kelos.ResultLimitType: "weekly"}}}
 	if err := f.Finished(context.Background(), r, stop); err != nil {
 		t.Fatal(err)

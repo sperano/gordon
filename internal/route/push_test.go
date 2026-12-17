@@ -17,7 +17,7 @@ const (
 	pushSHA  = "4f2a9c1e0b7d3a5c8e6f1a2b3c4d5e6f7a8b9c0d"
 	pushOld  = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d"
 	pushRepo = "sperano/hollingsworth"
-	// dotFiles is Dot Files' Vikunja project in the defaults.
+	// dotFiles is Dot Files' project id in the defaults.
 	dotFiles = 1
 )
 
@@ -215,7 +215,7 @@ func TestPushCatchUpTrustsOnlyGordonsTasks(t *testing.T) {
 	}
 }
 
-// TestPushCatchUpNeedsAServiceUser: with no Gordon Vikunja user
+// TestPushCatchUpNeedsAServiceUser: with no Gordon service user
 // configured, no task counts as Gordon's, an authorless one included.
 func TestPushCatchUpNeedsAServiceUser(t *testing.T) {
 	r := pushRouter(pushRule("agentshared", "**"))

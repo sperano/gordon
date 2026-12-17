@@ -32,7 +32,7 @@ func onlyRun(t *testing.T, fd route.FamilyDecision) route.Run {
 // TestTaskRunsKeyedByGordonID: each family that starts a run of a task
 // names it grdn-<Gordon id> and branches it kelos/task-<Gordon id> once
 // the ledger keys the task's runs by its Gordon id, while its notices and
-// writes still target the Vikunja task.
+// writes still target the task by its task key.
 func TestTaskRunsKeyedByGordonID(t *testing.T) {
 	t.Run("start command", func(t *testing.T) {
 		_, fd := decideCmd(t, router(), event.Command{Name: event.CommandStart},
@@ -126,7 +126,7 @@ func TestTaskLinkOnAGordonBranch(t *testing.T) {
 				t.Fatalf("%s %s %s, want pr-open %s", fd.Family, fd.Outcome, fd.Reason, c.outcome)
 			}
 			if c.outcome == route.Act && !slices.Contains(keys(fd.Actions), "post-notice:task/5:pr-open:sperano/vigie#4") {
-				t.Errorf("actions %v, want the Vikunja task told", keys(fd.Actions))
+				t.Errorf("actions %v, want the task told", keys(fd.Actions))
 			}
 		})
 	}
@@ -134,7 +134,7 @@ func TestTaskLinkOnAGordonBranch(t *testing.T) {
 
 // TestPRRunsOnAGordonBranch: a run on a kelos/task-<id> pull request
 // leads with grdn-<id>, and its linked task counts only when read for
-// that branch: one read for the same Vikunja id under its legacy branch
+// that branch: one read for the same task key under its legacy branch
 // is retried.
 func TestPRRunsOnAGordonBranch(t *testing.T) {
 	r := router()

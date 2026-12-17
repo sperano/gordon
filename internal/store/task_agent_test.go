@@ -48,7 +48,7 @@ func setAgent(t *testing.T, s *store.Store, key string, id int64, agent string) 
 }
 
 // TestWithSetAgent: the owner's set-agent writes a row's agent, once or
-// again; a sync reading the same agent from Vikunja, or none, leaves it;
+// again; a seed of the same agent, or none, leaves it;
 // a task without a row is swapped and has nothing written, and its read
 // is refused (ErrNoTaskRow).
 func TestWithSetAgent(t *testing.T) {

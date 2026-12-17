@@ -15,7 +15,7 @@ import (
 // migration before Gordon holds the descriptions.
 const taskDeletedV2Version = 35
 
-// withDescription is row with Vikunja's description d.
+// withDescription is row with the seeded description d.
 func withDescription(row store.TaskRow, d string) store.TaskRow {
 	row.Description = &d
 	return row
@@ -41,9 +41,9 @@ func markdown(text string) store.TaskDescription {
 	return store.TaskDescription{Text: text, Format: store.FormatMarkdown, Set: true}
 }
 
-// descriptionEdits are the edit-description entries of Vikunja task
-// vikunja's transcript, as author and body pairs, oldest first.
-func descriptionEdits(t *testing.T, dbURL string, vikunja int64) [][2]string {
+// descriptionEdits are the edit-description entries of the transcript of
+// the task keyed key, as author and body pairs, oldest first.
+func descriptionEdits(t *testing.T, dbURL string, key int64) [][2]string {
 	t.Helper()
 	conn, err := pgx.Connect(ctx, dbURL)
 	if err != nil {
@@ -52,7 +52,7 @@ func descriptionEdits(t *testing.T, dbURL string, vikunja int64) [][2]string {
 	defer conn.Close(ctx)
 	rows, err := conn.Query(ctx, `SELECT author, body FROM transcript_entries
 		WHERE task_key = $1 AND source = 'gordon' AND kind = 'command' AND detail = $2 ORDER BY id`,
-		vikunja, store.DescriptionEditDetail)
+		key, store.DescriptionEditDetail)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestMigrateDescriptionsAfterTaskDeleted(t *testing.T) {
 	if err := s.MigrateV2To(ctx, taskDeletedV2Version); err != nil {
 		t.Fatal(err)
 	}
-	id := vikunjaTask(t, dbURL, 42, "Imported", "backlog")
+	id := importedTask(t, dbURL, 42, "Imported", "backlog")
 	storetest.Exec(t, dbURL, `UPDATE tasks SET description = '<p>old</p>' WHERE id = $1`, id)
 	if _, err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
@@ -89,7 +89,7 @@ func TestMigrateDescriptionsAfterTaskDeleted(t *testing.T) {
 	}
 }
 
-// TestSyncFillsAnUnsetDescriptionOnly: the sync writes Vikunja's
+// TestSyncFillsAnUnsetDescriptionOnly: the seed writes the seeded
 // description into a row without one (a new row, or one synced before
 // Gordon held them), and never changes it once set.
 func TestSyncFillsAnUnsetDescriptionOnly(t *testing.T) {
@@ -111,7 +111,7 @@ func TestSyncFillsAnUnsetDescriptionOnly(t *testing.T) {
 		t.Fatalf("new row: %+v", d)
 	}
 	if n := sync(withDescription(taskRow(1, store.StatusBacklog), "<p>filled</p>"),
-		withDescription(taskRow(2, store.StatusBacklog), "<p>edited in Vikunja</p>")); n != 1 {
+		withDescription(taskRow(2, store.StatusBacklog), "<p>edited at the source</p>")); n != 1 {
 		t.Fatalf("%d rows changed, want 1: the row filled", n)
 	}
 	if d := description(t, s, one); d != html("<p>filled</p>") {
@@ -179,9 +179,9 @@ func TestEditTaskDescriptionRefusals(t *testing.T) {
 	}
 }
 
-// TestEditDescriptionWithoutVikunja: a task without a Vikunja task takes
+// TestEditDescriptionOfAGordonOnlyTask: a Gordon-only task takes
 // the edit, recorded on its transcript, keyed by its Gordon id.
-func TestEditDescriptionWithoutVikunja(t *testing.T) {
+func TestEditDescriptionOfAGordonOnlyTask(t *testing.T) {
 	owner, web, dbURL := webStore(t)
 	id := gordonOnly(t, dbURL, "Gordon only", "backlog")
 	if changed, err := web.EditTaskDescription(ctx, id, "here", "eric"); err != nil || !changed {

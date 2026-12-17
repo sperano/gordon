@@ -304,7 +304,7 @@ func (l *lockCount) WithTargetLock(ctx context.Context, target string, fn func(c
 // attempts recorded.
 var fakeNow = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 
-// taskIDs are the Gordon ids of Vikunja tasks; err fails every read.
+// taskIDs are the Gordon ids of tasks by task key; err fails every read.
 type taskIDs struct {
 	ids map[int64]int64
 	err error
@@ -321,7 +321,7 @@ func (t taskIDs) TaskByKey(_ context.Context, taskID int64) (int64, store.TaskRo
 	return id, store.TaskRow{Key: taskID}, nil
 }
 
-// pages link a web app on which Vikunja tasks 5 and 7 are Gordon's 41
+// pages link a web app on which the tasks of keys 5 and 7 are Gordon's 41
 // and 43.
 var pages = lifecycle.Links{Web: "https://gordon.example", Tasks: taskIDs{ids: map[int64]int64{5: 41, 7: 43}}}
 

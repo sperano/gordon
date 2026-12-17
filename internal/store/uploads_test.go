@@ -14,7 +14,7 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// uploadTask is the Vikunja id of the task the uploads are attached to.
+// uploadTask is the key of the task the uploads are attached to.
 const uploadTask = 640
 
 // shortChunkTail is the bytes past whole chunks in an upload whose last
@@ -105,7 +105,7 @@ func uploadTaskRow(t *testing.T, s *store.Store, taskID int64) int64 {
 
 // TestCopyUploadsCopiesOnce: each upload becomes the task's stored
 // attachment, in order, content and author included, naming the upload
-// it was copied from and no Vikunja attachment; a second copy answers the same attachments and stores
+// it was copied from and no imported attachment; a second copy answers the same attachments and stores
 // nothing new.
 func TestCopyUploadsCopiesOnce(t *testing.T) {
 	s, dbURL := storetest.Open(t)

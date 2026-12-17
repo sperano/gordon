@@ -52,7 +52,7 @@ func stepsFixture(t *testing.T, prompt string) dispatch.Config {
 // stepsSample is an update of the gordon task whose first step of merge
 // headSHA succeeded: its second step runs.
 func stepsSample() sample {
-	s := taskUpdated(vikunjaTask(gordonID, "in progress"), "claude-opus")
+	s := taskUpdated(blockedTask(gordonID, "in progress"), "claude-opus")
 	// A merged task waits for no blocker: no start.
 	s.state.Task.Relations = event.Relations{}
 	s.state.Steps = &route.Steps{Merge: &route.StepsMerge{SHA: headSHA, Repository: "sperano/gordon", PR: prNumber,

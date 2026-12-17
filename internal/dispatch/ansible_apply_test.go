@@ -53,7 +53,7 @@ func ansibleApplyFixture(t *testing.T) dispatch.Config {
 }
 
 func ansibleApplySample() sample {
-	tk := vikunjaTask(gordonID)
+	tk := blockedTask(gordonID)
 	tk.Mode, tk.OpsTarget = event.NewTaskOps, "ansible"
 	return taskUpdated(tk, "claude-opus")
 }

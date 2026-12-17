@@ -17,7 +17,7 @@ import (
 
 var ctx = context.Background()
 
-const runName = "vikunja-hollingsworth-claude-opus-5"
+const runName = "grdn-5-hollingsworth-impl-opus"
 
 func startRun() runs {
 	return runs{runName: {Name: runName, Family: run.TaskImplement, Model: "claude-opus-5-5[1m]", Effort: "medium",
@@ -58,7 +58,7 @@ func TestMarkedCommentDoesNotSuppress(t *testing.T) {
 func TestFollowUpStartIsOneComment(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
-	name := "vikunja-fu-hollingsworth-5-c9"
+	name := "grdn-5-hollingsworth-followup-cmt9"
 	ex := executor(f, runs{name: {Name: name, Family: run.TaskFollowUp,
 		Identity: run.Identity{Family: run.TaskFollowUp, TaskID: 5, CommentID: 9}}})
 	a := action.Notice(action.Task(5), notice.Start, name)

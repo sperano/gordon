@@ -12,8 +12,8 @@ import (
 	"github.com/sperano/gordon/internal/route"
 )
 
-// withMoves is withSubtasks whose agent created subtask 9 (Vikunja
-// 2108) and a proposal not created yet, with projects gordon and dummy
+// withMoves is withSubtasks whose agent created subtask 9 (task
+// key 2108) and a proposal not created yet, with projects gordon and dummy
 // configured.
 func withMoves(t *testing.T) (*fixture, *fakeCommands) {
 	f, cmds, subs := withSubtasks(t)
@@ -33,7 +33,7 @@ func withMoves(t *testing.T) (*fixture, *fakeCommands) {
 
 // TestMoveTaskQueuesAMove: the agent moves its own task (task_id
 // omitted or its own) or a subtask it created; each call is a move
-// command on that task's Vikunja id under the tool's key.
+// command on that task's task key under the tool's key.
 func TestMoveTaskQueuesAMove(t *testing.T) {
 	for _, c := range []struct {
 		name, args string

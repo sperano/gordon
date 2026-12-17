@@ -56,7 +56,7 @@ func clearAffinity(cfg *dispatch.Config) {
 
 func archRun(t *testing.T, cfg dispatch.Config, routing profile.Config, labels ...string) route.Run {
 	t.Helper()
-	rn, _ := preparedWith(t, routing, cfg, taskUpdated(vikunjaTask(gordonID, labels...), "claude-opus"), run.TaskImplement)
+	rn, _ := preparedWith(t, routing, cfg, taskUpdated(blockedTask(gordonID, labels...), "claude-opus"), run.TaskImplement)
 	return rn
 }
 
@@ -160,7 +160,7 @@ func TestArchLabelRefusesMalformedAffinity(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cfg, routing := archFixture(t, nil)
 			setVariantAffinity(&cfg, affinity)
-			s := taskUpdated(vikunjaTask(gordonID, "amd64"), "claude-opus")
+			s := taskUpdated(blockedTask(gordonID, "amd64"), "claude-opus")
 			fd := preparedArchDecision(t, cfg, routing, s)
 			if fd.Outcome != route.Reject || fd.Reason != "task-spec-"+dispatch.CodePod {
 				t.Fatalf("decision = %s %s, want pod rejection", fd.Outcome, fd.Reason)
@@ -187,7 +187,7 @@ func TestArchLabelsOfOneArchitectureAndUnknownLabelsAreFine(t *testing.T) {
 
 func TestConflictingArchLabelsRefuseTask(t *testing.T) {
 	cfg, routing := archFixture(t, nil)
-	s := taskUpdated(vikunjaTask(gordonID, "amd64", "arm"), "claude-opus")
+	s := taskUpdated(blockedTask(gordonID, "amd64", "arm"), "claude-opus")
 	fd := preparedArchDecision(t, cfg, routing, s)
 	if fd.Outcome != route.Reject || fd.Reason != "task-spec-"+dispatch.CodeArchLabelConflict || len(fd.Runs) != 0 || len(fd.Actions) != 0 {
 		t.Fatalf("decision = %s %s, %d runs, %d actions", fd.Outcome, fd.Reason, len(fd.Runs), len(fd.Actions))

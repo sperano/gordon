@@ -10,7 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// moveToDummy is the move-task of task 5 to project dummy (Vikunja 142).
+// moveToDummy is the move-task of task 5 to project dummy (id 142).
 func moveToDummy() action.Action {
 	a := action.New(action.MoveTask, action.Task(5), "142")
 	a.Key += ":web-k1"

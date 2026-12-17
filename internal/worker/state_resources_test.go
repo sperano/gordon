@@ -12,7 +12,7 @@ import (
 	"github.com/sperano/gordon/internal/route"
 )
 
-// fakeResources serves task rows' choices by Vikunja id and records each
+// fakeResources serves task rows' choices by task key and records each
 // read.
 type fakeResources struct {
 	rows  map[int64]route.Resources
@@ -32,7 +32,7 @@ func taskUpdatedEvent(cfg profile.Config) event.Event {
 }
 
 // TestStateReaderReadsTheTaskRowsChoices: a read task comes with its
-// row's cores and memory choices, read by its Vikunja id; a task without
+// row's cores and memory choices, read by its task key; a task without
 // a row or choice with none (read, not nil).
 func TestStateReaderReadsTheTaskRowsChoices(t *testing.T) {
 	cfg := profile.Defaults()

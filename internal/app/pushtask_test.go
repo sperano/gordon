@@ -12,47 +12,47 @@ import (
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// TestVikunjaExecutorTakesThePushTasks: the lifecycle executor performs
+// TestTaskExecutorTakesThePushTasks: the lifecycle executor performs
 // create-push-task with the routing file's rules, finding a rule's tasks
 // in the store and creating them there, for the configured projects.
-func TestVikunjaExecutorTakesThePushTasks(t *testing.T) {
+func TestTaskExecutorTakesThePushTasks(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults()}
 	cfg.Routing.PushTasks = []profile.PushTask{{Name: "agentshared"}}
 	cfg.Routing.Projects = []profile.Project{{Name: "gordon", ID: 12, AutoAssignVariant: "claude-opus"}}
 	out := map[action.Kind]worker.Executor{}
 	lifecycleExecutors(out, cfg, nil, nil, nil, nil)
-	vk, ok := out[action.CreatePushTask].(worker.ByProvider).Executors[upstream.ProviderTask].(*lifecycle.Executor)
+	ex, ok := out[action.CreatePushTask].(worker.ByProvider).Executors[upstream.ProviderTask].(*lifecycle.Executor)
 	if !ok {
 		t.Fatalf("create-push-task executors %+v", out[action.CreatePushTask])
 	}
-	if len(vk.PushTasks) != 1 || vk.PushTasks[0].Name != "agentshared" || vk.PushRows == nil || vk.Gordon == nil {
-		t.Fatalf("executor push tasks %+v, rows %v, Gordon %v", vk.PushTasks, vk.PushRows, vk.Gordon)
+	if len(ex.PushTasks) != 1 || ex.PushTasks[0].Name != "agentshared" || ex.PushRows == nil || ex.Gordon == nil {
+		t.Fatalf("executor push tasks %+v, rows %v, Gordon %v", ex.PushTasks, ex.PushRows, ex.Gordon)
 	}
 	want := []lifecycle.ProjectRef{{Name: "gordon", ID: 12, AutoAssignVariant: "claude-opus"}}
-	if !reflect.DeepEqual(vk.Projects, want) {
-		t.Fatalf("executor projects %+v, want %+v", vk.Projects, want)
+	if !reflect.DeepEqual(ex.Projects, want) {
+		t.Fatalf("executor projects %+v, want %+v", ex.Projects, want)
 	}
 }
 
-// TestVikunjaExecutorTakesTheMajorTasks: the lifecycle executor performs
+// TestTaskExecutorTakesTheMajorTasks: the lifecycle executor performs
 // create-major-task with the routing file's rules and the GitHub reader
 // passed in.
-func TestVikunjaExecutorTakesTheMajorTasks(t *testing.T) {
+func TestTaskExecutorTakesTheMajorTasks(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults()}
 	prs := upstream.GitHub{Client: &upstream.Client{BaseURL: "https://github.example"}}
 	out := map[action.Kind]worker.Executor{}
 	lifecycleExecutors(out, cfg, nil, nil, nil, prs)
-	vk, ok := out[action.CreateMajorTask].(worker.ByProvider).Executors[upstream.ProviderTask].(*lifecycle.Executor)
+	ex, ok := out[action.CreateMajorTask].(worker.ByProvider).Executors[upstream.ProviderTask].(*lifecycle.Executor)
 	if !ok {
 		t.Fatalf("create-major-task executors %+v", out[action.CreateMajorTask])
 	}
-	if !reflect.DeepEqual(vk.MajorTasks, cfg.Routing.MajorTasks) || len(vk.MajorTasks) != 1 {
-		t.Fatalf("executor major tasks %+v, want %+v", vk.MajorTasks, cfg.Routing.MajorTasks)
+	if !reflect.DeepEqual(ex.MajorTasks, cfg.Routing.MajorTasks) || len(ex.MajorTasks) != 1 {
+		t.Fatalf("executor major tasks %+v, want %+v", ex.MajorTasks, cfg.Routing.MajorTasks)
 	}
-	if vk.MajorRows == nil {
+	if ex.MajorRows == nil {
 		t.Fatal("executor finds no major task rows")
 	}
-	if got, ok := vk.PRs.(upstream.GitHub); !ok || got.Client != prs.Client {
-		t.Fatalf("executor reader %+v, want the one passed in", vk.PRs)
+	if got, ok := ex.PRs.(upstream.GitHub); !ok || got.Client != prs.Client {
+		t.Fatalf("executor reader %+v, want the one passed in", ex.PRs)
 	}
 }

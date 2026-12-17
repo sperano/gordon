@@ -15,7 +15,7 @@ import (
 )
 
 // TestEachMutationStoresItsCommand: every mutation stores the /v2/
-// command of the same name on the task (Vikunja id 1000 + its id), its
+// command of the same name on the task (task key 1000 + its id), its
 // arguments carried over.
 func TestEachMutationStoresItsCommand(t *testing.T) {
 	cases := []struct {

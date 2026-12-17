@@ -7,13 +7,13 @@ import (
 
 func TestKeysAreStableAndDistinct(t *testing.T) {
 	cases := map[string]Action{
-		"submit-task:kelos/kelos-agents/vikunja-vigie-gpt-sol-12": New(SubmitTask, KelosTask("kelos-agents", "vikunja-vigie-gpt-sol-12"), ""),
-		"react:task/comment/9:eyes":                               New(React, TaskComment(9), "eyes"),
-		"add-label:github/sperano/vigie/pull/4:kelos:follow-up":   New(AddLabel, PullRequest("sperano/vigie", 4), "kelos:follow-up"),
-		"react:github/sperano/vigie/l/7:eyes":                     New(React, GitHubComment("sperano/vigie", "l", 7), "eyes"),
-		"post-notice:task/12:merged:sperano/vigie#4":              Notice(Task(12), "merged", "sperano/vigie#4"),
-		"post-notice:task/comment/9:discuss-start":                Notice(TaskComment(9), "discuss-start", ""),
-		"create-push-task:task/project/3:rule":                    New(CreatePushTask, TaskProject(3), "rule"),
+		"submit-task:kelos/kelos-agents/grdn-12-vigie-impl-sol": New(SubmitTask, KelosTask("kelos-agents", "grdn-12-vigie-impl-sol"), ""),
+		"react:task/comment/9:eyes":                             New(React, TaskComment(9), "eyes"),
+		"add-label:github/sperano/vigie/pull/4:kelos:follow-up": New(AddLabel, PullRequest("sperano/vigie", 4), "kelos:follow-up"),
+		"react:github/sperano/vigie/l/7:eyes":                   New(React, GitHubComment("sperano/vigie", "l", 7), "eyes"),
+		"post-notice:task/12:merged:sperano/vigie#4":            Notice(Task(12), "merged", "sperano/vigie#4"),
+		"post-notice:task/comment/9:discuss-start":              Notice(TaskComment(9), "discuss-start", ""),
+		"create-push-task:task/project/3:rule":                  New(CreatePushTask, TaskProject(3), "rule"),
 	}
 	for want, a := range cases {
 		if a.Key != want {

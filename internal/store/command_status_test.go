@@ -79,8 +79,8 @@ func TestCreateTaskActionNotesItsCommand(t *testing.T) {
 		want   string
 	}{
 		"created": {func(s *store.Store, l store.Lease) error { return s.ActionDone(ctx, l) }, store.NoteCreated},
-		"failed": {func(s *store.Store, l store.Lease) error { return s.ActionFailed(ctx, l, "no Vikunja user") },
-			"failed no Vikunja user"},
+		"failed": {func(s *store.Store, l store.Lease) error { return s.ActionFailed(ctx, l, "no such user") },
+			"failed no such user"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -181,9 +181,9 @@ func TestWebRoleReadsOnlyItsOwnCommands(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	accept(t, owner, "vikunja-hook")
+	accept(t, owner, "webhook-hook")
 	for _, key := range []string{"command/task/101/web-synthetic", "command/task/101/web-agent",
-		"command/task/101/web-unmarked", "vikunja-hook"} {
+		"command/task/101/web-unmarked", "webhook-hook"} {
 		if st, ok, err := web.CommandStatus(ctx, key); err != nil || ok {
 			t.Errorf("CommandStatus(%s) = %+v, %v, %v; want no row", key, st, ok, err)
 		}

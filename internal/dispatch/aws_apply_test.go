@@ -52,7 +52,7 @@ func awsApplyFixture(t *testing.T) dispatch.Config {
 }
 
 func awsApplySample() sample {
-	tk := vikunjaTask(gordonID)
+	tk := blockedTask(gordonID)
 	tk.Mode, tk.OpsTarget = event.NewTaskOps, "aws"
 	return taskUpdated(tk, "claude-opus")
 }

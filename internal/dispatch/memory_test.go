@@ -11,7 +11,7 @@ import (
 
 // memoryRow is a task sample whose row chooses memory choice.
 func memoryRow(choice string) sample {
-	return withRow(taskUpdated(vikunjaTask(gordonID), "claude-opus"), route.Resources{Memory: choice})
+	return withRow(taskUpdated(blockedTask(gordonID), "claude-opus"), route.Resources{Memory: choice})
 }
 
 // TestRowMemorySetsLimitFromTaskAndLinkedTask: the fresh task's row
@@ -93,7 +93,7 @@ func TestRowCoresAndMemoryCombine(t *testing.T) {
 	cfg := fixture(t)
 	cfg.CoreChoices = map[string]int{"cores:8": 8}
 	cfg.MemoryChoices = map[string]string{"ram:32": "32Gi"}
-	s := withRow(taskUpdated(vikunjaTask(gordonID), "claude-opus"), route.Resources{Cores: "cores:8", Memory: "ram:32"})
+	s := withRow(taskUpdated(blockedTask(gordonID), "claude-opus"), route.Resources{Cores: "cores:8", Memory: "ram:32"})
 	rn, _ := prepared(t, cfg, s, run.TaskImplement)
 	assertResources(t, rn.Task.Spec.Worker.PodOverrides.Resources, "8", "4Gi", "32Gi")
 }

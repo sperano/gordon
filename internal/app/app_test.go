@@ -171,7 +171,7 @@ func startService(t *testing.T, edits ...func(*config.Worker)) *service {
 		V2ListenAddr: "127.0.0.1:0", V2Owner: testV2Owner, Routing: profile.Defaults()}
 	wcfg := config.Worker{Common: config.Common{DatabaseURL: workerURL, AdminAddr: "127.0.0.1:0"}, ID: "e2e",
 		GitHubAPIURL:  github.URL,
-		UpstreamLimit: map[string]int{"vikunja": 1, "github": 1}, Concurrency: 2, LeaseTTL: time.Minute,
+		UpstreamLimit: map[string]int{"task": 1, "github": 1}, Concurrency: 2, LeaseTTL: time.Minute,
 		PollInterval: pollEvery, MaxAttempts: 3, ProjectLimit: 1, DeferDelay: time.Second,
 		ReconcileInterval: pollEvery, BodyRetention: time.Hour, UpstreamTimeout: 5 * time.Second, ShutdownGrace: testGrace,
 		Routing: profile.Defaults(), Backoff: worker.Backoff{Base: time.Second, Max: time.Minute}}

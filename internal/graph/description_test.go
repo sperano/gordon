@@ -12,11 +12,11 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// descriptionStore holds task 1 with Vikunja's HTML description, task 2
+// descriptionStore holds task 1 with an imported HTML description, task 2
 // with none, and task 3 archived.
 func descriptionStore() *graphtest.Store {
 	v := view(1, store.StatusBacklog, 0)
-	html := "<p>from Vikunja</p>"
+	html := "<p>imported</p>"
 	v.Description, v.DescriptionFormat = &html, store.FormatHTML
 	archived := view(3, store.StatusDone, 0)
 	archived.Archived = true
@@ -30,11 +30,11 @@ func runOwner(t *testing.T, s graph.Store, query string) answer {
 }
 
 // TestDescriptionFormat: a task reads its description's format, HTML for
-// Vikunja's and for a task with none.
+// an imported one and for a task with none.
 func TestDescriptionFormat(t *testing.T) {
 	s := descriptionStore()
 	wantData(t, run(t, s, `{ a: task(id: 1) { description descriptionFormat } b: task(id: 2) { description descriptionFormat } }`),
-		`{"a":{"description":"\u003cp\u003efrom Vikunja\u003c/p\u003e","descriptionFormat":"HTML"},
+		`{"a":{"description":"\u003cp\u003eimported\u003c/p\u003e","descriptionFormat":"HTML"},
 			"b":{"description":null,"descriptionFormat":"HTML"}}`)
 }
 

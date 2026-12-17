@@ -109,7 +109,7 @@ func TestCreateTaskOutcome(t *testing.T) {
 		"being created": {&store.CommandStatus{State: store.InboxDone}, `{"state":"WAITING","unchanged":false,"reason":null}`},
 		"created":       {&store.CommandStatus{State: store.InboxDone, Note: store.NoteCreated}, `{"state":"RECORDED","unchanged":false,"reason":null}`},
 		"refused":       {&store.CommandStatus{State: store.InboxDone, Note: "refused unknown-agent"}, `{"state":"REFUSED","unchanged":false,"reason":"unknown-agent"}`},
-		"not created":   {&store.CommandStatus{State: store.InboxDone, Note: "failed no Vikunja user"}, `{"state":"FAILED","unchanged":false,"reason":"no Vikunja user"}`},
+		"not created":   {&store.CommandStatus{State: store.InboxDone, Note: "failed unknown project"}, `{"state":"FAILED","unchanged":false,"reason":"unknown project"}`},
 		"failed bare":   {&store.CommandStatus{State: store.InboxDone, Note: store.NoteFailed}, `{"state":"FAILED","unchanged":false,"reason":"dead-lettered"}`},
 		"dead-lettered": {&store.CommandStatus{State: store.InboxFailed, Note: "store-unavailable: x"}, `{"state":"FAILED","unchanged":false,"reason":"store-unavailable: x"}`},
 	}

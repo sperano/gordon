@@ -54,10 +54,10 @@ func TestRowChoicesMatchGoldens(t *testing.T) {
 		family       run.Family
 		mode         profile.Mode
 	}{
-		{"row", "implement-row-resources", withRow(taskUpdated(vikunjaTask(gordonID), "claude-opus"), row),
+		{"row", "implement-row-resources", withRow(taskUpdated(blockedTask(gordonID), "claude-opus"), row),
 			run.TaskImplement, profile.ModeImplement},
 		{"row over labels", "implement-row-resources",
-			withRow(taskUpdated(vikunjaTask(gordonID, labelCores, labelMemory), "claude-opus"), row),
+			withRow(taskUpdated(blockedTask(gordonID, labelCores, labelMemory), "claude-opus"), row),
 			run.TaskImplement, profile.ModeImplement},
 		{"linked row", "pr-followup-row-resources", withLinkedRow(prComment(), row),
 			run.PRFollowUp, profile.ModeFollowUp},
@@ -74,7 +74,7 @@ func TestRowChoicesMatchGoldens(t *testing.T) {
 // cores leave the rest to the composed pod (no default is configured).
 func TestLabelsSelectNoChoice(t *testing.T) {
 	cfg := choicesFixture(t)
-	labelled := taskUpdated(vikunjaTask(gordonID, labelCores, labelMemory), "claude-opus")
+	labelled := taskUpdated(blockedTask(gordonID, labelCores, labelMemory), "claude-opus")
 	cases := []struct {
 		name                      string
 		sample                    sample
@@ -102,7 +102,7 @@ func TestLabelsSelectNoChoice(t *testing.T) {
 // memory choices, which used to refuse the Task, are ignored.
 func TestConflictingLabelsRefuseNothing(t *testing.T) {
 	cfg := choicesFixture(t)
-	s := taskUpdated(vikunjaTask(gordonID, labelCores, rowCores, labelMemory, rowMemory), "claude-opus")
+	s := taskUpdated(blockedTask(gordonID, labelCores, rowCores, labelMemory, rowMemory), "claude-opus")
 	rn, _ := prepared(t, cfg, s, run.TaskImplement)
 	assertResources(t, rn.Task.Spec.Worker.PodOverrides.Resources, "3", "4Gi", "8Gi")
 }
@@ -114,7 +114,7 @@ func TestRowChoiceNotConfiguredRefusesTask(t *testing.T) {
 	cfg := choicesFixture(t)
 	cfg.DefaultCores = rowCores
 	cfg.DefaultMemory = rowMemory
-	labelled := taskUpdated(vikunjaTask(gordonID, labelCores, labelMemory), "claude-opus")
+	labelled := taskUpdated(blockedTask(gordonID, labelCores, labelMemory), "claude-opus")
 	cases := []struct {
 		name string
 		row  route.Resources

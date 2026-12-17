@@ -51,8 +51,7 @@ func (f loggedSubtasks) FiredWakeOf(context.Context, int64, int64) (route.FiredW
 }
 
 // TestStateReaderReadsAgentSubtasksLast: a chain parent's agent subtasks
-// are read after the parent and every subtask the chain reads in
-// Vikunja, so a child the chain sees is one whose proposal link the read
+// are read after the parent and every subtask the chain reads, so a child the chain sees is one whose proposal link the read
 // sees too (its create-task action links it before relating it).
 func TestStateReaderReadsAgentSubtasksLast(t *testing.T) {
 	parent := event.Task{ID: 1, ProjectID: 3, Labels: []string{"chain"},

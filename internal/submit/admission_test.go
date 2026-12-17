@@ -31,7 +31,7 @@ func TestUncheckedSubmissionTakesNoAdmission(t *testing.T) {
 	runs := &countingRuns{Runs: e.store}
 	e.exec.Runs = runs
 	name := e.implement(t, implementID, "claude-opus")
-	// A run of no Vikunja task (a PR follow-up) is no agent run and no
+	// A run of no task (a PR follow-up) is no agent run and no
 	// responder, so an unchecked one takes no admission.
 	storetest.Exec(t, e.dbURL, `UPDATE runs SET task = task #- '{spec,branch}', family = 'pr-followup',
 		identity = identity - 'task_id'`)
