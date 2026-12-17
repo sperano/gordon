@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // Former name of a variant's MCP AgentConfig key, still read so that a
@@ -35,9 +36,20 @@ func (v *VariantSpec) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &keys); err != nil {
 		return err
 	}
-	if _, set := keys[mcpAgentConfigKey]; set {
+	if setInAnyCase(keys, mcpAgentConfigKey) {
 		return fmt.Errorf("dispatch config: variant %s and its former name %s are both set", mcpAgentConfigKey, legacyMCPAgentConfigKey)
 	}
 	v.MCPAgentConfig = *raw.LegacyMCPAgentConfig
 	return nil
+}
+
+// setInAnyCase reports whether keys holds key in any letter case, the
+// match encoding/json uses to set a struct field.
+func setInAnyCase(keys map[string]json.RawMessage, key string) bool {
+	for k := range keys {
+		if strings.EqualFold(k, key) {
+			return true
+		}
+	}
+	return false
 }

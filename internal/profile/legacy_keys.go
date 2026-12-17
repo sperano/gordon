@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // Former names of routing keys, from when Gordon read its tasks from
@@ -75,14 +76,26 @@ func decodeKeyed(b []byte, out any) (map[string]json.RawMessage, error) {
 
 // underEitherKey sets *field to legacy when the JSON set the key under
 // its former name, refusing JSON that sets both names; scope prefixes
-// the names in the error.
+// the names in the error. The current name is looked up in any letter
+// case, as encoding/json matches it.
 func underEitherKey[V any](keys map[string]json.RawMessage, field, legacy *V, scope, key, legacyKey string) error {
 	if legacy == nil {
 		return nil
 	}
-	if _, set := keys[key]; set {
+	if hasKeyFold(keys, key) {
 		return fmt.Errorf("routing config: %s%s and its former name %s%s are both set", scope, key, scope, legacyKey)
 	}
 	*field = *legacy
 	return nil
+}
+
+// hasKeyFold reports whether keys holds key in any letter case, the
+// match encoding/json uses to set a struct field.
+func hasKeyFold(keys map[string]json.RawMessage, key string) bool {
+	for k := range keys {
+		if strings.EqualFold(k, key) {
+			return true
+		}
+	}
+	return false
 }

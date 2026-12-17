@@ -35,13 +35,16 @@ func TestPolicyAndProjectDecodeUnderEitherName(t *testing.T) {
 }
 
 // TestPolicyAndProjectRefuseBothNames: a key set under its name and its
-// former one is refused, an empty value included.
+// former one is refused, an empty value or the current name in another
+// letter case included.
 func TestPolicyAndProjectRefuseBothNames(t *testing.T) {
 	for doc, want := range map[string]string{
 		`{"policy":{"owner":"","vikunja_owner":"alice"}}`: "routing config: policy.owner and its former name policy.vikunja_owner are both set",
 		`{"policy":{"service_user":"bot","vikunja_service_user":""}}`: "routing config: policy.service_user and its former name " +
 			"policy.vikunja_service_user are both set",
-		`{"projects":[{"id":0,"vikunja_id":7}]}`: "routing config: project id and its former name project vikunja_id are both set",
+		`{"projects":[{"id":0,"vikunja_id":7}]}`:             "routing config: project id and its former name project vikunja_id are both set",
+		`{"projects":[{"ID":3,"vikunja_id":7}]}`:             "routing config: project id and its former name project vikunja_id are both set",
+		`{"policy":{"Owner":"bob","vikunja_owner":"alice"}}`: "routing config: policy.owner and its former name policy.vikunja_owner are both set",
 	} {
 		var cfg profile.Config
 		if err := json.Unmarshal([]byte(doc), &cfg); err == nil || err.Error() != want {

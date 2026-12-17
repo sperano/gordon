@@ -29,10 +29,13 @@ func TestVariantDecodesMCPAgentConfigUnderEitherName(t *testing.T) {
 }
 
 // TestVariantRefusesBothNamesAndUnknownFields: both names of the key,
-// an empty value included, or an unknown key are refused.
+// an empty value or the current name in another letter case included,
+// or an unknown key are refused.
 func TestVariantRefusesBothNamesAndUnknownFields(t *testing.T) {
 	for doc, want := range map[string]string{
 		`{"mcp_agent_config":"","vikunja_agent_config":"x"}`: "dispatch config: variant mcp_agent_config and its former name " +
+			"vikunja_agent_config are both set",
+		`{"MCP_Agent_Config":"y","vikunja_agent_config":"x"}`: "dispatch config: variant mcp_agent_config and its former name " +
 			"vikunja_agent_config are both set",
 		`{"agent_config":"x"}`: `json: unknown field "agent_config"`,
 	} {
