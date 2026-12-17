@@ -176,6 +176,31 @@ func TestFailedAskLeavesOtherTasks(t *testing.T) {
 	}
 }
 
+// TestFailedNonAskActionLeavesAskTask: a dead-lettered action of another
+// kind whose value starts with the ask task's id leaves the running ask
+// task alone, though no ask on it is unanswered.
+func TestFailedNonAskActionLeavesAskTask(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	ws := workerStore(t, owner, dbURL)
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
+		VALUES ($1, 'gordon', 'T', 'running', 'ask')`, int64(transcriptTask))
+	seedTaskAsk(t, dbURL, action.AskSession, "ask-a", "5/cmd", store.ActionRunning, `{"task":5}`)
+	seedTaskAsk(t, dbURL, action.React, "react-a", "5/cmd", store.ActionPending, `{}`)
+	if err := ws.RecordAskReply(ctx, askReply("ask/ask-a/5/cmd"), nil); err != nil {
+		t.Fatal(err)
+	}
+	c := claimAction(t, ws, "w")
+	if action.Kind(c.Action.Kind) != action.React {
+		t.Fatalf("claimed kind %q, want %q", c.Action.Kind, action.React)
+	}
+	if err := ws.ActionFailed(ctx, c.Lease, "react failed"); err != nil {
+		t.Fatal(err)
+	}
+	if got := statusOf(t, ws); got != store.StatusRunning {
+		t.Fatalf("status after the failure %q, want running", got)
+	}
+}
+
 // failedAskTask seeds the transcript task in mode, running, with two
 // asks: ask-a running, ask-b pending (the one failClaimedAsk fails).
 func failedAskTask(t *testing.T, mode string) (*store.Store, string) {
