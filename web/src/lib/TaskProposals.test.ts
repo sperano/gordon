@@ -29,6 +29,7 @@ function setup(
 		agentSubtasks: AgentSubtasks;
 		decide: Decide | undefined;
 		outcome: ReadOutcome;
+		newKey: () => string;
 		closed: boolean;
 		archived: boolean;
 	}> = {}
@@ -46,7 +47,7 @@ function setup(
 		agentSubtasks: over.agentSubtasks ?? NONE,
 		decide,
 		outcome: over.outcome,
-		newKey: () => 'k1',
+		newKey: over.newKey ?? (() => 'k1'),
 		ondecided,
 		pollMs: POLL_MS,
 		pollLimitMs: POLL_LIMIT_MS
@@ -448,5 +449,42 @@ describe('TaskProposals says what became of a sent decision', () => {
 		await settle();
 		expect(screen.queryByRole('alert')).toBeNull();
 		expect(screen.getByRole('status').textContent).toBe('No-go for 1 proposal sent: waiting for Gordon to apply it.');
+	});
+
+	it('gives the buttons back when an earlier decision is refused after a later one is sent', async () => {
+		const keys = ['a', 'b'];
+		const answers: Record<string, Outcome[]> = {
+			a: [{ state: 'waiting' }, { state: 'refused', unchanged: false, reason: 'task-done' }],
+			b: [{ state: 'waiting' }]
+		};
+		const outcome = vi.fn<ReadOutcome>(async (_task, key) => answers[key].shift() ?? { state: 'waiting' });
+		const subtasks: AgentSubtasks = { proposals: [proposal('1'), proposal('5')], wake: null };
+		setup({ ownProposal: null, agentSubtasks: subtasks, outcome, newKey: () => keys.shift()! });
+		const rows = () => within(screen.getByRole('region', { name: 'Agent subtasks' })).getAllByRole('listitem');
+		await fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Approve' }));
+		await settle();
+		await elapse(POLL_MS);
+		await fireEvent.click(within(rows()[1]).getByRole('button', { name: 'Reject' }));
+		await settle();
+		expect(within(rows()[0]).queryAllByRole('button')).toEqual([]);
+		await elapse(POLL_MS);
+		expect(outcome).toHaveBeenCalledWith('10', 'a');
+		expect(within(rows()[0]).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Approve', 'Reject']);
+		expect(within(rows()[1]).queryAllByRole('button')).toEqual([]);
+		expect(screen.getByRole('status').textContent).toBe('No-go for 1 proposal sent: waiting for Gordon to apply it.');
+	});
+
+	it('stops asking about an earlier decision when the page goes', async () => {
+		const keys = ['a', 'b'];
+		const outcome = answering({ state: 'waiting' });
+		const subtasks: AgentSubtasks = { proposals: [proposal('1'), proposal('5')], wake: null };
+		const { unmount } = setup({ ownProposal: null, agentSubtasks: subtasks, outcome, newKey: () => keys.shift()! });
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Approve' })[0]);
+		await settle();
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Reject' })[0]);
+		await settle();
+		unmount();
+		await elapse(POLL_LIMIT_MS);
+		expect(outcome).not.toHaveBeenCalled();
 	});
 });
