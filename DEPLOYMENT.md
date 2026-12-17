@@ -381,7 +381,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_KELOS_BUSY_DELAY` | `30s` | wait of a submission deferred by a full variant limit, a held branch, a task answered by another run or a timed-out wait for the admission lock |
 | `GORDON_ARGOCD_NAMESPACE` | empty (off) | where the worker reads ArgoCD Applications (`get` on `applications.argoproj.io`), through the Kubernetes API, token and CA above, for the post-merge steps that wait for a sync; off, such a step cannot be declared |
 | `GORDON_START_NOTICE` | `terse` | a task's start notice's form, recorded on the task's thread in Gordon (not posted on Vikunja): `terse` is only the Kelos Task's name, linked to the task's page (plain, without `GORDON_WEB_URL`); `verbose` is the opener, the plan line (`PLAN MODE.`), the MODEL / EFFORT / KELOS TASK table, the `gordon` link to the task's page and the closer. Neither carries a marker. Gordon posts no start notice on a pull request. Any other value refuses the worker. Its former name, `GORDON_VIKUNJA_START_NOTICE`, is ignored (listed among the removed settings below). sillage, which parsed the verbose form as a start announcement on Vikunja, no longer finds a Vikunja task's start notice there |
-| `GORDON_WEB_URL` | empty | the web app's base URL (`https://gordon.spe.quebec`): the start, restart and failure notices link the task's page, `<web>/tasks/<Gordon id>` (on a pull request, only the failure notice links it: the task its `kelos/task-<Gordon id>` branch names, only on a private repository); unset, or a task without a row, no link. The chain notices link each task by its task key (its Vikunja id, or a Gordon-only task's Gordon id), `<web>/vikunja/tasks/<key>`, which opens its Gordon page; unset, they link Vikunja's task page (`policy.vikunja_web_url`) |
+| `GORDON_WEB_URL` | empty | the web app's base URL (`https://gordon.spe.quebec`): the start, restart and failure notices link the task's page, `<web>/tasks/<Gordon id>` (on a pull request, only the failure notice links it: the task its `kelos/task-<Gordon id>` branch names, only on a private repository); unset, or a task without a row, no link. The chain notices link each task's page by its Gordon id, `<web>/tasks/<Gordon id>`; unset, they name it unlinked |
 | `GORDON_RUN_EVENTS` | `off` | `on`: the worker reads each run's output from its pods and stores it ("Run events"); needs `GORDON_RUN_EVENTS_CLUSTER` (the run keys' cluster; its former name `GORDON_LUCARNE_CLUSTER` is still read while it is unset) and the pod RBAC in `kelos-agents`. Any other value refuses the worker. `GORDON_LUCARNE_API_URL`, which pointed the follower at Lucarne's API, is a removed setting: ignored and logged |
 | `GORDON_RUN_EVENTS_FOLLOWERS` | `8` | runs one worker follows at once, each holding up to 64 MiB in memory while followed (its retained events and as much of replay); at least 1 |
 | `GORDON_RUN_EVENTS_RETENTION` | `720h` | how long a stored run stream is kept after its last write (its end, for a finished run) |
@@ -1156,13 +1156,14 @@ reconcilers performed, as durable actions on its families, and writes
 with the write token; the routing configuration's `policy` carries the
 labels (`agent_error_label`,
 `auto_merge_label` and its trusted `auto_merge_label_creator`,
-`vikunja_service_user`, `vikunja_web_url`, and `pr_readiness`, legacy
+`vikunja_service_user`, and `pr_readiness`, legacy
 `PR_READINESS_ENABLED`: the pr-open notice promises a ready-to-merge
 one). Gordon's state is the task row's status: Gordon writes no `in progress`,
 `action-needed` or `queued` label and reads none, and moves no card into
 Doing when a task's run starts, a chain's included (Chains, below). The policy's `in_progress_label`,
-`action_needed_label`, `queued_label` and `cancel_reaction`, and its
-buckets (`doing_bucket`, `review_bucket`, `backlog_bucket`), are removed:
+`action_needed_label`, `queued_label` and `cancel_reaction`, its
+buckets (`doing_bucket`, `review_bucket`, `backlog_bucket`), and
+`vikunja_web_url`, are removed:
 a routing file still setting them loads, and the worker logs them once
 at start (`ignoring removed routing fields`).
 
@@ -1334,11 +1335,10 @@ at start (`ignoring removed routing fields`).
   as a Vikunja comment; its text is the one Gordon posted on Vikunja
   before (`internal/notice/testdata`). The entry's key makes a second
   record of the action add nothing; before recording, Gordon also looks
-  on the thread's notices for one of the same intent (the legacy markers'
-  kinds and links), and on the comments its own user posted on Vikunja
-  before, for the comment `notice_posts` recorded for the action or one
-  carrying its `<!-- gordon:action=... -->` marker. Notices carry no
-  action marker.
+  on the thread for a readiness notice it recorded about the same head
+  under another payload. Only Gordon's records count: a comment posted on
+  Vikunja, whoever wrote it, a marker or a notice's text never stands for
+  a notice. Notices carry no marker.
 - **Status** (`tasks.status`): Gordon's own decisions and run events set
   a task row's status in their transactions, never a label or bucket: a
   started run makes the task `running`, a blocker wait `queued`; a start command that dispatched makes it `running`, one
@@ -1611,17 +1611,18 @@ routing configuration's `policy` carries the round caps
   and a run's end on its task page (`Run.end`).
 - **Merge-close** (`merge-close`): a merged agent PR marks its Vikunja
   task done, takes the lifecycle labels off and posts the merged notice;
-  then, when the task's thread has a message (a Vikunja comment by anyone
-  but `policy.vikunja_service_user`, an agent's reply or the owner's
-  message sent through Gordon, its Markdown rendered) whose first line is an after-merge
+  then, when the task's thread has a message (a Vikunja comment, an
+  agent's reply or the owner's message sent through Gordon, its Markdown
+  rendered; never a notice Gordon recorded) whose first line is an after-merge
   heading (a line ending with a colon, "Once the PR is merged, run:",
   "After merge:", or the phrase alone, "Post-merge"; a sentence such as
   "After merging I will watch the deploy" is not one), Gordon reposts the latest one, linking
-  the PR and the original (its Vikunja comment, or the task's page in the
-  web app for a message Gordon recorded), with its HTML comments dropped so a marker in
-  them is never trusted as Gordon's. A steps message is reposted once
+  the PR and the task's page in the web app (none without
+  `GORDON_WEB_URL`), with its HTML comments dropped so a marker in
+  them is never read as Gordon's. A steps message is reposted once
   (`<!-- gordon:merge-steps comment=<id> -->`, or `entry=<id>` for a
-  message Gordon recorded): a later PR of the task merged without new
+  message Gordon recorded), the marker read only in a notice Gordon
+  recorded: a later PR of the task merged without new
   steps reposts nothing.
 - **Recovery**: with `GORDON_GITHUB_RECONCILE_INTERVAL`, missed owner
   requests, review-bot findings and merge-closes are queued again (see
@@ -1629,9 +1630,9 @@ routing configuration's `policy` carries the round caps
   answered twice.
 - Every write first reads what it changes; a notice is found again, on a
   comment by a pull-request author (the App's bot or a Workspace token's
-  user), as the Vikunja notices are: by its recorded comment, its action
-  marker or legacy marker from before the record, or its exact text since
-  a post whose answer was lost, so it is never written blind.
+  user): by the comment `notice_posts` recorded for it, or its exact text
+  since a post whose answer was lost, so it is never written blind. A
+  marker, or a legacy script's notice, counts for nothing.
 
 ### PR readiness (Gordon 08c)
 
@@ -3107,10 +3108,7 @@ answers `duplicate`. The worker decides the command from the fresh task
   action's, so a retry records nothing more). The web app renders it as
   Markdown; Gordon's notice checks read it rendered with GitHub's
   extensions and its raw HTML dropped, and never as Gordon's user's, so
-  no agent text stands for a notice. A reply posted on Vikunja before
-  (`<!-- gordon:agent-reply agent=<name> -->` first, by
-  `vikunja_service_user`) is found by its `notice_posts` comment or its
-  action marker.
+  no agent text stands for a notice.
 - A subtask is created in Gordon alone ("Tasks Gordon creates"),
   unassigned, in the task's project, its description the rendered
   Markdown, under the create key `subtask:<task key>/<key>`, then related

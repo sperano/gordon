@@ -105,14 +105,20 @@
         },
         "task_comments": [
           {
-            "id": 900001,
+            "entry": 900001,
             "author": "gordon",
-            "body": "<p>PR CREATED: <a href=\"https://github.com/sperano/lucarne/pull/7\">sperano/lucarne#7</a>. THE AGENT'S LOCAL CHECKS PASSED; GITHUB CHECKS AND AUTOMATED REVIEWS MAY STILL BE RUNNING. I'LL SPEAK UP AGAIN WHEN IT'S READY TO MERGE.</p><!-- kelos:pr-open -->"
+            "body": "<p>PR CREATED: <a href=\"https://github.com/sperano/lucarne/pull/7\">sperano/lucarne#7</a>. THE AGENT'S LOCAL CHECKS PASSED; GITHUB CHECKS AND AUTOMATED REVIEWS MAY STILL BE RUNNING. I'LL SPEAK UP AGAIN WHEN IT'S READY TO MERGE.</p>",
+            "markdown": "PR CREATED: [sperano/lucarne\\#7](https://github.com/sperano/lucarne/pull/7). THE AGENT'S LOCAL CHECKS PASSED; GITHUB CHECKS AND AUTOMATED REVIEWS MAY STILL BE RUNNING. I'LL SPEAK UP AGAIN WHEN IT'S READY TO MERGE.",
+            "key": "post-notice:vikunja/task/4404:pr-open:sperano/lucarne#7",
+            "notice": true
           },
           {
-            "id": 900002,
+            "entry": 900002,
             "author": "gordon",
-            "body": "<p>READY TO MERGE: <a href=\"https://github.com/sperano/lucarne/pull/7\">sperano/lucarne#7</a>. HEAD <code>01234567</code>. CHECKS AND AUTOMATED REVIEW FOLLOW-UPS ARE FINISHED.</p><!-- kelos:ready -->"
+            "body": "<p>READY TO MERGE: <a href=\"https://github.com/sperano/lucarne/pull/7\">sperano/lucarne#7</a>. HEAD <code>01234567</code>. CHECKS AND AUTOMATED REVIEW FOLLOW-UPS ARE FINISHED.</p>",
+            "markdown": "READY TO MERGE: [sperano/lucarne\\#7](https://github.com/sperano/lucarne/pull/7). HEAD `01234567`. CHECKS AND AUTOMATED REVIEW FOLLOW-UPS ARE FINISHED.",
+            "key": "post-notice:vikunja/task/4404:ready:sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567",
+            "notice": true
           }
         ],
         "ntfy_delivered": true,

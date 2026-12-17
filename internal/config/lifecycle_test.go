@@ -37,7 +37,6 @@ func TestLifecycleRefusals(t *testing.T) {
 		"bad web url": {map[string]string{"GORDON_WEB_URL": "gordon"}, `GORDON_WEB_URL="gordon"`},
 		"no service user": {routingWith(`"vikunja_service_user":""`),
 			"GORDON_ROUTING_CONFIG_FILE policy vikunja_service_user is empty"},
-		"no web url": {routingWith(`"vikunja_web_url":""`), "policy vikunja_web_url is empty"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

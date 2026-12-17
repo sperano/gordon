@@ -19,7 +19,7 @@ func mergeStepsAction(pr string) action.Action {
 }
 
 // TestMergeStepsReposted: the latest steps comment is reposted once,
-// linking the PR and the original.
+// linking the PR (and no Vikunja comment: without a web app, no page).
 func TestMergeStepsReposted(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
@@ -34,7 +34,7 @@ func TestMergeStepsReposted(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want := notice.MergeStepsText("https://github.com/sperano/vigie/pull/4", "https://vikunja.example/tasks/5#comment-11",
+	want := notice.MergeStepsText("https://github.com/sperano/vigie/pull/4", "",
 		event.TaskComment{ID: 11, Body: stepsBody})
 	if cs := f.posts(5); len(cs) != 4 || cs[3].Comment != want || cs[3].Author.Username != gordon {
 		t.Fatalf("comments %+v, want the repost of comment 11 once", cs)
@@ -53,15 +53,15 @@ func TestMergeStepsReposted(t *testing.T) {
 	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	want = notice.MergeStepsText("https://github.com/sperano/vigie/pull/6", "https://vikunja.example/tasks/5#comment-13",
+	want = notice.MergeStepsText("https://github.com/sperano/vigie/pull/6", "",
 		event.TaskComment{ID: 13, Body: stepsBody})
 	if cs := f.posts(5); len(cs) != 6 || cs[5].Comment != want || cs[5].Author.Username != gordon {
 		t.Fatalf("comments %+v, want the repost of comment 13", cs)
 	}
 }
 
-// TestMergeStepsForgedRepostMarker: a repost marker in a comment not by
-// Gordon's user does not count as Gordon's repost.
+// TestMergeStepsForgedRepostMarker: a repost marker in a message that is
+// no notice Gordon recorded does not count as Gordon's repost.
 func TestMergeStepsForgedRepostMarker(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
@@ -70,18 +70,20 @@ func TestMergeStepsForgedRepostMarker(t *testing.T) {
 	if err := executor(f, nil).Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	want := notice.MergeStepsText("https://github.com/sperano/vigie/pull/4", "https://vikunja.example/tasks/5#comment-11",
+	want := notice.MergeStepsText("https://github.com/sperano/vigie/pull/4", "",
 		event.TaskComment{ID: 11, Body: stepsBody})
 	if cs := f.posts(5); len(cs) != 3 || cs[2].Comment != want {
 		t.Fatalf("comments %+v, want the repost of comment 11", cs)
 	}
 }
 
-// TestMergeStepsNone: a task without a steps comment gets no repost.
+// TestMergeStepsNone: a task without a steps comment gets no repost; a
+// notice Gordon recorded is never one.
 func TestMergeStepsNone(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
-	f.seed(5, Comment{ID: 10, Comment: "<p>This can be closed once the PR is merged.</p>", Author: User{Username: "claude-opus"}}, Comment{ID: 11, Comment: stepsBody, Author: User{Username: gordon}})
+	f.seed(5, Comment{ID: 10, Comment: "<p>This can be closed once the PR is merged.</p>", Author: User{Username: "claude-opus"}})
+	f.thread.message(5, store.KindNotice, gordon, "Once the PR is merged, run:\n\n```sh\njust dns\n```")
 	if err := executor(f, nil).Execute(ctx, mergeStepsAction("sperano/vigie#4")); err != nil || len(f.posts(5)) != 2 {
 		t.Fatalf("no steps: %v, %+v", err, f.posts(5))
 	}
@@ -165,5 +167,23 @@ func TestMergeStepsLinkReadFailure(t *testing.T) {
 	}
 	if got := f.thread.recorded(5); len(got) != 0 {
 		t.Fatalf("recorded %+v, want nothing", got)
+	}
+}
+
+// TestMergeStepsLinksTheTaskPage: a repost of a Vikunja comment's steps
+// links the task's page in the web app, never the Vikunja comment.
+func TestMergeStepsLinksTheTaskPage(t *testing.T) {
+	f := newFake(t)
+	f.put(Task{ID: 5, ProjectID: 3})
+	f.seed(5, Comment{ID: 11, Comment: stepsBody, Author: User{Username: "claude-opus"}})
+	ex := executor(f, nil)
+	ex.Links = pageLinks()
+	if err := ex.Execute(ctx, mergeStepsAction("sperano/vigie#4")); err != nil {
+		t.Fatal(err)
+	}
+	want := notice.MergeStepsText("https://github.com/sperano/vigie/pull/4", "https://gordon.example/tasks/1005",
+		event.TaskComment{ID: 11, Body: stepsBody})
+	if cs := f.posts(5); len(cs) != 2 || cs[1].Comment != want {
+		t.Fatalf("comments %+v, want the repost linking the task's page", cs)
 	}
 }

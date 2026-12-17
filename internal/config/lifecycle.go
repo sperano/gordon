@@ -70,15 +70,10 @@ func (r *reader) optionalURL(name string) string {
 }
 
 // checkLifecyclePolicy refuses an empty policy field the task lifecycle
-// needs: Gordon's own user (without it no notice is trusted, so each is
-// posted again) and the web base its links and chain notices match on.
+// needs: Gordon's own user, the author of its notices and of the tasks
+// it creates.
 func (r *reader) checkLifecyclePolicy(p profile.Policy) {
-	for _, f := range []struct{ name, value string }{
-		{"vikunja_service_user", p.VikunjaServiceUser},
-		{"vikunja_web_url", p.VikunjaWebURL},
-	} {
-		if f.value == "" {
-			r.fail("GORDON_ROUTING_CONFIG_FILE policy %s is empty: Gordon's Vikunja notices need it", f.name)
-		}
+	if p.VikunjaServiceUser == "" {
+		r.fail("GORDON_ROUTING_CONFIG_FILE policy vikunja_service_user is empty: Gordon's notices need it")
 	}
 }

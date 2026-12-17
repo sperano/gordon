@@ -8,7 +8,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 )
 
-// Kinds of the sibling pull request notices (no legacy marker kinds).
+// Kinds of the sibling pull request notices.
 const (
 	// PROverlap is the parent's notice that two of its subtasks' open
 	// pull requests change the same files, once per pair.

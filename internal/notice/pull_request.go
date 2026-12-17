@@ -2,8 +2,12 @@ package notice
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/event"
 )
 
 const (
@@ -43,22 +47,12 @@ func MergedText(url string) string {
 	return fmt.Sprintf("MERGED: %s. %s", mdLink(url, url), mergedCloser)
 }
 
-// PROpenPosted reports whether text, a notice's HTML (HTML), announces
-// the PR's creation (pr_open.created_signature).
-func PROpenPosted(text, url string) bool {
-	return strings.Contains(text, fmt.Sprintf(`PR CREATED: <a href="%s">%s</a>.`, escape(url), escape(prLabel(url))))
-}
-
-// MergedPosted is merge_close.is_merged_comment: a merged notice (its
-// marker, else the opening of one posted before the markers) linking the
-// PR.
-func MergedPosted(text, url string) bool {
-	link := `<a href="` + escape(url) + `"`
-	if !strings.Contains(text, link) {
-		return false
-	}
-	if len(Kinds(text)) > 0 {
-		return HasKind(text, Merged, "")
-	}
-	return strings.Contains(text, "Merged: "+link) || strings.Contains(text, "MERGED: "+link)
+// PROpenPosted reports whether comments, the thread of target, hold the
+// pr-open notice Gordon recorded about the pull request at url.
+func PROpenPosted(comments []event.TaskComment, target action.Target, url string) bool {
+	return slices.ContainsFunc(comments, func(c event.TaskComment) bool {
+		ref, ok := RecordedDetail(c, target, PROpen)
+		u, err := PRURL(ref)
+		return ok && err == nil && u == url
+	})
 }

@@ -280,15 +280,10 @@ labels, ntfy and auto-merge.
   backstop pass catches the rest) into Gordon's `wake` command.
 - `internal/notice`: Gordon's task-thread and GitHub notices, in Markdown:
   their exact texts in `testdata/` (sillage parses the start notice's
-  opener; `testdata/html/` keeps the HTML ones Gordon recorded before, which
-  its readers still recognise: `HTML` renders a Markdown notice to the HTML
-  they read), which carry no kind or action marker, and the readers of the
-  markers older notices carried (the legacy `<!-- kelos:<kind> -->` kind
-  markers and the action markers), so a notice posted before Gordon recorded
-  its posts still counts. A marker counts only on a comment by Gordon's own
-  Vikunja user, and never on an agent reply it posted (its
-  `gordon:agent-reply` marker first, the agent's Markdown rendered without
-  raw HTML).
+  opener), which carry no marker, and their readers, which recognise a
+  notice only by Gordon's record of it: the `notice` entry it recorded on
+  the task's thread, keyed by its action (`Recorded`, `RecordedDetail`),
+  never by a comment's text, marker or author.
 
 ## Service
 

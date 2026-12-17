@@ -3,9 +3,7 @@ package notice
 import "strings"
 
 // Gordon records its notices on the task's thread in Markdown (GitHub
-// flavour). Notices recorded before were Vikunja HTML, which starts with
-// a tag, as no Markdown notice does (IsHTMLBody); the exception is a
-// refused command's plain sentence, which reads as text either way.
+// flavour).
 
 // mdEscaper backslash-escapes the characters that would make a text
 // Markdown syntax: emphasis, code, links, raw HTML, table cells, headings.
@@ -55,20 +53,4 @@ func paragraphs(blocks ...string) string {
 		}
 	}
 	return strings.Join(kept, "\n\n")
-}
-
-// IsHTMLBody reports whether a notice's body is Vikunja HTML, as Gordon
-// recorded notices before they were Markdown: it starts with a tag. A
-// refused command's plain sentence reads the same either way.
-func IsHTMLBody(body string) bool { return strings.HasPrefix(body, "<") }
-
-// HTML is a notice's body as HTML: an HTML one as it is, a Markdown one
-// rendered (Markdown, raw HTML dropped). Readers that recognise a notice
-// by its text (a chain's opening phrase, a pull request link, a
-// readiness signature) read both forms through it.
-func HTML(body string) string {
-	if IsHTMLBody(body) {
-		return body
-	}
-	return Markdown(body)
 }

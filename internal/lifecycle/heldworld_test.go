@@ -84,7 +84,7 @@ func newHeldWorld(t *testing.T) *heldWorld {
 		Owner: "w", Concurrency: 4, LeaseTTL: heldTTL, MaxAttempts: 3, Backoff: backoff,
 		Projects: &worker.Limiter{}, DeferDelay: time.Second, Metrics: w.m, Log: w.log}
 	w.holds = &Holds{Store: s}
-	vik := &Executor{Policy: routing.Policy, Agents: []string{"claude-opus"}, Runs: s, Lock: s, Notices: s,
+	vik := &Executor{Policy: routing.Policy, Agents: []string{"claude-opus"}, Runs: s, Lock: s,
 		Thread: w.thread(routing), Namespace: route.KelosNamespace, Gordon: s, Tasks: s, Starts: s}
 	ex := map[action.Kind]worker.Executor{
 		action.SubmitTask: &submit.Executor{Runs: s, Kelos: w.api, Limits: cfg.Limits, BusyDelay: heldBusyDelay,

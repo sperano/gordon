@@ -28,7 +28,6 @@ func config() profile.Config {
 		Variants: map[string]profile.Variant{"claude-opus": {Runner: "claude-code"}},
 		Policy: profile.Policy{
 			VikunjaOwner: vowner, GitHubOwner: owner, VikunjaServiceUser: "gordon",
-			VikunjaWebURL:      "https://vikunja.example",
 			PullRequestAuthors: []string{owner, bot},
 			ReviewBots: []profile.Bot{
 				{Login: bot, FindingsPattern: `(?m)^\*\*Review verdict: blocking\*\*`,

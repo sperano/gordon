@@ -94,12 +94,11 @@ func (r Router) inFlight(t event.Task, led Ledger) bool {
 }
 
 // startedBy reports, for an open subtask, that the chain already started
-// it (a trusted chain-started notice): no longer in flight, the owner
-// stopped it.
-func (r Router) startedBy(comments []event.TaskComment) func(event.Task) bool {
-	p := r.Config.Policy
+// it (the chain-started notice Gordon recorded on the parent's thread,
+// comments): no longer in flight, the owner stopped it.
+func startedBy(parent int64, comments []event.TaskComment) func(event.Task) bool {
 	return func(t event.Task) bool {
-		return notice.ChainStartedFor(comments, p.VikunjaServiceUser, t.ID)
+		return notice.ChainStartedFor(comments, action.VikunjaTask(parent), t.ID)
 	}
 }
 

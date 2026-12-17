@@ -5,12 +5,21 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
-	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
 
+// recordMerged records the merged notice of the pull request ref on
+// task's thread, as Gordon records it.
+func recordMerged(f *fake, task int64, ref string) {
+	url, _ := notice.PRURL(ref)
+	f.thread.notice(task, action.Notice(action.VikunjaTask(task), notice.Merged, ref), notice.MergedText(url))
+}
+
+// TestChainNotices: the started notice names its subtask; the done notice
+// lists the pull requests the merged and nested done notices Gordon
+// recorded on the subtasks name, not a merged notice posted on Vikunja.
 func TestChainNotices(t *testing.T) {
 	f := newFake(t)
 	parent := Task{ID: 40, ProjectID: 3, Title: "Parent"}
@@ -19,9 +28,10 @@ func TestChainNotices(t *testing.T) {
 	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Done: true, Assignees: []User{{Username: "claude-opus"}}})
 	f.put(Task{ID: 42, ProjectID: 3, Index: 2, Title: "Second", Done: true, Labels: []Label{{Title: "chain"}}})
 	f.seed(41, Comment{ID: 1, Author: User{Username: gordon},
-		Comment: `<p>MERGED: <a href="https://github.com/o/r/pull/1">#1</a></p>` + "<!-- kelos:merged -->"})
-	f.seed(42, Comment{ID: 2, Author: User{Username: gordon},
-		Comment: `<ul><li><a href="https://github.com/o/r/pull/2">x</a></li></ul>` + "<!-- kelos:chain-done -->"})
+		Comment: `<p>MERGED: <a href="https://github.com/o/r/pull/9">#9</a></p>` + "<!-- kelos:merged -->"})
+	recordMerged(f, 41, "o/r#1")
+	f.thread.notice(42, action.Notice(action.VikunjaTask(42), notice.ChainDone, notice.ChainClosed),
+		notice.Chain{}.DoneText([]string{"https://github.com/o/r/pull/2"}, true))
 	ex := executor(f, nil)
 	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")); err != nil {
 		t.Fatal(err)
@@ -33,7 +43,7 @@ func TestChainNotices(t *testing.T) {
 	if len(cs) != 2 {
 		t.Fatalf("%d comments on the parent", len(cs))
 	}
-	if cs[0].Comment != "Next up: [\\#1 First](https://vikunja.example/tasks/41)" {
+	if cs[0].Comment != "Next up: \\#1 First" {
 		t.Errorf("started notice %s", cs[0].Comment)
 	}
 	if !strings.Contains(cs[1].Comment, "- [https://github.com/o/r/pull/1](https://github.com/o/r/pull/1)\n"+
@@ -44,10 +54,9 @@ func TestChainNotices(t *testing.T) {
 	if !strings.HasPrefix(cs[1].Comment, "CHAIN COMPLETE. EVERY SUBTASK IS DONE. LOOK IT OVER AND CLOSE IT YOURSELF.\n\n") {
 		t.Errorf("done notice %s, want no card move promised", cs[1].Comment)
 	}
-	// The legacy chain posted the same notice: notify_once by kind and link.
-	again := action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")
-	again.Key += ":other-decision"
-	if err := ex.Execute(ctx, again); err != nil || len(f.posts(40)) != 2 {
+	// Recorded once: the same notice again records nothing.
+	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")); err != nil ||
+		len(f.posts(40)) != 2 {
 		t.Fatalf("second chain-started for 41: %v, %d comments", err, len(f.posts(40)))
 	}
 	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "42")); err != nil || len(f.posts(40)) != 3 {
@@ -56,16 +65,14 @@ func TestChainNotices(t *testing.T) {
 }
 
 // TestClosedChainDoneNotice pins that a nested chain's chain-done notice
-// (detail closed) says the card is closed, not that it goes to Review,
-// and keeps the chain-done marker.
+// (detail closed) says the card is closed, not that it goes to Review.
 func TestClosedChainDoneNotice(t *testing.T) {
 	f := newFake(t)
 	parent := Task{ID: 40, ProjectID: 3, Title: "Parent"}
 	parent.RelatedTasks = map[string][]Related{"subtask": {{ID: 41}}}
 	f.put(parent)
 	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Done: true})
-	f.seed(41, Comment{ID: 1, Author: User{Username: gordon},
-		Comment: `<p>MERGED: <a href="https://github.com/o/r/pull/1">#1</a></p>` + "<!-- kelos:merged -->"})
+	recordMerged(f, 41, "o/r#1")
 	if err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainDone, notice.ChainClosed)); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +107,11 @@ func TestChainDoneVariantsAreDistinct(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFake(t)
 			f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
-			f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: notice.HTML(c.earlier)})
+			earlier := notice.ChainClosed
+			if c.earlier == open {
+				earlier = ""
+			}
+			f.thread.notice(40, action.Notice(action.VikunjaTask(40), notice.ChainDone, earlier), c.earlier)
 			if err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainDone, c.detail)); err != nil {
 				t.Fatal(err)
 			}
@@ -108,33 +119,37 @@ func TestChainDoneVariantsAreDistinct(t *testing.T) {
 			if posted := len(cs) == 2; posted != c.wantPosted {
 				t.Fatalf("%d comments on the parent, want posted=%v", len(cs), c.wantPosted)
 			}
-			if c.wantPosted && notice.DoneClosed(cs[1].Comment) != (c.detail == notice.ChainClosed) {
+			if c.wantPosted && strings.Contains(cs[1].Comment, "THE CARD IS CLOSED") != (c.detail == notice.ChainClosed) {
 				t.Errorf("posted notice %s, want closed=%v", cs[1].Comment, c.detail == notice.ChainClosed)
 			}
 		})
 	}
 }
 
-// TestUnmarkedChainNoAgentIsNotPostedTwice pins that a chain-no-agent
-// notice Gordon already posted without a marker counts by its opening
-// phrase, in HTML on Vikunja or recorded in Markdown on the thread: a
-// re-run under another decision posts nothing.
-func TestUnmarkedChainNoAgentIsNotPostedTwice(t *testing.T) {
+// TestChainNoAgentPostedOnce: a chain-no-agent notice Gordon recorded
+// under its key is not recorded again; the same text posted on Vikunja,
+// or recorded under no key, does not count.
+func TestChainNoAgentPostedOnce(t *testing.T) {
 	text := notice.Chain{}.NoAgentText()
-	for name, earlier := range map[string]func(*fake){
-		"html on vikunja": func(f *fake) {
-			f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: notice.HTML(text)})
-		},
-		"markdown recorded": func(f *fake) { f.thread.message(40, store.KindNotice, gordon, text) },
+	a := action.Notice(action.VikunjaTask(40), notice.ChainNoAgent, "")
+	for name, c := range map[string]struct {
+		earlier func(*fake)
+		want    int
+	}{
+		"recorded under its key": {func(f *fake) { f.thread.notice(40, a, text) }, 1},
+		"html on vikunja": {func(f *fake) {
+			f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: notice.Markdown(text)})
+		}, 2},
+		"recorded under no key": {func(f *fake) { f.thread.message(40, store.KindNotice, gordon, text) }, 2},
 	} {
 		f := newFake(t)
 		f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
-		earlier(f)
-		if err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainNoAgent, "")); err != nil {
+		c.earlier(f)
+		if err := executor(f, nil).Execute(ctx, a); err != nil {
 			t.Fatal(err)
 		}
-		if cs := f.posts(40); len(cs) != 1 {
-			t.Fatalf("%s: %d comments on the parent, want the earlier notice only", name, len(cs))
+		if cs := f.posts(40); len(cs) != c.want {
+			t.Fatalf("%s: %d comments on the parent, want %d", name, len(cs), c.want)
 		}
 	}
 }
@@ -151,30 +166,34 @@ func TestChainStartedNotice(t *testing.T) {
 		t.Fatal(err)
 	}
 	cs := f.posts(40)
-	const want = "Next up: [\\#1 First](https://vikunja.example/tasks/41)"
-	if len(cs) != 1 || cs[0].Comment != want ||
-		!notice.ChainStartedFor([]event.TaskComment{{Author: gordon, Body: notice.HTML(cs[0].Comment)}}, gordon, 41) {
+	const want = "Next up: \\#1 First"
+	thread, err := f.thread.TaskComments(ctx, 40)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cs) != 1 || cs[0].Comment != want || !notice.ChainStartedFor(thread, action.VikunjaTask(40), 41) {
 		t.Fatalf("comments %+v, want one started notice %q", cs, want)
 	}
 }
 
-// TestChainCycleNotice pins the cycle notice: its members linked in id
-// order, posted once per cycle, and a detail naming no task refused for
-// good.
+// TestChainCycleNotice pins the cycle notice: its members linked to
+// their Gordon pages in id order, posted once per cycle, and a detail
+// naming no task refused for good.
 func TestChainCycleNotice(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
 	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First"})
 	f.put(Task{ID: 42, ProjectID: 3, Index: 2, Title: "Second"})
 	ex := executor(f, nil)
+	ex.Links = gordonLinks
 	a := action.Notice(action.VikunjaTask(40), notice.ChainCycle, notice.CycleDetail([]int64{42, 41}))
 	for range 2 {
 		if err := ex.Execute(ctx, a); err != nil {
 			t.Fatal(err)
 		}
 	}
-	want := "THE CHAIN IS STUCK IN A CYCLE: [\\#1 First](https://vikunja.example/tasks/41), " +
-		"[\\#2 Second](https://vikunja.example/tasks/42). EACH OF THEM WAITS FOR ANOTHER, SO NONE CAN START. " +
+	want := "THE CHAIN IS STUCK IN A CYCLE: [\\#1 First](https://gordon.example/tasks/1), " +
+		"[\\#2 Second](https://gordon.example/tasks/2). EACH OF THEM WAITS FOR ANOTHER, SO NONE CAN START. " +
 		"REMOVE ONE OF THEIR BLOCKED-BY RELATIONS AND THE CHAIN MOVES ON."
 	if cs := f.posts(40); len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want one %s", cs, want)
