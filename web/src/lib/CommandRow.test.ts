@@ -121,15 +121,23 @@ describe('CommandRow', () => {
 		expect(button.disabled).toBe(false);
 	});
 
-	it('shows auto merge on as a pressed button that sends nothing', async () => {
+	it('shows auto merge on as a pressed button that turns it off in one click', async () => {
 		const { onsend } = setup(rowCommands('REVIEW', [{ number: 72 }], [], false, false, true));
 		const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Auto merge on' });
 		expect(button.getAttribute('aria-pressed')).toBe('true');
 		expect(button.classList.contains('on')).toBe(true);
-		expect(button.title).toBe('Auto merge is on: the pull request is merged once its checks and reviews pass');
-		expect(button.disabled).toBe(true);
+		expect(button.title).toBe(
+			'Auto merge is on: the pull request is merged once its checks and reviews pass. Click to turn it off'
+		);
+		expect(button.disabled).toBe(false);
 		await fireEvent.click(button);
-		expect(onsend).not.toHaveBeenCalled();
+		expect(onsend.mock.calls.map(([spec]) => spec.command)).toEqual(['cancelMergeWhenGreen']);
+		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
+	});
+
+	it('holds auto merge on while its cancel is on its way', () => {
+		setup(rowCommands('REVIEW', [{ number: 72 }], [], false, false, true), [], ['cancelMergeWhenGreen']);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Auto merge on' }).disabled).toBe(true);
 	});
 
 	it('marks no other command as a toggle', () => {

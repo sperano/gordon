@@ -42,6 +42,7 @@ export const MOVE_MUTATION = `mutation MoveTask($id: ID!, $key: String!, $projec
 export type RowCommand =
 	| 'rereview'
 	| 'mergeWhenGreen'
+	| 'cancelMergeWhenGreen'
 	| 'completeTask'
 	| 'closeTask'
 	| 'cancelTask'
@@ -154,7 +155,7 @@ export interface RowCommandSpec {
 	confirm?: string;
 	/** What the button's title says the command does. */
 	hint: string;
-	/** For a command that turns a setting on, whether it is on: its button shows pressed and sends nothing. */
+	/** For a toggle, whether its setting is on: its button shows pressed, and its command turns the setting off. */
 	on?: boolean;
 }
 
@@ -207,26 +208,43 @@ export const ROW_COMMANDS: RowCommandSpec[] = [
 /** The command that turns the task's auto merge on. */
 export const MERGE_WHEN_GREEN: RowCommand = 'mergeWhenGreen';
 
-/** What the auto-merge button says while the task's auto merge is on. */
-export const AUTO_MERGE_ON: Pick<RowCommandSpec, 'label' | 'hint'> = {
+/** The command that turns the task's auto merge off. */
+export const CANCEL_MERGE_WHEN_GREEN: RowCommand = 'cancelMergeWhenGreen';
+
+/** The auto-merge button while the task's auto merge is on: a click turns it off. */
+export const AUTO_MERGE_ON: Pick<RowCommandSpec, 'command' | 'label' | 'hint'> = {
+	command: CANCEL_MERGE_WHEN_GREEN,
 	label: 'Auto merge on',
-	hint: 'Auto merge is on: the pull request is merged once its checks and reviews pass'
+	hint: 'Auto merge is on: the pull request is merged once its checks and reviews pass. Click to turn it off'
 };
 
 /** The reason a merge when green is refused on a task whose auto merge is on already. */
 export const AUTO_MERGE_SET = 'auto-merge-set';
 
+/** The reason a cancel merge when green is refused on a task whose auto merge is off already. */
+export const AUTO_MERGE_UNSET = 'auto-merge-unset';
+
+/** An auto-merge toggle sent from the page: its key, and whether it turns auto merge on. */
+export interface AutoMergeSend {
+	key: string;
+	on: boolean;
+}
+
 /**
- * Whether one of the merge when green commands sent under keys turned
- * the task's auto merge on, as the transcript says: done, or refused as
- * on already. It shows the label before the task sync reads it into the
- * task; a refusal recorded later takes it back.
+ * The index in sends, oldest first, of the last one that set the task's
+ * auto merge as it asked, as the transcript says: done, or refused as so
+ * already; -1 when none has. It shows the setting before the task sync
+ * reads it into the task; a refusal recorded later takes it back.
  */
-export function autoMergeSent(task: CommandTask, keys: string[], entries: Entry[]): boolean {
-	return keys.some((k) => {
-		const o = outcomeOf(commandKey(taskKey(task), k), entries);
-		return o.state === 'recorded' || (o.state === 'refused' && o.reason === AUTO_MERGE_SET);
-	});
+export function autoMergeSent(task: CommandTask, sends: AutoMergeSend[], entries: Entry[]): number {
+	for (let i = sends.length - 1; i >= 0; i--) {
+		const o = outcomeOf(commandKey(taskKey(task), sends[i].key), entries);
+		const so = sends[i].on ? AUTO_MERGE_SET : AUTO_MERGE_UNSET;
+		if (o.state === 'recorded' || (o.state === 'refused' && o.reason === so)) {
+			return i;
+		}
+	}
+	return -1;
 }
 
 /** The run families a close cancels: the task's agent runs (Go's run.AgentFamilies). */
@@ -252,7 +270,8 @@ export function hasLiveRun(runs: Pick<RunSummary, 'family' | 'state'>[]): boolea
  * deleted one, always asked first. The worker decides from the fresh task
  * and may still refuse; the thread then says why. A close asks first only
  * when it would cancel a live run of the task; otherwise it sends at once.
- * The merge when green shows whether the task's auto merge is on (autoMerge).
+ * The merge when green shows whether the task's auto merge is on (autoMerge):
+ * while it is, the button is pressed and sends a cancel merge when green.
  */
 export function rowCommands(
 	status: TaskStatus,

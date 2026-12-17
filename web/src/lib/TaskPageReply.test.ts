@@ -255,7 +255,56 @@ describe('TaskPage command row', () => {
 		await settle();
 		expect(autoMergeButton().textContent?.trim()).toBe('✓ Auto merge on');
 		expect(autoMergeButton().getAttribute('aria-pressed')).toBe('true');
+		expect(autoMergeButton().disabled).toBe(false);
+	});
+
+	it('turns auto merge off from the pressed button, shown off once the transcript records it', async () => {
+		const t = thread({ pullRequests: [pr] });
+		const { emit, commands } = setup({ ...t, task: { ...t.task, autoMerge: true } });
+		await settle();
+		await fireEvent.click(autoMergeButton());
+		await settle();
+		expect(commands.command).toHaveBeenCalledWith('cancelMergeWhenGreen', '1', 'k1');
+		expect(autoMergeButton().textContent?.trim()).toBe('✓ Auto merge on');
 		expect(autoMergeButton().disabled).toBe(true);
+		const key = commandKey(1001, 'k1');
+		await emit('entry', entry(10, { source: 'gordon', kind: 'command', author: '', detail: 'cancel-merge-when-green', body: '', key }));
+		expect(autoMergeButton().textContent?.trim()).toBe('Auto merge');
+		expect(autoMergeButton().getAttribute('aria-pressed')).toBe('false');
+		expect(autoMergeButton().disabled).toBe(false);
+		await emit('task', { ...t.task, autoMerge: false });
+		await settle();
+		expect(autoMergeButton().textContent?.trim()).toBe('Auto merge');
+	});
+
+	it('keeps auto merge on when its cancel is refused', async () => {
+		const t = thread({ pullRequests: [pr] });
+		const { emit } = setup({ ...t, task: { ...t.task, autoMerge: true } });
+		await settle();
+		await fireEvent.click(autoMergeButton());
+		await settle();
+		const key = commandKey(1001, 'k1');
+		await emit('entry', entry(10, { source: 'gordon', kind: 'command', author: '', detail: 'cancel-merge-when-green', body: '', key }));
+		await emit('entry', entry(11, { source: 'gordon', kind: 'notice', author: 'gordon', detail: 'refused task-done', body: 'cancel-merge-when-green was refused: task-done', key: `${key}/refused` }));
+		expect(autoMergeButton().textContent?.trim()).toBe('✓ Auto merge on');
+	});
+
+	it('turns an auto merge sent from the page back off, then on again', async () => {
+		const t = thread({ pullRequests: [pr] });
+		const { emit } = setup(t);
+		await settle();
+		await fireEvent.click(autoMergeButton());
+		await settle();
+		await emit('entry', entry(10, { source: 'gordon', kind: 'command', author: '', detail: 'merge-when-green', body: '', key: commandKey(1001, 'k1') }));
+		expect(autoMergeButton().textContent?.trim()).toBe('✓ Auto merge on');
+		await fireEvent.click(autoMergeButton());
+		await settle();
+		await emit('entry', entry(11, { source: 'gordon', kind: 'command', author: '', detail: 'cancel-merge-when-green', body: '', key: commandKey(1001, 'k2') }));
+		expect(autoMergeButton().textContent?.trim()).toBe('Auto merge');
+		await fireEvent.click(autoMergeButton());
+		await settle();
+		await emit('entry', entry(12, { source: 'gordon', kind: 'command', author: '', detail: 'merge-when-green', body: '', key: commandKey(1001, 'k3') }));
+		expect(autoMergeButton().textContent?.trim()).toBe('✓ Auto merge on');
 	});
 
 	it('shows auto merge on once the stream says the task carries it', async () => {

@@ -44,11 +44,13 @@
 		MODE_LABELS,
 		progressOf,
 		autoMergeSent,
+		CANCEL_MERGE_WHEN_GREEN,
 		MERGE_WHEN_GREEN,
 		rowCommands,
 		sentThroughGordon,
 		START_SLOT,
 		startRecorded,
+		type AutoMergeSend,
 		type CommandsApi,
 		type MessageMode,
 		type Progress,
@@ -250,12 +252,16 @@
 				.map((i) => i.slot)
 		)
 	);
-	/** The keys of the auto merges sent from the page: the transcript says, before the task sync, whether one turned it on. */
-	let autoMergeKeys = $state<string[]>([]);
-	// Once the sync reads auto merge into the task, it decides alone: a later pass that clears it turns the button off.
+	/** The auto-merge toggles sent from the page, oldest first: the transcript says, before the task sync, what one set. */
+	let autoMergeSends = $state<AutoMergeSend[]>([]);
+	const autoMergeDecided = $derived(page ? autoMergeSent(page.task, autoMergeSends, page.entries) : -1);
+	const autoMerge = $derived(
+		autoMergeDecided >= 0 ? autoMergeSends[autoMergeDecided].on : (page?.task.autoMerge ?? false)
+	);
+	// Once the sync reads into the task what a toggle set, it decides alone: a later pass that changes it changes the button.
 	$effect(() => {
-		if (page?.task.autoMerge && autoMergeKeys.length > 0) {
-			autoMergeKeys = [];
+		if (autoMergeDecided >= 0 && autoMergeSends[autoMergeDecided].on === (page?.task.autoMerge ?? false)) {
+			autoMergeSends = autoMergeSends.slice(autoMergeDecided + 1);
 		}
 	});
 	const applicable = $derived(
@@ -266,7 +272,7 @@
 					page.side.runs,
 					page.task.archived,
 					page.task.deleted,
-					(page.task.autoMerge ?? false) || autoMergeSent(page.task, autoMergeKeys, page.entries)
+					autoMerge
 				).filter((c) => c.command !== START_SLOT || !startRecorded(sentCommands))
 			: []
 	);
@@ -305,8 +311,9 @@
 
 	function sendCommand(api: CommandsApi, spec: RowCommandSpec) {
 		void outbox.send(spec.command, spec.label, '', (key) => {
-			if (spec.command === MERGE_WHEN_GREEN && !autoMergeKeys.includes(key)) {
-				autoMergeKeys = [...autoMergeKeys, key];
+			const toggle = spec.command === MERGE_WHEN_GREEN || spec.command === CANCEL_MERGE_WHEN_GREEN;
+			if (toggle && !autoMergeSends.some((s) => s.key === key)) {
+				autoMergeSends = [...autoMergeSends, { key, on: spec.command === MERGE_WHEN_GREEN }];
 			}
 			return api.command(spec.command, id, key);
 		});

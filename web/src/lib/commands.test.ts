@@ -33,6 +33,7 @@ import {
 	STARTED,
 	startRecorded,
 	taskKey,
+	type AutoMergeSend,
 	type Outcome,
 	type RowCommand
 } from './commands';
@@ -96,7 +97,7 @@ describe('commandsApi', () => {
 		expect(bodies).toEqual([{ query: MOVE_MUTATION, variables: { id: '1', key: 'k5', project: 'dummy' } }]);
 	});
 
-	it.each<RowCommand>(['rereview', 'mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask', 'startTask', 'deleteTask'])('sends %s as its mutation', async (command) => {
+	it.each<RowCommand>(['rereview', 'mergeWhenGreen', 'cancelMergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask', 'startTask', 'deleteTask'])('sends %s as its mutation', async (command) => {
 		const bodies: unknown[] = [];
 		const receipt = { task: '1', command, duplicate: true };
 		expect(await commandsApi(answering({ [command]: receipt }, bodies)).command(command, '1', 'k3')).toEqual(receipt);
@@ -208,18 +209,21 @@ describe('rowCommands', () => {
 		expect(merge(false)).toEqual(merge());
 	});
 
-	it('shows the auto merge on while the task has it', () => {
-		expect(merge(true)).toEqual({
-			command: 'mergeWhenGreen',
+	it('shows the auto merge on while the task has it, as a toggle that turns it off', () => {
+		const on = rowCommands('REVIEW', [{ number: 1 }], [], false, false, true);
+		expect(on.find((c) => c.command === 'mergeWhenGreen')).toBeUndefined();
+		expect(on.find((c) => c.command === 'cancelMergeWhenGreen')).toEqual({
+			command: 'cancelMergeWhenGreen',
 			label: 'Auto merge on',
-			hint: 'Auto merge is on: the pull request is merged once its checks and reviews pass',
+			hint: 'Auto merge is on: the pull request is merged once its checks and reviews pass. Click to turn it off',
 			on: true
 		});
 	});
 
 	it('leaves the other commands as they are when auto merge is on', () => {
+		const toggles = ['mergeWhenGreen', 'cancelMergeWhenGreen'];
 		const others = (autoMerge: boolean) =>
-			rowCommands('REVIEW', [{ number: 1 }], [], false, false, autoMerge).filter((c) => c.command !== 'mergeWhenGreen');
+			rowCommands('REVIEW', [{ number: 1 }], [], false, false, autoMerge).filter((c) => !toggles.includes(c.command));
 		expect(others(true)).toEqual(others(false));
 	});
 });
@@ -236,33 +240,44 @@ describe('taskKey', () => {
 
 describe('autoMergeSent', () => {
 	const TASK = { id: '7', vikunjaId: 1001 };
-	const key = commandKey(1001, 'k1');
-	const command = entry(1, { source: 'gordon', kind: 'command', detail: 'merge-when-green', body: '', key });
-	const refused = (reason: string, unchanged: boolean) =>
-		entry(2, {
+	const on = (key: string): AutoMergeSend => ({ key, on: true });
+	const off = (key: string): AutoMergeSend => ({ key, on: false });
+	const command = (id: number, k: string, name = 'merge-when-green') =>
+		entry(id, { source: 'gordon', kind: 'command', detail: name, body: '', key: commandKey(1001, k) });
+	const refused = (id: number, k: string, reason: string, unchanged: boolean) =>
+		entry(id, {
 			source: 'gordon',
 			kind: 'notice',
 			detail: `${unchanged ? 'unchanged' : 'refused'} ${reason}`,
 			body: `merge-when-green was refused: ${reason}`,
-			key: `${key}/refused`
+			key: `${commandKey(1001, k)}/refused`
 		});
 
-	it('is off until the transcript holds an auto merge sent', () => {
-		expect(autoMergeSent(TASK, [], [command])).toBe(false);
-		expect(autoMergeSent(TASK, ['k1'], [])).toBe(false);
-		expect(autoMergeSent(TASK, ['k2'], [command])).toBe(false);
+	it('is -1 until the transcript holds a toggle sent', () => {
+		expect(autoMergeSent(TASK, [], [command(1, 'k1')])).toBe(-1);
+		expect(autoMergeSent(TASK, [on('k1')], [])).toBe(-1);
+		expect(autoMergeSent(TASK, [on('k2')], [command(1, 'k1')])).toBe(-1);
 	});
 
-	it('is on once one is recorded', () => {
-		expect(autoMergeSent(TASK, ['k0', 'k1'], [command])).toBe(true);
+	it('is the index of one recorded', () => {
+		expect(autoMergeSent(TASK, [on('k0'), on('k1')], [command(1, 'k1')])).toBe(1);
 	});
 
-	it('is on when one is refused because the task has it already', () => {
-		expect(autoMergeSent(TASK, ['k1'], [command, refused('auto-merge-set', true)])).toBe(true);
+	it('is the index of one refused because the task has it so already', () => {
+		expect(autoMergeSent(TASK, [on('k1')], [command(1, 'k1'), refused(2, 'k1', 'auto-merge-set', true)])).toBe(0);
+		expect(autoMergeSent(TASK, [off('k1')], [command(1, 'k1', 'cancel-merge-when-green'), refused(2, 'k1', 'auto-merge-unset', true)])).toBe(0);
 	});
 
-	it('is off when one is refused for another reason', () => {
-		expect(autoMergeSent(TASK, ['k1'], [command, refused('auto-merge-off', false)])).toBe(false);
+	it('is -1 when one is refused for another reason, or as so already the other way', () => {
+		expect(autoMergeSent(TASK, [on('k1')], [command(1, 'k1'), refused(2, 'k1', 'auto-merge-off', false)])).toBe(-1);
+		expect(autoMergeSent(TASK, [on('k1')], [command(1, 'k1'), refused(2, 'k1', 'auto-merge-unset', true)])).toBe(-1);
+		expect(autoMergeSent(TASK, [off('k1')], [command(1, 'k1', 'cancel-merge-when-green'), refused(2, 'k1', 'auto-merge-set', true)])).toBe(-1);
+	});
+
+	it('is the last decided toggle, whatever the transcript order', () => {
+		const entries = [command(2, 'k2', 'cancel-merge-when-green'), command(1, 'k1')];
+		expect(autoMergeSent(TASK, [on('k1'), off('k2')], entries)).toBe(1);
+		expect(autoMergeSent(TASK, [on('k1'), off('k2'), on('k3')], entries)).toBe(1);
 	});
 
 	it('reads a Gordon-only task by its Gordon id', () => {
@@ -273,8 +288,8 @@ describe('autoMergeSent', () => {
 			body: '',
 			key: 'command/task/1001734/web-k1'
 		});
-		expect(autoMergeSent({ id: '1001734', vikunjaId: null }, ['k1'], [gordonOnly])).toBe(true);
-		expect(autoMergeSent({ id: '1001734', vikunjaId: null }, ['k1'], [command])).toBe(false);
+		expect(autoMergeSent({ id: '1001734', vikunjaId: null }, [on('k1')], [gordonOnly])).toBe(0);
+		expect(autoMergeSent({ id: '1001734', vikunjaId: null }, [on('k1')], [command(1, 'k1')])).toBe(-1);
 	});
 });
 

@@ -251,6 +251,25 @@ func (r Router) cmdMergeWhenGreen(fd *FamilyDecision, t event.Task) {
 	}
 }
 
+// cmdCancelMergeWhenGreen turns a merge when green off: the auto-merge
+// label taken off, so the readiness family no longer merges the task's
+// pull request. A task without the label as its trusted creator made it
+// has auto merge off already.
+func (r Router) cmdCancelMergeWhenGreen(fd *FamilyDecision, t event.Task) {
+	p := r.Config.Policy
+	switch {
+	case !r.autoMergeOn():
+		refuse(fd, ReasonAutoMergeOff)
+	case t.Done:
+		refuse(fd, ReasonTaskDone)
+	case !t.LabelBy(p.AutoMergeLabel, p.AutoMergeLabelCreator):
+		fd.Outcome, fd.Reason = Duplicate, ReasonAutoMergeUnset
+	default:
+		unlabel := action.New(action.RemoveLabel, action.VikunjaTask(t.ID), p.AutoMergeLabel)
+		fd.Outcome, fd.Actions = Act, []action.Action{unlabel}
+	}
+}
+
 // autoMergeOn reports an auto-merge label and its trusted creator
 // configured: without both, nothing sets auto-merge.
 func (r Router) autoMergeOn() bool {

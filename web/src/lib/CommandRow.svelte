@@ -6,9 +6,8 @@
 	// board's drag to running would. The agent select changes the agent (the
 	// model) the task's next runs take, the cores and memory selects the
 	// resources they request; the project select moves a misfiled task to
-	// another routed project at once. A command that turns a
-	// setting on (auto merge) shows pressed, and sends nothing, while the
-	// setting is on.
+	// another routed project at once. A toggle (auto merge) shows
+	// pressed while its setting is on, and a click then turns it off.
 	import {
 		AGENT_SLOT,
 		MOVE_SLOT,
@@ -66,9 +65,6 @@
 	let confirming = $state<RowCommandSpec | undefined>();
 
 	function click(spec: RowCommandSpec) {
-		if (spec.on) {
-			return;
-		}
 		if (spec.confirm) {
 			confirming = spec;
 		} else {
@@ -154,7 +150,7 @@
 						class:on={spec.on}
 						title={spec.hint}
 						aria-pressed={spec.on}
-						disabled={spec.on || busy.has(spec.command)}
+						disabled={busy.has(spec.command)}
 						onclick={() => click(spec)}
 					>
 						{#if spec.on}<span aria-hidden="true">✓</span>{/if}
@@ -225,9 +221,7 @@
 	.results button {
 		font-size: var(--font-size-sm);
 	}
-	.row button.on:disabled {
-		opacity: 1;
-		cursor: default;
+	.row button.on {
 		color: var(--color-success);
 		background: var(--color-success-bg);
 		border-color: var(--color-success);
