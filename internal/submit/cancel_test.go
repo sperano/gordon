@@ -39,6 +39,14 @@ func prefixedAgentTask(taskPrefix, rolePrefix, name, task, role, phase string) k
 		Status: &kelos.Status{Phase: phase}}
 }
 
+// dualPrefixAgentTask is an agent Task without a role whose task label is
+// set under both prefixes, as both label selectors select it.
+func dualPrefixAgentTask(name, task, phase string) kelos.Task {
+	t := agentTask(name, task, "", phase)
+	t.Metadata.Labels[tasklabel.LegacyPrefix+tasklabel.Task] = task
+	return t
+}
+
 func cancelOf(task string, runs ...string) action.Action {
 	a := action.New(action.CancelRun, action.Target("task/"+task), "")
 	for i, r := range runs {
@@ -74,6 +82,8 @@ func TestCancelDeletesTheLiveAgentTasks(t *testing.T) {
 			kelos.PhaseRunning),
 		prefixedAgentTask(tasklabel.LegacyPrefix, tasklabel.Prefix, "vik-7-gordon-impl-mixed2", "7", "task-followup",
 			kelos.PhaseRunning),
+		// Labelled under both prefixes: both selectors list it, deleted once.
+		dualPrefixAgentTask("vik-7-gordon-impl-dual", "7", kelos.PhaseRunning),
 		// No role label and named for the task: only the name guard skips it.
 		agentTask("vikunja-fu-gordon-7", "7", "", kelos.PhaseRunning),
 		agentTask("vikunja-gordon-claude-opus-17", "17", "", kelos.PhaseRunning),
@@ -89,7 +99,7 @@ func TestCancelDeletesTheLiveAgentTasks(t *testing.T) {
 	if err := c.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"vik-7-gordon-discuss-sol-retry1", "vik-7-gordon-impl-opus", "vikunja-7-gordon-opus", "vikunja-7-gordon-opus-retry1",
+	want := []string{"vik-7-gordon-discuss-sol-retry1", "vik-7-gordon-impl-dual", "vik-7-gordon-impl-opus", "vikunja-7-gordon-opus", "vikunja-7-gordon-opus-retry1",
 		"vikunja-7-gordon-sol-discuss", "vikunja-gordon-claude-sonnet-7"}
 	if got := e.kelos.Deletes(); !slices.Equal(got, want) {
 		t.Fatalf("deleted %v, want %v", got, want)

@@ -68,6 +68,7 @@ func TestValidateRefusals(t *testing.T) {
 		"empty prompt":   {family(dispatch.Family{Prompt: " \n"}), "family task-implement: prompt is required"},
 		"reserved label": {family(dispatch.Family{Prompt: "x", Labels: map[string]string{dispatch.ModeLabel: "implement"}}), dispatch.ModeLabel + " is set by Gordon"},
 		"variant label":  {family(dispatch.Family{Prompt: "x", Labels: map[string]string{dispatch.VariantLabel: "x"}}), dispatch.VariantLabel + " is set by Gordon"},
+		"discuss label":  {family(dispatch.Family{Prompt: "x", Labels: map[string]string{dispatch.DiscussLabel: "true"}}), dispatch.DiscussLabel + " is set by Gordon"},
 		"legacy variant label": {family(dispatch.Family{Prompt: "x", Labels: map[string]string{"vikunja.spe.quebec/variant": "x"}}),
 			"vikunja.spe.quebec/variant is set by Gordon"},
 		"legacy discuss label": {family(dispatch.Family{Prompt: "x", Labels: map[string]string{"vikunja.spe.quebec/discuss": "true"}}),
