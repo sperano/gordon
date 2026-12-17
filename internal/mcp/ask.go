@@ -12,8 +12,8 @@ import (
 // read tools and the writes that create or update tasks; the ask-only
 // tools that act for the owner (askOwnerTools: commands, the
 // description edit, the owner's note and retract, and the pull request's
-// re-review, merge when green and the go for its post-merge steps)
-// follow them; none sends the owner's do or plan message. An ask is no
+// re-review, merge when green and the go for its post-merge steps, and
+// the owner's go and no-go on an agent's proposals) follow them; none sends the owner's do or plan message. An ask is no
 // run of its task: nothing wakes it, so it gets neither wait_for_subtasks
 // nor create_subtasks' wake, no post_comment (the ask's reply is its
 // comment) and no tool that declares or lists steps (only run_steps, the
@@ -68,7 +68,7 @@ const askInstructions = "Gordon's task tools for an ask on a task. Without task_
 	"are queued, Gordon writes them shortly, and none writes to GitHub. set_relation's task_id relates any two " +
 	"tasks you read: the asked task and those directly related to it. The owner's command tools (start_task, " +
 	"cancel_task, close_task, complete_task, delete_task, set_agent, set_fix_suggestions, set_resources, add_note, " +
-	"retract, rereview, merge_when_green, run_steps) send the " +
+	"retract, rereview, merge_when_green, run_steps, approve_subtasks, reject_subtasks) send the " +
 	"owner's command on the asked task or the task task_id names: send one only when the owner asks for it. Gordon " +
 	"decides it as the owner's from the task's fresh state, and one that does nothing gets a notice with its reason " +
 	"in the task's transcript. edit_description, also only when the owner asks, replaces that task's description " +
