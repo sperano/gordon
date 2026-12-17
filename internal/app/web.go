@@ -160,6 +160,7 @@ func warnSharedFailureBudget(log *slog.Logger, proxies intake.Proxies) {
 func apiConfig(cfg config.Web, tokensOn bool, log *slog.Logger) webapi.Config {
 	return webapi.Config{Owner: cfg.Owner, Routing: cfg.Routing, OnboardProject: cfg.OnboardProject,
 		TokensEnabled: tokensOn, Proxies: cfg.APITrustedProxies, Usage: usageReader(cfg), Log: log,
+		WebPushKey: cfg.WebPushKey,
 		Choices: graph.Choices{Cores: cfg.CoreChoices, Memory: cfg.MemoryChoices,
 			DefaultCores: cfg.DefaultCoreChoice, DefaultMemory: cfg.DefaultMemoryChoice}}
 }

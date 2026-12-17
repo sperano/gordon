@@ -86,7 +86,7 @@ func TestEnqueueCountsNothingOnFailure(t *testing.T) {
 		t.Fatalf("Enqueue = %d, %v; want 0 and an error", n, err)
 	}
 	if got := count(t, dbURL, `SELECT count(*) FROM inbox WHERE delivery_key <> ALL($1)`,
-		[]string{store.ImageBuildInbox, store.GlobalSessionInbox}); got != 0 {
+		[]string{store.ImageBuildInbox, store.GlobalSessionInbox, store.WebPushInbox}); got != 0 {
 		t.Fatalf("%d rows stored after a failed Enqueue", got)
 	}
 }

@@ -110,4 +110,5 @@ type Store interface {
 	// UploadStore attaches uploads to an existing task.
 	UploadStore
 	notificationStore
+	webPushStore
 }

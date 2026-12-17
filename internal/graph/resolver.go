@@ -38,6 +38,9 @@ type Resolver struct {
 	// Pods reads the agents' namespace's pods; nil while the deployment
 	// names none (status OFF).
 	Pods PodReader
+	// WebPushKey is the VAPID public key browsers subscribe with; ""
+	// refuses subscribeWebPush (ErrWebPushOff).
+	WebPushKey string
 	// Now is the clock accountLimits assesses the limits against, and
 	// the builds' read time; nil is time.Now.
 	Now func() time.Time

@@ -15,6 +15,8 @@
 		type NotificationsApi
 	} from './notifications';
 	import NotificationToasts from './NotificationToasts.svelte';
+	import PushToggle from './PushToggle.svelte';
+	import type { PushApi, PushDevice } from './webpush';
 	import { poll } from './poll';
 	import { addToasts, dropToast } from './toasts';
 
@@ -29,9 +31,12 @@
 		refreshMs?: number;
 		/** How long a toast stays (toasts.ts's TOAST_MS by default). */
 		toastMs?: number;
+		/** Web Push to this device: Gordon's side and the browser's; the
+		 * panel offers no push without them. */
+		push?: { api: PushApi; device: PushDevice };
 	}
 
-	let { api, alerts, currentTask = null, now, go, refreshMs = REFRESH_MS, toastMs }: Props = $props();
+	let { api, alerts, currentTask = null, now, go, refreshMs = REFRESH_MS, toastMs, push }: Props = $props();
 
 	let notes = $state<Notifications | undefined>();
 	/** The last read failed; cleared by the next read that answers. */
@@ -206,6 +211,9 @@
 				<button type="button" onclick={enableAlerts}>Enable desktop alerts</button>
 			{:else if permission === 'denied'}
 				<p class="meta">Desktop alerts are blocked in this browser.</p>
+			{/if}
+			{#if push}
+				<PushToggle api={push.api} device={push.device} />
 			{/if}
 		</section>
 	{/if}
