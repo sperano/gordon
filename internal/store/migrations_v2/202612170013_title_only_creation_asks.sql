@@ -13,8 +13,7 @@ JOIN LATERAL (
     ORDER BY a.id
     LIMIT 1
 ) a ON true
-WHERE t.vikunja_id IS NULL
-  AND e.vikunja_id = t.id
+WHERE e.vikunja_id = t.task_key
   AND e.kind = 'owner_message'
   AND e.key = format('command/task/%s/gordon-new-task', t.id)
   AND a.spec->>'then' = 'ask'
@@ -34,7 +33,7 @@ BEGIN
     JOIN actions a
       ON a.kind = 'create-task'
      AND t.create_key = 'task:' || split_part(a.target, '/', 3) || '/' || a.value
-    WHERE t.task_key = NEW.vikunja_id AND t.vikunja_id IS NULL
+    WHERE t.task_key = NEW.vikunja_id
     ORDER BY a.id
     LIMIT 1;
     IF spec->>'then' = 'ask'

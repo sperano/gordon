@@ -71,6 +71,35 @@ func TestTitleOnlyCreationAsksMigration(t *testing.T) {
 	assertAskRef(t, s, mismatched, "")
 }
 
+// TestTitleOnlyCreationAsksMigrationAfterVikunjaDrop reproduces a deployment
+// where the title-only migration merges after the later-keyed drop migration.
+func TestTitleOnlyCreationAsksMigrationAfterVikunjaDrop(t *testing.T) {
+	dbURL := storetest.Database(t)
+	s, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.MigrateV2Before(ctx, titleOnlyCreationAsks); err != nil {
+		t.Fatal(err)
+	}
+	id := createAskTask(t, s, dbURL, "late", "Late migration", "", "ask")
+	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries
+		(vikunja_id, source, kind, author, detail, body, key)
+		VALUES ($1, 'gordon', 'owner_message', 'eric', 'ask', 'Late migration', $2)`,
+		id, creationAskKey(id))
+	storetest.Exec(t, dbURL, `INSERT INTO schema_migrations_v2 (version, name)
+		SELECT max(version) + 1, $1 FROM schema_migrations_v2`, titleOnlyCreationAsks)
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, dbURL, `DELETE FROM schema_migrations_v2 WHERE name = $1`, titleOnlyCreationAsks)
+	if applied, err := s.Migrate(ctx); err != nil || applied != 1 {
+		t.Fatalf("late title-only migration applied %d migrations: %v; want 1, nil", applied, err)
+	}
+	assertAskRef(t, s, id, "creation/title-only")
+}
+
 func createAskTask(t *testing.T, s *store.Store, dbURL, key, title, description, then string) int64 {
 	t.Helper()
 	deliveryKey := "command/project/gordon/" + key
