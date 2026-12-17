@@ -1312,10 +1312,16 @@ at start (`ignoring removed routing fields`).
   `waiting_on_you`); one with
   the chain-started notice and not in flight was stopped by the owner and
   holds the chain. A start the subtask refuses posts nothing, and the
-  chain's next decision queues it again. Once every subtask is done, the
-  chain-done notice; then a nested chain (a parent of its own carries the
-  chain label) is marked done, so the chain above moves on, and a
-  top-level chain's row goes to `review` for the owner to close. Changes
+  chain's next decision queues it again. Once every subtask is finished
+  (done, won't do, a rejected proposal, or archived with its row
+  closed), whatever the parent's row says (under way, idle, or `review`
+  from before), the closed chain-done notice, then the parent marked done
+  after it, at every level: a chain above moves on. A parent with a
+  live run of its own (`run.TaskFamilies`), its pull request open
+  (`pr open`), or the `no-agent` or discuss label is left open
+  (`complete-held`); a held subtask (stopped by the owner, archived with
+  its row open) keeps the chain from completing; a related task is not
+  counted. An archived parent is never closed nor sent a notice. Changes
   of a subtask requeue its parents (at most two levels: a relation cycle
   cannot loop).
   The chain is a scheduler over the subtasks' blocked-by graph: each
@@ -1368,7 +1374,7 @@ at start (`ignoring removed routing fields`).
   waiting for its blockers `queued`, a cancel command `backlog`; a chain is `running` while it starts or waits for
   a subtask, `queued` while it waits for its blockers or its subtasks',
   `waiting_on_you` while a notice holds it for the owner, `backlog` once
-  paused and, top-level and complete, `review` (a chain under way changes
+  paused and, complete, `done` with its close (a chain under way changes
   only from a status under way, so a decision read before a pause cannot
   undo it); a post-merge step run makes it `running`, its
   steps waiting for the go or failed `waiting_on_you`, all done `done`; an
@@ -3523,6 +3529,24 @@ created) and `subtask_wakes` (at most one pending wake per task).
   read: a chain's or the scheduler's start of one is dropped (its node
   `proposed`, or `finished` once rejected), and a start run of one is
   refused with no run and no `running`.
+- **Completion.** A parent that is no chain, split by its agent, whose
+  subtasks (its agent's and the owner's) are all finished (done, won't
+  do, or archived with the row closed) and no proposal of it is left
+  to decide or to create, closes as a complete chain does: its
+  `task-subtasks` family posts the closed chain-done notice and marks
+  it done after it. It stays open, as a chain does, with a live run,
+  its pull request open, or the `no-agent` or discuss label, and also
+  while a wake is pending, or fired with its `wake` command not decided
+  yet (a wake run it starts then holds it while live), or its start is
+  `queued`. A task whose subtasks are all the owner's is not
+  closed.
+- **Sweep.** The reconciler's `complete-parents` pass
+  (`CompleteParentsSweep`) queues, once per worker start, a synthetic
+  `task.updated` (`reconcile: complete-parents`, one delivery key per
+  task) for every open, unarchived parent whose subtasks are all closed,
+  `MaxCompleteParents` = 500 a pass by task key, so the parents complete
+  before every chain closed are decided again; a subtask closing later
+  requeues its parents itself.
 - **Parent status.** The scheduler's start of an approved subtask makes
   its parent `running` from `backlog`, `queued` or `waiting_on_you`: its
   work is under way. A closed parent stays closed, one in review stays

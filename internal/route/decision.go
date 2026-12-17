@@ -147,8 +147,8 @@ type State struct {
 	// chain label (Reads.Chain).
 	Subtasks []event.Task        `json:"subtasks,omitempty"`
 	Comments []event.TaskComment `json:"comments,omitempty"`
-	// Parents are a created task's fresh parents, or a complete chain's
-	// (Reads.Chain); ParentsRead distinguishes
+	// Parents are a created task's fresh parents (Reads.Parents);
+	// ParentsRead distinguishes
 	// no parents from a failed read.
 	Parents     []event.Task `json:"parents,omitempty"`
 	ParentsRead bool         `json:"parents_read,omitempty"`

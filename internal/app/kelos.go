@@ -105,7 +105,7 @@ func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, keys *mcp.K
 // passes are the reconciler's Kelos passes: the run observer (which wakes
 // the chains waiting for the slot a finished run frees), the limit
 // restarts, the steps wait, the slot wake-ups' backstop, the subtask
-// wakes' backstop, the stale drafts' mark-ready, the stalled asks'
+// wakes' backstop, the complete parents' one-off sweep, the stale drafts' mark-ready, the stalled asks'
 // notices, the global Session's (which creates or replaces it when
 // Gordon owns it) and, with the routing file's alert_triage, the alert
 // pass.
@@ -120,6 +120,7 @@ func passes(cfg config.Worker, s *store.Store, k *kelos.Client, syncs *argocd.Sy
 		Ended: endedHooks(cfg, checks, m, log), Freed: slots,
 		Metrics: m, Log: log.With("pass", "observe")}, limitRestarts(cfg, s, k, m, log),
 		stepsWait(cfg, s, syncs, log), slots, &worker.WakeBackstop{Store: s, Log: log.With("pass", "wake-backstop")},
+		&worker.CompleteParentsSweep{Store: s, Config: cfg.Routing, Log: log.With("pass", "complete-parents")},
 		&lifecycle.DraftSweep{Store: s, Projects: cfg.Routing.Projects, Log: log.With("pass", "draft-sweep")},
 		&asklane.StallWatch{Store: s, Author: cfg.Routing.Policy.VikunjaServiceUser, Now: time.Now, Metrics: m,
 			Log: log.With("pass", "ask-stall")},

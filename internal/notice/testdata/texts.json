@@ -2,7 +2,7 @@
  "cancel_stop": "CANCELLED. THE AGENT IS OFF THE CASE. KELOS TASKS DELETED: `vikunja-a-claude-opus-5`. SEND `/gordon start` TO START A NEW AGENT. ANYTHING THE STOPPED ONE PUSHED STAYS ON THE TASK'S BRANCH. CATCH YOU LATER.",
  "chain_cycle": "THE CHAIN IS STUCK IN A CYCLE: [\\#3 Ship \\<it\\> \\& \"more\"](https://gordon.example/tasks/41), \\#13 Other. EACH OF THEM WAITS FOR ANOTHER, SO NONE CAN START. REMOVE ONE OF THEIR BLOCKED-BY RELATIONS AND THE CHAIN MOVES ON.",
  "chain_done": "CHAIN COMPLETE. EVERY SUBTASK IS DONE. LOOK IT OVER AND CLOSE IT YOURSELF.\n\nMERGED:\n\n- [https://github.com/o/r/pull/1](https://github.com/o/r/pull/1)\n- [https://github.com/o/r/pull/2?a=1\\&b=2](https://github.com/o/r/pull/2?a=1&b=2)",
- "chain_done_closed": "CHAIN COMPLETE. EVERY SUBTASK IS DONE. THE CARD IS CLOSED, SO THE CHAIN ABOVE MOVES ON.\n\nMERGED:\n\n- [https://github.com/o/r/pull/1](https://github.com/o/r/pull/1)",
+ "chain_done_closed": "CHAIN COMPLETE. EVERY SUBTASK IS DONE. THE CARD IS CLOSED. A CHAIN ABOVE, IF ANY, MOVES ON.\n\nMERGED:\n\n- [https://github.com/o/r/pull/1](https://github.com/o/r/pull/1)",
  "chain_done_none": "CHAIN COMPLETE. EVERY SUBTASK IS DONE. LOOK IT OVER AND CLOSE IT YOURSELF.\n\nMERGED:\n\n- NONE ON RECORD.",
  "chain_no_agent": "THIS CHAIN HAS NO AGENT. ASSIGN THIS TASK TO EXACTLY ONE OF `claude-opus`, `gpt-sol`: ITS SUBTASKS GET THAT AGENT, UNLESS ONE HAS ITS OWN. THE FIRST ONE STARTS ON THE NEXT EDIT OF THIS TASK OR THE NEXT RECONCILE.",
  "chain_started": "Next up: [\\#3 Ship \\<it\\> \\& \"more\"](https://gordon.example/tasks/41)",

@@ -26,8 +26,7 @@ type Reads struct {
 	// handled yet.
 	OwnerRequest bool
 	// Chain reads, once the task is read and ChainTask holds for it, its
-	// subtasks and its comments, and its parents once every subtask is
-	// done.
+	// subtasks and its comments.
 	Chain bool
 	// Parents reads a created task's parents to avoid pre-assigning a
 	// chain subtask before the chain hands it off.
@@ -95,14 +94,22 @@ type Reads struct {
 }
 
 // ChainTask reports a fresh chain parent whose chain steps through its
-// subtasks (the default case of Router.chain): it carries the chain
-// label, is open, not held by the discuss or no-agent label, not
-// blocked, and its row is under way. Only then are its subtasks and
-// comments read, so a done, idle or paused parent's decision never waits
-// on reads it does not use.
+// subtasks (the default case of Router.chain), or may be complete: it
+// carries the chain label, is open, and either every subtask in its
+// fresh relations is done, whatever its row, labels and blockers (the
+// chain may close: Router.chain), or it is not held by the discuss or
+// no-agent label, not blocked, and its row is under way. Only then are
+// its subtasks and comments read, so a done, idle or paused parent's
+// decision never waits on reads it does not use.
 func (r Router) ChainTask(t event.Task, led Ledger) bool {
 	p := r.Config.Policy
-	if p.ChainLabel == "" || !t.HasLabel(p.ChainLabel) || t.Done || t.HasLabel(p.DiscussLabel) ||
+	if p.ChainLabel == "" || !t.HasLabel(p.ChainLabel) || t.Done {
+		return false
+	}
+	if subtasksDone(t) {
+		return true
+	}
+	if t.HasLabel(p.DiscussLabel) ||
 		t.HasLabel(p.NoAgentLabel) || len(t.OpenBlockers()) > 0 {
 		return false
 	}

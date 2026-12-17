@@ -123,13 +123,14 @@ labels, ntfy and auto-merge.
   neither reads nor writes (`in progress`, `action-needed`, `queued`),
   subtask chains (stepping while the parent's row is under way, each subtask
   started by a start command the chain queues, whose own decision posts the
-  chain-started notice as it makes the subtask running; no card moved))
+  chain-started notice as it makes the subtask running; no card moved; a
+  complete chain, or a task its agent split whose subtasks are all
+  finished, gets the closed chain-done notice and is marked done))
   and the requeues of related tasks; the
   task's status change (the row's `tasks.status`, Gordon's own: a started
   run makes it running, a start waiting for its blockers queued, a
   start command running or, waiting for its blockers, queued, a cancel
-  command backlog, a chain running, queued, waiting on you or, complete, in
-  review, a post-merge step running or waiting on you, an agent PR opened
+  command backlog, a chain running, queued or waiting on you, a post-merge step running or waiting on you, an agent PR opened
   review, merged done or, with post-merge steps, waiting on you, closed
   unmerged waiting on you, its readiness verdict ready to merge or back in
   review, a follow-up running (from review or ready to merge too: the run's
@@ -391,7 +392,8 @@ labels, ntfy and auto-merge.
   the provider cannot take yet), limits, backoff, graceful loops and the
   reconciler (its passes include the steps wait: the requeue, once per
   interval, of each task whose next post-merge step waits for an ArgoCD
-  sync).
+  sync; and the complete parents' sweep: once per worker start, a decision
+  of each open parent whose subtasks are all closed).
 - `internal/submit`: The Kelos submit executor (a Task of the run's name
   found first: this generation's is the lost create, another submitter's
   takes the run; per-variant limits, held branches and one responder per
