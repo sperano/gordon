@@ -483,8 +483,61 @@ describe('TaskProposals says what became of a sent decision', () => {
 		await settle();
 		await fireEvent.click(screen.getAllByRole('button', { name: 'Reject' })[0]);
 		await settle();
+		const asked = () => outcome.mock.calls.filter(([, key]) => key === 'a').length;
+		await elapse(POLL_MS);
+		expect(asked()).toBe(1);
 		unmount();
 		await elapse(POLL_LIMIT_MS);
-		expect(outcome).not.toHaveBeenCalled();
+		expect(asked()).toBe(1);
+	});
+
+	/** Approves proposal 1 of the panel, then rejects proposal 5, whose sending fails. */
+	async function approveThenFailedReject(outcome: ReadOutcome) {
+		const keys = ['a', 'b'];
+		const decide = vi.fn<Decide>(async (d, id) => {
+			if (d === 'reject') {
+				throw new Error('offline');
+			}
+			return { task: id, command: `${d}-subtasks`, duplicate: false };
+		});
+		const subtasks: AgentSubtasks = { proposals: [proposal('1'), proposal('5')], wake: null };
+		const { ondecided } = setup({
+			ownProposal: null,
+			agentSubtasks: subtasks,
+			decide,
+			outcome,
+			newKey: () => keys.shift()!
+		});
+		const rows = () => within(screen.getByRole('region', { name: 'Agent subtasks' })).getAllByRole('listitem');
+		await fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Approve' }));
+		await settle();
+		await fireEvent.click(within(rows()[1]).getByRole('button', { name: 'Reject' }));
+		await settle();
+		return { ondecided, rows };
+	}
+
+	it('reads the page again when an earlier decision is recorded after a later one is sent', async () => {
+		const outcome = vi.fn<ReadOutcome>(async () => ({ state: 'recorded' }));
+		const { ondecided, rows } = await approveThenFailedReject(outcome);
+		// The later decision was not sent: only the earlier one's poll can read the page.
+		const before = ondecided.mock.calls.length;
+		await elapse(POLL_MS);
+		expect(outcome).toHaveBeenCalledExactlyOnceWith('10', 'a');
+		expect(ondecided).toHaveBeenCalledTimes(before + 1);
+		expect(within(rows()[0]).queryAllByRole('button')).toEqual([]);
+		await elapse(POLL_LIMIT_MS);
+		expect(outcome).toHaveBeenCalledOnce();
+		expect(ondecided).toHaveBeenCalledTimes(before + 1);
+	});
+
+	it('keeps the buttons gone when an earlier decision never answers', async () => {
+		const outcome = vi.fn<ReadOutcome>(async () => ({ state: 'waiting' }));
+		const { ondecided, rows } = await approveThenFailedReject(outcome);
+		const before = ondecided.mock.calls.length;
+		await elapse(POLL_LIMIT_MS + 2 * POLL_MS);
+		expect(outcome).toHaveBeenCalledTimes(POLL_LIMIT_MS / POLL_MS);
+		expect(ondecided).toHaveBeenCalledTimes(before);
+		expect(within(rows()[0]).queryAllByRole('button')).toEqual([]);
+		expect(within(rows()[1]).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Approve', 'Reject']);
 	});
 });
