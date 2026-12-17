@@ -115,11 +115,14 @@ WHERE jsonb_typeof(identity->'task_id') = 'number' AND pg_temp.rekey_moved((iden
 
 -- A run not yet submitted carries its rendered Task, which names its
 -- task's MCP token Secret (gordon-mcp-task-<key>) and labels it with the
--- key: the submitter mints the token of the Secret's task, so the Secret
--- must name the Gordon id, or the run's agent would act on the task
--- whose Gordon id its old key is.
-UPDATE runs r SET task = replace(replace(r.task::text,
+-- key, under the task.spe.quebec/ or the legacy vikunja.spe.quebec/
+-- prefix: the submitter mints the token of the Secret's task, so the
+-- Secret must name the Gordon id, or the run's agent would act on the
+-- task whose Gordon id its old key is; cancel and readiness select the
+-- Task by that label, so it must name the Gordon id too.
+UPDATE runs r SET task = replace(replace(replace(r.task::text,
         format('"gordon-mcp-task-%s"', t.task_key), format('"gordon-mcp-task-%s"', t.id)),
+        format('"task.spe.quebec/task": "%s"', t.task_key), format('"task.spe.quebec/task": "%s"', t.id)),
         format('"vikunja.spe.quebec/task": "%s"', t.task_key), format('"vikunja.spe.quebec/task": "%s"', t.id))::jsonb
 FROM tasks t
 WHERE r.state = 'submitting' AND r.task IS NOT NULL AND t.task_key <> t.id

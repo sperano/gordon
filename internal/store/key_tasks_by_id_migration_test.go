@@ -50,6 +50,8 @@ func seedRekey(t *testing.T, dbURL string) {
 	storetest.Exec(t, dbURL, `INSERT INTO runs (name, family, inbox_id, identity, profile, state, task) VALUES
 		('run-a', 'task-implement', $1, '{"task_id": 1500, "gordon_task_id": 5}', '{}', 'submitting',
 			'{"metadata": {"labels": {"vikunja.spe.quebec/task": "1500"}}, "spec": {"secret": "gordon-mcp-task-1500"}}'),
+		('run-new', 'task-implement', $1, '{"task_id": 1500, "gordon_task_id": 5}', '{}', 'submitting',
+			'{"metadata": {"labels": {"task.spe.quebec/task": "1500"}}, "spec": {"secret": "gordon-mcp-task-1500"}}'),
 		('run-orphan', 'task-implement', $1, '{"task_id": 5}', '{}', 'finished', NULL),
 		('run-pr', 'pr-review', $1, '{"task_id": 0}', '{}', 'finished', NULL)`, inbox)
 	storetest.Exec(t, dbURL, `INSERT INTO actions (inbox_id, key, kind, target, value, detail, family, state) VALUES
@@ -138,9 +140,11 @@ func TestKeyTasksByIDMigration(t *testing.T) {
 	expectString(t, dbURL, "agent subtask", `SELECT parent || '>' || subtask FROM agent_subtasks`, "5>1500")
 	expectString(t, dbURL, "subtask create key", `SELECT create_key FROM tasks WHERE id = 1000001`, "subtask:5/k1")
 	expectString(t, dbURL, "runs' tasks", `SELECT string_agg(name || '=' || (identity->>'task_id'), ',' ORDER BY name) FROM runs`,
-		"run-a=5,run-orphan=4503599627370501,run-pr=0")
-	expectString(t, dbURL, "unsubmitted Task", `SELECT task::text FROM runs WHERE name = 'run-a'`,
+		"run-a=5,run-new=5,run-orphan=4503599627370501,run-pr=0")
+	expectString(t, dbURL, "unsubmitted Task, legacy label", `SELECT task::text FROM runs WHERE name = 'run-a'`,
 		`{"spec": {"secret": "gordon-mcp-task-5"}, "metadata": {"labels": {"vikunja.spe.quebec/task": "5"}}}`)
+	expectString(t, dbURL, "unsubmitted Task, new label", `SELECT task::text FROM runs WHERE name = 'run-new'`,
+		`{"spec": {"secret": "gordon-mcp-task-5"}, "metadata": {"labels": {"task.spe.quebec/task": "5"}}}`)
 	expectString(t, dbURL, "inbox", `SELECT string_agg(delivery_key || '=' || convert_from(body, 'UTF8'), ',' ORDER BY delivery_key)
 		FROM inbox WHERE delivery_key LIKE 'rekey/%' AND delivery_key <> 'rekey/seed'`,
 		`rekey/cmd={"key": "k", "name": "set-relation", "task": 5, "relation": {"kind": "parent", "other_task": 1500}},`+
