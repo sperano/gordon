@@ -20,9 +20,9 @@ func TestDecisionChangesTheStatusWithoutProjecting(t *testing.T) {
 	if d := recorded(t, e, id); d.Outcome != route.Dispatch {
 		t.Fatalf("decision %s/%s, want dispatch", d.Outcome, d.Reason)
 	}
-	if n := e.count(t, `SELECT count(*) FROM tasks WHERE vikunja_id = $1 AND status = 'running'`, implementTaskID); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM tasks WHERE task_key = $1 AND status = 'running'`, implementTaskID); n != 1 {
 		var status string
-		storetest.QueryRow(t, e.dbURL, `SELECT status FROM tasks WHERE vikunja_id = $1`, []any{implementTaskID}, &status)
+		storetest.QueryRow(t, e.dbURL, `SELECT status FROM tasks WHERE task_key = $1`, []any{implementTaskID}, &status)
 		t.Fatalf("task row status %s, want running", status)
 	}
 	if n := e.count(t, `SELECT count(*) FROM actions WHERE kind = 'project-status'`); n != 0 {

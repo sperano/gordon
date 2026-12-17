@@ -8,19 +8,14 @@ import (
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
-	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 )
-
-// preRunNamesV2Version is 0028_gordon_attachments.sql, the v2 migration
-// right before 0029_vikunja_run_names.sql.
-const preRunNamesV2Version = 28
 
 // gordonIDOf is the Gordon id of Vikunja task vikunjaID's row.
 func gordonIDOf(t *testing.T, dbURL string, vikunjaID int64) int64 {
 	t.Helper()
 	var id int64
-	storetest.QueryRow(t, dbURL, `SELECT id FROM tasks WHERE vikunja_id = $1`, []any{vikunjaID}, &id)
+	storetest.QueryRow(t, dbURL, `SELECT id FROM tasks WHERE task_key = $1`, []any{vikunjaID}, &id)
 	return id
 }
 
@@ -32,7 +27,7 @@ func TestResolveTask(t *testing.T) {
 	seedSchedTask(t, dbURL, 11, "running", 0)
 	storetest.Exec(t, dbURL, `INSERT INTO tasks (project, title, status, mode) VALUES ($1, 'T', 'backlog', 'do')`, schedProject)
 	var gordonOnly int64
-	storetest.QueryRow(t, dbURL, `SELECT id FROM tasks WHERE vikunja_id IS NULL`, nil, &gordonOnly)
+	storetest.QueryRow(t, dbURL, `SELECT id FROM tasks WHERE task_key = id`, nil, &gordonOnly)
 	cases := []struct {
 		name string
 		ref  run.TaskRef
@@ -51,14 +46,13 @@ func TestResolveTask(t *testing.T) {
 
 // TestLedgerRunTask: a task's runs are named and branched by its row's
 // Gordon id, whatever runs it had before (named by its Vikunja id, or
-// keeping its kelos/vikunja-<id> branch, or a row marked
-// vikunja_run_names), and existing rows are left as they were.
+// keeping its kelos/vikunja-<id> branch), and existing rows are left as
+// they were.
 func TestLedgerRunTask(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	for _, id := range []int64{11, 12, 13, 14} {
 		seedSchedTask(t, dbURL, id, "running", 0)
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET vikunja_run_names = true WHERE vikunja_id = 12`)
 	inbox := seedInboxRow(t, dbURL, "seed/runs")
 	for _, r := range []struct {
 		name     string
@@ -106,7 +100,7 @@ func TestLedgerRunTaskSeedsTheRow(t *testing.T) {
 		t.Fatalf("RunTask(99) = %d (%v), want the new row's Gordon id", got, led.Err)
 	}
 	var row string
-	storetest.QueryRow(t, dbURL, `SELECT project || '/' || title || '/' || status || '/' || mode FROM tasks WHERE vikunja_id = 99`,
+	storetest.QueryRow(t, dbURL, `SELECT project || '/' || title || '/' || status || '/' || mode FROM tasks WHERE task_key = 99`,
 		nil, &row)
 	if want := schedProject + "/New/backlog/discuss"; row != want {
 		t.Errorf("row %q, want %q", row, want)
@@ -139,53 +133,22 @@ func TestRecordPullRequestOnAGordonBranch(t *testing.T) {
 
 // TestSiblingWakeNamesTheSiblingsBranch: the readiness delivery a closed
 // pull request queues for an open sibling's carries the sibling's agent
-// branch, kelos/task-<Gordon id>, even for a row marked
-// vikunja_run_names.
+// branch, kelos/task-<Gordon id>.
 func TestSiblingWakeNamesTheSiblingsBranch(t *testing.T) {
-	for _, marked := range []bool{false, true} {
-		s, dbURL := storetest.Open(t)
-		seedSiblings(t, dbURL)
-		storetest.Exec(t, dbURL, `UPDATE tasks SET vikunja_run_names = $1 WHERE vikunja_id = 12`, marked)
-		want := run.GordonRef(gordonIDOf(t, dbURL, 12)).Branch()
-		closed := agentPR(t, dbURL, 11, 4)
-		closed.State = "closed"
-		for _, p := range []event.PullRequest{agentPR(t, dbURL, 12, 6, "a.go"), closed} {
-			if err := s.RecordPullRequest(ctx, p, true); err != nil {
-				t.Fatal(err)
-			}
-		}
-		it := claimOne(t, s, "w")
-		ev, err := event.Parse(it.Delivery())
-		if err != nil || ev.GitHub.PullRequest.Number != 6 || ev.GitHub.PullRequest.HeadRef != want {
-			t.Errorf("marked %v: queued %+v, %v; want PR 6 on %s", marked, ev.GitHub, err, want)
+	s, dbURL := storetest.Open(t)
+	seedSiblings(t, dbURL)
+	want := run.GordonRef(gordonIDOf(t, dbURL, 12)).Branch()
+	closed := agentPR(t, dbURL, 11, 4)
+	closed.State = "closed"
+	for _, p := range []event.PullRequest{agentPR(t, dbURL, 12, 6, "a.go"), closed} {
+		if err := s.RecordPullRequest(ctx, p, true); err != nil {
+			t.Fatal(err)
 		}
 	}
-}
-
-// TestVikunjaRunNamesMigration: 0029 marks every task row that exists,
-// so their runs keep their Vikunja id; a row inserted after is unmarked.
-func TestVikunjaRunNamesMigration(t *testing.T) {
-	dbURL := storetest.Database(t)
-	s, err := store.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	if err := s.MigrateV2To(ctx, preRunNamesV2Version); err != nil {
-		t.Fatal(err)
-	}
-	storetest.Exec(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode) VALUES (11, 'p', 'T', 'running', 'do')`)
-	latest := store.LatestVersions()
-	if n, err := s.Migrate(ctx); n != latest.V2-preRunNamesV2Version || err != nil {
-		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations after %04d", n, err, latest.V2-preRunNamesV2Version,
-			preRunNamesV2Version)
-	}
-	storetest.Exec(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode) VALUES (12, 'p', 'T', 'running', 'do')`)
-	var marked []int64
-	storetest.QueryRow(t, dbURL, `SELECT coalesce(array_agg(vikunja_id ORDER BY vikunja_id), '{}') FROM tasks
-		WHERE vikunja_run_names`, nil, &marked)
-	if len(marked) != 1 || marked[0] != 11 {
-		t.Fatalf("marked %v, want only the row that existed before the migration", marked)
+	it := claimOne(t, s, "w")
+	ev, err := event.Parse(it.Delivery())
+	if err != nil || ev.GitHub.PullRequest.Number != 6 || ev.GitHub.PullRequest.HeadRef != want {
+		t.Errorf("queued %+v, %v; want PR 6 on %s", ev.GitHub, err, want)
 	}
 }
 

@@ -1,0 +1,188 @@
+package store_test
+
+import (
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/store/storetest"
+)
+
+// stopReadingVikunja is the migration making the task key a plain
+// column, copying imported tasks' creators and dropping what no release
+// reads of Vikunja's.
+const stopReadingVikunja = "202612170304_stop_reading_vikunja.sql"
+
+// migratedFromBefore opens a database migrated up to before, lets seed
+// write into it, then applies every migration and connects to it.
+func migratedFromBefore(t *testing.T, before string, seed func(dbURL string)) (*store.Store, *pgx.Conn, string) {
+	t.Helper()
+	dbURL := storetest.Database(t)
+	s, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	if err := s.MigrateV2Before(ctx, before); err != nil {
+		t.Fatal(err)
+	}
+	seed(dbURL)
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close(ctx) })
+	return s, conn, dbURL
+}
+
+// TestStopReadingVikunjaKeepsKeysAndCreators: an imported task keeps its
+// Vikunja id as its task key and gets its snapshot's creator (none when
+// the snapshot names none); a task Gordon created keeps its Gordon id as
+// its key, without a creator.
+func TestStopReadingVikunjaKeepsKeysAndCreators(t *testing.T) {
+	var gordonOnly int64
+	_, conn, _ := migratedFromBefore(t, stopReadingVikunja, func(dbURL string) {
+		seedImportedTask(t, dbURL, 301, `{"id":301,"created_by":{"username":"eric"}}`)
+		seedImportedTask(t, dbURL, 302, `{"id":302}`)
+		storetest.QueryRow(t, dbURL, `INSERT INTO tasks (project, title, status, mode, create_key)
+			VALUES ('gordon', 'G', 'backlog', 'do', 'k') RETURNING id`, nil, &gordonOnly)
+	})
+	cases := []struct {
+		id      string
+		key     int64
+		creator *string
+	}{
+		{"vikunja_id = 301", 301, ptr("eric")},
+		{"vikunja_id = 302", 302, nil},
+		{"create_key = 'k'", gordonOnly, nil},
+	}
+	for _, c := range cases {
+		var key int64
+		var creator *string
+		if err := conn.QueryRow(ctx, `SELECT task_key, created_by FROM tasks WHERE `+c.id).
+			Scan(&key, &creator); err != nil {
+			t.Fatalf("%s: %v", c.id, err)
+		}
+		if key != c.key || !equalPtr(creator, c.creator) {
+			t.Errorf("%s: key %d, creator %v; want %d, %v", c.id, key, deref(creator), c.key, deref(c.creator))
+		}
+	}
+}
+
+// TestTaskKeyDefaults: once migrated, the task key is a plain NOT NULL
+// column a new row may set; one that does not takes its Vikunja id (a
+// previous release's seed row) or else its Gordon id.
+func TestTaskKeyDefaults(t *testing.T) {
+	_, conn, _ := migratedFromBefore(t, stopReadingVikunja, func(string) {})
+	var generated string
+	var notNull bool
+	if err := conn.QueryRow(ctx, `SELECT attgenerated::text, attnotnull FROM pg_attribute
+		WHERE attrelid = 'tasks'::regclass AND attname = 'task_key'`).Scan(&generated, &notNull); err != nil {
+		t.Fatal(err)
+	}
+	if generated != "" || !notNull {
+		t.Errorf("task_key attgenerated %q, not null %v; want a plain NOT NULL column", generated, notNull)
+	}
+	insert := func(cols, vals string) (id, key int64) {
+		t.Helper()
+		if err := conn.QueryRow(ctx, `INSERT INTO tasks (project, title, status, mode`+cols+`)
+			VALUES ('gordon', 'T', 'backlog', 'do'`+vals+`) RETURNING id, task_key`).Scan(&id, &key); err != nil {
+			t.Fatal(err)
+		}
+		return id, key
+	}
+	if id, key := insert("", ""); key != id {
+		t.Errorf("new task's key %d, want its Gordon id %d", key, id)
+	}
+	if _, key := insert(", vikunja_id", ", 555"); key != 555 {
+		t.Errorf("seeded task's key %d, want its Vikunja id 555", key)
+	}
+	if _, key := insert(", task_key", ", 777"); key != 777 {
+		t.Errorf("keyed task's key %d, want 777", key)
+	}
+}
+
+// TestStopReadingVikunjaDrops: the project snapshots, the Vikunja run
+// names mark and the imported comments' update times are gone, and an
+// attachment's Vikunja path defaults to empty.
+func TestStopReadingVikunjaDrops(t *testing.T) {
+	_, conn, _ := migratedFromBefore(t, stopReadingVikunja, func(string) {})
+	var table *string
+	if err := conn.QueryRow(ctx, `SELECT to_regclass('vikunja_project_imports')::text`).Scan(&table); err != nil {
+		t.Fatal(err)
+	}
+	if table != nil {
+		t.Errorf("vikunja_project_imports is %q, want dropped", *table)
+	}
+	for _, c := range [][2]string{{"tasks", "vikunja_run_names"}, {"transcript_entries", "source_updated_at"}} {
+		var n int
+		if err := conn.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns
+			WHERE table_name = $1 AND column_name = $2`, c[0], c[1]).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 {
+			t.Errorf("%s.%s still exists", c[0], c[1])
+		}
+	}
+	var def string
+	if err := conn.QueryRow(ctx, `SELECT column_default FROM information_schema.columns
+		WHERE table_name = 'task_attachments' AND column_name = 'source_path'`).Scan(&def); err != nil {
+		t.Fatal(err)
+	}
+	if def != "''::text" {
+		t.Errorf("source_path default %q, want ''::text", def)
+	}
+}
+
+// TestSubtaskEventsIgnoreTheImportSetting: with gordon.import on, which
+// only the retired import set, a new subtask and its close still go on
+// the parent's transcript.
+func TestSubtaskEventsIgnoreTheImportSetting(t *testing.T) {
+	_, conn, dbURL := migratedFromBefore(t, stopReadingVikunja, func(string) {})
+	var parent, child int64
+	storetest.QueryRow(t, dbURL, `INSERT INTO tasks (project, title, status, mode)
+		VALUES ('gordon', 'P', 'backlog', 'do') RETURNING id`, nil, &parent)
+	storetest.QueryRow(t, dbURL, `INSERT INTO tasks (project, title, status, mode)
+		VALUES ('gordon', 'C', 'backlog', 'do') RETURNING id`, nil, &child)
+	err := pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('gordon.import', 'on', true)`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO task_relations (task_id, kind, other_id) VALUES ($1, 'parent', $2)`,
+			child, parent); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE tasks SET status = 'done' WHERE id = $1`, child)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := conn.Query(ctx, `SELECT detail FROM transcript_entries
+		WHERE vikunja_id = $1 AND kind = 'subtask_event' ORDER BY id`, parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0] != "added" || got[1] != "done" {
+		t.Errorf("parent's subtask events %q, want [added done]", got)
+	}
+}
+
+func ptr(s string) *string { return &s }
+
+func equalPtr(a, b *string) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
+
+func deref(s *string) string {
+	if s == nil {
+		return "<nil>"
+	}
+	return *s
+}

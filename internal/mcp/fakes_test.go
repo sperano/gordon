@@ -151,7 +151,7 @@ func (f *fakeStore) TaskByID(_ context.Context, id int64) (store.TaskRow, error)
 func (f *fakeStore) TaskRelationsOf(_ context.Context, id int64) ([]store.RelatedTask, error) {
 	out := slices.Clone(f.relations[id])
 	for i := range out {
-		out[i].Row.Key = cmp.Or(out[i].Row.VikunjaID, out[i].ID)
+		out[i].Row.Key = cmp.Or(out[i].Row.Key, out[i].ID)
 	}
 	return out, f.relErr
 }
@@ -179,10 +179,10 @@ func (f *fakeStore) HasTaskLabel(_ context.Context, id int64, title string) (boo
 	return slices.ContainsFunc(f.labelled[title], func(t store.LabelledTask) bool { return t.ID == id }), nil
 }
 
-func (f *fakeStore) TaskTranscript(_ context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error) {
+func (f *fakeStore) TaskTranscript(_ context.Context, id, after int64, limit int) ([]store.TranscriptRecord, error) {
 	f.read = [3]int64{id, after, int64(limit)}
 	if f.relErr != nil {
-		return 0, nil, f.relErr
+		return nil, f.relErr
 	}
 	var out []store.TranscriptRecord
 	for _, e := range f.transcript {
@@ -190,7 +190,7 @@ func (f *fakeStore) TaskTranscript(_ context.Context, id, after int64, limit int
 			out = append(out, e)
 		}
 	}
-	return 0, out, nil
+	return out, nil
 }
 
 // fixture is a server over fakes: own task 2080 is Gordon task 7, whose
@@ -205,13 +205,13 @@ type fixture struct {
 }
 
 var (
-	ownRow = store.TaskRow{VikunjaID: ownTask, Project: "gordon", Title: "M1.6", Status: store.StatusRunning,
+	ownRow = store.TaskRow{Key: ownTask, Project: "gordon", Title: "M1.6", Status: store.StatusRunning,
 		Mode: store.ModeDo, Agent: "claude-opus", Effort: "high", Local: true, FixSuggestions: true}
-	parentRow  = store.TaskRow{VikunjaID: 2074, Project: "gordon", Title: "M1", Status: store.StatusBacklog, Mode: store.ModeDo}
-	subtaskRow = store.TaskRow{VikunjaID: 2108, Project: "gordon", Title: "M4.7", Status: store.StatusQueued,
+	parentRow  = store.TaskRow{Key: 2074, Project: "gordon", Title: "M1", Status: store.StatusBacklog, Mode: store.ModeDo}
+	subtaskRow = store.TaskRow{Key: 2108, Project: "gordon", Title: "M4.7", Status: store.StatusQueued,
 		Mode: store.ModeDiscuss, Agent: "codex"}
 	// secondHopRow is a subtask of the parent only: two relations away.
-	secondHopRow = store.TaskRow{VikunjaID: 2300, Project: "gordon", Title: "M1.9", Status: store.StatusBacklog, Mode: store.ModeDo}
+	secondHopRow = store.TaskRow{Key: 2300, Project: "gordon", Title: "M1.9", Status: store.StatusBacklog, Mode: store.ModeDo}
 )
 
 func newFixture(t *testing.T) *fixture {
@@ -219,7 +219,7 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{t: t,
 		store: &fakeStore{
 			rows: map[int64]gordonRow{ownTask: {7, ownRow}, 2074: {8, parentRow}, 2108: {9, subtaskRow},
-				2200: {10, store.TaskRow{VikunjaID: 2200, Title: "other"}}, 2300: {11, secondHopRow}},
+				2200: {10, store.TaskRow{Key: 2200, Title: "other"}}, 2300: {11, secondHopRow}},
 			relations: map[int64][]store.RelatedTask{
 				7: {{Kind: store.RelatedParent, ID: 8, Row: parentRow}, {Kind: store.RelatedSubtask, ID: 9, Row: subtaskRow}},
 				8: {{Kind: store.RelatedSubtask, ID: 7, Row: ownRow}, {Kind: store.RelatedSubtask, ID: 11, Row: secondHopRow}},

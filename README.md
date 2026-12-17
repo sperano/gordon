@@ -304,7 +304,8 @@ labels, ntfy and auto-merge.
 - `internal/store`: Postgres: the inbox, decisions, handled requests, runs,
   the action outbox and the typed task rows (`tasks`: status, mode, agent,
   effort, flags, the task key `task_key` every table keyed "by Vikunja id"
-  holds (the Vikunja id, or the Gordon id of a Gordon-only task) and a
+  holds (an imported task's former Vikunja id, every other task's Gordon
+  id), an imported task's creator `created_by`, and a
   Gordon-only task's `create_key`, its labels in `task_labels`, the cores
   and memory choices (`cores`, `memory`: a `core_labels` or `memory_labels`
   name, read for dispatch by `TaskResources` and `LinkedTask`), the owner's

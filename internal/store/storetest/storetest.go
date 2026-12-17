@@ -185,17 +185,16 @@ func QueryRow(t testing.TB, dbURL, sql string, args []any, dest ...any) {
 	}
 }
 
-// ImportedTaskGordonID is the Gordon id of the row of the imported task
-// of Vikunja id vikunjaID (its ledger key), which names its runs and
-// branch: a task without a row first gets one in project, in the
-// backlog. For test setup only.
-func ImportedTaskGordonID(t testing.TB, dbURL string, vikunjaID int64, project string) int64 {
+// KeyedTaskGordonID is the Gordon id of the row of the task of task key
+// key (its ledger key), which names its runs and branch: a task without
+// a row first gets one in project, in the backlog. For test setup only.
+func KeyedTaskGordonID(t testing.TB, dbURL string, key int64, project string) int64 {
 	t.Helper()
 	var id int64
-	QueryRow(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
+	QueryRow(t, dbURL, `INSERT INTO tasks (task_key, project, title, status, mode)
 		VALUES ($1, $2, '', 'backlog', 'do')
-		ON CONFLICT (vikunja_id) DO UPDATE SET vikunja_id = EXCLUDED.vikunja_id RETURNING id`,
-		[]any{vikunjaID, project}, &id)
+		ON CONFLICT (task_key) DO UPDATE SET task_key = EXCLUDED.task_key RETURNING id`,
+		[]any{key, project}, &id)
 	return id
 }
 

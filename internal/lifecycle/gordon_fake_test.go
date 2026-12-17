@@ -116,7 +116,7 @@ func (g *fakeGordon) addImported(key, id int64, creator string, t gordonTask) {
 		g.nextIm++
 	}
 	defaults(&t)
-	t.row.Key, t.row.VikunjaID = key, key
+	t.row.Key = key
 	g.tasks[key] = &t
 	g.imported[key] = imported{id: id, creator: creator}
 }

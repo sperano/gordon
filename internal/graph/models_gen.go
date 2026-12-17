@@ -105,14 +105,12 @@ type AskTurn struct {
 	Status *string `json:"status,omitempty"`
 }
 
-// A task attachment: copied from Vikunja by the import (vikunjaId is its
-// Vikunja attachment), or uploaded in the web app (vikunjaId null, uploadId
-// the upload it was copied from, which a description written in the web
+// A task attachment: copied from Vikunja by the import, or uploaded in the
+// web app (uploadId the upload it was copied from, which a description written in the web
 // app names as /api/uploads/<uploadId>). url is where its content is served (GET, the web app's session), null when the
 // import did not store it: missing says why (too_large, not_found).
 type Attachment struct {
 	ID          ID        `json:"id"`
-	VikunjaID   *int      `json:"vikunjaId,omitempty"`
 	UploadID    *ID       `json:"uploadId,omitempty"`
 	FileName    string    `json:"fileName"`
 	ContentType string    `json:"contentType"`
@@ -917,13 +915,11 @@ type TaskPullRequests struct {
 
 // A task's typed fields, without anything read from another table.
 type TaskSummary struct {
-	ID ID `json:"id"`
-	// The Vikunja task the task mirrors (an imported or synced one); null for a task only Gordon holds.
-	VikunjaID *int       `json:"vikunjaId,omitempty"`
-	Project   string     `json:"project"`
-	Title     string     `json:"title"`
-	Status    TaskStatus `json:"status"`
-	Mode      TaskMode   `json:"mode"`
+	ID      ID         `json:"id"`
+	Project string     `json:"project"`
+	Title   string     `json:"title"`
+	Status  TaskStatus `json:"status"`
+	Mode    TaskMode   `json:"mode"`
 	// The agent variant; null inherits the project's default.
 	Agent *string `json:"agent,omitempty"`
 	// The effort override; null inherits the project's and the agent's.

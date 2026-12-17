@@ -105,7 +105,7 @@ func TestClaimRunStreamsOfPullRequestRuns(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	recorded(t, s, "k1", "vikunja/comment/1", withTask("p"))
 	var id int64
-	storetest.QueryRow(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
+	storetest.QueryRow(t, dbURL, `INSERT INTO tasks (task_key, project, title, status, mode)
 		VALUES (77, 'gordon', 'T', 'review', 'do') RETURNING id`, nil, &id)
 	storetest.Exec(t, dbURL, `UPDATE runs SET task_uid = $1, state = 'active', task_exists = true,
 		identity = (identity - 'task_id') || jsonb_build_object('gordon_task_id', $2::bigint)`, streamUID, id+1)

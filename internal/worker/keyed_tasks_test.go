@@ -118,21 +118,17 @@ func TestKeyedTasksReadFailure(t *testing.T) {
 	}
 }
 
-// TestKeyedTasksReadsTheStore: through the real store, an imported task
-// reads by its Vikunja id with its Gordon id as its index, its creator
-// from its import snapshot, its labels as SetTaskLabel wrote them and
+// TestKeyedTasksReadsTheStore: through the real store, a task keyed
+// apart from its Gordon id reads by its key with its Gordon id as its
+// index, its creator from its created_by column, its labels as SetTaskLabel wrote them and
 // its relations by task key.
 func TestKeyedTasksReadsTheStore(t *testing.T) {
 	e := newEnv(t)
 	const parent, child = 2309, 2310
-	if _, err := e.store.SyncTasks(ctx, []store.TaskRow{
-		{VikunjaID: parent, Project: "gordon", Title: "P", Status: store.StatusBacklog, Mode: store.ModeDo},
-		{VikunjaID: child, Project: "gordon", Title: "C", Status: store.StatusDone, Mode: store.ModeDo}},
-		[]store.TaskRelation{{Task: child, Kind: store.RelationParent, Other: parent}}); err != nil {
-		t.Fatal(err)
-	}
-	storetest.Exec(t, e.dbURL, `INSERT INTO vikunja_imports (vikunja_id, task_id, vikunja_project_id, snapshot)
-		SELECT vikunja_id, id, 12, '{"created_by":{"username":"eric"}}' FROM tasks WHERE vikunja_id = $1`, parent)
+	seedTask(t, e, parent, "gordon", "P", store.StatusBacklog)
+	seedTask(t, e, child, "gordon", "C", store.StatusDone)
+	seedRelation(t, e, child, store.RelationParent, parent)
+	storetest.Exec(t, e.dbURL, `UPDATE tasks SET created_by = 'eric' WHERE task_key = $1`, parent)
 	if err := e.store.SetTaskLabel(ctx, parent, "auto-merge", "eric", true, true); err != nil {
 		t.Fatal(err)
 	}

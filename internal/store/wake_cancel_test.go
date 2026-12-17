@@ -39,15 +39,15 @@ func TestClosedParentCancelsItsWake(t *testing.T) {
 			seedSchedTask(t, dbURL, subtaskParent, route.StatusRunning, 0)
 			complete(t, s, "k1", proposals("k1", subtaskParent, true, "discuss"))
 			sub := link(t, s, dbURL, "k1", 0, route.StatusRunning)
-			storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'waiting_on_you' WHERE vikunja_id = $1`, subtaskParent)
+			storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'waiting_on_you' WHERE task_key = $1`, subtaskParent)
 			if got := wakeStates(t, dbURL, subtaskParent); !slices.Equal(got, []string{"pending"}) {
 				t.Fatalf("wakes %v after an open status, want it pending", got)
 			}
-			storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE vikunja_id = $1`, subtaskParent, string(status))
+			storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE task_key = $1`, subtaskParent, string(status))
 			if got := wakeStates(t, dbURL, subtaskParent); !slices.Equal(got, []string{"cancelled"}) {
 				t.Fatalf("wakes %v, want it cancelled", got)
 			}
-			if _, err := s.CloseTasks(ctx, []int64{sub}, store.StatusDone); err != nil {
+			if _, err := s.CloseSeeded(ctx, []int64{sub}, store.StatusDone); err != nil {
 				t.Fatal(err)
 			}
 			if n, err := s.FirePendingWakes(ctx, backstopLimit); err != nil || n != 0 {
@@ -82,7 +82,7 @@ func TestGrantWorkerCancelsAndTriesWakes(t *testing.T) {
 	if got := count(t, dbURL, `SELECT count(*) FROM subtask_wakes WHERE tried_at IS NOT NULL`); got != 1 {
 		t.Errorf("%d wakes marked tried, want 1", got)
 	}
-	if _, err := ws.CloseTasks(ctx, []int64{subtaskParent}, store.StatusWontDo); err != nil {
+	if _, err := ws.CloseSeeded(ctx, []int64{subtaskParent}, store.StatusWontDo); err != nil {
 		t.Fatalf("worker close: %v", err)
 	}
 	if got := wakeStates(t, dbURL, subtaskParent); !slices.Equal(got, []string{"cancelled"}) {
@@ -132,7 +132,7 @@ func TestClosedParentCancelsItsWakeWithoutWakeGrants(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	if _, err := conn.Exec(ctx, `UPDATE tasks SET status = 'done' WHERE vikunja_id = $1`, subtaskParent); err != nil {
+	if _, err := conn.Exec(ctx, `UPDATE tasks SET status = 'done' WHERE task_key = $1`, subtaskParent); err != nil {
 		t.Fatalf("closing the parent without wake grants: %v", err)
 	}
 	if got := wakeStates(t, dbURL, subtaskParent); !slices.Equal(got, []string{"cancelled"}) {

@@ -25,7 +25,7 @@ const owner = "eric"
 var stamp = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 
 func taskView(id int64, status store.TaskStatus) store.TaskView {
-	return store.TaskView{ID: id, Row: store.TaskRow{VikunjaID: 2000 + id, Project: "gordon", Title: "T",
+	return store.TaskView{ID: id, Row: store.TaskRow{Key: 2000 + id, Project: "gordon", Title: "T",
 		Status: status, Mode: store.ModeDo}, CreatedAt: stamp, UpdatedAt: stamp}
 }
 

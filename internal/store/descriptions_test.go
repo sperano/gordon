@@ -96,7 +96,7 @@ func TestSyncFillsAnUnsetDescriptionOnly(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	sync := func(rows ...store.TaskRow) int {
 		t.Helper()
-		n, err := s.SyncTasks(ctx, rows, nil)
+		n, err := s.SeedTasks(ctx, rows, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -144,7 +144,7 @@ func TestEditTaskDescription(t *testing.T) {
 	if edits := descriptionEdits(t, dbURL, 101); !reflect.DeepEqual(edits, [][2]string{{"eric", "Do *it*"}}) {
 		t.Fatalf("edit entries %v, want eric's one", edits)
 	}
-	if _, err := owner.SyncTasks(ctx, []store.TaskRow{withDescription(taskRow(101, store.StatusBacklog), "<p>v</p>")}, nil); err != nil {
+	if _, err := owner.SeedTasks(ctx, []store.TaskRow{withDescription(taskRow(101, store.StatusBacklog), "<p>v</p>")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if d := description(t, owner, id); d != markdown("Do *it*") {
@@ -198,22 +198,22 @@ func TestEditDescriptionWithoutVikunja(t *testing.T) {
 	}
 }
 
-// TestTaskBriefByVikunjaID: a run's prompt reads its row's title and
+// TestTaskBriefByKey: a run's prompt reads its row's title and
 // description; ErrNoTask without a row.
-func TestTaskBriefByVikunjaID(t *testing.T) {
+func TestTaskBriefByKey(t *testing.T) {
 	s, _ := storetest.Open(t)
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{withDescription(taskRow(1, store.StatusBacklog), "<p>d</p>"),
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{withDescription(taskRow(1, store.StatusBacklog), "<p>d</p>"),
 		taskRow(2, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := s.TaskBriefByVikunjaID(ctx, 1); err != nil || b != (store.TaskBrief{Title: "T", Description: html("<p>d</p>")}) {
+	if b, err := s.TaskBriefByKey(ctx, 1); err != nil || b != (store.TaskBrief{Title: "T", Description: html("<p>d</p>")}) {
 		t.Fatalf("brief = %+v, %v", b, err)
 	}
-	if b, err := s.TaskBriefByVikunjaID(ctx, 2); err != nil ||
+	if b, err := s.TaskBriefByKey(ctx, 2); err != nil ||
 		b != (store.TaskBrief{Title: "T", Description: store.TaskDescription{Format: store.FormatHTML}}) {
 		t.Fatalf("brief without a description = %+v, %v", b, err)
 	}
-	if _, err := s.TaskBriefByVikunjaID(ctx, 3); !errors.Is(err, store.ErrNoTask) {
+	if _, err := s.TaskBriefByKey(ctx, 3); !errors.Is(err, store.ErrNoTask) {
 		t.Fatalf("no row: %v, want ErrNoTask", err)
 	}
 	if _, err := s.TaskDescription(ctx, 999999); !errors.Is(err, store.ErrNoTask) {
@@ -304,7 +304,7 @@ func waitForLockWait(t *testing.T, dbURL string) {
 func TestEditAskDescriptionLimit(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	rows := []store.TaskRow{taskRow(101, store.StatusBacklog), taskRow(103, store.StatusBacklog)}
-	if _, err := owner.SyncTasks(ctx, rows, nil); err != nil {
+	if _, err := owner.SeedTasks(ctx, rows, nil); err != nil {
 		t.Fatal(err)
 	}
 	ws := workerStore(t, owner, dbURL)
@@ -348,7 +348,7 @@ func TestEditAskDescriptionLimit(t *testing.T) {
 // refused as EditTaskDescription refuses them.
 func TestEditAskDescriptionRefusals(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
-	if _, err := owner.SyncTasks(ctx, []store.TaskRow{taskRow(103, store.StatusBacklog)}, nil); err != nil {
+	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(103, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	ws := workerStore(t, owner, dbURL)

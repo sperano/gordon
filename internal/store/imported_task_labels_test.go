@@ -102,7 +102,8 @@ type importMark struct {
 }
 
 // TestGrantWorkerReadsImportSnapshots: the worker role reads an imported
-// task's creator from its import snapshot (GordonTaskByKey), and of
+// task's creator (GordonTaskByKey, from tasks.created_by), and of the
+// import snapshots the previous release reads, of
 // vikunja_imports may read only vikunja_id and snapshot: its other
 // columns, and every write, are refused.
 func TestGrantWorkerReadsImportSnapshots(t *testing.T) {
@@ -112,6 +113,9 @@ func TestGrantWorkerReadsImportSnapshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	gid := importTaskAs(t, owner, dbURL, 2309, "eric")
+	storetest.Exec(t, dbURL, `INSERT INTO vikunja_imports (vikunja_id, task_id, vikunja_project_id, snapshot)
+		SELECT task_key, id, $2, $3::jsonb FROM tasks WHERE task_key = $1`, int64(2309), int64(importProject),
+		`{"id":2309,"created_by":{"username":"eric"}}`)
 	ws, err := store.Open(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
 	if err != nil {
 		t.Fatal(err)

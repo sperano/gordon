@@ -21,7 +21,7 @@ func TestCreateGordonTask(t *testing.T) {
 		DefaultMode: store.ModeDo, DefaultEffort: "low"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(2309, store.StatusRunning)}, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(2309, store.StatusRunning)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	desc := "<p>D</p>"
@@ -49,8 +49,8 @@ func TestCreateGordonTask(t *testing.T) {
 	if !reflect.DeepEqual(g, want) {
 		t.Fatalf("task %+v\nwant %+v", g, want)
 	}
-	if row, err := s.TaskByID(ctx, id); err != nil || row.VikunjaID != store.NoVikunjaID || row.Key != id {
-		t.Fatalf("row %+v, %v; want no Vikunja id, key %d", row, err, id)
+	if row, err := s.TaskByID(ctx, id); err != nil || row.Key != id {
+		t.Fatalf("row %+v, %v; want key %d", row, err, id)
 	}
 	if got, ok, err := s.GordonTaskByCreateKey(ctx, "task:12/k"); got != id || !ok || err != nil {
 		t.Fatalf("by create key = %d, %v, %v", got, ok, err)
@@ -87,10 +87,10 @@ func TestCreateGordonTaskRefusals(t *testing.T) {
 // the tasks Vikunja holds carrying it (Legacy); another Gordon-only task
 // carrying the mark counts for nothing.
 func TestPushRuleTasks(t *testing.T) {
-	s, _ := storetest.Open(t)
+	s, dbURL := storetest.Open(t)
 	mark := "gordon:push-task=docs@"
 	withMark := func(sha string) *string { d := "<p><code>" + mark + sha + "</code></p>"; return &d }
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{withDescriptionPtr(taskRow(2309, store.StatusDone), withMark("aaa"))}, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{withDescriptionPtr(taskRow(2309, store.StatusDone), withMark("aaa"))}, nil); err != nil {
 		t.Fatal(err)
 	}
 	pasted, _, err := s.CreateGordonTask(ctx, store.NewGordonTask{CreateKey: "task:12/x",
@@ -115,6 +115,7 @@ func TestPushRuleTasks(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("open = %+v, %v; want %+v", got, err, want)
 	}
+	storetest.Exec(t, dbURL, `UPDATE tasks SET created_by = 'eric' WHERE task_key = 2309`)
 	got, err = s.PushRuleTasks(ctx, "gordon", mark, true, 2)
 	if want := []store.RuleTask{{Key: 2309, Description: *withMark("aaa"), Legacy: true}}; err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("closed = %+v, %v; want the Vikunja one %+v", got, err, want)
@@ -128,12 +129,13 @@ func TestPushRuleTasks(t *testing.T) {
 // the Vikunja-held tasks of the project carrying its mark that the match
 // accepts, newest first.
 func TestMarkedTasks(t *testing.T) {
-	s, _ := storetest.Open(t)
+	s, dbURL := storetest.Open(t)
 	d := "<p>gordon:renovate=a/b@3</p>"
 	rows := []store.TaskRow{withDescriptionPtr(taskRow(2309, store.StatusDone), &d), withDescriptionPtr(taskRow(2310, store.StatusBacklog), &d)}
-	if _, err := s.SyncTasks(ctx, rows, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, rows, nil); err != nil {
 		t.Fatal(err)
 	}
+	storetest.Exec(t, dbURL, `UPDATE tasks SET created_by = 'eric' WHERE task_key IN (2309, 2310)`)
 	newGordon(t, s, "major-task:a/x@2")
 	for _, c := range []struct {
 		key, project, mark string

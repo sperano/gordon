@@ -71,8 +71,6 @@ type Query {
   creation dead-lettered) with why.
   """
   createTaskOutcome(project: String!, key: String!): CommandOutcome!
-  "The task keyed vikunjaId: the task that mirrors Vikunja task vikunjaId (an old Vikunja link's or a notice's id), or the Gordon-only task of that Gordon id (a notice's id for a task without a Vikunja task); null when Gordon has none."
-  taskByVikunjaId(vikunjaId: Int!): TaskSummary
   """
   The search page: the tasks whose title or description holds every word
   of query (case-insensitively; an HTML description's tags left out and
@@ -511,8 +509,6 @@ enum TaskOrigin {
 "A task's typed fields, without anything read from another table."
 type TaskSummary {
   id: ID!
-  "The Vikunja task the task mirrors (an imported or synced one); null for a task only Gordon holds."
-  vikunjaId: Int
   project: String!
   title: String!
   status: TaskStatus!
@@ -552,8 +548,6 @@ type TaskSummary {
 "A task with what the thread page shows around it."
 type Task {
   id: ID!
-  "The Vikunja task the task mirrors (an imported or synced one); null for a task only Gordon holds."
-  vikunjaId: Int
   project: String!
   title: String!
   status: TaskStatus!
@@ -1189,15 +1183,13 @@ type QuickAdd {
 }
 
 """
-A task attachment: copied from Vikunja by the import (vikunjaId is its
-Vikunja attachment), or uploaded in the web app (vikunjaId null, uploadId
-the upload it was copied from, which a description written in the web
+A task attachment: copied from Vikunja by the import, or uploaded in the
+web app (uploadId the upload it was copied from, which a description written in the web
 app names as /api/uploads/<uploadId>). url is where its content is served (GET, the web app's session), null when the
 import did not store it: missing says why (too_large, not_found).
 """
 type Attachment {
   id: ID!
-  vikunjaId: Int
   uploadId: ID
   fileName: String!
   contentType: String!

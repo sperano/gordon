@@ -14,8 +14,8 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// testVikunjaID is the Vikunja id of the fake's one task.
-const testVikunjaID = 2077
+// testTaskKey is the task key of the fake's one task.
+const testTaskKey = 2077
 
 var testAt = time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
 
@@ -28,16 +28,16 @@ type fakeTranscript struct {
 	calls [][2]int64
 }
 
-func (f *fakeTranscript) TaskTranscript(_ context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error) {
+func (f *fakeTranscript) TaskTranscript(_ context.Context, id, after int64, limit int) ([]store.TranscriptRecord, error) {
 	f.calls = append(f.calls, [2]int64{after, int64(limit)})
 	if f.err != nil {
-		return 0, nil, f.err
+		return nil, f.err
 	}
 	if id == gordonOnlyID {
-		return store.NoVikunjaID, nil, nil
+		return nil, nil
 	}
 	if id != 7 {
-		return 0, nil, store.ErrNoTask
+		return nil, store.ErrNoTask
 	}
 	start := 0
 	if after != 0 {
@@ -49,7 +49,7 @@ func (f *fakeTranscript) TaskTranscript(_ context.Context, id, after int64, limi
 		}
 	}
 	end := min(start+limit, len(f.entries))
-	return testVikunjaID, f.entries[start:end], nil
+	return f.entries[start:end], nil
 }
 
 func records(n int) []store.TranscriptRecord {
@@ -88,7 +88,7 @@ func TestTranscriptReadsAPage(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d, body %s", rec.Code, rec.Body)
 	}
-	want := `{"task_id":7,"vikunja_task_id":2077,"entries":[` +
+	want := `{"task_id":7,"entries":[` +
 		`{"id":3,"at":"2026-12-06T09:00:00Z","source":"vikunja","kind":"owner_message","author":"eric",` +
 		`"ref":"https://v/tasks/2077#comment-1","body":"\u003cp\u003ego\u003c/p\u003e"},` +
 		`{"id":5,"at":"2026-12-06T09:01:00Z","source":"gordon","kind":"run_event","author":"claude-opus",` +
@@ -103,17 +103,8 @@ func TestTranscriptReadsAPage(t *testing.T) {
 
 func TestTranscriptEmptyIsAnEmptyList(t *testing.T) {
 	rec := getTranscript(transcriptAPI(t, &fakeTranscript{}), "/v2/tasks/7/transcript", testOwner)
-	if want := `{"task_id":7,"vikunja_task_id":2077,"entries":[]}` + "\n"; rec.Code != http.StatusOK || rec.Body.String() != want {
+	if want := `{"task_id":7,"entries":[]}` + "\n"; rec.Code != http.StatusOK || rec.Body.String() != want {
 		t.Fatalf("got %d %s, want 200 %s", rec.Code, rec.Body, want)
-	}
-}
-
-// TestTranscriptWithoutVikunja: the transcript of a task without a
-// Vikunja task has no vikunja_task_id.
-func TestTranscriptWithoutVikunja(t *testing.T) {
-	rec := getTranscript(transcriptAPI(t, &fakeTranscript{}), "/v2/tasks/9/transcript", testOwner)
-	if want := `{"task_id":9,"entries":[]}` + "\n"; rec.Code != http.StatusOK || rec.Body.String() != want {
-		t.Fatalf("got %d %q, want 200 %q", rec.Code, rec.Body.String(), want)
 	}
 }
 

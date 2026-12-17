@@ -46,17 +46,16 @@ type Task struct {
 
 // TaskSummary is a task as relation and subtask lists show it.
 type TaskSummary struct {
-	ID        int64  `json:"id"`
-	VikunjaID int64  `json:"vikunja_id,omitempty"`
-	Project   string `json:"project"`
-	Title     string `json:"title"`
-	Status    string `json:"status"`
-	Mode      string `json:"mode"`
-	Agent     string `json:"agent"`
+	ID      int64  `json:"id"`
+	Project string `json:"project"`
+	Title   string `json:"title"`
+	Status  string `json:"status"`
+	Mode    string `json:"mode"`
+	Agent   string `json:"agent"`
 }
 
 func summary(id int64, r store.TaskRow) TaskSummary {
-	return TaskSummary{ID: id, VikunjaID: r.VikunjaID, Project: r.Project, Title: r.Title,
+	return TaskSummary{ID: id, Project: r.Project, Title: r.Title,
 		Status: string(r.Status), Mode: string(r.Mode), Agent: r.Agent}
 }
 
@@ -150,7 +149,7 @@ func (s *Server) readTranscript(ctx context.Context, own int64, raw json.RawMess
 	if limit == 0 {
 		limit = DefaultTranscriptLimit
 	}
-	_, records, rerr := s.reads.Store.TaskTranscript(ctx, t.ID, a.After, limit)
+	records, rerr := s.reads.Store.TaskTranscript(ctx, t.ID, a.After, limit)
 	if rerr != nil {
 		return nil, s.unavailable("transcript", rerr)
 	}

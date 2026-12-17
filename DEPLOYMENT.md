@@ -26,10 +26,11 @@ so that two changes granting different tables edit different lines.
 - `SELECT` on `schema_migrations` and `schema_migrations_v2`
 - `SELECT` and `UPDATE` of a project's defaults, display `color` and
   `updated_by` (never `project` or `created_at`) on `project_settings`
-- `SELECT` of `id`, `vikunja_id` and the status fields (`project`,
+- `SELECT` of `id`, `task_key` and the status fields (`project`,
   `title`, `status`, `mode`, `agent`, `effort`, `flag_local`,
   `flag_manual_steps`, `flag_fix_suggestions`, `origin`) on `tasks` (the
-  `/v2/` transcript, status and commands)
+  `/v2/` transcript, status and commands), and of `vikunja_id`, which
+  only the previous release reads, until the migration that drops it
 - `SELECT` on `transcript_entries` (the `/v2/` transcript)
 - `SELECT` on `global_chat_entries` (until a later migration drops it)
 - a `/v2/` command is an `inbox` row of source `command`
@@ -150,8 +151,10 @@ so that two changes granting different tables edit different lines.
   copied into its attachments, never attached in Vikunja; the MCP server's
   `list_attachments` and `get_attachment`; nothing updated or deleted)
 - `SELECT (vikunja_id, snapshot)` on `vikunja_imports` (the creator a
-  task imported from Vikunja counts as, from its import snapshot; nothing
-  written: the retired import wrote it, as the schema owner)
+  task imported from Vikunja counts as, which only the previous release
+  reads there, until the migration that drops the table; this release
+  reads `tasks.created_by`; nothing written: the retired import wrote
+  it, as the schema owner)
 - `SELECT, INSERT, DELETE` on `unfinished_check_runs` (the check runs a
   readiness read found unfinished on a pull request's head: each read
   replaces the pull request's rows, and the reconcile prunes the rows not
@@ -224,8 +227,9 @@ so that two changes granting different tables edit different lines.
 - `SELECT, INSERT` on `uploads` and `upload_chunks` (the files attached in
   the web app, `POST /api/uploads`; no update or delete) and `INSERT` of
   `upload_id`, `task_id`, `file_name`, `content_type`, `size`, `created_at`,
-  `author`, `source_path`, `bytes` and `sha256` on `task_attachments` (never
-  `vikunja_id`) and of `attachment_id`, `n` and `data` on
+  `author`, `bytes` and `sha256` on `task_attachments` (never
+  `vikunja_id`; `source_path` too, which only the previous release writes,
+  until the migration that drops it) and of `attachment_id`, `n` and `data` on
   `task_attachment_chunks` (an upload copied into an existing task's
   attachments, `attachUploads`; no update or delete)
 - `SELECT` on `project_marks`, `INSERT` of its `project`, `favorite`,
@@ -600,7 +604,8 @@ the `kelos/vikunja-<ledger key>` branch it pushed then. An imported
 task's next run starts `kelos/task-<Gordon id>` afresh: commits left on
 its `kelos/vikunja-<Vikunja id>` branch are not carried over. The Kelos Task labels
 (`vikunja.spe.quebec/task`, ...) and a prompt's `.task` still carry the
-task's ledger key (`tasks.task_key`: an imported task's Vikunja id).
+task's ledger key (`tasks.task_key`: an imported task's former Vikunja
+number).
 
 Every template has `.task_branch`: the task's agent branch, whether or
 not the run clones it (an answer, a discuss follow-up or wake), `""` for
@@ -613,8 +618,8 @@ read the task from `.task`, never from `KELOS_TASK_NAME`.
 A run naming a Gordon task (a task's run, or a pull request run whose
 head names a task) has `.gordon_task`: that task's Gordon id, the
 `task_id` of the agent MCP tools, so a prompt links the task's page as
-`https://gordon.spe.quebec/tasks/{{.gordon_task}}` rather than the
-`/vikunja/tasks/{{.task}}` route. Any other run leaves it unset, and a
+`https://gordon.spe.quebec/tasks/{{.gordon_task}}` (the web app has no
+page keyed by `.task`). Any other run leaves it unset, and a
 template naming it refuses that run.
 
 ## Image builds on push
@@ -1081,8 +1086,10 @@ its `create_key` (unique: `task:`, `subtask:`, `push-task:`,
 `major-task:` or, for an alert batch's task, `alert-batch:` and the key), by which a retry finds it; no mark is
 searched in Vikunja.
 
-- **Task key** (`tasks.task_key`, v2 `0043`, generated): the Vikunja id
-  of a task Vikunja holds, the Gordon id of a task only Gordon holds.
+- **Task key** (`tasks.task_key`, v2 `0043`; a plain column since
+  `202612170304_stop_reading_vikunja`, which a new row without one fills
+  with its Gordon id): the former Vikunja id of a task imported from
+  Vikunja, the Gordon id of every other task.
   Everything keyed "by the Vikunja id" (commands' `task` and request
   keys, the ledger, run identities' `task_id`, `.task`, MCP tokens, the
   transcript, post-merge steps, sessions, run events and deliveries, ntfy
@@ -2051,12 +2058,11 @@ delivery's received time, so it can run backwards). The cursor `after`
 is an entry id; an id that is no entry at all stands among the live
 entries, and any entry's id (another task's too) stands where that
 entry reads:
-`{"task_id","vikunja_task_id","entries":[{"id","at","source","kind",
+`{"task_id","entries":[{"id","at","source","kind",
 "author","detail","ref","body"}],"next"}`, where an empty `author`,
 `detail`, `ref` or `body` is left out, at most `limit` (default 200, 1 to
 1000) entries after the entry id `after`; `next`, set on a full page, is
-the next page's `after`; `vikunja_task_id` is left out for a task without
-a Vikunja task (its transcript is keyed by its Gordon id, its task key).
+the next page's `after`.
 Every writer holds the task's transcript lock (an
 advisory lock) from its insert to its commit, so a task's ids follow the
 commit order and a cursor never skips an entry committed late. Bodies are Vikunja's HTML
@@ -2257,10 +2263,8 @@ server do not change.
   `unchanged <reason>`), and a `create-task` action's `created` or
   `failed <why>`; `gordon migrate` of this version must have run for the
   web role to read it (until then both reads answer `database
-  unavailable`, which the pages ask again). Ids are Gordon's, as strings; `vikunjaId` is the
-  Vikunja id, `null` for a task without a Vikunja task (`tasks.vikunja_id`
-  is nullable; the pages number such a task `#<Gordon id>`, and a command
-  on it, or a relation to it, names it by its Gordon id, its task key).
+  unavailable`, which the pages ask again). Ids are Gordon's, as strings; the pages number
+  every task `#<Gordon id>`.
   An unknown task is `null`. A database failure answers the
   error `database unavailable` (logged with its cause, which the answer
   never carries); a bad id or limit, an empty `board` project (`null`
@@ -2423,14 +2427,11 @@ server do not change.
   only: the worker refuses every command on it but a cancel of a live
   run, see "Imported Vikunja tasks"),
   `Task.description` and `Task.descriptionFormat` (see "Task
-  descriptions"), `Task.attachments` (imported ones with their `vikunjaId`, uploaded
-  ones with `vikunjaId` null; `uploadId` the upload an uploaded one was
+  descriptions"), `Task.attachments` (`uploadId` the upload an uploaded one was
   copied from, else null; `url` `/api/attachments/<id>` when the
-  content is stored, else `missing` `too_large` or `not_found`) and
-  `taskByVikunjaId(vikunjaId)`, the Gordon task of that task key (a
-  former Vikunja id, or a Gordon-only task's Gordon id; `null` when
-  none): the web app's `/vikunja/tasks/<id>` resolves an old Vikunja link,
-  and a notice's link to a Gordon-only task, with it.
+  content is stored, else `missing` `too_large` or `not_found`). The
+  web app has no page for an old Vikunja link (`/vikunja/tasks/<id>` is
+  not found).
 - **Search**: `searchTasks(query, limit)`, the web app's `/search`:
   every task but the deleted ones (closed and archived included) whose
   title or description holds every whitespace-separated word of `query`,
@@ -2867,9 +2868,11 @@ Vikunja reader and its settings are deleted (a deployment still setting
 settings" above). What it wrote stays, as the schema owner wrote it:
 
 - **Rows and ids**: an imported task keeps its Gordon id (`tasks.id`) and
-  its Vikunja id (`tasks.vikunja_id`); `vikunja_imports` holds each task's
-  import snapshot (the worker reads its creator there, "Database rights")
-  and `vikunja_project_imports` each project's.
+  its former Vikunja id as its task key (`tasks.task_key`), and its
+  creator, copied from its import snapshot, in `tasks.created_by` (the
+  owner checks read it). Gordon no longer reads `tasks.vikunja_id` nor the
+  snapshots (`vikunja_imports`), which a later migration drops; the
+  projects' snapshots (`vikunja_project_imports`) are dropped.
 - **Archived**: a task done in Vikunja was closed and archived
   (`tasks.archived_at`): read-only. The worker refuses every command on an
   archived task but a `cancel` of a run still live on it and an ask's
@@ -2882,7 +2885,8 @@ settings" above). What it wrote stays, as the schema owner wrote it:
 - **History**: each task's creation and Vikunja comments are transcript
   entries recorded older than every live entry (`historical`), read first
   ("Task transcript").
-- **Attachments**: `task_attachments` rows with a `vikunja_id`, their
+- **Attachments**: `task_attachments` rows (their Vikunja id and path,
+  no longer read, wait for the same later migration), their
   content in `task_attachment_chunks`, or `missing` saying why not
   (`too_large`, `not_found`).
 
@@ -2969,15 +2973,13 @@ parent (`chain`); the body takes no such field. It stores the command in the inb
 `command/task/<task key>/<key>` (the task's Vikunja id, or its Gordon id
 when only Gordon holds it) with no project scope (a command never
 waits behind a project's deliveries) and answers 202
-`{"task_id","vikunja_task_id","command","delivery_key","duplicate"}`
-(without `vikunja_task_id` for a task without a Vikunja task); a key
+`{"task_id","command","delivery_key","duplicate"}`; a key
 already sent for the task answers `"duplicate": true` without `command`:
 the first command sent with it is the one decided, and the repeated body
 is not checked against it (a `do` sent again under its key is the same
 message: the same inbox row, the same id, the same run). `GET /v2/tasks/{id}` is the status read:
-`{"task_id","vikunja_task_id","project","title","status","mode","agent",
-"effort","local","manual_steps","fix_suggestions"}`, without `vikunja_task_id`
-for a task without a Vikunja task. Both need the owner's identity ("The
+`{"task_id","project","title","status","mode","agent",
+"effort","local","manual_steps","fix_suggestions"}`. Both need the owner's identity ("The
 /v2/ listener"); refusals are `{"error"}`: 400 a bad id, key or body, 401
 or 403 the identity, 404 an unknown task, 405 another method (with
 `Allow`), 413 a larger body, 503 when the routes are off, the database
@@ -3058,11 +3060,11 @@ writes no task of the token's but a new one):
 
 | Tool | Answer (`structuredContent`, and the same JSON as text) |
 | --- | --- |
-| `get_task` | `{"id","vikunja_id","project","title","status","mode","agent","effort","local","manual_steps","fix_suggestions","own","description","description_format"}`, the description the task's row holds (see "Task descriptions"), `description_format` `html` or `markdown`, empty while the row has none; a task without a Vikunja task has no `vikunja_id` |
+| `get_task` | `{"id","project","title","status","mode","agent","effort","local","manual_steps","fix_suggestions","own","description","description_format"}`, the description the task's row holds (see "Task descriptions"), `description_format` `html` or `markdown`, empty while the row has none |
 | `read_transcript` | `{"task_id","entries":[{"id","at","source","kind","author","detail","ref","body"}],"next"}`: `after` (default 0) and `limit` (default 100, at most 200) page like `GET /v2/tasks/{id}/transcript`; the owner's notes (`owner_message`, detail `note`) are left out, so a page may hold fewer than `limit` entries and still name `next` |
-| `list_relations` | `{"task_id","relations":[{"kind","task":{"id","vikunja_id","project","title","status","mode","agent"}}]}` (no `vikunja_id` for a task without a Vikunja task), `kind` one of `parent`, `subtask`, `blocked_by`, `blocking`, `related`, ordered by kind then id |
-| `list_subtasks` | `{"task_id","subtasks":[{"id","vikunja_id","project","title","status","mode","agent"}]}` |
-| `list_attachments` | `{"task_id","attachments":[{"id","vikunja_id","name","mime","size","created","missing"}]}`, oldest first, from Gordon's `task_attachments` (imported from Vikunja, or uploaded in the web app), never Vikunja: `id` is Gordon's, `vikunja_id` (left out for an upload) the Vikunja attachment it was imported from, `missing` (left out when stored) why its content is not. An attachment added in Vikunja after the import is not listed |
+| `list_relations` | `{"task_id","relations":[{"kind","task":{"id","project","title","status","mode","agent"}}]}`, `kind` one of `parent`, `subtask`, `blocked_by`, `blocking`, `related`, ordered by kind then id |
+| `list_subtasks` | `{"task_id","subtasks":[{"id","project","title","status","mode","agent"}]}` |
+| `list_attachments` | `{"task_id","attachments":[{"id","name","mime","size","created","missing"}]}`, oldest first, from Gordon's `task_attachments` (imported from Vikunja, or uploaded in the web app), never Vikunja: `id` is Gordon's, `missing` (left out when stored) why its content is not. An attachment added in Vikunja after the import is not listed |
 | `get_attachment` | `attachment_id` (required, a Gordon id listed on the task; a Vikunja attachment id is not found): its metadata as text, then its content from Gordon's store (one without content is not found, with why): an `image`, `text` (a `text/*`, JSON, XML or YAML type that is UTF-8) or an embedded `resource` blob (`gordon://tasks/<id>/attachments/<attachment id>`); over 4 MiB is refused |
 | `set_post_merge_steps` | `steps` (required; no `task_id`: the token's own task only) `[{"recipe","args","after_argocd_app"}]`, at most 20, replacing the steps declared before (`[]` clears them), checked against `post_merge_steps` (see "Post-merge steps"): the steps tools' answer |
 | `list_post_merge_steps` | `{"task_id","declared":[{"recipe","args","after_argocd_app"}],"merge":{"commit","pull_request","steps":[{"recipe","args","after_argocd_app","position","run":{"name","attempt","finished","phase"}}]}}`, `merge` the latest merge the steps were bound to, if any |

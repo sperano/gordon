@@ -13,7 +13,7 @@ const readyPullRequestsQuery = `{ inbox { readyToMerge { id }
 
 func TestInboxLinksTheReadyTasksPullRequests(t *testing.T) {
 	gordonOnly := view(9, store.StatusReadyToMerge, 9)
-	gordonOnly.Row.VikunjaID = store.NoVikunjaID
+	gordonOnly.Row.Key = 0
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusReadyToMerge, 1), view(2, store.StatusReview, 2),
 		view(3, store.StatusReadyToMerge, 3), view(4, store.StatusReadyToMerge, 4), gordonOnly},
 		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 60, TaskID: 1001},

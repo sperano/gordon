@@ -28,7 +28,7 @@ func TestWorkerRoleCreatesAGordonOnlyTaskAndQueuesItsFirstMessage(t *testing.T) 
 	if err := owner.Grant(ctx, store.Roles{Worker: worker}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := owner.SyncTasks(ctx, []store.TaskRow{taskRow(2309, store.StatusRunning)}, nil); err != nil {
+	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(2309, store.StatusRunning)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	ws, err := store.Open(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
@@ -100,7 +100,7 @@ const gordonIDFloor = 1000000
 // id, and no Gordon-only row can hold one below it.
 func TestGordonOnlyIDsAboveTheFloor(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(1, store.StatusBacklog), taskRow(2, store.StatusBacklog),
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(1, store.StatusBacklog), taskRow(2, store.StatusBacklog),
 		taskRow(3, store.StatusBacklog), taskRow(4, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -120,19 +120,15 @@ func TestGordonOnlyIDsAboveTheFloor(t *testing.T) {
 }
 
 // TestTaskKeysStayApart: a task from Vikunja keeps its Vikunja id as its
-// key, read back by it with its own Gordon id, and a Vikunja task synced
-// with a Gordon-only task's id fails rather than share its key.
+// key, read back by it with its own Gordon id.
 func TestTaskKeysStayApart(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	id := newGordon(t, s, "task:12/k")
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(2309, store.StatusBacklog)}, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(2309, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 2309 AND task_key = 2309`); n != 1 {
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE task_key = 2309 AND id <> task_key`); n != 1 {
 		t.Fatal("a Vikunja task's key is not its Vikunja id")
-	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(id, store.StatusBacklog)}, nil); err == nil {
-		t.Fatal("a Vikunja task with a Gordon-only task's id synced")
 	}
 	if g, ok, err := s.GordonTaskByKey(ctx, 2309); !ok || err != nil || g.ID != gordonID(t, s, 2309) || g.Row.Key != 2309 {
 		t.Fatalf("GordonTaskByKey(Vikunja task) = %d (key %d), %v, %v; want Gordon id %d, key 2309", g.ID, g.Row.Key,
@@ -197,17 +193,15 @@ func TestSetTaskLabel(t *testing.T) {
 	}
 }
 
-// importTaskAs records Vikunja task id as the retired Vikunja import
-// left it, created by creator (its snapshot's created_by), with a
+// importTaskAs records the task keyed id as the retired Vikunja import
+// left it, created by creator (its created_by column), with a
 // description holding triageText, and returns its Gordon id.
 func importTaskAs(t *testing.T, s *store.Store, dbURL string, id int64, creator string) int64 {
 	t.Helper()
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{withDescription(taskRow(id, store.StatusBacklog), triageText)}, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{withDescription(taskRow(id, store.StatusBacklog), triageText)}, nil); err != nil {
 		t.Fatalf("SyncTasks %d: %v", id, err)
 	}
-	snapshot := fmt.Sprintf(`{"id":%d,"created_by":{"username":%q}}`, id, creator)
-	storetest.Exec(t, dbURL, `INSERT INTO vikunja_imports (vikunja_id, task_id, vikunja_project_id, snapshot)
-		SELECT $1, id, $2, $3::jsonb FROM tasks WHERE task_key = $1`, id, int64(importProject), snapshot)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET created_by = $2 WHERE task_key = $1`, id, creator)
 	return gordonID(t, s, id)
 }
 
@@ -215,9 +209,9 @@ func importTaskAs(t *testing.T, s *store.Store, dbURL string, id int64, creator 
 const triageText = "fp a/B/c/D"
 
 // TestGordonTaskByKeyReadsAnImportedTask: a task imported from Vikunja
-// reads by its Vikunja id with its Gordon id, its creator from its import
-// snapshot, its auto-merge flag and its labels; a task only synced (no
-// import snapshot) has no creator.
+// reads by its Vikunja id with its Gordon id, its creator from its
+// created_by column, its auto-merge flag and its labels; a task only seeded (no
+// created_by) has no creator.
 func TestGordonTaskByKeyReadsAnImportedTask(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	gid := importTaskAs(t, s, dbURL, 2309, "eric")
@@ -233,7 +227,7 @@ func TestGordonTaskByKeyReadsAnImportedTask(t *testing.T) {
 		!reflect.DeepEqual(g.Labels, []store.TaskLabel{{"auto-merge", "eric"}}) {
 		t.Fatalf("task %+v; want Gordon id %d, key 2309, creator eric, auto-merge, its description and label", g, gid)
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(2310, store.StatusBacklog)}, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(2310, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if g, ok, err := s.GordonTaskByKey(ctx, 2310); !ok || err != nil || g.Creator != "" || g.Row.AutoMerge {
@@ -246,7 +240,7 @@ func TestGordonTaskByKeyReadsAnImportedTask(t *testing.T) {
 // nothing, a removal deletes it, an unknown kind fails.
 func TestSetKeyedRelation(t *testing.T) {
 	s, _ := storetest.Open(t)
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(2309, store.StatusDone)}, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(2309, store.StatusDone)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	a, b := newGordon(t, s, "task:12/a"), newGordon(t, s, "task:12/b")
@@ -429,9 +423,9 @@ func TestGordonOnlyTranscriptByKey(t *testing.T) {
 	if err := s.CloseGordonTask(ctx, sub); err != nil {
 		t.Fatal(err)
 	}
-	vikunja, entries, err := s.TaskTranscript(ctx, parent, 0, 10)
-	if err != nil || vikunja != store.NoVikunjaID {
-		t.Fatalf("transcript: Vikunja id %d, %v", vikunja, err)
+	entries, err := s.TaskTranscript(ctx, parent, 0, 10)
+	if err != nil {
+		t.Fatalf("transcript: %v", err)
 	}
 	var got []string
 	for _, e := range entries {
