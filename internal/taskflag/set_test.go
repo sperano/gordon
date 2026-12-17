@@ -95,6 +95,7 @@ func TestSetRefusesOtherActions(t *testing.T) {
 		action.New(action.SetFixSuggestions, action.PullRequest("o/r", 7), action.FlagOff),
 		action.New(action.SetFixSuggestions, action.Target("task/x"), action.FlagOff),
 		action.New(action.SetFixSuggestions, action.Target("task/0"), action.FlagOff),
+		action.New(action.SetFixSuggestions, action.Target("vikunja/task/7"), action.FlagOn),
 		action.New(action.SetFixSuggestions, action.Task(7), ""),
 		action.New(action.SetFixSuggestions, action.Task(7), "maybe"),
 	} {
@@ -108,5 +109,13 @@ func TestSetRefusesOtherActions(t *testing.T) {
 	}
 	if f.writes != 0 {
 		t.Errorf("%d writes, want none", f.writes)
+	}
+	// The text differs from the previous release's "not a fix-suggestions
+	// set", which the task_provider migration's trigger refuses to
+	// dead-letter.
+	want := `permanent: malformed fix-suggestions set: set-fix-suggestions task/7 "maybe"`
+	if err := c.Execute(context.Background(), action.New(action.SetFixSuggestions, action.Task(7), "maybe")); err == nil ||
+		err.Error() != want {
+		t.Errorf("bad value: %v, want %q", err, want)
 	}
 }

@@ -254,6 +254,10 @@ func TestCreateTaskRefusesABadAction(t *testing.T) {
 	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
 		t.Fatalf("task target: %v", err)
 	}
+	a.Target = action.TaskComment(9)
+	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
+		t.Fatalf("comment target: %v", err)
+	}
 	a = specAction(t, route.NewTaskSpec{Title: " "})
 	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
 		t.Fatalf("no title: %v", err)

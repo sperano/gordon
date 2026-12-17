@@ -33,13 +33,6 @@ CREATE FUNCTION task_provider_name(name text) RETURNS text LANGUAGE sql IMMUTABL
         '^([a-z-]+:)?vikunja/(project|comment)/', '\1task/\2/')
 $$;
 
-UPDATE actions SET target = task_provider_name(target), key = task_provider_name(key),
-    after_key = task_provider_name(after_key)
-WHERE target ~ '^vikunja/(task|project|comment)/' OR after_key ~ '^[a-z-]+:vikunja/(task|project|comment)/';
-
-UPDATE notice_posts SET key = task_provider_name(key), target = task_provider_name(target)
-WHERE target ~ '^vikunja/(task|project|comment)/';
-
 CREATE FUNCTION actions_task_provider_name() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     NEW.target := task_provider_name(NEW.target);
@@ -64,9 +57,20 @@ CREATE TRIGGER notice_posts_task_provider_name BEFORE INSERT ON notice_posts
     FOR EACH ROW WHEN (NEW.target ~ '^vikunja/(task|project|comment)/')
     EXECUTE FUNCTION notice_posts_task_provider_name();
 
+-- The triggers exist before the rows are renamed: CREATE TRIGGER locks
+-- the table against inserts until this migration commits, so a row the
+-- previous release inserts is either committed before the UPDATE below,
+-- which renames it, or inserted after the commit through the trigger.
+UPDATE actions SET target = task_provider_name(target), key = task_provider_name(key),
+    after_key = task_provider_name(after_key)
+WHERE target ~ '^vikunja/(task|project|comment)/' OR after_key ~ '^[a-z-]+:vikunja/(task|project|comment)/';
+
+UPDATE notice_posts SET key = task_provider_name(key), target = task_provider_name(target)
+WHERE target ~ '^vikunja/(task|project|comment)/';
+
 -- The previous release's writers refuse a task/<id> target with
--- "not a <what>: <kind> <target>[ <detail>]"; the current release never
--- fails a well-formed one so.
+-- "not a <what>: <kind> <target>[ <detail>]"; the current release words
+-- its own refusals "malformed <what>: ...", so they are recorded.
 CREATE FUNCTION actions_refuse_old_parse() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'action % (%) left to a worker that parses the task provider''s targets', NEW.id, NEW.key;

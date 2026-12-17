@@ -175,8 +175,9 @@ func TestTaskProviderTranscriptMigration(t *testing.T) {
 // dead-letters a cancel-run, retract-run, set-fix-suggestions or
 // set-resources action on task/<id> because it parses only the old form:
 // that update is refused, so the action stays running for its lease to
-// expire. Any other failure of the action, and the same message on a
-// target that is no task's, are recorded.
+// expire. Any other failure of the action, the current release's own
+// refusal, the same message on a target that is no task's and on another
+// kind are recorded.
 func TestOldWorkerDeadLetterRefused(t *testing.T) {
 	_, dbURL := storetest.Open(t)
 	inbox := seedOldInbox(t, dbURL, "vikunja/task.updated/7/done", "vikunja/task.updated", "done")
@@ -197,14 +198,17 @@ func TestOldWorkerDeadLetterRefused(t *testing.T) {
 			t.Errorf("%s: state %q, want running", kind, state)
 		}
 	}
-	recorded := map[string][2]string{
-		"other failure":    {"task/7", "permanent: cancel-run: boom"},
-		"project target":   {"task/project/7", "permanent: not a run cancellation: cancel-run task/project/7"},
-		"another provider": {"kelos/ns/n", "permanent: not a run cancellation: cancel-run kelos/ns/n"},
+	recorded := map[string][3]string{
+		"other failure":    {"cancel-run", "task/7", "permanent: cancel-run: boom"},
+		"project target":   {"cancel-run", "task/project/7", "permanent: not a run cancellation: cancel-run task/project/7"},
+		"another provider": {"cancel-run", "kelos/ns/n", "permanent: not a run cancellation: cancel-run kelos/ns/n"},
+		"another kind":     {"mark-done", "task/7", "permanent: not a run cancellation: mark-done task/7"},
+		"current release": {"set-fix-suggestions", "task/7",
+			`permanent: malformed fix-suggestions set: set-fix-suggestions task/7 "maybe"`},
 	}
 	for name, c := range recorded {
-		id := runningAction(t, dbURL, inbox, "cancel-run", c[0])
-		if err := failAction(t, dbURL, id, c[1]); err != nil {
+		id := runningAction(t, dbURL, inbox, c[0], c[1])
+		if err := failAction(t, dbURL, id, c[2]); err != nil {
 			t.Errorf("%s: dead-letter %v", name, err)
 		}
 		if state, _, _ := actionState(t, dbURL, id); state != "failed" {

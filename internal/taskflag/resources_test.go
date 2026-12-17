@@ -138,4 +138,10 @@ func TestResourcesSetterRefusesOtherActions(t *testing.T) {
 	if len(f.targets) != 0 {
 		t.Errorf("wrote %v, want nothing", f.targets)
 	}
+	// The text differs from the previous release's "not a resources set",
+	// which the task_provider migration's trigger refuses to dead-letter.
+	want := `permanent: malformed resources set: set-resources task/7 "not json"`
+	if err := c.Execute(context.Background(), resourcesSet(7, `not json`)); err == nil || err.Error() != want {
+		t.Errorf("bad detail: %v, want %q", err, want)
+	}
 }

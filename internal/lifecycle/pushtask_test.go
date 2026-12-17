@@ -201,6 +201,11 @@ func TestCreatePushTaskRefusals(t *testing.T) {
 			a.Target = action.Task(3)
 			return a
 		}(), nil},
+		"comment target": {func() action.Action {
+			a := action.PushTask(3, "agentshared", pushSHA)
+			a.Target = action.TaskComment(9)
+			return a
+		}(), nil},
 		"no rows":   {action.PushTask(3, "agentshared", pushSHA), func(ex *Executor) { ex.PushRows = nil }},
 		"no store":  {action.PushTask(3, "agentshared", pushSHA), func(ex *Executor) { ex.Gordon = nil }},
 		"no starts": {action.PushTask(3, "agentshared", pushSHA), func(ex *Executor) { ex.Starts = nil }},

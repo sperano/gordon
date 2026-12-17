@@ -231,6 +231,12 @@ func TestRetractRefusesOtherTargets(t *testing.T) {
 			t.Errorf("Execute(%s %s %q) = %v, want permanent", a.Kind, a.Target, a.Detail, err)
 		}
 	}
+	// The text differs from the previous release's "not a retraction", which
+	// the task_provider migration's trigger refuses to dead-letter.
+	want := "permanent: malformed retraction: retract-run task/5"
+	if err := r.Execute(ctx, retractOf("5")); err == nil || err.Error() != want {
+		t.Errorf("no runs: %v, want %q", err, want)
+	}
 }
 
 // lockWatch is the store, recording whether SettleTaskStatus or

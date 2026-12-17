@@ -208,7 +208,7 @@ func retracted(a action.Action) (int64, []string, error) {
 	id, ok := strings.CutPrefix(string(a.Target), action.TaskPrefix)
 	task, err := strconv.ParseInt(id, 10, 64)
 	if a.Kind != action.RetractRun || !ok || err != nil || task <= 0 || a.Detail == "" {
-		return 0, nil, worker.Permanent(fmt.Errorf("not a retraction: %s %s", a.Kind, a.Target))
+		return 0, nil, worker.Permanent(fmt.Errorf("malformed retraction: %s %s", a.Kind, a.Target))
 	}
 	return task, strings.Split(a.Detail, ","), nil
 }

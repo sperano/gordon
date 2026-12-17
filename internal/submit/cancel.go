@@ -56,7 +56,7 @@ func agentTaskName(task string) *regexp.Regexp {
 func (c *Canceller) task(a action.Action) (string, error) {
 	id, ok := strings.CutPrefix(string(a.Target), action.TaskPrefix)
 	if a.Kind != action.CancelRun || !ok || id == "" || strings.Contains(id, "/") {
-		return "", worker.Permanent(fmt.Errorf("not a run cancellation: %s %s", a.Kind, a.Target))
+		return "", worker.Permanent(fmt.Errorf("malformed run cancellation: %s %s", a.Kind, a.Target))
 	}
 	return id, nil
 }
