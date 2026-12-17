@@ -15,7 +15,7 @@ import (
 // in the web app is stored as it is picked (StoreUpload, the web role),
 // before a new task exists, then copied into the task's attachments
 // (CopyUploads): by the worker for a task it creates, by the web role for
-// an existing one. It is never attached in Vikunja.
+// an existing one.
 
 // MaxUploadBytes bounds one upload's content: a screenshot, not an
 // archive. The whole content is held in memory while it is stored.

@@ -6,7 +6,7 @@ import (
 	"unicode/utf8"
 )
 
-// MaxChoiceLength bounds a set-resources' choice name, as a Vikunja label
+// MaxChoiceLength bounds a set-resources' choice name, as a label
 // name is bounded.
 const MaxChoiceLength = 64
 

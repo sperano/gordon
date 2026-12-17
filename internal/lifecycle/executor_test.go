@@ -271,7 +271,7 @@ func TestUnansweredAndStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	cs := f.posts(5)
-	if len(cs) != 2 || !strings.Contains(cs[0].Comment, "(VIKUNJA COMMENT 9)") ||
+	if len(cs) != 2 || !strings.Contains(cs[0].Comment, "(COMMENT 9)") ||
 		!strings.Contains(cs[0].Comment, "(`claude-opus`)") ||
 		!strings.Contains(cs[1].Comment, "`a`, `b`") ||
 		strings.Contains(cs[1].Comment, "LABEL COULD NOT BE REMOVED") {

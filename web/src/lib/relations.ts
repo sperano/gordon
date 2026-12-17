@@ -1,7 +1,7 @@
 // Setting a task's relations from the app: the setRelation mutation (a
-// command the worker decides from the fresh task and writes to Vikunja),
+// command the worker decides from the fresh task),
 // what the page checks before it sends one, and what it shows of one
-// until the task sync brings the relation back. Vikunja stays the source:
+// until Gordon's own rows hold it:
 // nothing here is shown as a relation before Gordon's own rows hold it.
 import { graphql, type Fetch } from './api';
 import { OUTCOME_QUERY, outcomeFrom, type ApiOutcome, type Outcome, type Receipt } from './commands';
@@ -146,8 +146,8 @@ export function changeOf(item: Pick<Tracked, 'slot' | 'data'>): RelationChange |
 
 /**
  * How far a relation change got: on its way, not stored, waiting for the
- * worker, refused, accepted (Gordon queued the write to Vikunja; its own
- * rows lack the relation until the task sync reads it back), or shown.
+ * worker, refused, accepted (its own rows lack the relation
+ * until the worker applies it), or shown.
  */
 export type ChangeState = 'sending' | 'failed' | 'deciding' | 'refused' | 'unknown' | 'accepted' | 'shown';
 

@@ -13,9 +13,8 @@ import (
 // tasks.description_format column).
 type DescriptionFormat string
 
-// Description formats: Vikunja's HTML (the task sync's, the retired
-// import's, a create-task's), or Markdown written in Gordon (the web
-// app's edit), which the sync never overwrites.
+// Description formats: HTML (an imported description, or a create-task's),
+// or Markdown written in Gordon (the web app's edit).
 const (
 	FormatHTML     DescriptionFormat = "html"
 	FormatMarkdown DescriptionFormat = "markdown"
@@ -26,7 +25,7 @@ const (
 // migration v2 0036's trigger writes it.
 const DescriptionEditDetail = "edit-description"
 
-// ErrTaskArchived refuses an edit of a task the Vikunja import archived:
+// ErrTaskArchived refuses an edit of a task the retired import archived:
 // it is read-only.
 var ErrTaskArchived = errors.New("task is archived")
 
@@ -39,9 +38,9 @@ type TaskDescription struct {
 	Set    bool
 }
 
-// FillDescription is what Vikunja's description fills an unset row's
-// with (TaskRow.Description): nil for an empty one, which leaves the row
-// unset, so a description written in Vikunja later still fills it.
+// FillDescription is what a description fills an unset row's with
+// (TaskRow.Description): nil for an empty one, which leaves the row
+// unset, so a description given later still fills it.
 func FillDescription(description string) *string {
 	if description == "" {
 		return nil

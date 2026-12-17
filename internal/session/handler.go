@@ -108,7 +108,7 @@ type Store interface {
 	LatestSession(ctx context.Context, vikunjaID int64) (store.Session, error)
 }
 
-// Verifier returns the Vikunja task a token was minted for (mcp.Keyring).
+// Verifier returns the task a token was minted for (mcp.Keyring).
 type Verifier interface {
 	Verify(token string) (int64, error)
 }
@@ -217,7 +217,7 @@ func (h *Handler) release(task int64) {
 	}
 }
 
-// authenticate returns the Vikunja task of the request's bearer token.
+// authenticate returns the task of the request's bearer token.
 func (h *Handler) authenticate(r *http.Request) (int64, bool) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok {

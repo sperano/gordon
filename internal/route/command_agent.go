@@ -6,16 +6,15 @@ import (
 	"github.com/sperano/gordon/internal/notice"
 )
 
-// Labels of the task flags a set-flag command sets (the task sync reads
-// them back into the task row).
+// Labels of the task flags a set-flag command sets (in the task's
+// task_labels).
 const (
 	LocalLabel       = "local"
 	ManualStepsLabel = "manual steps after merge"
 )
 
 // ClusterTriageLabel is the label of a task of origin
-// event.OriginClusterTriage, the one the triage's tasks filed through
-// Vikunja carry; the task sync does not read it.
+// event.OriginClusterTriage, the one the triage's tasks carry.
 const ClusterTriageLabel = "cluster-triage"
 
 // originLabels are the label of each create-task origin.

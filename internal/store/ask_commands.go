@@ -59,7 +59,7 @@ func (s *Store) AcceptAskOwnerCommand(ctx context.Context, c event.Command, agen
 }
 
 // TaskArchivedByID reports whether Gordon task id is archived (the
-// Vikunja import archived it: read-only, every command on it but a cancel
+// retired import archived it: read-only, every command on it but a cancel
 // of a run still live refused); ErrNoTask when there is none. The MCP
 // server reads it, as the worker, to refuse an ask's owner's command at
 // once rather than through the worker's refusal notice.

@@ -62,7 +62,7 @@ func Of(cfg profile.Config, ev event.Event, st route.State, dec route.Decision) 
 	return store.Transcript{}
 }
 
-// commentKeyPrefix starts the key of a comment recorded from Vikunja,
+// commentKeyPrefix starts the key of a comment imported from Vikunja,
 // its id follows.
 const commentKeyPrefix = "vikunja/comment/"
 

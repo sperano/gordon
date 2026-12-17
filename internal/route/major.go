@@ -43,7 +43,7 @@ func (r Router) majorEvent(ev event.Event) (profile.MajorTask, bool) {
 
 // majorTask queues one create-major-task action per major update the
 // fresh pull request lists. Whether a task for the update exists is
-// fresh Vikunja state the action checks when it writes, under a lock on
+// fresh state the action checks when it writes, under a lock on
 // the project: a redelivery, the labeled delivery after the opened one or
 // a rebase creates nothing new.
 func (r Router) majorTask(rule profile.MajorTask, pr event.PullRequest) FamilyDecision {

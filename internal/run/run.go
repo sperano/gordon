@@ -20,7 +20,7 @@
 //   - aws-apply: grdn-<task>-<project>-aws-apply-<short variant>
 //   - ansible-apply: grdn-<task>-<project>-ansible-apply-<short variant>
 //   - discuss: grdn-<task>-<project>-discuss-<short variant>
-//   - Vikunja `/gordon` follow-up (any of the four modes):
+//   - Task `/gordon` follow-up (any of the four modes):
 //     grdn-<task>-<project>-followup-cmt<id>
 //   - follow-up of a Gordon-owned message (a do command):
 //     grdn-<task>-<project>-followup-msg<id>
@@ -80,13 +80,13 @@ const (
 	// TaskQueued explains on its task a run Gordon holds back
 	// from Kelos: model-free writes with no legacy implementation.
 	TaskQueued Family = "task-queued"
-	// PushTask creates the Vikunja task of a push-trigger rule a push to
+	// PushTask creates the task of a push-trigger rule a push to
 	// its branch matched; PushTaskCatchUp the next one once the rule's
 	// task is done and the branch moved past its commit with a matching
 	// change: model-free writes with no legacy implementation.
 	PushTask        Family = "push-task"
 	PushTaskCatchUp Family = "push-task-catch-up"
-	// RenovateMajorTask creates a Vikunja task for each major update a
+	// RenovateMajorTask creates a task for each major update a
 	// Renovate pull request of an opted-in repository proposes: a
 	// model-free write with no legacy implementation.
 	RenovateMajorTask Family = "renovate-major-task"
@@ -141,11 +141,11 @@ var Families = []Family{
 	ImageBuildPush, ImageBuildManual,
 }
 
-// AgentFamilies are the families whose runs work on a Vikunja task as its
+// AgentFamilies are the families whose runs work on a task as its
 // agent (the implementation and discuss runs a cancel stops).
 var AgentFamilies = []Family{TaskImplement, TaskDiscuss}
 
-// TaskFamilies are the families whose runs come from a Vikunja task: its
+// TaskFamilies are the families whose runs come from a task: its
 // agent runs, its follow-ups and its wakes, and an alert batch's triage
 // run, its batch task's own.
 var TaskFamilies = append(slices.Clone(AgentFamilies), TaskFollowUp, TaskFollowUpAnswer, TaskFollowUpDiscuss,
@@ -173,7 +173,7 @@ type Identity struct {
 	TaskID       int64 `json:"task_id,omitempty"`
 	GordonTaskID int64 `json:"gordon_task_id,omitempty"`
 	CommentID    int64 `json:"comment_id,omitempty"`
-	// MessageID is the Gordon-owned message a Vikunja follow-up answers
+	// MessageID is the Gordon-owned message a task follow-up answers
 	// in place of a comment (a do command's inbox row id): such a run has
 	// no CommentID.
 	MessageID int64 `json:"message_id,omitempty"`
@@ -403,8 +403,8 @@ func (i Identity) reviewName(suffix string) string {
 	return i.prRunName("", detail, suffix)
 }
 
-// vikunjaFollowUpKind is the request kind a Vikunja task comment
-// follow-up's name carries to FollowUpKindCode: a Vikunja `/gordon`
+// vikunjaFollowUpKind is the request kind a task comment
+// follow-up's name carries to FollowUpKindCode: a task `/gordon`
 // comment is the same kind of request as a GitHub conversation comment.
 const vikunjaFollowUpKind = "c"
 

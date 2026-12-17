@@ -28,7 +28,7 @@ func TestDescribeRun(t *testing.T) {
 		{"follow-up", run.Identity{Family: run.TaskFollowUp, Project: "gordon", Variant: "claude-opus", GordonTaskID: 5}, true, "",
 			Description{Kind: KindRun, Text: "follow-up of gordon task 5 with claude-opus", TaskID: 5, Project: "gordon", Agent: "claude-opus"}},
 		{"legacy task without Gordon id", run.Identity{Family: run.TaskDiscuss, Project: "gordon", TaskID: 77}, true, "",
-			Description{Kind: KindRun, Text: "plan discussion of gordon Vikunja task 77", Project: "gordon"}},
+			Description{Kind: KindRun, Text: "plan discussion of gordon task key 77", Project: "gordon"}},
 		{"review of a task's PR", run.Identity{Family: run.PRReview, Workspace: "gordon", Reviewer: "pr-challenger", PR: 12, GordonTaskID: 6}, true, "",
 			Description{Kind: KindRun, Text: "pr-challenger review of PR #12 of gordon task 6", TaskID: 6}},
 		{"review without reviewer", run.Identity{Family: run.PRReview, Workspace: "gordon", PR: 12}, true, "",
@@ -50,7 +50,7 @@ func TestDescribeRun(t *testing.T) {
 			Description{Kind: KindRun, Text: "pr-challenger review of PR #12 of gordon task 6",
 				Detail: `pr-challenger review of PR #12 of gordon task "Fix X"`, TaskID: 6}},
 		{"title without Gordon id", run.Identity{Family: run.TaskDiscuss, Project: "gordon", TaskID: 77}, true, "ignored",
-			Description{Kind: KindRun, Text: "plan discussion of gordon Vikunja task 77", Project: "gordon"}},
+			Description{Kind: KindRun, Text: "plan discussion of gordon task key 77", Project: "gordon"}},
 		{"unknown run with a title", run.Identity{}, false, "ignored",
 			Description{Kind: KindRun, Text: "run grdn-1-gordon-impl-opus"}},
 	}

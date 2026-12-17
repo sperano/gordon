@@ -92,7 +92,7 @@ describe('TaskPage', () => {
 			})
 		});
 		await settle();
-		expect(screen.getByRole('note').textContent).toContain('Archived from Vikunja: read-only');
+		expect(screen.getByRole('note').textContent).toContain('Archived: read-only');
 		const description = screen.getByRole('region', { name: 'Description' });
 		expect(description.textContent).toContain('Imported');
 		expect(description.querySelector('img')?.getAttribute('src')).toBe('/api/attachments/3');

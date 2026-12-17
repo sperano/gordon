@@ -31,7 +31,7 @@ func storePriority(p *TaskPriority) store.TaskPriority {
 }
 
 // setPriority sets task id's priority (nil clears it), written at once
-// (no command: Vikunja is not written), and answers the task as it then
+// (no command), and answers the task as it then
 // is.
 func (r *Resolver) setPriority(ctx context.Context, id ID, p *TaskPriority) (*TaskSummary, error) {
 	if id <= 0 {

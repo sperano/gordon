@@ -253,7 +253,7 @@ func onPR(t KelosTask, pr event.PullRequest) bool {
 }
 
 // activeTasks is active_task_names: the unfinished Kelos Tasks of the
-// Vikunja task, or reviewing, following up or fixing a conflict of the
+// task, or reviewing, following up or fixing a conflict of the
 // pull request, and Gordon's own runs of either not finished yet (a
 // queued submission has no Task yet).
 func (g *gate) activeTasks() []string {

@@ -52,7 +52,7 @@ var reservedKeys = []string{ProfileLabel, ModeLabel, DiscussLabel, VariantLabel,
 const (
 	// AgentConfigsProject is the run's project agentConfigs.
 	AgentConfigsProject = "@project"
-	// AgentConfigVikunja is the variant's Vikunja MCP AgentConfig
+	// AgentConfigVikunja is the variant's MCP AgentConfig
 	// (vikunja-<assignee>), nothing for a variant without one.
 	AgentConfigVikunja = "@vikunja"
 )
@@ -119,11 +119,11 @@ type Config struct {
 	// namespace every submit action names.
 	Namespace string `json:"namespace"`
 	// Comments and CommentsMaxBytes are removed settings, still accepted:
-	// Vikunja's comments are no longer read, so Context.comments is always
+	// upstream comments are no longer read, so Context.comments is always
 	// "" (the transcript quotes the task's messages).
 	Comments         bool `json:"comments"`
 	CommentsMaxBytes int  `json:"comments_max_bytes,omitempty"`
-	// TranscriptMaxBytes caps the rendered transcript a Vikunja run's
+	// TranscriptMaxBytes caps the rendered transcript a task run's
 	// prompt quotes as transcript: the newest entries that fit are kept.
 	TranscriptMaxBytes int `json:"transcript_max_bytes,omitempty"`
 	// CoreChoices maps the names of the cores choices a task row may
@@ -146,14 +146,14 @@ type Config struct {
 	// pull request linked to none) keeps the composed pod's.
 	DefaultCores  string `json:"default_cores,omitempty"`
 	DefaultMemory string `json:"default_memory,omitempty"`
-	// ArchLabels maps trusted Vikunja label names to a
+	// ArchLabels maps trusted task label names to a
 	// kubernetes.io/arch value: every run of a task so labelled is pinned
 	// to nodes of that architecture and uses its runner's arch_images
 	// entry for it, when declared. Labels outside this map do nothing; two
 	// labels selecting different architectures refuse the Task.
 	ArchLabels map[string]string `json:"arch_labels,omitempty"`
 	// CommonSecrets are the Secrets every profile may reference (runner
-	// credentials, Vikunja and Authentik identities, ...): the admission
+	// credentials, Authentik identities, ...): the admission
 	// policy's commonSecrets.
 	CommonSecrets []string               `json:"common_secrets"`
 	Families      Families               `json:"families"`
@@ -184,7 +184,7 @@ type ProfileSpec struct {
 }
 
 // VariantSpec is what a variant adds: its runner's AgentConfig suffix
-// (OpenCode copies), its Vikunja MCP AgentConfig and its pod pieces (the
+// (OpenCode copies), its MCP AgentConfig and its pod pieces (the
 // identity and runner env).
 type VariantSpec struct {
 	AgentConfigSuffix  string `json:"agent_config_suffix,omitempty"`

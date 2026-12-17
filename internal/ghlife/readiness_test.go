@@ -192,8 +192,9 @@ func TestMergeRefusalIsReported(t *testing.T) {
 	if n.Key != want.Key || n.Value != want.Value || n.Detail != want.Detail || n.Target != want.Target {
 		t.Errorf("notice %+v, want %+v", n, want)
 	}
-	if err := mergeExecutor(g, nil).Execute(ctx, mergeAction()); !worker.IsPermanent(err) {
-		t.Errorf("refusal without a Vikunja writer: %v", err)
+	if err := mergeExecutor(g, nil).Execute(ctx, mergeAction()); !worker.IsPermanent(err) ||
+		err.Error() != "permanent: merge refused: no task writer to report it" {
+		t.Errorf("refusal without a task writer: %v", err)
 	}
 	noTask := mergeAction()
 	noTask.Detail = ""

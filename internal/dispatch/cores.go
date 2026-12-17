@@ -40,7 +40,7 @@ func (b Builder) selectedCores(in Input) (int, bool, error) {
 
 // sourceLabels are the labels selecting a run's architecture: its fresh
 // task's
-// for a Vikunja run, and for a run on a pull request its linked task's
+// for a task run, and for a run on a pull request its linked task's
 // (route.PRTask), never the pull request's own labels; none for a pull
 // request linked to no task.
 func sourceLabels(in Input) []string {
@@ -58,7 +58,7 @@ func sourceLabels(in Input) []string {
 }
 
 // sourceResources are the cores and memory choices of a run's task
-// row: its fresh task's for a run of a task, its linked task's for a run on a pull request; none when unread
+// row: its fresh task's for a task run, its linked task's for a run on a pull request; none when unread
 // or without a task.
 func sourceResources(in Input) route.Resources {
 	switch {

@@ -65,7 +65,7 @@ type Store interface {
 	LastKeyedEntry(ctx context.Context, task int64, prefix string) (store.TranscriptEntry, error)
 	TranscriptKeyRecorded(ctx context.Context, key string) (bool, error)
 	// TaskByKey is the Gordon id (and row) of the task keyed key (its
-	// Vikunja id, or a Gordon-only task's Gordon id), which the message
+	// task key, or a Gordon-only task's Gordon id), which the message
 	// names; pgx.ErrNoRows when it has no row yet.
 	TaskByKey(ctx context.Context, vikunjaID int64) (int64, store.TaskRow, error)
 	// GlobalChatTask is the global chat task's Gordon id and task key
@@ -104,10 +104,11 @@ type Executor struct {
 	// reads the task with through Gordon's MCP server (nil: no token, and
 	// the message names none).
 	Tokens AskTokens
-	// Author is the hold notices' author, Gordon's Vikunja service user.
+	// Author is the hold notices' author, Gordon's service user
+	// (policy vikunja_service_user).
 	Author string
 	// Owner is the author of the owner message of a chat sent on no
-	// task, which the executor records (the owner's Vikunja user).
+	// task, which the executor records (the owner's user).
 	Owner string
 	// Global is the global Session's lifecycle when Gordon owns it (nil:
 	// the Session is deployed with Kelos).
@@ -241,10 +242,9 @@ func (e *Executor) task(ctx context.Context, q ask) (ask, error) {
 	return q, nil
 }
 
-// gordonID is Vikunja task task's Gordon id, which the message names so
-// the Session reads the task through Gordon's MCP tools without a
-// lookup, and its row. A task without a row yet fails the attempt,
-// retried: the task sync adds it.
+// gordonID is the Gordon id of the task keyed task, which the message
+// names so the Session reads the task through Gordon's MCP tools without
+// a lookup, and its row. A task without a row fails the attempt, retried.
 func (e *Executor) gordonID(ctx context.Context, task int64) (int64, store.TaskRow, error) {
 	id, row, err := e.Store.TaskByKey(ctx, task)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -465,7 +465,7 @@ func (e *Executor) record(ctx context.Context, q ask, t *turn) error {
 // complete adds its status ("ask interrupted", "ask failed").
 const ReplyDetail = "ask"
 
-// askToken is the ask token of Vikunja task task for the Session of
+// askToken is the ask token of the task keyed task for the Session of
 // agent, "" without Tokens: one without the agent when agent is no agent
 // name (it reads and writes as before, but sends no owner's command).
 func (e *Executor) askToken(task int64, agent string) string {
@@ -479,12 +479,10 @@ func (e *Executor) askToken(task int64, agent string) string {
 }
 
 // Message is what the Session receives for an ask: the task it is about,
-// by its Gordon id gordonID (the task_id of Gordon's MCP tools) and its
-// Vikunja id, the ask token that reads it (when there is one), then the
-// owner's text.
+// by its Gordon id gordonID (the task_id of Gordon's MCP tools), the ask
+// token that reads it (when there is one), then the owner's text.
 func Message(spec route.AskSpec, gordonID int64, token string) string {
-	header := fmt.Sprintf("Ask from the owner on Gordon task %d (Vikunja task %d) %q (project %s)", gordonID,
-		spec.Task, spec.Title, spec.Project)
+	header := fmt.Sprintf("Ask from the owner on Gordon task %d %q (project %s)", gordonID, spec.Title, spec.Project)
 	if token == "" {
 		return header + ":\n\n" + spec.Text
 	}

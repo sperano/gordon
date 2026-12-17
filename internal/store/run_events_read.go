@@ -98,7 +98,7 @@ func readAttempts(ctx context.Context, tx pgx.Tx, uid string) ([]RunAttempt, err
 	})
 }
 
-// TaskRunStreams reads the streams of a Vikunja task's runs, each with
+// TaskRunStreams reads the streams of a task's runs, each with
 // its attempts, from one snapshot: the limit most recently created,
 // oldest first (ties by Task UID). Build streams (vikunja_id
 // buildVikunjaID) belong to no task: task id 0 reads none.

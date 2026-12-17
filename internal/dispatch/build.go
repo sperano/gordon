@@ -60,7 +60,7 @@ type Builder struct {
 	MCPTokens TokenMinter
 }
 
-// TokenMinter mints the agent MCP token of a Vikunja task (mcp.Keyring).
+// TokenMinter mints the agent MCP token of a task (mcp.Keyring).
 type TokenMinter interface {
 	Mint(task int64) string
 }

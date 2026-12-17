@@ -26,20 +26,20 @@ type TaskMoves interface {
 // rows it writes.
 var errNoTaskMoves = errors.New("move-task needs the task rows")
 
-// moveTarget is a move-task's task and Vikunja project.
+// moveTarget is a move-task's task and project id.
 func moveTarget(a action.Action) (task, project int64, err error) {
 	if task, err = taskTarget(a); err != nil {
 		return 0, 0, err
 	}
 	project, err = strconv.ParseInt(a.Value, 10, 64)
 	if err != nil || project <= 0 || a.Detail == "" {
-		return 0, 0, worker.Permanent(fmt.Errorf("move-task needs a Vikunja project id and a project name: %q, %q",
+		return 0, 0, worker.Permanent(fmt.Errorf("move-task needs a project id and a project name: %q, %q",
 			a.Value, a.Detail))
 	}
 	return task, project, nil
 }
 
-// moveTaskApplied: the Vikunja task is in the action's project, and its
+// moveTaskApplied: the task is in the action's project, and its
 // row says so (or it has none yet).
 func (e *Executor) moveTaskApplied(ctx context.Context, a action.Action) (bool, error) {
 	id, project, err := moveTarget(a)

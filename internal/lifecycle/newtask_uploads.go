@@ -12,7 +12,7 @@ import (
 
 // Uploads are the files the owner attached to a new task in the web app
 // (*store.Store): copied into the created task's attachments in Gordon,
-// never attached in Vikunja.
+// nowhere else.
 type Uploads interface {
 	CopyUploads(ctx context.Context, task int64, uploads []int64) ([]store.StoredAttachment, error)
 	UploadsCopied(ctx context.Context, task int64, uploads []int64) (bool, error)

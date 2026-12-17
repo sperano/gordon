@@ -8,7 +8,7 @@ import (
 )
 
 // PushTask is a push-trigger rule: a push to Branch of Repository that
-// changes a file matching Paths creates one Vikunja task in the project
+// changes a file matching Paths creates one task in the project
 // ProjectID, titled Title, carrying Labels and assigned to the agent
 // user Agent, and queues its start command, whose decision starts the
 // implementation run as for any task. While an undone task of the rule exists no
@@ -23,7 +23,7 @@ type PushTask struct {
 	// Paths are file patterns (`*` and `?` within a segment, `**` across
 	// directories); a push matches when a file it changed matches one.
 	Paths []string `json:"paths"`
-	// ProjectID is the Vikunja project the task is created in: a
+	// ProjectID is the vikunja_id of the project the task is created in: a
 	// configured project, so a start command starts its run.
 	ProjectID int64 `json:"project_id"`
 	// Title and Description (HTML) are the task's, with the placeholders

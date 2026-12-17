@@ -12,12 +12,12 @@ import (
 // back (none, or not the one named).
 const ReasonNothingQueued = "nothing-queued"
 
-// followUpFamilies are the runs an owner's message on a Vikunja task
+// followUpFamilies are the runs an owner's message on a task
 // starts: the ones a retract takes back.
 var followUpFamilies = []run.Family{run.TaskFollowUp, run.TaskFollowUpAnswer, run.TaskFollowUpDiscuss}
 
 // retracts reports whether retract c takes back the queued follow-up rec:
-// the one answering the Vikunja comment or the Gordon message it names,
+// the one answering the comment or the Gordon message it names,
 // every one when it names neither.
 func retracts(c event.Command, rec RunRecord) bool {
 	switch {

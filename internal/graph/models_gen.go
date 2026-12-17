@@ -105,7 +105,7 @@ type AskTurn struct {
 	Status *string `json:"status,omitempty"`
 }
 
-// A task attachment: copied from Vikunja by the import, or uploaded in the
+// A task attachment: copied by the import, or uploaded in the
 // web app (uploadId the upload it was copied from, which a description written in the web
 // app names as /api/uploads/<uploadId>). url is where its content is served (GET, the web app's session), null when the
 // import did not store it: missing says why (too_large, not_found).
@@ -434,7 +434,7 @@ type NewTaskAgent struct {
 type NewTaskFields struct {
 	// The agent variant the task is assigned to.
 	Agent *string `json:"agent,omitempty"`
-	// ASK, DO or PLAN: the other modes run only on a task their owner created in Vikunja.
+	// ASK, DO or PLAN: the other modes (ops, aws-apply, ansible-apply) never run on a task Gordon created.
 	Mode   *TaskMode `json:"mode,omitempty"`
 	Effort *string   `json:"effort,omitempty"`
 	// The name of a configured cores choice; null leaves the default choice to select.
@@ -923,7 +923,7 @@ type TaskSummary struct {
 	Kind TaskKind `json:"kind"`
 	// Whether the task carries the trusted auto-merge label (mergeWhenGreen), as the task sync last read it: its pull request is merged once its checks and reviews pass.
 	AutoMerge bool `json:"autoMerge"`
-	// A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused.
+	// A task the import archived (closed before it, or of a project Gordon does not route): read-only, every command on it refused but a cancel of a run still live on it and the owner's subtask approvals or rejections.
 	Archived bool `json:"archived"`
 	// A task the owner deleted (deleteTask): left out of the board, the list and the inbox; its page and transcript stay.
 	Deleted   bool      `json:"deleted"`
@@ -963,13 +963,14 @@ type TranscriptEntry struct {
 	Reviewer *string `json:"reviewer,omitempty"`
 	// The kind's qualifier: a run or pull request event, a verdict, a command and its arguments, ask, fan-out, do or note for an owner_message sent with sendMessage, and for the notice of a command that did nothing its verdict and reason (refused no-open-pull-request, unchanged auto-merge-set).
 	Detail string `json:"detail"`
-	// Where it lives: a URL, a run's name, a subtask's Vikunja id, or message/<id> for a sendMessage DO (the id retract takes).
+	// Where it lives: a URL, a run's name, a subtask's id, or message/<id> for a sendMessage DO (the id retract takes).
 	Ref string `json:"ref"`
-	// Vikunja's HTML for source vikunja, Markdown for github; for gordon, the owner's Markdown for an owner_message (a sendMessage), the agent's Markdown for an agent_reply, a notice's Markdown (a refused command's sentence too, escaped; HTML for a notice recorded before notices were Markdown), the declared steps or the run's command line and log for kind step, empty otherwise.
+	// HTML for source vikunja (an imported comment), Markdown for github; for gordon, the owner's Markdown for an owner_message (a sendMessage), the agent's Markdown for an agent_reply, a notice's Markdown (a refused command's sentence too, escaped; HTML for a notice recorded before notices were Markdown), the declared steps or the run's command line and log for kind step, empty otherwise.
 	Body string `json:"body"`
 	// What deduplicates the entry; null for one recorded once. A command sent
 	// with a mutation's key is command/task/<task key>/web-<key>, the task key
-	// its Vikunja id or, for a Gordon-only task, its Gordon id; the notice of
+	// its key from the import or, for a task Gordon created, its Gordon id;
+	// the notice of
 	// a command the worker refused takes that key and /refused.
 	Key *string `json:"key,omitempty"`
 }
@@ -1178,7 +1179,7 @@ func (e CostStatus) MarshalJSON() ([]byte, error) {
 type DescriptionFormat string
 
 const (
-	// Vikunja's HTML.
+	// HTML, as an imported description holds it.
 	DescriptionFormatHTML DescriptionFormat = "HTML"
 	// Markdown written in Gordon.
 	DescriptionFormatMarkdown DescriptionFormat = "MARKDOWN"

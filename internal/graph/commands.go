@@ -155,7 +155,7 @@ func (r *Resolver) setRelation(ctx context.Context, id ID, key string, kind Rela
 }
 
 // retract stores a retract of the task's queued messages (only the one
-// answering Vikunja comment comment or Gordon message message, when one
+// answering comment comment or Gordon message message, when one
 // is given).
 func (r *Resolver) retract(ctx context.Context, id ID, key string, comment, message *ID) (*CommandReceipt, error) {
 	c := event.Command{Name: event.CommandRetract}

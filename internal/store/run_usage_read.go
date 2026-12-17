@@ -52,7 +52,7 @@ type AttemptUsage struct {
 	StepTokens  UsageTokens
 }
 
-// TaskUsageView is the usage of a Vikunja task's run streams: the limit
+// TaskUsageView is the usage of a task's run streams: the limit
 // most recently created streams (as TaskRunStreams reads them), the
 // usage of their attempts that reported any (by Task UID, then attempt),
 // and how many streams the task has in all.
@@ -62,7 +62,7 @@ type TaskUsageView struct {
 	Total   int
 }
 
-// TaskUsage reads a Vikunja task's run usage from one snapshot.
+// TaskUsage reads a task's run usage from one snapshot.
 func (s *Store) TaskUsage(ctx context.Context, vikunjaID int64, limit int) (TaskUsageView, error) {
 	var v TaskUsageView
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly},

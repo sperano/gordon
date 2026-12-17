@@ -31,7 +31,7 @@ const (
 
 // inlineTypes are the content types shown in the page (an image a body
 // embeds); every other attachment is a download of octetStream, whatever
-// Vikunja said it was. No SVG: it can carry script.
+// type the import recorded. No SVG: it can carry script.
 var inlineTypes = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
 
 // Attachments reads the imported attachments' content (*store.Store).

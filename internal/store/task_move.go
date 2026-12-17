@@ -10,7 +10,7 @@ import (
 )
 
 // WithMoveTask runs move holding target's lock (WithTargetLock's) for
-// the move-task action keyed key, then sets the project of the Vikunja
+// the move-task action keyed key, then sets the project of the
 // task vikunjaID's row to project on the lock's own transaction (a task
 // without a row has nothing to write). It returns superseded, without
 // calling move, when
@@ -38,7 +38,7 @@ func (s *Store) WithMoveTask(ctx context.Context, target, key string, vikunjaID 
 	return superseded, err
 }
 
-// TaskProject reads the project of the Vikunja task vikunjaID's row;
+// TaskProject reads the project of the task vikunjaID's row;
 // ErrNoTaskRow when it has no row.
 func (s *Store) TaskProject(ctx context.Context, vikunjaID int64) (string, error) {
 	var project string

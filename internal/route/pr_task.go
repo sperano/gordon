@@ -25,7 +25,7 @@ type PRTask struct {
 	DefaultAgent string `json:"default_agent,omitempty"`
 	// Labels are the linked task's fresh labels, which select its runs'
 	// architecture (the dispatch configuration's arch_labels): none
-	// without a task, or when Vikunja no longer has it.
+	// without a task, or when the task no longer exists.
 	Labels []string `json:"labels,omitempty"`
 	// Resources are the linked task's row's cores and memory choices,
 	// which its runs take before the configured defaults: none without a

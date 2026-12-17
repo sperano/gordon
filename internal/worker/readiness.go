@@ -26,7 +26,7 @@ type KelosLister interface {
 	Tasks(ctx context.Context, selector string) ([]route.KelosTask, error)
 }
 
-// NtfyReader reads whether ntfy delivered a head of a Vikunja task's
+// NtfyReader reads whether ntfy delivered a head of a task's
 // pull request (store.Store.NtfyDelivered).
 type NtfyReader interface {
 	NtfyDelivered(ctx context.Context, task int64, sha string) (bool, error)
@@ -164,7 +164,7 @@ func (s StateReader) readOne(ctx context.Context, repo string, number int) (rout
 }
 
 // readKelos lists the Kelos Tasks of the repository's Workspaces and of
-// the Vikunja task (reconcile_pr_ready.workspace_selector,
+// the task (reconcile_pr_ready.workspace_selector,
 // with_task_tasks), once each.
 func (s StateReader) readKelos(ctx context.Context, rd *route.Readiness, taskID int64) error {
 	var workspaces []string

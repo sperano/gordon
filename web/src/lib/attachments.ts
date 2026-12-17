@@ -30,7 +30,7 @@ export function attachApi(fetchFn: Fetch): AttachApi {
 /** Why an attachment's content is not stored, as the page says it. */
 const MISSING_REASONS: Record<string, string> = {
 	too_large: 'too large',
-	not_found: 'no longer in Vikunja'
+	not_found: 'missing at import'
 };
 
 /** The size of attachment a, and the reason its content is missing when it is. */

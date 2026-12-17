@@ -48,7 +48,7 @@ func (h PushHead) touches(rule profile.PushTask) bool {
 // lists GitHub's maximum of commits (its files may miss a match): one
 // create-push-task action each. The signed payload is the push itself,
 // never stale: a commit and its files do not change. Whether an undone
-// task of the rule already exists is fresh Vikunja state the create
+// task of the rule already exists is fresh state the create
 // action checks when it writes, under a lock on the project, so two
 // pushes never create two tasks.
 func (r Router) push(ev event.Event, st State) Decision {
@@ -95,7 +95,7 @@ func (r Router) createPushTask(f run.Family, rule profile.PushTask, sha string) 
 
 // PushTaskMark is the rule and commit of a fresh task a push-trigger
 // rule created: its mark names a configured rule of the task's project,
-// and Gordon's own Vikunja user created it, so a mark pasted into anyone
+// and Gordon's own service user created it, so a mark pasted into anyone
 // else's task counts for nothing.
 func (r Router) PushTaskMark(t event.Task) (profile.PushTask, pushtask.Mark, bool) {
 	p := r.Config.Policy

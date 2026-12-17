@@ -71,7 +71,7 @@
 									<a href={taskHref(parent)}>{parent.title}</a>
 								{/if}
 							{:else if column === 'flags'}
-								{#if task.archived}<span class="chip" title="Archived from Vikunja: read-only">archived</span>{/if}
+								{#if task.archived}<span class="chip" title="Archived: read-only">archived</span>{/if}
 								{#if task.local}<span class="chip warning">local</span>{/if}
 								{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}
 								<OriginChip origin={task.origin} />

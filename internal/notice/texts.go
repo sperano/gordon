@@ -129,14 +129,14 @@ func CancelText(trigger string, names []string) string {
 }
 
 // UnansweredText is unanswered_notice.notice_text with its reasons: the
-// request it answers is the task's Vikunja comment.
+// request it answers is the task's comment comment.
 func UnansweredText(trigger string, comment int64, reasons []string) string {
 	items := make([]string, len(reasons))
 	for i, r := range reasons {
 		items[i] = "- " + r
 	}
 	t := code(trigger)
-	return paragraphs(fmt.Sprintf("%s THIS %s COMMENT (VIKUNJA COMMENT %d):", unansweredMk, t, comment),
+	return paragraphs(fmt.Sprintf("%s THIS %s COMMENT (COMMENT %d):", unansweredMk, t, comment),
 		strings.Join(items, "\n"),
 		fmt.Sprintf("FIX THAT, THEN SPEAK UP AGAIN: POST THE REQUEST AS A NEW %s COMMENT. EDITING THE OLD "+
 			"COMMENT STARTS NOTHING. I DON'T HEAR EDITS. LONG STORY.", t))

@@ -52,7 +52,7 @@ func (r *Resolver) task(ctx context.Context, id int64) (*Task, error) {
 }
 
 // descriptionFormatOf is the schema's format of a stored one: Markdown,
-// or else Vikunja's HTML (the column's default).
+// or else the imported HTML (the column's default).
 func descriptionFormatOf(f store.DescriptionFormat) DescriptionFormat {
 	if f == store.FormatMarkdown {
 		return DescriptionFormatMarkdown
@@ -331,7 +331,7 @@ func (r *Resolver) relations(ctx context.Context, id int64) (*Relations, error) 
 	return rel, nil
 }
 
-// pullRequests reads a Vikunja task's agent pull requests.
+// pullRequests reads a task's agent pull requests.
 func (r *Resolver) pullRequests(ctx context.Context, vikunjaID int64) ([]PullRequest, error) {
 	links, err := r.Store.TaskPullRequests(ctx, vikunjaID)
 	if err != nil {
@@ -377,7 +377,7 @@ func pullRequestOf(l store.PRLink) PullRequest {
 		URL: fmt.Sprintf("%s%s/pull/%d", githubURL, l.Repository, l.Number), MergeSha: optional(l.MergeSHA)}
 }
 
-// runs reads the runs of the task of task key key (its Vikunja id, or
+// runs reads the runs of the task of task key key (its task key, or
 // its Gordon id for a task only Gordon holds), its pull requests' runs
 // included.
 func (r *Resolver) runs(ctx context.Context, key int64) ([]Run, error) {
