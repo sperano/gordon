@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io/fs"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/sperano/gordon/internal/event"
 )
 
@@ -45,14 +47,20 @@ func (s *Store) MigrateV2Before(ctx context.Context, name string) error {
 // ApplyV2 applies the one v2 migration named name (its file name) to a
 // database migrated up to it, for a test of that migration alone.
 func (s *Store) ApplyV2(ctx context.Context, name string) error {
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Release()
+	return ApplyV2On(ctx, conn.Conn(), name)
+}
+
+// ApplyV2On applies the v2 migration name on conn, for a test watching
+// that connection (its notices, its settings).
+func ApplyV2On(ctx context.Context, conn *pgx.Conn, name string) error {
 	for _, m := range trackV2.embedded() {
 		if m.name == name {
-			conn, err := s.pool.Acquire(ctx)
-			if err != nil {
-				return err
-			}
-			defer conn.Release()
-			return apply(ctx, conn.Conn(), trackV2, m)
+			return apply(ctx, conn, trackV2, m)
 		}
 	}
 	return fmt.Errorf("no v2 migration %s", name)

@@ -36,9 +36,9 @@ func (s *Store) RecordPullRequest(ctx context.Context, pr event.PullRequest, wit
 		var now string
 		err = tx.QueryRow(ctx, `WITH prev AS (SELECT state FROM pull_request_files
 				WHERE repository = $1 AND number = $2 FOR UPDATE)
-			INSERT INTO pull_request_files (repository, number, vikunja_id, head_sha, files, state)
+			INSERT INTO pull_request_files (repository, number, task_key, head_sha, files, state)
 			VALUES ($1, $2, $3, $4, coalesce($5::text[], '{}'), $6)
-			ON CONFLICT (repository, number) DO UPDATE SET vikunja_id = EXCLUDED.vikunja_id,
+			ON CONFLICT (repository, number) DO UPDATE SET task_key = EXCLUDED.task_key,
 				head_sha = EXCLUDED.head_sha,
 				files = CASE WHEN $5::text[] IS NULL THEN pull_request_files.files ELSE EXCLUDED.files END,
 				state = CASE WHEN pull_request_files.state = 'merged' THEN 'merged' ELSE EXCLUDED.state END,
@@ -61,9 +61,9 @@ func (s *Store) RecordPullRequest(ctx context.Context, pr event.PullRequest, wit
 func wakeSiblingPRs(ctx context.Context, tx pgx.Tx, task int64, closed event.PullRequest) error {
 	rows, err := tx.Query(ctx, `SELECT DISTINCT f.repository, f.number, c.id, f.head_sha
 		FROM pull_request_files f
-		JOIN tasks c ON c.task_key = f.vikunja_id
+		JOIN tasks c ON c.task_key = f.task_key
 		JOIN task_relations r ON r.task_id = c.id AND r.kind = 'parent'
-		WHERE f.state = 'open' AND f.vikunja_id <> $1 AND r.other_id IN (
+		WHERE f.state = 'open' AND f.task_key <> $1 AND r.other_id IN (
 			SELECT pr.other_id FROM task_relations pr JOIN tasks me ON me.id = pr.task_id
 			WHERE me.task_key = $1 AND pr.kind = 'parent')
 		ORDER BY 1, 2`, task)
@@ -144,8 +144,8 @@ func (s *Store) siblingEdges(ctx context.Context, ids []int64, byID map[int64]*r
 }
 
 func (s *Store) siblingPRs(ctx context.Context, ids []int64, byID map[int64]*route.Sibling) error {
-	rows, err := s.pool.Query(ctx, `SELECT vikunja_id, repository, number, state, head_sha, files FROM pull_request_files
-		WHERE vikunja_id = ANY($1) ORDER BY repository, number`, ids)
+	rows, err := s.pool.Query(ctx, `SELECT task_key, repository, number, state, head_sha, files FROM pull_request_files
+		WHERE task_key = ANY($1) ORDER BY repository, number`, ids)
 	if err != nil {
 		return err
 	}
@@ -163,9 +163,9 @@ func (s *Store) siblingPRs(ctx context.Context, ids []int64, byID map[int64]*rou
 // recorded pull requests of the tasks ids (task keys) change, by task,
 // each once, sorted; a task without one is absent.
 func (s *Store) OpenPullRequestFiles(ctx context.Context, ids []int64) (map[int64][]string, error) {
-	rows, err := s.pool.Query(ctx, `SELECT vikunja_id, array_agg(DISTINCT f ORDER BY f)
+	rows, err := s.pool.Query(ctx, `SELECT task_key, array_agg(DISTINCT f ORDER BY f)
 		FROM pull_request_files, unnest(files) AS f
-		WHERE vikunja_id = ANY($1) AND state = 'open' GROUP BY vikunja_id`, ids)
+		WHERE task_key = ANY($1) AND state = 'open' GROUP BY task_key`, ids)
 	if err != nil {
 		return nil, err
 	}

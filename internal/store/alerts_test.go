@@ -75,7 +75,7 @@ func labelledTask(t *testing.T, dbURL, description, status string) int64 {
 
 func notices(t *testing.T, dbURL string, task int64, kind string) int {
 	t.Helper()
-	return count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE vikunja_id = $1 AND kind = 'notice'
+	return count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE task_key = $1 AND kind = 'notice'
 		AND detail = $2 AND author = $3`, task, kind, alertAuthor)
 }
 
@@ -280,7 +280,7 @@ func TestAlertPassCommentsOnTheOpenTaskOfARepeatAndAResolve(t *testing.T) {
 		t.Fatalf("pass %+v, want one comment on each cause's task and no run", out)
 	}
 	var body string
-	storetest.QueryRow(t, dbURL, `SELECT body FROM transcript_entries WHERE vikunja_id = $1 AND detail = $2`,
+	storetest.QueryRow(t, dbURL, `SELECT body FROM transcript_entries WHERE task_key = $1 AND detail = $2`,
 		[]any{task, notice.AlertFired}, &body)
 	if body != notice.AlertFiredText(crashCause, starts, 1) {
 		t.Errorf("comment %q", body)

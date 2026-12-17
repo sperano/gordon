@@ -24,7 +24,7 @@ func AskHoldKey(session, value string) string {
 func (s *Store) LastKeyedEntry(ctx context.Context, task int64, prefix string) (TranscriptEntry, error) {
 	e := TranscriptEntry{TaskID: task}
 	err := s.pool.QueryRow(ctx, `SELECT key, body FROM transcript_entries
-		WHERE vikunja_id = $1 AND left(key, length($2)) = $2 ORDER BY id DESC LIMIT 1`, task, prefix).
+		WHERE task_key = $1 AND left(key, length($2)) = $2 ORDER BY id DESC LIMIT 1`, task, prefix).
 		Scan(&e.Key, &e.Body)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TranscriptEntry{}, nil

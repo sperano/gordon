@@ -29,7 +29,7 @@ func TestTranscriptRecordsCarryTheirKey(t *testing.T) {
 	if last, err := s.LastMessages(ctx, []int64{gordonID}); err != nil || len(last) != 1 || last[0].Entry.Key != key {
 		t.Fatalf("LastMessages = %+v, %v; want the message with its key", last, err)
 	}
-	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, body) VALUES ($1, 'vikunja', 'comment', 'x')`,
+	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, source, kind, body) VALUES ($1, 'vikunja', 'comment', 'x')`,
 		transcriptTask)
 	recs, err := s.TaskTranscript(ctx, gordonID, 0, 10)
 	if err != nil || len(recs) != 3 {

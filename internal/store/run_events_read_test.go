@@ -15,7 +15,7 @@ import (
 func insertStream(t *testing.T, dbURL, uid string, taskID int64, minutes int, attempts ...string) {
 	t.Helper()
 	at := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC).Add(time.Duration(minutes) * time.Minute)
-	storetest.Exec(t, dbURL, `INSERT INTO run_streams (task_uid, run_name, vikunja_id, created_at, updated_at)
+	storetest.Exec(t, dbURL, `INSERT INTO run_streams (task_uid, run_name, task_key, created_at, updated_at)
 		VALUES ($1, 'run-' || $1, $2, $3, $3)`, uid, taskID, at)
 	for _, a := range attempts {
 		storetest.Exec(t, dbURL, `INSERT INTO run_attempts (task_uid, attempt_id, body) VALUES ($1, $2, $3)`,

@@ -127,7 +127,7 @@ func targetStatus(ctx context.Context, tx pgx.Tx, c *route.StatusChange) (string
 	}
 	var open bool
 	err := tx.QueryRow(ctx, `SELECT coalesce((SELECT detail = ANY($3) FROM transcript_entries
-		WHERE vikunja_id = $1 AND kind = $2 ORDER BY id DESC LIMIT 1), false)`,
+		WHERE task_key = $1 AND kind = $2 ORDER BY id DESC LIMIT 1), false)`,
 		c.TaskID, string(KindPREvent), prOpenedEvents).Scan(&open)
 	if err != nil || !open {
 		return c.Status, err

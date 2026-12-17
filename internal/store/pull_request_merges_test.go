@@ -62,7 +62,7 @@ const foreignKeyViolation = "23503"
 // not 40 lowercase hex digits, and one of a pull request with no link.
 func TestMergeCommitMustBeAFullSHA(t *testing.T) {
 	_, dbURL := storetest.Open(t)
-	storetest.Exec(t, dbURL, `INSERT INTO task_pull_requests (repository, number, vikunja_id)
+	storetest.Exec(t, dbURL, `INSERT INTO task_pull_requests (repository, number, task_key)
 		VALUES ('sperano/gordon', 52, 101)`)
 	for _, c := range []struct{ sql, code string }{
 		{`INSERT INTO pull_request_merges VALUES ('sperano/gordon', 52, 'abc')`, checkViolation},

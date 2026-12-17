@@ -10,11 +10,11 @@ import (
 
 // Build streams: the output of the image builds, stored as a
 // task's runs are (run_streams, run_attempts, run_events) but with no
-// task (vikunja_id buildVikunjaID). The worker records each build Task
+// task (task_key buildTaskKey). The worker records each build Task
 // it lists; ClaimRunStreams then claims it like a run's stream.
 
-// buildVikunjaID is a build stream's vikunja_id: it belongs to no task.
-const buildVikunjaID = 0
+// buildTaskKey is a build stream's task_key: it belongs to no task.
+const buildTaskKey = 0
 
 // taskUIDForm is a Task UID as run_streams accepts it.
 var taskUIDForm = regexp.MustCompile(`^[0-9a-f-]+$`)
@@ -38,9 +38,9 @@ func (s *Store) RecordBuildStreams(ctx context.Context, tasks []BuildTask) (int6
 	if len(uids) == 0 {
 		return 0, nil
 	}
-	tag, err := s.pool.Exec(ctx, `INSERT INTO run_streams (task_uid, run_name, vikunja_id)
+	tag, err := s.pool.Exec(ctx, `INSERT INTO run_streams (task_uid, run_name, task_key)
 		SELECT uid, name, $3 FROM unnest($1::text[], $2::text[]) AS t (uid, name)
-		ON CONFLICT (task_uid) DO NOTHING`, uids, names, buildVikunjaID)
+		ON CONFLICT (task_uid) DO NOTHING`, uids, names, buildTaskKey)
 	if err != nil {
 		return 0, err
 	}
@@ -55,8 +55,8 @@ func (s *Store) BuildRunStream(ctx context.Context, name string) (RunStreamView,
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly},
 		func(tx pgx.Tx) error {
 			var uid string
-			err := tx.QueryRow(ctx, `SELECT task_uid FROM run_streams WHERE run_name = $1 AND vikunja_id = $2
-				ORDER BY created_at DESC, task_uid DESC LIMIT 1`, name, buildVikunjaID).Scan(&uid)
+			err := tx.QueryRow(ctx, `SELECT task_uid FROM run_streams WHERE run_name = $1 AND task_key = $2
+				ORDER BY created_at DESC, task_uid DESC LIMIT 1`, name, buildTaskKey).Scan(&uid)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrNoRunStream
 			}

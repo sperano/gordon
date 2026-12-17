@@ -37,7 +37,7 @@ func TestWebTaskRunsReadPullRequestRunsAndTheirEnd(t *testing.T) {
 		('grdn-r1', $1, 'pr-review', 'Succeeded', $3, 'done', 'verified 0 of 4 batches', '2026-12-06T10:00:00Z',
 			'2026-12-06T10:30:00Z', 'abc'),
 		('vik-101-impl', $2, 'vikunja-impl', 'Succeeded', '', '', '', NULL, NULL, '')`, inbox, older, reviewUID)
-	storetest.Exec(t, dbURL, `INSERT INTO run_streams (task_uid, run_name, vikunja_id) VALUES ($1, 'grdn-r1', 101)`,
+	storetest.Exec(t, dbURL, `INSERT INTO run_streams (task_uid, run_name, task_key) VALUES ($1, 'grdn-r1', 101)`,
 		reviewUID)
 	storetest.Exec(t, dbURL, `INSERT INTO run_attempts (task_uid, attempt_id, body) VALUES
 		($1, 'a', '{"container":{"exitCode":2,"reason":"OOMKilled","finishedAt":"2026-12-06T10:05:00Z"}}'),

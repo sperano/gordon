@@ -20,7 +20,7 @@ func (e *env) transcriptRows(t *testing.T) [][4]string {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	rows, err := conn.Query(ctx, `SELECT vikunja_id::text, kind, author, detail FROM transcript_entries ORDER BY at, id`)
+	rows, err := conn.Query(ctx, `SELECT task_key::text, kind, author, detail FROM transcript_entries ORDER BY at, id`)
 	if err != nil {
 		t.Fatal(err)
 	}

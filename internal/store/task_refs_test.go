@@ -124,7 +124,7 @@ func TestRecordPullRequestOnAGordonBranch(t *testing.T) {
 		t.Fatal(err)
 	}
 	var rows []string
-	storetest.QueryRow(t, dbURL, `SELECT coalesce(array_agg(vikunja_id || '#' || number ORDER BY number), '{}')
+	storetest.QueryRow(t, dbURL, `SELECT coalesce(array_agg(task_key || '#' || number ORDER BY number), '{}')
 		FROM pull_request_files`, nil, &rows)
 	if len(rows) != 1 || rows[0] != "11#4" {
 		t.Fatalf("recorded %v, want only PR 4 under task 11", rows)

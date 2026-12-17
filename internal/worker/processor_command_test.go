@@ -34,7 +34,7 @@ func TestCommandThroughTheProcessor(t *testing.T) {
 			t.Errorf("%d %s actions, want 1", n, kind)
 		}
 	}
-	if n := e.count(t, `SELECT count(*) FROM transcript_entries WHERE vikunja_id = $1 AND kind = 'command' AND detail = 'close'`,
+	if n := e.count(t, `SELECT count(*) FROM transcript_entries WHERE task_key = $1 AND kind = 'command' AND detail = 'close'`,
 		implementTaskID); n != 1 {
 		t.Errorf("%d command entries, want 1", n)
 	}

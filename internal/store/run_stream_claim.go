@@ -32,7 +32,7 @@ type StreamClaim struct {
 }
 
 // streamCandidates are the claimable streams, as the CTEs candidates
-// and builds ($1: the priority families, $2: buildVikunjaID), each with
+// and builds ($1: the priority families, $2: buildTaskKey), each with
 // its class rank (StreamClasses' index) and since when it has been
 // claimable: the runs of a task (named by its key, task_id, or, for a
 // run on its pull request, by its Gordon id, gordon_task_id: the stream
@@ -46,7 +46,7 @@ type StreamClaim struct {
 // it ended.
 const streamCandidates = `candidates AS (
 		SELECT DISTINCT ON (r.task_uid) r.task_uid, r.name,
-			coalesce(nullif((r.identity->>'task_id')::bigint, 0), t.task_key) AS vikunja_id, r.updated_at,
+			coalesce(nullif((r.identity->>'task_id')::bigint, 0), t.task_key) AS task_key, r.updated_at,
 			CASE WHEN r.state = 'finished' THEN 2 WHEN r.family = ANY($1::text[]) THEN 0 ELSE 1 END AS rank,
 			coalesce(rs.lease_until, r.created_at) AS since
 		FROM runs r LEFT JOIN run_streams rs ON rs.task_uid = r.task_uid
@@ -57,10 +57,10 @@ const streamCandidates = `candidates AS (
 			AND (rs.task_uid IS NULL OR (rs.ended = '' AND (rs.lease_until IS NULL OR rs.lease_until < now())))
 		ORDER BY r.task_uid, r.updated_at
 	), builds AS (
-		SELECT task_uid, run_name AS name, vikunja_id, updated_at, 1 AS rank,
+		SELECT task_uid, run_name AS name, task_key, updated_at, 1 AS rank,
 			coalesce(lease_until, created_at) AS since
 		FROM run_streams
-		WHERE vikunja_id = $2 AND ended = '' AND (lease_until IS NULL OR lease_until < now())
+		WHERE task_key = $2 AND ended = '' AND (lease_until IS NULL OR lease_until < now())
 	), claimable AS (
 		SELECT * FROM candidates UNION ALL SELECT * FROM builds
 	)`
@@ -76,17 +76,17 @@ func (s *Store) ClaimRunStreams(ctx context.Context, c StreamClaim) ([]RunStream
 			) c WHERE c.rank = 0 OR c.n <= $6
 			ORDER BY c.rank, c.updated_at, c.task_uid LIMIT $4
 		), claimed AS (
-			INSERT INTO run_streams AS rs (task_uid, run_name, vikunja_id, lease_token, lease_owner, lease_until)
-			SELECT task_uid, name, vikunja_id, gen_random_uuid(), $3, now() + make_interval(secs => $5) FROM picked
+			INSERT INTO run_streams AS rs (task_uid, run_name, task_key, lease_token, lease_owner, lease_until)
+			SELECT task_uid, name, task_key, gen_random_uuid(), $3, now() + make_interval(secs => $5) FROM picked
 			ON CONFLICT (task_uid) DO UPDATE SET lease_token = EXCLUDED.lease_token,
 				lease_owner = EXCLUDED.lease_owner, lease_until = EXCLUDED.lease_until
 				WHERE rs.ended = '' AND (rs.lease_until IS NULL OR rs.lease_until < now())
-			RETURNING task_uid, lease_token::text, run_name, vikunja_id, epoch, last_seq
+			RETURNING task_uid, lease_token::text, run_name, task_key, epoch, last_seq
 		)
-		SELECT c.task_uid, c.lease_token, c.run_name, c.vikunja_id, c.epoch, c.last_seq, p.rank = 0
+		SELECT c.task_uid, c.lease_token, c.run_name, c.task_key, c.epoch, c.last_seq, p.rank = 0
 		FROM claimed c JOIN picked p ON p.task_uid = c.task_uid
 		ORDER BY p.rank, p.updated_at, p.task_uid`,
-		c.Priority, buildVikunjaID, c.Owner, c.Limit, c.TTL.Seconds(), c.Others)
+		c.Priority, buildTaskKey, c.Owner, c.Limit, c.TTL.Seconds(), c.Others)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +111,7 @@ type StreamWait struct {
 func (s *Store) WaitingRunStreams(ctx context.Context, priority []string) (map[string]StreamWait, error) {
 	rows, err := s.pool.Query(ctx, `WITH `+streamCandidates+`
 		SELECT rank, count(*), extract(epoch FROM max(now() - since))::float8 FROM claimable GROUP BY rank`,
-		priority, buildVikunjaID)
+		priority, buildTaskKey)
 	if err != nil {
 		return nil, err
 	}

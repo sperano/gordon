@@ -609,7 +609,7 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 		AND description_edited_at IS NOT NULL`); n != 1 {
 		t.Fatalf("%d rows with the worker's description edit, want 1", n)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE vikunja_id = 2 AND kind = 'command'
+	if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE task_key = 2 AND kind = 'command'
 		AND detail = $1 AND author = 'claude-opus' AND body = 'Ask *edit*'`, store.DescriptionEditDetail); n != 1 {
 		t.Fatalf("%d transcript entries of the worker's description edit, want 1", n)
 	}
