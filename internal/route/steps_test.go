@@ -59,7 +59,7 @@ func stepsFamily(t *testing.T, r route.Router, st route.State, led replay.Ledger
 
 func TestPostMergeStepsFamily(t *testing.T) {
 	r := stepsRouter()
-	step1 := "vik-5-sillage-step1-01234567"
+	step1 := "grdn-5-sillage-step1-01234567"
 	failed := route.StepRun{Name: step1, Attempt: 1, Finished: true, Phase: kelos.PhaseFailed}
 	stopped := route.StepRun{Name: step1, Attempt: 1, Finished: true}
 	running := route.StepRun{Name: step1, Attempt: 1}
@@ -76,7 +76,7 @@ func TestPostMergeStepsFamily(t *testing.T) {
 	}{
 		{name: "no steps read", task: fresh(5, 136, nil)},
 		{name: "declared only", task: fresh(5, 136, nil), steps: &route.Steps{Declared: []profile.Step{{Recipe: "onboard-apply"}}}},
-		{name: "done task", task: &event.Task{ID: 5, ProjectID: 136, Done: true}, steps: bound()},
+		{name: "done task", task: &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}, steps: bound()},
 		{name: "first waits for the go", task: fresh(5, 136, nil), steps: bound(), decided: true, outcome: route.Act,
 			actions: []string{"post-notice:task/5:steps-waiting:" + mergeSHA}},
 		{name: "an old action-needed label is not read", task: fresh(5, 136, []string{"action-needed"}), steps: bound(), decided: true,
@@ -89,9 +89,9 @@ func TestPostMergeStepsFamily(t *testing.T) {
 		{name: "next waits for an unread sync", task: fresh(5, 136, nil), steps: bound(succeeded(step1))},
 		{name: "next waits for ArgoCD", task: fresh(5, 136, nil), steps: bound(succeeded(step1)), synced: ptr(false)},
 		{name: "next runs once synced", task: fresh(5, 136, nil), steps: bound(succeeded(step1)), synced: ptr(true),
-			decided: true, outcome: route.Dispatch, runs: []string{"vik-5-sillage-step2-01234567"}},
+			decided: true, outcome: route.Dispatch, runs: []string{"grdn-5-sillage-step2-01234567"}},
 		{name: "all done", task: fresh(5, 136, []string{"in progress", "action-needed", "pr open"}),
-			steps: bound(succeeded(step1), succeeded("vik-5-sillage-step2-01234567")), decided: true, outcome: route.Act,
+			steps: bound(succeeded(step1), succeeded("grdn-5-sillage-step2-01234567")), decided: true, outcome: route.Act,
 			actions: []string{"post-notice:task/5:steps-done:" + mergeSHA,
 				"remove-label:task/5:pr open", "mark-done:task/5"}},
 	}
@@ -130,7 +130,7 @@ func TestPostMergeStepsNotices(t *testing.T) {
 	if fd.Actions[0].Value != notice.StepsWaiting {
 		t.Errorf("waiting notice kind %q", fd.Actions[0].Value)
 	}
-	failed := route.StepRun{Name: "vik-5-sillage-step2-01234567", Attempt: 1, Finished: true, Phase: kelos.PhaseFailed}
+	failed := route.StepRun{Name: "grdn-5-sillage-step2-01234567", Attempt: 1, Finished: true, Phase: kelos.PhaseFailed}
 	st := route.State{Task: fresh(5, 136, nil), Steps: bound(succeeded("s1"), failed)}
 	fd, _ = stepsFamily(t, r, st, replay.Ledger{})
 	if got, want := fd.Actions[0].Detail, notice.StepsFailedText(m, 2, 2, apply, "/gordon run-steps"); got != want {
@@ -151,13 +151,13 @@ func TestPostMergeStepsNotices(t *testing.T) {
 func TestPostMergeStepRun(t *testing.T) {
 	r := stepsRouter()
 	st := route.State{Task: fresh(5, 136, nil), Steps: bound(succeeded("s1")), Synced: ptr(true)}
-	fd, _ := stepsFamily(t, r, st, legacyKeyed(replay.Ledger{}))
+	fd, _ := stepsFamily(t, r, st, replay.Ledger{})
 	if len(fd.Runs) != 1 {
 		t.Fatalf("runs %+v", fd.Runs)
 	}
 	got := fd.Runs[0]
 	want := run.Identity{Family: run.PostMergeSteps, Project: "sillage", Workspace: "sillage", TaskID: 5,
-		GordonTaskID: legacyGordonTask, GordonLead: true, VikunjaBranch: true, Step: 2, Attempt: 1, HeadSHA: mergeSHA}
+		GordonTaskID: 5, Step: 2, Attempt: 1, HeadSHA: mergeSHA}
 	if got.Identity != want || got.Branch != "" {
 		t.Errorf("identity %+v branch %q, want %+v", got.Identity, got.Branch, want)
 	}
@@ -165,7 +165,7 @@ func TestPostMergeStepRun(t *testing.T) {
 		p.Agent != "opencode" || p.Image != "steps:1" || p.Workspace != "sillage" || p.Variant != "" {
 		t.Errorf("profile %+v", p)
 	}
-	led := replay.Ledger{Runs: []route.RunRecord{{Name: "vik-5-sillage-step2-01234567", Active: true, Exists: true}}}
+	led := replay.Ledger{Runs: []route.RunRecord{{Name: "grdn-5-sillage-step2-01234567", Active: true, Exists: true}}}
 	fd, _ = stepsFamily(t, r, st, led)
 	expectFamily(t, fd, run.PostMergeSteps, route.Duplicate, route.ReasonRunActive)
 	off := router() // the recipe is no longer allowlisted
@@ -181,9 +181,9 @@ func TestPostMergeStepRun(t *testing.T) {
 
 func TestMergeCloseBindsDeclaredSteps(t *testing.T) {
 	r := stepsRouter()
-	closed := prOpts{action: "closed", author: "sperano", head: "kelos/vikunja-5"}
+	closed := prOpts{action: "closed", author: "sperano", head: "kelos/task-5"}
 	merged := &event.PullRequest{Repository: repo, Number: 4, State: "closed", Merged: true, MergeSHA: mergeSHA}
-	labelled := &event.Task{ID: 5, ProjectID: 103, Labels: []string{"in progress", "pr open", "action-needed"}}
+	labelled := &event.Task{ID: 5, GordonID: 5, ProjectID: 103, Labels: []string{"in progress", "pr open", "action-needed"}}
 	declared := &route.Steps{Declared: []profile.Step{{Recipe: "onboard-apply"}}}
 	d := r.Decide(prEvent(t, closed), route.State{PullRequest: merged, Task: labelled, Steps: declared}, replay.Ledger{})
 	fd := family(t, d)
@@ -227,11 +227,11 @@ func TestStepsReads(t *testing.T) {
 		t.Errorf("task update reads %+v, want the steps", got)
 	}
 	for action, want := range map[string]bool{"closed": true, "opened": false} {
-		pev, err := event.Parse(prEvent(t, prOpts{action: action, author: "sperano", head: "kelos/vikunja-5"}))
+		pev, err := event.Parse(prEvent(t, prOpts{action: action, author: "sperano", head: "kelos/task-5"}))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := r.Reads(pev); got.Steps != want || got.Task != 5 {
+		if got := r.Reads(pev); got.Steps != want || got.Task != 0 || got.Branch != run.GordonRef(5) {
 			t.Errorf("%s reads %+v, want steps %v", action, got, want)
 		}
 	}
@@ -289,7 +289,7 @@ func TestWaitsForSync(t *testing.T) {
 func TestCommandRunSteps(t *testing.T) {
 	r := stepsRouter()
 	go1 := event.Command{Name: event.CommandRunSteps}
-	step1 := "vik-5-sillage-step1-01234567"
+	step1 := "grdn-5-sillage-step1-01234567"
 	failed := route.StepRun{Name: step1, Attempt: 1, Finished: true, Phase: kelos.PhaseFailed}
 	cases := []struct {
 		name     string
@@ -308,7 +308,7 @@ func TestCommandRunSteps(t *testing.T) {
 		{name: "no merge", r: r, task: fresh(5, 136, nil), steps: &route.Steps{}, outcome: route.Ignore,
 			reason: route.ReasonNoPendingSteps},
 		{name: "steps unread", r: r, task: fresh(5, 136, nil), outcome: route.Ignore, reason: route.ReasonNoPendingSteps},
-		{name: "done task", r: r, task: &event.Task{ID: 5, ProjectID: 136, Done: true}, steps: bound(),
+		{name: "done task", r: r, task: &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}, steps: bound(),
 			outcome: route.Ignore, reason: route.ReasonTaskDone},
 		{name: "every step done", r: r, task: fresh(5, 136, nil), steps: bound(succeeded("s1"), succeeded("s2")),
 			outcome: route.Ignore, reason: route.ReasonNoPendingSteps},

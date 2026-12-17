@@ -24,9 +24,9 @@ func commandBody(t *testing.T, c event.Command) []byte {
 	return raw
 }
 
-// TestAskRowNamesItsAgent: an ask's row of an owner's command parses with
-// the ask's agent; the owner's own row, the web app's, and an agent's
-// own command name none.
+// TestAskRowNamesItsAgent: an ask's row of an owner's command, its go and
+// no-go on proposals included, parses with the ask's agent; the owner's
+// own row, the web app's, and an agent's own command name none.
 func TestAskRowNamesItsAgent(t *testing.T) {
 	closeCmd := event.Command{Key: "mcp-ask-close_task-r1", Task: 2080, Name: event.CommandClose}
 	flag := event.Command{Key: "mcp-set_flag-r1", Task: 2080, Name: event.CommandSetFlag,
@@ -42,6 +42,12 @@ func TestAskRowNamesItsAgent(t *testing.T) {
 		{"agent's set-flag", flag, map[string]string{event.AgentCommandHeader: "mcp"}, ""},
 		{"web app's close", web, map[string]string{event.WebCommandHeader: "close"}, ""},
 		{"owner's close", event.Command{Key: "k", Task: 2080, Name: event.CommandClose}, nil, ""},
+		{"ask's go", event.Command{Key: "mcp-ask-approve_subtasks-r1", Task: 2080, Name: event.CommandApproveSubtasks,
+			Proposals: []int64{1}}, askHeaders("claude-opus"), "claude-opus"},
+		{"ask's no-go", event.Command{Key: "mcp-ask-reject_subtasks-r1", Task: 2080, Name: event.CommandRejectSubtasks,
+			Proposals: []int64{1}}, askHeaders("claude-opus"), "claude-opus"},
+		{"owner's go", event.Command{Key: "k", Task: 2080, Name: event.CommandApproveSubtasks, Proposals: []int64{1}},
+			nil, ""},
 	} {
 		ev, err := event.Parse(event.Delivery{Source: event.SourceCommand, Headers: c.headers, Body: commandBody(t, c.cmd)})
 		if err != nil || ev.Ask != c.want {
@@ -52,14 +58,16 @@ func TestAskRowNamesItsAgent(t *testing.T) {
 
 // TestAskRowRefusals: an ask's row must be an agent's, not Gordon's own,
 // keyed as an ask's, name an agent, and carry an owner's command an ask
-// sends; and an agent's row without an ask carries no owner's command.
+// sends; and an agent's row without an ask carries no owner's command:
+// a run's go or no-go on proposals, under its own key or an ask's, is
+// refused, as is one on an ask's row under an agent's key or Gordon's.
 func TestAskRowRefusals(t *testing.T) {
 	ask := func(name event.CommandName) event.Command {
 		return event.Command{Key: "mcp-ask-t-r1", Task: 2080, Name: name}
 	}
 	note := event.Command{Key: "mcp-ask-t-r1", Task: 2080, Name: event.CommandNote, Text: "n"}
 	do := event.Command{Key: "mcp-ask-t-r1", Task: 2080, Name: event.CommandDo, Text: "go"}
-	approve := event.Command{Key: "mcp-ask-t-r1", Task: 2080, Name: event.CommandApproveSubtasks, Proposals: []int64{1}}
+	reject := event.Command{Key: "mcp-ask-t-r1", Task: 2080, Name: event.CommandRejectSubtasks, Proposals: []int64{1}}
 	flag := event.Command{Key: "mcp-ask-t-r1", Task: 2080, Name: event.CommandSetFlag,
 		Flag: &event.CommandFlag{Name: event.FlagLocal, Set: true}}
 	synthetic := askHeaders("claude-opus")
@@ -82,7 +90,15 @@ func TestAskRowRefusals(t *testing.T) {
 		{"no agent name", note, askHeaders("claude opus"), "ask agent must be 1 to 64 characters"},
 		{"an agent's command", flag, askHeaders("claude-opus"), "set-flag is no owner's command an ask sends"},
 		{"a do", do, askHeaders("claude-opus"), "do is no owner's command an ask sends"},
-		{"the owner's go", approve, askHeaders("claude-opus"), "only the owner decides an agent's proposals"},
+		{"a run's go", event.Command{Key: "mcp-approve_subtasks-r1", Task: 2080, Name: event.CommandApproveSubtasks,
+			Proposals: []int64{1}}, map[string]string{event.AgentCommandHeader: "mcp"},
+			"only the owner decides an agent's proposals"},
+		{"a run's no-go under an ask's key", reject, map[string]string{event.AgentCommandHeader: "mcp"},
+			"only the owner decides an agent's proposals"},
+		{"the ask's go under an agent's key", event.Command{Key: "mcp-approve_subtasks-r1", Task: 2080,
+			Name: event.CommandApproveSubtasks, Proposals: []int64{1}}, askHeaders("claude-opus"),
+			"only the owner decides an agent's proposals"},
+		{"Gordon's own no-go", reject, synthetic, "only the owner decides an agent's proposals"},
 		{"an agent's close", event.Command{Key: "mcp-close-r1", Task: 2080, Name: event.CommandClose},
 			map[string]string{event.AgentCommandHeader: "mcp"}, "close is no agent command"},
 	} {
@@ -94,10 +110,15 @@ func TestAskRowRefusals(t *testing.T) {
 }
 
 // TestAskOwnerCommandsAreTheOwnersTaskCommands: each is a web app's
-// command on a task, none an agent's own, the owner's go on proposals,
-// nor a message that starts a run or an ask.
+// command on a task, none an agent's own nor a message that starts a run
+// or an ask; the owner's go and no-go on proposals are among them.
 func TestAskOwnerCommandsAreTheOwnersTaskCommands(t *testing.T) {
-	never := slices.Concat(event.AgentTaskCommands(), event.OwnerSubtaskCommands, event.MessageCommands,
+	for _, name := range event.OwnerSubtaskCommands {
+		if !slices.Contains(event.AskOwnerCommands, name) {
+			t.Errorf("%s is no ask's owner's command", name)
+		}
+	}
+	never := slices.Concat(event.AgentTaskCommands(), event.MessageCommands,
 		[]event.CommandName{event.CommandDo, event.CommandPlan, event.CommandCreateTask, event.CommandCancelBuild})
 	for _, name := range event.AskOwnerCommands {
 		if !slices.Contains(event.WebCommands, name) || slices.Contains(never, name) {

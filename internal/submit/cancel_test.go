@@ -82,7 +82,8 @@ func TestCancelDeletesTheLiveAgentTasks(t *testing.T) {
 
 // TestAgentTaskNameMatchesEveryShape: the name guard takes the task's
 // implementation, ops, aws-apply, ansible-apply and discuss runs named
-// grdn-<Gordon id>-..., vik-<task>-... or task-<Gordon id>-..., and in
+// grdn-<Gordon id>-..., vik-<task>-..., notask-<task>-... or
+// task-<Gordon id>-..., and in
 // the two shapes before it, never a follow-up, review, conflict or
 // another task's run.
 func TestAgentTaskNameMatchesEveryShape(t *testing.T) {
@@ -104,6 +105,12 @@ func TestAgentTaskNameMatchesEveryShape(t *testing.T) {
 		"vik-17-gordon-impl-opus":                       false,
 		"vik-7-gordon-impl-":                            false,
 		"vik-7-impl-opus":                               false,
+		// A restart of a run stored without a Gordon id.
+		"notask-7-gordon-impl-opus-retry1":       true,
+		"notask-17-gordon-impl-opus-retry1":      false,
+		"notask-7-gordon-followup-cmt9":          false,
+		"notask-gordon-followup-4-cmt9":          false,
+		"notask-7-gordon-conflict-4-89abcdef-01": false,
 		// Keyed by the task's Gordon id: the task label ties it.
 		"task-900-gordon-impl-opus":                        true,
 		"task-900-gordon-discuss-sol-retry1":               true,

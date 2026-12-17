@@ -39,7 +39,7 @@ func TestAnsibleApplyStartDispatchesTheAnsibleApplyRun(t *testing.T) {
 		t.Fatalf("runs %+v", fd.Runs)
 	}
 	rn := fd.Runs[0]
-	if rn.Name != "vik-5-hollingsworth-ansible-apply-opus" || rn.Branch != "kelos/vikunja-5" ||
+	if rn.Name != "grdn-5-hollingsworth-ansible-apply-opus" || rn.Branch != "kelos/task-5" ||
 		!rn.Identity.AnsibleApply || rn.Identity.Ops || rn.Identity.AWSApply || rn.Profile.Mode != profile.ModeAnsibleApply ||
 		rn.Profile.Profile != ansibleApplyProfile || rn.Profile.ServiceAccount != ansibleApplyServiceAccount ||
 		!slices.Contains(rn.Profile.Capabilities, profile.AnsibleApply) {
@@ -89,13 +89,13 @@ func TestAnsibleApplyModePrecedence(t *testing.T) {
 		run     string
 	}{
 		{"discuss wins over ansible-apply", ansibleApplyRouter(), []string{ansibleApplyLabel, "discuss"}, route.Dispatch, "",
-			"vik-5-hollingsworth-discuss-opus"},
+			"grdn-5-hollingsworth-discuss-opus"},
 		{"discuss wins over all three", ansibleApplyRouter(), []string{opsLabel, awsApplyLabel, ansibleApplyLabel, "discuss"},
-			route.Dispatch, "", "vik-5-hollingsworth-discuss-opus"},
+			route.Dispatch, "", "grdn-5-hollingsworth-discuss-opus"},
 		{"ops and ansible-apply", ansibleApplyRouter(), []string{opsLabel, ansibleApplyLabel}, route.Ignore, route.ReasonConflictingModes, ""},
 		{"aws-apply and ansible-apply", ansibleApplyRouter(), []string{awsApplyLabel, ansibleApplyLabel}, route.Ignore, route.ReasonConflictingModes, ""},
-		{"ansible-apply uncovered", ansibleOnly, []string{opsLabel, ansibleApplyLabel}, route.Dispatch, "", "vik-5-hollingsworth-ops-opus"},
-		{"ansible-apply off", awsApplyRouter(), []string{ansibleApplyLabel}, route.Dispatch, "", "vik-5-hollingsworth-impl-opus"},
+		{"ansible-apply uncovered", ansibleOnly, []string{opsLabel, ansibleApplyLabel}, route.Dispatch, "", "grdn-5-hollingsworth-ops-opus"},
+		{"ansible-apply off", awsApplyRouter(), []string{ansibleApplyLabel}, route.Dispatch, "", "grdn-5-hollingsworth-impl-opus"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -125,7 +125,7 @@ func TestBlockedAnsibleApplyStartDispatches(t *testing.T) {
 		route.State{Task: tk}, queuedRow)
 	fd := d.Families[0]
 	expectFamily(t, fd, run.TaskImplement, route.Dispatch, "")
-	if len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-hollingsworth-ansible-apply-opus" {
+	if len(fd.Runs) != 1 || fd.Runs[0].Name != "grdn-5-hollingsworth-ansible-apply-opus" {
 		t.Fatalf("blocked ansible-apply start runs %+v", fd.Runs)
 	}
 }

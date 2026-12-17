@@ -32,13 +32,13 @@ func check(id int64, name, status, conclusion string, completed time.Time) event
 func readyState() route.Readiness {
 	yes, done := true, readAt.Add(-time.Minute)
 	pr := event.PullRequest{Repository: repo, Number: 4, URL: readyURL, State: "open", Author: "sperano",
-		HeadRef: "kelos/vikunja-5", HeadSHA: readyHead, HeadRepo: repo, Files: []string{"main.go"}, Mergeable: &yes,
+		HeadRef: "kelos/task-5", HeadSHA: readyHead, HeadRepo: repo, Files: []string{"main.go"}, Mergeable: &yes,
 		MergeableState: "clean", CreatedAt: readAt.Add(-2 * time.Hour)}
 	return route.Readiness{PullRequest: pr, ReadAt: readAt,
 		CheckRuns: []event.CheckRun{check(1, "check", "completed", "success", done),
 			check(2, "review/pr-challenger", "completed", "success", done),
 			check(3, "review/idiomatic-go", "completed", "neutral", done)},
-		Tasks: []route.KelosTask{}, Task: event.Task{ID: 5, ProjectID: 103, Labels: []string{"in progress", "pr open"}},
+		Tasks: []route.KelosTask{}, Task: event.Task{ID: 5, GordonID: 5, ProjectID: 103, Labels: []string{"in progress", "pr open"}},
 		TaskComments: []event.TaskComment{{ID: 1, Author: "gordon", Body: notice.HTML(notice.PROpenText(readyURL, true))}}}
 }
 
@@ -46,7 +46,7 @@ func readinessDelivery(t *testing.T) event.Delivery {
 	t.Helper()
 	d := ghDelivery(t, "pull_request", map[string]any{"action": event.ActionReadiness, "sender": map[string]any{"login": "sperano"},
 		"pull_request": map[string]any{"number": 4, "state": "open", "user": map[string]any{"login": "sperano"},
-			"head": map[string]any{"ref": "kelos/vikunja-5", "sha": readyHead}}})
+			"head": map[string]any{"ref": "kelos/task-5", "sha": readyHead}}})
 	d.Headers[event.SyntheticHeader] = "reconcile"
 	return d
 }
@@ -382,7 +382,7 @@ func TestReadinessCandidates(t *testing.T) {
 		{"foreign author", func(rd *route.Readiness) { rd.PullRequest.Author = "renovate[bot]" }, route.Ignore, route.ReasonAuthorNotAllowed},
 		{"fork", func(rd *route.Readiness) { rd.PullRequest.HeadRepo = "someone/vigie" }, route.Ignore, route.ReasonForeignHead},
 		{"not a task branch", func(rd *route.Readiness) { rd.PullRequest.HeadRef = "image-build/x" }, route.Ignore, route.ReasonNotATaskBranch},
-		{"task not read", func(rd *route.Readiness) { rd.Task.ID = 0 }, route.Retry, route.ReasonStateUnavailable},
+		{"task not read", func(rd *route.Readiness) { rd.Task.ID, rd.Task.GordonID = 0, 0 }, route.Retry, route.ReasonStateUnavailable},
 		{"legacy pr-open Task announcing", func(rd *route.Readiness) {
 			rd.Tasks = []route.KelosTask{{Name: "pr-open-x", Labels: map[string]string{route.RoleLabel: "pr-open"},
 				Annotations: map[string]string{route.RepositoryAnnotation: repo, route.PRAnnotation: "4"}}}

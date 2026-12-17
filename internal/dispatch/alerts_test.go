@@ -94,7 +94,7 @@ func TestAlertTriageRefusedWithoutItsBatch(t *testing.T) {
 		"no alerts":     func(ev *event.Event) { ev.Alerts = nil },
 		"another batch": func(ev *event.Event) { ev.Alerts.Batch.ID = alertBatchID + 1 },
 	} {
-		dec := route.Router{Config: b.Routing}.DecideAuthenticated(s.delivery, s.state, ledger{key: s.key})
+		dec := route.Router{Config: b.Routing}.DecideAuthenticated(s.delivery, s.state, ledger{gordonID: s.gordonID})
 		ev, err := event.Parse(s.delivery)
 		if err != nil {
 			t.Fatal(err)

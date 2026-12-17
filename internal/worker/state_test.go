@@ -85,30 +85,30 @@ func TestStateReaderReadsAnImplicitReviewsInlineComments(t *testing.T) {
 		GitHub: &event.GitHub{Repository: cfg.Projects[0].Repository, OnPullRequest: true, CommentKind: event.CommentKindReview,
 			CommentID: 88, PullRequest: event.PullRequest{Number: 3}}}
 	agent := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
-		HeadRef: "kelos/vikunja-5"}}
+		HeadRef: "kelos/task-7"}}
 	reviews := &fakeReviews{inline: true}
-	st, err := StateReader{Config: cfg, Linked: &fakeLinked{}, Tasks: taskFive(), PRs: agent, Reviews: reviews}.Read(context.Background(), ev, replay.Ledger{})
+	st, err := StateReader{Config: cfg, Refs: sevenIsFive(), Linked: &fakeLinked{}, Tasks: taskFive(), PRs: agent, Reviews: reviews}.Read(context.Background(), ev, replay.Ledger{})
 	if err != nil || st.PullRequest == nil || st.ReviewInline == nil || !*st.ReviewInline || len(reviews.reads) != 1 || reviews.reads[0] != 88 {
 		t.Fatalf("state %+v (%v), reads %v; want review 88's inline comments read", st, err, reviews.reads)
 	}
 	labelled := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
 		HeadRef: "feature", Labels: []string{"kelos:" + cfg.DefaultVariant}}}
 	reviews = &fakeReviews{inline: true}
-	st, err = StateReader{Config: cfg, Linked: &fakeLinked{}, Tasks: taskFive(), PRs: labelled, Reviews: reviews}.Read(context.Background(), ev, replay.Ledger{})
+	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), Linked: &fakeLinked{}, Tasks: taskFive(), PRs: labelled, Reviews: reviews}.Read(context.Background(), ev, replay.Ledger{})
 	if err != nil || st.ReviewInline != nil || len(reviews.reads) != 0 {
 		t.Errorf("label-only PR: state %+v (%v), reads %v; want no inline read", st, err, reviews.reads)
 	}
 	down := errors.New("github down")
-	st, err = StateReader{Config: cfg, Linked: &fakeLinked{}, Tasks: taskFive(), PRs: agent, Reviews: &fakeReviews{err: down}}.Read(context.Background(), ev, replay.Ledger{})
+	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), Linked: &fakeLinked{}, Tasks: taskFive(), PRs: agent, Reviews: &fakeReviews{err: down}}.Read(context.Background(), ev, replay.Ledger{})
 	if !errors.Is(err, down) || st.ReviewInline != nil || st.PullRequest == nil {
 		t.Errorf("failing reader: state %+v, %v; want the PR, no inline comments and the error", st, err)
 	}
-	st, err = StateReader{Config: cfg, Linked: &fakeLinked{}, Tasks: taskFive(), PRs: agent}.Read(context.Background(), ev, replay.Ledger{})
+	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), Linked: &fakeLinked{}, Tasks: taskFive(), PRs: agent}.Read(context.Background(), ev, replay.Ledger{})
 	if !errors.Is(err, errNoReviews) || st.ReviewInline != nil {
 		t.Errorf("no reader: state %+v, %v; want errNoReviews", st, err)
 	}
 	reviews = &fakeReviews{inline: true}
-	st, err = StateReader{Config: cfg, Linked: &fakeLinked{}, Tasks: taskFive(), PRs: &recordingPRs{}, Reviews: reviews}.Read(context.Background(), ev,
+	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), Linked: &fakeLinked{}, Tasks: taskFive(), PRs: &recordingPRs{}, Reviews: reviews}.Read(context.Background(), ev,
 		replay.Ledger{Requests: []string{"github/req/88"}})
 	if err != nil || st.PullRequest != nil || len(reviews.reads) != 0 {
 		t.Errorf("handled request: state %+v, %v, reads %v; want nothing read", st, err, reviews.reads)
@@ -130,18 +130,18 @@ func TestStateReaderSkipsTheInlineReadOffAnAgentPR(t *testing.T) {
 	byHand := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
 		HeadRef: "feature"}}
 	reviews := &fakeReviews{err: down}
-	st, err := StateReader{Config: cfg, Linked: &fakeLinked{}, Tasks: taskFive(), PRs: byHand, Reviews: reviews}.Read(context.Background(), ev, replay.Ledger{})
+	st, err := StateReader{Config: cfg, Refs: sevenIsFive(), Linked: &fakeLinked{}, Tasks: taskFive(), PRs: byHand, Reviews: reviews}.Read(context.Background(), ev, replay.Ledger{})
 	if err != nil || st.PullRequest == nil || st.ReviewInline != nil || len(reviews.reads) != 0 {
 		t.Errorf("hand-opened PR: state %+v, %v, reads %v; want the PR and no inline read", st, err, reviews.reads)
 	}
 	closedAgent := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: closedState,
-		HeadRef: "kelos/vikunja-5"}}
-	st, err = StateReader{Config: cfg, Linked: &fakeLinked{}, Tasks: taskFive(), PRs: closedAgent, Reviews: reviews}.Read(context.Background(), ev, replay.Ledger{})
+		HeadRef: "kelos/task-7"}}
+	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), Linked: &fakeLinked{}, Tasks: taskFive(), PRs: closedAgent, Reviews: reviews}.Read(context.Background(), ev, replay.Ledger{})
 	if err != nil || st.PullRequest == nil || st.ReviewInline != nil || len(reviews.reads) != 0 {
 		t.Errorf("closed agent PR: state %+v, %v, reads %v; want the PR and no inline read", st, err, reviews.reads)
 	}
 	unread := errors.New("pr unavailable")
-	st, err = StateReader{Config: cfg, Linked: &fakeLinked{}, Tasks: taskFive(), PRs: fixedPRs{err: unread}, Reviews: reviews}.Read(context.Background(), ev, replay.Ledger{})
+	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), Linked: &fakeLinked{}, Tasks: taskFive(), PRs: fixedPRs{err: unread}, Reviews: reviews}.Read(context.Background(), ev, replay.Ledger{})
 	if !errors.Is(err, unread) || errors.Is(err, down) || st.ReviewInline != nil || len(reviews.reads) != 0 {
 		t.Errorf("unread PR: state %+v, %v, reads %v; want the PR error alone", st, err, reviews.reads)
 	}

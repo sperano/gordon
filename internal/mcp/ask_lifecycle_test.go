@@ -217,7 +217,8 @@ func TestLifecycleToolDefinitions(t *testing.T) {
 		}
 	}
 	if d := toolNamed(askToolList, ToolStartTask).Description; !strings.Contains(d, "(proposed or rejected: "+
-		"proposal-not-approved): only the owner's go in the web app approves a proposal, and no ask sends it") {
+		"proposal-not-approved): only the owner's go approves a proposal (the web app, or approve_subtasks when "+
+		"the owner's message asks for it)") {
 		t.Errorf("start_task: description %q does not say how a proposal is refused", d)
 	}
 }

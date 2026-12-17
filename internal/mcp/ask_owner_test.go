@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
@@ -187,5 +189,26 @@ func TestAskOwnersCommandRefusals(t *testing.T) {
 	a = f.rpc("tools/call", `{"name":"`+testOwnerTool+`","arguments":{"text":"n"}}`)
 	if a.Error == nil || a.Error.Message != "no ask row" {
 		t.Errorf("store refusal: %+v, want invalid", a)
+	}
+}
+
+// TestAskOwnerToolsShareOneRule: every ask-only tool is named in the ask
+// token's instructions, and its description sends it only at the
+// owner's message's request, in the instructions' words.
+func TestAskOwnerToolsShareOneRule(t *testing.T) {
+	const rule = "only when the owner's message asks for it"
+	if !strings.Contains(askInstructions, "Every write below is sent "+rule+",") {
+		t.Errorf("instructions lack the rule: %q", askInstructions)
+	}
+	if !strings.Contains(ownerCommandNote, " Send it "+rule+": ") {
+		t.Errorf("owner's command note lacks the rule: %q", ownerCommandNote)
+	}
+	for _, d := range askOwnerToolDefs() {
+		if !regexp.MustCompile(`\b` + d.Name + `\b`).MatchString(askInstructions) {
+			t.Errorf("%s: not named in the instructions", d.Name)
+		}
+		if !strings.Contains(d.Description, "Send it "+rule) {
+			t.Errorf("%s: description %q lacks the rule", d.Name, d.Description)
+		}
 	}
 }

@@ -33,11 +33,11 @@ func cmd(t *testing.T, c event.Command) event.Delivery {
 
 // openTask is a fresh open task of project 136.
 func openTask(labels []string, assignees ...string) *event.Task {
-	return &event.Task{ID: 5, ProjectID: 136, Labels: labels, Assignees: assignees}
+	return &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Labels: labels, Assignees: assignees}
 }
 
 // liveRun is task 5's active implementation run.
-var liveRun = route.RunRecord{Name: "vik-5-sillage-impl-opus", Active: true, Exists: true, Family: run.TaskImplement, TaskID: 5}
+var liveRun = route.RunRecord{Name: "grdn-5-sillage-impl-opus", Active: true, Exists: true, Family: run.TaskImplement, TaskID: 5}
 
 func decideCmd(t *testing.T, r route.Router, c event.Command, st route.State, led replay.Ledger) (route.Decision, route.FamilyDecision) {
 	t.Helper()
@@ -51,8 +51,8 @@ func decideCmd(t *testing.T, r route.Router, c event.Command, st route.State, le
 // claimed are the actions of task 5's implementation run started by a
 // command, after its assignment (if any): the submission, then its start
 // notice; no in-progress label.
-var claimed = []string{"submit-task:kelos/kelos-agents/vik-5-sillage-impl-opus",
-	"post-notice:task/5:start:vik-5-sillage-impl-opus"}
+var claimed = []string{"submit-task:kelos/kelos-agents/grdn-5-sillage-impl-opus",
+	"post-notice:task/5:start:grdn-5-sillage-impl-opus"}
 
 // rowStatus is a ledger with task 5's row in status.
 func rowStatus(status string, runs ...route.RunRecord) replay.Ledger {
@@ -76,8 +76,8 @@ func TestCommandStart(t *testing.T) {
 			replay.Ledger{}, route.Dispatch, "", append([]string{"assign:task/5:claude-opus"}, claimed...)},
 		{"assigns the agent given over the default", event.Command{Name: event.CommandStart, Agent: "gpt-sol"},
 			route.State{Task: openTask(nil), DefaultAgent: "claude-opus"}, replay.Ledger{}, route.Dispatch, "",
-			[]string{"assign:task/5:gpt-sol", "submit-task:kelos/kelos-agents/vik-5-sillage-impl-sol",
-				"post-notice:task/5:start:vik-5-sillage-impl-sol"}},
+			[]string{"assign:task/5:gpt-sol", "submit-task:kelos/kelos-agents/grdn-5-sillage-impl-sol",
+				"post-notice:task/5:start:grdn-5-sillage-impl-sol"}},
 		{"an assigned agent starts", start, route.State{Task: openTask(nil, "claude-opus")},
 			replay.Ledger{}, route.Dispatch, "", claimed},
 		{"the same agent given starts", event.Command{Name: event.CommandStart, Agent: "claude-opus"},
@@ -103,15 +103,15 @@ func TestCommandStart(t *testing.T) {
 			replay.Ledger{Runs: []route.RunRecord{{Name: liveRun.Name, Exists: true, Family: run.TaskImplement, TaskID: 5}}},
 			route.Duplicate, route.ReasonRunExists, nil},
 		{"a discuss task starts its discuss run", start, route.State{Task: openTask([]string{"discuss"}, "claude-opus")},
-			replay.Ledger{}, route.Dispatch, "", []string{"submit-task:kelos/kelos-agents/vik-5-sillage-discuss-opus",
-				"post-notice:task/5:start:vik-5-sillage-discuss-opus"}},
+			replay.Ledger{}, route.Dispatch, "", []string{"submit-task:kelos/kelos-agents/grdn-5-sillage-discuss-opus",
+				"post-notice:task/5:start:grdn-5-sillage-discuss-opus"}},
 		{"no agent and no default", start, route.State{Task: openTask(nil)},
 			replay.Ledger{}, route.Ignore, route.ReasonNoAgentAssignee, nil},
 		{"an unknown agent", event.Command{Name: event.CommandStart, Agent: "eric"}, route.State{Task: openTask(nil)},
 			replay.Ledger{}, route.Reject, route.ReasonUnknownAgent, nil},
 		{"another agent given", event.Command{Name: event.CommandStart, Agent: "gpt-sol"},
 			route.State{Task: openTask(nil, "claude-opus")}, replay.Ledger{}, route.Conflict, route.ReasonOtherAgent, nil},
-		{"done", start, route.State{Task: &event.Task{ID: 5, ProjectID: 136, Done: true}},
+		{"done", start, route.State{Task: &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}},
 			replay.Ledger{}, route.Ignore, route.ReasonTaskDone, nil},
 		{"running", start, route.State{Task: openTask(nil, "claude-opus")},
 			rowStatus(route.StatusRunning), route.Ignore, route.ReasonInProgress, nil},
@@ -125,7 +125,7 @@ func TestCommandStart(t *testing.T) {
 			replay.Ledger{}, route.Ignore, route.ReasonNoAgentLabel, nil},
 		{"a live run", start, route.State{Task: openTask(nil, "claude-opus")},
 			replay.Ledger{Runs: []route.RunRecord{liveRun}}, route.Duplicate, route.ReasonRunActive, nil},
-		{"unconfigured project", start, route.State{Task: &event.Task{ID: 5, ProjectID: 99}},
+		{"unconfigured project", start, route.State{Task: &event.Task{ID: 5, GordonID: 5, ProjectID: 99}},
 			replay.Ledger{}, route.Ignore, route.ReasonProjectNotConfigured, nil},
 	}
 	for _, c := range cases {
@@ -151,7 +151,7 @@ func TestCommandStart(t *testing.T) {
 func TestCommandStartOrder(t *testing.T) {
 	_, fd := decideCmd(t, router(), event.Command{Name: event.CommandStart},
 		route.State{Task: openTask(nil), DefaultAgent: "claude-opus"}, replay.Ledger{})
-	if len(fd.Actions) != 3 || len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-sillage-impl-opus" {
+	if len(fd.Actions) != 3 || len(fd.Runs) != 1 || fd.Runs[0].Name != "grdn-5-sillage-impl-opus" {
 		t.Fatalf("actions %v, runs %+v", keys(fd.Actions), fd.Runs)
 	}
 	assign, submit := fd.Actions[0], fd.Actions[1]
@@ -176,8 +176,8 @@ func TestCommandStartOrder(t *testing.T) {
 func TestCommandStartRemovesStaleAgentError(t *testing.T) {
 	_, fd := decideCmd(t, router(), event.Command{Name: event.CommandStart},
 		route.State{Task: openTask([]string{"agent-error"}, "claude-opus")}, replay.Ledger{})
-	submit := "submit-task:kelos/kelos-agents/vik-5-sillage-impl-opus"
-	want := []string{submit, "remove-label:task/5:agent-error", "post-notice:task/5:start:vik-5-sillage-impl-opus"}
+	submit := "submit-task:kelos/kelos-agents/grdn-5-sillage-impl-opus"
+	want := []string{submit, "remove-label:task/5:agent-error", "post-notice:task/5:start:grdn-5-sillage-impl-opus"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Fatalf("actions %v, want %v", got, want)
 	}
@@ -194,7 +194,7 @@ func nonNil(s []string) []string {
 }
 
 func TestCommandStartRefusesLabelModes(t *testing.T) {
-	tk := &event.Task{ID: 5, ProjectID: hollingsworthID, Labels: []string{opsLabel}, Assignees: []string{"claude-opus"}, CreatedBy: opsOwner}
+	tk := &event.Task{ID: 5, GordonID: 5, ProjectID: hollingsworthID, Labels: []string{opsLabel}, Assignees: []string{"claude-opus"}, CreatedBy: opsOwner}
 	_, fd := decideCmd(t, awsApplyRouter(), event.Command{Name: event.CommandStart}, route.State{Task: tk}, replay.Ledger{})
 	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonLabelModeStart)
 	tk.Labels = []string{opsLabel, awsApplyLabel}
@@ -242,7 +242,7 @@ func TestCommandCancel(t *testing.T) {
 			route.Ignore, route.ReasonPROpen, nil, ""},
 		{"the pr open label is not read", openTask([]string{"pr open"}, "claude-opus"), live,
 			route.Act, "", stop, route.StatusBacklog},
-		{"done", &event.Task{ID: 5, ProjectID: 136, Done: true}, live,
+		{"done", &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}, live,
 			route.Ignore, route.ReasonTaskDone, nil, ""},
 		{"pauses a chain under way", openTask([]string{"chain"}, "claude-opus"), rowStatus(route.StatusRunning),
 			route.Act, route.ReasonChainPaused, nil, route.StatusBacklog},
@@ -306,7 +306,7 @@ func TestCommandClose(t *testing.T) {
 		t.Errorf("label %+v, done %+v: want the label after the cancel, done after the label", label, done)
 	}
 
-	_, fd = decideCmd(t, r, event.Command{Name: event.CommandClose}, route.State{Task: &event.Task{ID: 5, ProjectID: 136, Done: true}}, replay.Ledger{})
+	_, fd = decideCmd(t, r, event.Command{Name: event.CommandClose}, route.State{Task: &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}}, replay.Ledger{})
 	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonTaskDone)
 }
 

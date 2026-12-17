@@ -40,7 +40,7 @@ func TestTrialMergeOutcomes(t *testing.T) {
 			t.Errorf("%d: calls %v, want %v", status, got, wantCalls)
 		}
 		rec := store.TrialMergeRecord{Sibling: 9, SiblingHead: sibHead, Result: want}
-		rec.PR.Repository, rec.PR.Number, rec.PR.HeadSHA, rec.PR.HeadRef = "sperano/vigie", 4, prHead, "kelos/vikunja-5"
+		rec.PR.Repository, rec.PR.Number, rec.PR.HeadSHA, rec.PR.HeadRef = "sperano/vigie", 4, prHead, "kelos/task-5"
 		if len(l.trials) != 1 || !trialEqual(l.trials[0], rec) {
 			t.Errorf("%d: recorded %+v, want %+v", status, l.trials, rec)
 		}

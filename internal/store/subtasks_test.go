@@ -416,3 +416,27 @@ func TestWakeCommandIsRoutable(t *testing.T) {
 		t.Errorf("results %s", raw)
 	}
 }
+
+// TestGoOnAnArchivedParentKeepsItsStatus: the owner's go on the
+// proposals of an archived parent waiting for its subtasks approves them
+// and leaves its status as it is: Gordon starts no run of it.
+func TestGoOnAnArchivedParentKeepsItsStatus(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	seedSchedTask(t, dbURL, subtaskParent, route.StatusRunning, 0)
+	complete(t, s, "k1", proposals("k1", subtaskParent, true, "discuss"))
+	link(t, s, dbURL, "k1", 0, route.StatusBacklog)
+	complete(t, s, "k2", proposals("k2", subtaskParent, true, "do"))
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2, archived_at = now() WHERE vikunja_id = $1`,
+		subtaskParent, route.StatusWaitingOnYou)
+	got := complete(t, s, "a", decide("a", true))
+	if got.StatusChange != nil || taskStatus(t, dbURL, subtaskParent) != route.StatusWaitingOnYou {
+		t.Errorf("status after the go %s (%+v), want waiting_on_you unchanged", taskStatus(t, dbURL, subtaskParent),
+			got.StatusChange)
+	}
+	var proposed int
+	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM agent_subtasks WHERE parent = $1 AND state = 'proposed'`,
+		[]any{subtaskParent}, &proposed)
+	if proposed != 0 {
+		t.Errorf("%d proposals still waiting, want the go to approve them", proposed)
+	}
+}

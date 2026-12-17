@@ -39,7 +39,7 @@ func TestAWSApplyStartDispatchesTheAWSApplyRun(t *testing.T) {
 		t.Fatalf("runs %+v", fd.Runs)
 	}
 	rn := fd.Runs[0]
-	if rn.Name != "vik-5-hollingsworth-aws-apply-opus" || rn.Branch != "kelos/vikunja-5" ||
+	if rn.Name != "grdn-5-hollingsworth-aws-apply-opus" || rn.Branch != "kelos/task-5" ||
 		!rn.Identity.AWSApply || rn.Identity.Ops || rn.Profile.Mode != profile.ModeAWSApply ||
 		rn.Profile.Profile != awsApplyProfile || rn.Profile.ServiceAccount != awsApplyServiceAccount ||
 		!slices.Contains(rn.Profile.Capabilities, profile.AWSApply) {
@@ -88,12 +88,12 @@ func TestLabelModePrecedence(t *testing.T) {
 		run     string
 	}{
 		{"discuss wins over aws-apply", awsApplyRouter(), []string{awsApplyLabel, "discuss"}, route.Dispatch, "",
-			"vik-5-hollingsworth-discuss-opus"},
+			"grdn-5-hollingsworth-discuss-opus"},
 		{"discuss wins over both", awsApplyRouter(), []string{opsLabel, awsApplyLabel, "discuss"}, route.Dispatch, "",
-			"vik-5-hollingsworth-discuss-opus"},
+			"grdn-5-hollingsworth-discuss-opus"},
 		{"ops and aws-apply", awsApplyRouter(), []string{opsLabel, awsApplyLabel}, route.Ignore, route.ReasonConflictingModes, ""},
-		{"aws-apply uncovered", opsOnly, []string{opsLabel, awsApplyLabel}, route.Dispatch, "", "vik-5-hollingsworth-ops-opus"},
-		{"aws-apply off", opsRouter(), []string{awsApplyLabel}, route.Dispatch, "", "vik-5-hollingsworth-impl-opus"},
+		{"aws-apply uncovered", opsOnly, []string{opsLabel, awsApplyLabel}, route.Dispatch, "", "grdn-5-hollingsworth-ops-opus"},
+		{"aws-apply off", opsRouter(), []string{awsApplyLabel}, route.Dispatch, "", "grdn-5-hollingsworth-impl-opus"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -123,7 +123,7 @@ func TestBlockedAWSApplyStartDispatches(t *testing.T) {
 		route.State{Task: tk}, queuedRow)
 	fd := d.Families[0]
 	expectFamily(t, fd, run.TaskImplement, route.Dispatch, "")
-	if len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-hollingsworth-aws-apply-opus" {
+	if len(fd.Runs) != 1 || fd.Runs[0].Name != "grdn-5-hollingsworth-aws-apply-opus" {
 		t.Fatalf("blocked aws-apply start runs %+v", fd.Runs)
 	}
 }

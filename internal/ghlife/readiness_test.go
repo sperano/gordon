@@ -337,12 +337,12 @@ func threadsPage(next bool, cursor string, nodes ...any) map[string]any {
 
 func TestReadinessReconcilerQueuesCandidates(t *testing.T) {
 	cfg := profile.Defaults()
-	draft := agentPR(5, "sperano", "kelos/vikunja-6")
+	draft := agentPR(5, "sperano", "kelos/task-6")
 	draft.Draft = true
 	lister := &fakeLister{open: map[string][]upstream.ListedPR{
-		"sperano/vigie": {agentPR(4, "sperano", "kelos/vikunja-5"), draft, agentPR(6, "renovate[bot]", "kelos/vikunja-7"),
+		"sperano/vigie": {agentPR(4, "sperano", "kelos/task-5"), draft, agentPR(6, "renovate[bot]", "kelos/task-7"),
 			agentPR(7, "sperano", "feature/x")},
-		"sperano/hollingsworth": {agentPR(8, "sperano", "kelos/vikunja-9")},
+		"sperano/hollingsworth": {agentPR(8, "sperano", "kelos/task-9")},
 	}}
 	holl := &lister.open["sperano/hollingsworth"][0]
 	holl.Repository, holl.HeadRepo = "sperano/hollingsworth", "sperano/hollingsworth"
@@ -391,7 +391,7 @@ func TestReadinessReconcilerQueuesCandidates(t *testing.T) {
 func TestReadinessReconcilerKeepsGoing(t *testing.T) {
 	cfg := profile.Defaults()
 	lister := &fakeLister{fail: "sperano/vigie", open: map[string][]upstream.ListedPR{
-		"sperano/lucarne": {agentPR(4, "sperano", "kelos/vikunja-5")},
+		"sperano/lucarne": {agentPR(4, "sperano", "kelos/task-5")},
 	}}
 	lister.open["sperano/lucarne"][0].Repository, lister.open["sperano/lucarne"][0].HeadRepo = "sperano/lucarne", "sperano/lucarne"
 	in := &fakeInbox{}

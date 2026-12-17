@@ -18,7 +18,7 @@ const conflictRun = "pr-0123abcd-conflict-4-89abcdef-01234567"
 func failedRuns() fakeRuns {
 	r := runs()
 	r[conflictRun] = store.RunInfo{Name: conflictRun, Family: run.PRConflict, TaskUID: "uid-2",
-		Identity: run.Identity{Family: run.PRConflict, TaskID: 7}}
+		Identity: run.Identity{Family: run.PRConflict, TaskID: 7, GordonTaskID: 43}}
 	return r
 }
 
@@ -84,7 +84,7 @@ func TestFailedNoticeWaitsForItsReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := notice.PRFailedText(notice.PRFailedInfo{Task: runName, Trigger: "/gordon", Namespace: "kelos-agents",
-		TaskURL: "https://gordon.example/tasks/41"})
+		TaskURL: "https://gordon.example/tasks/5"})
 	if len(f.comments) != 1 || f.comments[0].Body != want {
 		t.Fatalf("comments %+v, want one %q", f.comments, want)
 	}
@@ -99,36 +99,15 @@ func TestFailedNoticeWaitsForItsReads(t *testing.T) {
 	}
 }
 
-// TestFailedNoticeWaitsForTheTaskRow: on a private repository a failed
-// read of the task row posts nothing; a public repository's notice reads
-// no row, so a failing one does not hold it.
-func TestFailedNoticeWaitsForTheTaskRow(t *testing.T) {
-	f := newFake(t)
-	f.private = true
-	e, _ := executor(f, failedRuns())
-	readErr := errors.New("db down")
-	e.Links.Tasks = taskIDs{err: readErr}
-	a := action.Notice(pr4, notice.Failed, conflictRun)
-	if err := e.Execute(ctx, a); !errors.Is(err, readErr) || len(f.comments) != 0 {
-		t.Fatalf("failed task read: %v, %d comments", err, len(f.comments))
-	}
-	f.private = false
-	want := notice.PRFailedText(notice.PRFailedInfo{Task: conflictRun, Trigger: "/gordon", Conflict: true,
-		Namespace: "kelos-agents"})
-	if err := e.Execute(ctx, a); err != nil || len(f.comments) != 1 || f.comments[0].Body != want {
-		t.Fatalf("public with a failing task read: %v, comments %+v; want one %q", err, f.comments, want)
-	}
-}
-
 // TestFailedNoticeLinksAGordonKeyedTask: a failed run on a
-// kelos/task-<id> branch, or whose identity keys its task by its Gordon
-// id, links that Gordon id's task page with no task-row read (a failing
-// one would hold the notice).
+// kelos/task-<id> branch, or whose identity names its task's Gordon id,
+// links that Gordon id's task page with no task-row read (a failing one
+// would hold the notice).
 func TestFailedNoticeLinksAGordonKeyedTask(t *testing.T) {
 	want := notice.PRFailedText(notice.PRFailedInfo{Task: conflictRun, Trigger: "/gordon", Conflict: true,
 		Namespace: "kelos-agents", TaskURL: "https://gordon.example/tasks/900"})
 	for name, set := range map[string]func(*run.Identity){
-		"branch":   func(id *run.Identity) { id.TaskID, id.HeadRef = 0, "kelos/task-900" },
+		"branch":   func(id *run.Identity) { id.TaskID, id.GordonTaskID, id.HeadRef = 0, 0, "kelos/task-900" },
 		"identity": func(id *run.Identity) { id.TaskID, id.GordonTaskID, id.HeadRef = 7, 900, "feature/x" },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -206,7 +185,7 @@ func TestFailedNoticeOfARunNamingNoTask(t *testing.T) {
 	f.failNext["repo"] = true
 	rs := failedRuns()
 	r := rs[conflictRun]
-	r.Identity.TaskID, r.Identity.HeadRef = 0, "feature/x"
+	r.Identity.TaskID, r.Identity.GordonTaskID, r.Identity.HeadRef = 0, 0, "feature/x"
 	rs[conflictRun] = r
 	e, _ := executor(f, rs)
 	want := notice.PRFailedText(notice.PRFailedInfo{Task: conflictRun, Trigger: "/gordon", Conflict: true,

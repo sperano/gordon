@@ -129,7 +129,7 @@ func TestPushRefusesWhatARuleCannotTake(t *testing.T) {
 
 // doneTask is a done Dot Files task Gordon created for the rule's old commit.
 func doneTask(r route.Router, rule string) *event.Task {
-	return &event.Task{ID: 77, ProjectID: dotFiles, Done: true,
+	return &event.Task{ID: 77, GordonID: 77, ProjectID: dotFiles, Done: true,
 		CreatedBy: r.Config.Policy.VikunjaServiceUser, Description: "<p>" + pushtask.MarkText(rule, pushOld) + "</p>"}
 }
 

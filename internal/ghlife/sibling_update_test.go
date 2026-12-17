@@ -48,7 +48,7 @@ func TestBranchUpdateOutcomes(t *testing.T) {
 				t.Errorf("calls %v body %v, want update-branch %v pinned to the head", f.called(), f.bodies["update-branch"], c.put)
 			}
 			if len(l.updates) != 1 || l.updates[0].Result != c.want || l.updates[0].Sibling != 9 ||
-				l.updates[0].PR.HeadSHA != prHead || l.updates[0].PR.HeadRef != "kelos/vikunja-5" {
+				l.updates[0].PR.HeadSHA != prHead || l.updates[0].PR.HeadRef != "kelos/task-5" {
 				t.Errorf("recorded %+v, want %s from the head", l.updates, c.want)
 			}
 		})

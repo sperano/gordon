@@ -61,7 +61,7 @@ func TestCommandSetAgentRefusals(t *testing.T) {
 	}{
 		{"unknown agent", "eric", openTask(nil, "claude-opus"), replay.Ledger{}, route.Reject,
 			route.ReasonUnknownAgent},
-		{"done", "claude-sonnet", &event.Task{ID: 5, ProjectID: 136, Done: true, Assignees: []string{"claude-opus"}},
+		{"done", "claude-sonnet", &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true, Assignees: []string{"claude-opus"}},
 			replay.Ledger{}, route.Ignore, route.ReasonTaskDone},
 		{"no-agent label", "claude-sonnet", openTask([]string{"no-agent"}), replay.Ledger{}, route.Ignore,
 			route.ReasonNoAgentLabel},

@@ -39,7 +39,8 @@ type Deleter interface {
 // grdn-<Gordon id>-<project>-(impl|ops|aws-apply|ansible-apply|discuss)-<...>
 // (the label, which carries the Vikunja id, ties it to the task), or as
 // runs that already exist were: task-<Gordon id>-<project>-(...)-<...>,
-// vik-<task>-<project>-(...)-<...>, or in an older shape
+// vik-<task>-<project>-(...)-<...>, a restart of a run stored without a
+// Gordon id: notask-<task>-<project>-(...)-<...>, or in an older shape
 // (a run started before a rename is still stopped):
 // vikunja-[ops-]<task>-<...>, or vikunja-<...>-<task>[-retry<n>] but not
 // vikunja-fu-*.
@@ -50,7 +51,7 @@ type Canceller struct {
 
 func agentTaskName(task string) *regexp.Regexp {
 	t := regexp.QuoteMeta(task)
-	return regexp.MustCompile(`^(?:(?:vik-` + t + `|(?:grdn|task)-[0-9]+)-.+-(?:impl|ops|aws-apply|ansible-apply|discuss)-.+|vikunja-(?:(?:ops-)?` + t + `-.+|(?:[^f]|f[^u]|fu[^-]).*-` + t + `(?:-retry[0-9]+)?))$`)
+	return regexp.MustCompile(`^(?:(?:(?:vik|notask)-` + t + `|(?:grdn|task)-[0-9]+)-.+-(?:impl|ops|aws-apply|ansible-apply|discuss)-.+|vikunja-(?:(?:ops-)?` + t + `-.+|(?:[^f]|f[^u]|fu[^-]).*-` + t + `(?:-retry[0-9]+)?))$`)
 }
 
 func (c *Canceller) task(a action.Action) (string, error) {

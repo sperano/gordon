@@ -43,8 +43,8 @@ func TestAskOwnerCommandDelivery(t *testing.T) {
 		{"an agent's command", event.Command{Key: "mcp-ask-t-r1", Task: 2080, Name: event.CommandSetFlag,
 			Flag: &event.CommandFlag{Name: event.FlagLocal, Set: true}}, "claude-opus",
 			"set-flag is no owner's command an ask sends"},
-		{"the owner's go", event.Command{Key: "mcp-ask-t-r1", Task: 2080, Name: event.CommandApproveSubtasks,
-			Proposals: []int64{1}}, "claude-opus", "approve-subtasks is no owner's command an ask sends"},
+		{"the owner's go naming no proposal", event.Command{Key: "mcp-ask-t-r1", Task: 2080,
+			Name: event.CommandApproveSubtasks}, "claude-opus", "approve-subtasks names the proposals it decides"},
 		{"an agent's key", event.Command{Key: "mcp-close-r1", Task: 2080, Name: event.CommandClose}, "claude-opus",
 			"an ask's command key starts mcp-ask-"},
 		{"no agent name", askClose, "claude opus", `ask agent "claude opus" is no agent name`},
@@ -91,8 +91,9 @@ func TestWorkerAcceptsAskOwnerCommands(t *testing.T) {
 // inbox insert policy admits an owner's command on an ask's row (both
 // headers, an ask's key) and refuses the same command on a run's row
 // (the agent header alone), under an agent's key with the ask header, or
-// without the agent header; and on an ask's row an agent's command, the
-// owner's go, a do, a chain step, or Gordon's own header.
+// without the agent header; a run's go on proposals, under an agent's or
+// an ask's key; and on an ask's row an agent's command, a do, a chain
+// step, or Gordon's own header.
 func TestGrantWorkerInsertPolicyAdmitsAskRowsOnly(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	worker := role(t, dbURL)
@@ -116,8 +117,10 @@ func TestGrantWorkerInsertPolicyAdmitsAskRowsOnly(t *testing.T) {
 		{"an ask's close under an agent's key", "mcp-close-r3", agentRow{askHeaders, closeCmd}},
 		{"an ask's close without the agent header", "mcp-ask-close-r4", agentRow{askOnly, closeCmd}},
 		{"an ask's set-flag", "mcp-ask-flag-r5", agentRow{askHeaders, flag}},
-		{"an ask's approve", "mcp-ask-approve-r6", agentRow{askHeaders,
+		{"a run's approve", "mcp-approve-r6", agentRow{agent,
 			event.Command{Task: 5, Name: event.CommandApproveSubtasks, Proposals: []int64{1}}}},
+		{"a run's reject under an ask's key", "mcp-ask-reject-r6", agentRow{agent,
+			event.Command{Task: 5, Name: event.CommandRejectSubtasks, Proposals: []int64{1}}}},
 		{"an ask's do", "mcp-ask-do-r7", agentRow{askHeaders, event.Command{Task: 5, Name: event.CommandDo, Text: "go"}}},
 		{"an ask's chain step", "mcp-ask-start-r8", agentRow{askHeaders,
 			event.Command{Task: 5, Name: event.CommandStart, Chain: 9}}},

@@ -30,7 +30,7 @@ var reviewEnded = time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
 func reviewRuns() fakeRuns {
 	return fakeRuns{reviewRunName: store.RunInfo{Name: reviewRunName, Family: run.PRReview, TaskUID: "uid-3",
 		Identity: run.Identity{Family: run.PRReview, Reviewer: "pr-challenger", PR: 4, HeadSHA: reviewHead,
-			HeadRef: "kelos/vikunja-5"}}}
+			HeadRef: "kelos/task-5"}}}
 }
 
 func unfinishedAction() action.Action {
@@ -93,7 +93,7 @@ func TestReviewCheckPrivateLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := notice.ReviewUnfinishedText(notice.ReviewUnfinishedInfo{Task: reviewRunName, Check: reviewCheckNm,
-		Trigger: "/gordon", Namespace: "kelos-agents", TaskURL: "https://gordon.example/tasks/41"})
+		Trigger: "/gordon", Namespace: "kelos-agents", TaskURL: "https://gordon.example/tasks/5"})
 	if len(f.comments) != 1 || f.comments[0].Body != want {
 		t.Fatalf("comments %+v, want %q", f.comments, want)
 	}
@@ -119,7 +119,7 @@ func TestReviewCheckWaitsForVisibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := notice.ReviewUnfinishedText(notice.ReviewUnfinishedInfo{Task: reviewRunName, Check: reviewCheckNm,
-		Trigger: "/gordon", Namespace: "kelos-agents", TaskURL: "https://gordon.example/tasks/41"})
+		Trigger: "/gordon", Namespace: "kelos-agents", TaskURL: "https://gordon.example/tasks/5"})
 	if len(f.comments) != 1 || f.comments[0].Body != want {
 		t.Fatalf("comments %+v, want one %q", f.comments, want)
 	}
