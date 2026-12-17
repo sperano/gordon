@@ -19,8 +19,8 @@ const (
 )
 
 // decideArgs are a proposal tool's arguments: the parent (task_id) and
-// the Gordon ids of the proposed subtasks it decides, none for every
-// proposal of it still waiting.
+// the Gordon ids of the proposed subtasks it decides, omitted (nil) for
+// every proposal of it still waiting; an empty list is refused.
 type decideArgs struct {
 	lifecycleArgs
 	SubtaskIDs []int64 `json:"subtask_ids"`
@@ -28,12 +28,14 @@ type decideArgs struct {
 
 // Refusals of a proposal tool, before anything is stored.
 const (
-	errNoProposals = "task %d has no proposed subtask waiting for the owner's go (" + route.ReasonNoProposals + ")"
-	errNotProposal = "task %d is no agent's proposed subtask of task %d"
+	errNoProposals  = "task %d has no proposed subtask waiting for the owner's go (" + route.ReasonNoProposals + ")"
+	errNotProposal  = "task %d is no agent's proposed subtask of task %d"
+	errNoSubtaskIDs = "subtask_ids is empty: name at least one subtask, or omit it to decide every proposal " +
+		"still waiting"
 )
 
 // subtaskIDsProperty is a proposal tool's subtask_ids.
-var subtaskIDsProperty = map[string]any{"type": "array", "maxItems": event.MaxProposalsPerCommand,
+var subtaskIDsProperty = map[string]any{"type": "array", "minItems": 1, "maxItems": event.MaxProposalsPerCommand,
 	"items": map[string]any{"type": "integer", "minimum": 1},
 	"description": "Gordon ids of the task's proposed subtasks to decide (list_subtasks); omitted: every proposal " +
 		"of the task still waiting for the owner's go."}
@@ -72,6 +74,9 @@ func (s *Server) decideProposals(ctx context.Context, tool string, task int64, r
 	if askerOf(ctx) == "" {
 		return nil, fail(ResultRefused, errNotAsk)
 	}
+	if a.SubtaskIDs != nil && len(a.SubtaskIDs) == 0 {
+		return nil, fail(ResultRefused, errNoSubtaskIDs)
+	}
 	t, terr := s.target(ctx, task, a.TaskID)
 	if terr != nil {
 		return nil, terr
@@ -85,7 +90,9 @@ func (s *Server) decideProposals(ctx context.Context, tool string, task int64, r
 
 // proposalIDs are the proposal ids of t's subtasks named (Gordon ids),
 // each one of t's agent's proposals whose task exists; none named: every
-// proposal of t still waiting, refused when there is none.
+// proposal of t still waiting, refused when there is none (never more
+// than event.MaxProposalsPerCommand: a task has at most
+// route.MaxAgentSubtasksPerTask).
 func (s *Server) proposalIDs(ctx context.Context, t scoped, subtasks []int64) ([]int64, *toolError) {
 	var have route.AgentSubtasks
 	if s.reads.Subtasks != nil {
@@ -95,7 +102,7 @@ func (s *Server) proposalIDs(ctx context.Context, t scoped, subtasks []int64) ([
 		}
 	}
 	var ids []int64
-	if len(subtasks) == 0 {
+	if subtasks == nil {
 		for _, p := range have.Waiting() {
 			ids = append(ids, p.ID)
 		}

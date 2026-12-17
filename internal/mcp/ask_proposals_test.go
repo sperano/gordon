@@ -69,7 +69,8 @@ func TestProposalToolsSendTheOwnersCommand(t *testing.T) {
 }
 
 // TestProposalToolsRefusals: nothing waiting, a subtask that is no
-// proposal of the task, a subtask named twice, an argument the tool does
+// proposal of the task (id 0 included, though proposal 2 has no task
+// yet), an empty subtask_ids, a subtask named twice, an argument the tool does
 // not take and an unread subtask list are refused, and nothing is stored.
 func TestProposalToolsRefusals(t *testing.T) {
 	for _, c := range proposalCases {
@@ -82,6 +83,8 @@ func TestProposalToolsRefusals(t *testing.T) {
 			{"no proposals at all", `{}`, "task 7 has no proposed subtask waiting for the owner's go (no-proposals)",
 				func(s *fakeSubtasks) { s.have = route.AgentSubtasks{} }},
 			{"not a proposal", `{"subtask_ids":[9,11]}`, "task 11 is no agent's proposed subtask of task 7", nil},
+			{"subtask id zero", `{"subtask_ids":[0]}`, "task 0 is no agent's proposed subtask of task 7", nil},
+			{"empty subtask_ids", `{"subtask_ids":[]}`, errNoSubtaskIDs, nil},
 			{"named twice", `{"subtask_ids":[9,9]}`, "proposal ids must be positive, each once", nil},
 			{"other argument", `{"proposals":[1]}`, `invalid arguments: json: unknown field "proposals"`, nil},
 			{"unread", `{}`, "agent subtasks unavailable, retry later",
@@ -98,6 +101,16 @@ func TestProposalToolsRefusals(t *testing.T) {
 				t.Errorf("%s, %s: commands %+v, want none", c.tool, r.name, cmds.accepted)
 			}
 		}
+	}
+}
+
+// TestEveryWaitingProposalFitsOneCommand: the omitted subtask_ids sends
+// every waiting proposal in one command, which a task's subtask cap keeps
+// under the command's.
+func TestEveryWaitingProposalFitsOneCommand(t *testing.T) {
+	if route.MaxAgentSubtasksPerTask > event.MaxProposalsPerCommand {
+		t.Errorf("MaxAgentSubtasksPerTask %d > MaxProposalsPerCommand %d", route.MaxAgentSubtasksPerTask,
+			event.MaxProposalsPerCommand)
 	}
 }
 

@@ -32,8 +32,9 @@ const (
 	// ReasonProposalsDecided is a go or no-go on proposals the owner
 	// decided already.
 	ReasonProposalsDecided = "proposals-decided"
-	// ReasonOwnerOnly refuses a go or no-go stored under an agent's or
-	// Gordon's own key: only the owner decides an agent's proposals.
+	// ReasonOwnerOnly refuses a go or no-go stored under an agent's key
+	// that is no ask's, or under Gordon's own key: only the owner, or an
+	// ask for the owner, decides an agent's proposals.
 	ReasonOwnerOnly = "owner-only"
 	// ReasonNoWake ignores a wake the store holds no fired record of.
 	ReasonNoWake = "no-wake"
