@@ -83,7 +83,7 @@ func stopTask(name string, inbox int64, labels map[string]string, created string
 		Metadata: kelos.Metadata{Name: name, UID: "uid-" + name, CreationTimestamp: created, Labels: labels,
 			Annotations: map[string]string{dispatch.InboxAnnotation: formatInt(inbox), "vikunja.spe.quebec/source": "vikunja",
 				"kelos.spe.quebec/limit-restarted-as": "stale", "other.example/x": "y"}},
-		Spec: kelos.Spec{Prompt: "do it", Branch: "kelos/vikunja-5"},
+		Spec: kelos.Spec{Prompt: "do it", Branch: "kelos/task-5"},
 		Status: &kelos.Status{Phase: kelos.PhaseFailed, CompletionTime: "2026-11-20T09:00:00Z",
 			Results: map[string]string{kelos.ResultLimitResetsAt: formatInt(reset.Unix()), kelos.ResultLimitType: "weekly"}},
 	}
@@ -94,7 +94,7 @@ func implLabels(task string) map[string]string {
 }
 
 func implRun(name string, inbox int64, task int64, retry int) store.FailedRun {
-	id := run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: "claude-opus", TaskID: task, Retry: retry}
+	id := run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: "claude-opus", TaskID: task, GordonTaskID: task, Retry: retry}
 	return store.FailedRun{Name: name, InboxID: inbox, RequestKey: "req", Project: "gordon", Identity: id,
 		Profile: profile.Resolved{Variant: "claude-opus"}}
 }
@@ -114,7 +114,7 @@ func keys(actions []action.Action) []string {
 }
 
 func TestRestartAfterTheReset(t *testing.T) {
-	name := "vik-5-gordon-impl-opus"
+	name := "grdn-5-gordon-impl-opus"
 	st := &fakeStore{failed: []store.FailedRun{implRun(name, 9, 5, 0)}}
 	task := stopTask(name, 9, implLabels("5"), "2026-11-20T08:00:00Z", now.Add(-time.Hour))
 	r, _ := reaper(st, []kelos.Task{task})
@@ -132,7 +132,7 @@ func TestRestartAfterTheReset(t *testing.T) {
 		t.Fatalf("decision %+v", d)
 	}
 	rn := *d.restart
-	if rn.Name != name+"-retry1" || rn.Identity.Retry != 1 || rn.Branch != "kelos/vikunja-5" || rn.Profile.Variant != "claude-opus" {
+	if rn.Name != name+"-retry1" || rn.Identity.Retry != 1 || rn.Branch != "kelos/task-5" || rn.Profile.Variant != "claude-opus" {
 		t.Errorf("restart run %+v", rn)
 	}
 	got := rn.Task
@@ -158,7 +158,7 @@ func TestRestartAfterTheReset(t *testing.T) {
 }
 
 func TestRestartWaits(t *testing.T) {
-	name := "vik-5-gordon-impl-opus"
+	name := "grdn-5-gordon-impl-opus"
 	cases := map[string]time.Time{
 		"before the reset":      now.Add(time.Hour),
 		"inside the grace time": now.Add(-DefaultGrace + time.Second),
@@ -178,7 +178,7 @@ func TestRestartWaits(t *testing.T) {
 // TestRestartWithoutAKnownReset: no epoch and no completion time tells
 // when the limit resets, so the stop restarts at once.
 func TestRestartWithoutAKnownReset(t *testing.T) {
-	name := "vik-5-gordon-impl-opus"
+	name := "grdn-5-gordon-impl-opus"
 	task := stopTask(name, 9, implLabels("5"), "", now)
 	task.Status.CompletionTime = ""
 	delete(task.Status.Results, kelos.ResultLimitResetsAt)
@@ -195,7 +195,7 @@ func TestRestartWithoutAKnownReset(t *testing.T) {
 // TestRestartAfterTheFallback: a stop that tells no reset but its
 // completion time restarts the fallback time after it.
 func TestRestartAfterTheFallback(t *testing.T) {
-	name := "vik-5-gordon-impl-opus"
+	name := "grdn-5-gordon-impl-opus"
 	completed := now.Add(-DefaultFallback / 2)
 	cases := []struct {
 		name    string
@@ -236,7 +236,7 @@ func configuredProjects() []string {
 }
 
 func TestNoRestartWithoutProjects(t *testing.T) {
-	st := &fakeStore{failed: []store.FailedRun{implRun("vik-5-gordon-impl-opus", 9, 5, 0)}}
+	st := &fakeStore{failed: []store.FailedRun{implRun("grdn-5-gordon-impl-opus", 9, 5, 0)}}
 	r, _ := reaper(st, nil)
 	r.Config.Projects = nil
 	if err := r.Once(context.Background()); err != nil {
@@ -248,29 +248,29 @@ func TestNoRestartWithoutProjects(t *testing.T) {
 }
 
 func TestBusyGroupWaits(t *testing.T) {
-	name := "vik-5-gordon-impl-opus"
+	name := "grdn-5-gordon-impl-opus"
 	stop := stopTask(name, 9, implLabels("5"), "", now.Add(-time.Hour))
 	running := kelos.Task{Metadata: kelos.Metadata{Name: "vikunja-fu-gordon-5-c3", Labels: implLabels("5")},
 		Status: &kelos.Status{Phase: kelos.PhaseRunning}}
 	// A model-free Task of the same task holds nothing.
 	prOpen := kelos.Task{Metadata: kelos.Metadata{Name: "pr-open-5", Labels: map[string]string{
 		"vikunja.spe.quebec/project": "gordon", "vikunja.spe.quebec/task": "6", "vikunja.spe.quebec/role": "pr-open"}}}
-	otherStop := stopTask("vik-6-gordon-impl-opus", 10, implLabels("6"), "", now.Add(-time.Hour))
-	st := &fakeStore{failed: []store.FailedRun{implRun(name, 9, 5, 0), implRun("vik-6-gordon-impl-opus", 10, 6, 0)}}
+	otherStop := stopTask("grdn-6-gordon-impl-opus", 10, implLabels("6"), "", now.Add(-time.Hour))
+	st := &fakeStore{failed: []store.FailedRun{implRun(name, 9, 5, 0), implRun("grdn-6-gordon-impl-opus", 10, 6, 0)}}
 	r, _ := reaper(st, []kelos.Task{stop, running, prOpen, otherStop})
 	if err := r.Once(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if len(st.decisions) != 1 || st.decisions[0].name != "vik-6-gordon-impl-opus" {
+	if len(st.decisions) != 1 || st.decisions[0].name != "grdn-6-gordon-impl-opus" {
 		t.Errorf("decisions %+v: only task 6's group is free", st.decisions)
 	}
 }
 
 func TestNewestRestartsOlderSuperseded(t *testing.T) {
-	older, newer := "vik-5-gordon-followup-cmt3", "vik-5-gordon-followup-cmt4"
+	older, newer := "grdn-5-gordon-followup-cmt3", "grdn-5-gordon-followup-cmt4"
 	fu := func(name string, comment int64) store.FailedRun {
 		f := implRun(name, 9, 5, 0)
-		f.Identity = run.Identity{Family: run.TaskFollowUp, Project: "gordon", TaskID: 5, CommentID: comment}
+		f.Identity = run.Identity{Family: run.TaskFollowUp, Project: "gordon", TaskID: 5, GordonTaskID: 5, CommentID: comment}
 		return f
 	}
 	st := &fakeStore{failed: []store.FailedRun{fu(newer, 4), fu(older, 3)}}
@@ -297,27 +297,25 @@ func TestNewestRestartsOlderSuperseded(t *testing.T) {
 // pull request.
 func TestPullRequestFollowUpsGroupByName(t *testing.T) {
 	cases := map[string][2]string{
-		"task-led codes":          {"vik-5-gordon-followup-7-cmt3", "vik-5-gordon-followup-7-rev4"},
-		"inline restarted":        {"vik-5-gordon-followup-7-inl3-retry1", "vik-5-gordon-followup-7-cmt4"},
-		"pr- code":                {"pr-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4"},
-		"older pr-followup code":  {"pr-followup-gordon-7-rev3", "pr-followup-gordon-7-cmt4"},
-		"older then pr- code":     {"pr-followup-gordon-7-rev3", "pr-gordon-followup-7-cmt4"},
-		"legacy letters":          {"pr-followup-gordon-7-c3", "pr-followup-gordon-7-p4"},
-		"legacy then task-led":    {"pr-followup-gordon-7-c3", "vik-5-gordon-followup-7-cmt4"},
-		"task-led then fallback":  {"vik-5-gordon-followup-7-rev3", "pr-gordon-followup-7-rev4-retry1"},
-		"notask code":             {"notask-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4"},
-		"pr- then notask":         {"pr-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4-retry1"},
-		"Gordon-id lead then pr-": {"task-900-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4"},
-		"vik- then Gordon-id":     {"vik-5-gordon-followup-7-rev3", "task-900-gordon-followup-7-cmt4-retry1"},
-		"vik- then grdn-":         {"vik-5-gordon-followup-7-rev3", "grdn-7-gordon-followup-7-cmt4"},
-		"grdn- then pr-":          {"grdn-7-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4-retry1"},
+		"task-led codes":         {"grdn-5-gordon-followup-7-cmt3", "grdn-5-gordon-followup-7-rev4"},
+		"inline restarted":       {"grdn-5-gordon-followup-7-inl3-retry1", "grdn-5-gordon-followup-7-cmt4"},
+		"pr- code":               {"pr-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4"},
+		"older pr-followup code": {"pr-followup-gordon-7-rev3", "pr-followup-gordon-7-cmt4"},
+		"older then pr- code":    {"pr-followup-gordon-7-rev3", "pr-gordon-followup-7-cmt4"},
+		"legacy letters":         {"pr-followup-gordon-7-c3", "pr-followup-gordon-7-p4"},
+		"legacy then task-led":   {"pr-followup-gordon-7-c3", "grdn-5-gordon-followup-7-cmt4"},
+		"task-led then fallback": {"grdn-5-gordon-followup-7-rev3", "pr-gordon-followup-7-rev4-retry1"},
+		"notask code":            {"notask-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4"},
+		"pr- then notask":        {"pr-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4-retry1"},
+		"grdn- then grdn-":       {"grdn-5-gordon-followup-7-rev3", "grdn-7-gordon-followup-7-cmt4"},
+		"grdn- then pr-":         {"grdn-7-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4-retry1"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			older, newer := c[0], c[1]
 			fu := func(name string, comment int64) store.FailedRun {
 				return store.FailedRun{Name: name, InboxID: 9, Project: "gordon", Identity: run.Identity{Family: run.PRFollowUp,
-					Workspace: "gordon", PR: 7, CommentKind: "c", CommentID: comment, HeadRef: "kelos/vikunja-5"}}
+					Workspace: "gordon", PR: 7, CommentKind: "c", CommentID: comment, GordonTaskID: 5, HeadRef: "kelos/task-5"}}
 			}
 			labels := map[string]string{"vikunja.spe.quebec/role": "pr-followup"}
 			st := &fakeStore{failed: []store.FailedRun{fu(newer, 4), fu(older, 3)}}
@@ -341,21 +339,24 @@ func TestPullRequestFollowUpsGroupByName(t *testing.T) {
 // request.
 func TestFollowUpsOfOtherPullRequestsGroupApart(t *testing.T) {
 	cases := map[string][2]string{
-		"other pull request": {"vik-5-gordon-followup-7-cmt3", "pr-gordon-followup-77-cmt4"},
-		"other workspace":    {"vik-5-gordon-followup-7-cmt3", "pr-vigie-followup-7-cmt4"},
+		"other pull request": {"grdn-5-gordon-followup-7-cmt3", "pr-gordon-followup-77-cmt4"},
+		"other workspace":    {"grdn-5-gordon-followup-7-cmt3", "pr-vigie-followup-7-cmt4"},
 		"older, other PR":    {"pr-followup-gordon-7-cmt3", "pr-gordon-followup-77-cmt4"},
 		"notask, other PR":   {"notask-gordon-followup-7-cmt3", "notask-gordon-followup-77-cmt4"},
 		// A workspace code with no workspace label to match it.
-		"workspace code":           {"vik-5-gordon-followup-7-cmt3", "vik-5-9fe93417-followup-7-cmt4"},
-		"Gordon-id lead, other PR": {"task-900-gordon-followup-7-cmt3", "task-900-gordon-followup-77-cmt4"},
-		"grdn- lead, other PR":     {"grdn-7-gordon-followup-7-cmt3", "grdn-7-gordon-followup-77-cmt4"},
+		"workspace code": {"grdn-5-gordon-followup-7-cmt3", "grdn-5-9fe93417-followup-7-cmt4"},
+		// The former task-<id> and vik-<id> leads are no task-led names:
+		// each such follow-up is its own group.
+		"former task- lead":    {"task-900-gordon-followup-7-cmt3", "grdn-5-gordon-followup-7-cmt4"},
+		"former vik- lead":     {"vik-5-gordon-followup-7-cmt3", "grdn-5-gordon-followup-7-cmt4"},
+		"grdn- lead, other PR": {"grdn-7-gordon-followup-7-cmt3", "grdn-7-gordon-followup-77-cmt4"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			labels := map[string]string{"vikunja.spe.quebec/role": "pr-followup"}
 			fu := func(name string, comment int64) store.FailedRun {
 				return store.FailedRun{Name: name, InboxID: 9, Project: "gordon", Identity: run.Identity{Family: run.PRFollowUp,
-					Workspace: "gordon", PR: 7, CommentKind: "c", CommentID: comment, HeadRef: "kelos/vikunja-5"}}
+					Workspace: "gordon", PR: 7, CommentKind: "c", CommentID: comment, GordonTaskID: 5, HeadRef: "kelos/task-5"}}
 			}
 			st := &fakeStore{failed: []store.FailedRun{fu(c[0], 3), fu(c[1], 4)}}
 			r, _ := reaper(st, []kelos.Task{
@@ -378,7 +379,7 @@ func TestFollowUpsOfOtherPullRequestsGroupApart(t *testing.T) {
 }
 
 func TestGiveUpAfterTheLastRestart(t *testing.T) {
-	name := "vik-5-gordon-impl-opus-retry3"
+	name := "grdn-5-gordon-impl-opus-retry3"
 	st := &fakeStore{failed: []store.FailedRun{implRun(name, 9, 5, 3)}}
 	r, _ := reaper(st, []kelos.Task{stopTask(name, 9, implLabels("5"), "", now.Add(time.Hour))})
 	if err := r.Once(context.Background()); err != nil {
@@ -397,7 +398,7 @@ func TestGiveUpAfterTheLastRestart(t *testing.T) {
 	if err := r.Once(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if len(st.decisions) != 1 || st.decisions[0].mark != store.LimitRestarted || st.decisions[0].restart.Name != "vik-5-gordon-impl-opus-retry4" {
+	if len(st.decisions) != 1 || st.decisions[0].mark != store.LimitRestarted || st.decisions[0].restart.Name != "grdn-5-gordon-impl-opus-retry4" {
 		t.Errorf("with 4 restarts allowed: %+v", st.decisions)
 	}
 }
@@ -488,7 +489,7 @@ func TestReviewNameTooLong(t *testing.T) {
 
 func TestRestartNameTooLong(t *testing.T) {
 	f := implRun("", 9, 5, 0)
-	f.Identity.Project = strings.Repeat("p", run.MaxNameLength-len("vik-5--impl-opus")-len("-retry1")+1)
+	f.Identity.Project = strings.Repeat("p", run.MaxNameLength-len("grdn-5--impl-opus")-len("-retry1")+1)
 	f.Name = f.Identity.Name()
 	st := &fakeStore{failed: []store.FailedRun{f}}
 	r, _ := reaper(st, []kelos.Task{stopTask(f.Name, 9, implLabels("5"), "", now.Add(-time.Hour))})
@@ -501,11 +502,11 @@ func TestRestartNameTooLong(t *testing.T) {
 }
 
 func TestNotALimitStop(t *testing.T) {
-	plain := stopTask("vik-5-gordon-impl-opus", 9, implLabels("5"), "", now)
+	plain := stopTask("grdn-5-gordon-impl-opus", 9, implLabels("5"), "", now)
 	plain.Status.Results = map[string]string{kelos.ResultResponse: "tests failed"}
-	foreign := stopTask("vik-6-gordon-impl-opus", 99, implLabels("6"), "", now.Add(-time.Hour))
+	foreign := stopTask("grdn-6-gordon-impl-opus", 99, implLabels("6"), "", now.Add(-time.Hour))
 	st := &fakeStore{failed: []store.FailedRun{implRun(plain.Metadata.Name, 9, 5, 0), implRun(foreign.Metadata.Name, 10, 6, 0),
-		implRun("vik-7-gordon-impl-opus", 11, 7, 0)}}
+		implRun("grdn-7-gordon-impl-opus", 11, 7, 0)}}
 	r, _ := reaper(st, []kelos.Task{plain, foreign})
 	if err := r.Once(context.Background()); err != nil {
 		t.Fatal(err)
@@ -532,13 +533,13 @@ func TestShortenedFollowUpGroupsWithItsWorkspace(t *testing.T) {
 		"its workspace":     {"gordon", true},
 		"another workspace": {"vigie", false},
 	}
-	older, newer := "vik-5-gordon-followup-7-cmt3", "vik-5-9fe93417-followup-7-cmt4-retry1"
+	older, newer := "grdn-5-gordon-followup-7-cmt3", "grdn-5-9fe93417-followup-7-cmt4-retry1"
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			labels := map[string]string{"vikunja.spe.quebec/role": "pr-followup", "vikunja.spe.quebec/workspace": c.workspace}
 			fu := func(name string, comment int64) store.FailedRun {
 				return store.FailedRun{Name: name, InboxID: 9, Project: "gordon", Identity: run.Identity{Family: run.PRFollowUp,
-					Workspace: "gordon", PR: 7, CommentKind: "c", CommentID: comment, HeadRef: "kelos/vikunja-5"}}
+					Workspace: "gordon", PR: 7, CommentKind: "c", CommentID: comment, GordonTaskID: 5, HeadRef: "kelos/task-5"}}
 			}
 			st := &fakeStore{failed: []store.FailedRun{fu(newer, 4), fu(older, 3)}}
 			r, _ := reaper(st, []kelos.Task{
@@ -564,9 +565,9 @@ func TestShortenedFollowUpGroupsWithItsWorkspace(t *testing.T) {
 }
 
 func TestPullRequestRestarts(t *testing.T) {
-	fuName, reviewName, conflictName := "vik-5-gordon-followup-7-rev9", "pr-gordon-challenger-7-01234567", "pr-conflict-gordon-7"
+	fuName, reviewName, conflictName := "grdn-5-gordon-followup-7-rev9", "pr-gordon-challenger-7-01234567", "pr-conflict-gordon-7"
 	fu := store.FailedRun{Name: fuName, InboxID: 3, Project: "gordon", Identity: run.Identity{Family: run.PRFollowUp,
-		Workspace: "gordon", PR: 7, CommentKind: "r", CommentID: 9, HeadRef: "kelos/vikunja-5"}}
+		Workspace: "gordon", PR: 7, CommentKind: "r", CommentID: 9, GordonTaskID: 5, HeadRef: "kelos/task-5"}}
 	rv := store.FailedRun{Name: reviewName, InboxID: 4, Project: "gordon", Identity: run.Identity{Family: run.PRReview,
 		Workspace: "gordon", Reviewer: "pr-challenger", PR: 7, HeadSHA: "0123456789"}}
 	reviewLabels := map[string]string{"vikunja.spe.quebec/role": "pr-review", "vikunja.spe.quebec/workspace": "gordon",
@@ -603,7 +604,7 @@ func TestPullRequestRestarts(t *testing.T) {
 }
 
 func TestPassErrors(t *testing.T) {
-	name := "vik-5-gordon-impl-opus"
+	name := "grdn-5-gordon-impl-opus"
 	st := &fakeStore{failed: []store.FailedRun{implRun(name, 9, 5, 0)}, listErr: errors.New("store down")}
 	r, _ := reaper(st, nil)
 	if err := r.Once(context.Background()); err == nil || !strings.Contains(err.Error(), "store down") {
@@ -617,8 +618,8 @@ func TestPassErrors(t *testing.T) {
 	}
 	// A failed decision does not stop the next group's; one another
 	// replica took is not counted.
-	other := "vik-6-gordon-impl-opus"
-	taken := "vik-7-gordon-impl-opus"
+	other := "grdn-6-gordon-impl-opus"
+	taken := "grdn-7-gordon-impl-opus"
 	st = &fakeStore{failed: []store.FailedRun{implRun(name, 9, 5, 0), implRun(other, 10, 6, 0), implRun(taken, 11, 7, 0)},
 		refuse: map[string]error{name: errors.New("conflict")}, decided: map[string]bool{taken: true}}
 	tasks := []kelos.Task{stopTask(name, 9, implLabels("5"), "", now.Add(-time.Hour)),

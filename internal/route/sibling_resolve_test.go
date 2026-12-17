@@ -175,7 +175,7 @@ func resolveEvent(t *testing.T, webhook bool) event.Delivery {
 		"sender": map[string]any{"login": "sperano"},
 		"gordon": map[string]any{"workspace": "", "sibling": 9, "sibling_head": siblingHead},
 		"pull_request": map[string]any{"number": 4, "state": "open", "user": map[string]any{"login": "sperano"},
-			"base": map[string]any{"ref": "main"}, "head": map[string]any{"ref": "kelos/vikunja-5", "sha": "abc12345"}}})
+			"base": map[string]any{"ref": "main"}, "head": map[string]any{"ref": "kelos/task-5", "sha": "abc12345"}}})
 	if !webhook {
 		d.Headers[event.SyntheticHeader] = "reconcile"
 	}
@@ -195,7 +195,7 @@ func TestSiblingResolveDispatch(t *testing.T) {
 	rn := fd.Runs[0]
 	id := rn.Identity
 	side := route.SideBranch(4, "abc12345", 9, siblingHead)
-	if rn.Name != "grdn-7-vigie-resolve-4-89abcdef-abc12345" || rn.Branch != side || id.HeadRef != "kelos/vikunja-5" ||
+	if rn.Name != "grdn-5-vigie-resolve-4-89abcdef-abc12345" || rn.Branch != side || id.HeadRef != "kelos/task-5" ||
 		id.HeadSHA != "abc12345" || id.Sibling != 9 || id.SiblingHead != siblingHead || id.SideBranch != side ||
 		id.Variant != "gpt-sol" || rn.Profile.Mode != "followup" {
 		t.Errorf("run %+v identity %+v", rn, id)

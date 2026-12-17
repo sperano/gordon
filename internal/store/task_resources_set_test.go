@@ -114,7 +114,7 @@ func TestResourcesOfAGordonOnlyTask(t *testing.T) {
 		t.Fatalf("TaskResources = %+v, %v; want %+v", got, err, want)
 	}
 	lt, err := s.LinkedTask(ctx, id, "gordon")
-	if err != nil || lt.GordonID != id || lt.Project != "gordon" || lt.Resources != want {
-		t.Fatalf("LinkedTask = %+v, %v; want Gordon id %d of gordon with %+v", lt, err, id, want)
+	if err != nil || lt.Project != "gordon" || lt.Resources != want {
+		t.Fatalf("LinkedTask = %+v, %v; want task %d of gordon with %+v", lt, err, id, want)
 	}
 }

@@ -6,13 +6,10 @@
 // name has no separate action word: the reviewer code takes that slot
 // (<source>-<subject>-<reviewer>-<detail>). A run tied to a task leads
 // with its task's Gordon id, grdn-<task>, so the task's runs sort
-// together (Identity.GordonTaskID, Identity.GordonLead). Runs that
-// already exist keep the lead they were named with: task-<Gordon id>, or
-// vik-<Vikunja id> (Identity.FormerNames); the name parsers read all
-// three (TaskLeadPattern). A run on a pull request with no task, or
-// whose head names a Vikunja task Gordon has no row of, leads with
-// notask-; a kelos/task-<id> head names the Gordon id itself, which
-// leads its runs whether or not a row has it. A
+// together (Identity.GordonTaskID; the name parsers read it,
+// TaskLeadPattern). A run on a pull request whose head is no agent
+// branch kelos/task-<id> leads with notask-; such a head names the
+// Gordon id itself, which leads its runs whether or not a row has it. A
 // task-led name that would not fit MaxNameLength keeps its lead and
 // carries the workspace's WorkspaceCode in place of the workspace.
 //
@@ -37,10 +34,7 @@
 // ShortVariant drops a variant's vendor prefix, FollowUpKindCode names a
 // request kind by three letters, and the common reviewer, pr-challenger,
 // is shortened to challenger. A task's runs push its agent branch,
-// Identity.TaskBranch: kelos/task-<Gordon id>, or kelos/vikunja-<Vikunja
-// id> for a task whose runs pushed it before (TaskKey.VikunjaBranch),
-// whose new runs still lead with its Gordon id: the run name and the
-// branch are keyed apart.
+// Identity.TaskBranch: kelos/task-<Gordon id>.
 package run
 
 import (
@@ -169,20 +163,14 @@ type Identity struct {
 	Workspace string `json:"workspace,omitempty"`
 	Variant   string `json:"variant,omitempty"`
 	Reviewer  string `json:"reviewer,omitempty"`
-	// TaskID is the run's Vikunja task; a pull-request run has none (its
-	// branch is its head). GordonTaskID is its task's Gordon id, and
-	// GordonLead marks an identity whose name leads with it,
-	// grdn-<GordonTaskID> (every identity routed since that lead, Keyed).
-	// An identity stored before keeps the lead its name had (lead):
-	// task-<GordonTaskID> with a GordonTaskID, else vik-<TaskID>, or for
-	// a pull-request run its head branch's. VikunjaBranch keeps the
-	// task's agent branch kelos/vikunja-<TaskID> (TaskBranch); without
-	// it a GordonTaskID branches kelos/task-<GordonTaskID>.
-	TaskID        int64 `json:"task_id,omitempty"`
-	GordonTaskID  int64 `json:"gordon_task_id,omitempty"`
-	GordonLead    bool  `json:"gordon_lead,omitempty"`
-	VikunjaBranch bool  `json:"vikunja_branch,omitempty"`
-	CommentID     int64 `json:"comment_id,omitempty"`
+	// TaskID is the run's task as the ledger keys it; a pull-request run
+	// has none (its branch is its head). GordonTaskID is its task's
+	// Gordon id, which alone names the run (grdn-<GordonTaskID>) and its
+	// task's branch (kelos/task-<GordonTaskID>, TaskBranch); a
+	// pull-request run takes it from its head's task.
+	TaskID       int64 `json:"task_id,omitempty"`
+	GordonTaskID int64 `json:"gordon_task_id,omitempty"`
+	CommentID    int64 `json:"comment_id,omitempty"`
 	// MessageID is the Gordon-owned message a Vikunja follow-up answers
 	// in place of a comment (a do command's inbox row id): such a run has
 	// no CommentID.
@@ -229,8 +217,8 @@ type Identity struct {
 	Batch int64 `json:"batch,omitempty"`
 }
 
-// noTaskNamePrefix starts the name of a run on a pull request with no
-// task (a task's lead is TaskRef's). Tasks named with the older pr-
+// noTaskNamePrefix starts the name of a run with no task's Gordon id (a
+// task's lead is gordonLead's). Tasks named with the older pr-
 // prefix stay in history, so the name parsers (restart, route, notice)
 // accept it too.
 const noTaskNamePrefix = "notask"
@@ -373,11 +361,13 @@ func (i Identity) implKind() string {
 	}
 }
 
-// taskName is a task run's name, <lead>-<project>-<kind>-<detail>.
+// taskName is a task run's name, <lead>-<project>-<kind>-<detail>, or
+// notask-<project>-<kind>-<detail> without a Gordon id (an identity
+// stored before every run had one).
 func (i Identity) taskName(kind, detail string) string {
 	lead, ok := i.lead()
 	if !ok {
-		lead = VikunjaRef(i.TaskID).formerLead()
+		lead = noTaskNamePrefix
 	}
 	return fmt.Sprintf("%s-%s-%s-%s", lead, i.Project, kind, detail)
 }

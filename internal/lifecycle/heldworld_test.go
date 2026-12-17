@@ -59,8 +59,8 @@ type heldWorld struct {
 	holds *Holds
 	m     *metrics.Metrics
 	log   *slog.Logger
-	// gordonID is the held task's Gordon id, its row's: a legacy task,
-	// its runs on kelos/vikunja-<id>.
+	// gordonID is the held task's Gordon id, its row's: an imported
+	// task, its runs on kelos/task-<Gordon id>.
 	gordonID int64
 }
 
@@ -70,7 +70,7 @@ func newHeldWorld(t *testing.T) *heldWorld {
 	srv := kelostest.New(route.KelosNamespace)
 	t.Cleanup(srv.Close)
 	w := &heldWorld{store: s, dbURL: dbURL, kelos: srv, m: metrics.New(),
-		log: logging.New(&bytes.Buffer{}, slog.LevelDebug), gordonID: storetest.LegacyTaskGordonID(t, dbURL, heldID, "gordon")}
+		log: logging.New(&bytes.Buffer{}, slog.LevelDebug), gordonID: storetest.ImportedTaskGordonID(t, dbURL, heldID, "gordon")}
 	storetest.Exec(t, dbURL, `UPDATE tasks SET agent = 'claude-opus', title = 'Ship it' WHERE id = $1`, w.gordonID)
 	w.api = &kelos.Client{BaseURL: srv.URL, Namespace: route.KelosNamespace, HTTP: srv.Client()}
 	routing := profile.Defaults()
@@ -174,8 +174,8 @@ func (w *heldWorld) retry(t *testing.T) {
 }
 
 func (w *heldWorld) runName() string {
-	return run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: "claude-opus", TaskID: heldID}.
-		Keyed(run.TaskKey{GordonID: w.gordonID, VikunjaBranch: true}).Name()
+	return run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: "claude-opus", TaskID: heldID,
+		GordonTaskID: w.gordonID}.Name()
 }
 
 // storeThread is the tasks' threads in the store: read through the

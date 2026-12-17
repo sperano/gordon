@@ -162,29 +162,29 @@ func profileReason(err error) string {
 	return err.Error()
 }
 
-// existing classifies the run of id the ledger already has, under its
-// name or one it had before every run was led by its task's Gordon id
-// (run.Identity.FormerNames), and names it: active or still present in
-// Kelos is a duplicate, as the legacy Task name was; a record whose Task
-// is gone and finished lets a new request run again.
+// existing classifies the run of id the ledger already has, and names
+// it: active or still present in Kelos is a duplicate, as the legacy
+// Task name was; a record whose Task is gone and finished lets a new
+// request run again.
 func existing(led Ledger, id run.Identity) (reason, name string, dup bool) {
-	for _, n := range append([]string{id.Name()}, id.FormerNames()...) {
-		rec, ok := led.Run(n)
-		switch {
-		case !ok:
-		case rec.Active:
-			return ReasonRunActive, n, true
-		case rec.Exists:
-			return ReasonRunExists, n, true
-		}
+	n := id.Name()
+	rec, ok := led.Run(n)
+	switch {
+	case !ok:
+	case rec.Active:
+		return ReasonRunActive, n, true
+	case rec.Exists:
+		return ReasonRunExists, n, true
 	}
 	return "", "", false
 }
 
-// keyed is id keyed by its task's run key (Ledger.RunTask), the task's
-// row seeded from proj and t when it has none.
+// keyed is id named and branched by its task's Gordon id
+// (Ledger.RunTask), the task's row seeded from proj and t when it has
+// none.
 func (r Router) keyed(led Ledger, proj profile.Project, t event.Task, id run.Identity) run.Identity {
-	return id.Keyed(led.RunTask(t.ID, *r.seed(proj, t)))
+	id.GordonTaskID = led.RunTask(t.ID, *r.seed(proj, t))
+	return id
 }
 
 // isRequest matches an owner command the way the legacy filters do: the

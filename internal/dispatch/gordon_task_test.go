@@ -30,8 +30,8 @@ func TestTaskRunsGetTheirGordonTaskID(t *testing.T) {
 		s    sample
 		want int64
 	}{
-		"vikunja branch": {taskUpdated(vikunjaTask(gordonID), "claude-opus"), legacyGordonID},
-		"gordon branch":  {byGordonID(taskUpdated(vikunjaTask(gordonID), "claude-opus")), taskGordonID},
+		"sample row":  {taskUpdated(vikunjaTask(gordonID), "claude-opus"), sampleGordonID},
+		"another row": {byGordonID(taskUpdated(vikunjaTask(gordonID), "claude-opus")), otherGordonID},
 	} {
 		rn, _ := preparedBy(t, b, tc.s, run.TaskImplement)
 		if want := "\ngordon_task=" + strconv.Itoa(int(tc.want)); !strings.HasSuffix(rn.Task.Spec.Prompt, want) {
@@ -46,8 +46,8 @@ func TestPRRunsGetTheirHeadTasksGordonID(t *testing.T) {
 		s    sample
 		want int64
 	}{
-		"vikunja branch": {prOpened(), legacyGordonID},
-		"gordon branch":  {onTaskBranch(prOpened()), taskGordonID},
+		"sample head":  {prOpened(), sampleGordonID},
+		"another head": {onTaskBranch(prOpened()), otherGordonID},
 	} {
 		fd := decided(t, b, tc.s, run.PRReview)
 		if len(fd.Runs) == 0 {

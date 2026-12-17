@@ -120,7 +120,7 @@ func (r Router) review(ev event.Event, proj profile.Project, st State, led Ledge
 	case r.carryReviews(&fd, proj, pr, st.BaseUpdate):
 	default:
 		if t, ok := prTask(&fd, pr, st); ok {
-			r.reviewRuns(&fd, proj, pr, t.Key(), led)
+			r.reviewRuns(&fd, proj, pr, t.GordonID(), led)
 		}
 	}
 	return fd
@@ -156,12 +156,13 @@ func (r Router) carryReviews(fd *FamilyDecision, proj profile.Project, pr event.
 	return true
 }
 
-func (r Router) reviewRuns(fd *FamilyDecision, proj profile.Project, pr event.PullRequest, key run.TaskKey, led Ledger) {
+func (r Router) reviewRuns(fd *FamilyDecision, proj profile.Project, pr event.PullRequest, gordonID int64, led Ledger) {
 	dups, active := 0, 0
 	reviewers := r.reviewers(proj, pr.Files)
 	for _, rv := range reviewers {
 		id := run.Identity{Family: run.PRReview, Project: proj.Name, Workspace: proj.Workspace,
-			Variant: rv.Variant, Reviewer: rv.Name, PR: pr.Number, HeadSHA: pr.HeadSHA, HeadRef: pr.HeadRef}.Keyed(key)
+			Variant: rv.Variant, Reviewer: rv.Name, PR: pr.Number, HeadSHA: pr.HeadSHA, HeadRef: pr.HeadRef,
+			GordonTaskID: gordonID}
 		if reason, _, dup := existing(led, id); dup {
 			dups++
 			if reason == ReasonRunActive {

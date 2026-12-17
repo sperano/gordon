@@ -9,85 +9,28 @@ import (
 // head, not their task's branch.
 var prFamilies = []Family{PRFollowUp, PRReview, PRConflict}
 
-// lead starts the name of a task-led run; false for a run with no task
-// (a pull request's head no agent branch, or naming a task Gordon has no
-// row of). A GordonLead identity leads with grdn-<GordonTaskID>; one
-// stored before that lead with the one its name had: task-<GordonTaskID>,
-// vik-<TaskID>, or its pull request's head branch's (TaskRef.formerLead).
-// A task run with GordonLead but no Gordon id (only a ledger without the
-// task's row answers so) keeps vik-<TaskID>.
+// lead starts the name of a task-led run, grdn-<GordonTaskID>; false for
+// a run with no Gordon id (a pull request whose head is no agent
+// branch).
 func (i Identity) lead() (string, bool) {
-	switch {
-	case i.GordonLead && i.GordonTaskID > 0:
-		return gordonLead(i.GordonTaskID), true
-	case i.TaskID > 0:
-		return i.Task().formerLead(), true
-	case i.GordonLead:
+	if i.GordonTaskID <= 0 {
 		return "", false
 	}
-	ref, ok := ParseBranch(i.HeadRef)
-	return ref.formerLead(), ok
+	return gordonLead(i.GordonTaskID), true
 }
 
-// Keyed is the identity named and branched as key says (TaskKey): led
-// by its task's Gordon id, its branch kept kelos/vikunja-<TaskID> when
-// key says so. A pull-request run's key is its head's task's; its branch
-// stays its head.
-func (i Identity) Keyed(key TaskKey) Identity {
-	i.GordonTaskID, i.VikunjaBranch, i.GordonLead = key.GordonID, key.VikunjaBranch, true
-	return i
-}
-
-// FormerNames are the names a GordonLead identity's run had before every
-// run was led by its task's Gordon id: led by task-<GordonTaskID> and by
-// vik-<TaskID> for a task run, by its head branch's former lead for a
-// pull-request run. A run already started under one of them is the same
-// run (the router's duplicate check). None for any other identity; never
-// Name itself.
-func (i Identity) FormerNames() []string {
-	if !i.GordonLead {
-		return nil
-	}
-	name := i.Name()
-	var names []string
-	add := func(id Identity) {
-		if n := id.Name(); n != "" && n != name && !slices.Contains(names, n) {
-			names = append(names, n)
-		}
-	}
-	former := i
-	former.GordonLead = false
-	add(former)
-	if i.TaskID > 0 && i.GordonTaskID > 0 {
-		former.GordonTaskID = 0
-		add(former)
-	}
-	return names
-}
-
-// Task is the task the identity's TaskID names: by its Gordon id when
-// GordonTaskID is set, else by its Vikunja id.
-func (i Identity) Task() TaskRef {
-	if i.GordonTaskID > 0 {
-		return GordonRef(i.GordonTaskID)
-	}
-	return VikunjaRef(i.TaskID)
-}
+// Task is the task the identity's GordonTaskID names.
+func (i Identity) Task() TaskRef { return GordonRef(i.GordonTaskID) }
 
 // TaskBranch is the agent branch of the identity's task, whether or not
-// the run clones it (an answer reads it): kelos/task-<GordonTaskID>, or
-// kelos/vikunja-<TaskID> without a Gordon id or with VikunjaBranch; ""
-// for a run without a task, or on a pull request (its branch is its
+// the run clones it (an answer reads it): kelos/task-<GordonTaskID>; ""
+// for a run without a Gordon id, or on a pull request (its branch is its
 // head, whatever task it names).
 func (i Identity) TaskBranch() string {
-	switch {
-	case i.TaskID <= 0 && i.GordonTaskID <= 0, slices.Contains(prFamilies, i.Family):
+	if i.GordonTaskID <= 0 || slices.Contains(prFamilies, i.Family) {
 		return ""
-	case i.GordonTaskID > 0 && !i.VikunjaBranch:
-		return GordonRef(i.GordonTaskID).Branch()
-	default:
-		return VikunjaRef(i.TaskID).Branch()
 	}
+	return i.Task().Branch()
 }
 
 // prRunName names a pull-request run <lead>-<workspace>-<kind>-<detail>

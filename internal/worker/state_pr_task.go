@@ -39,7 +39,7 @@ func (s StateReader) readPRTask(ctx context.Context, project string, st *route.S
 	if err != nil {
 		return err
 	}
-	t := route.PRTask{Ref: ref, ID: id, GordonID: route.LinkedGordonID(ref, lt.GordonID), Agent: lt.Agent,
+	t := route.PRTask{Ref: ref, ID: id, Agent: lt.Agent,
 		DefaultAgent: lt.DefaultAgent, FixSuggestions: lt.FixSuggestions, Resources: lt.Resources}
 	if id != 0 && !foreign {
 		task, err := s.Tasks.Task(ctx, id)
@@ -72,7 +72,7 @@ func (s StateReader) linkedTask(ctx context.Context, pr event.PullRequest, id in
 	}
 	s.logger().Warn("linked task belongs to a project of another repository: ignored", "repository", pr.Repository,
 		"pull_request", pr.Number, "task", id, "task_project", lt.Project, "project", project)
-	return store.LinkedTask{DefaultAgent: lt.DefaultAgent, GordonID: lt.GordonID}, true, nil
+	return store.LinkedTask{DefaultAgent: lt.DefaultAgent}, true, nil
 }
 
 // logger is the reader's logger, a discarding one when none is set.

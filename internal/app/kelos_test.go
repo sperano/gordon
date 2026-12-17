@@ -56,12 +56,12 @@ func TestServiceSubmitsToKelos(t *testing.T) {
 	svc := startService(t, func(c *config.Worker) {
 		c.Kelos = &config.Kelos{Dispatch: d, APIURL: srv.URL, TokenFile: token, BusyDelay: time.Second}
 	})
-	// A legacy task's row: its runs lead with its Gordon id and push
-	// kelos/vikunja-4101.
+	// An imported task's row: its runs lead with its Gordon id and push
+	// kelos/task-<Gordon id>.
 	gordon := svc.startTask(t)
 	// The start command's implementation run, as the router names it.
-	name := run.Identity{Family: run.TaskImplement, Project: "hollingsworth", Variant: "claude-opus", TaskID: testTaskKey}.
-		Keyed(run.TaskKey{GordonID: gordon, VikunjaBranch: true}).Name()
+	name := run.Identity{Family: run.TaskImplement, Project: "hollingsworth", Variant: "claude-opus", TaskID: testTaskKey,
+		GordonTaskID: gordon}.Name()
 	eventually(t, "the Task", func() bool { _, ok := srv.Task(name); return ok })
 	task, _ := srv.Task(name)
 	// The prompt quotes the fresh task and its transcript, read from the

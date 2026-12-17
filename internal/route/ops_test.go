@@ -71,7 +71,7 @@ func TestOpsStartDispatchesTheOpsRun(t *testing.T) {
 		t.Fatalf("runs %+v", fd.Runs)
 	}
 	rn := fd.Runs[0]
-	if rn.Name != "vik-5-hollingsworth-ops-opus" || rn.Branch != "kelos/vikunja-5" || !rn.Identity.Ops ||
+	if rn.Name != "grdn-5-hollingsworth-ops-opus" || rn.Branch != "kelos/task-5" || !rn.Identity.Ops ||
 		rn.Profile.Mode != profile.ModeOps || rn.Profile.Profile != opsProfile ||
 		rn.Profile.ServiceAccount != opsServiceAccount || rn.Profile.Workspace != "hollingsworth" {
 		t.Fatalf("ops run %+v", rn)
@@ -119,11 +119,11 @@ func TestOpsStartPrecedence(t *testing.T) {
 		run     string
 	}{
 		{"discuss wins", opsRouter(), hollingsworthID, []string{opsLabel, "discuss"}, route.Dispatch, "",
-			"vik-5-hollingsworth-discuss-opus"},
+			"grdn-5-hollingsworth-discuss-opus"},
 		{"chain wins", opsRouter(), hollingsworthID, []string{opsLabel, "chain"}, route.Ignore, route.ReasonChain, ""},
-		{"ops off", router(), hollingsworthID, []string{opsLabel}, route.Dispatch, "", "vik-5-hollingsworth-impl-opus"},
-		{"project uncovered", opsRouter(), vigieID, []string{opsLabel}, route.Dispatch, "", "vik-5-vigie-impl-opus"},
-		{"no ops label", opsRouter(), hollingsworthID, nil, route.Dispatch, "", "vik-5-hollingsworth-impl-opus"},
+		{"ops off", router(), hollingsworthID, []string{opsLabel}, route.Dispatch, "", "grdn-5-hollingsworth-impl-opus"},
+		{"project uncovered", opsRouter(), vigieID, []string{opsLabel}, route.Dispatch, "", "grdn-5-vigie-impl-opus"},
+		{"no ops label", opsRouter(), hollingsworthID, nil, route.Dispatch, "", "grdn-5-hollingsworth-impl-opus"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -159,7 +159,7 @@ func TestBlockedOpsStartDispatches(t *testing.T) {
 		route.State{Task: blocked(opsLabel)}, queuedRow)
 	fd := d.Families[0]
 	expectFamily(t, fd, run.TaskImplement, route.Dispatch, "")
-	if len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-hollingsworth-ops-opus" {
+	if len(fd.Runs) != 1 || fd.Runs[0].Name != "grdn-5-hollingsworth-ops-opus" {
 		t.Fatalf("blocked ops start runs %+v", fd.Runs)
 	}
 	requeue := synthetic(t, opsTask, hollingsworthID, map[string]any{"requeue": "k", "depth": 1})
@@ -171,7 +171,7 @@ func TestBlockedOpsStartDispatches(t *testing.T) {
 }
 
 func TestOpsRunDeduplicates(t *testing.T) {
-	led := replay.Ledger{Runs: []route.RunRecord{{Name: "vik-5-hollingsworth-ops-opus", Active: true,
+	led := replay.Ledger{Runs: []route.RunRecord{{Name: "grdn-5-hollingsworth-ops-opus", Active: true,
 		Exists: true, Family: run.TaskImplement, TaskID: opsTask}}, Tasks: queuedRow.Tasks}
 	d := opsRouter().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, []string{opsLabel}, "claude-opus"), opsOwner),
 		route.State{Task: createdBy(opsOwner, hollingsworthID, opsLabel)}, led)
@@ -188,7 +188,7 @@ func TestOpsFollowUpRunsWithTheUsualProfile(t *testing.T) {
 		replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: opsTask, Status: route.StatusRunning}}})
 	expectFamily(t, fd, run.TaskFollowUp, route.Dispatch, "")
 	rn := fd.Runs[0]
-	if rn.Name != "vik-5-hollingsworth-followup-msg42" || rn.Branch != "kelos/vikunja-5" || rn.Identity.Ops ||
+	if rn.Name != "grdn-5-hollingsworth-followup-msg42" || rn.Branch != "kelos/task-5" || rn.Identity.Ops ||
 		rn.Profile.Mode != profile.ModeFollowUp || rn.Profile.Profile != profile.ProfileImageBuild ||
 		slices.Contains(rn.Profile.Capabilities, profile.ClusterWrite) {
 		t.Fatalf("follow-up of an ops task %+v", rn)

@@ -11,7 +11,7 @@ import (
 )
 
 // trialPR is pull request 4's head on its agent branch.
-var trialPR = event.PullRequest{Repository: prRepo, Number: 4, HeadSHA: "head4", HeadRef: "kelos/vikunja-11"}
+var trialPR = event.PullRequest{Repository: prRepo, Number: 4, HeadSHA: "head4", HeadRef: "kelos/task-11"}
 
 // TestRecordTrialMergeOncePerPairOfHeads pins the trial record: kept once
 // per pair of heads (a second record changes nothing), read by the head,
@@ -82,7 +82,7 @@ func TestRecordBranchUpdateOncePerSibling(t *testing.T) {
 func TestSiblingsReadTheRecordedHead(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	seedSiblings(t, dbURL)
-	if err := s.RecordPullRequest(ctx, agentPR(11, 4, "a.go"), true); err != nil {
+	if err := s.RecordPullRequest(ctx, agentPR(t, dbURL, 11, 4, "a.go"), true); err != nil {
 		t.Fatal(err)
 	}
 	sibs, err := s.Siblings(ctx, []int64{11})

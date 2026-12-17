@@ -47,7 +47,7 @@ var closedCases = []struct {
 // won't do) gets a read-only answer without the task's branch, its start
 // notice and no reaction, and leaves the task's status closed.
 func TestCommandDoOnClosedTask(t *testing.T) {
-	const runName = "vik-5-sillage-followup-msg42"
+	const runName = "grdn-5-sillage-followup-msg42"
 	for _, c := range closedCases {
 		t.Run(c.name, func(t *testing.T) {
 			d, fd := decideDo(t, router(), messageID, c.task, rowStatus(c.status))

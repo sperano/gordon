@@ -23,7 +23,7 @@ func conflictEvent(t *testing.T, workspace string, webhook bool) event.Delivery 
 		"gordon": map[string]any{"workspace": workspace},
 		"pull_request": map[string]any{"number": 4, "state": "open", "user": map[string]any{"login": "sperano"},
 			"base": map[string]any{"ref": "main", "sha": conflictBase},
-			"head": map[string]any{"ref": "kelos/vikunja-5", "sha": conflictHead, "repo": map[string]any{"full_name": repo}}}})
+			"head": map[string]any{"ref": "kelos/task-5", "sha": conflictHead, "repo": map[string]any{"full_name": repo}}}})
 	if !webhook {
 		d.Headers[event.SyntheticHeader] = "reconcile"
 	}
@@ -41,7 +41,7 @@ func conflictedPR(labels ...string) *event.PullRequest {
 // conflictState is the fresh conflicted pr, linked to task 5 whose row
 // names agent.
 func conflictState(pr *event.PullRequest, agent string) route.State {
-	return route.State{PullRequest: pr, PRTask: &route.PRTask{Ref: run.VikunjaRef(5), ID: 5, GordonID: legacyGordonTask, Agent: agent}}
+	return route.State{PullRequest: pr, PRTask: &route.PRTask{Ref: run.GordonRef(5), ID: 5, Agent: agent}}
 }
 
 func TestEpisodeIsTheLegacyID(t *testing.T) {
@@ -62,12 +62,12 @@ func TestConflictDispatch(t *testing.T) {
 		replay.Ledger{})
 	fd := family(t, dec)
 	expectFamily(t, fd, run.PRConflict, route.Dispatch, "")
-	name := "grdn-7-vigie-conflict-4-89abcdef-abc12345"
+	name := "grdn-5-vigie-conflict-4-89abcdef-abc12345"
 	if len(fd.Runs) != 1 {
 		t.Fatalf("runs %+v", fd.Runs)
 	}
 	rn := fd.Runs[0]
-	if rn.Name != name || rn.Branch != "kelos/vikunja-5" || rn.Identity.Variant != "gpt-sol" || rn.Identity.Workspace != "vigie" ||
+	if rn.Name != name || rn.Branch != "kelos/task-5" || rn.Identity.Variant != "gpt-sol" || rn.Identity.Workspace != "vigie" ||
 		rn.Identity.Project != "vigie" || rn.Profile.Mode != "followup" {
 		t.Errorf("run %+v", rn)
 	}
@@ -113,7 +113,7 @@ func TestConflictGates(t *testing.T) {
 			route.Ignore, route.ReasonNoLinkedTask},
 		{"linked task unread", conflictEvent(t, "vigie", false), route.State{PullRequest: conflictedPR()},
 			route.Retry, route.ReasonStateUnavailable},
-		{"another task read", conflictEvent(t, "vigie", false), route.State{PullRequest: conflictedPR(), PRTask: &route.PRTask{Ref: run.VikunjaRef(6), ID: 6}},
+		{"another task read", conflictEvent(t, "vigie", false), route.State{PullRequest: conflictedPR(), PRTask: &route.PRTask{Ref: run.GordonRef(6), ID: 6}},
 			route.Retry, route.ReasonStateUnavailable},
 	}
 	for _, c := range cases {
@@ -150,7 +150,7 @@ func TestConflictRefusedBeforeTheState(t *testing.T) {
 
 func TestConflictRunDeduplicates(t *testing.T) {
 	r := router()
-	name := "grdn-7-vigie-conflict-4-89abcdef-abc12345"
+	name := "grdn-5-vigie-conflict-4-89abcdef-abc12345"
 	st := conflictState(conflictedPR("kelos:follow-up"), "")
 	led := replay.Ledger{Runs: []route.RunRecord{{Name: name, Exists: true}}}
 	expectFamily(t, family(t, r.DecideAuthenticated(conflictEvent(t, "vigie", false), st, led)), run.PRConflict,
@@ -163,7 +163,7 @@ func TestConflictRunDeduplicates(t *testing.T) {
 
 func TestConflictVariant(t *testing.T) {
 	r := router()
-	linked := event.PullRequest{HeadRef: "kelos/vikunja-5", Labels: []string{"kelos:deepseek"}}
+	linked := event.PullRequest{HeadRef: "kelos/task-5", Labels: []string{"kelos:deepseek"}}
 	byHand := event.PullRequest{HeadRef: "fix-typo", Labels: []string{"kelos:gpt-sol"}}
 	cases := []struct {
 		name string
@@ -172,12 +172,12 @@ func TestConflictVariant(t *testing.T) {
 		want string
 		ok   bool
 	}{
-		{"task agent", linked, route.PRTask{Ref: run.VikunjaRef(5), ID: 5, Agent: "gpt-sol", DefaultAgent: "claude-sonnet"}, "gpt-sol", true},
-		{"project default", linked, route.PRTask{Ref: run.VikunjaRef(5), ID: 5, DefaultAgent: "claude-sonnet"}, "claude-sonnet", true},
-		{"unknown agent", linked, route.PRTask{Ref: run.VikunjaRef(5), ID: 5, Agent: "retired", DefaultAgent: "claude-sonnet"}, "claude-sonnet", true},
-		{"default variant", linked, route.PRTask{Ref: run.VikunjaRef(5), ID: 5}, "claude-opus", true},
+		{"task agent", linked, route.PRTask{Ref: run.GordonRef(5), ID: 5, Agent: "gpt-sol", DefaultAgent: "claude-sonnet"}, "gpt-sol", true},
+		{"project default", linked, route.PRTask{Ref: run.GordonRef(5), ID: 5, DefaultAgent: "claude-sonnet"}, "claude-sonnet", true},
+		{"unknown agent", linked, route.PRTask{Ref: run.GordonRef(5), ID: 5, Agent: "retired", DefaultAgent: "claude-sonnet"}, "claude-sonnet", true},
+		{"default variant", linked, route.PRTask{Ref: run.GordonRef(5), ID: 5}, "claude-opus", true},
 		{"no linked task", byHand, route.PRTask{DefaultAgent: "gpt-sol"}, "", false},
-		{"task zero", event.PullRequest{HeadRef: "kelos/vikunja-0"}, route.PRTask{}, "", false},
+		{"task zero", event.PullRequest{HeadRef: "kelos/task-0"}, route.PRTask{}, "", false},
 	}
 	for _, c := range cases {
 		got, ok := r.ConflictVariant(c.pr, c.task)
