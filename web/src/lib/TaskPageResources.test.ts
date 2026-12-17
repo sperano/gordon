@@ -18,8 +18,8 @@ const CHOICES = {
 		{ name: 'cores-8', cores: 8, default: true }
 	],
 	memoryChoices: [
-		{ name: '8Gi', memory: '8Gi', default: false },
-		{ name: '16Gi', memory: '16Gi', default: false }
+		{ name: 'memory-8', memory: '8Gi', default: false },
+		{ name: 'memory-16', memory: '16Gi', default: false }
 	]
 };
 
@@ -88,7 +88,7 @@ describe('TaskPage cores and memory', () => {
 	});
 
 	it('names no choice plain default without a configured default', async () => {
-		setup(thread({ ...CHOICES, task: { ...thread().task, status: 'BACKLOG', cores: null, memory: '16Gi' } }));
+		setup(thread({ ...CHOICES, task: { ...thread().task, status: 'BACKLOG', cores: null, memory: 'memory-16' } }));
 		await settle();
 		expect(options('Change memory')).toEqual(['Memory…', 'default', '8Gi']);
 	});
@@ -98,9 +98,9 @@ describe('TaskPage cores and memory', () => {
 		await settle();
 		await fireEvent.change(select('Change memory'), { target: { value: '1' } });
 		await settle();
-		expect(commands.setResources).toHaveBeenCalledWith('1', 'k1', { cores: 'cores-2', memory: '16Gi' });
+		expect(commands.setResources).toHaveBeenCalledWith('1', 'k1', { cores: 'cores-2', memory: 'memory-16' });
 		const sent = within(screen.getByRole('list', { name: 'Commands sent' }));
-		expect(sent.getByText('Cores: cores-2 · memory: 16Gi')).toBeTruthy();
+		expect(sent.getByText('Cores: cores-2 · memory: memory-16')).toBeTruthy();
 		expect(select('Change cores').disabled).toBe(true);
 		expect(select('Change memory').disabled).toBe(true);
 		expect(select('Change memory').value).toBe('');
@@ -109,7 +109,7 @@ describe('TaskPage cores and memory', () => {
 			entry(9, {
 				source: 'gordon',
 				kind: 'command',
-				detail: 'set-resources cores cores-2 memory 16Gi',
+				detail: 'set-resources cores cores-2 memory memory-16',
 				key: commandKey(1001, 'k1')
 			})
 		);

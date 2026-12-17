@@ -98,7 +98,8 @@ func (r Router) pullRequest(ev event.Event, st State, led Ledger) Decision {
 // A ready_for_review whose head moved reviews the fresh head: the
 // synchronize for that head may have been sent while the PR was a draft,
 // so no other delivery would start its review. The review runs wait for
-// the pull request's linked task, whose labels select their cores.
+// the pull request's linked task, whose row's choices select their
+// cores and memory.
 func (r Router) review(ev event.Event, proj profile.Project, st State, led Ledger) FamilyDecision {
 	p, sent, pr := r.Config.Policy, ev.GitHub.PullRequest, *st.PullRequest
 	fd := r.family(run.PRReview, proj.Name)

@@ -437,9 +437,9 @@ type NewTaskFields struct {
 	// ASK, DO or PLAN: the other modes run only on a task their owner created in Vikunja.
 	Mode   *TaskMode `json:"mode,omitempty"`
 	Effort *string   `json:"effort,omitempty"`
-	// The name of a configured cores choice; null leaves the task's labels, else the default choice, to select.
+	// The name of a configured cores choice; null leaves the default choice to select.
 	Cores *string `json:"cores,omitempty"`
-	// The name of a configured memory limit choice; null leaves the task's labels, else the default choice, to select.
+	// The name of a configured memory limit choice; null leaves the default choice to select.
 	Memory      *string `json:"memory,omitempty"`
 	Local       *bool   `json:"local,omitempty"`
 	ManualSteps *bool   `json:"manualSteps,omitempty"`
