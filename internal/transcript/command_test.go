@@ -129,6 +129,8 @@ func TestRefusalNotice(t *testing.T) {
 			"refused multiple-agents", "do was refused: multiple-agents"},
 		{"already so", event.Command{Name: event.CommandMergeWhenGreen}, family(route.Duplicate, "auto-merge-set"),
 			"unchanged auto-merge-set", "merge-when-green changed nothing: auto-merge-set"},
+		{"off already", event.Command{Name: event.CommandCancelMergeWhenGreen}, family(route.Duplicate, "auto-merge-unset"),
+			"unchanged auto-merge-unset", "cancel-merge-when-green changed nothing: auto-merge-unset"},
 		{"without a reason", event.Command{Name: event.CommandClose}, family(route.Ignore, ""),
 			"refused ignore", "close was refused: ignore"},
 		{"fan-out off", event.Command{Name: event.CommandFanOut, Text: "x"}, family(route.Ignore, route.ReasonFanOutOff),

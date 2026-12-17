@@ -602,7 +602,8 @@ labels, ntfy and auto-merge.
   with) and `parseQuickAdd` (`internal/quickadd` on the routing
   configuration, with the related tasks' titles; it stores nothing), and a
   mutation per owner command (`startTask`, `cancelTask`, `closeTask`,
-  `deleteTask`, `completeTask`, `rereview`, `mergeWhenGreen`, `setRelation`,
+  `deleteTask`, `completeTask`, `rereview`, `mergeWhenGreen`,
+  `cancelMergeWhenGreen`, `setRelation`,
   `runSteps`, `retract`, `sendMessage` for an ask, `createTask` with typed
   fields only, `branchedFrom` naming the transcript entry a subtask is
   branched from, checked against its parent's thread), each storing its
@@ -920,7 +921,8 @@ labels, ntfy and auto-merge.
   and the one-click commands (`CommandRow.svelte`: start, highlighted, on an
   open task not running, what the board's drag to running sends
   (`startTask`; none for an archived task), re-review, auto merge
-  (`mergeWhenGreen`), close as done, close as won't do, cancel, delete
+  (`mergeWhenGreen`; pressed while it is on, when a click turns it off:
+  `cancelMergeWhenGreen`), close as done, close as won't do, cancel, delete
   (`deleteTask`, on any task neither archived nor deleted); start, both
   closes, cancel and delete ask first) and a *Change agent* select offering
   the task's other agents (`agentTargets`: `setAgent`, the model its next

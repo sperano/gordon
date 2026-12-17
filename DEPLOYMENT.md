@@ -2267,7 +2267,8 @@ server do not change.
   the fresh task like any command: `startTask(id, key, agent)` `start`
   (the board's drag to running), `cancelTask` `cancel`, `closeTask`
   `close` (the drag to done), `completeTask` `complete`, `rereview` `re-review`, `mergeWhenGreen`
-  `merge-when-green`, `setRelation(id, key, kind, other, remove)`
+  `merge-when-green`, `cancelMergeWhenGreen` `cancel-merge-when-green`,
+  `setRelation(id, key, kind, other, remove)`
   `set-relation` (`kind` `PARENT`, `SUBTASK`, `BLOCKED_BY`, `BLOCKING`
   or `RELATED`; `other` a Gordon id, stored as its Vikunja id, in any
   project; the task itself is refused here, a relation that would close
@@ -3086,6 +3087,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `complete` | the live runs cancelled, the task marked done (no `Won't Do` label: done, as a merged pull request or a finished chain closes it), the row `done`; refused with `task-done` on a done task | the done cleanup |
 | `re-review` | a synthetic `pull_request` `synchronize` of the task's latest linked agent pull request at its fresh head | the review family (a head already reviewed stays a duplicate there) |
 | `merge-when-green` | the `auto_merge_label` as its `auto_merge_label_creator` made it | the readiness family merges a ready head |
+| `cancel-merge-when-green` | the `auto_merge_label` taken off; the duplicate `auto-merge-unset` when the task does not carry it as its `auto_merge_label_creator` made it, refused with `auto-merge-not-configured` without the label and its creator configured and `task-done` on a done task | the readiness family no longer merges the task's pull request |
 | `set-relation` | the Vikunja relation (`parent`, `subtask`, `blocked_by`, `blocking`, `related`) added, or removed with `"remove": true`, between any two tasks, whatever their projects. A parent, subtask, blocker or blocked task that would close a cycle is refused with `relation-cycle`: the fresh task already stands the other way to the other task, or Gordon's stored relations of that kind (`task_relations`) lead back from it | the requeues: the relation is written to `task_relations` at once, and so shows in the web app |
 | `run-steps` | the next post-merge step's runner Task (the first, or a failed one again as its next attempt) | the post-merge steps family runs the rest (see "Post-merge steps") |
 | `retract` | the task's queued messages taken back: each follow-up still waiting for its Task (only the one answering the Vikunja comment `comment` or the Gordon message `message`, when one is given) finished under the admission lock, its submission cancelled; one whose Task was created meanwhile is left running. When the retraction leaves no run of the task answering it (none unfinished, and no finished run whose Task Kelos still runs), the row goes from `running` to `waiting_on_you`, decided after the admission lock is released, on the task's locked row; refused with `nothing-queued` when nothing is queued | — |
@@ -3120,7 +3122,7 @@ move), `no-live-agent`, `pr-open`,
 `waiting-for-argocd`, `nothing-queued`, `ask-lane-off`, `fan-out-off`, `subtask-depth`, `subtask-cap`,
 `not-agent-subtask`, `nothing-to-wait-for`, `unknown-proposal`, `no-proposals`, `owner-only`, `no-wake`,
 `wake-no-run`, `proposal-not-approved` (a start of an agent's subtask the owner has not approved), and the duplicates `run-active`, `run-exists`,
-`auto-merge-set`, `relation-set`, `flag-set` and `proposals-decided`; a `set-relation` also `relation-cycle`; a `move` also `unknown-project`
+`auto-merge-set`, `auto-merge-unset`, `relation-set`, `flag-set` and `proposals-decided`; a `set-relation` also `relation-cycle`; a `move` also `unknown-project`
 and the duplicate `same-project`; a `delete` the duplicate `task-deleted`; a `set-resources`
 `unknown-cores-choice` and `unknown-memory-choice`. A start that dispatched is the
 decision's `dispatch`, one waiting for its blockers `act` with reason
@@ -3167,7 +3169,7 @@ fails or four requests are already in flight.
 Before Vikunja's removal (Gordon takes no Vikunja comment any more: the
 web app and the `/v2/` API send these commands), the owner's one-word
 Vikunja comment `/gordon <command>` (`start`,
-`cancel`, `close`, `complete`, `re-review`, `merge-when-green`, `run-steps`, `retract`: every queued message,
+`cancel`, `close`, `complete`, `re-review`, `merge-when-green`, `cancel-merge-when-green`, `run-steps`, `retract`: every queued message,
 `approve-subtasks` and `reject-subtasks`: every proposal still waiting), and `/gordon set-resources
 <cores> <memory>` (two choice names, `default` for none; a name with a blank cannot be sent this way),
 keyed `gordon-comment-<comment id>`, send the same command

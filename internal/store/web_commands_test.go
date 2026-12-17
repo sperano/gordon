@@ -125,7 +125,8 @@ func ownerCommands() []event.Command {
 	cancelBuild := event.Command{Key: event.WebKeyPrefix + "cancel-build", Name: event.CommandCancelBuild, Build: "b-1"}
 	return []event.Command{do, plan, note, start, webCommand(event.CommandCancel, "cancel"), webCommand(event.CommandClose, "close"),
 		webCommand(event.CommandComplete, "complete"),
-		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"), rel,
+		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"),
+		webCommand(event.CommandCancelMergeWhenGreen, "cmwg"), rel,
 		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, fix, setAgent, resources, webCreate("create"),
 		approve, reject, move, webCommand(event.CommandDelete, "delete"), cancelBuild}
 }
