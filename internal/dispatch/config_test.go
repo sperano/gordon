@@ -68,6 +68,10 @@ func TestValidateRefusals(t *testing.T) {
 		"empty prompt":   {family(dispatch.Family{Prompt: " \n"}), "family task-implement: prompt is required"},
 		"reserved label": {family(dispatch.Family{Prompt: "x", Labels: map[string]string{dispatch.ModeLabel: "implement"}}), dispatch.ModeLabel + " is set by Gordon"},
 		"variant label":  {family(dispatch.Family{Prompt: "x", Labels: map[string]string{dispatch.VariantLabel: "x"}}), dispatch.VariantLabel + " is set by Gordon"},
+		// The removed discuss mode's label stays reserved: a template
+		// setting it would mark a Task as a mode that no longer exists.
+		"removed discuss label": {family(dispatch.Family{Prompt: "x", Labels: map[string]string{"vikunja.spe.quebec/discuss": "x"}}),
+			"vikunja.spe.quebec/discuss is set by Gordon"},
 		"reserved annotation": {family(dispatch.Family{Prompt: "x", Annotations: map[string]string{dispatch.InboxAnnotation: "1"}}),
 			dispatch.InboxAnnotation + " is set by Gordon"},
 		"family pod label": {family(dispatch.Family{Prompt: "x", Pod: dispatch.Pod{Labels: map[string]string{"a": "b"}}}),

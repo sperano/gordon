@@ -19,7 +19,6 @@
 //   - ops: grdn-<task>-<project>-ops-<short variant>
 //   - aws-apply: grdn-<task>-<project>-aws-apply-<short variant>
 //   - ansible-apply: grdn-<task>-<project>-ansible-apply-<short variant>
-//   - discuss: grdn-<task>-<project>-discuss-<short variant>
 //   - Task `/gordon` follow-up (any of the four modes):
 //     grdn-<task>-<project>-followup-cmt<id>
 //   - follow-up of a Gordon-owned message (a do command):

@@ -134,8 +134,8 @@ labels, ntfy and auto-merge.
   review, merged done or, with post-merge steps, waiting on you, closed
   unmerged waiting on you, its readiness verdict ready to merge or back in
   review, a follow-up running (from review or ready to merge too: the run's
-  end puts the task back in review while its pull request is open; except on
-  a task done or won't do, which its read-only answer leaves closed), a
+  end puts the task back in review while its pull request is open; a do on
+  a task done or won't do is refused and leaves it closed), a
   close command won't do, a task marked done done or, with the Won't Do
   label, won't do), outside the families and their outcomes; the review-round caps and
   superseded reviews (no start notice on a pull request); the conflict runs;

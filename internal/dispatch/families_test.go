@@ -168,9 +168,14 @@ func TestFamiliesDropTheRemovedDiscussFamilies(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, key := range removedFamilyKeys {
-		if _, ok := legacy[run.Family(key)]; ok {
-			t.Errorf("legacy-keyed family %s decoded, want it dropped", key)
+		for _, name := range []string{key, "vikunja-" + strings.TrimPrefix(key, "task-")} {
+			if _, ok := legacy[run.Family(name)]; ok {
+				t.Errorf("legacy-keyed family %s decoded, want it dropped", name)
+			}
 		}
+	}
+	if _, ok := legacy[run.TaskImplement]; !ok {
+		t.Errorf("legacy-keyed families %v lack %s: the legacy names are not decoded", slices.Sorted(maps.Keys(legacy)), run.TaskImplement)
 	}
 	// Any other unknown key is still refused, so a misspelled family does
 	// not vanish silently.

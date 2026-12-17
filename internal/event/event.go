@@ -100,6 +100,10 @@ type Event struct {
 	// owner's behalf (AskCommandHeader, AskOwnerCommands); "" for any
 	// other delivery, the owner's own command among them.
 	Ask string
+	// ReceivedAt is when the delivery was received (Delivery.ReceivedAt),
+	// zero for one not stored: the time of the transcript entry a run's
+	// prompt quotes before the entry is recorded.
+	ReceivedAt time.Time
 }
 
 // Scope is the project hint the worker's per-project limit keys on: a
@@ -320,6 +324,16 @@ func contains(items []string, want string) bool {
 // Parse parses an authenticated delivery of a routed source (GitHub,
 // Alertmanager or a command; Vikunja is refused); any other source is ErrUnsupported.
 func Parse(d Delivery) (Event, error) {
+	ev, err := parse(d)
+	if err != nil {
+		return Event{}, err
+	}
+	ev.ReceivedAt = d.ReceivedAt
+	return ev, nil
+}
+
+// parse is Parse without the delivery's received time.
+func parse(d Delivery) (Event, error) {
 	switch d.Source {
 	case SourceGitHub:
 		return ParseGitHub(d)

@@ -26,16 +26,16 @@ const (
 const RefAskForOwner = "ask-for-owner"
 
 // MessageRefPrefix starts the ref of a Gordon-owned message's entry (a do
-// or a plan command's): the message's id follows, which a retract names.
+// command's): the message's id follows, which a retract names.
 const MessageRefPrefix = "message/"
 
 // MessageRef is the ref of the entry of Gordon-owned message id.
 func MessageRef(id int64) string { return MessageRefPrefix + strconv.FormatInt(id, 10) }
 
 // IsAskRelay reports whether ref is the ref of an entry an ask sent for
-// the owner: RefAskForOwner, or for a do or a plan RefAskForOwner, "/"
-// and the message's ref (MessageRef), which a retract names and the web
-// app follows.
+// the owner: RefAskForOwner, or for a do RefAskForOwner, "/" and the
+// message's ref (MessageRef), which a retract names and the web app
+// follows.
 func IsAskRelay(ref string) bool {
 	return ref == RefAskForOwner || strings.HasPrefix(ref, RefAskForOwner+"/")
 }

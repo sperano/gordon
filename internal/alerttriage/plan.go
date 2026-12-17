@@ -172,9 +172,9 @@ func (p *Planned) batch(s Settings, snap store.AlertSnapshot, queued []store.Ale
 const maxTitleNames = 3
 
 // BatchTask is a batch's task: in the alert triage's project, for its
-// variant and effort, in discuss mode (a follow-up on it answers
-// read-only), titled after the batch's alertnames, its Markdown
-// description listing the cause keys.
+// variant and effort, in do mode (a do on it is its start), titled after
+// the batch's alertnames, its Markdown description listing the cause
+// keys.
 func BatchTask(s Settings, causes []string) store.TaskRow {
 	var names []string
 	for _, c := range causes {

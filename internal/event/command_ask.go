@@ -14,9 +14,9 @@ import (
 // row too, its agent the identity. The owner's go
 // and no-go on proposals (OwnerSubtaskCommands) are among them: an ask
 // sends them only at the owner's explicit request, and no other agent's
-// row carries them. The owner's do and plan messages are too: their text
-// is the owner's instruction in the ask's words, recorded and quoted as
-// the ask's relay, never as text the owner typed. The messages that
+// row carries them. The owner's do message is too: its text is the
+// owner's instruction in the ask's words, recorded and quoted as the
+// ask's relay, never as text the owner typed. The messages that
 // start an ask (ask, fan-out), and the commands on a project or on no
 // task are none of them.
 var AskOwnerCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandDelete,

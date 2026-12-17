@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -14,21 +15,33 @@ import (
 const dropDiscussMode = "202612170659_drop_discuss_mode.sql"
 
 // TestDropDiscussModeRewritesRows: a task, an agent subtask and a
-// project default in discuss become do; rows in do are untouched.
+// project default in discuss become do; rows in do are untouched. An
+// approved discuss subtask not started (no task row, or one in the
+// backlog) goes back to proposed, its decision cleared, so the owner
+// approves the implementation run it would now get; one whose task
+// started, and every do subtask, keeps its state and decision.
 func TestDropDiscussModeRewritesRows(t *testing.T) {
 	_, _, dbURL := migratedFromBefore(t, dropDiscussMode, func(dbURL string) {
 		storetest.Exec(t, dbURL, `INSERT INTO tasks (project, title, status, mode)
-			VALUES ('gordon', 'Plan', 'backlog', 'discuss'), ('gordon', 'Do', 'backlog', 'do')`)
-		storetest.Exec(t, dbURL, `INSERT INTO agent_subtasks (parent, key, batch, position, title, mode, state)
-			VALUES (1, 'b/0', 'b', 0, 'Plan', 'discuss', 'approved'), (1, 'b/1', 'b', 1, 'Do', 'do', 'proposed')`)
+			VALUES ('gordon', 'Plan', 'backlog', 'discuss'), ('gordon', 'Do', 'backlog', 'do'),
+				('gordon', 'Created', 'backlog', 'discuss'), ('gordon', 'Started', 'running', 'discuss')`)
+		storetest.Exec(t, dbURL, `INSERT INTO agent_subtasks (parent, key, batch, position, title, mode, state, subtask,
+				decided_by, decided_at)
+			VALUES (1, 'b/0', 'b', 0, 'Plan', 'discuss', 'approved', NULL, 'eric', now()),
+				(1, 'b/1', 'b', 1, 'Do', 'do', 'proposed', NULL, '', NULL),
+				(1, 'b/2', 'b', 2, 'Created', 'discuss', 'approved',
+					(SELECT task_key FROM tasks WHERE title = 'Created'), 'eric', now()),
+				(1, 'b/3', 'b', 3, 'Started', 'discuss', 'approved',
+					(SELECT task_key FROM tasks WHERE title = 'Started'), 'eric', now()),
+				(1, 'b/4', 'b', 4, 'Rejected', 'discuss', 'rejected', NULL, 'eric', now()),
+				(1, 'b/5', 'b', 5, 'Approved do', 'do', 'approved', NULL, 'eric', now())`)
 		storetest.Exec(t, dbURL, `INSERT INTO project_settings (project, default_agent, default_mode, concurrency_slots)
 			VALUES ('planned', 'claude-opus', 'discuss', 1), ('doing', 'claude-opus', 'do', 1)`)
 	})
 	for _, c := range []struct{ query, want string }{
 		{`SELECT mode FROM tasks WHERE title = 'Plan'`, "do"},
 		{`SELECT mode FROM tasks WHERE title = 'Do'`, "do"},
-		{`SELECT mode FROM agent_subtasks WHERE key = 'b/0'`, "do"},
-		{`SELECT mode FROM agent_subtasks WHERE key = 'b/1'`, "do"},
+		{`SELECT string_agg(mode, ',' ORDER BY position) FROM agent_subtasks WHERE batch = 'b'`, "do,do,do,do,do,do"},
 		{`SELECT default_mode FROM project_settings WHERE project = 'planned'`, "do"},
 		{`SELECT default_mode FROM project_settings WHERE project = 'doing'`, "do"},
 	} {
@@ -38,11 +51,16 @@ func TestDropDiscussModeRewritesRows(t *testing.T) {
 			t.Errorf("%s = %q, want %q", c.query, mode, c.want)
 		}
 	}
-	// Approval states and the other rows are kept as they were.
-	var states []string
-	storetest.QueryRow(t, dbURL, `SELECT array_agg(state ORDER BY position) FROM agent_subtasks WHERE batch = 'b'`, nil, &states)
-	if len(states) != 2 || states[0] != "approved" || states[1] != "proposed" {
-		t.Errorf("subtask states %v, want [approved proposed]", states)
+	var states, deciders []string
+	var decided []bool
+	storetest.QueryRow(t, dbURL, `SELECT array_agg(state ORDER BY position), array_agg(decided_by ORDER BY position),
+		array_agg(decided_at IS NOT NULL ORDER BY position) FROM agent_subtasks WHERE batch = 'b'`, nil,
+		&states, &deciders, &decided)
+	wantStates := []string{"proposed", "proposed", "proposed", "approved", "rejected", "approved"}
+	wantDeciders := []string{"", "", "", "eric", "eric", "eric"}
+	wantDecided := []bool{false, false, false, true, true, true}
+	if !slices.Equal(states, wantStates) || !slices.Equal(deciders, wantDeciders) || !slices.Equal(decided, wantDecided) {
+		t.Errorf("subtasks %v %v %v, want %v %v %v", states, deciders, decided, wantStates, wantDeciders, wantDecided)
 	}
 }
 

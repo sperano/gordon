@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/event"
@@ -17,11 +18,26 @@ import (
 // messageText is the Gordon-owned message of the samples below.
 const messageText = "wrap the call, *then* go"
 
+// messageReceivedAt is when the samples' message was received: after
+// the last entry of sampleTranscript.
+var messageReceivedAt = time.Date(2026, 12, 1, 9, 7, 0, 0, time.UTC)
+
 // messageSent is a do command on the sample task: a Gordon-owned message
 // whose inbox row, and so whose id, is inboxID.
 func messageSent(t event.Task) sample {
 	body, _ := json.Marshal(event.Command{Key: "web-k1", Task: t.ID, Name: event.CommandDo, Text: messageText})
-	return sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID}, route.State{Task: &t}, 0}
+	return sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID, ReceivedAt: messageReceivedAt},
+		route.State{Task: &t}, 0}
+}
+
+// askMessageSent is messageSent sent by the ask Session of agent on the
+// owner's behalf.
+func askMessageSent(t event.Task, agent string) sample {
+	body, _ := json.Marshal(event.Command{Key: event.AskKeyPrefix + "send_do-r1", Task: t.ID, Name: event.CommandDo,
+		Text: messageText})
+	return sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID, ReceivedAt: messageReceivedAt,
+		Headers: map[string]string{event.AgentCommandHeader: "mcp", event.AskCommandHeader: agent}},
+		route.State{Task: &t}, 0}
 }
 
 // TestMessageFollowUpIsBuilt renders the follow-up of a Gordon-owned
@@ -60,10 +76,9 @@ func TestMessageFollowUpIsBuilt(t *testing.T) {
 
 // TestMessageStartQuotesTheDescription: a do on a task not started is
 // its start, and its implementation run's prompt is the start's: the
-// description as the body, the message nowhere but in the transcript
-// (which the Preparer reads without leaving the message out:
-// TestTranscriptReadKeepsTheMessageOfADoStart); no message or comment
-// is named.
+// description as the body, the message nowhere but as the transcript's
+// newest entry (TestTranscriptReadAddsTheMessageOfADoStart); no message
+// or comment is named.
 func TestMessageStartQuotesTheDescription(t *testing.T) {
 	cfg := fixture(t)
 	rn, _ := prepared(t, cfg, messageSent(vikunjaTask(gordonID)), run.TaskCommand)
@@ -72,12 +87,18 @@ func TestMessageStartQuotesTheDescription(t *testing.T) {
 		t.Fatalf("run %q %+v, Task %+v", rn.Name, rn.Identity, rn.Task)
 	}
 	start, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
-	if rn.Task.Spec.Prompt != start.Task.Spec.Prompt {
-		t.Errorf("prompt differs from the start's:\n%s\n---\n%s", rn.Task.Spec.Prompt, start.Task.Spec.Prompt)
-	}
 	prompt := rn.Task.Spec.Prompt
-	if !strings.Contains(prompt, desc) || strings.Contains(prompt, messageText) || strings.Contains(prompt, "Message:") {
-		t.Errorf("prompt quotes the message or lacks the description:\n%s", prompt)
+	// The start's prompt, with the message as the transcript's newest entry.
+	want := strings.Replace(start.Task.Spec.Prompt, transcriptBlock(sampleRendered),
+		transcriptBlock(sampleRendered+"\n\n"+doStartRendered), 1)
+	if want == start.Task.Spec.Prompt {
+		t.Fatalf("start prompt lacks the transcript:\n%s", start.Task.Spec.Prompt)
+	}
+	if prompt != want {
+		t.Errorf("prompt:\n%s\n--- want:\n%s", prompt, want)
+	}
+	if !strings.Contains(prompt, desc) || strings.Count(prompt, messageText) != 1 || strings.Contains(prompt, "Message:") {
+		t.Errorf("prompt names the message or lacks the description:\n%s", prompt)
 	}
 }
 
@@ -87,13 +108,7 @@ func TestMessageStartQuotesTheDescription(t *testing.T) {
 // owner.
 func TestAskMessageFollowUpQuotesTheRelay(t *testing.T) {
 	cfg := fixture(t)
-	task := vikunjaTask(gordonID, "pr open")
-	body, _ := json.Marshal(event.Command{Key: event.AskKeyPrefix + "send_do-r1", Task: task.ID, Name: event.CommandDo,
-		Text: messageText})
-	s := sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID,
-		Headers: map[string]string{event.AgentCommandHeader: "mcp", event.AskCommandHeader: "claude-opus"}},
-		route.State{Task: &task}, 0}
-	rn, _ := prepared(t, cfg, s, run.TaskFollowUp)
+	rn, _ := prepared(t, cfg, askMessageSent(vikunjaTask(gordonID, "pr open"), "claude-opus"), run.TaskFollowUp)
 	prompt := rn.Task.Spec.Prompt
 	want := "<request>\n" + transcript.Relayed("claude-opus", messageText) + "\n</request>"
 	if !strings.Contains(prompt, want) || !strings.Contains(prompt, "Owner: eric\nMessage: 42 (sent through Gordon)\n") {
