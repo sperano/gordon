@@ -84,8 +84,9 @@ var lifecycleTools = []askOwnerTool{
 	lifecycleTool(ToolStartTask, "Start task", "For the owner: start the task (the board's drag to running). "+
 		"agent is assigned when the task has none. Gordon refuses a start of a done task, one already started, "+
 		"one whose project's start rules refuse it, and an agent's subtask the owner has not approved "+
-		"(proposed or rejected: proposal-not-approved): only the owner's go in the web app approves a "+
-		"proposal, and no ask sends it; an approved one starts like any task."+archivedNote+ownerCommandNote,
+		"(proposed or rejected: proposal-not-approved): only the owner's go approves a proposal (the web app, "+
+		"or approve_subtasks when the owner asks for it); an approved one starts like any task."+archivedNote+
+		ownerCommandNote,
 		false, map[string]any{"agent": startAgentProperty}, event.CommandStart),
 	lifecycleTool(ToolCancelTask, "Cancel task", "For the owner: cancel the task's live runs, or its queued "+
 		"start. On an archived task, only a run still live is stopped."+ownerCommandNote,

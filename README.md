@@ -171,12 +171,13 @@ labels, ntfy and auto-merge.
   the owner's commands an ask Session sends for the owner
   (`AskOwnerCommands`: start, cancel, close, complete, delete, re-review,
   merge when green and its cancel, run-steps, retract, note,
-  set-fix-suggestions, set-agent, set-resources; only on an ask's row,
+  set-fix-suggestions, set-agent, set-resources, approve-subtasks,
+  reject-subtasks; only on an ask's row,
   `X-Gordon-Ask-Command`, decided as the owner's and recorded in the
   transcript as the ask's agent's, ref `ask-for-owner`),
   the owner's go or no-go on an agent's proposed
   subtasks (approve-subtasks, reject-subtasks: web, `/v2/` and `/gordon`
-  only, never an agent) and Gordon's own wake of a task whose awaited
+  and an ask for the owner, never a run's agent) and Gordon's own wake of a task whose awaited
   subtasks are settled (`wake`, the only path that starts that task's next
   run, family `task-wake`; the agent subtasks' scheduling family
   `task-subtasks` starts children only, though a start makes the
@@ -579,6 +580,11 @@ labels, ntfy and auto-merge.
   `re-review`, `merge-when-green` and `run-steps` the same way, each
   refusing an archived task at once; the worker's other refusals (no
   open pull request, a done task, no pending step, ...) come as notices.
+  `approve_subtasks` and `reject_subtasks` (`ask_proposals.go`) send the
+  owner's `approve-subtasks` and `reject-subtasks` the same way, on the
+  proposals of the subtasks named or every one still waiting; an
+  archived parent's included (the worker decides an ask's, leaving the
+  parent's status alone). No run's token reaches them.
   No tool sends the owner's `do` or `plan`: their text would become a
   run's spec as the owner's words; an ask starts a run with `start_task`.
   Every token, `global-chat`'s included, also reads

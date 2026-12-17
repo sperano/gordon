@@ -280,7 +280,8 @@ var (
 // agentCommandNames are event.AgentCommands and event.AgentSharedCommands
 // as text: the only commands an agent's row on a task may carry, so no
 // agent row is ever the owner's go on its own proposals
-// (event.OwnerSubtaskCommands).
+// (event.OwnerSubtaskCommands), but an ask's for the owner
+// (askInsertCondition).
 func agentCommandNames() []string { return commandNames(agentTaskCommands()) }
 
 // agentTaskCommands are the commands an agent's row on a task may carry.

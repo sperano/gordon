@@ -170,10 +170,12 @@ func closeRejected(dec *route.Decision, subtasks []int64) error {
 // resumeWaitingParent sets the decision's status change of a parent
 // waiting on the owner to running once no proposal of it waits and a
 // wake of it is pending: after the owner's go, or a wake request
-// decided once the run that asked for it ended.
+// decided once the run that asked for it ended. An archived parent,
+// whose proposals an ask still decides for the owner, keeps its status
+// (resumableParent): Gordon starts no run of it.
 func resumeWaitingParent(ctx context.Context, tx pgx.Tx, dec *route.Decision, parent int64) error {
 	var waking bool
-	if err := tx.QueryRow(ctx, waitingForSubtasks, parent).Scan(&waking); err != nil {
+	if err := tx.QueryRow(ctx, resumableParent, parent).Scan(&waking); err != nil {
 		return err
 	}
 	if waking {
@@ -187,6 +189,11 @@ func resumeWaitingParent(ctx context.Context, tx pgx.Tx, dec *route.Decision, pa
 // waiting for the owner's go: it waits for its subtasks.
 const waitingForSubtasks = `SELECT EXISTS (SELECT 1 FROM subtask_wakes WHERE parent = $1 AND state = 'pending')
 	AND NOT EXISTS (SELECT 1 FROM agent_subtasks WHERE parent = $1 AND state = 'proposed')`
+
+// resumableParent reports a task waiting for its subtasks
+// (waitingForSubtasks) that is not archived.
+const resumableParent = waitingForSubtasks +
+	` AND NOT EXISTS (SELECT 1 FROM tasks WHERE task_key = $1 AND archived_at IS NOT NULL)`
 
 // nonNilIDs is ids, or an empty list for nil (a NULL array matches no
 // cardinality test).
