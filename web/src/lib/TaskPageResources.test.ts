@@ -72,47 +72,25 @@ const select = (name: string) => screen.getByRole('combobox', { name }) as HTMLS
 describe('TaskPage cores and memory', () => {
 	afterEach(cleanup);
 
-	it('offers none as its labels\' choice when the labels select one, as the default otherwise', async () => {
-		const labelled = chosen('WAITING_ON_YOU', {
-			labelChoices: { cores: 'cores-8', memory: null, coresConflict: false, memoryConflict: false }
-		});
-		setup({ ...labelled, task: { ...labelled.task, memory: '8Gi' } });
-		await settle();
-		expect(options('Change cores')).toEqual(['Cores…', 'cores-8 (labels)', 'cores-1 (1 core)', 'cores-8 (8 cores)']);
-		expect(options('Change memory')).toEqual(['Memory…', 'default', '16Gi (16Gi)']);
-	});
-
-	it('offers none as its labels\' conflict when they select different ones', async () => {
-		const labelled = chosen('WAITING_ON_YOU', {
-			labelChoices: { cores: null, memory: null, coresConflict: false, memoryConflict: true }
-		});
-		setup({ ...labelled, task: { ...labelled.task, memory: '8Gi' } });
-		await settle();
-		expect(options('Change memory')).toEqual(['Memory…', 'labels conflict', '16Gi (16Gi)']);
-	});
-
-	it('shows the header chips by its labels\' choice, and their conflict rather than the default', async () => {
-		const labelled = chosen('WAITING_ON_YOU', {
-			labelChoices: { cores: 'cores-8', memory: null, coresConflict: false, memoryConflict: true }
-		});
-		setup({ ...labelled, task: { ...labelled.task, cores: null } });
+	it('shows the header chips by the values of its choices, the default\'s without one', async () => {
+		setup(chosen('WAITING_ON_YOU'));
 		await settle();
 		const chips = [...document.querySelectorAll('.task-header .fields > *')].slice(3, 5);
-		expect(chips.map((c) => c.textContent)).toEqual(['cores cores-8 (labels)', 'memory labels conflict']);
+		expect(chips.map((c) => c.textContent)).toEqual(['2 cores', 'memory default']);
 	});
 
 	it('offers every choice but the task\'s own, default among them with its value', async () => {
 		setup(chosen('WAITING_ON_YOU'));
 		await settle();
-		expect(options('Change cores')).toEqual(['Cores…', 'default (8 cores)', 'cores-1 (1 core)', 'cores-8 (8 cores)']);
-		expect(options('Change memory')).toEqual(['Memory…', '8Gi (8Gi)', '16Gi (16Gi)']);
+		expect(options('Change cores')).toEqual(['Cores…', 'default (8 cores)', '1 core', '8 cores']);
+		expect(options('Change memory')).toEqual(['Memory…', '8Gi', '16Gi']);
 		expect(screen.queryByText(/apply from the next run/)).toBeNull();
 	});
 
 	it('names no choice plain default without a configured default', async () => {
 		setup(thread({ ...CHOICES, task: { ...thread().task, status: 'BACKLOG', cores: null, memory: '16Gi' } }));
 		await settle();
-		expect(options('Change memory')).toEqual(['Memory…', 'default', '8Gi (8Gi)']);
+		expect(options('Change memory')).toEqual(['Memory…', 'default', '8Gi']);
 	});
 
 	it('sends the whole choice with the one picked changed, waits, then shows it done', async () => {

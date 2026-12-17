@@ -335,13 +335,3 @@ func (s *Store) LastMessages(ctx context.Context, ids []int64) ([]TaskMessage, e
 		return m, err
 	})
 }
-
-// TaskLabelTitles are the titles of the labels of the task of Gordon id
-// id, in title order; none for a task without labels or no such task.
-func (s *Store) TaskLabelTitles(ctx context.Context, id int64) ([]string, error) {
-	rows, err := s.pool.Query(ctx, `SELECT title FROM task_labels WHERE task_id = $1 ORDER BY title`, id)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
-}

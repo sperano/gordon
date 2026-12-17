@@ -9,8 +9,8 @@ import (
 	"github.com/sperano/gordon/internal/run"
 )
 
-// Choice names of choicesFixture: the row's choices, and the labels a
-// row's choice wins over.
+// Choice names of choicesFixture: the row's choices, and choices a
+// task's labels name, which select nothing.
 const (
 	rowCores    = "cores:6"
 	rowMemory   = "memory:16"
@@ -22,8 +22,8 @@ const (
 func choicesFixture(t *testing.T) dispatch.Config {
 	t.Helper()
 	cfg := fixture(t)
-	cfg.CoreLabels = map[string]int{rowCores: 6, labelCores: 2}
-	cfg.MemoryLabels = map[string]string{rowMemory: "16Gi", labelMemory: "2Gi"}
+	cfg.CoreChoices = map[string]int{rowCores: 6, labelCores: 2}
+	cfg.MemoryChoices = map[string]string{rowMemory: "16Gi", labelMemory: "2Gi"}
 	return cfg
 }
 
@@ -43,8 +43,8 @@ func withLinkedRow(s sample, r route.Resources, labels ...string) sample {
 }
 
 // TestRowChoicesMatchGoldens: a task row's choice sets the run's CPU
-// request and memory limit, and wins over the task's labels: the Task
-// built with the labels too is the same golden.
+// request and memory limit, whatever the task's labels: the Task built
+// with labels naming other choices is the same golden.
 func TestRowChoicesMatchGoldens(t *testing.T) {
 	cfg := choicesFixture(t)
 	row := route.Resources{Cores: rowCores, Memory: rowMemory}
@@ -69,10 +69,10 @@ func TestRowChoicesMatchGoldens(t *testing.T) {
 	}
 }
 
-// TestRowWithoutChoiceTakesLabels: a row with no choice, or one choosing
-// only cores, leaves the rest to the labels; an unread row (nil) the
-// whole.
-func TestRowWithoutChoiceTakesLabels(t *testing.T) {
+// TestLabelsSelectNoChoice: labels naming configured choices select
+// nothing: a row with no choice, an unread row (nil) or one choosing only
+// cores leave the rest to the composed pod (no default is configured).
+func TestLabelsSelectNoChoice(t *testing.T) {
 	cfg := choicesFixture(t)
 	labelled := taskUpdated(vikunjaTask(gordonID, labelCores, labelMemory), "claude-opus")
 	cases := []struct {
@@ -80,11 +80,11 @@ func TestRowWithoutChoiceTakesLabels(t *testing.T) {
 		sample                    sample
 		cpu, memRequest, memLimit string
 	}{
-		{"unread row", labelled, "2", "2Gi", "2Gi"},
-		{"row without choice", withRow(labelled, route.Resources{}), "2", "2Gi", "2Gi"},
-		{"row choosing cores", withRow(labelled, route.Resources{Cores: rowCores}), "6", "2Gi", "2Gi"},
-		{"row choosing memory", withRow(labelled, route.Resources{Memory: rowMemory}), "2", "4Gi", "16Gi"},
-		{"linked row without choice", withLinkedRow(prComment(), route.Resources{}, labelCores, labelMemory), "2", "2Gi", "2Gi"},
+		{"unread row", labelled, "3", "4Gi", "8Gi"},
+		{"row without choice", withRow(labelled, route.Resources{}), "3", "4Gi", "8Gi"},
+		{"row choosing cores", withRow(labelled, route.Resources{Cores: rowCores}), "6", "4Gi", "8Gi"},
+		{"row choosing memory", withRow(labelled, route.Resources{Memory: rowMemory}), "3", "4Gi", "16Gi"},
+		{"linked row without choice", withLinkedRow(prComment(), route.Resources{}, labelCores, labelMemory), "3", "4Gi", "8Gi"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -98,9 +98,18 @@ func TestRowWithoutChoiceTakesLabels(t *testing.T) {
 	}
 }
 
+// TestConflictingLabelsRefuseNothing: labels naming different cores and
+// memory choices, which used to refuse the Task, are ignored.
+func TestConflictingLabelsRefuseNothing(t *testing.T) {
+	cfg := choicesFixture(t)
+	s := taskUpdated(vikunjaTask(gordonID, labelCores, rowCores, labelMemory, rowMemory), "claude-opus")
+	rn, _ := prepared(t, cfg, s, run.TaskImplement)
+	assertResources(t, rn.Task.Spec.Worker.PodOverrides.Resources, "3", "4Gi", "8Gi")
+}
+
 // TestRowChoiceNotConfiguredRefusesTask: a row naming a choice the
 // configuration no longer lists refuses the Task with its own code,
-// rather than falling back on the labels or the configured default.
+// rather than falling back on the configured default.
 func TestRowChoiceNotConfiguredRefusesTask(t *testing.T) {
 	cfg := choicesFixture(t)
 	cfg.DefaultCores = rowCores

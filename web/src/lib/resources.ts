@@ -1,20 +1,20 @@
-// How the cores and memory choices read: a choice by its value, and the
-// configured default among them (the one a task's runs take without a
-// choice of their own), shown by its value rather than left unnamed.
-import type { CoreChoice, LabelChoices, MemoryChoice } from './thread';
+// How the cores and memory choices read: a choice by its value ("2
+// cores", "8Gi"), never its name, and the configured default among them
+// (the one a task's runs take without a choice of their own), shown by
+// its value rather than left unnamed.
+import type { CoreChoice, MemoryChoice } from './thread';
 
-// The web reads no task labels, and a task's labels choose before the
-// default: a task without a choice says so where its default is shown.
-export const NO_CORES_TITLE = "The cores its runs request: without a choice, its labels', else the default";
-export const NO_MEMORY_TITLE = "The memory limit of its runs: without a choice, its labels', else the default";
-// A task without a choice whose labels select one: its runs take the labels'.
-export const LABEL_CORES_TITLE = 'The cores its labels choose: its runs take them without a choice of their own';
-export const LABEL_MEMORY_TITLE = 'The memory limit its labels choose: its runs take it without a choice of their own';
-// A task without a choice whose labels select different ones: dispatch
-// refuses its runs rather than taking the default.
-export const LABELS_CONFLICT = 'labels conflict';
-export const CONFLICT_CORES_TITLE = 'Its labels select different cores: its runs are refused until it has a choice of its own';
-export const CONFLICT_MEMORY_TITLE = 'Its labels select different memory limits: its runs are refused until it has a choice of its own';
+// How a task without a cores choice reads where nothing else says cores.
+export const NO_DEFAULT_CORES = 'default cores';
+export const CORES_TITLE = 'The cores its runs request';
+export const MEMORY_TITLE = 'The memory limit of its runs';
+// A task without a choice: its runs take the configured default.
+export const NO_CORES_TITLE = 'The cores its runs request: without a choice, the default';
+export const NO_MEMORY_TITLE = 'The memory limit of its runs: without a choice, the default';
+// A task whose choice the configuration no longer lists: dispatch refuses
+// its runs rather than taking the default.
+export const UNKNOWN_CORES_TITLE = 'A cores choice no longer configured: its runs are refused until it is changed';
+export const UNKNOWN_MEMORY_TITLE = 'A memory choice no longer configured: its runs are refused until it is changed';
 
 /** The value of a cores choice: "1 core", "8 cores". */
 export function coresValue(c: Pick<CoreChoice, 'cores'>): string {
@@ -38,26 +38,27 @@ export function noMemoryLabel(choices: readonly MemoryChoice[], word = 'default'
 	return d ? `${word} (${d.memory})` : word;
 }
 
-/** How a task without a cores choice reads: its labels' choice, "cores:8 (labels)", "labels conflict" when they select different ones, else as noCoresLabel. */
-export function unsetCoresLabel(choices: readonly CoreChoice[], labels?: LabelChoices | null, word = 'default'): string {
-	if (labels?.coresConflict) return LABELS_CONFLICT;
-	return labels?.cores ? `${labels.cores} (labels)` : noCoresLabel(choices, word);
+/** How a task's cores choice reads: its value, "8 cores"; without one, "default (2 cores)", or "default cores" without a configured default; its name when no choice is called so. */
+export function coresLabel(choices: readonly CoreChoice[], name: string | null | undefined): string {
+	if (!name) return defaultChoice(choices) ? noCoresLabel(choices) : NO_DEFAULT_CORES;
+	const c = choices.find((c) => c.name === name);
+	return c ? coresValue(c) : name;
 }
 
-/** How a task without a memory choice reads: its labels' choice, "memory:16 (labels)", "labels conflict" when they select different ones, else as noMemoryLabel. */
-export function unsetMemoryLabel(choices: readonly MemoryChoice[], labels?: LabelChoices | null, word = 'default'): string {
-	if (labels?.memoryConflict) return LABELS_CONFLICT;
-	return labels?.memory ? `${labels.memory} (labels)` : noMemoryLabel(choices, word);
+/** How a task's memory choice reads: its value, "16Gi"; as noMemoryLabel without one; its name when no choice is called so. */
+export function memoryLabel(choices: readonly MemoryChoice[], name: string | null | undefined): string {
+	if (!name) return noMemoryLabel(choices);
+	return choices.find((c) => c.name === name)?.memory ?? name;
 }
 
-/** The title of the cores chip of a task without a choice: its labels' choice, their conflict, else the default. */
-export function unsetCoresTitle(labels?: LabelChoices | null): string {
-	if (labels?.coresConflict) return CONFLICT_CORES_TITLE;
-	return labels?.cores ? LABEL_CORES_TITLE : NO_CORES_TITLE;
+/** The title of a task's cores chip: its choice, none (the default), or one no longer configured. */
+export function coresTitle(choices: readonly CoreChoice[], name: string | null | undefined): string {
+	if (!name) return NO_CORES_TITLE;
+	return choices.some((c) => c.name === name) ? CORES_TITLE : UNKNOWN_CORES_TITLE;
 }
 
-/** The title of the memory chip of a task without a choice: its labels' choice, their conflict, else the default. */
-export function unsetMemoryTitle(labels?: LabelChoices | null): string {
-	if (labels?.memoryConflict) return CONFLICT_MEMORY_TITLE;
-	return labels?.memory ? LABEL_MEMORY_TITLE : NO_MEMORY_TITLE;
+/** The title of a task's memory chip: its choice, none (the default), or one no longer configured. */
+export function memoryTitle(choices: readonly MemoryChoice[], name: string | null | undefined): string {
+	if (!name) return NO_MEMORY_TITLE;
+	return choices.some((c) => c.name === name) ? MEMORY_TITLE : UNKNOWN_MEMORY_TITLE;
 }

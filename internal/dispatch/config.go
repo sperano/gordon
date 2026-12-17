@@ -126,27 +126,24 @@ type Config struct {
 	// TranscriptMaxBytes caps the rendered transcript a Vikunja run's
 	// prompt quotes as transcript: the newest entries that fit are kept.
 	TranscriptMaxBytes int `json:"transcript_max_bytes,omitempty"`
-	// CoreLabels maps trusted Vikunja or GitHub label names to whole CPU
-	// cores requested by the agent container. Its keys are also the
-	// choices a task row may name (tasks.cores), which win over the
-	// labels; a row naming no key refuses the Task. Labels outside this
-	// map do nothing; two labels selecting different values refuse the
-	// Task.
-	CoreLabels map[string]int `json:"core_labels,omitempty"`
-	// MemoryLabels maps trusted Vikunja label names to the memory limit
-	// (a Kubernetes quantity of whole bytes, "16Gi") of the agent container; a composed
-	// memory request above it is lowered to it. Its keys are also the
-	// choices a task row may name (tasks.memory), which win over the
-	// labels; a row naming no key refuses the Task. Labels outside this
-	// map do nothing; two labels selecting different quantities refuse
-	// the Task.
-	MemoryLabels map[string]string `json:"memory_labels,omitempty"`
-	// DefaultCores and DefaultMemory name the core_labels and
-	// memory_labels choices a task's runs take when neither its row nor
-	// its labels choose one ("" for none: the composed pod's own): the
-	// value the web app shows and preselects instead of an unnamed
-	// default. A run with no task (a pull request linked to none) keeps
-	// the composed pod's.
+	// CoreChoices maps the names of the cores choices a task row may
+	// name (tasks.cores, "cores:2") to the whole CPU cores the agent
+	// container requests; a row naming no key refuses the Task. Read
+	// from core_choices, or from its former name core_labels
+	// (UnmarshalJSON). Labels select nothing.
+	CoreChoices map[string]int `json:"core_choices,omitempty"`
+	// MemoryChoices maps the names of the memory choices a task row may
+	// name (tasks.memory, "memory:8") to the memory limit (a Kubernetes
+	// quantity of whole bytes, "8Gi") of the agent container; a composed
+	// memory request above it is lowered to it. A row naming no key
+	// refuses the Task. Read from memory_choices, or from its former name
+	// memory_labels (UnmarshalJSON). Labels select nothing.
+	MemoryChoices map[string]string `json:"memory_choices,omitempty"`
+	// DefaultCores and DefaultMemory name the core_choices and
+	// memory_choices a task's runs take when its row chooses none ("" for
+	// none: the composed pod's own): the value the web app shows and
+	// preselects instead of an unnamed default. A run with no task (a
+	// pull request linked to none) keeps the composed pod's.
 	DefaultCores  string `json:"default_cores,omitempty"`
 	DefaultMemory string `json:"default_memory,omitempty"`
 	// ArchLabels maps trusted Vikunja label names to a

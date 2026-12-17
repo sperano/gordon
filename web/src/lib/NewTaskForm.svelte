@@ -369,7 +369,7 @@
 			<select id={`${uid}-cores`} bind:value={draft.cores}>
 				<option value="">{noCoresLabel(project?.cores ?? [], 'Default')}</option>
 				{#each project?.cores ?? [] as choice (choice.name)}
-					<option value={choice.name}>{choice.name} ({coresValue(choice)})</option>
+					<option value={choice.name}>{coresValue(choice)}</option>
 				{/each}
 			</select>
 		</div>
@@ -378,7 +378,7 @@
 			<select id={`${uid}-memory`} bind:value={draft.memory}>
 				<option value="">{noMemoryLabel(project?.memory ?? [], 'Default')}</option>
 				{#each project?.memory ?? [] as choice (choice.name)}
-					<option value={choice.name}>{choice.name} ({choice.memory})</option>
+					<option value={choice.name}>{choice.memory}</option>
 				{/each}
 			</select>
 		</div>

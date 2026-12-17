@@ -66,8 +66,8 @@ const (
 	// agent. Only the owner sends it.
 	CommandSetAgent CommandName = "set-agent"
 	// CommandSetResources sets the task row's cores and memory choices,
-	// which its next runs take before its labels. Only the owner sends
-	// it.
+	// which its next runs take before the configured defaults. Only the
+	// owner sends it.
 	CommandSetResources CommandName = "set-resources"
 	// CommandDo is the owner's message sent through Gordon (the web app's
 	// reply box in do mode, the /v2/ API) rather than as a Vikunja comment:

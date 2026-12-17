@@ -11,18 +11,23 @@ import (
 const (
 	defaultCores  = "cores:4"
 	defaultMemory = "memory:12"
+	// eightCores is a configured choice a task's label names.
+	eightCores = "cores:8"
 )
 
 // TestDefaultChoicesApplyLast: a task's run takes default_cores and
-// default_memory only where neither its row nor its labels choose; a
-// pull request linked to no task keeps the composed pod's resources.
+// default_memory where its row chooses none, whatever its labels (a
+// cores:8 label naming a configured choice included); a pull request
+// linked to no task keeps the composed pod's resources.
 func TestDefaultChoicesApplyLast(t *testing.T) {
 	cfg := choicesFixture(t)
-	cfg.CoreLabels[defaultCores] = 4
-	cfg.MemoryLabels[defaultMemory] = "12Gi"
+	cfg.CoreChoices[defaultCores] = 4
+	cfg.MemoryChoices[defaultMemory] = "12Gi"
+	cfg.CoreChoices[eightCores] = 8
 	cfg.DefaultCores, cfg.DefaultMemory = defaultCores, defaultMemory
 	plain := taskUpdated(vikunjaTask(gordonID), "claude-opus")
 	labelled := taskUpdated(vikunjaTask(gordonID, labelCores, labelMemory), "claude-opus")
+	eightLabel := taskUpdated(vikunjaTask(gordonID, eightCores), "claude-opus")
 	cases := []struct {
 		name                      string
 		sample                    sample
@@ -33,7 +38,10 @@ func TestDefaultChoicesApplyLast(t *testing.T) {
 		{"row without choice", withRow(plain, route.Resources{}), run.TaskImplement, "4", "4Gi", "12Gi"},
 		{"row choosing cores", withRow(plain, route.Resources{Cores: rowCores}), run.TaskImplement, "6", "4Gi", "12Gi"},
 		{"row choosing memory", withRow(plain, route.Resources{Memory: rowMemory}), run.TaskImplement, "4", "4Gi", "16Gi"},
-		{"labels", labelled, run.TaskImplement, "2", "2Gi", "2Gi"},
+		{"labels", labelled, run.TaskImplement, "4", "4Gi", "12Gi"},
+		{"cores:8 label", eightLabel, run.TaskImplement, "4", "4Gi", "12Gi"},
+		{"cores:8 label, row without choice", withRow(eightLabel, route.Resources{}), run.TaskImplement, "4", "4Gi", "12Gi"},
+		{"linked task with a cores:8 label", withLinkedRow(prComment(), route.Resources{}, eightCores), run.PRFollowUp, "4", "4Gi", "12Gi"},
 		{"linked task without choice", withLinkedRow(prComment(), route.Resources{}), run.PRFollowUp, "4", "4Gi", "12Gi"},
 	}
 	for _, tc := range cases {

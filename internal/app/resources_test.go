@@ -27,8 +27,8 @@ func TestRouterTakesTheResourceChoices(t *testing.T) {
 	if got := p.Router.Choices; got.Cores != nil || got.Memory != nil {
 		t.Errorf("router choices %+v without Kelos, want none", got)
 	}
-	cfg.Kelos = &config.Kelos{Dispatch: dispatch.Config{CoreLabels: map[string]int{"cores:8": 8, "cores:2": 2},
-		MemoryLabels: map[string]string{"memory:16": "16Gi", "big": "64Gi"}}}
+	cfg.Kelos = &config.Kelos{Dispatch: dispatch.Config{CoreChoices: map[string]int{"cores:8": 8, "cores:2": 2},
+		MemoryChoices: map[string]string{"memory:16": "16Gi", "big": "64Gi"}}}
 	p = processor(cfg, &store.Store{}, metrics.New(), slog.New(slog.DiscardHandler), &worker.Limiter{},
 		upstream.GitHub{}, nil)
 	want := route.ResourceChoices{Cores: []string{"cores:2", "cores:8"}, Memory: []string{"big", "memory:16"}}

@@ -3,6 +3,7 @@ package dispatch_test
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 
@@ -24,14 +25,14 @@ func TestValidateRefusals(t *testing.T) {
 			"transcript_max_bytes -1 is negative"},
 		"transcript cap below the note": {func(c *dispatch.Config) { c.TranscriptMaxBytes = transcript.MinMaxBytes - 1 },
 			fmt.Sprintf("transcript_max_bytes %d is below the minimum %d", transcript.MinMaxBytes-1, transcript.MinMaxBytes)},
-		"empty core label": {func(c *dispatch.Config) { c.CoreLabels = map[string]int{" ": 2} },
-			"core_labels contains an empty label"},
-		"padded core label": {func(c *dispatch.Config) { c.CoreLabels = map[string]int{" cores:2 ": 2} },
-			`core label " cores:2 " has leading or trailing whitespace`},
-		"zero cores": {func(c *dispatch.Config) { c.CoreLabels = map[string]int{"cores:0": 0} },
-			`core label "cores:0" has 0 cores, want a positive number`},
-		"negative cores": {func(c *dispatch.Config) { c.CoreLabels = map[string]int{"cores:-2": -2} },
-			`core label "cores:-2" has -2 cores, want a positive number`},
+		"empty core choice": {func(c *dispatch.Config) { c.CoreChoices = map[string]int{" ": 2} },
+			"core_choices contains an empty name"},
+		"padded core choice": {func(c *dispatch.Config) { c.CoreChoices = map[string]int{" cores:2 ": 2} },
+			`core choice " cores:2 " has leading or trailing whitespace`},
+		"zero cores": {func(c *dispatch.Config) { c.CoreChoices = map[string]int{"cores:0": 0} },
+			`core choice "cores:0" has 0 cores, want a positive number`},
+		"negative cores": {func(c *dispatch.Config) { c.CoreChoices = map[string]int{"cores:-2": -2} },
+			`core choice "cores:-2" has -2 cores, want a positive number`},
 		"empty arch label": {func(c *dispatch.Config) { c.ArchLabels = map[string]string{" ": "amd64"} },
 			"arch_labels contains an empty label"},
 		"padded arch label": {func(c *dispatch.Config) { c.ArchLabels = map[string]string{" amd64 ": "amd64"} },
@@ -41,26 +42,26 @@ func TestValidateRefusals(t *testing.T) {
 		"padded arch": {func(c *dispatch.Config) { c.ArchLabels = map[string]string{"amd64": "amd64 "} },
 			`arch label "amd64" has architecture "amd64 " with leading or trailing whitespace`},
 		"default cores not a choice": {func(c *dispatch.Config) {
-			c.CoreLabels, c.DefaultCores = map[string]int{"cores:2": 2}, "cores:4"
-		}, `default_cores "cores:4" is not a core_labels choice`},
+			c.CoreChoices, c.DefaultCores = map[string]int{"cores:2": 2}, "cores:4"
+		}, `default_cores "cores:4" is not a core_choices choice`},
 		"default memory without choices": {func(c *dispatch.Config) { c.DefaultMemory = "memory:8" },
-			`default_memory "memory:8" is not a memory_labels choice`},
-		"empty memory label": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{" ": "8Gi"} },
-			"memory_labels contains an empty label"},
-		"padded memory label": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{" ram:8 ": "8Gi"} },
-			`memory label " ram:8 " has leading or trailing whitespace`},
-		"memory not a quantity": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{"ram:8": "8 GB"} },
-			`memory label "ram:8" has memory "8 GB", want a positive whole number of bytes as a Kubernetes quantity`},
-		"empty memory": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{"ram:8": ""} },
-			`memory label "ram:8" has memory "", want a positive whole number of bytes as a Kubernetes quantity`},
-		"zero memory": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{"ram:0": "0Gi"} },
-			`memory label "ram:0" has memory "0Gi", want a positive whole number of bytes as a Kubernetes quantity`},
-		"milli memory": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{"ram:m": "500m"} },
-			`memory label "ram:m" has memory "500m", want a positive whole number of bytes as a Kubernetes quantity`},
-		"fractional byte memory": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{"ram:half": "1.5"} },
-			`memory label "ram:half" has memory "1.5", want a positive whole number of bytes as a Kubernetes quantity`},
-		"negative memory": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{"ram:-8": "-8Gi"} },
-			`memory label "ram:-8" has memory "-8Gi", want a positive whole number of bytes as a Kubernetes quantity`},
+			`default_memory "memory:8" is not a memory_choices choice`},
+		"empty memory choice": {func(c *dispatch.Config) { c.MemoryChoices = map[string]string{" ": "8Gi"} },
+			"memory_choices contains an empty name"},
+		"padded memory choice": {func(c *dispatch.Config) { c.MemoryChoices = map[string]string{" ram:8 ": "8Gi"} },
+			`memory choice " ram:8 " has leading or trailing whitespace`},
+		"memory not a quantity": {func(c *dispatch.Config) { c.MemoryChoices = map[string]string{"ram:8": "8 GB"} },
+			`memory choice "ram:8" has memory "8 GB", want a positive whole number of bytes as a Kubernetes quantity`},
+		"empty memory": {func(c *dispatch.Config) { c.MemoryChoices = map[string]string{"ram:8": ""} },
+			`memory choice "ram:8" has memory "", want a positive whole number of bytes as a Kubernetes quantity`},
+		"zero memory": {func(c *dispatch.Config) { c.MemoryChoices = map[string]string{"ram:0": "0Gi"} },
+			`memory choice "ram:0" has memory "0Gi", want a positive whole number of bytes as a Kubernetes quantity`},
+		"milli memory": {func(c *dispatch.Config) { c.MemoryChoices = map[string]string{"ram:m": "500m"} },
+			`memory choice "ram:m" has memory "500m", want a positive whole number of bytes as a Kubernetes quantity`},
+		"fractional byte memory": {func(c *dispatch.Config) { c.MemoryChoices = map[string]string{"ram:half": "1.5"} },
+			`memory choice "ram:half" has memory "1.5", want a positive whole number of bytes as a Kubernetes quantity`},
+		"negative memory": {func(c *dispatch.Config) { c.MemoryChoices = map[string]string{"ram:-8": "-8Gi"} },
+			`memory choice "ram:-8" has memory "-8Gi", want a positive whole number of bytes as a Kubernetes quantity`},
 		"family without Task": {func(c *dispatch.Config) { c.Families[run.PROpen] = dispatch.Family{Prompt: "x"} },
 			"family \"pr-open\" submits no Task"},
 		"unknown family": {func(c *dispatch.Config) { c.Families["wiki-followup"] = dispatch.Family{Prompt: "x"} }, `family "wiki-followup"`},
@@ -98,13 +99,66 @@ func TestValidateRefusals(t *testing.T) {
 	}
 }
 
-func TestConfigDecodesCoreLabels(t *testing.T) {
-	var cfg dispatch.Config
-	if err := json.Unmarshal([]byte(`{"core_labels":{"cores:2":2,"cores:8":8}}`), &cfg); err != nil {
+// TestConfigDecodesChoicesUnderEitherName: core_choices and
+// memory_choices decode under their names and their former ones,
+// core_labels and memory_labels.
+func TestConfigDecodesChoicesUnderEitherName(t *testing.T) {
+	for name, doc := range map[string]string{
+		"new names":    `{"core_choices":{"cores:2":2,"cores:8":8},"memory_choices":{"memory:8":"8Gi"}}`,
+		"former names": `{"core_labels":{"cores:2":2,"cores:8":8},"memory_labels":{"memory:8":"8Gi"}}`,
+		"mixed":        `{"core_choices":{"cores:2":2,"cores:8":8},"memory_labels":{"memory:8":"8Gi"}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var cfg dispatch.Config
+			if err := json.Unmarshal([]byte(doc), &cfg); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := cfg.CoreChoices, map[string]int{"cores:2": 2, "cores:8": 8}; !maps.Equal(got, want) {
+				t.Errorf("core choices = %v, want %v", got, want)
+			}
+			if got, want := cfg.MemoryChoices, map[string]string{"memory:8": "8Gi"}; !maps.Equal(got, want) {
+				t.Errorf("memory choices = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// TestConfigRefusesBothNamesOfAChoiceField: setting a field under its
+// name and its former one is refused, an empty map included.
+func TestConfigRefusesBothNamesOfAChoiceField(t *testing.T) {
+	for doc, want := range map[string]string{
+		`{"core_choices":{"cores:2":2},"core_labels":{}}`:                      "dispatch config: core_choices and its former name core_labels are both set",
+		`{"memory_choices":{},"memory_labels":{"memory:8":"8Gi"}}`:             "dispatch config: memory_choices and its former name memory_labels are both set",
+		`{"core_labels":{"cores:2":2},"memory_choices":{},"memory_labels":{}}`: "dispatch config: memory_choices and its former name memory_labels are both set",
+	} {
+		var cfg dispatch.Config
+		if err := json.Unmarshal([]byte(doc), &cfg); err == nil || err.Error() != want {
+			t.Errorf("Unmarshal(%s) = %v, want %q", doc, err, want)
+		}
+	}
+}
+
+// TestConfigDecodeKeepsWhatTheJSONLeavesOut: like a plain decode, a
+// field the JSON does not set keeps its value, the choices included.
+func TestConfigDecodeKeepsWhatTheJSONLeavesOut(t *testing.T) {
+	cfg := dispatch.Config{Version: "d-1", CoreChoices: map[string]int{"cores:2": 2},
+		MemoryChoices: map[string]string{"memory:8": "8Gi"}}
+	if err := json.Unmarshal([]byte(`{"memory_labels":{"memory:16":"16Gi"}}`), &cfg); err != nil {
 		t.Fatal(err)
 	}
-	if got := cfg.CoreLabels; len(got) != 2 || got["cores:2"] != 2 || got["cores:8"] != 8 {
-		t.Fatalf("core_labels = %v, want cores:2=2 and cores:8=8", got)
+	if cfg.Version != "d-1" || !maps.Equal(cfg.CoreChoices, map[string]int{"cores:2": 2}) ||
+		!maps.Equal(cfg.MemoryChoices, map[string]string{"memory:16": "16Gi"}) {
+		t.Fatalf("config = %+v, want version d-1, cores:2 kept and memory:16 decoded", cfg)
+	}
+}
+
+// TestConfigDecodeRefusesUnknownFields: the custom decode refuses an
+// unknown field, as the configuration decoder does.
+func TestConfigDecodeRefusesUnknownFields(t *testing.T) {
+	var cfg dispatch.Config
+	err := json.Unmarshal([]byte(`{"cpu_labels":{}}`), &cfg)
+	if want := `json: unknown field "cpu_labels"`; err == nil || err.Error() != want {
+		t.Fatalf("Unmarshal = %v, want %q", err, want)
 	}
 }
 
@@ -219,13 +273,13 @@ func TestConfigDecodesArchLabels(t *testing.T) {
 	}
 }
 
-func TestConfigDecodesAndAcceptsMemoryLabels(t *testing.T) {
+func TestConfigDecodesAndAcceptsMemoryChoices(t *testing.T) {
 	cfg := fixture(t)
-	if err := json.Unmarshal([]byte(`{"memory_labels":{"ram:16":"16Gi","ram:16384":"16384Mi","ram:1.5":"1.5Gi"}}`), &cfg); err != nil {
+	if err := json.Unmarshal([]byte(`{"memory_choices":{"ram:16":"16Gi","ram:16384":"16384Mi","ram:1.5":"1.5Gi"}}`), &cfg); err != nil {
 		t.Fatal(err)
 	}
-	if got := cfg.MemoryLabels; len(got) != 3 || got["ram:16"] != "16Gi" || got["ram:16384"] != "16384Mi" || got["ram:1.5"] != "1.5Gi" {
-		t.Fatalf("memory_labels = %v, want ram:16=16Gi, ram:16384=16384Mi and ram:1.5=1.5Gi", got)
+	if got := cfg.MemoryChoices; len(got) != 3 || got["ram:16"] != "16Gi" || got["ram:16384"] != "16384Mi" || got["ram:1.5"] != "1.5Gi" {
+		t.Fatalf("memory_choices = %v, want ram:16=16Gi, ram:16384=16384Mi and ram:1.5=1.5Gi", got)
 	}
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("Validate = %v, want nil", err)

@@ -11,8 +11,8 @@ import (
 const MaxChoiceLength = 64
 
 // CommandResources are a set-resources' choices: each the name of a
-// choice the trusted dispatch configuration lists (its core_labels and
-// memory_labels keys), "" for none, when the task's runs take their
+// choice the trusted dispatch configuration lists (its core_choices and
+// memory_choices keys), "" for none, when the task's runs take their
 // labels'. Both are always sent: the command sets the row's two choices
 // together, so the owner's last command is the row's whole choice.
 type CommandResources struct {

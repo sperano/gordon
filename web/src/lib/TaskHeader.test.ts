@@ -11,7 +11,7 @@ describe('TaskHeader', () => {
 		expect([...container.querySelectorAll('.fields > *')].map((c) => c.textContent)).toEqual([
 			'aws-apply',
 			'default agent',
-			'cores default',
+			'default cores',
 			'memory default',
 			'local',
 			'manual steps',
@@ -42,17 +42,25 @@ describe('TaskHeader', () => {
 		expect(plain.queryByText('cluster triage')).toBeNull();
 	});
 
-	it('shows the task\'s cores and memory choices by name, next to its agent and effort', () => {
+	it('shows the task\'s cores and memory choices by their values, next to its agent and effort', () => {
 		const t = thread();
 		const { container } = render(TaskHeader, {
-			task: { ...t.task, cores: 'cores-8', memory: '16Gi' },
+			task: { ...t.task, cores: 'cores:8', memory: 'memory:16' },
 			relations: t.relations,
-			pullRequests: []
+			pullRequests: [],
+			coreChoices: [
+				{ name: 'cores:2', cores: 2, default: true },
+				{ name: 'cores:8', cores: 8, default: false }
+			],
+			memoryChoices: [
+				{ name: 'memory:8', memory: '8Gi', default: true },
+				{ name: 'memory:16', memory: '16Gi', default: false }
+			]
 		});
 		expect([...container.querySelectorAll('.fields > *')].map((c) => c.textContent).slice(1, 5)).toEqual([
 			'claude-opus',
 			'effort high',
-			'cores cores-8',
+			'8 cores',
 			'memory 16Gi'
 		]);
 		expect([...container.querySelectorAll('.fields > *')].map((c) => c.getAttribute('title')).slice(3, 5)).toEqual([
@@ -74,81 +82,29 @@ describe('TaskHeader', () => {
 			memoryChoices: [{ name: 'memory-16', memory: '16Gi', default: true }]
 		});
 		expect([...container.querySelectorAll('.fields > *')].map((c) => c.textContent).slice(3, 5)).toEqual([
-			'cores default (1 core)',
+			'default (1 core)',
 			'memory default (16Gi)'
 		]);
 		expect([...container.querySelectorAll('.fields > *')].map((c) => c.getAttribute('title')).slice(3, 5)).toEqual([
-			"The cores its runs request: without a choice, its labels', else the default",
-			"The memory limit of its runs: without a choice, its labels', else the default"
+			'The cores its runs request: without a choice, the default',
+			'The memory limit of its runs: without a choice, the default'
 		]);
 	});
 
-	it('shows the choice its labels select, marked, for a task without a choice of its own', () => {
+	it('shows by name, marked, a choice the configuration no longer lists', () => {
 		const t = thread();
 		const { container } = render(TaskHeader, {
-			task: { ...t.task, cores: null, memory: null },
-			labelChoices: { cores: 'cores-8', memory: 'memory-4', coresConflict: false, memoryConflict: false },
+			task: { ...t.task, cores: 'cores:64', memory: 'memory:1Ti' },
 			relations: t.relations,
 			pullRequests: [],
-			coreChoices: [{ name: 'cores-1', cores: 1, default: true }],
-			memoryChoices: [{ name: 'memory-16', memory: '16Gi', default: true }]
+			coreChoices: [{ name: 'cores:2', cores: 2, default: true }],
+			memoryChoices: [{ name: 'memory:8', memory: '8Gi', default: true }]
 		});
 		const chips = [...container.querySelectorAll('.fields > *')].slice(3, 5);
-		expect(chips.map((c) => c.textContent)).toEqual(['cores cores-8 (labels)', 'memory memory-4 (labels)']);
+		expect(chips.map((c) => c.textContent)).toEqual(['cores:64', 'memory memory:1Ti']);
 		expect(chips.map((c) => c.getAttribute('title'))).toEqual([
-			'The cores its labels choose: its runs take them without a choice of their own',
-			'The memory limit its labels choose: its runs take it without a choice of their own'
-		]);
-	});
-
-	it('shows its labels\' conflict, not the default, for a task without a choice whose labels select different ones', () => {
-		const t = thread();
-		const { container } = render(TaskHeader, {
-			task: { ...t.task, cores: null, memory: null },
-			labelChoices: { cores: null, memory: null, coresConflict: true, memoryConflict: true },
-			relations: t.relations,
-			pullRequests: [],
-			coreChoices: [{ name: 'cores-1', cores: 1, default: true }],
-			memoryChoices: [{ name: 'memory-16', memory: '16Gi', default: true }]
-		});
-		const chips = [...container.querySelectorAll('.fields > *')].slice(3, 5);
-		expect(chips.map((c) => c.textContent)).toEqual(['cores labels conflict', 'memory labels conflict']);
-		expect(chips.map((c) => c.getAttribute('title'))).toEqual([
-			'Its labels select different cores: its runs are refused until it has a choice of its own',
-			'Its labels select different memory limits: its runs are refused until it has a choice of its own'
-		]);
-	});
-
-	it('shows its own choice over its labels\' conflict', () => {
-		const t = thread();
-		const { container } = render(TaskHeader, {
-			task: { ...t.task, cores: 'cores-2', memory: null },
-			labelChoices: { cores: null, memory: 'memory-4', coresConflict: true, memoryConflict: false },
-			relations: t.relations,
-			pullRequests: []
-		});
-		const chips = [...container.querySelectorAll('.fields > *')].slice(3, 5);
-		expect(chips.map((c) => c.textContent)).toEqual(['cores cores-2', 'memory memory-4 (labels)']);
-		expect(chips.map((c) => c.getAttribute('title'))).toEqual([
-			'The cores its runs request',
-			'The memory limit its labels choose: its runs take it without a choice of their own'
-		]);
-	});
-
-	it('shows its own choice before its labels\', and the default where the labels select none', () => {
-		const t = thread();
-		const { container } = render(TaskHeader, {
-			task: { ...t.task, cores: 'cores-2', memory: null },
-			labelChoices: { cores: 'cores-8', memory: null, coresConflict: false, memoryConflict: false },
-			relations: t.relations,
-			pullRequests: [],
-			memoryChoices: [{ name: 'memory-16', memory: '16Gi', default: true }]
-		});
-		const chips = [...container.querySelectorAll('.fields > *')].slice(3, 5);
-		expect(chips.map((c) => c.textContent)).toEqual(['cores cores-2', 'memory default (16Gi)']);
-		expect(chips.map((c) => c.getAttribute('title'))).toEqual([
-			'The cores its runs request',
-			"The memory limit of its runs: without a choice, its labels', else the default"
+			'A cores choice no longer configured: its runs are refused until it is changed',
+			'A memory choice no longer configured: its runs are refused until it is changed'
 		]);
 	});
 

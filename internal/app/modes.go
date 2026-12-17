@@ -333,6 +333,6 @@ func resourceChoices(cfg config.Worker) route.ResourceChoices {
 		return route.ResourceChoices{}
 	}
 	d := cfg.Kelos.Dispatch
-	return route.ResourceChoices{Cores: slices.Sorted(maps.Keys(d.CoreLabels)),
-		Memory: slices.Sorted(maps.Keys(d.MemoryLabels))}
+	return route.ResourceChoices{Cores: slices.Sorted(maps.Keys(d.CoreChoices)),
+		Memory: slices.Sorted(maps.Keys(d.MemoryChoices))}
 }

@@ -80,9 +80,8 @@ type TaskRow struct {
 	AutoMerge bool
 	// Cores and Memory are the task's choices of cores and memory limit:
 	// each the name of a choice of the dispatch configuration
-	// (core_labels, memory_labels), "" for none. The task sync fills one
-	// from the task's labels only while the row has none, so a choice
-	// made in Gordon is never overwritten; TaskView reads them.
+	// (core_choices, memory_choices), "" for none: its runs then take the
+	// configured default. TaskView reads them.
 	Cores  string
 	Memory string
 	// Description is what a write fills the row's description with
