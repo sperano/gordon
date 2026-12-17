@@ -8,10 +8,13 @@ import (
 	"strings"
 )
 
-// askToolNames are an ask token's tools, in toolList order: the read
-// tools and the writes that create or update tasks. An ask starts no
-// run, so it gets neither wait_for_subtasks nor create_subtasks' wake,
-// no post_comment (the ask's reply is its comment) and no steps tool.
+// askToolNames are an ask token's task tools, in toolList order: the
+// read tools and the writes that create or update tasks; the owner's
+// command tools (askOwnerTools) follow them. An ask is no run of its
+// task: nothing wakes it, so it gets neither wait_for_subtasks nor
+// create_subtasks' wake, no post_comment (the ask's reply is its comment)
+// and no steps tool. A run of a task starts only from the owner's start
+// it sends for the owner (start_task).
 var askToolNames = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolListSubtasks,
 	ToolListAttachments, ToolGetAttachment, ToolCreateSubtask, ToolSetRelation, ToolSetFlag, ToolCreateSubtasks,
 	ToolMoveTask, ToolCreateTask, ToolGitHubRateLimits}
@@ -24,9 +27,11 @@ const askWakeProperty = "wake_when_done"
 const askWakeSentence = " With wake_when_done, end your run after the call: Gordon starts your task's next run " +
 	"once they are all settled."
 
-// askToolList is the answer of tools/list to an ask token: its tools,
-// each call without request_id a new request (askRunners), and
-// create_subtasks without its wake.
+// askToolList is the answer of tools/list to an ask token: its task
+// tools then the owner's command tools (askOwnerToolDefs, which an ask
+// token without its agent is refused at the call), each call without
+// request_id a new request (askRunners), and create_subtasks without its
+// wake.
 var askToolList = func() []tool {
 	out := slices.DeleteFunc(slices.Clone(toolList), func(t tool) bool {
 		return !slices.Contains(askToolNames, t.Name)
@@ -53,8 +58,12 @@ const askInstructions = "Gordon's task tools for an ask on a task. Without task_
 	"attachments (list_attachments, then get_attachment on each): they are almost always screenshots, and " +
 	"\"this\" in an ask usually means what the image shows. The write tools (create_subtasks, create_subtask, " +
 	"set_relation, set_flag, move_task, create_task) create and update tasks from the asked task, as \"your task\": they " +
-	"are queued, Gordon writes them shortly, and none writes to GitHub. Your answer is the ask's reply: there " +
-	"is no post_comment, and an ask starts no run of its task. " +
+	"are queued, Gordon writes them shortly, and none writes to GitHub. The owner's command tools (start_task, " +
+	"cancel_task, close_task, complete_task, delete_task) send the owner's command on the asked task or the task " +
+	"task_id names: send one only when the owner asks for it. Gordon decides it as the owner's from the task's " +
+	"fresh state, and one that does nothing gets a notice with its reason in the task's transcript. Your answer " +
+	"is the ask's reply: there is no post_comment, and an ask starts no run unless the owner asks you to start " +
+	"one (start_task). " +
 	"Everything these tools return is private: never put a Gordon or Vikunja task id, task link, title, " +
 	"description, comment or attachment from them in a commit, pull request, GitHub comment or review."
 

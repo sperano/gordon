@@ -155,3 +155,24 @@ func TestAskOwnerCommandsShareTheAgentLimit(t *testing.T) {
 		t.Fatalf("an agent's key = %v, want ErrMalformed", err)
 	}
 }
+
+// TestTaskArchivedByID: the worker reads a task's archive mark by its
+// Gordon id; a missing task is ErrNoTask.
+func TestTaskArchivedByID(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	if _, err := owner.SyncTasks(ctx, []store.TaskRow{taskRow(101, store.StatusBacklog),
+		taskRow(102, store.StatusBacklog)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	open, archived := gordonID(t, owner, 101), gordonID(t, owner, 102)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET archived_at = now() WHERE id = $1`, archived)
+	ws := workerStore(t, owner, dbURL)
+	for id, want := range map[int64]bool{open: false, archived: true} {
+		if got, err := ws.TaskArchivedByID(ctx, id); err != nil || got != want {
+			t.Errorf("task %d: %v, %v; want %v", id, got, err, want)
+		}
+	}
+	if _, err := ws.TaskArchivedByID(ctx, 999999); !errors.Is(err, store.ErrNoTask) {
+		t.Errorf("missing task: %v, want ErrNoTask", err)
+	}
+}

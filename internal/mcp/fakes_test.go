@@ -61,6 +61,14 @@ type fakeStore struct {
 	search    []store.TaskView
 	searched  store.TaskSearch
 	searchErr error
+	// archived are the archived tasks' Gordon ids; archErr fails their
+	// read.
+	archived map[int64]bool
+	archErr  error
+}
+
+func (f *fakeStore) TaskArchivedByID(_ context.Context, id int64) (bool, error) {
+	return f.archived[id], f.archErr
 }
 
 func (f *fakeStore) SearchTasks(_ context.Context, q store.TaskSearch) ([]store.TaskView, error) {

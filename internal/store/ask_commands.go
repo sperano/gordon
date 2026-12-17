@@ -3,10 +3,12 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/event"
 )
 
@@ -54,4 +56,18 @@ func (s *Store) AcceptAskOwnerCommand(ctx context.Context, c event.Command, agen
 	}
 	_, pattern := agentCommandScope(c)
 	return s.acceptAgentDelivery(ctx, c, d, agentLimit{pattern, MaxAgentCommandsPerTask})
+}
+
+// TaskArchivedByID reports whether Gordon task id is archived (the
+// Vikunja import archived it: read-only, every command on it but a cancel
+// of a run still live refused); ErrNoTask when there is none. The MCP
+// server reads it, as the worker, to refuse an ask's owner's command at
+// once rather than through the worker's refusal notice.
+func (s *Store) TaskArchivedByID(ctx context.Context, id int64) (bool, error) {
+	var archived bool
+	err := s.pool.QueryRow(ctx, `SELECT archived_at IS NOT NULL FROM tasks WHERE id = $1`, id).Scan(&archived)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, ErrNoTask
+	}
+	return archived, err
 }
