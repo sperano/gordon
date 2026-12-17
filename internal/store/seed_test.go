@@ -20,8 +20,9 @@ const taskSyncLock = "gordon-task-seed"
 
 // seedTaskKeyOffset is added to a seeded row's id to give its task_key,
 // as storetest.StaleTaskKeyOffset (which this package cannot import):
-// nothing reads task_key any more, so a row whose key differs from its
-// id catches a query that still does.
+// only the previous release's receivers read task_key, so a row whose
+// key differs from its id catches a query of this release that still
+// does.
 const seedTaskKeyOffset int64 = 1 << 40
 
 // SeedTasks upserts rows (the last row of a task key wins; an existing

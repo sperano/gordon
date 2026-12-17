@@ -65,6 +65,29 @@ func TestSetTaskMode(t *testing.T) {
 	}
 }
 
+// TestSetTaskModeByID: set-mode and its reads address the row by its
+// Gordon id, not by its task_key, which differs from it here.
+func TestSetTaskModeByID(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	const id int64 = 4242
+	storetest.Task(t, dbURL, id, "gordon")
+	target := string(action.Task(id))
+	key := seedAction(t, dbURL, action.SetMode, target, "c1", store.ActionRunning, "")
+	if superseded, err := s.SetTaskMode(ctx, target, key, id, store.ModeOps, "aws"); err != nil || superseded {
+		t.Fatalf("SetTaskMode = %v, %v; want written", superseded, err)
+	}
+	if mode, got := modeOf(t, s, id); mode != store.ModeOps || got != "aws" {
+		t.Fatalf("mode %q target %q, want ops aws", mode, got)
+	}
+	g, ok, err := s.GordonTaskByKey(ctx, id)
+	if err != nil || !ok || g.ID != id || g.Row.Mode != store.ModeOps || g.Row.OpsTarget != "aws" {
+		t.Fatalf("GordonTaskByKey = %d %+v, %v, %v; want %d ops aws", g.ID, g.Row, ok, err, id)
+	}
+	if _, _, err := s.TaskModeOf(ctx, id+storetest.StaleTaskKeyOffset); !errors.Is(err, store.ErrNoTaskRow) {
+		t.Errorf("TaskModeOf by task_key = %v, want ErrNoTaskRow", err)
+	}
+}
+
 // TestCreateOpsTask: a created ops task keeps its target, which the
 // router's and the web app's reads both show.
 func TestCreateOpsTask(t *testing.T) {
