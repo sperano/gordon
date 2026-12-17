@@ -89,7 +89,7 @@ func (r Router) wakeNotice(proj profile.Project, t event.Task, w FiredWake) *Fam
 	for i, res := range w.Results {
 		items[i] = notice.Settled{TaskID: res.TaskID, Title: res.Title, Mode: res.Mode, Outcome: string(res.Outcome)}
 	}
-	a := action.New(action.PostNotice, action.VikunjaTask(t.ID), notice.SubtasksSettled)
+	a := action.New(action.PostNotice, action.Task(t.ID), notice.SubtasksSettled)
 	a.Key += ":" + itoa(w.ID)
 	a.Detail = notice.SettledText(r.agentName(t), items)
 	fd.Outcome, fd.Actions = Act, []action.Action{a}

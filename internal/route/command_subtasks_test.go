@@ -48,7 +48,7 @@ func TestCreateSubtasks(t *testing.T) {
 		fd.Actions[1].After != fd.Actions[0].Key || fd.Actions[2].Value != notice.SubtasksProposed {
 		t.Fatalf("actions %+v", fd.Actions)
 	}
-	if fd.Actions[0].Value != route.SubtaskKey(batch, 0) || fd.Actions[0].Target != action.VikunjaProject(136) {
+	if fd.Actions[0].Value != route.SubtaskKey(batch, 0) || fd.Actions[0].Target != action.TaskProject(136) {
 		t.Errorf("first create %+v", fd.Actions[0])
 	}
 	look, fix := specOf(t, fd.Actions[0]), specOf(t, fd.Actions[1])

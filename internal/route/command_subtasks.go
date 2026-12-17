@@ -161,7 +161,7 @@ func (r Router) cmdCreateSubtasks(fd *FamilyDecision, proj profile.Project, c ev
 // proposedNotice is the parent's notice listing the proposals of the
 // create-subtasks keyed batch, posted once per batch.
 func (r Router) proposedNotice(t event.Task, batch string, items []notice.Proposed) action.Action {
-	a := action.New(action.PostNotice, action.VikunjaTask(t.ID), notice.SubtasksProposed)
+	a := action.New(action.PostNotice, action.Task(t.ID), notice.SubtasksProposed)
 	a.Key += ":" + batch
 	a.Detail = notice.ProposedText(r.agentName(t), r.Config.Policy.Trigger, items)
 	return a

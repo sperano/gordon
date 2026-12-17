@@ -187,7 +187,7 @@ func TestMergeRefusalIsReported(t *testing.T) {
 	n := v.posted[0]
 	msg := "PUT " + g.URL + "/repos/sperano/vigie/pulls/4/merge: HTTP 405 Method Not Allowed: " +
 		`{"message":"Pull Request is not mergeable", "status":"405"}`
-	want := action.Notice(action.VikunjaTask(5), notice.MergeRefused,
+	want := action.Notice(action.Task(5), notice.MergeRefused,
 		notice.Head{Repo: "sperano/vigie", Number: 4, SHA: mergeHead, Extra: msg}.Detail())
 	if n.Key != want.Key || n.Value != want.Value || n.Detail != want.Detail || n.Target != want.Target {
 		t.Errorf("notice %+v, want %+v", n, want)

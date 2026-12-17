@@ -71,7 +71,7 @@ func TestCommandDoModes(t *testing.T) {
 			if id := fd.Runs[0].Identity; id.MessageID != messageID || id.CommentID != 0 {
 				t.Errorf("identity %+v, want message %d and no comment", id, messageID)
 			}
-			want := []string{"submit-task:kelos/kelos-agents/" + runName, "post-notice:vikunja/task/5:start:" + runName}
+			want := []string{"submit-task:kelos/kelos-agents/" + runName, "post-notice:task/5:start:" + runName}
 			if got := keys(fd.Actions); !slices.Equal(got, want) {
 				t.Errorf("actions %v, want %v", got, want)
 			}
@@ -244,7 +244,7 @@ func TestCommandPlanIsADiscussAnswer(t *testing.T) {
 				r.Profile.Mode != profile.ModeDiscuss {
 				t.Errorf("run %+v, want message %d, no comment, mode discuss", r, messageID)
 			}
-			want := []string{"submit-task:kelos/kelos-agents/" + runName, "post-notice:vikunja/task/5:start:" + runName}
+			want := []string{"submit-task:kelos/kelos-agents/" + runName, "post-notice:task/5:start:" + runName}
 			if got := keys(fd.Actions); !slices.Equal(got, want) {
 				t.Errorf("actions %v, want %v", got, want)
 			}

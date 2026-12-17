@@ -143,7 +143,7 @@ func (r Router) goCommand() string {
 // stepsNotice is a notice whose text the decision renders: its key names
 // id (the merge, or the failed run), its detail is the text.
 func stepsNotice(task int64, kind, id, text string) action.Action {
-	a := action.New(action.PostNotice, action.VikunjaTask(task), kind)
+	a := action.New(action.PostNotice, action.Task(task), kind)
 	a.Key += ":" + id
 	a.Detail = text
 	return a
@@ -203,7 +203,7 @@ func (r Router) stepFailed(fd *FamilyDecision, t event.Task, m StepsMerge, i int
 // stepsDone announces every step done and finishes the task as a merge
 // without steps does (mergeClose).
 func (r Router) stepsDone(fd *FamilyDecision, t event.Task, m StepsMerge) {
-	target := action.VikunjaTask(t.ID)
+	target := action.Task(t.ID)
 	note := stepsNotice(t.ID, notice.StepsDone, m.SHA, notice.StepsDoneText(noticeMerge(m), len(m.Steps)))
 	fd.Outcome, fd.Actions = Act, []action.Action{note}
 	for _, l := range r.Config.Policy.MergeCloseLabels {

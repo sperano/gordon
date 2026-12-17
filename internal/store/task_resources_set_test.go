@@ -10,7 +10,7 @@ import (
 )
 
 // setResourcesTarget is the task the set-resources tests write.
-const setResourcesTarget = "vikunja/task/12"
+const setResourcesTarget = "task/12"
 
 // setResourcesRow syncs task 12's row with cores and memory choices.
 func setResourcesRow(t *testing.T, s *store.Store, cores, memory string) {
@@ -51,10 +51,10 @@ func TestSetResources(t *testing.T) {
 	if got := resourcesOf(t, s, 12); got != (route.Resources{Cores: "cores-8", Memory: "16Gi"}) {
 		t.Errorf("choices %+v, want cores-8 16Gi", got)
 	}
-	if setResources(t, s, "set-resources:vikunja/task/99:k", route.Resources{Cores: "cores-8"}) {
+	if setResources(t, s, "set-resources:task/99:k", route.Resources{Cores: "cores-8"}) {
 		t.Error("an action missing from the outbox is superseded, want not")
 	}
-	if _, err := s.SetResources(ctx, "vikunja/task/13", "k", 13, route.Resources{Cores: "cores-8"}); err != nil {
+	if _, err := s.SetResources(ctx, "task/13", "k", 13, route.Resources{Cores: "cores-8"}); err != nil {
 		t.Errorf("SetResources without a row = %v, want nothing written", err)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE task_key = 13`); n != 0 {
@@ -79,7 +79,7 @@ func TestSetResourcesSuperseded(t *testing.T) {
 		{"done", store.ActionDone, "", action.SetResources, setResourcesTarget, true},
 		{"failed", store.ActionFailed, "boom", action.SetResources, setResourcesTarget, false},
 		{"cancelled", store.ActionDone, "cancelled: run stopped", action.SetResources, setResourcesTarget, false},
-		{"other task", store.ActionPending, "", action.SetResources, "vikunja/task/13", false},
+		{"other task", store.ActionPending, "", action.SetResources, "task/13", false},
 		{"other kind", store.ActionPending, "", action.SetAgent, setResourcesTarget, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -104,7 +104,7 @@ func TestSetResourcesSuperseded(t *testing.T) {
 func TestResourcesOfAGordonOnlyTask(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	id := newGordon(t, s, "task:12/resources")
-	target := string(action.VikunjaTask(id))
+	target := string(action.Task(id))
 	key := seedAction(t, dbURL, action.SetResources, target, "c1", store.ActionRunning, "")
 	want := route.Resources{Cores: "cores-8", Memory: "16Gi"}
 	if superseded, err := s.SetResources(ctx, target, key, id, want); err != nil || superseded {

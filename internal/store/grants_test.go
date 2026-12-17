@@ -586,14 +586,14 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE task_key = 2 AND NOT flag_fix_suggestions`); n != 1 {
 		t.Fatalf("%d rows with the flag cleared by the worker, want 1", n)
 	}
-	if _, err := ws.WithSetAgent(ctx, "vikunja/task/2", "set-agent:vikunja/task/2:gpt-sol:k", 2, "gpt-sol",
+	if _, err := ws.WithSetAgent(ctx, "task/2", "set-agent:task/2:gpt-sol:k", 2, "gpt-sol",
 		func(context.Context) error { return nil }); err != nil {
 		t.Fatalf("worker WithSetAgent: %v", err)
 	}
 	if agent, err := ws.TaskAgent(ctx, 2); err != nil || agent != "gpt-sol" {
 		t.Fatalf("worker TaskAgent = %q, %v; want gpt-sol", agent, err)
 	}
-	if _, err := ws.SetResources(ctx, "vikunja/task/2", "set-resources:vikunja/task/2:k", 2,
+	if _, err := ws.SetResources(ctx, "task/2", "set-resources:task/2:k", 2,
 		route.Resources{Cores: "cores-8", Memory: "16Gi"}); err != nil {
 		t.Fatalf("worker SetResources: %v", err)
 	}
@@ -613,7 +613,7 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 		AND detail = $1 AND author = 'claude-opus' AND body = 'Ask *edit*'`, store.DescriptionEditDetail); n != 1 {
 		t.Fatalf("%d transcript entries of the worker's description edit, want 1", n)
 	}
-	if _, err := ws.WithMoveTask(ctx, "vikunja/task/2", "move-task:vikunja/task/2:142:k", 2, "dummy",
+	if _, err := ws.WithMoveTask(ctx, "task/2", "move-task:task/2:142:k", 2, "dummy",
 		func(context.Context) error { return nil }); err != nil {
 		t.Fatalf("worker WithMoveTask: %v", err)
 	}

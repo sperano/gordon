@@ -76,8 +76,8 @@ func TestMajorTaskOneActionPerMajorUpdate(t *testing.T) {
 		route.State{PullRequest: freshMajor()}, replay.Ledger{})
 	fd := family(t, dec)
 	expectFamily(t, fd, run.RenovateMajorTask, route.Act, "")
-	want := []string{"create-major-task:vikunja/project/3:sperano/hollingsworth:12:argo-cd@9",
-		"create-major-task:vikunja/project/3:sperano/hollingsworth:12:valkey@3"}
+	want := []string{"create-major-task:task/project/3:sperano/hollingsworth:12:argo-cd@9",
+		"create-major-task:task/project/3:sperano/hollingsworth:12:valkey@3"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) || fd.Project != "hollingsworth" {
 		t.Errorf("actions %v in %q, want %v in hollingsworth", got, fd.Project, want)
 	}

@@ -29,7 +29,7 @@ func chainedCreates(key string, n int, blocked bool) route.Decision {
 	batch := route.BatchKey(subtaskParent, key)
 	var prev action.Action
 	for i := range n {
-		a := action.New(action.CreateTask, action.VikunjaProject(136), route.SubtaskKey(batch, i))
+		a := action.New(action.CreateTask, action.TaskProject(136), route.SubtaskKey(batch, i))
 		if i > 0 {
 			a = a.WaitFor(prev)
 		}

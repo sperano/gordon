@@ -22,7 +22,7 @@ import (
 )
 
 // taskKinds are the action kinds the task lifecycle's writer performs,
-// on targets naming a task (vikunja/task/<task key>, their legacy form).
+// on the task provider's targets (task/<task key>, task/project/<id>).
 var taskKinds = []action.Kind{action.React, action.AddLabel, action.RemoveLabel, action.MoveBucket,
 	action.MarkDone, action.PostNotice, action.Assign, action.AssignIfUnassigned, action.SyncLabel, action.Notify,
 	action.CreatePushTask, action.CreateMajorTask, action.SetRelation, action.ProjectStatus, action.CreateSubtask,
@@ -60,7 +60,7 @@ func lifecycleExecutors(out map[action.Kind]worker.Executor, cfg config.Worker, 
 		}
 	}
 	tex := taskExecutor(cfg, s, k, prs)
-	register(upstream.ProviderVikunja, tex, taskKinds)
+	register(upstream.ProviderTask, tex, taskKinds)
 	if app != nil {
 		gex := githubExecutor(cfg, s, k, app)
 		gex.Tasks = tex

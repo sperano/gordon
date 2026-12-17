@@ -60,7 +60,7 @@ func (r Router) cmdComment(fd *FamilyDecision, c event.Command, t event.Task) {
 			agent = agents[0]
 		}
 	}
-	a := action.New(action.PostNotice, action.VikunjaTask(t.ID), notice.AgentReply)
+	a := action.New(action.PostNotice, action.Task(t.ID), notice.AgentReply)
 	a.Key += ":" + c.Key
 	a.Detail = notice.NewAgentReply(agent, c.Text).String()
 	fd.Outcome, fd.Actions = Act, []action.Action{a}
@@ -78,5 +78,5 @@ func cmdSetFlag(fd *FamilyDecision, f event.CommandFlag, t event.Task) {
 	if !f.Set {
 		kind = action.RemoveLabel
 	}
-	fd.Outcome, fd.Actions = Act, []action.Action{action.New(kind, action.VikunjaTask(t.ID), label)}
+	fd.Outcome, fd.Actions = Act, []action.Action{action.New(kind, action.Task(t.ID), label)}
 }

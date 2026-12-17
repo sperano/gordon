@@ -287,7 +287,7 @@ func (e *Executor) doneText(ctx context.Context, parent int64, closed bool) (str
 		if err != nil {
 			return "", err
 		}
-		threads[i] = notice.Thread{Target: action.VikunjaTask(t.ID), Comments: cs}
+		threads[i] = notice.Thread{Target: action.Task(t.ID), Comments: cs}
 	}
 	return e.chain().DoneText(notice.MergedPRs(threads), closed), nil
 }

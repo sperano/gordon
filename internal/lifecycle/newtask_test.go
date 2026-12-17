@@ -32,7 +32,7 @@ func specAction(t *testing.T, spec route.NewTaskSpec) action.Action {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := action.New(action.CreateTask, action.VikunjaProject(3), newTaskCmdKey)
+	a := action.New(action.CreateTask, action.TaskProject(3), newTaskCmdKey)
 	a.Detail = string(raw)
 	return a
 }
@@ -250,9 +250,13 @@ func TestCreateTaskNeedsGordonAndItsQueue(t *testing.T) {
 func TestCreateTaskRefusesABadAction(t *testing.T) {
 	_, ex, _, _ := typedWorld(t)
 	a := specAction(t, typedSpec())
-	a.Target = action.VikunjaTask(3)
+	a.Target = action.Task(3)
 	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
 		t.Fatalf("task target: %v", err)
+	}
+	a.Target = action.TaskComment(9)
+	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
+		t.Fatalf("comment target: %v", err)
 	}
 	a = specAction(t, route.NewTaskSpec{Title: " "})
 	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {

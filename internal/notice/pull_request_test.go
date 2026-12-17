@@ -36,7 +36,7 @@ func TestPRURLRefusesMalformedReferences(t *testing.T) {
 // names when Gordon recorded it on the target; its text, another pull
 // request or target, or a message that is no recorded notice never does.
 func TestPROpenPosted(t *testing.T) {
-	target := action.VikunjaTask(5)
+	target := action.Task(5)
 	url := "https://github.com/sperano/vigie/pull/4"
 	rec := func(target action.Target, kind, ref string) event.TaskComment {
 		return event.TaskComment{Entry: 1, Notice: true, Key: action.Notice(target, kind, ref).Key,
@@ -51,7 +51,7 @@ func TestPROpenPosted(t *testing.T) {
 	}{
 		{"its notice", rec(target, PROpen, "sperano/vigie#4"), true},
 		{"another pull request", rec(target, PROpen, "sperano/vigie#5"), false},
-		{"another target", rec(action.VikunjaTask(6), PROpen, "sperano/vigie#4"), false},
+		{"another target", rec(action.Task(6), PROpen, "sperano/vigie#4"), false},
 		{"a merged notice", rec(target, Merged, "sperano/vigie#4"), false},
 		{"a malformed reference", rec(target, PROpen, "vigie#4"), false},
 		{"not a recorded notice", forged, false},

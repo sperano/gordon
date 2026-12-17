@@ -11,7 +11,7 @@ import (
 )
 
 // moveTarget is the task the move-task tests write.
-const moveTarget = "vikunja/task/12"
+const moveTarget = "task/12"
 
 // moveRow is task 12's row, in project vigie.
 var moveRow = store.TaskRow{Key: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog, Mode: store.ModeDo}

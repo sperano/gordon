@@ -22,8 +22,9 @@ const MaxResponseBytes = 8 << 20
 
 // Providers.
 const (
-	ProviderVikunja = "vikunja"
-	ProviderGitHub  = "github"
+	// ProviderTask writes Gordon's own task rows (action.Task targets).
+	ProviderTask   = "task"
+	ProviderGitHub = "github"
 )
 
 // Class is why a read failed.

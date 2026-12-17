@@ -102,17 +102,17 @@
         "reason": "chain-complete",
         "actions": [
           {
-            "key": "post-notice:vikunja/task/4340:chain-done:closed",
+            "key": "post-notice:task/4340:chain-done:closed",
             "kind": "post-notice",
-            "target": "vikunja/task/4340",
+            "target": "task/4340",
             "value": "chain-done",
             "detail": "closed"
           },
           {
-            "key": "mark-done:vikunja/task/4340",
+            "key": "mark-done:task/4340",
             "kind": "mark-done",
-            "target": "vikunja/task/4340",
-            "after": "post-notice:vikunja/task/4340:chain-done:closed"
+            "target": "task/4340",
+            "after": "post-notice:task/4340:chain-done:closed"
           }
         ],
         "schedule": {

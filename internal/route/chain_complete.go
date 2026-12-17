@@ -42,7 +42,7 @@ func (r Router) complete(fd *FamilyDecision, parent event.Task, led Ledger) {
 		fd.Outcome, fd.Reason = Ignore, ReasonCompleteHeld
 		return
 	}
-	target := action.VikunjaTask(parent.ID)
+	target := action.Task(parent.ID)
 	note := action.Notice(target, notice.ChainDone, notice.ChainClosed)
 	fd.Actions = append(fd.Actions, note, action.New(action.MarkDone, target, "").WaitFor(note))
 }

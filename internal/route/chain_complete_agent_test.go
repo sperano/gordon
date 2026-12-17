@@ -211,7 +211,7 @@ func TestSplitParentNotComplete(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			d := decideSplit(t, c.st, waiting)
-			if keys := replay.WriteKeys(d); slices.Contains(keys, "mark-done:vikunja/task/40") {
+			if keys := replay.WriteKeys(d); slices.Contains(keys, "mark-done:task/40") {
 				t.Errorf("wrote %v, want no close", keys)
 			}
 			if fd, ok := familyOf(d, run.TaskSubtasks); ok && fd.Reason == route.ReasonChainComplete {

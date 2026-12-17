@@ -68,7 +68,7 @@ func TestWorkerDefaults(t *testing.T) {
 		c.AdminAddr != DefaultAdminAddr || c.LogLevel != slog.LevelInfo {
 		t.Fatalf("defaults not applied: %+v", c)
 	}
-	if !reflect.DeepEqual(c.UpstreamLimit, map[string]int{upstream.ProviderVikunja: DefaultUpstreamLimit,
+	if !reflect.DeepEqual(c.UpstreamLimit, map[string]int{upstream.ProviderTask: DefaultUpstreamLimit,
 		upstream.ProviderGitHub: DefaultUpstreamLimit}) {
 		t.Fatalf("upstream limits %v", c.UpstreamLimit)
 	}
@@ -85,7 +85,7 @@ func TestWorkerDefaults(t *testing.T) {
 
 func TestWorkerOverrides(t *testing.T) {
 	env := workerEnv(t)
-	env["GORDON_UPSTREAM_LIMITS"] = "github=9, vikunja=1"
+	env["GORDON_UPSTREAM_LIMITS"] = "github=9, task=1"
 	env["GORDON_RETRY_BASE"] = "1s"
 	env["GORDON_RETRY_MAX"] = "3s"
 	env["GORDON_LOG_LEVEL"] = "debug"
@@ -107,7 +107,7 @@ func TestWorkerOverrides(t *testing.T) {
 	if !strings.Contains(c.String(), "dispatch=d-1 kelos=https://k8s.example:6443") {
 		t.Fatalf("String() %s lacks the dispatch version and Kelos URL", c)
 	}
-	if c.UpstreamLimit["github"] != 9 || c.UpstreamLimit["vikunja"] != 1 ||
+	if !reflect.DeepEqual(c.UpstreamLimit, map[string]int{"github": 9, "task": 1}) ||
 		c.Backoff.Base != time.Second || c.Backoff.Max != 3*time.Second || c.LogLevel != slog.LevelDebug ||
 		c.Routing.Version != "custom-1" {
 		t.Fatalf("overrides not applied: %+v", c)
@@ -200,6 +200,20 @@ func TestWorkerAnsibleApplyMode(t *testing.T) {
 	}
 }
 
+// The task provider's limit is still read under its old name, vikunja.
+func TestUpstreamLimitsLegacyVikunja(t *testing.T) {
+	env := workerEnv(t)
+	env["GORDON_UPSTREAM_LIMITS"] = "vikunja=2"
+	c, err := LoadWorker(envOf(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int{upstream.ProviderTask: 2, upstream.ProviderGitHub: DefaultUpstreamLimit}
+	if !reflect.DeepEqual(c.UpstreamLimit, want) {
+		t.Fatalf("upstream limits %v, want %v", c.UpstreamLimit, want)
+	}
+}
+
 func TestWorkerRefusals(t *testing.T) {
 	cases := map[string]struct {
 		set  map[string]string
@@ -209,8 +223,10 @@ func TestWorkerRefusals(t *testing.T) {
 		"bad duration":     {map[string]string{"GORDON_LEASE_TTL": "soon"}, `GORDON_LEASE_TTL="soon"`},
 		"zero concurrency": {map[string]string{"GORDON_WORKER_CONCURRENCY": "0"}, `GORDON_WORKER_CONCURRENCY="0"`},
 		"unknown provider": {map[string]string{"GORDON_UPSTREAM_LIMITS": "gitlab=2"}, `"gitlab=2"`},
-		"zero limit":       {map[string]string{"GORDON_UPSTREAM_LIMITS": "vikunja=0"}, `"vikunja=0": want vikunja=<n>`},
-		"limit without n":  {map[string]string{"GORDON_UPSTREAM_LIMITS": "github"}, `"github": want vikunja=<n>`},
+		"zero limit":       {map[string]string{"GORDON_UPSTREAM_LIMITS": "task=0"}, `"task=0": want task=<n>,github=<n> with n >= 1`},
+		"legacy zero":      {map[string]string{"GORDON_UPSTREAM_LIMITS": "vikunja=0"}, `"vikunja=0": want task=<n>`},
+		"limit without n":  {map[string]string{"GORDON_UPSTREAM_LIMITS": "github"}, `"github": want task=<n>`},
+		"legacy and task":  {map[string]string{"GORDON_UPSTREAM_LIMITS": "vikunja=2,task=3"}, "GORDON_UPSTREAM_LIMITS: task given twice"},
 		"provider twice":   {map[string]string{"GORDON_UPSTREAM_LIMITS": "github=2,github=9"}, "GORDON_UPSTREAM_LIMITS: github given twice"},
 		"zero lease":       {map[string]string{"GORDON_LEASE_TTL": "0s"}, `GORDON_LEASE_TTL="0s"`},
 		"trailing json":    {map[string]string{"GORDON_ROUTING_CONFIG_FILE": "TRAILING"}, "content after the JSON value"},

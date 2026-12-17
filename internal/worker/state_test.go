@@ -168,7 +168,7 @@ func (n noThreadTasks) Task(ctx context.Context, id int64) (event.Task, error) {
 	t, ok := n.f.tasks[id]
 	n.f.mu.Unlock()
 	if !ok {
-		return event.Task{}, &upstream.Error{Provider: upstream.ProviderVikunja, Class: upstream.NotFound, Status: 404}
+		return event.Task{}, &upstream.Error{Provider: upstream.ProviderTask, Class: upstream.NotFound, Status: 404}
 	}
 	return t, nil
 }

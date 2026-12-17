@@ -122,7 +122,7 @@ func TestWithAdmissionWaiterKeepsNoPoolConnection(t *testing.T) {
 }
 
 // targetLockTarget is the target the target lock tests hold.
-const targetLockTarget = "vikunja/task/7"
+const targetLockTarget = "task/7"
 
 // TestWithTargetLockHolderKeepsThePool: fn reads through the pool while
 // it holds the lock, even when the pool has one connection (a lock held

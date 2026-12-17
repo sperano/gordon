@@ -19,7 +19,7 @@ func TestChainNoticeLinksGordon(t *testing.T) {
 	f.put(Task{ID: 41, ProjectID: 3, Index: 7, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
 	ex := executor(f, nil)
 	ex.Links = gordonLinks
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")); err != nil {
+	if err := ex.Execute(ctx, action.Notice(action.Task(40), notice.ChainStarted, "41")); err != nil {
 		t.Fatal(err)
 	}
 	cs := f.posts(40)
@@ -30,7 +30,7 @@ func TestChainNoticeLinksGordon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !notice.ChainStartedFor(thread, action.VikunjaTask(40), 41) {
+	if !notice.ChainStartedFor(thread, action.Task(40), 41) {
 		t.Errorf("the chain's started check missed %+v", thread)
 	}
 }
@@ -42,7 +42,7 @@ func TestChainNoticeUnlinkedWithoutWeb(t *testing.T) {
 	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
 	f.put(Task{ID: 41, ProjectID: 3, Index: 7, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
 	ex := executor(f, nil)
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")); err != nil {
+	if err := ex.Execute(ctx, action.Notice(action.Task(40), notice.ChainStarted, "41")); err != nil {
 		t.Fatal(err)
 	}
 	if cs := f.posts(40); len(cs) != 1 || cs[0].Comment != "Next up: \\#7 First" {
@@ -60,7 +60,7 @@ func TestChainNoticeAfterVikunjaNotice(t *testing.T) {
 	old := `<p>NEXT UP IN THE CHAIN: <a href="https://vikunja.example/tasks/41">#7</a>.</p><!-- kelos:chain-started -->`
 	f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: old})
 	ex := executor(f, nil)
-	a := action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")
+	a := action.Notice(action.Task(40), notice.ChainStarted, "41")
 	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}

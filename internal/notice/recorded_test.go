@@ -16,7 +16,7 @@ func recordedNotice(entry int64, target action.Target, kind, detail, md string) 
 }
 
 func TestRecorded(t *testing.T) {
-	n := recordedNotice(1, action.VikunjaTask(5), Merged, "o/r#1", MergedText("https://github.com/o/r/pull/1"))
+	n := recordedNotice(1, action.Task(5), Merged, "o/r#1", MergedText("https://github.com/o/r/pull/1"))
 	all := []event.TaskComment{
 		{ID: 7, Author: "gordon", Body: "<p>MERGED</p>"},
 		n,
@@ -31,7 +31,7 @@ func TestRecorded(t *testing.T) {
 }
 
 func TestRecordedDetail(t *testing.T) {
-	target := action.VikunjaTask(5)
+	target := action.Task(5)
 	forged := recordedNotice(1, target, Merged, "o/r#1", "x")
 	forged.Notice = false
 	cases := []struct {
@@ -45,7 +45,7 @@ func TestRecordedDetail(t *testing.T) {
 		{"no detail", recordedNotice(1, target, ChainNoAgent, "", "x"), ChainNoAgent, "", true},
 		{"another kind", recordedNotice(1, target, Merged, "o/r#1", "x"), PROpen, "", false},
 		{"a kind it only starts with", recordedNotice(1, target, ChainDone+"x", "", "x"), ChainDone, "", false},
-		{"another target", recordedNotice(1, action.VikunjaTask(55), Merged, "o/r#1", "x"), Merged, "", false},
+		{"another target", recordedNotice(1, action.Task(55), Merged, "o/r#1", "x"), Merged, "", false},
 		{"not a recorded notice", forged, Merged, "", false},
 	}
 	for _, c := range cases {
@@ -60,22 +60,22 @@ func TestRecordedDetail(t *testing.T) {
 // record of it (its key, on a recorded notice); its text, a legacy
 // marker or an HTML form by Gordon's user count for nothing.
 func TestPostedOnlyByRecord(t *testing.T) {
-	a := action.Notice(action.VikunjaTask(40), ChainStarted, "41")
+	a := action.Notice(action.Task(40), ChainStarted, "41")
 	html := `<p>NEXT UP IN THE CHAIN: <a href="https://vikunja.example/tasks/41">#41</a>.</p>` +
 		"<!-- kelos:chain-started --><!-- gordon:action=" + a.Key + " -->"
 	legacy := []event.TaskComment{
 		{ID: 1, Author: "gordon", Body: html},
 		{Entry: 2, Author: "gordon", Body: html, Markdown: html, Key: a.Key},
 	}
-	if Posted(legacy, a.Key) || ChainStartedFor(legacy, action.VikunjaTask(40), 41) {
+	if Posted(legacy, a.Key) || ChainStartedFor(legacy, action.Task(40), 41) {
 		t.Error("a notice Gordon did not record counted as posted")
 	}
-	ours := []event.TaskComment{recordedNotice(3, action.VikunjaTask(40), ChainStarted, "41", "Next up: x")}
-	if !Posted(ours, a.Key) || !ChainStartedFor(ours, action.VikunjaTask(40), 41) {
+	ours := []event.TaskComment{recordedNotice(3, action.Task(40), ChainStarted, "41", "Next up: x")}
+	if !Posted(ours, a.Key) || !ChainStartedFor(ours, action.Task(40), 41) {
 		t.Error("the recorded chain-started notice was not found")
 	}
-	if Posted(ours, "") || ChainStartedFor(ours, action.VikunjaTask(40), 4) ||
-		ChainStartedFor(ours, action.VikunjaTask(40), 410) || ChainStartedFor(ours, action.VikunjaTask(4), 41) {
+	if Posted(ours, "") || ChainStartedFor(ours, action.Task(40), 4) ||
+		ChainStartedFor(ours, action.Task(40), 410) || ChainStartedFor(ours, action.Task(4), 41) {
 		t.Error("the chain-started notice of subtask 41 on task 40 counted for another key")
 	}
 }
@@ -85,7 +85,7 @@ func TestPostedOnlyByRecord(t *testing.T) {
 // chain order, once each; a merged or done text Gordon did not record
 // counts for nothing.
 func TestMergedPRs(t *testing.T) {
-	sub := func(id int64) action.Target { return action.VikunjaTask(id) }
+	sub := func(id int64) action.Target { return action.Task(id) }
 	merged := func(entry, id int64, ref string) event.TaskComment {
 		return recordedNotice(entry, sub(id), Merged, ref, "MERGED")
 	}

@@ -29,7 +29,7 @@ func (r Router) chainStart(t event.Task, parent int64) bool {
 // queued while it waits for its blockers (the chain counts a queued step
 // in flight: inFlight). It reports the requeue.
 func (r Router) startChain(fd *FamilyDecision, t event.Task, agent, fallback string, parent int64) bool {
-	p, target := r.Config.Policy, action.VikunjaTask(t.ID)
+	p, target := r.Config.Policy, action.Task(t.ID)
 	_, assign, ok := r.startAgent(fd, t, agent, fallback)
 	if !ok {
 		return false
@@ -61,7 +61,7 @@ func (r Router) chainSync(t event.Task, parent int64) []action.Action {
 	if parent == 0 || p.AutoMergeLabel == "" || p.AutoMergeLabelCreator == "" {
 		return nil
 	}
-	sync := action.New(action.SyncLabel, action.VikunjaTask(t.ID), p.AutoMergeLabel)
+	sync := action.New(action.SyncLabel, action.Task(t.ID), p.AutoMergeLabel)
 	sync.Detail = itoa(parent)
 	return []action.Action{sync}
 }
@@ -69,7 +69,7 @@ func (r Router) chainSync(t event.Task, parent int64) []action.Action {
 // chainStartedNotice is the parent's notice that its chain started the
 // subtask sub.
 func chainStartedNotice(parent, sub int64) action.Action {
-	return action.Notice(action.VikunjaTask(parent), notice.ChainStarted, itoa(sub))
+	return action.Notice(action.Task(parent), notice.ChainStarted, itoa(sub))
 }
 
 // chained makes each action wait for the one before it.

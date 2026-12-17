@@ -55,7 +55,7 @@ func TestCommandDoOnClosedTask(t *testing.T) {
 			if len(fd.Runs) != 1 || fd.Runs[0].Name != runName || fd.Runs[0].Branch != "" {
 				t.Fatalf("runs %+v, want %s without a branch", fd.Runs, runName)
 			}
-			want := []string{"submit-task:kelos/kelos-agents/" + runName, "post-notice:vikunja/task/5:start:" + runName}
+			want := []string{"submit-task:kelos/kelos-agents/" + runName, "post-notice:task/5:start:" + runName}
 			if got := keys(fd.Actions); !slices.Equal(got, want) {
 				t.Errorf("actions %v, want %v", got, want)
 			}

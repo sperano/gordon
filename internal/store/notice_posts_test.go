@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	noticeTarget = "vikunja/task/5"
-	noticeKey    = "post-notice:vikunja/task/5:stop:run-a"
+	noticeTarget = "task/5"
+	noticeKey    = "post-notice:task/5:stop:run-a"
 )
 
 // recordComment confirms comment as key's post.
@@ -62,7 +62,7 @@ func TestNoticePostRecord(t *testing.T) {
 	}
 	recordComment(t, s, noticeTarget, "other-a", 3)
 	recordComment(t, s, noticeTarget, "other-b", 2)
-	recordComment(t, s, "vikunja/task/6", "elsewhere", 4)
+	recordComment(t, s, "task/6", "elsewhere", 4)
 	seen := recordComment(t, s, noticeTarget, noticeKey, 9)
 	if !slices.Equal(seen.Others, []int64{2, 3}) || !seen.Attempted.Equal(first.Attempted) {
 		t.Fatalf("under the lock = %+v, want the attempt and the target's other comments [2 3]", seen)
