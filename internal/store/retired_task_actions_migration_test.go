@@ -16,8 +16,8 @@ const retiredTaskActionsMigration = "202612170825_retired_task_actions.sql"
 // TestRetiredTaskActionsMigration: an unfinished bucket move, status
 // projection, reaction on a task comment or unanswered notice on a task
 // is finished as done, its lease released, whatever its state; a
-// finished one, a GitHub reaction and another notice kind keep what they
-// recorded.
+// finished one, a GitHub reaction, another notice kind and an
+// unanswered notice on another target keep what they recorded.
 func TestRetiredTaskActionsMigration(t *testing.T) {
 	dbURL := storetest.Database(t)
 	s, err := store.Open(ctx, dbURL)
@@ -39,7 +39,9 @@ func TestRetiredTaskActionsMigration(t *testing.T) {
 		($1, 'dead', 'move-bucket', 'task/7', 'Done', 'task-implement', 'failed', 'gone', NULL, NULL, NULL),
 		($1, 'github-eyes', 'react', 'github/sperano/gordon/c/3', 'eyes', 'pr-followup', 'pending', '',
 			NULL, NULL, NULL),
-		($1, 'failed-notice', 'post-notice', 'task/7', 'failed', 'task-implement', 'pending', '', NULL, NULL, NULL)`,
+		($1, 'failed-notice', 'post-notice', 'task/7', 'failed', 'task-implement', 'pending', '', NULL, NULL, NULL),
+		($1, 'github-unanswered', 'post-notice', 'github/sperano/gordon/pr/3', 'unanswered', 'pr-followup',
+			'running', '', gen_random_uuid(), 'old-worker', now() + interval '1 minute')`,
 		inbox)
 
 	if _, err := s.Migrate(ctx); err != nil {
@@ -54,6 +56,9 @@ func TestRetiredTaskActionsMigration(t *testing.T) {
 		"dead":          "failed|gone|false|false",
 		"github-eyes":   "pending||false|false",
 		"failed-notice": "pending||false|false",
+		// The unanswered clause is limited to task targets: another
+		// target's keeps its state and its lease.
+		"github-unanswered": "running||true|false",
 	}
 	got := retiredActionStates(t, dbURL)
 	for key, w := range want {

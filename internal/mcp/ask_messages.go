@@ -60,7 +60,7 @@ func decodeAddNote(raw json.RawMessage) (lifecycleArgs, event.Command, *toolErro
 }
 
 // decodeRetract is retract's command; an id given but not positive is
-// refused here, both ids by the command's Validate.
+// refused here, the message id by the command's Validate.
 func decodeRetract(raw json.RawMessage) (lifecycleArgs, event.Command, *toolError) {
 	var a retractArgs
 	if err := decodeArgs(raw, &a); err != nil {

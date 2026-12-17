@@ -216,10 +216,9 @@ var flagValues = map[bool]string{true: "on", false: "off"}
 // "set-relation remove related 12", "set-flag local on",
 // "set-fix-suggestions off", "move dummy", "set-resources cores 4-cores
 // memory default", a chain step's
-// "start claude-opus chain 12", "retract comment 9001", "retract message
-// 12", "ask", "do". A comment's, an ask's or a do's text and a subtask's
-// title stay out: the reply is its own entry, the subtask its subtask
-// event.
+// "start claude-opus chain 12", "retract message 12", "ask", "do". A
+// comment's, an ask's or a do's text and a subtask's title stay out: the
+// reply is its own entry, the subtask its subtask event.
 func CommandDetail(c event.Command) string {
 	parts := []string{string(c.Name)}
 	if c.Agent != "" {

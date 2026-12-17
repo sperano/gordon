@@ -484,7 +484,9 @@ labels, ntfy and auto-merge.
   tables, followed by the task's task update (source `task`)
   (`gordon_only.go`), a merge-when-green's label as its trusted creator made
   it; the bucket moves, comment reactions and status label projections
-  queued before Vikunja's removal are applied with no write),
+  queued before Vikunja's removal are finished as done by migration
+  `202612170825_retired_task_actions.sql`, and the executor refuses
+  their kinds),
   the failure hook of the run observer (a failed PR run's notice, a
   succeeded follow-up's mark-ready, an ended review run's check completion),
   the reconciler's draft sweep (the mark-ready of a draft of Gordon's whose

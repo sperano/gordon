@@ -182,6 +182,22 @@ func TestParseCommandRetractMessage(t *testing.T) {
 	}
 }
 
+// TestParseCommandRefusesARemovedComment: a retract stored with the
+// comment id it took before its removal is refused, never read as a
+// retract of every queued message.
+func TestParseCommandRefusesARemovedComment(t *testing.T) {
+	const want = "malformed delivery: retract takes a message, no longer a comment"
+	for _, body := range []string{
+		`{"key":"k","task":5,"command":"retract","comment":9001}`,
+		`{"key":"k","task":5,"command":"retract","comment":0}`,
+	} {
+		_, err := event.ParseCommand([]byte(body))
+		if !errors.Is(err, event.ErrMalformed) || err.Error() != want {
+			t.Errorf("ParseCommand(%s) = %v, want %q", body, err, want)
+		}
+	}
+}
+
 func TestParseCommandRefusesMalformed(t *testing.T) {
 	for _, body := range []string{`not json`, `{"key":"k","task":5,"command":"reboot"}`} {
 		if _, err := event.ParseCommand([]byte(body)); !errors.Is(err, event.ErrMalformed) {

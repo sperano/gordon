@@ -1219,7 +1219,9 @@ move into Doing and the wait notice of a start held by its blockers
 (`vikunja-projection`). No task has a Kanban bucket: the router reads
 none, and a fresh task carries at most one agent, its row's. A bucket
 move, a reaction on a comment or a status label projection queued
-before is applied with no write; a drag's stop notice, a
+before is finished as done by migration
+`202612170825_retired_task_actions.sql`, and the executor refuses the
+kind; a drag's stop notice, a
 doing-unassigned or a blocker-wait notice queued before fails
 permanently (`no text for notice kind`). A task imported from Vikunja keeps its Vikunja id as its task key;
 its labels were copied from its import snapshot (v2 migration

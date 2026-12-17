@@ -40,7 +40,7 @@ const (
 	// the next one runs (the first, or a failed one again).
 	CommandRunSteps CommandName = "run-steps"
 	// CommandRetract takes back the task's queued messages (one, by its
-	// comment, or all) before their follow-up starts.
+	// Gordon message id, or all) before their follow-up starts.
 	CommandRetract CommandName = "retract"
 	// CommandComment posts an agent's reply on its task (Gordon MCP
 	// server's post_comment).
@@ -456,11 +456,26 @@ func (c Command) validRelation() error {
 	return nil
 }
 
-// ParseCommand parses a stored command delivery's body.
+// removedCommandFields are the keys a command stored before their
+// removal may carry. A retract stored with a comment id named one
+// follow-up; read without it, it would take back every queued one.
+type removedCommandFields struct {
+	Comment json.RawMessage `json:"comment"`
+}
+
+// ParseCommand parses a stored command delivery's body. A body carrying
+// a removed comment id is refused rather than read without it.
 func ParseCommand(body []byte) (Event, error) {
 	var c Command
 	if err := json.Unmarshal(body, &c); err != nil {
 		return Event{}, fmt.Errorf("%w: %v", ErrMalformed, err)
+	}
+	var removed removedCommandFields
+	if err := json.Unmarshal(body, &removed); err != nil {
+		return Event{}, fmt.Errorf("%w: %v", ErrMalformed, err)
+	}
+	if removed.Comment != nil {
+		return Event{}, fmt.Errorf("%w: retract takes a message, no longer a comment", ErrMalformed)
 	}
 	if err := c.Validate(); err != nil {
 		return Event{}, err
