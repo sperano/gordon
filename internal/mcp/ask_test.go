@@ -32,7 +32,7 @@ func TestAskTokenListsItsTools(t *testing.T) {
 	}
 	writes := []string{"create_subtask", "set_relation", "set_flag", "create_subtasks", "move_task", "create_task",
 		"start_task", "cancel_task", "close_task", "complete_task", "delete_task", "set_agent", "set_fix_suggestions",
-		"set_resources", "edit_description", "add_note", "retract"}
+		"set_resources", "edit_description", "add_note", "retract", "rereview", "merge_when_green", "run_steps"}
 	var names []string
 	for _, tl := range got.Tools {
 		names = append(names, tl.Name)
@@ -52,7 +52,7 @@ func TestAskTokenListsItsTools(t *testing.T) {
 	want := []string{"get_task", "read_transcript", "list_relations", "list_subtasks", "list_attachments", "get_attachment",
 		"create_subtask", "set_relation", "set_flag", "create_subtasks", "move_task", "create_task", "github_rate_limits",
 		"start_task", "cancel_task", "close_task", "complete_task", "delete_task", "set_agent", "set_fix_suggestions",
-		"set_resources", "edit_description", "add_note", "retract"}
+		"set_resources", "edit_description", "add_note", "retract", "rereview", "merge_when_green", "run_steps"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("tools %v, want %v", names, want)
 	}
@@ -80,7 +80,7 @@ func TestAskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"set_relation, set_flag, move_task, create_task) create and update tasks from the asked task, as \"your task\": they " +
 		"are queued, Gordon writes them shortly, and none writes to GitHub. The owner's command tools (start_task, " +
 		"cancel_task, close_task, complete_task, delete_task, set_agent, set_fix_suggestions, set_resources, add_note, " +
-		"retract) send the " +
+		"retract, rereview, merge_when_green, run_steps) send the " +
 		"owner's command on the asked task or the task task_id names: send one only when the owner asks for it. Gordon " +
 		"decides it as the owner's from the task's fresh state, and one that does nothing gets a notice with its reason " +
 		"in the task's transcript. edit_description, also only when the owner asks, replaces that task's description " +

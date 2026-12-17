@@ -11,11 +11,13 @@ import (
 // askToolNames are an ask token's task tools, in toolList order: the
 // read tools and the writes that create or update tasks; the ask-only
 // tools that act for the owner (askOwnerTools: commands, the
-// description edit, the owner's note and retract) follow them; none sends
-// the owner's do or plan message. An ask is no run of its
-// task: nothing wakes it, so it gets neither wait_for_subtasks nor
-// create_subtasks' wake, no post_comment (the ask's reply is its comment)
-// and no steps tool. A run of a task starts only from the owner's start
+// description edit, the owner's note and retract, and the pull request's
+// re-review, merge when green and the go for its post-merge steps)
+// follow them; none sends the owner's do or plan message. An ask is no
+// run of its task: nothing wakes it, so it gets neither wait_for_subtasks
+// nor create_subtasks' wake, no post_comment (the ask's reply is its
+// comment) and no tool that declares or lists steps (only run_steps, the
+// owner's go). A run of a task starts only from the owner's start
 // it sends for the owner (start_task).
 var askToolNames = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolListSubtasks,
 	ToolListAttachments, ToolGetAttachment, ToolCreateSubtask, ToolSetRelation, ToolSetFlag, ToolCreateSubtasks,
@@ -62,7 +64,7 @@ const askInstructions = "Gordon's task tools for an ask on a task. Without task_
 	"set_relation, set_flag, move_task, create_task) create and update tasks from the asked task, as \"your task\": they " +
 	"are queued, Gordon writes them shortly, and none writes to GitHub. The owner's command tools (start_task, " +
 	"cancel_task, close_task, complete_task, delete_task, set_agent, set_fix_suggestions, set_resources, add_note, " +
-	"retract) send the " +
+	"retract, rereview, merge_when_green, run_steps) send the " +
 	"owner's command on the asked task or the task task_id names: send one only when the owner asks for it. Gordon " +
 	"decides it as the owner's from the task's fresh state, and one that does nothing gets a notice with its reason " +
 	"in the task's transcript. edit_description, also only when the owner asks, replaces that task's description " +
