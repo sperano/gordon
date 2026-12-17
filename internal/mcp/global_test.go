@@ -98,7 +98,7 @@ func TestGlobalChatListsTheTaskToolsAndSearch(t *testing.T) {
 }
 
 // TestGlobalChatInitializeGivesItsInstructions: the global chat's
-// instructions name its taskless tools and the write tools' limits.
+// instructions name its taskless tools and how the write tools act.
 func TestGlobalChatInitializeGivesItsInstructions(t *testing.T) {
 	var got struct {
 		Instructions string `json:"instructions"`
