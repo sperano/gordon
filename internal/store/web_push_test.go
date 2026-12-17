@@ -29,7 +29,7 @@ func openPushStores(t *testing.T) pushStores {
 	for id := int64(101); id <= 103; id++ {
 		rows = append(rows, taskRow(id, store.StatusBacklog))
 	}
-	if _, err := owner.SyncTasks(ctx, rows, nil); err != nil {
+	if _, err := owner.SeedTasks(ctx, rows, nil); err != nil {
 		t.Fatal(err)
 	}
 	p := pushStores{owner: owner, dbURL: dbURL, workerRole: role(t, dbURL), webRole: role(t, dbURL)}
@@ -91,7 +91,7 @@ func TestNotificationQueuesAWebPushWhileSubscribed(t *testing.T) {
 	// The worker's status write queues it too: the trigger needs no
 	// right of the worker's on actions.
 	if _, err := roleConn(t, p.dbURL, p.workerRole).Exec(ctx,
-		`UPDATE tasks SET status = 'waiting_on_you' WHERE vikunja_id = 103`); err != nil {
+		`UPDATE tasks SET status = 'waiting_on_you' WHERE task_key = 103`); err != nil {
 		t.Fatal(err)
 	}
 	second := latestNotification(t, p.dbURL)
@@ -203,7 +203,7 @@ func TestWebPushSendsBookkeeping(t *testing.T) {
 	setStatus(t, p.dbURL, 101, store.StatusWaitingOnYou)
 	note := latestNotification(t, p.dbURL)
 	n, err := p.worker.PushNote(ctx, note)
-	task := storetest.LegacyTaskGordonID(t, p.dbURL, 101, "gordon")
+	task := storetest.KeyedTaskGordonID(t, p.dbURL, 101, "gordon")
 	want := store.PushNote{ID: note, Task: task, Title: "T", Project: "gordon", Kind: store.StatusWaitingOnYou}
 	if err != nil || n != want {
 		t.Fatalf("PushNote = %+v, %v; want %+v", n, err, want)
@@ -257,7 +257,7 @@ func TestPushNoteReadAndDeleted(t *testing.T) {
 	if n, err := p.worker.PushNote(ctx, first); err != nil || !n.Read || n.Deleted {
 		t.Fatalf("superseded PushNote = %+v, %v; want read", n, err)
 	}
-	storetest.Exec(t, p.dbURL, `UPDATE tasks SET deleted_at = now() WHERE vikunja_id = 101`)
+	storetest.Exec(t, p.dbURL, `UPDATE tasks SET deleted_at = now() WHERE task_key = 101`)
 	if n, err := p.worker.PushNote(ctx, latestNotification(t, p.dbURL)); err != nil || n.Read || !n.Deleted {
 		t.Fatalf("deleted task's PushNote = %+v, %v; want deleted", n, err)
 	}
@@ -297,9 +297,9 @@ func TestWebPushMigrationOnAnEarlierDatabase(t *testing.T) {
 	if err := s.MigrateV2Before(ctx, webPushMigration); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(101, store.StatusBacklog)}, nil); err != nil {
-		t.Fatal(err)
-	}
+	// The schema before the migration derives task_key from vikunja_id.
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
+		VALUES (101, 'gordon', 'T', 'backlog', 'do')`)
 	setStatus(t, dbURL, 101, store.StatusWaitingOnYou)
 	before := latestNotification(t, dbURL)
 	if _, err := s.Migrate(ctx); err != nil {

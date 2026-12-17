@@ -283,16 +283,16 @@ func TestSubtaskEvents(t *testing.T) {
 	child := []store.TaskRelation{{Task: 2, Kind: store.RelationParent, Other: 1},
 		{Task: 3, Kind: store.RelationBlockedBy, Other: 2}}
 	for range 2 {
-		if _, err := s.SyncTasks(ctx, rows, child); err != nil {
+		if _, err := s.SeedTasks(ctx, rows, child); err != nil {
 			t.Fatal(err)
 		}
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'running' WHERE vikunja_id IN (2, 3)`)
-	if _, err := s.CloseTasks(ctx, []int64{2}, store.StatusDone); err != nil {
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'running' WHERE task_key IN (2, 3)`)
+	if _, err := s.CloseSeeded(ctx, []int64{2}, store.StatusDone); err != nil {
 		t.Fatal(err)
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'running' WHERE vikunja_id = 2`)
-	if _, err := s.SyncTasks(ctx, rows[1:2], nil); err != nil {
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'running' WHERE task_key = 2`)
+	if _, err := s.SeedTasks(ctx, rows[1:2], nil); err != nil {
 		t.Fatal(err)
 	}
 	want := []entry{subtaskEvent("added", 2), subtaskEvent("running", 2), subtaskEvent("done", 2),
@@ -304,7 +304,7 @@ func TestSubtaskEvents(t *testing.T) {
 
 func TestTaskTranscriptOrdersAndPages(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusRunning), taskRow(6, store.StatusRunning)}, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusRunning), taskRow(6, store.StatusRunning)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	gordonID, _, err := s.TaskByKey(ctx, transcriptTask)
@@ -323,9 +323,9 @@ func TestTaskTranscriptOrdersAndPages(t *testing.T) {
 	}
 	read := func(after int64, limit int) ([]string, []int64) {
 		t.Helper()
-		v, recs, err := s.TaskTranscript(ctx, gordonID, after, limit)
-		if err != nil || v != transcriptTask {
-			t.Fatalf("TaskTranscript = %d, %v; want task %d", v, err, transcriptTask)
+		recs, err := s.TaskTranscript(ctx, gordonID, after, limit)
+		if err != nil {
+			t.Fatalf("TaskTranscript = %v", err)
 		}
 		var bodies []string
 		var ids []int64
@@ -352,7 +352,7 @@ func TestTaskTranscriptOrdersAndPages(t *testing.T) {
 	if got, _ := read(foreign, 10); !reflect.DeepEqual(got, []string{"b1", "b2"}) {
 		t.Fatalf("after another task's entry: %v, want the later b1 b2", got)
 	}
-	if _, _, err := s.TaskTranscript(ctx, gordonID+100, 0, 10); !errors.Is(err, store.ErrNoTask) {
+	if _, err := s.TaskTranscript(ctx, gordonID+100, 0, 10); !errors.Is(err, store.ErrNoTask) {
 		t.Fatalf("unknown task: %v, want ErrNoTask", err)
 	}
 }
@@ -500,11 +500,11 @@ func TestTranscriptWritersTakeTheTasksLock(t *testing.T) {
 	t.Run("subtask event", func(t *testing.T) {
 		s, dbURL := storetest.Open(t)
 		rows := []store.TaskRow{taskRow(1, store.StatusRunning), taskRow(2, store.StatusBacklog)}
-		if _, err := s.SyncTasks(ctx, rows, nil); err != nil {
+		if _, err := s.SeedTasks(ctx, rows, nil); err != nil {
 			t.Fatal(err)
 		}
 		blockedByTranscriptLock(t, dbURL, 1, func() error {
-			_, err := s.SyncTasks(ctx, rows, []store.TaskRelation{{Task: 2, Kind: store.RelationParent, Other: 1}})
+			_, err := s.SeedTasks(ctx, rows, []store.TaskRelation{{Task: 2, Kind: store.RelationParent, Other: 1}})
 			return err
 		})
 		if got := entries(t, dbURL); !reflect.DeepEqual(got, []entry{subtaskEvent("added", 2)}) {
@@ -534,7 +534,7 @@ func TestTranscriptGrants(t *testing.T) {
 		t.Fatalf("worker CompleteWith: %v", err)
 	}
 	rows := []store.TaskRow{taskRow(1, store.StatusRunning), taskRow(transcriptTask, store.StatusRunning)}
-	if _, err := ws.SyncTasks(ctx, rows, []store.TaskRelation{{Task: transcriptTask, Kind: store.RelationParent, Other: 1}}); err != nil {
+	if _, err := ws.SeedTasks(ctx, rows, []store.TaskRelation{{Task: transcriptTask, Kind: store.RelationParent, Other: 1}}); err != nil {
 		t.Fatalf("worker SyncTasks: %v", err)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries`); n != 3 {
@@ -549,7 +549,7 @@ func TestTranscriptGrants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, recs, err := rs.TaskTranscript(ctx, gordonID, 0, 10); err != nil || len(recs) != 2 {
+	if recs, err := rs.TaskTranscript(ctx, gordonID, 0, 10); err != nil || len(recs) != 2 {
 		t.Fatalf("receiver TaskTranscript = %d records, %v; want the message and the run", len(recs), err)
 	}
 	if rt, err := ws.RecentTranscript(ctx, transcriptTask, nil, 10); err != nil || len(rt.Entries) != 2 {

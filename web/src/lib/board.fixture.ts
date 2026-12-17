@@ -5,7 +5,6 @@ import type { TaskStatus, TaskSummary } from './thread';
 export function summary(over: Partial<TaskSummary> = {}): TaskSummary {
 	return {
 		id: '1',
-		vikunjaId: 101,
 		project: 'gordon',
 		title: 'A task',
 		status: 'BACKLOG',

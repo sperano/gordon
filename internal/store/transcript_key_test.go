@@ -13,7 +13,7 @@ import (
 // one recorded without a key reads as none.
 func TestTranscriptRecordsCarryTheirKey(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusBacklog)}, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	gordonID, _, err := s.TaskByKey(ctx, transcriptTask)
@@ -31,7 +31,7 @@ func TestTranscriptRecordsCarryTheirKey(t *testing.T) {
 	}
 	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, body) VALUES ($1, 'vikunja', 'comment', 'x')`,
 		transcriptTask)
-	_, recs, err := s.TaskTranscript(ctx, gordonID, 0, 10)
+	recs, err := s.TaskTranscript(ctx, gordonID, 0, 10)
 	if err != nil || len(recs) != 3 {
 		t.Fatalf("TaskTranscript = %+v, %v; want three records", recs, err)
 	}

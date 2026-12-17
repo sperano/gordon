@@ -116,7 +116,7 @@ func (d *driven) ended() string {
 	return d.rec.Body.String()
 }
 
-const taskData = `{"id":"1","vikunjaId":2001,"project":"gordon","title":"T","status":"%s","mode":"DO",` +
+const taskData = `{"id":"1","project":"gordon","title":"T","status":"%s","mode":"DO",` +
 	`"local":false,"manualSteps":false,"fixSuggestions":false,"kind":"TASK","autoMerge":false,"archived":false,"deleted":false,"createdAt":"2026-12-06T12:00:00Z",` +
 	`"updatedAt":"2026-12-06T12:00:00Z","snoozedUntilUnblocked":false,"openBlockers":0,"awaitingApproval":false}`
 

@@ -35,7 +35,7 @@
       "draft": false,
       "merged": false,
       "author": "sperano",
-      "head_ref": "kelos/vikunja-4401",
+      "head_ref": "kelos/task-401",
       "head_sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
       "head_repo": "sperano/vigie",
       "base_ref": "main",
@@ -47,11 +47,10 @@
     },
     "pr_task": {
       "ref": {
-        "id": 4401
+        "id": 401
       },
       "id": 4401,
-      "agent": "claude-opus",
-      "gordon_id": 401
+      "agent": "claude-opus"
     }
   },
   "expect": {
@@ -66,7 +65,7 @@
         "runs": [
           {
             "name": "grdn-401-vigie-followup-42-cmt700001",
-            "branch": "kelos/vikunja-4401",
+            "branch": "kelos/task-401",
             "identity": {
               "family": "pr-followup",
               "project": "vigie",
@@ -75,9 +74,8 @@
               "comment_id": 700001,
               "comment_kind": "c",
               "pr": 42,
-              "head_ref": "kelos/vikunja-4401",
-              "gordon_task_id": 401,
-              "gordon_lead": true
+              "head_ref": "kelos/task-401",
+              "gordon_task_id": 401
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",

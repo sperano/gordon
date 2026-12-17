@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
@@ -61,6 +62,13 @@ func (f *fakeThread) comment(task, id int64, author, body string) {
 // owner's message sent through it, a notice).
 func (f *fakeThread) message(task int64, kind store.TranscriptKind, author, body string) int64 {
 	return f.add(task, store.TranscriptEntry{Source: store.SourceGordon, Kind: kind, Author: author, Body: body}, fakeNow)
+}
+
+// notice seeds the notice a's post recorded on task, its text body, as
+// Gordon records it (postNotice).
+func (f *fakeThread) notice(task int64, a action.Action, body string) int64 {
+	return f.add(task, store.TranscriptEntry{TaskID: task, Source: store.SourceGordon, Kind: store.KindNotice,
+		Author: f.policy.VikunjaServiceUser, Detail: a.Value, Key: a.Key, Body: body}, fakeNow)
 }
 
 func (f *fakeThread) add(task int64, e store.TranscriptEntry, at time.Time) int64 {

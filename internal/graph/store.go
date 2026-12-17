@@ -30,14 +30,14 @@ type Store interface {
 	BlockedByAmong(ctx context.Context, ids []int64) ([]store.BlockedByEdge, error)
 	FirstParents(ctx context.Context, ids []int64) ([]store.ParentView, error)
 	LastMessages(ctx context.Context, ids []int64) ([]store.TaskMessage, error)
-	TaskRuns(ctx context.Context, vikunjaID int64) ([]store.RunView, error)
-	TaskPullRequests(ctx context.Context, vikunjaID int64) ([]store.PRLink, error)
-	// PullRequestsOf are the pull requests linked to Vikunja tasks ids,
-	// by task, then each task's highest number first.
+	TaskRuns(ctx context.Context, key int64) ([]store.RunView, error)
+	TaskPullRequests(ctx context.Context, key int64) ([]store.PRLink, error)
+	// PullRequestsOf are the pull requests linked to the tasks of Gordon
+	// ids ids, by Gordon id, then each task's highest number first.
 	PullRequestsOf(ctx context.Context, ids []int64) ([]store.PRLink, error)
-	TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error)
+	TaskTranscript(ctx context.Context, id, after int64, limit int) ([]store.TranscriptRecord, error)
 	TaskProjects(ctx context.Context) ([]string, error)
-	TaskRunStreams(ctx context.Context, vikunjaID int64, limit int) ([]store.RunStreamView, error)
+	TaskRunStreams(ctx context.Context, key int64, limit int) ([]store.RunStreamView, error)
 	// BuildRunStream is the stream of a build Task, by name;
 	// store.ErrNoRunStream when there is none.
 	BuildRunStream(ctx context.Context, name string) (store.RunStreamView, error)

@@ -13,8 +13,8 @@ import (
 // 1000004, the global chat task.
 func globalChatStore() *graphtest.Store {
 	chat := view(1000004, store.StatusBacklog, 0)
-	chat.Row.VikunjaID, chat.Row.Project, chat.Row.Title, chat.Row.Mode, chat.Row.Origin =
-		store.NoVikunjaID, profile.GlobalChatProject, "Global chat", store.ModeAsk, store.OriginGlobalChat
+	chat.Row.Key, chat.Row.Project, chat.Row.Title, chat.Row.Mode, chat.Row.Origin =
+		0, profile.GlobalChatProject, "Global chat", store.ModeAsk, store.OriginGlobalChat
 	return &graphtest.Store{Views: []store.TaskView{view(1, store.StatusBacklog, 0), chat}}
 }
 
@@ -35,8 +35,6 @@ func TestTaskKind(t *testing.T) {
 	wantData(t, run(t, s, `{ task(id: 1000004) { kind origin } }`),
 		`{"task":{"kind":"GLOBAL_CHAT","origin":null}}`)
 	wantData(t, run(t, s, `{ task(id: 1) { kind } }`), `{"task":{"kind":"TASK"}}`)
-	wantData(t, run(t, s, `{ taskByVikunjaId(vikunjaId: 1000004) { kind } }`),
-		`{"taskByVikunjaId":{"kind":"GLOBAL_CHAT"}}`)
 }
 
 // TestGlobalChatMessageModes: the reply box offers the global chat task

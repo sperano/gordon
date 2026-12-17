@@ -38,7 +38,7 @@
         }
       ]
     },
-    "prompt": "Review pull request #7 in sperano/gordon: Add dispatch\n\nPR: https://github.com/sperano/gordon/pull/7\nRepository: sperano/gordon\nHead branch: kelos/vikunja-1624\nHead SHA: 0123456789abcdef0123456789abcdef01234567\nBase ref: main\nAction: opened\nReviewer: pr-challenger\nReviewer definition: $KELOS_PLUGIN_DIR/base/agents/pr-challenger.md\nVerdict check: review/pr-challenger\nOwner: sperano\n\nFollow the PR review procedure in your instructions.\n",
+    "prompt": "Review pull request #7 in sperano/gordon: Add dispatch\n\nPR: https://github.com/sperano/gordon/pull/7\nRepository: sperano/gordon\nHead branch: kelos/task-2051\nHead SHA: 0123456789abcdef0123456789abcdef01234567\nBase ref: main\nAction: opened\nReviewer: pr-challenger\nReviewer definition: $KELOS_PLUGIN_DIR/base/agents/pr-challenger.md\nVerdict check: review/pr-challenger\nOwner: sperano\n\nFollow the PR review procedure in your instructions.\n",
     "ttlSecondsAfterFinished": 259200,
     "worker": {
       "agentConfigRefs": [

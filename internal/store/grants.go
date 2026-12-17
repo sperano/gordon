@@ -198,13 +198,13 @@ var workerDeletes = []string{
 // schema owner; of the runtime roles, the web role reads
 // the attachments (webTables), the worker inserts the uploads it copies
 // into a task's attachments (workerAttachmentTables) and reads a task's
-// import snapshot (workerImportColumns), and the web role inserts
-// uploads too, on an upload copy's columns only (webAttachmentInsert).
+// import snapshot (workerImportColumns, for the previous release only),
+// and the web role inserts uploads too, on an upload copy's columns only
+// (webAttachmentInsert).
 var importTables = []string{
 	"task_attachment_chunks",
 	"task_attachments",
 	"vikunja_imports",
-	"vikunja_project_imports",
 }
 
 // uploadTables hold the files the owner attaches to a new task in the
@@ -215,9 +215,11 @@ var uploadTables = []string{
 	"uploads",
 }
 
-// workerImportColumns are the vikunja_imports columns the worker reads: a
-// task imported from Vikunja's creator comes from its snapshot
-// (GordonTaskByKey). Only the retired import wrote them.
+// workerImportColumns are the vikunja_imports columns the previous
+// release's worker reads (a task imported from Vikunja's creator, which
+// this release reads from tasks.created_by): granted while its pods may
+// still run, until the migration that drops the table. Only the retired
+// import wrote them.
 const workerImportColumns = "vikunja_id, snapshot"
 
 // workerAttachmentTables are the attachments the worker reads and
@@ -284,7 +286,8 @@ var (
 // agentCommandNames are event.AgentCommands and event.AgentSharedCommands
 // as text: the only commands an agent's row on a task may carry, so no
 // agent row is ever the owner's go on its own proposals
-// (event.OwnerSubtaskCommands).
+// (event.OwnerSubtaskCommands), but an ask's for the owner
+// (askInsertCondition).
 func agentCommandNames() []string { return commandNames(agentTaskCommands()) }
 
 // agentTaskCommands are the commands an agent's row on a task may carry.
@@ -392,7 +395,8 @@ const receiverSettingsColumns = "color, default_agent, default_mode, default_eff
 
 // receiverTaskColumns are the tasks columns the receiver's /v2/ API reads:
 // the ids a transcript or a command resolves, and the fields a status
-// read answers.
+// read answers. vikunja_id is the previous release's, granted while its
+// pods may still run, until the migration that drops it.
 const receiverTaskColumns = "id, vikunja_id, task_key, project, title, status, mode, agent, effort, flag_local, origin, " +
 	"flag_manual_steps, flag_fix_suggestions"
 

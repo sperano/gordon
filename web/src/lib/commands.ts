@@ -129,20 +129,18 @@ export function byteLength(text: string): number {
 	return new TextEncoder().encode(text).length;
 }
 
-/** The task a command is on, as the page holds it. */
-export type CommandTask = Pick<TaskSummary, 'id' | 'vikunjaId'>;
-
-/**
- * The task key commands name the task by (Go's store.TaskRow.Key): its
- * Vikunja id, or its Gordon id when it has none (a Gordon-only task).
- */
-export function taskKey(task: CommandTask): number {
-	return task.vikunjaId ?? Number(task.id);
-}
-
 /** The transcript key of the command a mutation stored under key on the task with task key taskKey. */
 export function commandKey(taskKey: number, key: string): string {
 	return `command/task/${taskKey}/web-${key}`;
+}
+
+/** What precedes the web key in a task command's transcript key: command/task/<digits>. */
+const TASK_COMMAND_PREFIX = /^command\/task\/\d+$/;
+
+/** Whether entryKey is the key of the task command the web sent under key (the task key it names is not needed: the web key is unique). */
+function isWebCommandKey(entryKey: string, key: string): boolean {
+	const suffix = `/web-${key}`;
+	return entryKey.endsWith(suffix) && TASK_COMMAND_PREFIX.test(entryKey.slice(0, -suffix.length));
 }
 
 /** Ends the key of the notice of a command that did nothing. */
@@ -239,9 +237,9 @@ export interface AutoMergeSend {
  * already; -1 when none has. It shows the setting before the task sync
  * reads it into the task; a refusal recorded later takes it back.
  */
-export function autoMergeSent(task: CommandTask, sends: AutoMergeSend[], entries: Entry[]): number {
+export function autoMergeSent(sends: AutoMergeSend[], entries: Entry[]): number {
 	for (let i = sends.length - 1; i >= 0; i--) {
-		const o = outcomeOf(commandKey(taskKey(task), sends[i].key), entries);
+		const o = webOutcomeOf(sends[i].key, entries);
 		const so = sends[i].on ? AUTO_MERGE_SET : AUTO_MERGE_UNSET;
 		if (o.state === 'recorded' || (o.state === 'refused' && o.reason === so)) {
 			return i;
@@ -424,12 +422,25 @@ function refusalOf(notice: Entry): Outcome {
 }
 
 export function outcomeOf(entryKey: string, entries: Entry[]): Outcome {
+	return outcomeWhere((k) => k === entryKey, (k) => k === entryKey + REFUSED_SUFFIX, entries);
+}
+
+/** The outcome of the task command the web sent under key, among the entries of its task. */
+export function webOutcomeOf(key: string, entries: Entry[]): Outcome {
+	return outcomeWhere(
+		(k) => isWebCommandKey(k, key),
+		(k) => k.endsWith(REFUSED_SUFFIX) && isWebCommandKey(k.slice(0, -REFUSED_SUFFIX.length), key),
+		entries
+	);
+}
+
+function outcomeWhere(isCommand: (k: string) => boolean, isRefusal: (k: string) => boolean, entries: Entry[]): Outcome {
 	let recorded = false;
 	for (const e of entries) {
-		if (e.key === entryKey + REFUSED_SUFFIX) {
+		if (e.key && isRefusal(e.key)) {
 			return refusalOf(e);
 		}
-		recorded ||= e.key === entryKey;
+		recorded ||= !!e.key && isCommand(e.key);
 	}
 	return recorded ? { state: 'recorded' } : { state: 'waiting' };
 }

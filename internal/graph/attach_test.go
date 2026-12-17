@@ -18,15 +18,15 @@ func attachStore() *graphtest.Store {
 	return &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0)}, Uploads: []int64{41, 42, 43}}
 }
 
-const attachFields = `{ id vikunjaId fileName contentType size createdAt author url missing }`
+const attachFields = `{ id fileName contentType size createdAt author url missing }`
 
 func TestAttachUploadsCopiesThemInOrder(t *testing.T) {
 	s := attachStore()
 	wantData(t, run(t, s, `mutation { attachUploads(id: "1", uploads: ["42", "41"]) `+attachFields+` }`),
 		`{"attachUploads":[
-		{"id":"942","vikunjaId":null,"fileName":"upload-42.png","contentType":"image/png","size":3,
+		{"id":"942","fileName":"upload-42.png","contentType":"image/png","size":3,
 		"createdAt":"2026-12-10T09:00:00Z","author":"owner","url":"/api/attachments/942","missing":null},
-		{"id":"941","vikunjaId":null,"fileName":"upload-41.png","contentType":"image/png","size":3,
+		{"id":"941","fileName":"upload-41.png","contentType":"image/png","size":3,
 		"createdAt":"2026-12-10T09:00:00Z","author":"owner","url":"/api/attachments/941","missing":null}]}`)
 	if want := map[int64]int64{41: 1, 42: 1}; !reflect.DeepEqual(s.Copied, want) {
 		t.Fatalf("copied %v, want %v", s.Copied, want)
@@ -35,8 +35,8 @@ func TestAttachUploadsCopiesThemInOrder(t *testing.T) {
 	// them once.
 	wantData(t, run(t, s, `mutation { attachUploads(id: "1", uploads: ["41"]) { id } }`),
 		`{"attachUploads":[{"id":"941"}]}`)
-	wantData(t, run(t, s, `{ task(id: "1") { attachments { id vikunjaId } } }`),
-		`{"task":{"attachments":[{"id":"942","vikunjaId":null},{"id":"941","vikunjaId":null}]}}`)
+	wantData(t, run(t, s, `{ task(id: "1") { attachments { id } } }`),
+		`{"task":{"attachments":[{"id":"942"},{"id":"941"}]}}`)
 }
 
 // TestAttachUploadsTakesTheMost: event.MaxNewTaskAttachments uploads

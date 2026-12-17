@@ -16,52 +16,9 @@ import (
 	"github.com/sperano/gordon/internal/worker"
 )
 
-func (e *Executor) trusted(ctx context.Context, task int64) ([]event.TaskComment, error) {
-	all, err := e.comments(ctx, task)
-	if err != nil {
-		return nil, err
-	}
-	return notice.Trusted(all, e.Policy.VikunjaServiceUser), nil
-}
-
 // comments are the messages on the task's thread, whoever wrote them.
 func (e *Executor) comments(ctx context.Context, task int64) ([]event.TaskComment, error) {
 	return e.Thread.TaskComments(ctx, task)
-}
-
-// legacyPosted reports a notice of the same intent already on the task,
-// posted by Gordon's user before Gordon marked its notices with their
-// action keys, or by the legacy script it replaces (the chain's
-// notify_once, the start announcement of that Task).
-func (e *Executor) legacyPosted(a action.Action, body string) bool {
-	switch a.Value {
-	case notice.Start:
-		return notice.HasKind(body, notice.Start, a.Detail)
-	case notice.ChainStarted, notice.ChainWaiting, notice.ChainStopped:
-		sub, err := strconv.ParseInt(a.Detail, 10, 64)
-		return err == nil && notice.AboutTask(body, a.Value, sub)
-	case notice.ChainNoAgent:
-		return notice.IsChain(body, a.Value)
-	case notice.ChainDone: // a closed and a Review chain-done are distinct
-		return notice.IsChain(body, a.Value) && notice.DoneClosed(body) == (a.Detail == notice.ChainClosed)
-	case notice.Restart:
-		return notice.HasKind(body, notice.Restart, a.Detail)
-	case notice.RestartGaveUp:
-		return notice.GaveUpPosted(body, a.Detail)
-	case notice.Ready, notice.RoundLimit, notice.ChecksMissing, notice.MergeRefused:
-		h, err := notice.ParseHead(a.Detail)
-		return err == nil && notice.HeadPosted(body, a.Value, h)
-	case notice.PROpen, notice.Merged:
-		url, err := notice.PRURL(a.Detail)
-		if err != nil {
-			return false
-		}
-		if a.Value == notice.PROpen {
-			return notice.PROpenPosted(body, url)
-		}
-		return notice.MergedPosted(body, url)
-	}
-	return false
 }
 
 // heldNotice reports a hold notice whose run is still held: one that
@@ -247,14 +204,16 @@ func (e *Executor) restartText(ctx context.Context, name string, task int64) (st
 }
 
 // chain is what the chain notices name, each task linked to its page in
-// Gordon's web app (Vikunja's without one).
+// Gordon's web app (unlinked without one).
 func (e *Executor) chain() notice.Chain {
 	p := e.Policy
-	return notice.Chain{Web: e.Links.NoticeBase(p.VikunjaWebURL),
-		NoAgentLabel: p.NoAgentLabel, AgentUsers: e.Agents}
+	return notice.Chain{Web: e.Links.Web, NoAgentLabel: p.NoAgentLabel, AgentUsers: e.Agents}
 }
 
-func eventTask(t Task) event.Task { return event.Task{ID: t.ID, Title: t.Title, Index: t.Index} }
+// eventTask is t as a chain notice names it: its Index is its Gordon id.
+func eventTask(t Task) event.Task {
+	return event.Task{ID: t.ID, GordonID: t.Index, Title: t.Title, Index: t.Index}
+}
 
 func (e *Executor) chainText(ctx context.Context, a action.Action, parent int64) (string, error) {
 	c := e.chain()
@@ -305,8 +264,9 @@ func (e *Executor) cycleText(ctx context.Context, a action.Action) (string, erro
 	return e.chain().CycleText(members), nil
 }
 
-// doneText lists the PRs the subtasks' merge notices (and nested chains'
-// done notices) name, in chain order.
+// doneText lists the PRs the merged notices Gordon recorded on the
+// subtasks' threads (and nested chains' done notices) name, in chain
+// order.
 func (e *Executor) doneText(ctx context.Context, parent int64, closed bool) (string, error) {
 	pt, err := e.task(ctx, parent)
 	if err != nil {
@@ -321,13 +281,13 @@ func (e *Executor) doneText(ctx context.Context, parent int64, closed bool) (str
 		subs = append(subs, t)
 	}
 	slices.SortFunc(subs, func(a, b Task) int { return cmp.Or(cmp.Compare(a.Index, b.Index), cmp.Compare(a.ID, b.ID)) })
-	var comments [][]event.TaskComment
-	for _, t := range subs {
-		cs, err := e.trusted(ctx, t.ID)
+	threads := make([]notice.Thread, len(subs))
+	for i, t := range subs {
+		cs, err := e.comments(ctx, t.ID)
 		if err != nil {
 			return "", err
 		}
-		comments = append(comments, cs)
+		threads[i] = notice.Thread{Target: action.VikunjaTask(t.ID), Comments: cs}
 	}
-	return e.chain().DoneText(notice.MergedPRs(comments, e.Policy.VikunjaServiceUser), closed), nil
+	return e.chain().DoneText(notice.MergedPRs(threads), closed), nil
 }

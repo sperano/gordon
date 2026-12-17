@@ -74,7 +74,8 @@ func (r Router) prComment(ev event.Event, st State, led Ledger) Decision {
 	}
 	kind := string(gh.CommentKind)
 	id := run.Identity{Family: run.PRFollowUp, Project: proj.Name, Workspace: proj.Workspace, Variant: variant,
-		PR: pr.Number, CommentKind: kind, CommentID: gh.CommentID, HeadRef: pr.HeadRef}.Keyed(prKey(st))
+		PR: pr.Number, CommentKind: kind, CommentID: gh.CommentID, HeadRef: pr.HeadRef,
+		GordonTaskID: prGordonID(st)}
 	_, dupName, dup := existing(led, id)
 	if !dup && !owner && r.capsOn() {
 		if st.History == nil {

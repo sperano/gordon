@@ -45,25 +45,21 @@ func TestGitHubTextsGolden(t *testing.T) {
 	}
 }
 
-func TestCapNoticesRecognised(t *testing.T) {
+// TestSuggestionsCapRecognised: a fix-suggestions cap notice is told by
+// its phrase, in any case; a review-bot cap notice is not one.
+func TestSuggestionsCapRecognised(t *testing.T) {
 	cases := []struct {
-		name, text      string
-		cap, suggestion bool
+		name, text string
+		want       bool
 	}{
-		{"cap marker", ReviewCapText([]string{"b"}, 2, "/gordon"), true, false},
-		{"suggestions marker", SuggestionsCapText(2, "/gordon"), false, true},
-		{"cap before markers", "This pull request has reached its review-bot round limit: ...", true, false},
-		{"suggestions before markers", "THIS PULL REQUEST HAS REACHED ITS FIX-SUGGESTIONS ROUND LIMIT", false, true},
-		// A marked notice of another kind quoting the phrase is not a cap.
-		{"other marker", "HAS REACHED ITS REVIEW-BOT ROUND LIMIT " + "<!-- kelos:start task=pr-followup-x-1-c2 -->", false, false},
-		{"plain", "thanks", false, false},
+		{"suggestions cap", SuggestionsCapText(2, "/gordon"), true},
+		{"lower case", "this pull request has reached its fix-suggestions round limit", true},
+		{"review-bot cap", ReviewCapText([]string{"b"}, 2, "/gordon"), false},
+		{"plain", "thanks", false},
 	}
 	for _, c := range cases {
-		if got := ReviewCapPosted(c.text); got != c.cap {
-			t.Errorf("%s: ReviewCapPosted = %v", c.name, got)
-		}
-		if got := SuggestionsCapPosted(c.text); got != c.suggestion {
-			t.Errorf("%s: SuggestionsCapPosted = %v", c.name, got)
+		if got := SuggestionsCapPosted(c.text); got != c.want {
+			t.Errorf("%s: SuggestionsCapPosted = %v, want %v", c.name, got, c.want)
 		}
 	}
 }

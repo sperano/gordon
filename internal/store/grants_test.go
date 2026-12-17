@@ -548,27 +548,24 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	rows := []store.TaskRow{taskRow(1, store.StatusRunning), taskRow(2, store.StatusBacklog)}
 	rows[0].Description = store.FillDescription("<p>Spec</p>")
 	parent := []store.TaskRelation{{Task: 1, Kind: store.RelationParent, Other: 2}}
-	if _, err := ws.SyncTasks(ctx, rows, parent); err != nil {
+	if _, err := ws.SeedTasks(ctx, rows, parent); err != nil {
 		t.Fatalf("worker SyncTasks: %v", err)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 1 AND description = '<p>Spec</p>'
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE task_key = 1 AND description = '<p>Spec</p>'
 		AND description_format = 'html'`); n != 1 {
 		t.Fatalf("%d rows with the description the worker's sync filled, want 1", n)
 	}
 	rows[0].Title, rows[0].Cores, rows[0].Memory = "Renamed", "cores:8", "memory:16"
-	if n, err := ws.SyncTasks(ctx, rows, nil); n != 1 || err != nil {
+	if n, err := ws.SeedTasks(ctx, rows, nil); n != 1 || err != nil {
 		t.Fatalf("worker SyncTasks of a change, choices filled and a removed relation = %d, %v", n, err)
 	}
 	if r, err := ws.TaskResources(ctx, 1); err != nil || r != (route.Resources{Cores: "cores:8", Memory: "memory:16"}) {
 		t.Fatalf("worker TaskResources = %+v, %v; want the choices filled", r, err)
 	}
-	if n, err := ws.CloseTasks(ctx, []int64{1}, store.StatusDone); n != 1 || err != nil {
-		t.Fatalf("worker CloseTasks = %d, %v", n, err)
+	if n, err := ws.CloseSeeded(ctx, []int64{1}, store.StatusDone); n != 1 || err != nil {
+		t.Fatalf("worker CloseSeeded = %d, %v", n, err)
 	}
-	if got, err := ws.OpenTasks(ctx); err != nil || len(got) != 1 || got[0] != 2 {
-		t.Fatalf("worker OpenTasks = %v, %v; want [2]", got, err)
-	}
-	if _, err := ws.SyncTasks(ctx, rows, parent); err != nil {
+	if _, err := ws.SeedTasks(ctx, rows, parent); err != nil {
 		t.Fatalf("worker SyncTasks: %v", err)
 	}
 	id := accept(t, owner, "k")
@@ -580,13 +577,13 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if err := ws.ChangeRunStatus(ctx, id, route.StatusChange{TaskID: 2, Status: route.StatusWaitingOnYou}); err != nil {
 		t.Fatalf("worker ChangeRunStatus: %v", err)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE (vikunja_id, status) IN ((7, 'running'), (2, 'waiting_on_you'))`); n != 2 {
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE (task_key, status) IN ((7, 'running'), (2, 'waiting_on_you'))`); n != 2 {
 		t.Fatalf("%d rows changed by the worker's status writes, want 2", n)
 	}
 	if err := ws.SetFixSuggestions(ctx, 2, false); err != nil {
 		t.Fatalf("worker SetFixSuggestions: %v", err)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 2 AND NOT flag_fix_suggestions`); n != 1 {
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE task_key = 2 AND NOT flag_fix_suggestions`); n != 1 {
 		t.Fatalf("%d rows with the flag cleared by the worker, want 1", n)
 	}
 	if _, err := ws.WithSetAgent(ctx, "vikunja/task/2", "set-agent:vikunja/task/2:gpt-sol:k", 2, "gpt-sol",
@@ -603,11 +600,11 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if r, err := ws.TaskResources(ctx, 2); err != nil || r != (route.Resources{Cores: "cores-8", Memory: "16Gi"}) {
 		t.Fatalf("worker TaskResources = %+v, %v; want cores-8 16Gi", r, err)
 	}
-	gid := int64(count(t, dbURL, `SELECT id FROM tasks WHERE vikunja_id = 2`))
+	gid := int64(count(t, dbURL, `SELECT id FROM tasks WHERE task_key = 2`))
 	if changed, err := ws.EditAskDescription(ctx, gid, "Ask *edit*", "claude-opus"); err != nil || !changed {
 		t.Fatalf("worker EditAskDescription = %v, %v; want changed", changed, err)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 2 AND description = 'Ask *edit*'
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE task_key = 2 AND description = 'Ask *edit*'
 		AND description_format = 'markdown' AND description_edited_by = 'claude-opus'
 		AND description_edited_at IS NOT NULL`); n != 1 {
 		t.Fatalf("%d rows with the worker's description edit, want 1", n)
@@ -629,7 +626,7 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if _, err := ws.Complete(ctx, claimOne(t, ws, "w").Lease, deleted); err != nil {
 		t.Fatalf("worker Complete of a delete: %v", err)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 2 AND deleted_at IS NOT NULL`); n != 1 {
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE task_key = 2 AND deleted_at IS NOT NULL`); n != 1 {
 		t.Fatalf("%d rows deleted by the worker's delete, want 1", n)
 	}
 	conn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
@@ -638,7 +635,7 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	}
 	defer conn.Close(ctx)
 	for _, q := range []string{
-		`UPDATE tasks SET vikunja_id = vikunja_id + 10`,
+		`UPDATE tasks SET task_key = task_key + 10`,
 		`UPDATE tasks SET created_at = now()`,
 		`DELETE FROM tasks`,
 		`UPDATE task_relations SET kind = 'related'`,
@@ -667,7 +664,7 @@ func TestGrantReceiverServesTasks(t *testing.T) {
 	if err := owner.Grant(ctx, store.Roles{Worker: worker, Receiver: receiver}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := owner.SyncTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusQueued)}, nil); err != nil {
+	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusQueued)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	id, _, err := owner.TaskByKey(ctx, transcriptTask)

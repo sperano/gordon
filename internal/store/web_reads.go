@@ -95,7 +95,7 @@ type ParentView struct {
 
 // taskViewColumns are a TaskView's columns of tasks t, in scanTaskView's
 // order.
-const taskViewColumns = `t.id, coalesce(t.vikunja_id, 0), t.task_key, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
+const taskViewColumns = `t.id, t.task_key, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
 	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, coalesce(t.cores, ''),
 	coalesce(t.memory, ''), t.flag_auto_merge, coalesce(t.origin, ''), t.created_at, t.updated_at,
 	t.archived_at IS NOT NULL, t.deleted_at IS NOT NULL,
@@ -109,8 +109,7 @@ const openBlockers = `(SELECT count(*) FROM task_relations ob_r JOIN tasks ob_t 
 
 // awaitingApproval is SQL true for an open task t that is an agent's
 // subtask still proposed: it waits for the owner's go. A proposal names
-// its subtask by task key, the Gordon id of a Gordon-only task (which
-// has no Vikunja id).
+// its subtask by task key.
 const awaitingApproval = `(t.status NOT IN ('done', 'wont_do') AND EXISTS (SELECT 1 FROM agent_subtasks aw_a
 	WHERE aw_a.subtask = t.task_key AND aw_a.state = 'proposed'))`
 
@@ -123,7 +122,7 @@ const notActionable = `(coalesce(t.snoozed_until > now(), false) OR t.snoozed_fo
 func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 	var v TaskView
 	var status, mode, origin, priority string
-	dest := append(leading, &v.ID, &v.Row.VikunjaID, &v.Row.Key, &v.Row.Project, &v.Row.Title, &status, &mode,
+	dest := append(leading, &v.ID, &v.Row.Key, &v.Row.Project, &v.Row.Title, &status, &mode,
 		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &v.Row.Cores,
 		&v.Row.Memory, &v.Row.AutoMerge, &origin, &v.CreatedAt,
 		&v.UpdatedAt, &v.Archived, &v.Deleted, &v.Snooze.Until, &v.Snooze.ForBlockers, &v.OpenBlockers, &priority,
@@ -254,27 +253,38 @@ func (s *Store) FirstParents(ctx context.Context, ids []int64) ([]ParentView, er
 	})
 }
 
-// TaskPullRequests reads every agent pull request linked to a Vikunja
-// task, the highest number first.
-func (s *Store) TaskPullRequests(ctx context.Context, vikunjaID int64) ([]PRLink, error) {
-	return s.PullRequestsOf(ctx, []int64{vikunjaID})
-}
-
-// PullRequestsOf reads every agent pull request linked to the Vikunja
-// tasks ids, with its recorded merge commit, by task id, then each
-// task's highest number first.
-func (s *Store) PullRequestsOf(ctx context.Context, ids []int64) ([]PRLink, error) {
+// TaskPullRequests reads every agent pull request linked to the task
+// keyed key (TaskRow.Key), with its recorded merge commit, the highest
+// number first; TaskID is the key.
+func (s *Store) TaskPullRequests(ctx context.Context, key int64) ([]PRLink, error) {
 	rows, err := s.pool.Query(ctx, `SELECT p.repository, p.number, p.vikunja_id, coalesce(m.merge_sha, '')
 		FROM task_pull_requests p LEFT JOIN pull_request_merges m USING (repository, number)
-		WHERE p.vikunja_id = ANY($1) ORDER BY p.vikunja_id, p.number DESC, p.repository`, ids)
+		WHERE p.vikunja_id = $1 ORDER BY p.number DESC, p.repository`, key)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (PRLink, error) {
-		var l PRLink
-		err := r.Scan(&l.Repository, &l.Number, &l.TaskID, &l.MergeSHA)
-		return l, err
-	})
+	return pgx.CollectRows(rows, scanPRLink)
+}
+
+// PullRequestsOf reads every agent pull request linked to the tasks of
+// Gordon ids ids, with its recorded merge commit, by Gordon id (TaskID),
+// then each task's highest number first.
+func (s *Store) PullRequestsOf(ctx context.Context, ids []int64) ([]PRLink, error) {
+	rows, err := s.pool.Query(ctx, `SELECT p.repository, p.number, t.id, coalesce(m.merge_sha, '')
+		FROM tasks t JOIN task_pull_requests p ON p.vikunja_id = t.task_key
+			LEFT JOIN pull_request_merges m USING (repository, number)
+		WHERE t.id = ANY($1) ORDER BY t.id, p.number DESC, p.repository`, ids)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, scanPRLink)
+}
+
+// scanPRLink scans a PRLink's repository, number, task and merge commit.
+func scanPRLink(r pgx.CollectableRow) (PRLink, error) {
+	var l PRLink
+	err := r.Scan(&l.Repository, &l.Number, &l.TaskID, &l.MergeSHA)
+	return l, err
 }
 
 // TaskProjects reads the projects that have tasks, ordered: the global

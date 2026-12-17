@@ -76,7 +76,7 @@ func lifecycleExecutors(out map[action.Kind]worker.Executor, cfg config.Worker, 
 func taskExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, prs lifecycle.PullRequests) *lifecycle.Executor {
 	ex := &lifecycle.Executor{
 		Policy: cfg.Routing.Policy, Agents: agentUsers(cfg),
-		Runs: s, Lock: s, Notices: s, Thread: thread{transcript.Thread{Store: s, Service: cfg.Routing.Policy.VikunjaServiceUser}, s},
+		Runs: s, Lock: s, Thread: thread{transcript.Thread{Store: s, Service: cfg.Routing.Policy.VikunjaServiceUser}, s},
 		Sends: s, Tasks: s, Namespace: route.KelosNamespace,
 		MaxRestarts: cfg.Restart.Max, Ntfy: ntfy(cfg),
 		Links: links(cfg, s), VerboseStart: cfg.Lifecycle.VerboseStart,

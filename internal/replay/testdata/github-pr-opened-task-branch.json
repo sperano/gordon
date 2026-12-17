@@ -62,12 +62,10 @@
     },
     "pr_task": {
       "ref": {
-        "id": 94401,
-        "gordon": true
+        "id": 94401
       },
       "id": 4401,
-      "agent": "claude-opus",
-      "gordon_id": 94401
+      "agent": "claude-opus"
     },
     "task": {
       "id": 4401,
@@ -116,7 +114,6 @@
               "variant": "claude-opus",
               "reviewer": "pr-challenger",
               "gordon_task_id": 94401,
-              "gordon_lead": true,
               "pr": 7,
               "head_sha": "0123456789abcdef0123456789abcdef01234567",
               "head_ref": "kelos/task-94401"
@@ -150,7 +147,6 @@
               "variant": "claude-sonnet",
               "reviewer": "idiomatic-go",
               "gordon_task_id": 94401,
-              "gordon_lead": true,
               "pr": 7,
               "head_sha": "0123456789abcdef0123456789abcdef01234567",
               "head_ref": "kelos/task-94401"

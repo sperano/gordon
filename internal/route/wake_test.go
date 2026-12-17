@@ -19,7 +19,7 @@ import (
 // active leaves the status to that run.
 func TestWakeNoRunWaitsOnOwner(t *testing.T) {
 	wake := event.Command{Key: "gordon-wake-3", Name: event.CommandWake, Wake: 3}
-	name := "vik-5-sillage-wake-w3"
+	name := "grdn-5-sillage-wake-w3"
 	ended := route.RunRecord{Name: name, Exists: true, Family: run.TaskWake, TaskID: 5}
 	active := ended
 	active.Active = true
@@ -78,8 +78,8 @@ func TestWakeInReviewKeepsTheStatus(t *testing.T) {
 		d := router().DecideAuthenticated(gordonCmd(t, wake), wakeState(openTask(nil, "claude-opus")),
 			rowStatus(status))
 		expectFamily(t, d.Families[0], run.TaskWake, route.Dispatch, "")
-		if runs := d.Families[0].Runs; len(runs) != 1 || runs[0].Branch != run.LegacyBranchPrefix+"5" {
-			t.Errorf("%s: runs %+v, want one on %s5", status, runs, run.LegacyBranchPrefix)
+		if runs := d.Families[0].Runs; len(runs) != 1 || runs[0].Branch != run.BranchPrefix+"5" {
+			t.Errorf("%s: runs %+v, want one on %s5", status, runs, run.BranchPrefix)
 		}
 		if d.StatusChange != nil {
 			t.Errorf("%s: status change %+v, want none", status, d.StatusChange)

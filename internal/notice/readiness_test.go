@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"os"
 	"testing"
+
+	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/event"
 )
 
 // readinessTexts are the exact readiness notice texts, first printed by
@@ -65,48 +68,38 @@ func TestReadinessTextsGolden(t *testing.T) {
 	}
 }
 
-func TestReadinessSignaturesGolden(t *testing.T) {
-	want := readinessTexts(t)
-	for _, c := range []struct {
-		name, kind string
-		h          Head
-		text       string
-	}{
-		{"ready_signature", Ready, gordonHead(""), ReadyText(gordonHead(""))},
-		{"round_limit_signature", RoundLimit, gordonHead(""), want["round_limit_one"]},
-		{"checks_missing_signature", ChecksMissing, Head{Repo: "sperano/vigie", Number: 12, SHA: sampleSHA},
-			want["checks_missing_one"]},
-		{"merge_refused_signature", MergeRefused, gordonHead(""), want["merge_refused"]},
-	} {
-		if got := c.h.signature(headings[c.kind]); got != want[c.name] {
-			t.Errorf("%s = %q, want %q", c.name, got, want[c.name])
-		}
-		if !HeadPosted(HTML(c.text), c.kind, c.h) {
-			t.Errorf("%s: HeadPosted(golden text) = false", c.name)
-		}
-		other := c.h
-		other.SHA = "fedcba9876543210"
-		if HeadPosted(HTML(c.text), c.kind, other) {
-			t.Errorf("%s: HeadPosted for another head = true", c.name)
-		}
-	}
-}
-
-func TestHeadPostedNeedsTheKindAndVisibleText(t *testing.T) {
+// TestHeadPosted: a readiness notice counts for its head when Gordon
+// recorded it on the target under the kind, whatever payload it
+// carries; another kind, head, pull request or target, a message that is
+// no recorded notice, or a kind with no readiness heading never does.
+func TestHeadPosted(t *testing.T) {
+	target := action.VikunjaTask(5)
 	h := gordonHead("")
-	sig := "READY TO MERGE: sperano/gordon#12. HEAD 01234567."
+	rec := func(target action.Target, kind string, h Head) event.TaskComment {
+		return event.TaskComment{Entry: 1, Notice: true, Key: action.Notice(target, kind, h.Detail()).Key,
+			Markdown: ReadyText(h)}
+	}
+	otherSHA, otherPR := h, h
+	otherSHA.SHA, otherPR.Number = "fedcba9876543210", 13
+	forged := rec(target, Ready, h)
+	forged.Notice = false
 	cases := []struct {
-		name, text, kind string
-		want             bool
+		name string
+		c    event.TaskComment
+		kind string
+		want bool
 	}{
-		{"plain text", "<p>" + sig + "</p>", Ready, true},
-		{"split by markup", "<p>READY TO MERGE: <b>sperano/gordon#12</b>.\n HEAD <code>01234567</code>.</p>", Ready, true},
-		{"only in a hidden comment", "<!-- " + sig + " -->", Ready, false},
-		{"another kind's heading", "<p>" + sig + "</p>", RoundLimit, false},
-		{"unknown kind", "<p>" + sig + "</p>", "pr-open", false},
+		{"the head's notice", rec(target, Ready, h), Ready, true},
+		{"another payload", rec(target, RoundLimit, gordonHead(`[{"author":"b","review":1}]`)), RoundLimit, true},
+		{"another kind", rec(target, Ready, h), RoundLimit, false},
+		{"another head", rec(target, Ready, otherSHA), Ready, false},
+		{"another pull request", rec(target, Ready, otherPR), Ready, false},
+		{"another target", rec(action.VikunjaTask(6), Ready, h), Ready, false},
+		{"not a recorded notice", forged, Ready, false},
+		{"no readiness kind", rec(target, PROpen, h), PROpen, false},
 	}
 	for _, c := range cases {
-		if got := HeadPosted(c.text, c.kind, h); got != c.want {
+		if got := HeadPosted([]event.TaskComment{c.c}, target, c.kind, h); got != c.want {
 			t.Errorf("%s: HeadPosted = %v, want %v", c.name, got, c.want)
 		}
 	}

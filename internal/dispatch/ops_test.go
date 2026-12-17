@@ -3,7 +3,6 @@ package dispatch_test
 import (
 	"context"
 	"encoding/json"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -70,7 +69,7 @@ func TestOpsTask(t *testing.T) {
 	}
 	task := rn.Task
 	labels := task.Metadata.Labels
-	if task.Metadata.Name != "grdn-2051-gordon-ops-opus" || task.Spec.Branch != "kelos/vikunja-1624" ||
+	if task.Metadata.Name != "grdn-2051-gordon-ops-opus" || task.Spec.Branch != "kelos/task-2051" ||
 		task.WorkspaceName() != "gordon" || task.Spec.Worker.PodOverrides.ServiceAccountName != opsServiceAccount ||
 		labels[dispatch.ProfileLabel] != opsProfile || labels[dispatch.ModeLabel] != string(profile.ModeOps) {
 		t.Fatalf("ops Task %s branch %q workspace %q sa %q labels %v", task.Metadata.Name, task.Spec.Branch,
@@ -128,7 +127,7 @@ func TestOpsTaskNeedsItsTemplate(t *testing.T) {
 }
 
 // agentBranch is the sample task's agent branch.
-var agentBranch = run.LegacyBranchPrefix + strconv.Itoa(taskID)
+var agentBranch = run.GordonRef(sampleGordonID).Branch()
 
 // prOpenerHead is the head branch the pr-opener init container's
 // PR_OPENER_HEAD names.

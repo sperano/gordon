@@ -28,6 +28,9 @@ const (
 // the phrase ("After merging I will watch the deploy") is prose.
 var mergeStepsHeading = regexp.MustCompile(`(?i)^\W*(?:(?:once|after|when)\s+(?:the\s+|this\s+)?(?:pr|pull\s+request)\s+(?:is\s+|gets\s+|has\s+been\s+)?merged|after[\s-]+merg(?:e|ing)|post-merge)\b(?:[^:]*:)?\W*$`)
 
+// htmlTag is any HTML tag, dropped from a message's text.
+var htmlTag = regexp.MustCompile(`(?s)<[^>]*>`)
+
 // blockTag starts or ends a line of a comment's HTML.
 var blockTag = regexp.MustCompile(`(?i)</?(?:p|br|pre|div|h[1-6]|li|ul|ol|blockquote|table|tr)\b[^>]*>`)
 
@@ -52,12 +55,12 @@ func firstLine(body string) string {
 // heading.
 func IsMergeSteps(body string) bool { return mergeStepsHeading.MatchString(firstLine(body)) }
 
-// LatestMergeSteps is the newest comment, not by Gordon's own user,
+// LatestMergeSteps is the newest message, not a notice Gordon recorded,
 // that lists after-merge steps: a later list replaces an earlier one.
-func LatestMergeSteps(comments []event.TaskComment, service string) (event.TaskComment, bool) {
+func LatestMergeSteps(comments []event.TaskComment) (event.TaskComment, bool) {
 	for i := len(comments) - 1; i >= 0; i-- {
 		c := comments[i]
-		if c.Author != service && IsMergeSteps(c.Body) {
+		if !c.Notice && IsMergeSteps(c.Body) {
 			return c, true
 		}
 	}
@@ -73,18 +76,14 @@ func MergeStepsMarker(c event.TaskComment) string {
 	return fmt.Sprintf("%s%d -->", mergeStepsMarker, c.ID)
 }
 
-// MergeStepsReposted reports whether a trusted comment already reposts
-// the steps message c (at an earlier PR's merge, say): its marker is in
-// an HTML repost's body, or in a Markdown one as written (its rendered
-// HTML drops the marker).
-func MergeStepsReposted(trusted []event.TaskComment, c event.TaskComment) bool {
+// MergeStepsReposted reports whether a notice Gordon recorded among
+// comments already reposts the steps message c (at an earlier PR's
+// merge, say): its Markdown carries c's marker.
+func MergeStepsReposted(comments []event.TaskComment, c event.TaskComment) bool {
 	m := MergeStepsMarker(c)
-	for _, c := range trusted {
-		if strings.Contains(c.Body, m) || strings.Contains(c.Markdown, m) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(comments, func(r event.TaskComment) bool {
+		return r.Notice && strings.Contains(r.Markdown, m)
+	})
 }
 
 // stripComments drops every HTML comment, in one pass over body. The
@@ -140,8 +139,8 @@ func dropClosedComments(body string) ([]byte, []int) {
 
 // MergeStepsText reposts the steps message for the merged PR url,
 // linking the original at commentURL (unlinked when ""), then the
-// marker naming it. The original's HTML comments are dropped: posted by
-// Gordon's user, a marker in them would be trusted.
+// marker naming it. The original's HTML comments are dropped: recorded
+// in Gordon's notice, a marker in them would read as its own.
 func MergeStepsText(url, commentURL string, c event.TaskComment) string {
 	steps := theseSteps
 	if commentURL != "" {

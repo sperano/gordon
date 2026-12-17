@@ -357,3 +357,33 @@ func TestAskPullRequestCommandEntries(t *testing.T) {
 		}
 	}
 }
+
+// TestAskProposalDecisionEntries: an ask's go and no-go on proposals for
+// the owner are its agent's, and one that did nothing says why in the
+// thread.
+func TestAskProposalDecisionEntries(t *testing.T) {
+	st := route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}
+	key := "command/task/2077/mcp-ask-t-r1"
+	cases := []struct {
+		name    event.CommandName
+		outcome route.Outcome
+		reason  string
+		notice  store.TranscriptEntry
+	}{
+		{event.CommandApproveSubtasks, route.Duplicate, route.ReasonProposalsDecided, store.TranscriptEntry{
+			TaskID: taskID, Key: key + "/refused", Source: store.SourceGordon, Kind: store.KindNotice, Author: "gordon",
+			Detail: "unchanged proposals-decided", Body: "approve-subtasks changed nothing: proposals-decided"}},
+		{event.CommandRejectSubtasks, route.Reject, route.ReasonUnknownProposal, store.TranscriptEntry{
+			TaskID: taskID, Key: key + "/refused", Source: store.SourceGordon, Kind: store.KindNotice, Author: "gordon",
+			Detail: "refused unknown-proposal", Body: "reject-subtasks was refused: unknown-proposal"}},
+	}
+	for _, c := range cases {
+		dec := route.Decision{Families: []route.FamilyDecision{{Outcome: c.outcome, Reason: c.reason}}}
+		got := Of(config(), askEvent(t, event.Command{Name: c.name, Proposals: []int64{1}}), st, dec)
+		command := store.TranscriptEntry{TaskID: taskID, Key: key, Source: store.SourceGordon, Kind: store.KindCommand,
+			Author: "claude-opus", Detail: string(c.name), Ref: RefAskForOwner}
+		if len(got.Entries) != 2 || !reflect.DeepEqual(got.Entries[0], command) || !reflect.DeepEqual(got.Entries[1], c.notice) {
+			t.Errorf("%s: got %+v\nwant %+v and %+v", c.name, got.Entries, command, c.notice)
+		}
+	}
+}

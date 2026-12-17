@@ -36,14 +36,10 @@ const (
 	maxFailureChars = 300
 )
 
-// escape is Python's html.escape(text, quote=True): the legacy HTML
-// notices' escaping, which their readers match.
+// escape is Python's html.escape(text, quote=True).
 func escape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#x27;").Replace(s)
 }
-
-// htmlCode is s as a legacy HTML notice showed it.
-func htmlCode(s string) string { return "<code>" + escape(s) + "</code>" }
 
 // PickLine is wait_for_blockers.pick_line: the line of lines for the Task
 // name, the same for every retry of it.

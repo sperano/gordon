@@ -27,7 +27,7 @@ func notificationsOf(t *testing.T, s *store.Store, dbURL string, limit int) ([]n
 	out := make([]notification, 0, len(ns))
 	for _, n := range ns {
 		var vid int64
-		storetest.QueryRow(t, dbURL, `SELECT vikunja_id FROM tasks WHERE id = $1`, []any{n.Task}, &vid)
+		storetest.QueryRow(t, dbURL, `SELECT task_key FROM tasks WHERE id = $1`, []any{n.Task}, &vid)
 		if n.Title != "T" || n.Project != "gordon" {
 			t.Errorf("notification %d task = %q in %q, want T in gordon", n.ID, n.Title, n.Project)
 		}
@@ -45,7 +45,7 @@ func TestStatusChangesNotify(t *testing.T) {
 	setStatus(t, dbURL, 102, store.StatusReview)
 	setStatus(t, dbURL, 102, store.StatusReadyToMerge)
 	setStatus(t, dbURL, 101, store.StatusWaitingOnYou)
-	if _, err := owner.SyncTasks(ctx, []store.TaskRow{taskRow(110, store.StatusWaitingOnYou)}, nil); err != nil {
+	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(110, store.StatusWaitingOnYou)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, unread := notificationsOf(t, web, dbURL, 10)
@@ -79,7 +79,7 @@ func TestNotificationsLimitSkipsTheRead(t *testing.T) {
 		setStatus(t, dbURL, id, store.StatusWaitingOnYou)
 	}
 	storetest.Exec(t, dbURL, `UPDATE notifications SET read_at = now()
-		WHERE task_id IN (SELECT id FROM tasks WHERE vikunja_id IN (102, 103))`)
+		WHERE task_id IN (SELECT id FROM tasks WHERE task_key IN (102, 103))`)
 	got, unread := notificationsOf(t, web, dbURL, 1)
 	want := []notification{{101, store.StatusWaitingOnYou, false}}
 	if !slices.Equal(got, want) || unread != 1 {
@@ -107,7 +107,7 @@ func TestNotificationsLeaveOutDeletedTasks(t *testing.T) {
 	_, web, dbURL := webStore(t)
 	setStatus(t, dbURL, 101, store.StatusWaitingOnYou)
 	setStatus(t, dbURL, 102, store.StatusWaitingOnYou)
-	storetest.Exec(t, dbURL, `UPDATE tasks SET deleted_at = now() WHERE vikunja_id = 101`)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET deleted_at = now() WHERE task_key = 101`)
 	got, unread := notificationsOf(t, web, dbURL, 10)
 	want := []notification{{102, store.StatusWaitingOnYou, false}}
 	if !slices.Equal(got, want) || unread != 1 {
@@ -157,7 +157,7 @@ func TestGrantNotifications(t *testing.T) {
 		t.Fatal(err)
 	}
 	wconn := roleConn(t, dbURL, worker)
-	if _, err := wconn.Exec(ctx, `UPDATE tasks SET status = 'waiting_on_you' WHERE vikunja_id = 101`); err != nil {
+	if _, err := wconn.Exec(ctx, `UPDATE tasks SET status = 'waiting_on_you' WHERE task_key = 101`); err != nil {
 		t.Fatalf("worker status write: %v", err)
 	}
 	if got, unread := notificationsOf(t, web, dbURL, 10); len(got) != 1 || unread != 1 {
@@ -190,7 +190,7 @@ func TestMigrateNotificationsOnAnEarlierDatabase(t *testing.T) {
 	if n, err := s.Migrate(ctx); n != store.LatestVersions().V2-notificationsPrevV2Version || err != nil {
 		t.Fatalf("Migrate = %d, %v", n, err)
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(101, store.StatusBacklog)}, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(101, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	setStatus(t, dbURL, 101, store.StatusWaitingOnYou)

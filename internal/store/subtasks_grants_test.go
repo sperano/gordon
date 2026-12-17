@@ -28,7 +28,7 @@ func TestGrantWorkerRecordsSubtasksAndWakes(t *testing.T) {
 	completeAs(t, owner, ws, "k1", proposals("k1", subtaskParent, true, "discuss", "do"))
 	sub := link(t, ws, dbURL, "k1", 0, route.StatusRunning)
 	completeAs(t, owner, ws, "r", decide("r", false))
-	if _, err := ws.CloseTasks(ctx, []int64{sub}, store.StatusDone); err != nil {
+	if _, err := ws.CloseSeeded(ctx, []int64{sub}, store.StatusDone); err != nil {
 		t.Fatal(err)
 	}
 	if got := wakeCommands(t, dbURL); len(got) != 1 {

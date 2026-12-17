@@ -10,12 +10,12 @@ export const BOARD_QUERY = `query Board($project: String) {
     project
     columns { status total tasks { ...BoardTask } }
     needsApproval { total tasks { ...BoardTask } }
-    parents { task parent { id vikunjaId title } }
+    parents { task parent { id title } }
   }
   projectList { name favorite archived color }
 }
 fragment BoardTask on TaskSummary {
-  id vikunjaId project title status mode agent effort local manualSteps origin archived createdAt updatedAt priority awaitingApproval
+  id project title status mode agent effort local manualSteps origin archived createdAt updatedAt priority awaitingApproval
 }`;
 
 export const START_MUTATION = `mutation Start($id: ID!, $key: String!) {
@@ -50,7 +50,7 @@ export interface BoardLane {
 	tasks: TaskSummary[];
 }
 
-export type BoardParentTask = Pick<TaskSummary, 'id' | 'vikunjaId' | 'title'>;
+export type BoardParentTask = Pick<TaskSummary, 'id' | 'title'>;
 
 export interface Board {
 	project: string | null;

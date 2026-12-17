@@ -107,7 +107,6 @@ type ComplexityRoot struct {
 		Size        func(childComplexity int) int
 		URL         func(childComplexity int) int
 		UploadID    func(childComplexity int) int
-		VikunjaID   func(childComplexity int) int
 	}
 
 	AttemptCost struct {
@@ -482,7 +481,6 @@ type ComplexityRoot struct {
 		RunEvents          func(childComplexity int, taskUID string, after *ID, limit *int) int
 		SearchTasks        func(childComplexity int, query string, limit *int) int
 		Task               func(childComplexity int, id ID) int
-		TaskByVikunjaID    func(childComplexity int, vikunjaID int) int
 		TaskGraph          func(childComplexity int, id ID) int
 		WebPushKey         func(childComplexity int) int
 	}
@@ -662,7 +660,6 @@ type ComplexityRoot struct {
 		Title                 func(childComplexity int) int
 		Transcript            func(childComplexity int, after *ID, limit *int) int
 		UpdatedAt             func(childComplexity int) int
-		VikunjaID             func(childComplexity int) int
 	}
 
 	TaskCost struct {
@@ -714,7 +711,6 @@ type ComplexityRoot struct {
 		Status                func(childComplexity int) int
 		Title                 func(childComplexity int) int
 		UpdatedAt             func(childComplexity int) int
-		VikunjaID             func(childComplexity int) int
 	}
 
 	Tokens struct {
@@ -812,7 +808,6 @@ type QueryResolver interface {
 	NewProjectOptions(ctx context.Context) (*NewProjectOptions, error)
 	CommandOutcome(ctx context.Context, id ID, key string) (*CommandOutcome, error)
 	CreateTaskOutcome(ctx context.Context, project string, key string) (*CommandOutcome, error)
-	TaskByVikunjaID(ctx context.Context, vikunjaID int) (*TaskSummary, error)
 	SearchTasks(ctx context.Context, query string, limit *int) ([]TaskSummary, error)
 	APITokens(ctx context.Context) (*APITokens, error)
 	ProjectList(ctx context.Context) ([]ProjectEntry, error)
@@ -1128,12 +1123,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Attachment.UploadID(childComplexity), true
-	case "Attachment.vikunjaId":
-		if e.ComplexityRoot.Attachment.VikunjaID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Attachment.VikunjaID(childComplexity), true
 
 	case "AttemptCost.costUSD":
 		if e.ComplexityRoot.AttemptCost.CostUsd == nil {
@@ -2895,17 +2884,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Task(childComplexity, args["id"].(ID)), true
-	case "Query.taskByVikunjaId":
-		if e.ComplexityRoot.Query.TaskByVikunjaID == nil {
-			break
-		}
-
-		args, err := ec.field_Query_taskByVikunjaId_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Query.TaskByVikunjaID(childComplexity, args["vikunjaId"].(int)), true
 	case "Query.taskGraph":
 		if e.ComplexityRoot.Query.TaskGraph == nil {
 			break
@@ -3735,12 +3713,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.UpdatedAt(childComplexity), true
-	case "Task.vikunjaId":
-		if e.ComplexityRoot.Task.VikunjaID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Task.VikunjaID(childComplexity), true
 
 	case "TaskCost.costUSD":
 		if e.ComplexityRoot.TaskCost.CostUsd == nil {
@@ -3962,12 +3934,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TaskSummary.UpdatedAt(childComplexity), true
-	case "TaskSummary.vikunjaId":
-		if e.ComplexityRoot.TaskSummary.VikunjaID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TaskSummary.VikunjaID(childComplexity), true
 
 	case "Tokens.cacheRead":
 		if e.ComplexityRoot.Tokens.CacheRead == nil {
@@ -4341,8 +4307,6 @@ func (ec *executionContext) childFields_Attachment(ctx context.Context, field gr
 	switch field.Name {
 	case "id":
 		return ec.fieldContext_Attachment_id(ctx, field)
-	case "vikunjaId":
-		return ec.fieldContext_Attachment_vikunjaId(ctx, field)
 	case "uploadId":
 		return ec.fieldContext_Attachment_uploadId(ctx, field)
 	case "fileName":
@@ -5239,8 +5203,6 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 	switch field.Name {
 	case "id":
 		return ec.fieldContext_Task_id(ctx, field)
-	case "vikunjaId":
-		return ec.fieldContext_Task_vikunjaId(ctx, field)
 	case "project":
 		return ec.fieldContext_Task_project(ctx, field)
 	case "title":
@@ -5387,8 +5349,6 @@ func (ec *executionContext) childFields_TaskSummary(ctx context.Context, field g
 	switch field.Name {
 	case "id":
 		return ec.fieldContext_TaskSummary_id(ctx, field)
-	case "vikunjaId":
-		return ec.fieldContext_TaskSummary_vikunjaId(ctx, field)
 	case "project":
 		return ec.fieldContext_TaskSummary_project(ctx, field)
 	case "title":
@@ -6739,20 +6699,6 @@ func (ec *executionContext) field_Query_searchTasks_args(ctx context.Context, ra
 	return args, nil
 }
 
-func (ec *executionContext) field_Query_taskByVikunjaId_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
-	var err error
-	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "vikunjaId",
-		func(ctx context.Context, v any) (int, error) {
-			return ec.unmarshalNInt2int(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["vikunjaId"] = arg0
-	return args, nil
-}
-
 func (ec *executionContext) field_Query_taskGraph_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -7752,29 +7698,6 @@ func (ec *executionContext) _Attachment_id(ctx context.Context, field graphql.Co
 }
 func (ec *executionContext) fieldContext_Attachment_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Attachment", field, false, false, "ID")
-}
-
-func (ec *executionContext) _Attachment_vikunjaId(ctx context.Context, field graphql.CollectedField, obj *Attachment) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Attachment_vikunjaId(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.VikunjaID, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
-			return ec.marshalOInt2ᚖint(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_Attachment_vikunjaId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Attachment", field, false, false, "Int")
 }
 
 func (ec *executionContext) _Attachment_uploadId(ctx context.Context, field graphql.CollectedField, obj *Attachment) (ret graphql.Marshaler) {
@@ -14782,50 +14705,6 @@ func (ec *executionContext) fieldContext_Query_createTaskOutcome(ctx context.Con
 	return fc, nil
 }
 
-func (ec *executionContext) _Query_taskByVikunjaId(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Query_taskByVikunjaId(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().TaskByVikunjaID(ctx, fc.Args["vikunjaId"].(int))
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *TaskSummary) graphql.Marshaler {
-			return ec.marshalOTaskSummary2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskSummary(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_Query_taskByVikunjaId(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Query",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_TaskSummary(ctx, field)
-		},
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			err = ec.Recover(ctx, r)
-			ec.Error(ctx, err)
-		}
-	}()
-	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Query_taskByVikunjaId_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
-		ec.Error(ctx, err)
-		return fc, err
-	}
-	return fc, nil
-}
-
 func (ec *executionContext) _Query_searchTasks(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -17461,29 +17340,6 @@ func (ec *executionContext) fieldContext_Task_id(_ context.Context, field graphq
 	return graphql.NewScalarFieldContext("Task", field, false, false, "ID")
 }
 
-func (ec *executionContext) _Task_vikunjaId(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Task_vikunjaId(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.VikunjaID, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
-			return ec.marshalOInt2ᚖint(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_Task_vikunjaId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Task", field, false, false, "Int")
-}
-
 func (ec *executionContext) _Task_project(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -19035,29 +18891,6 @@ func (ec *executionContext) _TaskSummary_id(ctx context.Context, field graphql.C
 }
 func (ec *executionContext) fieldContext_TaskSummary_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "ID")
-}
-
-func (ec *executionContext) _TaskSummary_vikunjaId(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TaskSummary_vikunjaId(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.VikunjaID, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
-			return ec.marshalOInt2ᚖint(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_TaskSummary_vikunjaId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "Int")
 }
 
 func (ec *executionContext) _TaskSummary_project(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
@@ -21849,11 +21682,6 @@ func (ec *executionContext) _Attachment(ctx context.Context, sel ast.SelectionSe
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "vikunjaId":
-			out.Values[i] = ec._Attachment_vikunjaId(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
 		case "uploadId":
 			out.Values[i] = ec._Attachment_uploadId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -24366,12 +24194,6 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_createTaskOutcome(ctx, field)
 				})
-		case "taskByVikunjaId":
-			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
-				true, false,
-				func(ctx context.Context) graphql.Marshaler {
-					return ec._Query_taskByVikunjaId(ctx, field)
-				})
 		case "searchTasks":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
 				true, true,
@@ -25304,11 +25126,6 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "vikunjaId":
-			out.Values[i] = ec._Task_vikunjaId(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
 		case "project":
 			out.Values[i] = ec._Task_project(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -25750,11 +25567,6 @@ func (ec *executionContext) _TaskSummary(ctx context.Context, sel ast.SelectionS
 		case "id":
 			out.Values[i] = ec._TaskSummary_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "vikunjaId":
-			out.Values[i] = ec._TaskSummary_vikunjaId(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "project":

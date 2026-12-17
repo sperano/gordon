@@ -19,11 +19,11 @@ const schedProject = "sillage"
 // parent when parent is not 0.
 func seedSchedTask(t *testing.T, dbURL string, id int64, status string, parent int64) {
 	t.Helper()
-	storetest.Exec(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (task_key, project, title, status, mode)
 		VALUES ($1, $2, 'T', $3, 'do')`, id, schedProject, status)
 	if parent != 0 {
 		storetest.Exec(t, dbURL, `INSERT INTO task_relations (task_id, kind, other_id)
-			SELECT c.id, 'parent', p.id FROM tasks c, tasks p WHERE c.vikunja_id = $1 AND p.vikunja_id = $2`, id, parent)
+			SELECT c.id, 'parent', p.id FROM tasks c, tasks p WHERE c.task_key = $1 AND p.task_key = $2`, id, parent)
 	}
 }
 
@@ -237,7 +237,7 @@ func subtasksDecision(key string, parent int64, parallel bool, subs ...int64) ro
 func schedTaskStatus(t *testing.T, dbURL string, id int64) string {
 	t.Helper()
 	var status string
-	storetest.QueryRow(t, dbURL, `SELECT status FROM tasks WHERE vikunja_id = $1`, []any{id}, &status)
+	storetest.QueryRow(t, dbURL, `SELECT status FROM tasks WHERE task_key = $1`, []any{id}, &status)
 	return status
 }
 

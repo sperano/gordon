@@ -13,7 +13,7 @@
         },
         "draft": false,
         "head": {
-          "ref": "kelos/vikunja-4401",
+          "ref": "kelos/task-401",
           "repo": {
             "full_name": "sperano/lucarne"
           },

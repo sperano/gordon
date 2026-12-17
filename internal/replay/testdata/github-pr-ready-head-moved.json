@@ -23,7 +23,7 @@
           "login": "sperano"
         },
         "head": {
-          "ref": "kelos/vikunja-4401",
+          "ref": "kelos/task-401",
           "sha": "0123456789abcdef0123456789abcdef01234567",
           "repo": {
             "full_name": "sperano/lucarne"
@@ -48,7 +48,7 @@
       "draft": false,
       "merged": false,
       "author": "sperano",
-      "head_ref": "kelos/vikunja-4401",
+      "head_ref": "kelos/task-401",
       "head_sha": "fedcba9876543210fedcba9876543210fedcba98",
       "head_repo": "sperano/lucarne",
       "base_ref": "main",
@@ -59,11 +59,10 @@
     },
     "pr_task": {
       "ref": {
-        "id": 4401
+        "id": 401
       },
       "id": 4401,
-      "agent": "claude-opus",
-      "gordon_id": 401
+      "agent": "claude-opus"
     }
   },
   "expect": {
@@ -86,9 +85,8 @@
               "reviewer": "pr-challenger",
               "pr": 7,
               "head_sha": "fedcba9876543210fedcba9876543210fedcba98",
-              "head_ref": "kelos/vikunja-4401",
-              "gordon_task_id": 401,
-              "gordon_lead": true
+              "head_ref": "kelos/task-401",
+              "gordon_task_id": 401
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",

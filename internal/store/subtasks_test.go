@@ -244,7 +244,7 @@ func TestWakeFiresOnceUnderConcurrentCompletions(t *testing.T) {
 			errs[0] = s.ChangeRunStatus(ctx, inbox, route.StatusChange{TaskID: a, Status: route.StatusWaitingOnYou,
 				From: []string{route.StatusRunning}})
 		})
-		wg.Go(func() { _, errs[1] = s.CloseTasks(ctx, []int64{b}, store.StatusDone) })
+		wg.Go(func() { _, errs[1] = s.CloseSeeded(ctx, []int64{b}, store.StatusDone) })
 		wg.Wait()
 		for _, err := range errs {
 			if err != nil {
@@ -277,7 +277,7 @@ func TestWakeRecordRacesLastCompletion(t *testing.T) {
 			_, errs[0] = s.Complete(ctx, lease, commandDecision("w1",
 				&route.SubtaskWrites{Parent: subtaskParent, WakeKey: "t40.w1"}))
 		})
-		wg.Go(func() { _, errs[1] = s.CloseTasks(ctx, []int64{sub}, store.StatusDone) })
+		wg.Go(func() { _, errs[1] = s.CloseSeeded(ctx, []int64{sub}, store.StatusDone) })
 		wg.Wait()
 		for _, err := range errs {
 			if err != nil {
@@ -374,7 +374,7 @@ func TestWaitDecidedAfterTheRunEnded(t *testing.T) {
 func taskStatus(t *testing.T, dbURL string, task int64) string {
 	t.Helper()
 	var st string
-	storetest.QueryRow(t, dbURL, `SELECT status FROM tasks WHERE vikunja_id = $1`, []any{task}, &st)
+	storetest.QueryRow(t, dbURL, `SELECT status FROM tasks WHERE task_key = $1`, []any{task}, &st)
 	return st
 }
 
@@ -384,7 +384,7 @@ func TestBackstopFiresAMissedWake(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	complete(t, s, "k1", proposals("k1", subtaskParent, true, "discuss"))
 	sub := link(t, s, dbURL, "k1", 0, route.StatusRunning)
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'done' WHERE vikunja_id = $1`, sub)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'done' WHERE task_key = $1`, sub)
 	for i, want := range []int{1, 0} {
 		if n, err := s.FirePendingWakes(ctx, 10); err != nil || n != want {
 			t.Fatalf("pass %d fired %d, %v; want %d", i, n, err, want)
@@ -414,5 +414,29 @@ func TestWakeCommandIsRoutable(t *testing.T) {
 	storetest.QueryRow(t, dbURL, `SELECT results FROM subtask_wakes`, nil, &raw)
 	if !json.Valid(raw) {
 		t.Errorf("results %s", raw)
+	}
+}
+
+// TestGoOnAnArchivedParentKeepsItsStatus: the owner's go on the
+// proposals of an archived parent waiting for its subtasks approves them
+// and leaves its status as it is: Gordon starts no run of it.
+func TestGoOnAnArchivedParentKeepsItsStatus(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	seedSchedTask(t, dbURL, subtaskParent, route.StatusRunning, 0)
+	complete(t, s, "k1", proposals("k1", subtaskParent, true, "discuss"))
+	link(t, s, dbURL, "k1", 0, route.StatusBacklog)
+	complete(t, s, "k2", proposals("k2", subtaskParent, true, "do"))
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2, archived_at = now() WHERE task_key = $1`,
+		subtaskParent, route.StatusWaitingOnYou)
+	got := complete(t, s, "a", decide("a", true))
+	if got.StatusChange != nil || taskStatus(t, dbURL, subtaskParent) != route.StatusWaitingOnYou {
+		t.Errorf("status after the go %s (%+v), want waiting_on_you unchanged", taskStatus(t, dbURL, subtaskParent),
+			got.StatusChange)
+	}
+	var proposed int
+	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM agent_subtasks WHERE parent = $1 AND state = 'proposed'`,
+		[]any{subtaskParent}, &proposed)
+	if proposed != 0 {
+		t.Errorf("%d proposals still waiting, want the go to approve them", proposed)
 	}
 }

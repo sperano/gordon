@@ -90,10 +90,44 @@ func commandEntries(cfg profile.Config, ev event.Event, st route.State, dec rout
 		e.Author, e.Ref = ev.Ask, RefAskForOwner
 	}
 	entries := []store.TranscriptEntry{e}
+	if m, ok := relationMirror(ev, e, dec); ok {
+		entries = append(entries, m)
+	}
 	if n, ok := refusal(cfg, ev, st.Task.ID, dec); ok {
 		entries = append(entries, n)
 	}
 	return store.Transcript{Entries: entries}
+}
+
+// MirrorKeySuffix ends the key of a set-relation's entry on its other
+// task, after the command's request key.
+const MirrorKeySuffix = "/other"
+
+// relationMirror is the entry a set-relation that acted adds to its other
+// task's thread, so both tasks it relates record it: entry e (the
+// command's on its own task) seen from the other side, its detail the
+// inverse relation to the command's task ("set-relation blocking 12" for
+// task 12's "set-relation blocked_by" it). A refused or unchanged one
+// changed nothing on the other task and adds nothing there.
+func relationMirror(ev event.Event, e store.TranscriptEntry, dec route.Decision) (store.TranscriptEntry, bool) {
+	c := *ev.Command
+	if c.Name != event.CommandSetRelation || c.Relation == nil || decisionOutcome(dec) != route.Act {
+		return store.TranscriptEntry{}, false
+	}
+	other, inverse := c.Relation.Other, *c.Relation
+	inverse.Kind, inverse.Other = inverse.Kind.Inverse(), c.Task
+	c.Relation = &inverse
+	e.TaskID, e.Key, e.Detail = other, ev.RequestKey+MirrorKeySuffix, CommandDetail(c)
+	return e, true
+}
+
+// decisionOutcome is the outcome of the decision's first family, or the
+// decision's own without one.
+func decisionOutcome(dec route.Decision) route.Outcome {
+	if len(dec.Families) > 0 {
+		return dec.Families[0].Outcome
+	}
+	return dec.Outcome
 }
 
 // refusal is the notice of a command the decision did nothing for: a

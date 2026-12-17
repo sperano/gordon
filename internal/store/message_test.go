@@ -14,7 +14,7 @@ import (
 
 // messageRun is the follow-up of Gordon-owned message id on task 5.
 func messageRun(id int64) route.Decision {
-	ident := run.Identity{Family: run.TaskFollowUp, Project: "gordon", TaskID: 5, MessageID: id}
+	ident := run.Identity{Family: run.TaskFollowUp, Project: "gordon", TaskID: 5, GordonTaskID: 5, MessageID: id}
 	name := ident.Name()
 	return route.Decision{Outcome: route.Dispatch, DeliveryKey: "k", RequestKey: "command/task/5/web-k",
 		Families: []route.FamilyDecision{{Family: run.TaskFollowUp, Project: "gordon", Outcome: route.Dispatch,
@@ -30,7 +30,7 @@ func TestMessageRunIsReadByItsMessage(t *testing.T) {
 	s, _ := storetest.Open(t)
 	dec := messageRun(42)
 	name := dec.Families[0].Runs[0].Name
-	if name != "vik-5-gordon-followup-msg42" {
+	if name != "grdn-5-gordon-followup-msg42" {
 		t.Fatalf("run named %q", name)
 	}
 	recorded(t, s, "k1", dec.RequestKey, dec)

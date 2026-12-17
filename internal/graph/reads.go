@@ -45,7 +45,7 @@ func (r *Resolver) task(ctx context.Context, id int64) (*Task, error) {
 		return nil, err
 	}
 	cores, memory := r.taskChoices(v.Row.Project)
-	return &Task{TaskSummary: s, Description: v.Description, DescriptionFormat: descriptionFormatOf(v.DescriptionFormat),
+	return &Task{TaskSummary: s, Key: v.Row.Key, Description: v.Description, DescriptionFormat: descriptionFormatOf(v.DescriptionFormat),
 		MessageModes: r.taskMessageModes(v), Agents: r.taskAgents(v.Row.Project),
 		MoveProjects: r.moveProjects(v.Row.Project), Cores: optional(v.Row.Cores), Memory: optional(v.Row.Memory),
 		CoreChoices: cores, MemoryChoices: memory}, nil
@@ -260,7 +260,7 @@ func (r *Resolver) markProposed(ctx context.Context, t *Task, s *ChainSchedule) 
 	if len(s.Nodes) == 0 {
 		return nil
 	}
-	proposed, err := r.proposedTasks(ctx, keyOf(t.ID, t.VikunjaID))
+	proposed, err := r.proposedTasks(ctx, t.Key)
 	if err != nil {
 		return err
 	}
@@ -345,12 +345,11 @@ func (r *Resolver) pullRequests(ctx context.Context, vikunjaID int64) ([]PullReq
 }
 
 // readyToMergePullRequests reads the agent pull requests of tasks in
-// one store read: an entry per task with any, in tasks' order (they are
-// linked by task key).
+// one store read: an entry per task with any, in tasks' order.
 func (r *Resolver) readyToMergePullRequests(ctx context.Context, tasks []TaskSummary) ([]TaskPullRequests, error) {
 	ids := make([]int64, 0, len(tasks))
 	for _, t := range tasks {
-		ids = append(ids, keyOf(t.ID, t.VikunjaID))
+		ids = append(ids, int64(t.ID))
 	}
 	out := []TaskPullRequests{}
 	if len(ids) == 0 {
@@ -365,7 +364,7 @@ func (r *Resolver) readyToMergePullRequests(ctx context.Context, tasks []TaskSum
 		byTask[l.TaskID] = append(byTask[l.TaskID], pullRequestOf(l))
 	}
 	for _, t := range tasks {
-		if prs := byTask[keyOf(t.ID, t.VikunjaID)]; len(prs) > 0 {
+		if prs := byTask[int64(t.ID)]; len(prs) > 0 {
 			out = append(out, TaskPullRequests{Task: t.ID, PullRequests: prs})
 		}
 	}
@@ -453,7 +452,7 @@ func (r *Resolver) transcript(ctx context.Context, id int64, after *ID, limit *i
 	if after != nil {
 		from = int64(*after)
 	}
-	_, records, err := r.Store.TaskTranscript(ctx, id, from, n)
+	records, err := r.Store.TaskTranscript(ctx, id, from, n)
 	if err != nil {
 		return nil, err
 	}

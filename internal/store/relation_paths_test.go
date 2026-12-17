@@ -27,7 +27,7 @@ func TestRelationReaches(t *testing.T) {
 		{Task: 6, Kind: store.RelationBlockedBy, Other: 7},
 		{Task: 7, Kind: store.RelationBlockedBy, Other: 6},
 	}
-	if _, err := s.SyncTasks(ctx, rows, rels); err != nil {
+	if _, err := s.SeedTasks(ctx, rows, rels); err != nil {
 		t.Fatal(err)
 	}
 	cases := []struct {

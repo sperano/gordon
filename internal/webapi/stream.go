@@ -278,8 +278,7 @@ func (s *stream) entries(ctx context.Context) (int, error) {
 func (s *stream) readEntries(ctx context.Context) ([]store.TranscriptRecord, error) {
 	ctx, cancel := context.WithTimeout(ctx, streamReadTimeout)
 	defer cancel()
-	_, records, err := s.api.cfg.Store.TaskTranscript(ctx, s.id, s.after, streamPage)
-	return records, err
+	return s.api.cfg.Store.TaskTranscript(ctx, s.id, s.after, streamPage)
 }
 
 // end closes the stream after err: a task gone gets event gone (the

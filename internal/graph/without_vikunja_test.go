@@ -10,7 +10,7 @@ import (
 // gordonOnlyView is task 3, which has no Vikunja task.
 func gordonOnlyView() store.TaskView {
 	v := view(3, store.StatusBacklog, 0)
-	v.Row.VikunjaID = store.NoVikunjaID
+	v.Row.Key = 0
 	return v
 }
 
@@ -19,17 +19,17 @@ func withoutVikunjaStore() *graphtest.Store {
 }
 
 // TestTaskWithoutVikunjaAnswersNull: a task without a Vikunja task reads
-// with a null vikunjaId, as a task and as a summary, and its runs, pull
+// as a task and as a summary, and its runs, pull
 // requests, run streams, cost and agent subtasks read empty.
 func TestTaskWithoutVikunjaAnswersNull(t *testing.T) {
 	s := withoutVikunjaStore()
-	wantData(t, run(t, s, `{ task(id: 3) { id vikunjaId title runs { name } pullRequests { number }
+	wantData(t, run(t, s, `{ task(id: 3) { id title runs { name } pullRequests { number }
 		runStreams { runName } cost { status costUSD runs { taskUid } } agentSubtasks { proposals { id } } } }`),
-		`{"task":{"id":"3","vikunjaId":null,"title":"Task C","runs":[],"pullRequests":[],"runStreams":[],
+		`{"task":{"id":"3","title":"Task C","runs":[],"pullRequests":[],"runStreams":[],
 		"cost":{"status":"UNKNOWN","costUSD":null,"runs":[]},"agentSubtasks":{"proposals":[]}}}`)
 	s.Views[1].Row.Status = store.StatusReview
-	wantData(t, run(t, s, `{ inbox { review { id vikunjaId } } }`),
-		`{"inbox":{"review":[{"id":"3","vikunjaId":null}]}}`)
+	wantData(t, run(t, s, `{ inbox { review { id } } }`),
+		`{"inbox":{"review":[{"id":"3"}]}}`)
 }
 
 // TestCommandWithoutVikunja: a command on a task without a Vikunja task,

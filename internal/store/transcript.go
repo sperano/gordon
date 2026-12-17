@@ -257,18 +257,17 @@ func historicalAt(prefix string) string {
 // TaskTranscript reads up to limit entries of the task whose Gordon id is
 // id, in transcript order (transcriptOrder), starting after the entry
 // after (0: from the first; an id that is no entry is a position among
-// the entries recorded as they happened, after every historical one). It
-// also returns the task's Vikunja id; ErrNoTask when there is no such
-// task. The historical entries are the retired Vikunja import's, which
+// the entries recorded as they happened, after every historical one);
+// ErrNoTask when there is no such task. The historical entries are the retired Vikunja import's, which
 // ran once, before any reader.
-func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []TranscriptRecord, error) {
-	var vikunja, key int64
-	err := s.pool.QueryRow(ctx, `SELECT coalesce(vikunja_id, 0), task_key FROM tasks WHERE id = $1`, id).Scan(&vikunja, &key)
+func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) ([]TranscriptRecord, error) {
+	var key int64
+	err := s.pool.QueryRow(ctx, `SELECT task_key FROM tasks WHERE id = $1`, id).Scan(&key)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, nil, ErrNoTask
+		return nil, ErrNoTask
 	}
 	if err != nil {
-		return 0, nil, err
+		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, `WITH c AS (
 			SELECT coalesce((SELECT NOT historical FROM transcript_entries WHERE id = $2), $2 <> 0) AS live,
@@ -280,10 +279,9 @@ func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) 
 		WHERE e.vikunja_id = $1 AND (`+transcriptOrder("e.")+`) > (c.live, c.at, $2)
 		ORDER BY `+transcriptOrder("e.")+` LIMIT $3`, key, after, limit)
 	if err != nil {
-		return 0, nil, err
+		return nil, err
 	}
-	out, err := pgx.CollectRows(rows, scanTranscriptRecord)
-	return vikunja, out, err
+	return pgx.CollectRows(rows, scanTranscriptRecord)
 }
 
 // TaskPullRequest is the agent pull request Gordon linked to a Vikunja

@@ -7,15 +7,17 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
 const prRepo = "sperano/vigie"
 
 // agentPR is task's pull request number n, open, changing files.
-func agentPR(task int64, n int, files ...string) event.PullRequest {
-	return event.PullRequest{Repository: prRepo, Number: n, State: "open", HeadRef: "kelos/vikunja-" + itoa(task),
-		HeadSHA: "abc" + itoa(int64(n)), Files: files}
+func agentPR(t *testing.T, dbURL string, task int64, n int, files ...string) event.PullRequest {
+	t.Helper()
+	return event.PullRequest{Repository: prRepo, Number: n, State: "open",
+		HeadRef: run.GordonRef(gordonIDOf(t, dbURL, task)).Branch(), HeadSHA: "abc" + itoa(int64(n)), Files: files}
 }
 
 func itoa(n int64) string { return fmt.Sprintf("%02d", n) }
@@ -38,7 +40,7 @@ func seedSiblings(t *testing.T, dbURL string) {
 	seedSchedTask(t, dbURL, 12, "review", 10)
 	seedSchedTask(t, dbURL, 13, "backlog", 10)
 	storetest.Exec(t, dbURL, `INSERT INTO task_relations (task_id, kind, other_id)
-		SELECT c.id, 'blocked_by', b.id FROM tasks c, tasks b WHERE c.vikunja_id = 12 AND b.vikunja_id = 11`)
+		SELECT c.id, 'blocked_by', b.id FROM tasks c, tasks b WHERE c.task_key = 12 AND b.task_key = 11`)
 }
 
 // TestRecordPullRequestKeepsFilesAndMerged pins the record: files only
@@ -47,7 +49,7 @@ func seedSiblings(t *testing.T, dbURL string) {
 func TestRecordPullRequestKeepsFilesAndMerged(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	seedSiblings(t, dbURL)
-	pr := agentPR(11, 4, "a.go", "b.go")
+	pr := agentPR(t, dbURL, 11, 4, "a.go", "b.go")
 	if err := s.RecordPullRequest(ctx, pr, true); err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +82,7 @@ func TestRecordPullRequestKeepsFilesAndMerged(t *testing.T) {
 func TestSiblingsReadsTheLedger(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	seedSiblings(t, dbURL)
-	if err := s.RecordPullRequest(ctx, agentPR(12, 6, "a.go"), true); err != nil {
+	if err := s.RecordPullRequest(ctx, agentPR(t, dbURL, 12, 6, "a.go"), true); err != nil {
 		t.Fatal(err)
 	}
 	sibs, err := s.Siblings(ctx, []int64{11, 12, 99})
@@ -103,12 +105,12 @@ func TestClosingAPullRequestWakesItsSiblings(t *testing.T) {
 	seedSiblings(t, dbURL)
 	seedSchedTask(t, dbURL, 20, "running", 0)
 	seedSchedTask(t, dbURL, 21, "review", 20)
-	for _, p := range []event.PullRequest{agentPR(11, 4, "a.go"), agentPR(12, 6, "a.go"), agentPR(21, 8, "a.go")} {
+	for _, p := range []event.PullRequest{agentPR(t, dbURL, 11, 4, "a.go"), agentPR(t, dbURL, 12, 6, "a.go"), agentPR(t, dbURL, 21, 8, "a.go")} {
 		if err := s.RecordPullRequest(ctx, p, true); err != nil {
 			t.Fatal(err)
 		}
 	}
-	closed13 := agentPR(13, 7, "a.go")
+	closed13 := agentPR(t, dbURL, 13, 7, "a.go")
 	closed13.State = "closed"
 	if err := s.RecordPullRequest(ctx, closed13, true); err != nil {
 		t.Fatal(err)
@@ -120,7 +122,7 @@ func TestClosingAPullRequestWakesItsSiblings(t *testing.T) {
 		t.Fatalf("queued %v, want %v", got, wakes)
 	}
 	storetest.Exec(t, dbURL, `DELETE FROM inbox WHERE source = 'github'`)
-	merged := agentPR(11, 4)
+	merged := agentPR(t, dbURL, 11, 4)
 	merged.Merged, merged.State = true, "closed"
 	for range 2 {
 		if err := s.RecordPullRequest(ctx, merged, false); err != nil {
@@ -142,7 +144,7 @@ func TestClosingAPullRequestWakesItsSiblings(t *testing.T) {
 func TestWebReadsPullRequestFiles(t *testing.T) {
 	owner, web, dbURL := webStore(t)
 	seedSiblings(t, dbURL)
-	if err := owner.RecordPullRequest(ctx, agentPR(11, 4, "a.go"), true); err != nil {
+	if err := owner.RecordPullRequest(ctx, agentPR(t, dbURL, 11, 4, "a.go"), true); err != nil {
 		t.Fatal(err)
 	}
 	got, err := web.OpenPullRequestFiles(ctx, []int64{11, 12})
