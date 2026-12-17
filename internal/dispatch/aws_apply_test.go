@@ -14,10 +14,9 @@ import (
 
 // The aws-apply mode, on for the fixture's gordon project beside ops.
 const (
-	awsApplyLabel          = "aws-apply"
 	awsApplyProfile        = "aws-apply-operator"
 	awsApplyServiceAccount = "kelos-aws-apply"
-	awsApplyParagraph      = "The task carries the `aws-apply` label: this Task may apply AWS changes."
+	awsApplyParagraph      = "The task is an ops task (target aws): this Task may apply AWS changes."
 	awsApplyTaskPattern    = "vikunja-aws-apply-([0-9]+)-{{.project}}-{{.short_variant}}(?:-retry[0-9]+)?"
 )
 
@@ -26,7 +25,7 @@ func awsApplyRouting() profile.Config {
 	c.AWSApplyProfile = awsApplyProfile
 	c.Profiles[awsApplyProfile] = profile.Profile{ServiceAccount: awsApplyServiceAccount,
 		Capabilities: []profile.Capability{profile.GitHubWrite, profile.GitHubReadOnly, profile.AWSApply}}
-	c.Policy.AWSApplyLabel, c.Policy.AWSApplyOwner, c.Policy.AWSApplyProjects = awsApplyLabel, "eric", []string{"gordon"}
+	c.Policy.AWSApplyProjects = []string{"gordon"}
 	return c
 }
 
@@ -53,8 +52,8 @@ func awsApplyFixture(t *testing.T) dispatch.Config {
 }
 
 func awsApplySample() sample {
-	tk := vikunjaTask(gordonID, awsApplyLabel)
-	tk.CreatedBy = "eric"
+	tk := vikunjaTask(gordonID)
+	tk.Mode, tk.OpsTarget = event.NewTaskOps, "aws"
 	return taskUpdated(tk, "claude-opus")
 }
 

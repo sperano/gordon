@@ -47,7 +47,7 @@ func (r *Resolver) task(ctx context.Context, id int64) (*Task, error) {
 	cores, memory := r.taskChoices(v.Row.Project)
 	return &Task{TaskSummary: s, Key: v.Row.Key, Description: v.Description, DescriptionFormat: descriptionFormatOf(v.DescriptionFormat),
 		MessageModes: r.taskMessageModes(v), Agents: r.taskAgents(v.Row.Project),
-		MoveProjects: r.moveProjects(v.Row.Project), Cores: optional(v.Row.Cores), Memory: optional(v.Row.Memory),
+		MoveProjects: r.moveProjects(v.Row.Project), OpsTargets: r.taskOpsTargets(v.Row.Project), Cores: optional(v.Row.Cores), Memory: optional(v.Row.Memory),
 		CoreChoices: cores, MemoryChoices: memory}, nil
 }
 

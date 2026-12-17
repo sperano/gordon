@@ -49,6 +49,25 @@ describe('CommandRow', () => {
 		expect(select.value).toBe('');
 	});
 
+	it('sets the mode picked at once, then shows its prompt again', async () => {
+		const onmode = vi.fn();
+		const ops = { value: 'OPS:AWS', label: 'ops · aws', mode: 'OPS' as const, opsTarget: 'AWS' as const };
+		render(CommandRow, {
+			commands: [],
+			modes: [{ value: 'DO', label: 'do', mode: 'DO' as const, opsTarget: null }, ops],
+			sent: [],
+			busy: new Set<string>(),
+			onsend: vi.fn(),
+			onretry: vi.fn(),
+			onmode
+		});
+		const select = screen.getByRole('combobox', { name: 'Change mode' }) as HTMLSelectElement;
+		expect([...select.options].map((o) => o.textContent)).toEqual(['Change mode…', 'do', 'ops · aws']);
+		await fireEvent.change(select, { target: { value: 'OPS:AWS' } });
+		expect(onmode).toHaveBeenCalledWith(ops);
+		expect(select.value).toBe('');
+	});
+
 	it('moves the task to the project picked at once, asking nothing, then shows its prompt again', async () => {
 		const onmove = vi.fn();
 		render(CommandRow, {
@@ -90,6 +109,11 @@ describe('CommandRow', () => {
 	it('offers no agent select without agents', () => {
 		setup(REVIEW);
 		expect(screen.queryByRole('combobox', { name: 'Change agent' })).toBeNull();
+	});
+
+	it('offers no mode select without modes', () => {
+		setup(REVIEW);
+		expect(screen.queryByRole('combobox', { name: 'Change mode' })).toBeNull();
 	});
 
 	it('shows only the commands that apply', () => {

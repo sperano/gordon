@@ -48,3 +48,29 @@ func seedProjectSettings(ctx context.Context, cfg config.Worker, s projectSeeder
 	}
 	return nil
 }
+
+// opsLabelMover moves the tasks of the retired label modes to the ops
+// mode (store.Store).
+type opsLabelMover interface {
+	MoveLabelledOpsTasks(ctx context.Context, modes []store.LegacyOpsLabel, discussLabel string) (int, error)
+}
+
+// moveLabelledOpsTasks moves the tasks the retired label modes
+// (policy ops_label, aws_apply_label, ansible_apply_label and their
+// owners) routed to the ops mode with their target, before the worker
+// routes anything: routing reads only a task's mode and target now.
+func moveLabelledOpsTasks(ctx context.Context, cfg config.Worker, s opsLabelMover, log *slog.Logger) error {
+	var modes []store.LegacyOpsLabel
+	for _, om := range cfg.Routing.OpsModes() {
+		modes = append(modes, store.LegacyOpsLabel{Label: om.LegacyLabel, Owner: om.LegacyOwner,
+			Target: string(om.Target), Projects: om.Projects})
+	}
+	n, err := s.MoveLabelledOpsTasks(ctx, modes, cfg.Routing.Policy.DiscussLabel)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		log.Info("labelled tasks moved to the ops mode", "tasks", n)
+	}
+	return nil
+}

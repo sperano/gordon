@@ -47,20 +47,14 @@ func (r Router) cmdStart(fd *FamilyDecision, proj profile.Project, t event.Task,
 		fd.Outcome, fd.Reason = Duplicate, ReasonRunActive
 	case refused != "":
 		refuse(fd, refused)
-	case r.labelMode(proj, t):
-		refuse(fd, ReasonLabelModeStart)
+	case r.opsTask(proj, t) && !opsStarter(c):
+		refuse(fd, ReasonOpsNotOwner)
 	case r.chainStart(t, c.Chain):
 		return r.startChain(fd, t, agent, fallback, c.Chain)
 	default:
 		r.startRun(fd, proj, t, agent, fallback, c.Chain, led)
 	}
 	return false
-}
-
-// labelMode reports a task whose start runs in a label mode.
-func (r Router) labelMode(proj profile.Project, t event.Task) bool {
-	_, ok := r.Config.LabelMode(r.TaskMode(proj, t))
-	return ok
 }
 
 // startAgent is the agent a start runs: the task's one agent, else the
@@ -119,7 +113,8 @@ func (r Router) startRun(fd *FamilyDecision, proj profile.Project, t event.Task,
 		return
 	}
 	family, mode, _ := r.startMode(proj, t)
-	id := r.keyed(led, proj, t, run.Identity{Family: family, Project: proj.Name, Variant: variant, TaskID: t.ID})
+	id := r.keyed(led, proj, t, opsIdentity(run.Identity{Family: family, Project: proj.Name, Variant: variant,
+		TaskID: t.ID}, mode))
 	rn, submit, ok := r.submit(fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode})
 	if !ok {
 		fd.Actions = nil

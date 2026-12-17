@@ -12,14 +12,10 @@ import (
 )
 
 // Command refusal reasons, besides the shared ones (task-done,
-// in-progress, no-agent-label, no-agent-assignee,
-// conflicting-label-modes, no-live-agent, pr-open, no-open-pull-request,
+// in-progress, no-agent-label, no-agent-assignee, the ops-mode ones
+// (opsmode.go), no-live-agent, pr-open, no-open-pull-request,
 // pull-request-closed, draft) and the shared duplicate run-active.
 const (
-	// ReasonLabelModeStart refuses a start of a label-mode task (ops,
-	// aws-apply, ansible-apply): such a run starts only on its owner's
-	// own update (ownerBlocker), never on Gordon's.
-	ReasonLabelModeStart = "label-mode-needs-owner"
 	// ReasonUnknownAgent refuses a start naming a user that is no agent.
 	ReasonUnknownAgent = "unknown-agent"
 	// ReasonOtherAgent refuses a start naming an agent while another one
@@ -207,6 +203,8 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 		cmdSetFixSuggestions(fd, c, t)
 	case event.CommandSetAgent:
 		r.cmdSetAgent(fd, c, t, led)
+	case event.CommandSetMode:
+		r.cmdSetMode(fd, proj, c, t, led)
 	case event.CommandSetResources:
 		r.cmdSetResources(fd, c, t)
 	case event.CommandMove:

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -34,7 +35,7 @@ func (l *Ledger) RunTask(taskID int64, seed route.TaskSeed) int64 {
 		return 0
 	}
 	if _, err := l.q.Exec(l.ctx, seedTaskSQL, taskID, seed.Project, seed.Title, route.StatusBacklog,
-		string(ModeOf(seed.Mode)), DefaultFixSuggestions); err != nil {
+		string(ModeOf(seed.Mode)), DefaultFixSuggestions, string(profile.TargetOf(seed.Mode))); err != nil {
 		l.Err = err
 		return 0
 	}

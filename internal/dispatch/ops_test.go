@@ -16,10 +16,9 @@ import (
 
 // The ops mode, on for the fixture's gordon project.
 const (
-	opsLabel          = "ops"
 	opsProfile        = "cluster-operator"
 	opsServiceAccount = "kelos-cluster-operator"
-	opsParagraph      = "The task carries the `ops` label: this Task may change the live cluster."
+	opsParagraph      = "The task is an ops task (target cluster): this Task may change the live cluster."
 	opsTaskPattern    = "vikunja-ops-([0-9]+)-{{.project}}-{{.short_variant}}(?:-retry[0-9]+)?"
 	implTaskPattern   = "vikunja-([0-9]+)-{{.project}}-{{.short_variant}}(?:-retry[0-9]+)?"
 )
@@ -29,7 +28,7 @@ func opsRouting() profile.Config {
 	c.OpsProfile = opsProfile
 	c.Profiles[opsProfile] = profile.Profile{ServiceAccount: opsServiceAccount,
 		Capabilities: []profile.Capability{profile.GitHubWrite, profile.GitHubReadOnly, profile.ClusterRead, profile.ClusterWrite}}
-	c.Policy.OpsLabel, c.Policy.OpsOwner, c.Policy.OpsProjects = opsLabel, "eric", []string{"gordon"}
+	c.Policy.OpsProjects = []string{"gordon"}
 	return c
 }
 
@@ -56,8 +55,8 @@ func opsFixture(t *testing.T) dispatch.Config {
 }
 
 func opsSample() sample {
-	tk := vikunjaTask(gordonID, opsLabel)
-	tk.CreatedBy = "eric"
+	tk := vikunjaTask(gordonID)
+	tk.Mode, tk.OpsTarget = event.NewTaskOps, "cluster"
 	return taskUpdated(tk, "claude-opus")
 }
 

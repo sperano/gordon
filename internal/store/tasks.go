@@ -27,10 +27,13 @@ type TaskMode string
 
 // Task modes.
 const (
-	ModeAsk          TaskMode = "ask"
-	ModeDo           TaskMode = "do"
-	ModeDiscuss      TaskMode = "discuss"
-	ModeOps          TaskMode = "ops"
+	ModeAsk     TaskMode = "ask"
+	ModeDo      TaskMode = "do"
+	ModeDiscuss TaskMode = "discuss"
+	ModeOps     TaskMode = "ops"
+	// ModeAWSApply and ModeAnsibleApply are retired: an ops task names
+	// its target (TaskRow.OpsTarget) instead. Only a row an older
+	// release wrote holds them, until MoveLabelledOpsTasks moves it.
 	ModeAWSApply     TaskMode = "aws-apply"
 	ModeAnsibleApply TaskMode = "ansible-apply"
 )
@@ -54,11 +57,14 @@ type TaskRow struct {
 	// Key is the task's task key: what every table and key naming a
 	// task by key holds. It is the Gordon id of a task Gordon created,
 	// and the former Vikunja id of an imported task (tasks.task_key).
-	Key         int64
-	Project     string
-	Title       string
-	Status      TaskStatus
-	Mode        TaskMode
+	Key     int64
+	Project string
+	Title   string
+	Status  TaskStatus
+	Mode    TaskMode
+	// OpsTarget is an ops task's target (profile.OpsTargets), "" for
+	// any other mode.
+	OpsTarget   string
 	Agent       string
 	Effort      string
 	Local       bool

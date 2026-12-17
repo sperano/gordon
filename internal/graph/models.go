@@ -16,6 +16,8 @@ type Task struct {
 	Agents []string
 	// MoveProjects are the projects moveTask takes (moveProjects).
 	MoveProjects []string
+	// OpsTargets are the targets setMode takes (taskOpsTargets).
+	OpsTargets []OpsTarget
 	// Cores and Memory are the names of the task's cores and memory
 	// choices; nil for none.
 	Cores  *string

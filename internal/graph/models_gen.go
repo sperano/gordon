@@ -438,7 +438,7 @@ type NewTaskAgent struct {
 type NewTaskFields struct {
 	// The agent variant the task is assigned to.
 	Agent *string `json:"agent,omitempty"`
-	// ASK, DO or PLAN: the other modes (ops, aws-apply, ansible-apply) never run on a task Gordon created.
+	// ASK, DO, PLAN, or OPS with an opsTarget (only in a project a target covers: NewTaskProject.opsTargets). AWS_APPLY and ANSIBLE_APPLY are refused: an ops task names its target instead.
 	Mode   *TaskMode `json:"mode,omitempty"`
 	Effort *string   `json:"effort,omitempty"`
 	// The name of a configured cores choice; null leaves the default choice to select.
@@ -467,6 +467,8 @@ type NewTaskFields struct {
 	// Up to 10 files attached to the task once it is created, before its
 	// first message: the ids POST /api/uploads answered, each once.
 	Attachments []ID `json:"attachments,omitempty"`
+	// An OPS task's target, one of its project's opsTargets; required with mode OPS, refused with any other mode.
+	OpsTarget *OpsTarget `json:"opsTarget,omitempty"`
 }
 
 // What a new task may take in a configured project.
@@ -477,7 +479,7 @@ type NewTaskProject struct {
 	DefaultMode  TaskMode `json:"defaultMode"`
 	// The effort a task of the default agent takes when it names none; null for the agent's own.
 	DefaultEffort *string `json:"defaultEffort,omitempty"`
-	// The modes a new task may take: DO and PLAN, and ASK when the project has an ask lane.
+	// The modes a new task may take: DO and PLAN, ASK when the project has an ask lane, and OPS when an ops target covers it (opsTargets).
 	Modes []TaskMode `json:"modes"`
 	// Whether a new task takes auto merge unless it turns it off: true when the trusted auto-merge label and its creator are configured.
 	DefaultAutoMerge bool `json:"defaultAutoMerge"`
@@ -487,6 +489,8 @@ type NewTaskProject struct {
 	Cores []CoreChoice `json:"cores"`
 	// The configured memory limit choices, smallest first (then by name); empty when the deployment gives the web app none.
 	Memory []MemoryChoice `json:"memory"`
+	// The targets an OPS task of the project may take, in this order (CLUSTER, AWS, ANSIBLE); empty when none covers it, and then modes lacks OPS.
+	OpsTargets []OpsTarget `json:"opsTargets"`
 }
 
 // A relation of a new task: it relates to the task other as kind says.
@@ -943,6 +947,8 @@ type TaskSummary struct {
 	Priority *TaskPriority `json:"priority,omitempty"`
 	// Whether the task is an open agent's subtask still waiting for the owner's go (approveSubtasks on its parent): it never starts before it.
 	AwaitingApproval bool `json:"awaitingApproval"`
+	// An ops task's target; null for a task of any other mode.
+	OpsTarget *OpsTarget `json:"opsTarget,omitempty"`
 }
 
 // Token counters as the runners reported them, each summed on its own (runners count cached input and reasoning differently).
@@ -1363,6 +1369,67 @@ func (e *NotificationKind) UnmarshalJSON(b []byte) error {
 }
 
 func (e NotificationKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What an ops task's run may change.
+type OpsTarget string
+
+const (
+	// The live cluster (the ops profile).
+	OpsTargetCluster OpsTarget = "CLUSTER"
+	// AWS (the aws-apply profile).
+	OpsTargetAWS OpsTarget = "AWS"
+	// The Ansible hosts (the ansible-apply profile).
+	OpsTargetAnsible OpsTarget = "ANSIBLE"
+)
+
+var AllOpsTarget = []OpsTarget{
+	OpsTargetCluster,
+	OpsTargetAWS,
+	OpsTargetAnsible,
+}
+
+func (e OpsTarget) IsValid() bool {
+	switch e {
+	case OpsTargetCluster, OpsTargetAWS, OpsTargetAnsible:
+		return true
+	}
+	return false
+}
+
+func (e OpsTarget) String() string {
+	return string(e)
+}
+
+func (e *OpsTarget) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = OpsTarget(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid OpsTarget", str)
+	}
+	return nil
+}
+
+func (e OpsTarget) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *OpsTarget) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e OpsTarget) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
@@ -1817,9 +1884,12 @@ const (
 	TaskModeAsk TaskMode = "ASK"
 	TaskModeDo  TaskMode = "DO"
 	// Was DISCUSS: a read-only run that plans the task before anything is built.
-	TaskModePlan         TaskMode = "PLAN"
-	TaskModeOps          TaskMode = "OPS"
-	TaskModeAWSApply     TaskMode = "AWS_APPLY"
+	TaskModePlan TaskMode = "PLAN"
+	// An ops task: its run may change what its opsTarget names.
+	TaskModeOps TaskMode = "OPS"
+	// Retired: an ops task of target AWS. Only a row an older release wrote holds it, until the worker's start moves it.
+	TaskModeAWSApply TaskMode = "AWS_APPLY"
+	// Retired: an ops task of target ANSIBLE. Only a row an older release wrote holds it, until the worker's start moves it.
 	TaskModeAnsibleApply TaskMode = "ANSIBLE_APPLY"
 )
 

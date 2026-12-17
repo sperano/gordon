@@ -1,0 +1,49 @@
+# A task's ops mode: an ops task (mode OPS) names its target, the backend
+# its run may change, each with its own profile, ServiceAccount and
+# covered projects in the trusted configuration (DEPLOYMENT.md "Ops
+# runs"). Only the owner's web commands set them: createTask and setMode.
+
+"What an ops task's run may change."
+enum OpsTarget {
+  "The live cluster (the ops profile)."
+  CLUSTER
+  "AWS (the aws-apply profile)."
+  AWS
+  "The Ansible hosts (the ansible-apply profile)."
+  ANSIBLE
+}
+
+extend type TaskSummary {
+  "An ops task's target; null for a task of any other mode."
+  opsTarget: OpsTarget
+}
+
+extend type Task {
+  "An ops task's target; null for a task of any other mode."
+  opsTarget: OpsTarget
+  "The targets setMode takes for the task: those covering its project, in this order (CLUSTER, AWS, ANSIBLE); empty when none does, or for a task of a project the configuration does not name."
+  opsTargets: [OpsTarget!]!
+}
+
+extend input NewTaskFields {
+  "An OPS task's target, one of its project's opsTargets; required with mode OPS, refused with any other mode."
+  opsTarget: OpsTarget
+}
+
+extend type NewTaskProject {
+  "The targets an OPS task of the project may take, in this order (CLUSTER, AWS, ANSIBLE); empty when none covers it, and then modes lacks OPS."
+  opsTargets: [OpsTarget!]!
+}
+
+extend type Mutation {
+  """
+  Queues the change of the task's mode: OPS with opsTarget (one of its
+  opsTargets), which its next start runs as that target's run, or DO,
+  back to its implementation run (opsTarget null). Only the owner's web
+  API sends it: the web app, or a native client with an API token, which
+  acts as the owner. Refused on a done or an archived task, an ASK or a PLAN task, a
+  target that does not cover the task's project, and while a run of the
+  task is live.
+  """
+  setMode(id: ID!, key: String!, mode: TaskMode!, opsTarget: OpsTarget): CommandReceipt!
+}
