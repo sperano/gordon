@@ -4049,7 +4049,8 @@ An ask changes no task status and is no task responder: it neither holds
 nor waits for the task's runs, and asks of every task of a project take
 the Session's turns one at a time. The Kubernetes rights it needs are in
 "Modes and identities"; the Kelos request metrics count its reads and
-writes as `get-session`, `patch-session` and `exec`.
+writes as `get-session`, `patch-session` and `exec`, and an on-demand
+Session's create as `get-configmap`, `get-claim` and `create-session`.
 
 ## Post-merge steps
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 
 	"github.com/sperano/gordon/internal/kelos"
@@ -135,15 +136,22 @@ func (e *Executor) render(ctx context.Context, name string) (map[string]any, err
 	return map[string]any{"metadata": map[string]any{"name": name, "labels": labels}, "spec": t.Spec}, nil
 }
 
+// errTrailing refuses a template with more than one JSON value.
+var errTrailing = errors.New("content after the JSON object")
+
 // parseTemplate decodes a template, its numbers kept as written
 // (float64 would round or reformat large ones, and the admission guard
-// compares the spec exactly); one without a spec object is refused.
+// compares the spec exactly); one without a spec object, or with
+// anything but white space after it, is refused.
 func parseTemplate(raw string) (sessionTemplate, error) {
 	var t sessionTemplate
 	dec := json.NewDecoder(bytes.NewReader([]byte(raw)))
 	dec.UseNumber()
 	if err := dec.Decode(&t); err != nil {
 		return t, err
+	}
+	if err := dec.Decode(&json.RawMessage{}); err != io.EOF {
+		return t, errTrailing
 	}
 	if t.Spec == nil {
 		return t, errors.New("no spec object")

@@ -150,6 +150,14 @@ func TestOnDemandTemplateHolds(t *testing.T) {
 			"session ask-gordon template: unexpected EOF",
 			"Session ask-gordon's template in ConfigMap ask-session-templates is not a JSON object {labels, spec} " +
 				"(unexpected EOF): Gordon cannot create it on demand."},
+		"trailing content": {func(f *fakeOnDemand) { f.data[sessionName] = template + "}" },
+			"session ask-gordon template: content after the JSON object",
+			"Session ask-gordon's template in ConfigMap ask-session-templates is not a JSON object {labels, spec} " +
+				"(content after the JSON object): Gordon cannot create it on demand."},
+		"second object": {func(f *fakeOnDemand) { f.data[sessionName] = template + ` {"spec":{}}` },
+			"session ask-gordon template: content after the JSON object",
+			"Session ask-gordon's template in ConfigMap ask-session-templates is not a JSON object {labels, spec} " +
+				"(content after the JSON object): Gordon cannot create it on demand."},
 		"no spec": {func(f *fakeOnDemand) { f.data[sessionName] = `{"labels":{}}` },
 			"session ask-gordon template: no spec object",
 			"Session ask-gordon's template in ConfigMap ask-session-templates is not a JSON object {labels, spec} " +
@@ -180,27 +188,33 @@ func TestOnDemandCreateRefused(t *testing.T) {
 }
 
 // TestOnDemandTransientFailures: a read or create that failed otherwise
-// fails the attempt, retried, without a notice.
+// fails the attempt, retried, without a notice; a Session read that
+// failed otherwise than NotFound creates nothing.
 func TestOnDemandTransientFailures(t *testing.T) {
 	down := &kelos.Error{Op: "x", Status: http.StatusInternalServerError, Message: "down"}
 	cases := map[string]struct {
-		edit func(*fakeOnDemand)
+		edit func(*harness, *fakeOnDemand)
 		want string
 	}{
-		"configmap": {func(f *fakeOnDemand) { f.data, f.dataErr = nil, down },
+		"session": {func(h *harness, _ *fakeOnDemand) { h.kelos.getErr = down },
+			"kelos x: HTTP 500: down"},
+		"configmap": {func(_ *harness, f *fakeOnDemand) { f.data, f.dataErr = nil, down },
 			"reading configmap ask-session-templates: kelos x: HTTP 500: down"},
-		"claim":  {func(f *fakeOnDemand) { f.claimErr = errDown }, "reading claim workspace-ask-gordon-0: down"},
-		"create": {func(f *fakeOnDemand) { f.createErr = down }, "creating session ask-gordon: kelos x: HTTP 500: down"},
+		"claim":  {func(_ *harness, f *fakeOnDemand) { f.claimErr = errDown }, "reading claim workspace-ask-gordon-0: down"},
+		"create": {func(_ *harness, f *fakeOnDemand) { f.createErr = down }, "creating session ask-gordon: kelos x: HTTP 500: down"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			h, f := onDemandHarness()
-			c.edit(f)
+			c.edit(h, f)
 			err := h.ex.Execute(context.Background(), askAction(t))
 			if err == nil || err.Error() != c.want || worker.IsPermanent(err) {
 				t.Fatalf("err %v, want %q", err, c.want)
 			}
 			expectNotices(t, h.store)
+			if name == "session" && (len(f.reads) != 0 || len(f.claims) != 0 || len(f.creates) != 0) {
+				t.Errorf("reads %v, claims %v, creates %v", f.reads, f.claims, f.creates)
+			}
 		})
 	}
 }
