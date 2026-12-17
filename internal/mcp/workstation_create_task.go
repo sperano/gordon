@@ -12,6 +12,11 @@ var workstationCreateTaskID = map[string]any{"type": "integer", "minimum": 1,
 	"description": "Gordon id of a task to relate the new task to (\"your task\"); omitted: none, and " +
 		"project is required."}
 
+// workstationCreateTaskProject is a workstation agent's create_task's
+// project: required without task_id, which no schema can say.
+const workstationCreateTaskProject = "Gordon project name: required without task_id; with it, defaults to " +
+	"that task's project."
+
 // workstationCreateTaskDescription is create_task's description for a
 // workstation agent, which has no task of its own.
 const workstationCreateTaskDescription = "File a standalone task (not a subtask) in a configured project: work " +
@@ -19,17 +24,15 @@ const workstationCreateTaskDescription = "File a standalone task (not a subtask)
 	"to no task. It is left in the backlog: nothing starts it but the owner. " + randomRequestIDNote
 
 // workstationCreateTask is create_task t for a workstation agent:
-// task_id optional, project required.
+// task_id optional, project required without it.
 func workstationCreateTask(t tool) tool {
 	schema := maps.Clone(t.InputSchema)
 	props := maps.Clone(schema["properties"].(map[string]any))
 	props["task_id"] = workstationCreateTaskID
 	project := maps.Clone(props["project"].(map[string]any))
-	project["description"] = "Gordon project name."
+	project["description"] = workstationCreateTaskProject
 	props["project"] = project
 	schema["properties"] = props
-	required, _ := schema["required"].([]string)
-	schema["required"] = append([]string{"project"}, required...)
 	t.InputSchema = schema
 	t.Description = workstationCreateTaskDescription
 	return t

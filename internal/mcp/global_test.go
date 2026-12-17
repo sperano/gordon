@@ -85,8 +85,8 @@ func TestGlobalChatListsTheTaskToolsAndSearch(t *testing.T) {
 			continue
 		}
 		if tl.Name == ToolCreateTask {
-			if required[0] != "project" || slices.Contains(required, any("task_id")) {
-				t.Errorf("%s: required %v, want project and no task_id", tl.Name, required)
+			if !reflect.DeepEqual(required, []any{"title", "mode"}) {
+				t.Errorf("%s: required %v, want title, mode", tl.Name, required)
 			}
 			continue
 		}

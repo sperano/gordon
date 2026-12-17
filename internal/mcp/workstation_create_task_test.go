@@ -29,12 +29,13 @@ func workstationTool(t *testing.T, f *fixture, name string) tool {
 }
 
 // TestWorkstationCreateTaskSchema: a workstation agent's create_task
-// takes task_id as optional and requires project.
+// takes task_id as optional and project as required without it only:
+// with task_id, project defaults to that task's.
 func TestWorkstationCreateTaskSchema(t *testing.T) {
 	f, _ := workstationFixture(t)
 	tl := workstationTool(t, f, ToolCreateTask)
-	if req := tl.InputSchema["required"]; !reflect.DeepEqual(req, []any{"project", "title", "mode"}) {
-		t.Errorf("required %v, want project, title, mode", req)
+	if req := tl.InputSchema["required"]; !reflect.DeepEqual(req, []any{"title", "mode"}) {
+		t.Errorf("required %v, want title, mode", req)
 	}
 	props := tl.InputSchema["properties"].(map[string]any)
 	wantID := map[string]any{"type": "integer", "minimum": float64(1), "description": "Gordon id of a task to " +
@@ -42,10 +43,13 @@ func TestWorkstationCreateTaskSchema(t *testing.T) {
 	if !reflect.DeepEqual(props["task_id"], wantID) {
 		t.Errorf("task_id %v, want %v", props["task_id"], wantID)
 	}
-	if got := props["project"].(map[string]any)["description"]; got != "Gordon project name." {
+	if got := props["project"].(map[string]any)["description"]; got != "Gordon project name: required without "+
+		"task_id; with it, defaults to that task's project." {
 		t.Errorf("project description %q", got)
 	}
-	if tl.Description != workstationCreateTaskDescription {
+	if !strings.Contains(tl.Description, "File a standalone task (not a subtask) in a configured project: work "+
+		"the owner asked for, a follow-up or a bug you found. With task_id, Gordon relates it to that task; "+
+		"without, to no task. It is left in the backlog: nothing starts it but the owner.") {
 		t.Errorf("description %q", tl.Description)
 	}
 	var init struct {

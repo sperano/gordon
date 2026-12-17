@@ -3309,10 +3309,12 @@ recorded under that name rather than the task's agent's. Only an agent
 row (`X-Gordon-Agent-Command`) may carry a command's `author`, and only
 on a `comment`. The writes count toward the named task's limit of agent
 commands like a task token's, but `create_task`, which counts toward the
-named task's limit of filed tasks and every agent's per-tool limit (see
-its row in "Agent MCP server").
+named task's limit of filed tasks (without `task_id`, the shared one
+below) and every agent's per-tool limit (see its row in "Agent MCP
+server").
 
-`create_task` takes `task_id` as optional and requires `project`. With
+`create_task` takes `task_id` as optional, and `project`, required
+without it, defaults with it to the named task's project. With
 `task_id` it acts as above: the new task is related to the named task,
 in its project by default. Without it, no task row is read and the new
 task, in the project named, is related to no task; the workstation
