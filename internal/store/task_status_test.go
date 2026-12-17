@@ -16,12 +16,14 @@ import (
 )
 
 // TestModeOf: each mode a start can run in has its task mode, and any
-// other mode is do, a mode the schema accepts.
+// other mode (a follow-up, the removed discuss and answer modes) is do, a
+// mode the schema accepts.
 func TestModeOf(t *testing.T) {
 	for m, want := range map[profile.Mode]store.TaskMode{
-		profile.ModeImplement: store.ModeDo, profile.ModeDiscuss: store.ModeDiscuss,
-		profile.ModeOps: store.ModeOps, profile.ModeAWSApply: store.ModeAWSApply,
-		profile.ModeAnsibleApply: store.ModeAnsibleApply, profile.ModeAnswer: store.ModeDo,
+		profile.ModeImplement: store.ModeDo,
+		profile.ModeOps:       store.ModeOps, profile.ModeAWSApply: store.ModeAWSApply,
+		profile.ModeAnsibleApply: store.ModeAnsibleApply, profile.ModeFollowUp: store.ModeDo,
+		"discuss": store.ModeDo, "answer": store.ModeDo,
 	} {
 		if got := store.ModeOf(m); got != want {
 			t.Errorf("ModeOf(%q) = %q, want %q", m, got, want)
@@ -153,13 +155,13 @@ func TestStatusChangeSeedsANewRow(t *testing.T) {
 	id := accept(t, s, "k2")
 	seeded := ignored()
 	seeded.StatusChange = &route.StatusChange{TaskID: 5, Status: route.StatusRunning, From: []string{route.StatusReview},
-		Seed: &route.TaskSeed{Project: "gordon", Title: "New", Mode: profile.ModeDiscuss}}
+		Seed: &route.TaskSeed{Project: "gordon", Title: "New", Mode: profile.ModeOps}}
 	if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, seeded); err != nil {
 		t.Fatal(err)
 	}
 	_, row, err := s.TaskByKey(ctx, 5)
 	want := store.TaskRow{Key: 5, Project: "gordon", Title: "New", Status: store.StatusRunning,
-		Mode: store.ModeDiscuss, Agent: "claude-opus", Effort: "high"}
+		Mode: store.ModeOps, Agent: "claude-opus", Effort: "high"}
 	if err != nil || row != want {
 		t.Fatalf("row %+v, %v; want %+v", row, err, want)
 	}
@@ -176,13 +178,13 @@ func TestStatusChangeSeedsUnsettledProjectRow(t *testing.T) {
 	accept(t, s, "k1")
 	seeded := ignored()
 	seeded.StatusChange = &route.StatusChange{TaskID: 5, Status: route.StatusRunning,
-		Seed: &route.TaskSeed{Project: "unsettled", Title: "New", Mode: profile.ModeDiscuss}}
+		Seed: &route.TaskSeed{Project: "unsettled", Title: "New", Mode: profile.ModeImplement}}
 	if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, seeded); err != nil {
 		t.Fatal(err)
 	}
 	_, row, err := s.TaskByKey(ctx, 5)
 	want := store.TaskRow{Key: 5, Project: "unsettled", Title: "New", Status: store.StatusRunning,
-		Mode: store.ModeDiscuss, FixSuggestions: true}
+		Mode: store.ModeDo, FixSuggestions: true}
 	if err != nil || row != want {
 		t.Fatalf("row %+v, %v; want %+v", row, err, want)
 	}
@@ -197,7 +199,7 @@ func TestSeededChangeOnAnExistingRow(t *testing.T) {
 	stored := taskRow(5, store.StatusRunning)
 	stored.Agent, stored.Effort = "claude-opus", "high"
 	syncAs(t, s, dbURL, stored)
-	seed := &route.TaskSeed{Project: "other", Title: "Seeded", Mode: profile.ModeDiscuss}
+	seed := &route.TaskSeed{Project: "other", Title: "Seeded", Mode: profile.ModeOps}
 	for i, c := range []struct {
 		from []string
 		want store.TaskStatus
@@ -433,7 +435,7 @@ func TestRunEndReviewIfPROpenFrom(t *testing.T) {
 // the id right after its row's.
 func TestSeededChangeSpendsNoIDOnAnExistingRow(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	seed := &route.TaskSeed{Project: "gordon", Title: "New", Mode: profile.ModeDiscuss}
+	seed := &route.TaskSeed{Project: "gordon", Title: "New", Mode: profile.ModeImplement}
 	for i, task := range []int64{5, 5, 5, 6} {
 		dec := ignored()
 		dec.StatusChange = &route.StatusChange{TaskID: task, Status: route.StatusRunning, Seed: seed}

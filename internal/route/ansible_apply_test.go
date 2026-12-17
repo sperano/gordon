@@ -73,10 +73,10 @@ func TestAnsibleApplyStartNeedsTheOwner(t *testing.T) {
 	}
 }
 
-// TestAnsibleApplyModePrecedence: discuss wins over ansible-apply; a task
-// carrying its label with another label mode's, both covering the
-// project, starts nothing, even the owner's; a label whose mode does not
-// cover the project is an ordinary label.
+// TestAnsibleApplyModePrecedence: the discuss label is inert under
+// ansible-apply; a task carrying its label with another label mode's,
+// both covering the project, starts nothing, even the owner's; a label
+// whose mode does not cover the project is an ordinary label.
 func TestAnsibleApplyModePrecedence(t *testing.T) {
 	ansibleOnly := ansibleApplyRouter()
 	ansibleOnly.Config.Policy.AnsibleApplyProjects = []string{"vigie"}
@@ -88,10 +88,10 @@ func TestAnsibleApplyModePrecedence(t *testing.T) {
 		reason  string
 		run     string
 	}{
-		{"discuss wins over ansible-apply", ansibleApplyRouter(), []string{ansibleApplyLabel, "discuss"}, route.Dispatch, "",
-			"grdn-5-hollingsworth-discuss-opus"},
-		{"discuss wins over all three", ansibleApplyRouter(), []string{opsLabel, awsApplyLabel, ansibleApplyLabel, "discuss"},
-			route.Dispatch, "", "grdn-5-hollingsworth-discuss-opus"},
+		{"the discuss label is inert under ansible-apply", ansibleApplyRouter(), []string{ansibleApplyLabel, "discuss"},
+			route.Dispatch, "", "grdn-5-hollingsworth-ansible-apply-opus"},
+		{"the discuss label does not settle three modes", ansibleApplyRouter(),
+			[]string{opsLabel, awsApplyLabel, ansibleApplyLabel, "discuss"}, route.Ignore, route.ReasonConflictingModes, ""},
 		{"ops and ansible-apply", ansibleApplyRouter(), []string{opsLabel, ansibleApplyLabel}, route.Ignore, route.ReasonConflictingModes, ""},
 		{"aws-apply and ansible-apply", ansibleApplyRouter(), []string{awsApplyLabel, ansibleApplyLabel}, route.Ignore, route.ReasonConflictingModes, ""},
 		{"ansible-apply uncovered", ansibleOnly, []string{opsLabel, ansibleApplyLabel}, route.Dispatch, "", "grdn-5-hollingsworth-ops-opus"},

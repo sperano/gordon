@@ -20,94 +20,87 @@ const messageText = "wrap the call, *then* go"
 // messageSent is a do command on the sample task: a Gordon-owned message
 // whose inbox row, and so whose id, is inboxID.
 func messageSent(t event.Task) sample {
-	return messageSentAs(event.CommandDo, t)
-}
-
-// messageSentAs is messageSent with the message command name: a do or
-// a plan.
-func messageSentAs(name event.CommandName, t event.Task) sample {
-	body, _ := json.Marshal(event.Command{Key: "web-k1", Task: t.ID, Name: name, Text: messageText})
+	body, _ := json.Marshal(event.Command{Key: "web-k1", Task: t.ID, Name: event.CommandDo, Text: messageText})
 	return sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID}, route.State{Task: &t}, 0}
 }
 
 // TestMessageFollowUpIsBuilt renders the follow-up of a Gordon-owned
-// message in each follow-up mode: named after the message, its prompt
-// quoting the message where a comment's follow-up quotes the comment.
+// message on a started task (its pull request open): named after the
+// message, its prompt quoting the message where a comment's follow-up
+// quotes the comment.
 func TestMessageFollowUpIsBuilt(t *testing.T) {
 	cfg := fixture(t)
-	cases := []struct {
-		name    string
-		command event.CommandName
-		labels  []string
-		family  run.Family
-		mode    profile.Mode
-	}{
-		{"follow-up", event.CommandDo, []string{"pr open"}, run.TaskFollowUp, profile.ModeFollowUp},
-		{"answer", event.CommandDo, nil, run.TaskFollowUpAnswer, profile.ModeAnswer},
-		{"discuss", event.CommandDo, []string{"discuss"}, run.TaskFollowUpDiscuss, profile.ModeDiscuss},
-		// A plan is a discuss answer on a task in do mode with its pull request open.
-		{"plan", event.CommandPlan, []string{"pr open"}, run.TaskFollowUpDiscuss, profile.ModeDiscuss},
+	rn, _ := prepared(t, cfg, messageSent(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp)
+	if rn.Name != "grdn-2051-gordon-followup-msg42" || rn.Task == nil || rn.Task.Metadata.Name != rn.Name {
+		t.Fatalf("run %q, Task %+v", rn.Name, rn.Task)
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			rn, _ := prepared(t, cfg, messageSentAs(tc.command, vikunjaTask(gordonID, tc.labels...)), tc.family)
-			if rn.Name != "grdn-2051-gordon-followup-msg42" || rn.Task == nil || rn.Task.Metadata.Name != rn.Name {
-				t.Fatalf("run %q, Task %+v", rn.Name, rn.Task)
-			}
-			if rn.Identity.MessageID != inboxID || rn.Identity.CommentID != 0 {
-				t.Fatalf("identity %+v", rn.Identity)
-			}
-			if got := rn.Task.Metadata.Labels[dispatch.ModeLabel]; got != string(tc.mode) {
-				t.Fatalf("mode label %q", got)
-			}
-			prompt := rn.Task.Spec.Prompt
-			for _, want := range []string{
-				"Owner: eric\nMessage: 42 (sent through Gordon)\n",
-				"the owner's\nmessage (Markdown).\n",
-				"<request>\n" + messageText + "\n</request>",
-			} {
-				if !strings.Contains(prompt, want) {
-					t.Errorf("prompt lacks %q:\n%s", want, prompt)
-				}
-			}
-			if strings.Contains(prompt, "Comment:") || strings.Contains(prompt, "comment (HTML)") {
-				t.Errorf("prompt names a comment:\n%s", prompt)
-			}
-			if got, ok := rn.Task.Metadata.Annotations["vikunja.spe.quebec/comment"]; !ok || got != "" {
-				t.Errorf("comment annotation %q (%v)", got, ok)
-			}
-		})
+	if rn.Identity.MessageID != inboxID || rn.Identity.CommentID != 0 {
+		t.Fatalf("identity %+v", rn.Identity)
+	}
+	if got := rn.Task.Metadata.Labels[dispatch.ModeLabel]; got != string(profile.ModeFollowUp) {
+		t.Fatalf("mode label %q", got)
+	}
+	prompt := rn.Task.Spec.Prompt
+	for _, want := range []string{
+		"Owner: eric\nMessage: 42 (sent through Gordon)\n",
+		"the owner's\nmessage (Markdown).\n",
+		"<request>\n" + messageText + "\n</request>",
+	} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("prompt lacks %q:\n%s", want, prompt)
+		}
+	}
+	if strings.Contains(prompt, "Comment:") || strings.Contains(prompt, "comment (HTML)") {
+		t.Errorf("prompt names a comment:\n%s", prompt)
+	}
+	if got, ok := rn.Task.Metadata.Annotations["vikunja.spe.quebec/comment"]; !ok || got != "" {
+		t.Errorf("comment annotation %q (%v)", got, ok)
 	}
 }
 
-// TestAskMessageFollowUpQuotesTheRelay: the follow-up of a do or a plan
-// an ask sent for the owner quotes its text as the ask's relay, naming
-// its agent, never as the owner's own words; the owner is still the
-// task's owner.
+// TestMessageStartQuotesTheDescription: a do on a task not started is
+// its start, and its implementation run's prompt is the start's: the
+// description as the body, the message nowhere but in the transcript
+// (which the Preparer reads without leaving the message out:
+// TestTranscriptReadKeepsTheMessageOfADoStart); no message or comment
+// is named.
+func TestMessageStartQuotesTheDescription(t *testing.T) {
+	cfg := fixture(t)
+	rn, _ := prepared(t, cfg, messageSent(vikunjaTask(gordonID)), run.TaskCommand)
+	if rn.Name != "grdn-2051-gordon-impl-opus" || rn.Task == nil || rn.Task.Metadata.Name != rn.Name ||
+		rn.Identity.Family != run.TaskImplement || rn.Identity.MessageID != 0 {
+		t.Fatalf("run %q %+v, Task %+v", rn.Name, rn.Identity, rn.Task)
+	}
+	start, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
+	if rn.Task.Spec.Prompt != start.Task.Spec.Prompt {
+		t.Errorf("prompt differs from the start's:\n%s\n---\n%s", rn.Task.Spec.Prompt, start.Task.Spec.Prompt)
+	}
+	prompt := rn.Task.Spec.Prompt
+	if !strings.Contains(prompt, desc) || strings.Contains(prompt, messageText) || strings.Contains(prompt, "Message:") {
+		t.Errorf("prompt quotes the message or lacks the description:\n%s", prompt)
+	}
+}
+
+// TestAskMessageFollowUpQuotesTheRelay: the follow-up of a do an ask
+// sent for the owner quotes its text as the ask's relay, naming its
+// agent, never as the owner's own words; the owner is still the task's
+// owner.
 func TestAskMessageFollowUpQuotesTheRelay(t *testing.T) {
 	cfg := fixture(t)
-	for _, name := range []event.CommandName{event.CommandDo, event.CommandPlan} {
-		t.Run(string(name), func(t *testing.T) {
-			task := vikunjaTask(gordonID, "pr open")
-			body, _ := json.Marshal(event.Command{Key: event.AskKeyPrefix + "send_do-r1", Task: task.ID, Name: name,
-				Text: messageText})
-			s := sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID,
-				Headers: map[string]string{event.AgentCommandHeader: "mcp", event.AskCommandHeader: "claude-opus"}},
-				route.State{Task: &task}, 0}
-			family := run.TaskFollowUp
-			if name == event.CommandPlan {
-				family = run.TaskFollowUpDiscuss
-			}
-			rn, _ := prepared(t, cfg, s, family)
-			prompt := rn.Task.Spec.Prompt
-			want := "<request>\n" + transcript.Relayed("claude-opus", messageText) + "\n</request>"
-			if !strings.Contains(prompt, want) || !strings.Contains(prompt, "Owner: eric\nMessage: 42 (sent through Gordon)\n") {
-				t.Errorf("prompt lacks %q:\n%s", want, prompt)
-			}
-			if !strings.Contains(want, "Relayed for the owner by the ask agent claude-opus") {
-				t.Errorf("relay %q names no agent", want)
-			}
-		})
+	task := vikunjaTask(gordonID, "pr open")
+	body, _ := json.Marshal(event.Command{Key: event.AskKeyPrefix + "send_do-r1", Task: task.ID, Name: event.CommandDo,
+		Text: messageText})
+	s := sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID,
+		Headers: map[string]string{event.AgentCommandHeader: "mcp", event.AskCommandHeader: "claude-opus"}},
+		route.State{Task: &task}, 0}
+	rn, _ := prepared(t, cfg, s, run.TaskFollowUp)
+	prompt := rn.Task.Spec.Prompt
+	want := "<request>\n" + transcript.Relayed("claude-opus", messageText) + "\n</request>"
+	if !strings.Contains(prompt, want) || !strings.Contains(prompt, "Owner: eric\nMessage: 42 (sent through Gordon)\n") {
+		t.Errorf("prompt lacks %q:\n%s", want, prompt)
+	}
+	if !strings.Contains(want, "Relayed for the owner by the ask agent claude-opus") {
+		t.Errorf("relay %q names no agent", want)
 	}
 }
 

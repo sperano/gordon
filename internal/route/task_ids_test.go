@@ -55,10 +55,10 @@ func TestTaskRunsKeyedByGordonID(t *testing.T) {
 			t.Fatalf("run %s on %s", rn.Name, rn.Branch)
 		}
 	})
-	t.Run("answer", func(t *testing.T) {
+	t.Run("do on a task not started", func(t *testing.T) {
 		_, fd := decideDo(t, router(), messageID, fresh(5, 136, nil, "claude-opus"), keyedByGordonID(replay.Ledger{}))
 		rn := onlyRun(t, fd)
-		if rn.Name != "grdn-900-sillage-followup-msg42" || rn.Branch != "" || rn.Identity.TaskBranch() != "kelos/task-900" {
+		if rn.Name != "grdn-900-sillage-impl-opus" || rn.Branch != "kelos/task-900" || rn.Identity.TaskBranch() != "kelos/task-900" {
 			t.Fatalf("run %s on %q, task branch %q", rn.Name, rn.Branch, rn.Identity.TaskBranch())
 		}
 	})

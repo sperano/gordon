@@ -13,9 +13,7 @@ type Mode string
 
 const (
 	ModeImplement Mode = "implement"
-	ModeDiscuss   Mode = "discuss"
 	ModeFollowUp  Mode = "followup"
-	ModeAnswer    Mode = "answer"
 	ModeReview    Mode = "review"
 	// ModeOps is an implementation run that may change the live cluster
 	// (the legacy clusterOperator mode): its profile is the configuration's
@@ -45,7 +43,8 @@ const (
 	// ImageBuildSubmit is the image-build dispatch key and the
 	// image-build-submitter Role.
 	ImageBuildSubmit Capability = "image-build-submit"
-	// ClusterRead is the kelos-discuss read ClusterRole.
+	// ClusterRead is the kelos-discuss read ClusterRole (the read-only
+	// Session and triage accounts').
 	ClusterRead Capability = "cluster-read"
 	// NamespaceRead is the same read in a namespaced reader account's
 	// namespaces only.
@@ -214,7 +213,6 @@ type Policy struct {
 	// (route.Router.ImplicitGitHubRequest).
 	ImplicitRequests  bool     `json:"implicit_requests,omitempty"`
 	ReviewSkipAuthors []string `json:"review_skip_authors"`
-	DiscussLabel      string   `json:"discuss_label"`
 	NoAgentLabel      string   `json:"no_agent_label"`
 	ChainLabel        string   `json:"chain_label"`
 	PROpenLabel       string   `json:"pr_open_label"`
@@ -256,6 +254,11 @@ type Policy struct {
 	// now. Decoded, so a routing file that still sets it loads, and
 	// never read.
 	RemovedVikunjaWebURL string `json:"vikunja_web_url,omitempty"`
+	// RemovedDiscussLabel named the label of the removed discuss (plan)
+	// task mode, whose runs answered read-only: a task is do, ask or a
+	// label mode now, and the label is inert. Decoded, so a routing file
+	// that still sets it loads, and never read.
+	RemovedDiscussLabel string `json:"discuss_label,omitempty"`
 	// RemovedInProgressLabel, RemovedActionNeededLabel and
 	// RemovedQueuedLabel are the in-progress, owner-inbox and queued
 	// labels earlier releases wrote and read; the task's status label

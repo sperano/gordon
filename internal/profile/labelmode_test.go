@@ -102,7 +102,7 @@ func TestValidateLabelModes(t *testing.T) {
 		want string
 	}{
 		"no owner":        {func(c *Config) { c.Policy.OpsOwner = "" }, "ops_owner is required"},
-		"discuss label":   {func(c *Config) { c.Policy.OpsLabel = c.Policy.DiscussLabel }, `"discuss" is already policy discuss_label`},
+		"no-agent label":  {func(c *Config) { c.Policy.OpsLabel = c.Policy.NoAgentLabel }, `"no-agent" is already policy no_agent_label`},
 		"unknown project": {func(c *Config) { c.Policy.OpsProjects = []string{"nope"} }, `"nope" is not a configured project`},
 		"no profile":      {func(c *Config) { c.OpsProfile = "" }, "ops_profile is required"},
 		"unknown profile": {func(c *Config) { c.OpsProfile = "ghost" }, `ops_profile "ghost" is not a profile`},
@@ -153,14 +153,15 @@ func TestNamespaceReadResolves(t *testing.T) {
 	c := Defaults()
 	c.Profiles["reader"] = Profile{ServiceAccount: "kelos-read-vigie",
 		Capabilities: []Capability{GitHubWrite, GitHubReadOnly, NamespaceRead}}
-	c.Profiles["reader-discuss"] = Profile{ServiceAccount: "kelos-read-vigie", ReadOnly: true,
+	c.Profiles["reader-triage"] = Profile{ServiceAccount: "kelos-read-vigie", ReadOnly: true,
 		Capabilities: []Capability{GitHubReadOnly, NamespaceRead}}
+	c.AlertTriage = &AlertTriage{Project: "vigie", Variant: "claude-opus", Profile: "reader-triage"}
 	for i := range c.Projects {
 		if c.Projects[i].Name == "vigie" {
-			c.Projects[i].Profiles = map[Mode]string{ModeImplement: "reader", ModeDiscuss: "reader-discuss"}
+			c.Projects[i].Profiles = map[Mode]string{ModeImplement: "reader"}
 		}
 	}
-	for mode, want := range map[Mode]string{ModeImplement: "reader", ModeDiscuss: "reader-discuss", ModeFollowUp: "reader"} {
+	for mode, want := range map[Mode]string{ModeImplement: "reader", ModeTriage: "reader-triage", ModeFollowUp: "reader"} {
 		got, err := c.Resolve(Request{Project: "vigie", Variant: "claude-opus", Mode: mode})
 		if err != nil || got.Profile != want || !slices.Contains(got.Capabilities, NamespaceRead) {
 			t.Errorf("%s: %+v, %v", mode, got, err)
@@ -253,7 +254,7 @@ func TestValidateAWSApply(t *testing.T) {
 	}{
 		"no owner": {func(c *Config) { c.Policy.AWSApplyOwner = "" },
 			"policy aws_apply_owner is required with aws_apply_label: only the owner's events start an aws-apply run"},
-		"discuss label":   {func(c *Config) { c.Policy.AWSApplyLabel = c.Policy.DiscussLabel }, `policy aws_apply_label "discuss" is already policy discuss_label`},
+		"no-agent label":  {func(c *Config) { c.Policy.AWSApplyLabel = c.Policy.NoAgentLabel }, `policy aws_apply_label "no-agent" is already policy no_agent_label`},
 		"the ops label":   {func(c *Config) { c.Policy.AWSApplyLabel = opsLabel }, `policy aws_apply_label "ops" is already policy ops_label`},
 		"unknown project": {func(c *Config) { c.Policy.AWSApplyProjects = []string{"nope"} }, `policy aws_apply_projects: "nope" is not a configured project`},
 		"no profile":      {func(c *Config) { c.AWSApplyProfile = "" }, "aws_apply_profile is required with policy aws_apply_label"},
@@ -319,5 +320,19 @@ func TestValidateAWSApply(t *testing.T) {
 	reserved.Policy.AWSApplyLabel = ""
 	if err := reserved.ValidateLabelModes(); err != nil {
 		t.Fatalf("aws-apply off, profile set: %v", err)
+	}
+}
+
+// TestRemovedDiscussLabelCollidesWithNothing: the removed discuss_label
+// is decoded and never read, so a label mode's label equal to it is no
+// conflict.
+func TestRemovedDiscussLabelCollidesWithNothing(t *testing.T) {
+	c := bothConfig()
+	c.Policy.RemovedDiscussLabel = c.Policy.AWSApplyLabel
+	if err := c.ValidateLabelModes(); err != nil {
+		t.Fatalf("aws_apply_label equal to the removed discuss_label: %v", err)
+	}
+	if name, ok := c.Policy.labelNamed(c.Policy.RemovedDiscussLabel); ok && name == "discuss_label" {
+		t.Fatalf("labelNamed(%q) = %q, want no discuss_label", c.Policy.RemovedDiscussLabel, name)
 	}
 }

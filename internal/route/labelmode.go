@@ -27,15 +27,12 @@ var ownerReasons = map[profile.Mode]struct{ creator, doer string }{
 	profile.ModeAnsibleApply: {ReasonAnsibleApplyCreator, ReasonAnsibleApplyDoer},
 }
 
-// startMode is the run a task update starts: discuss with its label,
-// else the label mode whose label the task carries in a project that
-// mode covers, else implementation; refused is why a task carrying two
-// such labels starts nothing. A label-mode run is the task's
-// implementation run, in the implementation family.
+// startMode is the run a task update starts: the label mode whose label
+// the task carries in a project that mode covers, else implementation;
+// refused is why a task carrying two such labels starts nothing. A
+// label-mode run is the task's implementation run, in the implementation
+// family.
 func (r Router) startMode(proj profile.Project, t event.Task) (family run.Family, mode profile.Mode, refused string) {
-	if t.HasLabel(r.Config.Policy.DiscussLabel) {
-		return run.TaskDiscuss, profile.ModeDiscuss, ""
-	}
 	mode = profile.ModeImplement
 	for _, lm := range r.Config.LabelModes() {
 		if !lm.Covers(proj.Name) || !t.HasLabel(lm.Label) {
@@ -49,8 +46,8 @@ func (r Router) startMode(proj profile.Project, t event.Task) (family run.Family
 	return run.TaskImplement, mode, ""
 }
 
-// TaskMode is the mode a start of t runs in (startMode's): discuss, a
-// label mode, or implementation. With two label modes' labels, nothing
+// TaskMode is the mode a start of t runs in (startMode's): a label
+// mode, or implementation. With two label modes' labels, nothing
 // starts and TaskMode is the first one's.
 func (r Router) TaskMode(proj profile.Project, t event.Task) profile.Mode {
 	_, mode, _ := r.startMode(proj, t)

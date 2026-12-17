@@ -43,9 +43,8 @@ type AccountUsage struct {
 	Account *string `json:"account,omitempty"`
 }
 
-// The subtasks an agent created on its task: a PLAN subtask is approved
-// as it is created, a DO subtask is PROPOSED until the owner's
-// approveSubtasks or rejectSubtasks.
+// The subtasks an agent created on its task: each is PROPOSED until the
+// owner's approveSubtasks or rejectSubtasks.
 type AgentSubtasks struct {
 	// Every subtask, in creation order.
 	Proposals []SubtaskProposal `json:"proposals"`
@@ -259,7 +258,7 @@ type CommandOutcome struct {
 // A stored command: its outcome lands in the task's status and transcript.
 type CommandReceipt struct {
 	Task ID `json:"task"`
-	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, cancel-merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, plan, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent, set-resources or move.
+	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, cancel-merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent, set-resources or move.
 	Command string `json:"command"`
 	// The key was already sent for the task: the first command sent with it is the one decided.
 	Duplicate bool `json:"duplicate"`
@@ -438,7 +437,7 @@ type NewTaskAgent struct {
 type NewTaskFields struct {
 	// The agent variant the task is assigned to.
 	Agent *string `json:"agent,omitempty"`
-	// ASK, DO or PLAN: the other modes (ops, aws-apply, ansible-apply) never run on a task Gordon created.
+	// ASK or DO: the other modes (ops, aws-apply, ansible-apply) never run on a task Gordon created.
 	Mode   *TaskMode `json:"mode,omitempty"`
 	Effort *string   `json:"effort,omitempty"`
 	// The name of a configured cores choice; null leaves the default choice to select.
@@ -451,11 +450,11 @@ type NewTaskFields struct {
 	AutoMerge *bool `json:"autoMerge,omitempty"`
 	// Up to 16 relations of the new task to existing ones, each task once.
 	Relations []NewTaskRelation `json:"relations,omitempty"`
-	// The new task form's send button (Ask now, Plan now or Do now, after
-	// the mode): once the task is created, send it its first message. In ASK
-	// mode the description (the title without one) goes to the project's ask
-	// lane; in DO or PLAN mode the task is started, and its run reads the
-	// description. False saves the task for later, in the backlog.
+	// The new task form's send button (Ask now or Do now, after the mode):
+	// once the task is created, send it its first message. In ASK mode the
+	// description (the title without one) goes to the project's ask lane; in
+	// DO mode the task is started, and its run reads the description. False
+	// saves the task for later, in the backlog.
 	Send *bool `json:"send,omitempty"`
 	// Branch into subtask: the transcript entry (a message) the task is
 	// branched from. The task must then have one PARENT relation, to the task
@@ -477,7 +476,7 @@ type NewTaskProject struct {
 	DefaultMode  TaskMode `json:"defaultMode"`
 	// The effort a task of the default agent takes when it names none; null for the agent's own.
 	DefaultEffort *string `json:"defaultEffort,omitempty"`
-	// The modes a new task may take: DO and PLAN, and ASK when the project has an ask lane.
+	// The modes a new task may take: DO, and ASK when the project has an ask lane.
 	Modes []TaskMode `json:"modes"`
 	// Whether a new task takes auto merge unless it turns it off: true when the trusted auto-merge label and its creator are configured.
 	DefaultAutoMerge bool `json:"defaultAutoMerge"`
@@ -618,7 +617,7 @@ type ProjectSettingsInput struct {
 	Color *string `json:"color,omitempty"`
 	// A configured agent.
 	DefaultAgent string `json:"defaultAgent"`
-	// ASK, DO or PLAN.
+	// ASK or DO.
 	DefaultMode TaskMode `json:"defaultMode"`
 	// An effort the default agent takes; null for the agent's own.
 	DefaultEffort *string `json:"defaultEffort,omitempty"`
@@ -642,7 +641,7 @@ type ProjectSettingsPage struct {
 	Settings *ProjectSettings `json:"settings,omitempty"`
 	// Every agent, by name, with the efforts it takes.
 	Agents []NewTaskAgent `json:"agents"`
-	// The modes a default may be: ASK, DO and PLAN. A default of ASK in a project without an ask lane gives new tasks DO.
+	// The modes a default may be: ASK and DO. A default of ASK in a project without an ask lane gives new tasks DO.
 	Modes []TaskMode `json:"modes"`
 	// The configured reviewers, by name.
 	Reviewers           []string `json:"reviewers"`
@@ -706,7 +705,7 @@ type QuickAddChip struct {
 	End int `json:"end"`
 	// The token as written, sigil included.
 	Text string `json:"text"`
-	// What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, plan), a flag (local, manual-steps, auto-merge, no-auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set.
+	// What it sets, in its canonical spelling: a project or agent name, a mode (ask, do), a flag (local, manual-steps, auto-merge, no-auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set.
 	Value *string `json:"value,omitempty"`
 	// What to show beside the value: a related task's title; null otherwise.
 	Detail *string `json:"detail,omitempty"`
@@ -854,7 +853,7 @@ type SubtaskProposal struct {
 	// Its proposal id, what approveSubtasks and rejectSubtasks take.
 	ID    ID     `json:"id"`
 	Title string `json:"title"`
-	// DO or PLAN.
+	// DO, the one mode an agent's subtask takes.
 	Mode  TaskMode      `json:"mode"`
 	State ProposalState `json:"state"`
 	// The created task; null until the worker created it (or for a proposal rejected before, or one that failed).
@@ -1247,14 +1246,13 @@ const (
 	// fan-out sessions, at most 4), each reply in the transcript under its
 	// agent; refused on a project with fewer than two.
 	MessageModeFanOut MessageMode = "FAN_OUT"
-	// A follow-up run of the task's agent, as a `/gordon` comment on the task
-	// starts: it waits behind the run answering the task, and retract takes
-	// it back until it starts.
+	// Work on the task by its agent: on a task started (or whose pull request
+	// is open), a follow-up run of its work on its branch, which waits behind
+	// the run answering the task and retract takes back until it starts; on
+	// a task not started, its start (as startTask), whose run reads the
+	// message in the transcript as part of the spec; refused on a closed task
+	// (done or won't do): ask, or file a new task.
 	MessageModeDo MessageMode = "DO"
-	// A follow-up run of the task's agent in plan mode, whatever the task's
-	// mode: as DO, but its agent answers read-only (a discuss answer) and
-	// commits nothing.
-	MessageModePlan MessageMode = "PLAN"
 	// No responder: the owner's note, for the record. It joins the
 	// transcript as the owner's message and nothing else happens; no model
 	// reads it (run prompts and agents' read_transcript leave it out).
@@ -1265,13 +1263,12 @@ var AllMessageMode = []MessageMode{
 	MessageModeAsk,
 	MessageModeFanOut,
 	MessageModeDo,
-	MessageModePlan,
 	MessageModeNote,
 }
 
 func (e MessageMode) IsValid() bool {
 	switch e {
-	case MessageModeAsk, MessageModeFanOut, MessageModeDo, MessageModePlan, MessageModeNote:
+	case MessageModeAsk, MessageModeFanOut, MessageModeDo, MessageModeNote:
 		return true
 	}
 	return false
@@ -1814,10 +1811,8 @@ func (e TaskKind) MarshalJSON() ([]byte, error) {
 type TaskMode string
 
 const (
-	TaskModeAsk TaskMode = "ASK"
-	TaskModeDo  TaskMode = "DO"
-	// Was DISCUSS: a read-only run that plans the task before anything is built.
-	TaskModePlan         TaskMode = "PLAN"
+	TaskModeAsk          TaskMode = "ASK"
+	TaskModeDo           TaskMode = "DO"
 	TaskModeOps          TaskMode = "OPS"
 	TaskModeAWSApply     TaskMode = "AWS_APPLY"
 	TaskModeAnsibleApply TaskMode = "ANSIBLE_APPLY"
@@ -1826,7 +1821,6 @@ const (
 var AllTaskMode = []TaskMode{
 	TaskModeAsk,
 	TaskModeDo,
-	TaskModePlan,
 	TaskModeOps,
 	TaskModeAWSApply,
 	TaskModeAnsibleApply,
@@ -1834,7 +1828,7 @@ var AllTaskMode = []TaskMode{
 
 func (e TaskMode) IsValid() bool {
 	switch e {
-	case TaskModeAsk, TaskModeDo, TaskModePlan, TaskModeOps, TaskModeAWSApply, TaskModeAnsibleApply:
+	case TaskModeAsk, TaskModeDo, TaskModeOps, TaskModeAWSApply, TaskModeAnsibleApply:
 		return true
 	}
 	return false

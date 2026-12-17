@@ -91,7 +91,7 @@ const (
 	seededBody   = `{"project":"gordon","color":"","default_agent":"claude-opus","default_mode":"do","default_effort":"medium",` +
 		`"reviewers":["pr-challenger"],"concurrency_slots":2,"fix_suggestions":true,"updated_at":"2026-12-06T10:00:00Z",` +
 		`"updated_by":""}` + "\n"
-	editBody = `{"default_agent":"claude-fable","default_mode":"discuss","default_effort":"",` +
+	editBody = `{"default_agent":"claude-fable","default_mode":"ask","default_effort":"",` +
 		`"reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,"fix_suggestions":false}`
 )
 
@@ -132,10 +132,10 @@ func TestSettingsPut(t *testing.T) {
 	f := &fakeSettings{row: seeded()}
 	h := settingsAPI(t, f).Handler()
 	rec := send(h, http.MethodPut, settingsPath, testOwner, editBody)
-	check(t, rec, http.StatusOK, `{"project":"gordon","color":"","default_agent":"claude-fable","default_mode":"discuss",`+
+	check(t, rec, http.StatusOK, `{"project":"gordon","color":"","default_agent":"claude-fable","default_mode":"ask",`+
 		`"default_effort":"","reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,`+
 		`"fix_suggestions":false,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
-	want := []store.ProjectSettings{{Project: "gordon", DefaultAgent: "claude-fable", DefaultMode: store.ModeDiscuss,
+	want := []store.ProjectSettings{{Project: "gordon", DefaultAgent: "claude-fable", DefaultMode: store.ModeAsk,
 		Reviewers: []string{"pr-challenger", "idiomatic-go"}, UpdatedBy: testOwner}}
 	if !reflect.DeepEqual(f.updated, want) {
 		t.Fatalf("stored %+v, want %+v", f.updated, want)
@@ -143,7 +143,7 @@ func TestSettingsPut(t *testing.T) {
 	// The flag turned off goes back on.
 	on := strings.Replace(editBody, `"fix_suggestions":false`, `"fix_suggestions":true`, 1)
 	check(t, send(h, http.MethodPut, settingsPath, testOwner, on), http.StatusOK,
-		`{"project":"gordon","color":"","default_agent":"claude-fable","default_mode":"discuss",`+
+		`{"project":"gordon","color":"","default_agent":"claude-fable","default_mode":"ask",`+
 			`"default_effort":"","reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,`+
 			`"fix_suggestions":true,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
 	want[0].FixSuggestions = true
@@ -168,7 +168,7 @@ func TestSettingsPutAssignsAndPreservesColor(t *testing.T) {
 	}
 	clearColor := strings.Replace(editBody, "{", `{"color":"",`, 1)
 	rec := send(h, http.MethodPut, settingsPath, testOwner, clearColor)
-	check(t, rec, http.StatusOK, `{"project":"gordon","color":"","default_agent":"claude-fable","default_mode":"discuss",`+
+	check(t, rec, http.StatusOK, `{"project":"gordon","color":"","default_agent":"claude-fable","default_mode":"ask",`+
 		`"default_effort":"","reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,`+
 		`"fix_suggestions":false,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
 	if f.row.Color != "" {
@@ -184,6 +184,8 @@ func TestSettingsPutRefusals(t *testing.T) {
 	}{
 		"invalid agent": {strings.Replace(editBody, "claude-fable", "gpt", 1), http.StatusBadRequest,
 			`invalid project settings: default_agent \"gpt\" is not a configured agent`},
+		"removed discuss mode": {strings.Replace(editBody, `"default_mode":"ask"`, `"default_mode":"discuss"`, 1),
+			http.StatusBadRequest, `invalid project settings: default_mode \"discuss\": want one of [ask do]`},
 		"invalid color": {strings.Replace(editBody, "{", `{"color":"red",`, 1), http.StatusBadRequest,
 			`invalid project settings: color \"red\": want a lowercase #rrggbb or one of [\"violet\" \"teal\" \"orange\" \"pink\" \"blue\" \"green\"]`},
 		"missing field": {`{"default_agent":"claude-opus","default_mode":"do","default_effort":"","reviewers":[]}`,

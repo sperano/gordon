@@ -78,7 +78,7 @@ export function thread(over: Partial<Thread> = {}): Thread {
 			createdAt: '2026-12-06T11:00:00Z',
 			updatedAt: '2026-12-06T12:00:00Z'
 		},
-		messageModes: ['ASK', 'DO', 'PLAN', 'NOTE'],
+		messageModes: ['ASK', 'DO', 'NOTE'],
 		agents: ['claude-opus', 'claude-sonnet', 'gpt-sol'],
 		coreChoices: [],
 		memoryChoices: [],

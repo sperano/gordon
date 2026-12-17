@@ -52,7 +52,7 @@ func ValidColor(c string) bool {
 // Modes are the default modes a project may set. The label modes (ops,
 // aws-apply, ansible-apply) stay gated on their owner and label: never a
 // project's default.
-var Modes = []store.TaskMode{store.ModeAsk, store.ModeDo, store.ModeDiscuss}
+var Modes = []store.TaskMode{store.ModeAsk, store.ModeDo}
 
 // Seeds are the settings of each project of cfg, in its order: the agent
 // is the project's auto-assigned variant (the configuration's default

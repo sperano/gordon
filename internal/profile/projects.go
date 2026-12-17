@@ -4,18 +4,10 @@ import "maps"
 
 // Mode-to-profile maps shared by the legacy projects.
 var (
-	plainProfiles = map[Mode]string{
-		ModeImplement: ProfileDefault, ModeDiscuss: ProfileDiscussDefault,
-	}
-	imageBuildProfiles = map[Mode]string{
-		ModeImplement: ProfileImageBuild, ModeDiscuss: ProfileDiscuss,
-	}
-	puckdbProfiles = map[Mode]string{
-		ModeImplement: ProfilePuckDB, ModeDiscuss: ProfilePuckDBDiscuss, ModeReview: ProfilePuckDBReview,
-	}
-	mactestProfiles = map[Mode]string{
-		ModeImplement: ProfileMactest, ModeDiscuss: ProfileMactestDiscuss,
-	}
+	plainProfiles      = map[Mode]string{ModeImplement: ProfileDefault}
+	imageBuildProfiles = map[Mode]string{ModeImplement: ProfileImageBuild}
+	puckdbProfiles     = map[Mode]string{ModeImplement: ProfilePuckDB, ModeReview: ProfilePuckDBReview}
+	mactestProfiles    = map[Mode]string{ModeImplement: ProfileMactest}
 )
 
 // project is a legacy project whose workspace and repository share its

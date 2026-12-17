@@ -264,8 +264,8 @@ func TestMessagesFailures(t *testing.T) {
 
 func TestDeliverable(t *testing.T) {
 	dead := store.Waiting{Name: "dead", State: store.RunSubmitting, FollowUp: true, Found: true, Profile: followUpProfile()}
-	discuss := queued("discuss")
-	discuss.Profile.ReadOnly, discuss.Profile.Profile = true, "kelos-discuss"
+	readOnly := queued("readonly")
+	readOnly.Profile.ReadOnly, readOnly.Profile.Profile = true, "kelos-readonly"
 	unread := queued("unread")
 	unread.Found = false
 	wake := queued("wake")
@@ -280,7 +280,7 @@ func TestDeliverable(t *testing.T) {
 		{"none", nil, nil},
 		{"every follow-up in order", []store.Waiting{queued("a"), queued("b")}, []string{"a", "b"}},
 		{"a dead-lettered submission passed over", []store.Waiting{queued("a"), dead, queued("b")}, []string{"a", "b"}},
-		{"stops at another profile", []store.Waiting{queued("a"), discuss, queued("b")}, []string{"a"}},
+		{"stops at another profile", []store.Waiting{queued("a"), readOnly, queued("b")}, []string{"a"}},
 		{"stops at a message the transcript lacks", []store.Waiting{unread, queued("b")}, nil},
 		{"stops at a wake", []store.Waiting{wake, queued("b")}, nil},
 		{"stops at a run under way", []store.Waiting{started, queued("b")}, nil},

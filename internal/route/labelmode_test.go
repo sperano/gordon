@@ -73,9 +73,10 @@ func TestAWSApplyStartNeedsTheOwner(t *testing.T) {
 	}
 }
 
-// TestLabelModePrecedence: discuss wins over every label mode; the labels
-// of two modes covering the project start nothing, even the owner's; a
-// label whose mode does not cover the project is an ordinary label.
+// TestLabelModePrecedence: the discuss label is inert under a label
+// mode; the labels of two modes covering the project start nothing, even
+// the owner's; a label whose mode does not cover the project is an
+// ordinary label.
 func TestLabelModePrecedence(t *testing.T) {
 	opsOnly := awsApplyRouter()
 	opsOnly.Config.Policy.AWSApplyProjects = []string{"vigie"}
@@ -87,10 +88,10 @@ func TestLabelModePrecedence(t *testing.T) {
 		reason  string
 		run     string
 	}{
-		{"discuss wins over aws-apply", awsApplyRouter(), []string{awsApplyLabel, "discuss"}, route.Dispatch, "",
-			"grdn-5-hollingsworth-discuss-opus"},
-		{"discuss wins over both", awsApplyRouter(), []string{opsLabel, awsApplyLabel, "discuss"}, route.Dispatch, "",
-			"grdn-5-hollingsworth-discuss-opus"},
+		{"the discuss label is inert under aws-apply", awsApplyRouter(), []string{awsApplyLabel, "discuss"}, route.Dispatch, "",
+			"grdn-5-hollingsworth-aws-apply-opus"},
+		{"the discuss label does not settle two modes", awsApplyRouter(), []string{opsLabel, awsApplyLabel, "discuss"},
+			route.Ignore, route.ReasonConflictingModes, ""},
 		{"ops and aws-apply", awsApplyRouter(), []string{opsLabel, awsApplyLabel}, route.Ignore, route.ReasonConflictingModes, ""},
 		{"aws-apply uncovered", opsOnly, []string{opsLabel, awsApplyLabel}, route.Dispatch, "", "grdn-5-hollingsworth-ops-opus"},
 		{"aws-apply off", opsRouter(), []string{awsApplyLabel}, route.Dispatch, "", "grdn-5-hollingsworth-impl-opus"},
@@ -128,9 +129,9 @@ func TestBlockedAWSApplyStartDispatches(t *testing.T) {
 	}
 }
 
-// TestTaskMode: the mode a start runs in, whoever started it: discuss
-// first, then the label mode covering the project, the first one's with
-// two conflicting labels, else implementation.
+// TestTaskMode: the mode a start runs in, whoever started it: the label
+// mode covering the project (the discuss label is inert), the first
+// one's with two conflicting labels, else implementation.
 func TestTaskMode(t *testing.T) {
 	r := awsApplyRouter()
 	hollingsworth, _ := r.Config.Project(hollingsworthID)
@@ -142,7 +143,8 @@ func TestTaskMode(t *testing.T) {
 		want   profile.Mode
 	}{
 		{"no label", hollingsworth, nil, profile.ModeImplement},
-		{"discuss over ops", hollingsworth, []string{opsLabel, "discuss"}, profile.ModeDiscuss},
+		{"the discuss label is inert", hollingsworth, []string{opsLabel, "discuss"}, profile.ModeOps},
+		{"the discuss label alone", hollingsworth, []string{"discuss"}, profile.ModeImplement},
 		{"ops", hollingsworth, []string{opsLabel}, profile.ModeOps},
 		{"aws-apply", hollingsworth, []string{awsApplyLabel}, profile.ModeAWSApply},
 		{"conflict takes the configured first mode", hollingsworth, []string{awsApplyLabel, opsLabel}, profile.ModeOps},

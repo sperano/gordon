@@ -53,15 +53,12 @@ import (
 type Family string
 
 const (
-	TaskImplement       Family = "task-implement"
-	TaskDiscuss         Family = "task-discuss"
-	TaskFollowUp        Family = "task-followup"
-	TaskFollowUpAnswer  Family = "task-followup-answer"
-	TaskFollowUpDiscuss Family = "task-followup-discuss"
-	PRFollowUp          Family = "pr-followup"
-	PRReview            Family = "pr-review"
-	PROpen              Family = "pr-open"
-	MergeClose          Family = "merge-close"
+	TaskImplement Family = "task-implement"
+	TaskFollowUp  Family = "task-followup"
+	PRFollowUp    Family = "pr-followup"
+	PRReview      Family = "pr-review"
+	PROpen        Family = "pr-open"
+	MergeClose    Family = "merge-close"
 	// PRConflict resolves a confirmed merge conflict of an agent pull
 	// request, one run per base and head pair (conflictspawners.yaml).
 	PRConflict Family = "pr-conflict"
@@ -108,11 +105,8 @@ const (
 	// TaskWake is a task's next run once the subtasks its agent waits
 	// for are settled: a follow-up of the task's work on its branch whose
 	// request is what happened to each subtask, named
-	// grdn-<task>-<project>-wake-w<wake id>. TaskWakeDiscuss is a
-	// discuss task's, answering read-only without the branch, under the
-	// same name.
-	TaskWake        Family = "task-wake"
-	TaskWakeDiscuss Family = "task-wake-discuss"
+	// grdn-<task>-<project>-wake-w<wake id>.
+	TaskWake Family = "task-wake"
 	// AlertIntake records the alerts of an Alertmanager notification
 	// (model-free: no run).
 	AlertIntake Family = "alert-intake"
@@ -128,28 +122,26 @@ const (
 )
 
 // WakeFamilies are the wake runs' families.
-var WakeFamilies = []Family{TaskWake, TaskWakeDiscuss}
+var WakeFamilies = []Family{TaskWake}
 
 // Families lists every family the router decides, in a stable order.
 var Families = []Family{
-	TaskImplement, TaskDiscuss, TaskFollowUp, TaskFollowUpAnswer,
-	TaskFollowUpDiscuss, PRFollowUp, PRReview, PROpen, MergeClose,
+	TaskImplement, TaskFollowUp, PRFollowUp, PRReview, PROpen, MergeClose,
 	TaskDoneCleanup, TaskChain, TaskFailure,
 	PRConflict, LimitRestart, PRReadiness, TaskQueued,
 	PushTask, PushTaskCatchUp, TaskCommand, PostMergeSteps,
-	TaskSubtasks, TaskWake, TaskWakeDiscuss, AlertIntake, AlertTriage,
+	TaskSubtasks, TaskWake, AlertIntake, AlertTriage,
 	ImageBuildPush, ImageBuildManual,
 }
 
 // AgentFamilies are the families whose runs work on a task as its
-// agent (the implementation and discuss runs a cancel stops).
-var AgentFamilies = []Family{TaskImplement, TaskDiscuss}
+// agent (the implementation run a cancel stops).
+var AgentFamilies = []Family{TaskImplement}
 
 // TaskFamilies are the families whose runs come from a task: its
 // agent runs, its follow-ups and its wakes, and an alert batch's triage
 // run, its batch task's own.
-var TaskFamilies = append(slices.Clone(AgentFamilies), TaskFollowUp, TaskFollowUpAnswer, TaskFollowUpDiscuss,
-	TaskWake, TaskWakeDiscuss, AlertTriage)
+var TaskFamilies = append(slices.Clone(AgentFamilies), TaskFollowUp, TaskWake, AlertTriage)
 
 // MaxNameLength is the Kubernetes label-value limit a Task name must fit:
 // Kelos copies the name into the kelos.dev/task label.
@@ -244,7 +236,6 @@ const (
 	opsNameKind          = "ops"
 	awsApplyNameKind     = "aws-apply"
 	ansibleApplyNameKind = "ansible-apply"
-	discussNameKind      = "discuss"
 	followUpNameKind     = "followup"
 	conflictNameKind     = "conflict"
 	resolveNameKind      = "resolve"
@@ -311,11 +302,7 @@ func (i Identity) baseName(suffix string) string {
 	switch i.Family {
 	case TaskImplement:
 		return i.taskName(i.implKind(), ShortVariant(i.Variant))
-	case TaskDiscuss:
-		return i.taskName(discussNameKind, ShortVariant(i.Variant))
-	case TaskFollowUp, TaskFollowUpAnswer, TaskFollowUpDiscuss:
-		// One name across the three modes, so a task whose labels change
-		// between deliveries still deduplicates.
+	case TaskFollowUp:
 		if i.MessageID != 0 {
 			return i.taskName(followUpNameKind, fmt.Sprintf("%s%d", MessageKindCode, i.MessageID))
 		}
@@ -328,8 +315,7 @@ func (i Identity) baseName(suffix string) string {
 		return i.conflictName(suffix)
 	case PostMergeSteps:
 		return i.stepName()
-	case TaskWake, TaskWakeDiscuss:
-		// One name across the two modes, as for follow-ups.
+	case TaskWake:
 		return i.taskName(wakeNameKind, fmt.Sprintf("%s%d", wakeDetailPrefix, i.Wake))
 	case AlertTriage:
 		return i.taskName(triageNameKind, fmt.Sprintf("%s%d", batchDetailPrefix, i.Batch))
@@ -376,11 +362,10 @@ func (i Identity) taskName(kind, detail string) string {
 }
 
 // Branch is the Task's spec.branch, which Kelos serialises Tasks on; ""
-// for a Task that clones the Workspace ref (answers, discuss follow-ups,
-// reviews).
+// for a Task that clones the Workspace ref (reviews, triage).
 func (i Identity) Branch() string {
 	switch i.Family {
-	case TaskImplement, TaskDiscuss, TaskFollowUp, TaskWake:
+	case TaskImplement, TaskFollowUp, TaskWake:
 		return i.TaskBranch()
 	case PRConflict:
 		if i.SideBranch != "" {

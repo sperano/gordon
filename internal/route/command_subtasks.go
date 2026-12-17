@@ -102,8 +102,8 @@ func storedSubtasks(fd *FamilyDecision, st State) *AgentSubtasks {
 // owner's createTask's) with t as its parent: a create-task action per
 // subtask, each after the one before it (a subtask's blockers among its
 // siblings exist when it is created), and the parent's notice listing
-// the proposals that wait for the owner's go. A discuss subtask is
-// approved at once, a do subtask proposed. Refused whole on a nested
+// the proposals that wait for the owner's go: every subtask is a
+// proposal (a do, the one mode). Refused whole on a nested
 // task, past the cap, or on a field the configuration refuses.
 func (r Router) cmdCreateSubtasks(fd *FamilyDecision, proj profile.Project, c event.Command, t event.Task, st State) *SubtaskWrites {
 	have := subtaskState(fd, t, st)
@@ -135,14 +135,11 @@ func (r Router) cmdCreateSubtasks(fd *FamilyDecision, proj profile.Project, c ev
 			fd.Outcome, fd.Reason, fd.Actions = Reject, reason, nil
 			return nil
 		}
-		p := NewProposal{Key: key, Position: i, Title: item.Title, Mode: item.Mode, State: ProposalApproved}
+		p := NewProposal{Key: key, Position: i, Title: item.Title, Mode: item.Mode, State: ProposalProposed}
 		for _, b := range item.BlockedBy {
 			p.BlockedBy = append(p.BlockedBy, SubtaskKey(batch, b))
 		}
-		if item.Mode == event.SubtaskDo {
-			p.State = ProposalProposed
-			proposed = append(proposed, notice.Proposed{Title: item.Title, Mode: item.Mode})
-		}
+		proposed = append(proposed, notice.Proposed{Title: item.Title, Mode: item.Mode})
 		spec.Proposal, spec.SiblingBlockers = true, p.BlockedBy
 		a := createTask(proj.VikunjaID, key, spec)
 		if i > 0 {

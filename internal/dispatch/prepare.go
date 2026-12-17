@@ -52,7 +52,7 @@ func (p Preparer) Prepare(ctx context.Context, inboxID int64, ev event.Event, st
 			if quotesTask(rn.Identity.Family) {
 				task := rn.Identity.TaskID
 				if _, ok := transcripts[task]; !ok {
-					transcripts[task], briefs[task] = p.transcript(ctx, task, ev), p.brief(ctx, task)
+					transcripts[task], briefs[task] = p.transcript(ctx, task, ev, rn.Identity.Family), p.brief(ctx, task)
 				}
 				in.Transcript, in.Brief = transcripts[task], briefs[task]
 			}
@@ -105,16 +105,21 @@ func notRunning(dec *route.Decision) {
 
 // transcript renders the end of the task's transcript, leaving out the
 // entry of the delivery being decided (an earlier attempt's decision may
-// have recorded it): the prompt quotes that event on its own. A failed
-// read renders transcript.NoteUnavailable.
-func (p Preparer) transcript(ctx context.Context, taskID int64, ev event.Event) string {
+// have recorded it): the prompt quotes that event on its own. The one
+// exception is the implementation run a do started (route.Router.cmdDo):
+// its prompt quotes the description, so the message stays in the
+// transcript as its newest entry. A failed read renders
+// transcript.NoteUnavailable.
+func (p Preparer) transcript(ctx context.Context, taskID int64, ev event.Event, family run.Family) string {
 	if p.Transcripts == nil {
 		return transcript.NoteUnavailable
 	}
 	var exclude []string
-	for _, k := range []string{ev.DeliveryKey, ev.RequestKey} {
-		if k != "" {
-			exclude = append(exclude, k)
+	if !startedByDo(ev, family) {
+		for _, k := range []string{ev.DeliveryKey, ev.RequestKey} {
+			if k != "" {
+				exclude = append(exclude, k)
+			}
 		}
 	}
 	t, err := p.Transcripts.RecentTranscript(ctx, taskID, exclude, TranscriptEntryLimit)
@@ -122,6 +127,12 @@ func (p Preparer) transcript(ctx context.Context, taskID int64, ev event.Event) 
 		return transcript.NoteUnavailable
 	}
 	return transcript.Prompt(t, p.Builder.Config.transcriptMax())
+}
+
+// startedByDo reports the implementation run a do on a task not started
+// decided (route.Router.cmdDo).
+func startedByDo(ev event.Event, family run.Family) bool {
+	return family == run.TaskImplement && ev.Command != nil && ev.Command.Name == event.CommandDo
 }
 
 func reject(fd *route.FamilyDecision, err error) {

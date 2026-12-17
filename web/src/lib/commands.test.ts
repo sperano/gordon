@@ -10,11 +10,10 @@ import {
 	defaultMode,
 	DO_HINTS,
 	doHint,
+	hasLiveRun,
 	MAX_MESSAGE_BYTES,
 	MOVE_MUTATION,
 	moveTargets,
-	PLAN_HINTS,
-	planHint,
 	resourcesChangeable,
 	resourcesLabel,
 	SET_RESOURCES_MUTATION,
@@ -25,6 +24,7 @@ import {
 	webOutcomeOf,
 	messageIdOf,
 	progressOf,
+	sentThroughGordon,
 	refusalText,
 	RETRACT_MUTATION,
 	ROW_COMMANDS,
@@ -49,6 +49,7 @@ function answering(data: unknown, bodies: unknown[]): Fetch {
 }
 
 const KEY = commandKey(1001, 'k1');
+// 'plan' is a former mode: old threads still hold messages sent as one.
 const sent = (id: number, mode: 'ask' | 'do' | 'plan', ref = '') =>
 	entry(id, { source: 'gordon', kind: 'owner_message', detail: mode, ref, body: 'go', key: KEY });
 const runEvent = (id: number, detail: string, ref: string) =>
@@ -170,7 +171,15 @@ describe('rowCommands', () => {
 
 	it('confirms a close when it cancels a live agent run', () => {
 		expect(confirmed([{ family: 'task-implement', state: 'active' }])).toEqual(['completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
-		expect(confirmed([{ family: 'task-discuss', state: 'submitting' }])).toEqual(['completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
+		expect(confirmed([{ family: 'task-implement', state: 'submitting' }])).toEqual(['completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
+	});
+
+	it('counts only the implementation run as an agent run: a former discuss run or a follow-up is not one', () => {
+		expect(hasLiveRun([{ family: 'task-implement', state: 'active' }])).toBe(true);
+		expect(hasLiveRun([{ family: 'task-implement', state: 'finished' }])).toBe(false);
+		expect(hasLiveRun([{ family: 'task-discuss', state: 'active' }])).toBe(false);
+		expect(hasLiveRun([{ family: 'task-followup', state: 'active' }])).toBe(false);
+		expect(confirmed([{ family: 'task-discuss', state: 'active' }])).toEqual(['cancelTask', 'deleteTask']);
 	});
 
 	it('confirms a close when any agent run of several is live', () => {
@@ -364,7 +373,8 @@ describe('moveTargets', () => {
 	});
 
 	it('offers none while an agent run is live, whatever other runs do', () => {
-		expect(moveTargets('RUNNING', false, projects, [{ family: 'task-discuss', state: 'active' }])).toEqual([]);
+		expect(moveTargets('RUNNING', false, projects, [{ family: 'task-implement', state: 'active' }])).toEqual([]);
+		expect(moveTargets('RUNNING', false, projects, [{ family: 'task-discuss', state: 'active' }])).toEqual(projects);
 		expect(moveTargets('BACKLOG', false, projects, [{ family: 'pr-review', state: 'active' }])).toEqual(projects);
 	});
 
@@ -476,9 +486,11 @@ describe('progressOf', () => {
 		});
 	});
 
-	it("follows a plan through its run's events under its own name, retractable while queued", () => {
+	it("still follows a former plan of an old thread through its run's events under its own name, retractable while queued", () => {
 		const run = 'vik-1001-gordon-followup-msg43';
 		const message = sent(1, 'plan', 'message/43');
+		expect(sentThroughGordon(message)).toBe(true);
+		expect(sentThroughGordon(entry(9, { source: 'gordon', kind: 'owner_message', detail: 'note', body: 'noted', key: KEY }))).toBe(false);
 		expect(progressOf(message, [message])).toEqual({ label: 'plan · deciding…', tone: 'info' });
 		const queued = runEvent(2, 'queued', run);
 		expect(progressOf(message, [message, queued])).toEqual({ label: 'plan · queued', tone: 'info', retract: '43' });
@@ -503,8 +515,38 @@ describe('progressOf', () => {
 		expect(progressOf(message, [message, runEvent(2, 'queued', run)])).toEqual({ label: 'do · queued', tone: 'info', retract: '44' });
 	});
 
-	it('reads the message id of a do or a plan ref only', () => {
+	it('follows a do that started the task through the implementation run\'s events after it, without a retract', () => {
+		const run = 'grdn-1001-gordon-impl-opus';
+		const message = sent(1, 'do', 'message/45');
+		const queued = runEvent(2, 'queued', run);
+		expect(progressOf(message, [message, queued])).toEqual({ label: 'do · queued', tone: 'info' });
+		const started = runEvent(3, 'started', run);
+		expect(progressOf(message, [message, queued, started])).toEqual({ label: 'do → run started', tone: 'running' });
+		expect(progressOf(message, [message, queued, started, runEvent(4, 'succeeded', run)])).toEqual({ label: 'do · run finished', tone: 'success' });
+		expect(progressOf(message, [message, queued, runEvent(5, 'failed', run)])).toEqual({ label: 'do · run failed', tone: 'danger' });
+		expect(progressOf(message, [message, queued, runEvent(6, 'evicted', run)])).toEqual({ label: 'do · run evicted', tone: 'neutral' });
+		const retry = runEvent(7, 'queued', 'grdn-1001-gordon-impl-opus-retry1');
+		expect(progressOf(message, [message, queued, runEvent(6, 'failed', run), retry])).toEqual({ label: 'do · queued', tone: 'info' });
+	});
+
+	it("does not count an implementation run event before the message, nor another family's run after it", () => {
+		const message = sent(2, 'do', 'message/45');
+		const before = runEvent(1, 'started', 'grdn-1001-gordon-impl-opus');
+		expect(progressOf(message, [before, message])).toEqual({ label: 'do · deciding…', tone: 'info' });
+		const review = runEvent(3, 'started', 'grdn-1001-gordon-review-opus');
+		expect(progressOf(message, [before, message, review])).toEqual({ label: 'do · deciding…', tone: 'info' });
+	});
+
+	it("prefers the message's follow-up run to the implementation run's events after it", () => {
+		const message = sent(1, 'do', 'message/45');
+		const impl = runEvent(2, 'started', 'grdn-1001-gordon-impl-opus');
+		const followUp = runEvent(3, 'queued', 'grdn-1001-gordon-followup-msg45');
+		expect(progressOf(message, [message, impl, followUp])).toEqual({ label: 'do · queued', tone: 'info', retract: '45' });
+	});
+
+	it('reads the message id of a do ref, or a former plan\'s, only', () => {
 		expect(messageIdOf('message/42')).toBe('42');
+		expect(messageIdOf(sent(1, 'plan', 'message/43').ref)).toBe('43');
 		expect(messageIdOf('ask-for-owner/message/44')).toBe('44');
 		expect(messageIdOf('ask-for-owner')).toBeUndefined();
 		expect(messageIdOf('ask-for-owner/other/1')).toBeUndefined();
@@ -531,9 +573,10 @@ describe('progressOf', () => {
 });
 
 describe('the reply box', () => {
-	it('starts on ask where the task takes one, else on do', () => {
+	it('starts on ask where the task takes one, else on the first mode', () => {
 		expect(defaultMode(['ASK', 'DO'])).toBe('ASK');
-		expect(defaultMode(['DO'])).toBe('DO');
+		expect(defaultMode(['DO', 'NOTE'])).toBe('DO');
+		expect(defaultMode(['NOTE'])).toBe('NOTE');
 		expect(defaultMode([])).toBeUndefined();
 	});
 
@@ -573,51 +616,37 @@ describe('a command\'s stored outcome', () => {
 });
 
 describe('doHint', () => {
-	it('says a do is a follow-up of the work only on a started task', () => {
-		for (const status of ['RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU'] as TaskStatus[]) {
-			expect(doHint(status, 'DO', [])).toBe(DO_HINTS.work);
+	it('says a do is a follow-up of the work on a started task', () => {
+		for (const status of STARTED) {
+			expect(doHint(status, [])).toBe(DO_HINTS.work);
+			expect(doHint(status, [{ number: 4 }])).toBe(DO_HINTS.work);
 		}
 	});
 
-	it('says a task not started only gets an answer, or may, with a pull request listed', () => {
+	it('says a do starts a task not started, or works on its pull request while open, with one listed', () => {
 		for (const status of ['BACKLOG', 'QUEUED'] as TaskStatus[]) {
-			expect(doHint(status, 'DO', [])).toBe(DO_HINTS.answer);
-			expect(doHint(status, 'ASK', [{ number: 4 }])).toBe(DO_HINTS.maybe);
+			expect(doHint(status, [])).toBe(DO_HINTS.start);
+			expect(doHint(status, [{ number: 4 }])).toBe(DO_HINTS.maybe);
 		}
 	});
 
-	it('says Gordon refuses a do on an archived task, closed or not, whatever its mode or pull requests', () => {
-		for (const status of ['BACKLOG', 'QUEUED', 'RUNNING', 'REVIEW', 'WAITING_ON_YOU'] as TaskStatus[]) {
-			expect(doHint(status, 'DO', [], true)).toBe(DO_HINTS.archived);
-			expect(doHint(status, 'DO', [{ number: 4 }], true)).toBe(DO_HINTS.archived);
-			expect(doHint(status, 'PLAN', [], true)).toBe(DO_HINTS.archived);
-		}
-		expect(doHint('DONE', 'DO', [], true)).toBe(DO_HINTS.archived);
-		expect(doHint('WONT_DO', 'DO', [], true)).toBe(DO_HINTS.archived);
-	});
-
-	it('says a plan task answers read-only, and a closed task only answers', () => {
-		expect(doHint('RUNNING', 'PLAN', [])).toBe(DO_HINTS.plan);
-		expect(doHint('BACKLOG', 'PLAN', [])).toBe(DO_HINTS.plan);
-		expect(doHint('DONE', 'DO', [])).toBe(DO_HINTS.closed);
-		expect(doHint('WONT_DO', 'PLAN', [])).toBe(DO_HINTS.closed);
-	});
-});
-
-describe('planHint', () => {
-	it("says a plan is answered read-only whatever the task's mode, on an open task", () => {
-		for (const status of ['BACKLOG', 'QUEUED', 'RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU'] as TaskStatus[]) {
-			expect(planHint(status)).toBe(PLAN_HINTS.open);
+	it('says Gordon refuses a do on a closed task, with or without a pull request', () => {
+		for (const status of ['DONE', 'WONT_DO'] as TaskStatus[]) {
+			expect(doHint(status, [])).toBe(DO_HINTS.closed);
+			expect(doHint(status, [{ number: 4 }])).toBe(DO_HINTS.closed);
 		}
 	});
 
-	it('says a closed task stays closed', () => {
-		expect(planHint('DONE')).toBe(PLAN_HINTS.closed);
-		expect(planHint('WONT_DO')).toBe(PLAN_HINTS.closed);
+	it('says Gordon refuses a do on an archived task, closed or not, whatever its pull requests', () => {
+		for (const status of ['BACKLOG', 'QUEUED', 'RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU', 'DONE', 'WONT_DO'] as TaskStatus[]) {
+			expect(doHint(status, [], true)).toBe(DO_HINTS.archived);
+			expect(doHint(status, [{ number: 4 }], true)).toBe(DO_HINTS.archived);
+		}
 	});
 
-	it('says Gordon refuses a plan on an archived task, closed or not', () => {
-		expect(planHint('RUNNING', true)).toBe(PLAN_HINTS.archived);
-		expect(planHint('DONE', true)).toBe(PLAN_HINTS.archived);
+	it('names each outcome', () => {
+		expect(DO_HINTS.work).toBe("Do: the task's agent runs on this message, after the run answering the task.");
+		expect(DO_HINTS.start).toBe("Do: the task is not started, so this message starts it: its agent reads the message as part of the task's spec.");
+		expect(DO_HINTS.closed).toBe('Do: the task is closed, so Gordon refuses a do on it. Ask instead, or file a new task.');
 	});
 });

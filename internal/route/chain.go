@@ -41,7 +41,7 @@ func (r Router) chain(proj profile.Project, st State, led Ledger, status string)
 		fd.Schedule = schedule(parent, proj, nodes)
 	case !slices.Contains(chainActiveStatuses, status):
 		fd.Outcome, fd.Reason = Ignore, ReasonChainIdle
-	case parent.HasLabel(p.DiscussLabel) || parent.HasLabel(p.NoAgentLabel):
+	case parent.HasLabel(p.NoAgentLabel):
 		fd.Outcome, fd.Reason = Ignore, ReasonChainHeld
 	case len(parent.OpenBlockers()) > 0:
 		// A chain under way while blocked waits queued: its blockers

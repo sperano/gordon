@@ -69,8 +69,7 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 	return e.chainText(ctx, a, task)
 }
 
-var followUps = []run.Family{run.TaskFollowUp, run.TaskFollowUpAnswer, run.TaskFollowUpDiscuss,
-	run.TaskWake, run.TaskWakeDiscuss}
+var followUps = []run.Family{run.TaskFollowUp, run.TaskWake}
 
 func (e *Executor) startText(ctx context.Context, name string, task int64) (string, error) {
 	r, err := e.Runs.RunInfo(ctx, name)
@@ -82,9 +81,7 @@ func (e *Executor) startText(ctx context.Context, name string, task int64) (stri
 		return "", err
 	}
 	s := notice.StartInfo{Task: name, Model: r.Model, Effort: r.Effort,
-		FollowUp: slices.Contains(followUps, r.Family),
-		Discuss:  r.Family == run.TaskDiscuss || r.Family == run.TaskFollowUpDiscuss || r.Family == run.TaskWakeDiscuss,
-		TaskURL:  page}
+		FollowUp: slices.Contains(followUps, r.Family), TaskURL: page}
 	if !e.VerboseStart {
 		return notice.StartLinkText(s), nil
 	}

@@ -54,8 +54,8 @@
 	</dl>
 	<p>
 		The mode says what a start does: <strong>do</strong> works on a branch and opens a pull request,
-		<strong>plan</strong> answers read-only in the thread and commits nothing, <strong>ask</strong> (in a project with
-		an ask lane) has the project's warm session answer the description in seconds, changing nothing.
+		<strong>ask</strong> (in a project with an ask lane) has the project's warm session answer the description in
+		seconds, changing nothing.
 	</p>
 
 	<h2 id="start">{SECTIONS[1].title}</h2>
@@ -84,17 +84,16 @@
 	<p>A refused command shows in the thread with its reason.</p>
 
 	<h2 id="messages">{SECTIONS[2].title}</h2>
-	<p>The reply box at the bottom of a task's thread sends a message in one of four modes:</p>
+	<p>The reply box at the bottom of a task's thread sends a message in one of three modes:</p>
 	<dl>
 		<dt>Ask</dt>
 		<dd>The project's ask lane answers in seconds and changes nothing (only in a project with one).</dd>
 		<dt>Do</dt>
 		<dd>
-			The task's agent runs on the message after the run answering the task. On a started task it continues the work
-			(amending the open pull request); on a task not started or closed it only answers.
+			Work on the task. On a started task its agent runs on the message after the run answering the task, continuing
+			the work (amending the open pull request); on a task not started the message starts the task, and its agent
+			reads the message as part of the spec. A closed task takes no do: ask, or file a new task.
 		</dd>
-		<dt>Plan</dt>
-		<dd>The agent answers read-only and commits nothing, whatever the task's mode.</dd>
 		<dt>Note</dt>
 		<dd>Recorded in the thread for you; no agent reads it.</dd>
 	</dl>
@@ -118,7 +117,7 @@
 		<tbody>
 			<tr><td><code>+gordon</code></td><td>the project</td></tr>
 			<tr><td><code>@claude-opus</code></td><td>the agent</td></tr>
-			<tr><td><code>*do</code> <code>*plan</code> <code>*ask</code></td><td>the mode</td></tr>
+			<tr><td><code>*do</code> <code>*ask</code></td><td>the mode</td></tr>
 			<tr>
 				<td><code>*local</code> <code>*manual-steps</code> <code>*auto-merge</code> <code>*no-auto-merge</code></td>
 				<td>a flag</td>
@@ -166,8 +165,8 @@
 	<h2 id="subtasks">{SECTIONS[5].title}</h2>
 	<ul>
 		<li>
-			An agent may split its task into subtasks. Plan subtasks start on their own; do subtasks are proposals that
-			wait on the parent's Subtasks page for Approve or Reject.
+			An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the
+			parent's Subtasks page for Approve or Reject.
 		</li>
 		<li>A task waits for every task blocking it: its start stays queued until they are done.</li>
 		<li>

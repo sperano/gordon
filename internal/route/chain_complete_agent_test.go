@@ -46,6 +46,9 @@ func decideSplit(t *testing.T, st route.State, led replay.Ledger) route.Decision
 func TestSplitParentClosesOnceItsSubtasksSettle(t *testing.T) {
 	archived := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusWaitingOnYou},
 		{TaskID: 60, Status: route.StatusDone}}, Archived: []int64{60}}
+	// The discuss label is inert: it no longer holds the parent open.
+	discussLabelled := splitParent(settledItems())
+	discussLabelled.Task.Labels = []string{"discuss"}
 	cases := []struct {
 		name string
 		st   route.State
@@ -56,6 +59,8 @@ func TestSplitParentClosesOnceItsSubtasksSettle(t *testing.T) {
 		{"running row, no live run", splitParent(settledItems()),
 			replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusRunning}}}},
 		{"owner's archived closed subtask", splitParent(settledItems(), event.Related{ID: 60}), archived},
+		{"the inert discuss label", discussLabelled,
+			replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusWaitingOnYou}}}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -144,7 +149,7 @@ func TestSplitParentClosesOnceEveryFiredWakeIsDecided(t *testing.T) {
 // subtasks are finished: a pending wake, one fired (of one or several)
 // whose command is not decided yet or whose run is live (its agent continues the work), a
 // start waiting (queued), a live run of its own, its pull request open,
-// the no-agent or plan (discuss) label.
+// the no-agent label.
 func TestSplitParentHeldOpen(t *testing.T) {
 	waiting := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusWaitingOnYou}}}
 	pending := splitParent(settledItems())
@@ -173,7 +178,6 @@ func TestSplitParentHeldOpen(t *testing.T) {
 		{"run live", splitParent(settledItems()), liveRun},
 		{"pull request open", labelled("pr open"), waiting},
 		{"no-agent", labelled("no-agent"), waiting},
-		{"plan", labelled("discuss"), waiting},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -255,7 +259,7 @@ func TestHeldRunningSplitParentWaitsOnTheOwner(t *testing.T) {
 		st.Task.Labels = []string{l}
 		return st
 	}
-	for _, l := range []string{"pr open", "no-agent", "discuss"} {
+	for _, l := range []string{"pr open", "no-agent"} {
 		t.Run(l, func(t *testing.T) {
 			change, fd, ok := decideParentStatus(t, labelled(l), parentLedger(route.StatusRunning))
 			if !ok {

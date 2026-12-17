@@ -64,9 +64,8 @@ labels, ntfy and auto-merge.
   `grdn-<task>-<project>-impl-<short variant>`, ops
   `grdn-<task>-<project>-ops-<short variant>`, aws-apply
   `grdn-<task>-<project>-aws-apply-<short variant>`, ansible-apply
-  `grdn-<task>-<project>-ansible-apply-<short variant>`, discuss
-  `grdn-<task>-<project>-discuss-<short variant>` (the variant without its
-  vendor prefix), imported-comment `/gordon` follow-up
+  `grdn-<task>-<project>-ansible-apply-<short variant>` (the variant
+  without its vendor prefix), imported-comment `/gordon` follow-up
   `grdn-<task>-<project>-followup-cmt<id>`, alert triage
   `grdn-<task>-<project>-triage-b<batch>`, post-merge step (mode
   `model-free`) `grdn-<task>-<project>-step<n>-<merge8>`, its attempts after
@@ -87,13 +86,13 @@ labels, ntfy and auto-merge.
   linking) read the `grdn-` lead and `kelos/task-` branches only, plus the
   `notask-` and older `pr-` names; a run named `task-<Gordon id>` or
   `vik-<task key>` before is no longer found by its task. A follow-up
-  of a message sent through Gordon (a `do` or `plan` command) is named
+  of a message sent through Gordon (a `do` command) is named
   `…-followup-msg<id>` after the message, where a comment's is
   `…-followup-cmt<id>`.
 - `internal/profile`: Resolved execution profiles: variant (agent, model,
   image, credentials), effort, permission mode and a named capability
   profile (ServiceAccount, read-only Workspace, capabilities) from trusted
-  configuration only. Discuss is always read-only; a label-mode run (ops,
+  configuration only. Alert triage is always read-only; a label-mode run (ops,
   the cluster operator; aws-apply, the AWS apply operator; ansible-apply,
   the Ansible apply operator) gets its mode's configured profile and nothing
   else does, and only it gets its mode's capability (`cluster-write`,
@@ -153,8 +152,8 @@ labels, ntfy and auto-merge.
   merge when green, set relation (refused with `relation-cycle` when a
   parent or a blocker would close a cycle, from the fresh task and Gordon's
   stored relations: `Store.RelationReaches`), run steps, retract queued
-  messages, ask, fan-out, plan (a do answered read-only in plan mode,
-  `command_do.go`), note (the owner's text recorded in the transcript,
+  messages, ask, fan-out, do (a follow-up on a started task, else the
+  task's start, `command_do.go`), note (the owner's text recorded in the transcript,
   which no model reads), set the task's fix-suggestions flag, set the task's
   agent, set the task's cores and memory choices, move the task to another
   configured project), from the `/v2/` API, the web app's mutations or an
@@ -171,10 +170,10 @@ labels, ntfy and auto-merge.
   (`AskOwnerCommands`: start, cancel, close, complete, delete, re-review,
   merge when green and its cancel, run-steps, retract, note,
   set-fix-suggestions, set-agent, set-resources, approve-subtasks,
-  reject-subtasks, do, plan; only on an ask's row,
+  reject-subtasks, do; only on an ask's row,
   `X-Gordon-Ask-Command`, decided as the owner's and recorded in the
-  transcript as the ask's agent's, ref `ask-for-owner`, a do's or a
-  plan's `ask-for-owner/message/<id>`),
+  transcript as the ask's agent's, ref `ask-for-owner`, a do's
+  `ask-for-owner/message/<id>`),
   the owner's go or no-go on an agent's proposed
   subtasks (approve-subtasks, reject-subtasks: web, `/v2/` and `/gordon`
   and an ask for the owner, never a run's agent) and Gordon's own wake of a task whose awaited
@@ -276,7 +275,7 @@ labels, ntfy and auto-merge.
   sigil and a quoted span are text. It reads no database and writes nothing:
   `internal/graph` serves it as `parseQuickAdd`.
 - Agent subtasks: An agent's subtasks of its own task (DEPLOYMENT.md "Agent
-  subtasks"): `discuss` ones approved at once, `do` ones proposed until the
+  subtasks"): every one a `do` proposed until the
   owner's go; depth one, 8 per call, 24 per task; a wake request recorded in
   `subtask_wakes`, fired exactly once (each settling write tries it under
   the wake row's lock, a request is checked as recorded, the worker's
@@ -588,11 +587,12 @@ labels, ntfy and auto-merge.
   proposals of the subtasks named or every one still waiting; an
   archived parent's included (the worker decides an ask's, leaving the
   parent's status alone). No run's token reaches them.
-  `send_do` and `send_plan` (`ask_relay.go`) send the owner's `do` and
-  `plan` the same way, their text (`instruction`, at most 16 KiB as the
+  `send_do` (`ask_relay.go`) sends the owner's `do` the same way, its
+  text (`instruction`, at most 16 KiB as the
   web app's) the owner's instruction in the ask's words: `send_do` is
   how an ask resumes a task that has run (waiting on the owner, in
-  review), where `start_task` is refused (`in-progress`). Their entry
+  review), where `start_task` is refused (`in-progress`), and on a task
+  not started it is the task's start. Its entry
   is the ask's relay (author the agent), never the owner's own, and
   the run reads the text so (`transcript.Relayed`: the follow-up's
   prompt, a message delivered into a live run by `internal/inject`, and
@@ -613,7 +613,7 @@ labels, ntfy and auto-merge.
   repositories. Also the transcript as a prompt quotes it: one header line
   per entry (time, author and kind, URL) and its body, the newest entries
   that fit the cap, with a note when older ones or the task's creation are
-  missing. A `do` or a `plan` is an `owner_message` whose ref names the
+  missing. A `do` is an `owner_message` whose ref names the
   message, and an
   owner's command that did nothing adds a `notice` saying why (keyed by the
   command and `/refused`). A `create-task` branched from a message is a
@@ -827,7 +827,7 @@ labels, ntfy and auto-merge.
   shows its output) and who has the ball, the transcript with each run's
   stored output inline where it started (its run and command events,
   Gordon's start notices, its refusals of a start on a task assigned to
-  no agent (`refused no-agent-assignee`, a refused `do` or `plan` message's
+  no agent (`refused no-agent-assignee`, a refused `do` message's
   kept), its ask hold and delivered notices (`ask-held`, `ask-delivered`:
   the ask's chip says where it stands instead, `src/lib/askhold.ts`,
   for example `ask · answering… · relaunching session…`, the notice as
@@ -906,7 +906,7 @@ labels, ntfy and auto-merge.
   `/new`): project, title, agent, mode, effort, description (Markdown, never
   parsed), relations picked by title or id (`src/lib/RelationPicker.svelte`)
   and flags, *Save for later* and the send button, named after the mode
-  (*Ask now*, *Plan now*, *Do now* for the others), one idempotency key per task
+  (*Ask now*, *Do now* for the others), one idempotency key per task
   kept across a retry in the project it was sent for (another project after
   a failure that may have stored it asks first), then `createTaskOutcome`
   read until the task is created, refused or failed. Files dropped, pasted

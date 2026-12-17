@@ -106,8 +106,8 @@ func TestValidateAnsibleApply(t *testing.T) {
 	}{
 		"no owner": {func(c *Config) { c.Policy.AnsibleApplyOwner = "" },
 			"policy ansible_apply_owner is required with ansible_apply_label: only the owner's events start an ansible-apply run"},
-		"discuss label": {func(c *Config) { c.Policy.AnsibleApplyLabel = c.Policy.DiscussLabel },
-			`policy ansible_apply_label "discuss" is already policy discuss_label`},
+		"no-agent label": {func(c *Config) { c.Policy.AnsibleApplyLabel = c.Policy.NoAgentLabel },
+			`policy ansible_apply_label "no-agent" is already policy no_agent_label`},
 		"the ops label": {func(c *Config) { c.Policy.AnsibleApplyLabel = opsLabel },
 			`policy ansible_apply_label "ops" is already policy ops_label`},
 		"the aws-apply label": {func(c *Config) { c.Policy.AnsibleApplyLabel = awsApplyLabel },

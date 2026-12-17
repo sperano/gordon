@@ -132,13 +132,17 @@ func TestTaskAnswersEveryField(t *testing.T) {
 		"manualSteps":false,"createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-02T11:30:00Z"}}`)
 }
 
-// TestStoredDiscussModeAnswersPlan: a task stored in discuss mode reads
-// PLAN.
-func TestStoredDiscussModeAnswersPlan(t *testing.T) {
-	task := view(1, store.StatusBacklog, 0)
-	task.Row.Mode = store.ModeDiscuss
-	s := &graphtest.Store{Views: []store.TaskView{task}}
-	wantData(t, run(t, s, `{ task(id: 1) { mode } }`), `{"task":{"mode":"PLAN"}}`)
+// TestTaskModeEnumHasNoPlan: the removed plan (discuss) mode is no
+// TaskMode: the schema refuses PLAN where a mode is taken.
+func TestTaskModeEnumHasNoPlan(t *testing.T) {
+	s := commandStore()
+	a := run(t, s, `mutation { createTask(project: "gordon", key: "n1", title: "T", description: "", fields: {mode: PLAN}) { project } }`)
+	if got := a.messages(); len(got) != 1 || got[0] != `Value "PLAN" does not exist in "TaskMode" enum.` {
+		t.Fatalf("PLAN: errors %q, want the schema's refusal", got)
+	}
+	if len(s.Commands) != 0 {
+		t.Fatalf("commands %+v, want none", s.Commands)
+	}
 }
 
 func TestTaskFlagsAreAnsweredApart(t *testing.T) {

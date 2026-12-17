@@ -66,8 +66,7 @@ type NewTaskSpec struct {
 	Cores  string `json:"cores,omitempty"`
 	Memory string `json:"memory,omitempty"`
 	// Labels are the labels the task carries, written to its
-	// task_labels: the discuss label of a discuss task, its flags' and
-	// its origin's (ClusterTriageLabel).
+	// task_labels: its flags' and its origin's (ClusterTriageLabel).
 	Labels []string `json:"labels,omitempty"`
 	// AutoMergeLabel is the trusted auto-merge label (the policy's, as its
 	// creator made it) the task carries from the start; "" for none.
@@ -173,9 +172,6 @@ func newTaskMode(proj profile.Project, d ProjectDefaults, n event.CommandNewTask
 // newTaskLabels are the labels of a task of mode with n's flags and origin.
 func (r Router) newTaskLabels(mode string, n event.CommandNewTask) []string {
 	var labels []string
-	if mode == event.NewTaskDiscuss {
-		labels = append(labels, r.Config.Policy.DiscussLabel)
-	}
 	if n.Local {
 		labels = append(labels, LocalLabel)
 	}

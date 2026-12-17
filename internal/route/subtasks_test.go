@@ -64,8 +64,9 @@ func wakeState(task *event.Task) route.State {
 
 // TestWake: a fired wake posts its results once, and starts the task's
 // next run named after the wake (a redelivered wake starts none), as a
-// follow-up on the task's branch or a discuss answer without one; a
-// task done or cancelled gets the results and no run.
+// follow-up on the task's branch, whatever the task's labels (the
+// discuss label is inert); a task done or cancelled gets the results
+// and no run.
 func TestWake(t *testing.T) {
 	wake := event.Command{Key: "gordon-wake-3", Name: event.CommandWake, Wake: 3}
 	name := "grdn-5-sillage-wake-w3"
@@ -80,8 +81,8 @@ func TestWake(t *testing.T) {
 	}{
 		{"follow-up", openTask(nil, "claude-opus"), rowStatus(route.StatusRunning), route.Dispatch, "",
 			run.BranchPrefix + "5", run.TaskWake},
-		{"discuss", openTask([]string{"discuss"}, "claude-opus"), rowStatus(route.StatusWaitingOnYou),
-			route.Dispatch, "", "", run.TaskWakeDiscuss},
+		{"the inert discuss label", openTask([]string{"discuss"}, "claude-opus"), rowStatus(route.StatusWaitingOnYou),
+			route.Dispatch, "", run.BranchPrefix + "5", run.TaskWake},
 		{"cancelled", openTask(nil, "claude-opus"), rowStatus(route.StatusBacklog), route.Ignore,
 			route.ReasonWakeNoRun, "", run.TaskWake},
 		{"done", &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true, Assignees: []string{"claude-opus"}},
@@ -153,9 +154,9 @@ func TestWakeText(t *testing.T) {
 	if got != want {
 		t.Errorf("text %q, want %q", got, want)
 	}
-	failed := route.FiredWake{Results: []route.WakeResult{{Title: "C", Mode: "discuss",
+	failed := route.FiredWake{Results: []route.WakeResult{{Title: "C", Mode: "do",
 		Outcome: route.OutcomeNotCreated, Reason: "vikunja answered 500"}}}
-	want = "- C (discuss, never created): not_created: could not be created: vikunja answered 500\n"
+	want = "- C (do, never created): not_created: could not be created: vikunja answered 500\n"
 	if got := route.WakeText(failed); got != want {
 		t.Errorf("text %q, want %q", got, want)
 	}

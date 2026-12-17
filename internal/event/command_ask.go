@@ -22,7 +22,7 @@ import (
 var AskOwnerCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandDelete,
 	CommandReReview, CommandMergeWhenGreen, CommandCancelMergeWhenGreen, CommandRunSteps, CommandRetract,
 	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandApproveSubtasks,
-	CommandRejectSubtasks, CommandDo, CommandPlan}
+	CommandRejectSubtasks, CommandDo}
 
 // AskCommandHeader marks the inbox row of an owner's command an ask
 // Session sent (AskOwnerCommands); its value is the ask's agent. The row

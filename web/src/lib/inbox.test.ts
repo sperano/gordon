@@ -107,7 +107,6 @@ describe('age', () => {
 describe('modeLabel', () => {
 	it.each([
 		['DO', 'do'],
-		['PLAN', 'plan'],
 		['AWS_APPLY', 'aws-apply'],
 		['ANSIBLE_APPLY', 'ansible-apply']
 	] as const)('writes %s as %s', (mode, want) => {
@@ -119,7 +118,6 @@ describe('sendLabel', () => {
 	it.each([
 		['ASK', 'Ask now'],
 		['DO', 'Do now'],
-		['PLAN', 'Plan now'],
 		['OPS', 'Do now'],
 		['AWS_APPLY', 'Do now'],
 		['ANSIBLE_APPLY', 'Do now']

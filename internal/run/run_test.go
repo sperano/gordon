@@ -1,6 +1,9 @@
 package run
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestNames(t *testing.T) {
 	cases := []struct {
@@ -9,16 +12,10 @@ func TestNames(t *testing.T) {
 		branch string
 	}{
 		{Identity{Family: TaskImplement, Project: "vigie", Variant: "gpt-sol", TaskID: 12, GordonTaskID: 12}, "grdn-12-vigie-impl-sol", "kelos/task-12"},
-		{Identity{Family: TaskDiscuss, Project: "vigie", Variant: "gpt-sol", TaskID: 12, GordonTaskID: 12}, "grdn-12-vigie-discuss-sol", "kelos/task-12"},
-		{Identity{Family: TaskDiscuss, Project: "vigie", Variant: "gpt-sol", TaskID: 12, GordonTaskID: 12, Retry: 1}, "grdn-12-vigie-discuss-sol-retry1", "kelos/task-12"},
 		{Identity{Family: TaskFollowUp, Project: "vigie", Variant: "gpt-sol", TaskID: 12, GordonTaskID: 12, CommentID: 3}, "grdn-12-vigie-followup-cmt3", "kelos/task-12"},
-		{Identity{Family: TaskFollowUpAnswer, Project: "vigie", TaskID: 12, GordonTaskID: 12, CommentID: 3}, "grdn-12-vigie-followup-cmt3", ""},
-		{Identity{Family: TaskFollowUpDiscuss, Project: "vigie", TaskID: 12, GordonTaskID: 12, CommentID: 3}, "grdn-12-vigie-followup-cmt3", ""},
 		// A Gordon-owned message names its follow-up where a comment would,
 		// in its own id space: message 3 is not comment 3.
 		{Identity{Family: TaskFollowUp, Project: "vigie", Variant: "gpt-sol", TaskID: 12, GordonTaskID: 12, MessageID: 3}, "grdn-12-vigie-followup-msg3", "kelos/task-12"},
-		{Identity{Family: TaskFollowUpAnswer, Project: "vigie", TaskID: 12, GordonTaskID: 12, MessageID: 3}, "grdn-12-vigie-followup-msg3", ""},
-		{Identity{Family: TaskFollowUpDiscuss, Project: "vigie", TaskID: 12, GordonTaskID: 12, MessageID: 3, Retry: 1}, "grdn-12-vigie-followup-msg3-retry1", ""},
 		{Identity{Family: PRFollowUp, Workspace: "vigie", PR: 4, CommentKind: "l", CommentID: 99, GordonTaskID: 12, HeadRef: "kelos/task-12"}, "grdn-12-vigie-followup-4-inl99", "kelos/task-12"},
 		{Identity{Family: PRFollowUp, Workspace: "hollingsworth", PR: 938, CommentKind: "r", CommentID: 6099359374, GordonTaskID: 1792, HeadRef: "kelos/task-1792"},
 			"grdn-1792-hollingsworth-followup-938-rev6099359374", "kelos/task-1792"},
@@ -97,11 +94,8 @@ func TestNames(t *testing.T) {
 		{Identity{Family: TaskImplement, Project: "vigie", Variant: "gpt-sol", TaskID: 12, GordonTaskID: 900}, "grdn-900-vigie-impl-sol", "kelos/task-900"},
 		{Identity{Family: TaskImplement, Project: "vigie", Variant: "gpt-sol", TaskID: 12, GordonTaskID: 900, Ops: true, Retry: 1},
 			"grdn-900-vigie-ops-sol-retry1", "kelos/task-900"},
-		{Identity{Family: TaskDiscuss, Project: "vigie", Variant: "gpt-sol", TaskID: 12, GordonTaskID: 900}, "grdn-900-vigie-discuss-sol", "kelos/task-900"},
 		{Identity{Family: TaskFollowUp, Project: "vigie", TaskID: 12, GordonTaskID: 900, CommentID: 3}, "grdn-900-vigie-followup-cmt3", "kelos/task-900"},
-		{Identity{Family: TaskFollowUpAnswer, Project: "vigie", TaskID: 12, GordonTaskID: 900, MessageID: 3}, "grdn-900-vigie-followup-msg3", ""},
 		{Identity{Family: TaskWake, Project: "vigie", TaskID: 12, GordonTaskID: 900, Wake: 5}, "grdn-900-vigie-wake-w5", "kelos/task-900"},
-		{Identity{Family: TaskWakeDiscuss, Project: "vigie", TaskID: 12, GordonTaskID: 900, Wake: 5}, "grdn-900-vigie-wake-w5", ""},
 		{Identity{Family: PostMergeSteps, Project: "vigie", TaskID: 12, GordonTaskID: 900, Step: 2, Attempt: 2, HeadSHA: "0123456789abcdef"},
 			"grdn-900-vigie-step2-01234567-a2", ""},
 		{Identity{Family: PRFollowUp, Workspace: "vigie", PR: 4, CommentKind: "c", CommentID: 7, GordonTaskID: 900, HeadRef: "kelos/task-900"},
@@ -182,15 +176,34 @@ func TestTaskBranch(t *testing.T) {
 		id   Identity
 		want string
 	}{
-		{Identity{Family: TaskFollowUpAnswer, TaskID: 12}, "kelos/vikunja-12"},
-		{Identity{Family: TaskFollowUpAnswer}, ""},
-		{Identity{Family: TaskWakeDiscuss, TaskID: 12, GordonTaskID: 900}, "kelos/task-900"},
-		{Identity{Family: TaskFollowUpAnswer, GordonTaskID: 900}, "kelos/task-900"},
+		{Identity{Family: TaskFollowUp, TaskID: 12}, "kelos/vikunja-12"},
+		{Identity{Family: TaskFollowUp}, ""},
+		{Identity{Family: TaskWake, TaskID: 12, GordonTaskID: 900}, "kelos/task-900"},
+		{Identity{Family: TaskFollowUp, GordonTaskID: 900}, "kelos/task-900"},
 		{Identity{Family: PRReview, HeadRef: "kelos/task-900"}, ""},
 	}
 	for _, c := range cases {
 		if got := c.id.TaskBranch(); got != c.want {
 			t.Errorf("%+v TaskBranch = %q, want %q", c.id, got, c.want)
+		}
+	}
+}
+
+// TestFamilyLists pins the task families' lists: the agent runs a
+// cancel stops, the runs that come from a task, and the wake runs.
+func TestFamilyLists(t *testing.T) {
+	cases := []struct {
+		name string
+		got  []Family
+		want []Family
+	}{
+		{"AgentFamilies", AgentFamilies, []Family{TaskImplement}},
+		{"TaskFamilies", TaskFamilies, []Family{TaskImplement, TaskFollowUp, TaskWake, AlertTriage}},
+		{"WakeFamilies", WakeFamilies, []Family{TaskWake}},
+	}
+	for _, c := range cases {
+		if !slices.Equal(c.got, c.want) {
+			t.Errorf("%s = %v, want %v", c.name, c.got, c.want)
 		}
 	}
 }

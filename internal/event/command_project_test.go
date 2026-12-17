@@ -86,14 +86,15 @@ func TestCreateTaskValidate(t *testing.T) {
 			c.NewTask.Description = strings.Repeat("d", event.MaxSubtaskDescText+1)
 		}), "description is over"},
 		{"every typed field", create(func(c *event.Command) {
-			*c.NewTask = event.CommandNewTask{Title: "T", Agent: "claude-fable", Mode: event.NewTaskDiscuss, Effort: "high",
+			*c.NewTask = event.CommandNewTask{Title: "T", Agent: "claude-fable", Mode: event.NewTaskDo, Effort: "high",
 				Local: true, ManualSteps: true, Send: true, Relations: []event.CommandRelation{
 					{Kind: event.RelationParent, Other: 7}, {Kind: event.RelationBlockedBy, Other: 9}}}
 		}), ""},
 		{"bad new agent", create(func(c *event.Command) { c.NewTask.Agent = "claude opus" }), "agent must be 1 to 64"},
 		{"long new agent", create(func(c *event.Command) { c.NewTask.Agent = strings.Repeat("a", event.MaxAgentLength+1) }),
 			"agent must be 1 to 64"},
-		{"label mode", create(func(c *event.Command) { c.NewTask.Mode = "ops" }), `mode "ops": a new task takes one of [ask do discuss]`},
+		{"label mode", create(func(c *event.Command) { c.NewTask.Mode = "ops" }), `mode "ops": a new task takes one of [ask do]`},
+		{"discuss mode", create(func(c *event.Command) { c.NewTask.Mode = "discuss" }), `mode "discuss": a new task takes one of [ask do]`},
 		{"bad effort", create(func(c *event.Command) { c.NewTask.Effort = "Very High" }), "effort must be 1 to 32"},
 		{"long effort", create(func(c *event.Command) { c.NewTask.Effort = strings.Repeat("e", event.MaxEffortLength+1) }),
 			"effort must be 1 to 32"},

@@ -41,17 +41,17 @@ func createdTask(t *testing.T, r toolResult) CreatedTask {
 }
 
 // TestCreateTaskQueuesARelatedTask: create_task queues a create-task in
-// the own task's project by default, related to the own task, its plan
-// mode read as discuss, with no origin, under a fresh request id.
+// the own task's project by default, related to the own task, with no
+// origin, under a fresh request id.
 func TestCreateTaskQueuesARelatedTask(t *testing.T) {
 	f, cmds := withCreateTask(t, false)
-	got := createdTask(t, f.call(ToolCreateTask, `{"title":"Flaky test","description":"Seen in CI.","mode":"plan",`+
+	got := createdTask(t, f.call(ToolCreateTask, `{"title":"Flaky test","description":"Seen in CI.","mode":"do",`+
 		`"agent":"codex","effort":"high"}`))
 	if got != (CreatedTask{Project: "gordon", RequestID: "r1", Note: createTaskNote}) {
 		t.Errorf("answer %+v", got)
 	}
 	want := []event.Command{{Key: "mcp-create_task-2080-r1", Name: event.CommandCreateTask, Project: "gordon",
-		NewTask: &event.CommandNewTask{Title: "Flaky test", Description: "Seen in CI.", Mode: event.NewTaskDiscuss,
+		NewTask: &event.CommandNewTask{Title: "Flaky test", Description: "Seen in CI.", Mode: event.NewTaskDo,
 			Agent: "codex", Effort: "high",
 			Relations: []event.CommandRelation{{Kind: event.RelationRelated, Other: ownTask}}}}}
 	if !reflect.DeepEqual(cmds.accepted, want) {
@@ -103,17 +103,17 @@ func TestCreateTaskDerivesItsRequestID(t *testing.T) {
 	}
 }
 
-// TestCreateTaskRefusals: an unconfigured project, a missing or ask
-// mode, a write without an inbox and a full limit are refused, and
-// nothing is queued.
+// TestCreateTaskRefusals: an unconfigured project, an ask, plan or
+// discuss mode, a write without an inbox and a full limit are refused,
+// and nothing is queued.
 func TestCreateTaskRefusals(t *testing.T) {
 	f, cmds := withCreateTask(t, false)
 	if msg := f.callError(ToolCreateTask, `{"project":"nowhere","title":"T","mode":"do"}`); msg != `project "nowhere" is not configured in Gordon` {
 		t.Errorf("unconfigured project: %q", msg)
 	}
-	for _, args := range []string{`{"title":"T"}`, `{"title":"T","mode":"ask"}`} {
+	for _, args := range []string{`{"title":"T","mode":"ask"}`, `{"title":"T","mode":"plan"}`, `{"title":"T","mode":"discuss"}`} {
 		a := f.rpc("tools/call", `{"name":"create_task","arguments":`+args+`}`)
-		if a.Error == nil || a.Error.Code != codeInvalidParams || a.Error.Message != "mode must be one of [plan do discuss]" {
+		if a.Error == nil || a.Error.Code != codeInvalidParams || a.Error.Message != "mode must be one of [do]" {
 			t.Errorf("%s: %+v, want invalid params", args, a.Error)
 		}
 	}
@@ -130,5 +130,26 @@ func TestCreateTaskRefusals(t *testing.T) {
 	}
 	if msg := newFixture(t).callError(ToolCreateTask, `{"title":"T","mode":"do"}`); msg != "write tools unavailable here" {
 		t.Errorf("without an inbox: %q", msg)
+	}
+}
+
+// TestCreateTaskOmittedModeIsDo: mode is optional (the schema requires
+// the title alone, its enum do alone): a call without one queues a do
+// task.
+func TestCreateTaskOmittedModeIsDo(t *testing.T) {
+	tl := toolNamed(toolList, ToolCreateTask)
+	if got := tl.InputSchema["required"]; !reflect.DeepEqual(got, []string{"title"}) {
+		t.Errorf("required %#v, want [title]", got)
+	}
+	if got := tl.InputSchema["properties"].(map[string]any)["mode"].(map[string]any)["enum"]; !reflect.DeepEqual(got, []string{"do"}) {
+		t.Errorf("mode enum %#v, want [do]", got)
+	}
+	f, cmds := withCreateTask(t, false)
+	got := createdTask(t, f.call(ToolCreateTask, `{"title":"Flaky test"}`))
+	if got != (CreatedTask{Project: "gordon", RequestID: "r1", Note: createTaskNote}) {
+		t.Errorf("answer %+v", got)
+	}
+	if len(cmds.accepted) != 1 || cmds.accepted[0].NewTask == nil || cmds.accepted[0].NewTask.Mode != event.NewTaskDo {
+		t.Fatalf("accepted %+v, want one do task", cmds.accepted)
 	}
 }

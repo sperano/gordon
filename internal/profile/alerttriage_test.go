@@ -49,7 +49,7 @@ func TestResolveTriageRefusals(t *testing.T) {
 		"no alert triage": {off, Request{Project: triageProject, Variant: "claude-opus", Mode: ModeTriage},
 			CodeNoProfileForMode},
 		"another profile asked": {triageConfig(), Request{Project: triageProject, Variant: "claude-opus",
-			Mode: ModeTriage, Profile: ProfileDiscuss}, CodeProfileNotAllowed},
+			Mode: ModeTriage, Profile: ProfileDefault}, CodeProfileNotAllowed},
 	}
 	for name, c := range cases {
 		_, err := c.c.Resolve(c.req)

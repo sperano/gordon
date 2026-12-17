@@ -39,6 +39,32 @@ describe('HelpPage', () => {
 		]);
 	});
 
+	it('lists the three message modes, with no plan, and says what a do does', () => {
+		render(HelpPage);
+		const section = document.getElementById('messages')!;
+		expect(section.nextElementSibling?.textContent).toBe(
+			"The reply box at the bottom of a task's thread sends a message in one of three modes:"
+		);
+		const modes = document.querySelector('#messages ~ dl') as HTMLDListElement;
+		expect([...modes.querySelectorAll('dt')].map((t) => t.textContent)).toEqual(['Ask', 'Do', 'Note']);
+		const doText = modes.querySelectorAll('dd')[1].textContent?.replace(/\s+/g, ' ').trim();
+		expect(doText).toBe(
+			'Work on the task. On a started task its agent runs on the message after the run answering the task, continuing the work (amending the open pull request); on a task not started the message starts the task, and its agent reads the message as part of the spec. A closed task takes no do: ask, or file a new task.'
+		);
+		expect(document.body.textContent).not.toMatch(/\*plan|plan mode|read-only in the thread/);
+	});
+
+	it('lists the quick-add mode tokens without plan, and says every subtask is a proposal', () => {
+		render(HelpPage);
+		const table = document.querySelector('#quick-add ~ table') as HTMLTableElement;
+		const modeRow = [...table.tBodies[0].rows].find((r) => r.cells[1].textContent === 'the mode')!;
+		expect([...modeRow.cells[0].querySelectorAll('code')].map((c) => c.textContent)).toEqual(['*do', '*ask']);
+		const subtasks = document.querySelector('#subtasks ~ ul')!.querySelector('li')!.textContent?.replace(/\s+/g, ' ').trim();
+		expect(subtasks).toBe(
+			"An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the parent's Subtasks page for Approve or Reject."
+		);
+	});
+
 	it('lists the keys the app binds, with the list keys', () => {
 		render(HelpPage);
 		const table = document.querySelector('#keys ~ table') as HTMLTableElement;

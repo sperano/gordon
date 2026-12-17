@@ -195,7 +195,7 @@ func TestAlertPassBatchesANewCauseIntoOneRun(t *testing.T) {
 	var title, status, mode, agent, format, createKey string
 	storetest.QueryRow(t, dbURL, `SELECT title, status, mode, agent, description_format, create_key FROM tasks
 		WHERE id = $1`, []any{out.Task}, &title, &status, &mode, &agent, &format, &createKey)
-	if title != "Alert triage: KubePodCrashLooping" || status != "backlog" || mode != "discuss" || agent != "claude-opus" ||
+	if title != "Alert triage: KubePodCrashLooping" || status != "backlog" || mode != "do" || agent != "claude-opus" ||
 		format != "markdown" || createKey != "alert-batch:"+strconv.FormatInt(out.Batch, 10) {
 		t.Errorf("task %q %s %s %s %s %s", title, status, mode, agent, format, createKey)
 	}

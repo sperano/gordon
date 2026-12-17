@@ -130,7 +130,7 @@ describe('settings data', () => {
 	it.each([
 		['invalid project settings: color "red": want one of ["violet"]', 'color', 'color "red": want one of ["violet"]'],
 		['invalid project settings: default_agent "x" is not a configured agent', 'defaultAgent', 'default_agent "x" is not a configured agent'],
-		['invalid project settings: default_mode "ops": want one of [ask do discuss]', 'defaultMode', 'default_mode "ops": want one of [ask do discuss]'],
+		['invalid project settings: default_mode "ops": want one of [ask do]', 'defaultMode', 'default_mode "ops": want one of [ask do]'],
 		['invalid project settings: default_effort "max": agent gpt-sol takes ["low"]', 'defaultEffort', 'default_effort "max": agent gpt-sol takes ["low"]'],
 		['invalid project settings: reviewer "x" is named twice', 'reviewers', 'reviewer "x" is named twice'],
 		['invalid project settings: concurrency_slots 101: want 0 (unbounded) to 100', 'concurrencySlots', 'concurrency_slots 101: want 0 (unbounded) to 100']

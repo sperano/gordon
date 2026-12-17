@@ -71,7 +71,7 @@ func (r Router) cancelRuns(fd *FamilyDecision, t event.Task, live []string) acti
 }
 
 // doneClose is the close a task marked done sends: its live
-// implementation and discuss runs cancelled (marking a task done stops
+// implementation runs cancelled (marking a task done stops
 // nothing by itself). A done task with no live run has nothing to close:
 // its status is the decision's (updateStatus), and no label of Gordon's
 // state is left on its card to take off.

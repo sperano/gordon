@@ -118,8 +118,8 @@ func TestOpsStartPrecedence(t *testing.T) {
 		reason  string
 		run     string
 	}{
-		{"discuss wins", opsRouter(), hollingsworthID, []string{opsLabel, "discuss"}, route.Dispatch, "",
-			"grdn-5-hollingsworth-discuss-opus"},
+		{"the discuss label is inert", opsRouter(), hollingsworthID, []string{opsLabel, "discuss"}, route.Ignore,
+			route.ReasonOpsCreator, ""},
 		{"chain wins", opsRouter(), hollingsworthID, []string{opsLabel, "chain"}, route.Ignore, route.ReasonChain, ""},
 		{"ops off", router(), hollingsworthID, []string{opsLabel}, route.Dispatch, "", "grdn-5-hollingsworth-impl-opus"},
 		{"project uncovered", opsRouter(), vigieID, []string{opsLabel}, route.Dispatch, "", "grdn-5-vigie-impl-opus"},

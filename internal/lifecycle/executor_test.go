@@ -53,14 +53,14 @@ func TestMarkedCommentDoesNotSuppress(t *testing.T) {
 	}
 }
 
-// TestDiscussFollowUpStartIsOneComment: a discuss follow-up's start
-// notice is a new comment, carrying no marker, and it is posted once.
-func TestDiscussFollowUpStartIsOneComment(t *testing.T) {
+// TestFollowUpStartIsOneComment: a follow-up's start notice is a new
+// comment, carrying no marker, and it is posted once.
+func TestFollowUpStartIsOneComment(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	name := "vikunja-fu-hollingsworth-5-c9"
-	ex := executor(f, runs{name: {Name: name, Family: run.TaskFollowUpDiscuss,
-		Identity: run.Identity{Family: run.TaskFollowUpDiscuss, TaskID: 5, CommentID: 9}}})
+	ex := executor(f, runs{name: {Name: name, Family: run.TaskFollowUp,
+		Identity: run.Identity{Family: run.TaskFollowUp, TaskID: 5, CommentID: 9}}})
 	a := action.Notice(action.Task(5), notice.Start, name)
 	for range 2 {
 		if err := ex.Execute(ctx, a); err != nil {
@@ -199,6 +199,13 @@ func TestAssignIfUnassigned(t *testing.T) {
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
 		t.Fatalf("recover assigned task: applied %v, err %v", applied, err)
 	}
+	// The discuss label is inert: it no longer holds the assignment back.
+	f.put(Task{ID: 7, ProjectID: 3, Labels: []Label{{Title: "discuss"}}})
+	labelled := action.New(action.AssignIfUnassigned, action.Task(7), "claude-opus")
+	labelled.Detail = "3"
+	if err := ex.Execute(ctx, labelled); err != nil || f.g.get(7).row.Agent != "claude-opus" {
+		t.Fatalf("assign-if-unassigned with the discuss label: %v, agent %q", err, f.g.get(7).row.Agent)
+	}
 	for _, tc := range []struct {
 		name string
 		task Task
@@ -207,7 +214,6 @@ func TestAssignIfUnassigned(t *testing.T) {
 		{name: "moved to another project", task: Task{ID: 5, ProjectID: 4}},
 		{name: "no-agent label", task: Task{ID: 5, ProjectID: 3, Labels: []Label{{Title: "no-agent"}}}},
 		{name: "chain label", task: Task{ID: 5, ProjectID: 3, Labels: []Label{{Title: "chain"}}}},
-		{name: "discuss label", task: Task{ID: 5, ProjectID: 3, Labels: []Label{{Title: "discuss"}}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f.put(tc.task)

@@ -1,6 +1,7 @@
 package profile
 
 import (
+	"encoding/json"
 	"errors"
 	"maps"
 	"slices"
@@ -91,15 +92,11 @@ func TestResolveServiceAccountsByProjectAndMode(t *testing.T) {
 		ro      bool
 	}{
 		{"hollingsworth", ModeImplement, "image-build-submitter", "hollingsworth", false},
-		{"hollingsworth", ModeDiscuss, "kelos-discuss", "hollingsworth-readonly", true},
 		{"portal", ModeFollowUp, "image-build-submitter", "hollingsworth", false},
-		{"puckdb", ModeDiscuss, "kelos-discuss", "puckdb-readonly", true},
-		{"vigie", ModeAnswer, "", "vigie", false},
-		{"vigie", ModeDiscuss, "", "vigie-readonly", true},
+		{"vigie", ModeFollowUp, "", "vigie", false},
 		{"vigie", ModeReview, "pr-review", "vigie", false},
 		{"puckdb", ModeReview, "pr-review", "puckdb", false},
 		{"solitaire", ModeImplement, "", "solitaire", false},
-		{"solitaire", ModeDiscuss, "", "solitaire-readonly", true},
 	}
 	for _, x := range cases {
 		got, err := c.Resolve(Request{Project: x.project, Variant: "claude-opus", Mode: x.mode})
@@ -115,7 +112,7 @@ func TestResolveServiceAccountsByProjectAndMode(t *testing.T) {
 	for _, x := range []struct {
 		project string
 		mode    Mode
-	}{{"puckdb", ModeReview}, {"solitaire", ModeImplement}, {"solitaire", ModeDiscuss}, {"vigie", ModeFollowUp}} {
+	}{{"puckdb", ModeReview}, {"solitaire", ModeImplement}, {"solitaire", ModeFollowUp}, {"vigie", ModeFollowUp}} {
 		got, err := c.Resolve(Request{Project: x.project, Variant: "claude-opus", Mode: x.mode})
 		if err != nil {
 			t.Fatalf("%s/%s: %v", x.project, x.mode, err)
@@ -123,7 +120,7 @@ func TestResolveServiceAccountsByProjectAndMode(t *testing.T) {
 		profiles[x.project+"/"+string(x.mode)] = got.Profile
 	}
 	wantProfiles := map[string]string{"puckdb/review": ProfilePuckDBReview, "solitaire/implement": ProfileMactest,
-		"solitaire/discuss": ProfileMactestDiscuss, "vigie/followup": ProfileDefault}
+		"solitaire/followup": ProfileMactest, "vigie/followup": ProfileDefault}
 	if !maps.Equal(profiles, wantProfiles) {
 		t.Errorf("profiles %v, want %v", profiles, wantProfiles)
 	}
@@ -143,7 +140,6 @@ func TestResolveCapabilities(t *testing.T) {
 		{"vigie", ModeImplement, []Capability{GitHubWrite, GitHubReadOnly}},
 		{"vigie", ModeReview, []Capability{GitHubWrite, GitHubReadOnly}},
 		{"solitaire", ModeImplement, []Capability{GitHubWrite, GitHubReadOnly, Mactest}},
-		{"solitaire", ModeDiscuss, []Capability{GitHubReadOnly, Mactest}},
 	}
 	for _, x := range cases {
 		got, err := c.Resolve(Request{Project: x.project, Variant: "claude-opus", Mode: x.mode})
@@ -168,9 +164,10 @@ func TestResolveRefusals(t *testing.T) {
 	c.Profiles["leaky"] = Profile{ReadOnly: true, Capabilities: []Capability{GitHubReadOnly, ImageBuildSubmit}}
 	c.Profiles["unclassified"] = Profile{ReadOnly: true, Capabilities: []Capability{GitHubReadOnly, "vault-admin"}}
 	c.Profiles["no-write"] = Profile{Capabilities: []Capability{GitHubReadOnly, ClusterRead}}
+	c.Profiles["read-only"] = Profile{ReadOnly: true, Capabilities: []Capability{GitHubReadOnly}}
 	c.Projects = append(c.Projects, Project{Name: "odd", Workspace: "odd",
-		Profiles: map[Mode]string{ModeImplement: ProfileDefault, ModeDiscuss: ProfileDefault},
-		Allowed:  map[Mode][]string{ModeImplement: {"leaky", "ghost", ProfileDiscuss, "no-write"}, ModeAnswer: {"unclassified"}}})
+		Profiles: map[Mode]string{ModeImplement: ProfileDefault},
+		Allowed:  map[Mode][]string{ModeImplement: {"leaky", "ghost", "read-only", "no-write", "unclassified"}}})
 	cases := map[string]struct {
 		req  Request
 		want string
@@ -178,16 +175,17 @@ func TestResolveRefusals(t *testing.T) {
 		"unknown project":   {Request{Project: "nope", Variant: "claude-opus", Mode: ModeImplement}, CodeUnknownProject},
 		"unknown variant":   {Request{Project: "vigie", Variant: "gpt-9", Mode: ModeImplement}, CodeUnknownVariant},
 		"unknown mode":      {Request{Project: "vigie", Variant: "claude-opus", Mode: "admin"}, CodeUnknownMode},
+		"discuss mode":      {Request{Project: "vigie", Variant: "claude-opus", Mode: "discuss"}, CodeUnknownMode},
+		"answer mode":       {Request{Project: "vigie", Variant: "claude-opus", Mode: "answer"}, CodeUnknownMode},
 		"no runner":         {Request{Project: "vigie", Variant: "broken", Mode: ModeImplement}, CodeIncompleteVariant},
 		"bad effort":        {Request{Project: "vigie", Variant: "claude-opus", Mode: ModeImplement, Effort: "turbo"}, CodeUnsupportedEffort},
 		"opencode effort":   {Request{Project: "vigie", Variant: "deepseek", Mode: ModeImplement, Effort: "high"}, CodeUnsupportedEffort},
 		"codex max":         {Request{Project: "vigie", Variant: "gpt-sol", Mode: ModeImplement, Effort: "max"}, CodeUnsupportedEffort},
 		"payload profile":   {Request{Project: "vigie", Variant: "claude-opus", Mode: ModeImplement, Profile: ProfilePuckDB}, CodeProfileNotAllowed},
-		"discuss writes":    {Request{Project: "odd", Variant: "claude-opus", Mode: ModeDiscuss}, CodeReadOnlyViolation},
-		"write read-only":   {Request{Project: "odd", Variant: "claude-opus", Mode: ModeImplement, Profile: ProfileDiscuss}, CodeReadOnlyViolation},
+		"write read-only":   {Request{Project: "odd", Variant: "claude-opus", Mode: ModeImplement, Profile: "read-only"}, CodeReadOnlyViolation},
 		"write no grant":    {Request{Project: "odd", Variant: "claude-opus", Mode: ModeImplement, Profile: "no-write"}, CodeReadOnlyViolation},
 		"leaky read-only":   {Request{Project: "odd", Variant: "claude-opus", Mode: ModeImplement, Profile: "leaky"}, CodeConflictingProfile},
-		"unknown grant":     {Request{Project: "odd", Variant: "claude-opus", Mode: ModeAnswer, Profile: "unclassified"}, CodeUnknownCapability},
+		"unknown grant":     {Request{Project: "odd", Variant: "claude-opus", Mode: ModeImplement, Profile: "unclassified"}, CodeUnknownCapability},
 		"ghost profile":     {Request{Project: "odd", Variant: "claude-opus", Mode: ModeImplement, Profile: "ghost"}, CodeUnknownProfile},
 		"no review profile": {Request{Project: "odd", Variant: "claude-opus", Mode: ModeReview}, CodeNoProfileForMode},
 	}
@@ -276,5 +274,59 @@ func TestProjectNamed(t *testing.T) {
 		if p, ok := c.ProjectNamed(miss); ok {
 			t.Errorf("ProjectNamed(%q) = %+v, want none", miss, p)
 		}
+	}
+}
+
+// TestDefaultsHaveNoDiscussProfiles: the removed discuss (plan) mode's
+// profiles are gone from the defaults, and no project maps a mode to
+// one; only triage is a read-only mode.
+func TestDefaultsHaveNoDiscussProfiles(t *testing.T) {
+	c := Defaults()
+	for _, name := range []string{"discuss", "discuss-default", "puckdb-discuss", "mactest-discuss"} {
+		if _, ok := c.Profiles[name]; ok {
+			t.Errorf("profile %q is still a default", name)
+		}
+	}
+	for _, p := range c.Projects {
+		if name, ok := p.Profiles["discuss"]; ok {
+			t.Errorf("project %s maps discuss to %q", p.Name, name)
+		}
+	}
+	if !slices.Equal(readOnlyModes, []Mode{ModeTriage}) {
+		t.Errorf("read-only modes %v, want [triage]", readOnlyModes)
+	}
+	if slices.Contains(modes, "discuss") || slices.Contains(modes, "answer") {
+		t.Errorf("modes %v still name discuss or answer", modes)
+	}
+}
+
+// TestDecodedDiscussKeysAreIgnored: a routing file written for the
+// removed mode (a discuss profile, a project's discuss mode entry, the
+// policy's discuss_label) still decodes, the label landing in the
+// removed field, and its implement run resolves as before.
+func TestDecodedDiscussKeysAreIgnored(t *testing.T) {
+	raw := `{"profiles": {"discuss": {"read_only": true, "capabilities": ["github-read-only"]}},
+		"projects": [{"name": "odd", "workspace": "odd", "repository": "o/odd",
+			"profiles": {"implement": "default", "discuss": "discuss"}}],
+		"policy": {"discuss_label": "discuss"}}`
+	var c Config
+	if err := json.Unmarshal([]byte(raw), &c); err != nil {
+		t.Fatal(err)
+	}
+	if c.Policy.RemovedDiscussLabel != "discuss" {
+		t.Errorf("removed discuss_label %q, want \"discuss\"", c.Policy.RemovedDiscussLabel)
+	}
+	if _, ok := c.Projects[0].Profiles["discuss"]; !ok {
+		t.Fatalf("the project's discuss entry was not decoded: %v", c.Projects[0].Profiles)
+	}
+	d := Defaults()
+	d.Profiles["discuss"] = c.Profiles["discuss"]
+	d.Projects = append(d.Projects, c.Projects[0])
+	got, err := d.Resolve(Request{Project: "odd", Variant: "claude-opus", Mode: ModeImplement})
+	if err != nil || got.Profile != ProfileDefault || got.ReadOnly {
+		t.Errorf("implement in odd: %+v, %v; want profile default, writing", got, err)
+	}
+	if _, err := d.Resolve(Request{Project: "odd", Variant: "claude-opus", Mode: "discuss"}); code(err) != CodeUnknownMode {
+		t.Errorf("discuss in odd: %v, want %s", err, CodeUnknownMode)
 	}
 }

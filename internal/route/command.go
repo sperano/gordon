@@ -87,8 +87,10 @@ func commandReads(task int64, c event.Command) Reads {
 	subtasks := slices.Contains(event.SubtaskCommands, name) || name == event.CommandCreateSubtask
 	return Reads{Task: task, OwnerRequest: true, TaskPullRequest: name == event.CommandReReview || name == event.CommandMove ||
 		name == event.CommandDelete,
-		ProjectDefaults: name == event.CommandStart, Steps: name == event.CommandRunSteps, RelationCycle: cycle,
-		AgentSubtasks: subtasks && name != event.CommandWake || name == event.CommandStart, Wake: name == event.CommandWake,
+		// A do on a task not started is its start (cmdDo): it reads what a start does.
+		ProjectDefaults: name == event.CommandStart || name == event.CommandDo, Steps: name == event.CommandRunSteps, RelationCycle: cycle,
+		AgentSubtasks:   subtasks && name != event.CommandWake || name == event.CommandStart || name == event.CommandDo,
+		Wake:            name == event.CommandWake,
 		SubtaskDefaults: name == event.CommandCreateSubtasks || name == event.CommandCreateSubtask}
 }
 
@@ -128,9 +130,9 @@ func (r Router) command(ev event.Event, st State, led Ledger) Decision {
 	if !ok {
 		return Decision{Outcome: Ignore, Reason: ReasonProjectNotConfigured}
 	}
-	if isMessageRun(ev.Command.Name) && !led.TaskArchived(st.Task.ID) {
-		// runCommand refuses a do or a plan on an archived task.
-		return r.cmdDo(ev, proj, *st.Task, led)
+	if ev.Command.Name == event.CommandDo && !led.TaskArchived(st.Task.ID) {
+		// runCommand refuses a do on an archived task.
+		return r.cmdDo(ev, proj, *st.Task, st, led)
 	}
 	res := r.runCommand(*ev.Command, proj, *st.Task, st, led)
 	res.status = r.commandStatus(*ev.Command, proj, *st.Task, res)
@@ -242,7 +244,7 @@ func askDecision(c event.Command) bool {
 	return slices.Contains(event.OwnerSubtaskCommands, c.Name) && strings.HasPrefix(c.Key, event.AskKeyPrefix)
 }
 
-// liveRuns are the task's active implementation and discuss runs.
+// liveRuns are the task's active implementation runs.
 func liveRuns(t event.Task, led Ledger) []string {
 	var live []string
 	for _, rec := range led.TaskRuns(t.ID, run.AgentFamilies) {

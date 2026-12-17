@@ -12,7 +12,6 @@ import (
 // taskModes maps the mode a task's start runs in to its task mode.
 var taskModes = map[profile.Mode]TaskMode{
 	profile.ModeImplement:    ModeDo,
-	profile.ModeDiscuss:      ModeDiscuss,
 	profile.ModeOps:          ModeOps,
 	profile.ModeAWSApply:     ModeAWSApply,
 	profile.ModeAnsibleApply: ModeAnsibleApply,

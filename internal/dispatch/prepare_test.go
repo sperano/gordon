@@ -140,6 +140,53 @@ func TestTranscriptReadLeavesOutTheDecidedDelivery(t *testing.T) {
 	}
 }
 
+// TestTranscriptReadKeepsTheMessageOfADoStart: the implementation run a
+// do started (a do on a task not started) is the one run whose
+// transcript read leaves nothing out: its prompt quotes the description,
+// so the message stays the transcript's newest entry. A do's follow-up
+// and a start's implementation run leave the delivery's own entries out.
+func TestTranscriptReadKeepsTheMessageOfADoStart(t *testing.T) {
+	cases := []struct {
+		name   string
+		s      sample
+		family run.Family
+		// excluded reports a read without the delivery's keys (nil) or
+		// with both.
+		excluded bool
+	}{
+		{"do on a task not started", messageSent(vikunjaTask(gordonID)), run.TaskCommand, false},
+		{"do on a started task", messageSent(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp, true},
+		{"start", taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ev, err := event.Parse(c.s.delivery)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ev.DeliveryKey == "" || ev.RequestKey == "" {
+				t.Fatalf("sample keys %q, %q: want both", ev.DeliveryKey, ev.RequestKey)
+			}
+			tr := &fakeTranscripts{t: sampleTranscript()}
+			dec := prepareTranscript(t, fixture(t), tr, c.s)
+			fd := familyOf(t, dec, c.family)
+			if fd.Outcome != route.Dispatch || len(fd.Runs) != 1 || fd.Runs[0].Task == nil {
+				t.Fatalf("%s %s %+v, want one run built", fd.Outcome, fd.Reason, fd.Runs)
+			}
+			want := []transcriptRead{{taskID, nil, dispatch.TranscriptEntryLimit}}
+			if c.excluded {
+				want[0].exclude = []string{ev.DeliveryKey, ev.RequestKey}
+			}
+			if !reflect.DeepEqual(tr.reads, want) {
+				t.Fatalf("reads %+v, want %+v", tr.reads, want)
+			}
+			if !strings.Contains(fd.Runs[0].Task.Spec.Prompt, transcriptBlock(sampleRendered)) {
+				t.Fatalf("prompt lacks the transcript:\n%s", fd.Runs[0].Task.Spec.Prompt)
+			}
+		})
+	}
+}
+
 func TestTranscriptUnreadableSaysSo(t *testing.T) {
 	cases := map[string]*fakeTranscripts{
 		"read failed": {err: errors.New("store down")},

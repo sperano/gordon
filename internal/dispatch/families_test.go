@@ -131,3 +131,55 @@ func TestFamiliesNull(t *testing.T) {
 		t.Fatalf("null decoded to %v, %v; want nil", out, err)
 	}
 }
+
+// removedFamilyKeys are the keys of the discuss mode's task families,
+// which the fixture still renders on purpose: a deployed configuration
+// may carry them until Hollingsworth drops them.
+var removedFamilyKeys = []string{"task-discuss", "task-followup-answer", "task-followup-discuss", "task-wake-discuss"}
+
+// TestFamiliesDropTheRemovedDiscussFamilies: a configuration still
+// rendering the discuss mode's families, under their current or their
+// legacy names, and its discuss profiles, loads and validates (the
+// fixture itself does, with each still in it) with the families dropped:
+// none is decided, none refuses the configuration as submitting no Task.
+func TestFamiliesDropTheRemovedDiscussFamilies(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "hollingsworth.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range removedFamilyKeys {
+		if !strings.Contains(string(raw), `"`+key+`"`) {
+			t.Fatalf("the fixture no longer renders the removed family %s: the tolerance is untested", key)
+		}
+	}
+	cfg := fixture(t)
+	for _, key := range removedFamilyKeys {
+		if _, ok := cfg.Families[run.Family(key)]; ok {
+			t.Errorf("family %s decoded, want it dropped", key)
+		}
+	}
+	for _, profile := range []string{"discuss", "discuss-default", "puckdb-discuss", "mactest-discuss"} {
+		if _, ok := cfg.Profiles[profile]; !ok {
+			t.Errorf("profile %s missing: an unreferenced profile is kept", profile)
+		}
+	}
+	legacy, err := decodeFamilies(t, legacyKeyed(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range removedFamilyKeys {
+		if _, ok := legacy[run.Family(key)]; ok {
+			t.Errorf("legacy-keyed family %s decoded, want it dropped", key)
+		}
+	}
+	// Any other unknown key is still refused, so a misspelled family does
+	// not vanish silently.
+	var out dispatch.Families
+	if err := json.Unmarshal([]byte(`{"task-discus": {"prompt": "p"}}`), &out); err != nil {
+		t.Fatal(err)
+	}
+	want := "dispatch config: family \"task-discus\" submits no Task"
+	if err := (dispatch.Config{Version: "v", Namespace: "kelos-agents", Families: out}).Validate(); err == nil || err.Error() != want {
+		t.Fatalf("misspelled family: err %v, want %q", err, want)
+	}
+}

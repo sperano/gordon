@@ -26,8 +26,9 @@ const (
 	// policy checks the Task against (Hollingsworth executionProfiles).
 	ProfileLabel = "kelos.spe.quebec/profile"
 	ModeLabel    = "kelos.spe.quebec/mode"
-	// DiscussLabel marks a discuss Task (the failure reporter, admission).
-	DiscussLabel = "vikunja.spe.quebec/discuss"
+	// discussLabel marked a discuss Task; the mode is gone, and the key
+	// stays reserved so no template reuses it with another meaning.
+	discussLabel = "vikunja.spe.quebec/discuss"
 	// VariantLabel is the run's variant: the per-variant concurrency
 	// limit counts the Tasks carrying it, the legacy spawners' included.
 	VariantLabel = "vikunja.spe.quebec/variant"
@@ -46,7 +47,7 @@ const (
 	VersionAnnotation = "gordon.spe.quebec/config-version"
 )
 
-var reservedKeys = []string{ProfileLabel, ModeLabel, DiscussLabel, VariantLabel, ManagedLabel, InboxAnnotation, VersionAnnotation}
+var reservedKeys = []string{ProfileLabel, ModeLabel, discussLabel, VariantLabel, ManagedLabel, InboxAnnotation, VersionAnnotation}
 
 // Agent config list entries that expand to a list.
 const (

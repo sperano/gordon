@@ -202,7 +202,6 @@ func (c Config) checkCapability(lm LabelMode) error {
 // labelNamed returns the policy field already holding the label title.
 func (p Policy) labelNamed(label string) (string, bool) {
 	for _, l := range []struct{ name, value string }{
-		{"discuss_label", p.DiscussLabel},
 		{"no_agent_label", p.NoAgentLabel}, {"chain_label", p.ChainLabel}, {"pr_open_label", p.PROpenLabel},
 		{"agent_error_label", p.AgentErrorLabel},
 		{"auto_merge_label", p.AutoMergeLabel}, {"ready_to_merge_label", p.ReadyToMergeLabel},

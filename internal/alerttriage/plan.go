@@ -192,6 +192,6 @@ func BatchTask(s Settings, causes []string) store.TaskRow {
 		"\n\nThe run files a `cluster-triage` task per cause it finds, the cause key in its description. " +
 		"Repeats and resolutions of a cause with an open triage task are commented on that task; " +
 		"they start no run."
-	return store.TaskRow{Project: s.Project, Title: title, Mode: store.ModeDiscuss, Agent: s.Variant, Effort: s.Effort,
+	return store.TaskRow{Project: s.Project, Title: title, Mode: store.ModeDo, Agent: s.Variant, Effort: s.Effort,
 		Description: &description}
 }

@@ -1,5 +1,5 @@
-// What the thread page sends: a message to the task's responder (ask, do
-// or plan) or a note no model reads, and the one-click commands no model answers. Each is a mutation that
+// What the thread page sends: a message to the task's responder (ask or
+// do) or a note no model reads, and the one-click commands no model answers. Each is a mutation that
 // stores a command under an idempotency key; the worker decides it from
 // the fresh task, and the transcript says what became of it: the entry
 // keyed by the command once it is recorded, and a notice keyed by it and
@@ -7,13 +7,12 @@
 import { graphql, type Fetch } from './api';
 import { askHold } from './askhold';
 import { dropCommand } from './board';
-import type { TaskMode } from './inbox';
 import type { CoreChoice, Entry, MemoryChoice, PullRequest, RunSummary, TaskStatus, TaskSummary } from './thread';
 
-export type MessageMode = 'ASK' | 'DO' | 'PLAN' | 'NOTE';
+export type MessageMode = 'ASK' | 'DO' | 'NOTE';
 
 /** How the reply box and its pending messages name each mode. */
-export const MODE_LABELS: Record<MessageMode, string> = { ASK: 'ask', DO: 'do', PLAN: 'plan', NOTE: 'note' };
+export const MODE_LABELS: Record<MessageMode, string> = { ASK: 'ask', DO: 'do', NOTE: 'note' };
 
 /** What a note does: nothing but its entry in the thread. */
 export const NOTE_HINT = 'Note: recorded in the thread for the record; no agent or model reads it.';
@@ -248,8 +247,8 @@ export function autoMergeSent(sends: AutoMergeSend[], entries: Entry[]): number 
 	return -1;
 }
 
-/** The run families a close cancels: the task's agent runs (Go's run.AgentFamilies). */
-const AGENT_FAMILIES = ['task-implement', 'task-discuss'];
+/** The run families a close cancels: the task's implementation run, the one agent run (Go's run.AgentFamilies). */
+const AGENT_FAMILIES = ['task-implement'];
 
 /** The state of a run no longer live; a close cancels a run in any other. */
 const RUN_FINISHED = 'finished';
@@ -453,13 +452,13 @@ export function notDoneText(o: Extract<Outcome, { state: 'refused' | 'failed' }>
 	return o.state === 'failed' ? `failed: ${o.reason}` : refusalText(o);
 }
 
-/** The ref of the entry of a message sent with mode DO or PLAN: its id follows. */
+/** The ref of the entry of a message sent with mode DO: its id follows. */
 export const MESSAGE_REF = 'message/';
 
-/** What precedes MESSAGE_REF in the ref of a do or a plan an ask relayed for the owner (send_do, send_plan). */
+/** What precedes MESSAGE_REF in the ref of a do an ask relayed for the owner (send_do). */
 export const ASK_FOR_OWNER_REF = 'ask-for-owner/';
 
-/** The message id the ref of a do's or a plan's entry names, the owner's or an ask's for the owner; undefined for any other ref. */
+/** The message id the ref of a do's entry (or a former plan's, in an old thread) names, the owner's or an ask's for the owner; undefined for any other ref. */
 export function messageIdOf(ref: string): string | undefined {
 	const own = ref.startsWith(ASK_FOR_OWNER_REF) ? ref.slice(ASK_FOR_OWNER_REF.length) : ref;
 	return own.startsWith(MESSAGE_REF) ? own.slice(MESSAGE_REF.length) : undefined;
@@ -475,9 +474,12 @@ export interface Progress {
 	retract?: string;
 }
 
+/** The details of a message the owner sent through Gordon: ask, do, and plan, a former mode still in old threads (nothing new is sent as one). */
+const SENT_DETAILS = ['ask', 'do', 'plan'];
+
 /** Whether entry is a message the owner sent through Gordon (sendMessage). */
 export function sentThroughGordon(entry: Entry): boolean {
-	return entry.source === 'gordon' && entry.kind === 'owner_message' && (entry.detail === 'ask' || entry.detail === 'do' || entry.detail === 'plan');
+	return entry.source === 'gordon' && entry.kind === 'owner_message' && SENT_DETAILS.includes(entry.detail);
 }
 
 /** The run events of the follow-up of Gordon message id: its run is named
@@ -487,7 +489,19 @@ function followUpEvents(id: string, entries: Entry[]): Entry[] {
 	return entries.filter((e) => e.kind === 'run_event' && name.test(e.ref));
 }
 
-/** A message's follow-up run progress, by its run event; the label follows the message's mode (do, plan). */
+/** What names the task's implementation run (grdn-<task>-<project>-impl-<variant>, a retry of it -retry<n>) in a run event's ref. */
+const IMPL_RUN = /-impl-/;
+
+/** The run events of the task's implementation run after the entry of message: the run a do on a task not started starts. One before the message is another start's. */
+function implEventsAfter(message: Entry, entries: Entry[]): Entry[] {
+	const from = entries.findIndex((e) => e.id === message.id);
+	if (from < 0) {
+		return [];
+	}
+	return entries.filter((e, i) => i > from && e.kind === 'run_event' && IMPL_RUN.test(e.ref));
+}
+
+/** A message's run progress, by its run event; the label follows the message's mode (do). */
 const RUN_PROGRESS: Record<string, Pick<Progress, 'label' | 'tone'>> = {
 	queued: { label: '· queued', tone: 'info' },
 	started: { label: '→ run started', tone: 'running' },
@@ -501,8 +515,12 @@ const RUN_PROGRESS: Record<string, Pick<Progress, 'label' | 'tone'>> = {
 /**
  * How far the message of entry got, from the entries after it: refused
  * (the notice keyed by it), an ask answered or still answering (its reply
- * is keyed ask/<session>/<task>/<key>), a do's or a plan's follow-up run
- * queued, started or ended. A queued one can be retracted until it starts.
+ * is keyed ask/<session>/<task>/<key>), a do's follow-up run queued,
+ * started or ended; a queued one can be retracted until it starts. A do
+ * on a task not started starts the task instead: without a follow-up
+ * run, the implementation run's events after the message say how far it
+ * got, and it is not retractable as a message (the task is cancelled
+ * instead).
  */
 export function progressOf(entry: Entry, entries: Entry[]): Progress | undefined {
 	if (!sentThroughGordon(entry) || !entry.key) {
@@ -519,15 +537,19 @@ export function progressOf(entry: Entry, entries: Entry[]): Progress | undefined
 	if (id === undefined) {
 		return undefined;
 	}
-	const last = followUpEvents(id, entries).at(-1);
-	if (!last) {
-		return { label: `${entry.detail} · deciding…`, tone: 'info' };
+	const followUp = followUpEvents(id, entries).at(-1);
+	if (followUp) {
+		const p = runProgress(entry.detail, followUp);
+		return followUp.detail === 'queued' ? { ...p, retract: id } : p;
 	}
+	const start = implEventsAfter(entry, entries).at(-1);
+	return start ? runProgress(entry.detail, start) : { label: `${entry.detail} · deciding…`, tone: 'info' };
+}
+
+/** How far the run of a message in mode got, as its last run event says. */
+function runProgress(mode: string, last: Entry): Progress {
 	const known = RUN_PROGRESS[last.detail];
-	const p = known
-		? { ...known, label: `${entry.detail} ${known.label}` }
-		: { label: `${entry.detail} · run ${last.detail}`, tone: 'neutral' as const };
-	return last.detail === 'queued' ? { ...p, retract: id } : p;
+	return known ? { ...known, label: `${mode} ${known.label}` } : { label: `${mode} · run ${last.detail}`, tone: 'neutral' };
 }
 
 /** An ask's progress: answered (its reply keyed ask/<session>/<value>), or answering, held on its way to its Session (askHold). */
@@ -558,62 +580,36 @@ export function sendProblem(text: string): string | undefined {
 
 const CLOSED: TaskStatus[] = ['DONE', 'WONT_DO'];
 
-/** What a do message does, by how the worker decides it (route's followUpMode). */
+/** What a do message does, by how the worker decides it (route's cmdDo). */
 export const DO_HINTS = {
 	work: "Do: the task's agent runs on this message, after the run answering the task.",
-	plan: "Do: the task is in plan mode, so its agent answers this message read-only and commits nothing.",
-	answer:
-		"Do: the task is not started, so its agent only answers this message and commits nothing. Start it (Commands, below) for its agent to work on it.",
-	maybe: "Do: the task is not started: its agent works on this message only while the task's pull request is open, else it only answers.",
-	closed: 'Do: the task is closed, so its agent only answers this message, commits nothing and leaves the task closed.',
+	start: "Do: the task is not started, so this message starts it: its agent reads the message as part of the task's spec.",
+	maybe:
+		"Do: the task is not started: its agent works on this message on the pull request's branch while the pull request is open, else this message starts the task, its agent reading it as part of the spec.",
+	closed: 'Do: the task is closed, so Gordon refuses a do on it. Ask instead, or file a new task.',
 	archived: 'Do: the task is archived (read-only), so Gordon refuses a do on it.'
 } as const;
 
-/** What a plan message does: route's cmdDo answers it in plan mode whatever the task's mode. */
-export const PLAN_HINTS = {
-	open: "Plan: the task's agent answers this message in plan mode, read-only, and commits nothing, whatever the task's mode.",
-	closed: "Plan: the task's agent answers this message in plan mode, read-only, commits nothing and leaves the task closed.",
-	archived: 'Plan: the task is archived (read-only), so Gordon refuses a plan on it.'
-} as const;
-
-/** What a plan message would do on the task as the page shows it (PLAN_HINTS). */
-export function planHint(status: TaskStatus, archived = false): string {
-	if (archived) {
-		return PLAN_HINTS.archived;
-	}
-	return CLOSED.includes(status) ? PLAN_HINTS.closed : PLAN_HINTS.open;
-}
-
 /**
  * What a do message would do on the task as the page shows it: the worker
- * decides it as a `/gordon` comment (followUpMode), a follow-up of the
- * task's work once it is started (or its pull request is open), a
- * read-only answer on a task in plan mode, an answer that commits
- * nothing otherwise, and on a closed task an answer that leaves it
- * closed. The page cannot see whether a listed pull request is open, so
- * a task not started that has one may go either way. An archived task is read-only: Gordon refuses a
- * do on it (route's ReasonTaskArchived), whatever its status.
+ * decides it as a `/gordon` comment (cmdDo), a follow-up of the task's
+ * work once it is started (or its pull request is open), and the task's
+ * start otherwise, its agent reading the message as part of the spec. On
+ * a closed task Gordon refuses it (the API's messageModes leaves do out
+ * there). The page cannot see whether a listed pull request is open, so
+ * a task not started that has one may go either way. An archived task is
+ * read-only: Gordon refuses a do on it (route's ReasonTaskArchived),
+ * whatever its status.
  */
-export function doHint(
-	status: TaskStatus,
-	mode: TaskMode,
-	pullRequests: Pick<PullRequest, 'number'>[],
-	archived = false
-): string {
+export function doHint(status: TaskStatus, pullRequests: Pick<PullRequest, 'number'>[], archived = false): string {
 	if (archived) {
 		return DO_HINTS.archived;
 	}
 	if (CLOSED.includes(status)) {
 		return DO_HINTS.closed;
 	}
-	if (mode === 'PLAN') {
-		return DO_HINTS.plan;
-	}
 	if (STARTED.includes(status)) {
 		return DO_HINTS.work;
 	}
-	if (pullRequests.length > 0) {
-		return DO_HINTS.maybe;
-	}
-	return DO_HINTS.answer;
+	return pullRequests.length > 0 ? DO_HINTS.maybe : DO_HINTS.start;
 }

@@ -22,13 +22,12 @@ const MaxProjectNameLength = 64
 // only on an imported task its owner created, never on one Gordon's
 // user created.
 const (
-	NewTaskAsk     = "ask"
-	NewTaskDo      = "do"
-	NewTaskDiscuss = "discuss"
+	NewTaskAsk = "ask"
+	NewTaskDo  = "do"
 )
 
 // NewTaskModes are the modes a create-task may give its task.
-var NewTaskModes = []string{NewTaskAsk, NewTaskDo, NewTaskDiscuss}
+var NewTaskModes = []string{NewTaskAsk, NewTaskDo}
 
 // MaxEffortLength bounds a create-task's effort; MaxNewTaskRelations the
 // relations it sets; MaxNewTaskAttachments the uploads it attaches.
@@ -66,7 +65,7 @@ type CommandNewTask struct {
 	Relations []CommandRelation `json:"relations,omitempty"`
 	// Send sends the task its first message once it is created: in ask
 	// mode the description (the title without one) to the ask lane, in
-	// do or discuss mode a start, whose run reads the description.
+	// do mode a start, whose run reads the description.
 	Send bool `json:"send,omitempty"`
 	// BranchedFrom is the transcript entry (Gordon's id) of the message
 	// the task is branched from, in the thread of its one parent; 0 for a

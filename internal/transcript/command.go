@@ -16,9 +16,8 @@ import (
 // Message details: an owner_message entry of a message sent through
 // Gordon says which responder it was sent to.
 const (
-	DetailAsk  = "ask"
-	DetailDo   = "do"
-	DetailPlan = "plan"
+	DetailAsk = "ask"
+	DetailDo  = "do"
 )
 
 // RefAskForOwner is the ref of the entry of an owner's command an ask
@@ -56,11 +55,11 @@ const RefusalKeySuffix = "/refused"
 // command is a /v2/ API command's entry (or Gordon's own start command's), on a task of a configured
 // project or the global chat task only (the fresh task's: the command names no project). A
 // one-word `/gordon` comment is its comment's entry instead. An ask, a
-// fan-out, a do, a plan or a note is the owner's message (owner_message,
-// detail "ask", "fan-out", "do", "plan" or "note", body its text; a do's
-// or a plan's ref names the message), an ask's command for the owner
-// the ask's agent's (ref RefAskForOwner, a do's or a plan's followed by
-// "/" and the message's: IsAskRelay),
+// fan-out, a do or a note is the owner's message (owner_message,
+// detail "ask", "fan-out", "do" or "note", body its text; a do's ref
+// names the message), an ask's command for the owner the ask's agent's
+// (ref RefAskForOwner, a do's followed by "/" and the message's:
+// IsAskRelay),
 // whatever its outcome. A command that did nothing adds a notice saying
 // why (refusal), and its verdict whatever its task: the inbox row of a
 // command with no entry (a create-task, a command on a task no
@@ -89,14 +88,13 @@ func commandEntries(cfg profile.Config, ev event.Event, st route.State, dec rout
 	if slices.Contains(event.OwnerMessageCommands, ev.Command.Name) {
 		// The owner's message, as the prompt and the thread read it.
 		e.Kind, e.Author, e.Body = store.KindOwnerMessage, cfg.Policy.VikunjaOwner, ev.Command.Text
-		if (ev.Command.Name == event.CommandDo || ev.Command.Name == event.CommandPlan) && ev.InboxID > 0 {
+		if ev.Command.Name == event.CommandDo && ev.InboxID > 0 {
 			e.Ref = MessageRef(ev.InboxID)
 		}
 	}
 	if ev.Ask != "" {
 		// Sent by an ask for the owner, not the owner's own: its agent and
-		// the ask's ref say so, a do's or a plan's still naming its
-		// message.
+		// the ask's ref say so, a do's still naming its message.
 		e.Author, e.Ref = ev.Ask, askRef(e.Ref)
 	}
 	entries := []store.TranscriptEntry{e}

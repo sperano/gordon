@@ -20,19 +20,19 @@ const (
 	noEffortVariant = "deepseek"
 )
 
-// effortTask builds the discuss Task of variant with an effort-bearing
+// effortTask builds the implementation Task of variant with an effort-bearing
 // env var in the family's env and in one of its init containers.
 func effortTask(t *testing.T, variant string) *kelos.PodOverrides {
 	t.Helper()
 	cfg := fixture(t)
-	f := cfg.Families[run.TaskDiscuss]
+	f := cfg.Families[run.TaskImplement]
 	f.Pod.Env = append(f.Pod.Env, json.RawMessage(effortEnv), json.RawMessage(secretEnv))
 	f.Pod.ExtraInitContainers = append(f.Pod.ExtraInitContainers, json.RawMessage(initWithEffort))
-	cfg.Families[run.TaskDiscuss] = f
+	cfg.Families[run.TaskImplement] = f
 	if _, ok := cfg.Variants[variant]; !ok {
 		cfg.Variants[variant] = dispatch.VariantSpec{}
 	}
-	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID, "discuss"), variant), run.TaskDiscuss)
+	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID), variant), run.TaskImplement)
 	return rn.Task.Spec.Worker.PodOverrides
 }
 
@@ -111,13 +111,13 @@ func TestEmptyEnvValueIsLeftOut(t *testing.T) {
 		initName    = "x-empty"
 	)
 	cfg := fixture(t)
-	f := cfg.Families[run.TaskDiscuss]
+	f := cfg.Families[run.TaskImplement]
 	f.Pod.Env = append(f.Pod.Env, json.RawMessage(renderedEnv), json.RawMessage(staticEnv), json.RawMessage(secretEnv))
 	f.Pod.ExtraInitContainers = append(f.Pod.ExtraInitContainers,
 		json.RawMessage(`{"name":"`+initName+`","env":[{"name":"KEEP","value":"1"},`+renderedEnv+`,`+staticEnv+`]}`))
-	cfg.Families[run.TaskDiscuss] = f
+	cfg.Families[run.TaskImplement] = f
 	cfg.Variants[noEffortVariant] = dispatch.VariantSpec{}
-	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID, "discuss"), noEffortVariant), run.TaskDiscuss)
+	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID), noEffortVariant), run.TaskImplement)
 	po := rn.Task.Spec.Worker.PodOverrides
 	init := initEnv(t, po, initName)
 	for where, env := range map[string][]json.RawMessage{"env": po.Env, "init env": init} {
@@ -136,20 +136,20 @@ func TestEmptyEnvValueIsLeftOut(t *testing.T) {
 	}
 }
 
-// discussPod builds the discuss Task with the family's and the profile's
+// implementPod builds the implementation Task with the family's and the profile's
 // volumes and mounts.
-func discussPod(t *testing.T, familyVol, profileVol, familyMount, profileMount string) route.FamilyDecision {
+func implementPod(t *testing.T, familyVol, profileVol, familyMount, profileMount string) route.FamilyDecision {
 	t.Helper()
 	cfg := fixture(t)
-	f := cfg.Families[run.TaskDiscuss]
+	f := cfg.Families[run.TaskImplement]
 	f.Pod.Volumes = append(f.Pod.Volumes, json.RawMessage(familyVol))
 	f.Pod.VolumeMounts = append(f.Pod.VolumeMounts, json.RawMessage(familyMount))
-	cfg.Families[run.TaskDiscuss] = f
-	p := cfg.Profiles["discuss-default"]
+	cfg.Families[run.TaskImplement] = f
+	p := cfg.Profiles["default"]
 	p.Pod.Volumes = append(p.Pod.Volumes, json.RawMessage(profileVol))
 	p.Pod.VolumeMounts = append(p.Pod.VolumeMounts, json.RawMessage(profileMount))
-	cfg.Profiles["discuss-default"] = p
-	return preparedCoreDecision(t, cfg, taskUpdated(vikunjaTask(gordonID, "discuss"), "claude-opus"))
+	cfg.Profiles["default"] = p
+	return preparedCoreDecision(t, cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"))
 }
 
 func count(list []json.RawMessage, key, value string) int {
@@ -167,7 +167,7 @@ func count(list []json.RawMessage, key, value string) int {
 // sidecar mounts though the family declares it too; the pod gets one.
 func TestRepeatedVolumesCollapse(t *testing.T) {
 	// Same content, other key order and spacing.
-	fd := discussPod(t, lifecycleVolume, `{ "emptyDir": {}, "name": "agent-lifecycle" }`, lifecycleMount, lifecycleMount)
+	fd := implementPod(t, lifecycleVolume, `{ "emptyDir": {}, "name": "agent-lifecycle" }`, lifecycleMount, lifecycleMount)
 	if len(fd.Runs) != 1 {
 		t.Fatalf("%s %s, want one run", fd.Outcome, fd.Reason)
 	}
@@ -190,7 +190,7 @@ func TestConflictingRepeatsRefuseTask(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			fd := discussPod(t, tc[0], tc[1], tc[2], tc[3])
+			fd := implementPod(t, tc[0], tc[1], tc[2], tc[3])
 			if fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodePod || len(fd.Runs) != 0 {
 				t.Fatalf("decision = %s %s with %d runs, want a pod rejection", fd.Outcome, fd.Reason, len(fd.Runs))
 			}
@@ -203,12 +203,12 @@ func TestConflictingRepeatsRefuseTask(t *testing.T) {
 // an empty entry and is stripped from a kept one.
 func TestOmitIfEmptyFindsAnEscapedKey(t *testing.T) {
 	cfg := fixture(t)
-	f := cfg.Families[run.TaskDiscuss]
+	f := cfg.Families[run.TaskImplement]
 	f.Pod.Env = append(f.Pod.Env,
 		json.RawMessage(`{"name":"X_EMPTY","value":"","gordon\u004fmitIfEmpty":true}`),
 		json.RawMessage(`{"name":"X_SET","value":"1","gordon\u004fmitIfEmpty":true}`))
-	cfg.Families[run.TaskDiscuss] = f
-	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID, "discuss"), "claude-opus"), run.TaskDiscuss)
+	cfg.Families[run.TaskImplement] = f
+	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
 	po := rn.Task.Spec.Worker.PodOverrides
 	if e, ok := envEntry(po.Env, "X_EMPTY"); ok {
 		t.Fatalf("env X_EMPTY = %v, want it omitted", e)

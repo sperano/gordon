@@ -46,7 +46,7 @@ func (f *fakeDefaults) ProjectSettings(_ context.Context, project string) (store
 	if project != "sillage" {
 		return store.ProjectSettings{}, store.ErrNoProjectSettings
 	}
-	return store.ProjectSettings{Project: project, DefaultAgent: "gpt-sol", DefaultMode: store.ModeDiscuss,
+	return store.ProjectSettings{Project: project, DefaultAgent: "gpt-sol", DefaultMode: store.ModeAsk,
 		DefaultEffort: "high"}, nil
 }
 
@@ -73,7 +73,7 @@ func TestStateReaderReadsACreateTasksDefaults(t *testing.T) {
 	tasks := commandTasks()
 	sr := StateReader{Config: profile.Defaults(), Tasks: tasks, Defaults: defaults}
 	st, err := sr.Read(context.Background(), createIn(t, "sillage"), replay.Ledger{})
-	want := route.ProjectDefaults{Agent: "gpt-sol", Mode: "discuss", Effort: "high"}
+	want := route.ProjectDefaults{Agent: "gpt-sol", Mode: "ask", Effort: "high"}
 	if err != nil || st.Defaults == nil || *st.Defaults != want || st.Task != nil {
 		t.Fatalf("state %+v (%v), want sillage's defaults %+v and no task", st, err, want)
 	}

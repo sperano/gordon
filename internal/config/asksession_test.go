@@ -8,7 +8,8 @@ import (
 )
 
 // TestWorkerAskSession: a project's ask session is read from the routing
-// file, and one that names no Kubernetes object stops the worker.
+// file (a profile keyed by the removed discuss mode is ignored), and one
+// that names no Kubernetes object stops the worker.
 func TestWorkerAskSession(t *testing.T) {
 	env := workerEnv(t)
 	project := `{"name":"gordon","vikunja_id":147,"workspace":"gordon","repository":"sperano/gordon",` +

@@ -40,7 +40,6 @@
 		moveTargets,
 		agentTargets,
 		doHint,
-		planHint,
 		MODE_LABELS,
 		progressOf,
 		autoMergeSent,
@@ -220,8 +219,7 @@
 	const pendingMessages = $derived(tracked.filter((i) => i.slot === MESSAGE_SLOT && !i.inThread));
 	/** The stored commands nothing has decided yet, as a string: the poll restarts only when they change. */
 	const undecidedKeys = $derived(page ? outbox.undecided(page.entries).join('\n') : '');
-	const doHintText = $derived(page ? doHint(page.task.status, page.task.mode, page.side.pullRequests, page.task.archived) : undefined);
-	const planHintText = $derived(page ? planHint(page.task.status, page.task.archived) : undefined);
+	const doHintText = $derived(page ? doHint(page.task.status, page.side.pullRequests, page.task.archived) : undefined);
 	const sentCommands = $derived(tracked.filter((i) => i.slot !== MESSAGE_SLOT && !i.slot.startsWith(RELATION_SLOT)));
 	/** The relation changes sent, each with how far it got; one the page shows is done. */
 	const relationChanges = $derived.by(() => {
@@ -706,7 +704,6 @@
 					modes={page.side.messageModes}
 					pending={pendingMessages}
 					doHint={doHintText}
-					planHint={planHintText}
 					offNote={chat ? GLOBAL_CHAT_OFF : undefined}
 					choose={!chat}
 					onsend={(mode, text) => sendMessage(api, mode, text)}
