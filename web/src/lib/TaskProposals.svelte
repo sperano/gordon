@@ -5,9 +5,14 @@
 	// Agent subtasks panel, deciding the proposals it shows. A subtask
 	// closed or archived waits for nothing: no banner; one whose parent is
 	// archived says why it cannot be decided instead of offering buttons
-	// Gordon would refuse (task-archived). The outcome
-	// stays under them, focused so the keyboard keeps its place once the
-	// buttons go. A sent decision is only queued: its command is asked what
+	// Gordon would refuse (task-archived). A waiting proposal's Approve and
+	// Reject go as soon as the owner clicks one, and stay gone until the
+	// page reads it decided; they come back only when its decision could
+	// not be sent or Gordon says it did nothing, even once a later decision
+	// replaced it on the page. The Reject offered on an approved proposal
+	// whose task is not created yet stays (ProposalsPanel). The outcome
+	// stays under the buttons, focused so the keyboard keeps its place once
+	// they go. A sent decision is only queued: its command is asked what
 	// the worker made of it (decision.svelte.ts), and the page's
 	// surroundings are read again until its proposals are decided, as the
 	// relation poll does, or until Gordon says it did nothing.
@@ -23,6 +28,7 @@
 		type DecisionReceipt,
 		type OwnProposal
 	} from './subtasks';
+	import { pollOutcomes } from './outbox.svelte';
 	import { RELATION_POLL_LIMIT_MS, RELATION_POLL_MS } from './relations';
 	import { threadHref } from './thread';
 
@@ -63,16 +69,29 @@
 	}: Props = $props();
 
 	let deciding = $state(false);
+	/** The proposals the owner clicked a decision on, this visit. */
+	let clicked = $state.raw<ReadonlySet<string>>(new Set());
 	let error = $state<string | undefined>();
 	let line = $state<HTMLElement | undefined>();
 	const tracker = new DecisionTracker();
-	onDestroy(() => tracker.close());
+	/** Stops the polls of earlier decisions a later one replaced on the page. */
+	const earlier = new Set<() => void>();
+	onDestroy(() => {
+		tracker.close();
+		for (const stop of earlier) {
+			stop();
+		}
+	});
 
 	const go = $derived(ownGo(ownProposal, closed || archived));
 	const proposed = $derived(go !== 'none' ? ownProposal : null);
 	const open = $derived(waiting(agentSubtasks).length > 0);
 	const pending = $derived(stillProposed(tracker.sent?.proposals ?? [], ownProposal, agentSubtasks));
 	const awaited = $derived(pending && !didNothing(tracker.outcome));
+	/** The proposals of the last decision, which Gordon said did nothing. */
+	const refused = $derived(tracker.sent && didNothing(tracker.outcome) ? tracker.sent.proposals : []);
+	/** The proposals whose buttons are gone: clicked, and not refused. */
+	const decided = $derived(without(clicked, refused));
 	const view = $derived(tracker.sent && decisionView(tracker.sent, tracker.outcome, !pending));
 
 	$effect(() => {
@@ -90,12 +109,49 @@
 		return () => clearInterval(timer);
 	});
 
+	/** The ids of set but those of drop. */
+	function without(set: ReadonlySet<string>, drop: readonly string[]): ReadonlySet<string> {
+		return new Set([...set].filter((x) => !drop.includes(x)));
+	}
+
+	/**
+	 * Keeps asking what became of the decision on the page while a later one
+	 * replaces it: if Gordon says it did nothing, its proposals get their
+	 * buttons back; once it is recorded, the page is read again.
+	 */
+	function followEarlier() {
+		const d = tracker.sent;
+		const read = outcome;
+		if (!d || !read || tracker.outcome.state !== 'waiting') {
+			return;
+		}
+		const stop = pollOutcomes(
+			[d.key],
+			(key) => key,
+			(key) => read(d.task, key),
+			(_key, o) => {
+				earlier.delete(stop);
+				if (didNothing(o)) {
+					clicked = without(clicked, d.proposals);
+				} else if (o.state === 'recorded') {
+					ondecided();
+				}
+			},
+			pollMs,
+			pollLimitMs
+		);
+		earlier.add(stop);
+	}
+
 	/** Sends the owner's go or no-go on parent's proposals, then says what became of it. */
 	async function send(decision: Decision, parent: string, proposals: string[]) {
 		if (!decide || deciding) {
 			return;
 		}
 		deciding = true;
+		// The last decision's refusal is forgotten with it: keep its buttons.
+		clicked = new Set([...without(clicked, refused), ...proposals]);
+		followEarlier();
 		tracker.clear();
 		try {
 			const key = newKey();
@@ -105,6 +161,7 @@
 			tracker.track(sent, outcome, pollMs, pollLimitMs, ondecided);
 		} catch (e) {
 			error = `Could not send the decision: ${e instanceof Error ? e.message : String(e)}`;
+			clicked = without(clicked, proposals);
 		} finally {
 			deciding = false;
 		}
@@ -130,14 +187,16 @@
 				The agent of <a href={threadHref(parent.id)}>{parent.title}</a> proposed this subtask: it does not start until you
 				approve it.
 			</p>
-			<p class="actions">
-				<button type="button" disabled={deciding || !decide} onclick={() => send('approve', parent.id, [proposed.id])}>
-					Approve
-				</button>
-				<button type="button" disabled={deciding || !decide} onclick={() => send('reject', parent.id, [proposed.id])}>
-					Reject
-				</button>
-			</p>
+			{#if !decided.has(proposed.id)}
+				<p class="actions">
+					<button type="button" disabled={deciding || !decide} onclick={() => send('approve', parent.id, [proposed.id])}>
+						Approve
+					</button>
+					<button type="button" disabled={deciding || !decide} onclick={() => send('reject', parent.id, [proposed.id])}>
+						Reject
+					</button>
+				</p>
+			{/if}
 		{:else}
 			<p>An agent proposed this subtask, but Gordon does not hold its parent: it cannot be decided here.</p>
 		{/if}
@@ -148,6 +207,7 @@
 		subtasks={agentSubtasks}
 		ondecide={(d, proposals) => send(d, id, proposals)}
 		busy={deciding || !decide}
+		{decided}
 		{archived}
 	/>
 {/if}
