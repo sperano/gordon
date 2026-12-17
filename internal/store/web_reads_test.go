@@ -408,11 +408,11 @@ func TestGrantReusedWorkerRoleAsWebKeepsNoWrite(t *testing.T) {
 func TestWebRoleReadsProjectSettings(t *testing.T) {
 	owner, web, _, _ := webRole(t)
 	if _, err := owner.SeedProjectSettings(ctx, []store.ProjectSettings{{Project: "gordon", DefaultAgent: "claude-fable",
-		DefaultMode: store.ModeDiscuss, DefaultEffort: "low"}}); err != nil {
+		DefaultMode: store.ModeAsk, DefaultEffort: "low"}}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := web.ProjectSettings(ctx, "gordon")
-	if err != nil || got.DefaultAgent != "claude-fable" || got.DefaultMode != store.ModeDiscuss || got.DefaultEffort != "low" {
+	if err != nil || got.DefaultAgent != "claude-fable" || got.DefaultMode != store.ModeAsk || got.DefaultEffort != "low" {
 		t.Fatalf("web ProjectSettings = %+v, %v", got, err)
 	}
 	if _, err := web.ProjectSettings(ctx, "nowhere"); err != store.ErrNoProjectSettings {

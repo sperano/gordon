@@ -48,12 +48,11 @@ func TestTextsGolden(t *testing.T) {
 	cases := map[string]string{
 		"start_impl": StartText(StartInfo{Task: "vikunja-gordon-claude-opus-1626", Model: "claude-opus-5-5[1m]",
 			Effort: "medium", TaskURL: "https://gordon.example/tasks/41"}),
-		"start_fu_discuss": StartText(StartInfo{Task: "vikunja-fu-gordon-1626-c9", Model: "m", Effort: "high",
-			FollowUp: true, Discuss: true}),
+		"start_fu": StartText(StartInfo{Task: "vikunja-fu-gordon-1626-c9", Model: "m", Effort: "high", FollowUp: true}),
 		"start_link_impl": StartLinkText(StartInfo{Task: "vikunja-gordon-claude-opus-1626", Model: "claude-opus-5-5[1m]",
 			Effort: "medium", TaskURL: "https://gordon.example/tasks/41"}),
-		"start_link_fu_discuss": StartLinkText(StartInfo{Task: "vikunja-fu-gordon-1626-c9", Model: "m", Effort: "high",
-			FollowUp: true, Discuss: true}),
+		"start_link_fu": StartLinkText(StartInfo{Task: "vikunja-fu-gordon-1626-c9", Model: "m", Effort: "high",
+			FollowUp: true}),
 		"cancel_stop":       CancelText("/gordon", []string{"vikunja-a-claude-opus-5"}),
 		"unanswered":        unanswered(77, nil, "no-agent-assignee"),
 		"unanswered_two":    unanswered(78, []string{"claude-opus", "gpt-sol"}, "multiple-agent-assignees"),
@@ -134,7 +133,7 @@ func TestFailedText(t *testing.T) {
 }
 
 // TestStartLinkText: the terse start notice is the Task's name, a link to
-// the task's page when there is one, and no marker, a discuss one's too.
+// the task's page when there is one, and no marker, a follow-up's too.
 func TestStartLinkText(t *testing.T) {
 	const name = "vik-1626-gordon-impl-opus"
 	cases := map[string]struct {
@@ -143,8 +142,8 @@ func TestStartLinkText(t *testing.T) {
 	}{
 		"linked": {StartInfo{Task: name, Model: "m", Effort: "high", TaskURL: "https://gordon.example/tasks/41?a=1&b=2"},
 			"[" + name + "](https://gordon.example/tasks/41?a=1&b=2)"},
-		"no page":           {StartInfo{Task: name}, "`" + name + "`"},
-		"discuss follow-up": {StartInfo{Task: "vik-1626-c9", FollowUp: true, Discuss: true}, "`vik-1626-c9`"},
+		"no page":   {StartInfo{Task: name}, "`" + name + "`"},
+		"follow-up": {StartInfo{Task: "vik-1626-c9", FollowUp: true}, "`vik-1626-c9`"},
 	}
 	for label, c := range cases {
 		if got := StartLinkText(c.s); got != c.want {

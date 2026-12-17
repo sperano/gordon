@@ -22,7 +22,7 @@ fragment InboxTask on TaskSummary {
  * inbox has no event stream (the stream is per task). */
 export const REFRESH_MS = 30_000;
 
-export type TaskMode = 'ASK' | 'DO' | 'PLAN' | 'OPS' | 'AWS_APPLY' | 'ANSIBLE_APPLY';
+export type TaskMode = 'ASK' | 'DO' | 'OPS' | 'AWS_APPLY' | 'ANSIBLE_APPLY';
 
 /** What an ops task's run may change: each target is its own backend. */
 export type OpsTarget = 'CLUSTER' | 'AWS' | 'ANSIBLE';
@@ -108,7 +108,6 @@ export function modeLabel(mode: TaskMode): string {
 const SEND_LABELS: Record<TaskMode, string> = {
 	ASK: 'Ask now',
 	DO: 'Do now',
-	PLAN: 'Plan now',
 	OPS: 'Do now',
 	AWS_APPLY: 'Do now',
 	ANSIBLE_APPLY: 'Do now'

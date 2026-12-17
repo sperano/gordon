@@ -15,12 +15,11 @@ import (
 )
 
 // newTaskModes are the schema's mode of each mode a new task may take.
-var newTaskModes = map[string]TaskMode{event.NewTaskAsk: TaskModeAsk, event.NewTaskDo: TaskModeDo,
-	event.NewTaskDiscuss: TaskModePlan, event.NewTaskOps: TaskModeOps}
+var newTaskModes = map[string]TaskMode{event.NewTaskAsk: TaskModeAsk, event.NewTaskDo: TaskModeDo, event.NewTaskOps: TaskModeOps}
 
 // newTaskModeOrder are the schema's modes a new task may take, in the
 // order a refusal names them.
-var newTaskModeOrder = []TaskMode{TaskModeAsk, TaskModeDo, TaskModePlan, TaskModeOps}
+var newTaskModeOrder = []TaskMode{TaskModeAsk, TaskModeDo, TaskModeOps}
 
 // router is the router whose NewTask resolves a new task's fields, the
 // one the worker decides the create-task with.
@@ -149,7 +148,7 @@ func (r *Resolver) autoMergeOn() bool {
 // projectModes are the modes a new task may take in proj: OPS only
 // when an ops target covers it.
 func (r *Resolver) projectModes(proj profile.Project) []TaskMode {
-	modes := []TaskMode{TaskModeDo, TaskModePlan}
+	modes := []TaskMode{TaskModeDo}
 	if proj.AskSession != nil {
 		modes = append([]TaskMode{TaskModeAsk}, modes...)
 	}

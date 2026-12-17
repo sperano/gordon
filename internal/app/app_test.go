@@ -365,7 +365,12 @@ func TestServiceV2SettingsRecordsTheEditor(t *testing.T) {
 	if seeded.UpdatedBy != "" {
 		t.Fatalf("seeded row's editor %q, want none", seeded.UpdatedBy)
 	}
-	edit, _ := json.Marshal(map[string]any{"default_agent": seeded.DefaultAgent, "default_mode": "discuss",
+	// The edit flips the default mode to the other one settings.Modes admits.
+	mode := string(store.ModeAsk)
+	if seeded.DefaultMode == mode {
+		mode = string(store.ModeDo)
+	}
+	edit, _ := json.Marshal(map[string]any{"default_agent": seeded.DefaultAgent, "default_mode": mode,
 		"default_effort": seeded.DefaultEffort, "reviewers": seeded.Reviewers, "concurrency_slots": seeded.ConcurrencySlots,
 		"fix_suggestions": seeded.FixSuggestions})
 	if code, body := v2Do(t, http.MethodPut, url, testV2Owner, string(edit)); code != http.StatusOK {
@@ -373,8 +378,8 @@ func TestServiceV2SettingsRecordsTheEditor(t *testing.T) {
 	}
 	var got apiv2.ProjectSettings
 	if code, body := v2Do(t, http.MethodGet, url, testV2Owner, ""); code != http.StatusOK ||
-		json.Unmarshal([]byte(body), &got) != nil || got.UpdatedBy != testV2Owner || got.DefaultMode != "discuss" {
-		t.Fatalf("read back = %d %s, want discuss edited by %s", code, body, testV2Owner)
+		json.Unmarshal([]byte(body), &got) != nil || got.UpdatedBy != testV2Owner || got.DefaultMode != mode {
+		t.Fatalf("read back = %d %s, want mode %s edited by %s", code, body, mode, testV2Owner)
 	}
 	svc.stop(t)
 }

@@ -35,7 +35,7 @@ type Input struct {
 //
 //   - every run: name, family, project, project_title, workspace,
 //     repository, variant, short_variant (run.ShortVariant: the variant
-//     without its vendor prefix, as in an implementation or discuss run's
+//     without its vendor prefix, as in an implementation run's
 //     name), reviewer, profile, mode, model, effort, branch (the Task's
 //     spec.branch), task_branch (the agent branch of the run's task,
 //     kelos/task-<Gordon id>, whether or not the run clones it:
@@ -45,7 +45,7 @@ type Input struct {
 //   - Task families: task (the Gordon id),
 //     gordon_only (always true: every task is Gordon's alone, so nothing
 //     may read upstream with task), comment, Title (the task row's title), Body
-//     (the description for implement and discuss, the request comment
+//     (the description for implement, the request comment
 //     for follow-ups), description (the task row's), description_format
 //     ("HTML", imported, or "Markdown", edited in Gordon: the fresh
 //     task's title and HTML description stand in while the row
@@ -58,7 +58,9 @@ type Input struct {
 //     framed as its relay: transcript.Relayed), author the owner, and
 //     comment unset, so a template that names the comment without
 //     asking for the message first fails to build rather than render a
-//     comment that does not exist);
+//     comment that does not exist; the implementation run a do started
+//     quotes the description as Body and the message as the newest
+//     transcript entry);
 //   - GitHub families: Number, Title, URL, Branch (the PR head), Event
 //     (issue_comment, pull_request_review_comment, pull_request_review,
 //     pull_request), Action, CommentURL, CommentBody and
@@ -91,7 +93,7 @@ type Input struct {
 //     session id Gordon chose for the task's conversation (session.ID),
 //     the same for every run of the task, so a run resumes the session
 //     the previous one stored (internal/session);
-//   - task-wake and task-wake-discuss, the fired wake's fields (route.State.Wake): wake
+//   - task-wake, the fired wake's fields (route.State.Wake): wake
 //     (route.WakeText, also the Body) and wake_id;
 //   - alert-triage, the batch's fields (event.AlertBatch, never an
 //     alert's free text: the receiver kept none): task (the batch task's
@@ -224,7 +226,10 @@ func taskData(d Data, in Input, owner string) {
 	d["Title"], d["description"], d["Body"] = title, description, description
 	d["description_format"] = formatNames[format]
 	d["comment"], d["author"], d["message"] = "", "", ""
-	if c := in.Event.Command; c != nil && (c.Name == event.CommandDo || c.Name == event.CommandPlan) {
+	if c := in.Event.Command; c != nil && c.Name == event.CommandDo && id.Family == run.TaskFollowUp {
+		// A do's follow-up quotes the message on its own; a do that
+		// started the task (its implementation run) quotes the
+		// description, the message among the transcript's entries.
 		delete(d, "comment")
 		d["message"] = strconv.FormatInt(id.MessageID, 10)
 		d["author"], d["Body"] = owner, c.Text
@@ -273,8 +278,7 @@ func githubData(d Data, in Input) {
 // quotesTask reports a family whose Task quotes its task.
 func quotesTask(f run.Family) bool {
 	switch f {
-	case run.TaskImplement, run.TaskDiscuss, run.TaskFollowUp, run.TaskFollowUpAnswer, run.TaskFollowUpDiscuss,
-		run.TaskWake, run.TaskWakeDiscuss:
+	case run.TaskImplement, run.TaskFollowUp, run.TaskWake:
 		return true
 	}
 	return false

@@ -136,20 +136,13 @@ func (r *Resolver) quickAddDefaults(ctx context.Context, res quickadd.Result, ou
 	return nil
 }
 
-// quickAddMode is a quick-add line's mode as a create-task takes it:
-// plan is stored as discuss.
+// quickAddMode is a quick-add line's mode as a create-task takes it.
 func quickAddMode(m string) string {
-	if m == quickadd.ModePlan {
-		return storedPlan
-	}
 	return m
 }
 
 // modeName is a mode's stored name, as a create-task and the settings
-// take it: ask, do, discuss for PLAN.
+// take it: ask, do.
 func modeName(m TaskMode) string {
-	if m == TaskModePlan {
-		return storedPlan
-	}
 	return strings.ReplaceAll(strings.ToLower(string(m)), "_", "-")
 }

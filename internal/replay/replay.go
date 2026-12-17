@@ -68,7 +68,10 @@ type Delivery struct {
 	Source    event.Source      `json:"source"`
 	Headers   map[string]string `json:"headers,omitempty"`
 	Signature string            `json:"signature,omitempty"`
-	Body      json.RawMessage   `json:"body"`
+	// InboxID is the inbox row of a command delivery (0 for none): a do
+	// names its run after it.
+	InboxID int64           `json:"inbox_id,omitempty"`
+	Body    json.RawMessage `json:"body"`
 }
 
 // Ledger is an in-memory route.Ledger.
@@ -227,7 +230,7 @@ func (f Fixture) Build() (event.Delivery, error) {
 		}
 		headers[name] = value
 	}
-	return event.Delivery{Source: f.Delivery.Source, Headers: headers, Body: body.Bytes()}, nil
+	return event.Delivery{Source: f.Delivery.Source, Headers: headers, Body: body.Bytes(), InboxID: f.Delivery.InboxID}, nil
 }
 
 // headers copies the fixture's headers; unsigned drops any signature

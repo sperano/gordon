@@ -12,7 +12,7 @@ import (
 )
 
 // subtaskStore holds task 1 (Vikunja 1001) whose agent created a done
-// discuss subtask (task 2), a do subtask waiting for the owner's go
+// do subtask (task 2, approved), a do subtask waiting for the owner's go
 // (task 3, behind the first) and a do proposal not created yet, and
 // waits for the first two.
 func subtaskStore() *graphtest.Store {
@@ -23,7 +23,7 @@ func subtaskStore() *graphtest.Store {
 	}
 	s.Subtasks = map[int64]route.AgentSubtasks{1001: {
 		Items: []route.AgentSubtask{
-			{ID: 7, Title: "Ask", Mode: "discuss", State: route.ProposalApproved, Subtask: 1002, TaskID: 2,
+			{ID: 7, Title: "Ask", Mode: "do", State: route.ProposalApproved, Subtask: 1002, TaskID: 2,
 				Status: route.StatusDone, Ran: true},
 			{ID: 8, Title: "Do", Mode: "do", State: route.ProposalProposed, Subtask: 1003, TaskID: 3,
 				Status: route.StatusBacklog, BlockedBy: []int64{7}},
@@ -40,7 +40,7 @@ func TestAgentSubtasksOnTheParent(t *testing.T) {
 	wantData(t, run(t, subtaskStore(), `{ task(id: 1) { agentSubtasks {
 		proposals { id title mode state task blockedBy outcome } wake { id members } } proposalState } }`),
 		`{"task":{"agentSubtasks":{"proposals":[
-		{"id":"7","title":"Ask","mode":"PLAN","state":"APPROVED","task":"2","blockedBy":[],"outcome":"done"},
+		{"id":"7","title":"Ask","mode":"DO","state":"APPROVED","task":"2","blockedBy":[],"outcome":"done"},
 		{"id":"8","title":"Do","mode":"DO","state":"PROPOSED","task":"3","blockedBy":["7"],"outcome":null},
 		{"id":"9","title":"Later","mode":"DO","state":"PROPOSED","task":null,"blockedBy":[],"outcome":null}],
 		"wake":{"id":"4","members":["7","8"]}},"proposalState":null}}`)

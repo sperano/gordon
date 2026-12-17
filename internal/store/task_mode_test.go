@@ -164,7 +164,7 @@ func labelled(t *testing.T, dbURL, title, project, mode, creator string, labels 
 // TestMoveLabelledOpsTasks: each task the retired labels routed to a
 // label mode moves to ops with that mode's target and loses the label;
 // a task the labels did not route (another creator, an uncovered
-// project, two modes' labels, the discuss label, an ask task) keeps its
+// project, two modes' labels, an ask task) keeps its
 // mode and labels, but a row of a retired mode becomes do. A second call
 // moves nothing, so the owner's later set-mode stands.
 func TestMoveLabelledOpsTasks(t *testing.T) {
@@ -185,16 +185,18 @@ func TestMoveLabelledOpsTasks(t *testing.T) {
 		"no creator":        {labelled(t, dbURL, "gordon", "hollingsworth", "do", "", "ops"), want{store.ModeDo, "", 1}},
 		"uncovered project": {labelled(t, dbURL, "vigie", "vigie", "do", "eric", "ops"), want{store.ModeDo, "", 1}},
 		"two modes":         {labelled(t, dbURL, "two", "hollingsworth", "ops", "eric", "ops", "aws-apply"), want{store.ModeDo, "", 2}},
-		"discuss":           {labelled(t, dbURL, "plan", "hollingsworth", "discuss", "eric", "ops", "discuss"), want{store.ModeDiscuss, "", 2}},
+		"discuss label":     {labelled(t, dbURL, "plan", "hollingsworth", "do", "eric", "ops", "discuss"), want{store.ModeOps, "cluster", 1}},
 		"ask":               {labelled(t, dbURL, "ask", "hollingsworth", "ask", "eric", "ops"), want{store.ModeAsk, "", 1}},
 		"legacy, no label":  {labelled(t, dbURL, "bare", "hollingsworth", "ansible-apply", "eric"), want{store.ModeDo, "", 0}},
 	}
-	moved, err := s.MoveLabelledOpsTasks(ctx, legacyModes, "discuss")
+	moved, err := s.MoveLabelledOpsTasks(ctx, legacyModes)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if moved != 3 {
-		t.Errorf("moved %d tasks, want 3", moved)
+	// The removed discuss mode's label is inert: the task carrying it with
+	// the ops label moves too.
+	if moved != 4 {
+		t.Errorf("moved %d tasks, want 4", moved)
 	}
 	for name, c := range cases {
 		mode, target := modeOf(t, s, c.key)
@@ -208,7 +210,7 @@ func TestMoveLabelledOpsTasks(t *testing.T) {
 	if _, err := s.SetTaskMode(ctx, string(action.Task(ops)), "k", ops, store.ModeDo, ""); err != nil {
 		t.Fatal(err)
 	}
-	if moved, err := s.MoveLabelledOpsTasks(ctx, legacyModes, "discuss"); err != nil || moved != 0 {
+	if moved, err := s.MoveLabelledOpsTasks(ctx, legacyModes); err != nil || moved != 0 {
 		t.Fatalf("second move = %d, %v; want none", moved, err)
 	}
 	if mode, _ := modeOf(t, s, ops); mode != store.ModeDo {
@@ -221,7 +223,7 @@ func TestMoveLabelledOpsTasks(t *testing.T) {
 func TestMoveLabelledOpsTasksWithoutLabels(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	key := labelled(t, dbURL, "aws", "hollingsworth", "aws-apply", "eric", "aws-apply")
-	moved, err := s.MoveLabelledOpsTasks(ctx, []store.LegacyOpsLabel{{Target: "aws", Projects: []string{"hollingsworth"}}}, "")
+	moved, err := s.MoveLabelledOpsTasks(ctx, []store.LegacyOpsLabel{{Target: "aws", Projects: []string{"hollingsworth"}}})
 	if err != nil || moved != 0 {
 		t.Fatalf("move = %d, %v; want none", moved, err)
 	}
@@ -237,7 +239,7 @@ func TestMoveLabelledOpsTasksKeepsATargetedTask(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	key := labelled(t, dbURL, "aws", "hollingsworth", "ops", "eric", "ops")
 	storetest.Exec(t, dbURL, `UPDATE tasks SET ops_target = 'aws' WHERE id = $1`, key)
-	if moved, err := s.MoveLabelledOpsTasks(ctx, legacyModes, "discuss"); err != nil || moved != 0 {
+	if moved, err := s.MoveLabelledOpsTasks(ctx, legacyModes); err != nil || moved != 0 {
 		t.Fatalf("move = %d, %v; want none", moved, err)
 	}
 	if mode, target := modeOf(t, s, key); mode != store.ModeOps || target != "aws" {
@@ -255,7 +257,7 @@ func TestMoveLabelledOpsTasksWithoutOwner(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	key := labelled(t, dbURL, "ops", "hollingsworth", "do", "eric", "ops")
 	modes := []store.LegacyOpsLabel{{Label: "ops", Target: "cluster", Projects: []string{"hollingsworth"}}}
-	if moved, err := s.MoveLabelledOpsTasks(ctx, modes, "discuss"); err != nil || moved != 0 {
+	if moved, err := s.MoveLabelledOpsTasks(ctx, modes); err != nil || moved != 0 {
 		t.Fatalf("move = %d, %v; want none", moved, err)
 	}
 	if mode, target := modeOf(t, s, key); mode != store.ModeDo || target != "" {
@@ -278,7 +280,7 @@ func TestMoveLabelledOpsTasksYieldsToSetMode(t *testing.T) {
 		target string
 	}{
 		"mode and target": {`UPDATE tasks SET mode = 'ops', ops_target = 'aws' WHERE id = $1`, store.ModeOps, "aws"},
-		"mode only":       {`UPDATE tasks SET mode = 'discuss' WHERE id = $1`, store.ModeDiscuss, ""},
+		"mode only":       {`UPDATE tasks SET mode = 'ask' WHERE id = $1`, store.ModeAsk, ""},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -323,7 +325,7 @@ func moveWhileUpdating(t *testing.T, s *store.Store, dbURL, update string, key i
 	}
 	done := make(chan result, 1)
 	go func() {
-		moved, err := s.MoveLabelledOpsTasks(ctx, legacyModes, "discuss")
+		moved, err := s.MoveLabelledOpsTasks(ctx, legacyModes)
 		done <- result{moved, err}
 	}()
 	waitForLockWait(t, dbURL)

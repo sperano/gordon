@@ -48,7 +48,7 @@ func TestProjectSettingsPage(t *testing.T) {
 		reviewers maxConcurrencySlots colorPresets settings { `+settingsFields+` }
 		askLane { session agent turnTimeoutSeconds lastAsk { task at status } lastReply { task at status } } } }`)
 	wantData(t, a, `{"projectSettings":{"project":"gordon","repository":"","workspace":"","projects":["gordon","wiki"],
-		"modes":["ASK","DO","PLAN"],
+		"modes":["ASK","DO"],
 		"reviewers":["pr-challenger","idiomatic-go","idiomatic-rust","idiomatic-swift","idiomatic-typescript"],
 		"maxConcurrencySlots":100,
 		"colorPresets":["#e53935","#f4511e","#fb8c00","#f6bf26","#7cb342","#33b679","#0b8043","#039be5","#3f51b5",
@@ -98,14 +98,17 @@ func TestProjectSettingsPageRefusals(t *testing.T) {
 		s.Fail = map[string]error{method: errors.New("down")}
 		wantError(t, run(t, s, `{ projectSettings(project: "gordon") { project } }`), "down", `{"projectSettings":null}`)
 	}
-	s := editStore()
-	s.Settings["gordon"] = store.ProjectSettings{Project: "gordon", DefaultMode: "sideways"}
-	wantError(t, run(t, s, `{ projectSettings(project: "gordon") { project } }`),
-		`project gordon: unknown default mode "sideways"`, `{"projectSettings":null}`)
+	// A default mode the enum lacks, the removed discuss included.
+	for _, mode := range []store.TaskMode{"sideways", "discuss"} {
+		s := editStore()
+		s.Settings["gordon"] = store.ProjectSettings{Project: "gordon", DefaultMode: mode}
+		wantError(t, run(t, s, `{ projectSettings(project: "gordon") { project } }`),
+			`project gordon: unknown default mode "`+string(mode)+`"`, `{"projectSettings":null}`)
+	}
 }
 
 const editGordon = `mutation { updateProjectSettings(project: "gordon", settings: {color: "teal", defaultAgent: "claude-fable",
-	defaultMode: PLAN, defaultEffort: "max", reviewers: ["idiomatic-go", "pr-challenger"], concurrencySlots: 3, fixSuggestions: false}`
+	defaultMode: DO, defaultEffort: "max", reviewers: ["idiomatic-go", "pr-challenger"], concurrencySlots: 3, fixSuggestions: false}`
 
 // TestUpdateProjectSettingsReplacesThem: the edit replaces every field,
 // records the owner and answers the stored row.
@@ -114,10 +117,10 @@ func TestUpdateProjectSettingsReplacesThem(t *testing.T) {
 	s.Settings["gordon"] = store.ProjectSettings{Project: "gordon", Color: "blue", DefaultAgent: "gpt-sol", DefaultMode: store.ModeAsk,
 		FixSuggestions: true, UpdatedAt: settingsRead, UpdatedBy: "someone"}
 	wantData(t, asOwner(t, s, editGordon+`) { `+settingsFields+` } }`),
-		`{"updateProjectSettings":{"project":"gordon","color":"teal","defaultAgent":"claude-fable","defaultMode":"PLAN",
+		`{"updateProjectSettings":{"project":"gordon","color":"teal","defaultAgent":"claude-fable","defaultMode":"DO",
 			"defaultEffort":"max","reviewers":["idiomatic-go","pr-challenger"],"concurrencySlots":3,
 			"fixSuggestions":false,"updatedAt":"2026-12-07T11:00:00Z","updatedBy":"eric"}}`)
-	want := store.ProjectSettings{Project: "gordon", Color: "teal", DefaultAgent: "claude-fable", DefaultMode: store.ModeDiscuss,
+	want := store.ProjectSettings{Project: "gordon", Color: "teal", DefaultAgent: "claude-fable", DefaultMode: store.ModeDo,
 		DefaultEffort: "max", Reviewers: []string{"idiomatic-go", "pr-challenger"}, ConcurrencySlots: 3,
 		UpdatedAt: settingsWritten, UpdatedBy: "eric"}
 	if !reflect.DeepEqual(s.Settings["gordon"], want) {
@@ -155,7 +158,7 @@ func TestUpdateProjectSettingsNullEffortIsTheAgentsOwn(t *testing.T) {
 func TestUpdateProjectSettingsIfUnchanged(t *testing.T) {
 	s := editStore()
 	wantData(t, asOwner(t, s, `mutation { updateProjectSettings(project: "gordon", settings: {defaultAgent: "claude-fable",
-		defaultMode: PLAN, defaultEffort: "max", reviewers: ["idiomatic-go", "pr-challenger"], concurrencySlots: 3,
+		defaultMode: DO, defaultEffort: "max", reviewers: ["idiomatic-go", "pr-challenger"], concurrencySlots: 3,
 		fixSuggestions: false}, ifUpdatedAt: "2026-12-07T10:00:00.123456Z") { color defaultAgent updatedAt } }`),
 		`{"updateProjectSettings":{"color":"blue","defaultAgent":"claude-fable","updatedAt":"2026-12-07T11:00:00Z"}}`)
 	if got := s.Settings["gordon"].Color; got != "blue" {
@@ -182,7 +185,9 @@ func TestUpdateProjectSettingsRefusals(t *testing.T) {
 		"unknown agent": {edit("gordon", `{defaultAgent: "nobody", defaultMode: DO, reviewers: [], concurrencySlots: 0, fixSuggestions: true}`),
 			`invalid project settings: default_agent "nobody" is not a configured agent`},
 		"label mode": {edit("gordon", `{defaultAgent: "gpt-sol", defaultMode: AWS_APPLY, reviewers: [], concurrencySlots: 0, fixSuggestions: true}`),
-			`invalid project settings: default_mode "aws-apply": want one of [ask do discuss]`},
+			`invalid project settings: default_mode "aws-apply": want one of [ask do]`},
+		"removed plan mode": {edit("gordon", `{defaultAgent: "gpt-sol", defaultMode: PLAN, reviewers: [], concurrencySlots: 0, fixSuggestions: true}`),
+			`Value "PLAN" does not exist in "TaskMode!" enum.`},
 		"effort not taken": {edit("gordon", `{defaultAgent: "gpt-sol", defaultMode: DO, defaultEffort: "max", reviewers: [], concurrencySlots: 0, fixSuggestions: true}`),
 			`invalid project settings: default_effort "max": agent gpt-sol takes ["low" "medium" "high" "xhigh"]`},
 		"unknown reviewer": {edit("gordon", `{defaultAgent: "gpt-sol", defaultMode: DO, reviewers: ["nobody"], concurrencySlots: 0, fixSuggestions: true}`),

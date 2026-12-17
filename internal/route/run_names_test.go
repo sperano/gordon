@@ -32,11 +32,6 @@ func TestTaskRunsLeadWithTheGordonID(t *testing.T) {
 				route.State{Task: openTask(nil, "claude-opus")}, led)
 			return fd
 		}},
-		{"discuss", "sillage-discuss-opus", true, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
-			_, fd := decideCmd(t, router(), event.Command{Name: event.CommandStart},
-				route.State{Task: openTask([]string{"discuss"}, "claude-opus")}, led)
-			return fd
-		}},
 		{"ops", "hollingsworth-ops-opus", true, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
 			return opsModeStart(t, profile.TargetCluster, led)
 		}},
@@ -51,7 +46,7 @@ func TestTaskRunsLeadWithTheGordonID(t *testing.T) {
 			_, fd := decideDo(t, router(), messageID, fresh(5, 136, nil, "claude-opus"), led)
 			return fd
 		}},
-		{"answer", "sillage-followup-msg42", false, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
+		{"do on a task not started", "sillage-impl-opus", true, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
 			_, fd := decideDo(t, router(), messageID, fresh(5, 136, nil, "claude-opus"), led)
 			return fd
 		}},

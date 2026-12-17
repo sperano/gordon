@@ -20,9 +20,7 @@ func TestGordonLedNames(t *testing.T) {
 			"grdn-7-h-aws-apply-opus", "kelos/task-7"},
 		{Identity{Family: TaskImplement, Project: "h", Variant: "claude-opus", TaskID: 12, AnsibleApply: true},
 			"grdn-7-h-ansible-apply-opus", "kelos/task-7"},
-		{Identity{Family: TaskDiscuss, Project: "vigie", Variant: "gpt-sol", TaskID: 12}, "grdn-7-vigie-discuss-sol", "kelos/task-7"},
 		{Identity{Family: TaskFollowUp, Project: "vigie", TaskID: 12, CommentID: 3}, "grdn-7-vigie-followup-cmt3", "kelos/task-7"},
-		{Identity{Family: TaskFollowUpAnswer, Project: "vigie", TaskID: 12, MessageID: 3}, "grdn-7-vigie-followup-msg3", ""},
 		{Identity{Family: TaskWake, Project: "vigie", TaskID: 12, Wake: 2, Retry: 1}, "grdn-7-vigie-wake-w2-retry1", "kelos/task-7"},
 		{Identity{Family: PostMergeSteps, Project: "vigie", TaskID: 12, Step: 1, HeadSHA: "0123456789"}, "grdn-7-vigie-step1-01234567", ""},
 		{Identity{Family: AlertTriage, Project: "hollingsworth", Variant: "claude-opus", TaskID: 12, Batch: 41},
@@ -52,9 +50,9 @@ func TestTaskBranchByGordonID(t *testing.T) {
 		id   Identity
 		want string
 	}{
-		{Identity{Family: TaskFollowUpAnswer, Project: "vigie", TaskID: 12, GordonTaskID: 7, CommentID: 3}, "kelos/task-7"},
-		{Identity{Family: TaskFollowUpAnswer, Project: "vigie", TaskID: 12, CommentID: 3}, "kelos/vikunja-12"},
-		{Identity{Family: TaskFollowUpAnswer, Project: "vigie", CommentID: 3}, ""},
+		{Identity{Family: TaskFollowUp, Project: "vigie", TaskID: 12, GordonTaskID: 7, CommentID: 3}, "kelos/task-7"},
+		{Identity{Family: TaskFollowUp, Project: "vigie", TaskID: 12, CommentID: 3}, "kelos/vikunja-12"},
+		{Identity{Family: TaskFollowUp, Project: "vigie", CommentID: 3}, ""},
 		{Identity{Family: PRReview, Workspace: "vigie", PR: 4, GordonTaskID: 7, HeadRef: "kelos/task-7"}, ""},
 	} {
 		if got := c.id.TaskBranch(); got != c.want {

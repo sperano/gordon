@@ -30,16 +30,16 @@ type labelledTask struct {
 }
 
 // movableModes are the task modes whose start could run a label mode's
-// run. Ask (answered in its lane) and plan (read-only) never ran one.
+// run. Ask (answered in its lane) never ran one.
 var movableModes = []TaskMode{ModeDo, ModeOps, ModeAWSApply, ModeAnsibleApply}
 
 // legacyTarget is the retired label mode t's start ran in, as the
 // label routing decided it: none for a task whose mode never ran one
-// (ask, plan), one carrying the discuss label, one carrying the labels of
-// two modes covering its project (which ran nothing), and one its mode's
-// owner did not create.
-func legacyTarget(t labelledTask, modes []LegacyOpsLabel, discussLabel string) (LegacyOpsLabel, bool) {
-	if !slices.Contains(movableModes, t.mode) || discussLabel != "" && slices.Contains(t.labels, discussLabel) {
+// (ask), one carrying the labels of two modes covering its project (which
+// ran nothing), and one its mode's owner did not create. The removed
+// discuss mode's label is inert: it excludes nothing.
+func legacyTarget(t labelledTask, modes []LegacyOpsLabel) (LegacyOpsLabel, bool) {
+	if !slices.Contains(movableModes, t.mode) {
 		return LegacyOpsLabel{}, false
 	}
 	var found []LegacyOpsLabel
@@ -62,7 +62,7 @@ func legacyTarget(t labelledTask, modes []LegacyOpsLabel, discussLabel string) (
 // its mode, but a row of a retired mode (aws-apply, ansible-apply, or ops
 // without a target, which only an older release writes) becomes do, as
 // its start ran. It returns how many tasks moved to ops.
-func (s *Store) MoveLabelledOpsTasks(ctx context.Context, modes []LegacyOpsLabel, discussLabel string) (int, error) {
+func (s *Store) MoveLabelledOpsTasks(ctx context.Context, modes []LegacyOpsLabel) (int, error) {
 	var labels []string
 	for _, m := range modes {
 		if m.Label != "" {
@@ -76,7 +76,7 @@ func (s *Store) MoveLabelledOpsTasks(ctx context.Context, modes []LegacyOpsLabel
 			return err
 		}
 		for _, t := range tasks {
-			m, ok := legacyTarget(t, modes, discussLabel)
+			m, ok := legacyTarget(t, modes)
 			if !ok {
 				continue
 			}

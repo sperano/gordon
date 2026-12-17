@@ -52,7 +52,7 @@ func ValidColor(c string) bool {
 // Modes are the default modes a project may set. Ops is never a
 // project's default: only the owner's web command gives a task the ops
 // mode, with its target (create-task, set-mode).
-var Modes = []store.TaskMode{store.ModeAsk, store.ModeDo, store.ModeDiscuss}
+var Modes = []store.TaskMode{store.ModeAsk, store.ModeDo}
 
 // Seeds are the settings of each project of cfg, in its order: the agent
 // is the project's auto-assigned variant (the configuration's default

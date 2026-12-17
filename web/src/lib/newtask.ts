@@ -225,8 +225,8 @@ export interface CreateVariables extends Record<string, unknown> {
 
 /** The mutation's variables for draft under key: a field left at its
  * default is left out, so the worker takes the project's own when it
- * decides. send is the form's send button (Ask now, Plan now or Do
- * now, after the mode). */
+ * decides. send is the form's send button (Ask now or Do now, after
+ * the mode). */
 export function createVariables(
   draft: Draft,
   key: string,

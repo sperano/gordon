@@ -74,7 +74,7 @@ func TestOpsTask(t *testing.T) {
 		t.Fatalf("ops Task %s branch %q workspace %q sa %q labels %v", task.Metadata.Name, task.Spec.Branch,
 			task.WorkspaceName(), task.Spec.Worker.PodOverrides.ServiceAccountName, labels)
 	}
-	if _, discuss := labels[dispatch.DiscussLabel]; discuss {
+	if _, discuss := labels[removedDiscussLabel]; discuss {
 		t.Fatal("an ops Task carries the discuss label")
 	}
 	if !strings.HasSuffix(task.Spec.Prompt, opsParagraph+"\n") {

@@ -34,8 +34,8 @@ func workstationTool(t *testing.T, f *fixture, name string) tool {
 func TestWorkstationCreateTaskSchema(t *testing.T) {
 	f, _ := workstationFixture(t)
 	tl := workstationTool(t, f, ToolCreateTask)
-	if req := tl.InputSchema["required"]; !reflect.DeepEqual(req, []any{"title", "mode"}) {
-		t.Errorf("required %v, want title, mode", req)
+	if req := tl.InputSchema["required"]; !reflect.DeepEqual(req, []any{"title"}) {
+		t.Errorf("required %v, want title", req)
 	}
 	props := tl.InputSchema["properties"].(map[string]any)
 	wantID := map[string]any{"type": "integer", "minimum": float64(1), "description": "Gordon id of a task to " +
@@ -61,7 +61,7 @@ func TestWorkstationCreateTaskSchema(t *testing.T) {
 		t.Errorf("instructions %q, %v", init.Instructions, err)
 	}
 	// The task token's create_task keeps project optional.
-	if req := createTaskTool.InputSchema["required"]; !reflect.DeepEqual(req, []string{"title", "mode"}) {
+	if req := createTaskTool.InputSchema["required"]; !reflect.DeepEqual(req, []string{"title"}) {
 		t.Errorf("task token's required %v", req)
 	}
 }
@@ -71,14 +71,14 @@ func TestWorkstationCreateTaskSchema(t *testing.T) {
 // tasklessFiler with a fresh request id per call.
 func TestWorkstationCreateTaskWithoutTaskID(t *testing.T) {
 	f, cmds := workstationFixture(t)
-	args := `{"project":"vigie","title":"Probe","mode":"plan"}`
+	args := `{"project":"vigie","title":"Probe","mode":"do"}`
 	first := createdTask(t, f.call(ToolCreateTask, args))
 	again := createdTask(t, f.call(ToolCreateTask, args))
 	if first != (CreatedTask{Project: "vigie", RequestID: "r1", Note: unrelatedTaskNote}) ||
 		again != (CreatedTask{Project: "vigie", RequestID: "r2", Note: unrelatedTaskNote}) {
 		t.Errorf("answers %+v %+v", first, again)
 	}
-	newTask := &event.CommandNewTask{Title: "Probe", Mode: event.NewTaskDiscuss}
+	newTask := &event.CommandNewTask{Title: "Probe", Mode: event.NewTaskDo}
 	want := []event.Command{
 		{Key: "mcp-create_task-0-r1", Name: event.CommandCreateTask, Project: "vigie", NewTask: newTask},
 		{Key: "mcp-create_task-0-r2", Name: event.CommandCreateTask, Project: "vigie", NewTask: newTask},
@@ -119,7 +119,7 @@ func TestWorkstationCreateTaskRefusals(t *testing.T) {
 		`{"project":"","title":"T","mode":"do"}`:                     "project is required without task_id",
 		`{"task_id":0,"project":"gordon","title":"T","mode":"do"}`:   "task_id is required: the Gordon id of the task the tool acts on",
 		`{"task_id":"7","project":"gordon","title":"T","mode":"do"}`: "task_id is required: the Gordon id of the task the tool acts on",
-		`{"project":"gordon","title":"T","mode":"ask"}`:              "mode must be one of [plan do discuss]",
+		`{"project":"gordon","title":"T","mode":"ask"}`:              "mode must be one of [do]",
 	} {
 		a := f.rpc("tools/call", `{"name":"create_task","arguments":`+args+`}`)
 		if a.Error == nil || a.Error.Code != codeInvalidParams || a.Error.Message != want {

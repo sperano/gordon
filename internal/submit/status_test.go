@@ -49,7 +49,7 @@ func TestRunStatus(t *testing.T) {
 		want   []statusCall
 	}{
 		{"implementation succeeded", run.TaskImplement, 5, succeeded, []statusCall{{3, waiting}}},
-		{"discuss failed", run.TaskDiscuss, 5, failed, []statusCall{{3, waiting}}},
+		{"implementation failed", run.TaskImplement, 5, failed, []statusCall{{3, waiting}}},
 		{"follow-up succeeded", run.TaskFollowUp, 5, succeeded, []statusCall{{3, waiting}}},
 		{"wake succeeded", run.TaskWake, 5, succeeded, []statusCall{{3, waiting}}},
 		{"limit stop", run.TaskImplement, 5, limited, []statusCall{{3, queued}}},

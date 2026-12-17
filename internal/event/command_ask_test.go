@@ -113,10 +113,10 @@ func TestAskRowRefusals(t *testing.T) {
 
 // TestAskOwnerCommandsAreTheOwnersTaskCommands: each is a web app's
 // command on a task, none an agent's own nor a message that starts an
-// ask; the owner's go and no-go on proposals and the do and plan
-// messages are among them.
+// ask; the owner's go and no-go on proposals and the do message are
+// among them.
 func TestAskOwnerCommandsAreTheOwnersTaskCommands(t *testing.T) {
-	for _, name := range slices.Concat(event.OwnerSubtaskCommands, []event.CommandName{event.CommandDo, event.CommandPlan}) {
+	for _, name := range slices.Concat(event.OwnerSubtaskCommands, []event.CommandName{event.CommandDo}) {
 		if !slices.Contains(event.AskOwnerCommands, name) {
 			t.Errorf("%s is no ask's owner's command", name)
 		}

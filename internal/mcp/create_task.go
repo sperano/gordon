@@ -40,10 +40,10 @@ var createTaskTool = writeTool(ToolCreateTask, "Create task", "File a standalone
 	"description": map[string]any{"type": "string", "maxLength": event.MaxSubtaskDescText,
 		"description": "Markdown (GitHub flavour); raw HTML is dropped."},
 	"mode": map[string]any{"type": "string", "enum": subtaskModes,
-		"description": "plan (formerly discuss, still read): answers without a branch. do: implements on its own branch."},
+		"description": "do, the only mode (the default): implements on its own branch once the owner starts it."},
 	"agent":  map[string]any{"type": "string", "description": "Agent variant; omitted: the project's default."},
 	"effort": map[string]any{"type": "string", "description": "Effort; omitted: the project's and agent's."},
-}, "title", "mode")
+}, "title")
 
 // CreatedTask is create_task's answer: Gordon queued the task, or a
 // request_id queued before (Duplicate), whose first request is the one
@@ -66,7 +66,7 @@ type createTaskArgs struct {
 }
 
 func (a createTaskArgs) check() *toolError {
-	if !slices.Contains(subtaskModes, a.Mode) {
+	if a.Mode != "" && !slices.Contains(subtaskModes, a.Mode) {
 		return invalid("mode must be one of %v", subtaskModes)
 	}
 	return a.writeArgs.check()
@@ -117,12 +117,12 @@ func (s *Server) createUnrelatedTask(ctx context.Context, raw json.RawMessage) (
 	return s.sendCreateTask(ctx, a.writeArgs, a.command(a.Project), tasklessFiler)
 }
 
-// command is the create-task of a in project, related to relations, its
-// plan mode read as discuss.
+// command is the create-task of a in project, related to relations, do
+// when a names no mode.
 func (a createTaskArgs) command(project string, relations ...event.CommandRelation) event.Command {
 	mode := a.Mode
-	if mode == subtaskPlan {
-		mode = event.NewTaskDiscuss
+	if mode == "" {
+		mode = event.NewTaskDo
 	}
 	return event.Command{Name: event.CommandCreateTask, Project: project, NewTask: &event.CommandNewTask{
 		Title: a.Title, Description: a.Description, Mode: mode, Agent: a.Agent, Effort: a.Effort,

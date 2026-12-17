@@ -96,8 +96,8 @@ type Reads struct {
 // subtasks (the default case of Router.chain), or may be complete: it
 // carries the chain label, is open, and either every subtask in its
 // fresh relations is done, whatever its row, labels and blockers (the
-// chain may close: Router.chain), or it is not held by the discuss or
-// no-agent label, not blocked, and its row is under way. Only then are
+// chain may close: Router.chain), or it is not held by the no-agent
+// label, not blocked, and its row is under way. Only then are
 // its subtasks and comments read, so a done, idle or paused parent's
 // decision never waits on reads it does not use.
 func (r Router) ChainTask(t event.Task, led Ledger) bool {
@@ -108,8 +108,7 @@ func (r Router) ChainTask(t event.Task, led Ledger) bool {
 	if subtasksDone(t) {
 		return true
 	}
-	if t.HasLabel(p.DiscussLabel) ||
-		t.HasLabel(p.NoAgentLabel) || len(t.OpenBlockers()) > 0 {
+	if t.HasLabel(p.NoAgentLabel) || len(t.OpenBlockers()) > 0 {
 		return false
 	}
 	return slices.Contains(chainActiveStatuses, led.TaskStatus(t.ID))

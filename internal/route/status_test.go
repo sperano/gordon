@@ -100,15 +100,19 @@ func TestCommandStatus(t *testing.T) {
 
 // TestFollowUpStatus: a follow-up run started on a task makes it running,
 // in review or ready to merge included, unless it is running (a closed row is a reopened task's,
-// opened again); an unanswered request changes nothing.
+// opened again); a do on a task not started is its start, running from
+// any status; an unanswered request changes nothing.
 func TestFollowUpStatus(t *testing.T) {
 	r := router()
 	waiting := fresh(5, 136, []string{"action-needed"}, "claude-opus")
 	waiting.Title = "T"
-	d, _ := decideDo(t, r, messageID, waiting, replay.Ledger{})
+	d, _ := decideDo(t, r, messageID, waiting, rowStatus(route.StatusWaitingOnYou))
 	expect(t, d, route.Dispatch, "")
 	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "running",
 		From: []string{"backlog", "queued", "waiting_on_you", "review", "ready_to_merge", "done", "wont_do"}})
+	d, _ = decideDo(t, r, messageID, waiting, replay.Ledger{})
+	expect(t, d, route.Dispatch, "")
+	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "running"})
 	done := &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}
 	d, _ = decideDo(t, r, messageID, done, replay.Ledger{})
 	if d.Outcome == route.Dispatch {

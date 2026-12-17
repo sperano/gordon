@@ -1,0 +1,63 @@
+{
+  "description": "The owner's do on a task not started whose blocker is still open waits as a start does: nothing is submitted, the row queued.",
+  "delivery": {
+    "source": "command",
+    "inbox_id": 44,
+    "body": {
+      "key": "do-1",
+      "task": 4303,
+      "command": "do",
+      "text": "Also cover the README."
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4303,
+      "project_id": 3,
+      "done": false,
+      "labels": [
+        "feature"
+      ],
+      "assignees": [
+        "claude-opus"
+      ],
+      "gordon_only": true,
+      "gordon_id": 4303,
+      "relations": {
+        "blocked_by": [
+          {
+            "id": 5000,
+            "project_id": 136,
+            "done": false,
+            "title": "blocker"
+          }
+        ]
+      }
+    }
+  },
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4303,
+        "status": "queued"
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "act",
+    "delivery_key": "command/task/4303/do-1",
+    "request_key": "command/task/4303/do-1",
+    "families": [
+      {
+        "family": "task-command",
+        "project": "hollingsworth",
+        "outcome": "act",
+        "reason": "blocked"
+      }
+    ],
+    "status_change": {
+      "task_id": 4303,
+      "status": "queued"
+    }
+  }
+}

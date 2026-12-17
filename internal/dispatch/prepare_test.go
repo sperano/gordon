@@ -140,6 +140,65 @@ func TestTranscriptReadLeavesOutTheDecidedDelivery(t *testing.T) {
 	}
 }
 
+// doStartRendered is the sample do's entry as the implementation run it
+// started quotes it, after sampleRendered: the owner's message, its ref
+// the message's.
+const doStartRendered = "[2026-12-01 09:07 UTC] eric (owner) <message/42>:\n" + messageText
+
+// TestTranscriptReadAddsTheMessageOfADoStart: the implementation run a
+// do started (a do on a task not started) quotes the description, so its
+// prompt's transcript ends with the do's message, as its entry is
+// recorded: the entry is not recorded yet when the run is prepared, so
+// the Preparer renders it from the delivery, after a read that leaves
+// the delivery's own keys out (an earlier attempt may have recorded
+// them). A do an ask sent for the owner is quoted as the ask's relay.
+// A do's follow-up and a start's implementation run add nothing.
+func TestTranscriptReadAddsTheMessageOfADoStart(t *testing.T) {
+	cases := []struct {
+		name   string
+		s      sample
+		family run.Family
+		// added is the entry rendered after sampleRendered, "" for none.
+		added string
+	}{
+		{"do on a task not started", messageSent(vikunjaTask(gordonID)), run.TaskCommand, doStartRendered},
+		{"ask's do on a task not started", askMessageSent(vikunjaTask(gordonID), "claude-opus"), run.TaskCommand,
+			"[2026-12-01 09:07 UTC] claude-opus (ask, relaying the owner's instruction in its own words) " +
+				"<ask-for-owner/message/42>:\n" + messageText},
+		{"do on a started task", messageSent(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp, ""},
+		{"start", taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ev, err := event.Parse(c.s.delivery)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ev.DeliveryKey == "" || ev.RequestKey == "" {
+				t.Fatalf("sample keys %q, %q: want both", ev.DeliveryKey, ev.RequestKey)
+			}
+			// The read lacks the do's entry, as on a first attempt.
+			tr := &fakeTranscripts{t: sampleTranscript()}
+			dec := prepareTranscript(t, fixture(t), tr, c.s)
+			fd := familyOf(t, dec, c.family)
+			if fd.Outcome != route.Dispatch || len(fd.Runs) != 1 || fd.Runs[0].Task == nil {
+				t.Fatalf("%s %s %+v, want one run built", fd.Outcome, fd.Reason, fd.Runs)
+			}
+			want := []transcriptRead{{taskID, []string{ev.DeliveryKey, ev.RequestKey}, dispatch.TranscriptEntryLimit}}
+			if !reflect.DeepEqual(tr.reads, want) {
+				t.Fatalf("reads %+v, want %+v", tr.reads, want)
+			}
+			rendered := sampleRendered
+			if c.added != "" {
+				rendered += "\n\n" + c.added
+			}
+			if !strings.Contains(fd.Runs[0].Task.Spec.Prompt, transcriptBlock(rendered)) {
+				t.Fatalf("prompt lacks the transcript %q:\n%s", rendered, fd.Runs[0].Task.Spec.Prompt)
+			}
+		})
+	}
+}
+
 func TestTranscriptUnreadableSaysSo(t *testing.T) {
 	cases := map[string]*fakeTranscripts{
 		"read failed": {err: errors.New("store down")},

@@ -274,10 +274,10 @@ func TestTasksMatchGoldens(t *testing.T) {
 		{"implement", taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement, profile.ModeImplement},
 		{"implement-sonnet", taskUpdated(vikunjaTask(gordonID), "claude-sonnet"), run.TaskImplement, profile.ModeImplement},
 		{"implement-puckdb", taskUpdated(vikunjaTask(puckdbID), "claude-opus"), run.TaskImplement, profile.ModeImplement},
-		{"discuss", taskUpdated(vikunjaTask(gordonID, "discuss"), "claude-opus"), run.TaskDiscuss, profile.ModeDiscuss},
+		// A do on a task not started (the ledger's rows are queued) is its
+		// start: the implementation run, decided in the command family.
+		{"implement-do", messageSent(vikunjaTask(gordonID)), run.TaskCommand, profile.ModeImplement},
 		{"followup", messageSent(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp, profile.ModeFollowUp},
-		{"followup-answer", messageSent(vikunjaTask(gordonID)), run.TaskFollowUpAnswer, profile.ModeAnswer},
-		{"followup-discuss", messageSent(vikunjaTask(gordonID, "discuss")), run.TaskFollowUpDiscuss, profile.ModeDiscuss},
 		{"pr-followup", prComment(), run.PRFollowUp, profile.ModeFollowUp},
 		{"pr-review", prOpened(), run.PRReview, profile.ModeReview},
 		{"pr-conflict", conflicted(), run.PRConflict, profile.ModeFollowUp},
@@ -342,48 +342,53 @@ func TestConflictReadsTheFreshPullRequest(t *testing.T) {
 	}
 }
 
-// TestPermissionModes checks what each mode's Task may do: discuss runs
-// read-only with the discuss label, the writing modes on the writing
-// Workspace, each as its profile's ServiceAccount.
+// TestPermissionModes checks what each mode's Task may do: the writing
+// modes on the writing Workspace, each as its profile's ServiceAccount;
+// no Task carries the removed discuss label (its key stays reserved),
+// the inert discuss label on the task included.
 func TestPermissionModes(t *testing.T) {
 	cfg := fixture(t)
 	cases := []struct {
+		name                   string
 		sample                 sample
 		family                 run.Family
 		profile, sa, workspace string
-		discuss                bool
 		branch                 string
 	}{
-		{taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement, "default", "", "gordon", false, "kelos/task-2051"},
-		{taskUpdated(vikunjaTask(gordonID, "discuss"), "claude-opus"), run.TaskDiscuss, "discuss-default", "", "gordon-readonly", true, "kelos/task-2051"},
-		{messageSent(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp, "default", "", "gordon", false, "kelos/task-2051"},
-		{messageSent(vikunjaTask(gordonID)), run.TaskFollowUpAnswer, "default", "", "gordon", false, ""},
-		{messageSent(vikunjaTask(gordonID, "discuss")), run.TaskFollowUpDiscuss, "discuss-default", "", "gordon-readonly", true, ""},
-		{prComment(), run.PRFollowUp, "default", "", "gordon", false, "kelos/task-2051"},
-		{prOpened(), run.PRReview, "review", "pr-review", "gordon", false, ""},
-		{taskUpdated(vikunjaTask(puckdbID), "claude-opus"), run.TaskImplement, "puckdb", "image-build-submitter", "puckdb", false, "kelos/task-2051"},
-		{taskUpdated(vikunjaTask(puckdbID, "discuss"), "claude-opus"), run.TaskDiscuss, "puckdb-discuss", "kelos-discuss", "puckdb-readonly", true, "kelos/task-2051"},
-		{prOpenedIn("sperano/puckdb"), run.PRReview, "puckdb-review", "pr-review", "puckdb", false, ""},
-		{taskUpdated(vikunjaTask(mactestID), "claude-opus"), run.TaskImplement, "mactest", "", "solitaire", false, "kelos/task-2051"},
-		{taskUpdated(vikunjaTask(mactestID, "discuss"), "claude-opus"), run.TaskDiscuss, "mactest-discuss", "", "solitaire-readonly", true, "kelos/task-2051"},
+		{"implement", taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement, "default", "", "gordon", "kelos/task-2051"},
+		{"implement with the inert discuss label", taskUpdated(vikunjaTask(gordonID, "discuss"), "claude-opus"), run.TaskImplement,
+			"default", "", "gordon", "kelos/task-2051"},
+		{"implement started by a do", messageSent(vikunjaTask(gordonID)), run.TaskCommand, "default", "", "gordon", "kelos/task-2051"},
+		{"follow-up", messageSent(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp, "default", "", "gordon", "kelos/task-2051"},
+		{"pr follow-up", prComment(), run.PRFollowUp, "default", "", "gordon", "kelos/task-2051"},
+		{"pr review", prOpened(), run.PRReview, "review", "pr-review", "gordon", ""},
+		{"puckdb implement", taskUpdated(vikunjaTask(puckdbID), "claude-opus"), run.TaskImplement, "puckdb", "image-build-submitter",
+			"puckdb", "kelos/task-2051"},
+		{"puckdb review", prOpenedIn("sperano/puckdb"), run.PRReview, "puckdb-review", "pr-review", "puckdb", ""},
+		{"mactest implement", taskUpdated(vikunjaTask(mactestID), "claude-opus"), run.TaskImplement, "mactest", "", "solitaire",
+			"kelos/task-2051"},
 	}
 	for _, tc := range cases {
-		t.Run(string(tc.family)+"/"+tc.profile, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			rn, _ := prepared(t, cfg, tc.sample, tc.family)
 			task := rn.Task
 			sa := ""
 			if task.Spec.Worker.PodOverrides != nil {
 				sa = task.Spec.Worker.PodOverrides.ServiceAccountName
 			}
-			_, discuss := task.Metadata.Labels[dispatch.DiscussLabel]
+			_, discuss := task.Metadata.Labels[removedDiscussLabel]
 			if task.Metadata.Labels[dispatch.ProfileLabel] != tc.profile || sa != tc.sa ||
-				task.WorkspaceName() != tc.workspace || discuss != tc.discuss || task.Spec.Branch != tc.branch {
+				task.WorkspaceName() != tc.workspace || discuss || task.Spec.Branch != tc.branch {
 				t.Fatalf("profile %q sa %q workspace %q discuss %v branch %q", task.Metadata.Labels[dispatch.ProfileLabel],
 					sa, task.WorkspaceName(), discuss, task.Spec.Branch)
 			}
 		})
 	}
 }
+
+// removedDiscussLabel is the Task label the discuss mode's Tasks carried;
+// the mode is gone and no Task carries it.
+const removedDiscussLabel = "vikunja.spe.quebec/discuss"
 
 // TestNewVariantIsConfiguration: a variant the routing configuration
 // gains (a new model and effort) dispatches with one more Variants entry
@@ -446,24 +451,24 @@ func envNamed(name string) json.RawMessage {
 
 // TestPodPiecesComposeInOrder: env is the family's, the Workspace's, the
 // profile's then the variant's; a later piece's resources or affinity
-// wins. A discuss run takes its project's Workspace pieces, keyed by the
-// writing Workspace, though its Task names the read-only copy.
+// wins. The run takes its project's Workspace pieces, keyed by the
+// Workspace its Task names.
 func TestPodPiecesComposeInOrder(t *testing.T) {
 	cfg := fixture(t)
-	f := cfg.Families[run.TaskDiscuss]
+	f := cfg.Families[run.TaskImplement]
 	f.Pod.Env = append(f.Pod.Env, envNamed("FROM_FAMILY"))
 	f.Pod.Resources, f.Pod.Affinity = json.RawMessage(`{"limits":{"cpu":"1"}}`), json.RawMessage(`{"a":"family"}`)
-	cfg.Families[run.TaskDiscuss] = f
+	cfg.Families[run.TaskImplement] = f
 	cfg.Workspaces = map[string]dispatch.Pod{"gordon": {Env: []json.RawMessage{envNamed("FROM_WORKSPACE")}}}
-	p := cfg.Profiles["discuss-default"]
+	p := cfg.Profiles["default"]
 	p.Pod.Env = append(p.Pod.Env, envNamed("FROM_PROFILE"))
 	p.Pod.Resources = json.RawMessage(`{"limits":{"cpu":"2"}}`)
-	cfg.Profiles["discuss-default"] = p
+	cfg.Profiles["default"] = p
 	v := cfg.Variants["claude-opus"]
 	v.Pod.Env = append(v.Pod.Env, envNamed("FROM_VARIANT"))
 	v.Pod.Affinity = json.RawMessage(`{"a":"variant"}`)
 	cfg.Variants["claude-opus"] = v
-	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID, "discuss"), "claude-opus"), run.TaskDiscuss)
+	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
 	po := rn.Task.Spec.Worker.PodOverrides
 	var order []string
 	for _, e := range po.Env {
@@ -478,8 +483,8 @@ func TestPodPiecesComposeInOrder(t *testing.T) {
 	if string(po.Resources) != `{"limits":{"cpu":"2"}}` || string(po.Affinity) != `{"a":"variant"}` {
 		t.Fatalf("resources %s affinity %s, want the profile's and the variant's", po.Resources, po.Affinity)
 	}
-	if rn.Task.WorkspaceName() != "gordon-readonly" {
-		t.Fatalf("workspace %s, want the read-only copy", rn.Task.WorkspaceName())
+	if rn.Task.WorkspaceName() != "gordon" {
+		t.Fatalf("workspace %s, want the project's", rn.Task.WorkspaceName())
 	}
 }
 
@@ -487,14 +492,14 @@ func TestPodPiecesComposeInOrder(t *testing.T) {
 // start after every piece's extra ones, a later piece's included.
 func TestLastInitContainersFollowEveryPiece(t *testing.T) {
 	cfg := fixture(t)
-	f := cfg.Families[run.TaskDiscuss]
+	f := cfg.Families[run.TaskImplement]
 	f.Pod.ExtraInitContainers = append(f.Pod.ExtraInitContainers, json.RawMessage(`{"name":"from-family"}`))
 	f.Pod.LastInitContainers = append(f.Pod.LastInitContainers, json.RawMessage(`{"name":"from-family-last"}`))
-	cfg.Families[run.TaskDiscuss] = f
-	p := cfg.Profiles["discuss-default"]
+	cfg.Families[run.TaskImplement] = f
+	p := cfg.Profiles["default"]
 	p.Pod.ExtraInitContainers = append(p.Pod.ExtraInitContainers, json.RawMessage(`{"name":"from-profile"}`))
-	cfg.Profiles["discuss-default"] = p
-	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID, "discuss"), "claude-opus"), run.TaskDiscuss)
+	cfg.Profiles["default"] = p
+	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
 	var order []string
 	for _, c := range rn.Task.Spec.Worker.PodOverrides.ExtraInitContainers {
 		var named struct{ Name string }

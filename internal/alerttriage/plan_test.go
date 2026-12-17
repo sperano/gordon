@@ -64,7 +64,7 @@ func TestOneBatchTakesEveryNewCauseOldestFirst(t *testing.T) {
 		t.Fatalf("batch %+v, want the three causes in one batch, the oldest first", p.Batch)
 	}
 	task := p.Batch.Task
-	if task.Project != "hollingsworth" || task.Mode != store.ModeDiscuss || task.Agent != "claude-opus" ||
+	if task.Project != "hollingsworth" || task.Mode != store.ModeDo || task.Agent != "claude-opus" ||
 		task.Effort != "high" || task.Title != "Alert triage: HostDown, KubePodCrashLooping, NodeDiskFull" {
 		t.Errorf("task %+v", task)
 	}

@@ -45,7 +45,7 @@ const (
 	// SyncLabel makes the target carry the Value label of the task
 	// Detail names, exactly as created by the configured creator.
 	SyncLabel Kind = "sync-label"
-	// CancelRun stops a task's implementation and discuss runs:
+	// CancelRun stops a task's implementation runs:
 	// queued submissions are cancelled, live Kelos Tasks deleted.
 	CancelRun Kind = "cancel-run"
 	// RetractRun takes back a task's queued follow-ups, the runs

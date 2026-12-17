@@ -1,0 +1,49 @@
+{
+  "description": "The owner's do on a done task is refused as a start of a done task is: no run answers it, the status stays.",
+  "delivery": {
+    "source": "command",
+    "inbox_id": 43,
+    "body": {
+      "key": "do-1",
+      "task": 4302,
+      "command": "do",
+      "text": "Also cover the README."
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4302,
+      "project_id": 3,
+      "done": true,
+      "labels": [
+        "feature"
+      ],
+      "assignees": [
+        "claude-opus"
+      ],
+      "gordon_only": true,
+      "gordon_id": 4302
+    }
+  },
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4302,
+        "status": "done"
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "ignore",
+    "delivery_key": "command/task/4302/do-1",
+    "request_key": "command/task/4302/do-1",
+    "families": [
+      {
+        "family": "task-command",
+        "project": "hollingsworth",
+        "outcome": "ignore",
+        "reason": "task-done"
+      }
+    ]
+  }
+}

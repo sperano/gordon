@@ -44,6 +44,9 @@ func TestCommandSetMode(t *testing.T) {
 		{"ops back to do", modeTask(event.NewTaskOps, profile.TargetAWS), setMode(event.SetModeDo, ""), "do"},
 		{"the same mode", modeTask(event.NewTaskOps, profile.TargetAWS), setMode(event.SetModeOps, profile.TargetAWS),
 			"ops:aws"},
+		// The removed discuss mode's label is inert: the task is a do.
+		{"the discuss label on a do task", modeTask(event.NewTaskDo, "", "discuss"),
+			setMode(event.SetModeOps, profile.TargetCluster), "ops:cluster"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -63,7 +66,7 @@ func TestCommandSetMode(t *testing.T) {
 }
 
 // TestCommandSetModeRefusals: a set-mode writes nothing on a done task,
-// an ask or a plan task, while one of the task's runs is live, or for a
+// an ask task, while one of the task's runs is live, or for a
 // target that does not cover the task's project.
 func TestCommandSetModeRefusals(t *testing.T) {
 	done := modeTask(event.NewTaskDo, "")
@@ -80,10 +83,6 @@ func TestCommandSetModeRefusals(t *testing.T) {
 	}{
 		{"done", opsRouter(), done, setMode(event.SetModeOps, profile.TargetCluster), replay.Ledger{}, route.ReasonTaskDone},
 		{"ask task", opsRouter(), modeTask(event.NewTaskAsk, ""), setMode(event.SetModeOps, profile.TargetCluster),
-			replay.Ledger{}, route.ReasonModeNotSettable},
-		{"plan task", opsRouter(), modeTask(event.NewTaskDiscuss, "", "discuss"),
-			setMode(event.SetModeOps, profile.TargetCluster), replay.Ledger{}, route.ReasonModeNotSettable},
-		{"plan label on a do task", opsRouter(), modeTask(event.NewTaskDo, "", "discuss"), setMode(event.SetModeDo, ""),
 			replay.Ledger{}, route.ReasonModeNotSettable},
 		{"target off", router(), modeTask(event.NewTaskDo, ""), setMode(event.SetModeOps, profile.TargetCluster),
 			replay.Ledger{}, route.ReasonOpsNotCovered},

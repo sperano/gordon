@@ -42,7 +42,7 @@ func TestGetTaskRelated(t *testing.T) {
 // empty HTML one.
 func TestGetTaskUnsetDescription(t *testing.T) {
 	r := newFixture(t).call(ToolGetTask, `{"task_id":9}`)
-	want := `{"id":9,"project":"gordon","title":"M4.7","status":"queued","mode":"discuss",` +
+	want := `{"id":9,"project":"gordon","title":"M4.7","status":"queued","mode":"do",` +
 		`"agent":"codex","effort":"","local":false,"manual_steps":false,"fix_suggestions":false,"own":false,` +
 		`"description":"","description_format":"html"}`
 	if r.IsError || string(r.StructuredContent) != want {
@@ -109,7 +109,7 @@ func TestListRelations(t *testing.T) {
 	r := newFixture(t).call(ToolListRelations, `{}`)
 	want := `{"task_id":7,"relations":[` +
 		`{"kind":"parent","task":{"id":8,"project":"gordon","title":"M1","status":"backlog","mode":"do","agent":""}},` +
-		`{"kind":"subtask","task":{"id":9,"project":"gordon","title":"M4.7","status":"queued","mode":"discuss","agent":"codex"}}]}`
+		`{"kind":"subtask","task":{"id":9,"project":"gordon","title":"M4.7","status":"queued","mode":"do","agent":"codex"}}]}`
 	if r.IsError || string(r.StructuredContent) != want {
 		t.Fatalf("%s\nwant %s", r.StructuredContent, want)
 	}
@@ -118,7 +118,7 @@ func TestListRelations(t *testing.T) {
 func TestListSubtasks(t *testing.T) {
 	f := newFixture(t)
 	r := f.call(ToolListSubtasks, `{}`)
-	want := `{"task_id":7,"subtasks":[{"id":9,"project":"gordon","title":"M4.7","status":"queued","mode":"discuss","agent":"codex"}]}`
+	want := `{"task_id":7,"subtasks":[{"id":9,"project":"gordon","title":"M4.7","status":"queued","mode":"do","agent":"codex"}]}`
 	if r.IsError || string(r.StructuredContent) != want {
 		t.Fatalf("%s\nwant %s", r.StructuredContent, want)
 	}

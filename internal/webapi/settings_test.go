@@ -18,7 +18,7 @@ func settingsStore() *graphtest.Store {
 }
 
 const editSettings = `mutation { updateProjectSettings(project: "gordon", settings: {defaultAgent: "gpt-sol",
-	defaultMode: PLAN, reviewers: [], concurrencySlots: 4, fixSuggestions: true}) { defaultAgent updatedBy } }`
+	defaultMode: ASK, reviewers: [], concurrencySlots: 4, fixSuggestions: true}) { defaultAgent updatedBy } }`
 
 // TestSettingsEditRecordsTheOwner: the API's owner, the one caller it
 // answers, is the editor an edit of a project's settings records.
@@ -29,7 +29,7 @@ func TestSettingsEditRecordsTheOwner(t *testing.T) {
 	if strings.TrimSpace(rec.Body.String()) != want {
 		t.Fatalf("answer %q, want %s", rec.Body.String(), want)
 	}
-	if got := s.Settings["gordon"]; got.UpdatedBy != owner || got.DefaultMode != store.ModeDiscuss || got.ConcurrencySlots != 4 {
+	if got := s.Settings["gordon"]; got.UpdatedBy != owner || got.DefaultMode != store.ModeAsk || got.ConcurrencySlots != 4 {
 		t.Fatalf("stored %+v, want eric's edit", got)
 	}
 	// Nobody else edits anything.

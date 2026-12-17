@@ -18,20 +18,15 @@ const (
 	ProfileDefault           = "default"
 	ProfileImageBuild        = "image-build-submitter"
 	ProfilePuckDB            = "puckdb"
-	ProfileDiscuss           = "discuss"
-	ProfileDiscussDefault    = "discuss-default"
-	ProfilePuckDBDiscuss     = "puckdb-discuss"
 	ProfileReview            = "review"
 	ProfilePuckDBReview      = "puckdb-review"
 	ProfileMactest           = "mactest"
-	ProfileMactestDiscuss    = "mactest-discuss"
 	reviewServiceAccount     = "pr-review"
 	effortMedium             = "medium"
 	defaultVariant           = "claude-opus"
 	sonnetVariant            = "claude-sonnet"
 	stackGo, stackRust       = "go-service", "rust"
 	stackWeb, stackSwift     = "web", "swift"
-	discussServiceAccount    = "kelos-discuss"
 	imageBuildServiceAccount = "image-build-submitter"
 )
 
@@ -90,12 +85,6 @@ func profiles() map[string]Profile {
 		ProfilePuckDB: {ServiceAccount: imageBuildServiceAccount,
 			Capabilities: []Capability{GitHubWrite, GitHubReadOnly, ImageBuildSubmit, ClusterRead, PostgresTest, PuckDBProdReadOnly}},
 		ProfileMactest: {Capabilities: []Capability{GitHubWrite, GitHubReadOnly, Mactest}},
-		ProfileDiscuss: {ServiceAccount: discussServiceAccount, ReadOnly: true,
-			Capabilities: []Capability{GitHubReadOnly, ClusterRead}},
-		ProfileDiscussDefault: {ReadOnly: true, Capabilities: []Capability{GitHubReadOnly}},
-		ProfilePuckDBDiscuss: {ServiceAccount: discussServiceAccount, ReadOnly: true,
-			Capabilities: []Capability{GitHubReadOnly, ClusterRead, PostgresTest, PuckDBProdReadOnly}},
-		ProfileMactestDiscuss: {ReadOnly: true, Capabilities: []Capability{GitHubReadOnly, Mactest}},
 		// The agent container's token is shadowed: only the supersede init
 		// container uses pr-review's Task rights.
 		ProfileReview: {ServiceAccount: reviewServiceAccount, Capabilities: []Capability{GitHubWrite, GitHubReadOnly}},
@@ -156,8 +145,8 @@ func policy() Policy {
 		Owner: "eric", GitHubOwner: "sperano", Trigger: "/gordon",
 		PullRequestAuthors: []string{"sperano", "gordon-cole-ai[bot]"},
 		ReviewSkipAuthors:  []string{"renovate[bot]", "dependabot[bot]"},
-		DiscussLabel:       "discuss", NoAgentLabel: "no-agent",
-		ChainLabel: "chain", PROpenLabel: "pr open",
+		NoAgentLabel:       "no-agent",
+		ChainLabel:         "chain", PROpenLabel: "pr open",
 		MergeCloseLabels: []string{"pr open", "ready to merge", "round-limit-reached"},
 		CloseLabels:      []string{"pr open", "ready to merge", "round-limit-reached"},
 		AgentErrorLabel:  "agent-error",

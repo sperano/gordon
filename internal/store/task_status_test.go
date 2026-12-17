@@ -16,12 +16,14 @@ import (
 )
 
 // TestModeOf: each mode a start can run in has its task mode, and any
-// other mode is do, a mode the schema accepts.
+// other mode (a follow-up, the removed discuss and answer modes) is do, a
+// mode the schema accepts.
 func TestModeOf(t *testing.T) {
 	for m, want := range map[profile.Mode]store.TaskMode{
-		profile.ModeImplement: store.ModeDo, profile.ModeDiscuss: store.ModeDiscuss,
-		profile.ModeOps: store.ModeOps, profile.ModeAWSApply: store.ModeOps,
-		profile.ModeAnsibleApply: store.ModeOps, profile.ModeAnswer: store.ModeDo,
+		profile.ModeImplement: store.ModeDo,
+		profile.ModeOps:       store.ModeOps, profile.ModeAWSApply: store.ModeOps,
+		profile.ModeAnsibleApply: store.ModeOps, profile.ModeFollowUp: store.ModeDo,
+		"discuss": store.ModeDo, "answer": store.ModeDo,
 	} {
 		if got := store.ModeOf(m); got != want {
 			t.Errorf("ModeOf(%q) = %q, want %q", m, got, want)

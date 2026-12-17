@@ -156,9 +156,22 @@ func TestTaskRelationsOf(t *testing.T) {
 }
 
 // allModes is every task mode, for the row and Vikunja's side of a pair.
-var allModes = []store.TaskMode{store.ModeAsk, store.ModeDo, store.ModeDiscuss, store.ModeOps,
+var allModes = []store.TaskMode{store.ModeAsk, store.ModeDo, store.ModeOps,
 	store.ModeAWSApply, store.ModeAnsibleApply}
 
 // resyncPasses is how many times a test re-syncs tasks that already have
 // a row before it syncs a new one.
 const resyncPasses = 3
+
+// TestTaskRowClosed: a done or won't-do task is closed; a task in any
+// other status is not.
+func TestTaskRowClosed(t *testing.T) {
+	for status, want := range map[store.TaskStatus]bool{
+		store.StatusBacklog: false, store.StatusQueued: false, store.StatusRunning: false, store.StatusWaitingOnYou: false,
+		store.StatusReview: false, store.StatusReadyToMerge: false, store.StatusDone: true, store.StatusWontDo: true,
+	} {
+		if got := (store.TaskRow{Status: status}).Closed(); got != want {
+			t.Errorf("TaskRow{Status: %s}.Closed() = %v, want %v", status, got, want)
+		}
+	}
+}

@@ -464,8 +464,8 @@ export const START_NOTICE = 'start';
  * The detail of Gordon's refusal of a command on a task assigned to no
  * agent (internal/transcript.refusal). Its body names the command; the
  * thread leaves out only the refusal of a start (START_REFUSAL_BODY),
- * which says nothing the owner acts on there, and keeps a refused `do` or
- * `plan` message's, the only answer that message gets.
+ * which says nothing the owner acts on there, and keeps a refused `do`
+ * message's, the only answer that message gets.
  */
 export const NO_AGENT_ASSIGNEE_REFUSAL = 'refused no-agent-assignee';
 

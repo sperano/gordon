@@ -1,0 +1,101 @@
+{
+  "description": "The owner's do on a task not started (its row backlog) is its start: the implementation run, in the command family, the task running; the message is read from the transcript, not quoted as the request.",
+  "delivery": {
+    "source": "command",
+    "inbox_id": 42,
+    "body": {
+      "key": "do-1",
+      "task": 4301,
+      "command": "do",
+      "text": "Also cover the README."
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4301,
+      "project_id": 3,
+      "done": false,
+      "labels": [
+        "feature"
+      ],
+      "assignees": [
+        "claude-opus"
+      ],
+      "gordon_only": true,
+      "gordon_id": 4301
+    }
+  },
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4301,
+        "status": "backlog"
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "dispatch",
+    "delivery_key": "command/task/4301/do-1",
+    "request_key": "command/task/4301/do-1",
+    "families": [
+      {
+        "family": "task-command",
+        "project": "hollingsworth",
+        "outcome": "dispatch",
+        "runs": [
+          {
+            "name": "grdn-4301-hollingsworth-impl-opus",
+            "branch": "kelos/task-4301",
+            "identity": {
+              "family": "task-implement",
+              "project": "hollingsworth",
+              "variant": "claude-opus",
+              "task_id": 4301,
+              "gordon_task_id": 4301
+            },
+            "profile": {
+              "config_version": "hollingsworth-bf18aa5",
+              "variant": "claude-opus",
+              "agent": "claude-code",
+              "model": "claude-opus-5-5[1m]",
+              "effort": "medium",
+              "image": "ericsperano/kelos-claude-code:0.64.0-20261120-031945-6f37b61",
+              "credential_type": "oauth",
+              "credential_secret": "claude-oauth",
+              "mode": "implement",
+              "profile": "image-build-submitter",
+              "service_account": "image-build-submitter",
+              "workspace": "hollingsworth",
+              "read_only": false,
+              "capabilities": [
+                "github-write",
+                "github-readonly",
+                "image-build-submit",
+                "cluster-read"
+              ]
+            }
+          }
+        ],
+        "actions": [
+          {
+            "key": "submit-task:kelos/kelos-agents/grdn-4301-hollingsworth-impl-opus",
+            "kind": "submit-task",
+            "target": "kelos/kelos-agents/grdn-4301-hollingsworth-impl-opus"
+          },
+          {
+            "key": "post-notice:task/4301:start:grdn-4301-hollingsworth-impl-opus",
+            "kind": "post-notice",
+            "target": "task/4301",
+            "value": "start",
+            "detail": "grdn-4301-hollingsworth-impl-opus",
+            "after": "submit-task:kelos/kelos-agents/grdn-4301-hollingsworth-impl-opus"
+          }
+        ]
+      }
+    ],
+    "status_change": {
+      "task_id": 4301,
+      "status": "running"
+    }
+  }
+}
