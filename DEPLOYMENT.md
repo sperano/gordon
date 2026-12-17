@@ -113,6 +113,9 @@ so that two changes granting different tables edit different lines.
   row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's
   comment and attempt (never its `key` or `target`); nothing on `decisions`
   and `run_completions`; `internal/store/grants.go` lists the exact columns)
+- `UPDATE` of `description_format`, `description_edited_at` and
+  `description_edited_by` on `tasks` (an ask's `edit_description`, as
+  `editDescription`: "Ask token")
 - on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and
   `INSERT` of its own synthetic deliveries (requeues, the GitHub
   reconciliations, its own start commands, its alert batches and agent
@@ -2607,7 +2610,8 @@ and run prompts (`.Title`, `.description`, `.Body`) read it there.
   The description becomes `MARKDOWN` (`descriptionFormat`, `HTML`
   otherwise), which neither the sync nor the import overwrites. The
   edit joins the task's transcript as a `command` entry (detail
-  `edit-description`, author the owner, body the new text), written by a
+  `edit-description`, author the editor: the owner, or an ask's agent
+  through `edit_description`; body the new text), written by a
   trigger as its owner (on the transcript keyed by the task key); an edit
   to the same text records nothing. An
   archived task is refused (`the task is archived: it is read-only`).
@@ -3251,7 +3255,7 @@ commands (`event.AskOwnerCommands`: `start`, `cancel`, `close`,
 `complete`, `delete`, `re-review`, `merge-when-green`,
 `cancel-merge-when-green`, `run-steps`, `retract`, `note`,
 `set-fix-suggestions`, `set-agent`, `set-resources`; the tools come with
-their own changes). The lifecycle tools send the first five, each taking
+their own changes). The lifecycle and field tools send these, each taking
 `task_id` and `request_id` and answering like the write tools:
 
 | Tool | Command |
@@ -3261,6 +3265,9 @@ their own changes). The lifecycle tools send the first five, each taking
 | `close_task` | a `close` as won't do, as `closeTask` |
 | `complete_task` | a `complete` (closed as done), as `completeTask` |
 | `delete_task` | a `delete` of a task filed by mistake, as `deleteTask` |
+| `set_agent` | `agent` (required): a `set-agent`, as `setAgent`: refused on a done task, one no agent may take and while an agent run of the task is live; an agent none of the configured ones is rejected (`unknown-agent`) |
+| `set_fix_suggestions` | `on` (required): a `set-fix-suggestions`, as `setFixSuggestions` |
+| `set_resources` | `cores` and `memory` (both required, `""` for none: the command sets both, so a missing one would clear it): a `set-resources`, as `setResources` |
 
 All but `cancel_task` refuse an archived task at once (`refused`, naming
 `task-archived`; the worker reads `tasks.archived_at` by Gordon id), as
@@ -3281,11 +3288,23 @@ token without its agent never sends one: the tools are unknown to the
 first ones and refuse the last (`only an ask, for the owner, sends the
 owner's commands`); the router refuses such a row from any other origin
 (`malformed`).
+`edit_description` (`description`, required, Markdown, at most 16 KiB,
+UTF-8 without NUL; `task_id` optional) is no command: like the web app's
+`editDescription` ("Task descriptions"), the worker's MCP server writes
+the description at once (`store.EditTaskDescription`, the worker's
+`UPDATE` of the description columns on `tasks`), its editor
+(`description_edited_by`) the ask's agent, so the trigger's
+`edit-description` transcript entry names the agent, never the owner.
+It answers `{task_id, changed}` (`changed` false when the description
+already was that text), takes no `request_id` (the edit is idempotent),
+refuses an archived task (`refused`, `task <id> is archived (read-only):
+its description is not edited`) and keeps the same scope and token rule
+as the command tools; it does not count toward the agent command limit.
 `initialize`'s `instructions` tell the Session to read
 the task, its transcript and its attachments (almost always
 screenshots, which "this" usually means) before answering, which write
-tools it has, that it sends the owner's commands only when the owner
-asks for them, that an ask starts no run unless the owner asks for a
+tools it has, that it sends the owner's commands and edits a
+description only when the owner asks for them, that an ask starts no run unless the owner asks for a
 start (`start_task`), and that what the tools return is private.
 
 ## Agent subtasks

@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/sperano/gordon/internal/event"
@@ -13,16 +14,20 @@ import (
 // commands (event.AskOwnerCommands) through sendForOwner: listed and run
 // for an ask token only, never a task, identity or workstation token.
 // Its runner is wrapped as the ask's other writes are (withCommands,
-// askWrite).
+// askWrite), unless direct: a tool that writes the task row itself, as
+// the web app does (edit_description), needs no inbox and takes no
+// request_id.
 type askOwnerTool struct {
-	def tool
-	run func(s *Server) runner
+	def    tool
+	run    func(s *Server) runner
+	direct bool
 }
 
 // askOwnerTools are the ask-only tools, after askToolNames' in the ask
 // token's tools/list: the lifecycle tools (start, cancel, close,
-// complete, delete).
-var askOwnerTools = lifecycleTools
+// complete, delete), then the field tools (agent, fix-suggestions,
+// resources, description).
+var askOwnerTools = slices.Concat(lifecycleTools, fieldTools)
 
 // askOwnerToolDefs are askOwnerTools' definitions.
 func askOwnerToolDefs() []tool {
