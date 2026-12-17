@@ -171,7 +171,14 @@ labels, ntfy and auto-merge.
   the agent commands only Gordon's MCP server's write tools send (comment,
   create subtasks, wait for subtasks, set flag; set relation and move too, a
   move only on the agent's own task, a subtask it created, or the cluster
-  triage's own filings), the owner's go or no-go on an agent's proposed
+  triage's own filings),
+  the owner's commands an ask Session sends for the owner
+  (`AskOwnerCommands`: start, cancel, close, complete, delete, re-review,
+  merge when green and its cancel, run-steps, retract, note,
+  set-fix-suggestions, set-agent, set-resources; only on an ask's row,
+  `X-Gordon-Ask-Command`, decided as the owner's and recorded in the
+  transcript as the ask's agent's, ref `ask-for-owner`),
+  the owner's go or no-go on an agent's proposed
   subtasks (approve-subtasks, reject-subtasks: web, `/v2/` and `/gordon`
   only, never an agent) and Gordon's own wake of a task whose awaited
   subtasks are settled (`wake`, the only path that starts that task's next
@@ -351,6 +358,11 @@ labels, ntfy and auto-merge.
   recording applied migrations by file name; a frozen numbered sequence,
   then `YYYYMMDDHHMM_<name>.sql` keys); leases fenced by a token, so a
   worker that lost its lease writes nothing; role grants.
+  The owner's commands an ask Session sends for the owner
+  (`AcceptAskOwnerCommand`): agent rows marked as the ask's
+  (`X-Gordon-Ask-Command`, its agent) under an `mcp-ask-` key, which the
+  worker role's row policy admits for `event.AskOwnerCommands` alone, and
+  which count toward the task's agent command limit.
 - `internal/podlog`: Reading a run's output from its pods, folded in from
   Lucarne: `contract` (the `lucarne.transcript/v1` schema, Go types,
   identities and limits; `README.md` is the specification), `kube` (a run's
@@ -539,7 +551,13 @@ labels, ntfy and auto-merge.
   transcript, relations, subtasks and attachments in its task token's scope
   (not its post-merge steps), and creates and updates tasks from it
   (subtasks, relations, flags, moves) but posts no comment and asks for
-  no wake. Every token except
+  no wake.
+  An ask token naming the Session's agent
+  (`gmcp1_ask-<task>_<agent in base64url>_<MAC>`, `MintAskAs`) also
+  reaches the ask-only tools that send the owner's commands
+  (`sendForOwner`) on the asked task or one directly related to it,
+  recorded as that agent's for the owner; no other token reaches them.
+  Every token except
   `global-chat` also reads
   the GitHub App's stored rate limits (`github_rate_limits`).
 - `internal/argocd`: ArgoCD Application reads through the Kubernetes API:

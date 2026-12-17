@@ -1,0 +1,118 @@
+{
+  "description": "An ask's start for the owner (an ask's row: the agent and the ask command headers, an ask's key) is decided as the owner's start: it starts the same implementation run.",
+  "delivery": {
+    "source": "command",
+    "headers": {
+      "X-Gordon-Agent-Command": "mcp",
+      "X-Gordon-Ask-Command": "claude-opus"
+    },
+    "body": {
+      "key": "mcp-ask-start_task-r1",
+      "task": 4101,
+      "command": "start"
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4101,
+      "project_id": 3,
+      "done": false,
+      "labels": [
+        "feature"
+      ],
+      "assignees": [
+        "claude-opus"
+      ],
+      "buckets": [],
+      "gordon_only": true,
+      "gordon_id": 101
+    }
+  },
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4101,
+        "status": "backlog"
+      }
+    ],
+    "gordon_ids": [
+      {
+        "task_id": 4101,
+        "gordon_id": 101,
+        "vikunja_branch": true
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "dispatch",
+    "delivery_key": "command/task/4101/mcp-ask-start_task-r1",
+    "request_key": "command/task/4101/mcp-ask-start_task-r1",
+    "families": [
+      {
+        "family": "task-command",
+        "project": "hollingsworth",
+        "outcome": "dispatch",
+        "runs": [
+          {
+            "name": "grdn-101-hollingsworth-impl-opus",
+            "branch": "kelos/vikunja-4101",
+            "identity": {
+              "family": "task-implement",
+              "project": "hollingsworth",
+              "variant": "claude-opus",
+              "task_id": 4101,
+              "gordon_task_id": 101,
+              "gordon_lead": true,
+              "vikunja_branch": true
+            },
+            "profile": {
+              "config_version": "hollingsworth-bf18aa5",
+              "variant": "claude-opus",
+              "agent": "claude-code",
+              "model": "claude-opus-5-5[1m]",
+              "effort": "medium",
+              "image": "ericsperano/kelos-claude-code:0.64.0-20261120-031945-6f37b61",
+              "credential_type": "oauth",
+              "credential_secret": "claude-oauth",
+              "mode": "implement",
+              "profile": "image-build-submitter",
+              "service_account": "image-build-submitter",
+              "workspace": "hollingsworth",
+              "read_only": false,
+              "capabilities": [
+                "github-write",
+                "github-readonly",
+                "image-build-submit",
+                "cluster-read"
+              ]
+            }
+          }
+        ],
+        "actions": [
+          {
+            "key": "submit-task:kelos/kelos-agents/grdn-101-hollingsworth-impl-opus",
+            "kind": "submit-task",
+            "target": "kelos/kelos-agents/grdn-101-hollingsworth-impl-opus"
+          },
+          {
+            "key": "post-notice:vikunja/task/4101:start:grdn-101-hollingsworth-impl-opus",
+            "kind": "post-notice",
+            "target": "vikunja/task/4101",
+            "value": "start",
+            "detail": "grdn-101-hollingsworth-impl-opus",
+            "after": "submit-task:kelos/kelos-agents/grdn-101-hollingsworth-impl-opus"
+          }
+        ]
+      }
+    ],
+    "status_change": {
+      "task_id": 4101,
+      "status": "running",
+      "seed": {
+        "project": "hollingsworth",
+        "title": "",
+        "mode": "implement"
+      }
+    }
+  }
+}

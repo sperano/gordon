@@ -95,6 +95,10 @@ type Event struct {
 	// Vikunja part names only the task id (a create-task, on a project,
 	// has none).
 	Command *Command
+	// Ask is the agent of the ask Session that sent Command on the
+	// owner's behalf (AskCommandHeader, AskOwnerCommands); "" for any
+	// other delivery, the owner's own command among them.
+	Ask string
 }
 
 // Scope is the project hint the worker's per-project limit keys on: the
@@ -343,6 +347,9 @@ func Parse(d Delivery) (Event, error) {
 			return Event{}, err
 		}
 		if err := checkCommandOrigin(d, *ev.Command); err != nil {
+			return Event{}, err
+		}
+		if ev.Ask, err = askAgent(d, *ev.Command); err != nil {
 			return Event{}, err
 		}
 		ev.InboxID = d.InboxID

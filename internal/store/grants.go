@@ -245,20 +245,33 @@ const (
 )
 
 // workerInsertCondition is the worker's insert check: a synthetic row
-// that is no agent's (an alert pass's batch among them), or an agent's
-// command row that is not synthetic
-// and carries one of event.AgentCommands or event.AgentSharedCommands on
-// a task or, under an agent's
-// key, one of event.AgentProjectCommands on a project.
+// that is no agent's (an alert pass's batch among them), an agent's
+// command row that is not synthetic, nor an ask's, and carries one of
+// event.AgentCommands or event.AgentSharedCommands on a task or, under
+// an agent's key, one of event.AgentProjectCommands on a project; or an
+// ask's row (askInsertCondition).
 var (
 	workerInsertCondition = "(source IN ('" + string(event.SourceVikunja) + "', '" + string(event.SourceGitHub) +
 		"', '" + string(event.SourceCommand) + "', '" + string(event.SourceAlertmanager) + "') AND headers ? '" + SyntheticHeader + "' AND NOT headers ? '" +
 		event.AgentCommandHeader + "') OR (source = '" + string(event.SourceCommand) + "' AND headers ? '" +
-		event.AgentCommandHeader + "' AND NOT headers ? '" + SyntheticHeader + "' AND ((kind = '" +
+		event.AgentCommandHeader + "' AND NOT headers ? '" + SyntheticHeader + "' AND NOT headers ? '" +
+		event.AskCommandHeader + "' AND ((kind = '" +
 		string(event.CommandTask) + "' AND " + webBody + " ->> 'command' IN (" + sqlList(agentCommandNames()) +
 		")) OR (kind = '" + string(event.CommandProject) + "' AND delivery_key LIKE 'command/project/%/" +
 		event.AgentKeyPrefix + "%' AND " + webBody + " ->> 'command' IN (" +
-		sqlList(commandNames(event.AgentProjectCommands)) + "))))"
+		sqlList(commandNames(event.AgentProjectCommands)) + ")))) OR (" + askInsertCondition + ")"
+
+	// askInsertCondition admits the owner's command an ask Session sends
+	// (store.AskOwnerCommand): a command row with the agent and the ask
+	// command headers, not synthetic, on a task, under a key starting
+	// event.AskKeyPrefix, without a chain, carrying one of
+	// event.AskOwnerCommands. No run's, reviewer's, triage's or
+	// workstation's row is an ask's: none carries its header or key.
+	askInsertCondition = "source = '" + string(event.SourceCommand) + "' AND headers ? '" + event.AgentCommandHeader +
+		"' AND headers ? '" + event.AskCommandHeader + "' AND NOT headers ? '" + SyntheticHeader +
+		"' AND NOT " + webBody + " ? 'chain' AND kind = '" + string(event.CommandTask) +
+		"' AND delivery_key LIKE 'command/task/%/" + escapeLike(event.AskKeyPrefix) + "%' AND " + webBody +
+		" ->> 'command' IN (" + sqlList(commandNames(event.AskOwnerCommands)) + ")"
 )
 
 // agentCommandNames are event.AgentCommands and event.AgentSharedCommands
@@ -268,9 +281,7 @@ var (
 func agentCommandNames() []string { return commandNames(agentTaskCommands()) }
 
 // agentTaskCommands are the commands an agent's row on a task may carry.
-func agentTaskCommands() []event.CommandName {
-	return slices.Concat(event.AgentCommands, event.AgentSharedCommands)
-}
+func agentTaskCommands() []event.CommandName { return event.AgentTaskCommands() }
 
 // commandNames are names as text.
 func commandNames(names []event.CommandName) []string {

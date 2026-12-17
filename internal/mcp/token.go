@@ -20,6 +20,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/sperano/gordon/internal/event"
 )
 
 // MinKeyBytes is the shortest signing key a Keyring takes.
@@ -47,9 +49,18 @@ const identityMACContext = "gordon-mcp/v1/identity/"
 // token a task token.
 const askMACContext = "gordon-mcp/v1/ask/"
 
+// askAgentMACContext is what the MAC of an ask token naming its agent
+// (MintAskAs) signs before the task id, a slash and the agent: distinct
+// from askMACContext, so a token without its agent never passes for one
+// with it.
+const askAgentMACContext = "gordon-mcp/v1/ask-agent/"
+
 // AskTokenPrefix starts an ask token's task part:
 // gmcp1_ask-<Vikunja task id>_<MAC>. No identity starts with it.
 const AskTokenPrefix = "ask-"
+
+// macLength is a MAC's length in a token: an HMAC-SHA256 in base64url.
+var macLength = base64.RawURLEncoding.EncodedLen(sha256.Size)
 
 // IdentityClusterTriage is the cluster triage agent's identity: it files
 // tasks and finds the ones filed before, and reads no task's thread.
@@ -93,11 +104,14 @@ var ErrUnknownIdentity = errors.New("unknown MCP identity")
 // Principal is who a token authenticates: the agent of Vikunja task Task
 // (> 0), or the identity Identity (one of Identities, Task 0). Ask is set
 // for an ask token: Task's reads and task writes, for the ask Session
-// answering on it.
+// answering on it. Agent is the agent an ask token names (MintAskAs),
+// the ask Session's: only such a token sends the owner's commands
+// (event.AskOwnerCommands); "" for any other token.
 type Principal struct {
 	Task     int64
 	Identity string
 	Ask      bool
+	Agent    string
 }
 
 // ErrShortKey refuses a key shorter than MinKeyBytes.
@@ -146,6 +160,22 @@ func (k *Keyring) MintAsk(task int64) string {
 	return tokenPrefix + tokenSep + AskTokenPrefix + id + tokenSep + base64.RawURLEncoding.EncodeToString(k.askMAC(id))
 }
 
+// MintAskAs returns the ask token of Vikunja task task (> 0) for the ask
+// Session of agent (an agent name, event.ValidAgent):
+// gmcp1_ask-<task>_<agent in base64url>_<MAC>, the MAC over the task and
+// the agent. It does what MintAsk's does and sends the owner's commands
+// for the asked task, recorded as agent's. The agent's base64url keeps
+// the token within the ask hook's characters (A-Z a-z 0-9 _ -); the MAC's
+// fixed length tells it apart from the agent.
+func (k *Keyring) MintAskAs(task int64, agent string) (string, error) {
+	if !event.ValidAgent(agent) {
+		return "", fmt.Errorf("ask token: agent %q is no agent name", agent)
+	}
+	id := strconv.FormatInt(task, 10)
+	return tokenPrefix + tokenSep + AskTokenPrefix + id + tokenSep + base64.RawURLEncoding.EncodeToString([]byte(agent)) +
+		tokenSep + base64.RawURLEncoding.EncodeToString(k.askAgentMAC(id, agent)), nil
+}
+
 // Verify returns the Vikunja task a task token was minted for; an
 // identity or ask token is refused.
 func (k *Keyring) Verify(token string) (int64, error) {
@@ -162,6 +192,9 @@ func (k *Keyring) Authenticate(token string) (Principal, error) {
 	parts := strings.SplitN(token, tokenSep, 3)
 	if len(parts) != 3 || parts[0] != tokenPrefix {
 		return Principal{}, errBadToken
+	}
+	if id, ok := strings.CutPrefix(parts[1], AskTokenPrefix); ok && len(parts[2]) > macLength {
+		return k.authenticateAskAs(id, parts[2])
 	}
 	mac, err := base64.RawURLEncoding.DecodeString(parts[2])
 	if err != nil {
@@ -185,6 +218,27 @@ func (k *Keyring) Authenticate(token string) (Principal, error) {
 	return Principal{Task: task, Ask: ask}, nil
 }
 
+// authenticateAskAs returns the principal of an ask token naming its
+// agent (MintAskAs): rest is <agent in base64url>_<MAC>.
+func (k *Keyring) authenticateAskAs(id, rest string) (Principal, error) {
+	cut := len(rest) - macLength - len(tokenSep)
+	if cut <= 0 || rest[cut:cut+len(tokenSep)] != tokenSep {
+		return Principal{}, errBadToken
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(rest[:cut])
+	agent := string(raw)
+	if err != nil || !event.ValidAgent(agent) || base64.RawURLEncoding.EncodeToString(raw) != rest[:cut] {
+		return Principal{}, errBadToken
+	}
+	mac, err := base64.RawURLEncoding.DecodeString(rest[cut+len(tokenSep):])
+	task, perr := strconv.ParseInt(id, 10, 64)
+	if err != nil || perr != nil || task <= 0 || strconv.FormatInt(task, 10) != id ||
+		!hmac.Equal(mac, k.askAgentMAC(id, agent)) {
+		return Principal{}, errBadToken
+	}
+	return Principal{Task: task, Ask: true, Agent: agent}, nil
+}
+
 var errBadToken = errors.New("invalid token")
 
 func (k *Keyring) mac(id string) []byte { return k.sign(macContext + id) }
@@ -192,6 +246,10 @@ func (k *Keyring) mac(id string) []byte { return k.sign(macContext + id) }
 func (k *Keyring) identityMAC(name string) []byte { return k.sign(identityMACContext + name) }
 
 func (k *Keyring) askMAC(id string) []byte { return k.sign(askMACContext + id) }
+
+func (k *Keyring) askAgentMAC(id, agent string) []byte {
+	return k.sign(askAgentMACContext + id + "/" + agent)
+}
 
 func (k *Keyring) sign(msg string) []byte {
 	h := hmac.New(sha256.New, k.key)
