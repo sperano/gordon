@@ -174,7 +174,7 @@ func TestPasses(t *testing.T) {
 		p.Namespace != "kelos-agents" || p.Log == nil {
 		t.Errorf("global session pass %+v, want the client, the configuration's Session, the namespace and a logger", got[8])
 	}
-	if w, ok := got[7].(*asklane.StallWatch); !ok || w.Author != cfg.Routing.Policy.VikunjaServiceUser ||
+	if w, ok := got[7].(*asklane.StallWatch); !ok || w.Author != cfg.Routing.Policy.ServiceUser ||
 		w.Metrics != m || w.Now == nil || w.Log == nil {
 		t.Errorf("ask stall watch %+v, want the service user, the metrics, a clock and a logger", got[7])
 	}

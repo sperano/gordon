@@ -10,6 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
+	"github.com/sperano/gordon/internal/tasklabel"
 	"github.com/sperano/gordon/internal/upstream"
 )
 
@@ -165,7 +166,7 @@ func (s StateReader) readOne(ctx context.Context, repo string, number int) (rout
 
 // readKelos lists the Kelos Tasks of the repository's Workspaces and of
 // the task (reconcile_pr_ready.workspace_selector,
-// with_task_tasks), once each.
+// with_task_tasks), under either label prefix, once each.
 func (s StateReader) readKelos(ctx context.Context, rd *route.Readiness, taskID int64) error {
 	var workspaces []string
 	for _, p := range s.Config.Projects {
@@ -173,10 +174,12 @@ func (s StateReader) readKelos(ctx context.Context, rd *route.Readiness, taskID 
 			workspaces = append(workspaces, p.Workspace)
 		}
 	}
-	selectors := []string{fmt.Sprintf("%s=%d", route.TaskLabel, taskID)}
-	if len(workspaces) > 0 {
-		selectors = append([]string{fmt.Sprintf("%s in (%s)", route.WorkspaceLabel, strings.Join(workspaces, ","))},
-			selectors...)
+	var selectors []string
+	for _, p := range tasklabel.Prefixes {
+		if len(workspaces) > 0 {
+			selectors = append(selectors, fmt.Sprintf("%s%s in (%s)", p, tasklabel.Workspace, strings.Join(workspaces, ",")))
+		}
+		selectors = append(selectors, fmt.Sprintf("%s%s=%d", p, tasklabel.Task, taskID))
 	}
 	seen := map[string]bool{}
 	rd.Tasks = []route.KelosTask{}

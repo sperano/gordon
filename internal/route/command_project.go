@@ -130,7 +130,7 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 		spec.AutoMergeLabel = r.Config.Policy.AutoMergeLabel
 	}
 	for _, rel := range n.Relations {
-		spec.Relations = append(spec.Relations, NewTaskRelation{Kind: rel.Kind.VikunjaKind(), Other: rel.Other})
+		spec.Relations = append(spec.Relations, NewTaskRelation{Kind: rel.Kind.ActionKind(), Other: rel.Other})
 	}
 	if n.Send {
 		spec.Then, spec.Message = newTaskThen(spec.Mode, n)
@@ -232,7 +232,7 @@ func (r Router) projectCommand(ev event.Event, st State, led Ledger) Decision {
 		fd.Outcome, fd.Reason = Reject, reason
 		return Decision{Families: []FamilyDecision{fd}}
 	}
-	fd.Outcome, fd.Actions = Act, []action.Action{createTask(proj.VikunjaID, c.Key, spec)}
+	fd.Outcome, fd.Actions = Act, []action.Action{createTask(proj.ID, c.Key, spec)}
 	return Decision{Families: []FamilyDecision{fd}}
 }
 

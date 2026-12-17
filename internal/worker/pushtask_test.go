@@ -52,7 +52,7 @@ func markedTask(project int64, done bool, creator string) event.Task {
 // another user created and one outside the rule's project read nothing.
 func TestStateReaderReadsThePushTaskBranch(t *testing.T) {
 	cfg := pushConfig()
-	gordon := cfg.Policy.VikunjaServiceUser
+	gordon := cfg.Policy.ServiceUser
 	head := &route.PushHead{SHA: pushHead, Files: []string{"helm/kelos/agentshared/a.md"}, Truncated: true}
 	cases := []struct {
 		name  string
@@ -92,7 +92,7 @@ func TestStateReaderReadsThePushTaskBranch(t *testing.T) {
 // the router retries the catch-up.
 func TestStateReaderPushTaskBranchFailures(t *testing.T) {
 	cfg := pushConfig()
-	task := markedTask(pushProject, true, cfg.Policy.VikunjaServiceUser)
+	task := markedTask(pushProject, true, cfg.Policy.ServiceUser)
 	for name, br := range map[string]BranchReader{"no reader": nil, "failing reader": &fakeBranches{}} {
 		st, err := StateReader{Config: cfg, Tasks: oneTask{task}, PRs: &recordingPRs{}, Branches: br}.Read(
 			context.Background(), pushTaskUpdated(pushProject), replay.Ledger{})

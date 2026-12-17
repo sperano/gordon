@@ -181,7 +181,6 @@
 				subtasks={graph.agentSubtasks}
 				{ondecide}
 				busy={deciding || !decide}
-				archived={graph.task.archived}
 			/>
 		{/if}
 		{#if graph.subtasks.length === 0}

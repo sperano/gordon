@@ -282,7 +282,7 @@ func (r Router) cmdSetRelation(fd *FamilyDecision, t event.Task, rel event.Comma
 		return
 	}
 	a := action.New(action.SetRelation, action.Task(t.ID),
-		RelationValue(rel.Kind.VikunjaKind(), rel.Other))
+		RelationValue(rel.Kind.ActionKind(), rel.Other))
 	if rel.Remove {
 		a.Key += ":" + DetailRemove
 		a.Detail = DetailRemove
@@ -340,8 +340,8 @@ func closesCycle(t event.Task, rel event.CommandRelation, st State) bool {
 
 // RelationValue is a set-relation action's value: the legacy relation
 // kind and the other task, "<kind>:<other>".
-func RelationValue(vikunjaKind string, other int64) string {
-	return vikunjaKind + ":" + strconv.FormatInt(other, 10)
+func RelationValue(kind string, other int64) string {
+	return kind + ":" + strconv.FormatInt(other, 10)
 }
 
 // hasRelation reports whether the fresh task relates to rel's other task

@@ -56,7 +56,7 @@ func TestLoadWebNeedsNoDatabase(t *testing.T) {
 
 func TestLoadWebWithADatabaseReadsTheOwner(t *testing.T) {
 	c, err := LoadWeb(envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g\n"),
-		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"policy": {"vikunja_owner": "alice"}}`)}))
+		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"policy": {"owner": "alice"}}`)}))
 	if err != nil {
 		t.Fatalf("LoadWeb: %v", err)
 	}
@@ -71,9 +71,9 @@ func TestLoadWebWithADatabaseReadsTheOwner(t *testing.T) {
 func TestLoadWebReadsTheRouting(t *testing.T) {
 	c, err := LoadWeb(envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
 		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing",
-			`{"projects": [{"name": "gordon", "vikunja_id": 7, "ask_session": {"name": "ask-gordon", "variant": "claude-fable"},
+			`{"projects": [{"name": "gordon", "id": 7, "ask_session": {"name": "ask-gordon", "variant": "claude-fable"},
 				"fan_out_sessions": [{"name": "b", "variant": "gpt-sol"}]},
-				{"name": "wiki", "vikunja_id": 8, "parallel_subtasks": true}]}`)}))
+				{"name": "wiki", "id": 8, "parallel_subtasks": true}]}`)}))
 	if err != nil {
 		t.Fatalf("LoadWeb: %v", err)
 	}
@@ -112,9 +112,9 @@ func TestLoadWebWithoutADatabaseIgnoresTheRouting(t *testing.T) {
 func TestLoadWebRefusesAnAPIWithoutAnOwner(t *testing.T) {
 	cases := map[string]struct{ routing, want string }{
 		"no routing file": {"", "GORDON_ROUTING_CONFIG_FILE is required with GORDON_DATABASE_URL_FILE: " +
-			"the API answers its policy.vikunja_owner only"},
-		"empty owner": {`{"policy": {"vikunja_owner": ""}}`,
-			"GORDON_ROUTING_CONFIG_FILE: policy.vikunja_owner is empty: the API would answer nobody"},
+			"the API answers its policy.owner only"},
+		"empty owner": {`{"policy": {"owner": ""}}`,
+			"GORDON_ROUTING_CONFIG_FILE: policy.owner is empty: the API would answer nobody"},
 	}
 	for name, tc := range cases {
 		env := map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g")}
@@ -151,7 +151,7 @@ func TestLoadWebRefusesAnEmptyDatabaseURL(t *testing.T) {
 func TestLoadWebReadsTheOnboardProject(t *testing.T) {
 	env := func(project string) Getenv {
 		return envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
-			"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"projects": [{"name": "homelab", "vikunja_id": 7}]}`),
+			"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"projects": [{"name": "homelab", "id": 7}]}`),
 			"GORDON_ONBOARD_PROJECT":     project})
 	}
 	for _, name := range []string{"", "homelab"} {
@@ -180,7 +180,7 @@ func TestLoadWebReadsTheOnboardProject(t *testing.T) {
 // address and its trusted proxies.
 func TestLoadWebTokenListener(t *testing.T) {
 	db := map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
-		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"policy": {"vikunja_owner": "alice"}}`)}
+		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"policy": {"owner": "alice"}}`)}
 	c, err := LoadWeb(envOf(db))
 	if err != nil || c.APIListenAddr != "" || c.APITrustedProxies != nil {
 		t.Fatalf("LoadWeb() = %q %v, %v; want no token listener by default", c.APIListenAddr, c.APITrustedProxies, err)
@@ -195,7 +195,7 @@ func TestLoadWebTokenListener(t *testing.T) {
 
 func TestLoadWebRefusesABadTokenListener(t *testing.T) {
 	db := file(t, "db", "postgres://web@db/g")
-	routing := file(t, "routing", `{"policy": {"vikunja_owner": "alice"}}`)
+	routing := file(t, "routing", `{"policy": {"owner": "alice"}}`)
 	for name, c := range map[string]struct {
 		env  map[string]string
 		want string

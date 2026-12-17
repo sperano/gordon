@@ -75,13 +75,17 @@ func taskCommands(t *testing.T) []event.Command {
 // TestCommandsRefuseAnArchivedTask: every command on a task, the owner's,
 // the web app's and the agents' alike, is refused on an archived task,
 // which changes no status and writes nothing, whatever the command would
-// have done on a live one.
+// have done on a live one; but a go or no-go on its proposals
+// (TestDecideSubtasksArchivedParent).
 func TestCommandsRefuseAnArchivedTask(t *testing.T) {
 	commands := taskCommands(t)
 	if len(commands) != len(event.CommandNames)-2 {
 		t.Fatalf("%d task commands of %d, want every one but create-task and cancel-build", len(commands), len(event.CommandNames))
 	}
 	for _, c := range commands {
+		if slices.Contains(event.OwnerSubtaskCommands, c.Name) {
+			continue
+		}
 		t.Run(string(c.Name), func(t *testing.T) {
 			st := route.State{Task: openTask(nil, "claude-opus")}
 			d, fd := decideCmd(t, router(), c, st, archived(route.StatusDone))

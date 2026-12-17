@@ -35,15 +35,15 @@ var fakeNow = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 // testProjects are the configured projects: gordon (Vikunja 3, its new
 // tasks assigned to claude-opus), vigie (4) and dummy (142).
 func testProjects() []ProjectRef {
-	return []ProjectRef{{Name: "gordon", VikunjaID: 3, AutoAssignVariant: "claude-opus"},
-		{Name: "vigie", VikunjaID: 4}, {Name: "dummy", VikunjaID: 142}}
+	return []ProjectRef{{Name: "gordon", ID: 3, AutoAssignVariant: "claude-opus"},
+		{Name: "vigie", ID: 4}, {Name: "dummy", ID: 142}}
 }
 
 // projectName is the configured project of Vikunja id id, or a project
 // Gordon does not configure.
 func projectName(id int64) string {
 	for _, p := range testProjects() {
-		if p.VikunjaID == id {
+		if p.ID == id {
 			return p.Name
 		}
 	}

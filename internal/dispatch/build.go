@@ -191,9 +191,9 @@ func (b Builder) agentConfigs(fam Family, proj profile.Project, v VariantSpec, d
 		switch entry {
 		case AgentConfigsProject:
 			names = append(names, proj.AgentConfigs...)
-		case AgentConfigVikunja:
-			if v.VikunjaAgentConfig != "" {
-				names = append(names, v.VikunjaAgentConfig)
+		case AgentConfigMCP, LegacyAgentConfigMCP:
+			if v.MCPAgentConfig != "" {
+				names = append(names, v.MCPAgentConfig)
 			}
 		default:
 			name, err := render("agent config", entry, d)

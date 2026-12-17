@@ -91,12 +91,12 @@ func TestMissingUploads(t *testing.T) {
 }
 
 // uploadTaskRow writes uploadTask's row and answers its Gordon id.
-func uploadTaskRow(t *testing.T, s *store.Store, vikunjaID int64) int64 {
+func uploadTaskRow(t *testing.T, s *store.Store, taskID int64) int64 {
 	t.Helper()
-	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(vikunjaID, store.StatusBacklog)}, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(taskID, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	id, _, err := s.TaskByKey(ctx, vikunjaID)
+	id, _, err := s.TaskByKey(ctx, taskID)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -42,7 +42,7 @@ func TestAskEntry(t *testing.T) {
 		cfg := config()
 		got := Of(cfg, ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}, route.Decision{})
 		want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1",
-			Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: cfg.Policy.VikunjaOwner,
+			Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: cfg.Policy.Owner,
 			Detail: string(name), Body: "why **this**?"}}}
 		if want.Entries[0].Author == "" {
 			t.Fatal("the test configuration has no owner")
@@ -50,6 +50,26 @@ func TestAskEntry(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("%s: got %+v\nwant %+v", name, got, want)
 		}
+	}
+}
+
+func TestCreationAskEntry(t *testing.T) {
+	for _, c := range []struct{ synthetic, ref string }{
+		{store.SyntheticNewTaskTitleOnly, TitleOnlyCreationRef},
+		{store.SyntheticNewTask, ""},
+	} {
+		t.Run(c.synthetic, func(t *testing.T) {
+			ev := commandEvent(t, event.Command{Name: event.CommandAsk, Text: "Original title"})
+			ev.Synthetic = c.synthetic
+			cfg := config()
+			got := Of(cfg, ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}, route.Decision{})
+			want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1",
+				Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: cfg.Policy.Owner,
+				Detail: DetailAsk, Ref: c.ref, Body: "Original title"}}}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("got %+v\nwant %+v", got, want)
+			}
+		})
 	}
 }
 
@@ -62,7 +82,7 @@ func TestDoEntry(t *testing.T) {
 	dispatched := route.Decision{Families: []route.FamilyDecision{{Outcome: route.Dispatch}}}
 	got := Of(cfg, ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}, dispatched)
 	want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1",
-		Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: cfg.Policy.VikunjaOwner, Detail: DetailDo,
+		Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: cfg.Policy.Owner, Detail: DetailDo,
 		Ref: "message/42", Body: "wrap the *call*"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
@@ -78,7 +98,7 @@ func TestPlanEntry(t *testing.T) {
 	dispatched := route.Decision{Families: []route.FamilyDecision{{Outcome: route.Dispatch}}}
 	got := Of(cfg, ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}, dispatched)
 	want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1",
-		Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: cfg.Policy.VikunjaOwner, Detail: DetailPlan,
+		Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: cfg.Policy.Owner, Detail: DetailPlan,
 		Ref: "message/43", Body: "how would you *split* it?"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
@@ -94,7 +114,7 @@ func TestNoteEntry(t *testing.T) {
 	acted := route.Decision{Families: []route.FamilyDecision{{Outcome: route.Act}}}
 	got := Of(cfg, ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}, acted)
 	want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1",
-		Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: cfg.Policy.VikunjaOwner, Detail: "note",
+		Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: cfg.Policy.Owner, Detail: "note",
 		Body: "tried *X*"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
@@ -219,7 +239,7 @@ func TestGlobalChatTaskEntries(t *testing.T) {
 	st := route.State{Task: &event.Task{ID: taskID, Origin: event.OriginGlobalChat}}
 	ask := Of(cfg, commandEvent(t, event.Command{Name: event.CommandAsk, Text: "hi"}), st, route.Decision{})
 	want := []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1", Source: store.SourceGordon,
-		Kind: store.KindOwnerMessage, Author: cfg.Policy.VikunjaOwner, Detail: "ask", Body: "hi"}}
+		Kind: store.KindOwnerMessage, Author: cfg.Policy.Owner, Detail: "ask", Body: "hi"}}
 	if !reflect.DeepEqual(ask.Entries, want) {
 		t.Fatalf("ask: %+v\nwant %+v", ask.Entries, want)
 	}

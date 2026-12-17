@@ -39,6 +39,7 @@ export const SETTINGS_QUERY = `query ProjectSettings($project: String) {
       lastReply { task at status }
     }
   }
+  projectList { name archived }
 }`;
 
 export const UPDATE_MUTATION = `mutation UpdateProjectSettings($project: String!, $settings: ProjectSettingsInput!, $ifUpdatedAt: Time) {
@@ -82,7 +83,7 @@ export interface SettingsPage {
 	project: string;
 	repository: string;
 	workspace: string;
-	/** Every configured project. */
+	/** Every configured project but the archived ones (the page's own stays). */
 	projects: string[];
 	/** Null until the worker has seeded the project's settings. */
 	settings: Settings | null;
@@ -112,9 +113,29 @@ export interface SettingsDraft {
 export type SettingsField = keyof SettingsDraft;
 
 /** Reads project's settings page (the first configured project's for
- * null); null when no project is configured. */
+ * null); null when no project is configured. Its project switch leaves
+ * the archived projects out, but for the page's own. */
 export async function loadSettings(fetchFn: Fetch, project: string | null): Promise<SettingsPage | null> {
-	return (await graphql<{ projectSettings: SettingsPage | null }>(fetchFn, SETTINGS_QUERY, { project })).projectSettings;
+	const data = await graphql<{ projectSettings: SettingsPage | null; projectList: ArchivedMark[] }>(
+		fetchFn,
+		SETTINGS_QUERY,
+		{ project }
+	);
+	const page = data.projectSettings;
+	return page && { ...page, projects: unarchivedProjects(page.projects, data.projectList, page.project) };
+}
+
+/** A project's archived mark, as projectList reads it. */
+export interface ArchivedMark {
+	name: string;
+	archived: boolean;
+}
+
+/** projects without the archived ones, in their order; current stays
+ * even when archived, so the switch still shows the page's project. */
+export function unarchivedProjects(projects: string[], marks: ArchivedMark[], current: string): string[] {
+	const archived = new Set(marks.filter((m) => m.archived).map((m) => m.name));
+	return projects.filter((p) => p === current || !archived.has(p));
 }
 
 export function draftOf(settings: Settings): SettingsDraft {

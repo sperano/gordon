@@ -20,7 +20,7 @@ const sillage = 136
 func parallelRouter() route.Router {
 	r := router()
 	for i, p := range r.Config.Projects {
-		if p.VikunjaID == sillage {
+		if p.ID == sillage {
 			r.Config.Projects[i].ParallelSubtasks = true
 		}
 	}

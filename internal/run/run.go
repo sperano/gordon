@@ -319,7 +319,7 @@ func (i Identity) baseName(suffix string) string {
 		if i.MessageID != 0 {
 			return i.taskName(followUpNameKind, fmt.Sprintf("%s%d", MessageKindCode, i.MessageID))
 		}
-		return i.taskName(followUpNameKind, fmt.Sprintf("%s%d", FollowUpKindCode(vikunjaFollowUpKind), i.CommentID))
+		return i.taskName(followUpNameKind, fmt.Sprintf("%s%d", FollowUpKindCode(taskFollowUpKind), i.CommentID))
 	case PRFollowUp:
 		return i.followUpName(suffix)
 	case PRReview:
@@ -403,10 +403,10 @@ func (i Identity) reviewName(suffix string) string {
 	return i.prRunName("", detail, suffix)
 }
 
-// vikunjaFollowUpKind is the request kind a task comment
+// taskFollowUpKind is the request kind a task comment
 // follow-up's name carries to FollowUpKindCode: a task `/gordon`
 // comment is the same kind of request as a GitHub conversation comment.
-const vikunjaFollowUpKind = "c"
+const taskFollowUpKind = "c"
 
 // MessageKindCode is the code a follow-up's name carries before the id of
 // the Gordon-owned message it answers, where a comment's follow-up

@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 
 	"github.com/sperano/gordon/internal/run"
+	"github.com/sperano/gordon/internal/tasklabel"
 )
 
 // Reserved Task metadata keys: only Gordon sets them, a Config entry that
@@ -26,11 +27,12 @@ const (
 	// policy checks the Task against (Hollingsworth executionProfiles).
 	ProfileLabel = "kelos.spe.quebec/profile"
 	ModeLabel    = "kelos.spe.quebec/mode"
-	// DiscussLabel marks a discuss Task (the failure reporter, admission).
-	DiscussLabel = "vikunja.spe.quebec/discuss"
+	// DiscussLabel marks a discuss Task (admission).
+	DiscussLabel = tasklabel.Prefix + tasklabel.Discuss
 	// VariantLabel is the run's variant: the per-variant concurrency
-	// limit counts the Tasks carrying it, the legacy spawners' included.
-	VariantLabel = "vikunja.spe.quebec/variant"
+	// limit counts the Tasks carrying it or its legacy key, the
+	// legacy spawners' and sessions' included.
+	VariantLabel = tasklabel.Prefix + tasklabel.Variant
 	// ManagedLabel marks a Task Gordon submitted.
 	ManagedLabel = "gordon.spe.quebec/managed"
 	// InboxAnnotation is the inbox row whose decision recorded this
@@ -46,15 +48,21 @@ const (
 	VersionAnnotation = "gordon.spe.quebec/config-version"
 )
 
-var reservedKeys = []string{ProfileLabel, ModeLabel, DiscussLabel, VariantLabel, ManagedLabel, InboxAnnotation, VersionAnnotation}
+// reservedKeys include the legacy discuss and variant keys, which Gordon
+// still reads.
+var reservedKeys = []string{ProfileLabel, ModeLabel, DiscussLabel, VariantLabel, ManagedLabel, InboxAnnotation,
+	VersionAnnotation, tasklabel.LegacyName(tasklabel.Discuss), tasklabel.LegacyName(tasklabel.Variant)}
 
 // Agent config list entries that expand to a list.
 const (
 	// AgentConfigsProject is the run's project agentConfigs.
 	AgentConfigsProject = "@project"
-	// AgentConfigVikunja is the variant's MCP AgentConfig
-	// (vikunja-<assignee>), nothing for a variant without one.
-	AgentConfigVikunja = "@vikunja"
+	// AgentConfigMCP is the variant's MCP AgentConfig
+	// (VariantSpec.MCPAgentConfig), nothing for a variant without one.
+	AgentConfigMCP = "@mcp"
+	// LegacyAgentConfigMCP is AgentConfigMCP's former name, still read so
+	// that a deployed configuration written before the rename loads.
+	LegacyAgentConfigMCP = "@vikunja"
 )
 
 // OpsFamily is the Families key of the ops runs' taskTemplate (the legacy
@@ -168,8 +176,8 @@ type Family struct {
 	Prompt      string            `json:"prompt"`
 	Labels      map[string]string `json:"labels,omitempty"`
 	Annotations map[string]string `json:"annotations,omitempty"`
-	// AgentConfigs in order; AgentConfigsProject and AgentConfigVikunja
-	// expand, every name gets the variant's AgentConfigSuffix.
+	// AgentConfigs in order; AgentConfigsProject and AgentConfigMCP (or
+	// LegacyAgentConfigMCP) expand, every name gets the variant's AgentConfigSuffix.
 	AgentConfigs            []string        `json:"agent_configs,omitempty"`
 	TTLSecondsAfterFinished *int32          `json:"ttl_seconds_after_finished,omitempty"`
 	PodFailurePolicy        json.RawMessage `json:"pod_failure_policy,omitempty"`
@@ -187,9 +195,9 @@ type ProfileSpec struct {
 // (OpenCode copies), its MCP AgentConfig and its pod pieces (the
 // identity and runner env).
 type VariantSpec struct {
-	AgentConfigSuffix  string `json:"agent_config_suffix,omitempty"`
-	VikunjaAgentConfig string `json:"vikunja_agent_config,omitempty"`
-	Pod                Pod    `json:"pod,omitempty"`
+	AgentConfigSuffix string `json:"agent_config_suffix,omitempty"`
+	MCPAgentConfig    string `json:"mcp_agent_config,omitempty"`
+	Pod               Pod    `json:"pod,omitempty"`
 }
 
 // Pod is a piece of spec.worker.podOverrides. A Task's pod is its

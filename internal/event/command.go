@@ -195,13 +195,14 @@ const (
 // RelationKinds are the kinds a set-relation command takes.
 var RelationKinds = []RelationKind{RelationParent, RelationSubtask, RelationBlockedBy, RelationBlocking, RelationRelated}
 
-// vikunjaRelationKinds are the relation_kind of each kind in the form Vikunja
-// named it.
-var vikunjaRelationKinds = map[RelationKind]string{RelationParent: "parenttask", RelationSubtask: "subtask",
+// actionRelationKinds are the relation_kind a set-relation action names
+// each kind by (store.RelationActionParentTask, ...), the form Vikunja
+// named it in: stored actions carry it.
+var actionRelationKinds = map[RelationKind]string{RelationParent: "parenttask", RelationSubtask: "subtask",
 	RelationBlockedBy: "blocked", RelationBlocking: "blocking", RelationRelated: "related"}
 
-// VikunjaKind is the legacy relation_kind for k, "" for an unknown kind.
-func (k RelationKind) VikunjaKind() string { return vikunjaRelationKinds[k] }
+// ActionKind is the set-relation action's relation_kind for k, "" for an unknown kind.
+func (k RelationKind) ActionKind() string { return actionRelationKinds[k] }
 
 // inverseRelationKinds are the kind the other task stands to the task in
 // of each kind.
@@ -455,7 +456,7 @@ func (c Command) validRelation() error {
 		return fmt.Errorf("%w: only start and set-agent take an agent", ErrMalformed)
 	case c.Text != "" || c.Subtask != nil || c.Flag != nil:
 		return fmt.Errorf("%w: set-relation takes only its relation", ErrMalformed)
-	case r.Kind.VikunjaKind() == "":
+	case r.Kind.ActionKind() == "":
 		return fmt.Errorf("%w: unknown relation kind %q", ErrMalformed, r.Kind)
 	case r.Other <= 0:
 		return fmt.Errorf("%w: other_task must be a positive task id", ErrMalformed)

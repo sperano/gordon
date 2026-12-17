@@ -99,7 +99,7 @@ func (r Router) createPushTask(f run.Family, rule profile.PushTask, sha string) 
 // else's task counts for nothing.
 func (r Router) PushTaskMark(t event.Task) (profile.PushTask, pushtask.Mark, bool) {
 	p := r.Config.Policy
-	if p.VikunjaServiceUser == "" || t.CreatedBy != p.VikunjaServiceUser {
+	if p.ServiceUser == "" || t.CreatedBy != p.ServiceUser {
 		return profile.PushTask{}, pushtask.Mark{}, false
 	}
 	m, ok := pushtask.Parse(t.Description)

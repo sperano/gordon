@@ -86,6 +86,9 @@ type Event struct {
 	// stored): the id of a Gordon-owned message, a do command, which names
 	// the follow-up run that answers it.
 	InboxID int64
+	// Synthetic is the kind of command Gordon queued itself
+	// (SyntheticHeader), or empty for an owner or agent command.
+	Synthetic string
 	// OnTask is a task event's task: a task update's, or a command's,
 	// which names only the task id (a create-task, on a project, has
 	// none).
@@ -343,6 +346,7 @@ func Parse(d Delivery) (Event, error) {
 			return Event{}, err
 		}
 		ev.InboxID = d.InboxID
+		ev.Synthetic = d.Header(SyntheticHeader)
 		return ev, nil
 	default:
 		return Event{}, fmt.Errorf("%w: source %q", ErrUnsupported, d.Source)

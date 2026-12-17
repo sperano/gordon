@@ -23,8 +23,8 @@ type fakeBriefs struct {
 	reads []int64
 }
 
-func (f *fakeBriefs) TaskBriefByKey(_ context.Context, vikunjaID int64) (store.TaskBrief, error) {
-	f.reads = append(f.reads, vikunjaID)
+func (f *fakeBriefs) TaskBriefByKey(_ context.Context, taskID int64) (store.TaskBrief, error) {
+	f.reads = append(f.reads, taskID)
 	return f.b, f.err
 }
 

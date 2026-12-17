@@ -104,8 +104,8 @@ var namePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
 // Store is what the handler reads and writes (internal/store).
 type Store interface {
 	PutSession(ctx context.Context, p store.SessionPut) (store.Session, error)
-	SessionOf(ctx context.Context, vikunjaID int64, uid string) (store.Session, error)
-	LatestSession(ctx context.Context, vikunjaID int64) (store.Session, error)
+	SessionOf(ctx context.Context, taskID int64, uid string) (store.Session, error)
+	LatestSession(ctx context.Context, taskID int64) (store.Session, error)
 }
 
 // Verifier returns the task a token was minted for (mcp.Keyring).
@@ -245,7 +245,7 @@ func (h *Handler) put(w http.ResponseWriter, r *http.Request, task int64) string
 		http.Error(w, errUID, http.StatusBadRequest)
 		return ResultInvalid
 	}
-	return h.upload(w, r, store.SessionPut{VikunjaID: task, TaskUID: uid})
+	return h.upload(w, r, store.SessionPut{TaskID: task, TaskUID: uid})
 }
 
 // putNamed stores the body as the session file of the token's task's
@@ -262,7 +262,7 @@ func (h *Handler) putNamed(w http.ResponseWriter, r *http.Request, task int64) s
 		http.Error(w, errInbox, http.StatusBadRequest)
 		return ResultInvalid
 	}
-	return h.upload(w, r, store.SessionPut{VikunjaID: task, RunName: name, InboxID: inbox})
+	return h.upload(w, r, store.SessionPut{TaskID: task, RunName: name, InboxID: inbox})
 }
 
 // upload reads the request's body into p and stores it under the
@@ -282,14 +282,14 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request, p store.Session
 		http.Error(w, errEmpty, http.StatusBadRequest)
 		return ResultInvalid
 	}
-	p.SessionID, p.Body = ID(p.VikunjaID), body
+	p.SessionID, p.Body = ID(p.TaskID), body
 	s, err := h.store.PutSession(r.Context(), p)
 	if errors.Is(err, store.ErrNotTaskRun) {
 		http.Error(w, errNotRun, http.StatusNotFound)
 		return ResultNotFound
 	}
 	if err != nil {
-		h.log.Error("store session", "task", p.VikunjaID, "uid", p.TaskUID, "run", p.RunName, "inbox", p.InboxID,
+		h.log.Error("store session", "task", p.TaskID, "uid", p.TaskUID, "run", p.RunName, "inbox", p.InboxID,
 			"error", err)
 		http.Error(w, errInternal, http.StatusInternalServerError)
 		return ResultUnavailable

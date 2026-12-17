@@ -265,8 +265,9 @@ var (
 	// (store.AskOwnerCommand): a command row with the agent and the ask
 	// command headers, not synthetic, on a task, under a key starting
 	// event.AskKeyPrefix, without a chain, carrying one of
-	// event.AskOwnerCommands. No run's, reviewer's, triage's or
-	// workstation's row is an ask's: none carries its header or key.
+	// event.AskOwnerCommands. No run's, reviewer's or triage's row is
+	// an ask's: none carries its header or key. A workstation agent's
+	// lifecycle command is stored as an ask's row, its agent the identity.
 	askInsertCondition = "source = '" + string(event.SourceCommand) + "' AND headers ? '" + event.AgentCommandHeader +
 		"' AND headers ? '" + event.AskCommandHeader + "' AND NOT headers ? '" + SyntheticHeader +
 		"' AND NOT " + webBody + " ? 'chain' AND kind = '" + string(event.CommandTask) +

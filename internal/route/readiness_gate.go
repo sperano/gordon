@@ -8,6 +8,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/run"
+	"github.com/sperano/gordon/internal/tasklabel"
 )
 
 // Readiness verdict reasons (reconcile_pr_ready.readiness_verdict's
@@ -28,18 +29,6 @@ const CubicCheck = "cubic · AI code reviewer"
 
 // acceptable are the conclusions a finished expected check may have.
 var acceptable = []string{"success", "neutral", "skipped"}
-
-// The Kelos Task labels and annotations the readiness gate reads
-// (reconcile_pr_ready.ROLE_LABEL and the rest).
-const (
-	RoleLabel            = "vikunja.spe.quebec/role"
-	TaskLabel            = "vikunja.spe.quebec/task"
-	WorkspaceLabel       = "vikunja.spe.quebec/workspace"
-	PRLabel              = "vikunja.spe.quebec/pr"
-	PRAnnotation         = "vikunja.spe.quebec/pr"
-	RepositoryAnnotation = "vikunja.spe.quebec/repository"
-	SHAAnnotation        = "vikunja.spe.quebec/sha"
-)
 
 // Kelos Task roles the gate reads.
 const (
@@ -243,13 +232,14 @@ func (r Router) workspaces(repo string) []string {
 func finished(phase string) bool { return phase == "Succeeded" || phase == "Failed" }
 
 // onPR reports a Kelos Task about the pull request: the repository
-// annotation and the PR label or annotation.
+// annotation and the PR label or annotation, each under either prefix
+// (tasklabel.Get).
 func onPR(t KelosTask, pr event.PullRequest) bool {
-	n := t.Labels[PRLabel]
+	n := tasklabel.Get(t.Labels, tasklabel.PR)
 	if n == "" {
-		n = t.Annotations[PRAnnotation]
+		n = tasklabel.Get(t.Annotations, tasklabel.PR)
 	}
-	return t.Annotations[RepositoryAnnotation] == pr.Repository && n == strconv.Itoa(pr.Number)
+	return tasklabel.Get(t.Annotations, tasklabel.Repository) == pr.Repository && n == strconv.Itoa(pr.Number)
 }
 
 // activeTasks is active_task_names: the unfinished Kelos Tasks of the
@@ -263,7 +253,8 @@ func (g *gate) activeTasks() []string {
 		if finished(t.Phase) {
 			continue
 		}
-		if t.Labels[TaskLabel] == strconv.FormatInt(id, 10) || (slices.Contains(blockingRoles, t.Labels[RoleLabel]) && onPR(t, pr)) {
+		ofTask := tasklabel.Get(t.Labels, tasklabel.Task) == strconv.FormatInt(id, 10)
+		if ofTask || (slices.Contains(blockingRoles, tasklabel.Get(t.Labels, tasklabel.Role)) && onPR(t, pr)) {
 			out = append(out, t.Name)
 		}
 	}
@@ -287,11 +278,12 @@ func announcementTasks(rd *Readiness) []string {
 	pr := rd.PullRequest
 	var out []string
 	for _, t := range rd.Tasks {
-		if finished(t.Phase) || t.Annotations[RepositoryAnnotation] != pr.Repository {
+		if finished(t.Phase) || tasklabel.Get(t.Annotations, tasklabel.Repository) != pr.Repository {
 			continue
 		}
-		role := t.Labels[RoleLabel]
-		if (role == rolePROpen && onPR(t, pr)) || (role == roleReadiness && t.Annotations[SHAAnnotation] == pr.HeadSHA) {
+		role := tasklabel.Get(t.Labels, tasklabel.Role)
+		headWaiter := role == roleReadiness && tasklabel.Get(t.Annotations, tasklabel.SHA) == pr.HeadSHA
+		if (role == rolePROpen && onPR(t, pr)) || headWaiter {
 			out = append(out, t.Name)
 		}
 	}

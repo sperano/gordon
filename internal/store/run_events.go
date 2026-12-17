@@ -46,10 +46,10 @@ type StreamLease struct {
 // position its stored state reflects.
 type RunStream struct {
 	StreamLease
-	RunName   string
-	VikunjaID int64
-	Epoch     string
-	LastSeq   int64
+	RunName string
+	TaskID  int64
+	Epoch   string
+	LastSeq int64
 	// Priority is a live run of a StreamClaim's Priority families.
 	Priority bool
 }

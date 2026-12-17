@@ -216,28 +216,21 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 }
 
 // touchesArchived reports a command c that would change an archived
-// task: any command on t archived but an ask's go or no-go on its
-// proposals for the owner (askDecision: the decision is the proposal's,
-// whose subtask is a live task, and leaves the archived parent's row as
-// it is), and a set-relation, added or removed, whose other task is
-// archived (a relation is on both tasks, so a live task
-// cannot hang new work under, or detach it from, a read-only one). A
-// create-task names no task and takes no relation: its task gets one
-// only by a later set-relation, refused here the same way.
+// task: any command on t archived but a go or no-go on its proposals
+// (event.OwnerSubtaskCommands, the owner's from any origin or an ask's
+// for the owner: the decision is the proposal's, whose subtask is a
+// live task, and leaves the archived parent's row as it is;
+// cmdDecideSubtasks still refuses an agent's or Gordon's), and a
+// set-relation, added or removed, whose other task is archived (a
+// relation is on both tasks, so a live task cannot hang new work under,
+// or detach it from, a read-only one). A create-task names no task and
+// takes no relation: its task gets one only by a later set-relation,
+// refused here the same way.
 func touchesArchived(c event.Command, t event.Task, led Ledger) bool {
 	if led.TaskArchived(t.ID) {
-		return !askDecision(c)
+		return !slices.Contains(event.OwnerSubtaskCommands, c.Name)
 	}
 	return c.Name == event.CommandSetRelation && c.Relation != nil && led.TaskArchived(c.Relation.Other)
-}
-
-// askDecision reports the owner's go or no-go on proposals
-// (event.OwnerSubtaskCommands) an ask sent for the owner, under
-// event.AskKeyPrefix (Parse admits that key on an ask's row only). The
-// web app, which offers no decision on an archived parent, and the
-// owner's other paths still get task-archived there.
-func askDecision(c event.Command) bool {
-	return slices.Contains(event.OwnerSubtaskCommands, c.Name) && strings.HasPrefix(c.Key, event.AskKeyPrefix)
 }
 
 // liveRuns are the task's active implementation and discuss runs.
