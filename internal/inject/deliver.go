@@ -35,7 +35,7 @@ type Deliverer struct {
 	Kelos Tasks
 }
 
-// Messages delivers into run name's generation inboxID of Vikunja task
+// Messages delivers into run name's generation inboxID of task
 // task the follow-ups queued behind it that it can take, then answers
 // every message delivered into it after delivery id after.
 // store.ErrNotLiveRun when that run is not live.

@@ -30,7 +30,7 @@ const leftDraft = "THE PULL REQUEST IS LEFT A DRAFT: THE NEXT FOLLOW-UP THAT SUC
 
 // PRFailedText is a failed PR follow-up's or conflict run's notice on its
 // pull request, in Markdown. Legacy reported neither (report_failures.py
-// reports Tasks of a Vikunja task only); the wording follows the Vikunja
+// reports Tasks of a task only); the wording follows the task
 // failure notice's.
 func PRFailedText(f PRFailedInfo) string {
 	var b strings.Builder

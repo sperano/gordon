@@ -3,8 +3,8 @@
 	// The dependency graph with its writes. A drop of a node on another, or
 	// a node's Relate button, opens the relation form: the page says what
 	// would be saved (or why it cannot be) and saves only on confirmation.
-	// A saved relation is a setRelation command to Vikunja; its edge is
-	// dashed until the task sync reads it back, and it can be undone. Each
+	// A saved relation is a setRelation command; its edge is
+	// dashed until Gordon's own rows hold it, and it can be undone. Each
 	// drawn edge can be removed from the list under the graph.
 	import DependencyGraph from './DependencyGraph.svelte';
 	import GraphRelate, { type Proposal } from './GraphRelate.svelte';
@@ -179,7 +179,7 @@
 	An arrow goes from a blocker to the task it holds back; a subtask without one starts by itself.
 	{#if api}
 		Drag a node onto another, or use a node's Relate button, to relate the two: nothing is saved before you confirm.
-		A dashed arrow is saved and waits for Gordon to read it back from Vikunja.
+		A dashed arrow is saved and waits for Gordon to apply it.
 	{/if}
 </p>
 {#if api && proposal}

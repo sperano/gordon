@@ -82,7 +82,7 @@ const askInstructions = "Gordon's task tools for an ask on a task. Without task_
 	"back the task's queued messages. Your answer is the ask's reply, which Gordon records from your turn's " +
 	"text: never send it as a note. There is no post_comment, no tool sends the owner's do or plan message, and " +
 	"an ask starts no run unless the owner's message asks you to start one (start_task). " +
-	"Everything these tools return is private: never put a Gordon or Vikunja task id, task link, title, " +
+	"Everything these tools return is private: never put a Gordon task id, task link, title, " +
 	"description, comment or attachment from them in a commit, pull request, GitHub comment or review."
 
 // askRunners are an ask token's tools: the task token's, each write

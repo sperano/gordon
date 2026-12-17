@@ -18,14 +18,14 @@ type QueueStore interface {
 	HoldNotices(ctx context.Context, inboxID int64, name, kind string) (int, string, error)
 }
 
-// Holds explains on its Vikunja task a run Gordon holds back from Kelos
-// (the submit executor's hold hook). Only runs that come from a Vikunja
+// Holds explains on its task a run Gordon holds back from Kelos
+// (the submit executor's hold hook). Only runs that come from a
 // task.
 type Holds struct {
 	Store QueueStore
 }
 
-// fromTask reports a run of a Vikunja task.
+// fromTask reports a run of a task.
 func fromTask(family run.Family, task int64) bool {
 	return task > 0 && slices.Contains(run.TaskFamilies, family)
 }

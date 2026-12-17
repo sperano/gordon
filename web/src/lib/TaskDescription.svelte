@@ -1,9 +1,8 @@
 <script lang="ts">
-	// The task's description under its header, in its format: Vikunja's
-	// (HTML made safe, or Markdown when it holds no HTML: EntryBody) or the Markdown of an edit in Gordon. With an editor
+	// The task's description under its header, in its format: an imported
+	// one's (HTML made safe, or Markdown when it holds no HTML: EntryBody) or the Markdown of an edit in Gordon. With an editor
 	// (onsave), Edit opens it as Markdown (an HTML one converted) and Save
-	// writes it at once, Gordon's from then on: the task sync and the
-	// import no longer overwrite it. A Markdown description shows the
+	// writes it at once, Gordon's from then on. A Markdown description shows the
 	// task's attached images it names (descriptionimages); a screenshot
 	// pasted into the editor is attached to the task at once and named
 	// where it was pasted.
@@ -174,7 +173,7 @@
 		></textarea>
 		<div class="foot">
 			<span class="hint"
-				>Markdown. Saved in Gordon: Vikunja's copy is left as it is.{paste
+				>Markdown. Saved in Gordon.{paste
 					? ' Paste a screenshot to attach it and show it here.'
 					: ''}{pasting > 0 ? ' Attaching…' : ''}</span
 			>

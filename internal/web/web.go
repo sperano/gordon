@@ -35,7 +35,7 @@ const (
 )
 
 // securityHeaders go on every answer. Scripts, styles and requests stay on
-// Gordon; images may also use the public account-avatar origin used by Vikunja.
+// Gordon; images may also use the public account-avatar origin.
 var securityHeaders = map[string]string{
 	"Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://assets.spe.quebec; " +
 		"connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",

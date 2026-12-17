@@ -10,7 +10,7 @@ import (
 )
 
 // WithSetAgent runs swap holding target's lock (WithTargetLock's) for
-// the set-agent action keyed key, then sets the agent of the Vikunja
+// the set-agent action keyed key, then sets the agent of the
 // task vikunjaID's row to agent on the lock's own transaction, so the
 // write needs no second pool connection (a task without a row has
 // nothing to write). It returns superseded, without calling swap, when
@@ -55,7 +55,7 @@ func laterAction(ctx context.Context, tx pgx.Tx, kind action.Kind, target, key s
 	return later, nil
 }
 
-// TaskAgent reads the agent of the Vikunja task vikunjaID's row ("" for
+// TaskAgent reads the agent of the task vikunjaID's row ("" for
 // none); ErrNoTaskRow when it has no row.
 func (s *Store) TaskAgent(ctx context.Context, vikunjaID int64) (string, error) {
 	var agent string

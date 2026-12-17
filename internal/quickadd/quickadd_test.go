@@ -114,7 +114,7 @@ func TestParseFlagsUnknownValues(t *testing.T) {
 		"t @codex !max":     bad(quickadd.KindEffort, 9, 13, "!max", "agent codex takes low, high"),
 		"t !max +courge":    bad(quickadd.KindEffort, 2, 6, "!max", "agent codex takes low, high"),
 		"t @opencode !lo":   bad(quickadd.KindEffort, 12, 15, "!lo", "agent opencode takes no effort"),
-		"t *ops":            bad(quickadd.KindMode, 2, 6, "*ops", "a task runs in mode ops only when its owner created it in Vikunja"),
+		"t *ops":            bad(quickadd.KindMode, 2, 6, "*ops", "a task Gordon creates never runs in mode ops"),
 		"t *ask +courge":    bad(quickadd.KindMode, 2, 6, "*ask", "project courge has no ask lane"),
 		"t #ingest":         bad(quickadd.KindRelation, 2, 9, "#ingest", "pick a task: #<id>, #parent:<id>, #blocked:<id> or #related:<id>"),
 		"t #child:4":        bad(quickadd.KindRelation, 2, 10, "#child:4", "pick a task: #<id>, #parent:<id>, #blocked:<id> or #related:<id>"),

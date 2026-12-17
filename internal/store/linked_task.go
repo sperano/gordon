@@ -72,7 +72,7 @@ func (s *Store) TaskResources(ctx context.Context, vikunjaID int64) (route.Resou
 	return r, err
 }
 
-// SetFixSuggestions sets the fix-suggestions flag of the Vikunja task
+// SetFixSuggestions sets the fix-suggestions flag of the task
 // vikunjaID's row to on (the owner's set-fix-suggestions command); a
 // flag already so is left as it is. ErrNoTaskRow when the task has no
 // row.
@@ -92,7 +92,7 @@ func (s *Store) SetFixSuggestions(ctx context.Context, vikunjaID int64, on bool)
 	return nil
 }
 
-// FixSuggestions reads the fix-suggestions flag of the Vikunja task
+// FixSuggestions reads the fix-suggestions flag of the task
 // vikunjaID's row; ErrNoTaskRow when it has no row.
 func (s *Store) FixSuggestions(ctx context.Context, vikunjaID int64) (bool, error) {
 	var on bool

@@ -34,7 +34,7 @@ type CommandFlag struct {
 }
 
 // Bounds of an agent command's texts, in bytes: a comment or a subtask
-// description lands in Vikunja and the transcript, a title on a card.
+// description lands in the transcript, a title on a card.
 const (
 	MaxCommentText     = 16 << 10
 	MaxSubtaskTitle    = 250

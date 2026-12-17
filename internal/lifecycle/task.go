@@ -4,7 +4,7 @@
 // agent replies recorded on the task's thread. Every write is preceded by
 // a read of the state it changes, so a repeated or recovered action that
 // already applied writes nothing twice; a notice is found again by its
-// key on the thread, or, posted on Vikunja before notices were recorded,
+// key on the thread, or, posted before notices were recorded,
 // by its post record.
 package lifecycle
 
@@ -32,7 +32,7 @@ type Task struct {
 	Done        bool
 	Labels      []Label
 	Assignees   []User
-	// RelatedTasks holds the related tasks by Vikunja relation kind
+	// RelatedTasks holds the related tasks by legacy relation kind
 	// (store.VikunjaParentTask, ...).
 	RelatedTasks map[string][]Related
 }

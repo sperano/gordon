@@ -15,7 +15,7 @@ import (
 const ReasonChainStuck = "subtasks-held"
 
 // ReasonChainArchived is a chain kept by an archived task whose row is
-// open (the retired Vikunja import archived the open tasks of a project
+// open (the retired import from Vikunja archived the open tasks of a project
 // Gordon does not route): a subtask Gordon can never start, or a task
 // blocking one. It waits on the owner, who closes it.
 const ReasonChainArchived = "subtask-archived-open"
@@ -107,7 +107,7 @@ func (r Router) plan(parent int64, subs []event.Task, st State, led Ledger) []pl
 }
 
 // closedArchivedAsDone is subtask t as the schedule reads it: an archived
-// task whose row is closed (done or won't do: the Vikunja import's tasks
+// task whose row is closed (done or won't do: the imported tasks
 // done in Vikunja) is a done one, read-only, which the chain never
 // starts; so is such a task blocking t, which unblocks it. An archived
 // task whose row is open stays open: it holds or blocks.

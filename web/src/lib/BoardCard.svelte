@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { taskNumber } from './tasknumber';
 	// One task of the board: its parent's colour stripe, its number
-	// (taskNumber: the Vikunja id, else the Gordon id), its title (a link
+	// (taskNumber: the task key), its title (a link
 	// to its thread) and its typed fields.
 	import { formatTime } from '../run/lib/format';
 	import { draggable, parentTone, type BoardParentTask } from './board';
@@ -67,7 +67,7 @@
 		<span>{modeLabel(task.mode)}</span>
 		{#if task.agent}<span>{task.agent}</span>{/if}
 		{#if task.priority}<span class={priorityChip(task.priority)} title="Priority">{priorityLabel(task.priority)}</span>{/if}
-		{#if task.archived}<span class="chip" title="Archived from Vikunja: read-only">archived</span>{/if}
+		{#if task.archived}<span class="chip" title="Archived: read-only">archived</span>{/if}
 		{#if task.local}<span class="chip warning">local</span>{/if}
 		{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}
 		<OriginChip origin={task.origin} />

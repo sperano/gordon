@@ -36,7 +36,7 @@ type retractArgs struct {
 // command's Validate words a negative one.
 const (
 	msgRetractMessageID = "message must be a positive Gordon message id"
-	msgRetractCommentID = "comment must be a positive Vikunja comment id"
+	msgRetractCommentID = "comment must be a positive comment id"
 )
 
 // retractID is id's value, 0 when omitted; a given id that is not
@@ -100,7 +100,7 @@ var messageTools = []askOwnerTool{
 		map[string]any{
 			"message": positiveIDProperty("Gordon message id: the number after message/ in the ref of a do or " +
 				"plan entry of read_transcript. Omitted with comment: every queued message."),
-			"comment": positiveIDProperty("Vikunja comment id of a queued /gordon comment, in place of message."),
+			"comment": positiveIDProperty("Comment id of a queued /gordon comment, in place of message."),
 		}, nil, decodeRetract)),
 }
 

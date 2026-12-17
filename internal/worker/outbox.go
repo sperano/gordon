@@ -142,7 +142,7 @@ type Outbox struct {
 	MaxAttempts int
 	Backoff     Backoff
 	// Providers limits actions in flight per provider (the target's
-	// first segment: vikunja, github, kelos); Projects per project, keyed
+	// first segment: vikunja (legacy), github, kelos); Projects per project, keyed
 	// on the inbox scope like the processor's, so they share one cap.
 	Providers  *Limiter
 	Projects   *Limiter

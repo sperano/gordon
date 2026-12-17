@@ -19,7 +19,7 @@ const MaxProjectNameLength = 64
 
 // The modes a create-task may give its task. The label modes (ops,
 // aws-apply, ansible-apply) are missing on purpose: such a run starts
-// only on a task its owner created in Vikunja, never on one Gordon's
+// only on an imported task its owner created, never on one Gordon's
 // user created.
 const (
 	NewTaskAsk     = "ask"

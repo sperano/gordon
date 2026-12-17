@@ -14,7 +14,7 @@ import (
 const closedAction = "closed"
 
 // taskLink decides the model-free writes that tie an agent PR to its
-// Vikunja task: pr-open on opened/reopened (pr_open.py) and merge-close
+// task: pr-open on opened/reopened (pr_open.py) and merge-close
 // on closed (merge_close.py), with the task's status change. It applies
 // only to an allowed author's PR on an agent branch (run.ParseBranch).
 func (r Router) taskLink(ev event.Event, proj profile.Project, st State) (FamilyDecision, *StepBinding, *StatusChange, bool) {

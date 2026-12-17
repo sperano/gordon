@@ -5,7 +5,7 @@
 // Each pass takes the failed runs of the configured projects that it has
 // not decided about yet, reads the
 // namespace's Tasks once, and for each group of runs that must not run at
-// the same time (one Vikunja task, one reviewer on one pull request, one
+// the same time (one task, one reviewer on one pull request, one
 // pull request's follow-ups) with no Task still pending or running,
 // restarts the newest limit stop as <name>-retry<n> (at most MaxRestarts
 // in a chain), supersedes the older ones, and gives up after the last
@@ -181,7 +181,7 @@ func (r *Reaper) sort(ctx context.Context, failed []store.FailedRun, tasks []kel
 	return groups, busy, errs
 }
 
-// groupKey is limit_reaper.group_key: one Vikunja task, one reviewer on
+// groupKey is limit_reaper.group_key: one task, one reviewer on
 // one pull request (any head), or one pull request's follow-ups (the
 // name without its comment or review id, the task-led and pr-followup-
 // forms alike).

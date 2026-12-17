@@ -188,8 +188,8 @@ func (r Router) keyed(led Ledger, proj profile.Project, t event.Task, id run.Ide
 }
 
 // isRequest matches an owner command the way the legacy filters do: the
-// trigger at the start of the text (after an optional <p> in Vikunja's
-// HTML), then whitespace, a tag or the end.
+// trigger at the start of the text (after an optional <p> in an
+// imported comment's HTML), then whitespace, a tag or the end.
 func isRequest(text, trigger string, html bool) bool {
 	prefix := `^`
 	if html {

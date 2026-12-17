@@ -1,4 +1,4 @@
-// Vikunja's comment HTML, made safe to show: parsed in an inert document
+// An imported comment's or description's HTML, made safe to show: parsed in an inert document
 // (DOMParser runs no script and loads nothing) and rebuilt from an
 // allowlist of elements, keeping only http(s) and mailto links, and the
 // images of and links to the copied attachments (/api/attachments/<id>,
@@ -30,8 +30,8 @@ const SAFE_URL = /^(?:https?:|mailto:)/i;
 /** A copied attachment's address on the app's own origin: the only image source and the only relative link kept. */
 const ATTACHMENT_URL = /^\/api\/attachments\/\d+$/;
 
-/** The elements an HTML body opens with: block elements, which Vikunja's
- * editor wraps every body in (Gordon's HTML notices start with <p>), and
+/** The elements an HTML body opens with: block elements, which the
+ * imported editor wrapped every body in (Gordon's HTML notices start with <p>), and
  * the void <br> and <img>, which open no Markdown line. */
 const HTML_OPENER = /^<(?:p|div|ul|ol|h[1-6]|blockquote|pre|table|hr|br|img|figure)(?:[\s/>]|$)/i;
 
@@ -42,9 +42,9 @@ function startsWithBlockTag(body: string): boolean {
 	return HTML_OPENER.test(body.trimStart());
 }
 
-/** Whether an entry's body is HTML: Vikunja's comments and descriptions,
+/** Whether an entry's body is HTML: imported (source vikunja) comments and descriptions,
  * and the notices Gordon recorded before its notices were Markdown, as
- * long as they open with one of its elements. A Vikunja body without one
+ * long as they open with one of its elements. An imported body without one
  * was written through the API as Markdown (an agent's comment sent
  * without format=markdown), and a refused command's plain sentence
  * Gordon recorded then is text: neither is HTML. */
@@ -60,7 +60,7 @@ export function isHtml(entry: { source: string; kind?: string; body: string }): 
 const GORDON_MARKDOWN: ReadonlySet<string> = new Set(['owner_message', 'agent_reply', 'notice']);
 
 /** Whether an entry's body is Markdown: GitHub's, Gordon's own, and
- * Vikunja's that is not HTML (isHtml). */
+ * an imported one that is not HTML (isHtml). */
 export function isMarkdown(entry: { source: string; kind?: string; body: string }): boolean {
 	if (isHtml(entry)) return false;
 	return (

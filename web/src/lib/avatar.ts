@@ -1,6 +1,6 @@
 const AVATAR_ORIGIN = 'https://assets.spe.quebec';
 
-/** The same versioned account portraits Authentik publishes to Vikunja. */
+/** The same versioned account portraits Authentik publishes. */
 const AVATARS: Readonly<Record<string, string>> = {
 	chatgpt: 'chatgpt.png?v=49b18b552464',
 	'claude-fable': 'claude-fable.png?v=8fb494d9be52',
@@ -16,7 +16,7 @@ const AVATARS: Readonly<Record<string, string>> = {
 	'qwen-coder': 'qwen-coder.png?v=146c1a9101d5'
 };
 
-/** A known Vikunja account's published avatar, or null for an initial. */
+/** A known account's published avatar, or null for an initial. */
 export function avatarURL(account: string): string | null {
 	const key = account.toLowerCase();
 	if (!Object.hasOwn(AVATARS, key)) return null;

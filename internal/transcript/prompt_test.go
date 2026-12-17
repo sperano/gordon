@@ -176,3 +176,13 @@ func TestPromptEscapesClosingFenceInHeader(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+// TestNoteNotStartedText: the note of a transcript that starts after
+// its task's creation says only that earlier comments are not in it.
+func TestNoteNotStartedText(t *testing.T) {
+	want := "The transcript starts after this task was created: comments posted " +
+		"before Gordon recorded transcripts are not in it."
+	if got := Prompt(store.RecentTranscript{}, 0); !strings.HasPrefix(got, want+"\n\n") {
+		t.Errorf("prompt %q, want it to open with %q", got, want)
+	}
+}

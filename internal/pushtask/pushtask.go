@@ -1,8 +1,8 @@
-// Package pushtask renders the Vikunja task a push-trigger rule creates
+// Package pushtask renders the task a push-trigger rule creates
 // and reads back the mark it leaves in the task's description: the rule
 // and the commit the task was created for. The mark is plain text, so it
-// survives an edit of the description in Vikunja's editor; it counts only
-// on a task Gordon's own Vikunja user created.
+// survives an edit of the description; it counts only on a task
+// Gordon's own service user created.
 package pushtask
 
 import (

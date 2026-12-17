@@ -24,7 +24,7 @@ type SubmitRun struct {
 	Family  run.Family
 	State   string
 	Task    *kelos.Task
-	// Project and TaskID locate the run on its Vikunja task (0 for a run
+	// Project and TaskID locate the run on its task (0 for a run
 	// of none), for the notice of a held submission.
 	Project string
 	TaskID  int64
@@ -98,7 +98,7 @@ type ObservedRun struct {
 	// SubmitState is the state of this generation's submit action ("" if
 	// none): while it is not done, a missing Task is not yet created.
 	SubmitState string
-	// Family, Project and TaskID locate the run on its Vikunja task (0
+	// Family, Project and TaskID locate the run on its task (0
 	// for a run of none), for the lifecycle's failure notices.
 	Family  run.Family
 	Project string
