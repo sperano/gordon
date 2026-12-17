@@ -42,6 +42,9 @@ var askToolList = func() []tool {
 	})
 	out = append(out, askOwnerToolDefs()...)
 	for i, t := range out {
+		if t.Name == ToolSetRelation {
+			t = askSetRelationTool
+		}
 		t.Description = strings.ReplaceAll(t.Description, derivedRequestIDNote, randomRequestIDNote)
 		if t.Name == ToolCreateSubtasks {
 			t.Description = strings.Replace(t.Description, askWakeSentence, "", 1)
@@ -62,7 +65,8 @@ const askInstructions = "Gordon's task tools for an ask on a task. Without task_
 	"attachments (list_attachments, then get_attachment on each): they are almost always screenshots, and " +
 	"\"this\" in an ask usually means what the image shows. The write tools (create_subtasks, create_subtask, " +
 	"set_relation, set_flag, move_task, create_task) create and update tasks from the asked task, as \"your task\": they " +
-	"are queued, Gordon writes them shortly, and none writes to GitHub. The owner's command tools (start_task, " +
+	"are queued, Gordon writes them shortly, and none writes to GitHub. set_relation's task_id relates any two " +
+	"tasks you read: the asked task and those directly related to it. The owner's command tools (start_task, " +
 	"cancel_task, close_task, complete_task, delete_task, set_agent, set_fix_suggestions, set_resources, add_note, " +
 	"retract, rereview, merge_when_green, run_steps) send the " +
 	"owner's command on the asked task or the task task_id names: send one only when the owner asks for it. Gordon " +
@@ -84,6 +88,9 @@ func (s *Server) askRunners() map[string]runner {
 	out := maps.Collect(func(yield func(string, runner) bool) {
 		for _, name := range askToolNames {
 			r := all[name]
+			if name == ToolSetRelation {
+				r = s.withCommands(s.askSetRelation)
+			}
 			if takesRequestID[name] {
 				r = s.askWrite(r)
 			}

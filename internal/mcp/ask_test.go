@@ -78,7 +78,8 @@ func TestAskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"attachments (list_attachments, then get_attachment on each): they are almost always screenshots, and " +
 		"\"this\" in an ask usually means what the image shows. The write tools (create_subtasks, create_subtask, " +
 		"set_relation, set_flag, move_task, create_task) create and update tasks from the asked task, as \"your task\": they " +
-		"are queued, Gordon writes them shortly, and none writes to GitHub. The owner's command tools (start_task, " +
+		"are queued, Gordon writes them shortly, and none writes to GitHub. set_relation's task_id relates any two " +
+		"tasks you read: the asked task and those directly related to it. The owner's command tools (start_task, " +
 		"cancel_task, close_task, complete_task, delete_task, set_agent, set_fix_suggestions, set_resources, add_note, " +
 		"retract, rereview, merge_when_green, run_steps) send the " +
 		"owner's command on the asked task or the task task_id names: send one only when the owner asks for it. Gordon " +

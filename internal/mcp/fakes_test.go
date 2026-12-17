@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -65,6 +66,16 @@ type fakeStore struct {
 	// read.
 	archived map[int64]bool
 	archErr  error
+	// reaches are the stored relation paths, kind then (from, to) task
+	// keys; reachErr fails their read, and reached records each read.
+	reaches  map[store.RelationKind]map[[2]int64]bool
+	reachErr error
+	reached  []string
+}
+
+func (f *fakeStore) RelationReaches(_ context.Context, kind store.RelationKind, from, to int64) (bool, error) {
+	f.reached = append(f.reached, fmt.Sprintf("%s %d %d", kind, from, to))
+	return f.reaches[kind][[2]int64{from, to}], f.reachErr
 }
 
 func (f *fakeStore) TaskArchivedByID(_ context.Context, id int64) (bool, error) {

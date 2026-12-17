@@ -200,6 +200,16 @@ var vikunjaRelationKinds = map[RelationKind]string{RelationParent: "parenttask",
 // VikunjaKind is Vikunja's relation_kind for k, "" for an unknown kind.
 func (k RelationKind) VikunjaKind() string { return vikunjaRelationKinds[k] }
 
+// inverseRelationKinds are the kind the other task stands to the task in
+// of each kind.
+var inverseRelationKinds = map[RelationKind]RelationKind{RelationParent: RelationSubtask,
+	RelationSubtask: RelationParent, RelationBlockedBy: RelationBlocking, RelationBlocking: RelationBlockedBy,
+	RelationRelated: RelationRelated}
+
+// Inverse is how the other task stands to a task that stands to it as k
+// (a parent's subtask, a blocker's blocked task), "" for an unknown kind.
+func (k RelationKind) Inverse() RelationKind { return inverseRelationKinds[k] }
+
 // MaxCommandKeyLength bounds a command's idempotency key.
 const MaxCommandKeyLength = 128
 
