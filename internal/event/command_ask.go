@@ -10,12 +10,15 @@ import (
 // owner's behalf through Gordon's MCP server, with an ask token naming
 // its agent: only on an ask's row (AskCommandHeader), never a run's,
 // a reviewer's, the triage's or a workstation agent's. The owner's go
-// and no-go on proposals (OwnerSubtaskCommands), the owner's messages
-// that start a run (do, plan) or an ask (ask, fan-out), and the commands
-// on a project or on no task are none of them.
+// and no-go on proposals (OwnerSubtaskCommands) are among them: an ask
+// sends them only at the owner's explicit request, and no other agent's
+// row carries them. The owner's messages that start a run (do, plan) or
+// an ask (ask, fan-out), and the commands on a project or on no task are
+// none of them.
 var AskOwnerCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandDelete,
 	CommandReReview, CommandMergeWhenGreen, CommandCancelMergeWhenGreen, CommandRunSteps, CommandRetract,
-	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources}
+	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandApproveSubtasks,
+	CommandRejectSubtasks}
 
 // AskCommandHeader marks the inbox row of an owner's command an ask
 // Session sent (AskOwnerCommands); its value is the ask's agent. The row

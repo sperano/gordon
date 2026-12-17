@@ -1,0 +1,199 @@
+package mcp
+
+import (
+	"errors"
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/route"
+)
+
+// proposalCases are the proposal tools, the command each sends and
+// whether it is destructive.
+var proposalCases = []struct {
+	tool        string
+	command     event.CommandName
+	destructive bool
+}{
+	{ToolApproveSubtasks, event.CommandApproveSubtasks, false},
+	{ToolRejectSubtasks, event.CommandRejectSubtasks, true},
+}
+
+// ownProposals are the own task's proposals: 1 (task 9) and 2 (not
+// created yet) waiting, 3 (task 12) approved.
+var ownProposals = route.AgentSubtasks{Items: []route.AgentSubtask{
+	{ID: 1, Subtask: 2108, TaskID: 9, State: route.ProposalProposed},
+	{ID: 2, State: route.ProposalProposed},
+	{ID: 3, Subtask: 2400, TaskID: 12, State: route.ProposalApproved},
+}}
+
+// proposalFixture is an ask token naming its agent, over the own task's
+// proposals.
+func proposalFixture(t *testing.T) (*fixture, *fakeCommands, *fakeSubtasks) {
+	t.Helper()
+	f, cmds, subs := withSubtasks(t)
+	f.token = askAsToken(t)
+	subs.have = ownProposals
+	n := 0
+	f.server.newRequestID = func() string { n++; return "r" + string(rune('0'+n)) }
+	return f, cmds, subs
+}
+
+// TestProposalToolsSendTheOwnersCommand: each tool stores the owner's go
+// or no-go on the asked task, recorded as the ask's agent's: on every
+// proposal still waiting without subtask_ids, else on the proposals of
+// the subtasks it names, a decided one included (the worker finds it
+// decided).
+func TestProposalToolsSendTheOwnersCommand(t *testing.T) {
+	for _, c := range proposalCases {
+		t.Run(c.tool, func(t *testing.T) {
+			f, cmds, _ := proposalFixture(t)
+			a := accepted(t, f.call(c.tool, `{}`))
+			b := accepted(t, f.call(c.tool, `{"subtask_ids":[12,9],"request_id":"go"}`))
+			want := []event.Command{
+				{Key: "mcp-ask-" + c.tool + "-r1", Task: ownTask, Name: c.command, Proposals: []int64{1, 2}},
+				{Key: "mcp-ask-" + c.tool + "-go", Task: ownTask, Name: c.command, Proposals: []int64{3, 1}}}
+			if !reflect.DeepEqual(cmds.accepted, want) || !reflect.DeepEqual(cmds.askers, []string{askAgent, askAgent}) {
+				t.Errorf("commands %+v by %v, want %+v by %s", cmds.accepted, cmds.askers, want, askAgent)
+			}
+			if a != (Accepted{TaskID: 7, RequestID: "r1", Note: acceptedNote}) ||
+				b != (Accepted{TaskID: 7, RequestID: "go", Note: acceptedNote}) {
+				t.Errorf("answers %+v, %+v", a, b)
+			}
+		})
+	}
+}
+
+// TestProposalToolsRefusals: nothing waiting, a subtask that is no
+// proposal of the task, a subtask named twice, an argument the tool does
+// not take and an unread subtask list are refused, and nothing is stored.
+func TestProposalToolsRefusals(t *testing.T) {
+	for _, c := range proposalCases {
+		for _, r := range []struct {
+			name, args, want string
+			edit             func(*fakeSubtasks)
+		}{
+			{"nothing waiting", `{}`, "task 7 has no proposed subtask waiting for the owner's go (no-proposals)",
+				func(s *fakeSubtasks) { s.have = route.AgentSubtasks{Items: ownProposals.Items[2:]} }},
+			{"no proposals at all", `{}`, "task 7 has no proposed subtask waiting for the owner's go (no-proposals)",
+				func(s *fakeSubtasks) { s.have = route.AgentSubtasks{} }},
+			{"not a proposal", `{"subtask_ids":[9,11]}`, "task 11 is no agent's proposed subtask of task 7", nil},
+			{"named twice", `{"subtask_ids":[9,9]}`, "proposal ids must be positive, each once", nil},
+			{"other argument", `{"proposals":[1]}`, `invalid arguments: json: unknown field "proposals"`, nil},
+			{"unread", `{}`, "agent subtasks unavailable, retry later",
+				func(s *fakeSubtasks) { s.err = errors.New("down") }},
+		} {
+			f, cmds, subs := proposalFixture(t)
+			if r.edit != nil {
+				r.edit(subs)
+			}
+			if got := errorOf(f, c.tool, r.args); got != r.want {
+				t.Errorf("%s, %s: %q, want %q", c.tool, r.name, got, r.want)
+			}
+			if len(cmds.accepted) != 0 {
+				t.Errorf("%s, %s: commands %+v, want none", c.tool, r.name, cmds.accepted)
+			}
+		}
+	}
+}
+
+// errorOf is the call's refusal, a tool error's or a JSON-RPC error's.
+func errorOf(f *fixture, tool, args string) string {
+	a := f.rpc("tools/call", `{"name":"`+tool+`","arguments":`+args+`}`)
+	if a.Error != nil {
+		return a.Error.Message
+	}
+	return f.callError(tool, args)
+}
+
+// TestProposalToolsDecideAnArchivedParent: the go and no-go on the
+// proposals of an archived parent are sent, not refused as every other
+// owner's command on it is: the parent (8, Vikunja 2074) proposed the
+// asked task (7).
+func TestProposalToolsDecideAnArchivedParent(t *testing.T) {
+	for _, c := range proposalCases {
+		t.Run(c.tool, func(t *testing.T) {
+			f, cmds, subs := proposalFixture(t)
+			f.store.archived = map[int64]bool{7: true, 8: true}
+			subs.of = map[int64]route.AgentSubtasks{2074: {Items: []route.AgentSubtask{
+				{ID: 5, Subtask: ownTask, TaskID: 7, State: route.ProposalProposed}}}}
+			if a := accepted(t, f.call(c.tool, `{"task_id":8,"subtask_ids":[7]}`)); a.TaskID != 8 {
+				t.Errorf("answer %+v, want task 8", a)
+			}
+			want := []event.Command{{Key: "mcp-ask-" + c.tool + "-r1", Task: 2074, Name: c.command, Proposals: []int64{5}}}
+			if !reflect.DeepEqual(cmds.accepted, want) {
+				t.Errorf("commands %+v, want %+v", cmds.accepted, want)
+			}
+			if got := f.callError(ToolCloseTask, `{"task_id":8}`); !strings.HasPrefix(got, "task 8 is archived") {
+				t.Errorf("close of the archived parent: %q, want it refused", got)
+			}
+		})
+	}
+}
+
+// TestProposalToolsKeepTheAsksScope: a task neither the asked one nor
+// directly related to it is refused before its proposals are read.
+func TestProposalToolsKeepTheAsksScope(t *testing.T) {
+	for _, c := range proposalCases {
+		f, cmds, subs := proposalFixture(t)
+		subs.err = errors.New("must not be read")
+		if got, want := f.callError(c.tool, `{"task_id":11}`),
+			"task 11 is neither your task nor directly related to it"; got != want {
+			t.Errorf("%s: %q, want %q", c.tool, got, want)
+		}
+		if len(cmds.accepted) != 0 {
+			t.Errorf("%s: commands %+v, want none", c.tool, cmds.accepted)
+		}
+	}
+}
+
+// TestProposalToolsNeedAnAskNamingItsAgent: an ask token without its
+// agent is refused; a run's task token does not reach them, so an agent
+// never decides its own proposals.
+func TestProposalToolsNeedAnAskNamingItsAgent(t *testing.T) {
+	f, cmds, subs := withSubtasks(t)
+	subs.have = ownProposals
+	k := keyring(t)
+	for _, c := range proposalCases {
+		f.token = k.MintAsk(ownTask)
+		if got := f.callError(c.tool, `{}`); got != errNotAsk {
+			t.Errorf("%s, ask without agent: %q, want %q", c.tool, got, errNotAsk)
+		}
+		f.token = k.Mint(ownTask)
+		if a := f.rpc("tools/call", `{"name":"`+c.tool+`","arguments":{"subtask_ids":[9]}}`); a.Error == nil ||
+			a.Error.Message != "unknown tool: "+c.tool {
+			t.Errorf("%s, task token: %+v, want unknown tool", c.tool, a)
+		}
+	}
+	if len(cmds.accepted) != 0 {
+		t.Errorf("commands %+v, want none", cmds.accepted)
+	}
+}
+
+// TestProposalToolDefinitions: each tool takes task_id, subtask_ids and
+// request_id, none required; only reject_subtasks is destructive; each
+// says an archived parent is decided and ends with the owner's command
+// note.
+func TestProposalToolDefinitions(t *testing.T) {
+	for _, c := range proposalCases {
+		tl := toolNamed(askToolList, c.tool)
+		props := slices.Sorted(maps.Keys(tl.InputSchema["properties"].(map[string]any)))
+		if want := []string{"request_id", "subtask_ids", "task_id"}; !reflect.DeepEqual(props, want) {
+			t.Errorf("%s: properties %v, want %v", c.tool, props, want)
+		}
+		if got := tl.InputSchema["required"]; got != nil {
+			t.Errorf("%s: required %#v, want none", c.tool, got)
+		}
+		if got := tl.Annotations["destructiveHint"]; got != c.destructive {
+			t.Errorf("%s: destructiveHint %v, want %v", c.tool, got, c.destructive)
+		}
+		if !strings.Contains(tl.Description, "An archived parent is decided too.") ||
+			!strings.HasSuffix(tl.Description, ownerCommandNote) {
+			t.Errorf("%s: description %q", c.tool, tl.Description)
+		}
+	}
+}

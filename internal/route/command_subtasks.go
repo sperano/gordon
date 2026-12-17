@@ -198,16 +198,20 @@ func cmdWaitSubtasks(fd *FamilyDecision, c event.Command, t event.Task, st State
 }
 
 // cmdDecideSubtasks is the owner's go or no-go on t's proposals: those
-// named, or every one still waiting. Only the owner decides: a command
-// under an agent's or Gordon's own key is refused (the MCP server sends
-// none, and Parse refuses one on an agent's or a synthetic row). The
+// named, or every one still waiting. Only the owner decides, or an ask
+// for the owner (event.AskKeyPrefix): a command under Gordon's own key or
+// an agent's that is no ask's is refused (the MCP server sends none but
+// an ask's, and Parse refuses one on a synthetic row or an agent's row
+// that is no ask's). An ask's decides an archived parent's too
+// (touchesArchived): its proposals' subtasks are live tasks. The
 // store makes each transition once, from proposed; a no-go naming an
 // approved subtask not created yet rejects it too (Rejectable). A
 // rejected subtask already created is closed as won't do. A done parent
 // is decided too: an agent proposes follow-ups and its pull request
 // merging closes the parent before the owner reads them.
 func cmdDecideSubtasks(fd *FamilyDecision, c event.Command, t event.Task, st State) *SubtaskWrites {
-	if strings.HasPrefix(c.Key, event.AgentKeyPrefix) || strings.HasPrefix(c.Key, event.SyntheticKeyPrefix) {
+	agent := strings.HasPrefix(c.Key, event.AgentKeyPrefix) && !strings.HasPrefix(c.Key, event.AskKeyPrefix)
+	if agent || strings.HasPrefix(c.Key, event.SyntheticKeyPrefix) {
 		fd.Outcome, fd.Reason = Reject, ReasonOwnerOnly
 		return nil
 	}

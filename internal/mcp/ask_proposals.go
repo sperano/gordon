@@ -1,0 +1,143 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/route"
+)
+
+// The ask-only tools that send the owner's go and no-go on an agent's
+// proposed subtasks (event.OwnerSubtaskCommands), as the web app's
+// approveSubtasks and rejectSubtasks. No run's token lists them: an
+// agent never approves its own proposals. An archived parent's proposals
+// are decided too: its subtasks are live tasks.
+const (
+	ToolApproveSubtasks = "approve_subtasks"
+	ToolRejectSubtasks  = "reject_subtasks"
+)
+
+// decideArgs are a proposal tool's arguments: the parent (task_id) and
+// the Gordon ids of the proposed subtasks it decides, none for every
+// proposal of it still waiting.
+type decideArgs struct {
+	lifecycleArgs
+	SubtaskIDs []int64 `json:"subtask_ids"`
+}
+
+// Refusals of a proposal tool, before anything is stored.
+const (
+	errNoProposals = "task %d has no proposed subtask waiting for the owner's go (" + route.ReasonNoProposals + ")"
+	errNotProposal = "task %d is no agent's proposed subtask of task %d"
+)
+
+// subtaskIDsProperty is a proposal tool's subtask_ids.
+var subtaskIDsProperty = map[string]any{"type": "array", "maxItems": event.MaxProposalsPerCommand,
+	"items": map[string]any{"type": "integer", "minimum": 1},
+	"description": "Gordon ids of the task's proposed subtasks to decide (list_subtasks); omitted: every proposal " +
+		"of the task still waiting for the owner's go."}
+
+// proposalTool is the ask-only tool name sending command on the
+// proposals of the task task_id names.
+func proposalTool(name, title, description string, destructive bool, command event.CommandName) askOwnerTool {
+	def := writeTool(name, title, description, map[string]any{"task_id": parentTaskIDProperty,
+		"subtask_ids": subtaskIDsProperty})
+	def.Annotations["destructiveHint"] = destructive
+	return askOwnerTool{def: def, run: func(s *Server) runner {
+		return func(ctx context.Context, task int64, raw json.RawMessage) (any, *toolError) {
+			return s.decideProposals(ctx, name, task, raw, command)
+		}
+	}}
+}
+
+// parentTaskIDProperty is a proposal tool's task_id: the parent whose
+// proposals it decides.
+var parentTaskIDProperty = map[string]any{"type": "integer", "minimum": 1,
+	"description": "Gordon id of the task whose agent proposed the subtasks (their parent): the asked task or a " +
+		"task directly related to it; omitted: the asked task."}
+
+// decideProposals sends command, the owner's go or no-go, on the
+// proposals of the task task_id names: the ones subtask_ids names, each
+// a proposed subtask of it, or every one still waiting.
+func (s *Server) decideProposals(ctx context.Context, tool string, task int64, raw json.RawMessage,
+	command event.CommandName) (any, *toolError) {
+	var a decideArgs
+	if err := decodeArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	if err := a.writeArgs.check(); err != nil {
+		return nil, err
+	}
+	if askerOf(ctx) == "" {
+		return nil, fail(ResultRefused, errNotAsk)
+	}
+	t, terr := s.target(ctx, task, a.TaskID)
+	if terr != nil {
+		return nil, terr
+	}
+	ids, terr := s.proposalIDs(ctx, t, a.SubtaskIDs)
+	if terr != nil {
+		return nil, terr
+	}
+	return s.sendForOwnerTo(ctx, tool, t, a.writeArgs, event.Command{Name: command, Proposals: ids})
+}
+
+// proposalIDs are the proposal ids of t's subtasks named (Gordon ids),
+// each one of t's agent's proposals whose task exists; none named: every
+// proposal of t still waiting, refused when there is none.
+func (s *Server) proposalIDs(ctx context.Context, t scoped, subtasks []int64) ([]int64, *toolError) {
+	var have route.AgentSubtasks
+	if s.reads.Subtasks != nil {
+		var err error
+		if have, err = s.reads.Subtasks.AgentSubtasksOf(ctx, t.Row.Key); err != nil {
+			return nil, s.unavailable("agent subtasks", err)
+		}
+	}
+	var ids []int64
+	if len(subtasks) == 0 {
+		for _, p := range have.Waiting() {
+			ids = append(ids, p.ID)
+		}
+		if len(ids) == 0 {
+			return nil, fail(ResultRefused, errNoProposals, t.ID)
+		}
+		return ids, nil
+	}
+	for _, id := range subtasks {
+		p, ok := proposalOfTask(have, id)
+		if !ok {
+			return nil, fail(ResultRefused, errNotProposal, id, t.ID)
+		}
+		ids = append(ids, p)
+	}
+	return ids, nil
+}
+
+// proposalOfTask is the id of have's proposal whose task is Gordon task
+// id.
+func proposalOfTask(have route.AgentSubtasks, id int64) (int64, bool) {
+	for _, p := range have.Items {
+		if id > 0 && p.TaskID == id {
+			return p.ID, true
+		}
+	}
+	return 0, false
+}
+
+// proposalTools are the proposal tools, in askToolList's order.
+var proposalTools = []askOwnerTool{
+	proposalTool(ToolApproveSubtasks, "Approve subtasks", "For the owner: the owner's go for subtasks an "+
+		"agent proposed under the task (their parent), as the web app's approveSubtasks: those subtask_ids names, "+
+		"or every one still waiting. An approved subtask starts as its parent's chain starts it, or with "+
+		"start_task; an archived parent's chain starts none, so start one of its approved subtasks with "+
+		"start_task. Gordon refuses it with no proposal waiting (no-proposals); proposals decided already are "+
+		"unchanged (proposals-decided). An archived parent is decided too."+ownerCommandNote,
+		false, event.CommandApproveSubtasks),
+	proposalTool(ToolRejectSubtasks, "Reject subtasks", "For the owner: the owner's no-go for subtasks an "+
+		"agent proposed under the task (their parent), as the web app's rejectSubtasks: those subtask_ids names, "+
+		"or every one still waiting. A rejected subtask is closed as won't do and never starts. Gordon refuses "+
+		"it with no proposal waiting (no-proposals); proposals decided already are unchanged "+
+		"(proposals-decided). An archived parent is decided too."+ownerCommandNote,
+		true, event.CommandRejectSubtasks),
+}

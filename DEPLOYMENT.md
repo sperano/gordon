@@ -2868,7 +2868,9 @@ settings" above). What it wrote stays, as the schema owner wrote it:
   and `vikunja_project_imports` each project's.
 - **Archived**: a task done in Vikunja was closed and archived
   (`tasks.archived_at`): read-only. The worker refuses every command on an
-  archived task but a `cancel` of a run still live on it
+  archived task but a `cancel` of a run still live on it and an ask's
+  `approve-subtasks` or `reject-subtasks` for the owner, which decides
+  its proposals and leaves its status alone
   (`task-archived`), and a `set-relation` whose other task is archived;
   a chain never starts an archived subtask, and the web app shows it
   read-only. Nothing unarchives a task any more: the command's
@@ -2912,7 +2914,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `create-task` (web app, the cluster triage's `file_triage_task`: see "Cluster triage identity", and a task agent's `create_task`: see "Agent MCP server") | a task created in Gordon alone ("Tasks Gordon creates") in the named project, titled and described as asked, under the create key `task:<Vikunja project id>/<key>` (by which a retry finds it instead of creating another), with its typed fields (`new_task`: `agent`, `mode` `ask`, `do` or `discuss`, `effort`, `cores`, `memory`, `local`, `manual_steps`, `auto_merge`, `relations`, `send`), each left out taking the project's settings read at the decision (the agent: `default_agent`, else the project's `auto_assign_variant`, else `default_variant`; the effort: `default_effort`, for the default agent only; the mode: `default_mode`, do for ask without an `ask_session`; cores and memory: the task's labels; a `file_triage_task` is always do). The row holds the agent, mode, effort, named resource choices and flags; its labels (in Gordon) are the `discuss_label` of a discuss task, the flags' labels, and `auto_merge` as the `auto_merge_label` its `auto_merge_label_creator` made; the relations (`parent`, `blocked_by`, `related`, ...) are Gordon's, each related task (by task key) checked before anything is created. Refused with `project-not-configured` for a project the routing file does not name, `no-default-agent`, `unknown-agent`, `unknown-effort`, `unknown-cores`, `unknown-memory`, `ask-lane-off` or, for `auto_merge` without the label and its creator configured, `auto-merge-not-configured`; it waits (`retry`) while the settings cannot be read. A command on a project, not a task: inbox kind `command/project`, delivery `command/project/<project>/<key>`, no project scope. A task branched from a message (`new_task.branched_from`, the transcript entry's id, with exactly one `parent` relation, the message's task) is recorded in that parent's thread: the command at the decision, and once the action created the task, the task itself (see "Task transcript"); the action is not applied before that entry is written. With `attachments` (at most 10 ids of `POST /api/uploads`, `createTask` refusing an id no upload has), once the task is created the uploads are copied into Gordon's attachments of the task, all or none and each once, before the first message is queued, a task done before its setup included; an upload gone, or copied into another task already, fails the action for good, leaving the task created and its parent's thread entry but no first message | with `send`, Gordon's own command on the new task (delivery `command/task/<Gordon id>/gordon-new-task`, header `X-Gordon-Synthetic: new-task`), queued once the task is set up: a `start` (do and discuss: the run reads the description) or, in mode ask, an `ask` of the description (the title without one) |
 | `create-subtasks` (agents only) | the agent's subtasks of its own task, created through `create-task`'s path in the task's project with the task as parent (see "Agent subtasks"): a `discuss` one approved, a `do` one proposed; with `wake`, the agent's wake request over them | the parent's `subtasks-proposed` notice lists the proposals waiting for the go; the scheduler starts the approved ones |
 | `wait-for-subtasks` (agents only) | the agent's wake request over the agent subtasks it names (Vikunja ids), or every one no fired wake reported | the wake, once they are all settled |
-| `approve-subtasks`, `reject-subtasks` (owner only) | the owner's go or no-go for the task's proposals named in `proposals` (1 to 64 proposal ids: the web app sends the ones its page shows, "all" included; an empty list is refused); only the owner's one-word `/gordon approve-subtasks` or `/gordon reject-subtasks` comment names none, and it decides every proposal still proposed when the worker processes it, one an agent proposed after the comment was written included; each decided exactly once; a rejected subtask already created closed as won't do | approved ones join the scheduler's set; a pending wake the decision settles fires |
+| `approve-subtasks`, `reject-subtasks` (owner, and an ask for the owner through `approve_subtasks`, `reject_subtasks`) | the owner's go or no-go for the task's proposals named in `proposals` (1 to 64 proposal ids: the web app sends the ones its page shows, "all" included; an empty list is refused); only the owner's one-word `/gordon approve-subtasks` or `/gordon reject-subtasks` comment names none, and it decides every proposal still proposed when the worker processes it, one an agent proposed after the comment was written included; each decided exactly once; a rejected subtask already created closed as won't do | approved ones join the scheduler's set; a pending wake the decision settles fires |
 | `set-flag` (agents only) | the flag's label (`local`, or `manual steps after merge` for `manual_steps`) added or removed in `task_labels` | the row's flag, written with the label |
 | `set-fix-suggestions` | the task row's fix-suggestions flag set to `fix_suggestions` (`true` or `false`) in Gordon's store: a `set-fix-suggestions` action on `vikunja/task/<id>`, value `on` or `off`, its key ending in the command's (each command its own write; the last one decided wins). A task without a row has no flag: the action is done without a write | the task's pull requests count review bots' suggestions, or stop, from their next review or readiness pass |
 | `set-agent` | `agent` (a configured agent variant) made the task's one agent: a `set-agent` action on `vikunja/task/<id>`, value the agent, its key ending in the command's, that writes the task row's `agent` on the task lock's transaction (no Vikunja write); an action a set-agent of the task queued after it supersedes (one not dead-lettered or cancelled) changes nothing, whichever takes the lock first. Rejected with `unknown-agent`; refused with `task-done`, `no-agent-label`, `run-active` while an implementation or discuss run of the task is live (it keeps the agent it started with). A command naming the task's current agent still queues the action, which then writes nothing unless an earlier set-agent still queued changes the agent first, so the last command wins. The row's effort is left as it is | the task's next start, follow-up, conflict run and wake take the agent (its model) |
@@ -3258,16 +3260,20 @@ Only such a token reaches the ask-only tools that send the owner's
 commands (`event.AskOwnerCommands`: `start`, `cancel`, `close`,
 `complete`, `delete`, `re-review`, `merge-when-green`,
 `cancel-merge-when-green`, `run-steps`, `retract`, `note`,
-`set-fix-suggestions`, `set-agent`, `set-resources`; the tools come with
-their own changes). No tool sends the owner's `do` or `plan`: the
+`set-fix-suggestions`, `set-agent`, `set-resources`, `approve-subtasks`,
+`reject-subtasks`; the tools come with their own changes). The owner's
+go and no-go on proposals override the guard that keeps them off every
+agent row: only an ask's row carries them, and an ask sends them only
+at the owner's explicit request. No tool sends the owner's `do` or `plan`: the
 message's text would become a follow-up run's spec as the owner's
 words, and an ask that should start a run sends `start_task`. The
-lifecycle, field, thread and pull request tools send these, each
-taking `task_id` and `request_id` and answering like the write tools:
+lifecycle, field, thread, pull request and proposal tools send these,
+each taking `task_id` and `request_id` and answering like the write
+tools:
 
 | Tool | Command |
 | --- | --- |
-| `start_task` | `agent` (optional, assigned when the task has none; omitted: the project's default agent): a `start`, as `startTask`. An agent's subtask the owner has not approved (proposed or rejected) is refused (`proposal-not-approved`): only the owner's go approves one, and no ask sends it; an approved one starts like any task |
+| `start_task` | `agent` (optional, assigned when the task has none; omitted: the project's default agent): a `start`, as `startTask`. An agent's subtask the owner has not approved (proposed or rejected) is refused (`proposal-not-approved`): only the owner's go approves one (the web app, or `approve_subtasks` at the owner's request); an approved one starts like any task |
 | `cancel_task` | a `cancel` of the task's live runs or its queued start, as `cancelTask` |
 | `close_task` | a `close` as won't do, as `closeTask` |
 | `complete_task` | a `complete` (closed as done), as `completeTask` |
@@ -3279,12 +3285,16 @@ taking `task_id` and `request_id` and answering like the write tools:
 | `retract` | `message` (a Gordon message id, the `message/<id>` ref of a do or plan entry) or `comment` (a Vikunja comment id), optional, not both; neither: every queued message. A `retract`, as `retract`; nothing queued is refused (`nothing-queued`) |
 | `rereview` | a `re-review` of the task's latest agent pull request at its head, as `rereview`: refused without one (`no-open-pull-request`), on a closed one (`pull-request-closed`) and on a draft (`draft`) |
 | `merge_when_green` | a `merge-when-green`, as `mergeWhenGreen`: refused while auto merge is not configured (`auto-merge-not-configured`) and on a done task (`task-done`); a task whose merge is queued already is unchanged (`auto-merge-set`) |
+| `approve_subtasks` | `subtask_ids` (optional, 1 to 64 Gordon ids of the task's proposed subtasks; `task_id` is their parent): an `approve-subtasks` of their proposals, as `approveSubtasks`; omitted: every proposal of the task still waiting, read by the MCP server (`AgentSubtasksOf`). Refused at once with none waiting (`no-proposals`) and on a task that is no proposal of the parent; proposals decided already are unchanged (`proposals-decided`). An archived parent is decided too, its status left alone; its chain starts nothing, so an approved subtask of it starts with `start_task` |
+| `reject_subtasks` | as `approve_subtasks`: a `reject-subtasks`, as `rejectSubtasks`: a rejected subtask already created is closed as won't do |
 | `run_steps` | a `run-steps`, the owner's go for the task's next post-merge step, as `runSteps`: refused while no recipe is allowlisted (`post-merge-steps-off`), on a done task (`task-done`), with no step pending (`no-pending-steps`) and while the step waits for its ArgoCD Application (`waiting-for-argocd`); a step already running is unchanged (`run-active`) |
 
-All but `cancel_task` refuse an archived task at once (`refused`, naming
-`task-archived`; the worker reads `tasks.archived_at` by Gordon id), as
-the worker would; a cancel is left to the worker, which still stops a
-run live on an archived task. The worker's other refusals (a done task,
+All but `cancel_task`, `approve_subtasks` and `reject_subtasks` refuse
+an archived task at once (`refused`, naming `task-archived`; the worker
+reads `tasks.archived_at` by Gordon id), as the worker would; a cancel
+is left to the worker, which still stops a run live on an archived
+task, and the worker decides an ask's go or no-go on an archived
+parent's proposals. The worker's other refusals (a done task,
 one already started, ...) come as the refusal notice below.
 Each is stored as
 `command/task/<task key>/mcp-ask-<tool>-<request id>` with the
@@ -3347,8 +3357,9 @@ created) and `subtask_wakes` (at most one pending wake per task).
   decide them; the web app's parent page lists them with Approve and
   Reject (`approveSubtasks`, `rejectSubtasks`), the child's card shows
   `PROPOSED`. On an archived parent the page lists them without Approve
-  or Reject and says why (the worker refuses a decision on it as
-  `task-archived`); a proposal whose subtask is done, won't do or
+  or Reject and says why (the worker refuses the owner's decision on it
+  as `task-archived`; only an ask's, at the owner's request, decides
+  them); a proposal whose subtask is done, won't do or
   archived shows no go on the subtask's page.
   The owner decides some or all, each proposal exactly once.
   The web app's "Approve all" and "Reject all" name the proposals the
@@ -3358,11 +3369,15 @@ created) and `subtask_wakes` (at most one pending wake per task).
   comment was written included
   (`UPDATE ... WHERE state = 'proposed'` in the deciding decision's
   transaction; a command that moves none is the duplicate
-  `proposals-decided`). Only the owner decides: the command is refused
-  on an agent's or Gordon's row by `Parse`, by its key's prefix in the
-  router (`owner-only`), and the worker role's insert policy refuses an
-  agent row carrying it (the web role's policy is separate and admits
-  only web and owner commands). A rejected subtask never starts: one
+  `proposals-decided`). Only the owner decides, or an ask for the owner
+  (`approve_subtasks`, `reject_subtasks`: "Ask token"): the command is
+  refused on Gordon's row and an agent's row that is no ask's by
+  `Parse`, by its key's prefix in the router (`owner-only`: Gordon's
+  `gordon-` and an agent's `mcp-` but an ask's `mcp-ask-`), and the
+  worker role's insert policy refuses an agent row carrying it but an
+  ask's (the web role's policy is separate and admits only web and
+  owner commands). No run's token sends it: an agent never decides its
+  own proposals. A rejected subtask never starts: one
   already created is closed as won't do, one not created yet is never
   created. An approved subtask whose task is not created yet can still
   be rejected by naming it (the web page shows Reject on it); once its
