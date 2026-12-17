@@ -11,7 +11,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon mcp-token <identity>` | the owner's shell (or `kubectl exec` into the worker), once per key, to fill the identity's Secret or a workstation agent's MCP configuration; see "Cluster triage identity" and "Workstation agents" | none (no database) | the MCP signing key | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: see "Database rights" below | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the MCP signing key, the BuildKit client certificate when the probes are on (`GORDON_BUILDKIT_CERT_DIR`, see "Builder probes") | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews, image build Tasks) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; once `global_session` has `templates` (see "Global conversation"), also `create` and `delete` on `kelos.dev` `sessions` and `get` on `persistentvolumeclaims` there (`delete`, `get` and `patch` can be scoped to the global Session with `resourceNames`, and the claim's `get` to `workspace-<name>-0`; `create` cannot be name-scoped); with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
+| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the VAPID private key when Web Push is on (`GORDON_WEB_PUSH_KEY_FILE`, see "Web Push"), the MCP signing key, the BuildKit client certificate when the probes are on (`GORDON_BUILDKIT_CERT_DIR`, see "Builder probes") | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews, image build Tasks) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; once `global_session` has `templates` (see "Global conversation"), also `create` and `delete` on `kelos.dev` `sessions` and `get` on `persistentvolumeclaims` there (`delete`, `get` and `patch` can be scoped to the global Session with `resourceNames`, and the claim's `get` to `workspace-<name>-0`; `create` cannot be name-scoped); with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
 | `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): see "Database rights" below | its database URL, when the API is on; with `GORDON_ACCOUNT_USAGE_DIR`, the subscription accounts' tokens (read only, to ask their providers for their usage) | none (`automountServiceAccountToken: false`), unless `GORDON_PODS_NAMESPACE` is set: then its ServiceAccount token, with `list` on `pods` and `pods.metrics.k8s.io` in that namespace alone (see "Pods") |
 
 ### Database rights
@@ -59,6 +59,9 @@ so that two changes granting different tables edit different lines.
   - `notice_posts`
   - `ntfy_sends` (an ntfy send's reservation, then its `outcome` and
     `updated_at` updated, never its task, head or attempt; nothing deleted)
+  - `web_push_sends` (a web push send's reservation, then its `outcome`
+    and `updated_at` updated, never its notification, subscription or
+    attempt; its rows go with their subscription: "Web Push")
   - `github_rate_limits` (the GitHub App installation's rate limits, for the
     web header: each resource's latest reading replaces its `limit`,
     `remaining`, `used`, `resets_at` and `read_at`, never its `resource`;
@@ -155,6 +158,12 @@ so that two changes granting different tables edit different lines.
   reads there, until the migration that drops the table; this release
   reads `tasks.created_by`; nothing written: the retired import wrote
   it, as the schema owner)
+- `SELECT (id, task_id, kind, read_at)` on `notifications` (the
+  notification a web push sends, and whether it was read first; nothing
+  written)
+- `SELECT, DELETE` on `push_subscriptions` (the browsers a web push
+  goes to, and one its push service answers gone; never inserted or
+  updated: "Web Push")
 - `SELECT, INSERT, DELETE` on `unfinished_check_runs` (the check runs a
   readiness read found unfinished on a pull request's head: each read
   replaces the pull request's rows, and the reconcile prunes the rows not
@@ -241,7 +250,11 @@ so that two changes granting different tables edit different lines.
   `setPriority`), no other column
 - `SELECT` on `notifications` and `UPDATE` of its `read_at` (the owner's
   notifications, inserted by a trigger on `tasks` as the schema owner; no
-  insert or delete; no other role may touch the table)
+  insert or delete; the worker reads the columns a web push needs)
+- `SELECT` on `push_subscriptions`, `INSERT` of its `endpoint`, `p256dh`
+  and `auth`, `UPDATE` of its `p256dh`, `auth` and `updated_at`, and
+  `DELETE` (a browser subscribing to the notifications from the bell,
+  renewing its keys or leaving: "Web Push")
 - nothing else (no stored body, no other write)
 - a role distinct from the receiver's and the worker's
 
@@ -325,6 +338,7 @@ Every mode:
 | `GORDON_API_TRUSTED_PROXIES` | empty | comma-separated addresses or CIDRs of the gateway's proxies in front of the token listener, as `GORDON_TRUSTED_PROXIES` for the receiver: a failed authentication from one is charged to the nearest untrusted `X-Forwarded-For` address. Empty behind a gateway, every client shares the gateway's failure budget: the web mode then logs a warning at start (and starts: a listener reached directly needs none) |
 | `GORDON_ACCOUNT_USAGE_DIR` | unset (off) | only with `GORDON_DATABASE_URL_FILE` (refused at start otherwise): the directory holding the subscription accounts' tokens, one sub-directory per credential Secret named as the routing file's runners name it, holding the Secret's key: `claude-oauth/CLAUDE_CODE_OAUTH_TOKEN`, `codex-oauth/CODEX_AUTH_JSON` (a projected volume of those Secrets, mounted read-only without `subPath` so a rotation or `just kelos-claude-use` reaches the files), and, optionally, each account's own copy beside its credential, `<credential>-<account>/<key>` (`claude-oauth-primary/CLAUDE_CODE_OAUTH_TOKEN`, `claude-oauth-secondary/CLAUDE_CODE_OAUTH_TOKEN`; an optional Secret's directory may be empty). The header names the account in use (`Claude · primary (1)`) when exactly one copy holds the credential's token, comparing their hashes; with no copy, or several, it names none. The header then shows each account's share used of its 5 h and weekly windows: a Claude token makes a one-token Messages request to `api.anthropic.com` and reads its rate-limit headers, a Codex login reads `chatgpt.com/backend-api/wham/usage` with its access token (never refreshed). An account without its file has no usage. The web pod then needs egress to both hosts on 443. Unset, no provider is asked and the web mode holds no token |
 | `GORDON_ACCOUNT_USAGE_EVERY` | `5m` | with `GORDON_ACCOUNT_USAGE_DIR`: how long a reading of an account (a failed one included) is reused before its provider is asked again; a changed token is asked at once |
+| `GORDON_WEB_PUSH_PUBLIC_KEY_FILE` | unset (off) | only with `GORDON_DATABASE_URL_FILE` (refused at start otherwise): the public half of the worker's VAPID key, a PEM `PUBLIC KEY`, which browsers subscribe with (see "Web Push"). Unset, the bell offers no push and `subscribeWebPush` is refused |
 | `GORDON_ONBOARD_PROJECT` | unset | only with `GORDON_DATABASE_URL_FILE`: the routing-file project whose agents onboard a repository (the deployment repository's). It turns the new-project form on: the form's onboarding task is created there. Refused at start when it is not one of the routing file's projects; unset, the form says it is off and `onboardProject` is refused |
 
 Removed web settings: `GORDON_FONDERIE_URL` and
@@ -413,6 +427,8 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_LIMIT_RESTART_GRACE`, `GORDON_LIMIT_RESTART_FALLBACK` | `2m`, `1h` | a limit stop restarts this long after its reset; without a known reset time, the fallback after its Task's completion |
 | `GORDON_READINESS_RECONCILE_INTERVAL` | required, > 0 | pace of the readiness backstop: every open readiness candidate (an allowed author's non-draft PR from a `kelos/task-<Gordon id>` branch of the repository) of each configured repository is queued as a synthetic `pull_request` (action `gordon-readiness`), once per head and interval. It replaced the legacy cron scan and the event waiter's polling: `1m` keeps their latency |
 | `GORDON_NTFY_URL`, `GORDON_NTFY_TOPIC`, `GORDON_NTFY_TOKEN_FILE` | empty | the private ntfy publisher of a ready head (`prReadiness.notify`): an HTTPS base URL (refused otherwise), the topic and its bearer token; required while `policy.readiness.notify` is on |
+| `GORDON_WEB_PUSH_KEY_FILE` | empty (off) | the VAPID private key the worker signs web pushes with (see "Web Push"): a PEM P-256 key, SEC 1 (`EC PRIVATE KEY`) or PKCS #8 (`PRIVATE KEY`); refused at start when it does not parse. Unset, a web-push action fails, saying so |
+| `GORDON_WEB_PUSH_SUBJECT` | empty | with `GORDON_WEB_PUSH_KEY_FILE` (required then, refused without it): the VAPID contact push services may write to, a `mailto:` or `https:` URL |
 | `GORDON_MCP_KEY_FILE` | empty (no tokens) | the agent MCP server's signing key (at least 32 bytes; see "Agent MCP server"): each run of a task gets its task's token as the `mcp_token` template variable and, in the Secret `mcp_token_secret` names, applied before its Task, each ask-lane message carries its task's ask token (see "Ask token"), and `gordon mcp-token cluster-triage` (or `workstation-<agent>`) prints an identity token. Read once at start: a rotated key applies on the next rollout and revokes every token minted before |
 | `GORDON_MCP_LISTEN_ADDR` | empty (off) | the agent listener: the MCP server (`POST /v2/mcp`), the session store (`/v2/sessions/`) and, with a dispatch configuration, the live runs' messages (`/v2/runs/`), for example `:8082`; needs `GORDON_MCP_KEY_FILE` |
 | `GORDON_SESSION_RETENTION` | `720h` | how long a stored agent session file is kept after its last upload ("Agent session store"); positive |
@@ -2719,6 +2735,12 @@ Two pages write outside the task commands; both are the owner's only.
   them out; only a hard delete of the row cascades to them), and they
   grow with its status changes into those two statuses, far slower than
   its transcript.
+- **`webPushKey`**, **`subscribeWebPush(endpoint, p256dh, auth)`** and
+  **`unsubscribeWebPush(endpoint)`**: the VAPID public key a browser
+  subscribes with (null while `GORDON_WEB_PUSH_PUBLIC_KEY_FILE` is
+  unset), and the subscriptions the bell stores and removes
+  (`push_subscriptions`, v2 migration `202612170228_web_push`): see
+  "Web Push".
 - **`askLane`** is what Gordon knows of the project's warm pod: the
   routing file's `ask_session` (Session name, agent, turn timeout) and,
   from the transcripts, the last ask sent to it and the last reply it gave
@@ -2772,7 +2794,9 @@ off: …`).
   `revokeApiToken(id)` carry the schema's `@forwardAuthOnly` directive
   (`internal/graph/tokens.graphqls`, `caller.go`): they answer only a
   caller the forward auth named, so a token cannot list, mint or revoke
-  tokens and a leaked one cannot mint its successors. Every other query
+  tokens and a leaked one cannot mint its successors. `subscribeWebPush`
+  and `unsubscribeWebPush` carry it too, so a leaked token cannot point
+  the worker's pushes at a host of its choosing. Every other query
   and mutation is a token's too: a token acts as the owner on the whole
   API (reads, task commands, `createTask`, settings edits,
   `onboardProject`). The directive is the one place that narrows it; a
@@ -2873,6 +2897,80 @@ management; there are no scoped or read-only tokens. Both listeners
 share one API, so its bounds too (8 GraphQL requests and 16 event
 streams at once): native clients can take the slots the web app needs,
 and the other way round.
+
+### Web Push
+
+The owner's notifications (`notifications`, see "Web API") also reach
+the browsers subscribed to them, as system notifications, by Web Push
+(RFC 8030), with the page closed:
+
+- **Subscribing**: the bell's panel offers "Push notifications to this
+  device" once the web mode has `GORDON_WEB_PUSH_PUBLIC_KEY_FILE`. A click
+  asks the browser's permission, subscribes it with the VAPID public key
+  through the app's service worker (`/sw.js`), and stores the
+  subscription (`subscribeWebPush`: an `https` endpoint on a host name,
+  never an address, and the browser's keys; at most
+  `store.MaxPushSubscriptions` browsers). "Stop pushing to this device"
+  removes it. A browser that renews its subscription has the service
+  worker store the new one and then remove the old; the panel stores
+  the browser's subscription again each time it reads the state, so a
+  renewal the service worker could not store reaches Gordon then.
+- **Sending**: the trigger that adds a notification also queues its
+  `web-push` outbox action (key `web-push:gordon/notification/<id>`, on
+  the `gordon/web-push` inbox row) in the same transaction, while at least
+  one browser is subscribed. The worker sends it to every subscription,
+  encrypted for it (RFC 8291) and signed with the VAPID key (RFC 8292),
+  with a 24 h TTL, `Urgency: high` and the task as topic, so a device
+  offline gets the task's latest only. Each send is reserved in
+  `web_push_sends` before it is made, then gets its outcome, as ntfy's
+  sends: a subscription delivered, or with a send whose outcome could not
+  be recorded, gets no other send of that notification; a failed one
+  makes the action retry the subscriptions that failed alone. A request
+  that got no answer once connected (a timeout, a reset) may have been
+  delivered: it stays unconfirmed and is not sent again. A push
+  service answering 404 or 410 has the subscription deleted. A
+  notification read (or superseded by its task's next) or a deleted
+  task's before its action runs is not sent.
+- **Addresses**: the worker connects only to public addresses: an
+  endpoint whose name resolves to a loopback, private, shared
+  (`100.64.0.0/10`), link-local or multicast address is refused when
+  dialled, and no proxy is used.
+- **What it says**: the kind and the task's title, the project, and the
+  task's page, which a click opens (or focuses). The push services
+  (Google's for Chrome and Android, Apple's, Mozilla's) cannot read the
+  payload; they see its size, the endpoint, the VAPID token (Gordon's
+  public key and `GORDON_WEB_PUSH_SUBJECT`), the `TTL` and `Urgency`
+  headers, and the `Topic` header, which names the task's id
+  (`task-<id>`).
+- **Catches**: on iOS and iPadOS, Web Push works only in Gordon added to
+  the Home Screen (16.4 or later) and opened from there; the panel says
+  so in a browser without Web Push. Android delivers through Google's
+  push service.
+
+**Deploying it** (Hollingsworth):
+
+1. A P-256 key pair as a Secret (OpenTofu `tls_private_key` with
+   `algorithm = "ECDSA"` and `ecdsa_curve = "P256"`): its
+   `private_key_pem` mounted on the worker as `GORDON_WEB_PUSH_KEY_FILE`,
+   with `GORDON_WEB_PUSH_SUBJECT` (a `mailto:` of the owner), and its
+   `public_key_pem` on the web mode as `GORDON_WEB_PUSH_PUBLIC_KEY_FILE`.
+   The web pod never gets the private key. Rotating the key invalidates
+   every subscription: each browser subscribes again from the bell.
+2. The worker's egress to the push services on 443
+   (`fcm.googleapis.com`, `web.push.apple.com`,
+   `updates.push.services.mozilla.com`, `*.notify.windows.com`).
+3. The forward auth lets `/sw.js`, `/manifest.json`, `/icon-192.png` and
+   `/icon-512.png` through without a session: the browser fetches the
+   service worker again to update it, and the manifest and icons when
+   the app is added to the Home Screen, sometimes without the session's
+   cookie or after it expired; a redirect to the login page fails the
+   service worker's update. These four files are public parts of the
+   build (no data). The page links the manifest with
+   `crossorigin="use-credentials"` all the same.
+
+ntfy (`GORDON_NTFY_*`, a ready head's publisher) is unchanged and stays
+on beside it until Web Push has proved reliable on the owner's devices;
+its settings will stay tolerated once it is removed.
 
 ## Imported Vikunja tasks
 

@@ -132,6 +132,8 @@ type Worker struct {
 	Readiness Readiness
 	// MCP is the agent MCP server's and its task tokens'.
 	MCP MCP
+	// WebPush is the Web Push sender of the owner's notifications.
+	WebPush WebPush
 	// RunEvents is the run event follower's.
 	RunEvents RunEvents
 	// ImageBuilds is the image build scheduler's.
@@ -210,6 +212,7 @@ func LoadWorker(env Getenv) (Worker, error) {
 	c.Restart = r.restart()
 	c.Readiness = r.readiness()
 	c.MCP = r.mcp()
+	c.WebPush = r.webPush()
 	c.RunEvents = r.runEvents()
 	c.ImageBuilds = r.imageBuilds()
 	c.BuilderProbes = r.builderProbes()
@@ -283,7 +286,7 @@ func (c Worker) String() string {
 	}
 	return fmt.Sprintf("id=%s concurrency=%d lease=%s poll=%s attempts=%d backoff=%s..%s project_limit=%d "+
 		"upstream=%v reconcile=%s retention=%s config=%s dispatch=%s kelos=%s "+
-		"github_writer=%v github_reconcile=%s conflict_reconcile=%s conflict_max_runs=%d conflict_rate_floor=%d github_rate_limit=%s readiness_reconcile=%s ntfy=%v "+
+		"github_writer=%v github_reconcile=%s conflict_reconcile=%s conflict_max_runs=%d conflict_rate_floor=%d github_rate_limit=%s readiness_reconcile=%s ntfy=%v web_push=%v "+
 		"run_events=%v run_event_followers=%d run_event_retention=%s "+
 		"image_builds=%v image_build_tick=%s image_build_retry=%s..%s image_build_max_running=%d image_build_reconcile=%s image_build_tasks=%v "+
 		"builder_probes=%d builder_probe_interval=%s %s",
@@ -292,7 +295,7 @@ func (c Worker) String() string {
 		c.ReconcileInterval, c.BodyRetention, c.Routing.Version, dispatchVersion, kelosURL,
 		c.GitHub.AppDir != "", c.GitHub.ReconcileInterval,
 		c.GitHub.ConflictInterval, c.GitHub.ConflictMaxRuns, c.GitHub.ConflictRateFloor, c.GitHub.RateLimitInterval, c.Readiness.ReconcileInterval, c.Readiness.NtfyToken != "",
-		c.RunEvents.On, c.RunEvents.Followers, c.RunEvents.Retention,
+		c.WebPush.On(), c.RunEvents.On, c.RunEvents.Followers, c.RunEvents.Retention,
 		c.ImageBuilds.Catalog != nil, c.ImageBuilds.TickInterval, c.ImageBuilds.Backoff.Base, c.ImageBuilds.Backoff.Max,
 		c.ImageBuilds.MaxRunning, c.ImageBuilds.ReconcileInterval, c.ImageBuilds.Template != nil, len(c.BuilderProbes.Servers), c.BuilderProbes.Interval, c.MCP)
 }
