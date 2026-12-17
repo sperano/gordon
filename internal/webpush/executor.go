@@ -242,10 +242,13 @@ func (e *Executor) failed(ctx context.Context, note, sub int64, attempt int, err
 }
 
 // drop forgets a subscription its push service answered is gone. The
-// send is recorded failed first, so a drop that fails leaves no pending
-// reservation behind: the retry sends again, hears gone again and drops
-// it then. A failed record does not stop the drop: the subscription is
-// still forgotten, which its pending reservation cannot outlive.
+// send is recorded failed first, so a drop that fails alone leaves no
+// pending reservation behind: the retry sends again, hears gone again
+// and drops it then. A failed record does not stop the drop: the
+// subscription is still forgotten, which its pending reservation cannot
+// outlive. When both fail, the reservation stays pending, so no retry
+// sends this notification to sub again; the next notification's send
+// hears gone and drops it.
 func (e *Executor) drop(ctx context.Context, note, sub int64, attempt int) error {
 	var errs []error
 	if err := e.recordOutcome(ctx, note, sub, attempt, store.WebPushFailed); err != nil {
