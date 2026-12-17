@@ -3,22 +3,22 @@
   "kind": "Task",
   "metadata": {
     "annotations": {
-      "vikunja.spe.quebec/event": "pull_request",
-      "vikunja.spe.quebec/pr": "7",
-      "vikunja.spe.quebec/repository": "sperano/gordon",
-      "vikunja.spe.quebec/sha": "0123456789abcdef0123456789abcdef01234567",
-      "vikunja.spe.quebec/source": "github",
-      "vikunja.spe.quebec/source-instance": "github.com"
+      "task.spe.quebec/event": "pull_request",
+      "task.spe.quebec/pr": "7",
+      "task.spe.quebec/repository": "sperano/gordon",
+      "task.spe.quebec/sha": "0123456789abcdef0123456789abcdef01234567",
+      "task.spe.quebec/source": "github",
+      "task.spe.quebec/source-instance": "github.com"
     },
     "labels": {
       "kelos.dev/taskspawner": "pr-review-gordon-pr-challenger",
       "kelos.spe.quebec/mode": "review",
       "kelos.spe.quebec/profile": "review",
-      "vikunja.spe.quebec/pr": "7",
-      "vikunja.spe.quebec/reviewer": "pr-challenger",
-      "vikunja.spe.quebec/role": "pr-review",
-      "vikunja.spe.quebec/variant": "claude-opus",
-      "vikunja.spe.quebec/workspace": "gordon"
+      "task.spe.quebec/pr": "7",
+      "task.spe.quebec/reviewer": "pr-challenger",
+      "task.spe.quebec/role": "pr-review",
+      "task.spe.quebec/variant": "claude-opus",
+      "task.spe.quebec/workspace": "gordon"
     },
     "name": "grdn-2051-gordon-challenger-7-01234567",
     "namespace": "kelos-agents"

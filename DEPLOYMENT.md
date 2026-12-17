@@ -493,7 +493,7 @@ hold Gordon's Tasks equal to the golden Tasks in
 | `families` | per family (`task-implement`, `task-discuss`, `task-followup`, `task-followup-answer`, `task-followup-discuss`, `pr-followup`, `pr-review`, `task-ops`, the ops runs' template: the legacy `vikunja-ops-*` spawners' `taskTemplate`, `task-aws-apply`, the aws-apply runs' template, `task-ansible-apply`, the ansible-apply runs' template, and `task-wake` and `task-wake-discuss`, the wake runs' templates (see "Agent subtasks"), whose `prompt` must quote `{{.wake}}` or the configuration is refused, and `alert-triage`, an alert batch's triage run (see "Alert triage"), required once the routing file has an `alert_triage` and whose `prompt` must quote `{{.alerts}}`, and `pr-conflict-sibling`, a speculative conflict resolution's `pr-conflict` run (see "Sibling pull requests"), whose `prompt` must quote `{{.side_branch}}`: without it Gordon starts no speculative resolution; each is required once its mode is on, and a run of the mode without it is rejected `task-spec-no-task-template`; a family may still be keyed by its name before the rename, `vikunja-` in place of `task-` (`vikunja-implement`, `vikunja-ops`, ...), read as the current one, but not under both names): `prompt`, `labels`, `annotations`, `agent_configs` (`@project` and `@vikunja` expand to the project's and the variant's), `ttl_seconds_after_finished`, `pod_failure_policy`, `pod` |
 | `workspaces`, `profiles`, `variants` | pod pieces per Workspace (keyed by the project's writing Workspace; they apply to its read-only copy too), per execution profile (with the `secrets` it grants and its reserved pod `labels`, which nothing else may set) and per variant (`agent_config_suffix`, `vikunja_agent_config`, `pod`). Every routing variant and profile needs an entry, `{}` at least: a run without one is rejected (`task-spec-unknown-variant`, `task-spec-unknown-profile`) |
 | `pod` (each piece) | `labels` (profiles only), `resources`, `affinity`, `env`, `extraInitContainers`, `lastInitContainers`, `volumes`, `volumeMounts`: `resources` and `affinity` objects, each list entry an object with a `name`. Lists concatenate family, Workspace, profile, variant, then volumes repeated by `name` and volume mounts repeated by `mountPath` collapse to the first when equal and reject the Task (`task-spec-pod-invalid`) when they differ; an `env` entry, top-level or in an init container's `env`, marked `"gordonOmitIfEmpty": true` is dropped when its rendered `value` is empty and it has no `valueFrom` (a kept one loses the key), and the key is refused anywhere else; an unmarked entry whose `value` is empty stays without the `value` (the pod still gets the empty variable; the Kelos controller drops an empty `value` when it updates the Task, which the API server refuses as a spec change, so the Task never starts); every piece's `lastInitContainers` come after every piece's `extraInitContainers` (the family's `pr-opener` after the puckdb profile's `test-postgres`, as the spawners order them) |
-| `limits` | `default` and per-`variants` caps on unfinished, non-`Waiting` Tasks per variant (`vikunja.spe.quebec/variant`, legacy Tasks included); a Task still without a phase 15 minutes (`submit.UnstartedGrace`) after its creation was refused by the controller and is not counted, but logged and reported by `gordon_kelos_unstarted_tasks`; `0` is unbounded; a `variants` key not in `variants` is refused |
+| `limits` | `default` and per-`variants` caps on unfinished, non-`Waiting` Tasks per variant (`task.spe.quebec/variant` or its legacy `vikunja.spe.quebec/variant`, legacy Tasks and Sessions included); a Task still without a phase 15 minutes (`submit.UnstartedGrace`) after its creation was refused by the controller and is not counted, but logged and reported by `gordon_kelos_unstarted_tasks`; `0` is unbounded; a `variants` key not in `variants` is refused |
 
 Prompt, label and annotation values, agent config names and pod strings
 (pod `labels` aside: they are literal, and a `{{` in one is refused)
@@ -511,10 +511,12 @@ post-merge steps, `.session_id` (the task's Claude Code session id, see
 template that does not parse refuses the config at startup, a missing
 variable refuses the run. Gordon alone sets
 `kelos.spe.quebec/profile`, `kelos.spe.quebec/mode`,
-`vikunja.spe.quebec/discuss` (discuss), `vikunja.spe.quebec/variant`,
+`task.spe.quebec/discuss` (discuss), `task.spe.quebec/variant`,
 `gordon.spe.quebec/managed` and the `gordon.spe.quebec/inbox` annotation
 (the generation's marker that tells its own Task from another
-submitter's); the ServiceAccount and Workspace come from the profile. A
+submitter's), and refuses a configuration that sets one or the legacy
+`vikunja.spe.quebec/discuss` or `vikunja.spe.quebec/variant`;
+the ServiceAccount and Workspace come from the profile. A
 pod is the family's, Workspace's, profile's and variant's pieces in that
 order. A run that cannot be built, or whose Task references a Secret its
 profile does not grant, is a `reject` (`task-spec-<code>`) with nothing
@@ -548,7 +550,7 @@ follow-up has **no** `.comment` (the variable is unset, not empty),
 `task-followup-discuss`) must therefore guard every use of `.comment`:
 
 ```
-"vikunja.spe.quebec/comment": "{{if .message}}{{else}}{{.comment}}{{end}}"
+"task.spe.quebec/comment": "{{if .message}}{{else}}{{.comment}}{{end}}"
 {{if .message}}Message: {{.message}} (sent through Gordon){{else}}Comment: {{.comment}}{{end}}
 ... the owner's {{if .message}}message (Markdown){{else}}comment (HTML){{end}} ...
 ```
@@ -623,7 +625,7 @@ every run had a Gordon id is named `notask-<ledger key>-...` and keeps
 the `kelos/vikunja-<ledger key>` branch it pushed then. An imported
 task's next run starts `kelos/task-<Gordon id>` afresh: commits left on
 its `kelos/vikunja-<Vikunja id>` branch are not carried over. The Kelos Task labels
-(`vikunja.spe.quebec/task`, ...) and a prompt's `.task` still carry the
+(`task.spe.quebec/task`, ...) and a prompt's `.task` still carry the
 task's ledger key (`tasks.task_key`: an imported task's former Vikunja
 number).
 
@@ -641,6 +643,36 @@ head names a task) has `.gordon_task`: that task's Gordon id, the
 `https://gordon.spe.quebec/tasks/{{.gordon_task}}` (the web app has no
 page keyed by `.task`). Any other run leaves it unset, and a
 template naming it refuses that run.
+
+### Task label keys
+
+The Task label and annotation keys a dispatch configuration and
+Hollingsworth's spawners share live under `task.spe.quebec/`
+(`internal/tasklabel`); they were `vikunja.spe.quebec/`. Gordon writes
+`task.spe.quebec/discuss` and `task.spe.quebec/variant` itself; the
+dispatch configuration sets the others (`task`, `project`, `role`,
+`workspace`, `reviewer`, `pr` labels; `pr`, `repository`, `sha` and
+the correlation annotations).
+
+Gordon reads each key under both prefixes, the new one first, while
+Tasks rendered with the legacy keys live (a limit restart copies its
+stopped Task's labels and annotations unchanged):
+
+- the drag cancel selects `<prefix>task=<id>` without a `role` under
+  either prefix, once per prefix;
+- the review supersede selects role, Workspace and reviewer once per
+  prefix and compares the pull request under either;
+- the readiness gate lists the Workspace and task selectors once per
+  prefix and reads role, task, pull request, repository and head
+  under either;
+- the limit restart groups by task, review or follow-up under either
+  and copies annotations under both prefixes;
+- the per-variant limit counts a Task carrying the variant under
+  either.
+
+The legacy reads go once no Task or Session carrying a legacy key is
+left, in a change of their own (Gordon's and the admission policy's
+together).
 
 ## Image builds on push
 

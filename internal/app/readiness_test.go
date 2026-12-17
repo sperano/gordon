@@ -16,6 +16,7 @@ import (
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/tasklabel"
 	"github.com/sperano/gordon/internal/upstream"
 	"github.com/sperano/gordon/internal/worker"
 )
@@ -62,19 +63,19 @@ func TestReadinessReadersAndReconciler(t *testing.T) {
 	}
 	srv := kelostest.New(route.KelosNamespace)
 	defer srv.Close()
-	srv.Put(kelos.Task{Metadata: kelos.Metadata{Name: "a", Labels: map[string]string{route.TaskLabel: "5", route.RoleLabel: "pr-open"},
-		Annotations: map[string]string{route.PRAnnotation: "4"}}, Status: &kelos.Status{Phase: kelos.PhaseRunning}})
-	srv.Put(kelos.Task{Metadata: kelos.Metadata{Name: "b", Labels: map[string]string{route.TaskLabel: "6"}}})
+	srv.Put(kelos.Task{Metadata: kelos.Metadata{Name: "a", Labels: map[string]string{tasklabel.Name(tasklabel.Task): "5", tasklabel.Name(tasklabel.Role): "pr-open"},
+		Annotations: map[string]string{tasklabel.Name(tasklabel.PR): "4"}}, Status: &kelos.Status{Phase: kelos.PhaseRunning}})
+	srv.Put(kelos.Task{Metadata: kelos.Metadata{Name: "b", Labels: map[string]string{tasklabel.Name(tasklabel.Task): "6"}}})
 	k := &kelos.Client{BaseURL: srv.URL, Namespace: route.KelosNamespace, HTTP: srv.Client()}
 	rd = readinessReaders(cfg, k, app, sends, upstream.GitHub{}, sends)
 	if _, ok := rd.GitHub.(ghlife.Reads); !ok || rd.Kelos == nil {
 		t.Fatalf("readers %+v", rd)
 	}
-	tasks, err := rd.Kelos.Tasks(context.Background(), route.TaskLabel+"=5")
-	want := []route.KelosTask{{Name: "a", Phase: kelos.PhaseRunning, Labels: map[string]string{route.TaskLabel: "5",
-		route.RoleLabel: "pr-open"}, Annotations: map[string]string{route.PRAnnotation: "4"}}}
+	tasks, err := rd.Kelos.Tasks(context.Background(), tasklabel.Name(tasklabel.Task)+"=5")
+	want := []route.KelosTask{{Name: "a", Phase: kelos.PhaseRunning, Labels: map[string]string{tasklabel.Name(tasklabel.Task): "5",
+		tasklabel.Name(tasklabel.Role): "pr-open"}, Annotations: map[string]string{tasklabel.Name(tasklabel.PR): "4"}}}
 	if err != nil || len(tasks) != 1 || tasks[0].Name != want[0].Name || tasks[0].Phase != want[0].Phase ||
-		tasks[0].Labels[route.RoleLabel] != "pr-open" || tasks[0].Annotations[route.PRAnnotation] != "4" {
+		tasks[0].Labels[tasklabel.Name(tasklabel.Role)] != "pr-open" || tasks[0].Annotations[tasklabel.Name(tasklabel.PR)] != "4" {
 		t.Errorf("Tasks = %+v, %v; want %+v", tasks, err, want)
 	}
 	if r := readinessReconciler(cfg, nil, upstream.GitHub{}, nil, discardLog()); r != nil {
