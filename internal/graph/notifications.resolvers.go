@@ -14,7 +14,22 @@ func (r *mutationResolver) MarkNotificationsRead(ctx context.Context, upTo ID, t
 	return r.markNotificationsRead(ctx, upTo, task)
 }
 
+// SubscribeWebPush is the resolver for the subscribeWebPush field.
+func (r *mutationResolver) SubscribeWebPush(ctx context.Context, endpoint string, p256dh string, auth string) (bool, error) {
+	return r.subscribeWebPush(ctx, endpoint, p256dh, auth)
+}
+
+// UnsubscribeWebPush is the resolver for the unsubscribeWebPush field.
+func (r *mutationResolver) UnsubscribeWebPush(ctx context.Context, endpoint string) (bool, error) {
+	return r.unsubscribeWebPush(ctx, endpoint)
+}
+
 // Notifications is the resolver for the notifications field.
 func (r *queryResolver) Notifications(ctx context.Context) (*Notifications, error) {
 	return r.notifications(ctx)
+}
+
+// WebPushKey is the resolver for the webPushKey field.
+func (r *queryResolver) WebPushKey(ctx context.Context) (*string, error) {
+	return r.webPushKey(), nil
 }

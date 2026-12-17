@@ -670,9 +670,12 @@ labels, ntfy and auto-merge.
   snoozed tasks and those waiting on you behind an open blocker),
   `notifications` and `markNotificationsRead` read and mark the owner's
   notifications (`notifications.read_at`, directly: no command),
+  `webPushKey`, `subscribeWebPush` and `unsubscribeWebPush` the VAPID
+  public key and the browsers subscribed to the notifications
+  (`push_subscriptions`, directly: no command),
   `Task.messageModes` says which modes a task takes, and each transcript
   entry carries its `key`. The API tokens' fields (`apiTokens`,
-  `mintApiToken`, `revokeApiToken`) carry
+  `mintApiToken`, `revokeApiToken`) and the web push subscriptions carry
   `@forwardAuthOnly` (`caller.go`): a caller authenticated by a token
   (`Caller.Via`, set by `internal/webapi`) reaches every other field as the
   owner, never these. `builds.graphqls`: Gordon's image build queues read
@@ -753,6 +756,13 @@ labels, ntfy and auto-merge.
   status class, the event streams counted apart (ended and open), and a
   `slow web request` log line from `GORDON_WEB_SLOW_REQUEST` on, naming
   the GraphQL operation the API recorded (`SetOperation`).
+- `internal/webpush`: Web Push of the owner's notifications: the
+  `web-push` action's executor (the notification to every subscribed
+  browser, each send reserved in `web_push_sends` first, at most one
+  unconfirmed per browser, a gone subscription dropped), the message
+  encryption (RFC 8291, aes128gcm) and the VAPID token (RFC 8292),
+  standard library only; the subscriptions' validation (an `https`
+  endpoint on a host name).
 - `internal/apitoken`: The API tokens' format: `gordon_pat_` and 256 random
   bits in base64url, stored as their SHA-256 digest (no slow hash: the
   secret is not a person's), compared in constant time; lifetimes (90 days

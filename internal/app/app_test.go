@@ -317,7 +317,7 @@ func TestServiceRefusesVikunjaWebhooks(t *testing.T) {
 			t.Fatalf("%s answered %d, want 404", path, code)
 		}
 	}
-	if n := svc.count(t, `SELECT count(*) FROM inbox WHERE delivery_key NOT IN ('gordon/image-builds', 'gordon/global-session')`); n != 0 {
+	if n := svc.count(t, `SELECT count(*) FROM inbox WHERE delivery_key NOT IN ('gordon/image-builds', 'gordon/global-session', 'gordon/web-push')`); n != 0 {
 		t.Fatalf("%d inbox rows stored for refused deliveries", n)
 	}
 }

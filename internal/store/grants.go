@@ -68,6 +68,7 @@ var workerTables = []string{
 	"tasks",
 	"transcript_entries",
 	"unfinished_check_runs",
+	"web_push_sends",
 	"worker_leases",
 }
 
@@ -127,6 +128,9 @@ var workerUpdates = map[string]string{
 	// An ntfy send's reservation gets its outcome; its head and attempt
 	// are fixed.
 	"ntfy_sends": "outcome, updated_at",
+	// A web push send's reservation gets its outcome; its notification,
+	// subscription and attempt are fixed.
+	"web_push_sends": "outcome, updated_at",
 	// A rate limit's row is replaced by each newer reading of its
 	// resource; the resource is fixed.
 	"github_rate_limits": `"limit", remaining, used, resets_at, read_at`,
@@ -227,8 +231,8 @@ var workerAttachmentTables = []string{
 
 // gordonTables are every table the schema has: a role's grants on them
 // are revoked before its mode's are applied.
-var gordonTables = append(append(append(append(append(slices.Clone(versionTables), "inbox"), workerTables...),
-	webOwnTables...), importTables...), uploadTables...)
+var gordonTables = append(append(append(append(append(append(slices.Clone(versionTables), "inbox"), workerTables...),
+	webOwnTables...), importTables...), uploadTables...), notificationTables...)
 
 // versionTables are the migration tracks' version tables: every role
 // reads them (readiness, the /v2/ health endpoint).
@@ -496,6 +500,7 @@ func workerGrants(name, revoke, usage string) []string {
 		"GRANT SELECT ON " + strings.Join(uploadTables, ", ") + " TO " + role,
 		"GRANT SELECT, INSERT ON " + strings.Join(workerAttachmentTables, ", ") + " TO " + role,
 		"GRANT SELECT (" + workerImportColumns + ") ON vikunja_imports TO " + role}
+	stmts = append(stmts, workerPushGrants(role)...)
 	for _, t := range workerTables {
 		stmts = append(stmts, fmt.Sprintf("GRANT SELECT, INSERT ON %s TO %s", t, role))
 		if cols, ok := workerUpdates[t]; ok {

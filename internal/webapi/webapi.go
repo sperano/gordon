@@ -77,6 +77,9 @@ type Config struct {
 	// TokensEnabled is whether the mode serves TokenHandler on a listener
 	// of its own: without it no token is minted (graph.ErrTokensOff).
 	TokensEnabled bool
+	// WebPushKey is the VAPID public key browsers subscribe to the
+	// notifications with; "" refuses subscriptions (graph.ErrWebPushOff).
+	WebPushKey string
 	// Proxies are the trusted proxies in front of the token listener (the
 	// gateway's): a failed authentication is charged to the client they
 	// forward, not to them.

@@ -14,6 +14,7 @@ import type {
   NotificationsApi,
 } from "./notifications";
 import { note } from "./notifications.fixture";
+import { fakeDevice, fakePushApi } from "./webpush.fixture";
 
 const NOW = Date.parse("2026-12-11T10:00:00Z");
 const REFRESH = 1000;
@@ -259,6 +260,28 @@ describe("NotificationBell", () => {
     expect(
       screen.queryByText("Desktop alerts are blocked in this browser."),
     ).toBeNull();
+  });
+
+  it("offers push to this device in its panel, only when given the push side", async () => {
+    setup(fakeApi(TWO));
+    render(NotificationBell, {
+      api: fakeApi(TWO),
+      alerts: fakeAlerts("unsupported"),
+      now: () => NOW,
+      go: vi.fn(),
+      refreshMs: REFRESH,
+      push: { api: fakePushApi("BKEY"), device: fakeDevice() },
+    });
+    await settle();
+    for (const bell of screen.getAllByRole("button", {
+      name: "Notifications, 1 unread",
+    })) {
+      await fireEvent.click(bell);
+    }
+    await settle();
+    expect(
+      screen.getAllByRole("button", { name: "Push notifications to this device" }),
+    ).toHaveLength(1);
   });
 
   it("keeps the last list and says a read failed, until a read answers", async () => {

@@ -53,7 +53,9 @@ var ErrForwardAuthOnly = errors.New("only the web app may call this: an API toke
 // mutation the web app can call (reads, every task command, task
 // creation, settings edits, onboarding) except the fields carrying the
 // directive: the token management fields, so a leaked token cannot mint
-// its own successors, list the owner's others or revoke them. It admits
+// its own successors, list the owner's others or revoke them, and the web
+// push subscriptions, so it cannot point the worker's pushes at a host of
+// its choosing (nor remove the owner's browsers). It admits
 // only a forward-authenticated caller, so a context without a Caller (no
 // authentication ran) is refused too.
 func forwardAuthOnly(ctx context.Context, _ any, next graphql.Resolver) (any, error) {

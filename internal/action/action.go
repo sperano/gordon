@@ -7,6 +7,7 @@ package action
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -171,6 +172,11 @@ const (
 	// the action's): Target is the build's key (BuildKey), Detail who
 	// cancelled it. A build already finished is left as it is.
 	CancelImageBuild Kind = "cancel-image-build"
+	// WebPush sends the target notification (Notification) to every
+	// browser subscribed to the owner's notifications, each at most once
+	// unconfirmed (webpush.Executor). The tasks' status trigger queues it
+	// (v2 202612170228_web_push), keyed as WebPushNotification keys it.
+	WebPush Kind = "web-push"
 )
 
 // The values of a SetFixSuggestions action.
@@ -181,6 +187,27 @@ const (
 
 // Target is the object an action writes to.
 type Target string
+
+// notificationPrefix starts a notification's target.
+const notificationPrefix = "gordon/notification/"
+
+// Notification is the target of the owner's notification id.
+func Notification(id int64) Target { return Target(notificationPrefix + strconv.FormatInt(id, 10)) }
+
+// NotificationID is the notification a Notification target names; false
+// for any other target.
+func NotificationID(t Target) (int64, bool) {
+	rest, ok := strings.CutPrefix(string(t), notificationPrefix)
+	if !ok {
+		return 0, false
+	}
+	id, err := strconv.ParseInt(rest, 10, 64)
+	return id, err == nil && id > 0 && strconv.FormatInt(id, 10) == rest
+}
+
+// WebPushNotification is the web-push action of notification id, as the
+// status trigger queues it.
+func WebPushNotification(id int64) Action { return New(WebPush, Notification(id), "") }
 
 // VikunjaTask is the target vikunja/task/<task key>.
 func VikunjaTask(id int64) Target { return Target(fmt.Sprintf("vikunja/task/%d", id)) }

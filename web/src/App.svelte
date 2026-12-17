@@ -39,6 +39,7 @@
 	import { newProjectApi } from './lib/newproject';
 	import { newTaskApi } from './lib/newtask';
 	import { browserAlerts, notificationsApi, type Alerts, type NotificationsApi } from './lib/notifications';
+	import { browserPush, pushApi, type PushApi, type PushDevice } from './lib/webpush';
 	import { loadParent } from './lib/parent';
 	import { loadPods as readPods, loadPodsStatus as readPodsStatus, PODS_HREF, type Pods, type PodsStatus } from './lib/pods';
 	import { relationsApi } from './lib/relations';
@@ -105,6 +106,8 @@
 		notifications?: NotificationsApi;
 		/** Desktop alerts (the browser's Notification API by default). */
 		alerts?: Alerts;
+		/** Web Push to this device (the web API and the browser's PushManager by default). */
+		push?: { api: PushApi; device: PushDevice };
 		/** Puts an address in place of the page's without loading it (history.replaceState by default). */
 		replaceURL?: (href: string) => void;
 		/** Where the owner's sidebar choices are kept (localStorage). */
@@ -129,6 +132,7 @@
 		go = (href) => window.location.assign(href),
 		notifications = notificationsApi((input, init) => fetch(input, init)),
 		alerts = browserAlerts,
+		push = { api: pushApi((input, init) => fetch(input, init)), device: browserPush },
 		replaceURL = (href) => window.history.replaceState(null, '', href),
 		store = localStore()
 	}: Props = $props();
@@ -385,6 +389,7 @@
 					currentTask={route.page === 'task' ? route.id : null}
 					{now}
 					{go}
+					{push}
 				/>
 			</div>
 		</header>
