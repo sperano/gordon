@@ -336,10 +336,14 @@ type GraphEdge struct {
 }
 
 type Inbox struct {
+	// Waiting on you, not awaiting approval.
 	WaitingOnYou []TaskSummary `json:"waitingOnYou"`
-	// In review, the pull request's head ready to merge.
+	// An agent's subtask whose proposal waits for the owner's go, whatever
+	// its status: it is in no other list.
+	AwaitingApproval []TaskSummary `json:"awaitingApproval"`
+	// In review, the pull request's head ready to merge, not awaiting approval.
 	ReadyToMerge []TaskSummary `json:"readyToMerge"`
-	// In review, the pull request's head not ready to merge yet.
+	// In review, the pull request's head not ready to merge yet, not awaiting approval.
 	Review []TaskSummary `json:"review"`
 	// The agent pull requests of the readyToMerge tasks, what the inbox links
 	// on their rows: an entry per task with any, in readyToMerge's order, each

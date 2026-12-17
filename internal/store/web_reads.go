@@ -67,6 +67,9 @@ type TaskQuery struct {
 	// their status, apart from their status's. Without it, every task is
 	// in its status's lane.
 	SplitApproval bool
+	// OnlyAwaitingApproval leaves out every task but those awaiting the
+	// owner's go (TaskView.AwaitingApproval), whatever their status.
+	OnlyAwaitingApproval bool
 }
 
 // TaskLane is a group of tasks Tasks limits and counts: a status's, or,
@@ -164,9 +167,10 @@ func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskLan
 				AND `+notGlobalChat+`
 				AND NOT ($4 AND EXISTS (SELECT 1 FROM project_marks m WHERE m.project = t.project AND m.archived))
 				AND NOT ($5 AND `+notActionable+`)
+				AND NOT ($7 AND NOT `+awaitingApproval+`)
 		) t WHERE t.rank <= $3
 		ORDER BY t.status, t.updated_at DESC, t.id DESC`, statuses, q.Project, q.Limit, q.HideArchived, q.Actionable,
-		q.SplitApproval)
+		q.SplitApproval, q.OnlyAwaitingApproval)
 	if err != nil {
 		return nil, nil, err
 	}

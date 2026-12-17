@@ -8,7 +8,7 @@ import { note } from './lib/notifications.fixture';
 import { FakeSource } from './lib/taskstream.fake';
 import { entry, thread } from './lib/thread.fixture';
 
-const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
+const EMPTY = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], accounts: [] };
 const loadLimits = async () => ({ accounts: [], github: [] });
 const loadProjects = async () => [];
 

@@ -8,6 +8,7 @@ import type { PullRequest } from './thread';
 export const INBOX_QUERY = `query Inbox {
   inbox {
     waitingOnYou { ...InboxTask }
+    awaitingApproval { ...InboxTask }
     readyToMerge { ...InboxTask }
     review { ...InboxTask }
     readyToMergePullRequests { task pullRequests { repository number url } }
@@ -53,6 +54,7 @@ interface TaskPullRequests {
 
 interface InboxAnswer {
 	waitingOnYou: InboxTask[];
+	awaitingApproval: InboxTask[];
 	readyToMerge: InboxTask[];
 	review: InboxTask[];
 	readyToMergePullRequests: TaskPullRequests[];
@@ -60,6 +62,8 @@ interface InboxAnswer {
 
 export interface Inbox {
 	waitingOnYou: InboxTask[];
+	/** Agents' subtasks waiting for the owner's go, whatever their status: in no other list. */
+	awaitingApproval: InboxTask[];
 	/** In review, the pull request's head ready to merge. */
 	readyToMerge: InboxTask[];
 	review: InboxTask[];
@@ -140,6 +144,7 @@ export const APP_TITLE = 'gordon';
 export function inboxTitle(inbox: Inbox | undefined): string {
 	const count = inbox
 		? inbox.waitingOnYou.length +
+			inbox.awaitingApproval.length +
 			inbox.readyToMerge.length +
 			inbox.review.length +
 			needingYou(inbox.accounts).length

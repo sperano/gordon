@@ -798,8 +798,8 @@ labels, ntfy and auto-merge.
   and every palette.
   Pages by path (`src/lib/route.ts`; the web mode answers every client-side
   route with the app): the inbox at `/` (`src/lib/InboxPage.svelte`, the
-  `inbox` query through `src/lib/api.ts`: tasks waiting on you and in
-  review, read again every 30 s while the tab is visible and when it is
+  `inbox` query through `src/lib/api.ts`: tasks waiting on you, waiting
+  for approval, ready to merge and in review, read again every 30 s while the tab is visible and when it is
   shown, the count in the tab title); `/tasks/{id}` the task thread page
   (`src/lib/TaskPage.svelte`: the `task` query, then the task's event
   stream (`src/lib/taskstream.ts`: a stream the browser gives up on, such

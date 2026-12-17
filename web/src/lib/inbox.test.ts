@@ -12,6 +12,7 @@ describe('loadInbox', () => {
 		const ready = [task({ id: '2', status: 'READY_TO_MERGE' }), task({ id: '3', status: 'READY_TO_MERGE' })];
 		const inbox = {
 			waitingOnYou: [task()],
+			awaitingApproval: [task({ id: '4', status: 'BACKLOG' })],
 			readyToMerge: ready,
 			review: [],
 			readyToMergePullRequests: [{ task: '2', pullRequests: [pr] }]
@@ -24,6 +25,7 @@ describe('loadInbox', () => {
 		};
 		const want: Inbox = {
 			waitingOnYou: [task()],
+			awaitingApproval: [task({ id: '4', status: 'BACKLOG' })],
 			readyToMerge: [
 				{ ...ready[0], pullRequests: [pr] },
 				{ ...ready[1], pullRequests: [] }
@@ -59,6 +61,10 @@ describe('INBOX_QUERY', () => {
 		expect(INBOX_QUERY).toMatch(/\binbox\s*\{/);
 		expect(INBOX_QUERY).toMatch(/\bwaitingOnYou\s*\{\s*\.\.\.InboxTask\s*\}/);
 		expect(INBOX_QUERY).toMatch(/\breview\s*\{\s*\.\.\.InboxTask\s*\}/);
+	});
+
+	it('selects the tasks awaiting approval through the row fragment', () => {
+		expect(INBOX_QUERY).toMatch(/\bawaitingApproval\s*\{\s*\.\.\.InboxTask\s*\}/);
 	});
 
 	it('selects the ready tasks with their pull requests', () => {
@@ -137,17 +143,18 @@ describe('taskHref', () => {
 describe('inboxTitle', () => {
 	it('is the app name before the inbox is read or when it is empty', () => {
 		expect(inboxTitle(undefined)).toBe('gordon');
-		expect(inboxTitle({ waitingOnYou: [], readyToMerge: [], review: [], accounts: [] })).toBe('gordon');
+		expect(inboxTitle({ waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], accounts: [] })).toBe('gordon');
 	});
 
-	it('counts the three lists', () => {
+	it('counts the four lists', () => {
 		const inbox = {
 			waitingOnYou: [task({ id: '1' }), task({ id: '2' })],
+			awaitingApproval: [task({ id: '5', status: 'BACKLOG' })],
 			readyToMerge: [task({ id: '4' })],
 			review: [task({ id: '3' })],
 			accounts: []
 		};
-		expect(inboxTitle(inbox)).toBe('(4) gordon');
+		expect(inboxTitle(inbox)).toBe('(5) gordon');
 	});
 
 	it('counts a limited account in use, not an inactive or unknown one', () => {
@@ -156,6 +163,8 @@ describe('inboxTitle', () => {
 			account({ credential: 'codex-oauth', runner: 'codex', state: 'INACTIVE' }),
 			account({ credential: 'other', state: 'UNKNOWN', windows: [] })
 		];
-		expect(inboxTitle({ waitingOnYou: [task()], readyToMerge: [], review: [], accounts })).toBe('(2) gordon');
+		expect(inboxTitle({ waitingOnYou: [task()], awaitingApproval: [], readyToMerge: [], review: [], accounts })).toBe(
+			'(2) gordon'
+		);
 	});
 });

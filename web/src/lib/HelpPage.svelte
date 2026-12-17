@@ -68,7 +68,8 @@
 		</li>
 		<li><strong>Cancel</strong> stops a running or queued agent; its work so far stays on the branch.</li>
 		<li>
-			<strong>Approve</strong>: a subtask an agent proposes waits in the board's <em>needs approval</em> column, and
+			<strong>Approve</strong>: a subtask an agent proposes waits in the board's <em>needs approval</em> column and the inbox's
+			<em>waiting for approval</em> section, and
 			never starts, until it is approved or rejected on its page or its parent's.
 		</li>
 		<li>

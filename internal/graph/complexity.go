@@ -10,8 +10,8 @@ import (
 // any field, plus its selection and the most rows it can read, so a complexity bound
 // bounds the rows a query reads, aliases included, not only its fields.
 const (
-	// InboxRows is the most rows inbox reads: two lists.
-	InboxRows = 2 * InboxLimit
+	// InboxRows is the most rows inbox reads: four lists.
+	InboxRows = 4 * InboxLimit
 )
 
 // ReadyPullRequestRows weighs the inbox's readyToMergePullRequests: a

@@ -101,6 +101,13 @@
 			now={readAt}
 		/>
 		<InboxSection
+			heading="Waiting for approval"
+			tone="needs-approval"
+			tasks={inbox.awaitingApproval}
+			empty="No subtask waits for your approval."
+			now={readAt}
+		/>
+		<InboxSection
 			heading="Ready to merge"
 			tone="ready-to-merge"
 			tasks={inbox.readyToMerge}
