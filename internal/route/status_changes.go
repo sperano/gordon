@@ -21,7 +21,7 @@ var closeableStatuses = append(slices.Clone(OpenStatuses), StatusDone)
 // cmdComplete).
 var completableStatuses = append(slices.Clone(OpenStatuses), StatusWontDo)
 
-// updateStatus is the status change a task.updated decision makes: a done
+// updateStatus is the status change a task update's decision makes: a done
 // task closes (won't do with the Won't Do label), an open one takes the
 // change of the first of its families that moves it; nil when none
 // does. An open task whose row is closed stays closed until Gordon
@@ -47,7 +47,7 @@ func (r Router) updateStatus(proj profile.Project, t event.Task, families []Fami
 	return c
 }
 
-// familyStatus is the status change a family of a task.updated decision
+// familyStatus is the status change a family of a task update's decision
 // makes, nil for none: a started run makes the task running (any
 // status: a task Gordon starts is open again), a chain as chainStatus
 // says, an agent's subtasks as subtasksStatus says,
@@ -58,13 +58,13 @@ func familyStatus(task int64, fd FamilyDecision) *StatusChange {
 	switch {
 	case fd.Family == run.PostMergeSteps:
 		return stepsStatus(task, fd)
-	case fd.Family == run.VikunjaSubtasks:
+	case fd.Family == run.TaskSubtasks:
 		return subtasksStatus(task, fd)
 	case fd.Outcome == Dispatch:
 		return change(task, StatusRunning)
 	case fd.Outcome != Act:
 		return nil
-	case fd.Family == run.VikunjaChain:
+	case fd.Family == run.TaskChain:
 		return chainStatus(task, fd)
 	}
 	return nil

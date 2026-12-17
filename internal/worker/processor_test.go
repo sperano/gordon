@@ -78,7 +78,7 @@ func queueImplement(t *testing.T, dbURL string) {
 func implementDelivery(t *testing.T) (*env, int64) {
 	t.Helper()
 	e := newEnv(t)
-	return e, e.accept(t, storedDelivery(t, event.SourceVikunja, nil, implementBody))
+	return e, e.accept(t, storedDelivery(t, event.SourceTask, nil, implementBody))
 }
 
 func recorded(t *testing.T, e *env, id int64) route.Decision {
@@ -94,7 +94,7 @@ func recorded(t *testing.T, e *env, id int64) route.Decision {
 
 func TestDecisionQueuesItsActions(t *testing.T) {
 	e := newEnv(t)
-	id := e.accept(t, storedDelivery(t, event.SourceVikunja, nil, implementBody))
+	id := e.accept(t, storedDelivery(t, event.SourceTask, nil, implementBody))
 	e.tasks.tasks[implementTaskID] = eligible()
 	e.tick(t)
 	if n := e.count(t, `SELECT count(*) FROM actions WHERE inbox_id = $1 AND kind = 'submit-task'`, id); n != 1 {
@@ -103,7 +103,7 @@ func TestDecisionQueuesItsActions(t *testing.T) {
 	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1`, implementRun(t, e)); n != 1 {
 		t.Fatal("run not recorded")
 	}
-	if v := testutil.ToFloat64(e.metric.Decisions.WithLabelValues("vikunja", "task-implement", "dispatch", "true")); v != 1 {
+	if v := testutil.ToFloat64(e.metric.Decisions.WithLabelValues(string(event.SourceTask), "task-implement", "dispatch", "true")); v != 1 {
 		t.Fatalf("executed decisions metric = %v, want 1", v)
 	}
 	if !strings.Contains(e.logs.String(), `"executed":true`) {
@@ -132,7 +132,7 @@ func TestDependencyOutageRetriesThenDecides(t *testing.T) {
 	if d := recorded(t, e, id); d.Outcome != route.Dispatch {
 		t.Fatalf("after recovery: %s, want dispatch", d.Outcome)
 	}
-	if v := testutil.ToFloat64(e.metric.InboxRetries.WithLabelValues("vikunja", RetryState)); v != 1 {
+	if v := testutil.ToFloat64(e.metric.InboxRetries.WithLabelValues(string(event.SourceTask), RetryState)); v != 1 {
 		t.Fatalf("retries metric = %v, want 1", v)
 	}
 }
@@ -151,7 +151,7 @@ func TestOutageDeadLettersAfterMaxAttempts(t *testing.T) {
 	if n := e.count(t, `SELECT count(*) FROM decisions`); n != 0 {
 		t.Fatal("a decision was recorded for a dead letter")
 	}
-	if v := testutil.ToFloat64(e.metric.InboxFailures.WithLabelValues("vikunja")); v != 1 {
+	if v := testutil.ToFloat64(e.metric.InboxFailures.WithLabelValues(string(event.SourceTask))); v != 1 {
 		t.Fatalf("failures metric = %v, want 1", v)
 	}
 }
@@ -159,10 +159,12 @@ func TestOutageDeadLettersAfterMaxAttempts(t *testing.T) {
 func TestStateIsNotReadForDeliveriesTheRouterRefusesFirst(t *testing.T) {
 	e := newEnv(t)
 	unconfigured := strings.Replace(implementBody, `"project_id":3`, `"project_id":999999`, 1)
-	notOwner := `{"event_name":"task.comment.created","data":{"task":{"id":5,"project_id":3},` +
-		`"comment":{"id":77,"comment":"/gordon go"},"doer":{"username":"mallory"}}}`
-	e.accept(t, storedDelivery(t, event.SourceVikunja, nil, unconfigured))
-	e.accept(t, storedDelivery(t, event.SourceVikunja, nil, notOwner))
+	// A task update a previous release queued under the vikunja source
+	// during the rollout: no source of Gordon's any more.
+	old := storedDelivery(t, event.SourceTask, nil, implementBody)
+	old.Source, old.DeliveryKey = "vikunja", "vikunja/task.updated/old"
+	e.accept(t, storedDelivery(t, event.SourceTask, nil, unconfigured))
+	e.accept(t, old)
 	e.tick(t)
 	if e.tasks.reads != 0 {
 		t.Fatalf("%d task reads for deliveries refused before state, want 0", e.tasks.reads)
@@ -178,7 +180,7 @@ func TestProjectLimitDefersWithoutConsumingAnAttempt(t *testing.T) {
 	e.proc.Projects = &Limiter{Default: 1}
 	var scope string
 	storetest.QueryRow(t, e.dbURL, `SELECT scope FROM inbox WHERE id = $1`, []any{id}, &scope)
-	if !strings.HasPrefix(scope, "vikunja/project/") || !e.proc.Projects.TryAcquire(scope) {
+	if scope != "task/project/3" || !e.proc.Projects.TryAcquire(scope) {
 		t.Fatalf("could not hold the project's slot %q", scope)
 	}
 	e.tick(t)
@@ -212,7 +214,7 @@ func TestLeaseLostRecordsNothing(t *testing.T) {
 	if n := e.count(t, `SELECT count(*) FROM decisions WHERE inbox_id = $1`, id); n != 1 {
 		t.Fatalf("%d decisions, want exactly the reclaiming worker's", n)
 	}
-	if v := testutil.ToFloat64(e.metric.InboxRetries.WithLabelValues("vikunja", RetryLeaseLost)); v != 1 {
+	if v := testutil.ToFloat64(e.metric.InboxRetries.WithLabelValues(string(event.SourceTask), RetryLeaseLost)); v != 1 {
 		t.Fatalf("lease-lost metric = %v, want 1", v)
 	}
 }
@@ -222,7 +224,7 @@ func TestCrashAfterPersistIsDecidedOnce(t *testing.T) {
 	// sender redelivers the same bytes, which the inbox refuses as a
 	// duplicate, and the worker decides the stored row once.
 	e, id := implementDelivery(t)
-	if _, dup, err := e.store.Accept(ctx, storedDelivery(t, event.SourceVikunja, nil, implementBody)); !dup || err != nil {
+	if _, dup, err := e.store.Accept(ctx, storedDelivery(t, event.SourceTask, nil, implementBody)); !dup || err != nil {
 		t.Fatalf("redelivery Accept = %v, %v; want dup", dup, err)
 	}
 	e.tasks.tasks[implementTaskID] = eligible()
@@ -310,7 +312,7 @@ func TestTransientReadRetriesEvenWhenTheRouterWouldDecide(t *testing.T) {
 	// read (it requeues nothing then), but the read looks for the tasks it
 	// blocked: an outage must not turn it into a decision without them.
 	e := newEnv(t)
-	id := e.accept(t, storedDelivery(t, event.SourceVikunja,
+	id := e.accept(t, storedDelivery(t, event.SourceTask,
 		map[string]string{event.SyntheticHeader: store.SyntheticRequeue}, doneRequeueOn(unconfiguredProject)))
 	e.tasks.down = true
 	e.tick(t)
@@ -420,8 +422,8 @@ func TestRetryNotRecordedIsNotCounted(t *testing.T) {
 			e.proc.MaxAttempts = 1
 		}
 		e.tick(t)
-		retries := testutil.ToFloat64(e.metric.InboxRetries.WithLabelValues("vikunja", RetryState))
-		failures := testutil.ToFloat64(e.metric.InboxFailures.WithLabelValues("vikunja"))
+		retries := testutil.ToFloat64(e.metric.InboxRetries.WithLabelValues(string(event.SourceTask), RetryState))
+		failures := testutil.ToFloat64(e.metric.InboxFailures.WithLabelValues(string(event.SourceTask)))
 		if retries != 0 || failures != 0 {
 			t.Fatalf("last attempt %v: %v retries, %v dead letters counted for a lost lease; want none", last, retries, failures)
 		}
@@ -430,7 +432,7 @@ func TestRetryNotRecordedIsNotCounted(t *testing.T) {
 
 func TestGordonFamilyWithNothingQueuedIsNotExecuted(t *testing.T) {
 	e := newEnv(t)
-	e.accept(t, storedDelivery(t, event.SourceVikunja, nil, implementBody))
+	e.accept(t, storedDelivery(t, event.SourceTask, nil, implementBody))
 	idle := eligible()
 	idle.Relations = event.Relations{}
 	idle.Labels = append(idle.Labels, "gordon:backlog") // no projection to queue
@@ -474,7 +476,7 @@ func (r *rejecting) Prepare(_ context.Context, _ int64, _ event.Event, _ route.S
 func TestPreparedTaskIsRecordedWithTheRun(t *testing.T) {
 	e := newEnv(t)
 	e.proc.Tasks = fixedTask{}
-	e.accept(t, storedDelivery(t, event.SourceVikunja, nil, implementBody))
+	e.accept(t, storedDelivery(t, event.SourceTask, nil, implementBody))
 	e.tasks.tasks[implementTaskID] = eligible()
 	e.tick(t)
 	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1 AND task->'spec'->>'prompt' = 'built'`, implementRun(t, e)); n != 1 {
@@ -486,7 +488,7 @@ func TestPreparerRejectIsRecorded(t *testing.T) {
 	e := newEnv(t)
 	p := &rejecting{}
 	e.proc.Tasks = p
-	id := e.accept(t, storedDelivery(t, event.SourceVikunja, nil, implementBody))
+	id := e.accept(t, storedDelivery(t, event.SourceTask, nil, implementBody))
 	shown := eligible()
 	shown.Labels = append(shown.Labels, "gordon:running") // no projection to queue
 	e.tasks.tasks[implementTaskID] = shown
@@ -502,7 +504,7 @@ func TestPreparerNotCalledOnRetry(t *testing.T) {
 	e := newEnv(t)
 	p := &rejecting{}
 	e.proc.Tasks = p
-	e.accept(t, storedDelivery(t, event.SourceVikunja, nil, implementBody))
+	e.accept(t, storedDelivery(t, event.SourceTask, nil, implementBody))
 	e.tasks.down = true
 	e.tick(t)
 	if n := e.count(t, `SELECT count(*) FROM inbox WHERE state = 'pending' AND attempts = 1 AND next_attempt_at > now()`); n != 1 {
@@ -546,7 +548,7 @@ func TestDecidedPushIsHeard(t *testing.T) {
 		{"tag", func(t *testing.T) store.Delivery { return pushStored(t, "refs/tags/v1", false) }, nil},
 		{"deleted branch", func(t *testing.T) store.Delivery { return pushStored(t, "refs/heads/old", true) }, nil},
 		{"no push", func(t *testing.T) store.Delivery {
-			return storedDelivery(t, event.SourceVikunja, nil, implementBody)
+			return storedDelivery(t, event.SourceTask, nil, implementBody)
 		}, nil},
 	}
 	for _, tc := range cases {

@@ -20,8 +20,8 @@ import (
 var chainRunning = replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 1, Status: "running"}}}
 
 func chainUpdate(id int64) event.Event {
-	return event.Event{Kind: event.VikunjaTaskUpdated, RequestKey: "vikunja/task/1",
-		Vikunja: &event.Vikunja{Task: event.Task{ID: id, ProjectID: 3}}}
+	return event.Event{Kind: event.TaskUpdated, RequestKey: "vikunja/task/1",
+		OnTask: &event.OnTask{Task: event.Task{ID: id, ProjectID: 3}}}
 }
 
 // TestStateReaderReadsAChainsSubtasks: a chain parent under way (its row
@@ -158,7 +158,7 @@ func TestDoneBlockerStartsTheTaskItHeld(t *testing.T) {
 	e.tasks.tasks[9] = event.Task{ID: 9, ProjectID: 136, Done: true,
 		Relations: event.Relations{Blocking: []event.Related{{ID: blocked.ID, ProjectID: 3}}}}
 	body := `{"event_name":"task.updated","data":{"task":{"id":9,"project_id":136,"done":true}}}`
-	e.accept(t, storedDelivery(t, event.SourceVikunja, nil, body))
+	e.accept(t, storedDelivery(t, event.SourceTask, nil, body))
 	if n := e.tick(t); n != 1 {
 		t.Fatalf("decided %d deliveries, want the blocker's", n)
 	}

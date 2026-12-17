@@ -34,7 +34,7 @@ var liveRun = store.LiveRun{Name: "impl", InboxID: inbox, TaskID: task, Profile:
 
 // queued is a follow-up named name queued behind liveRun that it can take.
 func queued(name string) store.Waiting {
-	return store.Waiting{Name: name, InboxID: inbox + 1, Family: "vikunja-followup", Profile: followUpProfile(),
+	return store.Waiting{Name: name, InboxID: inbox + 1, Family: "task-followup", Profile: followUpProfile(),
 		State: store.RunSubmitting, Queued: true, FollowUp: true, Found: true, Source: store.SourceVikunja,
 		Body: "msg " + name}
 }

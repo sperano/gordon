@@ -159,7 +159,7 @@ func taskUpdated(t event.Task, variant string) sample {
 		"task": map[string]any{"id": t.ID, "project_id": t.ProjectID, "title": t.Title, "description": t.Description,
 			"labels": labels, "assignees": []map[string]string{{"username": variant}}},
 		"doer": map[string]string{"username": "eric"}}})
-	return sample{event.Delivery{Source: event.SourceVikunja, Body: body}, route.State{Task: &t}, run.TaskKey{}}
+	return sample{event.Delivery{Source: event.SourceTask, Body: body}, route.State{Task: &t}, run.TaskKey{}}
 }
 
 func freshPR() event.PullRequest {

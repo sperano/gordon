@@ -119,19 +119,19 @@ type Starts interface {
 	Queued(ctx context.Context, key string) (bool, error)
 }
 
-// ErrNotVikunja is an action this executor does not write: its target
+// ErrNotTask is an action this executor does not write: its target
 // names no task (vikunja/task/<task key>, the targets' legacy form).
-var ErrNotVikunja = errors.New("not a task action")
+var ErrNotTask = errors.New("not a task action")
 
 // target parses vikunja/task/<id> or vikunja/comment/<id>.
 func target(a action.Action) (kind string, id int64, err error) {
 	parts := strings.Split(string(a.Target), "/")
 	if len(parts) != 3 || parts[0] != "vikunja" {
-		return "", 0, worker.Permanent(fmt.Errorf("%w: %s", ErrNotVikunja, a.Target))
+		return "", 0, worker.Permanent(fmt.Errorf("%w: %s", ErrNotTask, a.Target))
 	}
 	id, err = strconv.ParseInt(parts[2], 10, 64)
 	if err != nil || id <= 0 {
-		return "", 0, worker.Permanent(fmt.Errorf("%w: %s", ErrNotVikunja, a.Target))
+		return "", 0, worker.Permanent(fmt.Errorf("%w: %s", ErrNotTask, a.Target))
 	}
 	return parts[1], id, nil
 }

@@ -16,7 +16,7 @@ import (
 
 func TestReconcileReleasesLeasesAndReportsQueues(t *testing.T) {
 	e := newEnv(t)
-	e.accept(t, storedDelivery(t, event.SourceVikunja, nil, implementBody))
+	e.accept(t, storedDelivery(t, event.SourceTask, nil, implementBody))
 	if _, err := e.store.Claim(ctx, "dead", 1, testTTL); err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestReconcileRunsEveryPassAndReportsAFailure(t *testing.T) {
 
 func TestReconcilePrunesBuiltTasks(t *testing.T) {
 	e := newEnv(t)
-	e.accept(t, storedDelivery(t, event.SourceVikunja, nil, implementBody))
+	e.accept(t, storedDelivery(t, event.SourceTask, nil, implementBody))
 	e.tasks.tasks[implementTaskID] = eligible()
 	e.proc.Tasks = fixedTask{}
 	e.tick(t)
@@ -97,7 +97,7 @@ func TestReconcilePrunesBuiltTasks(t *testing.T) {
 
 func TestReconcilePrunesTasksWhenBodyPruneFails(t *testing.T) {
 	e := newEnv(t)
-	e.accept(t, storedDelivery(t, event.SourceVikunja, nil, implementBody))
+	e.accept(t, storedDelivery(t, event.SourceTask, nil, implementBody))
 	e.tasks.tasks[implementTaskID] = eligible()
 	e.proc.Tasks = fixedTask{}
 	e.tick(t)
@@ -120,7 +120,7 @@ func TestReconcilePrunesTasksWhenBodyPruneFails(t *testing.T) {
 func orphanedClaims(t *testing.T) *env {
 	t.Helper()
 	e := newEnv(t)
-	e.accept(t, storedDelivery(t, event.SourceVikunja, nil, implementBody))
+	e.accept(t, storedDelivery(t, event.SourceTask, nil, implementBody))
 	e.tasks.tasks[implementTaskID] = eligible()
 	e.proc.Tasks = fixedTask{}
 	e.tick(t)

@@ -18,31 +18,6 @@ func implicitRouter() route.Router {
 
 const implicitText = "<p>also cover the README</p>"
 
-// TestVikunjaCommentReadsNothing: a Vikunja comment is not routed, so
-// the worker reads no state for it, whatever implicit requests say.
-func TestVikunjaCommentReadsNothing(t *testing.T) {
-	cases := []struct {
-		name string
-		r    route.Router
-		body string
-	}{
-		{"implicit on", implicitRouter(), implicitText},
-		{"explicit request", router(), "<p>/gordon go</p>"},
-		{"one-word command", router(), "<p>/gordon start</p>"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			ev, err := event.Parse(comment(t, task(5, 136, nil), 9, c.body, "eric"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := c.r.Reads(ev); got != (route.Reads{}) {
-				t.Errorf("reads %+v, want none", got)
-			}
-		})
-	}
-}
-
 // closed is task 5, assigned to claude-opus, closed in Vikunja: done, or
 // won't do with the Won't Do label.
 func closed(labels ...string) *event.Task {

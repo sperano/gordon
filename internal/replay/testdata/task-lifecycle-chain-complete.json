@@ -1,0 +1,113 @@
+{
+  "description": "Every subtask of a running top-level chain done: the closed chain-done notice, then the parent marked done after it; its row changes with the close, not here.",
+  "delivery": {
+    "source": "task",
+    "body": {
+      "event_name": "task.updated",
+      "data": {
+        "task": {
+          "id": 4330,
+          "project_id": 3
+        },
+        "gordon": {
+          "requeue": "task/updated/4331/x",
+          "depth": 1
+        }
+      }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4330,
+      "project_id": 3,
+      "done": false,
+      "labels": [
+        "chain",
+        "in progress"
+      ],
+      "assignees": [
+        "claude-opus"
+      ],
+      "relations": {
+        "subtasks": [
+          {
+            "id": 4331,
+            "project_id": 3,
+            "done": false
+          }
+        ]
+      },
+      "gordon_only": true
+    },
+    "subtasks": [
+      {
+        "id": 4331,
+        "project_id": 3,
+        "done": true,
+        "labels": [],
+        "assignees": [
+          "claude-opus"
+        ],
+        "index": 1,
+        "gordon_only": true
+      }
+    ]
+  },
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4330,
+        "status": "running"
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "act",
+    "delivery_key": "task/updated/4330/2fffde910f788b05d950f358b356d5c2",
+    "request_key": "task/4330",
+    "families": [
+      {
+        "family": "task-implement",
+        "project": "hollingsworth",
+        "outcome": "ignore",
+        "reason": "no-start-waiting"
+      },
+      {
+        "family": "task-chain",
+        "project": "hollingsworth",
+        "outcome": "act",
+        "reason": "chain-complete",
+        "actions": [
+          {
+            "key": "post-notice:vikunja/task/4330:chain-done:closed",
+            "kind": "post-notice",
+            "target": "vikunja/task/4330",
+            "value": "chain-done",
+            "detail": "closed"
+          },
+          {
+            "key": "mark-done:vikunja/task/4330",
+            "kind": "mark-done",
+            "target": "vikunja/task/4330",
+            "after": "post-notice:vikunja/task/4330:chain-done:closed"
+          }
+        ],
+        "schedule": {
+          "parent": 4330,
+          "project_id": 3,
+          "project": "hollingsworth",
+          "parallel": false,
+          "nodes": [
+            {
+              "task_id": 4331,
+              "state": "finished"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

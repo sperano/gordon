@@ -26,7 +26,7 @@ func (r Router) chain(proj profile.Project, st State, led Ledger, status string)
 	if p.ChainLabel == "" || !parent.HasLabel(p.ChainLabel) {
 		return FamilyDecision{}, false
 	}
-	fd := r.family(run.VikunjaChain, proj.Name)
+	fd := r.family(run.TaskChain, proj.Name)
 	nodes, complete := r.chainComplete(st, led)
 	switch {
 	case parent.Done:

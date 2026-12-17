@@ -28,12 +28,11 @@ const RunSubmitting = runSubmitting
 
 // requestKinds are the event kinds whose request key names an owner
 // request the router deduplicates (a `/gordon` comment or review). A
-// task.updated's request key names the task, which changes many times.
+// task update's request key names the task, which changes many times.
 var requestKinds = map[event.Kind]bool{
-	event.VikunjaTaskCommentCreated: true,
-	event.GitHubIssueComment:        true,
-	event.GitHubReview:              true,
-	event.GitHubReviewComment:       true,
+	event.GitHubIssueComment:  true,
+	event.GitHubReview:        true,
+	event.GitHubReviewComment: true,
 }
 
 // Complete finishes a claimed row with its decision, in one transaction

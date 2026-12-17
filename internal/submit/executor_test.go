@@ -148,11 +148,11 @@ func (e *env) implement(t *testing.T, id int64, variant string) string {
 	body, _ := json.Marshal(map[string]any{"event_name": "task.updated", "data": map[string]any{
 		"task": map[string]any{"id": id, "project_id": gordonID, "assignees": []map[string]string{{"username": variant}}},
 		"doer": map[string]string{"username": "eric"}}})
-	ev, err := event.Parse(event.Delivery{Source: event.SourceVikunja, Body: body})
+	ev, err := event.Parse(event.Delivery{Source: event.SourceTask, Body: body})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := e.store.Accept(ctx, store.Delivery{Source: event.SourceVikunja, DeliveryKey: ev.DeliveryKey,
+	if _, _, err := e.store.Accept(ctx, store.Delivery{Source: event.SourceTask, DeliveryKey: ev.DeliveryKey,
 		RequestKey: ev.RequestKey, Kind: ev.Kind, Scope: ev.Scope(), Body: body}); err != nil {
 		t.Fatal(err)
 	}

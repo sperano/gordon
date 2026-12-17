@@ -20,13 +20,15 @@ import "github.com/sperano/gordon/internal/profile"
 // GORDON_VIKUNJA_RECONCILE_INTERVAL were Vikunja's API, the worker's read
 // and write tokens and the task sync's interval: Gordon no longer reads
 // or writes Vikunja, and the deleted gordon import-vikunja, which last
-// read GORDON_VIKUNJA_URL and GORDON_VIKUNJA_TOKEN_FILE, went with it. A deployment may
-// still set them, so they are never refused; the worker logs the ones set.
+// read GORDON_VIKUNJA_URL and GORDON_VIKUNJA_TOKEN_FILE, went with it.
+// GORDON_VIKUNJA_START_NOTICE is StartNoticeVar's former name. A
+// deployment may still set them, so they are never refused; the worker
+// logs the ones set.
 var RemovedWorkerVars = []string{"GORDON_SHADOW", "GORDON_SHADOW_WINDOW", "GORDON_OWNERSHIP_FILE", "GORDON_GITHUB_TOKEN_FILE",
 	"GORDON_SILLAGE_API_URL", "GORDON_COST_WAIT", "GORDON_COST_DEADLINE", "GORDON_COST_REFRESH", "GORDON_COST_LIVE_FOR",
 	"GORDON_FOLLOWUP_LOOKBACK", "GORDON_FOLLOWUP_REDISPATCH_AFTER", "GORDON_LUCARNE_API_URL",
 	"GORDON_LUCARNE_URL", "GORDON_SILLAGE_URL", "GORDON_VIKUNJA_URL", "GORDON_VIKUNJA_TOKEN_FILE",
-	"GORDON_VIKUNJA_WRITE_TOKEN_FILE", "GORDON_VIKUNJA_RECONCILE_INTERVAL"}
+	"GORDON_VIKUNJA_WRITE_TOKEN_FILE", "GORDON_VIKUNJA_RECONCILE_INTERVAL", "GORDON_VIKUNJA_START_NOTICE"}
 
 // RemovedWebVars are the web mode settings earlier releases read and
 // this one ignores: GORDON_FONDERIE_URL and GORDON_FONDERIE_TOKEN_FILE

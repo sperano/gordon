@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -41,111 +40,13 @@ func config() profile.Config {
 	}
 }
 
-func vikunjaComment(actor string, project int64) event.Event {
-	return event.Event{Source: event.SourceVikunja, Kind: event.VikunjaTaskCommentCreated, Actor: actor,
-		DeliveryKey: "vikunja/comment/9113", RequestKey: "vikunja/comment/9113",
-		Vikunja: &event.Vikunja{Task: event.Task{ID: taskID, ProjectID: project},
-			Comment: &event.Comment{ID: 9113, Body: "<p>hello</p>"}}}
-}
-
-func TestVikunjaCommentKinds(t *testing.T) {
-	cases := map[string]store.TranscriptKind{
-		vowner:        store.KindOwnerMessage,
-		"gordon":      store.KindNotice,
-		"claude-opus": store.KindAgentReply,
-		"someone":     store.KindComment,
-		"":            store.KindComment,
-	}
-	for actor, kind := range cases {
-		got := Of(config(), vikunjaComment(actor, projectID), route.State{}, route.Decision{})
-		want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "vikunja/comment/9113",
-			Source: store.SourceVikunja, Kind: kind, Author: actor, Body: "<p>hello</p>",
-			Ref: "https://vikunja.example/tasks/2077#comment-9113"}}}
-		if !reflect.DeepEqual(got, want) {
-			t.Errorf("actor %q:\n got %+v\nwant %+v", actor, got, want)
-		}
-	}
-}
-
-// TestVikunjaAgentReplyByGordon: a comment Gordon's user posted for an
-// agent (its marker first) is the agent's reply, by the agent; the same
-// text by anyone else is that author's comment.
-func TestVikunjaAgentReplyByGordon(t *testing.T) {
-	body := notice.AgentReplyText("claude-opus", "hello")
-	for actor, want := range map[string][2]string{
-		"gordon":  {string(store.KindAgentReply), "claude-opus"},
-		"someone": {string(store.KindComment), "someone"},
-	} {
-		ev := vikunjaComment(actor, projectID)
-		ev.Vikunja.Comment.Body = body
-		got := Of(config(), ev, route.State{}, route.Decision{})
-		if len(got.Entries) != 1 || string(got.Entries[0].Kind) != want[0] || got.Entries[0].Author != want[1] ||
-			got.Entries[0].Body != body {
-			t.Errorf("actor %q: %+v, want kind %s by %s", actor, got.Entries, want[0], want[1])
-		}
-	}
-}
-
-func TestVikunjaCommentWithoutWebBaseHasNoRef(t *testing.T) {
-	cfg := config()
-	cfg.Policy.VikunjaWebURL = ""
-	got := Of(cfg, vikunjaComment(vowner, projectID), route.State{}, route.Decision{})
-	if len(got.Entries) != 1 || got.Entries[0].Ref != "" {
-		t.Fatalf("entries %+v, want one without a ref", got.Entries)
-	}
-}
-
-func TestVikunjaUnconfiguredProjectAddsNothing(t *testing.T) {
-	if got := Of(config(), vikunjaComment(vowner, 999), route.State{}, route.Decision{}); !reflect.DeepEqual(got, store.Transcript{}) {
-		t.Fatalf("unconfigured project: %+v, want nothing", got)
-	}
-}
-
-// TestVikunjaFreshProjectDecides: the fresh task's project decides, so a
-// task moved out of the configured projects adds nothing and one moved
-// in does.
-func TestVikunjaFreshProjectDecides(t *testing.T) {
-	out := route.State{Task: &event.Task{ID: taskID, ProjectID: 999}}
-	if got := Of(config(), vikunjaComment(vowner, projectID), out, route.Decision{}); len(got.Entries) != 0 {
-		t.Fatalf("task moved out: %+v, want nothing", got)
-	}
-	in := route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}
-	if got := Of(config(), vikunjaComment(vowner, 999), in, route.Decision{}); len(got.Entries) != 1 {
-		t.Fatalf("task moved in: %+v, want one entry", got)
-	}
-}
-
-func taskCreated(sent event.Task) event.Event {
-	return event.Event{Source: event.SourceVikunja, Kind: event.VikunjaTaskCreated, Actor: vowner,
-		DeliveryKey: "vikunja/task.created/2077", RequestKey: "vikunja/task.created/2077",
-		Vikunja: &event.Vikunja{Task: sent}}
-}
-
-func TestVikunjaTaskCreatedPrefersFreshTask(t *testing.T) {
-	sent := event.Task{ID: taskID, ProjectID: projectID, Title: "old", Description: "<p>old</p>"}
-	fresh := event.Task{ID: taskID, ProjectID: projectID, Title: "M1.3", Description: "<p>spec</p>", CreatedBy: "creator"}
-	got := Of(config(), taskCreated(sent), route.State{Task: &fresh}, route.Decision{})
-	want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "vikunja/task.created/2077",
-		Source: store.SourceVikunja, Kind: store.KindTaskCreated, Author: "creator", Detail: "M1.3",
-		Body: "<p>spec</p>", Ref: "https://vikunja.example/tasks/2077"}}}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %+v\nwant %+v", got, want)
-	}
-	got = Of(config(), taskCreated(sent), route.State{}, route.Decision{})
-	if e := got.Entries[0]; e.Author != vowner || e.Detail != "old" || e.Body != "<p>old</p>" {
-		t.Fatalf("without a fresh read: %+v, want the delivery's task and doer", e)
-	}
-	other := event.Task{ID: 1, ProjectID: projectID, Title: "other"}
-	if e := Of(config(), taskCreated(sent), route.State{Task: &other}, route.Decision{}).Entries[0]; e.Detail != "old" {
-		t.Fatalf("fresh read of another task: %+v, want the delivery's", e)
-	}
-}
-
-func TestVikunjaTaskUpdatedAddsNothing(t *testing.T) {
-	ev := taskCreated(event.Task{ID: taskID, ProjectID: projectID})
-	ev.Kind = event.VikunjaTaskUpdated
+// TestTaskUpdateAddsNothing: a task update Gordon queued carries no
+// message.
+func TestTaskUpdateAddsNothing(t *testing.T) {
+	ev := event.Event{Source: event.SourceTask, Kind: event.TaskUpdated, DeliveryKey: "task/updated/2077/x",
+		RequestKey: "task/2077", OnTask: &event.OnTask{Task: event.Task{ID: taskID, ProjectID: projectID}}}
 	if got := Of(config(), ev, route.State{}, route.Decision{}); !reflect.DeepEqual(got, store.Transcript{}) {
-		t.Fatalf("task.updated: %+v, want nothing", got)
+		t.Fatalf("task update: %+v, want nothing", got)
 	}
 }
 

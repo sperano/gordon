@@ -15,7 +15,7 @@ import (
 )
 
 func synthetic(t *testing.T, id, project int64, s map[string]any) event.Delivery {
-	return signed(t, event.SourceVikunja, nil, map[string]any{"event_name": "task.updated",
+	return signed(t, event.SourceTask, nil, map[string]any{"event_name": "task.updated",
 		"data": map[string]any{"task": map[string]any{"id": id, "project_id": project}, "gordon": s}})
 }
 
@@ -72,7 +72,7 @@ func depthOf(t *testing.T, d event.Delivery) int {
 	if err != nil {
 		t.Fatalf("parsing the fixture delivery: %v", err)
 	}
-	if s := ev.Vikunja.Synthetic; s != nil {
+	if s := ev.OnTask.Synthetic; s != nil {
 		return s.Depth
 	}
 	return 0
@@ -85,7 +85,7 @@ func TestDoneCloses(t *testing.T) {
 	r := router()
 	done := &event.Task{ID: 5, ProjectID: 136, Done: true, Labels: []string{"in progress", "action-needed"}}
 	d := r.DecideAuthenticated(updated(t, task(5, 136, nil)), route.State{Task: done}, replay.Ledger{})
-	if fd, ok := familyOf(d, run.VikunjaDoneCleanup); ok {
+	if fd, ok := familyOf(d, run.TaskDoneCleanup); ok {
 		t.Fatalf("a done task with no live run closed: %+v", fd)
 	}
 	if keys := replay.WriteKeys(d); slices.ContainsFunc(keys, func(k string) bool { return strings.HasPrefix(k, "remove-label:") }) {
@@ -94,14 +94,14 @@ func TestDoneCloses(t *testing.T) {
 
 	live := route.RunRecord{Name: "vik-5-sillage-impl-opus", Active: true, Exists: true, Family: run.TaskImplement, TaskID: 5}
 	d = r.DecideAuthenticated(updated(t, task(5, 136, nil)), route.State{Task: done}, replay.Ledger{Runs: []route.RunRecord{live}})
-	fd, _ := familyOf(d, run.VikunjaDoneCleanup)
-	expectFamily(t, fd, run.VikunjaDoneCleanup, route.Act, "")
+	fd, _ := familyOf(d, run.TaskDoneCleanup)
+	expectFamily(t, fd, run.TaskDoneCleanup, route.Act, "")
 	want := []action.Action{{Key: "cancel-run:vikunja/task/5", Kind: action.CancelRun, Target: action.VikunjaTask(5), Detail: live.Name}}
 	if !reflect.DeepEqual(fd.Actions, want) {
 		t.Fatalf("with a live run: actions %+v, want %+v", fd.Actions, want)
 	}
 	if _, ok := familyOf(r.DecideAuthenticated(updated(t, task(5, 136, nil)), route.State{Task: fresh(5, 136, nil, "claude-opus")},
-		replay.Ledger{Runs: []route.RunRecord{live}}), run.VikunjaDoneCleanup); ok {
+		replay.Ledger{Runs: []route.RunRecord{live}}), run.TaskDoneCleanup); ok {
 		t.Error("an open task was closed")
 	}
 }
@@ -168,7 +168,7 @@ func TestChainWaitsForAnAnnouncedBlockedSubtask(t *testing.T) {
 	st := route.State{Task: parent, Subtasks: []event.Task{waiting, next}, Comments: []event.TaskComment{chainStartedComment(41)}}
 	led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusRunning}, {TaskID: 41, Status: route.StatusQueued}}}
 	d := r.DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), st, led)
-	fd, ok := familyOf(d, run.VikunjaChain)
+	fd, ok := familyOf(d, run.TaskChain)
 	if !ok || fd.Reason != route.ReasonChainWaiting {
 		t.Errorf("chain %+v (found %v), want chain-waiting", fd, ok)
 	}

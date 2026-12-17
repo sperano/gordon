@@ -62,7 +62,7 @@ const (
 // their prompt and PR-opener Task pattern are the ops spawners'. This key
 // and its two siblings were vikunja-ops, vikunja-aws-apply and
 // vikunja-ansible-apply, which a configuration may still name
-// (run.ParseFamily).
+// (legacyFamilyKeys).
 const OpsFamily run.Family = "task-ops"
 
 // AWSApplyFamily is the Families key of the aws-apply runs' taskTemplate:

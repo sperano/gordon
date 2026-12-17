@@ -165,13 +165,9 @@ func TestStateReaderReadsWhatTheRouterUses(t *testing.T) {
 		return event.Event{Kind: event.GitHubPullRequest, Action: action, GitHub: &event.GitHub{Repository: repo,
 			OnPullRequest: true, PullRequest: event.PullRequest{Number: 3, HeadRef: head, Author: author}}}
 	}
-	ownerComment := func(body string) event.Event {
-		return event.Event{Kind: event.VikunjaTaskCommentCreated, Actor: p.VikunjaOwner, RequestKey: "vikunja/comment/1",
-			Vikunja: &event.Vikunja{Task: event.Task{ID: 6, ProjectID: -1}, Comment: &event.Comment{ID: 1, Body: body}}}
-	}
 	request, bot := p.Trigger+" fix it", p.ReviewBots[0].Login
 	const findings = "**2 issues found**"
-	handled := replay.Ledger{Requests: []string{"github/req/1", "vikunja/comment/1"}}
+	handled := replay.Ledger{Requests: []string{"github/req/1"}}
 	cases := []struct {
 		name  string
 		ev    event.Event
@@ -179,19 +175,10 @@ func TestStateReaderReadsWhatTheRouterUses(t *testing.T) {
 		tasks []int64
 		prs   []string
 	}{
-		{"task.created configured, not routed", event.Event{Kind: event.VikunjaTaskCreated,
-			Vikunja: &event.Vikunja{Task: event.Task{ID: 4, ProjectID: cfg.Projects[0].VikunjaID}}}, nil, nil, nil},
-		{"task.created unconfigured", event.Event{Kind: event.VikunjaTaskCreated,
-			Vikunja: &event.Vikunja{Task: event.Task{ID: 4, ProjectID: -1}}}, nil, nil, nil},
-		{"task.updated configured", event.Event{Kind: event.VikunjaTaskUpdated,
-			Vikunja: &event.Vikunja{Task: event.Task{ID: 5, ProjectID: cfg.Projects[0].VikunjaID}}}, nil, []int64{5}, nil},
-		{"task.updated unconfigured", event.Event{Kind: event.VikunjaTaskUpdated,
-			Vikunja: &event.Vikunja{Task: event.Task{ID: 5, ProjectID: -1}}}, nil, nil, nil},
-		{"owner Vikunja comment request, not routed", ownerComment("<p>" + request + "</p>"), nil, nil, nil},
-		{"owner request already handled", ownerComment(request), handled, nil, nil},
-		{"owner comment that is no request", ownerComment("<p>thanks</p>"), nil, nil, nil},
-		{"other's request", event.Event{Kind: event.VikunjaTaskCommentCreated, Actor: "mallory",
-			Vikunja: &event.Vikunja{Task: event.Task{ID: 6}, Comment: &event.Comment{Body: request}}}, nil, nil, nil},
+		{"task.updated configured", event.Event{Kind: event.TaskUpdated,
+			OnTask: &event.OnTask{Task: event.Task{ID: 5, ProjectID: cfg.Projects[0].VikunjaID}}}, nil, []int64{5}, nil},
+		{"task.updated unconfigured", event.Event{Kind: event.TaskUpdated,
+			OnTask: &event.OnTask{Task: event.Task{ID: 5, ProjectID: -1}}}, nil, nil, nil},
 		{"owner PR request", onPR(event.GitHubIssueComment, "created", p.GitHubOwner, request), nil, nil, []string{repo}},
 		{"owner inline request", onPR(event.GitHubReviewComment, "created", p.GitHubOwner, request), nil, nil, []string{repo}},
 		{"owner PR request already handled", onPR(event.GitHubIssueComment, "created", p.GitHubOwner, request), handled, nil, nil},

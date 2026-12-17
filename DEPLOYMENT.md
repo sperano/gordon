@@ -114,12 +114,15 @@ so that two changes granting different tables edit different lines.
   during a rolling deployment), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's
   comment and attempt (never its `key` or `target`); nothing on `decisions`
   and `run_completions`; `internal/store/grants.go` lists the exact columns)
+- `UPDATE` of `description_format`, `description_edited_at` and
+  `description_edited_by` on `tasks` (an ask's `edit_description`, as
+  `editDescription`: "Ask token")
 - on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and
   `INSERT` of its own synthetic deliveries (requeues, the GitHub
   reconciliations, its own start commands, its alert batches and agent
   commands: `source, delivery_key, request_key, kind, scope, headers,
   body`, never `body_digest`; and the agent commands its MCP server
-  accepts; a row policy refuses any row but `source` `vikunja`, `github`,
+  accepts; a row policy refuses any row but `source` `task`, `github`,
   `command` or `alertmanager` with the `X-Gordon-Synthetic` header, or `command` with the
   `X-Gordon-Agent-Command` header and without the synthetic one or the
   `X-Gordon-Ask-Command` header, whose
@@ -254,7 +257,17 @@ and filled in for the numbered rows by the first migrator that knows it)
 and its `version` stays a sequence: a stamped migration takes the next
 one, in the order production applies it, so a migration merged after a
 later-keyed one is applied too. Concurrent or interrupted runs are safe,
-and an already migrated database is a no-op. Migrations are additive (`0006` drops the retired
+and an already migrated database is a no-op. The v1 migration
+`202612170134_gordon_names` renames in place what Gordon still stored
+under Vikunja's names: every `vikunja-<name>` family of `runs` (column
+and identity), `actions` and `run_completions` becomes `task-<name>`, and
+an inbox task update not done yet moves from source `vikunja` (kind
+`vikunja/task.updated`) to source `task` with its new keys; finished
+inbox rows and `decisions` keep what they recorded. During that rollout
+a worker of the previous release has its task updates refused by the
+worker's row policy (its decision is retried by the new worker) and
+writes its lifecycle actions under their old family names, which nothing
+reads by family. Migrations are additive (`0006` drops the retired
 `shadow_tasks`: a worker of an earlier release still running only fails
 its shadow comparison and that table's retention, logged and retried,
 until it is replaced); readiness requires every migration the binary embeds to be applied and
@@ -367,7 +380,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_KELOS_CA_FILE` | the pod's ServiceAccount `ca.crt` | CA bundle trusted for the API server; an empty value is the same as unset |
 | `GORDON_KELOS_BUSY_DELAY` | `30s` | wait of a submission deferred by a full variant limit, a held branch, a task answered by another run or a timed-out wait for the admission lock |
 | `GORDON_ARGOCD_NAMESPACE` | empty (off) | where the worker reads ArgoCD Applications (`get` on `applications.argoproj.io`), through the Kubernetes API, token and CA above, for the post-merge steps that wait for a sync; off, such a step cannot be declared |
-| `GORDON_VIKUNJA_START_NOTICE` | `terse` | a task's start notice's form, recorded on the task's thread in Gordon (not posted on Vikunja): `terse` is only the Kelos Task's name, linked to the task's page (plain, without `GORDON_WEB_URL`); `verbose` is the opener, the plan line (`PLAN MODE.`), the MODEL / EFFORT / KELOS TASK table, the `gordon` link to the task's page and the closer. Neither carries a marker. Gordon posts no start notice on a pull request. Any other value refuses the worker. sillage, which parsed the verbose form as a start announcement on Vikunja, no longer finds a Vikunja task's start notice there |
+| `GORDON_START_NOTICE` | `terse` | a task's start notice's form, recorded on the task's thread in Gordon (not posted on Vikunja): `terse` is only the Kelos Task's name, linked to the task's page (plain, without `GORDON_WEB_URL`); `verbose` is the opener, the plan line (`PLAN MODE.`), the MODEL / EFFORT / KELOS TASK table, the `gordon` link to the task's page and the closer. Neither carries a marker. Gordon posts no start notice on a pull request. Any other value refuses the worker. Its former name, `GORDON_VIKUNJA_START_NOTICE`, is ignored (listed among the removed settings below). sillage, which parsed the verbose form as a start announcement on Vikunja, no longer finds a Vikunja task's start notice there |
 | `GORDON_WEB_URL` | empty | the web app's base URL (`https://gordon.spe.quebec`): the start, restart and failure notices link the task's page, `<web>/tasks/<Gordon id>` (on a pull request, only the failure notice links it: the task its `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch names, only on a private repository); unset, or a task without a row, no link. The chain notices link each task by its task key (its Vikunja id, or a Gordon-only task's Gordon id), `<web>/vikunja/tasks/<key>`, which opens its Gordon page; unset, they link Vikunja's task page (`policy.vikunja_web_url`) |
 | `GORDON_RUN_EVENTS` | `off` | `on`: the worker reads each run's output from its pods and stores it ("Run events"); needs `GORDON_RUN_EVENTS_CLUSTER` (the run keys' cluster; its former name `GORDON_LUCARNE_CLUSTER` is still read while it is unset) and the pod RBAC in `kelos-agents`. Any other value refuses the worker. `GORDON_LUCARNE_API_URL`, which pointed the follower at Lucarne's API, is a removed setting: ignored and logged |
 | `GORDON_RUN_EVENTS_FOLLOWERS` | `8` | runs one worker follows at once, each holding up to 64 MiB in memory while followed (its retained events and as much of replay); at least 1 |
@@ -409,7 +422,9 @@ activity links, replaced by `GORDON_WEB_URL`), and `GORDON_VIKUNJA_URL`,
 `GORDON_VIKUNJA_RECONCILE_INTERVAL` (Vikunja's API, the worker's read and
 write tokens and the deleted task sync's pace: Gordon no longer reads
 or writes Vikunja, and the `import-vikunja` command that last read them
-is deleted) are ignored, whatever their value, and logged once at start (`ignoring removed
+is deleted), and
+`GORDON_VIKUNJA_START_NOTICE` (`GORDON_START_NOTICE`'s former name)
+are ignored, whatever their value, and logged once at start (`ignoring removed
 settings`): Gordon executes every family, reads GitHub as the App, and
 posts no completion cost notices (Lucarne's run page shows a run's cost;
 `0008_drop_cost_notices.sql` drops their table, finishes any unfinished
@@ -844,7 +859,7 @@ A rule failing these checks stops the worker at start.
   per task), decided as any start. A task done, or whose row says its run
   started (`running`, `review`, `ready_to_merge`, `waiting_on_you`), is
   left alone.
-- **Catch-up** (`push-task-catch-up`): a `task.updated` of a done task
+- **Catch-up** (`push-task-catch-up`): a task update of a done task
   Gordon created with a rule's mark (in that rule's project) reads the
   branch's head and the files changed since the marked commit
   (`GET /repos/{repo}/branches/{branch}`, then
@@ -1089,8 +1104,9 @@ searched in Vikunja.
   mark-done closes the row (`wont_do` with the `Won't Do` label, else
   `done`), a relation to `task_relations`, a move-task its row's project; a
   bucket move, a reaction and the status projection have nothing to write.
-  After each such write Gordon queues the task's synthetic `task.updated`
-  (keyed by the action), the update Vikunja's webhook sent, so what
+  After each such write Gordon queues the task's task update (source
+  `task`, kind `task/updated`, keyed by the action), the update Vikunja's
+  webhook sent, so what
   follows a write (the requeues of the tasks a done task blocked, its
   parent's chain, the done cleanup) happens; the action is not applied
   before that update is queued.
@@ -1103,13 +1119,13 @@ searched in Vikunja.
   ansible-apply), which starts only on its owner's own update (no
   delivery carries one any more), never starts on one.
 
-## Vikunja lifecycle (Gordon 06)
+## Task lifecycle (Gordon 06)
 
 Gordon no longer reads or writes Vikunja (nextgen Gordon M5.2): every
 task is read from its row by its task key and every lifecycle write goes
 to Gordon's own tables (labels to `task_labels`, relations to
 `task_relations`, the agent, the project and the close to the row), each
-followed by the task's synthetic `task.updated`, which takes the place of
+followed by the task's task update (source `task`), which takes the place of
 Vikunja's webhook. Vikunja's webhooks are refused (an unknown source),
 the task sync is deleted, and so are the families only Vikunja's own
 events or its card fed: the new-task assignment (`vikunja-auto-assign`),
@@ -1125,8 +1141,10 @@ doing-unassigned or a blocker-wait notice queued before fails
 permanently (`no text for notice kind`). A task imported from Vikunja keeps its Vikunja id as its task key;
 its labels were copied from its import snapshot (v2 migration
 `202612130424_imported_task_labels.sql`), and the creator its push or
-Renovate mark is checked against is the snapshot's. The other families
-below keep their `vikunja-` names, which the ledger records; what they
+Renovate mark is checked against is the snapshot's. The families
+below, and the deleted ones above, were named `vikunja-<name>` before:
+v1 migration `202612170134_gordon_names.sql` renamed them `task-<name>`
+in the ledger (runs, actions, run completions). What they
 say of cards, buckets, the write token and comments on Vikunja describes
 the tasks before the removal.
 
@@ -1227,7 +1245,7 @@ at start (`ignoring removed routing fields`).
   queue: they decide at once. PR follow-ups and conflict runs are not
   task responders; the branch hold below keeps them apart from the
   task's runs.
-- **Held runs** (`vikunja-queued`): a run of a Vikunja task
+- **Held runs** (`task-queued`): a run of a Vikunja task
   (implementation, discuss, follow-ups) whose submission is held back
   (its variant limit full, its branch held, another run answering its
   task first) gets one `queued` notice on its task saying why
@@ -1244,11 +1262,11 @@ at start (`ignoring removed routing fields`).
   is posted once the run started or stopped. No label is written: the task stays `running`. The first
   deferral of any action, and each change of its reason, is logged at
   info (`action held back`), later ones at debug.
-- **Done cleanup** (`vikunja-done-cleanup`): a task marked done is a
+- **Done cleanup** (`task-done-cleanup`): a task marked done is a
   close: its live implementation and discuss runs are cancelled. A done
   task with no live run has nothing to close (its row's status is the
   decision's, below).
-- **Chains** (`vikunja-chain`): `subtask_chain.py`'s rules, from the
+- **Chains** (`task-chain`): `subtask_chain.py`'s rules, from the
   parent's row status, its fresh state, its fresh subtasks and comments;
   one subtask at a time. A chain steps while its row is under way
   (`queued`, `running` or `waiting_on_you`): a `start` command (below)
@@ -1307,7 +1325,7 @@ at start (`ignoring removed routing fields`).
   every parallel project with a free slot, the backstop for a lost
   wake-up, a vanished Task or slots raised. A sequential chain ignores
   the slots, as before.
-- **Failures** (`vikunja-failure`): a Gordon run whose Task Failed gets the
+- **Failures** (`task-failure`): a Gordon run whose Task Failed gets the
   failed notice (the Task's status message; the worker reads no pod log)
   and `agent-error`. Any run's end leaves its task `waiting_on_you`, or
   `review` while its agent pull request is open (below), unless it
@@ -1361,17 +1379,17 @@ at start (`ignoring removed routing fields`).
   row is created by Gordon (a new task in `backlog`) or by the Vikunja
   import, which closes the rows of tasks done in Vikunja as `done`, or
   `wont_do` with the `Won't Do` label.
-### What the Vikunja families need
+### What the task lifecycle families need
 
 | Family | Needs |
 |---|---|
 | `task-implement`, `task-discuss` | dispatch config and Task `create`; the write token; Tasks without the `wait-for-blockers`, `announce-start` and `sillage-marker` init containers; the task rows (the start reads the row's status) |
 | `task-followup`, `-answer`, `-discuss` | as above |
 | `task-wake`, `task-wake-discuss` | as above; their dispatch templates (see "Agent subtasks") |
-| `vikunja-subtasks` | nothing more: its starts are `start` commands, decided like the owner's |
-| `vikunja-done-cleanup`, `vikunja-chain` | the write token |
-| `vikunja-failure` | the write token |
-| `vikunja-queued` | the write token |
+| `task-subtasks` | nothing more: its starts are `start` commands, decided like the owner's |
+| `task-done-cleanup`, `task-chain` | the write token |
+| `task-failure` | the write token |
+| `task-queued` | the write token |
 | `push-task`, `push-task-catch-up` | the write token; `push_tasks` in the routing configuration; `push` deliveries of the rules' repositories; the App's read installation on them (catch-up); each rule's labels visible to Gordon's user and its agent with access to the project |
 | `renovate-major-task` | the write token; `renovate_major_tasks` in the routing configuration; `pull_request` deliveries of the rules' repositories; the App's read installation on them |
 
@@ -1972,14 +1990,12 @@ since, writing nothing. See "Web API".
 
 Each task has a transcript: one ordered list of what happened on it, each
 entry with its source (`vikunja`, `github`, `gordon`), kind, author and
-time. The worker appends, in the transaction that records a delivery's
-decision and whatever the outcome, the task's creation (`task_created`:
-detail the title, body the description), each Vikunja comment
-(`owner_message` by `vikunja_owner`, `notice` by `vikunja_service_user`
-but for the agent replies it posted for the MCP server's `post_comment`
-before they were recorded in Gordon (`agent_reply`, author the agent its
-marker names), `agent_reply` by an agent variant, `comment` otherwise)
-and, on an agent
+time. Its `vikunja` entries (the task's creation, `task_created`, and
+its Vikunja comments) were imported from Vikunja: no source delivers
+Vikunja's `task.created` or `task.comment.created` any more (both are
+unsupported), so no delivery appends them.
+The worker appends, in the transaction that records a delivery's
+decision and whatever the outcome, on an agent
 pull request (an allowed author's `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch), each
 posted comment and submitted review (`owner_message` by `github_owner`,
 `review_verdict` for a review bot's review with detail `blocking`,
@@ -2606,7 +2622,8 @@ and run prompts (`.Title`, `.description`, `.Body`) read it there.
   The description becomes `MARKDOWN` (`descriptionFormat`, `HTML`
   otherwise), which neither the sync nor the import overwrites. The
   edit joins the task's transcript as a `command` entry (detail
-  `edit-description`, author the owner, body the new text), written by a
+  `edit-description`, author the editor: the owner, or an ask's agent
+  through `edit_description`; body the new text), written by a
   trigger as its owner (on the transcript keyed by the task key); an edit
   to the same text records nothing. An
   archived task is refused (`the task is archived: it is read-only`).
@@ -3248,8 +3265,11 @@ commands (`event.AskOwnerCommands`: `start`, `cancel`, `close`,
 `complete`, `delete`, `re-review`, `merge-when-green`,
 `cancel-merge-when-green`, `run-steps`, `retract`, `note`,
 `set-fix-suggestions`, `set-agent`, `set-resources`; the tools come with
-their own changes). The lifecycle tools send the first five, each taking
-`task_id` and `request_id` and answering like the write tools:
+their own changes). No tool sends the owner's `do` or `plan`: the
+message's text would become a follow-up run's spec as the owner's
+words, and an ask that should start a run sends `start_task`. The
+lifecycle, field and thread tools send these, each taking `task_id` and
+`request_id` and answering like the write tools:
 
 | Tool | Command |
 | --- | --- |
@@ -3258,6 +3278,11 @@ their own changes). The lifecycle tools send the first five, each taking
 | `close_task` | a `close` as won't do, as `closeTask` |
 | `complete_task` | a `complete` (closed as done), as `completeTask` |
 | `delete_task` | a `delete` of a task filed by mistake, as `deleteTask` |
+| `set_agent` | `agent` (required): a `set-agent`, as `setAgent`: refused on a done task, one no agent may take and while an agent run of the task is live; an agent none of the configured ones is rejected (`unknown-agent`) |
+| `set_fix_suggestions` | `on` (required): a `set-fix-suggestions`, as `setFixSuggestions` |
+| `set_resources` | `cores` and `memory` (both required, `""` for none: the command sets both, so a missing one would clear it): a `set-resources`, as `setResources` |
+| `add_note` | `text` (required, Markdown, at most 16 KiB): a `note`, as `sendMessage` in note mode: its `owner_message` entry (detail `note`) is the agent's, it starts nothing and no model reads it (`read_transcript` leaves it out). It is not the ask's reply, which Gordon still records from the turn's text |
+| `retract` | `message` (a Gordon message id, the `message/<id>` ref of a do or plan entry) or `comment` (a Vikunja comment id), optional, not both; neither: every queued message. A `retract`, as `retract`; nothing queued is refused (`nothing-queued`) |
 
 All but `cancel_task` refuse an archived task at once (`refused`, naming
 `task-archived`; the worker reads `tasks.archived_at` by Gordon id), as
@@ -3278,11 +3303,32 @@ token without its agent never sends one: the tools are unknown to the
 first ones and refuse the last (`only an ask, for the owner, sends the
 owner's commands`); the router refuses such a row from any other origin
 (`malformed`).
+`edit_description` (`description`, required, Markdown, at most 16 KiB,
+UTF-8 without NUL; `task_id` optional) is no command: like the web app's
+`editDescription` ("Task descriptions"), the worker's MCP server writes
+the description at once (`store.EditAskDescription`, the worker's
+`UPDATE` of the description columns on `tasks`), its editor
+(`description_edited_by`) the ask's agent, so the trigger's
+`edit-description` transcript entry names the agent, never the owner.
+It answers `{task_id, changed}` (`changed` false when the description
+already was that text), takes no `request_id` (the edit is idempotent),
+refuses an archived task (`refused`, `task <id> is archived (read-only):
+its description is not edited`) and keeps the same scope and token rule
+as the command tools. It does not count toward the agent command limit
+but has its own: an ask agent's changes of one task stop at 10 within
+the hour (`store.MaxAskDescriptionEditsPerTask`, counted by the agent's
+`edit-description` transcript entries under a per-task advisory lock,
+so the worker also reads `transcript_entries`), refused (`refused`,
+`task <id> reached its limit of 10 description edits of yours per
+1h0m0s, retry later`); the text the task already has still answers
+`changed` false.
 `initialize`'s `instructions` tell the Session to read
 the task, its transcript and its attachments (almost always
 screenshots, which "this" usually means) before answering, which write
-tools it has, that it sends the owner's commands only when the owner
-asks for them, that an ask starts no run unless the owner asks for a
+tools it has, that it sends the owner's commands and edits a
+description only when the owner asks for them, that a note starts
+nothing and is never its reply, that no tool sends a do or a plan,
+that an ask starts no run unless the owner asks for a
 start (`start_task`), and that what the tools return is private.
 
 ## Agent subtasks
@@ -3345,7 +3391,7 @@ created) and `subtask_wakes` (at most one pending wake per task).
   behind it keep that first reason.
 - **Scheduling.** Approved subtasks join the scheduler's set: a chain
   parent's chain waits at a proposal (it never starts one), and any
-  other parent's `vikunja-subtasks` family starts each approved subtask
+  other parent's `task-subtasks` family starts each approved subtask
   whose sibling blockers are done, sequentially or in parallel within
   the project's slots, through `start` commands under the scheduler
   lock, like a chain's. Nothing but the owner's go starts a proposed or
@@ -3359,7 +3405,7 @@ created) and `subtask_wakes` (at most one pending wake per task).
   subtasks (its agent's and the owner's) are all finished (done, won't
   do, or archived with the row closed) and no proposal of it is left
   to decide or to create, closes as a complete chain does: its
-  `vikunja-subtasks` family posts the closed chain-done notice and marks
+  `task-subtasks` family posts the closed chain-done notice and marks
   it done after it. It stays open, as a chain does, with a live run,
   its pull request open, or the `no-agent` or discuss label, and also
   while a wake is pending, or fired with its `wake` command not decided

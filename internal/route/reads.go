@@ -122,16 +122,16 @@ func (r Router) ChainTask(t event.Task, led Ledger) bool {
 // bot), and a pull request's files only for an action that may review.
 func (r Router) Reads(ev event.Event) Reads {
 	switch ev.Kind {
-	case event.VikunjaTaskUpdated:
-		if _, ok := r.Config.Project(ev.Vikunja.Task.ProjectID); ok {
-			return Reads{Task: ev.Vikunja.Task.ID, Chain: true,
-				PushCatchUp: r.Config.PushTaskProject(ev.Vikunja.Task.ProjectID), Steps: true, AgentSubtasks: true}
+	case event.TaskUpdated:
+		if _, ok := r.Config.Project(ev.OnTask.Task.ProjectID); ok {
+			return Reads{Task: ev.OnTask.Task.ID, Chain: true,
+				PushCatchUp: r.Config.PushTaskProject(ev.OnTask.Task.ProjectID), Steps: true, AgentSubtasks: true}
 		}
-		if ev.Vikunja.Task.Done { // a blocker anywhere: its relations requeue
-			return Reads{Task: ev.Vikunja.Task.ID}
+		if ev.OnTask.Task.Done { // a blocker anywhere: its relations requeue
+			return Reads{Task: ev.OnTask.Task.ID}
 		}
 	case event.CommandTask:
-		return commandReads(ev.Vikunja.Task.ID, *ev.Command)
+		return commandReads(ev.OnTask.Task.ID, *ev.Command)
 	case event.CommandProject:
 		_, ok := r.Config.ProjectNamed(ev.Command.Project)
 		return Reads{NewTaskDefaults: ok}

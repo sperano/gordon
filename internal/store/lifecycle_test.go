@@ -154,8 +154,8 @@ func TestCompleteQueuesRequeues(t *testing.T) {
 	}
 	it := claimOne(t, s, "w")
 	ev, err := event.Parse(it.Delivery())
-	if err != nil || ev.Kind != event.VikunjaTaskUpdated || ev.Vikunja.Synthetic == nil ||
-		ev.Vikunja.Synthetic.Requeue != "k1" || ev.Vikunja.Synthetic.Depth != 1 || it.Scope != "vikunja/project/3" {
+	if err != nil || ev.Kind != event.TaskUpdated || ev.OnTask.Synthetic == nil ||
+		ev.OnTask.Synthetic.Requeue != "k1" || ev.OnTask.Synthetic.Depth != 1 || it.Scope != "task/project/3" {
 		t.Fatalf("requeued delivery %+v (%v), scope %q", ev, err, it.Scope)
 	}
 	d, err := store.TaskUpdate(7, 3, event.Synthetic{Requeue: "k1", Depth: 1})
@@ -198,11 +198,11 @@ func TestQueueRunActionsOnce(t *testing.T) {
 	id := recorded(t, s, "k1", "vikunja/comment/1", submitOnly())
 	a := []action.Action{action.Notice(action.VikunjaTask(5), "failed", runName)}
 	for range 2 {
-		if err := s.QueueRunActions(ctx, id, run.VikunjaFailure, "gordon", a); err != nil {
+		if err := s.QueueRunActions(ctx, id, run.TaskFailure, "gordon", a); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got := count(t, dbURL, `SELECT count(*) FROM actions WHERE family = 'vikunja-failure'`); got != 1 {
+	if got := count(t, dbURL, `SELECT count(*) FROM actions WHERE family = 'task-failure'`); got != 1 {
 		t.Fatalf("%d failure notices queued, want 1", got)
 	}
 }
@@ -279,7 +279,7 @@ func TestHoldNotices(t *testing.T) {
 	others := []action.Action{action.Notice(target, "queued", "other-run:limit:claude-opus:2"),
 		action.Notice(target, "stop", runName)}
 	for _, as := range [][]action.Action{{limit}, {limit}, others, {branch}} {
-		if err := s.QueueRunActions(ctx, id, run.VikunjaQueued, "gordon", as); err != nil {
+		if err := s.QueueRunActions(ctx, id, run.TaskQueued, "gordon", as); err != nil {
 			t.Fatal(err)
 		}
 	}

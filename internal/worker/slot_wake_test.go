@@ -62,10 +62,10 @@ func requeuedTasks(t *testing.T, ds []store.Delivery) []int64 {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if ev.Vikunja.Task.ProjectID != 3 || ev.Vikunja.Synthetic == nil || ev.Vikunja.Synthetic.Depth != 1 {
-			t.Fatalf("requeue %+v, want project 3 at depth 1", ev.Vikunja)
+		if ev.OnTask.Task.ProjectID != 3 || ev.OnTask.Synthetic == nil || ev.OnTask.Synthetic.Depth != 1 {
+			t.Fatalf("requeue %+v, want project 3 at depth 1", ev.OnTask)
 		}
-		out = append(out, ev.Vikunja.Task.ID)
+		out = append(out, ev.OnTask.Task.ID)
 	}
 	return out
 }

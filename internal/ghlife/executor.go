@@ -35,9 +35,9 @@ type Executor struct {
 	// none); MaxRestarts is the restarts it names (0: the default).
 	Limits      lifecycle.TaskLimits
 	MaxRestarts int
-	// Vikunja posts a refused merge's notice on its task (nil: a refused
+	// Tasks posts a refused merge's notice on its task (nil: a refused
 	// merge fails).
-	Vikunja worker.Executor
+	Tasks worker.Executor
 	// Drafts keeps the draft records: a conversion records its draft,
 	// and a mark-ready reads it, with the follow-ups still active (nil:
 	// nothing is recorded and no pull request is marked ready).

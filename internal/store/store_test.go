@@ -25,8 +25,8 @@ var ctx = context.Background()
 
 func delivery(key string) store.Delivery {
 	return store.Delivery{
-		Source: event.SourceVikunja, DeliveryKey: key, RequestKey: "vikunja/comment/1",
-		Kind: event.VikunjaTaskCommentCreated, Scope: "vikunja/project/7",
+		Source: event.SourceGitHub, DeliveryKey: key, RequestKey: "vikunja/comment/1",
+		Kind: event.GitHubIssueComment, Scope: "github/sperano/gordon",
 		Headers: map[string]string{"X-Test": "1"}, Body: []byte(`{"k":"` + key + `"}`),
 	}
 }
@@ -136,7 +136,7 @@ func TestMigrateRetiresCostNotices(t *testing.T) {
 	}
 	id := accept(t, s, "cost")
 	storetest.Exec(t, dbURL, `INSERT INTO cost_notices (name, inbox_id, family, task_id, phase, finished_at)
-		VALUES ('run', $1, 'vikunja-implement', 5, 'Succeeded', now())`, id)
+		VALUES ('run', $1, 'task-implement', 5, 'Succeeded', now())`, id)
 	for key, kind := range map[string]string{"pending": "publish-cost", "running": "publish-cost",
 		"ambiguous": "publish-cost", "failed": "publish-cost", "done": "publish-cost", "other": "post-notice"} {
 		state := key

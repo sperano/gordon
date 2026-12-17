@@ -26,7 +26,7 @@ func agentSub(id int64, state, status string, ran bool, blockedBy ...int64) rout
 func decideAgentSubtasks(t *testing.T, r route.Router, st route.State) (route.FamilyDecision, bool) {
 	t.Helper()
 	d := r.DecideAuthenticated(updated(t, task(40, sillage, nil)), st, replay.Ledger{})
-	return familyOf(d, run.VikunjaSubtasks)
+	return familyOf(d, run.TaskSubtasks)
 }
 
 // TestAgentSubtaskSchedule: approved subtasks start once the siblings
@@ -100,7 +100,7 @@ func TestAgentSubtaskScheduleNone(t *testing.T) {
 	chain := agentParent(agentSub(1, route.ProposalApproved, route.StatusBacklog, false))
 	chain.Task.Labels = []string{"chain"}
 	d := router().DecideAuthenticated(updated(t, task(40, sillage, []string{"chain"})), chain, runningLedger())
-	if _, ok := familyOf(d, run.VikunjaSubtasks); ok {
+	if _, ok := familyOf(d, run.TaskSubtasks); ok {
 		t.Error("a family for a chain parent")
 	}
 }
@@ -133,7 +133,7 @@ func parentLedger(status string, runs ...route.RunRecord) replay.Ledger {
 func decideParentStatus(t *testing.T, st route.State, led replay.Ledger) (*route.StatusChange, route.FamilyDecision, bool) {
 	t.Helper()
 	d := router().DecideAuthenticated(updated(t, task(40, sillage, nil)), st, led)
-	fd, ok := familyOf(d, run.VikunjaSubtasks)
+	fd, ok := familyOf(d, run.TaskSubtasks)
 	return d.StatusChange, fd, ok
 }
 

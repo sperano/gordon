@@ -1,0 +1,108 @@
+{
+  "description": "Every open subtask waits for a blocker (one in another project): the queued chain, requeued, keeps holding.",
+  "delivery": {
+    "source": "task",
+    "body": {
+      "event_name": "task.updated",
+      "data": {
+        "task": {
+          "id": 4390,
+          "project_id": 3
+        },
+        "gordon": {
+          "requeue": "command/task/4390/start-1",
+          "depth": 1
+        }
+      }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4390,
+      "project_id": 3,
+      "done": false,
+      "labels": [
+        "chain",
+        "in progress"
+      ],
+      "assignees": [
+        "claude-opus"
+      ],
+      "relations": {
+        "subtasks": [
+          {
+            "id": 4391,
+            "project_id": 3,
+            "done": false
+          }
+        ]
+      },
+      "gordon_only": true
+    },
+    "subtasks": [
+      {
+        "id": 4391,
+        "project_id": 3,
+        "done": false,
+        "labels": [],
+        "assignees": [],
+        "index": 1,
+        "relations": {
+          "blocked_by": [
+            {
+              "id": 4000,
+              "project_id": 136,
+              "done": false
+            }
+          ]
+        },
+        "gordon_only": true
+      }
+    ]
+  },
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4390,
+        "status": "queued"
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "ignore",
+    "delivery_key": "task/updated/4390/d65b49733c5faee6e16dc9d696f36e9c",
+    "request_key": "task/4390",
+    "families": [
+      {
+        "family": "task-implement",
+        "project": "hollingsworth",
+        "outcome": "ignore",
+        "reason": "no-start-waiting"
+      },
+      {
+        "family": "task-chain",
+        "project": "hollingsworth",
+        "outcome": "ignore",
+        "reason": "blocked",
+        "schedule": {
+          "parent": 4390,
+          "project_id": 3,
+          "project": "hollingsworth",
+          "parallel": false,
+          "nodes": [
+            {
+              "task_id": 4391,
+              "state": "blocked",
+              "waiting_on": [
+                4000
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

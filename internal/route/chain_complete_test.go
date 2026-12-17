@@ -42,11 +42,11 @@ func TestChainCompleteClosesEveryChain(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			d := r.DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), c.st, c.led)
-			fd, ok := familyOf(d, run.VikunjaChain)
+			fd, ok := familyOf(d, run.TaskChain)
 			if !ok {
 				t.Fatalf("no chain family in %+v", d)
 			}
-			expectFamily(t, fd, run.VikunjaChain, route.Act, route.ReasonChainComplete)
+			expectFamily(t, fd, run.TaskChain, route.Act, route.ReasonChainComplete)
 			if keys := replay.WriteKeys(d); !slices.Equal(keys, closeWrites) {
 				t.Errorf("wrote %v, want %v", keys, closeWrites)
 			}
@@ -84,8 +84,8 @@ func TestCompleteChainHeldOpen(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			d := router().DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), c.st, c.led)
-			fd, _ := familyOf(d, run.VikunjaChain)
-			expectFamily(t, fd, run.VikunjaChain, route.Ignore, route.ReasonCompleteHeld)
+			fd, _ := familyOf(d, run.TaskChain)
+			expectFamily(t, fd, run.TaskChain, route.Ignore, route.ReasonCompleteHeld)
 			if keys := replay.WriteKeys(d); len(keys) != 0 {
 				t.Errorf("wrote %v, want nothing", keys)
 			}
@@ -155,8 +155,8 @@ func TestArchivedCompleteChainIsLeftAlone(t *testing.T) {
 	led := runningLedger()
 	led.Archived = []int64{40}
 	d := router().DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), completeChain(nil, false), led)
-	fd, _ := familyOf(d, run.VikunjaChain)
-	expectFamily(t, fd, run.VikunjaChain, route.Ignore, route.ReasonTaskArchived)
+	fd, _ := familyOf(d, run.TaskChain)
+	expectFamily(t, fd, run.TaskChain, route.Ignore, route.ReasonTaskArchived)
 	if keys := replay.WriteKeys(d); len(keys) != 0 {
 		t.Errorf("wrote %v, want nothing", keys)
 	}

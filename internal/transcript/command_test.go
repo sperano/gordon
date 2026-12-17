@@ -302,6 +302,20 @@ func TestAskForOwnerEntries(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("note: got %+v\nwant %+v", got, want)
 	}
+	got = Of(config(), askEvent(t, event.Command{Name: event.CommandRetract, Message: 42}), st, acted)
+	want = store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: key, Source: store.SourceGordon,
+		Kind: store.KindCommand, Author: "claude-opus", Detail: "retract message 42", Ref: RefAskForOwner}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("retract: got %+v\nwant %+v", got, want)
+	}
+	nothing := route.Decision{Families: []route.FamilyDecision{{Outcome: route.Ignore, Reason: route.ReasonNothingQueued}}}
+	got = Of(config(), askEvent(t, event.Command{Name: event.CommandRetract}), st, nothing)
+	retractNotice := store.TranscriptEntry{TaskID: taskID, Key: key + "/refused", Source: store.SourceGordon,
+		Kind: store.KindNotice, Author: "gordon", Detail: "refused nothing-queued",
+		Body: "retract was refused: nothing-queued"}
+	if len(got.Entries) != 2 || got.Entries[0].Author != "claude-opus" || !reflect.DeepEqual(got.Entries[1], retractNotice) {
+		t.Errorf("retract with nothing queued: got %+v, want the agent's command and %+v", got, retractNotice)
+	}
 	refused := route.Decision{Families: []route.FamilyDecision{{Outcome: route.Ignore, Reason: "task-done"}}}
 	got = Of(config(), askEvent(t, event.Command{Name: event.CommandStart}), st, refused)
 	notice := store.TranscriptEntry{TaskID: taskID, Key: key + "/refused", Source: store.SourceGordon,

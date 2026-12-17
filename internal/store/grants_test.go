@@ -135,12 +135,18 @@ func TestGrantWorkerCannotChangeSchemaOrDelete(t *testing.T) {
 	// (the receiver's duplicate check of signed GitHub bodies): a row the
 	// insert policy admits, so only the column grant refuses it.
 	if _, err := conn.Exec(ctx, `INSERT INTO inbox (source, delivery_key, request_key, kind, scope, headers, body, body_digest)
-		VALUES ('vikunja', 'forged', '', 'vikunja/task.updated', '', '{"`+store.SyntheticHeader+`": "requeue"}', '\x7b7d', '\x00')`); !denied(err) {
+		VALUES ('task', 'forged', '', 'task/updated', '', '{"`+store.SyntheticHeader+`": "requeue"}', '\x7b7d', '\x00')`); !denied(err) {
 		t.Fatalf("worker inbox INSERT of a body digest = %v, want permission denied", err)
 	}
 	if _, err := conn.Exec(ctx, `INSERT INTO inbox (source, delivery_key, request_key, kind, scope, headers, body)
-		VALUES ('vikunja', 'synthetic', '', 'vikunja/task.updated', '', '{"X-Gordon-Synthetic": "requeue"}', '\x7b7d')`); err != nil {
+		VALUES ('task', 'synthetic', '', 'task/updated', '', '{"X-Gordon-Synthetic": "requeue"}', '\x7b7d')`); err != nil {
 		t.Fatalf("worker synthetic inbox INSERT = %v, want allowed", err)
+	}
+	// vikunja is no source any more: a previous release's synthetic task
+	// update is refused.
+	if _, err := conn.Exec(ctx, `INSERT INTO inbox (source, delivery_key, request_key, kind, scope, headers, body)
+		VALUES ('vikunja', 'old-synthetic', '', 'vikunja/task.updated', '', '{"X-Gordon-Synthetic": "requeue"}', '\x7b7d')`); !denied(err) {
+		t.Fatalf("worker synthetic inbox INSERT under the vikunja source = %v, want denied", err)
 	}
 	if _, err := conn.Exec(ctx, `UPDATE inbox SET source = 'github'`); !denied(err) {
 		t.Fatalf("worker update of a delivery column = %v, want permission denied", err)
@@ -523,9 +529,10 @@ func waitForLockWaiters(t *testing.T, conn *pgx.Conn, errs <-chan error) {
 }
 
 // TestGrantWorkerSyncsTasks: the worker writes, closes and reads task
-// rows, fills an unset description, seeds and changes their status, and
-// replaces their relations, but never changes a row's ids or a
-// description's edit columns, deletes a task or rewrites a relation; the receiver reads only a task's
+// rows, fills an unset description, edits one as an ask's
+// edit_description does (recorded in the transcript as the ask agent's),
+// seeds and changes their status, and replaces their relations, but never
+// changes a row's ids, deletes a task or rewrites a relation; the receiver reads only a task's
 // ids (TestTranscriptGrants), no other column and no relation.
 func TestGrantWorkerSyncsTasks(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
@@ -596,6 +603,19 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if r, err := ws.TaskResources(ctx, 2); err != nil || r != (route.Resources{Cores: "cores-8", Memory: "16Gi"}) {
 		t.Fatalf("worker TaskResources = %+v, %v; want cores-8 16Gi", r, err)
 	}
+	gid := int64(count(t, dbURL, `SELECT id FROM tasks WHERE vikunja_id = 2`))
+	if changed, err := ws.EditAskDescription(ctx, gid, "Ask *edit*", "claude-opus"); err != nil || !changed {
+		t.Fatalf("worker EditAskDescription = %v, %v; want changed", changed, err)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 2 AND description = 'Ask *edit*'
+		AND description_format = 'markdown' AND description_edited_by = 'claude-opus'
+		AND description_edited_at IS NOT NULL`); n != 1 {
+		t.Fatalf("%d rows with the worker's description edit, want 1", n)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE vikunja_id = 2 AND kind = 'command'
+		AND detail = $1 AND author = 'claude-opus' AND body = 'Ask *edit*'`, store.DescriptionEditDetail); n != 1 {
+		t.Fatalf("%d transcript entries of the worker's description edit, want 1", n)
+	}
 	if _, err := ws.WithMoveTask(ctx, "vikunja/task/2", "move-task:vikunja/task/2:142:k", 2, "dummy",
 		func(context.Context) error { return nil }); err != nil {
 		t.Fatalf("worker WithMoveTask: %v", err)
@@ -622,9 +642,6 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 		`UPDATE tasks SET created_at = now()`,
 		`DELETE FROM tasks`,
 		`UPDATE task_relations SET kind = 'related'`,
-		`UPDATE tasks SET description_format = 'markdown'`,
-		`UPDATE tasks SET description_edited_at = now()`,
-		`UPDATE tasks SET description_edited_by = 'w'`,
 	} {
 		if _, err := conn.Exec(ctx, q); !denied(err) {
 			t.Errorf("worker %s = %v, want permission denied", q, err)

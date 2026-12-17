@@ -67,7 +67,7 @@ func TestFailures(t *testing.T) {
 			if !slices.Equal(q.actions, c.want) {
 				t.Errorf("queued %v, want %v", q.actions, c.want)
 			}
-			if c.want != nil && (q.inbox != 3 || q.family != run.VikunjaFailure) {
+			if c.want != nil && (q.inbox != 3 || q.family != run.TaskFailure) {
 				t.Errorf("queued on inbox %d as %s", q.inbox, q.family)
 			}
 		})

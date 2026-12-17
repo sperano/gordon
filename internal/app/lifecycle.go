@@ -63,7 +63,7 @@ func lifecycleExecutors(out map[action.Kind]worker.Executor, cfg config.Worker, 
 	register(upstream.ProviderVikunja, tex, taskKinds)
 	if app != nil {
 		gex := githubExecutor(cfg, s, k, app)
-		gex.Vikunja = tex
+		gex.Tasks = tex
 		register(upstream.ProviderGitHub, gex, githubKinds)
 	}
 	for kind, byProvider := range providers {

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/sperano/gordon/internal/run"
 )
 
 // RunView is the current generation of a task's run, with how it ended
@@ -80,7 +79,6 @@ func scanRunView(r pgx.CollectableRow) (RunView, error) {
 	var ended bool
 	err := r.Scan(&v.Name, &v.Family, &v.Variant, &v.State, &v.Phase, &v.Generation, &v.CreatedAt, &v.UpdatedAt,
 		&ended, &e.Phase, &e.Message, &e.Response, &e.Started, &e.Completed, &e.HeadSHA, &e.ExitCode, &e.Reason)
-	v.Family = string(run.ParseFamily(v.Family))
 	if ended {
 		v.End = &e
 	}

@@ -96,9 +96,9 @@ func (e *Executor) reportRefusal(ctx context.Context, a action.Action, t Target,
 	if err != nil || task <= 0 {
 		return worker.Permanent(fmt.Errorf("merge refusal task %q", a.Detail))
 	}
-	if e.Vikunja == nil {
+	if e.Tasks == nil {
 		return worker.Permanent(errors.New("merge refused: no Vikunja writer to report it"))
 	}
 	h := notice.Head{Repo: t.FullName(), Number: int(t.N), SHA: a.Value, Extra: msg}
-	return e.Vikunja.Execute(ctx, action.Notice(action.VikunjaTask(task), notice.MergeRefused, h.Detail()))
+	return e.Tasks.Execute(ctx, action.Notice(action.VikunjaTask(task), notice.MergeRefused, h.Detail()))
 }

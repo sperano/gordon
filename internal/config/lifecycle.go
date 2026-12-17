@@ -14,12 +14,16 @@ type Lifecycle struct {
 	// "" for no link, the chain and blocker notices then linking
 	// Vikunja's task pages.
 	WebURL string
-	// VerboseStart posts the full Vikunja start notice instead of the
+	// VerboseStart posts the full start notice instead of the
 	// Task's name alone, linked to the task's page when WebURL is set.
 	VerboseStart bool
 }
 
-// GORDON_VIKUNJA_START_NOTICE's values.
+// StartNoticeVar picks the start notice: StartNoticeTerse (the default)
+// or StartNoticeVerbose.
+const StartNoticeVar = "GORDON_START_NOTICE"
+
+// StartNoticeVar's values.
 const (
 	StartNoticeTerse   = "terse"
 	StartNoticeVerbose = "verbose"
@@ -30,15 +34,15 @@ func (r *reader) lifecycle() Lifecycle {
 	return l
 }
 
-// startNotice reads GORDON_VIKUNJA_START_NOTICE: true for verbose.
+// startNotice reads StartNoticeVar: true for verbose.
 func (r *reader) startNotice() bool {
-	switch v := r.str("GORDON_VIKUNJA_START_NOTICE", StartNoticeTerse); v {
+	switch v := r.str(StartNoticeVar, StartNoticeTerse); v {
 	case StartNoticeTerse:
 		return false
 	case StartNoticeVerbose:
 		return true
 	default:
-		r.fail("GORDON_VIKUNJA_START_NOTICE=%q: want %q or %q", v, StartNoticeTerse, StartNoticeVerbose)
+		r.fail("%s=%q: want %q or %q", StartNoticeVar, v, StartNoticeTerse, StartNoticeVerbose)
 		return false
 	}
 }

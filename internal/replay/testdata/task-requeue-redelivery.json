@@ -1,0 +1,47 @@
+{
+  "description": "A synthetic requeue already decided (its delivery key in the ledger) is a duplicate.",
+  "delivery": {
+    "source": "task",
+    "body": {
+      "event_name": "task.updated",
+      "data": {
+        "task": {
+          "id": 4101,
+          "project_id": 3
+        },
+        "gordon": {
+          "requeue": "task/updated/5000/x",
+          "depth": 1
+        }
+      }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4101,
+      "project_id": 3,
+      "done": false,
+      "labels": [
+        "feature"
+      ],
+      "assignees": [
+        "claude-opus"
+      ],
+      "gordon_only": true
+    }
+  },
+  "ledger": {
+    "deliveries": [
+      "task/updated/4101/692879ae68584cf843eeaf3926bfb182"
+    ]
+  },
+  "expect": {
+    "outcome": "duplicate",
+    "reason": "redelivery",
+    "delivery_key": "task/updated/4101/692879ae68584cf843eeaf3926bfb182",
+    "request_key": "task/4101"
+  }
+}

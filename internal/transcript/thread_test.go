@@ -30,9 +30,9 @@ func record(id int64, source store.TranscriptSource, kind store.TranscriptKind, 
 func TestCommentsReadTheThreadAsVikunjaListedIt(t *testing.T) {
 	legacyReply := notice.AgentReplyText("claude-opus", "hi")
 	rs := []store.TranscriptRecord{
-		record(1, store.SourceVikunja, store.KindOwnerMessage, "eric", CommentKey(11), "<p>go</p>"),
-		record(2, store.SourceVikunja, store.KindAgentReply, "claude-opus", CommentKey(12), legacyReply),
-		record(3, store.SourceVikunja, store.KindAgentReply, "claude-opus", CommentKey(13), "<p>own</p>"),
+		record(1, store.SourceVikunja, store.KindOwnerMessage, "eric", commentKeyPrefix+"11", "<p>go</p>"),
+		record(2, store.SourceVikunja, store.KindAgentReply, "claude-opus", commentKeyPrefix+"12", legacyReply),
+		record(3, store.SourceVikunja, store.KindAgentReply, "claude-opus", commentKeyPrefix+"13", "<p>own</p>"),
 		record(4, store.SourceGordon, store.KindNotice, "", "post-notice:x", "<p>STARTED</p>"),
 		record(5, store.SourceGordon, store.KindAgentReply, "gpt-sol", "post-notice:y",
 			"**Done** <!-- kelos:merged --><script>x</script>"),

@@ -111,7 +111,6 @@ func (s *Store) waiting(ctx context.Context, task int64, except string) ([]Waiti
 		var w Waiting
 		err := r.Scan(&w.Name, &w.InboxID, &w.Family, &w.Variant, &w.Profile, &w.State, &w.Queued, &w.FollowUp,
 			&w.Found, &w.Source, &w.Ref, &w.Body)
-		w.Family = run.ParseFamily(string(w.Family))
 		return w, err
 	})
 }
@@ -179,6 +178,15 @@ func (s *Store) Deliveries(ctx context.Context, name string, inboxID, after int6
 	})
 }
 
-// taskFamilies are run.TaskFamilies' names, legacy ones included
-// (run.FamilyNames), as runs stored before carry them.
-func taskFamilies() []string { return run.FamilyNames(run.TaskFamilies) }
+// taskFamilies are run.TaskFamilies' names.
+func taskFamilies() []string { return familyNames(run.TaskFamilies) }
+
+// familyNames are families' names, for a query on the runs' family
+// column.
+func familyNames(families []run.Family) []string {
+	out := make([]string, 0, len(families))
+	for _, f := range families {
+		out = append(out, string(f))
+	}
+	return out
+}

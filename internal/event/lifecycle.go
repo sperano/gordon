@@ -68,7 +68,7 @@ func (c TaskComment) ReactedBy(value, user string) bool {
 	return value != "" && slices.Contains(c.Reactions[value], user)
 }
 
-// Synthetic marks a Vikunja delivery Gordon queued itself: Requeue names
+// Synthetic marks a task update Gordon queued itself: Requeue names
 // the delivery whose decision asked for it (a related task changed),
 // Reconcile the reconciler's pass that found the task (the complete
 // parents' sweep; the deleted Vikunja reconciliation's, kept so a

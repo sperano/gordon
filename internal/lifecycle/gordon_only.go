@@ -189,9 +189,9 @@ var announcedKinds = map[action.Kind]bool{action.AddLabel: true, action.RemoveLa
 // in.
 var errNoAnnounceQueue = errors.New("no queue for a task's update")
 
-// updates are the synthetic task.updated deliveries a's write stands
-// for: one per task it changed (a relation changes both of its tasks),
-// named for the action, so each is queued once. A write on no task has
+// updates are the task updates a's write stands for: one per task it
+// changed (a relation changes both of its tasks), named for the action,
+// so each is queued once. A write on no task has
 // none.
 func (e *Executor) updates(ctx context.Context, a action.Action) ([]store.Delivery, error) {
 	if e.Gordon == nil || !announcedKinds[a.Kind] {

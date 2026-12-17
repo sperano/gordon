@@ -60,11 +60,11 @@ func TestSplitParentClosesOnceItsSubtasksSettle(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			d := decideSplit(t, c.st, c.led)
-			fd, ok := familyOf(d, run.VikunjaSubtasks)
+			fd, ok := familyOf(d, run.TaskSubtasks)
 			if !ok {
 				t.Fatalf("no subtasks family in %+v", d)
 			}
-			expectFamily(t, fd, run.VikunjaSubtasks, route.Act, route.ReasonChainComplete)
+			expectFamily(t, fd, run.TaskSubtasks, route.Act, route.ReasonChainComplete)
 			if keys := replay.WriteKeys(d); !slices.Equal(keys, closeWrites) {
 				t.Errorf("wrote %v, want %v", keys, closeWrites)
 			}
@@ -120,8 +120,8 @@ func TestSplitParentClosesOnceItsWakeRunEnded(t *testing.T) {
 	for name, led := range map[string]replay.Ledger{"run ended": wakeDecided(ended), "no run": wakeDecided()} {
 		t.Run(name, func(t *testing.T) {
 			d := decideSplit(t, firedWake(), led)
-			fd, _ := familyOf(d, run.VikunjaSubtasks)
-			expectFamily(t, fd, run.VikunjaSubtasks, route.Act, route.ReasonChainComplete)
+			fd, _ := familyOf(d, run.TaskSubtasks)
+			expectFamily(t, fd, run.TaskSubtasks, route.Act, route.ReasonChainComplete)
 			if keys := replay.WriteKeys(d); !slices.Equal(keys, closeWrites) {
 				t.Errorf("wrote %v, want %v", keys, closeWrites)
 			}
@@ -133,8 +133,8 @@ func TestSplitParentClosesOnceItsWakeRunEnded(t *testing.T) {
 // whose wakes 6 and 7 fired closes once both commands are decided.
 func TestSplitParentClosesOnceEveryFiredWakeIsDecided(t *testing.T) {
 	d := decideSplit(t, twoWakesFired(), wakesDecided(earlierWakeID, firedWakeID))
-	fd, _ := familyOf(d, run.VikunjaSubtasks)
-	expectFamily(t, fd, run.VikunjaSubtasks, route.Act, route.ReasonChainComplete)
+	fd, _ := familyOf(d, run.TaskSubtasks)
+	expectFamily(t, fd, run.TaskSubtasks, route.Act, route.ReasonChainComplete)
 	if keys := replay.WriteKeys(d); !slices.Equal(keys, closeWrites) {
 		t.Errorf("wrote %v, want %v", keys, closeWrites)
 	}
@@ -178,8 +178,8 @@ func TestSplitParentHeldOpen(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			d := decideSplit(t, c.st, c.led)
-			fd, _ := familyOf(d, run.VikunjaSubtasks)
-			expectFamily(t, fd, run.VikunjaSubtasks, route.Ignore, route.ReasonCompleteHeld)
+			fd, _ := familyOf(d, run.TaskSubtasks)
+			expectFamily(t, fd, run.TaskSubtasks, route.Ignore, route.ReasonCompleteHeld)
 			if keys := replay.WriteKeys(d); len(keys) != 0 {
 				t.Errorf("wrote %v, want nothing", keys)
 			}
@@ -214,7 +214,7 @@ func TestSplitParentNotComplete(t *testing.T) {
 			if keys := replay.WriteKeys(d); slices.Contains(keys, "mark-done:vikunja/task/40") {
 				t.Errorf("wrote %v, want no close", keys)
 			}
-			if fd, ok := familyOf(d, run.VikunjaSubtasks); ok && fd.Reason == route.ReasonChainComplete {
+			if fd, ok := familyOf(d, run.TaskSubtasks); ok && fd.Reason == route.ReasonChainComplete {
 				t.Errorf("subtasks family %+v, want no completion", fd)
 			}
 		})
@@ -234,7 +234,7 @@ func TestClosedOrArchivedSplitParentIsLeftAlone(t *testing.T) {
 	}{"done": {done, replay.Ledger{}}, "archived": {splitParent(settledItems()), archived}} {
 		t.Run(name, func(t *testing.T) {
 			d := decideSplit(t, c.st, c.led)
-			if fd, ok := familyOf(d, run.VikunjaSubtasks); ok {
+			if fd, ok := familyOf(d, run.TaskSubtasks); ok {
 				t.Errorf("subtasks family %+v, want none", fd)
 			}
 			if keys := replay.WriteKeys(d); len(keys) != 0 {
@@ -261,7 +261,7 @@ func TestHeldRunningSplitParentWaitsOnTheOwner(t *testing.T) {
 			if !ok {
 				t.Fatal("no subtasks family")
 			}
-			expectFamily(t, fd, run.VikunjaSubtasks, route.Ignore, route.ReasonSubtasksSettled)
+			expectFamily(t, fd, run.TaskSubtasks, route.Ignore, route.ReasonSubtasksSettled)
 			want := []string{route.StatusRunning}
 			if change == nil || change.TaskID != 40 || change.Status != route.StatusWaitingOnYou ||
 				!slices.Equal(change.From, want) {
@@ -272,8 +272,8 @@ func TestHeldRunningSplitParentWaitsOnTheOwner(t *testing.T) {
 	t.Run("run live", func(t *testing.T) {
 		live := route.RunRecord{Name: "grdn-40-x", Active: true, Exists: true, Family: run.TaskWake, TaskID: 40}
 		d := decideSplit(t, labelled("pr open"), parentLedger(route.StatusRunning, live))
-		fd, _ := familyOf(d, run.VikunjaSubtasks)
-		expectFamily(t, fd, run.VikunjaSubtasks, route.Ignore, route.ReasonCompleteHeld)
+		fd, _ := familyOf(d, run.TaskSubtasks)
+		expectFamily(t, fd, run.TaskSubtasks, route.Ignore, route.ReasonCompleteHeld)
 		if d.StatusChange != nil {
 			t.Errorf("status change %+v, want none", d.StatusChange)
 		}
