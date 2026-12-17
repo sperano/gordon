@@ -113,8 +113,12 @@ type Executor struct {
 
 // AskTokens mints a task's ask token: it reads the task and the tasks
 // related to it, and creates and updates tasks from it (mcp.Keyring).
+// MintAskAs's token names the ask Session's agent too, which sends the
+// owner's commands for the asked task; it fails on an agent that is no
+// agent name, which MintAsk's token, without them, then stands in for.
 type AskTokens interface {
 	MintAsk(task int64) string
+	MintAskAs(task int64, agent string) (string, error)
 }
 
 // Errors an ask is deferred or retried with.
@@ -395,7 +399,7 @@ func (e *Executor) post(ctx, waitCtx context.Context, rt *runtime, q ask, pod st
 	if q.global {
 		return rt.send(q.id, GlobalMessage(q.gordonID, q.spec.Text))
 	}
-	return rt.send(q.id, Message(q.spec, q.gordonID, e.askToken(q.spec.Task)))
+	return rt.send(q.id, Message(q.spec, q.gordonID, e.askToken(q.spec.Task, q.spec.Variant)))
 }
 
 // await reads until t ends, interrupting it once it runs past its
@@ -454,10 +458,15 @@ func (e *Executor) record(ctx context.Context, q ask, t *turn) error {
 // complete adds its status ("ask interrupted", "ask failed").
 const ReplyDetail = "ask"
 
-// askToken is the ask token of Vikunja task task, "" without Tokens.
-func (e *Executor) askToken(task int64) string {
+// askToken is the ask token of Vikunja task task for the Session of
+// agent, "" without Tokens: one without the agent when agent is no agent
+// name (it reads and writes as before, but sends no owner's command).
+func (e *Executor) askToken(task int64, agent string) string {
 	if e.Tokens == nil {
 		return ""
+	}
+	if token, err := e.Tokens.MintAskAs(task, agent); err == nil {
+		return token
 	}
 	return e.Tokens.MintAsk(task)
 }

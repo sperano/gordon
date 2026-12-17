@@ -31,6 +31,7 @@ var askToolList = func() []tool {
 	out := slices.DeleteFunc(slices.Clone(toolList), func(t tool) bool {
 		return !slices.Contains(askToolNames, t.Name)
 	})
+	out = append(out, askOwnerToolDefs()...)
 	for i, t := range out {
 		t.Description = strings.ReplaceAll(t.Description, derivedRequestIDNote, randomRequestIDNote)
 		if t.Name == ToolCreateSubtasks {
@@ -59,10 +60,11 @@ const askInstructions = "Gordon's task tools for an ask on a task. Without task_
 
 // askRunners are an ask token's tools: the task token's, each write
 // call without request_id given a fresh one (an ask is no run of its
-// task, so it never derives one from the task's latest run).
+// task, so it never derives one from the task's latest run), and the
+// ask-only tools that send the owner's commands (askOwnerTools).
 func (s *Server) askRunners() map[string]runner {
 	all := s.runners()
-	return maps.Collect(func(yield func(string, runner) bool) {
+	out := maps.Collect(func(yield func(string, runner) bool) {
 		for _, name := range askToolNames {
 			r := all[name]
 			if takesRequestID[name] {
@@ -73,6 +75,10 @@ func (s *Server) askRunners() map[string]runner {
 			}
 		}
 	})
+	for _, t := range askOwnerTools {
+		out[t.def.Name] = s.askWrite(s.withCommands(t.run(s)))
+	}
+	return out
 }
 
 // askWrite is write runner r for an ask: a call asking for a wake is

@@ -19,8 +19,8 @@ import "github.com/sperano/gordon/internal/profile"
 // GORDON_VIKUNJA_TOKEN_FILE, GORDON_VIKUNJA_WRITE_TOKEN_FILE and
 // GORDON_VIKUNJA_RECONCILE_INTERVAL were Vikunja's API, the worker's read
 // and write tokens and the task sync's interval: Gordon no longer reads
-// or writes Vikunja (the import, gordon import-vikunja, reads its own
-// GORDON_VIKUNJA_URL and GORDON_VIKUNJA_TOKEN_FILE). A deployment may
+// or writes Vikunja, and the deleted gordon import-vikunja, which last
+// read GORDON_VIKUNJA_URL and GORDON_VIKUNJA_TOKEN_FILE, went with it. A deployment may
 // still set them, so they are never refused; the worker logs the ones set.
 var RemovedWorkerVars = []string{"GORDON_SHADOW", "GORDON_SHADOW_WINDOW", "GORDON_OWNERSHIP_FILE", "GORDON_GITHUB_TOKEN_FILE",
 	"GORDON_SILLAGE_API_URL", "GORDON_COST_WAIT", "GORDON_COST_DEADLINE", "GORDON_COST_REFRESH", "GORDON_COST_LIVE_FOR",

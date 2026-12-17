@@ -184,7 +184,7 @@ func New() *Metrics {
 			callBuckets, "kind"),
 		ActionQueueLatency: histogram("action_latency_seconds",
 			"Time from an action's queueing to its successful completion (done or recovered).", queueBuckets, "kind"),
-		Upstream: counter("upstream_requests_total", "Read requests to GitHub and Vikunja by result.",
+		Upstream: counter("upstream_requests_total", "Read requests to GitHub by result.",
 			"provider", "result"),
 		UpstreamDuration: histogram("upstream_request_duration_seconds", "Duration of one upstream request.",
 			callBuckets, "provider"),

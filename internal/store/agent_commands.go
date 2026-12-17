@@ -137,6 +137,12 @@ func (s *Store) acceptAgentCommand(ctx context.Context, c event.Command, limits 
 	if err != nil {
 		return "", false, err
 	}
+	return s.acceptAgentDelivery(ctx, c, d, limits...)
+}
+
+// acceptAgentDelivery stores d, the delivery of the agent's command c,
+// unless it is a duplicate or any of limits is reached.
+func (s *Store) acceptAgentDelivery(ctx context.Context, c event.Command, d Delivery, limits ...agentLimit) (string, bool, error) {
 	scope, _ := agentCommandScope(c)
 	patterns := make([]string, len(limits))
 	maxes := make([]int64, len(limits))
@@ -144,7 +150,7 @@ func (s *Store) acceptAgentCommand(ctx context.Context, c event.Command, limits 
 		patterns[i], maxes[i] = l.pattern, int64(l.max)
 	}
 	inserted := false
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := agentCommandLock(ctx, tx, scope); err != nil {
 			return err
 		}

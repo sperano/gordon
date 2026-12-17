@@ -129,7 +129,7 @@ func TestSyncFillsAnUnsetDescriptionOnly(t *testing.T) {
 
 // TestEditTaskDescription: the web role's edit makes the description its
 // Markdown, records it on the task's transcript as the editor's command
-// entry, and is kept by a later sync and import; the same text again
+// entry, and is kept by a later sync; the same text again
 // changes nothing and records nothing.
 func TestEditTaskDescription(t *testing.T) {
 	owner, web, dbURL := webStore(t)
@@ -146,11 +146,8 @@ func TestEditTaskDescription(t *testing.T) {
 	if _, err := owner.SyncTasks(ctx, []store.TaskRow{withDescription(taskRow(101, store.StatusBacklog), "<p>v</p>")}, nil); err != nil {
 		t.Fatal(err)
 	}
-	it := imported(101, "<p>a</p>")
-	it.Relations = nil
-	importOrFail(t, owner, it)
 	if d := description(t, owner, id); d != markdown("Do *it*") {
-		t.Fatalf("after a sync and an import: %+v, want the edit", d)
+		t.Fatalf("after a sync: %+v, want the edit", d)
 	}
 	var by string
 	storetest.QueryRow(t, dbURL, `SELECT description_edited_by FROM tasks WHERE id = $1 AND description_edited_at IS NOT NULL`,
@@ -161,38 +158,6 @@ func TestEditTaskDescription(t *testing.T) {
 	v, err := web.TaskView(ctx, id)
 	if err != nil || v.Description == nil || *v.Description != "Do *it*" || v.DescriptionFormat != store.FormatMarkdown {
 		t.Fatalf("TaskView = %+v, %v; want the Markdown edit", v, err)
-	}
-}
-
-// TestImportRefreshesAnHTMLDescription: the import writes Vikunja's
-// description over one from Vikunja (HTML), as before.
-func TestImportRefreshesAnHTMLDescription(t *testing.T) {
-	s, _ := storetest.Open(t)
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{withDescription(taskRow(101, store.StatusBacklog), "<p>synced</p>")}, nil); err != nil {
-		t.Fatal(err)
-	}
-	it := imported(101, "<p>a</p>")
-	it.Relations = nil
-	importOrFail(t, s, it)
-	if d := description(t, s, gordonID(t, s, 101)); d != html("<p>desc</p>") {
-		t.Fatalf("description %+v, want the import's", d)
-	}
-	st, err := s.ImportStateOf(ctx, 101)
-	if err != nil || st.DescriptionEdited {
-		t.Fatalf("ImportStateOf = %+v, %v; want no edit", st, err)
-	}
-}
-
-// TestImportStateReportsAnEdit: the import's comparison learns a
-// description edited in Gordon, which it keeps.
-func TestImportStateReportsAnEdit(t *testing.T) {
-	owner, web, _ := webStore(t)
-	if _, err := web.EditTaskDescription(ctx, gordonID(t, owner, 102), "mine", "eric"); err != nil {
-		t.Fatal(err)
-	}
-	st, err := owner.ImportStateOf(ctx, 102)
-	if err != nil || !st.DescriptionEdited || st.Description == nil || *st.Description != "mine" {
-		t.Fatalf("ImportStateOf = %+v, %v; want the edit", st, err)
 	}
 }
 

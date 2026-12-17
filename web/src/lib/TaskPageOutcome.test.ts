@@ -6,7 +6,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { commandKey, DO_HINTS, UNKNOWN_OUTCOME_TEXT, type CommandsApi, type Outcome, type Receipt } from './commands';
 import { CREATED_NOTICE_MS } from './newtaskoutcome';
-import { STORED_OUTCOME_POLL_LIMIT_MS } from './outbox.svelte';
+import { COMMAND_PROBLEM_MS, STORED_OUTCOME_POLL_LIMIT_MS } from './outbox.svelte';
 import TaskPage from './TaskPage.svelte';
 import { FakeSource } from './taskstream.fake';
 import type { Thread } from './thread';
@@ -132,24 +132,44 @@ describe('TaskPage stored outcomes', () => {
 		expect(sentList()).toBeNull();
 	});
 
-	it('keeps a refused command until it is dismissed', async () => {
+	/** Expects the sent list to stay until COMMAND_PROBLEM_MS passed since its outcome was read, then go. */
+	async function clearsAfterProblemMs() {
+		await act(() => vi.advanceTimersByTimeAsync(COMMAND_PROBLEM_MS - 1));
+		expect(sentList()).not.toBeNull();
+		await act(() => vi.advanceTimersByTimeAsync(1));
+		expect(sentList()).toBeNull();
+	}
+
+	it('clears a refused command once COMMAND_PROBLEM_MS passed, with no Dismiss', async () => {
 		await autoMerge({ state: 'refused', unchanged: false, reason: 'state-mismatch' });
-		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS * 2));
 		expect(within(sentList()!).getByRole('alert').textContent).toBe('refused: state-mismatch');
+		expect(within(sentList()!).queryByRole('button', { name: 'Dismiss' })).toBeNull();
+		await clearsAfterProblemMs();
 	});
 
-	it('keeps a failed command until it is dismissed', async () => {
+	it('clears a failed command once COMMAND_PROBLEM_MS passed', async () => {
 		await autoMerge({ state: 'failed', reason: 'state-unavailable: down' });
-		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS * 2));
 		expect(within(sentList()!).getByRole('alert').textContent).toBe('failed: state-unavailable: down');
+		await clearsAfterProblemMs();
 	});
 
-	it('keeps a command Gordon gave no answer for until it is dismissed', async () => {
+	it('clears a command Gordon gave no answer for once COMMAND_PROBLEM_MS passed', async () => {
 		await autoMerge({ state: 'waiting' });
-		await act(() => vi.advanceTimersByTimeAsync(STORED_OUTCOME_POLL_LIMIT_MS));
+		// The tick that reaches the poll limit settles it as unknown; the fade starts there.
+		await act(() => vi.advanceTimersByTimeAsync(STORED_OUTCOME_POLL_LIMIT_MS - POLL_MS));
 		expect(within(sentList()!).getByRole('status').textContent).toBe(UNKNOWN_OUTCOME_TEXT);
-		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS * 2));
-		expect(within(sentList()!).getByRole('status').textContent).toBe(UNKNOWN_OUTCOME_TEXT);
+		await clearsAfterProblemMs();
+	});
+
+	it('clears a command Gordon did not store once COMMAND_PROBLEM_MS passed', async () => {
+		vi.useFakeTimers();
+		const { commands } = setup(thread({ task: { ...thread().task, status: 'REVIEW' } }), {});
+		vi.mocked(commands.command).mockRejectedValueOnce(new Error('database unavailable'));
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		await fireEvent.click(screen.getByRole('button', { name: 'Auto merge' }));
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		expect(within(sentList()!).getByRole('alert').textContent).toBe('not sent: database unavailable');
+		await clearsAfterProblemMs();
 	});
 
 	it('shows a command Gordon gave up on as failed, with why, once its row says so', async () => {
