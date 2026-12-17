@@ -41,9 +41,9 @@ const (
 )
 
 // workstationTaskTools are the task token's tools, each requiring
-// task_id but create_task, which requires project instead: the global
-// chat's (globalChatToolList), and a workstation agent's but the
-// lifecycle tools.
+// task_id but create_task, which takes task_id as optional and requires
+// project without it: the global chat's (globalChatToolList), and a
+// workstation agent's but the lifecycle tools.
 var workstationTaskTools = func() []tool {
 	out := make([]tool, 0, len(toolList))
 	for _, t := range toolList {
