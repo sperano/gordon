@@ -30,7 +30,7 @@ func TestAskWiring(t *testing.T) {
 	}))
 	defer srv.Close()
 	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{BusyDelay: 9 * time.Second}}
-	cfg.Routing.Policy.VikunjaServiceUser = "gordon-bot"
+	cfg.Routing.Policy.ServiceUser = "gordon-bot"
 	s := &store.Store{}
 	k := &kelos.Client{BaseURL: srv.URL, Namespace: "kelos-agents", HTTP: srv.Client()}
 	ex, ok := executors(cfg, s, k, nil, nil, discardLog(), nil, nil)[action.AskSession].(*asklane.Executor)

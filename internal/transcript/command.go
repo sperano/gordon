@@ -88,7 +88,7 @@ func commandEntries(cfg profile.Config, ev event.Event, st route.State, dec rout
 		Key: ev.RequestKey, Detail: CommandDetail(*ev.Command)}
 	if slices.Contains(event.OwnerMessageCommands, ev.Command.Name) {
 		// The owner's message, as the prompt and the thread read it.
-		e.Kind, e.Author, e.Body = store.KindOwnerMessage, cfg.Policy.VikunjaOwner, ev.Command.Text
+		e.Kind, e.Author, e.Body = store.KindOwnerMessage, cfg.Policy.Owner, ev.Command.Text
 		if (ev.Command.Name == event.CommandDo || ev.Command.Name == event.CommandPlan) && ev.InboxID > 0 {
 			e.Ref = MessageRef(ev.InboxID)
 		}
@@ -165,7 +165,7 @@ func refusal(cfg profile.Config, ev event.Event, task int64, dec route.Decision)
 	}
 	name := string(ev.Command.Name)
 	return store.TranscriptEntry{TaskID: task, Source: store.SourceGordon, Kind: store.KindNotice,
-		Author: cfg.Policy.VikunjaServiceUser, Key: ev.RequestKey + RefusalKeySuffix,
+		Author: cfg.Policy.ServiceUser, Key: ev.RequestKey + RefusalKeySuffix,
 		Detail: v + " " + reason, Body: notice.PlainText(fmt.Sprintf("%s %s: %s", name, did, reason))}, true
 }
 

@@ -38,7 +38,7 @@ func TestMoveTaskQueuesAMove(t *testing.T) {
 	for _, c := range []struct {
 		name, args string
 		gordonID   int64
-		vikunjaID  int64
+		taskID     int64
 	}{
 		{"own task", `{"project":"dummy"}`, 7, ownTask},
 		{"own task by id", `{"project":"dummy","task_id":7}`, 7, ownTask},
@@ -54,7 +54,7 @@ func TestMoveTaskQueuesAMove(t *testing.T) {
 			if got.TaskID != c.gordonID || got.Note != moveNote || got.Duplicate {
 				t.Errorf("answer %+v, want task %d, the move note", got, c.gordonID)
 			}
-			want := []event.Command{{Key: key, Task: c.vikunjaID, Name: event.CommandMove, Project: "dummy"}}
+			want := []event.Command{{Key: key, Task: c.taskID, Name: event.CommandMove, Project: "dummy"}}
 			if !reflect.DeepEqual(cmds.accepted, want) {
 				t.Errorf("accepted %+v, want %+v", cmds.accepted, want)
 			}

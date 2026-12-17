@@ -25,7 +25,7 @@ type Web struct {
 	ShutdownGrace time.Duration
 	// DatabaseURL is the web role's, "" while the API is off.
 	DatabaseURL string
-	// Owner is the routing configuration's policy.vikunja_owner, read
+	// Owner is the routing configuration's policy.owner, read
 	// only with DatabaseURL: the one user the API answers.
 	Owner string
 	// Routing is the routing configuration, read with Owner: the
@@ -203,15 +203,15 @@ func (r *reader) onboardProject(routing profile.Config, loaded bool) string {
 // required with the database: without it the API would answer nobody.
 func (r *reader) webRouting() (string, profile.Config) {
 	if r.str("GORDON_ROUTING_CONFIG_FILE", "") == "" {
-		r.fail("GORDON_ROUTING_CONFIG_FILE is required with GORDON_DATABASE_URL_FILE: the API answers its policy.vikunja_owner only")
+		r.fail("GORDON_ROUTING_CONFIG_FILE is required with GORDON_DATABASE_URL_FILE: the API answers its policy.owner only")
 		return "", profile.Config{}
 	}
 	routing := profile.Defaults()
 	if !r.jsonFile("GORDON_ROUTING_CONFIG_FILE", &routing) {
 		return "", profile.Config{}
 	}
-	if routing.Policy.VikunjaOwner == "" {
-		r.fail("GORDON_ROUTING_CONFIG_FILE: policy.vikunja_owner is empty: the API would answer nobody")
+	if routing.Policy.Owner == "" {
+		r.fail("GORDON_ROUTING_CONFIG_FILE: policy.owner is empty: the API would answer nobody")
 	}
-	return routing.Policy.VikunjaOwner, routing
+	return routing.Policy.Owner, routing
 }

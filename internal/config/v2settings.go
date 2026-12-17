@@ -17,7 +17,7 @@ var RemovedReceiverVars = []string{"GORDON_V2_TOKEN_FILE", "GORDON_VIKUNJA_KEY_F
 
 // v2Settings reads the routing configuration that turns on the receiver's
 // /v2/ settings and transcript routes, and returns the owner, the only
-// caller they answer (policy vikunja_owner: the owner signs in through
+// caller they answer (policy owner: the owner signs in through
 // Authentik, so its username is the Authentik one), with it. Without the
 // file both are empty and those routes answer 503.
 func (r *reader) v2Settings() (string, profile.Config) {
@@ -26,9 +26,9 @@ func (r *reader) v2Settings() (string, profile.Config) {
 	}
 	routing := profile.Defaults()
 	r.jsonFile("GORDON_ROUTING_CONFIG_FILE", &routing)
-	owner := routing.Policy.VikunjaOwner
+	owner := routing.Policy.Owner
 	if owner == "" {
-		r.fail("GORDON_ROUTING_CONFIG_FILE policy vikunja_owner is empty: /v2/ answers only the owner")
+		r.fail("GORDON_ROUTING_CONFIG_FILE policy owner is empty: /v2/ answers only the owner")
 	}
 	return owner, routing
 }

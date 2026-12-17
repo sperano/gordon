@@ -52,9 +52,12 @@ var reservedKeys = []string{ProfileLabel, ModeLabel, DiscussLabel, VariantLabel,
 const (
 	// AgentConfigsProject is the run's project agentConfigs.
 	AgentConfigsProject = "@project"
-	// AgentConfigVikunja is the variant's MCP AgentConfig
-	// (vikunja-<assignee>), nothing for a variant without one.
-	AgentConfigVikunja = "@vikunja"
+	// AgentConfigMCP is the variant's MCP AgentConfig
+	// (VariantSpec.MCPAgentConfig), nothing for a variant without one.
+	AgentConfigMCP = "@mcp"
+	// LegacyAgentConfigMCP is AgentConfigMCP's former name, still read so
+	// that a deployed configuration written before the rename loads.
+	LegacyAgentConfigMCP = "@vikunja"
 )
 
 // OpsFamily is the Families key of the ops runs' taskTemplate (the legacy
@@ -168,8 +171,8 @@ type Family struct {
 	Prompt      string            `json:"prompt"`
 	Labels      map[string]string `json:"labels,omitempty"`
 	Annotations map[string]string `json:"annotations,omitempty"`
-	// AgentConfigs in order; AgentConfigsProject and AgentConfigVikunja
-	// expand, every name gets the variant's AgentConfigSuffix.
+	// AgentConfigs in order; AgentConfigsProject and AgentConfigMCP (or
+	// LegacyAgentConfigMCP) expand, every name gets the variant's AgentConfigSuffix.
 	AgentConfigs            []string        `json:"agent_configs,omitempty"`
 	TTLSecondsAfterFinished *int32          `json:"ttl_seconds_after_finished,omitempty"`
 	PodFailurePolicy        json.RawMessage `json:"pod_failure_policy,omitempty"`
@@ -187,9 +190,9 @@ type ProfileSpec struct {
 // (OpenCode copies), its MCP AgentConfig and its pod pieces (the
 // identity and runner env).
 type VariantSpec struct {
-	AgentConfigSuffix  string `json:"agent_config_suffix,omitempty"`
-	VikunjaAgentConfig string `json:"vikunja_agent_config,omitempty"`
-	Pod                Pod    `json:"pod,omitempty"`
+	AgentConfigSuffix string `json:"agent_config_suffix,omitempty"`
+	MCPAgentConfig    string `json:"mcp_agent_config,omitempty"`
+	Pod               Pod    `json:"pod,omitempty"`
 }
 
 // Pod is a piece of spec.worker.podOverrides. A Task's pod is its

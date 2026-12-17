@@ -64,13 +64,13 @@ func TestTaskReadsAGordonOnlyTaskFromGordon(t *testing.T) {
 	if err := g.SetTaskLabel(ctx, id, "auto-merge", "eric", true, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := g.SetKeyedRelation(ctx, id, store.VikunjaParentTask, 5, false); err != nil {
+	if _, err := g.SetKeyedRelation(ctx, id, store.RelationActionParentTask, 5, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := ex.task(ctx, id)
 	want := Task{ID: id, ProjectID: 3, Title: "Gordon's", Description: "<p>D</p>", Index: id,
 		Labels: []Label{{Title: "auto-merge", CreatedBy: User{Username: "eric"}}}, Assignees: []User{{Username: "claude-opus"}},
-		RelatedTasks: map[string][]Related{store.VikunjaParentTask: {{ID: 5, Title: "Vikunja's", Index: importedID}}}}
+		RelatedTasks: map[string][]Related{store.RelationActionParentTask: {{ID: 5, Title: "Vikunja's", Index: importedID}}}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("task %+v, %v\nwant %+v", got, err, want)
 	}
@@ -79,7 +79,7 @@ func TestTaskReadsAGordonOnlyTaskFromGordon(t *testing.T) {
 	parent, err := ex.task(ctx, 5)
 	wantParent := Task{ID: 5, ProjectID: 3, Title: "Vikunja's", Description: "<p>V</p>", Index: importedID,
 		CreatedBy: User{Username: "alice"}, Done: true, Labels: []Label{}, Assignees: []User{},
-		RelatedTasks: map[string][]Related{store.VikunjaSubtask: {{ID: id, Title: "Gordon's", Index: id}}}}
+		RelatedTasks: map[string][]Related{store.RelationActionSubtask: {{ID: id, Title: "Gordon's", Index: id}}}}
 	if err != nil || !reflect.DeepEqual(parent, wantParent) {
 		t.Fatalf("parent %+v, %v\nwant %+v", parent, err, wantParent)
 	}
@@ -350,8 +350,8 @@ func TestBoardOfAGordonOnlyTask(t *testing.T) {
 func TestRelationsWithAGordonOnlyTask(t *testing.T) {
 	_, ex, g, starts, id := onlyWorld(t)
 	for _, a := range []action.Action{
-		action.New(action.SetRelation, action.Task(5), route.RelationValue(store.VikunjaSubtask, id)),
-		action.New(action.SetRelation, action.Task(id), route.RelationValue(store.VikunjaBlocked, 5)),
+		action.New(action.SetRelation, action.Task(5), route.RelationValue(store.RelationActionSubtask, id)),
+		action.New(action.SetRelation, action.Task(id), route.RelationValue(store.RelationActionBlocked, 5)),
 	} {
 		if err := ex.Execute(ctx, a); err != nil {
 			t.Fatal(err)
@@ -367,13 +367,13 @@ func TestRelationsWithAGordonOnlyTask(t *testing.T) {
 	if !reflect.DeepEqual(gt.Relations, want) || len(starts.queued) != 4 {
 		t.Fatalf("relations %+v, %d updates; want %+v, 4 (both tasks of each)", gt.Relations, len(starts.queued), want)
 	}
-	remove := action.New(action.SetRelation, action.Task(5), route.RelationValue(store.VikunjaSubtask, id))
+	remove := action.New(action.SetRelation, action.Task(5), route.RelationValue(store.RelationActionSubtask, id))
 	remove.Key += ":" + route.DetailRemove
 	remove.Detail = route.DetailRemove
 	if err := ex.Execute(ctx, remove); err != nil {
 		t.Fatal(err)
 	}
-	if has, _ := g.HasKeyedRelation(ctx, 5, store.VikunjaSubtask, id); has {
+	if has, _ := g.HasKeyedRelation(ctx, 5, store.RelationActionSubtask, id); has {
 		t.Fatal("the removed relation is still there")
 	}
 }

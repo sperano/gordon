@@ -87,7 +87,7 @@ func (w *StepsWait) delivery(ctx context.Context, t store.StepTask, slot int64) 
 	if !synced {
 		return store.Delivery{}, false, nil
 	}
-	d, err := store.TaskUpdate(t.Task, proj.VikunjaID,
+	d, err := store.TaskUpdate(t.Task, proj.ID,
 		event.Synthetic{Requeue: fmt.Sprintf("%s%d/%d", stepsWaitPrefix, t.Task, slot)})
 	return d, err == nil, err
 }

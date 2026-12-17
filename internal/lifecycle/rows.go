@@ -12,7 +12,7 @@ import (
 
 // TaskRows reads a task's row by its task key (store.Store.TaskByKey).
 type TaskRows interface {
-	TaskByKey(ctx context.Context, vikunjaID int64) (int64, store.TaskRow, error)
+	TaskByKey(ctx context.Context, taskID int64) (int64, store.TaskRow, error)
 }
 
 // rowStatus is the status of the task's row, "" when it has none.

@@ -130,7 +130,7 @@ func TestPushRefusesWhatARuleCannotTake(t *testing.T) {
 // doneTask is a done Dot Files task Gordon created for the rule's old commit.
 func doneTask(r route.Router, rule string) *event.Task {
 	return &event.Task{ID: 77, GordonID: 77, ProjectID: dotFiles, Done: true,
-		CreatedBy: r.Config.Policy.VikunjaServiceUser, Description: "<p>" + pushtask.MarkText(rule, pushOld) + "</p>"}
+		CreatedBy: r.Config.Policy.ServiceUser, Description: "<p>" + pushtask.MarkText(rule, pushOld) + "</p>"}
 }
 
 func taskUpdated(t *testing.T, task event.Task) event.Delivery {
@@ -219,7 +219,7 @@ func TestPushCatchUpTrustsOnlyGordonsTasks(t *testing.T) {
 // configured, no task counts as Gordon's, an authorless one included.
 func TestPushCatchUpNeedsAServiceUser(t *testing.T) {
 	r := pushRouter(pushRule("agentshared", "**"))
-	r.Config.Policy.VikunjaServiceUser = ""
+	r.Config.Policy.ServiceUser = ""
 	task := doneTask(r, "agentshared")
 	if task.CreatedBy != "" {
 		t.Fatalf("creator %q, want none", task.CreatedBy)

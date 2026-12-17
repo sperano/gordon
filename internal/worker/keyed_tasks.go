@@ -53,7 +53,7 @@ func (k KeyedTasks) gordonTask(g store.GordonTask) event.Task {
 		Title: g.Row.Title, Description: g.Description, Done: g.Done(), Labels: []string{}, Assignees: []string{},
 		Index: g.ID, CreatedBy: g.Creator, Origin: string(g.Row.Origin)}
 	if g.CreatedByGordon() {
-		t.CreatedBy = k.Config.Policy.VikunjaServiceUser
+		t.CreatedBy = k.Config.Policy.ServiceUser
 	}
 	for _, l := range g.Labels {
 		t.Labels = append(t.Labels, l.Title)
@@ -71,11 +71,11 @@ func (k KeyedTasks) gordonTask(g store.GordonTask) event.Task {
 	return t
 }
 
-// projectID is the id (vikunja_id) of the configured project named name, 0
+// projectID is the id of the configured project named name, 0
 // when none is.
 func (k KeyedTasks) projectID(name string) int64 {
 	p, _ := k.Config.ProjectNamed(name)
-	return p.VikunjaID
+	return p.ID
 }
 
 // addRelations adds rels to the lists of their kinds, each related task

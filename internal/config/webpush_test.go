@@ -88,7 +88,7 @@ func TestWorkerWebPushRefusals(t *testing.T) {
 func webDB(t *testing.T, more map[string]string) map[string]string {
 	t.Helper()
 	env := map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g\n"),
-		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"policy": {"vikunja_owner": "alice"}}`)}
+		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"policy": {"owner": "alice"}}`)}
 	for k, v := range more {
 		env[k] = v
 	}

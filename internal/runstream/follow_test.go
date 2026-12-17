@@ -21,7 +21,7 @@ func newFollower(l Source, s Recorder) *Follower {
 }
 
 func stream(epoch string, seq int64) store.RunStream {
-	return store.RunStream{StreamLease: testLease, RunName: "r", VikunjaID: 5, Epoch: epoch, LastSeq: seq}
+	return store.RunStream{StreamLease: testLease, RunName: "r", TaskID: 5, Epoch: epoch, LastSeq: seq}
 }
 
 func TestFollowSnapshotThenStreamToItsEnd(t *testing.T) {

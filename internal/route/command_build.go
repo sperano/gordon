@@ -45,7 +45,7 @@ func (r Router) cancelBuild(ev event.Event, st State) Decision {
 	default:
 		fd.Outcome = Act
 		fd.Actions = []action.Action{action.CancelBuild(b.Image, b.Environment, b.ID,
-			r.Config.Policy.VikunjaOwner, ev.Command.Key)}
+			r.Config.Policy.Owner, ev.Command.Key)}
 	}
 	return Decision{Families: []FamilyDecision{fd}}
 }

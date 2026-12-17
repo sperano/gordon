@@ -16,8 +16,8 @@ import (
 // lock unless a later set-agent supersedes the one keyed key, and then
 // writes the row's agent on the lock's transaction.
 type TaskAgents interface {
-	TaskAgent(ctx context.Context, vikunjaID int64) (string, error)
-	WithSetAgent(ctx context.Context, target, key string, vikunjaID int64, agent string,
+	TaskAgent(ctx context.Context, taskID int64) (string, error)
+	WithSetAgent(ctx context.Context, target, key string, taskID int64, agent string,
 		swap func(context.Context) error) (superseded bool, err error)
 }
 

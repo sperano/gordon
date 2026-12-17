@@ -246,15 +246,15 @@ func (g *fakeGordon) SyncGordonAutoMerge(_ context.Context, key int64, title, cr
 // fakeEdge is storedEdge's fold of a Vikunja relation kind.
 func fakeEdge(key int64, kind string, other int64) (gordonEdge, error) {
 	switch kind {
-	case store.VikunjaParentTask:
+	case store.RelationActionParentTask:
 		return gordonEdge{key, store.RelationParent, other}, nil
-	case store.VikunjaSubtask:
+	case store.RelationActionSubtask:
 		return gordonEdge{other, store.RelationParent, key}, nil
-	case store.VikunjaBlocked:
+	case store.RelationActionBlocked:
 		return gordonEdge{key, store.RelationBlockedBy, other}, nil
-	case store.VikunjaBlocking:
+	case store.RelationActionBlocking:
 		return gordonEdge{other, store.RelationBlockedBy, key}, nil
-	case store.VikunjaRelated:
+	case store.RelationActionRelated:
 		return gordonEdge{min(key, other), store.RelationRelated, max(key, other)}, nil
 	}
 	return gordonEdge{}, fmt.Errorf("relation kind %q", kind)

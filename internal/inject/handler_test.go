@@ -85,7 +85,7 @@ func TestMessagesAnswersTheDeliveries(t *testing.T) {
 	f := newFixture(t)
 	at := time.Date(2026, 12, 9, 1, 2, 3, 0, time.FixedZone("x", 3600))
 	f.src.msgs = []store.InjectedMessage{
-		{ID: 4, QueuedRun: "vik-7-gordon-followup-c9", Source: store.SourceVikunja, Ref: "https://v/tasks/7#comment-9",
+		{ID: 4, QueuedRun: "vik-7-gordon-followup-c9", Source: store.SourceImported, Ref: "https://v/tasks/7#comment-9",
 			Body: "<p>also</p>", DeliveredAt: at},
 		{ID: 6, QueuedRun: "vik-7-gordon-followup-msg12", Source: store.SourceGordon, Body: "and *this*", DeliveredAt: at},
 	}

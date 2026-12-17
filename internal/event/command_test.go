@@ -287,12 +287,12 @@ func TestCommandValidate(t *testing.T) {
 	}
 }
 
-func TestRelationVikunjaKinds(t *testing.T) {
+func TestRelationActionKinds(t *testing.T) {
 	want := map[event.RelationKind]string{event.RelationParent: "parenttask", event.RelationSubtask: "subtask",
 		event.RelationBlockedBy: "blocked", event.RelationBlocking: "blocking", event.RelationRelated: "related", "copiedto": ""}
 	for k, v := range want {
-		if got := k.VikunjaKind(); got != v {
-			t.Errorf("%s.VikunjaKind() = %q, want %q", k, got, v)
+		if got := k.ActionKind(); got != v {
+			t.Errorf("%s.ActionKind() = %q, want %q", k, got, v)
 		}
 	}
 }

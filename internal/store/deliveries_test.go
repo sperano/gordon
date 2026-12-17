@@ -106,14 +106,14 @@ func TestTaskInboundReadsTheLiveRunAndTheRunsWaiting(t *testing.T) {
 	}
 	want := []store.Waiting{
 		{Name: "fu", InboxID: fu, Family: run.TaskFollowUp, Variant: "claude-opus", Profile: followUp,
-			State: store.RunSubmitting, Queued: true, FollowUp: true, Found: true, Source: store.SourceVikunja,
+			State: store.RunSubmitting, Queued: true, FollowUp: true, Found: true, Source: store.SourceImported,
 			Ref: "https://v/tasks/7#comment-fu", Body: "<p>also fix the docs</p>"},
 		{Name: "wake", InboxID: wake, Family: run.TaskWake, Variant: "claude-opus", Profile: followUp,
 			State: store.RunSubmitting, Queued: true},
 		{Name: "unread", InboxID: unread, Family: run.TaskFollowUp, Variant: "claude-opus", Profile: followUp,
 			State: store.RunSubmitting, Queued: true, FollowUp: true},
 		{Name: "asked", InboxID: asked, Family: run.TaskFollowUp, Variant: "claude-opus", Profile: followUp,
-			State: store.RunSubmitting, Queued: true, FollowUp: true, Found: true, Source: store.SourceVikunja,
+			State: store.RunSubmitting, Queued: true, FollowUp: true, Found: true, Source: store.SourceImported,
 			Ref: "https://v/tasks/7#comment-asked", Body: "and the tests"},
 	}
 	if !reflect.DeepEqual(waiting, want) {
@@ -208,7 +208,7 @@ func TestDeliverMessagesFinishesTheQueuedRunsAndRecordsThem(t *testing.T) {
 	}
 	for i, want := range []struct{ run, body string }{{"fu1", "first"}, {"fu2", "second"}} {
 		d := got[i]
-		if d.QueuedRun != want.run || d.Body != want.body || d.Source != store.SourceVikunja ||
+		if d.QueuedRun != want.run || d.Body != want.body || d.Source != store.SourceImported ||
 			d.Ref != "https://v/tasks/7#comment-"+want.run || d.DeliveredAt.IsZero() {
 			t.Errorf("delivery %d = %+v, want %s's %q", i, d, want.run, want.body)
 		}

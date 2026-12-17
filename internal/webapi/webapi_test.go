@@ -319,7 +319,7 @@ func noTime(_ []string, a slog.Attr) slog.Attr {
 // gordon.
 func testRouting() profile.Config {
 	c := profile.Defaults()
-	c.Projects = []profile.Project{{Name: "gordon", VikunjaID: 147}}
+	c.Projects = []profile.Project{{Name: "gordon", ID: 147}}
 	return c
 }
 
