@@ -540,8 +540,7 @@ labels, ntfy and auto-merge.
   transcript, relations, subtasks and attachments in its task token's scope
   (not its post-merge steps), and creates and updates tasks from it
   (subtasks, relations, flags, moves) but posts no comment and asks for
-  no wake. Every token except
-  `global-chat` also reads
+  no wake. Every token, `global-chat`'s included, also reads
   the GitHub App's stored rate limits (`github_rate_limits`).
 - `internal/argocd`: ArgoCD Application reads through the Kubernetes API:
   whether an Application synced a commit of a repository (its revision on

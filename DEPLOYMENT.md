@@ -3719,7 +3719,7 @@ against `kelos-session/kelos-agents/<name>`, serializes it with every
 other turn of that Session, and recovers an ambiguous write from the
 Session runtime journal. Neither carries a per-ask MCP token; the
 Session's deployed AgentConfig supplies its `global-chat` identity,
-which reads and writes any task by id (see "Workstation agents").
+which reads and writes any task by id (see "Global chat identity").
 Each message the Session receives starts `Message from the owner in
 Gordon's global chat, the thread of Gordon task <id>: read its earlier
 turns with the gordon MCP tool read_transcript (task_id <id>).`, a blank
@@ -3748,7 +3748,8 @@ owner messages and replies back into it, so an older pod's ask recovery
 sees them.
 
 Without `templates` (above), the Session itself is deployed by
-Hollingsworth with its read-only clones, wiki and MCP identity. To remain
+Hollingsworth with its read-only clones and wiki, and its `global-chat`
+MCP identity (task reads and writes). To remain
 always up it has no idle suspension or deletion policy. Gordon still
 tolerates and resumes an idle-suspended Session because the executor is
 shared with the ask lane.
