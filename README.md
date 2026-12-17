@@ -559,7 +559,9 @@ labels, ntfy and auto-merge.
   (`gmcp1_ask-<task>_<agent in base64url>_<MAC>`, `MintAskAs`) also
   reaches the ask-only tools that send the owner's commands
   (`sendForOwner`) on the asked task or one directly related to it,
-  recorded as that agent's for the owner; no other token reaches them.
+  recorded as that agent's for the owner; no other token reaches them,
+  but a workstation agent's identity, which reaches the lifecycle tools
+  below.
   They are `start_task` (with an optional agent), `cancel_task`,
   `close_task`, `complete_task` and `delete_task` (`ask_lifecycle.go`),
   each refusing an archived task at once but `cancel_task`, which the

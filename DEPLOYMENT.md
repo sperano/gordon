@@ -3380,7 +3380,8 @@ HMAC-SHA256 of `gordon-mcp/v1/ask-agent/<task key>/<agent>` (the
 hollingsworth ask hook's pattern, `gmcp1_ask-<id>_[A-Za-z0-9_-]+`, still
 takes it). A variant that is no agent name gets the token without one.
 Only such a token reaches the ask-only tools that send the owner's
-commands (`event.AskOwnerCommands`: `start`, `cancel`, `close`,
+commands, but for the lifecycle tools a workstation agent's identity
+also gets (see "Workstation agents") (`event.AskOwnerCommands`: `start`, `cancel`, `close`,
 `complete`, `delete`, `re-review`, `merge-when-green`,
 `cancel-merge-when-green`, `run-steps`, `retract`, `note`,
 `set-fix-suggestions`, `set-agent`, `set-resources`, `approve-subtasks`,
