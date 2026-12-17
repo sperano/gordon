@@ -107,18 +107,32 @@ describe('TaskProposals banner', () => {
 		expect(ondecided).not.toHaveBeenCalled();
 	});
 
-	it('waits while a decision is under way', async () => {
+	it('drops its buttons as soon as one is clicked, and keeps them gone once the decision is sent', async () => {
 		let answer: (v: { task: string; command: string; duplicate: boolean }) => void = () => undefined;
 		const decide = vi.fn<Decide>(() => new Promise((r) => (answer = r)));
 		setup({ decide });
 		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
-		const approve = screen.getByRole<HTMLButtonElement>('button', { name: 'Approve' });
-		expect(approve.disabled).toBe(true);
-		await fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+		expect(within(banner()!).queryAllByRole('button')).toEqual([]);
 		expect(decide).toHaveBeenCalledOnce();
 		answer({ task: '3', command: 'approve-subtasks', duplicate: false });
 		await settle();
-		expect(approve.disabled).toBe(false);
+		expect(within(banner()!).queryAllByRole('button')).toEqual([]);
+		expect(screen.getByRole('status').textContent).toBe('Go for 1 proposal sent: waiting for Gordon to apply it.');
+	});
+
+	it('gives its buttons back when the decision could not be sent', async () => {
+		setup({
+			decide: async () => {
+				throw new Error('HTTP 502');
+			}
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		await settle();
+		const buttons = within(banner()!).getAllByRole<HTMLButtonElement>('button');
+		expect(buttons.map((b) => [b.textContent?.trim(), b.disabled])).toEqual([
+			['Approve', false],
+			['Reject', false]
+		]);
 	});
 
 	it.each(['APPROVED', 'REJECTED', 'FAILED'] as const)('is hidden once the proposal is %s', (state) => {
@@ -179,6 +193,19 @@ describe('TaskProposals panel', () => {
 		await settle();
 		expect(decide).toHaveBeenCalledExactlyOnceWith('approve', '10', 'k1', ['5']);
 		expect(screen.getByRole('status').textContent).toBe('Go for 1 proposal sent: waiting for Gordon to apply it.');
+	});
+
+	it('drops the buttons of a decided proposal, and keeps them gone after the next decision', async () => {
+		const { decide } = setup({ ownProposal: null, agentSubtasks: subtasks });
+		const rows = () => within(panel()!).getAllByRole('listitem');
+		await fireEvent.click(within(rows()[2]).getByRole('button', { name: 'Approve' }));
+		await settle();
+		expect(within(rows()[2]).queryAllByRole('button')).toEqual([]);
+		expect(screen.queryByRole('button', { name: /all/ })).toBeNull();
+		await fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Reject' }));
+		await settle();
+		expect(decide).toHaveBeenLastCalledWith('reject', '10', 'k1', ['1']);
+		expect(within(panel()!).queryAllByRole('button')).toEqual([]);
 	});
 
 	it.each([
@@ -382,7 +409,7 @@ describe('TaskProposals says what became of a sent decision', () => {
 		const calls = ondecided.mock.calls.length;
 		await elapse(3 * POLL_MS);
 		expect(ondecided).toHaveBeenCalledTimes(calls);
-		expect(banner()).toBeTruthy();
+		expect(within(banner()!).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Approve', 'Reject']);
 	});
 
 	it('says a decision that changed nothing as a status, not an alert', async () => {
