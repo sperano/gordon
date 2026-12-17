@@ -263,9 +263,9 @@ func (s *Store) FirstParents(ctx context.Context, ids []int64) ([]ParentView, er
 // keyed key (TaskRow.Key), with its recorded merge commit, the highest
 // number first; TaskID is the key.
 func (s *Store) TaskPullRequests(ctx context.Context, key int64) ([]PRLink, error) {
-	rows, err := s.pool.Query(ctx, `SELECT p.repository, p.number, p.vikunja_id, coalesce(m.merge_sha, '')
+	rows, err := s.pool.Query(ctx, `SELECT p.repository, p.number, p.task_key, coalesce(m.merge_sha, '')
 		FROM task_pull_requests p LEFT JOIN pull_request_merges m USING (repository, number)
-		WHERE p.vikunja_id = $1 ORDER BY p.number DESC, p.repository`, key)
+		WHERE p.task_key = $1 ORDER BY p.number DESC, p.repository`, key)
 	if err != nil {
 		return nil, err
 	}
@@ -277,7 +277,7 @@ func (s *Store) TaskPullRequests(ctx context.Context, key int64) ([]PRLink, erro
 // then each task's highest number first.
 func (s *Store) PullRequestsOf(ctx context.Context, ids []int64) ([]PRLink, error) {
 	rows, err := s.pool.Query(ctx, `SELECT p.repository, p.number, t.id, coalesce(m.merge_sha, '')
-		FROM tasks t JOIN task_pull_requests p ON p.vikunja_id = t.id
+		FROM tasks t JOIN task_pull_requests p ON p.task_key = t.id
 			LEFT JOIN pull_request_merges m USING (repository, number)
 		WHERE t.id = ANY($1) ORDER BY t.id, p.number DESC, p.repository`, ids)
 	if err != nil {
@@ -323,7 +323,7 @@ func (s *Store) LastMessages(ctx context.Context, ids []int64) ([]TaskMessage, e
 	rows, err := s.pool.Query(ctx, `SELECT t.id, `+transcriptColumns+`
 		FROM tasks t CROSS JOIN LATERAL (
 			SELECT * FROM transcript_entries e
-			WHERE e.vikunja_id = t.id AND e.kind = ANY($2)
+			WHERE e.task_key = t.id AND e.kind = ANY($2)
 			ORDER BY `+transcriptOrderDesc("e.")+` LIMIT 1
 		) e `+reviewJoin+`
 		WHERE t.id = ANY($1)

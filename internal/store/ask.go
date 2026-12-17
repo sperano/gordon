@@ -131,7 +131,7 @@ func addKeyedEntry(ctx context.Context, tx pgx.Tx, e TranscriptEntry) (bool, err
 	if _, err := tx.Exec(ctx, `SELECT transcript_lock($1)`, e.TaskID); err != nil {
 		return false, err
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO transcript_entries (vikunja_id, source, kind, author, detail, ref, body, key)
+	tag, err := tx.Exec(ctx, `INSERT INTO transcript_entries (task_key, source, kind, author, detail, ref, body, key)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (key) DO NOTHING`,
 		e.TaskID, string(e.Source), string(e.Kind), e.Author, e.Detail, e.Ref, e.Body, e.Key)
 	return err == nil && tag.RowsAffected() == 1, err

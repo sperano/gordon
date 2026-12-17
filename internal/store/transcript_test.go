@@ -31,7 +31,7 @@ func entries(t *testing.T, dbURL string) []entry {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	rows, err := conn.Query(ctx, `SELECT vikunja_id, source, kind, author, detail, ref, body
+	rows, err := conn.Query(ctx, `SELECT task_key, source, kind, author, detail, ref, body
 		FROM transcript_entries ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +73,7 @@ const checkViolation = "23514"
 func TestCompleteWithDropsAFailedTranscriptAndKeepsTheDecision(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	id := acceptRequest(t, s, "k", "vikunja/comment/1")
-	// A link to task 0 breaks the vikunja_id > 0 CHECK.
+	// A link to task 0 breaks the task_key > 0 CHECK.
 	bad := store.Transcript{Links: []store.PRLink{{Repository: "sperano/gordon", Number: 52}},
 		Entries: []store.TranscriptEntry{ownerMessage("vikunja/comment/1")}}
 	c, err := s.CompleteWith(ctx, claimOne(t, s, "w").Lease, submitOnly(), bad)
@@ -112,7 +112,7 @@ const characterNotInRepertoire = "22021"
 func TestCompleteWithFailedDecisionReportsNoDroppedTranscript(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	id := acceptRequest(t, s, "k", "vikunja/comment/1")
-	// A link to task 0 breaks the vikunja_id > 0 CHECK.
+	// A link to task 0 breaks the task_key > 0 CHECK.
 	bad := store.Transcript{Links: []store.PRLink{{Repository: "sperano/gordon", Number: 52}},
 		Entries: []store.TranscriptEntry{ownerMessage("vikunja/comment/1")}}
 	// PostgreSQL text refuses a NUL, so the decision's insert fails.
@@ -318,7 +318,7 @@ func TestTaskTranscriptOrdersAndPages(t *testing.T) {
 		at   time.Duration
 		body string
 	}{{transcriptTask, 2, "c"}, {transcriptTask, 0, "a"}, {6, 1, "other"}, {transcriptTask, 1, "b1"}, {transcriptTask, 1, "b2"}} {
-		storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, at, source, kind, body)
+		storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, at, source, kind, body)
 			VALUES ($1, $2, 'vikunja', 'comment', $3)`, e.task, base.Add(e.at*time.Minute), e.body)
 	}
 	read := func(after int64, limit int) ([]string, []int64) {
@@ -348,7 +348,7 @@ func TestTaskTranscriptOrdersAndPages(t *testing.T) {
 		t.Fatalf("after %d: %v, want b1 b2", ids[1], rest)
 	}
 	var foreign int64
-	storetest.QueryRow(t, dbURL, `SELECT id FROM transcript_entries WHERE vikunja_id = 6`, nil, &foreign)
+	storetest.QueryRow(t, dbURL, `SELECT id FROM transcript_entries WHERE task_key = 6`, nil, &foreign)
 	if got, _ := read(foreign, 10); !reflect.DeepEqual(got, []string{"b1", "b2"}) {
 		t.Fatalf("after another task's entry: %v, want the later b1 b2", got)
 	}
@@ -364,7 +364,7 @@ func TestTaskTranscriptOrdersAndPages(t *testing.T) {
 func TestRecentTranscriptForPrompt(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	insert := func(task int64, kind string, key *string, body string) {
-		storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, key, body)
+		storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, source, kind, key, body)
 			VALUES ($1, 'vikunja', $2, $3, $4)`, task, kind, key, body)
 	}
 	key := func(k string) *string { return &k }
@@ -375,7 +375,7 @@ func TestRecentTranscriptForPrompt(t *testing.T) {
 	insert(transcriptTask, string(store.KindComment), key("c2"), "two")
 	// The owner's note is left out; another owner message is not.
 	for _, detail := range []string{store.DetailNote, "do"} {
-		storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, key, detail, body)
+		storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, source, kind, key, detail, body)
 			VALUES ($1, 'gordon', $2, $3, $4, $4)`, transcriptTask, string(store.KindOwnerMessage), "m-"+detail, detail)
 	}
 	bodies := func(rt store.RecentTranscript) []string {
@@ -561,7 +561,7 @@ func TestTranscriptGrants(t *testing.T) {
 	}
 	defer wconn.Close(ctx)
 	for _, q := range []string{`UPDATE transcript_entries SET body = ''`, `DELETE FROM transcript_entries`,
-		`UPDATE task_pull_requests SET vikunja_id = 1`, `DELETE FROM task_pull_requests`} {
+		`UPDATE task_pull_requests SET task_key = 1`, `DELETE FROM task_pull_requests`} {
 		if _, err := wconn.Exec(ctx, q); !denied(err) {
 			t.Errorf("worker %s = %v, want permission denied", q, err)
 		}
@@ -572,7 +572,7 @@ func TestTranscriptGrants(t *testing.T) {
 	}
 	defer rconn.Close(ctx)
 	for _, q := range []string{
-		`INSERT INTO transcript_entries (vikunja_id, source, kind) VALUES (1, 'gordon', 'notice')`,
+		`INSERT INTO transcript_entries (task_key, source, kind) VALUES (1, 'gordon', 'notice')`,
 		`UPDATE transcript_entries SET body = ''`, `SELECT 1 FROM task_pull_requests`, `UPDATE tasks SET title = ''`,
 	} {
 		if _, err := rconn.Exec(ctx, q); !denied(err) {

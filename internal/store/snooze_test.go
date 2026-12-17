@@ -266,7 +266,7 @@ func TestActivityEndsTimedSnooze(t *testing.T) {
 func TestActivityKeepsSnoozeUntilUnblocked(t *testing.T) {
 	_, web, dbURL := snoozeStore(t)
 	snooze(t, web, 101, store.Snooze{ForBlockers: true})
-	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind) VALUES (101, 'vikunja', 'owner_message')`)
+	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, source, kind) VALUES (101, 'vikunja', 'owner_message')`)
 	if sn, _ := snoozeOf(t, web, 101); !sn.ForBlockers {
 		t.Errorf("an owner message ended the snooze until unblocked")
 	}

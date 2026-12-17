@@ -102,7 +102,7 @@ type Transcript struct {
 // an entry whose key is recorded is a resend and adds nothing.
 func recordTranscript(ctx context.Context, tx pgx.Tx, inboxID int64, t Transcript) error {
 	for _, l := range t.Links {
-		if _, err := tx.Exec(ctx, `INSERT INTO task_pull_requests (repository, number, vikunja_id)
+		if _, err := tx.Exec(ctx, `INSERT INTO task_pull_requests (repository, number, task_key)
 			VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, l.Repository, l.Number, l.TaskID); err != nil {
 			return err
 		}
@@ -158,7 +158,7 @@ func recordTranscriptSavepoint(ctx context.Context, tx pgx.Tx, inboxID int64, t 
 func recordEntry(ctx context.Context, tx pgx.Tx, inboxID int64, e TranscriptEntry) error {
 	task := e.TaskID
 	if task == 0 {
-		err := tx.QueryRow(ctx, `SELECT vikunja_id FROM task_pull_requests WHERE repository = $1 AND number = $2`,
+		err := tx.QueryRow(ctx, `SELECT task_key FROM task_pull_requests WHERE repository = $1 AND number = $2`,
 			e.Repository, e.Number).Scan(&task)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
@@ -170,7 +170,7 @@ func recordEntry(ctx context.Context, tx pgx.Tx, inboxID int64, e TranscriptEntr
 	if _, err := tx.Exec(ctx, `SELECT transcript_lock($1)`, task); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO transcript_entries (vikunja_id, at, source, kind, author, detail, ref, body, key,
+	_, err := tx.Exec(ctx, `INSERT INTO transcript_entries (task_key, at, source, kind, author, detail, ref, body, key,
 			review_key)
 		SELECT $2, i.received_at, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, '') FROM inbox i WHERE i.id = $1
 		ON CONFLICT (key) DO NOTHING`,
@@ -278,7 +278,7 @@ func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) 
 		)
 		SELECT `+transcriptColumns+`
 		FROM c, transcript_entries e `+reviewJoin+`
-		WHERE e.vikunja_id = $1 AND (`+transcriptOrder("e.")+`) > (c.live, c.at, $2)
+		WHERE e.task_key = $1 AND (`+transcriptOrder("e.")+`) > (c.live, c.at, $2)
 		ORDER BY `+transcriptOrder("e.")+` LIMIT $3`, key, after, limit)
 	if err != nil {
 		return nil, err
@@ -290,7 +290,7 @@ func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) 
 // task, the highest numbered when it linked several; ok is false when it
 // linked none.
 func (s *Store) TaskPullRequest(ctx context.Context, taskID int64) (repository string, number int, ok bool, err error) {
-	err = s.pool.QueryRow(ctx, `SELECT repository, number FROM task_pull_requests WHERE vikunja_id = $1
+	err = s.pool.QueryRow(ctx, `SELECT repository, number FROM task_pull_requests WHERE task_key = $1
 		ORDER BY number DESC, repository LIMIT 1`, taskID).Scan(&repository, &number)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", 0, false, nil
@@ -323,7 +323,7 @@ func (s *Store) RecentTranscript(ctx context.Context, taskID int64, exclude []st
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+transcriptColumns+`
 		FROM transcript_entries e `+reviewJoin+`
-		WHERE e.vikunja_id = $1 AND (e.key IS NULL OR NOT e.key = ANY($2)) AND NOT `+noteCondition+`
+		WHERE e.task_key = $1 AND (e.key IS NULL OR NOT e.key = ANY($2)) AND NOT `+noteCondition+`
 		ORDER BY `+transcriptOrderDesc("e.")+` LIMIT $3`, taskID, exclude, limit+1)
 	if err != nil {
 		return out, err
@@ -338,7 +338,7 @@ func (s *Store) RecentTranscript(ctx context.Context, taskID int64, exclude []st
 	slices.Reverse(newest)
 	out.Entries = newest
 	err = s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM transcript_entries
-		WHERE vikunja_id = $1 AND kind = $2)`, taskID, string(KindTaskCreated)).Scan(&out.Started)
+		WHERE task_key = $1 AND kind = $2)`, taskID, string(KindTaskCreated)).Scan(&out.Started)
 	return out, err
 }
 

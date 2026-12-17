@@ -101,7 +101,7 @@ func (s *Store) waiting(ctx context.Context, task int64, except string) ([]Waiti
 			e.id IS NOT NULL, coalesce(e.source, ''), coalesce(e.ref, ''), coalesce(e.body, '')
 		FROM runs r
 		LEFT JOIN transcript_entries e ON e.key = r.request_key AND e.kind = '`+string(KindOwnerMessage)+`'
-			AND e.vikunja_id = $5
+			AND e.task_key = $5
 		WHERE r.identity->>'task_id' = $1 AND r.family = ANY($2) AND r.name <> $3 AND r.state <> '`+runFinished+`'
 		ORDER BY r.inbox_id, r.name`, strconv.FormatInt(task, 10), taskFamilies(), except, submitKeyPrefix(), task)
 	if err != nil {
@@ -148,7 +148,7 @@ func deliver(ctx context.Context, tx pgx.Tx, live LiveRun, m Waiting) error {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO run_deliveries
-			(run_name, inbox_id, vikunja_id, queued_run, queued_inbox, source, ref, body)
+			(run_name, inbox_id, task_key, queued_run, queued_inbox, source, ref, body)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (queued_run, queued_inbox) DO NOTHING`,
 		live.Name, live.InboxID, live.TaskID, m.Name, m.InboxID, string(m.Source), m.Ref, m.Body); err != nil {
 		return err
@@ -156,7 +156,7 @@ func deliver(ctx context.Context, tx pgx.Tx, live LiveRun, m Waiting) error {
 	if _, err := tx.Exec(ctx, `SELECT transcript_lock($1)`, live.TaskID); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO transcript_entries (vikunja_id, source, kind, author, detail, ref, body, key)
+	_, err = tx.Exec(ctx, `INSERT INTO transcript_entries (task_key, source, kind, author, detail, ref, body, key)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (key) DO NOTHING`,
 		live.TaskID, string(SourceGordon), string(KindRunEvent), m.Variant, DeliveredEvent, m.Name, live.Name,
 		fmt.Sprintf("run/%s/%d/%s", m.Name, m.InboxID, DeliveredEvent))

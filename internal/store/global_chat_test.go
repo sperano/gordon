@@ -37,7 +37,7 @@ func globalEntries(t *testing.T, dbURL string) []globalEntry {
 	}
 	defer conn.Close(ctx)
 	rows, err := conn.Query(ctx, `SELECT e.at, e.kind, e.author, e.detail, e.body, e.key FROM transcript_entries e
-		JOIN tasks t ON t.id = e.vikunja_id WHERE t.origin = 'global-chat' ORDER BY e.id`)
+		JOIN tasks t ON t.id = e.task_key WHERE t.origin = 'global-chat' ORDER BY e.id`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestGlobalChatTaskMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE key = 'global-chat/taken/owner'
-		AND vikunja_id = 77 AND body = 'first'`); n != 1 {
+		AND task_key = 77 AND body = 'first'`); n != 1 {
 		t.Fatalf("taken key: %d entries as first recorded, want 1", n)
 	}
 	id, key, err := s.GlobalChatTask(ctx)

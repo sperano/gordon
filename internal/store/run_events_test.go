@@ -341,7 +341,7 @@ func TestGrantRunStreams(t *testing.T) {
 		t.Fatalf("worker PruneRunStreams: %v", err)
 	}
 	wconn := roleConn(t, dbURL, worker)
-	for _, q := range []string{`UPDATE run_streams SET run_name = 'x'`, `UPDATE run_streams SET vikunja_id = 9`,
+	for _, q := range []string{`UPDATE run_streams SET run_name = 'x'`, `UPDATE run_streams SET task_key = 9`,
 		`UPDATE run_events SET body = '{}'`, `UPDATE run_attempts SET attempt_id = 'x'`} {
 		if _, err := wconn.Exec(ctx, q); !denied(err) {
 			t.Errorf("worker %s = %v, want permission denied", q, err)

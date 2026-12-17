@@ -111,8 +111,10 @@ var workerUpdates = map[string]string{
 	// An attempt's state is replaced by its latest; an event is fixed.
 	"run_attempts": "body",
 	// A pull request's files and state follow each fresh read; its
-	// repository and number are fixed.
-	"pull_request_files": "vikunja_id, head_sha, files, state, updated_at",
+	// repository and number are fixed. vikunja_id is task_key's former
+	// name, which the previous release still writes until a later
+	// migration drops it.
+	"pull_request_files": "task_key, vikunja_id, head_sha, files, state, updated_at",
 	// A run's session file is replaced by its next upload; its run and
 	// task are fixed once stored.
 	"agent_sessions": "session_id, body, bytes, sha256, updated_at",

@@ -142,10 +142,10 @@ so that two changes granting different tables edit different lines.
 - `SELECT, INSERT, DELETE` on `run_streams`, `run_attempts` and `run_events`
   (the run events: "Run events") with `UPDATE` of a stream's position,
   state, counts and lease and of an attempt's `body` only (never a stream's
-  `task_uid`, `run_name`, `vikunja_id` or `created_at`, nor an event)
+  `task_uid`, `run_name`, `task_key` or `created_at`, nor an event)
 - `SELECT, INSERT, DELETE` on `agent_sessions` with `UPDATE` of a session's
   file (`session_id`, `body`, `bytes`, `sha256`, `updated_at`) only (never
-  its `task_uid`, `vikunja_id`, `run_name` or `created_at`; "Agent session
+  its `task_uid`, `task_key`, `run_name` or `created_at`; "Agent session
   store")
 - `SELECT, INSERT` on `run_deliveries` (the messages delivered into a live
   run, never updated or deleted; "Messages into a live run")
@@ -1150,6 +1150,23 @@ its `create_key` (unique: `task:`, `subtask:`, `push-task:`,
   and deliveries, ntfy sends, agent subtasks and wakes, `task/<id>`
   action targets) holds its Gordon id (`tasks.id`); see "Tasks keyed by
   their Gordon id".
+- **Task key columns**: every table naming a task names the column
+  `task_key` since `202612170732_task_key_columns` (formerly
+  `vikunja_id`: `agent_sessions`, `ntfy_sends`, `post_merge_steps`,
+  `pull_request_files`, `run_deliveries`, `run_streams`,
+  `task_pull_requests`, `transcript_entries`; a build's run stream keeps
+  0); it holds the task's Gordon id.
+  Until a later migration drops it, each keeps `vikunja_id` beside
+  `task_key` for the previous release, and a trigger (`_task_key_sync`,
+  firing before the tables' other triggers) copies whichever column an
+  insert or update sets into the other.
+  The rename spans four migrations (`202612170732_task_key_columns`,
+  `202612170747_task_key_backfill`, `202612170748_task_key_indexes`,
+  `202612170749_task_key_not_null`) so no table stays ACCESS EXCLUSIVE
+  locked while its rows are rewritten or scanned: the backfill and the
+  validation of the checks let every pod read and write, the index
+  builds let it read, and `SET NOT NULL` is proved by a validated check
+  without a scan.
 - **Reads** (every task): the router reads a
   task from its row by its id (`worker.KeyedTasks`): its labels
   (`task_labels`, with who made each), its agent as its one assignee, its
@@ -1201,6 +1218,13 @@ in two passes (every key out of the way, then back as its task's id), so
 one task's new id never meets another's old key. It then sets every
 `task_key` to its id, which the previous release still reads; a later
 migration drops the column.
+
+`202612170749_task_key_not_null` redefines some of those triggers for
+the renamed `task_key` columns, keyed by `tasks.task_key`; a database
+applies it before or after `202612170633_key_tasks_by_id`, depending on
+when it was migrated. `202612170832_task_triggers_by_id`, applied after
+both, redefines them once more to write the Gordon id into the
+`task_key` columns, so every database ends with the same triggers.
 
 MCP task and ask tokens are MAC'd under `gordon-mcp/v2/...` since: a
 token minted before named its task by its key, which may now be another

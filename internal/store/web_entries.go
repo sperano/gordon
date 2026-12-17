@@ -14,7 +14,7 @@ var ErrNoEntry = errors.New("no such transcript entry")
 // holds entry id; ErrNoEntry when there is no such entry.
 func (s *Store) EntryTask(ctx context.Context, id int64) (int64, error) {
 	var task int64
-	err := s.pool.QueryRow(ctx, `SELECT vikunja_id FROM transcript_entries WHERE id = $1`, id).Scan(&task)
+	err := s.pool.QueryRow(ctx, `SELECT task_key FROM transcript_entries WHERE id = $1`, id).Scan(&task)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrNoEntry
 	}

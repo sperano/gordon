@@ -244,7 +244,7 @@ func TestGrantAgentSessions(t *testing.T) {
 		t.Fatalf("worker PruneSessions: %v", err)
 	}
 	wconn := roleConn(t, dbURL, worker)
-	for _, q := range []string{`UPDATE agent_sessions SET run_name = 'x'`, `UPDATE agent_sessions SET vikunja_id = 9`,
+	for _, q := range []string{`UPDATE agent_sessions SET run_name = 'x'`, `UPDATE agent_sessions SET task_key = 9`,
 		`UPDATE agent_sessions SET task_uid = 'ab'`} {
 		if _, err := wconn.Exec(ctx, q); !denied(err) {
 			t.Errorf("worker %s = %v, want permission denied", q, err)

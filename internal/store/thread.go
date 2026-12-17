@@ -22,7 +22,7 @@ func (s *Store) TaskThread(ctx context.Context, taskID int64) ([]TranscriptRecor
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+transcriptColumns+`
 		FROM transcript_entries e `+reviewJoin+`
-		WHERE e.vikunja_id = $1 AND e.kind = ANY($2) AND e.source <> $3
+		WHERE e.task_key = $1 AND e.kind = ANY($2) AND e.source <> $3
 		ORDER BY `+transcriptOrder("e."), taskID, kinds, string(SourceGitHub))
 	if err != nil {
 		return nil, err

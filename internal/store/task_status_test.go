@@ -341,14 +341,14 @@ func TestRunEndReviewIfPROpen(t *testing.T) {
 			task := int64(700 + i)
 			seedSchedTask(t, dbURL, task, route.StatusRunning, 0)
 			// Another task's open pull request is not this one's.
-			storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, detail)
+			storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, source, kind, detail)
 				VALUES ($1, 'github', 'pr_event', $2)`, task+100, transcript.PROpened)
 			for _, e := range c.events {
-				storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, detail)
+				storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, source, kind, detail)
 					VALUES ($1, 'github', 'pr_event', $2)`, task, e)
 			}
 			// A later entry of another kind is no pull request event.
-			storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, detail)
+			storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, source, kind, detail)
 				VALUES ($1, 'gordon', 'run_event', 'succeeded')`, task)
 			accept(t, s, "obs")
 			inbox := claimOne(t, s, "w").ID
@@ -370,7 +370,7 @@ func TestRunEndReviewIfPROpen(t *testing.T) {
 func TestRunEndReviewIfPROpenFrom(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	seedSchedTask(t, dbURL, 710, route.StatusDone, 0)
-	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, detail)
+	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, source, kind, detail)
 		VALUES (710, 'github', 'pr_event', $1)`, transcript.PROpened)
 	accept(t, s, "obs")
 	inbox := claimOne(t, s, "w").ID
