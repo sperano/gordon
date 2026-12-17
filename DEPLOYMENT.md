@@ -2348,7 +2348,8 @@ server do not change.
   mutation is refused) and
   `attachments` (at most 10 upload ids `POST /api/uploads` answered,
   each once, each stored, or the mutation is refused) and
-  `send` (*Ask now*: the first message follows the creation; without
+  `send` (the form's *Ask now*, *Plan now* or *Do now* button, after
+  the mode: the first message follows the creation; without
   it the task waits in the backlog). A field left out takes the
   project's default when the worker decides the command, not when it is
   stored; the mutation refuses (`bad command: <why>`) what the worker

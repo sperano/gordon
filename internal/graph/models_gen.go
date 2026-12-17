@@ -461,7 +461,8 @@ type NewTaskFields struct {
 	AutoMerge *bool `json:"autoMerge,omitempty"`
 	// Up to 16 relations of the new task to existing ones, each task once.
 	Relations []NewTaskRelation `json:"relations,omitempty"`
-	// Ask now: once the task is created, send it its first message. In ASK
+	// The new task form's send button (Ask now, Plan now or Do now, after
+	// the mode): once the task is created, send it its first message. In ASK
 	// mode the description (the title without one) goes to the project's ask
 	// lane; in DO or PLAN mode the task is started, and its run reads the
 	// description. False saves the task for later, in the backlog.
