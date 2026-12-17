@@ -29,8 +29,8 @@ type labelledTask struct {
 	labels  []string
 }
 
-// movableModes are the task modes whose start ran a label mode's run:
-// an ask task answered in its lane, a plan task read-only.
+// movableModes are the task modes whose start could run a label mode's
+// run. Ask (answered in its lane) and plan (read-only) never ran one.
 var movableModes = []TaskMode{ModeDo, ModeOps, ModeAWSApply, ModeAnsibleApply}
 
 // legacyTarget is the retired label mode t's start ran in, as the
@@ -80,10 +80,13 @@ func (s *Store) MoveLabelledOpsTasks(ctx context.Context, modes []LegacyOpsLabel
 			if !ok {
 				continue
 			}
-			if err := moveToOps(ctx, tx, t.id, m); err != nil {
+			ok, err := moveToOps(ctx, tx, t, m)
+			if err != nil {
 				return err
 			}
-			moved++
+			if ok {
+				moved++
+			}
 		}
 		_, err = tx.Exec(ctx, `UPDATE tasks SET mode = 'do', updated_at = now()
 			WHERE mode IN ('aws-apply', 'ansible-apply') OR (mode = 'ops' AND ops_target IS NULL)`)
@@ -118,15 +121,21 @@ func labelledTasks(ctx context.Context, tx pgx.Tx, labels []string) ([]labelledT
 	})
 }
 
-// moveToOps gives the task of Gordon id id mode ops and m's target, and
-// takes m's label off it.
-func moveToOps(ctx context.Context, tx pgx.Tx, id int64, m LegacyOpsLabel) error {
-	if _, err := tx.Exec(ctx, `UPDATE tasks SET mode = 'ops', ops_target = $2, updated_at = now() WHERE id = $1`,
-		id, m.Target); err != nil {
-		return fmt.Errorf("task %d to ops %s: %w", id, m.Target, err)
+// moveToOps gives task t mode ops and m's target, and takes m's label
+// off it, unless its row changed since labelledTasks read it: an owner's
+// set-mode committed meanwhile (the UPDATE re-reads the row it waited
+// for) wins. moved reports the move.
+func moveToOps(ctx context.Context, tx pgx.Tx, t labelledTask, m LegacyOpsLabel) (moved bool, err error) {
+	tag, err := tx.Exec(ctx, `UPDATE tasks SET mode = 'ops', ops_target = $2, updated_at = now()
+		WHERE id = $1 AND mode = $3 AND ops_target IS NULL`, t.id, m.Target, string(t.mode))
+	if err != nil {
+		return false, fmt.Errorf("task %d to ops %s: %w", t.id, m.Target, err)
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM task_labels WHERE task_id = $1 AND title = $2`, id, m.Label); err != nil {
-		return fmt.Errorf("label %q off task %d: %w", m.Label, id, err)
+	if tag.RowsAffected() == 0 {
+		return false, nil
 	}
-	return nil
+	if _, err := tx.Exec(ctx, `DELETE FROM task_labels WHERE task_id = $1 AND title = $2`, t.id, m.Label); err != nil {
+		return false, fmt.Errorf("label %q off task %d: %w", m.Label, t.id, err)
+	}
+	return true, nil
 }

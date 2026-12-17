@@ -122,7 +122,7 @@ func TargetOf(m Mode) OpsTarget {
 // targetModes are each target's run mode.
 var targetModes = map[OpsTarget]Mode{TargetCluster: ModeOps, TargetAWS: ModeAWSApply, TargetAnsible: ModeAnsibleApply}
 
-// On reports a target that covers a project.
+// On reports whether the target is on: it covers at least one project.
 func (om OpsMode) On() bool { return len(om.Projects) > 0 }
 
 // Covers reports whether the target applies to the project's tasks.

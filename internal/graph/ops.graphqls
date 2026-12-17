@@ -39,8 +39,9 @@ extend type Mutation {
   """
   Queues the change of the task's mode: OPS with opsTarget (one of its
   opsTargets), which its next start runs as that target's run, or DO,
-  back to its implementation run (opsTarget null). Only the web app sends
-  it. Refused on a done or an archived task, an ASK or a PLAN task, a
+  back to its implementation run (opsTarget null). Only the owner's web
+  API sends it: the web app, or a native client with an API token, which
+  acts as the owner. Refused on a done or an archived task, an ASK or a PLAN task, a
   target that does not cover the task's project, and while a run of the
   task is live.
   """

@@ -127,3 +127,24 @@ func TestModeSetterErrors(t *testing.T) {
 		}
 	}
 }
+
+// TestModeSetterSuperseded: a set-mode a later one supersedes succeeds
+// without writing, so the owner's last command wins; Recover reports it
+// unapplied, and its retry is superseded again.
+func TestModeSetterSuperseded(t *testing.T) {
+	f := &fakeModes{rows: map[int64]modeRow{7: {store.ModeOps, "cluster"}}, superseded: true}
+	s, ctx := ModeSetter{Store: f}, context.Background()
+	a := modeSet(7, "ops:aws")
+	if err := s.Execute(ctx, a); err != nil {
+		t.Fatalf("Execute = %v, want nil", err)
+	}
+	if want := (modeRow{store.ModeOps, "cluster"}); f.rows[7] != want {
+		t.Errorf("row %+v, want %+v unchanged", f.rows[7], want)
+	}
+	if len(f.keys) != 1 || f.keys[0] != "set-mode:task/7:ops:aws:k" {
+		t.Errorf("asked with keys %v, want the action's", f.keys)
+	}
+	if applied, err := s.Recover(ctx, a); applied || err != nil {
+		t.Errorf("Recover = %v, %v; want false", applied, err)
+	}
+}

@@ -122,3 +122,33 @@ func TestSetModeIsWebOnly(t *testing.T) {
 		}
 	}
 }
+
+// TestSetModeRefusesOtherArguments: a set-mode carrying any argument
+// but its mode and target is refused, each field on its own.
+func TestSetModeRefusesOtherArguments(t *testing.T) {
+	on := true
+	cases := map[string]func(*event.Command){
+		"agent":           func(c *event.Command) { c.Agent = "claude-opus" },
+		"relation":        func(c *event.Command) { c.Relation = &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 7} },
+		"text":            func(c *event.Command) { c.Text = "hi" },
+		"subtask":         func(c *event.Command) { c.Subtask = &event.CommandSubtask{} },
+		"flag":            func(c *event.Command) { c.Flag = &event.CommandFlag{} },
+		"fix suggestions": func(c *event.Command) { c.FixSuggestions = &on },
+		"comment":         func(c *event.Command) { c.Comment = 1 },
+		"message":         func(c *event.Command) { c.Message = 1 },
+		"chain":           func(c *event.Command) { c.Chain = 1 },
+		"wake":            func(c *event.Command) { c.Wake = 1 },
+		"project":         func(c *event.Command) { c.Project = "gordon" },
+		"new task":        func(c *event.Command) { c.NewTask = &event.CommandNewTask{} },
+	}
+	for name, set := range cases {
+		t.Run(name, func(t *testing.T) {
+			c := event.Command{Key: "web-k", Task: 5, Name: event.CommandSetMode, Mode: "do"}
+			set(&c)
+			err := c.Validate()
+			if !errors.Is(err, event.ErrMalformed) || !strings.Contains(err.Error(), "set-mode takes only its mode and ops_target") {
+				t.Errorf("Validate() = %v, want ErrMalformed: set-mode takes only its mode and ops_target", err)
+			}
+		})
+	}
+}

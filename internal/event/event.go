@@ -148,8 +148,7 @@ type Task struct {
 	Index int64 `json:"index,omitempty"`
 	// Relations are the task's related tasks, fresh reads only.
 	Relations Relations `json:"relations,omitzero"`
-	// CreatedBy is the username of the task's creator: a label mode (ops,
-	// aws-apply, ansible-apply) starts only on its owner's tasks.
+	// CreatedBy is the username of the task's creator, "" when unknown.
 	CreatedBy string `json:"created_by,omitempty"`
 	// LabelCreators maps each label title to the usernames that created
 	// a label of that title on the task (a fresh read only): an auto-merge

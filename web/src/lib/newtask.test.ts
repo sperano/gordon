@@ -115,7 +115,7 @@ describe('an ops task', () => {
 		expect(settle({ ...DRAFT, mode: 'OPS', opsTarget: 'AWS' }, OPTIONS).opsTarget).toBe('AWS');
 		expect(settle({ ...DRAFT, mode: 'OPS', opsTarget: 'ANSIBLE' }, OPTIONS).opsTarget).toBe('CLUSTER');
 		expect(settle({ ...DRAFT, mode: 'DO', opsTarget: 'AWS' }, OPTIONS).opsTarget).toBe('');
-		// wiki offers no ops target: OPS becomes its default mode.
+		// wiki offers no ops target: OPS falls back to its default mode, DO.
 		expect(settle({ ...DRAFT, project: 'wiki', mode: 'OPS', opsTarget: 'AWS' }, OPTIONS)).toMatchObject({
 			mode: 'DO', opsTarget: ''
 		});
