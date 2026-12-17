@@ -8,6 +8,7 @@ const creationAsk = entry(1, {
 	kind: 'owner_message',
 	detail: 'ask',
 	body: task.title,
+	ref: 'creation/title-only',
 	key: 'command/task/5000/gordon-new-task'
 });
 
@@ -17,7 +18,7 @@ describe('withoutRedundantCreationAsk', () => {
 	});
 
 	it('shows a creation ask built from a description', () => {
-		const described = { ...creationAsk, body: 'Investigate why the nightly build is red.' };
+		const described = { ...creationAsk, body: 'Investigate why the nightly build is red.', ref: '' };
 		expect(withoutRedundantCreationAsk(task, [described])).toEqual([described]);
 	});
 
@@ -32,8 +33,12 @@ describe('withoutRedundantCreationAsk', () => {
 	});
 
 	it('hides the title-only creation ask after the task is renamed', () => {
-		const created = entry(0, { kind: 'task_created', detail: task.title, body: '' });
 		const renamed = { ...task, title: 'Investigate the red build' };
-		expect(withoutRedundantCreationAsk(renamed, [created, creationAsk])).toEqual([created]);
+		expect(withoutRedundantCreationAsk(renamed, [creationAsk])).toEqual([]);
+	});
+
+	it('shows an explicit description that exactly matches the title', () => {
+		const described = { ...creationAsk, ref: '' };
+		expect(withoutRedundantCreationAsk(task, [described])).toEqual([described]);
 	});
 });

@@ -23,6 +23,9 @@ const (
 	// SyntheticStart is a start command Gordon queued itself (a chain
 	// step, a push task's start).
 	SyntheticStart = "start"
+	// SyntheticNewTaskTitleOnly is the first ask of a task created with
+	// no description: its body is the title and the web leaves it out.
+	SyntheticNewTaskTitleOnly = "new-task-title-only"
 )
 
 // startKeyDigestBytes is how much of a SHA-256 digest a start command's
@@ -53,8 +56,12 @@ func StartCommand(c event.Command) (Delivery, error) {
 // NewTaskCommand is the synthetic delivery of the first message c (a
 // start or an ask) of a task Gordon created, which the worker routes
 // like any command; it fails on a command Validate refuses.
-func NewTaskCommand(c event.Command) (Delivery, error) {
-	return syntheticCommand(c, SyntheticNewTask)
+func NewTaskCommand(c event.Command, titleOnly bool) (Delivery, error) {
+	kind := SyntheticNewTask
+	if titleOnly {
+		kind = SyntheticNewTaskTitleOnly
+	}
+	return syntheticCommand(c, kind)
 }
 
 // syntheticCommand is the delivery of Gordon's own command c on a task,

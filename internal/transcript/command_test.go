@@ -53,6 +53,19 @@ func TestAskEntry(t *testing.T) {
 	}
 }
 
+func TestTitleOnlyCreationAskEntry(t *testing.T) {
+	ev := commandEvent(t, event.Command{Name: event.CommandAsk, Text: "Original title"})
+	ev.Synthetic = store.SyntheticNewTaskTitleOnly
+	cfg := config()
+	got := Of(cfg, ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}, route.Decision{})
+	want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1",
+		Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: cfg.Policy.VikunjaOwner,
+		Detail: DetailAsk, Ref: TitleOnlyCreationRef, Body: "Original title"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}
+
 // TestDoEntry: a do is the owner's message too; its ref names the
 // message (its inbox row), which a retract takes back.
 func TestDoEntry(t *testing.T) {

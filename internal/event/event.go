@@ -86,8 +86,11 @@ type Event struct {
 	// stored): the id of a Gordon-owned message, a do command, which names
 	// the follow-up run that answers it.
 	InboxID int64
-	Vikunja *Vikunja
-	GitHub  *GitHub
+	// Synthetic is the kind of command Gordon queued itself
+	// (SyntheticHeader), or empty for an owner or agent command.
+	Synthetic string
+	Vikunja   *Vikunja
+	GitHub    *GitHub
 	// Alerts is an Alertmanager delivery's notification or batch
 	// (SourceAlertmanager).
 	Alerts *Alerts
@@ -346,6 +349,7 @@ func Parse(d Delivery) (Event, error) {
 			return Event{}, err
 		}
 		ev.InboxID = d.InboxID
+		ev.Synthetic = d.Header(SyntheticHeader)
 		return ev, nil
 	default:
 		return Event{}, fmt.Errorf("%w: source %q", ErrUnsupported, d.Source)

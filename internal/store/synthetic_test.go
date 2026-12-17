@@ -171,17 +171,21 @@ func TestCompleteQueuesChainStarts(t *testing.T) {
 // TestNewTaskCommand: a created task's first message is a synthetic
 // command delivery keyed by its task; one Validate refuses is an error.
 func TestNewTaskCommand(t *testing.T) {
-	d, err := store.NewTaskCommand(event.Command{Key: "gordon-new-task", Task: 41, Name: event.CommandAsk, Text: "why?"})
+	d, err := store.NewTaskCommand(event.Command{Key: "gordon-new-task", Task: 41, Name: event.CommandAsk, Text: "why?"}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	const key = "command/task/41/gordon-new-task"
 	if d.Source != event.SourceCommand || d.DeliveryKey != key || d.RequestKey != key || d.Kind != event.CommandTask ||
-		d.Headers[store.SyntheticHeader] != store.SyntheticNewTask || len(d.Headers) != 1 ||
+		d.Headers[store.SyntheticHeader] != store.SyntheticNewTaskTitleOnly || len(d.Headers) != 1 ||
 		string(d.Body) != `{"key":"gordon-new-task","task":41,"command":"ask","text":"why?"}` {
 		t.Fatalf("NewTaskCommand = %+v", d)
 	}
-	if _, err := store.NewTaskCommand(event.Command{Key: "gordon-new-task", Task: 41, Name: event.CommandAsk}); err == nil {
+	ev, err := event.Parse(event.Delivery{Source: d.Source, Headers: d.Headers, Body: d.Body})
+	if err != nil || ev.Synthetic != store.SyntheticNewTaskTitleOnly {
+		t.Fatalf("parsed synthetic kind = %q, %v", ev.Synthetic, err)
+	}
+	if _, err := store.NewTaskCommand(event.Command{Key: "gordon-new-task", Task: 41, Name: event.CommandAsk}, false); err == nil {
 		t.Fatal("NewTaskCommand of an ask without a text: no error")
 	}
 }
