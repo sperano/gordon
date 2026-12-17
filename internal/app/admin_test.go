@@ -80,7 +80,7 @@ func TestReadiness(t *testing.T) {
 
 func TestMetricsEndpoint(t *testing.T) {
 	m := metrics.New()
-	m.Intake.WithLabelValues("vikunja", "accepted", "").Inc()
+	m.Intake.WithLabelValues("github", "accepted", "").Inc()
 	m.SetQueues(nil)
 	for _, path := range []string{"/metrics", "/v1/metrics"} {
 		status, body := get(t, (&Admin{Store: fakeSchema{}, Metrics: m}).Handler(), path)
@@ -88,7 +88,7 @@ func TestMetricsEndpoint(t *testing.T) {
 			t.Fatalf("%s = %d", path, status)
 		}
 		for _, want := range []string{
-			`gordon_intake_requests_total{reason="",result="accepted",source="vikunja"} 1`,
+			`gordon_intake_requests_total{reason="",result="accepted",source="github"} 1`,
 			`gordon_queue_depth{queue="actions",state="ambiguous"} 0`,
 			`gordon_queue_oldest_age_seconds{queue="inbox",state="pending"} 0`,
 			"go_goroutines", "process_",

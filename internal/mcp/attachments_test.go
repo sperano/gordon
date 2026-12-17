@@ -103,8 +103,8 @@ func TestGetAttachmentTextThatIsNotUTF8IsABlob(t *testing.T) {
 	}
 }
 
-// TestGetAttachmentNotOnTheTask: another task's attachment and a Vikunja
-// attachment id are not found, and no content is read.
+// TestGetAttachmentNotOnTheTask: another task's attachment and an imported
+// attachment's former Vikunja id are not found, and no content is read.
 func TestGetAttachmentNotOnTheTask(t *testing.T) {
 	f := newFixture(t)
 	withAttachments(f)

@@ -10,7 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// deleteOf is a decision deleting Vikunja task task, as a delete command
+// deleteOf is a decision deleting the task keyed task, as a delete command
 // makes it.
 func deleteOf(task int64) route.Decision {
 	dec := ignored()
@@ -19,7 +19,7 @@ func deleteOf(task int64) route.Decision {
 	return dec
 }
 
-// boardIDs are the Vikunja ids of the tasks Tasks reads in every status,
+// boardIDs are the keys of the tasks Tasks reads in every status,
 // ordered.
 func boardIDs(t *testing.T, s *store.Store) []int64 {
 	t.Helper()

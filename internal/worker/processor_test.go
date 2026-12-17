@@ -20,13 +20,13 @@ import (
 	"github.com/sperano/gordon/internal/upstream"
 )
 
-// An implementation request on Vikunja project 3, Hollingsworth in the
+// An implementation request on project 3, Hollingsworth in the
 // default configuration, assigned to one agent.
 const (
 	implementTaskID = 4101
 	implementBody   = `{"event_name":"task.updated","data":{"task":{"id":4101,"project_id":3,"done":false,` +
 		`"labels":[{"title":"feature"}],"assignees":[{"username":"claude-opus"}]},"doer":{"username":"eric"}}}`
-	// unconfiguredProject is a Vikunja project no profile configures.
+	// unconfiguredProject is a project id no profile configures.
 	unconfiguredProject = 999999
 )
 
@@ -46,8 +46,8 @@ func implementName(t *testing.T, e *env, id int64) string {
 		GordonTaskID: rowGordonID(t, e, id)}.Name()
 }
 
-// rowGordonID is the Gordon id of the row of Vikunja task id, failing
-// the test without one.
+// rowGordonID is the Gordon id of the row keyed id, failing the test
+// without one.
 func rowGordonID(t *testing.T, e *env, id int64) int64 {
 	t.Helper()
 	gordon := e.count(t, `SELECT coalesce((SELECT id FROM tasks WHERE task_key = $1), 0)`, id)

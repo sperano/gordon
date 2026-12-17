@@ -19,7 +19,7 @@ func TestRowCoresOverrideOnlyCPURequest(t *testing.T) {
 	cfg := fixture(t)
 	cfg.CoreChoices = map[string]int{"cores:2": 2, "cores:8": 8, "kelos:cores:6": 6}
 
-	task := withRow(taskUpdated(vikunjaTask(gordonID), "claude-opus"), route.Resources{Cores: "cores:8"})
+	task := withRow(taskUpdated(blockedTask(gordonID), "claude-opus"), route.Resources{Cores: "cores:8"})
 	taskRun, _ := prepared(t, cfg, task, run.TaskImplement)
 	assertResources(t, taskRun.Task.Spec.Worker.PodOverrides.Resources, "8", "4Gi", "8Gi")
 
@@ -48,7 +48,7 @@ func TestNoCoreChoiceKeepsComposedCPU(t *testing.T) {
 		family run.Family
 	}{
 		"pull request linked to no task": {noTask, run.PRFollowUp},
-		"task without a choice":          {withRow(taskUpdated(vikunjaTask(gordonID), "claude-opus"), route.Resources{}), run.TaskImplement},
+		"task without a choice":          {withRow(taskUpdated(blockedTask(gordonID), "claude-opus"), route.Resources{}), run.TaskImplement},
 	} {
 		t.Run(name, func(t *testing.T) {
 			want, _ := prepared(t, plain, c.s, c.family)
@@ -65,7 +65,7 @@ func TestRowCoresAddMissingRequests(t *testing.T) {
 	cfg.CoreChoices = map[string]int{"cores:4": 4}
 	setVariantResources(&cfg, json.RawMessage(`{"limits":{"memory":"8Gi"}}`))
 
-	s := withRow(taskUpdated(vikunjaTask(gordonID), "claude-opus"), route.Resources{Cores: "cores:4"})
+	s := withRow(taskUpdated(blockedTask(gordonID), "claude-opus"), route.Resources{Cores: "cores:4"})
 	rn, _ := prepared(t, cfg, s, run.TaskImplement)
 	assertResourcesEqual(t, rn.Task.Spec.Worker.PodOverrides.Resources, map[string]map[string]string{
 		"requests": {"cpu": "4"},
@@ -81,7 +81,7 @@ func TestRowCoresPreserveOtherResourceKeys(t *testing.T) {
 		"limits":{"cpu":"7","memory":"8Gi","ephemeral-storage":"3Gi"}
 	}`))
 
-	s := withRow(taskUpdated(vikunjaTask(gordonID), "claude-opus"), route.Resources{Cores: "cores:4"})
+	s := withRow(taskUpdated(blockedTask(gordonID), "claude-opus"), route.Resources{Cores: "cores:4"})
 	rn, _ := prepared(t, cfg, s, run.TaskImplement)
 	assertResourcesEqual(t, rn.Task.Spec.Worker.PodOverrides.Resources, map[string]map[string]string{
 		"requests": {
@@ -97,7 +97,7 @@ func TestRowCoresRefuseNonObjectRequests(t *testing.T) {
 	f := cfg.Families[run.TaskImplement]
 	f.Pod.Resources = json.RawMessage(`{"requests":"all"}`)
 	cfg.Families[run.TaskImplement] = f
-	fd := preparedCoreDecision(t, cfg, withRow(taskUpdated(vikunjaTask(gordonID), "claude-opus"), route.Resources{Cores: "cores:2"}))
+	fd := preparedCoreDecision(t, cfg, withRow(taskUpdated(blockedTask(gordonID), "claude-opus"), route.Resources{Cores: "cores:2"}))
 	if fd.Outcome != route.Reject || fd.Reason != "task-spec-"+dispatch.CodePod {
 		t.Fatalf("decision = %s %s, want pod rejection", fd.Outcome, fd.Reason)
 	}

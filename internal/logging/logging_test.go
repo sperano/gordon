@@ -54,7 +54,7 @@ func TestScrubMasksTokensInValuesAndErrors(t *testing.T) {
 		"auth Basic dXNlcjpwYXNz rejected":                                            "auth " + Redacted + " rejected",
 		"token abcdefghijklmnopqrstuvwxyz end":                                        Redacted + " end",
 		"basic authentication failed":                                                 "basic authentication failed",
-		"token refreshing for vikunja":                                                "token refreshing for vikunja",
+		"token refreshing for github":                                                 "token refreshing for github",
 		"Bearer Authorization header missing":                                         "Bearer Authorization header missing",
 	}
 	for in, want := range cases {
@@ -62,8 +62,8 @@ func TestScrubMasksTokensInValuesAndErrors(t *testing.T) {
 			t.Errorf("Scrub(%q) = %q, want %q", in, got, want)
 		}
 	}
-	out := logged(t, "error", errors.New("vikunja: Bearer s3cr3tvalue1 rejected"))
-	if out["error"] != "vikunja: "+Redacted+" rejected" {
+	out := logged(t, "error", errors.New("github: Bearer s3cr3tvalue1 rejected"))
+	if out["error"] != "github: "+Redacted+" rejected" {
 		t.Errorf("error attr = %v, want the token masked", out["error"])
 	}
 }

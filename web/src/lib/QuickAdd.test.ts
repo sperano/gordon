@@ -437,7 +437,7 @@ describe('QuickAdd key and outcome', () => {
 	});
 
 	it('says a stored task failed, and gives its line back', async () => {
-		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'failed', reason: 'no Vikunja user' }));
+		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'failed', reason: 'no agent user' }));
 		const { line } = mount('gordon', outcome);
 		await type(line, 'Fix it');
 		await fireEvent.keyDown(line, { key: 'Enter' });
@@ -447,13 +447,13 @@ describe('QuickAdd key and outcome', () => {
 		expect(outcome).toHaveBeenCalledWith('gordon', 'k1');
 		await settle(CREATED_NOTICE_MS);
 		const alert = screen.getByRole('alert');
-		expect(alert.textContent).toContain('“Fix it” was not created in gordon: failed: no Vikunja user.');
+		expect(alert.textContent).toContain('“Fix it” was not created in gordon: failed: no agent user.');
 		await fireEvent.click(within(alert).getByRole('button', { name: 'Edit the line again' }));
 		expect(line.value).toBe('Fix it');
 	});
 
 	it('keeps what was typed while the task was sent, and gives back the line that was sent', async () => {
-		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'failed', reason: 'no Vikunja user' }));
+		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'failed', reason: 'no agent user' }));
 		const { api, line } = mount('gordon', outcome);
 		let release: () => void = () => {};
 		api.create.mockImplementationOnce(

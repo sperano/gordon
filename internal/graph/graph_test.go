@@ -285,7 +285,7 @@ func TestTaskPullRequestsAndRuns(t *testing.T) {
 		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 66, TaskID: 1001},
 			{Repository: "sperano/other", Number: 3, TaskID: 1002}},
 		Runs: map[int64][]store.RunView{1001: {
-			{Name: "vik-1001-impl", Family: "vikunja-impl", Variant: "claude-opus", State: "finished",
+			{Name: "vik-1001-impl", Family: "task-implement", Variant: "claude-opus", State: "finished",
 				Phase: "Succeeded", Generation: 2, CreatedAt: created, UpdatedAt: updated},
 			{Name: "vik-1001-sync", Family: "sync", State: "submitting", Generation: 1, CreatedAt: created,
 				UpdatedAt: created}}}}
@@ -293,7 +293,7 @@ func TestTaskPullRequestsAndRuns(t *testing.T) {
 		runs { name family agent state phase generation createdAt updatedAt } } }`)
 	wantData(t, a, `{"task":{"pullRequests":[{"repository":"sperano/gordon","number":66,
 		"url":"https://github.com/sperano/gordon/pull/66"}],
-		"runs":[{"name":"vik-1001-impl","family":"vikunja-impl","agent":"claude-opus","state":"finished",
+		"runs":[{"name":"vik-1001-impl","family":"task-implement","agent":"claude-opus","state":"finished",
 		"phase":"Succeeded","generation":2,"createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-02T11:30:00Z"},
 		{"name":"vik-1001-sync","family":"sync","agent":null,"state":"submitting","phase":null,"generation":1,
 		"createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-01T10:00:00Z"}]}}`)

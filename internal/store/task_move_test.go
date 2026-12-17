@@ -39,8 +39,8 @@ func moveTask(t *testing.T, s *store.Store, key string, id int64, project string
 	return superseded, moved
 }
 
-// TestWithMoveTask: a move writes the row's project, which a sync reading
-// the moved Vikunja task keeps; a task without a row is moved and has
+// TestWithMoveTask: a move writes the row's project, which a seed of
+// the moved task keeps; a task without a row is moved and has
 // nothing written, and its read is refused (ErrNoTaskRow).
 func TestWithMoveTask(t *testing.T) {
 	s, dbURL := storetest.Open(t)
@@ -64,7 +64,7 @@ func TestWithMoveTask(t *testing.T) {
 	}
 }
 
-// TestWithMoveTaskFails: a failed Vikunja move writes no row and returns
+// TestWithMoveTaskFails: a failed move writes no row and returns
 // its error.
 func TestWithMoveTaskFails(t *testing.T) {
 	s, dbURL := storetest.Open(t)

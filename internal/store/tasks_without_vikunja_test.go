@@ -24,9 +24,10 @@ func gordonOnly(t *testing.T, dbURL, title, status string) int64 {
 	return id
 }
 
-// vikunjaTask inserts a task mirroring Vikunja task vikunja and returns
-// its Gordon id.
-func vikunjaTask(t *testing.T, dbURL string, vikunja int64, title, status string) int64 {
+// importedTask inserts, under a schema that still has the vikunja_id
+// column, a task imported from Vikunja under its Vikunja id vikunja and
+// returns its Gordon id.
+func importedTask(t *testing.T, dbURL string, vikunja int64, title, status string) int64 {
 	t.Helper()
 	var id int64
 	storetest.QueryRow(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
@@ -57,7 +58,7 @@ func TestMigrateTasksWithoutVikunjaAfterProjectMarks(t *testing.T) {
 	if err := s.MigrateV2To(ctx, projectMarksV2Version); err != nil {
 		t.Fatal(err)
 	}
-	before := vikunjaTask(t, dbURL, 42, "Imported", "backlog")
+	before := importedTask(t, dbURL, 42, "Imported", "backlog")
 	latest := store.LatestVersions()
 	if n, err := s.Migrate(ctx); n != latest.V2-projectMarksV2Version || err != nil {
 		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations after 0022", n, err, latest.V2-projectMarksV2Version)

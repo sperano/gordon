@@ -62,7 +62,7 @@ func TestLegacyMCPEntryExpandsLikeTheCurrentOne(t *testing.T) {
 			t.Fatalf("%s: Validate = %v", entry, err)
 		}
 		routing := profile.Defaults()
-		s := taskUpdated(vikunjaTask(gordonID), "claude-fable")
+		s := taskUpdated(blockedTask(gordonID), "claude-fable")
 		dec := route.Router{Config: routing}.DecideAuthenticated(s.delivery, s.state, ledger{})
 		ev, _ := event.Parse(s.delivery)
 		dispatch.Preparer{Builder: dispatch.Builder{Routing: routing, Config: cfg}}.Prepare(context.Background(), inboxID, ev, s.state, &dec)

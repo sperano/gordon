@@ -543,7 +543,7 @@ func (f *fakeTokens) MintAskAs(task int64, agent string) (string, error) {
 }
 
 // TestAskCarriesItsToken: with Tokens, the message carries the asked
-// task's ask token, minted for its Vikunja id and the Session's agent
+// task's ask token, minted for its task key and the Session's agent
 // (its variant), and the Gordon id to pass as task_id; an agent that is
 // no agent name gets the token without one.
 func TestAskCarriesItsToken(t *testing.T) {

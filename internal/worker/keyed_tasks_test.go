@@ -24,7 +24,7 @@ func (f fakeGordonTasks) GordonTaskByKey(_ context.Context, key int64) (store.Go
 	return t, ok, f.err
 }
 
-// keyedConfig routes project gordon (Vikunja 12), Gordon's service user
+// keyedConfig routes project gordon (id 12), Gordon's service user
 // gordon-bot.
 func keyedConfig() profile.Config {
 	c := profile.Defaults()
@@ -46,7 +46,7 @@ func keyedTask(t *testing.T, g store.GordonTask) event.Task {
 
 // TestKeyedTasksReadsAGordonTaskFromItsRow: a task Gordon created reads
 // from its row: its task key as its id, its Gordon id as its index, its
-// project's Vikunja id, its labels with their creators, its agent as its
+// project's id, its labels with their creators, its agent as its
 // one assignee, no bucket, its relations by task key (each once, unknown
 // kinds left out), done once closed; Gordon's user is its creator for a
 // task Gordon created on its own (a push rule's).

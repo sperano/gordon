@@ -25,9 +25,9 @@ func TestDefaultChoicesApplyLast(t *testing.T) {
 	cfg.MemoryChoices[defaultMemory] = "12Gi"
 	cfg.CoreChoices[eightCores] = 8
 	cfg.DefaultCores, cfg.DefaultMemory = defaultCores, defaultMemory
-	plain := taskUpdated(vikunjaTask(gordonID), "claude-opus")
-	labelled := taskUpdated(vikunjaTask(gordonID, labelCores, labelMemory), "claude-opus")
-	eightLabel := taskUpdated(vikunjaTask(gordonID, eightCores), "claude-opus")
+	plain := taskUpdated(blockedTask(gordonID), "claude-opus")
+	labelled := taskUpdated(blockedTask(gordonID, labelCores, labelMemory), "claude-opus")
+	eightLabel := taskUpdated(blockedTask(gordonID, eightCores), "claude-opus")
 	cases := []struct {
 		name                      string
 		sample                    sample

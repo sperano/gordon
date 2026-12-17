@@ -14,8 +14,8 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// fakeTasks holds task 7 (Vikunja 2077), task 9 (gordonOnlyID, no
-// Vikunja task) and an inbox that refuses a
+// fakeTasks holds task 7 (task key 2077, imported), task 9 (gordonOnlyID,
+// created in Gordon) and an inbox that refuses a
 // delivery key it already stored, as the store does.
 type fakeTasks struct {
 	readErr, acceptErr error
@@ -38,7 +38,8 @@ func (f *fakeTasks) TaskByID(_ context.Context, id int64) (store.TaskRow, error)
 	return testRow, nil
 }
 
-// gordonOnlyID is the fake's task without a Vikunja task.
+// gordonOnlyID is the fake's task created in Gordon, its task key its
+// Gordon id.
 const gordonOnlyID = 9
 
 var gordonOnlyRow = store.TaskRow{Key: gordonOnlyID, Project: "gordon", Title: "Gordon only",
@@ -82,19 +83,19 @@ func TestTaskStatus(t *testing.T) {
 		`"fix_suggestions":true}`+"\n")
 }
 
-// TestTaskStatusWithoutVikunja: a task without a Vikunja task is read
-// without vikunja_task_id.
-func TestTaskStatusWithoutVikunja(t *testing.T) {
+// TestTaskStatusOfAGordonCreatedTask: a task created in Gordon is read
+// by its Gordon id.
+func TestTaskStatusOfAGordonCreatedTask(t *testing.T) {
 	rec := send(tasksAPI(t, &fakeTasks{}).Handler(), http.MethodGet, "/v2/tasks/9", testOwner, "")
 	check(t, rec, http.StatusOK, `{"task_id":9,"project":"gordon","title":"Gordon only",`+
 		`"status":"backlog","mode":"do","agent":"","effort":"","local":false,"manual_steps":false,`+
 		`"fix_suggestions":false}`+"\n")
 }
 
-// TestCommandWithoutVikunja: a command on a task without a Vikunja task
+// TestCommandOnAGordonCreatedTask: a command on a task created in Gordon
 // is stored naming it by its task key, its Gordon id, keyed by it, and
-// answered without a Vikunja id.
-func TestCommandWithoutVikunja(t *testing.T) {
+// answered by its Gordon id.
+func TestCommandOnAGordonCreatedTask(t *testing.T) {
 	f := &fakeTasks{}
 	rec := postCommand(tasksAPI(t, f), "/v2/tasks/9/commands", "k-1", `{"command":"start"}`)
 	check(t, rec, http.StatusAccepted, `{"task_id":9,"command":"start",`+

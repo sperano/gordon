@@ -34,7 +34,7 @@ func (f *fakeLinked) LinkedTask(_ context.Context, id int64, project string) (st
 		FixSuggestions: f.suggestions[id], Resources: f.resources[id]}, f.err
 }
 
-// taskFive serves Vikunja task 5, labelled cores:4.
+// taskFive serves task 5, labelled cores:4.
 func taskFive() *fakeTasks {
 	return &fakeTasks{tasks: map[int64]event.Task{5: {ID: 5, Labels: []string{"cores:4"}}}, comments: map[int64][]event.TaskComment{}}
 }
@@ -50,7 +50,7 @@ func prCommentEvent(cfg profile.Config) event.Event {
 // TestStateReaderReadsThePRsLinkedTask: a request on a pull request reads
 // its linked task after the fresh pull request: the task row's agent,
 // fix-suggestions flag, cores and memory choices and Gordon id, the
-// project's default agent and the task's Vikunja labels; a pull
+// project's default agent and the task's labels; a pull
 // request on another branch reads only the project's default.
 func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
 	cfg := profile.Defaults()
@@ -76,13 +76,13 @@ func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
 	tasks := taskFive()
 	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), PRs: byHand, Linked: linked, Tasks: tasks}.Read(context.Background(), ev, replay.Ledger{})
 	if err != nil || st.PRTask == nil || st.PRTask.ID != 0 || st.PRTask.DefaultAgent != "claude-sonnet" || tasks.reads != 0 {
-		t.Errorf("hand PR: linked task %+v (%v), %d Vikunja reads; want the project default alone", st.PRTask, err, tasks.reads)
+		t.Errorf("hand PR: linked task %+v (%v), %d task reads; want the project default alone", st.PRTask, err, tasks.reads)
 	}
 }
 
-// TestStateReaderLinkedTaskFailures: a failing row read or Vikunja read
-// leaves the linked task unread (the router retries); a task Vikunja no
-// longer has selects no cores by label but is read, its row's choices
+// TestStateReaderLinkedTaskFailures: a failing row read or task read
+// leaves the linked task unread (the router retries); a task no longer
+// read selects no cores by label but is read, its row's choices
 // kept.
 func TestStateReaderLinkedTaskFailures(t *testing.T) {
 	cfg := profile.Defaults()
@@ -104,17 +104,17 @@ func TestStateReaderLinkedTaskFailures(t *testing.T) {
 	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), PRs: agent, Linked: &fakeLinked{}, Tasks: unavailable}.Read(context.Background(), ev,
 		replay.Ledger{})
 	if upstream.ClassOf(err) != upstream.Unavailable || st.PRTask != nil {
-		t.Errorf("Vikunja down: %+v, %v", st.PRTask, err)
+		t.Errorf("tasks down: %+v, %v", st.PRTask, err)
 	}
 	gone := &fakeTasks{tasks: map[int64]event.Task{}, comments: map[int64][]event.TaskComment{}}
 	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), PRs: agent, Linked: &fakeLinked{agents: map[int64]string{5: "gpt-sol"}}, Tasks: gone}.Read(
 		context.Background(), ev, replay.Ledger{})
 	if err != nil || st.PRTask == nil || st.PRTask.Agent != "gpt-sol" || len(st.PRTask.Labels) != 0 {
-		t.Errorf("task gone from Vikunja: %+v, %v; want the row's agent and no labels", st.PRTask, err)
+		t.Errorf("task gone: %+v, %v; want the row's agent and no labels", st.PRTask, err)
 	}
 	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), PRs: agent, Tasks: gone, Linked: &fakeLinked{
 		resources: map[int64]route.Resources{5: {Cores: "cores:8"}}}}.Read(context.Background(), ev, replay.Ledger{})
 	if err != nil || st.PRTask == nil || st.PRTask.Resources != (route.Resources{Cores: "cores:8"}) {
-		t.Errorf("task gone from Vikunja: %+v, %v; want the row's cores choice", st.PRTask, err)
+		t.Errorf("task gone: %+v, %v; want the row's cores choice", st.PRTask, err)
 	}
 }

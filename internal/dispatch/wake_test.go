@@ -64,7 +64,7 @@ func prepareWake(t *testing.T, b dispatch.Builder, s sample) route.Decision {
 // subtask, on the task's branch, with the follow-up's instructions.
 func TestWakeMatchesGolden(t *testing.T) {
 	b := dispatch.Builder{Routing: profile.Defaults(), Config: fixture(t)}
-	dec := prepareWake(t, b, woken(t, vikunjaTask(gordonID), firedWake()))
+	dec := prepareWake(t, b, woken(t, blockedTask(gordonID), firedWake()))
 	fd := familyOf(t, dec, run.TaskWake)
 	if fd.Outcome != route.Dispatch || len(fd.Runs) != 1 || fd.Runs[0].Task == nil {
 		t.Fatalf("wake %s/%s %+v", fd.Outcome, fd.Reason, fd.Runs)
@@ -80,7 +80,7 @@ func TestWakeMatchesGolden(t *testing.T) {
 // inert: a task carrying it wakes as any task does, on its branch.
 func TestWakeWithTheInertDiscussLabelMatchesGolden(t *testing.T) {
 	b := dispatch.Builder{Routing: profile.Defaults(), Config: fixture(t)}
-	dec := prepareWake(t, b, woken(t, vikunjaTask(gordonID, "discuss"), firedWake()))
+	dec := prepareWake(t, b, woken(t, blockedTask(gordonID, "discuss"), firedWake()))
 	fd := familyOf(t, dec, run.TaskWake)
 	if fd.Outcome != route.Dispatch || len(fd.Runs) != 1 {
 		t.Fatalf("wake %s/%s %+v", fd.Outcome, fd.Reason, fd.Runs)
@@ -115,7 +115,7 @@ func TestWakeWithoutTemplate(t *testing.T) {
 	cfg := fixture(t)
 	delete(cfg.Families, run.TaskWake)
 	dec := prepareWake(t, dispatch.Builder{Routing: profile.Defaults(), Config: cfg},
-		woken(t, vikunjaTask(gordonID), firedWake()))
+		woken(t, blockedTask(gordonID), firedWake()))
 	fd := familyOf(t, dec, run.TaskWake)
 	if fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeNoTemplate || len(fd.Runs) != 0 {
 		t.Errorf("wake %s/%s, want the missing template's reject", fd.Outcome, fd.Reason)
@@ -134,7 +134,7 @@ func TestWakeNeedsItsResults(t *testing.T) {
 	b := dispatch.Builder{Routing: profile.Defaults(), Config: fixture(t)}
 	other := firedWake()
 	other.ID = wakeID + 1
-	s := woken(t, vikunjaTask(gordonID), other)
+	s := woken(t, blockedTask(gordonID), other)
 	dec := route.Router{Config: b.Routing}.DecideAuthenticated(s.delivery, s.state, runningLedger{})
 	// The router read wake 4 for a command naming 3: the store never
 	// answers so, but the builder must still refuse it.

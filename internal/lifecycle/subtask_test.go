@@ -25,7 +25,7 @@ func subtaskAction(t *testing.T, title string) action.Action {
 	return a
 }
 
-// subtaskWorld is the parent, task 5 of project gordon (Vikunja 3)
+// subtaskWorld is the parent, task 5 of project gordon (id 3)
 // imported from Vikunja and running, and an executor creating in Gordon.
 func subtaskWorld(t *testing.T) (*fake, *Executor, *fakeGordon) {
 	t.Helper()

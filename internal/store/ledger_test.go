@@ -10,7 +10,7 @@ import (
 )
 
 // TestLedgerTaskStatus: the ledger reads a task row's status by its
-// Vikunja id, "" for a task without a row, as the worker role.
+// task key, "" for a task without a row, as the worker role.
 func TestLedgerTaskStatus(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(7, store.StatusBacklog)}, nil); err != nil {

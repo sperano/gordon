@@ -20,7 +20,7 @@ import (
 // TestAskWiring: with Kelos, the ask-session executor reads Sessions
 // through the Kelos client, records on the store, waits BusyDelay and
 // dials the runtime client in the Session pod's agent container, its hold
-// notices authored by Gordon's Vikunja user; without
+// notices authored by Gordon's service user; without
 // Kelos there is none.
 func TestAskWiring(t *testing.T) {
 	var path, query string

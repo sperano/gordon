@@ -59,7 +59,7 @@ func deadLetterSecond(t *testing.T, s *store.Store, dbURL string, dec route.Deci
 	if err := s.ActionDone(ctx, first.Lease); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ActionFailed(ctx, claimCreate(t, s).Lease, "vikunja answered 500"); err != nil {
+	if err := s.ActionFailed(ctx, claimCreate(t, s).Lease, "store answered 500"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -98,13 +98,13 @@ func TestDeadLetteredCreateSettlesItsSubtask(t *testing.T) {
 	if n, err := s.CancelOrphans(ctx); err != nil || n != 1 {
 		t.Fatalf("CancelOrphans = %d, %v, want the third create", n, err)
 	}
-	want := []string{"done/", "not_created/vikunja answered 500",
+	want := []string{"done/", "not_created/store answered 500",
 		"not_created/an earlier subtask of its batch could not be created"}
 	if got := firedResults(t, s, dbURL); !slices.Equal(got, want) {
 		t.Errorf("results %v, want %v", got, want)
 	}
 	have, err := s.AgentSubtasksOf(ctx, subtaskParent)
-	if err != nil || have.Items[1].State != route.ProposalFailed || have.Items[1].Failure != "vikunja answered 500" {
+	if err != nil || have.Items[1].State != route.ProposalFailed || have.Items[1].Failure != "store answered 500" {
 		t.Errorf("subtasks %+v (%v), want the second failed", have.Items, err)
 	}
 }
@@ -116,7 +116,7 @@ func TestDeadLetteredCreateSettlesItsSubtask(t *testing.T) {
 func TestDeadLetteredCreateBlocksItsDependents(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	deadLetterSecond(t, s, dbURL, chainedCreates("k1", 3, true))
-	want := []string{"done/", "not_created/vikunja answered 500", "blocked/"}
+	want := []string{"done/", "not_created/store answered 500", "blocked/"}
 	if got := firedResults(t, s, dbURL); !slices.Equal(got, want) {
 		t.Errorf("results %v, want %v", got, want)
 	}
@@ -210,13 +210,13 @@ func TestDeadLetteredCreateNotesItsCommandAndFailsItsSubtask(t *testing.T) {
 	if st := batchCommandStatus(t, s, dbURL); st.Note != store.NoteCreated {
 		t.Fatalf("after a stale lease: %+v, want unchanged", st)
 	}
-	if err := s.ActionFailed(ctx, second.Lease, "vikunja answered 500"); err != nil {
+	if err := s.ActionFailed(ctx, second.Lease, "store answered 500"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.CancelOrphans(ctx); err != nil {
 		t.Fatal(err)
 	}
-	want := store.NoteFailed + " vikunja answered 500"
+	want := store.NoteFailed + " store answered 500"
 	if st := batchCommandStatus(t, s, dbURL); st.Note != want {
 		t.Errorf("command row %+v, want noted %q", st, want)
 	}

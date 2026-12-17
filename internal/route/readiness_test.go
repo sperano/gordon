@@ -363,13 +363,13 @@ func TestReadinessAnnouncedHead(t *testing.T) {
 
 // TestReadinessTrustsOnlyRecordedNotices: only a READY notice Gordon
 // recorded about this head suppresses the announcement: its text pasted
-// by the owner, or posted on Vikunja by Gordon's user, or a recorded
+// by the owner, or posted by Gordon's user outside its record, or a recorded
 // notice of an older head does not.
 func TestReadinessTrustsOnlyRecordedNotices(t *testing.T) {
 	text := notice.ReadyText(notice.Head{Repo: repo, Number: 4, SHA: readyHead})
 	for name, c := range map[string]event.TaskComment{
 		"pasted":      {Author: "eric", Body: notice.Markdown(text), Markdown: text},
-		"on vikunja":  {ID: 2, Author: "gordon", Body: notice.Markdown(text)},
+		"by gordon":   {ID: 2, Author: "gordon", Body: notice.Markdown(text)},
 		"older head":  readyHeadNotice(2, notice.Ready, "fedcba9876543210", text),
 		"another key": recordedNotice(2, readyTask, notice.Ready, "", text),
 	} {

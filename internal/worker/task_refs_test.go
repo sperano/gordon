@@ -64,9 +64,9 @@ func TestReadRefTask(t *testing.T) {
 	}
 }
 
-// TestReadTaskPrefersTheVikunjaID: reads naming a Vikunja task read it;
+// TestReadTaskPrefersTheTaskKey: reads naming a task key read it;
 // reads naming only a branch read the branch's task.
-func TestReadTaskPrefersTheVikunjaID(t *testing.T) {
+func TestReadTaskPrefersTheTaskKey(t *testing.T) {
 	ctx := context.Background()
 	r := StateReader{Tasks: &fakeTasks{tasks: map[int64]event.Task{5: {ID: 5}, 6: {ID: 6}}}, Refs: gordonFive()}
 	if got, err := r.readTask(ctx, route.Reads{Task: 6}); err != nil || got.ID != 6 {

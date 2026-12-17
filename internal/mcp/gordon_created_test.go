@@ -8,15 +8,14 @@ import (
 )
 
 // gordonOnlyID is the Gordon id of a task of the own task's project,
-// related to it, without a Vikunja task.
+// related to it, created in Gordon: its task key is its Gordon id.
 const gordonOnlyID = 13
 
 var gordonOnlyRow = store.TaskRow{Project: "gordon", Title: "Gordon only", Status: store.StatusBacklog,
 	Mode: store.ModeDo}
 
-// withGordonOnly adds the task without a Vikunja task to f (its fake
-// store keys rows by task key: a Gordon-only task's is its Gordon id),
-// and fails every Vikunja read, which nothing about that task may make.
+// withGordonOnly adds the task created in Gordon to f (its fake store
+// keys rows by task key: a Gordon-only task's is its Gordon id).
 func withGordonOnly(f *fixture) {
 	f.store.rows[gordonOnlyID] = gordonRow{gordonOnlyID, gordonOnlyRow}
 	f.store.relations[7] = append(f.store.relations[7],
@@ -24,9 +23,9 @@ func withGordonOnly(f *fixture) {
 	f.store.descriptions[gordonOnlyID] = store.TaskDescription{Text: "Only *here*", Format: store.FormatMarkdown, Set: true}
 }
 
-// TestGetTaskWithoutVikunja: a related task without a Vikunja task reads
+// TestGetTaskCreatedInGordon: a related task created in Gordon reads
 // with its row's description.
-func TestGetTaskWithoutVikunja(t *testing.T) {
+func TestGetTaskCreatedInGordon(t *testing.T) {
 	f := newFixture(t)
 	withGordonOnly(f)
 	r := f.call(ToolGetTask, `{"task_id":13}`)
@@ -38,9 +37,9 @@ func TestGetTaskWithoutVikunja(t *testing.T) {
 	}
 }
 
-// TestAttachmentsWithoutVikunja: a task without a Vikunja task lists and
+// TestAttachmentsOfATaskCreatedInGordon: a task created in Gordon lists and
 // gets the attachments Gordon holds of it.
-func TestAttachmentsWithoutVikunja(t *testing.T) {
+func TestAttachmentsOfATaskCreatedInGordon(t *testing.T) {
 	f := newFixture(t)
 	withGordonOnly(f)
 	r := f.call(ToolListAttachments, `{"task_id":13}`)
@@ -59,10 +58,10 @@ func TestAttachmentsWithoutVikunja(t *testing.T) {
 	}
 }
 
-// TestWritesNamingATaskWithoutVikunja: set_relation to, and
-// wait_for_subtasks on, a task without a Vikunja task queue their
+// TestWritesNamingATaskCreatedInGordon: set_relation to, and
+// wait_for_subtasks on, a task created in Gordon queue their
 // commands naming it by its task key, its Gordon id.
-func TestWritesNamingATaskWithoutVikunja(t *testing.T) {
+func TestWritesNamingATaskCreatedInGordon(t *testing.T) {
 	f, cmds := withCommands(t)
 	withGordonOnly(f)
 	if r := f.call(ToolSetRelation, `{"kind":"related","other_task_id":13,"request_id":"r1"}`); r.IsError {

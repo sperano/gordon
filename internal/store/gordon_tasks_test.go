@@ -94,10 +94,10 @@ func newGordon(t *testing.T, s *store.Store, key string, rels ...store.KeyedRela
 // gordonIDFloor is migration 0043's floor of Gordon-only task ids.
 const gordonIDFloor = 1000000
 
-// TestGordonOnlyIDsAboveTheFloor: Gordon ids drawn one per synced
-// Vikunja task run in Vikunja's range, yet a Gordon-only task created
-// after them takes an id at or above the floor, clear of every Vikunja
-// id, and no row can take a key another task holds.
+// TestGordonOnlyIDsAboveTheFloor: Gordon ids drawn one per seeded
+// task run in the imported keys' range, yet a Gordon-only task created
+// after them takes an id at or above the floor, clear of every imported
+// key, and no row can take a key another task holds.
 func TestGordonOnlyIDsAboveTheFloor(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(1, store.StatusBacklog), taskRow(2, store.StatusBacklog),
@@ -119,8 +119,8 @@ func TestGordonOnlyIDsAboveTheFloor(t *testing.T) {
 	}
 }
 
-// TestTaskKeysStayApart: a task from Vikunja keeps its Vikunja id as its
-// key, read back by it with its own Gordon id.
+// TestTaskKeysStayApart: an imported task keeps its former Vikunja id as
+// its key, read back by it with its own Gordon id.
 func TestTaskKeysStayApart(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	id := newGordon(t, s, "task:12/k")
@@ -128,10 +128,10 @@ func TestTaskKeysStayApart(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE task_key = 2309 AND id <> task_key`); n != 1 {
-		t.Fatal("a Vikunja task's key is not its Vikunja id")
+		t.Fatal("an imported task's key is its Gordon id")
 	}
 	if g, ok, err := s.GordonTaskByKey(ctx, 2309); !ok || err != nil || g.ID != gordonID(t, s, 2309) || g.Row.Key != 2309 {
-		t.Fatalf("GordonTaskByKey(Vikunja task) = %d (key %d), %v, %v; want Gordon id %d, key 2309", g.ID, g.Row.Key,
+		t.Fatalf("GordonTaskByKey(imported task) = %d (key %d), %v, %v; want Gordon id %d, key 2309", g.ID, g.Row.Key,
 			ok, err, gordonID(t, s, 2309))
 	}
 	if g, ok, err := s.GordonTaskByKey(ctx, id); !ok || err != nil || g.ID != id || g.Row.Key != id {
@@ -209,7 +209,7 @@ func importTaskAs(t *testing.T, s *store.Store, dbURL string, id int64, creator 
 const triageText = "fp a/B/c/D"
 
 // TestGordonTaskByKeyReadsAnImportedTask: a task imported from Vikunja
-// reads by its Vikunja id with its Gordon id, its creator from its
+// reads by its key (its former Vikunja id) with its Gordon id, its creator from its
 // created_by column, its auto-merge flag and its labels; a task only seeded (no
 // created_by) has no creator.
 func TestGordonTaskByKeyReadsAnImportedTask(t *testing.T) {
@@ -235,7 +235,7 @@ func TestGordonTaskByKeyReadsAnImportedTask(t *testing.T) {
 	}
 }
 
-// TestSetKeyedRelation: each Vikunja relation kind is stored in Gordon's
+// TestSetKeyedRelation: each relation kind is stored in Gordon's
 // one direction, by task key, read back from both sides; a repeat changes
 // nothing, a removal deletes it, an unknown kind fails.
 func TestSetKeyedRelation(t *testing.T) {
@@ -440,7 +440,7 @@ func TestGordonOnlyTranscriptByKey(t *testing.T) {
 
 // TestStatusChangeOnAGordonOnlyTask: a decision's seeded status change
 // naming a Gordon-only task's key changes its row and inserts none (no
-// Vikunja task of that id is seeded).
+// task of that key is seeded).
 func TestStatusChangeOnAGordonOnlyTask(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	id := newGordon(t, s, "task:12/k")

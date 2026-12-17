@@ -76,7 +76,7 @@ func TestHoldsQueueTheHoldOnItsRun(t *testing.T) {
 	}
 }
 
-var branchHold = notice.Hold{Run: runName, Reason: notice.HoldBranch, Branch: "kelos/vikunja-5", Holder: "other-1"}
+var branchHold = notice.Hold{Run: runName, Reason: notice.HoldBranch, Branch: "kelos/task-5", Holder: "other-1"}
 
 // TestHoldsNumberEachChangedHold: the same hold again keeps its notice's
 // seq; a new reason, back to an earlier one included, takes the next.
@@ -136,7 +136,7 @@ func TestChangedHoldPostsANewNotice(t *testing.T) {
 	}
 }
 
-// TestHoldsSkipRunsOfNoTask: a run of no Vikunja task (a review, or one
+// TestHoldsSkipRunsOfNoTask: a run of no task (a review, or one
 // with no task id) queues nothing.
 func TestHoldsSkipRunsOfNoTask(t *testing.T) {
 	q := &queueLog{}
@@ -154,7 +154,7 @@ func TestHoldsSkipRunsOfNoTask(t *testing.T) {
 	}
 }
 
-// heldExecutor is the Vikunja executor with task 5 open and the run in
+// heldExecutor is the task executor with task 5 open and the run in
 // state.
 func heldExecutor(t *testing.T, state string) (*Executor, *fake) {
 	f := newFake(t)

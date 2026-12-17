@@ -12,7 +12,7 @@ const SUBTASKS: AgentSubtasks = {
 		proposal('1'),
 		proposal('2', { state: 'APPROVED' }),
 		proposal('3', { state: 'APPROVED', task: '23' }),
-		proposal('4', { state: 'FAILED', outcome: 'not_created', failure: 'vikunja answered 500' }),
+		proposal('4', { state: 'FAILED', outcome: 'not_created', failure: 'store unavailable' }),
 		proposal('5')
 	],
 	wake: null
@@ -35,7 +35,7 @@ describe('ProposalsPanel', () => {
 		expect(within(rows[1]).getAllByRole('button').map((b) => b.textContent)).toEqual(['Reject']);
 		expect(within(rows[2]).queryAllByRole('button')).toEqual([]);
 		expect(within(rows[3]).queryAllByRole('button')).toEqual([]);
-		expect(rows[3].textContent).toContain('not created: vikunja answered 500');
+		expect(rows[3].textContent).toContain('not created: store unavailable');
 		await fireEvent.click(within(rows[1]).getByRole('button', { name: 'Reject' }));
 		expect(ondecide).toHaveBeenLastCalledWith('reject', ['2']);
 	});

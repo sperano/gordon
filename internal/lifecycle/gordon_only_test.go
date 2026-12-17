@@ -15,13 +15,13 @@ import (
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// onlyWorld is task 5 of project gordon (Vikunja 3), imported from
+// onlyWorld is task 5 of project gordon (id 3), imported from
 // Vikunja, and a task Gordon created in that project with the agent
 // claude-opus.
 func onlyWorld(t *testing.T) (*fake, *Executor, *fakeGordon, *fakeStarts, int64) {
 	t.Helper()
 	f := newFake(t)
-	f.put(Task{ID: 5, ProjectID: 3, Title: "Vikunja's", Index: importedID})
+	f.put(Task{ID: 5, ProjectID: 3, Title: "Imported", Index: importedID})
 	id := f.g.add(gordonTask{createKey: "task:3/k", desc: "<p>D</p>", row: store.TaskRow{Project: "gordon",
 		Title: "Gordon's", Agent: "claude-opus"}})
 	return f, executor(f, nil), f.g, f.starts, id
@@ -55,7 +55,7 @@ func announced(t *testing.T, ex *Executor, starts *fakeStarts, id int64, a actio
 
 // TestTaskReadsAGordonOnlyTaskFromGordon: the executor reads a task
 // from its row, its labels by title with their creators, its agent its
-// one assignee, the configured project's Vikunja id and its relations;
+// one assignee, the configured project's id and its relations;
 // a task imported from Vikunja reads the same way, its creator its
 // import's, and a task Gordon created on its own is created by Gordon's
 // user.
@@ -70,14 +70,14 @@ func TestTaskReadsAGordonOnlyTaskFromGordon(t *testing.T) {
 	got, err := ex.task(ctx, id)
 	want := Task{ID: id, ProjectID: 3, Title: "Gordon's", Description: "<p>D</p>", Index: id,
 		Labels: []Label{{Title: "auto-merge", CreatedBy: User{Username: "eric"}}}, Assignees: []User{{Username: "claude-opus"}},
-		RelatedTasks: map[string][]Related{store.RelationActionParentTask: {{ID: 5, Title: "Vikunja's", Index: importedID}}}}
+		RelatedTasks: map[string][]Related{store.RelationActionParentTask: {{ID: 5, Title: "Imported", Index: importedID}}}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("task %+v, %v\nwant %+v", got, err, want)
 	}
-	f.put(Task{ID: 5, ProjectID: 3, Title: "Vikunja's", Description: "<p>V</p>", CreatedBy: User{Username: "alice"},
+	f.put(Task{ID: 5, ProjectID: 3, Title: "Imported", Description: "<p>V</p>", CreatedBy: User{Username: "alice"},
 		Done: true})
 	parent, err := ex.task(ctx, 5)
-	wantParent := Task{ID: 5, ProjectID: 3, Title: "Vikunja's", Description: "<p>V</p>", Index: importedID,
+	wantParent := Task{ID: 5, ProjectID: 3, Title: "Imported", Description: "<p>V</p>", Index: importedID,
 		CreatedBy: User{Username: "alice"}, Done: true, Labels: []Label{}, Assignees: []User{},
 		RelatedTasks: map[string][]Related{store.RelationActionSubtask: {{ID: id, Title: "Gordon's", Index: id}}}}
 	if err != nil || !reflect.DeepEqual(parent, wantParent) {
@@ -352,8 +352,8 @@ func TestRelationsWithAGordonOnlyTask(t *testing.T) {
 	}
 	gt, _, _ := g.GordonTaskByKey(ctx, id)
 	want := []store.KeyedRelated{
-		{Kind: store.RelatedBlockedBy, Key: 5, GordonID: importedID, Project: "gordon", Title: "Vikunja's"},
-		{Kind: store.RelatedParent, Key: 5, GordonID: importedID, Project: "gordon", Title: "Vikunja's"}}
+		{Kind: store.RelatedBlockedBy, Key: 5, GordonID: importedID, Project: "gordon", Title: "Imported"},
+		{Kind: store.RelatedParent, Key: 5, GordonID: importedID, Project: "gordon", Title: "Imported"}}
 	if !reflect.DeepEqual(gt.Relations, want) || len(starts.queued) != 4 {
 		t.Fatalf("relations %+v, %d updates; want %+v, 4 (both tasks of each)", gt.Relations, len(starts.queued), want)
 	}

@@ -104,7 +104,7 @@ func TestNewTaskOptionsHideADatabaseFailure(t *testing.T) {
 }
 
 // TestCreateTaskStoresItsTypedFields: the fields are stored as sent (the
-// worker resolves the defaults), relations by Vikunja id.
+// worker resolves the defaults), relations by task key.
 func TestCreateTaskStoresItsTypedFields(t *testing.T) {
 	s := settingsStore()
 	r := &graph.Resolver{Store: s, Routing: testRouting(), Choices: graph.Choices{

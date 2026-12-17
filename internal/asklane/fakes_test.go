@@ -119,11 +119,11 @@ type fakeStore struct {
 	// onLock runs when the lock is taken, before fn: what changed while
 	// the ask waited for it.
 	onLock func()
-	// gordonIDs are the tasks' Gordon ids by Vikunja id (a task left out
+	// gordonIDs are the tasks' Gordon ids by task key (a task left out
 	// has no row); rowErr fails their read.
 	gordonIDs map[int64]int64
 	rowErr    error
-	// modes are the tasks' modes by Vikunja id (do when left out).
+	// modes are the tasks' modes by task key (do when left out).
 	modes map[int64]store.TaskMode
 	// statuses are the status changes written, in order: ChangeTaskStatus's
 	// and those a reply recorded with it; statusErr fails ChangeTaskStatus.

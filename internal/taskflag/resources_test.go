@@ -10,7 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// fakeResources is a store of task rows' choices by Vikunja task id,
+// fakeResources is a store of task rows' choices by task key,
 // recording each write; a task it lacks has no row, which reads none.
 type fakeResources struct {
 	rows       map[int64]route.Resources

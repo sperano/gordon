@@ -30,8 +30,8 @@ func TestTaskRunsGetTheirGordonTaskID(t *testing.T) {
 		s    sample
 		want int64
 	}{
-		"sample row":  {taskUpdated(vikunjaTask(gordonID), "claude-opus"), sampleGordonID},
-		"another row": {byGordonID(taskUpdated(vikunjaTask(gordonID), "claude-opus")), otherGordonID},
+		"sample row":  {taskUpdated(blockedTask(gordonID), "claude-opus"), sampleGordonID},
+		"another row": {byGordonID(taskUpdated(blockedTask(gordonID), "claude-opus")), otherGordonID},
 	} {
 		rn, _ := preparedBy(t, b, tc.s, run.TaskImplement)
 		if want := "\ngordon_task=" + strconv.Itoa(int(tc.want)); !strings.HasSuffix(rn.Task.Spec.Prompt, want) {
@@ -87,11 +87,11 @@ func TestRunsOfAnotherRowAreNamedAndBranchedByIt(t *testing.T) {
 		family                        run.Family
 	}{
 		{"implement", "grdn-128738-gordon-impl-opus", other, other,
-			byGordonID(taskUpdated(vikunjaTask(gordonID), "claude-opus")), run.TaskImplement},
+			byGordonID(taskUpdated(blockedTask(gordonID), "claude-opus")), run.TaskImplement},
 		{"follow-up", "grdn-128738-gordon-followup-msg42", other, other,
-			byGordonID(messageSent(vikunjaTask(gordonID, "pr open"))), run.TaskFollowUp},
+			byGordonID(messageSent(blockedTask(gordonID, "pr open"))), run.TaskFollowUp},
 		{"implement started by a do", "grdn-128738-gordon-impl-opus", other, other,
-			byGordonID(messageSent(vikunjaTask(gordonID))), run.TaskCommand},
+			byGordonID(messageSent(blockedTask(gordonID))), run.TaskCommand},
 		{"pr follow-up", "grdn-128738-gordon-followup-7-cmt555", other, "",
 			onTaskBranch(prComment()), run.PRFollowUp},
 	} {

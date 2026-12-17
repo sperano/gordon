@@ -55,7 +55,7 @@ func opsFixture(t *testing.T) dispatch.Config {
 }
 
 func opsSample() sample {
-	tk := vikunjaTask(gordonID)
+	tk := blockedTask(gordonID)
 	tk.Mode, tk.OpsTarget = event.NewTaskOps, "cluster"
 	return taskUpdated(tk, "claude-opus")
 }
@@ -84,7 +84,7 @@ func TestOpsTask(t *testing.T) {
 		t.Fatalf("the ops Task %s opens its PR from %q, want %q", task.Metadata.Name, got, agentBranch)
 	}
 	// The implementation Task of the same configuration is unchanged.
-	impl, _ := preparedWith(t, opsRouting(), cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
+	impl, _ := preparedWith(t, opsRouting(), cfg, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
 	if strings.Contains(impl.Task.Spec.Prompt, opsParagraph) || impl.Task.Metadata.Labels[dispatch.ProfileLabel] != "default" {
 		t.Fatalf("implementation Task took the ops template: %v", impl.Task.Metadata.Labels)
 	}
@@ -97,7 +97,7 @@ func TestOpsTask(t *testing.T) {
 // PR opener takes the Task's branch, whatever its name.
 func TestFollowUpPROpenerTakesTheBranch(t *testing.T) {
 	cfg := fixture(t)
-	rn, _ := prepared(t, cfg, messageSent(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp)
+	rn, _ := prepared(t, cfg, messageSent(blockedTask(gordonID, "pr open")), run.TaskFollowUp)
 	if rn.Task == nil {
 		t.Fatal("run has no Task")
 	}

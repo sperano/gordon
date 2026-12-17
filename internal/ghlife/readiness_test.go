@@ -97,17 +97,17 @@ func (g *mergeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// vikunjaNotices records the notices the merge asks the Vikunja executor for.
-type vikunjaNotices struct{ posted []action.Action }
+// taskNotices records the notices the merge asks the task executor for.
+type taskNotices struct{ posted []action.Action }
 
-func (v *vikunjaNotices) Execute(_ context.Context, a action.Action) error {
+func (v *taskNotices) Execute(_ context.Context, a action.Action) error {
 	v.posted = append(v.posted, a)
 	return nil
 }
 
-func (v *vikunjaNotices) Recover(context.Context, action.Action) (bool, error) { return false, nil }
+func (v *taskNotices) Recover(context.Context, action.Action) (bool, error) { return false, nil }
 
-func mergeExecutor(g *mergeGitHub, v *vikunjaNotices) *Executor {
+func mergeExecutor(g *mergeGitHub, v *taskNotices) *Executor {
 	ex := &Executor{W: &Writer{App: g, BaseURL: g.URL, HTTP: g.Client()}, Policy: profile.Defaults().Policy}
 	if v != nil {
 		ex.Tasks = v
@@ -123,7 +123,7 @@ func mergeAction() action.Action {
 
 func TestMergePinsTheHead(t *testing.T) {
 	g := newMergeGitHub(t)
-	ex := mergeExecutor(g, &vikunjaNotices{})
+	ex := mergeExecutor(g, &taskNotices{})
 	ex.Policy.Readiness.MergeMethod = "rebase"
 	for range 2 {
 		if err := ex.Execute(ctx, mergeAction()); err != nil {
@@ -177,7 +177,7 @@ func TestMergeRefusalIsReported(t *testing.T) {
 	g := newMergeGitHub(t)
 	g.answer = http.StatusMethodNotAllowed
 	g.answerBody = "{\"message\":\"Pull Request is not mergeable\",\n  \"status\":\"405\"}"
-	v := &vikunjaNotices{}
+	v := &taskNotices{}
 	if err := mergeExecutor(g, v).Execute(ctx, mergeAction()); err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestMergeRetriesWhatIsNoRefusal(t *testing.T) {
 	for _, c := range cases {
 		g := newMergeGitHub(t)
 		g.answer, g.limited = c.status, c.limited
-		v := &vikunjaNotices{}
+		v := &taskNotices{}
 		if err := mergeExecutor(g, v).Execute(ctx, mergeAction()); err == nil || len(v.posted) != 0 {
 			t.Errorf("%s: %v with notices %v, want the error and no refusal notice", c.name, err, v.posted)
 		}
@@ -234,7 +234,7 @@ func TestMergeRetriesWhatIsNoRefusal(t *testing.T) {
 		}
 		g.serve(w, r)
 	})
-	v := &vikunjaNotices{}
+	v := &taskNotices{}
 	if err := mergeExecutor(g, v).Execute(ctx, mergeAction()); err != nil || len(v.posted) != 0 {
 		t.Errorf("merged meanwhile: %v, notices %v", err, v.posted)
 	}

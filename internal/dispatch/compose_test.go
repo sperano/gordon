@@ -32,7 +32,7 @@ func effortTask(t *testing.T, variant string) *kelos.PodOverrides {
 	if _, ok := cfg.Variants[variant]; !ok {
 		cfg.Variants[variant] = dispatch.VariantSpec{}
 	}
-	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID), variant), run.TaskImplement)
+	rn, _ := prepared(t, cfg, taskUpdated(blockedTask(gordonID), variant), run.TaskImplement)
 	return rn.Task.Spec.Worker.PodOverrides
 }
 
@@ -117,7 +117,7 @@ func TestEmptyEnvValueIsLeftOut(t *testing.T) {
 		json.RawMessage(`{"name":"`+initName+`","env":[{"name":"KEEP","value":"1"},`+renderedEnv+`,`+staticEnv+`]}`))
 	cfg.Families[run.TaskImplement] = f
 	cfg.Variants[noEffortVariant] = dispatch.VariantSpec{}
-	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID), noEffortVariant), run.TaskImplement)
+	rn, _ := prepared(t, cfg, taskUpdated(blockedTask(gordonID), noEffortVariant), run.TaskImplement)
 	po := rn.Task.Spec.Worker.PodOverrides
 	init := initEnv(t, po, initName)
 	for where, env := range map[string][]json.RawMessage{"env": po.Env, "init env": init} {
@@ -149,7 +149,7 @@ func implementPod(t *testing.T, familyVol, profileVol, familyMount, profileMount
 	p.Pod.Volumes = append(p.Pod.Volumes, json.RawMessage(profileVol))
 	p.Pod.VolumeMounts = append(p.Pod.VolumeMounts, json.RawMessage(profileMount))
 	cfg.Profiles["default"] = p
-	return preparedCoreDecision(t, cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"))
+	return preparedCoreDecision(t, cfg, taskUpdated(blockedTask(gordonID), "claude-opus"))
 }
 
 func count(list []json.RawMessage, key, value string) int {
@@ -208,7 +208,7 @@ func TestOmitIfEmptyFindsAnEscapedKey(t *testing.T) {
 		json.RawMessage(`{"name":"X_EMPTY","value":"","gordon\u004fmitIfEmpty":true}`),
 		json.RawMessage(`{"name":"X_SET","value":"1","gordon\u004fmitIfEmpty":true}`))
 	cfg.Families[run.TaskImplement] = f
-	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
+	rn, _ := prepared(t, cfg, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
 	po := rn.Task.Spec.Worker.PodOverrides
 	if e, ok := envEntry(po.Env, "X_EMPTY"); ok {
 		t.Fatalf("env X_EMPTY = %v, want it omitted", e)

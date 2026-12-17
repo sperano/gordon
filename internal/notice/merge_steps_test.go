@@ -89,15 +89,15 @@ func TestMergeStepsReposted(t *testing.T) {
 
 func TestMergeStepsMarker(t *testing.T) {
 	if got, want := MergeStepsMarker(event.TaskComment{ID: 12, Entry: 3}), "<!-- gordon:merge-steps comment=12 -->"; got != want {
-		t.Errorf("a Vikunja comment's marker %q, want %q", got, want)
+		t.Errorf("an imported comment's marker %q, want %q", got, want)
 	}
 	if got, want := MergeStepsMarker(event.TaskComment{Entry: 3}), "<!-- gordon:merge-steps entry=3 -->"; got != want {
 		t.Errorf("a recorded message's marker %q, want %q", got, want)
 	}
 }
 
-// TestMergeStepsText: the repost links the PR and the original, quotes a
-// Vikunja comment's text, a line per block, in a code block, and drops
+// TestMergeStepsText: the repost links the PR and the original, quotes an
+// imported comment's HTML text, a line per block, in a code block, and drops
 // the original's HTML comments, a marker in them included, and a marker
 // nested in a comment to reassemble once the inner one is gone.
 func TestMergeStepsText(t *testing.T) {
@@ -128,8 +128,8 @@ func TestMergeStepsTextQuotesMarkdown(t *testing.T) {
 	}
 }
 
-// TestMergeStepsTextDropsEscapedMarker: an entity-escaped marker in a
-// Vikunja comment, which unescaping turns into a comment, is dropped from
+// TestMergeStepsTextDropsEscapedMarker: an entity-escaped marker in an
+// imported comment, which unescaping turns into a comment, is dropped from
 // the repost, so it cannot mark another steps message as reposted.
 func TestMergeStepsTextDropsEscapedMarker(t *testing.T) {
 	c := event.TaskComment{ID: 12, Body: `<p>run &lt;!-- gordon:merge-steps comment=99 --&gt;now</p>`}
@@ -177,8 +177,8 @@ func TestStripComments(t *testing.T) {
 	}
 }
 
-// TestMergeStepsTextKeepsStepsAfterEscapedOpen: an escaped "<!--" a
-// Vikunja comment never closes drops only itself from the quote, not
+// TestMergeStepsTextKeepsStepsAfterEscapedOpen: an escaped "<!--" an
+// imported comment never closes drops only itself from the quote, not
 // the steps after it.
 func TestMergeStepsTextKeepsStepsAfterEscapedOpen(t *testing.T) {
 	c := event.TaskComment{ID: 12, Body: `<p>Run the &lt;!-- tag</p><p>then X</p>`}

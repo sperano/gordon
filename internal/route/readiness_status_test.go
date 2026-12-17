@@ -9,7 +9,7 @@ import (
 	"github.com/sperano/gordon/internal/route"
 )
 
-// readyTaskID is readyState's Vikunja task.
+// readyTaskID is readyState's task.
 const readyTaskID = 5
 
 var (

@@ -15,7 +15,7 @@ import (
 // fakeSubtasks answers the own task's agent subtasks and latest run.
 type fakeSubtasks struct {
 	have route.AgentSubtasks
-	// of are the subtasks of tasks other than ownTask, by Vikunja id.
+	// of are the subtasks of tasks other than ownTask, by task key.
 	of  map[int64]route.AgentSubtasks
 	run string
 	// err fails AgentSubtasksOf.
@@ -195,7 +195,7 @@ func TestCreateSubtaskIsOneProposal(t *testing.T) {
 }
 
 // TestWaitForSubtasksTakesGordonIDs: wait_for_subtasks queues the wake
-// request over the subtasks' Vikunja ids; an unknown id is refused.
+// request over the subtasks' task keys; an unknown id is refused.
 func TestWaitForSubtasksTakesGordonIDs(t *testing.T) {
 	f, cmds, _ := withSubtasks(t)
 	a := accepted(t, f.call(ToolWaitSubtasks, `{"task_ids":[9]}`))

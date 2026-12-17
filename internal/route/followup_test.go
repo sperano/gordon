@@ -18,7 +18,7 @@ func implicitRouter() route.Router {
 
 const implicitText = "<p>also cover the README</p>"
 
-// closed is task 5, assigned to claude-opus, closed in Vikunja: done, or
+// closed is task 5, assigned to claude-opus, closed: done, or
 // won't do with the Won't Do label.
 func closed(labels ...string) *event.Task {
 	t := fresh(5, 136, labels, "claude-opus")

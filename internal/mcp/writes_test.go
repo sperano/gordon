@@ -76,7 +76,7 @@ func (f *fakeCommands) AcceptAgentCommand(_ context.Context, c event.Command) (s
 	return c.DeliveryKey(), false, nil
 }
 
-// otherProjectRow is Gordon task 12 (Vikunja 2400), of another project
+// otherProjectRow is Gordon task 12 (task key 2400), of another project
 // and unrelated to the own task.
 var otherProjectRow = store.TaskRow{Key: 2400, Project: "vigie", Title: "elsewhere"}
 

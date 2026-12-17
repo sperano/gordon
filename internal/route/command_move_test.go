@@ -17,7 +17,7 @@ func moveTo(project string) event.Command {
 }
 
 // TestCommandMove: a move to another configured project is one
-// move-task action per command, naming the project's Vikunja id and its
+// move-task action per command, naming the project's id and its
 // name; it changes no status. A closed pull request does not hold it.
 func TestCommandMove(t *testing.T) {
 	for _, c := range []struct {

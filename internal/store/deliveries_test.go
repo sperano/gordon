@@ -13,7 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// deliveryTask is the Vikunja task the delivery tests' runs answer.
+// deliveryTask is the task key the delivery tests' runs answer.
 const deliveryTask = 7
 
 // inboundRun is a run seedInbound records.
