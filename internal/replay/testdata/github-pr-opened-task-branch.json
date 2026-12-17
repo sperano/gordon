@@ -1,5 +1,5 @@
 {
-  "description": "An agent PR on a kelos/task-<Gordon id> branch opens: its runs lead with grdn-<Gordon id>, and its task (read by the task key the branch's Gordon id resolves to) is labelled and told, its row going to review.",
+  "description": "An agent PR on a kelos/task-<Gordon id> branch opens: its runs lead with grdn-<Gordon id>, and its task (read by the branch's Gordon id) is labelled and told, its row going to review.",
   "delivery": {
     "source": "github",
     "headers": {

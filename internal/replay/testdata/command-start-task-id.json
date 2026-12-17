@@ -1,5 +1,5 @@
 {
-  "description": "A task created since the runs were keyed by Gordon's task id starts its implementation run named grdn-<Gordon id> on the kelos/task-<Gordon id> branch; its notices and status target the task by its task key.",
+  "description": "A task created since the runs were keyed by Gordon's task id starts its implementation run named grdn-<Gordon id> on the kelos/task-<Gordon id> branch; its notices and status target the task by its Gordon id.",
   "delivery": {
     "source": "command",
     "body": {

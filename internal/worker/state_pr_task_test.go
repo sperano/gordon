@@ -81,20 +81,21 @@ func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
 }
 
 // TestStateReaderLinkedTaskWithoutARow: a branch naming a Gordon id no
-// task row has links no task (ID 0, so no suggestions count) and reads
+// task row has links no task (ID 0, no fix-suggestions flag) and reads
 // no labels, its runs still leading with the branch's id.
 func TestStateReaderLinkedTaskWithoutARow(t *testing.T) {
 	cfg := profile.Defaults()
 	proj := cfg.Projects[0].Name
 	agent := fixedPRs{pr: event.PullRequest{Number: 3, Repository: cfg.Projects[0].Repository, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
 		HeadRef: "kelos/task-5"}}
-	linked := &fakeLinked{defaults: map[string]string{proj: "claude-sonnet"}, suggestions: map[int64]bool{5: true}}
+	linked := &fakeLinked{defaults: map[string]string{proj: "claude-sonnet"}}
 	tasks := taskFive()
 	st, err := StateReader{Config: cfg, PRs: agent, Linked: linked, Tasks: tasks}.Read(context.Background(),
 		prCommentEvent(cfg), replay.Ledger{})
-	want := route.PRTask{Ref: run.GordonRef(5), DefaultAgent: "claude-sonnet", FixSuggestions: true}
+	want := route.PRTask{Ref: run.GordonRef(5), DefaultAgent: "claude-sonnet"}
 	if err != nil || st.PRTask == nil || st.PRTask.ID != 0 || st.PRTask.Ref != want.Ref ||
-		st.PRTask.DefaultAgent != want.DefaultAgent || len(st.PRTask.Labels) != 0 || tasks.reads != 0 {
+		st.PRTask.DefaultAgent != want.DefaultAgent || st.PRTask.FixSuggestions || len(st.PRTask.Labels) != 0 ||
+		tasks.reads != 0 {
 		t.Fatalf("linked task %+v (%v) after %d task reads, want %+v", st.PRTask, err, tasks.reads, want)
 	}
 	if st.PRTask.GordonID() != 5 {

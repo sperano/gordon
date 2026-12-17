@@ -318,8 +318,8 @@ labels, ntfy and auto-merge.
   the description are the only columns the web role may `UPDATE`, ended by
   triggers on new activity and on the last open blocker settling or its
   blocked-by relation being removed; `task_relations`: parent, blocked by,
-  related; a decision's status change written in its transaction, a task the
-  sync has not seen created from its seed, and the row's status projected as
+  related; a decision's status change written in its transaction (a task
+  without a row is left unchanged), and the row's status projected as
   a `project-status` action when it changed or the card shows another), the
   synthetic deliveries a decision asks for (requeues, re-reviews, and
   Gordon's own start commands, keyed `gordon-<digest of the deciding

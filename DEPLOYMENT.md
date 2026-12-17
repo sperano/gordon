@@ -1154,8 +1154,10 @@ on): the thread (`transcript_entries`, a subtask event's ref included),
 `agent_subtasks` and `subtask_wakes`, run identities' `task_id`, an
 unsubmitted run's Task (its MCP token Secret and task label), the
 actions not yet done (their `task/<id>` target, a set-relation's other
-task, an ask's task, a merge's task), a subtask's create key, and the
-triggers writing a task's thread or wakes. A key naming no task moves
+task, an ask's task, a merge's task), the inbox deliveries not yet
+decided (a command's task, chain and related tasks, a task update's
+task), a subtask's create key, and the triggers writing a task's
+thread, wakes or snooze. A key naming no task moves
 past 2^52, where no task's id is, and stays unread. Each column moves
 in two passes (every key out of the way, then back as its task's id), so
 one task's new id never meets another's old key. It then sets every
@@ -3096,8 +3098,7 @@ use, nor `gordon-`, which Gordon's own start commands use, nor `web-`,
 which the web app's commands use: 400). Only
 Gordon's own start (the `X-Gordon-Synthetic` header) may name a chain
 parent (`chain`); the body takes no such field. It stores the command in the inbox as delivery
-`command/task/<task id>/<key>` (the task's former Vikunja id, or its Gordon id
-when only Gordon holds it) with no project scope (a command never
+`command/task/<task id>/<key>` (the task's Gordon id) with no project scope (a command never
 waits behind a project's deliveries) and answers 202
 `{"task_id","command","delivery_key","duplicate"}`; a key
 already sent for the task answers `"duplicate": true` without `command`:

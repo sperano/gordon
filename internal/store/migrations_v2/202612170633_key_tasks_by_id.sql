@@ -70,10 +70,10 @@ CREATE FUNCTION pg_temp.rekey_command(b jsonb) RETURNS jsonb LANGUAGE plpgsql ST
 DECLARE
     i integer;
 BEGIN
-    b := pg_temp.rekey_at(pg_temp.rekey_at(pg_temp.rekey_at(b, '{task}'), '{chain}'), '{relation,other}');
+    b := pg_temp.rekey_at(pg_temp.rekey_at(pg_temp.rekey_at(b, '{task}'), '{chain}'), '{relation,other_task}');
     IF jsonb_typeof(b #> '{new_task,relations}') = 'array' THEN
         FOR i IN 0 .. jsonb_array_length(b #> '{new_task,relations}') - 1 LOOP
-            b := pg_temp.rekey_at(b, ARRAY['new_task', 'relations', i::text, 'other']);
+            b := pg_temp.rekey_at(b, ARRAY['new_task', 'relations', i::text, 'other_task']);
         END LOOP;
     END IF;
     RETURN b;

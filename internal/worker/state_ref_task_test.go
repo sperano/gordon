@@ -33,7 +33,8 @@ func TestReadRefTask(t *testing.T) {
 }
 
 // TestReadTaskPrefersTheTaskID: reads naming a task read it; reads
-// naming only a branch read the branch's task.
+// naming only a branch read the branch's task; reads naming both read
+// the task.
 func TestReadTaskPrefersTheTaskID(t *testing.T) {
 	ctx := context.Background()
 	r := StateReader{Tasks: &fakeTasks{tasks: map[int64]event.Task{5: {ID: 5}, 6: {ID: 6}}}}
@@ -42,6 +43,9 @@ func TestReadTaskPrefersTheTaskID(t *testing.T) {
 	}
 	if got, err := r.readTask(ctx, route.Reads{Branch: run.GordonRef(5)}); err != nil || got.ID != 5 || got.GordonID != 5 {
 		t.Errorf("Branch: %+v, %v", got, err)
+	}
+	if got, err := r.readTask(ctx, route.Reads{Task: 6, Branch: run.GordonRef(5)}); err != nil || got.ID != 6 {
+		t.Errorf("Task and Branch: %+v, %v", got, err)
 	}
 }
 

@@ -45,12 +45,8 @@ func seedRekey(t *testing.T, dbURL string) {
 	storetest.Exec(t, dbURL, `INSERT INTO agent_subtasks (parent, key, batch, position, title, mode, state, subtask)
 		VALUES ($1, 'k1', 'b1', 0, 'S', 'do', 'approved', $2)`, rekeyAKey, rekeyBKey)
 	inbox := seedOldInbox(t, dbURL, "rekey/seed", "vikunja/task.updated", "done")
-	storetest.Exec(t, dbURL, `INSERT INTO inbox (source, delivery_key, kind, body, state) VALUES
-		('command', 'rekey/cmd', 'command/task', convert_to($1, 'UTF8'), 'pending'),
-		('command', 'rekey/cmd-done', 'command/task', convert_to($1, 'UTF8'), 'done'),
-		('task', 'rekey/update', 'task/updated', convert_to($2, 'UTF8'), 'pending')`,
-		`{"key": "k", "name": "set-relation", "task": 1500, "relation": {"kind": "parent", "other": 2000}}`,
-		`{"data": {"task": {"id": 1500, "project_id": 1}}, "event_name": "task.updated"}`)
+	seedRekeyInbox(t, dbURL)
+	seedRekeyKeyTables(t, dbURL, inbox)
 	storetest.Exec(t, dbURL, `INSERT INTO runs (name, family, inbox_id, identity, profile, state, task) VALUES
 		('run-a', 'task-implement', $1, '{"task_id": 1500, "gordon_task_id": 5}', '{}', 'submitting',
 			'{"metadata": {"labels": {"vikunja.spe.quebec/task": "1500"}}, "spec": {"secret": "gordon-mcp-task-1500"}}'),
@@ -62,6 +58,59 @@ func seedRekey(t *testing.T, dbURL string) {
 		($1, 'relation', 'set-relation', 'task/2000', 'parent:1500', '', 'f', 'pending'),
 		($1, 'ask', 'ask-session', 'kelos-session/ns/ask', '1500/web-k', '{"task": 1500, "text": "hi"}', 'f', 'pending'),
 		($1, 'merge', 'merge-pull-request', 'github/o/r/pull/1', 'abc', '1500', 'f', 'running')`, inbox)
+}
+
+// seedRekeyInbox writes deliveries naming tasks by key: pending commands
+// (a set-relation, a chained start, a create-task with a related task),
+// a decided one, and a pending task update.
+func seedRekeyInbox(t *testing.T, dbURL string) {
+	t.Helper()
+	storetest.Exec(t, dbURL, `INSERT INTO inbox (source, delivery_key, kind, body, state) VALUES
+		('command', 'rekey/cmd', 'command/task', convert_to($1, 'UTF8'), 'pending'),
+		('command', 'rekey/cmd-done', 'command/task', convert_to($1, 'UTF8'), 'done'),
+		('command', 'rekey/cmd-start', 'command/task', convert_to($2, 'UTF8'), 'pending'),
+		('command', 'rekey/cmd-new', 'command/task', convert_to($3, 'UTF8'), 'pending'),
+		('task', 'rekey/update', 'task/updated', convert_to($4, 'UTF8'), 'pending')`,
+		`{"key": "k", "name": "set-relation", "task": 1500, "relation": {"kind": "parent", "other_task": 2000}}`,
+		`{"key": "k", "name": "start", "task": 1500, "chain": 2000}`,
+		`{"key": "k", "name": "create-task", "project": "gordon", "new_task": {"title": "T", "relations": `+
+			`[{"kind": "parent", "other_task": 2000}, {"kind": "related", "other_task": 1500}]}}`,
+		`{"data": {"task": {"id": 1500, "project_id": 1}}, "event_name": "task.updated"}`)
+}
+
+// seedRekeyKeyTables writes one row under A's key and one under B's in
+// each remaining table keyed by task.
+func seedRekeyKeyTables(t *testing.T, dbURL string, inbox int64) {
+	t.Helper()
+	storetest.Exec(t, dbURL, `INSERT INTO task_pull_requests (repository, number, vikunja_id) VALUES
+		('o/r', 1, $1), ('o/r', 2, $2)`, rekeyAKey, rekeyBKey)
+	storetest.Exec(t, dbURL, `INSERT INTO pull_request_files (repository, number, vikunja_id) VALUES
+		('o/r', 1, $1), ('o/r', 2, $2)`, rekeyAKey, rekeyBKey)
+	storetest.Exec(t, dbURL, `INSERT INTO post_merge_steps (vikunja_id, position, recipe) VALUES
+		($1, 1, 'dns'), ($2, 1, 'dns')`, rekeyAKey, rekeyBKey)
+	storetest.Exec(t, dbURL, `INSERT INTO run_deliveries
+		(run_name, inbox_id, vikunja_id, queued_run, queued_inbox, source, body) VALUES
+		('run-a', $3, $1, 'q-a', $3, 'gordon', 'a'), ('run-b', $3, $2, 'q-b', $3, 'gordon', 'b')`,
+		rekeyAKey, rekeyBKey, inbox)
+	storetest.Exec(t, dbURL, `INSERT INTO run_streams (task_uid, run_name, vikunja_id) VALUES
+		('a1', 'run-a', $1), ('b1', 'run-b', $2)`, rekeyAKey, rekeyBKey)
+	storetest.Exec(t, dbURL, `INSERT INTO agent_sessions (task_uid, vikunja_id, run_name, session_id, body, bytes, sha256)
+		VALUES ('a1', $1, 'run-a', gen_random_uuid(), '', 0, sha256('')),
+			('b1', $2, 'run-b', gen_random_uuid(), '', 0, sha256(''))`, rekeyAKey, rekeyBKey)
+	storetest.Exec(t, dbURL, `INSERT INTO subtask_wakes (parent, state, members, requests) VALUES
+		($1, 'cancelled', '{1}', '{a}'), ($2, 'pending', '{1}', '{b}')`, rekeyAKey, rekeyBKey)
+}
+
+// rekeyKeyTables are the tables seedRekeyKeyTables writes, with their
+// task column.
+var rekeyKeyTables = []struct{ table, column string }{
+	{"task_pull_requests", "vikunja_id"},
+	{"pull_request_files", "vikunja_id"},
+	{"post_merge_steps", "vikunja_id"},
+	{"run_deliveries", "vikunja_id"},
+	{"run_streams", "vikunja_id"},
+	{"agent_sessions", "vikunja_id"},
+	{"subtask_wakes", "parent"},
 }
 
 // TestKeyTasksByIDMigration: every stored key of an imported task becomes
@@ -82,6 +131,10 @@ func TestKeyTasksByIDMigration(t *testing.T) {
 	expectString(t, dbURL, "subtask event ref", `SELECT ref FROM transcript_entries WHERE key = 'sub'`, "1500")
 	expectInt64s(t, dbURL, "ntfy sends", `SELECT vikunja_id FROM ntfy_sends ORDER BY vikunja_id`,
 		[]int64{rekeyA, rekeyB})
+	for _, kt := range rekeyKeyTables {
+		expectInt64s(t, dbURL, kt.table, `SELECT `+kt.column+` FROM `+kt.table+` ORDER BY `+kt.column,
+			[]int64{rekeyA, rekeyB})
+	}
 	expectString(t, dbURL, "agent subtask", `SELECT parent || '>' || subtask FROM agent_subtasks`, "5>1500")
 	expectString(t, dbURL, "subtask create key", `SELECT create_key FROM tasks WHERE id = 1000001`, "subtask:5/k1")
 	expectString(t, dbURL, "runs' tasks", `SELECT string_agg(name || '=' || (identity->>'task_id'), ',' ORDER BY name) FROM runs`,
@@ -90,8 +143,11 @@ func TestKeyTasksByIDMigration(t *testing.T) {
 		`{"spec": {"secret": "gordon-mcp-task-5"}, "metadata": {"labels": {"vikunja.spe.quebec/task": "5"}}}`)
 	expectString(t, dbURL, "inbox", `SELECT string_agg(delivery_key || '=' || convert_from(body, 'UTF8'), ',' ORDER BY delivery_key)
 		FROM inbox WHERE delivery_key LIKE 'rekey/%' AND delivery_key <> 'rekey/seed'`,
-		`rekey/cmd={"key": "k", "name": "set-relation", "task": 5, "relation": {"kind": "parent", "other": 1500}},`+
-			`rekey/cmd-done={"key": "k", "name": "set-relation", "task": 1500, "relation": {"kind": "parent", "other": 2000}},`+
+		`rekey/cmd={"key": "k", "name": "set-relation", "task": 5, "relation": {"kind": "parent", "other_task": 1500}},`+
+			`rekey/cmd-done={"key": "k", "name": "set-relation", "task": 1500, "relation": {"kind": "parent", "other_task": 2000}},`+
+			`rekey/cmd-new={"key": "k", "name": "create-task", "project": "gordon", "new_task": {"title": "T", "relations": `+
+			`[{"kind": "parent", "other_task": 1500}, {"kind": "related", "other_task": 5}]}},`+
+			`rekey/cmd-start={"key": "k", "name": "start", "task": 5, "chain": 1500},`+
 			`rekey/update={"data": {"task": {"id": 5, "project_id": 1}}, "event_name": "task.updated"}`)
 	expectString(t, dbURL, "actions", `SELECT string_agg(key || '=' || target || '|' || value || '|' || detail, ',' ORDER BY key)
 		FROM actions WHERE key IN ('ask', 'done', 'merge', 'pending', 'relation')`,
