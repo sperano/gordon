@@ -3,6 +3,7 @@ package run
 import (
 	"fmt"
 	"slices"
+	"strconv"
 )
 
 // prFamilies are the families of runs on a pull request, which push its
@@ -23,14 +24,22 @@ func (i Identity) lead() (string, bool) {
 func (i Identity) Task() TaskRef { return GordonRef(i.GordonTaskID) }
 
 // TaskBranch is the agent branch of the identity's task, whether or not
-// the run clones it (an answer reads it): kelos/task-<GordonTaskID>; ""
-// for a run without a Gordon id, or on a pull request (its branch is its
+// the run clones it (an answer reads it): kelos/task-<GordonTaskID>; for
+// a task run stored before every run had a Gordon id (a limit restart
+// rebuilds it), the branch its task pushed then, kelos/vikunja-<TaskID>;
+// "" for a run without a task, or on a pull request (its branch is its
 // head, whatever task it names).
 func (i Identity) TaskBranch() string {
-	if i.GordonTaskID <= 0 || slices.Contains(prFamilies, i.Family) {
+	switch {
+	case slices.Contains(prFamilies, i.Family):
+		return ""
+	case i.GordonTaskID > 0:
+		return i.Task().Branch()
+	case i.TaskID > 0:
+		return storedBranchPrefix + strconv.FormatInt(i.TaskID, 10)
+	default:
 		return ""
 	}
-	return i.Task().Branch()
 }
 
 // prRunName names a pull-request run <lead>-<workspace>-<kind>-<detail>

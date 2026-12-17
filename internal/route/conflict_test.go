@@ -19,11 +19,17 @@ const (
 // on vigie's PR 4, synthetic unless webhook.
 func conflictEvent(t *testing.T, workspace string, webhook bool) event.Delivery {
 	t.Helper()
+	return conflictEventOn(t, workspace, "kelos/task-5", webhook)
+}
+
+// conflictEventOn is conflictEvent on a pull request whose head is head.
+func conflictEventOn(t *testing.T, workspace, head string, webhook bool) event.Delivery {
+	t.Helper()
 	d := ghDelivery(t, "pull_request", map[string]any{"action": event.ActionConflict, "sender": map[string]any{"login": "sperano"},
 		"gordon": map[string]any{"workspace": workspace},
 		"pull_request": map[string]any{"number": 4, "state": "open", "user": map[string]any{"login": "sperano"},
 			"base": map[string]any{"ref": "main", "sha": conflictBase},
-			"head": map[string]any{"ref": "kelos/task-5", "sha": conflictHead, "repo": map[string]any{"full_name": repo}}}})
+			"head": map[string]any{"ref": head, "sha": conflictHead, "repo": map[string]any{"full_name": repo}}}})
 	if !webhook {
 		d.Headers[event.SyntheticHeader] = "reconcile"
 	}

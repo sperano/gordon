@@ -6,6 +6,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/run"
 )
 
 // labelModeStart is the owner's start of task 5 in hollingsworth with
@@ -84,20 +85,21 @@ func TestTaskRunsLeadWithTheGordonID(t *testing.T) {
 
 // TestPRRunsLeadWithTheGordonID: a follow-up, a review and a conflict run
 // on a kelos/task-<id> pull request lead with that Gordon id and push the
-// head; on a former kelos/vikunja-<id> branch, which names no task, they
-// lead with notask- and the head is not linked.
+// head; on a former kelos/vikunja-<id> branch, which names no task, the
+// follow-up and the review lead with notask- and its conflict is ignored
+// (no linked task).
 func TestPRRunsLeadWithTheGordonID(t *testing.T) {
 	cases := []struct {
 		name   string
 		head   string
 		review string
 		follow string
-		clash  string
+		clash  string // "" when the conflict is ignored
 	}{
 		{"task branch", "kelos/task-5", "grdn-5-vigie-challenger-4-abc12345", "grdn-5-vigie-followup-4-cmt77",
 			"grdn-5-vigie-conflict-4-89abcdef-abc12345"},
 		{"former Vikunja branch", "kelos/vikunja-5", "notask-vigie-challenger-4-abc12345", "notask-vigie-followup-4-cmt77",
-			"notask-f58dee80-conflict-4-89abcdef-abc12345"},
+			""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -116,6 +118,15 @@ func TestPRRunsLeadWithTheGordonID(t *testing.T) {
 				withLinked(route.State{PullRequest: pr()}), replay.Ledger{}))
 			if rn := onlyRun(t, fd); rn.Name != c.follow || rn.Branch != c.head {
 				t.Errorf("follow-up %s on %s, want %s on %s", rn.Name, rn.Branch, c.follow, c.head)
+			}
+			conflicted := conflictedPR()
+			conflicted.HeadRef = c.head
+			fd = family(t, r.DecideAuthenticated(conflictEventOn(t, "vigie", c.head, false),
+				withLinked(route.State{PullRequest: conflicted}), replay.Ledger{}))
+			if c.clash == "" {
+				expectFamily(t, fd, run.PRConflict, route.Ignore, route.ReasonNoLinkedTask)
+			} else if rn := onlyRun(t, fd); rn.Name != c.clash || rn.Branch != c.head {
+				t.Errorf("conflict %s on %s, want %s on %s", rn.Name, rn.Branch, c.clash, c.head)
 			}
 		})
 	}

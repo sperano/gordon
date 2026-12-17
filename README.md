@@ -55,7 +55,9 @@ labels, ntfy and auto-merge.
   separate word (`<source>-<subject>-<reviewer>-<detail>`): a run tied to a
   task leads with `grdn-<Gordon id>` (`grdn-<task>` below; a task with no
   row gets one before its run is named), one on a PR with no task with
-  `notask-`; a task-led name that would pass the 63-character label limit
+  `notask-`, and a limit restart of a task run stored without a Gordon id
+  with `notask-<ledger key>` (it keeps its `kelos/vikunja-<ledger key>`
+  branch); a task-led name that would pass the 63-character label limit
   keeps its lead and carries the workspace's code (the first 8 hex digits of
   its SHA-256) in place of the workspace. Implementation
   `grdn-<task>-<project>-impl-<short variant>`, ops

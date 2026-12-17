@@ -175,13 +175,15 @@ func TestShortVariant(t *testing.T) {
 }
 
 // TestTaskBranch: the task's agent branch whether or not the run clones
-// it, "" without a task.
+// it (kelos/vikunja-<ledger key> for one stored without a Gordon id),
+// "" without a task.
 func TestTaskBranch(t *testing.T) {
 	cases := []struct {
 		id   Identity
 		want string
 	}{
-		{Identity{Family: TaskFollowUpAnswer, TaskID: 12}, ""},
+		{Identity{Family: TaskFollowUpAnswer, TaskID: 12}, "kelos/vikunja-12"},
+		{Identity{Family: TaskFollowUpAnswer}, ""},
 		{Identity{Family: TaskWakeDiscuss, TaskID: 12, GordonTaskID: 900}, "kelos/task-900"},
 		{Identity{Family: TaskFollowUpAnswer, GordonTaskID: 900}, "kelos/task-900"},
 		{Identity{Family: PRReview, HeadRef: "kelos/task-900"}, ""},

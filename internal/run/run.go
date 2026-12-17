@@ -10,6 +10,8 @@
 // TaskLeadPattern). A run on a pull request whose head is no agent
 // branch kelos/task-<id> leads with notask-; such a head names the
 // Gordon id itself, which leads its runs whether or not a row has it. A
+// task run stored before every run had a Gordon id (a limit restart
+// rebuilds it) leads with notask-<TaskID> and keeps its former branch. A
 // task-led name that would not fit MaxNameLength keeps its lead and
 // carries the workspace's WorkspaceCode in place of the workspace.
 //
@@ -362,12 +364,13 @@ func (i Identity) implKind() string {
 }
 
 // taskName is a task run's name, <lead>-<project>-<kind>-<detail>, or
-// notask-<project>-<kind>-<detail> without a Gordon id (an identity
-// stored before every run had one).
+// notask-<TaskID>-<project>-<kind>-<detail> without a Gordon id (an
+// identity stored before every run had one): its ledger key keeps two
+// tasks' runs apart.
 func (i Identity) taskName(kind, detail string) string {
 	lead, ok := i.lead()
 	if !ok {
-		lead = noTaskNamePrefix
+		lead = fmt.Sprintf("%s-%d", noTaskNamePrefix, i.TaskID)
 	}
 	return fmt.Sprintf("%s-%s-%s-%s", lead, i.Project, kind, detail)
 }

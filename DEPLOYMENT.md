@@ -587,10 +587,18 @@ id. A run on a pull request leads with the Gordon id its
 `kelos/task-<Gordon id>` head names, row or not; any other head,
 `kelos/vikunja-<Vikunja id>` included, names no task (`notask-`), so a
 pull request still open on such a branch gets no follow-up, review,
-conflict run, readiness or merge handling of its task. Every name parser
-reads the `grdn-` lead only: a run named `task-<Gordon id>-...` or
+conflict run, readiness or merge handling of its task. The name parsers
+(review-round cap, conflict start notice, limit-restart groups,
+`task_pull_requests` linking) read the `grdn-` lead, plus the `notask-`
+and older `pr-` names: a run named `task-<Gordon id>-...` or
 `vik-<Vikunja id>-...` before is not found as its request's run, nor
-counted by the review-round cap. The Kelos Task labels
+counted by the review-round cap. The cancel guard alone still deletes
+`task-<Gordon id>-...`, `vik-<Vikunja id>-...` and older-shaped Tasks
+carrying the task's label. A limit restart of a task run stored before
+every run had a Gordon id is named `notask-<ledger key>-...` and keeps
+the `kelos/vikunja-<ledger key>` branch it pushed then. An imported
+task's next run starts `kelos/task-<Gordon id>` afresh: commits left on
+its `kelos/vikunja-<Vikunja id>` branch are not carried over. The Kelos Task labels
 (`vikunja.spe.quebec/task`, ...) and a prompt's `.task` still carry the
 task's ledger key (`tasks.task_key`: an imported task's Vikunja id).
 

@@ -8,6 +8,12 @@ import (
 // BranchPrefix starts a task's agent branch, kelos/task-<Gordon id>.
 const BranchPrefix = "kelos/task-"
 
+// storedBranchPrefix starts the agent branch a task pushed, by its ledger
+// key, before every run had a Gordon id: only a task run's identity
+// stored then without one keeps it (Identity.TaskBranch). No parser reads
+// it.
+const storedBranchPrefix = "kelos/vikunja-"
+
 // taskNamePrefix leads the name of every run of a task, by its Gordon id
 // (grdn-<id>-...).
 const taskNamePrefix = "grdn"

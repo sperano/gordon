@@ -44,15 +44,17 @@ func TestGordonLedNames(t *testing.T) {
 }
 
 // TestTaskBranchByGordonID: a task run's task branch is kelos/task-<Gordon id>,
-// never its ledger key's; a pull-request run, or a run with no Gordon
-// id, has none.
+// never its ledger key's; one stored without a Gordon id keeps the
+// kelos/vikunja-<ledger key> branch it pushed then; a pull-request run,
+// or a run with no task, has none.
 func TestTaskBranchByGordonID(t *testing.T) {
 	for _, c := range []struct {
 		id   Identity
 		want string
 	}{
 		{Identity{Family: TaskFollowUpAnswer, Project: "vigie", TaskID: 12, GordonTaskID: 7, CommentID: 3}, "kelos/task-7"},
-		{Identity{Family: TaskFollowUpAnswer, Project: "vigie", TaskID: 12, CommentID: 3}, ""},
+		{Identity{Family: TaskFollowUpAnswer, Project: "vigie", TaskID: 12, CommentID: 3}, "kelos/vikunja-12"},
+		{Identity{Family: TaskFollowUpAnswer, Project: "vigie", CommentID: 3}, ""},
 		{Identity{Family: PRReview, Workspace: "vigie", PR: 4, GordonTaskID: 7, HeadRef: "kelos/task-7"}, ""},
 	} {
 		if got := c.id.TaskBranch(); got != c.want {
@@ -63,20 +65,25 @@ func TestTaskBranchByGordonID(t *testing.T) {
 
 // TestWithoutAGordonID: a pull-request run with no Gordon id leads with
 // notask-, even on an agent branch (its task was not read), and so does
-// a task run stored before every run had one, which keeps no branch.
+// a task run stored before every run had one, with its ledger key (two
+// tasks' runs never share a name) and the branch it pushed then.
 func TestWithoutAGordonID(t *testing.T) {
 	for _, c := range []struct {
-		id   Identity
-		want string
+		id     Identity
+		want   string
+		branch string
 	}{
 		{Identity{Family: PRFollowUp, Workspace: "vigie", PR: 4, CommentKind: "c", CommentID: 9, HeadRef: "kelos/task-7"},
-			"notask-vigie-followup-4-cmt9"},
+			"notask-vigie-followup-4-cmt9", "kelos/task-7"},
 		{Identity{Family: PRConflict, Workspace: "vigie", PR: 4, Episode: "1309fa22-4-89abcdef-01234567",
-			HeadRef: "kelos/vikunja-12"}, "notask-1309fa22-conflict-4-89abcdef-01234567"},
-		{Identity{Family: TaskImplement, Project: "vigie", Variant: "gpt-sol", TaskID: 12}, "notask-vigie-impl-sol"},
+			HeadRef: "kelos/vikunja-12"}, "notask-1309fa22-conflict-4-89abcdef-01234567", "kelos/vikunja-12"},
+		{Identity{Family: TaskImplement, Project: "vigie", Variant: "gpt-sol", TaskID: 12, Retry: 1},
+			"notask-12-vigie-impl-sol-retry1", "kelos/vikunja-12"},
+		{Identity{Family: TaskImplement, Project: "vigie", Variant: "gpt-sol", TaskID: 13, Retry: 1},
+			"notask-13-vigie-impl-sol-retry1", "kelos/vikunja-13"},
 	} {
-		if got := c.id.Name(); got != c.want {
-			t.Errorf("%+v: Name = %s, want %s", c.id, got, c.want)
+		if got := c.id.Name(); got != c.want || c.id.Branch() != c.branch {
+			t.Errorf("%+v: %s on %q, want %s on %q", c.id, got, c.id.Branch(), c.want, c.branch)
 		}
 	}
 }

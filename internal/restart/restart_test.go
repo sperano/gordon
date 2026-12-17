@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
@@ -154,6 +155,32 @@ func TestRestartAfterTheReset(t *testing.T) {
 	}
 	if n := testutil.ToFloat64(r.Metrics.LimitRestarts.WithLabelValues(store.LimitRestarted)); n != 1 {
 		t.Errorf("restarted counted %v", n)
+	}
+}
+
+// TestRestartWithoutAGordonID: a stop whose identity was stored before
+// every run had a Gordon id restarts on the branch its task pushed then,
+// named by its ledger key, so two such tasks' restarts never share a
+// name.
+func TestRestartWithoutAGordonID(t *testing.T) {
+	for _, task := range []int64{12, 13} {
+		name := fmt.Sprintf("vik-%d-gordon-impl-opus", task)
+		f := implRun(name, 9, task, 0)
+		f.Identity.GordonTaskID = 0
+		st := &fakeStore{failed: []store.FailedRun{f}}
+		label := strconv.FormatInt(task, 10)
+		r, _ := reaper(st, []kelos.Task{stopTask(name, 9, implLabels(label), "2026-11-20T08:00:00Z", now.Add(-time.Hour))})
+		if err := r.Once(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if len(st.decisions) != 1 || st.decisions[0].restart == nil {
+			t.Fatalf("task %d: decisions %+v", task, st.decisions)
+		}
+		rn := st.decisions[0].restart
+		wantName, wantBranch := fmt.Sprintf("notask-%d-gordon-impl-opus-retry1", task), "kelos/vikunja-"+label
+		if rn.Name != wantName || rn.Branch != wantBranch {
+			t.Errorf("task %d: restart %s on %q, want %s on %q", task, rn.Name, rn.Branch, wantName, wantBranch)
+		}
 	}
 }
 
