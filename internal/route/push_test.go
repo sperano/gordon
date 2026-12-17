@@ -69,8 +69,8 @@ func TestPushMatchesRepositoryBranchAndPaths(t *testing.T) {
 				if fd.Family != run.PushTask || fd.Project != "dotfiles" || fd.Outcome != route.Act || len(fd.Actions) != 1 {
 					t.Fatalf("family %+v", fd)
 				}
-				want := action.Action{Key: "create-push-task:vikunja/project/1:" + fd.Actions[0].Value + ":" + pushSHA,
-					Kind: action.CreatePushTask, Target: "vikunja/project/1", Value: fd.Actions[0].Value, Detail: pushSHA}
+				want := action.Action{Key: "create-push-task:task/project/1:" + fd.Actions[0].Value + ":" + pushSHA,
+					Kind: action.CreatePushTask, Target: "task/project/1", Value: fd.Actions[0].Value, Detail: pushSHA}
 				if fd.Actions[0] != want {
 					t.Fatalf("action %+v, want %+v", fd.Actions[0], want)
 				}

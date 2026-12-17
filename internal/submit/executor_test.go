@@ -53,7 +53,7 @@ func (f *tasks) Task(_ context.Context, id int64) (event.Task, error) {
 	defer f.mu.Unlock()
 	t, ok := f.m[id]
 	if !ok {
-		return event.Task{}, &upstream.Error{Provider: upstream.ProviderVikunja, Class: upstream.NotFound, Status: http.StatusNotFound}
+		return event.Task{}, &upstream.Error{Provider: upstream.ProviderTask, Class: upstream.NotFound, Status: http.StatusNotFound}
 	}
 	return t, nil
 }

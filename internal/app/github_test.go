@@ -82,14 +82,14 @@ func TestExecutorsRouteGitHubKindsToTheApp(t *testing.T) {
 	}
 	out := map[action.Kind]worker.Executor{}
 	lifecycleExecutors(out, cfg, nil, &kelos.Client{}, app, nil)
-	both := []string{upstream.ProviderGitHub, upstream.ProviderVikunja}
+	both := []string{upstream.ProviderGitHub, upstream.ProviderTask}
 	for kind, want := range map[action.Kind][]string{
 		action.React: both, action.AddLabel: both, action.RemoveLabel: both, action.PostNotice: both,
 		action.ConvertDraft: {upstream.ProviderGitHub}, action.SkippedChecks: {upstream.ProviderGitHub},
 		action.ClosePullRequest: {upstream.ProviderGitHub},
 		action.SiblingResolve:   {upstream.ProviderGitHub}, action.SiblingReplay: {upstream.ProviderGitHub},
 		action.SiblingDiscard: {upstream.ProviderGitHub},
-		action.MoveBucket:     {upstream.ProviderVikunja},
+		action.MoveBucket:     {upstream.ProviderTask},
 	} {
 		if got := providers(t, out[kind]); !slices.Equal(got, want) {
 			t.Errorf("%s writes to %v, want %v", kind, got, want)
@@ -108,7 +108,7 @@ func TestExecutorsRouteGitHubKindsToTheApp(t *testing.T) {
 	if _, ok := out[action.SupersedeReviews]; ok {
 		t.Error("a supersede executor without Kelos")
 	}
-	if got := providers(t, out[action.React]); !slices.Equal(got, []string{upstream.ProviderVikunja}) {
+	if got := providers(t, out[action.React]); !slices.Equal(got, []string{upstream.ProviderTask}) {
 		t.Errorf("react without the App writes to %v", got)
 	}
 }

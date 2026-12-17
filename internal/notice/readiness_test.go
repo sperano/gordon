@@ -73,7 +73,7 @@ func TestReadinessTextsGolden(t *testing.T) {
 // carries; another kind, head, pull request or target, a message that is
 // no recorded notice, or a kind with no readiness heading never does.
 func TestHeadPosted(t *testing.T) {
-	target := action.VikunjaTask(5)
+	target := action.Task(5)
 	h := gordonHead("")
 	rec := func(target action.Target, kind string, h Head) event.TaskComment {
 		return event.TaskComment{Entry: 1, Notice: true, Key: action.Notice(target, kind, h.Detail()).Key,
@@ -94,7 +94,7 @@ func TestHeadPosted(t *testing.T) {
 		{"another kind", rec(target, Ready, h), RoundLimit, false},
 		{"another head", rec(target, Ready, otherSHA), Ready, false},
 		{"another pull request", rec(target, Ready, otherPR), Ready, false},
-		{"another target", rec(action.VikunjaTask(6), Ready, h), Ready, false},
+		{"another target", rec(action.Task(6), Ready, h), Ready, false},
 		{"not a recorded notice", forged, Ready, false},
 		{"no readiness kind", rec(target, PROpen, h), PROpen, false},
 	}

@@ -79,7 +79,7 @@ func TestDecideFailedRecordsTheRestart(t *testing.T) {
 	restart := route.Run{Name: rid.Name(), Identity: rid, Profile: f.Profile,
 		Task: &kelos.Task{Metadata: kelos.Metadata{Name: rid.Name()}, Spec: kelos.Spec{Prompt: "p"}}}
 	submit := action.New(action.SubmitTask, action.KelosTask(route.KelosNamespace, restart.Name), "")
-	notice := action.Notice(action.VikunjaTask(5), "restart", restart.Name).WaitFor(submit)
+	notice := action.Notice(action.Task(5), "restart", restart.Name).WaitFor(submit)
 	fd := route.FamilyDecision{Family: run.LimitRestart, Project: "gordon", Actions: []action.Action{submit, notice}}
 	ok, err := s.DecideFailed(ctx, f, store.LimitRestarted, &restart, fd)
 	if err != nil || !ok {
@@ -103,12 +103,12 @@ func TestDecideFailedRecordsTheRestart(t *testing.T) {
 	}
 	// Decided already (another replica): nothing is written again.
 	ok, err = s.DecideFailed(ctx, f, store.LimitSuperseded, nil, route.FamilyDecision{Family: run.LimitRestart,
-		Actions: []action.Action{action.Notice(action.VikunjaTask(5), "x", "")}})
+		Actions: []action.Action{action.Notice(action.Task(5), "x", "")}})
 	if err != nil || ok {
 		t.Fatalf("second DecideFailed = %v, %v", ok, err)
 	}
 	storetest.QueryRow(t, dbURL, `SELECT limit_restart FROM runs WHERE name = $1`, []any{runName}, &mark)
-	if mark != store.LimitRestarted || count(t, dbURL, `SELECT count(*) FROM actions WHERE key = 'post-notice:vikunja/task/5:x'`) != 0 {
+	if mark != store.LimitRestarted || count(t, dbURL, `SELECT count(*) FROM actions WHERE key = 'post-notice:task/5:x'`) != 0 {
 		t.Errorf("a decided run was decided again: mark %q", mark)
 	}
 }
@@ -126,8 +126,8 @@ func TestDecideFailedRestartNameTaken(t *testing.T) {
 	other.Name = "vikunja-fu-gordon-5-c2"
 	copyRun(t, dbURL, other.Name, "finished")
 	submit := action.New(action.SubmitTask, action.KelosTask(route.KelosNamespace, restart.Name), "")
-	notice := action.Notice(action.VikunjaTask(5), "restart", restart.Name).WaitFor(submit)
-	kept := action.Notice(action.VikunjaTask(5), "kept", "")
+	notice := action.Notice(action.Task(5), "restart", restart.Name).WaitFor(submit)
+	kept := action.Notice(action.Task(5), "kept", "")
 	fd := route.FamilyDecision{Family: run.LimitRestart, Project: "gordon", Actions: []action.Action{submit, notice, kept}}
 	ok, err := s.DecideFailed(ctx, other, store.LimitRestarted, &restart, fd)
 	if err != nil || !ok {

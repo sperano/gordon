@@ -12,9 +12,8 @@ import (
 const validateReadyToMergeV2Version = 27
 
 // TestGordonAttachmentsMigrateOverVikunjaOnes: a database at 0027 holding
-// an imported attachment applies 0028 and reads it back as it was; then
-// a row is refused without either a Vikunja attachment or an upload, and
-// with a source path but no Vikunja attachment.
+// an imported attachment applies 0028 and every later migration and
+// reads it back as it was; then a new row without an upload is refused.
 func TestGordonAttachmentsMigrateOverVikunjaOnes(t *testing.T) {
 	dbURL := storetest.Database(t)
 	s, err := store.Open(ctx, dbURL)
@@ -43,18 +42,8 @@ func TestGordonAttachmentsMigrateOverVikunjaOnes(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].UploadID != store.NoUploadID || list[0].Missing != store.MissingGone {
 		t.Fatalf("TaskAttachments = %+v, %v; want Vikunja attachment 77 as it was", list, err)
 	}
-	for name, q := range map[string]string{
-		"no origin": `INSERT INTO task_attachments (task_id, file_name, size, created_at, source_path, bytes, sha256)
-			VALUES ($1, 'a.png', 1, now(), '', 1, sha256('a'))`,
-		"a source path without Vikunja": `INSERT INTO task_attachments
-			(task_id, upload_id, file_name, size, created_at, source_path, bytes, sha256)
-			SELECT $1, id, 'a.png', 1, now(), '/tasks/1/attachments/2', 1, sha256('a') FROM uploads LIMIT 1`,
-	} {
-		if _, err := s.StoreUpload(ctx, "a.png", "image/png", "", []byte("a")); err != nil {
-			t.Fatal(err)
-		}
-		if err := execErr(dbURL, q, task); !violatesCheck(err) {
-			t.Errorf("%s: %v, want a check violation", name, err)
-		}
+	if err := execErr(dbURL, `INSERT INTO task_attachments (task_id, file_name, size, created_at, bytes, sha256)
+		VALUES ($1, 'a.png', 1, now(), 1, sha256('a'))`, task); !violatesCheck(err) {
+		t.Errorf("an attachment without an upload: %v, want a check violation", err)
 	}
 }

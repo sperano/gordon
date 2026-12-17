@@ -24,7 +24,7 @@ func setAgentFake(t *testing.T) *fake {
 func TestSetAgent(t *testing.T) {
 	f := setAgentFake(t)
 	ex := executor(f, nil)
-	a := action.New(action.SetAgent, action.VikunjaTask(5), "gpt-sol")
+	a := action.New(action.SetAgent, action.Task(5), "gpt-sol")
 	a.Key += ":cmd-1"
 	if applied, err := ex.Recover(ctx, a); err != nil || applied {
 		t.Fatalf("Recover before = %v, %v, want not applied", applied, err)
@@ -35,8 +35,8 @@ func TestSetAgent(t *testing.T) {
 	if got := f.g.get(5).row.Agent; got != "gpt-sol" {
 		t.Errorf("row agent %q, want gpt-sol", got)
 	}
-	if f.g.target != "vikunja/task/5" || f.g.key != "set-agent:vikunja/task/5:gpt-sol:cmd-1" {
-		t.Errorf("locked %q for %q, want vikunja/task/5 for the action's key", f.g.target, f.g.key)
+	if f.g.target != "task/5" || f.g.key != "set-agent:task/5:gpt-sol:cmd-1" {
+		t.Errorf("locked %q for %q, want task/5 for the action's key", f.g.target, f.g.key)
 	}
 	wantWrites := []string{"agent 5 gpt-sol"}
 	if !slices.Equal(f.g.writes, wantWrites) {
@@ -56,19 +56,19 @@ func TestSetAgent(t *testing.T) {
 func TestSetAgentFailsPermanently(t *testing.T) {
 	f := setAgentFake(t)
 	ex := executor(f, nil)
-	project := action.New(action.SetAgent, action.VikunjaProject(3), "gpt-sol")
+	project := action.New(action.SetAgent, action.TaskProject(3), "gpt-sol")
 	if applied, err := ex.Recover(ctx, project); !worker.IsPermanent(err) || applied {
 		t.Errorf("Recover on a project = %v, %v; want permanent, not applied", applied, err)
 	}
 	if err := ex.Execute(ctx, project); !worker.IsPermanent(err) {
 		t.Errorf("Execute on a project: %v, want permanent", err)
 	}
-	missing := action.New(action.SetAgent, action.VikunjaTask(404), "gpt-sol")
+	missing := action.New(action.SetAgent, action.Task(404), "gpt-sol")
 	if err := ex.Execute(ctx, missing); !worker.IsPermanent(err) || !errors.Is(err, store.ErrNoTask) {
 		t.Errorf("Execute on no task: %v, want permanent ErrNoTask", err)
 	}
 	ex.TaskAgents = nil
-	a := action.New(action.SetAgent, action.VikunjaTask(5), "gpt-sol")
+	a := action.New(action.SetAgent, action.Task(5), "gpt-sol")
 	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) || !errors.Is(err, errNoTaskAgents) {
 		t.Errorf("no task rows: %v, want permanent %v", err, errNoTaskAgents)
 	}
@@ -84,7 +84,7 @@ func TestSetAgentSuperseded(t *testing.T) {
 	f := setAgentFake(t)
 	f.g.superseded = true
 	ex := executor(f, nil)
-	if err := ex.Execute(ctx, action.New(action.SetAgent, action.VikunjaTask(5), "gpt-sol")); err != nil {
+	if err := ex.Execute(ctx, action.New(action.SetAgent, action.Task(5), "gpt-sol")); err != nil {
 		t.Fatalf("Execute = %v, want nil", err)
 	}
 	if len(f.g.writes) != 0 || f.g.get(5).row.Agent != "claude-opus" {

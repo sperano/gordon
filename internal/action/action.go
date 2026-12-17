@@ -188,6 +188,10 @@ const (
 // Target is the object an action writes to.
 type Target string
 
+// TaskPrefix starts every target of the task provider (Task,
+// TaskProject, TaskComment): its first segment, the provider, is "task".
+const TaskPrefix = "task/"
+
 // notificationPrefix starts a notification's target.
 const notificationPrefix = "gordon/notification/"
 
@@ -209,14 +213,15 @@ func NotificationID(t Target) (int64, bool) {
 // status trigger queues it.
 func WebPushNotification(id int64) Action { return New(WebPush, Notification(id), "") }
 
-// VikunjaTask is the target vikunja/task/<task key>.
-func VikunjaTask(id int64) Target { return Target(fmt.Sprintf("vikunja/task/%d", id)) }
+// Task is a task target, task/<task key>.
+func Task(id int64) Target { return Target(fmt.Sprintf("%s%d", TaskPrefix, id)) }
 
-// VikunjaProject is the target vikunja/project/<id>.
-func VikunjaProject(id int64) Target { return Target(fmt.Sprintf("vikunja/project/%d", id)) }
+// TaskProject is a project target, task/project/<project's Vikunja id>.
+func TaskProject(id int64) Target { return Target(fmt.Sprintf("%sproject/%d", TaskPrefix, id)) }
 
-// VikunjaComment is the target vikunja/comment/<id>.
-func VikunjaComment(id int64) Target { return Target(fmt.Sprintf("vikunja/comment/%d", id)) }
+// TaskComment is a comment target, task/comment/<id>: only the retired
+// kinds that wrote a Vikunja comment had one.
+func TaskComment(id int64) Target { return Target(fmt.Sprintf("%scomment/%d", TaskPrefix, id)) }
 
 // PullRequest is a GitHub pull-request target.
 func PullRequest(repo string, number int) Target {
@@ -298,7 +303,7 @@ func Notice(target Target, kind, detail string) Action {
 // PushTask is the create-push-task action of a rule's task for a commit:
 // its key carries the commit, so each commit's task is its own intent.
 func PushTask(project int64, rule, sha string) Action {
-	a := New(CreatePushTask, VikunjaProject(project), rule)
+	a := New(CreatePushTask, TaskProject(project), rule)
 	a.Detail = sha
 	a.Key += ":" + sha
 	return a
@@ -328,7 +333,7 @@ func CancelBuild(image, environment, id, by, key string) Action {
 // its key carries the pull request and the update, so each update of a
 // decision is its own intent.
 func MajorTask(project int64, repository string, number int, key string) Action {
-	a := New(CreateMajorTask, VikunjaProject(project), repository)
+	a := New(CreateMajorTask, TaskProject(project), repository)
 	a.Detail = fmt.Sprintf("%d:%s", number, key)
 	a.Key += ":" + a.Detail
 	return a

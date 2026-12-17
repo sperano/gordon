@@ -36,7 +36,7 @@ func (r Router) cmdDelete(fd *FamilyDecision, c event.Command, t event.Task, pr 
 	if t.Done {
 		return
 	}
-	target := action.VikunjaTask(t.ID)
+	target := action.Task(t.ID)
 	label := waitingFor(keyed(action.New(action.AddLabel, target, WontDoLabel), c), cancel)
 	fd.Actions = append(fd.Actions, label, keyed(action.New(action.MarkDone, target, ""), c).WaitFor(label))
 }

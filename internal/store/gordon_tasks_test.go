@@ -97,7 +97,7 @@ const gordonIDFloor = 1000000
 // TestGordonOnlyIDsAboveTheFloor: Gordon ids drawn one per synced
 // Vikunja task run in Vikunja's range, yet a Gordon-only task created
 // after them takes an id at or above the floor, clear of every Vikunja
-// id, and no Gordon-only row can hold one below it.
+// id, and no row can take a key another task holds.
 func TestGordonOnlyIDsAboveTheFloor(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(1, store.StatusBacklog), taskRow(2, store.StatusBacklog),
@@ -112,10 +112,10 @@ func TestGordonOnlyIDsAboveTheFloor(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	_, err = conn.Exec(ctx, `INSERT INTO tasks (id, project, title, status, mode) OVERRIDING SYSTEM VALUE
-		VALUES (5, 'gordon', 'T', 'backlog', 'do')`)
-	if pgErr := (*pgconn.PgError)(nil); !errors.As(err, &pgErr) || pgErr.ConstraintName != "tasks_gordon_only_id_floor" {
-		t.Fatalf("a Gordon-only row below the floor: %v, want the floor's check violation", err)
+	_, err = conn.Exec(ctx, `INSERT INTO tasks (task_key, project, title, status, mode)
+		VALUES (2, 'gordon', 'T', 'backlog', 'do')`)
+	if pgErr := (*pgconn.PgError)(nil); !errors.As(err, &pgErr) || pgErr.ConstraintName != "tasks_task_key" {
+		t.Fatalf("a row taking task 2's key: %v, want the key's unique violation", err)
 	}
 }
 

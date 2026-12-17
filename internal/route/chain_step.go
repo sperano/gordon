@@ -163,7 +163,7 @@ func (r Router) deadlocks(parent int64, nodes []planned) []action.Action {
 				nodes[i].node.State = NodeCycle
 			}
 		}
-		out = append(out, action.Notice(action.VikunjaTask(parent), notice.ChainCycle, notice.CycleDetail(c)))
+		out = append(out, action.Notice(action.Task(parent), notice.ChainCycle, notice.CycleDetail(c)))
 	}
 	return out
 }
@@ -186,7 +186,7 @@ func (r Router) stepSequential(fd *FamilyDecision, parent event.Task, agent stri
 			fd.Reason = ReasonChainArchived
 			break
 		}
-		fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(parent.ID), notice.ChainStopped, itoa(nodes[i].task.ID)))
+		fd.Actions = append(fd.Actions, action.Notice(action.Task(parent.ID), notice.ChainStopped, itoa(nodes[i].task.ID)))
 	default:
 		first = slices.IndexFunc(nodes, func(p planned) bool { return p.node.State == "" || p.node.State == NodeProposed })
 	}
@@ -227,7 +227,7 @@ func (r Router) stepParallel(fd *FamilyDecision, parent event.Task, agent string
 		switch p.node.State {
 		case NodeHeld:
 			if !p.archived {
-				fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(parent.ID), notice.ChainStopped, itoa(p.task.ID)))
+				fd.Actions = append(fd.Actions, action.Notice(action.Task(parent.ID), notice.ChainStopped, itoa(p.task.ID)))
 			}
 		case "":
 			p.node.State = NodeStarting

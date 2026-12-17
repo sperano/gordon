@@ -61,7 +61,7 @@
         "author": "gordon",
         "body": "<p>Next up: <a href=\"https://gordon.spe.quebec/tasks/4351\">#4351</a></p>",
         "markdown": "Next up: [\\#4351](https://gordon.spe.quebec/tasks/4351)",
-        "key": "post-notice:vikunja/task/4350:chain-started:4351",
+        "key": "post-notice:task/4350:chain-started:4351",
         "notice": true
       }
     ]
@@ -91,9 +91,9 @@
         "outcome": "act",
         "actions": [
           {
-            "key": "post-notice:vikunja/task/4350:chain-stopped:4351",
+            "key": "post-notice:task/4350:chain-stopped:4351",
             "kind": "post-notice",
-            "target": "vikunja/task/4350",
+            "target": "task/4350",
             "value": "chain-stopped",
             "detail": "4351"
           }

@@ -46,7 +46,7 @@ func (e *Executor) majorPlan(a action.Action) (majorPlan, error) {
 	num, key, found := strings.Cut(a.Detail, ":")
 	number, nerr := strconv.Atoi(num)
 	switch {
-	case kind != "project":
+	case kind != targetProject:
 		return majorPlan{}, worker.Permanent(fmt.Errorf("%s needs a project target: %s", a.Kind, a.Target))
 	case !ok:
 		return majorPlan{}, worker.Permanent(fmt.Errorf("no major-task rule for %q", a.Value))

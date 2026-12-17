@@ -139,7 +139,7 @@ func TestParallelChainNeverRestartsAStartedSubtask(t *testing.T) {
 	if got := startIDs(fd); !slices.Equal(got, []int64{45}) {
 		t.Errorf("started %v, want only the free 45", got)
 	}
-	if got := keys(fd.Actions); !slices.Equal(got, []string{"post-notice:vikunja/task/40:chain-stopped:42"}) {
+	if got := keys(fd.Actions); !slices.Equal(got, []string{"post-notice:task/40:chain-stopped:42"}) {
 		t.Errorf("actions %v, want the stopped notice of 42", got)
 	}
 	want := map[int64]route.NodeState{41: route.NodeInFlight, 42: route.NodeHeld, 43: route.NodeBlocked,
@@ -195,7 +195,7 @@ func TestChainCycleIsReported(t *testing.T) {
 	cyc := []event.Task{node(41, 1, []int64{42}), node(42, 2, []int64{41})}
 	for _, r := range map[string]route.Router{"sequential": router(), "parallel": parallelRouter()} {
 		d, fd := decideChain(t, r, graphParent(cyc...), runningLedger())
-		if got := keys(fd.Actions); !slices.Equal(got, []string{"post-notice:vikunja/task/40:chain-cycle:41-42"}) {
+		if got := keys(fd.Actions); !slices.Equal(got, []string{"post-notice:task/40:chain-cycle:41-42"}) {
 			t.Errorf("actions %v, want the cycle notice", got)
 		}
 		if fd.Reason != route.ReasonChainStuck || d.StatusChange == nil || d.StatusChange.Status != route.StatusWaitingOnYou {
@@ -218,7 +218,7 @@ func TestChainCycleIsReported(t *testing.T) {
 	out := node(41, 1, []int64{900})
 	out.Relations.Blocking = []event.Related{{ID: 900}}
 	_, fd := decideChain(t, parallelRouter(), graphParent(out), runningLedger())
-	if got := keys(fd.Actions); !slices.Equal(got, []string{"post-notice:vikunja/task/40:chain-cycle:41"}) {
+	if got := keys(fd.Actions); !slices.Equal(got, []string{"post-notice:task/40:chain-cycle:41"}) {
 		t.Errorf("outside cycle: actions %v", got)
 	}
 }

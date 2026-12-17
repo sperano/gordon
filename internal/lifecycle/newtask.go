@@ -40,7 +40,7 @@ func NewTaskCreateKey(project int64, key string) string {
 // (route.NewTaskSpec) and its create key.
 func newTaskOf(a action.Action) (newTaskPlan, error) {
 	kind, project, err := target(a)
-	if err == nil && kind != "project" {
+	if err == nil && kind != targetProject {
 		err = worker.Permanent(fmt.Errorf("%s needs a project target: %s", a.Kind, a.Target))
 	}
 	if err != nil {

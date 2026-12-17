@@ -52,7 +52,7 @@ func (r Router) cmdSetResources(fd *FamilyDecision, c event.Command, t event.Tas
 	case t.Done:
 		refuse(fd, ReasonTaskDone)
 	default:
-		a := action.New(action.SetResources, action.VikunjaTask(t.ID), "")
+		a := action.New(action.SetResources, action.Task(t.ID), "")
 		a.Key += ":" + c.Key
 		detail, _ := json.Marshal(res) // two strings: never fails
 		a.Detail = string(detail)

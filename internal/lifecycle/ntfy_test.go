@@ -64,7 +64,7 @@ func (n *fakeNtfy) publisher() *Ntfy {
 }
 
 func notifyAction() action.Action {
-	a := action.New(action.Notify, action.VikunjaTask(5), ntfyHead)
+	a := action.New(action.Notify, action.Task(5), ntfyHead)
 	a.Detail = notice.Head{Repo: "sperano/gordon", Number: 12, SHA: ntfyHead}.Detail()
 	return a
 }
@@ -219,7 +219,7 @@ func TestReadinessNoticesRenderAndDeduplicate(t *testing.T) {
 		f.put(Task{ID: 5, ProjectID: 3})
 		ex := executor(f, nil)
 		ex.Policy.Readiness.MissingCheckMinutes = 30
-		a := action.Notice(action.VikunjaTask(5), c.kind, c.h.Detail())
+		a := action.Notice(action.Task(5), c.kind, c.h.Detail())
 		for range 2 {
 			if err := ex.Execute(ctx, a); err != nil {
 				t.Fatalf("%s: %v", c.kind, err)
@@ -234,7 +234,7 @@ func TestReadinessNoticesRenderAndDeduplicate(t *testing.T) {
 		earlier.Extra = "earlier"
 		for name, seed := range map[string]func(*fake){
 			"recorded": func(f *fake) {
-				f.thread.notice(5, action.Notice(action.VikunjaTask(5), c.kind, earlier.Detail()), c.want)
+				f.thread.notice(5, action.Notice(action.Task(5), c.kind, earlier.Detail()), c.want)
 			},
 			"on vikunja": func(f *fake) {
 				f.seed(5, Comment{ID: 1, Comment: notice.Markdown(c.want), Author: User{Username: gordon}})
@@ -251,8 +251,8 @@ func TestReadinessNoticesRenderAndDeduplicate(t *testing.T) {
 			}
 		}
 	}
-	for _, bad := range []action.Action{action.Notice(action.VikunjaTask(5), notice.Ready, "sperano/gordon#12"),
-		action.Notice(action.VikunjaTask(5), notice.RoundLimit, h.Detail())} {
+	for _, bad := range []action.Action{action.Notice(action.Task(5), notice.Ready, "sperano/gordon#12"),
+		action.Notice(action.Task(5), notice.RoundLimit, h.Detail())} {
 		f := newFake(t)
 		f.put(Task{ID: 5, ProjectID: 3})
 		if err := executor(f, nil).Execute(ctx, bad); !worker.IsPermanent(err) {

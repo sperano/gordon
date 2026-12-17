@@ -12,7 +12,7 @@ import (
 
 // closeWrites are what a complete parent 40 writes: the closed chain-done
 // notice and the mark-done after it.
-var closeWrites = []string{"mark-done:vikunja/task/40", "post-notice:vikunja/task/40:chain-done:closed"}
+var closeWrites = []string{"mark-done:task/40", "post-notice:task/40:chain-done:closed"}
 
 // TestChainCompleteClosesEveryChain pins that a complete chain closes at
 // every level: nested (a parent carries the chain label), top-level (a
@@ -114,7 +114,7 @@ func TestHeldSubtaskKeepsTheChainOpen(t *testing.T) {
 	st.Subtasks = append(st.Subtasks, event.Task{ID: 42, ProjectID: 136, Index: 2})
 	st.Comments = []event.TaskComment{chainStartedComment(42)}
 	d := router().DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), st, runningLedger())
-	if keys := replay.WriteKeys(d); !slices.Equal(keys, []string{"post-notice:vikunja/task/40:chain-stopped:42"}) {
+	if keys := replay.WriteKeys(d); !slices.Equal(keys, []string{"post-notice:task/40:chain-stopped:42"}) {
 		t.Errorf("wrote %v, want only the chain-stopped notice", keys)
 	}
 }

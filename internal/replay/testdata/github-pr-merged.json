@@ -79,36 +79,36 @@
         "outcome": "act",
         "actions": [
           {
-            "key": "mark-done:vikunja/task/4401",
+            "key": "mark-done:task/4401",
             "kind": "mark-done",
-            "target": "vikunja/task/4401"
+            "target": "task/4401"
           },
           {
-            "key": "remove-label:vikunja/task/4401:pr open",
+            "key": "remove-label:task/4401:pr open",
             "kind": "remove-label",
-            "target": "vikunja/task/4401",
+            "target": "task/4401",
             "value": "pr open"
           },
           {
-            "key": "remove-label:vikunja/task/4401:ready to merge",
+            "key": "remove-label:task/4401:ready to merge",
             "kind": "remove-label",
-            "target": "vikunja/task/4401",
+            "target": "task/4401",
             "value": "ready to merge"
           },
           {
-            "key": "post-notice:vikunja/task/4401:merged:sperano/lucarne#7",
+            "key": "post-notice:task/4401:merged:sperano/lucarne#7",
             "kind": "post-notice",
-            "target": "vikunja/task/4401",
+            "target": "task/4401",
             "value": "merged",
             "detail": "sperano/lucarne#7"
           },
           {
-            "key": "post-notice:vikunja/task/4401:merge-steps:sperano/lucarne#7",
+            "key": "post-notice:task/4401:merge-steps:sperano/lucarne#7",
             "kind": "post-notice",
-            "target": "vikunja/task/4401",
+            "target": "task/4401",
             "value": "merge-steps",
             "detail": "sperano/lucarne#7",
-            "after": "post-notice:vikunja/task/4401:merged:sperano/lucarne#7"
+            "after": "post-notice:task/4401:merged:sperano/lucarne#7"
           }
         ]
       }

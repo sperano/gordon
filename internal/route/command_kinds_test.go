@@ -64,8 +64,8 @@ func TestCommandMergeWhenGreen(t *testing.T) {
 		reason  string
 		actions []string
 	}{
-		{"adds the trusted label", router(), openTask(nil, "claude-opus"), route.Act, "", []string{"add-label:vikunja/task/5:auto-merge"}},
-		{"another creator's label does not count", router(), byOther, route.Act, "", []string{"add-label:vikunja/task/5:auto-merge"}},
+		{"adds the trusted label", router(), openTask(nil, "claude-opus"), route.Act, "", []string{"add-label:task/5:auto-merge"}},
+		{"another creator's label does not count", router(), byOther, route.Act, "", []string{"add-label:task/5:auto-merge"}},
 		{"already set", router(), byOwner, route.Duplicate, route.ReasonAutoMergeSet, nil},
 		{"done", router(), &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}, route.Ignore, route.ReasonTaskDone, nil},
 		{"not configured", off, openTask(nil, "claude-opus"), route.Ignore, route.ReasonAutoMergeOff, nil},
@@ -110,7 +110,7 @@ func TestCommandCancelMergeWhenGreen(t *testing.T) {
 		reason  string
 		actions []string
 	}{
-		{"removes the trusted label", router(), byOwner(), route.Act, "", []string{"remove-label:vikunja/task/5:auto-merge"}},
+		{"removes the trusted label", router(), byOwner(), route.Act, "", []string{"remove-label:task/5:auto-merge"}},
 		{"another creator's label is off already", router(), byOther, route.Duplicate, route.ReasonAutoMergeUnset, nil},
 		{"already off", router(), openTask(nil, "claude-opus"), route.Duplicate, route.ReasonAutoMergeUnset, nil},
 		{"done", router(), done, route.Ignore, route.ReasonTaskDone, nil},
@@ -144,14 +144,14 @@ func TestCommandSetRelation(t *testing.T) {
 		want    action.Action
 	}{
 		{"adds a blocker", event.CommandRelation{Kind: event.RelationBlockedBy, Other: 7}, related(event.Relations{}),
-			route.Act, "", action.Action{Key: "set-relation:vikunja/task/5:blocked:7", Kind: action.SetRelation,
-				Target: "vikunja/task/5", Value: "blocked:7"}},
+			route.Act, "", action.Action{Key: "set-relation:task/5:blocked:7", Kind: action.SetRelation,
+				Target: "task/5", Value: "blocked:7"}},
 		{"adds a parent", event.CommandRelation{Kind: event.RelationParent, Other: 7}, related(event.Relations{Related: seven}),
-			route.Act, "", action.Action{Key: "set-relation:vikunja/task/5:parenttask:7", Kind: action.SetRelation,
-				Target: "vikunja/task/5", Value: "parenttask:7"}},
+			route.Act, "", action.Action{Key: "set-relation:task/5:parenttask:7", Kind: action.SetRelation,
+				Target: "task/5", Value: "parenttask:7"}},
 		{"removes a related task", event.CommandRelation{Kind: event.RelationRelated, Other: 7, Remove: true},
-			related(event.Relations{Related: seven}), route.Act, "", action.Action{Key: "set-relation:vikunja/task/5:related:7:remove",
-				Kind: action.SetRelation, Target: "vikunja/task/5", Value: "related:7", Detail: route.DetailRemove}},
+			related(event.Relations{Related: seven}), route.Act, "", action.Action{Key: "set-relation:task/5:related:7:remove",
+				Kind: action.SetRelation, Target: "task/5", Value: "related:7", Detail: route.DetailRemove}},
 		{"parent set", event.CommandRelation{Kind: event.RelationParent, Other: 7}, related(event.Relations{Parents: seven}),
 			route.Duplicate, route.ReasonRelationSet, action.Action{}},
 		{"subtask set", event.CommandRelation{Kind: event.RelationSubtask, Other: 7}, related(event.Relations{Subtasks: seven}),

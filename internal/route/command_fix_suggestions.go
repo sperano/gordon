@@ -15,7 +15,7 @@ func cmdSetFixSuggestions(fd *FamilyDecision, c event.Command, t event.Task) {
 	if *c.FixSuggestions {
 		value = action.FlagOn
 	}
-	a := action.New(action.SetFixSuggestions, action.VikunjaTask(t.ID), value)
+	a := action.New(action.SetFixSuggestions, action.Task(t.ID), value)
 	a.Key += ":" + c.Key
 	fd.Outcome, fd.Actions = Act, []action.Action{a}
 }

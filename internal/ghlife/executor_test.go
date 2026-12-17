@@ -279,7 +279,7 @@ func TestTargetsAndKindsRefused(t *testing.T) {
 	f := newFake(t)
 	e, _ := executor(f, nil)
 	for _, a := range []action.Action{
-		action.New(action.AddLabel, action.VikunjaTask(4), "x"),
+		action.New(action.AddLabel, action.Task(4), "x"),
 		action.New(action.AddLabel, "github/sperano/vigie/pull/x", "x"),
 		action.New(action.AddLabel, "github/../vigie/pull/4", "x"),
 		action.New(action.AddLabel, action.GitHubComment("sperano/vigie", "c", 7), "x"),

@@ -228,10 +228,14 @@ func LoadWorker(env Getenv) (Worker, error) {
 	return c, r.err()
 }
 
+// legacyTaskProvider is the task provider's name before it was renamed
+// (upstream.ProviderTask): a limit given under it is the task provider's.
+const legacyTaskProvider = "vikunja"
+
 // limits parses provider=n,provider=n; a provider not listed takes
-// DefaultUpstreamLimit.
+// DefaultUpstreamLimit. The legacy vikunja=<n> is task=<n>.
 func (r *reader) limits(name string) map[string]int {
-	out := map[string]int{upstream.ProviderVikunja: DefaultUpstreamLimit, upstream.ProviderGitHub: DefaultUpstreamLimit}
+	out := map[string]int{upstream.ProviderTask: DefaultUpstreamLimit, upstream.ProviderGitHub: DefaultUpstreamLimit}
 	v := r.str(name, "")
 	if v == "" {
 		return out
@@ -239,9 +243,12 @@ func (r *reader) limits(name string) map[string]int {
 	seen := map[string]bool{}
 	for _, part := range strings.Split(v, ",") {
 		k, n, ok := strings.Cut(strings.TrimSpace(part), "=")
+		if k == legacyTaskProvider {
+			k = upstream.ProviderTask
+		}
 		limit, err := strconv.Atoi(n)
 		if _, known := out[k]; !ok || !known || err != nil || limit < 1 {
-			r.fail("%s: %q: want vikunja=<n>,github=<n> with n >= 1", name, part)
+			r.fail("%s: %q: want task=<n>,github=<n> with n >= 1", name, part)
 			continue
 		}
 		if seen[k] {

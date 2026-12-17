@@ -24,7 +24,7 @@ func TestNoticeIsRecordedOnTheThread(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
-	a := action.Notice(action.VikunjaTask(5), notice.CancelStop, "run-a")
+	a := action.Notice(action.Task(5), notice.CancelStop, "run-a")
 	for range 2 {
 		if err := ex.Execute(ctx, a); err != nil {
 			t.Fatal(err)
@@ -52,7 +52,7 @@ func TestNoticeIsRecordedOnTheThread(t *testing.T) {
 // marker or its HTML form, or a notice Gordon recorded under no key,
 // counts for nothing, and the notice is recorded.
 func TestUnrecordedNoticeIsRecorded(t *testing.T) {
-	a := action.Notice(action.VikunjaTask(5), notice.CancelStop, "run-a")
+	a := action.Notice(action.Task(5), notice.CancelStop, "run-a")
 	cases := []struct {
 		name string
 		seed func(*Executor, *fake)
@@ -95,7 +95,7 @@ type recordOnLock struct {
 }
 
 func (l recordOnLock) WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error {
-	if target != string(action.VikunjaTask(5)) {
+	if target != string(action.Task(5)) {
 		return context.Canceled
 	}
 	l.f.thread.notice(5, l.a, "x")
@@ -109,7 +109,7 @@ func TestNoticeChecksAgainUnderTheLock(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
-	a := action.Notice(action.VikunjaTask(5), notice.CancelStop, "run-a")
+	a := action.Notice(action.Task(5), notice.CancelStop, "run-a")
 	ex.Lock = recordOnLock{f, a}
 	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
@@ -136,7 +136,7 @@ func TestNoticeErrors(t *testing.T) {
 			f.put(Task{ID: 5, ProjectID: 3})
 			ex := executor(f, nil)
 			c.set(ex, f)
-			if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.CancelStop, "run-a")); !errors.Is(err, boom) {
+			if err := ex.Execute(ctx, action.Notice(action.Task(5), notice.CancelStop, "run-a")); !errors.Is(err, boom) {
 				t.Fatalf("Execute = %v, want boom", err)
 			}
 			if got := f.thread.recorded(5); len(got) != 0 {

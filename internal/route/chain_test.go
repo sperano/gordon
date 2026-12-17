@@ -34,7 +34,7 @@ func TestChainClosesAfterItsNotice(t *testing.T) {
 	d := router().DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), st, replay.Ledger{})
 	fd, _ := familyOf(d, run.TaskChain)
 	i := slices.IndexFunc(fd.Actions, func(a action.Action) bool { return a.Kind == action.MarkDone })
-	if i < 0 || fd.Actions[i].After != "post-notice:vikunja/task/40:chain-done:closed" {
+	if i < 0 || fd.Actions[i].After != "post-notice:task/40:chain-done:closed" {
 		t.Fatalf("actions %+v, want mark-done after the closed chain-done notice", fd.Actions)
 	}
 }

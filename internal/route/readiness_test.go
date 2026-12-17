@@ -17,7 +17,7 @@ const (
 	readyHead = "0123456789abcdef0123456789abcdef01234567"
 	readyURL  = "https://github.com/sperano/vigie/pull/4"
 	gordonBot = "gordon-cole-ai[bot]"
-	readyTask = "vikunja/task/5"
+	readyTask = "task/5"
 )
 
 var readAt = time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)

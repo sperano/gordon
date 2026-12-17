@@ -87,9 +87,9 @@
             "target": "kelos/kelos-agents/grdn-201-puckdb-discuss-astra"
           },
           {
-            "key": "post-notice:vikunja/task/4201:start:grdn-201-puckdb-discuss-astra",
+            "key": "post-notice:task/4201:start:grdn-201-puckdb-discuss-astra",
             "kind": "post-notice",
-            "target": "vikunja/task/4201",
+            "target": "task/4201",
             "value": "start",
             "detail": "grdn-201-puckdb-discuss-astra",
             "after": "submit-task:kelos/kelos-agents/grdn-201-puckdb-discuss-astra"

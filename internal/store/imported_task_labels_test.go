@@ -60,9 +60,9 @@ func TestImportedTaskLabelsMigration(t *testing.T) {
 	seedImportedTask(t, dbURL, 304, `{"id":304,"labels":[{"id":1,"title":"new","created_by":{"username":"eric"}}]}`)
 	storetest.Exec(t, dbURL, `INSERT INTO task_labels (task_id, title, created_by)
 		SELECT id, 'kept', 'owner' FROM tasks WHERE vikunja_id = 304`)
-	if _, err := s.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	// Up to the migration dropping the Vikunja ids and import records
+	// this test reads back.
+	applyV2Between(t, s, importedTaskLabels, dropVikunjaData)
 	conn, err := pgx.Connect(ctx, dbURL)
 	if err != nil {
 		t.Fatal(err)
@@ -101,22 +101,15 @@ type importMark struct {
 	Copied bool
 }
 
-// TestGrantWorkerReadsImportSnapshots: the worker role reads an imported
-// task's creator (GordonTaskByKey, from tasks.created_by, not the
-// snapshot's other creator), and of the
-// import snapshots the previous release reads, of
-// vikunja_imports may read only vikunja_id and snapshot: its other
-// columns, and every write, are refused.
-func TestGrantWorkerReadsImportSnapshots(t *testing.T) {
+// TestGrantWorkerReadsTaskCreator: the worker role reads an imported
+// task's creator (GordonTaskByKey, from tasks.created_by).
+func TestGrantWorkerReadsTaskCreator(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	worker := role(t, dbURL)
 	if err := owner.Grant(ctx, store.Roles{Worker: worker}); err != nil {
 		t.Fatal(err)
 	}
 	gid := importTaskAs(t, owner, dbURL, 2309, "eric")
-	storetest.Exec(t, dbURL, `INSERT INTO vikunja_imports (vikunja_id, task_id, vikunja_project_id, snapshot)
-		SELECT task_key, id, $2, $3::jsonb FROM tasks WHERE task_key = $1`, int64(2309), int64(importProject),
-		`{"id":2309,"created_by":{"username":"someone"}}`)
 	ws, err := store.Open(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
 	if err != nil {
 		t.Fatal(err)
@@ -124,28 +117,5 @@ func TestGrantWorkerReadsImportSnapshots(t *testing.T) {
 	defer ws.Close()
 	if g, ok, err := ws.GordonTaskByKey(ctx, 2309); !ok || err != nil || g.ID != gid || g.Creator != "eric" {
 		t.Fatalf("worker GordonTaskByKey = %d (creator %q), %v, %v; want %d by eric", g.ID, g.Creator, ok, err, gid)
-	}
-	conn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close(ctx)
-	var vikunjaID int64
-	var creator string
-	if err := conn.QueryRow(ctx, `SELECT vikunja_id, snapshot->'created_by'->>'username' FROM vikunja_imports`).
-		Scan(&vikunjaID, &creator); err != nil || vikunjaID != 2309 || creator != "someone" {
-		t.Fatalf("worker read of the snapshot = %d, %q, %v; want 2309, someone", vikunjaID, creator, err)
-	}
-	for _, q := range []string{
-		`SELECT task_id FROM vikunja_imports`,
-		`SELECT vikunja_project_id FROM vikunja_imports`,
-		`SELECT imported_at FROM vikunja_imports`,
-		`INSERT INTO vikunja_imports (vikunja_id, task_id, vikunja_project_id, snapshot) VALUES (1, 1, 1, '{}')`,
-		`UPDATE vikunja_imports SET snapshot = '{}'`,
-		`DELETE FROM vikunja_imports`,
-	} {
-		if _, err := conn.Exec(ctx, q); !denied(err) {
-			t.Errorf("worker %s = %v, want permission denied", q, err)
-		}
 	}
 }

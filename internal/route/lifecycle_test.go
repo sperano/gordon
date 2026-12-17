@@ -97,7 +97,7 @@ func TestDoneCloses(t *testing.T) {
 	d = r.DecideAuthenticated(updated(t, task(5, 136, nil)), route.State{Task: done}, replay.Ledger{Runs: []route.RunRecord{live}})
 	fd, _ := familyOf(d, run.TaskDoneCleanup)
 	expectFamily(t, fd, run.TaskDoneCleanup, route.Act, "")
-	want := []action.Action{{Key: "cancel-run:vikunja/task/5", Kind: action.CancelRun, Target: action.VikunjaTask(5), Detail: live.Name}}
+	want := []action.Action{{Key: "cancel-run:task/5", Kind: action.CancelRun, Target: action.Task(5), Detail: live.Name}}
 	if !reflect.DeepEqual(fd.Actions, want) {
 		t.Fatalf("with a live run: actions %+v, want %+v", fd.Actions, want)
 	}
@@ -134,7 +134,7 @@ func TestChainRedecisionConverges(t *testing.T) {
 // chainStartedComment is the chain-started notice for sub Gordon
 // recorded on parent 40's thread.
 func chainStartedComment(sub int64) event.TaskComment {
-	return recordedNotice(1, action.VikunjaTask(40), notice.ChainStarted, itoa(sub), "Next up: \\#"+itoa(sub))
+	return recordedNotice(1, action.Task(40), notice.ChainStarted, itoa(sub), "Next up: \\#"+itoa(sub))
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
@@ -150,7 +150,7 @@ func TestChainStoppedSubtaskHoldsWhileBlocked(t *testing.T) {
 	next := event.Task{ID: 42, GordonID: 42, ProjectID: 136, Index: 2}
 	st := route.State{Task: parent, Subtasks: []event.Task{stopped, next}, Comments: []event.TaskComment{chainStartedComment(41)}}
 	d := r.DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), st, chainRunning())
-	want := []string{"post-notice:vikunja/task/40:chain-stopped:41"}
+	want := []string{"post-notice:task/40:chain-stopped:41"}
 	if keys := replay.WriteKeys(d); !slices.Equal(keys, want) {
 		t.Errorf("wrote %v, want %v", keys, want)
 	}

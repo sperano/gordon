@@ -45,7 +45,7 @@ func (f *fakeTasks) TaskComments(_ context.Context, id int64) ([]event.TaskComme
 	defer f.mu.Unlock()
 	f.reads++
 	if f.down {
-		return nil, &upstream.Error{Provider: upstream.ProviderVikunja, Class: upstream.Unavailable, Status: 503}
+		return nil, &upstream.Error{Provider: upstream.ProviderTask, Class: upstream.Unavailable, Status: 503}
 	}
 	return f.comments[id], nil
 }
@@ -55,11 +55,11 @@ func (f *fakeTasks) Task(_ context.Context, id int64) (event.Task, error) {
 	defer f.mu.Unlock()
 	f.reads++
 	if f.down {
-		return event.Task{}, &upstream.Error{Provider: upstream.ProviderVikunja, Class: upstream.Unavailable, Status: 503}
+		return event.Task{}, &upstream.Error{Provider: upstream.ProviderTask, Class: upstream.Unavailable, Status: 503}
 	}
 	t, ok := f.tasks[id]
 	if !ok {
-		return event.Task{}, &upstream.Error{Provider: upstream.ProviderVikunja, Class: upstream.NotFound, Status: 404}
+		return event.Task{}, &upstream.Error{Provider: upstream.ProviderTask, Class: upstream.NotFound, Status: 404}
 	}
 	return t, nil
 }

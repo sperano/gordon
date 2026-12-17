@@ -215,7 +215,7 @@ func TestCancelStopsALiveRunOfAnArchivedTask(t *testing.T) {
 			task.Done = status == route.StatusDone
 			_, fd := decideCmd(t, router(), event.Command{Name: event.CommandCancel}, route.State{Task: task}, led)
 			expectFamily(t, fd, run.TaskCommand, route.Act, "")
-			want := []string{"cancel-run:vikunja/task/5", "post-notice:vikunja/task/5:cancel-stop:" + liveRun.Name}
+			want := []string{"cancel-run:task/5", "post-notice:task/5:cancel-stop:" + liveRun.Name}
 			if got := keys(fd.Actions); !slices.Equal(got, want) {
 				t.Errorf("actions %v, want %v", got, want)
 			}

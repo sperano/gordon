@@ -46,7 +46,7 @@ const MaxRequeueDepth = 2
 // submission, so a run that is never created announces nothing. The
 // task's status (running) is the decision's: no in-progress label.
 func (r Router) announce(fd *FamilyDecision, t event.Task, rn Run, submit action.Action) {
-	target := action.VikunjaTask(t.ID)
+	target := action.Task(t.ID)
 	if l := r.Config.Policy.AgentErrorLabel; l != "" && t.HasLabel(l) {
 		fd.Actions = append(fd.Actions, action.New(action.RemoveLabel, target, l).WaitFor(submit))
 	}
@@ -58,13 +58,13 @@ func (r Router) announce(fd *FamilyDecision, t event.Task, rn Run, submit action
 // cancellation.
 func (r Router) stopRuns(fd *FamilyDecision, t event.Task, live []string, kind string) action.Action {
 	cancel := r.cancelRuns(fd, t, live)
-	fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(t.ID), kind, cancel.Detail).WaitFor(cancel))
+	fd.Actions = append(fd.Actions, action.Notice(action.Task(t.ID), kind, cancel.Detail).WaitFor(cancel))
 	return cancel
 }
 
 // cancelRuns cancels the live runs; it returns the cancellation.
 func (r Router) cancelRuns(fd *FamilyDecision, t event.Task, live []string) action.Action {
-	cancel := action.New(action.CancelRun, action.VikunjaTask(t.ID), "")
+	cancel := action.New(action.CancelRun, action.Task(t.ID), "")
 	cancel.Detail = strings.Join(live, ",")
 	fd.Actions = append(fd.Actions, cancel)
 	return cancel

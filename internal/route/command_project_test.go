@@ -59,8 +59,8 @@ func TestCommandCreateTask(t *testing.T) {
 		t.Fatalf("family %+v, want sillage's one action", fd)
 	}
 	a := fd.Actions[0]
-	if a.Key != "create-task:vikunja/project/136:web-k1" || a.Kind != action.CreateTask ||
-		a.Target != "vikunja/project/136" || a.Value != "web-k1" {
+	if a.Key != "create-task:task/project/136:web-k1" || a.Kind != action.CreateTask ||
+		a.Target != "task/project/136" || a.Value != "web-k1" {
 		t.Errorf("action %+v, want create-task of web-k1 in project 136", a)
 	}
 	want := route.NewTaskSpec{Title: "Fix <it>",

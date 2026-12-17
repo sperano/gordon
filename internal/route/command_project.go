@@ -244,7 +244,7 @@ func createTask(project int64, key string, spec NewTaskSpec) action.Action {
 	if err != nil {
 		panic(err) // a plain struct always marshals
 	}
-	a := action.New(action.CreateTask, action.VikunjaProject(project), key)
+	a := action.New(action.CreateTask, action.TaskProject(project), key)
 	a.Detail = string(detail)
 	return a
 }

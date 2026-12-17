@@ -29,8 +29,7 @@ so that two changes granting different tables edit different lines.
 - `SELECT` of `id`, `task_key` and the status fields (`project`,
   `title`, `status`, `mode`, `agent`, `effort`, `flag_local`,
   `flag_manual_steps`, `flag_fix_suggestions`, `origin`) on `tasks` (the
-  `/v2/` transcript, status and commands), and of `vikunja_id`, which
-  only the previous release reads, until the migration that drops it
+  `/v2/` transcript, status and commands)
 - `SELECT` on `transcript_entries` (the `/v2/` transcript)
 - `SELECT` on `global_chat_entries` (until a later migration drops it)
 - a `/v2/` command is an `inbox` row of source `command`
@@ -115,7 +114,7 @@ so that two changes granting different tables edit different lines.
   (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue
   columns, a task's Doing state (`entry`, `in_doing`, `updated_at`; no
   decision records it any more, kept for a worker of an earlier release
-  during a rolling deployment), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's
+  during a rolling deployment), a task row's fields (never `id` or `created_at`), a notice record's
   comment and attempt (never its `key` or `target`); nothing on `decisions`
   and `run_completions`; `internal/store/grants.go` lists the exact columns)
 - `UPDATE` of `description_format`, `description_edited_at` and
@@ -153,11 +152,6 @@ so that two changes granting different tables edit different lines.
   `task_attachments` and `task_attachment_chunks` (a new task's uploads,
   copied into its attachments; the MCP server's
   `list_attachments` and `get_attachment`; nothing updated or deleted)
-- `SELECT (vikunja_id, snapshot)` on `vikunja_imports` (the creator a
-  task imported from Vikunja counts as, which only the previous release
-  reads there, until the migration that drops the table; this release
-  reads `tasks.created_by`; nothing written: the retired import wrote
-  it, as the schema owner)
 - `SELECT (id, task_id, kind, read_at)` on `notifications` (the
   notification a web push sends, and whether it was read first; nothing
   written)
@@ -236,9 +230,7 @@ so that two changes granting different tables edit different lines.
 - `SELECT, INSERT` on `uploads` and `upload_chunks` (the files attached in
   the web app, `POST /api/uploads`; no update or delete) and `INSERT` of
   `upload_id`, `task_id`, `file_name`, `content_type`, `size`, `created_at`,
-  `author`, `bytes` and `sha256` on `task_attachments` (never
-  `vikunja_id`; `source_path` too, which only the previous release writes,
-  until the migration that drops it) and of `attachment_id`, `n` and `data` on
+  `author`, `bytes` and `sha256` on `task_attachments` and of `attachment_id`, `n` and `data` on
   `task_attachment_chunks` (an upload copied into an existing task's
   attachments, `attachUploads`; no update or delete)
 - `SELECT` on `project_marks`, `INSERT` of its `project`, `favorite`,
@@ -284,7 +276,20 @@ inbox rows and `decisions` keep what they recorded. During that rollout
 a worker of the previous release has its task updates refused by the
 worker's row policy (its decision is retried by the new worker) and
 writes its lifecycle actions under their old family names, which nothing
-reads by family. Migrations are additive (`0006` drops the retired
+reads by family. The v1 migration `202612170230_task_provider` renames
+the task provider's action targets in place: `vikunja/task/<id>`,
+`vikunja/project/<id>` and `vikunja/comment/<id>` become `task/<id>`,
+`task/project/<id>` and `task/comment/<id>` in `actions` (target, key
+and `after_key`, finished rows included) and `notice_posts` (key and
+target), and the v2 migration `202612170230_task_provider_transcript`
+renames the transcript's notice entries keyed by such an action; a
+decision repeated after the rename finds the action and the notice it
+already wrote. Triggers rename the old form a worker of the previous
+release still inserts during that rollout; that worker defers the task
+provider's actions (no provider it knows), and its dead-letter of a
+`cancel-run`, `retract-run`, `set-fix-suggestions` or `set-resources` it
+cannot parse is refused, so the action is retried once its lease expires.
+Migrations are additive (`0006` drops the retired
 `shadow_tasks`: a worker of an earlier release still running only fails
 its shadow comparison and that table's retention, logged and retried,
 until it is replaced); readiness requires every migration the binary embeds to be applied and
@@ -382,7 +387,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_ROUTING_CONFIG_FILE` | `profile.Defaults()` | JSON `profile.Config` (unknown fields refused) |
 | `GORDON_WORKER_CONCURRENCY` | `4` | per queue: inbox items decided at once, and separately outbox actions performed at once (up to twice this in flight per process) |
 | `GORDON_PROJECT_LIMIT` | `2` | per project or repository (the task's project or the GitHub repository), inbox and outbox together; `0` is unbounded |
-| `GORDON_UPSTREAM_LIMITS` | `vikunja=4,github=4` | per provider: reads in flight, and separately outbox actions in flight; each provider at most once. `vikunja` now bounds only the outbox's task actions (their targets keep the `vikunja/task/<task key>` form), which write Gordon's own rows. Kelos submissions take the default, 4 |
+| `GORDON_UPSTREAM_LIMITS` | `task=4,github=4` | per provider: reads in flight, and separately outbox actions in flight; each provider at most once. `task` bounds the outbox's task actions (targets `task/<task key>`, `task/project/<id>`), which write Gordon's own rows; `vikunja=<n>`, its former name, is still read as `task=<n>` (both given: `task given twice`). Kelos submissions take the default, 4 |
 | `GORDON_LEASE_TTL` | `2m` | must exceed `GORDON_UPSTREAM_TIMEOUT`; an item's fresh-state reads, and each outbox attempt (recovery and write), are cut at half of it, the write then being ambiguous |
 | `GORDON_UPSTREAM_TIMEOUT` | `10s` | one upstream request |
 | `GORDON_POLL_INTERVAL` | `1s` | idle wait between claims |
@@ -1111,18 +1116,18 @@ its `create_key` (unique: `task:`, `subtask:`, `push-task:`,
   sends, agent subtasks and wakes) holds the task key, so every existing
   key stays as it was and a new task's are keyed by its Gordon id. The
   migration moves Gordon's id sequence to a floor of 1000000, above
-  every Vikunja id, and a check keeps every Gordon-only task's id at or
-  above it, so the two never meet; the unique index on the key still
-  makes a Vikunja id reaching the floor fail instead of sharing
-  a key.
+  every Vikunja id, so the two never meet; the unique index on the key
+  refuses a row whose key another task holds. (The check that kept every
+  task without a Vikunja id at or above the floor went with
+  `tasks.vikunja_id` in `202612170408_drop_vikunja_data`.)
 - **Reads** (every task): the router reads a
   task from its row by its task key (`worker.KeyedTasks`): its labels
   (`task_labels`, with who made each), its agent as its one assignee, its
   relations from `task_relations`, no Kanban bucket, done once `done` or
-  `wont_do`, its creator Gordon's user for a push or
-  Renovate task, the Vikunja creator its import snapshot named for a task
-  imported from Vikunja. A key naming no task is read as not found. A run's
-  prompt quotes no imported comments (`.Context.comments` is `""`; the transcript quotes
+  `wont_do`, its creator Gordon's user for a push or Renovate task, the
+  Vikunja creator copied into `tasks.created_by` for a task imported from
+  Vikunja. A key naming no task is read as not found. A run's prompt quotes
+  no imported comments (`.Context.comments` is `""`; the transcript quotes
   the task's messages).
 - **Writes**: the lifecycle's actions write Gordon's tables: labels to
   `task_labels` (a flag's label sets its flag), the agent to its row, a
@@ -2968,9 +2973,11 @@ settings" above). What it wrote stays, as the schema owner wrote it:
 - **Rows and ids**: an imported task keeps its Gordon id (`tasks.id`) and
   its former Vikunja id as its task key (`tasks.task_key`), and its
   creator, copied from its import snapshot, in `tasks.created_by` (the
-  owner checks read it). Gordon no longer reads `tasks.vikunja_id` nor the
-  snapshots (`vikunja_imports`), which a later migration drops; the
-  projects' snapshots (`vikunja_project_imports`) are dropped.
+  owner checks read it). Its Vikunja id column (`tasks.vikunja_id`) and
+  the task snapshots (`vikunja_imports`) are dropped
+  (`202612170408_drop_vikunja_data`), the project snapshots
+  (`vikunja_project_imports`) earlier
+  (`202612170304_stop_reading_vikunja`).
 - **Archived**: a task done in Vikunja was closed and archived
   (`tasks.archived_at`): read-only. The worker refuses every command on an
   archived task but a `cancel` of a run still live on it and an ask's
@@ -2983,10 +2990,10 @@ settings" above). What it wrote stays, as the schema owner wrote it:
 - **History**: each task's creation and Vikunja comments are transcript
   entries recorded older than every live entry (`historical`), read first
   ("Task transcript").
-- **Attachments**: `task_attachments` rows (their Vikunja id and path,
-  no longer read, wait for the same later migration), their
-  content in `task_attachment_chunks`, or `missing` saying why not
-  (`too_large`, `not_found`).
+- **Attachments**: `task_attachments` rows (their Vikunja id and path
+  are dropped: an imported attachment is the one row without an
+  `upload_id`), their content in `task_attachment_chunks`, or `missing`
+  saying why not (`too_large`, `not_found`).
 
 ## Task commands
 
@@ -3022,10 +3029,10 @@ decided as the follow-up families decide a `/gordon` comment:
 | `wait-for-subtasks` (agents only) | the agent's wake request over the agent subtasks it names (task keys), or every one no fired wake reported | the wake, once they are all settled |
 | `approve-subtasks`, `reject-subtasks` (owner, and an ask for the owner through `approve_subtasks`, `reject_subtasks`) | the owner's go or no-go for the task's proposals named in `proposals` (1 to 64 proposal ids: the web app sends the ones its page shows, "all" included; an empty list is refused); only the owner's one-word `/gordon approve-subtasks` or `/gordon reject-subtasks` comment names none, and it decides every proposal still proposed when the worker processes it, one an agent proposed after the comment was written included; each decided exactly once; a rejected subtask already created closed as won't do | approved ones join the scheduler's set; a pending wake the decision settles fires |
 | `set-flag` (agents only) | the flag's label (`local`, or `manual steps after merge` for `manual_steps`) added or removed in `task_labels` | the row's flag, written with the label |
-| `set-fix-suggestions` | the task row's fix-suggestions flag set to `fix_suggestions` (`true` or `false`) in Gordon's store: a `set-fix-suggestions` action on `vikunja/task/<id>`, value `on` or `off`, its key ending in the command's (each command its own write; the last one decided wins). A task without a row has no flag: the action is done without a write | the task's pull requests count review bots' suggestions, or stop, from their next review or readiness pass |
-| `set-agent` | `agent` (a configured agent variant) made the task's one agent: a `set-agent` action on `vikunja/task/<id>`, value the agent, its key ending in the command's, that writes the task row's `agent` on the task lock's transaction; an action a set-agent of the task queued after it supersedes (one not dead-lettered or cancelled) changes nothing, whichever takes the lock first. Rejected with `unknown-agent`; refused with `task-done`, `no-agent-label`, `run-active` while an implementation or discuss run of the task is live (it keeps the agent it started with). A command naming the task's current agent still queues the action, which then writes nothing unless an earlier set-agent still queued changes the agent first, so the last command wins. The row's effort is left as it is | the task's next start, follow-up, conflict run and wake take the agent (its model) |
-| `set-resources` | the task row's `cores` and `memory` choices set to `resources` (`{"cores","memory"}`, each the name of a `core_labels` / `memory_labels` choice of the worker's dispatch configuration, `""` for none: NULL, the task's labels, else `default_cores` / `default_memory`, decide): a `set-resources` action on `vikunja/task/<id>`, detail the choices (JSON), its key ending in the command's, that writes the row on the task lock's transaction (a task without a row has nothing written); an action a set-resources of the task queued after it supersedes (one not dead-lettered or cancelled) changes nothing, whichever takes the lock first, so the owner's last command is the row's whole choice. Rejected with `unknown-cores-choice` or `unknown-memory-choice` (a worker without Kelos lists no choice); refused with `task-done` and `task-archived`. A live run keeps the resources it started with: the change applies from the task's next run. A NULL choice leaves the task's labels, else the default choices, to decide (see the dispatch's row choices) | its next runs request the choices' cores and memory limit |
-| `move` (owner, and agents through `move_task`) | the task moved to `project` (a configured project's name): a `move-task` action on `vikunja/task/<id>`, value the project's configured `vikunja_id`, detail its name, its key ending in the command's, that writes the task row's `project` on the task lock's transaction; an action a move of the task queued after it supersedes changes nothing. Rejected with `unknown-project`; refused with `run-active` while an implementation or discuss run of the task is live, `pr-open` while it is in `review` or `ready_to_merge` or its latest linked agent pull request (read fresh) is open, and `task-archived`; a move to the task's own project is the duplicate `same-project`. Its runs, branch and transcript keep their names (they are keyed by the task's ids, not its project) | the task's next runs take the new project's Workspace, repository and settings |
+| `set-fix-suggestions` | the task row's fix-suggestions flag set to `fix_suggestions` (`true` or `false`) in Gordon's store: a `set-fix-suggestions` action on `task/<id>`, value `on` or `off`, its key ending in the command's (each command its own write; the last one decided wins). A task without a row has no flag: the action is done without a write | the task's pull requests count review bots' suggestions, or stop, from their next review or readiness pass |
+| `set-agent` | `agent` (a configured agent variant) made the task's one agent: a `set-agent` action on `task/<id>`, value the agent, its key ending in the command's, that writes the task row's `agent` on the task lock's transaction; an action a set-agent of the task queued after it supersedes (one not dead-lettered or cancelled) changes nothing, whichever takes the lock first. Rejected with `unknown-agent`; refused with `task-done`, `no-agent-label`, `run-active` while an implementation or discuss run of the task is live (it keeps the agent it started with). A command naming the task's current agent still queues the action, which then writes nothing unless an earlier set-agent still queued changes the agent first, so the last command wins. The row's effort is left as it is | the task's next start, follow-up, conflict run and wake take the agent (its model) |
+| `set-resources` | the task row's `cores` and `memory` choices set to `resources` (`{"cores","memory"}`, each the name of a `core_labels` / `memory_labels` choice of the worker's dispatch configuration, `""` for none: NULL, the task's labels, else `default_cores` / `default_memory`, decide): a `set-resources` action on `task/<id>`, detail the choices (JSON), its key ending in the command's, that writes the row on the task lock's transaction (a task without a row has nothing written); an action a set-resources of the task queued after it supersedes (one not dead-lettered or cancelled) changes nothing, whichever takes the lock first, so the owner's last command is the row's whole choice. Rejected with `unknown-cores-choice` or `unknown-memory-choice` (a worker without Kelos lists no choice); refused with `task-done` and `task-archived`. A live run keeps the resources it started with: the change applies from the task's next run. A NULL choice leaves the task's labels, else the default choices, to decide (see the dispatch's row choices) | its next runs request the choices' cores and memory limit |
+| `move` (owner, and agents through `move_task`) | the task moved to `project` (a configured project's name): a `move-task` action on `task/<id>`, value the project's configured `vikunja_id`, detail its name, its key ending in the command's, that writes the task row's `project` on the task lock's transaction; an action a move of the task queued after it supersedes changes nothing. Rejected with `unknown-project`; refused with `run-active` while an implementation or discuss run of the task is live, `pr-open` while it is in `review` or `ready_to_merge` or its latest linked agent pull request (read fresh) is open, and `task-archived`; a move to the task's own project is the duplicate `same-project`. Its runs, branch and transcript keep their names (they are keyed by the task's ids, not its project) | the task's next runs take the new project's Workspace, repository and settings |
 | `delete` (owner only) | a task filed by mistake: its live implementation and discuss runs cancelled, its latest linked agent pull request (read fresh), when open, closed unmerged (a `close-pull-request` action, after the cancel), an open task closed as `close` closes it (the `Won't Do` label, then done; keys ending in the command's), the row `wont_do` (a closed row keeps its status), and `tasks.deleted_at` set in the decision's transaction: the board, the list and the inbox (`Tasks`) leave the task out, its page, transcript and runs stay. A task deleted already is the duplicate `task-deleted`; refused with `task-archived` | — |
 | `cancel-build` (web app: `cancelBuild`) | the cancel of image build `build` (a request id: its own row, or the branch-head row that merged it), read fresh: a `cancel-image-build` action on the build's queue (`image-build/<image>/<environment>`, key ending in the command's) cancels it as `policy.vikunja_owner`, deleting its Task when it runs; a build finished meanwhile is left as it is. Refused with `image-builds-off` without a catalogue, `build-not-found` or `build-finished`; it waits (`retry`) while the build cannot be read. A command on no task: inbox kind `command/global`, delivery `command/global/<key>`; its row notes the action's end (`created`, or `failed <why>`), which `cancelBuildOutcome` reads (see "Builds") | — |
 
