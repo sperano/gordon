@@ -22,9 +22,8 @@ function item(over: Partial<Tracked> = {}): Tracked {
 function setup(commands: RowCommandSpec[], sent: Tracked[] = [], busy: string[] = []) {
 	const onsend = vi.fn();
 	const onretry = vi.fn();
-	const ondismiss = vi.fn();
-	render(CommandRow, { commands, sent, busy: new Set(busy), onsend, onretry, ondismiss });
-	return { onsend, onretry, ondismiss };
+	render(CommandRow, { commands, sent, busy: new Set(busy), onsend, onretry });
+	return { onsend, onretry };
 }
 
 const LIVE = [{ family: 'task-implement', state: 'active' }];
@@ -42,7 +41,6 @@ describe('CommandRow', () => {
 			busy: new Set<string>(),
 			onsend: vi.fn(),
 			onretry: vi.fn(),
-			ondismiss: vi.fn(),
 			onagent
 		});
 		const select = screen.getByRole('combobox', { name: 'Change agent' }) as HTMLSelectElement;
@@ -60,7 +58,6 @@ describe('CommandRow', () => {
 			busy: new Set<string>(),
 			onsend: vi.fn(),
 			onretry: vi.fn(),
-			ondismiss: vi.fn(),
 			onmove
 		});
 		const select = screen.getByRole('combobox', { name: 'Move to project' }) as HTMLSelectElement;
@@ -81,7 +78,6 @@ describe('CommandRow', () => {
 			busy: new Set(['moveTask']),
 			onsend: vi.fn(),
 			onretry: vi.fn(),
-			ondismiss: vi.fn()
 		});
 		expect((screen.getByRole('combobox', { name: 'Move to project' }) as HTMLSelectElement).disabled).toBe(true);
 	});
@@ -240,36 +236,33 @@ describe('CommandRow', () => {
 		expect(rows[3].querySelector('.chip')?.getAttribute('role')).toBe('alert');
 	});
 
-	it('offers a command Gordon did not store again, and dismisses a result', async () => {
-		const { onretry, ondismiss } = setup(REVIEW, [
+	it('offers a command Gordon did not store again, and no Dismiss on any result', async () => {
+		const { onretry } = setup(REVIEW, [
 			item({ key: 'a', state: 'failed', error: 'database unavailable' }),
 			item({ key: 'b', outcome: { state: 'recorded' } })
 		]);
 		const rows = within(screen.getByRole('list', { name: 'Commands sent' })).getAllByRole('listitem');
 		expect(within(rows[0]).getByRole('alert').textContent).toBe('not sent: database unavailable');
 		await fireEvent.click(within(rows[0]).getByRole('button', { name: 'Retry' }));
-		await fireEvent.click(within(rows[1]).getByRole('button', { name: 'Dismiss' }));
 		expect(onretry.mock.calls).toEqual([['a']]);
-		expect(ondismiss.mock.calls).toEqual([['b']]);
+		expect(rows.map((r) => within(r).queryAllByRole('button').map((b) => b.textContent))).toEqual([['Retry'], []]);
 	});
 
-	it('shows a command Gordon gave up on, with why, and dismisses it', async () => {
-		const { ondismiss } = setup(REVIEW, [item({ outcome: { state: 'failed', reason: 'state-unavailable: down' } })]);
+	it('shows a command Gordon gave up on, with why', async () => {
+		setup(REVIEW, [item({ outcome: { state: 'failed', reason: 'state-unavailable: down' } })]);
 		const row = within(screen.getByRole('list', { name: 'Commands sent' })).getByRole('listitem');
 		expect(within(row).getByRole('alert').textContent).toBe('failed: state-unavailable: down');
 		expect(row.querySelector('.chip')?.classList.contains('danger')).toBe(true);
-		await fireEvent.click(within(row).getByRole('button', { name: 'Dismiss' }));
-		expect(ondismiss.mock.calls).toEqual([['k1']]);
+		expect(within(row).queryAllByRole('button')).toEqual([]);
 	});
 
-	it('shows a command Gordon gave no answer for as unknown, not as a failure, and dismisses it', async () => {
-		const { ondismiss } = setup(REVIEW, [item({ outcome: { state: 'unknown' } })]);
+	it('shows a command Gordon gave no answer for as unknown, not as a failure', async () => {
+		setup(REVIEW, [item({ outcome: { state: 'unknown' } })]);
 		const row = within(screen.getByRole('list', { name: 'Commands sent' })).getByRole('listitem');
 		expect(within(row).getByRole('status').textContent).toBe(UNKNOWN_OUTCOME_TEXT);
 		expect(within(row).queryByRole('alert')).toBeNull();
 		expect(row.querySelector('.chip')?.classList.contains('danger')).toBe(false);
-		await fireEvent.click(within(row).getByRole('button', { name: 'Dismiss' }));
-		expect(ondismiss.mock.calls).toEqual([['k1']]);
+		expect(within(row).queryAllByRole('button')).toEqual([]);
 	});
 
 	it('keeps the results of a task no command applies to any more', () => {
