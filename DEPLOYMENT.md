@@ -3499,6 +3499,15 @@ created) and `subtask_wakes` (at most one pending wake per task).
   read: a chain's or the scheduler's start of one is dropped (its node
   `proposed`, or `finished` once rejected), and a start run of one is
   refused with no run and no `running`.
+- **Parent status.** The scheduler's start of an approved subtask makes
+  its parent `running` from `backlog`, `queued` or `waiting_on_you`: its
+  work is under way. A closed parent stays closed, one in review stays
+  in review, and the commit drops the change when no start was admitted
+  and no subtask is in flight (every start waits for a slot). A
+  `running` parent goes back to `waiting_on_you` on its next decision
+  once every agent subtask is settled or waits for the go, unless a wake
+  of it is pending (the wake's run takes it) or a run of its own is
+  active (`subtasks-settled`).
 - **Wake.** `wait_for_subtasks`, or `create_subtasks` with
   `wake_when_done`, records a wake request over the named subtasks; a
   task has one pending wake, a new request joining it. The agent then

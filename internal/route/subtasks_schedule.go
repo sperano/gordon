@@ -17,6 +17,12 @@ const NodeProposed NodeState = "proposed"
 // are under way.
 const ReasonSubtasksWaiting = "subtasks-waiting"
 
+// ReasonSubtasksSettled is a running parent whose agent subtasks are
+// all settled (or wait for the owner's go), with no run of its own under
+// way and no wake pending: nothing runs it any more, so it waits on the
+// owner (familyStatus).
+const ReasonSubtasksSettled = "subtasks-settled"
+
 // agentSubtasks schedules the subtasks an agent created for a task that
 // is no chain parent (a chain schedules its subtasks itself, sparing the
 // proposals: plan): each approved one, created and never started, starts
@@ -27,12 +33,17 @@ const ReasonSubtasksWaiting = "subtasks-waiting"
 // one at a time (no other agent subtask of the task under way). The
 // subtask's own start decides the rest (its open Vikunja blockers queue
 // it). A done parent still starts them: the owner's go on its proposals
-// comes after it closed. A task whose agent subtasks are all settled or
-// none approved has no family.
-func (r Router) agentSubtasks(proj profile.Project, st State) (FamilyDecision, bool) {
+// comes after it closed. A start makes the parent running
+// (familyStatus): its work is under way. A task with none to start has
+// no family, but a running one whose subtasks all settled
+// (subtasksSettled).
+func (r Router) agentSubtasks(proj profile.Project, st State, led Ledger) (FamilyDecision, bool) {
 	parent, have := *st.Task, st.AgentSubtasks
-	if have == nil || r.chainParent(parent) || !slices.ContainsFunc(have.Items, schedulable) {
+	if have == nil || r.chainParent(parent) {
 		return FamilyDecision{}, false
+	}
+	if !slices.ContainsFunc(have.Items, schedulable) {
+		return r.subtasksSettled(proj, parent, *have, led)
 	}
 	fd := r.family(run.VikunjaSubtasks, proj.Name)
 	agent, b := r.assignment(parent)
@@ -60,6 +71,30 @@ func (r Router) agentSubtasks(proj profile.Project, st State) (FamilyDecision, b
 	if len(fd.Starts) == 0 {
 		fd.Outcome, fd.Reason = Ignore, ReasonSubtasksWaiting
 	}
+	return fd, true
+}
+
+// subtasksSettled is the family of a parent the start of its agent
+// subtasks made running, once none is left in flight: every one is
+// settled or waits for the owner's go, no wake of it is pending (the
+// wake's run takes it from running) and no run of its own is active
+// (its end sets the status). It changes nothing but the status: the
+// parent waits on the owner (ReasonSubtasksSettled).
+func (r Router) subtasksSettled(proj profile.Project, parent event.Task, have AgentSubtasks, led Ledger) (FamilyDecision, bool) {
+	if len(have.Items) == 0 || have.Wake != nil || led.TaskStatus(parent.ID) != StatusRunning {
+		return FamilyDecision{}, false
+	}
+	settled := SettleSubtasks(have.Items)
+	if slices.ContainsFunc(have.Items, func(a AgentSubtask) bool {
+		return settled[a.ID] == "" && a.State != ProposalProposed
+	}) {
+		return FamilyDecision{}, false
+	}
+	if slices.ContainsFunc(led.TaskRuns(parent.ID, run.TaskFamilies), func(rec RunRecord) bool { return rec.Active }) {
+		return FamilyDecision{}, false
+	}
+	fd := r.family(run.VikunjaSubtasks, proj.Name)
+	fd.Outcome, fd.Reason = Ignore, ReasonSubtasksSettled
 	return fd, true
 }
 

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -145,7 +146,34 @@ func admitStarts(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
 		}
 		admit(fd, busy, free)
 	}
+	keepParentIdle(dec)
 	return nil
+}
+
+// keepParentIdle drops the decision's change of a parent to running
+// that the start of its agent subtasks made (route's subtasksStatus)
+// when the scheduler admitted none and none is in flight: every start
+// waits for a slot or was refused, so nothing of the parent runs yet. A run the
+// decision dispatches (Dispatch) keeps its own change.
+func keepParentIdle(dec *route.Decision) {
+	c := dec.StatusChange
+	if c == nil || c.Status != route.StatusRunning {
+		return
+	}
+	if slices.ContainsFunc(dec.Families, func(fd route.FamilyDecision) bool { return fd.Outcome == route.Dispatch }) {
+		return
+	}
+	for _, fd := range dec.Families {
+		if fd.Family != run.VikunjaSubtasks || fd.Schedule == nil || fd.Schedule.Parent != c.TaskID {
+			continue
+		}
+		inFlight := slices.ContainsFunc(fd.Schedule.Nodes, func(n route.ScheduleNode) bool {
+			return n.State == route.NodeInFlight
+		})
+		if len(fd.Starts) == 0 && !inFlight {
+			dec.StatusChange = nil
+		}
+	}
 }
 
 // scheduled reports a family whose starts the scheduler admits: a
