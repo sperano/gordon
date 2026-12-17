@@ -357,6 +357,8 @@ describe('commandFadeMs', () => {
 	});
 
 	it('keeps a command still sending or waiting for the worker', () => {
-		expect([item({ state: 'sending' }), item({})].map((i) => commandFadeMs(i, DONE_MS))).toEqual([undefined, undefined]);
+		// A retried command the transcript already shows done still waits for its send.
+		const pending = [item({ state: 'sending' }), item({ state: 'sending', outcome: { state: 'recorded' } }), item({})];
+		expect(pending.map((i) => commandFadeMs(i, DONE_MS))).toEqual([undefined, undefined, undefined]);
 	});
 });
