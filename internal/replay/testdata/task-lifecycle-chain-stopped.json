@@ -57,9 +57,12 @@
     ],
     "comments": [
       {
-        "id": 1,
+        "entry": 1,
         "author": "gordon",
-        "body": "<p>NEXT UP IN THE CHAIN: <a href=\"https://vikunja.spe.quebec/tasks/4351\">#4351</a>. AGENT <code>claude-opus</code> TAKES IT FROM <code>Doing</code>.</p><!-- kelos:chain-started -->"
+        "body": "<p>Next up: <a href=\"https://gordon.spe.quebec/tasks/4351\">#4351</a></p>",
+        "markdown": "Next up: [\\#4351](https://gordon.spe.quebec/tasks/4351)",
+        "key": "post-notice:task/4350:chain-started:4351",
+        "notice": true
       }
     ]
   },

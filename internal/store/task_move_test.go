@@ -14,14 +14,14 @@ import (
 const moveTarget = "task/12"
 
 // moveRow is task 12's row, in project vigie.
-var moveRow = store.TaskRow{VikunjaID: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog, Mode: store.ModeDo}
+var moveRow = store.TaskRow{Key: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog, Mode: store.ModeDo}
 
 // syncMoveRow writes task 12's row in project.
 func syncMoveRow(t *testing.T, s *store.Store, project string) {
 	t.Helper()
 	row := moveRow
 	row.Project = project
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{row}, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 		t.Fatal(err)
 	}
 }

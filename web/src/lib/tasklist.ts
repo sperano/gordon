@@ -141,9 +141,9 @@ function compare(a: number | string, b: number | string): number {
 	return String(a).localeCompare(String(b));
 }
 
-/** A task's number as taskNumber shows it: its Vikunja id, else its Gordon id. */
+/** A task's number as taskNumber shows it: its Gordon id. */
 function shownNumber(t: TaskSummary): number {
-	return t.vikunjaId ?? Number(t.id);
+	return Number(t.id);
 }
 
 /** rows sorted by sort; ties keep the shown number's order, lowest first, whatever the direction. */

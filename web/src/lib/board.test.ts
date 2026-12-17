@@ -38,7 +38,6 @@ describe('BOARD_QUERY', () => {
 	// rather than rendering blank.
 	const TASK_FIELDS = [
 		'id',
-		'vikunjaId',
 		'project',
 		'title',
 		'status',
@@ -197,7 +196,7 @@ describe('parentTone', () => {
 
 describe('parentsByTask', () => {
 	it('maps each task to its parent', () => {
-		const parent = { id: '9', vikunjaId: 109, title: 'Epic' };
+		const parent = { id: '9', title: 'Epic' };
 		expect([...parentsByTask(board([], [{ task: '2', parent }])).entries()]).toEqual([['2', parent]]);
 	});
 });

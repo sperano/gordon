@@ -3,7 +3,7 @@
 	import type { Outcome } from './commands';
 	import { boardHref } from './board';
 	import { isBranch } from './branch';
-	import { modeLabel } from './inbox';
+	import { modeLabel, sendLabel } from './inbox';
 	import { coresValue, noCoresLabel, noMemoryLabel } from './resources';
 	import { noticeOutro } from './motion';
 	import RelationPicker from './RelationPicker.svelte';
@@ -92,12 +92,13 @@
 		draft.agent === '' || draft.agent === project?.defaultAgent ? (project?.defaultEffort ?? null) : null
 	);
 	const taken = $derived(draft.relations.map((r) => r.task));
+	const send = $derived(sendLabel(draft.mode));
 	const sendHint = $derived(
 		draft.mode === 'ASK'
-			? `Ask now sends the description (the title without one) to ${draft.project}'s ask session.`
+			? `${send} sends the description (the title without one) to ${draft.project}'s ask session.`
 			: draft.mode === 'PLAN'
-				? `Ask now starts ${agentName} to plan the task; it opens no pull request.`
-				: `Ask now starts ${agentName} on the task.`
+				? `${send} starts ${agentName} to plan the task; it opens no pull request.`
+				: `${send} starts ${agentName} on the task.`
 	);
 
 	function changed() {
@@ -489,9 +490,9 @@
 		</p>
 	{/if}
 	<div class="actions">
-		<p class="muted">{sendHint} <kbd>Ctrl</kbd>+<kbd>Enter</kbd> asks now.</p>
+		<p class="muted">{sendHint} <kbd>Ctrl</kbd>+<kbd>Enter</kbd> does the same.</p>
 		<button type="submit" disabled={busy || uploading.length > 0}>Save for later</button>
-		<button type="button" class="primary" disabled={busy || uploading.length > 0} onclick={() => submit(true)}>Ask now</button>
+		<button type="button" class="primary" disabled={busy || uploading.length > 0} onclick={() => submit(true)}>{send}</button>
 	</div>
 </form>
 

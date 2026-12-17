@@ -22,6 +22,7 @@ import {
 	OUTCOME_QUERY,
 	outcomeFrom,
 	outcomeOf,
+	webOutcomeOf,
 	progressOf,
 	refusalText,
 	RETRACT_MUTATION,
@@ -32,7 +33,6 @@ import {
 	SET_AGENT_MUTATION,
 	STARTED,
 	startRecorded,
-	taskKey,
 	type AutoMergeSend,
 	type Outcome,
 	type RowCommand
@@ -229,18 +229,7 @@ describe('rowCommands', () => {
 	});
 });
 
-describe('taskKey', () => {
-	it('is the Vikunja id of a task that has one', () => {
-		expect(taskKey({ id: '7', vikunjaId: 1001 })).toBe(1001);
-	});
-
-	it('is the Gordon id of a Gordon-only task', () => {
-		expect(taskKey({ id: '1001734', vikunjaId: null })).toBe(1001734);
-	});
-});
-
 describe('autoMergeSent', () => {
-	const TASK = { id: '7', vikunjaId: 1001 };
 	const on = (key: string): AutoMergeSend => ({ key, on: true });
 	const off = (key: string): AutoMergeSend => ({ key, on: false });
 	const command = (id: number, k: string, name = 'merge-when-green') =>
@@ -255,42 +244,38 @@ describe('autoMergeSent', () => {
 		});
 
 	it('is -1 until the transcript holds a toggle sent', () => {
-		expect(autoMergeSent(TASK, [], [command(1, 'k1')])).toBe(-1);
-		expect(autoMergeSent(TASK, [on('k1')], [])).toBe(-1);
-		expect(autoMergeSent(TASK, [on('k2')], [command(1, 'k1')])).toBe(-1);
+		expect(autoMergeSent([], [command(1, 'k1')])).toBe(-1);
+		expect(autoMergeSent([on('k1')], [])).toBe(-1);
+		expect(autoMergeSent([on('k2')], [command(1, 'k1')])).toBe(-1);
 	});
 
 	it('is the index of one recorded', () => {
-		expect(autoMergeSent(TASK, [on('k0'), on('k1')], [command(1, 'k1')])).toBe(1);
+		expect(autoMergeSent([on('k0'), on('k1')], [command(1, 'k1')])).toBe(1);
 	});
 
 	it('is the index of one refused because the task has it so already', () => {
-		expect(autoMergeSent(TASK, [on('k1')], [command(1, 'k1'), refused(2, 'k1', 'auto-merge-set', true)])).toBe(0);
-		expect(autoMergeSent(TASK, [off('k1')], [command(1, 'k1', 'cancel-merge-when-green'), refused(2, 'k1', 'auto-merge-unset', true)])).toBe(0);
+		expect(autoMergeSent([on('k1')], [command(1, 'k1'), refused(2, 'k1', 'auto-merge-set', true)])).toBe(0);
+		expect(autoMergeSent([off('k1')], [command(1, 'k1', 'cancel-merge-when-green'), refused(2, 'k1', 'auto-merge-unset', true)])).toBe(0);
 	});
 
 	it('is -1 when one is refused for another reason, or as so already the other way', () => {
-		expect(autoMergeSent(TASK, [on('k1')], [command(1, 'k1'), refused(2, 'k1', 'auto-merge-off', false)])).toBe(-1);
-		expect(autoMergeSent(TASK, [on('k1')], [command(1, 'k1'), refused(2, 'k1', 'auto-merge-unset', true)])).toBe(-1);
-		expect(autoMergeSent(TASK, [off('k1')], [command(1, 'k1', 'cancel-merge-when-green'), refused(2, 'k1', 'auto-merge-set', true)])).toBe(-1);
+		expect(autoMergeSent([on('k1')], [command(1, 'k1'), refused(2, 'k1', 'auto-merge-off', false)])).toBe(-1);
+		expect(autoMergeSent([on('k1')], [command(1, 'k1'), refused(2, 'k1', 'auto-merge-unset', true)])).toBe(-1);
+		expect(autoMergeSent([off('k1')], [command(1, 'k1', 'cancel-merge-when-green'), refused(2, 'k1', 'auto-merge-set', true)])).toBe(-1);
 	});
 
 	it('is the last decided toggle, whatever the transcript order', () => {
 		const entries = [command(2, 'k2', 'cancel-merge-when-green'), command(1, 'k1')];
-		expect(autoMergeSent(TASK, [on('k1'), off('k2')], entries)).toBe(1);
-		expect(autoMergeSent(TASK, [on('k1'), off('k2'), on('k3')], entries)).toBe(1);
+		expect(autoMergeSent([on('k1'), off('k2')], entries)).toBe(1);
+		expect(autoMergeSent([on('k1'), off('k2'), on('k3')], entries)).toBe(1);
 	});
 
-	it('reads a Gordon-only task by its Gordon id', () => {
-		const gordonOnly = entry(1, {
-			source: 'gordon',
-			kind: 'command',
-			detail: 'merge-when-green',
-			body: '',
-			key: 'command/task/1001734/web-k1'
-		});
-		expect(autoMergeSent({ id: '1001734', vikunjaId: null }, [on('k1')], [gordonOnly])).toBe(0);
-		expect(autoMergeSent({ id: '1001734', vikunjaId: null }, [on('k1')], [command(1, 'k1')])).toBe(-1);
+	it('reads a toggle by its web key whatever task key the entry names, not a similar key', () => {
+		const at = (key: string) => entry(1, { source: 'gordon', kind: 'command', detail: 'merge-when-green', body: '', key });
+		expect(autoMergeSent([on('k1')], [at('command/task/1001734/web-k1')])).toBe(0);
+		expect(autoMergeSent([on('k1')], [at('command/task/1001734/web-k10')])).toBe(-1);
+		expect(autoMergeSent([on('k1')], [at('command/task/1001734/xweb-k1')])).toBe(-1);
+		expect(autoMergeSent([on('k1')], [at('command/project/p/web-k1')])).toBe(-1);
 	});
 });
 
@@ -384,6 +369,40 @@ describe('moveTargets', () => {
 
 	it('offers none to an archived task', () => {
 		expect(moveTargets('BACKLOG', true, projects, [])).toEqual([]);
+	});
+});
+
+describe('webOutcomeOf', () => {
+	const at = (id: number, key: string) => entry(id, { source: 'gordon', kind: 'command', detail: 're-review', key });
+
+	it('matches the entry ending in /web-<key> under command/task/<digits>', () => {
+		expect(webOutcomeOf('k1', [at(1, 'command/task/1001734/web-k1')])).toEqual({ state: 'recorded' });
+		expect(webOutcomeOf('k1', [at(1, 'command/task/7/web-k1')])).toEqual({ state: 'recorded' });
+	});
+
+	it('waits on a similar key', () => {
+		for (const key of [
+			'command/task/7/web-k10',
+			'command/task/7/web-xk1',
+			'command/task/7/xweb-k1',
+			'command/task/web-k1',
+			'command/task/a7/web-k1',
+			'command/project/p/web-k1',
+			'x/command/task/7/web-k1'
+		]) {
+			expect(webOutcomeOf('k1', [at(1, key)])).toEqual({ state: 'waiting' });
+		}
+	});
+
+	it('reads the refusal of the same web key over the command', () => {
+		const notice = (key: string) => entry(2, { source: 'gordon', kind: 'notice', detail: 'refused no-open-pull-request', key });
+		const command = at(1, 'command/task/7/web-k1');
+		expect(webOutcomeOf('k1', [command, notice('command/task/7/web-k1/refused')])).toEqual({
+			state: 'refused',
+			unchanged: false,
+			reason: 'no-open-pull-request'
+		});
+		expect(webOutcomeOf('k1', [command, notice('command/task/7/web-k10/refused')])).toEqual({ state: 'recorded' });
 	});
 });
 

@@ -5,10 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/sperano/gordon/internal/action"
-	"github.com/sperano/gordon/internal/lifecycle/lifecycletest"
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/store"
 )
@@ -17,8 +15,6 @@ import (
 func stopText(ex *Executor) string {
 	return notice.CancelText(ex.Policy.Trigger, []string{"run-a"})
 }
-
-func noticeLog(ex *Executor) *lifecycletest.NoticeLog { return ex.Notices.(*lifecycletest.NoticeLog) }
 
 // TestNoticeIsRecordedOnTheThread: a notice is recorded on the task's
 // thread as Gordon's, its text byte for byte, its detail the notice's
@@ -50,77 +46,59 @@ func TestNoticeIsRecordedOnTheThread(t *testing.T) {
 	}
 }
 
-// TestNoticePostedOnVikunjaCounts: a notice Gordon's user posted on
-// Vikunja before notices were recorded on the thread is not recorded
-// again: the comment its post record names, one carrying its action
-// marker, or the legacy script's notice of the same intent. The same
-// text by anyone else, or Gordon's comment a stale record does not name,
-// counts for nothing.
-func TestNoticePostedOnVikunjaCounts(t *testing.T) {
+// TestUnrecordedNoticeIsRecorded: only Gordon's record of the notice
+// (an entry of its key) makes it posted: a comment by Gordon's user on
+// Vikunja, with the notice's text, its action marker, a legacy kind
+// marker or its HTML form, or a notice Gordon recorded under no key,
+// counts for nothing, and the notice is recorded.
+func TestUnrecordedNoticeIsRecorded(t *testing.T) {
 	a := action.Notice(action.Task(5), notice.CancelStop, "run-a")
 	cases := []struct {
-		name   string
-		author string
-		body   func(*Executor) string
-		record store.NoticePost
-		posted bool
+		name string
+		seed func(*Executor, *fake)
 	}{
-		{"its recorded comment", gordon, stopText, store.NoticePost{CommentID: 7}, false},
-		{"its marker", gordon, func(*Executor) string { return "<p>x</p>" + notice.ActionMarker(a.Key) }, store.NoticePost{}, false},
-		{"the same text unrecorded", gordon, stopText, store.NoticePost{}, true},
-		{"another comment recorded", gordon, stopText, store.NoticePost{CommentID: 42}, true},
-		{"a pending post's text", gordon, stopText, store.NoticePost{Attempted: fakeNow}, true},
-		{"its marker by someone else", "eric", func(*Executor) string { return notice.ActionMarker(a.Key) }, store.NoticePost{}, true},
-		{"its comment id by someone else", "eric", stopText, store.NoticePost{CommentID: 7}, true},
+		{"its text on Vikunja", func(ex *Executor, f *fake) { f.thread.comment(5, 7, gordon, stopText(ex)) }},
+		{"its HTML on Vikunja", func(ex *Executor, f *fake) {
+			f.thread.comment(5, 7, gordon, notice.Markdown(stopText(ex)))
+		}},
+		{"its action marker", func(_ *Executor, f *fake) {
+			f.thread.comment(5, 7, gordon, "<p>x</p><!-- gordon:action="+a.Key+" -->")
+		}},
+		{"a legacy kind marker", func(_ *Executor, f *fake) {
+			f.thread.comment(5, 7, gordon, "<p>x</p><!-- kelos:cancel-stop -->")
+		}},
+		{"its text recorded under no key", func(ex *Executor, f *fake) {
+			f.thread.message(5, store.KindNotice, gordon, stopText(ex))
+		}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFake(t)
 			f.put(Task{ID: 5, ProjectID: 3})
 			ex := executor(f, nil)
-			f.thread.comment(5, 7, c.author, c.body(ex))
-			noticeLog(ex).Posts[a.Key] = c.record
+			c.seed(ex, f)
 			if err := ex.Execute(ctx, a); err != nil {
 				t.Fatal(err)
 			}
-			if got := len(f.thread.recorded(5)) == 1; got != c.posted {
-				t.Fatalf("recorded %v, want %v", got, c.posted)
+			if got := f.thread.recorded(5); len(got) != 1 || got[0].Key != a.Key || got[0].Body != stopText(ex) {
+				t.Fatalf("recorded %+v, want the notice under its key", got)
 			}
 		})
 	}
 }
 
-// TestNoticeRecordedWithoutAKeyIsNoPost: a message Gordon recorded is
-// found by its key only, never by its id standing for a Vikunja
-// comment's: a notice whose post record names comment 5001 is recorded
-// even though entry 5001 holds its text.
-func TestNoticeRecordedWithoutAKeyIsNoPost(t *testing.T) {
-	f := newFake(t)
-	f.put(Task{ID: 5, ProjectID: 3})
-	ex := executor(f, nil)
-	a := action.Notice(action.Task(5), notice.CancelStop, "run-a")
-	id := f.thread.message(5, store.KindNotice, gordon, stopText(ex))
-	noticeLog(ex).Posts[a.Key] = store.NoticePost{CommentID: id}
-	if err := ex.Execute(ctx, a); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.thread.recorded(5); len(got) != 1 || got[0].Key != a.Key {
-		t.Fatalf("recorded %+v, want the notice under its key", got)
-	}
-}
-
-// recordOnLock records the notice under the action's marker on task 5
+// recordOnLock records the notice under the action's key on task 5
 // (another worker winning the race) before running fn.
 type recordOnLock struct {
-	f   *fake
-	key string
+	f *fake
+	a action.Action
 }
 
 func (l recordOnLock) WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error {
 	if target != string(action.Task(5)) {
 		return context.Canceled
 	}
-	l.f.thread.comment(5, 7, gordon, notice.ActionMarker(l.key))
+	l.f.thread.notice(5, l.a, "x")
 	return fn(ctx)
 }
 
@@ -132,18 +110,17 @@ func TestNoticeChecksAgainUnderTheLock(t *testing.T) {
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
 	a := action.Notice(action.Task(5), notice.CancelStop, "run-a")
-	ex.Lock = recordOnLock{f, a.Key}
+	ex.Lock = recordOnLock{f, a}
 	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.thread.recorded(5); len(got) != 0 {
+	if got := f.thread.recorded(5); len(got) != 1 || got[0].Body != "x" {
 		t.Fatalf("recorded %+v, want only the other worker's notice", got)
 	}
 }
 
-// TestNoticeErrors: a thread that cannot be read, a post record that
-// cannot be read, or a record the store refuses records nothing and
-// returns the error.
+// TestNoticeErrors: a thread that cannot be read, or a record the store
+// refuses, records nothing and returns the error.
 func TestNoticeErrors(t *testing.T) {
 	boom := errors.New("boom")
 	for _, c := range []struct {
@@ -152,7 +129,6 @@ func TestNoticeErrors(t *testing.T) {
 	}{
 		{"thread read", func(_ *Executor, f *fake) { f.thread.readErr = boom }},
 		{"thread messages read", func(_ *Executor, f *fake) { f.thread.commentsErr = boom }},
-		{"post record read", func(ex *Executor, _ *fake) { noticeLog(ex).ReadErr = boom }},
 		{"record", func(_ *Executor, f *fake) { f.thread.writeErr = boom }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -167,38 +143,5 @@ func TestNoticeErrors(t *testing.T) {
 				t.Fatalf("recorded %+v, want nothing", got)
 			}
 		})
-	}
-}
-
-// TestIsNotice: a comment is the notice its record names by id, or,
-// while its post is pending, a comment of exactly its text created since
-// the attempt (less the clock skew) that no other notice's record names;
-// with no text, only the named comment is.
-func TestIsNotice(t *testing.T) {
-	const text = "<p>x</p>"
-	pending := store.NoticePost{Attempted: fakeNow}
-	cases := []struct {
-		name    string
-		rec     store.NoticePost
-		text    string
-		id      int64
-		body    string
-		created time.Time
-		want    bool
-	}{
-		{"its comment", store.NoticePost{CommentID: 7}, "", 7, "anything", fakeNow, true},
-		{"another comment", store.NoticePost{CommentID: 7}, text, 8, "<p>y</p>", fakeNow, false},
-		{"no record, no comment", store.NoticePost{}, "", 0, text, fakeNow, false},
-		{"its pending post", pending, text, 9, text, fakeNow, true},
-		{"within the skew", pending, text, 9, text, fakeNow.Add(-AttemptSkew), true},
-		{"before the attempt", pending, text, 9, text, fakeNow.Add(-AttemptSkew - time.Second), false},
-		{"another text", pending, text, 9, "<p>y</p>", fakeNow, false},
-		{"without its text", pending, "", 9, text, fakeNow, false},
-		{"another notice's", store.NoticePost{Attempted: fakeNow, Others: []int64{9}}, text, 9, text, fakeNow, false},
-	}
-	for _, c := range cases {
-		if got := IsNotice(c.rec, c.text, c.id, c.body, c.created); got != c.want {
-			t.Errorf("%s: IsNotice = %v, want %v", c.name, got, c.want)
-		}
 	}
 }

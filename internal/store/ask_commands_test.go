@@ -163,7 +163,7 @@ func TestAskOwnerCommandsShareTheAgentLimit(t *testing.T) {
 // Gordon id; a missing task is ErrNoTask.
 func TestTaskArchivedByID(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
-	if _, err := owner.SyncTasks(ctx, []store.TaskRow{taskRow(101, store.StatusBacklog),
+	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(101, store.StatusBacklog),
 		taskRow(102, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}

@@ -8,7 +8,7 @@ import { MAX_ATTACHMENTS, MAX_UPLOAD_BYTES, type UploadReceipt } from './uploads
 
 const SHOT: Attachment = {
 	id: '3',
-	vikunjaId: 8,
+	
 	fileName: 'shot.png',
 	contentType: 'image/png',
 	size: 2048,

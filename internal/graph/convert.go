@@ -26,7 +26,7 @@ func Summary(v store.TaskView) (TaskSummary, error) {
 	if err != nil {
 		return TaskSummary{}, fmt.Errorf("task %d: %w", v.ID, err)
 	}
-	return TaskSummary{ID: ID(v.ID), VikunjaID: vikunjaID(v.Row.VikunjaID), Project: v.Row.Project, Title: v.Row.Title,
+	return TaskSummary{ID: ID(v.ID), Project: v.Row.Project, Title: v.Row.Title,
 		Status: status, Mode: mode, Agent: optional(v.Row.Agent), Effort: optional(v.Row.Effort),
 		Local: v.Row.Local, ManualSteps: v.Row.ManualSteps, FixSuggestions: v.Row.FixSuggestions, Origin: origin,
 		Kind:      kindOf(v),
@@ -47,26 +47,6 @@ func originOf(v store.TaskView) (*TaskOrigin, error) {
 		return nil, fmt.Errorf("task %d: unknown origin %q", v.ID, v.Row.Origin)
 	}
 	return &o, nil
-}
-
-// vikunjaID is a task's Vikunja id as the schema gives it: null for a
-// task without a Vikunja task.
-func vikunjaID(id int64) *int {
-	if id == store.NoVikunjaID {
-		return nil
-	}
-	n := int(id)
-	return &n
-}
-
-// keyOf is the task key (store.TaskRow.Key) of the task the schema gives
-// as Gordon id id and Vikunja id vikunja: its Vikunja id, or its Gordon
-// id when it has none (a Gordon-only task).
-func keyOf(id ID, vikunja *int) int64 {
-	if vikunja == nil {
-		return int64(id)
-	}
-	return int64(*vikunja)
 }
 
 // Entry is the TranscriptEntry of a recorded one.
@@ -122,7 +102,7 @@ func AttachmentURL(id int64) string { return fmt.Sprintf("/api/attachments/%d", 
 // AttachmentOf is the Attachment of a stored one: its url when its
 // content is stored, else why not.
 func AttachmentOf(a store.StoredAttachment) Attachment {
-	out := Attachment{ID: ID(a.ID), VikunjaID: vikunjaID(a.VikunjaID), UploadID: uploadID(a.UploadID), FileName: a.FileName, ContentType: a.ContentType,
+	out := Attachment{ID: ID(a.ID), UploadID: uploadID(a.UploadID), FileName: a.FileName, ContentType: a.ContentType,
 		Size: a.Size, CreatedAt: a.CreatedAt, Author: a.Author, Missing: optional(a.Missing)}
 	if a.Missing == "" {
 		u := AttachmentURL(a.ID)

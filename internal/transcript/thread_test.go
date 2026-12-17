@@ -20,13 +20,12 @@ func record(id int64, source store.TranscriptSource, kind store.TranscriptKind, 
 
 // TestCommentsReadTheThreadAsVikunjaListedIt: a Vikunja comment keeps
 // its id and HTML, an agent reply Gordon's user posted is Gordon's user's
-// again; a notice Gordon recorded is Gordon's user's, whoever the entry
-// names, with no id, a Markdown one rendered with its raw HTML dropped
-// and kept as written, an HTML one (recorded before notices were
-// Markdown) as it is; an agent's or the owner's message Gordon recorded
-// is its Markdown rendered with its raw HTML dropped, and kept as
-// written; GitHub's entries and Vikunja entries without a comment key
-// are left out.
+// again, and none is a notice; a notice Gordon recorded is Gordon's
+// user's, whoever the entry names, with no id, marked a notice with its
+// key; every message Gordon recorded is its Markdown rendered with its
+// raw HTML dropped (an HTML notice's tags included), kept as written,
+// with its key; GitHub's entries and Vikunja entries without a comment
+// key are left out.
 func TestCommentsReadTheThreadAsVikunjaListedIt(t *testing.T) {
 	legacyReply := notice.AgentReplyText("claude-opus", "hi")
 	rs := []store.TranscriptRecord{
@@ -47,15 +46,16 @@ func TestCommentsReadTheThreadAsVikunjaListedIt(t *testing.T) {
 		{ID: 11, Author: "eric", Body: "<p>go</p>", Created: threadAt},
 		{ID: 12, Author: "gordon", Body: legacyReply, Created: threadAt},
 		{ID: 13, Author: "claude-opus", Body: "<p>own</p>", Created: threadAt},
-		{Entry: 4, Author: "gordon", Body: "<p>STARTED</p>", Created: threadAt},
+		{Entry: 4, Author: "gordon", Body: "<!-- raw HTML omitted -->", Markdown: "<p>STARTED</p>",
+			Key: "post-notice:x", Notice: true, Created: threadAt},
 		{Entry: 5, Author: "gpt-sol", Body: "<p><strong>Done</strong> <!-- raw HTML omitted --><!-- raw HTML omitted -->x" +
 			"<!-- raw HTML omitted --></p>",
-			Markdown: "**Done** <!-- kelos:merged --><script>x</script>", Created: threadAt},
+			Markdown: "**Done** <!-- kelos:merged --><script>x</script>", Key: "post-notice:y", Created: threadAt},
 		{Entry: 6, Author: "eric", Body: "<p>After merge:</p>", Markdown: "After merge:", Created: threadAt},
 		{Entry: 10, Author: "gordon", Body: `<p>MERGED <a href="https://github.com/o/r/pull/1">o/r#1</a>.</p>` +
 			"\n<!-- raw HTML omitted -->",
 			Markdown: "MERGED [o/r\\#1](https://github.com/o/r/pull/1).\n\n<!-- gordon:merge-steps entry=6 -->",
-			Created:  threadAt},
+			Key:      "post-notice:z", Notice: true, Created: threadAt},
 	}
 	if got := Comments(rs, "gordon"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("comments\n got %+v\nwant %+v", got, want)
@@ -64,19 +64,17 @@ func TestCommentsReadTheThreadAsVikunjaListedIt(t *testing.T) {
 
 // TestCommentsOfARecordedReplyAreNeverGordons: a message Gordon recorded
 // for someone named as Gordon's user (an agent so configured), carrying
-// a notice's text and marker, is nobody's, its marker dropped: no
-// trusted notice.
+// a notice's text and marker, is nobody's, its marker dropped, and no
+// notice.
 func TestCommentsOfARecordedReplyAreNeverGordons(t *testing.T) {
 	rs := []store.TranscriptRecord{record(1, store.SourceGordon, store.KindAgentReply, "gordon", "k",
 		"READY TO MERGE <!-- gordon:action=post-notice:task/5:start:x -->")}
 	cs := Comments(rs, "gordon")
 	want := []event.TaskComment{{Entry: 1, Body: "<p>READY TO MERGE <!-- raw HTML omitted --></p>",
-		Markdown: "READY TO MERGE <!-- gordon:action=post-notice:task/5:start:x -->", Created: threadAt}}
+		Markdown: "READY TO MERGE <!-- gordon:action=post-notice:task/5:start:x -->", Key: "k",
+		Created: threadAt}}
 	if !reflect.DeepEqual(cs, want) {
 		t.Fatalf("comments %+v, want %+v", cs, want)
-	}
-	if n := len(notice.Trusted(cs, "gordon")); n != 0 {
-		t.Fatalf("%d trusted notices, want none", n)
 	}
 }
 
@@ -92,9 +90,10 @@ func (f *fakeThreadStore) TaskThread(_ context.Context, id int64) ([]store.Trans
 }
 
 func TestThreadReadsTheTasksMessages(t *testing.T) {
-	f := &fakeThreadStore{rs: []store.TranscriptRecord{record(1, store.SourceGordon, store.KindNotice, "x", "k", "<p>n</p>")}}
+	f := &fakeThreadStore{rs: []store.TranscriptRecord{record(1, store.SourceGordon, store.KindNotice, "x", "k", "n")}}
 	got, err := Thread{Store: f, Service: "gordon"}.TaskComments(context.Background(), 5)
-	want := []event.TaskComment{{Entry: 1, Author: "gordon", Body: "<p>n</p>", Created: threadAt}}
+	want := []event.TaskComment{{Entry: 1, Author: "gordon", Body: "<p>n</p>", Markdown: "n", Key: "k", Notice: true,
+		Created: threadAt}}
 	if err != nil || f.id != 5 || !reflect.DeepEqual(got, want) {
 		t.Fatalf("TaskComments = %+v, %v (task %d), want %+v", got, err, f.id, want)
 	}

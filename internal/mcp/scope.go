@@ -17,10 +17,14 @@ type Store interface {
 	// there is none.
 	TaskByID(ctx context.Context, id int64) (store.TaskRow, error)
 	TaskRelationsOf(ctx context.Context, id int64) ([]store.RelatedTask, error)
+	// RelationReaches reports whether the stored relations of kind lead
+	// from the task keyed from to the task keyed to (set_relation refuses
+	// a parent or a blocker closing a cycle).
+	RelationReaches(ctx context.Context, kind store.RelationKind, from, to int64) (bool, error)
 	// TaskArchivedByID reports whether Gordon task id is archived (the
 	// ask's owner's commands refuse one at once).
 	TaskArchivedByID(ctx context.Context, id int64) (bool, error)
-	TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error)
+	TaskTranscript(ctx context.Context, id, after int64, limit int) ([]store.TranscriptRecord, error)
 	// TaskDescription is the description of a Gordon task id.
 	TaskDescription(ctx context.Context, id int64) (store.TaskDescription, error)
 	// TaskAttachments are the attachments Gordon holds of a Gordon task

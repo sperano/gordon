@@ -89,7 +89,7 @@ func TestStartRunOfUnapprovedProposalRefused(t *testing.T) {
 		var status string
 		storetest.QueryRow(t, dbURL, `SELECT count(*) FROM runs WHERE identity->>'task_id' = $1::bigint::text`,
 			[]any{c.task}, &runs)
-		storetest.QueryRow(t, dbURL, `SELECT status FROM tasks WHERE vikunja_id = $1`, []any{c.task}, &status)
+		storetest.QueryRow(t, dbURL, `SELECT status FROM tasks WHERE task_key = $1`, []any{c.task}, &status)
 		fd := got.Families[0]
 		switch {
 		case c.refuse && (fd.Outcome != route.Ignore || fd.Reason != route.ReasonProposalNotApproved || runs != 0 ||

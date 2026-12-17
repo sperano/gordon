@@ -228,17 +228,26 @@ func TestReadinessNoticesRenderAndDeduplicate(t *testing.T) {
 		if cs := f.posts(5); len(cs) != 1 || cs[0].Comment != c.want {
 			t.Fatalf("%s comments %+v, want one %q", c.kind, cs, c.want)
 		}
-		// A notice of the head by Gordon's user counts; one by anyone
-		// else does not.
-		for _, author := range []string{gordon, "eric"} {
+		// A notice of the head Gordon recorded under another payload
+		// counts; its text posted on Vikunja by Gordon's user does not.
+		earlier := c.h
+		earlier.Extra = "earlier"
+		for name, seed := range map[string]func(*fake){
+			"recorded": func(f *fake) {
+				f.thread.notice(5, action.Notice(action.Task(5), c.kind, earlier.Detail()), c.want)
+			},
+			"on vikunja": func(f *fake) {
+				f.seed(5, Comment{ID: 1, Comment: notice.Markdown(c.want), Author: User{Username: gordon}})
+			},
+		} {
 			other := newFake(t)
 			other.put(Task{ID: 5, ProjectID: 3})
-			other.seed(5, Comment{ID: 1, Comment: notice.HTML(c.want), Author: User{Username: author}})
+			seed(other)
 			if err := executor(other, nil).Execute(ctx, a); err != nil {
 				t.Fatal(err)
 			}
-			if want := map[string]int{gordon: 1, "eric": 2}[author]; len(other.posts(5)) != want {
-				t.Errorf("%s after %s's notice: %d comments, want %d", c.kind, author, len(other.posts(5)), want)
+			if want := map[string]int{"recorded": 1, "on vikunja": 2}[name]; len(other.posts(5)) != want {
+				t.Errorf("%s after the notice %s: %d comments, want %d", c.kind, name, len(other.posts(5)), want)
 			}
 		}
 	}

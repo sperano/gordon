@@ -42,7 +42,7 @@ func (r Router) chainStep(fd *FamilyDecision, proj profile.Project, parent event
 	case len(subs) == 0:
 		fd.Reason = ReasonChainNoTasks
 	default:
-		nodes := r.plan(subs, st, led)
+		nodes := r.plan(parent.ID, subs, st, led)
 		if !slices.ContainsFunc(nodes, func(p planned) bool { return p.node.State != NodeFinished }) {
 			fd.Reason = ReasonChainComplete
 			r.complete(fd, parent, st)
@@ -76,8 +76,8 @@ func schedule(parent event.Task, proj profile.Project, nodes []planned) *Schedul
 // open task (an archived one with its row open included), or startable
 // (no state yet: the step decides); the step then marks the blocked ones
 // on a cycle (deadlocks).
-func (r Router) plan(subs []event.Task, st State, led Ledger) []planned {
-	stopped, noAgent := r.startedBy(st.Comments), r.Config.Policy.NoAgentLabel
+func (r Router) plan(parent int64, subs []event.Task, st State, led Ledger) []planned {
+	stopped, noAgent := startedBy(parent, st.Comments), r.Config.Policy.NoAgentLabel
 	out := make([]planned, len(subs))
 	for i, t := range subs {
 		t = closedArchivedAsDone(t, led)

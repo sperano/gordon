@@ -56,7 +56,7 @@ func TestTaskPriorityOutlivesTheSync(t *testing.T) {
 	if _, err := web.SetTaskPriority(ctx, id, store.PriorityUrgent); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := owner.SyncTasks(ctx, []store.TaskRow{taskRow(102, store.StatusBacklog)}, nil); err != nil {
+	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(102, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	views, _, err := web.Tasks(ctx, store.TaskQuery{Statuses: []store.TaskStatus{store.StatusBacklog}, Limit: 10})
@@ -65,7 +65,7 @@ func TestTaskPriorityOutlivesTheSync(t *testing.T) {
 	}
 	got := map[int64]store.TaskPriority{}
 	for _, v := range views {
-		got[v.Row.VikunjaID] = v.Priority
+		got[v.Row.Key] = v.Priority
 	}
 	if got[102] != store.PriorityUrgent || got[101] != store.PriorityNone {
 		t.Fatalf("listed priorities %v, want 102 urgent and 101 none", got)

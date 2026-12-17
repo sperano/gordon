@@ -21,15 +21,15 @@ import (
 // setStatus gives the task's row status, creating the row when missing.
 func (e *env) setStatus(t *testing.T, task int64, status string) {
 	t.Helper()
-	storetest.Exec(t, e.dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
+	storetest.Exec(t, e.dbURL, `INSERT INTO tasks (task_key, project, title, status, mode)
 		VALUES ($1, 'gordon', 'Ship it', $2, 'do')
-		ON CONFLICT (vikunja_id) DO UPDATE SET status = excluded.status`, task, status)
+		ON CONFLICT (task_key) DO UPDATE SET status = excluded.status`, task, status)
 }
 
 func (e *env) status(t *testing.T, task int64) string {
 	t.Helper()
 	var status string
-	storetest.QueryRow(t, e.dbURL, `SELECT status FROM tasks WHERE vikunja_id = $1`, []any{task}, &status)
+	storetest.QueryRow(t, e.dbURL, `SELECT status FROM tasks WHERE task_key = $1`, []any{task}, &status)
 	return status
 }
 

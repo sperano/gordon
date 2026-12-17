@@ -39,7 +39,8 @@ func readyState() route.Readiness {
 			check(2, "review/pr-challenger", "completed", "success", done),
 			check(3, "review/idiomatic-go", "completed", "neutral", done)},
 		Tasks: []route.KelosTask{}, Task: event.Task{ID: 5, GordonID: 5, ProjectID: 103, Labels: []string{"in progress", "pr open"}},
-		TaskComments: []event.TaskComment{{ID: 1, Author: "gordon", Body: notice.HTML(notice.PROpenText(readyURL, true))}}}
+		TaskComments: []event.TaskComment{recordedNotice(1, readyTask, notice.PROpen, repo+"#4",
+			notice.PROpenText(readyURL, true))}}
 }
 
 func readinessDelivery(t *testing.T) event.Delivery {
@@ -276,8 +277,7 @@ func TestReadinessReportsOverdueMissingChecks(t *testing.T) {
 		{"exactly the notice's age", func(rd *route.Readiness) { rd.PullRequest.CreatedAt = readAt.Add(-30 * time.Minute) },
 			[]string{missing}},
 		{"already reported", func(rd *route.Readiness) {
-			rd.TaskComments = append(rd.TaskComments, event.TaskComment{Author: "gordon",
-				Body: "<p>CHECKS MISSING: <a>sperano/vigie#4</a>. HEAD <code>01234567</code>.</p>"})
+			rd.TaskComments = append(rd.TaskComments, readyHeadNotice(2, notice.ChecksMissing, readyHead, "CHECKS MISSING"))
 		}, nil},
 	}
 	for _, c := range cases {
@@ -302,8 +302,8 @@ func TestReadinessReportsOverdueMissingChecks(t *testing.T) {
 // announced is readyState with its READY notice posted by Gordon.
 func announced() route.Readiness {
 	rd := readyState()
-	rd.TaskComments = append(rd.TaskComments, event.TaskComment{ID: 2, Author: "gordon",
-		Body: notice.HTML(notice.ReadyText(notice.Head{Repo: repo, Number: 4, SHA: readyHead}))})
+	rd.TaskComments = append(rd.TaskComments, readyHeadNotice(2, notice.Ready, readyHead,
+		notice.ReadyText(notice.Head{Repo: repo, Number: 4, SHA: readyHead})))
 	return rd
 }
 
@@ -355,18 +355,23 @@ func TestReadinessAnnouncedHead(t *testing.T) {
 	}
 }
 
-func TestReadinessTrustsOnlyGordonsNotices(t *testing.T) {
-	rd := readyState()
-	rd.TaskComments = append(rd.TaskComments, event.TaskComment{Author: "eric",
-		Body: notice.HTML(notice.ReadyText(notice.Head{Repo: repo, Number: 4, SHA: readyHead}))})
-	if fd := decideReady(t, rd, replay.Ledger{}); fd.Reason != route.ReasonReady || !slices.Contains(keys(fd.Actions), readyNotice) {
-		t.Errorf("a pasted READY notice suppressed the announcement: %q %v", fd.Reason, keys(fd.Actions))
-	}
-	old := readyState()
-	old.TaskComments = append(old.TaskComments, event.TaskComment{Author: "gordon",
-		Body: notice.HTML(notice.ReadyText(notice.Head{Repo: repo, Number: 4, SHA: "fedcba9876543210"}))})
-	if fd := decideReady(t, old, replay.Ledger{}); fd.Reason != route.ReasonReady {
-		t.Errorf("an older head's notice counted: %q", fd.Reason)
+// TestReadinessTrustsOnlyRecordedNotices: only a READY notice Gordon
+// recorded about this head suppresses the announcement: its text pasted
+// by the owner, or posted on Vikunja by Gordon's user, or a recorded
+// notice of an older head does not.
+func TestReadinessTrustsOnlyRecordedNotices(t *testing.T) {
+	text := notice.ReadyText(notice.Head{Repo: repo, Number: 4, SHA: readyHead})
+	for name, c := range map[string]event.TaskComment{
+		"pasted":      {Author: "eric", Body: notice.Markdown(text), Markdown: text},
+		"on vikunja":  {ID: 2, Author: "gordon", Body: notice.Markdown(text)},
+		"older head":  readyHeadNotice(2, notice.Ready, "fedcba9876543210", text),
+		"another key": recordedNotice(2, readyTask, notice.Ready, "", text),
+	} {
+		rd := readyState()
+		rd.TaskComments = append(rd.TaskComments, c)
+		if fd := decideReady(t, rd, replay.Ledger{}); fd.Reason != route.ReasonReady || !slices.Contains(keys(fd.Actions), readyNotice) {
+			t.Errorf("%s: the READY notice suppressed the announcement: %q %v", name, fd.Reason, keys(fd.Actions))
+		}
 	}
 }
 

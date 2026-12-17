@@ -44,7 +44,7 @@ func TestSetResources(t *testing.T) {
 	if got := resourcesOf(t, s, 12); got != (route.Resources{Cores: "cores-8"}) {
 		t.Errorf("choices %+v, want cores-8 and none", got)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 12 AND memory IS NULL`); n != 1 {
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE task_key = 12 AND memory IS NULL`); n != 1 {
 		t.Errorf("%d rows with memory NULL, want 1", n)
 	}
 	setResources(t, s, key, route.Resources{Cores: "cores-8", Memory: "16Gi"})
@@ -57,7 +57,7 @@ func TestSetResources(t *testing.T) {
 	if _, err := s.SetResources(ctx, "task/13", "k", 13, route.Resources{Cores: "cores-8"}); err != nil {
 		t.Errorf("SetResources without a row = %v, want nothing written", err)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 13`); n != 0 {
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE task_key = 13`); n != 0 {
 		t.Errorf("%d rows of task 13, want none", n)
 	}
 }

@@ -50,7 +50,7 @@ func implementName(t *testing.T, e *env, id int64) string {
 // the test without one.
 func rowGordonID(t *testing.T, e *env, id int64) int64 {
 	t.Helper()
-	gordon := e.count(t, `SELECT coalesce((SELECT id FROM tasks WHERE vikunja_id = $1), 0)`, id)
+	gordon := e.count(t, `SELECT coalesce((SELECT id FROM tasks WHERE task_key = $1), 0)`, id)
 	if gordon == 0 {
 		t.Fatalf("task %d has no row", id)
 	}
@@ -71,7 +71,7 @@ const doneBlockerID = 4096
 // waits for its blockers.
 func queueImplement(t *testing.T, dbURL string) {
 	t.Helper()
-	storetest.Exec(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (task_key, project, title, status, mode)
 		VALUES ($1, 'hollingsworth', '', 'queued', 'do')`, implementTaskID)
 }
 

@@ -256,26 +256,6 @@ func TestAmbiguousNoticeIsNotRecoveredNorPostedTwice(t *testing.T) {
 	}
 }
 
-// TestLegacyNoticeCountsOnlyFromAnAuthor: the legacy script's cap notice
-// suppresses Gordon's only when a pull-request author posted it.
-func TestLegacyNoticeCountsOnlyFromAnAuthor(t *testing.T) {
-	f := newFake(t)
-	legacy := "This pull request has reached its review-bot round limit: ..."
-	f.addComment("mallory", legacy)
-	e, _ := executor(f, nil)
-	a := action.Notice(pr4, notice.ReviewCap, "")
-	if ok, _ := e.Recover(ctx, a); ok {
-		t.Fatal("a stranger's copy of the legacy cap notice suppressed the notice")
-	}
-	f.addComment("sperano", legacy)
-	if ok, err := e.Recover(ctx, a); !ok || err != nil {
-		t.Errorf("the legacy cap notice was not recognised: %v", err)
-	}
-	if ok, _ := e.Recover(ctx, action.Notice(pr4, notice.SuggestionsCap, "")); ok {
-		t.Error("the review cap's legacy notice counted as the suggestions cap's")
-	}
-}
-
 func TestCapNotices(t *testing.T) {
 	f := newFake(t)
 	e, _ := executor(f, nil)
@@ -292,13 +272,6 @@ func TestCapNotices(t *testing.T) {
 		if f.comments[i].Body != w {
 			t.Errorf("notice %d:\n%s\nwant\n%s", i, f.comments[i].Body, w)
 		}
-	}
-	// A cap notice the legacy script posted is not repeated.
-	g := newFake(t)
-	g.addComment(appBot, notice.ReviewCapText([]string{"x"}, 3, "/gordon"))
-	e2, _ := executor(g, nil)
-	if err := e2.Execute(ctx, action.Notice(pr4, notice.ReviewCap, "")); err != nil || len(g.wrote()) != 0 {
-		t.Errorf("legacy cap notice repeated: %v %v", err, g.wrote())
 	}
 }
 

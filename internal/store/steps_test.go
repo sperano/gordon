@@ -335,7 +335,7 @@ func TestStepsGrants(t *testing.T) {
 	if _, err := ws.PendingStepTasks(ctx, 10); err != nil {
 		t.Fatalf("worker PendingStepTasks: %v", err)
 	}
-	if _, err := ws.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusRunning)}, nil); err != nil {
+	if _, err := ws.SeedTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusRunning)}, nil); err != nil {
 		t.Fatalf("worker SyncTasks: %v", err)
 	}
 	wconn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
@@ -382,7 +382,7 @@ func TestDeclareStepsLocksTheRowFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // rolled back below
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE vikunja_id = $1 FOR UPDATE`, stepsTask); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE task_key = $1 FOR UPDATE`, stepsTask); err != nil {
 		t.Fatal(err)
 	}
 	var xid string

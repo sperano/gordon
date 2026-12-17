@@ -9,11 +9,11 @@ import { entry } from './thread.fixture';
 const NOW = Date.parse('2026-12-06T12:00:00Z');
 const REFRESH = 1000;
 
-const PARENT = summary({ id: '10', vikunjaId: 110, title: 'Ingest reliability', status: 'RUNNING', project: 'courge' });
-const RETRY = summary({ id: '11', vikunjaId: 111, title: 'Add retry', status: 'RUNNING' });
-const METRICS = summary({ id: '12', vikunjaId: 112, title: 'Metrics endpoint', status: 'DONE' });
-const PANEL = summary({ id: '13', vikunjaId: 113, title: 'Grafana panel', status: 'BACKLOG' });
-const RUNBOOK = summary({ id: '14', vikunjaId: 114, title: 'Runbook page', status: 'BACKLOG' });
+const PARENT = summary({ id: '10', title: 'Ingest reliability', status: 'RUNNING', project: 'courge' });
+const RETRY = summary({ id: '11', title: 'Add retry', status: 'RUNNING' });
+const METRICS = summary({ id: '12', title: 'Metrics endpoint', status: 'DONE' });
+const PANEL = summary({ id: '13', title: 'Grafana panel', status: 'BACKLOG' });
+const RUNBOOK = summary({ id: '14', title: 'Runbook page', status: 'BACKLOG' });
 
 const GRAPH: TaskGraph = {
 	task: PARENT,
@@ -90,7 +90,7 @@ describe('ParentPage', () => {
 		await settle();
 		expect(onproject).toHaveBeenCalledWith('courge');
 		const head = screen.getByRole('heading', { level: 2 });
-		expect(head.textContent).toBe('#110 Ingest reliability');
+		expect(head.textContent).toBe('#10 Ingest reliability');
 		const facts = head.nextElementSibling!;
 		expect([...facts.children].map((c) => c.textContent?.trim())).toEqual([
 			'running',
@@ -113,8 +113,8 @@ describe('ParentPage', () => {
 		expect(nodes.map((n) => [n.dataset.tone, n.querySelector('.meta')?.textContent])).toEqual([
 			['running', 'starts by itself'],
 			['idle', 'starts by itself'],
-			['idle', 'blocked by #112'],
-			['waiting', 'blocked by #111, #113']
+			['idle', 'blocked by #12'],
+			['waiting', 'blocked by #11, #13']
 		]);
 		expect(nodes.map((n) => [n.style.left, n.style.top])).toEqual([
 			['0px', '0px'],
@@ -144,7 +144,7 @@ describe('ParentPage', () => {
 		renderPage();
 		await settle();
 		const marks = [RETRY, METRICS, PANEL, RUNBOOK].map((t) => childCard(t.title).querySelector('.overlap')?.textContent);
-		expect(marks).toEqual(['Same files as #114', undefined, undefined, 'Same files as #111']);
+		expect(marks).toEqual(['Same files as #14', undefined, undefined, 'Same files as #11']);
 	});
 
 	it("shows a card per subtask with its last message's author (a review's check), age and text", async () => {

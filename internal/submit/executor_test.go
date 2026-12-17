@@ -128,7 +128,7 @@ func unblocked(id int64, variant string, labels ...string) event.Task {
 // variant, its row given first.
 func (e *env) implName(t *testing.T, id int64, variant string) string {
 	t.Helper()
-	gordon := storetest.ImportedTaskGordonID(t, e.dbURL, id, "gordon")
+	gordon := storetest.KeyedTaskGordonID(t, e.dbURL, id, "gordon")
 	return run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: variant, TaskID: id,
 		GordonTaskID: gordon}.Name()
 }
@@ -137,7 +137,7 @@ func (e *env) implName(t *testing.T, id int64, variant string) string {
 // kelos/task-<Gordon id>, its row given first.
 func (e *env) taskBranch(t *testing.T, id int64) string {
 	t.Helper()
-	return run.GordonRef(storetest.ImportedTaskGordonID(t, e.dbURL, id, "gordon")).Branch()
+	return run.GordonRef(storetest.KeyedTaskGordonID(t, e.dbURL, id, "gordon")).Branch()
 }
 
 // implement stores a task.updated for task id, its row queued for its
@@ -147,7 +147,7 @@ func (e *env) implement(t *testing.T, id int64, variant string) string {
 	t.Helper()
 	name := e.implName(t, id, variant)
 	// Its status label shown, the decision queues the submission alone.
-	storetest.Exec(t, e.dbURL, `UPDATE tasks SET status = 'queued' WHERE vikunja_id = $1`, id)
+	storetest.Exec(t, e.dbURL, `UPDATE tasks SET status = 'queued' WHERE task_key = $1`, id)
 	task := unblocked(id, variant, "gordon:running")
 	e.tasks.mu.Lock()
 	e.tasks.m[id] = task

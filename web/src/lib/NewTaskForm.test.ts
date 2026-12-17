@@ -150,13 +150,21 @@ describe('NewTaskForm', () => {
 		]);
 	});
 
-	it('says what Ask now does in the chosen mode', async () => {
-		mount();
-		expect(screen.getByText(/Ask now sends the description \(the title without one\) to gordon's ask session\./)).toBeTruthy();
+	it('names the send button and says what it does in the chosen mode', async () => {
+		const { created } = mount();
+		expect(screen.getByRole('button', { name: 'Ask now' })).toBeTruthy();
+		expect(document.querySelector('.actions .muted')?.textContent).toBe(
+			"Ask now sends the description (the title without one) to gordon's ask session. Ctrl+Enter does the same."
+		);
 		await choose('Mode', 'DO');
-		expect(screen.getByText(/Ask now starts gpt-sol on the task\./)).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Ask now' })).toBeNull();
+		expect(screen.getByText(/Do now starts gpt-sol on the task\./)).toBeTruthy();
 		await choose('Mode', 'PLAN');
-		expect(screen.getByText(/Ask now starts gpt-sol to plan the task; it opens no pull request\./)).toBeTruthy();
+		expect(screen.getByText(/Plan now starts gpt-sol to plan the task; it opens no pull request\./)).toBeTruthy();
+		await fireEvent.input(field('Title'), { target: { value: 'Think' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Plan now' }));
+		await settle();
+		expect(created.map((c) => [c.draft.mode, c.send])).toEqual([['PLAN', true]]);
 	});
 
 	it('sends nothing without a title', async () => {

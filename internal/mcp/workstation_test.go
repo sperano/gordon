@@ -134,7 +134,7 @@ func TestWorkstationReadsTheNamedTask(t *testing.T) {
 	if err := json.Unmarshal(f.call(ToolGetTask, `{"task_id":9}`).StructuredContent, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != 9 || got.VikunjaID != 2108 || !got.Own {
+	if got.ID != 9 || !got.Own {
 		t.Errorf("get_task(9) = %+v, want task 9 as the call's own", got)
 	}
 	var rel struct {
@@ -216,7 +216,7 @@ func TestWorkstationReachesATaskWithoutAVikunjaID(t *testing.T) {
 	if err := json.Unmarshal(f.call(ToolGetTask, `{"task_id":30}`).StructuredContent, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != 30 || got.VikunjaID != 0 || got.Title != "web only" {
+	if got.ID != 30 || got.Title != "web only" {
 		t.Errorf("get_task(30) = %+v", got)
 	}
 	accepted(t, f.call(ToolPostComment, `{"task_id":30,"text":"Done."}`))

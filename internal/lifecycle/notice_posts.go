@@ -2,9 +2,6 @@ package lifecycle
 
 import (
 	"context"
-	"slices"
-	"strings"
-	"time"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
@@ -12,14 +9,6 @@ import (
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
-
-// NoticeLog is Gordon's record of the notices it posted on Vikunja, by
-// action key (the store's), before it recorded them on the task's
-// thread: what tells such a notice apart.
-type NoticeLog interface {
-	// NoticePost reads the record of the notice key.
-	NoticePost(ctx context.Context, key string) (store.NoticePost, error)
-}
 
 // Thread is the task's thread in Gordon's transcript: its messages, as
 // comments (transcript.Thread), and the entries Gordon records on it.
@@ -31,30 +20,9 @@ type Thread interface {
 	TranscriptKeyRecorded(ctx context.Context, key string) (bool, error)
 }
 
-// AttemptSkew is how far a provider's clock may run behind the
-// database's: a comment created up to this long before a post's attempt
-// was recorded may still be that post.
-const AttemptSkew = time.Minute
-
-// IsNotice reports whether a comment by Gordon's user (id, body,
-// created) is the notice rec records, whose text is text: its confirmed
-// comment, or, while a post is pending (one whose comment id may never
-// have come back), a comment with exactly its text, created since that
-// post was attempted, less AttemptSkew, and recorded for none of the
-// target's other notices. text "" matches the confirmed comment only.
-// Two notices of one text whose posts both went unconfirmed within that
-// window are not told apart; the target lock serializes their posts.
-func IsNotice(rec store.NoticePost, text string, id int64, body string, created time.Time) bool {
-	if rec.CommentID != 0 && id == rec.CommentID {
-		return true
-	}
-	return text != "" && !rec.Attempted.IsZero() && body == text &&
-		!created.Before(rec.Attempted.Add(-AttemptSkew)) && !slices.Contains(rec.Others, id)
-}
-
 // noticeApplied reports a notice already on the task's thread: recorded
-// under its key, or found among the thread's notices (posted). An
-// after-merge repost with nothing left to repost is applied too.
+// under its key, or one of the same intent (posted). An after-merge
+// repost with nothing left to repost is applied too.
 func (e *Executor) noticeApplied(ctx context.Context, a action.Action) (bool, error) {
 	if ok, err := e.Thread.TranscriptKeyRecorded(ctx, a.Key); err != nil || ok {
 		return ok, err
@@ -68,36 +36,23 @@ func (e *Executor) noticeApplied(ctx context.Context, a action.Action) (bool, er
 		return false, err
 	}
 	if a.Value == notice.MergeSteps {
-		if _, pending := e.pendingMergeSteps(all); !pending {
+		if _, pending := pendingMergeSteps(all); !pending {
 			return true, nil
 		}
 	}
-	return e.posted(ctx, a, all)
+	return posted(a, all), nil
 }
 
-// posted reports a notice of Gordon's on the thread that stands for a:
-// one of the same intent, whichever decision recorded it (the legacy
-// script's kinds and links: a chain-started notice of the same subtask),
-// or one Gordon's user posted on Vikunja before notices were recorded on
-// the thread: the comment a's post record names, or one carrying a's
-// action marker.
-func (e *Executor) posted(ctx context.Context, a action.Action, all []event.TaskComment) (bool, error) {
-	rec, err := e.Notices.NoticePost(ctx, a.Key)
-	if err != nil {
-		return false, err
+// posted reports a notice of the same intent as a, under another key,
+// that Gordon recorded on the thread: a readiness notice of the same
+// head, whatever its payload. Any other notice's key is its intent.
+func posted(a action.Action, all []event.TaskComment) bool {
+	switch a.Value {
+	case notice.Ready, notice.RoundLimit, notice.ChecksMissing, notice.MergeRefused:
+		h, err := notice.ParseHead(a.Detail)
+		return err == nil && notice.HeadPosted(all, a.Target, a.Value, h)
 	}
-	marker := notice.ActionMarker(a.Key)
-	posted := notice.Trusted(all, e.Policy.VikunjaServiceUser)
-	if a.Value == notice.AgentReply { // its own posts are no notices
-		posted = notice.ByService(all, e.Policy.VikunjaServiceUser)
-	}
-	for _, c := range posted {
-		onVikunja := c.ID != 0 && (IsNotice(rec, "", c.ID, c.Body, c.Created) || strings.Contains(c.Body, marker))
-		if onVikunja || e.legacyPosted(a, c.Body) {
-			return true, nil
-		}
-	}
-	return false, nil
+	return false
 }
 
 // postNotice renders the notice and records it on the task's thread,

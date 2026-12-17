@@ -52,18 +52,18 @@ func markDeleted(ctx context.Context, tx pgx.Tx, vikunjaID int64) error {
 	return nil
 }
 
-// seedTaskSQL creates the row of the Vikunja task $1 the task sync has
-// not seen yet from its seed (project $2, title $3, mode $5), in status
+// seedTaskSQL creates the row of task key $1 when no task has it, from
+// its seed (project $2, title $3, mode $5), in status
 // $4, its agent, effort and fix-suggestions flag its project's defaults
 // ($6 without settings); a task with a row keeps it as it is, a Gordon-only
 // task (whose task key $1 is) included, and spends no Gordon id
 // (upsertTasks says why).
 const seedTaskSQL = `INSERT INTO tasks
-		(vikunja_id, project, title, status, mode, agent, effort, flag_fix_suggestions)
+		(task_key, project, title, status, mode, agent, effort, flag_fix_suggestions)
 	SELECT $1, $2, $3, $4, $5, ps.default_agent, ps.default_effort, coalesce(ps.fix_suggestions, $6)
 	FROM (SELECT $2::text AS project) p LEFT JOIN project_settings ps ON ps.project = p.project
 	WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE task_key = $1)
-	ON CONFLICT (vikunja_id) DO NOTHING`
+	ON CONFLICT (task_key) DO NOTHING`
 
 // applyStatus sets the task row's status to c's when the row's is one of
 // c.From (any when empty), or creates the row in that status from c.Seed

@@ -78,14 +78,14 @@ type TaskBrief struct {
 	Description TaskDescription
 }
 
-// TaskBriefByVikunjaID reads the title and description of the task row
-// mirroring Vikunja task vikunjaID; ErrNoTask when there is none.
-func (s *Store) TaskBriefByVikunjaID(ctx context.Context, vikunjaID int64) (TaskBrief, error) {
+// TaskBriefByKey reads the title and description of the task keyed key
+// (TaskRow.Key); ErrNoTask when there is none.
+func (s *Store) TaskBriefByKey(ctx context.Context, key int64) (TaskBrief, error) {
 	var b TaskBrief
 	var text *string
 	var format string
 	err := s.pool.QueryRow(ctx, `SELECT title, description, description_format FROM tasks WHERE task_key = $1`,
-		vikunjaID).Scan(&b.Title, &text, &format)
+		key).Scan(&b.Title, &text, &format)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TaskBrief{}, ErrNoTask
 	}

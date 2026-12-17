@@ -90,26 +90,10 @@ func TestAgentRepliesOfOneTextAreTwo(t *testing.T) {
 	}
 }
 
-// TestAgentReplyPostedOnVikunjaIsFound: a reply Gordon's user posted on
-// Vikunja before the replies were recorded, carrying its action's
-// marker, is the reply: nothing is recorded again.
-func TestAgentReplyPostedOnVikunjaIsFound(t *testing.T) {
-	f := newFake(t)
-	f.put(Task{ID: 5, ProjectID: 3})
-	a := agentReply("mcp-post_comment-1", "Done.")
-	f.thread.comment(5, 77, gordon, notice.AgentReplyText("claude-opus", "Done.")+notice.ActionMarker(a.Key))
-	if err := executor(f, nil).Execute(ctx, a); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.thread.recorded(5); len(got) != 0 {
-		t.Fatalf("recorded %+v, want nothing: the reply is on Vikunja", got)
-	}
-}
-
 // TestAgentReplyIsNoNotice: a reply that reads like a merged notice
-// posted before the markers (MERGED: and the pull request's link), on
-// Vikunja by Gordon's user or recorded as the agent's, does not stand for
-// that notice: the notice is recorded.
+// (MERGED: and the pull request's link), on Vikunja by Gordon's user or
+// recorded as the agent's, does not stand for that notice: the notice is
+// recorded.
 func TestAgentReplyIsNoNotice(t *testing.T) {
 	for name, seed := range map[string]func(*fakeThread, string){
 		"posted on Vikunja": func(th *fakeThread, md string) {
@@ -122,9 +106,6 @@ func TestAgentReplyIsNoNotice(t *testing.T) {
 			f.put(Task{ID: 5, ProjectID: 3})
 			ex := executor(f, nil)
 			md := "MERGED: [#1](https://github.com/o/r/pull/1)"
-			if !notice.MergedPosted(notice.AgentReplyText("claude-opus", md), "https://github.com/o/r/pull/1") {
-				t.Fatal("the reply must read as a merged notice for this test to mean anything")
-			}
 			seed(f.thread, md)
 			merged := action.Notice(action.Task(5), notice.Merged, "o/r#1")
 			if err := ex.Execute(ctx, merged); err != nil {

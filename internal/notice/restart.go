@@ -1,9 +1,6 @@
 package notice
 
-import (
-	"fmt"
-	"strings"
-)
+import "fmt"
 
 // Kinds of the limit restart notices (notice_kind.RESTART, RESTART_GAVE_UP).
 const (
@@ -57,10 +54,4 @@ func GaveUpText(stopped, limitType string, maxRestarts int) string {
 	return fmt.Sprintf("KELOS TASK %s STOPPED AT THE AGENT'S SUBSCRIPTION LIMIT%s AGAIN AFTER %d RESTARTS. "+
 		"AUTOMATIC RESTARTS STOP HERE. IT DOESN'T GET ANY BLUER. RETRY BY HAND: SEE %s, SECTION %s.",
 		code(stopped), limitText(limitType), maxRestarts, code("helm/kelos/README.md"), code("Subscription limits"))
-}
-
-// GaveUpPosted reports a legacy gave-up notice about the stopped Task:
-// its kind marker and the Task's name (the marker names no Task).
-func GaveUpPosted(text, stopped string) bool {
-	return stopped != "" && HasKind(text, RestartGaveUp, "") && strings.Contains(text, htmlCode(stopped))
 }

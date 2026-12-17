@@ -39,20 +39,17 @@ func (t Thread) TaskComments(ctx context.Context, id int64) ([]event.TaskComment
 //   - A Vikunja comment keeps its id (from its key, CommentKey) and its
 //     HTML; an agent reply Gordon's user posted for an agent is Gordon's
 //     user's again, as Vikunja lists it.
-//   - A notice Gordon recorded (source gordon) is by service, whoever
-//     the entry names: only Gordon writes such an entry. A Markdown
-//     notice is rendered to HTML with its raw HTML dropped (Markdown
-//     keeps it as written); an HTML one, recorded before notices were
-//     Markdown, is kept.
+//   - A notice Gordon recorded (source gordon, kind notice) is by
+//     service, whoever the entry names, and marked a Notice with its
+//     key: the only messages that count as Gordon's notices. Only
+//     Gordon writes such an entry.
 //   - Any other message Gordon recorded (an agent's reply, the owner's
-//     message) is Markdown, rendered to HTML with its raw HTML dropped
-//     (Markdown keeps it as written):
-//     no such text can carry a marker a notice is recognized by. It is
-//     never Gordon's user's (its author is dropped if it names that
-//     user), so no text an agent wrote reads as Gordon's notice.
+//     message) is never Gordon's user's (its author is dropped if it
+//     names that user).
 //
-// A message Gordon recorded has Entry set and no ID; GitHub's are left
-// out.
+// Every message Gordon recorded is Markdown, rendered to HTML with its
+// raw HTML dropped (Markdown keeps it as written). It has Entry and Key
+// set and no ID; GitHub's are left out.
 func Comments(rs []store.TranscriptRecord, service string) []event.TaskComment {
 	out := make([]event.TaskComment, 0, len(rs))
 	for _, r := range rs {
@@ -68,17 +65,12 @@ func Comments(rs []store.TranscriptRecord, service string) []event.TaskComment {
 				c.Author = service
 			}
 		case store.SourceGordon:
-			c.Entry = r.ID
+			c.Entry, c.Key, c.Body, c.Markdown = r.ID, r.Key, notice.Markdown(r.Body), r.Body
 			switch {
 			case r.Kind == store.KindNotice:
-				c.Author, c.Body = service, notice.HTML(r.Body)
-				if !notice.IsHTMLBody(r.Body) {
-					c.Markdown = r.Body
-				}
+				c.Author, c.Notice = service, true
 			case c.Author == service: // never Gordon's notice
-				c.Author, c.Body, c.Markdown = "", notice.Markdown(r.Body), r.Body
-			default:
-				c.Body, c.Markdown = notice.Markdown(r.Body), r.Body
+				c.Author = ""
 			}
 		default:
 			continue

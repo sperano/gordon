@@ -15,12 +15,12 @@ import { TASK_BUILD_FIELDS, type TaskBuild } from './builds';
 export const PAGE_LIMIT = 1000;
 
 const SUMMARY =
-	'id vikunjaId kind project title status mode agent effort cores memory local manualSteps fixSuggestions origin autoMerge archived ' +
+	'id kind project title status mode agent effort cores memory local manualSteps fixSuggestions origin autoMerge archived ' +
 	'deleted createdAt updatedAt ' +
 	'snoozedUntil snoozedUntilUnblocked openBlockers priority awaitingApproval';
 
 /** An attachment's fields, as the task query and attachUploads read them. */
-export const ATTACHMENT_FIELDS = 'id vikunjaId uploadId fileName contentType size createdAt author url missing';
+export const ATTACHMENT_FIELDS = 'id uploadId fileName contentType size createdAt author url missing';
 
 /** The task's fields and what changes around its thread as it goes. */
 const SIDE_FIELDS = `${SUMMARY}
@@ -49,7 +49,7 @@ const SIDE_FIELDS = `${SUMMARY}
     ${AGENT_SUBTASKS_FIELDS}
     ${OWN_PROPOSAL_FIELDS}`;
 
-const RELATED_FRAGMENT = 'fragment Related on TaskSummary { id vikunjaId project title status }';
+const RELATED_FRAGMENT = 'fragment Related on TaskSummary { id project title status }';
 
 export const TASK_QUERY = `query Task($id: ID!) {
   task(id: $id) {
@@ -111,8 +111,6 @@ export interface TaskSummary {
 	id: string;
 	/** Read by the task page only. */
 	kind?: TaskKind;
-	/** The Vikunja task the task mirrors; null for a task only Gordon holds. */
-	vikunjaId: number | null;
 	project: string;
 	title: string;
 	status: TaskStatus;
@@ -148,7 +146,7 @@ export interface TaskSummary {
 	awaitingApproval?: boolean;
 }
 
-export type RelatedTask = Pick<TaskSummary, 'id' | 'vikunjaId' | 'project' | 'title' | 'status'>;
+export type RelatedTask = Pick<TaskSummary, 'id' | 'project' | 'title' | 'status'>;
 
 export interface Relations {
 	parents: RelatedTask[];
@@ -213,10 +211,9 @@ export function entryAuthor(entry: Pick<Entry, 'author' | 'reviewer' | 'source'>
 	return entry.reviewer || entry.author || entry.source;
 }
 
-/** An attachment Gordon holds: imported from Vikunja (vikunjaId), or uploaded in the web app (vikunjaId null, uploadId the upload it was copied from). url is where its content is served, null when not stored (missing says why). */
+/** An attachment Gordon holds: with uploadId the upload it was copied from, when it was uploaded in the web app. url is where its content is served, null when not stored (missing says why). */
 export interface Attachment {
 	id: string;
-	vikunjaId: number | null;
 	uploadId?: string | null;
 	fileName: string;
 	contentType: string;
@@ -514,14 +511,4 @@ export function historyOnly(entry: Pick<Entry, 'kind' | 'detail' | 'body'>): boo
 /** The thread page of a task (the app's route; see route.ts). */
 export function threadHref(id: string): string {
 	return `/tasks/${encodeURIComponent(id)}`;
-}
-
-export const BY_VIKUNJA_ID_QUERY = `query TaskByVikunjaId($vikunjaId: Int!) {
-  taskByVikunjaId(vikunjaId: $vikunjaId) { id }
-}`;
-
-/** The Gordon task id of Vikunja task vikunjaId; null when Gordon has none. */
-export async function loadGordonId(fetchFn: Fetch, vikunjaId: number): Promise<string | null> {
-	const answer = await graphql<{ taskByVikunjaId: { id: string } | null }>(fetchFn, BY_VIKUNJA_ID_QUERY, { vikunjaId });
-	return answer.taskByVikunjaId?.id ?? null;
 }

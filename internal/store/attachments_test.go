@@ -48,7 +48,7 @@ func seedImportedAttachment(t *testing.T, dbURL string, task int64, chunks ...st
 // by chunk in their order, whatever order they were inserted in.
 func TestAttachmentContentReadsChunksInOrder(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
-	if _, err := owner.SyncTasks(ctx, []store.TaskRow{taskRow(importParent, store.StatusBacklog)}, nil); err != nil {
+	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(importParent, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	id := seedImportedAttachment(t, dbURL, importParent, "first-", "second-", "third")
@@ -67,7 +67,7 @@ func TestAttachmentContentReadsChunksInOrder(t *testing.T) {
 // recorded without its content, are ErrNoAttachment, before start.
 func TestAttachmentContentWithoutContent(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
-	if _, err := owner.SyncTasks(ctx, []store.TaskRow{taskRow(importParent, store.StatusBacklog)}, nil); err != nil {
+	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(importParent, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	var missing int64
@@ -95,7 +95,7 @@ func TestImportedAttachmentGrants(t *testing.T) {
 	if err := owner.Grant(ctx, store.Roles{Worker: worker, Web: web}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := owner.SyncTasks(ctx, []store.TaskRow{taskRow(importParent, store.StatusBacklog)}, nil); err != nil {
+	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(importParent, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	storetest.Exec(t, dbURL, `UPDATE tasks SET archived_at = now() WHERE task_key = $1`, int64(importParent))
@@ -122,7 +122,7 @@ func TestImportedAttachmentGrants(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ws.Close()
-	if _, err := ws.SyncTasks(ctx, []store.TaskRow{taskRow(importParent, store.StatusBacklog)}, nil); err != nil {
+	if _, err := ws.SeedTasks(ctx, []store.TaskRow{taskRow(importParent, store.StatusBacklog)}, nil); err != nil {
 		t.Fatalf("worker sync of an archived task: %v", err)
 	}
 	conn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))

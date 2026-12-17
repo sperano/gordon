@@ -215,11 +215,11 @@
 	);
 	const podAwaited = $derived(awaitingPod(items));
 
-	const tracked = $derived(page ? outbox.tracked(page.task, page.entries) : []);
+	const tracked = $derived(page ? outbox.tracked(page.entries) : []);
 	// A message leaves the box's list once the transcript holds it: the thread shows it from there.
 	const pendingMessages = $derived(tracked.filter((i) => i.slot === MESSAGE_SLOT && !i.inThread));
 	/** The stored commands nothing has decided yet, as a string: the poll restarts only when they change. */
-	const undecidedKeys = $derived(page ? outbox.undecided(page.task, page.entries).join('\n') : '');
+	const undecidedKeys = $derived(page ? outbox.undecided(page.entries).join('\n') : '');
 	const doHintText = $derived(page ? doHint(page.task.status, page.task.mode, page.side.pullRequests, page.task.archived) : undefined);
 	const planHintText = $derived(page ? planHint(page.task.status, page.task.archived) : undefined);
 	const sentCommands = $derived(tracked.filter((i) => i.slot !== MESSAGE_SLOT && !i.slot.startsWith(RELATION_SLOT)));
@@ -254,7 +254,7 @@
 	);
 	/** The auto-merge toggles sent from the page, oldest first: the transcript says, before the task sync, what one set. */
 	let autoMergeSends = $state<AutoMergeSend[]>([]);
-	const autoMergeDecided = $derived(page ? autoMergeSent(page.task, autoMergeSends, page.entries) : -1);
+	const autoMergeDecided = $derived(page ? autoMergeSent(autoMergeSends, page.entries) : -1);
 	const autoMerge = $derived(
 		autoMergeDecided >= 0 ? autoMergeSends[autoMergeDecided].on : (page?.task.autoMerge ?? false)
 	);
