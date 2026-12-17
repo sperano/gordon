@@ -22,7 +22,7 @@ func TestChainNoticeLinksGordon(t *testing.T) {
 	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
 	ex := executor(f, nil)
 	ex.Links = gordonLinks
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")); err != nil {
+	if err := ex.Execute(ctx, action.Notice(action.Task(40), notice.ChainStarted, "41")); err != nil {
 		t.Fatal(err)
 	}
 	cs := f.posts(40)
@@ -47,7 +47,7 @@ func TestChainNoticeAfterVikunjaLink(t *testing.T) {
 	f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: notice.HTML(old)})
 	ex := executor(f, nil)
 	ex.Links = gordonLinks
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")); err != nil {
+	if err := ex.Execute(ctx, action.Notice(action.Task(40), notice.ChainStarted, "41")); err != nil {
 		t.Fatal(err)
 	}
 	if cs := f.posts(40); len(cs) != 1 {
@@ -80,7 +80,7 @@ func TestChainNoticeAfterLegacyStarted(t *testing.T) {
 			f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: old})
 			ex := executor(f, nil)
 			ex.Links = gordonLinks
-			if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "12")); err != nil {
+			if err := ex.Execute(ctx, action.Notice(action.Task(40), notice.ChainStarted, "12")); err != nil {
 				t.Fatal(err)
 			}
 			if cs := f.posts(40); len(cs) != 1 || cs[0].Comment != old {

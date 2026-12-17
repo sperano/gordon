@@ -33,7 +33,7 @@ func chainRunning(rows ...replay.TaskStatus) replay.Ledger {
 // notice and its row goes to review for the owner. No card is moved.
 func TestChainCompleteClosesOnlyANestedChain(t *testing.T) {
 	r := router()
-	review := []string{"post-notice:vikunja/task/40:chain-done"}
+	review := []string{"post-notice:task/40:chain-done"}
 	running := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusRunning}}}
 	cases := []struct {
 		name   string
@@ -42,7 +42,7 @@ func TestChainCompleteClosesOnlyANestedChain(t *testing.T) {
 		status string
 	}{
 		{"nested", completeChain([]event.Task{{ID: 30, Labels: []string{"chain"}}}, true),
-			[]string{"mark-done:vikunja/task/40", "post-notice:vikunja/task/40:chain-done:closed"}, ""},
+			[]string{"mark-done:task/40", "post-notice:task/40:chain-done:closed"}, ""},
 		{"plain parent", completeChain([]event.Task{{ID: 30, Labels: []string{"bug"}}}, true), review, route.StatusReview},
 		{"no parent", completeChain(nil, true), review, route.StatusReview},
 		{"parents unread", completeChain([]event.Task{{ID: 30, Labels: []string{"chain"}}}, false), review, route.StatusReview},
@@ -75,7 +75,7 @@ func TestNestedChainClosesAfterItsNotice(t *testing.T) {
 	d := router().DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), st, chainRunning())
 	fd, _ := familyOf(d, run.TaskChain)
 	i := slices.IndexFunc(fd.Actions, func(a action.Action) bool { return a.Kind == action.MarkDone })
-	if i < 0 || fd.Actions[i].After != "post-notice:vikunja/task/40:chain-done:closed" {
+	if i < 0 || fd.Actions[i].After != "post-notice:task/40:chain-done:closed" {
 		t.Fatalf("actions %+v, want mark-done after the closed chain-done notice", fd.Actions)
 	}
 }

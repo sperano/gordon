@@ -52,7 +52,7 @@ func decideCmd(t *testing.T, r route.Router, c event.Command, st route.State, le
 // command, after its assignment (if any): the submission, then its start
 // notice; no in-progress label.
 var claimed = []string{"submit-task:kelos/kelos-agents/vik-5-sillage-impl-opus",
-	"post-notice:vikunja/task/5:start:vik-5-sillage-impl-opus"}
+	"post-notice:task/5:start:vik-5-sillage-impl-opus"}
 
 // rowStatus is a ledger with task 5's row in status.
 func rowStatus(status string, runs ...route.RunRecord) replay.Ledger {
@@ -73,11 +73,11 @@ func TestCommandStart(t *testing.T) {
 		actions []string
 	}{
 		{"assigns the project default, then starts", start, route.State{Task: openTask(nil), DefaultAgent: "claude-opus"},
-			replay.Ledger{}, route.Dispatch, "", append([]string{"assign:vikunja/task/5:claude-opus"}, claimed...)},
+			replay.Ledger{}, route.Dispatch, "", append([]string{"assign:task/5:claude-opus"}, claimed...)},
 		{"assigns the agent given over the default", event.Command{Name: event.CommandStart, Agent: "gpt-sol"},
 			route.State{Task: openTask(nil), DefaultAgent: "claude-opus"}, replay.Ledger{}, route.Dispatch, "",
-			[]string{"assign:vikunja/task/5:gpt-sol", "submit-task:kelos/kelos-agents/vik-5-sillage-impl-sol",
-				"post-notice:vikunja/task/5:start:vik-5-sillage-impl-sol"}},
+			[]string{"assign:task/5:gpt-sol", "submit-task:kelos/kelos-agents/vik-5-sillage-impl-sol",
+				"post-notice:task/5:start:vik-5-sillage-impl-sol"}},
 		{"an assigned agent starts", start, route.State{Task: openTask(nil, "claude-opus")},
 			replay.Ledger{}, route.Dispatch, "", claimed},
 		{"the same agent given starts", event.Command{Name: event.CommandStart, Agent: "claude-opus"},
@@ -95,7 +95,7 @@ func TestCommandStart(t *testing.T) {
 			b := *blocked
 			b.Assignees = nil
 			return &b
-		}(), DefaultAgent: "claude-opus"}, replay.Ledger{}, route.Act, route.ReasonBlocked, []string{"assign:vikunja/task/5:claude-opus"}},
+		}(), DefaultAgent: "claude-opus"}, replay.Ledger{}, route.Act, route.ReasonBlocked, []string{"assign:task/5:claude-opus"}},
 		{"a run that still exists", start, route.State{Task: openTask(nil, "claude-opus")},
 			replay.Ledger{Runs: []route.RunRecord{{Name: liveRun.Name, Exists: true, Family: run.TaskImplement, TaskID: 5}}},
 			route.Duplicate, route.ReasonRunExists, nil},
@@ -104,7 +104,7 @@ func TestCommandStart(t *testing.T) {
 			route.Duplicate, route.ReasonRunExists, nil},
 		{"a discuss task starts its discuss run", start, route.State{Task: openTask([]string{"discuss"}, "claude-opus")},
 			replay.Ledger{}, route.Dispatch, "", []string{"submit-task:kelos/kelos-agents/vik-5-sillage-discuss-opus",
-				"post-notice:vikunja/task/5:start:vik-5-sillage-discuss-opus"}},
+				"post-notice:task/5:start:vik-5-sillage-discuss-opus"}},
 		{"no agent and no default", start, route.State{Task: openTask(nil)},
 			replay.Ledger{}, route.Ignore, route.ReasonNoAgentAssignee, nil},
 		{"an unknown agent", event.Command{Name: event.CommandStart, Agent: "eric"}, route.State{Task: openTask(nil)},
@@ -177,7 +177,7 @@ func TestCommandStartRemovesStaleAgentError(t *testing.T) {
 	_, fd := decideCmd(t, router(), event.Command{Name: event.CommandStart},
 		route.State{Task: openTask([]string{"agent-error"}, "claude-opus")}, replay.Ledger{})
 	submit := "submit-task:kelos/kelos-agents/vik-5-sillage-impl-opus"
-	want := []string{submit, "remove-label:vikunja/task/5:agent-error", "post-notice:vikunja/task/5:start:vik-5-sillage-impl-opus"}
+	want := []string{submit, "remove-label:task/5:agent-error", "post-notice:task/5:start:vik-5-sillage-impl-opus"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Fatalf("actions %v, want %v", got, want)
 	}
@@ -218,7 +218,7 @@ func TestCommandNeedsFreshStateAndRunsOnce(t *testing.T) {
 
 func TestCommandCancel(t *testing.T) {
 	live := replay.Ledger{Runs: []route.RunRecord{liveRun}}
-	stop := []string{"cancel-run:vikunja/task/5", "post-notice:vikunja/task/5:cancel-stop:" + liveRun.Name}
+	stop := []string{"cancel-run:task/5", "post-notice:task/5:cancel-stop:" + liveRun.Name}
 	cases := []struct {
 		name    string
 		tk      *event.Task
@@ -284,7 +284,7 @@ func TestCommandClose(t *testing.T) {
 	r := router()
 	_, fd := decideCmd(t, r, event.Command{Name: event.CommandClose}, route.State{Task: openTask(nil)}, replay.Ledger{})
 	expectFamily(t, fd, run.TaskCommand, route.Act, "")
-	want := []string{"add-label:vikunja/task/5:Won't Do", "mark-done:vikunja/task/5"}
+	want := []string{"add-label:task/5:Won't Do", "mark-done:task/5"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Fatalf("actions %v, want %v", got, want)
 	}
@@ -299,10 +299,10 @@ func TestCommandClose(t *testing.T) {
 		t.Fatalf("actions %v, want the cancel, the label and done", keys(fd.Actions))
 	}
 	cancel, label, done := fd.Actions[0], fd.Actions[1], fd.Actions[2]
-	if cancel.Key != "cancel-run:vikunja/task/5" || cancel.Detail != liveRun.Name {
+	if cancel.Key != "cancel-run:task/5" || cancel.Detail != liveRun.Name {
 		t.Errorf("cancel %+v, want task 5's live run %s", cancel, liveRun.Name)
 	}
-	if label.Key != "add-label:vikunja/task/5:Won't Do" || label.After != cancel.Key || done.After != label.Key {
+	if label.Key != "add-label:task/5:Won't Do" || label.After != cancel.Key || done.After != label.Key {
 		t.Errorf("label %+v, done %+v: want the label after the cancel, done after the label", label, done)
 	}
 

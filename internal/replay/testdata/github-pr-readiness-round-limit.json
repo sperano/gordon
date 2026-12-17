@@ -126,24 +126,24 @@
         "reason": "round-limit",
         "actions": [
           {
-            "key": "post-notice:vikunja/task/4402:round-limit:sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567 [{\"author\":\"gordon-cole-ai[bot]\",\"review\":880001}]",
+            "key": "post-notice:task/4402:round-limit:sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567 [{\"author\":\"gordon-cole-ai[bot]\",\"review\":880001}]",
             "kind": "post-notice",
-            "target": "vikunja/task/4402",
+            "target": "task/4402",
             "value": "round-limit",
             "detail": "sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567 [{\"author\":\"gordon-cole-ai[bot]\",\"review\":880001}]"
           },
           {
-            "key": "remove-label:vikunja/task/4402:ready to merge",
+            "key": "remove-label:task/4402:ready to merge",
             "kind": "remove-label",
-            "target": "vikunja/task/4402",
+            "target": "task/4402",
             "value": "ready to merge"
           },
           {
-            "key": "add-label:vikunja/task/4402:round-limit-reached",
+            "key": "add-label:task/4402:round-limit-reached",
             "kind": "add-label",
-            "target": "vikunja/task/4402",
+            "target": "task/4402",
             "value": "round-limit-reached",
-            "after": "post-notice:vikunja/task/4402:round-limit:sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567 [{\"author\":\"gordon-cole-ai[bot]\",\"review\":880001}]"
+            "after": "post-notice:task/4402:round-limit:sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567 [{\"author\":\"gordon-cole-ai[bot]\",\"review\":880001}]"
           }
         ]
       }

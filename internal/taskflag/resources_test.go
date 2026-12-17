@@ -38,7 +38,7 @@ func (f *fakeResources) TaskResources(_ context.Context, id int64) (route.Resour
 // resourcesSet is task id's set-resources action keyed by the command k
 // carrying detail.
 func resourcesSet(id int64, detail string) action.Action {
-	a := action.New(action.SetResources, action.VikunjaTask(id), "")
+	a := action.New(action.SetResources, action.Task(id), "")
 	a.Key += ":k"
 	a.Detail = detail
 	return a
@@ -61,7 +61,7 @@ func TestResourcesSetterWrites(t *testing.T) {
 	if want := (route.Resources{Cores: "cores-8"}); f.rows[7] != want {
 		t.Errorf("row %+v, want %+v", f.rows[7], want)
 	}
-	if len(f.targets) != 1 || f.targets[0] != "vikunja/task/7" || f.keys[0] != "set-resources:vikunja/task/7:k" {
+	if len(f.targets) != 1 || f.targets[0] != "task/7" || f.keys[0] != "set-resources:task/7:k" {
 		t.Errorf("wrote %v %v, want the action's target and key", f.targets, f.keys)
 	}
 	if applied, err := c.Recover(ctx, a); !applied || err != nil {
@@ -118,13 +118,13 @@ func TestResourcesSetterStoreFails(t *testing.T) {
 func TestResourcesSetterRefusesOtherActions(t *testing.T) {
 	f := &fakeResources{rows: map[int64]route.Resources{}}
 	c := ResourcesSetter{Store: f}
-	project := action.New(action.SetResources, action.VikunjaProject(3), "")
+	project := action.New(action.SetResources, action.TaskProject(3), "")
 	project.Detail = `{"cores":"","memory":""}`
 	other := resourcesSet(7, `{"cores":"","memory":""}`)
 	other.Kind = action.SetAgent
 	for name, a := range map[string]action.Action{
 		"project target": project,
-		"no task id":     {Kind: action.SetResources, Target: "vikunja/task/x", Detail: `{}`},
+		"no task id":     {Kind: action.SetResources, Target: "task/x", Detail: `{}`},
 		"bad detail":     resourcesSet(7, `not json`),
 		"other kind":     other,
 	} {

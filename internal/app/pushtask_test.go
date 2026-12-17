@@ -21,7 +21,7 @@ func TestVikunjaExecutorTakesThePushTasks(t *testing.T) {
 	cfg.Routing.Projects = []profile.Project{{Name: "gordon", VikunjaID: 12, AutoAssignVariant: "claude-opus"}}
 	out := map[action.Kind]worker.Executor{}
 	lifecycleExecutors(out, cfg, nil, nil, nil, nil)
-	vk, ok := out[action.CreatePushTask].(worker.ByProvider).Executors[upstream.ProviderVikunja].(*lifecycle.Executor)
+	vk, ok := out[action.CreatePushTask].(worker.ByProvider).Executors[upstream.ProviderTask].(*lifecycle.Executor)
 	if !ok {
 		t.Fatalf("create-push-task executors %+v", out[action.CreatePushTask])
 	}
@@ -42,7 +42,7 @@ func TestVikunjaExecutorTakesTheMajorTasks(t *testing.T) {
 	prs := upstream.GitHub{Client: &upstream.Client{BaseURL: "https://github.example"}}
 	out := map[action.Kind]worker.Executor{}
 	lifecycleExecutors(out, cfg, nil, nil, nil, prs)
-	vk, ok := out[action.CreateMajorTask].(worker.ByProvider).Executors[upstream.ProviderVikunja].(*lifecycle.Executor)
+	vk, ok := out[action.CreateMajorTask].(worker.ByProvider).Executors[upstream.ProviderTask].(*lifecycle.Executor)
 	if !ok {
 		t.Fatalf("create-major-task executors %+v", out[action.CreateMajorTask])
 	}

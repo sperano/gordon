@@ -195,7 +195,7 @@ func TestIsChain(t *testing.T) {
 }
 
 func TestActionMarkerStaysAComment(t *testing.T) {
-	m := ActionMarker("post-notice:vikunja/task/1:stop:a--b,c>d")
+	m := ActionMarker("post-notice:task/1:stop:a--b,c>d")
 	inner := strings.TrimSuffix(strings.TrimPrefix(m, "<!-- "), " -->")
 	if strings.Contains(inner, "--") || strings.Contains(inner, ">") {
 		t.Errorf("marker %q can end the HTML comment early", m)

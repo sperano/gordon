@@ -126,9 +126,9 @@
         "reason": "checks-missing",
         "actions": [
           {
-            "key": "post-notice:vikunja/task/4405:checks-missing:sperano/vigie#7@0123456789abcdef0123456789abcdef01234567 [\"check\"]",
+            "key": "post-notice:task/4405:checks-missing:sperano/vigie#7@0123456789abcdef0123456789abcdef01234567 [\"check\"]",
             "kind": "post-notice",
-            "target": "vikunja/task/4405",
+            "target": "task/4405",
             "value": "checks-missing",
             "detail": "sperano/vigie#7@0123456789abcdef0123456789abcdef01234567 [\"check\"]"
           }

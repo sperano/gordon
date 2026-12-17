@@ -166,7 +166,7 @@ func TestSupersedeDeletesOutsideTheAdmissionLock(t *testing.T) {
 func TestSupersedeRefusesOtherTargets(t *testing.T) {
 	s := &Superseder{}
 	for _, a := range []action.Action{
-		action.New(action.SupersedeReviews, action.VikunjaTask(7), ""),
+		action.New(action.SupersedeReviews, action.Task(7), ""),
 		action.New(action.CancelRun, action.KelosTask("kelos-agents", ownReview), ""),
 	} {
 		if err := s.Execute(ctx, a); !worker.IsPermanent(err) {

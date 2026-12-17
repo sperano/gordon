@@ -20,7 +20,7 @@ func subtaskAction(t *testing.T, title string) action.Action {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := action.New(action.CreateSubtask, action.VikunjaTask(5), subtaskKey)
+	a := action.New(action.CreateSubtask, action.Task(5), subtaskKey)
 	a.Detail = string(raw)
 	return a
 }
@@ -96,7 +96,7 @@ func TestCreateSubtaskLostRelationIsRetried(t *testing.T) {
 func TestCreateSubtaskFailures(t *testing.T) {
 	_, ex, g := subtaskWorld(t)
 	noKey, garbled, project := subtaskAction(t, "Child"), subtaskAction(t, "Child"), subtaskAction(t, "Child")
-	noKey.Value, garbled.Detail, project.Target = "", "{", action.VikunjaProject(3)
+	noKey.Value, garbled.Detail, project.Target = "", "{", action.TaskProject(3)
 	for name, a := range map[string]action.Action{"no title": subtaskAction(t, " "), "no key": noKey,
 		"garbled": garbled, "project target": project} {
 		if err := ex.Execute(ctx, a); !worker.IsPermanent(err) || len(g.ids()) != 0 {

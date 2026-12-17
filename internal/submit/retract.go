@@ -205,7 +205,7 @@ func (r *Retractor) unstarted(ctx context.Context, name string) (store.SubmitRun
 // retracted is the Vikunja task and the run names a retraction's action
 // names.
 func retracted(a action.Action) (int64, []string, error) {
-	id, ok := strings.CutPrefix(string(a.Target), vikunjaTaskPrefix)
+	id, ok := strings.CutPrefix(string(a.Target), action.TaskPrefix)
 	task, err := strconv.ParseInt(id, 10, 64)
 	if a.Kind != action.RetractRun || !ok || err != nil || task <= 0 || a.Detail == "" {
 		return 0, nil, worker.Permanent(fmt.Errorf("not a retraction: %s %s", a.Kind, a.Target))

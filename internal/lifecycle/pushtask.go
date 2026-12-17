@@ -51,7 +51,7 @@ func (e *Executor) pushRule(a action.Action) (profile.PushTask, int64, error) {
 	}
 	rule, ok := profile.Config{PushTasks: e.PushTasks}.PushTaskNamed(a.Value)
 	switch {
-	case kind != "project":
+	case kind != targetProject:
 		return profile.PushTask{}, 0, worker.Permanent(fmt.Errorf("%s needs a project target: %s", a.Kind, a.Target))
 	case !ok:
 		return profile.PushTask{}, 0, worker.Permanent(fmt.Errorf("no push task rule %q", a.Value))

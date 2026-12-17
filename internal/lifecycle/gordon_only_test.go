@@ -101,7 +101,7 @@ func TestTaskReadsAGordonOnlyTaskFromGordon(t *testing.T) {
 // recovered as applied.
 func TestLabelsOnAGordonOnlyTask(t *testing.T) {
 	_, ex, g, starts, id := onlyWorld(t)
-	target := action.VikunjaTask(id)
+	target := action.Task(id)
 	add := action.New(action.AddLabel, target, "chain")
 	trusted := action.New(action.AddLabel, target, "auto-merge")
 	trusted.Detail = route.DetailTrusted
@@ -141,7 +141,7 @@ func TestLabelsOnAGordonOnlyTask(t *testing.T) {
 // other label leaves it alone.
 func TestAutoMergeFlagOfAGordonOnlyTask(t *testing.T) {
 	_, ex, g, _, id := onlyWorld(t)
-	target := action.VikunjaTask(id)
+	target := action.Task(id)
 	untrusted := action.New(action.AddLabel, target, "auto-merge")
 	trusted := untrusted
 	trusted.Key += ":trusted"
@@ -178,7 +178,7 @@ func TestFailedAutoMergeSyncOfAGordonOnlyTask(t *testing.T) {
 	}
 	down := errors.New("db down")
 	g.failSync = down
-	remove := action.New(action.RemoveLabel, action.VikunjaTask(id), "auto-merge")
+	remove := action.New(action.RemoveLabel, action.Task(id), "auto-merge")
 	if err := ex.Execute(ctx, remove); !errors.Is(err, down) {
 		t.Fatalf("removal = %v, want %v", err, down)
 	}
@@ -198,7 +198,7 @@ func TestFailedTrustedAddSyncOfAGordonOnlyTask(t *testing.T) {
 	_, ex, g, _, id := onlyWorld(t)
 	down := errors.New("db down")
 	g.failSync = down
-	add := action.New(action.AddLabel, action.VikunjaTask(id), "auto-merge")
+	add := action.New(action.AddLabel, action.Task(id), "auto-merge")
 	add.Detail = route.DetailTrusted
 	if err := ex.Execute(ctx, add); !errors.Is(err, down) {
 		t.Fatalf("trusted add = %v, want %v", err, down)
@@ -218,7 +218,7 @@ func TestFailedSyncLabelSyncOfAGordonOnlyTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.put(Task{ID: 5, ProjectID: 3})
-	sync := action.New(action.SyncLabel, action.VikunjaTask(id), "auto-merge")
+	sync := action.New(action.SyncLabel, action.Task(id), "auto-merge")
 	sync.Detail = "5"
 	down := errors.New("db down")
 	g.failSync = down
@@ -259,7 +259,7 @@ func TestTrustedLabelOverAnUntrustedOne(t *testing.T) {
 	if err := g.SetTaskLabel(ctx, id, "auto-merge", "mallory", true, false); err != nil {
 		t.Fatal(err)
 	}
-	trusted := action.New(action.AddLabel, action.VikunjaTask(id), "auto-merge")
+	trusted := action.New(action.AddLabel, action.Task(id), "auto-merge")
 	trusted.Detail = route.DetailTrusted
 	if applied, err := ex.Recover(ctx, trusted); err != nil || applied {
 		t.Fatalf("Recover before = %v, %v; want not applied: mallory's label is not the trusted one", applied, err)
@@ -279,7 +279,7 @@ func TestTrustedLabelOverAnUntrustedOne(t *testing.T) {
 func TestAgentsOfAGordonOnlyTask(t *testing.T) {
 	_, ex, g, starts, id := onlyWorld(t)
 	g.tasks[id].row.Agent = ""
-	target := action.VikunjaTask(id)
+	target := action.Task(id)
 	ifUnassigned := action.New(action.AssignIfUnassigned, target, "claude-opus")
 	ifUnassigned.Detail = "3"
 	for _, c := range []struct {
@@ -316,7 +316,7 @@ func TestAgentsOfAGordonOnlyTask(t *testing.T) {
 // only and queues the task's update in its new project.
 func TestBoardOfAGordonOnlyTask(t *testing.T) {
 	_, ex, g, starts, id := onlyWorld(t)
-	target := action.VikunjaTask(id)
+	target := action.Task(id)
 	g.setStatus(id, store.StatusRunning)
 	for _, a := range []action.Action{action.New(action.MoveBucket, target, "Doing"),
 		action.New(action.ProjectStatus, target, string(store.StatusRunning))} {
@@ -350,8 +350,8 @@ func TestBoardOfAGordonOnlyTask(t *testing.T) {
 func TestRelationsWithAGordonOnlyTask(t *testing.T) {
 	_, ex, g, starts, id := onlyWorld(t)
 	for _, a := range []action.Action{
-		action.New(action.SetRelation, action.VikunjaTask(5), route.RelationValue(store.VikunjaSubtask, id)),
-		action.New(action.SetRelation, action.VikunjaTask(id), route.RelationValue(store.VikunjaBlocked, 5)),
+		action.New(action.SetRelation, action.Task(5), route.RelationValue(store.VikunjaSubtask, id)),
+		action.New(action.SetRelation, action.Task(id), route.RelationValue(store.VikunjaBlocked, 5)),
 	} {
 		if err := ex.Execute(ctx, a); err != nil {
 			t.Fatal(err)
@@ -367,7 +367,7 @@ func TestRelationsWithAGordonOnlyTask(t *testing.T) {
 	if !reflect.DeepEqual(gt.Relations, want) || len(starts.queued) != 4 {
 		t.Fatalf("relations %+v, %d updates; want %+v, 4 (both tasks of each)", gt.Relations, len(starts.queued), want)
 	}
-	remove := action.New(action.SetRelation, action.VikunjaTask(5), route.RelationValue(store.VikunjaSubtask, id))
+	remove := action.New(action.SetRelation, action.Task(5), route.RelationValue(store.VikunjaSubtask, id))
 	remove.Key += ":" + route.DetailRemove
 	remove.Detail = route.DetailRemove
 	if err := ex.Execute(ctx, remove); err != nil {
@@ -384,7 +384,7 @@ func TestRelationsWithAGordonOnlyTask(t *testing.T) {
 func TestSyncLabelOnAGordonOnlyTask(t *testing.T) {
 	f, ex, g, starts, id := onlyWorld(t)
 	f.put(Task{ID: 5, ProjectID: 3, Labels: []Label{{Title: "auto-merge", CreatedBy: User{Username: "eric"}}}})
-	sync := action.New(action.SyncLabel, action.VikunjaTask(id), "auto-merge")
+	sync := action.New(action.SyncLabel, action.Task(id), "auto-merge")
 	sync.Detail = "5"
 	if err := g.SetTaskLabel(ctx, id, "auto-merge", "mallory", true, false); err != nil {
 		t.Fatal(err)
@@ -420,7 +420,7 @@ func TestSyncLabelFromAGordonOnlyTask(t *testing.T) {
 	if err := g.SetTaskLabel(ctx, id, "auto-merge", "eric", true, false); err != nil {
 		t.Fatal(err)
 	}
-	sync := action.New(action.SyncLabel, action.VikunjaTask(5), "auto-merge")
+	sync := action.New(action.SyncLabel, action.Task(5), "auto-merge")
 	sync.Detail = strconv.FormatInt(id, 10)
 	if err := ex.Execute(ctx, sync); err != nil {
 		t.Fatal(err)
@@ -435,7 +435,7 @@ func TestSyncLabelFromAGordonOnlyTask(t *testing.T) {
 // the queue, and a failed Gordon read fails the action.
 func TestUpdatesOfGordonOnlyTasks(t *testing.T) {
 	_, ex, g, starts, id := onlyWorld(t)
-	imported := action.New(action.AddLabel, action.VikunjaTask(5), "chain")
+	imported := action.New(action.AddLabel, action.Task(5), "chain")
 	if err := ex.Execute(ctx, imported); err != nil {
 		t.Fatal(err)
 	}
@@ -443,7 +443,7 @@ func TestUpdatesOfGordonOnlyTasks(t *testing.T) {
 		t.Fatalf("queued %v, want %v", starts.keys(), want)
 	}
 	ex.Starts = nil
-	a := action.New(action.AddLabel, action.VikunjaTask(id), "chain")
+	a := action.New(action.AddLabel, action.Task(id), "chain")
 	if err := ex.Execute(ctx, a); !errors.Is(err, errNoAnnounceQueue) || !worker.IsPermanent(err) {
 		t.Fatalf("no queue: %v", err)
 	}

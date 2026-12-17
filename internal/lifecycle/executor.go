@@ -120,25 +120,38 @@ type Starts interface {
 }
 
 // ErrNotTask is an action this executor does not write: its target
-// names no task (vikunja/task/<task key>, the targets' legacy form).
+// names no task (task/<task key>, task/project/<id> or task/comment/<id>).
 var ErrNotTask = errors.New("not a task action")
 
-// target parses vikunja/task/<id> or vikunja/comment/<id>.
+// The kinds of target the task provider's targets name.
+const (
+	targetTask    = "task"
+	targetProject = "project"
+	targetComment = "comment"
+)
+
+// target parses task/<id> (kind task), task/project/<id> or
+// task/comment/<id>.
 func target(a action.Action) (kind string, id int64, err error) {
-	parts := strings.Split(string(a.Target), "/")
-	if len(parts) != 3 || parts[0] != "vikunja" {
+	rest, ok := strings.CutPrefix(string(a.Target), action.TaskPrefix)
+	kind, raw, sub := strings.Cut(rest, "/")
+	switch {
+	case !ok:
+	case !sub:
+		kind, raw = targetTask, rest
+	case kind != targetProject && kind != targetComment:
+		ok = false
+	}
+	id, perr := strconv.ParseInt(raw, 10, 64)
+	if !ok || perr != nil || id <= 0 {
 		return "", 0, worker.Permanent(fmt.Errorf("%w: %s", ErrNotTask, a.Target))
 	}
-	id, err = strconv.ParseInt(parts[2], 10, 64)
-	if err != nil || id <= 0 {
-		return "", 0, worker.Permanent(fmt.Errorf("%w: %s", ErrNotTask, a.Target))
-	}
-	return parts[1], id, nil
+	return kind, id, nil
 }
 
 func taskTarget(a action.Action) (int64, error) {
 	kind, id, err := target(a)
-	if err == nil && kind != "task" {
+	if err == nil && kind != targetTask {
 		err = worker.Permanent(fmt.Errorf("%s needs a task target: %s", a.Kind, a.Target))
 	}
 	return id, err

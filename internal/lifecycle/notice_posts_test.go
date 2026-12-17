@@ -28,7 +28,7 @@ func TestNoticeIsRecordedOnTheThread(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
-	a := action.Notice(action.VikunjaTask(5), notice.CancelStop, "run-a")
+	a := action.Notice(action.Task(5), notice.CancelStop, "run-a")
 	for range 2 {
 		if err := ex.Execute(ctx, a); err != nil {
 			t.Fatal(err)
@@ -57,7 +57,7 @@ func TestNoticeIsRecordedOnTheThread(t *testing.T) {
 // text by anyone else, or Gordon's comment a stale record does not name,
 // counts for nothing.
 func TestNoticePostedOnVikunjaCounts(t *testing.T) {
-	a := action.Notice(action.VikunjaTask(5), notice.CancelStop, "run-a")
+	a := action.Notice(action.Task(5), notice.CancelStop, "run-a")
 	cases := []struct {
 		name   string
 		author string
@@ -98,7 +98,7 @@ func TestNoticeRecordedWithoutAKeyIsNoPost(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
-	a := action.Notice(action.VikunjaTask(5), notice.CancelStop, "run-a")
+	a := action.Notice(action.Task(5), notice.CancelStop, "run-a")
 	id := f.thread.message(5, store.KindNotice, gordon, stopText(ex))
 	noticeLog(ex).Posts[a.Key] = store.NoticePost{CommentID: id}
 	if err := ex.Execute(ctx, a); err != nil {
@@ -117,7 +117,7 @@ type recordOnLock struct {
 }
 
 func (l recordOnLock) WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error {
-	if target != string(action.VikunjaTask(5)) {
+	if target != string(action.Task(5)) {
 		return context.Canceled
 	}
 	l.f.thread.comment(5, 7, gordon, notice.ActionMarker(l.key))
@@ -131,7 +131,7 @@ func TestNoticeChecksAgainUnderTheLock(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
-	a := action.Notice(action.VikunjaTask(5), notice.CancelStop, "run-a")
+	a := action.Notice(action.Task(5), notice.CancelStop, "run-a")
 	ex.Lock = recordOnLock{f, a.Key}
 	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
@@ -160,7 +160,7 @@ func TestNoticeErrors(t *testing.T) {
 			f.put(Task{ID: 5, ProjectID: 3})
 			ex := executor(f, nil)
 			c.set(ex, f)
-			if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.CancelStop, "run-a")); !errors.Is(err, boom) {
+			if err := ex.Execute(ctx, action.Notice(action.Task(5), notice.CancelStop, "run-a")); !errors.Is(err, boom) {
 				t.Fatalf("Execute = %v, want boom", err)
 			}
 			if got := f.thread.recorded(5); len(got) != 0 {

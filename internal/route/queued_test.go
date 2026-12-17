@@ -20,8 +20,8 @@ const heldRun = "vik-5-sillage-impl-opus"
 func TestHoldActions(t *testing.T) {
 	h := notice.Hold{Run: heldRun, Reason: notice.HoldLimit, Variant: "claude-opus", Running: 2, Limit: 2}
 	want := []action.Action{
-		{Key: "post-notice:vikunja/task/5:queued:" + heldRun + ":limit:claude-opus:2", Kind: action.PostNotice,
-			Target: action.VikunjaTask(5), Value: notice.Queued, Detail: heldRun + ":limit:claude-opus:2:2"},
+		{Key: "post-notice:task/5:queued:" + heldRun + ":limit:claude-opus:2", Kind: action.PostNotice,
+			Target: action.Task(5), Value: notice.Queued, Detail: heldRun + ":limit:claude-opus:2:2"},
 	}
 	if got := route.HoldActions(5, h, 0); !reflect.DeepEqual(got, want) {
 		t.Fatalf("hold actions\n%+v\nwant\n%+v", got, want)

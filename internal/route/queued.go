@@ -22,7 +22,7 @@ const holdSeqSep = ":"
 // notice. A held submission leaves the task running: no label says it
 // waits.
 func HoldActions(task int64, h notice.Hold, seq int) []action.Action {
-	note := action.Notice(action.VikunjaTask(task), notice.Queued, h.Key())
+	note := action.Notice(action.Task(task), notice.Queued, h.Key())
 	note.Detail = h.Detail()
 	if seq > 0 {
 		note.Key += holdSeqSep + strconv.Itoa(seq)

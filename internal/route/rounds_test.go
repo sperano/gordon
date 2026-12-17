@@ -243,7 +243,7 @@ func TestSuggestionsCapIsPerPullRequest(t *testing.T) {
 			fd := family(t, dec)
 			expectFamily(t, fd, run.PRFollowUp, c.outcome, c.reason)
 			for _, a := range fd.Actions {
-				if a.Target == "vikunja/task/5" {
+				if a.Target == "task/5" {
 					t.Errorf("the cap wrote %s to the task", a.Key)
 				}
 			}

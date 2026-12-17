@@ -97,9 +97,9 @@
             "target": "kelos/kelos-agents/grdn-101-hollingsworth-impl-opus"
           },
           {
-            "key": "post-notice:vikunja/task/4101:start:grdn-101-hollingsworth-impl-opus",
+            "key": "post-notice:task/4101:start:grdn-101-hollingsworth-impl-opus",
             "kind": "post-notice",
-            "target": "vikunja/task/4101",
+            "target": "task/4101",
             "value": "start",
             "detail": "grdn-101-hollingsworth-impl-opus",
             "after": "submit-task:kelos/kelos-agents/grdn-101-hollingsworth-impl-opus"

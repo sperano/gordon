@@ -20,7 +20,7 @@ var deletedPR = &event.PullRequest{Repository: "sperano/sillage", Number: 3, Sta
 // request once they are, closes an open task as won't do after them, and
 // marks the row deleted; each write but the cancel is keyed by the command.
 func TestCommandDelete(t *testing.T) {
-	label, done := "add-label:vikunja/task/5:Won't Do:"+cmdKey, "mark-done:vikunja/task/5:"+cmdKey
+	label, done := "add-label:task/5:Won't Do:"+cmdKey, "mark-done:task/5:"+cmdKey
 	closePR := "close-pull-request:github/sperano/sillage/pull/3:" + cmdKey
 	for _, c := range []struct {
 		name  string
@@ -33,8 +33,8 @@ func TestCommandDelete(t *testing.T) {
 		{"an idle open task", openTask(nil), nil, replay.Ledger{}, []string{label, done},
 			map[string]string{label: "", done: label}},
 		{"a live run and an open pull request", openTask(nil, "claude-opus"), deletedPR,
-			replay.Ledger{Runs: []route.RunRecord{liveRun}}, []string{"cancel-run:vikunja/task/5", closePR, label, done},
-			map[string]string{closePR: "cancel-run:vikunja/task/5", label: "cancel-run:vikunja/task/5", done: label}},
+			replay.Ledger{Runs: []route.RunRecord{liveRun}}, []string{"cancel-run:task/5", closePR, label, done},
+			map[string]string{closePR: "cancel-run:task/5", label: "cancel-run:task/5", done: label}},
 		{"an open pull request, no run", openTask(nil, "claude-opus"), deletedPR, replay.Ledger{},
 			[]string{closePR, label, done}, map[string]string{closePR: "", label: "", done: label}},
 		{"a closed pull request", openTask(nil), &event.PullRequest{Repository: "sperano/sillage", Number: 3,

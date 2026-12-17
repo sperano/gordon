@@ -131,26 +131,26 @@
         "reason": "ready",
         "actions": [
           {
-            "key": "post-notice:vikunja/task/4401:ready:sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567",
+            "key": "post-notice:task/4401:ready:sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567",
             "kind": "post-notice",
-            "target": "vikunja/task/4401",
+            "target": "task/4401",
             "value": "ready",
             "detail": "sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567"
           },
           {
-            "key": "notify:vikunja/task/4401:0123456789abcdef0123456789abcdef01234567",
+            "key": "notify:task/4401:0123456789abcdef0123456789abcdef01234567",
             "kind": "notify",
-            "target": "vikunja/task/4401",
+            "target": "task/4401",
             "value": "0123456789abcdef0123456789abcdef01234567",
             "detail": "sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567",
-            "after": "post-notice:vikunja/task/4401:ready:sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567"
+            "after": "post-notice:task/4401:ready:sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567"
           },
           {
-            "key": "add-label:vikunja/task/4401:ready to merge",
+            "key": "add-label:task/4401:ready to merge",
             "kind": "add-label",
-            "target": "vikunja/task/4401",
+            "target": "task/4401",
             "value": "ready to merge",
-            "after": "post-notice:vikunja/task/4401:ready:sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567"
+            "after": "post-notice:task/4401:ready:sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567"
           },
           {
             "key": "merge-pull-request:github/sperano/lucarne/pull/7:0123456789abcdef0123456789abcdef01234567",
@@ -158,7 +158,7 @@
             "target": "github/sperano/lucarne/pull/7",
             "value": "0123456789abcdef0123456789abcdef01234567",
             "detail": "4401",
-            "after": "post-notice:vikunja/task/4401:ready:sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567"
+            "after": "post-notice:task/4401:ready:sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567"
           }
         ]
       }

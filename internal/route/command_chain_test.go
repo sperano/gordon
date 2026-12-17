@@ -30,14 +30,14 @@ func TestCommandStartChainParent(t *testing.T) {
 		status   string
 	}{
 		{"assigns, then starts without a requeue", route.State{Task: openTask([]string{"chain"}), DefaultAgent: "claude-opus"},
-			route.Act, route.ReasonChainStart, []string{"assign:vikunja/task/5:claude-opus"}, false, route.StatusRunning},
+			route.Act, route.ReasonChainStart, []string{"assign:task/5:claude-opus"}, false, route.StatusRunning},
 		{"starts and requeues", route.State{Task: openTask([]string{"chain"}, "claude-opus")},
 			route.Act, route.ReasonChainStart, nil, true, route.StatusRunning},
 		{"blocked waits queued", route.State{Task: blocked}, route.Act, route.ReasonBlocked, nil, false, route.StatusQueued},
 		{"no agent", route.State{Task: openTask([]string{"chain"})}, route.Ignore, route.ReasonNoAgentAssignee, nil, false, ""},
 		{"a discuss chain parent starts its discuss run", route.State{Task: openTask([]string{"chain", "discuss"}, "claude-opus")},
 			route.Dispatch, "", []string{"submit-task:kelos/kelos-agents/vik-5-sillage-discuss-opus",
-				"post-notice:vikunja/task/5:start:vik-5-sillage-discuss-opus"}, false, route.StatusRunning},
+				"post-notice:task/5:start:vik-5-sillage-discuss-opus"}, false, route.StatusRunning},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -90,8 +90,8 @@ func chainStep(labels []string, assignees ...string) *event.Task {
 // chain-started notice in the decision that makes the subtask running,
 // or queued while it waits for its blockers; a refused start posts none.
 func TestCommandChainStep(t *testing.T) {
-	assign, sync := "assign:vikunja/task/5:claude-opus", "sync-label:vikunja/task/5:auto-merge"
-	submitOpus, started := "submit-task:kelos/kelos-agents/vik-5-sillage-impl-opus", "post-notice:vikunja/task/9:chain-started:5"
+	assign, sync := "assign:task/5:claude-opus", "sync-label:task/5:auto-merge"
+	submitOpus, started := "submit-task:kelos/kelos-agents/vik-5-sillage-impl-opus", "post-notice:task/9:chain-started:5"
 	nested := chainStep(nil)
 	nested.Relations.Subtasks = []event.Related{{ID: 6, ProjectID: 136}}
 	nestedReady := chainStep([]string{"chain"}, "claude-opus")
@@ -115,19 +115,19 @@ func TestCommandChainStep(t *testing.T) {
 		status   string
 	}{
 		{"assigns the parent's agent, syncs, starts, then announces", chainStep(nil), replay.Ledger{}, route.Dispatch, "",
-			[]string{assign, sync, submitOpus, "post-notice:vikunja/task/5:start:vik-5-sillage-impl-opus", started},
+			[]string{assign, sync, submitOpus, "post-notice:task/5:start:vik-5-sillage-impl-opus", started},
 			false, route.StatusRunning},
 		{"keeps its own agent", chainStep(nil, "gpt-sol"), replay.Ledger{}, route.Dispatch, "",
 			[]string{sync, "submit-task:kelos/kelos-agents/vik-5-sillage-impl-sol",
-				"post-notice:vikunja/task/5:start:vik-5-sillage-impl-sol", started}, false, route.StatusRunning},
+				"post-notice:task/5:start:vik-5-sillage-impl-sol", started}, false, route.StatusRunning},
 		{"with subtasks of its own, starts as a chain", nested, replay.Ledger{}, route.Act, route.ReasonChainStart,
-			[]string{"add-label:vikunja/task/5:chain", assign, sync, started}, false, route.StatusRunning},
+			[]string{"add-label:task/5:chain", assign, sync, started}, false, route.StatusRunning},
 		{"a nested chain set up already is requeued", nestedReady, replay.Ledger{}, route.Act, route.ReasonChainStart,
 			[]string{sync, started}, true, route.StatusRunning},
 		{"blocked: set up, queued, then announced", blocked, replay.Ledger{}, route.Act, route.ReasonBlocked,
 			[]string{assign, sync, started}, false, route.StatusQueued},
 		{"a blocked nested chain: set up, queued, then announced", nestedBlocked, replay.Ledger{}, route.Act, route.ReasonBlocked,
-			[]string{"add-label:vikunja/task/5:chain", assign, sync, started}, false, route.StatusQueued},
+			[]string{"add-label:task/5:chain", assign, sync, started}, false, route.StatusQueued},
 		{"already started: refused, no notice", chainStep(nil, "claude-opus"), rowStatus(route.StatusRunning),
 			route.Ignore, route.ReasonInProgress, nil, false, ""},
 	}

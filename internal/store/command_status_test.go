@@ -65,7 +65,7 @@ func TestWebRoleReadsACommandsStatus(t *testing.T) {
 
 // createDecision acts on a create-task with its action.
 func createDecision() route.Decision {
-	a := action.New(action.CreateTask, action.VikunjaProject(7), "web-c1")
+	a := action.New(action.CreateTask, action.TaskProject(7), "web-c1")
 	return route.Decision{Families: []route.FamilyDecision{{Family: run.TaskCommand, Project: "gordon",
 		Outcome: route.Act, Actions: []action.Action{a}}}}
 }

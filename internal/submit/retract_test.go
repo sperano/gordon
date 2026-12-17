@@ -34,7 +34,7 @@ func (e *env) status(t *testing.T, task int64) string {
 }
 
 func retractOf(task string, runs ...string) action.Action {
-	a := action.New(action.RetractRun, action.Target(vikunjaTaskPrefix+task), "")
+	a := action.New(action.RetractRun, action.Target(action.TaskPrefix+task), "")
 	a.Detail = strings.Join(runs, ",")
 	return a
 }
@@ -225,7 +225,7 @@ func TestRetractRefusesOtherTargets(t *testing.T) {
 		retractOf("x", "y"),
 		retractOf("0", "y"),
 		retractOf("5"),
-		{Kind: action.CancelRun, Target: action.VikunjaTask(5), Detail: "x"},
+		{Kind: action.CancelRun, Target: action.Task(5), Detail: "x"},
 	} {
 		if err := r.Execute(ctx, a); !worker.IsPermanent(err) {
 			t.Errorf("Execute(%s %s %q) = %v, want permanent", a.Kind, a.Target, a.Detail, err)

@@ -130,8 +130,8 @@ func (r *recordingExecutor) Recover(context.Context, action.Action) (bool, error
 // GitHub targets runs the Vikunja writer and keeps a GitHub write queued.
 func TestByProviderDefersAProviderWithoutWriter(t *testing.T) {
 	v := &recordingExecutor{}
-	b := ByProvider{Executors: map[string]Executor{upstream.ProviderVikunja: v}, Delay: time.Hour}
-	vik := action.New(action.AddLabel, action.VikunjaTask(1), "x")
+	b := ByProvider{Executors: map[string]Executor{upstream.ProviderTask: v}, Delay: time.Hour}
+	vik := action.New(action.AddLabel, action.Task(1), "x")
 	if err := b.Execute(context.Background(), vik); err != nil || len(v.executed) != 1 {
 		t.Fatalf("vikunja write: %v, executed %v", err, v.executed)
 	}
@@ -175,7 +175,7 @@ func TestDoneBlockerStartsTheTaskItHeld(t *testing.T) {
 	// The run's announcement is its start notice alone: the task's status
 	// is the decision's, so no label or move waits with it.
 	submit := action.New(action.SubmitTask, action.KelosTask("kelos-agents", name), "")
-	start := action.Notice(action.VikunjaTask(blocked.ID), notice.Start, name)
+	start := action.Notice(action.Task(blocked.ID), notice.Start, name)
 	if n := e.count(t, `SELECT count(*) FROM actions WHERE after_key = $1`, submit.Key); n != 1 {
 		t.Fatalf("%d actions wait for the submission, want the start notice", n)
 	}

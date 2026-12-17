@@ -98,7 +98,7 @@ func TestWake(t *testing.T) {
 			fd, note := d.Families[0], d.Families[1]
 			expectFamily(t, fd, c.family, c.outcome, c.reason)
 			if len(note.Actions) != 1 || note.Actions[0].Value != notice.SubtasksSettled ||
-				note.Actions[0].Key != "post-notice:vikunja/task/5:subtasks-settled:3" {
+				note.Actions[0].Key != "post-notice:task/5:subtasks-settled:3" {
 				t.Errorf("notice %+v", note.Actions)
 			}
 			if c.outcome != route.Dispatch {

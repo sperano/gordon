@@ -66,7 +66,7 @@ func (r *Reaper) restartWrites(f store.FailedRun, rn route.Run) []action.Action 
 	out := []action.Action{submit}
 	id := f.Identity
 	if id.TaskID > 0 {
-		target := action.VikunjaTask(id.TaskID)
+		target := action.Task(id.TaskID)
 		out = append(out, action.Notice(target, notice.Restart, rn.Name).WaitFor(submit),
 			action.Notice(target, notice.Start, rn.Name).WaitFor(submit))
 	}
@@ -81,7 +81,7 @@ func (r *Reaper) gaveUp(s stopped) []action.Action {
 	f := s.run
 	var out []action.Action
 	if f.Identity.TaskID > 0 {
-		out = append(out, action.Notice(action.VikunjaTask(f.Identity.TaskID), notice.RestartGaveUp, f.Name))
+		out = append(out, action.Notice(action.Task(f.Identity.TaskID), notice.RestartGaveUp, f.Name))
 	}
 	if target, ok := r.pullRequest(f); ok {
 		out = append(out, action.Notice(target, notice.RestartGaveUp, f.Name))

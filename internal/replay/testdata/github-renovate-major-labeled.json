@@ -79,9 +79,9 @@
         "outcome": "act",
         "actions": [
           {
-            "key": "create-major-task:vikunja/project/3:sperano/hollingsworth:486:opentofu/setup-opentofu@2",
+            "key": "create-major-task:task/project/3:sperano/hollingsworth:486:opentofu/setup-opentofu@2",
             "kind": "create-major-task",
-            "target": "vikunja/project/3",
+            "target": "task/project/3",
             "value": "sperano/hollingsworth",
             "detail": "486:opentofu/setup-opentofu@2"
           }

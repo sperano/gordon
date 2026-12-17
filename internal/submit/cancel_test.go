@@ -27,7 +27,7 @@ func agentTask(name, task, role, phase string) kelos.Task {
 }
 
 func cancelOf(task string, runs ...string) action.Action {
-	a := action.New(action.CancelRun, action.Target("vikunja/task/"+task), "")
+	a := action.New(action.CancelRun, action.Target("task/"+task), "")
 	for i, r := range runs {
 		if i > 0 {
 			a.Detail += ","
@@ -302,7 +302,7 @@ func TestRecoverFinishesTheRuns(t *testing.T) {
 
 func TestCancelRefusesOtherTargets(t *testing.T) {
 	c := &Canceller{}
-	if err := c.Execute(ctx, action.New(action.CancelRun, action.Target("vikunja/comment/7"), "")); err == nil {
+	if err := c.Execute(ctx, action.New(action.CancelRun, action.Target("task/comment/7"), "")); err == nil {
 		t.Fatal("a comment target was accepted")
 	}
 }

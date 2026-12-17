@@ -82,9 +82,9 @@
         "reason": "chain-complete",
         "actions": [
           {
-            "key": "post-notice:vikunja/task/4330:chain-done",
+            "key": "post-notice:task/4330:chain-done",
             "kind": "post-notice",
-            "target": "vikunja/task/4330",
+            "target": "task/4330",
             "value": "chain-done"
           }
         ],

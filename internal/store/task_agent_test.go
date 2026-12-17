@@ -11,7 +11,7 @@ import (
 )
 
 // setAgentTarget is the task the set-agent tests write.
-const setAgentTarget = "vikunja/task/12"
+const setAgentTarget = "task/12"
 
 // seedSetAgent queues a set-agent action of task 12 keyed by cmd in
 // state, with last error lastError, and returns its key.
@@ -152,7 +152,7 @@ func TestWithSetAgentNotSupersededByOthers(t *testing.T) {
 		kind   action.Kind
 		target string
 	}{
-		{"other task", action.SetAgent, "vikunja/task/13"},
+		{"other task", action.SetAgent, "task/13"},
 		{"other kind", action.SetFixSuggestions, setAgentTarget},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

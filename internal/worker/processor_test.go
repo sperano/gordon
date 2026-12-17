@@ -116,7 +116,7 @@ func TestDependencyOutageRetriesThenDecides(t *testing.T) {
 	e.tasks.down = true
 	e.tick(t)
 	st, attempts, lastErr := e.inboxRow(t, id)
-	if st != "pending" || attempts != 1 || !strings.HasPrefix(lastErr, RetryState+": vikunja: unavailable") {
+	if st != "pending" || attempts != 1 || !strings.HasPrefix(lastErr, RetryState+": task: unavailable") {
 		t.Fatalf("after an outage: %s, %d attempts, %q; want pending for a retry with the reason", st, attempts, lastErr)
 	}
 	if n := e.tick(t); n != 0 {
@@ -317,7 +317,7 @@ func TestTransientReadRetriesEvenWhenTheRouterWouldDecide(t *testing.T) {
 	e.tasks.down = true
 	e.tick(t)
 	st, attempts, lastErr := e.inboxRow(t, id)
-	if st != "pending" || attempts != 1 || !strings.HasPrefix(lastErr, RetryState+": vikunja: unavailable") ||
+	if st != "pending" || attempts != 1 || !strings.HasPrefix(lastErr, RetryState+": task: unavailable") ||
 		e.count(t, `SELECT count(*) FROM decisions`) != 0 {
 		t.Fatalf("after a task outage: %s, %d attempts, %q; want pending for a retry, undecided", st, attempts, lastErr)
 	}
@@ -330,10 +330,10 @@ func TestTransientReadRetriesEvenWhenTheRouterWouldDecide(t *testing.T) {
 }
 
 func TestTransientRead(t *testing.T) {
-	unavailable := &upstream.Error{Provider: upstream.ProviderVikunja, Class: upstream.Unavailable}
+	unavailable := &upstream.Error{Provider: upstream.ProviderTask, Class: upstream.Unavailable}
 	limited := &upstream.Error{Provider: upstream.ProviderGitHub, Class: upstream.RateLimited}
 	notFound := &upstream.Error{Provider: upstream.ProviderGitHub, Class: upstream.NotFound}
-	invalid := &upstream.Error{Provider: upstream.ProviderVikunja, Class: upstream.Invalid}
+	invalid := &upstream.Error{Provider: upstream.ProviderTask, Class: upstream.Invalid}
 	cases := map[string]struct {
 		err  error
 		want bool
@@ -411,7 +411,7 @@ type leaseStealer struct {
 
 func (l leaseStealer) Task(context.Context, int64) (event.Task, error) {
 	storetest.Exec(l.t, l.dbURL, `UPDATE inbox SET lease_token = gen_random_uuid()`)
-	return event.Task{}, &upstream.Error{Provider: upstream.ProviderVikunja, Class: upstream.Unavailable}
+	return event.Task{}, &upstream.Error{Provider: upstream.ProviderTask, Class: upstream.Unavailable}
 }
 
 func TestRetryNotRecordedIsNotCounted(t *testing.T) {

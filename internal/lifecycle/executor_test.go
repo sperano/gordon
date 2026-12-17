@@ -38,7 +38,7 @@ func TestForgedMarkerDoesNotSuppress(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, startRun())
-	a := action.Notice(action.VikunjaTask(5), notice.Start, runName)
+	a := action.Notice(action.Task(5), notice.Start, runName)
 	f.seed(5, Comment{ID: 1, Author: User{Username: "eric"},
 		Comment: notice.ActionMarker(a.Key) + "<!-- kelos:start task=" + runName + " -->"})
 	if applied, err := ex.Recover(ctx, a); err != nil || applied {
@@ -56,7 +56,7 @@ func TestLegacyNoticeCounts(t *testing.T) {
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, startRun())
 	f.seed(5, Comment{ID: 1, Author: User{Username: gordon}, Comment: "<p>x</p>" + "<!-- kelos:start task=" + runName + " -->"})
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.Start, runName)); err != nil || len(f.posts(5)) != 1 {
+	if err := ex.Execute(ctx, action.Notice(action.Task(5), notice.Start, runName)); err != nil || len(f.posts(5)) != 1 {
 		t.Fatalf("Execute = %v, %d comments, want none added", err, len(f.posts(5)))
 	}
 }
@@ -69,7 +69,7 @@ func TestDiscussFollowUpStartIsOneComment(t *testing.T) {
 	name := "vikunja-fu-hollingsworth-5-c9"
 	ex := executor(f, runs{name: {Name: name, Family: run.TaskFollowUpDiscuss,
 		Identity: run.Identity{Family: run.TaskFollowUpDiscuss, TaskID: 5, CommentID: 9}}})
-	a := action.Notice(action.VikunjaTask(5), notice.Start, name)
+	a := action.Notice(action.Task(5), notice.Start, name)
 	for range 2 {
 		if err := ex.Execute(ctx, a); err != nil {
 			t.Fatal(err)
@@ -91,7 +91,7 @@ const removedDiscussStartKind = "discuss-start"
 func TestQueuedDiscussStartFailsPermanently(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
-	err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(5), removedDiscussStartKind, "9"))
+	err := executor(f, nil).Execute(ctx, action.Notice(action.Task(5), removedDiscussStartKind, "9"))
 	want := `permanent: no text for notice kind "discuss-start"`
 	if !worker.IsPermanent(err) || err.Error() != want {
 		t.Fatalf("err %v, want permanent %q", err, want)
@@ -108,11 +108,11 @@ func TestLabelConditions(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3, Labels: []Label{{Title: "in progress"}}})
 	ex := executor(f, nil)
-	removal := action.New(action.RemoveLabel, action.VikunjaTask(5), "in progress")
+	removal := action.New(action.RemoveLabel, action.Task(5), "in progress")
 	if err := ex.Execute(ctx, removal); err != nil || len(f.get(5).Labels) != 0 {
 		t.Fatalf("removal: %v, labels %v", err, labels(f.get(5)))
 	}
-	added := action.New(action.AddLabel, action.VikunjaTask(5), "brand-new")
+	added := action.New(action.AddLabel, action.Task(5), "brand-new")
 	if err := ex.Execute(ctx, added); err != nil {
 		t.Fatal(err)
 	}
@@ -128,10 +128,10 @@ func TestRetiredKindsWriteNothing(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
-	for _, a := range []action.Action{action.New(action.MoveBucket, action.VikunjaTask(5), "Doing"),
-		action.New(action.React, action.VikunjaComment(9), "eyes"),
-		action.New(action.ProjectStatus, action.VikunjaTask(5), string(store.StatusRunning)),
-		action.New(action.MoveBucket, action.VikunjaTask(404), "Doing")} {
+	for _, a := range []action.Action{action.New(action.MoveBucket, action.Task(5), "Doing"),
+		action.New(action.React, action.TaskComment(9), "eyes"),
+		action.New(action.ProjectStatus, action.Task(5), string(store.StatusRunning)),
+		action.New(action.MoveBucket, action.Task(404), "Doing")} {
 		if applied, err := ex.Recover(ctx, a); err != nil || !applied {
 			t.Fatalf("%s: Recover = %v, %v; want applied", a.Key, applied, err)
 		}
@@ -149,14 +149,14 @@ func TestRetiredKindsWriteNothing(t *testing.T) {
 func TestTaskKeyNamingNoTask(t *testing.T) {
 	f := newFake(t)
 	ex := executor(f, nil)
-	assign := action.New(action.AssignIfUnassigned, action.VikunjaTask(404), "claude-opus")
+	assign := action.New(action.AssignIfUnassigned, action.Task(404), "claude-opus")
 	assign.Detail = "3"
-	sync := action.New(action.SyncLabel, action.VikunjaTask(404), "auto-merge")
+	sync := action.New(action.SyncLabel, action.Task(404), "auto-merge")
 	sync.Detail = "404"
-	for _, a := range []action.Action{action.New(action.AddLabel, action.VikunjaTask(404), "chain"),
-		action.New(action.RemoveLabel, action.VikunjaTask(404), "chain"),
-		action.New(action.Assign, action.VikunjaTask(404), "claude-opus"), assign, sync,
-		action.New(action.MarkDone, action.VikunjaTask(404), "")} {
+	for _, a := range []action.Action{action.New(action.AddLabel, action.Task(404), "chain"),
+		action.New(action.RemoveLabel, action.Task(404), "chain"),
+		action.New(action.Assign, action.Task(404), "claude-opus"), assign, sync,
+		action.New(action.MarkDone, action.Task(404), "")} {
 		err := ex.Execute(ctx, a)
 		if !worker.IsPermanent(err) || !errors.Is(err, store.ErrNoTask) ||
 			err.Error() != "permanent: task key 404: "+store.ErrNoTask.Error() {
@@ -177,7 +177,7 @@ func TestAssign(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
-	if err := ex.Execute(ctx, action.New(action.Assign, action.VikunjaTask(5), "claude-opus")); err != nil ||
+	if err := ex.Execute(ctx, action.New(action.Assign, action.Task(5), "claude-opus")); err != nil ||
 		f.g.get(5).row.Agent != "claude-opus" {
 		t.Fatalf("assign: %v, agent %q", err, f.g.get(5).row.Agent)
 	}
@@ -186,7 +186,7 @@ func TestAssign(t *testing.T) {
 	}
 	f.put(Task{ID: 6, ProjectID: 3, Assignees: []User{{Username: "gpt-sol"}}})
 	before := len(f.g.writes)
-	if err := ex.Execute(ctx, action.New(action.Assign, action.VikunjaTask(6), "claude-opus")); err != nil ||
+	if err := ex.Execute(ctx, action.New(action.Assign, action.Task(6), "claude-opus")); err != nil ||
 		len(f.g.writes) != before || f.g.get(6).row.Agent != "gpt-sol" {
 		t.Fatalf("a task with its own agent was reassigned: %v, agent %q", err, f.g.get(6).row.Agent)
 	}
@@ -195,7 +195,7 @@ func TestAssign(t *testing.T) {
 func TestAssignIfUnassigned(t *testing.T) {
 	f := newFake(t)
 	ex := executor(f, nil)
-	a := action.New(action.AssignIfUnassigned, action.VikunjaTask(5), "claude-opus")
+	a := action.New(action.AssignIfUnassigned, action.Task(5), "claude-opus")
 	a.Detail = "3"
 	f.put(Task{ID: 5, ProjectID: 3})
 	if applied, err := ex.Recover(ctx, a); err != nil || applied {
@@ -237,7 +237,7 @@ func TestSyncLabelKeepsProvenance(t *testing.T) {
 	f.put(Task{ID: 1, ProjectID: 3, Labels: []Label{{Title: "auto-merge", CreatedBy: User{Username: "eric"}}}})
 	f.put(Task{ID: 2, ProjectID: 3, Labels: []Label{{Title: "auto-merge", CreatedBy: User{Username: "mallory"}}}})
 	ex := executor(f, nil)
-	a := action.New(action.SyncLabel, action.VikunjaTask(2), "auto-merge")
+	a := action.New(action.SyncLabel, action.Task(2), "auto-merge")
 	a.Detail = "1"
 	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
@@ -255,7 +255,7 @@ func TestMarkDone(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3, Title: "Ship it", Labels: []Label{{Title: "in progress"}}})
 	ex := executor(f, nil)
-	if err := ex.Execute(ctx, action.New(action.MarkDone, action.VikunjaTask(5), "")); err != nil {
+	if err := ex.Execute(ctx, action.New(action.MarkDone, action.Task(5), "")); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.get(5); !got.Done || got.Title != "Ship it" || got.ProjectID != 3 ||
@@ -272,10 +272,10 @@ func TestUnansweredAndStop(t *testing.T) {
 	f.put(Task{ID: 5, ProjectID: 3, Labels: []Label{{Title: "in progress"}},
 		Assignees: []User{{Username: "claude-opus"}}})
 	ex := executor(f, nil)
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.Unanswered, "9:multiple-agent-assignees")); err != nil {
+	if err := ex.Execute(ctx, action.Notice(action.Task(5), notice.Unanswered, "9:multiple-agent-assignees")); err != nil {
 		t.Fatal(err)
 	}
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.CancelStop, "a,b")); err != nil {
+	if err := ex.Execute(ctx, action.Notice(action.Task(5), notice.CancelStop, "a,b")); err != nil {
 		t.Fatal(err)
 	}
 	cs := f.posts(5)
@@ -285,7 +285,7 @@ func TestUnansweredAndStop(t *testing.T) {
 		strings.Contains(cs[1].Comment, "LABEL COULD NOT BE REMOVED") {
 		t.Fatalf("comments %+v", cs)
 	}
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.Unanswered, "bad")); !worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, action.Notice(action.Task(5), notice.Unanswered, "bad")); !worker.IsPermanent(err) {
 		t.Fatalf("malformed detail: %v, want permanent", err)
 	}
 }
@@ -295,7 +295,7 @@ func TestUnansweredAndStop(t *testing.T) {
 func TestCancelStopNotice(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
-	if err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(5), notice.CancelStop, "a,b")); err != nil {
+	if err := executor(f, nil).Execute(ctx, action.Notice(action.Task(5), notice.CancelStop, "a,b")); err != nil {
 		t.Fatal(err)
 	}
 	if want := notice.CancelText("/gordon", []string{"a", "b"}); len(f.posts(5)) != 1 || f.posts(5)[0].Comment != want {
@@ -311,7 +311,7 @@ func TestRemovedBucketNoticesRefused(t *testing.T) {
 	for _, kind := range []string{notice.Stop, "doing-unassigned", "blocker-wait"} {
 		f := newFake(t)
 		f.put(Task{ID: 5, ProjectID: 3})
-		err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(5), kind, "1"))
+		err := executor(f, nil).Execute(ctx, action.Notice(action.Task(5), kind, "1"))
 		if !worker.IsPermanent(err) || !strings.Contains(err.Error(), `no text for notice kind "`+kind+`"`) ||
 			len(f.posts(5)) != 0 {
 			t.Errorf("%s: err %v, %d comments; want permanent, none", kind, err, len(f.posts(5)))
@@ -322,7 +322,7 @@ func TestRemovedBucketNoticesRefused(t *testing.T) {
 func TestStartNoticeOfUnknownRun(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
-	err := executor(f, runs{}).Execute(ctx, action.Notice(action.VikunjaTask(5), notice.Start, "gone"))
+	err := executor(f, runs{}).Execute(ctx, action.Notice(action.Task(5), notice.Start, "gone"))
 	if !errors.Is(err, store.ErrUnknownRun) {
 		t.Fatalf("unknown run: %v", err)
 	}

@@ -13,7 +13,7 @@ import (
 var errNoProviderExecutor = errors.New(ReasonNoExecutor)
 
 // ByProvider routes one action kind to the executor of its target's
-// provider (vikunja, github, kelos); a provider without one defers the
+// provider (task, github, kelos); a provider without one defers the
 // action for Delay, so it stays queued for the release that brings it.
 type ByProvider struct {
 	Executors map[string]Executor

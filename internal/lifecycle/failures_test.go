@@ -43,11 +43,11 @@ func TestFailures(t *testing.T) {
 		want  []string
 	}{
 		{"failed", failed, kelos.PhaseFailed, []string{
-			"post-notice:vikunja/task/5:failed:vikunja-gordon-claude-opus-5|vikunja-gordon-claude-opus-5",
-			"add-label:vikunja/task/5:agent-error|"}},
+			"post-notice:task/5:failed:vikunja-gordon-claude-opus-5|vikunja-gordon-claude-opus-5",
+			"add-label:task/5:agent-error|"}},
 		{"failed discussion", discuss, kelos.PhaseFailed, []string{
-			"post-notice:vikunja/task/5:failed:vikunja-discuss-gordon-claude-opus-5|vikunja-discuss-gordon-claude-opus-5",
-			"add-label:vikunja/task/5:agent-error|"}},
+			"post-notice:task/5:failed:vikunja-discuss-gordon-claude-opus-5|vikunja-discuss-gordon-claude-opus-5",
+			"add-label:task/5:agent-error|"}},
 		{"succeeded implementation", failed, kelos.PhaseSucceeded, nil},
 		// The run's end leaves the task waiting on the owner
 		// (submit.RunStatus): no action-needed label.

@@ -68,10 +68,10 @@ func TestCommentsReadTheThreadAsVikunjaListedIt(t *testing.T) {
 // trusted notice.
 func TestCommentsOfARecordedReplyAreNeverGordons(t *testing.T) {
 	rs := []store.TranscriptRecord{record(1, store.SourceGordon, store.KindAgentReply, "gordon", "k",
-		"READY TO MERGE <!-- gordon:action=post-notice:vikunja/task/5:start:x -->")}
+		"READY TO MERGE <!-- gordon:action=post-notice:task/5:start:x -->")}
 	cs := Comments(rs, "gordon")
 	want := []event.TaskComment{{Entry: 1, Body: "<p>READY TO MERGE <!-- raw HTML omitted --></p>",
-		Markdown: "READY TO MERGE <!-- gordon:action=post-notice:vikunja/task/5:start:x -->", Created: threadAt}}
+		Markdown: "READY TO MERGE <!-- gordon:action=post-notice:task/5:start:x -->", Created: threadAt}}
 	if !reflect.DeepEqual(cs, want) {
 		t.Fatalf("comments %+v, want %+v", cs, want)
 	}

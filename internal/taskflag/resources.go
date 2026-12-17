@@ -57,7 +57,7 @@ func (c ResourcesSetter) Recover(ctx context.Context, a action.Action) (bool, er
 // parseResources is the Vikunja task id and the choices of a
 // set-resources action.
 func parseResources(a action.Action) (int64, route.Resources, error) {
-	raw, ok := strings.CutPrefix(string(a.Target), vikunjaTaskPrefix)
+	raw, ok := strings.CutPrefix(string(a.Target), action.TaskPrefix)
 	id, err := strconv.ParseInt(raw, 10, 64)
 	var r event.CommandResources
 	bad := json.Unmarshal([]byte(a.Detail), &r)

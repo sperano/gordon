@@ -18,9 +18,6 @@ const (
 	RoleLabel = "vikunja.spe.quebec/role"
 )
 
-// vikunjaTaskPrefix starts an action.VikunjaTask target.
-const vikunjaTaskPrefix = "vikunja/task/"
-
 // CancelStore is the part of the store a cancellation uses.
 type CancelStore interface {
 	CancelRuns(ctx context.Context, names []string) ([]string, error)
@@ -57,7 +54,7 @@ func agentTaskName(task string) *regexp.Regexp {
 }
 
 func (c *Canceller) task(a action.Action) (string, error) {
-	id, ok := strings.CutPrefix(string(a.Target), vikunjaTaskPrefix)
+	id, ok := strings.CutPrefix(string(a.Target), action.TaskPrefix)
 	if a.Kind != action.CancelRun || !ok || id == "" || strings.Contains(id, "/") {
 		return "", worker.Permanent(fmt.Errorf("not a run cancellation: %s %s", a.Kind, a.Target))
 	}

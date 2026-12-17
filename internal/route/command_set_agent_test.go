@@ -34,8 +34,8 @@ func TestCommandSetAgent(t *testing.T) {
 			d, fd := decideCmd(t, router(), setAgent("claude-sonnet"),
 				route.State{Task: openTask(nil, c.assignees...)}, replay.Ledger{})
 			expectFamily(t, fd, run.TaskCommand, route.Act, "")
-			want := []action.Action{{Key: "set-agent:vikunja/task/5:claude-sonnet:" + cmdKey,
-				Kind: action.SetAgent, Target: "vikunja/task/5", Value: "claude-sonnet"}}
+			want := []action.Action{{Key: "set-agent:task/5:claude-sonnet:" + cmdKey,
+				Kind: action.SetAgent, Target: "task/5", Value: "claude-sonnet"}}
 			if !slices.Equal(fd.Actions, want) {
 				t.Errorf("actions %+v, want %+v", fd.Actions, want)
 			}

@@ -50,7 +50,7 @@ func TestCommandRetract(t *testing.T) {
 			expectFamily(t, fd, run.TaskCommand, c.outcome, c.reason)
 			var want []string
 			if c.detail != "" {
-				want = []string{"retract-run:vikunja/task/5"}
+				want = []string{"retract-run:task/5"}
 			}
 			if got := keys(fd.Actions); !slices.Equal(got, want) {
 				t.Fatalf("actions %v, want %v", got, want)

@@ -191,15 +191,15 @@
         "outcome": "act",
         "actions": [
           {
-            "key": "add-label:vikunja/task/4401:pr open",
+            "key": "add-label:task/4401:pr open",
             "kind": "add-label",
-            "target": "vikunja/task/4401",
+            "target": "task/4401",
             "value": "pr open"
           },
           {
-            "key": "post-notice:vikunja/task/4401:pr-open:sperano/lucarne#7",
+            "key": "post-notice:task/4401:pr-open:sperano/lucarne#7",
             "kind": "post-notice",
-            "target": "vikunja/task/4401",
+            "target": "task/4401",
             "value": "pr-open",
             "detail": "sperano/lucarne#7"
           }

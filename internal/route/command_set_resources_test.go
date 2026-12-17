@@ -28,8 +28,8 @@ func setResources(cores, memory string) event.Command {
 // resourcesAction is the set-resources action of task 5 keyed by the
 // command key key, carrying detail.
 func resourcesAction(key, detail string) []action.Action {
-	return []action.Action{{Key: "set-resources:vikunja/task/5:" + key, Kind: action.SetResources,
-		Target: "vikunja/task/5", Detail: detail}}
+	return []action.Action{{Key: "set-resources:task/5:" + key, Kind: action.SetResources,
+		Target: "task/5", Detail: detail}}
 }
 
 // TestCommandSetResources: the owner's command sets the task row's

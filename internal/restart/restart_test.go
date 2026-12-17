@@ -144,8 +144,8 @@ func TestRestartAfterTheReset(t *testing.T) {
 	}
 	submit := "submit-task:kelos/kelos-agents/" + rn.Name
 	want := []string{submit + "<",
-		"post-notice:vikunja/task/5:restart:" + rn.Name + "<" + submit,
-		"post-notice:vikunja/task/5:start:" + rn.Name + "<" + submit}
+		"post-notice:task/5:restart:" + rn.Name + "<" + submit,
+		"post-notice:task/5:start:" + rn.Name + "<" + submit}
 	if !slices.Equal(keys(d.fd.Actions), want) {
 		t.Errorf("actions %v, want %v", keys(d.fd.Actions), want)
 	}
@@ -387,7 +387,7 @@ func TestGiveUpAfterTheLastRestart(t *testing.T) {
 	if len(st.decisions) != 1 || st.decisions[0].mark != store.LimitGaveUp || st.decisions[0].restart != nil {
 		t.Fatalf("decisions %+v", st.decisions)
 	}
-	if want := []string{"post-notice:vikunja/task/5:restart-gave-up:" + name + "<"}; !slices.Equal(keys(st.decisions[0].fd.Actions), want) {
+	if want := []string{"post-notice:task/5:restart-gave-up:" + name + "<"}; !slices.Equal(keys(st.decisions[0].fd.Actions), want) {
 		t.Errorf("actions %v, want %v", keys(st.decisions[0].fd.Actions), want)
 	}
 	// A configured maximum counts instead of the default.

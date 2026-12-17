@@ -122,7 +122,7 @@ func (f *Failures) actions(r store.ObservedRun, phase string) []action.Action {
 	if phase != kelos.PhaseFailed {
 		return nil
 	}
-	target := action.VikunjaTask(r.TaskID)
+	target := action.Task(r.TaskID)
 	out := []action.Action{action.Notice(target, notice.Failed, r.Name)}
 	if l := f.Policy.AgentErrorLabel; l != "" {
 		out = append(out, action.New(action.AddLabel, target, l))

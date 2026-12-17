@@ -77,9 +77,9 @@
         "reason": "no-agent-assignee",
         "actions": [
           {
-            "key": "post-notice:vikunja/task/4360:chain-no-agent",
+            "key": "post-notice:task/4360:chain-no-agent",
             "kind": "post-notice",
-            "target": "vikunja/task/4360",
+            "target": "task/4360",
             "value": "chain-no-agent"
           }
         ]

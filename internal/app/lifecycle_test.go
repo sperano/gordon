@@ -77,7 +77,7 @@ func TestTaskExecutorIsAlwaysRegistered(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s executor %T, want one routed by provider", kind, out[kind])
 		}
-		if _, ok := byProvider.Executors[upstream.ProviderVikunja].(*lifecycle.Executor); !ok {
+		if _, ok := byProvider.Executors[upstream.ProviderTask].(*lifecycle.Executor); !ok {
 			t.Errorf("%s executors %+v, want the task lifecycle executor", kind, byProvider.Executors)
 		}
 	}

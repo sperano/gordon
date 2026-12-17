@@ -45,7 +45,7 @@ func (r Router) chain(proj profile.Project, st State, led Ledger, status string)
 		agent, b := r.assignment(parent)
 		if b != nil {
 			fd.Outcome, fd.Reason = Act, b.reason
-			fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(parent.ID), notice.ChainNoAgent, ""))
+			fd.Actions = append(fd.Actions, action.Notice(action.Task(parent.ID), notice.ChainNoAgent, ""))
 			return fd, true
 		}
 		r.chainStep(&fd, proj, parent, agent, st, led)
@@ -64,7 +64,7 @@ var chainActiveStatuses = []string{StatusQueued, StatusRunning, StatusWaitingOnY
 // chain goes to review (its row: chainStatus) for the owner to look over
 // and close. No card is moved.
 func (r Router) complete(fd *FamilyDecision, parent event.Task, st State) {
-	target := action.VikunjaTask(parent.ID)
+	target := action.Task(parent.ID)
 	if r.nested(st) {
 		note := action.Notice(target, notice.ChainDone, notice.ChainClosed)
 		fd.Actions = append(fd.Actions, note, action.New(action.MarkDone, target, "").WaitFor(note))
@@ -113,7 +113,7 @@ func (r Router) startedBy(comments []event.TaskComment) func(event.Task) bool {
 func (r Router) next(fd *FamilyDecision, parent, sub event.Task, agent string) bool {
 	p := r.Config.Policy
 	if p.NoAgentLabel != "" && sub.HasLabel(p.NoAgentLabel) {
-		fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(parent.ID), notice.ChainWaiting, itoa(sub.ID)))
+		fd.Actions = append(fd.Actions, action.Notice(action.Task(parent.ID), notice.ChainWaiting, itoa(sub.ID)))
 		return false
 	}
 	fd.Starts = append(fd.Starts, Start{TaskID: sub.ID, Agent: agent, Chain: parent.ID})

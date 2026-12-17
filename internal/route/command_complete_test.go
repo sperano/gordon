@@ -16,7 +16,7 @@ func TestCommandComplete(t *testing.T) {
 	r := router()
 	_, fd := decideCmd(t, r, event.Command{Name: event.CommandComplete}, route.State{Task: openTask(nil)}, replay.Ledger{})
 	expectFamily(t, fd, run.TaskCommand, route.Act, "")
-	if got, want := keys(fd.Actions), []string{"mark-done:vikunja/task/5"}; !slices.Equal(got, want) {
+	if got, want := keys(fd.Actions), []string{"mark-done:task/5"}; !slices.Equal(got, want) {
 		t.Fatalf("actions %v, want %v", got, want)
 	}
 	if fd.Actions[0].After != "" {
@@ -26,7 +26,7 @@ func TestCommandComplete(t *testing.T) {
 	tk := openTask([]string{"in progress", "queued"}, "claude-opus")
 	_, fd = decideCmd(t, r, event.Command{Name: event.CommandComplete}, route.State{Task: tk}, replay.Ledger{Runs: []route.RunRecord{liveRun}})
 	expectFamily(t, fd, run.TaskCommand, route.Act, "")
-	if got, want := keys(fd.Actions), []string{"cancel-run:vikunja/task/5", "mark-done:vikunja/task/5"}; !slices.Equal(got, want) {
+	if got, want := keys(fd.Actions), []string{"cancel-run:task/5", "mark-done:task/5"}; !slices.Equal(got, want) {
 		t.Fatalf("actions %v, want %v", got, want)
 	}
 	cancel, done := fd.Actions[0], fd.Actions[1]
@@ -46,7 +46,7 @@ func TestCommandCompleteReopenedWontDo(t *testing.T) {
 	reopened := openTask([]string{route.WontDoLabel})
 	_, fd := decideCmd(t, r, event.Command{Name: event.CommandComplete}, route.State{Task: reopened}, replay.Ledger{})
 	expectFamily(t, fd, run.TaskCommand, route.Act, "")
-	if got, want := keys(fd.Actions), []string{"remove-label:vikunja/task/5:Won't Do", "mark-done:vikunja/task/5"}; !slices.Equal(got, want) {
+	if got, want := keys(fd.Actions), []string{"remove-label:task/5:Won't Do", "mark-done:task/5"}; !slices.Equal(got, want) {
 		t.Fatalf("actions %v, want %v", got, want)
 	}
 	unlabel, done := fd.Actions[0], fd.Actions[1]
@@ -57,7 +57,7 @@ func TestCommandCompleteReopenedWontDo(t *testing.T) {
 	tk := openTask([]string{route.WontDoLabel, "in progress"}, "claude-opus")
 	_, fd = decideCmd(t, r, event.Command{Name: event.CommandComplete}, route.State{Task: tk}, replay.Ledger{Runs: []route.RunRecord{liveRun}})
 	expectFamily(t, fd, run.TaskCommand, route.Act, "")
-	want := []string{"cancel-run:vikunja/task/5", "remove-label:vikunja/task/5:Won't Do", "mark-done:vikunja/task/5"}
+	want := []string{"cancel-run:task/5", "remove-label:task/5:Won't Do", "mark-done:task/5"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Fatalf("actions %v, want %v", got, want)
 	}

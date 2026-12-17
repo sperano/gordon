@@ -78,22 +78,22 @@ func TestPostMergeStepsFamily(t *testing.T) {
 		{name: "declared only", task: fresh(5, 136, nil), steps: &route.Steps{Declared: []profile.Step{{Recipe: "onboard-apply"}}}},
 		{name: "done task", task: &event.Task{ID: 5, ProjectID: 136, Done: true}, steps: bound()},
 		{name: "first waits for the go", task: fresh(5, 136, nil), steps: bound(), decided: true, outcome: route.Act,
-			actions: []string{"post-notice:vikunja/task/5:steps-waiting:" + mergeSHA}},
+			actions: []string{"post-notice:task/5:steps-waiting:" + mergeSHA}},
 		{name: "an old action-needed label is not read", task: fresh(5, 136, []string{"action-needed"}), steps: bound(), decided: true,
-			outcome: route.Act, actions: []string{"post-notice:vikunja/task/5:steps-waiting:" + mergeSHA}},
+			outcome: route.Act, actions: []string{"post-notice:task/5:steps-waiting:" + mergeSHA}},
 		{name: "step running", task: fresh(5, 136, nil), steps: bound(running)},
 		{name: "step failed", task: fresh(5, 136, nil), steps: bound(failed), decided: true, outcome: route.Act,
-			actions: []string{"post-notice:vikunja/task/5:steps-failed:" + step1}},
+			actions: []string{"post-notice:task/5:steps-failed:" + step1}},
 		{name: "step stopped is a failure", task: fresh(5, 136, nil), steps: bound(stopped), decided: true,
-			outcome: route.Act, actions: []string{"post-notice:vikunja/task/5:steps-failed:" + step1}},
+			outcome: route.Act, actions: []string{"post-notice:task/5:steps-failed:" + step1}},
 		{name: "next waits for an unread sync", task: fresh(5, 136, nil), steps: bound(succeeded(step1))},
 		{name: "next waits for ArgoCD", task: fresh(5, 136, nil), steps: bound(succeeded(step1)), synced: ptr(false)},
 		{name: "next runs once synced", task: fresh(5, 136, nil), steps: bound(succeeded(step1)), synced: ptr(true),
 			decided: true, outcome: route.Dispatch, runs: []string{"vik-5-sillage-step2-01234567"}},
 		{name: "all done", task: fresh(5, 136, []string{"in progress", "action-needed", "pr open"}),
 			steps: bound(succeeded(step1), succeeded("vik-5-sillage-step2-01234567")), decided: true, outcome: route.Act,
-			actions: []string{"post-notice:vikunja/task/5:steps-done:" + mergeSHA,
-				"remove-label:vikunja/task/5:pr open", "mark-done:vikunja/task/5"}},
+			actions: []string{"post-notice:task/5:steps-done:" + mergeSHA,
+				"remove-label:task/5:pr open", "mark-done:task/5"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -187,8 +187,8 @@ func TestMergeCloseBindsDeclaredSteps(t *testing.T) {
 	declared := &route.Steps{Declared: []profile.Step{{Recipe: "onboard-apply"}}}
 	d := r.Decide(prEvent(t, closed), route.State{PullRequest: merged, Task: labelled, Steps: declared}, replay.Ledger{})
 	fd := family(t, d)
-	want := []string{"remove-label:vikunja/task/5:pr open",
-		"post-notice:vikunja/task/5:merged:sperano/vigie#4", "post-notice:vikunja/task/5:merge-steps:sperano/vigie#4"}
+	want := []string{"remove-label:task/5:pr open",
+		"post-notice:task/5:merged:sperano/vigie#4", "post-notice:task/5:merge-steps:sperano/vigie#4"}
 	if fd.Outcome != route.Act || !slices.Equal(keys(fd.Actions), want) {
 		t.Errorf("merge with steps %s %v, want act %v", fd.Outcome, keys(fd.Actions), want)
 	}
@@ -207,7 +207,7 @@ func TestMergeCloseBindsDeclaredSteps(t *testing.T) {
 		t.Errorf("binding %+v without a merge commit", d.BindSteps)
 	}
 	none := r.Decide(prEvent(t, closed), route.State{PullRequest: merged, Task: labelled, Steps: &route.Steps{}}, replay.Ledger{})
-	if got := keys(family(t, none).Actions); got[0] != "mark-done:vikunja/task/5" || none.BindSteps != nil || none.Requeue != nil {
+	if got := keys(family(t, none).Actions); got[0] != "mark-done:task/5" || none.BindSteps != nil || none.Requeue != nil {
 		t.Errorf("merge without declared steps %v %+v, want the task finished", got, none.BindSteps)
 	}
 	unmerged := &event.PullRequest{Repository: repo, Number: 4, State: "closed"}
