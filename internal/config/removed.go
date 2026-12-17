@@ -51,6 +51,9 @@ func (r *reader) removed(vars []string) []string {
 
 // Removed routing fields. image_builds is the push image-build catalogue:
 // push builds follow the image build catalogue file instead. The policy's
+// discuss_label named the label of the discuss (plan) task mode, whose
+// runs answered read-only: the mode is gone (a task is ask, do or a label
+// mode) and the label is inert. The policy's
 // in_progress_label, action_needed_label and queued_label named the
 // labels of Gordon's state the status label replaced. A routing file
 // rendered before Hollingsworth dropped them still loads. The policy's
@@ -68,6 +71,7 @@ func (r *reader) removed(vars []string) []string {
 // Gordon's web app: they link only Gordon's pages.
 const (
 	RemovedImageBuildsField    = "image_builds"
+	RemovedDiscussLabelField   = "policy.discuss_label"
 	RemovedInProgressField     = "policy.in_progress_label"
 	RemovedActionNeededField   = "policy.action_needed_label"
 	RemovedQueuedLabelField    = "policy.queued_label"
@@ -95,6 +99,7 @@ func removedRouting(cfg *profile.Config) []string {
 		name  string
 		value *string
 	}{
+		{RemovedDiscussLabelField, &p.RemovedDiscussLabel},
 		{RemovedInProgressField, &p.RemovedInProgressLabel},
 		{RemovedActionNeededField, &p.RemovedActionNeededLabel},
 		{RemovedQueuedLabelField, &p.RemovedQueuedLabel},

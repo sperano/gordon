@@ -181,9 +181,10 @@ func TestChainWaitsForAnAnnouncedBlockedSubtask(t *testing.T) {
 // TestChainTaskReadsOnlyAStepping pins which chain parents get their
 // subtasks read: one the chain steps through (its row under way; open,
 // unheld, unblocked), or an open one whose subtasks are all done (it may
-// close) whatever its row, blockers, and discuss or no-agent label; never
-// one without the chain label, nor a done one, nor, until its subtasks
-// are all done, an idle, blocked, or discuss- or no-agent-labelled one.
+// close) whatever its row, blockers, and no-agent label; never one
+// without the chain label, nor a done one, nor, until its subtasks are
+// all done, an idle, blocked, or no-agent-labelled one. The discuss
+// label is inert.
 func TestChainTaskReadsOnlyAStepping(t *testing.T) {
 	r := router()
 	base := event.Task{ID: 40, GordonID: 40, ProjectID: 136, Labels: []string{"chain"}}
@@ -213,7 +214,7 @@ func TestChainTaskReadsOnlyAStepping(t *testing.T) {
 		{"no row", func(*event.Task) {}, replay.Ledger{}, false},
 		{"no chain label", func(t *event.Task) { t.Labels = nil }, row(route.StatusRunning), false},
 		{"done", func(t *event.Task) { t.Done = true }, row(route.StatusRunning), false},
-		{"discuss", func(t *event.Task) { t.Labels = append(t.Labels, "discuss") }, row(route.StatusRunning), false},
+		{"the inert discuss label", func(t *event.Task) { t.Labels = append(t.Labels, "discuss") }, row(route.StatusRunning), true},
 		{"no-agent", func(t *event.Task) { t.Labels = append(t.Labels, "no-agent") }, row(route.StatusRunning), false},
 		{"blocked", func(t *event.Task) { t.Relations.BlockedBy = []event.Related{{ID: 9}} }, row(route.StatusRunning), false},
 		{"complete, idle", complete(nil), row(route.StatusBacklog), true},

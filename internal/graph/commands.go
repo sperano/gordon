@@ -42,28 +42,32 @@ var ErrRetractComment = fmt.Errorf("%w: retract takes a message, no longer a com
 
 // messageCommands are the command each message mode sends.
 var messageCommands = map[MessageMode]event.CommandName{MessageModeAsk: event.CommandAsk,
-	MessageModeFanOut: event.CommandFanOut, MessageModeDo: event.CommandDo, MessageModePlan: event.CommandPlan,
-	MessageModeNote: event.CommandNote}
+	MessageModeFanOut: event.CommandFanOut, MessageModeDo: event.CommandDo, MessageModeNote: event.CommandNote}
 
 // ErrFanOutOff refuses a fan-out on a task whose project has fewer than
 // two ask Sessions: it would be an ask.
 var ErrFanOutOff = errors.New("fan-out needs two ask sessions: the task's project has fewer")
 
 // messageModes are the reply box's responders for a message to a task of
-// project: do, plan then note in a configured project, and the ask lane first
-// where the project has one. A task of a project the configuration lacks takes
-// none: the worker decides no command on it. FAN_OUT, which the reply
-// box does not send, is not among them: sendMessage checks it itself
-// (checkFanOut).
-func (r *Resolver) messageModes(project string) []MessageMode {
+// project: do then note in a configured project, and the ask lane first
+// where the project has one; without do on a closed task (done or won't
+// do), where the worker refuses one. A task of a project the configuration
+// lacks takes none: the worker decides no command on it. FAN_OUT, which
+// the reply box does not send, is not among them: sendMessage checks it
+// itself (checkFanOut).
+func (r *Resolver) messageModes(project string, closed bool) []MessageMode {
 	proj, ok := r.Routing.ProjectNamed(project)
-	switch {
-	case !ok:
+	if !ok {
 		return []MessageMode{}
-	case proj.AskSession == nil:
-		return []MessageMode{MessageModeDo, MessageModePlan, MessageModeNote}
 	}
-	return []MessageMode{MessageModeAsk, MessageModeDo, MessageModePlan, MessageModeNote}
+	var modes []MessageMode
+	if proj.AskSession != nil {
+		modes = append(modes, MessageModeAsk)
+	}
+	if !closed {
+		modes = append(modes, MessageModeDo)
+	}
+	return append(modes, MessageModeNote)
 }
 
 // taskMessageModes are the reply box's responders for a message to task
@@ -72,7 +76,7 @@ func (r *Resolver) taskMessageModes(v store.TaskView) []MessageMode {
 	if v.Row.Origin == store.OriginGlobalChat {
 		return r.globalMessageModes()
 	}
-	return r.messageModes(v.Row.Project)
+	return r.messageModes(v.Row.Project, v.Row.Closed())
 }
 
 // relationKinds are the command relation kind of each schema kind.

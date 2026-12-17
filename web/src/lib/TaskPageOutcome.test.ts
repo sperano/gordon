@@ -213,11 +213,11 @@ describe('TaskPage stored outcomes', () => {
 		expect(commands.outcome).not.toHaveBeenCalled();
 	});
 
-	it('says a do on a task not started only answers', async () => {
+	it('says a do on a task not started starts it', async () => {
 		setup(thread({ task: { ...thread().task, status: 'BACKLOG' } }), {});
 		await wait();
 		await fireEvent.click(screen.getByRole('radio', { name: 'do' }));
-		expect(screen.getByText(/the task is not started, so its agent only answers this message/)).toBeTruthy();
+		expect(screen.getByText(/the task is not started, so this message starts it/)).toBeTruthy();
 	});
 
 	it('says a do on a running task runs the agent', async () => {

@@ -86,7 +86,7 @@ func TestCreateTaskValidate(t *testing.T) {
 			c.NewTask.Description = strings.Repeat("d", event.MaxSubtaskDescText+1)
 		}), "description is over"},
 		{"every typed field", create(func(c *event.Command) {
-			*c.NewTask = event.CommandNewTask{Title: "T", Agent: "claude-fable", Mode: event.NewTaskDiscuss, Effort: "high",
+			*c.NewTask = event.CommandNewTask{Title: "T", Agent: "claude-fable", Mode: event.NewTaskDo, Effort: "high",
 				Local: true, ManualSteps: true, Send: true, Relations: []event.CommandRelation{
 					{Kind: event.RelationParent, Other: 7}, {Kind: event.RelationBlockedBy, Other: 9}}}
 		}), ""},
@@ -94,7 +94,8 @@ func TestCreateTaskValidate(t *testing.T) {
 		{"long new agent", create(func(c *event.Command) { c.NewTask.Agent = strings.Repeat("a", event.MaxAgentLength+1) }),
 			"agent must be 1 to 64"},
 		{"retired mode", create(func(c *event.Command) { c.NewTask.Mode = "aws-apply" }),
-			`mode "aws-apply": a new task takes one of [ask do discuss ops]`},
+			`mode "aws-apply": a new task takes one of [ask do ops]`},
+		{"discuss mode", create(func(c *event.Command) { c.NewTask.Mode = "discuss" }), `mode "discuss": a new task takes one of [ask do ops]`},
 		{"ops without a target", create(func(c *event.Command) { c.NewTask.Mode = "ops" }),
 			"mode ops needs an ops_target, one of [cluster aws ansible]"},
 		{"ops with an unknown target", create(func(c *event.Command) { c.NewTask.Mode, c.NewTask.OpsTarget = "ops", "prod" }),

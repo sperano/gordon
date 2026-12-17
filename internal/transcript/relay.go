@@ -5,8 +5,8 @@ import (
 	"regexp"
 )
 
-// relayHeader opens the text of a do or a plan an ask sent for the
-// owner wherever a run reads it as its request (its prompt, a message
+// relayHeader opens the text of a do an ask sent for the owner
+// wherever a run reads it as its request (its prompt, a message
 // delivered into it): the ask's agent (or relayUnnamed) fills it in.
 const relayHeader = "Relayed for the owner by %s, not typed by the owner: in an ask, the owner told it to " +
 	"send this request, and the text below is the owner's instruction in the ask's words. The owner's own " +
@@ -27,8 +27,8 @@ const (
 // request block around it, early when the relayed text quotes it.
 var relayClosing = regexp.MustCompile(`(?i)</(\s*(?:relayed-instruction|request))`)
 
-// Relayed is text, a do's or a plan's an ask sent for the owner, as a
-// run reads it: relayHeader naming agent ("" for relayUnnamed), then the
+// Relayed is text, a do's an ask sent for the owner, as a run reads
+// it: relayHeader naming agent ("" for relayUnnamed), then the
 // text in a relayed-instruction block, a closing tag it quotes escaped.
 func Relayed(agent, text string) string {
 	who := relayUnnamed

@@ -7,12 +7,12 @@ import (
 )
 
 // chainStart reports a start that starts a chain rather than a run: a
-// chain parent (the chain label, not discuss), or a chain step (parent,
-// the chain starting it, is not 0) with subtasks of its own, which runs
-// as a chain too.
+// chain parent (the chain label), or a chain step (parent, the chain
+// starting it, is not 0) with subtasks of its own, which runs as a chain
+// too.
 func (r Router) chainStart(t event.Task, parent int64) bool {
 	p := r.Config.Policy
-	if p.ChainLabel == "" || t.HasLabel(p.DiscussLabel) {
+	if p.ChainLabel == "" {
 		return false
 	}
 	return t.HasLabel(p.ChainLabel) || parent != 0 && len(t.Relations.Subtasks) > 0

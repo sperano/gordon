@@ -51,7 +51,7 @@ func (e *Executor) assignIfUnassignedApplied(ctx context.Context, a action.Actio
 func (e *Executor) autoAssignable(t Task, project int64) bool {
 	p := e.Policy
 	return t.ProjectID == project && len(t.Assignees) == 0 &&
-		!hasLabel(t, p.NoAgentLabel) && !hasLabel(t, p.ChainLabel) && !hasLabel(t, p.DiscussLabel)
+		!hasLabel(t, p.NoAgentLabel) && !hasLabel(t, p.ChainLabel)
 }
 
 func (e *Executor) assignIfUnassigned(ctx context.Context, a action.Action) error {

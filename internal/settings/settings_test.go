@@ -63,7 +63,7 @@ func TestSeedsWithoutReviewersIsAnEmptyList(t *testing.T) {
 }
 
 func valid() store.ProjectSettings {
-	return store.ProjectSettings{Project: "gordon", DefaultAgent: "claude-fable", DefaultMode: store.ModeDiscuss,
+	return store.ProjectSettings{Project: "gordon", DefaultAgent: "claude-fable", DefaultMode: store.ModeDo,
 		DefaultEffort: "low", Reviewers: []string{"idiomatic-go", "pr-challenger"}, ConcurrencySlots: MaxConcurrencySlots}
 }
 
@@ -114,7 +114,9 @@ func TestValidateRefuses(t *testing.T) {
 		"rgb color with trailing text": {func(s *store.ProjectSettings) { s.Color = "#0a1b2c;x" },
 			`invalid project settings: color "#0a1b2c;x": want a lowercase #rrggbb or one of ["violet" "teal" "orange" "pink" "blue" "green"]`},
 		"label mode": {func(s *store.ProjectSettings) { s.DefaultMode = store.ModeOps },
-			`invalid project settings: default_mode "ops": want one of [ask do discuss]`},
+			`invalid project settings: default_mode "ops": want one of [ask do]`},
+		"removed discuss mode": {func(s *store.ProjectSettings) { s.DefaultMode = "discuss" },
+			`invalid project settings: default_mode "discuss": want one of [ask do]`},
 		"effort the runner lacks": {func(s *store.ProjectSettings) { s.DefaultEffort = "max" },
 			`invalid project settings: default_effort "max": agent claude-fable takes ["low" "medium" "high"]`},
 		"effort on an effortless agent": {func(s *store.ProjectSettings) { s.DefaultAgent = "deepseek" },

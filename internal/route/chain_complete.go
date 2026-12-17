@@ -11,7 +11,7 @@ import (
 
 // ReasonCompleteHeld is a parent whose subtasks are all finished that
 // Gordon leaves open: a run of its own is live, its pull request is
-// open, or it carries the no-agent or plan (discuss) label (closeHold);
+// open, or it carries the no-agent label (closeHold);
 // or, for a task its agent split (agentDone), its start waits (queued)
 // or a wake of its agent is pending or fired and not decided yet
 // (awaitsWake).
@@ -49,12 +49,11 @@ func (r Router) complete(fd *FamilyDecision, parent event.Task, led Ledger) {
 
 // closeHold reports a finished parent Gordon does not close: a live run
 // of its own (its agent's, a follow-up's or a wake's: run.TaskFamilies),
-// its pull request open, or the no-agent or plan (discuss) label on it.
+// its pull request open, or the no-agent label on it.
 func (r Router) closeHold(parent event.Task, led Ledger) bool {
 	p := r.Config.Policy
 	live := slices.ContainsFunc(led.TaskRuns(parent.ID, run.TaskFamilies), func(rec RunRecord) bool { return rec.Active })
-	return live || p.PROpenLabel != "" && parent.HasLabel(p.PROpenLabel) ||
-		parent.HasLabel(p.DiscussLabel) || parent.HasLabel(p.NoAgentLabel)
+	return live || p.PROpenLabel != "" && parent.HasLabel(p.PROpenLabel) || parent.HasLabel(p.NoAgentLabel)
 }
 
 // subtasksDone reports a task with subtasks, every one done in its

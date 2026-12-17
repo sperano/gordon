@@ -8,8 +8,8 @@ import (
 
 // The ask-only tools that write to the task's thread for the owner: a
 // note, as the web app's sendMessage in note mode, and a retract of the
-// queued messages, as its retract. The owner's do and plan messages are
-// the relay tools' (send_do, send_plan, ask_relay.go): their text becomes
+// queued messages, as its retract. The owner's do message is the relay
+// tool's (send_do, ask_relay.go): its text becomes
 // a run's spec, so it is the owner's instruction in the ask's words,
 // recorded as the ask's relay (its agent, the ask's ref) and framed as
 // such wherever a run reads it, never as text the owner typed.
@@ -88,12 +88,12 @@ var messageTools = []askOwnerTool{
 			"description": "The note, Markdown, as the owner wants it recorded."}},
 		[]string{"text"}, decodeAddNote),
 	destructive(fieldTool(ToolRetract, "Retract", "For the owner: take back the task's queued messages "+
-		"(do or plan follow-ups not started yet), as the web app's retract: every one, or only the one message "+
+		"(do follow-ups not started yet), as the web app's retract: every one, or only the one message "+
 		"names. It starts nothing and stops no run already started; with nothing queued, Gordon "+
 		"refuses it (nothing-queued)."+archivedNote+ownerCommandNote,
 		map[string]any{
-			"message": positiveIDProperty("Gordon message id: the number after message/ in the ref of a do or " +
-				"plan entry of read_transcript. Omitted: every queued message."),
+			"message": positiveIDProperty("Gordon message id: the number after message/ in the ref of a do " +
+				"entry of read_transcript. Omitted: every queued message."),
 		}, nil, decodeRetract)),
 }
 

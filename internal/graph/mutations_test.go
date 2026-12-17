@@ -57,8 +57,6 @@ func TestEachMutationStoresItsCommand(t *testing.T) {
 		{"delete", `deleteTask(id: 1, key: "k")`, "deleteTask", event.Command{Name: event.CommandDelete}},
 		{"do", `sendMessage(id: 1, key: "k", mode: DO, text: "wrap the call, *then* go")`, "sendMessage",
 			event.Command{Name: event.CommandDo, Text: "wrap the call, *then* go"}},
-		{"plan", `sendMessage(id: 1, key: "k", mode: PLAN, text: "how would you *split* it?")`, "sendMessage",
-			event.Command{Name: event.CommandPlan, Text: "how would you *split* it?"}},
 		{"note", `sendMessage(id: 1, key: "k", mode: NOTE, text: "tried *X*, it failed")`, "sendMessage",
 			event.Command{Name: event.CommandNote, Text: "tried *X*, it failed"}},
 	}
@@ -103,7 +101,6 @@ func TestMutationArgumentsTheCommandRefuses(t *testing.T) {
 			"bad command: a task cannot relate to itself"},
 		"blank message": {`sendMessage(id: 1, key: "k", mode: ASK, text: " ")`, "bad command: text is required"},
 		"blank do":      {`sendMessage(id: 1, key: "k", mode: DO, text: " ")`, "bad command: text is required"},
-		"blank plan":    {`sendMessage(id: 1, key: "k", mode: PLAN, text: " ")`, "bad command: text is required"},
 		"blank note":    {`sendMessage(id: 1, key: "k", mode: NOTE, text: " ")`, "bad command: text is required"},
 		"long do": {`sendMessage(id: 1, key: "k", mode: DO, text: "` + strings.Repeat("a", event.MaxAskText+1) + `")`,
 			"bad command: text is over 16384 bytes"},
@@ -152,15 +149,50 @@ func TestSendMessageKeyRepeatedIsOneMessage(t *testing.T) {
 	}
 }
 
-// TestMessageModes: a task takes a do, a plan and a note in any configured
+// TestMessageModes: an open task takes a do and a note in any configured
 // project, an ask only where the project has an ask lane, and nothing in
 // a project the configuration does not name.
 func TestMessageModes(t *testing.T) {
-	for project, want := range map[string]string{"gordon": `["ASK","DO","PLAN","NOTE"]`, "wiki": `["DO","PLAN","NOTE"]`, "gone": `[]`} {
+	for project, want := range map[string]string{"gordon": `["ASK","DO","NOTE"]`, "wiki": `["DO","NOTE"]`, "gone": `[]`} {
 		v := view(1, store.StatusBacklog, 0)
 		v.Row.Project = project
 		s := &graphtest.Store{Views: []store.TaskView{v}}
 		wantData(t, run(t, s, `{ task(id: 1) { messageModes } }`), `{"task":{"messageModes":`+want+`}}`)
+	}
+}
+
+// TestMessageModesOfAClosedTask: a done or won't-do task offers no do
+// (the worker refuses one), keeping its ask lane and the note; every
+// other status keeps the do.
+func TestMessageModesOfAClosedTask(t *testing.T) {
+	closed := map[store.TaskStatus]bool{store.StatusDone: true, store.StatusWontDo: true}
+	for _, status := range []store.TaskStatus{store.StatusBacklog, store.StatusQueued, store.StatusRunning,
+		store.StatusWaitingOnYou, store.StatusReview, store.StatusReadyToMerge, store.StatusDone, store.StatusWontDo} {
+		for project, want := range map[string]string{"gordon": `["ASK","DO","NOTE"]`, "wiki": `["DO","NOTE"]`} {
+			if closed[status] {
+				want = strings.Replace(want, `"DO",`, "", 1)
+			}
+			v := view(1, status, 0)
+			v.Row.Project = project
+			s := &graphtest.Store{Views: []store.TaskView{v}}
+			a := run(t, s, `{ task(id: 1) { messageModes } }`)
+			if len(a.Errors) > 0 || string(a.Data) != `{"task":{"messageModes":`+want+`}}` {
+				t.Errorf("%s in %s: %s (%q), want %s", status, project, a.Data, a.messages(), want)
+			}
+		}
+	}
+}
+
+// TestSendMessageHasNoPlanMode: PLAN is no MessageMode: the schema
+// refuses it, nothing stored.
+func TestSendMessageHasNoPlanMode(t *testing.T) {
+	s := commandStore()
+	a := run(t, s, `mutation { sendMessage(id: 1, key: "k", mode: PLAN, text: "how would you split it?") { task } }`)
+	if got := a.messages(); len(got) != 1 || got[0] != `Value "PLAN" does not exist in "MessageMode!" enum.` {
+		t.Fatalf("PLAN: errors %q, want the schema's refusal", got)
+	}
+	if len(s.Commands) != 0 {
+		t.Fatalf("commands %+v, want none", s.Commands)
 	}
 }
 

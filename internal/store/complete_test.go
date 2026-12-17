@@ -171,7 +171,7 @@ func TestCompleteSecondDeliveryOfARequestQueuesNothing(t *testing.T) {
 // writes.
 func unanswered(actions ...action.Action) route.Decision {
 	return route.Decision{Outcome: route.Ignore, RequestKey: "vikunja/comment/1", Families: []route.FamilyDecision{{
-		Family: run.TaskFollowUpAnswer, Project: "gordon",
+		Family: run.TaskFollowUp, Project: "gordon",
 		Outcome: route.Ignore, Reason: "task-done", Actions: actions}}}
 }
 

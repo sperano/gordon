@@ -10,20 +10,19 @@ import (
 	"github.com/sperano/gordon/internal/event"
 )
 
-// relayCases are the relay tools, a call of each and the command it
-// sends (its key and task aside).
+// relayCases are the relay tools (send_do, the one left since the plan
+// mode's send_plan went), a call of each and the command it sends (its
+// key and task aside).
 var relayCases = []struct {
 	tool, args string
 	command    event.Command
 }{
 	{ToolSendDo, `{"instruction":"Go ahead: open the PR as planned."}`,
 		event.Command{Name: event.CommandDo, Text: "Go ahead: open the PR as planned."}},
-	{ToolSendPlan, `{"instruction":"Plan the split into two subtasks."}`,
-		event.Command{Name: event.CommandPlan, Text: "Plan the split into two subtasks."}},
 }
 
-// TestRelayToolsSendTheOwnersMessage: each tool stores the owner's do or
-// plan message on the asked task, its text the instruction, keyed by the
+// TestRelayToolsSendTheOwnersMessage: each tool stores the owner's do
+// message on the asked task, its text the instruction, keyed by the
 // tool and recorded as the ask's agent's.
 func TestRelayToolsSendTheOwnersMessage(t *testing.T) {
 	for _, c := range relayCases {
@@ -48,7 +47,7 @@ func TestRelayToolsSendTheOwnersMessage(t *testing.T) {
 func TestRelayToolsRefuseBadArguments(t *testing.T) {
 	longest := strings.Repeat("i", event.MaxAskText)
 	long := longest + "i"
-	for _, tool := range []string{ToolSendDo, ToolSendPlan} {
+	for _, tool := range []string{ToolSendDo} {
 		cases := []struct{ args, want string }{
 			{`{}`, "instruction is required"},
 			{`{"instruction":" \n"}`, "instruction is required"},
@@ -138,13 +137,13 @@ func TestRelayToolsNeedAnAskNamingItsAgent(t *testing.T) {
 	}
 }
 
-// TestRelayToolDefinitions: both require the instruction, bounded as the
+// TestRelayToolDefinitions: each requires the instruction, bounded as the
 // web app's message, say it is recorded as the ask's relay, take task_id
 // and request_id, are not destructive and end with the archived and
 // owner's command notes; send_do is the way to resume a task that has
 // run, which start_task's description points to.
 func TestRelayToolDefinitions(t *testing.T) {
-	for _, name := range []string{ToolSendDo, ToolSendPlan} {
+	for _, name := range []string{ToolSendDo} {
 		tl := toolNamed(askToolList, name)
 		props := tl.InputSchema["properties"].(map[string]any)
 		if got := slices.Sorted(maps.Keys(props)); !reflect.DeepEqual(got, []string{"instruction", "request_id", "task_id"}) {
@@ -167,10 +166,32 @@ func TestRelayToolDefinitions(t *testing.T) {
 	if d := toolNamed(askToolList, ToolSendDo).Description; !strings.Contains(d, "start_task is refused (in-progress)") {
 		t.Errorf("send_do: description %q", d)
 	}
-	if d := toolNamed(askToolList, ToolSendPlan).Description; !strings.Contains(d, "read-only") {
-		t.Errorf("send_plan: description %q", d)
+	if d := toolNamed(askToolList, ToolSendDo).Description; !strings.Contains(d, "on a task not started, its start") ||
+		!strings.Contains(d, "on a done or won't-do task, refused") || strings.Contains(d, "plan") {
+		t.Errorf("send_do: description %q, want the start and the closed refusal, no plan", d)
 	}
 	if d := toolNamed(askToolList, ToolStartTask).Description; !strings.Contains(d, "send_do resumes it") {
 		t.Errorf("start_task: description %q", d)
+	}
+}
+
+// TestSendPlanIsGone: the plan mode's relay tool is no ask tool and no
+// tool at all: an ask's call of it is an unknown tool, nothing queued,
+// and the ask's instructions no longer name it.
+func TestSendPlanIsGone(t *testing.T) {
+	const sendPlan = "send_plan"
+	if slices.ContainsFunc(askToolList, func(tl tool) bool { return tl.Name == sendPlan }) || slices.Contains(Tools, sendPlan) {
+		t.Fatalf("%s is still a tool", sendPlan)
+	}
+	f, cmds := lifecycleFixture(t)
+	a := f.rpc("tools/call", `{"name":"`+sendPlan+`","arguments":{"instruction":"Plan the split."}}`)
+	if a.Error == nil || a.Error.Code != codeInvalidParams || a.Error.Message != "unknown tool: "+sendPlan {
+		t.Errorf("%s: %+v, want unknown tool", sendPlan, a.Error)
+	}
+	if len(cmds.accepted) != 0 {
+		t.Errorf("commands %+v, want none", cmds.accepted)
+	}
+	if got := f.rpc("initialize", `{}`); got.Error != nil || strings.Contains(string(got.Result), sendPlan) {
+		t.Errorf("initialize: %+v names %s", got, sendPlan)
 	}
 }

@@ -55,15 +55,8 @@ func Entry(e store.TranscriptRecord) TranscriptEntry {
 		Author: e.Author, Detail: e.Detail, Ref: e.Ref, Body: e.Body, Key: optional(e.Key), Reviewer: optional(e.Reviewer)}
 }
 
-// storedPlan is the plan mode as Gordon stores it: the mode was named
-// discuss, and its rows, labels, runs and commands still say so.
-const storedPlan = "discuss"
-
-// modeEnum is a stored mode's enum: discuss is PLAN, aws-apply AWS_APPLY.
+// modeEnum is a stored mode's enum: aws-apply is AWS_APPLY.
 func modeEnum(stored string) TaskMode {
-	if stored == storedPlan {
-		return TaskModePlan
-	}
 	return TaskMode(enumName(stored))
 }
 

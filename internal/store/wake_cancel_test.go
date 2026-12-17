@@ -37,7 +37,7 @@ func TestClosedParentCancelsItsWake(t *testing.T) {
 		t.Run(string(status), func(t *testing.T) {
 			s, dbURL := storetest.Open(t)
 			seedSchedTask(t, dbURL, subtaskParent, route.StatusRunning, 0)
-			complete(t, s, "k1", proposals("k1", subtaskParent, true, "discuss"))
+			complete(t, s, "k1", proposals("k1", subtaskParent, true, approved))
 			sub := link(t, s, dbURL, "k1", 0, route.StatusRunning)
 			storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'waiting_on_you' WHERE task_key = $1`, subtaskParent)
 			if got := wakeStates(t, dbURL, subtaskParent); !slices.Equal(got, []string{"pending"}) {
@@ -75,7 +75,7 @@ func TestGrantWorkerCancelsAndTriesWakes(t *testing.T) {
 	}
 	defer ws.Close()
 	seedSchedTask(t, dbURL, subtaskParent, route.StatusRunning, 0)
-	completeAs(t, owner, ws, "k1", proposals("k1", subtaskParent, true, "do"))
+	completeAs(t, owner, ws, "k1", proposals("k1", subtaskParent, true, proposed))
 	if _, err := ws.FirePendingWakes(ctx, backstopLimit); err != nil {
 		t.Fatalf("worker backstop: %v", err)
 	}
@@ -95,8 +95,8 @@ func TestGrantWorkerCancelsAndTriesWakes(t *testing.T) {
 // tries the least recently tried first, and marks its tries.
 func TestBackstopTriesTheLeastRecentlyTried(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	complete(t, s, "k1", proposals("k1", subtaskParent, true, "do"))
-	complete(t, s, "k2", proposals("k2", otherParent, true, "do"))
+	complete(t, s, "k1", proposals("k1", subtaskParent, true, proposed))
+	complete(t, s, "k2", proposals("k2", otherParent, true, proposed))
 	const onePerPass = 1
 	var tried []int64
 	for range 3 {
@@ -120,7 +120,7 @@ func TestBackstopTriesTheLeastRecentlyTried(t *testing.T) {
 func TestClosedParentCancelsItsWakeWithoutWakeGrants(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	seedSchedTask(t, dbURL, subtaskParent, route.StatusRunning, 0)
-	complete(t, s, "k1", proposals("k1", subtaskParent, true, "discuss"))
+	complete(t, s, "k1", proposals("k1", subtaskParent, true, approved))
 	link(t, s, dbURL, "k1", 0, route.StatusRunning)
 	old := role(t, dbURL)
 	if err := s.Grant(ctx, store.Roles{Worker: old}); err != nil {

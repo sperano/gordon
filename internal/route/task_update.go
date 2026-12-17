@@ -52,8 +52,8 @@ func (r Router) assignment(t event.Task) (string, *blocked) {
 // start waiting) and an idle or closed one start.
 var startedStatuses = []string{StatusRunning, StatusReview, StatusReadyToMerge, StatusWaitingOnYou}
 
-// startBlocker is why a fresh task cannot start the implementation or
-// discuss run it waits to start (its row queued: waitingStart), from its
+// startBlocker is why a fresh task cannot start the implementation run
+// it waits to start (its row queued: waitingStart), from its
 // labels and agent (taskspawners.yaml's filters), never from the
 // in-progress label.
 func (r Router) startBlocker(t event.Task) *blocked {
@@ -63,7 +63,7 @@ func (r Router) startBlocker(t event.Task) *blocked {
 		return &blocked{reason: ReasonTaskDone}
 	case t.HasLabel(p.NoAgentLabel):
 		return &blocked{reason: ReasonNoAgentLabel}
-	case t.HasLabel(p.ChainLabel) && !t.HasLabel(p.DiscussLabel):
+	case t.HasLabel(p.ChainLabel):
 		return &blocked{reason: ReasonChain}
 	}
 	_, b := r.assignment(t)
@@ -112,7 +112,7 @@ func (r Router) unconfiguredDone(ev event.Event, st State) Decision {
 	return dec
 }
 
-// agentStart decides a task's implementation or discuss run
+// agentStart decides a task's implementation run
 // (taskspawners.yaml): the start a task waits to make for its blockers,
 // decided again on each update (waitingStart); a start command decides
 // every other start (cmdStart). Eligible from the task row's status and

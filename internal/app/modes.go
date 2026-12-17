@@ -121,6 +121,9 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	if err := moveLabelledOpsTasks(ctx, cfg, s, log); err != nil {
 		return err
 	}
+	if err := retireDiscussRows(ctx, s, log); err != nil {
+		return err
+	}
 	m := metrics.New()
 	admin := &Admin{Store: s, Metrics: m}
 	// One project limiter for the inbox and the outbox: the per-project

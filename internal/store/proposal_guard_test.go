@@ -14,13 +14,13 @@ import (
 )
 
 // proposalStates records a batch of three subtasks of subtaskParent
-// (two do, one discuss), links them to tasks 100, 101 and 102 in the
+// (two proposed, one approved), links them to tasks 100, 101 and 102 in the
 // backlog, and rejects the second: 100 proposed, 101 rejected, 102
 // approved.
 func proposalStates(t *testing.T, s *store.Store, dbURL string) {
 	t.Helper()
 	seedSchedTask(t, dbURL, subtaskParent, route.StatusRunning, 0)
-	complete(t, s, "k1", proposals("k1", subtaskParent, false, "do", "do", "discuss"))
+	complete(t, s, "k1", proposals("k1", subtaskParent, false, proposed, proposed, approved))
 	for i := range 3 {
 		link(t, s, dbURL, "k1", i, route.StatusBacklog)
 	}

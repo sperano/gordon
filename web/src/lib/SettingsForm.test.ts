@@ -109,22 +109,22 @@ describe('SettingsForm', () => {
 	it('keeps every field editable while a save is sent, and saves a change made meanwhile after it', async () => {
 		const held = heldSave();
 		render(SettingsForm, { page: page(), settings: settings(), save: held.save, onreload: () => {}, now: NOW });
-		await fireEvent.change(mode(), { target: { value: 'PLAN' } });
+		await fireEvent.change(mode(), { target: { value: 'ASK' } });
 		expect(screen.getByRole('status').textContent).toBe('Saving…');
 		const form = screen.getByRole('form', { name: 'gordon settings' });
 		const controls = [...form.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')];
 		expect(controls.filter((c) => c.matches(':disabled')).map((c) => c.id || c.value)).toEqual([]);
-		await fireEvent.change(mode(), { target: { value: 'ASK' } });
+		await fireEvent.change(mode(), { target: { value: 'DO' } });
 		expect(held.sent).toHaveLength(1);
-		held.answers[0](settings({ defaultMode: 'PLAN', updatedAt: SAVED_AT }));
+		held.answers[0](settings({ defaultMode: 'ASK', updatedAt: SAVED_AT }));
 		await settle();
 		// The answer to the first save does not undo the change made since.
-		expect(mode().value).toBe('ASK');
+		expect(mode().value).toBe('DO');
 		expect(held.sent.map((s) => [s.draft.defaultMode, s.readAt])).toEqual([
-			['PLAN', READ_AT],
-			['ASK', SAVED_AT]
+			['ASK', READ_AT],
+			['DO', SAVED_AT]
 		]);
-		held.answers[1](settings({ defaultMode: 'ASK', updatedAt: SAVED_AT }));
+		held.answers[1](settings({ defaultMode: 'DO', updatedAt: SAVED_AT }));
 		await settle();
 		expect(screen.getByRole('status').textContent).toBe('Saved gordon settings.');
 	});
@@ -132,33 +132,33 @@ describe('SettingsForm', () => {
 	it('sends no second save when a change made during a save brought it back', async () => {
 		const held = heldSave();
 		render(SettingsForm, { page: page(), settings: settings(), save: held.save, onreload: () => {}, now: NOW });
-		await fireEvent.change(mode(), { target: { value: 'PLAN' } });
+		await fireEvent.change(mode(), { target: { value: 'ASK' } });
 		await fireEvent.change(mode(), { target: { value: 'DO' } });
-		await fireEvent.change(mode(), { target: { value: 'PLAN' } });
-		held.answers[0](settings({ defaultMode: 'PLAN', updatedAt: SAVED_AT }));
+		await fireEvent.change(mode(), { target: { value: 'ASK' } });
+		held.answers[0](settings({ defaultMode: 'ASK', updatedAt: SAVED_AT }));
 		await settle();
-		expect(held.sent.map((s) => s.draft.defaultMode)).toEqual(['PLAN']);
+		expect(held.sent.map((s) => s.draft.defaultMode)).toEqual(['ASK']);
 	});
 
 	it('does not send a change made during a save that failed', async () => {
 		const held = heldSave();
 		render(SettingsForm, { page: page(), settings: settings(), save: held.save, onreload: () => {}, now: NOW });
-		await fireEvent.change(mode(), { target: { value: 'PLAN' } });
 		await fireEvent.change(mode(), { target: { value: 'ASK' } });
+		await fireEvent.change(mode(), { target: { value: 'DO' } });
 		held.fails[0](new Error('database unavailable'));
 		await settle();
-		expect(held.sent.map((s) => s.draft.defaultMode)).toEqual(['PLAN']);
+		expect(held.sent.map((s) => s.draft.defaultMode)).toEqual(['ASK']);
 		expect(screen.getByRole('alert').querySelector('p')!.textContent).toBe('Could not save the settings: database unavailable');
-		expect(mode().value).toBe('ASK');
+		expect(mode().value).toBe('DO');
 		expect(screen.getByRole('status').textContent).toBe('');
 	});
 
 	it('takes the saved settings as the draft when nothing changed during the save', async () => {
 		const held = heldSave();
 		render(SettingsForm, { page: page(), settings: settings(), save: held.save, onreload: () => {}, now: NOW });
-		await fireEvent.change(mode(), { target: { value: 'PLAN' } });
+		await fireEvent.change(mode(), { target: { value: 'ASK' } });
 		// Gordon answers with what it stored, which another field differs in.
-		held.answers[0](settings({ defaultMode: 'PLAN', concurrencySlots: 3, updatedAt: SAVED_AT }));
+		held.answers[0](settings({ defaultMode: 'ASK', concurrencySlots: 3, updatedAt: SAVED_AT }));
 		await settle();
 		expect(screen.getByLabelText<HTMLInputElement>('Parallel slots').value).toBe('3');
 		expect(held.sent).toHaveLength(1);

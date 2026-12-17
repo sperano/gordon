@@ -25,6 +25,9 @@ func TestChainCompleteClosesEveryChain(t *testing.T) {
 	row := func(status string) replay.Ledger {
 		return replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: status}}}
 	}
+	// The discuss label is inert: it no longer holds the chain open.
+	discussLabelled := completeChain(nil, false)
+	discussLabelled.Task.Labels = append(discussLabelled.Task.Labels, "discuss")
 	cases := []struct {
 		name string
 		st   route.State
@@ -38,6 +41,7 @@ func TestChainCompleteClosesEveryChain(t *testing.T) {
 		{"in review", completeChain(nil, false), row(route.StatusReview)},
 		{"idle row", completeChain(nil, false), row(route.StatusBacklog)},
 		{"no row", completeChain(nil, false), replay.Ledger{}},
+		{"the inert discuss label", discussLabelled, running},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -57,7 +61,7 @@ func TestChainCompleteClosesEveryChain(t *testing.T) {
 
 // TestCompleteChainHeldOpen pins the parents a complete chain leaves
 // open: a live run of its own (an implementation's or a follow-up's), its
-// pull request open, the no-agent or the plan (discuss) label. Each is
+// pull request open, the no-agent label. Each is
 // ignored, writing nothing and changing no status.
 func TestCompleteChainHeldOpen(t *testing.T) {
 	live := func(f run.Family) replay.Ledger {
@@ -79,7 +83,6 @@ func TestCompleteChainHeldOpen(t *testing.T) {
 		{"follow-up run live", completeChain(nil, false), live(run.TaskFollowUp)},
 		{"pull request open", labelled("pr open"), runningLedger()},
 		{"no-agent", labelled("no-agent"), runningLedger()},
-		{"plan", labelled("discuss"), runningLedger()},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

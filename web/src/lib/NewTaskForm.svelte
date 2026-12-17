@@ -96,9 +96,7 @@
 	const sendHint = $derived(
 		draft.mode === 'ASK'
 			? `${send} sends the description (the title without one) to ${draft.project}'s ask session.`
-			: draft.mode === 'PLAN'
-				? `${send} starts ${agentName} to plan the task; it opens no pull request.`
-				: `${send} starts ${agentName} on the task.`
+			: `${send} starts ${agentName} on the task.`
 	);
 
 	function changed() {

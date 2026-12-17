@@ -60,7 +60,7 @@ describe('placeRuns', () => {
 		expect(placeRuns(entries, []).map(itemId)).toEqual(['3', '4']);
 	});
 
-	it("leaves out Gordon's refusal of a start on a task assigned to no agent and keeps its other refusals, a refused do or plan message's included", () => {
+	it("leaves out Gordon's refusal of a start on a task assigned to no agent and keeps its other refusals, a refused do message's included (a former plan's too)", () => {
 		const entries = [
 			entry(1, { source: 'gordon', kind: 'notice', detail: 'refused no-agent-assignee', body: 'start was refused: no-agent-assignee' }),
 			entry(2, { source: 'gordon', kind: 'notice', detail: 'refused no-agent-label', body: 'start was refused: no-agent-label' }),

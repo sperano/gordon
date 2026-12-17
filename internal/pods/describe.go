@@ -39,14 +39,10 @@ type Session struct {
 
 // actions are what each task family's run does, as a sentence starts.
 var actions = map[run.Family]string{
-	run.TaskImplement:       "implementation",
-	run.TaskDiscuss:         "plan discussion",
-	run.TaskFollowUp:        "follow-up",
-	run.TaskFollowUpAnswer:  "answer",
-	run.TaskFollowUpDiscuss: "plan follow-up",
-	run.TaskWake:            "wake",
-	run.TaskWakeDiscuss:     "plan wake",
-	run.PostMergeSteps:      "post-merge step",
+	run.TaskImplement:  "implementation",
+	run.TaskFollowUp:   "follow-up",
+	run.TaskWake:       "wake",
+	run.PostMergeSteps: "post-merge step",
 }
 
 // prActions are what each pull-request family's run does.

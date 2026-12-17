@@ -29,8 +29,8 @@ func (q *queued) QueueRunActions(_ context.Context, inboxID int64, family run.Fa
 func TestFailures(t *testing.T) {
 	failed := store.ObservedRun{Name: "vikunja-gordon-claude-opus-5", InboxID: 3, Family: run.TaskImplement,
 		Project: "gordon", TaskID: 5}
-	discuss := failed
-	discuss.Name, discuss.Family = "vikunja-discuss-gordon-claude-opus-5", run.TaskDiscuss
+	followUp := failed
+	followUp.Name, followUp.Family = "grdn-5-gordon-followup-msg9", run.TaskFollowUp
 	// A review run keeps its task id: only the family guard skips it.
 	review := failed
 	review.Family = run.PRReview
@@ -45,13 +45,13 @@ func TestFailures(t *testing.T) {
 		{"failed", failed, kelos.PhaseFailed, []string{
 			"post-notice:task/5:failed:vikunja-gordon-claude-opus-5|vikunja-gordon-claude-opus-5",
 			"add-label:task/5:agent-error|"}},
-		{"failed discussion", discuss, kelos.PhaseFailed, []string{
-			"post-notice:task/5:failed:vikunja-discuss-gordon-claude-opus-5|vikunja-discuss-gordon-claude-opus-5",
+		{"failed follow-up", followUp, kelos.PhaseFailed, []string{
+			"post-notice:task/5:failed:grdn-5-gordon-followup-msg9|grdn-5-gordon-followup-msg9",
 			"add-label:task/5:agent-error|"}},
 		{"succeeded implementation", failed, kelos.PhaseSucceeded, nil},
 		// The run's end leaves the task waiting on the owner
 		// (submit.RunStatus): no action-needed label.
-		{"answered discussion", discuss, kelos.PhaseSucceeded, nil},
+		{"succeeded follow-up", followUp, kelos.PhaseSucceeded, nil},
 		// A review run without a pull request queues nothing here (its
 		// check: TestReviewRunEnds).
 		{"review run", review, kelos.PhaseFailed, nil},

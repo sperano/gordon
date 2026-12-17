@@ -17,8 +17,8 @@ func queuedFollowUp(name string, family run.Family, message int64) route.RunReco
 
 func TestCommandRetract(t *testing.T) {
 	first := queuedFollowUp("grdn-5-sillage-followup-msg9001", run.TaskFollowUp, 9001)
-	second := queuedFollowUp("grdn-5-sillage-followup-msg9002", run.TaskFollowUpAnswer, 9002)
-	discuss := queuedFollowUp("grdn-5-sillage-followup-msg9003", run.TaskFollowUpDiscuss, 9003)
+	second := queuedFollowUp("grdn-5-sillage-followup-msg9002", run.TaskFollowUp, 9002)
+	third := queuedFollowUp("grdn-5-sillage-followup-msg9003", run.TaskFollowUp, 9003)
 	started := route.RunRecord{Name: "grdn-5-sillage-followup-msg9004", Active: true, Exists: true,
 		Family: run.TaskFollowUp, TaskID: 5, Message: 9004}
 	answered := route.RunRecord{Name: "grdn-5-sillage-followup-msg9005", Family: run.TaskFollowUp, TaskID: 5, Message: 9005}
@@ -31,8 +31,8 @@ func TestCommandRetract(t *testing.T) {
 		reason  string
 		detail  string
 	}{
-		{"every queued message behind a live run", 0, []route.RunRecord{liveRun, first, second, discuss}, route.Act, "",
-			first.Name + "," + second.Name + "," + discuss.Name},
+		{"every queued message behind a live run", 0, []route.RunRecord{liveRun, first, second, third}, route.Act, "",
+			first.Name + "," + second.Name + "," + third.Name},
 		{"the message named", 9002, []route.RunRecord{liveRun, first, second}, route.Act, "", second.Name},
 		{"the last queued message of an idle task", 0, []route.RunRecord{first, answered}, route.Act, "", first.Name},
 		{"one of several queued messages", 9001, []route.RunRecord{first, second}, route.Act, "", first.Name},

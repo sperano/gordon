@@ -28,7 +28,6 @@ var (
 
 const (
 	startCloser   = "COFFEE TIME! REPORT TO FOLLOW."
-	planLine      = "PLAN MODE. I'M OLD SCHOOL. YOU KNOW THAT. THE AGENT WILL ANSWER HERE; NO CODE CHANGES."
 	setbackCloser = "WE'VE ALL HAD OUR SOCKS TOSSED AROUND."
 	agentVerdict  = "THAT'S NO BACKEND HICCUP. READ THE LOGS BEFORE YOU RETRY"
 	// maxFailureChars is report_failures.MAX_ERROR_CHARS.
@@ -70,7 +69,7 @@ func isDigits(s string) bool {
 // StartInfo is what a start notice shows.
 type StartInfo struct {
 	Task, Model, Effort string
-	FollowUp, Discuss   bool
+	FollowUp            bool
 	// TaskURL is the task's page in Gordon's web app, "" for none.
 	TaskURL string
 }
@@ -82,17 +81,13 @@ func StartText(s StartInfo) string {
 	if s.FollowUp {
 		lines = FollowUpStartedLines
 	}
-	discuss := ""
-	if s.Discuss {
-		discuss = planLine
-	}
 	rows := []string{"| | |", "|---|---|"}
 	for _, row := range [][2]string{{"MODEL", s.Model}, {"EFFORT", s.Effort}, {"KELOS TASK", s.Task}} {
 		if row[1] != "" {
 			rows = append(rows, "| "+row[0]+" | "+tableCell(code(row[1]))+" |")
 		}
 	}
-	return paragraphs(PickLine(lines, s.Task), discuss, strings.Join(rows, "\n"), taskLink(s.TaskURL), startCloser)
+	return paragraphs(PickLine(lines, s.Task), strings.Join(rows, "\n"), taskLink(s.TaskURL), startCloser)
 }
 
 // tableCell keeps a cell's pipes from splitting it.

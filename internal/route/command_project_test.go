@@ -32,7 +32,7 @@ func plainTask() event.CommandNewTask {
 
 // sillageDefaults are a settings row of the project the tests create in.
 func sillageDefaults() route.State {
-	return route.State{Defaults: &route.ProjectDefaults{Agent: "claude-fable", Mode: "discuss", Effort: "high"}}
+	return route.State{Defaults: &route.ProjectDefaults{Agent: "claude-fable", Mode: "do", Effort: "high"}}
 }
 
 // createSpec is the spec of the one create-task action d decides.
@@ -65,7 +65,7 @@ func TestCommandCreateTask(t *testing.T) {
 	}
 	want := route.NewTaskSpec{Title: "Fix <it>",
 		Description: "<p>Do <em>this</em> <!-- raw HTML omitted -->x<!-- raw HTML omitted --></p>",
-		Project:     "sillage", Agent: "claude-fable", Mode: "discuss", Effort: "high", Labels: []string{"discuss"}}
+		Project:     "sillage", Agent: "claude-fable", Mode: "do", Effort: "high"}
 	if spec := createSpec(t, d); !reflect.DeepEqual(spec, want) {
 		t.Errorf("spec %+v, want %+v (the description rendered, raw HTML dropped, the project's defaults)", spec, want)
 	}
@@ -113,8 +113,7 @@ func TestCommandCreateTaskAutoMerge(t *testing.T) {
 }
 
 // TestCommandCreateTaskSent: a sent ask task is followed by its
-// description as an ask (its title without one), a do or discuss one by
-// its start.
+// description as an ask (its title without one), a do one by its start.
 func TestCommandCreateTaskSent(t *testing.T) {
 	cases := []struct {
 		name          string
@@ -125,7 +124,7 @@ func TestCommandCreateTaskSent(t *testing.T) {
 			route.ThenAsk, "why **this**?"},
 		{"ask without one", event.CommandNewTask{Title: "T", Mode: "ask", Send: true}, route.ThenAsk, "T"},
 		{"do", event.CommandNewTask{Title: "T", Description: "d", Mode: "do", Send: true}, route.ThenStart, ""},
-		{"the default mode, discuss", event.CommandNewTask{Title: "T", Send: true}, route.ThenStart, ""},
+		{"the default mode, do", event.CommandNewTask{Title: "T", Send: true}, route.ThenStart, ""},
 		{"saved for later", event.CommandNewTask{Title: "T", Mode: "ask"}, "", ""},
 	}
 	for _, c := range cases {
@@ -293,8 +292,8 @@ func TestCommandCreateTaskOrigin(t *testing.T) {
 	del := createCmd(t, "sillage", nt)
 	del.Headers = map[string]string{event.AgentCommandHeader: "mcp"}
 	spec := createSpec(t, router().DecideAuthenticated(del, sillageDefaults(), replay.Ledger{}))
-	want := route.NewTaskSpec{Title: "T", Description: "", Project: "sillage", Agent: "claude-fable", Mode: "discuss",
-		Effort: "high", Labels: []string{"discuss", route.LocalLabel, route.ClusterTriageLabel},
+	want := route.NewTaskSpec{Title: "T", Description: "", Project: "sillage", Agent: "claude-fable", Mode: "do",
+		Effort: "high", Labels: []string{route.LocalLabel, route.ClusterTriageLabel},
 		Relations: []route.NewTaskRelation{{Kind: "related", Other: 11}}}
 	if !reflect.DeepEqual(spec, want) {
 		t.Fatalf("spec %+v, want %+v", spec, want)

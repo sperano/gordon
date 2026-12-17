@@ -25,7 +25,7 @@ const ReasonSubtasksSettled = "subtasks-settled"
 
 // agentSubtasks schedules the subtasks an agent created for a task that
 // is no chain parent (a chain schedules its subtasks itself, sparing the
-// proposals: plan): each approved one, created and never started, starts
+// proposals): each approved one, created and never started, starts
 // once the subtasks of its batch it is blocked by released it, by a
 // start command naming the task as its chain parent, so the store
 // admits it under the project's scheduler lock as a chain step: every

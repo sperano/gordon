@@ -44,7 +44,7 @@ describe('SettingsPage', () => {
 		expect(screen.getByRole('heading', { level: 2, name: 'gordon · project settings' })).toBeTruthy();
 		expect(field<HTMLSelectElement>('Agent').value).toBe('gpt-sol');
 		expect(field<HTMLSelectElement>('Mode').value).toBe('DO');
-		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do', 'plan']);
+		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do']);
 		expect(efforts()).toEqual(["The agent's own", 'low', 'medium', 'high', 'xhigh']);
 		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'high' }).checked).toBe(true);
 		expect(field('Parallel slots').value).toBe('2');
@@ -81,9 +81,9 @@ describe('SettingsPage', () => {
 		expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
 		expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull();
 		expect(screen.getByRole('status').textContent).toBe('');
-		await choose('Mode', 'PLAN');
+		await choose('Mode', 'ASK');
 		await settle();
-		expect(saves.map((s) => s.draft.defaultMode)).toEqual(['PLAN']);
+		expect(saves.map((s) => s.draft.defaultMode)).toEqual(['ASK']);
 		expect(screen.getByRole('status').textContent).toBe('Saved gordon settings.');
 	});
 
@@ -174,12 +174,12 @@ describe('SettingsPage', () => {
 		vi.mocked(api.update).mockRejectedValueOnce(
 			new ApiError('invalid project settings: default_effort "high": agent gpt-sol takes ["low"]')
 		);
-		await choose('Mode', 'PLAN');
+		await choose('Mode', 'ASK');
 		await settle();
 		const alert = screen.getByRole('alert');
 		expect(alert.textContent).toBe('default_effort "high": agent gpt-sol takes ["low"]');
 		expect(screen.getByRole('group', { name: 'Effort' }).getAttribute('aria-describedby')).toBe(alert.id);
-		expect(field<HTMLSelectElement>('Mode').value).toBe('PLAN');
+		expect(field<HTMLSelectElement>('Mode').value).toBe('ASK');
 	});
 
 	it('offers a reload when the settings were edited elsewhere, and reads them again', async () => {
@@ -187,7 +187,7 @@ describe('SettingsPage', () => {
 		vi.mocked(api.update).mockRejectedValueOnce(
 			new ApiError('the settings were edited since you read them: reload, then edit again')
 		);
-		await choose('Mode', 'PLAN');
+		await choose('Mode', 'ASK');
 		await settle();
 		expect(screen.getByRole('alert').textContent).toContain('Could not save the settings: the settings were edited since you read them');
 		set(page({ settings: settings({ defaultAgent: 'claude-opus', updatedBy: 'someone' }) }));
@@ -202,15 +202,15 @@ describe('SettingsPage', () => {
 	it('shows another failure without a reload, keeping the edit, and saves it again on demand', async () => {
 		const { api, saves } = await mount();
 		vi.mocked(api.update).mockRejectedValueOnce(new ApiError('database unavailable'));
-		await choose('Mode', 'PLAN');
+		await choose('Mode', 'ASK');
 		await settle();
 		expect(screen.getByRole('alert').querySelector('p')!.textContent).toBe('Could not save the settings: database unavailable');
 		expect(screen.queryByRole('button', { name: 'Reload the settings' })).toBeNull();
-		expect(field<HTMLSelectElement>('Mode').value).toBe('PLAN');
+		expect(field<HTMLSelectElement>('Mode').value).toBe('ASK');
 		expect(saves).toEqual([]);
 		await fireEvent.click(button('Retry the save'));
 		await settle();
-		expect(saves.map((s) => [s.draft.defaultMode, s.readAt])).toEqual([['PLAN', READ_AT]]);
+		expect(saves.map((s) => [s.draft.defaultMode, s.readAt])).toEqual([['ASK', READ_AT]]);
 		expect(screen.queryByRole('alert')).toBeNull();
 		expect(screen.getByRole('status').textContent).toBe('Saved gordon settings.');
 	});
@@ -218,7 +218,7 @@ describe('SettingsPage', () => {
 	it('keeps an agent the configuration lost on show, and asks for another', async () => {
 		const { saves } = await mount(page({ settings: settings({ defaultAgent: 'retired', defaultEffort: null }) }));
 		expect(field<HTMLSelectElement>('Agent').value).toBe('retired');
-		await choose('Mode', 'PLAN');
+		await choose('Mode', 'ASK');
 		await settle();
 		expect(saves).toEqual([]);
 		expect(screen.getByRole('alert').textContent).toBe('retired is not a configured agent: pick one.');

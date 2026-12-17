@@ -186,7 +186,7 @@ func address(r *http.Request) (name string, inbox, after int64, problem string) 
 }
 
 // answerOf is msgs as the route answers them, an empty list for none. A
-// do or a plan an ask sent for the owner (transcript.IsAskRelay) is
+// do an ask sent for the owner (transcript.IsAskRelay) is
 // framed as its relay, never handed over as text the owner typed.
 func answerOf(msgs []store.InjectedMessage) answer {
 	out := answer{Messages: make([]Message, 0, len(msgs))}

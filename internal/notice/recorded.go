@@ -21,7 +21,6 @@ import (
 const (
 	Start        = "start"
 	Stop         = "stop"
-	Discuss      = "discuss"
 	Failed       = "failed"
 	ChainStarted = "chain-started"
 	ChainWaiting = "chain-waiting"

@@ -57,7 +57,9 @@ func TestTaskUpdatedEligibility(t *testing.T) {
 		reason  string
 	}{
 		{"chain parent", fresh(5, 136, []string{"chain"}, "claude-opus"), run.TaskImplement, route.Ignore, route.ReasonChain},
-		{"chain discuss", fresh(5, 136, []string{"chain", "discuss"}, "claude-opus"), run.TaskDiscuss, route.Dispatch, ""},
+		{"chain parent with the inert discuss label", fresh(5, 136, []string{"chain", "discuss"}, "claude-opus"),
+			run.TaskImplement, route.Ignore, route.ReasonChain},
+		{"the inert discuss label", fresh(5, 136, []string{"discuss"}, "claude-opus"), run.TaskImplement, route.Dispatch, ""},
 		{"the in-progress label is not read", fresh(5, 136, []string{"in progress"}, "claude-opus"), run.TaskImplement,
 			route.Dispatch, ""},
 		{"no-agent", fresh(5, 136, []string{"no-agent"}, "claude-opus"), run.TaskImplement, route.Ignore, route.ReasonNoAgentLabel},
@@ -132,7 +134,7 @@ func TestFreshProjectWins(t *testing.T) {
 	}
 	gone := r.DecideAuthenticated(updated(t, task(5, 136, nil, "claude-opus")), route.State{Task: fresh(5, 99, nil, "claude-opus")}, replay.Ledger{})
 	expect(t, gone, route.Stale, route.ReasonProjectNotConfigured)
-	_, fd = decideDo(t, r, messageID, fresh(5, 139, nil, "claude-opus"), replay.Ledger{})
+	_, fd = decideDo(t, r, messageID, fresh(5, 139, nil, "claude-opus"), rowStatus(route.StatusRunning))
 	if fd.Project != "lucarne" || len(fd.Runs) != 1 || fd.Runs[0].Name != "grdn-5-lucarne-followup-msg42" {
 		t.Errorf("do on a moved task: project %q runs %+v", fd.Project, fd.Runs)
 	}
@@ -140,23 +142,4 @@ func TestFreshProjectWins(t *testing.T) {
 	do.InboxID = messageID
 	out := r.DecideAuthenticated(do, route.State{Task: fresh(5, 98, nil, "claude-opus")}, replay.Ledger{})
 	expect(t, out, route.Ignore, route.ReasonProjectNotConfigured)
-}
-
-// TestDiscussRunDeduplicatesByItsOwnName: a discuss run that exists is
-// not submitted again, and the task's implementation run does not hold
-// it back.
-func TestDiscussRunDeduplicatesByItsOwnName(t *testing.T) {
-	r := router()
-	discuss := []string{"discuss"}
-	decide := func(name string) route.FamilyDecision {
-		led := rowStatus(route.StatusQueued, route.RunRecord{Name: name, Exists: true, Family: run.TaskDiscuss, TaskID: 5})
-		return family(t, r.DecideAuthenticated(updated(t, task(5, 136, discuss, "claude-opus")),
-			route.State{Task: waitingStart(fresh(5, 136, discuss, "claude-opus"))}, led))
-	}
-	expectFamily(t, decide("grdn-5-sillage-discuss-opus"), run.TaskDiscuss, route.Duplicate, route.ReasonRunExists)
-	fd := decide("grdn-5-sillage-impl-opus")
-	expectFamily(t, fd, run.TaskDiscuss, route.Dispatch, "")
-	if len(fd.Runs) != 1 || fd.Runs[0].Name != "grdn-5-sillage-discuss-opus" {
-		t.Fatalf("discuss runs %+v", fd.Runs)
-	}
 }

@@ -13,7 +13,6 @@ import (
 // ops target's run is an ops task's (its target: profile.TargetOf).
 var taskModes = map[profile.Mode]TaskMode{
 	profile.ModeImplement:    ModeDo,
-	profile.ModeDiscuss:      ModeDiscuss,
 	profile.ModeOps:          ModeOps,
 	profile.ModeAWSApply:     ModeOps,
 	profile.ModeAnsibleApply: ModeOps,

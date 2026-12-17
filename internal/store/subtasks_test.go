@@ -17,21 +17,25 @@ import (
 // subtaskParent is the task whose agent creates the subtasks.
 const subtaskParent = 40
 
+// The states a test's proposal is created in: approved as the owner's
+// go leaves it, proposed as every agent's subtask starts.
+const (
+	approved = route.ProposalApproved
+	proposed = route.ProposalProposed
+)
+
 // proposals is the command family's decision recording a create-subtasks
 // batch of parent: one proposal per mode, in order, each blocked by the
 // one before it, the batch's wake asked when wake is set.
-func proposals(key string, parent int64, wake bool, modes ...string) route.Decision {
+func proposals(key string, parent int64, wake bool, states ...string) route.Decision {
 	batch := route.BatchKey(parent, key)
 	w := &route.SubtaskWrites{Parent: parent, Batch: batch}
 	if wake {
 		w.WakeKey, w.WakeBatch = batch, true
 	}
-	for i, m := range modes {
-		p := route.NewProposal{Key: route.SubtaskKey(batch, i), Position: i, Title: fmt.Sprintf("S%d", i), Mode: m,
-			State: route.ProposalApproved}
-		if m == "do" {
-			p.State = route.ProposalProposed
-		}
+	for i, state := range states {
+		p := route.NewProposal{Key: route.SubtaskKey(batch, i), Position: i, Title: fmt.Sprintf("S%d", i), Mode: "do",
+			State: state}
 		if i > 0 {
 			p.BlockedBy = []string{route.SubtaskKey(batch, i-1)}
 		}
@@ -86,17 +90,17 @@ func link(t *testing.T, s *store.Store, dbURL, key string, i int, status string)
 // decision into the refusal, with no write.
 func TestProposalsRecordedOnceWithinCap(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	complete(t, s, "k1", proposals("k1", subtaskParent, false, "discuss", "do"))
+	complete(t, s, "k1", proposals("k1", subtaskParent, false, approved, proposed))
 	have, err := s.AgentSubtasksOf(ctx, subtaskParent)
 	if err != nil || len(have.Items) != 2 || !slices.Equal(have.Items[1].BlockedBy, []int64{have.Items[0].ID}) ||
 		have.Items[0].State != route.ProposalApproved || have.Items[1].State != route.ProposalProposed {
 		t.Fatalf("subtasks %+v, %v", have, err)
 	}
-	modes := make([]string, route.MaxAgentSubtasksPerTask-1)
-	for i := range modes {
-		modes[i] = "do"
+	states := make([]string, route.MaxAgentSubtasksPerTask-1)
+	for i := range states {
+		states[i] = proposed
 	}
-	got := complete(t, s, "k2", proposals("k2", subtaskParent, false, modes...))
+	got := complete(t, s, "k2", proposals("k2", subtaskParent, false, states...))
 	if fd := got.Families[0]; fd.Outcome != route.Reject || fd.Reason != route.ReasonSubtaskCap || got.Subtasks != nil {
 		t.Errorf("over the cap %+v, want the cap's refusal", got)
 	}
@@ -111,7 +115,7 @@ func TestProposalsRecordedOnceWithinCap(t *testing.T) {
 // row already handled records none of its subtask writes.
 func TestHandledRequestWritesNoSubtasks(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	dec := proposals("k1", subtaskParent, false, "do")
+	dec := proposals("k1", subtaskParent, false, proposed)
 	dec.Families[0].Actions = route.RejectedClose(99)
 	acceptRequest(t, s, "c1", "vikunja/comment/7")
 	acceptRequest(t, s, "c2", "vikunja/comment/7")
@@ -119,7 +123,7 @@ func TestHandledRequestWritesNoSubtasks(t *testing.T) {
 		if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, dec); err != nil {
 			t.Fatal(err)
 		}
-		dec = proposals("k2", subtaskParent, false, "do")
+		dec = proposals("k2", subtaskParent, false, proposed)
 		dec.Families[0].Actions = route.RejectedClose(99)
 	}
 	var batches []string
@@ -134,7 +138,7 @@ func TestHandledRequestWritesNoSubtasks(t *testing.T) {
 // a rejected subtask already created is closed as won't do.
 func TestDecideOnceUnderConcurrency(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	complete(t, s, "k1", proposals("k1", subtaskParent, false, "do", "do"))
+	complete(t, s, "k1", proposals("k1", subtaskParent, false, proposed, proposed))
 	link(t, s, dbURL, "k1", 0, route.StatusBacklog)
 	acceptRequest(t, s, "a", "command/a")
 	acceptRequest(t, s, "r", "command/r")
@@ -181,7 +185,7 @@ func TestDecideOnceUnderConcurrency(t *testing.T) {
 // link is made once.
 func TestLinkAfterRejectCloses(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	complete(t, s, "k1", proposals("k1", subtaskParent, false, "do"))
+	complete(t, s, "k1", proposals("k1", subtaskParent, false, proposed))
 	complete(t, s, "r", decide("r", false))
 	seedSchedTask(t, dbURL, 100, route.StatusBacklog, 0)
 	key := route.SubtaskKey(route.BatchKey(subtaskParent, "k1"), 0)
@@ -207,7 +211,7 @@ func wakeCommands(t *testing.T, dbURL string) []int64 {
 // fires as it is recorded: no wake is lost to the order.
 func TestWakeFiresAtRecordTime(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	complete(t, s, "k1", proposals("k1", subtaskParent, false, "discuss"))
+	complete(t, s, "k1", proposals("k1", subtaskParent, false, approved))
 	link(t, s, dbURL, "k1", 0, route.StatusDone)
 	complete(t, s, "w1", commandDecision("w1", &route.SubtaskWrites{Parent: subtaskParent, WakeKey: "t40.w1"}))
 	if got := wakeCommands(t, dbURL); len(got) != 1 {
@@ -245,7 +249,7 @@ func TestWakeFiresOnceUnderConcurrentCompletions(t *testing.T) {
 	const rounds = 8
 	for round := range rounds {
 		s, dbURL := storetest.Open(t)
-		complete(t, s, "k1", proposals("k1", subtaskParent, true, "discuss", "discuss"))
+		complete(t, s, "k1", proposals("k1", subtaskParent, true, approved, approved))
 		a := link(t, s, dbURL, "k1", 0, route.StatusRunning)
 		b := link(t, s, dbURL, "k1", 1, route.StatusRunning)
 		seedActiveRun(t, dbURL, "run-a", schedProject, a)
@@ -280,7 +284,7 @@ func TestWakeRecordRacesLastCompletion(t *testing.T) {
 	const rounds = 8
 	for round := range rounds {
 		s, dbURL := storetest.Open(t)
-		complete(t, s, "k1", proposals("k1", subtaskParent, false, "discuss"))
+		complete(t, s, "k1", proposals("k1", subtaskParent, false, approved))
 		sub := link(t, s, dbURL, "k1", 0, route.StatusRunning)
 		accept(t, s, "w1")
 		lease := claimOne(t, s, "w").Lease
@@ -308,7 +312,7 @@ func TestWakeRecordRacesLastCompletion(t *testing.T) {
 // cancelled one is reported blocked.
 func TestRejectedProposalsWakeTheAgent(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	complete(t, s, "k1", proposals("k1", subtaskParent, true, "discuss", "discuss", "do"))
+	complete(t, s, "k1", proposals("k1", subtaskParent, true, approved, approved, proposed))
 	a := link(t, s, dbURL, "k1", 0, route.StatusRunning)
 	link(t, s, dbURL, "k1", 1, route.StatusBacklog)
 	seedActiveRun(t, dbURL, "run-a", schedProject, a)
@@ -345,7 +349,7 @@ func TestRejectedProposalsWakeTheAgent(t *testing.T) {
 func TestRunEndWhileWaitingForSubtasks(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	seedSchedTask(t, dbURL, subtaskParent, route.StatusRunning, 0)
-	complete(t, s, "k1", proposals("k1", subtaskParent, true, "discuss"))
+	complete(t, s, "k1", proposals("k1", subtaskParent, true, approved))
 	link(t, s, dbURL, "k1", 0, route.StatusBacklog)
 	accept(t, s, "obs")
 	inbox := claimOne(t, s, "w").ID
@@ -357,7 +361,7 @@ func TestRunEndWhileWaitingForSubtasks(t *testing.T) {
 	if st := taskStatus(t, dbURL, subtaskParent); st != route.StatusRunning {
 		t.Fatalf("status %s after the run end, want running", st)
 	}
-	complete(t, s, "k2", proposals("k2", subtaskParent, true, "do"))
+	complete(t, s, "k2", proposals("k2", subtaskParent, true, proposed))
 	if err := s.ChangeRunStatus(ctx, inbox, end); err != nil {
 		t.Fatal(err)
 	}
@@ -376,7 +380,7 @@ func TestRunEndWhileWaitingForSubtasks(t *testing.T) {
 func TestWaitDecidedAfterTheRunEnded(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	seedSchedTask(t, dbURL, subtaskParent, route.StatusWaitingOnYou, 0)
-	complete(t, s, "k1", proposals("k1", subtaskParent, false, "discuss"))
+	complete(t, s, "k1", proposals("k1", subtaskParent, false, approved))
 	link(t, s, dbURL, "k1", 0, route.StatusRunning)
 	got := complete(t, s, "w1", commandDecision("w1", &route.SubtaskWrites{Parent: subtaskParent, WakeKey: "t40.w1"}))
 	if got.StatusChange == nil || taskStatus(t, dbURL, subtaskParent) != route.StatusRunning {
@@ -395,7 +399,7 @@ func taskStatus(t *testing.T, dbURL string, task int64) string {
 // no wake (here a direct update) fires on the backstop's pass, once.
 func TestBackstopFiresAMissedWake(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	complete(t, s, "k1", proposals("k1", subtaskParent, true, "discuss"))
+	complete(t, s, "k1", proposals("k1", subtaskParent, true, approved))
 	sub := link(t, s, dbURL, "k1", 0, route.StatusRunning)
 	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'done' WHERE task_key = $1`, sub)
 	for i, want := range []int{1, 0} {
@@ -412,7 +416,7 @@ func TestBackstopFiresAMissedWake(t *testing.T) {
 // command of the parent.
 func TestWakeCommandIsRoutable(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	complete(t, s, "k1", proposals("k1", subtaskParent, false, "discuss"))
+	complete(t, s, "k1", proposals("k1", subtaskParent, false, approved))
 	link(t, s, dbURL, "k1", 0, route.StatusWontDo)
 	complete(t, s, "w1", commandDecision("w1", &route.SubtaskWrites{Parent: subtaskParent, WakeKey: "t40.w1"}))
 	var body []byte
@@ -436,9 +440,9 @@ func TestWakeCommandIsRoutable(t *testing.T) {
 func TestGoOnAnArchivedParentKeepsItsStatus(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	seedSchedTask(t, dbURL, subtaskParent, route.StatusRunning, 0)
-	complete(t, s, "k1", proposals("k1", subtaskParent, true, "discuss"))
+	complete(t, s, "k1", proposals("k1", subtaskParent, true, approved))
 	link(t, s, dbURL, "k1", 0, route.StatusBacklog)
-	complete(t, s, "k2", proposals("k2", subtaskParent, true, "do"))
+	complete(t, s, "k2", proposals("k2", subtaskParent, true, proposed))
 	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2, archived_at = now() WHERE task_key = $1`,
 		subtaskParent, route.StatusWaitingOnYou)
 	got := complete(t, s, "a", decide("a", true))
@@ -446,10 +450,10 @@ func TestGoOnAnArchivedParentKeepsItsStatus(t *testing.T) {
 		t.Errorf("status after the go %s (%+v), want waiting_on_you unchanged", taskStatus(t, dbURL, subtaskParent),
 			got.StatusChange)
 	}
-	var proposed int
+	var waiting int
 	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM agent_subtasks WHERE parent = $1 AND state = 'proposed'`,
-		[]any{subtaskParent}, &proposed)
-	if proposed != 0 {
-		t.Errorf("%d proposals still waiting, want the go to approve them", proposed)
+		[]any{subtaskParent}, &waiting)
+	if waiting != 0 {
+		t.Errorf("%d proposals still waiting, want the go to approve them", waiting)
 	}
 }

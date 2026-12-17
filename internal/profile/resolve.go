@@ -70,12 +70,11 @@ type Resolved struct {
 	Capabilities     []Capability      `json:"capabilities"`
 }
 
-var modes = []Mode{ModeImplement, ModeDiscuss, ModeFollowUp, ModeAnswer, ModeReview, ModeOps, ModeAWSApply, ModeAnsibleApply,
-	ModeTriage}
+var modes = []Mode{ModeImplement, ModeFollowUp, ModeReview, ModeOps, ModeAWSApply, ModeAnsibleApply, ModeTriage}
 
 // readOnlyModes are the modes whose runs must have a read-only profile:
 // every other mode needs a writing one.
-var readOnlyModes = []Mode{ModeDiscuss, ModeTriage}
+var readOnlyModes = []Mode{ModeTriage}
 
 // Resolve returns the run's profile, or an *Error.
 func (c Config) Resolve(r Request) (Resolved, error) {
@@ -131,8 +130,8 @@ func (c Config) agent(r Request) (Resolved, error) {
 }
 
 // pickProfile returns the mode's profile: the override when the project
-// allows it, else the default. Follow-ups and answers default to the
-// implementation profile and reviews to the review profile, as legacy does.
+// allows it, else the default. Follow-ups default to the implementation
+// profile and reviews to the review profile, as legacy does.
 // An ops target's run takes its target's profile and nothing else; no other
 // mode may.
 func (c Config) pickProfile(p Project, r Request) (string, Profile, error) {
@@ -190,7 +189,7 @@ func (c Config) defaultProfile(p Project, m Mode) string {
 		return name
 	}
 	switch m {
-	case ModeFollowUp, ModeAnswer:
+	case ModeFollowUp:
 		return p.Profiles[ModeImplement]
 	case ModeReview:
 		return c.ReviewProfile
@@ -199,7 +198,7 @@ func (c Config) defaultProfile(p Project, m Mode) string {
 	}
 }
 
-// checkProfile enforces that a discuss or triage run is read-only whatever else it
+// checkProfile enforces that a triage run is read-only whatever else it
 // asks for, that every capability is classified, that a read-only profile
 // carries no writing capability, and that a writing mode gets a profile
 // that is not read-only and grants at least one writing capability.

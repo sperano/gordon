@@ -13,9 +13,8 @@ import (
 // proposals (approve-subtasks, reject-subtasks); Gordon wakes the agent
 // with its own wake command once every subtask it waits for is settled.
 const (
-	// CommandCreateSubtasks creates subtasks of the agent's own task:
-	// a discuss subtask is approved at once and the scheduler starts it,
-	// a do subtask is proposed and waits for the owner's go.
+	// CommandCreateSubtasks creates subtasks of the agent's own task,
+	// each proposed and waiting for the owner's go.
 	CommandCreateSubtasks CommandName = "create-subtasks"
 	// CommandWaitSubtasks asks Gordon to wake the agent's task (its next
 	// run) once the named subtasks are settled.
@@ -35,15 +34,13 @@ const (
 // synthetic row: the /v2/ API, the web app and the agents never do.
 var GordonCommands = []CommandName{CommandWake}
 
-// The modes an agent's subtask may take: the label modes and ask are
-// not an agent's to give.
-const (
-	SubtaskDo      = NewTaskDo
-	SubtaskDiscuss = NewTaskDiscuss
-)
+// SubtaskDo is the one mode an agent's subtask may take: the label
+// modes and ask are not an agent's to give, and every subtask is a
+// proposal the owner approves.
+const SubtaskDo = NewTaskDo
 
 // SubtaskModes are the modes an agent's subtask may take.
-var SubtaskModes = []string{SubtaskDo, SubtaskDiscuss}
+var SubtaskModes = []string{SubtaskDo}
 
 // Bounds of the subtask commands.
 const (

@@ -27,7 +27,8 @@ const (
 	// policy checks the Task against (Hollingsworth executionProfiles).
 	ProfileLabel = "kelos.spe.quebec/profile"
 	ModeLabel    = "kelos.spe.quebec/mode"
-	// DiscussLabel marks a discuss Task (admission).
+	// DiscussLabel marked a discuss Task; the mode is gone, and the key
+	// stays reserved so no template reuses it with another meaning.
 	DiscussLabel = tasklabel.Prefix + tasklabel.Discuss
 	// VariantLabel is the run's variant: the per-variant concurrency
 	// limit counts the Tasks carrying it or its legacy key, the

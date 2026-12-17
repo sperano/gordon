@@ -110,15 +110,14 @@ func TestV2APIOwnerRoutesAreWired(t *testing.T) {
 	}
 }
 
-// fakeMover records the labels and discuss label a move is given.
+// fakeMover records the labels a move is given.
 type fakeMover struct {
-	modes   []store.LegacyOpsLabel
-	discuss string
-	err     error
+	modes []store.LegacyOpsLabel
+	err   error
 }
 
-func (f *fakeMover) MoveLabelledOpsTasks(_ context.Context, modes []store.LegacyOpsLabel, discuss string) (int, error) {
-	f.modes, f.discuss = modes, discuss
+func (f *fakeMover) MoveLabelledOpsTasks(_ context.Context, modes []store.LegacyOpsLabel) (int, error) {
+	f.modes = modes
 	return len(modes), f.err
 }
 
@@ -129,7 +128,6 @@ func (f *fakeMover) MoveLabelledOpsTasks(_ context.Context, modes []store.Legacy
 func TestMoveLabelledOpsTasksReadsTheRetiredKeys(t *testing.T) {
 	cfg := seedConfig(nil)
 	p := &cfg.Routing.Policy
-	p.DiscussLabel = "discuss"
 	p.OpsLabel, p.OpsOwner, p.OpsProjects = "ops", "eric", []string{"hollingsworth"}
 	p.AnsibleApplyLabel, p.AnsibleApplyOwner = "ansible-apply", "eric"
 	f := &fakeMover{}
@@ -141,11 +139,35 @@ func TestMoveLabelledOpsTasksReadsTheRetiredKeys(t *testing.T) {
 		{Target: "aws"},
 		{Label: "ansible-apply", Owner: "eric", Target: "ansible"},
 	}
-	if !reflect.DeepEqual(f.modes, want) || f.discuss != "discuss" {
-		t.Fatalf("moved %+v with %q, want %+v with discuss", f.modes, f.discuss, want)
+	if !reflect.DeepEqual(f.modes, want) {
+		t.Fatalf("moved %+v, want %+v", f.modes, want)
 	}
 	down := errors.New("down")
 	if err := moveLabelledOpsTasks(context.Background(), cfg, &fakeMover{err: down}, discardLog()); !errors.Is(err, down) {
 		t.Fatalf("moveLabelledOpsTasks = %v, want the store error", err)
+	}
+}
+
+// fakeRetirer counts the retirements asked of it.
+type fakeRetirer struct {
+	calls int
+	err   error
+}
+
+func (f *fakeRetirer) RetireDiscussRows(context.Context) (int, error) {
+	f.calls++
+	return 1, f.err
+}
+
+// TestRetireDiscussRowsAtStart: the worker's start retires the discuss
+// rows once and fails on the store's error.
+func TestRetireDiscussRowsAtStart(t *testing.T) {
+	f := &fakeRetirer{}
+	if err := retireDiscussRows(context.Background(), f, discardLog()); err != nil || f.calls != 1 {
+		t.Fatalf("retireDiscussRows = %v after %d calls, want one call", err, f.calls)
+	}
+	down := errors.New("down")
+	if err := retireDiscussRows(context.Background(), &fakeRetirer{err: down}, discardLog()); !errors.Is(err, down) {
+		t.Fatalf("retireDiscussRows = %v, want the store error", err)
 	}
 }

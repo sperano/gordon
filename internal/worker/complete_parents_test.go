@@ -80,7 +80,7 @@ func TestCompleteParentsSweepQueuesEachParentOnce(t *testing.T) {
 
 // TestCompleteParentsSweepPagesByTaskKey pins that a full page leaves
 // the sweep going from its last parent on the next pass, so parents left
-// open (a plan label, a live run) never hide the ones after them.
+// open (a live run) never hide the ones after them.
 func TestCompleteParentsSweepPagesByTaskKey(t *testing.T) {
 	f := &fakeParents{}
 	for i := range MaxCompleteParents + 1 {

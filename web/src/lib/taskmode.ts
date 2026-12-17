@@ -32,7 +32,7 @@ function choice(mode: 'DO' | 'OPS', opsTarget: OpsTarget | null): ModeChoice {
 /**
  * The modes the task page's mode select offers: do, and ops with each
  * target the task's project is covered by, but the task's own; none for
- * an archived or closed task, an ask or a plan task, a task one of whose
+ * an archived or closed task, an ask task, a task one of whose
  * runs is live, or one no target covers. The worker decides from the
  * fresh task and may still refuse; the row then says why.
  */

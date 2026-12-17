@@ -417,7 +417,7 @@ func TestHeldBranchKeepsSubmissionQueued(t *testing.T) {
 	// the read-only copy and other branches do not. They are listed first,
 	// so a check that ignored the Workspace or the branch would name them.
 	branch := e.taskBranch(t, implementID)
-	e.kelos.Put(running("vikunja-discuss-x", "claude-opus", "gordon-readonly", branch, kelos.PhaseRunning))
+	e.kelos.Put(running("vikunja-readonly-x", "claude-opus", "gordon-readonly", branch, kelos.PhaseRunning))
 	e.kelos.Put(running("other-branch", "claude-opus", "gordon", "kelos/task-9", kelos.PhaseRunning))
 	e.kelos.Put(running("vikunja-fu-gordon-1624-c1", "claude-opus", "gordon", branch, kelos.PhaseRunning))
 	name := e.implement(t, implementID, "claude-opus")

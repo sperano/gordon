@@ -67,7 +67,7 @@ func TestLedgerRunTask(t *testing.T) {
 	led := s.Ledger(ctx)
 	for _, task := range []int64{11, 12, 13, 14} {
 		want := gordonIDOf(t, dbURL, task)
-		if got := led.RunTask(task, route.TaskSeed{Project: "other", Title: "X", Mode: profile.ModeDiscuss}); got != want ||
+		if got := led.RunTask(task, route.TaskSeed{Project: "other", Title: "X", Mode: profile.ModeOps}); got != want ||
 			got == task || led.Err != nil {
 			t.Errorf("RunTask(%d) = %d (%v), want its row's Gordon id %d", task, got, led.Err, want)
 		}
@@ -87,7 +87,7 @@ func TestLedgerRunTaskSeedsTheRow(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	failed := s.Ledger(ctx)
 	failed.Err = errors.New("earlier read failed")
-	seed := route.TaskSeed{Project: schedProject, Title: "New", Mode: profile.ModeDiscuss}
+	seed := route.TaskSeed{Project: schedProject, Title: "New", Mode: profile.ModeOps}
 	if got := failed.RunTask(99, seed); got != 0 {
 		t.Errorf("RunTask on a failed ledger = %d, want none", got)
 	}
@@ -102,7 +102,7 @@ func TestLedgerRunTaskSeedsTheRow(t *testing.T) {
 	var row string
 	storetest.QueryRow(t, dbURL, `SELECT project || '/' || title || '/' || status || '/' || mode FROM tasks WHERE task_key = 99`,
 		nil, &row)
-	if want := schedProject + "/New/backlog/discuss"; row != want {
+	if want := schedProject + "/New/backlog/ops"; row != want {
 		t.Errorf("row %q, want %q", row, want)
 	}
 }
@@ -157,7 +157,7 @@ func TestSiblingWakeNamesTheSiblingsBranch(t *testing.T) {
 // id right after its row's.
 func TestLedgerRunTaskSpendsNoIDOnAnExistingRow(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	seed := route.TaskSeed{Project: schedProject, Title: "New", Mode: profile.ModeDiscuss}
+	seed := route.TaskSeed{Project: schedProject, Title: "New", Mode: profile.ModeImplement}
 	led := s.Ledger(ctx)
 	for range resyncPasses + 1 {
 		led.RunTask(5, seed)
