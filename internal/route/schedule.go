@@ -50,10 +50,10 @@ type ScheduleNode struct {
 // Schedule is a chain parent's subtask graph as its decision saw it,
 // which the store records (task_schedules) and whose starting nodes it
 // admits under the parent project's slot lock. Nodes are in schedule
-// order: the subtasks' Vikunja index, then id.
+// order: the subtasks' index, then id.
 type Schedule struct {
 	Parent int64 `json:"parent"`
-	// ProjectID and Project are the parent's Vikunja project id (a
+	// ProjectID and Project are the parent's project id (a
 	// requeue names it) and its routing project, whose slots a parallel
 	// schedule's starts take.
 	ProjectID int64  `json:"project_id"`
@@ -76,7 +76,7 @@ func (s Schedule) Starting() []int64 {
 	return out
 }
 
-// scheduleOrder is the order a schedule starts its nodes in: Vikunja's
+// scheduleOrder is the order a schedule starts its nodes in: their
 // index (the chain order), then the id. Deterministic, so two decisions
 // of one parent from the same state pick the same nodes.
 func scheduleOrder(a, b event.Task) int {

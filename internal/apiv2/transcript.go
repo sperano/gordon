@@ -55,8 +55,8 @@ type TranscriptPage struct {
 	Next    int64             `json:"next,omitempty"`
 }
 
-// TranscriptEntry is one entry of a transcript page. Body is Vikunja's
-// HTML for source vikunja, Markdown for github, empty for gordon.
+// TranscriptEntry is one entry of a transcript page. Body is the
+// imported HTML for source vikunja, Markdown for github, empty for gordon.
 type TranscriptEntry struct {
 	ID     int64     `json:"id"`
 	At     time.Time `json:"at"`

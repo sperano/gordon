@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The list view of a project's tasks (every project's without one),
-	// Vikunja's list and table views in one: a sortable table of the
+	// a list and a table view in one: a sortable table of the
 	// board's tasks, its columns and closed tasks the owner's choice.
 	import { onDestroy, onMount } from 'svelte';
 	import ListControls from './ListControls.svelte';

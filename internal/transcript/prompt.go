@@ -18,7 +18,7 @@ const (
 	// NoteNotStarted: the task's creation is not recorded, so its
 	// earlier comments predate the transcript.
 	NoteNotStarted = "The transcript starts after this task was created: comments posted " +
-		"before Gordon recorded transcripts are only on the Vikunja task."
+		"before Gordon recorded transcripts are not in it."
 	// NoteEarlier: older entries were left out for size.
 	NoteEarlier = "Earlier entries are left out for size: read them with the gordon MCP " +
 		"server's read_transcript tool."

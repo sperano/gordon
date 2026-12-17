@@ -21,7 +21,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/gordon ./cmd/gordo
 # only, and distroless ships /home/nonroot owned by 65532, which it cannot
 # unpack. A static binary needs no libc, shell or user database.
 FROM scratch
-# GitHub, Vikunja and the API server are reached over HTTPS.
+# GitHub and the API server are reached over HTTPS.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/gordon /gordon
 # Numeric, so that Kubernetes' runAsNonRoot can check it without a passwd

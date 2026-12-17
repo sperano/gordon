@@ -31,21 +31,31 @@ const ReasonSubtasksSettled = "subtasks-settled"
 // admits it under the project's scheduler lock as a chain step: every
 // one at once as slots allow in a project with parallel subtasks, else
 // one at a time (no other agent subtask of the task under way). The
-// subtask's own start decides the rest (its open Vikunja blockers queue
+// subtask's own start decides the rest (its open blockers queue
 // it). A done parent still starts them: the owner's go on its proposals
 // comes after it closed. A start makes the parent running
 // (familyStatus): its work is under way. A task with none to start has
-// no family, but a running one whose subtasks all settled
-// (subtasksSettled).
+// no family, but one whose subtasks are all finished is closed as a
+// complete chain is (agentDone), and a running one whose subtasks all
+// settled waits on the owner (subtasksSettled), a finished one agentDone
+// holds open (a label, its pull request) included.
 func (r Router) agentSubtasks(proj profile.Project, st State, led Ledger) (FamilyDecision, bool) {
 	parent, have := *st.Task, st.AgentSubtasks
 	if have == nil || r.chainParent(parent) {
 		return FamilyDecision{}, false
 	}
+	fd := r.family(run.TaskSubtasks, proj.Name)
+	if r.agentDone(&fd, parent, have, led) {
+		if fd.Reason == ReasonCompleteHeld {
+			if sfd, ok := r.subtasksSettled(proj, parent, *have, led); ok {
+				return sfd, true
+			}
+		}
+		return fd, true
+	}
 	if !slices.ContainsFunc(have.Items, schedulable) {
 		return r.subtasksSettled(proj, parent, *have, led)
 	}
-	fd := r.family(run.TaskSubtasks, proj.Name)
 	agent, b := r.assignment(parent)
 	if b != nil {
 		agent = ""

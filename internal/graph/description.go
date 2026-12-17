@@ -14,7 +14,7 @@ import (
 var ErrDescriptionArchived = errors.New("the task is archived: it is read-only")
 
 // editDescription replaces task id's description with the owner's
-// Markdown, written at once (no command: Vikunja is not written), and
+// Markdown, written at once (no command), and
 // answers the task.
 func (r *Resolver) editDescription(ctx context.Context, id int64, description string) (*Task, error) {
 	if id <= 0 {

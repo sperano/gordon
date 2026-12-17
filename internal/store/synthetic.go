@@ -177,7 +177,7 @@ func reviewRequests(dec route.Decision) []Delivery {
 
 // requeues are the synthetic deliveries a decision asks for, each naming
 // the delivery that asked. A requeue of a task id the router would refuse
-// (Vikunja's relation data) is skipped: retrying the decision cannot fix
+// (from relation data) is skipped: retrying the decision cannot fix
 // it.
 func requeues(dec route.Decision) []Delivery {
 	out := make([]Delivery, 0, len(dec.Requeue))
@@ -200,7 +200,7 @@ func (s *Store) Queued(ctx context.Context, key string) (bool, error) {
 
 // starts are the start commands a decision's families ask for, each
 // keyed by the delivery that asked (StartKey). One Validate refuses (a
-// task id that is not positive, from Vikunja's relation data) is
+// task id that is not positive, from relation data) is
 // skipped: retrying the decision cannot fix it.
 func starts(dec route.Decision) []Delivery {
 	var out []Delivery

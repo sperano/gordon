@@ -86,15 +86,16 @@ func (c Chain) NoAgentText() string {
 		chainNoAgentMark, codes(c.AgentUsers))
 }
 
-// ChainClosed is the chain-done detail of a nested chain, which Gordon
-// closes itself instead of leaving it in review for the owner.
+// ChainClosed is the chain-done detail of a chain Gordon closes itself
+// (every chain since 2026-12-17, a nested one before) instead of leaving
+// it in review for the owner.
 const ChainClosed = "closed"
 
 // chainClosedText is the sentence only a closed chain-done notice says.
-const chainClosedText = " THE CARD IS CLOSED, SO THE CHAIN ABOVE MOVES ON."
+const chainClosedText = " THE CARD IS CLOSED. A CHAIN ABOVE, IF ANY, MOVES ON."
 
-// DoneText is subtask_chain.done_comment; closed is a nested chain's,
-// whose card Gordon closes so the chain above moves on.
+// DoneText is subtask_chain.done_comment; closed is that of a chain
+// Gordon closes, which a chain above, if any, then counts done.
 func (c Chain) DoneText(prs []string, closed bool) string {
 	items := []string{"- NONE ON RECORD."}
 	if len(prs) > 0 {

@@ -25,7 +25,7 @@ type Roles struct {
 // inbox is the receiver's for webhooks: the worker inserts only its own synthetic
 // deliveries (workerInboxInsert: requeues, reconciliation, its own
 // start commands and alert batches, never a body digest; a row policy
-// refuses any row that is not a Vikunja, GitHub, command or Alertmanager
+// refuses any row that is not a task, GitHub, command or Alertmanager
 // delivery with the synthetic header) and its MCP server's agent
 // commands (a command row with the agent command header), and it updates only the queue
 // bookkeeping and the body (pruning).
@@ -68,6 +68,7 @@ var workerTables = []string{
 	"tasks",
 	"transcript_entries",
 	"unfinished_check_runs",
+	"web_push_sends",
 	"worker_leases",
 }
 
@@ -85,8 +86,7 @@ var workerUpdates = map[string]string{
 	"doing_entries": "entry, in_doing, updated_at",
 	// The task sync rewrites a task row's fields, never its ids; the
 	// owner's set-fix-suggestions command sets its fix-suggestions flag.
-	// The sync clears the archive mark of a task Vikunja lists open
-	// again, never sets it (only the retired import did, as the schema owner),
+	// A runtime role clears the archive mark of a task, never sets it (only the retired import did, as the schema owner),
 	// and fills its cores and memory choices while they are unset.
 	// The sync and a create-task's stamp fill a description still unset;
 	// the web role (webDescriptionColumns) and an ask's edit_description
@@ -128,6 +128,9 @@ var workerUpdates = map[string]string{
 	// An ntfy send's reservation gets its outcome; its head and attempt
 	// are fixed.
 	"ntfy_sends": "outcome, updated_at",
+	// A web push send's reservation gets its outcome; its notification,
+	// subscription and attempt are fixed.
+	"web_push_sends": "outcome, updated_at",
 	// A rate limit's row is replaced by each newer reading of its
 	// resource; the resource is fixed.
 	"github_rate_limits": `"limit", remaining, used, resets_at, read_at`,
@@ -218,8 +221,8 @@ var workerAttachmentTables = []string{
 
 // gordonTables are every table the schema has: a role's grants on them
 // are revoked before its mode's are applied.
-var gordonTables = append(append(append(append(append(slices.Clone(versionTables), "inbox"), workerTables...),
-	webOwnTables...), attachmentTables...), uploadTables...)
+var gordonTables = append(append(append(append(append(append(slices.Clone(versionTables), "inbox"), workerTables...),
+	webOwnTables...), attachmentTables...), uploadTables...), notificationTables...)
 
 // versionTables are the migration tracks' version tables: every role
 // reads them (readiness, the /v2/ health endpoint).
@@ -231,8 +234,8 @@ const workerInboxInsert = "source, delivery_key, request_key, kind, scope, heade
 // Row policies on the inbox: every role may use any row (the column
 // grants decide what), except that the web role may insert only the web
 // app's commands (webInsertCondition) and the worker only synthetic
-// Vikunja, GitHub and command deliveries (the requeues, the
-// reconciliations and Gordon's own start commands) and the agent
+// task, GitHub, command and Alertmanager deliveries (the requeues, the
+// reconciliations, Gordon's own start commands and alert batches) and the agent
 // commands its MCP server accepts, which a column grant cannot express.
 const (
 	inboxAnyRowPolicy  = "gordon_any_row"
@@ -485,6 +488,7 @@ func workerGrants(name, revoke, usage string) []string {
 		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role,
 		"GRANT SELECT ON " + strings.Join(uploadTables, ", ") + " TO " + role,
 		"GRANT SELECT, INSERT ON " + strings.Join(workerAttachmentTables, ", ") + " TO " + role}
+	stmts = append(stmts, workerPushGrants(role)...)
 	for _, t := range workerTables {
 		stmts = append(stmts, fmt.Sprintf("GRANT SELECT, INSERT ON %s TO %s", t, role))
 		if cols, ok := workerUpdates[t]; ok {

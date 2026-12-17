@@ -53,7 +53,7 @@ const (
 type TaskRow struct {
 	// Key is the task's task key: what every table and key naming a
 	// task by key holds. It is the Gordon id of a task Gordon created,
-	// and the number a task imported from Vikunja had there (tasks.task_key).
+	// and the former Vikunja id of an imported task (tasks.task_key).
 	Key         int64
 	Project     string
 	Title       string

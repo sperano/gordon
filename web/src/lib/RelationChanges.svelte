@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The relation changes a page sent and what became of each: on its
-	// way, refused (and why), or accepted and not read back from Vikunja
+	// way, refused (and why), or accepted and not in Gordon's own rows
 	// yet. A relation is drawn as one only once Gordon's own rows hold it.
 	import { notDoneText, UNKNOWN_OUTCOME_TEXT } from './commands';
 	import type { Tracked } from './outbox.svelte';
@@ -54,7 +54,7 @@
 					<button type="button" onclick={() => ondismiss(item.key)}>Dismiss</button>
 				{:else}
 					<span class="chip success" role="status"
-						>accepted · {change.remove ? 'goes' : 'shows'} once Gordon reads the task back from Vikunja</span
+						>accepted · {change.remove ? 'goes' : 'shows'} once Gordon applies it</span
 					>
 					{#if onundo}
 						<button type="button" onclick={() => onundo(change)}>Undo</button>

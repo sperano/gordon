@@ -107,6 +107,7 @@ describe('ParentPage relations', () => {
 	it('saves on confirmation, draws the edge dashed, and solid once it is read back', async () => {
 		const { relations, state } = setup();
 		await settle();
+		expect(document.querySelector('p.hint')!.textContent).toContain('A dashed arrow is saved and waits for Gordon to apply it.');
 		await drop('Runbook page', 'Metrics endpoint');
 		await fireEvent.click(save());
 		await settle();
@@ -117,7 +118,7 @@ describe('ParentPage relations', () => {
 		state.outcome = { state: 'recorded' };
 		await settle(POLL_MS * 3);
 		expect(relations.outcome).toHaveBeenCalledWith('14', 'k1');
-		expect(changes()!.textContent).toContain('accepted · shows once Gordon reads the task back from Vikunja');
+		expect(changes()!.textContent).toContain('accepted · shows once Gordon applies it');
 		expect(document.querySelector('[data-edge="14<12"]')).toBeNull();
 		state.graph = { ...GRAPH, edges: [...GRAPH.edges, { task: '14', blockedBy: '12' }] };
 		await settle(POLL_MS * 3);
@@ -251,7 +252,7 @@ describe('ParentPage relations', () => {
 		expect(relations.outcome).toHaveBeenCalledTimes(2);
 		state.outcome = { state: 'recorded' };
 		await settle(POLL_MS);
-		expect(changes()!.textContent).toContain('accepted · shows once Gordon reads the task back from Vikunja');
+		expect(changes()!.textContent).toContain('accepted · shows once Gordon applies it');
 		expect(changes()!.textContent).not.toContain(UNKNOWN_OUTCOME_TEXT);
 	});
 

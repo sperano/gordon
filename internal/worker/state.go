@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"slices"
 	"sync"
 	"time"
 
@@ -14,12 +13,12 @@ import (
 	"github.com/sperano/gordon/internal/route"
 )
 
-// TaskReader reads a fresh task by its Vikunja id.
+// TaskReader reads a fresh task by its task key.
 type TaskReader interface {
 	Task(ctx context.Context, id int64) (event.Task, error)
 }
 
-// ThreadReader reads the messages on a Vikunja task's thread, Gordon's
+// ThreadReader reads the messages on a task's thread, Gordon's
 // notices among them (transcript.Thread).
 type ThreadReader interface {
 	TaskComments(ctx context.Context, id int64) ([]event.TaskComment, error)
@@ -199,7 +198,7 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 	if need.Chain && st.Task != nil && (route.Router{Config: s.Config}).ChainTask(*st.Task, led) {
 		errs = append(errs, s.readChain(ctx, &st))
 	}
-	// After every Vikunja read of the task and its subtasks: see
+	// After every read of the task and its subtasks: see
 	// readAgentSubtasks for why the order matters.
 	if (need.AgentSubtasks || need.Wake || need.SubtaskDefaults) && st.Task != nil && s.configured(st.Task) {
 		errs = append(errs, s.readAgentSubtasks(ctx, ev, need, &st))
@@ -289,8 +288,7 @@ func (s StateReader) readReviewInline(ctx context.Context, ev event.Event, st *r
 // decision taking every upstream slot.
 const chainReadFanOut = 4
 
-// readChain reads a chain task's subtasks and comments, and its parents
-// once every subtask is done (a nested chain closes itself). Any failure
+// readChain reads a chain task's subtasks and comments. Any failure
 // leaves the task unread: a chain decided on part of its subtasks could
 // start one out of order, so the router answers retry instead.
 func (s StateReader) readChain(ctx context.Context, st *route.State) error {
@@ -306,14 +304,6 @@ func (s StateReader) readChain(ctx context.Context, st *route.State) error {
 		return err
 	}
 	st.Subtasks, st.Comments = subs, comments
-	if len(subs) == 0 || slices.ContainsFunc(subs, func(t event.Task) bool { return !t.Done }) {
-		return nil
-	}
-	// A complete chain closes itself when it is a step of a chain above.
-	if err := s.readParents(ctx, st); err != nil {
-		st.Task = nil
-		return err
-	}
 	return nil
 }
 

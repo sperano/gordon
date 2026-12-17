@@ -109,3 +109,19 @@ func TestSpeculationKeysBothHeads(t *testing.T) {
 		t.Error("two speculations share a key")
 	}
 }
+
+func TestNotificationTargetRoundTrips(t *testing.T) {
+	a := WebPushNotification(42)
+	if a.Key != "web-push:gordon/notification/42" || a.Kind != WebPush || a.Target != "gordon/notification/42" {
+		t.Fatalf("WebPushNotification(42) = %+v", a)
+	}
+	if id, ok := NotificationID(a.Target); !ok || id != 42 {
+		t.Fatalf("NotificationID = %d, %v; want 42", id, ok)
+	}
+	for _, bad := range []Target{"gordon/notification/0", "gordon/notification/-1", "gordon/notification/x",
+		"gordon/notification/042", "gordon/notification/", "vikunja/task/42"} {
+		if id, ok := NotificationID(bad); ok {
+			t.Errorf("NotificationID(%q) = %d, want refused", bad, id)
+		}
+	}
+}

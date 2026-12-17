@@ -72,7 +72,7 @@ var agentReplyPattern = regexp.MustCompile(`^` + regexp.QuoteMeta(agentMarker) +
 // carry a marker, a script or a fake notice.
 var agentMarkdown = goldmark.New(goldmark.WithExtensions(extension.GFM))
 
-// Markdown is an agent's Markdown as Vikunja HTML, raw HTML dropped.
+// Markdown is an agent's Markdown as HTML, raw HTML dropped.
 func Markdown(md string) string {
 	var b bytes.Buffer
 	// goldmark fails only when its writer does; a buffer never does.
@@ -80,7 +80,7 @@ func Markdown(md string) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-// AgentReplyText is the comment Gordon's user posted on Vikunja for agent
+// AgentReplyText is the comment Gordon's user posted on the task for agent
 // (an agent user, else UnnamedAgent) with its Markdown text, before
 // Gordon recorded the replies itself: the marker naming the agent, a line
 // naming it for the reader, then the text rendered. AgentReplyBy still

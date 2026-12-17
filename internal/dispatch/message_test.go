@@ -61,7 +61,7 @@ func TestMessageFollowUpIsBuilt(t *testing.T) {
 			}
 			prompt := rn.Task.Spec.Prompt
 			for _, want := range []string{
-				"Owner: eric\nMessage: 42 (sent through Gordon, not a Vikunja comment)\n",
+				"Owner: eric\nMessage: 42 (sent through Gordon)\n",
 				"the owner's\nmessage (Markdown).\n",
 				"<request>\n" + messageText + "\n</request>",
 			} {

@@ -66,7 +66,7 @@ type ReviewRequest struct {
 const reviewGUIDPrefix = "gordon-command/"
 
 // wordCommand matches a one-word `/gordon <command>` comment: the
-// trigger, one word and nothing else, in Vikunja's HTML paragraph or bare.
+// trigger, one word and nothing else, in an imported comment's HTML paragraph or bare.
 var wordCommand = regexp.MustCompile(`^(?:<p>)?\s*(\S+)\s+([a-z-]+)\s*(?:</p>)?$`)
 
 // WordCommand is the command a one-word `/gordon <command>` comment
@@ -222,7 +222,7 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 // proposals for the owner (askDecision: the decision is the proposal's,
 // whose subtask is a live task, and leaves the archived parent's row as
 // it is), and a set-relation, added or removed, whose other task is
-// archived (Vikunja writes a relation on both tasks, so a live task
+// archived (a relation is on both tasks, so a live task
 // cannot hang new work under, or detach it from, a read-only one). A
 // create-task names no task and takes no relation: its task gets one
 // only by a later set-relation, refused here the same way.

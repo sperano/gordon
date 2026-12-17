@@ -200,9 +200,9 @@ func TestTokenCannotManageTokens(t *testing.T) {
 var tokenSeedTypes = []string{"ApiToken"}
 
 // TestOnlyTokenManagementIsForwardAuthOnly pins the token's scope: the
-// fields refused to a token are exactly the token management ones (not
-// cancelBuild, a Gordon command like the others), and every field naming
-// a token is among them.
+// fields refused to a token are exactly the token management ones and the
+// web push subscriptions (not cancelBuild, a Gordon command like the
+// others), and every field naming a token is a token management one.
 func TestOnlyTokenManagementIsForwardAuthOnly(t *testing.T) {
 	schema := graph.NewExecutableSchema(graph.NewConfig(&graph.Resolver{})).Schema()
 	tokenTypes := typesHolding(t, schema, tokenSeedTypes)
@@ -226,8 +226,9 @@ func TestOnlyTokenManagementIsForwardAuthOnly(t *testing.T) {
 		}
 	}
 	want := []string{"Query.apiTokens", "Mutation.mintApiToken", "Mutation.revokeApiToken"}
-	if !slices.Equal(marked, want) {
-		t.Fatalf("@forwardAuthOnly on %v, want %v", marked, want)
+	wantMarked := append(slices.Clone(want), "Mutation.subscribeWebPush", "Mutation.unsubscribeWebPush")
+	if !slices.Equal(marked, wantMarked) {
+		t.Fatalf("@forwardAuthOnly on %v, want %v", marked, wantMarked)
 	}
 	if !slices.Equal(reaching, want) || !slices.Equal(named, want) {
 		t.Fatalf("fields using the token types %v, token fields %v; want both %v", reaching, named, want)

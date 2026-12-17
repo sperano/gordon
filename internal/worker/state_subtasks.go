@@ -21,9 +21,9 @@ type AgentSubtaskReader interface {
 // answers with retry. Without a reader (as the steps') nothing is read:
 // a command needing them waits, and no agent subtask is scheduled.
 //
-// It runs after the task's and its chain's Vikunja reads: the create-task
+// It runs after the task's and its chain's reads: the create-task
 // action of an agent's subtask links the proposal (Store.LinkProposal,
-// committed) before it relates the new task to its parent in Vikunja, so
+// committed) before it relates the new task to its parent, so
 // a child any earlier read saw as the parent's subtask is linked by the
 // time this read runs, and the chain finds it a proposal (never a task
 // to start). Read first, a link committing between the two reads would

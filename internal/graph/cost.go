@@ -7,7 +7,7 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// cost reads what a Vikunja task's runs cost, from its most recent
+// cost reads what a task's runs cost, from its most recent
 // MaxTaskRunStreams streams.
 func (r *Resolver) cost(ctx context.Context, vikunjaID int64) (*TaskCost, error) {
 	v, err := r.Store.TaskUsage(ctx, vikunjaID, MaxTaskRunStreams)

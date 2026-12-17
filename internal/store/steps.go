@@ -149,10 +149,8 @@ func bindSteps(ctx context.Context, tx pgx.Tx, b *route.StepBinding) error {
 
 // markManualSteps sets the manual-steps flag of the task's row when it is
 // open with post-merge steps left, so a status read sees a declaration
-// without waiting for the task sync (a binding only binds declared
-// steps, which already set it). It never clears the flag: the row
-// does not keep the Vikunja label the flag also stands for, so steps
-// cleared or done drop it at the next task sync (upsertTasks).
+// at once (a binding only binds declared steps, which already set it).
+// It never clears the flag.
 func markManualSteps(ctx context.Context, tx pgx.Tx, task int64) error {
 	_, err := tx.Exec(ctx, `UPDATE tasks SET flag_manual_steps = true, updated_at = now()
 		WHERE task_key = $1 AND NOT flag_manual_steps AND status NOT IN ('done', 'wont_do')
@@ -226,7 +224,7 @@ type StepTask struct {
 	Project string
 }
 
-// PendingStepTasks lists up to limit open tasks, by Vikunja id, whose
+// PendingStepTasks lists up to limit open tasks, by task key, whose
 // latest merge's next step (its first that did not succeed) names an
 // ArgoCD Application and has not run yet: the only ones a sync can move
 // on. A task whose next step runs, or failed and waits for the owner's

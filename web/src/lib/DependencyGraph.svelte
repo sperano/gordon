@@ -12,7 +12,7 @@
 	interface Props {
 		subtasks: TaskSummary[];
 		edges: GraphEdge[];
-		/** The blocked-by edges sent and not read back from Vikunja yet. */
+		/** The blocked-by edges sent and not in Gordon's relation rows yet. */
 		pending?: GraphEdge[];
 		/** task was dropped on other; without it nothing is dragged. */
 		onpropose?: (task: TaskSummary, other: TaskSummary) => void;

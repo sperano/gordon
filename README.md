@@ -5,7 +5,8 @@
 Kelos tasks orchestrator: one Go application that verifies GitHub
 webhooks, holds every task itself, decides deterministically whether and
 how to run, and submits ordinary Kelos Tasks. It no longer reads or
-writes Vikunja, whose tasks it once imported. It is Hollingsworth's only dispatcher: it
+writes Vikunja, whose tasks it once imported (their ids, HTML and
+comments stay as imported data). It is Hollingsworth's only dispatcher: it
 replaced the webhook glue and its project × model × mode TaskSpawner
 fan-out. Kelos stays the execution
 engine; Sillage keeps usage history and Lucarne run inspection.
@@ -48,7 +49,7 @@ labels, ntfy and auto-merge.
 - `internal/auth`: Per-source signature checks in the legacy formats
   (`X-Hub-Signature-256`, `X-Kelos-Signature-256`) and Alertmanager's
   bearer token, body caps and the
-  401/403/404/413 answers; a Vikunja webhook is an unknown source's (404).
+  401/403/404/413 answers; a former Vikunja webhook is an unknown source's (404).
 - `internal/run`: Run identities and deterministic Kelos Task names and
   branches. A name reads `<source>-<subject>-<action>-<detail>[-retry<n>]`,
   except review, whose reviewer code takes the action's place with no
@@ -65,7 +66,7 @@ labels, ntfy and auto-merge.
   `grdn-<task>-<project>-aws-apply-<short variant>`, ansible-apply
   `grdn-<task>-<project>-ansible-apply-<short variant>`, discuss
   `grdn-<task>-<project>-discuss-<short variant>` (the variant without its
-  vendor prefix), Vikunja `/gordon` follow-up
+  vendor prefix), imported-comment `/gordon` follow-up
   `grdn-<task>-<project>-followup-cmt<id>`, alert triage
   `grdn-<task>-<project>-triage-b<batch>`, post-merge step (mode
   `model-free`) `grdn-<task>-<project>-step<n>-<merge8>`, its attempts after
@@ -85,7 +86,7 @@ labels, ntfy and auto-merge.
   conflict start notice, limit-restart groups, `task_pull_requests`
   linking) read the `grdn-` lead and `kelos/task-` branches only, plus the
   `notask-` and older `pr-` names; a run named `task-<Gordon id>` or
-  `vik-<Vikunja id>` before is no longer found by its task. A follow-up
+  `vik-<task key>` before is no longer found by its task. A follow-up
   of a message sent through Gordon (a `do` or `plan` command) is named
   `…-followup-msg<id>` after the message, where a comment's is
   `…-followup-cmt<id>`.
@@ -109,7 +110,7 @@ labels, ntfy and auto-merge.
   delivery, the fresh state and the ledger (a task read from its row, a
   pull request from GitHub); owner requests (a message sent through Gordon,
   a `/gordon` pull request comment or, with `policy.implicit_requests`, any
-  owner comment on an agent pull request); Vikunja's webhooks are an
+  owner comment on an agent pull request); Vikunja's former webhooks are an
   unknown source; an agent pull request is one
   linked to a task by
   its `kelos/task-<Gordon id>` branch); a
@@ -123,13 +124,14 @@ labels, ntfy and auto-merge.
   neither reads nor writes (`in progress`, `action-needed`, `queued`),
   subtask chains (stepping while the parent's row is under way, each subtask
   started by a start command the chain queues, whose own decision posts the
-  chain-started notice as it makes the subtask running; no card moved))
+  chain-started notice as it makes the subtask running; no card moved; a
+  complete chain, or a task its agent split whose subtasks are all
+  finished, gets the closed chain-done notice and is marked done))
   and the requeues of related tasks; the
   task's status change (the row's `tasks.status`, Gordon's own: a started
   run makes it running, a start waiting for its blockers queued, a
   start command running or, waiting for its blockers, queued, a cancel
-  command backlog, a chain running, queued, waiting on you or, complete, in
-  review, a post-merge step running or waiting on you, an agent PR opened
+  command backlog, a chain running, queued or waiting on you, a post-merge step running or waiting on you, an agent PR opened
   review, merged done or, with post-merge steps, waiting on you, closed
   unmerged waiting on you, its readiness verdict ready to merge or back in
   review, a follow-up running (from review or ready to merge too: the run's
@@ -229,7 +231,7 @@ labels, ntfy and auto-merge.
   A new model or effort is one more entry, never one more TaskSpawner. A
   model-free post-merge step run has no variant (no variant piece or label)
   and no `mcp_token` or `session_id`; its step's fields come from the task's
-  bound steps. A Vikunja run's prompt can quote the end of its task's
+  bound steps. A task run's prompt can quote the end of its task's
   transcript (`.transcript`), without the delivery being decided, which the
   prompt quotes on its own.
 - `internal/kelos`: The `kelos.dev/v1alpha2` Task resource, a
@@ -245,14 +247,14 @@ labels, ntfy and auto-merge.
   state, ledger and exact expected decisions.
 - `internal/pushtask`: The title and description of a push-trigger rule's
   task, and its mark `gordon:push-task=<rule>@<sha>` (plain text, counted
-  only on a task Gordon's own Vikunja user created): what the dedupe and the
+  only on a task Gordon's own service user created): what the dedupe and the
   catch-up find the rule's tasks by.
 - `internal/renovate`: A Renovate pull request's major updates read from its
   body's update table, keyed `<package>@<target major>`, and the task each
   gets: its title, its description (the pull request's link and its release
   notes rendered from Markdown) and its mark
   `gordon:renovate-major=<repository>:<key>` (counted only on a task
-  Gordon's own Vikunja user created).
+  Gordon's own service user created).
 - `internal/alert`: Alertmanager's webhook notification sanitized (each
   alert's status, alertname, severity, fingerprint and times, and an
   allowlist of labels checked as Kubernetes names or host:port; no
@@ -303,7 +305,7 @@ labels, ntfy and auto-merge.
   stored.
 - `internal/store`: Postgres: the inbox, decisions, handled requests, runs,
   the action outbox and the typed task rows (`tasks`: status, mode, agent,
-  effort, flags, the task key `task_key` every table keyed "by Vikunja id"
+  effort, flags, the task key `task_key` every table keyed "by task key"
   holds (an imported task's former Vikunja id, every other task's Gordon
   id), an imported task's creator `created_by`, and a
   Gordon-only task's `create_key`, its labels in `task_labels`, the cores
@@ -324,9 +326,9 @@ labels, ntfy and auto-merge.
   inherits), the API tokens (`api_tokens`: digests only, the web role's
   alone; a lookup that records the last use at most once per interval), the
   files attached in the web app (`uploads`, `upload_chunks`: stored by the
-  web role, then copied into `task_attachments` without a Vikunja
+  web role, then copied into `task_attachments` without an imported
   attachment, by the worker for a task it creates and by the web role for an
-  existing one; never attached in Vikunja), the owner's project marks
+  existing one; never attached anywhere else), the owner's project marks
   (`project_marks`: favorite and archived, the web role's alone; the
   projects that have tasks with their marks, and the every-project board's
   filter leaving archived projects out), the owner's notifications
@@ -391,11 +393,12 @@ labels, ntfy and auto-merge.
   the provider cannot take yet), limits, backoff, graceful loops and the
   reconciler (its passes include the steps wait: the requeue, once per
   interval, of each task whose next post-merge step waits for an ArgoCD
-  sync).
+  sync; and the complete parents' sweep: once per worker start, a decision
+  of each open parent whose subtasks are all closed).
 - `internal/submit`: The Kelos submit executor (a Task of the run's name
   found first: this generation's is the lost create, another submitter's
   takes the run; per-variant limits, held branches and one responder per
-  Vikunja task (another run of the task live, or one queued before it) keep
+  task (another run of the task live, or one queued before it) keep
   submissions queued and tell the lifecycle why, a model-free run counting
   against no variant; a run cancelled meanwhile is never created), the run
   cancellation (a cancel, a close or a done task's), the retraction of queued messages (with the
@@ -603,7 +606,7 @@ labels, ntfy and auto-merge.
   `command` in its parent's thread, its ref the message's entry
   (`branch.go`), followed by the subtask's own entry once it exists. A
   task's thread read back as comments (`thread.go`), for the router's and
-  the lifecycle's notice checks: Vikunja's comments and the notices and
+  the lifecycle's notice checks: imported comments and the notices and
   replies Gordon recorded.
 - `internal/settings`: Project settings from trusted configuration: each
   project's seed (default agent and its effort, mode `ask`, common and stack
@@ -669,9 +672,12 @@ labels, ntfy and auto-merge.
   snoozed tasks and those waiting on you behind an open blocker),
   `notifications` and `markNotificationsRead` read and mark the owner's
   notifications (`notifications.read_at`, directly: no command),
+  `webPushKey`, `subscribeWebPush` and `unsubscribeWebPush` the VAPID
+  public key and the browsers subscribed to the notifications
+  (`push_subscriptions`, directly: no command),
   `Task.messageModes` says which modes a task takes, and each transcript
   entry carries its `key`. The API tokens' fields (`apiTokens`,
-  `mintApiToken`, `revokeApiToken`) carry
+  `mintApiToken`, `revokeApiToken`) and the web push subscriptions carry
   `@forwardAuthOnly` (`caller.go`): a caller authenticated by a token
   (`Caller.Via`, set by `internal/webapi`) reaches every other field as the
   owner, never these. `builds.graphqls`: Gordon's image build queues read
@@ -752,6 +758,13 @@ labels, ntfy and auto-merge.
   status class, the event streams counted apart (ended and open), and a
   `slow web request` log line from `GORDON_WEB_SLOW_REQUEST` on, naming
   the GraphQL operation the API recorded (`SetOperation`).
+- `internal/webpush`: Web Push of the owner's notifications: the
+  `web-push` action's executor (the notification to every subscribed
+  browser, each send reserved in `web_push_sends` first, at most one
+  unconfirmed per browser, a gone subscription dropped), the message
+  encryption (RFC 8291, aes128gcm) and the VAPID token (RFC 8292),
+  standard library only; the subscriptions' validation (an `https`
+  endpoint on a host name).
 - `internal/apitoken`: The API tokens' format: `gordon_pat_` and 256 random
   bits in base64url, stored as their SHA-256 digest (no slow hash: the
   secret is not a person's), compared in constant time; lifetimes (90 days
@@ -822,7 +835,7 @@ labels, ntfy and auto-merge.
   `src/lib/threadprefs.ts`, kept in `localStorage`,
   `gordon.thread.hidePRNotices`),
   the runs, subtasks and siblings on the side; the description
-  under the header, Vikunja's HTML or Gordon's Markdown, edited in place as
+  under the header, an imported HTML one or Gordon's Markdown, edited in place as
   Markdown (`TaskDescription.svelte`, `description.ts`: an HTML one
   converted for the editor, saved with `editDescription`)); `/board` for
   every project and `/board/{project}` for one, the board page

@@ -41,16 +41,16 @@ type Input struct {
 //     run.Identity.TaskBranch; "" for a run on a
 //     pull request, whose Branch is its head for a follow-up or a
 //     conflict run and "" for a review run);
-//   - Vikunja families: task (the task key: the Vikunja id of a task
+//   - Task families: task (the task key: the former Vikunja id of a task
 //     imported from Vikunja, or the Gordon id of a task Gordon created),
 //     gordon_only (always true: every task is Gordon's alone, so nothing
-//     may read Vikunja with task), comment, Title (the task row's title), Body
+//     may read upstream with task), comment, Title (the task row's title), Body
 //     (the description for implement and discuss, the request comment
 //     for follow-ups), description (the task row's), description_format
-//     ("HTML", Vikunja's, or "Markdown", edited in Gordon: the fresh
-//     Vikunja task's title and HTML description stand in while the row
+//     ("HTML", imported, or "Markdown", edited in Gordon: the fresh
+//     task's title and HTML description stand in while the row
 //     has no description or could not be read), author, Context.comments
-//     (always "": Vikunja's comments are no longer read), Branch,
+//     (always "": no upstream comments are read), Branch,
 //     transcript (the end of the task's transcript before this event,
 //     oldest first: transcript.Prompt), message ("" but for the
 //     follow-up of a Gordon-owned message, a do command: then the

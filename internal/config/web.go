@@ -68,6 +68,10 @@ type Web struct {
 	// SlowRequest is the duration from which a request (event streams
 	// aside) is logged (GORDON_WEB_SLOW_REQUEST).
 	SlowRequest time.Duration
+	// WebPushKey is the VAPID public key browsers subscribe to the
+	// notifications with (GORDON_WEB_PUSH_PUBLIC_KEY_FILE), base64url;
+	// "" (the default) offers no push subscription.
+	WebPushKey string
 }
 
 // Pods is the pods page's Kubernetes read: the namespace, and the API
@@ -99,6 +103,7 @@ func LoadWeb(env Getenv) (Web, error) {
 	c.UsageDir, c.UsageEvery = r.accountUsage(c)
 	r.resourceChoices(&c)
 	c.Pods = r.pods(c)
+	c.WebPushKey = r.webPushKey(c)
 	return c, r.err()
 }
 

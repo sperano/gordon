@@ -22,8 +22,8 @@ var errNoLinkedTasks = errors.New("no linked task reader")
 
 // readPRTask reads the fresh pull request's linked task for project: the
 // task row's agent, fix-suggestions flag and cores and memory choices
-// and the project's default agent, then the task's fresh Vikunja labels.
-// A task Vikunja no longer has selects nothing by label (its row's
+// and the project's default agent, then the task's fresh labels.
+// A task that no longer exists selects nothing by label (its row's
 // choices still apply); any other failure leaves the linked task unread,
 // which the router answers with retry. A row of a project of another
 // repository is no link (linkedTask): the pull request takes its

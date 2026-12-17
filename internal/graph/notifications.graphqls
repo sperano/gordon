@@ -43,3 +43,26 @@ extend type Mutation {
   """
   markNotificationsRead(upTo: ID!, task: ID): Int!
 }
+# Web Push of the notifications: a browser subscribes from the bell with
+# the deployment's VAPID public key, and the worker pushes each new
+# notification to every subscribed browser (webpush.Executor).
+
+extend type Query {
+  "The VAPID public key browsers subscribe with (base64url, an uncompressed P-256 point); null while the deployment sets none, and the bell offers no push."
+  webPushKey: String
+}
+
+extend type Mutation {
+  """
+  Subscribes a browser to the notifications by Web Push, with its
+  PushSubscription's endpoint and keys (base64url), or renews the keys
+  of the one subscribed under endpoint. Refused while webPushKey is
+  null, for an endpoint that is not an https URL on a host name or keys
+  that do not decode, and past the most browsers at once. Only the web
+  app subscribes: an API token cannot (a stolen one would otherwise point
+  the worker at any host, and read the notifications there).
+  """
+  subscribeWebPush(endpoint: String!, p256dh: String!, auth: String!): Boolean! @forwardAuthOnly
+  "Unsubscribes the browser of endpoint; false when none was subscribed. Only the web app."
+  unsubscribeWebPush(endpoint: String!): Boolean! @forwardAuthOnly
+}

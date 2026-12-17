@@ -84,7 +84,7 @@ const (
 // Modes are the modes a new task may take, in display order.
 var Modes = []string{ModeAsk, ModeDo, ModePlan}
 
-// ownerModes are the modes only a task its owner created in Vikunja
+// ownerModes are the modes only an imported task its owner created
 // runs in: a `*` token naming one is refused with that reason.
 var ownerModes = []string{"ops", "aws-apply", "ansible-apply"}
 
@@ -331,7 +331,7 @@ func (p *parser) value(i int, v string) {
 	case v == FlagNoAutoMerge || v == flagNoAutoMergeAlias:
 		p.autoMerge(i, false)
 	case slices.Contains(ownerModes, v):
-		c.Error = fmt.Sprintf("a task runs in mode %s only when its owner created it in Vikunja", v)
+		c.Error = fmt.Sprintf("a task Gordon creates never runs in mode %s", v)
 	default:
 		c.Error = fmt.Sprintf("no mode or flag %q", v)
 	}

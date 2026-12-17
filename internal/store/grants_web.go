@@ -39,7 +39,6 @@ var webTables = []string{
 // them).
 var webOwnTables = []string{
 	"api_tokens",
-	"notifications",
 	"project_marks",
 }
 
@@ -73,11 +72,6 @@ const (
 	webAttachmentInsert = "upload_id, task_id, file_name, content_type, size, created_at, author, bytes, sha256"
 	webChunkInsert      = "attachment_id, n, data"
 )
-
-// webNotificationUpdate is the notifications column the web role
-// updates (store.MarkNotificationsRead); it reads every column and
-// inserts nothing: the tasks' status trigger writes the rows.
-const webNotificationUpdate = "read_at"
 
 // webPriorityColumns are the tasks columns the web role updates for the
 // owner's priority (store.SetTaskPriority).
@@ -174,14 +168,14 @@ func sqlList(values []string) string {
 // (webInboxColumns), never a stored body, a task's snooze
 // (webSnoozeColumns) and priority (webPriorityColumns), the global chat's
 // Session template (webGlobalSessionColumns), the API tokens
-// (webTokenInsert, webTokenUpdate) and the notifications' read mark
-// (webNotificationUpdate).
+// (webTokenInsert, webTokenUpdate), and the notifications' read mark
+// and the push subscriptions (webPushGrants).
 func webGrants(name, revoke, usage string) []string {
 	if name == "" {
 		return nil
 	}
 	role := pgx.Identifier{name}.Sanitize()
-	return []string{revoke + role, usage + role,
+	return append([]string{revoke + role, usage + role,
 		"GRANT SELECT ON " + strings.Join(versionTables, ", ") + " TO " + role,
 		"GRANT SELECT ON " + strings.Join(webTables, ", ") + " TO " + role,
 		"GRANT SELECT (" + webRunColumns + ") ON runs TO " + role,
@@ -197,11 +191,10 @@ func webGrants(name, revoke, usage string) []string {
 		"GRANT SELECT (" + webInboxColumns + ") ON inbox TO " + role,
 		"GRANT SELECT, INSERT (" + webTokenInsert + "), UPDATE (" + webTokenUpdate + ") ON api_tokens TO " + role,
 		"GRANT SELECT, INSERT (" + webMarkInsert + "), UPDATE (" + webMarkUpdate + ") ON project_marks TO " + role,
-		"GRANT SELECT, UPDATE (" + webNotificationUpdate + ") ON notifications TO " + role,
 		// The files attached in the web app (store.StoreUpload), copied
 		// into an existing task's attachments (store.CopyUploadsUnarchived).
 		"GRANT SELECT, INSERT ON " + strings.Join(uploadTables, ", ") + " TO " + role,
 		"GRANT INSERT (" + webAttachmentInsert + ") ON task_attachments TO " + role,
 		"GRANT INSERT (" + webChunkInsert + ") ON task_attachment_chunks TO " + role,
-	}
+	}, webPushGrants(role)...)
 }

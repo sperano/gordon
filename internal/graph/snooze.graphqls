@@ -1,5 +1,5 @@
 # The owner's snooze of a task: a deferral that leaves the task's status,
-# its board column and Vikunja as they are, and only takes it out of the
+# and its board column as they are, and only takes it out of the
 # inbox (store.TaskQuery's Actionable).
 
 extend type Mutation {

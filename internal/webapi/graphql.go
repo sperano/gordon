@@ -45,7 +45,7 @@ const (
 func newGraphQL(c Config) (query, stream http.Handler) {
 	r := &graph.Resolver{Store: c.Store, Routing: c.Routing, Owner: c.Owner, OnboardProject: c.OnboardProject,
 		TokensEnabled: c.TokensEnabled, Usage: c.Usage, Choices: c.Choices, Pods: c.Pods,
-		BuildsTicker: c.BuildsTicker}
+		BuildsTicker: c.BuildsTicker, WebPushKey: c.WebPushKey}
 	schema := graph.NewExecutableSchema(graph.NewConfig(r))
 	serve := func(t graphql.Transport) http.Handler {
 		srv := handler.New(schema)
@@ -78,14 +78,16 @@ func recordOperation(ctx context.Context, next graphql.OperationHandler) graphql
 // (a token calling them, minting while tokens are off, a bad name or
 // expiry, a name taken, an unknown token), a bad build id or build
 // Task name, a snooze's refusals (its
-// arguments, a past end, no open blocker, a closed task), and an edit
-// of an archived task (its description or priority).
+// arguments, a past end, no open blocker, a closed task), an edit
+// of an archived task (its description or priority), and a push
+// subscription's refusals (web push off, a bad subscription, too many).
 var callerErrors = []error{graph.ErrBadID, graph.ErrBadLimit, graph.ErrBadProject, graph.ErrBadKey, graph.ErrNoTask,
 	graph.ErrNoOtherTask, graph.ErrUnknownProject, graph.ErrBadCommand, settings.ErrInvalid, graph.ErrNoSettings,
 	graph.ErrSettingsChanged, onboard.ErrInvalid, graph.ErrOnboardingOff, graph.ErrForwardAuthOnly, graph.ErrTokensOff,
 	graph.ErrBadTokenName, graph.ErrBadTokenExpiry, graph.ErrTokenNameTaken, graph.ErrNoToken, graph.ErrBadBuildID,
 	graph.ErrBadTaskName, graph.ErrSnoozeChoice, graph.ErrSnoozeDays, graph.ErrSnoozePast, graph.ErrNoOpenBlocker,
-	graph.ErrTaskClosed, graph.ErrDescriptionArchived}
+	graph.ErrTaskClosed, graph.ErrDescriptionArchived, graph.ErrWebPushOff, graph.ErrBadSubscription,
+	graph.ErrTooManySubscriptions}
 
 // presenter shows the caller's own mistakes (callerErrors, a query the
 // schema refuses) as they are, and any other failure (the database) as

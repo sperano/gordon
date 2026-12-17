@@ -40,7 +40,7 @@ var idleStatuses = []string{StatusBacklog, StatusQueued, StatusWaitingOnYou}
 // decisions own it, and the store writes it in the decision's
 // transaction.
 type StatusChange struct {
-	// TaskID is the Vikunja task.
+	// TaskID is the task.
 	TaskID int64  `json:"task_id"`
 	Status string `json:"status"`
 	// From limits the change to a row in one of these statuses; empty,

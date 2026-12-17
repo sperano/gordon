@@ -1,6 +1,6 @@
 // Branching a message into a subtask: the draft the form opens with, and
 // what the parent's thread says of each branch. createTask answers with no
-// task id (the task exists once the worker created it in Vikunja), so the
+// task id (the task exists once the worker created it), so the
 // link comes from the thread: the command Gordon records there names the
 // message's entry, and the entry it adds once the task exists names the
 // task.
@@ -92,7 +92,7 @@ export function isBranch(draft: Draft): boolean {
 export type Branch =
 	/** Sent from this page; the worker has not recorded it yet. */
 	| { state: 'deciding'; key: string; title: string }
-	/** Recorded: the worker is creating the task in Vikunja. */
+	/** Recorded: the worker is creating the task. */
 	| { state: 'creating'; key: string; title: string }
 	| { state: 'created'; key: string; title: string; task: string }
 	| { state: 'refused'; key: string; title: string; why: string };

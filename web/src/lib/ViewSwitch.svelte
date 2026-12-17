@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The views of a project's tasks, as Vikunja's view tabs: the board
+	// The views of a project's tasks, as view tabs: the board
 	// (a column per status) and the list (one sortable table).
 	import { boardHref } from './board';
 	import { listHref } from './tasklist';

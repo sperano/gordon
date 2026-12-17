@@ -15,7 +15,7 @@ import (
 const ReasonChainStuck = "subtasks-held"
 
 // ReasonChainArchived is a chain kept by an archived task whose row is
-// open (the retired Vikunja import archived the open tasks of a project
+// open (the retired import from Vikunja archived the open tasks of a project
 // Gordon does not route): a subtask Gordon can never start, or a task
 // blocking one. It waits on the owner, who closes it.
 const ReasonChainArchived = "subtask-archived-open"
@@ -31,8 +31,8 @@ type planned struct {
 	archived, waitsOnArchived bool
 }
 
-// chainStep waits, starts subtasks, or finishes (run_chain): a step that
-// writes nothing is ignored. Its schedule (the subtasks'
+// chainStep waits or starts subtasks (run_chain): a step that writes
+// nothing is ignored. Its schedule (the subtasks'
 // nodes) is the family's, which the store records and whose starts it
 // admits.
 func (r Router) chainStep(fd *FamilyDecision, proj profile.Project, parent event.Task, agent string, st State, led Ledger) {
@@ -42,11 +42,9 @@ func (r Router) chainStep(fd *FamilyDecision, proj profile.Project, parent event
 	case len(subs) == 0:
 		fd.Reason = ReasonChainNoTasks
 	default:
+		// A complete chain never gets here: Router.chain completes it.
 		nodes := r.plan(parent.ID, subs, st, led)
-		if !slices.ContainsFunc(nodes, func(p planned) bool { return p.node.State != NodeFinished }) {
-			fd.Reason = ReasonChainComplete
-			r.complete(fd, parent, st)
-		} else if proj.ParallelSubtasks {
+		if proj.ParallelSubtasks {
 			r.stepParallel(fd, parent, agent, nodes)
 		} else {
 			r.stepSequential(fd, parent, agent, nodes)
@@ -109,7 +107,7 @@ func (r Router) plan(parent int64, subs []event.Task, st State, led Ledger) []pl
 }
 
 // closedArchivedAsDone is subtask t as the schedule reads it: an archived
-// task whose row is closed (done or won't do: the Vikunja import's tasks
+// task whose row is closed (done or won't do: the imported tasks
 // done in Vikunja) is a done one, read-only, which the chain never
 // starts; so is such a task blocking t, which unblocks it. An archived
 // task whose row is open stays open: it holds or blocks.

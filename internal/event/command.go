@@ -40,7 +40,7 @@ const (
 	// the next one runs (the first, or a failed one again).
 	CommandRunSteps CommandName = "run-steps"
 	// CommandRetract takes back the task's queued messages (one, by its
-	// Vikunja comment, or all) before their follow-up starts.
+	// comment, or all) before their follow-up starts.
 	CommandRetract CommandName = "retract"
 	// CommandComment posts an agent's reply on its task (Gordon MCP
 	// server's post_comment).
@@ -62,7 +62,7 @@ const (
 	// follow-ups on its pull requests. Only the owner sends it.
 	CommandSetFixSuggestions CommandName = "set-fix-suggestions"
 	// CommandSetAgent makes its agent the task's one agent, the variant
-	// (model) its next runs take: its Vikunja agent assignee and its row's
+	// (model) its next runs take: its agent assignee and its row's
 	// agent. Only the owner sends it.
 	CommandSetAgent CommandName = "set-agent"
 	// CommandSetResources sets the task row's cores and memory choices,
@@ -70,7 +70,7 @@ const (
 	// it.
 	CommandSetResources CommandName = "set-resources"
 	// CommandDo is the owner's message sent through Gordon (the web app's
-	// reply box in do mode, the /v2/ API) rather than as a Vikunja comment:
+	// reply box in do mode, the /v2/ API) rather than as a comment:
 	// a Gordon-owned message, answered by the follow-up run a `/gordon`
 	// comment would start. Its inbox row is the message, and that row's id
 	// the message id its run is named after.
@@ -86,7 +86,7 @@ const (
 	// MCP server's read_transcript leave it out.
 	CommandNote CommandName = "note"
 	// CommandMove moves the task to another configured project, its
-	// Project: its Vikunja task's project and its row's. The owner sends
+	// Project: its project and its row's. The owner sends
 	// it, and an agent on its own task or one it created
 	// (AgentSharedCommands).
 	CommandMove CommandName = "move"
@@ -195,11 +195,12 @@ const (
 // RelationKinds are the kinds a set-relation command takes.
 var RelationKinds = []RelationKind{RelationParent, RelationSubtask, RelationBlockedBy, RelationBlocking, RelationRelated}
 
-// vikunjaRelationKinds are Vikunja's relation_kind of each kind.
+// vikunjaRelationKinds are the relation_kind of each kind in the form Vikunja
+// named it.
 var vikunjaRelationKinds = map[RelationKind]string{RelationParent: "parenttask", RelationSubtask: "subtask",
 	RelationBlockedBy: "blocked", RelationBlocking: "blocking", RelationRelated: "related"}
 
-// VikunjaKind is Vikunja's relation_kind for k, "" for an unknown kind.
+// VikunjaKind is the legacy relation_kind for k, "" for an unknown kind.
 func (k RelationKind) VikunjaKind() string { return vikunjaRelationKinds[k] }
 
 // inverseRelationKinds are the kind the other task stands to the task in
@@ -231,7 +232,7 @@ type Command struct {
 	// Key is the client's idempotency key: the same key on the same task
 	// is the same command.
 	Key string `json:"key"`
-	// Task is the Vikunja task the command is on; 0 for a create-task,
+	// Task is the task the command is on; 0 for a create-task,
 	// which names its Project instead.
 	Task int64       `json:"task"`
 	Name CommandName `json:"command"`
@@ -258,7 +259,7 @@ type Command struct {
 	// FixSuggestions is the value a set-fix-suggestions gives the task's
 	// fix-suggestions flag; nil for any other command.
 	FixSuggestions *bool `json:"fix_suggestions,omitempty"`
-	// Comment is the Vikunja comment whose queued follow-up a retract
+	// Comment is the comment whose queued follow-up a retract
 	// takes back; 0 takes back every queued one, and any other command
 	// has none.
 	Comment int64 `json:"comment,omitempty"`
@@ -274,7 +275,7 @@ type Command struct {
 	// Subtasks are a create-subtasks' subtasks; nil for any other
 	// command.
 	Subtasks *CommandSubtasks `json:"subtasks,omitempty"`
-	// WaitFor are the Vikunja ids of the subtasks a wait-for-subtasks
+	// WaitFor are the task keys of the subtasks a wait-for-subtasks
 	// waits for: empty waits for every agent subtask of the task no wake
 	// reported yet.
 	WaitFor []int64 `json:"wait_for,omitempty"`
@@ -302,6 +303,12 @@ type Command struct {
 // Gordon queues itself (a chain step, a push task's start); the /v2/ API
 // refuses keys with it, so an API client's command never takes one.
 const SyntheticKeyPrefix = "gordon-"
+
+// WakeCommand is the wake command Gordon queues on parent when its wake
+// fires: one per wake (its key).
+func WakeCommand(parent, wake int64) Command {
+	return Command{Key: fmt.Sprintf("%swake-%d", SyntheticKeyPrefix, wake), Task: parent, Name: CommandWake, Wake: wake}
+}
 
 // DeliveryKey names the command: the same key on the same task (or, for
 // a create-task, in the same project; for a cancel-build,
@@ -369,7 +376,7 @@ func (c Command) Validate() error {
 	case c.Comment != 0 && c.Name != CommandRetract:
 		return fmt.Errorf("%w: only retract takes a comment", ErrMalformed)
 	case c.Comment < 0:
-		return fmt.Errorf("%w: comment must be a positive Vikunja comment id", ErrMalformed)
+		return fmt.Errorf("%w: comment must be a positive comment id", ErrMalformed)
 	case c.Message != 0 && c.Name != CommandRetract:
 		return fmt.Errorf("%w: only retract takes a message", ErrMalformed)
 	case c.Message < 0:
