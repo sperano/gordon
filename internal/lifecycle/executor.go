@@ -91,10 +91,6 @@ type Executor struct {
 	MajorTasks []profile.MajorTask
 	PRs        PullRequests
 	MajorRows  MajorTaskRows
-	// ParallelProjects are the Vikunja ids of the projects whose chains
-	// run their subtasks in parallel (profile.Project.ParallelSubtasks):
-	// a chain-started notice on a parent of one says so.
-	ParallelProjects map[int64]bool
 	// Proposals reads and links the agent subtasks a create-task creates
 	// (nil: such a create-task fails).
 	Proposals Proposals

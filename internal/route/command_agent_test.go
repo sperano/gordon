@@ -24,6 +24,7 @@ func TestCommandComment(t *testing.T) {
 		{"names no agent with two", "", []string{"claude-opus", "gpt-sol"}, notice.UnnamedAgent},
 		{"names its author over the task's agent", "workstation-claude", []string{"claude-opus"}, "workstation-claude"},
 		{"names its author without an agent", "workstation-codex", []string{"eric"}, "workstation-codex"},
+		{"names the global chat over the task's agent", "global-chat", []string{"claude-opus"}, "global-chat"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

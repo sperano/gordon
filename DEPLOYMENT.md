@@ -1298,8 +1298,8 @@ at start (`ignoring removed routing fields`).
   `parallel_subtasks` (routing configuration, default `false`) chooses
   the mode: `false` keeps the rules above, one subtask at a time; `true`
   starts every startable subtask at once (a blocked-by edge is the only
-  thing that orders them), posts one stopped notice per held subtask, and
-  its started notices say the subtasks run side by side. A blocked-by
+  thing that orders them) and posts one stopped notice per held subtask.
+  Either mode's started notice is `Next up:` and the subtask's link. A blocked-by
   cycle among the open subtasks (or a subtask both blocking and blocked by
   one outside task) that no subtask in flight will break gets one
   `chain-cycle` notice naming its members, and the parent goes
@@ -3260,7 +3260,7 @@ writes no task of the token's but a new one):
 | `wait_for_subtasks` | `task_ids` (at most 64 Gordon ids of the task's agent subtasks; none: every one not yet reported): a `wait-for-subtasks` command |
 | `set_relation` | `kind` (`parent`, `subtask`, `blocked_by`, `blocking`, `related`: how the token's task stands to the other), `other_task_id` (a Gordon task id in the token's task's project or already related to it; any other is refused like an out-of-scope read), `remove`: a `set-relation` command naming it by its task key |
 | `set_flag` | `flag` (`local` or `manual_steps`), `value` (required boolean): a `set-flag` command |
-| `github_rate_limits` | no argument: `{"resources":[{"resource","limit","used","remaining","resets_at","read_at","used_per_minute","history":[{"limit","used","remaining","resets_at","read_at"}]}],"note"}`, the GitHub App installation's rate limits the worker stored (see `GORDON_GITHUB_RATE_LIMIT_INTERVAL`), by resource (`core`, `graphql`): the latest reading, the last 24 readings oldest first (`github_rate_limit_readings`, kept 3 h; every worker replica records its own readings, so 24 span two hours at the default interval with one replica and about two hours divided by N with N), and `used_per_minute` (rounded to a tenth) between the oldest and the latest reading of the current window (same `resets_at`), left out without two such readings. `note` says the spend is not attributed per caller (Gordon and every agent's `GH_TOKEN` share the budget, and `/rate_limit` gives only its total) and which worker metrics count Gordon's own calls; without a reading `resources` is empty and `note` also says why. Task, ask and identity tokens read it except the `global-chat` identity. |
+| `github_rate_limits` | no argument: `{"resources":[{"resource","limit","used","remaining","resets_at","read_at","used_per_minute","history":[{"limit","used","remaining","resets_at","read_at"}]}],"note"}`, the GitHub App installation's rate limits the worker stored (see `GORDON_GITHUB_RATE_LIMIT_INTERVAL`), by resource (`core`, `graphql`): the latest reading, the last 24 readings oldest first (`github_rate_limit_readings`, kept 3 h; every worker replica records its own readings, so 24 span two hours at the default interval with one replica and about two hours divided by N with N), and `used_per_minute` (rounded to a tenth) between the oldest and the latest reading of the current window (same `resets_at`), left out without two such readings. `note` says the spend is not attributed per caller (Gordon and every agent's `GH_TOKEN` share the budget, and `/rate_limit` gives only its total) and which worker metrics count Gordon's own calls; without a reading `resources` is empty and `note` also says why. Task, ask and identity tokens read it; the `global-chat` identity without `task_id`. |
 | `move_task` | `project` (required, a configured project's name; another is refused not found), `task_id` (a Gordon id of a subtask the token's task's agent created, its proposal's task; omitted: the token's own task; any other task is refused the same whether or not it exists): a `move` command on that task |
 | `create_task` | `title` (required, at most 250 bytes), `mode` (required, `do`, `plan` or `discuss`; plan is queued as discuss), `project` (a configured project's name, another refused not found; omitted: the token's task's), `description` (Markdown, at most 16 KiB), `agent`, `effort`: a standalone task (no subtask), a `create-task` command on the project (`command/project/<project>/mcp-create_task-<task key>-<request id>`, the token's task's key, so one task's request id is no duplicate of another's) without an `origin`, related (`related`) to the token's task and never sent: nothing starts it but the owner; answered `{"project","request_id","duplicate","note"}`. One task's `create_task` calls store at most 5 an hour (`store.MaxAgentFiledTasksPerTask`), and every task agent's together at most 20 (`store.MaxAgentProjectCommands`, counted apart from the cluster triage's `file_triage_task`), neither counting toward the task's own limit of agent commands; past either a new one is refused (`refused`, retry later) |
 
@@ -3396,6 +3396,21 @@ on a `comment`. The writes count toward the named task's limit of agent
 commands like a task token's, but `create_task`, which counts toward the
 named task's limit of filed tasks and every agent's per-tool limit (see
 its row in "Agent MCP server").
+
+### Global chat identity
+
+The global chat's Session (see "Global conversation") holds the
+`global-chat` identity token, `gmcp1_global-chat_<MAC>`, printed by
+`gordon mcp-token global-chat`. It gets a workstation agent's tools,
+reads and writes alike, on the same terms: `task_id` required (but on
+`github_rate_limits`, which names no task), the named task the call's
+own, a random `request_id` for a write call without one, and the same
+limits. `post_comment`'s reply is attributed to `global-chat`, and
+`get_task` never reports the named task as `own`. It also has
+`search_tasks` (`query`, `limit` from 1 to 200, default 50): task
+summaries across every project, a lone number or `#<id>` also matching
+that Gordon id; the global chat task is left out. Commands on the global
+chat task itself are refused `global-task` like any other.
 
 ### Ask token
 
@@ -3734,8 +3749,8 @@ Without `global_session` an ask on the task is refused as
 against `kelos-session/kelos-agents/<name>`, serializes it with every
 other turn of that Session, and recovers an ambiguous write from the
 Session runtime journal. Neither carries a per-ask MCP token; the
-Session's deployed AgentConfig supplies its global read-only identity,
-which reads any task by id.
+Session's deployed AgentConfig supplies its `global-chat` identity,
+which reads and writes any task by id (see "Global chat identity").
 Each message the Session receives starts `Message from the owner in
 Gordon's global chat, the thread of Gordon task <id>: read its earlier
 turns with the gordon MCP tool read_transcript (task_id <id>).`, a blank
@@ -3764,7 +3779,8 @@ owner messages and replies back into it, so an older pod's ask recovery
 sees them.
 
 Without `templates` (above), the Session itself is deployed by
-Hollingsworth with its read-only clones, wiki and MCP identity. To remain
+Hollingsworth with its read-only clones and wiki, and its `global-chat`
+MCP identity (task reads and writes). To remain
 always up it has no idle suspension or deletion policy. Gordon still
 tolerates and resumes an idle-suspended Session because the executor is
 shared with the ask lane.

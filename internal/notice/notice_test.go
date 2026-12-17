@@ -54,22 +54,19 @@ func TestTextsGolden(t *testing.T) {
 			Effort: "medium", TaskURL: "https://gordon.example/tasks/41"}),
 		"start_link_fu_discuss": StartLinkText(StartInfo{Task: "vikunja-fu-gordon-1626-c9", Model: "m", Effort: "high",
 			FollowUp: true, Discuss: true}),
-		"stop":                 StopText("To-Do", "Doing", []string{"vikunja-a-claude-opus-5", "vikunja-a-claude-opus-5-retry1"}),
-		"cancel_stop":          CancelText("/gordon", []string{"vikunja-a-claude-opus-5"}),
-		"unanswered":           unanswered(77, nil, "no-agent-assignee"),
-		"unanswered_two":       unanswered(78, []string{"claude-opus", "gpt-sol"}, "multiple-agent-assignees"),
-		"chain_started":        c.StartedText(sub, "claude-opus", false),
-		"chain_started_nested": c.StartedText(sub, "claude-opus", true),
-		"chain_waiting":        c.WaitingText(sub),
-		"chain_stopped":        c.StoppedText(sub),
-		"chain_no_agent":       c.NoAgentText(),
-		"chain_done":           c.DoneText([]string{"https://github.com/o/r/pull/1", "https://github.com/o/r/pull/2?a=1&b=2"}, false),
-		"chain_done_none":      c.DoneText(nil, false),
-		"chain_done_closed":    c.DoneText([]string{"https://github.com/o/r/pull/1"}, true),
-		// Gordon's own: the parallel chain's started notice and the cycle.
-		"chain_started_parallel":        c.ParallelStartedText(sub, "claude-opus", false),
-		"chain_started_parallel_nested": c.ParallelStartedText(sub, "claude-opus", true),
-		"chain_cycle":                   c.CycleText([]event.Task{sub, {ID: 13, Title: "Other"}}),
+		"stop":              StopText("To-Do", "Doing", []string{"vikunja-a-claude-opus-5", "vikunja-a-claude-opus-5-retry1"}),
+		"cancel_stop":       CancelText("/gordon", []string{"vikunja-a-claude-opus-5"}),
+		"unanswered":        unanswered(77, nil, "no-agent-assignee"),
+		"unanswered_two":    unanswered(78, []string{"claude-opus", "gpt-sol"}, "multiple-agent-assignees"),
+		"chain_started":     c.StartedText(sub),
+		"chain_waiting":     c.WaitingText(sub),
+		"chain_stopped":     c.StoppedText(sub),
+		"chain_no_agent":    c.NoAgentText(),
+		"chain_done":        c.DoneText([]string{"https://github.com/o/r/pull/1", "https://github.com/o/r/pull/2?a=1&b=2"}, false),
+		"chain_done_none":   c.DoneText(nil, false),
+		"chain_done_closed": c.DoneText([]string{"https://github.com/o/r/pull/1"}, true),
+		// Gordon's own: the cycle.
+		"chain_cycle": c.CycleText([]event.Task{sub, {ID: 13, Title: "Other"}}),
 		// Sibling pull requests changing the same files.
 		"pr_overlap": c.OverlapText(event.Task{ID: 13, Index: 2, Title: "Other"}, sub),
 		"merge_held": c.HeldText("0123456789abcdef", event.Task{ID: 13, Index: 2, Title: "Other"}),
@@ -128,7 +125,7 @@ func TestTrustOnlyGordon(t *testing.T) {
 func TestChainStartedForLinks(t *testing.T) {
 	for _, web := range []string{"https://vikunja.example", "https://gordon.example/vikunja"} {
 		c := Chain{Web: web, StartBucket: "Doing"}
-		body := HTML(c.StartedText(event.Task{ID: 12, Index: 3, Title: "x"}, "claude-opus", false))
+		body := HTML(c.StartedText(event.Task{ID: 12, Index: 3, Title: "x"}))
 		ours := []event.TaskComment{{ID: 1, Author: "gordon", Body: body}}
 		if !ChainStartedFor(ours, "gordon", 12) {
 			t.Errorf("%s: the notice of subtask 12 was not found: %s", web, body)
@@ -146,14 +143,14 @@ func TestChainStartedForLinks(t *testing.T) {
 // user only.
 func TestChainStartedWithoutMarker(t *testing.T) {
 	c := Chain{Web: "https://vikunja.example", StartBucket: "Doing"}
-	body := HTML(c.StartedText(event.Task{ID: 12, Index: 3, Title: "x"}, "claude-opus", false))
+	body := HTML(c.StartedText(event.Task{ID: 12, Index: 3, Title: "x"}))
 	if !ChainStartedFor([]event.TaskComment{{ID: 1, Author: "gordon", Body: body}}, "gordon", 12) {
 		t.Errorf("Gordon's unmarked chain-started notice was not found: %s", body)
 	}
 	if ChainStartedFor([]event.TaskComment{{ID: 1, Author: "eric", Body: body}}, "gordon", 12) {
 		t.Error("an unmarked chain-started notice by the owner counted")
 	}
-	stopped := HTML(c.StoppedText(event.Task{ID: 12, Title: "next up in the chain"}))
+	stopped := HTML(c.StoppedText(event.Task{ID: 12, Title: "Next up: next up in the chain"}))
 	if ChainStartedFor([]event.TaskComment{{ID: 1, Author: "gordon", Body: stopped}}, "gordon", 12) {
 		t.Errorf("a chain-stopped notice whose title quotes the phrase counted as started: %s", stopped)
 	}
@@ -165,6 +162,8 @@ func TestIsChain(t *testing.T) {
 	done := HTML(Chain{}.DoneText(nil, false))
 	sub := event.Task{ID: 41, Title: "First"}
 	waiting, stopped, noAgent := HTML(Chain{}.WaitingText(sub)), HTML(Chain{}.StoppedText(sub)), HTML(Chain{}.NoAgentText())
+	started := HTML(Chain{}.StartedText(sub))
+	legacy := goldenFile(t, "testdata/html/texts.json")
 	cases := []struct {
 		name, text, kind string
 		want             bool
@@ -177,6 +176,13 @@ func TestIsChain(t *testing.T) {
 		{"unmarked stopped is not waiting", stopped, ChainWaiting, false},
 		{"unmarked no-agent", noAgent, ChainNoAgent, true},
 		{"unmarked no-agent is not done", noAgent, ChainDone, false},
+		{"unmarked started", started, ChainStarted, true},
+		{"unmarked started is not stopped", started, ChainStopped, false},
+		{"legacy started", legacy["chain_started"], ChainStarted, true},
+		{"legacy nested started", legacy["chain_started_nested"], ChainStarted, true},
+		{"legacy parallel started", legacy["chain_started_parallel"], ChainStarted, true},
+		{"legacy parallel nested started", legacy["chain_started_parallel_nested"], ChainStarted, true},
+		{"legacy started is not waiting", legacy["chain_started"], ChainWaiting, false},
 		{"phrase not at the start", "<p>NOTE: " + chainDoneMark + "</p>", ChainDone, false},
 		{"marker wins over the phrase", done + "<!-- kelos:merged -->", ChainDone, false},
 		{"legacy marker", "<p>x</p><!-- kelos:chain-no-agent -->", ChainNoAgent, true},
