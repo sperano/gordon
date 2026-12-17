@@ -184,10 +184,10 @@ func TestChainWaitsForAnAnnouncedBlockedSubtask(t *testing.T) {
 // TestChainTaskReadsOnlyAStepping pins which chain parents get their
 // subtasks read: one the chain steps through (its row under way, or a
 // drag into Doing starting it; open, unheld, unblocked), or an open one
-// whose subtasks are all done (it may close) whatever its row, blockers
-// and labels other than chain; never one without the chain label, nor a
-// done one, nor an idle, paused, held or blocked one with a subtask still
-// open.
+// whose subtasks are all done (it may close) whatever its row, blockers,
+// and discuss or no-agent label; never one without the chain label, nor
+// a done one, nor, until its subtasks are all done, an idle, paused,
+// blocked, or discuss- or no-agent-labelled one.
 func TestChainTaskReadsOnlyAStepping(t *testing.T) {
 	r := router()
 	base := event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain"}, Buckets: []string{"To-Do"}}

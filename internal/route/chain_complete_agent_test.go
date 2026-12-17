@@ -243,3 +243,39 @@ func TestClosedOrArchivedSplitParentIsLeftAlone(t *testing.T) {
 		})
 	}
 }
+
+// TestHeldRunningSplitParentWaitsOnTheOwner pins that a finished split
+// parent left open by a label or its open pull request, still running
+// from its subtasks' start with no run of its own, waits on the owner
+// (subtasks-settled) instead of staying running; one with a live run
+// of its own stays held, its status unchanged.
+func TestHeldRunningSplitParentWaitsOnTheOwner(t *testing.T) {
+	labelled := func(l string) route.State {
+		st := splitParent(settledItems())
+		st.Task.Labels = []string{l}
+		return st
+	}
+	for _, l := range []string{"pr open", "no-agent", "discuss"} {
+		t.Run(l, func(t *testing.T) {
+			change, fd, ok := decideParentStatus(t, labelled(l), parentLedger(route.StatusRunning))
+			if !ok {
+				t.Fatal("no subtasks family")
+			}
+			expectFamily(t, fd, run.VikunjaSubtasks, route.Ignore, route.ReasonSubtasksSettled)
+			want := []string{route.StatusRunning}
+			if change == nil || change.TaskID != 40 || change.Status != route.StatusWaitingOnYou ||
+				!slices.Equal(change.From, want) {
+				t.Errorf("status change %+v, want 40 waiting on you from running", change)
+			}
+		})
+	}
+	t.Run("run live", func(t *testing.T) {
+		live := route.RunRecord{Name: "grdn-40-x", Active: true, Exists: true, Family: run.TaskWake, TaskID: 40}
+		d := decideSplit(t, labelled("pr open"), parentLedger(route.StatusRunning, live))
+		fd, _ := familyOf(d, run.VikunjaSubtasks)
+		expectFamily(t, fd, run.VikunjaSubtasks, route.Ignore, route.ReasonCompleteHeld)
+		if d.StatusChange != nil {
+			t.Errorf("status change %+v, want none", d.StatusChange)
+		}
+	})
+}
