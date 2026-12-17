@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/sperano/gordon/internal/event"
 )
@@ -14,6 +15,10 @@ const (
 	ToolSendPlan = "send_plan"
 )
 
+// argInstruction is the relay tools' instruction argument, which a
+// refusal names.
+const argInstruction = "instruction"
+
 // relayArgs are send_do's and send_plan's arguments: the owner's
 // instruction in the ask's words, which becomes the command's text.
 type relayArgs struct {
@@ -23,12 +28,16 @@ type relayArgs struct {
 
 // relayDecoder decodes a relay tool's call into command name with its
 // instruction as the text; a blank or oversized instruction is refused
-// by the command's Validate, as the web app's message is.
+// here, named as the tool's argument, with the bounds the command's
+// Validate holds the web app's message to.
 func relayDecoder(name event.CommandName) func(raw json.RawMessage) (lifecycleArgs, event.Command, *toolError) {
 	return func(raw json.RawMessage) (lifecycleArgs, event.Command, *toolError) {
 		var a relayArgs
 		if err := decodeArgs(raw, &a); err != nil {
 			return lifecycleArgs{}, event.Command{}, err
+		}
+		if err := event.CheckText(argInstruction, a.Instruction, event.MaxAskText); err != nil {
+			return lifecycleArgs{}, event.Command{}, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 		}
 		return a.lifecycleArgs, event.Command{Name: name, Text: a.Instruction}, nil
 	}

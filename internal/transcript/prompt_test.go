@@ -29,7 +29,7 @@ func TestEntryRendersEachKind(t *testing.T) {
 			"claude-opus (ask, relaying the owner's instruction in its own words) <ask-for-owner/message/42>:\ngo ahead"},
 		"ask's note for the owner": {store.TranscriptRecord{Kind: store.KindOwnerMessage, Author: "claude-opus",
 			Detail: "note", Ref: "ask-for-owner", Body: "tried X"},
-			"claude-opus (ask, relaying the owner's instruction in its own words) <ask-for-owner>:\ntried X"},
+			"claude-opus (ask, for the owner) <ask-for-owner>:\ntried X"},
 		"owner message named like the ask's ref": {store.TranscriptRecord{Kind: store.KindOwnerMessage, Author: "eric",
 			Ref: "ask-for-owners", Body: "go"}, "eric (owner) <ask-for-owners>:\ngo"},
 		"agent reply": {store.TranscriptRecord{Kind: store.KindAgentReply, Author: "claude-opus", Body: "done"},

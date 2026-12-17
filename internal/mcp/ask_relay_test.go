@@ -50,9 +50,10 @@ func TestRelayToolsRefuseBadArguments(t *testing.T) {
 	long := longest + "i"
 	for _, tool := range []string{ToolSendDo, ToolSendPlan} {
 		cases := []struct{ args, want string }{
-			{`{}`, "text is required"},
-			{`{"instruction":" \n"}`, "text is required"},
-			{`{"instruction":"` + long + `"}`, "text is over 16384 bytes"},
+			{`{}`, "instruction is required"},
+			{`{"instruction":" \n"}`, "instruction is required"},
+			{`{"instruction":"` + long + `"}`, "instruction is over 16384 bytes"},
+			{`{"instruction":"go\u0000"}`, "instruction must be UTF-8 text without NUL"},
 			{`{"text":"go"}`, `invalid arguments: json: unknown field "text"`},
 		}
 		for _, c := range cases {
