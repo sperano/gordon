@@ -55,7 +55,6 @@
 
 <section
 	class="column {tone}"
-	class:awaiting={status === null && column.total > 0}
 	class:takes
 	class:over={takes && over}
 	aria-label={label}
@@ -99,10 +98,6 @@
 		background: var(--color-surface-sunken);
 		border: 2px dashed transparent;
 		border-radius: var(--radius);
-	}
-	.awaiting {
-		border-style: solid;
-		border-color: var(--color-attention);
 	}
 	.takes {
 		border-color: var(--color-accent);

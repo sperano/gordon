@@ -50,17 +50,16 @@ describe('BoardPage needs approval', () => {
 		]);
 		expect(within(lane).getByText('subtask of Epic')).toBeTruthy();
 		expect(within(lane).getByText("Agents' subtasks: open one to approve or reject it.")).toBeTruthy();
-		expect(lane.classList.contains('awaiting')).toBe(true);
+		expect(lane.classList.contains('awaiting')).toBe(false);
 		expect(within(column('backlog')).getAllByRole('link').map((a) => a.textContent)).toEqual(['Plan it']);
 		expect(within(column('queued')).queryAllByRole('listitem')).toEqual([]);
 	});
 
-	it('draws an empty lane plain, without the hint', async () => {
+	it('draws an empty lane without the hint', async () => {
 		renderPage(boardPage(board([PLAN])));
 		await settle();
 		const lane = column('needs approval');
 		expect(lane.querySelector('h2')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('needs approval 0');
-		expect(lane.classList.contains('awaiting')).toBe(false);
 		expect(within(lane).queryByText(/approve/)).toBeNull();
 	});
 
