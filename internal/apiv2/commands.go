@@ -219,8 +219,8 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 	a.acceptCommand(ctx, w, id, c)
 }
 
-// acceptCommand stores c, on Gordon task id (Vikunja task vikunja, 0 for
-// none), and answers 202, or 503 when the database failed.
+// acceptCommand stores c, on Gordon task id, and answers 202, or 503
+// when the database failed.
 func (a *API) acceptCommand(ctx context.Context, w http.ResponseWriter, id int64, c event.Command) {
 	raw, err := json.Marshal(c)
 	if err != nil {

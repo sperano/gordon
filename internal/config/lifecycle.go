@@ -8,11 +8,10 @@ import (
 
 // Lifecycle is the worker's task lifecycle configuration (Gordon 06).
 type Lifecycle struct {
-	// WebURL is Gordon's web app, whose task pages the start, restart
-	// and failure notices link (<web>/tasks/<Gordon id>), and the chain
-	// and blocker notices too, by Vikunja id (<web>/vikunja/tasks/<id>);
-	// "" for no link, the chain and blocker notices then linking
-	// Vikunja's task pages.
+	// WebURL is Gordon's web app, whose task pages
+	// (<web>/tasks/<Gordon id>) the start, restart, failure and chain
+	// notices link; "" for no link, the chain notices then naming each
+	// task unlinked.
 	WebURL string
 	// VerboseStart posts the full start notice instead of the
 	// Task's name alone, linked to the task's page when WebURL is set.

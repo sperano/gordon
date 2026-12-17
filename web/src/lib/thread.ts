@@ -111,7 +111,6 @@ export interface TaskSummary {
 	id: string;
 	/** Read by the task page only. */
 	kind?: TaskKind;
-	/** The Vikunja task the task mirrors; null for a task only Gordon holds. */
 	project: string;
 	title: string;
 	status: TaskStatus;

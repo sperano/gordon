@@ -563,7 +563,7 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 		t.Fatalf("worker TaskResources = %+v, %v; want the choices filled", r, err)
 	}
 	if n, err := ws.CloseSeeded(ctx, []int64{1}, store.StatusDone); n != 1 || err != nil {
-		t.Fatalf("worker CloseTasks = %d, %v", n, err)
+		t.Fatalf("worker CloseSeeded = %d, %v", n, err)
 	}
 	if _, err := ws.SeedTasks(ctx, rows, parent); err != nil {
 		t.Fatalf("worker SyncTasks: %v", err)

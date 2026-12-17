@@ -36,8 +36,8 @@ const SETTINGS_PATH = /^\/settings(?:\/([^/]+))?\/?$/;
 
 /** The page pathname shows: the inbox at / and /inbox, a task at
  * /tasks/{id}, its parent page at /tasks/{id}/graph, its history at
- * /tasks/{id}/history, its cost at /tasks/{id}/cost, an old Vikunja link
- * at /vikunja/tasks/{id}, a board at /board and /board/{project}, a task
+ * /tasks/{id}/history, its cost at /tasks/{id}/cost, a board at /board
+ * and /board/{project}, a task
  * list at /list and /list/{project}, the
  * new-task form at /new, a project's settings at /settings and
  * /settings/{project}, the new-project form at /projects/new, Gordon's

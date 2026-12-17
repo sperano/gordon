@@ -115,6 +115,11 @@ func TestPushRuleTasks(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("open = %+v, %v; want %+v", got, err, want)
 	}
+	// Without a recorded creator, a seeded task carrying the mark is not
+	// an imported one: it counts for nothing.
+	if got, err := s.PushRuleTasks(ctx, "gordon", mark, true, 2); len(got) != 0 || err != nil {
+		t.Fatalf("closed without a creator = %+v, %v; want none", got, err)
+	}
 	storetest.Exec(t, dbURL, `UPDATE tasks SET created_by = 'eric' WHERE task_key = 2309`)
 	got, err = s.PushRuleTasks(ctx, "gordon", mark, true, 2)
 	if want := []store.RuleTask{{Key: 2309, Description: *withMark("aaa"), Legacy: true}}; err != nil || !reflect.DeepEqual(got, want) {
@@ -134,6 +139,11 @@ func TestMarkedTasks(t *testing.T) {
 	rows := []store.TaskRow{withDescriptionPtr(taskRow(2309, store.StatusDone), &d), withDescriptionPtr(taskRow(2310, store.StatusBacklog), &d)}
 	if _, err := s.SeedTasks(ctx, rows, nil); err != nil {
 		t.Fatal(err)
+	}
+	// Without a recorded creator, neither is an imported task.
+	if own, legacy, err := s.MarkedTasks(ctx, "major-task:a/b@3", "gordon", "gordon:renovate=a/b@3",
+		func(string) bool { return true }); own || len(legacy) != 0 || err != nil {
+		t.Fatalf("without a creator: %v, %v, %v; want none", own, legacy, err)
 	}
 	storetest.Exec(t, dbURL, `UPDATE tasks SET created_by = 'eric' WHERE task_key IN (2309, 2310)`)
 	newGordon(t, s, "major-task:a/x@2")

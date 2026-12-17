@@ -11,6 +11,11 @@
 -- Gordon id, as before. The previous release never writes it; a row it
 -- inserts with a Vikunja id (a status change's seed) still takes that id
 -- as its key until the later migration drops the column.
+-- The locks below (ACCESS EXCLUSIVE on tasks, through the backfill) hold
+-- every pod's task traffic until this commits. lock_timeout bounds the
+-- stall behind a long transaction, past which this migration fails and
+-- the pod retries it on its next start.
+SET LOCAL lock_timeout = '500ms';
 ALTER TABLE tasks ALTER COLUMN task_key DROP EXPRESSION;
 ALTER TABLE tasks ALTER COLUMN task_key SET NOT NULL;
 

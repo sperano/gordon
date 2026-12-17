@@ -1685,9 +1685,8 @@ repository, a repository without an entry is refused; `cubic_repos`,
   `auto_merge_label_creator` created, the merge (`PUT .../merge` with the
   head SHA pinned and `merge_method`, its own Contents and Pull requests
   write token). An announced head is notified and merged only once the
-  full gate passes again. The notices are byte-equal to legacy and a
-  legacy one of the same head counts, on a comment by Gordon's Vikunja
-  user only.
+  full gate passes again. A head counts as announced only through the
+  notice entry Gordon recorded on the task's thread.
 - **ntfy**: under the task's lock, a `pending` row in `ntfy_sends` (the
   task, the head, the attempt number) before the send, its outcome
   `delivered` after it or `failed` on a failed send (retried); each
@@ -2619,7 +2618,7 @@ and run prompts (`.Title`, `.description`, `.Body`) read it there.
   at most 16 KiB, UTF-8 without NUL) writes it at once (no command, no
   Vikunja write; Vikunja's copy is left as it is) and answers the task.
   The description becomes `MARKDOWN` (`descriptionFormat`, `HTML`
-  otherwise), which neither the sync nor the import overwrites. The
+  otherwise). The
   edit joins the task's transcript as a `command` entry (detail
   `edit-description`, author the editor: the owner, or an ask's agent
   through `edit_description`; body the new text), written by a
@@ -2683,8 +2682,7 @@ Two pages write outside the task commands; both are the owner's only.
   `MEDIUM`, `HIGH` or `URGENT`, or clears it with `null` (`tasks.priority`,
   v2 migration `0045`, written directly: no command, no Vikunja write; run
   `gordon migrate` of this version first, or it is refused `permission
-  denied`). An archived task is refused. The task sync never writes it,
-  and nothing routes on it. `TaskSummary.priority`
+  denied`). An archived task is refused. Nothing routes on it. `TaskSummary.priority`
   reads it, null without one.
 - **`notifications`** lists the owner's latest 50 unread notifications,
   newest first (a read one leaves the list), and how many are unread in
@@ -2697,7 +2695,7 @@ Two pages write outside the task commands; both are the owner's only.
   `tasks` adds one each time a task's status changes to `waiting_on_you`
   or `ready_to_merge`, whoever writes it, and marks that task's earlier
   unread ones read: at most one per task is unread. A row inserted already
-  in one of those statuses (the sync, an import) adds none. The web app's
+  in one of those statuses adds none. The web app's
   bell reads them every 30 seconds while the tab is visible and marks a
   task's read when its page is open. Rows are kept, a deleted task's
   too (its delete sets `deleted_at` and keeps the row; the reads leave

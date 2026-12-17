@@ -222,8 +222,8 @@ type Mutation {
   Replaces the task's description with description (Markdown, at most 16
   KiB) and answers the task. Not a command: it is written at once, and
   the task's transcript records it (a command entry, detail
-  edit-description, body the new text) unless it changed nothing. The task
-  sync never overwrites it afterwards; Vikunja's copy is left as it is. Refused on an archived task.
+  edit-description, body the new text) unless it changed nothing. Refused
+  on an archived task.
   """
   editDescription(id: ID!, description: String!): Task!
 }

@@ -346,13 +346,13 @@ func TestChangeRunStatus(t *testing.T) {
 	}
 }
 
-// TestCloseTasksKeepsAClosedStatus: a row already closed keeps the status
+// TestCloseSeededKeepsAClosedStatus: a row already closed keeps the status
 // its close set.
-func TestCloseTasksKeepsAClosedStatus(t *testing.T) {
+func TestCloseSeededKeepsAClosedStatus(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	syncAs(t, s, dbURL, taskRow(5, store.StatusWontDo))
 	if n, err := s.CloseSeeded(ctx, []int64{5}, store.StatusDone); n != 0 || err != nil {
-		t.Fatalf("CloseTasks = %d, %v; want nothing closed", n, err)
+		t.Fatalf("CloseSeeded = %d, %v; want nothing closed", n, err)
 	}
 	if st := statusOf(t, s); st != store.StatusWontDo {
 		t.Fatalf("status %q, want wont_do", st)

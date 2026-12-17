@@ -46,13 +46,14 @@ func TestChainNotices(t *testing.T) {
 	if cs[0].Comment != "Next up: \\#1 First" {
 		t.Errorf("started notice %s", cs[0].Comment)
 	}
-	if !strings.Contains(cs[1].Comment, "- [https://github.com/o/r/pull/1](https://github.com/o/r/pull/1)\n"+
-		"- [https://github.com/o/r/pull/2](https://github.com/o/r/pull/2)") {
-		t.Errorf("done notice %s", cs[1].Comment)
-	}
-	// A complete chain's card is not moved: the notice promises no move.
-	if !strings.HasPrefix(cs[1].Comment, "CHAIN COMPLETE. EVERY SUBTASK IS DONE. LOOK IT OVER AND CLOSE IT YOURSELF.\n\n") {
-		t.Errorf("done notice %s, want no card move promised", cs[1].Comment)
+	// Exactly the recorded pull requests, not #9 of the Vikunja comment;
+	// a complete chain's card is not moved: the notice promises no move.
+	const wantDone = "CHAIN COMPLETE. EVERY SUBTASK IS DONE. LOOK IT OVER AND CLOSE IT YOURSELF.\n\n" +
+		"MERGED:\n\n" +
+		"- [https://github.com/o/r/pull/1](https://github.com/o/r/pull/1)\n" +
+		"- [https://github.com/o/r/pull/2](https://github.com/o/r/pull/2)"
+	if cs[1].Comment != wantDone {
+		t.Errorf("done notice %q, want %q", cs[1].Comment, wantDone)
 	}
 	// Recorded once: the same notice again records nothing.
 	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")); err != nil ||

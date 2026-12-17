@@ -21,8 +21,9 @@ const taskSyncLock = "gordon-task-seed"
 // SeedTasks upserts rows (the last row of a task key wins; an existing
 // row keeps its status, a new one takes the row's or the backlog) and makes
 // rels the whole set of relations touching those tasks: every other one
-// touching them is deleted. A relation naming a task without a row is
-// skipped. It returns how many task rows it inserted or changed.
+// touching them is deleted, except one with a Gordon-only task (its task
+// key its id) at either end, which is kept. A relation naming a task
+// without a row is skipped. It returns how many task rows it inserted or changed.
 func (s *Store) SeedTasks(ctx context.Context, rows []TaskRow, rels []TaskRelation) (int, error) {
 	rows = lastPerTask(rows)
 	if len(rows) == 0 {
@@ -129,7 +130,7 @@ func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 	return int(inserted.RowsAffected() + updated.RowsAffected()), nil
 }
 
-// taskArgs are rows as taskColumns' arrays, $1 to $13.
+// taskArgs are rows as taskColumns' arrays, $1 to $14.
 func taskArgs(rows []TaskRow) []any {
 	var (
 		ids                                    []int64
