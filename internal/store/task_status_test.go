@@ -158,7 +158,7 @@ func TestStatusChangeSeedsANewRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, row, err := s.TaskByKey(ctx, 5)
-	want := store.TaskRow{VikunjaID: 5, Key: 5, Project: "gordon", Title: "New", Status: store.StatusRunning,
+	want := store.TaskRow{Key: 5, Project: "gordon", Title: "New", Status: store.StatusRunning,
 		Mode: store.ModeDiscuss, Agent: "claude-opus", Effort: "high"}
 	if err != nil || row != want {
 		t.Fatalf("row %+v, %v; want %+v", row, err, want)
@@ -181,7 +181,7 @@ func TestStatusChangeSeedsUnsettledProjectRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, row, err := s.TaskByKey(ctx, 5)
-	want := store.TaskRow{VikunjaID: 5, Key: 5, Project: "unsettled", Title: "New", Status: store.StatusRunning,
+	want := store.TaskRow{Key: 5, Project: "unsettled", Title: "New", Status: store.StatusRunning,
 		Mode: store.ModeDiscuss, FixSuggestions: true}
 	if err != nil || row != want {
 		t.Fatalf("row %+v, %v; want %+v", row, err, want)
@@ -279,7 +279,7 @@ func TestWithTaskStatusReadsAfterTheLock(t *testing.T) {
 		})
 	}()
 	waitForLockWaiter(t, dbURL)
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE vikunja_id = $1`, int64(5), string(store.StatusDone))
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE task_key = $1`, int64(5), string(store.StatusDone))
 	if _, err := holder.Exec(ctx, `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, "gordon-target:"+target); err != nil {
 		t.Fatal(err)
 	}
@@ -346,13 +346,13 @@ func TestChangeRunStatus(t *testing.T) {
 	}
 }
 
-// TestCloseTasksKeepsAClosedStatus: a row already closed keeps the status
+// TestCloseSeededKeepsAClosedStatus: a row already closed keeps the status
 // its close set.
-func TestCloseTasksKeepsAClosedStatus(t *testing.T) {
+func TestCloseSeededKeepsAClosedStatus(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	syncAs(t, s, dbURL, taskRow(5, store.StatusWontDo))
-	if n, err := s.CloseTasks(ctx, []int64{5}, store.StatusDone); n != 0 || err != nil {
-		t.Fatalf("CloseTasks = %d, %v; want nothing closed", n, err)
+	if n, err := s.CloseSeeded(ctx, []int64{5}, store.StatusDone); n != 0 || err != nil {
+		t.Fatalf("CloseSeeded = %d, %v; want nothing closed", n, err)
 	}
 	if st := statusOf(t, s); st != store.StatusWontDo {
 		t.Fatalf("status %q, want wont_do", st)

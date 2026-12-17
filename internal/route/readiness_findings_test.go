@@ -163,8 +163,7 @@ func TestReadinessAnnouncesTheRoundLimit(t *testing.T) {
 	expectActions(t, fd, []string{limit, "remove-label:" + readyTask + ":ready to merge", roundLabel},
 		map[string]string{roundLabel: limit})
 	// Announced: the labels only, and nothing once they are on.
-	rd.TaskComments = append(rd.TaskComments, event.TaskComment{Author: "gordon",
-		Body: "<p>ROUND LIMIT REACHED: <a>sperano/vigie#4</a>. HEAD <code>01234567</code>. ...</p>"})
+	rd.TaskComments = append(rd.TaskComments, readyHeadNotice(2, notice.RoundLimit, readyHead, "ROUND LIMIT REACHED"))
 	rd.Task.Labels = []string{"pr open", "round-limit-reached", "action-needed"}
 	fd = decideWith(t, r, rd)
 	expectFamily(t, fd, "pr-readiness", route.Duplicate, route.ReasonRoundLimitAnnounced)

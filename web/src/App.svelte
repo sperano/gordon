@@ -68,9 +68,8 @@
 	import { localStore } from './lib/theme';
 	import { tokensApi } from './lib/apitokens';
 	import { sendDecision } from './lib/subtasks';
-	import VikunjaRedirect from './lib/VikunjaRedirect.svelte';
 	import type { OpenSource } from './lib/taskstream';
-	import { loadGordonId, loadRunEvents, loadSide, loadThread } from './lib/thread';
+	import { loadRunEvents, loadSide, loadThread } from './lib/thread';
 
 	interface Props {
 		/** The path the page shows (location.pathname). */
@@ -162,14 +161,7 @@
 	});
 	const pods = $derived(loadPods ?? (() => readPods(fetchFn)));
 
-	/** The path an old Vikunja link was replaced with; none until then. */
-	let replaced = $state<string | undefined>();
-	const route = $derived(routeOf(replaced ?? pathname));
-
-	function replace(href: string) {
-		window.history.replaceState(null, '', href);
-		replaced = href;
-	}
+	const route = $derived(routeOf(pathname));
 	const headings = {
 		inbox: 'Inbox',
 		task: 'Task',
@@ -425,12 +417,6 @@
 					load={(id) => loadCost(fetchFn, id)}
 					{now}
 					onproject={(project) => (loadedProject = project)}
-				/>
-			{:else if route.page === 'vikunja'}
-				<VikunjaRedirect
-					vikunjaId={route.vikunjaId}
-					load={(n) => loadGordonId(fetchFn, n)}
-					{replace}
 				/>
 			{:else if route.page === 'board'}
 				<BoardPage

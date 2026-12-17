@@ -40,7 +40,7 @@ func seedSiblings(t *testing.T, dbURL string) {
 	seedSchedTask(t, dbURL, 12, "review", 10)
 	seedSchedTask(t, dbURL, 13, "backlog", 10)
 	storetest.Exec(t, dbURL, `INSERT INTO task_relations (task_id, kind, other_id)
-		SELECT c.id, 'blocked_by', b.id FROM tasks c, tasks b WHERE c.vikunja_id = 12 AND b.vikunja_id = 11`)
+		SELECT c.id, 'blocked_by', b.id FROM tasks c, tasks b WHERE c.task_key = 12 AND b.task_key = 11`)
 }
 
 // TestRecordPullRequestKeepsFilesAndMerged pins the record: files only

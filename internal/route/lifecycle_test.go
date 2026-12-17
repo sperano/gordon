@@ -9,6 +9,7 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -130,10 +131,10 @@ func TestChainRedecisionConverges(t *testing.T) {
 	}
 }
 
-// chainStartedComment is Gordon's trusted chain-started notice for sub.
+// chainStartedComment is the chain-started notice for sub Gordon
+// recorded on parent 40's thread.
 func chainStartedComment(sub int64) event.TaskComment {
-	return event.TaskComment{ID: 1, Author: "gordon", Body: `<p>NEXT UP IN THE CHAIN: <a href="https://vikunja.spe.quebec/tasks/` +
-		itoa(sub) + `">#` + itoa(sub) + `</a>.</p><!-- kelos:chain-started -->`}
+	return recordedNotice(1, action.VikunjaTask(40), notice.ChainStarted, itoa(sub), "Next up: \\#"+itoa(sub))
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }

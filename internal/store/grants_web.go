@@ -67,8 +67,10 @@ const (
 )
 
 // Attachment rights of the web role (store.CopyUploadsUnarchived): it
-// inserts the columns an upload's copy writes, never a Vikunja
-// attachment's (vikunja_id) nor an id, and the copy's chunks.
+// inserts the columns an upload's copy writes, never an id, and the
+// copy's chunks. source_path, which this release leaves to its default,
+// stays granted while the previous release's web pods may still write
+// it, until the migration that drops it.
 const (
 	webAttachmentInsert = "upload_id, task_id, file_name, content_type, size, created_at, author, source_path, bytes, sha256"
 	webChunkInsert      = "attachment_id, n, data"

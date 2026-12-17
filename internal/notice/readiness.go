@@ -3,10 +3,13 @@ package notice
 import (
 	"encoding/json"
 	"fmt"
-	"html"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/event"
 )
 
 // The PR readiness notice kinds (notice_kind.py).
@@ -68,19 +71,13 @@ func ParseHead(detail string) (Head, error) {
 // URL is the pull request's GitHub URL.
 func (h Head) URL() string { return fmt.Sprintf("https://github.com/%s/pull/%d", h.Repo, h.Number) }
 
-// signature is the visible text that names one notice of the head:
-// <HEADING>: <repo>#<n>. HEAD <sha8>.
-func (h Head) signature(heading string) string {
-	return fmt.Sprintf("%s: %s#%d. HEAD %s.", heading, h.Repo, h.Number, ShortSHA(h.SHA))
-}
-
 // opening is the shared start of the readiness notices.
 func (h Head) opening(heading string) string {
 	return fmt.Sprintf("%s: %s. HEAD %s. ", heading, mdLink(fmt.Sprintf("%s#%d", h.Repo, h.Number), h.URL()),
 		code(ShortSHA(h.SHA)))
 }
 
-// The readiness notices' headings, their signatures' start.
+// The readiness notices' headings.
 const (
 	readyHeading         = "READY TO MERGE"
 	roundLimitHeading    = "ROUND LIMIT REACHED"
@@ -154,23 +151,17 @@ var headings = map[string]string{
 	MergeRefused: mergeRefusedHeading,
 }
 
-// HeadPosted reports whether text, a notice's HTML (HTML), is the kind's
-// notice of the head: its
-// signature in the visible text, as the legacy scripts deduplicate it
-// (already_announced), so a notice either posted counts.
-func HeadPosted(text, kind string, h Head) bool {
-	heading, ok := headings[kind]
-	return ok && strings.Contains(VisibleText(text), h.signature(heading))
-}
-
-var (
-	htmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
-	htmlTag     = regexp.MustCompile(`(?s)<[^>]*>`)
-)
-
-// VisibleText is merge_close.visible_text: the text a browser shows,
-// whitespace collapsed.
-func VisibleText(s string) string {
-	s = htmlTag.ReplaceAllString(htmlComment.ReplaceAllString(s, ""), "")
-	return strings.Join(strings.Fields(html.UnescapeString(s)), " ")
+// HeadPosted reports whether comments, the thread of target, hold the
+// kind's readiness notice Gordon recorded about the head h: the same
+// pull request and head, whatever payload each carries, so one head is
+// noticed once.
+func HeadPosted(comments []event.TaskComment, target action.Target, kind string, h Head) bool {
+	if _, ok := headings[kind]; !ok {
+		return false
+	}
+	return slices.ContainsFunc(comments, func(c event.TaskComment) bool {
+		d, ok := RecordedDetail(c, target, kind)
+		got, err := ParseHead(d)
+		return ok && err == nil && got.Repo == h.Repo && got.Number == h.Number && got.SHA == h.SHA
+	})
 }

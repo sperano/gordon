@@ -17,7 +17,7 @@ function stored(
 ): Attachment {
   return {
     id,
-    vikunjaId: null,
+    
     uploadId,
     fileName,
     contentType: "image/png",

@@ -8,7 +8,6 @@ export type Route =
 	| { page: 'graph'; id: string }
 	| { page: 'history'; id: string }
 	| { page: 'cost'; id: string }
-	| { page: 'vikunja'; vikunjaId: number }
 	| { page: 'board'; project: string | null }
 	| { page: 'list'; project: string | null }
 	| { page: 'new' }
@@ -28,8 +27,6 @@ const GRAPH_PATH = /^\/tasks\/(\d+)\/graph\/?$/;
 const HISTORY_PATH = /^\/tasks\/(\d+)\/history\/?$/;
 /** A task's cost: what its runs' runners reported. */
 const COST_PATH = /^\/tasks\/(\d+)\/cost\/?$/;
-/** An old Vikunja task link: /vikunja/tasks/{id}, a positive integer. */
-const VIKUNJA_PATH = /^\/vikunja\/tasks\/([1-9]\d*)\/?$/;
 /** /board is every project's board, /board/{project} one project's. */
 const BOARD_PATH = /^\/board(?:\/([^/]+))?\/?$/;
 /** /list is every project's task list, /list/{project} one project's. */
@@ -39,8 +36,8 @@ const SETTINGS_PATH = /^\/settings(?:\/([^/]+))?\/?$/;
 
 /** The page pathname shows: the inbox at / and /inbox, a task at
  * /tasks/{id}, its parent page at /tasks/{id}/graph, its history at
- * /tasks/{id}/history, its cost at /tasks/{id}/cost, an old Vikunja link
- * at /vikunja/tasks/{id}, a board at /board and /board/{project}, a task
+ * /tasks/{id}/history, its cost at /tasks/{id}/cost, a board at /board
+ * and /board/{project}, a task
  * list at /list and /list/{project}, the
  * new-task form at /new, a project's settings at /settings and
  * /settings/{project}, the new-project form at /projects/new, Gordon's
@@ -83,10 +80,6 @@ export function routeOf(pathname: string): Route {
 	const cost = COST_PATH.exec(pathname);
 	if (cost) {
 		return { page: 'cost', id: cost[1] };
-	}
-	const vikunja = VIKUNJA_PATH.exec(pathname);
-	if (vikunja && Number.isSafeInteger(Number(vikunja[1]))) {
-		return { page: 'vikunja', vikunjaId: Number(vikunja[1]) };
 	}
 	const board = BOARD_PATH.exec(pathname);
 	if (board) {

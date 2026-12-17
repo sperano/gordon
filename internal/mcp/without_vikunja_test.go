@@ -25,7 +25,7 @@ func withGordonOnly(f *fixture) {
 }
 
 // TestGetTaskWithoutVikunja: a related task without a Vikunja task reads
-// without vikunja_id and with its row's description.
+// with its row's description.
 func TestGetTaskWithoutVikunja(t *testing.T) {
 	f := newFixture(t)
 	withGordonOnly(f)

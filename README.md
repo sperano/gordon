@@ -280,15 +280,10 @@ labels, ntfy and auto-merge.
   backstop pass catches the rest) into Gordon's `wake` command.
 - `internal/notice`: Gordon's task-thread and GitHub notices, in Markdown:
   their exact texts in `testdata/` (sillage parses the start notice's
-  opener; `testdata/html/` keeps the HTML ones Gordon recorded before, which
-  its readers still recognise: `HTML` renders a Markdown notice to the HTML
-  they read), which carry no kind or action marker, and the readers of the
-  markers older notices carried (the legacy `<!-- kelos:<kind> -->` kind
-  markers and the action markers), so a notice posted before Gordon recorded
-  its posts still counts. A marker counts only on a comment by Gordon's own
-  Vikunja user, and never on an agent reply it posted (its
-  `gordon:agent-reply` marker first, the agent's Markdown rendered without
-  raw HTML).
+  opener), which carry no marker, and their readers, which recognise a
+  notice only by Gordon's record of it: the `notice` entry it recorded on
+  the task's thread, keyed by its action (`Recorded`, `RecordedDetail`),
+  never by a comment's text, marker or author.
 
 ## Service
 
@@ -309,7 +304,8 @@ labels, ntfy and auto-merge.
 - `internal/store`: Postgres: the inbox, decisions, handled requests, runs,
   the action outbox and the typed task rows (`tasks`: status, mode, agent,
   effort, flags, the task key `task_key` every table keyed "by Vikunja id"
-  holds (the Vikunja id, or the Gordon id of a Gordon-only task) and a
+  holds (an imported task's former Vikunja id, every other task's Gordon
+  id), an imported task's creator `created_by`, and a
   Gordon-only task's `create_key`, its labels in `task_labels`, the cores
   and memory choices (`cores`, `memory`: a `core_labels` or `memory_labels`
   name, read for dispatch by `TaskResources` and `LinkedTask`), the owner's

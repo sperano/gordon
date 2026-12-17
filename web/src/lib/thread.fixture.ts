@@ -19,7 +19,7 @@ export function entry(id: number, over: Partial<Entry> = {}): Entry {
 }
 
 export function related(id: string, title: string, status: RelatedTask['status'] = 'BACKLOG'): RelatedTask {
-	return { id, vikunjaId: 1000 + Number(id), project: 'gordon', title, status };
+	return { id, project: 'gordon', title, status };
 }
 
 export function stream(uid: string, over: Partial<RunStreamData> = {}): RunStreamData {
@@ -63,7 +63,6 @@ export function thread(over: Partial<Thread> = {}): Thread {
 	return {
 		task: {
 			id: '1',
-			vikunjaId: 1001,
 			project: 'gordon',
 			title: 'Add retry',
 			status: 'RUNNING',

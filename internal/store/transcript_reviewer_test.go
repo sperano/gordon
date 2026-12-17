@@ -20,7 +20,7 @@ const reviewKeyOf = "github/sperano/gordon/r/77"
 // TaskTranscript, RecentTranscript and EntriesByKey.
 func TestTranscriptReadsNameTheReviewer(t *testing.T) {
 	s, _ := storetest.Open(t)
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusReview)}, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusReview)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	gordonID, _, err := s.TaskByKey(ctx, transcriptTask)
@@ -57,7 +57,7 @@ func TestTranscriptReadsNameTheReviewer(t *testing.T) {
 			}
 		}
 	}
-	_, page, err := s.TaskTranscript(ctx, gordonID, 0, 10)
+	page, err := s.TaskTranscript(ctx, gordonID, 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestTranscriptReadsNameTheReviewer(t *testing.T) {
 // comment of a Gordon review, reads with the review's check.
 func TestLastMessageNamesItsReviewer(t *testing.T) {
 	s, _ := storetest.Open(t)
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusReview)}, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusReview)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	gordonID, _, err := s.TaskByKey(ctx, transcriptTask)

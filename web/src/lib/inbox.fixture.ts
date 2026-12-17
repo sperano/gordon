@@ -4,7 +4,6 @@ import type { InboxTask } from './inbox';
 export function task(over: Partial<InboxTask> = {}): InboxTask {
 	return {
 		id: '1',
-		vikunjaId: 101,
 		project: 'gordon',
 		title: 'A task',
 		status: 'WAITING_ON_YOU',

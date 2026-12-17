@@ -297,7 +297,7 @@ func TestGrantProjectSettings(t *testing.T) {
 	if n, err := ws.SeedProjectSettings(ctx, []store.ProjectSettings{gordonSettings()}); n != 1 || err != nil {
 		t.Fatalf("worker SeedProjectSettings = %d, %v", n, err)
 	}
-	if n, err := ws.SyncTasks(ctx, []store.TaskRow{taskRow(1, store.StatusBacklog)}, nil); n != 1 || err != nil {
+	if n, err := ws.SeedTasks(ctx, []store.TaskRow{taskRow(1, store.StatusBacklog)}, nil); n != 1 || err != nil {
 		t.Fatalf("worker SyncTasks inheriting the settings = %d, %v", n, err)
 	}
 	if _, err := ws.UpdateProjectSettings(ctx, gordonEdit()); !denied(err) {

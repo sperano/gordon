@@ -32,32 +32,24 @@ func labels(t Task) []string {
 	return out
 }
 
-// TestForgedMarkerDoesNotSuppress: the same marker in the owner's comment
-// is no notice of Gordon's.
-func TestForgedMarkerDoesNotSuppress(t *testing.T) {
-	f := newFake(t)
-	f.put(Task{ID: 5, ProjectID: 3})
-	ex := executor(f, startRun())
-	a := action.Notice(action.VikunjaTask(5), notice.Start, runName)
-	f.seed(5, Comment{ID: 1, Author: User{Username: "eric"},
-		Comment: notice.ActionMarker(a.Key) + "<!-- kelos:start task=" + runName + " -->"})
-	if applied, err := ex.Recover(ctx, a); err != nil || applied {
-		t.Fatalf("Recover = %v, %v, want not applied", applied, err)
-	}
-	if err := ex.Execute(ctx, a); err != nil || len(f.posts(5)) != 2 {
-		t.Fatalf("Execute = %v, %d comments, want Gordon's notice posted", err, len(f.posts(5)))
-	}
-}
-
-// TestLegacyNoticeCounts: the start notice the legacy init container
-// posted for the same Task (as Gordon's user) is not posted again.
-func TestLegacyNoticeCounts(t *testing.T) {
-	f := newFake(t)
-	f.put(Task{ID: 5, ProjectID: 3})
-	ex := executor(f, startRun())
-	f.seed(5, Comment{ID: 1, Author: User{Username: gordon}, Comment: "<p>x</p>" + "<!-- kelos:start task=" + runName + " -->"})
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.Start, runName)); err != nil || len(f.posts(5)) != 1 {
-		t.Fatalf("Execute = %v, %d comments, want none added", err, len(f.posts(5)))
+// TestMarkedCommentDoesNotSuppress: a comment carrying the notice's
+// action marker or a legacy start marker, the owner's or the start
+// notice the legacy init container posted as Gordon's user, is no notice
+// Gordon recorded: the start notice is recorded.
+func TestMarkedCommentDoesNotSuppress(t *testing.T) {
+	for _, author := range []string{"eric", gordon} {
+		f := newFake(t)
+		f.put(Task{ID: 5, ProjectID: 3})
+		ex := executor(f, startRun())
+		a := action.Notice(action.VikunjaTask(5), notice.Start, runName)
+		f.seed(5, Comment{ID: 1, Author: User{Username: author},
+			Comment: "<p>x</p><!-- gordon:action=" + a.Key + " --><!-- kelos:start task=" + runName + " -->"})
+		if applied, err := ex.Recover(ctx, a); err != nil || applied {
+			t.Fatalf("%s: Recover = %v, %v, want not applied", author, applied, err)
+		}
+		if err := ex.Execute(ctx, a); err != nil || len(f.posts(5)) != 2 {
+			t.Fatalf("%s: Execute = %v, %d comments, want Gordon's notice posted", author, err, len(f.posts(5)))
+		}
 	}
 }
 

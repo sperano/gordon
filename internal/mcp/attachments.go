@@ -26,17 +26,15 @@ type Attachments struct {
 }
 
 // Attachment is one attachment of a task, as Gordon holds it: id is
-// Gordon's (get_attachment's attachment_id), vikunja_id the Vikunja
-// attachment it was imported from, if any (the id in an older
-// description's link). Missing says why its content is not stored.
+// Gordon's (get_attachment's attachment_id). Missing says why its
+// content is not stored.
 type Attachment struct {
-	ID        int64     `json:"id"`
-	VikunjaID int64     `json:"vikunja_id,omitempty"`
-	Name      string    `json:"name"`
-	Mime      string    `json:"mime"`
-	Size      int64     `json:"size"`
-	Created   time.Time `json:"created"`
-	Missing   string    `json:"missing,omitempty"`
+	ID      int64     `json:"id"`
+	Name    string    `json:"name"`
+	Mime    string    `json:"mime"`
+	Size    int64     `json:"size"`
+	Created time.Time `json:"created"`
+	Missing string    `json:"missing,omitempty"`
 }
 
 func (s *Server) listAttachments(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {
@@ -57,7 +55,7 @@ func (s *Server) listAttachments(ctx context.Context, own int64, raw json.RawMes
 }
 
 func attachment(a store.StoredAttachment) Attachment {
-	return Attachment{ID: a.ID, VikunjaID: a.VikunjaID, Name: a.FileName, Mime: a.ContentType, Size: a.Size,
+	return Attachment{ID: a.ID, Name: a.FileName, Mime: a.ContentType, Size: a.Size,
 		Created: a.CreatedAt, Missing: a.Missing}
 }
 

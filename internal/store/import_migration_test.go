@@ -88,7 +88,7 @@ func seedHistory(t *testing.T, dbURL string, key int64) {
 // entry.
 func TestCommandEntriesReadAfterTheImportedHistory(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(importParent, store.StatusBacklog)}, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(importParent, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	fanOut := store.TranscriptEntry{TaskID: importParent, Key: "command/task/201/web-f", Source: store.SourceGordon,
@@ -102,7 +102,7 @@ func TestCommandEntriesReadAfterTheImportedHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	seedHistory(t, dbURL, importParent)
-	_, recs, err := s.TaskTranscript(ctx, id, 0, 10)
+	recs, err := s.TaskTranscript(ctx, id, 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestCommandEntriesReadAfterTheImportedHistory(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("transcript %v, want %v", got, want)
 	}
-	if _, rest, err := s.TaskTranscript(ctx, id, recs[1].ID, 10); err != nil || len(rest) != 2 || rest[0].Body != "both?" {
+	if rest, err := s.TaskTranscript(ctx, id, recs[1].ID, 10); err != nil || len(rest) != 2 || rest[0].Body != "both?" {
 		t.Fatalf("after the history: %+v, %v; want the commands", rest, err)
 	}
 	if msgs, err := s.LastMessages(ctx, []int64{id}); err != nil || len(msgs) != 1 || msgs[0].Entry.Body != "both?" {

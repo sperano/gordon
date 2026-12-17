@@ -70,7 +70,7 @@ func newHeldWorld(t *testing.T) *heldWorld {
 	srv := kelostest.New(route.KelosNamespace)
 	t.Cleanup(srv.Close)
 	w := &heldWorld{store: s, dbURL: dbURL, kelos: srv, m: metrics.New(),
-		log: logging.New(&bytes.Buffer{}, slog.LevelDebug), gordonID: storetest.ImportedTaskGordonID(t, dbURL, heldID, "gordon")}
+		log: logging.New(&bytes.Buffer{}, slog.LevelDebug), gordonID: storetest.KeyedTaskGordonID(t, dbURL, heldID, "gordon")}
 	storetest.Exec(t, dbURL, `UPDATE tasks SET agent = 'claude-opus', title = 'Ship it' WHERE id = $1`, w.gordonID)
 	w.api = &kelos.Client{BaseURL: srv.URL, Namespace: route.KelosNamespace, HTTP: srv.Client()}
 	routing := profile.Defaults()
@@ -84,7 +84,7 @@ func newHeldWorld(t *testing.T) *heldWorld {
 		Owner: "w", Concurrency: 4, LeaseTTL: heldTTL, MaxAttempts: 3, Backoff: backoff,
 		Projects: &worker.Limiter{}, DeferDelay: time.Second, Metrics: w.m, Log: w.log}
 	w.holds = &Holds{Store: s}
-	vik := &Executor{Policy: routing.Policy, Agents: []string{"claude-opus"}, Runs: s, Lock: s, Notices: s,
+	vik := &Executor{Policy: routing.Policy, Agents: []string{"claude-opus"}, Runs: s, Lock: s,
 		Thread: w.thread(routing), Namespace: route.KelosNamespace, Gordon: s, Tasks: s, Starts: s}
 	ex := map[action.Kind]worker.Executor{
 		action.SubmitTask: &submit.Executor{Runs: s, Kelos: w.api, Limits: cfg.Limits, BusyDelay: heldBusyDelay,

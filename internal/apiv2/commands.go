@@ -101,25 +101,23 @@ type commandBody struct {
 // so a duplicate leaves Command out (its body is not checked against the
 // stored command).
 type CommandAccepted struct {
-	TaskID        int64             `json:"task_id"`
-	VikunjaTaskID int64             `json:"vikunja_task_id,omitempty"`
-	Command       event.CommandName `json:"command,omitempty"`
-	DeliveryKey   string            `json:"delivery_key"`
-	Duplicate     bool              `json:"duplicate"`
+	TaskID      int64             `json:"task_id"`
+	Command     event.CommandName `json:"command,omitempty"`
+	DeliveryKey string            `json:"delivery_key"`
+	Duplicate   bool              `json:"duplicate"`
 }
 
 // TaskStatus is the body of a status read: the task's typed row.
 type TaskStatus struct {
-	TaskID        int64  `json:"task_id"`
-	VikunjaTaskID int64  `json:"vikunja_task_id,omitempty"`
-	Project       string `json:"project"`
-	Title         string `json:"title"`
-	Status        string `json:"status"`
-	Mode          string `json:"mode"`
-	Agent         string `json:"agent"`
-	Effort        string `json:"effort"`
-	Local         bool   `json:"local"`
-	ManualSteps   bool   `json:"manual_steps"`
+	TaskID      int64  `json:"task_id"`
+	Project     string `json:"project"`
+	Title       string `json:"title"`
+	Status      string `json:"status"`
+	Mode        string `json:"mode"`
+	Agent       string `json:"agent"`
+	Effort      string `json:"effort"`
+	Local       bool   `json:"local"`
+	ManualSteps bool   `json:"manual_steps"`
 	// FixSuggestions is the task's fix-suggestions flag, which
 	// set-fix-suggestions sets.
 	FixSuggestions bool `json:"fix_suggestions"`
@@ -165,7 +163,7 @@ func (a *API) taskStatus(w http.ResponseWriter, r *http.Request) {
 	if writeTaskError(w, err) {
 		return
 	}
-	writeJSON(w, http.StatusOK, TaskStatus{TaskID: id, VikunjaTaskID: row.VikunjaID, Project: row.Project,
+	writeJSON(w, http.StatusOK, TaskStatus{TaskID: id, Project: row.Project,
 		Title: row.Title, Status: string(row.Status), Mode: string(row.Mode), Agent: row.Agent, Effort: row.Effort,
 		Local: row.Local, ManualSteps: row.ManualSteps, FixSuggestions: row.FixSuggestions})
 }
@@ -218,12 +216,12 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, Error{Error: strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": ")})
 		return
 	}
-	a.acceptCommand(ctx, w, id, row.VikunjaID, c)
+	a.acceptCommand(ctx, w, id, c)
 }
 
-// acceptCommand stores c, on Gordon task id (Vikunja task vikunja, 0 for
-// none), and answers 202, or 503 when the database failed.
-func (a *API) acceptCommand(ctx context.Context, w http.ResponseWriter, id, vikunja int64, c event.Command) {
+// acceptCommand stores c, on Gordon task id, and answers 202, or 503
+// when the database failed.
+func (a *API) acceptCommand(ctx context.Context, w http.ResponseWriter, id int64, c event.Command) {
 	raw, err := json.Marshal(c)
 	if err != nil {
 		panic(err) // a plain struct always marshals
@@ -235,7 +233,7 @@ func (a *API) acceptCommand(ctx context.Context, w http.ResponseWriter, id, viku
 		writeJSON(w, http.StatusServiceUnavailable, Error{Error: ReasonDatabase})
 		return
 	}
-	answer := CommandAccepted{TaskID: id, VikunjaTaskID: vikunja, Command: c.Name, DeliveryKey: d.DeliveryKey, Duplicate: dup}
+	answer := CommandAccepted{TaskID: id, Command: c.Name, DeliveryKey: d.DeliveryKey, Duplicate: dup}
 	if dup {
 		answer.Command = ""
 	}

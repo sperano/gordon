@@ -18,10 +18,10 @@ type TranscriptReader interface {
 	RecentTranscript(ctx context.Context, vikunjaID int64, exclude []string, limit int) (store.RecentTranscript, error)
 }
 
-// BriefReader reads the title and description of a Vikunja task's row
-// (store.Store.TaskBriefByVikunjaID).
+// BriefReader reads the title and description of the task row of a
+// task key (store.Store.TaskBriefByKey).
 type BriefReader interface {
-	TaskBriefByVikunjaID(ctx context.Context, vikunjaID int64) (store.TaskBrief, error)
+	TaskBriefByKey(ctx context.Context, key int64) (store.TaskBrief, error)
 }
 
 // Preparer builds the Task of every run a decision dispatches.
@@ -140,7 +140,7 @@ func (p Preparer) brief(ctx context.Context, taskID int64) *store.TaskBrief {
 	if p.Briefs == nil {
 		return nil
 	}
-	b, err := p.Briefs.TaskBriefByVikunjaID(ctx, taskID)
+	b, err := p.Briefs.TaskBriefByKey(ctx, taskID)
 	if err != nil || !b.Description.Set {
 		return nil
 	}

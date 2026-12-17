@@ -19,7 +19,7 @@ function attachment(
 ): Attachment {
   return {
     id,
-    vikunjaId: null,
+    
     uploadId,
     fileName: "shot.png",
     contentType: "image/png",

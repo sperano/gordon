@@ -173,7 +173,7 @@ func (f *fakeStore) TaskByKey(_ context.Context, vikunjaID int64) (int64, store.
 	if !ok {
 		return 0, store.TaskRow{}, pgx.ErrNoRows
 	}
-	return id, store.TaskRow{VikunjaID: vikunjaID, Mode: f.modes[vikunjaID]}, nil
+	return id, store.TaskRow{Key: vikunjaID, Mode: f.modes[vikunjaID]}, nil
 }
 
 func (f *fakeStore) ChangeTaskStatus(_ context.Context, c route.StatusChange) error {

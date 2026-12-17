@@ -66,7 +66,7 @@ describe('App search', () => {
 		const bodies: { query: string; variables: Record<string, unknown> }[] = [];
 		const fetchFn: Fetch = async (_input, init) => {
 			bodies.push(JSON.parse(init.body as string));
-			const task = { id: '9', vikunjaId: null, project: 'gordon', title: 'Find tasks', status: 'BACKLOG',
+			const task = { id: '9', project: 'gordon', title: 'Find tasks', status: 'BACKLOG',
 				archived: false, updatedAt: '1970-01-01T00:00:00Z' };
 			return new Response(JSON.stringify({ data: { searchTasks: [task] } }), { status: 200 });
 		};

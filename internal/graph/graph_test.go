@@ -29,7 +29,7 @@ var (
 // view is a task of project gordon, created and updated at the fixed
 // times plus minutes.
 func view(id int64, status store.TaskStatus, minutes int) store.TaskView {
-	return store.TaskView{ID: id, Row: store.TaskRow{VikunjaID: 1000 + id, Project: "gordon",
+	return store.TaskView{ID: id, Row: store.TaskRow{Key: 1000 + id, Project: "gordon",
 		Title: "Task " + string(rune('A'+id-1)), Status: status, Mode: store.ModeDo},
 		CreatedAt: created, UpdatedAt: updated.Add(time.Duration(minutes) * time.Minute)}
 }
@@ -125,9 +125,9 @@ func TestTaskAnswersEveryField(t *testing.T) {
 	task.Row.Mode, task.Row.Agent, task.Row.Effort, task.Row.Local, task.Row.ManualSteps =
 		store.ModeAWSApply, "claude-opus", "high", true, false
 	s := &graphtest.Store{Views: []store.TaskView{task}}
-	a := run(t, s, `{ task(id: "1") { id vikunjaId project title status mode agent effort local manualSteps
+	a := run(t, s, `{ task(id: "1") { id project title status mode agent effort local manualSteps
 		createdAt updatedAt } }`)
-	wantData(t, a, `{"task":{"id":"1","vikunjaId":1001,"project":"gordon","title":"Task A",
+	wantData(t, a, `{"task":{"id":"1","project":"gordon","title":"Task A",
 		"status":"WAITING_ON_YOU","mode":"AWS_APPLY","agent":"claude-opus","effort":"high","local":true,
 		"manualSteps":false,"createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-02T11:30:00Z"}}`)
 }

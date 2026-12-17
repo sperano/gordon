@@ -194,7 +194,7 @@ describe('App', () => {
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('gordon/Subtasks');
 		expect(screen.getByRole('main').parentElement?.classList.contains('project-colored')).toBe(false);
-		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('#101 Epic');
+		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('#5 Epic');
 		expect(bodies.map((b) => b.variables)).toEqual([{ id: '5' }]);
 		expect(load).not.toHaveBeenCalled();
 	});
@@ -217,30 +217,10 @@ describe('App', () => {
 		expect(load).not.toHaveBeenCalled();
 	});
 
-	it('replaces an old Vikunja link with the Gordon task page', async () => {
-		const bodies: { query: string; variables: Record<string, unknown> }[] = [];
-		const fetchFn: Fetch = async (_input, init) => {
-			const body = JSON.parse(init.body as string);
-			bodies.push(body);
-			const data = body.query.includes('taskByVikunjaId') ? { taskByVikunjaId: { id: '9' } } : { task: null };
-			return new Response(JSON.stringify({ data }), { status: 200 });
-		};
-		const replaceState = vi.spyOn(window.history, 'replaceState');
-		render(App, { loadLimits, loadProjects, pathname: '/vikunja/tasks/42', load: vi.fn(async () => EMPTY), now: () => 0, fetchFn });
-		await act(() => new Promise((r) => setTimeout(r, 0)));
-		expect(bodies[0].variables).toEqual({ vikunjaId: 42 });
-		expect(replaceState).toHaveBeenCalledWith(null, '', '/tasks/9');
-		expect(bodies[1].variables).toEqual({ id: '9' });
-		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Task 9');
-		replaceState.mockRestore();
-	});
-
-	it('says when an old Vikunja link has no Gordon task', async () => {
-		const fetchFn: Fetch = async () => new Response(JSON.stringify({ data: { taskByVikunjaId: null } }), { status: 200 });
-		render(App, { loadLimits, loadProjects, pathname: '/vikunja/tasks/42', load: vi.fn(async () => EMPTY), now: () => 0, fetchFn });
-		await act(() => new Promise((r) => setTimeout(r, 0)));
-		expect(screen.getByText(/No Gordon task for Vikunja task 42/)).toBeTruthy();
-		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Task');
+	it('says no page has an old Vikunja link address', () => {
+		render(App, { loadLimits, loadProjects, pathname: '/vikunja/tasks/42', load: vi.fn(async () => EMPTY), now: () => 0 });
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Not found');
+		expect(screen.getByRole('main').textContent).toContain('No page has this address.');
 	});
 
 	it('says no page has an unknown address', () => {

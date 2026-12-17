@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sperano/gordon/internal/lifecycle/lifecycletest"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 )
@@ -123,16 +122,14 @@ func (noLock) WithTargetLock(ctx context.Context, _ string, fn func(context.Cont
 
 // testPolicy is the executors' policy in these tests.
 func testPolicy() profile.Policy {
-	p := profile.Defaults().Policy
-	p.VikunjaWebURL = "https://vikunja.example"
-	return p
+	return profile.Defaults().Policy
 }
 
 // executor writes f's tasks, rows, threads and sends, and queues in its
 // inbox.
 func executor(f *fake, rs runs) *Executor {
 	return &Executor{Policy: testPolicy(), Agents: []string{"claude-opus", "gpt-sol"}, Runs: rs, Lock: noLock{},
-		Notices: lifecycletest.New(fakeNow), Thread: f.thread, Sends: f.sends, Namespace: "kelos-agents",
+		Thread: f.thread, Sends: f.sends, Namespace: "kelos-agents",
 		Gordon: f.g, Tasks: f.g, PushRows: f.g, MajorRows: f.g, Starts: f.starts, TaskAgents: f.g, TaskMoves: f.g,
 		Projects: testProjects()}
 }

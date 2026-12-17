@@ -17,8 +17,8 @@ import {
 	type SortColumn
 } from './tasklist';
 
-const EPIC = { id: '13', vikunjaId: 113, title: 'Epic' };
-const OTHER = { id: '14', vikunjaId: 114, title: 'apex' };
+const EPIC = { id: '13', title: 'Epic' };
+const OTHER = { id: '14', title: 'apex' };
 
 function row(over: Parameters<typeof summary>[0] = {}, parent?: ListRow['parent']): ListRow {
 	return { task: summary(over), parent };
@@ -83,15 +83,7 @@ describe('rowShows', () => {
 		['#102', false],
 		['nothing', false]
 	])('matches filter %j on the title or #id', (filter, shown) => {
-		expect(rowShows(row({ vikunjaId: 101, title: 'Add retry' }), filter, false)).toBe(shown);
-	});
-
-	it.each([
-		['#57', true],
-		['57', true],
-		['#58', false]
-	])('matches filter %j on the Gordon id of a task without a Vikunja id', (filter, shown) => {
-		expect(rowShows(row({ id: '57', vikunjaId: null, title: 'Gordon only' }), filter, false)).toBe(shown);
+		expect(rowShows(row({ id: '101', title: 'Add retry' }), filter, false)).toBe(shown);
 	});
 });
 
@@ -99,7 +91,6 @@ describe('sortRows', () => {
 	const a = row(
 		{
 			id: '1',
-			vikunjaId: 3,
 			title: 'beta',
 			project: 'vigie',
 			status: 'REVIEW',
@@ -113,7 +104,6 @@ describe('sortRows', () => {
 	);
 	const b = row({
 		id: '2',
-		vikunjaId: 1,
 		title: 'Alpha',
 		project: 'Gordon',
 		status: 'RUNNING',
@@ -126,7 +116,6 @@ describe('sortRows', () => {
 	const c = row(
 		{
 			id: '3',
-			vikunjaId: 2,
 			title: 'gamma',
 			project: 'wiki',
 			status: 'BACKLOG',
@@ -141,23 +130,23 @@ describe('sortRows', () => {
 
 	it.each([
 		['id', [1, 2, 3]],
-		['title', [1, 3, 2]],
-		['project', [1, 3, 2]],
-		['status', [2, 1, 3]],
-		['mode', [3, 2, 1]],
-		['agent', [1, 2, 3]],
-		['effort', [1, 3, 2]],
-		['parent', [1, 2, 3]],
-		['created', [1, 2, 3]],
-		['updated', [3, 1, 2]]
+		['title', [2, 1, 3]],
+		['project', [2, 1, 3]],
+		['status', [3, 2, 1]],
+		['mode', [1, 3, 2]],
+		['agent', [2, 3, 1]],
+		['effort', [2, 1, 3]],
+		['parent', [2, 3, 1]],
+		['created', [2, 3, 1]],
+		['updated', [1, 2, 3]]
 	] as [SortColumn, number[]][])('sorts by %s ascending, and the reverse descending', (column, ids) => {
-		expect(sortRows([a, b, c], { column, direction: 'asc' }).map((r) => r.task.vikunjaId)).toEqual(ids);
-		expect(sortRows([a, b, c], { column, direction: 'desc' }).map((r) => r.task.vikunjaId)).toEqual([...ids].reverse());
+		expect(sortRows([a, b, c], { column, direction: 'asc' }).map((r) => Number(r.task.id))).toEqual(ids);
+		expect(sortRows([a, b, c], { column, direction: 'desc' }).map((r) => Number(r.task.id))).toEqual([...ids].reverse());
 	});
 
 	it('sorts ready to merge between review and done', () => {
 		const rows = (['DONE', 'READY_TO_MERGE', 'REVIEW'] as const).map((status, i) =>
-			row({ id: String(i + 1), vikunjaId: 101 + i, status })
+			row({ id: String(i + 1), status })
 		);
 		expect(sortRows(rows, { column: 'status', direction: 'asc' }).map((r) => r.task.status)).toEqual([
 			'REVIEW',
@@ -166,17 +155,16 @@ describe('sortRows', () => {
 		]);
 	});
 
-	it('sorts a task without a Vikunja id by its Gordon id, as its number shows', () => {
-		const rows = [row({ id: '7', vikunjaId: 9 }), row({ id: '5', vikunjaId: null }), row({ id: '8', vikunjaId: 2 })];
-		expect(sortRows(rows, { column: 'id', direction: 'asc' }).map((r) => r.task.id)).toEqual(['8', '5', '7']);
-		const tied = [row({ id: '6', vikunjaId: null, agent: 'x' }), row({ id: '9', vikunjaId: 4, agent: 'x' })];
-		expect(sortRows(tied, { column: 'agent', direction: 'desc' }).map((r) => r.task.id)).toEqual(['9', '6']);
+	it('sorts by the Gordon id, as the number shows', () => {
+		const rows = [row({ id: '7' }), row({ id: '5' }), row({ id: '8' })];
+		expect(sortRows(rows, { column: 'id', direction: 'asc' }).map((r) => r.task.id)).toEqual(['5', '7', '8']);
+		expect(sortRows(rows, { column: 'id', direction: 'desc' }).map((r) => r.task.id)).toEqual(['8', '7', '5']);
 	});
 
-	it('breaks ties by Vikunja id, lowest first, in both directions', () => {
-		const rows = [row({ vikunjaId: 9, agent: 'x' }), row({ vikunjaId: 4, agent: 'x' })];
-		expect(sortRows(rows, { column: 'agent', direction: 'asc' }).map((r) => r.task.vikunjaId)).toEqual([4, 9]);
-		expect(sortRows(rows, { column: 'agent', direction: 'desc' }).map((r) => r.task.vikunjaId)).toEqual([4, 9]);
+	it('breaks ties by Gordon id, lowest first, in both directions', () => {
+		const rows = [row({ id: '9', agent: 'x' }), row({ id: '6', agent: 'x' })];
+		expect(sortRows(rows, { column: 'agent', direction: 'asc' }).map((r) => r.task.id)).toEqual(['6', '9']);
+		expect(sortRows(rows, { column: 'agent', direction: 'desc' }).map((r) => r.task.id)).toEqual(['6', '9']);
 	});
 
 	it('leaves its input in order', () => {

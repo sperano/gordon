@@ -39,9 +39,9 @@ func want(t *testing.T, texts map[string]json.RawMessage, key string) string {
 
 func TestTextsGolden(t *testing.T) {
 	l := golden(t)
-	c := Chain{Web: "https://vikunja.example", NoAgentLabel: "no-agent",
+	c := Chain{Web: "https://gordon.example/", NoAgentLabel: "no-agent",
 		AgentUsers: []string{"claude-opus", "gpt-sol"}}
-	sub := event.Task{ID: 12, Index: 3, Title: `Ship <it> & "more"`}
+	sub := event.Task{ID: 12, GordonID: 41, Index: 3, Title: `Ship <it> & "more"`}
 	unanswered := func(c int64, assigned []string, reason string) string {
 		return UnansweredText("/gordon", c, []string{UnansweredReason(reason, "no-agent", []string{"claude-opus", "gpt-sol"}, assigned)})
 	}
@@ -64,11 +64,12 @@ func TestTextsGolden(t *testing.T) {
 		"chain_done":        c.DoneText([]string{"https://github.com/o/r/pull/1", "https://github.com/o/r/pull/2?a=1&b=2"}, false),
 		"chain_done_none":   c.DoneText(nil, false),
 		"chain_done_closed": c.DoneText([]string{"https://github.com/o/r/pull/1"}, true),
-		// Gordon's own: the cycle.
+		// Gordon's own: the cycle; a member without a Gordon id is not
+		// linked.
 		"chain_cycle": c.CycleText([]event.Task{sub, {ID: 13, Title: "Other"}}),
 		// Sibling pull requests changing the same files.
-		"pr_overlap": c.OverlapText(event.Task{ID: 13, Index: 2, Title: "Other"}, sub),
-		"merge_held": c.HeldText("0123456789abcdef", event.Task{ID: 13, Index: 2, Title: "Other"}),
+		"pr_overlap": c.OverlapText(event.Task{ID: 13, GordonID: 2, Index: 2, Title: "Other"}, sub),
+		"merge_held": c.HeldText("0123456789abcdef", event.Task{ID: 13, GordonID: 2, Index: 2, Title: "Other"}),
 		// An agent's subtasks: its proposals, and the results of a wake.
 		"subtasks_proposed": ProposedText("claude-opus", "/gordon", []Proposed{{Title: "Fix <it>", Mode: "do"},
 			{Title: "Test", Mode: "do"}}),
@@ -95,132 +96,6 @@ func TestPickLineGolden(t *testing.T) {
 	}
 	if PickLine(TaskStartedLines, "vikunja-x-1-retry2") != PickLine(TaskStartedLines, "vikunja-x-1") {
 		t.Error("a restart's opener differs from its original's")
-	}
-}
-
-// TestTrustOnlyGordon pins that a marker counts only on a comment by
-// Gordon's own user: anyone else pasting one suppresses nothing.
-func TestTrustOnlyGordon(t *testing.T) {
-	body := `<p>NEXT UP: <a href="https://vikunja.example/tasks/12">x</a></p>` + "<!-- kelos:chain-started -->"
-	forged := []event.TaskComment{{ID: 1, Author: "eric", Body: body}}
-	if ChainStartedFor(forged, "gordon", 12) {
-		t.Error("a chain-started marker by the owner counted")
-	}
-	ours := []event.TaskComment{{ID: 2, Author: "gordon", Body: body}}
-	if !ChainStartedFor(ours, "gordon", 12) {
-		t.Error("Gordon's own chain-started notice was not found")
-	}
-	if ChainStartedFor(ours, "gordon", 1) {
-		t.Error("the notice of subtask 12 counted for subtask 1 (prefix of its link)")
-	}
-	if ChainStartedFor(ours, "", 12) {
-		t.Error("with no service user configured, a comment was trusted")
-	}
-}
-
-// TestChainStartedForLinks: a started notice counts for the task whose
-// link ends in /tasks/<id>, on Vikunja's page (notices posted before) or
-// Gordon's, and for no task whose id only ends or starts the same.
-func TestChainStartedForLinks(t *testing.T) {
-	for _, web := range []string{"https://vikunja.example", "https://gordon.example/vikunja"} {
-		c := Chain{Web: web}
-		body := HTML(c.StartedText(event.Task{ID: 12, Index: 3, Title: "x"}))
-		ours := []event.TaskComment{{ID: 1, Author: "gordon", Body: body}}
-		if !ChainStartedFor(ours, "gordon", 12) {
-			t.Errorf("%s: the notice of subtask 12 was not found: %s", web, body)
-		}
-		for _, other := range []int64{1, 2, 120} {
-			if ChainStartedFor(ours, "gordon", other) {
-				t.Errorf("%s: the notice of subtask 12 counted for subtask %d", web, other)
-			}
-		}
-	}
-}
-
-// TestChainStartedWithoutMarker: a chain-started notice posted without the
-// legacy marker is found by its opening phrase in its HTML, by Gordon's
-// user only.
-func TestChainStartedWithoutMarker(t *testing.T) {
-	c := Chain{Web: "https://vikunja.example"}
-	body := HTML(c.StartedText(event.Task{ID: 12, Index: 3, Title: "x"}))
-	if !ChainStartedFor([]event.TaskComment{{ID: 1, Author: "gordon", Body: body}}, "gordon", 12) {
-		t.Errorf("Gordon's unmarked chain-started notice was not found: %s", body)
-	}
-	if ChainStartedFor([]event.TaskComment{{ID: 1, Author: "eric", Body: body}}, "gordon", 12) {
-		t.Error("an unmarked chain-started notice by the owner counted")
-	}
-	stopped := HTML(c.StoppedText(event.Task{ID: 12, Title: "Next up: next up in the chain"}))
-	if ChainStartedFor([]event.TaskComment{{ID: 1, Author: "gordon", Body: stopped}}, "gordon", 12) {
-		t.Errorf("a chain-stopped notice whose title quotes the phrase counted as started: %s", stopped)
-	}
-}
-
-// TestIsChain: a chain notice's HTML is told by its legacy marker when it
-// carries any, else by its opening phrase at its start.
-func TestIsChain(t *testing.T) {
-	done := HTML(Chain{}.DoneText(nil, false))
-	sub := event.Task{ID: 41, Title: "First"}
-	waiting, stopped, noAgent := HTML(Chain{}.WaitingText(sub)), HTML(Chain{}.StoppedText(sub)), HTML(Chain{}.NoAgentText())
-	started := HTML(Chain{}.StartedText(sub))
-	legacy := goldenFile(t, "testdata/html/texts.json")
-	cases := []struct {
-		name, text, kind string
-		want             bool
-	}{
-		{"unmarked done", done, ChainDone, true},
-		{"unmarked done is not started", done, ChainStarted, false},
-		{"unmarked waiting", waiting, ChainWaiting, true},
-		{"unmarked waiting is not stopped", waiting, ChainStopped, false},
-		{"unmarked stopped", stopped, ChainStopped, true},
-		{"unmarked stopped is not waiting", stopped, ChainWaiting, false},
-		{"unmarked no-agent", noAgent, ChainNoAgent, true},
-		{"unmarked no-agent is not done", noAgent, ChainDone, false},
-		{"unmarked started", started, ChainStarted, true},
-		{"unmarked started is not stopped", started, ChainStopped, false},
-		{"legacy started", legacy["chain_started"], ChainStarted, true},
-		{"legacy nested started", legacy["chain_started_nested"], ChainStarted, true},
-		{"legacy parallel started", legacy["chain_started_parallel"], ChainStarted, true},
-		{"legacy parallel nested started", legacy["chain_started_parallel_nested"], ChainStarted, true},
-		{"legacy started is not waiting", legacy["chain_started"], ChainWaiting, false},
-		{"phrase not at the start", "<p>NOTE: " + chainDoneMark + "</p>", ChainDone, false},
-		{"marker wins over the phrase", done + "<!-- kelos:merged -->", ChainDone, false},
-		{"legacy marker", "<p>x</p><!-- kelos:chain-no-agent -->", ChainNoAgent, true},
-		{"not a chain kind", "<p>" + chainDoneMark + "</p>", Merged, false},
-	}
-	for _, c := range cases {
-		if got := IsChain(c.text, c.kind); got != c.want {
-			t.Errorf("%s: IsChain = %v, want %v", c.name, got, c.want)
-		}
-	}
-}
-
-func TestActionMarkerStaysAComment(t *testing.T) {
-	m := ActionMarker("post-notice:vikunja/task/1:stop:a--b,c>d")
-	inner := strings.TrimSuffix(strings.TrimPrefix(m, "<!-- "), " -->")
-	if strings.Contains(inner, "--") || strings.Contains(inner, ">") {
-		t.Errorf("marker %q can end the HTML comment early", m)
-	}
-	if ActionMarker("a:b") == ActionMarker("a:c") {
-		t.Error("distinct keys share a marker")
-	}
-}
-
-func TestMergedPRs(t *testing.T) {
-	merged := `<p>MERGED: <a href="https://github.com/o/r/pull/3">#3</a></p>` + "<!-- kelos:merged -->"
-	old := `<p>Merged: <a href="https://github.com/o/r/pull/4">#4</a></p>`
-	nested := `<ul><li><a href="https://github.com/o/r/pull/5?x=1&amp;y=2">p</a></li></ul>` + "<!-- kelos:chain-done -->"
-	unmarked := HTML(MergedText("https://github.com/o/r/pull/6"))
-	unmarkedDone := HTML(Chain{}.DoneText([]string{"https://github.com/o/r/pull/7"}, true))
-	got := MergedPRs([][]event.TaskComment{
-		{{Author: "gordon", Body: merged}, {Author: "eric", Body: `MERGED: <a href="https://evil/pull/9">`}},
-		{{Author: "gordon", Body: old}, {Author: "gordon", Body: merged}},
-		{{Author: "gordon", Body: nested}},
-		{{Author: "gordon", Body: unmarked}, {Author: "gordon", Body: unmarkedDone}},
-	}, "gordon")
-	wantPRs := []string{"https://github.com/o/r/pull/3", "https://github.com/o/r/pull/4", "https://github.com/o/r/pull/5?x=1&y=2",
-		"https://github.com/o/r/pull/6", "https://github.com/o/r/pull/7"}
-	if strings.Join(got, " ") != strings.Join(wantPRs, " ") {
-		t.Errorf("merged PRs %v, want %v", got, wantPRs)
 	}
 }
 
