@@ -188,6 +188,7 @@ func TestAskTokenReadsAnyTask(t *testing.T) {
 		if msg := f.callError(tool, `{"task_id":99`+attachmentArg(tool)+`}`); msg != "task 99 not found" {
 			t.Errorf("%s 99: %q", tool, msg)
 		}
+		checkLastObserved(t, f, tool, ResultNotFound)
 	}
 	f.store.idErr = map[int64]error{10: errors.New("db down")}
 	if msg := f.callError(ToolGetTask, `{"task_id":10}`); msg != "task row unavailable, retry later" {
@@ -359,6 +360,7 @@ func checkReachesAnyTask(t *testing.T, f *fixture, cmds *fakeCommands, tool stri
 	if got := f.callError(tool, args("99")); got != "task 99 not found" {
 		t.Errorf("task 99: %q, want task 99 not found", got)
 	}
+	checkLastObserved(t, f, tool, ResultNotFound)
 	var got []int64
 	for _, c := range cmds.accepted {
 		if c.Name != name {
@@ -368,5 +370,18 @@ func checkReachesAnyTask(t *testing.T, f *fixture, cmds *fakeCommands, tool stri
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("commands on %v, want %v", got, want)
+	}
+}
+
+// checkLastObserved wants the last call f observed to be tool's, with
+// result.
+func checkLastObserved(t *testing.T, f *fixture, tool, result string) {
+	t.Helper()
+	if len(f.observed) == 0 {
+		t.Errorf("%s: nothing observed, want result %s", tool, result)
+		return
+	}
+	if got, want := f.observed[len(f.observed)-1], tool+"/"+result; got != want {
+		t.Errorf("observed %q, want %q", got, want)
 	}
 }

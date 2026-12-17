@@ -81,7 +81,8 @@ func (s *Server) setRelation(ctx context.Context, task int64, raw json.RawMessag
 // askSetRelation is set_relation for an ask token, which reads every
 // task: from the asked task, or the task task_id names, to any other
 // existing task. A relation widens no ask's scope, so none is refused for
-// its project or relations.
+// its project or relations; like the owner's own, it does widen both
+// tasks' task tokens to each other.
 func (s *Server) askSetRelation(ctx context.Context, task int64, raw json.RawMessage) (any, *toolError) {
 	var a relationArgs
 	if err := decodeArgs(raw, &a); err != nil {

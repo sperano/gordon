@@ -3190,9 +3190,9 @@ when only Gordon holds it), the MAC an HMAC-SHA256 of the task id
 under `GORDON_MCP_KEY_FILE`, the cluster triage's identity token (see
 "Cluster triage identity"), which reaches only that identity's tools, a
 workstation agent's identity token (see "Workstation agents"), which
-names the task of every call, or an ask's token (see "Ask token"), which reads the task's row,
+names the task of every call, or an ask's token (see "Ask token"), which reads any task's row,
 transcript, relations, subtasks and attachments (not its post-merge
-steps) and the GitHub App's rate limits, and creates and updates tasks
+steps), finds tasks with `search_tasks`, reads the GitHub App's rate limits, and creates and updates tasks
 (subtasks, relations, flags, moves) but posts no comment and starts no run of its task unless it sends the owner's start or do (`start_task`, `send_do`, see "Ask token"). The worker renders it into a run's Task as
 `{{.mcp_token}}` for every run whose identity names a task (the task
 families; not pull request runs): a template that names it builds only
@@ -3223,7 +3223,8 @@ never an agent), 405 another method than `POST`, 413 a body over 64 KiB,
 503 with eight requests in flight. Each request's reads are bounded to
 30 s.
 
-A token reads its own task and the tasks directly related to it (parent,
+A token other than an ask's (see "Ask token") reads its own task and
+the tasks directly related to it (parent,
 subtask, blocked by, blocking, related, from Gordon's `task_relations`);
 any other task id is refused with the same message whether or not it
 exists. `list_relations` and `list_subtasks` of a related task list only
@@ -3438,8 +3439,11 @@ any other Gordon id of any project, a missing one refused as
 to a scope), `list_attachments`, `get_attachment` and
 `github_rate_limits`, and finds tasks with the global chat's
 `search_tasks` (see "Global chat identity"). The owner asks about any
-task from any other; a relation it sets widens nothing, so neither the
-reads nor its writes keep the task token's one-hop scope.
+task from any other, so neither the reads nor its writes keep the task
+token's one-hop scope.
+A relation it sets is the owner's, like one set on the task page: it
+widens the one-hop scope of both tasks' task tokens, a run of either
+then reading the other (across projects too).
 It creates and updates tasks with the task token's writes on the asked
 task: `create_subtask`, `create_subtasks`, `set_relation`, `set_flag`,
 `move_task` and `create_task`, each an agent command like a task token's (same
