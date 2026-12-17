@@ -29,6 +29,7 @@ import (
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
+	"github.com/sperano/gordon/internal/tasklabel"
 	"github.com/sperano/gordon/internal/upstream"
 	"github.com/sperano/gordon/internal/worker"
 )
@@ -366,6 +367,33 @@ func TestVariantLimitKeepsSubmissionsQueued(t *testing.T) {
 	e.perform(t)
 	if st, _, _ := e.action(t, name); st != store.ActionDone || len(e.kelos.Creates()) != 1 {
 		t.Fatalf("after a slot freed: %s, %d creates", st, len(e.kelos.Creates()))
+	}
+}
+
+// TestVariantLimitCountsLegacyLabelledTasks: a Task labelled with the
+// variant under the legacy prefix holds a slot of its variant, and of no
+// other.
+func TestVariantLimitCountsLegacyLabelledTasks(t *testing.T) {
+	e := newEnv(t, dispatch.Limits{Default: 2})
+	legacy := func(name, variant string) kelos.Task {
+		tk := running(name, variant, "vigie", "", kelos.PhaseRunning)
+		tk.Metadata.Labels = map[string]string{tasklabel.LegacyName(tasklabel.Variant): variant}
+		return tk
+	}
+	e.kelos.Put(running("other-1", "claude-opus", "vigie", "", kelos.PhaseRunning))
+	e.kelos.Put(legacy("legacy-1", "claude-opus"))
+	e.kelos.Put(legacy("legacy-sonnet-1", "claude-sonnet"))
+	name := e.implement(t, implementID, "claude-opus")
+	e.perform(t)
+	if st, _, msg := e.action(t, name); st != store.ActionPending || msg != "variant claude-opus runs 2 of 2" ||
+		len(e.kelos.Creates()) != 0 {
+		t.Fatalf("over the limit: %s, %q, %d creates; want queued at 2 of 2", st, msg, len(e.kelos.Creates()))
+	}
+	e.kelos.SetPhase("legacy-1", kelos.PhaseSucceeded)
+	e.due(t)
+	e.perform(t)
+	if st, _, _ := e.action(t, name); st != store.ActionDone || len(e.kelos.Creates()) != 1 {
+		t.Fatalf("after the legacy Task finished: %s, %d creates", st, len(e.kelos.Creates()))
 	}
 }
 

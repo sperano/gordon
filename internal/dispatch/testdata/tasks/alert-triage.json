@@ -8,8 +8,8 @@
       "kelos.spe.quebec/mode": "triage",
       "kelos.spe.quebec/profile": "cluster-triage",
       "kelos.spe.quebec/role": "cluster-triage",
-      "vikunja.spe.quebec/task": "900",
-      "vikunja.spe.quebec/variant": "claude-opus"
+      "task.spe.quebec/task": "900",
+      "task.spe.quebec/variant": "claude-opus"
     },
     "annotations": {
       "gordon.spe.quebec/alert-batch": "41"

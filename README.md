@@ -409,6 +409,10 @@ labels, ntfy and auto-merge.
   failure notices, a post-merge step's log on its task's transcript with its
   task's requeue, and the task's status: a task's own run that ended leaves
   its queued or running task waiting on you, a limit stop queues it).
+- `internal/tasklabel`: The Kelos Task label and annotation keys the
+  dispatch configuration and Gordon share, under `task.spe.quebec/`,
+  each read under its legacy `vikunja.spe.quebec/` key too while Tasks
+  rendered with it live.
 - `internal/upstream`: GET-only GitHub reader (pull requests, their files, reviews and comments, listings),
   bounded per provider.
 - `internal/githubapp`: The GitHub App's installation tokens (RS256 JWT),

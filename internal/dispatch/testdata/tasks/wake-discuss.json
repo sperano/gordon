@@ -8,18 +8,18 @@
       "gordon.spe.quebec/managed": "true",
       "kelos.spe.quebec/mode": "discuss",
       "kelos.spe.quebec/profile": "discuss-default",
-      "vikunja.spe.quebec/discuss": "true",
-      "vikunja.spe.quebec/project": "gordon",
-      "vikunja.spe.quebec/role": "task-wake",
-      "vikunja.spe.quebec/task": "1624",
-      "vikunja.spe.quebec/variant": "claude-opus"
+      "task.spe.quebec/discuss": "true",
+      "task.spe.quebec/project": "gordon",
+      "task.spe.quebec/role": "task-wake",
+      "task.spe.quebec/task": "1624",
+      "task.spe.quebec/variant": "claude-opus"
     },
     "annotations": {
       "gordon.spe.quebec/config-version": "hollingsworth-bf18aa5/fixture-hollingsworth-bf18aa5",
       "gordon.spe.quebec/inbox": "42",
-      "vikunja.spe.quebec/repository": "sperano/gordon",
-      "vikunja.spe.quebec/source": "vikunja",
-      "vikunja.spe.quebec/source-instance": "vikunja.spe.quebec"
+      "task.spe.quebec/repository": "sperano/gordon",
+      "task.spe.quebec/source": "vikunja",
+      "task.spe.quebec/source-instance": "vikunja.spe.quebec"
     }
   },
   "spec": {

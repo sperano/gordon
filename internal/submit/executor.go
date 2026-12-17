@@ -23,6 +23,7 @@ import (
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/tasklabel"
 	"github.com/sperano/gordon/internal/worker"
 )
 
@@ -354,7 +355,7 @@ func (e *Executor) admitTasks(r store.SubmitRun, tasks []kelos.Task) *notice.Hol
 		if never {
 			stale++
 		}
-		if t.Metadata.Labels[dispatch.VariantLabel] != r.Variant || t.Phase() == kelos.PhaseWaiting {
+		if tasklabel.Get(t.Metadata.Labels, tasklabel.Variant) != r.Variant || t.Phase() == kelos.PhaseWaiting {
 			continue
 		}
 		if never {

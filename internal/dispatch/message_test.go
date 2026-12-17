@@ -73,7 +73,7 @@ func TestMessageFollowUpIsBuilt(t *testing.T) {
 			if strings.Contains(prompt, "Comment:") || strings.Contains(prompt, "comment (HTML)") {
 				t.Errorf("prompt names a comment:\n%s", prompt)
 			}
-			if got, ok := rn.Task.Metadata.Annotations["vikunja.spe.quebec/comment"]; !ok || got != "" {
+			if got, ok := rn.Task.Metadata.Annotations["task.spe.quebec/comment"]; !ok || got != "" {
 				t.Errorf("comment annotation %q (%v)", got, ok)
 			}
 		})
@@ -124,7 +124,7 @@ func TestMessageFollowUpRefusesACommentOnlyTemplate(t *testing.T) {
 			if where == "prompt" {
 				fam.Prompt = "Comment: {{.comment}}\n\n{{.Body}}"
 			} else {
-				fam.Annotations = map[string]string{"vikunja.spe.quebec/comment": "{{.comment}}"}
+				fam.Annotations = map[string]string{"task.spe.quebec/comment": "{{.comment}}"}
 			}
 			cfg.Families[run.TaskFollowUp] = fam
 			b := dispatch.Builder{Routing: profile.Defaults(), Config: cfg}
