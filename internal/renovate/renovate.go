@@ -1,5 +1,5 @@
 // Package renovate reads the updates a Renovate pull request proposes
-// from its body's update table, and renders the Vikunja task Gordon
+// from its body's update table, and renders the task Gordon
 // creates for each major one: its title, its description (the pull
 // request's link and its release notes) and the plain-text mark that
 // identifies the update, package and target major version, so a

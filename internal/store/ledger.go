@@ -78,7 +78,7 @@ func runRecord(ctx context.Context, q querier, name string, lock bool) (route.Ru
 	return rec, true, nil
 }
 
-// TaskRuns returns the runs of a Vikunja task in the given families.
+// TaskRuns returns the runs of a task in the given families.
 func (l *Ledger) TaskRuns(taskID int64, families []run.Family) []route.RunRecord {
 	if l.Err != nil {
 		return nil
@@ -135,7 +135,7 @@ func (l *Ledger) PRRuns(workspace string, pr int) []route.RunRecord {
 	return out
 }
 
-// TaskStatus returns a Vikunja task's row status, "" when it has no row.
+// TaskStatus returns a task's row status, "" when it has no row.
 func (l *Ledger) TaskStatus(taskID int64) string {
 	if l.Err != nil {
 		return ""
@@ -148,13 +148,13 @@ func (l *Ledger) TaskStatus(taskID int64) string {
 	return status
 }
 
-// TaskArchived reports whether a Vikunja task's row is archived (the
+// TaskArchived reports whether a task's row is archived (the
 // import's read-only tasks); false for a task without a row.
 func (l *Ledger) TaskArchived(taskID int64) bool {
 	return l.exists(`SELECT EXISTS (SELECT 1 FROM tasks WHERE task_key = $1 AND archived_at IS NOT NULL)`, taskID)
 }
 
-// TaskDeleted reports whether a Vikunja task's row was deleted (the
+// TaskDeleted reports whether a task's row was deleted (the
 // delete command); false for a task without a row.
 func (l *Ledger) TaskDeleted(taskID int64) bool {
 	return l.exists(`SELECT EXISTS (SELECT 1 FROM tasks WHERE task_key = $1 AND deleted_at IS NOT NULL)`, taskID)

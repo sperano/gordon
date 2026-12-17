@@ -6,7 +6,7 @@ import (
 )
 
 // RelationReaches reports whether Gordon's stored relations of kind lead
-// from the Vikunja task from to the Vikunja task to: from's parent (or
+// from the task from to the task to: from's parent (or
 // blocker), that one's, and so on, reach to. A set-relation that would
 // add the edge to -> from of that kind then closes a cycle. A task
 // without a row, and a related kind, reach nothing.

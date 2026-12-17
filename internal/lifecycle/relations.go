@@ -14,7 +14,7 @@ import (
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// relation is a set-relation action's target task, Vikunja relation kind
+// relation is a set-relation action's target task, legacy relation kind
 // and other task, and whether it removes the relation.
 type relation struct {
 	task, other int64

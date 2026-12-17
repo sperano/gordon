@@ -209,7 +209,7 @@ func fireParentWake(ctx context.Context, tx pgx.Tx, parent int64) (bool, error) 
 	return fireWake(ctx, tx, wake)
 }
 
-// fireWakesOf tries the pending wakes of the parents of these Vikunja
+// fireWakesOf tries the pending wakes of the parents of these
 // tasks (agent subtasks whose status or runs just changed), in id order.
 func fireWakesOf(ctx context.Context, tx pgx.Tx, tasks []int64) error {
 	rows, err := tx.Query(ctx, `SELECT DISTINCT w.id FROM subtask_wakes w
@@ -299,7 +299,7 @@ func agentSubtasks(ctx context.Context, q querier, parent int64) ([]route.AgentS
 // taskFamilyNames are run.TaskFamilies' names.
 func taskFamilyNames() []string { return taskFamilies() }
 
-// runTasks are the Vikunja tasks of the runs a decision recorded.
+// runTasks are the tasks of the runs a decision recorded.
 func runTasks(dec route.Decision) []int64 {
 	var out []int64
 	for _, fd := range dec.Families {

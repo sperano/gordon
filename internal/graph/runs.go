@@ -53,7 +53,7 @@ func (r *Resolver) siblings(ctx context.Context, id int64) ([]TaskSummary, error
 	return out, nil
 }
 
-// runStreams reads a Vikunja task's stored run streams.
+// runStreams reads a task's stored run streams.
 func (r *Resolver) runStreams(ctx context.Context, vikunjaID int64) ([]RunStream, error) {
 	views, err := r.Store.TaskRunStreams(ctx, vikunjaID, MaxTaskRunStreams)
 	if err != nil {

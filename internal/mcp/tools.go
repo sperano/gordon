@@ -39,9 +39,9 @@ const (
 	// its limit.
 	ResultRefused = "refused"
 	// ResultNotFound is a task without a Gordon row yet, or an
-	// attachment, task or entry Vikunja or the store does not have.
+	// attachment, task or entry the store does not have.
 	ResultNotFound = "not_found"
-	// ResultUnavailable is a failed database or Vikunja read.
+	// ResultUnavailable is a failed database read.
 	ResultUnavailable = "unavailable"
 )
 
@@ -86,7 +86,7 @@ func readTool(name, title, description string, props map[string]any, required ..
 // toolList is the answer of tools/list.
 var toolList = append([]tool{
 	readTool(ToolGetTask, "Get task", "A task's typed fields (status, mode, agent, effort, flags) and its "+
-		"description (description_format: html, Vikunja's, or markdown, edited in Gordon).", nil),
+		"description (description_format: html, an imported description, or markdown, edited in Gordon).", nil),
 	readTool(ToolReadTranscript, "Read transcript", "A page of a task's transcript, oldest first: owner "+
 		"messages, agent replies, notices, PR events, review verdicts, run and subtask events. Pass the "+
 		"answer's next as after to read the following page.", map[string]any{
@@ -130,7 +130,7 @@ type callParams struct {
 	Arguments json.RawMessage `json:"arguments"`
 }
 
-// callTool runs one tools/call of runners for the agent of Vikunja task
+// callTool runs one tools/call of runners for the agent of task
 // task (0 for an identity). An unknown tool or unreadable arguments are
 // protocol errors; a call that ran and failed is a result with isError.
 func (s *Server) callTool(ctx context.Context, task int64, runners map[string]runner, params json.RawMessage) (any, *rpcError) {

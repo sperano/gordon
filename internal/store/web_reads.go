@@ -19,7 +19,7 @@ type TaskView struct {
 	Row       TaskRow
 	CreatedAt time.Time
 	UpdatedAt time.Time
-	// Archived is a task the Vikunja import archived: read-only.
+	// Archived is a task the retired import archived: read-only.
 	Archived bool
 	// Deleted is a task the owner deleted (the delete command): left out
 	// of Tasks.

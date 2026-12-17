@@ -12,7 +12,7 @@ import (
 )
 
 // WontDoLabel is the label a task closed without being implemented
-// carries (the owner's Vikunja convention); a done task's decision reads
+// carries (the owner's convention); a done task's decision reads
 // it as the won't-do status.
 const WontDoLabel = "Won't Do"
 
@@ -271,7 +271,7 @@ func (r Router) autoMergeOn() bool {
 	return p.AutoMergeLabel != "" && p.AutoMergeLabelCreator != ""
 }
 
-// cmdSetRelation adds or removes a relation of the task in Vikunja, unless
+// cmdSetRelation adds or removes a relation of the task, unless
 // the fresh task already has it as asked. A parent or a blocker that
 // would close a cycle is refused: the fresh task already stands the
 // other way to the other task, or Gordon's stored relations lead back
@@ -303,7 +303,7 @@ type Edge struct {
 	From, To int64
 }
 
-// RelationEdge is the edge a set-relation command adds, by Vikunja task
+// RelationEdge is the edge a set-relation command adds, by task
 // id; ok is false for any other command, a removal and a related
 // relation, which close no cycle.
 func RelationEdge(c event.Command) (e Edge, ok bool) {
@@ -343,7 +343,7 @@ func closesCycle(t event.Task, rel event.CommandRelation, st State) bool {
 		st.RelationCycle != nil && *st.RelationCycle
 }
 
-// RelationValue is a set-relation action's value: Vikunja's relation
+// RelationValue is a set-relation action's value: the legacy relation
 // kind and the other task, "<kind>:<other>".
 func RelationValue(vikunjaKind string, other int64) string {
 	return vikunjaKind + ":" + strconv.FormatInt(other, 10)

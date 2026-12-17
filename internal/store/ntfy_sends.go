@@ -25,7 +25,7 @@ type NtfySend struct {
 	Outcome NtfyOutcome
 }
 
-// NtfySends are the sends of head sha on Vikunja task task, by attempt.
+// NtfySends are the sends of head sha on task task, by attempt.
 func (s *Store) NtfySends(ctx context.Context, task int64, sha string) ([]NtfySend, error) {
 	rows, err := s.pool.Query(ctx, `SELECT attempt, outcome FROM ntfy_sends
 		WHERE vikunja_id = $1 AND head_sha = $2 ORDER BY attempt`, task, sha)
@@ -39,7 +39,7 @@ func (s *Store) NtfySends(ctx context.Context, task int64, sha string) ([]NtfySe
 	})
 }
 
-// NtfyDelivered reports whether head sha of Vikunja task task was
+// NtfyDelivered reports whether head sha of task task was
 // delivered to ntfy.
 func (s *Store) NtfyDelivered(ctx context.Context, task int64, sha string) (bool, error) {
 	var ok bool
@@ -48,7 +48,7 @@ func (s *Store) NtfyDelivered(ctx context.Context, task int64, sha string) (bool
 	return ok, err
 }
 
-// ReserveNtfySend records send attempt of head sha on Vikunja task task
+// ReserveNtfySend records send attempt of head sha on task task
 // as pending, before it is made; an attempt reserved already is an
 // error, so two senders never share one.
 func (s *Store) ReserveNtfySend(ctx context.Context, task int64, sha string, attempt int) error {

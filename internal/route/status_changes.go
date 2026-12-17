@@ -16,7 +16,7 @@ import (
 var closeableStatuses = append(slices.Clone(OpenStatuses), StatusDone)
 
 // completableStatuses are the statuses a complete takes a row from: every
-// open one, and won't do (complete refuses a task done in Vikunja, so a
+// open one, and won't do (complete refuses a closed task, so a
 // won't-do row is a reopened task's, its Won't Do label removed by
 // cmdComplete).
 var completableStatuses = append(slices.Clone(OpenStatuses), StatusWontDo)
@@ -26,7 +26,7 @@ var completableStatuses = append(slices.Clone(OpenStatuses), StatusWontDo)
 // change of the first of its families that moves it; nil when none
 // does. An open task whose row is closed stays closed until Gordon
 // starts a run on it: an update that reopened it cannot be told from the
-// updates of Gordon's own close, which reach Vikunja one write at a time.
+// updates of Gordon's own close, which arrive one write at a time.
 func (r Router) updateStatus(proj profile.Project, t event.Task, families []FamilyDecision) *StatusChange {
 	var c *StatusChange
 	switch {
@@ -136,15 +136,15 @@ func stepsStatus(task int64, fd FamilyDecision) *StatusChange {
 // idle ones, the review ones (the owner asks for a change on a pull
 // request in review or ready to merge; the run's end puts it back in
 // review while the pull request is open: submit.RunStatus), and the
-// closed ones of a task reopened in Vikunja, which Gordon's run opens
+// closed ones of a reopened task, which Gordon's run opens
 // again. A follow-up on a task still closed there changes no status
 // (followUpStatus).
 var followUpStatuses = slices.Concat(idleStatuses, reviewStatuses, []string{StatusDone, StatusWontDo})
 
-// followUpStatus is the status change of a Vikunja follow-up's family: a
+// followUpStatus is the status change of a follow-up's family: a
 // run started on an idle, in-review or reopened task makes it running; a
 // task already running stays as it is, and so does one closed (done or
-// won't do) in Vikunja: its answer leaves it closed.
+// won't do): its answer leaves it closed.
 func (r Router) followUpStatus(proj profile.Project, t event.Task, fd FamilyDecision) *StatusChange {
 	if fd.Outcome != Dispatch || t.Done {
 		return nil
@@ -160,7 +160,7 @@ func (r Router) followUpStatus(proj profile.Project, t event.Task, fd FamilyDeci
 // puts it back in the backlog; a close makes it won't do at once, a
 // complete done; a
 // run-steps' step run makes it running from any status (run-steps
-// refuses a task done in Vikunja, so a closed row is a reopened task's,
+// refuses a closed task, so a closed row is a reopened task's,
 // open again); a chain's start makes it running from any status, its
 // chain then stepping from that row.
 func (r Router) commandStatus(c event.Command, proj profile.Project, t event.Task, res commanded) *StatusChange {

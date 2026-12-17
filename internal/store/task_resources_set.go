@@ -9,7 +9,7 @@ import (
 	"github.com/sperano/gordon/internal/route"
 )
 
-// SetResources sets the cores and memory choices of the Vikunja task
+// SetResources sets the cores and memory choices of the task
 // vikunjaID's row to r ("" for none, NULL) for the set-resources action
 // keyed key on target, holding target's lock (WithTargetLock's). It
 // returns superseded, writing nothing, when a set-resources of target

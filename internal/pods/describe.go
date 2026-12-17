@@ -116,7 +116,7 @@ func runSubject(id run.Identity, title string) string {
 	case id.GordonTaskID != 0:
 		task = fmt.Sprintf("%s task %d", projectOf(id), id.GordonTaskID)
 	case id.PR == 0 && id.TaskID != 0:
-		task = fmt.Sprintf("%s Vikunja task %d", projectOf(id), id.TaskID)
+		task = fmt.Sprintf("%s task key %d", projectOf(id), id.TaskID)
 	}
 	switch {
 	case id.PR != 0 && task != "":

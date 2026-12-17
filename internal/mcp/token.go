@@ -56,7 +56,7 @@ const askMACContext = "gordon-mcp/v1/ask/"
 const askAgentMACContext = "gordon-mcp/v1/ask-agent/"
 
 // AskTokenPrefix starts an ask token's task part:
-// gmcp1_ask-<Vikunja task id>_<MAC>. No identity starts with it.
+// gmcp1_ask-<task id>_<MAC>. No identity starts with it.
 const AskTokenPrefix = "ask-"
 
 // macLength is a MAC's length in a token: an HMAC-SHA256 in base64url.
@@ -102,7 +102,7 @@ func IsWorkstation(identity string) bool {
 // Identities.
 var ErrUnknownIdentity = errors.New("unknown MCP identity")
 
-// Principal is who a token authenticates: the agent of Vikunja task Task
+// Principal is who a token authenticates: the agent of task Task
 // (> 0), or the identity Identity (one of Identities, Task 0). Ask is set
 // for an ask token: Task's reads and task writes, for the ask Session
 // answering on it. Agent is the agent an ask token names (MintAskAs),
@@ -119,7 +119,7 @@ type Principal struct {
 var ErrShortKey = fmt.Errorf("mcp signing key: want at least %d bytes", MinKeyBytes)
 
 // Keyring mints and verifies task tokens, gmcp1_<task key>_<MAC> (the
-// Vikunja id, or the Gordon id of a Gordon-only task), the MAC an
+// task key, or the Gordon id of a Gordon-only task), the MAC an
 // HMAC-SHA256 of the task key under the key, and identity tokens,
 // gmcp1_<identity>_<MAC> (MintIdentity, Authenticate), and ask tokens,
 // gmcp1_ask-<task>_<MAC> (MintAsk, Authenticate), each MAC under its own
@@ -137,7 +137,7 @@ func NewKeyring(key []byte) (*Keyring, error) {
 	return &Keyring{key: append([]byte(nil), key...)}, nil
 }
 
-// Mint returns the token of Vikunja task task (> 0).
+// Mint returns the token of task task (> 0).
 func (k *Keyring) Mint(task int64) string {
 	id := strconv.FormatInt(task, 10)
 	return tokenPrefix + tokenSep + id + tokenSep + base64.RawURLEncoding.EncodeToString(k.mac(id))
@@ -152,7 +152,7 @@ func (k *Keyring) MintIdentity(name string) (string, error) {
 	return tokenPrefix + tokenSep + name + tokenSep + base64.RawURLEncoding.EncodeToString(k.identityMAC(name)), nil
 }
 
-// MintAsk returns the ask token of Vikunja task task (> 0):
+// MintAsk returns the ask token of task task (> 0):
 // gmcp1_ask-<task>_<MAC>, deterministic like a task token. The ask lane
 // hands it to the Session with each ask on the task; it reads what the
 // task's token reads and creates and updates tasks (askToolNames).
@@ -161,7 +161,7 @@ func (k *Keyring) MintAsk(task int64) string {
 	return tokenPrefix + tokenSep + AskTokenPrefix + id + tokenSep + base64.RawURLEncoding.EncodeToString(k.askMAC(id))
 }
 
-// MintAskAs returns the ask token of Vikunja task task (> 0) for the ask
+// MintAskAs returns the ask token of task task (> 0) for the ask
 // Session of agent (an agent name, event.ValidAgent):
 // gmcp1_ask-<task>_<agent in base64url>_<MAC>, the MAC over the task and
 // the agent. It does what MintAsk's does and sends the owner's commands
@@ -177,7 +177,7 @@ func (k *Keyring) MintAskAs(task int64, agent string) (string, error) {
 		tokenSep + base64.RawURLEncoding.EncodeToString(k.askAgentMAC(id, agent)), nil
 }
 
-// Verify returns the Vikunja task a task token was minted for; an
+// Verify returns the task a task token was minted for; an
 // identity or ask token is refused.
 func (k *Keyring) Verify(token string) (int64, error) {
 	p, err := k.Authenticate(token)

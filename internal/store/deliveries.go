@@ -49,8 +49,8 @@ type Waiting struct {
 	// Queued reports a submitting run whose submission is still to run
 	// (Responder.Queued).
 	Queued bool
-	// FollowUp reports an owner's message the run answers (a Vikunja
-	// comment's or a Gordon message's follow-up).
+	// FollowUp reports an owner's message the run answers (a comment's
+	// or a Gordon message's follow-up).
 	FollowUp bool
 	// Found reports the owner's message read from the transcript (the
 	// entry keyed by the run's request): Source, Ref and Body.
@@ -71,7 +71,7 @@ type InjectedMessage struct {
 }
 
 // TaskInbound reads the live run named name in generation inboxID of
-// Vikunja task task, and the task's other runs still answering it
+// task task, and the task's other runs still answering it
 // (unfinished), the earliest generation first. ErrNotLiveRun when that
 // run is not live.
 func (s *Store) TaskInbound(ctx context.Context, task int64, name string, inboxID int64) (LiveRun, []Waiting, error) {

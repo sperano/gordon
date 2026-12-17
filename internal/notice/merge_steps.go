@@ -15,7 +15,7 @@ import (
 // task's latest comment listing what to do after the merge.
 const MergeSteps = "merge-steps"
 
-// The repost's markers of the steps message it reposts: a Vikunja
+// The repost's markers of the steps message it reposts: a
 // comment's, or the entry's of a message Gordon recorded.
 const (
 	mergeStepsMarker      = "<!-- gordon:merge-steps comment="
@@ -68,7 +68,7 @@ func LatestMergeSteps(comments []event.TaskComment) (event.TaskComment, bool) {
 }
 
 // MergeStepsMarker marks Gordon's repost of the steps message c: by its
-// Vikunja comment, or by its entry when Gordon recorded it.
+// comment, or by its entry when Gordon recorded it.
 func MergeStepsMarker(c event.TaskComment) string {
 	if c.ID == 0 {
 		return fmt.Sprintf("%s%d -->", mergeStepsEntryMarker, c.Entry)
@@ -151,13 +151,13 @@ func MergeStepsText(url, commentURL string, c event.TaskComment) string {
 }
 
 // repostedSteps is the steps message c as the repost quotes it: a
-// message Gordon recorded as its Markdown, a Vikunja comment's HTML as
+// message Gordon recorded as its Markdown, a comment's HTML as
 // its text, line by line, in a fenced block.
 func repostedSteps(c event.TaskComment) string {
 	if c.Markdown != "" {
 		return strings.TrimSpace(stripComments(c.Markdown))
 	}
-	// textLines unescapes entities, so an escaped marker in a Vikunja
+	// textLines unescapes entities, so an escaped marker in an imported
 	// comment forms a comment there: strip again before quoting it,
 	// keeping the text after an escaped open never closed.
 	return fenced(stripTextComments(textLines(stripComments(c.Body))))

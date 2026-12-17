@@ -39,7 +39,7 @@ type Task struct {
 	// Description is the task's description, in DescriptionFormat: ""
 	// while the task has none.
 	Description string `json:"description"`
-	// DescriptionFormat is "html" (Vikunja's) or "markdown" (edited in
+	// DescriptionFormat is "html" (imported) or "markdown" (edited in
 	// Gordon).
 	DescriptionFormat string `json:"description_format"`
 }
@@ -126,7 +126,7 @@ type Transcript struct {
 	Next    int64             `json:"next,omitempty"`
 }
 
-// TranscriptEntry is one transcript entry. Body is Vikunja's HTML for
+// TranscriptEntry is one transcript entry. Body is the imported HTML for
 // source vikunja, Markdown for github, empty for gordon.
 type TranscriptEntry struct {
 	ID     int64     `json:"id"`

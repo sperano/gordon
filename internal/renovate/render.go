@@ -22,7 +22,7 @@ func Title(u Update) string {
 }
 
 // SearchText is the title text every task of a package carries, which a
-// Vikunja task search matches.
+// task search matches.
 func SearchText(pkg string) string { return titlePrefix + pkg + " " }
 
 // markPrefix starts a mark: gordon:renovate-major=<repository>:<key>.

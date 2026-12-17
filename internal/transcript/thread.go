@@ -16,15 +16,15 @@ type ThreadStore interface {
 }
 
 // Thread reads a task's messages as the router and the lifecycle read a
-// Vikunja task's comments (Comments), from Gordon's transcript: Gordon
-// posts its notices and the agents' replies there, never on Vikunja.
+// task's comments (Comments), from Gordon's transcript: Gordon
+// posts its notices and the agents' replies there, never on a tracker.
 type Thread struct {
 	Store ThreadStore
-	// Service is Gordon's Vikunja user, the author of its notices.
+	// Service is Gordon's service user, the author of its notices.
 	Service string
 }
 
-// TaskComments are the messages of Vikunja task id, oldest first.
+// TaskComments are the messages of task id, oldest first.
 func (t Thread) TaskComments(ctx context.Context, id int64) ([]event.TaskComment, error) {
 	rs, err := t.Store.TaskThread(ctx, id)
 	if err != nil {
@@ -34,11 +34,11 @@ func (t Thread) TaskComments(ctx context.Context, id int64) ([]event.TaskComment
 }
 
 // Comments are the thread's messages rs (store.ThreadKinds) as comments,
-// read as a Vikunja comment of the same author and text would be:
+// read as a comment of the same author and text would be:
 //
-//   - A Vikunja comment keeps its id (from its key, CommentKey) and its
+//   - A comment keeps its id (from its key, CommentKey) and its
 //     HTML; an agent reply Gordon's user posted for an agent is Gordon's
-//     user's again, as Vikunja lists it.
+//     user's again, as a comment list shows it.
 //   - A notice Gordon recorded (source gordon, kind notice) is by
 //     service, whoever the entry names, and marked a Notice with its
 //     key: the only messages that count as Gordon's notices. Only
@@ -80,7 +80,7 @@ func Comments(rs []store.TranscriptRecord, service string) []event.TaskComment {
 	return out
 }
 
-// commentID is the Vikunja comment id of a comment entry's key.
+// commentID is the comment id of a comment entry's key.
 func commentID(key string) (int64, bool) {
 	s, ok := strings.CutPrefix(key, commentKeyPrefix)
 	if !ok {

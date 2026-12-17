@@ -138,7 +138,7 @@ type State struct {
 	// (Reads.LinkedTask); nil when unread.
 	PRTask *PRTask `json:"pr_task,omitempty"`
 	// TaskResources are the fresh task's row's cores and memory choices
-	// (Task's, by its Vikunja id), which a run on the task takes before
+	// (Task's, by its task key), which a run on the task takes before
 	// its labels: empty for a task without a row or a choice, nil when
 	// unread.
 	TaskResources *Resources `json:"task_resources,omitempty"`
@@ -221,7 +221,7 @@ type RunRecord struct {
 	Name   string `json:"name"`
 	Active bool   `json:"active"`
 	Exists bool   `json:"exists"`
-	// Family and TaskID locate the run on its Vikunja task.
+	// Family and TaskID locate the run on its task.
 	Family run.Family `json:"family,omitempty"`
 	TaskID int64      `json:"task_id,omitempty"`
 	// Comment is the owner's request a follow-up answers (0 for any
@@ -240,19 +240,19 @@ type Ledger interface {
 	SeenDelivery(key string) bool
 	HandledRequest(key string) bool
 	Run(name string) (RunRecord, bool)
-	// TaskRuns are the runs of a Vikunja task in the given families.
+	// TaskRuns are the runs of a task in the given families.
 	TaskRuns(taskID int64, families []run.Family) []RunRecord
 	// PRRuns are the runs of a Workspace's pull request: its follow-ups,
 	// reviews and conflict runs.
 	PRRuns(workspace string, pr int) []RunRecord
-	// TaskStatus is a Vikunja task's row status (tasks.status), "" for a
+	// TaskStatus is a task's row status (tasks.status), "" for a
 	// task without a row.
 	TaskStatus(taskID int64) string
-	// TaskArchived reports whether a Vikunja task's row is archived (the
-	// Vikunja import's read-only tasks): every command on it but a cancel
+	// TaskArchived reports whether a task's row is archived (the
+	// read-only tasks of the Vikunja import): every command on it but a cancel
 	// of a run still live on it is refused.
 	TaskArchived(taskID int64) bool
-	// TaskDeleted reports whether a Vikunja task's row was deleted (the
+	// TaskDeleted reports whether a task's row was deleted (the
 	// delete command): a second delete changes nothing.
 	TaskDeleted(taskID int64) bool
 	// RunTask is the Gordon id a task's new runs are named and branched

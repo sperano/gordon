@@ -22,7 +22,7 @@ const newTaskKey = event.SyntheticKeyPrefix + "new-task"
 // errNoFirstQueue is a create-task sent at once with no command queue.
 var errNoFirstQueue = errors.New("no first message queue")
 
-// newTaskPlan is what a create-task action names: the Vikunja project,
+// newTaskPlan is what a create-task action names: the project,
 // the task as decided and the create key that finds it again.
 type newTaskPlan struct {
 	project int64
@@ -31,7 +31,7 @@ type newTaskPlan struct {
 }
 
 // NewTaskCreateKey is the create key of the task a create-task action in
-// project (its Vikunja id) with command key key creates.
+// project (its configured id) with command key key creates.
 func NewTaskCreateKey(project int64, key string) string {
 	return store.CreateKey(store.CreateTask, fmt.Sprintf("%d/%s", project, key))
 }
@@ -301,7 +301,7 @@ func (e *Executor) queueFirstMessage(ctx context.Context, id int64, spec route.N
 	return err
 }
 
-// projectName is the name of the configured project of Vikunja id
+// projectName is the name of the configured project of id
 // project, "" when none is.
 func (e *Executor) projectName(project int64) string {
 	for _, p := range e.Projects {

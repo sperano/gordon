@@ -133,11 +133,11 @@ type Task struct {
 	// Gordon-only task: 0 when unread or the task has no row.
 	GordonID int64 `json:"gordon_id,omitempty"`
 	// GordonOnly is a task read from its row (worker.KeyedTasks): every
-	// task since Gordon stopped reading Vikunja. ID is its task key.
+	// task since Gordon stopped reading Vikunja; ID is its task key.
 	GordonOnly bool  `json:"gordon_only,omitempty"`
 	ProjectID  int64 `json:"project_id"`
-	// Title and Description (HTML) are Vikunja's: a run's prompt quotes
-	// its task row's instead once the row has a description
+	// Title and Description (HTML) are the task's as it was read: a run's
+	// prompt quotes its task row's instead once the row has a description
 	// (dispatch.Preparer.Briefs).
 	Title       string   `json:"title,omitempty"`
 	Description string   `json:"description,omitempty"`
@@ -317,8 +317,8 @@ func contains(items []string, want string) bool {
 	return false
 }
 
-// Parse parses an authenticated delivery of a routed source (Vikunja,
-// GitHub, Alertmanager or a command); any other source is ErrUnsupported.
+// Parse parses an authenticated delivery of a routed source (GitHub,
+// Alertmanager or a command; Vikunja is refused); any other source is ErrUnsupported.
 func Parse(d Delivery) (Event, error) {
 	switch d.Source {
 	case SourceGitHub:

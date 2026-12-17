@@ -28,7 +28,7 @@ type Store struct {
 	Runs    map[int64][]store.RunView
 	PRs     []store.PRLink
 	Entries map[int64][]store.TranscriptRecord // by Gordon id
-	Streams map[int64][]store.RunStreamView    // by Vikunja id, oldest first
+	Streams map[int64][]store.RunStreamView    // by task key, oldest first
 	// Builds are the image builds, in any order; Builders the builders'
 	// probes, by platform.
 	Builds   []store.ImageBuild
@@ -38,7 +38,7 @@ type Store struct {
 	Events       map[string][]store.StoredRunEvent // by Task UID, in stream order
 	Usage        map[string][]store.AttemptUsage   // by Task UID, by attempt
 	Slots        map[string]store.SlotUse          // by project
-	PRFiles      map[int64][]string                // open PRs' files, by Vikunja id
+	PRFiles      map[int64][]string                // open PRs' files, by task key
 	// Settings are the projects' settings, by project.
 	Settings map[string]store.ProjectSettings
 	// Global is the global chat Session's row.
@@ -47,7 +47,7 @@ type Store struct {
 	SettingsNow time.Time
 	// Asks are the ask lanes' activity, by "<project>/<session>".
 	Asks map[string]store.AskActivity
-	// Subtasks are the agent subtasks of each parent, by Vikunja id.
+	// Subtasks are the agent subtasks of each parent, by task key.
 	Subtasks map[int64]route.AgentSubtasks
 	// Attachments are the imported attachments, by Gordon task id;
 	// Content their content, by attachment id.

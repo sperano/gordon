@@ -250,7 +250,7 @@ func (s *Store) ProposalSubtasks(ctx context.Context, keys []string) (map[string
 // action created, once (a later link of another task is refused: one
 // proposal, one task), and returns its state then: the action closes a
 // rejected one. The link, a requeue of its parent (whose scheduler may
-// start it: project is the parent's Vikunja project) and a try of the
+// start it: project is the parent's project) and a try of the
 // parent's wake share one transaction; the link's row lock orders it
 // against the owner's decision of the proposal.
 func (s *Store) LinkProposal(ctx context.Context, key string, subtask, project int64) (ProposalLink, error) {
@@ -306,7 +306,7 @@ func (s *Store) AgentSubtasksOf(ctx context.Context, task int64) (route.AgentSub
 	return out, err
 }
 
-// LatestTaskRun is the name of the task's (a Vikunja id) most recently
+// LatestTaskRun is the name of the task's (a task key) most recently
 // created active run of a task family (its agent runs, follow-ups and
 // wakes), else its most recently created one, "" for none: what scopes
 // an agent call's derived request id to the run that made it (a caller
@@ -323,14 +323,14 @@ func (s *Store) LatestTaskRun(ctx context.Context, task int64) (string, error) {
 }
 
 // OwnProposal is the proposal a task was created for: its id, its
-// parent (a Vikunja id) and its state (a route.Proposal* state).
+// parent (a task key) and its state (a route.Proposal* state).
 type OwnProposal struct {
 	ID     int64
 	Parent int64
 	State  string
 }
 
-// ProposalOf is the proposal task (a Vikunja id) was created for, ID 0
+// ProposalOf is the proposal task (a task key) was created for, ID 0
 // when it is no agent's subtask.
 func (s *Store) ProposalOf(ctx context.Context, task int64) (OwnProposal, error) {
 	var p OwnProposal

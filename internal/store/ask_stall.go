@@ -32,7 +32,7 @@ func askSession(target string) string {
 }
 
 // StalledAsk is an ask-session action left without a reply: Session is
-// its target's Session, Value its action value (<vikunja id>/<key>),
+// its target's Session, Value its action value (<task key>/<key>),
 // State its outbox state, LastError the reason of its last deferral or
 // failed attempt.
 type StalledAsk struct {

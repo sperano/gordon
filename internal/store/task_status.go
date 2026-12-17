@@ -41,7 +41,7 @@ func changeStatus(ctx context.Context, tx pgx.Tx, dec route.Decision) (bool, err
 	return changed, markDeleted(ctx, tx, dec.StatusChange.TaskID)
 }
 
-// markDeleted marks the Vikunja task's row deleted (a delete command's
+// markDeleted marks the task's row deleted (a delete command's
 // status change); a row deleted already keeps its first time.
 func markDeleted(ctx context.Context, tx pgx.Tx, vikunjaID int64) error {
 	_, err := tx.Exec(ctx, `UPDATE tasks SET deleted_at = now(), updated_at = now()

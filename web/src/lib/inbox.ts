@@ -1,6 +1,5 @@
 // The inbox page's data: who needs the owner, from Gordon's own tables
-// (the web API's inbox query) instead of Vigie's polling of Vikunja and
-// GitHub.
+// (the web API's inbox query) instead of Vigie's polling.
 import { graphql, type Fetch } from './api';
 import { ACCOUNT_LIMIT_FIELDS, needingYou, type AccountLimit } from './limits';
 import type { PullRequest } from './thread';

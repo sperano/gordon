@@ -45,7 +45,8 @@ type StallStore interface {
 // or dead-lettered), naming the reason of its last deferral or failure.
 type StallWatch struct {
 	Store StallStore
-	// Author is the notice's author, Gordon's Vikunja service user.
+	// Author is the notice's author, Gordon's service user
+	// (policy vikunja_service_user).
 	Author string
 	// After is the stall threshold (DefaultStallAfter when zero).
 	After   time.Duration
@@ -96,7 +97,7 @@ func (w *StallWatch) notify(ctx context.Context) error {
 }
 
 // askTask is the task of an ask-session action value
-// (<vikunja id>/<key>).
+// (<task key>/<key>).
 func askTask(value string) (int64, bool) {
 	id, _, ok := strings.Cut(value, "/")
 	if !ok {

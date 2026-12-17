@@ -93,7 +93,7 @@ func (e *Executor) pushPlan(ctx context.Context, a action.Action) (pushPlan, err
 }
 
 // pushRuleTask is the rule's newest task closed or not as asked, and its
-// mark (0: none): a task Vikunja holds counts only when Gordon's user
+// mark (0: none): a task counts only when Gordon's user
 // created it, so a mark pasted into another task counts for nothing.
 func (e *Executor) pushRuleTask(ctx context.Context, project, prefix, rule string, closed bool) (int64,
 	pushtask.Mark, error) {
@@ -115,7 +115,7 @@ func (e *Executor) pushRuleTask(ctx context.Context, project, prefix, rule strin
 
 // madeByGordon reports a task found by its mark Gordon's own: one Gordon
 // created (its create key says so), or one imported from Vikunja
-// (legacy) that Gordon's Vikunja user created, as its import snapshot
+// (legacy) that Gordon's service user created, as its import snapshot
 // shows.
 func (e *Executor) madeByGordon(ctx context.Context, key int64, legacy bool) (bool, error) {
 	if !legacy {

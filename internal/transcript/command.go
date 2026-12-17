@@ -131,7 +131,7 @@ func decisionOutcome(dec route.Decision) route.Outcome {
 }
 
 // refusal is the notice of a command the decision did nothing for: a
-// command sent through Gordon has no Vikunja comment an unanswered notice
+// command sent through Gordon has no comment an unanswered notice
 // could answer, so its thread says why itself. Its detail is the verdict
 // and the decision's reason ("refused no-open-pull-request", "unchanged
 // auto-merge-set"), its body the sentence, as literal Markdown.

@@ -11,7 +11,7 @@ import (
 const ReasonNoMessageID = "message-without-id"
 
 // cmdDo routes a do or a plan command: the owner's message sent through
-// Gordon, the only way a task gets an owner request now that Vikunja
+// Gordon, the only way a task gets an owner request now that imported
 // comments are not routed. It is decided on the fresh task: a closed task
 // answered (requestBlocker), its mode by followUpMode, a follow-up run and
 // status change, so it queues behind the task's responder, is retracted

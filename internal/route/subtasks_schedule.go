@@ -31,7 +31,7 @@ const ReasonSubtasksSettled = "subtasks-settled"
 // admits it under the project's scheduler lock as a chain step: every
 // one at once as slots allow in a project with parallel subtasks, else
 // one at a time (no other agent subtask of the task under way). The
-// subtask's own start decides the rest (its open Vikunja blockers queue
+// subtask's own start decides the rest (its open blockers queue
 // it). A done parent still starts them: the owner's go on its proposals
 // comes after it closed. A start makes the parent running
 // (familyStatus): its work is under way. A task with none to start has
