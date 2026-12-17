@@ -3322,6 +3322,18 @@ agents' and the global chat's tasks filed so share one limit of filed
 tasks (filer `0` in the key, `mcp-create_task-0-<request id>`), besides
 every agent's per-tool limit.
 
+After the task token's tools, the identity lists the ask's lifecycle
+tools (`start_task`, `cancel_task`, `close_task`, `complete_task`,
+`delete_task`; see "Ask token"), `task_id` required. Each sends the
+owner's command on the named task as an ask's does: an archived task
+refused at once but by `cancel_task`, stored as
+`command/task/<task key>/mcp-ask-<tool>-<request id>` (a random request
+id without one; the same one stored once) with
+`X-Gordon-Ask-Command: workstation-<agent>`, counted toward the task's
+agent commands, and decided by the worker from the task's fresh state.
+Its transcript entry is `workstation-<agent>`'s, ref `ask-for-owner`.
+The global chat does not list them.
+
 ### Global chat identity
 
 The global chat's Session (see "Global conversation") holds the
@@ -3379,7 +3391,8 @@ HMAC-SHA256 of `gordon-mcp/v1/ask-agent/<task key>/<agent>` (the
 hollingsworth ask hook's pattern, `gmcp1_ask-<id>_[A-Za-z0-9_-]+`, still
 takes it). A variant that is no agent name gets the token without one.
 Only such a token reaches the ask-only tools that send the owner's
-commands (`event.AskOwnerCommands`: `start`, `cancel`, `close`,
+commands, but for the lifecycle tools a workstation agent's identity
+also gets (see "Workstation agents") (`event.AskOwnerCommands`: `start`, `cancel`, `close`,
 `complete`, `delete`, `re-review`, `merge-when-green`,
 `cancel-merge-when-green`, `run-steps`, `retract`, `note`,
 `set-fix-suggestions`, `set-agent`, `set-resources`, `approve-subtasks`,
@@ -3436,7 +3449,8 @@ worker decides it as the owner's command from the web app; its
 transcript entry is the agent's (author the agent, ref
 `ask-for-owner`, a do's or a plan's `ask-for-owner/message/<id>`), never the owner's own, and one that did nothing gets
 its refusal notice. A task token (a run's or a review's), an identity
-token (the triage's, the global chat's, a workstation agent's) or an ask
+token (the triage's, the global chat's, a workstation agent's, but for
+the lifecycle tools: see "Workstation agents") or an ask
 token without its agent never sends one: the tools are unknown to the
 first ones and refuse the last (`only an ask, for the owner, sends the
 owner's commands`); the router refuses such a row from any other origin

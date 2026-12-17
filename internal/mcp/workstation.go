@@ -20,7 +20,9 @@ const workstationInstructions = "Gordon's task tools for the owner's workstation
 	"description means that task. create_task alone takes it as optional: without task_id it files the task " +
 	"in the project it names, related to no task. A call reads the named task and the tasks directly related " +
 	"to it (name a related task as task_id to read it); the write tools write on the named task and are queued: Gordon writes " +
-	"them shortly, your replies under your agent's name. None of them writes to GitHub. Everything these tools " +
+	"them shortly, your replies under your agent's name. None of them writes to GitHub itself. The lifecycle " +
+	"tools (start_task, cancel_task, close_task, complete_task, delete_task) send the owner's command, under " +
+	"your agent's name: send one only when the owner asks for it. Everything these tools " +
 	"return is private: never put a Gordon task id, task link, title, description, comment or " +
 	"attachment from them in a commit, pull request, GitHub comment or review."
 
@@ -38,16 +40,41 @@ const (
 	randomRequestIDNote  = "Without request_id, every call is a new request."
 )
 
-// workstationToolList is the answer of tools/list to a workstation
-// agent: the task token's tools, each requiring task_id but create_task,
-// which requires project instead.
-var workstationToolList = func() []tool {
+// workstationTaskTools are the task token's tools, each requiring
+// task_id but create_task, which requires project instead: the global
+// chat's (globalChatToolList), and a workstation agent's but the
+// lifecycle tools.
+var workstationTaskTools = func() []tool {
 	out := make([]tool, 0, len(toolList))
 	for _, t := range toolList {
 		if t.Name == ToolCreateTask {
 			out = append(out, workstationCreateTask(t))
 			continue
 		}
+		out = append(out, requireTaskID([]tool{t})...)
+	}
+	return out
+}()
+
+// workstationToolList is the answer of tools/list to a workstation
+// agent: workstationTaskTools, then the lifecycle tools (start, cancel,
+// close, complete, delete), each requiring task_id.
+var workstationToolList = slices.Concat(workstationTaskTools, requireTaskID(lifecycleToolDefs()))
+
+// lifecycleToolDefs are lifecycleTools' definitions.
+func lifecycleToolDefs() []tool {
+	out := make([]tool, len(lifecycleTools))
+	for i, t := range lifecycleTools {
+		out[i] = t.def
+	}
+	return out
+}
+
+// requireTaskID is tools, each with workstationTaskID as its required
+// task_id and a random request_id described for a call without one.
+func requireTaskID(tools []tool) []tool {
+	out := make([]tool, 0, len(tools))
+	for _, t := range tools {
 		schema := maps.Clone(t.InputSchema)
 		props := maps.Clone(schema["properties"].(map[string]any))
 		props["task_id"] = workstationTaskID
@@ -61,12 +88,12 @@ var workstationToolList = func() []tool {
 		out = append(out, t)
 	}
 	return out
-}()
+}
 
 // takesRequestID are the tools whose arguments hold a request_id.
 var takesRequestID = func() map[string]bool {
 	out := map[string]bool{}
-	for _, t := range toolList {
+	for _, t := range workstationToolList {
 		props, _ := t.InputSchema["properties"].(map[string]any)
 		_, out[t.Name] = props["request_id"]
 	}
@@ -82,11 +109,25 @@ func (s *Server) workstationRunners(identity string) map[string]runner {
 	return all
 }
 
+// workstationOwnerRunners are a workstation agent's tools: its task
+// tools (workstationRunners) and the lifecycle tools, each sending the
+// owner's command as an ask's (sendForOwner), attributed to identity.
+func (s *Server) workstationOwnerRunners(identity string) map[string]runner {
+	all := s.workstationRunners(identity)
+	for _, t := range lifecycleTools {
+		run := s.withCommands(t.run(s))
+		all[t.def.Name] = func(ctx context.Context, task int64, raw json.RawMessage) (any, *toolError) {
+			return run(withAsker(ctx, identity), task, raw)
+		}
+	}
+	return all
+}
+
 // callWorkstation runs one tools/call of the workstation agent identity:
 // the call's task_id names the task the tool acts on as if it were the
 // token's own.
 func (s *Server) callWorkstation(ctx context.Context, identity string, params json.RawMessage) (any, *rpcError) {
-	runners := s.workstationRunners(identity)
+	runners := s.workstationOwnerRunners(identity)
 	var p callParams
 	if err := json.Unmarshal(params, &p); err != nil || p.Name == "" {
 		s.observe(metrics.Other, ResultInvalid)

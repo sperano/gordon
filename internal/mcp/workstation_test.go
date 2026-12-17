@@ -82,8 +82,8 @@ func TestWorkstationTokens(t *testing.T) {
 }
 
 // TestWorkstationToolsRequireTaskID: a workstation agent lists the task
-// token's tools, each requiring task_id but create_task, and its own
-// instructions.
+// token's tools, then the lifecycle tools, each requiring task_id but
+// create_task, and its own instructions.
 func TestWorkstationToolsRequireTaskID(t *testing.T) {
 	f, _ := workstationFixture(t)
 	var list struct {
@@ -111,6 +111,9 @@ func TestWorkstationToolsRequireTaskID(t *testing.T) {
 	for _, tl := range toolList {
 		want = append(want, tl.Name)
 	}
+	for _, c := range lifecycleCases {
+		want = append(want, c.tool)
+	}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("tools %v, want %v", names, want)
 	}
@@ -127,6 +130,11 @@ func TestWorkstationToolsRequireTaskID(t *testing.T) {
 	}
 	if err := json.Unmarshal(f.rpc("initialize", `{}`).Result, &init); err != nil || init.Instructions != workstationInstructions {
 		t.Fatalf("instructions %q, %v", init.Instructions, err)
+	}
+	if !strings.Contains(init.Instructions, "The lifecycle tools (start_task, cancel_task, close_task, "+
+		"complete_task, delete_task) send the owner's command, under your agent's name: send one only when "+
+		"the owner asks for it.") {
+		t.Errorf("instructions %q do not name the lifecycle tools", init.Instructions)
 	}
 }
 
@@ -296,5 +304,140 @@ func TestWorkstationNonStringRequestIDIsRejected(t *testing.T) {
 	}
 	if len(cmds.accepted) != 0 || !reflect.DeepEqual(f.observed, []string{"create_subtask/invalid"}) {
 		t.Errorf("commands %+v, observed %v", cmds.accepted, f.observed)
+	}
+}
+
+// TestWorkstationLifecycleToolDefinitions: the workstation's lifecycle
+// tools keep the ask's destructive hints, start_task's agent and the
+// note to send one only when the owner asks for it.
+func TestWorkstationLifecycleToolDefinitions(t *testing.T) {
+	for _, c := range lifecycleCases {
+		tl := toolNamed(workstationToolList, c.tool)
+		if got, want := tl.Annotations["destructiveHint"], c.tool != ToolStartTask; got != want {
+			t.Errorf("%s: destructiveHint %v, want %v", c.tool, got, want)
+		}
+		if _, ok := tl.InputSchema["properties"].(map[string]any)["agent"]; ok != (c.tool == ToolStartTask) {
+			t.Errorf("%s: agent property %v", c.tool, ok)
+		}
+		if !strings.HasSuffix(tl.Description, ownerCommandNote) {
+			t.Errorf("%s: description %q lacks the owner's command note", c.tool, tl.Description)
+		}
+	}
+}
+
+// TestWorkstationLifecycleToolsSendTheOwnersCommand: each lifecycle tool
+// stores its owner's command on the named task, keyed as an ask's and
+// attributed to the workstation identity.
+func TestWorkstationLifecycleToolsSendTheOwnersCommand(t *testing.T) {
+	for _, c := range lifecycleCases {
+		t.Run(c.tool, func(t *testing.T) {
+			f, cmds := workstationFixture(t)
+			a := accepted(t, f.call(c.tool, `{"task_id":9}`))
+			want := event.Command{Key: "mcp-ask-" + c.tool + "-r1", Task: 2108, Name: c.command}
+			if !reflect.DeepEqual(cmds.accepted, []event.Command{want}) ||
+				!reflect.DeepEqual(cmds.askers, []string{workstationClaude}) {
+				t.Errorf("commands %+v by %v, want %+v by %s", cmds.accepted, cmds.askers, want, workstationClaude)
+			}
+			if a != (Accepted{TaskID: 9, RequestID: "r1", Note: acceptedNote}) {
+				t.Errorf("answer %+v", a)
+			}
+			if want := []string{c.tool + "/ok"}; !reflect.DeepEqual(f.observed, want) {
+				t.Errorf("observed %v, want %v", f.observed, want)
+			}
+		})
+	}
+}
+
+// TestWorkstationCloseTaskDedupsItsRequestID: close_task with the same
+// request_id is stored once; start_task's agent goes into the start.
+func TestWorkstationCloseTaskDedupsItsRequestID(t *testing.T) {
+	f, cmds := workstationFixture(t)
+	first := accepted(t, f.call(ToolCloseTask, `{"task_id":7,"request_id":"done"}`))
+	again := accepted(t, f.call(ToolCloseTask, `{"task_id":7,"request_id":"done"}`))
+	accepted(t, f.call(ToolStartTask, `{"task_id":8,"agent":"codex"}`))
+	want := []event.Command{
+		{Key: "mcp-ask-close_task-done", Task: ownTask, Name: event.CommandClose},
+		{Key: "mcp-ask-start_task-r1", Task: 2074, Name: event.CommandStart, Agent: "codex"},
+	}
+	if !reflect.DeepEqual(cmds.accepted, want) {
+		t.Errorf("commands %+v, want %+v", cmds.accepted, want)
+	}
+	if first.Duplicate || !again.Duplicate || again.RequestID != "done" {
+		t.Errorf("answers %+v %+v, want the second a duplicate", first, again)
+	}
+}
+
+// TestWorkstationLifecycleToolsRefuseAnArchivedTask: every lifecycle
+// tool but cancel_task refuses an archived task at once.
+func TestWorkstationLifecycleToolsRefuseAnArchivedTask(t *testing.T) {
+	for _, c := range lifecycleCases {
+		t.Run(c.tool, func(t *testing.T) {
+			f, cmds := workstationFixture(t)
+			f.store.archived = map[int64]bool{9: true}
+			if c.command == event.CommandCancel {
+				accepted(t, f.call(c.tool, `{"task_id":9}`))
+				if len(cmds.accepted) != 1 {
+					t.Errorf("commands %+v, want the cancel", cmds.accepted)
+				}
+				return
+			}
+			want := "task 9 is archived (read-only): Gordon refuses every command on it but a cancel of a run " +
+				"still live (task-archived)"
+			if got := f.callError(c.tool, `{"task_id":9}`); got != want {
+				t.Errorf("%q, want %q", got, want)
+			}
+			if len(cmds.accepted) != 0 || !reflect.DeepEqual(f.observed, []string{c.tool + "/refused"}) {
+				t.Errorf("commands %+v, observed %v", cmds.accepted, f.observed)
+			}
+		})
+	}
+}
+
+// TestWorkstationLifecycleToolsHitTheWriteLimit: a lifecycle call past
+// the task's limit of agent commands is refused.
+func TestWorkstationLifecycleToolsHitTheWriteLimit(t *testing.T) {
+	f, cmds := workstationFixture(t)
+	cmds.err = store.ErrAgentCommandLimit
+	want := "the task reached its limit of 60 writes per 1h0m0s, retry later"
+	if got := f.callError(ToolCompleteTask, `{"task_id":9}`); got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
+// TestWorkstationLifecycleToolsWithoutInbox: without an inbox the
+// lifecycle tools answer unavailable.
+func TestWorkstationLifecycleToolsWithoutInbox(t *testing.T) {
+	f, _ := workstationFixture(t)
+	f.server.reads.Commands = nil
+	if got, want := f.callError(ToolCloseTask, `{"task_id":9}`), "write tools unavailable here"; got != want {
+		t.Errorf("close: %q, want %q", got, want)
+	}
+}
+
+// TestLifecycleToolsStayOffOtherIdentities: a task token, the cluster
+// triage and the global chat neither list nor run the lifecycle tools.
+func TestLifecycleToolsStayOffOtherIdentities(t *testing.T) {
+	taskToken, taskCmds := withCommands(t)
+	triage, triageCmds := triageFixture(t)
+	global, globalCmds := globalChatWriter(t)
+	for name, f := range map[string]*fixture{"task token": taskToken, "triage": triage, "global chat": global} {
+		var list struct {
+			Tools []tool `json:"tools"`
+		}
+		if err := json.Unmarshal(f.rpc("tools/list", "").Result, &list); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range lifecycleCases {
+			if slices.ContainsFunc(list.Tools, func(tl tool) bool { return tl.Name == c.tool }) {
+				t.Errorf("%s lists %s", name, c.tool)
+			}
+			a := f.rpc("tools/call", `{"name":"`+c.tool+`","arguments":{"task_id":7}}`)
+			if a.Error == nil || a.Error.Message != "unknown tool: "+c.tool {
+				t.Errorf("%s, %s: %+v, want unknown tool", name, c.tool, a.Error)
+			}
+		}
+	}
+	if len(taskCmds.accepted)+len(triageCmds.accepted)+len(globalCmds.accepted) != 0 {
+		t.Errorf("commands %+v %+v %+v, want none", taskCmds.accepted, triageCmds.accepted, globalCmds.accepted)
 	}
 }

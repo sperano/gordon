@@ -12,7 +12,9 @@ import (
 
 // askOwnerTool is an ask-only tool that sends one of the owner's
 // commands (event.AskOwnerCommands) through sendForOwner: listed and run
-// for an ask token only, never a task, identity or workstation token.
+// for an ask token only, never a task or identity token, but the
+// lifecycle tools, which a workstation agent's identity also runs
+// (workstationOwnerRunners).
 // Its runner is wrapped as the ask's other writes are (withCommands,
 // askWrite), unless direct: a tool that writes the task row itself, as
 // the web app does (edit_description), needs no inbox and takes no
@@ -42,7 +44,8 @@ func askOwnerToolDefs() []tool {
 	return out
 }
 
-// askerKey is the context key of the agent an ask token names.
+// askerKey is the context key of the agent an ask token names, or of a
+// workstation agent's identity sending a lifecycle command.
 type askerKey struct{}
 
 // withAsker is ctx for a call of an ask token naming agent ("" names
@@ -54,8 +57,8 @@ func withAsker(ctx context.Context, agent string) context.Context {
 	return context.WithValue(ctx, askerKey{}, agent)
 }
 
-// askerOf is the agent of the ask token ctx's call carries, "" for any
-// other token.
+// askerOf is the agent of the ask token ctx's call carries (or the
+// workstation identity of its lifecycle call), "" for any other token.
 func askerOf(ctx context.Context) string {
 	agent, _ := ctx.Value(askerKey{}).(string)
 	return agent
@@ -94,7 +97,8 @@ func (s *Server) refuseArchived(ctx context.Context, t scoped, name event.Comman
 // of the call's token for the owner: keyed
 // by event.AskKeyPrefix, the tool and the call's request id (a fresh one
 // when it has none), recorded as the ask's agent's. Any token but an ask
-// token naming its agent is refused.
+// token naming its agent (or a workstation identity's lifecycle call) is
+// refused.
 func (s *Server) sendForOwner(ctx context.Context, tool string, task, taskID int64, w writeArgs,
 	c event.Command) (any, *toolError) {
 	if askerOf(ctx) == "" {

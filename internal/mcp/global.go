@@ -45,11 +45,11 @@ var searchTasksTool = readTool(ToolSearchTasks, "Search tasks", "Search task tit
 	}, "query")
 
 // globalChatToolList is the answer of tools/list to the global chat: a
-// workstation agent's tools (github_rate_limits without task_id), then
-// search_tasks.
+// workstation agent's task tools (github_rate_limits without task_id;
+// none of the lifecycle tools), then search_tasks.
 var globalChatToolList = func() []tool {
-	out := make([]tool, 0, len(workstationToolList)+1)
-	for _, t := range workstationToolList {
+	out := make([]tool, 0, len(workstationTaskTools)+1)
+	for _, t := range workstationTaskTools {
 		if t.Name == ToolGitHubRateLimits {
 			t = rateLimitsTool
 		}
