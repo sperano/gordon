@@ -91,23 +91,37 @@ func TestAskRelationRequestID(t *testing.T) {
 	}
 }
 
-// TestAskRelationOutsideItsScope: both ends must be the asked task or
-// directly related to it; any other is refused the same whether or not
-// it exists, and nothing is queued.
-func TestAskRelationOutsideItsScope(t *testing.T) {
+// TestAskRelatesAnyTasks: an ask relates any two existing tasks, from
+// the asked task or from the task task_id names, whatever their project
+// or relations; a missing task at either end is refused as not found and
+// nothing is queued for it.
+func TestAskRelatesAnyTasks(t *testing.T) {
 	f, cmds := withAskCommands(t)
-	for args, want := range map[string]string{
-		`{"task_id":11,"kind":"blocked_by","other_task_id":8}`:  "task 11 is neither your task nor directly related to it",
-		`{"task_id":999,"kind":"blocked_by","other_task_id":8}`: "task 999 is neither your task nor directly related to it",
-		`{"task_id":9,"kind":"blocked_by","other_task_id":11}`:  "task 11 is neither your task nor directly related to it",
-		`{"task_id":9,"kind":"blocked_by","other_task_id":10}`:  "task 10 is neither your task nor directly related to it",
-		`{"task_id":9,"kind":"blocked_by","other_task_id":999}`: "task 999 is neither your task nor directly related to it",
+	f.store.rows[2500] = gordonRow{40, store.TaskRow{Project: "hollingsworth", Title: "Triage"}}
+	for _, args := range []string{
+		`{"kind":"related","other_task_id":40}`,
+		`{"task_id":11,"kind":"blocked_by","other_task_id":10}`,
 	} {
-		if msg := f.callError(ToolSetRelation, args); msg != want {
-			t.Errorf("%s: %q, want %q", args, msg, want)
+		accepted(t, f.call(ToolSetRelation, args))
+	}
+	want := []event.Command{
+		{Key: "mcp-set_relation-r1", Task: ownTask, Name: event.CommandSetRelation,
+			Relation: &event.CommandRelation{Kind: event.RelationRelated, Other: 2500}},
+		{Key: "mcp-set_relation-r2", Task: 2300, Name: event.CommandSetRelation,
+			Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 2200}},
+	}
+	if !reflect.DeepEqual(cmds.accepted, want) {
+		t.Fatalf("commands %+v, want %+v", cmds.accepted, want)
+	}
+	for _, args := range []string{
+		`{"task_id":999,"kind":"blocked_by","other_task_id":8}`,
+		`{"task_id":9,"kind":"blocked_by","other_task_id":999}`,
+	} {
+		if msg := f.callError(ToolSetRelation, args); msg != "task 999 not found" {
+			t.Errorf("%s: %q, want task 999 not found", args, msg)
 		}
 	}
-	if len(cmds.accepted) != 0 {
+	if len(cmds.accepted) != len(want) {
 		t.Errorf("queued %+v", cmds.accepted)
 	}
 }

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -102,26 +101,13 @@ func TestAskOwnersCommandRetriedIsADuplicate(t *testing.T) {
 	}
 }
 
-// TestAskOwnersCommandKeepsTheAsksScope: the asked task's direct
-// relations are reachable; an unrelated task, a second hop's or a missing
-// one is refused alike.
-func TestAskOwnersCommandKeepsTheAsksScope(t *testing.T) {
+// TestAskOwnersCommandReachesAnyTask: the owner's command reaches any
+// task, related to the asked one or not; a missing one is refused as not
+// found.
+func TestAskOwnersCommandReachesAnyTask(t *testing.T) {
 	f, cmds := askOwnerFixture(t, askAsToken(t))
-	if a := accepted(t, f.call(testOwnerTool, `{"text":"n","task_id":8}`)); a.TaskID != 8 {
-		t.Errorf("answer %+v, want task 8", a)
-	}
-	if len(cmds.accepted) != 1 || cmds.accepted[0].Task != 2074 {
-		t.Fatalf("commands %+v, want one on the parent (Vikunja 2074)", cmds.accepted)
-	}
-	for _, id := range []int64{10, 11, 99} {
-		got := f.callError(testOwnerTool, `{"text":"n","task_id":`+strconv.FormatInt(id, 10)+`}`)
-		if want := "task " + strconv.FormatInt(id, 10) + " is neither your task nor directly related to it"; got != want {
-			t.Errorf("task %d: %q, want %q", id, got, want)
-		}
-	}
-	if len(cmds.accepted) != 1 {
-		t.Errorf("commands %+v, want only the parent's", cmds.accepted)
-	}
+	checkReachesAnyTask(t, f, cmds, testOwnerTool, func(id string) string { return `{"text":"n","task_id":` + id + `}` },
+		event.CommandNote)
 }
 
 // TestOnlyAnAskNamingItsAgentSendsTheOwnersCommands: an ask token without

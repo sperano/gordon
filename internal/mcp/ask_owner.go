@@ -92,8 +92,8 @@ func (s *Server) refuseArchived(ctx context.Context, t scoped, name event.Comman
 }
 
 // sendForOwner stores the owner's command c of tool on Gordon task
-// taskID (0: the asked task; else a task directly related to it, as the
-// reads' scope; an archived one refused, refuseArchived), sent by the ask
+// taskID (0: the asked task; else any task, as the reads' scope; an
+// archived one refused, refuseArchived), sent by the ask
 // of the call's token for the owner: keyed
 // by event.AskKeyPrefix, the tool and the call's request id (a fresh one
 // when it has none), recorded as the ask's agent's. Any token but an ask

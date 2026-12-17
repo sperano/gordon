@@ -7,7 +7,7 @@
 // identity token instead, which reaches its identity's tools only; the
 // owner's workstation agents' identity tokens name a task in every call.
 // A project's ask Session reads a task with the ask token minted for
-// that ask (MintAsk): the task token's reads, and its writes that
+// that ask (MintAsk): the task token's reads, of any task, and its writes that
 // create and update tasks.
 package mcp
 

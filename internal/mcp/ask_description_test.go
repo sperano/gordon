@@ -95,20 +95,23 @@ func TestEditDescriptionWritesAsTheAsksAgent(t *testing.T) {
 	}
 }
 
-// TestEditDescriptionKeepsTheAsksScope: a directly related task is
-// edited; a second hop's, an unrelated or a missing task is refused.
-func TestEditDescriptionKeepsTheAsksScope(t *testing.T) {
+// TestEditDescriptionReachesAnyTask: a related task, an unrelated one
+// and one two relations away are edited; a missing task is refused as not
+// found.
+func TestEditDescriptionReachesAnyTask(t *testing.T) {
 	f, ed := descriptionFixture(t)
-	if e := edited(t, f.call(ToolEditDescription, `{"task_id":8,"description":"x"}`)); e.TaskID != 8 {
-		t.Errorf("answer %+v, want task 8", e)
-	}
-	for _, id := range []string{"10", "11", "99"} {
-		got := f.callError(ToolEditDescription, `{"task_id":`+id+`,"description":"x"}`)
-		if want := "task " + id + " is neither your task nor directly related to it"; got != want {
-			t.Errorf("task %s: %q, want %q", id, got, want)
+	var want []descriptionWrite
+	for _, id := range []int64{8, 10, 11} {
+		args := `{"task_id":` + strconv.FormatInt(id, 10) + `,"description":"x"}`
+		if e := edited(t, f.call(ToolEditDescription, args)); e.TaskID != id {
+			t.Errorf("answer %+v, want task %d", e, id)
 		}
+		want = append(want, descriptionWrite{id, "x", askAgent})
 	}
-	if want := []descriptionWrite{{8, "x", askAgent}}; !reflect.DeepEqual(ed.writes, want) {
+	if got := f.callError(ToolEditDescription, `{"task_id":99,"description":"x"}`); got != "task 99 not found" {
+		t.Errorf("task 99: %q, want task 99 not found", got)
+	}
+	if !reflect.DeepEqual(ed.writes, want) {
 		t.Errorf("writes %+v, want %+v", ed.writes, want)
 	}
 }

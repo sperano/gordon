@@ -75,7 +75,8 @@ type scoped struct {
 	Row store.TaskRow
 	// Scope is the Gordon ids the token reads (its task and the tasks
 	// related to it) when the task is a related one; nil for the token's
-	// own task, all of whose relations are in scope.
+	// own task, all of whose relations are in scope, and for any task an
+	// ask names (it reads every task).
 	Scope map[int64]bool
 }
 
@@ -83,10 +84,28 @@ type scoped struct {
 // to the scoped one.
 func (t scoped) within(id int64) bool { return t.Scope == nil || t.Scope[id] }
 
+// anyTaskKey is the context key marking an ask token's call, which reads
+// any task (withAnyTask).
+type anyTaskKey struct{}
+
+// withAnyTask is ctx for a call of an ask token: target resolves any
+// existing task, not only the asked task's direct relations, so an ask
+// reads, relates and commands every task the owner can.
+func withAnyTask(ctx context.Context) context.Context {
+	return context.WithValue(ctx, anyTaskKey{}, true)
+}
+
+// readsAnyTask reports whether ctx's call reaches any task (withAnyTask).
+func readsAnyTask(ctx context.Context) bool {
+	all, _ := ctx.Value(anyTaskKey{}).(bool)
+	return all
+}
+
 // target resolves a call's task_id for the agent of the task keyed own:
-// its own task when taskID is 0, else a task directly related to it. A
-// task outside that scope is refused the same whether or not it exists,
-// so the answer tells nothing about other tasks.
+// its own task when taskID is 0, else a task directly related to it (any
+// existing task for an ask: anyTask). A task outside that scope is
+// refused the same whether or not it exists, so the answer tells nothing
+// about other tasks.
 func (s *Server) target(ctx context.Context, own, taskID int64) (scoped, *toolError) {
 	id, row, err := s.reads.Store.TaskByKey(ctx, own)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -97,6 +116,9 @@ func (s *Server) target(ctx context.Context, own, taskID int64) (scoped, *toolEr
 	}
 	if taskID == 0 || taskID == id {
 		return scoped{ID: id, Row: row}, nil
+	}
+	if readsAnyTask(ctx) {
+		return s.anyTask(ctx, taskID)
 	}
 	related, err := s.reads.Store.TaskRelationsOf(ctx, id)
 	if err != nil {
@@ -113,6 +135,23 @@ func (s *Server) target(ctx context.Context, own, taskID int64) (scoped, *toolEr
 	}
 	return scoped{}, fail(ResultRefused, "task %d is neither your task nor directly related to it", taskID)
 }
+
+// anyTask resolves Gordon task id for an ask, which reads every task: its
+// whole neighbourhood is in scope (Scope nil).
+func (s *Server) anyTask(ctx context.Context, id int64) (scoped, *toolError) {
+	row, err := s.reads.Store.TaskByID(ctx, id)
+	switch {
+	case errors.Is(err, store.ErrNoTask):
+		return scoped{}, fail(ResultNotFound, errTaskNotFound, id)
+	case err != nil:
+		return scoped{}, s.unavailable("task row", err)
+	}
+	return scoped{ID: id, Row: row}, nil
+}
+
+// errTaskNotFound answers a call naming a Gordon task id that names no
+// task.
+const errTaskNotFound = "task %d not found"
 
 // unavailable logs a failed read (never its arguments) and answers it.
 func (s *Server) unavailable(what string, err error) *toolError {

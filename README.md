@@ -562,15 +562,16 @@ labels, ntfy and auto-merge.
   its replies attributed to `global-chat`, plus `search_tasks` across
   projects. An ask token (`gmcp1_ask-<task>_<MAC>`),
   which the
-  ask lane hands the project's Session with each ask, reads the task's row,
-  transcript, relations, subtasks and attachments in its task token's scope
-  (not its post-merge steps), and creates and updates tasks from it
+  ask lane hands the project's Session with each ask, reads any task's row,
+  transcript, relations, subtasks and attachments (not its post-merge
+  steps), finds tasks with `search_tasks`, and creates and updates tasks
+  from it
   (subtasks, relations, flags, moves) but posts no comment and asks for
   no wake.
   An ask token naming the Session's agent
   (`gmcp1_ask-<task>_<agent in base64url>_<MAC>`, `MintAskAs`) also
   reaches the ask-only tools that send the owner's commands
-  (`sendForOwner`) on the asked task or one directly related to it,
+  (`sendForOwner`) on the asked task or any other,
   recorded as that agent's for the owner; no other token reaches them,
   but a workstation agent's identity, which reaches the lifecycle tools
   below.

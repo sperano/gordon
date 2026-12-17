@@ -152,19 +152,27 @@ func TestProposalToolsDecideAnArchivedParent(t *testing.T) {
 	}
 }
 
-// TestProposalToolsKeepTheAsksScope: a task neither the asked one nor
-// directly related to it is refused before its proposals are read.
-func TestProposalToolsKeepTheAsksScope(t *testing.T) {
+// TestProposalToolsReachAnyTask: the proposals of a task two relations
+// away from the asked one (11, Vikunja 2300) are decided; a missing task
+// is refused as not found before any proposals are read.
+func TestProposalToolsReachAnyTask(t *testing.T) {
 	for _, c := range proposalCases {
-		f, cmds, subs := proposalFixture(t)
-		subs.err = errors.New("must not be read")
-		if got, want := f.callError(c.tool, `{"task_id":11}`),
-			"task 11 is neither your task nor directly related to it"; got != want {
-			t.Errorf("%s: %q, want %q", c.tool, got, want)
-		}
-		if len(cmds.accepted) != 0 {
-			t.Errorf("%s: commands %+v, want none", c.tool, cmds.accepted)
-		}
+		t.Run(c.tool, func(t *testing.T) {
+			f, cmds, subs := proposalFixture(t)
+			subs.of = map[int64]route.AgentSubtasks{2300: {Items: []route.AgentSubtask{
+				{ID: 6, Subtask: 2400, TaskID: 12, State: route.ProposalProposed}}}}
+			if a := accepted(t, f.call(c.tool, `{"task_id":11,"subtask_ids":[12]}`)); a.TaskID != 11 {
+				t.Errorf("answer %+v, want task 11", a)
+			}
+			subs.err = errors.New("must not be read")
+			if got := f.callError(c.tool, `{"task_id":99}`); got != "task 99 not found" {
+				t.Errorf("task 99: %q, want task 99 not found", got)
+			}
+			want := []event.Command{{Key: "mcp-ask-" + c.tool + "-r1", Task: 2300, Name: c.command, Proposals: []int64{6}}}
+			if !reflect.DeepEqual(cmds.accepted, want) {
+				t.Errorf("commands %+v, want %+v", cmds.accepted, want)
+			}
+		})
 	}
 }
 

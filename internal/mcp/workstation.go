@@ -181,7 +181,7 @@ func (s *Server) workstationTask(ctx context.Context, tool string, raw json.RawM
 	row, err := s.reads.Store.TaskByID(ctx, id)
 	switch {
 	case errors.Is(err, store.ErrNoTask):
-		return 0, nil, fail(ResultNotFound, "task %d not found", id)
+		return 0, nil, fail(ResultNotFound, errTaskNotFound, id)
 	case err != nil:
 		return 0, nil, s.unavailable("task row", err)
 	}

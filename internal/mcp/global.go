@@ -35,14 +35,20 @@ const globalChatInstructions = "Gordon's task tools for the owner's global chat 
 // globalTasklessTools are the global chat's tools that name no task.
 var globalTasklessTools = []string{ToolSearchTasks, ToolGitHubRateLimits}
 
-var searchTasksTool = readTool(ToolSearchTasks, "Search tasks", "Search task titles and descriptions across every "+
-	"Gordon project. The result contains task summaries; pass a result's Gordon id as task_id to the other tools.",
-	map[string]any{
-		"query": map[string]any{"type": "string", "maxLength": GlobalSearchMaxBytes,
-			"description": "Words every result contains, or a Gordon task id."},
-		"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": GlobalSearchMaxLimit,
-			"description": "Most results; omitted takes the default."},
-	}, "query")
+// searchTasksTool is search_tasks: a read tool naming no task, so
+// without readTool's task_id (its arguments refuse one).
+var searchTasksTool = func() tool {
+	t := readTool(ToolSearchTasks, "Search tasks", "Search task titles and descriptions across every "+
+		"Gordon project. The result contains task summaries; pass a result's Gordon id as task_id to the other tools.",
+		map[string]any{
+			"query": map[string]any{"type": "string", "maxLength": GlobalSearchMaxBytes,
+				"description": "Words every result contains, or a Gordon task id."},
+			"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": GlobalSearchMaxLimit,
+				"description": "Most results; omitted takes the default."},
+		}, "query")
+	delete(t.InputSchema["properties"].(map[string]any), "task_id")
+	return t
+}()
 
 // globalChatToolList is the answer of tools/list to the global chat: a
 // workstation agent's task tools (github_rate_limits without task_id;

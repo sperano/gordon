@@ -23,16 +23,14 @@ const errRelationCycle = "task %d %s task %d would close a cycle of %s relations
 // askRelationTaskID is set_relation's task_id property, an ask token's
 // only (askSetRelationTool).
 var askRelationTaskID = map[string]any{"type": "integer", "minimum": 0, "description": "Gordon task id of the " +
-	"task the relation starts from; 0 or omitted: your task. Must be your task or directly related to it; the " +
-	"other task then must be too."}
+	"task the relation starts from, any task; 0 or omitted: your task."}
 
 // askSetRelationTool is set_relation as an ask token lists it: with
-// task_id, so an ask relates two tasks of its scope.
+// task_id, so an ask relates any two tasks.
 var askSetRelationTool = func() tool {
 	t := writeTools[slices.IndexFunc(writeTools, func(t tool) bool { return t.Name == ToolSetRelation })]
 	t.Description = "Relate a task to another task, or remove that relation. Without task_id the relation " +
-		"starts from your task, and the other task must be in your task's project or already related to it; " +
-		"with task_id it starts from that task, and both must be your task or directly related to it."
+		"starts from your task, with task_id from that task; either may relate to any other task, in any project."
 	t.InputSchema = maps.Clone(t.InputSchema)
 	props := maps.Clone(t.InputSchema["properties"].(map[string]any))
 	props["task_id"] = askRelationTaskID
@@ -80,10 +78,11 @@ func (s *Server) setRelation(ctx context.Context, task int64, raw json.RawMessag
 	return s.sendRelation(ctx, t, other, a)
 }
 
-// askSetRelation is set_relation for an ask token: from the asked task
-// as a task token's, or, with task_id, from a task directly related to
-// it to another task in the same scope (the asked task or one directly
-// related to it), so an ask relates two of the tasks it reads.
+// askSetRelation is set_relation for an ask token, which reads every
+// task: from the asked task, or the task task_id names, to any other
+// existing task. A relation widens no ask's scope, so none is refused for
+// its project or relations; like the owner's own, it does widen both
+// tasks' task tokens to each other.
 func (s *Server) askSetRelation(ctx context.Context, task int64, raw json.RawMessage) (any, *toolError) {
 	var a relationArgs
 	if err := decodeArgs(raw, &a); err != nil {
@@ -96,33 +95,14 @@ func (s *Server) askSetRelation(ctx context.Context, task int64, raw json.RawMes
 	if terr != nil {
 		return nil, terr
 	}
-	var other store.TaskRow
-	if t.Scope == nil {
-		other, terr = s.relatable(ctx, t, a.Other)
-	} else {
-		other, terr = s.inScope(ctx, t, a.Other)
+	if a.Other == t.ID {
+		return nil, invalid("a task cannot relate to itself")
 	}
+	other, terr := s.anyTask(ctx, a.Other)
 	if terr != nil {
 		return nil, terr
 	}
-	return s.sendRelation(ctx, t, other, a)
-}
-
-// inScope is the row of Gordon task id when it is in related task t's
-// scope (the token's task or a task directly related to it) and is not
-// t itself. Any other task is refused the same whether or not it exists.
-func (s *Server) inScope(ctx context.Context, t scoped, id int64) (store.TaskRow, *toolError) {
-	if id == t.ID {
-		return store.TaskRow{}, invalid("a task cannot relate to itself")
-	}
-	if !t.within(id) {
-		return store.TaskRow{}, fail(ResultRefused, "task %d is neither your task nor directly related to it", id)
-	}
-	row, err := s.reads.Store.TaskByID(ctx, id)
-	if err != nil {
-		return store.TaskRow{}, s.unavailable("task row", err)
-	}
-	return row, nil
+	return s.sendRelation(ctx, t, other.Row, a)
 }
 
 // sendRelation queues the set-relation of a on task t to the other task,
