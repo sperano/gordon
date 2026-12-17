@@ -61,7 +61,7 @@ func TestMCPTokenIsUnsetForRunsOfNoTask(t *testing.T) {
 }
 
 // TestMCPTokenIsUnsetForPRFollowUps: a pull request follow-up on an
-// agent's branch (kelos/vikunja-1624) is no run of the task (its
+// agent's branch (kelos/task-2051) is no run of the task (its
 // identity carries no task id), so it gets no MCP token: it cannot call
 // the agent tools, nor take a task run's derived request id.
 func TestMCPTokenIsUnsetForPRFollowUps(t *testing.T) {

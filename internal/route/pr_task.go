@@ -9,18 +9,14 @@ import (
 // request is linked to (its agent head branch, the link
 // task_pull_requests records) instead of the pull request's labels.
 type PRTask struct {
-	// Ref is the task the pull request's head branch names, as read
-	// (run.ParseBranch); zero when the pull request has none (one opened
-	// by hand on another branch, an image-build pin, an onboarding pull
-	// request). ID is that task's Vikunja id; 0 without a task, or when
-	// no task row has the Gordon id a kelos/task-<id> branch names.
+	// Ref is the task the pull request's head branch names, by its
+	// Gordon id, as read (run.ParseBranch), which leads its runs' names
+	// (GordonID) whether or not a row has it; zero when the pull request
+	// has none (one opened by hand on another branch, an image-build pin,
+	// an onboarding pull request). ID is that task's ledger key; 0 without
+	// a task, or when no task row has that Gordon id.
 	Ref run.TaskRef `json:"ref,omitzero"`
 	ID  int64       `json:"id,omitempty"`
-	// GordonID is the Gordon id of the task Ref names, which leads its
-	// runs' names (Key): a Gordon ref's own, a Vikunja ref's row's; 0
-	// without a task, or for a Vikunja task with no row (its runs then
-	// lead with notask-).
-	GordonID int64 `json:"gordon_id,omitempty"`
 	// Agent is the agent of the task's row: "" when the pull request has
 	// no task, the task has no row yet or its row names none.
 	Agent string `json:"agent,omitempty"`
@@ -42,8 +38,8 @@ type PRTask struct {
 }
 
 // LinkedTask is the task a pull request is linked to: the one its agent
-// head branch names, kelos/task-<Gordon id> or kelos/vikunja-<Vikunja
-// id> (run.ParseBranch); false for any other branch.
+// head branch names, kelos/task-<Gordon id> (run.ParseBranch); false
+// for any other branch.
 func LinkedTask(pr event.PullRequest) (run.TaskRef, bool) {
 	return run.ParseBranch(pr.HeadRef)
 }
@@ -73,28 +69,18 @@ func prTask(fd *FamilyDecision, pr event.PullRequest, st State) (PRTask, bool) {
 	return *st.PRTask, true
 }
 
-// LinkedGordonID is the Gordon id of the task ref names, given the
-// Gordon id of the row of the Vikunja task it resolves to (0 for none):
-// a Gordon ref's own id, whether or not a row has it (the branch names
-// it), else that row's.
-func LinkedGordonID(ref run.TaskRef, row int64) int64 {
-	if ref.Gordon {
-		return ref.ID
-	}
-	return row
-}
+// GordonID is the Gordon id that leads the pull request's runs' names:
+// its head's task's; 0 without a task (they lead with notask-). Their
+// branch is the pull request's head.
+func (t PRTask) GordonID() int64 { return t.Ref.ID }
 
-// Key is the run key of the pull request's runs (run.Identity.Keyed):
-// led by its task's Gordon id. Their branch is the pull request's head.
-func (t PRTask) Key() run.TaskKey { return run.TaskKey{GordonID: t.GordonID} }
-
-// prKey is the run key of the fresh pull request's linked task, read
-// (prTask checked it); the zero key when unread.
-func prKey(st State) run.TaskKey {
+// prGordonID is the Gordon id of the fresh pull request's linked task,
+// read (prTask checked it); 0 when unread.
+func prGordonID(st State) int64 {
 	if st.PRTask == nil {
-		return run.TaskKey{}
+		return 0
 	}
-	return st.PRTask.Key()
+	return st.PRTask.GordonID()
 }
 
 // suggestionsOn reports whether review bots' suggestions count on the

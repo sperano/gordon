@@ -19,7 +19,6 @@ import (
 // fakeLinked serves task rows' agents, Gordon ids and projects' default
 // agents, and records each read (task@project).
 type fakeLinked struct {
-	rows        map[int64]int64
 	projects    map[int64]string
 	agents      map[int64]string
 	defaults    map[string]string
@@ -32,7 +31,7 @@ type fakeLinked struct {
 func (f *fakeLinked) LinkedTask(_ context.Context, id int64, project string) (store.LinkedTask, error) {
 	f.reads = append(f.reads, fmt.Sprintf("%d@%s", id, project))
 	return store.LinkedTask{Project: f.projects[id], Agent: f.agents[id], DefaultAgent: f.defaults[project],
-		FixSuggestions: f.suggestions[id], GordonID: f.rows[id], Resources: f.resources[id]}, f.err
+		FixSuggestions: f.suggestions[id], Resources: f.resources[id]}, f.err
 }
 
 // taskFive serves Vikunja task 5, labelled cores:4.
@@ -58,14 +57,14 @@ func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
 	proj := cfg.Projects[0].Name
 	ev := prCommentEvent(cfg)
 	agent := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
-		HeadRef: "kelos/vikunja-5"}}
+		HeadRef: "kelos/task-7"}}
 	linked := &fakeLinked{agents: map[int64]string{5: "gpt-sol"}, defaults: map[string]string{proj: "claude-sonnet"},
-		suggestions: map[int64]bool{5: true}, rows: map[int64]int64{5: 7},
-		resources: map[int64]route.Resources{5: {Cores: "cores:8", Memory: "memory:16"}}}
-	st, err := StateReader{Config: cfg, PRs: agent, Linked: linked, Tasks: taskFive()}.Read(context.Background(), ev, replay.Ledger{})
-	want := route.PRTask{Ref: run.VikunjaRef(5), ID: 5, GordonID: 7, Agent: "gpt-sol", DefaultAgent: "claude-sonnet",
+		suggestions: map[int64]bool{5: true},
+		resources:   map[int64]route.Resources{5: {Cores: "cores:8", Memory: "memory:16"}}}
+	st, err := StateReader{Config: cfg, Refs: sevenIsFive(), PRs: agent, Linked: linked, Tasks: taskFive()}.Read(context.Background(), ev, replay.Ledger{})
+	want := route.PRTask{Ref: run.GordonRef(7), ID: 5, Agent: "gpt-sol", DefaultAgent: "claude-sonnet",
 		Labels: []string{"cores:4"}, FixSuggestions: true, Resources: route.Resources{Cores: "cores:8", Memory: "memory:16"}}
-	if err != nil || st.PRTask == nil || st.PRTask.ID != want.ID || st.PRTask.GordonID != want.GordonID || st.PRTask.Agent != want.Agent ||
+	if err != nil || st.PRTask == nil || st.PRTask.ID != want.ID || st.PRTask.Ref != want.Ref || st.PRTask.Agent != want.Agent ||
 		st.PRTask.DefaultAgent != want.DefaultAgent || !slices.Equal(st.PRTask.Labels, want.Labels) ||
 		st.PRTask.FixSuggestions != want.FixSuggestions || st.PRTask.Resources != want.Resources {
 		t.Fatalf("linked task %+v (%v), want %+v", st.PRTask, err, want)
@@ -75,7 +74,7 @@ func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
 	}
 	byHand := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen, HeadRef: "feature"}}
 	tasks := taskFive()
-	st, err = StateReader{Config: cfg, PRs: byHand, Linked: linked, Tasks: tasks}.Read(context.Background(), ev, replay.Ledger{})
+	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), PRs: byHand, Linked: linked, Tasks: tasks}.Read(context.Background(), ev, replay.Ledger{})
 	if err != nil || st.PRTask == nil || st.PRTask.ID != 0 || st.PRTask.DefaultAgent != "claude-sonnet" || tasks.reads != 0 {
 		t.Errorf("hand PR: linked task %+v (%v), %d Vikunja reads; want the project default alone", st.PRTask, err, tasks.reads)
 	}
@@ -89,31 +88,31 @@ func TestStateReaderLinkedTaskFailures(t *testing.T) {
 	cfg := profile.Defaults()
 	ev := prCommentEvent(cfg)
 	agent := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
-		HeadRef: "kelos/vikunja-5"}}
+		HeadRef: "kelos/task-7"}}
 	down := errors.New("rows down")
-	st, err := StateReader{Config: cfg, PRs: agent, Linked: &fakeLinked{err: down}, Tasks: taskFive()}.Read(context.Background(), ev,
+	st, err := StateReader{Config: cfg, Refs: sevenIsFive(), PRs: agent, Linked: &fakeLinked{err: down}, Tasks: taskFive()}.Read(context.Background(), ev,
 		replay.Ledger{})
 	if !errors.Is(err, down) || st.PRTask != nil || st.PullRequest == nil {
 		t.Errorf("row failure: %+v, %v", st.PRTask, err)
 	}
-	st, err = StateReader{Config: cfg, PRs: agent, Tasks: taskFive()}.Read(context.Background(), ev, replay.Ledger{})
+	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), PRs: agent, Tasks: taskFive()}.Read(context.Background(), ev, replay.Ledger{})
 	if !errors.Is(err, errNoLinkedTasks) || st.PRTask != nil {
 		t.Errorf("no reader: %+v, %v", st.PRTask, err)
 	}
 	unavailable := taskFive()
 	unavailable.down = true
-	st, err = StateReader{Config: cfg, PRs: agent, Linked: &fakeLinked{}, Tasks: unavailable}.Read(context.Background(), ev,
+	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), PRs: agent, Linked: &fakeLinked{}, Tasks: unavailable}.Read(context.Background(), ev,
 		replay.Ledger{})
 	if upstream.ClassOf(err) != upstream.Unavailable || st.PRTask != nil {
 		t.Errorf("Vikunja down: %+v, %v", st.PRTask, err)
 	}
 	gone := &fakeTasks{tasks: map[int64]event.Task{}, comments: map[int64][]event.TaskComment{}}
-	st, err = StateReader{Config: cfg, PRs: agent, Linked: &fakeLinked{agents: map[int64]string{5: "gpt-sol"}}, Tasks: gone}.Read(
+	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), PRs: agent, Linked: &fakeLinked{agents: map[int64]string{5: "gpt-sol"}}, Tasks: gone}.Read(
 		context.Background(), ev, replay.Ledger{})
 	if err != nil || st.PRTask == nil || st.PRTask.Agent != "gpt-sol" || len(st.PRTask.Labels) != 0 {
 		t.Errorf("task gone from Vikunja: %+v, %v; want the row's agent and no labels", st.PRTask, err)
 	}
-	st, err = StateReader{Config: cfg, PRs: agent, Tasks: gone, Linked: &fakeLinked{
+	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), PRs: agent, Tasks: gone, Linked: &fakeLinked{
 		resources: map[int64]route.Resources{5: {Cores: "cores:8"}}}}.Read(context.Background(), ev, replay.Ledger{})
 	if err != nil || st.PRTask == nil || st.PRTask.Resources != (route.Resources{Cores: "cores:8"}) {
 		t.Errorf("task gone from Vikunja: %+v, %v; want the row's cores choice", st.PRTask, err)

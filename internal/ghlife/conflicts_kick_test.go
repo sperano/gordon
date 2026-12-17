@@ -134,7 +134,7 @@ func TestConflictKickOnlyForAWorkspaceRef(t *testing.T) {
 	c.Kick(cocovm, "feature/3d")
 	c.Kick(cocovm, "main")
 	c.Kick(vigie, "feature/3d")
-	c.Kick(vigie, "kelos/vikunja-5")
+	c.Kick(vigie, "kelos/task-5")
 	c.Kick("sperano/unconfigured", "main")
 	var got []string
 	for len(c.kickChan()) > 0 {
@@ -168,8 +168,8 @@ func TestConflictKickDropsBeyondTheBuffer(t *testing.T) {
 // candidate's mergeability, and its conflict is queued as soon as GitHub
 // reports it. Two kicks before the scan share it.
 func TestConflictRunScansAKickedRepositoryUntilMergeabilityIsKnown(t *testing.T) {
-	pr := conflictPR(vigie, 4, "kelos/vikunja-5", "main", "kelos:gpt-sol")
-	other := conflictPR(cocovm, 7, "kelos/vikunja-8", "main", "kelos:gpt-sol")
+	pr := conflictPR(vigie, 4, "kelos/task-5", "main", "kelos:gpt-sol")
+	other := conflictPR(cocovm, 7, "kelos/task-8", "main", "kelos:gpt-sol")
 	g := &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr), cocovm: openListing(other)},
 		seq:   map[string][]event.PullRequest{prKey(vigie, 4): {pr, pr, dirty(pr)}},
 		fresh: map[string]event.PullRequest{prKey(cocovm, 7): clean(other)}}
@@ -199,7 +199,7 @@ func TestConflictRunScansAKickedRepositoryUntilMergeabilityIsKnown(t *testing.T)
 // whose scan keeps failing or keeps finding unknown mergeability is
 // scanned ConflictKickScans times, then left to the periodic pass.
 func TestConflictRunStopsAKickedScanAfterItsBudget(t *testing.T) {
-	pr := conflictPR(vigie, 4, "kelos/vikunja-5", "main", "kelos:gpt-sol")
+	pr := conflictPR(vigie, 4, "kelos/task-5", "main", "kelos:gpt-sol")
 	cases := []struct {
 		name   string
 		g      *conflictGitHub
@@ -246,8 +246,8 @@ const kickLater = 7 * time.Second
 // push to another repository while a scan waits is scanned
 // ConflictKickDelay after that push, not with the waiting scan.
 func TestConflictRunScansALaterKickOfAnotherRepositoryAfterItsOwnDelay(t *testing.T) {
-	pr := clean(conflictPR(vigie, 4, "kelos/vikunja-5", "main", "kelos:gpt-sol"))
-	other := clean(conflictPR(cocovm, 7, "kelos/vikunja-8", "main", "kelos:gpt-sol"))
+	pr := clean(conflictPR(vigie, 4, "kelos/task-5", "main", "kelos:gpt-sol"))
+	other := clean(conflictPR(cocovm, 7, "kelos/task-8", "main", "kelos:gpt-sol"))
 	g := &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr), cocovm: openListing(other)},
 		fresh: map[string]event.PullRequest{prKey(vigie, 4): pr, prKey(cocovm, 7): other}}
 	c, clock := kickTest(g, &conflictInbox{}, "vigie", "cocovm")
@@ -269,7 +269,7 @@ func TestConflictRunScansALaterKickOfAnotherRepositoryAfterItsOwnDelay(t *testin
 // repository whose scan waits postpones the scan to ConflictKickDelay
 // after that push.
 func TestConflictRunPostponesAWaitingScanOnAnotherPush(t *testing.T) {
-	pr := clean(conflictPR(vigie, 4, "kelos/vikunja-5", "main", "kelos:gpt-sol"))
+	pr := clean(conflictPR(vigie, 4, "kelos/task-5", "main", "kelos:gpt-sol"))
 	g := &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr)},
 		fresh: map[string]event.PullRequest{prKey(vigie, 4): pr}}
 	c, clock := kickTest(g, &conflictInbox{}, "vigie")
@@ -290,8 +290,8 @@ func TestConflictRunPostponesAWaitingScanOnAnotherPush(t *testing.T) {
 // Workspace at start and on each tick of its interval, and stops its
 // ticker when it returns.
 func TestConflictRunPassesOnEveryTick(t *testing.T) {
-	pr := clean(conflictPR(vigie, 4, "kelos/vikunja-5", "main", "kelos:gpt-sol"))
-	other := clean(conflictPR(cocovm, 7, "kelos/vikunja-8", "main", "kelos:gpt-sol"))
+	pr := clean(conflictPR(vigie, 4, "kelos/task-5", "main", "kelos:gpt-sol"))
+	other := clean(conflictPR(cocovm, 7, "kelos/task-8", "main", "kelos:gpt-sol"))
 	g := &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr), cocovm: openListing(other)},
 		fresh: map[string]event.PullRequest{prKey(vigie, 4): pr, prKey(cocovm, 7): other}}
 	c := conflictReconciler(g, &conflictInbox{}, "vigie", "cocovm")
@@ -329,7 +329,7 @@ func TestConflictRunPassesOnEveryTick(t *testing.T) {
 // whose kicked scans already spent part of the budget gives it a full
 // ConflictKickScans more.
 func TestConflictRunRestartsTheBudgetOnAnotherPush(t *testing.T) {
-	pr := conflictPR(vigie, 4, "kelos/vikunja-5", "main", "kelos:gpt-sol")
+	pr := conflictPR(vigie, 4, "kelos/task-5", "main", "kelos:gpt-sol")
 	g := &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr)},
 		fresh: map[string]event.PullRequest{prKey(vigie, 4): pr}}
 	c, clock := kickTest(g, &conflictInbox{}, "vigie")
@@ -355,7 +355,7 @@ func TestConflictRunRestartsTheBudgetOnAnotherPush(t *testing.T) {
 // ConflictKickDelay after Kick heard the push, even when Run reads the
 // kick later.
 func TestConflictRunWaitsFromThePushNotFromItsReceipt(t *testing.T) {
-	pr := clean(conflictPR(vigie, 4, "kelos/vikunja-5", "main", "kelos:gpt-sol"))
+	pr := clean(conflictPR(vigie, 4, "kelos/task-5", "main", "kelos:gpt-sol"))
 	g := &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr)},
 		fresh: map[string]event.PullRequest{prKey(vigie, 4): pr}}
 	c, clock := kickTest(g, &conflictInbox{}, "vigie")
@@ -376,8 +376,8 @@ const slowScan = 9 * time.Second
 // a slow scan reschedules another repository later is scanned its own
 // ConflictKickDelay after the push, not at the later wait.
 func TestConflictRunRearmsForAKickHeardDuringASlowScan(t *testing.T) {
-	pr := conflictPR(vigie, 4, "kelos/vikunja-5", "main", "kelos:gpt-sol")
-	other := clean(conflictPR(cocovm, 7, "kelos/vikunja-8", "main", "kelos:gpt-sol"))
+	pr := conflictPR(vigie, 4, "kelos/task-5", "main", "kelos:gpt-sol")
+	other := clean(conflictPR(cocovm, 7, "kelos/task-8", "main", "kelos:gpt-sol"))
 	g := &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr), cocovm: openListing(other)},
 		seq:   map[string][]event.PullRequest{prKey(vigie, 4): {pr, pr}},
 		fresh: map[string]event.PullRequest{prKey(vigie, 4): clean(pr), prKey(cocovm, 7): other}}

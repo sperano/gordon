@@ -26,7 +26,7 @@ func messageSent(t event.Task) sample {
 // a plan.
 func messageSentAs(name event.CommandName, t event.Task) sample {
 	body, _ := json.Marshal(event.Command{Key: "web-k1", Task: t.ID, Name: name, Text: messageText})
-	return sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID}, route.State{Task: &t}, run.TaskKey{}}
+	return sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID}, route.State{Task: &t}, 0}
 }
 
 // TestMessageFollowUpIsBuilt renders the follow-up of a Gordon-owned

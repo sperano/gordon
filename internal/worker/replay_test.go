@@ -78,6 +78,13 @@ func replayFixture(t *testing.T, f replay.Fixture) {
 	e.branches.head = f.State.PushHead
 	e.changes.changes = f.State.PushChanges
 	seedLedger(t, e, f.Ledger, fixtureProject(r, f))
+	seedLinkedRow(t, e, f.State.PRTask)
+	if tk := f.State.Task; tk != nil {
+		seedLinkedRow(t, e, &route.PRTask{Ref: run.GordonRef(tk.GordonID), ID: tk.ID})
+	}
+	for _, rd := range f.State.Readiness {
+		seedLinkedRow(t, e, &route.PRTask{Ref: run.GordonRef(rd.Task.GordonID), ID: rd.Task.ID})
+	}
 	if !deliver(t, e, f, r.Keys) {
 		return
 	}
@@ -158,7 +165,7 @@ type fixtureLinked map[int64]route.PRTask
 
 func (f fixtureLinked) LinkedTask(_ context.Context, id int64, _ string) (store.LinkedTask, error) {
 	t := f[id]
-	return store.LinkedTask{Agent: t.Agent, DefaultAgent: t.DefaultAgent, FixSuggestions: t.FixSuggestions, GordonID: t.GordonID}, nil
+	return store.LinkedTask{Agent: t.Agent, DefaultAgent: t.DefaultAgent, FixSuggestions: t.FixSuggestions}, nil
 }
 
 // serveReadiness puts the fixture's readiness state behind the readers.
@@ -174,7 +181,7 @@ func serveReadiness(e *env, rds []route.Readiness) {
 		e.prs.history[key] = route.PRHistory{Reviews: rd.Reviews, Comments: rd.Comments}
 		e.tasks.tasks[rd.Task.ID] = rd.Task
 		e.tasks.comments[rd.Task.ID] = rd.TaskComments
-		linked(e)[rd.Task.ID] = route.PRTask{Ref: run.VikunjaRef(rd.Task.ID), ID: rd.Task.ID, FixSuggestions: rd.FixSuggestions}
+		linked(e)[rd.Task.ID] = route.PRTask{Ref: run.GordonRef(rd.Task.GordonID), ID: rd.Task.ID, FixSuggestions: rd.FixSuggestions}
 		fr.byHead[pr.Repository+"@"+pr.HeadSHA] = rd
 		fr.open = append(fr.open, upstream.ListedPR{PullRequest: pr})
 		fr.now = rd.ReadAt
@@ -367,17 +374,23 @@ func seedLedger(t *testing.T, e *env, l replay.Ledger, project string) {
 		storetest.Exec(t, e.dbURL, `INSERT INTO runs (name, family, inbox_id, identity, profile, state, task_exists)
 			VALUES ($1, $2, `+seed+`, $3, '{}', $4, $5)`, r.Name, family, identity, state, r.Exists)
 	}
-	// A task row the fixture keys takes its Gordon id, marked when its
-	// runs keep its kelos/vikunja-<id> branch; any other predates the
-	// run-name change, marked.
+	// A task row the fixture keys takes the Gordon id it lists, else its
+	// ledger key, as the fixture ledger answers (replay.Ledger.RunTask).
 	for _, r := range l.Tasks {
-		if key := l.RunTask(r.TaskID, route.TaskSeed{}); key.GordonID > 0 {
-			storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, vikunja_id, project, title, status, mode, vikunja_run_names)
-				OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, '', $4, 'do', $5)`,
-				key.GordonID, r.TaskID, project, r.Status, key.VikunjaBranch)
-			continue
-		}
-		storetest.Exec(t, e.dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode, vikunja_run_names)
-			VALUES ($1, $2, '', $3, 'do', true)`, r.TaskID, project, r.Status)
+		storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, vikunja_id, project, title, status, mode)
+			OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, '', $4, 'do')`,
+			l.RunTask(r.TaskID, route.TaskSeed{}), r.TaskID, project, r.Status)
 	}
+}
+
+// seedLinkedRow gives the task an agent branch names (lt's ref, by
+// Gordon id) its row, keyed lt.ID, unless the ledger seeded it: the
+// reader resolves the branch through the store.
+func seedLinkedRow(t *testing.T, e *env, lt *route.PRTask) {
+	t.Helper()
+	if lt == nil || lt.Ref.ID == 0 || lt.ID == 0 {
+		return
+	}
+	storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, vikunja_id, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES ($1, $2, '', '', 'backlog', 'do') ON CONFLICT DO NOTHING`, lt.Ref.ID, lt.ID)
 }

@@ -24,8 +24,9 @@ func gordonIDOf(t *testing.T, dbURL string, vikunjaID int64) int64 {
 	return id
 }
 
-// TestResolveTask: a Vikunja ref is its own id, unread; a Gordon ref
-// resolves to its row's Vikunja id, 0 for no row or a row without one.
+// TestResolveTask: a ref resolves to its row's ledger key: an imported
+// task's Vikunja id, a task Gordon created its own Gordon id; 0 for no
+// row.
 func TestResolveTask(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	seedSchedTask(t, dbURL, 11, "running", 0)
@@ -37,7 +38,6 @@ func TestResolveTask(t *testing.T) {
 		ref  run.TaskRef
 		want int64
 	}{
-		{"Vikunja ref", run.VikunjaRef(77), 77},
 		{"Gordon ref", run.GordonRef(gordonIDOf(t, dbURL, 11)), 11},
 		{"no row", run.GordonRef(gordonOnly + 100), 0},
 		{"no Vikunja task: its Gordon id is its key", run.GordonRef(gordonOnly), gordonOnly},
@@ -49,41 +49,33 @@ func TestResolveTask(t *testing.T) {
 	}
 }
 
-// TestLedgerRunTask: a task's runs are keyed by its row's Gordon id;
-// they keep its kelos/vikunja-<id> branch when its row is marked
-// vikunja_run_names, one of its runs was named by its Vikunja id, or one
-// led by its Gordon id kept that branch; a run named task-<id> keeps
-// none.
+// TestLedgerRunTask: a task's runs are named and branched by its row's
+// Gordon id, whatever runs it had before (named by its Vikunja id, or
+// keeping its kelos/vikunja-<id> branch, or a row marked
+// vikunja_run_names), and existing rows are left as they were.
 func TestLedgerRunTask(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	for _, id := range []int64{11, 12, 13, 14, 15} {
+	for _, id := range []int64{11, 12, 13, 14} {
 		seedSchedTask(t, dbURL, id, "running", 0)
 	}
 	storetest.Exec(t, dbURL, `UPDATE tasks SET vikunja_run_names = true WHERE vikunja_id = 12`)
 	inbox := seedInboxRow(t, dbURL, "seed/runs")
 	for _, r := range []struct {
 		name     string
-		task     int64
 		identity string
 	}{
-		{"vik-13-vigie-impl-opus", 13, `{"task_id": 13}`},
-		{"task-99-vigie-impl-opus", 14, `{"task_id": 14, "gordon_task_id": 99}`},
-		{"grdn-98-vigie-impl-opus", 15, `{"task_id": 15, "gordon_task_id": 98, "gordon_lead": true, "vikunja_branch": true}`},
+		{"vik-13-vigie-impl-opus", `{"task_id": 13}`},
+		{"grdn-98-vigie-impl-opus", `{"task_id": 14, "gordon_task_id": 98, "gordon_lead": true, "vikunja_branch": true}`},
 	} {
 		storetest.Exec(t, dbURL, `INSERT INTO runs (name, family, request_key, inbox_id, identity, profile, state)
 			VALUES ($1, 'task-implement', $1, $2, $3::jsonb, '{}', 'finished')`, r.name, inbox, r.identity)
 	}
 	led := s.Ledger(ctx)
-	cases := map[int64]run.TaskKey{
-		11: {GordonID: gordonIDOf(t, dbURL, 11)},
-		12: {GordonID: gordonIDOf(t, dbURL, 12), VikunjaBranch: true},
-		13: {GordonID: gordonIDOf(t, dbURL, 13), VikunjaBranch: true},
-		14: {GordonID: gordonIDOf(t, dbURL, 14)},
-		15: {GordonID: gordonIDOf(t, dbURL, 15), VikunjaBranch: true},
-	}
-	for task, want := range cases {
-		if got := led.RunTask(task, route.TaskSeed{Project: "other", Title: "X", Mode: profile.ModeDiscuss}); got != want || led.Err != nil {
-			t.Errorf("RunTask(%d) = %+v (%v), want %+v", task, got, led.Err, want)
+	for _, task := range []int64{11, 12, 13, 14} {
+		want := gordonIDOf(t, dbURL, task)
+		if got := led.RunTask(task, route.TaskSeed{Project: "other", Title: "X", Mode: profile.ModeDiscuss}); got != want ||
+			got == task || led.Err != nil {
+			t.Errorf("RunTask(%d) = %d (%v), want its row's Gordon id %d", task, got, led.Err, want)
 		}
 	}
 	var titles []string
@@ -102,16 +94,16 @@ func TestLedgerRunTaskSeedsTheRow(t *testing.T) {
 	failed := s.Ledger(ctx)
 	failed.Err = errors.New("earlier read failed")
 	seed := route.TaskSeed{Project: schedProject, Title: "New", Mode: profile.ModeDiscuss}
-	if got := failed.RunTask(99, seed); got != (run.TaskKey{}) {
-		t.Errorf("RunTask on a failed ledger = %+v, want the zero key", got)
+	if got := failed.RunTask(99, seed); got != 0 {
+		t.Errorf("RunTask on a failed ledger = %d, want none", got)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE `+notGlobalChat); n != 0 {
 		t.Fatalf("a failed ledger wrote %d rows", n)
 	}
 	led := s.Ledger(ctx)
 	got := led.RunTask(99, seed)
-	if led.Err != nil || got != (run.TaskKey{GordonID: gordonIDOf(t, dbURL, 99)}) || got.GordonID == 0 {
-		t.Fatalf("RunTask(99) = %+v (%v), want the new row's Gordon id", got, led.Err)
+	if led.Err != nil || got != gordonIDOf(t, dbURL, 99) || got == 0 {
+		t.Fatalf("RunTask(99) = %d (%v), want the new row's Gordon id", got, led.Err)
 	}
 	var row string
 	storetest.QueryRow(t, dbURL, `SELECT project || '/' || title || '/' || status || '/' || mode FROM tasks WHERE vikunja_id = 99`,
@@ -122,17 +114,17 @@ func TestLedgerRunTaskSeedsTheRow(t *testing.T) {
 }
 
 // TestRecordPullRequestOnAGordonBranch: a pull request on a
-// kelos/task-<id> branch is recorded under the Vikunja task its Gordon id
-// names; one naming no task with a Vikunja id records nothing.
+// kelos/task-<id> branch is recorded under the ledger key of the task its
+// Gordon id names; one naming no task records nothing.
 func TestRecordPullRequestOnAGordonBranch(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	seedSiblings(t, dbURL)
-	pr := agentPR(11, 4, "a.go")
+	pr := agentPR(t, dbURL, 11, 4, "a.go")
 	pr.HeadRef = run.GordonRef(gordonIDOf(t, dbURL, 11)).Branch()
 	if err := s.RecordPullRequest(ctx, pr, true); err != nil {
 		t.Fatal(err)
 	}
-	unknown := agentPR(11, 5, "b.go")
+	unknown := agentPR(t, dbURL, 11, 5, "b.go")
 	unknown.HeadRef = run.GordonRef(gordonIDOf(t, dbURL, 13) + 100).Branch()
 	if err := s.RecordPullRequest(ctx, unknown, true); err != nil {
 		t.Fatal(err)
@@ -147,20 +139,17 @@ func TestRecordPullRequestOnAGordonBranch(t *testing.T) {
 
 // TestSiblingWakeNamesTheSiblingsBranch: the readiness delivery a closed
 // pull request queues for an open sibling's carries the sibling's agent
-// branch: kelos/task-<Gordon id> for a task whose runs are keyed by it,
-// kelos/vikunja-<id> for one marked vikunja_run_names.
+// branch, kelos/task-<Gordon id>, even for a row marked
+// vikunja_run_names.
 func TestSiblingWakeNamesTheSiblingsBranch(t *testing.T) {
 	for _, marked := range []bool{false, true} {
 		s, dbURL := storetest.Open(t)
 		seedSiblings(t, dbURL)
 		storetest.Exec(t, dbURL, `UPDATE tasks SET vikunja_run_names = $1 WHERE vikunja_id = 12`, marked)
 		want := run.GordonRef(gordonIDOf(t, dbURL, 12)).Branch()
-		if marked {
-			want = run.VikunjaRef(12).Branch()
-		}
-		closed := agentPR(11, 4)
+		closed := agentPR(t, dbURL, 11, 4)
 		closed.State = "closed"
-		for _, p := range []event.PullRequest{agentPR(12, 6, "a.go"), closed} {
+		for _, p := range []event.PullRequest{agentPR(t, dbURL, 12, 6, "a.go"), closed} {
 			if err := s.RecordPullRequest(ctx, p, true); err != nil {
 				t.Fatal(err)
 			}
@@ -211,7 +200,7 @@ func TestLedgerRunTaskSpendsNoIDOnAnExistingRow(t *testing.T) {
 		led.RunTask(5, seed)
 	}
 	got := led.RunTask(6, seed)
-	if want := gordonIDOf(t, dbURL, 5) + 1; led.Err != nil || got.GordonID != want {
-		t.Fatalf("RunTask(6) = %+v (%v), want Gordon id %d", got, led.Err, want)
+	if want := gordonIDOf(t, dbURL, 5) + 1; led.Err != nil || got != want {
+		t.Fatalf("RunTask(6) = %d (%v), want Gordon id %d", got, led.Err, want)
 	}
 }

@@ -381,7 +381,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_KELOS_BUSY_DELAY` | `30s` | wait of a submission deferred by a full variant limit, a held branch, a task answered by another run or a timed-out wait for the admission lock |
 | `GORDON_ARGOCD_NAMESPACE` | empty (off) | where the worker reads ArgoCD Applications (`get` on `applications.argoproj.io`), through the Kubernetes API, token and CA above, for the post-merge steps that wait for a sync; off, such a step cannot be declared |
 | `GORDON_START_NOTICE` | `terse` | a task's start notice's form, recorded on the task's thread in Gordon (not posted on Vikunja): `terse` is only the Kelos Task's name, linked to the task's page (plain, without `GORDON_WEB_URL`); `verbose` is the opener, the plan line (`PLAN MODE.`), the MODEL / EFFORT / KELOS TASK table, the `gordon` link to the task's page and the closer. Neither carries a marker. Gordon posts no start notice on a pull request. Any other value refuses the worker. Its former name, `GORDON_VIKUNJA_START_NOTICE`, is ignored (listed among the removed settings below). sillage, which parsed the verbose form as a start announcement on Vikunja, no longer finds a Vikunja task's start notice there |
-| `GORDON_WEB_URL` | empty | the web app's base URL (`https://gordon.spe.quebec`): the start, restart and failure notices link the task's page, `<web>/tasks/<Gordon id>` (on a pull request, only the failure notice links it: the task its `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch names, only on a private repository); unset, or a task without a row, no link. The chain notices link each task by its task key (its Vikunja id, or a Gordon-only task's Gordon id), `<web>/vikunja/tasks/<key>`, which opens its Gordon page; unset, they link Vikunja's task page (`policy.vikunja_web_url`) |
+| `GORDON_WEB_URL` | empty | the web app's base URL (`https://gordon.spe.quebec`): the start, restart and failure notices link the task's page, `<web>/tasks/<Gordon id>` (on a pull request, only the failure notice links it: the task its `kelos/task-<Gordon id>` branch names, only on a private repository); unset, or a task without a row, no link. The chain notices link each task by its task key (its Vikunja id, or a Gordon-only task's Gordon id), `<web>/vikunja/tasks/<key>`, which opens its Gordon page; unset, they link Vikunja's task page (`policy.vikunja_web_url`) |
 | `GORDON_RUN_EVENTS` | `off` | `on`: the worker reads each run's output from its pods and stores it ("Run events"); needs `GORDON_RUN_EVENTS_CLUSTER` (the run keys' cluster; its former name `GORDON_LUCARNE_CLUSTER` is still read while it is unset) and the pod RBAC in `kelos-agents`. Any other value refuses the worker. `GORDON_LUCARNE_API_URL`, which pointed the follower at Lucarne's API, is a removed setting: ignored and logged |
 | `GORDON_RUN_EVENTS_FOLLOWERS` | `8` | runs one worker follows at once, each holding up to 64 MiB in memory while followed (its retained events and as much of replay); at least 1 |
 | `GORDON_RUN_EVENTS_RETENTION` | `720h` | how long a stored run stream is kept after its last write (its end, for a finished run) |
@@ -394,7 +394,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_GITHUB_RATE_LIMIT_INTERVAL` | `5m` (`0`: off) | pace of the GitHub App installation's rate limit reads, for the web header: `GET /rate_limit` (it does not count against the limit) with an installation token minted for no one repository and `metadata: read` only, its `core` and `graphql` resources stored in `github_rate_limits` (each replica writes; an older reading never replaces a newer one) and in their history, `github_rate_limit_readings` (kept 3 h; the MCP server's `github_rate_limits`). The installation's budget is shared by Gordon's GitHub reads and writes and every agent's `GH_TOKEN`. A failed read is logged and leaves the last reading; the web mode reads the table and never holds a GitHub key |
 | `GORDON_LIMIT_RESTART_MAX` | `3` | restarts of one chain after a subscription limit; then the gave-up notice |
 | `GORDON_LIMIT_RESTART_GRACE`, `GORDON_LIMIT_RESTART_FALLBACK` | `2m`, `1h` | a limit stop restarts this long after its reset; without a known reset time, the fallback after its Task's completion |
-| `GORDON_READINESS_RECONCILE_INTERVAL` | required, > 0 | pace of the readiness backstop: every open readiness candidate (an allowed author's non-draft PR from a `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch of the repository) of each configured repository is queued as a synthetic `pull_request` (action `gordon-readiness`), once per head and interval. It replaced the legacy cron scan and the event waiter's polling: `1m` keeps their latency |
+| `GORDON_READINESS_RECONCILE_INTERVAL` | required, > 0 | pace of the readiness backstop: every open readiness candidate (an allowed author's non-draft PR from a `kelos/task-<Gordon id>` branch of the repository) of each configured repository is queued as a synthetic `pull_request` (action `gordon-readiness`), once per head and interval. It replaced the legacy cron scan and the event waiter's polling: `1m` keeps their latency |
 | `GORDON_NTFY_URL`, `GORDON_NTFY_TOPIC`, `GORDON_NTFY_TOKEN_FILE` | empty | the private ntfy publisher of a ready head (`prReadiness.notify`): an HTTPS base URL (refused otherwise), the topic and its bearer token; required while `policy.readiness.notify` is on |
 | `GORDON_MCP_KEY_FILE` | empty (no tokens) | the agent MCP server's signing key (at least 32 bytes; see "Agent MCP server"): each run of a task gets its task's token as the `mcp_token` template variable and, in the Secret `mcp_token_secret` names, applied before its Task, each ask-lane message carries its task's ask token (see "Ask token"), and `gordon mcp-token cluster-triage` (or `workstation-<agent>`) prints an identity token. Read once at start: a rotated key applies on the next rollout and revokes every token minted before |
 | `GORDON_MCP_LISTEN_ADDR` | empty (off) | the agent listener: the MCP server (`POST /v2/mcp`), the session store (`/v2/sessions/`) and, with a dispatch configuration, the live runs' messages (`/v2/runs/`), for example `:8082`; needs `GORDON_MCP_KEY_FILE` |
@@ -581,31 +581,34 @@ its tooltip says labels choose first.
 
 A task's runs are named `grdn-<Gordon id>-...` (`grdn-<task>` in this
 document), its row's id: a task with no row gets one, in the backlog,
-before its first run is named. They push `kelos/task-<Gordon id>`,
-except a task whose runs pushed `kelos/vikunja-<Vikunja id>` before:
-every task row the v2 migration `0029_vikunja_run_names` found
-(`tasks.vikunja_run_names`), and one with a run named
-`vik-<Vikunja id>-...` (or a `grdn-` run that kept that branch) keep
-that branch, so a branch or pull request they have keeps receiving their
-runs; the name and the branch are keyed apart. A run on a pull request
-leads with the Gordon id of the task its head branch names: a
-`kelos/task-<Gordon id>` head's own id, row or not, and `notask-` for a
-`kelos/vikunja-<Vikunja id>` head without a row. Runs that already exist keep their
-`task-<Gordon id>-...` or `vik-<Vikunja id>-...` names: every name
-parser reads all three leads, and the router finds a request's run
-under its former name too, so it is not started twice. The Kelos Task
-labels (`vikunja.spe.quebec/task`,
-...) and a prompt's `.task` still carry the Vikunja id.
+before its first run is named. They push `kelos/task-<Gordon id>`, an
+imported task's included: nothing names a run or a branch by a Vikunja
+id. A run on a pull request leads with the Gordon id its
+`kelos/task-<Gordon id>` head names, row or not; any other head,
+`kelos/vikunja-<Vikunja id>` included, names no task (`notask-`), so a
+pull request still open on such a branch gets no follow-up, review,
+conflict run, readiness or merge handling of its task. The name parsers
+(review-round cap, conflict start notice, limit-restart groups,
+`task_pull_requests` linking) read the `grdn-` lead, plus the `notask-`
+and older `pr-` names: a run named `task-<Gordon id>-...` or
+`vik-<Vikunja id>-...` before is not found as its request's run, nor
+counted by the review-round cap. The cancel guard alone still deletes
+`task-<Gordon id>-...`, `vik-<Vikunja id>-...` and older-shaped Tasks
+carrying the task's label. A limit restart of a task run stored before
+every run had a Gordon id is named `notask-<ledger key>-...` and keeps
+the `kelos/vikunja-<ledger key>` branch it pushed then. An imported
+task's next run starts `kelos/task-<Gordon id>` afresh: commits left on
+its `kelos/vikunja-<Vikunja id>` branch are not carried over. The Kelos Task labels
+(`vikunja.spe.quebec/task`, ...) and a prompt's `.task` still carry the
+task's ledger key (`tasks.task_key`: an imported task's Vikunja id).
 
 Every template has `.task_branch`: the task's agent branch, whether or
 not the run clones it (an answer, a discuss follow-up or wake), `""` for
 a run on a pull request (a follow-up's or conflict run's `.Branch` is
 the pull request's head; a review run's is `""`). A prompt that
 names the task's branch quotes it rather than spell
-`kelos/vikunja-{{.task}}`. Agent-pod scripts that read the Vikunja id
-from `KELOS_TASK_NAME` (`fetch_attachments.py`, `wait_for_blockers.py`)
-must be given it another way (`.task`) before a task keyed by its Gordon
-id runs.
+`kelos/vikunja-{{.task}}`, which is no task's branch. Agent-pod scripts
+read the task from `.task`, never from `KELOS_TASK_NAME`.
 
 A run naming a Gordon task (a task's run, or a pull request run whose
 head names a task) has `.gordon_task`: that task's Gordon id, the
@@ -998,7 +1001,7 @@ without `policy.trigger` a request, as if it started with it:
   when the command is processed, is answered;
 - on GitHub, a `github_owner` conversation comment or review on an open
   pull request by a pull-request author that is an agent pull request:
-  one linked to a task, from a `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch (a
+  one linked to a task, from a `kelos/task-<Gordon id>` branch (a
   `kelos:<variant>` label makes none). An inline comment that belongs to a
   review is not a request (its `submitted` review is, once per review);
   a review without a body is one only when it has inline comments, which
@@ -1536,7 +1539,7 @@ routing configuration's `policy` carries the round caps
   with); the router re-reads the pull request and submits
   `grdn-<task>-<workspace>-conflict-<PR>-<base8>-<head8>` (past the
   63-character limit, the workspace's 8-hex SHA-256 code in place of the
-  workspace; on a branch other than `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`),
+  workspace; on a branch other than `kelos/task-<Gordon id>`,
   `notask-<route hash>-conflict-<PR>-<base8>-<head8>`) while it is still the
   same open agent PR in conflict on the same base and head (a moved
   episode is stale, mergeability still computing a retry), on the head
@@ -1550,7 +1553,7 @@ routing configuration's `policy` carries the round caps
   the sibling's merge, and the scan counts it as unknown.
 - **A run on a pull request takes its linked task's fields**, never the
   pull request's labels: Gordon links an agent pull request to its task by
-  its `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) head branch (`task_pull_requests`). After the
+  its `kelos/task-<Gordon id>` head branch (`task_pull_requests`). After the
   fresh pull request, the worker reads the task's row (`tasks.agent`), its
   project's default agent (`project_settings.default_agent`, the project
   being the repository's, or the conflict Workspace's) and the task's
@@ -1990,7 +1993,7 @@ Vikunja's `task.created` or `task.comment.created` any more (both are
 unsupported), so no delivery appends them.
 The worker appends, in the transaction that records a delivery's
 decision and whatever the outcome, on an agent
-pull request (an allowed author's `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch), each
+pull request (an allowed author's `kelos/task-<Gordon id>` branch), each
 posted comment and submitted review (`owner_message` by `github_owner`,
 `review_verdict` for a review bot's review with detail `blocking`,
 `suggestions`, `approve` or `unknown`, `agent_reply` by another allowed
