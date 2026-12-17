@@ -45,17 +45,26 @@ func startedBy(t *testing.T, tk map[string]any, doer string) event.Delivery {
 	return signed(t, event.SourceVikunja, nil, map[string]any{"event_name": "task.updated", "data": data})
 }
 
-// createdBy is fresh() with its creator.
+// createdBy is fresh() with its creator, its start waiting for a
+// blocker now done (its row queued: queuedRow).
 func createdBy(creator string, project int64, labels ...string) *event.Task {
 	t := fresh(opsTask, project, labels, "claude-opus")
 	t.CreatedBy = creator
+	t.Relations.BlockedBy = []event.Related{{ID: doneBlockerID, ProjectID: project, Done: true}}
 	return t
 }
+
+// doneBlockerID is the done task createdBy's start waited for.
+const doneBlockerID = 8
+
+// queuedRow is the ledger of a task whose start waits for its blockers:
+// its row queued.
+var queuedRow = replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: opsTask, Status: route.StatusQueued}}}
 
 func TestOpsStartDispatchesTheOpsRun(t *testing.T) {
 	r := opsRouter()
 	d := r.DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, []string{opsLabel}, "claude-opus"), opsOwner),
-		route.State{Task: createdBy(opsOwner, hollingsworthID, opsLabel)}, replay.Ledger{})
+		route.State{Task: createdBy(opsOwner, hollingsworthID, opsLabel)}, queuedRow)
 	fd := d.Families[0]
 	expectFamily(t, fd, run.TaskImplement, route.Dispatch, "")
 	if len(fd.Runs) != 1 {
@@ -69,7 +78,7 @@ func TestOpsStartDispatchesTheOpsRun(t *testing.T) {
 	}
 	// The start notice is the implementation run's.
 	plain := router().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, nil, "claude-opus"), opsOwner),
-		route.State{Task: createdBy(opsOwner, hollingsworthID)}, replay.Ledger{}).Families[0]
+		route.State{Task: createdBy(opsOwner, hollingsworthID)}, queuedRow).Families[0]
 	if got, want := kinds(fd.Actions), kinds(plain.Actions); !slices.Equal(got, want) {
 		t.Fatalf("ops actions %v, implementation's %v", got, want)
 	}
@@ -88,7 +97,7 @@ func TestOpsStartNeedsTheOwner(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			d := r.DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, []string{opsLabel}, "claude-opus"), c.doer),
-				route.State{Task: createdBy(c.creator, hollingsworthID, opsLabel)}, replay.Ledger{})
+				route.State{Task: createdBy(c.creator, hollingsworthID, opsLabel)}, queuedRow)
 			fd := d.Families[0]
 			// Never the implementation run instead: nothing runs.
 			expectFamily(t, fd, run.TaskImplement, route.Ignore, c.reason)
@@ -120,7 +129,7 @@ func TestOpsStartPrecedence(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			// A non-owner creator: only an ops start would be refused.
 			d := c.r.DecideAuthenticated(startedBy(t, task(opsTask, c.project, c.labels, "claude-opus"), "claude-opus"),
-				route.State{Task: createdBy("claude-opus", c.project, c.labels...)}, replay.Ledger{})
+				route.State{Task: createdBy("claude-opus", c.project, c.labels...)}, queuedRow)
 			fd := d.Families[0]
 			if fd.Outcome != c.outcome || fd.Reason != c.reason {
 				t.Fatalf("%s/%q, want %s/%q", fd.Outcome, fd.Reason, c.outcome, c.reason)
@@ -143,27 +152,27 @@ func TestOpsStartPrecedence(t *testing.T) {
 func TestBlockedOpsStartDispatches(t *testing.T) {
 	blocked := func(labels ...string) *event.Task {
 		tk := createdBy(opsOwner, hollingsworthID, labels...)
-		tk.Relations.BlockedBy = []event.Related{{ID: 9, ProjectID: hollingsworthID}}
+		tk.Relations.BlockedBy = append(tk.Relations.BlockedBy, event.Related{ID: 9, ProjectID: hollingsworthID})
 		return tk
 	}
 	d := opsRouter().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, []string{opsLabel}, "claude-opus"), opsOwner),
-		route.State{Task: blocked(opsLabel)}, replay.Ledger{})
+		route.State{Task: blocked(opsLabel)}, queuedRow)
 	fd := d.Families[0]
 	expectFamily(t, fd, run.TaskImplement, route.Dispatch, "")
 	if len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-hollingsworth-ops-opus" {
 		t.Fatalf("blocked ops start runs %+v", fd.Runs)
 	}
 	requeue := synthetic(t, opsTask, hollingsworthID, map[string]any{"requeue": "k", "depth": 1})
-	expectFamily(t, opsRouter().DecideAuthenticated(requeue, route.State{Task: blocked(opsLabel)}, replay.Ledger{}).Families[0],
+	expectFamily(t, opsRouter().DecideAuthenticated(requeue, route.State{Task: blocked(opsLabel)}, queuedRow).Families[0],
 		run.TaskImplement, route.Ignore, route.ReasonOpsDoer)
 	impl := opsRouter().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, nil, "claude-opus"), opsOwner),
-		route.State{Task: blocked()}, replay.Ledger{})
+		route.State{Task: blocked()}, queuedRow)
 	expectFamily(t, impl.Families[0], run.TaskImplement, route.Ignore, route.ReasonBlocked)
 }
 
 func TestOpsRunDeduplicates(t *testing.T) {
 	led := replay.Ledger{Runs: []route.RunRecord{{Name: "vik-5-hollingsworth-ops-opus", Active: true,
-		Exists: true, Family: run.TaskImplement, TaskID: opsTask}}}
+		Exists: true, Family: run.TaskImplement, TaskID: opsTask}}, Tasks: queuedRow.Tasks}
 	d := opsRouter().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, []string{opsLabel}, "claude-opus"), opsOwner),
 		route.State{Task: createdBy(opsOwner, hollingsworthID, opsLabel)}, led)
 	expectFamily(t, d.Families[0], run.TaskImplement, route.Duplicate, route.ReasonRunActive)

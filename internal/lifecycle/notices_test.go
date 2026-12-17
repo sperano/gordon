@@ -193,32 +193,6 @@ func TestRestartNoticeWaitsForTheTaskRow(t *testing.T) {
 	}
 }
 
-// TestDoingUnassignedNotice: the notice names the Doing bucket, the agent
-// users and the no-agent label, and is posted once per entry: the same
-// entry's action again posts nothing, the next entry's posts again.
-func TestDoingUnassignedNotice(t *testing.T) {
-	f := newFake(t)
-	f.put(Task{ID: 5, ProjectID: 3})
-	ex := executor(f, nil)
-	want := notice.Unassigned{DoingBucket: "Doing", NoAgentLabel: "no-agent", AgentUsers: []string{"claude-opus", "gpt-sol"}}.Text()
-	first := action.Notice(action.VikunjaTask(5), notice.DoingUnassigned, "1")
-	for range 2 {
-		if err := ex.Execute(ctx, first); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if cs := f.posts(5); len(cs) != 1 || cs[0].Comment != want {
-		t.Fatalf("comments %+v, want one %q", cs, want)
-	}
-	second := action.Notice(action.VikunjaTask(5), notice.DoingUnassigned, "2")
-	if err := ex.Execute(ctx, second); err != nil {
-		t.Fatal(err)
-	}
-	if cs := f.posts(5); len(cs) != 2 || cs[1].Comment != want {
-		t.Fatalf("comments after a second entry %+v", cs)
-	}
-}
-
 // TestStartNoticeStyles: by default the start notice is the Task's name
 // linked to its task's page; VerboseStart posts the full notice, link
 // and all. In either style a failed read of the task row posts nothing.

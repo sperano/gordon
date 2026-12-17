@@ -6,7 +6,6 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
-	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -33,7 +32,7 @@ func ansibleApplyRouter() route.Router {
 
 func TestAnsibleApplyStartDispatchesTheAnsibleApplyRun(t *testing.T) {
 	d := ansibleApplyRouter().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, []string{ansibleApplyLabel}, "claude-opus"), opsOwner),
-		route.State{Task: createdBy(opsOwner, hollingsworthID, ansibleApplyLabel)}, replay.Ledger{})
+		route.State{Task: createdBy(opsOwner, hollingsworthID, ansibleApplyLabel)}, queuedRow)
 	fd := d.Families[0]
 	expectFamily(t, fd, run.TaskImplement, route.Dispatch, "")
 	if len(fd.Runs) != 1 {
@@ -47,7 +46,7 @@ func TestAnsibleApplyStartDispatchesTheAnsibleApplyRun(t *testing.T) {
 		t.Fatalf("ansible-apply run %+v", rn)
 	}
 	plain := router().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, nil, "claude-opus"), opsOwner),
-		route.State{Task: createdBy(opsOwner, hollingsworthID)}, replay.Ledger{}).Families[0]
+		route.State{Task: createdBy(opsOwner, hollingsworthID)}, queuedRow).Families[0]
 	if got, want := kinds(fd.Actions), kinds(plain.Actions); !slices.Equal(got, want) {
 		t.Fatalf("ansible-apply actions %v, implementation's %v", got, want)
 	}
@@ -64,7 +63,7 @@ func TestAnsibleApplyStartNeedsTheOwner(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			d := ansibleApplyRouter().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, []string{ansibleApplyLabel}, "claude-opus"), c.doer),
-				route.State{Task: createdBy(c.creator, hollingsworthID, ansibleApplyLabel)}, replay.Ledger{})
+				route.State{Task: createdBy(c.creator, hollingsworthID, ansibleApplyLabel)}, queuedRow)
 			fd := d.Families[0]
 			expectFamily(t, fd, run.TaskImplement, route.Ignore, c.reason)
 			if len(fd.Runs) != 0 || len(fd.Actions) != 0 {
@@ -101,7 +100,7 @@ func TestAnsibleApplyModePrecedence(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			d := c.r.DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, c.labels, "claude-opus"), opsOwner),
-				route.State{Task: createdBy(opsOwner, hollingsworthID, c.labels...)}, replay.Ledger{})
+				route.State{Task: createdBy(opsOwner, hollingsworthID, c.labels...)}, queuedRow)
 			fd := d.Families[0]
 			if fd.Outcome != c.outcome || fd.Reason != c.reason {
 				t.Fatalf("%s/%q, want %s/%q", fd.Outcome, fd.Reason, c.outcome, c.reason)
@@ -123,7 +122,7 @@ func TestBlockedAnsibleApplyStartDispatches(t *testing.T) {
 	tk := createdBy(opsOwner, hollingsworthID, ansibleApplyLabel)
 	tk.Relations.BlockedBy = []event.Related{{ID: 9, ProjectID: hollingsworthID}}
 	d := ansibleApplyRouter().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, []string{ansibleApplyLabel}, "claude-opus"), opsOwner),
-		route.State{Task: tk}, replay.Ledger{})
+		route.State{Task: tk}, queuedRow)
 	fd := d.Families[0]
 	expectFamily(t, fd, run.TaskImplement, route.Dispatch, "")
 	if len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-hollingsworth-ansible-apply-opus" {

@@ -141,7 +141,7 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 // createLocked creates the run's Task holding the database-wide admission
 // lock: the limit and branch check and the create that follows hold it
 // together, so no two submissions, in any replica, both pass a check one
-// of them fills; and a drag to the backlog cancels runs under it, so the
+// of them fills; and a cancel stops runs under it, so the
 // run is read again and one cancelled since the first read is never
 // created.
 func (e *Executor) createLocked(ctx context.Context, r store.SubmitRun) error {

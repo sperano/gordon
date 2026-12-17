@@ -43,7 +43,7 @@ func pushTaskUpdated(project int64) event.Event {
 }
 
 func markedTask(project int64, done bool, creator string) event.Task {
-	return event.Task{ID: 9, ProjectID: project, Done: done, CreatedBy: creator, Buckets: []string{},
+	return event.Task{ID: 9, ProjectID: project, Done: done, CreatedBy: creator,
 		Description: "<p>" + pushtask.MarkText("agentshared", pushOld) + "</p>"}
 }
 

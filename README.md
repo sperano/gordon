@@ -83,7 +83,7 @@ labels, ntfy and auto-merge.
   `notask-<workspace>-<reviewer>-<pr>-<sha8>`, `notask-<route
   hash>-conflict-<pr>-<base8>-<head8>`. Runs that already exist keep their
   `task-<Gordon id>` or `vik-<Vikunja id>` names: parsers of Task names and
-  branches (drag-cancel, review-round cap, conflict start notice,
+  branches (cancel, review-round cap, conflict start notice,
   limit-restart groups, `task_pull_requests` linking) read the three leads
   and both branches, the router's duplicate check and the conflict
   reconciler find a run under its former name (`run.Identity.FormerNames`),
@@ -393,7 +393,7 @@ labels, ntfy and auto-merge.
   Vikunja task (another run of the task live, or one queued before it) keep
   submissions queued and tell the lifecycle why, a model-free run counting
   against no variant; a run cancelled meanwhile is never created), the run
-  cancellation (drag-cancel), the retraction of queued messages (with the
+  cancellation (a cancel, a close or a done task's), the retraction of queued messages (with the
   waiting-on-you status of a task it leaves no run answering, written on the
   task's locked row), the review supersede, the run observer (state and
   `task_exists` from Kelos, its finish hooks: the run completion record, the

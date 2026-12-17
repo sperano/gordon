@@ -118,9 +118,10 @@ func newEnv(t *testing.T, limits dispatch.Limits) *env {
 	return e
 }
 
-func doing(id int64, variant string, labels ...string) event.Task {
+// unblocked is task id, whose start waited for a blocker now done.
+func unblocked(id int64, variant string, labels ...string) event.Task {
 	return event.Task{ID: id, ProjectID: gordonID, Title: "Ship it", Description: "<p>now</p>", Labels: labels,
-		Assignees: []string{variant}, Buckets: []string{"Doing"}}
+		Assignees: []string{variant}, Relations: event.Relations{BlockedBy: []event.Related{{ID: id + 1, Done: true}}}}
 }
 
 // implName is the name of the implementation run of legacy task id
@@ -132,19 +133,20 @@ func (e *env) implName(t *testing.T, id int64, variant string) string {
 		Keyed(run.TaskKey{GordonID: gordon, VikunjaBranch: true}).Name()
 }
 
-// implement stores a task.updated for task id (eligible in the fresh
-// state) and decides it; it returns the run name.
+// implement stores a task.updated for task id, its row queued for its
+// blocker now done (eligible in the fresh state), and decides it; it
+// returns the run name.
 func (e *env) implement(t *testing.T, id int64, variant string) string {
 	t.Helper()
 	name := e.implName(t, id, variant)
 	// Its status label shown, the decision queues the submission alone.
-	task := doing(id, variant, "gordon:running")
+	storetest.Exec(t, e.dbURL, `UPDATE tasks SET status = 'queued' WHERE vikunja_id = $1`, id)
+	task := unblocked(id, variant, "gordon:running")
 	e.tasks.mu.Lock()
 	e.tasks.m[id] = task
 	e.tasks.mu.Unlock()
 	body, _ := json.Marshal(map[string]any{"event_name": "task.updated", "data": map[string]any{
-		"task": map[string]any{"id": id, "project_id": gordonID, "assignees": []map[string]string{{"username": variant}},
-			"buckets": []map[string]string{{"title": "Doing"}}},
+		"task": map[string]any{"id": id, "project_id": gordonID, "assignees": []map[string]string{{"username": variant}}},
 		"doer": map[string]string{"username": "eric"}}})
 	ev, err := event.Parse(event.Delivery{Source: event.SourceVikunja, Body: body})
 	if err != nil {

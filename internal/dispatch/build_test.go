@@ -85,8 +85,7 @@ func (ledger) SeenDelivery(string) bool                       { return false }
 func (ledger) HandledRequest(string) bool                     { return false }
 func (ledger) Run(string) (route.RunRecord, bool)             { return route.RunRecord{}, false }
 func (ledger) TaskRuns(int64, []run.Family) []route.RunRecord { return nil }
-func (ledger) DoingEntry(int64) route.DoingMark               { return route.DoingMark{} }
-func (ledger) TaskStatus(int64) string                        { return "" }
+func (ledger) TaskStatus(int64) string                        { return route.StatusQueued }
 func (ledger) TaskArchived(int64) bool                        { return false }
 func (ledger) TaskDeleted(int64) bool                         { return false }
 func (l ledger) RunTask(int64, route.TaskSeed) run.TaskKey {
@@ -139,10 +138,16 @@ type sample struct {
 	key run.TaskKey
 }
 
+// vikunjaTask is the task whose start waited for its blocker (its row
+// queued: ledger.TaskStatus), now done: an update starts it.
 func vikunjaTask(project int64, labels ...string) event.Task {
 	return event.Task{ID: taskID, ProjectID: project, Title: title, Description: desc,
-		Labels: labels, Assignees: []string{"claude-opus"}, Buckets: []string{"Doing"}}
+		Labels: labels, Assignees: []string{"claude-opus"},
+		Relations: event.Relations{BlockedBy: []event.Related{{ID: doneBlocker, Done: true}}}}
 }
+
+// doneBlocker is the done task vikunjaTask's start waited for.
+const doneBlocker = 9
 
 func taskUpdated(t event.Task, variant string) sample {
 	t.Assignees = []string{variant}
@@ -152,8 +157,7 @@ func taskUpdated(t event.Task, variant string) sample {
 	}
 	body, _ := json.Marshal(map[string]any{"event_name": "task.updated", "data": map[string]any{
 		"task": map[string]any{"id": t.ID, "project_id": t.ProjectID, "title": t.Title, "description": t.Description,
-			"labels": labels, "assignees": []map[string]string{{"username": variant}},
-			"buckets": []map[string]string{{"title": "Doing"}}},
+			"labels": labels, "assignees": []map[string]string{{"username": variant}}},
 		"doer": map[string]string{"username": "eric"}}})
 	return sample{event.Delivery{Source: event.SourceVikunja, Body: body}, route.State{Task: &t}, run.TaskKey{}}
 }

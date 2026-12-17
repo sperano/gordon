@@ -32,7 +32,7 @@ func TestCommandSetAgent(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d, fd := decideCmd(t, router(), setAgent("claude-sonnet"),
-				route.State{Task: inBucket("To-Do", nil, c.assignees...)}, replay.Ledger{})
+				route.State{Task: openTask(nil, c.assignees...)}, replay.Ledger{})
 			expectFamily(t, fd, run.TaskCommand, route.Act, "")
 			want := []action.Action{{Key: "set-agent:vikunja/task/5:claude-sonnet:" + cmdKey,
 				Kind: action.SetAgent, Target: "vikunja/task/5", Value: "claude-sonnet"}}
@@ -59,13 +59,13 @@ func TestCommandSetAgentRefusals(t *testing.T) {
 		outcome route.Outcome
 		reason  string
 	}{
-		{"unknown agent", "eric", inBucket("To-Do", nil, "claude-opus"), replay.Ledger{}, route.Reject,
+		{"unknown agent", "eric", openTask(nil, "claude-opus"), replay.Ledger{}, route.Reject,
 			route.ReasonUnknownAgent},
 		{"done", "claude-sonnet", &event.Task{ID: 5, ProjectID: 136, Done: true, Assignees: []string{"claude-opus"}},
 			replay.Ledger{}, route.Ignore, route.ReasonTaskDone},
-		{"no-agent label", "claude-sonnet", inBucket("To-Do", []string{"no-agent"}), replay.Ledger{}, route.Ignore,
+		{"no-agent label", "claude-sonnet", openTask([]string{"no-agent"}), replay.Ledger{}, route.Ignore,
 			route.ReasonNoAgentLabel},
-		{"live run", "claude-sonnet", inBucket("Doing", nil, "claude-opus"), live, route.Ignore,
+		{"live run", "claude-sonnet", openTask(nil, "claude-opus"), live, route.Ignore,
 			route.ReasonRunActive},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -142,7 +142,17 @@ type env struct {
 	metric   *metrics.Metrics
 }
 
+// newEnv is newBareEnv with implementBody's task row queued
+// (queueImplement): the start of eligible() waits there.
 func newEnv(t *testing.T) *env {
+	t.Helper()
+	e := newBareEnv(t)
+	queueImplement(t, e.dbURL)
+	return e
+}
+
+// newBareEnv is a worker over a fresh database with no task row.
+func newBareEnv(t *testing.T) *env {
 	t.Helper()
 	s, dbURL := storetest.Open(t)
 	logs := &bytes.Buffer{}

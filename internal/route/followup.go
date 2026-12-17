@@ -77,15 +77,12 @@ func (r Router) requestBlocker(sent, fresh event.Task) *followUpBlock {
 }
 
 // agentBlocker is why no agent answers on task t whatever its done
-// state: the no-agent label, or not exactly one agent assignee.
+// state: the no-agent label, or no agent assignee.
 func (r Router) agentBlocker(t event.Task) *followUpBlock {
 	if t.HasLabel(r.Config.Policy.NoAgentLabel) {
 		return &followUpBlock{Ignore, ReasonNoAgentLabel}
 	}
 	if _, b := r.assignment(t); b != nil {
-		if b.conflict {
-			return &followUpBlock{Conflict, b.reason}
-		}
 		return &followUpBlock{Ignore, b.reason}
 	}
 	return nil

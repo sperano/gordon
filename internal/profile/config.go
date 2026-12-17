@@ -220,8 +220,6 @@ type Policy struct {
 	PROpenLabel       string   `json:"pr_open_label"`
 	MergeCloseLabels  []string `json:"merge_close_labels"`
 	CloseLabels       []string `json:"close_labels"`
-	DoingBucket       string   `json:"doing_bucket"`
-	ReviewBucket      string   `json:"review_bucket"`
 	ReviewBots        []Bot    `json:"review_bots"`
 	// The ops mode (clusterOperator): a task of an OpsProjects project
 	// carrying OpsLabel, created by OpsOwner and started by OpsOwner,
@@ -245,12 +243,11 @@ type Policy struct {
 	AnsibleApplyLabel    string   `json:"ansible_apply_label,omitempty"`
 	AnsibleApplyOwner    string   `json:"ansible_apply_owner,omitempty"`
 	AnsibleApplyProjects []string `json:"ansible_apply_projects,omitempty"`
-	// The Vikunja lifecycle (Gordon 06): the bucket a stopped card goes
-	// back to, the label a failure sets and a start clears, the chain's
+	// The Vikunja lifecycle (Gordon 06): the label a failure sets and a
+	// start clears, the chain's
 	// auto-merge label and its trusted creator, Gordon's own Vikunja
 	// user (only its comments count as notices) and the web base links
 	// point at.
-	BacklogBucket         string `json:"backlog_bucket,omitempty"`
 	AgentErrorLabel       string `json:"agent_error_label,omitempty"`
 	AutoMergeLabel        string `json:"auto_merge_label,omitempty"`
 	AutoMergeLabelCreator string `json:"auto_merge_label_creator,omitempty"`
@@ -292,6 +289,14 @@ type Policy struct {
 	// recovery. It is decoded, so a routing file that still sets it
 	// loads, and never read.
 	RemovedCancelReaction string `json:"cancel_reaction,omitempty"`
+	// RemovedDoingBucket, RemovedReviewBucket and RemovedBacklogBucket
+	// named the Vikunja Kanban buckets a card moved through: a move into
+	// Doing started a run, one back to the backlog cancelled it. Gordon no
+	// longer reads Vikunja, so no task has a bucket. Decoded, so a routing
+	// file that still sets them loads, and never read.
+	RemovedDoingBucket   string `json:"doing_bucket,omitempty"`
+	RemovedReviewBucket  string `json:"review_bucket,omitempty"`
+	RemovedBacklogBucket string `json:"backlog_bucket,omitempty"`
 	// The review-round caps (cap_review_rounds.py), 0 for none: the
 	// review-bot rounds a pull request may take (followUp.maxRoundsPerPR),
 	// and the pushes whose suggestions-only reviews may start an agent

@@ -124,12 +124,6 @@ func taskLink(page string) string {
 // stoppedTail is the end every stop notice shares.
 const stoppedTail = "ANYTHING THE STOPPED ONE PUSHED STAYS ON THE TASK'S BRANCH. CATCH YOU LATER."
 
-// StopText is drag_cancel.stopped_comment: the card moved out of Doing.
-func StopText(backlog, start string, names []string) string {
-	return fmt.Sprintf("THE CARD MOVED TO %s. THE AGENT IS OFF THE CASE. KELOS TASKS DELETED: %s. "+
-		"MOVE THE CARD BACK TO %s TO START A NEW AGENT. "+stoppedTail, code(backlog), codes(names), code(start))
-}
-
 // CancelText is the stop notice of a cancel command, which moves no
 // card: a start command starts a new agent wherever the card is. It
 // carries the stop notice's closing words.

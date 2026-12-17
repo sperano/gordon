@@ -97,18 +97,16 @@ type Reads struct {
 // ChainTask reports a fresh chain parent whose chain steps through its
 // subtasks (the default case of Router.chain): it carries the chain
 // label, is open, not held by the discuss or no-agent label, not
-// blocked, not just dragged back to the backlog, and its row is under
-// way or a drag into Doing starts it. Only then are its subtasks and
-// comments read, so a done, idle, paused or dragged parent's decision
-// never waits on reads it does not use.
+// blocked, and its row is under way. Only then are its subtasks and
+// comments read, so a done, idle or paused parent's decision never waits
+// on reads it does not use.
 func (r Router) ChainTask(t event.Task, led Ledger) bool {
 	p := r.Config.Policy
 	if p.ChainLabel == "" || !t.HasLabel(p.ChainLabel) || t.Done || t.HasLabel(p.DiscussLabel) ||
 		t.HasLabel(p.NoAgentLabel) || len(t.OpenBlockers()) > 0 {
 		return false
 	}
-	mv := r.move(t, led)
-	return !mv.left && (chainStarted(mv) || slices.Contains(chainActiveStatuses, mv.status))
+	return slices.Contains(chainActiveStatuses, led.TaskStatus(t.ID))
 }
 
 // Reads is what the router would read to decide ev: nothing for an event

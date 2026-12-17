@@ -30,8 +30,7 @@ func parallelRouter() route.Router {
 
 // graphParent is chain parent 40, running, with the given subtasks.
 func graphParent(subs ...event.Task) route.State {
-	parent := &event.Task{ID: 40, ProjectID: sillage, Labels: []string{"chain"}, Assignees: []string{"claude-opus"},
-		Buckets: []string{"To-Do"}}
+	parent := &event.Task{ID: 40, ProjectID: sillage, Labels: []string{"chain"}, Assignees: []string{"claude-opus"}}
 	for _, s := range subs {
 		parent.Relations.Subtasks = append(parent.Relations.Subtasks, event.Related{ID: s.ID, ProjectID: sillage})
 	}
@@ -41,7 +40,7 @@ func graphParent(subs ...event.Task) route.State {
 // node is subtask id at index idx, blocked by the given tasks (open
 // unless done lists them).
 func node(id, idx int64, blockedBy []int64, done ...int64) event.Task {
-	t := event.Task{ID: id, ProjectID: sillage, Index: idx, Buckets: []string{"To-Do"}}
+	t := event.Task{ID: id, ProjectID: sillage, Index: idx}
 	for _, b := range blockedBy {
 		t.Relations.BlockedBy = append(t.Relations.BlockedBy, event.Related{ID: b, ProjectID: sillage, Done: slices.Contains(done, b)})
 	}
@@ -131,7 +130,7 @@ func TestSequentialChainStartsOneAtATime(t *testing.T) {
 // not started again, the stopped one gets its notice, and the subtask it
 // blocks waits on it while the others go on.
 func TestParallelChainNeverRestartsAStartedSubtask(t *testing.T) {
-	stopped := notice.HTML(notice.Chain{Web: "https://vikunja.spe.quebec", StartBucket: "Doing"}.
+	stopped := notice.HTML(notice.Chain{Web: "https://vikunja.spe.quebec"}.
 		StartedText(event.Task{ID: 42, Index: 2}))
 	prOpen := node(44, 4, nil)
 	prOpen.Labels = []string{"pr open"}

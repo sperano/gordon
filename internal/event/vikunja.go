@@ -46,9 +46,6 @@ type vikunjaData struct {
 		Assignees []struct {
 			Username string `json:"username"`
 		} `json:"assignees"`
-		Buckets *[]struct {
-			Title string `json:"title"`
-		} `json:"buckets"`
 		CreatedBy *struct {
 			Username string `json:"username"`
 		} `json:"created_by"`
@@ -124,12 +121,6 @@ func vikunjaTask(data vikunjaData) Task {
 	}
 	for _, a := range t.Assignees {
 		task.Assignees = append(task.Assignees, a.Username)
-	}
-	if t.Buckets != nil {
-		task.Buckets = []string{}
-		for _, b := range *t.Buckets {
-			task.Buckets = append(task.Buckets, b.Title)
-		}
 	}
 	return task
 }

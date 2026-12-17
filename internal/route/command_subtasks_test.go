@@ -16,7 +16,7 @@ import (
 // subtasksState is task 5 (its agent claude-opus) with the store's
 // agent subtasks have and its project's defaults.
 func subtasksState(have *route.AgentSubtasks) route.State {
-	return route.State{Task: inBucket("Doing", nil, "claude-opus"), AgentSubtasks: have,
+	return route.State{Task: openTask(nil, "claude-opus"), AgentSubtasks: have,
 		Defaults: &route.ProjectDefaults{}}
 }
 

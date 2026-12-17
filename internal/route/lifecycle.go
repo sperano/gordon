@@ -25,8 +25,8 @@ const (
 	ReasonChainWaiting  = "subtask-in-flight"
 	ReasonChainNoTasks  = "no-subtasks"
 	ReasonChainComplete = "chain-complete"
-	// ReasonChainIdle is a chain whose row is not under way and that
-	// nothing starts: no start command, no drag into Doing.
+	// ReasonChainIdle is a chain whose row is not under way: no start
+	// command started it.
 	ReasonChainIdle = "chain-not-started"
 	// ReasonChainStart is a start command of a chain (a chain parent, or
 	// a chain's subtask with subtasks of its own): its row goes running
@@ -44,21 +44,13 @@ const MaxRequeueDepth = 2
 // submitted (announce_start.py): the failure label a new attempt makes
 // stale comes off and the start notice is posted, each after the
 // submission, so a run that is never created announces nothing. The
-// task's status (running) is the decision's: no in-progress label, no
-// move into Doing.
+// task's status (running) is the decision's: no in-progress label.
 func (r Router) announce(fd *FamilyDecision, t event.Task, rn Run, submit action.Action) {
 	target := action.VikunjaTask(t.ID)
 	if l := r.Config.Policy.AgentErrorLabel; l != "" && t.HasLabel(l) {
 		fd.Actions = append(fd.Actions, action.New(action.RemoveLabel, target, l).WaitFor(submit))
 	}
 	fd.Actions = append(fd.Actions, action.Notice(target, notice.Start, rn.Name).WaitFor(submit))
-}
-
-// dragged reports an undone card in the backlog bucket and in no Doing
-// bucket (drag_cancel.dragged_to_backlog).
-func (r Router) dragged(t event.Task) bool {
-	p := r.Config.Policy
-	return p.BacklogBucket != "" && !t.Done && t.InBucket(p.BacklogBucket) && !t.InBucket(p.DoingBucket)
 }
 
 // stopRuns cancels the task's live runs, then posts the stop notice of

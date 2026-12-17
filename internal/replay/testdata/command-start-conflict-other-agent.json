@@ -1,11 +1,12 @@
 {
-  "description": "A start on a task with two agent assignees selects two variants: conflict, no run.",
+  "description": "A start naming an agent on a task another agent is assigned to: conflict, no run.",
   "delivery": {
     "source": "command",
     "body": {
       "key": "start-1",
       "task": 4101,
-      "command": "start"
+      "command": "start",
+      "agent": "gpt-sol"
     }
   },
   "state": {
@@ -15,10 +16,8 @@
       "done": false,
       "labels": [],
       "assignees": [
-        "claude-opus",
-        "gpt-sol"
+        "claude-opus"
       ],
-      "buckets": [],
       "gordon_only": true
     }
   },
@@ -32,7 +31,7 @@
         "family": "task-command",
         "project": "hollingsworth",
         "outcome": "conflict",
-        "reason": "multiple-agent-assignees"
+        "reason": "other-agent-assigned"
       }
     ]
   }

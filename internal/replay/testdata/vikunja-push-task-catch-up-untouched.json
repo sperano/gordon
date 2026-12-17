@@ -31,7 +31,6 @@
       "assignees": [
         "claude-opus"
       ],
-      "buckets": [],
       "created_by": "gordon",
       "gordon_only": true
     },
@@ -78,11 +77,6 @@
         "reason": "push-task-current"
       }
     ],
-    "doing": {
-      "task_id": 5002,
-      "entry": 0,
-      "in_doing": false
-    },
     "status_change": {
       "task_id": 5002,
       "status": "done",
