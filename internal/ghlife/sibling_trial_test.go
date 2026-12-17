@@ -3,6 +3,7 @@ package ghlife
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -156,6 +157,48 @@ func TestTrialMergeCancelledStillDeletesTheBranch(t *testing.T) {
 	if !errors.Is(err, context.Canceled) || len(l.trials) != 0 || !slices.Contains(f.called(), "DELETE "+trialRef) {
 		t.Errorf("err %v recorded %+v calls %v, want cancelled, nothing recorded, the branch deleted", err, l.trials, f.called())
 	}
+}
+
+// TestTrialMergeCancelledAfterSuccessfulResponse reaches the post-REST
+// cancellation check: the merge transport answers successfully after it
+// cancels the attempt, so the trial is not recorded and its branch is deleted.
+func TestTrialMergeCancelledAfterSuccessfulResponse(t *testing.T) {
+	f, l := newFakeGit(t), &fakeSiblingMerges{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client := f.Client()
+	transport := &cancelSuccessfulMerge{base: client.Transport, cancel: cancel}
+	client.Transport = transport
+	e := siblingExecutor(f, l)
+	e.W.HTTP = client
+
+	err := e.Execute(ctx, trialAction())
+	if !errors.Is(err, context.Canceled) || !transport.merged || len(l.trials) != 0 ||
+		!slices.Contains(f.called(), "DELETE "+trialRef) {
+		t.Errorf("err %v merged %t recorded %+v calls %v, want cancelled after merge, nothing recorded, the branch deleted",
+			err, transport.merged, l.trials, f.called())
+	}
+}
+
+type cancelSuccessfulMerge struct {
+	base   http.RoundTripper
+	cancel context.CancelFunc
+	merged bool
+}
+
+func (t *cancelSuccessfulMerge) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Method != http.MethodPost || r.URL.Path != "/repos/sperano/vigie/merges" {
+		return t.base.RoundTrip(r)
+	}
+	t.merged = true
+	t.cancel()
+	return &http.Response{
+		StatusCode: http.StatusCreated,
+		Status:     "201 Created",
+		Header:     make(http.Header),
+		Body:       io.NopCloser(strings.NewReader("{}")),
+		Request:    r,
+	}, nil
 }
 
 // TestTrialMergeApplied: a trial recorded, or a pull request merged,

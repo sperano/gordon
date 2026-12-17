@@ -90,6 +90,7 @@
 		type ThreadItem
 	} from './placeruns';
 	import { isGlobalChat, type Entry, type RunEventPage, type Thread, type ThreadSide } from './thread';
+	import { withoutRedundantCreationAsk } from './creationask';
 	import { ThreadState, type Defer } from './threadstate.svelte';
 	import { loadHidePRNotices, saveHidePRNotices, shownItems } from './threadprefs';
 	import { localStore } from './theme';
@@ -210,7 +211,11 @@
 
 	const items = $derived(
 		page
-			? placeRuns(page.entries, [...page.runs.values()].map((v) => v.header), liveRuns(page.side.runs))
+			? placeRuns(
+					withoutRedundantCreationAsk(page.task, page.entries),
+					[...page.runs.values()].map((v) => v.header),
+					liveRuns(page.side.runs)
+				)
 			: []
 	);
 	const podAwaited = $derived(awaitingPod(items));

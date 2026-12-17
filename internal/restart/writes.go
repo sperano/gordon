@@ -14,6 +14,7 @@ import (
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/submit"
+	"github.com/sperano/gordon/internal/tasklabel"
 )
 
 // A restart's annotations (limit_reaper.RESTARTS, RESTART_OF): its number
@@ -29,10 +30,10 @@ const (
 const inboxAnnotation = dispatch.InboxAnnotation
 
 // copiedAnnotations are the annotation prefixes a restart keeps: the
-// spawners' correlation annotations (limit_reaper.CORRELATION_PREFIX) and
-// Gordon's generation and configuration markers; the restart marks of the
-// stopped Task are replaced.
-var copiedAnnotations = []string{"vikunja.spe.quebec/", "gordon.spe.quebec/"}
+// spawners' correlation annotations (limit_reaper.CORRELATION_PREFIX),
+// under either prefix, and Gordon's generation and configuration
+// markers; the restart marks of the stopped Task are replaced.
+var copiedAnnotations = []string{tasklabel.Prefix, tasklabel.LegacyPrefix, "gordon.spe.quebec/"}
 
 // Task is limit_reaper.restart_body: the stopped Task's spec and labels
 // under the restart's name, its correlation and Gordon annotations, and
