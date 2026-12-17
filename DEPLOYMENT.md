@@ -1225,6 +1225,9 @@ applies it before or after `202612170633_key_tasks_by_id`, depending on
 when it was migrated. `202612170832_task_triggers_by_id`, applied after
 both, redefines them once more to write the Gordon id into the
 `task_key` columns, so every database ends with the same triggers.
+One trigger still reads `tasks.task_key`: `mark_title_only_creation_ask`
+(from `202612170013_title_only_creation_asks`), which the migration
+dropping that column must redefine to match the task by `tasks.id`.
 
 MCP task and ask tokens are MAC'd under `gordon-mcp/v2/...` since: a
 token minted before named its task by its key, which may now be another
