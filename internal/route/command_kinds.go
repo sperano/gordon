@@ -21,8 +21,7 @@ const DetailRemove = "remove"
 
 // cmdStart is a start, decided from the task row's status and the fresh
 // task: the run dispatched at once, the agent assigned first when the
-// task has none (the given one, else the project's default). Its card
-// stays where it is: the status label shows the run. A start waiting for
+// task has none (the given one, else the project's default). A start waiting for
 // its blockers queues the task, which their getting done starts
 // (agentStart). A chain starts as startChain says. A chain step (c.Chain,
 // a start its parent's chain queued) only fills a task with no agent with
@@ -69,8 +68,6 @@ func (r Router) labelMode(proj profile.Project, t event.Task) bool {
 // when it has one). ok is false when fd holds why none can run.
 func (r Router) startAgent(fd *FamilyDecision, t event.Task, agent, fallback string) (variant string, assign *action.Action, ok bool) {
 	switch agents := r.agents(t); {
-	case len(agents) > 1:
-		fd.Outcome, fd.Reason = Conflict, ReasonMultipleAgents
 	case len(agents) == 1 && agent != "" && agent != agents[0]:
 		fd.Outcome, fd.Reason = Conflict, ReasonOtherAgent
 	case len(agents) == 1:
@@ -141,11 +138,10 @@ func (r Router) startRun(fd *FamilyDecision, proj profile.Project, t event.Task,
 }
 
 // cmdCancel is a cancel, decided from the task row's status and the
-// ledger: the task's live runs stopped as a drag back to the backlog
-// stops them, under the cancel command's own stop notice, or a start
-// still waiting for its blockers dropped, or a chain under way paused
-// (the task goes back to the backlog: commandStatus). The card is not
-// moved: the status label shows the backlog. It is refused with no-live-agent
+// ledger: the task's live runs stopped, under the cancel command's stop
+// notice, or a start still waiting for its blockers dropped, or a chain
+// under way paused (the task goes back to the backlog: commandStatus).
+// It is refused with no-live-agent
 // when there is neither, and with pr-open in review.
 func (r Router) cmdCancel(fd *FamilyDecision, t event.Task, led Ledger) {
 	status := led.TaskStatus(t.ID)
@@ -166,8 +162,7 @@ func (r Router) cmdCancel(fd *FamilyDecision, t event.Task, led Ledger) {
 	}
 }
 
-// cmdClose is a close as won't do: the live runs cancelled as a drag
-// cancels them, then the Won't Do label and the task marked done.
+// cmdClose is a close as won't do: the live runs cancelled, then the Won't Do label and the task marked done.
 func (r Router) cmdClose(fd *FamilyDecision, t event.Task, led Ledger) {
 	if t.Done {
 		refuse(fd, ReasonTaskDone)
@@ -182,8 +177,7 @@ func (r Router) cmdClose(fd *FamilyDecision, t event.Task, led Ledger) {
 	fd.Actions = append(fd.Actions, label, action.New(action.MarkDone, target, "").WaitFor(label))
 }
 
-// cmdComplete is a close as done: the live runs cancelled as a drag
-// cancels them, then the task marked done, without the Won't Do label:
+// cmdComplete is a close as done: the live runs cancelled, then the task marked done, without the Won't Do label:
 // one left from an earlier close as won't do is removed first, or the
 // task would end as won't do.
 func (r Router) cmdComplete(fd *FamilyDecision, t event.Task, led Ledger) {

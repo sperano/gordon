@@ -13,9 +13,9 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// stopText is run-a's stop notice.
+// stopText is run-a's cancel stop notice.
 func stopText(ex *Executor) string {
-	return notice.StopText(ex.Policy.BacklogBucket, ex.Policy.DoingBucket, []string{"run-a"})
+	return notice.CancelText(ex.Policy.Trigger, []string{"run-a"})
 }
 
 func noticeLog(ex *Executor) *lifecycletest.NoticeLog { return ex.Notices.(*lifecycletest.NoticeLog) }
@@ -28,14 +28,14 @@ func TestNoticeIsRecordedOnTheThread(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
-	a := action.Notice(action.VikunjaTask(5), notice.Stop, "run-a")
+	a := action.Notice(action.VikunjaTask(5), notice.CancelStop, "run-a")
 	for range 2 {
 		if err := ex.Execute(ctx, a); err != nil {
 			t.Fatal(err)
 		}
 	}
 	want := store.TranscriptRecord{ID: 5001, At: fakeNow, Source: store.SourceGordon, Kind: store.KindNotice,
-		Author: gordon, Detail: notice.Stop, Body: stopText(ex), Key: a.Key}
+		Author: gordon, Detail: notice.CancelStop, Body: stopText(ex), Key: a.Key}
 	if got := f.thread.recorded(5); len(got) != 1 || got[0] != want {
 		t.Fatalf("recorded %+v, want %+v", got, want)
 	}
@@ -57,7 +57,7 @@ func TestNoticeIsRecordedOnTheThread(t *testing.T) {
 // text by anyone else, or Gordon's comment a stale record does not name,
 // counts for nothing.
 func TestNoticePostedOnVikunjaCounts(t *testing.T) {
-	a := action.Notice(action.VikunjaTask(5), notice.Stop, "run-a")
+	a := action.Notice(action.VikunjaTask(5), notice.CancelStop, "run-a")
 	cases := []struct {
 		name   string
 		author string
@@ -98,7 +98,7 @@ func TestNoticeRecordedWithoutAKeyIsNoPost(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
-	a := action.Notice(action.VikunjaTask(5), notice.Stop, "run-a")
+	a := action.Notice(action.VikunjaTask(5), notice.CancelStop, "run-a")
 	id := f.thread.message(5, store.KindNotice, gordon, stopText(ex))
 	noticeLog(ex).Posts[a.Key] = store.NoticePost{CommentID: id}
 	if err := ex.Execute(ctx, a); err != nil {
@@ -131,7 +131,7 @@ func TestNoticeChecksAgainUnderTheLock(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
-	a := action.Notice(action.VikunjaTask(5), notice.Stop, "run-a")
+	a := action.Notice(action.VikunjaTask(5), notice.CancelStop, "run-a")
 	ex.Lock = recordOnLock{f, a.Key}
 	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
@@ -160,7 +160,7 @@ func TestNoticeErrors(t *testing.T) {
 			f.put(Task{ID: 5, ProjectID: 3})
 			ex := executor(f, nil)
 			c.set(ex, f)
-			if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.Stop, "run-a")); !errors.Is(err, boom) {
+			if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.CancelStop, "run-a")); !errors.Is(err, boom) {
 				t.Fatalf("Execute = %v, want boom", err)
 			}
 			if got := f.thread.recorded(5); len(got) != 0 {

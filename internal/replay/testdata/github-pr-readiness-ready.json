@@ -99,7 +99,6 @@
           "assignees": [
             "claude-opus"
           ],
-          "buckets": [],
           "label_creators": {
             "auto-merge": [
               "eric"

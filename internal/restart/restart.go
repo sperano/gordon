@@ -11,7 +11,7 @@
 // in a chain), supersedes the older ones, and gives up after the last
 // restart. The restart is an ordinary run of the stopped run's
 // generation: the outbox submits it (its limits, its held branch), the
-// observer follows it, a drag to the backlog stops it. Every decision is
+// observer follows it, a cancel command stops it. Every decision is
 // recorded on the stopped run in the transaction that queues its writes,
 // so no restart is made twice.
 package restart

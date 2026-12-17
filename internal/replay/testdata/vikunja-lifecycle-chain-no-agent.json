@@ -1,5 +1,5 @@
 {
-  "description": "A running chain parent with two agent users starts nothing and asks for exactly one.",
+  "description": "A running chain parent with no agent user starts nothing and asks for exactly one.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -27,11 +27,7 @@
       "labels": [
         "chain"
       ],
-      "assignees": [
-        "claude-opus",
-        "gpt-sol"
-      ],
-      "buckets": [],
+      "assignees": [],
       "relations": {
         "subtasks": [
           {
@@ -50,7 +46,6 @@
         "done": false,
         "labels": [],
         "assignees": [],
-        "buckets": [],
         "index": 1,
         "gordon_only": true
       }
@@ -73,13 +68,13 @@
         "family": "task-implement",
         "project": "hollingsworth",
         "outcome": "ignore",
-        "reason": "not-in-doing"
+        "reason": "no-start-waiting"
       },
       {
         "family": "vikunja-chain",
         "project": "hollingsworth",
         "outcome": "act",
-        "reason": "multiple-agent-assignees",
+        "reason": "no-agent-assignee",
         "actions": [
           {
             "key": "post-notice:vikunja/task/4360:chain-no-agent",
@@ -90,11 +85,6 @@
         ]
       }
     ],
-    "doing": {
-      "task_id": 4360,
-      "entry": 0,
-      "in_doing": false
-    },
     "status_change": {
       "task_id": 4360,
       "status": "waiting_on_you",

@@ -1,4 +1,0 @@
-{
- "one_blocker": "NOT SO FAST. THIS CARD IS IN `Doing`, BUT IT IS BLOCKED BY [\\#3 Ship \\<the\\> API](https://vikunja.example/tasks/41). NO AGENT STARTS UNTIL EVERY ONE OF THEM IS DONE; THEN THE AGENT STARTS BY ITSELF.",
- "two_blockers_one_unindexed": "NOT SO FAST. THIS CARD IS IN `Doing`, BUT IT IS BLOCKED BY [\\#3 First](https://vikunja.example/tasks/41), [\\#5000 Other project](https://vikunja.example/tasks/5000). NO AGENT STARTS UNTIL EVERY ONE OF THEM IS DONE; THEN THE AGENT STARTS BY ITSELF."
-}

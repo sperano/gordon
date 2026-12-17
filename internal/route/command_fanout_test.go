@@ -30,7 +30,7 @@ func fanOutRouter(extra ...profile.AskSession) route.Router {
 // a responder here).
 func TestCommandFanOut(t *testing.T) {
 	r := fanOutRouter(profile.AskSession{Name: "ask-sillage-gpt", Variant: "gpt-sol"})
-	task := inBucket("Doing", nil, "claude-opus")
+	task := openTask(nil, "claude-opus")
 	d, fd := decideCmd(t, r, event.Command{Name: event.CommandFanOut, Text: "which way?"}, route.State{Task: task},
 		rowStatus(route.StatusRunning, liveRun))
 	expectFamily(t, fd, run.TaskCommand, route.Act, "")
@@ -68,8 +68,8 @@ func TestCommandFanOutRefusals(t *testing.T) {
 		task   *event.Task
 		reason string
 	}{
-		"one session":            {fanOutRouter(), inBucket("To-Do", nil), route.ReasonFanOutOff},
-		"no session":             {askRouter(nil), inBucket("To-Do", nil), route.ReasonFanOutOff},
+		"one session":            {fanOutRouter(), openTask(nil), route.ReasonFanOutOff},
+		"no session":             {askRouter(nil), openTask(nil), route.ReasonFanOutOff},
 		"one session, task done": {fanOutRouter(), closed(), route.ReasonFanOutOff},
 	}
 	for name, c := range cases {
@@ -83,7 +83,7 @@ func TestCommandFanOutRefusals(t *testing.T) {
 		})
 	}
 	_, fd := decideCmd(t, fanOutRouter(gpt), event.Command{Name: event.CommandAsk, Text: "x"},
-		route.State{Task: inBucket("To-Do", nil)}, replay.Ledger{})
+		route.State{Task: openTask(nil)}, replay.Ledger{})
 	if got := keys(fd.Actions); !slices.Equal(got, []string{"ask-session:kelos-session/kelos-agents/ask-sillage:5/" + cmdKey}) {
 		t.Errorf("ask actions %v, want the ask session alone", got)
 	}

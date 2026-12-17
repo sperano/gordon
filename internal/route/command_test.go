@@ -31,9 +31,9 @@ func cmd(t *testing.T, c event.Command) event.Delivery {
 	return event.Delivery{Source: event.SourceCommand, Body: raw}
 }
 
-// inBucket is a fresh task of project 136 in bucket.
-func inBucket(bucket string, labels []string, assignees ...string) *event.Task {
-	return &event.Task{ID: 5, ProjectID: 136, Labels: labels, Assignees: assignees, Buckets: []string{bucket}}
+// openTask is a fresh open task of project 136.
+func openTask(labels []string, assignees ...string) *event.Task {
+	return &event.Task{ID: 5, ProjectID: 136, Labels: labels, Assignees: assignees}
 }
 
 // liveRun is task 5's active implementation run.
@@ -50,7 +50,7 @@ func decideCmd(t *testing.T, r route.Router, c event.Command, st route.State, le
 
 // claimed are the actions of task 5's implementation run started by a
 // command, after its assignment (if any): the submission, then its start
-// notice; no in-progress label, no move into Doing.
+// notice; no in-progress label.
 var claimed = []string{"submit-task:kelos/kelos-agents/vik-5-sillage-impl-opus",
 	"post-notice:vikunja/task/5:start:vik-5-sillage-impl-opus"}
 
@@ -61,7 +61,7 @@ func rowStatus(status string, runs ...route.RunRecord) replay.Ledger {
 
 func TestCommandStart(t *testing.T) {
 	start := event.Command{Name: event.CommandStart}
-	blocked := inBucket("To-Do", nil, "claude-opus")
+	blocked := openTask(nil, "claude-opus")
 	blocked.Relations.BlockedBy = []event.Related{{ID: 7, ProjectID: 136}}
 	cases := []struct {
 		name    string
@@ -72,23 +72,23 @@ func TestCommandStart(t *testing.T) {
 		reason  string
 		actions []string
 	}{
-		{"assigns the project default, then starts", start, route.State{Task: inBucket("To-Do", nil), DefaultAgent: "claude-opus"},
+		{"assigns the project default, then starts", start, route.State{Task: openTask(nil), DefaultAgent: "claude-opus"},
 			replay.Ledger{}, route.Dispatch, "", append([]string{"assign:vikunja/task/5:claude-opus"}, claimed...)},
 		{"assigns the agent given over the default", event.Command{Name: event.CommandStart, Agent: "gpt-sol"},
-			route.State{Task: inBucket("To-Do", nil), DefaultAgent: "claude-opus"}, replay.Ledger{}, route.Dispatch, "",
+			route.State{Task: openTask(nil), DefaultAgent: "claude-opus"}, replay.Ledger{}, route.Dispatch, "",
 			[]string{"assign:vikunja/task/5:gpt-sol", "submit-task:kelos/kelos-agents/vik-5-sillage-impl-sol",
 				"post-notice:vikunja/task/5:start:vik-5-sillage-impl-sol"}},
-		{"an assigned agent starts", start, route.State{Task: inBucket("To-Do", nil, "claude-opus")},
+		{"an assigned agent starts", start, route.State{Task: openTask(nil, "claude-opus")},
 			replay.Ledger{}, route.Dispatch, "", claimed},
 		{"the same agent given starts", event.Command{Name: event.CommandStart, Agent: "claude-opus"},
-			route.State{Task: inBucket("To-Do", nil, "claude-opus")}, replay.Ledger{}, route.Dispatch, "", claimed},
-		{"a card already in Doing starts", start, route.State{Task: inBucket("Doing", nil, "claude-opus")},
+			route.State{Task: openTask(nil, "claude-opus")}, replay.Ledger{}, route.Dispatch, "", claimed},
+		{"a backlog row starts", start, route.State{Task: openTask(nil, "claude-opus")},
 			rowStatus(route.StatusBacklog), route.Dispatch, "", claimed},
-		{"the in-progress label is not read", start, route.State{Task: inBucket("Doing", []string{"in progress"}, "claude-opus")},
+		{"the in-progress label is not read", start, route.State{Task: openTask([]string{"in progress"}, "claude-opus")},
 			rowStatus(route.StatusBacklog), route.Dispatch, "", claimed},
-		{"a queued row starts again", start, route.State{Task: inBucket("To-Do", nil, "claude-opus")},
+		{"a queued row starts again", start, route.State{Task: openTask(nil, "claude-opus")},
 			rowStatus(route.StatusQueued), route.Dispatch, "", claimed},
-		{"a reopened task starts", start, route.State{Task: inBucket("To-Do", nil, "claude-opus")},
+		{"a reopened task starts", start, route.State{Task: openTask(nil, "claude-opus")},
 			rowStatus(route.StatusDone), route.Dispatch, "", claimed},
 		{"an open blocker waits", start, route.State{Task: blocked}, replay.Ledger{}, route.Act, route.ReasonBlocked, nil},
 		{"an open blocker waits after the assignment", start, route.State{Task: func() *event.Task {
@@ -96,36 +96,34 @@ func TestCommandStart(t *testing.T) {
 			b.Assignees = nil
 			return &b
 		}(), DefaultAgent: "claude-opus"}, replay.Ledger{}, route.Act, route.ReasonBlocked, []string{"assign:vikunja/task/5:claude-opus"}},
-		{"a run that still exists", start, route.State{Task: inBucket("To-Do", nil, "claude-opus")},
+		{"a run that still exists", start, route.State{Task: openTask(nil, "claude-opus")},
 			replay.Ledger{Runs: []route.RunRecord{{Name: liveRun.Name, Exists: true, Family: run.TaskImplement, TaskID: 5}}},
 			route.Duplicate, route.ReasonRunExists, nil},
-		{"a run that still exists is not assigned either", start, route.State{Task: inBucket("To-Do", nil), DefaultAgent: "claude-opus"},
+		{"a run that still exists is not assigned either", start, route.State{Task: openTask(nil), DefaultAgent: "claude-opus"},
 			replay.Ledger{Runs: []route.RunRecord{{Name: liveRun.Name, Exists: true, Family: run.TaskImplement, TaskID: 5}}},
 			route.Duplicate, route.ReasonRunExists, nil},
-		{"a discuss task starts its discuss run", start, route.State{Task: inBucket("To-Do", []string{"discuss"}, "claude-opus")},
+		{"a discuss task starts its discuss run", start, route.State{Task: openTask([]string{"discuss"}, "claude-opus")},
 			replay.Ledger{}, route.Dispatch, "", []string{"submit-task:kelos/kelos-agents/vik-5-sillage-discuss-opus",
 				"post-notice:vikunja/task/5:start:vik-5-sillage-discuss-opus"}},
-		{"no agent and no default", start, route.State{Task: inBucket("To-Do", nil)},
+		{"no agent and no default", start, route.State{Task: openTask(nil)},
 			replay.Ledger{}, route.Ignore, route.ReasonNoAgentAssignee, nil},
-		{"an unknown agent", event.Command{Name: event.CommandStart, Agent: "eric"}, route.State{Task: inBucket("To-Do", nil)},
+		{"an unknown agent", event.Command{Name: event.CommandStart, Agent: "eric"}, route.State{Task: openTask(nil)},
 			replay.Ledger{}, route.Reject, route.ReasonUnknownAgent, nil},
 		{"another agent given", event.Command{Name: event.CommandStart, Agent: "gpt-sol"},
-			route.State{Task: inBucket("To-Do", nil, "claude-opus")}, replay.Ledger{}, route.Conflict, route.ReasonOtherAgent, nil},
-		{"two agents", start, route.State{Task: inBucket("To-Do", nil, "claude-opus", "gpt-sol")},
-			replay.Ledger{}, route.Conflict, route.ReasonMultipleAgents, nil},
+			route.State{Task: openTask(nil, "claude-opus")}, replay.Ledger{}, route.Conflict, route.ReasonOtherAgent, nil},
 		{"done", start, route.State{Task: &event.Task{ID: 5, ProjectID: 136, Done: true}},
 			replay.Ledger{}, route.Ignore, route.ReasonTaskDone, nil},
-		{"running", start, route.State{Task: inBucket("To-Do", nil, "claude-opus")},
+		{"running", start, route.State{Task: openTask(nil, "claude-opus")},
 			rowStatus(route.StatusRunning), route.Ignore, route.ReasonInProgress, nil},
-		{"in review", start, route.State{Task: inBucket("To-Do", nil, "claude-opus")},
+		{"in review", start, route.State{Task: openTask(nil, "claude-opus")},
 			rowStatus(route.StatusReview), route.Ignore, route.ReasonInProgress, nil},
-		{"ready to merge", start, route.State{Task: inBucket("To-Do", nil, "claude-opus")},
+		{"ready to merge", start, route.State{Task: openTask(nil, "claude-opus")},
 			rowStatus(route.StatusReadyToMerge), route.Ignore, route.ReasonInProgress, nil},
-		{"waiting on the owner", start, route.State{Task: inBucket("To-Do", nil, "claude-opus")},
+		{"waiting on the owner", start, route.State{Task: openTask(nil, "claude-opus")},
 			rowStatus(route.StatusWaitingOnYou), route.Ignore, route.ReasonInProgress, nil},
-		{"no-agent", start, route.State{Task: inBucket("To-Do", []string{"no-agent"}, "claude-opus")},
+		{"no-agent", start, route.State{Task: openTask([]string{"no-agent"}, "claude-opus")},
 			replay.Ledger{}, route.Ignore, route.ReasonNoAgentLabel, nil},
-		{"a live run", start, route.State{Task: inBucket("To-Do", nil, "claude-opus")},
+		{"a live run", start, route.State{Task: openTask(nil, "claude-opus")},
 			replay.Ledger{Runs: []route.RunRecord{liveRun}}, route.Duplicate, route.ReasonRunActive, nil},
 		{"unconfigured project", start, route.State{Task: &event.Task{ID: 5, ProjectID: 99}},
 			replay.Ledger{}, route.Ignore, route.ReasonProjectNotConfigured, nil},
@@ -152,7 +150,7 @@ func TestCommandStart(t *testing.T) {
 // its start notice for its submission.
 func TestCommandStartOrder(t *testing.T) {
 	_, fd := decideCmd(t, router(), event.Command{Name: event.CommandStart},
-		route.State{Task: inBucket("To-Do", nil), DefaultAgent: "claude-opus"}, replay.Ledger{})
+		route.State{Task: openTask(nil), DefaultAgent: "claude-opus"}, replay.Ledger{})
 	if len(fd.Actions) != 3 || len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-sillage-impl-opus" {
 		t.Fatalf("actions %v, runs %+v", keys(fd.Actions), fd.Runs)
 	}
@@ -166,7 +164,7 @@ func TestCommandStartOrder(t *testing.T) {
 		}
 	}
 	_, fd = decideCmd(t, router(), event.Command{Name: event.CommandStart},
-		route.State{Task: inBucket("To-Do", nil, "claude-opus")}, replay.Ledger{})
+		route.State{Task: openTask(nil, "claude-opus")}, replay.Ledger{})
 	if fd.Actions[0].After != "" {
 		t.Errorf("an assigned task's submission waits for %q, want nothing", fd.Actions[0].After)
 	}
@@ -177,7 +175,7 @@ func TestCommandStartOrder(t *testing.T) {
 // it gets no removal (TestCommandStart's claimed actions).
 func TestCommandStartRemovesStaleAgentError(t *testing.T) {
 	_, fd := decideCmd(t, router(), event.Command{Name: event.CommandStart},
-		route.State{Task: inBucket("To-Do", []string{"agent-error"}, "claude-opus")}, replay.Ledger{})
+		route.State{Task: openTask([]string{"agent-error"}, "claude-opus")}, replay.Ledger{})
 	submit := "submit-task:kelos/kelos-agents/vik-5-sillage-impl-opus"
 	want := []string{submit, "remove-label:vikunja/task/5:agent-error", "post-notice:vikunja/task/5:start:vik-5-sillage-impl-opus"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
@@ -196,8 +194,7 @@ func nonNil(s []string) []string {
 }
 
 func TestCommandStartRefusesLabelModes(t *testing.T) {
-	tk := &event.Task{ID: 5, ProjectID: hollingsworthID, Labels: []string{opsLabel}, Assignees: []string{"claude-opus"},
-		Buckets: []string{"To-Do"}, CreatedBy: opsOwner}
+	tk := &event.Task{ID: 5, ProjectID: hollingsworthID, Labels: []string{opsLabel}, Assignees: []string{"claude-opus"}, CreatedBy: opsOwner}
 	_, fd := decideCmd(t, awsApplyRouter(), event.Command{Name: event.CommandStart}, route.State{Task: tk}, replay.Ledger{})
 	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonLabelModeStart)
 	tk.Labels = []string{opsLabel, awsApplyLabel}
@@ -210,9 +207,9 @@ func TestCommandNeedsFreshStateAndRunsOnce(t *testing.T) {
 	d, _ := decideCmd(t, r, c, route.State{}, replay.Ledger{})
 	expect(t, d, route.Retry, route.ReasonStateUnavailable)
 	key := "command/task/5/" + cmdKey
-	d, _ = decideCmd(t, r, c, route.State{Task: inBucket("Doing", nil)}, replay.Ledger{Requests: []string{key}})
+	d, _ = decideCmd(t, r, c, route.State{Task: openTask(nil)}, replay.Ledger{Requests: []string{key}})
 	expect(t, d, route.Duplicate, route.ReasonRequestHandled)
-	d, _ = decideCmd(t, r, c, route.State{Task: inBucket("Doing", nil)}, replay.Ledger{Deliveries: []string{key}})
+	d, _ = decideCmd(t, r, c, route.State{Task: openTask(nil)}, replay.Ledger{Deliveries: []string{key}})
 	expect(t, d, route.Duplicate, route.ReasonRedelivery)
 	if d.DeliveryKey != key || d.RequestKey != key {
 		t.Errorf("keys %q/%q, want %q", d.DeliveryKey, d.RequestKey, key)
@@ -231,31 +228,29 @@ func TestCommandCancel(t *testing.T) {
 		actions []string
 		status  string
 	}{
-		{"stops a run in Doing and leaves its card", inBucket("Doing", []string{"in progress"}, "claude-opus"), live,
+		{"stops a live run, the in-progress label not read", openTask([]string{"in progress"}, "claude-opus"), live,
 			route.Act, "", stop, route.StatusBacklog},
-		{"stops a run whose card is in the backlog", inBucket("To-Do", nil, "claude-opus"), live,
+		{"stops a live run", openTask(nil, "claude-opus"), live,
 			route.Act, "", stop, route.StatusBacklog},
-		{"drops a start waiting for its blockers and leaves its card in Doing", inBucket("Doing", nil, "claude-opus"),
+		{"drops a start waiting for its blockers", openTask(nil, "claude-opus"),
 			rowStatus(route.StatusQueued), route.Act, route.ReasonBlocked, nil, route.StatusBacklog},
-		{"drops a start waiting for its blockers whose card is in the backlog", inBucket("To-Do", nil, "claude-opus"),
-			rowStatus(route.StatusQueued), route.Act, route.ReasonBlocked, nil, route.StatusBacklog},
-		{"no live run", inBucket("Doing", nil, "claude-opus"), rowStatus(route.StatusRunning),
+		{"no live run", openTask(nil, "claude-opus"), rowStatus(route.StatusRunning),
 			route.Ignore, route.ReasonNoLiveAgent, nil, ""},
-		{"in review", inBucket("Doing", nil, "claude-opus"), rowStatus(route.StatusReview, liveRun),
+		{"in review", openTask(nil, "claude-opus"), rowStatus(route.StatusReview, liveRun),
 			route.Ignore, route.ReasonPROpen, nil, ""},
-		{"ready to merge", inBucket("Doing", nil, "claude-opus"), rowStatus(route.StatusReadyToMerge, liveRun),
+		{"ready to merge", openTask(nil, "claude-opus"), rowStatus(route.StatusReadyToMerge, liveRun),
 			route.Ignore, route.ReasonPROpen, nil, ""},
-		{"the pr open label is not read", inBucket("Doing", []string{"pr open"}, "claude-opus"), live,
+		{"the pr open label is not read", openTask([]string{"pr open"}, "claude-opus"), live,
 			route.Act, "", stop, route.StatusBacklog},
 		{"done", &event.Task{ID: 5, ProjectID: 136, Done: true}, live,
 			route.Ignore, route.ReasonTaskDone, nil, ""},
-		{"pauses a chain under way", inBucket("To-Do", []string{"chain"}, "claude-opus"), rowStatus(route.StatusRunning),
+		{"pauses a chain under way", openTask([]string{"chain"}, "claude-opus"), rowStatus(route.StatusRunning),
 			route.Act, route.ReasonChainPaused, nil, route.StatusBacklog},
-		{"pauses a chain held for the owner", inBucket("Doing", []string{"chain"}, "claude-opus"),
+		{"pauses a chain held for the owner", openTask([]string{"chain"}, "claude-opus"),
 			rowStatus(route.StatusWaitingOnYou), route.Act, route.ReasonChainPaused, nil, route.StatusBacklog},
-		{"a chain not under way has nothing to pause", inBucket("Doing", []string{"chain"}, "claude-opus"),
+		{"a chain not under way has nothing to pause", openTask([]string{"chain"}, "claude-opus"),
 			rowStatus(route.StatusBacklog), route.Ignore, route.ReasonNoLiveAgent, nil, ""},
-		{"a discuss chain parent is no chain", inBucket("Doing", []string{"chain", "discuss"}, "claude-opus"),
+		{"a discuss chain parent is no chain", openTask([]string{"chain", "discuss"}, "claude-opus"),
 			rowStatus(route.StatusRunning), route.Ignore, route.ReasonNoLiveAgent, nil, ""},
 	}
 	for _, c := range cases {
@@ -287,7 +282,7 @@ func TestCommandCancel(t *testing.T) {
 
 func TestCommandClose(t *testing.T) {
 	r := router()
-	_, fd := decideCmd(t, r, event.Command{Name: event.CommandClose}, route.State{Task: inBucket("To-Do", nil)}, replay.Ledger{})
+	_, fd := decideCmd(t, r, event.Command{Name: event.CommandClose}, route.State{Task: openTask(nil)}, replay.Ledger{})
 	expectFamily(t, fd, run.TaskCommand, route.Act, "")
 	want := []string{"add-label:vikunja/task/5:Won't Do", "mark-done:vikunja/task/5"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
@@ -297,7 +292,7 @@ func TestCommandClose(t *testing.T) {
 		t.Errorf("waits %q, %q: want the label first, then done", fd.Actions[0].After, fd.Actions[1].After)
 	}
 
-	tk := inBucket("Doing", []string{"in progress", "queued"}, "claude-opus")
+	tk := openTask([]string{"in progress", "queued"}, "claude-opus")
 	_, fd = decideCmd(t, r, event.Command{Name: event.CommandClose}, route.State{Task: tk}, replay.Ledger{Runs: []route.RunRecord{liveRun}})
 	expectFamily(t, fd, run.TaskCommand, route.Act, "")
 	if len(fd.Actions) != 3 {

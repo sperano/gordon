@@ -9,7 +9,6 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
-	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 )
 
@@ -56,14 +55,14 @@ func (f loggedSubtasks) FiredWakeOf(context.Context, int64, int64) (route.FiredW
 // Vikunja, so a child the chain sees is one whose proposal link the read
 // sees too (its create-task action links it before relating it).
 func TestStateReaderReadsAgentSubtasksLast(t *testing.T) {
-	parent := event.Task{ID: 1, ProjectID: 3, Labels: []string{"chain"}, Buckets: []string{"Doing"},
+	parent := event.Task{ID: 1, ProjectID: 3, Labels: []string{"chain"},
 		Relations: event.Relations{Subtasks: []event.Related{{ID: 2}, {ID: 4}}}}
 	log := &readLog{}
 	tasks := loggedTasks{&fakeTasks{tasks: map[int64]event.Task{1: parent, 2: {ID: 2}, 4: {ID: 4}}}, log}
 	proposal := route.AgentSubtask{ID: 9, State: route.ProposalProposed, Subtask: 4}
 	sr := StateReader{Config: profile.Defaults(), Tasks: tasks, Thread: tasks,
 		Subtasks: loggedSubtasks{items: []route.AgentSubtask{proposal}, log: log}}
-	st, err := sr.Read(context.Background(), chainUpdate(1), replay.Ledger{})
+	st, err := sr.Read(context.Background(), chainUpdate(1), chainRunning)
 	if err != nil || len(st.Subtasks) != 2 || st.AgentSubtasks == nil {
 		t.Fatalf("chain state %+v (%v)", st, err)
 	}

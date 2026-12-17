@@ -46,7 +46,7 @@ func TestCommandRetract(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			led := rowStatus(route.StatusRunning, c.runs...)
 			d, fd := decideCmd(t, router(), event.Command{Name: event.CommandRetract, Comment: c.comment},
-				route.State{Task: inBucket("Doing", nil, "claude-opus")}, led)
+				route.State{Task: openTask(nil, "claude-opus")}, led)
 			expectFamily(t, fd, run.TaskCommand, c.outcome, c.reason)
 			var want []string
 			if c.detail != "" {

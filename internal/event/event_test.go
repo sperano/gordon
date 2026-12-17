@@ -36,7 +36,7 @@ func TestParseVikunjaTaskUpdated(t *testing.T) {
 	}
 	task := ev.Vikunja.Task
 	if task.ProjectID != 3 || !slices.Equal(task.Labels, []string{"in progress"}) ||
-		!slices.Equal(task.Assignees, []string{"claude-opus"}) || task.Buckets != nil {
+		!slices.Equal(task.Assignees, []string{"claude-opus"}) {
 		t.Errorf("task %+v", task)
 	}
 }
@@ -98,16 +98,6 @@ func TestParseVikunjaDigestIgnoresFormatting(t *testing.T) {
 	const key = "vikunja/task.updated/7/38934adbfad18e550274d38705aed57e"
 	if ev.DeliveryKey != key {
 		t.Errorf("delivery key %q, want %q", ev.DeliveryKey, key)
-	}
-}
-
-func TestParseVikunjaKeepsEmptyBuckets(t *testing.T) {
-	ev, err := ParseVikunja([]byte(`{"event_name":"task.updated","data":{"task":{"id":1,"buckets":[]}}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ev.Vikunja.Task.Buckets == nil || len(ev.Vikunja.Task.Buckets) != 0 {
-		t.Errorf("buckets %#v, want empty non-nil (the enricher's 'in no bucket')", ev.Vikunja.Task.Buckets)
 	}
 }
 
@@ -264,8 +254,8 @@ func TestParseGitHubRefusals(t *testing.T) {
 }
 
 func TestTaskHelpers(t *testing.T) {
-	task := Task{Labels: []string{"chain"}, Buckets: []string{"Doing"}}
-	if !task.HasLabel("chain") || task.HasLabel("discuss") || !task.InBucket("Doing") || task.InBucket("To-Do") {
+	task := Task{Labels: []string{"chain"}}
+	if !task.HasLabel("chain") || task.HasLabel("discuss") {
 		t.Errorf("helpers on %+v", task)
 	}
 	if !(PullRequest{Labels: []string{"kelos:no-review"}}).HasLabel("kelos:no-review") {

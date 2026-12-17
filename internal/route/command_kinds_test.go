@@ -29,7 +29,7 @@ func TestCommandReReview(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			st := route.State{Task: inBucket("Review", []string{"pr open"}, "claude-opus"), PullRequest: c.pr}
+			st := route.State{Task: openTask([]string{"pr open"}, "claude-opus"), PullRequest: c.pr}
 			d, fd := decideCmd(t, router(), event.Command{Name: event.CommandReReview}, st, replay.Ledger{})
 			expectFamily(t, fd, run.TaskCommand, c.outcome, c.reason)
 			if len(fd.Actions) != 0 {
@@ -52,9 +52,9 @@ func TestCommandMergeWhenGreen(t *testing.T) {
 	off.Config.Policy.AutoMergeLabelCreator = ""
 	noLabel := router()
 	noLabel.Config.Policy.AutoMergeLabel = ""
-	byOwner := inBucket("Review", []string{"auto-merge"}, "claude-opus")
+	byOwner := openTask([]string{"auto-merge"}, "claude-opus")
 	byOwner.LabelCreators = map[string][]string{"auto-merge": {"eric"}}
-	byOther := inBucket("Review", []string{"auto-merge"}, "claude-opus")
+	byOther := openTask([]string{"auto-merge"}, "claude-opus")
 	byOther.LabelCreators = map[string][]string{"auto-merge": {"gordon"}}
 	cases := []struct {
 		name    string
@@ -64,12 +64,12 @@ func TestCommandMergeWhenGreen(t *testing.T) {
 		reason  string
 		actions []string
 	}{
-		{"adds the trusted label", router(), inBucket("Review", nil, "claude-opus"), route.Act, "", []string{"add-label:vikunja/task/5:auto-merge"}},
+		{"adds the trusted label", router(), openTask(nil, "claude-opus"), route.Act, "", []string{"add-label:vikunja/task/5:auto-merge"}},
 		{"another creator's label does not count", router(), byOther, route.Act, "", []string{"add-label:vikunja/task/5:auto-merge"}},
 		{"already set", router(), byOwner, route.Duplicate, route.ReasonAutoMergeSet, nil},
 		{"done", router(), &event.Task{ID: 5, ProjectID: 136, Done: true}, route.Ignore, route.ReasonTaskDone, nil},
-		{"not configured", off, inBucket("Review", nil, "claude-opus"), route.Ignore, route.ReasonAutoMergeOff, nil},
-		{"no label configured", noLabel, inBucket("Review", nil, "claude-opus"), route.Ignore, route.ReasonAutoMergeOff, nil},
+		{"not configured", off, openTask(nil, "claude-opus"), route.Ignore, route.ReasonAutoMergeOff, nil},
+		{"no label configured", noLabel, openTask(nil, "claude-opus"), route.Ignore, route.ReasonAutoMergeOff, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -94,11 +94,11 @@ func TestCommandCancelMergeWhenGreen(t *testing.T) {
 	noLabel := router()
 	noLabel.Config.Policy.AutoMergeLabel = ""
 	byOwner := func() *event.Task {
-		tk := inBucket("Review", []string{"auto-merge"}, "claude-opus")
+		tk := openTask([]string{"auto-merge"}, "claude-opus")
 		tk.LabelCreators = map[string][]string{"auto-merge": {"eric"}}
 		return tk
 	}
-	byOther := inBucket("Review", []string{"auto-merge"}, "claude-opus")
+	byOther := openTask([]string{"auto-merge"}, "claude-opus")
 	byOther.LabelCreators = map[string][]string{"auto-merge": {"gordon"}}
 	done := byOwner()
 	done.Done = true
@@ -112,7 +112,7 @@ func TestCommandCancelMergeWhenGreen(t *testing.T) {
 	}{
 		{"removes the trusted label", router(), byOwner(), route.Act, "", []string{"remove-label:vikunja/task/5:auto-merge"}},
 		{"another creator's label is off already", router(), byOther, route.Duplicate, route.ReasonAutoMergeUnset, nil},
-		{"already off", router(), inBucket("Review", nil, "claude-opus"), route.Duplicate, route.ReasonAutoMergeUnset, nil},
+		{"already off", router(), openTask(nil, "claude-opus"), route.Duplicate, route.ReasonAutoMergeUnset, nil},
 		{"done", router(), done, route.Ignore, route.ReasonTaskDone, nil},
 		{"not configured", off, byOwner(), route.Ignore, route.ReasonAutoMergeOff, nil},
 		{"no label configured", noLabel, byOwner(), route.Ignore, route.ReasonAutoMergeOff, nil},
@@ -130,7 +130,7 @@ func TestCommandCancelMergeWhenGreen(t *testing.T) {
 
 func TestCommandSetRelation(t *testing.T) {
 	related := func(rels event.Relations) *event.Task {
-		tk := inBucket("To-Do", nil)
+		tk := openTask(nil)
 		tk.Relations = rels
 		return tk
 	}
@@ -218,7 +218,7 @@ func TestCommandSetRelationRefusesACycle(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			tk, rel := inBucket("To-Do", nil), c.rel
+			tk, rel := openTask(nil), c.rel
 			tk.Relations = c.rels
 			_, fd := decideCmd(t, router(), event.Command{Name: event.CommandSetRelation, Relation: &rel},
 				route.State{Task: tk, RelationCycle: c.stored}, replay.Ledger{})

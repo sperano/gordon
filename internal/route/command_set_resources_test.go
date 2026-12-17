@@ -51,7 +51,7 @@ func TestCommandSetResources(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d, fd := decideCmd(t, choicesRouter(), setResources(c.cores, c.memory),
-				route.State{Task: inBucket("Doing", nil, "claude-opus")}, c.led)
+				route.State{Task: openTask(nil, "claude-opus")}, c.led)
 			expectFamily(t, fd, run.TaskCommand, route.Act, "")
 			if want := resourcesAction(cmdKey, c.detail); !slices.Equal(fd.Actions, want) {
 				t.Errorf("actions %+v, want %+v", fd.Actions, want)
@@ -77,16 +77,16 @@ func TestCommandSetResourcesRefusals(t *testing.T) {
 		outcome route.Outcome
 		reason  string
 	}{
-		{"unknown cores", choicesRouter(), setResources("cores-64", "8Gi"), inBucket("To-Do", nil), replay.Ledger{},
+		{"unknown cores", choicesRouter(), setResources("cores-64", "8Gi"), openTask(nil), replay.Ledger{},
 			route.Reject, route.ReasonUnknownCores},
-		{"unknown memory", choicesRouter(), setResources("cores-2", "1Ti"), inBucket("To-Do", nil), replay.Ledger{},
+		{"unknown memory", choicesRouter(), setResources("cores-2", "1Ti"), openTask(nil), replay.Ledger{},
 			route.Reject, route.ReasonUnknownMemory},
-		{"no choices configured", router(), setResources("cores-2", ""), inBucket("To-Do", nil), replay.Ledger{},
+		{"no choices configured", router(), setResources("cores-2", ""), openTask(nil), replay.Ledger{},
 			route.Reject, route.ReasonUnknownCores},
-		{"a cores name as memory", choicesRouter(), setResources("", "cores-2"), inBucket("To-Do", nil), replay.Ledger{},
+		{"a cores name as memory", choicesRouter(), setResources("", "cores-2"), openTask(nil), replay.Ledger{},
 			route.Reject, route.ReasonUnknownMemory},
 		{"done", choicesRouter(), setResources("cores-2", "8Gi"), done, replay.Ledger{}, route.Ignore, route.ReasonTaskDone},
-		{"archived", choicesRouter(), setResources("cores-2", "8Gi"), inBucket("To-Do", nil), archived("backlog"),
+		{"archived", choicesRouter(), setResources("cores-2", "8Gi"), openTask(nil), archived("backlog"),
 			route.Ignore, route.ReasonTaskArchived},
 	} {
 		t.Run(c.name, func(t *testing.T) {

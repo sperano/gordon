@@ -30,7 +30,6 @@
       "assignees": [
         "claude-opus"
       ],
-      "buckets": [],
       "relations": {
         "blocking": [
           {
@@ -80,11 +79,6 @@
         "depth": 1
       }
     ],
-    "doing": {
-      "task_id": 5000,
-      "entry": 0,
-      "in_doing": false
-    },
     "status_change": {
       "task_id": 5000,
       "status": "done",

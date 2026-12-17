@@ -136,21 +136,6 @@ func (l *Ledger) PRRuns(workspace string, pr int) []route.RunRecord {
 	return out
 }
 
-// DoingEntry returns the Doing state last recorded for a Vikunja task,
-// zero when none was.
-func (l *Ledger) DoingEntry(taskID int64) route.DoingMark {
-	m := route.DoingMark{TaskID: taskID}
-	if l.Err != nil {
-		return m
-	}
-	err := l.q.QueryRow(l.ctx, `SELECT entry, in_doing FROM doing_entries WHERE task_id = $1`, taskID).
-		Scan(&m.Entry, &m.InDoing)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		l.Err = err
-	}
-	return m
-}
-
 // TaskStatus returns a Vikunja task's row status, "" when it has no row.
 func (l *Ledger) TaskStatus(taskID int64) string {
 	if l.Err != nil {

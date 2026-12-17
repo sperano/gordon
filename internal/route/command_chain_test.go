@@ -15,10 +15,10 @@ import (
 // TestCommandStartChainParent: a chain parent's start makes its row
 // running (queued while blocked) and requeues it so its chain steps, or,
 // when the start assigns its agent, leaves that to the assignment's
-// update; no card is moved.
+// update.
 func TestCommandStartChainParent(t *testing.T) {
 	start := event.Command{Name: event.CommandStart}
-	blocked := inBucket("To-Do", []string{"chain"}, "claude-opus")
+	blocked := openTask([]string{"chain"}, "claude-opus")
 	blocked.Relations.BlockedBy = []event.Related{{ID: 7, ProjectID: 136}}
 	cases := []struct {
 		name     string
@@ -29,15 +29,13 @@ func TestCommandStartChainParent(t *testing.T) {
 		requeued bool
 		status   string
 	}{
-		{"assigns, then starts without a requeue", route.State{Task: inBucket("To-Do", []string{"chain"}), DefaultAgent: "claude-opus"},
+		{"assigns, then starts without a requeue", route.State{Task: openTask([]string{"chain"}), DefaultAgent: "claude-opus"},
 			route.Act, route.ReasonChainStart, []string{"assign:vikunja/task/5:claude-opus"}, false, route.StatusRunning},
-		{"starts and requeues", route.State{Task: inBucket("To-Do", []string{"chain"}, "claude-opus")},
-			route.Act, route.ReasonChainStart, nil, true, route.StatusRunning},
-		{"its bucket is not read", route.State{Task: inBucket("Doing", []string{"chain"}, "claude-opus")},
+		{"starts and requeues", route.State{Task: openTask([]string{"chain"}, "claude-opus")},
 			route.Act, route.ReasonChainStart, nil, true, route.StatusRunning},
 		{"blocked waits queued", route.State{Task: blocked}, route.Act, route.ReasonBlocked, nil, false, route.StatusQueued},
-		{"no agent", route.State{Task: inBucket("To-Do", []string{"chain"})}, route.Ignore, route.ReasonNoAgentAssignee, nil, false, ""},
-		{"a discuss chain parent starts its discuss run", route.State{Task: inBucket("To-Do", []string{"chain", "discuss"}, "claude-opus")},
+		{"no agent", route.State{Task: openTask([]string{"chain"})}, route.Ignore, route.ReasonNoAgentAssignee, nil, false, ""},
+		{"a discuss chain parent starts its discuss run", route.State{Task: openTask([]string{"chain", "discuss"}, "claude-opus")},
 			route.Dispatch, "", []string{"submit-task:kelos/kelos-agents/vik-5-sillage-discuss-opus",
 				"post-notice:vikunja/task/5:start:vik-5-sillage-discuss-opus"}, false, route.StatusRunning},
 	}
@@ -80,7 +78,7 @@ func chainCmd(t *testing.T) event.Delivery {
 
 // chainStep is a fresh subtask 5 of chain parent 9.
 func chainStep(labels []string, assignees ...string) *event.Task {
-	tk := inBucket("To-Do", labels, assignees...)
+	tk := openTask(labels, assignees...)
 	tk.Relations.Parents = []event.Related{{ID: 9, ProjectID: 136}}
 	return tk
 }

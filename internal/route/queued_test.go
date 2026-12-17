@@ -36,7 +36,7 @@ func TestHoldActions(t *testing.T) {
 // with or without a run held, gets no queued family: Gordon neither reads
 // nor writes that label.
 func TestQueuedLabelIsNotRead(t *testing.T) {
-	tk := &event.Task{ID: 5, ProjectID: 136, Labels: []string{"queued"}, Buckets: []string{"Review"}}
+	tk := &event.Task{ID: 5, ProjectID: 136, Labels: []string{"queued"}}
 	for _, runs := range [][]route.RunRecord{nil, {{Name: heldRun, Active: true, Family: run.TaskImplement, TaskID: 5}}} {
 		dec := router().DecideAuthenticated(updated(t, task(5, 136, nil)), route.State{Task: tk}, replay.Ledger{Runs: runs})
 		if fd, ok := familyOf(dec, run.VikunjaQueued); ok {

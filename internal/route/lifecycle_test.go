@@ -33,7 +33,7 @@ func requeued(d route.Decision) []int64 {
 // of relations cannot loop.
 func TestRequeueDepth(t *testing.T) {
 	r := router()
-	st := event.Task{ID: 5, ProjectID: 136, Done: true, Buckets: []string{"Done"},
+	st := event.Task{ID: 5, ProjectID: 136, Done: true,
 		Relations: event.Relations{Parents: []event.Related{{ID: 7, ProjectID: 136}},
 			Blocking: []event.Related{{ID: 8, ProjectID: 139}, {ID: 7, ProjectID: 136}}}}
 	cases := []struct {
@@ -83,7 +83,7 @@ func depthOf(t *testing.T, d event.Delivery) int {
 // Gordon's state to take off, whatever it carries).
 func TestDoneCloses(t *testing.T) {
 	r := router()
-	done := &event.Task{ID: 5, ProjectID: 136, Done: true, Labels: []string{"in progress", "action-needed"}, Buckets: []string{"Done"}}
+	done := &event.Task{ID: 5, ProjectID: 136, Done: true, Labels: []string{"in progress", "action-needed"}}
 	d := r.DecideAuthenticated(updated(t, task(5, 136, nil)), route.State{Task: done}, replay.Ledger{})
 	if fd, ok := familyOf(d, run.VikunjaDoneCleanup); ok {
 		t.Fatalf("a done task with no live run closed: %+v", fd)
@@ -112,17 +112,15 @@ func TestDoneCloses(t *testing.T) {
 // there. The same chain before the subtask started starts it.
 func TestChainRedecisionConverges(t *testing.T) {
 	r := router()
-	parent := &event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain", "in progress"}, Assignees: []string{"claude-opus"},
-		Buckets: []string{"Doing"}, Relations: event.Relations{Subtasks: []event.Related{{ID: 41}}}}
-	sub := event.Task{ID: 41, ProjectID: 136, Assignees: []string{"claude-opus"}, Buckets: []string{"To-Do"}, Index: 1}
-	led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusRunning}, {TaskID: 41, Status: route.StatusRunning}},
-		Doing: []route.DoingMark{{TaskID: 40, Entry: 1, InDoing: true}}}
+	parent := &event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain", "in progress"}, Assignees: []string{"claude-opus"}, Relations: event.Relations{Subtasks: []event.Related{{ID: 41}}}}
+	sub := event.Task{ID: 41, ProjectID: 136, Assignees: []string{"claude-opus"}, Index: 1}
+	led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusRunning}, {TaskID: 41, Status: route.StatusRunning}}}
 	d := r.DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), route.State{Task: parent, Subtasks: []event.Task{sub}, Comments: []event.TaskComment{chainStartedComment(41)}}, led)
 	if keys := replay.WriteKeys(d); len(keys) != 0 || len(starts(d)) != 0 || d.StatusChange != nil {
 		t.Errorf("a second decision wrote %v, started %v, changed %+v", keys, starts(d), d.StatusChange)
 	}
 	led.Tasks = led.Tasks[:1]
-	unstarted := event.Task{ID: 41, ProjectID: 136, Buckets: []string{"To-Do"}, Index: 1}
+	unstarted := event.Task{ID: 41, ProjectID: 136, Index: 1}
 	d = r.DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), route.State{Task: parent, Subtasks: []event.Task{unstarted}}, led)
 	if got, want := starts(d), []route.Start{{TaskID: 41, Agent: "claude-opus", Chain: 40}}; !slices.Equal(got, want) {
 		t.Errorf("the unstarted chain started %v, want %v", got, want)
@@ -145,13 +143,12 @@ func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 // the next subtask does not start past it.
 func TestChainStoppedSubtaskHoldsWhileBlocked(t *testing.T) {
 	r := router()
-	parent := &event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain", "in progress"}, Assignees: []string{"claude-opus"},
-		Buckets: []string{"Doing"}, Relations: event.Relations{Subtasks: []event.Related{{ID: 41}, {ID: 42}}}}
-	stopped := event.Task{ID: 41, ProjectID: 136, Buckets: []string{"To-Do"}, Index: 1,
+	parent := &event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain", "in progress"}, Assignees: []string{"claude-opus"}, Relations: event.Relations{Subtasks: []event.Related{{ID: 41}, {ID: 42}}}}
+	stopped := event.Task{ID: 41, ProjectID: 136, Index: 1,
 		Relations: event.Relations{BlockedBy: []event.Related{{ID: 99, ProjectID: 136}}}}
-	next := event.Task{ID: 42, ProjectID: 136, Buckets: []string{"To-Do"}, Index: 2}
+	next := event.Task{ID: 42, ProjectID: 136, Index: 2}
 	st := route.State{Task: parent, Subtasks: []event.Task{stopped, next}, Comments: []event.TaskComment{chainStartedComment(41)}}
-	d := r.DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), st, replay.Ledger{})
+	d := r.DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), st, chainRunning())
 	want := []string{"post-notice:vikunja/task/40:chain-stopped:41"}
 	if keys := replay.WriteKeys(d); !slices.Equal(keys, want) {
 		t.Errorf("wrote %v, want %v", keys, want)
@@ -164,11 +161,10 @@ func TestChainStoppedSubtaskHoldsWhileBlocked(t *testing.T) {
 // subtask does not start past it.
 func TestChainWaitsForAnAnnouncedBlockedSubtask(t *testing.T) {
 	r := router()
-	parent := &event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain", "in progress"}, Assignees: []string{"claude-opus"},
-		Buckets: []string{"Doing"}, Relations: event.Relations{Subtasks: []event.Related{{ID: 41}, {ID: 42}}}}
-	waiting := event.Task{ID: 41, ProjectID: 136, Buckets: []string{"To-Do"}, Index: 1,
+	parent := &event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain", "in progress"}, Assignees: []string{"claude-opus"}, Relations: event.Relations{Subtasks: []event.Related{{ID: 41}, {ID: 42}}}}
+	waiting := event.Task{ID: 41, ProjectID: 136, Index: 1,
 		Relations: event.Relations{BlockedBy: []event.Related{{ID: 99, ProjectID: 136}}}}
-	next := event.Task{ID: 42, ProjectID: 136, Buckets: []string{"To-Do"}, Index: 2}
+	next := event.Task{ID: 42, ProjectID: 136, Index: 2}
 	st := route.State{Task: parent, Subtasks: []event.Task{waiting, next}, Comments: []event.TaskComment{chainStartedComment(41)}}
 	led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusRunning}, {TaskID: 41, Status: route.StatusQueued}}}
 	d := r.DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), st, led)
@@ -182,21 +178,14 @@ func TestChainWaitsForAnAnnouncedBlockedSubtask(t *testing.T) {
 }
 
 // TestChainTaskReadsOnlyAStepping pins which chain parents get their
-// subtasks read: only one the chain steps through (its row under way, or
-// a drag into Doing starting it; open, unheld, unblocked), never a done,
-// idle, paused, held or blocked one.
+// subtasks read: only one the chain steps through (its row under way;
+// open, unheld, unblocked), never a done, idle, held or blocked one.
 func TestChainTaskReadsOnlyAStepping(t *testing.T) {
 	r := router()
-	base := event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain"}, Buckets: []string{"To-Do"}}
+	base := event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain"}}
 	row := func(status string) replay.Ledger {
 		return replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: status}}}
 	}
-	inDoing := func(status string) replay.Ledger {
-		led := row(status)
-		led.Doing = []route.DoingMark{{TaskID: 40, Entry: 1, InDoing: true}}
-		return led
-	}
-	doing := func(t *event.Task) { t.Buckets = []string{"Doing"} }
 	cases := []struct {
 		name string
 		edit func(*event.Task)
@@ -209,9 +198,6 @@ func TestChainTaskReadsOnlyAStepping(t *testing.T) {
 		{"idle", func(*event.Task) {}, row(route.StatusBacklog), false},
 		{"in review", func(*event.Task) {}, row(route.StatusReview), false},
 		{"no row", func(*event.Task) {}, replay.Ledger{}, false},
-		{"dragged into Doing", doing, row(route.StatusBacklog), true},
-		{"staying in Doing, idle", doing, inDoing(route.StatusBacklog), false},
-		{"dragged back to the backlog", func(*event.Task) {}, inDoing(route.StatusRunning), false},
 		{"no chain label", func(t *event.Task) { t.Labels = nil }, row(route.StatusRunning), false},
 		{"done", func(t *event.Task) { t.Done = true }, row(route.StatusRunning), false},
 		{"discuss", func(t *event.Task) { t.Labels = append(t.Labels, "discuss") }, row(route.StatusRunning), false},

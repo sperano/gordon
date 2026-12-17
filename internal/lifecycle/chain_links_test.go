@@ -8,7 +8,6 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
-	"github.com/sperano/gordon/internal/store"
 )
 
 // gordonLinks is Gordon's web app as the deployment configures it.
@@ -43,7 +42,7 @@ func TestChainNoticeAfterVikunjaLink(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
 	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
-	old := notice.Chain{Web: "https://vikunja.example", StartBucket: "Doing"}.
+	old := notice.Chain{Web: "https://vikunja.example"}.
 		StartedText(event.Task{ID: 41, Index: 1, Title: "First"})
 	f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: notice.HTML(old)})
 	ex := executor(f, nil)
@@ -53,22 +52,6 @@ func TestChainNoticeAfterVikunjaLink(t *testing.T) {
 	}
 	if cs := f.posts(40); len(cs) != 1 {
 		t.Fatalf("comments %+v, want the earlier notice only", cs)
-	}
-}
-
-// TestBlockerWaitNoticeLinksGordon: with Gordon's web app configured, the
-// blocker-wait notice links each blocker's Gordon page.
-func TestBlockerWaitNoticeLinksGordon(t *testing.T) {
-	f, ex := blockedWorld(t, blockedTask(false), store.StatusQueued)
-	ex.Links = gordonLinks
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.BlockerWait, "1")); err != nil {
-		t.Fatal(err)
-	}
-	want := "NOT SO FAST. THIS CARD IS IN `Doing`, BUT IT IS BLOCKED BY " +
-		"[\\#3 First](https://gordon.example/vikunja/tasks/41), [\\#5 Last](https://gordon.example/vikunja/tasks/43). " +
-		"NO AGENT STARTS UNTIL EVERY ONE OF THEM IS DONE; THEN THE AGENT STARTS BY ITSELF."
-	if cs := f.posts(5); len(cs) != 1 || cs[0].Comment != want {
-		t.Fatalf("comments %+v, want one %q", cs, want)
 	}
 }
 

@@ -32,7 +32,7 @@ func awsApplyRouter() route.Router {
 
 func TestAWSApplyStartDispatchesTheAWSApplyRun(t *testing.T) {
 	d := awsApplyRouter().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, []string{awsApplyLabel}, "claude-opus"), opsOwner),
-		route.State{Task: createdBy(opsOwner, hollingsworthID, awsApplyLabel)}, replay.Ledger{})
+		route.State{Task: createdBy(opsOwner, hollingsworthID, awsApplyLabel)}, queuedRow)
 	fd := d.Families[0]
 	expectFamily(t, fd, run.TaskImplement, route.Dispatch, "")
 	if len(fd.Runs) != 1 {
@@ -46,7 +46,7 @@ func TestAWSApplyStartDispatchesTheAWSApplyRun(t *testing.T) {
 		t.Fatalf("aws-apply run %+v", rn)
 	}
 	plain := router().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, nil, "claude-opus"), opsOwner),
-		route.State{Task: createdBy(opsOwner, hollingsworthID)}, replay.Ledger{}).Families[0]
+		route.State{Task: createdBy(opsOwner, hollingsworthID)}, queuedRow).Families[0]
 	if got, want := kinds(fd.Actions), kinds(plain.Actions); !slices.Equal(got, want) {
 		t.Fatalf("aws-apply actions %v, implementation's %v", got, want)
 	}
@@ -63,7 +63,7 @@ func TestAWSApplyStartNeedsTheOwner(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			d := awsApplyRouter().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, []string{awsApplyLabel}, "claude-opus"), c.doer),
-				route.State{Task: createdBy(c.creator, hollingsworthID, awsApplyLabel)}, replay.Ledger{})
+				route.State{Task: createdBy(c.creator, hollingsworthID, awsApplyLabel)}, queuedRow)
 			fd := d.Families[0]
 			expectFamily(t, fd, run.TaskImplement, route.Ignore, c.reason)
 			if len(fd.Runs) != 0 || len(fd.Actions) != 0 {
@@ -98,7 +98,7 @@ func TestLabelModePrecedence(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			d := c.r.DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, c.labels, "claude-opus"), opsOwner),
-				route.State{Task: createdBy(opsOwner, hollingsworthID, c.labels...)}, replay.Ledger{})
+				route.State{Task: createdBy(opsOwner, hollingsworthID, c.labels...)}, queuedRow)
 			fd := d.Families[0]
 			if fd.Outcome != c.outcome || fd.Reason != c.reason {
 				t.Fatalf("%s/%q, want %s/%q", fd.Outcome, fd.Reason, c.outcome, c.reason)
@@ -120,7 +120,7 @@ func TestBlockedAWSApplyStartDispatches(t *testing.T) {
 	tk := createdBy(opsOwner, hollingsworthID, awsApplyLabel)
 	tk.Relations.BlockedBy = []event.Related{{ID: 9, ProjectID: hollingsworthID}}
 	d := awsApplyRouter().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, []string{awsApplyLabel}, "claude-opus"), opsOwner),
-		route.State{Task: tk}, replay.Ledger{})
+		route.State{Task: tk}, queuedRow)
 	fd := d.Families[0]
 	expectFamily(t, fd, run.TaskImplement, route.Dispatch, "")
 	if len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-hollingsworth-aws-apply-opus" {
@@ -157,9 +157,9 @@ func TestTaskMode(t *testing.T) {
 	}
 }
 
-// TestStartedRowWinsOverLabelModes pins that a task whose row says it
-// started is in progress before any label mode is judged: conflicting
-// modes, an ops creator not the owner.
+// TestStartedRowWinsOverLabelModes pins that an update of a task whose
+// row says it started starts nothing before any label mode is judged:
+// conflicting modes, an ops creator not the owner.
 func TestStartedRowWinsOverLabelModes(t *testing.T) {
 	running := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: opsTask, Status: route.StatusRunning}}}
 	cases := []struct {
@@ -176,7 +176,7 @@ func TestStartedRowWinsOverLabelModes(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			d := c.r.DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, c.labels, "claude-opus"), c.creator),
 				route.State{Task: createdBy(c.creator, hollingsworthID, c.labels...)}, running)
-			expectFamily(t, d.Families[0], run.TaskImplement, route.Ignore, route.ReasonInProgress)
+			expectFamily(t, d.Families[0], run.TaskImplement, route.Ignore, route.ReasonNoStartWaiting)
 		})
 	}
 }

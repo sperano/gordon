@@ -70,11 +70,11 @@ func TestUnconfiguredTaskHasNoStatus(t *testing.T) {
 // running; a refused command changes nothing.
 func TestCommandStatus(t *testing.T) {
 	r := router()
-	open := inBucket("Doing", nil, "claude-opus")
+	open := openTask(nil, "claude-opus")
 	open.Title = "T"
 	d, _ := decideCmd(t, r, event.Command{Name: event.CommandClose}, route.State{Task: open}, replay.Ledger{})
 	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "wont_do", From: closeableStatuses, Seed: sillageSeed})
-	done := inBucket("Done", nil, "claude-opus")
+	done := openTask(nil, "claude-opus")
 	done.Done = true
 	d, _ = decideCmd(t, r, event.Command{Name: event.CommandClose}, route.State{Task: done}, replay.Ledger{})
 	expectChange(t, d.StatusChange, nil)
@@ -93,7 +93,7 @@ func TestCommandStatus(t *testing.T) {
 	blocked.Relations.BlockedBy = []event.Related{{ID: 7, ProjectID: 136}}
 	d, _ = decideCmd(t, r, event.Command{Name: event.CommandStart}, route.State{Task: &blocked}, replay.Ledger{})
 	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "queued", Seed: sillageSeed})
-	chain := inBucket("To-Do", []string{"chain"}, "claude-opus")
+	chain := openTask([]string{"chain"}, "claude-opus")
 	chain.Title = "T"
 	d, _ = decideCmd(t, r, event.Command{Name: event.CommandStart}, route.State{Task: chain}, replay.Ledger{})
 	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "running", Seed: sillageSeed})

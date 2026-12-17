@@ -102,7 +102,6 @@ func TestCommandDoGates(t *testing.T) {
 		{"done", done, run.TaskFollowUpAnswer, route.Dispatch, "", ""},
 		{"no agent", fresh(5, 136, []string{"no-agent"}, "claude-opus"), run.TaskFollowUp, route.Ignore, route.ReasonNoAgentLabel, ""},
 		{"unassigned", fresh(5, 136, nil), run.TaskFollowUp, route.Ignore, route.ReasonNoAgentAssignee, ""},
-		{"two agents", fresh(5, 136, nil, "claude-opus", "gpt-sol"), run.TaskFollowUp, route.Conflict, route.ReasonMultipleAgents, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -197,7 +196,7 @@ func TestCommandRetractMessage(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			c.c.Name = event.CommandRetract
-			_, fd := decideCmd(t, router(), c.c, route.State{Task: inBucket("Doing", nil, "claude-opus")},
+			_, fd := decideCmd(t, router(), c.c, route.State{Task: openTask(nil, "claude-opus")},
 				rowStatus(route.StatusRunning, c.runs...))
 			if c.detail == "" {
 				expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonNothingQueued)
