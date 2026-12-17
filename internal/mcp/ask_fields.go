@@ -168,7 +168,7 @@ func editDescriptionTool() askOwnerTool {
 		"the task's description with description, Markdown (GitHub flavour), as the owner's editor in the web " +
 		"app does. Written at once, not queued: the task's transcript records the edit as yours, the task " +
 		"sync never overwrites it, and changed is false when the description already was exactly that text. " +
-		"Send it only when the owner asks for it. An archived task is refused, and so is a change past " +
+		"Send it only when the owner's message asks for it. An archived task is refused, and so is a change past " +
 		fmt.Sprintf("%d edits of yours per task within %s.", store.MaxAskDescriptionEditsPerTask, store.AgentCommandWindow),
 		InputSchema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"description"},
 			"properties": map[string]any{"task_id": ownerTaskIDProperty, "description": map[string]any{
