@@ -299,10 +299,12 @@ func waitForLockWait(t *testing.T, dbURL string) {
 // at MaxAskDescriptionEditsPerTask within AgentCommandWindow, refused
 // and left unwritten; the current text still answers unchanged, another
 // agent and the owner still edit, and an edit older than the window no
-// longer counts.
+// longer counts. The limit is per task: the same agent still changes
+// another task.
 func TestEditAskDescriptionLimit(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
-	if _, err := owner.SyncTasks(ctx, []store.TaskRow{taskRow(101, store.StatusBacklog)}, nil); err != nil {
+	rows := []store.TaskRow{taskRow(101, store.StatusBacklog), taskRow(103, store.StatusBacklog)}
+	if _, err := owner.SyncTasks(ctx, rows, nil); err != nil {
 		t.Fatal(err)
 	}
 	ws := workerStore(t, owner, dbURL)
@@ -325,6 +327,9 @@ func TestEditAskDescriptionLimit(t *testing.T) {
 	}
 	if changed, err := ws.EditAskDescription(ctx, id, last, "claude-opus"); err != nil || changed {
 		t.Fatalf("current text at the limit = %v, %v; want unchanged", changed, err)
+	}
+	if changed, err := ws.EditAskDescription(ctx, gordonID(t, owner, 103), "other task", "claude-opus"); err != nil || !changed {
+		t.Fatalf("same agent, other task = %v, %v; want changed", changed, err)
 	}
 	if changed, err := ws.EditAskDescription(ctx, id, "other agent", "gpt-sol"); err != nil || !changed {
 		t.Fatalf("other agent = %v, %v; want changed", changed, err)
