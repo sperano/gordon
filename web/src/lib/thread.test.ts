@@ -49,6 +49,7 @@ describe('task field list', () => {
 		title: true,
 		status: true,
 		mode: true,
+		opsTarget: true,
 		agent: true,
 		effort: true,
 		local: true,

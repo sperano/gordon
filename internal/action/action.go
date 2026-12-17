@@ -144,6 +144,10 @@ const (
 	// task's row's agent set to Value. The owner's set-agent command,
 	// once per command (its key ends the action's).
 	SetAgent Kind = "set-agent"
+	// SetMode sets the target task's row's mode and ops target to
+	// Value's (route.ModeValue: "do", or "ops:<target>"): the owner's
+	// set-mode command, once per command (its key ends the action's).
+	SetMode Kind = "set-mode"
 	// SetResources sets the target task's row's cores and memory
 	// choices to Detail's (event.CommandResources, JSON; "" for none):
 	// the owner's set-resources command, once per command (its key ends

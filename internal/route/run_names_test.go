@@ -4,19 +4,17 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 )
 
-// labelModeStart is the owner's start of task 5 in hollingsworth with
-// label, every label mode on.
-func labelModeStart(t *testing.T, label string, led replay.Ledger) route.FamilyDecision {
+// opsModeStart is the waiting start of ops task 5 in hollingsworth with
+// target, every ops target on.
+func opsModeStart(t *testing.T, target profile.OpsTarget, led replay.Ledger) route.FamilyDecision {
 	t.Helper()
-	led.Tasks = queuedRow.Tasks
-	d := ansibleApplyRouter().DecideAuthenticated(startedBy(t, task(opsTask, hollingsworthID, []string{label}, "claude-opus"), opsOwner),
-		route.State{Task: createdBy(opsOwner, hollingsworthID, label)}, led)
-	return d.Families[0]
+	return waitingOpsStart(t, opsRouter(), opsFresh(hollingsworthID, target), led)
 }
 
 // TestTaskRunsLeadWithTheGordonID: every family that starts a run of a
@@ -40,13 +38,13 @@ func TestTaskRunsLeadWithTheGordonID(t *testing.T) {
 			return fd
 		}},
 		{"ops", "hollingsworth-ops-opus", true, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
-			return labelModeStart(t, opsLabel, led)
+			return opsModeStart(t, profile.TargetCluster, led)
 		}},
 		{"aws-apply", "hollingsworth-aws-apply-opus", true, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
-			return labelModeStart(t, awsApplyLabel, led)
+			return opsModeStart(t, profile.TargetAWS, led)
 		}},
 		{"ansible-apply", "hollingsworth-ansible-apply-opus", true, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
-			return labelModeStart(t, ansibleApplyLabel, led)
+			return opsModeStart(t, profile.TargetAnsible, led)
 		}},
 		{"follow-up", "sillage-followup-msg42", true, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
 			led.Tasks = rowStatus(route.StatusRunning).Tasks

@@ -3,7 +3,7 @@
 	import type { Outcome } from './commands';
 	import { boardHref } from './board';
 	import { isBranch } from './branch';
-	import { modeLabel, sendLabel } from './inbox';
+	import { modeLabel, opsTargetLabel, sendLabel } from './inbox';
 	import { coresValue, noCoresLabel, noMemoryLabel } from './resources';
 	import { noticeOutro } from './motion';
 	import RelationPicker from './RelationPicker.svelte';
@@ -358,12 +358,22 @@
 		</div>
 		<div class="field">
 			<label for={`${uid}-mode`}>Mode</label>
-			<select id={`${uid}-mode`} bind:value={draft.mode}>
+			<select id={`${uid}-mode`} bind:value={draft.mode} onchange={changed}>
 				{#each project?.modes ?? [] as m (m)}
 					<option value={m}>{modeLabel(m)}</option>
 				{/each}
 			</select>
 		</div>
+		{#if draft.mode === 'OPS'}
+			<div class="field">
+				<label for={`${uid}-target`}>Ops target</label>
+				<select id={`${uid}-target`} bind:value={draft.opsTarget}>
+					{#each project?.opsTargets ?? [] as target (target)}
+						<option value={target}>{opsTargetLabel(target)}</option>
+					{/each}
+				</select>
+			</div>
+		{/if}
 		<div class="field">
 			<label for={`${uid}-cores`}>Cores</label>
 			<select id={`${uid}-cores`} bind:value={draft.cores}>

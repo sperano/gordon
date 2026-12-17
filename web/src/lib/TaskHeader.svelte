@@ -5,7 +5,7 @@
 	// (RelationEditor). The shell masthead identifies and links the project.
 	import type { TaskBuild } from './builds';
 	import { buildHref, finishedLabel, stateTone } from './buildsview';
-	import { modeLabel } from './inbox';
+	import { modeLabel, opsTargetLabel } from './inbox';
 	import PriorityControl from './PriorityControl.svelte';
 	import { priorityChip, priorityLabel, type PriorityApi, type PriorityState } from './priority';
 	import RelationEditor, { type RelationEdits } from './RelationEditor.svelte';
@@ -71,7 +71,7 @@
 		<p class="archived" role="note">Deleted: left out of the board, the list and the inbox.</p>
 	{/if}
 	<p class="fields">
-		<span class="chip info">{modeLabel(task.mode)}</span>
+		<span class="chip info">{modeLabel(task.mode)}{task.opsTarget ? ` · ${opsTargetLabel(task.opsTarget)}` : ''}</span>
 		{#if task.priority}<span class={priorityChip(task.priority)} title="Priority">priority {priorityLabel(task.priority)}</span>{/if}
 		<span class="chip">{task.agent ?? 'default agent'}</span>
 		{#if task.effort}<span class="chip">effort {task.effort}</span>{/if}

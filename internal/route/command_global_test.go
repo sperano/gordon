@@ -2,6 +2,7 @@ package route_test
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
@@ -92,6 +93,10 @@ func TestGlobalTaskRefusesEveryOtherCommand(t *testing.T) {
 			c.Task = 1000004
 			st := route.State{Task: globalTask()}
 			d := r.DecideAuthenticated(cmd(t, c), st, replay.Ledger{})
+			if slices.Contains(event.WebOnlyCommands, c.Name) {
+				// Only the web app's row carries it.
+				d = r.DecideAuthenticated(webCmd(t, c), st, replay.Ledger{})
+			}
 			if c.Name == event.CommandWake {
 				// Gordon's own: only a synthetic command carries it.
 				c.Key = "gordon-wake-1"

@@ -92,8 +92,10 @@ var workerUpdates = map[string]string{
 	// the web role (webDescriptionColumns) and an ask's edit_description
 	// through the worker's MCP server (EditAskDescription) edit one. The owner's
 	// delete command marks a row deleted. It sets a task's origin
-	// from its label, never clears it.
-	"tasks": "project, title, status, mode, agent, effort, flag_local, flag_manual_steps, flag_fix_suggestions, " +
+	// from its label, never clears it. The owner's set-mode command sets
+	// its mode and ops target, and the worker's start moves the tasks of
+	// the retired label modes to them (MoveLabelledOpsTasks).
+	"tasks": "project, title, status, mode, ops_target, agent, effort, flag_local, flag_manual_steps, flag_fix_suggestions, " +
 		"flag_auto_merge, origin, cores, memory, archived_at, deleted_at, description, description_format, " +
 		"description_edited_at, description_edited_by, updated_at",
 	// A merge binds a task's declared steps; their recipe, arguments and

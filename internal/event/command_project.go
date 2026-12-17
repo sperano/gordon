@@ -17,18 +17,17 @@ const CommandCreateTask CommandName = "create-task"
 // MaxProjectNameLength bounds a create-task's project name.
 const MaxProjectNameLength = 64
 
-// The modes a create-task may give its task. The label modes (ops,
-// aws-apply, ansible-apply) are missing on purpose: such a run starts
-// only on an imported task its owner created, never on one Gordon's
-// user created.
+// The modes a create-task may give its task. Ops takes an ops target,
+// and only the owner's web command gives it (checkWebOnly).
 const (
 	NewTaskAsk     = "ask"
 	NewTaskDo      = "do"
 	NewTaskDiscuss = "discuss"
+	NewTaskOps     = "ops"
 )
 
 // NewTaskModes are the modes a create-task may give its task.
-var NewTaskModes = []string{NewTaskAsk, NewTaskDo, NewTaskDiscuss}
+var NewTaskModes = []string{NewTaskAsk, NewTaskDo, NewTaskDiscuss, NewTaskOps}
 
 // MaxEffortLength bounds a create-task's effort; MaxNewTaskRelations the
 // relations it sets; MaxNewTaskAttachments the uploads it attaches.
@@ -50,9 +49,11 @@ type CommandNewTask struct {
 	Description string `json:"description,omitempty"`
 	// Agent is the agent variant the task is assigned to.
 	Agent string `json:"agent,omitempty"`
-	// Mode is one of NewTaskModes.
-	Mode   string `json:"mode,omitempty"`
-	Effort string `json:"effort,omitempty"`
+	// Mode is one of NewTaskModes, and OpsTarget its ops target
+	// (profile.OpsTargets) when Mode is ops.
+	Mode      string `json:"mode,omitempty"`
+	OpsTarget string `json:"ops_target,omitempty"`
+	Effort    string `json:"effort,omitempty"`
 	// Cores and Memory name choices in the trusted dispatch configuration.
 	Cores  string `json:"cores,omitempty"`
 	Memory string `json:"memory,omitempty"`
@@ -162,6 +163,9 @@ func (n CommandNewTask) validFields() error {
 		return fmt.Errorf("%w: effort must be 1 to %d characters of a-z 0-9 -", ErrMalformed, MaxEffortLength)
 	case len(n.Relations) > MaxNewTaskRelations:
 		return fmt.Errorf("%w: a new task takes at most %d relations", ErrMalformed, MaxNewTaskRelations)
+	}
+	if err := validOpsTarget(n.Mode, n.OpsTarget); err != nil {
+		return err
 	}
 	if err := n.validAttachments(); err != nil {
 		return err

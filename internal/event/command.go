@@ -104,7 +104,7 @@ var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, Comm
 	CommandMergeWhenGreen, CommandCancelMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
 	CommandPlan, CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandComment, CommandCreateSubtask,
 	CommandSetFlag, CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake,
-	CommandMove, CommandDelete, CommandCancelBuild}
+	CommandMove, CommandDelete, CommandCancelBuild, CommandSetMode}
 
 // SubtaskCommands are the agent-created subtask commands: each takes
 // only its own argument (validSubtaskCommand).
@@ -153,12 +153,12 @@ const AgentCommandHeader = "X-Gordon-Agent-Command"
 
 // WebCommands are the commands the web app sends through GraphQL:
 // every command the owner sends through the /v2/ API, and
-// create-task and cancel-build. Its database role may store no other (store.Grant's row
+// create-task, cancel-build and the WebOnlyCommands. Its database role may store no other (store.Grant's row
 // policy): never an agent's.
 var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview, CommandMergeWhenGreen,
 	CommandCancelMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo, CommandPlan,
 	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandCreateTask, CommandApproveSubtasks,
-	CommandRejectSubtasks, CommandMove, CommandDelete, CommandCancelBuild}
+	CommandRejectSubtasks, CommandMove, CommandDelete, CommandCancelBuild, CommandSetMode}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.
 const WebCommandHeader = "X-Gordon-Web-Command"
@@ -297,12 +297,23 @@ type Command struct {
 	// Build is the image build a cancel-build cancels (its request id);
 	// "" for any other command.
 	Build string `json:"build,omitempty"`
+	// Mode is the mode a set-mode gives the task (SetModes), and
+	// OpsTarget its ops target (profile.OpsTargets) when Mode is ops;
+	// "" for any other command.
+	Mode      string `json:"mode,omitempty"`
+	OpsTarget string `json:"ops_target,omitempty"`
 }
 
 // SyntheticKeyPrefix starts the idempotency key of every start command
 // Gordon queues itself (a chain step, a push task's start); the /v2/ API
 // refuses keys with it, so an API client's command never takes one.
 const SyntheticKeyPrefix = "gordon-"
+
+// NewTaskStartKey is the idempotency key of a created task's first
+// message (its start or its ask): one per task (the command's delivery
+// key names the task). A start under it is the create-task's, so the
+// owner's when the owner's web command created the task.
+const NewTaskStartKey = SyntheticKeyPrefix + "new-task"
 
 // WakeCommand is the wake command Gordon queues on parent when its wake
 // fires: one per wake (its key).
@@ -357,6 +368,18 @@ func (c Command) Validate() error {
 	}
 	if c.Name == CommandMove {
 		return c.validMove()
+	}
+	if c.Name == CommandSetMode {
+		if !validKey(c.Key) {
+			return errBadKey()
+		}
+		if c.Task <= 0 {
+			return fmt.Errorf("%w: task must be a positive task id", ErrMalformed)
+		}
+		return c.validSetMode()
+	}
+	if c.Mode != "" || c.OpsTarget != "" {
+		return fmt.Errorf("%w: only set-mode takes a mode and an ops_target", ErrMalformed)
 	}
 	if err := c.validTaskCommand(); err != nil {
 		return err

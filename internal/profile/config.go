@@ -221,25 +221,19 @@ type Policy struct {
 	MergeCloseLabels  []string `json:"merge_close_labels"`
 	CloseLabels       []string `json:"close_labels"`
 	ReviewBots        []Bot    `json:"review_bots"`
-	// The ops mode (clusterOperator): a task of an OpsProjects project
-	// carrying OpsLabel, created by OpsOwner and started by OpsOwner,
-	// gets an ops run instead of its implementation run. An empty
-	// OpsLabel turns the mode off.
-	OpsLabel    string   `json:"ops_label,omitempty"`
-	OpsOwner    string   `json:"ops_owner,omitempty"`
-	OpsProjects []string `json:"ops_projects,omitempty"`
-	// The aws-apply mode (awsApply), with the ops mode's contract: a task
-	// of an AWSApplyProjects project carrying AWSApplyLabel, created and
-	// started by AWSApplyOwner, gets an aws-apply run instead of its
-	// implementation run. An empty AWSApplyLabel turns the mode off.
-	AWSApplyLabel    string   `json:"aws_apply_label,omitempty"`
-	AWSApplyOwner    string   `json:"aws_apply_owner,omitempty"`
-	AWSApplyProjects []string `json:"aws_apply_projects,omitempty"`
-	// The ansible-apply mode (ansibleApply), with the ops mode's
-	// contract: a task of an AnsibleApplyProjects project carrying
-	// AnsibleApplyLabel, created and started by AnsibleApplyOwner, gets
-	// an ansible-apply run instead of its implementation run. An empty
-	// AnsibleApplyLabel turns the mode off.
+	// The ops targets (OpsMode): a task of mode ops whose target is
+	// cluster (clusterOperator), aws (awsApply) or ansible
+	// (ansibleApply), in one of the target's projects, gets the target's
+	// run instead of its implementation run; a target without projects
+	// is off. The *Label and *Owner keys are the retired label modes':
+	// still read, never refused, and used only to move the tasks that
+	// carried the label to the ops mode (store.MoveLabelledOpsTasks).
+	OpsLabel             string   `json:"ops_label,omitempty"`
+	OpsOwner             string   `json:"ops_owner,omitempty"`
+	OpsProjects          []string `json:"ops_projects,omitempty"`
+	AWSApplyLabel        string   `json:"aws_apply_label,omitempty"`
+	AWSApplyOwner        string   `json:"aws_apply_owner,omitempty"`
+	AWSApplyProjects     []string `json:"aws_apply_projects,omitempty"`
 	AnsibleApplyLabel    string   `json:"ansible_apply_label,omitempty"`
 	AnsibleApplyOwner    string   `json:"ansible_apply_owner,omitempty"`
 	AnsibleApplyProjects []string `json:"ansible_apply_projects,omitempty"`

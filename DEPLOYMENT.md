@@ -1144,9 +1144,8 @@ its `create_key` (unique: `task:`, `subtask:`, `push-task:`,
   one renders no `VIKUNJA_TASK_ID`).
 - A Gordon-only task has no Kanban card: it starts on a start command
   (the web app's, a create-task's `send`, a push rule's) and waits for
-  its blockers as a queued task does; a label-mode run (ops, aws-apply,
-  ansible-apply), which starts only on its owner's own update (no
-  delivery carries one any more), never starts on one.
+  its blockers as a queued task does; an ops task's start runs its
+  target's run (see "Ops runs").
 
 ## Task lifecycle (Gordon 06)
 
@@ -1199,63 +1198,62 @@ at start (`ignoring removed routing fields`).
   starts nothing (`no-start-waiting`). The waiting start is decided from
   the fresh task's labels and agent, never from `in progress`.
 - **Blockers and start notices** (`task-implement`, `task-discuss`): a run
-  (an ops, aws-apply or ansible-apply run aside, below) waits, unsubmitted, while a task blocking it (any project) is open,
+  (an ops run included, below) waits, unsubmitted, while a task blocking it (any project) is open,
   its row `queued`; a blocker getting done requeues the tasks it blocked. Once submitted, the
   run is announced: the stale `agent-error` label off and the start
   notice; no label goes on (its status shows `running`). Follow-ups announce their start the same way. Each
   waits for its run's submission: a refused submission announces nothing.
-- **Ops runs** (`task-implement`): with the routing config's
-  `policy.ops_label` set, a task of a `policy.ops_projects` project carrying
-  that label gets the ops run `grdn-<task>-<project>-ops-<short variant>` (the variant without its vendor prefix: `claude-opus` is `opus`)
-  (mode `ops`, profile `ops_profile`) instead of its implementation run,
-  when its creator and the starting event's doer are both
-  `policy.ops_owner`; otherwise it runs nothing (`ops-creator-not-owner`,
-  `ops-doer-not-owner`). The owner's event is the authorization, so a
-  blocked ops task does not wait in Gordon: its run is submitted at once
-  and its pod waits for the blockers, as the legacy spawner's did, which
-  is why the `task-ops` family keeps the `wait-for-blockers` init
-  container. A synthetic delivery (a requeue after a blocker) has no
-  doer and never starts an ops run: after a missed webhook the owner has
-  to touch the task again. `discuss` and `chain`
-  win over the ops label. The
-  ops run is the task's implementation run for the start notice, cancel,
-  failures and limit restarts; follow-ups, reviews and conflict
-  runs on it use their usual profiles. The worker refuses an ops label
-  without an owner, projects or profile, a label another policy label
-  already holds, an unknown project, a read-only or ServiceAccount-less
-  ops profile, one not granting `cluster-write`, its ServiceAccount shared,
-  and `cluster-write` in any other profile. A set `ops_profile` is
-  reserved to ops runs even with the label off: the worker refuses it as
-  `review_profile` or a project's profile.
-- **AWS apply runs** (`task-implement`): the same owner-only contract
-  with its own keys: `policy.aws_apply_label`, `policy.aws_apply_owner`,
-  `policy.aws_apply_projects` and `aws_apply_profile` give the run
-  `grdn-<task>-<project>-aws-apply-<short variant>` (mode `aws-apply`,
-  template `task-aws-apply`), refused as `aws-apply-creator-not-owner`
-  or `aws-apply-doer-not-owner`; a blocked one is submitted at once, its
-  pod waiting for the blockers, so the `task-aws-apply` family needs the
-  `wait-for-blockers` init container. `discuss` wins over it; a task carrying
-  both the ops and the aws-apply labels, in a project both modes cover,
-  runs nothing (`conflicting-label-modes`). The worker refuses it as it
-  refuses the ops mode (its profile must grant `aws-apply`), and also an
-  aws-apply label or profile equal to the ops mode's, on or off, and the `aws-apply` capability in any profile but
-  `aws_apply_profile`.
-- **Ansible apply runs** (`task-implement`): the same owner-only
-  contract with its own keys: `policy.ansible_apply_label`,
-  `policy.ansible_apply_owner`, `policy.ansible_apply_projects` and
-  `ansible_apply_profile` give the run
-  `grdn-<task>-<project>-ansible-apply-<short variant>` (mode
-  `ansible-apply`, template `task-ansible-apply`), refused as
-  `ansible-apply-creator-not-owner` or `ansible-apply-doer-not-owner`; a
-  blocked one is submitted at once, its pod waiting for the blockers, so
-  the `task-ansible-apply` family needs the `wait-for-blockers` init
-  container. `discuss` wins over it; a task carrying its label with the
-  ops or the aws-apply label, in a project both modes cover, runs nothing
-  (`conflicting-label-modes`). The worker refuses it as it refuses the
-  ops and aws-apply modes (its profile must grant `ansible-apply`), and
-  also an ansible-apply label or profile equal to either other mode's, on
-  or off, and the `ansible-apply` capability in any profile but
-  `ansible_apply_profile`.
+- **Ops runs** (`task-implement`): a task of mode `ops` names an ops
+  target, the backend its run may change: `cluster`, `aws` or
+  `ansible` (`tasks.ops_target`, NULL for every other mode). Only the
+  owner's web commands set them: a `create-task` of mode `ops` with
+  `ops_target`, and `set-mode` (see "Task commands"); the event parser
+  refuses both on any other row (an agent's, an ask's, the `/v2/` API's,
+  Gordon's own), so the owner check is the command's source. Each target
+  keeps its own backend: its own policy projects, profile, mode,
+  ServiceAccount, family and run name, and a run never gets more than one
+  target's credentials:
+
+  | Target | Projects | Profile | Mode, family | Run |
+  | --- | --- | --- | --- | --- |
+  | `cluster` | `policy.ops_projects` | `ops_profile` (grants `cluster-write`) | `ops`, `task-ops` | `grdn-<task>-<project>-ops-<short variant>` |
+  | `aws` | `policy.aws_apply_projects` | `aws_apply_profile` (grants `aws-apply`) | `aws-apply`, `task-aws-apply` | `grdn-<task>-<project>-aws-apply-<short variant>` |
+  | `ansible` | `policy.ansible_apply_projects` | `ansible_apply_profile` (grants `ansible-apply`) | `ansible-apply`, `task-ansible-apply` | `grdn-<task>-<project>-ansible-apply-<short variant>` |
+
+  (the short variant is the variant without its vendor prefix:
+  `claude-opus` is `opus`). A target covers the projects its key lists;
+  none turns it off. An ops task's start runs its target's run instead
+  of its implementation run; one whose target does not cover its project
+  runs nothing (`ops-target-not-covered`), nor one naming no known target
+  (`ops-target-unknown`, a row an older release wrote). Only the owner
+  starts it: the web app's or the `/v2/` API's `start`, or the first
+  message of the owner's ops `create-task` (`gordon-new-task`); an ask's
+  start and a chain step's are refused (`ops-not-owner`). A blocked ops
+  task waits in Gordon like any task, its row `queued`, and its blockers
+  getting done start it; the `wait-for-blockers` init container of the
+  three families is harmless. `discuss` and `chain` win over the ops mode.
+  The ops run is the task's implementation run for the start notice,
+  cancel, failures and limit restarts; follow-ups, reviews and conflict
+  runs on it use their usual profiles. The worker refuses a target whose
+  projects name an unknown project or whose profile is missing,
+  read-only, ServiceAccount-less, not granting its capability, shares its
+  ServiceAccount, or is another target's, `review_profile` or a project's
+  (on or off), and a target's capability in any profile but its own, so
+  no profile grants two of them.
+- **Retired label modes**: `policy.ops_label`, `policy.aws_apply_label`,
+  `policy.ansible_apply_label` and their `*_owner` keys are still read,
+  never refused, and no longer select a mode: a task carrying one of
+  those labels runs its implementation run. Each worker start moves the
+  tasks the labels routed to the ops mode first (`MoveLabelledOpsTasks`,
+  in one transaction, before anything is routed): a `do` task (or a row of
+  the retired modes `ops`, `aws-apply`, `ansible-apply`) of a project the
+  target covers, created by the key's owner, carrying the label and no
+  `discuss_label` and no other target's label covering its project,
+  becomes mode `ops` with that target and loses the label; a row of a
+  retired mode that does not qualify becomes `do`, as its start ran. A
+  moved task never carries the label again, so a later start never moves
+  it back after the owner's `set-mode`. Drop the keys from the
+  deployment once a worker of this release started.
 - **One responder per task**: a run of a task (implementation,
   discuss, follow-ups) is submitted only while no other run of the task
   answers it: none whose Kelos Task has not finished (checked against
@@ -2321,7 +2319,12 @@ server do not change.
   `setFixSuggestions(id, key, on)` `set-fix-suggestions`;
   `setAgent(id, key, agent)` `set-agent`, which `Task.agents` (every
   configured agent, sorted; none in a project the routing file lacks)
-  offers; `setResources(id, key, cores, memory)` `set-resources` (each a
+  offers; `setMode(id, key, mode, opsTarget)` `set-mode` (`DO`, or `OPS`
+  with one of `Task.opsTargets`, the targets covering the task's project;
+  any other mode is refused before it is stored), which the task page
+  offers on an open, unarchived do or ops task with no live run as "do"
+  and "ops · <target>" (`Task.opsTarget` and `TaskSummary.opsTarget`
+  show an ops task's target, the header beside its mode); `setResources(id, key, cores, memory)` `set-resources` (each a
   choice's name, `""` for none), which `Task.coreChoices` and
   `Task.memoryChoices` (the dispatch file's choices, sorted as
   `newTaskOptions` sorts them; none in a project the routing file lacks,
@@ -2361,8 +2364,10 @@ server do not change.
   parsed for tokens) as an agent's `create_subtask`, and `fields` the
   typed fields, each optional: `agent` (a configured agent), `mode`
   (`ASK`, only in a project with an `ask_session`, `DO` or `PLAN`, the
-  mode stored, labelled and run as `discuss`;
-  never a label mode, which starts only on a task its owner created),
+  mode stored, labelled and run as `discuss`, or `OPS` with `opsTarget`
+  `CLUSTER`, `AWS` or `ANSIBLE`, one of `newTaskOptions.opsTargets`, the
+  targets covering the project, which then lists `OPS` among its
+  `modes`; `AWS_APPLY` and `ANSIBLE_APPLY` are refused),
   `effort` (one the agent takes), `cores` and `memory` (names from the
   dispatch file's choices; omitted leaves the default choice to select), `local`, `manualSteps`, `autoMerge`
   (the trusted auto-merge label from the start; refused with
@@ -3025,13 +3030,14 @@ decided as the follow-up families decide a `/gordon` comment:
 | `note` | nothing but the owner's `text` (Markdown) recorded in the task's transcript as an `owner_message`, detail `note`: no run, no ask, no status change. It is for the record: no model reads it, as run prompts' transcript and the MCP server's `read_transcript` leave notes out. Refused only on an archived task | — |
 | `comment` (agents only) | the agent's reply recorded on the task's thread (see "Agent MCP server") | — |
 | `create-subtask` (agents only) | a task created in Gordon in the task's project, then related as its subtask | — |
-| `create-task` (web app, the cluster triage's `file_triage_task`: see "Cluster triage identity", and a task agent's `create_task`: see "Agent MCP server") | a task created in Gordon alone ("Tasks Gordon creates") in the named project, titled and described as asked, under the create key `task:<project's vikunja_id>/<key>` (by which a retry finds it instead of creating another), with its typed fields (`new_task`: `agent`, `mode` `ask`, `do` or `discuss`, `effort`, `cores`, `memory`, `local`, `manual_steps`, `auto_merge`, `relations`, `send`), each left out taking the project's settings read at the decision (the agent: `default_agent`, else the project's `auto_assign_variant`, else `default_variant`; the effort: `default_effort`, for the default agent only; the mode: `default_mode`, do for ask without an `ask_session`; cores and memory: no choice, so the configured defaults; a `file_triage_task` is always do). The row holds the agent, mode, effort, named resource choices and flags; its labels (in Gordon) are the `discuss_label` of a discuss task, the flags' labels, and `auto_merge` as the `auto_merge_label` its `auto_merge_label_creator` made; the relations (`parent`, `blocked_by`, `related`, ...) are Gordon's, each related task (by task key) checked before anything is created. Refused with `project-not-configured` for a project the routing file does not name, `no-default-agent`, `unknown-agent`, `unknown-effort`, `unknown-cores`, `unknown-memory`, `ask-lane-off` or, for `auto_merge` without the label and its creator configured, `auto-merge-not-configured`; it waits (`retry`) while the settings cannot be read. A command on a project, not a task: inbox kind `command/project`, delivery `command/project/<project>/<key>`, no project scope. A task branched from a message (`new_task.branched_from`, the transcript entry's id, with exactly one `parent` relation, the message's task) is recorded in that parent's thread: the command at the decision, and once the action created the task, the task itself (see "Task transcript"); the action is not applied before that entry is written. With `attachments` (at most 10 ids of `POST /api/uploads`, `createTask` refusing an id no upload has), once the task is created the uploads are copied into Gordon's attachments of the task, all or none and each once, before the first message is queued, a task done before its setup included; an upload gone, or copied into another task already, fails the action for good, leaving the task created and its parent's thread entry but no first message | with `send`, Gordon's own command on the new task (delivery `command/task/<Gordon id>/gordon-new-task`, header `X-Gordon-Synthetic: new-task`), queued once the task is set up: a `start` (do and discuss: the run reads the description) or, in mode ask, an `ask` of the description (the title without one) |
+| `create-task` (web app, the cluster triage's `file_triage_task`: see "Cluster triage identity", and a task agent's `create_task`: see "Agent MCP server") | a task created in Gordon alone ("Tasks Gordon creates") in the named project, titled and described as asked, under the create key `task:<project's vikunja_id>/<key>` (by which a retry finds it instead of creating another), with its typed fields (`new_task`: `agent`, `mode` `ask`, `do`, `discuss` or `ops` with `ops_target` (`cluster`, `aws` or `ansible`; only the web app's command, and only a target covering the project, else `ops-target-not-covered`), `effort`, `cores`, `memory`, `local`, `manual_steps`, `auto_merge`, `relations`, `send`), each left out taking the project's settings read at the decision (the agent: `default_agent`, else the project's `auto_assign_variant`, else `default_variant`; the effort: `default_effort`, for the default agent only; the mode: `default_mode`, do for ask without an `ask_session`; cores and memory: no choice, so the configured defaults; a `file_triage_task` is always do). The row holds the agent, mode, ops target, effort, named resource choices and flags; its labels (in Gordon) are the `discuss_label` of a discuss task, the flags' labels, and `auto_merge` as the `auto_merge_label` its `auto_merge_label_creator` made; the relations (`parent`, `blocked_by`, `related`, ...) are Gordon's, each related task (by task key) checked before anything is created. Refused with `project-not-configured` for a project the routing file does not name, `no-default-agent`, `unknown-agent`, `unknown-effort`, `unknown-cores`, `unknown-memory`, `ask-lane-off` or, for `auto_merge` without the label and its creator configured, `auto-merge-not-configured`; it waits (`retry`) while the settings cannot be read. A command on a project, not a task: inbox kind `command/project`, delivery `command/project/<project>/<key>`, no project scope. A task branched from a message (`new_task.branched_from`, the transcript entry's id, with exactly one `parent` relation, the message's task) is recorded in that parent's thread: the command at the decision, and once the action created the task, the task itself (see "Task transcript"); the action is not applied before that entry is written. With `attachments` (at most 10 ids of `POST /api/uploads`, `createTask` refusing an id no upload has), once the task is created the uploads are copied into Gordon's attachments of the task, all or none and each once, before the first message is queued, a task done before its setup included; an upload gone, or copied into another task already, fails the action for good, leaving the task created and its parent's thread entry but no first message | with `send`, Gordon's own command on the new task (delivery `command/task/<Gordon id>/gordon-new-task`, header `X-Gordon-Synthetic: new-task`), queued once the task is set up: a `start` (do, discuss and ops: the run reads the description) or, in mode ask, an `ask` of the description (the title without one) |
 | `create-subtasks` (agents only) | the agent's subtasks of its own task, created through `create-task`'s path in the task's project with the task as parent (see "Agent subtasks"): a `discuss` one approved, a `do` one proposed; with `wake`, the agent's wake request over them | the parent's `subtasks-proposed` notice lists the proposals waiting for the go; the scheduler starts the approved ones |
 | `wait-for-subtasks` (agents only) | the agent's wake request over the agent subtasks it names (task keys), or every one no fired wake reported | the wake, once they are all settled |
 | `approve-subtasks`, `reject-subtasks` (owner, and an ask for the owner through `approve_subtasks`, `reject_subtasks`) | the owner's go or no-go for the task's proposals named in `proposals` (1 to 64 proposal ids: the web app sends the ones its page shows, "all" included; an empty list is refused); only the owner's one-word `/gordon approve-subtasks` or `/gordon reject-subtasks` comment names none, and it decides every proposal still proposed when the worker processes it, one an agent proposed after the comment was written included; each decided exactly once; a rejected subtask already created closed as won't do | approved ones join the scheduler's set; a pending wake the decision settles fires |
 | `set-flag` (agents only) | the flag's label (`local`, or `manual steps after merge` for `manual_steps`) added or removed in `task_labels` | the row's flag, written with the label |
 | `set-fix-suggestions` | the task row's fix-suggestions flag set to `fix_suggestions` (`true` or `false`) in Gordon's store: a `set-fix-suggestions` action on `task/<id>`, value `on` or `off`, its key ending in the command's (each command its own write; the last one decided wins). A task without a row has no flag: the action is done without a write | the task's pull requests count review bots' suggestions, or stop, from their next review or readiness pass |
 | `set-agent` | `agent` (a configured agent variant) made the task's one agent: a `set-agent` action on `task/<id>`, value the agent, its key ending in the command's, that writes the task row's `agent` on the task lock's transaction; an action a set-agent of the task queued after it supersedes (one not dead-lettered or cancelled) changes nothing, whichever takes the lock first. Rejected with `unknown-agent`; refused with `task-done`, `no-agent-label`, `run-active` while an implementation or discuss run of the task is live (it keeps the agent it started with). A command naming the task's current agent still queues the action, which then writes nothing unless an earlier set-agent still queued changes the agent first, so the last command wins. The row's effort is left as it is | the task's next start, follow-up, conflict run and wake take the agent (its model) |
+| `set-mode` (web app only: `setMode`) | the task's `mode` (`do`, or `ops` with `ops_target` `cluster`, `aws` or `ansible`) made the row's: a `set-mode` action on `task/<id>`, value `do` or `ops:<target>`, its key ending in the command's, that writes the task row's `mode` and `ops_target` on the task lock's transaction; an action a set-mode of the task queued after it supersedes (one not dead-lettered or cancelled) changes nothing, so the owner's last command wins. The event parser refuses it on any row but the web app's (its header, a `web-` key, neither synthetic nor an agent's), and the `/v2/` API refuses it. Refused with `task-done`, `task-archived`, `mode-not-settable` on an ask or a plan task, `ops-target-not-covered` for a target that does not cover the task's project, and `run-active` while an implementation or discuss run of the task is live | the task's next start runs its target's run, or its implementation run (see "Ops runs") |
 | `set-resources` | the task row's `cores` and `memory` choices set to `resources` (`{"cores","memory"}`, each the name of a `core_choices` / `memory_choices` choice of the worker's dispatch configuration, `""` for none: NULL, `default_cores` / `default_memory` decide): a `set-resources` action on `task/<id>`, detail the choices (JSON), its key ending in the command's, that writes the row on the task lock's transaction (a task without a row has nothing written); an action a set-resources of the task queued after it supersedes (one not dead-lettered or cancelled) changes nothing, whichever takes the lock first, so the owner's last command is the row's whole choice. Rejected with `unknown-cores-choice` or `unknown-memory-choice` (a worker without Kelos lists no choice); refused with `task-done` and `task-archived`. A live run keeps the resources it started with: the change applies from the task's next run. A NULL choice leaves the default choices to decide (see the dispatch's row choices) | its next runs request the choices' cores and memory limit |
 | `move` (owner, and agents through `move_task`) | the task moved to `project` (a configured project's name): a `move-task` action on `task/<id>`, value the project's configured `vikunja_id`, detail its name, its key ending in the command's, that writes the task row's `project` on the task lock's transaction; an action a move of the task queued after it supersedes changes nothing. Rejected with `unknown-project`; refused with `run-active` while an implementation or discuss run of the task is live, `pr-open` while it is in `review` or `ready_to_merge` or its latest linked agent pull request (read fresh) is open, and `task-archived`; a move to the task's own project is the duplicate `same-project`. Its runs, branch and transcript keep their names (they are keyed by the task's ids, not its project) | the task's next runs take the new project's Workspace, repository and settings |
 | `delete` (owner only) | a task filed by mistake: its live implementation and discuss runs cancelled, its latest linked agent pull request (read fresh), when open, closed unmerged (a `close-pull-request` action, after the cancel), an open task closed as `close` closes it (the `Won't Do` label, then done; keys ending in the command's), the row `wont_do` (a closed row keeps its status), and `tasks.deleted_at` set in the decision's transaction: the board, the list and the inbox (`Tasks`) leave the task out, its page, transcript and runs stay. A task deleted already is the duplicate `task-deleted`; refused with `task-archived` | — |
@@ -3041,9 +3047,9 @@ The worker refuses from the task row and the fresh task, and the refusal
 is the decision's reason: `task-done`, `in-progress` (a row `running`,
 in `review`, `ready_to_merge` or `waiting_on_you`), `no-agent-label`,
 `no-agent-assignee`, `other-agent-assigned`,
-`unknown-agent`, `conflicting-label-modes`, `label-mode-needs-owner` (an
-ops, aws-apply or ansible-apply start only starts on its owner's own
-update), `no-live-agent`, `pr-open`,
+`unknown-agent`, `ops-not-owner` (a start of an ops task that is not
+the owner's), `ops-target-not-covered`, `ops-target-unknown` (see "Ops
+runs"), `mode-not-settable`, `no-live-agent`, `pr-open`,
 `no-open-pull-request`, `pull-request-closed`, `draft`,
 `auto-merge-not-configured`, `post-merge-steps-off`, `no-pending-steps`,
 `waiting-for-argocd`, `nothing-queued`, `ask-lane-off`, `fan-out-off`, `subtask-depth`, `subtask-cap`,
@@ -4048,7 +4054,7 @@ are off, the tool refuses and `run-steps` answers `post-merge-steps-off`):
   it, and only to a step run), and in the dispatch file's `profiles` the
   Secrets that recipe alone needs (never a whole `.secrets.env`). The
   worker refuses to start with a recipe profile that is read-only, has no
-  ServiceAccount, lacks the capability, or is a label mode's, the review
+  ServiceAccount, lacks the capability, or is an ops target's, the review
   profile or a project's, with the capability in another profile, or with
   `post_merge_steps` and no `post-merge-steps` family template or no
   dispatch profile entry for a recipe's profile.

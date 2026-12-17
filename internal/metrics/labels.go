@@ -27,7 +27,7 @@ var ActionKinds = []string{string(action.SubmitTask), string(action.React), stri
 	string(action.CancelRun), string(action.RetractRun), string(action.SupersedeReviews), string(action.Notify), string(action.MergePullRequest),
 	string(action.CreatePushTask), string(action.CreateMajorTask), string(action.SetRelation),
 	string(action.ProjectStatus), string(action.CreateSubtask), string(action.AskSession), string(action.ChatSession), string(action.CreateTask),
-	string(action.SetFixSuggestions), string(action.SetAgent), string(action.SetResources),
+	string(action.SetFixSuggestions), string(action.SetAgent), string(action.SetResources), string(action.SetMode),
 	string(action.MoveTask),
 	string(action.ClosePullRequest),
 	string(action.TrialMerge), string(action.UpdateBranch),

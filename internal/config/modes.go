@@ -196,7 +196,7 @@ func LoadWorker(env Getenv) (Worker, error) {
 				project.Name, project.AutoAssignVariant)
 		}
 	}
-	for _, validate := range []func() error{c.Routing.ValidateRunners, c.Routing.ValidateLabelModes,
+	for _, validate := range []func() error{c.Routing.ValidateRunners, c.Routing.ValidateOpsModes,
 		c.Routing.ValidatePushTasks, c.Routing.ValidateMajorTasks, c.Routing.ValidatePostMergeSteps,
 		c.Routing.ValidateAskSessions, c.Routing.ValidateAlertTriage, c.Routing.ValidateProjectNames} {
 		if err := validate(); err != nil {
