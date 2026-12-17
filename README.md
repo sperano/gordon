@@ -540,7 +540,10 @@ labels, ntfy and auto-merge.
   project, and reaches no task tool. A workstation agent's identity token
   (`gordon mcp-token workstation-<agent>`, for `claude`, `codex` and
   `opencode`) gets the task tools with `task_id` required in every call: the
-  named task is the call's own, and its replies are attributed to
+  named task is the call's own
+  (`create_task` alone takes it as optional and requires `project`:
+  without it, the task is related to no task),
+  and its replies are attributed to
   `workstation-<agent>`. The `global-chat` identity (`gordon mcp-token
   global-chat`) gets a workstation agent's task tools, reads and writes,
   its replies attributed to `global-chat`, plus `search_tasks` across

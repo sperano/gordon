@@ -3292,14 +3292,14 @@ forward-auth listener authenticate through Authentik alone and never
 read it.
 
 The identity lists the task token's tools, each requiring `task_id` (the
-Gordon id of the task it acts on; none takes it as optional), with its
+Gordon id of the task it acts on) but `create_task`, with its
 own `instructions`. A call acts as the named task's token would with no
 `task_id`: it reads the named task and the tasks directly related to it
 (`list_relations` and `list_subtasks` list every relation of the named
 task; a related task is read by naming it), and the write tools write on
 the named task. Any task with a Gordon row can be
 named: a token held by the owner's own agents needs no narrower scope.
-A call without `task_id` is a `-32602` error; an unknown task, or one
+A call without `task_id` (but `create_task`) is a `-32602` error; an unknown task, or one
 without a Gordon row, is a `not_found` result. A write call without a
 `request_id` always gets a random one (`create_subtasks`,
 `create_subtask`, `wait_for_subtasks` and `create_task` included: no task run made the
@@ -3312,13 +3312,22 @@ commands like a task token's, but `create_task`, which counts toward the
 named task's limit of filed tasks and every agent's per-tool limit (see
 its row in "Agent MCP server").
 
+`create_task` takes `task_id` as optional and requires `project`. With
+`task_id` it acts as above: the new task is related to the named task,
+in its project by default. Without it, no task row is read and the new
+task, in the project named, is related to no task; the workstation
+agents' and the global chat's tasks filed so share one limit of filed
+tasks (filer `0` in the key, `mcp-create_task-0-<request id>`), besides
+every agent's per-tool limit.
+
 ### Global chat identity
 
 The global chat's Session (see "Global conversation") holds the
 `global-chat` identity token, `gmcp1_global-chat_<MAC>`, printed by
 `gordon mcp-token global-chat`. It gets a workstation agent's tools,
 reads and writes alike, on the same terms: `task_id` required (but on
-`github_rate_limits`, which names no task), the named task the call's
+`github_rate_limits`, which names no task, and `create_task`, where it
+is optional), the named task the call's
 own, a random `request_id` for a write call without one, and the same
 limits. `post_comment`'s reply is attributed to `global-chat`, and
 `get_task` never reports the named task as `own`. It also has

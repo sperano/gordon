@@ -14,9 +14,20 @@ import (
 // ToolCreateTask files a standalone task, related to the agent's own.
 const ToolCreateTask = "create_task"
 
-// createTaskNote tells the agent what create_task queued.
-const createTaskNote = "Queued: Gordon creates the task in the project's backlog shortly, related to your task; " +
-	"nothing starts it but the owner. It appears in list_relations once created."
+// createTaskNote tells the agent what create_task queued;
+// unrelatedTaskNote, what a workstation agent's create_task without
+// task_id queued.
+const (
+	createTaskNote = "Queued: Gordon creates the task in the project's backlog shortly, related to your task; " +
+		"nothing starts it but the owner. It appears in list_relations once created."
+	unrelatedTaskNote = "Queued: Gordon creates the task in the project's backlog shortly, related to no task; " +
+		"nothing starts it but the owner."
+)
+
+// tasklessFiler is the filer of the tasks a workstation agent files
+// without task_id: no task key is 0, so they share one count of
+// MaxAgentFiledTasksPerTask, apart from every task's.
+const tasklessFiler int64 = 0
 
 // createTaskTool is create_task for an agent with a task of its own.
 var createTaskTool = writeTool(ToolCreateTask, "Create task", "File a standalone task (not a subtask) in a "+
@@ -79,21 +90,48 @@ func (s *Server) createTask(ctx context.Context, task int64, raw json.RawMessage
 	if err := s.configured(project); err != nil {
 		return nil, err
 	}
-	mode := a.Mode
-	if mode == subtaskPlan {
-		mode = event.NewTaskDiscuss
-	}
-	c := event.Command{Name: event.CommandCreateTask, Project: project, NewTask: &event.CommandNewTask{
-		Title: a.Title, Description: a.Description, Mode: mode, Agent: a.Agent, Effort: a.Effort,
-		Relations: []event.CommandRelation{{Kind: event.RelationRelated, Other: t.Row.Key}}}}
+	c := a.command(project, event.CommandRelation{Kind: event.RelationRelated, Other: t.Row.Key})
 	if err := s.deriveRequestID(ctx, t, &a.writeArgs, c); err != nil {
 		return nil, err
 	}
 	return s.sendCreateTask(ctx, a.writeArgs, c, t.Row.Key)
 }
 
+// createUnrelatedTask queues a create-task a workstation agent files
+// without task_id: in the project it names (required: no task supplies
+// one), related to no task, under tasklessFiler.
+func (s *Server) createUnrelatedTask(ctx context.Context, raw json.RawMessage) (any, *toolError) {
+	var a createTaskArgs
+	if err := decodeArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	if err := a.check(); err != nil {
+		return nil, err
+	}
+	if a.Project == "" {
+		return nil, invalid("project is required without task_id")
+	}
+	if err := s.configured(a.Project); err != nil {
+		return nil, err
+	}
+	return s.sendCreateTask(ctx, a.writeArgs, a.command(a.Project), tasklessFiler)
+}
+
+// command is the create-task of a in project, related to relations, its
+// plan mode read as discuss.
+func (a createTaskArgs) command(project string, relations ...event.CommandRelation) event.Command {
+	mode := a.Mode
+	if mode == subtaskPlan {
+		mode = event.NewTaskDiscuss
+	}
+	return event.Command{Name: event.CommandCreateTask, Project: project, NewTask: &event.CommandNewTask{
+		Title: a.Title, Description: a.Description, Mode: mode, Agent: a.Agent, Effort: a.Effort,
+		Relations: relations}}
+}
+
 // sendCreateTask stores the create-task c the agents of task filer file
-// under the call's request id (a fresh one when it has none).
+// (tasklessFiler: a workstation agent without task_id) under the call's
+// request id (a fresh one when it has none).
 func (s *Server) sendCreateTask(ctx context.Context, w writeArgs, c event.Command, filer int64) (any, *toolError) {
 	id := w.RequestID
 	if id == "" {
@@ -104,13 +142,17 @@ func (s *Server) sendCreateTask(ctx context.Context, w writeArgs, c event.Comman
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 	}
 	_, dup, err := s.reads.Commands.AcceptAgentFiledTask(ctx, c, filer)
+	scope, note := "your task", createTaskNote
+	if filer == tasklessFiler {
+		scope, note = "tasks filed without task_id", unrelatedTaskNote
+	}
 	if errors.Is(err, store.ErrAgentCommandLimit) {
-		return nil, fail(ResultRefused, "the limit of %d created tasks per %s for your task, or of %d for all agents, "+
-			"is reached, retry later", store.MaxAgentFiledTasksPerTask, store.AgentCommandWindow,
+		return nil, fail(ResultRefused, "the limit of %d created tasks per %s for %s, or of %d for all agents, "+
+			"is reached, retry later", store.MaxAgentFiledTasksPerTask, store.AgentCommandWindow, scope,
 			store.MaxAgentProjectCommands)
 	}
 	if err != nil {
 		return nil, s.unavailable("inbox", err)
 	}
-	return structured(CreatedTask{Project: c.Project, RequestID: id, Duplicate: dup, Note: createTaskNote}), nil
+	return structured(CreatedTask{Project: c.Project, RequestID: id, Duplicate: dup, Note: note}), nil
 }
