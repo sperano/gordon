@@ -43,7 +43,6 @@ describe('INBOX_QUERY', () => {
 	// it from readyToMergePullRequests.
 	const ROW_FIELDS = [
 		'id',
-		'vikunjaId',
 		'project',
 		'title',
 		'status',

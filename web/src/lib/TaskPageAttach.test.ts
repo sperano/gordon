@@ -7,7 +7,7 @@ import { FakeSource } from './taskstream.fake';
 
 const STORED: Attachment = {
 	id: '9',
-	vikunjaId: null,
+	
 	fileName: 'a.png',
 	contentType: 'image/png',
 	size: 3,

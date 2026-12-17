@@ -15,7 +15,7 @@ export const INBOX_QUERY = `query Inbox {
   accountLimits { ${ACCOUNT_LIMIT_FIELDS} }
 }
 fragment InboxTask on TaskSummary {
-  id vikunjaId project title status mode agent effort local manualSteps origin updatedAt
+  id project title status mode agent effort local manualSteps origin updatedAt
 }`;
 
 /** How often the page reads the inbox again while it is visible: the
@@ -29,7 +29,6 @@ export type TaskOrigin = 'CLUSTER_TRIAGE';
 
 export interface InboxTask {
 	id: string;
-	vikunjaId: number | null;
 	project: string;
 	title: string;
 	status: string;
