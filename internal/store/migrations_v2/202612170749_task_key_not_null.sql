@@ -2,25 +2,27 @@
 -- added it to, and points the functions naming a vikunja_id column at
 -- task_key. SET NOT NULL takes ACCESS EXCLUSIVE but scans no row: the
 -- <table>_task_key_not_null check 202612170747_task_key_backfill
--- validated proves it, so it goes once NOT NULL holds.
+-- validated proves it, so it goes once NOT NULL holds, in a statement of
+-- its own: within one ALTER TABLE, PostgreSQL drops constraints before
+-- it sets NOT NULL, which would then scan the table to prove it.
 SET LOCAL lock_timeout = '500ms';
 
-ALTER TABLE agent_sessions ALTER COLUMN task_key SET NOT NULL,
-    DROP CONSTRAINT agent_sessions_task_key_not_null;
-ALTER TABLE ntfy_sends ALTER COLUMN task_key SET NOT NULL,
-    DROP CONSTRAINT ntfy_sends_task_key_not_null;
-ALTER TABLE post_merge_steps ALTER COLUMN task_key SET NOT NULL,
-    DROP CONSTRAINT post_merge_steps_task_key_not_null;
-ALTER TABLE pull_request_files ALTER COLUMN task_key SET NOT NULL,
-    DROP CONSTRAINT pull_request_files_task_key_not_null;
-ALTER TABLE run_deliveries ALTER COLUMN task_key SET NOT NULL,
-    DROP CONSTRAINT run_deliveries_task_key_not_null;
-ALTER TABLE run_streams ALTER COLUMN task_key SET NOT NULL,
-    DROP CONSTRAINT run_streams_task_key_not_null;
-ALTER TABLE task_pull_requests ALTER COLUMN task_key SET NOT NULL,
-    DROP CONSTRAINT task_pull_requests_task_key_not_null;
-ALTER TABLE transcript_entries ALTER COLUMN task_key SET NOT NULL,
-    DROP CONSTRAINT transcript_entries_task_key_not_null;
+ALTER TABLE agent_sessions ALTER COLUMN task_key SET NOT NULL;
+ALTER TABLE agent_sessions DROP CONSTRAINT agent_sessions_task_key_not_null;
+ALTER TABLE ntfy_sends ALTER COLUMN task_key SET NOT NULL;
+ALTER TABLE ntfy_sends DROP CONSTRAINT ntfy_sends_task_key_not_null;
+ALTER TABLE post_merge_steps ALTER COLUMN task_key SET NOT NULL;
+ALTER TABLE post_merge_steps DROP CONSTRAINT post_merge_steps_task_key_not_null;
+ALTER TABLE pull_request_files ALTER COLUMN task_key SET NOT NULL;
+ALTER TABLE pull_request_files DROP CONSTRAINT pull_request_files_task_key_not_null;
+ALTER TABLE run_deliveries ALTER COLUMN task_key SET NOT NULL;
+ALTER TABLE run_deliveries DROP CONSTRAINT run_deliveries_task_key_not_null;
+ALTER TABLE run_streams ALTER COLUMN task_key SET NOT NULL;
+ALTER TABLE run_streams DROP CONSTRAINT run_streams_task_key_not_null;
+ALTER TABLE task_pull_requests ALTER COLUMN task_key SET NOT NULL;
+ALTER TABLE task_pull_requests DROP CONSTRAINT task_pull_requests_task_key_not_null;
+ALTER TABLE transcript_entries ALTER COLUMN task_key SET NOT NULL;
+ALTER TABLE transcript_entries DROP CONSTRAINT transcript_entries_task_key_not_null;
 
 -- The functions and triggers that named a vikunja_id column name
 -- task_key instead; each is otherwise unchanged. All but one:

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -21,6 +22,13 @@ const taskKeyColumns = "202612170732_task_key_columns.sql"
 // taskKeyBackfill is the second, filling the rows written before the
 // first and validating its checks.
 const taskKeyBackfill = "202612170747_task_key_backfill.sql"
+
+// taskKeyNotNull is the fourth, setting task_key NOT NULL.
+const taskKeyNotNull = "202612170749_task_key_not_null.sql"
+
+// provedNotNull is PostgreSQL's DEBUG1 message for a SET NOT NULL a
+// validated check proves without scanning the table, for table.column.
+const provedNotNull = `existing constraints on column "%s.task_key" are sufficient to prove that it does not contain nulls`
 
 // notNullViolation is PostgreSQL's SQLSTATE for a NOT NULL failure.
 const notNullViolation = "23502"
@@ -269,5 +277,69 @@ func TestTaskKeyColumnsTimesOutBehindAReader(t *testing.T) {
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != lockNotAvailable {
 		t.Fatalf("migration behind a reader of transcript_entries = %v, want Postgres error %s", err, lockNotAvailable)
+	}
+}
+
+// TestTaskKeyNotNullScansNoTable: each SET NOT NULL of taskKeyNotNull
+// is proved by the validated <table>_task_key_not_null check, not by a
+// scan under ACCESS EXCLUSIVE: the check is still there when it runs.
+func TestTaskKeyNotNullScansNoTable(t *testing.T) {
+	dbURL := storetest.Database(t)
+	s, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	if err := s.MigrateV2Before(ctx, taskKeyNotNull); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := pgx.ParseConfig(dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.RuntimeParams["client_min_messages"] = "debug1"
+	var notices []string
+	cfg.OnNotice = func(_ *pgconn.PgConn, n *pgconn.Notice) { notices = append(notices, n.Message) }
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close(ctx) }) //nolint:errcheck // test teardown
+	if err := store.ApplyV2On(ctx, conn, taskKeyNotNull); err != nil {
+		t.Fatal(err)
+	}
+	for _, kt := range keyedTables {
+		if want := fmt.Sprintf(provedNotNull, kt.name); !slices.Contains(notices, want) {
+			t.Errorf("%s: no notice %q; SET NOT NULL scanned the table", kt.name, want)
+		}
+	}
+}
+
+// taskKeyIndexes are the index definitions 202612170748_task_key_indexes
+// builds, as pg_indexes reports them.
+var taskKeyIndexes = map[string]string{
+	"agent_sessions_task_key": "CREATE INDEX agent_sessions_task_key ON public.agent_sessions USING btree (task_key, updated_at)",
+	"ntfy_sends_task_key":     "CREATE UNIQUE INDEX ntfy_sends_task_key ON public.ntfy_sends USING btree (task_key, head_sha, attempt)",
+	"post_merge_steps_declared_task_key": "CREATE UNIQUE INDEX post_merge_steps_declared_task_key ON public.post_merge_steps " +
+		"USING btree (task_key, \"position\") WHERE (merge_sha IS NULL)",
+	"post_merge_steps_bound_task_key": "CREATE UNIQUE INDEX post_merge_steps_bound_task_key ON public.post_merge_steps " +
+		"USING btree (task_key, merge_sha, \"position\") WHERE (merge_sha IS NOT NULL)",
+	"pull_request_files_task_key": "CREATE INDEX pull_request_files_task_key ON public.pull_request_files USING btree (task_key)",
+	"run_streams_task_key":        "CREATE INDEX run_streams_task_key ON public.run_streams USING btree (task_key, created_at)",
+	"run_streams_build_task_key":  "CREATE INDEX run_streams_build_task_key ON public.run_streams USING btree (run_name) WHERE (task_key = 0)",
+	"transcript_entries_task_key": "CREATE INDEX transcript_entries_task_key ON public.transcript_entries USING btree (task_key, id)",
+}
+
+// TestTaskKeyIndexes: once migrated, every task_key twin of a vikunja_id
+// index exists with its columns, uniqueness and predicate.
+func TestTaskKeyIndexes(t *testing.T) {
+	_, dbURL := storetest.Open(t)
+	for name, want := range taskKeyIndexes {
+		var def string
+		storetest.QueryRow(t, dbURL, `SELECT coalesce((SELECT indexdef FROM pg_indexes WHERE indexname = $1), '')`,
+			[]any{name}, &def)
+		if def != want {
+			t.Errorf("%s = %q, want %q", name, def, want)
+		}
 	}
 }
