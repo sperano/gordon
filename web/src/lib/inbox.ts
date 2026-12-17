@@ -93,6 +93,22 @@ export function modeLabel(mode: TaskMode): string {
 	return mode.toLowerCase().replaceAll('_', '-');
 }
 
+/** The new task form's send button in each mode: what sending starts.
+ * The ops modes start an agent on the task, as DO does. */
+const SEND_LABELS: Record<TaskMode, string> = {
+	ASK: 'Ask now',
+	DO: 'Do now',
+	PLAN: 'Plan now',
+	OPS: 'Do now',
+	AWS_APPLY: 'Do now',
+	ANSIBLE_APPLY: 'Do now'
+};
+
+/** The send button's label for a task in mode. */
+export function sendLabel(mode: TaskMode): string {
+	return SEND_LABELS[mode];
+}
+
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
