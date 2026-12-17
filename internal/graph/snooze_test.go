@@ -117,8 +117,8 @@ func TestInboxLeavesOutSnoozedAndBlockedTasks(t *testing.T) {
 	// back), 6's snooze is over.
 	wantData(t, run(t, s, `{ inbox { waitingOnYou { id } review { id } } }`),
 		`{"inbox":{"waitingOnYou":[],"review":[{"id":"6"},{"id":"5"},{"id":"2"}]}}`)
-	if s.Reads["Tasks"] != 2 {
-		t.Errorf("Tasks read %d times, want 2 (the status sections, the tasks awaiting approval)", s.Reads["Tasks"])
+	if s.Reads["Tasks"] != 1 {
+		t.Errorf("Tasks read %d times, want once (every section in one read)", s.Reads["Tasks"])
 	}
 }
 

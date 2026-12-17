@@ -66,6 +66,10 @@ func TestInboxListsTasksAwaitingApprovalApart(t *testing.T) {
 		"awaitingApproval":[{"id":"3","awaitingApproval":true},{"id":"2","awaitingApproval":true},
 		{"id":"6","awaitingApproval":true},{"id":"4","awaitingApproval":true}],
 		"review":[{"id":"7"}]}}`)
+	// One read has every section, so they come from one snapshot.
+	if n := s.Reads["Tasks"]; n != 1 {
+		t.Errorf("Tasks read %d times, want once", n)
+	}
 }
 
 func TestInboxAwaitingApprovalLeavesOutSnoozedTasks(t *testing.T) {

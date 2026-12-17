@@ -104,14 +104,12 @@ var inboxStatuses = []store.TaskStatus{store.StatusWaitingOnYou, store.StatusRea
 // inbox reads the open tasks waiting on the owner that the owner can
 // act on: neither snoozed nor, when waiting on the owner, blocked by an
 // open task (store.TaskQuery's Actionable). The tasks awaiting the
-// owner's go have a section of their own, whatever their status; the
-// others, one section per status. The two lanes are two reads, not one
-// snapshot: a task proposed or approved between them can be missing
-// from both or listed in both for that answer, which the next poll
-// corrects.
+// owner's go have a section of their own, whatever their status, the
+// most recently changed first; the others, one section per status. One
+// read has them all, so a task is in exactly one section.
 func (r *Resolver) inbox(ctx context.Context) (*Inbox, error) {
-	views, _, err := r.Store.Tasks(ctx, store.TaskQuery{Statuses: inboxStatuses,
-		Limit: InboxLimit, Actionable: true, SplitApproval: true})
+	views, totals, err := r.Store.Tasks(ctx, store.TaskQuery{Statuses: inboxStatuses, Limit: InboxLimit,
+		Actionable: true, SplitApproval: true, ApprovalAnyStatus: true})
 	if err != nil {
 		return nil, err
 	}
@@ -130,28 +128,12 @@ func (r *Resolver) inbox(ctx context.Context) (*Inbox, error) {
 			*section = append(*section, s)
 		}
 	}
-	if in.AwaitingApproval, err = r.inboxAwaitingApproval(ctx); err != nil {
-		return nil, err
-	}
-	return in, nil
-}
-
-// inboxAwaitingApproval reads the inbox's open tasks awaiting the
-// owner's go, whatever their status, the most recently changed first.
-func (r *Resolver) inboxAwaitingApproval(ctx context.Context) ([]TaskSummary, error) {
-	q := store.TaskQuery{Limit: InboxLimit, Actionable: true, SplitApproval: true, OnlyAwaitingApproval: true}
-	for _, st := range AllTaskStatus {
-		q.Statuses = append(q.Statuses, storeStatus(st))
-	}
-	views, totals, err := r.Store.Tasks(ctx, q)
-	if err != nil {
-		return nil, err
-	}
 	lane, err := approvalLane(views, totals)
 	if err != nil {
 		return nil, err
 	}
-	return lane.Tasks, nil
+	in.AwaitingApproval = lane.Tasks
+	return in, nil
 }
 
 // board reads project's tasks (every project's but the archived ones'

@@ -143,9 +143,9 @@ func (s *Store) Tasks(_ context.Context, q store.TaskQuery) ([]store.TaskView, m
 	}
 	var all []store.TaskView
 	for _, v := range s.Views {
-		if slices.Contains(q.Statuses, v.Row.Status) && (q.Project == "" || v.Row.Project == q.Project) &&
-			!v.Deleted && !(q.HideArchived && s.Marks[v.Row.Project].Archived) && !(q.Actionable && s.notActionable(v)) &&
-			!(q.OnlyAwaitingApproval && !v.AwaitingApproval) {
+		selected := slices.Contains(q.Statuses, v.Row.Status) || (q.ApprovalAnyStatus && v.AwaitingApproval)
+		if selected && (q.Project == "" || v.Row.Project == q.Project) &&
+			!v.Deleted && !(q.HideArchived && s.Marks[v.Row.Project].Archived) && !(q.Actionable && s.notActionable(v)) {
 			all = append(all, keyed(v))
 		}
 	}
