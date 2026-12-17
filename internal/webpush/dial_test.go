@@ -58,3 +58,15 @@ func TestNewClientRefusesALoopbackEndpointUnsent(t *testing.T) {
 		t.Fatalf("Send to localhost = %v (reached %v), want errSend unreached", err, reached.Load())
 	}
 }
+
+// TestNewClientUsesNoProxy: the worker reaches the push services
+// directly, whatever proxy its environment names.
+func TestNewClientUsesNoProxy(t *testing.T) {
+	transport, ok := NewClient(time.Second).Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("Transport = %T, want *http.Transport", NewClient(time.Second).Transport)
+	}
+	if transport.Proxy != nil {
+		t.Fatal("Proxy is set, want none")
+	}
+}

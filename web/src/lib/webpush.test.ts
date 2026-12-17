@@ -10,6 +10,7 @@ import {
 	pushState,
 	registerServiceWorker,
 	restorePush,
+	whenActive,
 	SERVICE_WORKER_PATH,
 	SUBSCRIBE_WEB_PUSH,
 	UNSUBSCRIBE_WEB_PUSH,
@@ -129,9 +130,85 @@ describe('browserPush', () => {
 			endpoint: KEYS.endpoint,
 			toJSON: () => ({ endpoint: KEYS.endpoint, keys: { p256dh: KEYS.p256dh, auth: KEYS.auth } })
 		}));
-		vi.stubGlobal('navigator', { serviceWorker: { getRegistration: async () => ({ pushManager: { subscribe } }) } });
+		vi.stubGlobal('navigator', { serviceWorker: { getRegistration: async () => ({ active: {}, pushManager: { subscribe } }) } });
 		expect(await browserPush.subscribe('AQID')).toEqual(KEYS);
 		expect(subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: new Uint8Array([1, 2, 3]) });
+	});
+
+	it('subscribes only once a worker still installing is active', async () => {
+		const worker = fakeWorker('installing');
+		const subscribe = vi.fn(async () => ({
+			endpoint: KEYS.endpoint,
+			toJSON: () => ({ endpoint: KEYS.endpoint, keys: { p256dh: KEYS.p256dh, auth: KEYS.auth } })
+		}));
+		vi.stubGlobal('navigator', {
+			serviceWorker: { getRegistration: async () => ({ active: null, installing: worker, pushManager: { subscribe } }) }
+		});
+		const done = browserPush.subscribe('AQID');
+		await vi.waitFor(() => expect(worker.addEventListener).toHaveBeenCalledOnce());
+		expect(subscribe).not.toHaveBeenCalled();
+		worker.become('activated');
+		expect(await done).toEqual(KEYS);
+		expect(subscribe).toHaveBeenCalledOnce();
+	});
+});
+
+/** A service worker in state, whose become(next) fires its statechange. */
+function fakeWorker(state: ServiceWorkerState) {
+	const listeners: (() => void)[] = [];
+	return {
+		state,
+		addEventListener: vi.fn((_: string, l: () => void) => listeners.push(l)),
+		removeEventListener: vi.fn(),
+		become(next: ServiceWorkerState) {
+			this.state = next;
+			listeners.forEach((l) => l());
+		}
+	};
+}
+
+function registration(r: object): ServiceWorkerRegistration {
+	return r as unknown as ServiceWorkerRegistration;
+}
+
+describe('whenActive', () => {
+	it('resolves at once with an active worker', async () => {
+		await expect(whenActive(registration({ active: {} }))).resolves.toBeUndefined();
+	});
+
+	it('waits for an installing worker to activate', async () => {
+		const worker = fakeWorker('installing');
+		let done = false;
+		const wait = whenActive(registration({ active: null, installing: worker })).then(() => {
+			done = true;
+		});
+		worker.become('installed');
+		await Promise.resolve();
+		expect(done).toBe(false);
+		worker.become('activating');
+		await wait;
+		expect(done).toBe(true);
+		expect(worker.removeEventListener).toHaveBeenCalledOnce();
+	});
+
+	it('waits for a waiting worker to activate', async () => {
+		const worker = fakeWorker('installed');
+		const wait = whenActive(registration({ active: null, installing: null, waiting: worker }));
+		worker.become('activated');
+		await expect(wait).resolves.toBeUndefined();
+	});
+
+	it('rejects when the worker fails to install', async () => {
+		const worker = fakeWorker('installing');
+		const wait = whenActive(registration({ active: null, installing: worker }));
+		worker.become('redundant');
+		await expect(wait).rejects.toThrow('service worker not installed');
+	});
+
+	it('rejects a registration with no worker at all', async () => {
+		await expect(whenActive(registration({ active: null, installing: null, waiting: null }))).rejects.toThrow(
+			'no service worker active'
+		);
 	});
 });
 

@@ -23,6 +23,15 @@
 	let busy = $state(false);
 	/** What failed last, cleared by the next success. */
 	let failure = $state('');
+	/** The read under way, which a toggle waits for: a read's restorePush
+	 * finishing after the toggle would store a subscription it ended. */
+	let reading: Promise<void> = Promise.resolve();
+
+	/** Starts a read once the one under way is done. */
+	function startRead(): Promise<void> {
+		reading = reading.then(read);
+		return reading;
+	}
 
 	/** Reads the state, and stores a subscribed device's subscription
 	 * again (restorePush); never throws. */
@@ -44,6 +53,7 @@
 
 	async function toggle(on: boolean) {
 		busy = true;
+		await reading;
 		let failed = '';
 		try {
 			if (on && key !== null) {
@@ -54,7 +64,7 @@
 		} catch {
 			failed = on ? 'push not turned on' : 'push not turned off';
 		}
-		await read();
+		await startRead();
 		// Set after the read, whose success clears the failure shown.
 		if (failed !== '') {
 			failure = failed;
@@ -63,7 +73,7 @@
 	}
 
 	onMount(() => {
-		read();
+		startRead();
 	});
 </script>
 

@@ -221,6 +221,38 @@ func TestExecuteRetriesTheDropOfAGoneSubscription(t *testing.T) {
 	}
 }
 
+// TestExecuteDropsAGoneSubscriptionWhoseFailureIsNotRecorded: the
+// outcome writes all fail, yet the subscription is still dropped, and
+// the action reports the unrecorded outcome.
+func TestExecuteDropsAGoneSubscriptionWhoseFailureIsNotRecorded(t *testing.T) {
+	s, p := twoSubs(), &fakePusher{results: map[string]Result{phone: Gone}}
+	s.subs = s.subs[:1]
+	s.outcomeFails = OutcomeWriteAttempts
+	err := (&Executor{Store: s, Pusher: p}).Execute(context.Background(), pushAction)
+	if want := "web push subscription gone, not recorded: database down"; err == nil || err.Error() != want {
+		t.Fatalf("Execute = %v, want %q", err, want)
+	}
+	if !slices.Equal(s.dropped, []int64{1}) || len(s.subs) != 0 || len(s.sends) != 0 {
+		t.Fatalf("dropped %v, left %+v and sends %+v; want 1 dropped", s.dropped, s.subs, s.sends)
+	}
+}
+
+// TestExecuteReportsBothErrorsOfAGoneSubscription: neither the record
+// nor the drop is written, and both errors are returned.
+func TestExecuteReportsBothErrorsOfAGoneSubscription(t *testing.T) {
+	s, p := twoSubs(), &fakePusher{results: map[string]Result{phone: Gone}}
+	s.subs = s.subs[:1]
+	s.outcomeFails = OutcomeWriteAttempts
+	s.dropFails = 1
+	err := (&Executor{Store: s, Pusher: p}).Execute(context.Background(), pushAction)
+	if want := "web push subscription gone, not recorded: database down\ndatabase down"; err == nil || err.Error() != want {
+		t.Fatalf("Execute = %v, want %q", err, want)
+	}
+	if len(s.dropped) != 0 || !slices.Equal(s.sends, []store.WebPushSend{sent(1, 1, store.WebPushPending)}) {
+		t.Fatalf("dropped %v, sends %+v; want none dropped and the send pending", s.dropped, s.sends)
+	}
+}
+
 // TestExecuteNeverResendsAnUnconfirmedSend: a request that got no answer
 // once sent may have been delivered: it stays pending, the action is
 // ambiguous, and recovery finds nothing left to send.

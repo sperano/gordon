@@ -90,4 +90,20 @@ describe('PushToggle', () => {
 		render(PushToggle, { api: fakePushApi('BKEY'), device: fakeDevice({ permission: 'denied' }) });
 		expect(await screen.findByText(/blocked in this browser/)).toBeTruthy();
 	});
+
+	it('turns push off only after a read under way stored the subscription again', async () => {
+		const api = fakePushApi('BKEY');
+		let stored = () => {};
+		api.subscribe.mockImplementationOnce(() => new Promise<void>((resolve) => (stored = resolve)));
+		const device = fakeDevice({ permission: 'granted', subscribed: true });
+		render(PushToggle, { api, device });
+		await waitFor(() => expect(api.subscribe).toHaveBeenCalledOnce());
+		await fireEvent.click(await screen.findByRole('button', { name: OFF }));
+		await drain();
+		expect(device.unsubscribe).not.toHaveBeenCalled();
+		stored();
+		await waitFor(() => expect(api.unsubscribe).toHaveBeenCalledWith(KEYS.endpoint));
+		expect(await screen.findByRole('button', { name: ON })).toBeTruthy();
+		expect(api.subscribe).toHaveBeenCalledOnce();
+	});
 });

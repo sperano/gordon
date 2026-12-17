@@ -130,6 +130,31 @@ export function registerServiceWorker(nav: Navigator = navigator): void {
 	}
 }
 
+/** Resolves once reg has an active worker, which pushManager.subscribe
+ * needs: a worker still installing just after the first registration is
+ * waited for; one that fails to install (redundant) rejects. */
+export function whenActive(reg: ServiceWorkerRegistration): Promise<void> {
+	if (reg.active) {
+		return Promise.resolve();
+	}
+	const worker = reg.installing ?? reg.waiting;
+	if (!worker) {
+		return Promise.reject(new Error('no service worker active'));
+	}
+	return new Promise((resolve, reject) => {
+		const settle = () => {
+			if (worker.state === 'activating' || worker.state === 'activated') {
+				worker.removeEventListener('statechange', settle);
+				resolve();
+			} else if (worker.state === 'redundant') {
+				worker.removeEventListener('statechange', settle);
+				reject(new Error('service worker not installed'));
+			}
+		};
+		worker.addEventListener('statechange', settle);
+	});
+}
+
 /** The browser's PushManager, through the service worker's registration. */
 export const browserPush: PushDevice = {
 	supported: () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
@@ -148,6 +173,7 @@ export const browserPush: PushDevice = {
 		if (!reg) {
 			throw new Error('no service worker registered');
 		}
+		await whenActive(reg);
 		const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
 		return keysOf(sub);
 	},
