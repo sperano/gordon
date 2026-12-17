@@ -50,14 +50,16 @@ func (r Router) updateStatus(proj profile.Project, t event.Task, families []Fami
 // familyStatus is the status change a family of a task.updated decision
 // makes, nil for none: a started run makes the task running (any
 // status: a task Gordon starts is open again), a blocker wait queued, a
-// chain as chainStatus says, and the
-// post-merge steps running
+// chain as chainStatus says, an agent's subtasks as subtasksStatus says,
+// and the post-merge steps running
 // while a step runs, waiting on you for the owner's go or after a
 // failure, and done once every step succeeded.
 func familyStatus(task int64, fd FamilyDecision, chainStarted bool) *StatusChange {
 	switch {
 	case fd.Family == run.PostMergeSteps:
 		return stepsStatus(task, fd)
+	case fd.Family == run.VikunjaSubtasks:
+		return subtasksStatus(task, fd)
 	case fd.Outcome == Dispatch:
 		return change(task, StatusRunning)
 	case fd.Outcome != Act:
@@ -103,6 +105,22 @@ func chainStatus(task int64, fd FamilyDecision, started bool) *StatusChange {
 		return change(task, StatusQueued, from...)
 	case fd.Reason == "" || fd.Reason == ReasonChainWaiting:
 		return change(task, StatusRunning, from...)
+	}
+	return nil
+}
+
+// subtasksStatus is the status change of a parent's agent subtask
+// scheduler: a parent idle (backlog, queued or waiting on the owner) is
+// running once its approved subtasks start, as its work is under way;
+// a closed one stays closed (the owner's go came after it closed), one
+// running or in review stays as it is. A running parent whose subtasks
+// all settled waits on the owner (ReasonSubtasksSettled).
+func subtasksStatus(task int64, fd FamilyDecision) *StatusChange {
+	switch {
+	case fd.Outcome == Act && len(fd.Starts) > 0:
+		return change(task, StatusRunning, idleStatuses...)
+	case fd.Reason == ReasonSubtasksSettled:
+		return change(task, StatusWaitingOnYou, StatusRunning)
 	}
 	return nil
 }

@@ -149,7 +149,8 @@
 		</li>
 		<li>
 			<strong>Auto merge</strong> (or <code>*auto-merge</code>) merges the pull request as soon as it is ready; a
-			merge GitHub refuses is reported in the thread.
+			merge GitHub refuses is reported in the thread. While it is on, the button shows <em>Auto merge on</em>; click
+			it again to turn auto merge off.
 		</li>
 		<li>
 			<strong>Post-merge steps</strong>: when an agent declared recipes to run after the merge, the merged task waits

@@ -177,7 +177,8 @@ labels, ntfy and auto-merge.
   only, never an agent) and Gordon's own wake of a task whose awaited
   subtasks are settled (`wake`, the only path that starts that task's next
   run, family `task-wake`; the agent subtasks' scheduling family
-  `vikunja-subtasks` starts children only): a start dispatches its run and a
+  `vikunja-subtasks` starts children only, though a start makes the
+  parent `running`): a start dispatches its run and a
   cancel stops the live runs directly, from the task row (a chain parent's
   start makes its row running and requeues it), the others are the writes of
   the existing action whose family then acts (a re-review's synthetic
@@ -534,15 +535,15 @@ labels, ntfy and auto-merge.
   `opencode`) gets the task tools with `task_id` required in every call: the
   named task is the call's own, and its replies are attributed to
   `workstation-<agent>`. The `global-chat` identity (`gordon mcp-token
-  global-chat`) has read-only task tools with `task_id` required and
-  `search_tasks` across projects. An ask token (`gmcp1_ask-<task>_<MAC>`),
+  global-chat`) gets a workstation agent's task tools, reads and writes,
+  its replies attributed to `global-chat`, plus `search_tasks` across
+  projects. An ask token (`gmcp1_ask-<task>_<MAC>`),
   which the
   ask lane hands the project's Session with each ask, reads the task's row,
   transcript, relations, subtasks and attachments in its task token's scope
   (not its post-merge steps), and creates and updates tasks from it
   (subtasks, relations, flags, moves) but posts no comment and asks for
-  no wake. Every token except
-  `global-chat` also reads
+  no wake. Every token, `global-chat`'s included, also reads
   the GitHub App's stored rate limits (`github_rate_limits`).
 - `internal/argocd`: ArgoCD Application reads through the Kubernetes API:
   whether an Application synced a commit of a repository (its revision on
@@ -604,7 +605,8 @@ labels, ntfy and auto-merge.
   with) and `parseQuickAdd` (`internal/quickadd` on the routing
   configuration, with the related tasks' titles; it stores nothing), and a
   mutation per owner command (`startTask`, `cancelTask`, `closeTask`,
-  `deleteTask`, `completeTask`, `rereview`, `mergeWhenGreen`, `setRelation`,
+  `deleteTask`, `completeTask`, `rereview`, `mergeWhenGreen`,
+  `cancelMergeWhenGreen`, `setRelation`,
   `runSteps`, `retract`, `sendMessage` for an ask, `createTask` with typed
   fields only, `branchedFrom` naming the transcript entry a subtask is
   branched from, checked against its parent's thread), each storing its
@@ -922,7 +924,8 @@ labels, ntfy and auto-merge.
   and the one-click commands (`CommandRow.svelte`: start, highlighted, on an
   open task not running, what the board's drag to running sends
   (`startTask`; none for an archived task), re-review, auto merge
-  (`mergeWhenGreen`), close as done, close as won't do, cancel, delete
+  (`mergeWhenGreen`; pressed while it is on, when a click turns it off:
+  `cancelMergeWhenGreen`), close as done, close as won't do, cancel, delete
   (`deleteTask`, on any task neither archived nor deleted); start, both
   closes, cancel and delete ask first) and a *Change agent* select offering
   the task's other agents (`agentTargets`: `setAgent`, the model its next

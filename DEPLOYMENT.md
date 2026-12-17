@@ -1299,8 +1299,8 @@ at start (`ignoring removed routing fields`).
   `parallel_subtasks` (routing configuration, default `false`) chooses
   the mode: `false` keeps the rules above, one subtask at a time; `true`
   starts every startable subtask at once (a blocked-by edge is the only
-  thing that orders them), posts one stopped notice per held subtask, and
-  its started notices say the subtasks run side by side. A blocked-by
+  thing that orders them) and posts one stopped notice per held subtask.
+  Either mode's started notice is `Next up:` and the subtask's link. A blocked-by
   cycle among the open subtasks (or a subtask both blocking and blocked by
   one outside task) that no subtask in flight will break gets one
   `chain-cycle` notice naming its members, and the parent goes
@@ -2273,7 +2273,8 @@ server do not change.
   the fresh task like any command: `startTask(id, key, agent)` `start`
   (the board's drag to running), `cancelTask` `cancel`, `closeTask`
   `close` (the drag to done), `completeTask` `complete`, `rereview` `re-review`, `mergeWhenGreen`
-  `merge-when-green`, `setRelation(id, key, kind, other, remove)`
+  `merge-when-green`, `cancelMergeWhenGreen` `cancel-merge-when-green`,
+  `setRelation(id, key, kind, other, remove)`
   `set-relation` (`kind` `PARENT`, `SUBTASK`, `BLOCKED_BY`, `BLOCKING`
   or `RELATED`; `other` a Gordon id, stored as its Vikunja id, in any
   project; the task itself is refused here, a relation that would close
@@ -3092,6 +3093,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `complete` | the live runs cancelled, the task marked done (no `Won't Do` label: done, as a merged pull request or a finished chain closes it), the row `done`; refused with `task-done` on a done task | the done cleanup |
 | `re-review` | a synthetic `pull_request` `synchronize` of the task's latest linked agent pull request at its fresh head | the review family (a head already reviewed stays a duplicate there) |
 | `merge-when-green` | the `auto_merge_label` as its `auto_merge_label_creator` made it | the readiness family merges a ready head |
+| `cancel-merge-when-green` | the `auto_merge_label` taken off; the duplicate `auto-merge-unset` when the task does not carry it as its `auto_merge_label_creator` made it, refused with `auto-merge-not-configured` without the label and its creator configured and `task-done` on a done task | the readiness family no longer merges the task's pull request |
 | `set-relation` | the Vikunja relation (`parent`, `subtask`, `blocked_by`, `blocking`, `related`) added, or removed with `"remove": true`, between any two tasks, whatever their projects. A parent, subtask, blocker or blocked task that would close a cycle is refused with `relation-cycle`: the fresh task already stands the other way to the other task, or Gordon's stored relations of that kind (`task_relations`) lead back from it | the requeues: the relation is written to `task_relations` at once, and so shows in the web app |
 | `run-steps` | the next post-merge step's runner Task (the first, or a failed one again as its next attempt) | the post-merge steps family runs the rest (see "Post-merge steps") |
 | `retract` | the task's queued messages taken back: each follow-up still waiting for its Task (only the one answering the Vikunja comment `comment` or the Gordon message `message`, when one is given) finished under the admission lock, its submission cancelled; one whose Task was created meanwhile is left running. When the retraction leaves no run of the task answering it (none unfinished, and no finished run whose Task Kelos still runs), the row goes from `running` to `waiting_on_you`, decided after the admission lock is released, on the task's locked row; refused with `nothing-queued` when nothing is queued | — |
@@ -3126,7 +3128,7 @@ move), `no-live-agent`, `pr-open`,
 `waiting-for-argocd`, `nothing-queued`, `ask-lane-off`, `fan-out-off`, `subtask-depth`, `subtask-cap`,
 `not-agent-subtask`, `nothing-to-wait-for`, `unknown-proposal`, `no-proposals`, `owner-only`, `no-wake`,
 `wake-no-run`, `proposal-not-approved` (a start of an agent's subtask the owner has not approved), and the duplicates `run-active`, `run-exists`,
-`auto-merge-set`, `relation-set`, `flag-set` and `proposals-decided`; a `set-relation` also `relation-cycle`; a `move` also `unknown-project`
+`auto-merge-set`, `auto-merge-unset`, `relation-set`, `flag-set` and `proposals-decided`; a `set-relation` also `relation-cycle`; a `move` also `unknown-project`
 and the duplicate `same-project`; a `delete` the duplicate `task-deleted`; a `set-resources`
 `unknown-cores-choice` and `unknown-memory-choice`. A start that dispatched is the
 decision's `dispatch`, one waiting for its blockers `act` with reason
@@ -3173,7 +3175,7 @@ fails or four requests are already in flight.
 Before Vikunja's removal (Gordon takes no Vikunja comment any more: the
 web app and the `/v2/` API send these commands), the owner's one-word
 Vikunja comment `/gordon <command>` (`start`,
-`cancel`, `close`, `complete`, `re-review`, `merge-when-green`, `run-steps`, `retract`: every queued message,
+`cancel`, `close`, `complete`, `re-review`, `merge-when-green`, `cancel-merge-when-green`, `run-steps`, `retract`: every queued message,
 `approve-subtasks` and `reject-subtasks`: every proposal still waiting), and `/gordon set-resources
 <cores> <memory>` (two choice names, `default` for none; a name with a blank cannot be sent this way),
 keyed `gordon-comment-<comment id>`, send the same command
@@ -3259,7 +3261,7 @@ writes no task of the token's but a new one):
 | `wait_for_subtasks` | `task_ids` (at most 64 Gordon ids of the task's agent subtasks; none: every one not yet reported): a `wait-for-subtasks` command |
 | `set_relation` | `kind` (`parent`, `subtask`, `blocked_by`, `blocking`, `related`: how the token's task stands to the other), `other_task_id` (a Gordon task id in the token's task's project or already related to it; any other is refused like an out-of-scope read), `remove`: a `set-relation` command naming it by its task key |
 | `set_flag` | `flag` (`local` or `manual_steps`), `value` (required boolean): a `set-flag` command |
-| `github_rate_limits` | no argument: `{"resources":[{"resource","limit","used","remaining","resets_at","read_at","used_per_minute","history":[{"limit","used","remaining","resets_at","read_at"}]}],"note"}`, the GitHub App installation's rate limits the worker stored (see `GORDON_GITHUB_RATE_LIMIT_INTERVAL`), by resource (`core`, `graphql`): the latest reading, the last 24 readings oldest first (`github_rate_limit_readings`, kept 3 h; every worker replica records its own readings, so 24 span two hours at the default interval with one replica and about two hours divided by N with N), and `used_per_minute` (rounded to a tenth) between the oldest and the latest reading of the current window (same `resets_at`), left out without two such readings. `note` says the spend is not attributed per caller (Gordon and every agent's `GH_TOKEN` share the budget, and `/rate_limit` gives only its total) and which worker metrics count Gordon's own calls; without a reading `resources` is empty and `note` also says why. Task, ask and identity tokens read it except the `global-chat` identity. |
+| `github_rate_limits` | no argument: `{"resources":[{"resource","limit","used","remaining","resets_at","read_at","used_per_minute","history":[{"limit","used","remaining","resets_at","read_at"}]}],"note"}`, the GitHub App installation's rate limits the worker stored (see `GORDON_GITHUB_RATE_LIMIT_INTERVAL`), by resource (`core`, `graphql`): the latest reading, the last 24 readings oldest first (`github_rate_limit_readings`, kept 3 h; every worker replica records its own readings, so 24 span two hours at the default interval with one replica and about two hours divided by N with N), and `used_per_minute` (rounded to a tenth) between the oldest and the latest reading of the current window (same `resets_at`), left out without two such readings. `note` says the spend is not attributed per caller (Gordon and every agent's `GH_TOKEN` share the budget, and `/rate_limit` gives only its total) and which worker metrics count Gordon's own calls; without a reading `resources` is empty and `note` also says why. Task, ask and identity tokens read it; the `global-chat` identity without `task_id`. |
 | `move_task` | `project` (required, a configured project's name; another is refused not found), `task_id` (a Gordon id of a subtask the token's task's agent created, its proposal's task; omitted: the token's own task; any other task is refused the same whether or not it exists): a `move` command on that task |
 | `create_task` | `title` (required, at most 250 bytes), `mode` (required, `do`, `plan` or `discuss`; plan is queued as discuss), `project` (a configured project's name, another refused not found; omitted: the token's task's), `description` (Markdown, at most 16 KiB), `agent`, `effort`: a standalone task (no subtask), a `create-task` command on the project (`command/project/<project>/mcp-create_task-<task key>-<request id>`, the token's task's key, so one task's request id is no duplicate of another's) without an `origin`, related (`related`) to the token's task and never sent: nothing starts it but the owner; answered `{"project","request_id","duplicate","note"}`. One task's `create_task` calls store at most 5 an hour (`store.MaxAgentFiledTasksPerTask`), and every task agent's together at most 20 (`store.MaxAgentProjectCommands`, counted apart from the cluster triage's `file_triage_task`), neither counting toward the task's own limit of agent commands; past either a new one is refused (`refused`, retry later) |
 
@@ -3396,6 +3398,21 @@ commands like a task token's, but `create_task`, which counts toward the
 named task's limit of filed tasks and every agent's per-tool limit (see
 its row in "Agent MCP server").
 
+### Global chat identity
+
+The global chat's Session (see "Global conversation") holds the
+`global-chat` identity token, `gmcp1_global-chat_<MAC>`, printed by
+`gordon mcp-token global-chat`. It gets a workstation agent's tools,
+reads and writes alike, on the same terms: `task_id` required (but on
+`github_rate_limits`, which names no task), the named task the call's
+own, a random `request_id` for a write call without one, and the same
+limits. `post_comment`'s reply is attributed to `global-chat`, and
+`get_task` never reports the named task as `own`. It also has
+`search_tasks` (`query`, `limit` from 1 to 200, default 50): task
+summaries across every project, a lone number or `#<id>` also matching
+that Gordon id; the global chat task is left out. Commands on the global
+chat task itself are refused `global-task` like any other.
+
 ### Ask token
 
 A project's warm ask Session (see "Ask lane") serves every task of its
@@ -3521,6 +3538,15 @@ created) and `subtask_wakes` (at most one pending wake per task).
   `MaxCompleteParents` = 500 a pass by task key, so the parents complete
   before every chain closed are decided again; a subtask closing later
   requeues its parents itself.
+- **Parent status.** The scheduler's start of an approved subtask makes
+  its parent `running` from `backlog`, `queued` or `waiting_on_you`: its
+  work is under way. A closed parent stays closed, one in review stays
+  in review, and the commit drops the change when no start was admitted
+  and no subtask is in flight (every start waits for a slot). A
+  `running` parent goes back to `waiting_on_you` on its next decision
+  once every agent subtask is settled or waits for the go, unless a wake
+  of it is pending (the wake's run takes it) or a run of its own, a
+  post-merge step's included, is active (`subtasks-settled`).
 - **Wake.** `wait_for_subtasks`, or `create_subtasks` with
   `wake_when_done`, records a wake request over the named subtasks; a
   task has one pending wake, a new request joining it. The agent then
@@ -3537,7 +3563,8 @@ created) and `subtask_wakes` (at most one pending wake per task).
   notice and starts the parent's next run, `task-wake` (or
   `task-wake-discuss` on a discuss task), named
   `grdn-<task>-<project>-wake-w<id>`. It is the only path that starts the
-  parent: the scheduler starts children only. A wake that fired on a
+  parent: the scheduler starts children only (it sets the parent's
+  status, never runs it: "Parent status" above). A wake that fired on a
   task since closed, put in the backlog, or under a follow-up only posts the results
   (`wake-no-run`). A wake that starts no run on a task left queued or
   running (the owner added `no-agent` or removed its agent before the
@@ -3727,8 +3754,8 @@ Without `global_session` an ask on the task is refused as
 against `kelos-session/kelos-agents/<name>`, serializes it with every
 other turn of that Session, and recovers an ambiguous write from the
 Session runtime journal. Neither carries a per-ask MCP token; the
-Session's deployed AgentConfig supplies its global read-only identity,
-which reads any task by id.
+Session's deployed AgentConfig supplies its `global-chat` identity,
+which reads and writes any task by id (see "Global chat identity").
 Each message the Session receives starts `Message from the owner in
 Gordon's global chat, the thread of Gordon task <id>: read its earlier
 turns with the gordon MCP tool read_transcript (task_id <id>).`, a blank
@@ -3757,7 +3784,8 @@ owner messages and replies back into it, so an older pod's ask recovery
 sees them.
 
 Without `templates` (above), the Session itself is deployed by
-Hollingsworth with its read-only clones, wiki and MCP identity. To remain
+Hollingsworth with its read-only clones and wiki, and its `global-chat`
+MCP identity (task reads and writes). To remain
 always up it has no idle suspension or deletion policy. Gordon still
 tolerates and resumes an idle-suspended Session because the executor is
 shared with the ask lane.

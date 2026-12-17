@@ -222,3 +222,66 @@ func TestRunSlotUseAsTheWebRole(t *testing.T) {
 		t.Fatalf("RunSlotUse without settings = %+v, %v, want unbounded and unused", u, err)
 	}
 }
+
+// subtasksDecision is parent's agent subtask scheduler starting subs,
+// with the change of the waiting parent to running its starts make.
+func subtasksDecision(key string, parent int64, parallel bool, subs ...int64) route.Decision {
+	dec := chainDecision(key, parent, parallel, subs...)
+	dec.Families[0].Family = run.VikunjaSubtasks
+	dec.StatusChange = &route.StatusChange{TaskID: parent, Status: route.StatusRunning,
+		From: []string{route.StatusBacklog, route.StatusQueued, route.StatusWaitingOnYou}}
+	return dec
+}
+
+// schedTaskStatus is the row status of task id.
+func schedTaskStatus(t *testing.T, dbURL string, id int64) string {
+	t.Helper()
+	var status string
+	storetest.QueryRow(t, dbURL, `SELECT status FROM tasks WHERE vikunja_id = $1`, []any{id}, &status)
+	return status
+}
+
+// TestSubtaskStartsMakeTheParentRunning pins the parent's status when
+// the scheduler admits the starts of its agent subtasks: running once
+// one starts, or while one is in flight and the others wait their turn;
+// left waiting on the owner when every start waits for a slot, unless
+// the decision dispatches a run of its own.
+func TestSubtaskStartsMakeTheParentRunning(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		slots    int
+		parallel bool
+		busy     int64
+		dispatch bool
+		want     string
+	}{
+		{name: "started", slots: 2, parallel: true, want: "running"},
+		{name: "waiting for a slot", slots: 1, parallel: true, want: "waiting_on_you"},
+		{name: "waiting for a slot, own run dispatched", slots: 1, parallel: true, dispatch: true, want: "running"},
+		{name: "waiting its turn", busy: 42, want: "running"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, dbURL := storetest.Open(t)
+			setSlots(t, dbURL, c.slots)
+			seedSchedTask(t, dbURL, 40, "waiting_on_you", 0)
+			seedActiveRun(t, dbURL, "other", schedProject, 30)
+			dec := subtasksDecision("k1", 40, c.parallel, 41)
+			if c.busy != 0 {
+				seedActiveRun(t, dbURL, "busy", schedProject, c.busy)
+				dec.Families[0].Schedule.Nodes = append(dec.Families[0].Schedule.Nodes,
+					route.ScheduleNode{TaskID: c.busy, State: route.NodeInFlight})
+			}
+			if c.dispatch {
+				dec.Families = append(dec.Families, route.FamilyDecision{Family: run.TaskImplement,
+					Outcome: route.Dispatch})
+			}
+			accept(t, s, "k1")
+			if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, dec); err != nil {
+				t.Fatal(err)
+			}
+			if got := schedTaskStatus(t, dbURL, 40); got != c.want {
+				t.Errorf("parent status %q, want %q", got, c.want)
+			}
+		})
+	}
+}

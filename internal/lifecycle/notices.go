@@ -321,29 +321,7 @@ func (e *Executor) chainText(ctx context.Context, a action.Action, parent int64)
 	case notice.ChainStopped:
 		return c.StoppedText(eventTask(t)), nil
 	}
-	return e.startedText(ctx, c, t, parent)
-}
-
-// startedText is the chain-started notice of subtask t on parent: a
-// parallel chain's (its parent's project has parallel subtasks) says the
-// subtasks run side by side, any other's one at a time.
-func (e *Executor) startedText(ctx context.Context, c notice.Chain, t Task, parent int64) (string, error) {
-	agent := ""
-	if i := slices.IndexFunc(t.Assignees, func(u User) bool { return slices.Contains(e.Agents, u.Username) }); i >= 0 {
-		agent = t.Assignees[i].Username
-	}
-	nested := hasLabel(t, e.Policy.ChainLabel)
-	if len(e.ParallelProjects) == 0 {
-		return c.StartedText(eventTask(t), agent, nested), nil
-	}
-	pt, err := e.task(ctx, parent)
-	if err != nil {
-		return "", err
-	}
-	if e.ParallelProjects[pt.ProjectID] {
-		return c.ParallelStartedText(eventTask(t), agent, nested), nil
-	}
-	return c.StartedText(eventTask(t), agent, nested), nil
+	return c.StartedText(eventTask(t)), nil
 }
 
 // cycleText is a chain-cycle notice naming its members, read fresh.

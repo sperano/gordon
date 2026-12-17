@@ -12,19 +12,18 @@ import (
 
 // The chain notices' opening phrases (subtask_chain.py).
 const (
-	chainStartedMark = "NEXT UP IN THE CHAIN"
-	chainWaitingMark = "THE CHAIN WAITS ON YOU"
-	chainStoppedMark = "THE CHAIN STOPS HERE"
-	chainNoAgentMark = "THIS CHAIN HAS NO AGENT"
-	chainDoneMark    = "CHAIN COMPLETE"
+	chainStartedMark = "Next up"
+	// legacyChainStartedMark opened the chain-started notices posted
+	// before they shrank to chainStartedMark and the subtask's link.
+	legacyChainStartedMark = "NEXT UP IN THE CHAIN"
+	chainWaitingMark       = "THE CHAIN WAITS ON YOU"
+	chainStoppedMark       = "THE CHAIN STOPS HERE"
+	chainNoAgentMark       = "THIS CHAIN HAS NO AGENT"
+	chainDoneMark          = "CHAIN COMPLETE"
 	// chainCycleMark is Gordon's own (subtask_chain.py had no cycle
 	// notice: its chain waited on a cycle forever).
 	chainCycleMark = "THE CHAIN IS STUCK IN A CYCLE"
 )
-
-// chainParallelSentence ends a parallel chain's started notice in place
-// of the one-at-a-time sentence.
-const chainParallelSentence = "SUBTASKS NO BLOCKED-BY RELATION HOLDS BACK RUN SIDE BY SIDE, AS MANY AS THE PROJECT'S SLOTS ALLOW."
 
 // chainPhrases maps each chain notice kind to its opening phrase.
 var chainPhrases = map[string]string{
@@ -35,10 +34,13 @@ var chainPhrases = map[string]string{
 // IsChain reports whether text is the chain notice of kind: by its legacy
 // marker when it carries any, else by the opening phrase the notice
 // starts with (a title quoting the phrase later in another notice does
-// not count).
+// not count), or for a started notice the phrase it opened with before.
 func IsChain(text, kind string) bool {
 	if len(Kinds(text)) > 0 {
 		return HasKind(text, kind, "")
+	}
+	if kind == ChainStarted && strings.HasPrefix(text, "<p>"+legacyChainStartedMark) {
+		return true
 	}
 	phrase, ok := chainPhrases[kind]
 	return ok && strings.HasPrefix(text, "<p>"+phrase)
@@ -60,27 +62,10 @@ func (c Chain) TaskLink(t event.Task) string {
 	return mdLink(label, taskURL(c.Web, t.ID))
 }
 
-// StartedText is subtask_chain.started_comment.
-func (c Chain) StartedText(t event.Task, agent string, nested bool) string {
-	who := fmt.Sprintf("AGENT %s TAKES IT FROM %s.", code(agent), code(c.StartBucket))
-	if nested {
-		who = fmt.Sprintf("IT HAS SUBTASKS OF ITS OWN, SO IT RUNS AS A CHAIN TOO: AGENT %s TAKES THEM ONE BY ONE FROM %s.",
-			code(agent), code(c.StartBucket))
-	}
-	return fmt.Sprintf("%s: %s. %s ONE CASE AT A TIME. THE NEXT ONE STARTS WHEN THIS ONE IS DONE.",
-		chainStartedMark, c.TaskLink(t), who)
-}
-
-// ParallelStartedText is the started notice of a parallel chain's
-// subtask: its opener is StartedText's, so ChainStartedFor finds it, and
-// it says the subtasks run side by side instead of one at a time.
-func (c Chain) ParallelStartedText(t event.Task, agent string, nested bool) string {
-	who := fmt.Sprintf("AGENT %s TAKES IT FROM %s.", code(agent), code(c.StartBucket))
-	if nested {
-		who = fmt.Sprintf("IT HAS SUBTASKS OF ITS OWN, SO IT RUNS AS A CHAIN TOO: AGENT %s TAKES THEM FROM %s.",
-			code(agent), code(c.StartBucket))
-	}
-	return fmt.Sprintf("%s: %s. %s %s", chainStartedMark, c.TaskLink(t), who, chainParallelSentence)
+// StartedText is the notice of the chain starting subtask t: its link
+// alone.
+func (c Chain) StartedText(t event.Task) string {
+	return fmt.Sprintf("%s: %s", chainStartedMark, c.TaskLink(t))
 }
 
 // CycleText is the notice of a chain's subtasks blocking each other in a

@@ -52,6 +52,11 @@ func (r *mutationResolver) MergeWhenGreen(ctx context.Context, id ID, key string
 	return r.command(ctx, id, key, event.Command{Name: event.CommandMergeWhenGreen})
 }
 
+// CancelMergeWhenGreen is the resolver for the cancelMergeWhenGreen field.
+func (r *mutationResolver) CancelMergeWhenGreen(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
+	return r.command(ctx, id, key, event.Command{Name: event.CommandCancelMergeWhenGreen})
+}
+
 // SetRelation is the resolver for the setRelation field.
 func (r *mutationResolver) SetRelation(ctx context.Context, id ID, key string, kind RelationKind, other ID, remove *bool) (*CommandReceipt, error) {
 	return r.setRelation(ctx, id, key, kind, other, remove)

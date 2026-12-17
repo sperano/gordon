@@ -25,13 +25,17 @@ const (
 	// ReasonOtherAgent refuses a start naming an agent while another one
 	// is assigned.
 	ReasonOtherAgent = "other-agent-assigned"
-	// ReasonAutoMergeOff refuses a merge-when-green, or a create-task
+	// ReasonAutoMergeOff refuses a merge-when-green, a
+	// cancel-merge-when-green, or a create-task
 	// setting auto-merge, without an auto-merge label and its trusted
 	// creator configured.
 	ReasonAutoMergeOff = "auto-merge-not-configured"
 	// ReasonAutoMergeSet is a merge-when-green on a task that already
 	// carries the trusted auto-merge label.
 	ReasonAutoMergeSet = "auto-merge-set"
+	// ReasonAutoMergeUnset is a cancel-merge-when-green on a task that
+	// does not carry the trusted auto-merge label.
+	ReasonAutoMergeUnset = "auto-merge-unset"
 	// ReasonRelationSet is a set-relation whose relation is already as
 	// asked.
 	ReasonRelationSet = "relation-set"
@@ -185,6 +189,8 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 		res.review = r.cmdReReview(fd, st.PullRequest)
 	case event.CommandMergeWhenGreen:
 		r.cmdMergeWhenGreen(fd, t)
+	case event.CommandCancelMergeWhenGreen:
+		r.cmdCancelMergeWhenGreen(fd, t)
 	case event.CommandSetRelation:
 		r.cmdSetRelation(fd, t, *c.Relation, st)
 	case event.CommandRunSteps:

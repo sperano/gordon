@@ -50,6 +50,21 @@ describe('ProposalsPanel', () => {
 		expect(screen.queryByRole('button', { name: /all/ })).toBeNull();
 	});
 
+	it('offers no decision on a waiting proposal just decided, and "all" leaves it out', async () => {
+		const ondecide = vi.fn();
+		const subtasks = {
+			proposals: [proposal('1'), proposal('2', { state: 'APPROVED' }), proposal('5'), proposal('6')],
+			wake: null
+		};
+		render(ProposalsPanel, { subtasks, ondecide, decided: new Set(['2', '5']) });
+		const rows = screen.getAllByRole('listitem');
+		expect(within(rows[0]).getAllByRole('button').map((b) => b.textContent)).toEqual(['Approve', 'Reject']);
+		expect(within(rows[1]).getAllByRole('button').map((b) => b.textContent)).toEqual(['Reject']);
+		expect(within(rows[2]).queryAllByRole('button')).toEqual([]);
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve all 2' }));
+		expect(ondecide).toHaveBeenLastCalledWith('approve', ['1', '6']);
+	});
+
 	it('offers no decision on an archived task, and says why', () => {
 		render(ProposalsPanel, { subtasks: SUBTASKS, ondecide: vi.fn(), archived: true });
 		expect(screen.queryAllByRole('button')).toEqual([]);

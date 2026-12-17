@@ -128,6 +128,8 @@ type Mutation {
   rereview(id: ID!, key: String!): CommandReceipt!
   "Queues the merge of the task's pull request once it is ready."
   mergeWhenGreen(id: ID!, key: String!): CommandReceipt!
+  "Turns the task's auto merge off: its pull request is no longer merged once it is ready."
+  cancelMergeWhenGreen(id: ID!, key: String!): CommandReceipt!
   "Queues a relation of the task to task other (added, or removed when remove is true)."
   setRelation(id: ID!, key: String!, kind: RelationKind!, other: ID!, remove: Boolean = false): CommandReceipt!
   "Queues the owner's go for the task's next post-merge step."
@@ -464,7 +466,7 @@ enum MessageMode {
 "A stored command: its outcome lands in the task's status and transcript."
 type CommandReceipt {
   task: ID!
-  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, plan, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent, set-resources or move."
+  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, cancel-merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, plan, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent, set-resources or move."
   command: String!
   "The key was already sent for the task: the first command sent with it is the one decided."
   duplicate: Boolean!

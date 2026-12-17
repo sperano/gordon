@@ -85,6 +85,49 @@ func TestCommandMergeWhenGreen(t *testing.T) {
 	}
 }
 
+// TestCommandCancelMergeWhenGreen: a cancel-merge-when-green takes the
+// auto-merge label off a task carrying it as its trusted creator made it,
+// and changes nothing on one without it.
+func TestCommandCancelMergeWhenGreen(t *testing.T) {
+	off := router()
+	off.Config.Policy.AutoMergeLabelCreator = ""
+	noLabel := router()
+	noLabel.Config.Policy.AutoMergeLabel = ""
+	byOwner := func() *event.Task {
+		tk := inBucket("Review", []string{"auto-merge"}, "claude-opus")
+		tk.LabelCreators = map[string][]string{"auto-merge": {"eric"}}
+		return tk
+	}
+	byOther := inBucket("Review", []string{"auto-merge"}, "claude-opus")
+	byOther.LabelCreators = map[string][]string{"auto-merge": {"gordon"}}
+	done := byOwner()
+	done.Done = true
+	cases := []struct {
+		name    string
+		r       route.Router
+		tk      *event.Task
+		outcome route.Outcome
+		reason  string
+		actions []string
+	}{
+		{"removes the trusted label", router(), byOwner(), route.Act, "", []string{"remove-label:vikunja/task/5:auto-merge"}},
+		{"another creator's label is off already", router(), byOther, route.Duplicate, route.ReasonAutoMergeUnset, nil},
+		{"already off", router(), inBucket("Review", nil, "claude-opus"), route.Duplicate, route.ReasonAutoMergeUnset, nil},
+		{"done", router(), done, route.Ignore, route.ReasonTaskDone, nil},
+		{"not configured", off, byOwner(), route.Ignore, route.ReasonAutoMergeOff, nil},
+		{"no label configured", noLabel, byOwner(), route.Ignore, route.ReasonAutoMergeOff, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, fd := decideCmd(t, c.r, event.Command{Name: event.CommandCancelMergeWhenGreen}, route.State{Task: c.tk}, replay.Ledger{})
+			expectFamily(t, fd, run.TaskCommand, c.outcome, c.reason)
+			if got := keys(fd.Actions); !slices.Equal(got, nonNil(c.actions)) {
+				t.Errorf("actions %v, want %v", got, c.actions)
+			}
+		})
+	}
+}
+
 func TestCommandSetRelation(t *testing.T) {
 	related := func(rels event.Relations) *event.Task {
 		tk := inBucket("To-Do", nil)
