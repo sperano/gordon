@@ -382,8 +382,9 @@ func seedLedger(t *testing.T, e *env, l replay.Ledger, project string) {
 	}
 	// A task row the fixture lists takes its id.
 	for _, r := range l.Tasks {
-		storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, project, title, status, mode)
-			OVERRIDING SYSTEM VALUE VALUES ($1, $2, '', $3, 'do')`, r.TaskID, project, r.Status)
+		storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, task_key, project, title, status, mode)
+			OVERRIDING SYSTEM VALUE VALUES ($1, $1::bigint + $4::bigint, $2, '', $3, 'do')`,
+			r.TaskID, project, r.Status, storetest.StaleTaskKeyOffset)
 	}
 }
 
@@ -395,6 +396,7 @@ func seedLinkedRow(t *testing.T, e *env, lt *route.PRTask) {
 	if lt == nil || lt.Ref.ID == 0 || lt.ID == 0 {
 		return
 	}
-	storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, project, title, status, mode)
-		OVERRIDING SYSTEM VALUE VALUES ($1, '', '', 'backlog', 'do') ON CONFLICT DO NOTHING`, lt.Ref.ID)
+	storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, task_key, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES ($1, $1::bigint + $2::bigint, '', '', 'backlog', 'do') ON CONFLICT DO NOTHING`,
+		lt.Ref.ID, storetest.StaleTaskKeyOffset)
 }

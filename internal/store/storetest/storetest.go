@@ -190,9 +190,16 @@ func QueryRow(t testing.TB, dbURL, sql string, args []any, dest ...any) {
 // only: production rows take their id from the sequence.
 func Task(t testing.TB, dbURL string, id int64, project string) {
 	t.Helper()
-	Exec(t, dbURL, `INSERT INTO tasks (id, project, title, status, mode)
-		OVERRIDING SYSTEM VALUE VALUES ($1, $2, '', 'backlog', 'do') ON CONFLICT (id) DO NOTHING`, id, project)
+	Exec(t, dbURL, `INSERT INTO tasks (id, task_key, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES ($1, $1::bigint + $3::bigint, $2, '', 'backlog', 'do') ON CONFLICT (id) DO NOTHING`,
+		id, project, StaleTaskKeyOffset)
 }
+
+// StaleTaskKeyOffset is added to a seeded task's id to give its
+// task_key, which only the previous release reads: every task reference
+// is the Gordon id, so a seeded row whose key equalled its id would let a
+// query still reading task_key pass unnoticed.
+const StaleTaskKeyOffset int64 = 1 << 40
 
 // Random is a short random lowercase hex string for unique names.
 func Random(t testing.TB) string {

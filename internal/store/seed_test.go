@@ -18,6 +18,12 @@ import (
 // tasks' relations at once could each delete what the other inserts.
 const taskSyncLock = "gordon-task-seed"
 
+// seedTaskKeyOffset is added to a seeded row's id to give its task_key,
+// as storetest.StaleTaskKeyOffset (which this package cannot import):
+// nothing reads task_key any more, so a row whose key differs from its
+// id catches a query that still does.
+const seedTaskKeyOffset int64 = 1 << 40
+
 // SeedTasks upserts rows (the last row of a task key wins; an existing
 // row keeps its status, a new one takes the row's or the backlog) and makes
 // rels the whole set of relations touching those tasks: every other one
@@ -99,15 +105,15 @@ func manualSteps(status string) string {
 func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 	args := taskArgs(rows)
 	inserted, err := tx.Exec(ctx, `INSERT INTO tasks
-			(id, project, title, status, mode, agent, effort, flag_local, flag_manual_steps,
+			(id, task_key, project, title, status, mode, agent, effort, flag_local, flag_manual_steps,
 				flag_fix_suggestions, cores, memory, description, flag_auto_merge, origin)
 		OVERRIDING SYSTEM VALUE
-		SELECT v, p, ti, s, m, coalesce(nullif(a, ''), ps.default_agent), coalesce(nullif(e, ''), ps.default_effort),
+		SELECT v, v + $16::bigint, p, ti, s, m, coalesce(nullif(a, ''), ps.default_agent), coalesce(nullif(e, ''), ps.default_effort),
 			l, `+manualSteps("u.s")+`, coalesce(ps.fix_suggestions, $15), c, mem, d, am, o
 		FROM `+taskColumns+` LEFT JOIN project_settings ps ON ps.project = u.p
 		WHERE NOT EXISTS (SELECT 1 FROM tasks t WHERE t.id = u.v)
 		ORDER BY ord
-		ON CONFLICT (id) DO NOTHING`, append(args, DefaultFixSuggestions)...)
+		ON CONFLICT (id) DO NOTHING`, append(args, DefaultFixSuggestions, seedTaskKeyOffset)...)
 	if err != nil {
 		return 0, err
 	}

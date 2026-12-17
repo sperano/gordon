@@ -71,8 +71,9 @@ const doneBlockerID = 4096
 // waits for its blockers.
 func queueImplement(t *testing.T, dbURL string) {
 	t.Helper()
-	storetest.Exec(t, dbURL, `INSERT INTO tasks (id, project, title, status, mode)
-		OVERRIDING SYSTEM VALUE VALUES ($1, 'hollingsworth', '', 'queued', 'do')`, implementTaskID)
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (id, task_key, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES ($1, $1::bigint + $2::bigint, 'hollingsworth', '', 'queued', 'do')`,
+		implementTaskID, storetest.StaleTaskKeyOffset)
 }
 
 func implementDelivery(t *testing.T) (*env, int64) {

@@ -149,7 +149,7 @@ func (e *env) implement(t *testing.T, id int64, variant string) string {
 	t.Helper()
 	name := e.implName(t, id, variant)
 	// Its status label shown, the decision queues the submission alone.
-	storetest.Exec(t, e.dbURL, `UPDATE tasks SET status = 'queued' WHERE task_key = $1`, id)
+	storetest.Exec(t, e.dbURL, `UPDATE tasks SET status = 'queued' WHERE id = $1`, id)
 	task := unblocked(id, variant, "gordon:running")
 	e.tasks.mu.Lock()
 	e.tasks.m[id] = task
