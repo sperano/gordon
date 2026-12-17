@@ -55,24 +55,31 @@ func TestDecideSubtasksFromAnAsk(t *testing.T) {
 	}
 }
 
-// TestDecideSubtasksArchivedParent: an ask's go and no-go on an
-// archived parent's proposals are decided, changing no status; the
-// owner's own from the web app is still refused, as every other command
-// on it (TestCommandsRefuseAnArchivedTask).
+// TestDecideSubtasksArchivedParent: the owner's go and no-go on an
+// archived parent's proposals, from any origin, and an ask's for the
+// owner are decided, changing no status; an agent's that is no ask's is
+// still refused as the owner's only, as on a live parent.
 func TestDecideSubtasksArchivedParent(t *testing.T) {
 	for _, name := range event.OwnerSubtaskCommands {
 		t.Run(string(name), func(t *testing.T) {
+			approve := name == event.CommandApproveSubtasks
 			ask := event.Command{Key: askDecideKey, Name: name, Proposals: []int64{1}}
 			d := router().DecideAuthenticated(askCmd(t, ask), subtasksState(have), archived(route.StatusDone))
-			expectDecided(t, d, name == event.CommandApproveSubtasks, askDecideKey)
+			expectDecided(t, d, approve, askDecideKey)
 			if d.StatusChange != nil {
-				t.Errorf("status change %+v of an archived parent, want none", d.StatusChange)
+				t.Errorf("ask's: status change %+v of an archived parent, want none", d.StatusChange)
 			}
 			owner := event.Command{Name: name, Proposals: []int64{1}}
-			d, fd := decideCmd(t, router(), owner, subtasksState(have), archived(route.StatusDone))
-			expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonTaskArchived)
+			d, _ = decideCmd(t, router(), owner, subtasksState(have), archived(route.StatusDone))
+			expectDecided(t, d, approve, cmdKey)
+			if d.StatusChange != nil {
+				t.Errorf("owner's: status change %+v of an archived parent, want none", d.StatusChange)
+			}
+			agent := event.Command{Key: event.AgentKeyPrefix + "approve_subtasks-r1", Name: name, Proposals: []int64{1}}
+			d, fd := decideCmd(t, router(), agent, subtasksState(have), archived(route.StatusDone))
+			expectFamily(t, fd, run.TaskCommand, route.Reject, route.ReasonOwnerOnly)
 			if d.Subtasks != nil {
-				t.Errorf("owner's: writes %+v, want none", d.Subtasks)
+				t.Errorf("agent's: writes %+v, want none", d.Subtasks)
 			}
 		})
 	}
