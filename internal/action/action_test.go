@@ -8,22 +8,23 @@ import (
 func TestKeysAreStableAndDistinct(t *testing.T) {
 	cases := map[string]Action{
 		"submit-task:kelos/kelos-agents/vikunja-vigie-gpt-sol-12": New(SubmitTask, KelosTask("kelos-agents", "vikunja-vigie-gpt-sol-12"), ""),
-		"react:vikunja/comment/9:eyes":                            New(React, VikunjaComment(9), "eyes"),
+		"react:task/comment/9:eyes":                               New(React, TaskComment(9), "eyes"),
 		"add-label:github/sperano/vigie/pull/4:kelos:follow-up":   New(AddLabel, PullRequest("sperano/vigie", 4), "kelos:follow-up"),
 		"react:github/sperano/vigie/l/7:eyes":                     New(React, GitHubComment("sperano/vigie", "l", 7), "eyes"),
-		"post-notice:vikunja/task/12:merged:sperano/vigie#4":      Notice(VikunjaTask(12), "merged", "sperano/vigie#4"),
-		"post-notice:vikunja/comment/9:discuss-start":             Notice(VikunjaComment(9), "discuss-start", ""),
+		"post-notice:task/12:merged:sperano/vigie#4":              Notice(Task(12), "merged", "sperano/vigie#4"),
+		"post-notice:task/comment/9:discuss-start":                Notice(TaskComment(9), "discuss-start", ""),
+		"create-push-task:task/project/3:rule":                    New(CreatePushTask, TaskProject(3), "rule"),
 	}
 	for want, a := range cases {
 		if a.Key != want {
 			t.Errorf("key %q, want %q", a.Key, want)
 		}
 	}
-	n := Notice(VikunjaComment(9), "unanswered", "task-done")
+	n := Notice(TaskComment(9), "unanswered", "task-done")
 	if n.Kind != PostNotice || n.Value != "unanswered" || n.Detail != "task-done" {
 		t.Errorf("notice %+v", n)
 	}
-	if Notice(VikunjaComment(9), "unanswered", "task-done").Key == Notice(VikunjaComment(9), "unanswered", "no-agent-label").Key {
+	if Notice(TaskComment(9), "unanswered", "task-done").Key == Notice(TaskComment(9), "unanswered", "no-agent-label").Key {
 		t.Error("two notice reasons share a key")
 	}
 }
@@ -119,7 +120,7 @@ func TestNotificationTargetRoundTrips(t *testing.T) {
 		t.Fatalf("NotificationID = %d, %v; want 42", id, ok)
 	}
 	for _, bad := range []Target{"gordon/notification/0", "gordon/notification/-1", "gordon/notification/x",
-		"gordon/notification/042", "gordon/notification/", "vikunja/task/42"} {
+		"gordon/notification/042", "gordon/notification/", "task/42"} {
 		if id, ok := NotificationID(bad); ok {
 			t.Errorf("NotificationID(%q) = %d, want refused", bad, id)
 		}

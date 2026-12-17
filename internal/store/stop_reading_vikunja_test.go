@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -25,6 +26,13 @@ const backfillTaskCreators = "202612170338_backfill_task_creators.sql"
 // write into it, then applies every migration and connects to it.
 func migratedFromBefore(t *testing.T, before string, seed func(dbURL string)) (*store.Store, *pgx.Conn, string) {
 	t.Helper()
+	return migratedBetween(t, before, "", seed)
+}
+
+// migratedBetween is migratedFromBefore stopping before the migration
+// named until instead ("" for none).
+func migratedBetween(t *testing.T, before, until string, seed func(dbURL string)) (*store.Store, *pgx.Conn, string) {
+	t.Helper()
 	dbURL := storetest.Database(t)
 	s, err := store.Open(ctx, dbURL)
 	if err != nil {
@@ -35,8 +43,12 @@ func migratedFromBefore(t *testing.T, before string, seed func(dbURL string)) (*
 		t.Fatal(err)
 	}
 	seed(dbURL)
-	if _, err := s.Migrate(ctx); err != nil {
-		t.Fatal(err)
+	if until == "" {
+		if _, err := s.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		applyV2Between(t, s, before, until)
 	}
 	conn, err := pgx.Connect(ctx, dbURL)
 	if err != nil {
@@ -63,8 +75,8 @@ func TestStopReadingVikunjaKeepsKeysAndCreators(t *testing.T) {
 		key     int64
 		creator *string
 	}{
-		{"vikunja_id = 301", 301, ptr("eric")},
-		{"vikunja_id = 302", 302, nil},
+		{"task_key = 301", 301, ptr("eric")},
+		{"task_key = 302", 302, nil},
 		{"create_key = 'k'", gordonOnly, nil},
 	}
 	for _, c := range cases {
@@ -150,11 +162,12 @@ func TestCreatorsBackfillTimesOutOnAHeldRow(t *testing.T) {
 	}
 }
 
-// TestTaskKeyDefaults: once migrated, the task key is a plain NOT NULL
-// column a new row may set; one that does not takes its Vikunja id (a
-// previous release's seed row) or else its Gordon id.
+// TestTaskKeyDefaults: once migrated (up to the drop of the Vikunja id),
+// the task key is a plain NOT NULL column a new row may set; one that
+// does not takes its Vikunja id (a previous release's seed row) or else
+// its Gordon id.
 func TestTaskKeyDefaults(t *testing.T) {
-	_, conn, _ := migratedFromBefore(t, stopReadingVikunja, func(string) {})
+	_, conn, _ := migratedBetween(t, stopReadingVikunja, dropVikunjaData, func(string) {})
 	var generated string
 	var notNull bool
 	if err := conn.QueryRow(ctx, `SELECT attgenerated::text, attnotnull FROM pg_attribute
@@ -185,9 +198,9 @@ func TestTaskKeyDefaults(t *testing.T) {
 
 // TestStopReadingVikunjaDrops: the project snapshots, the Vikunja run
 // names mark and the imported comments' update times are gone, and an
-// attachment's Vikunja path defaults to empty.
+// attachment's Vikunja path defaults to empty (until its drop).
 func TestStopReadingVikunjaDrops(t *testing.T) {
-	_, conn, _ := migratedFromBefore(t, stopReadingVikunja, func(string) {})
+	_, conn, _ := migratedBetween(t, stopReadingVikunja, dropVikunjaData, func(string) {})
 	var table *string
 	if err := conn.QueryRow(ctx, `SELECT to_regclass('vikunja_project_imports')::text`).Scan(&table); err != nil {
 		t.Fatal(err)
@@ -250,6 +263,22 @@ func TestSubtaskEventsIgnoreTheImportSetting(t *testing.T) {
 	}
 	if len(got) != 2 || got[0] != "added" || got[1] != "done" {
 		t.Errorf("parent's subtask events %q, want [added done]", got)
+	}
+}
+
+// applyV2Between applies the v2 migrations from the one named from up
+// to before the one named until, one at a time.
+func applyV2Between(t *testing.T, s *store.Store, from, until string) {
+	t.Helper()
+	names := store.MigrationNamesV2()
+	start, end := slices.Index(names, from), slices.Index(names, until)
+	if start < 0 || end < start {
+		t.Fatalf("v2 migrations %s..%s not in order in %v", from, until, names)
+	}
+	for _, name := range names[start:end] {
+		if err := s.ApplyV2(ctx, name); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
 	}
 }
 

@@ -13,7 +13,7 @@ import (
 )
 
 func relationAction(task int64, value string, remove bool) action.Action {
-	a := action.New(action.SetRelation, action.VikunjaTask(task), value)
+	a := action.New(action.SetRelation, action.Task(task), value)
 	if remove {
 		a.Key += ":" + route.DetailRemove
 		a.Detail = route.DetailRemove
@@ -95,7 +95,7 @@ func TestSetRelationRefusesMalformedValues(t *testing.T) {
 			t.Errorf("value %q: %v, want permanent", v, err)
 		}
 	}
-	if err := ex.Execute(ctx, action.New(action.SetRelation, action.VikunjaComment(5), "blocked:7")); !worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, action.New(action.SetRelation, action.TaskComment(5), "blocked:7")); !worker.IsPermanent(err) {
 		t.Errorf("comment target: %v, want permanent", err)
 	}
 }
@@ -108,7 +108,7 @@ func TestTrustedLabelIsTheCreatorsOwn(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3, Labels: []Label{{Title: "auto-merge", CreatedBy: User{Username: "mallory"}}}})
 	ex := executor(f, nil)
-	a := action.New(action.AddLabel, action.VikunjaTask(5), "auto-merge")
+	a := action.New(action.AddLabel, action.Task(5), "auto-merge")
 	a.Detail = route.DetailTrusted
 	if applied, err := ex.Recover(ctx, a); err != nil || applied {
 		t.Fatalf("Recover = %v, %v; want not applied: mallory's label is not the trusted one", applied, err)
@@ -136,7 +136,7 @@ func TestTrustedLabelWithoutATrustedCreator(t *testing.T) {
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
 	ex.Policy.AutoMergeLabelCreator = ""
-	a := action.New(action.AddLabel, action.VikunjaTask(5), "auto-merge")
+	a := action.New(action.AddLabel, action.Task(5), "auto-merge")
 	a.Detail = route.DetailTrusted
 	const want = `permanent: no trusted creator configured for label "auto-merge"`
 	if applied, err := ex.Recover(ctx, a); applied || !worker.IsPermanent(err) || err.Error() != want {

@@ -82,7 +82,7 @@ func (r Router) startAgent(fd *FamilyDecision, t event.Task, agent, fallback str
 			fd.Outcome, fd.Reason = Reject, ReasonUnknownAgent
 			return "", nil, false
 		}
-		a := action.New(action.Assign, action.VikunjaTask(t.ID), agent)
+		a := action.New(action.Assign, action.Task(t.ID), agent)
 		return agent, &a, true
 	}
 	return "", nil, false
@@ -168,7 +168,7 @@ func (r Router) cmdClose(fd *FamilyDecision, t event.Task, led Ledger) {
 		refuse(fd, ReasonTaskDone)
 		return
 	}
-	target := action.VikunjaTask(t.ID)
+	target := action.Task(t.ID)
 	label := action.New(action.AddLabel, target, WontDoLabel)
 	if live := liveRuns(t, led); len(live) > 0 {
 		label = label.WaitFor(r.cancelRuns(fd, t, live))
@@ -185,7 +185,7 @@ func (r Router) cmdComplete(fd *FamilyDecision, t event.Task, led Ledger) {
 		refuse(fd, ReasonTaskDone)
 		return
 	}
-	target := action.VikunjaTask(t.ID)
+	target := action.Task(t.ID)
 	var first *action.Action
 	if live := liveRuns(t, led); len(live) > 0 {
 		cancel := r.cancelRuns(fd, t, live)
@@ -239,7 +239,7 @@ func (r Router) cmdMergeWhenGreen(fd *FamilyDecision, t event.Task) {
 	case t.LabelBy(p.AutoMergeLabel, p.AutoMergeLabelCreator):
 		fd.Outcome, fd.Reason = Duplicate, ReasonAutoMergeSet
 	default:
-		label := action.New(action.AddLabel, action.VikunjaTask(t.ID), p.AutoMergeLabel)
+		label := action.New(action.AddLabel, action.Task(t.ID), p.AutoMergeLabel)
 		label.Detail = DetailTrusted
 		fd.Outcome, fd.Actions = Act, []action.Action{label}
 	}
@@ -259,7 +259,7 @@ func (r Router) cmdCancelMergeWhenGreen(fd *FamilyDecision, t event.Task) {
 	case !t.LabelBy(p.AutoMergeLabel, p.AutoMergeLabelCreator):
 		fd.Outcome, fd.Reason = Duplicate, ReasonAutoMergeUnset
 	default:
-		unlabel := action.New(action.RemoveLabel, action.VikunjaTask(t.ID), p.AutoMergeLabel)
+		unlabel := action.New(action.RemoveLabel, action.Task(t.ID), p.AutoMergeLabel)
 		fd.Outcome, fd.Actions = Act, []action.Action{unlabel}
 	}
 }
@@ -286,7 +286,7 @@ func (r Router) cmdSetRelation(fd *FamilyDecision, t event.Task, rel event.Comma
 		refuse(fd, ReasonRelationCycle)
 		return
 	}
-	a := action.New(action.SetRelation, action.VikunjaTask(t.ID),
+	a := action.New(action.SetRelation, action.Task(t.ID),
 		RelationValue(rel.Kind.VikunjaKind(), rel.Other))
 	if rel.Remove {
 		a.Key += ":" + DetailRemove

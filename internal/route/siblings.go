@@ -139,7 +139,7 @@ func (g *gate) overlapNotices(found []overlap) {
 		if rank[g.rd.Task.ID] < rank[o.sibling.Task] {
 			p = notice.Pair{Earlier: g.rd.Task.ID, Later: o.sibling.Task}
 		}
-		g.add(action.Notice(action.VikunjaTask(g.rd.Parent), notice.PROverlap, p.Detail()))
+		g.add(action.Notice(action.Task(g.rd.Parent), notice.PROverlap, p.Detail()))
 	}
 }
 

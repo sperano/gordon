@@ -19,7 +19,7 @@ const runName = "vikunja-fu-gordon-5-c1"
 func dispatch() route.Decision {
 	id := run.Identity{Family: run.TaskFollowUp, Project: "gordon", TaskID: 5, CommentID: 1}
 	submit := action.New(action.SubmitTask, action.KelosTask(route.KelosNamespace, runName), "")
-	react := action.New(action.React, action.VikunjaComment(1), "eyes")
+	react := action.New(action.React, action.TaskComment(1), "eyes")
 	return route.Decision{Outcome: route.Dispatch, DeliveryKey: "k", RequestKey: "vikunja/comment/1",
 		Families: []route.FamilyDecision{{
 			Family: run.TaskFollowUp, Project: "gordon",
@@ -179,8 +179,8 @@ func TestCompleteQueuesAnUnansweredRequestsActions(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	id := accept(t, s, "k")
 	it := claimOne(t, s, "w")
-	react := action.New(action.React, action.VikunjaComment(1), "eyes")
-	notice := action.Notice(action.VikunjaComment(1), route.NoticeUnanswered, "task-done")
+	react := action.New(action.React, action.TaskComment(1), "eyes")
+	notice := action.Notice(action.TaskComment(1), route.NoticeUnanswered, "task-done")
 	got, err := s.Complete(ctx, it.Lease, unanswered(react, notice))
 	if err != nil {
 		t.Fatal(err)

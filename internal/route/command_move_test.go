@@ -32,8 +32,8 @@ func TestCommandMove(t *testing.T) {
 			d, fd := decideCmd(t, router(), moveTo("dummy"),
 				route.State{Task: openTask(nil, "claude-opus"), PullRequest: c.pr}, replay.Ledger{})
 			expectFamily(t, fd, run.TaskCommand, route.Act, "")
-			want := []action.Action{{Key: "move-task:vikunja/task/5:142:" + cmdKey, Kind: action.MoveTask,
-				Target: "vikunja/task/5", Value: "142", Detail: "dummy"}}
+			want := []action.Action{{Key: "move-task:task/5:142:" + cmdKey, Kind: action.MoveTask,
+				Target: "task/5", Value: "142", Detail: "dummy"}}
 			if !slices.Equal(fd.Actions, want) {
 				t.Errorf("actions %+v, want %+v", fd.Actions, want)
 			}

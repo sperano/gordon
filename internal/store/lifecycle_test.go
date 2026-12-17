@@ -22,8 +22,8 @@ const submitKey = "submit-task:kelos/kelos-agents/" + runName
 func claimed() route.Decision {
 	dec := dispatch()
 	fd := &dec.Families[0]
-	label := action.New(action.AddLabel, action.VikunjaTask(5), "in progress").WaitFor(fd.Actions[0])
-	fd.Actions = append(fd.Actions, label, action.Notice(action.VikunjaTask(5), "start", runName).WaitFor(label))
+	label := action.New(action.AddLabel, action.Task(5), "in progress").WaitFor(fd.Actions[0])
+	fd.Actions = append(fd.Actions, label, action.Notice(action.Task(5), "start", runName).WaitFor(label))
 	return dec
 }
 
@@ -196,7 +196,7 @@ func TestRunInfo(t *testing.T) {
 func TestQueueRunActionsOnce(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	id := recorded(t, s, "k1", "vikunja/comment/1", submitOnly())
-	a := []action.Action{action.Notice(action.VikunjaTask(5), "failed", runName)}
+	a := []action.Action{action.Notice(action.Task(5), "failed", runName)}
 	for range 2 {
 		if err := s.QueueRunActions(ctx, id, run.TaskFailure, "gordon", a); err != nil {
 			t.Fatal(err)
@@ -232,7 +232,7 @@ func TestTargetLockSerialises(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Go(func() {
-			err := s.WithTargetLock(ctx, "vikunja/task/5", func(context.Context) error {
+			err := s.WithTargetLock(ctx, "task/5", func(context.Context) error {
 				mu.Lock()
 				inside++
 				overlap = overlap || inside > 1
@@ -272,7 +272,7 @@ func TestHoldNotices(t *testing.T) {
 	if n, last, err := s.HoldNotices(ctx, id, runName, "queued"); err != nil || n != 0 || last != "" {
 		t.Fatalf("HoldNotices of none = %d, %q (%v), want 0", n, last, err)
 	}
-	target := action.VikunjaTask(5)
+	target := action.Task(5)
 	limit := action.Notice(target, "queued", runName+":limit:claude-opus:2")
 	limit.Detail += ":2"
 	branch := action.Notice(target, "queued", runName+":branch:b:other-1")

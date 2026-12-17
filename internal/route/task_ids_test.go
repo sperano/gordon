@@ -43,7 +43,7 @@ func TestTaskRunsKeyedByGordonID(t *testing.T) {
 			t.Fatalf("run %s on %s, identity %+v", rn.Name, rn.Branch, rn.Identity)
 		}
 		want := []string{"submit-task:kelos/kelos-agents/grdn-900-sillage-impl-opus",
-			"post-notice:vikunja/task/5:start:grdn-900-sillage-impl-opus"}
+			"post-notice:task/5:start:grdn-900-sillage-impl-opus"}
 		if got := keys(fd.Actions); !slices.Equal(got, want) {
 			t.Errorf("actions %v, want %v", got, want)
 		}
@@ -125,7 +125,7 @@ func TestTaskLinkOnAGordonBranch(t *testing.T) {
 			if fd.Family != run.PROpen || fd.Outcome != c.outcome {
 				t.Fatalf("%s %s %s, want pr-open %s", fd.Family, fd.Outcome, fd.Reason, c.outcome)
 			}
-			if c.outcome == route.Act && !slices.Contains(keys(fd.Actions), "post-notice:vikunja/task/5:pr-open:sperano/vigie#4") {
+			if c.outcome == route.Act && !slices.Contains(keys(fd.Actions), "post-notice:task/5:pr-open:sperano/vigie#4") {
 				t.Errorf("actions %v, want the Vikunja task told", keys(fd.Actions))
 			}
 		})

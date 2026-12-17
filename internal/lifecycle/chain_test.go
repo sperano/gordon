@@ -14,7 +14,7 @@ import (
 // task's thread, as Gordon records it.
 func recordMerged(f *fake, task int64, ref string) {
 	url, _ := notice.PRURL(ref)
-	f.thread.notice(task, action.Notice(action.VikunjaTask(task), notice.Merged, ref), notice.MergedText(url))
+	f.thread.notice(task, action.Notice(action.Task(task), notice.Merged, ref), notice.MergedText(url))
 }
 
 // TestChainNotices: the started notice names its subtask; the done notice
@@ -30,13 +30,13 @@ func TestChainNotices(t *testing.T) {
 	f.seed(41, Comment{ID: 1, Author: User{Username: gordon},
 		Comment: `<p>MERGED: <a href="https://github.com/o/r/pull/9">#9</a></p>` + "<!-- kelos:merged -->"})
 	recordMerged(f, 41, "o/r#1")
-	f.thread.notice(42, action.Notice(action.VikunjaTask(42), notice.ChainDone, notice.ChainClosed),
+	f.thread.notice(42, action.Notice(action.Task(42), notice.ChainDone, notice.ChainClosed),
 		notice.Chain{}.DoneText([]string{"https://github.com/o/r/pull/2"}, true))
 	ex := executor(f, nil)
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")); err != nil {
+	if err := ex.Execute(ctx, action.Notice(action.Task(40), notice.ChainStarted, "41")); err != nil {
 		t.Fatal(err)
 	}
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainDone, "")); err != nil {
+	if err := ex.Execute(ctx, action.Notice(action.Task(40), notice.ChainDone, "")); err != nil {
 		t.Fatal(err)
 	}
 	cs := f.posts(40)
@@ -56,11 +56,11 @@ func TestChainNotices(t *testing.T) {
 		t.Errorf("done notice %q, want %q", cs[1].Comment, wantDone)
 	}
 	// Recorded once: the same notice again records nothing.
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")); err != nil ||
+	if err := ex.Execute(ctx, action.Notice(action.Task(40), notice.ChainStarted, "41")); err != nil ||
 		len(f.posts(40)) != 2 {
 		t.Fatalf("second chain-started for 41: %v, %d comments", err, len(f.posts(40)))
 	}
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "42")); err != nil || len(f.posts(40)) != 3 {
+	if err := ex.Execute(ctx, action.Notice(action.Task(40), notice.ChainStarted, "42")); err != nil || len(f.posts(40)) != 3 {
 		t.Fatalf("chain-started for 42: %v, %d comments", err, len(f.posts(40)))
 	}
 }
@@ -75,7 +75,7 @@ func TestClosedChainDoneNotice(t *testing.T) {
 	f.put(parent)
 	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Done: true})
 	recordMerged(f, 41, "o/r#1")
-	if err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainDone, notice.ChainClosed)); err != nil {
+	if err := executor(f, nil).Execute(ctx, action.Notice(action.Task(40), notice.ChainDone, notice.ChainClosed)); err != nil {
 		t.Fatal(err)
 	}
 	cs := f.posts(40)
@@ -113,8 +113,8 @@ func TestChainDoneVariantsAreDistinct(t *testing.T) {
 			if c.earlier == open {
 				earlier = ""
 			}
-			f.thread.notice(40, action.Notice(action.VikunjaTask(40), notice.ChainDone, earlier), c.earlier)
-			if err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainDone, c.detail)); err != nil {
+			f.thread.notice(40, action.Notice(action.Task(40), notice.ChainDone, earlier), c.earlier)
+			if err := executor(f, nil).Execute(ctx, action.Notice(action.Task(40), notice.ChainDone, c.detail)); err != nil {
 				t.Fatal(err)
 			}
 			cs := f.posts(40)
@@ -133,7 +133,7 @@ func TestChainDoneVariantsAreDistinct(t *testing.T) {
 // or recorded under no key, does not count.
 func TestChainNoAgentPostedOnce(t *testing.T) {
 	text := notice.Chain{}.NoAgentText()
-	a := action.Notice(action.VikunjaTask(40), notice.ChainNoAgent, "")
+	a := action.Notice(action.Task(40), notice.ChainNoAgent, "")
 	for name, c := range map[string]struct {
 		earlier func(*fake)
 		want    int
@@ -164,7 +164,7 @@ func TestChainStartedNotice(t *testing.T) {
 	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
 	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
 	ex := executor(f, nil)
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")); err != nil {
+	if err := ex.Execute(ctx, action.Notice(action.Task(40), notice.ChainStarted, "41")); err != nil {
 		t.Fatal(err)
 	}
 	cs := f.posts(40)
@@ -173,7 +173,7 @@ func TestChainStartedNotice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cs) != 1 || cs[0].Comment != want || !notice.ChainStartedFor(thread, action.VikunjaTask(40), 41) {
+	if len(cs) != 1 || cs[0].Comment != want || !notice.ChainStartedFor(thread, action.Task(40), 41) {
 		t.Fatalf("comments %+v, want one started notice %q", cs, want)
 	}
 }
@@ -188,7 +188,7 @@ func TestChainCycleNotice(t *testing.T) {
 	f.put(Task{ID: 42, ProjectID: 3, Index: 2, Title: "Second"})
 	ex := executor(f, nil)
 	ex.Links = gordonLinks
-	a := action.Notice(action.VikunjaTask(40), notice.ChainCycle, notice.CycleDetail([]int64{42, 41}))
+	a := action.Notice(action.Task(40), notice.ChainCycle, notice.CycleDetail([]int64{42, 41}))
 	for range 2 {
 		if err := ex.Execute(ctx, a); err != nil {
 			t.Fatal(err)
@@ -200,7 +200,7 @@ func TestChainCycleNotice(t *testing.T) {
 	if cs := f.posts(40); len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want one %s", cs, want)
 	}
-	bad := action.Notice(action.VikunjaTask(40), notice.ChainCycle, "x")
+	bad := action.Notice(action.Task(40), notice.ChainCycle, "x")
 	if err := ex.Execute(ctx, bad); err == nil || !worker.IsPermanent(err) {
 		t.Errorf("bad detail: %v, want a permanent error", err)
 	}

@@ -32,7 +32,7 @@ func TestPullRequestNotices(t *testing.T) {
 		f.put(Task{ID: 5, ProjectID: 3})
 		ex := executor(f, nil)
 		ex.Policy.PRReadiness = c.readiness
-		a := action.Notice(action.VikunjaTask(5), c.kind, "sperano/vigie#4")
+		a := action.Notice(action.Task(5), c.kind, "sperano/vigie#4")
 		for range 2 {
 			if err := ex.Execute(ctx, a); err != nil {
 				t.Fatalf("%s: %v", c.kind, err)
@@ -48,7 +48,7 @@ func TestPullRequestNotices(t *testing.T) {
 			t.Fatalf("%s after the legacy notice: %v, %d comments", c.kind, err, len(legacy.posts(5)))
 		}
 	}
-	bad := action.Notice(action.VikunjaTask(5), notice.Merged, "vigie")
+	bad := action.Notice(action.Task(5), notice.Merged, "vigie")
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	if err := executor(f, nil).Execute(ctx, bad); !worker.IsPermanent(err) {
@@ -65,7 +65,7 @@ func TestFailedNoticeWaitsForTheMessage(t *testing.T) {
 	ex := executor(f, startRun())
 	readErr := errors.New("kelos down")
 	ex.Messages = func(context.Context, string) (string, error) { return "", readErr }
-	a := action.Notice(action.VikunjaTask(5), notice.Failed, runName)
+	a := action.Notice(action.Task(5), notice.Failed, runName)
 	if err := ex.Execute(ctx, a); !errors.Is(err, readErr) || len(f.posts(5)) != 0 {
 		t.Fatalf("failed read: %v, %d comments", err, len(f.posts(5)))
 	}
@@ -89,7 +89,7 @@ func TestFailedNoticeLinksTheTaskPage(t *testing.T) {
 	ex := executor(f, startRun())
 	readErr := errors.New("db down")
 	ex.Links = Links{Web: "https://gordon.example", Tasks: &fakeRows{err: readErr}}
-	a := action.Notice(action.VikunjaTask(5), notice.Failed, runName)
+	a := action.Notice(action.Task(5), notice.Failed, runName)
 	if err := ex.Execute(ctx, a); !errors.Is(err, readErr) || len(f.posts(5)) != 0 {
 		t.Fatalf("failed read: %v, %d comments", err, len(f.posts(5)))
 	}
@@ -119,10 +119,10 @@ func TestRestartNotices(t *testing.T) {
 		a            action.Action
 		want, marker string
 	}{
-		{action.Notice(action.VikunjaTask(5), notice.Restart, restarted), notice.RestartText(notice.RestartInfo{
+		{action.Notice(action.Task(5), notice.Restart, restarted), notice.RestartText(notice.RestartInfo{
 			Stopped: "grdn-1005-gordon-impl-opus-retry1", Restart: restarted, LimitType: "weekly", Attempt: 2, Max: 4,
 			TaskURL: "https://gordon.example/tasks/1005"}), "<!-- kelos:restart task=" + restarted + " -->"},
-		{action.Notice(action.VikunjaTask(5), notice.RestartGaveUp, "grdn-1005-gordon-impl-opus-retry3"),
+		{action.Notice(action.Task(5), notice.RestartGaveUp, "grdn-1005-gordon-impl-opus-retry3"),
 			notice.GaveUpText("grdn-1005-gordon-impl-opus-retry3", "weekly", 4), "<!-- kelos:restart-gave-up -->"},
 	}
 	for _, c := range cases {
@@ -159,14 +159,14 @@ func TestRestartNoticeFailures(t *testing.T) {
 	original := run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: "claude-opus", TaskID: 5}
 	ex := executor(f, runs{"vik-5-gordon-impl-opus": {Identity: original}})
 	// The notice of a run that restarts nothing is refused for good.
-	a := action.Notice(action.VikunjaTask(5), notice.Restart, "vik-5-gordon-impl-opus")
+	a := action.Notice(action.Task(5), notice.Restart, "vik-5-gordon-impl-opus")
 	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
 		t.Fatalf("restart notice of an original run: %v, want permanent", err)
 	}
 	// A failed limit read posts nothing: the action retries.
 	readErr := errors.New("kelos down")
 	ex.Limits = func(context.Context, string) (string, error) { return "", readErr }
-	gave := action.Notice(action.VikunjaTask(5), notice.RestartGaveUp, "vik-5-gordon-impl-opus-retry3")
+	gave := action.Notice(action.Task(5), notice.RestartGaveUp, "vik-5-gordon-impl-opus-retry3")
 	if err := ex.Execute(ctx, gave); !errors.Is(err, readErr) || len(f.posts(5)) != 0 {
 		t.Fatalf("failed limit read: %v, %d comments", err, len(f.posts(5)))
 	}
@@ -188,7 +188,7 @@ func TestRestartNoticeWaitsForTheTaskRow(t *testing.T) {
 	ex := executor(f, runs{restarted: {Name: restarted, Family: run.TaskImplement, Identity: id}})
 	readErr := errors.New("db down")
 	ex.Links = Links{Web: "https://gordon.example", Tasks: &fakeRows{err: readErr}}
-	a := action.Notice(action.VikunjaTask(5), notice.Restart, restarted)
+	a := action.Notice(action.Task(5), notice.Restart, restarted)
 	if err := ex.Execute(ctx, a); !errors.Is(err, readErr) || len(f.posts(5)) != 0 {
 		t.Fatalf("failed task read: %v, %d comments", err, len(f.posts(5)))
 	}
@@ -216,7 +216,7 @@ func TestStartNoticeStyles(t *testing.T) {
 			ex.VerboseStart = c.verbose
 			readErr := errors.New("db down")
 			ex.Links = Links{Web: "https://gordon.example", Tasks: &fakeRows{err: readErr}}
-			a := action.Notice(action.VikunjaTask(5), notice.Start, runName)
+			a := action.Notice(action.Task(5), notice.Start, runName)
 			if err := ex.Execute(ctx, a); !errors.Is(err, readErr) || len(f.posts(5)) != 0 {
 				t.Fatalf("failed task read: %v, %d comments", err, len(f.posts(5)))
 			}

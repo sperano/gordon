@@ -42,7 +42,7 @@ func (f *fakeFlags) FixSuggestions(_ context.Context, id int64) (bool, error) {
 }
 
 func setAction(id int64, value string) action.Action {
-	return action.New(action.SetFixSuggestions, action.VikunjaTask(id), value)
+	return action.New(action.SetFixSuggestions, action.Task(id), value)
 }
 
 func TestSetTurnsTheFlagOffAndOn(t *testing.T) {
@@ -91,12 +91,13 @@ func TestSetRefusesOtherActions(t *testing.T) {
 	f := &fakeFlags{on: map[int64]bool{7: true}}
 	c := SuggestionsSetter{Store: f}
 	for _, a := range []action.Action{
-		action.New(action.RemoveLabel, action.VikunjaTask(7), action.FlagOff),
+		action.New(action.RemoveLabel, action.Task(7), action.FlagOff),
 		action.New(action.SetFixSuggestions, action.PullRequest("o/r", 7), action.FlagOff),
-		action.New(action.SetFixSuggestions, action.Target("vikunja/task/x"), action.FlagOff),
-		action.New(action.SetFixSuggestions, action.Target("vikunja/task/0"), action.FlagOff),
-		action.New(action.SetFixSuggestions, action.VikunjaTask(7), ""),
-		action.New(action.SetFixSuggestions, action.VikunjaTask(7), "maybe"),
+		action.New(action.SetFixSuggestions, action.Target("task/x"), action.FlagOff),
+		action.New(action.SetFixSuggestions, action.Target("task/0"), action.FlagOff),
+		action.New(action.SetFixSuggestions, action.Target("vikunja/task/7"), action.FlagOn),
+		action.New(action.SetFixSuggestions, action.Task(7), ""),
+		action.New(action.SetFixSuggestions, action.Task(7), "maybe"),
 	} {
 		// Permanent: the outbox never retries a malformed action.
 		if err := c.Execute(context.Background(), a); !worker.IsPermanent(err) {
@@ -108,5 +109,13 @@ func TestSetRefusesOtherActions(t *testing.T) {
 	}
 	if f.writes != 0 {
 		t.Errorf("%d writes, want none", f.writes)
+	}
+	// The text differs from the previous release's "not a fix-suggestions
+	// set", which the task_provider migration's trigger refuses to
+	// dead-letter.
+	want := `permanent: malformed fix-suggestions set: set-fix-suggestions task/7 "maybe"`
+	if err := c.Execute(context.Background(), action.New(action.SetFixSuggestions, action.Task(7), "maybe")); err == nil ||
+		err.Error() != want {
+		t.Errorf("bad value: %v, want %q", err, want)
 	}
 }

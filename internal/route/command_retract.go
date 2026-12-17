@@ -47,7 +47,7 @@ func (r Router) cmdRetract(fd *FamilyDecision, t event.Task, c event.Command, le
 		refuse(fd, ReasonNothingQueued)
 		return
 	}
-	retract := action.New(action.RetractRun, action.VikunjaTask(t.ID), "")
+	retract := action.New(action.RetractRun, action.Task(t.ID), "")
 	retract.Detail = strings.Join(queued, ",")
 	fd.Outcome, fd.Actions = Act, append(fd.Actions, retract)
 }

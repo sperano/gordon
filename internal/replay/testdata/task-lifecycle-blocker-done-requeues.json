@@ -10,7 +10,7 @@
           "project_id": 3
         },
         "gordon": {
-          "requeue": "mark-done:vikunja/task/5000",
+          "requeue": "mark-done:task/5000",
           "depth": 0
         }
       }
@@ -57,7 +57,7 @@
   "ledger": {},
   "expect": {
     "outcome": "ignore",
-    "delivery_key": "task/updated/5000/45346112fa5c0c045579f024967c98bb",
+    "delivery_key": "task/updated/5000/955d8197e249d3af80fad3b548c6cb5b",
     "request_key": "task/5000",
     "families": [
       {

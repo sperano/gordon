@@ -337,7 +337,8 @@ func TestErrorClassification(t *testing.T) {
 	if isAmbiguous(base) || IsPermanent(base) {
 		t.Fatal("plain error classified")
 	}
-	if provider(action.KelosTask("ns", "n")) != "kelos" || provider(action.VikunjaTask(1)) != "vikunja" {
+	if provider(action.KelosTask("ns", "n")) != "kelos" || provider(action.Task(1)) != "task" ||
+		provider(action.TaskProject(1)) != "task" {
 		t.Fatal("provider of target")
 	}
 }

@@ -14,7 +14,7 @@ import (
 // TestFamilyStatus covers each family's status change in a task.updated
 // decision.
 func TestFamilyStatus(t *testing.T) {
-	target := action.VikunjaTask(5)
+	target := action.Task(5)
 	held := func(kind string) []action.Action { return []action.Action{action.Notice(target, kind, "6")} }
 	markDone := []action.Action{action.New(action.MarkDone, target, "")}
 	notify := []action.Action{action.Notice(target, notice.StepsWaiting, "sha")}

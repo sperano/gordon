@@ -14,7 +14,7 @@ func TestStepsNoticesPostTheDecisionsText(t *testing.T) {
 		f := newFake(t)
 		f.put(Task{ID: 5, ProjectID: 3})
 		ex := executor(f, nil)
-		a := action.New(action.PostNotice, action.VikunjaTask(5), kind)
+		a := action.New(action.PostNotice, action.Task(5), kind)
 		a.Key += ":vik-5-sillage-step1-01234567"
 		a.Detail = "<p>" + kind + " text</p>" + "<!-- kelos:" + kind + " -->"
 		for range 2 {

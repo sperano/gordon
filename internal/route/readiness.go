@@ -225,7 +225,7 @@ func (r Router) gate(proj profile.Project, rd *Readiness, led Ledger) *gate {
 	pr := rd.PullRequest
 	return &gate{r: r, proj: proj, rd: rd, led: led,
 		head:   notice.Head{Repo: pr.Repository, Number: pr.Number, SHA: pr.HeadSHA},
-		target: action.VikunjaTask(rd.Task.ID), comments: rd.TaskComments}
+		target: action.Task(rd.Task.ID), comments: rd.TaskComments}
 }
 
 // add queues a, after the pr-open notice when this decision posts one.

@@ -27,7 +27,7 @@ func (r Router) cmdSetAgent(fd *FamilyDecision, c event.Command, t event.Task, l
 	case len(liveRuns(t, led)) > 0:
 		refuse(fd, ReasonRunActive)
 	default:
-		a := action.New(action.SetAgent, action.VikunjaTask(t.ID), c.Agent)
+		a := action.New(action.SetAgent, action.Task(t.ID), c.Agent)
 		a.Key += ":" + c.Key
 		fd.Outcome, fd.Actions = Act, []action.Action{a}
 	}

@@ -234,8 +234,8 @@ func TestPROpenOnAnOpenTask(t *testing.T) {
 	fd := d.Families[1]
 	expectFamily(t, fd, run.PROpen, route.Act, "")
 	want := []action.Action{
-		{Key: "add-label:vikunja/task/5:pr open", Kind: action.AddLabel, Target: action.VikunjaTask(5), Value: "pr open"},
-		{Key: "post-notice:vikunja/task/5:pr-open:sperano/vigie#4", Kind: action.PostNotice, Target: action.VikunjaTask(5),
+		{Key: "add-label:task/5:pr open", Kind: action.AddLabel, Target: action.Task(5), Value: "pr open"},
+		{Key: "post-notice:task/5:pr-open:sperano/vigie#4", Kind: action.PostNotice, Target: action.Task(5),
 			Value: route.NoticePROpen, Detail: "sperano/vigie#4"},
 	}
 	if !reflect.DeepEqual(fd.Actions, want) {
@@ -254,7 +254,7 @@ func TestTaskLink(t *testing.T) {
 	if len(d.Families) != 2 {
 		t.Fatalf("families %+v", d.Families)
 	}
-	if got := keys(d.Families[1].Actions); !slices.Equal(got, []string{"post-notice:vikunja/task/5:pr-open:sperano/vigie#4"}) {
+	if got := keys(d.Families[1].Actions); !slices.Equal(got, []string{"post-notice:task/5:pr-open:sperano/vigie#4"}) {
 		t.Errorf("pr-open on a done, labelled task: %v", got)
 	}
 	other := r.Decide(prEvent(t, agent), withLinked(route.State{PullRequest: openPR(), Task: &event.Task{ID: 6, GordonID: 6}}), replay.Ledger{})
@@ -263,15 +263,15 @@ func TestTaskLink(t *testing.T) {
 	shut := &event.PullRequest{Repository: repo, Number: 4, State: "closed"}
 	labelled := &event.Task{ID: 5, GordonID: 5, Labels: []string{"in progress", "pr open", "action-needed"}}
 	fd := family(t, r.Decide(prEvent(t, closed), withLinked(route.State{PullRequest: shut, Task: labelled}), replay.Ledger{}))
-	want := []string{"remove-label:vikunja/task/5:pr open"}
+	want := []string{"remove-label:task/5:pr open"}
 	if fd.Family != run.MergeClose || !slices.Equal(keys(fd.Actions), want) {
 		t.Errorf("unmerged close %s %v, want %v", fd.Family, keys(fd.Actions), want)
 	}
 	mergedSince := &event.PullRequest{Repository: repo, Number: 4, State: "closed", Merged: true}
 	fd = family(t, r.Decide(prEvent(t, closed), withLinked(route.State{PullRequest: mergedSince, Task: labelled}), replay.Ledger{}))
-	want = []string{"mark-done:vikunja/task/5", "remove-label:vikunja/task/5:pr open",
-		"post-notice:vikunja/task/5:merged:sperano/vigie#4",
-		"post-notice:vikunja/task/5:merge-steps:sperano/vigie#4"}
+	want = []string{"mark-done:task/5", "remove-label:task/5:pr open",
+		"post-notice:task/5:merged:sperano/vigie#4",
+		"post-notice:task/5:merge-steps:sperano/vigie#4"}
 	if !slices.Equal(keys(fd.Actions), want) {
 		t.Errorf("unmerged delivery of a merged PR %v, want %v", keys(fd.Actions), want)
 	}

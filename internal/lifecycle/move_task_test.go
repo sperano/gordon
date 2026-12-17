@@ -12,7 +12,7 @@ import (
 
 // moveToDummy is the move-task of task 5 to project dummy (Vikunja 142).
 func moveToDummy() action.Action {
-	a := action.New(action.MoveTask, action.VikunjaTask(5), "142")
+	a := action.New(action.MoveTask, action.Task(5), "142")
 	a.Key += ":web-k1"
 	a.Detail = "dummy"
 	return a
@@ -41,8 +41,8 @@ func TestMoveTask(t *testing.T) {
 	if got := f.get(5); got.ProjectID != 142 || got.Title != "Misfiled" || !slices.Equal(labels(got), []string{"in progress"}) {
 		t.Errorf("task %+v, want it kept in project 142", got)
 	}
-	if f.g.target != "vikunja/task/5" || f.g.key != a.Key {
-		t.Errorf("lock %q %q, want vikunja/task/5 %q", f.g.target, f.g.key, a.Key)
+	if f.g.target != "task/5" || f.g.key != a.Key {
+		t.Errorf("lock %q %q, want task/5 %q", f.g.target, f.g.key, a.Key)
 	}
 	wantWrites := []string{"project 5 dummy"}
 	if !slices.Equal(f.g.writes, wantWrites) {
@@ -77,7 +77,7 @@ func TestMoveTaskFailsPermanently(t *testing.T) {
 	f := moveFake(t)
 	ex := executor(f, nil)
 	onProject, missing := moveToDummy(), moveToDummy()
-	onProject.Target, missing.Target = action.VikunjaProject(3), action.VikunjaTask(404)
+	onProject.Target, missing.Target = action.TaskProject(3), action.Task(404)
 	noID, noName := moveToDummy(), moveToDummy()
 	noID.Value, noName.Detail = "dummy", ""
 	for name, a := range map[string]action.Action{"a project": onProject, "no project id": noID, "no name": noName,

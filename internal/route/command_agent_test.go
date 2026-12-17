@@ -37,8 +37,8 @@ func TestCommandComment(t *testing.T) {
 			}
 			fd := d.Families[0]
 			expectFamily(t, fd, run.TaskCommand, route.Act, "")
-			want := []action.Action{{Key: "post-notice:vikunja/task/5:agent-reply:k1", Kind: action.PostNotice,
-				Target: "vikunja/task/5", Value: notice.AgentReply,
+			want := []action.Action{{Key: "post-notice:task/5:agent-reply:k1", Kind: action.PostNotice,
+				Target: "task/5", Value: notice.AgentReply,
 				Detail: `{"agent":"` + c.agent + `","text":"Done: **see** the PR."}`}}
 			if !slices.Equal(fd.Actions, want) {
 				t.Errorf("actions %+v, want %+v", fd.Actions, want)
@@ -69,11 +69,11 @@ func TestCommandSetFlag(t *testing.T) {
 		want    []string
 	}{
 		{"sets local", event.CommandFlag{Name: event.FlagLocal, Set: true}, nil, route.Act, "",
-			[]string{"add-label:vikunja/task/5:local"}},
+			[]string{"add-label:task/5:local"}},
 		{"clears manual steps", event.CommandFlag{Name: event.FlagManualSteps}, []string{route.ManualStepsLabel}, route.Act, "",
-			[]string{"remove-label:vikunja/task/5:manual steps after merge"}},
+			[]string{"remove-label:task/5:manual steps after merge"}},
 		{"sets manual steps", event.CommandFlag{Name: event.FlagManualSteps, Set: true}, nil, route.Act, "",
-			[]string{"add-label:vikunja/task/5:manual steps after merge"}},
+			[]string{"add-label:task/5:manual steps after merge"}},
 		{"local already set", event.CommandFlag{Name: event.FlagLocal, Set: true}, []string{route.LocalLabel},
 			route.Duplicate, route.ReasonFlagSet, nil},
 		{"local already clear", event.CommandFlag{Name: event.FlagLocal}, []string{route.ManualStepsLabel},

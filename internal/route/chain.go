@@ -51,7 +51,7 @@ func (r Router) chain(proj profile.Project, st State, led Ledger, status string)
 		agent, b := r.assignment(parent)
 		if b != nil {
 			fd.Outcome, fd.Reason = Act, b.reason
-			fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(parent.ID), notice.ChainNoAgent, ""))
+			fd.Actions = append(fd.Actions, action.Notice(action.Task(parent.ID), notice.ChainNoAgent, ""))
 			return fd, true
 		}
 		r.chainStep(&fd, proj, parent, agent, st, led)
@@ -82,7 +82,7 @@ func (r Router) inFlight(t event.Task, led Ledger) bool {
 // comments): no longer in flight, the owner stopped it.
 func startedBy(parent int64, comments []event.TaskComment) func(event.Task) bool {
 	return func(t event.Task) bool {
-		return notice.ChainStartedFor(comments, action.VikunjaTask(parent), t.ID)
+		return notice.ChainStartedFor(comments, action.Task(parent), t.ID)
 	}
 }
 
@@ -96,7 +96,7 @@ func startedBy(parent int64, comments []event.TaskComment) func(event.Task) bool
 func (r Router) next(fd *FamilyDecision, parent, sub event.Task, agent string) bool {
 	p := r.Config.Policy
 	if p.NoAgentLabel != "" && sub.HasLabel(p.NoAgentLabel) {
-		fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(parent.ID), notice.ChainWaiting, itoa(sub.ID)))
+		fd.Actions = append(fd.Actions, action.Notice(action.Task(parent.ID), notice.ChainWaiting, itoa(sub.ID)))
 		return false
 	}
 	fd.Starts = append(fd.Starts, Start{TaskID: sub.ID, Agent: agent, Chain: parent.ID})

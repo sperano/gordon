@@ -14,7 +14,7 @@ const siblingParent = 1
 
 // overlapNotice is the parent's pr-overlap notice key of a pair.
 func overlapNotice(earlier, later int64) string {
-	return "post-notice:vikunja/task/1:pr-overlap:" + notice.Pair{Earlier: earlier, Later: later}.Detail()
+	return "post-notice:task/1:pr-overlap:" + notice.Pair{Earlier: earlier, Later: later}.Detail()
 }
 
 // heldNotice is task 5's merge-held notice key, waiting for earlier.

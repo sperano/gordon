@@ -269,7 +269,7 @@ type ProposalDecision struct {
 // a close command writes them. The store queues them for a proposal the
 // owner rejects after its subtask was created.
 func RejectedClose(subtask int64) []action.Action {
-	target := action.VikunjaTask(subtask)
+	target := action.Task(subtask)
 	label := action.New(action.AddLabel, target, WontDoLabel)
 	return []action.Action{label, action.New(action.MarkDone, target, "").WaitFor(label)}
 }

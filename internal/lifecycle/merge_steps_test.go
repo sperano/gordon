@@ -15,7 +15,7 @@ import (
 const stepsBody = `<p>Once the PR is merged, run:</p><pre><code class="language-sh">just dns</code></pre>`
 
 func mergeStepsAction(pr string) action.Action {
-	return action.Notice(action.VikunjaTask(5), notice.MergeSteps, pr)
+	return action.Notice(action.Task(5), notice.MergeSteps, pr)
 }
 
 // TestMergeStepsReposted: the latest steps comment is reposted once,

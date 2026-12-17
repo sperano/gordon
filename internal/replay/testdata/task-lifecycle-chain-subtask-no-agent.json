@@ -81,9 +81,9 @@
         "outcome": "act",
         "actions": [
           {
-            "key": "post-notice:vikunja/task/4380:chain-waiting:4381",
+            "key": "post-notice:task/4380:chain-waiting:4381",
             "kind": "post-notice",
-            "target": "vikunja/task/4380",
+            "target": "task/4380",
             "value": "chain-waiting",
             "detail": "4381"
           }

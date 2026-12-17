@@ -10,7 +10,7 @@
           "project_id": 1
         },
         "gordon": {
-          "requeue": "mark-done:vikunja/task/5001",
+          "requeue": "mark-done:task/5001",
           "depth": 0
         }
       }
@@ -62,7 +62,7 @@
   ],
   "expect": {
     "outcome": "act",
-    "delivery_key": "task/updated/5001/4b7396f83a73814b358468372ebfc5f7",
+    "delivery_key": "task/updated/5001/0da90f65edb46cb87f36139868299e1b",
     "request_key": "task/5001",
     "families": [
       {
@@ -77,9 +77,9 @@
         "outcome": "act",
         "actions": [
           {
-            "key": "create-push-task:vikunja/project/1:agentshared:9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a291807",
+            "key": "create-push-task:task/project/1:agentshared:9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a291807",
             "kind": "create-push-task",
-            "target": "vikunja/project/1",
+            "target": "task/project/1",
             "value": "agentshared",
             "detail": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a291807"
           }

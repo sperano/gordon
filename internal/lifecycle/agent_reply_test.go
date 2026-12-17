@@ -12,7 +12,7 @@ import (
 
 // agentReply is the agent reply action of command key on task 5.
 func agentReply(key, text string) action.Action {
-	a := action.New(action.PostNotice, action.VikunjaTask(5), notice.AgentReply)
+	a := action.New(action.PostNotice, action.Task(5), notice.AgentReply)
 	a.Key += ":" + key
 	a.Detail = notice.NewAgentReply("claude-opus", text).String()
 	return a
@@ -107,7 +107,7 @@ func TestAgentReplyIsNoNotice(t *testing.T) {
 			ex := executor(f, nil)
 			md := "MERGED: [#1](https://github.com/o/r/pull/1)"
 			seed(f.thread, md)
-			merged := action.Notice(action.VikunjaTask(5), notice.Merged, "o/r#1")
+			merged := action.Notice(action.Task(5), notice.Merged, "o/r#1")
 			if err := ex.Execute(ctx, merged); err != nil {
 				t.Fatal(err)
 			}

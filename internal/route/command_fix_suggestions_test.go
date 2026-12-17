@@ -23,8 +23,8 @@ func TestCommandSetFixSuggestions(t *testing.T) {
 		d, fd := decideCmd(t, router(), event.Command{Name: event.CommandSetFixSuggestions, FixSuggestions: &on},
 			route.State{Task: openTask(nil)}, replay.Ledger{})
 		expectFamily(t, fd, run.TaskCommand, route.Act, "")
-		want := []action.Action{{Key: "set-fix-suggestions:vikunja/task/5:" + c.value + ":" + cmdKey,
-			Kind: action.SetFixSuggestions, Target: "vikunja/task/5", Value: c.value}}
+		want := []action.Action{{Key: "set-fix-suggestions:task/5:" + c.value + ":" + cmdKey,
+			Kind: action.SetFixSuggestions, Target: "task/5", Value: c.value}}
 		if !slices.Equal(fd.Actions, want) {
 			t.Errorf("actions %+v, want %+v", fd.Actions, want)
 		}

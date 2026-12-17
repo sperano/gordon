@@ -64,7 +64,7 @@ func (r Router) prOpen(fd *FamilyDecision, sent, pr event.PullRequest, t event.T
 		fd.Outcome, fd.Reason = Stale, ReasonPullRequestClosed
 		return
 	}
-	p, target := r.Config.Policy, action.VikunjaTask(t.ID)
+	p, target := r.Config.Policy, action.Task(t.ID)
 	if !t.HasLabel(p.PROpenLabel) {
 		fd.Actions = append(fd.Actions, action.New(action.AddLabel, target, p.PROpenLabel))
 	}
@@ -87,7 +87,7 @@ func (r Router) mergeClose(fd *FamilyDecision, sent, pr event.PullRequest, t eve
 		fd.Outcome, fd.Reason = Stale, ReasonReopened
 		return nil
 	}
-	p, target := r.Config.Policy, action.VikunjaTask(t.ID)
+	p, target := r.Config.Policy, action.Task(t.ID)
 	labels, merged := p.CloseLabels, sent.Merged || pr.Merged
 	bind := merged && steps != nil && len(steps.Declared) > 0
 	if bind && !mergeCommit.MatchString(pr.MergeSHA) {

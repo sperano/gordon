@@ -59,9 +59,9 @@
         "outcome": "act",
         "actions": [
           {
-            "key": "create-push-task:vikunja/project/1:agentshared:4f2a9c1e0b7d3a5c8e6f1a2b3c4d5e6f7a8b9c0d",
+            "key": "create-push-task:task/project/1:agentshared:4f2a9c1e0b7d3a5c8e6f1a2b3c4d5e6f7a8b9c0d",
             "kind": "create-push-task",
-            "target": "vikunja/project/1",
+            "target": "task/project/1",
             "value": "agentshared",
             "detail": "4f2a9c1e0b7d3a5c8e6f1a2b3c4d5e6f7a8b9c0d"
           }

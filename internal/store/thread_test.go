@@ -65,7 +65,7 @@ func TestTaskThreadAsTheWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ws.Close()
-	e := store.TranscriptEntry{TaskID: 5, Key: "post-notice:vikunja/task/5:start:x", Source: store.SourceGordon,
+	e := store.TranscriptEntry{TaskID: 5, Key: "post-notice:task/5:start:x", Source: store.SourceGordon,
 		Kind: store.KindNotice, Author: "gordon", Detail: "start", Body: "<p>STARTED</p>"}
 	for range 2 {
 		if err := ws.RecordKeyedEntry(ctx, e); err != nil {

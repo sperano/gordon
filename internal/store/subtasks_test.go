@@ -170,7 +170,7 @@ func TestDecideOnceUnderConcurrency(t *testing.T) {
 		t.Fatalf("%d decisions acted, states %v; want one decision, one state", acted, states)
 	}
 	var closes int
-	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM actions WHERE target = 'vikunja/task/100'`, nil, &closes)
+	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM actions WHERE target = 'task/100'`, nil, &closes)
 	if want := map[string]int{route.ProposalRejected: 2, route.ProposalApproved: 0}[states[0]]; closes != want {
 		t.Errorf("%d close actions for %s, want %d", closes, states[0], want)
 	}

@@ -15,9 +15,6 @@ import (
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// vikunjaTaskPrefix starts an action.VikunjaTask target.
-const vikunjaTaskPrefix = "vikunja/task/"
-
 // Store is the part of the store the flag writes use.
 type Store interface {
 	SetFixSuggestions(ctx context.Context, vikunjaID int64, on bool) error
@@ -66,11 +63,11 @@ func (c SuggestionsSetter) Recover(ctx context.Context, a action.Action) (bool, 
 // parse is the task id and the value of a set-fix-suggestions
 // action.
 func parse(a action.Action) (int64, bool, error) {
-	raw, ok := strings.CutPrefix(string(a.Target), vikunjaTaskPrefix)
+	raw, ok := strings.CutPrefix(string(a.Target), action.TaskPrefix)
 	id, err := strconv.ParseInt(raw, 10, 64)
 	valid := a.Value == action.FlagOn || a.Value == action.FlagOff
 	if a.Kind != action.SetFixSuggestions || !ok || err != nil || id <= 0 || !valid {
-		return 0, false, worker.Permanent(fmt.Errorf("not a fix-suggestions set: %s %s %q", a.Kind, a.Target,
+		return 0, false, worker.Permanent(fmt.Errorf("malformed fix-suggestions set: %s %s %q", a.Kind, a.Target,
 			a.Value))
 	}
 	return id, a.Value == action.FlagOn, nil

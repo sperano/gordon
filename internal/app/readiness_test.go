@@ -29,7 +29,7 @@ func TestReadinessKindsAreRouted(t *testing.T) {
 	}
 	out := map[action.Kind]worker.Executor{}
 	lifecycleExecutors(out, cfg, nil, nil, app, nil)
-	if got := providers(t, out[action.Notify]); !slices.Equal(got, []string{upstream.ProviderVikunja}) {
+	if got := providers(t, out[action.Notify]); !slices.Equal(got, []string{upstream.ProviderTask}) {
 		t.Errorf("notify writes to %v", got)
 	}
 	if got := providers(t, out[action.MergePullRequest]); !slices.Equal(got, []string{upstream.ProviderGitHub}) {
@@ -39,7 +39,7 @@ func TestReadinessKindsAreRouted(t *testing.T) {
 	if _, ok := gh.Tasks.(*lifecycle.Executor); !ok {
 		t.Errorf("a refused merge reports through %T, want the task lifecycle executor", gh.Tasks)
 	}
-	vk := out[action.Notify].(worker.ByProvider).Executors[upstream.ProviderVikunja].(*lifecycle.Executor)
+	vk := out[action.Notify].(worker.ByProvider).Executors[upstream.ProviderTask].(*lifecycle.Executor)
 	if vk.Ntfy == nil || vk.Ntfy.URL != "https://ntfy.example" || vk.Ntfy.Topic != "t" || vk.Ntfy.Token != "n" {
 		t.Errorf("ntfy %+v", vk.Ntfy)
 	}

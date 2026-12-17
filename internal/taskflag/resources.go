@@ -57,12 +57,12 @@ func (c ResourcesSetter) Recover(ctx context.Context, a action.Action) (bool, er
 // parseResources is the task id and the choices of a
 // set-resources action.
 func parseResources(a action.Action) (int64, route.Resources, error) {
-	raw, ok := strings.CutPrefix(string(a.Target), vikunjaTaskPrefix)
+	raw, ok := strings.CutPrefix(string(a.Target), action.TaskPrefix)
 	id, err := strconv.ParseInt(raw, 10, 64)
 	var r event.CommandResources
 	bad := json.Unmarshal([]byte(a.Detail), &r)
 	if a.Kind != action.SetResources || !ok || err != nil || id <= 0 || bad != nil {
-		return 0, route.Resources{}, worker.Permanent(fmt.Errorf("not a resources set: %s %s %q", a.Kind, a.Target,
+		return 0, route.Resources{}, worker.Permanent(fmt.Errorf("malformed resources set: %s %s %q", a.Kind, a.Target,
 			a.Detail))
 	}
 	return id, route.Resources{Cores: r.Cores, Memory: r.Memory}, nil
