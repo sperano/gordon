@@ -326,7 +326,9 @@ type ComplexityRoot struct {
 		SetResources          func(childComplexity int, id ID, key string, cores string, memory string) int
 		SnoozeTask            func(childComplexity int, id ID, days *int, until *time.Time, untilUnblocked *bool) int
 		StartTask             func(childComplexity int, id ID, key string, agent *string) int
+		SubscribeWebPush      func(childComplexity int, endpoint string, p256dh string, auth string) int
 		UnsnoozeTask          func(childComplexity int, id ID) int
+		UnsubscribeWebPush    func(childComplexity int, endpoint string) int
 		UpdateProjectSettings func(childComplexity int, project string, settings ProjectSettingsInput, ifUpdatedAt *time.Time) int
 	}
 
@@ -482,6 +484,7 @@ type ComplexityRoot struct {
 		Task               func(childComplexity int, id ID) int
 		TaskByVikunjaID    func(childComplexity int, vikunjaID int) int
 		TaskGraph          func(childComplexity int, id ID) int
+		WebPushKey         func(childComplexity int) int
 	}
 
 	QuickAdd struct {
@@ -788,6 +791,8 @@ type MutationResolver interface {
 	SnoozeTask(ctx context.Context, id ID, days *int, until *time.Time, untilUnblocked *bool) (*TaskSummary, error)
 	UnsnoozeTask(ctx context.Context, id ID) (*TaskSummary, error)
 	MarkNotificationsRead(ctx context.Context, upTo ID, task *ID) (int, error)
+	SubscribeWebPush(ctx context.Context, endpoint string, p256dh string, auth string) (bool, error)
+	UnsubscribeWebPush(ctx context.Context, endpoint string) (bool, error)
 	SetResources(ctx context.Context, id ID, key string, cores string, memory string) (*CommandReceipt, error)
 	SetPriority(ctx context.Context, id ID, priority *TaskPriority) (*TaskSummary, error)
 	SetGlobalChatTemplate(ctx context.Context, template string) (*GlobalChat, error)
@@ -816,6 +821,7 @@ type QueryResolver interface {
 	BuildOutput(ctx context.Context, taskName string) (*RunStream, error)
 	CancelBuildOutcome(ctx context.Context, key string) (*CommandOutcome, error)
 	Notifications(ctx context.Context) (*Notifications, error)
+	WebPushKey(ctx context.Context) (*string, error)
 	Pods(ctx context.Context) (*Pods, error)
 	GlobalChat(ctx context.Context) (*GlobalChat, error)
 }
@@ -2132,6 +2138,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.StartTask(childComplexity, args["id"].(ID), args["key"].(string), args["agent"].(*string)), true
+	case "Mutation.subscribeWebPush":
+		if e.ComplexityRoot.Mutation.SubscribeWebPush == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_subscribeWebPush_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SubscribeWebPush(childComplexity, args["endpoint"].(string), args["p256dh"].(string), args["auth"].(string)), true
 	case "Mutation.unsnoozeTask":
 		if e.ComplexityRoot.Mutation.UnsnoozeTask == nil {
 			break
@@ -2143,6 +2160,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UnsnoozeTask(childComplexity, args["id"].(ID)), true
+	case "Mutation.unsubscribeWebPush":
+		if e.ComplexityRoot.Mutation.UnsubscribeWebPush == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_unsubscribeWebPush_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UnsubscribeWebPush(childComplexity, args["endpoint"].(string)), true
 	case "Mutation.updateProjectSettings":
 		if e.ComplexityRoot.Mutation.UpdateProjectSettings == nil {
 			break
@@ -2889,6 +2917,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.TaskGraph(childComplexity, args["id"].(ID)), true
+	case "Query.webPushKey":
+		if e.ComplexityRoot.Query.WebPushKey == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.WebPushKey(childComplexity), true
 
 	case "QuickAdd.agent":
 		if e.ComplexityRoot.QuickAdd.Agent == nil {
@@ -6415,6 +6449,36 @@ func (ec *executionContext) field_Mutation_startTask_args(ctx context.Context, r
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_subscribeWebPush_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "endpoint",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["endpoint"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "p256dh",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["p256dh"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "auth",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["auth"] = arg2
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_unsnoozeTask_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -6426,6 +6490,20 @@ func (ec *executionContext) field_Mutation_unsnoozeTask_args(ctx context.Context
 		return nil, err
 	}
 	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_unsubscribeWebPush_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "endpoint",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["endpoint"] = arg0
 	return args, nil
 }
 
@@ -11883,6 +11961,120 @@ func (ec *executionContext) fieldContext_Mutation_markNotificationsRead(ctx cont
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_subscribeWebPush(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_subscribeWebPush(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SubscribeWebPush(ctx, fc.Args["endpoint"].(string), fc.Args["p256dh"].(string), fc.Args["auth"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.ForwardAuthOnly == nil {
+					var zeroVal bool
+					return zeroVal, errors.New("directive forwardAuthOnly is not implemented")
+				}
+				return ec.Directives.ForwardAuthOnly(ctx, nil, directive0)
+			}
+
+			next = directive1
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_subscribeWebPush(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_subscribeWebPush_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_unsubscribeWebPush(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_unsubscribeWebPush(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UnsubscribeWebPush(ctx, fc.Args["endpoint"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.ForwardAuthOnly == nil {
+					var zeroVal bool
+					return zeroVal, errors.New("directive forwardAuthOnly is not implemented")
+				}
+				return ec.Directives.ForwardAuthOnly(ctx, nil, directive0)
+			}
+
+			next = directive1
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_unsubscribeWebPush(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_unsubscribeWebPush_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_setResources(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -14949,6 +15141,29 @@ func (ec *executionContext) fieldContext_Query_notifications(_ context.Context, 
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _Query_webPushKey(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_webPushKey(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().WebPushKey(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Query_webPushKey(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Query", field, true, true, "String")
 }
 
 func (ec *executionContext) _Query_pods(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
@@ -23184,6 +23399,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "subscribeWebPush":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_subscribeWebPush(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "unsubscribeWebPush":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_unsubscribeWebPush(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "setResources":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_setResources(ctx, field)
@@ -24190,6 +24419,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_notifications(ctx, field)
+				})
+		case "webPushKey":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_webPushKey(ctx, field)
 				})
 		case "pods":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,

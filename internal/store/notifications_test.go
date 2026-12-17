@@ -147,7 +147,8 @@ func TestMarkNotificationsRead(t *testing.T) {
 // TestGrantNotifications: a worker writing a status notifies through
 // the trigger without a right on the table; the web role reads and
 // marks read, but neither inserts, deletes nor rewrites a row; the
-// worker and the receiver cannot read the table.
+// worker reads only the columns a push needs (store.PushNote) and the
+// receiver cannot read the table.
 func TestGrantNotifications(t *testing.T) {
 	owner, web, dbURL, webName := webRole(t)
 	worker := role(t, dbURL)
@@ -164,7 +165,8 @@ func TestGrantNotifications(t *testing.T) {
 	}
 	deniedAs(t, dbURL, webName, `INSERT INTO notifications (task_id, kind) SELECT id, 'waiting_on_you' FROM tasks LIMIT 1`,
 		`DELETE FROM notifications`, `UPDATE notifications SET kind = 'ready_to_merge'`, `UPDATE notifications SET at = now()`)
-	deniedAs(t, dbURL, worker, `SELECT 1 FROM notifications`, `UPDATE notifications SET read_at = now()`)
+	deniedAs(t, dbURL, worker, `SELECT at FROM notifications`, `UPDATE notifications SET read_at = now()`,
+		`DELETE FROM notifications`)
 	deniedAs(t, dbURL, receiver, `SELECT 1 FROM notifications`)
 }
 
