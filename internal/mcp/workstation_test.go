@@ -382,7 +382,7 @@ func TestWorkstationLifecycleToolsRefuseAnArchivedTask(t *testing.T) {
 				return
 			}
 			want := "task 9 is archived (read-only): Gordon refuses every command on it but a cancel of a run " +
-				"still live (task-archived)"
+				"still live and a go or no-go on its agent's subtasks (task-archived)"
 			if got := f.callError(c.tool, `{"task_id":9}`); got != want {
 				t.Errorf("%q, want %q", got, want)
 			}

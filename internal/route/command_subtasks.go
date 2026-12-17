@@ -203,7 +203,7 @@ func cmdWaitSubtasks(fd *FamilyDecision, c event.Command, t event.Task, st State
 // for the owner (event.AskKeyPrefix): a command under Gordon's own key or
 // an agent's that is no ask's is refused (the MCP server sends none but
 // an ask's, and Parse refuses one on a synthetic row or an agent's row
-// that is no ask's). An ask's decides an archived parent's too
+// that is no ask's). An archived parent's are decided too
 // (touchesArchived): its proposals' subtasks are live tasks. The
 // store makes each transition once, from proposed; a no-go naming an
 // approved subtask not created yet rejects it too (Rejectable). A
