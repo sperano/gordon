@@ -248,7 +248,7 @@ func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any,
 		case IsWorkstation(who.Identity):
 			return s.callWorkstation(ctx, who.Identity, req.Params)
 		case who.Ask:
-			return s.callTool(ctx, who.Task, s.askRunners(), req.Params)
+			return s.callTool(withAsker(ctx, who.Agent), who.Task, s.askRunners(), req.Params)
 		}
 		return s.callTool(ctx, who.Task, s.runners(), req.Params)
 	default:

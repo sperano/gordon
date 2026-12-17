@@ -15,10 +15,12 @@ import (
 
 // Commands stores an agent's commands in the inbox (store.Store): the
 // worker decides them from fresh state and writes them through the
-// outbox, like the /v2/ API's.
+// outbox, like the /v2/ API's. AcceptAskOwnerCommand stores an owner's
+// command an ask Session sends (sendForOwner), recorded as its agent's.
 type Commands interface {
 	AcceptAgentCommand(ctx context.Context, c event.Command) (string, bool, error)
 	AcceptAgentFiledTask(ctx context.Context, c event.Command, filer int64) (string, bool, error)
+	AcceptAskOwnerCommand(ctx context.Context, c event.Command, agent string) (string, bool, error)
 }
 
 // Write tool names.

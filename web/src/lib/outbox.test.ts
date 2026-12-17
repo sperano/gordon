@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { commandKey, type Outcome, type Receipt } from './commands';
-import { Outbox, pollStored } from './outbox.svelte';
+import { COMMAND_PROBLEM_MS, commandFadeMs, Outbox, pollStored, type Tracked } from './outbox.svelte';
 import { entry } from './thread.fixture';
 
 /** A task mirroring Vikunja task 1001: commands name it by its Vikunja id. */
@@ -155,6 +155,24 @@ describe('Outbox fades', () => {
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
+	it('stops fading a failed item once it is sent again', async () => {
+		vi.useFakeTimers();
+		const box = new Outbox(keys());
+		let fail = true;
+		await box.send('closeTask', 'Close', '', async () => {
+			if (fail) {
+				throw new Error('down');
+			}
+			return receipt();
+		});
+		box.fade('k1', FADE_MS);
+		fail = false;
+		await box.retry('k1');
+		expect(vi.getTimerCount()).toBe(0);
+		vi.advanceTimersByTime(FADE_MS);
+		expect(box.items.map((i) => [i.key, i.state])).toEqual([['k1', 'stored']]);
+	});
+
 	it('leaves every item once its fades are stopped', async () => {
 		const box = await twoItems();
 		box.fade('k1', FADE_MS);
@@ -305,5 +323,42 @@ describe('Outbox stored outcomes', () => {
 		expect(box.tracked(TASK, []).map((i) => i.outcome)).toEqual([{ state: 'recorded' }, { state: 'unknown' }]);
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(read).toHaveBeenCalledTimes(5);
+	});
+});
+
+describe('commandFadeMs', () => {
+	const DONE_MS = 7;
+	const item = (over: Partial<Tracked>): Tracked => ({
+		key: 'k1',
+		slot: 'rereview',
+		label: 'Re-review',
+		text: '',
+		state: 'stored',
+		duplicate: false,
+		send: async () => receipt(),
+		outcome: { state: 'waiting' },
+		inThread: false,
+		...over
+	});
+
+	it('clears a done command after the done time', () => {
+		expect(commandFadeMs(item({ outcome: { state: 'recorded' } }), DONE_MS)).toBe(DONE_MS);
+	});
+
+	it('clears a command not sent, refused, failed or unanswered after COMMAND_PROBLEM_MS', () => {
+		const settled = [
+			item({ state: 'failed', error: 'down' }),
+			item({ outcome: { state: 'refused', unchanged: false, reason: 'state-mismatch' } }),
+			item({ outcome: { state: 'refused', unchanged: true, reason: 'auto-merge-set' } }),
+			item({ outcome: { state: 'failed', reason: 'dead-lettered' } }),
+			item({ outcome: { state: 'unknown' } })
+		];
+		expect(settled.map((i) => commandFadeMs(i, DONE_MS))).toEqual(settled.map(() => COMMAND_PROBLEM_MS));
+	});
+
+	it('keeps a command still sending or waiting for the worker', () => {
+		// A retried command the transcript already shows done still waits for its send.
+		const pending = [item({ state: 'sending' }), item({ state: 'sending', outcome: { state: 'recorded' } }), item({})];
+		expect(pending.map((i) => commandFadeMs(i, DONE_MS))).toEqual([undefined, undefined, undefined]);
 	});
 });

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -56,6 +57,77 @@ func TestAuthenticateRefusesForgedAskTokens(t *testing.T) {
 		"truncated MAC":       "gmcp1_ask-2080_" + askMAC[:10],
 	} {
 		if p, err := k.Authenticate(token); !errors.Is(err, errBadToken) || p != (Principal{}) {
+			t.Errorf("%s: Authenticate = %+v, %v; want errBadToken", name, p, err)
+		}
+	}
+}
+
+// askHookToken is the token the hollingsworth ask hook takes from an
+// ask's message: an agent-bound token must still match it.
+var askHookToken = regexp.MustCompile(`^gmcp1_ask-(\d+)_[A-Za-z0-9_-]+$`)
+
+// TestMintAskAsNamesItsAgent: the agent in base64url, then the HMAC of
+// the task and the agent; it authenticates as the ask of that agent,
+// matches the ask hook's pattern, and is no task token.
+func TestMintAskAsNamesItsAgent(t *testing.T) {
+	k := keyring(t)
+	token, err := k.MintAskAs(2080, "claude-opus")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := hmac.New(sha256.New, testKey)
+	h.Write([]byte("gordon-mcp/v1/ask-agent/2080/claude-opus"))
+	want := "gmcp1_ask-2080_Y2xhdWRlLW9wdXM_" + base64.RawURLEncoding.EncodeToString(h.Sum(nil))
+	if token != want {
+		t.Fatalf("MintAskAs = %q, want %q", token, want)
+	}
+	if m := askHookToken.FindStringSubmatch(token); m == nil || m[1] != "2080" {
+		t.Errorf("ask hook pattern does not take %q", token)
+	}
+	if p, err := k.Authenticate(token); err != nil || p != (Principal{Task: 2080, Ask: true, Agent: "claude-opus"}) {
+		t.Errorf("Authenticate = %+v, %v", p, err)
+	}
+	if task, err := k.Verify(token); !errors.Is(err, errBadToken) || task != 0 {
+		t.Errorf("Verify = %d, %v; want errBadToken", task, err)
+	}
+}
+
+// TestMintAskAsRefusesNoAgentName: an empty agent, one with a character
+// an agent name never holds, or one too long, gets no token.
+func TestMintAskAsRefusesNoAgentName(t *testing.T) {
+	for _, agent := range []string{"", "claude opus", "a/b", strings.Repeat("a", 65)} {
+		if token, err := keyring(t).MintAskAs(2080, agent); err == nil || token != "" {
+			t.Errorf("MintAskAs(%q) = %q, %v; want an error", agent, token, err)
+		}
+	}
+}
+
+// TestAuthenticateRefusesForgedAgentAskTokens: the agent is under the
+// MAC, so neither another agent, another task, an agentless ask's MAC,
+// nor a malformed agent part passes.
+func TestAuthenticateRefusesForgedAgentAskTokens(t *testing.T) {
+	k := keyring(t)
+	token, err := k.MintAskAs(2080, "claude-opus")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mac := token[len(token)-macLength:]
+	agentless := strings.SplitN(k.MintAsk(2080), "_", 3)[2]
+	enc := base64.RawURLEncoding.EncodeToString
+	for name, forged := range map[string]string{
+		"other agent":         "gmcp1_ask-2080_" + enc([]byte("codex")) + "_" + mac,
+		"other task":          "gmcp1_ask-2081_" + enc([]byte("claude-opus")) + "_" + mac,
+		"agentless MAC":       "gmcp1_ask-2080_" + enc([]byte("claude-opus")) + "_" + agentless,
+		"garbled agent":       "gmcp1_ask-2080_" + mac[:macLength-1] + "x" + "_" + mac,
+		"agent no name":       "gmcp1_ask-2080_" + enc([]byte("a b")) + "_" + mac,
+		"agent not base64url": "gmcp1_ask-2080_Y2xh!WRl_" + mac,
+		"agent non-canonical": "gmcp1_ask-2080_Y2xhdWRlLW9wdXN_" + mac,
+		"no separator":        "gmcp1_ask-2080_Y2xhdWRlLW9wdXMx" + mac,
+		"empty agent":         "gmcp1_ask-2080__" + mac,
+		"padded task":         "gmcp1_ask-02080_" + enc([]byte("claude-opus")) + "_" + mac,
+		"not an ask":          "gmcp1_2080_" + enc([]byte("claude-opus")) + "_" + mac,
+	} {
+		if p, err := k.Authenticate(forged); !errors.Is(err, errBadToken) || p != (Principal{}) {
 			t.Errorf("%s: Authenticate = %+v, %v; want errBadToken", name, p, err)
 		}
 	}

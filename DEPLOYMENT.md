@@ -121,11 +121,17 @@ so that two changes granting different tables edit different lines.
   body`, never `body_digest`; and the agent commands its MCP server
   accepts; a row policy refuses any row but `source` `vikunja`, `github`,
   `command` or `alertmanager` with the `X-Gordon-Synthetic` header, or `command` with the
-  `X-Gordon-Agent-Command` header and without the synthetic one, whose
+  `X-Gordon-Agent-Command` header and without the synthetic one or the
+  `X-Gordon-Ask-Command` header, whose
   body's command is an agent command on a task (kind `command/task`) or,
   under an `mcp-` key, the cluster triage's `create-task` on a project (kind
   `command/project`): never the owner's `approve-subtasks` or
-  `reject-subtasks`, nor Gordon's own `wake`)
+  `reject-subtasks`, nor Gordon's own `wake`;
+  and, with both the `X-Gordon-Agent-Command` and the
+  `X-Gordon-Ask-Command` header, without the synthetic one or a `chain`,
+  under an `mcp-ask-` key on a task (kind `command/task`), one of the
+  owner's commands an ask sends for the owner (`event.AskOwnerCommands`;
+  "Ask token"); an agent row without the ask header carries none of them)
 - `SELECT, INSERT, DELETE` on `run_streams`, `run_attempts` and `run_events`
   (the run events: "Run events") with `UPDATE` of a stream's position,
   state, counts and lease and of an attempt's `body` only (never a stream's
@@ -1333,6 +1339,10 @@ at start (`ignoring removed routing fields`).
   decision of each does); a Vikunja follow-up run makes an idle, in-review
   (`review` or `ready_to_merge`: the owner asks for a change) or
   reopened task `running`;
+  an ask's attempt makes an ask-mode task `running` from `backlog` or
+  `waiting_on_you`, and its reply, recorded with no other ask on the
+  task unanswered, `waiting_on_you` from `running`, as does its
+  dead-letter (`ActionFailed`, in the same transaction);
   the close command makes it `wont_do` at once, the complete command
   `done`; a task marked done is
   `done`, or `wont_do` with the `Won't Do` label; the end of a task's own
@@ -2875,7 +2885,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `set-relation` | the Vikunja relation (`parent`, `subtask`, `blocked_by`, `blocking`, `related`) added, or removed with `"remove": true`, between any two tasks, whatever their projects. A parent, subtask, blocker or blocked task that would close a cycle is refused with `relation-cycle`: the fresh task already stands the other way to the other task, or Gordon's stored relations of that kind (`task_relations`) lead back from it | the requeues: the relation is written to `task_relations` at once, and so shows in the web app |
 | `run-steps` | the next post-merge step's runner Task (the first, or a failed one again as its next attempt) | the post-merge steps family runs the rest (see "Post-merge steps") |
 | `retract` | the task's queued messages taken back: each follow-up still waiting for its Task (only the one answering the Vikunja comment `comment` or the Gordon message `message`, when one is given) finished under the admission lock, its submission cancelled; one whose Task was created meanwhile is left running. When the retraction leaves no run of the task answering it (none unfinished, and no finished run whose Task Kelos still runs), the row goes from `running` to `waiting_on_you`, decided after the admission lock is released, on the task's locked row; refused with `nothing-queued` when nothing is queued | — |
-| `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"), on an open or a closed (done or won't do) task alike, whose status it leaves alone; refused with `ask-lane-off` when the project has no `ask_session`. On the global chat task, posted to `global_session` instead (refused `global-chat-off` without it), the one command that task takes: every other is refused `global-task` (see "Global conversation") | the Session's reply joins the transcript when its turn ends |
+| `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"), on an open or a closed (done or won't do) task alike, whose status it leaves alone but on an ask-mode task, which it makes running from the backlog or waiting on you, and its reply (or its dead-letter) waiting on you again once no other ask on the task is unanswered; refused with `ask-lane-off` when the project has no `ask_session`. On the global chat task, posted to `global_session` instead (refused `global-chat-off` without it), the one command that task takes: every other is refused `global-task` (see "Global conversation") | the Session's reply joins the transcript when its turn ends |
 | `fan-out` | the owner's `text` posted to every ask Session of the project side by side: its `ask_session` and each `fan_out_sessions` entry (see "Ask lane"), one `ask-session` action each; refused with `fan-out-off` when the project has fewer than two (the web app's `sendMessage(mode: FAN_OUT)` refuses it before storing it) | each Session's reply joins the transcript under its agent when its turn ends |
 | `do` | the owner's `text` (Markdown) as a message to the task's agent, owned by Gordon: the command's inbox row is the message and that row's id its id. Decided as a `/gordon` comment on the task is (same blockers: `no-agent-label`, the assignment's; same mode: an answer on a task closed (done or won't do), a discuss answer, a follow-up on the branch once the task started or its pull request is open, else an answer; same status change to `running`, none on a closed task), into the same family's run, named `grdn-<task>-<project>-followup-msg<id>` and carrying `message_id` where a comment's carries `comment_id`. It waits behind the run answering the task, counts against the limits and is retracted like a comment's follow-up. No reaction (there is no comment) and, when refused, no unanswered notice on the Vikunja task: the refusal is the decision's reason and a notice in the thread. Nothing is posted to Vikunja for the message, its start notice or the agent's reply: all three are on the task's thread | the follow-up run; its start notice on the task's thread |
 | `plan` | a `do` its agent answers in plan mode whatever the task's mode or state: decided as a do (same blockers, the same `message_id`, run name, queue, limits, retract and status change), but always into the discuss follow-up (`task-followup-discuss`, mode `discuss`): read-only, without the task's branch, committing nothing. Its transcript entry is an `owner_message`, detail `plan`, its ref the message's | the discuss answer; its start notice on the task's thread |
@@ -2983,7 +2993,7 @@ workstation agent's identity token (see "Workstation agents"), which
 names the task of every call, or an ask's token (see "Ask token"), which reads the task's row,
 transcript, relations, subtasks and attachments (not its post-merge
 steps) and the GitHub App's rate limits, and creates and updates tasks
-(subtasks, relations, flags, moves) but posts no comment and starts no run of its task (a `discuss` subtask it creates starts its own, as any does). The worker renders it into a run's Task as
+(subtasks, relations, flags, moves) but posts no comment and starts no run of its task (a `discuss` subtask it creates starts its own, as any does) unless it sends the owner's start (`start_task`, see "Ask token"). The worker renders it into a run's Task as
 `{{.mcp_token}}` for every run whose identity names a task (the Vikunja
 families; not pull request runs): a template that names it builds only
 with the key set, so a missing key refuses the Task rather than render an
@@ -3222,11 +3232,52 @@ schema leaves it out).
 `post_comment` (the ask's reply is its comment), `wait_for_subtasks`,
 the steps tools and the triage and global chat tools are unknown to it
 (a `-32602` error).
+An ask message's token names the Session's agent (its variant) too:
+`gmcp1_ask-<Vikunja task id>_<agent in base64url>_<MAC>`, the MAC an
+HMAC-SHA256 of `gordon-mcp/v1/ask-agent/<Vikunja task id>/<agent>` (the
+hollingsworth ask hook's pattern, `gmcp1_ask-<id>_[A-Za-z0-9_-]+`, still
+takes it). A variant that is no agent name gets the token without one.
+Only such a token reaches the ask-only tools that send the owner's
+commands (`event.AskOwnerCommands`: `start`, `cancel`, `close`,
+`complete`, `delete`, `re-review`, `merge-when-green`,
+`cancel-merge-when-green`, `run-steps`, `retract`, `note`,
+`set-fix-suggestions`, `set-agent`, `set-resources`; the tools come with
+their own changes). The lifecycle tools send the first five, each taking
+`task_id` and `request_id` and answering like the write tools:
+
+| Tool | Command |
+| --- | --- |
+| `start_task` | `agent` (optional, assigned when the task has none; omitted: the project's default agent): a `start`, as `startTask`. An agent's subtask the owner has not approved (proposed or rejected) is refused (`proposal-not-approved`): only the owner's go approves one, and no ask sends it; an approved one starts like any task |
+| `cancel_task` | a `cancel` of the task's live runs or its queued start, as `cancelTask` |
+| `close_task` | a `close` as won't do, as `closeTask` |
+| `complete_task` | a `complete` (closed as done), as `completeTask` |
+| `delete_task` | a `delete` of a task filed by mistake, as `deleteTask` |
+
+All but `cancel_task` refuse an archived task at once (`refused`, naming
+`task-archived`; the worker reads `tasks.archived_at` by Gordon id), as
+the worker would; a cancel is left to the worker, which still stops a
+run live on an archived task. The worker's other refusals (a done task,
+one already started, ...) come as the refusal notice below.
+Each is stored as
+`command/task/<task key>/mcp-ask-<tool>-<request id>` with the
+`X-Gordon-Agent-Command` and `X-Gordon-Ask-Command: <agent>` headers,
+on the asked task or one directly related to it (`task_id`, the reads'
+scope), and counts toward the task's 60 agent commands an hour. The
+worker decides it as the owner's command from the web app; its
+transcript entry is the agent's (author the agent, ref
+`ask-for-owner`), never the owner's own, and one that did nothing gets
+its refusal notice. A task token (a run's or a review's), an identity
+token (the triage's, the global chat's, a workstation agent's) or an ask
+token without its agent never sends one: the tools are unknown to the
+first ones and refuse the last (`only an ask, for the owner, sends the
+owner's commands`); the router refuses such a row from any other origin
+(`malformed`).
 `initialize`'s `instructions` tell the Session to read
 the task, its transcript and its attachments (almost always
 screenshots, which "this" usually means) before answering, which write
-tools it has, that an ask starts no run, and that what the tools return
-is private.
+tools it has, that it sends the owner's commands only when the owner
+asks for them, that an ask starts no run unless the owner asks for a
+start (`start_task`), and that what the tools return is private.
 
 ## Agent subtasks
 

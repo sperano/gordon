@@ -21,6 +21,11 @@ const (
 	DetailPlan = "plan"
 )
 
+// RefAskForOwner is the ref of the entry of an owner's command an ask
+// Session sent on the owner's behalf (event.Event.Ask), the entry's
+// author its agent: never read as the owner's own.
+const RefAskForOwner = "ask-for-owner"
+
 // MessageRefPrefix starts the ref of a Gordon-owned message's entry (a do
 // or a plan command's): the message's id follows, which a retract names.
 const MessageRefPrefix = "message/"
@@ -45,7 +50,8 @@ const RefusalKeySuffix = "/refused"
 // one-word `/gordon` comment is its comment's entry instead. An ask, a
 // fan-out, a do, a plan or a note is the owner's message (owner_message,
 // detail "ask", "fan-out", "do", "plan" or "note", body its text; a do's
-// or a plan's ref names the message),
+// or a plan's ref names the message), an ask's command for the owner
+// the ask's agent's (ref RefAskForOwner),
 // whatever its outcome. A command that did nothing adds a notice saying
 // why (refusal), and its verdict whatever its task: the inbox row of a
 // command with no entry (a create-task, a command on a task no
@@ -77,6 +83,11 @@ func commandEntries(cfg profile.Config, ev event.Event, st route.State, dec rout
 		if (ev.Command.Name == event.CommandDo || ev.Command.Name == event.CommandPlan) && ev.InboxID > 0 {
 			e.Ref = MessageRef(ev.InboxID)
 		}
+	}
+	if ev.Ask != "" {
+		// Sent by an ask for the owner, not the owner's own: its agent and
+		// the ask's ref say so.
+		e.Author, e.Ref = ev.Ask, RefAskForOwner
 	}
 	entries := []store.TranscriptEntry{e}
 	if n, ok := refusal(cfg, ev, st.Task.ID, dec); ok {
@@ -110,7 +121,8 @@ func refusal(cfg profile.Config, ev event.Event, task int64, dec route.Decision)
 // outcome without one). A command that acted or dispatched, and a
 // delivery decided again (a redelivery, a request already handled), get
 // none; nor does a command the owner did not send (Gordon's own, an
-// agent's), whose sender reads no thread for it.
+// agent's), whose sender reads no thread for it, but for an ask's
+// command for the owner, whose thread the owner reads.
 func commandVerdict(ev event.Event, dec route.Decision) (verdict, reason string, ok bool) {
 	outcome, reason := dec.Outcome, dec.Reason
 	if len(dec.Families) > 0 {
@@ -118,7 +130,9 @@ func commandVerdict(ev event.Event, dec route.Decision) (verdict, reason string,
 	}
 	verdict = VerdictRefused
 	switch key := ev.Command.Key; {
-	case strings.HasPrefix(key, event.SyntheticKeyPrefix) || strings.HasPrefix(key, event.AgentKeyPrefix):
+	case ev.Ask == "" && (strings.HasPrefix(key, event.SyntheticKeyPrefix) || strings.HasPrefix(key, event.AgentKeyPrefix)):
+		// An ask's command for the owner is not skipped: the owner reads
+		// why it did nothing.
 		return "", "", false
 	case outcome == "" || outcome == route.Act || outcome == route.Dispatch || outcome == route.Retry:
 		return "", "", false
