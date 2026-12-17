@@ -4,8 +4,8 @@
 	// with its proposal id; on a parent whose agent's proposals wait, the
 	// Agent subtasks panel, deciding the proposals it shows. A subtask
 	// closed or archived waits for nothing: no banner; one whose parent is
-	// archived says why it cannot be decided instead of offering buttons
-	// Gordon would refuse (task-archived). A waiting proposal's Approve and
+	// archived is decided as any other, and so are an archived parent's
+	// proposals (their subtasks are live tasks). A waiting proposal's Approve and
 	// Reject go as soon as the owner clicks one, and stay gone until the
 	// page reads it decided; they come back only when its decision could
 	// not be sent or Gordon says it did nothing, even once a later decision
@@ -176,12 +176,7 @@
 {#if proposed}
 	<section class="banner" aria-labelledby="go-heading">
 		<h3 id="go-heading">Waiting for your go</h3>
-		{#if go === 'parent-archived' && proposed.parent}
-			<p>
-				The agent of <a href={threadHref(proposed.parent.id)}>{proposed.parent.title}</a> proposed this subtask, but that
-				task is archived (read-only): Gordon refuses a go or no-go on it, so this subtask cannot be approved.
-			</p>
-		{:else if proposed.parent}
+		{#if proposed.parent}
 			{@const parent = proposed.parent}
 			<p>
 				The agent of <a href={threadHref(parent.id)}>{parent.title}</a> proposed this subtask: it does not start until you
@@ -208,7 +203,6 @@
 		ondecide={(d, proposals) => send(d, id, proposals)}
 		busy={deciding || !decide}
 		{decided}
-		{archived}
 	/>
 {/if}
 {#if view}

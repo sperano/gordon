@@ -2498,7 +2498,8 @@ server do not change.
   row: an agent's command, a chain step, another key, header or kind.
 - **Imported tasks**: `Task.archived` and `TaskSummary.archived` (read
   only: the worker refuses every command on it but a cancel of a live
-  run, see "Imported Vikunja tasks"),
+  run and the owner's go or no-go on its agent's subtasks, see
+  "Imported Vikunja tasks"),
   `Task.description` and `Task.descriptionFormat` (see "Task
   descriptions"), `Task.attachments` (`uploadId` the upload an uploaded one was
   copied from, else null; `url` `/api/attachments/<id>` when the
@@ -3029,9 +3030,10 @@ settings" above). What it wrote stays, as the schema owner wrote it:
   (`202612170304_stop_reading_vikunja`).
 - **Archived**: a task done in Vikunja was closed and archived
   (`tasks.archived_at`): read-only. The worker refuses every command on an
-  archived task but a `cancel` of a run still live on it and an ask's
-  `approve-subtasks` or `reject-subtasks` for the owner, which decides
-  its proposals and leaves its status alone
+  archived task but a `cancel` of a run still live on it and an
+  `approve-subtasks` or `reject-subtasks`, the owner's from any origin
+  or an ask's for the owner, which decides its proposals (their
+  subtasks are live tasks) and leaves its status alone
   (`task-archived`), and a `set-relation` whose other task is archived;
   a chain never starts an archived subtask, and the web app shows it
   read-only. Nothing unarchives a task any more: the command's
@@ -3485,8 +3487,8 @@ All but `cancel_task`, `approve_subtasks` and `reject_subtasks` refuse
 an archived task at once (`refused`, naming `task-archived`; the worker
 reads `tasks.archived_at` by Gordon id), as the worker would; a cancel
 is left to the worker, which still stops a run live on an archived
-task, and the worker decides an ask's go or no-go on an archived
-parent's proposals. The worker's other refusals (a done task,
+task, and the worker decides a go or no-go on an archived parent's
+proposals. The worker's other refusals (a done task,
 one already started, ...) come as the refusal notice below.
 Each is stored as
 `command/task/<task key>/mcp-ask-<tool>-<request id>` with the
@@ -3555,11 +3557,11 @@ created) and `subtask_wakes` (at most one pending wake per task).
   `subtasks-proposed` notice lists the proposals with the commands that
   decide them; the web app's parent page lists them with Approve and
   Reject (`approveSubtasks`, `rejectSubtasks`), the child's card shows
-  `PROPOSED`. On an archived parent the page lists them without Approve
-  or Reject and says why (the worker refuses the owner's decision on it
-  as `task-archived`; only an ask's, at the owner's request, decides
-  them); a proposal whose subtask is done, won't do or
-  archived shows no go on the subtask's page.
+  `PROPOSED`. An archived parent's are decided the same way, on its
+  page and on the subtask's (the worker decides them and leaves the
+  parent's status alone; its chain starts nothing, so an approved
+  subtask of it starts with Start); a proposal whose subtask is done,
+  won't do or archived shows no go on the subtask's page.
   The owner decides some or all, each proposal exactly once.
   The web app's "Approve all" and "Reject all" name the proposals the
   page shows; the one-word `/gordon approve-subtasks` (or

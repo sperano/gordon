@@ -117,7 +117,7 @@ describe('TaskHeader', () => {
 	it('says an archived task is read-only, and says nothing of a live one', () => {
 		const t = thread();
 		const archived = render(TaskHeader, { task: { ...t.task, archived: true }, relations: t.relations, pullRequests: [] });
-		expect(archived.getByRole('note').textContent).toContain('Archived: read-only');
+		expect(archived.getByRole('note').textContent).toBe("Archived: read-only. No command can be sent to this task but a go or no-go on its agent's subtasks.");
 		archived.unmount();
 		const live = render(TaskHeader, { task: t.task, relations: t.relations, pullRequests: [] });
 		expect(live.queryByRole('note')).toBeNull();
