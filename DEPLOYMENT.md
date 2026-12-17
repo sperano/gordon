@@ -1293,8 +1293,8 @@ at start (`ignoring removed routing fields`).
   `parallel_subtasks` (routing configuration, default `false`) chooses
   the mode: `false` keeps the rules above, one subtask at a time; `true`
   starts every startable subtask at once (a blocked-by edge is the only
-  thing that orders them), posts one stopped notice per held subtask, and
-  its started notices say the subtasks run side by side. A blocked-by
+  thing that orders them) and posts one stopped notice per held subtask.
+  Either mode's started notice is `Next up:` and the subtask's link. A blocked-by
   cycle among the open subtasks (or a subtask both blocking and blocked by
   one outside task) that no subtask in flight will break gets one
   `chain-cycle` notice naming its members, and the parent goes
