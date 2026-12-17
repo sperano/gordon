@@ -221,9 +221,9 @@ labels, ntfy and auto-merge.
   repeated volumes and mounts collapse when equal and refuse the Task when
   not; a run's CPU request and memory limit come from its task row's cores
   and memory choices (`route.State.TaskResources`, or the linked task's
-  `route.PRTask.Resources` for a run on a pull request), else from the
-  task's `core_labels` and `memory_labels` labels, else from
-  `default_cores` and `default_memory` for a run of a task, and a row naming a choice
+  `route.PRTask.Resources` for a run on a pull request), else from
+  `default_cores` and `default_memory` for a run of a task (labels select
+  neither), and a row naming a choice
   the file no longer lists refuses the Task; a `gordonOmitIfEmpty` env entry
   (top-level or in an init container) is dropped when its value renders
   empty and it has no `valueFrom`; a Task referencing a Secret its profile
@@ -309,7 +309,7 @@ labels, ntfy and auto-merge.
   holds (an imported task's former Vikunja id, every other task's Gordon
   id), an imported task's creator `created_by`, and a
   Gordon-only task's `create_key`, its labels in `task_labels`, the cores
-  and memory choices (`cores`, `memory`: a `core_labels` or `memory_labels`
+  and memory choices (`cores`, `memory`: a `core_choices` or `memory_choices`
   name, read for dispatch by `TaskResources` and `LinkedTask`), the owner's
   priority, `priority` (low, medium, high or urgent; Gordon's alone, which
   the web role sets and no sync writes), and the owner's snooze,

@@ -27,7 +27,6 @@ const SIDE_FIELDS = `${SUMMARY}
     messageModes
     agents
     coreChoices { name cores default }
-    labelChoices { cores memory coresConflict memoryConflict }
     memoryChoices { name memory default }
     moveProjects
     description
@@ -117,7 +116,7 @@ export interface TaskSummary {
 	mode: TaskMode;
 	agent: string | null;
 	effort: string | null;
-	/** The task's cores and memory choices, by name; null for none (its labels', else the configured default): read by the task page only. */
+	/** The task's cores and memory choices, by name; null for none (the configured default): read by the task page only. */
 	cores?: string | null;
 	memory?: string | null;
 	local: boolean;
@@ -232,14 +231,6 @@ export interface CoreChoice {
 	default: boolean;
 }
 
-/** The cores and memory choices a task's labels select, by name; null for none, and whether they select different ones (its runs are refused). */
-export interface LabelChoices {
-	cores: string | null;
-	memory: string | null;
-	coresConflict: boolean;
-	memoryConflict: boolean;
-}
-
 /** A memory limit choice a task may name: its name and the limit, a Kubernetes quantity (8Gi). */
 export interface MemoryChoice {
 	name: string;
@@ -258,8 +249,6 @@ export interface Thread {
 	coreChoices: CoreChoice[];
 	/** The memory limit choices the task may be set to, smallest first; none in a project Gordon does not route. */
 	memoryChoices: MemoryChoice[];
-	/** The cores and memory choices its labels select, which its runs take without a choice of their own. */
-	labelChoices: LabelChoices;
 	/** The projects the task may be moved to: every routed one but its own; none in a project Gordon does not route. */
 	moveProjects: string[];
 	/** The task's description in descriptionFormat; null while it has none. */
@@ -304,7 +293,6 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		agents,
 		coreChoices,
 		memoryChoices,
-		labelChoices,
 		moveProjects,
 		relations,
 		siblings,
@@ -339,7 +327,6 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		agents,
 		coreChoices,
 		memoryChoices,
-		labelChoices,
 		moveProjects,
 		relations,
 		siblings,
@@ -373,7 +360,6 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 		agents,
 		coreChoices,
 		memoryChoices,
-		labelChoices,
 		moveProjects,
 		relations,
 		siblings,
@@ -394,7 +380,6 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 		agents,
 		coreChoices,
 		memoryChoices,
-		labelChoices,
 		moveProjects,
 		relations,
 		siblings,

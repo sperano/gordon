@@ -347,18 +347,6 @@ type Inbox struct {
 	ReadyToMergePullRequests []TaskPullRequests `json:"readyToMergePullRequests"`
 }
 
-// The cores and memory limit choices a task's labels select (core_labels and memory_labels keys among its labels).
-type LabelChoices struct {
-	// The name of the cores choice its labels select; null when they select none, or select different cores (its runs are then refused).
-	Cores *string `json:"cores,omitempty"`
-	// The name of the memory limit choice its labels select, the first by name among aliases of one limit; null when they select none, or different limits (its runs are then refused).
-	Memory *string `json:"memory,omitempty"`
-	// Whether its labels select different cores, which refuses its runs while it has no cores choice of its own.
-	CoresConflict bool `json:"coresConflict"`
-	// Whether its labels select different memory limits, which refuses its runs while it has no memory choice of its own.
-	MemoryConflict bool `json:"memoryConflict"`
-}
-
 type LimitWindow struct {
 	// The agent image's limit-type (five_hour, weekly); empty when it reported none.
 	Type string `json:"type"`
@@ -449,9 +437,9 @@ type NewTaskFields struct {
 	// ASK, DO or PLAN: the other modes (ops, aws-apply, ansible-apply) never run on a task Gordon created.
 	Mode   *TaskMode `json:"mode,omitempty"`
 	Effort *string   `json:"effort,omitempty"`
-	// The name of a configured cores choice; null leaves the task's labels, else the default choice, to select.
+	// The name of a configured cores choice; null leaves the default choice to select.
 	Cores *string `json:"cores,omitempty"`
-	// The name of a configured memory limit choice; null leaves the task's labels, else the default choice, to select.
+	// The name of a configured memory limit choice; null leaves the default choice to select.
 	Memory      *string `json:"memory,omitempty"`
 	Local       *bool   `json:"local,omitempty"`
 	ManualSteps *bool   `json:"manualSteps,omitempty"`

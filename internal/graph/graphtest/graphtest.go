@@ -23,12 +23,10 @@ type Store struct {
 	sync.Mutex
 	Views     []store.TaskView
 	Relations []store.TaskRelation // by Gordon ids
-	// Labels are the tasks' label titles, by Gordon id.
-	Labels  map[int64][]string
-	Runs    map[int64][]store.RunView
-	PRs     []store.PRLink
-	Entries map[int64][]store.TranscriptRecord // by Gordon id
-	Streams map[int64][]store.RunStreamView    // by task key, oldest first
+	Runs      map[int64][]store.RunView
+	PRs       []store.PRLink
+	Entries   map[int64][]store.TranscriptRecord // by Gordon id
+	Streams   map[int64][]store.RunStreamView    // by task key, oldest first
 	// Builds are the image builds, in any order; Builders the builders'
 	// probes, by platform.
 	Builds   []store.ImageBuild
@@ -569,14 +567,4 @@ func (s *Store) AskActivity(_ context.Context, project, session string) (store.A
 		return store.AskActivity{}, err
 	}
 	return s.Asks[project+"/"+session], nil
-}
-
-// TaskLabelTitles implements graph.Store: Labels' titles of task id.
-func (s *Store) TaskLabelTitles(_ context.Context, id int64) ([]string, error) {
-	s.Lock()
-	defer s.Unlock()
-	if err := s.read("TaskLabelTitles"); err != nil {
-		return nil, err
-	}
-	return slices.Clone(s.Labels[id]), nil
 }

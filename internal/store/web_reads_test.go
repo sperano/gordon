@@ -527,19 +527,3 @@ func awaitingIDs(views []store.TaskView) []int64 {
 	}
 	return out
 }
-
-// TestWebTaskLabelTitles: the web role reads a task's label titles, in
-// title order, and none for a task without labels.
-func TestWebTaskLabelTitles(t *testing.T) {
-	owner, web, dbURL := webStore(t)
-	id := gordonID(t, owner, 102)
-	storetest.Exec(t, dbURL, `INSERT INTO task_labels (task_id, title) VALUES ($1, 'memory:16'), ($1, 'cores:8')`, id)
-	got, err := web.TaskLabelTitles(ctx, id)
-	if err != nil || !reflect.DeepEqual(got, []string{"cores:8", "memory:16"}) {
-		t.Fatalf("TaskLabelTitles = %q, %v; want [cores:8 memory:16]", got, err)
-	}
-	got, err = web.TaskLabelTitles(ctx, gordonID(t, owner, 103))
-	if err != nil || len(got) != 0 {
-		t.Fatalf("TaskLabelTitles of a task without labels = %q, %v; want none", got, err)
-	}
-}

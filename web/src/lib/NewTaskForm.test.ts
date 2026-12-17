@@ -57,11 +57,13 @@ describe('NewTaskForm', () => {
 		expect(field<HTMLSelectElement>('Mode').value).toBe('ASK');
 		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do', 'plan']);
 		expect([...field<HTMLSelectElement>('Cores').options].map((o) => o.textContent)).toEqual([
-			'Default (2 cores)', 'cores:1 (1 core)', 'cores:2 (2 cores)', 'cores:8 (8 cores)'
+			'Default (2 cores)', '1 core', '2 cores', '8 cores'
 		]);
+		expect([...field<HTMLSelectElement>('Cores').options].map((o) => o.value)).toEqual(['', 'cores:1', 'cores:2', 'cores:8']);
 		expect([...field<HTMLSelectElement>('Memory').options].map((o) => o.textContent)).toEqual([
-			'Default (16Gi)', 'memory:4 (4Gi)', 'memory:16 (16Gi)'
+			'Default (16Gi)', '4Gi', '16Gi'
 		]);
+		expect([...field<HTMLSelectElement>('Memory').options].map((o) => o.value)).toEqual(['', 'memory:4', 'memory:16']);
 		expect(field<HTMLSelectElement>('Cores').value).toBe('');
 		expect(field<HTMLSelectElement>('Memory').value).toBe('');
 		expect(efforts()).toEqual(['Default (high)', 'low', 'medium', 'high', 'xhigh']);

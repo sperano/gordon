@@ -285,7 +285,6 @@
 					cores: page.side.coreChoices,
 					memory: page.side.memoryChoices,
 					current: { cores: page.task.cores ?? '', memory: page.task.memory ?? '' },
-					labels: page.side.labelChoices,
 					live: hasLiveRun(page.side.runs)
 				}
 			: undefined
@@ -608,7 +607,6 @@
 				builds={page.side.builds}
 				coreChoices={page.side.coreChoices}
 				memoryChoices={page.side.memoryChoices}
-				labelChoices={page.side.labelChoices}
 				{snooze}
 				onsnooze={written}
 				{priority}

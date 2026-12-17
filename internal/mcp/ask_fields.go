@@ -114,7 +114,7 @@ func decodeSetResources(raw json.RawMessage) (lifecycleArgs, event.Command, *too
 // choiceProperty is a set_resources choice of kind (cores or memory).
 func choiceProperty(kind string) map[string]any {
 	return map[string]any{"type": "string", "maxLength": event.MaxChoiceLength,
-		"description": "Name of a configured " + kind + " choice; \"\": none, the runs take their labels'."}
+		"description": "Name of a configured " + kind + " choice; \"\": none, the runs take the default choice."}
 }
 
 // fieldTools are the field tools, in askToolList's order.
@@ -130,7 +130,7 @@ var fieldTools = []askOwnerTool{
 		"requests."+archivedNote+ownerCommandNote,
 		map[string]any{"on": map[string]any{"type": "boolean"}}, []string{"on"}, decodeSetFixSuggestions),
 	fieldTool(ToolSetResources, "Set resources", "For the owner: set the task's cores and memory choices, "+
-		"which its runs take before its labels from the next run on (a live run keeps what it started with). "+
+		"which its runs take from the next run on (a live run keeps what it started with). "+
 		"Both are set together: send both, \"\" for none. Gordon refuses it on a done task; a name that is "+
 		"none of the configured choices is rejected."+archivedNote+ownerCommandNote,
 		map[string]any{"cores": choiceProperty("cores"), "memory": choiceProperty("memory")},

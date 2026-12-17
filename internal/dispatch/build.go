@@ -14,21 +14,18 @@ import (
 // Error codes of a Task that cannot be built; a family whose run fails to
 // build is a reject with ReasonPrefix and the code.
 const (
-	CodeNoTemplate        = "no-task-template"
-	CodeUnknownProject    = "unknown-project"
-	CodeUnknownVariant    = "unknown-variant"
-	CodeUnknownProfile    = "unknown-profile"
-	CodeTemplate          = "task-template-invalid"
-	CodePod               = "pod-invalid"
-	CodeSecretNotGranted  = "secret-not-granted"
-	CodeCoreLabelConflict = "core-label-conflict"
-	// CodeMemoryLabelConflict: labels select different memory limits.
-	CodeMemoryLabelConflict = "memory-label-conflict"
-	// CodeUnknownCoreChoice: the task row chooses cores core_labels no
+	CodeNoTemplate       = "no-task-template"
+	CodeUnknownProject   = "unknown-project"
+	CodeUnknownVariant   = "unknown-variant"
+	CodeUnknownProfile   = "unknown-profile"
+	CodeTemplate         = "task-template-invalid"
+	CodePod              = "pod-invalid"
+	CodeSecretNotGranted = "secret-not-granted"
+	// CodeUnknownCoreChoice: the task row chooses cores core_choices no
 	// longer lists.
 	CodeUnknownCoreChoice = "unknown-core-choice"
 	// CodeUnknownMemoryChoice: the task row chooses a memory limit
-	// memory_labels no longer lists.
+	// memory_choices no longer lists.
 	CodeUnknownMemoryChoice = "unknown-memory-choice"
 	// CodeArchLabelConflict: labels select different architectures.
 	CodeArchLabelConflict = "arch-label-conflict"
@@ -108,11 +105,11 @@ func (b Builder) Build(in Input) (kelos.Task, error) {
 	if err != nil {
 		return kelos.Task{}, err
 	}
-	pod, err = b.applyCoreLabel(in, pod)
+	pod, err = b.applyCores(in, pod)
 	if err != nil {
 		return kelos.Task{}, err
 	}
-	pod, err = b.applyMemoryLabel(in, pod)
+	pod, err = b.applyMemory(in, pod)
 	if err != nil {
 		return kelos.Task{}, err
 	}

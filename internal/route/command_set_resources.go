@@ -23,7 +23,7 @@ const (
 )
 
 // ResourceChoices are the names of the trusted dispatch configuration's
-// cores and memory choices (its core_labels and memory_labels keys): what
+// cores and memory choices (its core_choices and memory_choices keys): what
 // a set-resources may name. Empty in a worker without Kelos, where only
 // "none" may be set.
 type ResourceChoices struct {
@@ -32,7 +32,8 @@ type ResourceChoices struct {
 }
 
 // cmdSetResources sets the task row's cores and memory choices, which
-// its next runs take before its labels ("" takes the labels'): a
+// its next runs take before the configured defaults ("" takes the
+// default): a
 // set-resources action whose key ends with the command's, so every
 // command is its own write and a redelivered one writes once; its Detail
 // is the choices (event.CommandResources, JSON). A name the
@@ -61,7 +62,7 @@ func (r Router) cmdSetResources(fd *FamilyDecision, c event.Command, t event.Tas
 }
 
 // ChoiceDefault names no choice in a `/gordon set-resources` comment:
-// the task's runs take their labels'.
+// the task's runs take the configured default.
 const ChoiceDefault = "default"
 
 // resourcesComment matches a `/gordon set-resources <cores> <memory>`

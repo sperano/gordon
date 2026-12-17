@@ -9,67 +9,50 @@ import (
 	"github.com/sperano/gordon/internal/run"
 )
 
-func TestMemoryLabelSetsLimitFromFreshTaskAndLinkedTask(t *testing.T) {
-	cfg := fixture(t)
-	cfg.MemoryLabels = map[string]string{"ram:12": "12Gi", "ram:16": "16Gi", "ram:24": "24Gi"}
+// memoryRow is a task sample whose row chooses memory choice.
+func memoryRow(choice string) sample {
+	return withRow(taskUpdated(vikunjaTask(gordonID), "claude-opus"), route.Resources{Memory: choice})
+}
 
-	vikunja := taskUpdated(vikunjaTask(gordonID, "ram:12"), "claude-opus")
-	fresh := *vikunja.state.Task
-	fresh.Labels = []string{"ram:16"}
-	vikunja.state.Task = &fresh
-	vikunjaRun, _ := prepared(t, cfg, vikunja, run.TaskImplement)
-	assertResourcesEqual(t, vikunjaRun.Task.Spec.Worker.PodOverrides.Resources, map[string]map[string]string{
+// TestRowMemorySetsLimitFromTaskAndLinkedTask: the fresh task's row
+// choice sets the memory limit; a run on a pull request takes its linked
+// task's row choice, the pull request's own labels selecting nothing.
+func TestRowMemorySetsLimitFromTaskAndLinkedTask(t *testing.T) {
+	cfg := fixture(t)
+	cfg.MemoryChoices = map[string]string{"ram:12": "12Gi", "ram:16": "16Gi", "ram:24": "24Gi"}
+
+	taskRun, _ := prepared(t, cfg, memoryRow("ram:16"), run.TaskImplement)
+	assertResourcesEqual(t, taskRun.Task.Spec.Worker.PodOverrides.Resources, map[string]map[string]string{
 		"requests": {"cpu": "3", "memory": "4Gi"},
 		"limits":   {"memory": "16Gi"},
 	})
 
-	// A run on a pull request takes its linked task's memory; the pull
-	// request's own labels select none.
 	github := prComment()
 	pr := *github.state.PullRequest
 	pr.Labels = append(pr.Labels, "ram:12")
-	github.state.PullRequest, github.state.PRTask = &pr, linkedTask("ram:24")
+	github.state.PullRequest = &pr
+	github = withLinkedRow(github, route.Resources{Memory: "ram:24"})
 	githubRun, _ := prepared(t, cfg, github, run.PRFollowUp)
 	assertResources(t, githubRun.Task.Spec.Worker.PodOverrides.Resources, "3", "4Gi", "24Gi")
 }
 
-func TestMemoryLabelBelowRequestLowersTheRequest(t *testing.T) {
+func TestRowMemoryBelowRequestLowersTheRequest(t *testing.T) {
 	cfg := fixture(t)
-	cfg.MemoryLabels = map[string]string{"ram:2": "2048Mi"}
-	s := taskUpdated(vikunjaTask(gordonID, "ram:2"), "claude-opus")
-	rn, _ := prepared(t, cfg, s, run.TaskImplement)
+	cfg.MemoryChoices = map[string]string{"ram:2": "2048Mi"}
+	rn, _ := prepared(t, cfg, memoryRow("ram:2"), run.TaskImplement)
 	assertResources(t, rn.Task.Spec.Worker.PodOverrides.Resources, "3", "2048Mi", "2048Mi")
 }
 
-func TestMemoryLabelEqualToRequestKeepsTheRequest(t *testing.T) {
+func TestRowMemoryEqualToRequestKeepsTheRequest(t *testing.T) {
 	cfg := fixture(t)
-	cfg.MemoryLabels = map[string]string{"ram:4": "4096Mi"}
-	s := taskUpdated(vikunjaTask(gordonID, "ram:4"), "claude-opus")
-	rn, _ := prepared(t, cfg, s, run.TaskImplement)
+	cfg.MemoryChoices = map[string]string{"ram:4": "4096Mi"}
+	rn, _ := prepared(t, cfg, memoryRow("ram:4"), run.TaskImplement)
 	assertResources(t, rn.Task.Spec.Worker.PodOverrides.Resources, "3", "4Gi", "4096Mi")
 }
 
-func TestMemoryLabelsLeaveDefaultsAndEquivalentLabelsAlone(t *testing.T) {
-	plain := fixture(t)
-	configured := fixture(t)
-	configured.MemoryLabels = map[string]string{"ram:16": "16Gi", "kelos:ram:16": "16384Mi"}
-
-	s := taskUpdated(vikunjaTask(gordonID, "ram:32"), "claude-opus")
-	defaultRun, _ := prepared(t, plain, s, run.TaskImplement)
-	configuredRun, _ := prepared(t, configured, s, run.TaskImplement)
-	if got, want := string(configuredRun.Task.Spec.Worker.PodOverrides.Resources), string(defaultRun.Task.Spec.Worker.PodOverrides.Resources); got != want {
-		t.Fatalf("resources without a configured label = %s, want unchanged %s", got, want)
-	}
-
-	// Both aliases select the same quantity; the last one read is written.
-	s = taskUpdated(vikunjaTask(gordonID, "ram:16", "kelos:ram:16"), "claude-opus")
-	equivalentRun, _ := prepared(t, configured, s, run.TaskImplement)
-	assertResources(t, equivalentRun.Task.Spec.Worker.PodOverrides.Resources, "3", "4Gi", "16384Mi")
-}
-
-func TestMemoryLabelAddsMissingLimitsAndKeepsOtherKeys(t *testing.T) {
+func TestRowMemoryAddsMissingLimitsAndKeepsOtherKeys(t *testing.T) {
 	cfg := fixture(t)
-	cfg.MemoryLabels = map[string]string{"ram:16": "16Gi"}
+	cfg.MemoryChoices = map[string]string{"ram:16": "16Gi"}
 	cases := map[string]struct {
 		composed string
 		want     map[string]map[string]string
@@ -87,46 +70,35 @@ func TestMemoryLabelAddsMissingLimitsAndKeepsOtherKeys(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			setVariantResources(&cfg, json.RawMessage(c.composed))
-			s := taskUpdated(vikunjaTask(gordonID, "ram:16"), "claude-opus")
-			rn, _ := prepared(t, cfg, s, run.TaskImplement)
+			rn, _ := prepared(t, cfg, memoryRow("ram:16"), run.TaskImplement)
 			assertResourcesEqual(t, rn.Task.Spec.Worker.PodOverrides.Resources, c.want)
 		})
 	}
 }
 
-func TestMemoryLabelOnPodWithoutResources(t *testing.T) {
+func TestRowMemoryOnPodWithoutResources(t *testing.T) {
 	cfg := fixture(t)
-	cfg.MemoryLabels = map[string]string{"ram:16": "16Gi"}
+	cfg.MemoryChoices = map[string]string{"ram:16": "16Gi"}
 	f := cfg.Families[run.TaskImplement]
 	f.Pod.Resources = nil
 	cfg.Families[run.TaskImplement] = f
 	setVariantResources(&cfg, nil)
-	s := taskUpdated(vikunjaTask(gordonID, "ram:16"), "claude-opus")
-	rn, _ := prepared(t, cfg, s, run.TaskImplement)
+	rn, _ := prepared(t, cfg, memoryRow("ram:16"), run.TaskImplement)
 	assertResourcesEqual(t, rn.Task.Spec.Worker.PodOverrides.Resources, map[string]map[string]string{
 		"limits": {"memory": "16Gi"},
 	})
 }
 
-func TestCoreAndMemoryLabelsCombine(t *testing.T) {
+func TestRowCoresAndMemoryCombine(t *testing.T) {
 	cfg := fixture(t)
-	cfg.CoreLabels = map[string]int{"cores:8": 8}
-	cfg.MemoryLabels = map[string]string{"ram:32": "32Gi"}
-	s := taskUpdated(vikunjaTask(gordonID, "cores:8", "ram:32"), "claude-opus")
+	cfg.CoreChoices = map[string]int{"cores:8": 8}
+	cfg.MemoryChoices = map[string]string{"ram:32": "32Gi"}
+	s := withRow(taskUpdated(vikunjaTask(gordonID), "claude-opus"), route.Resources{Cores: "cores:8", Memory: "ram:32"})
 	rn, _ := prepared(t, cfg, s, run.TaskImplement)
 	assertResources(t, rn.Task.Spec.Worker.PodOverrides.Resources, "8", "4Gi", "32Gi")
 }
 
-func TestConflictingMemoryLabelsRefuseTask(t *testing.T) {
-	cfg := fixture(t)
-	cfg.MemoryLabels = map[string]string{"ram:8": "8Gi", "ram:16": "16Gi"}
-	fd := preparedCoreDecision(t, cfg, taskUpdated(vikunjaTask(gordonID, "ram:8", "ram:16"), "claude-opus"))
-	if fd.Outcome != route.Reject || fd.Reason != "task-spec-"+dispatch.CodeMemoryLabelConflict || len(fd.Runs) != 0 || len(fd.Actions) != 0 {
-		t.Fatalf("decision = %s %s, %d runs, %d actions", fd.Outcome, fd.Reason, len(fd.Runs), len(fd.Actions))
-	}
-}
-
-func TestMemoryLabelRefusesMalformedResources(t *testing.T) {
+func TestRowMemoryRefusesMalformedResources(t *testing.T) {
 	for name, composed := range map[string]string{
 		"limits not an object":        `{"limits":"all"}`,
 		"requests not an object":      `{"requests":[1]}`,
@@ -135,12 +107,12 @@ func TestMemoryLabelRefusesMalformedResources(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := fixture(t)
-			cfg.MemoryLabels = map[string]string{"ram:16": "16Gi"}
+			cfg.MemoryChoices = map[string]string{"ram:16": "16Gi"}
 			f := cfg.Families[run.TaskImplement]
 			f.Pod.Resources = nil
 			cfg.Families[run.TaskImplement] = f
 			setVariantResources(&cfg, json.RawMessage(composed))
-			fd := preparedCoreDecision(t, cfg, taskUpdated(vikunjaTask(gordonID, "ram:16"), "claude-opus"))
+			fd := preparedCoreDecision(t, cfg, memoryRow("ram:16"))
 			if fd.Outcome != route.Reject || fd.Reason != "task-spec-"+dispatch.CodePod {
 				t.Fatalf("decision = %s %s, want pod rejection", fd.Outcome, fd.Reason)
 			}
