@@ -2222,7 +2222,7 @@ server do not change.
   cannot run a query or a mutation), at most 64 KiB (413 above with a length; the
   transport's error without one), complexity at most 5000 (each field
   counts one, aliases included, and `transcript` and `runEvents` their
-  limit, `inbox` 400 and its `readyToMergePullRequests` 200, `board` 3600, `runStreams` 100 and `cost` 200 more: the rows
+  limit, `inbox` 800 and its `readyToMergePullRequests` 200, `board` 3600, `runStreams` 100 and `cost` 200 more: the rows
   they can read; each mutation 1000, so a request holds at most four), 10 s, at most eight requests in flight (503
   `busy`). Introspection is on. The schema is
   `internal/graph/schema.graphqls`, one query per screen: `task(id)` (the
@@ -2244,7 +2244,9 @@ server do not change.
   events, Lucarne's events as JSON text with their position, 1 to 1000,
   default 500; empty for a stream the store does not hold),
   `inbox` (`waitingOnYou`, `readyToMerge` and `review`, at most 200 each, most recently
-  changed first; neither a snoozed task nor one waiting on you while an
+  changed first, without the tasks awaiting approval;
+  `awaitingApproval`: the open tasks waiting for the owner's go, whatever
+  their status, its 200 most recently changed; neither a snoozed task nor one waiting on you while an
   open task, neither done nor won't do, blocks it; `readyToMergePullRequests`:
   the ready tasks' agent pull requests, read at once, which the inbox links on
   their rows), `board(project)` (one column per status in schema

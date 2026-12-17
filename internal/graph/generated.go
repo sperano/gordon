@@ -261,6 +261,7 @@ type ComplexityRoot struct {
 	}
 
 	Inbox struct {
+		AwaitingApproval         func(childComplexity int) int
 		ReadyToMerge             func(childComplexity int) int
 		ReadyToMergePullRequests func(childComplexity int) int
 		Review                   func(childComplexity int) int
@@ -1663,6 +1664,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.GraphEdge.Task(childComplexity), true
 
+	case "Inbox.awaitingApproval":
+		if e.ComplexityRoot.Inbox.AwaitingApproval == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Inbox.AwaitingApproval(childComplexity), true
 	case "Inbox.readyToMerge":
 		if e.ComplexityRoot.Inbox.ReadyToMerge == nil {
 			break
@@ -4592,6 +4599,8 @@ func (ec *executionContext) childFields_Inbox(ctx context.Context, field graphql
 	switch field.Name {
 	case "waitingOnYou":
 		return ec.fieldContext_Inbox_waitingOnYou(ctx, field)
+	case "awaitingApproval":
+		return ec.fieldContext_Inbox_awaitingApproval(ctx, field)
 	case "readyToMerge":
 		return ec.fieldContext_Inbox_readyToMerge(ctx, field)
 	case "review":
@@ -10042,6 +10051,38 @@ func (ec *executionContext) _Inbox_waitingOnYou(ctx context.Context, field graph
 	)
 }
 func (ec *executionContext) fieldContext_Inbox_waitingOnYou(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Inbox",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TaskSummary(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Inbox_awaitingApproval(ctx context.Context, field graphql.CollectedField, obj *Inbox) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Inbox_awaitingApproval(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AwaitingApproval, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []TaskSummary) graphql.Marshaler {
+			return ec.marshalNTaskSummary2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskSummaryᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Inbox_awaitingApproval(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Inbox",
 		Field:      field,
@@ -22599,6 +22640,11 @@ func (ec *executionContext) _Inbox(ctx context.Context, sel ast.SelectionSet, ob
 			out.Values[i] = graphql.MarshalString("Inbox")
 		case "waitingOnYou":
 			out.Values[i] = ec._Inbox_waitingOnYou(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "awaitingApproval":
+			out.Values[i] = ec._Inbox_awaitingApproval(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

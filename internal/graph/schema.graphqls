@@ -13,7 +13,7 @@ scalar Int64
 type Query {
   "The task thread page: one task, with its relations, pull requests, runs and a page of its transcript; null when there is no such task."
   task(id: ID!): Task
-  "The inbox page: the open tasks waiting on the owner, waiting on you, then ready to merge, then in review, each most recently changed first; neither a snoozed task nor one waiting on you while an open task blocks it."
+  "The inbox page: the open tasks waiting on the owner, waiting on you, then awaiting approval, then ready to merge, then in review, each most recently changed first; neither a snoozed task nor one waiting on you while an open task blocks it."
   inbox: Inbox!
   """
   The agents' subscription accounts (each oauth credential Secret a
@@ -881,10 +881,16 @@ type TranscriptEntry {
 }
 
 type Inbox {
+  "Waiting on you, not awaiting approval."
   waitingOnYou: [TaskSummary!]!
-  "In review, the pull request's head ready to merge."
+  """
+  An agent's open subtask whose proposal waits for the owner's go,
+  whatever its status: it is in no other list.
+  """
+  awaitingApproval: [TaskSummary!]!
+  "In review, the pull request's head ready to merge, not awaiting approval."
   readyToMerge: [TaskSummary!]!
-  "In review, the pull request's head not ready to merge yet."
+  "In review, the pull request's head not ready to merge yet, not awaiting approval."
   review: [TaskSummary!]!
   """
   The agent pull requests of the readyToMerge tasks, what the inbox links

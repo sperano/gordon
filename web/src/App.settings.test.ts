@@ -12,7 +12,7 @@ import { globalChat } from './lib/globalchat.fixture';
 import { HIDE_ARCHIVED_STORAGE_KEY } from './lib/sidebarprefs';
 import { memoryStore } from './lib/storage.fixture';
 
-const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
+const EMPTY = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], accounts: [] };
 const loadLimits = async () => ({ accounts: [], github: [] });
 
 interface Body {

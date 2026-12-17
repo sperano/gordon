@@ -97,13 +97,19 @@ func (r *Resolver) attachments(ctx context.Context, id int64) ([]Attachment, err
 	return out, nil
 }
 
+// inboxStatuses are the statuses whose tasks the inbox lists, a
+// section each.
+var inboxStatuses = []store.TaskStatus{store.StatusWaitingOnYou, store.StatusReadyToMerge, store.StatusReview}
+
 // inbox reads the open tasks waiting on the owner that the owner can
-// act on, one section per status: neither snoozed nor, when waiting on
-// the owner, blocked by an open task (store.TaskQuery's Actionable).
+// act on: neither snoozed nor, when waiting on the owner, blocked by an
+// open task (store.TaskQuery's Actionable). The tasks awaiting the
+// owner's go have a section of their own, whatever their status, the
+// most recently changed first; the others, one section per status. One
+// read has them all, so a task is in exactly one section.
 func (r *Resolver) inbox(ctx context.Context) (*Inbox, error) {
-	views, _, err := r.Store.Tasks(ctx, store.TaskQuery{
-		Statuses: []store.TaskStatus{store.StatusWaitingOnYou, store.StatusReadyToMerge, store.StatusReview},
-		Limit:    InboxLimit, Actionable: true})
+	views, totals, err := r.Store.Tasks(ctx, store.TaskQuery{Statuses: inboxStatuses, Limit: InboxLimit,
+		Actionable: true, SplitApproval: true, ApprovalAnyStatus: true})
 	if err != nil {
 		return nil, err
 	}
@@ -111,6 +117,9 @@ func (r *Resolver) inbox(ctx context.Context) (*Inbox, error) {
 	sections := map[store.TaskStatus]*[]TaskSummary{store.StatusWaitingOnYou: &in.WaitingOnYou,
 		store.StatusReadyToMerge: &in.ReadyToMerge, store.StatusReview: &in.Review}
 	for _, v := range views {
+		if v.AwaitingApproval {
+			continue
+		}
 		s, err := Summary(v)
 		if err != nil {
 			return nil, err
@@ -119,6 +128,11 @@ func (r *Resolver) inbox(ctx context.Context) (*Inbox, error) {
 			*section = append(*section, s)
 		}
 	}
+	lane, err := approvalLane(views, totals)
+	if err != nil {
+		return nil, err
+	}
+	in.AwaitingApproval = lane.Tasks
 	return in, nil
 }
 

@@ -10,7 +10,7 @@ import { OPTIONS } from './lib/newtask.fixture';
 // read from search.ts so a page asking for only 50 fails.
 const WIRE_LIMIT = 51;
 
-const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
+const EMPTY = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], accounts: [] };
 
 function mount(pathname: string, search = '', fetchFn?: Fetch) {
 	const go = vi.fn();

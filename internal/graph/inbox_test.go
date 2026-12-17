@@ -3,6 +3,7 @@ package graph_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/sperano/gordon/internal/graph/graphtest"
 	"github.com/sperano/gordon/internal/store"
@@ -52,4 +53,35 @@ func TestInboxReadsNoPullRequestUnlessSelected(t *testing.T) {
 	if n := s.Reads["PullRequestsOf"]; n != 0 {
 		t.Errorf("PullRequestsOf read %d times, want none", n)
 	}
+}
+
+func TestInboxListsTasksAwaitingApprovalApart(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusWaitingOnYou, 0), awaiting(2, store.StatusBacklog, 3),
+		awaiting(3, store.StatusWaitingOnYou, 5), awaiting(4, store.StatusQueued, 1), view(5, store.StatusBacklog, 9),
+		awaiting(6, store.StatusReview, 2), view(7, store.StatusReview, 4)}}
+	// Each awaiting task is in its own section only, whatever its status;
+	// backlog 5, not awaiting, is in none.
+	wantData(t, run(t, s, `{ inbox { waitingOnYou { id } awaitingApproval { id awaitingApproval } review { id } } }`),
+		`{"inbox":{"waitingOnYou":[{"id":"1"}],
+		"awaitingApproval":[{"id":"3","awaitingApproval":true},{"id":"2","awaitingApproval":true},
+		{"id":"6","awaitingApproval":true},{"id":"4","awaitingApproval":true}],
+		"review":[{"id":"7"}]}}`)
+	// One read has every section, so they come from one snapshot.
+	if n := s.Reads["Tasks"]; n != 1 {
+		t.Errorf("Tasks read %d times, want once", n)
+	}
+}
+
+func TestInboxAwaitingApprovalLeavesOutSnoozedTasks(t *testing.T) {
+	later := snoozeNow.Add(time.Hour)
+	snoozed, blocked := awaiting(1, store.StatusBacklog, 1), awaiting(2, store.StatusWaitingOnYou, 2)
+	snoozed.Snooze.Until = &later
+	blocked.OpenBlockers = 1
+	s := &graphtest.Store{Now: snoozeNow, Views: []store.TaskView{snoozed, blocked, awaiting(3, store.StatusBacklog, 0)}}
+	// 1 is snoozed for an hour; 2 waits on the owner behind an open blocker.
+	wantData(t, run(t, s, `{ inbox { awaitingApproval { id } } }`), `{"inbox":{"awaitingApproval":[{"id":"3"}]}}`)
+}
+
+func TestEmptyInboxAwaitsNoApproval(t *testing.T) {
+	wantData(t, run(t, &graphtest.Store{}, `{ inbox { awaitingApproval { id } } }`), `{"inbox":{"awaitingApproval":[]}}`)
 }

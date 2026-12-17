@@ -6,7 +6,7 @@ import type { Fetch } from './lib/api';
 import { board, projectEntry } from './lib/board.fixture';
 import { OPTIONS } from './lib/newtask.fixture';
 
-const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
+const EMPTY = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], accounts: [] };
 /** A web API answering the quick-add line's options and an empty board. */
 const fetchFn: Fetch = async (_input, init) => {
 	const { query } = JSON.parse(init.body as string);

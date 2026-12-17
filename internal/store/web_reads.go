@@ -67,6 +67,11 @@ type TaskQuery struct {
 	// their status, apart from their status's. Without it, every task is
 	// in its status's lane.
 	SplitApproval bool
+	// ApprovalAnyStatus also selects the tasks awaiting the owner's go
+	// (TaskView.AwaitingApproval) whose status is not in Statuses, so one
+	// read (one snapshot) has both the status lanes and the approval lane
+	// (the inbox's).
+	ApprovalAnyStatus bool
 }
 
 // TaskLane is a group of tasks Tasks limits and counts: a status's, or,
@@ -160,13 +165,13 @@ func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskLan
 	rows, err := s.pool.Query(ctx, `SELECT total, `+taskViewColumns+` FROM (
 			SELECT t.*, count(*) OVER (PARTITION BY `+lane+`) AS total,
 				row_number() OVER (PARTITION BY `+lane+` ORDER BY t.updated_at DESC, t.id DESC) AS rank
-			FROM tasks t WHERE t.status = ANY($1) AND ($2 = '' OR t.project = $2) AND t.deleted_at IS NULL
+			FROM tasks t WHERE (t.status = ANY($1) OR ($7 AND `+awaitingApproval+`)) AND ($2 = '' OR t.project = $2) AND t.deleted_at IS NULL
 				AND `+notGlobalChat+`
 				AND NOT ($4 AND EXISTS (SELECT 1 FROM project_marks m WHERE m.project = t.project AND m.archived))
 				AND NOT ($5 AND `+notActionable+`)
 		) t WHERE t.rank <= $3
 		ORDER BY t.status, t.updated_at DESC, t.id DESC`, statuses, q.Project, q.Limit, q.HideArchived, q.Actionable,
-		q.SplitApproval)
+		q.SplitApproval, q.ApprovalAnyStatus)
 	if err != nil {
 		return nil, nil, err
 	}
