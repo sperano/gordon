@@ -43,7 +43,7 @@ type Query {
   """
   The quick-add line parsed (at most 2048 bytes): a word starting with a
   sigil sets a field of the task createTask would create, the rest is its
-  title. +project, @agent, *mode or *flag (ask, do, plan; local,
+  title. +project, @agent, *mode or *flag (ask, do; local,
   manual-steps, auto-merge, no-auto-merge), !effort, and # for a related
   task by id (#12 related,
   #parent:12, #blocked:12, #related:12). A backslash before a sigil, or
@@ -246,7 +246,7 @@ input ProjectSettingsInput {
   color: String
   "A configured agent."
   defaultAgent: String!
-  "ASK, DO or PLAN."
+  "ASK or DO."
   defaultMode: TaskMode!
   "An effort the default agent takes; null for the agent's own."
   defaultEffort: String
@@ -290,7 +290,7 @@ type ProjectSettingsPage {
   settings: ProjectSettings
   "Every agent, by name, with the efforts it takes."
   agents: [NewTaskAgent!]!
-  "The modes a default may be: ASK, DO and PLAN. A default of ASK in a project without an ask lane gives new tasks DO."
+  "The modes a default may be: ASK and DO. A default of ASK in a project without an ask lane gives new tasks DO."
   modes: [TaskMode!]!
   "The configured reviewers, by name."
   reviewers: [String!]!
@@ -376,7 +376,7 @@ without an ask lane) is refused, nothing stored.
 input NewTaskFields {
   "The agent variant the task is assigned to."
   agent: String
-  "ASK, DO, PLAN, or OPS with an opsTarget (only in a project a target covers: NewTaskProject.opsTargets). AWS_APPLY and ANSIBLE_APPLY are refused: an ops task names its target instead."
+  "ASK, DO, or OPS with an opsTarget (only in a project a target covers: NewTaskProject.opsTargets). AWS_APPLY and ANSIBLE_APPLY are refused: an ops task names its target instead."
   mode: TaskMode
   effort: String
   "The name of a configured cores choice; null leaves the default choice to select."
@@ -390,11 +390,11 @@ input NewTaskFields {
   "Up to 16 relations of the new task to existing ones, each task once."
   relations: [NewTaskRelation!] = []
   """
-  The new task form's send button (Ask now, Plan now or Do now, after
-  the mode): once the task is created, send it its first message. In ASK
-  mode the description (the title without one) goes to the project's ask
-  lane; in DO or PLAN mode the task is started, and its run reads the
-  description. False saves the task for later, in the backlog.
+  The new task form's send button (Ask now or Do now, after the mode):
+  once the task is created, send it its first message. In ASK mode the
+  description (the title without one) goes to the project's ask lane; in
+  DO mode the task is started, and its run reads the description. False
+  saves the task for later, in the backlog.
   """
   send: Boolean = false
   """
@@ -443,17 +443,14 @@ enum MessageMode {
   """
   FAN_OUT
   """
-  A follow-up run of the task's agent, as a `/gordon` comment on the task
-  starts: it waits behind the run answering the task, and retract takes
-  it back until it starts.
+  Work on the task by its agent: on a task started (or whose pull request
+  is open), a follow-up run of its work on its branch, which waits behind
+  the run answering the task and retract takes back until it starts; on
+  a task not started, its start (as startTask), whose run reads the
+  message in the transcript as part of the spec; refused on a closed task
+  (done or won't do): ask, or file a new task.
   """
   DO
-  """
-  A follow-up run of the task's agent in plan mode, whatever the task's
-  mode: as DO, but its agent answers read-only (a discuss answer) and
-  commits nothing.
-  """
-  PLAN
   """
   No responder: the owner's note, for the record. It joins the
   transcript as the owner's message and nothing else happens; no model
@@ -465,7 +462,7 @@ enum MessageMode {
 "A stored command: its outcome lands in the task's status and transcript."
 type CommandReceipt {
   task: ID!
-  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, cancel-merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, plan, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent, set-resources or move."
+  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, cancel-merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent, set-resources or move."
   command: String!
   "The key was already sent for the task: the first command sent with it is the one decided."
   duplicate: Boolean!
@@ -495,8 +492,6 @@ enum TaskStatus {
 enum TaskMode {
   ASK
   DO
-  "Was DISCUSS: a read-only run that plans the task before anything is built."
-  PLAN
   "An ops task: its run may change what its opsTarget names."
   OPS
   "Retired: an ops task of target AWS. Only a row an older release wrote holds it, until the worker's start moves it."
@@ -582,11 +577,12 @@ type Task {
   "Whether the task is an open agent's subtask still waiting for the owner's go (approveSubtasks on its parent): it never starts before it."
   awaitingApproval: Boolean!
   """
-  The responders the reply box offers for the task: DO, PLAN then NOTE, and
-  ASK first when the task's project has an ask lane; ASK alone on the
-  global chat task (none without a global Session); empty for a task of
-  a project the configuration does not name, where the worker would
-  decide no message. FAN_OUT is not listed: sendMessage refuses it on a task whose
+  The responders the reply box offers for the task: DO then NOTE, and
+  ASK first when the task's project has an ask lane; without DO on a
+  closed task (done or won't do), where the worker refuses one; ASK
+  alone on the global chat task (none without a global Session); empty
+  for a task of a project the configuration does not name, where the
+  worker would decide no message. FAN_OUT is not listed: sendMessage refuses it on a task whose
   project has fewer than two ask Sessions.
   """
   messageModes: [MessageMode!]!
@@ -642,9 +638,8 @@ type OwnProposal {
 }
 
 """
-The subtasks an agent created on its task: a PLAN subtask is approved
-as it is created, a DO subtask is PROPOSED until the owner's
-approveSubtasks or rejectSubtasks.
+The subtasks an agent created on its task: each is PROPOSED until the
+owner's approveSubtasks or rejectSubtasks.
 """
 type AgentSubtasks {
   "Every subtask, in creation order."
@@ -658,7 +653,7 @@ type SubtaskProposal {
   "Its proposal id, what approveSubtasks and rejectSubtasks take."
   id: ID!
   title: String!
-  "DO or PLAN."
+  "DO, the one mode an agent's subtask takes."
   mode: TaskMode!
   state: ProposalState!
   "The created task; null until the worker created it (or for a proposal rejected before, or one that failed)."
@@ -1107,7 +1102,7 @@ type NewTaskProject {
   defaultMode: TaskMode!
   "The effort a task of the default agent takes when it names none; null for the agent's own."
   defaultEffort: String
-  "The modes a new task may take: DO and PLAN, ASK when the project has an ask lane, and OPS when an ops target covers it (opsTargets)."
+  "The modes a new task may take: DO, ASK when the project has an ask lane, and OPS when an ops target covers it (opsTargets)."
   modes: [TaskMode!]!
   "Whether a new task takes auto merge unless it turns it off: true when the trusted auto-merge label and its creator are configured."
   defaultAutoMerge: Boolean!
@@ -1143,7 +1138,7 @@ type QuickAddChip {
   end: Int!
   "The token as written, sigil included."
   text: String!
-  "What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, plan), a flag (local, manual-steps, auto-merge, no-auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set."
+  "What it sets, in its canonical spelling: a project or agent name, a mode (ask, do), a flag (local, manual-steps, auto-merge, no-auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set."
   value: String
   "What to show beside the value: a related task's title; null otherwise."
   detail: String

@@ -41,7 +41,7 @@ func woken(t *testing.T, task event.Task, wake *route.FiredWake) sample {
 func firedWake() *route.FiredWake {
 	return &route.FiredWake{ID: wakeID, Results: []route.WakeResult{
 		{Proposal: 1, Title: "Split the parser", Mode: "do", Outcome: route.OutcomeDone, TaskID: 1700, Subtask: 1625},
-		{Proposal: 2, Title: "Ask about the API", Mode: "discuss", Outcome: route.OutcomeWaiting, TaskID: 1701,
+		{Proposal: 2, Title: "Ask about the API", Mode: "do", Outcome: route.OutcomeWaiting, TaskID: 1701,
 			Subtask: 1626},
 		{Proposal: 3, Title: "Rewrite it all", Mode: "do", Outcome: route.OutcomeRejected},
 	}}
@@ -76,17 +76,16 @@ func TestWakeMatchesGolden(t *testing.T) {
 	}
 }
 
-// TestWakeDiscussMatchesGolden: a discuss task's wake answers
-// read-only (run.TaskWakeDiscuss), without the task's branch, under
-// the same name.
-func TestWakeDiscussMatchesGolden(t *testing.T) {
+// TestWakeWithTheInertDiscussLabelMatchesGolden: the discuss label is
+// inert: a task carrying it wakes as any task does, on its branch.
+func TestWakeWithTheInertDiscussLabelMatchesGolden(t *testing.T) {
 	b := dispatch.Builder{Routing: profile.Defaults(), Config: fixture(t)}
 	dec := prepareWake(t, b, woken(t, vikunjaTask(gordonID, "discuss"), firedWake()))
-	fd := familyOf(t, dec, run.TaskWakeDiscuss)
-	if fd.Outcome != route.Dispatch || len(fd.Runs) != 1 || fd.Runs[0].Task.Spec.Branch != "" {
-		t.Fatalf("discuss wake %s/%s %+v", fd.Outcome, fd.Reason, fd.Runs)
+	fd := familyOf(t, dec, run.TaskWake)
+	if fd.Outcome != route.Dispatch || len(fd.Runs) != 1 {
+		t.Fatalf("wake %s/%s %+v", fd.Outcome, fd.Reason, fd.Runs)
 	}
-	matchGolden(t, fd.Runs[0].Task, "wake-discuss")
+	matchGolden(t, fd.Runs[0].Task, "wake")
 }
 
 // matchGolden compares task with the golden name (written to the path

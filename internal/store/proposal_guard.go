@@ -91,8 +91,8 @@ func refuseUnapprovedRuns(ctx context.Context, tx pgx.Tx, dec *route.Decision) e
 	return nil
 }
 
-// startRun reports a run that starts a task's work: an implementation or
-// discuss run (run.AgentFamilies), whichever family dispatches it (a
+// startRun reports a run that starts a task's work: an implementation
+// run (run.AgentFamilies), whichever family dispatches it (a
 // start command's task-command family, or a queued start its blockers
 // released).
 func startRun(rn route.Run) bool { return slices.Contains(run.AgentFamilies, rn.Identity.Family) }

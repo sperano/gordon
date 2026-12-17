@@ -26,7 +26,8 @@ func TestSubtaskCommandValidate(t *testing.T) {
 		c    event.Command
 		want string // "" for valid
 	}{
-		{"batch", batch(item(event.SubtaskDiscuss), item(event.SubtaskDo, 0)), ""},
+		{"batch", batch(item(event.SubtaskDo), item(event.SubtaskDo, 0)), ""},
+		{"discuss mode", batch(item("discuss")), `mode "discuss": a subtask takes one of [do]`},
 		{"no subtasks", event.Command{Key: "k", Task: 5, Name: event.CommandCreateSubtasks}, "needs its subtasks"},
 		{"empty", batch(), "takes 1 to 8 subtasks"},
 		{"too many", batch(many...), "takes 1 to 8 subtasks"},

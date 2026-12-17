@@ -102,9 +102,8 @@ func TestCommandStart(t *testing.T) {
 		{"a run that still exists is not assigned either", start, route.State{Task: openTask(nil), DefaultAgent: "claude-opus"},
 			replay.Ledger{Runs: []route.RunRecord{{Name: liveRun.Name, Exists: true, Family: run.TaskImplement, TaskID: 5}}},
 			route.Duplicate, route.ReasonRunExists, nil},
-		{"a discuss task starts its discuss run", start, route.State{Task: openTask([]string{"discuss"}, "claude-opus")},
-			replay.Ledger{}, route.Dispatch, "", []string{"submit-task:kelos/kelos-agents/grdn-5-sillage-discuss-opus",
-				"post-notice:task/5:start:grdn-5-sillage-discuss-opus"}},
+		{"the discuss label is inert: its task starts its implementation run", start,
+			route.State{Task: openTask([]string{"discuss"}, "claude-opus")}, replay.Ledger{}, route.Dispatch, "", claimed},
 		{"no agent and no default", start, route.State{Task: openTask(nil)},
 			replay.Ledger{}, route.Ignore, route.ReasonNoAgentAssignee, nil},
 		{"an unknown agent", event.Command{Name: event.CommandStart, Agent: "eric"}, route.State{Task: openTask(nil)},
@@ -241,8 +240,8 @@ func TestCommandCancel(t *testing.T) {
 			rowStatus(route.StatusWaitingOnYou), route.Act, route.ReasonChainPaused, nil, route.StatusBacklog},
 		{"a chain not under way has nothing to pause", openTask([]string{"chain"}, "claude-opus"),
 			rowStatus(route.StatusBacklog), route.Ignore, route.ReasonNoLiveAgent, nil, ""},
-		{"a discuss chain parent is no chain", openTask([]string{"chain", "discuss"}, "claude-opus"),
-			rowStatus(route.StatusRunning), route.Ignore, route.ReasonNoLiveAgent, nil, ""},
+		{"the discuss label is inert: a chain parent is paused", openTask([]string{"chain", "discuss"}, "claude-opus"),
+			rowStatus(route.StatusRunning), route.Act, route.ReasonChainPaused, nil, route.StatusBacklog},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

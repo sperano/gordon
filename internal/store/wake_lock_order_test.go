@@ -23,7 +23,7 @@ const lockNotAvailable = "55P03"
 func TestSubtaskDecisionLocksTheTaskRowBeforeTheWake(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	seedSchedTask(t, dbURL, subtaskParent, route.StatusWaitingOnYou, 0)
-	complete(t, s, "k1", proposals("k1", subtaskParent, true, "discuss", "do"))
+	complete(t, s, "k1", proposals("k1", subtaskParent, true, approved, proposed))
 	have, err := s.AgentSubtasksOf(ctx, subtaskParent)
 	if err != nil {
 		t.Fatal(err)

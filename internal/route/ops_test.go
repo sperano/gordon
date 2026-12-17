@@ -258,13 +258,13 @@ func TestOldLabelNoLongerSelectsAMode(t *testing.T) {
 	}
 }
 
-// TestOpsStartPrecedence: the discuss label wins over the ops mode, and
+// TestOpsStartPrecedence: the discuss label is inert on an ops task, and
 // a chain parent starts no ops run.
 func TestOpsStartPrecedence(t *testing.T) {
 	fd := waitingOpsStart(t, opsRouter(), opsFresh(hollingsworthID, profile.TargetCluster, "discuss"), replay.Ledger{})
-	expectFamily(t, fd, run.TaskDiscuss, route.Dispatch, "")
-	if len(fd.Runs) != 1 || fd.Runs[0].Name != "grdn-5-hollingsworth-discuss-opus" {
-		t.Fatalf("discuss over ops runs %+v", fd.Runs)
+	expectFamily(t, fd, run.TaskImplement, route.Dispatch, "")
+	if len(fd.Runs) != 1 || fd.Runs[0].Name != "grdn-5-hollingsworth-ops-opus" {
+		t.Fatalf("ops task with the discuss label runs %+v", fd.Runs)
 	}
 	fd = waitingOpsStart(t, opsRouter(), opsFresh(hollingsworthID, profile.TargetCluster, "chain"), replay.Ledger{})
 	expectFamily(t, fd, run.TaskImplement, route.Ignore, route.ReasonChain)
@@ -317,8 +317,8 @@ func TestOpsFollowUpRunsWithTheUsualProfile(t *testing.T) {
 	}
 }
 
-// TestTaskMode: the mode a start runs in: discuss first, then the ops
-// target's mode of an ops task, else implementation.
+// TestTaskMode: the mode a start runs in: the ops target's mode of an
+// ops task (the discuss label is inert), else implementation.
 func TestTaskMode(t *testing.T) {
 	r := opsRouter()
 	hollingsworth, _ := r.Config.Project(hollingsworthID)
@@ -329,8 +329,9 @@ func TestTaskMode(t *testing.T) {
 	}{
 		{"do", event.Task{Mode: event.NewTaskDo}, profile.ModeImplement},
 		{"do with an old label", event.Task{Mode: event.NewTaskDo, Labels: []string{opsLabel}}, profile.ModeImplement},
-		{"discuss over ops", event.Task{Mode: event.NewTaskOps, OpsTarget: "cluster", Labels: []string{"discuss"}},
-			profile.ModeDiscuss},
+		{"the discuss label is inert", event.Task{Mode: event.NewTaskOps, OpsTarget: "cluster", Labels: []string{"discuss"}},
+			profile.ModeOps},
+		{"the discuss label alone", event.Task{Mode: event.NewTaskDo, Labels: []string{"discuss"}}, profile.ModeImplement},
 		{"cluster", event.Task{Mode: event.NewTaskOps, OpsTarget: "cluster"}, profile.ModeOps},
 		{"aws", event.Task{Mode: event.NewTaskOps, OpsTarget: "aws"}, profile.ModeAWSApply},
 		{"ansible", event.Task{Mode: event.NewTaskOps, OpsTarget: "ansible"}, profile.ModeAnsibleApply},

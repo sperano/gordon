@@ -24,20 +24,17 @@ const (
 	// the owner's web command never reaches the router: Parse refuses it
 	// (event.checkWebOnly).
 	ReasonOpsNotOwner = "ops-not-owner"
-	// ReasonModeNotSettable refuses a set-mode on an ask or a plan task:
-	// only a do or an ops task changes between the two.
+	// ReasonModeNotSettable refuses a set-mode on an ask: only a do or an
+	// ops task changes between the two.
 	ReasonModeNotSettable = "mode-not-settable"
 )
 
-// startMode is the run a task's start runs: discuss with its label,
-// else its target's ops run for a task of mode ops, else
-// implementation; refused is why an ops task starts nothing (its target
-// unknown, or not covering its project). An ops run is the task's
-// implementation run, in the implementation family.
+// startMode is the run a task's start runs: its target's ops run for a
+// task of mode ops, else implementation; refused is why an ops task
+// starts nothing (its target unknown, or not covering its project). An
+// ops run is the task's implementation run, in the implementation
+// family.
 func (r Router) startMode(proj profile.Project, t event.Task) (family run.Family, mode profile.Mode, refused string) {
-	if t.HasLabel(r.Config.Policy.DiscussLabel) {
-		return run.TaskDiscuss, profile.ModeDiscuss, ""
-	}
 	if t.Mode != event.NewTaskOps {
 		return run.TaskImplement, profile.ModeImplement, ""
 	}
@@ -51,8 +48,8 @@ func (r Router) startMode(proj profile.Project, t event.Task) (family run.Family
 	return run.TaskImplement, om.Mode, ""
 }
 
-// TaskMode is the mode a start of t runs in (startMode's): discuss, an
-// ops target's mode, or implementation.
+// TaskMode is the mode a start of t runs in (startMode's): an ops
+// target's mode, or implementation.
 func (r Router) TaskMode(proj profile.Project, t event.Task) profile.Mode {
 	_, mode, _ := r.startMode(proj, t)
 	return mode
@@ -100,7 +97,7 @@ func (r Router) cmdSetMode(fd *FamilyDecision, proj profile.Project, c event.Com
 	switch {
 	case t.Done:
 		refuse(fd, ReasonTaskDone)
-	case t.HasLabel(r.Config.Policy.DiscussLabel) || t.Mode != event.SetModeDo && t.Mode != event.SetModeOps:
+	case t.Mode != event.SetModeDo && t.Mode != event.SetModeOps:
 		refuse(fd, ReasonModeNotSettable)
 	case c.Mode == event.SetModeOps && (!known || !om.Covers(proj.Name)):
 		refuse(fd, ReasonOpsNotCovered)

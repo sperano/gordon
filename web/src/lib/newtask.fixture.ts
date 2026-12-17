@@ -20,7 +20,7 @@ export const OPTIONS: NewTaskProject[] = [
 		defaultAgent: 'gpt-sol',
 		defaultMode: 'ASK',
 		defaultEffort: 'high',
-		modes: ['ASK', 'DO', 'PLAN', 'OPS'],
+		modes: ['ASK', 'DO', 'OPS'],
 		opsTargets: ['CLUSTER', 'AWS'],
 		defaultAutoMerge: true,
 		agents: AGENTS,
@@ -33,7 +33,7 @@ export const OPTIONS: NewTaskProject[] = [
 	},
 	{
 		project: 'wiki', defaultAgent: 'claude-opus', defaultMode: 'DO', defaultEffort: null,
-		modes: ['DO', 'PLAN'], opsTargets: [], defaultAutoMerge: true, agents: AGENTS,
+		modes: ['DO'], opsTargets: [], defaultAutoMerge: true, agents: AGENTS,
 		cores: [{ name: 'cores:2', cores: 2, default: false }], memory: [{ name: 'memory:4', memory: '4Gi', default: false }]
 	}
 ];

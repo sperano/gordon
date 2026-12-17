@@ -90,7 +90,7 @@ func TestUpdateProjectSettings(t *testing.T) {
 	}
 	storetest.Exec(t, dbURL, `UPDATE project_settings SET updated_at = now() - interval '1 hour'`)
 	before, _ := s.ProjectSettings(ctx, "gordon")
-	edit := store.ProjectSettings{Project: "gordon", Color: "blue", DefaultAgent: "claude-opus", DefaultMode: store.ModeDiscuss,
+	edit := store.ProjectSettings{Project: "gordon", Color: "blue", DefaultAgent: "claude-opus", DefaultMode: store.ModeAsk,
 		ConcurrencySlots: 0, FixSuggestions: true, UpdatedAt: time.Unix(1, 0), UpdatedBy: settingsEditor}
 	got, err := s.UpdateProjectSettings(ctx, edit)
 	want := edit
@@ -307,8 +307,8 @@ func TestGrantProjectSettings(t *testing.T) {
 		t.Fatalf("receiver ProjectSettings: %v", err)
 	}
 	edit := gordonEdit()
-	edit.DefaultMode = store.ModeDiscuss
-	if got, err := rs.UpdateProjectSettings(ctx, edit); err != nil || got.DefaultMode != store.ModeDiscuss ||
+	edit.DefaultMode = store.ModeAsk
+	if got, err := rs.UpdateProjectSettings(ctx, edit); err != nil || got.DefaultMode != store.ModeAsk ||
 		got.UpdatedBy != settingsEditor {
 		t.Fatalf("receiver UpdateProjectSettings = %+v, %v", got, err)
 	}
@@ -344,9 +344,9 @@ func TestUpdateProjectSettingsIf(t *testing.T) {
 	}
 	read, _ := s.ProjectSettings(ctx, "gordon")
 	edit := gordonEdit()
-	edit.DefaultMode = store.ModeDiscuss
+	edit.DefaultMode = store.ModeAsk
 	first, err := s.UpdateProjectSettingsIf(ctx, edit, read.UpdatedAt)
-	if err != nil || first.DefaultMode != store.ModeDiscuss || first.UpdatedBy != settingsEditor ||
+	if err != nil || first.DefaultMode != store.ModeAsk || first.UpdatedBy != settingsEditor ||
 		!first.UpdatedAt.After(read.UpdatedAt) {
 		t.Fatalf("conditional update of the row as read = %+v, %v", first, err)
 	}

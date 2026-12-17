@@ -35,9 +35,8 @@ func TestCommandStartChainParent(t *testing.T) {
 			route.Act, route.ReasonChainStart, nil, true, route.StatusRunning},
 		{"blocked waits queued", route.State{Task: blocked}, route.Act, route.ReasonBlocked, nil, false, route.StatusQueued},
 		{"no agent", route.State{Task: openTask([]string{"chain"})}, route.Ignore, route.ReasonNoAgentAssignee, nil, false, ""},
-		{"a discuss chain parent starts its discuss run", route.State{Task: openTask([]string{"chain", "discuss"}, "claude-opus")},
-			route.Dispatch, "", []string{"submit-task:kelos/kelos-agents/grdn-5-sillage-discuss-opus",
-				"post-notice:task/5:start:grdn-5-sillage-discuss-opus"}, false, route.StatusRunning},
+		{"the discuss label is inert: a chain parent starts its chain", route.State{Task: openTask([]string{"chain", "discuss"}, "claude-opus")},
+			route.Act, route.ReasonChainStart, nil, true, route.StatusRunning},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

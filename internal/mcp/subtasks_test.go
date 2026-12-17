@@ -44,16 +44,17 @@ func withSubtasks(t *testing.T) (*fixture, *fakeCommands, *fakeSubtasks) {
 	return f, cmds, subs
 }
 
-const batchArgs = `{"subtasks":[{"title":"Ask","mode":"discuss"},
+const batchArgs = `{"subtasks":[{"title":"Look"},
 	{"title":"Do","mode":"do","agent":"codex","effort":"high","blocked_by":[0]}],"wake_when_done":true}`
 
 // TestCreateSubtasksQueuesTheBatch: create_subtasks queues one
-// create-subtasks command on the own task, its subtasks and wake.
+// create-subtasks command on the own task, its subtasks (one without a
+// mode, read as do) and wake; its note says every subtask is a proposal.
 func TestCreateSubtasksQueuesTheBatch(t *testing.T) {
 	f, cmds, _ := withSubtasks(t)
 	a := accepted(t, f.call(ToolCreateSubtasks, batchArgs))
 	want := event.Command{Task: ownTask, Name: event.CommandCreateSubtasks, Subtasks: &event.CommandSubtasks{
-		Items: []event.CommandNewSubtask{{Title: "Ask", Mode: event.SubtaskDiscuss},
+		Items: []event.CommandNewSubtask{{Title: "Look", Mode: event.SubtaskDo},
 			{Title: "Do", Mode: event.SubtaskDo, Agent: "codex", Effort: "high", BlockedBy: []int{0}}},
 		Wake: true}}
 	if len(cmds.accepted) != 1 {
@@ -67,17 +68,39 @@ func TestCreateSubtasksQueuesTheBatch(t *testing.T) {
 	}
 }
 
-// TestCreateSubtasksReadsPlanAsDiscuss: a plan subtask is queued as the
-// command's discuss one, the same request as the call naming discuss.
-func TestCreateSubtasksReadsPlanAsDiscuss(t *testing.T) {
+// TestCreateSubtasksOmittedModeIsDo: a subtask without a mode is the
+// same request as one naming do, queued once.
+func TestCreateSubtasksOmittedModeIsDo(t *testing.T) {
 	f, cmds, _ := withSubtasks(t)
-	discuss := accepted(t, f.call(ToolCreateSubtasks, batchArgs))
-	plan := accepted(t, f.call(ToolCreateSubtasks, strings.Replace(batchArgs, `"discuss"`, `"plan"`, 1)))
-	if len(cmds.accepted) != 1 || cmds.accepted[0].Subtasks.Items[0].Mode != event.SubtaskDiscuss {
-		t.Fatalf("commands %+v, want one with a discuss subtask", cmds.accepted)
+	omitted := accepted(t, f.call(ToolCreateSubtasks, batchArgs))
+	named := accepted(t, f.call(ToolCreateSubtasks, strings.Replace(batchArgs, `{"title":"Look"}`, `{"title":"Look","mode":"do"}`, 1)))
+	if len(cmds.accepted) != 1 || cmds.accepted[0].Subtasks.Items[0].Mode != event.SubtaskDo {
+		t.Fatalf("commands %+v, want one with a do subtask", cmds.accepted)
 	}
-	if !plan.Duplicate || plan.RequestID != discuss.RequestID {
-		t.Fatalf("plan call %+v, want the discuss call's duplicate %q", plan, discuss.RequestID)
+	if !named.Duplicate || named.RequestID != omitted.RequestID {
+		t.Fatalf("named call %+v, want the omitted call's duplicate %q", named, omitted.RequestID)
+	}
+}
+
+// TestCreateSubtasksRefusesRemovedModes: plan and its former name
+// discuss are no subtask mode (the schema's enum is do alone): the call
+// is refused as invalid params with the command's reason, nothing
+// queued.
+func TestCreateSubtasksRefusesRemovedModes(t *testing.T) {
+	item := toolNamed(toolList, ToolCreateSubtasks).InputSchema["properties"].(map[string]any)["subtasks"].(map[string]any)["items"].(map[string]any)
+	if got := item["properties"].(map[string]any)["mode"].(map[string]any)["enum"]; !reflect.DeepEqual(got, []string{"do"}) {
+		t.Errorf("mode enum %#v, want [do]", got)
+	}
+	if got := item["required"]; !reflect.DeepEqual(got, []string{"title"}) {
+		t.Errorf("required %#v, want [title]", got)
+	}
+	for _, mode := range []string{"plan", "discuss"} {
+		f, cmds, _ := withSubtasks(t)
+		a := f.rpc("tools/call", `{"name":"create_subtasks","arguments":{"subtasks":[{"title":"Look","mode":"`+mode+`"}]}}`)
+		want := `subtask 0: mode "` + mode + `": a subtask takes one of [do]`
+		if a.Error == nil || a.Error.Code != codeInvalidParams || a.Error.Message != want || len(cmds.accepted) != 0 {
+			t.Errorf("%s: %+v, commands %+v; want %q, none queued", mode, a.Error, cmds.accepted, want)
+		}
 	}
 }
 

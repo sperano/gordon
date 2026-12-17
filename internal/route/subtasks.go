@@ -7,9 +7,9 @@ import (
 )
 
 // Agent-created subtasks (nextgen Gordon M4.7): an agent creates
-// subtasks of its own task through Gordon's MCP server. A discuss
-// subtask is approved at once; a do subtask is a proposal that waits for
-// the owner's go. The scheduler starts approved ones; a wake request
+// subtasks of its own task through Gordon's MCP server. Every subtask
+// is a proposal that waits for the owner's go. The scheduler starts
+// approved ones; a wake request
 // starts the task's next run once the subtasks it names are settled.
 
 // Proposal states (agent_subtasks.state).
@@ -36,7 +36,7 @@ type AgentSubtask struct {
 	Key      string `json:"key"`
 	Position int    `json:"position"`
 	Title    string `json:"title"`
-	// Mode is do or discuss; State a Proposal* state.
+	// Mode is do; State a Proposal* state.
 	Mode  string `json:"mode"`
 	State string `json:"state"`
 	// Subtask is its task once created (0 before), TaskID its
@@ -243,9 +243,8 @@ type SubtaskWrites struct {
 }
 
 // NewProposal is one subtask a create-subtasks records: its key (the
-// create-task action's value), position, title, mode, state (proposed,
-// or approved for discuss) and the keys of the earlier subtasks it
-// waits for.
+// create-task action's value), position, title, mode, state (proposed)
+// and the keys of the earlier subtasks it waits for.
 type NewProposal struct {
 	Key       string   `json:"key"`
 	Position  int      `json:"position"`

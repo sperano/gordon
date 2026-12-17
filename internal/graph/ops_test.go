@@ -29,8 +29,8 @@ func TestNewTaskOptionsOpsTargets(t *testing.T) {
 	c.Policy.OpsProjects = []string{"gordon"}
 	r := &graph.Resolver{Store: settingsStore(), Routing: c}
 	wantData(t, runResolver(t, r, `{ newTaskOptions { project modes opsTargets } }`), `{"newTaskOptions":[
-		{"project":"gordon","modes":["ASK","DO","PLAN","OPS"],"opsTargets":["CLUSTER","ANSIBLE"]},
-		{"project":"wiki","modes":["DO","PLAN"],"opsTargets":[]}]}`)
+		{"project":"gordon","modes":["ASK","DO","OPS"],"opsTargets":["CLUSTER","ANSIBLE"]},
+		{"project":"wiki","modes":["DO"],"opsTargets":[]}]}`)
 }
 
 // TestCreateOpsTask: an OPS task with a target covering its project is
@@ -77,7 +77,6 @@ func TestSetModeStoresASetMode(t *testing.T) {
 		})
 	}
 	for mutation, want := range map[string]string{
-		`setMode(id: 1, key: "k", mode: PLAN)`:                   "bad command: mode PLAN: setMode takes one of [DO OPS]",
 		`setMode(id: 1, key: "k", mode: AWS_APPLY)`:              "bad command: mode AWS_APPLY: setMode takes one of [DO OPS]",
 		`setMode(id: 1, key: "k", mode: OPS)`:                    "bad command: mode ops needs an ops_target, one of [cluster aws ansible]",
 		`setMode(id: 1, key: "k", mode: DO, opsTarget: CLUSTER)`: "bad command: only mode ops takes an ops_target",

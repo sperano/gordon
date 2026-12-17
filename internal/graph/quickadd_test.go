@@ -53,13 +53,14 @@ func TestParseQuickAddTakesTheProjectsDefaults(t *testing.T) {
 		`{"parseQuickAdd":{"agent":"claude-opus","mode":"DO","effort":null}}`)
 }
 
-// TestParseQuickAddResolvesPlan: *plan, and *discuss read as plan, give
-// a PLAN task whose chip says plan.
-func TestParseQuickAddResolvesPlan(t *testing.T) {
+// TestParseQuickAddRefusesPlan: *plan and *discuss, the removed mode's
+// tokens, are no mode or flag: the line is not saveable, its mode the
+// project's default.
+func TestParseQuickAddRefusesPlan(t *testing.T) {
 	s := settingsStore()
 	for _, token := range []string{"*plan", "*discuss"} {
-		wantData(t, run(t, s, `{ parseQuickAdd(line: "T `+token+`", project: "gordon") { mode ok chips { value } } }`),
-			`{"parseQuickAdd":{"mode":"PLAN","ok":true,"chips":[{"value":"plan"}]}}`)
+		wantData(t, run(t, s, `{ parseQuickAdd(line: "T `+token+`", project: "gordon") { mode ok chips { value error } } }`),
+			`{"parseQuickAdd":{"mode":"ASK","ok":false,"chips":[{"value":null,"error":"no mode or flag \"`+token[1:]+`\""}]}}`)
 	}
 }
 

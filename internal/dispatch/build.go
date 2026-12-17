@@ -176,9 +176,6 @@ func (b Builder) metadata(in Input, fam Family, prof profile.Resolved, d Data) (
 	if v := in.Run.Identity.Variant; v != "" {
 		m.Labels[VariantLabel] = v
 	}
-	if prof.Mode == profile.ModeDiscuss {
-		m.Labels[DiscussLabel] = "true"
-	}
 	m.Annotations[InboxAnnotation] = strconv.FormatInt(in.InboxID, 10)
 	m.Annotations[VersionAnnotation] = prof.ConfigVersion + "/" + b.Config.Version
 	return m, nil

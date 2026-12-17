@@ -22,7 +22,7 @@ func TestCommandNoteDoesNothing(t *testing.T) {
 	}{
 		{"backlog", fresh(5, 136, nil, ""), replay.Ledger{}},
 		{"running with an agent", fresh(5, 136, nil, "claude-opus"), rowStatus(route.StatusRunning)},
-		{"discuss", fresh(5, 136, []string{"discuss"}, "claude-opus"), rowStatus(route.StatusWaitingOnYou)},
+		{"waiting on the owner", fresh(5, 136, nil, "claude-opus"), rowStatus(route.StatusWaitingOnYou)},
 		{"done", done, rowStatus(route.StatusDone)},
 	}
 	for _, c := range cases {

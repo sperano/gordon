@@ -11,16 +11,16 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// chainedCreates is proposals' batch key of discuss subtasks (approved
-// at once) with its wake, carrying their create-task actions, each after
+// chainedCreates is proposals' batch key of approved subtasks with its
+// wake, carrying their create-task actions, each after
 // the one before it as the router chains them; each subtask is blocked
 // by the one before it when blocked is set, by none otherwise.
 func chainedCreates(key string, n int, blocked bool) route.Decision {
-	modes := make([]string, n)
-	for i := range modes {
-		modes[i] = "discuss"
+	states := make([]string, n)
+	for i := range states {
+		states[i] = approved
 	}
-	dec := proposals(key, subtaskParent, true, modes...)
+	dec := proposals(key, subtaskParent, true, states...)
 	if !blocked {
 		for i := range dec.Subtasks.Proposals {
 			dec.Subtasks.Proposals[i].BlockedBy = nil
@@ -147,7 +147,7 @@ func TestDeadLetterLeavesALinkedSubtask(t *testing.T) {
 // create-task then creates nothing); once linked it is not rejected.
 func TestOwnerRejectsAnApprovedSubtaskNotCreated(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	complete(t, s, "k1", proposals("k1", subtaskParent, false, "discuss", "discuss"))
+	complete(t, s, "k1", proposals("k1", subtaskParent, false, approved, approved))
 	have, err := s.AgentSubtasksOf(ctx, subtaskParent)
 	if err != nil {
 		t.Fatal(err)

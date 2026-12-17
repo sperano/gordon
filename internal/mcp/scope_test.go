@@ -46,7 +46,7 @@ func TestRelatedTaskListsOnlyRelationsInScope(t *testing.T) {
 	}
 	r := f.call(ToolListRelations, `{"task_id":8}`)
 	want := `{"task_id":8,"relations":[` +
-		`{"kind":"blocking","task":{"id":9,"project":"gordon","title":"M4.7","status":"queued","mode":"discuss","agent":"codex"}},` +
+		`{"kind":"blocking","task":{"id":9,"project":"gordon","title":"M4.7","status":"queued","mode":"do","agent":"codex"}},` +
 		`{"kind":"subtask","task":{"id":7,"project":"gordon","title":"M1.6","status":"running","mode":"do","agent":"claude-opus"}}]}`
 	if r.IsError || string(r.StructuredContent) != want {
 		t.Fatalf("%s\nwant %s", r.StructuredContent, want)

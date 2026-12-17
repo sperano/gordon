@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -27,10 +28,9 @@ type TaskMode string
 
 // Task modes.
 const (
-	ModeAsk     TaskMode = "ask"
-	ModeDo      TaskMode = "do"
-	ModeDiscuss TaskMode = "discuss"
-	ModeOps     TaskMode = "ops"
+	ModeAsk TaskMode = "ask"
+	ModeDo  TaskMode = "do"
+	ModeOps TaskMode = "ops"
 	// ModeAWSApply and ModeAnsibleApply are retired: an ops task names
 	// its target (TaskRow.OpsTarget) instead. Only a row an older
 	// release wrote holds them, until MoveLabelledOpsTasks moves it.
@@ -112,6 +112,9 @@ const (
 
 // closedStatuses are the statuses of a closed task.
 var closedStatuses = []string{string(StatusDone), string(StatusWontDo)}
+
+// Closed reports a task closed: done or won't do.
+func (r TaskRow) Closed() bool { return slices.Contains(closedStatuses, string(r.Status)) }
 
 // TaskRelation is a relation between two tasks, by task key.
 type TaskRelation struct {

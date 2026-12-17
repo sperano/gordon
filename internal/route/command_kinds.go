@@ -82,7 +82,7 @@ func (r Router) startAgent(fd *FamilyDecision, t event.Task, agent, fallback str
 	return "", nil, false
 }
 
-// startRun dispatches the task's implementation or discuss run with its
+// startRun dispatches the task's implementation run with its
 // agent, after the assignment it needs; with a task blocking it open, it
 // only assigns, and the start waits (ReasonBlocked). A chain step's run
 // also waits for its parent's auto-merge label, and once submitted posts

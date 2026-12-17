@@ -35,11 +35,11 @@ func specOf(t *testing.T, a action.Action) route.NewTaskSpec {
 
 // TestCreateSubtasks: each subtask goes through the owner's create-task
 // path (Router.NewTask) in the task's project, as the task's subtask,
-// each after the one before it; a discuss subtask is approved, a do
-// subtask proposed and listed on the parent's notice; the store records
-// the proposals and the batch's wake.
+// each after the one before it; every subtask is a proposal (do, the
+// one mode), listed on the parent's notice; the store records the
+// proposals and the batch's wake.
 func TestCreateSubtasks(t *testing.T) {
-	c := createSubtasks(event.CommandNewSubtask{Title: "Look", Mode: event.SubtaskDiscuss},
+	c := createSubtasks(event.CommandNewSubtask{Title: "Look", Mode: event.SubtaskDo},
 		event.CommandNewSubtask{Title: "Fix", Description: "Do *it*", Mode: event.SubtaskDo, BlockedBy: []int{0}})
 	d, fd := decideCmd(t, router(), c, subtasksState(&route.AgentSubtasks{}), replay.Ledger{})
 	expectFamily(t, fd, run.TaskCommand, route.Act, "")
@@ -53,18 +53,19 @@ func TestCreateSubtasks(t *testing.T) {
 	}
 	look, fix := specOf(t, fd.Actions[0]), specOf(t, fd.Actions[1])
 	parent := []route.NewTaskRelation{{Kind: event.RelationParent.ActionKind(), Other: 5}}
-	if !look.Proposal || look.Mode != event.SubtaskDiscuss || !slices.Equal(look.Relations, parent) || look.Then != "" {
-		t.Errorf("discuss spec %+v", look)
+	if !look.Proposal || look.Mode != event.SubtaskDo || !slices.Equal(look.Relations, parent) || look.Then != "" {
+		t.Errorf("first spec %+v", look)
 	}
-	if !fix.Proposal || !slices.Equal(fix.SiblingBlockers, []string{route.SubtaskKey(batch, 0)}) {
-		t.Errorf("do spec %+v", fix)
+	if !fix.Proposal || fix.Mode != event.SubtaskDo || !slices.Equal(fix.SiblingBlockers, []string{route.SubtaskKey(batch, 0)}) {
+		t.Errorf("second spec %+v", fix)
 	}
 	w := d.Subtasks
 	if w == nil || w.Parent != 5 || w.Batch != batch || !w.WakeBatch || w.WakeKey != batch || len(w.Proposals) != 2 ||
-		w.Proposals[0].State != route.ProposalApproved || w.Proposals[1].State != route.ProposalProposed {
+		w.Proposals[0].State != route.ProposalProposed || w.Proposals[1].State != route.ProposalProposed {
 		t.Fatalf("writes %+v", w)
 	}
-	if want := notice.ProposedText("claude-opus", "/gordon", []notice.Proposed{{Title: "Fix", Mode: "do"}}); fd.Actions[2].Detail != want {
+	if want := notice.ProposedText("claude-opus", "/gordon", []notice.Proposed{{Title: "Look", Mode: "do"},
+		{Title: "Fix", Mode: "do"}}); fd.Actions[2].Detail != want {
 		t.Errorf("notice %q, want %q", fd.Actions[2].Detail, want)
 	}
 }
@@ -115,14 +116,14 @@ func TestCreateSubtaskIsAProposal(t *testing.T) {
 // proposal 2 (task 12) approved and done.
 var have = &route.AgentSubtasks{Items: []route.AgentSubtask{
 	{ID: 1, Title: "A", Mode: "do", State: route.ProposalProposed, Subtask: 11},
-	{ID: 2, Title: "B", Mode: "discuss", State: route.ProposalApproved, Subtask: 12, Status: route.StatusDone,
+	{ID: 2, Title: "B", Mode: "do", State: route.ProposalApproved, Subtask: 12, Status: route.StatusDone,
 		Reported: true},
 }}
 
 // uncreated is have with proposal 3 approved and not created yet, and
 // proposal 4 failed (its create-task dead-lettered).
 var uncreated = &route.AgentSubtasks{Items: append(slices.Clone(have.Items),
-	route.AgentSubtask{ID: 3, Title: "C", Mode: "discuss", State: route.ProposalApproved},
+	route.AgentSubtask{ID: 3, Title: "C", Mode: "do", State: route.ProposalApproved},
 	route.AgentSubtask{ID: 4, Title: "D", Mode: "do", State: route.ProposalFailed, Failure: "boom"})}
 
 // TestDecideSubtasks: only the owner decides, once: an agent's or

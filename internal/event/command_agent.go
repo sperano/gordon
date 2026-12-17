@@ -92,9 +92,8 @@ func (c Command) validFixSuggestions() error {
 	return nil
 }
 
-// validMessage checks an ask, a fan-out, a do, a plan or a note, the
-// owner's message:
-// its text, and no other argument.
+// validMessage checks an ask, a fan-out, a do or a note, the owner's
+// message: its text, and no other argument.
 func (c Command) validMessage() error {
 	if c.Agent != "" || c.Subtask != nil || c.Flag != nil {
 		return fmt.Errorf("%w: %s takes only its text", ErrMalformed, c.Name)

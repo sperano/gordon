@@ -52,7 +52,7 @@ func seedProjectSettings(ctx context.Context, cfg config.Worker, s projectSeeder
 // opsLabelMover moves the tasks of the retired label modes to the ops
 // mode (store.Store).
 type opsLabelMover interface {
-	MoveLabelledOpsTasks(ctx context.Context, modes []store.LegacyOpsLabel, discussLabel string) (int, error)
+	MoveLabelledOpsTasks(ctx context.Context, modes []store.LegacyOpsLabel) (int, error)
 }
 
 // moveLabelledOpsTasks moves the tasks the retired label modes
@@ -65,12 +65,33 @@ func moveLabelledOpsTasks(ctx context.Context, cfg config.Worker, s opsLabelMove
 		modes = append(modes, store.LegacyOpsLabel{Label: om.LegacyLabel, Owner: om.LegacyOwner,
 			Target: string(om.Target), Projects: om.Projects})
 	}
-	n, err := s.MoveLabelledOpsTasks(ctx, modes, cfg.Routing.Policy.DiscussLabel)
+	n, err := s.MoveLabelledOpsTasks(ctx, modes)
 	if err != nil {
 		return err
 	}
 	if n > 0 {
 		log.Info("labelled tasks moved to the ops mode", "tasks", n)
+	}
+	return nil
+}
+
+// discussRetirer turns the rows still in the removed discuss mode into do
+// (store.Store).
+type discussRetirer interface {
+	RetireDiscussRows(ctx context.Context) (int, error)
+}
+
+// retireDiscussRows turns the tasks, agent subtasks and project defaults
+// still in the removed discuss mode into do, before the worker routes
+// anything: the mode checks still admit the value for the pods of the
+// previous release, and routing knows ask, do and ops only.
+func retireDiscussRows(ctx context.Context, s discussRetirer, log *slog.Logger) error {
+	n, err := s.RetireDiscussRows(ctx)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		log.Info("discuss rows retired to the do mode", "rows", n)
 	}
 	return nil
 }

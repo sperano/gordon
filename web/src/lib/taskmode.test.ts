@@ -21,7 +21,6 @@ describe('modeTargets', () => {
 		expect(modeTargets('BACKLOG', true, 'DO', null, targets, IDLE)).toEqual([]);
 		expect(modeTargets('DONE', false, 'DO', null, targets, IDLE)).toEqual([]);
 		expect(modeTargets('RUNNING', false, 'DO', null, targets, IDLE)).toEqual([]);
-		expect(modeTargets('BACKLOG', false, 'PLAN', null, targets, IDLE)).toEqual([]);
 		expect(modeTargets('BACKLOG', false, 'ASK', null, targets, IDLE)).toEqual([]);
 		expect(modeTargets('BACKLOG', false, 'DO', null, [], IDLE)).toEqual([]);
 		expect(modeTargets('WAITING_ON_YOU', false, 'DO', null, targets, LIVE)).toEqual([]);

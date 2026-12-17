@@ -24,7 +24,7 @@ const (
 	// Project is the task's project.
 	Project = "project"
 	// Role is a Task's role (pr-review, pr-followup, ...); a task's own
-	// implementation and discuss runs carry none.
+	// implementation runs carry none.
 	Role = "role"
 	// Workspace is the Kelos Workspace of a pull request run.
 	Workspace = "workspace"
@@ -36,7 +36,8 @@ const (
 	Repository = "repository"
 	// SHA is the head commit annotation of a review or readiness run.
 	SHA = "sha"
-	// Discuss marks a discuss Task (the admission policy).
+	// Discuss marked a discuss Task; the mode is gone, and the key stays
+	// reserved so no template reuses it with another meaning.
 	Discuss = "discuss"
 	// Variant is the run's variant: the per-variant concurrency limit
 	// counts the Tasks carrying it.

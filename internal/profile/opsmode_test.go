@@ -132,13 +132,13 @@ func TestOpsTargetMode(t *testing.T) {
 // they hold.
 func TestValidateOpsModesToleratesLegacyLabels(t *testing.T) {
 	c := allModesConfig()
-	c.Policy.OpsLabel, c.Policy.OpsOwner = c.Policy.DiscussLabel, ""
-	c.Policy.AWSApplyLabel, c.Policy.AnsibleApplyLabel = c.Policy.DiscussLabel, c.Policy.DiscussLabel
+	c.Policy.OpsLabel, c.Policy.OpsOwner = c.Policy.NoAgentLabel, ""
+	c.Policy.AWSApplyLabel, c.Policy.AnsibleApplyLabel = c.Policy.NoAgentLabel, c.Policy.NoAgentLabel
 	if err := c.ValidateOpsModes(); err != nil {
 		t.Fatalf("legacy labels: %v", err)
 	}
 	om, _ := c.OpsTargetMode(TargetCluster)
-	if om.LegacyLabel != c.Policy.DiscussLabel || om.LegacyOwner != "" {
+	if om.LegacyLabel != c.Policy.NoAgentLabel || om.LegacyOwner != "" {
 		t.Fatalf("legacy keys read %+v", om)
 	}
 	lone := Defaults()
@@ -210,14 +210,15 @@ func TestNamespaceReadResolves(t *testing.T) {
 	c := Defaults()
 	c.Profiles["reader"] = Profile{ServiceAccount: "kelos-read-vigie",
 		Capabilities: []Capability{GitHubWrite, GitHubReadOnly, NamespaceRead}}
-	c.Profiles["reader-discuss"] = Profile{ServiceAccount: "kelos-read-vigie", ReadOnly: true,
+	c.Profiles["reader-triage"] = Profile{ServiceAccount: "kelos-read-vigie", ReadOnly: true,
 		Capabilities: []Capability{GitHubReadOnly, NamespaceRead}}
+	c.AlertTriage = &AlertTriage{Project: "vigie", Variant: "claude-opus", Profile: "reader-triage"}
 	for i := range c.Projects {
 		if c.Projects[i].Name == "vigie" {
-			c.Projects[i].Profiles = map[Mode]string{ModeImplement: "reader", ModeDiscuss: "reader-discuss"}
+			c.Projects[i].Profiles = map[Mode]string{ModeImplement: "reader"}
 		}
 	}
-	for mode, want := range map[Mode]string{ModeImplement: "reader", ModeDiscuss: "reader-discuss", ModeFollowUp: "reader"} {
+	for mode, want := range map[Mode]string{ModeImplement: "reader", ModeTriage: "reader-triage", ModeFollowUp: "reader"} {
 		got, err := c.Resolve(Request{Project: "vigie", Variant: "claude-opus", Mode: mode})
 		if err != nil || got.Profile != want || !slices.Contains(got.Capabilities, NamespaceRead) {
 			t.Errorf("%s: %+v, %v", mode, got, err)
@@ -369,5 +370,16 @@ func TestValidateAWSApply(t *testing.T) {
 	reserved.Policy.AWSApplyProjects = nil
 	if err := reserved.ValidateOpsModes(); err != nil {
 		t.Fatalf("aws-apply off, profile set: %v", err)
+	}
+}
+
+// TestRemovedDiscussLabelCollidesWithNothing: the removed discuss_label
+// is decoded and never read, so a retired label equal to it is no
+// conflict.
+func TestRemovedDiscussLabelCollidesWithNothing(t *testing.T) {
+	c := bothConfig()
+	c.Policy.RemovedDiscussLabel = c.Policy.AWSApplyLabel
+	if err := c.ValidateOpsModes(); err != nil {
+		t.Fatalf("aws_apply_label equal to the removed discuss_label: %v", err)
 	}
 }

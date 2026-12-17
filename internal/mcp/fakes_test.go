@@ -220,7 +220,7 @@ var (
 		Mode: store.ModeDo, Agent: "claude-opus", Effort: "high", Local: true, FixSuggestions: true}
 	parentRow  = store.TaskRow{Key: 2074, Project: "gordon", Title: "M1", Status: store.StatusBacklog, Mode: store.ModeDo}
 	subtaskRow = store.TaskRow{Key: 2108, Project: "gordon", Title: "M4.7", Status: store.StatusQueued,
-		Mode: store.ModeDiscuss, Agent: "codex"}
+		Mode: store.ModeDo, Agent: "codex"}
 	// secondHopRow is a subtask of the parent only: two relations away.
 	secondHopRow = store.TaskRow{Key: 2300, Project: "gordon", Title: "M1.9", Status: store.StatusBacklog, Mode: store.ModeDo}
 )

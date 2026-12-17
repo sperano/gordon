@@ -153,13 +153,13 @@ func TestLedgerTaskRunsByName(t *testing.T) {
 	l := Ledger{Runs: []route.RunRecord{
 		{Name: "vikunja-sillage-claude-opus-5", TaskID: 5, Family: run.TaskImplement},
 		{Name: "vikunja-other-6", TaskID: 6, Family: run.TaskImplement},
-		{Name: "vikunja-discuss-sillage-claude-opus-5", TaskID: 5, Family: run.TaskDiscuss},
+		{Name: "vikunja-sillage-claude-opus-5-retry1", TaskID: 5, Family: run.TaskImplement},
 	}}
 	var got []string
 	for _, r := range l.TaskRuns(5, run.AgentFamilies) {
 		got = append(got, r.Name)
 	}
-	want := []string{"vikunja-discuss-sillage-claude-opus-5", "vikunja-sillage-claude-opus-5"}
+	want := []string{"vikunja-sillage-claude-opus-5", "vikunja-sillage-claude-opus-5-retry1"}
 	if !slices.Equal(got, want) {
 		t.Errorf("TaskRuns = %v, want %v", got, want)
 	}

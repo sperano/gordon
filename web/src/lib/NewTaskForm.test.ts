@@ -55,7 +55,7 @@ describe('NewTaskForm', () => {
 		expect(field<HTMLSelectElement>('Project').value).toBe('gordon');
 		expect(field<HTMLSelectElement>('Agent').selectedOptions[0].textContent).toBe('Default (gpt-sol)');
 		expect(field<HTMLSelectElement>('Mode').value).toBe('ASK');
-		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do', 'plan', 'ops']);
+		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do', 'ops']);
 		expect(screen.queryByLabelText('Ops target')).toBeNull();
 		expect([...field<HTMLSelectElement>('Cores').options].map((o) => o.textContent)).toEqual([
 			'Default (2 cores)', '1 core', '2 cores', '8 cores'
@@ -85,7 +85,7 @@ describe('NewTaskForm', () => {
 		await choose('Cores', 'cores:8');
 		await choose('Memory', 'memory:16');
 		await choose('Project', 'wiki');
-		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.value)).toEqual(['DO', 'PLAN']);
+		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.value)).toEqual(['DO']);
 		expect(field<HTMLSelectElement>('Mode').value).toBe('DO');
 		expect(field<HTMLSelectElement>('Agent').options[0].textContent).toBe('Default (claude-opus)');
 		expect(field<HTMLSelectElement>('Cores').value).toBe('');
@@ -114,7 +114,7 @@ describe('NewTaskForm', () => {
 		const { created, made } = mount();
 		await fireEvent.input(field('Title'), { target: { value: ' Fix it ' } });
 		await fireEvent.input(field('Description'), { target: { value: 'See @eric and *this* +that' } });
-		await choose('Mode', 'PLAN');
+		await choose('Mode', 'DO');
 		await choose('Cores', 'cores:8');
 		await choose('Memory', 'memory:16');
 		await fireEvent.click(screen.getByRole('checkbox', { name: 'Local' }));
@@ -131,7 +131,7 @@ describe('NewTaskForm', () => {
 					title: ' Fix it ',
 					description: 'See @eric and *this* +that',
 					agent: '',
-					mode: 'PLAN',
+					mode: 'DO',
 					opsTarget: '',
 					effort: '',
 					cores: 'cores:8',
@@ -178,12 +178,10 @@ describe('NewTaskForm', () => {
 		await choose('Mode', 'DO');
 		expect(screen.queryByRole('button', { name: 'Ask now' })).toBeNull();
 		expect(screen.getByText(/Do now starts gpt-sol on the task\./)).toBeTruthy();
-		await choose('Mode', 'PLAN');
-		expect(screen.getByText(/Plan now starts gpt-sol to plan the task; it opens no pull request\./)).toBeTruthy();
-		await fireEvent.input(field('Title'), { target: { value: 'Think' } });
-		await fireEvent.click(screen.getByRole('button', { name: 'Plan now' }));
+		await fireEvent.input(field('Title'), { target: { value: 'Build' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Do now' }));
 		await settle();
-		expect(created.map((c) => [c.draft.mode, c.send])).toEqual([['PLAN', true]]);
+		expect(created.map((c) => [c.draft.mode, c.send])).toEqual([['DO', true]]);
 	});
 
 	it('sends nothing without a title', async () => {

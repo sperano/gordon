@@ -85,8 +85,8 @@ func TestGlobalChatListsTheTaskToolsAndSearch(t *testing.T) {
 			continue
 		}
 		if tl.Name == ToolCreateTask {
-			if !reflect.DeepEqual(required, []any{"title", "mode"}) {
-				t.Errorf("%s: required %v, want title, mode", tl.Name, required)
+			if !reflect.DeepEqual(required, []any{"title"}) {
+				t.Errorf("%s: required %v, want title", tl.Name, required)
 			}
 			continue
 		}

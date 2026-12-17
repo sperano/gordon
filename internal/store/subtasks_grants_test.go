@@ -25,7 +25,7 @@ func TestGrantWorkerRecordsSubtasksAndWakes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ws.Close()
-	completeAs(t, owner, ws, "k1", proposals("k1", subtaskParent, true, "discuss", "do"))
+	completeAs(t, owner, ws, "k1", proposals("k1", subtaskParent, true, approved, proposed))
 	sub := link(t, ws, dbURL, "k1", 0, route.StatusRunning)
 	completeAs(t, owner, ws, "r", decide("r", false))
 	if _, err := ws.CloseSeeded(ctx, []int64{sub}, store.StatusDone); err != nil {

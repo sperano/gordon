@@ -47,7 +47,7 @@ export function page(over: Partial<SettingsPage> = {}): SettingsPage {
 		projects: ['gordon', 'wiki'],
 		settings: settings(),
 		agents: AGENTS,
-		modes: ['ASK', 'DO', 'PLAN'],
+		modes: ['ASK', 'DO'],
 		reviewers: ['pr-challenger', 'idiomatic-go'],
 		maxConcurrencySlots: 100,
 		// Tests give their presets: a colour here would fail the colour lint.
