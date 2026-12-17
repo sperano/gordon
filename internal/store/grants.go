@@ -190,17 +190,14 @@ var workerDeletes = []string{
 	"unfinished_check_runs",
 }
 
-// importTables are the tables the retired Vikunja import wrote, as the
-// schema owner; of the runtime roles, the web role reads
-// the attachments (webTables), the worker inserts the uploads it copies
-// into a task's attachments (workerAttachmentTables) and reads a task's
-// import snapshot (workerImportColumns, for the previous release only),
-// and the web role inserts uploads too, on an upload copy's columns only
-// (webAttachmentInsert).
-var importTables = []string{
+// attachmentTables are a task's attachments, as the schema owner;
+// of the runtime roles, the web role reads them (webTables), the worker
+// inserts the uploads it copies into a task's attachments
+// (workerAttachmentTables), and the web role inserts uploads too, on an
+// upload copy's columns only (webAttachmentInsert).
+var attachmentTables = []string{
 	"task_attachment_chunks",
 	"task_attachments",
-	"vikunja_imports",
 }
 
 // uploadTables hold the files the owner attaches to a new task in the
@@ -210,13 +207,6 @@ var uploadTables = []string{
 	"upload_chunks",
 	"uploads",
 }
-
-// workerImportColumns are the vikunja_imports columns the previous
-// release's worker reads (a task imported from Vikunja's creator, which
-// this release reads from tasks.created_by): granted while its pods may
-// still run, until the migration that drops the table. Only the retired
-// import wrote them.
-const workerImportColumns = "vikunja_id, snapshot"
 
 // workerAttachmentTables are the attachments the worker reads and
 // inserts into: an upload copied into a task's attachments
@@ -229,7 +219,7 @@ var workerAttachmentTables = []string{
 // gordonTables are every table the schema has: a role's grants on them
 // are revoked before its mode's are applied.
 var gordonTables = append(append(append(append(append(slices.Clone(versionTables), "inbox"), workerTables...),
-	webOwnTables...), importTables...), uploadTables...)
+	webOwnTables...), attachmentTables...), uploadTables...)
 
 // versionTables are the migration tracks' version tables: every role
 // reads them (readiness, the /v2/ health endpoint).
@@ -391,9 +381,8 @@ const receiverSettingsColumns = "color, default_agent, default_mode, default_eff
 
 // receiverTaskColumns are the tasks columns the receiver's /v2/ API reads:
 // the ids a transcript or a command resolves, and the fields a status
-// read answers. vikunja_id is the previous release's, granted while its
-// pods may still run, until the migration that drops it.
-const receiverTaskColumns = "id, vikunja_id, task_key, project, title, status, mode, agent, effort, flag_local, origin, " +
+// read answers.
+const receiverTaskColumns = "id, task_key, project, title, status, mode, agent, effort, flag_local, origin, " +
 	"flag_manual_steps, flag_fix_suggestions"
 
 // receiverColumns are the inbox columns the receiver writes: the verified
@@ -495,8 +484,7 @@ func workerGrants(name, revoke, usage string) []string {
 		"GRANT SELECT, UPDATE (" + workerInboxColumns + ") ON inbox TO " + role,
 		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role,
 		"GRANT SELECT ON " + strings.Join(uploadTables, ", ") + " TO " + role,
-		"GRANT SELECT, INSERT ON " + strings.Join(workerAttachmentTables, ", ") + " TO " + role,
-		"GRANT SELECT (" + workerImportColumns + ") ON vikunja_imports TO " + role}
+		"GRANT SELECT, INSERT ON " + strings.Join(workerAttachmentTables, ", ") + " TO " + role}
 	for _, t := range workerTables {
 		stmts = append(stmts, fmt.Sprintf("GRANT SELECT, INSERT ON %s TO %s", t, role))
 		if cols, ok := workerUpdates[t]; ok {

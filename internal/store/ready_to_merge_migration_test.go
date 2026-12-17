@@ -29,7 +29,7 @@ func TestMigrateReadyToMergeAfterTaskSnooze(t *testing.T) {
 	}
 	storetest.Exec(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
 		VALUES (42, 'gordon', 'T', 'review', 'do')`)
-	readyToMerge := `UPDATE tasks SET status = 'ready_to_merge' WHERE vikunja_id = 42`
+	readyToMerge := `UPDATE tasks SET status = 'ready_to_merge' WHERE title = 'T'`
 	if err := execErr(dbURL, readyToMerge); !violatesCheck(err) {
 		t.Fatalf("ready_to_merge at 0025: %v, want a check violation", err)
 	}
@@ -38,7 +38,7 @@ func TestMigrateReadyToMergeAfterTaskSnooze(t *testing.T) {
 		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations after 0025", n, err, latest.V2-taskSnoozeV2Version)
 	}
 	var status string
-	storetest.QueryRow(t, dbURL, `SELECT status FROM tasks WHERE vikunja_id = 42`, nil, &status)
+	storetest.QueryRow(t, dbURL, `SELECT status FROM tasks WHERE task_key = 42`, nil, &status)
 	if status != "review" {
 		t.Fatalf("status after the migration %q, want review", status)
 	}
@@ -48,7 +48,7 @@ func TestMigrateReadyToMergeAfterTaskSnooze(t *testing.T) {
 	if !validated {
 		t.Error("tasks_status_check not validated")
 	}
-	if err := execErr(dbURL, `UPDATE tasks SET status = 'ready' WHERE vikunja_id = 42`); !violatesCheck(err) {
+	if err := execErr(dbURL, `UPDATE tasks SET status = 'ready' WHERE title = 'T'`); !violatesCheck(err) {
 		t.Errorf("unknown status: %v, want a check violation", err)
 	}
 }

@@ -377,8 +377,8 @@ func seedLedger(t *testing.T, e *env, l replay.Ledger, project string) {
 	// A task row the fixture keys takes the Gordon id it lists, else its
 	// ledger key, as the fixture ledger answers (replay.Ledger.RunTask).
 	for _, r := range l.Tasks {
-		storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, task_key, vikunja_id, project, title, status, mode)
-			OVERRIDING SYSTEM VALUE VALUES ($1, $2, $2, $3, '', $4, 'do')`,
+		storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, task_key, project, title, status, mode)
+			OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, '', $4, 'do')`,
 			l.RunTask(r.TaskID, route.TaskSeed{}), r.TaskID, project, r.Status)
 	}
 }
@@ -391,6 +391,6 @@ func seedLinkedRow(t *testing.T, e *env, lt *route.PRTask) {
 	if lt == nil || lt.Ref.ID == 0 || lt.ID == 0 {
 		return
 	}
-	storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, task_key, vikunja_id, project, title, status, mode)
-		OVERRIDING SYSTEM VALUE VALUES ($1, $2, $2, '', '', 'backlog', 'do') ON CONFLICT DO NOTHING`, lt.Ref.ID, lt.ID)
+	storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, task_key, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES ($1, $2, '', '', 'backlog', 'do') ON CONFLICT DO NOTHING`, lt.Ref.ID, lt.ID)
 }
