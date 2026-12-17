@@ -259,8 +259,8 @@ func historicalAt(prefix string) string {
 // after (0: from the first; an id that is no entry is a position among
 // the entries recorded as they happened, after every historical one). It
 // also returns the task's Vikunja id; ErrNoTask when there is no such
-// task. An entry imported as historical after a reader passed its place
-// is not sent to that reader: the import runs once, before the switch.
+// task. The historical entries are the retired Vikunja import's, which
+// ran once, before any reader.
 func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []TranscriptRecord, error) {
 	var vikunja, key int64
 	err := s.pool.QueryRow(ctx, `SELECT coalesce(vikunja_id, 0), task_key FROM tasks WHERE id = $1`, id).Scan(&vikunja, &key)

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -125,16 +124,6 @@ type TaskRelation struct {
 // tasks' relations at once could each delete what the other inserts.
 const taskSyncLock = "gordon-task-sync"
 
-// taskPassLockKey is the advisory lock a whole task sync pass holds
-// ("gordon-p"), from its Vikunja reads to its writes: distinct from
-// taskSyncLock, which SyncTasks takes on a pool connection inside it.
-const taskPassLockKey int64 = 0x676f72646f6e2d70
-
-// taskPassReleaseTimeout bounds the unlock and the close of the pass
-// lock's session, so a database that stopped answering cannot hold the
-// caller.
-const taskPassReleaseTimeout = 5 * time.Second
-
 // NoVikunjaID is TaskRow.VikunjaID of a task without a Vikunja task:
 // Vikunja ids are positive.
 const NoVikunjaID int64 = 0
@@ -209,7 +198,7 @@ func manualSteps(status string) string {
 // task as vikunja: Vikunja's, but for an ask row Vikunja reads as do.
 // Vikunja has no label for ask (the create-task that made the task wrote
 // it), so a plain task there keeps its row's ask, as it keeps its effort.
-// The write applies it in SQL (keptMode); the import's verify, here.
+// The write applies it in SQL (keptMode).
 func KeptMode(row, vikunja TaskMode) TaskMode {
 	if row == ModeAsk && vikunja == ModeDo {
 		return row

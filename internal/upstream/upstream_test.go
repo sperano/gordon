@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -44,6 +42,13 @@ func client(t *testing.T, provider string, h http.HandlerFunc) (*Client, *observ
 		HTTP: srv.Client(), Observe: o.observe}, o
 }
 
+// readPR reads pull request sperano/gordon#1 through c, the read these
+// tests drive the client with.
+func readPR(ctx context.Context, c *Client) error {
+	_, err := GitHub{c}.PullRequest(ctx, "sperano/gordon", 1, false)
+	return err
+}
+
 func TestClassify(t *testing.T) {
 	cases := []struct {
 		status     int
@@ -69,7 +74,7 @@ func TestClassify(t *testing.T) {
 			}
 			w.WriteHeader(tc.status)
 		})
-		_, err := Vikunja{c}.ImportTask(ctx, 1)
+		err := readPR(ctx, c)
 		var e *Error
 		if !errors.As(err, &e) || e.Class != tc.want || e.Status != tc.status {
 			t.Errorf("HTTP %d (remaining %q) = %v, want class %s", tc.status, tc.remaining, err, tc.want)
@@ -80,89 +85,24 @@ func TestClassify(t *testing.T) {
 	}
 }
 
-func TestTokenFileIsReReadEachRequestForRotation(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "token")
-	if err := os.WriteFile(path, []byte("old\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	var got []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got = append(got, r.Header.Get("Authorization"))
-		fmt.Fprint(w, `{"id":1}`)
-	}))
-	defer srv.Close()
-	c := &Client{Provider: ProviderVikunja, BaseURL: srv.URL, TokenFile: path, HTTP: srv.Client()}
-	if _, err := (Vikunja{c}).ImportTask(ctx, 1); err != nil {
-		t.Fatalf("first read: %v", err)
-	}
-	if err := os.WriteFile(path, []byte("new\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := (Vikunja{c}).ImportTask(ctx, 1); err != nil {
-		t.Fatalf("second read: %v", err)
-	}
-	if want := []string{"Bearer old", "Bearer new"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("authorization headers %v, want %v (a rotated Secret must apply without a restart)", got, want)
-	}
-}
-
-func TestTokenFileUnreadableIsUnavailableNotUnauthorized(t *testing.T) {
-	var requests int
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		requests++
-		fmt.Fprint(w, `{"id":1}`)
-	}))
-	defer srv.Close()
-	c := &Client{Provider: ProviderVikunja, BaseURL: srv.URL, TokenFile: filepath.Join(t.TempDir(), "missing"),
-		HTTP: srv.Client()}
-	_, err := (Vikunja{c}).ImportTask(ctx, 1)
-	if ClassOf(err) != Unavailable {
-		t.Fatalf("missing token file = %v, want unavailable", err)
-	}
-	if requests != 0 {
-		t.Fatalf("missing token file sent %d requests, want 0 (no request was ever sent)", requests)
-	}
-}
-
-func TestTokenFileEmptyIsUnavailableNotUnauthorized(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "token")
-	if err := os.WriteFile(path, []byte("   \n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	var requests int
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		requests++
-		fmt.Fprint(w, `{"id":1}`)
-	}))
-	defer srv.Close()
-	c := &Client{Provider: ProviderVikunja, BaseURL: srv.URL, TokenFile: path, HTTP: srv.Client()}
-	_, err := (Vikunja{c}).ImportTask(ctx, 1)
-	if ClassOf(err) != Unavailable {
-		t.Fatalf("whitespace-only token file = %v, want unavailable", err)
-	}
-	if requests != 0 {
-		t.Fatalf("whitespace-only token file sent %d requests, want 0 (no request was ever sent)", requests)
-	}
-}
-
 func TestUnreachableIsUnavailable(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	srv.Close()
-	c := &Client{Provider: ProviderVikunja, BaseURL: srv.URL, HTTP: http.DefaultClient}
-	if _, err := (Vikunja{c}).ImportTask(ctx, 1); ClassOf(err) != Unavailable {
+	c := &Client{Provider: ProviderGitHub, BaseURL: srv.URL, HTTP: http.DefaultClient}
+	if err := readPR(ctx, c); ClassOf(err) != Unavailable {
 		t.Fatalf("closed server = %v, want unavailable", err)
 	}
 }
 
 func TestBadJSONAndOversizedAreInvalid(t *testing.T) {
-	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `{"id":`) })
-	if _, err := (Vikunja{c}).ImportTask(ctx, 1); ClassOf(err) != Invalid {
+	c, _ := client(t, ProviderGitHub, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `{"number":`) })
+	if err := readPR(ctx, c); ClassOf(err) != Invalid {
 		t.Fatalf("truncated JSON = %v, want invalid", err)
 	}
-	big, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, `{"id":1,"pad":"`+strings.Repeat("x", MaxResponseBytes)+`"}`)
+	big, _ := client(t, ProviderGitHub, func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"number":1,"pad":"`+strings.Repeat("x", MaxResponseBytes)+`"}`)
 	})
-	_, err := Vikunja{big}.ImportTask(ctx, 1)
+	err := readPR(ctx, big)
 	if ClassOf(err) != Invalid || !strings.Contains(err.Error(), "response over") {
 		t.Fatalf("oversized response = %v, want invalid over the cap", err)
 	}
@@ -170,16 +110,16 @@ func TestBadJSONAndOversizedAreInvalid(t *testing.T) {
 
 func TestLimitBoundsInFlight(t *testing.T) {
 	entered, release := make(chan struct{}, 2), make(chan struct{})
-	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, _ *http.Request) {
+	c, _ := client(t, ProviderGitHub, func(w http.ResponseWriter, _ *http.Request) {
 		entered <- struct{}{}
 		<-release
-		fmt.Fprint(w, `{"id":1}`)
+		fmt.Fprint(w, `{"number":1}`)
 	})
 	c.Limit = NewLimit(1)
 	first, second := make(chan error, 1), make(chan error, 1)
-	go func() { _, err := (Vikunja{c}).ImportTask(ctx, 1); first <- err }()
+	go func() { first <- readPR(ctx, c) }()
 	<-entered // the first read holds the only slot
-	go func() { _, err := (Vikunja{c}).ImportTask(ctx, 1); second <- err }()
+	go func() { second <- readPR(ctx, c) }()
 	select {
 	case <-entered:
 		t.Fatal("a second read reached the provider while the limit was full")
@@ -200,15 +140,15 @@ func TestLimitBoundsInFlight(t *testing.T) {
 }
 
 func TestLimitWaitEndsWithTheContext(t *testing.T) {
-	c, _ := client(t, ProviderVikunja, func(http.ResponseWriter, *http.Request) {
+	c, _ := client(t, ProviderGitHub, func(http.ResponseWriter, *http.Request) {
 		t.Error("read sent while the limit was full")
 	})
 	c.Limit = NewLimit(1)
 	c.Limit <- struct{}{} // the only slot is taken
 	short, cancel := context.WithTimeout(ctx, blockedFor)
 	defer cancel()
-	if _, err := (Vikunja{c}).ImportTask(short, 1); ClassOf(err) != Unavailable || !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("ImportTask with a full limit = %v, want unavailable once its deadline passed", err)
+	if err := readPR(short, c); ClassOf(err) != Unavailable || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("PullRequest with a full limit = %v, want unavailable once its deadline passed", err)
 	}
 	if NewLimit(0) != nil {
 		t.Fatal("NewLimit(0) is not unbounded")

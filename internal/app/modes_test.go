@@ -20,8 +20,8 @@ func TestGitHubReaderReadsAsTheApp(t *testing.T) {
 	if got, want := r.Client.Auth, (upstream.GitHubAppAuth{App: app}); got != want {
 		t.Fatalf("Auth = %#v, want %#v", got, want)
 	}
-	if r.Client.TokenFile != "" || r.Client.Authorization != "" {
-		t.Fatalf("reader kept a token: file %q, header set %v", r.Client.TokenFile, r.Client.Authorization != "")
+	if r.Client.Authorization != "" {
+		t.Fatal("reader kept a static Authorization header")
 	}
 	if got := githubReader(config.Worker{}, metrics.New(), nil).Client.Auth; got != nil {
 		t.Fatalf("Auth without an App = %#v, want none", got)

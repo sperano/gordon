@@ -1,7 +1,6 @@
 package store_test
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -158,7 +157,7 @@ func TestTaskKeysStayApart(t *testing.T) {
 // one takes it over), and taken off; a flag's label sets its flag; a
 // task imported from Vikunja takes it by its key; no task is ErrNoTask.
 func TestSetTaskLabel(t *testing.T) {
-	s, _ := storetest.Open(t)
+	s, dbURL := storetest.Open(t)
 	id := newGordon(t, s, "task:12/k")
 	for _, l := range []store.TaskLabel{{"auto-merge", "eric"}, {"auto-merge", "other"}, {"manual steps after merge", "g"}} {
 		if err := s.SetTaskLabel(ctx, id, l.Title, l.CreatedBy, true, false); err != nil {
@@ -184,7 +183,7 @@ func TestSetTaskLabel(t *testing.T) {
 	if g, _, _ = s.GordonTaskByKey(ctx, id); !reflect.DeepEqual(g.Labels, []store.TaskLabel{{"auto-merge", "trusted"}}) {
 		t.Fatalf("labels %+v after a trusted add, want the trusted creator's", g.Labels)
 	}
-	importTaskAs(t, s, 2309, "eric")
+	importTaskAs(t, s, dbURL, 2309, "eric")
 	if err := s.SetTaskLabel(ctx, 2309, "local", "gordon-bot", true, false); err != nil {
 		t.Fatalf("label on an imported task: %v", err)
 	}
@@ -198,18 +197,18 @@ func TestSetTaskLabel(t *testing.T) {
 	}
 }
 
-// importTaskAs imports Vikunja task id as created by creator (its
-// snapshot's created_by), with a description holding triageText, and
-// returns its Gordon id.
-func importTaskAs(t *testing.T, s *store.Store, id int64, creator string) int64 {
+// importTaskAs records Vikunja task id as the retired Vikunja import
+// left it, created by creator (its snapshot's created_by), with a
+// description holding triageText, and returns its Gordon id.
+func importTaskAs(t *testing.T, s *store.Store, dbURL string, id int64, creator string) int64 {
 	t.Helper()
-	snapshot := fmt.Sprintf(`{"id":%d,"created_by":{"username":%q}}`, id, creator)
-	res, err := s.ImportTask(ctx, store.ImportedTask{Row: taskRow(id, store.StatusBacklog), ProjectID: importProject,
-		Description: triageText, CreatedAt: importBase, Snapshot: json.RawMessage(snapshot)})
-	if err != nil {
-		t.Fatalf("ImportTask %d: %v", id, err)
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{withDescription(taskRow(id, store.StatusBacklog), triageText)}, nil); err != nil {
+		t.Fatalf("SyncTasks %d: %v", id, err)
 	}
-	return res.ID
+	snapshot := fmt.Sprintf(`{"id":%d,"created_by":{"username":%q}}`, id, creator)
+	storetest.Exec(t, dbURL, `INSERT INTO vikunja_imports (vikunja_id, task_id, vikunja_project_id, snapshot)
+		SELECT $1, id, $2, $3::jsonb FROM tasks WHERE task_key = $1`, id, int64(importProject), snapshot)
+	return gordonID(t, s, id)
 }
 
 // triageText is the description an imported task of these tests holds.
@@ -221,7 +220,7 @@ const triageText = "fp a/B/c/D"
 // import snapshot) has no creator.
 func TestGordonTaskByKeyReadsAnImportedTask(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	gid := importTaskAs(t, s, 2309, "eric")
+	gid := importTaskAs(t, s, dbURL, 2309, "eric")
 	storetest.Exec(t, dbURL, `UPDATE tasks SET flag_auto_merge = true WHERE id = $1`, gid)
 	if err := s.SetTaskLabel(ctx, 2309, "auto-merge", "eric", true, true); err != nil {
 		t.Fatal(err)
@@ -319,7 +318,7 @@ func TestRelatedPairInEitherOrder(t *testing.T) {
 // label, and a closed one keeps its status; a task imported from Vikunja
 // is set and closed by its key; no task is ErrNoTask.
 func TestSetGordonAgentAndClose(t *testing.T) {
-	s, _ := storetest.Open(t)
+	s, dbURL := storetest.Open(t)
 	a, b := newGordon(t, s, "task:12/a"), newGordon(t, s, "task:12/b")
 	if err := s.SetGordonAgent(ctx, a, "claude-opus"); err != nil {
 		t.Fatal(err)
@@ -355,7 +354,7 @@ func TestSetGordonAgentAndClose(t *testing.T) {
 	if g, _, _ := s.GordonTaskByKey(ctx, b); g.Row.Status != store.StatusWontDo {
 		t.Fatalf("closed task: status %s, want won't do kept", g.Row.Status)
 	}
-	importTaskAs(t, s, 2309, "eric")
+	importTaskAs(t, s, dbURL, 2309, "eric")
 	if err := s.SetGordonAgent(ctx, 2309, "claude-opus"); err != nil {
 		t.Fatal(err)
 	}
@@ -378,7 +377,7 @@ func TestSetGordonAgentAndClose(t *testing.T) {
 // refused ones never take the place of older kept ones; a task imported
 // from Vikunja is listed as a Gordon-created one is.
 func TestGordonTasksLabelled(t *testing.T) {
-	s, _ := storetest.Open(t)
+	s, dbURL := storetest.Open(t)
 	var ids []int64
 	for i, desc := range []string{"fp a/B/c/D", "fp a/B/c/D", "other", "fp a/B/c/D", "fp a/B/c/DE", "fp a/B/c/DE"} {
 		id, _, err := s.CreateGordonTask(ctx, store.NewGordonTask{CreateKey: fmt.Sprintf("task:12/%d", i),
@@ -395,7 +394,7 @@ func TestGordonTasksLabelled(t *testing.T) {
 	if err != nil || len(got) != 2 || got[0].ID != ids[1] || got[1].ID != ids[3] || got[1].Status != store.StatusBacklog {
 		t.Fatalf("labelled = %+v, %v; want tasks %d and %d", got, err, ids[1], ids[3])
 	}
-	imported := importTaskAs(t, s, 2309, "eric")
+	imported := importTaskAs(t, s, dbURL, 2309, "eric")
 	if err := s.SetTaskLabel(ctx, 2309, "cluster-triage", "", true, false); err != nil {
 		t.Fatal(err)
 	}
@@ -471,7 +470,7 @@ func TestStatusChangeOnAGordonOnlyTask(t *testing.T) {
 // label as the creator made it, on a task imported from Vikunja too; no
 // task is ErrNoTask.
 func TestGordonOnlyAutoMerge(t *testing.T) {
-	s, _ := storetest.Open(t)
+	s, dbURL := storetest.Open(t)
 	created, _, err := s.CreateGordonTask(ctx, store.NewGordonTask{CreateKey: "task:12/am",
 		Row: store.TaskRow{Project: "gordon", Title: "T", AutoMerge: true}})
 	if err != nil || !autoMergeOf(t, s, created) {
@@ -493,7 +492,7 @@ func TestGordonOnlyAutoMerge(t *testing.T) {
 			t.Fatalf("label by %s on %v: flag %v, want %v", c.creator, c.on, got, c.want)
 		}
 	}
-	importTaskAs(t, s, 2309, "eric")
+	importTaskAs(t, s, dbURL, 2309, "eric")
 	if err := s.SetTaskLabel(ctx, 2309, "auto-merge", "eric", true, true); err != nil {
 		t.Fatal(err)
 	}

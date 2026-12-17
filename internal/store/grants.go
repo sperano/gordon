@@ -85,7 +85,7 @@ var workerUpdates = map[string]string{
 	// The task sync rewrites a task row's fields, never its ids; the
 	// owner's set-fix-suggestions command sets its fix-suggestions flag.
 	// The sync clears the archive mark of a task Vikunja lists open
-	// again, never sets it (only the import does, as the schema owner),
+	// again, never sets it (only the retired import did, as the schema owner),
 	// and fills its cores and memory choices while they are unset.
 	// The sync and a create-task's stamp fill a description still unset;
 	// only the web role edits one (webDescriptionColumns). The owner's
@@ -187,8 +187,8 @@ var workerDeletes = []string{
 	"unfinished_check_runs",
 }
 
-// importTables are the tables the Vikunja import writes, as the schema
-// owner (gordon import-vikunja); of the runtime roles, the web role reads
+// importTables are the tables the retired Vikunja import wrote, as the
+// schema owner; of the runtime roles, the web role reads
 // the attachments (webTables), the worker inserts the uploads it copies
 // into a task's attachments (workerAttachmentTables) and reads a task's
 // import snapshot (workerImportColumns), and the web role inserts
@@ -210,7 +210,7 @@ var uploadTables = []string{
 
 // workerImportColumns are the vikunja_imports columns the worker reads: a
 // task imported from Vikunja's creator comes from its snapshot
-// (GordonTaskByKey). The import alone writes them.
+// (GordonTaskByKey). Only the retired import wrote them.
 const workerImportColumns = "vikunja_id, snapshot"
 
 // workerAttachmentTables are the attachments the worker reads and
