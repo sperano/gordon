@@ -146,7 +146,7 @@ type ask struct {
 	// value is the action's value.
 	id, key, value string
 	// gordonID is the task's Gordon id, read before the message is
-	// posted; askTask reports the task in ask mode (askStatus).
+	// posted; askTask reports the task in ask mode (status.go).
 	gordonID int64
 	askTask  bool
 	// refresh is the command run in the Session pod before the message

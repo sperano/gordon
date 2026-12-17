@@ -2,9 +2,11 @@ package store
 
 import (
 	"context"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/route"
 )
 
@@ -14,9 +16,11 @@ import (
 // recorded before a lost answer is never recorded twice. then, when not
 // nil, is the status change the reply makes (an ask task answered waits
 // on the owner), written in the same transaction and only with the
-// entry: a reply recorded already changes no status again. The task row
-// is locked before the transcript lock, the order every writer takes
-// them in.
+// entry: a reply recorded already changes no status again, nor does one
+// while another ask on the task is unanswered (askUnansweredSQL: a
+// fan-out's second Session still at work). The task row is locked
+// before the transcript lock, the order every writer takes them in, so
+// of two replies recorded at once the later sees the earlier.
 func (s *Store) RecordAskReply(ctx context.Context, e TranscriptEntry, then *route.StatusChange) error {
 	e = withoutNUL(e)
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -29,10 +33,27 @@ func (s *Store) RecordAskReply(ctx context.Context, e TranscriptEntry, then *rou
 		if err != nil || !added || then == nil {
 			return err
 		}
+		var pending bool
+		if err := tx.QueryRow(ctx, askUnansweredSQL, strconv.FormatInt(then.TaskID, 10)).Scan(&pending); err != nil || pending {
+			return err
+		}
 		_, err = changeStatus(ctx, tx, route.Decision{StatusChange: then})
 		return err
 	})
 }
+
+// askUnansweredSQL reports whether an ask on task $1 is unfinished and
+// its reply not recorded: an ask-session action pending, running or
+// ambiguous whose reply key (asklane.ReplyKey: ask/<session>/<value>,
+// the Session the last segment of the target kelos-session/<ns>/<name>)
+// has no transcript entry. A failed ask is no longer under way.
+var askUnansweredSQL = `SELECT EXISTS (
+	SELECT 1 FROM actions a
+	WHERE a.kind = '` + string(action.AskSession) + `'
+		AND a.state IN ('` + ActionPending + `', '` + ActionRunning + `', '` + ActionAmbiguous + `')
+		AND CASE WHEN a.kind = '` + string(action.AskSession) + `' THEN a.detail::jsonb->>'task' END = $1
+		AND NOT EXISTS (SELECT 1 FROM transcript_entries t
+			WHERE t.key = 'ask/' || split_part(a.target, '/', 3) || '/' || a.value))`
 
 // ChangeTaskStatus writes a status change no decision carries (an ask
 // task's ask under way).
