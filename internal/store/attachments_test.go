@@ -24,18 +24,20 @@ func content(t *testing.T, s *store.Store, id int64) (store.StoredAttachment, []
 	return meta, buf.Bytes()
 }
 
-// seedImportedAttachment records an attachment of Vikunja task task's
-// row with its content in chunks, as the retired Vikunja import stored
-// it, and returns its id. The chunks are inserted last first, so a read
-// that ignores their order reads them reversed.
-func seedImportedAttachment(t *testing.T, dbURL string, task int64, chunks ...string) int64 {
+// seedAttachment records an attachment of task task's row, copied from
+// a new upload, with its content in chunks, and returns its id. The
+// chunks are inserted last first, so a read that ignores their order
+// reads them reversed.
+func seedAttachment(t *testing.T, dbURL string, task int64, chunks ...string) int64 {
 	t.Helper()
 	content := strings.Join(chunks, "")
 	var id int64
-	storetest.QueryRow(t, dbURL, `INSERT INTO task_attachments
-			(vikunja_id, task_id, file_name, content_type, size, created_at, author, source_path, bytes, sha256, missing)
-		SELECT 1, id, 'a.png', 'image/png', $2, $3, 'eric', '/tasks/201/attachments/1', $2, sha256($4::bytea), ''
-		FROM tasks WHERE task_key = $1 RETURNING id`,
+	storetest.QueryRow(t, dbURL, `WITH u AS (INSERT INTO uploads (file_name, content_type, bytes, sha256, author)
+			VALUES ('a.png', 'image/png', $2, sha256($4::bytea), 'eric') RETURNING id)
+		INSERT INTO task_attachments
+			(upload_id, task_id, file_name, content_type, size, created_at, author, bytes, sha256, missing)
+		SELECT u.id, t.id, 'a.png', 'image/png', $2, $3, 'eric', $2, sha256($4::bytea), ''
+		FROM tasks t, u WHERE t.task_key = $1 RETURNING id`,
 		[]any{task, len(content), importBase, []byte(content)}, &id)
 	for n := len(chunks) - 1; n >= 0; n-- {
 		storetest.Exec(t, dbURL, `INSERT INTO task_attachment_chunks (attachment_id, n, data) VALUES ($1, $2, $3)`,
@@ -51,7 +53,7 @@ func TestAttachmentContentReadsChunksInOrder(t *testing.T) {
 	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(importParent, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	id := seedImportedAttachment(t, dbURL, importParent, "first-", "second-", "third")
+	id := seedAttachment(t, dbURL, importParent, "first-", "second-", "third")
 	var chunks []string
 	err := owner.AttachmentContent(ctx, id, func(store.StoredAttachment) error { return nil },
 		func(chunk []byte) error { chunks = append(chunks, string(chunk)); return nil })
@@ -71,10 +73,11 @@ func TestAttachmentContentWithoutContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	var missing int64
-	storetest.QueryRow(t, dbURL, `INSERT INTO task_attachments
-			(vikunja_id, task_id, file_name, content_type, size, created_at, author, source_path, missing)
-		SELECT 2, id, 'b.png', 'image/png', 9, $2, 'eric', '/tasks/201/attachments/2', $3
-		FROM tasks WHERE task_key = $1 RETURNING id`,
+	storetest.QueryRow(t, dbURL, `WITH u AS (INSERT INTO uploads (file_name, bytes, sha256)
+			VALUES ('b.png', 9, sha256('b')) RETURNING id)
+		INSERT INTO task_attachments (upload_id, task_id, file_name, content_type, size, created_at, author, missing)
+		SELECT u.id, t.id, 'b.png', 'image/png', 9, $2, 'eric', $3
+		FROM tasks t, u WHERE t.task_key = $1 RETURNING id`,
 		[]any{int64(importParent), importBase, store.MissingTooLarge}, &missing)
 	for _, id := range []int64{missing, missing + 1} {
 		started := false
@@ -86,10 +89,10 @@ func TestAttachmentContentWithoutContent(t *testing.T) {
 	}
 }
 
-// TestImportedAttachmentGrants: the web role reads imported attachments
-// and deletes none; the worker writes none of the import's tables, and
-// its task sync of an archived task still succeeds.
-func TestImportedAttachmentGrants(t *testing.T) {
+// TestAttachmentGrants: the web role reads attachments and deletes
+// none; the worker updates and deletes none, and its task sync of an
+// archived task still succeeds.
+func TestAttachmentGrants(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	worker, web := role(t, dbURL), role(t, dbURL)
 	if err := owner.Grant(ctx, store.Roles{Worker: worker, Web: web}); err != nil {
@@ -99,9 +102,7 @@ func TestImportedAttachmentGrants(t *testing.T) {
 		t.Fatal(err)
 	}
 	storetest.Exec(t, dbURL, `UPDATE tasks SET archived_at = now() WHERE task_key = $1`, int64(importParent))
-	storetest.Exec(t, dbURL, `INSERT INTO vikunja_imports (vikunja_id, task_id, vikunja_project_id, snapshot)
-		SELECT $1, id, $2, '{}' FROM tasks WHERE task_key = $1`, int64(importParent), int64(importProject))
-	attachment := seedImportedAttachment(t, dbURL, importParent, "png")
+	attachment := seedAttachment(t, dbURL, importParent, "png")
 	webStore, err := store.Open(ctx, storetest.WithUser(t, dbURL, web, rolePassword))
 	if err != nil {
 		t.Fatal(err)
@@ -131,7 +132,7 @@ func TestImportedAttachmentGrants(t *testing.T) {
 	}
 	defer conn.Close(ctx)
 	for _, q := range []string{
-		`DELETE FROM vikunja_imports`, `UPDATE task_attachments SET missing = 'x'`,
+		`UPDATE task_attachments SET missing = 'x'`,
 		`DELETE FROM task_attachment_chunks`,
 	} {
 		if _, err := conn.Exec(ctx, q); !denied(err) {

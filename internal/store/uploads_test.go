@@ -141,13 +141,12 @@ func TestCopyUploadsCopiesOnce(t *testing.T) {
 	if _, data := content(t, s, got[1].ID); string(data) != "png bytes" {
 		t.Fatalf("content %q", data)
 	}
-	var path string
 	var sum []byte
 	var upload int64
-	storetest.QueryRow(t, dbURL, `SELECT source_path, sha256, upload_id FROM task_attachments WHERE id = $1`,
-		[]any{got[1].ID}, &path, &sum, &upload)
-	if wantSum := sha256.Sum256([]byte("png bytes")); path != "" || !bytes.Equal(sum, wantSum[:]) || upload != shot.ID {
-		t.Fatalf("source_path %q, sha256 %x, upload %d", path, sum, upload)
+	storetest.QueryRow(t, dbURL, `SELECT sha256, upload_id FROM task_attachments WHERE id = $1`,
+		[]any{got[1].ID}, &sum, &upload)
+	if wantSum := sha256.Sum256([]byte("png bytes")); !bytes.Equal(sum, wantSum[:]) || upload != shot.ID {
+		t.Fatalf("sha256 %x, upload %d", sum, upload)
 	}
 	if copied, err := s.UploadsCopied(ctx, task, []int64{shot.ID, notes.ID}); err != nil || !copied {
 		t.Fatalf("UploadsCopied = %v, %v; want true", copied, err)
@@ -284,8 +283,8 @@ func TestUploadGrants(t *testing.T) {
 	}
 	deniedAs(t, dbURL, web, `UPDATE uploads SET file_name = 'x'`, `DELETE FROM upload_chunks`, `DELETE FROM uploads`,
 		`UPDATE task_attachments SET author = 'x'`, `DELETE FROM task_attachment_chunks`,
-		`INSERT INTO task_attachments (vikunja_id, task_id, file_name, content_type, size, created_at, source_path, bytes, sha256)
-			VALUES (5, 1, 'a', '', 1, now(), 'p', 1, sha256('a'))`)
+		`INSERT INTO task_attachments (upload_id, task_id, file_name, content_type, size, created_at, imported_at, bytes, sha256)
+			VALUES (1, 1, 'a', '', 1, now(), now(), 1, sha256('a'))`)
 	deniedAs(t, dbURL, worker, `INSERT INTO uploads (file_name, bytes, sha256) VALUES ('a', 1, sha256('a'))`,
 		`DELETE FROM uploads`, `DELETE FROM task_attachments`, `UPDATE task_attachments SET author = 'x'`)
 }

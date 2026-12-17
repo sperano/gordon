@@ -95,7 +95,7 @@ func TestGlobalChatTaskMigration(t *testing.T) {
 	if err != nil || !ok || g.ID != id || g.Row.Origin != store.OriginGlobalChat || g.Row.Status != store.StatusBacklog {
 		t.Fatalf("GordonTaskByKey = %+v, %v, %v; want task %d of origin global-chat, backlog", g.Row, ok, err, id)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE id = $1 AND vikunja_id IS NULL AND project = 'global'
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE id = $1 AND project = 'global'
 		AND title = 'Global chat' AND status = 'backlog' AND mode = 'ask'`, id); n != 1 {
 		t.Fatalf("global chat task row: %d rows as created, want 1", n)
 	}

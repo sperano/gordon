@@ -29,8 +29,7 @@ so that two changes granting different tables edit different lines.
 - `SELECT` of `id`, `task_key` and the status fields (`project`,
   `title`, `status`, `mode`, `agent`, `effort`, `flag_local`,
   `flag_manual_steps`, `flag_fix_suggestions`, `origin`) on `tasks` (the
-  `/v2/` transcript, status and commands), and of `vikunja_id`, which
-  only the previous release reads, until the migration that drops it
+  `/v2/` transcript, status and commands)
 - `SELECT` on `transcript_entries` (the `/v2/` transcript)
 - `SELECT` on `global_chat_entries` (until a later migration drops it)
 - a `/v2/` command is an `inbox` row of source `command`
@@ -115,7 +114,7 @@ so that two changes granting different tables edit different lines.
   (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue
   columns, a task's Doing state (`entry`, `in_doing`, `updated_at`; no
   decision records it any more, kept for a worker of an earlier release
-  during a rolling deployment), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's
+  during a rolling deployment), a task row's fields (never `id` or `created_at`), a notice record's
   comment and attempt (never its `key` or `target`); nothing on `decisions`
   and `run_completions`; `internal/store/grants.go` lists the exact columns)
 - `UPDATE` of `description_format`, `description_edited_at` and
@@ -153,11 +152,6 @@ so that two changes granting different tables edit different lines.
   `task_attachments` and `task_attachment_chunks` (a new task's uploads,
   copied into its attachments; the MCP server's
   `list_attachments` and `get_attachment`; nothing updated or deleted)
-- `SELECT (vikunja_id, snapshot)` on `vikunja_imports` (the creator a
-  task imported from Vikunja counts as, which only the previous release
-  reads there, until the migration that drops the table; this release
-  reads `tasks.created_by`; nothing written: the retired import wrote
-  it, as the schema owner)
 - `SELECT (id, task_id, kind, read_at)` on `notifications` (the
   notification a web push sends, and whether it was read first; nothing
   written)
@@ -236,9 +230,7 @@ so that two changes granting different tables edit different lines.
 - `SELECT, INSERT` on `uploads` and `upload_chunks` (the files attached in
   the web app, `POST /api/uploads`; no update or delete) and `INSERT` of
   `upload_id`, `task_id`, `file_name`, `content_type`, `size`, `created_at`,
-  `author`, `bytes` and `sha256` on `task_attachments` (never
-  `vikunja_id`; `source_path` too, which only the previous release writes,
-  until the migration that drops it) and of `attachment_id`, `n` and `data` on
+  `author`, `bytes` and `sha256` on `task_attachments` and of `attachment_id`, `n` and `data` on
   `task_attachment_chunks` (an upload copied into an existing task's
   attachments, `attachUploads`; no update or delete)
 - `SELECT` on `project_marks`, `INSERT` of its `project`, `favorite`,
@@ -1111,18 +1103,18 @@ its `create_key` (unique: `task:`, `subtask:`, `push-task:`,
   sends, agent subtasks and wakes) holds the task key, so every existing
   key stays as it was and a new task's are keyed by its Gordon id. The
   migration moves Gordon's id sequence to a floor of 1000000, above
-  every Vikunja id, and a check keeps every Gordon-only task's id at or
-  above it, so the two never meet; the unique index on the key still
-  makes a Vikunja id reaching the floor fail instead of sharing
-  a key.
+  every Vikunja id, so the two never meet; the unique index on the key
+  refuses a row whose key another task holds. (The check that kept every
+  task without a Vikunja id at or above the floor went with
+  `tasks.vikunja_id` in `202612170408_drop_vikunja_data`.)
 - **Reads** (every task): the router reads a
   task from its row by its task key (`worker.KeyedTasks`): its labels
   (`task_labels`, with who made each), its agent as its one assignee, its
   relations from `task_relations`, no Kanban bucket, done once `done` or
-  `wont_do`, its creator Gordon's user for a push or
-  Renovate task, the Vikunja creator its import snapshot named for a task
-  imported from Vikunja. A key naming no task is read as not found. A run's
-  prompt quotes no imported comments (`.Context.comments` is `""`; the transcript quotes
+  `wont_do`, its creator Gordon's user for a push or Renovate task, the
+  Vikunja creator copied into `tasks.created_by` for a task imported from
+  Vikunja. A key naming no task is read as not found. A run's prompt quotes
+  no imported comments (`.Context.comments` is `""`; the transcript quotes
   the task's messages).
 - **Writes**: the lifecycle's actions write Gordon's tables: labels to
   `task_labels` (a flag's label sets its flag), the agent to its row, a
@@ -2968,9 +2960,11 @@ settings" above). What it wrote stays, as the schema owner wrote it:
 - **Rows and ids**: an imported task keeps its Gordon id (`tasks.id`) and
   its former Vikunja id as its task key (`tasks.task_key`), and its
   creator, copied from its import snapshot, in `tasks.created_by` (the
-  owner checks read it). Gordon no longer reads `tasks.vikunja_id` nor the
-  snapshots (`vikunja_imports`), which a later migration drops; the
-  projects' snapshots (`vikunja_project_imports`) are dropped.
+  owner checks read it). Its Vikunja id column (`tasks.vikunja_id`) and
+  the task snapshots (`vikunja_imports`) are dropped
+  (`202612170408_drop_vikunja_data`), the project snapshots
+  (`vikunja_project_imports`) earlier
+  (`202612170304_stop_reading_vikunja`).
 - **Archived**: a task done in Vikunja was closed and archived
   (`tasks.archived_at`): read-only. The worker refuses every command on an
   archived task but a `cancel` of a run still live on it and an ask's
@@ -2983,10 +2977,10 @@ settings" above). What it wrote stays, as the schema owner wrote it:
 - **History**: each task's creation and Vikunja comments are transcript
   entries recorded older than every live entry (`historical`), read first
   ("Task transcript").
-- **Attachments**: `task_attachments` rows (their Vikunja id and path,
-  no longer read, wait for the same later migration), their
-  content in `task_attachment_chunks`, or `missing` saying why not
-  (`too_large`, `not_found`).
+- **Attachments**: `task_attachments` rows (their Vikunja id and path
+  are dropped: an imported attachment is the one row without an
+  `upload_id`), their content in `task_attachment_chunks`, or `missing`
+  saying why not (`too_large`, `not_found`).
 
 ## Task commands
 
