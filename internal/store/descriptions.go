@@ -12,9 +12,9 @@ import (
 // tasks.description_format column).
 type DescriptionFormat string
 
-// Description formats: Vikunja's HTML (the task sync's, the import's, a
-// create-task's), or Markdown written in Gordon (the web app's edit),
-// which neither the sync nor the import overwrites.
+// Description formats: Vikunja's HTML (the task sync's, the retired
+// import's, a create-task's), or Markdown written in Gordon (the web
+// app's edit), which the sync never overwrites.
 const (
 	FormatHTML     DescriptionFormat = "html"
 	FormatMarkdown DescriptionFormat = "markdown"

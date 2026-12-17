@@ -5,19 +5,16 @@
 Kelos tasks orchestrator: one Go application that verifies GitHub
 webhooks, holds every task itself, decides deterministically whether and
 how to run, and submits ordinary Kelos Tasks. It no longer reads or
-writes Vikunja, whose tasks it imported (`gordon import-vikunja`). It is Hollingsworth's only dispatcher: it
+writes Vikunja, whose tasks it once imported. It is Hollingsworth's only dispatcher: it
 replaced the webhook glue and its project × model × mode TaskSpawner
 fan-out. Kelos stays the execution
 engine; Sillage keeps usage history and Lucarne run inspection.
 
-The service runs as one image in four modes, and one command: `gordon receiver` (signed
+The service runs as one image in four modes: `gordon receiver` (signed
 webhook intake that stores each verified delivery before answering),
 `gordon worker` (fresh-state reads, routing, the action outbox and
 periodic reconciliation), `gordon web` (the web app, embedded in the
-binary, and its API: the reads and the model-free commands) and `gordon migrate` (schema and role grants);
-`gordon import-vikunja` copies Vikunja's tasks, comments and attachments
-into Gordon, the only part of it that still reads Vikunja, a dry run unless `--write`,
-and `--verify` proves the copy (DEPLOYMENT.md, "Vikunja import").
+binary, and its API: the reads and the model-free commands) and `gordon migrate` (schema and role grants).
 Every dispatched run gets its Kelos Task, built from the trusted dispatch
 configuration, and the outbox submits it. The outbox also performs the
 task lifecycle's writes on Gordon's own task rows (start notices, done
@@ -403,9 +400,8 @@ labels, ntfy and auto-merge.
   failure notices, a post-merge step's log on its task's transcript with its
   task's requeue, and the task's status: a task's own run that ended leaves
   its queued or running task waiting on you, a limit stop queues it).
-- `internal/upstream`: GET-only Vikunja (the import's: task listings,
-  comments, projects, attachments and their bytes) and GitHub (pull requests, their files, reviews and comments, listings)
-  readers, bounded per provider.
+- `internal/upstream`: GET-only GitHub reader (pull requests, their files, reviews and comments, listings),
+  bounded per provider.
 - `internal/githubapp`: The GitHub App's installation tokens (RS256 JWT),
   one per repository and kind of write or reads, cached until near expiry; a
   refused or rate-limited mint is held for a minute; repo `""` mints a
@@ -575,10 +571,6 @@ labels, ntfy and auto-merge.
   each answer under the flag of the deployment's onboarding script that
   takes it. It reads no database and no GitHub: `internal/graph` serves it
   as `onboardProject`.
-- `internal/vikunjaimport/derive`: The typed row (mode, agent, flags,
-  relations, and the origin a `cluster-triage` label marks) of a Vikunja
-  task the import copies, from its labels, creator and assignees, never its
-  status; it was the deleted task sync's derivation.
 - `internal/graph`: The web app's GraphQL schema (`schema.graphqls`,
   `tokens.graphqls`, `projects.graphqls`, `builds.graphqls`,
   `snooze.graphqls`, `priority.graphqls`, `resources.graphqls` (a task's

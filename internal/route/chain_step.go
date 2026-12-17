@@ -15,9 +15,9 @@ import (
 const ReasonChainStuck = "subtasks-held"
 
 // ReasonChainArchived is a chain kept by an archived task whose row is
-// open (the Vikunja import archives the open tasks of a project Gordon
-// does not route): a subtask Gordon can never start, or a task blocking
-// one. It waits on the owner, who closes or unarchives it.
+// open (the retired Vikunja import archived the open tasks of a project
+// Gordon does not route): a subtask Gordon can never start, or a task
+// blocking one. It waits on the owner, who closes it.
 const ReasonChainArchived = "subtask-archived-open"
 
 // planned is one subtask of a chain step: its node and whether it carries

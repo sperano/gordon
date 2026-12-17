@@ -1,7 +1,6 @@
 package store_test
 
 import (
-	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -102,140 +101,6 @@ type importMark struct {
 	Copied bool
 }
 
-// TestImportAfterTheMigrationGivesATitleToTheTrustedCreator: a task the
-// migration left unmarked (a title carried by two creators, the first
-// one untrusted) gets that title as its trusted creator's on its next
-// import, and a label removed in Gordon meanwhile is not copied back;
-// the import after that changes nothing.
-func TestImportAfterTheMigrationGivesATitleToTheTrustedCreator(t *testing.T) {
-	dbURL := storetest.Database(t)
-	s, err := store.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	if err := s.MigrateV2Before(ctx, importedTaskLabels); err != nil {
-		t.Fatal(err)
-	}
-	snapshot := `{"id":201,"labels":[
-		{"id":3,"title":"merge when green","created_by":{"username":"mallory"}},
-		{"id":9,"title":"merge when green","created_by":{"username":"eric"}},
-		{"id":5,"title":"local","created_by":{"username":"eric"}}]}`
-	seedImportedTask(t, dbURL, importParent, snapshot)
-	if _, err := s.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.SetTaskLabel(ctx, importParent, "local", "", false, false); err != nil {
-		t.Fatal(err)
-	}
-	it := imported(importParent, "<p>a</p>")
-	it.Relations, it.Snapshot, it.TrustedCreator = nil, json.RawMessage(snapshot), "eric"
-	importOrFail(t, s, it)
-	want := map[string]string{"merge when green": "eric"}
-	if got := labelsOf(t, s, importParent); !reflect.DeepEqual(got, want) {
-		t.Fatalf("labels %v, want %v", got, want)
-	}
-	if err := s.SetTaskLabel(ctx, importParent, "merge when green", "", false, false); err != nil {
-		t.Fatal(err)
-	}
-	importOrFail(t, s, it)
-	if got := labelsOf(t, s, importParent); len(got) != 0 {
-		t.Fatalf("labels after a second import %v, want none", got)
-	}
-}
-
-// TestImportPrefersTheTrustedCreatorsLabel: a first import copying a
-// title carried twice keeps its trusted creator's label, even when an
-// untrusted one of that title was created first.
-func TestImportPrefersTheTrustedCreatorsLabel(t *testing.T) {
-	s, _ := storetest.Open(t)
-	it := imported(importParent, "<p>a</p>")
-	it.Relations, it.TrustedCreator = nil, "eric"
-	it.Snapshot = json.RawMessage(`{"id":201,"labels":[
-		{"id":3,"title":"merge when green","created_by":{"username":"mallory"}},
-		{"id":9,"title":"merge when green","created_by":{"username":"eric"}},
-		{"id":4,"title":"pr open","created_by":{"username":"gordon"}}]}`)
-	importOrFail(t, s, it)
-	want := map[string]string{"merge when green": "eric", "pr open": "gordon"}
-	if got := labelsOf(t, s, importParent); !reflect.DeepEqual(got, want) {
-		t.Fatalf("labels %v, want %v", got, want)
-	}
-}
-
-// TestReimportWithoutTrustedCreatorKeepsMigratedLabels: with no trusted
-// creator configured, the next import of a task the migration left
-// unmarked changes none of its labels and marks it copied, so a label
-// removed afterwards is not copied back.
-func TestReimportWithoutTrustedCreatorKeepsMigratedLabels(t *testing.T) {
-	dbURL := storetest.Database(t)
-	s, err := store.Open(ctx, dbURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	if err := s.MigrateV2Before(ctx, importedTaskLabels); err != nil {
-		t.Fatal(err)
-	}
-	snapshot := `{"id":201,"labels":[
-		{"id":3,"title":"merge when green","created_by":{"username":"mallory"}},
-		{"id":9,"title":"merge when green","created_by":{"username":"eric"}}]}`
-	seedImportedTask(t, dbURL, importParent, snapshot)
-	if _, err := s.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
-	it := imported(importParent, "<p>a</p>")
-	it.Relations, it.Snapshot = nil, json.RawMessage(snapshot)
-	importOrFail(t, s, it)
-	want := map[string]string{"merge when green": "mallory"}
-	if got := labelsOf(t, s, importParent); !reflect.DeepEqual(got, want) {
-		t.Fatalf("labels %v, want %v", got, want)
-	}
-	if err := s.SetTaskLabel(ctx, importParent, "merge when green", "", false, false); err != nil {
-		t.Fatal(err)
-	}
-	importOrFail(t, s, it)
-	if got := labelsOf(t, s, importParent); len(got) != 0 {
-		t.Fatalf("labels after a second import %v, want none", got)
-	}
-}
-
-// TestFirstImportKeepsTheLabelsAlreadyInGordon: a first import onto a
-// task that already carries a label in Gordon copies none of its
-// snapshot's.
-func TestFirstImportKeepsTheLabelsAlreadyInGordon(t *testing.T) {
-	s, dbURL := storetest.Open(t)
-	storetest.Exec(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
-		VALUES ($1, 'gordon', 'T', 'backlog', 'do')`, int64(importParent))
-	storetest.Exec(t, dbURL, `INSERT INTO task_labels (task_id, title, created_by)
-		SELECT id, 'kept', 'owner' FROM tasks WHERE vikunja_id = $1`, int64(importParent))
-	it := imported(importParent, "<p>a</p>")
-	it.Relations, it.TrustedCreator = nil, "eric"
-	it.Snapshot = json.RawMessage(`{"id":201,"labels":[{"id":3,"title":"merge when green","created_by":{"username":"eric"}}]}`)
-	importOrFail(t, s, it)
-	want := map[string]string{"kept": "owner"}
-	if got := labelsOf(t, s, importParent); !reflect.DeepEqual(got, want) {
-		t.Fatalf("labels %v, want %v", got, want)
-	}
-}
-
-// TestReimportCopiesNoLabelBack: once a task's labels were copied, a
-// later import copies none of its snapshot's back, even after every
-// label was removed in Gordon.
-func TestReimportCopiesNoLabelBack(t *testing.T) {
-	s, _ := storetest.Open(t)
-	it := imported(importParent, "<p>a</p>")
-	it.Relations = nil
-	it.Snapshot = json.RawMessage(`{"id":201,"labels":[{"id":3,"title":"merge when green","created_by":{"username":"eric"}}]}`)
-	importOrFail(t, s, it)
-	if err := s.SetTaskLabel(ctx, importParent, "merge when green", "", false, false); err != nil {
-		t.Fatal(err)
-	}
-	importOrFail(t, s, it)
-	if got := labelsOf(t, s, importParent); len(got) != 0 {
-		t.Fatalf("labels after a re-import %v, want none", got)
-	}
-}
-
 // TestGrantWorkerReadsImportSnapshots: the worker role reads an imported
 // task's creator from its import snapshot (GordonTaskByKey), and of
 // vikunja_imports may read only vikunja_id and snapshot: its other
@@ -246,7 +111,7 @@ func TestGrantWorkerReadsImportSnapshots(t *testing.T) {
 	if err := owner.Grant(ctx, store.Roles{Worker: worker}); err != nil {
 		t.Fatal(err)
 	}
-	gid := importTaskAs(t, owner, 2309, "eric")
+	gid := importTaskAs(t, owner, dbURL, 2309, "eric")
 	ws, err := store.Open(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
 	if err != nil {
 		t.Fatal(err)
