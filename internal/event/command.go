@@ -94,7 +94,8 @@ const (
 	// cancelled, its open agent pull request closed, an open task closed
 	// as won't do, and its row marked deleted, which leaves it out of the
 	// board, the list and the inbox. Nothing is erased: its page and
-	// transcript stay. Only the owner sends it.
+	// transcript stay. The owner sends it, and an ask for the owner
+	// (AskOwnerCommands).
 	CommandDelete CommandName = "delete"
 )
 

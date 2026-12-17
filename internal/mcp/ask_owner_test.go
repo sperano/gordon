@@ -81,6 +81,25 @@ func TestAskSendsTheOwnersCommand(t *testing.T) {
 	}
 }
 
+// TestAskOwnersCommandRetriedIsADuplicate: the same request_id sent
+// again answers as the first's duplicate and queues nothing more.
+func TestAskOwnersCommandRetriedIsADuplicate(t *testing.T) {
+	f, cmds := askOwnerFixture(t, askAsToken(t))
+	args := `{"text":"n","request_id":"mine"}`
+	first := accepted(t, f.call(testOwnerTool, args))
+	again := accepted(t, f.call(testOwnerTool, args))
+	want := Accepted{TaskID: 7, RequestID: "mine", Note: acceptedNote}
+	if first != want {
+		t.Errorf("first answer %+v, want %+v", first, want)
+	}
+	if want.Duplicate = true; again != want {
+		t.Errorf("retried answer %+v, want %+v", again, want)
+	}
+	if len(cmds.accepted) != 1 || cmds.accepted[0].Key != "mcp-ask-test_owner_note-mine" {
+		t.Errorf("commands %+v, want the one keyed mcp-ask-test_owner_note-mine", cmds.accepted)
+	}
+}
+
 // TestAskOwnersCommandKeepsTheAsksScope: the asked task's direct
 // relations are reachable; an unrelated task, a second hop's or a missing
 // one is refused alike.

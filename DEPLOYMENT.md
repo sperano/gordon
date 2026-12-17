@@ -121,7 +121,8 @@ so that two changes granting different tables edit different lines.
   body`, never `body_digest`; and the agent commands its MCP server
   accepts; a row policy refuses any row but `source` `vikunja`, `github`,
   `command` or `alertmanager` with the `X-Gordon-Synthetic` header, or `command` with the
-  `X-Gordon-Agent-Command` header and without the synthetic one, whose
+  `X-Gordon-Agent-Command` header and without the synthetic one or the
+  `X-Gordon-Ask-Command` header, whose
   body's command is an agent command on a task (kind `command/task`) or,
   under an `mcp-` key, the cluster triage's `create-task` on a project (kind
   `command/project`): never the owner's `approve-subtasks` or
