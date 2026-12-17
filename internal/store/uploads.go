@@ -15,7 +15,7 @@ import (
 // in the web app is stored as it is picked (StoreUpload, the web role),
 // before a new task exists, then copied into the task's attachments
 // (CopyUploads): by the worker for a task it creates, by the web role for
-// an existing one. It is never attached in Vikunja.
+// an existing one.
 
 // MaxUploadBytes bounds one upload's content: a screenshot, not an
 // archive. The whole content is held in memory while it is stored.
@@ -177,8 +177,8 @@ func (s *Store) copyUploads(ctx context.Context, task int64, uploads []int64, re
 func copyUpload(ctx context.Context, tx pgx.Tx, task, id int64) (StoredAttachment, error) {
 	var att int64
 	err := tx.QueryRow(ctx, `INSERT INTO task_attachments
-			(upload_id, task_id, file_name, content_type, size, created_at, author, source_path, bytes, sha256)
-		SELECT u.id, $2, u.file_name, u.content_type, u.bytes, now(), u.author, '', u.bytes, u.sha256
+			(upload_id, task_id, file_name, content_type, size, created_at, author, bytes, sha256)
+		SELECT u.id, $2, u.file_name, u.content_type, u.bytes, now(), u.author, u.bytes, u.sha256
 		FROM uploads u WHERE u.id = $1
 		ON CONFLICT (upload_id) DO NOTHING RETURNING id`, id, task).Scan(&att)
 	switch {

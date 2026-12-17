@@ -7,6 +7,7 @@ package action
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -35,19 +36,19 @@ const (
 	// "<run>@<the run's end, RFC 3339>" ("" after the @ when unknown).
 	// Its key carries the run, so each run's end is its own intent.
 	ReviewCheck Kind = "complete-review-check"
-	// Assign assigns a Vikunja task to the user Value unless an agent
+	// Assign assigns a task to the user Value unless an agent
 	// user already has it.
 	Assign Kind = "assign"
-	// AssignIfUnassigned assigns a newly created Vikunja task only while
+	// AssignIfUnassigned assigns a newly created task only while
 	// it is still unassigned, in its original project and without a skip label.
 	AssignIfUnassigned Kind = "assign-if-unassigned"
 	// SyncLabel makes the target carry the Value label of the task
 	// Detail names, exactly as created by the configured creator.
 	SyncLabel Kind = "sync-label"
-	// CancelRun stops a Vikunja task's implementation and discuss runs:
+	// CancelRun stops a task's implementation and discuss runs:
 	// queued submissions are cancelled, live Kelos Tasks deleted.
 	CancelRun Kind = "cancel-run"
-	// RetractRun takes back a Vikunja task's queued follow-ups, the runs
+	// RetractRun takes back a task's queued follow-ups, the runs
 	// Detail names: each one still waiting for its Task is finished and
 	// its submission cancelled; one whose Task exists is left running.
 	RetractRun Kind = "retract-run"
@@ -58,11 +59,11 @@ const (
 	SupersedeReviews Kind = "supersede-reviews"
 	// Notify sends a ready pull-request head to ntfy, once, with its
 	// delivery bookkept in Gordon's ntfy_sends table, by the target
-	// Vikunja task and the head (pr_ready_notify.py); Value is the head
+	// task and the head (pr_ready_notify.py); Value is the head
 	// SHA, Detail the head (notice.Head).
 	Notify Kind = "notify"
 	// MergePullRequest merges the target pull request at the head SHA
-	// Value (auto_merge.py); Detail is the Vikunja task a refusal is
+	// Value (auto_merge.py); Detail is the task a refusal is
 	// reported on.
 	MergePullRequest Kind = "merge-pull-request"
 	// TrialMerge merges, on a short-lived branch GitHub deletes again,
@@ -90,21 +91,21 @@ const (
 	// command's, once per command: its key ends the action's); one merged
 	// or closed already is left as it is.
 	ClosePullRequest Kind = "close-pull-request"
-	// CreatePushTask creates the Vikunja task of the push-trigger rule
+	// CreatePushTask creates the task of the push-trigger rule
 	// Value for the commit Detail in the target project, with its labels
 	// and its agent user, then queues its start command, unless an undone
 	// task of the rule exists.
 	CreatePushTask Kind = "create-push-task"
-	// CreateMajorTask creates the Vikunja task of a Renovate major update
+	// CreateMajorTask creates the task of a Renovate major update
 	// in the target project, for the repository Value; Detail is
 	// "<pull request number>:<package>@<target major>". No task is
 	// created when one for the package and major exists.
 	CreateMajorTask Kind = "create-major-task"
-	// SetRelation adds the Vikunja relation Value ("<relation kind>:<other
+	// SetRelation adds the relation Value ("<relation kind>:<other
 	// task>") to the target task, or removes it when Detail is "remove".
 	SetRelation Kind = "set-relation"
 	// ProjectStatus was the projection of the status Value onto the
-	// target task's `gordon:<status>` label; since Vikunja's removal one
+	// target task's `gordon:<status>` label; one
 	// still queued is applied with no write.
 	ProjectStatus Kind = "project-status"
 	// CreateSubtask creates a subtask of the target task in its project
@@ -112,7 +113,7 @@ const (
 	// the subtask's description carries as its mark); Detail is the
 	// subtask's title and HTML description (route.SubtaskSpec, JSON).
 	CreateSubtask Kind = "create-subtask"
-	// CreateTask creates a task in Gordon alone (no Vikunja task) in the
+	// CreateTask creates a task in Gordon alone in the
 	// target project, once per Value (the create-task command's key, its
 	// create key's), with its labels, agent, relations and the row's
 	// typed fields, and queues its first message; Detail is the
@@ -148,8 +149,8 @@ const (
 	// the owner's set-resources command, once per command (its key ends
 	// the action's).
 	SetResources Kind = "set-resources"
-	// MoveTask moves the target task to the Vikunja project whose id is
-	// Value, the configured project Detail names: its Vikunja task's
+	// MoveTask moves the target task to the project whose id is
+	// Value, the configured project Detail names: its
 	// project, then its row's. A move command, once per command (its
 	// key ends the action's).
 	MoveTask Kind = "move-task"
@@ -171,6 +172,11 @@ const (
 	// the action's): Target is the build's key (BuildKey), Detail who
 	// cancelled it. A build already finished is left as it is.
 	CancelImageBuild Kind = "cancel-image-build"
+	// WebPush sends the target notification (Notification) to every
+	// browser subscribed to the owner's notifications, each at most once
+	// unconfirmed (webpush.Executor). The tasks' status trigger queues it
+	// (v2 202612170228_web_push), keyed as WebPushNotification keys it.
+	WebPush Kind = "web-push"
 )
 
 // The values of a SetFixSuggestions action.
@@ -182,13 +188,34 @@ const (
 // Target is the object an action writes to.
 type Target string
 
-// VikunjaTask is a Vikunja task target.
+// notificationPrefix starts a notification's target.
+const notificationPrefix = "gordon/notification/"
+
+// Notification is the target of the owner's notification id.
+func Notification(id int64) Target { return Target(notificationPrefix + strconv.FormatInt(id, 10)) }
+
+// NotificationID is the notification a Notification target names; false
+// for any other target.
+func NotificationID(t Target) (int64, bool) {
+	rest, ok := strings.CutPrefix(string(t), notificationPrefix)
+	if !ok {
+		return 0, false
+	}
+	id, err := strconv.ParseInt(rest, 10, 64)
+	return id, err == nil && id > 0 && strconv.FormatInt(id, 10) == rest
+}
+
+// WebPushNotification is the web-push action of notification id, as the
+// status trigger queues it.
+func WebPushNotification(id int64) Action { return New(WebPush, Notification(id), "") }
+
+// VikunjaTask is the target vikunja/task/<task key>.
 func VikunjaTask(id int64) Target { return Target(fmt.Sprintf("vikunja/task/%d", id)) }
 
-// VikunjaProject is a Vikunja project target.
+// VikunjaProject is the target vikunja/project/<id>.
 func VikunjaProject(id int64) Target { return Target(fmt.Sprintf("vikunja/project/%d", id)) }
 
-// VikunjaComment is a Vikunja comment target.
+// VikunjaComment is the target vikunja/comment/<id>.
 func VikunjaComment(id int64) Target { return Target(fmt.Sprintf("vikunja/comment/%d", id)) }
 
 // PullRequest is a GitHub pull-request target.

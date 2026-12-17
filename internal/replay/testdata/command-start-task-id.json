@@ -19,7 +19,6 @@
       "assignees": [
         "claude-opus"
       ],
-      "buckets": [],
       "gordon_only": true,
       "gordon_id": 90101
     }
@@ -56,8 +55,7 @@
               "project": "hollingsworth",
               "variant": "claude-opus",
               "task_id": 4101,
-              "gordon_task_id": 90101,
-              "gordon_lead": true
+              "gordon_task_id": 90101
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",

@@ -2,7 +2,7 @@
 	// The header's relations: the task's parent, subtasks, blockers, the
 	// tasks it blocks and those related, each removable, and a picker to
 	// add one. Every change is a setRelation command; what is listed as a
-	// relation is only what Gordon read back from Vikunja.
+	// relation is only what Gordon's own rows hold.
 	import { tick } from 'svelte';
 	import type { RelationTask } from './newtask';
 	import RelationAdder from './RelationAdder.svelte';

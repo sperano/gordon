@@ -13,11 +13,11 @@ const POLL_MS = 20;
 /** The outcome poll's limit in the tests: three visible ticks. */
 const LIMIT_MS = POLL_MS * 3;
 
-const PARENT = summary({ id: '10', vikunjaId: 110, title: 'Ingest reliability', status: 'RUNNING' });
-const RETRY = summary({ id: '11', vikunjaId: 111, title: 'Add retry', status: 'RUNNING' });
-const METRICS = summary({ id: '12', vikunjaId: 112, title: 'Metrics endpoint', status: 'DONE' });
-const PANEL = summary({ id: '13', vikunjaId: 113, title: 'Grafana panel', status: 'BACKLOG' });
-const RUNBOOK = summary({ id: '14', vikunjaId: 114, title: 'Runbook page', status: 'BACKLOG' });
+const PARENT = summary({ id: '10', title: 'Ingest reliability', status: 'RUNNING' });
+const RETRY = summary({ id: '11', title: 'Add retry', status: 'RUNNING' });
+const METRICS = summary({ id: '12', title: 'Metrics endpoint', status: 'DONE' });
+const PANEL = summary({ id: '13', title: 'Grafana panel', status: 'BACKLOG' });
+const RUNBOOK = summary({ id: '14', title: 'Runbook page', status: 'BACKLOG' });
 
 /** Panel waits for Metrics; Runbook waits for Retry and for Panel. */
 const GRAPH: TaskGraph = {
@@ -107,6 +107,7 @@ describe('ParentPage relations', () => {
 	it('saves on confirmation, draws the edge dashed, and solid once it is read back', async () => {
 		const { relations, state } = setup();
 		await settle();
+		expect(document.querySelector('p.hint')!.textContent).toContain('A dashed arrow is saved and waits for Gordon to apply it.');
 		await drop('Runbook page', 'Metrics endpoint');
 		await fireEvent.click(save());
 		await settle();
@@ -117,7 +118,7 @@ describe('ParentPage relations', () => {
 		state.outcome = { state: 'recorded' };
 		await settle(POLL_MS * 3);
 		expect(relations.outcome).toHaveBeenCalledWith('14', 'k1');
-		expect(changes()!.textContent).toContain('accepted · shows once Gordon reads the task back from Vikunja');
+		expect(changes()!.textContent).toContain('accepted · shows once Gordon applies it');
 		expect(document.querySelector('[data-edge="14<12"]')).toBeNull();
 		state.graph = { ...GRAPH, edges: [...GRAPH.edges, { task: '14', blockedBy: '12' }] };
 		await settle(POLL_MS * 3);
@@ -172,7 +173,7 @@ describe('ParentPage relations', () => {
 	it('relates from the keyboard: a node’s Relate button, the other task and the kind from lists', async () => {
 		const { relations } = setup();
 		await settle();
-		await fireEvent.click(screen.getByRole('button', { name: 'Relate #111 Add retry to another subtask' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Relate #11 Add retry to another subtask' }));
 		await settle();
 		expect(document.activeElement).toBe(form().getByLabelText('Other task'));
 		expect(save().disabled).toBe(true);
@@ -200,11 +201,11 @@ describe('ParentPage relations', () => {
 		await settle();
 		const list = within(screen.getByRole('list', { name: 'Blocked-by relations' }));
 		expect(list.getAllByRole('listitem').map((li) => li.querySelector('span')!.textContent)).toEqual([
-			'#113 Grafana panel waits for #112 Metrics endpoint',
-			'#114 Runbook page waits for #111 Add retry',
-			'#114 Runbook page waits for #113 Grafana panel'
+			'#13 Grafana panel waits for #12 Metrics endpoint',
+			'#14 Runbook page waits for #11 Add retry',
+			'#14 Runbook page waits for #13 Grafana panel'
 		]);
-		await fireEvent.click(list.getByRole('button', { name: 'Remove: #113 waits for #112' }));
+		await fireEvent.click(list.getByRole('button', { name: 'Remove: #13 waits for #12' }));
 		await settle();
 		expect(relations.set).toHaveBeenCalledWith('13', 'k1', 'BLOCKED_BY', '12', true);
 		expect(changes()!.textContent).toContain('Remove: “Grafana panel” waits for “Metrics endpoint”');
@@ -251,7 +252,7 @@ describe('ParentPage relations', () => {
 		expect(relations.outcome).toHaveBeenCalledTimes(2);
 		state.outcome = { state: 'recorded' };
 		await settle(POLL_MS);
-		expect(changes()!.textContent).toContain('accepted · shows once Gordon reads the task back from Vikunja');
+		expect(changes()!.textContent).toContain('accepted · shows once Gordon applies it');
 		expect(changes()!.textContent).not.toContain(UNKNOWN_OUTCOME_TEXT);
 	});
 

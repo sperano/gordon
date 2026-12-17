@@ -88,11 +88,11 @@ type synthData struct {
 	Gordon *event.Synthetic `json:"gordon,omitempty"`
 }
 
-// TaskUpdate is a synthetic task.updated: the router re-reads the task.
-// It fails on ids the router would refuse (a task id that is not
-// positive), which come from Vikunja's data.
+// TaskUpdate is a task update Gordon queues itself (source task): the
+// router re-reads the task. It fails on ids the router would refuse (a
+// task id that is not positive).
 func TaskUpdate(task, project int64, s event.Synthetic) (Delivery, error) {
-	return synthetic(SyntheticKind(s), "task.updated", synthData{Task: synthTask{task, project}, Gordon: &s})
+	return synthetic(SyntheticKind(s), event.TaskUpdateName, synthData{Task: synthTask{task, project}, Gordon: &s})
 }
 
 // SyntheticKind is the header value of a synthetic delivery.
@@ -109,11 +109,11 @@ func synthetic(kind, name string, data synthData) (Delivery, error) {
 	if err != nil {
 		panic(err) // plain structs always marshal
 	}
-	ev, err := event.ParseVikunja(body)
+	ev, err := event.ParseTaskUpdate(body)
 	if err != nil {
 		return Delivery{}, fmt.Errorf("synthetic %s: %w", name, err)
 	}
-	return Delivery{Source: event.SourceVikunja, DeliveryKey: ev.DeliveryKey, RequestKey: ev.RequestKey,
+	return Delivery{Source: event.SourceTask, DeliveryKey: ev.DeliveryKey, RequestKey: ev.RequestKey,
 		Kind: ev.Kind, Scope: ev.Scope(), Headers: map[string]string{SyntheticHeader: kind}, Body: body}, nil
 }
 
@@ -184,7 +184,7 @@ func reviewRequests(dec route.Decision) []Delivery {
 
 // requeues are the synthetic deliveries a decision asks for, each naming
 // the delivery that asked. A requeue of a task id the router would refuse
-// (Vikunja's relation data) is skipped: retrying the decision cannot fix
+// (from relation data) is skipped: retrying the decision cannot fix
 // it.
 func requeues(dec route.Decision) []Delivery {
 	out := make([]Delivery, 0, len(dec.Requeue))
@@ -207,7 +207,7 @@ func (s *Store) Queued(ctx context.Context, key string) (bool, error) {
 
 // starts are the start commands a decision's families ask for, each
 // keyed by the delivery that asked (StartKey). One Validate refuses (a
-// task id that is not positive, from Vikunja's relation data) is
+// task id that is not positive, from relation data) is
 // skipped: retrying the decision cannot fix it.
 func starts(dec route.Decision) []Delivery {
 	var out []Delivery

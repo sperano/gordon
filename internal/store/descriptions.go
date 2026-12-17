@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -12,9 +13,8 @@ import (
 // tasks.description_format column).
 type DescriptionFormat string
 
-// Description formats: Vikunja's HTML (the task sync's, the import's, a
-// create-task's), or Markdown written in Gordon (the web app's edit),
-// which neither the sync nor the import overwrites.
+// Description formats: HTML (an imported description, or a create-task's),
+// or Markdown written in Gordon (the web app's edit).
 const (
 	FormatHTML     DescriptionFormat = "html"
 	FormatMarkdown DescriptionFormat = "markdown"
@@ -25,7 +25,7 @@ const (
 // migration v2 0036's trigger writes it.
 const DescriptionEditDetail = "edit-description"
 
-// ErrTaskArchived refuses an edit of a task the Vikunja import archived:
+// ErrTaskArchived refuses an edit of a task the retired import archived:
 // it is read-only.
 var ErrTaskArchived = errors.New("task is archived")
 
@@ -38,9 +38,9 @@ type TaskDescription struct {
 	Set    bool
 }
 
-// FillDescription is what Vikunja's description fills an unset row's
-// with (TaskRow.Description): nil for an empty one, which leaves the row
-// unset, so a description written in Vikunja later still fills it.
+// FillDescription is what a description fills an unset row's with
+// (TaskRow.Description): nil for an empty one, which leaves the row
+// unset, so a description given later still fills it.
 func FillDescription(description string) *string {
 	if description == "" {
 		return nil
@@ -77,14 +77,14 @@ type TaskBrief struct {
 	Description TaskDescription
 }
 
-// TaskBriefByVikunjaID reads the title and description of the task row
-// mirroring Vikunja task vikunjaID; ErrNoTask when there is none.
-func (s *Store) TaskBriefByVikunjaID(ctx context.Context, vikunjaID int64) (TaskBrief, error) {
+// TaskBriefByKey reads the title and description of the task keyed key
+// (TaskRow.Key); ErrNoTask when there is none.
+func (s *Store) TaskBriefByKey(ctx context.Context, key int64) (TaskBrief, error) {
 	var b TaskBrief
 	var text *string
 	var format string
 	err := s.pool.QueryRow(ctx, `SELECT title, description, description_format FROM tasks WHERE task_key = $1`,
-		vikunjaID).Scan(&b.Title, &text, &format)
+		key).Scan(&b.Title, &text, &format)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TaskBrief{}, ErrNoTask
 	}
@@ -101,15 +101,68 @@ func (s *Store) TaskBriefByVikunjaID(ctx context.Context, vikunjaID int64) (Task
 // on the row it locks, so a task archived while the statement waits for
 // the lock is left as it is (reported unchanged), never edited.
 func (s *Store) EditTaskDescription(ctx context.Context, id int64, text, by string) (bool, error) {
-	var archived, changed bool
-	err := s.pool.QueryRow(ctx, `WITH t AS (SELECT id, archived_at IS NOT NULL AS archived FROM tasks WHERE id = $1),
+	return editDescription(ctx, s.pool, id, text, by, noEditLimit)
+}
+
+// MaxAskDescriptionEditsPerTask bounds the description edits one ask
+// agent makes on one task within AgentCommandWindow
+// (EditAskDescription): each changed edit writes a transcript entry of
+// up to the description's size, outside the agent command limit's inbox
+// rows, so an agent in a loop, or steered by injected text, cannot grow
+// the task's transcript without bound.
+const MaxAskDescriptionEditsPerTask = 10
+
+// descriptionEditLockPrefix prefixes the advisory lock key that
+// serializes the count and the update of one task's ask edits.
+const descriptionEditLockPrefix = "gordon-description-edits:"
+
+// noEditLimit is editDescription's limit for an edit counted nowhere
+// (the owner's, in the web app).
+const noEditLimit = -1
+
+// EditAskDescription is EditTaskDescription for the ask Session of
+// agent: a change past the agent's MaxAskDescriptionEditsPerTask edits
+// of the task within AgentCommandWindow, counted by their transcript
+// entries, is refused with ErrAgentCommandLimit; the text the task
+// already has still answers unchanged.
+func (s *Store) EditAskDescription(ctx context.Context, id int64, text, agent string) (bool, error) {
+	var changed bool
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+			descriptionEditLockPrefix+strconv.FormatInt(id, 10)); err != nil {
+			return fmt.Errorf("description edit lock: %w", err)
+		}
+		var err error
+		changed, err = editDescription(ctx, tx, id, text, agent, MaxAskDescriptionEditsPerTask)
+		return err
+	})
+	return changed, err
+}
+
+// descriptionQuerier is the pool or a transaction editDescription runs on.
+type descriptionQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// editDescription is EditTaskDescription with a limit on by's changed
+// edits of the task within AgentCommandWindow (noEditLimit: none),
+// refused past it with ErrAgentCommandLimit.
+func editDescription(ctx context.Context, q descriptionQuerier, id int64, text, by string, limit int) (bool, error) {
+	var archived, limited, changed bool
+	err := q.QueryRow(ctx, `WITH t AS (SELECT id, archived_at IS NOT NULL AS archived,
+			(description, description_format) IS DISTINCT FROM ($2, $3) AS differs,
+			$5 >= 0 AND (SELECT count(*) FROM transcript_entries e WHERE e.vikunja_id = tasks.task_key
+				AND e.kind = 'command' AND e.detail = $6 AND e.author = $4
+				AND e.at > now() - make_interval(secs => $7)) >= $5 AS at_limit
+			FROM tasks WHERE id = $1),
 		u AS (UPDATE tasks SET description = $2, description_format = $3, description_edited_at = now(),
 				description_edited_by = $4, updated_at = now()
-			FROM t WHERE tasks.id = t.id AND NOT t.archived AND tasks.archived_at IS NULL
+			FROM t WHERE tasks.id = t.id AND NOT t.archived AND NOT t.at_limit AND tasks.archived_at IS NULL
 				AND (tasks.description, tasks.description_format) IS DISTINCT FROM ($2, $3)
 			RETURNING tasks.id)
-		SELECT t.archived, EXISTS (SELECT 1 FROM u) FROM t`, id, text, string(FormatMarkdown), by).
-		Scan(&archived, &changed)
+		SELECT t.archived, t.differs AND t.at_limit, EXISTS (SELECT 1 FROM u) FROM t`,
+		id, text, string(FormatMarkdown), by, limit, DescriptionEditDetail, AgentCommandWindow.Seconds()).
+		Scan(&archived, &limited, &changed)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return false, ErrNoTask
@@ -117,6 +170,8 @@ func (s *Store) EditTaskDescription(ctx context.Context, id int64, text, by stri
 		return false, fmt.Errorf("editing task %d's description: %w", id, err)
 	case archived:
 		return false, ErrTaskArchived
+	case limited:
+		return false, ErrAgentCommandLimit
 	}
 	return changed, nil
 }

@@ -20,7 +20,7 @@ var ErrNotTaskRun = errors.New("not a run of this task")
 // errRunAddress refuses a SessionPut that does not name its run one way.
 var errRunAddress = errors.New("store: a session put names its run by TaskUID, or by RunName and InboxID")
 
-// SessionPut is a session file a run uploads: its Vikunja task, the run
+// SessionPut is a session file a run uploads: its task, the run
 // (its Kelos Task's UID, or instead its run name and generation, the
 // inbox row of its Task: all a pod reads of its Task), the session id
 // Gordon chose for the task and the file's bytes.

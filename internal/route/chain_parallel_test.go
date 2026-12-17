@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -30,8 +29,7 @@ func parallelRouter() route.Router {
 
 // graphParent is chain parent 40, running, with the given subtasks.
 func graphParent(subs ...event.Task) route.State {
-	parent := &event.Task{ID: 40, ProjectID: sillage, Labels: []string{"chain"}, Assignees: []string{"claude-opus"},
-		Buckets: []string{"To-Do"}}
+	parent := &event.Task{ID: 40, GordonID: 40, ProjectID: sillage, Labels: []string{"chain"}, Assignees: []string{"claude-opus"}}
 	for _, s := range subs {
 		parent.Relations.Subtasks = append(parent.Relations.Subtasks, event.Related{ID: s.ID, ProjectID: sillage})
 	}
@@ -41,7 +39,7 @@ func graphParent(subs ...event.Task) route.State {
 // node is subtask id at index idx, blocked by the given tasks (open
 // unless done lists them).
 func node(id, idx int64, blockedBy []int64, done ...int64) event.Task {
-	t := event.Task{ID: id, ProjectID: sillage, Index: idx, Buckets: []string{"To-Do"}}
+	t := event.Task{ID: id, ProjectID: sillage, Index: idx}
 	for _, b := range blockedBy {
 		t.Relations.BlockedBy = append(t.Relations.BlockedBy, event.Related{ID: b, ProjectID: sillage, Done: slices.Contains(done, b)})
 	}
@@ -57,7 +55,7 @@ func runningLedger(rows ...replay.TaskStatus) replay.Ledger {
 func decideChain(t *testing.T, r route.Router, st route.State, led replay.Ledger) (route.Decision, route.FamilyDecision) {
 	t.Helper()
 	d := r.DecideAuthenticated(updated(t, task(40, sillage, []string{"chain"})), st, led)
-	fd, ok := familyOf(d, run.VikunjaChain)
+	fd, ok := familyOf(d, run.TaskChain)
 	if !ok {
 		t.Fatalf("no chain family in %+v", d)
 	}
@@ -91,7 +89,7 @@ func TestParallelChainStartsEveryFreeSubtask(t *testing.T) {
 	st := graphParent(node(41, 2, nil), node(42, 1, nil), node(43, 3, []int64{42}),
 		node(44, 4, []int64{900}, 900), node(45, 4, []int64{901}))
 	d, fd := decideChain(t, parallelRouter(), st, runningLedger())
-	expectFamily(t, fd, run.VikunjaChain, route.Act, "")
+	expectFamily(t, fd, run.TaskChain, route.Act, "")
 	if got, want := startIDs(fd), []int64{42, 41, 44}; !slices.Equal(got, want) {
 		t.Errorf("started %v, want %v", got, want)
 	}
@@ -131,12 +129,10 @@ func TestSequentialChainStartsOneAtATime(t *testing.T) {
 // not started again, the stopped one gets its notice, and the subtask it
 // blocks waits on it while the others go on.
 func TestParallelChainNeverRestartsAStartedSubtask(t *testing.T) {
-	stopped := notice.HTML(notice.Chain{Web: "https://vikunja.spe.quebec", StartBucket: "Doing"}.
-		ParallelStartedText(event.Task{ID: 42, Index: 2}, "claude-opus", false))
 	prOpen := node(44, 4, nil)
 	prOpen.Labels = []string{"pr open"}
 	st := graphParent(node(41, 1, nil), node(42, 2, nil), node(43, 3, []int64{42}), prOpen, node(45, 5, nil))
-	st.Comments = []event.TaskComment{{ID: 1, Author: "gordon", Body: stopped}}
+	st.Comments = []event.TaskComment{chainStartedComment(42)}
 	led := runningLedger(replay.TaskStatus{TaskID: 41, Status: route.StatusRunning},
 		replay.TaskStatus{TaskID: 42, Status: route.StatusBacklog})
 	_, fd := decideChain(t, parallelRouter(), st, led)
@@ -251,7 +247,7 @@ func TestScheduleIsDeterministic(t *testing.T) {
 // done update requeues its parent (and the tasks it blocked), and the
 // parent's decision starts the sibling that waited on it, not the child.
 func TestFinishedChildUnblocksAndWakesItsParent(t *testing.T) {
-	child := &event.Task{ID: 42, ProjectID: sillage, Done: true, Relations: event.Relations{
+	child := &event.Task{ID: 42, GordonID: 42, ProjectID: sillage, Done: true, Relations: event.Relations{
 		Parents: []event.Related{{ID: 40, ProjectID: sillage}}, Blocking: []event.Related{{ID: 43, ProjectID: sillage}}}}
 	d := parallelRouter().DecideAuthenticated(updated(t, task(42, sillage, nil)), route.State{Task: child}, replay.Ledger{})
 	if got := requeued(d); !slices.Equal(got, []int64{40, 43}) {

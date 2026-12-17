@@ -10,10 +10,10 @@ import (
 
 // Reads is the fresh upstream state the router reads to decide an event.
 type Reads struct {
-	// Task is the Vikunja task to read; 0 for none. Branch is, in its
-	// place, the task a kelos/task-<Gordon id> agent branch names, which
-	// the reader resolves to its Vikunja id and reads as Task (the zero
-	// ref for none: a kelos/vikunja-<id> branch sets Task).
+	// Task is the task to read, by its ledger key; 0 for none. Branch
+	// is, in its place, the task a kelos/task-<Gordon id> agent branch
+	// names, which the reader resolves to its ledger key and reads as
+	// Task (the zero ref for none).
 	Task   int64
 	Branch run.TaskRef
 	// PullRequest reads the event's pull request, Files its changed files.
@@ -26,8 +26,7 @@ type Reads struct {
 	// handled yet.
 	OwnerRequest bool
 	// Chain reads, once the task is read and ChainTask holds for it, its
-	// subtasks and its comments, and its parents once every subtask is
-	// done.
+	// subtasks and its comments.
 	Chain bool
 	// Parents reads a created task's parents to avoid pre-assigning a
 	// chain subtask before the chain hands it off.
@@ -95,20 +94,26 @@ type Reads struct {
 }
 
 // ChainTask reports a fresh chain parent whose chain steps through its
-// subtasks (the default case of Router.chain): it carries the chain
-// label, is open, not held by the discuss or no-agent label, not
-// blocked, not just dragged back to the backlog, and its row is under
-// way or a drag into Doing starts it. Only then are its subtasks and
-// comments read, so a done, idle, paused or dragged parent's decision
-// never waits on reads it does not use.
+// subtasks (the default case of Router.chain), or may be complete: it
+// carries the chain label, is open, and either every subtask in its
+// fresh relations is done, whatever its row, labels and blockers (the
+// chain may close: Router.chain), or it is not held by the discuss or
+// no-agent label, not blocked, and its row is under way. Only then are
+// its subtasks and comments read, so a done, idle or paused parent's
+// decision never waits on reads it does not use.
 func (r Router) ChainTask(t event.Task, led Ledger) bool {
 	p := r.Config.Policy
-	if p.ChainLabel == "" || !t.HasLabel(p.ChainLabel) || t.Done || t.HasLabel(p.DiscussLabel) ||
+	if p.ChainLabel == "" || !t.HasLabel(p.ChainLabel) || t.Done {
+		return false
+	}
+	if subtasksDone(t) {
+		return true
+	}
+	if t.HasLabel(p.DiscussLabel) ||
 		t.HasLabel(p.NoAgentLabel) || len(t.OpenBlockers()) > 0 {
 		return false
 	}
-	mv := r.move(t, led)
-	return !mv.left && (chainStarted(mv) || slices.Contains(chainActiveStatuses, mv.status))
+	return slices.Contains(chainActiveStatuses, led.TaskStatus(t.ID))
 }
 
 // Reads is what the router would read to decide ev: nothing for an event
@@ -117,16 +122,16 @@ func (r Router) ChainTask(t event.Task, led Ledger) bool {
 // bot), and a pull request's files only for an action that may review.
 func (r Router) Reads(ev event.Event) Reads {
 	switch ev.Kind {
-	case event.VikunjaTaskUpdated:
-		if _, ok := r.Config.Project(ev.Vikunja.Task.ProjectID); ok {
-			return Reads{Task: ev.Vikunja.Task.ID, Chain: true,
-				PushCatchUp: r.Config.PushTaskProject(ev.Vikunja.Task.ProjectID), Steps: true, AgentSubtasks: true}
+	case event.TaskUpdated:
+		if _, ok := r.Config.Project(ev.OnTask.Task.ProjectID); ok {
+			return Reads{Task: ev.OnTask.Task.ID, Chain: true,
+				PushCatchUp: r.Config.PushTaskProject(ev.OnTask.Task.ProjectID), Steps: true, AgentSubtasks: true}
 		}
-		if ev.Vikunja.Task.Done { // a blocker anywhere: its relations requeue
-			return Reads{Task: ev.Vikunja.Task.ID}
+		if ev.OnTask.Task.Done { // a blocker anywhere: its relations requeue
+			return Reads{Task: ev.OnTask.Task.ID}
 		}
 	case event.CommandTask:
-		return commandReads(ev.Vikunja.Task.ID, *ev.Command)
+		return commandReads(ev.OnTask.Task.ID, *ev.Command)
 	case event.CommandProject:
 		_, ok := r.Config.ProjectNamed(ev.Command.Project)
 		return Reads{NewTaskDefaults: ok}
@@ -166,10 +171,7 @@ func (r Router) Reads(ev event.Event) Reads {
 			out.BaseUpdate = ev.Action == actionSynchronize
 		}
 		if ref, ok := run.ParseBranch(ev.GitHub.PullRequest.HeadRef); ok && links {
-			out.Steps = ev.Action == closedAction
-			if out.Task = ref.ID; ref.Gordon {
-				out.Task, out.Branch = 0, ref
-			}
+			out.Steps, out.Branch = ev.Action == closedAction, ref
 		}
 		return out
 	}

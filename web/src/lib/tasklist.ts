@@ -1,5 +1,4 @@
-// The list page's data: the board's tasks as one table, the way
-// Vikunja's list and table views show a project, with the owner's
+// The list page's data: the board's tasks as one table, with the owner's
 // choice of columns, sort and closed tasks kept in localStorage.
 import { parentsByTask, type Board, type BoardParentTask } from './board';
 import { modeLabel } from './inbox';
@@ -55,7 +54,7 @@ export interface ListPrefs {
 	showClosed: boolean;
 }
 
-/** The table before the owner changes it: most recently changed first, closed tasks hidden (as Vikunja's list). */
+/** The table before the owner changes it: most recently changed first, closed tasks hidden. */
 export const DEFAULT_PREFS: ListPrefs = {
 	columns: ['id', 'title', 'project', 'status', 'mode', 'agent', 'parent', 'flags', 'updated'],
 	sort: { column: 'updated', direction: 'desc' },
@@ -141,9 +140,9 @@ function compare(a: number | string, b: number | string): number {
 	return String(a).localeCompare(String(b));
 }
 
-/** A task's number as taskNumber shows it: its Vikunja id, else its Gordon id. */
+/** A task's number as taskNumber shows it: its Gordon id. */
 function shownNumber(t: TaskSummary): number {
-	return t.vikunjaId ?? Number(t.id);
+	return Number(t.id);
 }
 
 /** rows sorted by sort; ties keep the shown number's order, lowest first, whatever the direction. */

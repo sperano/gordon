@@ -19,11 +19,11 @@ const schedProject = "sillage"
 // parent when parent is not 0.
 func seedSchedTask(t *testing.T, dbURL string, id int64, status string, parent int64) {
 	t.Helper()
-	storetest.Exec(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (task_key, project, title, status, mode)
 		VALUES ($1, $2, 'T', $3, 'do')`, id, schedProject, status)
 	if parent != 0 {
 		storetest.Exec(t, dbURL, `INSERT INTO task_relations (task_id, kind, other_id)
-			SELECT c.id, 'parent', p.id FROM tasks c, tasks p WHERE c.vikunja_id = $1 AND p.vikunja_id = $2`, id, parent)
+			SELECT c.id, 'parent', p.id FROM tasks c, tasks p WHERE c.task_key = $1 AND p.task_key = $2`, id, parent)
 	}
 }
 
@@ -41,13 +41,13 @@ func seedActiveRun(t *testing.T, dbURL, name, project string, task int64) {
 	storetest.QueryRow(t, dbURL, `INSERT INTO inbox (source, delivery_key, kind, scope, headers, body)
 		VALUES ('vikunja', $1, 'task.updated', '', '{}', '{}') RETURNING id`, []any{"seed/" + name}, &inbox)
 	storetest.Exec(t, dbURL, `INSERT INTO runs (name, family, project, inbox_id, identity, profile, state)
-		VALUES ($1, 'vikunja-implement', $2, $3, jsonb_build_object('task_id', $4::bigint), '{}', 'active')`,
+		VALUES ($1, 'task-implement', $2, $3, jsonb_build_object('task_id', $4::bigint), '{}', 'active')`,
 		name, project, inbox, task)
 }
 
 // chainDecision is parent's decision starting subs in their order.
 func chainDecision(key string, parent int64, parallel bool, subs ...int64) route.Decision {
-	fd := route.FamilyDecision{Family: run.VikunjaChain, Outcome: route.Act,
+	fd := route.FamilyDecision{Family: run.TaskChain, Outcome: route.Act,
 		Schedule: &route.Schedule{Parent: parent, ProjectID: 136, Project: schedProject, Parallel: parallel}}
 	for _, id := range subs {
 		fd.Starts = append(fd.Starts, route.Start{TaskID: id, Agent: "claude-opus", Chain: parent})
@@ -213,12 +213,75 @@ func TestRunSlotUseAsTheWebRole(t *testing.T) {
 	seedActiveRun(t, dbURL, "one", schedProject, 41)
 	seedActiveRun(t, dbURL, "elsewhere", "gordon", 42)
 	storetest.Exec(t, dbURL, `INSERT INTO runs (name, family, project, inbox_id, identity, profile, state)
-		SELECT 'done', 'vikunja-implement', $1, inbox_id, identity, '{}', 'finished' FROM runs WHERE name = 'one'`,
+		SELECT 'done', 'task-implement', $1, inbox_id, identity, '{}', 'finished' FROM runs WHERE name = 'one'`,
 		schedProject)
 	if u, err := web.RunSlotUse(ctx, schedProject); err != nil || u != (store.SlotUse{Slots: 2, Used: 1}) {
 		t.Fatalf("RunSlotUse = %+v, %v, want 1 of 2", u, err)
 	}
 	if u, err := web.RunSlotUse(ctx, "unset"); err != nil || u != (store.SlotUse{}) {
 		t.Fatalf("RunSlotUse without settings = %+v, %v, want unbounded and unused", u, err)
+	}
+}
+
+// subtasksDecision is parent's agent subtask scheduler starting subs,
+// with the change of the waiting parent to running its starts make.
+func subtasksDecision(key string, parent int64, parallel bool, subs ...int64) route.Decision {
+	dec := chainDecision(key, parent, parallel, subs...)
+	dec.Families[0].Family = run.TaskSubtasks
+	dec.StatusChange = &route.StatusChange{TaskID: parent, Status: route.StatusRunning,
+		From: []string{route.StatusBacklog, route.StatusQueued, route.StatusWaitingOnYou}}
+	return dec
+}
+
+// schedTaskStatus is the row status of task id.
+func schedTaskStatus(t *testing.T, dbURL string, id int64) string {
+	t.Helper()
+	var status string
+	storetest.QueryRow(t, dbURL, `SELECT status FROM tasks WHERE task_key = $1`, []any{id}, &status)
+	return status
+}
+
+// TestSubtaskStartsMakeTheParentRunning pins the parent's status when
+// the scheduler admits the starts of its agent subtasks: running once
+// one starts, or while one is in flight and the others wait their turn;
+// left waiting on the owner when every start waits for a slot, unless
+// the decision dispatches a run of its own.
+func TestSubtaskStartsMakeTheParentRunning(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		slots    int
+		parallel bool
+		busy     int64
+		dispatch bool
+		want     string
+	}{
+		{name: "started", slots: 2, parallel: true, want: "running"},
+		{name: "waiting for a slot", slots: 1, parallel: true, want: "waiting_on_you"},
+		{name: "waiting for a slot, own run dispatched", slots: 1, parallel: true, dispatch: true, want: "running"},
+		{name: "waiting its turn", busy: 42, want: "running"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, dbURL := storetest.Open(t)
+			setSlots(t, dbURL, c.slots)
+			seedSchedTask(t, dbURL, 40, "waiting_on_you", 0)
+			seedActiveRun(t, dbURL, "other", schedProject, 30)
+			dec := subtasksDecision("k1", 40, c.parallel, 41)
+			if c.busy != 0 {
+				seedActiveRun(t, dbURL, "busy", schedProject, c.busy)
+				dec.Families[0].Schedule.Nodes = append(dec.Families[0].Schedule.Nodes,
+					route.ScheduleNode{TaskID: c.busy, State: route.NodeInFlight})
+			}
+			if c.dispatch {
+				dec.Families = append(dec.Families, route.FamilyDecision{Family: run.TaskImplement,
+					Outcome: route.Dispatch})
+			}
+			accept(t, s, "k1")
+			if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, dec); err != nil {
+				t.Fatal(err)
+			}
+			if got := schedTaskStatus(t, dbURL, 40); got != c.want {
+				t.Errorf("parent status %q, want %q", got, c.want)
+			}
+		})
 	}
 }

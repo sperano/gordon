@@ -93,7 +93,7 @@ func TestMissingUploads(t *testing.T) {
 // uploadTaskRow writes uploadTask's row and answers its Gordon id.
 func uploadTaskRow(t *testing.T, s *store.Store, vikunjaID int64) int64 {
 	t.Helper()
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(vikunjaID, store.StatusBacklog)}, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(vikunjaID, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	id, _, err := s.TaskByKey(ctx, vikunjaID)
@@ -158,9 +158,6 @@ func TestCopyUploadsCopiesOnce(t *testing.T) {
 	}
 	if copied, err := s.UploadsCopied(ctx, task, []int64{shot.ID, later.ID}); err != nil || copied {
 		t.Fatalf("UploadsCopied with one of two copied = %v, %v; want false", copied, err)
-	}
-	if of, err := s.AttachmentsOf(ctx, uploadTask); err != nil || len(of) != 0 {
-		t.Fatalf("AttachmentsOf = %+v, %v; want no Vikunja attachment", of, err)
 	}
 }
 
@@ -262,7 +259,7 @@ func TestUploadGrants(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ws.Close()
-	if _, err := ws.SyncTasks(ctx, []store.TaskRow{taskRow(uploadTask, store.StatusBacklog)}, nil); err != nil {
+	if _, err := ws.SeedTasks(ctx, []store.TaskRow{taskRow(uploadTask, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, data, err := ws.UploadContent(ctx, u.ID); err != nil || string(data) != "png" {

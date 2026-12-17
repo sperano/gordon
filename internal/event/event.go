@@ -20,8 +20,10 @@ import (
 type Source string
 
 const (
-	SourceVikunja Source = "vikunja"
-	SourceGitHub  Source = "github"
+	// SourceTask is the task updates Gordon queues itself (a requeue
+	// after a related change, a reconciliation): ParseTaskUpdate.
+	SourceTask   Source = "task"
+	SourceGitHub Source = "github"
 	// SourceWikiComment is the legacy Wiki.js comment poller's dispatch
 	// source. Its family is retired, never routed by Gordon.
 	SourceWikiComment Source = "wiki-comment"
@@ -35,15 +37,13 @@ const (
 type Kind string
 
 const (
-	VikunjaTaskCreated        Kind = "vikunja/task.created"
-	VikunjaTaskUpdated        Kind = "vikunja/task.updated"
-	VikunjaTaskCommentCreated Kind = "vikunja/task.comment.created"
-	GitHubIssueComment        Kind = "github/issue_comment"
-	GitHubReview              Kind = "github/pull_request_review"
-	GitHubReviewComment       Kind = "github/pull_request_review_comment"
-	GitHubPullRequest         Kind = "github/pull_request"
-	GitHubCheckRun            Kind = "github/check_run"
-	GitHubPush                Kind = "github/push"
+	TaskUpdated         Kind = "task/updated"
+	GitHubIssueComment  Kind = "github/issue_comment"
+	GitHubReview        Kind = "github/pull_request_review"
+	GitHubReviewComment Kind = "github/pull_request_review_comment"
+	GitHubPullRequest   Kind = "github/pull_request"
+	GitHubCheckRun      Kind = "github/check_run"
+	GitHubPush          Kind = "github/push"
 )
 
 // Delivery is one webhook request as received, before authentication.
@@ -80,7 +80,7 @@ type Event struct {
 	// RequestKey is empty for an event that is no request (a push, a
 	// check run).
 	RequestKey string
-	// Actor is the Vikunja username or GitHub login that caused it.
+	// Actor is the GitHub login that caused it, or a command's sender.
 	Actor string
 	// InboxID is the inbox row that stores the delivery (0 for one not
 	// stored): the id of a Gordon-owned message, a do command, which names
@@ -89,44 +89,46 @@ type Event struct {
 	// Synthetic is the kind of command Gordon queued itself
 	// (SyntheticHeader), or empty for an owner or agent command.
 	Synthetic string
-	Vikunja   *Vikunja
-	GitHub    *GitHub
+	// OnTask is a task event's task: a task update's, or a command's,
+	// which names only the task id (a create-task, on a project, has
+	// none).
+	OnTask *OnTask
+	GitHub *GitHub
 	// Alerts is an Alertmanager delivery's notification or batch
 	// (SourceAlertmanager).
 	Alerts *Alerts
-	// Command is a command delivery's command (SourceCommand), whose
-	// Vikunja part names only the task id (a create-task, on a project,
-	// has none).
+	// Command is a command delivery's command (SourceCommand).
 	Command *Command
+	// Ask is the agent of the ask Session that sent Command on the
+	// owner's behalf (AskCommandHeader, AskOwnerCommands); "" for any
+	// other delivery, the owner's own command among them.
+	Ask string
 }
 
-// Scope is the project hint the worker's per-project limit keys on: the
-// Vikunja project or the GitHub repository; "" for neither, and for a
+// Scope is the project hint the worker's per-project limit keys on: a
+// task update's project or the GitHub repository; "" for neither, and for a
 // command, which never waits behind a project's deliveries.
 func (e Event) Scope() string {
 	switch {
 	case e.Command != nil:
 		return ""
-	case e.Vikunja != nil:
-		return fmt.Sprintf("vikunja/project/%d", e.Vikunja.Task.ProjectID)
+	case e.OnTask != nil:
+		return fmt.Sprintf("%s/project/%d", SourceTask, e.OnTask.Task.ProjectID)
 	case e.GitHub != nil:
 		return "github/" + e.GitHub.Repository
 	}
 	return ""
 }
 
-// Vikunja is the part of a Vikunja delivery Gordon routes on.
-type Vikunja struct {
-	Task    Task
-	Comment *Comment
-	// Redispatch is set on a legacy reconciler resend.
-	Redispatch string
-	// Synthetic is set on a delivery Gordon itself queued (a requeue
-	// after a related change): nil on a webhook.
+// OnTask is the part of a task event Gordon routes on.
+type OnTask struct {
+	Task Task
+	// Synthetic is a task update's requeue or reconciliation: nil on a
+	// command.
 	Synthetic *Synthetic
 }
 
-// Task is a Vikunja task snapshot, from a delivery or a fresh read.
+// Task is a task snapshot, from a delivery or a fresh read.
 type Task struct {
 	ID int64 `json:"id"`
 	// GordonID is the task's Gordon id, set by the reader that resolved
@@ -134,20 +136,17 @@ type Task struct {
 	// Gordon-only task: 0 when unread or the task has no row.
 	GordonID int64 `json:"gordon_id,omitempty"`
 	// GordonOnly is a task read from its row (worker.KeyedTasks): every
-	// task since Gordon stopped reading Vikunja. ID is its task key.
+	// task since Gordon stopped reading Vikunja; ID is its task key.
 	GordonOnly bool  `json:"gordon_only,omitempty"`
 	ProjectID  int64 `json:"project_id"`
-	// Title and Description (HTML) are Vikunja's: a run's prompt quotes
-	// its task row's instead once the row has a description
+	// Title and Description (HTML) are the task's as it was read: a run's
+	// prompt quotes its task row's instead once the row has a description
 	// (dispatch.Preparer.Briefs).
 	Title       string   `json:"title,omitempty"`
 	Description string   `json:"description,omitempty"`
 	Done        bool     `json:"done"`
 	Labels      []string `json:"labels"`
 	Assignees   []string `json:"assignees"`
-	// Buckets holds bucket titles; nil when the snapshot did not carry
-	// them (a raw task.updated or any comment delivery).
-	Buckets []string `json:"buckets"`
 	// Index is the task's number in its project, the chain order.
 	Index int64 `json:"index,omitempty"`
 	// Relations are the task's related tasks, fresh reads only.
@@ -167,12 +166,6 @@ type Task struct {
 // OriginGlobalChat is the origin of the one task holding the global chat.
 const OriginGlobalChat = "global-chat"
 
-// Comment is a Vikunja task comment.
-type Comment struct {
-	ID   int64  `json:"id"`
-	Body string `json:"body"`
-}
-
 // HasLabel reports whether the task carries the label title.
 func (t Task) HasLabel(title string) bool { return contains(t.Labels, title) }
 
@@ -181,9 +174,6 @@ func (t Task) HasLabel(title string) bool { return contains(t.Labels, title) }
 func (t Task) LabelBy(title, creator string) bool {
 	return creator != "" && contains(t.LabelCreators[title], creator)
 }
-
-// InBucket reports whether the task is in a bucket of that title.
-func (t Task) InBucket(title string) bool { return contains(t.Buckets, title) }
 
 // GitHub is the part of a GitHub delivery Gordon routes on.
 type GitHub struct {
@@ -330,14 +320,14 @@ func contains(items []string, want string) bool {
 	return false
 }
 
-// Parse parses an authenticated delivery of a routed source (Vikunja,
-// GitHub, Alertmanager or a command); any other source is ErrUnsupported.
+// Parse parses an authenticated delivery of a routed source (GitHub,
+// Alertmanager or a command; Vikunja is refused); any other source is ErrUnsupported.
 func Parse(d Delivery) (Event, error) {
 	switch d.Source {
 	case SourceGitHub:
 		return ParseGitHub(d)
-	case SourceVikunja:
-		return ParseVikunja(d.Body)
+	case SourceTask:
+		return ParseTaskUpdate(d.Body)
 	case SourceAlertmanager:
 		return ParseAlertmanager(d)
 	case SourceCommand:
@@ -346,6 +336,9 @@ func Parse(d Delivery) (Event, error) {
 			return Event{}, err
 		}
 		if err := checkCommandOrigin(d, *ev.Command); err != nil {
+			return Event{}, err
+		}
+		if ev.Ask, err = askAgent(d, *ev.Command); err != nil {
 			return Event{}, err
 		}
 		ev.InboxID = d.InboxID
@@ -358,18 +351,20 @@ func Parse(d Delivery) (Event, error) {
 
 // checkCommandOrigin refuses a command its row's origin may not send:
 // a chain or a wake on any row but Gordon's own (SyntheticHeader), and
-// the owner's go or no-go on an agent's proposals from an agent's
-// (AgentCommandHeader) or Gordon's own row, a comment's author from any
-// row but an agent's, and a create-task's origin from any row but an
-// agent's (checkCreateTaskOrigin).
+// the owner's go or no-go on an agent's proposals from Gordon's own row
+// or an agent's (AgentCommandHeader) but an ask's, which sends it for
+// the owner (askAgent checks the rest of an ask's row), a comment's
+// author from any row but an agent's, and a create-task's origin from
+// any row but an agent's (checkCreateTaskOrigin).
 func checkCommandOrigin(d Delivery, c Command) error {
 	synthetic, agent := d.Header(SyntheticHeader) != "", d.Header(AgentCommandHeader) != ""
+	ask := agent && d.Header(AskCommandHeader) != "" && strings.HasPrefix(c.Key, AskKeyPrefix)
 	switch {
 	case c.Chain != 0 && !synthetic:
 		return fmt.Errorf("%w: only Gordon's own commands take a chain", ErrMalformed)
 	case c.Name == CommandWake && !synthetic:
 		return fmt.Errorf("%w: only Gordon sends a wake", ErrMalformed)
-	case slices.Contains(OwnerSubtaskCommands, c.Name) && (synthetic || agent):
+	case slices.Contains(OwnerSubtaskCommands, c.Name) && (synthetic || agent && !ask):
 		return fmt.Errorf("%w: only the owner decides an agent's proposals", ErrMalformed)
 	case c.Author != "" && (synthetic || !agent):
 		return fmt.Errorf("%w: only an agent's comment takes an author", ErrMalformed)

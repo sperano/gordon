@@ -22,7 +22,7 @@ var namespace = uuid.MustParse("6cd5a652-3cba-43c4-a25f-f06cfbbaa0a3")
 // scheme can pick other ids.
 const idPrefix = "gordon/session/v1/task/"
 
-// ID is the Claude Code session id Gordon chooses for Vikunja task task's
+// ID is the Claude Code session id Gordon chooses for task task's
 // conversation: a name-based UUID (version 5) of the task id. Every run
 // of the task gets the same id, so a resumed run continues one session
 // and a rebuilt Task renders the same spec.

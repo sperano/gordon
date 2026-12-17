@@ -22,8 +22,8 @@ var errNoLinkedTasks = errors.New("no linked task reader")
 
 // readPRTask reads the fresh pull request's linked task for project: the
 // task row's agent, fix-suggestions flag and cores and memory choices
-// and the project's default agent, then the task's fresh Vikunja labels.
-// A task Vikunja no longer has selects nothing by label (its row's
+// and the project's default agent, then the task's fresh labels.
+// A task that no longer exists selects nothing by label (its row's
 // choices still apply); any other failure leaves the linked task unread,
 // which the router answers with retry. A row of a project of another
 // repository is no link (linkedTask): the pull request takes its
@@ -39,7 +39,7 @@ func (s StateReader) readPRTask(ctx context.Context, project string, st *route.S
 	if err != nil {
 		return err
 	}
-	t := route.PRTask{Ref: ref, ID: id, GordonID: route.LinkedGordonID(ref, lt.GordonID), Agent: lt.Agent,
+	t := route.PRTask{Ref: ref, ID: id, Agent: lt.Agent,
 		DefaultAgent: lt.DefaultAgent, FixSuggestions: lt.FixSuggestions, Resources: lt.Resources}
 	if id != 0 && !foreign {
 		task, err := s.Tasks.Task(ctx, id)
@@ -72,7 +72,7 @@ func (s StateReader) linkedTask(ctx context.Context, pr event.PullRequest, id in
 	}
 	s.logger().Warn("linked task belongs to a project of another repository: ignored", "repository", pr.Repository,
 		"pull_request", pr.Number, "task", id, "task_project", lt.Project, "project", project)
-	return store.LinkedTask{DefaultAgent: lt.DefaultAgent, GordonID: lt.GordonID}, true, nil
+	return store.LinkedTask{DefaultAgent: lt.DefaultAgent}, true, nil
 }
 
 // logger is the reader's logger, a discarding one when none is set.

@@ -1,0 +1,38 @@
+{
+  "description": "A start naming an agent on a task another agent is assigned to: conflict, no run.",
+  "delivery": {
+    "source": "command",
+    "body": {
+      "key": "start-1",
+      "task": 4101,
+      "command": "start",
+      "agent": "gpt-sol"
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4101,
+      "project_id": 3,
+      "done": false,
+      "labels": [],
+      "assignees": [
+        "claude-opus"
+      ],
+      "gordon_only": true
+    }
+  },
+  "ledger": {},
+  "expect": {
+    "outcome": "conflict",
+    "delivery_key": "command/task/4101/start-1",
+    "request_key": "command/task/4101/start-1",
+    "families": [
+      {
+        "family": "task-command",
+        "project": "hollingsworth",
+        "outcome": "conflict",
+        "reason": "other-agent-assigned"
+      }
+    ]
+  }
+}

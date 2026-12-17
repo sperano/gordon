@@ -1,6 +1,6 @@
-// Package upstream reads the fresh state Gordon decides on: Vikunja tasks
-// and GitHub pull requests. It only reads (every request is a GET), so a
-// worker holding these clients cannot change GitHub or Vikunja; writes
+// Package upstream reads the fresh state Gordon decides on from GitHub:
+// pull requests, branches, check runs. It only reads (every request is a
+// GET), so a worker holding these clients cannot change GitHub; writes
 // belong to the outbox executors.
 package upstream
 
@@ -12,8 +12,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"strings"
 	"time"
 
 	"github.com/sperano/gordon/internal/githubapp"
@@ -91,15 +89,11 @@ type Client struct {
 	BaseURL  string
 	// Authorization is the full header value ("Bearer <token>"); "" sends
 	// none. Set this directly only for a token that never rotates
-	// (tests); a production client sets TokenFile instead, which takes
+	// (tests); a production client sets Auth instead, which takes
 	// precedence.
 	Authorization string
-	// TokenFile, when set, is read fresh for every request (a rotated
-	// Secret applies without a restart) and sent as "Bearer <contents>".
-	TokenFile string
 	// Auth, when set, gives each request's Authorization header from its
-	// path (a token minted for the path's repository) and takes precedence
-	// over TokenFile.
+	// path (a token minted for the path's repository).
 	Auth    Authorizer
 	Headers map[string]string
 	HTTP    *http.Client
@@ -116,24 +110,12 @@ type Authorizer interface {
 }
 
 // authorization is the request's Authorization header value: Auth's when
-// set, else TokenFile's current contents when set, else the static
-// Authorization.
+// set, else the static Authorization.
 func (c *Client) authorization(ctx context.Context, path string) (string, error) {
 	if c.Auth != nil {
 		return c.Auth.Authorization(ctx, path)
 	}
-	if c.TokenFile == "" {
-		return c.Authorization, nil
-	}
-	b, err := os.ReadFile(c.TokenFile)
-	if err != nil {
-		return "", fmt.Errorf("token: %w", err)
-	}
-	token := strings.TrimSpace(string(b))
-	if token == "" {
-		return "", fmt.Errorf("token: %s is empty", c.TokenFile)
-	}
-	return "Bearer " + token, nil
+	return c.Authorization, nil
 }
 
 // NewLimit returns a limit of n requests in flight; nil when n <= 0.
@@ -146,15 +128,10 @@ func NewLimit(n int) chan struct{} {
 
 // get reads path (relative to BaseURL, already escaped) with query into
 // out. valid, when set, checks the decoded response (that it is the object
-// asked for); its error is an invalid read, observed as such.
+// asked for); its error is an invalid read, observed as such. A body over
+// MaxResponseBytes is Invalid, read no further than the cap.
 func (c *Client) get(ctx context.Context, path string, query url.Values, out any, valid func() error) error {
-	return c.getCapped(ctx, path, query, out, valid, MaxResponseBytes)
-}
-
-// getCapped is get with the body capped at limit bytes (at most
-// MaxResponseBytes): a longer body is Invalid, read no further than the cap.
-func (c *Client) getCapped(ctx context.Context, path string, query url.Values, out any, valid func() error, limit int) error {
-	body, status, start, err := c.fetchWith(ctx, path, query, "application/json", limit, nil)
+	body, status, start, err := c.fetch(ctx, path, query)
 	if err != nil {
 		return err
 	}
@@ -175,45 +152,23 @@ func (c *Client) getCapped(ctx context.Context, path string, query url.Values, o
 	return nil
 }
 
-// getHeader is get (no validation) that also returns the response's
-// header name, "" when absent.
-func (c *Client) getHeader(ctx context.Context, path string, query url.Values, out any, name string) (string, error) {
-	var value string
-	body, status, start, err := c.fetchWith(ctx, path, query, "application/json", MaxResponseBytes,
-		func(resp *http.Response) { value = resp.Header.Get(name) })
-	if err != nil {
-		return "", err
-	}
-	if err := json.Unmarshal(body, out); err != nil {
-		return "", c.fail(path, Invalid, status, err, time.Since(start))
-	}
-	c.observe(ResultOK, time.Since(start))
-	return value, nil
-}
-
-// fetchWith sends the GET and reads its 2xx body, capped at limit
-// bytes, calling onOK (when set) with the response before the body is
-// read; every failure is observed and returned as an *Error. It returns
-// the status and when the request started, for the caller's own checks
-// and observation.
-func (c *Client) fetchWith(ctx context.Context, path string, query url.Values, accept string, limit int,
-	onOK func(*http.Response)) ([]byte, int, time.Time, error) {
-	limit = min(limit, MaxResponseBytes)
-	resp, start, release, err := c.open(ctx, path, query, accept)
+// fetch sends the GET and reads its 2xx body, capped at
+// MaxResponseBytes; every failure is observed and returned as an *Error.
+// It returns the status and when the request started, for the caller's
+// own checks and observation.
+func (c *Client) fetch(ctx context.Context, path string, query url.Values) ([]byte, int, time.Time, error) {
+	resp, start, release, err := c.open(ctx, path, query)
 	if err != nil {
 		return nil, 0, start, err
 	}
 	defer release()
-	if onOK != nil {
-		onOK(resp)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponseBytes+1))
 	if err != nil {
 		return nil, resp.StatusCode, start, c.fail(path, Unavailable, resp.StatusCode, err, time.Since(start))
 	}
-	if len(body) > limit {
+	if len(body) > MaxResponseBytes {
 		return nil, resp.StatusCode, start, c.fail(path, Invalid, resp.StatusCode,
-			overCap(limit), time.Since(start))
+			overCap(MaxResponseBytes), time.Since(start))
 	}
 	return body, resp.StatusCode, start, nil
 }
@@ -221,7 +176,7 @@ func (c *Client) fetchWith(ctx context.Context, path string, query url.Values, a
 // open sends the GET and returns its 2xx response, whose body the caller
 // reads, and release, which closes it and frees the request's slot; every
 // failure is observed and returned as an *Error (nothing to release).
-func (c *Client) open(ctx context.Context, path string, query url.Values, accept string) (
+func (c *Client) open(ctx context.Context, path string, query url.Values) (
 	*http.Response, time.Time, func(), error) {
 	start := time.Now()
 	// Authorized before taking a slot: a read waiting on a token mint
@@ -240,7 +195,7 @@ func (c *Client) open(ctx context.Context, path string, query url.Values, accept
 		}
 	}
 	start = time.Now()
-	resp, err := c.send(ctx, path, query, accept, auth)
+	resp, err := c.send(ctx, path, query, auth)
 	if err != nil {
 		free()
 		return nil, start, nil, c.fail(path, ClassOf(err), 0, errors.Unwrap(err), time.Since(start))
@@ -254,55 +209,14 @@ func (c *Client) open(ctx context.Context, path string, query url.Values, accept
 	return resp, start, func() { resp.Body.Close(); free() }, nil
 }
 
-// stream sends the GET and hands its 2xx body, unbuffered, and its
-// Content-Type to read, which bounds what it reads itself. A failure to
-// read the body is the read's (Unavailable); any other error of read is
-// returned as it is, unobserved: it is the caller's, not the provider's.
-func (c *Client) stream(ctx context.Context, path string, read func(body io.Reader, contentType string) error) error {
-	resp, start, release, err := c.open(ctx, path, nil, "*/*")
-	if err != nil {
-		return err
-	}
-	defer release()
-	body := &readErr{r: resp.Body}
-	if err := read(body, resp.Header.Get("Content-Type")); err != nil {
-		if body.err != nil {
-			return c.fail(path, Unavailable, resp.StatusCode, body.err, time.Since(start))
-		}
-		return err
-	}
-	c.observe(ResultOK, time.Since(start))
-	return nil
-}
-
-// readErr is a reader that keeps its first read error other than EOF.
-type readErr struct {
-	r   io.Reader
-	err error
-}
-
-func (r *readErr) Read(p []byte) (int, error) {
-	n, err := r.r.Read(p)
-	if err != nil && err != io.EOF && r.err == nil {
-		r.err = err
-	}
-	return n, err
-}
-
-// ErrTooLarge matches (errors.Is) the Invalid error of a response body
-// over its read cap, telling it from other Invalid failures.
-var ErrTooLarge = errors.New("response over its byte cap")
-
 // overCap is the cause of a body over a cap of that many bytes.
 type overCap int
 
 func (n overCap) Error() string { return fmt.Sprintf("response over %d bytes", int(n)) }
 
-func (overCap) Is(target error) bool { return target == ErrTooLarge }
-
 // send builds and sends the GET; its error is an *Error carrying the
 // failure's Class and cause (not yet observed).
-func (c *Client) send(ctx context.Context, path string, query url.Values, accept, auth string) (*http.Response, error) {
+func (c *Client) send(ctx context.Context, path string, query url.Values, auth string) (*http.Response, error) {
 	u := c.BaseURL + path
 	if len(query) > 0 {
 		u += "?" + query.Encode()
@@ -311,7 +225,7 @@ func (c *Client) send(ctx context.Context, path string, query url.Values, accept
 	if err != nil {
 		return nil, &Error{Class: Invalid, Err: err}
 	}
-	req.Header.Set("Accept", accept)
+	req.Header.Set("Accept", "application/json")
 	for k, v := range c.Headers {
 		req.Header.Set(k, v)
 	}

@@ -18,14 +18,14 @@ type QueueStore interface {
 	HoldNotices(ctx context.Context, inboxID int64, name, kind string) (int, string, error)
 }
 
-// Holds explains on its Vikunja task a run Gordon holds back from Kelos
-// (the submit executor's hold hook). Only runs that come from a Vikunja
+// Holds explains on its task a run Gordon holds back from Kelos
+// (the submit executor's hold hook). Only runs that come from a
 // task.
 type Holds struct {
 	Store QueueStore
 }
 
-// fromTask reports a run of a Vikunja task.
+// fromTask reports a run of a task.
 func fromTask(family run.Family, task int64) bool {
 	return task > 0 && slices.Contains(run.TaskFamilies, family)
 }
@@ -43,7 +43,7 @@ func (h *Holds) Held(ctx context.Context, r store.SubmitRun, hold notice.Hold) e
 		return err
 	}
 	actions := route.HoldActions(r.TaskID, hold, seq)
-	return h.Store.QueueRunActions(ctx, r.InboxID, run.VikunjaQueued, r.Project, actions)
+	return h.Store.QueueRunActions(ctx, r.InboxID, run.TaskQueued, r.Project, actions)
 }
 
 // noticeSeq is the hold notice's place among the run's: the newest one's

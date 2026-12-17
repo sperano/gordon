@@ -129,7 +129,7 @@ func TestPushRefusesWhatARuleCannotTake(t *testing.T) {
 
 // doneTask is a done Dot Files task Gordon created for the rule's old commit.
 func doneTask(r route.Router, rule string) *event.Task {
-	return &event.Task{ID: 77, ProjectID: dotFiles, Done: true, Buckets: []string{"Done"},
+	return &event.Task{ID: 77, GordonID: 77, ProjectID: dotFiles, Done: true,
 		CreatedBy: r.Config.Policy.VikunjaServiceUser, Description: "<p>" + pushtask.MarkText(rule, pushOld) + "</p>"}
 }
 
@@ -138,7 +138,7 @@ func taskUpdated(t *testing.T, task event.Task) event.Delivery {
 	body := map[string]any{"event_name": "task.updated", "data": map[string]any{
 		"task": map[string]any{"id": task.ID, "project_id": task.ProjectID, "done": task.Done},
 		"doer": map[string]any{"username": "eric"}}}
-	return signed(t, event.SourceVikunja, nil, body)
+	return signed(t, event.SourceTask, nil, body)
 }
 
 // catchUp is the decision's catch-up family, if any.
@@ -199,7 +199,7 @@ func TestPushCatchUpTrustsOnlyGordonsTasks(t *testing.T) {
 	r.Config.PushTasks = append(r.Config.PushTasks, other)
 	head := &route.PushHead{SHA: pushSHA, Files: []string{"a"}}
 	edits := map[string]func(*event.Task){
-		"undone":                  func(t *event.Task) { t.Done, t.Buckets = false, []string{"To-Do"} },
+		"undone":                  func(t *event.Task) { t.Done = false },
 		"another creator":         func(t *event.Task) { t.CreatedBy = "eric" },
 		"unknown rule":            func(t *event.Task) { t.Description = pushtask.MarkText("gone", pushOld) },
 		"rule of another project": func(t *event.Task) { t.Description = pushtask.MarkText("elsewhere", pushOld) },

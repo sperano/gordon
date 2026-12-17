@@ -1,0 +1,65 @@
+{
+  "description": "A queued task whose blocker (in another project) is still open, requeued, starts nothing yet: Gordon waits before submitting, its row still queued.",
+  "delivery": {
+    "source": "task",
+    "body": {
+      "event_name": "task.updated",
+      "data": {
+        "task": {
+          "id": 4110,
+          "project_id": 3
+        },
+        "gordon": {
+          "requeue": "task/updated/5000/x",
+          "depth": 1
+        }
+      }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4110,
+      "project_id": 3,
+      "done": false,
+      "labels": [],
+      "assignees": [
+        "claude-opus"
+      ],
+      "relations": {
+        "blocked_by": [
+          {
+            "id": 5000,
+            "project_id": 136,
+            "done": false,
+            "title": "blocker"
+          }
+        ]
+      },
+      "gordon_only": true
+    }
+  },
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4110,
+        "status": "queued"
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "ignore",
+    "delivery_key": "task/updated/4110/a455f84b9401a6500fad3070dc436150",
+    "request_key": "task/4110",
+    "families": [
+      {
+        "family": "task-implement",
+        "project": "hollingsworth",
+        "outcome": "ignore",
+        "reason": "blocked"
+      }
+    ]
+  }
+}

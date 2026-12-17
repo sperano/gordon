@@ -17,7 +17,7 @@ const ReasonAskOff = "ask-lane-off"
 // the Session and records in the transcript, fixed when the ask is
 // decided.
 type AskSpec struct {
-	// Task is the asking task's Vikunja id; Project its project's name and
+	// Task is the asking task's task key; Project its project's name and
 	// Title its title, which the posted message names.
 	Task    int64  `json:"task"`
 	Project string `json:"project"`

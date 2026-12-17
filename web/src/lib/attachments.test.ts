@@ -7,7 +7,7 @@ describe('attachmentNote', () => {
 	it.each([
 		[{ size: 2048, url: '/api/attachments/1', missing: null }, '2 KiB'],
 		[{ size: 512, url: null, missing: 'too_large' as const }, '512 B · too large'],
-		[{ size: 512, url: null, missing: 'not_found' as const }, '512 B · no longer in Vikunja'],
+		[{ size: 512, url: null, missing: 'not_found' as const }, '512 B · missing at import'],
 		[{ size: 512, url: null, missing: null }, '512 B · not stored']
 	])('describes %j', (a, note) => {
 		expect(attachmentNote(a)).toBe(note);
@@ -17,7 +17,7 @@ describe('attachmentNote', () => {
 describe('attachApi', () => {
 	it('copies the uploads into the task by attachUploads and answers them', async () => {
 		const stored = [
-			{ id: '9', vikunjaId: null, fileName: 'a.png', contentType: 'image/png', size: 3, createdAt: '2026-12-10T09:00:00Z', author: 'eric', url: '/api/attachments/9', missing: null }
+			{ id: '9', fileName: 'a.png', contentType: 'image/png', size: 3, createdAt: '2026-12-10T09:00:00Z', author: 'eric', url: '/api/attachments/9', missing: null }
 		];
 		const bodies: { query: string; variables: Record<string, unknown> }[] = [];
 		const fetchFn: Fetch = async (_input, init) => {

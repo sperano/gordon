@@ -63,7 +63,7 @@ func lifecycleExecutors(out map[action.Kind]worker.Executor, cfg config.Worker, 
 	register(upstream.ProviderVikunja, tex, taskKinds)
 	if app != nil {
 		gex := githubExecutor(cfg, s, k, app)
-		gex.Vikunja = tex
+		gex.Tasks = tex
 		register(upstream.ProviderGitHub, gex, githubKinds)
 	}
 	for kind, byProvider := range providers {
@@ -76,13 +76,13 @@ func lifecycleExecutors(out map[action.Kind]worker.Executor, cfg config.Worker, 
 func taskExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, prs lifecycle.PullRequests) *lifecycle.Executor {
 	ex := &lifecycle.Executor{
 		Policy: cfg.Routing.Policy, Agents: agentUsers(cfg),
-		Runs: s, Lock: s, Notices: s, Thread: thread{transcript.Thread{Store: s, Service: cfg.Routing.Policy.VikunjaServiceUser}, s},
+		Runs: s, Lock: s, Thread: thread{transcript.Thread{Store: s, Service: cfg.Routing.Policy.VikunjaServiceUser}, s},
 		Sends: s, Tasks: s, Namespace: route.KelosNamespace,
 		MaxRestarts: cfg.Restart.Max, Ntfy: ntfy(cfg),
 		Links: links(cfg, s), VerboseStart: cfg.Lifecycle.VerboseStart,
 		PushTasks: cfg.Routing.PushTasks, PushRows: s, Starts: s, Branches: s, TaskAgents: s, TaskMoves: s,
 		Proposals: s, Uploads: s, Gordon: s, Projects: projectRefs(cfg.Routing),
-		MajorTasks: cfg.Routing.MajorTasks, PRs: prs, MajorRows: s, ParallelProjects: cfg.Routing.ParallelProjects(),
+		MajorTasks: cfg.Routing.MajorTasks, PRs: prs, MajorRows: s,
 	}
 	if k != nil {
 		ex.Messages, ex.Limits = taskMessages(k), taskLimits(k)
@@ -90,7 +90,7 @@ func taskExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, prs lifecy
 	return ex
 }
 
-// projectRefs are the configured projects' names, Vikunja ids and
+// projectRefs are the configured projects' names, vikunja_id values and
 // auto-assign agents.
 func projectRefs(c profile.Config) []lifecycle.ProjectRef {
 	out := make([]lifecycle.ProjectRef, len(c.Projects))

@@ -36,14 +36,10 @@ const (
 	maxFailureChars = 300
 )
 
-// escape is Python's html.escape(text, quote=True): the legacy HTML
-// notices' escaping, which their readers match.
+// escape is Python's html.escape(text, quote=True).
 func escape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#x27;").Replace(s)
 }
-
-// htmlCode is s as a legacy HTML notice showed it.
-func htmlCode(s string) string { return "<code>" + escape(s) + "</code>" }
 
 // PickLine is wait_for_blockers.pick_line: the line of lines for the Task
 // name, the same for every retry of it.
@@ -124,12 +120,6 @@ func taskLink(page string) string {
 // stoppedTail is the end every stop notice shares.
 const stoppedTail = "ANYTHING THE STOPPED ONE PUSHED STAYS ON THE TASK'S BRANCH. CATCH YOU LATER."
 
-// StopText is drag_cancel.stopped_comment: the card moved out of Doing.
-func StopText(backlog, start string, names []string) string {
-	return fmt.Sprintf("THE CARD MOVED TO %s. THE AGENT IS OFF THE CASE. KELOS TASKS DELETED: %s. "+
-		"MOVE THE CARD BACK TO %s TO START A NEW AGENT. "+stoppedTail, code(backlog), codes(names), code(start))
-}
-
 // CancelText is the stop notice of a cancel command, which moves no
 // card: a start command starts a new agent wherever the card is. It
 // carries the stop notice's closing words.
@@ -139,14 +129,14 @@ func CancelText(trigger string, names []string) string {
 }
 
 // UnansweredText is unanswered_notice.notice_text with its reasons: the
-// request it answers is the task's Vikunja comment.
+// request it answers is the task's comment comment.
 func UnansweredText(trigger string, comment int64, reasons []string) string {
 	items := make([]string, len(reasons))
 	for i, r := range reasons {
 		items[i] = "- " + r
 	}
 	t := code(trigger)
-	return paragraphs(fmt.Sprintf("%s THIS %s COMMENT (VIKUNJA COMMENT %d):", unansweredMk, t, comment),
+	return paragraphs(fmt.Sprintf("%s THIS %s COMMENT (COMMENT %d):", unansweredMk, t, comment),
 		strings.Join(items, "\n"),
 		fmt.Sprintf("FIX THAT, THEN SPEAK UP AGAIN: POST THE REQUEST AS A NEW %s COMMENT. EDITING THE OLD "+
 			"COMMENT STARTS NOTHING. I DON'T HEAR EDITS. LONG STORY.", t))

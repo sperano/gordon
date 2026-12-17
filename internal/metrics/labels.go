@@ -11,7 +11,7 @@ import (
 )
 
 // Sources are the source label values.
-var Sources = []string{string(event.SourceVikunja), string(event.SourceGitHub),
+var Sources = []string{string(event.SourceTask), string(event.SourceGitHub),
 	string(event.SourceWikiComment), string(event.SourceImageBuild), string(event.SourceCommand),
 	string(event.SourceAlertmanager)}
 
@@ -34,7 +34,8 @@ var ActionKinds = []string{string(action.SubmitTask), string(action.React), stri
 	string(action.SiblingResolve), string(action.SiblingReplay), string(action.SiblingDiscard),
 	string(action.QueueImageBuild),
 	string(action.CreateBuildTask), string(action.DeleteBuildTask), string(action.CancelImageBuild),
-	string(action.ReplaceGlobalSession)}
+	string(action.ReplaceGlobalSession),
+	string(action.WebPush)}
 
 // QueueStates are the states each queue reports, zero when empty; any
 // other state is summed under Other.

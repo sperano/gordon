@@ -68,7 +68,7 @@ func wakeState(task *event.Task) route.State {
 // task done or cancelled gets the results and no run.
 func TestWake(t *testing.T) {
 	wake := event.Command{Key: "gordon-wake-3", Name: event.CommandWake, Wake: 3}
-	name := "vik-5-sillage-wake-w3"
+	name := "grdn-5-sillage-wake-w3"
 	for _, c := range []struct {
 		name    string
 		task    *event.Task
@@ -78,15 +78,15 @@ func TestWake(t *testing.T) {
 		branch  string
 		family  run.Family
 	}{
-		{"follow-up", inBucket("Doing", nil, "claude-opus"), rowStatus(route.StatusRunning), route.Dispatch, "",
-			run.LegacyBranchPrefix + "5", run.TaskWake},
-		{"discuss", inBucket("Doing", []string{"discuss"}, "claude-opus"), rowStatus(route.StatusWaitingOnYou),
+		{"follow-up", openTask(nil, "claude-opus"), rowStatus(route.StatusRunning), route.Dispatch, "",
+			run.BranchPrefix + "5", run.TaskWake},
+		{"discuss", openTask([]string{"discuss"}, "claude-opus"), rowStatus(route.StatusWaitingOnYou),
 			route.Dispatch, "", "", run.TaskWakeDiscuss},
-		{"cancelled", inBucket("To-Do", nil, "claude-opus"), rowStatus(route.StatusBacklog), route.Ignore,
+		{"cancelled", openTask(nil, "claude-opus"), rowStatus(route.StatusBacklog), route.Ignore,
 			route.ReasonWakeNoRun, "", run.TaskWake},
-		{"done", &event.Task{ID: 5, ProjectID: 136, Done: true, Assignees: []string{"claude-opus"}},
+		{"done", &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true, Assignees: []string{"claude-opus"}},
 			rowStatus(route.StatusDone), route.Ignore, route.ReasonWakeNoRun, "", run.TaskWake},
-		{"redelivered", inBucket("Doing", nil, "claude-opus"), rowStatus(route.StatusRunning,
+		{"redelivered", openTask(nil, "claude-opus"), rowStatus(route.StatusRunning,
 			route.RunRecord{Name: name, Active: true, Exists: true, Family: run.TaskWake, TaskID: 5}),
 			route.Duplicate, route.ReasonRunActive, "", run.TaskWake},
 	} {
@@ -118,7 +118,7 @@ func TestWake(t *testing.T) {
 // is ignored.
 func TestWakeUnread(t *testing.T) {
 	wake := event.Command{Key: "gordon-wake-3", Name: event.CommandWake, Wake: 3}
-	st := route.State{Task: inBucket("Doing", nil, "claude-opus")}
+	st := route.State{Task: openTask(nil, "claude-opus")}
 	d := router().DecideAuthenticated(gordonCmd(t, wake), st, rowStatus(route.StatusRunning))
 	expectFamily(t, d.Families[0], run.TaskCommand, route.Retry, route.ReasonStateUnavailable)
 	st.Wake = &route.FiredWake{}
@@ -130,7 +130,7 @@ func TestWakeUnread(t *testing.T) {
 // whoever stored it.
 func TestWakeOnlyGordons(t *testing.T) {
 	wake := event.Command{Key: "gordon-wake-3", Name: event.CommandWake, Wake: 3}
-	d := router().DecideAuthenticated(cmd(t, wake), wakeState(inBucket("Doing", nil, "claude-opus")),
+	d := router().DecideAuthenticated(cmd(t, wake), wakeState(openTask(nil, "claude-opus")),
 		rowStatus(route.StatusRunning))
 	if d.Outcome != route.Reject || len(d.Families) != 0 {
 		t.Errorf("decision %s/%s %+v, want a malformed reject", d.Outcome, d.Reason, d.Families)

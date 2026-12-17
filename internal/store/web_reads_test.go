@@ -27,7 +27,7 @@ func webRole(t *testing.T) (owner, web *store.Store, dbURL, name string) {
 	for i := int64(101); i <= 106; i++ {
 		rows = append(rows, taskRow(i, store.StatusBacklog))
 	}
-	if _, err := owner.SyncTasks(ctx, rows, nil); err != nil {
+	if _, err := owner.SeedTasks(ctx, rows, nil); err != nil {
 		t.Fatal(err)
 	}
 	name = role(t, dbURL)
@@ -67,21 +67,21 @@ func gordonID(t *testing.T, s *store.Store, vikunjaID int64) int64 {
 func setTask(t *testing.T, dbURL string, vikunjaID int64, status store.TaskStatus, project string, minutes int) {
 	t.Helper()
 	at := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC).Add(time.Duration(minutes) * time.Minute)
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2, project = $3, updated_at = $4 WHERE vikunja_id = $1`,
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2, project = $3, updated_at = $4 WHERE task_key = $1`,
 		vikunjaID, string(status), project, at)
 }
 
 func TestWebTaskView(t *testing.T) {
 	owner, web, dbURL := webStore(t)
 	storetest.Exec(t, dbURL, `UPDATE tasks SET agent = 'claude-opus', effort = 'high', flag_local = true,
-		mode = 'aws-apply', title = 'Deploy', origin = 'cluster-triage' WHERE vikunja_id = 102`)
+		mode = 'aws-apply', title = 'Deploy', origin = 'cluster-triage' WHERE task_key = 102`)
 	setTask(t, dbURL, 102, store.StatusRunning, "courge", 5)
 	id := gordonID(t, owner, 102)
 	v, err := web.TaskView(ctx, id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := store.TaskRow{VikunjaID: 102, Key: 102, Project: "courge", Title: "Deploy", Status: store.StatusRunning,
+	want := store.TaskRow{Key: 102, Project: "courge", Title: "Deploy", Status: store.StatusRunning,
 		Mode: store.ModeAWSApply, Agent: "claude-opus", Effort: "high", Local: true, FixSuggestions: true,
 		Origin: store.OriginClusterTriage}
 	if v.ID != id || v.Row != want || !v.UpdatedAt.Equal(time.Date(2026, 12, 6, 12, 5, 0, 0, time.UTC)) ||
@@ -139,7 +139,7 @@ func TestWebTasksTiesBreakByID(t *testing.T) {
 func vikunjaIDs(views []store.TaskView) []int64 {
 	out := make([]int64, len(views))
 	for i, v := range views {
-		out[i] = v.Row.VikunjaID
+		out[i] = v.Row.Key
 	}
 	return out
 }
@@ -152,7 +152,7 @@ func TestWebRelatedViewsAndEdges(t *testing.T) {
 		{Task: 101, Kind: store.RelationRelated, Other: 106}, {Task: 101, Kind: store.RelationBlockedBy, Other: 105}}
 	rows := []store.TaskRow{taskRow(101, store.StatusBacklog), taskRow(102, store.StatusBacklog),
 		taskRow(103, store.StatusBacklog), taskRow(104, store.StatusBacklog)}
-	if _, err := owner.SyncTasks(ctx, rows, rels); err != nil {
+	if _, err := owner.SeedTasks(ctx, rows, rels); err != nil {
 		t.Fatal(err)
 	}
 	g := func(v int64) int64 { return gordonID(t, owner, v) }
@@ -166,7 +166,7 @@ func TestWebRelatedViewsAndEdges(t *testing.T) {
 	}
 	var got []kv
 	for _, r := range related {
-		got = append(got, kv{r.Kind, r.Task.Row.VikunjaID})
+		got = append(got, kv{r.Kind, r.Task.Row.Key})
 	}
 	want := []kv{{store.RelatedBlockedBy, 105}, {store.RelatedRelated, 106}, {store.RelatedSubtask, 102},
 		{store.RelatedSubtask, 103}, {store.RelatedSubtask, 104}}
@@ -191,7 +191,7 @@ func TestWebFirstParents(t *testing.T) {
 	for i := int64(101); i <= 106; i++ {
 		rows = append(rows, taskRow(i, store.StatusBacklog))
 	}
-	if _, err := owner.SyncTasks(ctx, rows, rels); err != nil {
+	if _, err := owner.SeedTasks(ctx, rows, rels); err != nil {
 		t.Fatal(err)
 	}
 	g := func(v int64) int64 { return gordonID(t, owner, v) }
@@ -202,7 +202,7 @@ func TestWebFirstParents(t *testing.T) {
 	type pair struct{ Task, Parent int64 }
 	var got []pair
 	for _, p := range parents {
-		got = append(got, pair{p.Task, p.Parent.Row.VikunjaID})
+		got = append(got, pair{p.Task, p.Parent.Row.Key})
 	}
 	// 102's lowest-id parent is 101 (synced first, so the lower id);
 	// 106 is not asked for, 104 is only blocked.
@@ -268,17 +268,18 @@ func TestWebTaskPullRequestsAndProjects(t *testing.T) {
 }
 
 func TestWebPullRequestsOfSeveralTasks(t *testing.T) {
-	_, web, dbURL := webStore(t)
+	owner, web, dbURL := webStore(t)
 	storetest.Exec(t, dbURL, `INSERT INTO task_pull_requests (repository, number, vikunja_id) VALUES
 		('sperano/gordon', 7, 103), ('sperano/gordon', 60, 101), ('sperano/vigie', 66, 101),
 		('sperano/gordon', 66, 101), ('sperano/gordon', 9, 102), ('sperano/gordon', 80, 103)`)
-	links, err := web.PullRequestsOf(ctx, []int64{103, 101, 104})
+	g101, g103 := gordonID(t, owner, 101), gordonID(t, owner, 103)
+	links, err := web.PullRequestsOf(ctx, []int64{g103, g101, g103 + g101})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []store.PRLink{{Repository: "sperano/gordon", Number: 66, TaskID: 101},
-		{Repository: "sperano/vigie", Number: 66, TaskID: 101}, {Repository: "sperano/gordon", Number: 60, TaskID: 101},
-		{Repository: "sperano/gordon", Number: 80, TaskID: 103}, {Repository: "sperano/gordon", Number: 7, TaskID: 103}}
+	want := []store.PRLink{{Repository: "sperano/gordon", Number: 66, TaskID: g101},
+		{Repository: "sperano/vigie", Number: 66, TaskID: g101}, {Repository: "sperano/gordon", Number: 60, TaskID: g101},
+		{Repository: "sperano/gordon", Number: 80, TaskID: g103}, {Repository: "sperano/gordon", Number: 7, TaskID: g103}}
 	if !reflect.DeepEqual(links, want) {
 		t.Errorf("PullRequestsOf = %v, want %v", links, want)
 	}
@@ -291,9 +292,9 @@ func TestWebRoleReadsTheTranscript(t *testing.T) {
 	owner, web, dbURL := webStore(t)
 	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, body) VALUES
 		(101, 'vikunja', 'owner_message', '<p>go</p>')`)
-	vikunja, entries, err := web.TaskTranscript(ctx, gordonID(t, owner, 101), 0, 10)
-	if err != nil || vikunja != 101 || len(entries) != 1 || entries[0].Body != "<p>go</p>" {
-		t.Fatalf("TaskTranscript = %d %+v, %v; want task 101's one entry", vikunja, entries, err)
+	entries, err := web.TaskTranscript(ctx, gordonID(t, owner, 101), 0, 10)
+	if err != nil || len(entries) != 1 || entries[0].Body != "<p>go</p>" {
+		t.Fatalf("TaskTranscript = %+v, %v; want task 101's one entry", entries, err)
 	}
 }
 
@@ -395,7 +396,7 @@ func TestGrantReusedWorkerRoleAsWebKeepsNoWrite(t *testing.T) {
 		t.Fatalf("web TaskProjects = %v", err)
 	}
 	conn := roleConn(t, dbURL, reused)
-	if _, err := conn.Exec(ctx, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
+	if _, err := conn.Exec(ctx, `INSERT INTO tasks (task_key, project, title, status, mode)
 		VALUES (900, 'gordon', 'T', 'backlog', 'do')`); !denied(err) {
 		t.Fatalf("former worker's task insert = %v, want permission denied", err)
 	}
@@ -521,7 +522,7 @@ func awaitingIDs(views []store.TaskView) []int64 {
 	var out []int64
 	for _, v := range views {
 		if v.AwaitingApproval {
-			out = append(out, v.Row.VikunjaID)
+			out = append(out, v.Row.Key)
 		}
 	}
 	return out

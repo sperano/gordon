@@ -1,0 +1,130 @@
+{
+  "description": "A next subtask the chain already started (Gordon's own chain-started notice) was stopped by the owner: the chain holds with one notice and does not move it back.",
+  "delivery": {
+    "source": "task",
+    "body": {
+      "event_name": "task.updated",
+      "data": {
+        "task": {
+          "id": 4350,
+          "project_id": 3
+        },
+        "gordon": {
+          "requeue": "task/updated/4351/x",
+          "depth": 1
+        }
+      }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4350,
+      "project_id": 3,
+      "done": false,
+      "labels": [
+        "chain",
+        "in progress"
+      ],
+      "assignees": [
+        "claude-opus"
+      ],
+      "relations": {
+        "subtasks": [
+          {
+            "id": 4351,
+            "project_id": 3,
+            "done": false
+          }
+        ]
+      },
+      "gordon_only": true
+    },
+    "subtasks": [
+      {
+        "id": 4351,
+        "project_id": 3,
+        "done": false,
+        "labels": [],
+        "assignees": [
+          "claude-opus"
+        ],
+        "index": 1,
+        "gordon_only": true
+      }
+    ],
+    "comments": [
+      {
+        "entry": 1,
+        "author": "gordon",
+        "body": "<p>Next up: <a href=\"https://gordon.spe.quebec/tasks/4351\">#4351</a></p>",
+        "markdown": "Next up: [\\#4351](https://gordon.spe.quebec/tasks/4351)",
+        "key": "post-notice:vikunja/task/4350:chain-started:4351",
+        "notice": true
+      }
+    ]
+  },
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4350,
+        "status": "running"
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "act",
+    "delivery_key": "task/updated/4350/4b1630026cd35f6ad2c66d41c955954c",
+    "request_key": "task/4350",
+    "families": [
+      {
+        "family": "task-implement",
+        "project": "hollingsworth",
+        "outcome": "ignore",
+        "reason": "no-start-waiting"
+      },
+      {
+        "family": "task-chain",
+        "project": "hollingsworth",
+        "outcome": "act",
+        "actions": [
+          {
+            "key": "post-notice:vikunja/task/4350:chain-stopped:4351",
+            "kind": "post-notice",
+            "target": "vikunja/task/4350",
+            "value": "chain-stopped",
+            "detail": "4351"
+          }
+        ],
+        "schedule": {
+          "parent": 4350,
+          "project_id": 3,
+          "project": "hollingsworth",
+          "parallel": false,
+          "nodes": [
+            {
+              "task_id": 4351,
+              "state": "held"
+            }
+          ]
+        }
+      }
+    ],
+    "status_change": {
+      "task_id": 4350,
+      "status": "waiting_on_you",
+      "from": [
+        "queued",
+        "running",
+        "waiting_on_you"
+      ],
+      "seed": {
+        "project": "hollingsworth",
+        "title": "",
+        "mode": "implement"
+      }
+    }
+  }
+}

@@ -39,24 +39,23 @@ type Task struct {
 	// Description is the task's description, in DescriptionFormat: ""
 	// while the task has none.
 	Description string `json:"description"`
-	// DescriptionFormat is "html" (Vikunja's) or "markdown" (edited in
+	// DescriptionFormat is "html" (imported) or "markdown" (edited in
 	// Gordon).
 	DescriptionFormat string `json:"description_format"`
 }
 
 // TaskSummary is a task as relation and subtask lists show it.
 type TaskSummary struct {
-	ID        int64  `json:"id"`
-	VikunjaID int64  `json:"vikunja_id,omitempty"`
-	Project   string `json:"project"`
-	Title     string `json:"title"`
-	Status    string `json:"status"`
-	Mode      string `json:"mode"`
-	Agent     string `json:"agent"`
+	ID      int64  `json:"id"`
+	Project string `json:"project"`
+	Title   string `json:"title"`
+	Status  string `json:"status"`
+	Mode    string `json:"mode"`
+	Agent   string `json:"agent"`
 }
 
 func summary(id int64, r store.TaskRow) TaskSummary {
-	return TaskSummary{ID: id, VikunjaID: r.VikunjaID, Project: r.Project, Title: r.Title,
+	return TaskSummary{ID: id, Project: r.Project, Title: r.Title,
 		Status: string(r.Status), Mode: string(r.Mode), Agent: r.Agent}
 }
 
@@ -127,7 +126,7 @@ type Transcript struct {
 	Next    int64             `json:"next,omitempty"`
 }
 
-// TranscriptEntry is one transcript entry. Body is Vikunja's HTML for
+// TranscriptEntry is one transcript entry. Body is the imported HTML for
 // source vikunja, Markdown for github, empty for gordon.
 type TranscriptEntry struct {
 	ID     int64     `json:"id"`
@@ -150,7 +149,7 @@ func (s *Server) readTranscript(ctx context.Context, own int64, raw json.RawMess
 	if limit == 0 {
 		limit = DefaultTranscriptLimit
 	}
-	_, records, rerr := s.reads.Store.TaskTranscript(ctx, t.ID, a.After, limit)
+	records, rerr := s.reads.Store.TaskTranscript(ctx, t.ID, a.After, limit)
 	if rerr != nil {
 		return nil, s.unavailable("transcript", rerr)
 	}

@@ -5,8 +5,8 @@
 	// the one-click commands. The task query reads it once; the task's event
 	// stream keeps it current, and brings what became of what was sent. The
 	// header and the reply box set the task's relations, and any message
-	// can be branched into a subtask; a relation is drawn once Gordon read
-	// it back from Vikunja, so the page reads its surroundings again while
+	// can be branched into a subtask; a relation is drawn once Gordon's own
+	// rows hold it, so the page reads its surroundings again while
 	// one it sent is not shown yet. The global chat task's page (/chat)
 	// keeps the thread, the reply box (ask alone), retract and retry,
 	// attachments and branching (into a new task), with GlobalChatHeader
@@ -44,11 +44,13 @@
 		MODE_LABELS,
 		progressOf,
 		autoMergeSent,
+		CANCEL_MERGE_WHEN_GREEN,
 		MERGE_WHEN_GREEN,
 		rowCommands,
 		sentThroughGordon,
 		START_SLOT,
 		startRecorded,
+		type AutoMergeSend,
 		type CommandsApi,
 		type MessageMode,
 		type Progress,
@@ -77,7 +79,7 @@
 		type RelationsApi
 	} from './relations';
 	import type { Decision, DecisionReceipt } from './subtasks';
-	import { Outbox, pollStored, STORED_OUTCOME_POLL_MS } from './outbox.svelte';
+	import { commandFadeMs, Outbox, pollStored, STORED_OUTCOME_POLL_MS } from './outbox.svelte';
 	import { openTaskStream, type OpenSource, type ProbeStream, type StreamStatus } from './taskstream';
 	import {
 		awaitingPod,
@@ -218,11 +220,11 @@
 	);
 	const podAwaited = $derived(awaitingPod(items));
 
-	const tracked = $derived(page ? outbox.tracked(page.task, page.entries) : []);
+	const tracked = $derived(page ? outbox.tracked(page.entries) : []);
 	// A message leaves the box's list once the transcript holds it: the thread shows it from there.
 	const pendingMessages = $derived(tracked.filter((i) => i.slot === MESSAGE_SLOT && !i.inThread));
 	/** The stored commands nothing has decided yet, as a string: the poll restarts only when they change. */
-	const undecidedKeys = $derived(page ? outbox.undecided(page.task, page.entries).join('\n') : '');
+	const undecidedKeys = $derived(page ? outbox.undecided(page.entries).join('\n') : '');
 	const doHintText = $derived(page ? doHint(page.task.status, page.task.mode, page.side.pullRequests, page.task.archived) : undefined);
 	const planHintText = $derived(page ? planHint(page.task.status, page.task.archived) : undefined);
 	const sentCommands = $derived(tracked.filter((i) => i.slot !== MESSAGE_SLOT && !i.slot.startsWith(RELATION_SLOT)));
@@ -255,12 +257,16 @@
 				.map((i) => i.slot)
 		)
 	);
-	/** The keys of the auto merges sent from the page: the transcript says, before the task sync, whether one turned it on. */
-	let autoMergeKeys = $state<string[]>([]);
-	// Once the sync reads auto merge into the task, it decides alone: a later pass that clears it turns the button off.
+	/** The auto-merge toggles sent from the page, oldest first: the transcript says, before the task sync, what one set. */
+	let autoMergeSends = $state<AutoMergeSend[]>([]);
+	const autoMergeDecided = $derived(page ? autoMergeSent(autoMergeSends, page.entries) : -1);
+	const autoMerge = $derived(
+		autoMergeDecided >= 0 ? autoMergeSends[autoMergeDecided].on : (page?.task.autoMerge ?? false)
+	);
+	// Once the sync reads into the task what a toggle set, it decides alone: a later pass that changes it changes the button.
 	$effect(() => {
-		if (page?.task.autoMerge && autoMergeKeys.length > 0) {
-			autoMergeKeys = [];
+		if (autoMergeDecided >= 0 && autoMergeSends[autoMergeDecided].on === (page?.task.autoMerge ?? false)) {
+			autoMergeSends = autoMergeSends.slice(autoMergeDecided + 1);
 		}
 	});
 	const applicable = $derived(
@@ -271,7 +277,7 @@
 					page.side.runs,
 					page.task.archived,
 					page.task.deleted,
-					(page.task.autoMerge ?? false) || autoMergeSent(page.task, autoMergeKeys, page.entries)
+					autoMerge
 				).filter((c) => c.command !== START_SLOT || !startRecorded(sentCommands))
 			: []
 	);
@@ -309,9 +315,10 @@
 	}
 
 	function sendCommand(api: CommandsApi, spec: RowCommandSpec) {
-		void outbox.send(spec.command, spec.label, '', (key) => {
-			if (spec.command === MERGE_WHEN_GREEN && !autoMergeKeys.includes(key)) {
-				autoMergeKeys = [...autoMergeKeys, key];
+		void outbox.send(spec.command, spec.sent ?? spec.label, '', (key) => {
+			const toggle = spec.command === MERGE_WHEN_GREEN || spec.command === CANCEL_MERGE_WHEN_GREEN;
+			if (toggle && !autoMergeSends.some((s) => s.key === key)) {
+				autoMergeSends = [...autoMergeSends, { key, on: spec.command === MERGE_WHEN_GREEN }];
 			}
 			return api.command(spec.command, id, key);
 		});
@@ -372,15 +379,17 @@
 		return pollStored(outbox, undecidedKeys.split('\n'), (key) => api.outcome(id, key), outcomePollMs);
 	});
 
-	// A command done fades as the notice of a created task does; one refused,
-	// failed or unanswered stays until dismissed. Once one is decided, the
+	// A command done fades as the notice of a created task does; one not
+	// sent, refused, failed or unanswered fades later (commandFadeMs): the
+	// row has no Dismiss. Once one is decided, the
 	// page reads the task again: the answer may come from its stored row
 	// before the stream brings the task's new status.
 	const readAfter = new Set<string>();
 	$effect(() => {
 		for (const c of sentCommands) {
-			if (c.outcome.state === 'recorded') {
-				outbox.fade(c.key, CREATED_NOTICE_MS);
+			const ms = commandFadeMs(c, CREATED_NOTICE_MS);
+			if (ms !== undefined) {
+				outbox.fade(c.key, ms);
 			}
 			if (page && commandDecided(c.outcome) && !readAfter.has(c.key)) {
 				readAfter.add(c.key);
@@ -732,7 +741,6 @@
 					onmove={(project) => moveTask(api, project)}
 					onresources={(choice) => setResources(api, choice)}
 					onretry={(key) => void outbox.retry(key)}
-					ondismiss={(key) => outbox.dismiss(key)}
 				/>
 				{/if}
 			{/if}

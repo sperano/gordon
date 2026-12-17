@@ -42,7 +42,7 @@ func TestTitleOnlyCreationAsksMigration(t *testing.T) {
 	if _, err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	_, entries, err := s.TaskTranscript(ctx, id, 0, 10)
+	entries, err := s.TaskTranscript(ctx, id, 0, 10)
 	if err != nil || len(entries) != 2 {
 		t.Fatalf("TaskTranscript = %+v, %v; want creation and later asks", entries, err)
 	}
@@ -62,7 +62,7 @@ func TestTitleOnlyCreationAsksMigration(t *testing.T) {
 		       ($7, 'gordon', 'owner_message', 'eric', 'ask', 'Different', $8)`,
 		id, creationAskKey(id), described, creationAskKey(described), started, creationAskKey(started),
 		mismatched, creationAskKey(mismatched))
-	_, entries, err = s.TaskTranscript(ctx, id, 0, 10)
+	entries, err = s.TaskTranscript(ctx, id, 0, 10)
 	if err != nil || len(entries) != 2 || entries[1].Ref != "creation/title-only" {
 		t.Fatalf("rolling-deployment ask = %+v, %v; want inserted creation ask marked", entries, err)
 	}
@@ -96,7 +96,7 @@ func createAskTask(t *testing.T, s *store.Store, dbURL, key, title, description,
 
 func assertAskRef(t *testing.T, s *store.Store, task int64, want string) {
 	t.Helper()
-	_, entries, err := s.TaskTranscript(ctx, task, 0, 10)
+	entries, err := s.TaskTranscript(ctx, task, 0, 10)
 	if err != nil || len(entries) != 1 || entries[0].Ref != want {
 		t.Fatalf("task %d entries = %+v, %v; want one ask with ref %q", task, entries, err, want)
 	}

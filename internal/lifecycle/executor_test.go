@@ -32,32 +32,24 @@ func labels(t Task) []string {
 	return out
 }
 
-// TestForgedMarkerDoesNotSuppress: the same marker in the owner's comment
-// is no notice of Gordon's.
-func TestForgedMarkerDoesNotSuppress(t *testing.T) {
-	f := newFake(t)
-	f.put(Task{ID: 5, ProjectID: 3})
-	ex := executor(f, startRun())
-	a := action.Notice(action.VikunjaTask(5), notice.Start, runName)
-	f.seed(5, Comment{ID: 1, Author: User{Username: "eric"},
-		Comment: notice.ActionMarker(a.Key) + "<!-- kelos:start task=" + runName + " -->"})
-	if applied, err := ex.Recover(ctx, a); err != nil || applied {
-		t.Fatalf("Recover = %v, %v, want not applied", applied, err)
-	}
-	if err := ex.Execute(ctx, a); err != nil || len(f.posts(5)) != 2 {
-		t.Fatalf("Execute = %v, %d comments, want Gordon's notice posted", err, len(f.posts(5)))
-	}
-}
-
-// TestLegacyNoticeCounts: the start notice the legacy init container
-// posted for the same Task (as Gordon's user) is not posted again.
-func TestLegacyNoticeCounts(t *testing.T) {
-	f := newFake(t)
-	f.put(Task{ID: 5, ProjectID: 3})
-	ex := executor(f, startRun())
-	f.seed(5, Comment{ID: 1, Author: User{Username: gordon}, Comment: "<p>x</p>" + "<!-- kelos:start task=" + runName + " -->"})
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.Start, runName)); err != nil || len(f.posts(5)) != 1 {
-		t.Fatalf("Execute = %v, %d comments, want none added", err, len(f.posts(5)))
+// TestMarkedCommentDoesNotSuppress: a comment carrying the notice's
+// action marker or a legacy start marker, the owner's or the start
+// notice the legacy init container posted as Gordon's user, is no notice
+// Gordon recorded: the start notice is recorded.
+func TestMarkedCommentDoesNotSuppress(t *testing.T) {
+	for _, author := range []string{"eric", gordon} {
+		f := newFake(t)
+		f.put(Task{ID: 5, ProjectID: 3})
+		ex := executor(f, startRun())
+		a := action.Notice(action.VikunjaTask(5), notice.Start, runName)
+		f.seed(5, Comment{ID: 1, Author: User{Username: author},
+			Comment: "<p>x</p><!-- gordon:action=" + a.Key + " --><!-- kelos:start task=" + runName + " -->"})
+		if applied, err := ex.Recover(ctx, a); err != nil || applied {
+			t.Fatalf("%s: Recover = %v, %v, want not applied", author, applied, err)
+		}
+		if err := ex.Execute(ctx, a); err != nil || len(f.posts(5)) != 2 {
+			t.Fatalf("%s: Execute = %v, %d comments, want Gordon's notice posted", author, err, len(f.posts(5)))
+		}
 	}
 }
 
@@ -265,8 +257,8 @@ func TestMarkDone(t *testing.T) {
 }
 
 // TestUnansweredAndStop renders the notices: the unanswered one reads
-// the task's agent now; the stop notice names the deleted Tasks and says nothing
-// of an in-progress label the task still carries.
+// the task's agent now; the cancel stop notice names the deleted Tasks and
+// says nothing of an in-progress label the task still carries.
 func TestUnansweredAndStop(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3, Labels: []Label{{Title: "in progress"}},
@@ -275,11 +267,11 @@ func TestUnansweredAndStop(t *testing.T) {
 	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.Unanswered, "9:multiple-agent-assignees")); err != nil {
 		t.Fatal(err)
 	}
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.Stop, "a,b")); err != nil {
+	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.CancelStop, "a,b")); err != nil {
 		t.Fatal(err)
 	}
 	cs := f.posts(5)
-	if len(cs) != 2 || !strings.Contains(cs[0].Comment, "(VIKUNJA COMMENT 9)") ||
+	if len(cs) != 2 || !strings.Contains(cs[0].Comment, "(COMMENT 9)") ||
 		!strings.Contains(cs[0].Comment, "(`claude-opus`)") ||
 		!strings.Contains(cs[1].Comment, "`a`, `b`") ||
 		strings.Contains(cs[1].Comment, "LABEL COULD NOT BE REMOVED") {
@@ -290,24 +282,31 @@ func TestUnansweredAndStop(t *testing.T) {
 	}
 }
 
-// TestStopNoticeByKind pins that a drag-cancel's stop notice says the
-// card moved and a cancel command's, which moves no card, says to send
-// the start command instead.
-func TestStopNoticeByKind(t *testing.T) {
-	for _, c := range []struct {
-		kind, want string
-	}{
-		{notice.Stop, notice.StopText("To-Do", "Doing", []string{"a", "b"})},
-		{notice.CancelStop, notice.CancelText("/gordon", []string{"a", "b"})},
-	} {
+// TestCancelStopNotice pins a cancel command's stop notice: it says to
+// send the start command for a new agent.
+func TestCancelStopNotice(t *testing.T) {
+	f := newFake(t)
+	f.put(Task{ID: 5, ProjectID: 3})
+	if err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(5), notice.CancelStop, "a,b")); err != nil {
+		t.Fatal(err)
+	}
+	if want := notice.CancelText("/gordon", []string{"a", "b"}); len(f.posts(5)) != 1 || f.posts(5)[0].Comment != want {
+		t.Errorf("comments %+v, want %q", f.posts(5), want)
+	}
+}
+
+// TestRemovedBucketNoticesRefused pins that the notices of the Kanban
+// buckets Gordon no longer reads (a drag's stop, Doing unassigned, the
+// blocker wait), queued before the deploy, fail permanently and post
+// nothing.
+func TestRemovedBucketNoticesRefused(t *testing.T) {
+	for _, kind := range []string{notice.Stop, "doing-unassigned", "blocker-wait"} {
 		f := newFake(t)
 		f.put(Task{ID: 5, ProjectID: 3})
-		a := action.Notice(action.VikunjaTask(5), c.kind, "a,b")
-		if err := executor(f, nil).Execute(ctx, a); err != nil {
-			t.Fatal(err)
-		}
-		if cs := f.posts(5); len(cs) != 1 || cs[0].Comment != c.want {
-			t.Errorf("%s: comments %+v, want %q", c.kind, cs, c.want)
+		err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(5), kind, "1"))
+		if !worker.IsPermanent(err) || !strings.Contains(err.Error(), `no text for notice kind "`+kind+`"`) ||
+			len(f.posts(5)) != 0 {
+			t.Errorf("%s: err %v, %d comments; want permanent, none", kind, err, len(f.posts(5)))
 		}
 	}
 }

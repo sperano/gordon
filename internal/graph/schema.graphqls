@@ -71,8 +71,6 @@ type Query {
   creation dead-lettered) with why.
   """
   createTaskOutcome(project: String!, key: String!): CommandOutcome!
-  "The task keyed vikunjaId: the task that mirrors Vikunja task vikunjaId (an old Vikunja link's or a notice's id), or the Gordon-only task of that Gordon id (a notice's id for a task without a Vikunja task); null when Gordon has none."
-  taskByVikunjaId(vikunjaId: Int!): TaskSummary
   """
   The search page: the tasks whose title or description holds every word
   of query (case-insensitively; an HTML description's tags left out and
@@ -128,13 +126,16 @@ type Mutation {
   rereview(id: ID!, key: String!): CommandReceipt!
   "Queues the merge of the task's pull request once it is ready."
   mergeWhenGreen(id: ID!, key: String!): CommandReceipt!
+  "Turns the task's auto merge off: its pull request is no longer merged once it is ready."
+  cancelMergeWhenGreen(id: ID!, key: String!): CommandReceipt!
   "Queues a relation of the task to task other (added, or removed when remove is true)."
   setRelation(id: ID!, key: String!, kind: RelationKind!, other: ID!, remove: Boolean = false): CommandReceipt!
   "Queues the owner's go for the task's next post-merge step."
   runSteps(id: ID!, key: String!): CommandReceipt!
   """
   Queues the take-back of the task's queued messages: only the one
-  answering Vikunja comment comment, or the Gordon message message (a
+  answering comment comment (an imported task's comment), or the Gordon
+  message message (a
   sendMessage DO's, named by its entry's ref), when one is given; both
   are refused.
   """
@@ -157,7 +158,7 @@ type Mutation {
   setAgent(id: ID!, key: String!, agent: String!): CommandReceipt!
   """
   Queues the move of the task to the configured project project (its
-  name): its Vikunja task's project and its row's. Refused while an agent
+  name). Refused while an agent
   run of the task is live, while the task is in review or ready to merge
   or its pull request is open, and on an archived task; a project that is none of the configured ones is
   rejected.
@@ -190,7 +191,7 @@ type Mutation {
   """
   Attaches files to the task: the uploads named (1 to 10 ids POST
   /api/uploads answered, each once) are copied into its attachments in
-  Gordon, never Vikunja, and answered as stored, in order. Not a
+  Gordon and answered as stored, in order. Not a
   command: it is written at once. An upload attached to this task
   already is answered as it is; an unknown one, or one attached to
   another task, refuses them all and attaches nothing. Refused on an
@@ -222,16 +223,15 @@ type Mutation {
   Replaces the task's description with description (Markdown, at most 16
   KiB) and answers the task. Not a command: it is written at once, and
   the task's transcript records it (a command entry, detail
-  edit-description, body the new text) unless it changed nothing. Neither
-  the task sync nor the Vikunja import overwrites it afterwards; Vikunja's
-  copy is left as it is. Refused on an archived task.
+  edit-description, body the new text) unless it changed nothing. Refused
+  on an archived task.
   """
   editDescription(id: ID!, description: String!): Task!
 }
 
 "How a task's description is written."
 enum DescriptionFormat {
-  "Vikunja's HTML."
+  "HTML, as an imported description holds it."
   HTML
   "Markdown written in Gordon."
   MARKDOWN
@@ -376,7 +376,7 @@ without an ask lane) is refused, nothing stored.
 input NewTaskFields {
   "The agent variant the task is assigned to."
   agent: String
-  "ASK, DO or PLAN: the other modes run only on a task their owner created in Vikunja."
+  "ASK, DO or PLAN: the other modes (ops, aws-apply, ansible-apply) never run on a task Gordon created."
   mode: TaskMode
   effort: String
   "The name of a configured cores choice; null leaves the task's labels, else the default choice, to select."
@@ -390,7 +390,8 @@ input NewTaskFields {
   "Up to 16 relations of the new task to existing ones, each task once."
   relations: [NewTaskRelation!] = []
   """
-  Ask now: once the task is created, send it its first message. In ASK
+  The new task form's send button (Ask now, Plan now or Do now, after
+  the mode): once the task is created, send it its first message. In ASK
   mode the description (the title without one) goes to the project's ask
   lane; in DO or PLAN mode the task is started, and its run reads the
   description. False saves the task for later, in the backlog.
@@ -464,7 +465,7 @@ enum MessageMode {
 "A stored command: its outcome lands in the task's status and transcript."
 type CommandReceipt {
   task: ID!
-  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, plan, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent, set-resources or move."
+  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, cancel-merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, plan, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent, set-resources or move."
   command: String!
   "The key was already sent for the task: the first command sent with it is the one decided."
   duplicate: Boolean!
@@ -510,8 +511,6 @@ enum TaskOrigin {
 "A task's typed fields, without anything read from another table."
 type TaskSummary {
   id: ID!
-  "The Vikunja task the task mirrors (an imported or synced one); null for a task only Gordon holds."
-  vikunjaId: Int
   project: String!
   title: String!
   status: TaskStatus!
@@ -530,7 +529,7 @@ type TaskSummary {
   kind: TaskKind!
   "Whether the task carries the trusted auto-merge label (mergeWhenGreen), as the task sync last read it: its pull request is merged once its checks and reviews pass."
   autoMerge: Boolean!
-  "A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused."
+  "A task the import archived (closed before it, or of a project Gordon does not route): read-only, every command on it refused but a cancel of a run still live on it and the owner's subtask approvals or rejections."
   archived: Boolean!
   "A task the owner deleted (deleteTask): left out of the board, the list and the inbox; its page and transcript stay."
   deleted: Boolean!
@@ -551,8 +550,6 @@ type TaskSummary {
 "A task with what the thread page shows around it."
 type Task {
   id: ID!
-  "The Vikunja task the task mirrors (an imported or synced one); null for a task only Gordon holds."
-  vikunjaId: Int
   project: String!
   title: String!
   status: TaskStatus!
@@ -595,14 +592,14 @@ type Task {
   "The projects moveTask takes: every configured project but the task's own, sorted by name; empty for a task of a project the configuration does not name."
   moveProjects: [String!]!
   """
-  The task's description, in descriptionFormat: Vikunja's HTML (as the
-  task sync, the import or the task's creation wrote it) or the Markdown
-  of an edit in Gordon (editDescription); null while the task has none.
+  The task's description, in descriptionFormat: HTML (as the import or
+  the task's creation wrote it) or the Markdown of an edit in Gordon
+  (editDescription); null while the task has none.
   """
   description: String
   "The format of description."
   descriptionFormat: DescriptionFormat!
-  "The attachments Gordon holds (copied by the Vikunja import, or uploaded in the web app), oldest first."
+  "The attachments Gordon holds (copied by the import, or uploaded in the web app), oldest first."
   attachments: [Attachment!]!
   relations: Relations!
   "The agent pull requests linked to the task, highest number first."
@@ -869,14 +866,15 @@ type TranscriptEntry {
   reviewer: String
   "The kind's qualifier: a run or pull request event, a verdict, a command and its arguments, ask, fan-out, do or note for an owner_message sent with sendMessage, and for the notice of a command that did nothing its verdict and reason (refused no-open-pull-request, unchanged auto-merge-set)."
   detail: String!
-  "Where it lives: a URL, a run's name, a subtask's Vikunja id, or message/<id> for a sendMessage DO (the id retract takes)."
+  "Where it lives: a URL, a run's name, a subtask's id, or message/<id> for a sendMessage DO (the id retract takes)."
   ref: String!
-  "Vikunja's HTML for source vikunja, Markdown for github; for gordon, the owner's Markdown for an owner_message (a sendMessage), the agent's Markdown for an agent_reply, a notice's Markdown (a refused command's sentence too, escaped; HTML for a notice recorded before notices were Markdown), the declared steps or the run's command line and log for kind step, empty otherwise."
+  "HTML for source vikunja (an imported comment), Markdown for github; for gordon, the owner's Markdown for an owner_message (a sendMessage), the agent's Markdown for an agent_reply, a notice's Markdown (a refused command's sentence too, escaped; HTML for a notice recorded before notices were Markdown), the declared steps or the run's command line and log for kind step, empty otherwise."
   body: String!
   """
   What deduplicates the entry; null for one recorded once. A command sent
   with a mutation's key is command/task/<task key>/web-<key>, the task key
-  its Vikunja id or, for a Gordon-only task, its Gordon id; the notice of
+  its key from the import or, for a task Gordon created, its Gordon id;
+  the notice of
   a command the worker refused takes that key and /refused.
   """
   key: String
@@ -1188,15 +1186,13 @@ type QuickAdd {
 }
 
 """
-A task attachment: copied from Vikunja by the import (vikunjaId is its
-Vikunja attachment), or uploaded in the web app (vikunjaId null, uploadId
-the upload it was copied from, which a description written in the web
+A task attachment: copied by the import, or uploaded in the
+web app (uploadId the upload it was copied from, which a description written in the web
 app names as /api/uploads/<uploadId>). url is where its content is served (GET, the web app's session), null when the
 import did not store it: missing says why (too_large, not_found).
 """
 type Attachment {
   id: ID!
-  vikunjaId: Int
   uploadId: ID
   fileName: String!
   contentType: String!

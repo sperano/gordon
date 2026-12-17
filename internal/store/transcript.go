@@ -50,7 +50,7 @@ const DetailNote = "note"
 // transcript_entries e.
 const noteCondition = "(e.kind = '" + string(KindOwnerMessage) + "' AND e.detail = '" + DetailNote + "')"
 
-// PRLink ties an agent pull request to its Vikunja task, so a later
+// PRLink ties an agent pull request to its task, so a later
 // comment on it, whose delivery names no head branch, finds the task.
 type PRLink struct {
 	Repository string
@@ -64,7 +64,7 @@ type PRLink struct {
 
 // TranscriptEntry is one message a delivery adds to a task's transcript.
 type TranscriptEntry struct {
-	// TaskID is the Vikunja task; 0 finds it through the PRLink of
+	// TaskID is the task key; 0 finds it through the PRLink of
 	// Repository and Number, and an entry neither finds is dropped.
 	TaskID     int64
 	Repository string
@@ -234,7 +234,7 @@ const reviewJoin = `LEFT JOIN transcript_entries r ON r.key = e.review_key AND r
 var ErrNoTask = errors.New("no such task")
 
 // transcriptOrder is a task's transcript order over the entry columns of
-// prefix: the historical entries (the Vikunja import's, older than every
+// prefix: the historical entries (the retired import's, older than every
 // entry recorded as it happened) first, by time, then the others in
 // recording order (id: each writer holds the task's transcript lock to
 // its commit, so a cursor never skips an entry committed late). It is a
@@ -257,18 +257,17 @@ func historicalAt(prefix string) string {
 // TaskTranscript reads up to limit entries of the task whose Gordon id is
 // id, in transcript order (transcriptOrder), starting after the entry
 // after (0: from the first; an id that is no entry is a position among
-// the entries recorded as they happened, after every historical one). It
-// also returns the task's Vikunja id; ErrNoTask when there is no such
-// task. An entry imported as historical after a reader passed its place
-// is not sent to that reader: the import runs once, before the switch.
-func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []TranscriptRecord, error) {
-	var vikunja, key int64
-	err := s.pool.QueryRow(ctx, `SELECT coalesce(vikunja_id, 0), task_key FROM tasks WHERE id = $1`, id).Scan(&vikunja, &key)
+// the entries recorded as they happened, after every historical one);
+// ErrNoTask when there is no such task. The historical entries are the retired import's, which
+// ran once, before any reader.
+func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) ([]TranscriptRecord, error) {
+	var key int64
+	err := s.pool.QueryRow(ctx, `SELECT task_key FROM tasks WHERE id = $1`, id).Scan(&key)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, nil, ErrNoTask
+		return nil, ErrNoTask
 	}
 	if err != nil {
-		return 0, nil, err
+		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, `WITH c AS (
 			SELECT coalesce((SELECT NOT historical FROM transcript_entries WHERE id = $2), $2 <> 0) AS live,
@@ -280,13 +279,12 @@ func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) 
 		WHERE e.vikunja_id = $1 AND (`+transcriptOrder("e.")+`) > (c.live, c.at, $2)
 		ORDER BY `+transcriptOrder("e.")+` LIMIT $3`, key, after, limit)
 	if err != nil {
-		return 0, nil, err
+		return nil, err
 	}
-	out, err := pgx.CollectRows(rows, scanTranscriptRecord)
-	return vikunja, out, err
+	return pgx.CollectRows(rows, scanTranscriptRecord)
 }
 
-// TaskPullRequest is the agent pull request Gordon linked to a Vikunja
+// TaskPullRequest is the agent pull request Gordon linked to a
 // task, the highest numbered when it linked several; ok is false when it
 // linked none.
 func (s *Store) TaskPullRequest(ctx context.Context, vikunjaID int64) (repository string, number int, ok bool, err error) {
@@ -311,7 +309,7 @@ type RecentTranscript struct {
 	Started bool
 }
 
-// RecentTranscript reads the newest limit entries of the Vikunja task
+// RecentTranscript reads the newest limit entries of task
 // vikunjaID's transcript (the last in transcriptOrder), leaving out the entries whose key is in
 // exclude (the delivery being decided, recorded by an earlier attempt)
 // and the owner's notes, which no model reads. Started looks at every

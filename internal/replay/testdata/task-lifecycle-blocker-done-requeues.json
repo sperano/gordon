@@ -1,0 +1,100 @@
+{
+  "description": "A done blocker with no live run writes nothing (no label of Gordon's state is taken off) and requeues the task it blocked and its own chain parent; a related task of an unconfigured project is not requeued.",
+  "delivery": {
+    "source": "task",
+    "body": {
+      "event_name": "task.updated",
+      "data": {
+        "task": {
+          "id": 5000,
+          "project_id": 3
+        },
+        "gordon": {
+          "requeue": "mark-done:vikunja/task/5000",
+          "depth": 0
+        }
+      }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
+    }
+  },
+  "state": {
+    "task": {
+      "id": 5000,
+      "project_id": 3,
+      "done": true,
+      "labels": [
+        "in progress"
+      ],
+      "assignees": [
+        "claude-opus"
+      ],
+      "relations": {
+        "blocking": [
+          {
+            "id": 4111,
+            "project_id": 3,
+            "done": false
+          },
+          {
+            "id": 9,
+            "project_id": 99,
+            "done": false
+          }
+        ],
+        "parents": [
+          {
+            "id": 4200,
+            "project_id": 3,
+            "done": false
+          }
+        ]
+      },
+      "gordon_only": true
+    }
+  },
+  "ledger": {},
+  "expect": {
+    "outcome": "ignore",
+    "delivery_key": "task/updated/5000/45346112fa5c0c045579f024967c98bb",
+    "request_key": "task/5000",
+    "families": [
+      {
+        "family": "task-implement",
+        "project": "hollingsworth",
+        "outcome": "ignore",
+        "reason": "task-done"
+      }
+    ],
+    "requeue": [
+      {
+        "task_id": 4200,
+        "project_id": 3,
+        "depth": 1
+      },
+      {
+        "task_id": 4111,
+        "project_id": 3,
+        "depth": 1
+      }
+    ],
+    "status_change": {
+      "task_id": 5000,
+      "status": "done",
+      "from": [
+        "backlog",
+        "queued",
+        "running",
+        "waiting_on_you",
+        "review",
+        "ready_to_merge"
+      ],
+      "seed": {
+        "project": "hollingsworth",
+        "title": "",
+        "mode": "implement"
+      }
+    }
+  }
+}

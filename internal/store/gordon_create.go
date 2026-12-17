@@ -14,7 +14,7 @@ import (
 
 // NewGordonTask is a task Gordon creates for itself only: its create
 // key (CreateKey), its row's fields, its labels and its relations to
-// other tasks, by Vikunja relation kind and task key.
+// other tasks, by relation kind and task key.
 type NewGordonTask struct {
 	CreateKey string
 	Row       TaskRow
@@ -22,8 +22,8 @@ type NewGordonTask struct {
 	Relations []KeyedRelation
 }
 
-// KeyedRelation is a relation a new task has: Kind is Vikunja's kind
-// from the new task's side, Other the other task's task key.
+// KeyedRelation is a relation a new task has: Kind is the kind
+// (a set-relation action's) from the new task's side, Other the other task's task key.
 type KeyedRelation struct {
 	Kind  string
 	Other int64
@@ -44,7 +44,7 @@ func CreateKey(kind, key string) string { return kind + ":" + key }
 
 // CreatedByGordon reports a task Gordon created on its own (a push
 // rule's, a Renovate major's), not on someone's command: the tasks a
-// Vikunja task created by Gordon's own user stood for.
+// tasks that Gordon's own user created stood for.
 func (t GordonTask) CreatedByGordon() bool {
 	kind, _, _ := strings.Cut(t.CreatedKey, ":")
 	return kind == CreatePushTask || kind == CreateMajorTask
@@ -126,9 +126,9 @@ func (s *Store) GordonTaskByCreateKey(ctx context.Context, createKey string) (in
 }
 
 // RuleTask is a task a push-trigger rule's mark search found: its task
-// key, its description, and whether Vikunja holds it (Legacy: created
-// before Gordon created its tasks itself, so only its Vikunja creator
-// says Gordon made it).
+// key, its description, and whether it was imported
+// (Legacy: created before Gordon created its tasks itself, so only its
+// recorded creator, tasks.created_by, says Gordon made it).
 type RuleTask struct {
 	Key         int64
 	Description string
@@ -140,12 +140,11 @@ type RuleTask struct {
 // closed or not as asked, newest first, at most limit: the Gordon-only
 // ones a push-trigger rule created (their create key says so: a mark
 // pasted into another Gordon-only task counts for nothing), and the ones
-// Vikunja holds from before Gordon created its tasks itself, whose
-// creator the caller checks.
+// imported with a recorded creator, which the caller checks.
 func (s *Store) PushRuleTasks(ctx context.Context, project, markPrefix string, closed bool, limit int) ([]RuleTask, error) {
-	rows, err := s.pool.Query(ctx, `SELECT task_key, description, vikunja_id IS NOT NULL FROM tasks
+	rows, err := s.pool.Query(ctx, `SELECT task_key, description, created_by IS NOT NULL FROM tasks
 		WHERE project = $1 AND description LIKE '%' || $2 || '%'
-			AND (vikunja_id IS NOT NULL OR create_key LIKE $3 || ':%')
+			AND (created_by IS NOT NULL OR create_key LIKE $3 || ':%')
 			AND (status IN ('done', 'wont_do')) = $4
 		ORDER BY id DESC LIMIT $5`, project, markPrefix, CreatePushTask, closed, limit)
 	if err != nil {
@@ -160,10 +159,10 @@ func (s *Store) PushRuleTasks(ctx context.Context, project, markPrefix string, c
 
 // MarkedTasks reports the tasks Gordon created for one purpose: own,
 // the Gordon-only task of the create key, else legacy, the task keys of
-// the tasks of project Vikunja holds whose description holds mark and
-// that match accepts (a mark's own syntax: one mark may be another's
-// prefix), created before Gordon created its tasks itself, newest first;
-// the caller checks their Vikunja creator.
+// the tasks of project imported with a recorded creator
+// whose description holds mark and that match accepts (a mark's own
+// syntax: one mark may be another's prefix), newest first; the caller
+// checks their creator.
 func (s *Store) MarkedTasks(ctx context.Context, createKey, project, mark string,
 	match func(description string) bool) (own bool, legacy []int64, err error) {
 	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tasks WHERE create_key = $1)`, createKey).
@@ -171,7 +170,7 @@ func (s *Store) MarkedTasks(ctx context.Context, createKey, project, mark string
 		return own, nil, err
 	}
 	rows, err := s.pool.Query(ctx, `SELECT task_key, description FROM tasks WHERE project = $1
-		AND vikunja_id IS NOT NULL AND position($2 in description) > 0 ORDER BY id DESC`, project, mark)
+		AND created_by IS NOT NULL AND position($2 in description) > 0 ORDER BY id DESC`, project, mark)
 	if err != nil {
 		return false, nil, err
 	}

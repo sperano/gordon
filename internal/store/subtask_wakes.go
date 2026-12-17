@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -16,7 +15,7 @@ import (
 const SyntheticWake = "wake"
 
 // WakeKey is the idempotency key of wake's command: one per wake.
-func WakeKey(wake int64) string { return fmt.Sprintf("%swake-%d", event.SyntheticKeyPrefix, wake) }
+func WakeKey(wake int64) string { return event.WakeCommand(0, wake).Key }
 
 // A wake fires once, whatever path tries it, by this argument: every
 // write that can settle a member (a task row's status, a run recorded
@@ -33,12 +32,12 @@ func WakeKey(wake int64) string { return fmt.Sprintf("%swake-%d", event.Syntheti
 // pending).
 //
 // Lock order: task rows, then the wake. A task-row write (applyStatus,
-// SyncTasks, CloseTasks, a run's status) locks its rows and then tries
+// a run's status) locks its rows and then tries
 // the wakes of their parents; a decision with subtask writes
 // (recordSubtasks) locks the parent's row before it locks the parent's
 // wake (recordWake, decideProposals), so its later changeStatus of that
 // row takes no new lock. Without that first lock, a decision recording
-// a wake on P (wake, then P's row) and a sync of P and its subtask S
+// a wake on P (wake, then P's row) and a status write of P and its subtask S
 // (P's row, then P's wake) deadlock. The paths that lock a wake and no
 // task row (LinkProposal, a dead-lettered create-task, the backstop)
 // take nothing after it. The reconciler's backstop (FirePendingWakes)
@@ -170,8 +169,7 @@ func fireWake(ctx context.Context, tx pgx.Tx, wake int64) (bool, error) {
 		updated_at = now() WHERE id = $1`, wake, raw); err != nil {
 		return false, err
 	}
-	d, err := syntheticCommand(event.Command{Key: WakeKey(wake), Task: parent, Name: event.CommandWake, Wake: wake},
-		SyntheticWake)
+	d, err := syntheticCommand(event.WakeCommand(parent, wake), SyntheticWake)
 	if err != nil {
 		return false, err
 	}
@@ -209,7 +207,7 @@ func fireParentWake(ctx context.Context, tx pgx.Tx, parent int64) (bool, error) 
 	return fireWake(ctx, tx, wake)
 }
 
-// fireWakesOf tries the pending wakes of the parents of these Vikunja
+// fireWakesOf tries the pending wakes of the parents of these
 // tasks (agent subtasks whose status or runs just changed), in id order.
 func fireWakesOf(ctx context.Context, tx pgx.Tx, tasks []int64) error {
 	rows, err := tx.Query(ctx, `SELECT DISTINCT w.id FROM subtask_wakes w
@@ -296,11 +294,10 @@ func agentSubtasks(ctx context.Context, q querier, parent int64) ([]route.AgentS
 	})
 }
 
-// taskFamilyNames are run.TaskFamilies' names, legacy ones included
-// (run.FamilyNames).
+// taskFamilyNames are run.TaskFamilies' names.
 func taskFamilyNames() []string { return taskFamilies() }
 
-// runTasks are the Vikunja tasks of the runs a decision recorded.
+// runTasks are the tasks of the runs a decision recorded.
 func runTasks(dec route.Decision) []int64 {
 	var out []int64
 	for _, fd := range dec.Families {

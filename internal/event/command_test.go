@@ -18,7 +18,7 @@ func TestParseCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := event.Event{Source: event.SourceCommand, Kind: event.CommandTask, Action: "set-relation",
-		DeliveryKey: "command/task/5/k-1", RequestKey: "command/task/5/k-1", Vikunja: &event.Vikunja{Task: event.Task{ID: 5}},
+		DeliveryKey: "command/task/5/k-1", RequestKey: "command/task/5/k-1", OnTask: &event.OnTask{Task: event.Task{ID: 5}},
 		Command: &event.Command{Key: "k-1", Task: 5, Name: event.CommandSetRelation,
 			Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 7}}}
 	if !reflect.DeepEqual(ev, want) {
@@ -125,7 +125,7 @@ func TestParseCommandDo(t *testing.T) {
 	}
 	want := event.Event{Source: event.SourceCommand, Kind: event.CommandTask, Action: "do", InboxID: 42,
 		DeliveryKey: "command/task/5/web-k", RequestKey: "command/task/5/web-k",
-		Vikunja: &event.Vikunja{Task: event.Task{ID: 5}},
+		OnTask:  &event.OnTask{Task: event.Task{ID: 5}},
 		Command: &event.Command{Key: "web-k", Task: 5, Name: event.CommandDo, Text: "wrap the call"}}
 	if !reflect.DeepEqual(ev, want) {
 		t.Errorf("event %+v, want %+v", ev, want)
@@ -151,7 +151,7 @@ func TestParseCommandPlan(t *testing.T) {
 	}
 	want := event.Event{Source: event.SourceCommand, Kind: event.CommandTask, Action: "plan", InboxID: 42,
 		DeliveryKey: "command/task/5/web-k", RequestKey: "command/task/5/web-k",
-		Vikunja: &event.Vikunja{Task: event.Task{ID: 5}},
+		OnTask:  &event.OnTask{Task: event.Task{ID: 5}},
 		Command: &event.Command{Key: "web-k", Task: 5, Name: event.CommandPlan, Text: "how would you split it?"}}
 	if !reflect.DeepEqual(ev, want) {
 		t.Errorf("event %+v, want %+v", ev, want)
@@ -234,7 +234,7 @@ func TestCommandValidate(t *testing.T) {
 		{"chain of itself", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Chain: 5}, "only start takes a chain"},
 		{"retract", event.Command{Key: "k", Task: 5, Name: event.CommandRetract}, ""},
 		{"retract of a comment", event.Command{Key: "k", Task: 5, Name: event.CommandRetract, Comment: 9001}, ""},
-		{"negative comment", event.Command{Key: "k", Task: 5, Name: event.CommandRetract, Comment: -1}, "comment must be a positive"},
+		{"negative comment", event.Command{Key: "k", Task: 5, Name: event.CommandRetract, Comment: -1}, "malformed delivery: comment must be a positive comment id"},
 		{"comment off retract", event.Command{Key: "k", Task: 5, Name: event.CommandCancel, Comment: 9001}, "only retract takes a comment"},
 		{"comment on set-relation", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation, Relation: rel(event.RelationRelated, 6), Comment: 9001}, "only retract takes a comment"},
 		{"comment on an agent command", event.Command{Key: "k", Task: 5, Name: event.CommandComment, Text: "x", Comment: 9001}, "only retract takes a comment"},

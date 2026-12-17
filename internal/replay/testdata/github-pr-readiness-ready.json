@@ -15,7 +15,7 @@
         },
         "draft": false,
         "head": {
-          "ref": "kelos/vikunja-4401",
+          "ref": "kelos/task-401",
           "repo": {
             "full_name": "sperano/lucarne"
           },
@@ -53,7 +53,7 @@
           "draft": false,
           "merged": false,
           "author": "gordon-cole-ai[bot]",
-          "head_ref": "kelos/vikunja-4401",
+          "head_ref": "kelos/task-401",
           "head_sha": "0123456789abcdef0123456789abcdef01234567",
           "head_repo": "sperano/lucarne",
           "base_ref": "main",
@@ -89,6 +89,7 @@
         "tasks": [],
         "task": {
           "id": 4401,
+          "gordon_id": 401,
           "project_id": 139,
           "done": false,
           "labels": [
@@ -99,7 +100,6 @@
           "assignees": [
             "claude-opus"
           ],
-          "buckets": [],
           "label_creators": {
             "auto-merge": [
               "eric"
@@ -109,9 +109,12 @@
         },
         "task_comments": [
           {
-            "id": 900001,
+            "entry": 900001,
             "author": "gordon",
-            "body": "<p>PR CREATED: <a href=\"https://github.com/sperano/lucarne/pull/7\">sperano/lucarne#7</a>. THE AGENT'S LOCAL CHECKS PASSED; GITHUB CHECKS AND AUTOMATED REVIEWS MAY STILL BE RUNNING. I'LL SPEAK UP AGAIN WHEN IT'S READY TO MERGE.</p><!-- kelos:pr-open -->"
+            "body": "<p>PR CREATED: <a href=\"https://github.com/sperano/lucarne/pull/7\">sperano/lucarne#7</a>. THE AGENT'S LOCAL CHECKS PASSED; GITHUB CHECKS AND AUTOMATED REVIEWS MAY STILL BE RUNNING. I'LL SPEAK UP AGAIN WHEN IT'S READY TO MERGE.</p>",
+            "markdown": "PR CREATED: [sperano/lucarne\\#7](https://github.com/sperano/lucarne/pull/7). THE AGENT'S LOCAL CHECKS PASSED; GITHUB CHECKS AND AUTOMATED REVIEWS MAY STILL BE RUNNING. I'LL SPEAK UP AGAIN WHEN IT'S READY TO MERGE.",
+            "key": "post-notice:vikunja/task/4401:pr-open:sperano/lucarne#7",
+            "notice": true
           }
         ],
         "read_at": "2026-11-22T12:00:00Z"

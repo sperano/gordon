@@ -17,7 +17,7 @@ const triageFP = "kelos-agents/TaskSpawner/pr-ready/Error"
 
 // triageRow is Gordon task 20 (Vikunja 2500), an earlier triage task of
 // triageFP, done.
-var triageRow = store.TaskRow{VikunjaID: 2500, Project: "hollingsworth", Title: "pr-ready fails", Status: store.StatusDone}
+var triageRow = store.TaskRow{Key: 2500, Project: "hollingsworth", Title: "pr-ready fails", Status: store.StatusDone}
 
 // triageFixture is the fixture authenticated as the cluster triage, with
 // an inbox, projects gordon and hollingsworth, and request ids r1, r2...

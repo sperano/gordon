@@ -1,0 +1,103 @@
+{
+  "description": "A running chain parent with no agent user starts nothing and asks for exactly one.",
+  "delivery": {
+    "source": "task",
+    "body": {
+      "event_name": "task.updated",
+      "data": {
+        "task": {
+          "id": 4360,
+          "project_id": 3
+        },
+        "gordon": {
+          "requeue": "command/task/4360/start-1",
+          "depth": 1
+        }
+      }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4360,
+      "project_id": 3,
+      "done": false,
+      "labels": [
+        "chain"
+      ],
+      "assignees": [],
+      "relations": {
+        "subtasks": [
+          {
+            "id": 4361,
+            "project_id": 3,
+            "done": false
+          }
+        ]
+      },
+      "gordon_only": true
+    },
+    "subtasks": [
+      {
+        "id": 4361,
+        "project_id": 3,
+        "done": false,
+        "labels": [],
+        "assignees": [],
+        "index": 1,
+        "gordon_only": true
+      }
+    ]
+  },
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4360,
+        "status": "running"
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "act",
+    "delivery_key": "task/updated/4360/98409d832a82d62c308ff955655681c6",
+    "request_key": "task/4360",
+    "families": [
+      {
+        "family": "task-implement",
+        "project": "hollingsworth",
+        "outcome": "ignore",
+        "reason": "no-start-waiting"
+      },
+      {
+        "family": "task-chain",
+        "project": "hollingsworth",
+        "outcome": "act",
+        "reason": "no-agent-assignee",
+        "actions": [
+          {
+            "key": "post-notice:vikunja/task/4360:chain-no-agent",
+            "kind": "post-notice",
+            "target": "vikunja/task/4360",
+            "value": "chain-no-agent"
+          }
+        ]
+      }
+    ],
+    "status_change": {
+      "task_id": 4360,
+      "status": "waiting_on_you",
+      "from": [
+        "queued",
+        "running",
+        "waiting_on_you"
+      ],
+      "seed": {
+        "project": "hollingsworth",
+        "title": "",
+        "mode": "implement"
+      }
+    }
+  }
+}

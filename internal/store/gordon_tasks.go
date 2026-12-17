@@ -12,10 +12,10 @@ import (
 )
 
 // Every task is Gordon's alone (nextgen Gordon M5.2): its row is all
-// there is, read and written by its task key (TaskRow.Key: the Vikunja id
-// of a task imported from Vikunja, the Gordon id of one Gordon created),
+// there is, read and written by its task key (TaskRow.Key: the former Vikunja
+// id of an imported task, the Gordon id of one Gordon created),
 // with its labels in task_labels and its relations in task_relations. The
-// names saying "Gordon-only" date from when Vikunja still held some tasks.
+// names saying "Gordon-only" date from when another tracker still held some tasks.
 
 // TaskLabel is a label of a task and whom it counts as created by.
 type TaskLabel struct {
@@ -41,9 +41,8 @@ type GordonTask struct {
 	Row         TaskRow
 	Description string
 	CreatedKey  string
-	// Creator is the Vikunja user who created a task imported from
-	// Vikunja, as its import snapshot shows; "" for a task Gordon
-	// created.
+	// Creator is who created an imported task
+	// (tasks.created_by); "" for a task Gordon created.
 	Creator   string
 	Labels    []TaskLabel
 	Relations []KeyedRelated
@@ -63,9 +62,8 @@ func (s *Store) GordonTaskByKey(ctx context.Context, key int64) (GordonTask, boo
 	err := s.pool.QueryRow(ctx, `SELECT t.id, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
 			coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, t.flag_auto_merge,
 			coalesce(t.cores, ''), coalesce(t.memory, ''), coalesce(t.description, ''), coalesce(t.create_key, ''),
-			coalesce(i.snapshot->'created_by'->>'username', ''), coalesce(t.origin, '')
-		FROM tasks t LEFT JOIN vikunja_imports i ON i.vikunja_id = t.vikunja_id
-		WHERE t.task_key = $1`, key).
+			coalesce(t.created_by, ''), coalesce(t.origin, '')
+		FROM tasks t WHERE t.task_key = $1`, key).
 		Scan(&t.ID, &t.Row.Project, &t.Row.Title, &status, &mode, &t.Row.Agent, &t.Row.Effort, &t.Row.Local,
 			&t.Row.ManualSteps, &t.Row.FixSuggestions, &t.Row.AutoMerge, &t.Row.Cores, &t.Row.Memory,
 			&t.Description, &createKey, &t.Creator, &origin)
@@ -129,8 +127,8 @@ var flagLabels = map[string]string{route.LocalLabel: "flag_local", route.ManualS
 // by createdBy, or takes it off; a flag's label also sets its flag. A
 // label it already carries keeps its creator, unless the add is trusted
 // (createdBy is the trusted creator): then it becomes createdBy's, as
-// Vikunja would add the trusted label beside an untrusted one of the
-// same title. ErrNoTask when key names no task.
+// the trusted label supersedes an untrusted one of the same title.
+// ErrNoTask when key names no task.
 func (s *Store) SetTaskLabel(ctx context.Context, key int64, title, createdBy string, on, trusted bool) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		id, err := lockTask(ctx, tx, key)
@@ -186,7 +184,7 @@ func lockTask(ctx context.Context, tx pgx.Tx, key int64) (int64, error) {
 	return id, err
 }
 
-// Vikunja's relation kinds, as a set-relation action names them.
+// The relation kinds, as a set-relation action names them.
 const (
 	VikunjaParentTask = "parenttask"
 	VikunjaSubtask    = "subtask"
@@ -195,7 +193,7 @@ const (
 	VikunjaRelated    = "related"
 )
 
-// storedEdge is the relation (task key, Vikunja kind, other key) folded
+// storedEdge is the relation (task key, kind, other key) folded
 // into the one direction task_relations stores, by task key; ok is false
 // for an unknown kind.
 func storedEdge(key int64, kind string, other int64) (from int64, stored RelationKind, to int64, ok bool) {
@@ -215,9 +213,8 @@ func storedEdge(key int64, kind string, other int64) (from int64, stored Relatio
 }
 
 // SetKeyedRelation relates the task keyed key to the one keyed other as
-// Vikunja's relation kind says, or removes the relation, in Gordon's
-// relations alone: what a set-relation does when either task is
-// Gordon-only, since Vikunja holds no relation to one. A task key
+// the relation kind says, or removes the relation, in Gordon's
+// relations: what a set-relation does. A task key
 // naming no task is an error; the related pair is stored in Gordon id
 // order. It reports whether a relation changed.
 func (s *Store) SetKeyedRelation(ctx context.Context, key int64, kind string, other int64, remove bool) (bool, error) {

@@ -24,10 +24,10 @@ func TestPRFollowUpTakesTheLinkedTasksAgent(t *testing.T) {
 		want string
 		run  string
 	}{
-		{"task agent", labelled, route.PRTask{Ref: run.VikunjaRef(5), ID: 5, GordonID: legacyGordonTask, Agent: "claude-sonnet", DefaultAgent: "gpt-sol"}, "claude-sonnet",
-			"grdn-7-vigie-followup-4-cmt77"},
-		{"row without an agent", labelled, route.PRTask{Ref: run.VikunjaRef(5), ID: 5, GordonID: legacyGordonTask, DefaultAgent: "gpt-sol"}, "gpt-sol", "grdn-7-vigie-followup-4-cmt77"},
-		{"no settings", labelled, route.PRTask{Ref: run.VikunjaRef(5), ID: 5, GordonID: legacyGordonTask}, "claude-opus", "grdn-7-vigie-followup-4-cmt77"},
+		{"task agent", labelled, route.PRTask{Ref: run.GordonRef(5), ID: 5, Agent: "claude-sonnet", DefaultAgent: "gpt-sol"}, "claude-sonnet",
+			"grdn-5-vigie-followup-4-cmt77"},
+		{"row without an agent", labelled, route.PRTask{Ref: run.GordonRef(5), ID: 5, DefaultAgent: "gpt-sol"}, "gpt-sol", "grdn-5-vigie-followup-4-cmt77"},
+		{"no settings", labelled, route.PRTask{Ref: run.GordonRef(5), ID: 5}, "claude-opus", "grdn-5-vigie-followup-4-cmt77"},
 		{"hand PR takes the project default", byHand, route.PRTask{DefaultAgent: "gpt-sol"}, "gpt-sol",
 			"notask-vigie-followup-4-cmt77"},
 	}
@@ -53,7 +53,7 @@ func TestPRFollowUpWaitsForItsLinkedTask(t *testing.T) {
 	d := ghDelivery(t, "issue_comment", issueComment("created", "sperano", "/gordon go", true))
 	for name, st := range map[string]route.State{
 		"unread":       {PullRequest: openPR()},
-		"another task": {PullRequest: openPR(), PRTask: &route.PRTask{Ref: run.VikunjaRef(6), ID: 6, Agent: "gpt-sol"}},
+		"another task": {PullRequest: openPR(), PRTask: &route.PRTask{Ref: run.GordonRef(6), ID: 6, Agent: "gpt-sol"}},
 		"none for one": {PullRequest: openPR(), PRTask: &route.PRTask{}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -67,7 +67,7 @@ func TestPRFollowUpWaitsForItsLinkedTask(t *testing.T) {
 func TestAgentPRIsATaskBranch(t *testing.T) {
 	r := router()
 	closed, stranger, zero := openPR(), openPR(), openPR()
-	closed.State, stranger.Author, zero.HeadRef = "closed", "mallory", "kelos/vikunja-0"
+	closed.State, stranger.Author, zero.HeadRef = "closed", "mallory", "kelos/task-0"
 	for _, c := range []struct {
 		name string
 		pr   *event.PullRequest
@@ -90,7 +90,7 @@ func TestAgentPRIsATaskBranch(t *testing.T) {
 // while it is unread; a skipped review needs none.
 func TestReviewRunsWaitForTheLinkedTask(t *testing.T) {
 	r := router()
-	o := prOpts{action: "synchronize", author: "sperano", head: "kelos/vikunja-5"}
+	o := prOpts{action: "synchronize", author: "sperano", head: "kelos/task-5"}
 	ev, err := event.Parse(prEvent(t, o))
 	if err != nil {
 		t.Fatal(err)

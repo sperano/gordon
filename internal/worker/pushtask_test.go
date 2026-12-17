@@ -38,12 +38,12 @@ func (o oneTask) Task(context.Context, int64) (event.Task, error) { return o.tas
 func (o oneTask) TaskComments(context.Context, int64) ([]event.TaskComment, error) { return nil, nil }
 
 func pushTaskUpdated(project int64) event.Event {
-	return event.Event{Kind: event.VikunjaTaskUpdated,
-		Vikunja: &event.Vikunja{Task: event.Task{ID: 9, ProjectID: project}}}
+	return event.Event{Kind: event.TaskUpdated,
+		OnTask: &event.OnTask{Task: event.Task{ID: 9, ProjectID: project}}}
 }
 
 func markedTask(project int64, done bool, creator string) event.Task {
-	return event.Task{ID: 9, ProjectID: project, Done: done, CreatedBy: creator, Buckets: []string{},
+	return event.Task{ID: 9, ProjectID: project, Done: done, CreatedBy: creator,
 		Description: "<p>" + pushtask.MarkText("agentshared", pushOld) + "</p>"}
 }
 

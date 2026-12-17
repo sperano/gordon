@@ -10,7 +10,7 @@ import (
 )
 
 // ProjectSettings are a project's defaults (the project_settings row): a
-// new task inherits DefaultAgent and DefaultEffort when Vikunja gives it
+// new task inherits DefaultAgent and DefaultEffort when its creation gives it
 // none, and FixSuggestions as its fix-suggestions flag. An empty
 // DefaultEffort is NULL, the agent's own default; a ConcurrencySlots of 0
 // is unbounded.

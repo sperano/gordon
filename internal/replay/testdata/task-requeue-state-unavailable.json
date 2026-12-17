@@ -1,0 +1,30 @@
+{
+  "description": "A requeued task whose row cannot be read is retried, not decided from the delivery alone.",
+  "delivery": {
+    "source": "task",
+    "body": {
+      "event_name": "task.updated",
+      "data": {
+        "task": {
+          "id": 4101,
+          "project_id": 3
+        },
+        "gordon": {
+          "requeue": "task/updated/5000/x",
+          "depth": 1
+        }
+      }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
+    }
+  },
+  "state": {},
+  "ledger": {},
+  "expect": {
+    "outcome": "retry",
+    "reason": "state-unavailable",
+    "delivery_key": "task/updated/4101/692879ae68584cf843eeaf3926bfb182",
+    "request_key": "task/4101"
+  }
+}

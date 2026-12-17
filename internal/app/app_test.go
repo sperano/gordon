@@ -217,7 +217,7 @@ func (svc *service) postPath(t *testing.T, path string, source event.Source, bod
 // web app sends for it; it returns the task's Gordon id.
 func (svc *service) startTask(t *testing.T) int64 {
 	t.Helper()
-	gordon := storetest.LegacyTaskGordonID(t, svc.ownerURL, testTaskKey, "hollingsworth")
+	gordon := storetest.KeyedTaskGordonID(t, svc.ownerURL, testTaskKey, "hollingsworth")
 	storetest.Exec(t, svc.ownerURL, `UPDATE tasks SET title = 'Ship it', description = '<p>now</p>' WHERE id = $1`, gordon)
 	s, err := store.Open(context.Background(), svc.ownerURL)
 	if err != nil {
@@ -317,7 +317,7 @@ func TestServiceRefusesVikunjaWebhooks(t *testing.T) {
 			t.Fatalf("%s answered %d, want 404", path, code)
 		}
 	}
-	if n := svc.count(t, `SELECT count(*) FROM inbox WHERE delivery_key NOT IN ('gordon/image-builds', 'gordon/global-session')`); n != 0 {
+	if n := svc.count(t, `SELECT count(*) FROM inbox WHERE delivery_key NOT IN ('gordon/image-builds', 'gordon/global-session', 'gordon/web-push')`); n != 0 {
 		t.Fatalf("%d inbox rows stored for refused deliveries", n)
 	}
 }

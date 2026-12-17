@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -122,6 +123,12 @@ type fakeStore struct {
 	// has no row); rowErr fails their read.
 	gordonIDs map[int64]int64
 	rowErr    error
+	// modes are the tasks' modes by Vikunja id (do when left out).
+	modes map[int64]store.TaskMode
+	// statuses are the status changes written, in order: ChangeTaskStatus's
+	// and those a reply recorded with it; statusErr fails ChangeTaskStatus.
+	statuses  []route.StatusChange
+	statusErr error
 	// global is the global chat task's Gordon id and task key (none when
 	// its id is 0); globalErr fails its read.
 	global    struct{ id, key int64 }
@@ -166,7 +173,15 @@ func (f *fakeStore) TaskByKey(_ context.Context, vikunjaID int64) (int64, store.
 	if !ok {
 		return 0, store.TaskRow{}, pgx.ErrNoRows
 	}
-	return id, store.TaskRow{VikunjaID: vikunjaID}, nil
+	return id, store.TaskRow{Key: vikunjaID, Mode: f.modes[vikunjaID]}, nil
+}
+
+func (f *fakeStore) ChangeTaskStatus(_ context.Context, c route.StatusChange) error {
+	if f.statusErr != nil {
+		return f.statusErr
+	}
+	f.statuses = append(f.statuses, c)
+	return nil
 }
 
 func (f *fakeStore) WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error {
@@ -186,7 +201,7 @@ func (f *fakeStore) WithTargetLock(ctx context.Context, target string, fn func(c
 	return fn(ctx)
 }
 
-func (f *fakeStore) RecordAskReply(_ context.Context, e store.TranscriptEntry) error {
+func (f *fakeStore) RecordAskReply(_ context.Context, e store.TranscriptEntry, then *route.StatusChange) error {
 	if f.recordErr != nil {
 		return f.recordErr
 	}
@@ -196,6 +211,9 @@ func (f *fakeStore) RecordAskReply(_ context.Context, e store.TranscriptEntry) e
 	if !f.recorded[e.Key] {
 		f.recorded[e.Key] = true
 		f.entries = append(f.entries, e)
+		if then != nil {
+			f.statuses = append(f.statuses, *then)
+		}
 	}
 	return nil
 }

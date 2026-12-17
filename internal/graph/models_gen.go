@@ -105,14 +105,12 @@ type AskTurn struct {
 	Status *string `json:"status,omitempty"`
 }
 
-// A task attachment: copied from Vikunja by the import (vikunjaId is its
-// Vikunja attachment), or uploaded in the web app (vikunjaId null, uploadId
-// the upload it was copied from, which a description written in the web
+// A task attachment: copied by the import, or uploaded in the
+// web app (uploadId the upload it was copied from, which a description written in the web
 // app names as /api/uploads/<uploadId>). url is where its content is served (GET, the web app's session), null when the
 // import did not store it: missing says why (too_large, not_found).
 type Attachment struct {
 	ID          ID        `json:"id"`
-	VikunjaID   *int      `json:"vikunjaId,omitempty"`
 	UploadID    *ID       `json:"uploadId,omitempty"`
 	FileName    string    `json:"fileName"`
 	ContentType string    `json:"contentType"`
@@ -261,7 +259,7 @@ type CommandOutcome struct {
 // A stored command: its outcome lands in the task's status and transcript.
 type CommandReceipt struct {
 	Task ID `json:"task"`
-	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, plan, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent, set-resources or move.
+	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, cancel-merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, plan, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent, set-resources or move.
 	Command string `json:"command"`
 	// The key was already sent for the task: the first command sent with it is the one decided.
 	Duplicate bool `json:"duplicate"`
@@ -448,7 +446,7 @@ type NewTaskAgent struct {
 type NewTaskFields struct {
 	// The agent variant the task is assigned to.
 	Agent *string `json:"agent,omitempty"`
-	// ASK, DO or PLAN: the other modes run only on a task their owner created in Vikunja.
+	// ASK, DO or PLAN: the other modes (ops, aws-apply, ansible-apply) never run on a task Gordon created.
 	Mode   *TaskMode `json:"mode,omitempty"`
 	Effort *string   `json:"effort,omitempty"`
 	// The name of a configured cores choice; null leaves the task's labels, else the default choice, to select.
@@ -461,7 +459,8 @@ type NewTaskFields struct {
 	AutoMerge *bool `json:"autoMerge,omitempty"`
 	// Up to 16 relations of the new task to existing ones, each task once.
 	Relations []NewTaskRelation `json:"relations,omitempty"`
-	// Ask now: once the task is created, send it its first message. In ASK
+	// The new task form's send button (Ask now, Plan now or Do now, after
+	// the mode): once the task is created, send it its first message. In ASK
 	// mode the description (the title without one) goes to the project's ask
 	// lane; in DO or PLAN mode the task is started, and its run reads the
 	// description. False saves the task for later, in the backlog.
@@ -917,13 +916,11 @@ type TaskPullRequests struct {
 
 // A task's typed fields, without anything read from another table.
 type TaskSummary struct {
-	ID ID `json:"id"`
-	// The Vikunja task the task mirrors (an imported or synced one); null for a task only Gordon holds.
-	VikunjaID *int       `json:"vikunjaId,omitempty"`
-	Project   string     `json:"project"`
-	Title     string     `json:"title"`
-	Status    TaskStatus `json:"status"`
-	Mode      TaskMode   `json:"mode"`
+	ID      ID         `json:"id"`
+	Project string     `json:"project"`
+	Title   string     `json:"title"`
+	Status  TaskStatus `json:"status"`
+	Mode    TaskMode   `json:"mode"`
 	// The agent variant; null inherits the project's default.
 	Agent *string `json:"agent,omitempty"`
 	// The effort override; null inherits the project's and the agent's.
@@ -938,7 +935,7 @@ type TaskSummary struct {
 	Kind TaskKind `json:"kind"`
 	// Whether the task carries the trusted auto-merge label (mergeWhenGreen), as the task sync last read it: its pull request is merged once its checks and reviews pass.
 	AutoMerge bool `json:"autoMerge"`
-	// A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused.
+	// A task the import archived (closed before it, or of a project Gordon does not route): read-only, every command on it refused but a cancel of a run still live on it and the owner's subtask approvals or rejections.
 	Archived bool `json:"archived"`
 	// A task the owner deleted (deleteTask): left out of the board, the list and the inbox; its page and transcript stay.
 	Deleted   bool      `json:"deleted"`
@@ -978,13 +975,14 @@ type TranscriptEntry struct {
 	Reviewer *string `json:"reviewer,omitempty"`
 	// The kind's qualifier: a run or pull request event, a verdict, a command and its arguments, ask, fan-out, do or note for an owner_message sent with sendMessage, and for the notice of a command that did nothing its verdict and reason (refused no-open-pull-request, unchanged auto-merge-set).
 	Detail string `json:"detail"`
-	// Where it lives: a URL, a run's name, a subtask's Vikunja id, or message/<id> for a sendMessage DO (the id retract takes).
+	// Where it lives: a URL, a run's name, a subtask's id, or message/<id> for a sendMessage DO (the id retract takes).
 	Ref string `json:"ref"`
-	// Vikunja's HTML for source vikunja, Markdown for github; for gordon, the owner's Markdown for an owner_message (a sendMessage), the agent's Markdown for an agent_reply, a notice's Markdown (a refused command's sentence too, escaped; HTML for a notice recorded before notices were Markdown), the declared steps or the run's command line and log for kind step, empty otherwise.
+	// HTML for source vikunja (an imported comment), Markdown for github; for gordon, the owner's Markdown for an owner_message (a sendMessage), the agent's Markdown for an agent_reply, a notice's Markdown (a refused command's sentence too, escaped; HTML for a notice recorded before notices were Markdown), the declared steps or the run's command line and log for kind step, empty otherwise.
 	Body string `json:"body"`
 	// What deduplicates the entry; null for one recorded once. A command sent
 	// with a mutation's key is command/task/<task key>/web-<key>, the task key
-	// its Vikunja id or, for a Gordon-only task, its Gordon id; the notice of
+	// its key from the import or, for a task Gordon created, its Gordon id;
+	// the notice of
 	// a command the worker refused takes that key and /refused.
 	Key *string `json:"key,omitempty"`
 }
@@ -1193,7 +1191,7 @@ func (e CostStatus) MarshalJSON() ([]byte, error) {
 type DescriptionFormat string
 
 const (
-	// Vikunja's HTML.
+	// HTML, as an imported description holds it.
 	DescriptionFormatHTML DescriptionFormat = "HTML"
 	// Markdown written in Gordon.
 	DescriptionFormatMarkdown DescriptionFormat = "MARKDOWN"

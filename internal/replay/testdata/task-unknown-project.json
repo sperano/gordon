@@ -1,0 +1,30 @@
+{
+  "description": "A project with no configuration is ignored.",
+  "delivery": {
+    "source": "task",
+    "body": {
+      "event_name": "task.updated",
+      "data": {
+        "task": {
+          "id": 4102,
+          "project_id": 99
+        },
+        "gordon": {
+          "requeue": "task/updated/5000/x",
+          "depth": 1
+        }
+      }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
+    }
+  },
+  "state": {},
+  "ledger": {},
+  "expect": {
+    "outcome": "ignore",
+    "reason": "project-not-configured",
+    "delivery_key": "task/updated/4102/92d2b89fee2a264715a65ca8fd279c39",
+    "request_key": "task/4102"
+  }
+}

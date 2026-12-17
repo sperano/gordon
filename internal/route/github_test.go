@@ -27,7 +27,7 @@ func ghDelivery(t *testing.T, kind string, body map[string]any) event.Delivery {
 
 func openPR(labels ...string) *event.PullRequest {
 	return &event.PullRequest{Repository: repo, Number: 4, State: "open", Author: "sperano",
-		HeadRef: "kelos/vikunja-5", HeadSHA: "abc12345", HeadRepo: repo, Labels: labels}
+		HeadRef: "kelos/task-5", HeadSHA: "abc12345", HeadRepo: repo, Labels: labels}
 }
 
 // linkedState is the fresh pr with its linked task read: a row naming no
@@ -37,28 +37,11 @@ func linkedState(pr *event.PullRequest) route.State {
 }
 
 // withLinked is st with its pull request's linked task read: a row naming
-// no agent, in a project without settings, its Gordon id gordonIDOf's.
+// no agent, in a project without settings.
 func withLinked(st route.State) route.State {
 	ref, _ := route.LinkedTask(*st.PullRequest)
-	st.PRTask = &route.PRTask{Ref: ref, ID: ref.ID, GordonID: gordonIDOf(ref)}
+	st.PRTask = &route.PRTask{Ref: ref, ID: ref.ID}
 	return st
-}
-
-// legacyGordonTask is the Gordon id of the row of the Vikunja task 5 a
-// kelos/vikunja-5 pull request names.
-const legacyGordonTask = 7
-
-// gordonIDOf is the Gordon id of the task ref names in these tests: a
-// Gordon ref's own; legacyGordonTask for Vikunja task 5, none for any
-// other (no row).
-func gordonIDOf(ref run.TaskRef) int64 {
-	switch {
-	case ref.Gordon:
-		return ref.ID
-	case ref.ID == 5:
-		return legacyGordonTask
-	}
-	return 0
 }
 
 // suggesting is st with its linked task's fix-suggestions flag on.
@@ -129,7 +112,7 @@ func TestPRCommentGates(t *testing.T) {
 	draft := openPR()
 	draft.Draft = true
 	fd := family(t, r.Decide(body(), linkedState(draft), replay.Ledger{}))
-	want := []string{"submit-task:kelos/kelos-agents/grdn-7-vigie-followup-4-cmt77", "react:github/sperano/vigie/c/77:eyes"}
+	want := []string{"submit-task:kelos/kelos-agents/grdn-5-vigie-followup-4-cmt77", "react:github/sperano/vigie/c/77:eyes"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Errorf("draft PR actions %v, want %v", got, want)
 	}
@@ -142,7 +125,7 @@ func TestBotSuggestionsNeedOptIn(t *testing.T) {
 	suggestions := review("gordon-cole-ai[bot]", "**Review verdict: suggestions** (review/x)")
 	fd := family(t, r.Decide(ghDelivery(t, "pull_request_review", suggestions), st, replay.Ledger{}))
 	expectFamily(t, fd, run.PRFollowUp, route.Dispatch, "")
-	if fd.Runs[0].Name != "grdn-7-vigie-followup-4-rev88" || fd.Runs[0].Profile.Variant != "claude-opus" {
+	if fd.Runs[0].Name != "grdn-5-vigie-followup-4-rev88" || fd.Runs[0].Profile.Variant != "claude-opus" {
 		t.Errorf("run %s variant %s", fd.Runs[0].Name, fd.Runs[0].Profile.Variant)
 	}
 	st = linkedState(openPR())
@@ -158,7 +141,7 @@ func TestBotSuggestionsNeedOptIn(t *testing.T) {
 	unknown := r.Decide(ghDelivery(t, "pull_request_review", suggestions), route.State{}, replay.Ledger{})
 	expect(t, unknown, route.Retry, route.ReasonStateUnavailable)
 	// Another task's flag is no answer for this pull request's.
-	other := suggesting(route.State{PullRequest: openPR(), PRTask: &route.PRTask{Ref: run.VikunjaRef(9), ID: 9}})
+	other := suggesting(route.State{PullRequest: openPR(), PRTask: &route.PRTask{Ref: run.GordonRef(9), ID: 9}})
 	expect(t, r.Decide(ghDelivery(t, "pull_request_review", suggestions), other, replay.Ledger{}),
 		route.Retry, route.ReasonStateUnavailable)
 	labelled := review("gordon-cole-ai[bot]", "**Review verdict: suggestions** (review/x)")
@@ -220,7 +203,7 @@ func TestTaskLedNameShortensTheWorkspace(t *testing.T) {
 		linkedState(openPR()), replay.Ledger{})
 	fd := family(t, d)
 	expectFamily(t, fd, run.PRFollowUp, route.Dispatch, "")
-	const want = "grdn-7-eb61332f-followup-4-cmt77"
+	const want = "grdn-5-eb61332f-followup-4-cmt77"
 	if len(fd.Runs) != 1 || fd.Runs[0].Name != want || fd.Runs[0].Identity.Workspace != ws {
 		t.Errorf("runs %+v, want one named %s in workspace %s", fd.Runs, want, ws)
 	}
@@ -240,15 +223,15 @@ func longWorkspace(r route.Router) string {
 
 func TestPRFollowUpExistingRunReplaysWrites(t *testing.T) {
 	r := router()
-	const name = "grdn-7-vigie-followup-4-cmt77"
+	const name = "grdn-5-vigie-followup-4-cmt77"
 	owner := ghDelivery(t, "issue_comment", issueComment("created", "sperano", "/gordon\nplease", true))
 	bot := ghDelivery(t, "pull_request_review", review("cubic-dev-ai[bot]", "**3 issues found**"))
 	react := "react:github/sperano/vigie/c/77:eyes"
 	drafts := []string{"convert-to-draft:github/sperano/vigie/pull/4"}
 	active := replay.Ledger{Runs: []route.RunRecord{{Name: name, Active: true}}}
 	finished := replay.Ledger{Runs: []route.RunRecord{{Name: name, Exists: true}}}
-	botActive := replay.Ledger{Runs: []route.RunRecord{{Name: "grdn-7-vigie-followup-4-rev88", Active: true}}}
-	botFinished := replay.Ledger{Runs: []route.RunRecord{{Name: "grdn-7-vigie-followup-4-rev88", Exists: true}}}
+	botActive := replay.Ledger{Runs: []route.RunRecord{{Name: "grdn-5-vigie-followup-4-rev88", Active: true}}}
+	botFinished := replay.Ledger{Runs: []route.RunRecord{{Name: "grdn-5-vigie-followup-4-rev88", Exists: true}}}
 	cases := []struct {
 		name    string
 		d       event.Delivery
@@ -287,7 +270,7 @@ func TestOwnerReactionTargetsNodeID(t *testing.T) {
 	noNode := issueComment("created", "sperano", "/gordon go", true)
 	delete(noNode["comment"].(map[string]any), "node_id")
 	fd = family(t, r.Decide(ghDelivery(t, "issue_comment", noNode), st, replay.Ledger{}))
-	want := []string{"submit-task:kelos/kelos-agents/grdn-7-vigie-followup-4-cmt77",
+	want := []string{"submit-task:kelos/kelos-agents/grdn-5-vigie-followup-4-cmt77",
 		"convert-to-draft:github/sperano/vigie/pull/4"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Errorf("no node id actions %v, want %v", got, want)
@@ -329,7 +312,7 @@ func TestImplicitPRRequests(t *testing.T) {
 	closed.State = "closed"
 	stranger := openPR()
 	stranger.Author = "mallory"
-	const onTask, onHand = "grdn-7-vigie-followup-4-", "notask-vigie-followup-4-"
+	const onTask, onHand = "grdn-5-vigie-followup-4-", "notask-vigie-followup-4-"
 	cases := []struct {
 		name    string
 		r       route.Router

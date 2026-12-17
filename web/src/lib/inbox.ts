@@ -1,6 +1,5 @@
 // The inbox page's data: who needs the owner, from Gordon's own tables
-// (the web API's inbox query) instead of Vigie's polling of Vikunja and
-// GitHub.
+// (the web API's inbox query) instead of Vigie's polling.
 import { graphql, type Fetch } from './api';
 import { ACCOUNT_LIMIT_FIELDS, needingYou, type AccountLimit } from './limits';
 import type { PullRequest } from './thread';
@@ -15,7 +14,7 @@ export const INBOX_QUERY = `query Inbox {
   accountLimits { ${ACCOUNT_LIMIT_FIELDS} }
 }
 fragment InboxTask on TaskSummary {
-  id vikunjaId project title status mode agent effort local manualSteps origin updatedAt
+  id project title status mode agent effort local manualSteps origin updatedAt
 }`;
 
 /** How often the page reads the inbox again while it is visible: the
@@ -29,7 +28,6 @@ export type TaskOrigin = 'CLUSTER_TRIAGE';
 
 export interface InboxTask {
 	id: string;
-	vikunjaId: number | null;
 	project: string;
 	title: string;
 	status: string;
@@ -91,6 +89,22 @@ export function originLabel(origin: TaskOrigin): string {
 /** A mode as the tracker writes it: AWS_APPLY is aws-apply. */
 export function modeLabel(mode: TaskMode): string {
 	return mode.toLowerCase().replaceAll('_', '-');
+}
+
+/** The new task form's send button in each mode: what sending starts.
+ * The ops modes start an agent on the task, as DO does. */
+const SEND_LABELS: Record<TaskMode, string> = {
+	ASK: 'Ask now',
+	DO: 'Do now',
+	PLAN: 'Plan now',
+	OPS: 'Do now',
+	AWS_APPLY: 'Do now',
+	ANSIBLE_APPLY: 'Do now'
+};
+
+/** The send button's label for a task in mode. */
+export function sendLabel(mode: TaskMode): string {
+	return SEND_LABELS[mode];
 }
 
 const SECOND = 1000;

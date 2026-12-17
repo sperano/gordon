@@ -16,8 +16,8 @@ func own(state string) *route.AgentSubtasks {
 }
 
 // TestStartRefusesUnapprovedProposal: the owner's start command (as the
-// web app's or a /gordon comment's), a chain's start step and a card
-// moved into Doing all refuse an agent's subtask the owner has not
+// web app's or a /gordon comment's), a chain's start step and a start
+// waiting for its blockers all refuse an agent's subtask the owner has not
 // approved (proposed or rejected): only the owner's go approves it. An
 // approved one, or a task no agent proposed, starts.
 func TestStartRefusesUnapprovedProposal(t *testing.T) {
@@ -34,7 +34,7 @@ func TestStartRefusesUnapprovedProposal(t *testing.T) {
 		{"unread", nil, route.Dispatch, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			st := route.State{Task: inBucket("To-Do", nil, "claude-opus"), AgentSubtasks: c.have}
+			st := route.State{Task: openTask(nil, "claude-opus"), AgentSubtasks: c.have}
 			owner := cmd(t, event.Command{Name: event.CommandStart})
 			for name, del := range map[string]event.Delivery{"owner": owner, "chain": chainCmd(t)} {
 				d := router().DecideAuthenticated(del, st, replay.Ledger{})
@@ -48,11 +48,11 @@ func TestStartRefusesUnapprovedProposal(t *testing.T) {
 						fd.Runs, d.StatusChange)
 				}
 			}
-			st.Task = fresh(5, 136, nil, "claude-opus")
-			d := router().DecideAuthenticated(updated(t, task(5, 136, nil, "claude-opus")), st, replay.Ledger{})
+			st.Task = waitingStart(fresh(5, 136, nil, "claude-opus"))
+			d := router().DecideAuthenticated(updated(t, task(5, 136, nil, "claude-opus")), st, rowStatus(route.StatusQueued))
 			expectFamily(t, d.Families[0], run.TaskImplement, c.outcome, c.reason)
 			if c.outcome != route.Dispatch && len(d.Families[0].Runs) != 0 {
-				t.Errorf("a drag started %+v", d.Families[0].Runs)
+				t.Errorf("a waiting start started %+v", d.Families[0].Runs)
 			}
 		})
 	}

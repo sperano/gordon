@@ -182,9 +182,11 @@ func (s *Store) cancelOrphanLevel(ctx context.Context) (int64, error) {
 
 // ActionFailed dead-letters the action; a create-task's or a
 // cancel-image-build's command is noted NoteFailed and reason, and the agent subtask it was to create is failed
-// with reason (failUncreated), in the same transaction.
+// with reason (failUncreated), and an ask task the last ask under way on
+// which failed waits on the owner (settleFailedAsk), in the same
+// transaction.
 func (s *Store) ActionFailed(ctx context.Context, l Lease, reason string) error {
-	return s.finishAction(ctx, actionEnd{note: NoteFailed + " " + reason, failure: reason},
+	return s.finishAction(ctx, actionEnd{note: NoteFailed + " " + reason, failure: reason, askFailed: true},
 		`UPDATE actions SET state = 'failed', finished_at = now(), last_error = $3, `+releaseLease+
 			` WHERE id = $1 AND lease_token = $2::uuid AND state = 'running' RETURNING inbox_id, kind, value`,
 		l.ID, l.Token, reason)

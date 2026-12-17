@@ -12,26 +12,30 @@ import (
 )
 
 // Command refusal reasons, besides the shared ones (task-done,
-// in-progress, no-agent-label, no-agent-assignee, multiple-agent-assignees,
+// in-progress, no-agent-label, no-agent-assignee,
 // conflicting-label-modes, no-live-agent, pr-open, no-open-pull-request,
 // pull-request-closed, draft) and the shared duplicate run-active.
 const (
 	// ReasonLabelModeStart refuses a start of a label-mode task (ops,
-	// aws-apply, ansible-apply): such a run starts only on its owner's own
-	// move into Doing, never on Gordon's.
+	// aws-apply, ansible-apply): such a run starts only on its owner's
+	// own update (ownerBlocker), never on Gordon's.
 	ReasonLabelModeStart = "label-mode-needs-owner"
 	// ReasonUnknownAgent refuses a start naming a user that is no agent.
 	ReasonUnknownAgent = "unknown-agent"
 	// ReasonOtherAgent refuses a start naming an agent while another one
 	// is assigned.
 	ReasonOtherAgent = "other-agent-assigned"
-	// ReasonAutoMergeOff refuses a merge-when-green, or a create-task
+	// ReasonAutoMergeOff refuses a merge-when-green, a
+	// cancel-merge-when-green, or a create-task
 	// setting auto-merge, without an auto-merge label and its trusted
 	// creator configured.
 	ReasonAutoMergeOff = "auto-merge-not-configured"
 	// ReasonAutoMergeSet is a merge-when-green on a task that already
 	// carries the trusted auto-merge label.
 	ReasonAutoMergeSet = "auto-merge-set"
+	// ReasonAutoMergeUnset is a cancel-merge-when-green on a task that
+	// does not carry the trusted auto-merge label.
+	ReasonAutoMergeUnset = "auto-merge-unset"
 	// ReasonRelationSet is a set-relation whose relation is already as
 	// asked.
 	ReasonRelationSet = "relation-set"
@@ -62,7 +66,7 @@ type ReviewRequest struct {
 const reviewGUIDPrefix = "gordon-command/"
 
 // wordCommand matches a one-word `/gordon <command>` comment: the
-// trigger, one word and nothing else, in Vikunja's HTML paragraph or bare.
+// trigger, one word and nothing else, in an imported comment's HTML paragraph or bare.
 var wordCommand = regexp.MustCompile(`^(?:<p>)?\s*(\S+)\s+([a-z-]+)\s*(?:</p>)?$`)
 
 // WordCommand is the command a one-word `/gordon <command>` comment
@@ -185,6 +189,8 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 		res.review = r.cmdReReview(fd, st.PullRequest)
 	case event.CommandMergeWhenGreen:
 		r.cmdMergeWhenGreen(fd, t)
+	case event.CommandCancelMergeWhenGreen:
+		r.cmdCancelMergeWhenGreen(fd, t)
 	case event.CommandSetRelation:
 		r.cmdSetRelation(fd, t, *c.Relation, st)
 	case event.CommandRunSteps:
@@ -212,16 +218,28 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 }
 
 // touchesArchived reports a command c that would change an archived
-// task: any command on t archived, and a set-relation, added or removed,
-// whose other task is archived (Vikunja writes a relation on both tasks,
-// so a live task cannot hang new work under, or detach it from, a
-// read-only one). A create-task names no task and takes no relation: its
-// task gets one only by a later set-relation, refused here the same way.
+// task: any command on t archived but an ask's go or no-go on its
+// proposals for the owner (askDecision: the decision is the proposal's,
+// whose subtask is a live task, and leaves the archived parent's row as
+// it is), and a set-relation, added or removed, whose other task is
+// archived (a relation is on both tasks, so a live task
+// cannot hang new work under, or detach it from, a read-only one). A
+// create-task names no task and takes no relation: its task gets one
+// only by a later set-relation, refused here the same way.
 func touchesArchived(c event.Command, t event.Task, led Ledger) bool {
 	if led.TaskArchived(t.ID) {
-		return true
+		return !askDecision(c)
 	}
 	return c.Name == event.CommandSetRelation && c.Relation != nil && led.TaskArchived(c.Relation.Other)
+}
+
+// askDecision reports the owner's go or no-go on proposals
+// (event.OwnerSubtaskCommands) an ask sent for the owner, under
+// event.AskKeyPrefix (Parse admits that key on an ask's row only). The
+// web app, which offers no decision on an archived parent, and the
+// owner's other paths still get task-archived there.
+func askDecision(c event.Command) bool {
+	return slices.Contains(event.OwnerSubtaskCommands, c.Name) && strings.HasPrefix(c.Key, event.AskKeyPrefix)
 }
 
 // liveRuns are the task's active implementation and discuss runs.

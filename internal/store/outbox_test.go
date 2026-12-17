@@ -60,7 +60,7 @@ func TestClaimActionsCarriesTheIntent(t *testing.T) {
 	a := claimAction(t, s, "w")
 	want := action.New(action.SubmitTask, action.KelosTask("kelos-agents", runName), "")
 	if a.Action != want || a.Family != "task-followup" || a.Project != "gordon" ||
-		a.Scope != "vikunja/project/7" || a.Recover || a.Attempts != 1 {
+		a.Scope != "github/sperano/gordon" || a.Recover || a.Attempts != 1 {
 		t.Fatalf("claimed %+v, want the submit action, fresh", a)
 	}
 }

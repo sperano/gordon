@@ -19,7 +19,7 @@ const OwnProposalRows = 3
 // agentSubtasks are the subtasks task's agent created, with their
 // outcome once settled, and its pending wake.
 func (r *Resolver) agentSubtasks(ctx context.Context, task *Task) (*AgentSubtasks, error) {
-	have, err := r.Store.AgentSubtasksOf(ctx, keyOf(task.ID, task.VikunjaID))
+	have, err := r.Store.AgentSubtasksOf(ctx, task.Key)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +66,7 @@ func proposalState(stored string) (ProposalState, error) {
 // ownProposal is task's own proposal when it is an agent's subtask, nil
 // otherwise.
 func (r *Resolver) ownProposal(ctx context.Context, task *Task) (*OwnProposal, error) {
-	stored, err := r.Store.ProposalOf(ctx, keyOf(task.ID, task.VikunjaID))
+	stored, err := r.Store.ProposalOf(ctx, task.Key)
 	if err != nil || stored.ID == 0 {
 		return nil, err
 	}
@@ -84,7 +84,7 @@ func (r *Resolver) ownProposal(ctx context.Context, task *Task) (*OwnProposal, e
 // ownProposalState is the state of task's own proposal when it is an
 // agent's subtask, nil otherwise.
 func (r *Resolver) ownProposalState(ctx context.Context, task *Task) (*ProposalState, error) {
-	stored, err := r.Store.ProposalOf(ctx, keyOf(task.ID, task.VikunjaID))
+	stored, err := r.Store.ProposalOf(ctx, task.Key)
 	if err != nil || stored.ID == 0 {
 		return nil, err
 	}
@@ -107,7 +107,7 @@ func (r *Resolver) decideSubtasks(ctx context.Context, id ID, key string, approv
 	return r.command(ctx, id, key, c)
 }
 
-// proposedTasks are the Gordon ids of the subtasks of parent (its Vikunja
+// proposedTasks are the Gordon ids of the subtasks of parent (its task key
 // id) whose proposal waits for the owner's go.
 func (r *Resolver) proposedTasks(ctx context.Context, parent int64) (map[int64]bool, error) {
 	have, err := r.Store.AgentSubtasksOf(ctx, parent)

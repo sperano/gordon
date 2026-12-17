@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -20,7 +19,7 @@ const (
 	bot       = "gordon-cole-ai[bot]"
 	owner     = "sperano"
 	vowner    = "eric"
-	agentHead = "kelos/vikunja-2077"
+	agentHead = "kelos/task-2077"
 )
 
 func config() profile.Config {
@@ -29,7 +28,6 @@ func config() profile.Config {
 		Variants: map[string]profile.Variant{"claude-opus": {Runner: "claude-code"}},
 		Policy: profile.Policy{
 			VikunjaOwner: vowner, GitHubOwner: owner, VikunjaServiceUser: "gordon",
-			VikunjaWebURL:      "https://vikunja.example",
 			PullRequestAuthors: []string{owner, bot},
 			ReviewBots: []profile.Bot{
 				{Login: bot, FindingsPattern: `(?m)^\*\*Review verdict: blocking\*\*`,
@@ -41,117 +39,27 @@ func config() profile.Config {
 	}
 }
 
-func vikunjaComment(actor string, project int64) event.Event {
-	return event.Event{Source: event.SourceVikunja, Kind: event.VikunjaTaskCommentCreated, Actor: actor,
-		DeliveryKey: "vikunja/comment/9113", RequestKey: "vikunja/comment/9113",
-		Vikunja: &event.Vikunja{Task: event.Task{ID: taskID, ProjectID: project},
-			Comment: &event.Comment{ID: 9113, Body: "<p>hello</p>"}}}
-}
-
-func TestVikunjaCommentKinds(t *testing.T) {
-	cases := map[string]store.TranscriptKind{
-		vowner:        store.KindOwnerMessage,
-		"gordon":      store.KindNotice,
-		"claude-opus": store.KindAgentReply,
-		"someone":     store.KindComment,
-		"":            store.KindComment,
-	}
-	for actor, kind := range cases {
-		got := Of(config(), vikunjaComment(actor, projectID), route.State{}, route.Decision{})
-		want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "vikunja/comment/9113",
-			Source: store.SourceVikunja, Kind: kind, Author: actor, Body: "<p>hello</p>",
-			Ref: "https://vikunja.example/tasks/2077#comment-9113"}}}
-		if !reflect.DeepEqual(got, want) {
-			t.Errorf("actor %q:\n got %+v\nwant %+v", actor, got, want)
-		}
-	}
-}
-
-// TestVikunjaAgentReplyByGordon: a comment Gordon's user posted for an
-// agent (its marker first) is the agent's reply, by the agent; the same
-// text by anyone else is that author's comment.
-func TestVikunjaAgentReplyByGordon(t *testing.T) {
-	body := notice.AgentReplyText("claude-opus", "hello")
-	for actor, want := range map[string][2]string{
-		"gordon":  {string(store.KindAgentReply), "claude-opus"},
-		"someone": {string(store.KindComment), "someone"},
-	} {
-		ev := vikunjaComment(actor, projectID)
-		ev.Vikunja.Comment.Body = body
-		got := Of(config(), ev, route.State{}, route.Decision{})
-		if len(got.Entries) != 1 || string(got.Entries[0].Kind) != want[0] || got.Entries[0].Author != want[1] ||
-			got.Entries[0].Body != body {
-			t.Errorf("actor %q: %+v, want kind %s by %s", actor, got.Entries, want[0], want[1])
-		}
-	}
-}
-
-func TestVikunjaCommentWithoutWebBaseHasNoRef(t *testing.T) {
-	cfg := config()
-	cfg.Policy.VikunjaWebURL = ""
-	got := Of(cfg, vikunjaComment(vowner, projectID), route.State{}, route.Decision{})
-	if len(got.Entries) != 1 || got.Entries[0].Ref != "" {
-		t.Fatalf("entries %+v, want one without a ref", got.Entries)
-	}
-}
-
-func TestVikunjaUnconfiguredProjectAddsNothing(t *testing.T) {
-	if got := Of(config(), vikunjaComment(vowner, 999), route.State{}, route.Decision{}); !reflect.DeepEqual(got, store.Transcript{}) {
-		t.Fatalf("unconfigured project: %+v, want nothing", got)
-	}
-}
-
-// TestVikunjaFreshProjectDecides: the fresh task's project decides, so a
-// task moved out of the configured projects adds nothing and one moved
-// in does.
-func TestVikunjaFreshProjectDecides(t *testing.T) {
-	out := route.State{Task: &event.Task{ID: taskID, ProjectID: 999}}
-	if got := Of(config(), vikunjaComment(vowner, projectID), out, route.Decision{}); len(got.Entries) != 0 {
-		t.Fatalf("task moved out: %+v, want nothing", got)
-	}
-	in := route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}
-	if got := Of(config(), vikunjaComment(vowner, 999), in, route.Decision{}); len(got.Entries) != 1 {
-		t.Fatalf("task moved in: %+v, want one entry", got)
-	}
-}
-
-func taskCreated(sent event.Task) event.Event {
-	return event.Event{Source: event.SourceVikunja, Kind: event.VikunjaTaskCreated, Actor: vowner,
-		DeliveryKey: "vikunja/task.created/2077", RequestKey: "vikunja/task.created/2077",
-		Vikunja: &event.Vikunja{Task: sent}}
-}
-
-func TestVikunjaTaskCreatedPrefersFreshTask(t *testing.T) {
-	sent := event.Task{ID: taskID, ProjectID: projectID, Title: "old", Description: "<p>old</p>"}
-	fresh := event.Task{ID: taskID, ProjectID: projectID, Title: "M1.3", Description: "<p>spec</p>", CreatedBy: "creator"}
-	got := Of(config(), taskCreated(sent), route.State{Task: &fresh}, route.Decision{})
-	want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "vikunja/task.created/2077",
-		Source: store.SourceVikunja, Kind: store.KindTaskCreated, Author: "creator", Detail: "M1.3",
-		Body: "<p>spec</p>", Ref: "https://vikunja.example/tasks/2077"}}}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %+v\nwant %+v", got, want)
-	}
-	got = Of(config(), taskCreated(sent), route.State{}, route.Decision{})
-	if e := got.Entries[0]; e.Author != vowner || e.Detail != "old" || e.Body != "<p>old</p>" {
-		t.Fatalf("without a fresh read: %+v, want the delivery's task and doer", e)
-	}
-	other := event.Task{ID: 1, ProjectID: projectID, Title: "other"}
-	if e := Of(config(), taskCreated(sent), route.State{Task: &other}, route.Decision{}).Entries[0]; e.Detail != "old" {
-		t.Fatalf("fresh read of another task: %+v, want the delivery's", e)
-	}
-}
-
-func TestVikunjaTaskUpdatedAddsNothing(t *testing.T) {
-	ev := taskCreated(event.Task{ID: taskID, ProjectID: projectID})
-	ev.Kind = event.VikunjaTaskUpdated
+// TestTaskUpdateAddsNothing: a task update Gordon queued carries no
+// message.
+func TestTaskUpdateAddsNothing(t *testing.T) {
+	ev := event.Event{Source: event.SourceTask, Kind: event.TaskUpdated, DeliveryKey: "task/updated/2077/x",
+		RequestKey: "task/2077", OnTask: &event.OnTask{Task: event.Task{ID: taskID, ProjectID: projectID}}}
 	if got := Of(config(), ev, route.State{}, route.Decision{}); !reflect.DeepEqual(got, store.Transcript{}) {
-		t.Fatalf("task.updated: %+v, want nothing", got)
+		t.Fatalf("task update: %+v, want nothing", got)
 	}
 }
 
 func agentPR() event.PullRequest {
 	return event.PullRequest{Repository: repo, Number: 52, Author: owner, HeadRef: agentHead,
 		URL: "https://github.com/sperano/gordon/pull/52", State: "open"}
+}
+
+// taskRead is st with the agent branch's task read: the agent head names
+// Gordon id taskID, which a task Gordon created also has as its ledger
+// key.
+func taskRead(st route.State) route.State {
+	st.Task = &event.Task{ID: taskID, GordonID: taskID}
+	return st
 }
 
 func link() []store.PRLink { return []store.PRLink{{Repository: repo, Number: 52, TaskID: taskID}} }
@@ -176,7 +84,7 @@ func TestPullRequestEvents(t *testing.T) {
 		{"closed", agentPR(), PRClosed},
 	}
 	for _, c := range cases {
-		got := Of(config(), prEventOf(c.action, c.pr), route.State{}, route.Decision{})
+		got := Of(config(), prEventOf(c.action, c.pr), taskRead(route.State{}), route.Decision{})
 		want := store.Transcript{Links: link(), Entries: []store.TranscriptEntry{{TaskID: taskID, Repository: repo,
 			Number: 52, Key: "github/sperano/gordon/pull/52/" + c.action + "/sha", Source: store.SourceGitHub,
 			Kind: store.KindPREvent, Author: owner, Detail: c.detail, Ref: "https://github.com/sperano/gordon/pull/52"}}}
@@ -191,7 +99,7 @@ func TestPullRequestEvents(t *testing.T) {
 func TestPullRequestMergedFreshly(t *testing.T) {
 	fresh := agentPR()
 	fresh.Merged = true
-	got := Of(config(), prEventOf("closed", agentPR()), route.State{PullRequest: &fresh}, route.Decision{})
+	got := Of(config(), prEventOf("closed", agentPR()), taskRead(route.State{PullRequest: &fresh}), route.Decision{})
 	if len(got.Entries) != 1 || got.Entries[0].Detail != PRMerged {
 		t.Fatalf("entries %+v, want merged", got.Entries)
 	}
@@ -220,7 +128,7 @@ func TestMergeCommitIsLinked(t *testing.T) {
 	for _, c := range cases {
 		delivery := agentPR()
 		delivery.Merged = true
-		got := Of(config(), prEventOf("closed", delivery), route.State{PullRequest: c.fresh}, route.Decision{})
+		got := Of(config(), prEventOf("closed", delivery), taskRead(route.State{PullRequest: c.fresh}), route.Decision{})
 		want := []store.PRLink{{Repository: repo, Number: 52, TaskID: taskID, MergeSHA: c.want}}
 		if !reflect.DeepEqual(got.Links, want) {
 			t.Errorf("%s: links %+v, want %+v", c.name, got.Links, want)
@@ -229,7 +137,7 @@ func TestMergeCommitIsLinked(t *testing.T) {
 }
 
 func TestPullRequestOtherActionLinksOnly(t *testing.T) {
-	got := Of(config(), prEventOf("synchronize", agentPR()), route.State{}, route.Decision{})
+	got := Of(config(), prEventOf("synchronize", agentPR()), taskRead(route.State{}), route.Decision{})
 	if want := (store.Transcript{Links: link()}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("synchronize: %+v, want only the link", got)
 	}
@@ -241,10 +149,10 @@ func TestNonAgentPullRequestAddsNothing(t *testing.T) {
 	stranger := agentPR()
 	stranger.Author = "stranger"
 	zero := agentPR()
-	zero.HeadRef = "kelos/vikunja-0"
+	zero.HeadRef = "kelos/task-0"
 	for name, pr := range map[string]event.PullRequest{"other branch": handmade, "other author": stranger,
 		"task 0": zero} {
-		if got := Of(config(), prEventOf("opened", pr), route.State{}, route.Decision{}); !reflect.DeepEqual(got, store.Transcript{}) {
+		if got := Of(config(), prEventOf("opened", pr), taskRead(route.State{}), route.Decision{}); !reflect.DeepEqual(got, store.Transcript{}) {
 			t.Errorf("%s: %+v, want nothing", name, got)
 		}
 	}
@@ -253,7 +161,7 @@ func TestNonAgentPullRequestAddsNothing(t *testing.T) {
 func TestReconciledDeliveryIsRecorded(t *testing.T) {
 	synthetic := prEventOf("closed", agentPR())
 	synthetic.GitHub.Synthetic = true
-	got := Of(config(), synthetic, route.State{}, route.Decision{})
+	got := Of(config(), synthetic, taskRead(route.State{}), route.Decision{})
 	want := store.Transcript{Links: link(), Entries: []store.TranscriptEntry{{TaskID: taskID, Repository: repo,
 		Number: 52, Key: "github/sperano/gordon/pull/52/closed/sha", Source: store.SourceGitHub,
 		Kind: store.KindPREvent, Author: owner, Detail: PRClosed, Ref: "https://github.com/sperano/gordon/pull/52"}}}
@@ -304,7 +212,7 @@ func TestIssueCommentFindsItsTaskThroughTheLink(t *testing.T) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
 	}
 	fresh := agentPR()
-	got = Of(config(), ghComment(event.GitHubIssueComment, "created", owner, "x"), route.State{PullRequest: &fresh}, route.Decision{})
+	got = Of(config(), ghComment(event.GitHubIssueComment, "created", owner, "x"), taskRead(route.State{PullRequest: &fresh}), route.Decision{})
 	if !reflect.DeepEqual(got.Links, link()) || got.Entries[0].TaskID != taskID {
 		t.Fatalf("with the fresh pull request: %+v, want its link and task", got)
 	}
@@ -391,7 +299,7 @@ func TestInlineCommentRecordsItsReview(t *testing.T) {
 }
 
 // TestGordonBranchLinksTheTaskRead: a pull request on a kelos/task-<id>
-// branch links the Vikunja task its Gordon id resolved to, once the
+// branch links the task its Gordon id resolved to, once the
 // decision read that task (fresh, or as the pull request's linked task);
 // unread, or read for another Gordon id, it links nothing (its pull
 // request event, which needs the link, records nothing either).
@@ -409,7 +317,7 @@ func TestGordonBranchLinksTheTaskRead(t *testing.T) {
 		{"linked task", route.State{PRTask: &route.PRTask{Ref: ref, ID: taskID}}, true},
 		{"unread", route.State{}, false},
 		{"another Gordon id", route.State{Task: &event.Task{ID: taskID, GordonID: gordonID + 1}}, false},
-		{"linked to another branch", route.State{PRTask: &route.PRTask{Ref: run.VikunjaRef(gordonID), ID: taskID}}, false},
+		{"linked to another branch", route.State{PRTask: &route.PRTask{Ref: run.GordonRef(gordonID + 1), ID: taskID}}, false},
 		{"linked without a Vikunja task", route.State{PRTask: &route.PRTask{Ref: ref}}, false},
 	}
 	for _, c := range cases {

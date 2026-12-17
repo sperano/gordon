@@ -114,7 +114,7 @@ const sampleRendered = `[2026-12-01 09:00 UTC] eric created the task "Ship the t
 [2026-12-01 09:05 UTC] eric (owner) <https://vikunja.example/tasks/1624#comment-1>:
 <p>earlier</p>
 
-[2026-12-01 09:06 UTC] run vik-1624-gordon-impl-opus (claude-opus) queued`
+[2026-12-01 09:06 UTC] run grdn-2051-gordon-impl-opus (claude-opus) queued`
 
 // TestTranscriptReadLeavesOutTheDecidedDelivery: a follow-up's prompt
 // quotes its task's transcript, read once, without the entry the

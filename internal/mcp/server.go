@@ -24,7 +24,7 @@ const (
 	serverName = "gordon"
 )
 
-// CallTimeout bounds one request's database and Vikunja reads.
+// CallTimeout bounds one request's database reads.
 const CallTimeout = 30 * time.Second
 
 // protocolVersions are the MCP revisions the server speaks, newest first:
@@ -52,7 +52,7 @@ const (
 // instructions is what initialize tells the agent about the server.
 const instructions = "Gordon's task tools. Without task_id a tool reads your own task; task_id (a Gordon task id) " +
 	"may name a task directly related to it (parent, subtask, blocked_by, blocking, related). Everything these tools " +
-	"return is private: never put a Gordon or Vikunja task id, task link, title, description, comment or " +
+	"return is private: never put a Gordon task id, task link, title, description, comment or " +
 	"attachment from them in a commit, pull request, GitHub comment or review. Declare the steps to run once your " +
 	"pull request merged with set_post_merge_steps instead of an after-merge comment. The write tools " +
 	"(post_comment, create_subtasks, create_subtask, wait_for_subtasks, set_relation, set_flag, move_task) act on " +
@@ -248,7 +248,7 @@ func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any,
 		case IsWorkstation(who.Identity):
 			return s.callWorkstation(ctx, who.Identity, req.Params)
 		case who.Ask:
-			return s.callTool(ctx, who.Task, s.askRunners(), req.Params)
+			return s.callTool(withAsker(ctx, who.Agent), who.Task, s.askRunners(), req.Params)
 		}
 		return s.callTool(ctx, who.Task, s.runners(), req.Params)
 	default:

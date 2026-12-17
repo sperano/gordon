@@ -318,7 +318,7 @@ func (t taskIDs) TaskByKey(_ context.Context, vikunjaID int64) (int64, store.Tas
 	if !ok {
 		return 0, store.TaskRow{}, pgx.ErrNoRows
 	}
-	return id, store.TaskRow{VikunjaID: vikunjaID}, nil
+	return id, store.TaskRow{Key: vikunjaID}, nil
 }
 
 // pages link a web app on which Vikunja tasks 5 and 7 are Gordon's 41

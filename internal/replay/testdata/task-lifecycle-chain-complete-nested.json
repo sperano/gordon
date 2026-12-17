@@ -1,0 +1,140 @@
+{
+  "description": "Every subtask of a nested chain done (its parent carries the chain label): the closed chain-done notice, then the parent marked done so the chain above moves on.",
+  "delivery": {
+    "source": "task",
+    "body": {
+      "event_name": "task.updated",
+      "data": {
+        "task": {
+          "id": 4340,
+          "project_id": 3
+        },
+        "gordon": {
+          "requeue": "task/updated/4341/x",
+          "depth": 1
+        }
+      }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4340,
+      "project_id": 3,
+      "done": false,
+      "labels": [
+        "chain",
+        "in progress"
+      ],
+      "assignees": [
+        "claude-opus"
+      ],
+      "relations": {
+        "subtasks": [
+          {
+            "id": 4341,
+            "project_id": 3,
+            "done": false
+          }
+        ],
+        "parents": [
+          {
+            "id": 4339,
+            "project_id": 3,
+            "done": false
+          }
+        ]
+      },
+      "gordon_only": true
+    },
+    "subtasks": [
+      {
+        "id": 4341,
+        "project_id": 3,
+        "done": true,
+        "labels": [],
+        "assignees": [
+          "claude-opus"
+        ],
+        "index": 1,
+        "gordon_only": true
+      }
+    ],
+    "parents": [
+      {
+        "id": 4339,
+        "project_id": 3,
+        "done": false,
+        "labels": [
+          "chain",
+          "in progress"
+        ],
+        "gordon_only": true
+      }
+    ],
+    "parents_read": true
+  },
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4340,
+        "status": "running"
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "act",
+    "delivery_key": "task/updated/4340/15bb5f0dcca6b0fcc418dea730dd6701",
+    "request_key": "task/4340",
+    "families": [
+      {
+        "family": "task-implement",
+        "project": "hollingsworth",
+        "outcome": "ignore",
+        "reason": "no-start-waiting"
+      },
+      {
+        "family": "task-chain",
+        "project": "hollingsworth",
+        "outcome": "act",
+        "reason": "chain-complete",
+        "actions": [
+          {
+            "key": "post-notice:vikunja/task/4340:chain-done:closed",
+            "kind": "post-notice",
+            "target": "vikunja/task/4340",
+            "value": "chain-done",
+            "detail": "closed"
+          },
+          {
+            "key": "mark-done:vikunja/task/4340",
+            "kind": "mark-done",
+            "target": "vikunja/task/4340",
+            "after": "post-notice:vikunja/task/4340:chain-done:closed"
+          }
+        ],
+        "schedule": {
+          "parent": 4340,
+          "project_id": 3,
+          "project": "hollingsworth",
+          "parallel": false,
+          "nodes": [
+            {
+              "task_id": 4341,
+              "state": "finished"
+            }
+          ]
+        }
+      }
+    ],
+    "requeue": [
+      {
+        "task_id": 4339,
+        "project_id": 3,
+        "depth": 2
+      }
+    ]
+  }
+}

@@ -29,7 +29,8 @@ func TestWorkerRequiresItsWriters(t *testing.T) {
 // TestWorkerIgnoresRemovedSettings: a deployment still setting shadow
 // mode, the ownership table, the read-only GitHub token, the cost
 // notices' Sillage API and pacing, the Vikunja reconciliation's
-// request window, Lucarne's API or the Lucarne and Sillage links, whatever their values (neither file is
+// request window, Lucarne's API, the Lucarne and Sillage links or the
+// start notice's former name, whatever their values (neither file is
 // even opened), starts and lists them as deprecated.
 func TestWorkerIgnoresRemovedSettings(t *testing.T) {
 	cases := map[string]struct {
@@ -67,6 +68,9 @@ func TestWorkerIgnoresRemovedSettings(t *testing.T) {
 		"lucarne api": {map[string]string{"GORDON_LUCARNE_API_URL": "not a url"}, []string{"GORDON_LUCARNE_API_URL"}},
 		"notice links": {map[string]string{"GORDON_LUCARNE_URL": "lucarne", "GORDON_SILLAGE_URL": "sillage"},
 			[]string{"GORDON_LUCARNE_URL", "GORDON_SILLAGE_URL"}},
+		// The start notice's former name, whatever its value.
+		"start notice former name": {map[string]string{"GORDON_VIKUNJA_START_NOTICE": "loud"},
+			[]string{"GORDON_VIKUNJA_START_NOTICE"}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -112,7 +116,7 @@ func TestReceiverIgnoresRemovedVikunjaKey(t *testing.T) {
 	if want := []string{"GORDON_VIKUNJA_KEY_FILE"}; !slices.Equal(c.Deprecated, want) {
 		t.Fatalf("deprecated %v, want %v", c.Deprecated, want)
 	}
-	if _, has := c.KeyFiles[event.SourceVikunja]; has || len(c.KeyFiles) != 1 {
+	if _, has := c.KeyFiles[event.SourceTask]; has || len(c.KeyFiles) != 1 {
 		t.Fatalf("key files %v, want only the GitHub one", c.KeyFiles)
 	}
 }
@@ -146,7 +150,8 @@ func TestWorkerIgnoresRemovedImageBuilds(t *testing.T) {
 
 // TestWorkerIgnoresRemovedPolicyLabels: a routing file still setting the
 // in-progress, owner-inbox and queued labels, the cancel reaction or the
-// variant, fix-suggestions, draft or no-review labels loads,
+// variant, fix-suggestions, draft or no-review labels, the Doing, Review
+// and backlog buckets or Vikunja's web base loads,
 // with each cleared and named as a removed routing field (in a fixed
 // order); an empty one names nothing.
 func TestWorkerIgnoresRemovedPolicyLabels(t *testing.T) {
@@ -154,20 +159,24 @@ func TestWorkerIgnoresRemovedPolicyLabels(t *testing.T) {
 	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"pr_readiness":true,`+
 		`"queued_label":"queued","cancel_reaction":"👎","in_progress_label":"in progress","action_needed_label":"action-needed",`+
 		`"variant_label_prefix":"kelos:","fix_suggestions_label":"kelos:fix-suggestions",`+
-		`"draft_label":"kelos:follow-up","no_review_label":"kelos:no-review"}}`)
+		`"draft_label":"kelos:follow-up","no_review_label":"kelos:no-review",`+
+		`"doing_bucket":"Doing","review_bucket":"Review","backlog_bucket":"To-Do",`+
+		`"vikunja_web_url":"https://vikunja.example"}}`)
 	c, err := LoadWorker(envOf(env))
 	if err != nil {
 		t.Fatalf("LoadWorker = %v, want the removed policy fields ignored", err)
 	}
 	want := []string{RemovedInProgressField, RemovedActionNeededField, RemovedQueuedLabelField, RemovedCancelReactionField,
-		RemovedVariantPrefixField, RemovedFixSuggestionsField, RemovedDraftLabelField, RemovedNoReviewLabelField}
+		RemovedVariantPrefixField, RemovedFixSuggestionsField, RemovedDraftLabelField, RemovedNoReviewLabelField,
+		RemovedDoingBucketField, RemovedReviewBucketField, RemovedBacklogBucketField, RemovedVikunjaWebURLField}
 	if !slices.Equal(c.RemovedRouting, want) {
 		t.Fatalf("removed routing %v, want %v", c.RemovedRouting, want)
 	}
 	p := c.Routing.Policy
 	if p.RemovedInProgressLabel != "" || p.RemovedActionNeededLabel != "" || p.RemovedQueuedLabel != "" || p.RemovedCancelReaction != "" ||
 		p.RemovedVariantLabelPrefix != "" || p.RemovedFixSuggestionsLabel != "" || p.RemovedDraftLabel != "" ||
-		p.RemovedNoReviewLabel != "" {
+		p.RemovedNoReviewLabel != "" || p.RemovedDoingBucket != "" || p.RemovedReviewBucket != "" ||
+		p.RemovedBacklogBucket != "" || p.RemovedVikunjaWebURL != "" {
 		t.Fatalf("removed policy fields kept: %+v", p)
 	}
 	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing2.json", `{"policy":{"pr_readiness":true,"queued_label":""}}`)

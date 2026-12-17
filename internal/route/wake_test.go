@@ -19,7 +19,7 @@ import (
 // active leaves the status to that run.
 func TestWakeNoRunWaitsOnOwner(t *testing.T) {
 	wake := event.Command{Key: "gordon-wake-3", Name: event.CommandWake, Wake: 3}
-	name := "vik-5-sillage-wake-w3"
+	name := "grdn-5-sillage-wake-w3"
 	ended := route.RunRecord{Name: name, Exists: true, Family: run.TaskWake, TaskID: 5}
 	active := ended
 	active.Active = true
@@ -33,15 +33,15 @@ func TestWakeNoRunWaitsOnOwner(t *testing.T) {
 		reason  string
 		want    *route.StatusChange
 	}{
-		{"no-agent", inBucket("Doing", []string{"no-agent"}, "claude-opus"), rowStatus(route.StatusRunning),
+		{"no-agent", openTask([]string{"no-agent"}, "claude-opus"), rowStatus(route.StatusRunning),
 			route.Ignore, route.ReasonWakeNoRun, waiting},
-		{"no assignee", inBucket("Doing", nil), rowStatus(route.StatusRunning),
+		{"no assignee", openTask(nil), rowStatus(route.StatusRunning),
 			route.Ignore, route.ReasonWakeNoRun, waiting},
-		{"queued", inBucket("Doing", []string{"no-agent"}, "claude-opus"), rowStatus(route.StatusQueued),
+		{"queued", openTask([]string{"no-agent"}, "claude-opus"), rowStatus(route.StatusQueued),
 			route.Ignore, route.ReasonWakeNoRun, waiting},
-		{"run ended", inBucket("Doing", nil, "claude-opus"), rowStatus(route.StatusRunning, ended),
+		{"run ended", openTask(nil, "claude-opus"), rowStatus(route.StatusRunning, ended),
 			route.Duplicate, route.ReasonRunExists, waiting},
-		{"run active", inBucket("Doing", nil, "claude-opus"), rowStatus(route.StatusRunning, active),
+		{"run active", openTask(nil, "claude-opus"), rowStatus(route.StatusRunning, active),
 			route.Duplicate, route.ReasonRunActive, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -75,11 +75,11 @@ func sameChange(got, want *route.StatusChange) bool {
 func TestWakeInReviewKeepsTheStatus(t *testing.T) {
 	wake := event.Command{Key: "gordon-wake-3", Name: event.CommandWake, Wake: 3}
 	for _, status := range []string{route.StatusReview, route.StatusReadyToMerge} {
-		d := router().DecideAuthenticated(gordonCmd(t, wake), wakeState(inBucket("Doing", nil, "claude-opus")),
+		d := router().DecideAuthenticated(gordonCmd(t, wake), wakeState(openTask(nil, "claude-opus")),
 			rowStatus(status))
 		expectFamily(t, d.Families[0], run.TaskWake, route.Dispatch, "")
-		if runs := d.Families[0].Runs; len(runs) != 1 || runs[0].Branch != run.LegacyBranchPrefix+"5" {
-			t.Errorf("%s: runs %+v, want one on %s5", status, runs, run.LegacyBranchPrefix)
+		if runs := d.Families[0].Runs; len(runs) != 1 || runs[0].Branch != run.BranchPrefix+"5" {
+			t.Errorf("%s: runs %+v, want one on %s5", status, runs, run.BranchPrefix)
 		}
 		if d.StatusChange != nil {
 			t.Errorf("%s: status change %+v, want none", status, d.StatusChange)

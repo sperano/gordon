@@ -3,6 +3,7 @@ package store_test
 import (
 	"errors"
 	"reflect"
+	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -95,7 +96,7 @@ func TestSyncFillsAnUnsetDescriptionOnly(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	sync := func(rows ...store.TaskRow) int {
 		t.Helper()
-		n, err := s.SyncTasks(ctx, rows, nil)
+		n, err := s.SeedTasks(ctx, rows, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -129,7 +130,7 @@ func TestSyncFillsAnUnsetDescriptionOnly(t *testing.T) {
 
 // TestEditTaskDescription: the web role's edit makes the description its
 // Markdown, records it on the task's transcript as the editor's command
-// entry, and is kept by a later sync and import; the same text again
+// entry, and is kept by a later sync; the same text again
 // changes nothing and records nothing.
 func TestEditTaskDescription(t *testing.T) {
 	owner, web, dbURL := webStore(t)
@@ -143,14 +144,11 @@ func TestEditTaskDescription(t *testing.T) {
 	if edits := descriptionEdits(t, dbURL, 101); !reflect.DeepEqual(edits, [][2]string{{"eric", "Do *it*"}}) {
 		t.Fatalf("edit entries %v, want eric's one", edits)
 	}
-	if _, err := owner.SyncTasks(ctx, []store.TaskRow{withDescription(taskRow(101, store.StatusBacklog), "<p>v</p>")}, nil); err != nil {
+	if _, err := owner.SeedTasks(ctx, []store.TaskRow{withDescription(taskRow(101, store.StatusBacklog), "<p>v</p>")}, nil); err != nil {
 		t.Fatal(err)
 	}
-	it := imported(101, "<p>a</p>")
-	it.Relations = nil
-	importOrFail(t, owner, it)
 	if d := description(t, owner, id); d != markdown("Do *it*") {
-		t.Fatalf("after a sync and an import: %+v, want the edit", d)
+		t.Fatalf("after a sync: %+v, want the edit", d)
 	}
 	var by string
 	storetest.QueryRow(t, dbURL, `SELECT description_edited_by FROM tasks WHERE id = $1 AND description_edited_at IS NOT NULL`,
@@ -161,38 +159,6 @@ func TestEditTaskDescription(t *testing.T) {
 	v, err := web.TaskView(ctx, id)
 	if err != nil || v.Description == nil || *v.Description != "Do *it*" || v.DescriptionFormat != store.FormatMarkdown {
 		t.Fatalf("TaskView = %+v, %v; want the Markdown edit", v, err)
-	}
-}
-
-// TestImportRefreshesAnHTMLDescription: the import writes Vikunja's
-// description over one from Vikunja (HTML), as before.
-func TestImportRefreshesAnHTMLDescription(t *testing.T) {
-	s, _ := storetest.Open(t)
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{withDescription(taskRow(101, store.StatusBacklog), "<p>synced</p>")}, nil); err != nil {
-		t.Fatal(err)
-	}
-	it := imported(101, "<p>a</p>")
-	it.Relations = nil
-	importOrFail(t, s, it)
-	if d := description(t, s, gordonID(t, s, 101)); d != html("<p>desc</p>") {
-		t.Fatalf("description %+v, want the import's", d)
-	}
-	st, err := s.ImportStateOf(ctx, 101)
-	if err != nil || st.DescriptionEdited {
-		t.Fatalf("ImportStateOf = %+v, %v; want no edit", st, err)
-	}
-}
-
-// TestImportStateReportsAnEdit: the import's comparison learns a
-// description edited in Gordon, which it keeps.
-func TestImportStateReportsAnEdit(t *testing.T) {
-	owner, web, _ := webStore(t)
-	if _, err := web.EditTaskDescription(ctx, gordonID(t, owner, 102), "mine", "eric"); err != nil {
-		t.Fatal(err)
-	}
-	st, err := owner.ImportStateOf(ctx, 102)
-	if err != nil || !st.DescriptionEdited || st.Description == nil || *st.Description != "mine" {
-		t.Fatalf("ImportStateOf = %+v, %v; want the edit", st, err)
 	}
 }
 
@@ -232,22 +198,22 @@ func TestEditDescriptionWithoutVikunja(t *testing.T) {
 	}
 }
 
-// TestTaskBriefByVikunjaID: a run's prompt reads its row's title and
+// TestTaskBriefByKey: a run's prompt reads its row's title and
 // description; ErrNoTask without a row.
-func TestTaskBriefByVikunjaID(t *testing.T) {
+func TestTaskBriefByKey(t *testing.T) {
 	s, _ := storetest.Open(t)
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{withDescription(taskRow(1, store.StatusBacklog), "<p>d</p>"),
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{withDescription(taskRow(1, store.StatusBacklog), "<p>d</p>"),
 		taskRow(2, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := s.TaskBriefByVikunjaID(ctx, 1); err != nil || b != (store.TaskBrief{Title: "T", Description: html("<p>d</p>")}) {
+	if b, err := s.TaskBriefByKey(ctx, 1); err != nil || b != (store.TaskBrief{Title: "T", Description: html("<p>d</p>")}) {
 		t.Fatalf("brief = %+v, %v", b, err)
 	}
-	if b, err := s.TaskBriefByVikunjaID(ctx, 2); err != nil ||
+	if b, err := s.TaskBriefByKey(ctx, 2); err != nil ||
 		b != (store.TaskBrief{Title: "T", Description: store.TaskDescription{Format: store.FormatHTML}}) {
 		t.Fatalf("brief without a description = %+v, %v", b, err)
 	}
-	if _, err := s.TaskBriefByVikunjaID(ctx, 3); !errors.Is(err, store.ErrNoTask) {
+	if _, err := s.TaskBriefByKey(ctx, 3); !errors.Is(err, store.ErrNoTask) {
 		t.Fatalf("no row: %v, want ErrNoTask", err)
 	}
 	if _, err := s.TaskDescription(ctx, 999999); !errors.Is(err, store.ErrNoTask) {
@@ -327,4 +293,71 @@ func waitForLockWait(t *testing.T, dbURL string) {
 		}
 	}
 	t.Fatal("no backend waits on a lock")
+}
+
+// TestEditAskDescriptionLimit: an ask agent's changes of one task stop
+// at MaxAskDescriptionEditsPerTask within AgentCommandWindow, refused
+// and left unwritten; the current text still answers unchanged, another
+// agent and the owner still edit, and an edit older than the window no
+// longer counts. The limit is per task: the same agent still changes
+// another task.
+func TestEditAskDescriptionLimit(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	rows := []store.TaskRow{taskRow(101, store.StatusBacklog), taskRow(103, store.StatusBacklog)}
+	if _, err := owner.SeedTasks(ctx, rows, nil); err != nil {
+		t.Fatal(err)
+	}
+	ws := workerStore(t, owner, dbURL)
+	id := gordonID(t, owner, 101)
+	last := ""
+	for i := range store.MaxAskDescriptionEditsPerTask {
+		last = "edit " + strconv.Itoa(i)
+		if changed, err := ws.EditAskDescription(ctx, id, last, "claude-opus"); err != nil || !changed {
+			t.Fatalf("edit %d = %v, %v; want changed", i, changed, err)
+		}
+	}
+	if _, err := ws.EditAskDescription(ctx, id, "one too many", "claude-opus"); !errors.Is(err, store.ErrAgentCommandLimit) {
+		t.Fatalf("past the limit: %v, want ErrAgentCommandLimit", err)
+	}
+	if d := description(t, owner, id); d != markdown(last) {
+		t.Fatalf("after the refusal: %+v, want %q", d, last)
+	}
+	if n := len(descriptionEdits(t, dbURL, 101)); n != store.MaxAskDescriptionEditsPerTask {
+		t.Fatalf("%d edit entries, want %d", n, store.MaxAskDescriptionEditsPerTask)
+	}
+	if changed, err := ws.EditAskDescription(ctx, id, last, "claude-opus"); err != nil || changed {
+		t.Fatalf("current text at the limit = %v, %v; want unchanged", changed, err)
+	}
+	if changed, err := ws.EditAskDescription(ctx, gordonID(t, owner, 103), "other task", "claude-opus"); err != nil || !changed {
+		t.Fatalf("same agent, other task = %v, %v; want changed", changed, err)
+	}
+	if changed, err := ws.EditAskDescription(ctx, id, "other agent", "gpt-sol"); err != nil || !changed {
+		t.Fatalf("other agent = %v, %v; want changed", changed, err)
+	}
+	if changed, err := owner.EditTaskDescription(ctx, id, "owner", "claude-opus"); err != nil || !changed {
+		t.Fatalf("owner's editor = %v, %v; want changed, uncounted", changed, err)
+	}
+	storetest.Exec(t, dbURL, `UPDATE transcript_entries SET at = now() - make_interval(secs => $1) - interval '1 minute'
+		WHERE vikunja_id = 101 AND detail = $2`, store.AgentCommandWindow.Seconds(), store.DescriptionEditDetail)
+	if changed, err := ws.EditAskDescription(ctx, id, "after the window", "claude-opus"); err != nil || !changed {
+		t.Fatalf("after the window = %v, %v; want changed", changed, err)
+	}
+}
+
+// TestEditAskDescriptionRefusals: no task, and an archived one, are
+// refused as EditTaskDescription refuses them.
+func TestEditAskDescriptionRefusals(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(103, store.StatusBacklog)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	ws := workerStore(t, owner, dbURL)
+	id := gordonID(t, owner, 103)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET archived_at = now() WHERE id = $1`, id)
+	if _, err := ws.EditAskDescription(ctx, id, "x", "claude-opus"); !errors.Is(err, store.ErrTaskArchived) {
+		t.Fatalf("archived: %v, want ErrTaskArchived", err)
+	}
+	if _, err := ws.EditAskDescription(ctx, 999999, "x", "claude-opus"); !errors.Is(err, store.ErrNoTask) {
+		t.Fatalf("no task: %v, want ErrNoTask", err)
+	}
 }

@@ -11,17 +11,17 @@ const REFRESH = 1000;
 const FOLLOW = 100;
 const FOLLOW_READS = 3;
 
-const BACKLOG = summary({ id: '1', vikunjaId: 101, title: 'Plan it', status: 'BACKLOG' });
-const RUNNING = summary({ id: '2', vikunjaId: 102, title: 'Build it', status: 'RUNNING', agent: 'codex' });
-const DONE = summary({ id: '3', vikunjaId: 103, title: 'Ship it', status: 'DONE' });
-const REVIEW = summary({ id: '4', vikunjaId: 104, title: 'Check it', status: 'REVIEW', local: true });
-const EPIC = { id: '13', vikunjaId: 113, title: 'Epic' };
+const BACKLOG = summary({ id: '1', title: 'Plan it', status: 'BACKLOG' });
+const RUNNING = summary({ id: '2', title: 'Build it', status: 'RUNNING', agent: 'codex' });
+const DONE = summary({ id: '3', title: 'Ship it', status: 'DONE' });
+const REVIEW = summary({ id: '4', title: 'Check it', status: 'REVIEW', local: true });
+const EPIC = { id: '13', title: 'Epic' };
 const FULL = boardPage(board([BACKLOG, RUNNING, DONE, REVIEW], [{ task: '2', parent: EPIC }]));
 /** FULL once the start of BACKLOG was applied. */
 const STARTED = boardPage(board([{ ...BACKLOG, status: 'RUNNING' }, RUNNING, DONE, REVIEW], [{ task: '2', parent: EPIC }]));
 /** FULL with one more task, created since. */
 const ADDED = boardPage(
-	board([BACKLOG, RUNNING, DONE, REVIEW, summary({ id: '5', vikunjaId: 105, title: 'New one' })], [{ task: '2', parent: EPIC }])
+	board([BACKLOG, RUNNING, DONE, REVIEW, summary({ id: '5', title: 'New one' })], [{ task: '2', parent: EPIC }])
 );
 
 /** A load answering each of answers in turn, then the last one again. */
@@ -99,9 +99,9 @@ async function followReads(n: number) {
 }
 
 describe('BoardPage', () => {
-	it('numbers a card without a Vikunja task, and its parent, by Gordon id', async () => {
-		const orphan = summary({ id: '208900', vikunjaId: null, title: 'Gordon only', status: 'BACKLOG' });
-		const parent = { id: '208800', vikunjaId: null, title: 'Gordon epic' };
+	it('numbers a card and its parent by Gordon id', async () => {
+		const orphan = summary({ id: '208900', title: 'Gordon only', status: 'BACKLOG' });
+		const parent = { id: '208800', title: 'Gordon epic' };
 		renderPage({ load: loader(boardPage(board([orphan], [{ task: '208900', parent }]))) });
 		await settle();
 		const card = within(column('backlog')).getByRole('listitem');
@@ -110,7 +110,7 @@ describe('BoardPage', () => {
 	});
 
 	it('names what filed a card', async () => {
-		const triaged = summary({ id: '5', vikunjaId: 105, title: 'Fix the crash', status: 'BACKLOG', origin: 'CLUSTER_TRIAGE' });
+		const triaged = summary({ id: '5', title: 'Fix the crash', status: 'BACKLOG', origin: 'CLUSTER_TRIAGE' });
 		renderPage({ load: loader(boardPage(board([triaged, RUNNING]))) });
 		await settle();
 		const card = within(column('backlog')).getByRole('listitem');
@@ -135,7 +135,7 @@ describe('BoardPage', () => {
 			"won't do 0"
 		]);
 		const running = within(column('running')).getByRole('listitem');
-		expect(running.textContent?.replace(/\s+/g, ' ').trim()).toBe('#102 Build it subtask of Epic do codex 1h ago');
+		expect(running.textContent?.replace(/\s+/g, ' ').trim()).toBe('#2 Build it subtask of Epic do codex 1h ago');
 		expect(running.querySelector('time')?.getAttribute('title')).toBe('Dec 6, 2026, 11:00 UTC');
 		expect(within(running).getByRole('link').getAttribute('href')).toBe('/tasks/2');
 		const projects = within(screen.getByRole('navigation', { name: 'Projects' })).getAllByRole('link');
@@ -147,11 +147,11 @@ describe('BoardPage', () => {
 	});
 
 	it('shows a task ready to merge in its own column, apart from review', async () => {
-		const ready = summary({ id: '6', vikunjaId: 106, title: 'Merge it', status: 'READY_TO_MERGE' });
+		const ready = summary({ id: '6', title: 'Merge it', status: 'READY_TO_MERGE' });
 		renderPage({ load: loader(boardPage(board([REVIEW, ready]))) });
 		await settle();
 		const card = within(column('ready to merge')).getByRole('listitem');
-		expect(card.textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^#106 Merge it /);
+		expect(card.textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^#6 Merge it /);
 		expect(within(column('review')).getAllByRole('listitem')).toHaveLength(1);
 	});
 
@@ -171,15 +171,15 @@ describe('BoardPage', () => {
 		const stripe = card('Build it').querySelector('.stripe')!;
 		// Parent 13: 13 mod 6 = 1, tone 2.
 		expect(stripe.className).toContain('parent-2');
-		expect(stripe.getAttribute('title')).toBe('Subtask of #113 Epic');
+		expect(stripe.getAttribute('title')).toBe('Subtask of #13 Epic');
 		expect(card('Plan it').querySelector('.stripe')).toBeNull();
 	});
 
 	it("uses each project's assigned color for its cards' borders", async () => {
 		const tasks = PROJECT_COLORS.map((color, i) =>
-			summary({ id: `${i + 20}`, vikunjaId: i + 120, project: color, title: `${color} task` })
+			summary({ id: `${i + 20}`, project: color, title: `${color} task` })
 		);
-		tasks.push(summary({ id: '30', vikunjaId: 130, project: 'plain', title: 'plain task' }));
+		tasks.push(summary({ id: '30', project: 'plain', title: 'plain task' }));
 		const projects = [...PROJECT_COLORS.map((color) => projectEntry(color, { color })), projectEntry('plain')];
 		renderPage({ load: loader(boardPage(board(tasks, [], null), projects)), project: null });
 		await settle();
@@ -192,8 +192,8 @@ describe('BoardPage', () => {
 	});
 
 	it("draws an RGB project color as its cards' border", async () => {
-		const tasks = [summary({ id: '40', vikunjaId: 140, project: 'rgb', title: 'rgb task' })];
-		tasks.push(summary({ id: '41', vikunjaId: 141, project: 'plain', title: 'plain task' }));
+		const tasks = [summary({ id: '40', project: 'rgb', title: 'rgb task' })];
+		tasks.push(summary({ id: '41', project: 'plain', title: 'plain task' }));
 		const projects = [projectEntry('rgb', { color: '#123abc' }), projectEntry('plain')];
 		renderPage({ load: loader(boardPage(board(tasks, [], null), projects)), project: null });
 		await settle();
@@ -219,7 +219,7 @@ describe('BoardPage', () => {
 	});
 
 	it('shows an archived task as such, and does not let it be dragged', async () => {
-		const archived = summary({ id: '9', vikunjaId: 109, title: 'Old one', status: 'BACKLOG', archived: true });
+		const archived = summary({ id: '9', title: 'Old one', status: 'BACKLOG', archived: true });
 		renderPage({ load: loader(boardPage(board([archived]))) });
 		await settle();
 		expect(card('Old one').getAttribute('draggable')).toBe('false');

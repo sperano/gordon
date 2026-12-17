@@ -61,16 +61,16 @@ func (b Builder) chosenCores(in Input) (int, bool, error) {
 
 // sourceLabels are the labels selecting a run's cores, memory and
 // architecture: its fresh task's
-// for a Vikunja run, and for a run on a pull request its linked task's
+// for a task run, and for a run on a pull request its linked task's
 // (route.PRTask), never the pull request's own labels; none for a pull
 // request linked to no task.
 func sourceLabels(in Input) []string {
 	switch {
-	case in.Event.Vikunja != nil:
+	case in.Event.OnTask != nil:
 		if in.State.Task != nil {
 			return in.State.Task.Labels
 		}
-		return in.Event.Vikunja.Task.Labels
+		return in.Event.OnTask.Task.Labels
 	case in.Event.GitHub != nil && in.State.PRTask != nil:
 		return in.State.PRTask.Labels
 	default:
@@ -79,12 +79,12 @@ func sourceLabels(in Input) []string {
 }
 
 // sourceResources are the cores and memory choices of the task row a
-// run's labels come from (sourceLabels): its fresh task's for a Vikunja
+// run's labels come from (sourceLabels): its fresh task's for a task
 // run, its linked task's for a run on a pull request; none when unread
 // or without a task.
 func sourceResources(in Input) route.Resources {
 	switch {
-	case in.Event.Vikunja != nil && in.State.TaskResources != nil:
+	case in.Event.OnTask != nil && in.State.TaskResources != nil:
 		return *in.State.TaskResources
 	case in.Event.GitHub != nil && in.State.PRTask != nil:
 		return in.State.PRTask.Resources

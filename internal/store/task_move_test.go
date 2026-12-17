@@ -14,14 +14,14 @@ import (
 const moveTarget = "vikunja/task/12"
 
 // moveRow is task 12's row, in project vigie.
-var moveRow = store.TaskRow{VikunjaID: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog, Mode: store.ModeDo}
+var moveRow = store.TaskRow{Key: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog, Mode: store.ModeDo}
 
 // syncMoveRow writes task 12's row in project.
 func syncMoveRow(t *testing.T, s *store.Store, project string) {
 	t.Helper()
 	row := moveRow
 	row.Project = project
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{row}, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -111,43 +111,5 @@ func TestWithMoveTaskSuperseded(t *testing.T) {
 				t.Errorf("project = %q, %v; want %s", project, err, want)
 			}
 		})
-	}
-}
-
-// TestWithMoveTaskWaitsForTheSyncPass: a move made while the import
-// holds the task sync's pass lock writes its row once the pass is over,
-// so the pass's old project (read before the move) does not stay.
-func TestWithMoveTaskWaitsForTheSyncPass(t *testing.T) {
-	s, dbURL := storetest.Open(t)
-	syncMoveRow(t, s, "vigie")
-	key := seedAction(t, dbURL, action.MoveTask, moveTarget, "c1", store.ActionRunning, "")
-	moved := make(chan struct{})
-	done := make(chan error, 1)
-	lock, err := s.TaskSyncPassLock(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer lock.Close(ctx)
-	err = lock.Hold(ctx, func(ctx context.Context) error {
-		go func() {
-			_, err := s.WithMoveTask(ctx, moveTarget, key, 12, "dummy", func(context.Context) error {
-				close(moved)
-				return nil
-			})
-			done <- err
-		}()
-		<-moved
-		waitForLockWaiter(t, dbURL)
-		syncMoveRow(t, s, "vigie")
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("Hold = %v", err)
-	}
-	if err := <-done; err != nil {
-		t.Fatalf("WithMoveTask = %v", err)
-	}
-	if project, err := s.TaskProject(ctx, 12); err != nil || project != "dummy" {
-		t.Errorf("project = %q, %v; want dummy", project, err)
 	}
 }

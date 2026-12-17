@@ -1,0 +1,120 @@
+{
+  "description": "A next subtask carrying no-agent waits for the owner: one notice on the parent.",
+  "delivery": {
+    "source": "task",
+    "body": {
+      "event_name": "task.updated",
+      "data": {
+        "task": {
+          "id": 4380,
+          "project_id": 3
+        },
+        "gordon": {
+          "requeue": "task/updated/4381/x",
+          "depth": 1
+        }
+      }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4380,
+      "project_id": 3,
+      "done": false,
+      "labels": [
+        "chain",
+        "in progress"
+      ],
+      "assignees": [
+        "claude-opus"
+      ],
+      "relations": {
+        "subtasks": [
+          {
+            "id": 4381,
+            "project_id": 3,
+            "done": false
+          }
+        ]
+      },
+      "gordon_only": true
+    },
+    "subtasks": [
+      {
+        "id": 4381,
+        "project_id": 3,
+        "done": false,
+        "labels": [
+          "no-agent"
+        ],
+        "assignees": [],
+        "index": 1,
+        "gordon_only": true
+      }
+    ]
+  },
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4380,
+        "status": "running"
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "act",
+    "delivery_key": "task/updated/4380/d83c49e35f59dde91065c8d1e44ee881",
+    "request_key": "task/4380",
+    "families": [
+      {
+        "family": "task-implement",
+        "project": "hollingsworth",
+        "outcome": "ignore",
+        "reason": "no-start-waiting"
+      },
+      {
+        "family": "task-chain",
+        "project": "hollingsworth",
+        "outcome": "act",
+        "actions": [
+          {
+            "key": "post-notice:vikunja/task/4380:chain-waiting:4381",
+            "kind": "post-notice",
+            "target": "vikunja/task/4380",
+            "value": "chain-waiting",
+            "detail": "4381"
+          }
+        ],
+        "schedule": {
+          "parent": 4380,
+          "project_id": 3,
+          "project": "hollingsworth",
+          "parallel": false,
+          "nodes": [
+            {
+              "task_id": 4381,
+              "state": "held"
+            }
+          ]
+        }
+      }
+    ],
+    "status_change": {
+      "task_id": 4380,
+      "status": "waiting_on_you",
+      "from": [
+        "queued",
+        "running",
+        "waiting_on_you"
+      ],
+      "seed": {
+        "project": "hollingsworth",
+        "title": "",
+        "mode": "implement"
+      }
+    }
+  }
+}

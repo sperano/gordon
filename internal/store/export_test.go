@@ -42,6 +42,22 @@ func (s *Store) MigrateV2Before(ctx context.Context, name string) error {
 	return fmt.Errorf("no v2 migration %s", name)
 }
 
+// ApplyV2 applies the one v2 migration named name (its file name) to a
+// database migrated up to it, for a test of that migration alone.
+func (s *Store) ApplyV2(ctx context.Context, name string) error {
+	for _, m := range trackV2.embedded() {
+		if m.name == name {
+			conn, err := s.pool.Acquire(ctx)
+			if err != nil {
+				return err
+			}
+			defer conn.Release()
+			return apply(ctx, conn.Conn(), trackV2, m)
+		}
+	}
+	return fmt.Errorf("no v2 migration %s", name)
+}
+
 // migrateTrackTo applies tr's first n migrations.
 func (s *Store) migrateTrackTo(ctx context.Context, tr track, n int) error {
 	ms := tr.embedded()
@@ -124,3 +140,19 @@ const AgentCommandLockPrefix = agentCommandLockPrefix
 // APITokenNameLockPrefix exposes the mint's per-owner lock key prefix to
 // the external tests.
 const APITokenNameLockPrefix = apiTokenNameLockPrefix
+
+// MigrateBefore applies the v1 migrations that come before the one named
+// name (its file name): a database an earlier release migrated, for the
+// test of a stamped v1 migration.
+func (s *Store) MigrateBefore(ctx context.Context, name string) error {
+	for i, m := range trackV1.embedded() {
+		if m.name == name {
+			return s.migrateTrackTo(ctx, trackV1, i)
+		}
+	}
+	return fmt.Errorf("no v1 migration %s", name)
+}
+
+// PushSubscriptionsLock exposes SavePushSubscription's advisory lock key
+// to the store's tests.
+const PushSubscriptionsLock = pushSubscriptionsLock

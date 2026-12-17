@@ -1,7 +1,7 @@
 // What the thread page sent and is waiting on: each message or command
 // from the click until the transcript says what became of it. An item is
 // replaced, never changed in place, so the page re-renders what changed.
-import { commandKey, outcomeOf, taskKey, type CommandTask, type Outcome, type Receipt } from './commands';
+import { webOutcomeOf, type Outcome, type Receipt } from './commands';
 import type { Entry } from './thread';
 
 export interface Sent {
@@ -34,6 +34,23 @@ export const STORED_OUTCOME_POLL_MS = 5_000;
 /** How long it keeps asking, in visible time: past it, the page says to look at the task. */
 export const STORED_OUTCOME_POLL_LIMIT_MS = 10 * 60_000;
 
+/** How long a command's result the page did not see done (not sent, refused, failed, unknown)
+ * stays in the row before it clears: longer than a done one's, to read why. */
+export const COMMAND_PROBLEM_MS = 30_000;
+
+/** How long a command's result stays before the page clears it, from when it reached it:
+ * a done one as a created task's notice (doneMs), any other settled one COMMAND_PROBLEM_MS,
+ * and one still on its way or waiting for the worker not yet (undefined). */
+export function commandFadeMs(item: Tracked, doneMs: number): number | undefined {
+	if (item.state === 'failed') {
+		return COMMAND_PROBLEM_MS;
+	}
+	if (item.state === 'sending' || item.outcome.state === 'waiting') {
+		return undefined;
+	}
+	return item.outcome.state === 'recorded' ? doneMs : COMMAND_PROBLEM_MS;
+}
+
 function message(e: unknown): string {
 	return e instanceof Error ? e.message : String(e);
 }
@@ -65,6 +82,9 @@ export class Outbox {
 		if (!item || item.state !== 'failed') {
 			return Promise.resolve();
 		}
+		// Sent again, it no longer fades as the failure it was.
+		clearTimeout(this.fading.get(key));
+		this.fading.delete(key);
 		const again: Sent = { ...item, state: 'sending', error: undefined };
 		this.replace(again);
 		return this.run(again);
@@ -105,24 +125,23 @@ export class Outbox {
 	}
 
 	/** The keys of the stored items neither the transcript nor their row has decided. */
-	undecided(task: CommandTask, entries: Entry[]): string[] {
-		return this.tracked(task, entries)
+	undecided(entries: Entry[]): string[] {
+		return this.tracked(entries)
 			.filter((i) => i.state === 'stored' && i.outcome.state === 'waiting')
 			.map((i) => i.key);
 	}
 
 	/** Whether the slot has an item still on its way or waiting for the worker. */
-	busy(slot: string, task: CommandTask, entries: Entry[]): boolean {
-		return this.tracked(task, entries).some(
+	busy(slot: string, entries: Entry[]): boolean {
+		return this.tracked(entries).some(
 			(i) => i.slot === slot && (i.state === 'sending' || (i.state === 'stored' && i.outcome.state === 'waiting'))
 		);
 	}
 
 	/** Each item with its outcome in the transcript, else the one its stored row was read to say. */
-	tracked(task: CommandTask, entries: Entry[]): Tracked[] {
-		const key = taskKey(task);
+	tracked(entries: Entry[]): Tracked[] {
 		return this.items.map((i) => {
-			const outcome = outcomeOf(commandKey(key, i.key), entries);
+			const outcome = webOutcomeOf(i.key, entries);
 			const inThread = outcome.state !== 'waiting';
 			return { ...i, outcome: inThread ? outcome : (this.read[i.key] ?? outcome), inThread };
 		});

@@ -26,7 +26,7 @@ func messageSent(t event.Task) sample {
 // a plan.
 func messageSentAs(name event.CommandName, t event.Task) sample {
 	body, _ := json.Marshal(event.Command{Key: "web-k1", Task: t.ID, Name: name, Text: messageText})
-	return sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID}, route.State{Task: &t}, run.TaskKey{}}
+	return sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID}, route.State{Task: &t}, 0}
 }
 
 // TestMessageFollowUpIsBuilt renders the follow-up of a Gordon-owned
@@ -61,7 +61,7 @@ func TestMessageFollowUpIsBuilt(t *testing.T) {
 			}
 			prompt := rn.Task.Spec.Prompt
 			for _, want := range []string{
-				"Owner: eric\nMessage: 42 (sent through Gordon, not a Vikunja comment)\n",
+				"Owner: eric\nMessage: 42 (sent through Gordon)\n",
 				"the owner's\nmessage (Markdown).\n",
 				"<request>\n" + messageText + "\n</request>",
 			} {

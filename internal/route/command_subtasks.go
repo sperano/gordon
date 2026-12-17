@@ -32,13 +32,14 @@ const (
 	// ReasonProposalsDecided is a go or no-go on proposals the owner
 	// decided already.
 	ReasonProposalsDecided = "proposals-decided"
-	// ReasonOwnerOnly refuses a go or no-go stored under an agent's or
-	// Gordon's own key: only the owner decides an agent's proposals.
+	// ReasonOwnerOnly refuses a go or no-go stored under an agent's key
+	// that is no ask's, or under Gordon's own key: only the owner, or an
+	// ask for the owner, decides an agent's proposals.
 	ReasonOwnerOnly = "owner-only"
 	// ReasonNoWake ignores a wake the store holds no fired record of.
 	ReasonNoWake = "no-wake"
 	// ReasonProposalNotApproved refuses a start (the owner's start
-	// command, a card moved into Doing, a chain's or the scheduler's
+	// command, a start waiting for its blockers, a chain's or the scheduler's
 	// step) of an agent's subtask the owner has not approved: proposed or
 	// rejected. Only the owner's go approves one.
 	ReasonProposalNotApproved = "proposal-not-approved"
@@ -50,7 +51,7 @@ const (
 func BatchKey(parent int64, key string) string { return fmt.Sprintf("t%d.%s", parent, key) }
 
 // SubtaskKey is the create-task key of the subtask at position of the
-// batch: the mark its Vikunja task carries, and its proposal's key.
+// batch: the mark its task carries, and its proposal's key.
 func SubtaskKey(batch string, position int) string { return fmt.Sprintf("%s.%d", batch, position) }
 
 // runSubtaskCommand decides an agent-created subtask command (the old
@@ -175,7 +176,7 @@ func (r Router) agentName(t event.Task) string {
 }
 
 // cmdWaitSubtasks records the agent's wake request over the subtasks
-// it names (Vikunja ids of its agent subtasks), or over every agent
+// it names (task keys of its agent subtasks), or over every agent
 // subtask of t no fired wake reported: one pending wake per task, a new
 // request joining it.
 func cmdWaitSubtasks(fd *FamilyDecision, c event.Command, t event.Task, st State) *SubtaskWrites {
@@ -198,16 +199,20 @@ func cmdWaitSubtasks(fd *FamilyDecision, c event.Command, t event.Task, st State
 }
 
 // cmdDecideSubtasks is the owner's go or no-go on t's proposals: those
-// named, or every one still waiting. Only the owner decides: a command
-// under an agent's or Gordon's own key is refused (the MCP server sends
-// none, and Parse refuses one on an agent's or a synthetic row). The
+// named, or every one still waiting. Only the owner decides, or an ask
+// for the owner (event.AskKeyPrefix): a command under Gordon's own key or
+// an agent's that is no ask's is refused (the MCP server sends none but
+// an ask's, and Parse refuses one on a synthetic row or an agent's row
+// that is no ask's). An ask's decides an archived parent's too
+// (touchesArchived): its proposals' subtasks are live tasks. The
 // store makes each transition once, from proposed; a no-go naming an
 // approved subtask not created yet rejects it too (Rejectable). A
 // rejected subtask already created is closed as won't do. A done parent
 // is decided too: an agent proposes follow-ups and its pull request
 // merging closes the parent before the owner reads them.
 func cmdDecideSubtasks(fd *FamilyDecision, c event.Command, t event.Task, st State) *SubtaskWrites {
-	if strings.HasPrefix(c.Key, event.AgentKeyPrefix) || strings.HasPrefix(c.Key, event.SyntheticKeyPrefix) {
+	agent := strings.HasPrefix(c.Key, event.AgentKeyPrefix) && !strings.HasPrefix(c.Key, event.AskKeyPrefix)
+	if agent || strings.HasPrefix(c.Key, event.SyntheticKeyPrefix) {
 		fd.Outcome, fd.Reason = Reject, ReasonOwnerOnly
 		return nil
 	}

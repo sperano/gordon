@@ -36,7 +36,7 @@ func (s StateReader) recordPR(ctx context.Context, pr event.PullRequest, withFil
 
 // readSiblings reads the subtasks of the parents of the readiness
 // state's task, the task included: their index and done from each
-// parent read fresh from Vikunja, the rest from the ledger. Parent is
+// parent read fresh, the rest from the ledger. Parent is
 // the lowest parent id. Nothing is read for a task without a parent or
 // without a recorder.
 func (s StateReader) readSiblings(ctx context.Context, rd *route.Readiness) error {

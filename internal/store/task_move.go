@@ -10,12 +10,10 @@ import (
 )
 
 // WithMoveTask runs move holding target's lock (WithTargetLock's) for
-// the move-task action keyed key, then sets the project of the Vikunja
+// the move-task action keyed key, then sets the project of the
 // task vikunjaID's row to project on the lock's own transaction (a task
-// without a row has nothing to write: the task sync derives it from the
-// moved Vikunja task), once no task sync pass runs: a pass that listed
-// the task before the move would otherwise write its old project over
-// the new one. It returns superseded, without calling move, when
+// without a row has nothing to write). It returns superseded, without
+// calling move, when
 // a move-task of target queued after this one is still to run or was
 // made: that one carries the later choice, whichever takes the lock
 // first.
@@ -31,11 +29,6 @@ func (s *Store) WithMoveTask(ctx context.Context, target, key string, vikunjaID 
 		if err := move(ctx); err != nil {
 			return err
 		}
-		// The pass takes no target lock, so waiting here holding this one
-		// cannot deadlock it.
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", taskPassLockKey); err != nil {
-			return fmt.Errorf("task sync pass lock: %w", err)
-		}
 		if _, err := tx.Exec(ctx, `UPDATE tasks SET project = $2, updated_at = now()
 			WHERE task_key = $1 AND project <> $2`, vikunjaID, project); err != nil {
 			return fmt.Errorf("set project of task %d: %w", vikunjaID, err)
@@ -45,7 +38,7 @@ func (s *Store) WithMoveTask(ctx context.Context, target, key string, vikunjaID 
 	return superseded, err
 }
 
-// TaskProject reads the project of the Vikunja task vikunjaID's row;
+// TaskProject reads the project of the task vikunjaID's row;
 // ErrNoTaskRow when it has no row.
 func (s *Store) TaskProject(ctx context.Context, vikunjaID int64) (string, error) {
 	var project string

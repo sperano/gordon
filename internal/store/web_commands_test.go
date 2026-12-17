@@ -125,7 +125,8 @@ func ownerCommands() []event.Command {
 	cancelBuild := event.Command{Key: event.WebKeyPrefix + "cancel-build", Name: event.CommandCancelBuild, Build: "b-1"}
 	return []event.Command{do, plan, note, start, webCommand(event.CommandCancel, "cancel"), webCommand(event.CommandClose, "close"),
 		webCommand(event.CommandComplete, "complete"),
-		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"), rel,
+		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"),
+		webCommand(event.CommandCancelMergeWhenGreen, "cmwg"), rel,
 		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, fix, setAgent, resources, webCreate("create"),
 		approve, reject, move, webCommand(event.CommandDelete, "delete"), cancelBuild}
 }
@@ -262,7 +263,7 @@ func forgedWebRows(t *testing.T) map[string]store.Delivery {
 		"unprefixed key":  with(func(d *store.Delivery) { d.DeliveryKey = "command/task/101/k" }),
 		"synthetic start": with(func(d *store.Delivery) { d.Headers[store.SyntheticHeader] = store.SyntheticStart }),
 		"agent command":   with(func(d *store.Delivery) { d.Headers[event.AgentCommandHeader] = "1" }),
-		"other kind":      with(func(d *store.Delivery) { d.Kind = event.VikunjaTaskCommentCreated }),
+		"other kind":      with(func(d *store.Delivery) { d.Kind = event.TaskUpdated }),
 	}
 	maps.Copy(rows, forgedGlobalRows(t, start))
 	return rows

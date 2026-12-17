@@ -53,9 +53,9 @@ func setAgent(t *testing.T, s *store.Store, key string, id int64, agent string) 
 // is refused (ErrNoTaskRow).
 func TestWithSetAgent(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	row := store.TaskRow{VikunjaID: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog, Mode: store.ModeDo,
+	row := store.TaskRow{Key: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog, Mode: store.ModeDo,
 		Agent: "claude-opus"}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{row}, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 		t.Fatal(err)
 	}
 	key := seedSetAgent(t, dbURL, "c1", store.ActionRunning, "")
@@ -67,7 +67,7 @@ func TestWithSetAgent(t *testing.T) {
 			t.Fatalf("agent = %q, %v after the write; want gpt-sol", agent, err)
 		}
 		row.Agent, row.Title = sync, row.Title+"!"
-		if _, err := s.SyncTasks(ctx, []store.TaskRow{row}, nil); err != nil {
+		if _, err := s.SeedTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 			t.Fatal(err)
 		}
 		if agent, err := s.TaskAgent(ctx, 12); err != nil || agent != "gpt-sol" {
@@ -86,9 +86,9 @@ func TestWithSetAgent(t *testing.T) {
 // its error.
 func TestWithSetAgentSwapFails(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	row := store.TaskRow{VikunjaID: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog, Mode: store.ModeDo,
+	row := store.TaskRow{Key: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog, Mode: store.ModeDo,
 		Agent: "claude-opus"}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{row}, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 		t.Fatal(err)
 	}
 	key := seedSetAgent(t, dbURL, "c1", store.ActionRunning, "")
@@ -120,9 +120,9 @@ func TestWithSetAgentSuperseded(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, dbURL := storetest.Open(t)
-			row := store.TaskRow{VikunjaID: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog,
+			row := store.TaskRow{Key: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog,
 				Mode: store.ModeDo, Agent: "claude-opus"}
-			if _, err := s.SyncTasks(ctx, []store.TaskRow{row}, nil); err != nil {
+			if _, err := s.SeedTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 				t.Fatal(err)
 			}
 			seedSetAgent(t, dbURL, "c0", store.ActionDone, "")

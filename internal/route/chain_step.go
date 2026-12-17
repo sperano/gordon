@@ -15,9 +15,9 @@ import (
 const ReasonChainStuck = "subtasks-held"
 
 // ReasonChainArchived is a chain kept by an archived task whose row is
-// open (the Vikunja import archives the open tasks of a project Gordon
-// does not route): a subtask Gordon can never start, or a task blocking
-// one. It waits on the owner, who closes or unarchives it.
+// open (the retired import from Vikunja archived the open tasks of a project
+// Gordon does not route): a subtask Gordon can never start, or a task
+// blocking one. It waits on the owner, who closes it.
 const ReasonChainArchived = "subtask-archived-open"
 
 // planned is one subtask of a chain step: its node and whether it carries
@@ -31,24 +31,20 @@ type planned struct {
 	archived, waitsOnArchived bool
 }
 
-// chainStep waits, starts subtasks, or finishes (run_chain). A chain
-// just started acts even when it only waits (its row goes running, or
-// queued while every open subtask is blocked), so its next decisions step
-// it; one with no subtasks is not started. Its schedule (the subtasks'
+// chainStep waits or starts subtasks (run_chain): a step that writes
+// nothing is ignored. Its schedule (the subtasks'
 // nodes) is the family's, which the store records and whose starts it
 // admits.
-func (r Router) chainStep(fd *FamilyDecision, proj profile.Project, parent event.Task, agent string, st State, led Ledger, started bool) {
+func (r Router) chainStep(fd *FamilyDecision, proj profile.Project, parent event.Task, agent string, st State, led Ledger) {
 	subs := slices.SortedFunc(slices.Values(st.Subtasks), scheduleOrder)
 	fd.Outcome = Act
 	switch {
 	case len(subs) == 0:
 		fd.Reason = ReasonChainNoTasks
 	default:
-		nodes := r.plan(subs, st, led)
-		if !slices.ContainsFunc(nodes, func(p planned) bool { return p.node.State != NodeFinished }) {
-			fd.Reason = ReasonChainComplete
-			r.complete(fd, parent, st)
-		} else if proj.ParallelSubtasks {
+		// A complete chain never gets here: Router.chain completes it.
+		nodes := r.plan(parent.ID, subs, st, led)
+		if proj.ParallelSubtasks {
 			r.stepParallel(fd, parent, agent, nodes)
 		} else {
 			r.stepSequential(fd, parent, agent, nodes)
@@ -57,8 +53,7 @@ func (r Router) chainStep(fd *FamilyDecision, proj profile.Project, parent event
 	}
 	// One kept by an archived open task acts, writing nothing, so its
 	// row shows it waits on the owner: nothing else will wake it.
-	if len(fd.Actions) == 0 && len(fd.Starts) == 0 && (!started || fd.Reason == ReasonChainNoTasks) &&
-		fd.Reason != ReasonChainArchived {
+	if len(fd.Actions) == 0 && len(fd.Starts) == 0 && fd.Reason != ReasonChainArchived {
 		fd.Outcome = Ignore
 	}
 }
@@ -79,8 +74,8 @@ func schedule(parent event.Task, proj profile.Project, nodes []planned) *Schedul
 // open task (an archived one with its row open included), or startable
 // (no state yet: the step decides); the step then marks the blocked ones
 // on a cycle (deadlocks).
-func (r Router) plan(subs []event.Task, st State, led Ledger) []planned {
-	stopped, noAgent := r.startedBy(st.Comments), r.Config.Policy.NoAgentLabel
+func (r Router) plan(parent int64, subs []event.Task, st State, led Ledger) []planned {
+	stopped, noAgent := startedBy(parent, st.Comments), r.Config.Policy.NoAgentLabel
 	out := make([]planned, len(subs))
 	for i, t := range subs {
 		t = closedArchivedAsDone(t, led)
@@ -112,7 +107,7 @@ func (r Router) plan(subs []event.Task, st State, led Ledger) []planned {
 }
 
 // closedArchivedAsDone is subtask t as the schedule reads it: an archived
-// task whose row is closed (done or won't do: the Vikunja import's tasks
+// task whose row is closed (done or won't do: the imported tasks
 // done in Vikunja) is a done one, read-only, which the chain never
 // starts; so is such a task blocking t, which unblocks it. An archived
 // task whose row is open stays open: it holds or blocks.

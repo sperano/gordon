@@ -11,7 +11,7 @@ import (
 )
 
 // RecordPullRequest records an agent pull request (its head branch names
-// its task, which needs a Vikunja id: the table is keyed by it) as read
+// its task by Gordon id; the table is keyed by its ledger key) as read
 // fresh from GitHub: its head, its state and, read
 // withFiles, its changed files (else the files last read stay). A merged
 // pull request stays merged. When this read finds it merged or closed,
@@ -55,10 +55,11 @@ func (s *Store) RecordPullRequest(ctx context.Context, pr event.PullRequest, wit
 // wakeSiblingPRs queues a readiness decision of each open pull request
 // of a sibling of task (a subtask of one of its parents), keyed by the
 // closed pull request: queued once per closing. The payload's head
-// branch is the sibling's agent branch (runTaskKey): notification data
-// only, the readiness read takes the fresh pull request by its number.
+// branch is the sibling's agent branch, kelos/task-<its Gordon id>:
+// notification data only, the readiness read takes the fresh pull
+// request by its number.
 func wakeSiblingPRs(ctx context.Context, tx pgx.Tx, task int64, closed event.PullRequest) error {
-	rows, err := tx.Query(ctx, `SELECT DISTINCT f.repository, f.number, f.vikunja_id, f.head_sha
+	rows, err := tx.Query(ctx, `SELECT DISTINCT f.repository, f.number, c.id, f.head_sha
 		FROM pull_request_files f
 		JOIN tasks c ON c.task_key = f.vikunja_id
 		JOIN task_relations r ON r.task_id = c.id AND r.kind = 'parent'
@@ -73,7 +74,7 @@ func wakeSiblingPRs(ctx context.Context, tx pgx.Tx, task int64, closed event.Pul
 		var p event.PullRequest
 		var id int64
 		err := r.Scan(&p.Repository, &p.Number, &id, &p.HeadSHA)
-		p.HeadRef, p.State = run.VikunjaRef(id).Branch(), "open"
+		p.HeadRef, p.State = run.GordonRef(id).Branch(), "open"
 		return p, err
 	})
 	if err != nil {
@@ -81,9 +82,6 @@ func wakeSiblingPRs(ctx context.Context, tx pgx.Tx, task int64, closed event.Pul
 	}
 	ds := make([]Delivery, 0, len(open))
 	for _, p := range open {
-		if err := siblingHead(ctx, tx, &p); err != nil {
-			return err
-		}
 		guid := fmt.Sprintf("gordon-readiness/%s/%d/%s/after/%s/%d", p.Repository, p.Number, p.HeadSHA,
 			closed.Repository, closed.Number)
 		d, err := GitHubSynthetic(event.GitHubEventPullRequest, guid, event.PullRequestPayload(event.ActionReadiness, p))
@@ -96,9 +94,9 @@ func wakeSiblingPRs(ctx context.Context, tx pgx.Tx, task int64, closed event.Pul
 	return err
 }
 
-// Siblings reads, for the tasks ids (Vikunja ids), each one's row status
+// Siblings reads, for the tasks ids (task keys), each one's row status
 // ("" without a row), the tasks of ids blocking it, and its recorded
-// pull requests; Index and Done are Vikunja's, left to the caller.
+// pull requests; Index and Done are left to the caller.
 func (s *Store) Siblings(ctx context.Context, ids []int64) ([]route.Sibling, error) {
 	byID := make(map[int64]*route.Sibling, len(ids))
 	out := make([]route.Sibling, len(ids))
@@ -162,7 +160,7 @@ func (s *Store) siblingPRs(ctx context.Context, ids []int64, byID map[int64]*rou
 }
 
 // OpenPullRequestFiles is the web role's read of the files the open
-// recorded pull requests of the tasks ids (Vikunja ids) change, by task,
+// recorded pull requests of the tasks ids (task keys) change, by task,
 // each once, sorted; a task without one is absent.
 func (s *Store) OpenPullRequestFiles(ctx context.Context, ids []int64) (map[int64][]string, error) {
 	rows, err := s.pool.Query(ctx, `SELECT vikunja_id, array_agg(DISTINCT f ORDER BY f)
@@ -179,16 +177,4 @@ func (s *Store) OpenPullRequestFiles(ctx context.Context, ids []int64) (map[int6
 		return nil
 	})
 	return out, err
-}
-
-// siblingHead names p's head by the Gordon id its task's runs are
-// branched by, when they are (runTaskKey: a row not keeping its
-// kelos/vikunja-<id> branch); p's head names its Vikunja task.
-func siblingHead(ctx context.Context, tx pgx.Tx, p *event.PullRequest) error {
-	ref, _ := run.ParseBranch(p.HeadRef)
-	key, ok, err := runTaskKey(ctx, tx, ref.ID)
-	if ok && !key.VikunjaBranch {
-		p.HeadRef = run.GordonRef(key.GordonID).Branch()
-	}
-	return err
 }

@@ -14,7 +14,7 @@ import (
 // Won't Do label, after cancelling its live runs; a done task is refused.
 func TestCommandComplete(t *testing.T) {
 	r := router()
-	_, fd := decideCmd(t, r, event.Command{Name: event.CommandComplete}, route.State{Task: inBucket("To-Do", nil)}, replay.Ledger{})
+	_, fd := decideCmd(t, r, event.Command{Name: event.CommandComplete}, route.State{Task: openTask(nil)}, replay.Ledger{})
 	expectFamily(t, fd, run.TaskCommand, route.Act, "")
 	if got, want := keys(fd.Actions), []string{"mark-done:vikunja/task/5"}; !slices.Equal(got, want) {
 		t.Fatalf("actions %v, want %v", got, want)
@@ -23,7 +23,7 @@ func TestCommandComplete(t *testing.T) {
 		t.Errorf("done waits for %q, want nothing", fd.Actions[0].After)
 	}
 
-	tk := inBucket("Doing", []string{"in progress", "queued"}, "claude-opus")
+	tk := openTask([]string{"in progress", "queued"}, "claude-opus")
 	_, fd = decideCmd(t, r, event.Command{Name: event.CommandComplete}, route.State{Task: tk}, replay.Ledger{Runs: []route.RunRecord{liveRun}})
 	expectFamily(t, fd, run.TaskCommand, route.Act, "")
 	if got, want := keys(fd.Actions), []string{"cancel-run:vikunja/task/5", "mark-done:vikunja/task/5"}; !slices.Equal(got, want) {
@@ -34,7 +34,7 @@ func TestCommandComplete(t *testing.T) {
 		t.Errorf("cancel %+v, done %+v: want task 5's live run %s cancelled, then done", cancel, done, liveRun.Name)
 	}
 
-	_, fd = decideCmd(t, r, event.Command{Name: event.CommandComplete}, route.State{Task: &event.Task{ID: 5, ProjectID: 136, Done: true}}, replay.Ledger{})
+	_, fd = decideCmd(t, r, event.Command{Name: event.CommandComplete}, route.State{Task: &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}}, replay.Ledger{})
 	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonTaskDone)
 }
 
@@ -43,7 +43,7 @@ func TestCommandComplete(t *testing.T) {
 // (after cancelling its live runs), so it ends done, not won't do.
 func TestCommandCompleteReopenedWontDo(t *testing.T) {
 	r := router()
-	reopened := inBucket("To-Do", []string{route.WontDoLabel})
+	reopened := openTask([]string{route.WontDoLabel})
 	_, fd := decideCmd(t, r, event.Command{Name: event.CommandComplete}, route.State{Task: reopened}, replay.Ledger{})
 	expectFamily(t, fd, run.TaskCommand, route.Act, "")
 	if got, want := keys(fd.Actions), []string{"remove-label:vikunja/task/5:Won't Do", "mark-done:vikunja/task/5"}; !slices.Equal(got, want) {
@@ -54,7 +54,7 @@ func TestCommandCompleteReopenedWontDo(t *testing.T) {
 		t.Errorf("unlabel %+v, done %+v: want the label removed, then done", unlabel, done)
 	}
 
-	tk := inBucket("Doing", []string{route.WontDoLabel, "in progress"}, "claude-opus")
+	tk := openTask([]string{route.WontDoLabel, "in progress"}, "claude-opus")
 	_, fd = decideCmd(t, r, event.Command{Name: event.CommandComplete}, route.State{Task: tk}, replay.Ledger{Runs: []route.RunRecord{liveRun}})
 	expectFamily(t, fd, run.TaskCommand, route.Act, "")
 	want := []string{"cancel-run:vikunja/task/5", "remove-label:vikunja/task/5:Won't Do", "mark-done:vikunja/task/5"}
@@ -72,12 +72,12 @@ func TestCommandCompleteReopenedWontDo(t *testing.T) {
 // changes nothing.
 func TestCompleteStatus(t *testing.T) {
 	r := router()
-	open := inBucket("Doing", nil, "claude-opus")
+	open := openTask(nil, "claude-opus")
 	open.Title = "T"
 	d, _ := decideCmd(t, r, event.Command{Name: event.CommandComplete}, route.State{Task: open}, replay.Ledger{})
 	completable := append(slices.Clone(route.OpenStatuses), route.StatusWontDo)
 	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "done", From: completable, Seed: sillageSeed})
-	done := inBucket("Done", nil, "claude-opus")
+	done := openTask(nil, "claude-opus")
 	done.Done = true
 	d, _ = decideCmd(t, r, event.Command{Name: event.CommandComplete}, route.State{Task: done}, replay.Ledger{})
 	expectChange(t, d.StatusChange, nil)

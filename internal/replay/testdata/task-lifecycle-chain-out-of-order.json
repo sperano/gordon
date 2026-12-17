@@ -1,0 +1,114 @@
+{
+  "description": "A late requeue of a chain under way is decided on the fresh state and the rows: the subtask already started (its row running) is in flight, so the chain waits.",
+  "delivery": {
+    "source": "task",
+    "body": {
+      "event_name": "task.updated",
+      "data": {
+        "task": {
+          "id": 4395,
+          "project_id": 3
+        },
+        "gordon": {
+          "requeue": "task/updated/4396/x",
+          "depth": 1
+        }
+      }
+    },
+    "headers": {
+      "X-Gordon-Synthetic": "requeue"
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4395,
+      "project_id": 3,
+      "done": false,
+      "labels": [
+        "chain",
+        "in progress"
+      ],
+      "assignees": [
+        "claude-opus"
+      ],
+      "relations": {
+        "subtasks": [
+          {
+            "id": 4396,
+            "project_id": 3,
+            "done": false
+          }
+        ]
+      },
+      "gordon_only": true
+    },
+    "subtasks": [
+      {
+        "id": 4396,
+        "project_id": 3,
+        "done": false,
+        "labels": [
+          "in progress"
+        ],
+        "assignees": [
+          "claude-opus"
+        ],
+        "index": 1,
+        "gordon_only": true
+      }
+    ],
+    "comments": [
+      {
+        "entry": 1,
+        "author": "gordon",
+        "body": "<p>Next up: <a href=\"https://gordon.spe.quebec/tasks/4396\">#4396</a></p>",
+        "markdown": "Next up: [\\#4396](https://gordon.spe.quebec/tasks/4396)",
+        "key": "post-notice:vikunja/task/4395:chain-started:4396",
+        "notice": true
+      }
+    ]
+  },
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4395,
+        "status": "running"
+      },
+      {
+        "task_id": 4396,
+        "status": "running"
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "ignore",
+    "delivery_key": "task/updated/4395/8311cdafdc77eff668cceabf9c37636b",
+    "request_key": "task/4395",
+    "families": [
+      {
+        "family": "task-implement",
+        "project": "hollingsworth",
+        "outcome": "ignore",
+        "reason": "no-start-waiting"
+      },
+      {
+        "family": "task-chain",
+        "project": "hollingsworth",
+        "outcome": "ignore",
+        "reason": "subtask-in-flight",
+        "schedule": {
+          "parent": 4395,
+          "project_id": 3,
+          "project": "hollingsworth",
+          "parallel": false,
+          "nodes": [
+            {
+              "task_id": 4396,
+              "state": "in_flight"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

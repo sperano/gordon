@@ -10,13 +10,41 @@ import (
 	"github.com/sperano/gordon/internal/run"
 )
 
+// legacyFamilyKeys maps the name each task family's taskTemplate had
+// while its runs came from Vikunja only to its current one. The deployed
+// configuration may still key its templates by them; nothing stored
+// carries them any more (the v1 migration 202612170134_gordon_names
+// renamed the ledger's). The last three are the label-mode template keys
+// (OpsFamily and its siblings).
+var legacyFamilyKeys = map[string]run.Family{
+	"vikunja-implement":        run.TaskImplement,
+	"vikunja-discuss":          run.TaskDiscuss,
+	"vikunja-followup":         run.TaskFollowUp,
+	"vikunja-followup-answer":  run.TaskFollowUpAnswer,
+	"vikunja-followup-discuss": run.TaskFollowUpDiscuss,
+	"vikunja-wake":             run.TaskWake,
+	"vikunja-wake-discuss":     run.TaskWakeDiscuss,
+	"vikunja-ops":              OpsFamily,
+	"vikunja-aws-apply":        AWSApplyFamily,
+	"vikunja-ansible-apply":    AnsibleApplyFamily,
+}
+
+// familyKey is the family a configuration key names: the current name
+// for a legacy one, any other key as it is.
+func familyKey(name string) run.Family {
+	if f, ok := legacyFamilyKeys[name]; ok {
+		return f
+	}
+	return run.Family(name)
+}
+
 // Families are the taskTemplates by family. A configuration may key a
-// task family by its legacy vikunja-* name (run.ParseFamily), which
+// task family by its legacy vikunja-* name (legacyFamilyKeys), which
 // decodes as the current one, so a deployed configuration written before
 // the rename still loads; naming one family under both names is refused.
 type Families map[run.Family]Family
 
-// UnmarshalJSON decodes the templates, each key read by run.ParseFamily.
+// UnmarshalJSON decodes the templates, each key read by familyKey.
 // A custom decode does not inherit the configuration decoder's
 // DisallowUnknownFields, so it refuses unknown fields itself.
 func (fs *Families) UnmarshalJSON(b []byte) error {
@@ -32,7 +60,7 @@ func (fs *Families) UnmarshalJSON(b []byte) error {
 	}
 	out := make(Families, len(raw))
 	for _, name := range slices.Sorted(maps.Keys(raw)) {
-		f := run.ParseFamily(name)
+		f := familyKey(name)
 		if _, dup := out[f]; dup {
 			return fmt.Errorf("families: %s is configured under its legacy name and its current one", f)
 		}

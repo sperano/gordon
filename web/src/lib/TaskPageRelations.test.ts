@@ -103,7 +103,7 @@ describe('TaskPage relations', () => {
 		expect(header().queryByRole('link', { name: 'Retry the upload' })).toBeNull();
 		await emit('entry', entry(50, { source: 'gordon', kind: 'command', detail: 'set-relation blocked_by 1013', key: commandKey(1001, 'k1') }));
 		await settle();
-		expect(changes()!.textContent).toContain('accepted · shows once Gordon reads the task back from Vikunja');
+		expect(changes()!.textContent).toContain('accepted · shows once Gordon applies it');
 		expect(header().queryByRole('link', { name: 'Retry the upload' })).toBeNull();
 		synced({ blockedBy: [related('13', 'Retry the upload')] });
 		await settle(POLL_MS * 3);
@@ -121,6 +121,8 @@ describe('TaskPage relations', () => {
 		expect(button().disabled).toBe(true);
 		expect(changes()!.textContent).toContain('Remove blocked by #4');
 		await emit('entry', entry(50, { source: 'gordon', kind: 'command', detail: 'set-relation blocked_by 1004 remove', key: commandKey(1001, 'k1') }));
+		await settle();
+		expect(changes()!.textContent).toContain('accepted · goes once Gordon applies it');
 		synced({ blockedBy: [] });
 		await settle(POLL_MS * 3);
 		expect(header().queryByRole('link', { name: 'Blocker task' })).toBeNull();

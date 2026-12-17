@@ -52,6 +52,11 @@ func (r *mutationResolver) MergeWhenGreen(ctx context.Context, id ID, key string
 	return r.command(ctx, id, key, event.Command{Name: event.CommandMergeWhenGreen})
 }
 
+// CancelMergeWhenGreen is the resolver for the cancelMergeWhenGreen field.
+func (r *mutationResolver) CancelMergeWhenGreen(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
+	return r.command(ctx, id, key, event.Command{Name: event.CommandCancelMergeWhenGreen})
+}
+
 // SetRelation is the resolver for the setRelation field.
 func (r *mutationResolver) SetRelation(ctx context.Context, id ID, key string, kind RelationKind, other ID, remove *bool) (*CommandReceipt, error) {
 	return r.setRelation(ctx, id, key, kind, other, remove)
@@ -197,11 +202,6 @@ func (r *queryResolver) CreateTaskOutcome(ctx context.Context, project string, k
 	return r.createTaskOutcome(ctx, project, key)
 }
 
-// TaskByVikunjaID is the resolver for the taskByVikunjaId field.
-func (r *queryResolver) TaskByVikunjaID(ctx context.Context, vikunjaID int) (*TaskSummary, error) {
-	return r.taskByKey(ctx, int64(vikunjaID))
-}
-
 // SearchTasks is the resolver for the searchTasks field.
 func (r *queryResolver) SearchTasks(ctx context.Context, query string, limit *int) ([]TaskSummary, error) {
 	return r.searchTasks(ctx, query, limit)
@@ -219,17 +219,17 @@ func (r *taskResolver) Relations(ctx context.Context, obj *Task) (*Relations, er
 
 // PullRequests is the resolver for the pullRequests field.
 func (r *taskResolver) PullRequests(ctx context.Context, obj *Task) ([]PullRequest, error) {
-	return r.pullRequests(ctx, keyOf(obj.ID, obj.VikunjaID))
+	return r.pullRequests(ctx, obj.Key)
 }
 
 // Builds is the resolver for the builds field.
 func (r *taskResolver) Builds(ctx context.Context, obj *Task) ([]Build, error) {
-	return r.taskBuilds(ctx, keyOf(obj.ID, obj.VikunjaID))
+	return r.taskBuilds(ctx, obj.Key)
 }
 
 // Runs is the resolver for the runs field.
 func (r *taskResolver) Runs(ctx context.Context, obj *Task) ([]Run, error) {
-	return r.runs(ctx, keyOf(obj.ID, obj.VikunjaID))
+	return r.runs(ctx, obj.Key)
 }
 
 // Transcript is the resolver for the transcript field.
@@ -244,12 +244,12 @@ func (r *taskResolver) Siblings(ctx context.Context, obj *Task) ([]TaskSummary, 
 
 // RunStreams is the resolver for the runStreams field.
 func (r *taskResolver) RunStreams(ctx context.Context, obj *Task) ([]RunStream, error) {
-	return r.runStreams(ctx, keyOf(obj.ID, obj.VikunjaID))
+	return r.runStreams(ctx, obj.Key)
 }
 
 // Cost is the resolver for the cost field.
 func (r *taskResolver) Cost(ctx context.Context, obj *Task) (*TaskCost, error) {
-	return r.cost(ctx, keyOf(obj.ID, obj.VikunjaID))
+	return r.cost(ctx, obj.Key)
 }
 
 // AgentSubtasks is the resolver for the agentSubtasks field.

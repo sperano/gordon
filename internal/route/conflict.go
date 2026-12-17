@@ -78,7 +78,7 @@ func (r Router) conflict(ev event.Event, st State, led Ledger) Decision {
 	}
 	id := run.Identity{Family: run.PRConflict, Project: proj.Name, Workspace: proj.Workspace, Variant: variant,
 		PR: pr.Number, Episode: Episode(gh.Repository, proj.Workspace, variant, pr.Number, pr.BaseSHA, pr.HeadSHA),
-		HeadRef: pr.HeadRef}.Keyed(prKey(st))
+		HeadRef: pr.HeadRef, GordonTaskID: prGordonID(st)}
 	req := profile.Request{Project: proj.Name, Variant: variant, Mode: profile.ModeFollowUp}
 	r.submit(&fd, led, id, req)
 	return Decision{Families: []FamilyDecision{fd}}

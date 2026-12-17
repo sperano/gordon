@@ -86,13 +86,13 @@ describe('TaskPage', () => {
 				task: { ...t.task, archived: true },
 				description: '<p>Imported <img src="/api/attachments/3" alt="shot"></p>',
 				attachments: [
-					{ id: '3', vikunjaId: 8, fileName: 'shot.png', contentType: 'image/png', size: 2048, createdAt: '2026-12-01T10:00:00Z', author: 'eric', url: '/api/attachments/3', missing: null },
-					{ id: '4', vikunjaId: 9, fileName: 'big.zip', contentType: 'application/zip', size: 512, createdAt: '2026-12-01T10:00:00Z', author: 'eric', url: null, missing: 'too_large' }
+					{ id: '3', fileName: 'shot.png', contentType: 'image/png', size: 2048, createdAt: '2026-12-01T10:00:00Z', author: 'eric', url: '/api/attachments/3', missing: null },
+					{ id: '4', fileName: 'big.zip', contentType: 'application/zip', size: 512, createdAt: '2026-12-01T10:00:00Z', author: 'eric', url: null, missing: 'too_large' }
 				]
 			})
 		});
 		await settle();
-		expect(screen.getByRole('note').textContent).toContain('Archived from Vikunja: read-only');
+		expect(screen.getByRole('note').textContent).toContain('Archived: read-only');
 		const description = screen.getByRole('region', { name: 'Description' });
 		expect(description.textContent).toContain('Imported');
 		expect(description.querySelector('img')?.getAttribute('src')).toBe('/api/attachments/3');

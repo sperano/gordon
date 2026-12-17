@@ -92,6 +92,10 @@ func TestMoveTaskFailsPermanently(t *testing.T) {
 	if err := ex.Execute(ctx, missing); !errors.Is(err, store.ErrNoTask) {
 		t.Errorf("Execute on no task = %v, want ErrNoTask", err)
 	}
+	want := `permanent: move-task needs a project id and a project name: "dummy", "dummy"`
+	if err := ex.Execute(ctx, noID); err == nil || err.Error() != want {
+		t.Errorf("Execute without a project id = %v, want %q", err, want)
+	}
 	ex.TaskMoves = nil
 	if err := ex.Execute(ctx, moveToDummy()); !worker.IsPermanent(err) || !errors.Is(err, errNoTaskMoves) {
 		t.Errorf("no task rows: %v, want permanent %v", err, errNoTaskMoves)

@@ -30,7 +30,7 @@ func TestCommandMove(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d, fd := decideCmd(t, router(), moveTo("dummy"),
-				route.State{Task: inBucket("To-Do", nil, "claude-opus"), PullRequest: c.pr}, replay.Ledger{})
+				route.State{Task: openTask(nil, "claude-opus"), PullRequest: c.pr}, replay.Ledger{})
 			expectFamily(t, fd, run.TaskCommand, route.Act, "")
 			want := []action.Action{{Key: "move-task:vikunja/task/5:142:" + cmdKey, Kind: action.MoveTask,
 				Target: "vikunja/task/5", Value: "142", Detail: "dummy"}}
@@ -68,7 +68,7 @@ func TestCommandMoveRefusals(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d, fd := decideCmd(t, router(), moveTo(c.project),
-				route.State{Task: inBucket("To-Do", nil, "claude-opus"), PullRequest: c.pr}, c.led)
+				route.State{Task: openTask(nil, "claude-opus"), PullRequest: c.pr}, c.led)
 			expectFamily(t, fd, run.TaskCommand, c.outcome, c.reason)
 			if len(fd.Actions) != 0 || d.StatusChange != nil {
 				t.Errorf("decision %+v writes", d)

@@ -19,7 +19,6 @@
       "assignees": [
         "gpt-astra"
       ],
-      "buckets": [],
       "gordon_only": true,
       "gordon_id": 201
     }
@@ -34,8 +33,7 @@
     "gordon_ids": [
       {
         "task_id": 4201,
-        "gordon_id": 201,
-        "vikunja_branch": true
+        "gordon_id": 201
       }
     ]
   },
@@ -51,15 +49,13 @@
         "runs": [
           {
             "name": "grdn-201-puckdb-discuss-astra",
-            "branch": "kelos/vikunja-4201",
+            "branch": "kelos/task-201",
             "identity": {
               "family": "task-discuss",
               "project": "puckdb",
               "variant": "gpt-astra",
               "task_id": 4201,
-              "gordon_task_id": 201,
-              "gordon_lead": true,
-              "vikunja_branch": true
+              "gordon_task_id": 201
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",

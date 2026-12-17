@@ -15,13 +15,13 @@ func queuedFollowUp(name string, family run.Family, comment int64) route.RunReco
 }
 
 func TestCommandRetract(t *testing.T) {
-	first := queuedFollowUp("vik-5-sillage-followup-cmt9001", run.TaskFollowUp, 9001)
-	second := queuedFollowUp("vik-5-sillage-followup-cmt9002", run.TaskFollowUpAnswer, 9002)
-	discuss := queuedFollowUp("vik-5-sillage-followup-cmt9003", run.TaskFollowUpDiscuss, 9003)
-	started := route.RunRecord{Name: "vik-5-sillage-followup-cmt9004", Active: true, Exists: true,
+	first := queuedFollowUp("grdn-5-sillage-followup-cmt9001", run.TaskFollowUp, 9001)
+	second := queuedFollowUp("grdn-5-sillage-followup-cmt9002", run.TaskFollowUpAnswer, 9002)
+	discuss := queuedFollowUp("grdn-5-sillage-followup-cmt9003", run.TaskFollowUpDiscuss, 9003)
+	started := route.RunRecord{Name: "grdn-5-sillage-followup-cmt9004", Active: true, Exists: true,
 		Family: run.TaskFollowUp, TaskID: 5, Comment: 9004}
-	answered := route.RunRecord{Name: "vik-5-sillage-followup-cmt9005", Family: run.TaskFollowUp, TaskID: 5, Comment: 9005}
-	queuedImpl := route.RunRecord{Name: "vik-5-sillage-impl-opus", Active: true, Family: run.TaskImplement, TaskID: 5}
+	answered := route.RunRecord{Name: "grdn-5-sillage-followup-cmt9005", Family: run.TaskFollowUp, TaskID: 5, Comment: 9005}
+	queuedImpl := route.RunRecord{Name: "grdn-5-sillage-impl-opus", Active: true, Family: run.TaskImplement, TaskID: 5}
 	cases := []struct {
 		name    string
 		comment int64
@@ -46,7 +46,7 @@ func TestCommandRetract(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			led := rowStatus(route.StatusRunning, c.runs...)
 			d, fd := decideCmd(t, router(), event.Command{Name: event.CommandRetract, Comment: c.comment},
-				route.State{Task: inBucket("Doing", nil, "claude-opus")}, led)
+				route.State{Task: openTask(nil, "claude-opus")}, led)
 			expectFamily(t, fd, run.TaskCommand, c.outcome, c.reason)
 			var want []string
 			if c.detail != "" {

@@ -2,6 +2,8 @@
 	// The subtasks an agent created on its task: a row per proposal with
 	// its state or outcome, Approve and Reject on each one still waiting
 	// for the owner's go and on them all, and the wake the agent waits for.
+	// A waiting proposal the owner just decided (decided) offers no button,
+	// and "all" decides only the proposals still offering one.
 	// On an archived task (read-only: Gordon refuses a go or no-go on it)
 	// the rows only read.
 	import { threadHref } from './thread';
@@ -17,11 +19,14 @@
 		busy?: boolean;
 		/** The task is archived: no decision is offered. */
 		archived?: boolean;
+		/** Proposals the owner just decided: their buttons are gone. */
+		decided?: ReadonlySet<string>;
 	}
 
-	let { subtasks, ondecide, busy = false, archived = false }: Props = $props();
+	let { subtasks, ondecide, busy = false, archived = false, decided = new Set<string>() }: Props = $props();
 
-	const open = $derived(waiting(subtasks));
+	/** The proposals still waiting for a decision the owner has not given. */
+	const open = $derived(waiting(subtasks).filter((p) => !decided.has(p.id)));
 	/** The ids of the proposals waiting that the panel shows: what "all" decides. */
 	const shown = $derived(open.map((p) => p.id));
 	const wake = $derived(wakeText(subtasks));
@@ -47,7 +52,7 @@
 				{#if p.blockedBy.length > 0}
 					<span class="meta">after {p.blockedBy.map((b) => `“${titles.get(b) ?? b}”`).join(', ')}</span>
 				{/if}
-				{#if !archived && awaitsGo(p)}
+				{#if !archived && awaitsGo(p) && !decided.has(p.id)}
 					<span class="actions">
 						<button type="button" disabled={busy} onclick={() => ondecide('approve', [p.id])}>Approve</button>
 						<button type="button" disabled={busy} onclick={() => ondecide('reject', [p.id])}>Reject</button>

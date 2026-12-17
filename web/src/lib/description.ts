@@ -1,4 +1,4 @@
-// A task's description: Vikunja's HTML (as the task sync, the import or
+// A task's description: an imported HTML one (as the import or
 // the task's creation wrote it) or the Markdown of an edit in Gordon. The
 // editor writes Markdown, so it opens an HTML description converted to
 // Markdown: the text is only ever shown in a textarea and sent back as
@@ -33,7 +33,7 @@ export function descriptionsApi(fetchFn: Fetch): DescriptionsApi {
 	};
 }
 
-/** The text the editor opens with: Markdown (Gordon's, or a Vikunja body holding no HTML) as it is, an HTML description converted, none empty. */
+/** The text the editor opens with: Markdown (Gordon's, or an imported body holding no HTML) as it is, an HTML description converted, none empty. */
 export function editableText(description: string | null, format: DescriptionFormat): string {
 	if (description === null) {
 		return '';

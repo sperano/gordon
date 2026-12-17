@@ -59,7 +59,7 @@ func TestKeyedTasksReadsAGordonTaskFromItsRow(t *testing.T) {
 			{Kind: store.RelatedBlockedBy, Key: 301, GordonID: 301, Project: "other", Title: "B", Done: true},
 			{Kind: "unknown", Key: 9}}}
 	want := event.Task{ID: 300, GordonID: 300, GordonOnly: true, ProjectID: 12, Title: "T", Description: "<p>D</p>",
-		Done: true, Labels: []string{"auto-merge", "local"}, Assignees: []string{"claude-opus"}, Buckets: []string{},
+		Done: true, Labels: []string{"auto-merge", "local"}, Assignees: []string{"claude-opus"},
 		Index: 300, CreatedBy: "gordon-bot", LabelCreators: map[string][]string{"auto-merge": {"eric"}},
 		Relations: event.Relations{Parents: []event.Related{{ID: 2309, ProjectID: 12, Title: "P", Index: 7}},
 			BlockedBy: []event.Related{{ID: 301, Title: "B", Index: 301, Done: true}}}}
@@ -85,7 +85,7 @@ func TestKeyedTasksReadsAnImportedTaskFromItsRow(t *testing.T) {
 		Status: store.StatusBacklog}, Creator: "eric",
 		Relations: []store.KeyedRelated{{Kind: store.RelatedSubtask, Key: 300, GordonID: 300, Project: "gordon", Title: "S"}}}
 	want := event.Task{ID: 2309, GordonID: 41, GordonOnly: true, ProjectID: 12, Title: "Imported",
-		Labels: []string{}, Assignees: []string{}, Buckets: []string{}, Index: 41, CreatedBy: "eric",
+		Labels: []string{}, Assignees: []string{}, Index: 41, CreatedBy: "eric",
 		Relations: event.Relations{Subtasks: []event.Related{{ID: 300, ProjectID: 12, Title: "S", Index: 300}}}}
 	if got := keyedTask(t, g); !reflect.DeepEqual(got, want) {
 		t.Fatalf("task %+v\nwant %+v", got, want)
@@ -118,21 +118,17 @@ func TestKeyedTasksReadFailure(t *testing.T) {
 	}
 }
 
-// TestKeyedTasksReadsTheStore: through the real store, an imported task
-// reads by its Vikunja id with its Gordon id as its index, its creator
-// from its import snapshot, its labels as SetTaskLabel wrote them and
+// TestKeyedTasksReadsTheStore: through the real store, a task keyed
+// apart from its Gordon id reads by its key with its Gordon id as its
+// index, its creator from its created_by column, its labels as SetTaskLabel wrote them and
 // its relations by task key.
 func TestKeyedTasksReadsTheStore(t *testing.T) {
 	e := newEnv(t)
 	const parent, child = 2309, 2310
-	if _, err := e.store.SyncTasks(ctx, []store.TaskRow{
-		{VikunjaID: parent, Project: "gordon", Title: "P", Status: store.StatusBacklog, Mode: store.ModeDo},
-		{VikunjaID: child, Project: "gordon", Title: "C", Status: store.StatusDone, Mode: store.ModeDo}},
-		[]store.TaskRelation{{Task: child, Kind: store.RelationParent, Other: parent}}); err != nil {
-		t.Fatal(err)
-	}
-	storetest.Exec(t, e.dbURL, `INSERT INTO vikunja_imports (vikunja_id, task_id, vikunja_project_id, snapshot)
-		SELECT vikunja_id, id, 12, '{"created_by":{"username":"eric"}}' FROM tasks WHERE vikunja_id = $1`, parent)
+	seedTask(t, e, parent, "gordon", "P", store.StatusBacklog)
+	seedTask(t, e, child, "gordon", "C", store.StatusDone)
+	seedRelation(t, e, child, store.RelationParent, parent)
+	storetest.Exec(t, e.dbURL, `UPDATE tasks SET created_by = 'eric' WHERE task_key = $1`, parent)
 	if err := e.store.SetTaskLabel(ctx, parent, "auto-merge", "eric", true, true); err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +138,7 @@ func TestKeyedTasksReadsTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := event.Task{ID: parent, GordonID: gordonParent, GordonOnly: true, ProjectID: 12, Title: "P",
-		Labels: []string{"auto-merge"}, Assignees: []string{}, Buckets: []string{}, Index: gordonParent,
+		Labels: []string{"auto-merge"}, Assignees: []string{}, Index: gordonParent,
 		CreatedBy: "eric", LabelCreators: map[string][]string{"auto-merge": {"eric"}},
 		Relations: event.Relations{Subtasks: []event.Related{{ID: child, ProjectID: 12, Title: "C",
 			Index: gordonChild, Done: true}}}}
@@ -165,7 +161,7 @@ func TestKeyedTasksReadsTheGlobalChatTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := event.Task{ID: key, GordonID: id, GordonOnly: true, Title: "Global chat", Labels: []string{},
-		Assignees: []string{}, Buckets: []string{}, Index: id, Origin: event.OriginGlobalChat}
+		Assignees: []string{}, Index: id, Origin: event.OriginGlobalChat}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("task %+v\nwant %+v", got, want)
 	}

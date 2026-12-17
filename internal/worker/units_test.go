@@ -165,13 +165,9 @@ func TestStateReaderReadsWhatTheRouterUses(t *testing.T) {
 		return event.Event{Kind: event.GitHubPullRequest, Action: action, GitHub: &event.GitHub{Repository: repo,
 			OnPullRequest: true, PullRequest: event.PullRequest{Number: 3, HeadRef: head, Author: author}}}
 	}
-	ownerComment := func(body string) event.Event {
-		return event.Event{Kind: event.VikunjaTaskCommentCreated, Actor: p.VikunjaOwner, RequestKey: "vikunja/comment/1",
-			Vikunja: &event.Vikunja{Task: event.Task{ID: 6, ProjectID: -1}, Comment: &event.Comment{ID: 1, Body: body}}}
-	}
 	request, bot := p.Trigger+" fix it", p.ReviewBots[0].Login
 	const findings = "**2 issues found**"
-	handled := replay.Ledger{Requests: []string{"github/req/1", "vikunja/comment/1"}}
+	handled := replay.Ledger{Requests: []string{"github/req/1"}}
 	cases := []struct {
 		name  string
 		ev    event.Event
@@ -179,19 +175,10 @@ func TestStateReaderReadsWhatTheRouterUses(t *testing.T) {
 		tasks []int64
 		prs   []string
 	}{
-		{"task.created configured, not routed", event.Event{Kind: event.VikunjaTaskCreated,
-			Vikunja: &event.Vikunja{Task: event.Task{ID: 4, ProjectID: cfg.Projects[0].VikunjaID}}}, nil, nil, nil},
-		{"task.created unconfigured", event.Event{Kind: event.VikunjaTaskCreated,
-			Vikunja: &event.Vikunja{Task: event.Task{ID: 4, ProjectID: -1}}}, nil, nil, nil},
-		{"task.updated configured", event.Event{Kind: event.VikunjaTaskUpdated,
-			Vikunja: &event.Vikunja{Task: event.Task{ID: 5, ProjectID: cfg.Projects[0].VikunjaID}}}, nil, []int64{5}, nil},
-		{"task.updated unconfigured", event.Event{Kind: event.VikunjaTaskUpdated,
-			Vikunja: &event.Vikunja{Task: event.Task{ID: 5, ProjectID: -1}}}, nil, nil, nil},
-		{"owner Vikunja comment request, not routed", ownerComment("<p>" + request + "</p>"), nil, nil, nil},
-		{"owner request already handled", ownerComment(request), handled, nil, nil},
-		{"owner comment that is no request", ownerComment("<p>thanks</p>"), nil, nil, nil},
-		{"other's request", event.Event{Kind: event.VikunjaTaskCommentCreated, Actor: "mallory",
-			Vikunja: &event.Vikunja{Task: event.Task{ID: 6}, Comment: &event.Comment{Body: request}}}, nil, nil, nil},
+		{"task.updated configured", event.Event{Kind: event.TaskUpdated,
+			OnTask: &event.OnTask{Task: event.Task{ID: 5, ProjectID: cfg.Projects[0].VikunjaID}}}, nil, []int64{5}, nil},
+		{"task.updated unconfigured", event.Event{Kind: event.TaskUpdated,
+			OnTask: &event.OnTask{Task: event.Task{ID: 5, ProjectID: -1}}}, nil, nil, nil},
 		{"owner PR request", onPR(event.GitHubIssueComment, "created", p.GitHubOwner, request), nil, nil, []string{repo}},
 		{"owner inline request", onPR(event.GitHubReviewComment, "created", p.GitHubOwner, request), nil, nil, []string{repo}},
 		{"owner PR request already handled", onPR(event.GitHubIssueComment, "created", p.GitHubOwner, request), handled, nil, nil},
@@ -207,10 +194,10 @@ func TestStateReaderReadsWhatTheRouterUses(t *testing.T) {
 			GitHub: &event.GitHub{Repository: repo, Body: request, PullRequest: event.PullRequest{Number: 3}}}, nil, nil, nil},
 		{"unconfigured repository", event.Event{Kind: event.GitHubReview, Action: "submitted", Actor: bot,
 			GitHub: &event.GitHub{Repository: "x/y", OnPullRequest: true, PullRequest: event.PullRequest{Number: 3}}}, nil, nil, nil},
-		{"agent PR opened", prEvent("opened", "kelos/vikunja-42", p.PullRequestAuthors[0]), nil, []int64{42}, []string{repo + "+files"}},
-		{"agent PR closed", prEvent("closed", "kelos/vikunja-42", p.PullRequestAuthors[0]), nil, []int64{42}, []string{repo}},
-		{"agent PR reopened", prEvent("reopened", "kelos/vikunja-42", p.PullRequestAuthors[0]), nil, []int64{42}, []string{repo}},
-		{"stranger's task branch", prEvent("closed", "kelos/vikunja-42", "mallory"), nil, nil, nil},
+		{"agent PR opened", prEvent("opened", "kelos/task-42", p.PullRequestAuthors[0]), nil, []int64{42}, []string{repo + "+files"}},
+		{"agent PR closed", prEvent("closed", "kelos/task-42", p.PullRequestAuthors[0]), nil, []int64{42}, []string{repo}},
+		{"agent PR reopened", prEvent("reopened", "kelos/task-42", p.PullRequestAuthors[0]), nil, []int64{42}, []string{repo}},
+		{"stranger's task branch", prEvent("closed", "kelos/task-42", "mallory"), nil, nil, nil},
 		{"other PR synchronized", prEvent("synchronize", "feature", "mallory"), nil, nil, []string{repo + "+files"}},
 		{"PR labeled", prEvent("labeled", "feature", p.PullRequestAuthors[0]), nil, nil, nil},
 		{"push", event.Event{Kind: event.GitHubPush, GitHub: &event.GitHub{Repository: repo}}, nil, nil, nil},
@@ -222,7 +209,7 @@ func TestStateReaderReadsWhatTheRouterUses(t *testing.T) {
 			if led == nil {
 				led = replay.Ledger{}
 			}
-			st, err := StateReader{Config: cfg, Tasks: tasks, PRs: prs, History: prs, Linked: &fakeLinked{}}.Read(context.Background(), tc.ev, led)
+			st, err := StateReader{Config: cfg, Tasks: tasks, PRs: prs, History: prs, Linked: &fakeLinked{}, Refs: &fakeRefs{}}.Read(context.Background(), tc.ev, led)
 			if err != nil {
 				t.Fatal(err)
 			}

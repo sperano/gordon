@@ -48,9 +48,6 @@ type Executor struct {
 	Agents []string
 	Runs   Runs
 	Lock   Locker
-	// Notices reads the records of the notices posted on Vikunja before
-	// Thread kept them.
-	Notices NoticeLog
 	// Thread is where the notices and the agents' replies are recorded,
 	// and the messages they are checked against are read.
 	Thread Thread
@@ -91,10 +88,6 @@ type Executor struct {
 	MajorTasks []profile.MajorTask
 	PRs        PullRequests
 	MajorRows  MajorTaskRows
-	// ParallelProjects are the Vikunja ids of the projects whose chains
-	// run their subtasks in parallel (profile.Project.ParallelSubtasks):
-	// a chain-started notice on a parent of one says so.
-	ParallelProjects map[int64]bool
 	// Proposals reads and links the agent subtasks a create-task creates
 	// (nil: such a create-task fails).
 	Proposals Proposals
@@ -105,7 +98,7 @@ type Executor struct {
 	// move-task fails).
 	TaskMoves TaskMoves
 	// Gordon reads and writes every task, in Gordon's tables (nil:
-	// every task read and write fails). Projects are the configured projects, whose Vikunja ids a
+	// every task read and write fails). Projects are the configured projects, whose ids (ProjectRef.VikunjaID) a
 	// Gordon-only task's read shows.
 	Gordon   GordonOnlyTasks
 	Projects []ProjectRef
@@ -123,19 +116,19 @@ type Starts interface {
 	Queued(ctx context.Context, key string) (bool, error)
 }
 
-// ErrNotVikunja is an action this executor does not write: its target
+// ErrNotTask is an action this executor does not write: its target
 // names no task (vikunja/task/<task key>, the targets' legacy form).
-var ErrNotVikunja = errors.New("not a task action")
+var ErrNotTask = errors.New("not a task action")
 
 // target parses vikunja/task/<id> or vikunja/comment/<id>.
 func target(a action.Action) (kind string, id int64, err error) {
 	parts := strings.Split(string(a.Target), "/")
 	if len(parts) != 3 || parts[0] != "vikunja" {
-		return "", 0, worker.Permanent(fmt.Errorf("%w: %s", ErrNotVikunja, a.Target))
+		return "", 0, worker.Permanent(fmt.Errorf("%w: %s", ErrNotTask, a.Target))
 	}
 	id, err = strconv.ParseInt(parts[2], 10, 64)
 	if err != nil || id <= 0 {
-		return "", 0, worker.Permanent(fmt.Errorf("%w: %s", ErrNotVikunja, a.Target))
+		return "", 0, worker.Permanent(fmt.Errorf("%w: %s", ErrNotTask, a.Target))
 	}
 	return parts[1], id, nil
 }
@@ -155,9 +148,9 @@ type handler struct {
 	write   func(ctx context.Context, a action.Action) error
 }
 
-// retired is the handler of a kind that wrote Vikunja's card alone (a
-// bucket move, a reaction on a comment, a status label projected on the
-// card): with Vikunja gone, an action of it queued before is applied.
+// retired is the handler of a kind that only wrote a card Gordon no longer
+// has (a bucket move, a reaction on a comment, a status label projected on
+// the card): an action of it queued before is applied.
 var retired = handler{
 	applied: func(context.Context, action.Action) (bool, error) { return true, nil },
 	write:   func(context.Context, action.Action) error { return nil },

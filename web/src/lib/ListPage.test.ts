@@ -10,23 +10,23 @@ const REFRESH = 1000;
 const FOLLOW = 100;
 const FOLLOW_READS = 3;
 
-const BACKLOG = summary({ id: '1', vikunjaId: 101, title: 'Plan it', status: 'BACKLOG', updatedAt: '2026-12-06T09:00:00Z' });
+const BACKLOG = summary({ id: '1', title: 'Plan it', status: 'BACKLOG', updatedAt: '2026-12-06T09:00:00Z' });
 const RUNNING = summary({
 	id: '2',
-	vikunjaId: 102,
+	
 	title: 'Build it',
 	status: 'RUNNING',
 	agent: 'codex',
 	local: true,
 	updatedAt: '2026-12-06T11:00:00Z'
 });
-const DONE = summary({ id: '3', vikunjaId: 103, title: 'Ship it', status: 'DONE', updatedAt: '2026-12-06T10:00:00Z' });
-const MIDDLE = summary({ id: '4', vikunjaId: 104, title: 'Test it', status: 'BACKLOG', updatedAt: '2026-12-06T10:30:00Z' });
-const NEWEST = summary({ id: '6', vikunjaId: 106, title: 'Newest', status: 'BACKLOG', updatedAt: '2026-12-06T11:30:00Z' });
-const EPIC = { id: '13', vikunjaId: 113, title: 'Epic' };
+const DONE = summary({ id: '3', title: 'Ship it', status: 'DONE', updatedAt: '2026-12-06T10:00:00Z' });
+const MIDDLE = summary({ id: '4', title: 'Test it', status: 'BACKLOG', updatedAt: '2026-12-06T10:30:00Z' });
+const NEWEST = summary({ id: '6', title: 'Newest', status: 'BACKLOG', updatedAt: '2026-12-06T11:30:00Z' });
+const EPIC = { id: '13', title: 'Epic' };
 const FULL = boardPage(board([BACKLOG, RUNNING, DONE], [{ task: '2', parent: EPIC }]));
 const ADDED = boardPage(
-	board([BACKLOG, RUNNING, DONE, summary({ id: '5', vikunjaId: 105, title: 'New one' })], [{ task: '2', parent: EPIC }])
+	board([BACKLOG, RUNNING, DONE, summary({ id: '5', title: 'New one' })], [{ task: '2', parent: EPIC }])
 );
 
 function loader(...answers: (Page | Error)[]) {
@@ -98,7 +98,7 @@ function titles(): string[] {
 
 describe('ListPage', () => {
 	it('numbers a task only Gordon holds by its Gordon id', async () => {
-		const only = summary({ id: '7', vikunjaId: null, title: 'Local only', updatedAt: '2026-12-06T11:30:00Z' });
+		const only = summary({ id: '7', title: 'Local only', updatedAt: '2026-12-06T11:30:00Z' });
 		renderPage({ load: loader(boardPage(board([only]))) });
 		await settle();
 		expect(cells()[0].slice(0, 2)).toEqual(['#7', 'Local only']);
@@ -110,8 +110,8 @@ describe('ListPage', () => {
 		expect(load).toHaveBeenCalledWith('gordon');
 		expect(headers()).toEqual(['#', 'Title', 'Project', 'Status', 'Mode', 'Agent', 'Parent', 'Flags', 'Updated ▼']);
 		expect(cells()).toEqual([
-			['#102', 'Build it', 'gordon', 'running', 'do', 'codex', 'Epic', 'local', '1h ago'],
-			['#101', 'Plan it', 'gordon', 'backlog', 'do', '', '', '', '3h ago']
+			['#2', 'Build it', 'gordon', 'running', 'do', 'codex', 'Epic', 'local', '1h ago'],
+			['#1', 'Plan it', 'gordon', 'backlog', 'do', '', '', '', '3h ago']
 		]);
 		const row = screen.getByRole('link', { name: 'Build it' }).closest('tr')!;
 		expect(within(row).getByRole('link', { name: 'Epic' }).getAttribute('href')).toBe('/tasks/13');
@@ -215,7 +215,7 @@ describe('ListPage', () => {
 		const filter = screen.getByRole('searchbox', { name: 'Filter tasks' });
 		await fireEvent.input(filter, { target: { value: 'plan' } });
 		expect(titles()).toEqual(['Plan it']);
-		await fireEvent.input(filter, { target: { value: '#102' } });
+		await fireEvent.input(filter, { target: { value: '#2' } });
 		expect(titles()).toEqual(['Build it']);
 		await fireEvent.input(filter, { target: { value: 'nothing' } });
 		expect(cells()).toEqual([['No task to list.']]);
@@ -289,7 +289,7 @@ describe('ListPage', () => {
 	});
 
 	it('flags a task with steps to run after its merge', async () => {
-		const steps = summary({ id: '8', vikunjaId: 108, title: 'Deploy it', manualSteps: true });
+		const steps = summary({ id: '8', title: 'Deploy it', manualSteps: true });
 		renderPage({ load: loader(boardPage(board([steps]))) });
 		await settle();
 		const row = screen.getByRole('link', { name: 'Deploy it' }).closest('tr')!;
@@ -297,27 +297,27 @@ describe('ListPage', () => {
 	});
 
 	it('names what filed a task in its flags', async () => {
-		const triaged = summary({ id: '7', vikunjaId: 107, title: 'Fix the crash', origin: 'CLUSTER_TRIAGE' });
+		const triaged = summary({ id: '7', title: 'Fix the crash', origin: 'CLUSTER_TRIAGE' });
 		renderPage({ load: loader(boardPage(board([triaged]))) });
 		await settle();
 		const row = screen.getByRole('link', { name: 'Fix the crash' }).closest('tr')!;
 		expect(within(row).getByText('cluster triage').className).toBe('chip info');
 	});
 
-	it('numbers a task without a Vikunja task by its Gordon id', async () => {
-		const orphan = summary({ id: '208900', vikunjaId: null, title: 'Gordon only' });
+	it('numbers a task by its Gordon id', async () => {
+		const orphan = summary({ id: '208900', title: 'Gordon only' });
 		renderPage({ load: loader(boardPage(board([orphan]))) });
 		await settle();
 		expect(cells()[0][0]).toBe('#208900');
 	});
 
 	it('marks archived tasks', async () => {
-		const archived = summary({ id: '9', vikunjaId: 109, title: 'Old one', archived: true });
+		const archived = summary({ id: '9', title: 'Old one', archived: true });
 		renderPage({ load: loader(boardPage(board([archived]))) });
 		await settle();
 		const row = screen.getByRole('link', { name: 'Old one' }).closest('tr')!;
 		expect(row.classList.contains('archived')).toBe(true);
-		expect(within(row).getByText('archived').getAttribute('title')).toBe('Archived from Vikunja: read-only');
+		expect(within(row).getByText('archived').getAttribute('title')).toBe('Archived: read-only');
 	});
 
 	it.each([

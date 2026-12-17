@@ -28,12 +28,11 @@ const RunSubmitting = runSubmitting
 
 // requestKinds are the event kinds whose request key names an owner
 // request the router deduplicates (a `/gordon` comment or review). A
-// task.updated's request key names the task, which changes many times.
+// task update's request key names the task, which changes many times.
 var requestKinds = map[event.Kind]bool{
-	event.VikunjaTaskCommentCreated: true,
-	event.GitHubIssueComment:        true,
-	event.GitHubReview:              true,
-	event.GitHubReviewComment:       true,
+	event.GitHubIssueComment:  true,
+	event.GitHubReview:        true,
+	event.GitHubReviewComment: true,
 }
 
 // Complete finishes a claimed row with its decision, in one transaction
@@ -41,7 +40,7 @@ var requestKinds = map[event.Kind]bool{
 // actions, its runs and its actions in the outbox (an unanswered owner
 // request's reaction and notice included); the task row's status change
 // and the projection of its status; the decision's requeues (synthetic
-// inbox rows); the task's Doing state; and the handled request.
+// inbox rows); and the handled request.
 //
 // The owner request is claimed first: when another delivery of it was
 // recorded since the router read the ledger, this one queues nothing and
@@ -133,9 +132,6 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 		// asks for them: a chain step starts only once its parent's
 		// decision is recorded.
 		if _, err := enqueue(ctx, tx, slices.Concat(requeues(dec), reviewRequests(dec), starts(dec))); err != nil {
-			return err
-		}
-		if err := recordDoing(ctx, tx, dec.Doing); err != nil {
 			return err
 		}
 		// A run recorded may settle an agent's subtask (one that ran).
@@ -317,20 +313,4 @@ func takenReason(rec route.RunRecord) string {
 		return route.ReasonRunActive
 	}
 	return route.ReasonRunExists
-}
-
-// recordDoing records a task's Doing state (none: nothing). An entry
-// never goes back, and neither does the in_doing of a newer entry: a
-// decision that read the ledger before a concurrent one recorded a newer
-// entry keeps that entry and whether the card is in Doing.
-func recordDoing(ctx context.Context, tx pgx.Tx, m *route.DoingMark) error {
-	if m == nil {
-		return nil
-	}
-	_, err := tx.Exec(ctx, `INSERT INTO doing_entries (task_id, entry, in_doing) VALUES ($1, $2, $3)
-		ON CONFLICT (task_id) DO UPDATE SET entry = greatest(doing_entries.entry, EXCLUDED.entry),
-			in_doing = CASE WHEN EXCLUDED.entry >= doing_entries.entry
-				THEN EXCLUDED.in_doing ELSE doing_entries.in_doing END,
-			updated_at = now()`, m.TaskID, m.Entry, m.InDoing)
-	return err
 }

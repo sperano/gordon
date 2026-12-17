@@ -217,6 +217,19 @@ func TestWakeFiresAtRecordTime(t *testing.T) {
 	if err != nil || len(w.Results) != 1 || w.Results[0].Outcome != route.OutcomeDone || w.Results[0].Subtask != 100 {
 		t.Fatalf("fired %+v, %v", w, err)
 	}
+	// The parent's read names the fired wake, whose command the router
+	// looks up by its delivery key (route's awaitsWake).
+	fired := wakeCommands(t, dbURL)
+	if have, err := s.AgentSubtasksOf(ctx, subtaskParent); err != nil || have.Wake != nil ||
+		!slices.Equal(have.Fired, fired) {
+		t.Fatalf("AgentSubtasksOf = %+v, %v; want fired %v, none pending", have, err, fired)
+	}
+	var queued bool
+	storetest.QueryRow(t, dbURL, `SELECT EXISTS (SELECT 1 FROM inbox WHERE delivery_key = $1)`,
+		[]any{event.WakeCommand(subtaskParent, fired[0]).DeliveryKey()}, &queued)
+	if !queued {
+		t.Fatalf("no inbox row keyed %q", event.WakeCommand(subtaskParent, fired[0]).DeliveryKey())
+	}
 	// Nothing left to wait for: a new request is refused at commit.
 	got := complete(t, s, "w2", commandDecision("w2", &route.SubtaskWrites{Parent: subtaskParent, WakeKey: "t40.w2"}))
 	if fd := got.Families[0]; fd.Outcome != route.Ignore || fd.Reason != route.ReasonNothingToWaitFor {
@@ -244,7 +257,7 @@ func TestWakeFiresOnceUnderConcurrentCompletions(t *testing.T) {
 			errs[0] = s.ChangeRunStatus(ctx, inbox, route.StatusChange{TaskID: a, Status: route.StatusWaitingOnYou,
 				From: []string{route.StatusRunning}})
 		})
-		wg.Go(func() { _, errs[1] = s.CloseTasks(ctx, []int64{b}, store.StatusDone) })
+		wg.Go(func() { _, errs[1] = s.CloseSeeded(ctx, []int64{b}, store.StatusDone) })
 		wg.Wait()
 		for _, err := range errs {
 			if err != nil {
@@ -277,7 +290,7 @@ func TestWakeRecordRacesLastCompletion(t *testing.T) {
 			_, errs[0] = s.Complete(ctx, lease, commandDecision("w1",
 				&route.SubtaskWrites{Parent: subtaskParent, WakeKey: "t40.w1"}))
 		})
-		wg.Go(func() { _, errs[1] = s.CloseTasks(ctx, []int64{sub}, store.StatusDone) })
+		wg.Go(func() { _, errs[1] = s.CloseSeeded(ctx, []int64{sub}, store.StatusDone) })
 		wg.Wait()
 		for _, err := range errs {
 			if err != nil {
@@ -374,7 +387,7 @@ func TestWaitDecidedAfterTheRunEnded(t *testing.T) {
 func taskStatus(t *testing.T, dbURL string, task int64) string {
 	t.Helper()
 	var st string
-	storetest.QueryRow(t, dbURL, `SELECT status FROM tasks WHERE vikunja_id = $1`, []any{task}, &st)
+	storetest.QueryRow(t, dbURL, `SELECT status FROM tasks WHERE task_key = $1`, []any{task}, &st)
 	return st
 }
 
@@ -384,7 +397,7 @@ func TestBackstopFiresAMissedWake(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	complete(t, s, "k1", proposals("k1", subtaskParent, true, "discuss"))
 	sub := link(t, s, dbURL, "k1", 0, route.StatusRunning)
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'done' WHERE vikunja_id = $1`, sub)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'done' WHERE task_key = $1`, sub)
 	for i, want := range []int{1, 0} {
 		if n, err := s.FirePendingWakes(ctx, 10); err != nil || n != want {
 			t.Fatalf("pass %d fired %d, %v; want %d", i, n, err, want)
@@ -414,5 +427,29 @@ func TestWakeCommandIsRoutable(t *testing.T) {
 	storetest.QueryRow(t, dbURL, `SELECT results FROM subtask_wakes`, nil, &raw)
 	if !json.Valid(raw) {
 		t.Errorf("results %s", raw)
+	}
+}
+
+// TestGoOnAnArchivedParentKeepsItsStatus: the owner's go on the
+// proposals of an archived parent waiting for its subtasks approves them
+// and leaves its status as it is: Gordon starts no run of it.
+func TestGoOnAnArchivedParentKeepsItsStatus(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	seedSchedTask(t, dbURL, subtaskParent, route.StatusRunning, 0)
+	complete(t, s, "k1", proposals("k1", subtaskParent, true, "discuss"))
+	link(t, s, dbURL, "k1", 0, route.StatusBacklog)
+	complete(t, s, "k2", proposals("k2", subtaskParent, true, "do"))
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2, archived_at = now() WHERE task_key = $1`,
+		subtaskParent, route.StatusWaitingOnYou)
+	got := complete(t, s, "a", decide("a", true))
+	if got.StatusChange != nil || taskStatus(t, dbURL, subtaskParent) != route.StatusWaitingOnYou {
+		t.Errorf("status after the go %s (%+v), want waiting_on_you unchanged", taskStatus(t, dbURL, subtaskParent),
+			got.StatusChange)
+	}
+	var proposed int
+	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM agent_subtasks WHERE parent = $1 AND state = 'proposed'`,
+		[]any{subtaskParent}, &proposed)
+	if proposed != 0 {
+		t.Errorf("%d proposals still waiting, want the go to approve them", proposed)
 	}
 }

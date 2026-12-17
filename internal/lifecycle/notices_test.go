@@ -15,8 +15,8 @@ import (
 )
 
 // TestPullRequestNotices: the router's pr-open and merged notices post
-// the legacy texts once, and a legacy script's notice of the same PR
-// counts as posted.
+// the legacy texts once; a legacy script's notice of the same PR on
+// Vikunja, which Gordon never recorded, does not count.
 func TestPullRequestNotices(t *testing.T) {
 	const url = "https://github.com/sperano/vigie/pull/4"
 	cases := []struct {
@@ -43,8 +43,8 @@ func TestPullRequestNotices(t *testing.T) {
 		}
 		legacy := newFake(t)
 		legacy.put(Task{ID: 5, ProjectID: 3})
-		legacy.seed(5, Comment{ID: 1, Comment: notice.HTML(c.want), Author: User{Username: gordon}})
-		if err := executor(legacy, nil).Execute(ctx, a); err != nil || len(legacy.posts(5)) != 1 {
+		legacy.seed(5, Comment{ID: 1, Comment: notice.Markdown(c.want), Author: User{Username: gordon}})
+		if err := executor(legacy, nil).Execute(ctx, a); err != nil || len(legacy.posts(5)) != 2 {
 			t.Fatalf("%s after the legacy notice: %v, %d comments", c.kind, err, len(legacy.posts(5)))
 		}
 	}
@@ -104,10 +104,11 @@ func TestFailedNoticeLinksTheTaskPage(t *testing.T) {
 // TestRestartNotices: a restart's notice names the Task it restarts (the
 // run's previous attempt) with its limit, the restart's number of the
 // configured maximum and its task's page; the gave-up notice names the
-// stopped Task. Each is posted once, and the legacy reaper's counts.
+// stopped Task. Each is posted once; the legacy reaper's, on Vikunja,
+// does not count.
 func TestRestartNotices(t *testing.T) {
-	const restarted = "vik-5-gordon-impl-opus-retry2"
-	id := run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: "claude-opus", TaskID: 5, Retry: 2}
+	const restarted = "grdn-1005-gordon-impl-opus-retry2"
+	id := run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: "claude-opus", TaskID: 5, GordonTaskID: 1005, Retry: 2}
 	rs := runs{restarted: {Name: restarted, Family: run.TaskImplement, Identity: id, TaskUID: "uid-7"}}
 	var asked []string
 	limits := func(_ context.Context, name string) (string, error) {
@@ -119,10 +120,10 @@ func TestRestartNotices(t *testing.T) {
 		want, marker string
 	}{
 		{action.Notice(action.VikunjaTask(5), notice.Restart, restarted), notice.RestartText(notice.RestartInfo{
-			Stopped: "vik-5-gordon-impl-opus-retry1", Restart: restarted, LimitType: "weekly", Attempt: 2, Max: 4,
+			Stopped: "grdn-1005-gordon-impl-opus-retry1", Restart: restarted, LimitType: "weekly", Attempt: 2, Max: 4,
 			TaskURL: "https://gordon.example/tasks/1005"}), "<!-- kelos:restart task=" + restarted + " -->"},
-		{action.Notice(action.VikunjaTask(5), notice.RestartGaveUp, "vik-5-gordon-impl-opus-retry3"),
-			notice.GaveUpText("vik-5-gordon-impl-opus-retry3", "weekly", 4), "<!-- kelos:restart-gave-up -->"},
+		{action.Notice(action.VikunjaTask(5), notice.RestartGaveUp, "grdn-1005-gordon-impl-opus-retry3"),
+			notice.GaveUpText("grdn-1005-gordon-impl-opus-retry3", "weekly", 4), "<!-- kelos:restart-gave-up -->"},
 	}
 	for _, c := range cases {
 		f := newFake(t)
@@ -140,14 +141,14 @@ func TestRestartNotices(t *testing.T) {
 		}
 		legacy := newFake(t)
 		legacy.put(Task{ID: 5, ProjectID: 3})
-		legacy.seed(5, Comment{ID: 1, Comment: notice.HTML(c.want) + c.marker, Author: User{Username: gordon}})
+		legacy.seed(5, Comment{ID: 1, Comment: notice.Markdown(c.want) + c.marker, Author: User{Username: gordon}})
 		lex := executor(legacy, rs)
 		lex.Limits = limits
-		if err := lex.Execute(ctx, c.a); err != nil || len(legacy.posts(5)) != 1 {
+		if err := lex.Execute(ctx, c.a); err != nil || len(legacy.posts(5)) != 2 {
 			t.Fatalf("%s after the legacy notice: %v, %d comments", c.a.Value, err, len(legacy.posts(5)))
 		}
 	}
-	if !slices.Contains(asked, "vik-5-gordon-impl-opus-retry1") || !slices.Contains(asked, "vik-5-gordon-impl-opus-retry3") {
+	if !slices.Contains(asked, "grdn-1005-gordon-impl-opus-retry1") || !slices.Contains(asked, "grdn-1005-gordon-impl-opus-retry3") {
 		t.Errorf("limits read for %v", asked)
 	}
 }
@@ -190,32 +191,6 @@ func TestRestartNoticeWaitsForTheTaskRow(t *testing.T) {
 	a := action.Notice(action.VikunjaTask(5), notice.Restart, restarted)
 	if err := ex.Execute(ctx, a); !errors.Is(err, readErr) || len(f.posts(5)) != 0 {
 		t.Fatalf("failed task read: %v, %d comments", err, len(f.posts(5)))
-	}
-}
-
-// TestDoingUnassignedNotice: the notice names the Doing bucket, the agent
-// users and the no-agent label, and is posted once per entry: the same
-// entry's action again posts nothing, the next entry's posts again.
-func TestDoingUnassignedNotice(t *testing.T) {
-	f := newFake(t)
-	f.put(Task{ID: 5, ProjectID: 3})
-	ex := executor(f, nil)
-	want := notice.Unassigned{DoingBucket: "Doing", NoAgentLabel: "no-agent", AgentUsers: []string{"claude-opus", "gpt-sol"}}.Text()
-	first := action.Notice(action.VikunjaTask(5), notice.DoingUnassigned, "1")
-	for range 2 {
-		if err := ex.Execute(ctx, first); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if cs := f.posts(5); len(cs) != 1 || cs[0].Comment != want {
-		t.Fatalf("comments %+v, want one %q", cs, want)
-	}
-	second := action.Notice(action.VikunjaTask(5), notice.DoingUnassigned, "2")
-	if err := ex.Execute(ctx, second); err != nil {
-		t.Fatal(err)
-	}
-	if cs := f.posts(5); len(cs) != 2 || cs[1].Comment != want {
-		t.Fatalf("comments after a second entry %+v", cs)
 	}
 }
 

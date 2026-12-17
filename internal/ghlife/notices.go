@@ -6,12 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/githubapp"
-	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/restart"
 	"github.com/sperano/gordon/internal/run"
@@ -42,6 +40,27 @@ type NoticeLog interface {
 		fn func(context.Context, store.NoticePost) (int64, error)) error
 }
 
+// AttemptSkew is how far a provider's clock may run behind the
+// database's: a comment created up to this long before a post's attempt
+// was recorded may still be that post.
+const AttemptSkew = time.Minute
+
+// isNotice reports whether a pull-request author's comment (id, body,
+// created) is the notice rec records, whose text is text: its confirmed
+// comment, or, while a post is pending (one whose comment id may never
+// have come back), a comment with exactly its text, created since that
+// post was attempted, less AttemptSkew, and recorded for none of the
+// target's other notices. text "" matches the confirmed comment only.
+// Two notices of one text whose posts both went unconfirmed within that
+// window are not told apart; the target lock serializes their posts.
+func isNotice(rec store.NoticePost, text string, id int64, body string, created time.Time) bool {
+	if rec.CommentID != 0 && id == rec.CommentID {
+		return true
+	}
+	return text != "" && !rec.Attempted.IsZero() && body == text &&
+		!created.Before(rec.Attempted.Add(-AttemptSkew)) && !slices.Contains(rec.Others, id)
+}
+
 // noticeLockTimeout bounds the check and the post held under a notice's
 // target lock (lifecycle's), so a slow GitHub cannot keep the lock's pool
 // connection idle for longer. A post cut short is ambiguous and
@@ -58,9 +77,8 @@ type comment struct {
 }
 
 // trusted lists the pull request's conversation comments by a
-// pull-request author: the App's bot or a Workspace token's user, the
-// legacy start comments' authors (START_COMMENT_AUTHORS). A marker in
-// anyone else's comment suppresses nothing.
+// pull-request author: the App's bot or a Workspace token's user. Anyone
+// else's comment is never one of Gordon's notices.
 func (e *Executor) trusted(ctx context.Context, t Target) ([]comment, error) {
 	var out []comment
 	// The page after the cap tells a full last page (exactly the cap)
@@ -92,21 +110,9 @@ func (e *Executor) trusted(ctx context.Context, t Target) ([]comment, error) {
 		t.FullName(), t.N, maxCommentPages*commentsPerPage))
 }
 
-// legacyPosted reports a notice of the same intent posted by the legacy
-// script it replaces: the PR's one cap notice of each kind.
-func legacyPosted(a action.Action, body string) bool {
-	switch a.Value {
-	case notice.ReviewCap:
-		return notice.ReviewCapPosted(body)
-	case notice.SuggestionsCap:
-		return notice.SuggestionsCapPosted(body)
-	}
-	return false
-}
-
 // noticeApplied reports a notice already on the pull request: its
-// recorded comment, or one posted before Gordon recorded them. Only the
-// check under the lock, which has the text, recovers an ambiguous post.
+// recorded comment. Only the check under the lock, which has the text,
+// recovers an ambiguous post.
 // A start notice is never posted on a pull request any more: one still
 // queued from before counts as done.
 func (e *Executor) noticeApplied(ctx context.Context, a action.Action, t Target) (bool, error) {
@@ -120,22 +126,19 @@ func (e *Executor) noticeApplied(ctx context.Context, a action.Action, t Target)
 	if err != nil {
 		return false, err
 	}
-	id, err := e.findNotice(ctx, a, t, rec, "")
+	id, err := e.findNotice(ctx, t, rec, "")
 	return id != 0, err
 }
 
-// findNotice returns the trusted comment that is the notice
-// (lifecycle.IsNotice, or a comment posted before notices were recorded:
-// its action marker, or the legacy script's notice), 0 for none.
-func (e *Executor) findNotice(ctx context.Context, a action.Action, t Target, rec store.NoticePost, text string) (int64, error) {
+// findNotice returns the trusted comment that is the notice rec records
+// (isNotice), 0 for none.
+func (e *Executor) findNotice(ctx context.Context, t Target, rec store.NoticePost, text string) (int64, error) {
 	cs, err := e.trusted(ctx, t)
 	if err != nil {
 		return 0, err
 	}
-	marker := notice.ActionMarker(a.Key)
 	for _, c := range cs {
-		if lifecycle.IsNotice(rec, text, c.ID, c.Body, c.CreatedAt) || strings.Contains(c.Body, marker) ||
-			legacyPosted(a, c.Body) {
+		if isNotice(rec, text, c.ID, c.Body, c.CreatedAt) {
 			return c.ID, nil
 		}
 	}
@@ -145,8 +148,8 @@ func (e *Executor) findNotice(ctx context.Context, a action.Action, t Target, re
 // postNotice renders the notice and records the attempt, then, holding
 // the target lock, checks again that it is missing, posts it and records
 // its comment. The render (the run's row) and the attempt happen before
-// the lock, as the Vikunja notices' do: the lock's transaction holds a
-// pool connection, and the attempt must survive a lost post.
+// the lock: the lock's transaction holds a pool connection, and the
+// attempt must survive a lost post.
 func (e *Executor) postNotice(ctx context.Context, a action.Action, t Target) error {
 	text, err := e.render(ctx, a, t)
 	if err != nil {
@@ -158,7 +161,7 @@ func (e *Executor) postNotice(ctx context.Context, a action.Action, t Target) er
 	ctx, cancel := context.WithTimeout(ctx, noticeLockTimeout)
 	defer cancel()
 	return e.Notices.WithNoticeLock(ctx, string(a.Target), a.Key, func(ctx context.Context, rec store.NoticePost) (int64, error) {
-		if found, err := e.findNotice(ctx, a, t, rec, text); err != nil || found != 0 {
+		if found, err := e.findNotice(ctx, t, rec, text); err != nil || found != 0 {
 			return found, err
 		}
 		var posted comment
@@ -194,10 +197,11 @@ func (e *Executor) render(ctx context.Context, a action.Action, t Target) (strin
 	return "", worker.Permanent(fmt.Errorf("no GitHub notice %q", a.Value))
 }
 
-// runTask is the run's task: its identity's (run.Identity.Task), or the
-// one its pull request's agent branch names; the zero ref for none.
+// runTask is the run's task: its identity's Gordon id
+// (run.Identity.Task), or the one its pull request's agent branch names;
+// the zero ref for none.
 func runTask(r store.RunInfo) run.TaskRef {
-	if r.Identity.TaskID != 0 {
+	if r.Identity.GordonTaskID != 0 {
 		return r.Identity.Task()
 	}
 	ref, _ := run.ParseBranch(r.Identity.HeadRef)
@@ -249,9 +253,7 @@ func (e *Executor) failedText(ctx context.Context, name string, t Target) (strin
 	if err != nil || !repo.Private {
 		return notice.PRFailedText(f), err
 	}
-	if f.TaskURL, err = e.Links.RefPage(ctx, task); err != nil {
-		return "", err
-	}
+	f.TaskURL = e.Links.RefPage(task)
 	if e.Messages != nil {
 		if f.Message, err = e.Messages(ctx, name); err != nil {
 			return "", err
@@ -260,7 +262,7 @@ func (e *Executor) failedText(ctx context.Context, name string, t Target) (strin
 	return notice.PRFailedText(f), nil
 }
 
-// gaveUpText is a PR run's gave-up notice, the Vikunja task's text:
+// gaveUpText is a PR run's gave-up notice, the task's text:
 // the limit that stopped it, and the restarts allowed.
 func (e *Executor) gaveUpText(ctx context.Context, name string) (string, error) {
 	lt := ""

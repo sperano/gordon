@@ -80,7 +80,7 @@ var ErrNoTask = errors.New("run has no built Task")
 // taken; neither is created twice. The MCP token Secrets the Task reads
 // are applied first, so its pod never waits for one. A run past its variant's concurrency
 // limit, whose branch another unfinished Task holds in the same
-// Workspace (Kelos's branch lock), or whose Vikunja task another run
+// Workspace (Kelos's branch lock), or whose task another run
 // answers first (responders), stays queued instead of waiting in Kelos,
 // where a waiting Task would hold a limit slot.
 type Executor struct {
@@ -96,7 +96,7 @@ type Executor struct {
 	Secrets   SecretAPI
 	MCPTokens dispatch.TokenMinter
 	// Holds is told of each deferred submission (nil: none): the
-	// lifecycle labels and explains a held run on its Vikunja task.
+	// lifecycle labels and explains a held run on its task.
 	Holds   Holds
 	Metrics *metrics.Metrics
 	Log     *slog.Logger
@@ -141,7 +141,7 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 // createLocked creates the run's Task holding the database-wide admission
 // lock: the limit and branch check and the create that follows hold it
 // together, so no two submissions, in any replica, both pass a check one
-// of them fills; and a drag to the backlog cancels runs under it, so the
+// of them fills; and a cancel stops runs under it, so the
 // run is read again and one cancelled since the first read is never
 // created.
 func (e *Executor) createLocked(ctx context.Context, r store.SubmitRun) error {
@@ -186,7 +186,7 @@ func (e *Executor) createLocked(ctx context.Context, r store.SubmitRun) error {
 }
 
 // checked reports a submission admission checks: its variant has a limit,
-// its Task a branch, or it answers a Vikunja task.
+// its Task a branch, or it answers a task.
 func (e *Executor) checked(r store.SubmitRun) bool {
 	return e.variantLimit(r) > 0 || r.Task.Spec.Branch != "" || responder(r)
 }
@@ -201,7 +201,7 @@ func (e *Executor) variantLimit(r store.SubmitRun) int {
 }
 
 // locked reports a submission created under the admission lock: a checked
-// one, or a run a drag-cancel can stop (run.AgentFamilies). Any other is
+// one, or a run a cancel can stop (run.AgentFamilies). Any other is
 // created without the lock.
 func (e *Executor) locked(r store.SubmitRun) bool {
 	return e.checked(r) || slices.Contains(run.AgentFamilies, r.Family)
@@ -317,7 +317,7 @@ func (e *Executor) held(ctx context.Context, r store.SubmitRun, h notice.Hold) e
 }
 
 // admit holds back a submission Kelos cannot run yet: another run answers
-// its Vikunja task first, its branch is held in its Workspace, or its
+// its task first, its branch is held in its Workspace, or its
 // variant's limit is full. A Task that never started (unstarted) holds
 // no slot: it is reported, loudly, not counted.
 func (e *Executor) admit(ctx context.Context, r store.SubmitRun) (*notice.Hold, error) {

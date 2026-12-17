@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -19,121 +18,56 @@ func TestHeaderCaseInsensitive(t *testing.T) {
 	}
 }
 
-func TestParseVikunjaTaskUpdated(t *testing.T) {
-	body := []byte(`{"event_name":"task.updated","data":{"task":{"id":7,"project_id":3,"done":false,` +
-		`"labels":[{"title":"in progress"}],"assignees":[{"username":"claude-opus"}]}}}`)
-	ev, err := ParseVikunja(body)
+func TestParseTaskUpdate(t *testing.T) {
+	ev, err := ParseTaskUpdate([]byte(`{"event_name":"task.updated","data":{"task":{"id":7,"project_id":3}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	// sha256 of the compacted data object, first 16 bytes, from Python hashlib.
-	const key = "vikunja/task.updated/7/38934adbfad18e550274d38705aed57e"
-	if ev.Kind != VikunjaTaskUpdated || ev.RequestKey != "vikunja/task/7" {
-		t.Errorf("kind %q request %q", ev.Kind, ev.RequestKey)
+	want := Event{Source: SourceTask, Kind: TaskUpdated,
+		DeliveryKey: "task/updated/7/873ed02d6450dbd5ab19ff5931ae4b5c", RequestKey: "task/7",
+		OnTask: &OnTask{Task: Task{ID: 7, ProjectID: 3}}}
+	if !reflect.DeepEqual(ev, want) {
+		t.Fatalf("event %+v\nwant %+v", ev, want)
 	}
-	if ev.DeliveryKey != key {
-		t.Errorf("delivery key %q, want %q", ev.DeliveryKey, key)
-	}
-	task := ev.Vikunja.Task
-	if task.ProjectID != 3 || !slices.Equal(task.Labels, []string{"in progress"}) ||
-		!slices.Equal(task.Assignees, []string{"claude-opus"}) || task.Buckets != nil {
-		t.Errorf("task %+v", task)
+	if got := ev.Scope(); got != "task/project/3" {
+		t.Errorf("scope %q, want task/project/3", got)
 	}
 }
 
-func TestParseVikunjaTaskCreator(t *testing.T) {
-	ev, err := ParseVikunja([]byte(`{"event_name":"task.updated","data":{"task":{"id":7,"project_id":3,` +
-		`"created_by":{"username":"eric"}},"doer":{"username":"claude-opus"}}}`))
+// TestParseTaskUpdateFields: a body carrying the task's fields and a doer
+// (as Vikunja's webhook did) gives them to the event.
+func TestParseTaskUpdateFields(t *testing.T) {
+	ev, err := ParseTaskUpdate([]byte(`{"event_name":"task.updated","data":{"task":{"id":7,"project_id":3,` +
+		`"title":"Ship it","description":"<p>now</p>","done":true,"labels":[{"title":"ops"}],` +
+		`"assignees":[{"username":"claude-opus"}],"created_by":{"username":"eric"}},"doer":{"username":"eric"}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ev.Vikunja.Task.CreatedBy != "eric" || ev.Actor != "claude-opus" {
-		t.Fatalf("creator %q doer %q", ev.Vikunja.Task.CreatedBy, ev.Actor)
-	}
-	none, err := ParseVikunja([]byte(`{"event_name":"task.updated","data":{"task":{"id":7,"project_id":3}}}`))
-	if err != nil || none.Vikunja.Task.CreatedBy != "" {
-		t.Fatalf("no creator: %q, %v", none.Vikunja.Task.CreatedBy, err)
+	want := Task{ID: 7, ProjectID: 3, Title: "Ship it", Description: "<p>now</p>", Done: true,
+		Labels: []string{"ops"}, Assignees: []string{"claude-opus"}, CreatedBy: "eric"}
+	if !reflect.DeepEqual(ev.OnTask.Task, want) || ev.Actor != "eric" {
+		t.Fatalf("task %+v by %q\nwant %+v by eric", ev.OnTask.Task, ev.Actor, want)
 	}
 }
 
-func TestParseVikunjaTaskCreated(t *testing.T) {
-	body := []byte(`{"event_name":"task.created","data":{"task":{"id":7,"project_id":3}}}`)
-	ev, err := ParseVikunja(body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ev.Kind != VikunjaTaskCreated || ev.DeliveryKey != "vikunja/task.created/7" ||
-		ev.RequestKey != "vikunja/task.created/7" {
-		t.Fatalf("created event %+v", ev)
-	}
-	changed, err := ParseVikunja([]byte(`{"event_name":"task.created","data":{"task":{"id":7,"project_id":9,"title":"changed"}}}`))
-	if err != nil || changed.DeliveryKey != ev.DeliveryKey || changed.RequestKey != ev.RequestKey {
-		t.Fatalf("changed snapshot keys %q/%q err %v", changed.DeliveryKey, changed.RequestKey, err)
-	}
-}
-
-func TestParseVikunjaTaskTitleAndDescription(t *testing.T) {
-	ev, err := ParseVikunja([]byte(`{"event_name":"task.updated","data":{"task":{"id":7,"project_id":3,` +
-		`"title":"Ship it","description":"<p>now</p>"}}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if task := ev.Vikunja.Task; task.Title != "Ship it" || task.Description != "<p>now</p>" {
-		t.Fatalf("task %+v", task)
-	}
-}
-
-// TestParseVikunjaDigestIgnoresFormatting pins that a re-formatted resend
-// of the same data gets the same delivery key: the digest is of the
+// TestParseTaskUpdateDigestIgnoresFormatting pins that a re-formatted
+// body of the same data gets the same delivery key: the digest is of the
 // compacted data.
-func TestParseVikunjaDigestIgnoresFormatting(t *testing.T) {
-	pretty := []byte("{\"event_name\": \"task.updated\",\n  \"data\": {\n    \"task\": {\"id\": 7, \"project_id\": 3,\n" +
-		"      \"done\": false,\n      \"labels\": [ {\"title\": \"in progress\"} ],\n" +
-		"      \"assignees\": [ {\"username\": \"claude-opus\"} ]\n    }\n  }\n}")
-	ev, err := ParseVikunja(pretty)
+func TestParseTaskUpdateDigestIgnoresFormatting(t *testing.T) {
+	pretty := []byte("{\"event_name\": \"task.updated\",\n  \"data\": {\n    \"task\": {\"id\": 7, \"project_id\": 3}\n  }\n}")
+	ev, err := ParseTaskUpdate(pretty)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The same key as TestParseVikunjaTaskUpdated's compact body.
-	const key = "vikunja/task.updated/7/38934adbfad18e550274d38705aed57e"
+	// The same key as TestParseTaskUpdate's compact body.
+	const key = "task/updated/7/873ed02d6450dbd5ab19ff5931ae4b5c"
 	if ev.DeliveryKey != key {
 		t.Errorf("delivery key %q, want %q", ev.DeliveryKey, key)
 	}
 }
 
-func TestParseVikunjaKeepsEmptyBuckets(t *testing.T) {
-	ev, err := ParseVikunja([]byte(`{"event_name":"task.updated","data":{"task":{"id":1,"buckets":[]}}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ev.Vikunja.Task.Buckets == nil || len(ev.Vikunja.Task.Buckets) != 0 {
-		t.Errorf("buckets %#v, want empty non-nil (the enricher's 'in no bucket')", ev.Vikunja.Task.Buckets)
-	}
-}
-
-func TestParseVikunjaCommentKeys(t *testing.T) {
-	body := `{"event_name":"task.comment.created","data":{"task":{"id":5},"comment":{"id":9,"comment":"<p>/gordon x</p>"},` +
-		`"doer":{"username":"eric"}%s}}`
-	ev, err := ParseVikunja([]byte(fmt.Sprintf(body, "")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ev.Actor != "eric" || ev.Vikunja.Comment.Body != "<p>/gordon x</p>" {
-		t.Errorf("actor %q comment %+v", ev.Actor, ev.Vikunja.Comment)
-	}
-	if ev.DeliveryKey != "vikunja/comment/9" || ev.RequestKey != "vikunja/comment/9" {
-		t.Errorf("keys %q %q", ev.DeliveryKey, ev.RequestKey)
-	}
-	resend, err := ParseVikunja([]byte(fmt.Sprintf(body, `,"redispatch":"2026-11-19T08:00:00Z"`)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if resend.RequestKey != ev.RequestKey || resend.DeliveryKey != "vikunja/comment/9/redispatch/2026-11-19T08:00:00Z" {
-		t.Errorf("resend keys %q %q", resend.DeliveryKey, resend.RequestKey)
-	}
-}
-
-func TestParseVikunjaRefusals(t *testing.T) {
+func TestParseTaskUpdateRefusals(t *testing.T) {
 	cases := map[string]struct {
 		body string
 		want error
@@ -141,16 +75,18 @@ func TestParseVikunjaRefusals(t *testing.T) {
 		"not json":      {`{`, ErrMalformed},
 		"data not obj":  {`{"event_name":"task.updated","data":[1]}`, ErrMalformed},
 		"no data":       {`{"event_name":"task.updated"}`, ErrMalformed},
+		"no task":       {`{"event_name":"task.updated","data":{}}`, ErrMalformed},
 		"no task id":    {`{"event_name":"task.updated","data":{"task":{}}}`, ErrMalformed},
 		"zero task id":  {`{"event_name":"task.updated","data":{"task":{"id":0}}}`, ErrMalformed},
 		"negative id":   {`{"event_name":"task.updated","data":{"task":{"id":-1}}}`, ErrMalformed},
 		"project event": {`{"event_name":"project.updated","data":{"project":{"id":3}}}`, ErrUnsupported},
 		"other no data": {`{"event_name":"task.deleted"}`, ErrUnsupported},
-		"comment no id": {`{"event_name":"task.comment.created","data":{"task":{"id":1},"comment":{}}}`, ErrMalformed},
-		"other event":   {`{"event_name":"task.deleted","data":{"task":{"id":1}}}`, ErrUnsupported},
+		// Vikunja's webhooks are no task update's.
+		"task created":    {`{"event_name":"task.created","data":{"task":{"id":1}}}`, ErrUnsupported},
+		"comment created": {`{"event_name":"task.comment.created","data":{"task":{"id":1},"comment":{"id":2}}}`, ErrUnsupported},
 	}
 	for name, c := range cases {
-		if _, err := ParseVikunja([]byte(c.body)); !errors.Is(err, c.want) {
+		if _, err := ParseTaskUpdate([]byte(c.body)); !errors.Is(err, c.want) {
 			t.Errorf("%s: err %v, want %v", name, err, c.want)
 		}
 	}
@@ -264,8 +200,8 @@ func TestParseGitHubRefusals(t *testing.T) {
 }
 
 func TestTaskHelpers(t *testing.T) {
-	task := Task{Labels: []string{"chain"}, Buckets: []string{"Doing"}}
-	if !task.HasLabel("chain") || task.HasLabel("discuss") || !task.InBucket("Doing") || task.InBucket("To-Do") {
+	task := Task{Labels: []string{"chain"}}
+	if !task.HasLabel("chain") || task.HasLabel("discuss") {
 		t.Errorf("helpers on %+v", task)
 	}
 	if !(PullRequest{Labels: []string{"kelos:no-review"}}).HasLabel("kelos:no-review") {
@@ -292,10 +228,13 @@ func TestParseBySource(t *testing.T) {
 		!strings.Contains(err.Error(), `"wiki-comment"`) {
 		t.Fatalf("Parse(wiki-comment) = %v, want unsupported naming the source", err)
 	}
-	ev, err := Parse(Delivery{Source: SourceVikunja,
-		Body: []byte(`{"event_name":"task.comment.created","data":{"task":{"id":1},"comment":{"id":2}}}`)})
-	if err != nil || ev.Kind != VikunjaTaskCommentCreated {
-		t.Fatalf("Parse(vikunja) = %+v, %v", ev, err)
+	if _, err := Parse(Delivery{Source: "vikunja", Body: []byte(`{"event_name":"task.updated","data":{"task":{"id":1}}}`)}); !errors.Is(err, ErrUnsupported) ||
+		!strings.Contains(err.Error(), `"vikunja"`) {
+		t.Fatalf("Parse(vikunja) = %v, want unsupported naming the source", err)
+	}
+	ev, err := Parse(Delivery{Source: SourceTask, Body: []byte(`{"event_name":"task.updated","data":{"task":{"id":1}}}`)})
+	if err != nil || ev.Kind != TaskUpdated {
+		t.Fatalf("Parse(task) = %+v, %v", ev, err)
 	}
 	ev, err = Parse(Delivery{Source: SourceGitHub, Headers: map[string]string{GitHubEventHeader: "push",
 		GitHubDeliveryHeader: "g"}, Body: []byte(`{"repository":{"full_name":"a/b"}}`)})
@@ -304,21 +243,21 @@ func TestParseBySource(t *testing.T) {
 	}
 }
 
-func TestParseVikunjaSynthetic(t *testing.T) {
-	ev, err := ParseVikunja([]byte(`{"event_name":"task.updated","data":{"task":{"id":7,"project_id":3},` +
+func TestParseTaskUpdateSynthetic(t *testing.T) {
+	ev, err := ParseTaskUpdate([]byte(`{"event_name":"task.updated","data":{"task":{"id":7,"project_id":3},` +
 		`"gordon":{"requeue":"vikunja/task.updated/5/x","depth":1}}}`))
-	if err != nil || ev.Vikunja.Synthetic == nil || ev.Vikunja.Synthetic.Requeue != "vikunja/task.updated/5/x" ||
-		ev.Vikunja.Synthetic.Depth != 1 {
-		t.Fatalf("synthetic %+v, %v", ev.Vikunja, err)
+	if err != nil || ev.OnTask.Synthetic == nil || ev.OnTask.Synthetic.Requeue != "vikunja/task.updated/5/x" ||
+		ev.OnTask.Synthetic.Depth != 1 {
+		t.Fatalf("synthetic %+v, %v", ev.OnTask, err)
 	}
-	_, err = ParseVikunja([]byte(`{"event_name":"task.updated","data":{"task":{"id":7,"project_id":3},` +
+	_, err = ParseTaskUpdate([]byte(`{"event_name":"task.updated","data":{"task":{"id":7,"project_id":3},` +
 		`"gordon":{"requeue":"k","depth":-1000000}}}`))
 	if !errors.Is(err, ErrMalformed) {
 		t.Fatalf("negative depth: %v, want ErrMalformed", err)
 	}
-	plain, err := ParseVikunja([]byte(`{"event_name":"task.updated","data":{"task":{"id":7,"project_id":3}}}`))
-	if err != nil || plain.Vikunja.Synthetic != nil || plain.DeliveryKey == ev.DeliveryKey {
-		t.Fatalf("plain delivery %+v, %v: no marker, its own key", plain.Vikunja, err)
+	plain, err := ParseTaskUpdate([]byte(`{"event_name":"task.updated","data":{"task":{"id":7,"project_id":3}}}`))
+	if err != nil || plain.OnTask.Synthetic != nil || plain.DeliveryKey == ev.DeliveryKey {
+		t.Fatalf("plain delivery %+v, %v: no marker, its own key", plain.OnTask, err)
 	}
 }
 

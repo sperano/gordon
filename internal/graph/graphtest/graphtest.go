@@ -28,7 +28,7 @@ type Store struct {
 	Runs    map[int64][]store.RunView
 	PRs     []store.PRLink
 	Entries map[int64][]store.TranscriptRecord // by Gordon id
-	Streams map[int64][]store.RunStreamView    // by Vikunja id, oldest first
+	Streams map[int64][]store.RunStreamView    // by task key, oldest first
 	// Builds are the image builds, in any order; Builders the builders'
 	// probes, by platform.
 	Builds   []store.ImageBuild
@@ -38,7 +38,7 @@ type Store struct {
 	Events       map[string][]store.StoredRunEvent // by Task UID, in stream order
 	Usage        map[string][]store.AttemptUsage   // by Task UID, by attempt
 	Slots        map[string]store.SlotUse          // by project
-	PRFiles      map[int64][]string                // open PRs' files, by Vikunja id
+	PRFiles      map[int64][]string                // open PRs' files, by task key
 	// Settings are the projects' settings, by project.
 	Settings map[string]store.ProjectSettings
 	// Global is the global chat Session's row.
@@ -47,7 +47,7 @@ type Store struct {
 	SettingsNow time.Time
 	// Asks are the ask lanes' activity, by "<project>/<session>".
 	Asks map[string]store.AskActivity
-	// Subtasks are the agent subtasks of each parent, by Vikunja id.
+	// Subtasks are the agent subtasks of each parent, by task key.
 	Subtasks map[int64]route.AgentSubtasks
 	// Attachments are the imported attachments, by Gordon task id;
 	// Content their content, by attachment id.
@@ -84,6 +84,8 @@ type Store struct {
 	// Notes are the owner's notifications, in any order; Now is
 	// the read time MarkNotificationsRead writes.
 	Notes []store.Notification
+	// PushSubs are the push subscriptions, in the order stored.
+	PushSubs []store.PushSubscription
 	// Editors are who made each description change, in order.
 	Editors []string
 	// Reads counts the calls of each method.
@@ -110,10 +112,10 @@ func (s *Store) view(id int64) (store.TaskView, bool) {
 	return store.TaskView{}, false
 }
 
-// keyed is v with its task key, as the store's reads give it: its
-// Vikunja id, else its Gordon id.
+// keyed is v with its task key, as the store's reads give it: the one
+// the view sets, else its Gordon id.
 func keyed(v store.TaskView) store.TaskView {
-	v.Row.Key = cmp.Or(v.Row.VikunjaID, v.ID)
+	v.Row.Key = cmp.Or(v.Row.Key, v.ID)
 	return v
 }
 
@@ -335,9 +337,16 @@ func (s *Store) PullRequestsOf(_ context.Context, ids []int64) ([]store.PRLink, 
 		return nil, err
 	}
 	var out []store.PRLink
-	for _, l := range s.PRs {
-		if slices.Contains(ids, l.TaskID) {
-			out = append(out, l)
+	for _, id := range ids {
+		v, ok := s.view(id)
+		if !ok {
+			continue
+		}
+		for _, l := range s.PRs {
+			if l.TaskID == v.Row.Key {
+				l.TaskID = id
+				out = append(out, l)
+			}
 		}
 	}
 	slices.SortFunc(out, func(a, b store.PRLink) int {
@@ -348,15 +357,14 @@ func (s *Store) PullRequestsOf(_ context.Context, ids []int64) ([]store.PRLink, 
 }
 
 // TaskTranscript implements graph.Store.
-func (s *Store) TaskTranscript(_ context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error) {
+func (s *Store) TaskTranscript(_ context.Context, id, after int64, limit int) ([]store.TranscriptRecord, error) {
 	s.Lock()
 	defer s.Unlock()
 	if err := s.read("TaskTranscript"); err != nil {
-		return 0, nil, err
+		return nil, err
 	}
-	v, ok := s.view(id)
-	if !ok {
-		return 0, nil, store.ErrNoTask
+	if _, ok := s.view(id); !ok {
+		return nil, store.ErrNoTask
 	}
 	var out []store.TranscriptRecord
 	for _, e := range s.Entries[id] {
@@ -364,7 +372,7 @@ func (s *Store) TaskTranscript(_ context.Context, id, after int64, limit int) (i
 			out = append(out, e)
 		}
 	}
-	return v.Row.VikunjaID, out, nil
+	return out, nil
 }
 
 // TaskProjects implements graph.Store.

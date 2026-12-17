@@ -16,39 +16,37 @@ import (
 // let start, as the project's slots allow; from the parent's row
 // status, its fresh state, its fresh subtasks and its comments. A chain
 // steps while its row says it is under way (chainActiveStatuses): a start
-// command or its card entering Doing (a drag is a start) starts it, a
-// cancel command or its card leaving Doing for the backlog pauses it; no
-// bucket is read but through the drag the ledger records. Every write is
+// command starts it, a cancel command pauses it. Every write is
 // idempotent and every notice posted once (its recorded comment of
 // Gordon's own), so concurrent or repeated decisions of one parent
 // converge, and a subtask the chain already started is never started
 // again: the owner stopping it holds the chain.
-func (r Router) chain(proj profile.Project, st State, led Ledger, mv move) (FamilyDecision, bool) {
+func (r Router) chain(proj profile.Project, st State, led Ledger, status string) (FamilyDecision, bool) {
 	p, parent := r.Config.Policy, *st.Task
 	if p.ChainLabel == "" || !parent.HasLabel(p.ChainLabel) {
 		return FamilyDecision{}, false
 	}
-	fd := r.family(run.VikunjaChain, proj.Name)
-	started := chainStarted(mv)
+	fd := r.family(run.TaskChain, proj.Name)
+	nodes, complete := r.chainComplete(parent.ID, st, led)
 	switch {
 	case parent.Done:
 		fd.Outcome, fd.Reason = Ignore, ReasonTaskDone
 	case led.TaskArchived(parent.ID):
-		// Read-only, as done: its chain starts nothing.
+		// Read-only, as done: its chain starts nothing, closes nothing.
 		fd.Outcome, fd.Reason = Ignore, ReasonTaskArchived
-	case mv.left:
-		r.pause(&fd, mv.status)
-	case !started && !slices.Contains(chainActiveStatuses, mv.status):
+	case complete:
+		// Whatever its row says (under way, idle, or in review from
+		// before every chain closed): nothing is left to step.
+		r.complete(&fd, parent, led)
+		fd.Schedule = schedule(parent, proj, nodes)
+	case !slices.Contains(chainActiveStatuses, status):
 		fd.Outcome, fd.Reason = Ignore, ReasonChainIdle
 	case parent.HasLabel(p.DiscussLabel) || parent.HasLabel(p.NoAgentLabel):
 		fd.Outcome, fd.Reason = Ignore, ReasonChainHeld
 	case len(parent.OpenBlockers()) > 0:
-		// A chain started while blocked waits queued: its blockers getting
-		// done requeue it.
+		// A chain under way while blocked waits queued: its blockers
+		// getting done requeue it.
 		fd.Outcome, fd.Reason = Ignore, ReasonBlocked
-		if started {
-			fd.Outcome = Act
-		}
 	default:
 		agent, b := r.assignment(parent)
 		if b != nil {
@@ -56,26 +54,9 @@ func (r Router) chain(proj profile.Project, st State, led Ledger, mv move) (Fami
 			fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(parent.ID), notice.ChainNoAgent, ""))
 			return fd, true
 		}
-		r.chainStep(&fd, proj, parent, agent, st, led, started)
+		r.chainStep(&fd, proj, parent, agent, st, led)
 	}
 	return fd, true
-}
-
-// chainStarted reports a drag that starts a chain: its card entered Doing
-// while its row was not under way.
-func chainStarted(mv move) bool {
-	return mv.entered && !slices.Contains(chainActiveStatuses, mv.status)
-}
-
-// pause is a chain dragged back to the backlog: it acts, writing
-// nothing, while the parent's row still shows it under way, so its
-// status goes back to the backlog (chainStatus); a paused chain is
-// ignored.
-func (r Router) pause(fd *FamilyDecision, status string) {
-	fd.Outcome, fd.Reason = Ignore, ReasonChainPaused
-	if slices.Contains(chainActiveStatuses, status) {
-		fd.Outcome = Act
-	}
 }
 
 // chainActiveStatuses are the parent row statuses of a chain under way
@@ -83,32 +64,10 @@ func (r Router) pause(fd *FamilyDecision, status string) {
 // waiting for the tasks blocking it.
 var chainActiveStatuses = []string{StatusQueued, StatusRunning, StatusWaitingOnYou}
 
-// complete finishes a chain whose subtasks are all done. A nested chain
-// (a parent of its own carries the chain label) closes itself after its
-// notice, so the chain above counts it done and moves on; a top-level
-// chain goes to review (its row: chainStatus) for the owner to look over
-// and close. No card is moved.
-func (r Router) complete(fd *FamilyDecision, parent event.Task, st State) {
-	target := action.VikunjaTask(parent.ID)
-	if r.nested(st) {
-		note := action.Notice(target, notice.ChainDone, notice.ChainClosed)
-		fd.Actions = append(fd.Actions, note, action.New(action.MarkDone, target, "").WaitFor(note))
-		return
-	}
-	fd.Actions = append(fd.Actions, action.Notice(target, notice.ChainDone, ""))
-}
-
-// nested reports a chain that is itself a step of a chain: one of its
-// fresh parents carries the chain label. Unread parents count as none.
-func (r Router) nested(st State) bool {
-	l := r.Config.Policy.ChainLabel
-	return st.ParentsRead && slices.ContainsFunc(st.Parents, func(t event.Task) bool { return t.HasLabel(l) })
-}
-
 // inFlight reports an open subtask queued, running, in review or waiting
 // on the owner: its row showing its start happened or waits (for its
-// blockers, or a limit), or its pull request open. Its bucket is not
-// read: the chain starts it by a command, not a move.
+// blockers, or a limit), or its pull request open: the chain starts it
+// by a command.
 func (r Router) inFlight(t event.Task, led Ledger) bool {
 	p := r.Config.Policy
 	if p.PROpenLabel != "" && t.HasLabel(p.PROpenLabel) {
@@ -119,12 +78,11 @@ func (r Router) inFlight(t event.Task, led Ledger) bool {
 }
 
 // startedBy reports, for an open subtask, that the chain already started
-// it (a trusted chain-started notice): no longer in flight, the owner
-// stopped it.
-func (r Router) startedBy(comments []event.TaskComment) func(event.Task) bool {
-	p := r.Config.Policy
+// it (the chain-started notice Gordon recorded on the parent's thread,
+// comments): no longer in flight, the owner stopped it.
+func startedBy(parent int64, comments []event.TaskComment) func(event.Task) bool {
 	return func(t event.Task) bool {
-		return notice.ChainStartedFor(comments, p.VikunjaServiceUser, t.ID)
+		return notice.ChainStartedFor(comments, action.VikunjaTask(parent), t.ID)
 	}
 }
 

@@ -20,13 +20,6 @@ func keyedByGordonID(led replay.Ledger) replay.Ledger {
 	return led
 }
 
-// legacyKeyed is led with task 5's runs led by legacyGordonTask, their
-// branch kept kelos/vikunja-5.
-func legacyKeyed(led replay.Ledger) replay.Ledger {
-	led.GordonIDs = []replay.GordonID{{TaskID: 5, GordonID: legacyGordonTask, VikunjaBranch: true}}
-	return led
-}
-
 // onlyRun is the single run of fd, failing the test otherwise.
 func onlyRun(t *testing.T, fd route.FamilyDecision) route.Run {
 	t.Helper()
@@ -43,7 +36,7 @@ func onlyRun(t *testing.T, fd route.FamilyDecision) route.Run {
 func TestTaskRunsKeyedByGordonID(t *testing.T) {
 	t.Run("start command", func(t *testing.T) {
 		_, fd := decideCmd(t, router(), event.Command{Name: event.CommandStart},
-			route.State{Task: inBucket("To-Do", nil, "claude-opus")}, keyedByGordonID(replay.Ledger{}))
+			route.State{Task: openTask(nil, "claude-opus")}, keyedByGordonID(replay.Ledger{}))
 		rn := onlyRun(t, fd)
 		if rn.Name != "grdn-900-sillage-impl-opus" || rn.Branch != "kelos/task-900" ||
 			rn.Identity.TaskID != 5 || rn.Identity.GordonTaskID != gordonTask {
@@ -71,7 +64,7 @@ func TestTaskRunsKeyedByGordonID(t *testing.T) {
 	})
 	t.Run("wake", func(t *testing.T) {
 		wake := event.Command{Key: "gordon-wake-3", Name: event.CommandWake, Wake: 3}
-		d := router().DecideAuthenticated(gordonCmd(t, wake), wakeState(inBucket("Doing", nil, "claude-opus")),
+		d := router().DecideAuthenticated(gordonCmd(t, wake), wakeState(openTask(nil, "claude-opus")),
 			keyedByGordonID(rowStatus(route.StatusRunning)))
 		rn := onlyRun(t, d.Families[0])
 		if rn.Name != "grdn-900-sillage-wake-w3" || rn.Branch != "kelos/task-900" {
@@ -111,13 +104,13 @@ func TestTaskLinkOnAGordonBranch(t *testing.T) {
 		t.Errorf("closed reads %+v, want the branch's task and its steps", got)
 	}
 	opened := prEvent(t, prOpts{action: "opened", author: "sperano", head: head})
-	linked := route.State{PullRequest: taskBranchPR(), PRTask: &route.PRTask{Ref: run.GordonRef(gordonTask), ID: 5, GordonID: gordonTask}}
+	linked := route.State{PullRequest: taskBranchPR(), PRTask: &route.PRTask{Ref: run.GordonRef(gordonTask), ID: 5}}
 	for _, c := range []struct {
 		name    string
 		task    *event.Task
 		outcome route.Outcome
 	}{
-		{"matched", &event.Task{ID: 5, GordonID: gordonTask, Buckets: []string{"Doing"}}, route.Act},
+		{"matched", &event.Task{ID: 5, GordonID: gordonTask}, route.Act},
 		{"another Gordon id", &event.Task{ID: 5, GordonID: gordonTask + 1}, route.Retry},
 		{"no Gordon id read", &event.Task{ID: gordonTask}, route.Retry},
 	} {
@@ -146,14 +139,14 @@ func TestTaskLinkOnAGordonBranch(t *testing.T) {
 func TestPRRunsOnAGordonBranch(t *testing.T) {
 	r := router()
 	d := r.Decide(prEvent(t, prOpts{action: "opened", author: "sperano", head: run.GordonRef(gordonTask).Branch()}),
-		route.State{PullRequest: taskBranchPR(), PRTask: &route.PRTask{Ref: run.GordonRef(gordonTask), ID: 5, GordonID: gordonTask},
+		route.State{PullRequest: taskBranchPR(), PRTask: &route.PRTask{Ref: run.GordonRef(gordonTask), ID: 5},
 			Task: &event.Task{ID: 5, GordonID: gordonTask}}, replay.Ledger{})
 	review := d.Families[0]
 	if review.Family != run.PRReview || len(review.Runs) == 0 || review.Runs[0].Name != "grdn-900-vigie-challenger-4-abc12345" {
 		t.Fatalf("review %s %s %+v", review.Family, review.Outcome, review.Runs)
 	}
 	stale := r.Decide(prEvent(t, prOpts{action: "opened", author: "sperano", head: run.GordonRef(gordonTask).Branch()}),
-		route.State{PullRequest: taskBranchPR(), PRTask: &route.PRTask{Ref: run.VikunjaRef(5), ID: 5},
+		route.State{PullRequest: taskBranchPR(), PRTask: &route.PRTask{Ref: run.GordonRef(5), ID: 5},
 			Task: &event.Task{ID: 5, GordonID: gordonTask}}, replay.Ledger{})
 	expectFamily(t, stale.Families[0], run.PRReview, route.Retry, route.ReasonStateUnavailable)
 }

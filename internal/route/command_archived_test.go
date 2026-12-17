@@ -80,7 +80,7 @@ func TestCommandsRefuseAnArchivedTask(t *testing.T) {
 	}
 	for _, c := range commands {
 		t.Run(string(c.Name), func(t *testing.T) {
-			st := route.State{Task: inBucket("To-Do", nil, "claude-opus")}
+			st := route.State{Task: openTask(nil, "claude-opus")}
 			d, fd := decideCmd(t, router(), c, st, archived(route.StatusDone))
 			if c.Name == event.CommandWake {
 				// Gordon's own: only a synthetic command carries it.
@@ -101,7 +101,7 @@ func TestCommandsRefuseAnArchivedTask(t *testing.T) {
 
 // relatedEverywhere is task 5 related to task other by every kind.
 func relatedEverywhere(other int64) *event.Task {
-	t := inBucket("To-Do", nil, "claude-opus")
+	t := openTask(nil, "claude-opus")
 	r := []event.Related{{ID: other}}
 	t.Relations.Parents, t.Relations.Subtasks, t.Relations.Related = r, r, r
 	t.Relations.BlockedBy, t.Relations.Blocking = r, r
@@ -116,7 +116,7 @@ func TestSetRelationRefusesAnArchivedOtherTask(t *testing.T) {
 	led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 5, Status: route.StatusBacklog}}, Archived: []int64{7}}
 	for _, kind := range event.RelationKinds {
 		for _, remove := range []bool{false, true} {
-			task := inBucket("To-Do", nil, "claude-opus")
+			task := openTask(nil, "claude-opus")
 			if remove {
 				task = relatedEverywhere(7)
 			}
@@ -136,7 +136,7 @@ func TestSetRelationRefusesAnArchivedOtherTask(t *testing.T) {
 func TestSetRelationToALiveTaskIsUnchanged(t *testing.T) {
 	c := event.Command{Name: event.CommandSetRelation,
 		Relation: &event.CommandRelation{Kind: event.RelationParent, Other: 7}}
-	_, fd := decideCmd(t, router(), c, route.State{Task: inBucket("To-Do", nil, "claude-opus")},
+	_, fd := decideCmd(t, router(), c, route.State{Task: openTask(nil, "claude-opus")},
 		replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 5, Status: route.StatusBacklog}}, Archived: []int64{8}})
 	expectFamily(t, fd, run.TaskCommand, route.Act, "")
 }
@@ -199,7 +199,7 @@ func TestCreateTaskRefusesAnArchivedTaskOfEveryRelationKind(t *testing.T) {
 // (a row in the same status) dispatches, so the refusal is the archive's.
 func TestArchiveDoesNotReachALiveTask(t *testing.T) {
 	_, fd := decideCmd(t, router(), event.Command{Name: event.CommandStart},
-		route.State{Task: inBucket("To-Do", nil, "claude-opus")}, rowStatus(route.StatusDone))
+		route.State{Task: openTask(nil, "claude-opus")}, rowStatus(route.StatusDone))
 	expectFamily(t, fd, run.TaskCommand, route.Dispatch, "")
 }
 
@@ -211,7 +211,7 @@ func TestCancelStopsALiveRunOfAnArchivedTask(t *testing.T) {
 		t.Run(status, func(t *testing.T) {
 			led := archived(status)
 			led.Runs = []route.RunRecord{liveRun}
-			task := inBucket("To-Do", nil, "claude-opus")
+			task := openTask(nil, "claude-opus")
 			task.Done = status == route.StatusDone
 			_, fd := decideCmd(t, router(), event.Command{Name: event.CommandCancel}, route.State{Task: task}, led)
 			expectFamily(t, fd, run.TaskCommand, route.Act, "")
@@ -222,6 +222,6 @@ func TestCancelStopsALiveRunOfAnArchivedTask(t *testing.T) {
 		})
 	}
 	_, fd := decideCmd(t, router(), event.Command{Name: event.CommandCancel},
-		route.State{Task: inBucket("To-Do", nil, "claude-opus")}, archived(route.StatusDone))
+		route.State{Task: openTask(nil, "claude-opus")}, archived(route.StatusDone))
 	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonTaskArchived)
 }

@@ -122,12 +122,10 @@ permissions, database roles, or deployment behaviour.
   Tasks in `internal/dispatch/testdata/tasks` unless the change is intended:
   update the golden in the same change.
 - Notice text is a compatibility API (sillage parses the start notice's
-  opener). Keep it byte-exact to the goldens in `internal/notice/testdata`,
-  and only recognize Gordon notices authored by the configured Gordon Vikunja
-  user. New notices carry no `<!-- kelos:<kind> -->` marker; keep reading
-  the marker on older comments (`legacyPosted`). Notices are Markdown;
-  readers recognise them through `notice.HTML`, which also passes the HTML
-  notices recorded before (`internal/notice/testdata/html`) unchanged.
+  opener). Keep it byte-exact to the goldens in `internal/notice/testdata`.
+  Notices are Markdown, and recognised only by Gordon's own record of them:
+  the `notice` transcript entry it recorded, keyed by the action that
+  posted it, never by a comment's text, marker or author.
 
 ## Scope boundaries
 
@@ -136,7 +134,7 @@ permissions, database roles, or deployment behaviour.
 - This repository builds the Gordon image; deployment manifests live in
   Hollingsworth. Every merge to `main` is built and deployed there
   automatically, so the new image must start with the deployed configuration.
-- Do not contact live Vikunja, GitHub, Kubernetes, or PostgreSQL services from
+- Do not contact live GitHub, Kubernetes, or PostgreSQL services from
   tests. Use package fakes, `internal/kelos/kelostest`, replay fixtures, and the
   disposable PostgreSQL harness.
 - Do not deploy as part of an ordinary Gordon code change.

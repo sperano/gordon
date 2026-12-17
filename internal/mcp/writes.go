@@ -15,10 +15,12 @@ import (
 
 // Commands stores an agent's commands in the inbox (store.Store): the
 // worker decides them from fresh state and writes them through the
-// outbox, like the /v2/ API's.
+// outbox, like the /v2/ API's. AcceptAskOwnerCommand stores an owner's
+// command an ask Session sends (sendForOwner), recorded as its agent's.
 type Commands interface {
 	AcceptAgentCommand(ctx context.Context, c event.Command) (string, bool, error)
 	AcceptAgentFiledTask(ctx context.Context, c event.Command, filer int64) (string, bool, error)
+	AcceptAskOwnerCommand(ctx context.Context, c event.Command, agent string) (string, bool, error)
 }
 
 // Write tool names.
@@ -71,8 +73,8 @@ const acceptedNote = "Queued: Gordon writes it to the task shortly, from the tas
 
 // writeTools are the write tools, after the steps tools.
 var writeTools = []tool{
-	writeTool(ToolPostComment, "Post comment", "Post a reply on your task's thread in Gordon, as yours (it is "+
-		"not a Vikunja comment). Markdown (GitHub flavour); raw HTML is dropped. The owner and the transcript "+
+	writeTool(ToolPostComment, "Post comment", "Post a reply on your task's thread in Gordon, as "+
+		"yours. Markdown (GitHub flavour); raw HTML is dropped. The owner and the transcript "+
 		"read it as your reply.",
 		map[string]any{"text": map[string]any{"type": "string", "maxLength": event.MaxCommentText,
 			"description": "Markdown."}}, "text"),
@@ -217,64 +219,4 @@ func (s *Server) setFlag(ctx context.Context, task int64, raw json.RawMessage) (
 	}
 	return s.send(ctx, ToolSetFlag, t, a.writeArgs, event.Command{Name: event.CommandSetFlag,
 		Flag: &event.CommandFlag{Name: a.Flag, Set: *a.Value}})
-}
-
-type relationArgs struct {
-	writeArgs
-	Kind   event.RelationKind `json:"kind"`
-	Other  int64              `json:"other_task_id"`
-	Remove bool               `json:"remove"`
-}
-
-func (a relationArgs) check() *toolError {
-	if a.Other <= 0 {
-		return invalid("other_task_id must be a positive Gordon task id")
-	}
-	return a.writeArgs.check()
-}
-
-// setRelation relates the token's task to a task of its project or one
-// already related to it: an agent cannot reach, and then read, any other
-// task through a relation it sets.
-func (s *Server) setRelation(ctx context.Context, task int64, raw json.RawMessage) (any, *toolError) {
-	var a relationArgs
-	t, err := s.own(ctx, task, raw, &a)
-	if err != nil {
-		return nil, err
-	}
-	other, terr := s.relatable(ctx, t, a.Other)
-	if terr != nil {
-		return nil, terr
-	}
-	return s.send(ctx, ToolSetRelation, t, a.writeArgs, event.Command{Name: event.CommandSetRelation,
-		Relation: &event.CommandRelation{Kind: a.Kind, Other: other.Key, Remove: a.Remove}})
-}
-
-// relatable is the row of Gordon task id when the token's task t may
-// relate to it: in t's project, or already related to t. Any other task
-// is refused the same whether or not it exists.
-func (s *Server) relatable(ctx context.Context, t scoped, id int64) (store.TaskRow, *toolError) {
-	refused := fail(ResultRefused, "task %d is neither in your task's project nor related to it", id)
-	if id == t.ID {
-		return store.TaskRow{}, invalid("a task cannot relate to itself")
-	}
-	row, err := s.reads.Store.TaskByID(ctx, id)
-	switch {
-	case errors.Is(err, store.ErrNoTask):
-		return store.TaskRow{}, refused
-	case err != nil:
-		return store.TaskRow{}, s.unavailable("task row", err)
-	case row.Project == t.Row.Project:
-		return row, nil
-	}
-	related, err := s.reads.Store.TaskRelationsOf(ctx, t.ID)
-	if err != nil {
-		return store.TaskRow{}, s.unavailable("task relations", err)
-	}
-	for _, r := range related {
-		if r.ID == id {
-			return row, nil
-		}
-	}
-	return store.TaskRow{}, refused
 }

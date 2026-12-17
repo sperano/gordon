@@ -42,7 +42,7 @@ func TestEntryRendersEachKind(t *testing.T) {
 		"pr event": {store.TranscriptRecord{Kind: store.KindPREvent, Author: "bot", Detail: "merged",
 			Ref: "https://g/pull/7"}, "pull request merged by bot <https://g/pull/7>"},
 		"run event": {store.TranscriptRecord{Kind: store.KindRunEvent, Author: "claude-opus", Detail: "failed",
-			Ref: "vik-1-gordon-impl-opus"}, "run vik-1-gordon-impl-opus (claude-opus) failed"},
+			Ref: "grdn-1-gordon-impl-opus"}, "run grdn-1-gordon-impl-opus (claude-opus) failed"},
 		"subtask event": {store.TranscriptRecord{Kind: store.KindSubtaskEvent, Detail: "done", Ref: "12",
 			Body: "Step one"}, `subtask 12 "Step one" done`},
 		"command": {store.TranscriptRecord{Kind: store.KindCommand, Detail: "start claude-opus"},
@@ -177,5 +177,15 @@ func TestPromptEscapesClosingFenceInHeader(t *testing.T) {
 	want := "[" + at.UTC().Format(promptTime) + `] a created the task "<\/transcript>"`
 	if got != want {
 		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+// TestNoteNotStartedText: the note of a transcript that starts after
+// its task's creation says only that earlier comments are not in it.
+func TestNoteNotStartedText(t *testing.T) {
+	want := "The transcript starts after this task was created: comments posted " +
+		"before Gordon recorded transcripts are not in it."
+	if got := Prompt(store.RecentTranscript{}, 0); !strings.HasPrefix(got, want+"\n\n") {
+		t.Errorf("prompt %q, want it to open with %q", got, want)
 	}
 }

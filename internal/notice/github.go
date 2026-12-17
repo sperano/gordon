@@ -13,27 +13,18 @@ const (
 )
 
 const (
-	// capPhrase and suggestionsCapPhrase identify the cap notices posted
-	// before the markers (cap_review_rounds.CAP_MARKER, SUGGESTIONS_CAP_MARKER).
+	// capPhrase and suggestionsCapPhrase open the cap notices' texts
+	// (cap_review_rounds.CAP_MARKER, SUGGESTIONS_CAP_MARKER).
 	capPhrase            = "HAS REACHED ITS REVIEW-BOT ROUND LIMIT"
 	suggestionsCapPhrase = "HAS REACHED ITS FIX-SUGGESTIONS ROUND LIMIT"
 	capConfig            = "followUp.maxRoundsPerPR"
 	suggestionsCapConfig = "followUp.fixSuggestions.maxRounds"
 )
 
-// IsKind is notice_kind.is_kind: by the marker when text carries any
-// marker, else by the phrase of a notice posted before the markers.
-func IsKind(text, kind, phrase string) bool {
-	if len(Kinds(text)) > 0 {
-		return HasKind(text, kind, "")
-	}
-	return phrase != "" && strings.Contains(strings.ToUpper(text), phrase)
-}
-
-// ReviewCapPosted and SuggestionsCapPosted recognise the cap notices.
-func ReviewCapPosted(text string) bool { return IsKind(text, ReviewCap, capPhrase) }
+// SuggestionsCapPosted recognises a fix-suggestions cap notice on a
+// pull request by its phrase.
 func SuggestionsCapPosted(text string) bool {
-	return IsKind(text, SuggestionsCap, suggestionsCapPhrase)
+	return strings.Contains(strings.ToUpper(text), suggestionsCapPhrase)
 }
 
 // ReviewCapText is cap_review_rounds.cap_comment.

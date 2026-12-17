@@ -12,7 +12,7 @@ import (
 )
 
 // WontDoLabel is the label a task closed without being implemented
-// carries (the owner's Vikunja convention); a done task's decision reads
+// carries (the owner's convention); a done task's decision reads
 // it as the won't-do status.
 const WontDoLabel = "Won't Do"
 
@@ -21,8 +21,7 @@ const DetailRemove = "remove"
 
 // cmdStart is a start, decided from the task row's status and the fresh
 // task: the run dispatched at once, the agent assigned first when the
-// task has none (the given one, else the project's default). Its card
-// stays where it is: the status label shows the run. A start waiting for
+// task has none (the given one, else the project's default). A start waiting for
 // its blockers queues the task, which their getting done starts
 // (agentStart). A chain starts as startChain says. A chain step (c.Chain,
 // a start its parent's chain queued) only fills a task with no agent with
@@ -69,8 +68,6 @@ func (r Router) labelMode(proj profile.Project, t event.Task) bool {
 // when it has one). ok is false when fd holds why none can run.
 func (r Router) startAgent(fd *FamilyDecision, t event.Task, agent, fallback string) (variant string, assign *action.Action, ok bool) {
 	switch agents := r.agents(t); {
-	case len(agents) > 1:
-		fd.Outcome, fd.Reason = Conflict, ReasonMultipleAgents
 	case len(agents) == 1 && agent != "" && agent != agents[0]:
 		fd.Outcome, fd.Reason = Conflict, ReasonOtherAgent
 	case len(agents) == 1:
@@ -141,11 +138,10 @@ func (r Router) startRun(fd *FamilyDecision, proj profile.Project, t event.Task,
 }
 
 // cmdCancel is a cancel, decided from the task row's status and the
-// ledger: the task's live runs stopped as a drag back to the backlog
-// stops them, under the cancel command's own stop notice, or a start
-// still waiting for its blockers dropped, or a chain under way paused
-// (the task goes back to the backlog: commandStatus). The card is not
-// moved: the status label shows the backlog. It is refused with no-live-agent
+// ledger: the task's live runs stopped, under the cancel command's stop
+// notice, or a start still waiting for its blockers dropped, or a chain
+// under way paused (the task goes back to the backlog: commandStatus).
+// It is refused with no-live-agent
 // when there is neither, and with pr-open in review.
 func (r Router) cmdCancel(fd *FamilyDecision, t event.Task, led Ledger) {
 	status := led.TaskStatus(t.ID)
@@ -166,8 +162,7 @@ func (r Router) cmdCancel(fd *FamilyDecision, t event.Task, led Ledger) {
 	}
 }
 
-// cmdClose is a close as won't do: the live runs cancelled as a drag
-// cancels them, then the Won't Do label and the task marked done.
+// cmdClose is a close as won't do: the live runs cancelled, then the Won't Do label and the task marked done.
 func (r Router) cmdClose(fd *FamilyDecision, t event.Task, led Ledger) {
 	if t.Done {
 		refuse(fd, ReasonTaskDone)
@@ -182,8 +177,7 @@ func (r Router) cmdClose(fd *FamilyDecision, t event.Task, led Ledger) {
 	fd.Actions = append(fd.Actions, label, action.New(action.MarkDone, target, "").WaitFor(label))
 }
 
-// cmdComplete is a close as done: the live runs cancelled as a drag
-// cancels them, then the task marked done, without the Won't Do label:
+// cmdComplete is a close as done: the live runs cancelled, then the task marked done, without the Won't Do label:
 // one left from an earlier close as won't do is removed first, or the
 // task would end as won't do.
 func (r Router) cmdComplete(fd *FamilyDecision, t event.Task, led Ledger) {
@@ -251,6 +245,25 @@ func (r Router) cmdMergeWhenGreen(fd *FamilyDecision, t event.Task) {
 	}
 }
 
+// cmdCancelMergeWhenGreen turns a merge when green off: the auto-merge
+// label taken off, so the readiness family no longer merges the task's
+// pull request. A task without the label as its trusted creator made it
+// has auto merge off already.
+func (r Router) cmdCancelMergeWhenGreen(fd *FamilyDecision, t event.Task) {
+	p := r.Config.Policy
+	switch {
+	case !r.autoMergeOn():
+		refuse(fd, ReasonAutoMergeOff)
+	case t.Done:
+		refuse(fd, ReasonTaskDone)
+	case !t.LabelBy(p.AutoMergeLabel, p.AutoMergeLabelCreator):
+		fd.Outcome, fd.Reason = Duplicate, ReasonAutoMergeUnset
+	default:
+		unlabel := action.New(action.RemoveLabel, action.VikunjaTask(t.ID), p.AutoMergeLabel)
+		fd.Outcome, fd.Actions = Act, []action.Action{unlabel}
+	}
+}
+
 // autoMergeOn reports an auto-merge label and its trusted creator
 // configured: without both, nothing sets auto-merge.
 func (r Router) autoMergeOn() bool {
@@ -258,7 +271,7 @@ func (r Router) autoMergeOn() bool {
 	return p.AutoMergeLabel != "" && p.AutoMergeLabelCreator != ""
 }
 
-// cmdSetRelation adds or removes a relation of the task in Vikunja, unless
+// cmdSetRelation adds or removes a relation of the task, unless
 // the fresh task already has it as asked. A parent or a blocker that
 // would close a cycle is refused: the fresh task already stands the
 // other way to the other task, or Gordon's stored relations lead back
@@ -290,7 +303,7 @@ type Edge struct {
 	From, To int64
 }
 
-// RelationEdge is the edge a set-relation command adds, by Vikunja task
+// RelationEdge is the edge a set-relation command adds, by task
 // id; ok is false for any other command, a removal and a related
 // relation, which close no cycle.
 func RelationEdge(c event.Command) (e Edge, ok bool) {
@@ -330,7 +343,7 @@ func closesCycle(t event.Task, rel event.CommandRelation, st State) bool {
 		st.RelationCycle != nil && *st.RelationCycle
 }
 
-// RelationValue is a set-relation action's value: Vikunja's relation
+// RelationValue is a set-relation action's value: the legacy relation
 // kind and the other task, "<kind>:<other>".
 func RelationValue(vikunjaKind string, other int64) string {
 	return vikunjaKind + ":" + strconv.FormatInt(other, 10)

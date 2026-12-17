@@ -21,7 +21,7 @@ import (
 // read as proposed and approved meanwhile is started by the requeue the
 // owner's go queues.
 
-// unapprovedOf maps those of the Vikunja tasks ids that are agents'
+// unapprovedOf maps those of the tasks ids that are agents'
 // subtasks the owner has not approved to their proposal's state.
 func unapprovedOf(ctx context.Context, tx pgx.Tx, ids []int64) (map[int64]string, error) {
 	out := map[int64]string{}
@@ -93,10 +93,11 @@ func refuseUnapprovedRuns(ctx context.Context, tx pgx.Tx, dec *route.Decision) e
 
 // startRun reports a run that starts a task's work: an implementation or
 // discuss run (run.AgentFamilies), whichever family dispatches it (a
-// card moved into Doing, or a start command's task-command family).
+// start command's task-command family, or a queued start its blockers
+// released).
 func startRun(rn route.Run) bool { return slices.Contains(run.AgentFamilies, rn.Identity.Family) }
 
-// startRunTasks are the Vikunja tasks of the decision's start runs.
+// startRunTasks are the tasks of the decision's start runs.
 func startRunTasks(dec route.Decision) []int64 {
 	var out []int64
 	for _, fd := range dec.Families {

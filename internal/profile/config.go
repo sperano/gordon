@@ -87,7 +87,7 @@ func (c Capability) Writes() (writing, known bool) {
 	return writing, known
 }
 
-// Runner is one agent runtime (vikunjaSpawners.runners).
+// Runner is one agent runtime (vikunjaSpawners.runners in the routing configuration).
 type Runner struct {
 	Type             string   `json:"type"`
 	Image            string   `json:"image"`
@@ -101,7 +101,7 @@ type Runner struct {
 }
 
 // Variant is one assignable agent (vikunjaSpawners.variants): its name
-// is the Vikunja agent user, the agent a task row or a project's default
+// is the agent user, the agent a task row or a project's default
 // names. No pull request label selects it.
 type Variant struct {
 	Runner string `json:"runner"`
@@ -116,10 +116,10 @@ type Profile struct {
 	Capabilities   []Capability `json:"capabilities"`
 }
 
-// Project is one Vikunja project and the Workspace its runs use.
+// Project is one project and the Workspace its runs use.
 type Project struct {
 	Name string `json:"name"`
-	// Title is the Vikunja project's display name the prompts quote.
+	// Title is the project's display name the prompts quote.
 	Title      string `json:"title,omitempty"`
 	VikunjaID  int64  `json:"vikunja_id"`
 	Workspace  string `json:"workspace"`
@@ -184,14 +184,14 @@ type Config struct {
 	StackReviewers      map[string]Reviewer `json:"stack_reviewers"`
 	Policy              Policy              `json:"policy"`
 	// RemovedImageBuilds is the image_builds push catalogue earlier
-	// releases built images from; push builds are fonderie's now. It is
-	// decoded, so a routing file that still has it loads, and never read.
+	// releases built images from; push builds now follow the image build
+	// catalogue (GORDON_IMAGE_BUILD_CATALOG_FILE). It is decoded, so a routing file that still has it loads, and never read.
 	RemovedImageBuilds json.RawMessage `json:"image_builds,omitempty"`
 	// PushTasks are the push-trigger rules: a matching push creates a
-	// Vikunja task; none creates nothing.
+	// task; none creates nothing.
 	PushTasks []PushTask `json:"push_tasks,omitempty"`
 	// MajorTasks are the repositories whose Renovate major-update pull
-	// requests get a Vikunja task each (Hollingsworth by default; an
+	// requests get a task each (Hollingsworth by default; an
 	// empty list turns them off).
 	MajorTasks []MajorTask `json:"renovate_major_tasks"`
 	// PostMergeSteps are the recipes an agent may declare as its task's
@@ -203,7 +203,7 @@ type Config struct {
 	AlertTriage *AlertTriage `json:"alert_triage,omitempty"`
 }
 
-// Policy holds the labels, buckets and identities routing keys on.
+// Policy holds the labels and identities routing keys on.
 type Policy struct {
 	VikunjaOwner       string   `json:"vikunja_owner"`
 	GitHubOwner        string   `json:"github_owner"`
@@ -220,8 +220,6 @@ type Policy struct {
 	PROpenLabel       string   `json:"pr_open_label"`
 	MergeCloseLabels  []string `json:"merge_close_labels"`
 	CloseLabels       []string `json:"close_labels"`
-	DoingBucket       string   `json:"doing_bucket"`
-	ReviewBucket      string   `json:"review_bucket"`
 	ReviewBots        []Bot    `json:"review_bots"`
 	// The ops mode (clusterOperator): a task of an OpsProjects project
 	// carrying OpsLabel, created by OpsOwner and started by OpsOwner,
@@ -245,17 +243,19 @@ type Policy struct {
 	AnsibleApplyLabel    string   `json:"ansible_apply_label,omitempty"`
 	AnsibleApplyOwner    string   `json:"ansible_apply_owner,omitempty"`
 	AnsibleApplyProjects []string `json:"ansible_apply_projects,omitempty"`
-	// The Vikunja lifecycle (Gordon 06): the bucket a stopped card goes
-	// back to, the label a failure sets and a start clears, the chain's
-	// auto-merge label and its trusted creator, Gordon's own Vikunja
-	// user (only its comments count as notices) and the web base links
-	// point at.
-	BacklogBucket         string `json:"backlog_bucket,omitempty"`
+	// The task lifecycle (Gordon 06): the label a failure sets and a
+	// start clears, the chain's
+	// auto-merge label and its trusted creator, and Gordon's own user
+	// (the author of its notices and of the tasks it creates).
 	AgentErrorLabel       string `json:"agent_error_label,omitempty"`
 	AutoMergeLabel        string `json:"auto_merge_label,omitempty"`
 	AutoMergeLabelCreator string `json:"auto_merge_label_creator,omitempty"`
 	VikunjaServiceUser    string `json:"vikunja_service_user,omitempty"`
-	VikunjaWebURL         string `json:"vikunja_web_url,omitempty"`
+	// RemovedVikunjaWebURL is the Vikunja web base the chain notices
+	// linked without Gordon's web app: they link only Gordon's pages
+	// now. Decoded, so a routing file that still sets it loads, and
+	// never read.
+	RemovedVikunjaWebURL string `json:"vikunja_web_url,omitempty"`
 	// RemovedInProgressLabel, RemovedActionNeededLabel and
 	// RemovedQueuedLabel are the in-progress, owner-inbox and queued
 	// labels earlier releases wrote and read; the task's status label
@@ -292,6 +292,14 @@ type Policy struct {
 	// recovery. It is decoded, so a routing file that still sets it
 	// loads, and never read.
 	RemovedCancelReaction string `json:"cancel_reaction,omitempty"`
+	// RemovedDoingBucket, RemovedReviewBucket and RemovedBacklogBucket
+	// named the Vikunja Kanban buckets a card moved through: a move into
+	// Doing started a run, one back to the backlog cancelled it. Gordon no
+	// longer reads Vikunja, so no task has a bucket. Decoded, so a routing
+	// file that still sets them loads, and never read.
+	RemovedDoingBucket   string `json:"doing_bucket,omitempty"`
+	RemovedReviewBucket  string `json:"review_bucket,omitempty"`
+	RemovedBacklogBucket string `json:"backlog_bucket,omitempty"`
 	// The review-round caps (cap_review_rounds.py), 0 for none: the
 	// review-bot rounds a pull request may take (followUp.maxRoundsPerPR),
 	// and the pushes whose suggestions-only reviews may start an agent
@@ -363,7 +371,7 @@ func (p Project) Base() string {
 	return p.BaseRef
 }
 
-// Project returns the project of a Vikunja project id.
+// Project returns the project whose vikunja_id is vikunjaID.
 func (c Config) Project(vikunjaID int64) (Project, bool) {
 	for _, p := range c.Projects {
 		if p.VikunjaID == vikunjaID {
@@ -420,7 +428,7 @@ func (c Config) ServesRepository(project, repository string) bool {
 	return false
 }
 
-// IsAgent reports whether a Vikunja username is an agent variant.
+// IsAgent reports whether a username is an agent variant.
 func (c Config) IsAgent(username string) bool {
 	_, ok := c.Variants[username]
 	return ok

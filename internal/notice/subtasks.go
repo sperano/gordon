@@ -5,9 +5,8 @@ import (
 	"strings"
 )
 
-// Kinds of the agent-created subtask notices on the parent (no legacy
-// marker kinds): both are rendered by their decision (the action's
-// detail).
+// Kinds of the agent-created subtask notices on the parent: both are
+// rendered by their decision (the action's detail).
 const (
 	// SubtasksProposed lists the subtasks an agent proposed that wait
 	// for the owner's go, once per create-subtasks.

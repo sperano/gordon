@@ -12,27 +12,27 @@ import (
 	"github.com/sperano/gordon/internal/transcript"
 )
 
-// TranscriptReader reads the end of a Vikunja task's transcript
+// TranscriptReader reads the end of a task's transcript
 // (store.Store.RecentTranscript).
 type TranscriptReader interface {
 	RecentTranscript(ctx context.Context, vikunjaID int64, exclude []string, limit int) (store.RecentTranscript, error)
 }
 
-// BriefReader reads the title and description of a Vikunja task's row
-// (store.Store.TaskBriefByVikunjaID).
+// BriefReader reads the title and description of the task row of a
+// task key (store.Store.TaskBriefByKey).
 type BriefReader interface {
-	TaskBriefByVikunjaID(ctx context.Context, vikunjaID int64) (store.TaskBrief, error)
+	TaskBriefByKey(ctx context.Context, key int64) (store.TaskBrief, error)
 }
 
 // Preparer builds the Task of every run a decision dispatches.
 type Preparer struct {
 	Builder Builder
-	// Transcripts reads the transcript a Vikunja run's prompt quotes;
+	// Transcripts reads the transcript a task run's prompt quotes;
 	// without it the prompt says the transcript could not be read.
 	Transcripts TranscriptReader
-	// Briefs reads the title and description a Vikunja run's prompt
+	// Briefs reads the title and description a task run's prompt
 	// quotes from the task's row; without it, or without a description
-	// on the row, the prompt quotes the fresh Vikunja task's.
+	// on the row, the prompt quotes the fresh task's.
 	Briefs BriefReader
 }
 
@@ -49,7 +49,7 @@ func (p Preparer) Prepare(ctx context.Context, inboxID int64, ev event.Event, st
 		for j := range fd.Runs {
 			rn := &fd.Runs[j]
 			in := Input{Run: *rn, Event: ev, State: st, InboxID: inboxID}
-			if vikunjaFamily(rn.Identity.Family) {
+			if quotesTask(rn.Identity.Family) {
 				task := rn.Identity.TaskID
 				if _, ok := transcripts[task]; !ok {
 					transcripts[task], briefs[task] = p.transcript(ctx, task, ev), p.brief(ctx, task)
@@ -135,12 +135,12 @@ func reject(fd *route.FamilyDecision, err error) {
 
 // brief reads the title and description of the task's row; nil without a
 // reader, when the read fails, or while the row has no description: the
-// prompt then quotes the fresh Vikunja task, as before Gordon held them.
+// prompt then quotes the fresh task, as before Gordon held them.
 func (p Preparer) brief(ctx context.Context, taskID int64) *store.TaskBrief {
 	if p.Briefs == nil {
 		return nil
 	}
-	b, err := p.Briefs.TaskBriefByVikunjaID(ctx, taskID)
+	b, err := p.Briefs.TaskBriefByKey(ctx, taskID)
 	if err != nil || !b.Description.Set {
 		return nil
 	}

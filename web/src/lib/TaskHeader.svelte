@@ -72,7 +72,7 @@
 		<h2>{task.title}</h2>
 	</div>
 	{#if task.archived}
-		<p class="archived" role="note">Archived from Vikunja: read-only. No command can be sent to this task.</p>
+		<p class="archived" role="note">Archived: read-only. No command can be sent to this task.</p>
 	{:else if task.deleted}
 		<p class="archived" role="note">Deleted: left out of the board, the list and the inbox.</p>
 	{/if}

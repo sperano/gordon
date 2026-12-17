@@ -7,12 +7,13 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 )
 
 // The chain notices' opening phrases (subtask_chain.py).
 const (
-	chainStartedMark = "NEXT UP IN THE CHAIN"
+	chainStartedMark = "Next up"
 	chainWaitingMark = "THE CHAIN WAITS ON YOU"
 	chainStoppedMark = "THE CHAIN STOPS HERE"
 	chainNoAgentMark = "THIS CHAIN HAS NO AGENT"
@@ -22,65 +23,35 @@ const (
 	chainCycleMark = "THE CHAIN IS STUCK IN A CYCLE"
 )
 
-// chainParallelSentence ends a parallel chain's started notice in place
-// of the one-at-a-time sentence.
-const chainParallelSentence = "SUBTASKS NO BLOCKED-BY RELATION HOLDS BACK RUN SIDE BY SIDE, AS MANY AS THE PROJECT'S SLOTS ALLOW."
-
-// chainPhrases maps each chain notice kind to its opening phrase.
-var chainPhrases = map[string]string{
-	ChainStarted: chainStartedMark, ChainWaiting: chainWaitingMark, ChainStopped: chainStoppedMark,
-	ChainNoAgent: chainNoAgentMark, ChainDone: chainDoneMark, ChainCycle: chainCycleMark,
-}
-
-// IsChain reports whether text is the chain notice of kind: by its legacy
-// marker when it carries any, else by the opening phrase the notice
-// starts with (a title quoting the phrase later in another notice does
-// not count).
-func IsChain(text, kind string) bool {
-	if len(Kinds(text)) > 0 {
-		return HasKind(text, kind, "")
-	}
-	phrase, ok := chainPhrases[kind]
-	return ok && strings.HasPrefix(text, "<p>"+phrase)
-}
-
 // Chain is what a chain notice names.
 type Chain struct {
-	Web, StartBucket, ReviewBucket, NoAgentLabel string
-	AgentUsers                                   []string
+	// Web is the web app's base URL, "" for no links.
+	Web, NoAgentLabel string
+	AgentUsers        []string
 }
 
-// TaskLink is subtask_chain.task_link.
+// taskPages is the web app's path of the task pages, /tasks/{Gordon id}.
+const taskPages = "/tasks/"
+
+// TaskLink is subtask_chain.task_link: t's number and title, linked to
+// its page in the web app, <Web>/tasks/<Gordon id>; the label alone
+// without a base or a Gordon id.
 func (c Chain) TaskLink(t event.Task) string {
 	n := t.Index
 	if n == 0 {
 		n = t.ID
 	}
 	label := strings.TrimSpace(fmt.Sprintf("#%d %s", n, t.Title))
-	return mdLink(label, taskURL(c.Web, t.ID))
+	if c.Web == "" || t.GordonID == 0 {
+		return mdText(label)
+	}
+	return mdLink(label, strings.TrimRight(c.Web, "/")+taskPages+strconv.FormatInt(t.GordonID, 10))
 }
 
-// StartedText is subtask_chain.started_comment.
-func (c Chain) StartedText(t event.Task, agent string, nested bool) string {
-	who := fmt.Sprintf("AGENT %s TAKES IT FROM %s.", code(agent), code(c.StartBucket))
-	if nested {
-		who = fmt.Sprintf("IT HAS SUBTASKS OF ITS OWN, SO IT RUNS AS A CHAIN TOO: AGENT %s TAKES THEM ONE BY ONE FROM %s.",
-			code(agent), code(c.StartBucket))
-	}
-	return fmt.Sprintf("%s: %s. %s ONE CASE AT A TIME. THE NEXT ONE STARTS WHEN THIS ONE IS DONE.",
-		chainStartedMark, c.TaskLink(t), who)
-}
-
-// ParallelStartedText is the started notice of a parallel chain's
-// subtask: its opener is StartedText's, so ChainStartedFor finds it, and
-// it says the subtasks run side by side instead of one at a time.
-func (c Chain) ParallelStartedText(t event.Task, agent string, nested bool) string {
-	who := fmt.Sprintf("AGENT %s TAKES IT FROM %s.", code(agent), code(c.StartBucket))
-	if nested {
-		who = fmt.Sprintf("IT HAS SUBTASKS OF ITS OWN, SO IT RUNS AS A CHAIN TOO: AGENT %s TAKES THEM FROM %s.",
-			code(agent), code(c.StartBucket))
-	}
-	return fmt.Sprintf("%s: %s. %s %s", chainStartedMark, c.TaskLink(t), who, chainParallelSentence)
+// StartedText is the notice of the chain starting subtask t: its link
+// alone.
+func (c Chain) StartedText(t event.Task) string {
+	return fmt.Sprintf("%s: %s", chainStartedMark, c.TaskLink(t))
 }
 
 // CycleText is the notice of a chain's subtasks blocking each other in a
@@ -101,11 +72,11 @@ func (c Chain) WaitingText(t event.Task) string {
 		"MOVES ON. I'LL KEEP THE COFFEE WARM.", chainWaitingMark, c.TaskLink(t), code(c.NoAgentLabel))
 }
 
-// StoppedText is subtask_chain.stopped_comment.
+// StoppedText is the notice of a chain whose subtask t the owner stopped
+// after the chain started it: the chain does not start it again.
 func (c Chain) StoppedText(t event.Task) string {
-	b := code(c.StartBucket)
-	return fmt.Sprintf("%s: %s. YOU PULLED IT OFF %s, SO I WON'T PUSH IT BACK. DRAG IT TO %s TO RETRY, OR "+
-		"MARK IT DONE TO SKIP IT, AND THE CHAIN MOVES ON.", chainStoppedMark, c.TaskLink(t), b, b)
+	return fmt.Sprintf("%s: %s. YOU STOPPED IT, SO I WON'T START IT AGAIN. START IT YOURSELF TO RETRY, OR "+
+		"MARK IT DONE TO SKIP IT, AND THE CHAIN MOVES ON.", chainStoppedMark, c.TaskLink(t))
 }
 
 // NoAgentText is subtask_chain.no_agent_comment.
@@ -115,22 +86,16 @@ func (c Chain) NoAgentText() string {
 		chainNoAgentMark, codes(c.AgentUsers))
 }
 
-// ChainClosed is the chain-done detail of a nested chain, which Gordon
-// closes itself instead of leaving it in review for the owner.
+// ChainClosed is the chain-done detail of a chain Gordon closes itself
+// (every chain since 2026-12-17, a nested one before) instead of leaving
+// it in review for the owner.
 const ChainClosed = "closed"
 
 // chainClosedText is the sentence only a closed chain-done notice says.
-const chainClosedText = " THE CARD IS CLOSED, SO THE CHAIN ABOVE MOVES ON."
+const chainClosedText = " THE CARD IS CLOSED. A CHAIN ABOVE, IF ANY, MOVES ON."
 
-// DoneClosed reports a chain-done notice of a nested chain Gordon closed,
-// telling it apart from the top-level one, which goes to review for the
-// owner to close.
-func DoneClosed(text string) bool {
-	return strings.Contains(text, chainClosedText)
-}
-
-// DoneText is subtask_chain.done_comment; closed is a nested chain's,
-// whose card Gordon closes so the chain above moves on.
+// DoneText is subtask_chain.done_comment; closed is that of a chain
+// Gordon closes, which a chain above, if any, then counts done.
 func (c Chain) DoneText(prs []string, closed bool) string {
 	items := []string{"- NONE ON RECORD."}
 	if len(prs) > 0 {
@@ -140,31 +105,32 @@ func (c Chain) DoneText(prs []string, closed bool) string {
 		}
 	}
 	next := " LOOK IT OVER AND CLOSE IT YOURSELF."
-	switch {
-	case closed:
+	if closed {
 		next = chainClosedText
-	case c.ReviewBucket != "":
-		next = fmt.Sprintf(" THE CARD GOES TO %s.", code(c.ReviewBucket)) + next
 	}
 	return paragraphs(fmt.Sprintf("%s. EVERY SUBTASK IS DONE.%s", chainDoneMark, next), "MERGED:",
 		strings.Join(items, "\n"))
 }
 
-var (
-	anyLink    = regexp.MustCompile(`<a href="([^"]+)"`)
-	mergedLink = regexp.MustCompile(`(?:MERGED|Merged): <a href="([^"]+)"`)
-	doneLink   = regexp.MustCompile(`<li><a href="([^"]+)"`)
-)
+// doneLink is a PR item of a chain-done notice's list, as DoneText
+// writes it: its URL.
+var doneLink = regexp.MustCompile(`(?m)^- \[(?:[^\]\\]|\\.)*\]\(([^()\s]+)\)$`)
 
-// MergedPRs is subtask_chain.merged_prs over the subtasks' trusted
-// comments, in chain order: each merge notice's PR link and a nested
-// chain's done list.
-func MergedPRs(comments [][]event.TaskComment, service string) []string {
+// Thread is a task's thread: its target and its messages.
+type Thread struct {
+	Target   action.Target
+	Comments []event.TaskComment
+}
+
+// MergedPRs is subtask_chain.merged_prs over the subtasks' threads, in
+// chain order: the pull request each merged notice Gordon recorded names,
+// and a nested chain's done list.
+func MergedPRs(threads []Thread) []string {
 	var out []string
-	for _, cs := range comments {
-		for _, c := range Trusted(cs, service) {
-			for _, u := range commentPRs(c.Body) {
-				if u = unescape(u); !slices.Contains(out, u) {
+	for _, t := range threads {
+		for _, c := range t.Comments {
+			for _, u := range recordedPRs(t.Target, c) {
+				if !slices.Contains(out, u) {
 					out = append(out, u)
 				}
 			}
@@ -173,27 +139,23 @@ func MergedPRs(comments [][]event.TaskComment, service string) []string {
 	return out
 }
 
-func commentPRs(text string) []string {
-	pick := func(re *regexp.Regexp) []string {
-		var out []string
-		for _, m := range re.FindAllStringSubmatch(text, -1) {
-			out = append(out, m[1])
+// recordedPRs are the pull requests c names when it is a merged or a
+// chain-done notice Gordon recorded on target.
+func recordedPRs(target action.Target, c event.TaskComment) []string {
+	if ref, ok := RecordedDetail(c, target, Merged); ok {
+		if u, err := PRURL(ref); err == nil {
+			return []string{u}
 		}
-		return out
+		return nil
 	}
-	switch {
-	case IsChain(text, ChainDone):
-		return pick(doneLink)
-	case HasKind(text, Merged, ""):
-		return pick(anyLink)
-	case len(Kinds(text)) == 0 && mergedLink.MatchString(text):
-		return pick(mergedLink)
+	if _, ok := RecordedDetail(c, target, ChainDone); !ok {
+		return nil
 	}
-	return nil
-}
-
-func unescape(s string) string {
-	return strings.NewReplacer("&amp;", "&", "&lt;", "<", "&gt;", ">", "&quot;", `"`, "&#x27;", "'", "&#39;", "'").Replace(s)
+	var out []string
+	for _, m := range doneLink.FindAllStringSubmatch(c.Markdown, -1) {
+		out = append(out, m[1])
+	}
+	return out
 }
 
 // UnansweredReason is one unanswered_notice.reasons item for a router

@@ -5,13 +5,13 @@
 // Each pass takes the failed runs of the configured projects that it has
 // not decided about yet, reads the
 // namespace's Tasks once, and for each group of runs that must not run at
-// the same time (one Vikunja task, one reviewer on one pull request, one
+// the same time (one task, one reviewer on one pull request, one
 // pull request's follow-ups) with no Task still pending or running,
 // restarts the newest limit stop as <name>-retry<n> (at most MaxRestarts
 // in a chain), supersedes the older ones, and gives up after the last
 // restart. The restart is an ordinary run of the stopped run's
 // generation: the outbox submits it (its limits, its held branch), the
-// observer follows it, a drag to the backlog stops it. Every decision is
+// observer follows it, a cancel command stops it. Every decision is
 // recorded on the stopped run in the transaction that queues its writes,
 // so no restart is made twice.
 package restart
@@ -66,9 +66,9 @@ var followUpSuffix = regexp.MustCompile(`-(?:[clpr]|` +
 	run.FollowUpKindCode("c") + `|` + run.FollowUpKindCode("l") + `|` + run.FollowUpKindCode("r") + `)\d+$`)
 
 // taskLedFollowUp is a PR follow-up's name without its request kind and
-// id: task-led <lead>-<workspace>-followup-<pr> (grdn-<id>, task-<id> or vik-<id>,
-// run.TaskLeadPattern; the workspace maybe
-// shortened to its run.WorkspaceCode), or notask-<workspace>-followup-<pr>
+// id: task-led <lead>-<workspace>-followup-<pr> (grdn-<id>,
+// run.TaskLeadPattern; the workspace maybe shortened to its
+// run.WorkspaceCode), or notask-<workspace>-followup-<pr>
 // or the older pr-<workspace>-followup-<pr> for a pull request with no
 // task. followUpGroupName rewrites it to the older
 // pr-followup-<workspace>-<pr>, so every form of one pull request's
@@ -181,7 +181,7 @@ func (r *Reaper) sort(ctx context.Context, failed []store.FailedRun, tasks []kel
 	return groups, busy, errs
 }
 
-// groupKey is limit_reaper.group_key: one Vikunja task, one reviewer on
+// groupKey is limit_reaper.group_key: one task, one reviewer on
 // one pull request (any head), or one pull request's follow-ups (the
 // name without its comment or review id, the task-led and pr-followup-
 // forms alike).

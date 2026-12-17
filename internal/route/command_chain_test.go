@@ -15,10 +15,10 @@ import (
 // TestCommandStartChainParent: a chain parent's start makes its row
 // running (queued while blocked) and requeues it so its chain steps, or,
 // when the start assigns its agent, leaves that to the assignment's
-// update; no card is moved.
+// update.
 func TestCommandStartChainParent(t *testing.T) {
 	start := event.Command{Name: event.CommandStart}
-	blocked := inBucket("To-Do", []string{"chain"}, "claude-opus")
+	blocked := openTask([]string{"chain"}, "claude-opus")
 	blocked.Relations.BlockedBy = []event.Related{{ID: 7, ProjectID: 136}}
 	cases := []struct {
 		name     string
@@ -29,17 +29,15 @@ func TestCommandStartChainParent(t *testing.T) {
 		requeued bool
 		status   string
 	}{
-		{"assigns, then starts without a requeue", route.State{Task: inBucket("To-Do", []string{"chain"}), DefaultAgent: "claude-opus"},
+		{"assigns, then starts without a requeue", route.State{Task: openTask([]string{"chain"}), DefaultAgent: "claude-opus"},
 			route.Act, route.ReasonChainStart, []string{"assign:vikunja/task/5:claude-opus"}, false, route.StatusRunning},
-		{"starts and requeues", route.State{Task: inBucket("To-Do", []string{"chain"}, "claude-opus")},
-			route.Act, route.ReasonChainStart, nil, true, route.StatusRunning},
-		{"its bucket is not read", route.State{Task: inBucket("Doing", []string{"chain"}, "claude-opus")},
+		{"starts and requeues", route.State{Task: openTask([]string{"chain"}, "claude-opus")},
 			route.Act, route.ReasonChainStart, nil, true, route.StatusRunning},
 		{"blocked waits queued", route.State{Task: blocked}, route.Act, route.ReasonBlocked, nil, false, route.StatusQueued},
-		{"no agent", route.State{Task: inBucket("To-Do", []string{"chain"})}, route.Ignore, route.ReasonNoAgentAssignee, nil, false, ""},
-		{"a discuss chain parent starts its discuss run", route.State{Task: inBucket("To-Do", []string{"chain", "discuss"}, "claude-opus")},
-			route.Dispatch, "", []string{"submit-task:kelos/kelos-agents/vik-5-sillage-discuss-opus",
-				"post-notice:vikunja/task/5:start:vik-5-sillage-discuss-opus"}, false, route.StatusRunning},
+		{"no agent", route.State{Task: openTask([]string{"chain"})}, route.Ignore, route.ReasonNoAgentAssignee, nil, false, ""},
+		{"a discuss chain parent starts its discuss run", route.State{Task: openTask([]string{"chain", "discuss"}, "claude-opus")},
+			route.Dispatch, "", []string{"submit-task:kelos/kelos-agents/grdn-5-sillage-discuss-opus",
+				"post-notice:vikunja/task/5:start:grdn-5-sillage-discuss-opus"}, false, route.StatusRunning},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -80,7 +78,7 @@ func chainCmd(t *testing.T) event.Delivery {
 
 // chainStep is a fresh subtask 5 of chain parent 9.
 func chainStep(labels []string, assignees ...string) *event.Task {
-	tk := inBucket("To-Do", labels, assignees...)
+	tk := openTask(labels, assignees...)
 	tk.Relations.Parents = []event.Related{{ID: 9, ProjectID: 136}}
 	return tk
 }
@@ -93,7 +91,7 @@ func chainStep(labels []string, assignees ...string) *event.Task {
 // or queued while it waits for its blockers; a refused start posts none.
 func TestCommandChainStep(t *testing.T) {
 	assign, sync := "assign:vikunja/task/5:claude-opus", "sync-label:vikunja/task/5:auto-merge"
-	submitOpus, started := "submit-task:kelos/kelos-agents/vik-5-sillage-impl-opus", "post-notice:vikunja/task/9:chain-started:5"
+	submitOpus, started := "submit-task:kelos/kelos-agents/grdn-5-sillage-impl-opus", "post-notice:vikunja/task/9:chain-started:5"
 	nested := chainStep(nil)
 	nested.Relations.Subtasks = []event.Related{{ID: 6, ProjectID: 136}}
 	nestedReady := chainStep([]string{"chain"}, "claude-opus")
@@ -117,11 +115,11 @@ func TestCommandChainStep(t *testing.T) {
 		status   string
 	}{
 		{"assigns the parent's agent, syncs, starts, then announces", chainStep(nil), replay.Ledger{}, route.Dispatch, "",
-			[]string{assign, sync, submitOpus, "post-notice:vikunja/task/5:start:vik-5-sillage-impl-opus", started},
+			[]string{assign, sync, submitOpus, "post-notice:vikunja/task/5:start:grdn-5-sillage-impl-opus", started},
 			false, route.StatusRunning},
 		{"keeps its own agent", chainStep(nil, "gpt-sol"), replay.Ledger{}, route.Dispatch, "",
-			[]string{sync, "submit-task:kelos/kelos-agents/vik-5-sillage-impl-sol",
-				"post-notice:vikunja/task/5:start:vik-5-sillage-impl-sol", started}, false, route.StatusRunning},
+			[]string{sync, "submit-task:kelos/kelos-agents/grdn-5-sillage-impl-sol",
+				"post-notice:vikunja/task/5:start:grdn-5-sillage-impl-sol", started}, false, route.StatusRunning},
 		{"with subtasks of its own, starts as a chain", nested, replay.Ledger{}, route.Act, route.ReasonChainStart,
 			[]string{"add-label:vikunja/task/5:chain", assign, sync, started}, false, route.StatusRunning},
 		{"a nested chain set up already is requeued", nestedReady, replay.Ledger{}, route.Act, route.ReasonChainStart,

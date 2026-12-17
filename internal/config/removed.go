@@ -19,14 +19,16 @@ import "github.com/sperano/gordon/internal/profile"
 // GORDON_VIKUNJA_TOKEN_FILE, GORDON_VIKUNJA_WRITE_TOKEN_FILE and
 // GORDON_VIKUNJA_RECONCILE_INTERVAL were Vikunja's API, the worker's read
 // and write tokens and the task sync's interval: Gordon no longer reads
-// or writes Vikunja (the import, gordon import-vikunja, reads its own
-// GORDON_VIKUNJA_URL and GORDON_VIKUNJA_TOKEN_FILE). A deployment may
-// still set them, so they are never refused; the worker logs the ones set.
+// or writes Vikunja, and the deleted gordon import-vikunja, which last
+// read GORDON_VIKUNJA_URL and GORDON_VIKUNJA_TOKEN_FILE, went with it.
+// GORDON_VIKUNJA_START_NOTICE is StartNoticeVar's former name. A
+// deployment may still set them, so they are never refused; the worker
+// logs the ones set.
 var RemovedWorkerVars = []string{"GORDON_SHADOW", "GORDON_SHADOW_WINDOW", "GORDON_OWNERSHIP_FILE", "GORDON_GITHUB_TOKEN_FILE",
 	"GORDON_SILLAGE_API_URL", "GORDON_COST_WAIT", "GORDON_COST_DEADLINE", "GORDON_COST_REFRESH", "GORDON_COST_LIVE_FOR",
 	"GORDON_FOLLOWUP_LOOKBACK", "GORDON_FOLLOWUP_REDISPATCH_AFTER", "GORDON_LUCARNE_API_URL",
 	"GORDON_LUCARNE_URL", "GORDON_SILLAGE_URL", "GORDON_VIKUNJA_URL", "GORDON_VIKUNJA_TOKEN_FILE",
-	"GORDON_VIKUNJA_WRITE_TOKEN_FILE", "GORDON_VIKUNJA_RECONCILE_INTERVAL"}
+	"GORDON_VIKUNJA_WRITE_TOKEN_FILE", "GORDON_VIKUNJA_RECONCILE_INTERVAL", "GORDON_VIKUNJA_START_NOTICE"}
 
 // RemovedWebVars are the web mode settings earlier releases read and
 // this one ignores: GORDON_FONDERIE_URL and GORDON_FONDERIE_TOKEN_FILE
@@ -48,7 +50,7 @@ func (r *reader) removed(vars []string) []string {
 }
 
 // Removed routing fields. image_builds is the push image-build catalogue:
-// push builds are fonderie's, so Gordon submits none. The policy's
+// push builds follow the image build catalogue file instead. The policy's
 // in_progress_label, action_needed_label and queued_label named the
 // labels of Gordon's state the status label replaced. A routing file
 // rendered before Hollingsworth dropped them still loads. The policy's
@@ -60,7 +62,10 @@ func (r *reader) removed(vars []string) []string {
 // label a follow-up added before drafting its pull request, which it now
 // drafts directly. Its no_review_label skipped the review of an
 // image-build or onboarding pull request, which its head branch decides
-// alone.
+// alone. Its doing_bucket, review_bucket and backlog_bucket named the
+// Vikunja Kanban buckets, which no task Gordon reads has. Its
+// vikunja_web_url was the base the chain notices linked without
+// Gordon's web app: they link only Gordon's pages.
 const (
 	RemovedImageBuildsField    = "image_builds"
 	RemovedInProgressField     = "policy.in_progress_label"
@@ -71,6 +76,10 @@ const (
 	RemovedFixSuggestionsField = "policy.fix_suggestions_label"
 	RemovedDraftLabelField     = "policy.draft_label"
 	RemovedNoReviewLabelField  = "policy.no_review_label"
+	RemovedDoingBucketField    = "policy.doing_bucket"
+	RemovedReviewBucketField   = "policy.review_bucket"
+	RemovedBacklogBucketField  = "policy.backlog_bucket"
+	RemovedVikunjaWebURLField  = "policy.vikunja_web_url"
 )
 
 // removedRouting lists the removed routing fields cfg sets, in a fixed
@@ -94,6 +103,10 @@ func removedRouting(cfg *profile.Config) []string {
 		{RemovedFixSuggestionsField, &p.RemovedFixSuggestionsLabel},
 		{RemovedDraftLabelField, &p.RemovedDraftLabel},
 		{RemovedNoReviewLabelField, &p.RemovedNoReviewLabel},
+		{RemovedDoingBucketField, &p.RemovedDoingBucket},
+		{RemovedReviewBucketField, &p.RemovedReviewBucket},
+		{RemovedBacklogBucketField, &p.RemovedBacklogBucket},
+		{RemovedVikunjaWebURLField, &p.RemovedVikunjaWebURL},
 	} {
 		if *f.value != "" {
 			*f.value = ""

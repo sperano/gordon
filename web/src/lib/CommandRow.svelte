@@ -1,14 +1,15 @@
 <script lang="ts">
 	// The commands no model answers, one click each: only those that apply
 	// to the task as shown. A command hard to undo asks first; Start sends
-	// at once. Each one's result stays in the row until dismissed: sent,
-	// done, or why Gordon refused it. Start, highlighted, sends what the
+	// at once. Each one's result shows in the row for a while: sent, done,
+	// or why Gordon refused it. Start, highlighted, sends what the
 	// board's drag to running would. The agent select changes the agent (the
 	// model) the task's next runs take, the cores and memory selects the
 	// resources they request; the project select moves a misfiled task to
-	// another routed project at once. A command that turns a
-	// setting on (auto merge) shows pressed, and sends nothing, while the
-	// setting is on.
+	// another routed project at once. A toggle (auto merge) shows
+	// pressed while its setting is on, and a click then turns it off.
+	// Results have no Dismiss: the page clears each on its own
+	// (commandFadeMs).
 	import {
 		AGENT_SLOT,
 		MOVE_SLOT,
@@ -36,7 +37,6 @@
 		busy: ReadonlySet<string>;
 		onsend: (spec: RowCommandSpec) => void;
 		onretry: (key: string) => void;
-		ondismiss: (key: string) => void;
 		/** Sets the task's agent. */
 		onagent?: (agent: string) => void;
 		/** Moves the task to a project. */
@@ -54,7 +54,6 @@
 		busy,
 		onsend,
 		onretry,
-		ondismiss,
 		onagent,
 		onmove,
 		onresources
@@ -66,9 +65,6 @@
 	let confirming = $state<RowCommandSpec | undefined>();
 
 	function click(spec: RowCommandSpec) {
-		if (spec.on) {
-			return;
-		}
 		if (spec.confirm) {
 			confirming = spec;
 		} else {
@@ -154,7 +150,7 @@
 						class:on={spec.on}
 						title={spec.hint}
 						aria-pressed={spec.on}
-						disabled={spec.on || busy.has(spec.command)}
+						disabled={busy.has(spec.command)}
 						onclick={() => click(spec)}
 					>
 						{#if spec.on}<span aria-hidden="true">✓</span>{/if}
@@ -180,20 +176,16 @@
 						{:else if item.state === 'failed'}
 							<span class="chip danger" role="alert">not sent: {item.error}</span>
 							<button type="button" onclick={() => onretry(item.key)}>Retry</button>
-							<button type="button" onclick={() => ondismiss(item.key)}>Dismiss</button>
 						{:else if item.outcome.state === 'waiting'}
 							<span class="chip info" role="status">sent · waiting for Gordon to decide</span>
 						{:else if item.outcome.state === 'recorded'}
 							<span class="chip success" role="status">done</span>
-							<button type="button" onclick={() => ondismiss(item.key)}>Dismiss</button>
 						{:else if item.outcome.state === 'unknown'}
 							<span class="chip" role="status">{UNKNOWN_OUTCOME_TEXT}</span>
-							<button type="button" onclick={() => ondismiss(item.key)}>Dismiss</button>
 						{:else}
 							<span class="chip {item.outcome.state === 'refused' && item.outcome.unchanged ? '' : 'danger'}" role="alert"
 								>{notDoneText(item.outcome)}</span
 							>
-							<button type="button" onclick={() => ondismiss(item.key)}>Dismiss</button>
 						{/if}
 					</li>
 				{/each}
@@ -225,9 +217,7 @@
 	.results button {
 		font-size: var(--font-size-sm);
 	}
-	.row button.on:disabled {
-		opacity: 1;
-		cursor: default;
+	.row button.on {
 		color: var(--color-success);
 		background: var(--color-success-bg);
 		border-color: var(--color-success);

@@ -42,3 +42,18 @@ func TestCallRefusesArgumentsOutsideTheSchema(t *testing.T) {
 		t.Fatalf("observed %v", f.observed)
 	}
 }
+
+// TestTaskToolWording: get_task names the two description formats and
+// post_comment says where the reply goes, in the exact words agents read.
+func TestTaskToolWording(t *testing.T) {
+	for name, want := range map[string]string{
+		ToolGetTask: "A task's typed fields (status, mode, agent, effort, flags) and its description " +
+			"(description_format: html, an imported description, or markdown, edited in Gordon).",
+		ToolPostComment: "Post a reply on your task's thread in Gordon, as yours. Markdown (GitHub flavour); " +
+			"raw HTML is dropped. The owner and the transcript read it as your reply.",
+	} {
+		if got := toolNamed(toolList, name).Description; got != want {
+			t.Errorf("%s description\n%q\nwant\n%q", name, got, want)
+		}
+	}
+}

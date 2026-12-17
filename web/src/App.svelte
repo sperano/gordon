@@ -39,6 +39,7 @@
 	import { newProjectApi } from './lib/newproject';
 	import { newTaskApi } from './lib/newtask';
 	import { browserAlerts, notificationsApi, type Alerts, type NotificationsApi } from './lib/notifications';
+	import { browserPush, pushApi, type PushApi, type PushDevice } from './lib/webpush';
 	import { loadParent } from './lib/parent';
 	import { loadPods as readPods, loadPodsStatus as readPodsStatus, PODS_HREF, type Pods, type PodsStatus } from './lib/pods';
 	import { relationsApi } from './lib/relations';
@@ -68,9 +69,8 @@
 	import { localStore } from './lib/theme';
 	import { tokensApi } from './lib/apitokens';
 	import { sendDecision } from './lib/subtasks';
-	import VikunjaRedirect from './lib/VikunjaRedirect.svelte';
 	import type { OpenSource } from './lib/taskstream';
-	import { loadGordonId, loadRunEvents, loadSide, loadThread } from './lib/thread';
+	import { loadRunEvents, loadSide, loadThread } from './lib/thread';
 
 	interface Props {
 		/** The path the page shows (location.pathname). */
@@ -106,6 +106,8 @@
 		notifications?: NotificationsApi;
 		/** Desktop alerts (the browser's Notification API by default). */
 		alerts?: Alerts;
+		/** Web Push to this device (the web API and the browser's PushManager by default). */
+		push?: { api: PushApi; device: PushDevice };
 		/** Puts an address in place of the page's without loading it (history.replaceState by default). */
 		replaceURL?: (href: string) => void;
 		/** Where the owner's sidebar choices are kept (localStorage). */
@@ -130,6 +132,7 @@
 		go = (href) => window.location.assign(href),
 		notifications = notificationsApi((input, init) => fetch(input, init)),
 		alerts = browserAlerts,
+		push = { api: pushApi((input, init) => fetch(input, init)), device: browserPush },
 		replaceURL = (href) => window.history.replaceState(null, '', href),
 		store = localStore()
 	}: Props = $props();
@@ -162,14 +165,7 @@
 	});
 	const pods = $derived(loadPods ?? (() => readPods(fetchFn)));
 
-	/** The path an old Vikunja link was replaced with; none until then. */
-	let replaced = $state<string | undefined>();
-	const route = $derived(routeOf(replaced ?? pathname));
-
-	function replace(href: string) {
-		window.history.replaceState(null, '', href);
-		replaced = href;
-	}
+	const route = $derived(routeOf(pathname));
 	const headings = {
 		inbox: 'Inbox',
 		task: 'Task',
@@ -393,6 +389,7 @@
 					currentTask={route.page === 'task' ? route.id : null}
 					{now}
 					{go}
+					{push}
 				/>
 			</div>
 		</header>
@@ -425,12 +422,6 @@
 					load={(id) => loadCost(fetchFn, id)}
 					{now}
 					onproject={(project) => (loadedProject = project)}
-				/>
-			{:else if route.page === 'vikunja'}
-				<VikunjaRedirect
-					vikunjaId={route.vikunjaId}
-					load={(n) => loadGordonId(fetchFn, n)}
-					{replace}
 				/>
 			{:else if route.page === 'board'}
 				<BoardPage

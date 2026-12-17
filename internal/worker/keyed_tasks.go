@@ -27,7 +27,7 @@ type KeyedTasks struct {
 const taskProvider = "gordon"
 
 // Task reads the task keyed key; a key naming no task is a not-found
-// read (upstream.NotFound), as a task Vikunja no longer had was: the
+// read (upstream.NotFound), as a task that no longer exists was: the
 // router decides without it rather than retrying.
 func (k KeyedTasks) Task(ctx context.Context, key int64) (event.Task, error) {
 	g, ok, err := k.Gordon.GordonTaskByKey(ctx, key)
@@ -42,17 +42,16 @@ func (k KeyedTasks) Task(ctx context.Context, key int64) (event.Task, error) {
 }
 
 // gordonTask is the task g as a fresh read shows a task: its task key
-// as its id, its project's Vikunja id from the configuration (0 for a
+// as its id, its project's id from the configuration (0 for a
 // project Gordon does not route), its labels as their creators made
-// them, its agent as its one assignee, no Kanban bucket (Gordon's status
-// is its card), its origin, its creator (Gordon's service user when Gordon created it
+// them, its agent as its one assignee, its origin, its creator (Gordon's service user when Gordon created it
 // on its own: store.GordonTask.CreatedByGordon; a task imported from
-// Vikunja's creator there; none otherwise, which no owner check accepts),
+// Vikunja, the creator it had there; none otherwise, which no owner check accepts),
 // and its Gordon id as its index.
 func (k KeyedTasks) gordonTask(g store.GordonTask) event.Task {
 	t := event.Task{ID: g.Row.Key, GordonID: g.ID, GordonOnly: true, ProjectID: k.projectID(g.Row.Project),
 		Title: g.Row.Title, Description: g.Description, Done: g.Done(), Labels: []string{}, Assignees: []string{},
-		Buckets: []string{}, Index: g.ID, CreatedBy: g.Creator, Origin: string(g.Row.Origin)}
+		Index: g.ID, CreatedBy: g.Creator, Origin: string(g.Row.Origin)}
 	if g.CreatedByGordon() {
 		t.CreatedBy = k.Config.Policy.VikunjaServiceUser
 	}
@@ -72,7 +71,7 @@ func (k KeyedTasks) gordonTask(g store.GordonTask) event.Task {
 	return t
 }
 
-// projectID is the Vikunja id of the configured project named name, 0
+// projectID is the id (vikunja_id) of the configured project named name, 0
 // when none is.
 func (k KeyedTasks) projectID(name string) int64 {
 	p, _ := k.Config.ProjectNamed(name)

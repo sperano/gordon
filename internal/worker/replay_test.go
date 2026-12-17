@@ -49,7 +49,7 @@ func TestReplayThroughTheService(t *testing.T) {
 
 func replayFixture(t *testing.T, f replay.Fixture) {
 	r := f.Router()
-	e := newEnv(t)
+	e := newBareEnv(t)
 	e.proc.Router = r
 	e.proc.State.Config, e.proc.State.Builds = r.Config, r.Builds
 	// A start reads its project's default agent: the fixtures configure
@@ -78,6 +78,13 @@ func replayFixture(t *testing.T, f replay.Fixture) {
 	e.branches.head = f.State.PushHead
 	e.changes.changes = f.State.PushChanges
 	seedLedger(t, e, f.Ledger, fixtureProject(r, f))
+	seedLinkedRow(t, e, f.State.PRTask)
+	if tk := f.State.Task; tk != nil {
+		seedLinkedRow(t, e, &route.PRTask{Ref: run.GordonRef(tk.GordonID), ID: tk.ID})
+	}
+	for _, rd := range f.State.Readiness {
+		seedLinkedRow(t, e, &route.PRTask{Ref: run.GordonRef(rd.Task.GordonID), ID: rd.Task.ID})
+	}
 	if !deliver(t, e, f, r.Keys) {
 		return
 	}
@@ -158,7 +165,7 @@ type fixtureLinked map[int64]route.PRTask
 
 func (f fixtureLinked) LinkedTask(_ context.Context, id int64, _ string) (store.LinkedTask, error) {
 	t := f[id]
-	return store.LinkedTask{Agent: t.Agent, DefaultAgent: t.DefaultAgent, FixSuggestions: t.FixSuggestions, GordonID: t.GordonID}, nil
+	return store.LinkedTask{Agent: t.Agent, DefaultAgent: t.DefaultAgent, FixSuggestions: t.FixSuggestions}, nil
 }
 
 // serveReadiness puts the fixture's readiness state behind the readers.
@@ -174,7 +181,7 @@ func serveReadiness(e *env, rds []route.Readiness) {
 		e.prs.history[key] = route.PRHistory{Reviews: rd.Reviews, Comments: rd.Comments}
 		e.tasks.tasks[rd.Task.ID] = rd.Task
 		e.tasks.comments[rd.Task.ID] = rd.TaskComments
-		linked(e)[rd.Task.ID] = route.PRTask{Ref: run.VikunjaRef(rd.Task.ID), ID: rd.Task.ID, FixSuggestions: rd.FixSuggestions}
+		linked(e)[rd.Task.ID] = route.PRTask{Ref: run.GordonRef(rd.Task.GordonID), ID: rd.Task.ID, FixSuggestions: rd.FixSuggestions}
 		fr.byHead[pr.Repository+"@"+pr.HeadSHA] = rd
 		fr.open = append(fr.open, upstream.ListedPR{PullRequest: pr})
 		fr.now = rd.ReadAt
@@ -337,13 +344,13 @@ func post(t *testing.T, e *env, keys auth.Keys, d event.Delivery) int {
 
 func (e *env) assertStored(t *testing.T, want int) {
 	t.Helper()
-	if n := e.count(t, `SELECT count(*) FROM inbox WHERE delivery_key NOT LIKE 'seed/%' AND delivery_key NOT IN ('gordon/image-builds', 'gordon/global-session')`); n != want {
+	if n := e.count(t, `SELECT count(*) FROM inbox WHERE delivery_key NOT LIKE 'seed/%' AND delivery_key NOT IN ('gordon/image-builds', 'gordon/global-session', 'gordon/web-push')`); n != want {
 		t.Fatalf("%d deliveries stored, want %d", n, want)
 	}
 }
 
 // seedLedger writes the fixture's ledger: decided deliveries, handled
-// requests and runs (attached to one seed delivery), and Doing states.
+// requests and runs (attached to one seed delivery), and task rows.
 func seedLedger(t *testing.T, e *env, l replay.Ledger, project string) {
 	t.Helper()
 	storetest.Exec(t, e.dbURL, `INSERT INTO inbox (source, delivery_key, state) VALUES ('vikunja', 'seed/ledger', 'done')`)
@@ -367,21 +374,23 @@ func seedLedger(t *testing.T, e *env, l replay.Ledger, project string) {
 		storetest.Exec(t, e.dbURL, `INSERT INTO runs (name, family, inbox_id, identity, profile, state, task_exists)
 			VALUES ($1, $2, `+seed+`, $3, '{}', $4, $5)`, r.Name, family, identity, state, r.Exists)
 	}
-	for _, m := range l.Doing {
-		storetest.Exec(t, e.dbURL, `INSERT INTO doing_entries (task_id, entry, in_doing) VALUES ($1, $2, $3)`,
-			m.TaskID, m.Entry, m.InDoing)
-	}
-	// A task row the fixture keys takes its Gordon id, marked when its
-	// runs keep its kelos/vikunja-<id> branch; any other predates the
-	// run-name change, marked.
+	// A task row the fixture keys takes the Gordon id it lists, else its
+	// ledger key, as the fixture ledger answers (replay.Ledger.RunTask).
 	for _, r := range l.Tasks {
-		if key := l.RunTask(r.TaskID, route.TaskSeed{}); key.GordonID > 0 {
-			storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, vikunja_id, project, title, status, mode, vikunja_run_names)
-				OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, '', $4, 'do', $5)`,
-				key.GordonID, r.TaskID, project, r.Status, key.VikunjaBranch)
-			continue
-		}
-		storetest.Exec(t, e.dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode, vikunja_run_names)
-			VALUES ($1, $2, '', $3, 'do', true)`, r.TaskID, project, r.Status)
+		storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, task_key, vikunja_id, project, title, status, mode)
+			OVERRIDING SYSTEM VALUE VALUES ($1, $2, $2, $3, '', $4, 'do')`,
+			l.RunTask(r.TaskID, route.TaskSeed{}), r.TaskID, project, r.Status)
 	}
+}
+
+// seedLinkedRow gives the task an agent branch names (lt's ref, by
+// Gordon id) its row, keyed lt.ID, unless the ledger seeded it: the
+// reader resolves the branch through the store.
+func seedLinkedRow(t *testing.T, e *env, lt *route.PRTask) {
+	t.Helper()
+	if lt == nil || lt.Ref.ID == 0 || lt.ID == 0 {
+		return
+	}
+	storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, task_key, vikunja_id, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES ($1, $2, $2, '', '', 'backlog', 'do') ON CONFLICT DO NOTHING`, lt.Ref.ID, lt.ID)
 }

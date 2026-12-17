@@ -25,7 +25,7 @@ type Roles struct {
 // inbox is the receiver's for webhooks: the worker inserts only its own synthetic
 // deliveries (workerInboxInsert: requeues, reconciliation, its own
 // start commands and alert batches, never a body digest; a row policy
-// refuses any row that is not a Vikunja, GitHub, command or Alertmanager
+// refuses any row that is not a task, GitHub, command or Alertmanager
 // delivery with the synthetic header) and its MCP server's agent
 // commands (a command row with the agent command header), and it updates only the queue
 // bookkeeping and the body (pruning).
@@ -68,6 +68,7 @@ var workerTables = []string{
 	"tasks",
 	"transcript_entries",
 	"unfinished_check_runs",
+	"web_push_sends",
 	"worker_leases",
 }
 
@@ -80,19 +81,21 @@ var workerUpdates = map[string]string{
 	"runs": "family, project, request_key, inbox_id, identity, profile, config_version, state, " +
 		"task_exists, generation, updated_at, task, task_uid, phase, observed_at, limit_restart",
 	"actions": "state, attempts, next_attempt_at, lease_token, lease_owner, lease_until, last_error, finished_at",
-	// A task's Doing state changes with every decision of it.
+	// A task's Doing state, which releases before the Doing routing went
+	// wrote with every decision of it: kept while their pods may run.
 	"doing_entries": "entry, in_doing, updated_at",
 	// The task sync rewrites a task row's fields, never its ids; the
 	// owner's set-fix-suggestions command sets its fix-suggestions flag.
-	// The sync clears the archive mark of a task Vikunja lists open
-	// again, never sets it (only the import does, as the schema owner),
+	// A runtime role clears the archive mark of a task, never sets it (only the retired import did, as the schema owner),
 	// and fills its cores and memory choices while they are unset.
 	// The sync and a create-task's stamp fill a description still unset;
-	// only the web role edits one (webDescriptionColumns). The owner's
+	// the web role (webDescriptionColumns) and an ask's edit_description
+	// through the worker's MCP server (EditAskDescription) edit one. The owner's
 	// delete command marks a row deleted. It sets a task's origin
 	// from its label, never clears it.
 	"tasks": "project, title, status, mode, agent, effort, flag_local, flag_manual_steps, flag_fix_suggestions, " +
-		"flag_auto_merge, origin, cores, memory, archived_at, deleted_at, description, updated_at",
+		"flag_auto_merge, origin, cores, memory, archived_at, deleted_at, description, description_format, " +
+		"description_edited_at, description_edited_by, updated_at",
 	// A merge binds a task's declared steps; their recipe, arguments and
 	// position are fixed once declared.
 	"post_merge_steps": "merge_sha, repository, pr_number, bound_at",
@@ -125,6 +128,9 @@ var workerUpdates = map[string]string{
 	// An ntfy send's reservation gets its outcome; its head and attempt
 	// are fixed.
 	"ntfy_sends": "outcome, updated_at",
+	// A web push send's reservation gets its outcome; its notification,
+	// subscription and attempt are fixed.
+	"web_push_sends": "outcome, updated_at",
 	// A rate limit's row is replaced by each newer reading of its
 	// resource; the resource is fixed.
 	"github_rate_limits": `"limit", remaining, used, resets_at, read_at`,
@@ -187,17 +193,17 @@ var workerDeletes = []string{
 	"unfinished_check_runs",
 }
 
-// importTables are the tables the Vikunja import writes, as the schema
-// owner (gordon import-vikunja); of the runtime roles, the web role reads
+// importTables are the tables the retired import wrote, as the
+// schema owner; of the runtime roles, the web role reads
 // the attachments (webTables), the worker inserts the uploads it copies
 // into a task's attachments (workerAttachmentTables) and reads a task's
-// import snapshot (workerImportColumns), and the web role inserts
-// uploads too, on an upload copy's columns only (webAttachmentInsert).
+// import snapshot (workerImportColumns, for the previous release only),
+// and the web role inserts uploads too, on an upload copy's columns only
+// (webAttachmentInsert).
 var importTables = []string{
 	"task_attachment_chunks",
 	"task_attachments",
 	"vikunja_imports",
-	"vikunja_project_imports",
 }
 
 // uploadTables hold the files the owner attaches to a new task in the
@@ -208,9 +214,11 @@ var uploadTables = []string{
 	"uploads",
 }
 
-// workerImportColumns are the vikunja_imports columns the worker reads: a
-// task imported from Vikunja's creator comes from its snapshot
-// (GordonTaskByKey). The import alone writes them.
+// workerImportColumns are the vikunja_imports columns the previous
+// release's worker reads (the creator of an imported task, which
+// this release reads from tasks.created_by): granted while its pods may
+// still run, until the migration that drops the table. Only the retired
+// import wrote them.
 const workerImportColumns = "vikunja_id, snapshot"
 
 // workerAttachmentTables are the attachments the worker reads and
@@ -223,8 +231,8 @@ var workerAttachmentTables = []string{
 
 // gordonTables are every table the schema has: a role's grants on them
 // are revoked before its mode's are applied.
-var gordonTables = append(append(append(append(append(slices.Clone(versionTables), "inbox"), workerTables...),
-	webOwnTables...), importTables...), uploadTables...)
+var gordonTables = append(append(append(append(append(append(slices.Clone(versionTables), "inbox"), workerTables...),
+	webOwnTables...), importTables...), uploadTables...), notificationTables...)
 
 // versionTables are the migration tracks' version tables: every role
 // reads them (readiness, the /v2/ health endpoint).
@@ -236,8 +244,8 @@ const workerInboxInsert = "source, delivery_key, request_key, kind, scope, heade
 // Row policies on the inbox: every role may use any row (the column
 // grants decide what), except that the web role may insert only the web
 // app's commands (webInsertCondition) and the worker only synthetic
-// Vikunja, GitHub and command deliveries (the requeues, the
-// reconciliations and Gordon's own start commands) and the agent
+// task, GitHub, command and Alertmanager deliveries (the requeues, the
+// reconciliations, Gordon's own start commands and alert batches) and the agent
 // commands its MCP server accepts, which a column grant cannot express.
 const (
 	inboxAnyRowPolicy  = "gordon_any_row"
@@ -245,32 +253,44 @@ const (
 )
 
 // workerInsertCondition is the worker's insert check: a synthetic row
-// that is no agent's (an alert pass's batch among them), or an agent's
-// command row that is not synthetic
-// and carries one of event.AgentCommands or event.AgentSharedCommands on
-// a task or, under an agent's
-// key, one of event.AgentProjectCommands on a project.
+// that is no agent's (an alert pass's batch among them), an agent's
+// command row that is not synthetic, nor an ask's, and carries one of
+// event.AgentCommands or event.AgentSharedCommands on a task or, under
+// an agent's key, one of event.AgentProjectCommands on a project; or an
+// ask's row (askInsertCondition).
 var (
-	workerInsertCondition = "(source IN ('" + string(event.SourceVikunja) + "', '" + string(event.SourceGitHub) +
+	workerInsertCondition = "(source IN ('" + string(event.SourceTask) + "', '" + string(event.SourceGitHub) +
 		"', '" + string(event.SourceCommand) + "', '" + string(event.SourceAlertmanager) + "') AND headers ? '" + SyntheticHeader + "' AND NOT headers ? '" +
 		event.AgentCommandHeader + "') OR (source = '" + string(event.SourceCommand) + "' AND headers ? '" +
-		event.AgentCommandHeader + "' AND NOT headers ? '" + SyntheticHeader + "' AND ((kind = '" +
+		event.AgentCommandHeader + "' AND NOT headers ? '" + SyntheticHeader + "' AND NOT headers ? '" +
+		event.AskCommandHeader + "' AND ((kind = '" +
 		string(event.CommandTask) + "' AND " + webBody + " ->> 'command' IN (" + sqlList(agentCommandNames()) +
 		")) OR (kind = '" + string(event.CommandProject) + "' AND delivery_key LIKE 'command/project/%/" +
 		event.AgentKeyPrefix + "%' AND " + webBody + " ->> 'command' IN (" +
-		sqlList(commandNames(event.AgentProjectCommands)) + "))))"
+		sqlList(commandNames(event.AgentProjectCommands)) + ")))) OR (" + askInsertCondition + ")"
+
+	// askInsertCondition admits the owner's command an ask Session sends
+	// (store.AskOwnerCommand): a command row with the agent and the ask
+	// command headers, not synthetic, on a task, under a key starting
+	// event.AskKeyPrefix, without a chain, carrying one of
+	// event.AskOwnerCommands. No run's, reviewer's, triage's or
+	// workstation's row is an ask's: none carries its header or key.
+	askInsertCondition = "source = '" + string(event.SourceCommand) + "' AND headers ? '" + event.AgentCommandHeader +
+		"' AND headers ? '" + event.AskCommandHeader + "' AND NOT headers ? '" + SyntheticHeader +
+		"' AND NOT " + webBody + " ? 'chain' AND kind = '" + string(event.CommandTask) +
+		"' AND delivery_key LIKE 'command/task/%/" + escapeLike(event.AskKeyPrefix) + "%' AND " + webBody +
+		" ->> 'command' IN (" + sqlList(commandNames(event.AskOwnerCommands)) + ")"
 )
 
 // agentCommandNames are event.AgentCommands and event.AgentSharedCommands
 // as text: the only commands an agent's row on a task may carry, so no
 // agent row is ever the owner's go on its own proposals
-// (event.OwnerSubtaskCommands).
+// (event.OwnerSubtaskCommands), but an ask's for the owner
+// (askInsertCondition).
 func agentCommandNames() []string { return commandNames(agentTaskCommands()) }
 
 // agentTaskCommands are the commands an agent's row on a task may carry.
-func agentTaskCommands() []event.CommandName {
-	return slices.Concat(event.AgentCommands, event.AgentSharedCommands)
-}
+func agentTaskCommands() []event.CommandName { return event.AgentTaskCommands() }
 
 // commandNames are names as text.
 func commandNames(names []event.CommandName) []string {
@@ -374,7 +394,8 @@ const receiverSettingsColumns = "color, default_agent, default_mode, default_eff
 
 // receiverTaskColumns are the tasks columns the receiver's /v2/ API reads:
 // the ids a transcript or a command resolves, and the fields a status
-// read answers.
+// read answers. vikunja_id is the previous release's, granted while its
+// pods may still run, until the migration that drops it.
 const receiverTaskColumns = "id, vikunja_id, task_key, project, title, status, mode, agent, effort, flag_local, origin, " +
 	"flag_manual_steps, flag_fix_suggestions"
 
@@ -479,6 +500,7 @@ func workerGrants(name, revoke, usage string) []string {
 		"GRANT SELECT ON " + strings.Join(uploadTables, ", ") + " TO " + role,
 		"GRANT SELECT, INSERT ON " + strings.Join(workerAttachmentTables, ", ") + " TO " + role,
 		"GRANT SELECT (" + workerImportColumns + ") ON vikunja_imports TO " + role}
+	stmts = append(stmts, workerPushGrants(role)...)
 	for _, t := range workerTables {
 		stmts = append(stmts, fmt.Sprintf("GRANT SELECT, INSERT ON %s TO %s", t, role))
 		if cols, ok := workerUpdates[t]; ok {

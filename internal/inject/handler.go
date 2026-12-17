@@ -65,7 +65,7 @@ var Results = []string{ResultOK, ResultInvalid, ResultRefused, ResultNotFound, R
 // most run.MaxNameLength long to fit its kelos.dev/task label).
 var namePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
 
-// Verifier returns the Vikunja task a token was minted for (mcp.Keyring).
+// Verifier returns the task a token was minted for (mcp.Keyring).
 type Verifier interface {
 	Verify(token string) (int64, error)
 }
@@ -112,7 +112,7 @@ type Message struct {
 	ID int64 `json:"id"`
 	// Run is the queued follow-up run the message no longer starts.
 	Run string `json:"run"`
-	// Source says the body's format: vikunja (HTML), gordon or github
+	// Source says the body's format: vikunja (imported HTML), gordon or github
 	// (Markdown).
 	Source      string    `json:"source"`
 	Ref         string    `json:"ref"`
@@ -194,7 +194,7 @@ func answerOf(msgs []store.InjectedMessage) answer {
 	return out
 }
 
-// authenticate returns the Vikunja task of the request's bearer token.
+// authenticate returns the task of the request's bearer token.
 func (h *Handler) authenticate(r *http.Request) (int64, bool) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok {

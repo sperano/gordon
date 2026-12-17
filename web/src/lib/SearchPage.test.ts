@@ -9,7 +9,7 @@ const NOW = Date.parse('2026-12-11T12:00:00Z');
 function task(id: string, over: Partial<FoundTask> = {}): FoundTask {
 	return {
 		id,
-		vikunjaId: null,
+		
 		project: 'gordon',
 		title: `Task ${id}`,
 		status: 'BACKLOG',
@@ -42,7 +42,7 @@ describe('SearchPage', () => {
 
 	it('searches the initial query at once and lists each task', async () => {
 		const search = vi.fn(async () => [
-			task('4', { vikunjaId: 2339, title: 'We need a search', status: 'RUNNING' }),
+			task('4', { title: 'We need a search', status: 'RUNNING' }),
 			task('7', { project: 'wiki', status: 'DONE', archived: true })
 		]);
 		const { replace } = mount(search, 'search');
@@ -52,7 +52,7 @@ describe('SearchPage', () => {
 		expect(screen.getByRole('status').textContent?.replace(/\s+/g, ' ').trim()).toBe('2 tasks match “search”.');
 		const rows = within(screen.getByRole('list', { name: 'Matching tasks' })).getAllByRole('listitem');
 		expect(rows.map((r) => r.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-			'#2339 We need a search gordon running 2h ago',
+			'#4 We need a search gordon running 2h ago',
 			'#7 Task 7 wiki done archived 2h ago'
 		]);
 		expect(within(rows[0]).getByRole('link').getAttribute('href')).toBe('/tasks/4');

@@ -125,7 +125,7 @@ func TestReadinessStatusOfSeveralPullRequests(t *testing.T) {
 	dec := router().DecideAuthenticated(checkRunDelivery(t, "completed", repo), st, replay.Ledger{})
 	expectStatus(t, "one ready, one moved", dec.StatusChange, toReady)
 	other := readyState()
-	other.PullRequest.Number, other.PullRequest.HeadRef, other.Task.ID = 6, "kelos/vikunja-6", 6
+	other.PullRequest.Number, other.PullRequest.HeadRef, other.Task.ID, other.Task.GordonID = 6, "kelos/task-6", 6, 6
 	st.Readiness[1] = other
 	dec = router().DecideAuthenticated(checkRunDelivery(t, "completed", repo), st, replay.Ledger{})
 	if len(dec.Families) != 2 || dec.StatusChange != nil {

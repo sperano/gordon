@@ -23,7 +23,7 @@
           "login": "sperano"
         },
         "head": {
-          "ref": "kelos/vikunja-4401",
+          "ref": "kelos/task-401",
           "sha": "0123456789abcdef0123456789abcdef01234567",
           "repo": {
             "full_name": "sperano/lucarne"
@@ -48,7 +48,7 @@
       "draft": false,
       "merged": false,
       "author": "sperano",
-      "head_ref": "kelos/vikunja-4401",
+      "head_ref": "kelos/task-401",
       "head_sha": "0123456789abcdef0123456789abcdef01234567",
       "head_repo": "sperano/lucarne",
       "base_ref": "main",
@@ -62,14 +62,14 @@
     },
     "pr_task": {
       "ref": {
-        "id": 4401
+        "id": 401
       },
       "id": 4401,
-      "agent": "claude-opus",
-      "gordon_id": 401
+      "agent": "claude-opus"
     },
     "task": {
       "id": 4401,
+      "gordon_id": 401,
       "project_id": 139,
       "done": false,
       "labels": [
@@ -78,7 +78,6 @@
       "assignees": [
         "claude-opus"
       ],
-      "buckets": [],
       "gordon_only": true
     }
   },
@@ -101,10 +100,9 @@
               "variant": "claude-opus",
               "reviewer": "pr-challenger",
               "gordon_task_id": 401,
-              "gordon_lead": true,
               "pr": 7,
               "head_sha": "0123456789abcdef0123456789abcdef01234567",
-              "head_ref": "kelos/vikunja-4401"
+              "head_ref": "kelos/task-401"
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",
@@ -135,10 +133,9 @@
               "variant": "claude-sonnet",
               "reviewer": "idiomatic-go",
               "gordon_task_id": 401,
-              "gordon_lead": true,
               "pr": 7,
               "head_sha": "0123456789abcdef0123456789abcdef01234567",
-              "head_ref": "kelos/vikunja-4401"
+              "head_ref": "kelos/task-401"
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",

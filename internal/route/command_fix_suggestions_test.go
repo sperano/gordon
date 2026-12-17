@@ -21,7 +21,7 @@ func TestCommandSetFixSuggestions(t *testing.T) {
 	}{{false, action.FlagOff}, {true, action.FlagOn}} {
 		on := c.on
 		d, fd := decideCmd(t, router(), event.Command{Name: event.CommandSetFixSuggestions, FixSuggestions: &on},
-			route.State{Task: inBucket("Doing", nil)}, replay.Ledger{})
+			route.State{Task: openTask(nil)}, replay.Ledger{})
 		expectFamily(t, fd, run.TaskCommand, route.Act, "")
 		want := []action.Action{{Key: "set-fix-suggestions:vikunja/task/5:" + c.value + ":" + cmdKey,
 			Kind: action.SetFixSuggestions, Target: "vikunja/task/5", Value: c.value}}
@@ -38,7 +38,7 @@ func TestCommandSetFixSuggestionsOnceByRequest(t *testing.T) {
 	on := true
 	led := replay.Ledger{Requests: []string{"command/task/5/" + cmdKey}}
 	d, _ := decideCmd(t, router(), event.Command{Name: event.CommandSetFixSuggestions, FixSuggestions: &on},
-		route.State{Task: inBucket("Doing", nil)}, led)
+		route.State{Task: openTask(nil)}, led)
 	if d.Outcome != route.Duplicate || d.Reason != route.ReasonRequestHandled {
 		t.Errorf("decision %s/%s, want a handled request's duplicate", d.Outcome, d.Reason)
 	}

@@ -30,17 +30,17 @@ func TestCommandDelete(t *testing.T) {
 		keys  []string
 		after map[string]string
 	}{
-		{"an idle open task", inBucket("To-Do", nil), nil, replay.Ledger{}, []string{label, done},
+		{"an idle open task", openTask(nil), nil, replay.Ledger{}, []string{label, done},
 			map[string]string{label: "", done: label}},
-		{"a live run and an open pull request", inBucket("Doing", nil, "claude-opus"), deletedPR,
+		{"a live run and an open pull request", openTask(nil, "claude-opus"), deletedPR,
 			replay.Ledger{Runs: []route.RunRecord{liveRun}}, []string{"cancel-run:vikunja/task/5", closePR, label, done},
 			map[string]string{closePR: "cancel-run:vikunja/task/5", label: "cancel-run:vikunja/task/5", done: label}},
-		{"an open pull request, no run", inBucket("Review", nil, "claude-opus"), deletedPR, replay.Ledger{},
+		{"an open pull request, no run", openTask(nil, "claude-opus"), deletedPR, replay.Ledger{},
 			[]string{closePR, label, done}, map[string]string{closePR: "", label: "", done: label}},
-		{"a closed pull request", inBucket("To-Do", nil), &event.PullRequest{Repository: "sperano/sillage", Number: 3,
+		{"a closed pull request", openTask(nil), &event.PullRequest{Repository: "sperano/sillage", Number: 3,
 			State: "closed"}, replay.Ledger{}, []string{label, done}, map[string]string{label: "", done: label}},
-		{"a done task", &event.Task{ID: 5, ProjectID: 136, Done: true}, nil, replay.Ledger{}, nil, nil},
-		{"a done task with an open pull request", &event.Task{ID: 5, ProjectID: 136, Done: true}, deletedPR,
+		{"a done task", &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}, nil, replay.Ledger{}, nil, nil},
+		{"a done task with an open pull request", &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}, deletedPR,
 			replay.Ledger{}, []string{closePR}, map[string]string{closePR: ""}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -65,7 +65,7 @@ func TestCommandDelete(t *testing.T) {
 // TestCommandDeleteTwice: a delete of a task deleted already writes
 // nothing and changes no status.
 func TestCommandDeleteTwice(t *testing.T) {
-	d, fd := decideCmd(t, router(), deleteCmd, route.State{Task: inBucket("To-Do", nil), PullRequest: deletedPR},
+	d, fd := decideCmd(t, router(), deleteCmd, route.State{Task: openTask(nil), PullRequest: deletedPR},
 		replay.Ledger{Deleted: []int64{5}, Runs: []route.RunRecord{liveRun}})
 	expectFamily(t, fd, run.TaskCommand, route.Duplicate, route.ReasonTaskDeleted)
 	if len(fd.Actions) != 0 || d.StatusChange != nil {
@@ -75,7 +75,7 @@ func TestCommandDeleteTwice(t *testing.T) {
 
 // TestCommandDeleteArchived: an archived task, read-only, is refused.
 func TestCommandDeleteArchived(t *testing.T) {
-	d, fd := decideCmd(t, router(), deleteCmd, route.State{Task: inBucket("To-Do", nil)}, replay.Ledger{Archived: []int64{5}})
+	d, fd := decideCmd(t, router(), deleteCmd, route.State{Task: openTask(nil)}, replay.Ledger{Archived: []int64{5}})
 	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonTaskArchived)
 	if len(fd.Actions) != 0 || d.StatusChange != nil {
 		t.Errorf("decision %+v writes", d)

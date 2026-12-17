@@ -1,7 +1,6 @@
 <script lang="ts">
 	// The help page: how to work with Gordon from the web app, in one
-	// place (it replaces the cheatsheet that used to live on a Vikunja
-	// task). Static text: the keys come from shortcuts.ts and keynav.ts,
+	// place (it replaces the cheatsheet that used to live on a task). Static text: the keys come from shortcuts.ts and keynav.ts,
 	// which the app binds, so this list cannot drift from them.
 	import { FIRST_KEY, LAST_KEY, NEXT_KEYS, PREV_KEYS } from './keynav';
 	import { GLOBAL_SHORTCUTS } from './shortcuts';
@@ -149,7 +148,8 @@
 		</li>
 		<li>
 			<strong>Auto merge</strong> (or <code>*auto-merge</code>) merges the pull request as soon as it is ready; a
-			merge GitHub refuses is reported in the thread.
+			merge GitHub refuses is reported in the thread. While it is on, the button shows <em>Auto merge on</em>; click
+			it again to turn auto merge off.
 		</li>
 		<li>
 			<strong>Post-merge steps</strong>: when an agent declared recipes to run after the merge, the merged task waits

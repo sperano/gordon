@@ -13,10 +13,10 @@ import (
 // Vikunja id, "" for a task without a row, as the worker role.
 func TestLedgerTaskStatus(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
-	if _, err := owner.SyncTasks(ctx, []store.TaskRow{taskRow(7, store.StatusBacklog)}, nil); err != nil {
+	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(7, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'queued' WHERE vikunja_id = 7`)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'queued' WHERE task_key = 7`)
 	worker := role(t, dbURL)
 	if err := owner.Grant(ctx, store.Roles{Worker: worker}); err != nil {
 		t.Fatal(err)
@@ -42,7 +42,7 @@ func TestLedgerTaskStatus(t *testing.T) {
 // Err and answers no status, as every later read does.
 func TestLedgerTaskStatusKeepsTheError(t *testing.T) {
 	s, _ := storetest.Open(t)
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(7, store.StatusRunning)}, nil); err != nil {
+	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(7, store.StatusRunning)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	cancelled, cancel := context.WithCancel(ctx)

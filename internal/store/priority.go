@@ -43,8 +43,8 @@ const setPriority = `WITH t AS (SELECT id, archived_at IS NOT NULL AS archived F
 // SetTaskPriority sets Gordon task id's priority to p (PriorityNone
 // clears it) and reports whether it changed: ErrBadPriority for a
 // priority none of Priorities, ErrNoTask when there is no such task,
-// ErrTaskArchived for an archived one. Neither the task sync nor the
-// Vikunja import writes it afterwards.
+// ErrTaskArchived for an archived one. The task sync never writes it
+// afterwards.
 func (s *Store) SetTaskPriority(ctx context.Context, id int64, p TaskPriority) (bool, error) {
 	var value *string
 	switch {

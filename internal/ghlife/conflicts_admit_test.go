@@ -20,7 +20,7 @@ func threeConflicts() (*conflictGitHub, *conflictInbox) {
 	g := &conflictGitHub{open: map[string][]upstream.ListedPR{}, fresh: map[string]event.PullRequest{}}
 	var prs []event.PullRequest
 	for _, n := range []int{6, 5, 4} {
-		pr := conflictPR(vigie, n, "kelos/vikunja-"+string(rune('0'+n)), "main")
+		pr := conflictPR(vigie, n, "kelos/task-"+string(rune('0'+n)), "main")
 		prs = append(prs, pr)
 		g.fresh[prKey(vigie, n)] = dirty(pr)
 	}

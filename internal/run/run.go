@@ -6,13 +6,12 @@
 // name has no separate action word: the reviewer code takes that slot
 // (<source>-<subject>-<reviewer>-<detail>). A run tied to a task leads
 // with its task's Gordon id, grdn-<task>, so the task's runs sort
-// together (Identity.GordonTaskID, Identity.GordonLead). Runs that
-// already exist keep the lead they were named with: task-<Gordon id>, or
-// vik-<Vikunja id> (Identity.FormerNames); the name parsers read all
-// three (TaskLeadPattern). A run on a pull request with no task, or
-// whose head names a Vikunja task Gordon has no row of, leads with
-// notask-; a kelos/task-<id> head names the Gordon id itself, which
-// leads its runs whether or not a row has it. A
+// together (Identity.GordonTaskID; the name parsers read it,
+// TaskLeadPattern). A run on a pull request whose head is no agent
+// branch kelos/task-<id> leads with notask-; such a head names the
+// Gordon id itself, which leads its runs whether or not a row has it. A
+// task run stored before every run had a Gordon id (a limit restart
+// rebuilds it) leads with notask-<TaskID> and keeps its former branch. A
 // task-led name that would not fit MaxNameLength keeps its lead and
 // carries the workspace's WorkspaceCode in place of the workspace.
 //
@@ -21,7 +20,7 @@
 //   - aws-apply: grdn-<task>-<project>-aws-apply-<short variant>
 //   - ansible-apply: grdn-<task>-<project>-ansible-apply-<short variant>
 //   - discuss: grdn-<task>-<project>-discuss-<short variant>
-//   - Vikunja `/gordon` follow-up (any of the four modes):
+//   - Task `/gordon` follow-up (any of the four modes):
 //     grdn-<task>-<project>-followup-cmt<id>
 //   - follow-up of a Gordon-owned message (a do command):
 //     grdn-<task>-<project>-followup-msg<id>
@@ -37,10 +36,7 @@
 // ShortVariant drops a variant's vendor prefix, FollowUpKindCode names a
 // request kind by three letters, and the common reviewer, pr-challenger,
 // is shortened to challenger. A task's runs push its agent branch,
-// Identity.TaskBranch: kelos/task-<Gordon id>, or kelos/vikunja-<Vikunja
-// id> for a task whose runs pushed it before (TaskKey.VikunjaBranch),
-// whose new runs still lead with its Gordon id: the run name and the
-// branch are keyed apart.
+// Identity.TaskBranch: kelos/task-<Gordon id>.
 package run
 
 import (
@@ -70,11 +66,10 @@ const (
 	// request, one run per base and head pair (conflictspawners.yaml).
 	PRConflict Family = "pr-conflict"
 	// The task lifecycle families (Gordon 06): model-free writes, each
-	// the successor of one legacy hook or reconciler. Their names keep the
-	// vikunja- prefix the ledger records them under.
-	VikunjaDoneCleanup Family = "vikunja-done-cleanup"
-	VikunjaChain       Family = "vikunja-chain"
-	VikunjaFailure     Family = "vikunja-failure"
+	// the successor of one legacy hook or reconciler.
+	TaskDoneCleanup Family = "task-done-cleanup"
+	TaskChain       Family = "task-chain"
+	TaskFailure     Family = "task-failure"
 	// LimitRestart restarts Gordon's runs a subscription limit stopped
 	// (limit_reaper.py), once the limit reset.
 	LimitRestart Family = "limit-restart"
@@ -82,20 +77,16 @@ const (
 	// or at its review round limit, labels its task, notifies and merges
 	// on request (reconcile_pr_ready.py): model-free writes.
 	PRReadiness Family = "pr-readiness"
-	// VikunjaQueued explains on its Vikunja task a run Gordon holds back
+	// TaskQueued explains on its task a run Gordon holds back
 	// from Kelos: model-free writes with no legacy implementation.
-	VikunjaQueued Family = "vikunja-queued"
-	// VikunjaBlockerWait explains a start whose run waits for the open
-	// tasks blocking it (the task row queued): model-free writes with no
-	// legacy implementation.
-	VikunjaBlockerWait Family = "vikunja-blocker-wait"
-	// PushTask creates the Vikunja task of a push-trigger rule a push to
+	TaskQueued Family = "task-queued"
+	// PushTask creates the task of a push-trigger rule a push to
 	// its branch matched; PushTaskCatchUp the next one once the rule's
 	// task is done and the branch moved past its commit with a matching
 	// change: model-free writes with no legacy implementation.
 	PushTask        Family = "push-task"
 	PushTaskCatchUp Family = "push-task-catch-up"
-	// RenovateMajorTask creates a Vikunja task for each major update a
+	// RenovateMajorTask creates a task for each major update a
 	// Renovate pull request of an opted-in repository proposes: a
 	// model-free write with no legacy implementation.
 	RenovateMajorTask Family = "renovate-major-task"
@@ -110,10 +101,10 @@ const (
 	// writes announce the steps waiting for the go, a failure and the
 	// end. No legacy implementation.
 	PostMergeSteps Family = "post-merge-steps"
-	// VikunjaSubtasks schedules the subtasks an agent created for its
+	// TaskSubtasks schedules the subtasks an agent created for its
 	// task (route's agent subtask scheduler): the approved ones started
 	// by start commands under the chain scheduler's rules. Model-free.
-	VikunjaSubtasks Family = "vikunja-subtasks"
+	TaskSubtasks Family = "task-subtasks"
 	// TaskWake is a task's next run once the subtasks its agent waits
 	// for are settled: a follow-up of the task's work on its branch whose
 	// request is what happened to each subtask, named
@@ -143,18 +134,18 @@ var WakeFamilies = []Family{TaskWake, TaskWakeDiscuss}
 var Families = []Family{
 	TaskImplement, TaskDiscuss, TaskFollowUp, TaskFollowUpAnswer,
 	TaskFollowUpDiscuss, PRFollowUp, PRReview, PROpen, MergeClose,
-	VikunjaDoneCleanup, VikunjaChain, VikunjaFailure,
-	PRConflict, LimitRestart, PRReadiness, VikunjaQueued,
-	VikunjaBlockerWait, PushTask, PushTaskCatchUp, TaskCommand, PostMergeSteps,
-	VikunjaSubtasks, TaskWake, TaskWakeDiscuss, AlertIntake, AlertTriage,
+	TaskDoneCleanup, TaskChain, TaskFailure,
+	PRConflict, LimitRestart, PRReadiness, TaskQueued,
+	PushTask, PushTaskCatchUp, TaskCommand, PostMergeSteps,
+	TaskSubtasks, TaskWake, TaskWakeDiscuss, AlertIntake, AlertTriage,
 	ImageBuildPush, ImageBuildManual,
 }
 
-// AgentFamilies are the families whose runs work on a Vikunja task as its
-// agent (the implementation and discuss runs a drag to the backlog stops).
+// AgentFamilies are the families whose runs work on a task as its
+// agent (the implementation and discuss runs a cancel stops).
 var AgentFamilies = []Family{TaskImplement, TaskDiscuss}
 
-// TaskFamilies are the families whose runs come from a Vikunja task: its
+// TaskFamilies are the families whose runs come from a task: its
 // agent runs, its follow-ups and its wakes, and an alert batch's triage
 // run, its batch task's own.
 var TaskFamilies = append(slices.Clone(AgentFamilies), TaskFollowUp, TaskFollowUpAnswer, TaskFollowUpDiscuss,
@@ -174,21 +165,15 @@ type Identity struct {
 	Workspace string `json:"workspace,omitempty"`
 	Variant   string `json:"variant,omitempty"`
 	Reviewer  string `json:"reviewer,omitempty"`
-	// TaskID is the run's Vikunja task; a pull-request run has none (its
-	// branch is its head). GordonTaskID is its task's Gordon id, and
-	// GordonLead marks an identity whose name leads with it,
-	// grdn-<GordonTaskID> (every identity routed since that lead, Keyed).
-	// An identity stored before keeps the lead its name had (lead):
-	// task-<GordonTaskID> with a GordonTaskID, else vik-<TaskID>, or for
-	// a pull-request run its head branch's. VikunjaBranch keeps the
-	// task's agent branch kelos/vikunja-<TaskID> (TaskBranch); without
-	// it a GordonTaskID branches kelos/task-<GordonTaskID>.
-	TaskID        int64 `json:"task_id,omitempty"`
-	GordonTaskID  int64 `json:"gordon_task_id,omitempty"`
-	GordonLead    bool  `json:"gordon_lead,omitempty"`
-	VikunjaBranch bool  `json:"vikunja_branch,omitempty"`
-	CommentID     int64 `json:"comment_id,omitempty"`
-	// MessageID is the Gordon-owned message a Vikunja follow-up answers
+	// TaskID is the run's task as the ledger keys it; a pull-request run
+	// has none (its branch is its head). GordonTaskID is its task's
+	// Gordon id, which alone names the run (grdn-<GordonTaskID>) and its
+	// task's branch (kelos/task-<GordonTaskID>, TaskBranch); a
+	// pull-request run takes it from its head's task.
+	TaskID       int64 `json:"task_id,omitempty"`
+	GordonTaskID int64 `json:"gordon_task_id,omitempty"`
+	CommentID    int64 `json:"comment_id,omitempty"`
+	// MessageID is the Gordon-owned message a task follow-up answers
 	// in place of a comment (a do command's inbox row id): such a run has
 	// no CommentID.
 	MessageID int64 `json:"message_id,omitempty"`
@@ -234,8 +219,8 @@ type Identity struct {
 	Batch int64 `json:"batch,omitempty"`
 }
 
-// noTaskNamePrefix starts the name of a run on a pull request with no
-// task (a task's lead is TaskRef's). Tasks named with the older pr-
+// noTaskNamePrefix starts the name of a run with no task's Gordon id (a
+// task's lead is gordonLead's). Tasks named with the older pr-
 // prefix stay in history, so the name parsers (restart, route, notice)
 // accept it too.
 const noTaskNamePrefix = "notask"
@@ -378,11 +363,14 @@ func (i Identity) implKind() string {
 	}
 }
 
-// taskName is a task run's name, <lead>-<project>-<kind>-<detail>.
+// taskName is a task run's name, <lead>-<project>-<kind>-<detail>, or
+// notask-<TaskID>-<project>-<kind>-<detail> without a Gordon id (an
+// identity stored before every run had one): its ledger key keeps two
+// tasks' runs apart.
 func (i Identity) taskName(kind, detail string) string {
 	lead, ok := i.lead()
 	if !ok {
-		lead = VikunjaRef(i.TaskID).formerLead()
+		lead = fmt.Sprintf("%s-%d", noTaskNamePrefix, i.TaskID)
 	}
 	return fmt.Sprintf("%s-%s-%s-%s", lead, i.Project, kind, detail)
 }
@@ -415,8 +403,8 @@ func (i Identity) reviewName(suffix string) string {
 	return i.prRunName("", detail, suffix)
 }
 
-// vikunjaFollowUpKind is the request kind a Vikunja task comment
-// follow-up's name carries to FollowUpKindCode: a Vikunja `/gordon`
+// vikunjaFollowUpKind is the request kind a task comment
+// follow-up's name carries to FollowUpKindCode: a task `/gordon`
 // comment is the same kind of request as a GitHub conversation comment.
 const vikunjaFollowUpKind = "c"
 

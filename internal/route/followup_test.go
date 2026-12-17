@@ -18,31 +18,6 @@ func implicitRouter() route.Router {
 
 const implicitText = "<p>also cover the README</p>"
 
-// TestVikunjaCommentReadsNothing: a Vikunja comment is not routed, so
-// the worker reads no state for it, whatever implicit requests say.
-func TestVikunjaCommentReadsNothing(t *testing.T) {
-	cases := []struct {
-		name string
-		r    route.Router
-		body string
-	}{
-		{"implicit on", implicitRouter(), implicitText},
-		{"explicit request", router(), "<p>/gordon go</p>"},
-		{"one-word command", router(), "<p>/gordon start</p>"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			ev, err := event.Parse(comment(t, task(5, 136, nil), 9, c.body, "eric"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := c.r.Reads(ev); got != (route.Reads{}) {
-				t.Errorf("reads %+v, want none", got)
-			}
-		})
-	}
-}
-
 // closed is task 5, assigned to claude-opus, closed in Vikunja: done, or
 // won't do with the Won't Do label.
 func closed(labels ...string) *event.Task {
@@ -72,7 +47,7 @@ var closedCases = []struct {
 // won't do) gets a read-only answer without the task's branch, its start
 // notice and no reaction, and leaves the task's status closed.
 func TestCommandDoOnClosedTask(t *testing.T) {
-	const runName = "vik-5-sillage-followup-msg42"
+	const runName = "grdn-5-sillage-followup-msg42"
 	for _, c := range closedCases {
 		t.Run(c.name, func(t *testing.T) {
 			d, fd := decideDo(t, router(), messageID, c.task, rowStatus(c.status))
@@ -97,8 +72,6 @@ func TestCommandDoOnClosedTask(t *testing.T) {
 func TestExplicitRequestOnClosedTaskStillGated(t *testing.T) {
 	unassigned := closed()
 	unassigned.Assignees = nil
-	twoAgents := closed()
-	twoAgents.Assignees = []string{"claude-opus", "gpt-sol"}
 	cases := []struct {
 		name    string
 		task    *event.Task
@@ -107,7 +80,6 @@ func TestExplicitRequestOnClosedTaskStillGated(t *testing.T) {
 	}{
 		{"no-agent", closed("no-agent"), route.Ignore, route.ReasonNoAgentLabel},
 		{"unassigned", unassigned, route.Ignore, route.ReasonNoAgentAssignee},
-		{"two agents", twoAgents, route.Conflict, route.ReasonMultipleAgents},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

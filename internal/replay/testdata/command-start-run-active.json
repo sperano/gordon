@@ -20,7 +20,6 @@
       "assignees": [
         "claude-opus"
       ],
-      "buckets": [],
       "gordon_only": true,
       "gordon_id": 101
     }
@@ -28,7 +27,7 @@
   "ledger": {
     "runs": [
       {
-        "name": "vik-4101-hollingsworth-impl-opus",
+        "name": "grdn-101-hollingsworth-impl-opus",
         "active": true,
         "exists": true
       }
@@ -42,8 +41,7 @@
     "gordon_ids": [
       {
         "task_id": 4101,
-        "gordon_id": 101,
-        "vikunja_branch": true
+        "gordon_id": 101
       }
     ]
   },

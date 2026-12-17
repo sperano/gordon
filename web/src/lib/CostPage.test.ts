@@ -24,7 +24,7 @@ function run(over: Partial<RunCost>): RunCost {
 function data(over: Partial<CostPageData['cost']> = {}): CostPageData {
 	return {
 		id: '1',
-		vikunjaId: 1001,
+		
 		project: 'gordon',
 		title: 'Add retry',
 		status: 'REVIEW',

@@ -10,13 +10,13 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// responder reports a run that answers a Vikunja task (its agent run or a
+// responder reports a run that answers a task (its agent run or a
 // follow-up): one of them at a time per task.
 func responder(r store.SubmitRun) bool {
 	return r.TaskID > 0 && slices.Contains(run.TaskFamilies, r.Family)
 }
 
-// answeredFirst holds back a responder while another run of its Vikunja
+// answeredFirst holds back a responder while another run of its
 // task answers it: one whose Task Kelos runs (not finished), whatever the
 // store recorded yet (its create may be committed and not recorded), or
 // one queued before it, so the task's messages are answered in the order
@@ -53,7 +53,7 @@ func (e *Executor) answeredFirst(ctx context.Context, r store.SubmitRun, tasks [
 }
 
 // taskHold is r held behind holder; a follow-up (an owner's message: its
-// Vikunja comment or its Gordon message set) is one the retract command
+// comment or its Gordon message set) is one the retract command
 // takes back.
 func taskHold(r store.SubmitRun, holder string) *notice.Hold {
 	return &notice.Hold{Run: r.Name, Reason: notice.HoldTask, Holder: holder,

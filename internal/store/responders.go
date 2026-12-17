@@ -8,7 +8,7 @@ import (
 	"github.com/sperano/gordon/internal/route"
 )
 
-// Responder is a run that answers a Vikunja task (run.TaskFamilies): one
+// Responder is a run that answers a task (run.TaskFamilies): one
 // that has not finished, or one finished while its Task still exists (a
 // cancelled run whose Task Kelos is still deleting, or one that ended).
 type Responder struct {
@@ -24,7 +24,7 @@ type Responder struct {
 	Queued bool
 }
 
-// TaskResponders lists the runs of Vikunja task task that answer it,
+// TaskResponders lists the runs of task task that answer it,
 // unfinished or with their Task still existing, but the run except, the
 // earliest generation first (its inbox row's id, then its name).
 func (s *Store) TaskResponders(ctx context.Context, task int64, except string) ([]Responder, error) {
@@ -57,7 +57,7 @@ func (s *Store) SettleTaskStatus(ctx context.Context, inboxID int64, c route.Sta
 	})
 }
 
-// lockTaskRow locks Vikunja task task's row, when it has one, until tx
+// lockTaskRow locks task task's row, when it has one, until tx
 // ends: status changes of one task take it one at a time.
 func lockTaskRow(ctx context.Context, tx pgx.Tx, task int64) error {
 	_, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE task_key = $1 FOR NO KEY UPDATE`, task)

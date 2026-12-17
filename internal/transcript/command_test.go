@@ -149,6 +149,8 @@ func TestRefusalNotice(t *testing.T) {
 			"refused multiple-agents", "do was refused: multiple-agents"},
 		{"already so", event.Command{Name: event.CommandMergeWhenGreen}, family(route.Duplicate, "auto-merge-set"),
 			"unchanged auto-merge-set", "merge-when-green changed nothing: auto-merge-set"},
+		{"off already", event.Command{Name: event.CommandCancelMergeWhenGreen}, family(route.Duplicate, "auto-merge-unset"),
+			"unchanged auto-merge-unset", "cancel-merge-when-green changed nothing: auto-merge-unset"},
 		{"without a reason", event.Command{Name: event.CommandClose}, family(route.Ignore, ""),
 			"refused ignore", "close was refused: ignore"},
 		{"fan-out off", event.Command{Name: event.CommandFanOut, Text: "x"}, family(route.Ignore, route.ReasonFanOutOff),
@@ -280,6 +282,128 @@ func TestCommandDetail(t *testing.T) {
 	for want, c := range cases {
 		if got := CommandDetail(c); got != want {
 			t.Errorf("CommandDetail(%+v) = %q, want %q", c, got, want)
+		}
+	}
+}
+
+// askEvent is the ask of agent claude-opus's command c, parsed from its
+// row as the worker parses it.
+func askEvent(t *testing.T, c event.Command) event.Event {
+	t.Helper()
+	c.Key, c.Task = event.AskKeyPrefix+"t-r1", taskID
+	raw, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev, err := event.Parse(event.Delivery{Source: event.SourceCommand, Body: raw,
+		Headers: map[string]string{event.AgentCommandHeader: "mcp", event.AskCommandHeader: "claude-opus"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ev
+}
+
+// TestAskForOwnerEntries: an ask's command for the owner is its agent's,
+// with the ask's ref, never the owner's own (a note too); one that did
+// nothing says why in the thread, which the owner reads.
+func TestAskForOwnerEntries(t *testing.T) {
+	st := route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}
+	acted := route.Decision{Families: []route.FamilyDecision{{Outcome: route.Act}}}
+	key := "command/task/2077/mcp-ask-t-r1"
+	got := Of(config(), askEvent(t, event.Command{Name: event.CommandClose}), st, acted)
+	want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: key, Source: store.SourceGordon,
+		Kind: store.KindCommand, Author: "claude-opus", Detail: "close", Ref: RefAskForOwner}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("close: got %+v\nwant %+v", got, want)
+	}
+	got = Of(config(), askEvent(t, event.Command{Name: event.CommandNote, Text: "tried *X*"}), st, acted)
+	want = store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: key, Source: store.SourceGordon,
+		Kind: store.KindOwnerMessage, Author: "claude-opus", Detail: "note", Ref: RefAskForOwner, Body: "tried *X*"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("note: got %+v\nwant %+v", got, want)
+	}
+	got = Of(config(), askEvent(t, event.Command{Name: event.CommandRetract, Message: 42}), st, acted)
+	want = store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: key, Source: store.SourceGordon,
+		Kind: store.KindCommand, Author: "claude-opus", Detail: "retract message 42", Ref: RefAskForOwner}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("retract: got %+v\nwant %+v", got, want)
+	}
+	nothing := route.Decision{Families: []route.FamilyDecision{{Outcome: route.Ignore, Reason: route.ReasonNothingQueued}}}
+	got = Of(config(), askEvent(t, event.Command{Name: event.CommandRetract}), st, nothing)
+	retractNotice := store.TranscriptEntry{TaskID: taskID, Key: key + "/refused", Source: store.SourceGordon,
+		Kind: store.KindNotice, Author: "gordon", Detail: "refused nothing-queued",
+		Body: "retract was refused: nothing-queued"}
+	if len(got.Entries) != 2 || got.Entries[0].Author != "claude-opus" || !reflect.DeepEqual(got.Entries[1], retractNotice) {
+		t.Errorf("retract with nothing queued: got %+v, want the agent's command and %+v", got, retractNotice)
+	}
+	refused := route.Decision{Families: []route.FamilyDecision{{Outcome: route.Ignore, Reason: "task-done"}}}
+	got = Of(config(), askEvent(t, event.Command{Name: event.CommandStart}), st, refused)
+	notice := store.TranscriptEntry{TaskID: taskID, Key: key + "/refused", Source: store.SourceGordon,
+		Kind: store.KindNotice, Author: "gordon", Detail: "refused task-done", Body: "start was refused: task-done"}
+	if len(got.Entries) != 2 || !reflect.DeepEqual(got.Entries[1], notice) || got.Verdict != "refused task-done" {
+		t.Errorf("refused start: got %+v, want the command's and %+v", got, notice)
+	}
+}
+
+// TestAskPullRequestCommandEntries: an ask's re-review, merge when green
+// and run-steps for the owner are its agent's, and one the worker
+// refused or found done already says why in the thread.
+func TestAskPullRequestCommandEntries(t *testing.T) {
+	st := route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}
+	key := "command/task/2077/mcp-ask-t-r1"
+	cases := []struct {
+		name    event.CommandName
+		outcome route.Outcome
+		reason  string
+		notice  store.TranscriptEntry
+	}{
+		{event.CommandReReview, route.Ignore, route.ReasonNoPullRequest, store.TranscriptEntry{TaskID: taskID,
+			Key: key + "/refused", Source: store.SourceGordon, Kind: store.KindNotice, Author: "gordon",
+			Detail: "refused no-open-pull-request", Body: "re-review was refused: no-open-pull-request"}},
+		{event.CommandMergeWhenGreen, route.Duplicate, route.ReasonAutoMergeSet, store.TranscriptEntry{TaskID: taskID,
+			Key: key + "/refused", Source: store.SourceGordon, Kind: store.KindNotice, Author: "gordon",
+			Detail: "unchanged auto-merge-set", Body: "merge-when-green changed nothing: auto-merge-set"}},
+		{event.CommandRunSteps, route.Ignore, route.ReasonNoPendingSteps, store.TranscriptEntry{TaskID: taskID,
+			Key: key + "/refused", Source: store.SourceGordon, Kind: store.KindNotice, Author: "gordon",
+			Detail: "refused no-pending-steps", Body: "run-steps was refused: no-pending-steps"}},
+	}
+	for _, c := range cases {
+		dec := route.Decision{Families: []route.FamilyDecision{{Outcome: c.outcome, Reason: c.reason}}}
+		got := Of(config(), askEvent(t, event.Command{Name: c.name}), st, dec)
+		command := store.TranscriptEntry{TaskID: taskID, Key: key, Source: store.SourceGordon, Kind: store.KindCommand,
+			Author: "claude-opus", Detail: string(c.name), Ref: RefAskForOwner}
+		if len(got.Entries) != 2 || !reflect.DeepEqual(got.Entries[0], command) || !reflect.DeepEqual(got.Entries[1], c.notice) {
+			t.Errorf("%s: got %+v\nwant %+v and %+v", c.name, got.Entries, command, c.notice)
+		}
+	}
+}
+
+// TestAskProposalDecisionEntries: an ask's go and no-go on proposals for
+// the owner are its agent's, and one that did nothing says why in the
+// thread.
+func TestAskProposalDecisionEntries(t *testing.T) {
+	st := route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}
+	key := "command/task/2077/mcp-ask-t-r1"
+	cases := []struct {
+		name    event.CommandName
+		outcome route.Outcome
+		reason  string
+		notice  store.TranscriptEntry
+	}{
+		{event.CommandApproveSubtasks, route.Duplicate, route.ReasonProposalsDecided, store.TranscriptEntry{
+			TaskID: taskID, Key: key + "/refused", Source: store.SourceGordon, Kind: store.KindNotice, Author: "gordon",
+			Detail: "unchanged proposals-decided", Body: "approve-subtasks changed nothing: proposals-decided"}},
+		{event.CommandRejectSubtasks, route.Reject, route.ReasonUnknownProposal, store.TranscriptEntry{
+			TaskID: taskID, Key: key + "/refused", Source: store.SourceGordon, Kind: store.KindNotice, Author: "gordon",
+			Detail: "refused unknown-proposal", Body: "reject-subtasks was refused: unknown-proposal"}},
+	}
+	for _, c := range cases {
+		dec := route.Decision{Families: []route.FamilyDecision{{Outcome: c.outcome, Reason: c.reason}}}
+		got := Of(config(), askEvent(t, event.Command{Name: c.name, Proposals: []int64{1}}), st, dec)
+		command := store.TranscriptEntry{TaskID: taskID, Key: key, Source: store.SourceGordon, Kind: store.KindCommand,
+			Author: "claude-opus", Detail: string(c.name), Ref: RefAskForOwner}
+		if len(got.Entries) != 2 || !reflect.DeepEqual(got.Entries[0], command) || !reflect.DeepEqual(got.Entries[1], c.notice) {
+			t.Errorf("%s: got %+v\nwant %+v and %+v", c.name, got.Entries, command, c.notice)
 		}
 	}
 }

@@ -21,6 +21,11 @@ const (
 	DetailPlan = "plan"
 )
 
+// RefAskForOwner is the ref of the entry of an owner's command an ask
+// Session sent on the owner's behalf (event.Event.Ask), the entry's
+// author its agent: never read as the owner's own.
+const RefAskForOwner = "ask-for-owner"
+
 // MessageRefPrefix starts the ref of a Gordon-owned message's entry (a do
 // or a plan command's): the message's id follows, which a retract names.
 const MessageRefPrefix = "message/"
@@ -50,7 +55,8 @@ const RefusalKeySuffix = "/refused"
 // one-word `/gordon` comment is its comment's entry instead. An ask, a
 // fan-out, a do, a plan or a note is the owner's message (owner_message,
 // detail "ask", "fan-out", "do", "plan" or "note", body its text; a do's
-// or a plan's ref names the message),
+// or a plan's ref names the message), an ask's command for the owner
+// the ask's agent's (ref RefAskForOwner),
 // whatever its outcome. A command that did nothing adds a notice saying
 // why (refusal), and its verdict whatever its task: the inbox row of a
 // command with no entry (a create-task, a command on a task no
@@ -86,15 +92,54 @@ func commandEntries(cfg profile.Config, ev event.Event, st route.State, dec rout
 			e.Ref = MessageRef(ev.InboxID)
 		}
 	}
+	if ev.Ask != "" {
+		// Sent by an ask for the owner, not the owner's own: its agent and
+		// the ask's ref say so.
+		e.Author, e.Ref = ev.Ask, RefAskForOwner
+	}
 	entries := []store.TranscriptEntry{e}
+	if m, ok := relationMirror(ev, e, dec); ok {
+		entries = append(entries, m)
+	}
 	if n, ok := refusal(cfg, ev, st.Task.ID, dec); ok {
 		entries = append(entries, n)
 	}
 	return store.Transcript{Entries: entries}
 }
 
+// MirrorKeySuffix ends the key of a set-relation's entry on its other
+// task, after the command's request key.
+const MirrorKeySuffix = "/other"
+
+// relationMirror is the entry a set-relation that acted adds to its other
+// task's thread, so both tasks it relates record it: entry e (the
+// command's on its own task) seen from the other side, its detail the
+// inverse relation to the command's task ("set-relation blocking 12" for
+// task 12's "set-relation blocked_by" it). A refused or unchanged one
+// changed nothing on the other task and adds nothing there.
+func relationMirror(ev event.Event, e store.TranscriptEntry, dec route.Decision) (store.TranscriptEntry, bool) {
+	c := *ev.Command
+	if c.Name != event.CommandSetRelation || c.Relation == nil || decisionOutcome(dec) != route.Act {
+		return store.TranscriptEntry{}, false
+	}
+	other, inverse := c.Relation.Other, *c.Relation
+	inverse.Kind, inverse.Other = inverse.Kind.Inverse(), c.Task
+	c.Relation = &inverse
+	e.TaskID, e.Key, e.Detail = other, ev.RequestKey+MirrorKeySuffix, CommandDetail(c)
+	return e, true
+}
+
+// decisionOutcome is the outcome of the decision's first family, or the
+// decision's own without one.
+func decisionOutcome(dec route.Decision) route.Outcome {
+	if len(dec.Families) > 0 {
+		return dec.Families[0].Outcome
+	}
+	return dec.Outcome
+}
+
 // refusal is the notice of a command the decision did nothing for: a
-// command sent through Gordon has no Vikunja comment an unanswered notice
+// command sent through Gordon has no comment an unanswered notice
 // could answer, so its thread says why itself. Its detail is the verdict
 // and the decision's reason ("refused no-open-pull-request", "unchanged
 // auto-merge-set"), its body the sentence, as literal Markdown.
@@ -118,7 +163,8 @@ func refusal(cfg profile.Config, ev event.Event, task int64, dec route.Decision)
 // outcome without one). A command that acted or dispatched, and a
 // delivery decided again (a redelivery, a request already handled), get
 // none; nor does a command the owner did not send (Gordon's own, an
-// agent's), whose sender reads no thread for it.
+// agent's), whose sender reads no thread for it, but for an ask's
+// command for the owner, whose thread the owner reads.
 func commandVerdict(ev event.Event, dec route.Decision) (verdict, reason string, ok bool) {
 	outcome, reason := dec.Outcome, dec.Reason
 	if len(dec.Families) > 0 {
@@ -126,7 +172,9 @@ func commandVerdict(ev event.Event, dec route.Decision) (verdict, reason string,
 	}
 	verdict = VerdictRefused
 	switch key := ev.Command.Key; {
-	case strings.HasPrefix(key, event.SyntheticKeyPrefix) || strings.HasPrefix(key, event.AgentKeyPrefix):
+	case ev.Ask == "" && (strings.HasPrefix(key, event.SyntheticKeyPrefix) || strings.HasPrefix(key, event.AgentKeyPrefix)):
+		// An ask's command for the owner is not skipped: the owner reads
+		// why it did nothing.
 		return "", "", false
 	case outcome == "" || outcome == route.Act || outcome == route.Dispatch || outcome == route.Retry:
 		return "", "", false

@@ -3,8 +3,8 @@
 // source, author and kind. Run and subtask events are not here: the store
 // records them from the runs and task rows themselves (migration v2 0004).
 //
-// Only configured projects get entries: a Vikunja task of a configured
-// project, or an agent pull request (an allowed author's
+// Only configured projects get entries: a command on a task of a
+// configured project, or an agent pull request (an allowed author's
 // agent branch, run.ParseBranch) of a configured repository. Message bodies
 // come from the delivery: a comment's text is what was posted, which no
 // fresh read would make more current. A task's title and description come
@@ -12,13 +12,10 @@
 package transcript
 
 import (
-	"fmt"
 	"regexp"
 	"slices"
-	"strconv"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -59,98 +56,15 @@ func Of(cfg profile.Config, ev event.Event, st route.State, dec route.Decision) 
 	switch {
 	case ev.Command != nil:
 		return command(cfg, ev, st, dec)
-	case ev.Vikunja != nil:
-		return vikunja(cfg, ev, st)
 	case ev.GitHub != nil:
 		return github(cfg, ev, st)
 	}
 	return store.Transcript{}
 }
 
-// vikunja is a comment's or a created task's entry.
-func vikunja(cfg profile.Config, ev event.Event, st route.State) store.Transcript {
-	t := ev.Vikunja.Task
-	if st.Task != nil && st.Task.ID == t.ID {
-		t = *st.Task
-	}
-	if _, ok := cfg.Project(t.ProjectID); !ok {
-		return store.Transcript{}
-	}
-	var e store.TranscriptEntry
-	switch ev.Kind {
-	case event.VikunjaTaskCreated:
-		e = TaskCreated(cfg, t, ev.Actor)
-		e.Key = ev.DeliveryKey
-	case event.VikunjaTaskCommentCreated:
-		c := ev.Vikunja.Comment
-		e = Comment(cfg, t.ID, c.ID, ev.Actor, c.Body)
-		e.Key = ev.RequestKey
-	default:
-		return store.Transcript{}
-	}
-	return store.Transcript{Entries: []store.TranscriptEntry{e}}
-}
-
-// TaskCreated is the task_created entry of Vikunja task t (its key aside):
-// by its creator (actor when Vikunja names none), detail its title, body
-// its description. The Vikunja import records the same entry for a task
-// created before the transcript, under the key a task.created delivery
-// would have (TaskCreatedKey).
-func TaskCreated(cfg profile.Config, t event.Task, actor string) store.TranscriptEntry {
-	e := store.TranscriptEntry{TaskID: t.ID, Source: store.SourceVikunja, Kind: store.KindTaskCreated,
-		Author: actor, Detail: t.Title, Body: t.Description, Ref: taskURL(cfg, t.ID, "")}
-	if t.CreatedBy != "" {
-		e.Author = t.CreatedBy
-	}
-	return e
-}
-
-// Comment is the entry of Vikunja comment id on task by author (its key
-// aside): its kind by author, an agent reply Gordon's user posted for an
-// agent read as that agent's. The import records the same entry under
-// the key the comment's delivery would have (CommentKey).
-func Comment(cfg profile.Config, task, id int64, author, body string) store.TranscriptEntry {
-	e := store.TranscriptEntry{TaskID: task, Source: store.SourceVikunja, Kind: vikunjaKind(cfg, author),
-		Author: author, Body: body, Ref: taskURL(cfg, task, fmt.Sprintf("#comment-%d", id))}
-	if agent, ok := notice.AgentReplyBy(author, cfg.Policy.VikunjaServiceUser, body); ok {
-		// Gordon's user posted it for the agent (the MCP server).
-		e.Kind, e.Author = store.KindAgentReply, agent
-	}
-	return e
-}
-
-// TaskCreatedKey is the transcript key of a Vikunja task's creation: its
-// task.created delivery's key.
-func TaskCreatedKey(task int64) string { return fmt.Sprintf("vikunja/task.created/%d", task) }
-
-// CommentKey is the transcript key of a Vikunja comment: its delivery's
-// request key.
-func CommentKey(id int64) string { return commentKeyPrefix + strconv.FormatInt(id, 10) }
-
-// commentKeyPrefix starts a Vikunja comment's key, its id follows.
+// commentKeyPrefix starts the key of a comment imported from Vikunja,
+// its id follows.
 const commentKeyPrefix = "vikunja/comment/"
-
-// vikunjaKind classifies a Vikunja comment by its author.
-func vikunjaKind(cfg profile.Config, author string) store.TranscriptKind {
-	p := cfg.Policy
-	switch {
-	case author != "" && author == p.VikunjaOwner:
-		return store.KindOwnerMessage
-	case author != "" && author == p.VikunjaServiceUser:
-		return store.KindNotice
-	case cfg.IsAgent(author):
-		return store.KindAgentReply
-	}
-	return store.KindComment
-}
-
-// taskURL links a Vikunja task (and fragment), "" without a web base.
-func taskURL(cfg profile.Config, id int64, fragment string) string {
-	if cfg.Policy.VikunjaWebURL == "" {
-		return ""
-	}
-	return fmt.Sprintf("%s/tasks/%d%s", cfg.Policy.VikunjaWebURL, id, fragment)
-}
 
 // github is a pull request comment's, review's or event's entry, and the
 // link of an agent pull request whose head branch the delivery or the
@@ -213,11 +127,11 @@ func reviewKey(gh *event.GitHub) string {
 	return event.CommentRequestKey(gh.Repository, event.CommentKindReview, gh.ReviewID)
 }
 
-// agentTask is the Vikunja task of an agent pull request: an allowed
-// author's on an agent branch, as the router links them (pr-open,
+// agentTask is the task (its ledger key) of an agent pull request: an
+// allowed author's on an agent branch, as the router links them (pr-open,
 // merge-close). A kelos/task-<id> branch names the task's Gordon id: it
 // links only once the decision read that task (the fresh task or the
-// pull request's linked task), whose Vikunja id it gives. A delivery
+// pull request's linked task), whose ledger key it gives. A delivery
 // without the head branch (an issue comment), or whose task is unread,
 // links nothing; its entry finds the task through an earlier link.
 func agentTask(cfg profile.Config, pr event.PullRequest, st route.State) (int64, bool) {
@@ -226,9 +140,7 @@ func agentTask(cfg profile.Config, pr event.PullRequest, st route.State) (int64,
 		return 0, false
 	}
 	switch {
-	case !ref.Gordon:
-		return ref.ID, true
-	case st.Task != nil && ref.Matches(st.Task.ID, st.Task.GordonID):
+	case st.Task != nil && ref.Matches(st.Task.GordonID):
 		return st.Task.ID, true
 	case st.PRTask != nil && st.PRTask.Ref == ref && st.PRTask.ID > 0:
 		return st.PRTask.ID, true

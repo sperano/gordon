@@ -21,7 +21,7 @@ type ProjectDefaults interface {
 }
 
 // RelationPaths reads whether Gordon's stored relations of a kind lead
-// from one Vikunja task to another (store.Store.RelationReaches).
+// from one task to another (store.Store.RelationReaches).
 type RelationPaths interface {
 	RelationReaches(ctx context.Context, kind store.RelationKind, from, to int64) (bool, error)
 }

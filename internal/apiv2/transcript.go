@@ -39,7 +39,7 @@ var ErrBadLimit = fmt.Sprintf("limit must be an integer from 1 to %d", MaxTransc
 
 // TranscriptStore is what the transcript route reads.
 type TranscriptStore interface {
-	TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error)
+	TaskTranscript(ctx context.Context, id, after int64, limit int) ([]store.TranscriptRecord, error)
 }
 
 // TranscriptConfig enables the transcript route: the store it reads.
@@ -50,14 +50,13 @@ type TranscriptConfig struct {
 // TranscriptPage is the body of a transcript answer: the task's entries,
 // in recording order. Next, when set, is the after of the following page.
 type TranscriptPage struct {
-	TaskID        int64             `json:"task_id"`
-	VikunjaTaskID int64             `json:"vikunja_task_id,omitempty"`
-	Entries       []TranscriptEntry `json:"entries"`
-	Next          int64             `json:"next,omitempty"`
+	TaskID  int64             `json:"task_id"`
+	Entries []TranscriptEntry `json:"entries"`
+	Next    int64             `json:"next,omitempty"`
 }
 
-// TranscriptEntry is one entry of a transcript page. Body is Vikunja's
-// HTML for source vikunja, Markdown for github, empty for gordon.
+// TranscriptEntry is one entry of a transcript page. Body is the
+// imported HTML for source vikunja, Markdown for github, empty for gordon.
 type TranscriptEntry struct {
 	ID     int64     `json:"id"`
 	At     time.Time `json:"at"`
@@ -101,14 +100,14 @@ func (a *API) taskTranscript(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), transcriptTimeout)
 	defer cancel()
-	vikunja, entries, err := a.transcript.Store.TaskTranscript(ctx, id, after, limit)
+	entries, err := a.transcript.Store.TaskTranscript(ctx, id, after, limit)
 	switch {
 	case errors.Is(err, store.ErrNoTask):
 		writeJSON(w, http.StatusNotFound, Error{Error: ErrNoTask})
 	case err != nil:
 		writeJSON(w, http.StatusServiceUnavailable, Error{Error: ReasonDatabase})
 	default:
-		writeJSON(w, http.StatusOK, transcriptPage(id, vikunja, entries, limit))
+		writeJSON(w, http.StatusOK, transcriptPage(id, entries, limit))
 	}
 }
 
@@ -136,8 +135,8 @@ func transcriptQuery(r *http.Request) (id, after int64, limit int, msg string) {
 
 // transcriptPage is the answer of a read of limit entries: a full page
 // names its last entry as the next page's after.
-func transcriptPage(id, vikunja int64, records []store.TranscriptRecord, limit int) TranscriptPage {
-	page := TranscriptPage{TaskID: id, VikunjaTaskID: vikunja, Entries: make([]TranscriptEntry, len(records))}
+func transcriptPage(id int64, records []store.TranscriptRecord, limit int) TranscriptPage {
+	page := TranscriptPage{TaskID: id, Entries: make([]TranscriptEntry, len(records))}
 	for i, e := range records {
 		page.Entries[i] = TranscriptEntry{ID: e.ID, At: e.At, Source: string(e.Source), Kind: string(e.Kind),
 			Author: e.Author, Detail: e.Detail, Ref: e.Ref, Body: e.Body}

@@ -24,7 +24,7 @@ type SubmitRun struct {
 	Family  run.Family
 	State   string
 	Task    *kelos.Task
-	// Project and TaskID locate the run on its Vikunja task (0 for a run
+	// Project and TaskID locate the run on its task (0 for a run
 	// of none), for the notice of a held submission.
 	Project string
 	TaskID  int64
@@ -42,7 +42,7 @@ type SubmitRun struct {
 func (r SubmitRun) Submitted() bool { return r.State != runSubmitting }
 
 // Stopped reports a run finished before its Task was created by this
-// submission (a drag-cancel, or the observer finishing it).
+// submission (a cancel, or the observer finishing it).
 func (r SubmitRun) Stopped() bool { return r.State == runFinished }
 
 // RunToSubmit reads a run by Task name; ErrNoRun when there is none.
@@ -56,7 +56,6 @@ func (s *Store) RunToSubmit(ctx context.Context, name string) (SubmitRun, error)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SubmitRun{}, ErrNoRun
 	}
-	r.Family = run.ParseFamily(string(r.Family))
 	return r, err
 }
 
@@ -99,7 +98,7 @@ type ObservedRun struct {
 	// SubmitState is the state of this generation's submit action ("" if
 	// none): while it is not done, a missing Task is not yet created.
 	SubmitState string
-	// Family, Project and TaskID locate the run on its Vikunja task (0
+	// Family, Project and TaskID locate the run on its task (0
 	// for a run of none), for the lifecycle's failure notices.
 	Family  run.Family
 	Project string
@@ -135,7 +134,7 @@ func (s *Store) ObservedRuns(ctx context.Context, limit int) ([]ObservedRun, err
 		var family string
 		err := r.Scan(&o.Name, &o.InboxID, &o.State, &o.Exists, &o.Phase, &o.SubmitState, &family, &o.Project, &o.TaskID, &o.PR,
 			&o.Reviewer, &o.HeadSHA)
-		o.Family = run.ParseFamily(family)
+		o.Family = run.Family(family)
 		return o, err
 	})
 }

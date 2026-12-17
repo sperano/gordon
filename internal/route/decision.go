@@ -55,9 +55,6 @@ type Decision struct {
 	// family to decide again: the store queues a synthetic synchronize
 	// for each.
 	Reviews []ReviewRequest `json:"reviews,omitempty"`
-	// Doing is the task's Doing state the decision saw, which the store
-	// records: the entry a doing-unassigned notice is keyed by.
-	Doing *DoingMark `json:"doing,omitempty"`
 	// StatusChange changes the task row's status; the store writes it in the
 	// decision's transaction.
 	StatusChange *StatusChange `json:"status_change,omitempty"`
@@ -75,15 +72,6 @@ type Decision struct {
 	// Problems are what is wrong with a refused image build request's
 	// body (buildrequest.ParseManual), recorded with the decision.
 	Problems []string `json:"problems,omitempty"`
-}
-
-// DoingMark is a task's Doing state: Entry counts its card's entries into
-// Doing (an undone task in the Doing bucket), InDoing is whether it is
-// there now.
-type DoingMark struct {
-	TaskID  int64 `json:"task_id"`
-	Entry   int   `json:"entry"`
-	InDoing bool  `json:"in_doing"`
 }
 
 // Requeue asks for a fresh decision of a related task.
@@ -150,7 +138,7 @@ type State struct {
 	// (Reads.LinkedTask); nil when unread.
 	PRTask *PRTask `json:"pr_task,omitempty"`
 	// TaskResources are the fresh task's row's cores and memory choices
-	// (Task's, by its Vikunja id), which a run on the task takes before
+	// (Task's, by its task key), which a run on the task takes before
 	// its labels: empty for a task without a row or a choice, nil when
 	// unread.
 	TaskResources *Resources `json:"task_resources,omitempty"`
@@ -159,8 +147,8 @@ type State struct {
 	// chain label (Reads.Chain).
 	Subtasks []event.Task        `json:"subtasks,omitempty"`
 	Comments []event.TaskComment `json:"comments,omitempty"`
-	// Parents are a created task's fresh parents, or a complete chain's
-	// (Reads.Chain); ParentsRead distinguishes
+	// Parents are a created task's fresh parents (Reads.Parents);
+	// ParentsRead distinguishes
 	// no parents from a failed read.
 	Parents     []event.Task `json:"parents,omitempty"`
 	ParentsRead bool         `json:"parents_read,omitempty"`
@@ -233,7 +221,7 @@ type RunRecord struct {
 	Name   string `json:"name"`
 	Active bool   `json:"active"`
 	Exists bool   `json:"exists"`
-	// Family and TaskID locate the run on its Vikunja task.
+	// Family and TaskID locate the run on its task.
 	Family run.Family `json:"family,omitempty"`
 	TaskID int64      `json:"task_id,omitempty"`
 	// Comment is the owner's request a follow-up answers (0 for any
@@ -252,29 +240,25 @@ type Ledger interface {
 	SeenDelivery(key string) bool
 	HandledRequest(key string) bool
 	Run(name string) (RunRecord, bool)
-	// TaskRuns are the runs of a Vikunja task in the given families.
+	// TaskRuns are the runs of a task in the given families.
 	TaskRuns(taskID int64, families []run.Family) []RunRecord
 	// PRRuns are the runs of a Workspace's pull request: its follow-ups,
 	// reviews and conflict runs.
 	PRRuns(workspace string, pr int) []RunRecord
-	// DoingEntry is the Doing state last recorded for a Vikunja task
-	// (zero for a task never recorded).
-	DoingEntry(taskID int64) DoingMark
-	// TaskStatus is a Vikunja task's row status (tasks.status), "" for a
+	// TaskStatus is a task's row status (tasks.status), "" for a
 	// task without a row.
 	TaskStatus(taskID int64) string
-	// TaskArchived reports whether a Vikunja task's row is archived (the
-	// Vikunja import's read-only tasks): every command on it but a cancel
+	// TaskArchived reports whether a task's row is archived (the
+	// read-only tasks of the Vikunja import): every command on it but a cancel
 	// of a run still live on it is refused.
 	TaskArchived(taskID int64) bool
-	// TaskDeleted reports whether a Vikunja task's row was deleted (the
+	// TaskDeleted reports whether a task's row was deleted (the
 	// delete command): a second delete changes nothing.
 	TaskDeleted(taskID int64) bool
-	// RunTask is how a Vikunja task's new runs are keyed (run.TaskKey):
-	// by its row's Gordon id, a task without a row given one from seed
-	// first, their branch kept kelos/vikunja-<id> when its runs pushed
-	// it before.
-	RunTask(taskID int64, seed TaskSeed) run.TaskKey
+	// RunTask is the Gordon id a task's new runs are named and branched
+	// by (run.Identity.GordonTaskID): its row's, a task without a row
+	// given one from seed first.
+	RunTask(taskID int64, seed TaskSeed) int64
 }
 
 // overall is the strongest family outcome, by precedence.

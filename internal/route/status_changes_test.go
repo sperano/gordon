@@ -22,53 +22,38 @@ func TestFamilyStatus(t *testing.T) {
 		name string
 		fd   FamilyDecision
 		want *StatusChange
-		// chainStarted is a drag that starts a chain.
-		chainStarted bool
 	}{
 		{"start dispatched", FamilyDecision{Family: run.TaskImplement, Outcome: Dispatch},
-			&StatusChange{TaskID: 5, Status: StatusRunning}, false},
-		{"start ignored", FamilyDecision{Family: run.TaskImplement, Outcome: Ignore, Reason: ReasonBlocked}, nil, false},
-		{"blocker wait", FamilyDecision{Family: run.VikunjaBlockerWait, Outcome: Act},
-			&StatusChange{TaskID: 5, Status: StatusQueued, From: OpenStatuses}, false},
-		{"done cleanup", FamilyDecision{Family: run.VikunjaDoneCleanup, Outcome: Act}, nil, false},
-		{"chain steps", FamilyDecision{Family: run.VikunjaChain, Outcome: Act},
-			&StatusChange{TaskID: 5, Status: StatusRunning, From: chainActiveStatuses}, false},
-		{"chain started by a drag", FamilyDecision{Family: run.VikunjaChain, Outcome: Act},
-			&StatusChange{TaskID: 5, Status: StatusRunning}, true},
-		{"chain waits for a subtask", FamilyDecision{Family: run.VikunjaChain, Outcome: Act, Reason: ReasonChainWaiting},
-			&StatusChange{TaskID: 5, Status: StatusRunning, From: chainActiveStatuses}, false},
-		{"chain paused", FamilyDecision{Family: run.VikunjaChain, Outcome: Act, Reason: ReasonChainPaused},
-			&StatusChange{TaskID: 5, Status: StatusBacklog, From: []string{StatusQueued, StatusRunning, StatusWaitingOnYou}}, false},
-		{"chain stopped", FamilyDecision{Family: run.VikunjaChain, Outcome: Act, Actions: held(notice.ChainStopped)},
-			&StatusChange{TaskID: 5, Status: StatusWaitingOnYou, From: chainActiveStatuses}, false},
-		{"chain started on a stopped subtask", FamilyDecision{Family: run.VikunjaChain, Outcome: Act, Actions: held(notice.ChainStopped)},
-			&StatusChange{TaskID: 5, Status: StatusWaitingOnYou}, true},
-		{"chain on a no-agent subtask", FamilyDecision{Family: run.VikunjaChain, Outcome: Act, Actions: held(notice.ChainWaiting)},
-			&StatusChange{TaskID: 5, Status: StatusWaitingOnYou, From: chainActiveStatuses}, false},
-		{"chain with no agent", FamilyDecision{Family: run.VikunjaChain, Outcome: Act, Reason: ReasonNoAgentAssignee,
-			Actions: held(notice.ChainNoAgent)}, &StatusChange{TaskID: 5, Status: StatusWaitingOnYou, From: chainActiveStatuses}, false},
-		{"chain blocked", FamilyDecision{Family: run.VikunjaChain, Outcome: Act, Reason: ReasonBlocked},
-			&StatusChange{TaskID: 5, Status: StatusQueued, From: chainActiveStatuses}, false},
-		{"chain started blocked", FamilyDecision{Family: run.VikunjaChain, Outcome: Act, Reason: ReasonBlocked},
-			&StatusChange{TaskID: 5, Status: StatusQueued}, true},
-		{"chain complete", FamilyDecision{Family: run.VikunjaChain, Outcome: Act, Reason: ReasonChainComplete,
-			Actions: held(notice.ChainDone)}, &StatusChange{TaskID: 5, Status: StatusReview, From: chainActiveStatuses}, false},
-		{"chain started complete", FamilyDecision{Family: run.VikunjaChain, Outcome: Act, Reason: ReasonChainComplete,
-			Actions: held(notice.ChainDone)}, &StatusChange{TaskID: 5, Status: StatusReview}, true},
-		{"nested chain complete", FamilyDecision{Family: run.VikunjaChain, Outcome: Act, Reason: ReasonChainComplete,
-			Actions: append(held(notice.ChainDone), markDone...)}, nil, false},
-		{"chain not started", FamilyDecision{Family: run.VikunjaChain, Outcome: Ignore, Reason: ReasonChainIdle}, nil, false},
-		{"chain with no subtasks", FamilyDecision{Family: run.VikunjaChain, Outcome: Act, Reason: ReasonChainNoTasks}, nil, true},
+			&StatusChange{TaskID: 5, Status: StatusRunning}},
+		{"start ignored", FamilyDecision{Family: run.TaskImplement, Outcome: Ignore, Reason: ReasonBlocked}, nil},
+		{"done cleanup", FamilyDecision{Family: run.TaskDoneCleanup, Outcome: Act}, nil},
+		{"chain steps", FamilyDecision{Family: run.TaskChain, Outcome: Act},
+			&StatusChange{TaskID: 5, Status: StatusRunning, From: chainActiveStatuses}},
+		{"chain waits for a subtask", FamilyDecision{Family: run.TaskChain, Outcome: Act, Reason: ReasonChainWaiting},
+			&StatusChange{TaskID: 5, Status: StatusRunning, From: chainActiveStatuses}},
+		{"chain stopped", FamilyDecision{Family: run.TaskChain, Outcome: Act, Actions: held(notice.ChainStopped)},
+			&StatusChange{TaskID: 5, Status: StatusWaitingOnYou, From: chainActiveStatuses}},
+		{"chain on a no-agent subtask", FamilyDecision{Family: run.TaskChain, Outcome: Act, Actions: held(notice.ChainWaiting)},
+			&StatusChange{TaskID: 5, Status: StatusWaitingOnYou, From: chainActiveStatuses}},
+		{"chain with no agent", FamilyDecision{Family: run.TaskChain, Outcome: Act, Reason: ReasonNoAgentAssignee,
+			Actions: held(notice.ChainNoAgent)}, &StatusChange{TaskID: 5, Status: StatusWaitingOnYou, From: chainActiveStatuses}},
+		{"chain blocked", FamilyDecision{Family: run.TaskChain, Outcome: Act, Reason: ReasonBlocked},
+			&StatusChange{TaskID: 5, Status: StatusQueued, From: chainActiveStatuses}},
+		{"chain complete", FamilyDecision{Family: run.TaskChain, Outcome: Act, Reason: ReasonChainComplete,
+			Actions: append(held(notice.ChainDone), markDone...)}, nil},
+		{"complete chain held open", FamilyDecision{Family: run.TaskChain, Outcome: Ignore, Reason: ReasonCompleteHeld},
+			nil},
+		{"chain not started", FamilyDecision{Family: run.TaskChain, Outcome: Ignore, Reason: ReasonChainIdle}, nil},
 		{"step dispatched", FamilyDecision{Family: run.PostMergeSteps, Outcome: Dispatch},
-			&StatusChange{TaskID: 5, Status: StatusRunning, From: OpenStatuses}, false},
+			&StatusChange{TaskID: 5, Status: StatusRunning, From: OpenStatuses}},
 		{"steps done", FamilyDecision{Family: run.PostMergeSteps, Outcome: Act, Actions: markDone},
-			&StatusChange{TaskID: 5, Status: StatusDone, From: OpenStatuses}, false},
+			&StatusChange{TaskID: 5, Status: StatusDone, From: OpenStatuses}},
 		{"steps wait for the go", FamilyDecision{Family: run.PostMergeSteps, Outcome: Act, Actions: notify},
-			&StatusChange{TaskID: 5, Status: StatusWaitingOnYou, From: OpenStatuses}, false},
-		{"step refused", FamilyDecision{Family: run.PostMergeSteps, Outcome: Reject}, nil, false},
+			&StatusChange{TaskID: 5, Status: StatusWaitingOnYou, From: OpenStatuses}},
+		{"step refused", FamilyDecision{Family: run.PostMergeSteps, Outcome: Reject}, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := familyStatus(5, c.fd, c.chainStarted); !reflect.DeepEqual(got, c.want) {
+			if got := familyStatus(5, c.fd); !reflect.DeepEqual(got, c.want) {
 				t.Fatalf("familyStatus = %+v, want %+v", got, c.want)
 			}
 		})
@@ -80,18 +65,18 @@ func TestFamilyStatus(t *testing.T) {
 func TestUpdateStatusTakesTheFirstFamily(t *testing.T) {
 	r := Router{Config: profile.Defaults()}
 	proj, _ := r.Config.Project(136)
-	tk := event.Task{ID: 5, ProjectID: 136, Title: "T"}
+	tk := event.Task{ID: 5, GordonID: 5, ProjectID: 136, Title: "T"}
 	got := r.updateStatus(proj, tk, []FamilyDecision{
 		{Family: run.TaskImplement, Outcome: Ignore},
-		{Family: run.VikunjaBlockerWait, Outcome: Act},
+		{Family: run.TaskChain, Outcome: Act, Reason: ReasonBlocked},
 		{Family: run.PostMergeSteps, Outcome: Dispatch},
-	}, false)
-	want := &StatusChange{TaskID: 5, Status: StatusQueued, From: OpenStatuses,
+	})
+	want := &StatusChange{TaskID: 5, Status: StatusQueued, From: chainActiveStatuses,
 		Seed: &TaskSeed{Project: proj.Name, Title: "T", Mode: profile.ModeImplement}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("updateStatus = %+v, want %+v", got, want)
 	}
-	if got := r.updateStatus(proj, tk, []FamilyDecision{{Family: run.TaskImplement, Outcome: Ignore}}, false); got != nil {
+	if got := r.updateStatus(proj, tk, []FamilyDecision{{Family: run.TaskImplement, Outcome: Ignore}}); got != nil {
 		t.Fatalf("updateStatus of no moving family = %+v, want nil", got)
 	}
 }
@@ -103,7 +88,7 @@ func TestUpdateStatusTakesTheFirstFamily(t *testing.T) {
 func TestCommandStatusOfRunSteps(t *testing.T) {
 	r := Router{Config: profile.Defaults()}
 	proj, _ := r.Config.Project(136)
-	tk := event.Task{ID: 5, ProjectID: 136, Title: "T"}
+	tk := event.Task{ID: 5, GordonID: 5, ProjectID: 136, Title: "T"}
 	runSteps := event.Command{Name: event.CommandRunSteps}
 	steps := FamilyDecision{Family: run.PostMergeSteps, Outcome: Dispatch}
 	got := r.commandStatus(runSteps, proj, tk, commanded{fd: FamilyDecision{Outcome: Act}, steps: &steps})
