@@ -1,9 +1,12 @@
 package store_test
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
@@ -78,7 +81,8 @@ func TestStopReadingVikunjaKeepsKeysAndCreators(t *testing.T) {
 }
 
 // TestCreatorsBackfillIsItsOwnMigration: the migration holding the
-// exclusive lock on tasks only adds created_by; the next one fills it.
+// exclusive lock on tasks adds created_by without filling it; the
+// backfill migration fills it.
 func TestCreatorsBackfillIsItsOwnMigration(t *testing.T) {
 	dbURL := storetest.Database(t)
 	s, err := store.Open(ctx, dbURL)
@@ -101,11 +105,48 @@ func TestCreatorsBackfillIsItsOwnMigration(t *testing.T) {
 	if got := creator(); got != "<nil>" {
 		t.Errorf("creator before the backfill %q, want <nil>", got)
 	}
-	if _, err := s.Migrate(ctx); err != nil {
+	if err := s.ApplyV2(ctx, backfillTaskCreators); err != nil {
 		t.Fatal(err)
 	}
 	if got := creator(); got != "eric" {
 		t.Errorf("creator after the backfill %q, want eric", got)
+	}
+}
+
+// TestCreatorsBackfillTimesOutOnAHeldRow: the backfill gives up on a
+// task row another transaction holds, with Postgres' lock-not-available
+// error, instead of waiting on it.
+func TestCreatorsBackfillTimesOutOnAHeldRow(t *testing.T) {
+	dbURL := storetest.Database(t)
+	s, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	if err := s.MigrateV2Before(ctx, backfillTaskCreators); err != nil {
+		t.Fatal(err)
+	}
+	seedImportedTask(t, dbURL, 302, `{"id":302,"created_by":{"username":"eric"}}`)
+	holder, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { holder.Close(ctx) }) //nolint:errcheck // test teardown
+	tx, err := holder.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { tx.Rollback(ctx) }) //nolint:errcheck // never committed
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE vikunja_id = 302 FOR UPDATE`); err != nil {
+		t.Fatal(err)
+	}
+	// The guard only ends a wait the migration's lock_timeout failed to.
+	guarded, cancel := context.WithTimeout(ctx, lockWaitGuard)
+	defer cancel()
+	err = s.ApplyV2(guarded, backfillTaskCreators)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != lockNotAvailable {
+		t.Fatalf("backfill behind a held task row = %v, want Postgres error %s", err, lockNotAvailable)
 	}
 }
 
