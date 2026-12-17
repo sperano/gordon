@@ -56,7 +56,7 @@ func TestTitleOnlyCreationAsksMigration(t *testing.T) {
 	storetest.Exec(t, dbURL, `DELETE FROM transcript_entries WHERE key IN ($1, $2, $3, $4)`,
 		creationAskKey(id), creationAskKey(described), creationAskKey(started), creationAskKey(mismatched))
 	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries
-		(vikunja_id, source, kind, author, detail, body, key)
+		(task_key, source, kind, author, detail, body, key)
 		VALUES ($1, 'gordon', 'owner_message', 'eric', 'ask', 'Original title', $2),
 		       ($1, 'gordon', 'owner_message', 'eric', 'ask', 'Original title', $3),
 		       ($4, 'gordon', 'comment', 'eric', 'ask', 'Wrong kind', $5),

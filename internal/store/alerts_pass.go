@@ -183,7 +183,7 @@ func recordAlertNotice(ctx context.Context, tx pgx.Tx, author string, n AlertNot
 	}
 	e := withoutNUL(TranscriptEntry{TaskID: n.Task, Key: n.Key, Source: SourceGordon, Kind: KindNotice,
 		Author: author, Detail: n.Kind, Body: n.Body})
-	tag, err := tx.Exec(ctx, `INSERT INTO transcript_entries (vikunja_id, source, kind, author, detail, body, key)
+	tag, err := tx.Exec(ctx, `INSERT INTO transcript_entries (task_key, source, kind, author, detail, body, key)
 		VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (key) DO NOTHING`,
 		e.TaskID, string(e.Source), string(e.Kind), e.Author, e.Detail, e.Body, e.Key)
 	return err == nil && tag.RowsAffected() == 1, err

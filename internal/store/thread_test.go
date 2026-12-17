@@ -17,7 +17,7 @@ func TestTaskThreadReadsTheTasksMessages(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	old := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	insert := func(task int64, source store.TranscriptSource, kind store.TranscriptKind, key string, historical bool) {
-		storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, at, source, kind, author, body, key, historical)
+		storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, at, source, kind, author, body, key, historical)
 			VALUES ($1, $2, $3, $4, 'a', $5, NULLIF($5, ''), $6)`, task, old, string(source), string(kind), key, historical)
 	}
 	insert(5, store.SourceGordon, store.KindNotice, "notice", false)

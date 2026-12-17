@@ -70,14 +70,14 @@ func (s *Store) PutSession(ctx context.Context, p SessionPut) (Session, error) {
 	sum := sha256.Sum256(p.Body)
 	out := Session{VikunjaID: p.VikunjaID, SessionID: p.SessionID, Bytes: int64(len(p.Body)), SHA256: sum[:]}
 	err := s.pool.QueryRow(ctx, `INSERT INTO agent_sessions
-			(task_uid, vikunja_id, run_name, session_id, body, bytes, sha256)
+			(task_uid, task_key, run_name, session_id, body, bytes, sha256)
 		SELECT r.task_uid, $2, r.name, $3, $4, $5, $6 FROM runs r
 		WHERE r.task_uid <> '' AND r.identity->>'task_id' = $2::bigint::text
 			AND CASE WHEN $1 <> '' THEN r.task_uid = $1 ELSE r.name = $7 AND r.inbox_id = $8 END
 		ORDER BY r.name LIMIT 1
 		ON CONFLICT (task_uid) DO UPDATE SET session_id = EXCLUDED.session_id,
 			body = EXCLUDED.body, bytes = EXCLUDED.bytes, sha256 = EXCLUDED.sha256, updated_at = now()
-		WHERE agent_sessions.vikunja_id = EXCLUDED.vikunja_id
+		WHERE agent_sessions.task_key = EXCLUDED.task_key
 		RETURNING task_uid, run_name, created_at, updated_at`,
 		p.TaskUID, p.VikunjaID, p.SessionID, p.Body, out.Bytes, out.SHA256, p.RunName, p.InboxID).
 		Scan(&out.TaskUID, &out.RunName, &out.CreatedAt, &out.UpdatedAt)
@@ -91,7 +91,7 @@ func (s *Store) PutSession(ctx context.Context, p SessionPut) (Session, error) {
 }
 
 // sessionColumns are the columns scanSession reads, in its order.
-const sessionColumns = `task_uid, vikunja_id, run_name, session_id::text, body, bytes, sha256, created_at, updated_at`
+const sessionColumns = `task_uid, task_key, run_name, session_id::text, body, bytes, sha256, created_at, updated_at`
 
 func scanSession(row pgx.Row) (Session, error) {
 	var out Session
@@ -107,7 +107,7 @@ func scanSession(row pgx.Row) (Session, error) {
 // ErrNoSession when there is none (or the run is another task's).
 func (s *Store) SessionOf(ctx context.Context, vikunjaID int64, uid string) (Session, error) {
 	return scanSession(s.pool.QueryRow(ctx, `SELECT `+sessionColumns+` FROM agent_sessions
-		WHERE vikunja_id = $1 AND task_uid = $2`, vikunjaID, uid))
+		WHERE task_key = $1 AND task_uid = $2`, vikunjaID, uid))
 }
 
 // LatestSession reads the session file of task vikunjaID written last
@@ -115,7 +115,7 @@ func (s *Store) SessionOf(ctx context.Context, vikunjaID int64, uid string) (Ses
 // ErrNoSession when the task has none.
 func (s *Store) LatestSession(ctx context.Context, vikunjaID int64) (Session, error) {
 	return scanSession(s.pool.QueryRow(ctx, `SELECT `+sessionColumns+` FROM agent_sessions
-		WHERE vikunja_id = $1 ORDER BY updated_at DESC, task_uid DESC LIMIT 1`, vikunjaID))
+		WHERE task_key = $1 ORDER BY updated_at DESC, task_uid DESC LIMIT 1`, vikunjaID))
 }
 
 // PruneSessions deletes the sessions whose last write is older than

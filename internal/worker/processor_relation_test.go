@@ -63,7 +63,7 @@ func TestBranchThroughTheProcessor(t *testing.T) {
 		AND detail::jsonb ->> 'branch' = '4101'`, id); n != 1 {
 		t.Fatalf("%d create-task actions naming the branch's parent, want 1", n)
 	}
-	if n := e.count(t, `SELECT count(*) FROM transcript_entries WHERE vikunja_id = 4101 AND kind = 'command'
+	if n := e.count(t, `SELECT count(*) FROM transcript_entries WHERE task_key = 4101 AND kind = 'command'
 		AND detail = 'create-task' AND ref = 'entry/31' AND body = 'Cover the cap'
 		AND key = 'command/project/hollingsworth/web-b1'`); n != 1 {
 		t.Fatalf("%d branch entries in the parent's thread, want 1", n)

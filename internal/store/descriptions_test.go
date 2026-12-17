@@ -51,7 +51,7 @@ func descriptionEdits(t *testing.T, dbURL string, vikunja int64) [][2]string {
 	}
 	defer conn.Close(ctx)
 	rows, err := conn.Query(ctx, `SELECT author, body FROM transcript_entries
-		WHERE vikunja_id = $1 AND source = 'gordon' AND kind = 'command' AND detail = $2 ORDER BY id`,
+		WHERE task_key = $1 AND source = 'gordon' AND kind = 'command' AND detail = $2 ORDER BY id`,
 		vikunja, store.DescriptionEditDetail)
 	if err != nil {
 		t.Fatal(err)
@@ -191,7 +191,7 @@ func TestEditDescriptionWithoutVikunja(t *testing.T) {
 		t.Fatalf("description %+v", d)
 	}
 	var n int
-	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE detail = $1 AND vikunja_id = $2`,
+	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE detail = $1 AND task_key = $2`,
 		[]any{store.DescriptionEditDetail, id}, &n)
 	if n != 1 {
 		t.Fatalf("%d edit entries on task key %d, want 1", n, id)
@@ -229,7 +229,7 @@ func TestWebRoleWritesOnlyTheDescription(t *testing.T) {
 	conn := roleConn(t, dbURL, name)
 	for _, q := range []string{`UPDATE tasks SET title = 'x'`, `UPDATE tasks SET status = 'done'`,
 		`UPDATE tasks SET archived_at = NULL`,
-		`INSERT INTO transcript_entries (vikunja_id, source, kind) VALUES (101, 'gordon', 'command')`} {
+		`INSERT INTO transcript_entries (task_key, source, kind) VALUES (101, 'gordon', 'command')`} {
 		if _, err := conn.Exec(ctx, q); !denied(err) {
 			t.Errorf("web %s = %v, want permission denied", q, err)
 		}
@@ -338,7 +338,7 @@ func TestEditAskDescriptionLimit(t *testing.T) {
 		t.Fatalf("owner's editor = %v, %v; want changed, uncounted", changed, err)
 	}
 	storetest.Exec(t, dbURL, `UPDATE transcript_entries SET at = now() - make_interval(secs => $1) - interval '1 minute'
-		WHERE vikunja_id = 101 AND detail = $2`, store.AgentCommandWindow.Seconds(), store.DescriptionEditDetail)
+		WHERE task_key = 101 AND detail = $2`, store.AgentCommandWindow.Seconds(), store.DescriptionEditDetail)
 	if changed, err := ws.EditAskDescription(ctx, id, "after the window", "claude-opus"); err != nil || !changed {
 		t.Fatalf("after the window = %v, %v; want changed", changed, err)
 	}

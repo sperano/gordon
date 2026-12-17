@@ -169,7 +169,7 @@ func TestReconcileKeepsUpkeepWhenCancelOrphansFails(t *testing.T) {
 // oldSession stores a session of task 5 last written two hours ago.
 func oldSession(t *testing.T, e *env) {
 	t.Helper()
-	storetest.Exec(t, e.dbURL, `INSERT INTO agent_sessions (task_uid, vikunja_id, run_name, session_id, body, bytes,
+	storetest.Exec(t, e.dbURL, `INSERT INTO agent_sessions (task_uid, task_key, run_name, session_id, body, bytes,
 		sha256, updated_at) VALUES ('ab-1', 5, 'r', gen_random_uuid(), 'x', 1, sha256('x'), now() - interval '2 hours')`)
 }
 

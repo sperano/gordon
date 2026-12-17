@@ -1,0 +1,192 @@
+package store_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/store/storetest"
+)
+
+// taskKeyColumns is the migration renaming the vikunja_id columns of
+// the tables naming a task by its key to task_key.
+const taskKeyColumns = "202612170732_task_key_columns.sql"
+
+// notNullViolation is PostgreSQL's SQLSTATE for a NOT NULL failure.
+const notNullViolation = "23502"
+
+// keyedTable is a table taskKeyColumns renames the key column of, with
+// an INSERT of one row whose key column is %s and key $1.
+type keyedTable struct {
+	name, insert string
+}
+
+// keyedTables are every table taskKeyColumns renames the key column of.
+var keyedTables = []keyedTable{
+	{"agent_sessions", `INSERT INTO agent_sessions (task_uid, %s, run_name, session_id, body, bytes, sha256)
+		VALUES ('a1', $1, 'grdn-r1', gen_random_uuid(), '\x00', 1, decode(repeat('00', 32), 'hex'))`},
+	{"ntfy_sends", `INSERT INTO ntfy_sends (%s, head_sha, attempt) VALUES ($1, 'abc', 1)`},
+	{"post_merge_steps", `INSERT INTO post_merge_steps (%s, position, recipe) VALUES ($1, 1, 'dns')`},
+	{"pull_request_files", `INSERT INTO pull_request_files (repository, number, %s) VALUES ('sperano/gordon', 7, $1)`},
+	{"run_deliveries", `INSERT INTO run_deliveries (run_name, inbox_id, %s, queued_run, queued_inbox, source, body)
+		VALUES ('grdn-r1', 1, $1, 'grdn-r1', 1, 'gordon', 'hi')`},
+	{"run_streams", `INSERT INTO run_streams (task_uid, run_name, %s) VALUES ('b2', 'grdn-r1', $1)`},
+	{"task_pull_requests", `INSERT INTO task_pull_requests (repository, number, %s) VALUES ('sperano/gordon', 7, $1)`},
+	{"transcript_entries", `INSERT INTO transcript_entries (%s, source, kind) VALUES ($1, 'gordon', 'notice')`},
+}
+
+// keys reads table's (task_key, vikunja_id) pairs, by task_key.
+func keys(t *testing.T, dbURL, table string) string {
+	t.Helper()
+	var got string
+	storetest.QueryRow(t, dbURL, `SELECT coalesce(string_agg(task_key || '/' || vikunja_id, ',' ORDER BY task_key), '')
+		FROM `+table, nil, &got)
+	return got
+}
+
+// TestTaskKeyColumnsBackfill: each row the previous release wrote gets
+// its vikunja_id as its task_key, a build stream's 0 included.
+func TestTaskKeyColumnsBackfill(t *testing.T) {
+	_, _, dbURL := migratedFromBefore(t, taskKeyColumns, func(dbURL string) {
+		for i, kt := range keyedTables {
+			storetest.Exec(t, dbURL, fmt.Sprintf(kt.insert, "vikunja_id"), int64(i+1))
+		}
+		storetest.Exec(t, dbURL, `INSERT INTO run_streams (task_uid, run_name, vikunja_id) VALUES ('c3', 'build-1', 0)`)
+	})
+	for i, kt := range keyedTables {
+		want := fmt.Sprintf("%d/%d", i+1, i+1)
+		if kt.name == "run_streams" {
+			want = "0/0," + want
+		}
+		if got := keys(t, dbURL, kt.name); got != want {
+			t.Errorf("%s keys = %q, want %q", kt.name, got, want)
+		}
+	}
+}
+
+// TestTaskKeyColumnsSyncInserts: a row the previous release inserts
+// (vikunja_id) gets the same task_key, and one this release inserts
+// (task_key) the same vikunja_id, in every renamed table.
+func TestTaskKeyColumnsSyncInserts(t *testing.T) {
+	for _, column := range []string{"vikunja_id", "task_key"} {
+		t.Run(column, func(t *testing.T) {
+			_, dbURL := storetest.Open(t)
+			for _, kt := range keyedTables {
+				storetest.Exec(t, dbURL, fmt.Sprintf(kt.insert, column), int64(42))
+				if got := keys(t, dbURL, kt.name); got != "42/42" {
+					t.Errorf("%s keys after an insert of %s = %q, want 42/42", kt.name, column, got)
+				}
+			}
+		})
+	}
+}
+
+// TestTaskKeyColumnsRefuseNoKey: a row naming neither column is refused,
+// as one without vikunja_id was.
+func TestTaskKeyColumnsRefuseNoKey(t *testing.T) {
+	_, dbURL := storetest.Open(t)
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	_, err = conn.Exec(ctx, `INSERT INTO transcript_entries (source, kind) VALUES ('gordon', 'notice')`)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != notNullViolation {
+		t.Fatalf("insert without a key = %v, want Postgres error %s", err, notNullViolation)
+	}
+}
+
+// TestTaskKeyColumnsSyncUpdates: the worker role may move a pull
+// request's files to another task by either column (the previous
+// release's upsert sets vikunja_id, this one's task_key), and the other
+// column follows; an update of neither keeps both.
+func TestTaskKeyColumnsSyncUpdates(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	worker := role(t, dbURL)
+	if err := owner.Grant(ctx, store.Roles{Worker: worker}); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	const upsert = `INSERT INTO pull_request_files (repository, number, %[1]s, head_sha, files, state)
+		VALUES ('sperano/gordon', 7, $1, 'abc', '{a.go}', 'open')
+		ON CONFLICT (repository, number) DO UPDATE SET %[1]s = EXCLUDED.%[1]s, head_sha = EXCLUDED.head_sha`
+	steps := []struct {
+		stmt string
+		key  int64
+		want string
+	}{
+		{fmt.Sprintf(upsert, "task_key"), 5, "5/5"},
+		{fmt.Sprintf(upsert, "vikunja_id"), 6, "6/6"},
+		{fmt.Sprintf(upsert, "task_key"), 7, "7/7"},
+		{`UPDATE pull_request_files SET state = 'merged' WHERE number = $1`, 7, "7/7"},
+	}
+	for _, step := range steps {
+		if _, err := conn.Exec(ctx, step.stmt, step.key); err != nil {
+			t.Fatalf("worker %s = %v", step.stmt, err)
+		}
+		if got := keys(t, dbURL, "pull_request_files"); got != step.want {
+			t.Errorf("after %s ($1 = %d): keys = %q, want %q", step.stmt, step.key, got, step.want)
+		}
+	}
+}
+
+// TestTaskKeyColumnsSyncBeforeOtherTriggers: the title-only creation
+// ask's marker, a BEFORE trigger reading vikunja_id, marks an ask
+// inserted with either column alone: the sync fires first.
+func TestTaskKeyColumnsSyncBeforeOtherTriggers(t *testing.T) {
+	for _, column := range []string{"vikunja_id", "task_key"} {
+		t.Run(column, func(t *testing.T) {
+			s, dbURL := storetest.Open(t)
+			id := createAskTask(t, s, dbURL, "by-"+column, "Title only", "", "ask")
+			storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (`+column+`, source, kind, author, detail, body, key)
+				VALUES ($1, 'gordon', 'owner_message', 'eric', 'ask', 'Title only', $2)`, id, creationAskKey(id))
+			assertAskRef(t, s, id, "creation/title-only")
+		})
+	}
+}
+
+// TestTaskKeyColumnsTimesOutBehindAReader: the migration gives up, with
+// Postgres' lock-not-available error, behind a transaction reading a
+// task's transcript instead of stalling every pod's traffic behind it.
+func TestTaskKeyColumnsTimesOutBehindAReader(t *testing.T) {
+	dbURL := storetest.Database(t)
+	s, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	if err := s.MigrateV2Before(ctx, taskKeyColumns); err != nil {
+		t.Fatal(err)
+	}
+	holder, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { holder.Close(ctx) }) //nolint:errcheck // test teardown
+	tx, err := holder.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { tx.Rollback(ctx) }) //nolint:errcheck // never committed
+	if _, err := tx.Exec(ctx, `SELECT count(*) FROM transcript_entries`); err != nil {
+		t.Fatal(err)
+	}
+	// The guard only ends a wait the migration's lock_timeout failed to.
+	guarded, cancel := context.WithTimeout(ctx, lockWaitGuard)
+	defer cancel()
+	err = s.ApplyV2(guarded, taskKeyColumns)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != lockNotAvailable {
+		t.Fatalf("migration behind a reader of transcript_entries = %v, want Postgres error %s", err, lockNotAvailable)
+	}
+}

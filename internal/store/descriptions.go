@@ -151,7 +151,7 @@ func editDescription(ctx context.Context, q descriptionQuerier, id int64, text, 
 	var archived, limited, changed bool
 	err := q.QueryRow(ctx, `WITH t AS (SELECT id, archived_at IS NOT NULL AS archived,
 			(description, description_format) IS DISTINCT FROM ($2, $3) AS differs,
-			$5 >= 0 AND (SELECT count(*) FROM transcript_entries e WHERE e.vikunja_id = tasks.task_key
+			$5 >= 0 AND (SELECT count(*) FROM transcript_entries e WHERE e.task_key = tasks.task_key
 				AND e.kind = 'command' AND e.detail = $6 AND e.author = $4
 				AND e.at > now() - make_interval(secs => $7)) >= $5 AS at_limit
 			FROM tasks WHERE id = $1),

@@ -47,7 +47,7 @@ func seedInbound(t *testing.T, dbURL string, r inboundRun, prof profile.Resolved
 		comment = inbox
 	}
 	if r.message != "" {
-		storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, author, ref, body, key)
+		storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, source, kind, author, ref, body, key)
 			VALUES ($1, 'vikunja', 'owner_message', 'owner', $2, $3, $4)`,
 			r.task, "https://v/tasks/7#comment-"+r.name, r.message, "req/"+r.name)
 	}
@@ -193,7 +193,7 @@ func TestDeliverMessagesFinishesTheQueuedRunsAndRecordsThem(t *testing.T) {
 		}
 		var author, body string
 		storetest.QueryRow(t, dbURL, `SELECT author, body FROM transcript_entries
-			WHERE vikunja_id = $1 AND kind = 'run_event' AND detail = 'delivered' AND ref = $2`,
+			WHERE task_key = $1 AND kind = 'run_event' AND detail = 'delivered' AND ref = $2`,
 			[]any{deliveryTask, r.name}, &author, &body)
 		if author != "claude-opus" || body != "impl" {
 			t.Errorf("%s: delivered entry by %q naming %q, want claude-opus naming impl", r.name, author, body)
@@ -255,7 +255,7 @@ func TestDeliverMessagesSkipsARunNoLongerSubmitting(t *testing.T) {
 func TestDeliveriesAnswerAtMostMaxDeliveries(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	for i := range store.MaxDeliveries + 1 {
-		storetest.Exec(t, dbURL, `INSERT INTO run_deliveries (run_name, inbox_id, vikunja_id, queued_run, queued_inbox,
+		storetest.Exec(t, dbURL, `INSERT INTO run_deliveries (run_name, inbox_id, task_key, queued_run, queued_inbox,
 			source, body) VALUES ('impl', 1, 7, 'fu', $1, 'gordon', 'm')`, i+1)
 	}
 	got, err := s.Deliveries(ctx, "impl", 1, 0)

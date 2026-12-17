@@ -40,7 +40,7 @@ func (s *Store) DeclareSteps(ctx context.Context, task int64, declaredBy string,
 		if _, err := tx.Exec(ctx, stepsLock, task); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM post_merge_steps WHERE vikunja_id = $1 AND merge_sha IS NULL`,
+		if _, err := tx.Exec(ctx, `DELETE FROM post_merge_steps WHERE task_key = $1 AND merge_sha IS NULL`,
 			task); err != nil {
 			return err
 		}
@@ -51,7 +51,7 @@ func (s *Store) DeclareSteps(ctx context.Context, task int64, declaredBy string,
 				args = []string{}
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO post_merge_steps
-				(vikunja_id, position, recipe, args, after_argocd_app, declared_by)
+				(task_key, position, recipe, args, after_argocd_app, declared_by)
 				VALUES ($1, $2, $3, $4, $5, $6)`, task, i+1, st.Recipe, args, st.AfterApp, declaredBy); err != nil {
 				return err
 			}
@@ -60,7 +60,7 @@ func (s *Store) DeclareSteps(ctx context.Context, task int64, declaredBy string,
 		if err := markManualSteps(ctx, tx, task); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO transcript_entries (vikunja_id, source, kind, author, detail, body)
+		_, err := tx.Exec(ctx, `INSERT INTO transcript_entries (task_key, source, kind, author, detail, body)
 			VALUES ($1, $2, $3, $4, $5, $6)`, task, string(SourceGordon), string(KindStep), declaredBy,
 			StepDeclared, strings.Join(lines, "\n"))
 		return err
@@ -82,7 +82,7 @@ func StepLine(st profile.Step) string {
 func (s *Store) TaskSteps(ctx context.Context, task int64) (route.Steps, error) {
 	var out route.Steps
 	rows, err := s.pool.Query(ctx, `SELECT recipe, args, after_argocd_app FROM post_merge_steps
-		WHERE vikunja_id = $1 AND merge_sha IS NULL ORDER BY position`, task)
+		WHERE task_key = $1 AND merge_sha IS NULL ORDER BY position`, task)
 	if err != nil {
 		return out, err
 	}
@@ -105,9 +105,9 @@ func latestMerge(ctx context.Context, q querier, task int64) (*route.StepsMerge,
 			s.after_argocd_app, coalesce(r.name, ''), coalesce(r.attempt, 0), coalesce(r.state, ''),
 			coalesce(r.phase, '')
 		FROM post_merge_steps s
-		LEFT JOIN LATERAL post_merge_step_run(s.vikunja_id, s.merge_sha, s.position) r ON r.name IS NOT NULL
-		WHERE s.vikunja_id = $1 AND s.merge_sha IS NOT NULL
-			AND s.bound_at = (SELECT max(bound_at) FROM post_merge_steps WHERE vikunja_id = $1)
+		LEFT JOIN LATERAL post_merge_step_run(s.task_key, s.merge_sha, s.position) r ON r.name IS NOT NULL
+		WHERE s.task_key = $1 AND s.merge_sha IS NOT NULL
+			AND s.bound_at = (SELECT max(bound_at) FROM post_merge_steps WHERE task_key = $1)
 		ORDER BY s.position`, task)
 	if err != nil {
 		return nil, err
@@ -141,8 +141,8 @@ func bindSteps(ctx context.Context, tx pgx.Tx, b *route.StepBinding) error {
 	}
 	_, err := tx.Exec(ctx, `UPDATE post_merge_steps SET merge_sha = $2, repository = $3, pr_number = $4,
 			bound_at = now()
-		WHERE vikunja_id = $1 AND merge_sha IS NULL
-			AND NOT EXISTS (SELECT 1 FROM post_merge_steps WHERE vikunja_id = $1 AND merge_sha = $2)`,
+		WHERE task_key = $1 AND merge_sha IS NULL
+			AND NOT EXISTS (SELECT 1 FROM post_merge_steps WHERE task_key = $1 AND merge_sha = $2)`,
 		b.TaskID, b.SHA, b.Repository, b.PR)
 	return err
 }
@@ -190,7 +190,7 @@ func (s *Store) RecordStepLog(ctx context.Context, l StepLog) error {
 		if _, err := tx.Exec(ctx, `SELECT transcript_lock($1)`, l.Task); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO transcript_entries (vikunja_id, source, kind, detail, ref, body, key)
+		if _, err := tx.Exec(ctx, `INSERT INTO transcript_entries (task_key, source, kind, detail, ref, body, key)
 			VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (key) DO NOTHING`, l.Task, string(e.Source),
 			string(e.Kind), e.Detail, e.Ref, e.Body, stepRequeuePrefix+l.Run); err != nil {
 			return err
@@ -205,7 +205,7 @@ func (s *Store) RecordStepLog(ctx context.Context, l StepLog) error {
 func runStepLine(ctx context.Context, tx pgx.Tx, name string) (string, error) {
 	var st profile.Step
 	err := tx.QueryRow(ctx, `SELECT s.recipe, s.args, s.after_argocd_app
-		FROM runs r JOIN post_merge_steps s ON s.vikunja_id = (r.identity->>'task_id')::bigint
+		FROM runs r JOIN post_merge_steps s ON s.task_key = (r.identity->>'task_id')::bigint
 			AND s.merge_sha = r.identity->>'head_sha' AND s.position = (r.identity->>'step')::integer
 		WHERE r.name = $1`, name).Scan(&st.Recipe, &st.Args, &st.AfterApp)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -234,9 +234,9 @@ func (s *Store) PendingStepTasks(ctx context.Context, limit int) ([]StepTask, er
 		FROM tasks t
 		JOIN LATERAL (
 			SELECT s.merge_sha, s.position, s.after_argocd_app FROM post_merge_steps s
-			WHERE s.vikunja_id = t.task_key AND s.merge_sha IS NOT NULL
-				AND s.bound_at = (SELECT max(bound_at) FROM post_merge_steps WHERE vikunja_id = t.task_key)
-				AND coalesce((post_merge_step_run(s.vikunja_id, s.merge_sha, s.position)).phase, '') <> 'Succeeded'
+			WHERE s.task_key = t.task_key AND s.merge_sha IS NOT NULL
+				AND s.bound_at = (SELECT max(bound_at) FROM post_merge_steps WHERE task_key = t.task_key)
+				AND coalesce((post_merge_step_run(s.task_key, s.merge_sha, s.position)).phase, '') <> 'Succeeded'
 			ORDER BY s.position LIMIT 1) n ON true
 		WHERE t.status NOT IN ('done', 'wont_do') AND n.after_argocd_app <> ''
 			AND (post_merge_step_run(t.task_key, n.merge_sha, n.position)).name IS NULL

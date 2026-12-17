@@ -246,7 +246,7 @@ func TestWebTaskRuns(t *testing.T) {
 
 func TestWebTaskPullRequestsAndProjects(t *testing.T) {
 	_, web, dbURL := webStore(t)
-	storetest.Exec(t, dbURL, `INSERT INTO task_pull_requests (repository, number, vikunja_id) VALUES
+	storetest.Exec(t, dbURL, `INSERT INTO task_pull_requests (repository, number, task_key) VALUES
 		('sperano/gordon', 60, 101), ('sperano/gordon', 66, 101), ('sperano/vigie', 66, 101), ('sperano/gordon', 7, 102)`)
 	links, err := web.TaskPullRequests(ctx, 101)
 	if err != nil {
@@ -269,7 +269,7 @@ func TestWebTaskPullRequestsAndProjects(t *testing.T) {
 
 func TestWebPullRequestsOfSeveralTasks(t *testing.T) {
 	owner, web, dbURL := webStore(t)
-	storetest.Exec(t, dbURL, `INSERT INTO task_pull_requests (repository, number, vikunja_id) VALUES
+	storetest.Exec(t, dbURL, `INSERT INTO task_pull_requests (repository, number, task_key) VALUES
 		('sperano/gordon', 7, 103), ('sperano/gordon', 60, 101), ('sperano/vigie', 66, 101),
 		('sperano/gordon', 66, 101), ('sperano/gordon', 9, 102), ('sperano/gordon', 80, 103)`)
 	g101, g103 := gordonID(t, owner, 101), gordonID(t, owner, 103)
@@ -290,7 +290,7 @@ func TestWebPullRequestsOfSeveralTasks(t *testing.T) {
 
 func TestWebRoleReadsTheTranscript(t *testing.T) {
 	owner, web, dbURL := webStore(t)
-	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, body) VALUES
+	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, source, kind, body) VALUES
 		(101, 'vikunja', 'owner_message', '<p>go</p>')`)
 	entries, err := web.TaskTranscript(ctx, gordonID(t, owner, 101), 0, 10)
 	if err != nil || len(entries) != 1 || entries[0].Body != "<p>go</p>" {
@@ -303,7 +303,7 @@ func TestWebLastMessages(t *testing.T) {
 	// 101: its newest message is the agent reply, not the later notice
 	// or run event; 102: the comment entered last, not the reply dated
 	// later; 103: no message; 104: not asked for; 105: an owner message.
-	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, at, source, kind, author, body) VALUES
+	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, at, source, kind, author, body) VALUES
 		(101, '2026-12-06T10:00:00Z', 'vikunja', 'owner_message', 'eric', '<p>go</p>'),
 		(101, '2026-12-06T10:05:00Z', 'vikunja', 'agent_reply', 'claude-opus', '<p>done</p>'),
 		(101, '2026-12-06T10:06:00Z', 'vikunja', 'notice', 'gordon', '<p>run</p>'),
@@ -357,7 +357,7 @@ func TestWebRoleWritesNothingElse(t *testing.T) {
 		"settings created": `UPDATE project_settings SET created_at = now()`,
 		"settings insert":  `INSERT INTO project_settings (project, default_agent, default_mode, concurrency_slots) VALUES ('x', 'a', 'do', 0)`,
 		"settings delete":  `DELETE FROM project_settings`,
-		"transcript write": `INSERT INTO transcript_entries (vikunja_id, source, kind) VALUES (101, 'gordon', 'notice')`,
+		"transcript write": `INSERT INTO transcript_entries (task_key, source, kind) VALUES (101, 'gordon', 'notice')`,
 		"relation delete":  `DELETE FROM task_relations`,
 	}
 	for name, q := range refused {

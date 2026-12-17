@@ -14,7 +14,7 @@ func askEntry(t *testing.T, dbURL string, vikunjaID int64, minute int, source st
 	kind store.TranscriptKind, detail, ref string) {
 	t.Helper()
 	at := time.Date(2026, 12, 7, 12, minute, 0, 0, time.UTC)
-	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, at, source, kind, detail, ref)
+	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, at, source, kind, detail, ref)
 		VALUES ($1, $2, $3, $4, $5, $6)`, vikunjaID, at, string(source), string(kind), detail, ref)
 }
 

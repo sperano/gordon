@@ -141,10 +141,10 @@ so that two changes granting different tables edit different lines.
 - `SELECT, INSERT, DELETE` on `run_streams`, `run_attempts` and `run_events`
   (the run events: "Run events") with `UPDATE` of a stream's position,
   state, counts and lease and of an attempt's `body` only (never a stream's
-  `task_uid`, `run_name`, `vikunja_id` or `created_at`, nor an event)
+  `task_uid`, `run_name`, `task_key` or `created_at`, nor an event)
 - `SELECT, INSERT, DELETE` on `agent_sessions` with `UPDATE` of a session's
   file (`session_id`, `body`, `bytes`, `sha256`, `updated_at`) only (never
-  its `task_uid`, `vikunja_id`, `run_name` or `created_at`; "Agent session
+  its `task_uid`, `task_key`, `run_name` or `created_at`; "Agent session
   store")
 - `SELECT, INSERT` on `run_deliveries` (the messages delivered into a live
   run, never updated or deleted; "Messages into a live run")
@@ -1151,6 +1151,15 @@ its `create_key` (unique: `task:`, `subtask:`, `push-task:`,
   refuses a row whose key another task holds. (The check that kept every
   task without a Vikunja id at or above the floor went with
   `tasks.vikunja_id` in `202612170408_drop_vikunja_data`.)
+- **Task key columns**: every table naming a task by its key names the
+  column `task_key` since `202612170732_task_key_columns` (formerly
+  `vikunja_id`: `agent_sessions`, `ntfy_sends`, `post_merge_steps`,
+  `pull_request_files`, `run_deliveries`, `run_streams`,
+  `task_pull_requests`, `transcript_entries`; a build's run stream keeps
+  0). Until a later migration drops it, each keeps `vikunja_id` beside
+  `task_key` for the previous release, and a trigger (`_task_key_sync`,
+  firing before the tables' other triggers) copies whichever column an
+  insert or update sets into the other.
 - **Reads** (every task): the router reads a
   task from its row by its task key (`worker.KeyedTasks`): its labels
   (`task_labels`, with who made each), its agent as its one assignee, its

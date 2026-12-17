@@ -70,7 +70,7 @@ func TestGlobalChatEntryMirror(t *testing.T) {
 			t.Fatalf("recording %s: %v", e.Key, err)
 		}
 	}
-	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, at, source, kind, author, detail, body, key)
+	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, at, source, kind, author, detail, body, key)
 		VALUES ($1, $2, 'gordon', 'owner_message', 'eric', 'ask', 'then', 'global-chat/c/owner')`, key, mirrorFixedAt)
 	want := []oldChatEntry{{Role: "owner", Author: "eric", Body: "hi", Key: "global-chat/a/owner"},
 		{Role: "assistant", Author: "claude-opus", Body: "hello", Key: "global-chat/a/assistant"},

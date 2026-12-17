@@ -148,27 +148,28 @@ func TestRunStreamsRefuseANegativeTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	_, err = conn.Exec(ctx, `INSERT INTO run_streams (task_uid, run_name, vikunja_id) VALUES ('aa', 'r', -1)`)
+	_, err = conn.Exec(ctx, `INSERT INTO run_streams (task_uid, run_name, task_key) VALUES ('aa', 'r', -1)`)
 	var pgErr *pgconn.PgError
-	if !errors.As(err, &pgErr) || pgErr.Code != checkViolation || pgErr.ConstraintName != "run_streams_vikunja_id_check" {
-		t.Fatalf("insert of task -1 = %v, want run_streams_vikunja_id_check violated", err)
+	if !errors.As(err, &pgErr) || pgErr.Code != checkViolation || pgErr.ConstraintName != "run_streams_task_key_check" {
+		t.Fatalf("insert of task -1 = %v, want run_streams_task_key_check violated", err)
 	}
 }
 
 // TestBuildStreamsMigrations: the relaxed check ends validated and the
-// build streams' partial index exists, built by its own migration.
+// build streams' partial index exists, both on task_key since
+// 202612170732_task_key_columns.
 func TestBuildStreamsMigrations(t *testing.T) {
 	_, dbURL := storetest.Open(t)
 	var validated bool
-	storetest.QueryRow(t, dbURL, `SELECT convalidated FROM pg_constraint WHERE conname = 'run_streams_vikunja_id_check'`, nil, &validated)
+	storetest.QueryRow(t, dbURL, `SELECT convalidated FROM pg_constraint WHERE conname = 'run_streams_task_key_check'`, nil, &validated)
 	if !validated {
-		t.Error("run_streams_vikunja_id_check not validated")
+		t.Error("run_streams_task_key_check not validated")
 	}
 	var def string
-	storetest.QueryRow(t, dbURL, `SELECT indexdef FROM pg_indexes WHERE indexname = 'run_streams_build'`, nil, &def)
-	const want = "CREATE INDEX run_streams_build ON public.run_streams USING btree (run_name) WHERE (vikunja_id = 0)"
+	storetest.QueryRow(t, dbURL, `SELECT indexdef FROM pg_indexes WHERE indexname = 'run_streams_build_task_key'`, nil, &def)
+	const want = "CREATE INDEX run_streams_build_task_key ON public.run_streams USING btree (run_name) WHERE (task_key = 0)"
 	if def != want {
-		t.Errorf("run_streams_build = %q, want %q", def, want)
+		t.Errorf("run_streams_build_task_key = %q, want %q", def, want)
 	}
 }
 
@@ -177,6 +178,6 @@ func TestBuildStreamsMigrations(t *testing.T) {
 func insertNamedStream(t *testing.T, dbURL, uid, name string, vikunjaID int64, minutes int) {
 	t.Helper()
 	at := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC).Add(time.Duration(minutes) * time.Minute)
-	storetest.Exec(t, dbURL, `INSERT INTO run_streams (task_uid, run_name, vikunja_id, created_at, updated_at)
+	storetest.Exec(t, dbURL, `INSERT INTO run_streams (task_uid, run_name, task_key, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $4)`, uid, name, vikunjaID, at)
 }
