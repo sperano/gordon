@@ -111,7 +111,7 @@ func (f *fakeGit) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	switch o {
 	case "pull":
-		reply(w, map[string]any{"state": cmp.Or(f.state, pullOpen), "head": map[string]string{"sha": f.head, "ref": "kelos/vikunja-5"},
+		reply(w, map[string]any{"state": cmp.Or(f.state, pullOpen), "head": map[string]string{"sha": f.head, "ref": "kelos/task-5"},
 			"base": map[string]string{"ref": f.baseRef}})
 	case "read-commit":
 		reply(w, map[string]any{"sha": prHead, "tree": map[string]string{"sha": headTree}})

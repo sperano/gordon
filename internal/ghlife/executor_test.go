@@ -210,7 +210,7 @@ const runName = "pr-followup-vigie-4-c77"
 
 func runs() fakeRuns {
 	return fakeRuns{runName: store.RunInfo{Name: runName, Family: run.PRFollowUp, Model: "claude-opus-5-5",
-		Effort: "high", TaskUID: "uid-1", Identity: run.Identity{Family: run.PRFollowUp, PR: 4, HeadRef: "kelos/vikunja-5"}}}
+		Effort: "high", TaskUID: "uid-1", Identity: run.Identity{Family: run.PRFollowUp, PR: 4, HeadRef: "kelos/task-5"}}}
 }
 
 func start() action.Action { return action.Notice(pr4, notice.Start, runName) }

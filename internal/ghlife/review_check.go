@@ -165,8 +165,6 @@ func (e *Executor) unfinishedText(ctx context.Context, name string, t Target) (s
 	if err != nil || !repo.Private {
 		return notice.ReviewUnfinishedText(u), err
 	}
-	if u.TaskURL, err = e.Links.RefPage(ctx, task); err != nil {
-		return "", err
-	}
+	u.TaskURL = e.Links.RefPage(task)
 	return notice.ReviewUnfinishedText(u), nil
 }

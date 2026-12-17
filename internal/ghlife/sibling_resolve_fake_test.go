@@ -34,7 +34,7 @@ const (
 const (
 	laterPR   = 4
 	earlierPR = 9
-	prBranch  = "kelos/vikunja-5"
+	prBranch  = "kelos/task-5"
 )
 
 // side is the tests' side branch: pull request 4's head against 9's.
@@ -72,7 +72,7 @@ func newFakeRepo(t *testing.T) *fakeRepo {
 	f := &fakeRepo{
 		pulls: map[int]*fakePull{
 			laterPR:   {state: pullOpen, head: prHead, ref: prBranch},
-			earlierPR: {state: "closed", merged: true, head: sibHead, ref: "kelos/vikunja-7"},
+			earlierPR: {state: "closed", merged: true, head: sibHead, ref: "kelos/task-7"},
 		},
 		refs:   map[string]string{side: sideHead, "main": baseTip, prBranch: prHead},
 		holds:  map[string]bool{sideHead + ">" + prHead: true, sideHead + ">" + sibHead: true},

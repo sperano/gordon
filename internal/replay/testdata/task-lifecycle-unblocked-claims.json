@@ -53,8 +53,7 @@
     "gordon_ids": [
       {
         "task_id": 4111,
-        "gordon_id": 111,
-        "vikunja_branch": true
+        "gordon_id": 111
       }
     ]
   },
@@ -70,15 +69,13 @@
         "runs": [
           {
             "name": "grdn-111-hollingsworth-impl-opus",
-            "branch": "kelos/vikunja-4111",
+            "branch": "kelos/task-111",
             "identity": {
               "family": "task-implement",
               "project": "hollingsworth",
               "variant": "claude-opus",
               "task_id": 4111,
-              "gordon_task_id": 111,
-              "gordon_lead": true,
-              "vikunja_branch": true
+              "gordon_task_id": 111
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",

@@ -71,7 +71,7 @@ func (f *readinessFakes) OpenPullRequests(_ context.Context, repo string) ([]ups
 }
 
 func candidatePR(n int, head string) event.PullRequest {
-	return event.PullRequest{Repository: rdRepo, Number: n, State: "open", Author: "sperano", HeadRef: fmt.Sprintf("kelos/vikunja-%d", 50+n),
+	return event.PullRequest{Repository: rdRepo, Number: n, State: "open", Author: "sperano", HeadRef: fmt.Sprintf("kelos/task-%d", 50+n),
 		HeadSHA: head, HeadRepo: rdRepo, CreatedAt: rdNow.Add(-time.Hour)}
 }
 
@@ -83,7 +83,7 @@ func readinessReader(f *readinessFakes, cfg profile.Config, prs ...event.PullReq
 		id := int64(50 + pr.Number)
 		tasks.tasks[id] = event.Task{ID: id}
 	}
-	return StateReader{Config: cfg, Tasks: tasks, Thread: tasks, PRs: gh, History: gh,
+	return StateReader{Config: cfg, Tasks: tasks, Thread: tasks, PRs: gh, History: gh, Refs: &fakeRefs{},
 		Linked: f, Readiness: Readiness{GitHub: f, Kelos: f, Ntfy: f, Open: f, Now: func() time.Time { return rdNow }}}
 }
 
@@ -121,8 +121,8 @@ func TestStateReaderReadsOnePullRequestsReadiness(t *testing.T) {
 }
 
 // TestStateReaderReadsAGordonBranchsReadiness: a candidate on a
-// kelos/task-<id> branch reads everything of the Vikunja task its Gordon
-// id resolves to, the task carrying that Gordon id; a failed resolution
+// kelos/task-<id> branch reads everything of the task its Gordon id
+// resolves to, the task carrying that Gordon id; a failed resolution
 // reads nothing past the pull request.
 func TestStateReaderReadsAGordonBranchsReadiness(t *testing.T) {
 	pr := candidatePR(4, rdHead)

@@ -50,8 +50,8 @@ const (
 
 // reviewDispatch is one reviewer's submission and the supersede of the
 // older heads' reviews that waits for it.
-var reviewDispatch = []string{"submit-task:kelos/kelos-agents/grdn-7-vigie-challenger-4-abc12345",
-	"supersede-reviews:kelos/kelos-agents/grdn-7-vigie-challenger-4-abc12345"}
+var reviewDispatch = []string{"submit-task:kelos/kelos-agents/grdn-5-vigie-challenger-4-abc12345",
+	"supersede-reviews:kelos/kelos-agents/grdn-5-vigie-challenger-4-abc12345"}
 
 func TestReviewGates(t *testing.T) {
 	r := router()
@@ -142,14 +142,14 @@ func TestReadyForReviewAfterDraftPush(t *testing.T) {
 	r := router()
 	stillDraft := openPR()
 	stillDraft.Draft = true
-	push := prOpts{action: "synchronize", author: "sperano", head: "kelos/vikunja-5", draft: true}
+	push := prOpts{action: "synchronize", author: "sperano", head: "kelos/task-5", draft: true}
 	fd := family(t, r.Decide(prEvent(t, push), withLinked(route.State{PullRequest: stillDraft}), replay.Ledger{}))
 	expectFamily(t, fd, run.PRReview, route.Ignore, route.ReasonDraft)
 
-	ready := prOpts{action: "ready_for_review", author: "sperano", head: "kelos/vikunja-5", sha: oldHead}
+	ready := prOpts{action: "ready_for_review", author: "sperano", head: "kelos/task-5", sha: oldHead}
 	fd = family(t, r.Decide(prEvent(t, ready), withLinked(route.State{PullRequest: openPR()}), replay.Ledger{}))
 	expectFamily(t, fd, run.PRReview, route.Dispatch, "")
-	want := "grdn-7-vigie-challenger-4-" + freshHead
+	want := "grdn-5-vigie-challenger-4-" + freshHead
 	if len(fd.Runs) != 1 || fd.Runs[0].Name != want || fd.Runs[0].Identity.HeadSHA != freshHead {
 		t.Fatalf("runs %+v, want one named %s on %s", fd.Runs, want, freshHead)
 	}
@@ -158,7 +158,7 @@ func TestReadyForReviewAfterDraftPush(t *testing.T) {
 	}
 
 	led := replay.Ledger{Runs: []route.RunRecord{{Name: want, Active: true}}}
-	for _, later := range []prOpts{ready, {action: "synchronize", author: "sperano", head: "kelos/vikunja-5"}} {
+	for _, later := range []prOpts{ready, {action: "synchronize", author: "sperano", head: "kelos/task-5"}} {
 		fd = family(t, r.Decide(prEvent(t, later), withLinked(route.State{PullRequest: openPR()}), led))
 		expectFamily(t, fd, run.PRReview, route.Duplicate, route.ReasonRunActive)
 		if len(fd.Runs) != 0 || len(fd.Actions) != 0 {
@@ -180,8 +180,8 @@ func TestReviewRunNameFromFreshBranch(t *testing.T) {
 		want string
 	}{
 		{"agent branch", prOpts{action: "opened", author: "sperano", head: "feature"}, openPR(),
-			"grdn-7-vigie-challenger-4-abc12345"},
-		{"other branch", prOpts{action: "synchronize", author: "sperano", head: "kelos/vikunja-5"}, other,
+			"grdn-5-vigie-challenger-4-abc12345"},
+		{"other branch", prOpts{action: "synchronize", author: "sperano", head: "kelos/task-5"}, other,
 			"notask-vigie-challenger-4-abc12345"},
 	}
 	for _, c := range cases {
@@ -199,14 +199,14 @@ func TestReviewRunsDeduplicateAndRefuse(t *testing.T) {
 	o := prOpts{action: "synchronize", author: "sperano", head: "feature"}
 	pr := openPR()
 	pr.Files = []string{"cmd/main.go"}
-	led := replay.Ledger{Runs: []route.RunRecord{{Name: "grdn-7-vigie-challenger-4-abc12345", Active: true}}}
+	led := replay.Ledger{Runs: []route.RunRecord{{Name: "grdn-5-vigie-challenger-4-abc12345", Active: true}}}
 	fd := family(t, r.Decide(prEvent(t, o), withLinked(route.State{PullRequest: pr}), led))
-	if fd.Outcome != route.Dispatch || len(fd.Runs) != 1 || fd.Runs[0].Name != "grdn-7-vigie-idiomatic-go-4-abc12345" {
+	if fd.Outcome != route.Dispatch || len(fd.Runs) != 1 || fd.Runs[0].Name != "grdn-5-vigie-idiomatic-go-4-abc12345" {
 		t.Errorf("partial duplicate: %+v", fd)
 	}
-	allActive := replay.Ledger{Runs: append(slices.Clone(led.Runs), route.RunRecord{Name: "grdn-7-vigie-idiomatic-go-4-abc12345", Active: true})}
+	allActive := replay.Ledger{Runs: append(slices.Clone(led.Runs), route.RunRecord{Name: "grdn-5-vigie-idiomatic-go-4-abc12345", Active: true})}
 	expectFamily(t, family(t, r.Decide(prEvent(t, o), withLinked(route.State{PullRequest: pr}), allActive)), run.PRReview, route.Duplicate, route.ReasonRunActive)
-	led.Runs = append(led.Runs, route.RunRecord{Name: "grdn-7-vigie-idiomatic-go-4-abc12345", Exists: true})
+	led.Runs = append(led.Runs, route.RunRecord{Name: "grdn-5-vigie-idiomatic-go-4-abc12345", Exists: true})
 	expectFamily(t, family(t, r.Decide(prEvent(t, o), withLinked(route.State{PullRequest: pr}), led)), run.PRReview, route.Duplicate, route.ReasonRunExists)
 	none := router()
 	none.Config.CommonReviewer = nil
@@ -225,8 +225,8 @@ func TestReviewRunsDeduplicateAndRefuse(t *testing.T) {
 // `pr open` and announces the PR, and moves no card: Gordon's status
 // (review) is the decision's.
 func TestPROpenOnAnOpenTask(t *testing.T) {
-	agent := prOpts{action: "opened", author: "sperano", head: "kelos/vikunja-5"}
-	open := &event.Task{ID: 5, Labels: []string{"in progress"}}
+	agent := prOpts{action: "opened", author: "sperano", head: "kelos/task-5"}
+	open := &event.Task{ID: 5, GordonID: 5, Labels: []string{"in progress"}}
 	d := router().Decide(prEvent(t, agent), withLinked(route.State{PullRequest: openPR(), Task: open}), replay.Ledger{})
 	if len(d.Families) != 2 {
 		t.Fatalf("families %+v", d.Families)
@@ -248,8 +248,8 @@ func TestPROpenOnAnOpenTask(t *testing.T) {
 
 func TestTaskLink(t *testing.T) {
 	r := router()
-	agent := prOpts{action: "opened", author: "sperano", head: "kelos/vikunja-5"}
-	done := &event.Task{ID: 5, Done: true, Labels: []string{"pr open"}}
+	agent := prOpts{action: "opened", author: "sperano", head: "kelos/task-5"}
+	done := &event.Task{ID: 5, GordonID: 5, Done: true, Labels: []string{"pr open"}}
 	d := r.Decide(prEvent(t, agent), withLinked(route.State{PullRequest: openPR(), Task: done}), replay.Ledger{})
 	if len(d.Families) != 2 {
 		t.Fatalf("families %+v", d.Families)
@@ -257,11 +257,11 @@ func TestTaskLink(t *testing.T) {
 	if got := keys(d.Families[1].Actions); !slices.Equal(got, []string{"post-notice:vikunja/task/5:pr-open:sperano/vigie#4"}) {
 		t.Errorf("pr-open on a done, labelled task: %v", got)
 	}
-	other := r.Decide(prEvent(t, agent), withLinked(route.State{PullRequest: openPR(), Task: &event.Task{ID: 6}}), replay.Ledger{})
+	other := r.Decide(prEvent(t, agent), withLinked(route.State{PullRequest: openPR(), Task: &event.Task{ID: 6, GordonID: 6}}), replay.Ledger{})
 	expectFamily(t, other.Families[1], run.PROpen, route.Retry, route.ReasonStateUnavailable)
-	closed := prOpts{action: "closed", author: "sperano", head: "kelos/vikunja-5"}
+	closed := prOpts{action: "closed", author: "sperano", head: "kelos/task-5"}
 	shut := &event.PullRequest{Repository: repo, Number: 4, State: "closed"}
-	labelled := &event.Task{ID: 5, Labels: []string{"in progress", "pr open", "action-needed"}}
+	labelled := &event.Task{ID: 5, GordonID: 5, Labels: []string{"in progress", "pr open", "action-needed"}}
 	fd := family(t, r.Decide(prEvent(t, closed), withLinked(route.State{PullRequest: shut, Task: labelled}), replay.Ledger{}))
 	want := []string{"remove-label:vikunja/task/5:pr open"}
 	if fd.Family != run.MergeClose || !slices.Equal(keys(fd.Actions), want) {
@@ -278,13 +278,13 @@ func TestTaskLink(t *testing.T) {
 	if steps := fd.Actions[len(fd.Actions)-1]; steps.After != fd.Actions[len(fd.Actions)-2].Key {
 		t.Errorf("merge-steps waits for %q, want the merged notice", steps.After)
 	}
-	draft := prOpts{action: "opened", author: "sperano", head: "kelos/vikunja-5", draft: true}
+	draft := prOpts{action: "opened", author: "sperano", head: "kelos/task-5", draft: true}
 	both := r.Decide(prEvent(t, draft), withLinked(route.State{PullRequest: openPR(), Task: labelled}), replay.Ledger{})
 	expect(t, both, route.Act, "")
-	edited := r.Decide(prEvent(t, prOpts{action: "edited", author: "sperano", head: "kelos/vikunja-5"}), withLinked(route.State{PullRequest: openPR()}), replay.Ledger{})
+	edited := r.Decide(prEvent(t, prOpts{action: "edited", author: "sperano", head: "kelos/task-5"}), withLinked(route.State{PullRequest: openPR()}), replay.Ledger{})
 	expect(t, edited, route.Ignore, route.ReasonActionNotRouted)
 	for _, a := range []string{"edited", "labeled"} {
-		unrouted := r.Decide(prEvent(t, prOpts{action: a, author: "sperano", head: "kelos/vikunja-5"}), route.State{}, replay.Ledger{})
+		unrouted := r.Decide(prEvent(t, prOpts{action: a, author: "sperano", head: "kelos/task-5"}), route.State{}, replay.Ledger{})
 		expect(t, unrouted, route.Ignore, route.ReasonActionNotRouted)
 	}
 	closedFeature := r.Decide(prEvent(t, prOpts{action: "closed", author: "sperano", head: "feature"}), route.State{}, replay.Ledger{})

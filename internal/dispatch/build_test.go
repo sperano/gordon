@@ -77,9 +77,9 @@ func golden(t *testing.T, name string) json.RawMessage {
 	return b
 }
 
-// ledger is an empty ledger whose tasks' runs are keyed by key, by
-// legacyKey when zero.
-type ledger struct{ key run.TaskKey }
+// ledger is an empty ledger whose tasks' rows have Gordon id gordonID,
+// sampleGordonID when zero.
+type ledger struct{ gordonID int64 }
 
 func (ledger) SeenDelivery(string) bool                       { return false }
 func (ledger) HandledRequest(string) bool                     { return false }
@@ -88,11 +88,11 @@ func (ledger) TaskRuns(int64, []run.Family) []route.RunRecord { return nil }
 func (ledger) TaskStatus(int64) string                        { return route.StatusQueued }
 func (ledger) TaskArchived(int64) bool                        { return false }
 func (ledger) TaskDeleted(int64) bool                         { return false }
-func (l ledger) RunTask(int64, route.TaskSeed) run.TaskKey {
-	if l.key == (run.TaskKey{}) {
-		return legacyKey
+func (l ledger) RunTask(int64, route.TaskSeed) int64 {
+	if l.gordonID == 0 {
+		return sampleGordonID
 	}
-	return l.key
+	return l.gordonID
 }
 func (ledger) PRRuns(string, int) []route.RunRecord { return nil }
 
@@ -124,7 +124,7 @@ func sampleTranscript() store.RecentTranscript {
 		{ID: 2, At: at(5), Source: store.SourceVikunja, Kind: store.KindOwnerMessage, Author: "eric",
 			Ref: "https://vikunja.example/tasks/1624#comment-1", Body: "<p>earlier</p>"},
 		{ID: 3, At: at(6), Source: store.SourceGordon, Kind: store.KindRunEvent, Author: "claude-opus",
-			Detail: "queued", Ref: "vik-1624-gordon-impl-opus"},
+			Detail: "queued", Ref: "grdn-2051-gordon-impl-opus"},
 	}}
 }
 
@@ -133,9 +133,9 @@ func sampleTranscript() store.RecentTranscript {
 type sample struct {
 	delivery event.Delivery
 	state    route.State
-	// key is how the task's runs are keyed (route.Ledger.RunTask),
-	// legacyKey when zero.
-	key run.TaskKey
+	// gordonID is the Gordon id of the task's row (route.Ledger.RunTask),
+	// sampleGordonID when zero.
+	gordonID int64
 }
 
 // vikunjaTask is the task whose start waited for its blocker (its row
@@ -159,20 +159,20 @@ func taskUpdated(t event.Task, variant string) sample {
 		"task": map[string]any{"id": t.ID, "project_id": t.ProjectID, "title": t.Title, "description": t.Description,
 			"labels": labels, "assignees": []map[string]string{{"username": variant}}},
 		"doer": map[string]string{"username": "eric"}}})
-	return sample{event.Delivery{Source: event.SourceTask, Body: body}, route.State{Task: &t}, run.TaskKey{}}
+	return sample{event.Delivery{Source: event.SourceTask, Body: body}, route.State{Task: &t}, 0}
 }
 
 func freshPR() event.PullRequest {
 	return event.PullRequest{Repository: "sperano/gordon", Number: prNumber, Title: "Add dispatch",
 		URL: "https://github.com/sperano/gordon/pull/7", State: event.PullRequestOpen, Author: "gordon-cole-ai[bot]",
-		HeadRef: "kelos/vikunja-1624", HeadSHA: headSHA, HeadRepo: "sperano/gordon", BaseRef: "main",
+		HeadRef: "kelos/task-2051", HeadSHA: headSHA, HeadRepo: "sperano/gordon", BaseRef: "main",
 		Files: []string{"README.md"}}
 }
 
 // linkedTask is the sample PR's linked task as the worker reads it: its
-// row's agent, and its Vikunja labels.
+// row's agent, and its labels.
 func linkedTask(labels ...string) *route.PRTask {
-	return &route.PRTask{Ref: run.VikunjaRef(1624), ID: 1624, GordonID: legacyGordonID, Agent: "claude-opus", Labels: labels}
+	return &route.PRTask{Ref: run.GordonRef(sampleGordonID), ID: taskID, Agent: "claude-opus", Labels: labels}
 }
 
 func github(kind string, payload map[string]any) event.Delivery {
@@ -191,7 +191,7 @@ func prComment() sample {
 	return sample{github("issue_comment", map[string]any{"action": "created", "sender": map[string]string{"login": "sperano"},
 		"issue": map[string]any{"number": prNumber, "pull_request": map[string]any{}},
 		"comment": map[string]any{"id": 555, "node_id": "IC_555", "body": "/gordon rebase please",
-			"html_url": "https://github.com/sperano/gordon/pull/7#issuecomment-555"}}), route.State{PullRequest: &pr, PRTask: linkedTask()}, run.TaskKey{}}
+			"html_url": "https://github.com/sperano/gordon/pull/7#issuecomment-555"}}), route.State{PullRequest: &pr, PRTask: linkedTask()}, 0}
 }
 
 func prOpened() sample { return prOpenedIn(freshPR().Repository) }
@@ -204,7 +204,7 @@ func prOpenedIn(repo string) sample {
 		"pull_request": map[string]any{"number": prNumber, "title": pr.Title, "html_url": pr.URL, "state": "open",
 			"user": map[string]string{"login": pr.Author},
 			"head": map[string]any{"ref": pr.HeadRef, "sha": headSHA, "repo": map[string]string{"full_name": pr.HeadRepo}},
-			"base": map[string]any{"ref": "main"}}}), route.State{PullRequest: &pr, PRTask: linkedTask()}, run.TaskKey{}}
+			"base": map[string]any{"ref": "main"}}}), route.State{PullRequest: &pr, PRTask: linkedTask()}, 0}
 }
 
 // conflicted is the conflict reconciliation's delivery of a confirmed
@@ -226,7 +226,7 @@ func conflictedTitled(title string) sample {
 			"base":   map[string]any{"ref": "main", "sha": baseSHA},
 			"labels": []map[string]string{{"name": "kelos:claude-opus"}}}})
 	d.Headers[event.SyntheticHeader] = "reconcile"
-	return sample{d, route.State{PullRequest: &pr, PRTask: linkedTask()}, run.TaskKey{}}
+	return sample{d, route.State{PullRequest: &pr, PRTask: linkedTask()}, 0}
 }
 
 // prepared routes and prepares a sample, returning its one run.
@@ -254,7 +254,7 @@ func preparedBy(t *testing.T, b dispatch.Builder, s sample, family run.Family) (
 // decided is the family decision of s with its Tasks built by b.
 func decided(t *testing.T, b dispatch.Builder, s sample, family run.Family) route.FamilyDecision {
 	t.Helper()
-	dec := route.Router{Config: b.Routing}.DecideAuthenticated(s.delivery, s.state, ledger{key: s.key})
+	dec := route.Router{Config: b.Routing}.DecideAuthenticated(s.delivery, s.state, ledger{gordonID: s.gordonID})
 	ev, err := event.Parse(s.delivery)
 	if err != nil {
 		t.Fatal(err)
@@ -291,10 +291,6 @@ func TestTasksMatchGoldens(t *testing.T) {
 		{"pr-followup", prComment(), run.PRFollowUp, profile.ModeFollowUp},
 		{"pr-review", prOpened(), run.PRReview, profile.ModeReview},
 		{"pr-conflict", conflicted(), run.PRConflict, profile.ModeFollowUp},
-		// A task whose runs are keyed by its Gordon id.
-		{"implement-task-id", byGordonID(taskUpdated(vikunjaTask(gordonID), "claude-opus")), run.TaskImplement, profile.ModeImplement},
-		{"followup-answer-task-id", byGordonID(messageSent(vikunjaTask(gordonID))), run.TaskFollowUpAnswer, profile.ModeAnswer},
-		{"pr-followup-task-branch", onTaskBranch(prComment()), run.PRFollowUp, profile.ModeFollowUp},
 	}
 	for _, tc := range cases {
 		t.Run(tc.golden, func(t *testing.T) { matchBuiltGolden(t, cfg, tc.golden, tc.sample, tc.family, tc.mode) })
@@ -368,18 +364,18 @@ func TestPermissionModes(t *testing.T) {
 		discuss                bool
 		branch                 string
 	}{
-		{taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement, "default", "", "gordon", false, "kelos/vikunja-1624"},
-		{taskUpdated(vikunjaTask(gordonID, "discuss"), "claude-opus"), run.TaskDiscuss, "discuss-default", "", "gordon-readonly", true, "kelos/vikunja-1624"},
-		{messageSent(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp, "default", "", "gordon", false, "kelos/vikunja-1624"},
+		{taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement, "default", "", "gordon", false, "kelos/task-2051"},
+		{taskUpdated(vikunjaTask(gordonID, "discuss"), "claude-opus"), run.TaskDiscuss, "discuss-default", "", "gordon-readonly", true, "kelos/task-2051"},
+		{messageSent(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp, "default", "", "gordon", false, "kelos/task-2051"},
 		{messageSent(vikunjaTask(gordonID)), run.TaskFollowUpAnswer, "default", "", "gordon", false, ""},
 		{messageSent(vikunjaTask(gordonID, "discuss")), run.TaskFollowUpDiscuss, "discuss-default", "", "gordon-readonly", true, ""},
-		{prComment(), run.PRFollowUp, "default", "", "gordon", false, "kelos/vikunja-1624"},
+		{prComment(), run.PRFollowUp, "default", "", "gordon", false, "kelos/task-2051"},
 		{prOpened(), run.PRReview, "review", "pr-review", "gordon", false, ""},
-		{taskUpdated(vikunjaTask(puckdbID), "claude-opus"), run.TaskImplement, "puckdb", "image-build-submitter", "puckdb", false, "kelos/vikunja-1624"},
-		{taskUpdated(vikunjaTask(puckdbID, "discuss"), "claude-opus"), run.TaskDiscuss, "puckdb-discuss", "kelos-discuss", "puckdb-readonly", true, "kelos/vikunja-1624"},
+		{taskUpdated(vikunjaTask(puckdbID), "claude-opus"), run.TaskImplement, "puckdb", "image-build-submitter", "puckdb", false, "kelos/task-2051"},
+		{taskUpdated(vikunjaTask(puckdbID, "discuss"), "claude-opus"), run.TaskDiscuss, "puckdb-discuss", "kelos-discuss", "puckdb-readonly", true, "kelos/task-2051"},
 		{prOpenedIn("sperano/puckdb"), run.PRReview, "puckdb-review", "pr-review", "puckdb", false, ""},
-		{taskUpdated(vikunjaTask(mactestID), "claude-opus"), run.TaskImplement, "mactest", "", "solitaire", false, "kelos/vikunja-1624"},
-		{taskUpdated(vikunjaTask(mactestID, "discuss"), "claude-opus"), run.TaskDiscuss, "mactest-discuss", "", "solitaire-readonly", true, "kelos/vikunja-1624"},
+		{taskUpdated(vikunjaTask(mactestID), "claude-opus"), run.TaskImplement, "mactest", "", "solitaire", false, "kelos/task-2051"},
+		{taskUpdated(vikunjaTask(mactestID, "discuss"), "claude-opus"), run.TaskDiscuss, "mactest-discuss", "", "solitaire-readonly", true, "kelos/task-2051"},
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.family)+"/"+tc.profile, func(t *testing.T) {

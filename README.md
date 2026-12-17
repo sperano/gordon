@@ -55,7 +55,9 @@ labels, ntfy and auto-merge.
   separate word (`<source>-<subject>-<reviewer>-<detail>`): a run tied to a
   task leads with `grdn-<Gordon id>` (`grdn-<task>` below; a task with no
   row gets one before its run is named), one on a PR with no task with
-  `notask-`; a task-led name that would pass the 63-character label limit
+  `notask-`, and a limit restart of a task run stored without a Gordon id
+  with `notask-<ledger key>` (it keeps its `kelos/vikunja-<ledger key>`
+  branch); a task-led name that would pass the 63-character label limit
   keeps its lead and carries the workspace's code (the first 8 hex digits of
   its SHA-256) in place of the workspace. Implementation
   `grdn-<task>-<project>-impl-<short variant>`, ops
@@ -68,12 +70,9 @@ labels, ntfy and auto-merge.
   `grdn-<task>-<project>-triage-b<batch>`, post-merge step (mode
   `model-free`) `grdn-<task>-<project>-step<n>-<merge8>`, its attempts after
   the first ending `-a<attempt>` instead of `-retry<n>`. A task's runs push
-  its agent branch, `kelos/task-<Gordon id>`, or `kelos/vikunja-<Vikunja
-  id>` for a task whose runs pushed it before (its row marked by
-  `0029_vikunja_run_names`, or a `vik-` run, or a `grdn-` run that kept that
-  branch): the name and the branch are keyed apart. On an agent PR (either
-  branch, the lead the Gordon id of the task it names: a `kelos/task-<id>`
-  head's own id, `notask-` for a `kelos/vikunja-<id>` head without a row):
+  its agent branch, `kelos/task-<Gordon id>`, whatever its ledger key: the
+  Gordon id alone names a run and a branch. On an agent PR (a
+  `kelos/task-<id>` head, its id the lead):
   follow-up `grdn-<task>-<workspace>-followup-<pr>-<code><id>` (request kind
   `cmt`, `inl` or `rev`), review
   `grdn-<task>-<workspace>-<reviewer>-<pr>-<sha8>` (`pr-challenger`
@@ -81,17 +80,15 @@ labels, ntfy and auto-merge.
   `grdn-<task>-<workspace>-conflict-<pr>-<base8>-<head8>`. Otherwise:
   `notask-<workspace>-followup-<pr>-<code><id>`,
   `notask-<workspace>-<reviewer>-<pr>-<sha8>`, `notask-<route
-  hash>-conflict-<pr>-<base8>-<head8>`. Runs that already exist keep their
-  `task-<Gordon id>` or `vik-<Vikunja id>` names: parsers of Task names and
-  branches (cancel, review-round cap, conflict start notice,
-  limit-restart groups, `task_pull_requests` linking) read the three leads
-  and both branches, the router's duplicate check and the conflict
-  reconciler find a run under its former name (`run.Identity.FormerNames`),
-  and the older names of runs started before the scheme, the older `pr-`
-  prefix included. A follow-up of a message sent through Gordon (a `do` or
-  `plan`
-  command) is named `…-followup-msg<id>` after the message, where a
-  comment's is `…-followup-cmt<id>`.
+  hash>-conflict-<pr>-<base8>-<head8>` (a `kelos/vikunja-<id>` head names
+  no task). Parsers of Task names and branches (review-round cap,
+  conflict start notice, limit-restart groups, `task_pull_requests`
+  linking) read the `grdn-` lead and `kelos/task-` branches only, plus the
+  `notask-` and older `pr-` names; a run named `task-<Gordon id>` or
+  `vik-<Vikunja id>` before is no longer found by its task. A follow-up
+  of a message sent through Gordon (a `do` or `plan` command) is named
+  `…-followup-msg<id>` after the message, where a comment's is
+  `…-followup-cmt<id>`.
 - `internal/profile`: Resolved execution profiles: variant (agent, model,
   image, credentials), effort, permission mode and a named capability
   profile (ServiceAccount, read-only Workspace, capabilities) from trusted
@@ -115,7 +112,7 @@ labels, ntfy and auto-merge.
   owner comment on an agent pull request); Vikunja's webhooks are an
   unknown source; an agent pull request is one
   linked to a task by
-  its `kelos/task-<Gordon id>` or `kelos/vikunja-<Vikunja id>` branch); a
+  its `kelos/task-<Gordon id>` branch); a
   run on a pull request takes its variant, cores and memory limit from that
   linked task (its row's agent, else the project's default agent) and never
   from the pull request's labels; the task lifecycle families, decided on
@@ -587,6 +584,10 @@ labels, ntfy and auto-merge.
   parent's status alone). No run's token reaches them.
   No tool sends the owner's `do` or `plan`: their text would become a
   run's spec as the owner's words; an ask starts a run with `start_task`.
+  The ask token's `initialize` instructions (`askInstructions`) list
+  every write it has, task writes and ask-only tools alike, each sent
+  only when the owner's message asks for it, the rule every ask-only
+  tool's description repeats.
   Every token, `global-chat`'s included, also reads
   the GitHub App's stored rate limits (`github_rate_limits`).
 - `internal/argocd`: ArgoCD Application reads through the Kubernetes API:
