@@ -12,7 +12,7 @@ import (
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// Legacy Task labels a drag-cancel selects on (drag_cancel.py).
+// Legacy Task labels a cancellation selects on (drag_cancel.py).
 const (
 	TaskLabel = "vikunja.spe.quebec/task"
 	RoleLabel = "vikunja.spe.quebec/role"

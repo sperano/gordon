@@ -201,7 +201,7 @@ func (e *Executor) variantLimit(r store.SubmitRun) int {
 }
 
 // locked reports a submission created under the admission lock: a checked
-// one, or a run a drag-cancel can stop (run.AgentFamilies). Any other is
+// one, or a run a cancel can stop (run.AgentFamilies). Any other is
 // created without the lock.
 func (e *Executor) locked(r store.SubmitRun) bool {
 	return e.checked(r) || slices.Contains(run.AgentFamilies, r.Family)

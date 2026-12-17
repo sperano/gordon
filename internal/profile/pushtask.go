@@ -24,7 +24,7 @@ type PushTask struct {
 	// directories); a push matches when a file it changed matches one.
 	Paths []string `json:"paths"`
 	// ProjectID is the Vikunja project the task is created in: a
-	// configured project, so its card in Doing starts a run.
+	// configured project, so a start command starts its run.
 	ProjectID int64 `json:"project_id"`
 	// Title and Description (HTML) are the task's, with the placeholders
 	// PushTaskPlaceholders replaced.

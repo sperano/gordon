@@ -203,7 +203,7 @@ type Config struct {
 	AlertTriage *AlertTriage `json:"alert_triage,omitempty"`
 }
 
-// Policy holds the labels, buckets and identities routing keys on.
+// Policy holds the labels and identities routing keys on.
 type Policy struct {
 	VikunjaOwner       string   `json:"vikunja_owner"`
 	GitHubOwner        string   `json:"github_owner"`

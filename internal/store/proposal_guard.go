@@ -93,7 +93,8 @@ func refuseUnapprovedRuns(ctx context.Context, tx pgx.Tx, dec *route.Decision) e
 
 // startRun reports a run that starts a task's work: an implementation or
 // discuss run (run.AgentFamilies), whichever family dispatches it (a
-// card moved into Doing, or a start command's task-command family).
+// start command's task-command family, or a queued start its blockers
+// released).
 func startRun(rn route.Run) bool { return slices.Contains(run.AgentFamilies, rn.Identity.Family) }
 
 // startRunTasks are the Vikunja tasks of the decision's start runs.

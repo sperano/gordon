@@ -120,16 +120,16 @@ labels, ntfy and auto-merge.
   linked task (its row's agent, else the project's default agent) and never
   from the pull request's labels; the task lifecycle families, decided on
   Gordon's own synthetic `task.updated` of a task it changed (the start a
-  queued task still waits to make, blocker waits and start notices, the
+  queued task still waits to make and its start notice, the
   done cleanup that closes a task marked done (its live runs cancelled), each decided from the
   task row's status and never from a label of Gordon's state, which it
   neither reads nor writes (`in progress`, `action-needed`, `queued`),
   subtask chains (stepping while the parent's row is under way, each subtask
   started by a start command the chain queues, whose own decision posts the
-  chain-started notice as it makes the subtask running; no card moved), the
-  notice on a start waiting for its blockers) and the requeues of related tasks; the
+  chain-started notice as it makes the subtask running; no card moved))
+  and the requeues of related tasks; the
   task's status change (the row's `tasks.status`, Gordon's own: a started
-  run makes it running, a blocker wait queued, a
+  run makes it running, a start waiting for its blockers queued, a
   start command running or, waiting for its blockers, queued, a cancel
   command backlog, a chain running, queued, waiting on you or, complete, in
   review, a post-merge step running or waiting on you, an agent PR opened
@@ -139,8 +139,7 @@ labels, ntfy and auto-merge.
   end puts the task back in review while its pull request is open; except on
   a task done or won't do, which its read-only answer leaves closed), a
   close command won't do, a task marked done done or, with the Won't Do
-  label, won't do) and the card each configured task's `task.updated` shows
-  of it, outside the families and their outcomes; the review-round caps and
+  label, won't do), outside the families and their outcomes; the review-round caps and
   superseded reviews (no start notice on a pull request); the conflict runs;
   the PR readiness verdict and its writes; the push-trigger rules (a push to
   a rule's branch touching its paths, and the catch-up once the rule's task
