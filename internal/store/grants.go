@@ -89,11 +89,13 @@ var workerUpdates = map[string]string{
 	// again, never sets it (only the retired import did, as the schema owner),
 	// and fills its cores and memory choices while they are unset.
 	// The sync and a create-task's stamp fill a description still unset;
-	// only the web role edits one (webDescriptionColumns). The owner's
+	// the web role (webDescriptionColumns) and an ask's edit_description
+	// through the worker's MCP server (EditAskDescription) edit one. The owner's
 	// delete command marks a row deleted. It sets a task's origin
 	// from its label, never clears it.
 	"tasks": "project, title, status, mode, agent, effort, flag_local, flag_manual_steps, flag_fix_suggestions, " +
-		"flag_auto_merge, origin, cores, memory, archived_at, deleted_at, description, updated_at",
+		"flag_auto_merge, origin, cores, memory, archived_at, deleted_at, description, description_format, " +
+		"description_edited_at, description_edited_by, updated_at",
 	// A merge binds a task's declared steps; their recipe, arguments and
 	// position are fixed once declared.
 	"post_merge_steps": "merge_sha, repository, pr_number, bound_at",
