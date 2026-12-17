@@ -119,7 +119,7 @@ func (r Router) taskUpdated(ev event.Event, st State, led Ledger) Decision {
 		func() (FamilyDecision, bool) { return r.blockerWait(proj, fresh, start, mv.mark) },
 		func() (FamilyDecision, bool) { return r.doneClose(proj, fresh, led) },
 		func() (FamilyDecision, bool) { return r.chain(proj, st, led, mv) },
-		func() (FamilyDecision, bool) { return r.agentSubtasks(proj, st) },
+		func() (FamilyDecision, bool) { return r.agentSubtasks(proj, st, led) },
 		func() (FamilyDecision, bool) { return r.pushCatchUp(fresh, st.PushHead) },
 		func() (FamilyDecision, bool) { return r.postMergeSteps(proj, fresh, st, led) },
 	} {
