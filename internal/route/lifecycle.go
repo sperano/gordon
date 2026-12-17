@@ -80,7 +80,7 @@ func (r Router) doneClose(proj profile.Project, t event.Task, led Ledger) (Famil
 	if !t.Done || len(live) == 0 {
 		return FamilyDecision{}, false
 	}
-	fd := r.family(run.VikunjaDoneCleanup, proj.Name)
+	fd := r.family(run.TaskDoneCleanup, proj.Name)
 	r.cancelRuns(&fd, t, live)
 	fd.Outcome = Act
 	return fd, true
@@ -92,7 +92,7 @@ func (r Router) doneClose(proj profile.Project, t event.Task, led Ledger) (Famil
 // Only tasks of configured projects; never past MaxRequeueDepth.
 func (r Router) requeues(ev event.Event, t event.Task) []Requeue {
 	depth := 0
-	if s := ev.Vikunja.Synthetic; s != nil {
+	if s := ev.OnTask.Synthetic; s != nil {
 		depth = s.Depth
 	}
 	if depth >= MaxRequeueDepth {

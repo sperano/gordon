@@ -263,7 +263,7 @@ func forgedWebRows(t *testing.T) map[string]store.Delivery {
 		"unprefixed key":  with(func(d *store.Delivery) { d.DeliveryKey = "command/task/101/k" }),
 		"synthetic start": with(func(d *store.Delivery) { d.Headers[store.SyntheticHeader] = store.SyntheticStart }),
 		"agent command":   with(func(d *store.Delivery) { d.Headers[event.AgentCommandHeader] = "1" }),
-		"other kind":      with(func(d *store.Delivery) { d.Kind = event.VikunjaTaskCommentCreated }),
+		"other kind":      with(func(d *store.Delivery) { d.Kind = event.TaskUpdated }),
 	}
 	maps.Copy(rows, forgedGlobalRows(t, start))
 	return rows

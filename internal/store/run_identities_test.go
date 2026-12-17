@@ -20,14 +20,14 @@ func seedRunIdentity(t *testing.T, dbURL, name, identity string) {
 }
 
 // TestRunIdentitiesReadsTheNamedRunsAsTheWebRole: the web role reads the
-// identities of the runs it names, a legacy family name read as the
-// current one; a name with no run is absent, and no name reads nothing.
+// identities of the runs it names; a name with no run is absent, and no
+// name reads nothing.
 func TestRunIdentitiesReadsTheNamedRunsAsTheWebRole(t *testing.T) {
 	_, web, dbURL, _ := webRole(t)
 	seedRunIdentity(t, dbURL, "grdn-7-gordon-impl-opus",
 		`{"family":"task-implement","project":"gordon","variant":"claude-opus","task_id":70,"gordon_task_id":7}`)
 	seedRunIdentity(t, dbURL, "vik-8-gordon-followup-cmt9",
-		`{"family":"vikunja-followup","project":"gordon","task_id":8,"comment_id":9}`)
+		`{"family":"task-followup","project":"gordon","task_id":8,"comment_id":9}`)
 	seedRunIdentity(t, dbURL, "other", `{"family":"pr-review"}`)
 
 	got, err := web.RunIdentities(ctx, []string{"grdn-7-gordon-impl-opus", "vik-8-gordon-followup-cmt9", "missing"})

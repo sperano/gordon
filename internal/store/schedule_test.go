@@ -41,13 +41,13 @@ func seedActiveRun(t *testing.T, dbURL, name, project string, task int64) {
 	storetest.QueryRow(t, dbURL, `INSERT INTO inbox (source, delivery_key, kind, scope, headers, body)
 		VALUES ('vikunja', $1, 'task.updated', '', '{}', '{}') RETURNING id`, []any{"seed/" + name}, &inbox)
 	storetest.Exec(t, dbURL, `INSERT INTO runs (name, family, project, inbox_id, identity, profile, state)
-		VALUES ($1, 'vikunja-implement', $2, $3, jsonb_build_object('task_id', $4::bigint), '{}', 'active')`,
+		VALUES ($1, 'task-implement', $2, $3, jsonb_build_object('task_id', $4::bigint), '{}', 'active')`,
 		name, project, inbox, task)
 }
 
 // chainDecision is parent's decision starting subs in their order.
 func chainDecision(key string, parent int64, parallel bool, subs ...int64) route.Decision {
-	fd := route.FamilyDecision{Family: run.VikunjaChain, Outcome: route.Act,
+	fd := route.FamilyDecision{Family: run.TaskChain, Outcome: route.Act,
 		Schedule: &route.Schedule{Parent: parent, ProjectID: 136, Project: schedProject, Parallel: parallel}}
 	for _, id := range subs {
 		fd.Starts = append(fd.Starts, route.Start{TaskID: id, Agent: "claude-opus", Chain: parent})
@@ -213,7 +213,7 @@ func TestRunSlotUseAsTheWebRole(t *testing.T) {
 	seedActiveRun(t, dbURL, "one", schedProject, 41)
 	seedActiveRun(t, dbURL, "elsewhere", "gordon", 42)
 	storetest.Exec(t, dbURL, `INSERT INTO runs (name, family, project, inbox_id, identity, profile, state)
-		SELECT 'done', 'vikunja-implement', $1, inbox_id, identity, '{}', 'finished' FROM runs WHERE name = 'one'`,
+		SELECT 'done', 'task-implement', $1, inbox_id, identity, '{}', 'finished' FROM runs WHERE name = 'one'`,
 		schedProject)
 	if u, err := web.RunSlotUse(ctx, schedProject); err != nil || u != (store.SlotUse{Slots: 2, Used: 1}) {
 		t.Fatalf("RunSlotUse = %+v, %v, want 1 of 2", u, err)
@@ -227,7 +227,7 @@ func TestRunSlotUseAsTheWebRole(t *testing.T) {
 // with the change of the waiting parent to running its starts make.
 func subtasksDecision(key string, parent int64, parallel bool, subs ...int64) route.Decision {
 	dec := chainDecision(key, parent, parallel, subs...)
-	dec.Families[0].Family = run.VikunjaSubtasks
+	dec.Families[0].Family = run.TaskSubtasks
 	dec.StatusChange = &route.StatusChange{TaskID: parent, Status: route.StatusRunning,
 		From: []string{route.StatusBacklog, route.StatusQueued, route.StatusWaitingOnYou}}
 	return dec

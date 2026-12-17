@@ -1,16 +1,16 @@
 {
-  "description": "Every subtask of a running chain done: one chain-done notice, and the parent's row goes to review for the owner to close.",
+  "description": "A next subtask the chain already started (Gordon's own chain-started notice) was stopped by the owner: the chain holds with one notice and does not move it back.",
   "delivery": {
-    "source": "vikunja",
+    "source": "task",
     "body": {
       "event_name": "task.updated",
       "data": {
         "task": {
-          "id": 4330,
+          "id": 4350,
           "project_id": 3
         },
         "gordon": {
-          "requeue": "vikunja/task.updated/4331/x",
+          "requeue": "task/updated/4351/x",
           "depth": 1
         }
       }
@@ -21,7 +21,7 @@
   },
   "state": {
     "task": {
-      "id": 4330,
+      "id": 4350,
       "project_id": 3,
       "done": false,
       "labels": [
@@ -34,7 +34,7 @@
       "relations": {
         "subtasks": [
           {
-            "id": 4331,
+            "id": 4351,
             "project_id": 3,
             "done": false
           }
@@ -44,9 +44,9 @@
     },
     "subtasks": [
       {
-        "id": 4331,
+        "id": 4351,
         "project_id": 3,
-        "done": true,
+        "done": false,
         "labels": [],
         "assignees": [
           "claude-opus"
@@ -54,20 +54,27 @@
         "index": 1,
         "gordon_only": true
       }
+    ],
+    "comments": [
+      {
+        "id": 1,
+        "author": "gordon",
+        "body": "<p>NEXT UP IN THE CHAIN: <a href=\"https://vikunja.spe.quebec/tasks/4351\">#4351</a>. AGENT <code>claude-opus</code> TAKES IT FROM <code>Doing</code>.</p><!-- kelos:chain-started -->"
+      }
     ]
   },
   "ledger": {
     "tasks": [
       {
-        "task_id": 4330,
+        "task_id": 4350,
         "status": "running"
       }
     ]
   },
   "expect": {
     "outcome": "act",
-    "delivery_key": "vikunja/task.updated/4330/dc4438424590fe16eac913a90f390d98",
-    "request_key": "vikunja/task/4330",
+    "delivery_key": "task/updated/4350/4b1630026cd35f6ad2c66d41c955954c",
+    "request_key": "task/4350",
     "families": [
       {
         "family": "task-implement",
@@ -76,35 +83,35 @@
         "reason": "no-start-waiting"
       },
       {
-        "family": "vikunja-chain",
+        "family": "task-chain",
         "project": "hollingsworth",
         "outcome": "act",
-        "reason": "chain-complete",
         "actions": [
           {
-            "key": "post-notice:vikunja/task/4330:chain-done",
+            "key": "post-notice:vikunja/task/4350:chain-stopped:4351",
             "kind": "post-notice",
-            "target": "vikunja/task/4330",
-            "value": "chain-done"
+            "target": "vikunja/task/4350",
+            "value": "chain-stopped",
+            "detail": "4351"
           }
         ],
         "schedule": {
-          "parent": 4330,
+          "parent": 4350,
           "project_id": 3,
           "project": "hollingsworth",
           "parallel": false,
           "nodes": [
             {
-              "task_id": 4331,
-              "state": "finished"
+              "task_id": 4351,
+              "state": "held"
             }
           ]
         }
       }
     ],
     "status_change": {
-      "task_id": 4330,
-      "status": "review",
+      "task_id": 4350,
+      "status": "waiting_on_you",
       "from": [
         "queued",
         "running",

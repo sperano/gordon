@@ -1,16 +1,16 @@
 {
-  "description": "Every open subtask waits for a blocker (one in another project): the queued chain, requeued, keeps holding.",
+  "description": "A next subtask with subtasks of its own is started by a start command with the parent's agent, as any subtask: its own decision gives it the chain label (startChain), so it keeps its own agent.",
   "delivery": {
-    "source": "vikunja",
+    "source": "task",
     "body": {
       "event_name": "task.updated",
       "data": {
         "task": {
-          "id": 4390,
+          "id": 4310,
           "project_id": 3
         },
         "gordon": {
-          "requeue": "command/task/4390/start-1",
+          "requeue": "task/updated/4311/x",
           "depth": 1
         }
       }
@@ -21,7 +21,7 @@
   },
   "state": {
     "task": {
-      "id": 4390,
+      "id": 4310,
       "project_id": 3,
       "done": false,
       "labels": [
@@ -34,7 +34,7 @@
       "relations": {
         "subtasks": [
           {
-            "id": 4391,
+            "id": 4311,
             "project_id": 3,
             "done": false
           }
@@ -44,17 +44,19 @@
     },
     "subtasks": [
       {
-        "id": 4391,
+        "id": 4311,
         "project_id": 3,
         "done": false,
         "labels": [],
-        "assignees": [],
+        "assignees": [
+          "gpt-sol"
+        ],
         "index": 1,
         "relations": {
-          "blocked_by": [
+          "subtasks": [
             {
-              "id": 4000,
-              "project_id": 136,
+              "id": 4312,
+              "project_id": 3,
               "done": false
             }
           ]
@@ -66,15 +68,15 @@
   "ledger": {
     "tasks": [
       {
-        "task_id": 4390,
-        "status": "queued"
+        "task_id": 4310,
+        "status": "running"
       }
     ]
   },
   "expect": {
-    "outcome": "ignore",
-    "delivery_key": "vikunja/task.updated/4390/d65b49733c5faee6e16dc9d696f36e9c",
-    "request_key": "vikunja/task/4390",
+    "outcome": "act",
+    "delivery_key": "task/updated/4310/2d6f7b0593f48e0aafa3abd87e762146",
+    "request_key": "task/4310",
     "families": [
       {
         "family": "task-implement",
@@ -83,26 +85,43 @@
         "reason": "no-start-waiting"
       },
       {
-        "family": "vikunja-chain",
+        "family": "task-chain",
         "project": "hollingsworth",
-        "outcome": "ignore",
-        "reason": "blocked",
+        "outcome": "act",
+        "starts": [
+          {
+            "task_id": 4311,
+            "agent": "claude-opus",
+            "chain": 4310
+          }
+        ],
         "schedule": {
-          "parent": 4390,
+          "parent": 4310,
           "project_id": 3,
           "project": "hollingsworth",
           "parallel": false,
           "nodes": [
             {
-              "task_id": 4391,
-              "state": "blocked",
-              "waiting_on": [
-                4000
-              ]
+              "task_id": 4311,
+              "state": "starting"
             }
           ]
         }
       }
-    ]
+    ],
+    "status_change": {
+      "task_id": 4310,
+      "status": "running",
+      "from": [
+        "queued",
+        "running",
+        "waiting_on_you"
+      ],
+      "seed": {
+        "project": "hollingsworth",
+        "title": "",
+        "mode": "implement"
+      }
+    }
   }
 }

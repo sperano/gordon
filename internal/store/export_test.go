@@ -124,3 +124,15 @@ const AgentCommandLockPrefix = agentCommandLockPrefix
 // APITokenNameLockPrefix exposes the mint's per-owner lock key prefix to
 // the external tests.
 const APITokenNameLockPrefix = apiTokenNameLockPrefix
+
+// MigrateBefore applies the v1 migrations that come before the one named
+// name (its file name): a database an earlier release migrated, for the
+// test of a stamped v1 migration.
+func (s *Store) MigrateBefore(ctx context.Context, name string) error {
+	for i, m := range trackV1.embedded() {
+		if m.name == name {
+			return s.migrateTrackTo(ctx, trackV1, i)
+		}
+	}
+	return fmt.Errorf("no v1 migration %s", name)
+}

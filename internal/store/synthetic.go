@@ -81,11 +81,11 @@ type synthData struct {
 	Gordon *event.Synthetic `json:"gordon,omitempty"`
 }
 
-// TaskUpdate is a synthetic task.updated: the router re-reads the task.
-// It fails on ids the router would refuse (a task id that is not
-// positive), which come from Vikunja's data.
+// TaskUpdate is a task update Gordon queues itself (source task): the
+// router re-reads the task. It fails on ids the router would refuse (a
+// task id that is not positive).
 func TaskUpdate(task, project int64, s event.Synthetic) (Delivery, error) {
-	return synthetic(SyntheticKind(s), "task.updated", synthData{Task: synthTask{task, project}, Gordon: &s})
+	return synthetic(SyntheticKind(s), event.TaskUpdateName, synthData{Task: synthTask{task, project}, Gordon: &s})
 }
 
 // SyntheticKind is the header value of a synthetic delivery.
@@ -102,11 +102,11 @@ func synthetic(kind, name string, data synthData) (Delivery, error) {
 	if err != nil {
 		panic(err) // plain structs always marshal
 	}
-	ev, err := event.ParseVikunja(body)
+	ev, err := event.ParseTaskUpdate(body)
 	if err != nil {
 		return Delivery{}, fmt.Errorf("synthetic %s: %w", name, err)
 	}
-	return Delivery{Source: event.SourceVikunja, DeliveryKey: ev.DeliveryKey, RequestKey: ev.RequestKey,
+	return Delivery{Source: event.SourceTask, DeliveryKey: ev.DeliveryKey, RequestKey: ev.RequestKey,
 		Kind: ev.Kind, Scope: ev.Scope(), Headers: map[string]string{SyntheticHeader: kind}, Body: body}, nil
 }
 

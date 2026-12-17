@@ -78,24 +78,21 @@ var doProfile = profile.Resolved{Variant: "claude-opus", Mode: profile.ModeImple
 
 func TestTaskInboundReadsTheLiveRunAndTheRunsWaiting(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	impl := seedInbound(t, dbURL, inboundRun{name: "impl", family: "vikunja-implement", state: "active",
+	impl := seedInbound(t, dbURL, inboundRun{name: "impl", family: "task-implement", state: "active",
 		submit: store.ActionDone}, doProfile)
 	followUp := doProfile
 	followUp.Mode = profile.ModeFollowUp
-	// Runs stored under the families' current names and under their
-	// legacy vikunja-* ones (before the rename) both wait, read under the
-	// current name.
 	fu := seedInbound(t, dbURL, inboundRun{name: "fu", family: "task-followup", state: "submitting",
 		submit: store.ActionPending, message: "<p>also fix the docs</p>"}, followUp)
 	wake := seedInbound(t, dbURL, inboundRun{name: "wake", family: "task-wake", state: "submitting",
 		submit: store.ActionPending}, followUp)
-	unread := seedInbound(t, dbURL, inboundRun{name: "unread", family: "vikunja-followup", state: "submitting",
+	unread := seedInbound(t, dbURL, inboundRun{name: "unread", family: "task-followup", state: "submitting",
 		submit: store.ActionPending, gordonMessage: true}, followUp)
-	asked := seedInbound(t, dbURL, inboundRun{name: "asked", family: "vikunja-followup", state: "submitting",
+	asked := seedInbound(t, dbURL, inboundRun{name: "asked", family: "task-followup", state: "submitting",
 		submit: store.ActionPending, gordonMessage: true, message: "and the tests"}, followUp)
-	seedInbound(t, dbURL, inboundRun{name: "done", family: "vikunja-followup", state: "finished",
+	seedInbound(t, dbURL, inboundRun{name: "done", family: "task-followup", state: "finished",
 		message: "old"}, followUp)
-	seedInbound(t, dbURL, inboundRun{name: "other", family: "vikunja-followup", state: "submitting",
+	seedInbound(t, dbURL, inboundRun{name: "other", family: "task-followup", state: "submitting",
 		submit: store.ActionPending, message: "elsewhere", task: deliveryTask + 1}, followUp)
 	seedInbound(t, dbURL, inboundRun{name: "review", family: "pr-review", state: "submitting",
 		submit: store.ActionPending}, followUp)
@@ -126,12 +123,12 @@ func TestTaskInboundReadsTheLiveRunAndTheRunsWaiting(t *testing.T) {
 
 func TestTaskInboundRefusesARunThatIsNotLive(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	older := seedInbound(t, dbURL, inboundRun{name: "impl", family: "vikunja-implement", state: "active"}, doProfile)
+	older := seedInbound(t, dbURL, inboundRun{name: "impl", family: "task-implement", state: "active"}, doProfile)
 	// impl runs again: its current generation is a later inbox row.
 	active := seedInboxRow(t, dbURL, "seed/impl-again")
 	storetest.Exec(t, dbURL, `UPDATE runs SET inbox_id = $1 WHERE name = 'impl'`, active)
-	queued := seedInbound(t, dbURL, inboundRun{name: "fu", family: "vikunja-followup", state: "submitting"}, doProfile)
-	done := seedInbound(t, dbURL, inboundRun{name: "done", family: "vikunja-followup", state: "finished"}, doProfile)
+	queued := seedInbound(t, dbURL, inboundRun{name: "fu", family: "task-followup", state: "submitting"}, doProfile)
+	done := seedInbound(t, dbURL, inboundRun{name: "done", family: "task-followup", state: "finished"}, doProfile)
 	review := seedInbound(t, dbURL, inboundRun{name: "review", family: "pr-review", state: "active"}, doProfile)
 	for _, c := range []struct {
 		name  string
@@ -157,10 +154,10 @@ func TestTaskInboundRefusesARunThatIsNotLive(t *testing.T) {
 
 func TestDeliverMessagesFinishesTheQueuedRunsAndRecordsThem(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	impl := seedInbound(t, dbURL, inboundRun{name: "impl", family: "vikunja-implement", state: "active"}, doProfile)
-	first := seedInbound(t, dbURL, inboundRun{name: "fu1", family: "vikunja-followup", state: "submitting",
+	impl := seedInbound(t, dbURL, inboundRun{name: "impl", family: "task-implement", state: "active"}, doProfile)
+	first := seedInbound(t, dbURL, inboundRun{name: "fu1", family: "task-followup", state: "submitting",
 		submit: store.ActionPending, message: "first"}, doProfile)
-	second := seedInbound(t, dbURL, inboundRun{name: "fu2", family: "vikunja-followup", state: "submitting",
+	second := seedInbound(t, dbURL, inboundRun{name: "fu2", family: "task-followup", state: "submitting",
 		submit: store.ActionAmbiguous, message: "second"}, doProfile)
 	live, waiting, err := s.TaskInbound(ctx, deliveryTask, "impl", impl)
 	if err != nil {
@@ -230,8 +227,8 @@ func TestDeliverMessagesFinishesTheQueuedRunsAndRecordsThem(t *testing.T) {
 
 func TestDeliverMessagesSkipsARunNoLongerSubmitting(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	impl := seedInbound(t, dbURL, inboundRun{name: "impl", family: "vikunja-implement", state: "active"}, doProfile)
-	seedInbound(t, dbURL, inboundRun{name: "fu", family: "vikunja-followup", state: "submitting",
+	impl := seedInbound(t, dbURL, inboundRun{name: "impl", family: "task-implement", state: "active"}, doProfile)
+	seedInbound(t, dbURL, inboundRun{name: "fu", family: "task-followup", state: "submitting",
 		submit: store.ActionPending, message: "taken back"}, doProfile)
 	live, waiting, err := s.TaskInbound(ctx, deliveryTask, "impl", impl)
 	if err != nil {

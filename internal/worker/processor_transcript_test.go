@@ -60,7 +60,7 @@ var prFollowupRun = fmt.Sprintf("grdn-%d-hollingsworth-followup-%d-cmt%d", prGor
 
 func TestUnconfiguredProjectHasNoTranscript(t *testing.T) {
 	e := newEnv(t)
-	e.accept(t, storedDelivery(t, event.SourceVikunja,
+	e.accept(t, storedDelivery(t, event.SourceTask,
 		map[string]string{event.SyntheticHeader: store.SyntheticRequeue}, doneRequeueOn(unconfiguredProject)))
 	e.tick(t)
 	if got := e.transcriptRows(t); len(got) != 0 {

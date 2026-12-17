@@ -252,7 +252,7 @@ const (
 // an agent's key, one of event.AgentProjectCommands on a project; or an
 // ask's row (askInsertCondition).
 var (
-	workerInsertCondition = "(source IN ('" + string(event.SourceVikunja) + "', '" + string(event.SourceGitHub) +
+	workerInsertCondition = "(source IN ('" + string(event.SourceTask) + "', '" + string(event.SourceGitHub) +
 		"', '" + string(event.SourceCommand) + "', '" + string(event.SourceAlertmanager) + "') AND headers ? '" + SyntheticHeader + "' AND NOT headers ? '" +
 		event.AgentCommandHeader + "') OR (source = '" + string(event.SourceCommand) + "' AND headers ? '" +
 		event.AgentCommandHeader + "' AND NOT headers ? '" + SyntheticHeader + "' AND NOT headers ? '" +

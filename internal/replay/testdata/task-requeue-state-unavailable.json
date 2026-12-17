@@ -1,7 +1,7 @@
 {
   "description": "A requeued task whose row cannot be read is retried, not decided from the delivery alone.",
   "delivery": {
-    "source": "vikunja",
+    "source": "task",
     "body": {
       "event_name": "task.updated",
       "data": {
@@ -10,7 +10,7 @@
           "project_id": 3
         },
         "gordon": {
-          "requeue": "vikunja/task.updated/5000/x",
+          "requeue": "task/updated/5000/x",
           "depth": 1
         }
       }
@@ -24,7 +24,7 @@
   "expect": {
     "outcome": "retry",
     "reason": "state-unavailable",
-    "delivery_key": "vikunja/task.updated/4101/3914d546af77049bf5566c6f0c4e03bb",
-    "request_key": "vikunja/task/4101"
+    "delivery_key": "task/updated/4101/692879ae68584cf843eeaf3926bfb182",
+    "request_key": "task/4101"
   }
 }

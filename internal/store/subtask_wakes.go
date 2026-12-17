@@ -296,8 +296,7 @@ func agentSubtasks(ctx context.Context, q querier, parent int64) ([]route.AgentS
 	})
 }
 
-// taskFamilyNames are run.TaskFamilies' names, legacy ones included
-// (run.FamilyNames).
+// taskFamilyNames are run.TaskFamilies' names.
 func taskFamilyNames() []string { return taskFamilies() }
 
 // runTasks are the Vikunja tasks of the runs a decision recorded.

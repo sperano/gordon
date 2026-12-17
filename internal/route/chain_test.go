@@ -50,7 +50,7 @@ func TestChainCompleteClosesOnlyANestedChain(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			d := r.DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), c.st, running)
-			fd, ok := familyOf(d, run.VikunjaChain)
+			fd, ok := familyOf(d, run.TaskChain)
 			if !ok || fd.Outcome != route.Act || fd.Reason != route.ReasonChainComplete {
 				t.Fatalf("chain family %+v (found %v), want act chain-complete", fd, ok)
 			}
@@ -73,7 +73,7 @@ func TestChainCompleteClosesOnlyANestedChain(t *testing.T) {
 func TestNestedChainClosesAfterItsNotice(t *testing.T) {
 	st := completeChain([]event.Task{{ID: 30, Labels: []string{"chain"}}}, true)
 	d := router().DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), st, chainRunning())
-	fd, _ := familyOf(d, run.VikunjaChain)
+	fd, _ := familyOf(d, run.TaskChain)
 	i := slices.IndexFunc(fd.Actions, func(a action.Action) bool { return a.Kind == action.MarkDone })
 	if i < 0 || fd.Actions[i].After != "post-notice:vikunja/task/40:chain-done:closed" {
 		t.Fatalf("actions %+v, want mark-done after the closed chain-done notice", fd.Actions)
@@ -88,7 +88,7 @@ func TestClosedChainRedecisionWritesNoNotice(t *testing.T) {
 	st.Task.Done = true
 	st.Task.Labels = append(st.Task.Labels, "in progress")
 	d := router().DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), st, replay.Ledger{})
-	fd, ok := familyOf(d, run.VikunjaChain)
+	fd, ok := familyOf(d, run.TaskChain)
 	if !ok || fd.Reason != route.ReasonTaskDone {
 		t.Fatalf("chain family %+v (found %v), want task-done", fd, ok)
 	}
@@ -143,7 +143,7 @@ func TestChainWaitsForASubtaskByItsRow(t *testing.T) {
 	for _, status := range []string{route.StatusQueued, route.StatusRunning, route.StatusReview, route.StatusWaitingOnYou} {
 		led := chainRunning(replay.TaskStatus{TaskID: 41, Status: status})
 		d := router().DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), route.State{Task: parent, Subtasks: []event.Task{sub}}, led)
-		if fd, _ := familyOf(d, run.VikunjaChain); fd.Reason != route.ReasonChainWaiting || len(fd.Actions) != 0 {
+		if fd, _ := familyOf(d, run.TaskChain); fd.Reason != route.ReasonChainWaiting || len(fd.Actions) != 0 {
 			t.Errorf("subtask %s: chain %+v, want waiting with no action", status, fd)
 		}
 	}
@@ -189,8 +189,8 @@ func TestChainStepsFromItsRow(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			d := router().DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), route.State{Task: parent, Subtasks: c.subs}, c.led)
-			fd, _ := familyOf(d, run.VikunjaChain)
-			expectFamily(t, fd, run.VikunjaChain, c.outcome, c.reason)
+			fd, _ := familyOf(d, run.TaskChain)
+			expectFamily(t, fd, run.TaskChain, c.outcome, c.reason)
 			if len(fd.Starts) != c.starts {
 				t.Errorf("starts %v, want %d", fd.Starts, c.starts)
 			}

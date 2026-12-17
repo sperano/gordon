@@ -56,7 +56,7 @@ func (p *fakeProvider) Recover(_ context.Context, a action.Action) (bool, error)
 func outboxEnv(t *testing.T, p *fakeProvider) (*env, *Outbox) {
 	t.Helper()
 	e := newEnv(t)
-	e.accept(t, storedDelivery(t, event.SourceVikunja, nil, implementBody))
+	e.accept(t, storedDelivery(t, event.SourceTask, nil, implementBody))
 	e.tasks.tasks[implementTaskID] = eligible()
 	e.tick(t)
 	o := &Outbox{Store: e.store, Executors: map[action.Kind]Executor{action.SubmitTask: p}, Owner: "test-outbox",

@@ -16,7 +16,7 @@ func TestParseCommandCancelBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	if ev.Kind != event.CommandGlobal || ev.DeliveryKey != "command/global/web-c-1" ||
-		ev.RequestKey != ev.DeliveryKey || ev.Vikunja != nil || ev.Command.Build != "push-0a1b2c3d4e5f-708c91" ||
+		ev.RequestKey != ev.DeliveryKey || ev.OnTask != nil || ev.Command.Build != "push-0a1b2c3d4e5f-708c91" ||
 		ev.Action != string(event.CommandCancelBuild) {
 		t.Fatalf("event %+v, want one global cancel-build", ev)
 	}

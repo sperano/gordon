@@ -18,7 +18,7 @@ func TestParseCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := event.Event{Source: event.SourceCommand, Kind: event.CommandTask, Action: "set-relation",
-		DeliveryKey: "command/task/5/k-1", RequestKey: "command/task/5/k-1", Vikunja: &event.Vikunja{Task: event.Task{ID: 5}},
+		DeliveryKey: "command/task/5/k-1", RequestKey: "command/task/5/k-1", OnTask: &event.OnTask{Task: event.Task{ID: 5}},
 		Command: &event.Command{Key: "k-1", Task: 5, Name: event.CommandSetRelation,
 			Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 7}}}
 	if !reflect.DeepEqual(ev, want) {
@@ -125,7 +125,7 @@ func TestParseCommandDo(t *testing.T) {
 	}
 	want := event.Event{Source: event.SourceCommand, Kind: event.CommandTask, Action: "do", InboxID: 42,
 		DeliveryKey: "command/task/5/web-k", RequestKey: "command/task/5/web-k",
-		Vikunja: &event.Vikunja{Task: event.Task{ID: 5}},
+		OnTask:  &event.OnTask{Task: event.Task{ID: 5}},
 		Command: &event.Command{Key: "web-k", Task: 5, Name: event.CommandDo, Text: "wrap the call"}}
 	if !reflect.DeepEqual(ev, want) {
 		t.Errorf("event %+v, want %+v", ev, want)
@@ -151,7 +151,7 @@ func TestParseCommandPlan(t *testing.T) {
 	}
 	want := event.Event{Source: event.SourceCommand, Kind: event.CommandTask, Action: "plan", InboxID: 42,
 		DeliveryKey: "command/task/5/web-k", RequestKey: "command/task/5/web-k",
-		Vikunja: &event.Vikunja{Task: event.Task{ID: 5}},
+		OnTask:  &event.OnTask{Task: event.Task{ID: 5}},
 		Command: &event.Command{Key: "web-k", Task: 5, Name: event.CommandPlan, Text: "how would you split it?"}}
 	if !reflect.DeepEqual(ev, want) {
 		t.Errorf("event %+v, want %+v", ev, want)

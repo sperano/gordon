@@ -10,9 +10,9 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// TestSyntheticRefusesIDsTheRouterRefuses: Vikunja's data can carry a
-// task id that is not positive; building its delivery fails
-// instead of panicking the worker.
+// TestSyntheticRefusesIDsTheRouterRefuses: a task id that is not
+// positive fails building its delivery instead of panicking the worker;
+// a valid one is a task update of the task source.
 func TestSyntheticRefusesIDsTheRouterRefuses(t *testing.T) {
 	syn := event.Synthetic{Reconcile: "request"}
 	for _, id := range []int64{0, -3} {
@@ -21,7 +21,8 @@ func TestSyntheticRefusesIDsTheRouterRefuses(t *testing.T) {
 		}
 	}
 	d, err := store.TaskUpdate(7, 3, syn)
-	if err != nil || d.RequestKey != "vikunja/task/7" || d.Headers[store.SyntheticHeader] != store.SyntheticReconcile {
+	if err != nil || d.Source != event.SourceTask || d.Kind != event.TaskUpdated || d.RequestKey != "task/7" ||
+		d.Scope != "task/project/3" || d.Headers[store.SyntheticHeader] != store.SyntheticReconcile {
 		t.Fatalf("TaskUpdate(7) = %+v, %v", d, err)
 	}
 }
@@ -62,7 +63,7 @@ func TestCompleteSkipsARequeueOfAnInvalidTask(t *testing.T) {
 	if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, dec); err != nil {
 		t.Fatal(err)
 	}
-	if got := count(t, dbURL, `SELECT count(*) FROM inbox WHERE request_key = 'vikunja/task/8'`); got != 1 {
+	if got := count(t, dbURL, `SELECT count(*) FROM inbox WHERE request_key = 'task/8'`); got != 1 {
 		t.Fatalf("%d requeues of task 8, want 1", got)
 	}
 	if got := count(t, dbURL, `SELECT count(*) FROM inbox WHERE headers ? 'X-Gordon-Synthetic'`); got != 1 {

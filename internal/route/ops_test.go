@@ -42,7 +42,7 @@ func startedBy(t *testing.T, tk map[string]any, doer string) event.Delivery {
 	if doer != "" {
 		data["doer"] = map[string]any{"username": doer}
 	}
-	return signed(t, event.SourceVikunja, nil, map[string]any{"event_name": "task.updated", "data": data})
+	return signed(t, event.SourceTask, nil, map[string]any{"event_name": "task.updated", "data": data})
 }
 
 // createdBy is fresh() with its creator, its start waiting for a

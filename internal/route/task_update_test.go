@@ -32,15 +32,15 @@ func waitingStart(tk *event.Task) *event.Task {
 }
 
 func updated(t *testing.T, tk map[string]any) event.Delivery {
-	return signed(t, event.SourceVikunja, nil, map[string]any{"event_name": "task.updated", "data": map[string]any{"task": tk}})
+	return signed(t, event.SourceTask, nil, map[string]any{"event_name": "task.updated", "data": map[string]any{"task": tk}})
 }
 
 func created(t *testing.T, tk map[string]any) event.Delivery {
-	return signed(t, event.SourceVikunja, nil, map[string]any{"event_name": "task.created", "data": map[string]any{"task": tk}})
+	return signed(t, event.SourceTask, nil, map[string]any{"event_name": "task.created", "data": map[string]any{"task": tk}})
 }
 
 func comment(t *testing.T, tk map[string]any, id int64, text, doer string) event.Delivery {
-	return signed(t, event.SourceVikunja, nil, map[string]any{"event_name": "task.comment.created",
+	return signed(t, event.SourceTask, nil, map[string]any{"event_name": "task.comment.created",
 		"data": map[string]any{"task": tk, "comment": map[string]any{"id": id, "comment": text}, "doer": map[string]any{"username": doer}}})
 }
 

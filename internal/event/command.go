@@ -436,7 +436,7 @@ func ParseCommand(body []byte) (Event, error) {
 	ev := Event{Source: SourceCommand, Kind: c.Kind(), Action: string(c.Name), DeliveryKey: key, RequestKey: key,
 		Command: &c}
 	if ev.Kind == CommandTask {
-		ev.Vikunja = &Vikunja{Task: Task{ID: c.Task}}
+		ev.OnTask = &OnTask{Task: Task{ID: c.Task}}
 	}
 	return ev, nil
 }

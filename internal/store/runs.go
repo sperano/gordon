@@ -56,7 +56,6 @@ func (s *Store) RunToSubmit(ctx context.Context, name string) (SubmitRun, error)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SubmitRun{}, ErrNoRun
 	}
-	r.Family = run.ParseFamily(string(r.Family))
 	return r, err
 }
 
@@ -135,7 +134,7 @@ func (s *Store) ObservedRuns(ctx context.Context, limit int) ([]ObservedRun, err
 		var family string
 		err := r.Scan(&o.Name, &o.InboxID, &o.State, &o.Exists, &o.Phase, &o.SubmitState, &family, &o.Project, &o.TaskID, &o.PR,
 			&o.Reviewer, &o.HeadSHA)
-		o.Family = run.ParseFamily(family)
+		o.Family = run.Family(family)
 		return o, err
 	})
 }

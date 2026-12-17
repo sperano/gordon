@@ -18,7 +18,7 @@ func (c Config) validateDefaultChoices() error {
 // Vikunja run, and a run on a pull request linked to a task.
 func hasTask(in Input) bool {
 	switch {
-	case in.Event.Vikunja != nil:
+	case in.Event.OnTask != nil:
 		return true
 	case in.Event.GitHub != nil && in.State.PRTask != nil:
 		return in.State.PRTask.ID != 0

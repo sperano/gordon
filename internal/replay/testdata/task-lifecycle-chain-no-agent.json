@@ -1,7 +1,7 @@
 {
   "description": "A running chain parent with no agent user starts nothing and asks for exactly one.",
   "delivery": {
-    "source": "vikunja",
+    "source": "task",
     "body": {
       "event_name": "task.updated",
       "data": {
@@ -61,8 +61,8 @@
   },
   "expect": {
     "outcome": "act",
-    "delivery_key": "vikunja/task.updated/4360/98409d832a82d62c308ff955655681c6",
-    "request_key": "vikunja/task/4360",
+    "delivery_key": "task/updated/4360/98409d832a82d62c308ff955655681c6",
+    "request_key": "task/4360",
     "families": [
       {
         "family": "task-implement",
@@ -71,7 +71,7 @@
         "reason": "no-start-waiting"
       },
       {
-        "family": "vikunja-chain",
+        "family": "task-chain",
         "project": "hollingsworth",
         "outcome": "act",
         "reason": "no-agent-assignee",

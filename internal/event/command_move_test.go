@@ -19,8 +19,8 @@ func TestParseCommandMove(t *testing.T) {
 	if !reflect.DeepEqual(ev.Command, want) {
 		t.Errorf("command %+v, want %+v", ev.Command, want)
 	}
-	if ev.Kind != event.CommandTask || ev.DeliveryKey != "command/task/5/k-1" || ev.Vikunja.Task.ID != 5 {
-		t.Errorf("event kind %q, key %q, task %d", ev.Kind, ev.DeliveryKey, ev.Vikunja.Task.ID)
+	if ev.Kind != event.CommandTask || ev.DeliveryKey != "command/task/5/k-1" || ev.OnTask.Task.ID != 5 {
+		t.Errorf("event kind %q, key %q, task %d", ev.Kind, ev.DeliveryKey, ev.OnTask.Task.ID)
 	}
 }
 

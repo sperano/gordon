@@ -56,7 +56,7 @@ func runningLedger(rows ...replay.TaskStatus) replay.Ledger {
 func decideChain(t *testing.T, r route.Router, st route.State, led replay.Ledger) (route.Decision, route.FamilyDecision) {
 	t.Helper()
 	d := r.DecideAuthenticated(updated(t, task(40, sillage, []string{"chain"})), st, led)
-	fd, ok := familyOf(d, run.VikunjaChain)
+	fd, ok := familyOf(d, run.TaskChain)
 	if !ok {
 		t.Fatalf("no chain family in %+v", d)
 	}
@@ -90,7 +90,7 @@ func TestParallelChainStartsEveryFreeSubtask(t *testing.T) {
 	st := graphParent(node(41, 2, nil), node(42, 1, nil), node(43, 3, []int64{42}),
 		node(44, 4, []int64{900}, 900), node(45, 4, []int64{901}))
 	d, fd := decideChain(t, parallelRouter(), st, runningLedger())
-	expectFamily(t, fd, run.VikunjaChain, route.Act, "")
+	expectFamily(t, fd, run.TaskChain, route.Act, "")
 	if got, want := startIDs(fd), []int64{42, 41, 44}; !slices.Equal(got, want) {
 		t.Errorf("started %v, want %v", got, want)
 	}

@@ -1,16 +1,16 @@
 {
-  "description": "A next subtask the chain already started (Gordon's own chain-started notice) was stopped by the owner: the chain holds with one notice and does not move it back.",
+  "description": "A chain parent the owner's start set running, requeued, queues a start command of its lowest-index open subtask, with the parent's agent for a subtask that has none: the subtask's own decision assigns it, synchronises its auto-merge label, starts its run and posts the chain-started notice. A chain-started marker in the owner's own comment proves nothing.",
   "delivery": {
-    "source": "vikunja",
+    "source": "task",
     "body": {
       "event_name": "task.updated",
       "data": {
         "task": {
-          "id": 4350,
+          "id": 4300,
           "project_id": 3
         },
         "gordon": {
-          "requeue": "vikunja/task.updated/4351/x",
+          "requeue": "command/task/4300/start-1",
           "depth": 1
         }
       }
@@ -21,12 +21,11 @@
   },
   "state": {
     "task": {
-      "id": 4350,
+      "id": 4300,
       "project_id": 3,
       "done": false,
       "labels": [
-        "chain",
-        "in progress"
+        "chain"
       ],
       "assignees": [
         "claude-opus"
@@ -34,7 +33,12 @@
       "relations": {
         "subtasks": [
           {
-            "id": 4351,
+            "id": 4301,
+            "project_id": 3,
+            "done": false
+          },
+          {
+            "id": 4302,
             "project_id": 3,
             "done": false
           }
@@ -44,13 +48,20 @@
     },
     "subtasks": [
       {
-        "id": 4351,
+        "id": 4302,
         "project_id": 3,
         "done": false,
         "labels": [],
-        "assignees": [
-          "claude-opus"
-        ],
+        "assignees": [],
+        "index": 2,
+        "gordon_only": true
+      },
+      {
+        "id": 4301,
+        "project_id": 3,
+        "done": false,
+        "labels": [],
+        "assignees": [],
         "index": 1,
         "gordon_only": true
       }
@@ -58,23 +69,23 @@
     "comments": [
       {
         "id": 1,
-        "author": "gordon",
-        "body": "<p>NEXT UP IN THE CHAIN: <a href=\"https://vikunja.spe.quebec/tasks/4351\">#4351</a>. AGENT <code>claude-opus</code> TAKES IT FROM <code>Doing</code>.</p><!-- kelos:chain-started -->"
+        "author": "eric",
+        "body": "<p>NEXT UP IN THE CHAIN: <a href=\"https://vikunja.spe.quebec/tasks/4301\">#4301</a>. AGENT <code>claude-opus</code> TAKES IT FROM <code>Doing</code>.</p><!-- kelos:chain-started -->"
       }
     ]
   },
   "ledger": {
     "tasks": [
       {
-        "task_id": 4350,
+        "task_id": 4300,
         "status": "running"
       }
     ]
   },
   "expect": {
     "outcome": "act",
-    "delivery_key": "vikunja/task.updated/4350/23ebd73f0d9145949658db589477bf07",
-    "request_key": "vikunja/task/4350",
+    "delivery_key": "task/updated/4300/805ccabebaf2818d799fe388039bb48d",
+    "request_key": "task/4300",
     "families": [
       {
         "family": "task-implement",
@@ -83,35 +94,37 @@
         "reason": "no-start-waiting"
       },
       {
-        "family": "vikunja-chain",
+        "family": "task-chain",
         "project": "hollingsworth",
         "outcome": "act",
-        "actions": [
+        "starts": [
           {
-            "key": "post-notice:vikunja/task/4350:chain-stopped:4351",
-            "kind": "post-notice",
-            "target": "vikunja/task/4350",
-            "value": "chain-stopped",
-            "detail": "4351"
+            "task_id": 4301,
+            "agent": "claude-opus",
+            "chain": 4300
           }
         ],
         "schedule": {
-          "parent": 4350,
+          "parent": 4300,
           "project_id": 3,
           "project": "hollingsworth",
           "parallel": false,
           "nodes": [
             {
-              "task_id": 4351,
-              "state": "held"
+              "task_id": 4301,
+              "state": "starting"
+            },
+            {
+              "task_id": 4302,
+              "state": "waiting_turn"
             }
           ]
         }
       }
     ],
     "status_change": {
-      "task_id": 4350,
-      "status": "waiting_on_you",
+      "task_id": 4300,
+      "status": "running",
       "from": [
         "queued",
         "running",

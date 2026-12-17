@@ -135,12 +135,18 @@ func TestGrantWorkerCannotChangeSchemaOrDelete(t *testing.T) {
 	// (the receiver's duplicate check of signed GitHub bodies): a row the
 	// insert policy admits, so only the column grant refuses it.
 	if _, err := conn.Exec(ctx, `INSERT INTO inbox (source, delivery_key, request_key, kind, scope, headers, body, body_digest)
-		VALUES ('vikunja', 'forged', '', 'vikunja/task.updated', '', '{"`+store.SyntheticHeader+`": "requeue"}', '\x7b7d', '\x00')`); !denied(err) {
+		VALUES ('task', 'forged', '', 'task/updated', '', '{"`+store.SyntheticHeader+`": "requeue"}', '\x7b7d', '\x00')`); !denied(err) {
 		t.Fatalf("worker inbox INSERT of a body digest = %v, want permission denied", err)
 	}
 	if _, err := conn.Exec(ctx, `INSERT INTO inbox (source, delivery_key, request_key, kind, scope, headers, body)
-		VALUES ('vikunja', 'synthetic', '', 'vikunja/task.updated', '', '{"X-Gordon-Synthetic": "requeue"}', '\x7b7d')`); err != nil {
+		VALUES ('task', 'synthetic', '', 'task/updated', '', '{"X-Gordon-Synthetic": "requeue"}', '\x7b7d')`); err != nil {
 		t.Fatalf("worker synthetic inbox INSERT = %v, want allowed", err)
+	}
+	// vikunja is no source any more: a previous release's synthetic task
+	// update is refused.
+	if _, err := conn.Exec(ctx, `INSERT INTO inbox (source, delivery_key, request_key, kind, scope, headers, body)
+		VALUES ('vikunja', 'old-synthetic', '', 'vikunja/task.updated', '', '{"X-Gordon-Synthetic": "requeue"}', '\x7b7d')`); !denied(err) {
+		t.Fatalf("worker synthetic inbox INSERT under the vikunja source = %v, want denied", err)
 	}
 	if _, err := conn.Exec(ctx, `UPDATE inbox SET source = 'github'`); !denied(err) {
 		t.Fatalf("worker update of a delivery column = %v, want permission denied", err)

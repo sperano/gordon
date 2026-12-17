@@ -36,8 +36,8 @@ func TestReadinessKindsAreRouted(t *testing.T) {
 		t.Errorf("merge writes to %v", got)
 	}
 	gh := out[action.MergePullRequest].(worker.ByProvider).Executors[upstream.ProviderGitHub].(*ghlife.Executor)
-	if _, ok := gh.Vikunja.(*lifecycle.Executor); !ok {
-		t.Errorf("a refused merge reports through %T, want the task lifecycle executor", gh.Vikunja)
+	if _, ok := gh.Tasks.(*lifecycle.Executor); !ok {
+		t.Errorf("a refused merge reports through %T, want the task lifecycle executor", gh.Tasks)
 	}
 	vk := out[action.Notify].(worker.ByProvider).Executors[upstream.ProviderVikunja].(*lifecycle.Executor)
 	if vk.Ntfy == nil || vk.Ntfy.URL != "https://ntfy.example" || vk.Ntfy.Topic != "t" || vk.Ntfy.Token != "n" {

@@ -70,11 +70,10 @@ const (
 	// request, one run per base and head pair (conflictspawners.yaml).
 	PRConflict Family = "pr-conflict"
 	// The task lifecycle families (Gordon 06): model-free writes, each
-	// the successor of one legacy hook or reconciler. Their names keep the
-	// vikunja- prefix the ledger records them under.
-	VikunjaDoneCleanup Family = "vikunja-done-cleanup"
-	VikunjaChain       Family = "vikunja-chain"
-	VikunjaFailure     Family = "vikunja-failure"
+	// the successor of one legacy hook or reconciler.
+	TaskDoneCleanup Family = "task-done-cleanup"
+	TaskChain       Family = "task-chain"
+	TaskFailure     Family = "task-failure"
 	// LimitRestart restarts Gordon's runs a subscription limit stopped
 	// (limit_reaper.py), once the limit reset.
 	LimitRestart Family = "limit-restart"
@@ -82,9 +81,9 @@ const (
 	// or at its review round limit, labels its task, notifies and merges
 	// on request (reconcile_pr_ready.py): model-free writes.
 	PRReadiness Family = "pr-readiness"
-	// VikunjaQueued explains on its Vikunja task a run Gordon holds back
+	// TaskQueued explains on its task a run Gordon holds back
 	// from Kelos: model-free writes with no legacy implementation.
-	VikunjaQueued Family = "vikunja-queued"
+	TaskQueued Family = "task-queued"
 	// PushTask creates the Vikunja task of a push-trigger rule a push to
 	// its branch matched; PushTaskCatchUp the next one once the rule's
 	// task is done and the branch moved past its commit with a matching
@@ -106,10 +105,10 @@ const (
 	// writes announce the steps waiting for the go, a failure and the
 	// end. No legacy implementation.
 	PostMergeSteps Family = "post-merge-steps"
-	// VikunjaSubtasks schedules the subtasks an agent created for its
+	// TaskSubtasks schedules the subtasks an agent created for its
 	// task (route's agent subtask scheduler): the approved ones started
 	// by start commands under the chain scheduler's rules. Model-free.
-	VikunjaSubtasks Family = "vikunja-subtasks"
+	TaskSubtasks Family = "task-subtasks"
 	// TaskWake is a task's next run once the subtasks its agent waits
 	// for are settled: a follow-up of the task's work on its branch whose
 	// request is what happened to each subtask, named
@@ -139,10 +138,10 @@ var WakeFamilies = []Family{TaskWake, TaskWakeDiscuss}
 var Families = []Family{
 	TaskImplement, TaskDiscuss, TaskFollowUp, TaskFollowUpAnswer,
 	TaskFollowUpDiscuss, PRFollowUp, PRReview, PROpen, MergeClose,
-	VikunjaDoneCleanup, VikunjaChain, VikunjaFailure,
-	PRConflict, LimitRestart, PRReadiness, VikunjaQueued,
+	TaskDoneCleanup, TaskChain, TaskFailure,
+	PRConflict, LimitRestart, PRReadiness, TaskQueued,
 	PushTask, PushTaskCatchUp, TaskCommand, PostMergeSteps,
-	VikunjaSubtasks, TaskWake, TaskWakeDiscuss, AlertIntake, AlertTriage,
+	TaskSubtasks, TaskWake, TaskWakeDiscuss, AlertIntake, AlertTriage,
 	ImageBuildPush, ImageBuildManual,
 }
 

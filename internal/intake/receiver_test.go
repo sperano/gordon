@@ -63,7 +63,7 @@ type harness struct {
 
 func newHarness() harness {
 	inbox, logs := &memInbox{}, &bytes.Buffer{}
-	keys := auth.Keys{event.SourceVikunja: testKey, event.SourceGitHub: testKey,
+	keys := auth.Keys{event.SourceTask: testKey, event.SourceGitHub: testKey,
 		event.SourceWikiComment: testKey, event.SourceImageBuild: testKey}
 	rc := &Receiver{Inbox: inbox, Keys: func() auth.Keys { return keys }, Slots: NewSlots(testSlots),
 		Metrics: metrics.New(), Log: logging.New(logs, slog.LevelDebug), Deadline: testDeadline}
@@ -154,7 +154,8 @@ func TestVikunjaWebhookIsAnUnknownSource(t *testing.T) {
 		if len(h.inbox.rows) != 0 {
 			t.Fatalf("%s stored %d rows", path, len(h.inbox.rows))
 		}
-		if h.intake("vikunja", ResultRejected, ReasonUnknown) != 1 {
+		// vikunja is no source any more: its label is other.
+		if h.intake(metrics.Other, ResultRejected, ReasonUnknown) != 1 {
 			t.Fatalf("%s not counted as rejected/%s", path, ReasonUnknown)
 		}
 	}
