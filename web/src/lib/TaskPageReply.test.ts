@@ -232,8 +232,6 @@ describe('TaskPage command row', () => {
 		await emit('entry', entry(10, { source: 'gordon', kind: 'command', author: '', detail: 're-review', body: '', key: commandKey(1001, 'k1') }));
 		expect(results()).toContain('Re-review done');
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Re-review' }).disabled).toBe(false);
-		await fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-		expect(screen.queryByRole('list', { name: 'Commands sent' })).toBeNull();
 	});
 
 	it('shows a refusal with its reason', async () => {

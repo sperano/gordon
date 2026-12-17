@@ -79,7 +79,7 @@
 		type RelationsApi
 	} from './relations';
 	import type { Decision, DecisionReceipt } from './subtasks';
-	import { Outbox, pollStored, STORED_OUTCOME_POLL_MS } from './outbox.svelte';
+	import { commandFadeMs, Outbox, pollStored, STORED_OUTCOME_POLL_MS } from './outbox.svelte';
 	import { openTaskStream, type OpenSource, type ProbeStream, type StreamStatus } from './taskstream';
 	import {
 		awaitingPod,
@@ -374,15 +374,17 @@
 		return pollStored(outbox, undecidedKeys.split('\n'), (key) => api.outcome(id, key), outcomePollMs);
 	});
 
-	// A command done fades as the notice of a created task does; one refused,
-	// failed or unanswered stays until dismissed. Once one is decided, the
+	// A command done fades as the notice of a created task does; one not
+	// sent, refused, failed or unanswered fades later (commandFadeMs): the
+	// row has no Dismiss. Once one is decided, the
 	// page reads the task again: the answer may come from its stored row
 	// before the stream brings the task's new status.
 	const readAfter = new Set<string>();
 	$effect(() => {
 		for (const c of sentCommands) {
-			if (c.outcome.state === 'recorded') {
-				outbox.fade(c.key, CREATED_NOTICE_MS);
+			const ms = commandFadeMs(c, CREATED_NOTICE_MS);
+			if (ms !== undefined) {
+				outbox.fade(c.key, ms);
 			}
 			if (page && commandDecided(c.outcome) && !readAfter.has(c.key)) {
 				readAfter.add(c.key);
@@ -734,7 +736,6 @@
 					onmove={(project) => moveTask(api, project)}
 					onresources={(choice) => setResources(api, choice)}
 					onretry={(key) => void outbox.retry(key)}
-					ondismiss={(key) => outbox.dismiss(key)}
 				/>
 				{/if}
 			{/if}
