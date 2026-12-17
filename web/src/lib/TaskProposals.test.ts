@@ -516,7 +516,7 @@ describe('TaskProposals says what became of a sent decision', () => {
 		return { ondecided, rows };
 	}
 
-	it('reads the page again when an earlier decision is recorded after a later one is sent', async () => {
+	it('reads the page again when an earlier decision is recorded after a later one fails to send', async () => {
 		const outcome = vi.fn<ReadOutcome>(async () => ({ state: 'recorded' }));
 		const { ondecided, rows } = await approveThenFailedReject(outcome);
 		// The later decision was not sent: only the earlier one's poll can read the page.
