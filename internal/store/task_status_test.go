@@ -21,8 +21,8 @@ import (
 func TestModeOf(t *testing.T) {
 	for m, want := range map[profile.Mode]store.TaskMode{
 		profile.ModeImplement: store.ModeDo,
-		profile.ModeOps:       store.ModeOps, profile.ModeAWSApply: store.ModeAWSApply,
-		profile.ModeAnsibleApply: store.ModeAnsibleApply, profile.ModeFollowUp: store.ModeDo,
+		profile.ModeOps:       store.ModeOps, profile.ModeAWSApply: store.ModeOps,
+		profile.ModeAnsibleApply: store.ModeOps, profile.ModeFollowUp: store.ModeDo,
 		"discuss": store.ModeDo, "answer": store.ModeDo,
 	} {
 		if got := store.ModeOf(m); got != want {
@@ -31,16 +31,16 @@ func TestModeOf(t *testing.T) {
 	}
 }
 
-// TestModeOfCoversEveryLabelMode: every label mode the configuration
-// has maps to a task mode of its own, never to the do fallback.
-func TestModeOfCoversEveryLabelMode(t *testing.T) {
-	lms := profile.Defaults().LabelModes()
-	if len(lms) == 0 {
-		t.Fatal("the configuration has no label mode")
+// TestModeOfCoversEveryOpsMode: every ops target's run mode maps to the
+// ops task mode, never to the do fallback.
+func TestModeOfCoversEveryOpsMode(t *testing.T) {
+	oms := profile.Defaults().OpsModes()
+	if len(oms) != len(profile.OpsTargets) {
+		t.Fatalf("the configuration has %d ops modes, want one per target", len(oms))
 	}
-	for _, lm := range lms {
-		if got := store.ModeOf(lm.Mode); got == store.ModeDo {
-			t.Errorf("label mode %q falls back to %q", lm.Mode, got)
+	for _, om := range oms {
+		if got := store.ModeOf(om.Mode); got != store.ModeOps {
+			t.Errorf("ops mode %q is task mode %q, want %q", om.Mode, got, store.ModeOps)
 		}
 	}
 }

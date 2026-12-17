@@ -15,8 +15,8 @@ import (
 
 // ResourceStore is the part of the store the resources writes use.
 type ResourceStore interface {
-	SetResources(ctx context.Context, target, key string, vikunjaID int64, r route.Resources) (bool, error)
-	TaskResources(ctx context.Context, vikunjaID int64) (route.Resources, error)
+	SetResources(ctx context.Context, target, key string, taskID int64, r route.Resources) (bool, error)
+	TaskResources(ctx context.Context, taskID int64) (route.Resources, error)
 }
 
 // ResourcesSetter performs action.SetResources: it sets the target

@@ -142,6 +142,9 @@ func (e *Executor) mergeOnBranch(ctx context.Context, t Target, ts trialSpec, br
 	}
 	body := map[string]string{"base": branch, "head": ts.siblingHead, "commit_message": trialMessage}
 	err = e.W.REST(ctx, t.Repo, githubapp.Merge, http.MethodPost, path("repos", t.Owner, t.Name, "merges"), body, nil)
+	if err == nil {
+		err = ctx.Err()
+	}
 	var st *ErrStatus
 	if errors.As(err, &st) && st.Status == http.StatusConflict {
 		return route.TrialConflict, nil

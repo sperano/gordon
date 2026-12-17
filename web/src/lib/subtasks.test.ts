@@ -49,18 +49,16 @@ describe('subtasks', () => {
 	});
 
 	it('offers a go on the task’s own proposal only when Gordon can take it', () => {
-		const own: OwnProposal = { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic', archived: false } };
+		const own: OwnProposal = { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic' } };
 		expect(ownGo(own, false)).toBe('decide');
 		expect(ownGo(own, true)).toBe('none');
 		expect(ownGo({ ...own, state: 'APPROVED' }, false)).toBe('none');
 		expect(ownGo(null, false)).toBe('none');
-		expect(ownGo({ ...own, parent: { id: '3', title: 'Epic', archived: true } }, false)).toBe('parent-archived');
-		expect(ownGo({ ...own, parent: { id: '3', title: 'Epic', archived: true } }, true)).toBe('none');
 		expect(ownGo({ ...own, parent: null }, false)).toBe('decide');
 	});
 
 	it('tells whether a sent proposal still waits for the go', () => {
-		const own: OwnProposal = { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic', archived: false } };
+		const own: OwnProposal = { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic' } };
 		const none: AgentSubtasks = { proposals: [], wake: null };
 		expect(stillProposed(['8'], own, none)).toBe(true);
 		expect(stillProposed(['8'], { ...own, state: 'APPROVED' }, none)).toBe(false);

@@ -65,6 +65,9 @@ type NewTaskSpec struct {
 	Effort string `json:"effort,omitempty"`
 	Cores  string `json:"cores,omitempty"`
 	Memory string `json:"memory,omitempty"`
+	// OpsTarget is an ops task's target (profile.OpsTargets), "" for
+	// any other mode.
+	OpsTarget string `json:"ops_target,omitempty"`
 	// Labels are the labels the task carries, written to its
 	// task_labels: its flags' and its origin's (ClusterTriageLabel).
 	Labels []string `json:"labels,omitempty"`
@@ -99,7 +102,7 @@ type NewTaskSpec struct {
 // for a task that can be created.
 func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.CommandNewTask) (spec NewTaskSpec, reason string) {
 	spec = NewTaskSpec{Title: n.Title, Description: notice.Markdown(n.Description), Project: proj.Name,
-		Cores: n.Cores, Memory: n.Memory}
+		Cores: n.Cores, Memory: n.Memory, OpsTarget: n.OpsTarget}
 	spec.Mode = newTaskMode(proj, d, n)
 	spec.Agent, spec.Effort = r.newTaskAgent(proj, d, n)
 	variant, known := r.Config.Variants[spec.Agent]
@@ -116,6 +119,8 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 		return spec, ReasonUnknownNewTaskMemory
 	case spec.Mode == event.NewTaskAsk && proj.AskSession == nil:
 		return spec, ReasonAskOff
+	case spec.Mode == event.NewTaskOps && !slices.Contains(r.Config.OpsTargetsOf(proj.Name), profile.OpsTarget(n.OpsTarget)):
+		return spec, ReasonOpsNotCovered
 	case n.AutoMerge && !r.autoMergeOn():
 		return spec, ReasonAutoMergeOff
 	}
@@ -124,7 +129,7 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 		spec.AutoMergeLabel = r.Config.Policy.AutoMergeLabel
 	}
 	for _, rel := range n.Relations {
-		spec.Relations = append(spec.Relations, NewTaskRelation{Kind: rel.Kind.VikunjaKind(), Other: rel.Other})
+		spec.Relations = append(spec.Relations, NewTaskRelation{Kind: rel.Kind.ActionKind(), Other: rel.Other})
 	}
 	if n.Send {
 		spec.Then, spec.Message = newTaskThen(spec.Mode, n)
@@ -158,12 +163,14 @@ func (r Router) newTaskAgent(proj profile.Project, d ProjectDefaults, n event.Co
 
 // newTaskMode is the task's mode: the command's, else the project's
 // default, else do; a default of ask in a project without an ask session
-// is do.
+// is do, and so is a default of ops (no project setting takes it: a
+// target is the owner's choice for each task).
 func newTaskMode(proj profile.Project, d ProjectDefaults, n event.CommandNewTask) string {
 	switch {
 	case n.Mode != "":
 		return n.Mode
-	case d.Mode == event.NewTaskAsk && proj.AskSession == nil, !slices.Contains(event.NewTaskModes, d.Mode):
+	case d.Mode == event.NewTaskAsk && proj.AskSession == nil, d.Mode == event.NewTaskOps,
+		!slices.Contains(event.NewTaskModes, d.Mode):
 		return event.NewTaskDo
 	}
 	return d.Mode
@@ -221,7 +228,7 @@ func (r Router) projectCommand(ev event.Event, st State, led Ledger) Decision {
 		fd.Outcome, fd.Reason = Reject, reason
 		return Decision{Families: []FamilyDecision{fd}}
 	}
-	fd.Outcome, fd.Actions = Act, []action.Action{createTask(proj.VikunjaID, c.Key, spec)}
+	fd.Outcome, fd.Actions = Act, []action.Action{createTask(proj.ID, c.Key, spec)}
 	return Decision{Families: []FamilyDecision{fd}}
 }
 

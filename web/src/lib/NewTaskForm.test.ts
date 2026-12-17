@@ -55,7 +55,8 @@ describe('NewTaskForm', () => {
 		expect(field<HTMLSelectElement>('Project').value).toBe('gordon');
 		expect(field<HTMLSelectElement>('Agent').selectedOptions[0].textContent).toBe('Default (gpt-sol)');
 		expect(field<HTMLSelectElement>('Mode').value).toBe('ASK');
-		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do']);
+		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do', 'ops']);
+		expect(screen.queryByLabelText('Ops target')).toBeNull();
 		expect([...field<HTMLSelectElement>('Cores').options].map((o) => o.textContent)).toEqual([
 			'Default (2 cores)', '1 core', '2 cores', '8 cores'
 		]);
@@ -94,6 +95,21 @@ describe('NewTaskForm', () => {
 		expect(field<HTMLSelectElement>('Memory').options[0].textContent).toBe('Default');
 	});
 
+	it('offers an ops task the project\'s targets, and sends the one picked', async () => {
+		const { created } = mount();
+		await fireEvent.input(field('Title'), { target: { value: 'Rotate the keys' } });
+		await choose('Mode', 'OPS');
+		const target = field<HTMLSelectElement>('Ops target');
+		expect([...target.options].map((o) => o.textContent)).toEqual(['cluster', 'aws']);
+		expect(target.value).toBe('CLUSTER');
+		await choose('Ops target', 'AWS');
+		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await settle();
+		expect(created[0].draft).toMatchObject({ mode: 'OPS', opsTarget: 'AWS' });
+		await choose('Mode', 'DO');
+		expect(screen.queryByLabelText('Ops target')).toBeNull();
+	});
+
 	it('saves for later with typed fields, then starts a new task under a new key', async () => {
 		const { created, made } = mount();
 		await fireEvent.input(field('Title'), { target: { value: ' Fix it ' } });
@@ -116,6 +132,7 @@ describe('NewTaskForm', () => {
 					description: 'See @eric and *this* +that',
 					agent: '',
 					mode: 'DO',
+					opsTarget: '',
 					effort: '',
 					cores: 'cores:8',
 					memory: 'memory:16',

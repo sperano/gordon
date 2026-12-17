@@ -14,7 +14,7 @@ var (
 // name. It gets its own copy of profiles, so changing one project's
 // Profiles changes no other project or later Defaults().
 func project(name, title string, id int64, profiles map[Mode]string, configs ...string) Project {
-	return Project{Name: name, Title: title, VikunjaID: id, Workspace: name, Repository: "sperano/" + name,
+	return Project{Name: name, Title: title, ID: id, Workspace: name, Repository: "sperano/" + name,
 		AgentConfigs: configs, AutoAssignVariant: defaultVariant, Profiles: maps.Clone(profiles)}
 }
 

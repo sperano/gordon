@@ -5,7 +5,7 @@ import { graphql, type Fetch } from './api';
 import { isAskHoldNotice } from './askhold';
 import type { MessageMode } from './commands';
 import type { DescriptionFormat } from './description';
-import type { TaskMode, TaskOrigin } from './inbox';
+import type { OpsTarget, TaskMode, TaskOrigin } from './inbox';
 import type { TaskPriority } from './priority';
 import type { RunStreamData } from '../run/lib/stored';
 import { AGENT_SUBTASKS_FIELDS, OWN_PROPOSAL_FIELDS, type AgentSubtasks, type OwnProposal } from './subtasks';
@@ -15,7 +15,7 @@ import { TASK_BUILD_FIELDS, type TaskBuild } from './builds';
 export const PAGE_LIMIT = 1000;
 
 const SUMMARY =
-	'id kind project title status mode agent effort cores memory local manualSteps fixSuggestions origin autoMerge archived ' +
+	'id kind project title status mode opsTarget agent effort cores memory local manualSteps fixSuggestions origin autoMerge archived ' +
 	'deleted createdAt updatedAt ' +
 	'snoozedUntil snoozedUntilUnblocked openBlockers priority awaitingApproval';
 
@@ -29,6 +29,7 @@ const SIDE_FIELDS = `${SUMMARY}
     coreChoices { name cores default }
     memoryChoices { name memory default }
     moveProjects
+    opsTargets
     description
     descriptionFormat
     attachments { ${ATTACHMENT_FIELDS} }
@@ -114,6 +115,8 @@ export interface TaskSummary {
 	title: string;
 	status: TaskStatus;
 	mode: TaskMode;
+	/** An ops task's target; null for any other mode. Read by the task page only. */
+	opsTarget?: OpsTarget | null;
 	agent: string | null;
 	effort: string | null;
 	/** The task's cores and memory choices, by name; null for none (the configured default): read by the task page only. */
@@ -251,6 +254,8 @@ export interface Thread {
 	memoryChoices: MemoryChoice[];
 	/** The projects the task may be moved to: every routed one but its own; none in a project Gordon does not route. */
 	moveProjects: string[];
+	/** The ops targets setMode takes for the task: those covering its project; none in a project Gordon does not route. */
+	opsTargets: OpsTarget[];
 	/** The task's description in descriptionFormat; null while it has none. */
 	description: string | null;
 	/** An imported HTML body, or the Markdown of an edit in Gordon. */
@@ -294,6 +299,7 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		coreChoices,
 		memoryChoices,
 		moveProjects,
+		opsTargets,
 		relations,
 		siblings,
 		pullRequests,
@@ -328,6 +334,7 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		coreChoices,
 		memoryChoices,
 		moveProjects,
+		opsTargets,
 		relations,
 		siblings,
 		pullRequests,
@@ -361,6 +368,7 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 		coreChoices,
 		memoryChoices,
 		moveProjects,
+		opsTargets,
 		relations,
 		siblings,
 		pullRequests,
@@ -381,6 +389,7 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 		coreChoices,
 		memoryChoices,
 		moveProjects,
+		opsTargets,
 		relations,
 		siblings,
 		pullRequests,

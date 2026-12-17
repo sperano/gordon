@@ -192,15 +192,6 @@ func nonNil(s []string) []string {
 	return s
 }
 
-func TestCommandStartRefusesLabelModes(t *testing.T) {
-	tk := &event.Task{ID: 5, GordonID: 5, ProjectID: hollingsworthID, Labels: []string{opsLabel}, Assignees: []string{"claude-opus"}, CreatedBy: opsOwner}
-	_, fd := decideCmd(t, awsApplyRouter(), event.Command{Name: event.CommandStart}, route.State{Task: tk}, replay.Ledger{})
-	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonLabelModeStart)
-	tk.Labels = []string{opsLabel, awsApplyLabel}
-	_, fd = decideCmd(t, awsApplyRouter(), event.Command{Name: event.CommandStart}, route.State{Task: tk}, replay.Ledger{})
-	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonConflictingModes)
-}
-
 func TestCommandNeedsFreshStateAndRunsOnce(t *testing.T) {
 	r, c := router(), event.Command{Name: event.CommandCancel}
 	d, _ := decideCmd(t, r, c, route.State{}, replay.Ledger{})

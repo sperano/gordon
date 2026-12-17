@@ -47,20 +47,14 @@ func (r Router) cmdStart(fd *FamilyDecision, proj profile.Project, t event.Task,
 		fd.Outcome, fd.Reason = Duplicate, ReasonRunActive
 	case refused != "":
 		refuse(fd, refused)
-	case r.labelMode(proj, t):
-		refuse(fd, ReasonLabelModeStart)
+	case r.opsTask(proj, t) && !opsStarter(c):
+		refuse(fd, ReasonOpsNotOwner)
 	case r.chainStart(t, c.Chain):
 		return r.startChain(fd, t, agent, fallback, c.Chain)
 	default:
 		r.startRun(fd, proj, t, agent, fallback, c.Chain, led)
 	}
 	return false
-}
-
-// labelMode reports a task whose start runs in a label mode.
-func (r Router) labelMode(proj profile.Project, t event.Task) bool {
-	_, ok := r.Config.LabelMode(r.TaskMode(proj, t))
-	return ok
 }
 
 // startAgent is the agent a start runs: the task's one agent, else the
@@ -119,7 +113,8 @@ func (r Router) startRun(fd *FamilyDecision, proj profile.Project, t event.Task,
 		return
 	}
 	family, mode, _ := r.startMode(proj, t)
-	id := r.keyed(led, proj, t, run.Identity{Family: family, Project: proj.Name, Variant: variant, TaskID: t.ID})
+	id := r.keyed(led, proj, t, opsIdentity(run.Identity{Family: family, Project: proj.Name, Variant: variant,
+		TaskID: t.ID}, mode))
 	rn, submit, ok := r.submit(fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode})
 	if !ok {
 		fd.Actions = nil
@@ -287,7 +282,7 @@ func (r Router) cmdSetRelation(fd *FamilyDecision, t event.Task, rel event.Comma
 		return
 	}
 	a := action.New(action.SetRelation, action.Task(t.ID),
-		RelationValue(rel.Kind.VikunjaKind(), rel.Other))
+		RelationValue(rel.Kind.ActionKind(), rel.Other))
 	if rel.Remove {
 		a.Key += ":" + DetailRemove
 		a.Detail = DetailRemove
@@ -345,8 +340,8 @@ func closesCycle(t event.Task, rel event.CommandRelation, st State) bool {
 
 // RelationValue is a set-relation action's value: the legacy relation
 // kind and the other task, "<kind>:<other>".
-func RelationValue(vikunjaKind string, other int64) string {
-	return vikunjaKind + ":" + strconv.FormatInt(other, 10)
+func RelationValue(kind string, other int64) string {
+	return kind + ":" + strconv.FormatInt(other, 10)
 }
 
 // hasRelation reports whether the fresh task relates to rel's other task

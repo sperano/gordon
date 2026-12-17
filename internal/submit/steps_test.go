@@ -27,7 +27,7 @@ func stepTask(log string) kelos.Task {
 
 func TestStepLogsRecordsAStepRun(t *testing.T) {
 	fake := &fakeStepLogs{}
-	s := &StepLogs{Store: fake, Projects: []profile.Project{{Name: "other", VikunjaID: 1}, {Name: "hollingsworth", VikunjaID: 7}}}
+	s := &StepLogs{Store: fake, Projects: []profile.Project{{Name: "other", ID: 1}, {Name: "hollingsworth", ID: 7}}}
 	r := store.ObservedRun{Name: "step-1", Family: run.PostMergeSteps, Project: "hollingsworth", TaskID: 42}
 	if err := s.Finished(context.Background(), r, stepTask("ok\n")); err != nil {
 		t.Fatal(err)
@@ -46,7 +46,7 @@ func TestStepLogsIgnoresWhatIsNotAStepOfAKnownTask(t *testing.T) {
 	}
 	for name, r := range cases {
 		fake := &fakeStepLogs{}
-		s := &StepLogs{Store: fake, Projects: []profile.Project{{Name: "hollingsworth", VikunjaID: 7}}}
+		s := &StepLogs{Store: fake, Projects: []profile.Project{{Name: "hollingsworth", ID: 7}}}
 		if err := s.Finished(context.Background(), r, stepTask("x")); err != nil || len(fake.logs) != 0 {
 			t.Errorf("%s: %v, recorded %+v; want ignored", name, err, fake.logs)
 		}

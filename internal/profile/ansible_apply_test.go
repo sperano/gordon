@@ -9,31 +9,30 @@ import (
 // The ansible-apply mode of values-hollingsworth.yaml (ansibleApply),
 // written out.
 const (
-	ansibleApplyLabel          = "ansible-apply"
 	ansibleApplyProfile        = "ansible-apply-operator"
 	ansibleApplyServiceAccount = "kelos-ansible-apply"
 )
 
 // allModesConfig is bothConfig with the ansible-apply mode on for
-// hollingsworth too: all three label modes on at once.
+// hollingsworth too: all three ops targets on at once.
 func allModesConfig() Config {
 	c := bothConfig()
 	c.AnsibleApplyProfile = ansibleApplyProfile
 	c.Profiles[ansibleApplyProfile] = Profile{ServiceAccount: ansibleApplyServiceAccount,
 		Capabilities: []Capability{GitHubWrite, GitHubReadOnly, AnsibleApply}}
-	c.Policy.AnsibleApplyLabel, c.Policy.AnsibleApplyOwner, c.Policy.AnsibleApplyProjects = ansibleApplyLabel, opsOwner, []string{opsProject}
+	c.Policy.AnsibleApplyProjects = []string{opsProject}
 	return c
 }
 
-func TestLabelModeCoversAnsibleApply(t *testing.T) {
+func TestOpsModeCoversAnsibleApply(t *testing.T) {
 	c := allModesConfig()
-	lm, ok := c.LabelMode(ModeAnsibleApply)
-	if !ok || !lm.Covers(opsProject) || lm.Covers("vigie") {
-		t.Fatalf("ansible-apply covers by project: %+v %v", lm, ok)
+	om, ok := c.OpsMode(ModeAnsibleApply)
+	if !ok || !om.Covers(opsProject) || om.Covers("vigie") {
+		t.Fatalf("ansible-apply covers by project: %+v %v", om, ok)
 	}
-	c.Policy.AnsibleApplyLabel = ""
-	if lm, _ := c.LabelMode(ModeAnsibleApply); lm.Covers(opsProject) {
-		t.Fatal("ansible-apply: an empty label covers a project")
+	c.Policy.AnsibleApplyProjects = nil
+	if om, _ := c.OpsMode(ModeAnsibleApply); om.Covers(opsProject) {
+		t.Fatal("ansible-apply: a target without projects covers a project")
 	}
 }
 
@@ -97,24 +96,16 @@ func TestCheckExclusiveRefusesOtherModesAnsibleApply(t *testing.T) {
 }
 
 func TestValidateAnsibleApply(t *testing.T) {
-	if err := allModesConfig().ValidateLabelModes(); err != nil {
+	if err := allModesConfig().ValidateOpsModes(); err != nil {
 		t.Fatalf("all three modes on: %v", err)
 	}
 	cases := map[string]struct {
 		edit func(*Config)
 		want string
 	}{
-		"no owner": {func(c *Config) { c.Policy.AnsibleApplyOwner = "" },
-			"policy ansible_apply_owner is required with ansible_apply_label: only the owner's events start an ansible-apply run"},
-		"no-agent label": {func(c *Config) { c.Policy.AnsibleApplyLabel = c.Policy.NoAgentLabel },
-			`policy ansible_apply_label "no-agent" is already policy no_agent_label`},
-		"the ops label": {func(c *Config) { c.Policy.AnsibleApplyLabel = opsLabel },
-			`policy ansible_apply_label "ops" is already policy ops_label`},
-		"the aws-apply label": {func(c *Config) { c.Policy.AnsibleApplyLabel = awsApplyLabel },
-			`policy ansible_apply_label "aws-apply" is already policy aws_apply_label`},
 		"unknown project": {func(c *Config) { c.Policy.AnsibleApplyProjects = []string{"nope"} },
 			`policy ansible_apply_projects: "nope" is not a configured project`},
-		"no profile":      {func(c *Config) { c.AnsibleApplyProfile = "" }, "ansible_apply_profile is required with policy ansible_apply_label"},
+		"no profile":      {func(c *Config) { c.AnsibleApplyProfile = "" }, "ansible_apply_profile is required with policy ansible_apply_projects"},
 		"unknown profile": {func(c *Config) { c.AnsibleApplyProfile = "ghost" }, `ansible_apply_profile "ghost" is not a profile`},
 		"the ops profile": {func(c *Config) { c.AnsibleApplyProfile = opsProfile }, `ansible_apply_profile "cluster-operator" is already ops_profile`},
 		"the aws-apply profile": {func(c *Config) { c.AnsibleApplyProfile = awsApplyProfile },
@@ -142,42 +133,39 @@ func TestValidateAnsibleApply(t *testing.T) {
 		"cluster write in its profile": {func(c *Config) {
 			c.Profiles[ansibleApplyProfile] = Profile{ServiceAccount: ansibleApplyServiceAccount, Capabilities: []Capability{GitHubWrite, AnsibleApply, ClusterWrite}}
 		}, `profile "ansible-apply-operator" grants cluster-write but is not ops_profile`},
-		"ansible apply with the mode off": {func(c *Config) { c.Policy.AnsibleApplyLabel, c.AnsibleApplyProfile = "", "" },
+		"ansible apply with the mode off": {func(c *Config) { c.Policy.AnsibleApplyProjects, c.AnsibleApplyProfile = nil, "" },
 			`profile "ansible-apply-operator" grants ansible-apply but is not ansible_apply_profile`},
-		"no projects": {func(c *Config) { c.Policy.AnsibleApplyProjects = nil },
-			"policy ansible_apply_projects is required with ansible_apply_label: the mode covers no project"},
 		"no ansible apply": {func(c *Config) {
 			c.Profiles[ansibleApplyProfile] = Profile{ServiceAccount: ansibleApplyServiceAccount, Capabilities: []Capability{GitHubWrite}}
 		}, `ansible_apply_profile "ansible-apply-operator" does not grant ansible-apply`},
 		"the review profile": {func(c *Config) { c.AnsibleApplyProfile = c.ReviewProfile }, `ansible_apply_profile "review" is review_profile`},
-		"off, the review profile": {func(c *Config) { c.Policy.AnsibleApplyLabel, c.AnsibleApplyProfile = "", c.ReviewProfile },
+		"off, the review profile": {func(c *Config) { c.Policy.AnsibleApplyProjects, c.AnsibleApplyProfile = nil, c.ReviewProfile },
 			`ansible_apply_profile "review" is review_profile`},
-		"off, the ops profile": {func(c *Config) { c.Policy.AnsibleApplyLabel, c.AnsibleApplyProfile = "", opsProfile },
+		"off, the ops profile": {func(c *Config) { c.Policy.AnsibleApplyProjects, c.AnsibleApplyProfile = nil, opsProfile },
 			`ansible_apply_profile "cluster-operator" is already ops_profile`},
 		"off, with ops off, the ops profile": {func(c *Config) {
-			c.Policy.OpsLabel, c.Policy.AnsibleApplyLabel, c.AnsibleApplyProfile = "", "", opsProfile
+			c.Policy.OpsProjects, c.Policy.AnsibleApplyProjects, c.AnsibleApplyProfile = nil, nil, opsProfile
 		}, `ansible_apply_profile "cluster-operator" is already ops_profile`},
-		"off, a project's profile": {func(c *Config) { c.Policy.AnsibleApplyLabel, c.AnsibleApplyProfile = "", ProfileDefault },
+		"off, a project's profile": {func(c *Config) { c.Policy.AnsibleApplyProjects, c.AnsibleApplyProfile = nil, ProfileDefault },
 			`implement profile "default" is the ansible-apply profile`},
 	}
 	for name, x := range cases {
 		c := allModesConfig()
 		x.edit(&c)
-		err := c.ValidateLabelModes()
+		err := c.ValidateOpsModes()
 		if err == nil || !strings.Contains(err.Error(), x.want) {
 			t.Errorf("%s: %v, want %q", name, err, x.want)
 		}
 	}
 	// Off, with no profile granting ansible-apply, the mode is valid.
 	off := bothConfig()
-	off.Policy.AnsibleApplyOwner = opsOwner
-	if err := off.ValidateLabelModes(); err != nil {
+	if err := off.ValidateOpsModes(); err != nil {
 		t.Fatalf("ansible-apply off: %v", err)
 	}
 	// Off, with its own profile still set and reserved, the mode is valid.
 	reserved := allModesConfig()
-	reserved.Policy.AnsibleApplyLabel = ""
-	if err := reserved.ValidateLabelModes(); err != nil {
+	reserved.Policy.AnsibleApplyProjects = nil
+	if err := reserved.ValidateOpsModes(); err != nil {
 		t.Fatalf("ansible-apply off, profile set: %v", err)
 	}
 }

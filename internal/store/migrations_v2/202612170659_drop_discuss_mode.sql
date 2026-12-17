@@ -1,5 +1,6 @@
--- The discuss (plan) task mode is gone: a task is ask, do or a label mode
--- (ops, aws-apply, ansible-apply), and its agent's subtasks are all
+-- The discuss (plan) task mode is gone: a task is ask, do or ops (the
+-- retired aws-apply and ansible-apply stay allowed, as
+-- 202612170634_task_ops_target.sql says), and its agent's subtasks are all
 -- proposals in do. A discuss task, subtask or project default becomes do
 -- (a run on a task used to be read-only in discuss; a do on a task not
 -- started now starts it), and the checks no longer admit the value.

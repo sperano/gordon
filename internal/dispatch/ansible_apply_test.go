@@ -15,10 +15,9 @@ import (
 // The ansible-apply mode, on for the fixture's gordon project beside ops
 // and aws-apply.
 const (
-	ansibleApplyLabel          = "ansible-apply"
 	ansibleApplyProfile        = "ansible-apply-operator"
 	ansibleApplyServiceAccount = "kelos-ansible-apply"
-	ansibleApplyParagraph      = "The task carries the `ansible-apply` label: this Task may apply Ansible changes."
+	ansibleApplyParagraph      = "The task is an ops task (target ansible): this Task may apply Ansible changes."
 	ansibleApplyTaskPattern    = "vikunja-ansible-apply-([0-9]+)-{{.project}}-{{.short_variant}}(?:-retry[0-9]+)?"
 )
 
@@ -27,7 +26,7 @@ func ansibleApplyRouting() profile.Config {
 	c.AnsibleApplyProfile = ansibleApplyProfile
 	c.Profiles[ansibleApplyProfile] = profile.Profile{ServiceAccount: ansibleApplyServiceAccount,
 		Capabilities: []profile.Capability{profile.GitHubWrite, profile.GitHubReadOnly, profile.AnsibleApply}}
-	c.Policy.AnsibleApplyLabel, c.Policy.AnsibleApplyOwner, c.Policy.AnsibleApplyProjects = ansibleApplyLabel, "eric", []string{"gordon"}
+	c.Policy.AnsibleApplyProjects = []string{"gordon"}
 	return c
 }
 
@@ -54,8 +53,8 @@ func ansibleApplyFixture(t *testing.T) dispatch.Config {
 }
 
 func ansibleApplySample() sample {
-	tk := vikunjaTask(gordonID, ansibleApplyLabel)
-	tk.CreatedBy = "eric"
+	tk := vikunjaTask(gordonID)
+	tk.Mode, tk.OpsTarget = event.NewTaskOps, "ansible"
 	return taskUpdated(tk, "claude-opus")
 }
 

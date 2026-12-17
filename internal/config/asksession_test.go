@@ -12,7 +12,7 @@ import (
 // that names no Kubernetes object stops the worker.
 func TestWorkerAskSession(t *testing.T) {
 	env := workerEnv(t)
-	project := `{"name":"gordon","vikunja_id":147,"workspace":"gordon","repository":"sperano/gordon",` +
+	project := `{"name":"gordon","id":147,"workspace":"gordon","repository":"sperano/gordon",` +
 		`"profiles":{"implement":"default","discuss":"discuss-default"},` +
 		`"ask_session":{"name":"ask-gordon","variant":"claude-opus","turn_timeout_seconds":600}}`
 	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"pr_readiness":true},"renovate_major_tasks":[],"projects":[`+project+`]}`)

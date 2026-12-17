@@ -121,7 +121,8 @@ func truncate(s string, maxBytes int) string {
 func Entry(e store.TranscriptRecord) string {
 	head, body := describe(e)
 	head = "[" + e.At.UTC().Format(promptTime) + "] " + head
-	if e.Ref != "" && e.Kind != store.KindRunEvent && e.Kind != store.KindSubtaskEvent {
+	if e.Ref != "" && e.Ref != TitleOnlyCreationRef &&
+		e.Kind != store.KindRunEvent && e.Kind != store.KindSubtaskEvent {
 		head += " <" + e.Ref + ">"
 	}
 	body = strings.TrimSpace(body)

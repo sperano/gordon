@@ -7,6 +7,7 @@
 import { graphql, type Fetch } from './api';
 import { askHold } from './askhold';
 import { dropCommand } from './board';
+import type { OpsTarget, TaskMode } from './inbox';
 import type { CoreChoice, Entry, MemoryChoice, PullRequest, RunSummary, TaskStatus, TaskSummary } from './thread';
 
 export type MessageMode = 'ASK' | 'DO' | 'NOTE';
@@ -31,6 +32,10 @@ export const SET_AGENT_MUTATION = `mutation SetAgent($id: ID!, $key: String!, $a
 
 export const SET_RESOURCES_MUTATION = `mutation SetResources($id: ID!, $key: String!, $cores: String!, $memory: String!) {
   setResources(id: $id, key: $key, cores: $cores, memory: $memory) { task command duplicate }
+}`;
+
+export const SET_MODE_MUTATION = `mutation SetMode($id: ID!, $key: String!, $mode: TaskMode!, $opsTarget: OpsTarget) {
+  setMode(id: $id, key: $key, mode: $mode, opsTarget: $opsTarget) { task command duplicate }
 }`;
 
 export const MOVE_MUTATION = `mutation MoveTask($id: ID!, $key: String!, $project: String!) {
@@ -97,6 +102,8 @@ export interface CommandsApi {
 	setResources: (id: string, key: string, choice: ResourceChoice) => Promise<Receipt>;
 	/** Moves the task to the routed project project. */
 	moveTask: (id: string, key: string, project: string) => Promise<Receipt>;
+	/** Sets the task's mode: DO, or OPS with opsTarget (taskmode.ts modeTargets). */
+	setMode: (id: string, key: string, mode: 'DO' | 'OPS', opsTarget: OpsTarget | null) => Promise<Receipt>;
 	/** What became of the command sent under key on task id: the transcript's word, else its stored row's. */
 	outcome: (id: string, key: string) => Promise<Outcome>;
 }
@@ -116,6 +123,8 @@ export function commandsApi(fetchFn: Fetch): CommandsApi {
 				.setResources,
 		moveTask: async (id, key, project) =>
 			(await graphql<{ moveTask: Receipt }>(fetchFn, MOVE_MUTATION, { id, key, project })).moveTask,
+		setMode: async (id, key, mode, opsTarget) =>
+			(await graphql<{ setMode: Receipt }>(fetchFn, SET_MODE_MUTATION, { id, key, mode, opsTarget })).setMode,
 		outcome: async (id, key) =>
 			outcomeFrom((await graphql<{ commandOutcome: ApiOutcome }>(fetchFn, OUTCOME_QUERY, { id, key })).commandOutcome)
 	};

@@ -46,7 +46,10 @@ function api(savedColor: (draft: string) => string = (draft) => draft) {
 				})
 			};
 		} else if (body.query.includes('projectSettings')) {
-			data = { projectSettings: page({ project: (body.variables.project as string | null) ?? 'gordon' }) };
+			data = {
+				projectSettings: page({ project: (body.variables.project as string | null) ?? 'gordon' }),
+				projectList: []
+			};
 		} else if (body.query.includes('newProjectOptions')) {
 			data = { newProjectOptions: OPTIONS };
 		} else {

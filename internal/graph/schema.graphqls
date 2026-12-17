@@ -376,7 +376,7 @@ without an ask lane) is refused, nothing stored.
 input NewTaskFields {
   "The agent variant the task is assigned to."
   agent: String
-  "ASK or DO: the other modes (ops, aws-apply, ansible-apply) never run on a task Gordon created."
+  "ASK, DO, or OPS with an opsTarget (only in a project a target covers: NewTaskProject.opsTargets). AWS_APPLY and ANSIBLE_APPLY are refused: an ops task names its target instead."
   mode: TaskMode
   effort: String
   "The name of a configured cores choice; null leaves the default choice to select."
@@ -492,8 +492,11 @@ enum TaskStatus {
 enum TaskMode {
   ASK
   DO
+  "An ops task: its run may change what its opsTarget names."
   OPS
+  "Retired: an ops task of target AWS. Only a row an older release wrote holds it, until the worker's start moves it."
   AWS_APPLY
+  "Retired: an ops task of target ANSIBLE. Only a row an older release wrote holds it, until the worker's start moves it."
   ANSIBLE_APPLY
 }
 
@@ -1099,7 +1102,7 @@ type NewTaskProject {
   defaultMode: TaskMode!
   "The effort a task of the default agent takes when it names none; null for the agent's own."
   defaultEffort: String
-  "The modes a new task may take: DO, and ASK when the project has an ask lane."
+  "The modes a new task may take: DO, ASK when the project has an ask lane, and OPS when an ops target covers it (opsTargets)."
   modes: [TaskMode!]!
   "Whether a new task takes auto merge unless it turns it off: true when the trusted auto-merge label and its creator are configured."
   defaultAutoMerge: Boolean!

@@ -72,7 +72,7 @@ func (r *reader) optionalURL(name string) string {
 // needs: Gordon's own user, the author of its notices and of the tasks
 // it creates.
 func (r *reader) checkLifecyclePolicy(p profile.Policy) {
-	if p.VikunjaServiceUser == "" {
-		r.fail("GORDON_ROUTING_CONFIG_FILE policy vikunja_service_user is empty: Gordon's notices need it")
+	if p.ServiceUser == "" {
+		r.fail("GORDON_ROUTING_CONFIG_FILE policy service_user is empty: Gordon's notices need it")
 	}
 }

@@ -42,7 +42,7 @@ func (f *fakeParents) Enqueue(_ context.Context, ds []store.Delivery) (int, erro
 }
 
 func sweepConfig() profile.Config {
-	return profile.Config{Projects: []profile.Project{{Name: "gordon", VikunjaID: 7}}}
+	return profile.Config{Projects: []profile.Project{{Name: "gordon", ID: 7}}}
 }
 
 func sweep(f *fakeParents) *CompleteParentsSweep {

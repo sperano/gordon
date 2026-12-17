@@ -263,11 +263,11 @@ func TestWorkspaceProjectAndBase(t *testing.T) {
 
 func TestProjectNamed(t *testing.T) {
 	c := Defaults()
-	want, ok := c.Project(c.Projects[0].VikunjaID)
+	want, ok := c.Project(c.Projects[0].ID)
 	if !ok {
 		t.Fatal("no first project")
 	}
-	if p, ok := c.ProjectNamed(want.Name); !ok || p.VikunjaID != want.VikunjaID {
+	if p, ok := c.ProjectNamed(want.Name); !ok || p.ID != want.ID {
 		t.Errorf("ProjectNamed(%q) = %+v, %v; want %+v", want.Name, p, ok, want)
 	}
 	for _, miss := range []string{"", "no-such-project"} {

@@ -29,16 +29,16 @@ func record(id int64, source store.TranscriptSource, kind store.TranscriptKind, 
 func TestCommentsReadTheThreadAsVikunjaListedIt(t *testing.T) {
 	legacyReply := notice.AgentReplyText("claude-opus", "hi")
 	rs := []store.TranscriptRecord{
-		record(1, store.SourceVikunja, store.KindOwnerMessage, "eric", commentKeyPrefix+"11", "<p>go</p>"),
-		record(2, store.SourceVikunja, store.KindAgentReply, "claude-opus", commentKeyPrefix+"12", legacyReply),
-		record(3, store.SourceVikunja, store.KindAgentReply, "claude-opus", commentKeyPrefix+"13", "<p>own</p>"),
+		record(1, store.SourceImported, store.KindOwnerMessage, "eric", commentKeyPrefix+"11", "<p>go</p>"),
+		record(2, store.SourceImported, store.KindAgentReply, "claude-opus", commentKeyPrefix+"12", legacyReply),
+		record(3, store.SourceImported, store.KindAgentReply, "claude-opus", commentKeyPrefix+"13", "<p>own</p>"),
 		record(4, store.SourceGordon, store.KindNotice, "", "post-notice:x", "<p>STARTED</p>"),
 		record(5, store.SourceGordon, store.KindAgentReply, "gpt-sol", "post-notice:y",
 			"**Done** <!-- kelos:merged --><script>x</script>"),
 		record(6, store.SourceGordon, store.KindOwnerMessage, "eric", "", "After merge:"),
 		record(7, store.SourceGitHub, store.KindOwnerMessage, "sperano", "github/x", "on the PR"),
-		record(8, store.SourceVikunja, store.KindComment, "eric", "vikunja/comment/x", "bad key"),
-		record(9, store.SourceVikunja, store.KindComment, "eric", "", "no key"),
+		record(8, store.SourceImported, store.KindComment, "eric", "vikunja/comment/x", "bad key"),
+		record(9, store.SourceImported, store.KindComment, "eric", "", "no key"),
 		record(10, store.SourceGordon, store.KindNotice, "", "post-notice:z",
 			"MERGED [o/r\\#1](https://github.com/o/r/pull/1).\n\n<!-- gordon:merge-steps entry=6 -->"),
 	}

@@ -223,8 +223,6 @@ func TestCommandDoStartRefusals(t *testing.T) {
 			route.Ignore, route.ReasonProposalNotApproved},
 		{"a run still live", router(), route.State{Task: fresh(5, 136, nil, "claude-opus")},
 			rowStatus(route.StatusBacklog, liveRun), route.Duplicate, route.ReasonRunActive},
-		{"label-mode task", opsRouter(), route.State{Task: createdBy(opsOwner, hollingsworthID, opsLabel)},
-			queuedRow, route.Ignore, route.ReasonLabelModeStart},
 		{"archived", router(), route.State{Task: fresh(5, 136, nil, "claude-opus")}, archived(route.StatusBacklog),
 			route.Ignore, route.ReasonTaskArchived},
 	}
@@ -399,5 +397,25 @@ func TestCommandDoFromAnAsk(t *testing.T) {
 				t.Errorf("runs %+v, want %s on %q", fd.Runs, c.run, taskBranch)
 			}
 		})
+	}
+}
+
+// TestDoOnAnOpsTaskIsTheOwnersStart: a do on an unstarted ops task is
+// its start, so an ask's do (the owner's words relayed by an agent, an
+// agent's key) starts nothing (ops-not-owner), as the start command's
+// would; the owner's own do runs the target's run.
+func TestDoOnAnOpsTaskIsTheOwnersStart(t *testing.T) {
+	ask := askCmd(t, event.Command{Key: event.AskKeyPrefix + "send_do-r1", Name: event.CommandDo, Text: "go"})
+	ask.InboxID = messageID
+	d := opsRouter().DecideAuthenticated(ask, route.State{Task: opsFresh(hollingsworthID, profile.TargetCluster)}, queuedRow)
+	fd := family(t, d)
+	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonOpsNotOwner)
+	if len(fd.Runs) != 0 || d.Requeue != nil {
+		t.Fatalf("ask's do on an ops task: runs %+v, requeue %+v", fd.Runs, d.Requeue)
+	}
+	_, fd = decideDoWith(t, opsRouter(), route.State{Task: opsFresh(hollingsworthID, profile.TargetCluster)}, queuedRow)
+	if fd.Outcome != route.Dispatch || len(fd.Runs) != 1 || fd.Runs[0].Name != "grdn-5-hollingsworth-ops-opus" ||
+		fd.Runs[0].Profile.Mode != profile.ModeOps {
+		t.Fatalf("owner's do on an ops task: %s/%q runs %+v", fd.Outcome, fd.Reason, fd.Runs)
 	}
 }

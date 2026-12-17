@@ -125,7 +125,7 @@ func (e *Executor) madeByGordon(ctx context.Context, key int64, legacy bool) (bo
 	if err != nil {
 		return false, err
 	}
-	return t.CreatedBy.Username == e.Policy.VikunjaServiceUser, nil
+	return t.CreatedBy.Username == e.Policy.ServiceUser, nil
 }
 
 // errNoPushRows is a create-push-task with no task rows to find its
@@ -268,7 +268,7 @@ func (e *Executor) newPushTask(rule profile.PushTask, project int64, sha string)
 		Local: slices.Contains(rule.Labels, route.LocalLabel), ManualSteps: slices.Contains(rule.Labels, route.ManualStepsLabel),
 		Description: store.FillDescription(pushtask.Description(rule, sha))}}
 	for _, l := range rule.Labels {
-		t.Labels = append(t.Labels, store.TaskLabel{Title: l, CreatedBy: e.Policy.VikunjaServiceUser})
+		t.Labels = append(t.Labels, store.TaskLabel{Title: l, CreatedBy: e.Policy.ServiceUser})
 	}
 	return t
 }

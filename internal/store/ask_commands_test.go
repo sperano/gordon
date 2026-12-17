@@ -93,7 +93,8 @@ func TestWorkerAcceptsAskOwnerCommands(t *testing.T) {
 // (the agent header alone), under an agent's key with the ask header, or
 // without the agent header; a run's go on proposals, under an agent's or
 // an ask's key; and on an ask's row an agent's command, a do, a chain
-// step, or Gordon's own header.
+// step, or Gordon's own header; and a set-mode, the owner's web command
+// alone, on an ask's row or a run's.
 func TestGrantWorkerInsertPolicyAdmitsAskRowsOnly(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	worker := role(t, dbURL)
@@ -128,6 +129,10 @@ func TestGrantWorkerInsertPolicyAdmitsAskRowsOnly(t *testing.T) {
 		{"an ask's chain step", "mcp-ask-start-r8", agentRow{askHeaders,
 			event.Command{Task: 5, Name: event.CommandStart, Chain: 9}}},
 		{"a synthetic ask's close", "mcp-ask-close-r9", agentRow{synthetic, closeCmd}},
+		{"an ask's set-mode", "mcp-ask-set-mode-r10", agentRow{askHeaders,
+			event.Command{Task: 5, Name: event.CommandSetMode, Mode: event.SetModeOps, OpsTarget: "cluster"}}},
+		{"a run's set-mode", "mcp-set-mode-r11", agentRow{agent,
+			event.Command{Task: 5, Name: event.CommandSetMode, Mode: event.SetModeOps, OpsTarget: "cluster"}}},
 	} {
 		if err := insertCommandRow(conn, r.key, r.row); !denied(err) {
 			t.Errorf("worker insert of %s = %v, want permission denied", r.name, err)

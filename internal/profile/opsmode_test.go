@@ -22,7 +22,7 @@ func opsConfig() Config {
 	c.OpsProfile = opsProfile
 	c.Profiles[opsProfile] = Profile{ServiceAccount: opsServiceAccount,
 		Capabilities: []Capability{GitHubWrite, GitHubReadOnly, ClusterRead, ClusterWrite}}
-	c.Policy.OpsLabel, c.Policy.OpsOwner, c.Policy.OpsProjects = opsLabel, opsOwner, []string{opsProject}
+	c.Policy.OpsProjects = []string{opsProject}
 	return c
 }
 
@@ -71,40 +71,99 @@ func TestResolveOpsRefusals(t *testing.T) {
 	}
 }
 
-func TestLabelModeCovers(t *testing.T) {
+func TestOpsModeCovers(t *testing.T) {
 	c := bothConfig()
 	for _, m := range []Mode{ModeOps, ModeAWSApply} {
-		lm, ok := c.LabelMode(m)
-		if !ok || !lm.Covers(opsProject) || lm.Covers("vigie") {
-			t.Fatalf("%s covers by project: %+v %v", m, lm, ok)
+		om, ok := c.OpsMode(m)
+		if !ok || !om.Covers(opsProject) || om.Covers("vigie") {
+			t.Fatalf("%s covers by project: %+v %v", m, om, ok)
 		}
 	}
-	c.Policy.OpsLabel, c.Policy.AWSApplyLabel = "", ""
+	if got, want := c.OpsTargetsOf(opsProject), []OpsTarget{TargetCluster, TargetAWS}; !slices.Equal(got, want) {
+		t.Fatalf("targets of %s: %v, want %v", opsProject, got, want)
+	}
+	if got := c.OpsTargetsOf("vigie"); got != nil {
+		t.Fatalf("targets of vigie: %v, want none", got)
+	}
+	c.Policy.OpsProjects, c.Policy.AWSApplyProjects = nil, nil
 	for _, m := range []Mode{ModeOps, ModeAWSApply} {
-		if lm, _ := c.LabelMode(m); lm.Covers(opsProject) {
-			t.Fatalf("%s: an empty label covers a project", m)
+		if om, _ := c.OpsMode(m); om.On() || om.Covers(opsProject) {
+			t.Fatalf("%s: a target without projects covers a project", m)
 		}
 	}
-	if _, ok := c.LabelMode(ModeImplement); ok {
-		t.Fatal("implement is a label mode")
+	if _, ok := c.OpsMode(ModeImplement); ok {
+		t.Fatal("implement is an ops mode")
 	}
 }
 
-func TestValidateLabelModes(t *testing.T) {
-	if err := Defaults().ValidateLabelModes(); err != nil {
+// TestOpsTargetMode: each target is its own mode, profile and
+// capability, and TargetOf maps each mode back to its target.
+func TestOpsTargetMode(t *testing.T) {
+	c := allModesConfig()
+	want := map[OpsTarget]struct {
+		mode    Mode
+		profile string
+		grant   Capability
+	}{
+		TargetCluster: {ModeOps, opsProfile, ClusterWrite},
+		TargetAWS:     {ModeAWSApply, awsApplyProfile, AWSApply},
+		TargetAnsible: {ModeAnsibleApply, ansibleApplyProfile, AnsibleApply},
+	}
+	for _, target := range OpsTargets {
+		om, ok := c.OpsTargetMode(target)
+		w := want[target]
+		if !ok || om.Mode != w.mode || om.Profile != w.profile || om.Capability != w.grant {
+			t.Errorf("%s: %+v %v, want %+v", target, om, ok, w)
+		}
+		if got := TargetOf(w.mode); got != target {
+			t.Errorf("TargetOf(%s) = %q, want %q", w.mode, got, target)
+		}
+	}
+	if _, ok := c.OpsTargetMode("prod"); ok {
+		t.Fatal("an unknown target has a mode")
+	}
+	if got := TargetOf(ModeImplement); got != "" {
+		t.Fatalf("TargetOf(implement) = %q, want none", got)
+	}
+}
+
+// TestValidateOpsModesToleratesLegacyLabels: the retired label keys are
+// read (OpsMode.LegacyLabel, LegacyOwner) but never refused, whatever
+// they hold.
+func TestValidateOpsModesToleratesLegacyLabels(t *testing.T) {
+	c := allModesConfig()
+	c.Policy.OpsLabel, c.Policy.OpsOwner = c.Policy.NoAgentLabel, ""
+	c.Policy.AWSApplyLabel, c.Policy.AnsibleApplyLabel = c.Policy.NoAgentLabel, c.Policy.NoAgentLabel
+	if err := c.ValidateOpsModes(); err != nil {
+		t.Fatalf("legacy labels: %v", err)
+	}
+	om, _ := c.OpsTargetMode(TargetCluster)
+	if om.LegacyLabel != c.Policy.NoAgentLabel || om.LegacyOwner != "" {
+		t.Fatalf("legacy keys read %+v", om)
+	}
+	lone := Defaults()
+	lone.Policy.OpsLabel, lone.Policy.OpsOwner = opsLabel, opsOwner
+	if err := lone.ValidateOpsModes(); err != nil {
+		t.Fatalf("a legacy label without projects or a profile: %v", err)
+	}
+	if om, _ := lone.OpsTargetMode(TargetCluster); om.On() {
+		t.Fatal("a legacy label turns its target on")
+	}
+}
+
+func TestValidateOpsModes(t *testing.T) {
+	if err := Defaults().ValidateOpsModes(); err != nil {
 		t.Fatalf("defaults (ops off): %v", err)
 	}
-	if err := opsConfig().ValidateLabelModes(); err != nil {
+	if err := opsConfig().ValidateOpsModes(); err != nil {
 		t.Fatalf("ops on: %v", err)
 	}
 	cases := map[string]struct {
 		edit func(*Config)
 		want string
 	}{
-		"no owner":        {func(c *Config) { c.Policy.OpsOwner = "" }, "ops_owner is required"},
-		"no-agent label":  {func(c *Config) { c.Policy.OpsLabel = c.Policy.NoAgentLabel }, `"no-agent" is already policy no_agent_label`},
 		"unknown project": {func(c *Config) { c.Policy.OpsProjects = []string{"nope"} }, `"nope" is not a configured project`},
-		"no profile":      {func(c *Config) { c.OpsProfile = "" }, "ops_profile is required"},
+		"no profile":      {func(c *Config) { c.OpsProfile = "" }, "ops_profile is required with policy ops_projects"},
 		"unknown profile": {func(c *Config) { c.OpsProfile = "ghost" }, `ops_profile "ghost" is not a profile`},
 		"read-only profile": {func(c *Config) {
 			c.Profiles[opsProfile] = Profile{ServiceAccount: opsServiceAccount, ReadOnly: true, Capabilities: []Capability{ClusterWrite}}
@@ -122,25 +181,23 @@ func TestValidateLabelModes(t *testing.T) {
 		"cluster write elsewhere": {func(c *Config) {
 			c.Profiles["rogue"] = Profile{Capabilities: []Capability{GitHubWrite, ClusterWrite}}
 		}, `profile "rogue" grants cluster-write`},
-		"cluster write with ops off": {func(c *Config) { c.Policy.OpsLabel, c.OpsProfile = "", "" }, "grants cluster-write"},
+		"cluster write with ops off": {func(c *Config) { c.Policy.OpsProjects, c.OpsProfile = nil, "" }, "grants cluster-write"},
 		"aws apply in the ops profile": {func(c *Config) {
 			c.Profiles[opsProfile] = Profile{ServiceAccount: opsServiceAccount, Capabilities: []Capability{GitHubWrite, ClusterWrite, AWSApply}}
 		}, `profile "cluster-operator" grants aws-apply but is not aws_apply_profile`},
-		"no projects": {func(c *Config) { c.Policy.OpsProjects = nil },
-			"policy ops_projects is required with ops_label: the mode covers no project"},
 		"no cluster write": {func(c *Config) {
 			c.Profiles[opsProfile] = Profile{ServiceAccount: opsServiceAccount, Capabilities: []Capability{GitHubWrite}}
 		}, `ops_profile "cluster-operator" does not grant cluster-write`},
 		"the review profile": {func(c *Config) { c.OpsProfile = c.ReviewProfile }, `ops_profile "review" is review_profile`},
-		"off, the review profile": {func(c *Config) { c.Policy.OpsLabel, c.OpsProfile = "", c.ReviewProfile },
+		"off, the review profile": {func(c *Config) { c.Policy.OpsProjects, c.OpsProfile = nil, c.ReviewProfile },
 			`ops_profile "review" is review_profile`},
-		"off, a project's profile": {func(c *Config) { c.Policy.OpsLabel, c.OpsProfile = "", ProfileDefault },
+		"off, a project's profile": {func(c *Config) { c.Policy.OpsProjects, c.OpsProfile = nil, ProfileDefault },
 			`implement profile "default" is the ops profile`},
 	}
 	for name, x := range cases {
 		c := opsConfig()
 		x.edit(&c)
-		err := c.ValidateLabelModes()
+		err := c.ValidateOpsModes()
 		if err == nil || !strings.Contains(err.Error(), x.want) {
 			t.Errorf("%s: %v, want %q", name, err, x.want)
 		}
@@ -182,7 +239,7 @@ func bothConfig() Config {
 	c.AWSApplyProfile = awsApplyProfile
 	c.Profiles[awsApplyProfile] = Profile{ServiceAccount: awsApplyServiceAccount,
 		Capabilities: []Capability{GitHubWrite, GitHubReadOnly, AWSApply}}
-	c.Policy.AWSApplyLabel, c.Policy.AWSApplyOwner, c.Policy.AWSApplyProjects = awsApplyLabel, opsOwner, []string{opsProject}
+	c.Policy.AWSApplyProjects = []string{opsProject}
 	return c
 }
 
@@ -229,8 +286,8 @@ func TestResolveAWSApplyRefusals(t *testing.T) {
 	}
 }
 
-// TestCheckExclusiveRefusesOtherModes: a label mode's capability is
-// refused to every other mode, the other label mode's included.
+// TestCheckExclusiveRefusesOtherModes: an ops target's capability is
+// refused to every other mode, the other targets' included.
 func TestCheckExclusiveRefusesOtherModes(t *testing.T) {
 	c := bothConfig()
 	p := Profile{Capabilities: []Capability{GitHubWrite, AWSApply}}
@@ -245,19 +302,15 @@ func TestCheckExclusiveRefusesOtherModes(t *testing.T) {
 }
 
 func TestValidateAWSApply(t *testing.T) {
-	if err := bothConfig().ValidateLabelModes(); err != nil {
+	if err := bothConfig().ValidateOpsModes(); err != nil {
 		t.Fatalf("both modes on: %v", err)
 	}
 	cases := map[string]struct {
 		edit func(*Config)
 		want string
 	}{
-		"no owner": {func(c *Config) { c.Policy.AWSApplyOwner = "" },
-			"policy aws_apply_owner is required with aws_apply_label: only the owner's events start an aws-apply run"},
-		"no-agent label":  {func(c *Config) { c.Policy.AWSApplyLabel = c.Policy.NoAgentLabel }, `policy aws_apply_label "no-agent" is already policy no_agent_label`},
-		"the ops label":   {func(c *Config) { c.Policy.AWSApplyLabel = opsLabel }, `policy aws_apply_label "ops" is already policy ops_label`},
 		"unknown project": {func(c *Config) { c.Policy.AWSApplyProjects = []string{"nope"} }, `policy aws_apply_projects: "nope" is not a configured project`},
-		"no profile":      {func(c *Config) { c.AWSApplyProfile = "" }, "aws_apply_profile is required with policy aws_apply_label"},
+		"no profile":      {func(c *Config) { c.AWSApplyProfile = "" }, "aws_apply_profile is required with policy aws_apply_projects"},
 		"unknown profile": {func(c *Config) { c.AWSApplyProfile = "ghost" }, `aws_apply_profile "ghost" is not a profile`},
 		"the ops profile": {func(c *Config) { c.AWSApplyProfile = opsProfile }, `aws_apply_profile "cluster-operator" is already ops_profile`},
 		"read-only": {func(c *Config) {
@@ -283,56 +336,50 @@ func TestValidateAWSApply(t *testing.T) {
 		"cluster write in its profile": {func(c *Config) {
 			c.Profiles[awsApplyProfile] = Profile{ServiceAccount: awsApplyServiceAccount, Capabilities: []Capability{GitHubWrite, AWSApply, ClusterWrite}}
 		}, `profile "aws-apply-operator" grants cluster-write but is not ops_profile`},
-		"aws apply with the mode off": {func(c *Config) { c.Policy.AWSApplyLabel, c.AWSApplyProfile = "", "" },
+		"aws apply with the mode off": {func(c *Config) { c.Policy.AWSApplyProjects, c.AWSApplyProfile = nil, "" },
 			`profile "aws-apply-operator" grants aws-apply but is not aws_apply_profile`},
-		"no projects": {func(c *Config) { c.Policy.AWSApplyProjects = nil },
-			"policy aws_apply_projects is required with aws_apply_label: the mode covers no project"},
 		"no aws apply": {func(c *Config) {
 			c.Profiles[awsApplyProfile] = Profile{ServiceAccount: awsApplyServiceAccount, Capabilities: []Capability{GitHubWrite}}
 		}, `aws_apply_profile "aws-apply-operator" does not grant aws-apply`},
 		"the review profile": {func(c *Config) { c.AWSApplyProfile = c.ReviewProfile }, `aws_apply_profile "review" is review_profile`},
-		"off, the review profile": {func(c *Config) { c.Policy.AWSApplyLabel, c.AWSApplyProfile = "", c.ReviewProfile },
+		"off, the review profile": {func(c *Config) { c.Policy.AWSApplyProjects, c.AWSApplyProfile = nil, c.ReviewProfile },
 			`aws_apply_profile "review" is review_profile`},
-		"off, the ops profile": {func(c *Config) { c.Policy.AWSApplyLabel, c.AWSApplyProfile = "", opsProfile },
+		"off, the ops profile": {func(c *Config) { c.Policy.AWSApplyProjects, c.AWSApplyProfile = nil, opsProfile },
 			`aws_apply_profile "cluster-operator" is already ops_profile`},
 		"off, with ops off, the ops profile": {func(c *Config) {
-			c.Policy.OpsLabel, c.Policy.AWSApplyLabel, c.AWSApplyProfile = "", "", opsProfile
+			c.Policy.OpsProjects, c.Policy.AWSApplyProjects, c.AWSApplyProfile = nil, nil, opsProfile
 		}, `aws_apply_profile "cluster-operator" is already ops_profile`},
-		"off, a project's profile": {func(c *Config) { c.Policy.AWSApplyLabel, c.AWSApplyProfile = "", ProfileDefault },
+		"off, a project's profile": {func(c *Config) { c.Policy.AWSApplyProjects, c.AWSApplyProfile = nil, ProfileDefault },
 			`implement profile "default" is the aws-apply profile`},
 	}
 	for name, x := range cases {
 		c := bothConfig()
 		x.edit(&c)
-		err := c.ValidateLabelModes()
+		err := c.ValidateOpsModes()
 		if err == nil || !strings.Contains(err.Error(), x.want) {
 			t.Errorf("%s: %v, want %q", name, err, x.want)
 		}
 	}
 	// Off, with no profile granting aws-apply, the mode is valid.
 	off := opsConfig()
-	off.Policy.AWSApplyOwner = opsOwner
-	if err := off.ValidateLabelModes(); err != nil {
+	if err := off.ValidateOpsModes(); err != nil {
 		t.Fatalf("aws-apply off: %v", err)
 	}
 	// Off, with its own profile still set and reserved, the mode is valid.
 	reserved := bothConfig()
-	reserved.Policy.AWSApplyLabel = ""
-	if err := reserved.ValidateLabelModes(); err != nil {
+	reserved.Policy.AWSApplyProjects = nil
+	if err := reserved.ValidateOpsModes(); err != nil {
 		t.Fatalf("aws-apply off, profile set: %v", err)
 	}
 }
 
 // TestRemovedDiscussLabelCollidesWithNothing: the removed discuss_label
-// is decoded and never read, so a label mode's label equal to it is no
+// is decoded and never read, so a retired label equal to it is no
 // conflict.
 func TestRemovedDiscussLabelCollidesWithNothing(t *testing.T) {
 	c := bothConfig()
 	c.Policy.RemovedDiscussLabel = c.Policy.AWSApplyLabel
-	if err := c.ValidateLabelModes(); err != nil {
+	if err := c.ValidateOpsModes(); err != nil {
 		t.Fatalf("aws_apply_label equal to the removed discuss_label: %v", err)
-	}
-	if name, ok := c.Policy.labelNamed(c.Policy.RemovedDiscussLabel); ok && name == "discuss_label" {
-		t.Fatalf("labelNamed(%q) = %q, want no discuss_label", c.Policy.RemovedDiscussLabel, name)
 	}
 }

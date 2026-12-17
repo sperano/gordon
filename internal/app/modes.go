@@ -118,6 +118,9 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	if err := seedProjectSettings(ctx, cfg, s, log); err != nil {
 		return err
 	}
+	if err := moveLabelledOpsTasks(ctx, cfg, s, log); err != nil {
+		return err
+	}
 	m := metrics.New()
 	admin := &Admin{Store: s, Metrics: m}
 	// One project limiter for the inbox and the outbox: the per-project
@@ -246,7 +249,7 @@ func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 			SiblingResolve: cfg.SiblingResolveOn()},
 		State: worker.StateReader{Config: cfg.Routing, Tasks: worker.KeyedTasks{Config: cfg.Routing, Gordon: s},
 			PRs: github, History: github,
-			Thread:   transcript.Thread{Store: s, Service: cfg.Routing.Policy.VikunjaServiceUser},
+			Thread:   transcript.Thread{Store: s, Service: cfg.Routing.Policy.ServiceUser},
 			Branches: github, Reviews: github, TaskPRs: s, Defaults: s, Linked: s, Relations: s, Steps: s, Refs: s,
 			PRFiles: s, Log: log, Drafts: s, Subtasks: s, Resources: s},
 		Owner: cfg.ID, Concurrency: cfg.Concurrency, LeaseTTL: cfg.LeaseTTL,

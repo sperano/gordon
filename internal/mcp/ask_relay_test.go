@@ -105,7 +105,7 @@ func TestRelayToolsRefuseAnArchivedTask(t *testing.T) {
 		f.store.archived = map[int64]bool{7: true, 8: true}
 		for _, tc := range []struct{ args, id string }{{c.args, "7"}, {withTaskID(c.args, "8"), "8"}} {
 			want := "task " + tc.id + " is archived (read-only): Gordon refuses every command on it but a cancel " +
-				"of a run still live (task-archived)"
+				"of a run still live and a go or no-go on its agent's subtasks (task-archived)"
 			if got := f.callError(c.tool, tc.args); got != want {
 				t.Errorf("%s task %s: %q, want %q", c.tool, tc.id, got, want)
 			}

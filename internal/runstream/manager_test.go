@@ -17,7 +17,7 @@ const testRetryWait = 30 * time.Second
 
 func lease(uid string) store.RunStream {
 	return store.RunStream{StreamLease: store.StreamLease{TaskUID: uid, Token: "t-" + uid}, RunName: "r-" + uid,
-		VikunjaID: 5, Epoch: "e", LastSeq: 1}
+		TaskID: 5, Epoch: "e", LastSeq: 1}
 }
 
 func newManager(st *fakeStore, lu *fakeSource, max int) *Manager {

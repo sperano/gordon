@@ -56,6 +56,7 @@
 		type RowCommandSpec
 	} from './commands';
 	import { APP_TITLE, CLOCK_MS } from './inbox';
+	import { MODE_SLOT, modeTargets, type ModeChoice } from './taskmode';
 	import type { NewTaskApi, RelationTask } from './newtask';
 	import { CREATED_NOTICE_MS } from './newtaskoutcome';
 	import type { AttachApi } from './attachments';
@@ -89,6 +90,7 @@
 		type ThreadItem
 	} from './placeruns';
 	import { isGlobalChat, type Entry, type RunEventPage, type Thread, type ThreadSide } from './thread';
+	import { withoutRedundantCreationAsk } from './creationask';
 	import { ThreadState, type Defer } from './threadstate.svelte';
 	import { loadHidePRNotices, saveHidePRNotices, shownItems } from './threadprefs';
 	import { localStore } from './theme';
@@ -209,7 +211,11 @@
 
 	const items = $derived(
 		page
-			? placeRuns(page.entries, [...page.runs.values()].map((v) => v.header), liveRuns(page.side.runs))
+			? placeRuns(
+					withoutRedundantCreationAsk(page.task, page.entries),
+					[...page.runs.values()].map((v) => v.header),
+					liveRuns(page.side.runs)
+				)
 			: []
 	);
 	const podAwaited = $derived(awaitingPod(items));
@@ -287,6 +293,12 @@
 				}
 			: undefined
 	);
+	const modeChoices = $derived(
+		page
+			? modeTargets(page.task.status, page.task.archived, page.task.mode, page.task.opsTarget ?? null,
+					page.side.opsTargets, page.side.runs)
+			: []
+	);
 	const moveChoices = $derived(
 		page ? moveTargets(page.task.status, page.task.archived, page.side.moveProjects, page.side.runs) : []
 	);
@@ -331,6 +343,10 @@
 
 	function setResources(api: CommandsApi, choice: ResourceChoice) {
 		void outbox.send(RESOURCES_SLOT, resourcesLabel(choice), '', (key) => api.setResources(id, key, choice));
+	}
+
+	function setMode(api: CommandsApi, choice: ModeChoice) {
+		void outbox.send(MODE_SLOT, `Mode: ${choice.label}`, '', (key) => api.setMode(id, key, choice.mode, choice.opsTarget));
 	}
 
 	function moveTask(api: CommandsApi, project: string) {
@@ -722,12 +738,14 @@
 				<CommandRow
 					commands={applicable}
 					agents={agentChoices}
+					modes={modeChoices}
 					projects={moveChoices}
 					resources={resourceOptions}
 					sent={sentCommands}
 					{busy}
 					onsend={(spec) => sendCommand(api, spec)}
 					onagent={(agent) => setAgent(api, agent)}
+					onmode={(choice) => setMode(api, choice)}
 					onmove={(project) => moveTask(api, project)}
 					onresources={(choice) => setResources(api, choice)}
 					onretry={(key) => void outbox.retry(key)}

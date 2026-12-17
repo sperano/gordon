@@ -120,7 +120,7 @@ type Project struct {
 	Name string `json:"name"`
 	// Title is the project's display name the prompts quote.
 	Title      string `json:"title,omitempty"`
-	VikunjaID  int64  `json:"vikunja_id"`
+	ID         int64  `json:"id"`
 	Workspace  string `json:"workspace"`
 	Repository string `json:"repository"`
 	// BaseRef is the Workspace's ref, the base its pull requests merge
@@ -204,7 +204,7 @@ type Config struct {
 
 // Policy holds the labels and identities routing keys on.
 type Policy struct {
-	VikunjaOwner       string   `json:"vikunja_owner"`
+	Owner              string   `json:"owner"`
 	GitHubOwner        string   `json:"github_owner"`
 	Trigger            string   `json:"trigger"`
 	PullRequestAuthors []string `json:"pull_request_authors"`
@@ -219,25 +219,19 @@ type Policy struct {
 	MergeCloseLabels  []string `json:"merge_close_labels"`
 	CloseLabels       []string `json:"close_labels"`
 	ReviewBots        []Bot    `json:"review_bots"`
-	// The ops mode (clusterOperator): a task of an OpsProjects project
-	// carrying OpsLabel, created by OpsOwner and started by OpsOwner,
-	// gets an ops run instead of its implementation run. An empty
-	// OpsLabel turns the mode off.
-	OpsLabel    string   `json:"ops_label,omitempty"`
-	OpsOwner    string   `json:"ops_owner,omitempty"`
-	OpsProjects []string `json:"ops_projects,omitempty"`
-	// The aws-apply mode (awsApply), with the ops mode's contract: a task
-	// of an AWSApplyProjects project carrying AWSApplyLabel, created and
-	// started by AWSApplyOwner, gets an aws-apply run instead of its
-	// implementation run. An empty AWSApplyLabel turns the mode off.
-	AWSApplyLabel    string   `json:"aws_apply_label,omitempty"`
-	AWSApplyOwner    string   `json:"aws_apply_owner,omitempty"`
-	AWSApplyProjects []string `json:"aws_apply_projects,omitempty"`
-	// The ansible-apply mode (ansibleApply), with the ops mode's
-	// contract: a task of an AnsibleApplyProjects project carrying
-	// AnsibleApplyLabel, created and started by AnsibleApplyOwner, gets
-	// an ansible-apply run instead of its implementation run. An empty
-	// AnsibleApplyLabel turns the mode off.
+	// The ops targets (OpsMode): a task of mode ops whose target is
+	// cluster (clusterOperator), aws (awsApply) or ansible
+	// (ansibleApply), in one of the target's projects, gets the target's
+	// run instead of its implementation run; a target without projects
+	// is off. The *Label and *Owner keys are the retired label modes':
+	// still read, never refused, and used only to move the tasks that
+	// carried the label to the ops mode (store.MoveLabelledOpsTasks).
+	OpsLabel             string   `json:"ops_label,omitempty"`
+	OpsOwner             string   `json:"ops_owner,omitempty"`
+	OpsProjects          []string `json:"ops_projects,omitempty"`
+	AWSApplyLabel        string   `json:"aws_apply_label,omitempty"`
+	AWSApplyOwner        string   `json:"aws_apply_owner,omitempty"`
+	AWSApplyProjects     []string `json:"aws_apply_projects,omitempty"`
 	AnsibleApplyLabel    string   `json:"ansible_apply_label,omitempty"`
 	AnsibleApplyOwner    string   `json:"ansible_apply_owner,omitempty"`
 	AnsibleApplyProjects []string `json:"ansible_apply_projects,omitempty"`
@@ -248,7 +242,7 @@ type Policy struct {
 	AgentErrorLabel       string `json:"agent_error_label,omitempty"`
 	AutoMergeLabel        string `json:"auto_merge_label,omitempty"`
 	AutoMergeLabelCreator string `json:"auto_merge_label_creator,omitempty"`
-	VikunjaServiceUser    string `json:"vikunja_service_user,omitempty"`
+	ServiceUser           string `json:"service_user,omitempty"`
 	// RemovedVikunjaWebURL is the Vikunja web base the chain notices
 	// linked without Gordon's web app: they link only Gordon's pages
 	// now. Decoded, so a routing file that still sets it loads, and
@@ -374,10 +368,10 @@ func (p Project) Base() string {
 	return p.BaseRef
 }
 
-// Project returns the project whose vikunja_id is vikunjaID.
-func (c Config) Project(vikunjaID int64) (Project, bool) {
+// Project returns the project whose id is projectID.
+func (c Config) Project(projectID int64) (Project, bool) {
 	for _, p := range c.Projects {
-		if p.VikunjaID == vikunjaID {
+		if p.ID == projectID {
 			return p, true
 		}
 	}

@@ -15,11 +15,11 @@ import (
 )
 
 // newTaskModes are the schema's mode of each mode a new task may take.
-var newTaskModes = map[string]TaskMode{event.NewTaskAsk: TaskModeAsk, event.NewTaskDo: TaskModeDo}
+var newTaskModes = map[string]TaskMode{event.NewTaskAsk: TaskModeAsk, event.NewTaskDo: TaskModeDo, event.NewTaskOps: TaskModeOps}
 
 // newTaskModeOrder are the schema's modes a new task may take, in the
 // order a refusal names them.
-var newTaskModeOrder = []TaskMode{TaskModeAsk, TaskModeDo}
+var newTaskModeOrder = []TaskMode{TaskModeAsk, TaskModeDo, TaskModeOps}
 
 // router is the router whose NewTask resolves a new task's fields, the
 // one the worker decides the create-task with.
@@ -60,6 +60,8 @@ func refusal(reason, project string, spec route.NewTaskSpec) string {
 		return fmt.Sprintf("project %s has no ask lane", project)
 	case route.ReasonAutoMergeOff:
 		return "auto-merge is not configured"
+	case route.ReasonOpsNotCovered:
+		return opsRefusal(project, spec.OpsTarget)
 	}
 	return reason
 }
@@ -125,8 +127,9 @@ func (r *Resolver) newTaskOptions(ctx context.Context) ([]NewTaskProject, error)
 			return nil, err
 		}
 		spec, reason := r.router().NewTask(proj, d, event.CommandNewTask{})
-		o := NewTaskProject{Project: proj.Name, DefaultMode: newTaskModes[spec.Mode], Modes: projectModes(proj), Agents: agents,
-			DefaultAutoMerge: r.autoMergeOn(), Cores: cores, Memory: memory}
+		o := NewTaskProject{Project: proj.Name, DefaultMode: newTaskModes[spec.Mode], Modes: r.projectModes(proj),
+			Agents: agents, DefaultAutoMerge: r.autoMergeOn(), Cores: cores, Memory: memory,
+			OpsTargets: r.opsTargetsOf(proj.Name)}
 		if reason == "" {
 			o.DefaultAgent, o.DefaultEffort = optional(spec.Agent), optional(spec.Effort)
 		}
@@ -142,12 +145,17 @@ func (r *Resolver) autoMergeOn() bool {
 	return p.AutoMergeLabel != "" && p.AutoMergeLabelCreator != ""
 }
 
-// projectModes are the modes a new task may take in proj.
-func projectModes(proj profile.Project) []TaskMode {
-	if proj.AskSession == nil {
-		return []TaskMode{TaskModeDo}
+// projectModes are the modes a new task may take in proj: OPS only
+// when an ops target covers it.
+func (r *Resolver) projectModes(proj profile.Project) []TaskMode {
+	modes := []TaskMode{TaskModeDo}
+	if proj.AskSession != nil {
+		modes = append([]TaskMode{TaskModeAsk}, modes...)
 	}
-	return []TaskMode{TaskModeAsk, TaskModeDo}
+	if len(r.Routing.OpsTargetsOf(proj.Name)) > 0 {
+		modes = append(modes, TaskModeOps)
+	}
+	return modes
 }
 
 // newTask is the command's new task of title, description and fields:
@@ -171,6 +179,7 @@ func (r *Resolver) newTask(ctx context.Context, title string, description *strin
 		}
 		nt.Mode = modeName(*f.Mode)
 	}
+	nt.OpsTarget = opsTargetName(f.OpsTarget)
 	if len(f.Relations) > event.MaxNewTaskRelations {
 		return nil, fmt.Errorf("%w: a new task takes at most %d relations", ErrBadCommand, event.MaxNewTaskRelations)
 	}

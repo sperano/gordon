@@ -32,6 +32,7 @@ import {
 	SEND_MUTATION,
 	sendProblem,
 	SET_AGENT_MUTATION,
+	SET_MODE_MUTATION,
 	STARTED,
 	startRecorded,
 	type AutoMergeSend,
@@ -78,6 +79,18 @@ describe('commandsApi', () => {
 		const receipt = { task: '1', command: 'set-agent', duplicate: false };
 		expect(await commandsApi(answering({ setAgent: receipt }, bodies)).setAgent('1', 'k4', 'gpt-sol')).toEqual(receipt);
 		expect(bodies).toEqual([{ query: SET_AGENT_MUTATION, variables: { id: '1', key: 'k4', agent: 'gpt-sol' } }]);
+	});
+
+	it('sets the mode named, ops with its target', async () => {
+		const bodies: unknown[] = [];
+		const receipt = { task: '1', command: 'set-mode', duplicate: false };
+		const api = commandsApi(answering({ setMode: receipt }, bodies));
+		expect(await api.setMode('1', 'k5', 'OPS', 'AWS')).toEqual(receipt);
+		expect(await api.setMode('1', 'k6', 'DO', null)).toEqual(receipt);
+		expect(bodies).toEqual([
+			{ query: SET_MODE_MUTATION, variables: { id: '1', key: 'k5', mode: 'OPS', opsTarget: 'AWS' } },
+			{ query: SET_MODE_MUTATION, variables: { id: '1', key: 'k6', mode: 'DO', opsTarget: null } }
+		]);
 	});
 
 	it('sets the cores and memory named, none as empty', async () => {

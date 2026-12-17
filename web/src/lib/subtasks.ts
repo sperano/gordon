@@ -10,7 +10,7 @@ export const AGENT_SUBTASKS_FIELDS = `agentSubtasks {
   }`;
 
 /** A task's own proposal, when it is an agent's subtask. */
-export const OWN_PROPOSAL_FIELDS = 'ownProposal { id state parent { id title archived } }';
+export const OWN_PROPOSAL_FIELDS = 'ownProposal { id state parent { id title } }';
 
 export const APPROVE_MUTATION = `mutation Approve($id: ID!, $key: String!, $proposals: [ID!]!) {
   approveSubtasks(id: $id, key: $key, proposals: $proposals) { task command duplicate }
@@ -45,8 +45,9 @@ export interface OwnProposal {
 	id: string;
 	state: ProposalState;
 	/** The task whose agent proposed it; null when Gordon holds no such task.
-	 * Archived, it is read-only: Gordon refuses a go or no-go on it. */
-	parent: { id: string; title: string; archived: boolean } | null;
+	 * Archived, it still takes the go or no-go: the proposal's subtask is a
+	 * live task. */
+	parent: { id: string; title: string } | null;
 }
 
 export interface PendingWake {
@@ -105,17 +106,17 @@ export function waiting(a: AgentSubtasks | null | undefined): SubtaskProposal[] 
 }
 
 /** What a task's page offers on its own proposal: the go or no-go
- * (decide), a parent that cannot take one (parent-archived), or nothing
- * (none: no proposal waiting, or the task itself closed or archived, so a
- * go would change nothing). */
-export type OwnGo = 'decide' | 'parent-archived' | 'none';
+ * (decide), its parent archived or not, or nothing (none: no proposal
+ * waiting, or the task itself closed or archived, so a go would change
+ * nothing). */
+export type OwnGo = 'decide' | 'none';
 
 /** What the page of a task, closed or not, offers on its own proposal. */
 export function ownGo(own: OwnProposal | null, closed: boolean): OwnGo {
 	if (own?.state !== 'PROPOSED' || closed) {
 		return 'none';
 	}
-	return own.parent?.archived ? 'parent-archived' : 'decide';
+	return 'decide';
 }
 
 /** Whether any of the sent proposals still waits for the owner's go in

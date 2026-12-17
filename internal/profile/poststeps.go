@@ -142,7 +142,7 @@ func (s PostMergeSteps) checkStep(project string, st Step, argoCD bool) error {
 // type; a recipe name that is malformed or listed twice, with no
 // project, an unknown project, or max_args out of range; a recipe
 // profile that is unknown, read-only, runs as no ServiceAccount, does not
-// grant post-merge-step, or is a label mode's, the review profile or a
+// grant post-merge-step, or is an ops target's, the review profile or a
 // project's; and post-merge-step granted by any other profile. No recipe
 // is valid (the steps are off) as long as no profile grants the
 // capability.
@@ -203,7 +203,7 @@ func (c Config) checkStepProfile(name string) error {
 	case name == c.ReviewProfile:
 		return fmt.Errorf("profile %q is review_profile", name)
 	}
-	for _, lm := range c.LabelModes() {
+	for _, lm := range c.OpsModes() {
 		if lm.Profile == name {
 			return fmt.Errorf("profile %q is the %s profile", name, lm.Mode)
 		}

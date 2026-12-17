@@ -81,8 +81,9 @@ const (
 // Modes are the modes a new task may take, in display order.
 var Modes = []string{ModeAsk, ModeDo}
 
-// ownerModes are the modes only an imported task its owner created
-// runs in: a `*` token naming one is refused with that reason.
+// ownerModes are the ops mode and the retired ops modes: an ops task
+// needs a target, which only the new task form's typed fields give it,
+// so a `*` token naming one is refused, saying where to set it.
 var ownerModes = []string{"ops", "aws-apply", "ansible-apply"}
 
 // Flags a quick-add line may set, and the short forms of manual-steps
@@ -325,7 +326,7 @@ func (p *parser) value(i int, v string) {
 	case v == FlagNoAutoMerge || v == flagNoAutoMergeAlias:
 		p.autoMerge(i, false)
 	case slices.Contains(ownerModes, v):
-		c.Error = fmt.Sprintf("a task Gordon creates never runs in mode %s", v)
+		c.Error = fmt.Sprintf("mode %s needs an ops target: pick ops and its target in the form", v)
 	default:
 		c.Error = fmt.Sprintf("no mode or flag %q", v)
 	}

@@ -73,6 +73,7 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 	}
 	out[action.SetFixSuggestions] = taskflag.SuggestionsSetter{Store: s}
 	out[action.SetResources] = taskflag.ResourcesSetter{Store: s}
+	out[action.SetMode] = taskflag.ModeSetter{Store: s}
 	out[action.WebPush] = webPushExecutor(cfg, s)
 	lifecycleExecutors(out, cfg, s, k, app, prs)
 	buildExecutors(out, cfg, s, k)
@@ -85,7 +86,7 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 // templates), chats wait for its replace and run its template's refresh.
 func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, keys *mcp.Keyring) *asklane.Executor {
 	ex := &asklane.Executor{Kelos: k, Store: s, BusyDelay: cfg.Kelos.BusyDelay, Now: time.Now,
-		Author: cfg.Routing.Policy.VikunjaServiceUser, Owner: cfg.Routing.Policy.VikunjaOwner,
+		Author: cfg.Routing.Policy.ServiceUser, Owner: cfg.Routing.Policy.Owner,
 		Dial: func(ctx context.Context, pod string) (asklane.Stream, error) {
 			return k.Exec(ctx, pod, asklane.AgentContainer, asklane.RuntimeCommand)
 		}}
@@ -122,7 +123,7 @@ func passes(cfg config.Worker, s *store.Store, k *kelos.Client, syncs *argocd.Sy
 		stepsWait(cfg, s, syncs, log), slots, &worker.WakeBackstop{Store: s, Log: log.With("pass", "wake-backstop")},
 		&worker.CompleteParentsSweep{Store: s, Config: cfg.Routing, Log: log.With("pass", "complete-parents")},
 		&lifecycle.DraftSweep{Store: s, Projects: cfg.Routing.Projects, Log: log.With("pass", "draft-sweep")},
-		&asklane.StallWatch{Store: s, Author: cfg.Routing.Policy.VikunjaServiceUser, Now: time.Now, Metrics: m,
+		&asklane.StallWatch{Store: s, Author: cfg.Routing.Policy.ServiceUser, Now: time.Now, Metrics: m,
 			Log: log.With("pass", "ask-stall")},
 		&globalsession.Pass{Store: s, Kelos: k, Global: cfg.Routing.GlobalSession, Namespace: route.KelosNamespace,
 			Log: log.With("pass", "global-session")}}
@@ -137,7 +138,7 @@ func alertPasses(cfg config.Worker, s alerttriage.Store, m *metrics.Metrics, log
 		return nil
 	}
 	return []worker.Pass{&alerttriage.Pass{Store: s, Settings: alerttriage.SettingsOf(*a),
-		Author: cfg.Routing.Policy.VikunjaServiceUser, Now: time.Now, Metrics: m, Log: log.With("pass", "alerts")}}
+		Author: cfg.Routing.Policy.ServiceUser, Now: time.Now, Metrics: m, Log: log.With("pass", "alerts")}}
 }
 
 // stepsWait is the steps wait pass; without an ArgoCD reader (syncs

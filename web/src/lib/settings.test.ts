@@ -12,6 +12,7 @@ import {
 	settingsHref,
 	settle,
 	timeoutLabel,
+	unarchivedProjects,
 	updateSettings
 } from './settings';
 import { page, READ_AT, settings } from './settings.fixture';
@@ -27,7 +28,7 @@ function answering(data: unknown) {
 
 describe('settings data', () => {
 	it('reads a project\'s page, and the first project\'s for none', async () => {
-		const { bodies, fetchFn } = answering({ projectSettings: page() });
+		const { bodies, fetchFn } = answering({ projectSettings: page(), projectList: [] });
 		expect((await loadSettings(fetchFn, 'gordon'))?.project).toBe('gordon');
 		await loadSettings(fetchFn, null);
 		expect(bodies.map((b) => b.variables)).toEqual([{ project: 'gordon' }, { project: null }]);
@@ -35,7 +36,45 @@ describe('settings data', () => {
 	});
 
 	it('answers null when no project is configured', async () => {
-		expect(await loadSettings(answering({ projectSettings: null }).fetchFn, null)).toBeNull();
+		expect(await loadSettings(answering({ projectSettings: null, projectList: [] }).fetchFn, null)).toBeNull();
+	});
+
+	it('leaves the archived projects out of the project switch', async () => {
+		const { bodies, fetchFn } = answering({
+			projectSettings: page({ projects: ['gordon', 'old', 'wiki'] }),
+			projectList: [
+				{ name: 'gordon', archived: false },
+				{ name: 'old', archived: true },
+				{ name: 'wiki', archived: false }
+			]
+		});
+		expect((await loadSettings(fetchFn, 'gordon'))?.projects).toEqual(['gordon', 'wiki']);
+		expect(bodies[0].query).toContain('projectList { name archived }');
+	});
+
+	it('keeps the page\'s own archived project in the switch it reads', async () => {
+		const { fetchFn } = answering({
+			projectSettings: page({ project: 'old', projects: ['gordon', 'old', 'older'] }),
+			projectList: [
+				{ name: 'gordon', archived: false },
+				{ name: 'old', archived: true },
+				{ name: 'older', archived: true }
+			]
+		});
+		expect((await loadSettings(fetchFn, null))?.projects).toEqual(['gordon', 'old']);
+	});
+
+	it('keeps the page\'s own project in the switch when it is archived', () => {
+		const marks = [
+			{ name: 'old', archived: true },
+			{ name: 'older', archived: true }
+		];
+		expect(unarchivedProjects(['gordon', 'old', 'older'], marks, 'old')).toEqual(['gordon', 'old']);
+	});
+
+	it('keeps a configured project that has no tasks, so no mark', () => {
+		const marks = [{ name: 'gordon', archived: false }];
+		expect(unarchivedProjects(['gordon', 'fresh'], marks, 'gordon')).toEqual(['gordon', 'fresh']);
 	});
 
 	it('sends every setting and the time they were read at', async () => {

@@ -54,9 +54,9 @@ func roleConn(t *testing.T, dbURL, name string) *pgx.Conn {
 }
 
 // gordonID is the Gordon id of a Vikunja task.
-func gordonID(t *testing.T, s *store.Store, vikunjaID int64) int64 {
+func gordonID(t *testing.T, s *store.Store, taskID int64) int64 {
 	t.Helper()
-	id, _, err := s.TaskByKey(ctx, vikunjaID)
+	id, _, err := s.TaskByKey(ctx, taskID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,11 +64,11 @@ func gordonID(t *testing.T, s *store.Store, vikunjaID int64) int64 {
 }
 
 // setTask puts a task in status, changed minutes after a fixed time.
-func setTask(t *testing.T, dbURL string, vikunjaID int64, status store.TaskStatus, project string, minutes int) {
+func setTask(t *testing.T, dbURL string, taskID int64, status store.TaskStatus, project string, minutes int) {
 	t.Helper()
 	at := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC).Add(time.Duration(minutes) * time.Minute)
 	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2, project = $3, updated_at = $4 WHERE task_key = $1`,
-		vikunjaID, string(status), project, at)
+		taskID, string(status), project, at)
 }
 
 func TestWebTaskView(t *testing.T) {
@@ -106,7 +106,7 @@ func TestWebTasksByStatusAndProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := vikunjaIDs(views), []int64{101, 103, 104}; !reflect.DeepEqual(got, want) {
+	if got, want := taskIDs(views), []int64{101, 103, 104}; !reflect.DeepEqual(got, want) {
 		t.Errorf("Tasks = %v, want %v (review, then waiting on you's two most recent)", got, want)
 	}
 	if want := map[store.TaskLane]int{{Status: store.StatusReview}: 1, {Status: store.StatusWaitingOnYou}: 3}; !reflect.DeepEqual(totals, want) {
@@ -116,7 +116,7 @@ func TestWebTasksByStatusAndProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := vikunjaIDs(views), []int64{103, 105, 104, 102}; !reflect.DeepEqual(got, want) ||
+	if got, want := taskIDs(views), []int64{103, 105, 104, 102}; !reflect.DeepEqual(got, want) ||
 		totals[store.TaskLane{Status: store.StatusWaitingOnYou}] != 4 {
 		t.Errorf("every project's Tasks = %v %v, want %v and 4", got, totals, want)
 	}
@@ -131,12 +131,12 @@ func TestWebTasksTiesBreakByID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := vikunjaIDs(views), []int64{103, 102, 101}; !reflect.DeepEqual(got, want) {
+	if got, want := taskIDs(views), []int64{103, 102, 101}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("Tasks = %v, want %v (highest id first on equal times)", got, want)
 	}
 }
 
-func vikunjaIDs(views []store.TaskView) []int64 {
+func taskIDs(views []store.TaskView) []int64 {
 	out := make([]int64, len(views))
 	for i, v := range views {
 		out[i] = v.Row.Key
@@ -330,9 +330,9 @@ func TestWebLastMessages(t *testing.T) {
 		have = append(have, msg{m.Task, m.Entry.At.UTC(), m.Entry.Source, m.Entry.Kind, m.Entry.Author, m.Entry.Body})
 	}
 	at := func(h, m int) time.Time { return time.Date(2026, 12, 6, h, m, 0, 0, time.UTC) }
-	want := []msg{{g(101), at(10, 5), store.SourceVikunja, store.KindAgentReply, "claude-opus", "<p>done</p>"},
+	want := []msg{{g(101), at(10, 5), store.SourceImported, store.KindAgentReply, "claude-opus", "<p>done</p>"},
 		{g(102), at(11, 0), store.SourceGitHub, store.KindComment, "octo", "looks good"},
-		{g(105), at(14, 0), store.SourceVikunja, store.KindOwnerMessage, "eric", "<p>ship it</p>"}}
+		{g(105), at(14, 0), store.SourceImported, store.KindOwnerMessage, "eric", "<p>ship it</p>"}}
 	if !reflect.DeepEqual(have, want) {
 		t.Errorf("LastMessages = %+v, want %+v", have, want)
 	}
@@ -450,7 +450,7 @@ func TestWebTasksSplitApproval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := vikunjaIDs(views), []int64{103, 104, 106}; !reflect.DeepEqual(got, want) {
+	if got, want := taskIDs(views), []int64{103, 104, 106}; !reflect.DeepEqual(got, want) {
 		t.Errorf("split Tasks = %v, want %v (each lane's most recent, by status: backlog, done, awaiting)", got, want)
 	}
 	backlog := store.TaskLane{Status: store.StatusBacklog}

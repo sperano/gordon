@@ -83,6 +83,7 @@ func stopTask(name string, inbox int64, labels map[string]string, created string
 	return kelos.Task{
 		Metadata: kelos.Metadata{Name: name, UID: "uid-" + name, CreationTimestamp: created, Labels: labels,
 			Annotations: map[string]string{dispatch.InboxAnnotation: formatInt(inbox), "vikunja.spe.quebec/source": "vikunja",
+				"task.spe.quebec/repository":          "sperano/gordon",
 				"kelos.spe.quebec/limit-restarted-as": "stale", "other.example/x": "y"}},
 		Spec: kelos.Spec{Prompt: "do it", Branch: "kelos/task-5"},
 		Status: &kelos.Status{Phase: kelos.PhaseFailed, CompletionTime: "2026-11-20T09:00:00Z",
@@ -138,7 +139,8 @@ func TestRestartAfterTheReset(t *testing.T) {
 	}
 	got := rn.Task
 	wantAnn := map[string]string{dispatch.InboxAnnotation: "9", "vikunja.spe.quebec/source": "vikunja",
-		RestartsAnnotation: "1", RestartOfAnnotation: name}
+		"task.spe.quebec/repository": "sperano/gordon",
+		RestartsAnnotation:           "1", RestartOfAnnotation: name}
 	if got.Metadata.Name != rn.Name || !maps.Equal(got.Metadata.Labels, task.Metadata.Labels) ||
 		!maps.Equal(got.Metadata.Annotations, wantAnn) || got.Spec.Prompt != "do it" || got.Status != nil || got.Metadata.UID != "" {
 		t.Errorf("restart Task %+v", got)
@@ -670,5 +672,40 @@ func TestNoFailedRunsListsNoTasks(t *testing.T) {
 	r.Kelos = &lister{err: errors.New("must not be called")}
 	if err := r.Once(context.Background()); err != nil {
 		t.Errorf("Once: %v", err)
+	}
+}
+
+// TestGroupKeyReadsEitherPrefix: a Task labelled under the new prefix
+// and one labelled under the legacy prefix group together when their
+// task, or review, or follow-up Workspace is the same; the new key wins
+// over the legacy one.
+func TestGroupKeyReadsEitherPrefix(t *testing.T) {
+	labelled := func(name string, labels map[string]string) kelos.Task {
+		return kelos.Task{Metadata: kelos.Metadata{Name: name, Labels: labels}}
+	}
+	cases := []struct {
+		name          string
+		newer, legacy kelos.Task
+	}{
+		{"task", labelled("a", map[string]string{"task.spe.quebec/project": "gordon", "task.spe.quebec/task": "5"}),
+			labelled("b", implLabels("5"))},
+		{"review", labelled("a", map[string]string{"task.spe.quebec/role": "pr-review", "task.spe.quebec/workspace": "gordon",
+			"task.spe.quebec/reviewer": "pr-challenger", "task.spe.quebec/pr": "7"}),
+			labelled("b", map[string]string{"vikunja.spe.quebec/role": "pr-review", "vikunja.spe.quebec/workspace": "gordon",
+				"vikunja.spe.quebec/reviewer": "pr-challenger", "vikunja.spe.quebec/pr": "7"})},
+		{"follow-up", labelled("grdn-5-gordon-followup-7-cmt3", map[string]string{"task.spe.quebec/role": "pr-followup",
+			"task.spe.quebec/workspace": "gordon"}),
+			labelled("grdn-5-gordon-followup-7-cmt4", map[string]string{"vikunja.spe.quebec/role": "pr-followup",
+				"vikunja.spe.quebec/workspace": "gordon"})},
+	}
+	for _, c := range cases {
+		if a, b := groupKey(c.newer), groupKey(c.legacy); a != b {
+			t.Errorf("%s: groups %q and %q, want one", c.name, a, b)
+		}
+	}
+	both := labelled("c", map[string]string{"task.spe.quebec/project": "gordon", "task.spe.quebec/task": "5",
+		"vikunja.spe.quebec/project": "gordon", "vikunja.spe.quebec/task": "6"})
+	if got, want := groupKey(both), groupKey(labelled("d", implLabels("5"))); got != want {
+		t.Errorf("both prefixes: group %q, want the new keys' %q", got, want)
 	}
 }

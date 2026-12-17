@@ -52,7 +52,7 @@ func TestBranchRefusalNotice(t *testing.T) {
 		Reason: route.ReasonUnknownAgent}}}
 	got := Of(cfg, branchEvent(t, branched()), route.State{}, refused)
 	want := store.TranscriptEntry{TaskID: 40, Key: "command/project/gordon/web-b1/refused", Source: store.SourceGordon,
-		Kind: store.KindNotice, Author: cfg.Policy.VikunjaServiceUser, Detail: "refused unknown-agent",
+		Kind: store.KindNotice, Author: cfg.Policy.ServiceUser, Detail: "refused unknown-agent",
 		Body: "create-task was refused: unknown-agent"}
 	if len(got.Entries) != 2 || !reflect.DeepEqual(got.Entries[1], want) {
 		t.Fatalf("got %+v\nwant the command and %+v", got.Entries, want)

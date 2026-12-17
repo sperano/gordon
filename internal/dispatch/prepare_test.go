@@ -400,9 +400,9 @@ func checkRequestIDs(t *testing.T, rn route.Run) {
 		return
 	}
 	id := strconv.FormatInt(rn.Identity.CommentID, 10)
-	want := map[string]string{"vikunja.spe.quebec/comment": id, "vikunja.spe.quebec/review": ""}
+	want := map[string]string{"task.spe.quebec/comment": id, "task.spe.quebec/review": ""}
 	if rn.Identity.CommentKind == string(rune(event.CommentKindReview)) {
-		want = map[string]string{"vikunja.spe.quebec/comment": "", "vikunja.spe.quebec/review": id}
+		want = map[string]string{"task.spe.quebec/comment": "", "task.spe.quebec/review": id}
 	}
 	for k, v := range want {
 		if got := rn.Task.Metadata.Annotations[k]; got != v {

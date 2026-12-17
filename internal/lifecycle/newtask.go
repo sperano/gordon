@@ -15,9 +15,9 @@ import (
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// newTaskKey is the idempotency key of a created task's first message:
-// one per task (the command's delivery key names the task).
-const newTaskKey = event.SyntheticKeyPrefix + "new-task"
+// newTaskKey is the idempotency key of a created task's first message
+// (event.NewTaskStartKey).
+const newTaskKey = event.NewTaskStartKey
 
 // errNoFirstQueue is a create-task sent at once with no command queue.
 var errNoFirstQueue = errors.New("no first message queue")
@@ -127,7 +127,7 @@ func firstMessage(id int64, spec route.NewTaskSpec) (d store.Delivery, ok bool, 
 	default:
 		return store.Delivery{}, false, fmt.Errorf("create-task then %q", spec.Then)
 	}
-	d, err = store.NewTaskCommand(c)
+	d, err = store.NewTaskCommand(c, spec.Then == route.ThenAsk && spec.Description == "")
 	return d, err == nil, err
 }
 
@@ -157,11 +157,11 @@ func (e *Executor) newGordonTask(p newTaskPlan) store.NewGordonTask {
 		project = e.projectName(p.project)
 	}
 	t := store.NewGordonTask{CreateKey: p.key, Row: store.TaskRow{Project: project, Title: spec.Title,
-		Mode: store.TaskMode(spec.Mode), Agent: spec.Agent, Effort: spec.Effort, Cores: spec.Cores, Memory: spec.Memory,
+		Mode: store.TaskMode(spec.Mode), OpsTarget: spec.OpsTarget, Agent: spec.Agent, Effort: spec.Effort, Cores: spec.Cores, Memory: spec.Memory,
 		Local: slices.Contains(spec.Labels, route.LocalLabel), ManualSteps: slices.Contains(spec.Labels, route.ManualStepsLabel),
 		Description: store.FillDescription(spec.Description)}}
 	for _, l := range spec.Labels {
-		t.Labels = append(t.Labels, store.TaskLabel{Title: l, CreatedBy: e.Policy.VikunjaServiceUser})
+		t.Labels = append(t.Labels, store.TaskLabel{Title: l, CreatedBy: e.Policy.ServiceUser})
 	}
 	if spec.AutoMergeLabel != "" {
 		t.Labels = append(t.Labels, store.TaskLabel{Title: spec.AutoMergeLabel, CreatedBy: e.Policy.AutoMergeLabelCreator})
@@ -305,7 +305,7 @@ func (e *Executor) queueFirstMessage(ctx context.Context, id int64, spec route.N
 // project, "" when none is.
 func (e *Executor) projectName(project int64) string {
 	for _, p := range e.Projects {
-		if p.VikunjaID == project {
+		if p.ID == project {
 			return p.Name
 		}
 	}

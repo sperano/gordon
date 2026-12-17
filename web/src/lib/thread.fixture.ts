@@ -83,6 +83,7 @@ export function thread(over: Partial<Thread> = {}): Thread {
 		coreChoices: [],
 		memoryChoices: [],
 		moveProjects: ['dummy', 'sillage'],
+		opsTargets: [],
 		description: null,
 		descriptionFormat: 'HTML',
 		attachments: [],

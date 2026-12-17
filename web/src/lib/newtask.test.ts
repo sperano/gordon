@@ -44,6 +44,7 @@ const DRAFT: Draft = {
 	description: '*now* @x',
 	agent: '',
 	mode: 'DO',
+	opsTarget: '',
 	effort: '',
 	cores: '',
 	memory: '',
@@ -98,6 +99,31 @@ describe('createVariables', () => {
 			],
 			attachments: ['41', '42']
 		});
+	});
+});
+
+describe('an ops task', () => {
+	it('sends its target with mode OPS, never with another mode', () => {
+		expect(createVariables({ ...DRAFT, mode: 'OPS', opsTarget: 'AWS' }, 'k', true).fields).toEqual({
+			mode: 'OPS', opsTarget: 'AWS', local: false, manualSteps: true, autoMerge: false, send: true
+		});
+		expect(createVariables({ ...DRAFT, opsTarget: 'AWS' }, 'k', false).fields).not.toHaveProperty('opsTarget');
+	});
+
+	it('settles its target to one of the project\'s, and drops it with another mode', () => {
+		expect(settle({ ...DRAFT, mode: 'OPS' }, OPTIONS).opsTarget).toBe('CLUSTER');
+		expect(settle({ ...DRAFT, mode: 'OPS', opsTarget: 'AWS' }, OPTIONS).opsTarget).toBe('AWS');
+		expect(settle({ ...DRAFT, mode: 'OPS', opsTarget: 'ANSIBLE' }, OPTIONS).opsTarget).toBe('CLUSTER');
+		expect(settle({ ...DRAFT, mode: 'DO', opsTarget: 'AWS' }, OPTIONS).opsTarget).toBe('');
+		// wiki offers no ops target: OPS falls back to its default mode, DO.
+		expect(settle({ ...DRAFT, project: 'wiki', mode: 'OPS', opsTarget: 'AWS' }, OPTIONS)).toMatchObject({
+			mode: 'DO', opsTarget: ''
+		});
+	});
+
+	it('cannot be sent without a target', () => {
+		expect(draftProblem({ ...DRAFT, mode: 'OPS' }, OPTIONS)).toBe('Pick an ops target.');
+		expect(draftProblem({ ...DRAFT, mode: 'OPS', opsTarget: 'CLUSTER' }, OPTIONS)).toBe('');
 	});
 });
 
@@ -174,6 +200,7 @@ describe('drafts', () => {
 			description: '',
 			agent: 'claude-opus',
 			mode: 'ASK',
+			opsTarget: '',
 			effort: '',
 			cores: 'cores:8',
 			memory: 'memory:16',

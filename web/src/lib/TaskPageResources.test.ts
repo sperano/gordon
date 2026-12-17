@@ -37,6 +37,7 @@ function setup(t: Thread) {
 		setAgent: vi.fn(async () => receipt('set-agent')),
 		setResources: vi.fn(async () => receipt('set-resources')),
 		moveTask: vi.fn(async () => receipt('move')),
+		setMode: vi.fn(async () => receipt('set-mode')),
 		outcome: vi.fn(async () => ({ state: 'waiting' as const }))
 	};
 	let n = 0;

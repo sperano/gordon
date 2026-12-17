@@ -9,12 +9,13 @@ import (
 	"github.com/sperano/gordon/internal/route"
 )
 
-// taskModes maps the mode a task's start runs in to its task mode.
+// taskModes maps the mode a task's start runs in to its task mode: an
+// ops target's run is an ops task's (its target: profile.TargetOf).
 var taskModes = map[profile.Mode]TaskMode{
 	profile.ModeImplement:    ModeDo,
 	profile.ModeOps:          ModeOps,
-	profile.ModeAWSApply:     ModeAWSApply,
-	profile.ModeAnsibleApply: ModeAnsibleApply,
+	profile.ModeAWSApply:     ModeOps,
+	profile.ModeAnsibleApply: ModeOps,
 }
 
 // ModeOf is the task mode of start mode m: do for a mode no task starts
@@ -42,24 +43,24 @@ func changeStatus(ctx context.Context, tx pgx.Tx, dec route.Decision) (bool, err
 
 // markDeleted marks the task's row deleted (a delete command's
 // status change); a row deleted already keeps its first time.
-func markDeleted(ctx context.Context, tx pgx.Tx, vikunjaID int64) error {
+func markDeleted(ctx context.Context, tx pgx.Tx, taskID int64) error {
 	_, err := tx.Exec(ctx, `UPDATE tasks SET deleted_at = now(), updated_at = now()
-		WHERE task_key = $1 AND deleted_at IS NULL`, vikunjaID)
+		WHERE task_key = $1 AND deleted_at IS NULL`, taskID)
 	if err != nil {
-		return fmt.Errorf("mark task %d deleted: %w", vikunjaID, err)
+		return fmt.Errorf("mark task %d deleted: %w", taskID, err)
 	}
 	return nil
 }
 
 // seedTaskSQL creates the row of task key $1 when no task has it, from
-// its seed (project $2, title $3, mode $5), in status
+// its seed (project $2, title $3, mode $5 and ops target $7), in status
 // $4, its agent, effort and fix-suggestions flag its project's defaults
 // ($6 without settings); a task with a row keeps it as it is, a Gordon-only
 // task (whose task key $1 is) included, and spends no Gordon id
 // (upsertTasks says why).
 const seedTaskSQL = `INSERT INTO tasks
-		(task_key, project, title, status, mode, agent, effort, flag_fix_suggestions)
-	SELECT $1, $2, $3, $4, $5, ps.default_agent, ps.default_effort, coalesce(ps.fix_suggestions, $6)
+		(task_key, project, title, status, mode, agent, effort, flag_fix_suggestions, ops_target)
+	SELECT $1, $2, $3, $4, $5, ps.default_agent, ps.default_effort, coalesce(ps.fix_suggestions, $6), nullif($7, '')
 	FROM (SELECT $2::text AS project) p LEFT JOIN project_settings ps ON ps.project = p.project
 	WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE task_key = $1)
 	ON CONFLICT (task_key) DO NOTHING`
@@ -72,7 +73,7 @@ const seedTaskSQL = `INSERT INTO tasks
 func applyStatus(ctx context.Context, tx pgx.Tx, c *route.StatusChange) (bool, error) {
 	if s := c.Seed; s != nil {
 		tag, err := tx.Exec(ctx, seedTaskSQL, c.TaskID, s.Project, s.Title, c.Status, string(ModeOf(s.Mode)),
-			DefaultFixSuggestions)
+			DefaultFixSuggestions, string(profile.TargetOf(s.Mode)))
 		if err != nil {
 			return false, err
 		}

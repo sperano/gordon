@@ -3,21 +3,21 @@
   "kind": "Task",
   "metadata": {
     "annotations": {
-      "vikunja.spe.quebec/comment": "555",
-      "vikunja.spe.quebec/event": "issue_comment",
-      "vikunja.spe.quebec/pr": "7",
-      "vikunja.spe.quebec/repository": "sperano/gordon",
-      "vikunja.spe.quebec/review": "",
-      "vikunja.spe.quebec/source": "github",
-      "vikunja.spe.quebec/source-instance": "github.com"
+      "task.spe.quebec/comment": "555",
+      "task.spe.quebec/event": "issue_comment",
+      "task.spe.quebec/pr": "7",
+      "task.spe.quebec/repository": "sperano/gordon",
+      "task.spe.quebec/review": "",
+      "task.spe.quebec/source": "github",
+      "task.spe.quebec/source-instance": "github.com"
     },
     "labels": {
       "kelos.dev/taskspawner": "pr-followup-gordon-claude-opus",
       "kelos.spe.quebec/mode": "followup",
       "kelos.spe.quebec/profile": "default",
-      "vikunja.spe.quebec/role": "pr-followup",
-      "vikunja.spe.quebec/variant": "claude-opus",
-      "vikunja.spe.quebec/workspace": "gordon"
+      "task.spe.quebec/role": "pr-followup",
+      "task.spe.quebec/variant": "claude-opus",
+      "task.spe.quebec/workspace": "gordon"
     },
     "name": "grdn-2051-gordon-followup-7-cmt555",
     "namespace": "kelos-agents"

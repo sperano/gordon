@@ -62,11 +62,11 @@ func (s *Store) GordonTaskByKey(ctx context.Context, key int64) (GordonTask, boo
 	err := s.pool.QueryRow(ctx, `SELECT t.id, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
 			coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, t.flag_auto_merge,
 			coalesce(t.cores, ''), coalesce(t.memory, ''), coalesce(t.description, ''), coalesce(t.create_key, ''),
-			coalesce(t.created_by, ''), coalesce(t.origin, '')
+			coalesce(t.created_by, ''), coalesce(t.origin, ''), coalesce(t.ops_target, '')
 		FROM tasks t WHERE t.task_key = $1`, key).
 		Scan(&t.ID, &t.Row.Project, &t.Row.Title, &status, &mode, &t.Row.Agent, &t.Row.Effort, &t.Row.Local,
 			&t.Row.ManualSteps, &t.Row.FixSuggestions, &t.Row.AutoMerge, &t.Row.Cores, &t.Row.Memory,
-			&t.Description, &createKey, &t.Creator, &origin)
+			&t.Description, &createKey, &t.Creator, &origin, &t.Row.OpsTarget)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return GordonTask{}, false, nil
 	}
@@ -186,11 +186,11 @@ func lockTask(ctx context.Context, tx pgx.Tx, key int64) (int64, error) {
 
 // The relation kinds, as a set-relation action names them.
 const (
-	VikunjaParentTask = "parenttask"
-	VikunjaSubtask    = "subtask"
-	VikunjaBlocked    = "blocked"
-	VikunjaBlocking   = "blocking"
-	VikunjaRelated    = "related"
+	RelationActionParentTask = "parenttask"
+	RelationActionSubtask    = "subtask"
+	RelationActionBlocked    = "blocked"
+	RelationActionBlocking   = "blocking"
+	RelationActionRelated    = "related"
 )
 
 // storedEdge is the relation (task key, kind, other key) folded
@@ -198,15 +198,15 @@ const (
 // for an unknown kind.
 func storedEdge(key int64, kind string, other int64) (from int64, stored RelationKind, to int64, ok bool) {
 	switch kind {
-	case VikunjaParentTask:
+	case RelationActionParentTask:
 		return key, RelationParent, other, true
-	case VikunjaSubtask:
+	case RelationActionSubtask:
 		return other, RelationParent, key, true
-	case VikunjaBlocked:
+	case RelationActionBlocked:
 		return key, RelationBlockedBy, other, true
-	case VikunjaBlocking:
+	case RelationActionBlocking:
 		return other, RelationBlockedBy, key, true
-	case VikunjaRelated:
+	case RelationActionRelated:
 		return min(key, other), RelationRelated, max(key, other), true
 	}
 	return 0, "", 0, false

@@ -20,7 +20,7 @@ import (
 // keeps its ntfy sends in Gordon's store.
 func TestThreadsAreReadFromGordon(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults()}
-	cfg.Routing.Policy.VikunjaServiceUser = "gordon-cole"
+	cfg.Routing.Policy.ServiceUser = "gordon-cole"
 	s := &store.Store{}
 	want := transcript.Thread{Store: s, Service: "gordon-cole"}
 	p := processor(cfg, s, metrics.New(), slog.New(slog.DiscardHandler), &worker.Limiter{},

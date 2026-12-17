@@ -274,7 +274,7 @@ describe('ParentPage', () => {
 		expect(decide).toHaveBeenLastCalledWith('approve', '10', 'k1', ['1', '2']);
 	});
 
-	it('lists an archived parent\'s proposals without a decision', async () => {
+	it('decides an archived parent\'s proposals', async () => {
 		const archived: TaskGraph = {
 			...GRAPH,
 			task: { ...PARENT, archived: true },
@@ -286,14 +286,17 @@ describe('ParentPage', () => {
 				wake: null
 			}
 		};
-		const decide = vi.fn();
+		const decide = vi.fn(async (_d: string, id: string) => ({ task: id, command: 'approve-subtasks', duplicate: false }));
 		render(ParentPage, { id: '10', load: loader(archived), now: () => NOW, refreshMs: REFRESH, decide, newKey: () => 'k1' });
 		await settle();
 		const panel = screen.getByRole('region', { name: 'Agent subtasks' });
-		expect(within(panel).queryAllByRole('button')).toEqual([]);
-		expect(within(panel).getByRole('note').textContent?.trim()).toBe(
-			'This task is archived (read-only): Gordon refuses a go or no-go on its proposals, so they cannot be decided.'
-		);
+		expect(within(panel).queryByRole('note')).toBeNull();
+		await fireEvent.click(within(panel).getAllByRole('button', { name: 'Reject' })[0]);
+		await settle();
+		expect(decide).toHaveBeenCalledExactlyOnceWith('reject', '10', 'k1', ['1']);
+		await fireEvent.click(within(panel).getAllByRole('button', { name: 'Approve' })[1]);
+		await settle();
+		expect(decide).toHaveBeenLastCalledWith('approve', '10', 'k1', ['2']);
 	});
 
 	describe('after a sent decision', () => {

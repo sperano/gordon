@@ -83,7 +83,7 @@ func (w *SlotWake) wake(ctx context.Context, p profile.Project, source string) e
 	}
 	ds := make([]store.Delivery, 0, len(parents))
 	for _, id := range parents {
-		d, err := store.TaskUpdate(id, p.VikunjaID, event.Synthetic{Requeue: fmt.Sprintf("%s/%d", source, id), Depth: 1})
+		d, err := store.TaskUpdate(id, p.ID, event.Synthetic{Requeue: fmt.Sprintf("%s/%d", source, id), Depth: 1})
 		if err != nil {
 			return err
 		}

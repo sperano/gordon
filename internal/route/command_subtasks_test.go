@@ -52,7 +52,7 @@ func TestCreateSubtasks(t *testing.T) {
 		t.Errorf("first create %+v", fd.Actions[0])
 	}
 	look, fix := specOf(t, fd.Actions[0]), specOf(t, fd.Actions[1])
-	parent := []route.NewTaskRelation{{Kind: event.RelationParent.VikunjaKind(), Other: 5}}
+	parent := []route.NewTaskRelation{{Kind: event.RelationParent.ActionKind(), Other: 5}}
 	if !look.Proposal || look.Mode != event.SubtaskDo || !slices.Equal(look.Relations, parent) || look.Then != "" {
 		t.Errorf("first spec %+v", look)
 	}

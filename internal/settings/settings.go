@@ -49,9 +49,9 @@ func ValidColor(c string) bool {
 	return c == "" || slices.Contains(ProjectColors, c) || rgbColor.MatchString(c)
 }
 
-// Modes are the default modes a project may set. The label modes (ops,
-// aws-apply, ansible-apply) stay gated on their owner and label: never a
-// project's default.
+// Modes are the default modes a project may set. Ops is never a
+// project's default: only the owner's web command gives a task the ops
+// mode, with its target (create-task, set-mode).
 var Modes = []store.TaskMode{store.ModeAsk, store.ModeDo}
 
 // Seeds are the settings of each project of cfg, in its order: the agent

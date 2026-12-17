@@ -4,13 +4,13 @@
 // which takes typed fields only.
 import { graphql, type Fetch } from "./api";
 import { outcomeFrom, type ApiOutcome, type Outcome } from "./commands";
-import type { TaskMode } from "./inbox";
+import type { OpsTarget, TaskMode } from "./inbox";
 import type { CoreChoice, MemoryChoice } from "./thread";
 import { uploadFile, type UploadReceipt } from "./uploads";
 
 export const OPTIONS_QUERY = `query NewTaskOptions {
   newTaskOptions {
-    project defaultAgent defaultMode defaultEffort modes defaultAutoMerge
+    project defaultAgent defaultMode defaultEffort modes defaultAutoMerge opsTargets
     agents { name efforts }
     cores { name cores default }
     memory { name memory default }
@@ -70,6 +70,9 @@ export interface NewTaskProject {
   defaultMode: TaskMode;
   defaultEffort: string | null;
   modes: TaskMode[];
+  /** The targets an OPS task of the project may take; empty when none
+   * covers it (and modes lacks OPS). */
+  opsTargets: OpsTarget[];
   /** Whether a new task takes auto merge unless it turns it off (an
    * auto-merge label and its creator are configured). */
   defaultAutoMerge: boolean;
@@ -146,6 +149,8 @@ export interface Draft {
   description: string;
   agent: string;
   mode: TaskMode;
+  /** An OPS task's target; '' for any other mode. */
+  opsTarget: OpsTarget | "";
   effort: string;
   /** Empty takes the project's default resource choice. */
   cores: string;
@@ -234,6 +239,9 @@ export function createVariables(
     autoMerge: draft.autoMerge,
     send,
   };
+  if (draft.mode === "OPS" && draft.opsTarget !== "") {
+    fields.opsTarget = draft.opsTarget;
+  }
   if (draft.agent !== "") {
     fields.agent = draft.agent;
   }
@@ -333,6 +341,7 @@ export function emptyDraft(
     description: "",
     agent: "",
     mode: o?.defaultMode ?? "DO",
+    opsTarget: "",
     effort: "",
     cores: "",
     memory: "",
@@ -376,21 +385,36 @@ export function draftOf(parse: QuickAdd, options: NewTaskProject[]): Draft {
   };
 }
 
-/** The draft after its project or agent changed: a mode the project
- * does not take becomes its default, an effort the agent does not take
- * the default. */
+/** The draft after its project, agent or mode changed: a mode the
+ * project does not take becomes its default, an effort the agent does
+ * not take the default, and an OPS task's target one of the project's
+ * (its first when the draft's is none of them; '' for another mode). */
 export function settle(draft: Draft, options: NewTaskProject[]): Draft {
   const o = projectOptions(options, draft.project);
   if (!o) {
     return draft;
   }
   const mode = o.modes.includes(draft.mode) ? draft.mode : o.defaultMode;
+  const opsTarget = opsTargetOf(mode, draft.opsTarget, o.opsTargets);
   const effort = effortsOf(o, draft.agent).includes(draft.effort)
     ? draft.effort
     : "";
   const cores = o.cores.some((choice) => choice.name === draft.cores) ? draft.cores : "";
   const memory = o.memory.some((choice) => choice.name === draft.memory) ? draft.memory : "";
-  return { ...draft, mode, effort, cores, memory };
+  return { ...draft, mode, opsTarget, effort, cores, memory };
+}
+
+/** The target an OPS task keeps among targets: its own, else the first;
+ * '' for any other mode or when no target is offered. */
+function opsTargetOf(
+  mode: TaskMode,
+  target: OpsTarget | "",
+  targets: OpsTarget[],
+): OpsTarget | "" {
+  if (mode !== "OPS") {
+    return "";
+  }
+  return target !== "" && targets.includes(target) ? target : (targets[0] ?? "");
 }
 
 /** Why draft cannot be sent yet; '' when it can. */
@@ -404,6 +428,9 @@ export function draftProblem(draft: Draft, options: NewTaskProject[]): string {
   }
   if (draft.agent === "" && o.defaultAgent === null) {
     return `${o.project} has no default agent: pick one.`;
+  }
+  if (draft.mode === "OPS" && draft.opsTarget === "") {
+    return "Pick an ops target.";
   }
   return "";
 }

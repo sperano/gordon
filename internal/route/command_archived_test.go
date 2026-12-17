@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -44,6 +45,8 @@ func withArguments(name event.CommandName) event.Command {
 		c.Project = "dummy"
 	case event.CommandSetResources:
 		c.Resources = &event.CommandResources{Memory: "16Gi"}
+	case event.CommandSetMode:
+		c.Mode, c.OpsTarget = event.SetModeOps, string(profile.TargetCluster)
 	}
 	return c
 }
@@ -72,16 +75,25 @@ func taskCommands(t *testing.T) []event.Command {
 // TestCommandsRefuseAnArchivedTask: every command on a task, the owner's,
 // the web app's and the agents' alike, is refused on an archived task,
 // which changes no status and writes nothing, whatever the command would
-// have done on a live one.
+// have done on a live one; but a go or no-go on its proposals
+// (TestDecideSubtasksArchivedParent).
 func TestCommandsRefuseAnArchivedTask(t *testing.T) {
 	commands := taskCommands(t)
 	if len(commands) != len(event.CommandNames)-2 {
 		t.Fatalf("%d task commands of %d, want every one but create-task and cancel-build", len(commands), len(event.CommandNames))
 	}
 	for _, c := range commands {
+		if slices.Contains(event.OwnerSubtaskCommands, c.Name) {
+			continue
+		}
 		t.Run(string(c.Name), func(t *testing.T) {
 			st := route.State{Task: openTask(nil, "claude-opus")}
 			d, fd := decideCmd(t, router(), c, st, archived(route.StatusDone))
+			if slices.Contains(event.WebOnlyCommands, c.Name) {
+				// Only the web app's row carries it.
+				d = router().DecideAuthenticated(webCmd(t, c), st, archived(route.StatusDone))
+				fd = family(t, d)
+			}
 			if c.Name == event.CommandWake {
 				// Gordon's own: only a synthetic command carries it.
 				c.Key = "gordon-wake-1"

@@ -15,7 +15,7 @@ import (
 // TranscriptReader reads the end of a task's transcript
 // (store.Store.RecentTranscript).
 type TranscriptReader interface {
-	RecentTranscript(ctx context.Context, vikunjaID int64, exclude []string, limit int) (store.RecentTranscript, error)
+	RecentTranscript(ctx context.Context, taskID int64, exclude []string, limit int) (store.RecentTranscript, error)
 }
 
 // BriefReader reads the title and description of the task row of a

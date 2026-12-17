@@ -12,14 +12,10 @@ import (
 )
 
 // Command refusal reasons, besides the shared ones (task-done,
-// in-progress, no-agent-label, no-agent-assignee,
-// conflicting-label-modes, no-live-agent, pr-open, no-open-pull-request,
+// in-progress, no-agent-label, no-agent-assignee, the ops-mode ones
+// (opsmode.go), no-live-agent, pr-open, no-open-pull-request,
 // pull-request-closed, draft) and the shared duplicate run-active.
 const (
-	// ReasonLabelModeStart refuses a start of a label-mode task (ops,
-	// aws-apply, ansible-apply): such a run starts only on its owner's
-	// own update (ownerBlocker), never on Gordon's.
-	ReasonLabelModeStart = "label-mode-needs-owner"
 	// ReasonUnknownAgent refuses a start naming a user that is no agent.
 	ReasonUnknownAgent = "unknown-agent"
 	// ReasonOtherAgent refuses a start naming an agent while another one
@@ -209,6 +205,8 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 		cmdSetFixSuggestions(fd, c, t)
 	case event.CommandSetAgent:
 		r.cmdSetAgent(fd, c, t, led)
+	case event.CommandSetMode:
+		r.cmdSetMode(fd, proj, c, t, led)
 	case event.CommandSetResources:
 		r.cmdSetResources(fd, c, t)
 	case event.CommandMove:
@@ -220,17 +218,19 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 }
 
 // touchesArchived reports a command c that would change an archived
-// task: any command on t archived but an ask's go or no-go on its
-// proposals for the owner (askDecision: the decision is the proposal's,
-// whose subtask is a live task, and leaves the archived parent's row as
-// it is), and a set-relation, added or removed, whose other task is
-// archived (a relation is on both tasks, so a live task
-// cannot hang new work under, or detach it from, a read-only one). A
-// create-task names no task and takes no relation: its task gets one
-// only by a later set-relation, refused here the same way.
+// task: any command on t archived but a go or no-go on its proposals
+// (event.OwnerSubtaskCommands, the owner's from any origin or an ask's
+// for the owner: the decision is the proposal's, whose subtask is a
+// live task, and leaves the archived parent's row as it is;
+// cmdDecideSubtasks still refuses an agent's or Gordon's), and a
+// set-relation, added or removed, whose other task is archived (a
+// relation is on both tasks, so a live task cannot hang new work under,
+// or detach it from, a read-only one). A create-task names no task and
+// takes no relation: its task gets one only by a later set-relation,
+// refused here the same way.
 func touchesArchived(c event.Command, t event.Task, led Ledger) bool {
 	if led.TaskArchived(t.ID) {
-		return !askDecision(c)
+		return !slices.Contains(event.OwnerSubtaskCommands, c.Name)
 	}
 	return c.Name == event.CommandSetRelation && c.Relation != nil && led.TaskArchived(c.Relation.Other)
 }

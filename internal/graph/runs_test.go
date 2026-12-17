@@ -46,9 +46,9 @@ func streamsStore() *graphtest.Store {
 	run := json.RawMessage(`{"taskName":"vik-1001-impl","phase":"running"}`)
 	return &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0)},
 		Streams: map[int64][]store.RunStreamView{1001: {
-			{TaskUID: "aa", RunName: "vik-1001-impl", VikunjaID: 1001, Ended: store.StreamRunFinished, Events: 3,
+			{TaskUID: "aa", RunName: "vik-1001-impl", TaskID: 1001, Ended: store.StreamRunFinished, Events: 3,
 				Dropped: 2, SourceDropped: 1, CreatedAt: created, UpdatedAt: updated},
-			{TaskUID: "bb", RunName: "vik-1001-impl", VikunjaID: 1001, Run: run, Events: 1, CreatedAt: updated,
+			{TaskUID: "bb", RunName: "vik-1001-impl", TaskID: 1001, Run: run, Events: 1, CreatedAt: updated,
 				UpdatedAt: updated, Attempts: []store.RunAttempt{{ID: "a1", Body: json.RawMessage(`{"id":"a1"}`)},
 					{ID: "a2", Body: json.RawMessage(`{"id":"a2"}`)}}}}},
 		Events: map[string][]store.StoredRunEvent{"bb": {

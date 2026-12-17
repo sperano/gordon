@@ -28,8 +28,8 @@ func (f fakeGordonTasks) GordonTaskByKey(_ context.Context, key int64) (store.Go
 // gordon-bot.
 func keyedConfig() profile.Config {
 	c := profile.Defaults()
-	c.Projects = []profile.Project{{Name: "gordon", VikunjaID: 12}}
-	c.Policy.VikunjaServiceUser = "gordon-bot"
+	c.Projects = []profile.Project{{Name: "gordon", ID: 12}}
+	c.Policy.ServiceUser = "gordon-bot"
 	return c
 }
 
@@ -139,11 +139,23 @@ func TestKeyedTasksReadsTheStore(t *testing.T) {
 	}
 	want := event.Task{ID: parent, GordonID: gordonParent, GordonOnly: true, ProjectID: 12, Title: "P",
 		Labels: []string{"auto-merge"}, Assignees: []string{}, Index: gordonParent,
-		CreatedBy: "eric", LabelCreators: map[string][]string{"auto-merge": {"eric"}},
+		CreatedBy: "eric", LabelCreators: map[string][]string{"auto-merge": {"eric"}}, Mode: string(store.ModeDo),
 		Relations: event.Relations{Subtasks: []event.Related{{ID: child, ProjectID: 12, Title: "C",
 			Index: gordonChild, Done: true}}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("task %+v\nwant %+v", got, want)
+	}
+}
+
+// TestKeyedTasksReadsTheModeAndOpsTarget: a task reads its row's mode,
+// and an ops task its target too, which routing starts it from.
+func TestKeyedTasksReadsTheModeAndOpsTarget(t *testing.T) {
+	for _, row := range []store.TaskRow{{Key: 40, Project: "gordon", Mode: store.ModeOps, OpsTarget: "aws"},
+		{Key: 41, Project: "gordon", Mode: store.ModeDo}} {
+		got := keyedTask(t, store.GordonTask{ID: row.Key, Row: row})
+		if got.Mode != string(row.Mode) || got.OpsTarget != row.OpsTarget {
+			t.Errorf("task %d read mode %q target %q, want %q %q", row.Key, got.Mode, got.OpsTarget, row.Mode, row.OpsTarget)
+		}
 	}
 }
 
@@ -161,7 +173,7 @@ func TestKeyedTasksReadsTheGlobalChatTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := event.Task{ID: key, GordonID: id, GordonOnly: true, Title: "Global chat", Labels: []string{},
-		Assignees: []string{}, Index: id, Origin: event.OriginGlobalChat}
+		Assignees: []string{}, Index: id, Origin: event.OriginGlobalChat, Mode: string(store.ModeAsk)}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("task %+v\nwant %+v", got, want)
 	}

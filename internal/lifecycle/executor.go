@@ -98,7 +98,7 @@ type Executor struct {
 	// move-task fails).
 	TaskMoves TaskMoves
 	// Gordon reads and writes every task, in Gordon's tables (nil:
-	// every task read and write fails). Projects are the configured projects, whose ids (ProjectRef.VikunjaID) a
+	// every task read and write fails). Projects are the configured projects, whose ids (ProjectRef.ID) a
 	// Gordon-only task's read shows.
 	Gordon   GordonOnlyTasks
 	Projects []ProjectRef

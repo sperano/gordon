@@ -4,12 +4,14 @@
 	// at once. Each one's result shows in the row for a while: sent, done,
 	// or why Gordon refused it. Start, highlighted, sends what the
 	// board's drag to running would. The agent select changes the agent (the
-	// model) the task's next runs take, the cores and memory selects the
+	// model) the task's next runs take, the mode select between do and an
+	// ops target (the owner's alone), the cores and memory selects the
 	// resources they request; the project select moves a misfiled task to
 	// another routed project at once. A toggle (auto merge) shows
 	// pressed while its setting is on, and a click then turns it off.
 	// Results have no Dismiss: the page clears each on its own
 	// (commandFadeMs).
+	import { MODE_SLOT, type ModeChoice } from './taskmode';
 	import {
 		AGENT_SLOT,
 		MOVE_SLOT,
@@ -27,6 +29,8 @@
 		commands: RowCommandSpec[];
 		/** The agents the task can be set to. */
 		agents?: string[];
+		/** The modes the task can be set to. */
+		modes?: ModeChoice[];
 		/** The projects the task can be moved to. */
 		projects?: string[];
 		/** The cores and memory the task can be set to; none when it cannot change. */
@@ -39,6 +43,8 @@
 		onretry: (key: string) => void;
 		/** Sets the task's agent. */
 		onagent?: (agent: string) => void;
+		/** Sets the task's mode. */
+		onmode?: (choice: ModeChoice) => void;
 		/** Moves the task to a project. */
 		onmove?: (project: string) => void;
 		/** Sets the task's cores and memory. */
@@ -48,6 +54,7 @@
 	let {
 		commands,
 		agents = [],
+		modes = [],
 		projects = [],
 		resources,
 		sent,
@@ -55,12 +62,15 @@
 		onsend,
 		onretry,
 		onagent,
+		onmode,
 		onmove,
 		onresources
 	}: Props = $props();
 
 	const hasResources = $derived(!!resources && (resources.cores.length > 0 || resources.memory.length > 0));
-	const offers = $derived(commands.length > 0 || agents.length > 0 || projects.length > 0 || hasResources);
+	const offers = $derived(
+		commands.length > 0 || agents.length > 0 || modes.length > 0 || projects.length > 0 || hasResources
+	);
 
 	let confirming = $state<RowCommandSpec | undefined>();
 
@@ -78,6 +88,15 @@
 		e.currentTarget.value = '';
 		if (agent) {
 			onagent?.(agent);
+		}
+	}
+
+	function pickMode(e: Event & { currentTarget: HTMLSelectElement }) {
+		const choice = modes.find((m) => m.value === e.currentTarget.value);
+		// The select always shows its prompt: the header shows the task's mode.
+		e.currentTarget.value = '';
+		if (choice) {
+			onmode?.(choice);
 		}
 	}
 
@@ -115,6 +134,20 @@
 						<option value="" disabled>Change agent…</option>
 						{#each agents as a (a)}
 							<option value={a}>{a}</option>
+						{/each}
+					</select>
+				{/if}
+				{#if modes.length > 0}
+					<select
+						aria-label="Change mode"
+						title="Change the task's mode: do, or ops with the target its run may change"
+						value=""
+						disabled={busy.has(MODE_SLOT)}
+						onchange={pickMode}
+					>
+						<option value="" disabled>Change mode…</option>
+						{#each modes as m (m.value)}
+							<option value={m.value}>{m.label}</option>
 						{/each}
 					</select>
 				{/if}

@@ -35,7 +35,7 @@ var liveRun = store.LiveRun{Name: "impl", InboxID: inbox, TaskID: task, Profile:
 // queued is a follow-up named name queued behind liveRun that it can take.
 func queued(name string) store.Waiting {
 	return store.Waiting{Name: name, InboxID: inbox + 1, Family: "task-followup", Profile: followUpProfile(),
-		State: store.RunSubmitting, Queued: true, FollowUp: true, Found: true, Source: store.SourceVikunja,
+		State: store.RunSubmitting, Queued: true, FollowUp: true, Found: true, Source: store.SourceImported,
 		Body: "msg " + name}
 }
 
@@ -129,7 +129,7 @@ func running() *fakeTasks {
 	return &fakeTasks{tasks: map[string]kelos.Task{liveRun.Name: taskIn(kelos.PhaseRunning)}}
 }
 
-var answered = []store.InjectedMessage{{ID: 4, QueuedRun: "fu1", Source: store.SourceVikunja, Body: "msg fu1"}}
+var answered = []store.InjectedMessage{{ID: 4, QueuedRun: "fu1", Source: store.SourceImported, Body: "msg fu1"}}
 
 func TestMessagesDeliversTheQueuedFollowUpsThenAnswers(t *testing.T) {
 	st := &fakeStore{inbound: []store.Waiting{queued("fu1"), queued("fu2")}, answer: answered}

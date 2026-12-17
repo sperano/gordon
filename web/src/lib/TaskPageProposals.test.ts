@@ -10,7 +10,7 @@ import { FakeSource } from './taskstream.fake';
 import type { Thread, ThreadSide } from './thread';
 import { thread } from './thread.fixture';
 
-const PROPOSED: OwnProposal = { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic', archived: false } };
+const PROPOSED: OwnProposal = { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic' } };
 const WAITING: AgentSubtasks = {
 	proposals: [{ id: '1', title: 'P1', mode: 'DO', state: 'PROPOSED', task: '21', blockedBy: [], outcome: null }],
 	wake: null
@@ -75,13 +75,15 @@ describe('TaskPage go or no-go', () => {
 		expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
 	});
 
-	it('offers no decision on an archived parent', async () => {
+	it('decides an archived parent\'s proposals', async () => {
 		const t = thread({ agentSubtasks: WAITING });
 		const archived = { ...t, task: { ...t.task, archived: true } };
-		setup(archived, archived);
+		const { decide } = setup(archived, archived);
 		await wait();
 		const panel = screen.getByRole('region', { name: 'Agent subtasks' });
-		expect(within(panel).queryAllByRole('button')).toEqual([]);
+		await fireEvent.click(within(panel).getByRole('button', { name: 'Approve' }));
+		await wait();
+		expect(decide).toHaveBeenCalledExactlyOnceWith('approve', '1', 'k1', ['1']);
 	});
 
 	it("hides a parent's panel once no proposal waits", async () => {

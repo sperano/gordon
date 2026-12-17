@@ -49,6 +49,7 @@ describe('task field list', () => {
 		title: true,
 		status: true,
 		mode: true,
+		opsTarget: true,
 		agent: true,
 		effort: true,
 		local: true,
@@ -88,7 +89,7 @@ describe('loadThread', () => {
 			memoryChoices: [{ name: '16Gi', memory: '16Gi', default: false }],
 			runStreams: [stream('aa')],
 			builds: [TASK_BUILD],
-			ownProposal: { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic', archived: false } },
+			ownProposal: { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic' } },
 			agentSubtasks: {
 				proposals: [{ id: '5', title: 'P5', mode: 'DO', state: 'PROPOSED', task: null, blockedBy: [], outcome: null }],
 				wake: { id: '6', members: ['5'] }
@@ -107,7 +108,7 @@ describe('loadThread', () => {
 		for (const q of [TASK_QUERY, SIDE_QUERY]) {
 			expect(q).toContain('messageModes');
 			expect(q).toContain('snoozedUntil snoozedUntilUnblocked openBlockers priority');
-			expect(q).toContain('ownProposal { id state parent { id title archived } }');
+			expect(q).toContain('ownProposal { id state parent { id title } }');
 			expect(q).toContain('proposals { id title mode state task blockedBy outcome failure }');
 			expect(q).toContain('builds { id image environment state result }');
 			expect(q).toContain('effort cores memory local');
@@ -172,7 +173,7 @@ describe('loadThread', () => {
 
 describe('loadSide', () => {
 	it('reads what surrounds the thread', async () => {
-		const ownProposal = { id: '8', state: 'PROPOSED' as const, parent: { id: '3', title: 'Epic', archived: false } };
+		const ownProposal = { id: '8', state: 'PROPOSED' as const, parent: { id: '3', title: 'Epic' } };
 		const agentSubtasks = { proposals: [], wake: null };
 		const { task, relations, siblings, pullRequests, runs, runStreams } = thread({ runStreams: [stream('aa')] });
 		const builds = [TASK_BUILD];

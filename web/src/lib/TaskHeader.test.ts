@@ -117,7 +117,7 @@ describe('TaskHeader', () => {
 	it('says an archived task is read-only, and says nothing of a live one', () => {
 		const t = thread();
 		const archived = render(TaskHeader, { task: { ...t.task, archived: true }, relations: t.relations, pullRequests: [] });
-		expect(archived.getByRole('note').textContent).toContain('Archived: read-only');
+		expect(archived.getByRole('note').textContent).toBe("Archived: read-only. No command can be sent to this task but a go or no-go on its agent's subtasks.");
 		archived.unmount();
 		const live = render(TaskHeader, { task: t.task, relations: t.relations, pullRequests: [] });
 		expect(live.queryByRole('note')).toBeNull();
@@ -183,5 +183,14 @@ describe('TaskHeader', () => {
 			['build puckdb · already-pinned', '/builds#build-reconcile-0123456789ab-a1b2c3', ['success']]
 		]);
 		expect(links[0].getAttribute('title')).toBe('Image build push-0123456789ab-a1b2c3 (hollingsworth) on the builds page');
+	});
+});
+
+describe('TaskHeader ops mode', () => {
+	it('names an ops task\'s target beside its mode', () => {
+		const t = thread();
+		const task = { ...t.task, mode: 'OPS' as const, opsTarget: 'ANSIBLE' as const };
+		const { container } = render(TaskHeader, { task, relations: t.relations, pullRequests: [] });
+		expect(container.querySelector('.fields > .chip.info')?.textContent).toBe('ops · ansible');
 	});
 });

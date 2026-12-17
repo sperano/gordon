@@ -29,6 +29,11 @@ const RefAskForOwner = "ask-for-owner"
 // command's): the message's id follows, which a retract names.
 const MessageRefPrefix = "message/"
 
+// TitleOnlyCreationRef marks the synthetic first ask of a task created
+// without a description. It is thread display metadata and is excluded from
+// prompts.
+const TitleOnlyCreationRef = "creation/title-only"
+
 // MessageRef is the ref of the entry of Gordon-owned message id.
 func MessageRef(id int64) string { return MessageRefPrefix + strconv.FormatInt(id, 10) }
 
@@ -87,7 +92,10 @@ func commandEntries(cfg profile.Config, ev event.Event, st route.State, dec rout
 		Key: ev.RequestKey, Detail: CommandDetail(*ev.Command)}
 	if slices.Contains(event.OwnerMessageCommands, ev.Command.Name) {
 		// The owner's message, as the prompt and the thread read it.
-		e.Kind, e.Author, e.Body = store.KindOwnerMessage, cfg.Policy.VikunjaOwner, ev.Command.Text
+		e.Kind, e.Author, e.Body = store.KindOwnerMessage, cfg.Policy.Owner, ev.Command.Text
+		if ev.Synthetic == store.SyntheticNewTaskTitleOnly {
+			e.Ref = TitleOnlyCreationRef
+		}
 		if ev.Command.Name == event.CommandDo && ev.InboxID > 0 {
 			e.Ref = MessageRef(ev.InboxID)
 		}
@@ -163,7 +171,7 @@ func refusal(cfg profile.Config, ev event.Event, task int64, dec route.Decision)
 	}
 	name := string(ev.Command.Name)
 	return store.TranscriptEntry{TaskID: task, Source: store.SourceGordon, Kind: store.KindNotice,
-		Author: cfg.Policy.VikunjaServiceUser, Key: ev.RequestKey + RefusalKeySuffix,
+		Author: cfg.Policy.ServiceUser, Key: ev.RequestKey + RefusalKeySuffix,
 		Detail: v + " " + reason, Body: notice.PlainText(fmt.Sprintf("%s %s: %s", name, did, reason))}, true
 }
 

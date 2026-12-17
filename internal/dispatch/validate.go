@@ -99,7 +99,7 @@ func (f Family) validate() error {
 		}
 	}
 	for _, entry := range f.AgentConfigs {
-		if entry != AgentConfigsProject && entry != AgentConfigVikunja {
+		if entry != AgentConfigsProject && entry != AgentConfigMCP && entry != LegacyAgentConfigMCP {
 			if err := parse("agent config", entry); err != nil {
 				return err
 			}

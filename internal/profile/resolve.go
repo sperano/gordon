@@ -85,8 +85,8 @@ func (c Config) Resolve(r Request) (Resolved, error) {
 	if !ok {
 		return Resolved{}, refuse(CodeUnknownProject, "project %q", r.Project)
 	}
-	if lm, ok := c.LabelMode(r.Mode); ok && !lm.Covers(proj.Name) {
-		return Resolved{}, refuse(labelModeCodes[lm.Mode].off, "%s in %s", lm.Mode, proj.Name)
+	if lm, ok := c.OpsMode(r.Mode); ok && !lm.Covers(proj.Name) {
+		return Resolved{}, refuse(opsModeCodes[lm.Mode].off, "%s in %s", lm.Mode, proj.Name)
 	}
 	out, err := c.agent(r)
 	if err != nil {
@@ -132,13 +132,13 @@ func (c Config) agent(r Request) (Resolved, error) {
 // pickProfile returns the mode's profile: the override when the project
 // allows it, else the default. Follow-ups default to the implementation
 // profile and reviews to the review profile, as legacy does.
-// A label mode's run takes its mode's profile and nothing else; no other
+// An ops target's run takes its target's profile and nothing else; no other
 // mode may.
 func (c Config) pickProfile(p Project, r Request) (string, Profile, error) {
 	name := c.defaultProfile(p, r.Mode)
-	_, labelMode := c.LabelMode(r.Mode)
+	_, opsMode := c.OpsMode(r.Mode)
 	if r.Profile != "" && r.Profile != name {
-		if labelMode || !slices.Contains(p.Allowed[r.Mode], r.Profile) {
+		if opsMode || !slices.Contains(p.Allowed[r.Mode], r.Profile) {
 			return "", Profile{}, refuse(CodeProfileNotAllowed, "profile %q for %s in %s", r.Profile, r.Mode, p.Name)
 		}
 		name = r.Profile
@@ -146,9 +146,9 @@ func (c Config) pickProfile(p Project, r Request) (string, Profile, error) {
 	if name == "" {
 		return "", Profile{}, refuse(CodeNoProfileForMode, "%s in %s", r.Mode, p.Name)
 	}
-	for _, lm := range c.LabelModes() {
+	for _, lm := range c.OpsModes() {
 		if r.Mode != lm.Mode && name == lm.Profile {
-			return "", Profile{}, refuse(labelModeCodes[lm.Mode].only, "profile %q is the %s profile, not %s's", name, lm.Mode, r.Mode)
+			return "", Profile{}, refuse(opsModeCodes[lm.Mode].only, "profile %q is the %s profile, not %s's", name, lm.Mode, r.Mode)
 		}
 	}
 	prof, ok := c.Profiles[name]
@@ -161,22 +161,22 @@ func (c Config) pickProfile(p Project, r Request) (string, Profile, error) {
 	return name, prof, checkProfile(name, prof, r.Mode)
 }
 
-// checkExclusive refuses a label mode's capability to a run of any other
+// checkExclusive refuses an ops target's capability to a run of any other
 // mode, and post-merge-step to any agent run.
 func (c Config) checkExclusive(name string, p Profile, m Mode) error {
 	if m != ModeModelFree && slices.Contains(p.Capabilities, PostMergeStep) {
 		return refuse(CodeStepOnly, "profile %q grants %s to %s", name, PostMergeStep, m)
 	}
-	for _, lm := range c.LabelModes() {
+	for _, lm := range c.OpsModes() {
 		if m != lm.Mode && slices.Contains(p.Capabilities, lm.Capability) {
-			return refuse(labelModeCodes[lm.Mode].only, "profile %q grants %s to %s", name, lm.Capability, m)
+			return refuse(opsModeCodes[lm.Mode].only, "profile %q grants %s to %s", name, lm.Capability, m)
 		}
 	}
 	return nil
 }
 
 func (c Config) defaultProfile(p Project, m Mode) string {
-	if lm, ok := c.LabelMode(m); ok {
+	if lm, ok := c.OpsMode(m); ok {
 		return lm.Profile
 	}
 	if m == ModeTriage {

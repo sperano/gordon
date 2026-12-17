@@ -57,9 +57,9 @@ func (a answer) messages() []string {
 func testRouting() profile.Config {
 	c := profile.Defaults()
 	c.Projects = []profile.Project{
-		{Name: "gordon", VikunjaID: 147, AutoAssignVariant: "claude-opus",
+		{Name: "gordon", ID: 147, AutoAssignVariant: "claude-opus",
 			AskSession: &profile.AskSession{Name: "ask-gordon", Variant: "claude-fable"}},
-		{Name: "wiki", VikunjaID: 9},
+		{Name: "wiki", ID: 9},
 	}
 	return c
 }
@@ -514,9 +514,9 @@ func TestTaskGraphHasEachSubtasksLastMessage(t *testing.T) {
 		Relations: []store.TaskRelation{{Task: 2, Kind: store.RelationParent, Other: 1},
 			{Task: 3, Kind: store.RelationParent, Other: 1}, {Task: 4, Kind: store.RelationParent, Other: 1}},
 		Entries: map[int64][]store.TranscriptRecord{
-			1: {{ID: 1, At: at(1), Source: store.SourceVikunja, Kind: store.KindOwnerMessage, Body: "parent"}},
-			2: {{ID: 2, At: at(2), Source: store.SourceVikunja, Kind: store.KindOwnerMessage, Author: "eric", Body: "<p>go</p>"},
-				{ID: 5, At: at(5), Source: store.SourceVikunja, Kind: store.KindAgentReply, Author: "claude-opus",
+			1: {{ID: 1, At: at(1), Source: store.SourceImported, Kind: store.KindOwnerMessage, Body: "parent"}},
+			2: {{ID: 2, At: at(2), Source: store.SourceImported, Kind: store.KindOwnerMessage, Author: "eric", Body: "<p>go</p>"},
+				{ID: 5, At: at(5), Source: store.SourceImported, Kind: store.KindAgentReply, Author: "claude-opus",
 					Body: "<p>done</p>"},
 				{ID: 6, At: at(6), Source: store.SourceGordon, Kind: store.KindRunEvent, Detail: "succeeded"}},
 			3: {{ID: 3, At: at(3), Source: store.SourceGordon, Kind: store.KindNotice}},

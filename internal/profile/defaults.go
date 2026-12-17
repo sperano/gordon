@@ -142,7 +142,7 @@ func readiness() Readiness {
 
 func policy() Policy {
 	return Policy{
-		VikunjaOwner: "eric", GitHubOwner: "sperano", Trigger: "/gordon",
+		Owner: "eric", GitHubOwner: "sperano", Trigger: "/gordon",
 		PullRequestAuthors: []string{"sperano", "gordon-cole-ai[bot]"},
 		ReviewSkipAuthors:  []string{"renovate[bot]", "dependabot[bot]"},
 		NoAgentLabel:       "no-agent",
@@ -150,7 +150,7 @@ func policy() Policy {
 		MergeCloseLabels: []string{"pr open", "ready to merge", "round-limit-reached"},
 		CloseLabels:      []string{"pr open", "ready to merge", "round-limit-reached"},
 		AgentErrorLabel:  "agent-error",
-		AutoMergeLabel:   "auto-merge", AutoMergeLabelCreator: "eric", VikunjaServiceUser: "gordon",
+		AutoMergeLabel:   "auto-merge", AutoMergeLabelCreator: "eric", ServiceUser: "gordon",
 		MaxRoundsPerPR: defaultMaxRoundsPerPR, SuggestionsMaxRounds: defaultSuggestionsMaxRounds,
 		ReadyToMergeLabel: "ready to merge", RoundLimitLabel: "round-limit-reached", Readiness: readiness(),
 		ReviewBots: []Bot{

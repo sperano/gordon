@@ -43,7 +43,7 @@ func claimedNames(t *testing.T, s *store.Store) []string {
 	}
 	names := []string{}
 	for _, rs := range got {
-		if rs.VikunjaID != 0 || rs.Token == "" {
+		if rs.TaskID != 0 || rs.Token == "" {
 			t.Fatalf("claimed build stream %+v, want task 0 and a token", rs)
 		}
 		names = append(names, rs.TaskUID+"="+rs.RunName)
@@ -97,7 +97,7 @@ func TestClaimRunStreamsTakesTheOldestFirstAcrossRunsAndBuilds(t *testing.T) {
 		t.Fatalf("ClaimRunStreams(1) = %+v, %v; want the build", got, err)
 	}
 	got, err = s.ClaimRunStreams(ctx, claimAll(1))
-	if err != nil || len(got) != 1 || got[0].TaskUID != streamUID || got[0].VikunjaID != transcriptTask {
+	if err != nil || len(got) != 1 || got[0].TaskUID != streamUID || got[0].TaskID != transcriptTask {
 		t.Fatalf("ClaimRunStreams(1) again = %+v, %v; want the run", got, err)
 	}
 }
@@ -116,8 +116,8 @@ func TestBuildRunStreamReadsTheNewestOfItsName(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := streamSummary([]store.RunStreamView{v}); !reflect.DeepEqual(got, []string{`bb:img-a-1::a1={"id":"a1"}`}) ||
-		v.VikunjaID != 0 {
-		t.Fatalf("BuildRunStream = %v (task %d), want bb with its attempt", got, v.VikunjaID)
+		v.TaskID != 0 {
+		t.Fatalf("BuildRunStream = %v (task %d), want bb with its attempt", got, v.TaskID)
 	}
 }
 
@@ -174,9 +174,9 @@ func TestBuildStreamsMigrations(t *testing.T) {
 
 // insertNamedStream stores stream uid of run name for a Vikunja task (0:
 // a build) created minutes after a fixed time.
-func insertNamedStream(t *testing.T, dbURL, uid, name string, vikunjaID int64, minutes int) {
+func insertNamedStream(t *testing.T, dbURL, uid, name string, taskID int64, minutes int) {
 	t.Helper()
 	at := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC).Add(time.Duration(minutes) * time.Minute)
 	storetest.Exec(t, dbURL, `INSERT INTO run_streams (task_uid, run_name, vikunja_id, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $4)`, uid, name, vikunjaID, at)
+		VALUES ($1, $2, $3, $4, $4)`, uid, name, taskID, at)
 }

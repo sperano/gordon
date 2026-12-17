@@ -38,7 +38,7 @@ func TestReceiverV2ListenAddr(t *testing.T) {
 func TestReceiverV2ReadsTheRoutingFile(t *testing.T) {
 	env := receiverEnv(t)
 	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json",
-		`{"default_variant":"claude-fable","policy":{"vikunja_owner":"owner"}}`)
+		`{"default_variant":"claude-fable","policy":{"owner":"owner"}}`)
 	c, err := LoadReceiver(envOf(env))
 	if err != nil {
 		t.Fatal(err)
@@ -54,8 +54,8 @@ func TestReceiverV2OwnerDefaultsToTheRoutingDefault(t *testing.T) {
 	env := receiverEnv(t)
 	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{}`)
 	c, err := LoadReceiver(envOf(env))
-	if want := profile.Defaults().Policy.VikunjaOwner; err != nil || c.V2Owner != want {
-		t.Fatalf("v2 owner %q, %v; want the default vikunja_owner %q", c.V2Owner, err, want)
+	if want := profile.Defaults().Policy.Owner; err != nil || c.V2Owner != want {
+		t.Fatalf("v2 owner %q, %v; want the default owner %q", c.V2Owner, err, want)
 	}
 }
 
@@ -64,8 +64,8 @@ func TestReceiverV2Refusals(t *testing.T) {
 		routing string
 		want    string
 	}{
-		"empty owner": {`{"policy":{"vikunja_owner":""}}`,
-			"GORDON_ROUTING_CONFIG_FILE policy vikunja_owner is empty: /v2/ answers only the owner"},
+		"empty owner": {`{"policy":{"owner":""}}`,
+			"GORDON_ROUTING_CONFIG_FILE policy owner is empty: /v2/ answers only the owner"},
 		"unreadable routing":  {"MISSING", "GORDON_ROUTING_CONFIG_FILE: open /nonexistent"},
 		"unknown routing key": {`{"nope":1}`, `json: unknown field "nope"`},
 	} {

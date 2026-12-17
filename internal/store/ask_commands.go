@@ -60,7 +60,8 @@ func (s *Store) AcceptAskOwnerCommand(ctx context.Context, c event.Command, agen
 
 // TaskArchivedByID reports whether Gordon task id is archived (the
 // retired import archived it: read-only, every command on it but a cancel
-// of a run still live refused); ErrNoTask when there is none. The MCP
+// of a run still live and the owner's go or no-go on its agent's subtasks
+// refused); ErrNoTask when there is none. The MCP
 // server reads it, as the worker, to refuse an ask's owner's command at
 // once rather than through the worker's refusal notice.
 func (s *Store) TaskArchivedByID(ctx context.Context, id int64) (bool, error) {

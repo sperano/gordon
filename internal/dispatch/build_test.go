@@ -119,9 +119,9 @@ func (f *fakeTranscripts) RecentTranscript(_ context.Context, task int64, exclud
 func sampleTranscript() store.RecentTranscript {
 	at := func(minute int) time.Time { return time.Date(2026, 12, 1, 9, minute, 0, 0, time.UTC) }
 	return store.RecentTranscript{Started: true, Entries: []store.TranscriptRecord{
-		{ID: 1, At: at(0), Source: store.SourceVikunja, Kind: store.KindTaskCreated, Author: "eric",
+		{ID: 1, At: at(0), Source: store.SourceImported, Kind: store.KindTaskCreated, Author: "eric",
 			Detail: title, Ref: "https://vikunja.example/tasks/1624", Body: desc},
-		{ID: 2, At: at(5), Source: store.SourceVikunja, Kind: store.KindOwnerMessage, Author: "eric",
+		{ID: 2, At: at(5), Source: store.SourceImported, Kind: store.KindOwnerMessage, Author: "eric",
 			Ref: "https://vikunja.example/tasks/1624#comment-1", Body: "<p>earlier</p>"},
 		{ID: 3, At: at(6), Source: store.SourceGordon, Kind: store.KindRunEvent, Author: "claude-opus",
 			Detail: "queued", Ref: "grdn-2051-gordon-impl-opus"},
@@ -407,7 +407,7 @@ func TestNewVariantIsConfiguration(t *testing.T) {
 	cfg := fixture(t)
 	routing := profile.Defaults()
 	routing.Variants["claude-next"] = profile.Variant{Runner: "claude-code", Model: "claude-next-6", Effort: "high"}
-	cfg.Variants["claude-next"] = dispatch.VariantSpec{VikunjaAgentConfig: "vikunja-claude-next"}
+	cfg.Variants["claude-next"] = dispatch.VariantSpec{MCPAgentConfig: "vikunja-claude-next"}
 	// Its Vikunja and Authentik identities, as the admission table lists
 	// every variant's.
 	cfg.CommonSecrets = append(cfg.CommonSecrets, "vikunja-agent-claude-next", "authentik-agent-claude-next")

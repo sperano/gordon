@@ -70,7 +70,11 @@ func TestValidateRefusals(t *testing.T) {
 		"variant label":  {family(dispatch.Family{Prompt: "x", Labels: map[string]string{dispatch.VariantLabel: "x"}}), dispatch.VariantLabel + " is set by Gordon"},
 		// The removed discuss mode's label stays reserved: a template
 		// setting it would mark a Task as a mode that no longer exists.
-		"removed discuss label": {family(dispatch.Family{Prompt: "x", Labels: map[string]string{"vikunja.spe.quebec/discuss": "x"}}),
+		"removed discuss label": {family(dispatch.Family{Prompt: "x", Labels: map[string]string{dispatch.DiscussLabel: "true"}}),
+			dispatch.DiscussLabel + " is set by Gordon"},
+		"legacy variant label": {family(dispatch.Family{Prompt: "x", Labels: map[string]string{"vikunja.spe.quebec/variant": "x"}}),
+			"vikunja.spe.quebec/variant is set by Gordon"},
+		"legacy discuss label": {family(dispatch.Family{Prompt: "x", Labels: map[string]string{"vikunja.spe.quebec/discuss": "true"}}),
 			"vikunja.spe.quebec/discuss is set by Gordon"},
 		"reserved annotation": {family(dispatch.Family{Prompt: "x", Annotations: map[string]string{dispatch.InboxAnnotation: "1"}}),
 			dispatch.InboxAnnotation + " is set by Gordon"},

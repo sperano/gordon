@@ -58,7 +58,7 @@ func (e *Executor) siblingRelations(ctx context.Context, spec route.NewTaskSpec)
 	var out []route.NewTaskRelation
 	for _, k := range spec.SiblingBlockers {
 		if id, ok := linked[k]; ok {
-			out = append(out, route.NewTaskRelation{Kind: event.RelationBlockedBy.VikunjaKind(), Other: id})
+			out = append(out, route.NewTaskRelation{Kind: event.RelationBlockedBy.ActionKind(), Other: id})
 		}
 	}
 	return out, nil

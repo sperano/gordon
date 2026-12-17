@@ -92,12 +92,15 @@ labels, ntfy and auto-merge.
 - `internal/profile`: Resolved execution profiles: variant (agent, model,
   image, credentials), effort, permission mode and a named capability
   profile (ServiceAccount, read-only Workspace, capabilities) from trusted
-  configuration only. Alert triage is always read-only; a label-mode run (ops,
-  the cluster operator; aws-apply, the AWS apply operator; ansible-apply,
-  the Ansible apply operator) gets its mode's configured profile and nothing
-  else does, and only it gets its mode's capability (`cluster-write`,
-  `aws-apply`, `ansible-apply`); it starts only on the owner's own event,
-  blocked or not (its pod waits for the blockers). `Defaults()` mirrors
+  configuration only. Alert triage is always read-only; an ops task's run
+  (`OpsMode`, one per ops target: `cluster`, the cluster operator, mode
+  ops; `aws`, the AWS apply operator, mode aws-apply; `ansible`, the
+  Ansible apply operator, mode ansible-apply) gets its target's
+  configured profile and nothing else does, and only it gets its target's
+  capability (`cluster-write`, `aws-apply`, `ansible-apply`), in the
+  projects its target covers. The retired label keys (`ops_label`, ...)
+  are read for the worker's one-time move of the labelled tasks
+  (`store.MoveLabelledOpsTasks`) and select nothing. `Defaults()` mirrors
   `values-hollingsworth.yaml` and its execution profiles, except the
   `image-build-runner` profile that file still renders, which `Defaults()`
   omits: image build Tasks are the image build scheduler's, never a routed
@@ -155,8 +158,9 @@ labels, ntfy and auto-merge.
   messages, ask, fan-out, do (a follow-up on a started task, else the
   task's start, `command_do.go`), note (the owner's text recorded in the transcript,
   which no model reads), set the task's fix-suggestions flag, set the task's
-  agent, set the task's cores and memory choices, move the task to another
-  configured project), from the `/v2/` API, the web app's mutations or an
+  agent, set the task's cores and memory choices, set the task's mode (do,
+  or ops with a target: the web app's alone, `set-mode`), move the task to
+  another configured project), from the `/v2/` API, the web app's mutations or an
   owner's one-word `/gordon <command>` comment, the web app's create task
   (`create-task`, a command on a project whose `create-task` action creates
   the task in Gordon alone, found again by its create key, with its typed
@@ -189,6 +193,8 @@ labels, ntfy and auto-merge.
   set-fix-suggestions' own `set-fix-suggestions` action, which
   `internal/taskflag` writes to the task's row, a set-agent's own
   `set-agent` action, which `internal/lifecycle` writes to the task's row, a
+  set-mode's own `set-mode` action, which `internal/taskflag` writes to the
+  task's row's mode and ops target, a
   set-resources' own `set-resources` action, which `internal/taskflag`
   writes to the task's row's cores and memory choices (each a name the
   worker's dispatch file lists, checked by the router), a move's own
@@ -408,6 +414,10 @@ labels, ntfy and auto-merge.
   failure notices, a post-merge step's log on its task's transcript with its
   task's requeue, and the task's status: a task's own run that ended leaves
   its queued or running task waiting on you, a limit stop queues it).
+- `internal/tasklabel`: The Kelos Task label and annotation keys the
+  dispatch configuration and Gordon share, under `task.spe.quebec/`,
+  each read under its legacy `vikunja.spe.quebec/` key too while Tasks
+  rendered with it live.
 - `internal/upstream`: GET-only GitHub reader (pull requests, their files, reviews and comments, listings),
   bounded per provider.
 - `internal/githubapp`: The GitHub App's installation tokens (RS256 JWT),
@@ -539,7 +549,10 @@ labels, ntfy and auto-merge.
   project, and reaches no task tool. A workstation agent's identity token
   (`gordon mcp-token workstation-<agent>`, for `claude`, `codex` and
   `opencode`) gets the task tools with `task_id` required in every call: the
-  named task is the call's own, and its replies are attributed to
+  named task is the call's own
+  (`create_task` alone takes it as optional: without it, `project` is
+  required and the task is related to no task),
+  and its replies are attributed to
   `workstation-<agent>`; it also gets the ask's lifecycle tools
   (`start_task`, `cancel_task`, `close_task`, `complete_task`,
   `delete_task`), each sending the owner's command as an ask's,
@@ -585,8 +598,8 @@ labels, ntfy and auto-merge.
   `approve_subtasks` and `reject_subtasks` (`ask_proposals.go`) send the
   owner's `approve-subtasks` and `reject-subtasks` the same way, on the
   proposals of the subtasks named or every one still waiting; an
-  archived parent's included (the worker decides an ask's, leaving the
-  parent's status alone). No run's token reaches them.
+  archived parent's included (the worker decides it, as the owner's,
+  leaving the parent's status alone). No run's token reaches them.
   `send_do` (`ask_relay.go`) sends the owner's `do` the same way, its
   text (`instruction`, at most 16 KiB as the
   web app's) the owner's instruction in the ask's words: `send_do` is

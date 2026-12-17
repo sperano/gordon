@@ -71,7 +71,7 @@ const errNotAsk = "only an ask, for the owner, sends the owner's commands"
 // errArchived refuses an owner's command on an archived task, as the
 // worker would (route.ReasonTaskArchived).
 const errArchived = "task %d is archived (read-only): Gordon refuses every command on it but a cancel of a " +
-	"run still live (task-archived)"
+	"run still live and a go or no-go on its agent's subtasks (task-archived)"
 
 // refuseArchived refuses command name on task t when t is archived. A
 // cancel is left to the worker, which still stops a run live on an
