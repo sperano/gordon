@@ -74,3 +74,24 @@ func moveLabelledOpsTasks(ctx context.Context, cfg config.Worker, s opsLabelMove
 	}
 	return nil
 }
+
+// discussRetirer turns the rows still in the removed discuss mode into do
+// (store.Store).
+type discussRetirer interface {
+	RetireDiscussRows(ctx context.Context) (int, error)
+}
+
+// retireDiscussRows turns the tasks, agent subtasks and project defaults
+// still in the removed discuss mode into do, before the worker routes
+// anything: the mode checks still admit the value for the pods of the
+// previous release, and routing knows ask, do and ops only.
+func retireDiscussRows(ctx context.Context, s discussRetirer, log *slog.Logger) error {
+	n, err := s.RetireDiscussRows(ctx)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		log.Info("discuss rows retired to the do mode", "rows", n)
+	}
+	return nil
+}

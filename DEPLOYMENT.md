@@ -45,7 +45,9 @@ so that two changes granting different tables edit different lines.
   - `doing_entries`
   - `tasks`
   - `task_relations`
-  - `project_settings` (the seed; never updated)
+  - `project_settings` (the seed; `UPDATE` of `default_mode` and
+    `updated_at` only, the start's retirement of the removed `discuss`
+    mode: "Project settings")
   - `task_pull_requests`
   - `pull_request_merges` (a merged agent pull request's merge commit)
   - `transcript_entries` (never updated: the transcript triggers on `runs`,
@@ -80,8 +82,10 @@ so that two changes granting different tables edit different lines.
   - `pull_request_drafts` (Gordon's record of a pull request it converted to
     a draft: `UPDATE` of `drafted_at` only, and `DELETE`)
   - `agent_subtasks` and `subtask_wakes` (an agent's subtasks and its wake
-    requests: "Agent subtasks"; a proposal's `state`, `subtask`,
-    `decided_by`, `decided_at` and `failure`, a wake's `state`, `members`,
+    requests: "Agent subtasks"; a proposal's `mode` (the start's
+    retirement of the removed `discuss` mode: "Project settings"),
+    `state`, `subtask`, `decided_by`, `decided_at` and `failure`, a wake's
+    `state`, `members`,
     `requests`, `results`, `updated_at`, `fired_at` and `tried_at` updated
     (a task's status write cancels its wake through a trigger, as the
     worker), never their parent, key or blockers, nothing deleted)
@@ -1998,7 +2002,12 @@ it later gets its own Authentik identity.
 ## Project settings
 
 Each configured project has a `project_settings` row: its default agent,
-mode (`ask` or `do`; `202612170659_drop_discuss_mode.sql` turned the removed `discuss` into `do`), effort (empty: the agent's own), reviewer
+mode (`ask` or `do`; `202612170659_drop_discuss_mode.sql` turned the removed `discuss` into `do`, and
+every worker start turns the `discuss` tasks, agent subtasks and
+defaults a pod of the previous release wrote since into `do` the same
+way, an approved subtask not started going back to proposed
+(`RetireDiscussRows`, before anything is routed): the mode checks still
+admit the value until a later migration drops it), effort (empty: the agent's own), reviewer
 names, concurrency slots (0: unbounded) and the fix-suggestions flag its
 new tasks take ("GitHub lifecycle"). At start the worker seeds the
 row of every project of the routing configuration that has none: the

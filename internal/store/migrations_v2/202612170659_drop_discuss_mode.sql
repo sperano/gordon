@@ -3,11 +3,13 @@
 -- 202612170634_task_ops_target.sql says), and its agent's subtasks are all
 -- proposals in do. A discuss task, subtask or project default becomes do
 -- (a run on a task used to be read-only in discuss; a do on a task not
--- started now starts it), and the checks no longer admit the value.
+-- started now starts it). The three mode checks still admit discuss, so
+-- a pod of the previous release still running during the rollout writes
+-- what it did; each worker start repeats this rewrite
+-- (store.RetireDiscussRows), so a discuss row such a pod wrote after
+-- this migration becomes do too. A later migration drops the value from
+-- the checks once no pod of that release runs.
 UPDATE tasks SET mode = 'do' WHERE mode = 'discuss';
-ALTER TABLE tasks DROP CONSTRAINT tasks_mode_check;
-ALTER TABLE tasks ADD CONSTRAINT tasks_mode_check CHECK (mode IN
-    ('ask', 'do', 'ops', 'aws-apply', 'ansible-apply'));
 
 -- A discuss subtask was approved at its creation, for a read-only run.
 -- One not started yet (no task row, or its row in the backlog or
@@ -23,9 +25,5 @@ UPDATE agent_subtasks a SET mode = 'do',
             WHERE t.task_key = s.subtask AND t.status NOT IN ('backlog', 'queued')) AS unstarted
         FROM agent_subtasks s WHERE mode = 'discuss') u
     WHERE a.id = u.id;
-ALTER TABLE agent_subtasks DROP CONSTRAINT agent_subtasks_mode_check;
-ALTER TABLE agent_subtasks ADD CONSTRAINT agent_subtasks_mode_check CHECK (mode IN ('do'));
 
 UPDATE project_settings SET default_mode = 'do' WHERE default_mode = 'discuss';
-ALTER TABLE project_settings DROP CONSTRAINT project_settings_default_mode_check;
-ALTER TABLE project_settings ADD CONSTRAINT project_settings_default_mode_check CHECK (default_mode IN ('ask', 'do'));

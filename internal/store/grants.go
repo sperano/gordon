@@ -120,8 +120,10 @@ var workerUpdates = map[string]string{
 	// pull request is fixed.
 	"pull_request_drafts": "drafted_at",
 	// A proposal is decided and linked once, or failed with why; its
-	// parent, key, batch, title, mode and blockers are fixed.
-	"agent_subtasks": "state, subtask, decided_by, decided_at, failure",
+	// parent, key, batch, title and blockers are fixed. Its mode is
+	// rewritten once, with its state and decision, when the worker's
+	// start retires the removed discuss mode (RetireDiscussRows).
+	"agent_subtasks": "mode, state, subtask, decided_by, decided_at, failure",
 	// A wake gains members and requests while pending (the backstop
 	// marks its tries), then fires or is cancelled; its parent is fixed.
 	"subtask_wakes": "state, members, requests, results, updated_at, fired_at, tried_at",
@@ -159,8 +161,11 @@ var workerUpdates = map[string]string{
 	// A Gordon-only task's label changes only its creator, when a trusted
 	// add takes over an untrusted label of its title.
 	"task_labels": "created_by",
-	// project_settings has no entry: the worker seeds and reads them, the
-	// receiver's /v2/ API edits them. task_pull_requests and
+	// The worker seeds and reads project_settings; the receiver's /v2/
+	// API edits them. The worker rewrites a default mode once, when its
+	// start retires the removed discuss mode (RetireDiscussRows).
+	"project_settings": "default_mode, updated_at",
+	// task_pull_requests and
 	// transcript_entries have none either: a link and an entry are fixed
 	// once inserted (the worker's own transcript triggers insert too);
 	// neither has run_events. run_deliveries has none: a delivery is

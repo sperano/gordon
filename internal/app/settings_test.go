@@ -147,3 +147,27 @@ func TestMoveLabelledOpsTasksReadsTheRetiredKeys(t *testing.T) {
 		t.Fatalf("moveLabelledOpsTasks = %v, want the store error", err)
 	}
 }
+
+// fakeRetirer counts the retirements asked of it.
+type fakeRetirer struct {
+	calls int
+	err   error
+}
+
+func (f *fakeRetirer) RetireDiscussRows(context.Context) (int, error) {
+	f.calls++
+	return 1, f.err
+}
+
+// TestRetireDiscussRowsAtStart: the worker's start retires the discuss
+// rows once and fails on the store's error.
+func TestRetireDiscussRowsAtStart(t *testing.T) {
+	f := &fakeRetirer{}
+	if err := retireDiscussRows(context.Background(), f, discardLog()); err != nil || f.calls != 1 {
+		t.Fatalf("retireDiscussRows = %v after %d calls, want one call", err, f.calls)
+	}
+	down := errors.New("down")
+	if err := retireDiscussRows(context.Background(), &fakeRetirer{err: down}, discardLog()); !errors.Is(err, down) {
+		t.Fatalf("retireDiscussRows = %v, want the store error", err)
+	}
+}
