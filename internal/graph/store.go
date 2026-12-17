@@ -60,7 +60,7 @@ type Store interface {
 	// worker last read, by resource.
 	GitHubRateLimits(ctx context.Context) ([]store.GitHubRateLimit, error)
 	OpenPullRequestFiles(ctx context.Context, vikunjaIDs []int64) (map[int64][]string, error)
-	// EntryTask is the Vikunja task whose transcript holds an entry;
+	// EntryTask is the task whose transcript holds an entry;
 	// store.ErrNoEntry when there is none.
 	EntryTask(ctx context.Context, id int64) (int64, error)
 	// MissingUploads are the ids among ids with no stored upload (a new
@@ -96,14 +96,14 @@ type Store interface {
 	SetTaskPriority(ctx context.Context, id int64, p store.TaskPriority) (bool, error)
 	// SnoozeTask sets a task's snooze (store.Store.SnoozeTask).
 	SnoozeTask(ctx context.Context, id int64, s store.Snooze) (store.Snooze, error)
-	// AgentSubtasksOf are the subtasks the agent of task (its Vikunja id)
+	// AgentSubtasksOf are the subtasks the agent of task (its task key)
 	// created, and its pending wake.
 	AgentSubtasksOf(ctx context.Context, task int64) (route.AgentSubtasks, error)
-	// ProposalOf is the proposal task (its Vikunja id) was created for,
+	// ProposalOf is the proposal task (its task key) was created for,
 	// ID 0 when it is no agent's subtask.
 	ProposalOf(ctx context.Context, task int64) (store.OwnProposal, error)
 	// TaskIDByKey is the task of a task key (store.TaskRow.Key): a
-	// Vikunja id, or a Gordon-only task's Gordon id; TaskAttachments a
+	// task key, or a Gordon-only task's Gordon id; TaskAttachments a
 	// task's attachments.
 	TaskIDByKey(ctx context.Context, key int64) (int64, error)
 	TaskAttachments(ctx context.Context, id int64) ([]store.StoredAttachment, error)

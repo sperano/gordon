@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Task attachments (migration v2 0013, 0028): the retired Vikunja import
+// Task attachments (migration v2 0013, 0028): the retired import
 // stored each attachment's metadata, and its content as chunks when it
 // could read it, or why not; an upload is copied in whole (CopyUploads). The web role reads them back (the
 // task page's list and GET /api/attachments/{id}), the worker too (the
@@ -19,23 +19,23 @@ const AttachmentChunkBytes = 1 << 20
 
 // Why an attachment's content is not stored (task_attachments.missing).
 const (
-	// MissingTooLarge is content the retired Vikunja import found over
+	// MissingTooLarge is content the retired import found over
 	// its cap.
 	MissingTooLarge = "too_large"
-	// MissingGone is an attachment Vikunja listed but no longer served
-	// to the retired import.
+	// MissingGone is an attachment the retired import listed but found no
+	// longer served.
 	MissingGone = "not_found"
 )
 
 // NoUploadID is the UploadID of an attachment not copied from an upload.
 const NoUploadID int64 = 0
 
-// StoredAttachment is an attachment as Gordon holds it: imported from
-// Vikunja, or copied from an upload.
+// StoredAttachment is an attachment as Gordon holds it: imported by
+// the retired import, or copied from an upload.
 type StoredAttachment struct {
 	ID int64
 	// UploadID is the upload it was copied from, NoUploadID for one the
-	// import copied from Vikunja.
+	// import copied.
 	UploadID    int64
 	FileName    string
 	ContentType string

@@ -31,7 +31,7 @@ const MaxAgentSubtasksPerTask = 24
 // task, as the store holds it, with what the ledger says of its task.
 type AgentSubtask struct {
 	// ID is the proposal's id (agent_subtasks.id); Key its create-task
-	// key, the mark its Vikunja task carries.
+	// key, the mark its task carries.
 	ID       int64  `json:"id"`
 	Key      string `json:"key"`
 	Position int    `json:"position"`
@@ -39,7 +39,7 @@ type AgentSubtask struct {
 	// Mode is do or discuss; State a Proposal* state.
 	Mode  string `json:"mode"`
 	State string `json:"state"`
-	// Subtask is its Vikunja task once created (0 before), TaskID its
+	// Subtask is its task once created (0 before), TaskID its
 	// Gordon id once its row exists, Status the row's status.
 	Subtask int64  `json:"subtask,omitempty"`
 	TaskID  int64  `json:"task_id,omitempty"`
@@ -102,7 +102,7 @@ func (a AgentSubtasks) Proposal(id int64) (AgentSubtask, bool) {
 	return a.Items[i], true
 }
 
-// BySubtask reports the proposal whose created Vikunja task is subtask.
+// BySubtask reports the proposal whose created task is subtask.
 func (a AgentSubtasks) BySubtask(subtask int64) (AgentSubtask, bool) {
 	i := slices.IndexFunc(a.Items, func(s AgentSubtask) bool { return s.Subtask == subtask && subtask != 0 })
 	if i < 0 {
@@ -145,7 +145,7 @@ const (
 )
 
 // releases reports an outcome that unblocks the subtasks waiting for it:
-// Vikunja counts a done task (won't do included) as no blocker, and a
+// A done task (won't do included) counts as no blocker, and a
 // rejected proposal is closed as won't do or never created.
 func (o SubtaskOutcome) releases() bool {
 	return o == OutcomeDone || o == OutcomeWontDo || o == OutcomeRejected
@@ -204,7 +204,7 @@ type WakeResult struct {
 	Title    string         `json:"title"`
 	Mode     string         `json:"mode"`
 	Outcome  SubtaskOutcome `json:"outcome"`
-	// TaskID is the subtask's Gordon id and Subtask its Vikunja id, 0
+	// TaskID is the subtask's Gordon id and Subtask its task key, 0
 	// for a proposal never created.
 	TaskID  int64  `json:"task_id,omitempty"`
 	Subtask int64  `json:"subtask,omitempty"`
@@ -226,14 +226,14 @@ type FiredWake struct {
 // no-go. The store holds the caps and the transitions: a write the
 // ledger refuses at commit leaves the decision without its actions.
 type SubtaskWrites struct {
-	// Parent is the task's Vikunja id.
+	// Parent is the task's task key.
 	Parent int64 `json:"parent"`
 	// Batch is the create-subtasks' key; Proposals its subtasks.
 	Batch     string        `json:"batch,omitempty"`
 	Proposals []NewProposal `json:"proposals,omitempty"`
 	// WakeKey is the key of the command whose wake the store records:
-	// over the batch's proposals (WakeBatch), else over WaitFor (Vikunja
-	// ids of subtasks), or, with neither, over every proposal of the
+	// over the batch's proposals (WakeBatch), else over WaitFor (task
+	// keys of subtasks), or, with neither, over every proposal of the
 	// task no fired wake reported.
 	WakeKey   string  `json:"wake_key,omitempty"`
 	WakeBatch bool    `json:"wake_batch,omitempty"`

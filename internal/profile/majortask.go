@@ -9,12 +9,12 @@ import (
 
 // MajorTask opts a repository into Renovate major-upgrade tasks: a pull
 // request by Author on Repository carrying Label gets one task in
-// Gordon, in the project of Vikunja id ProjectID, per major update it
+// Gordon, in the project whose vikunja_id is ProjectID, per major update it
 // proposes, in the backlog with no label and the project's auto-assign
 // agent, if any: an agent starts only once the owner starts it.
 type MajorTask struct {
 	Repository string `json:"repository"`
-	// ProjectID is the Vikunja project the tasks are created in.
+	// ProjectID is the vikunja_id of the project the tasks are created in.
 	ProjectID int64 `json:"project_id"`
 	// Author is the pull requests' GitHub login (renovate[bot]).
 	Author string `json:"author"`
@@ -45,7 +45,7 @@ const (
 	RenovateMajor  = "major"
 )
 
-// hollingsworthProjectID is the Hollingsworth Vikunja project.
+// hollingsworthProjectID is the Hollingsworth project.
 const hollingsworthProjectID = 3
 
 // majorTasks are the repositories opted into major-upgrade tasks by

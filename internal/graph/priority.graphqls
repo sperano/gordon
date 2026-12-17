@@ -12,7 +12,7 @@ enum TaskPriority {
 extend type Mutation {
   """
   Sets task id's priority (null clears it) and answers the task. Not a
-  command: it is written at once, and Vikunja is not written. Refused on
+  command: it is written at once. Refused on
   an archived task.
   """
   setPriority(id: ID!, priority: TaskPriority): TaskSummary!

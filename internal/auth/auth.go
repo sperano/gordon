@@ -1,5 +1,5 @@
 // Package auth authenticates webhook deliveries by source, before any body
-// is parsed. Vikunja is no source any more: its webhooks are refused as
+// is parsed. Vikunja webhooks are refused as
 // an unknown source's. Each source has its own key and signature header, so a holder
 // of one key cannot sign for another source; the formats are those the
 // legacy receivers check (hollingsworth helm/kelos/scripts/

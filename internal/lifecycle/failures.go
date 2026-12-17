@@ -18,14 +18,14 @@ type FailureStore interface {
 	QueueRunActions(ctx context.Context, inboxID int64, family run.Family, project string, actions []action.Action) error
 }
 
-// agentRunFamilies are the families whose runs work on a Vikunja task.
+// agentRunFamilies are the families whose runs work on a task.
 var agentRunFamilies = append(slices.Clone(run.AgentFamilies), followUps...)
 
 // prRunFamilies are the runs that work on a pull request and report
 // their failure there.
 var prRunFamilies = []run.Family{run.PRFollowUp, run.PRConflict}
 
-// Failures is the observer's hook for Gordon's own runs. On a Vikunja
+// Failures is the observer's hook for Gordon's own runs. On a
 // task (report_failures.py), a Failed run gets the failed notice and the
 // agent-error label; the run's end leaves the task waiting on the owner
 // (submit.RunStatus), which its status label shows. A Failed PR follow-up or conflict run gets a

@@ -317,7 +317,7 @@ describe("TaskDescription images", () => {
     );
     expect(
       screen.getByText(
-        "Markdown. Saved in Gordon: Vikunja's copy is left as it is.",
+        "Markdown. Saved in Gordon.",
       ),
     ).toBeTruthy();
     expect(await pasteInto(1, file("image.png"))).toBe(true);

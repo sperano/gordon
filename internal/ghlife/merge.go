@@ -89,7 +89,7 @@ func (e *Executor) refusal(st *ErrStatus) string {
 }
 
 // reportRefusal posts the AUTO-MERGE REFUSED notice on the task the
-// action's Detail names, through the Vikunja executor (found again once
+// action's Detail names, through the task executor (found again once
 // per head by its signature).
 func (e *Executor) reportRefusal(ctx context.Context, a action.Action, t Target, msg string) error {
 	task, err := strconv.ParseInt(a.Detail, 10, 64)
@@ -97,7 +97,7 @@ func (e *Executor) reportRefusal(ctx context.Context, a action.Action, t Target,
 		return worker.Permanent(fmt.Errorf("merge refusal task %q", a.Detail))
 	}
 	if e.Tasks == nil {
-		return worker.Permanent(errors.New("merge refused: no Vikunja writer to report it"))
+		return worker.Permanent(errors.New("merge refused: no task writer to report it"))
 	}
 	h := notice.Head{Repo: t.FullName(), Number: int(t.N), SHA: a.Value, Extra: msg}
 	return e.Tasks.Execute(ctx, action.Notice(action.Task(task), notice.MergeRefused, h.Detail()))

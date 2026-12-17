@@ -40,8 +40,8 @@ type SiblingPR struct {
 }
 
 // Sibling is a subtask of a parent of a pull request's task (the task
-// itself included): its index under the parent and whether Vikunja has
-// it done, its row status (Gordon's ledger, "" for no row), the siblings
+// itself included): its index under the parent and whether it is
+// done, its row status (Gordon's ledger, "" for no row), the siblings
 // blocking it, and its pull requests.
 type Sibling struct {
 	Task      int64       `json:"task"`

@@ -70,7 +70,7 @@ func (s *Store) WithTargetLock(ctx context.Context, target string, fn func(conte
 }
 
 // WithTaskStatus runs fn holding target's lock (WithTargetLock's), with
-// the status of the row mirroring Vikunja task vikunjaID ("" when there
+// the status of the row of task vikunjaID ("" when there
 // is none) read on the lock's own transaction after the lock is taken:
 // fn sees the latest committed status, and the read needs no second pool
 // connection.

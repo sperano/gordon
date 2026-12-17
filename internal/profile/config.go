@@ -87,7 +87,7 @@ func (c Capability) Writes() (writing, known bool) {
 	return writing, known
 }
 
-// Runner is one agent runtime (vikunjaSpawners.runners).
+// Runner is one agent runtime (vikunjaSpawners.runners in the routing configuration).
 type Runner struct {
 	Type             string   `json:"type"`
 	Image            string   `json:"image"`
@@ -101,7 +101,7 @@ type Runner struct {
 }
 
 // Variant is one assignable agent (vikunjaSpawners.variants): its name
-// is the Vikunja agent user, the agent a task row or a project's default
+// is the agent user, the agent a task row or a project's default
 // names. No pull request label selects it.
 type Variant struct {
 	Runner string `json:"runner"`
@@ -116,10 +116,10 @@ type Profile struct {
 	Capabilities   []Capability `json:"capabilities"`
 }
 
-// Project is one Vikunja project and the Workspace its runs use.
+// Project is one project and the Workspace its runs use.
 type Project struct {
 	Name string `json:"name"`
-	// Title is the Vikunja project's display name the prompts quote.
+	// Title is the project's display name the prompts quote.
 	Title      string `json:"title,omitempty"`
 	VikunjaID  int64  `json:"vikunja_id"`
 	Workspace  string `json:"workspace"`
@@ -188,10 +188,10 @@ type Config struct {
 	// catalogue (GORDON_IMAGE_BUILD_CATALOG_FILE). It is decoded, so a routing file that still has it loads, and never read.
 	RemovedImageBuilds json.RawMessage `json:"image_builds,omitempty"`
 	// PushTasks are the push-trigger rules: a matching push creates a
-	// Vikunja task; none creates nothing.
+	// task; none creates nothing.
 	PushTasks []PushTask `json:"push_tasks,omitempty"`
 	// MajorTasks are the repositories whose Renovate major-update pull
-	// requests get a Vikunja task each (Hollingsworth by default; an
+	// requests get a task each (Hollingsworth by default; an
 	// empty list turns them off).
 	MajorTasks []MajorTask `json:"renovate_major_tasks"`
 	// PostMergeSteps are the recipes an agent may declare as its task's
@@ -251,7 +251,7 @@ type Policy struct {
 	AutoMergeLabel        string `json:"auto_merge_label,omitempty"`
 	AutoMergeLabelCreator string `json:"auto_merge_label_creator,omitempty"`
 	VikunjaServiceUser    string `json:"vikunja_service_user,omitempty"`
-	// RemovedVikunjaWebURL is Vikunja's web base the chain notices
+	// RemovedVikunjaWebURL is the Vikunja web base the chain notices
 	// linked without Gordon's web app: they link only Gordon's pages
 	// now. Decoded, so a routing file that still sets it loads, and
 	// never read.
@@ -371,7 +371,7 @@ func (p Project) Base() string {
 	return p.BaseRef
 }
 
-// Project returns the project of a Vikunja project id.
+// Project returns the project whose vikunja_id is vikunjaID.
 func (c Config) Project(vikunjaID int64) (Project, bool) {
 	for _, p := range c.Projects {
 		if p.VikunjaID == vikunjaID {
@@ -428,7 +428,7 @@ func (c Config) ServesRepository(project, repository string) bool {
 	return false
 }
 
-// IsAgent reports whether a Vikunja username is an agent variant.
+// IsAgent reports whether a username is an agent variant.
 func (c Config) IsAgent(username string) bool {
 	_, ok := c.Variants[username]
 	return ok

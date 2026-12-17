@@ -134,7 +134,7 @@ permissions, database roles, or deployment behaviour.
 - This repository builds the Gordon image; deployment manifests live in
   Hollingsworth. Every merge to `main` is built and deployed there
   automatically, so the new image must start with the deployed configuration.
-- Do not contact live Vikunja, GitHub, Kubernetes, or PostgreSQL services from
+- Do not contact live GitHub, Kubernetes, or PostgreSQL services from
   tests. Use package fakes, `internal/kelos/kelostest`, replay fixtures, and the
   disposable PostgreSQL harness.
 - Do not deploy as part of an ordinary Gordon code change.

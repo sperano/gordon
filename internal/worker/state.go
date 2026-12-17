@@ -13,12 +13,12 @@ import (
 	"github.com/sperano/gordon/internal/route"
 )
 
-// TaskReader reads a fresh task by its Vikunja id.
+// TaskReader reads a fresh task by its task key.
 type TaskReader interface {
 	Task(ctx context.Context, id int64) (event.Task, error)
 }
 
-// ThreadReader reads the messages on a Vikunja task's thread, Gordon's
+// ThreadReader reads the messages on a task's thread, Gordon's
 // notices among them (transcript.Thread).
 type ThreadReader interface {
 	TaskComments(ctx context.Context, id int64) ([]event.TaskComment, error)
@@ -198,7 +198,7 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 	if need.Chain && st.Task != nil && (route.Router{Config: s.Config}).ChainTask(*st.Task, led) {
 		errs = append(errs, s.readChain(ctx, &st))
 	}
-	// After every Vikunja read of the task and its subtasks: see
+	// After every read of the task and its subtasks: see
 	// readAgentSubtasks for why the order matters.
 	if (need.AgentSubtasks || need.Wake || need.SubtaskDefaults) && st.Task != nil && s.configured(st.Task) {
 		errs = append(errs, s.readAgentSubtasks(ctx, ev, need, &st))

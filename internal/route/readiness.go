@@ -27,7 +27,7 @@ const (
 // Readiness is the fresh state of one pull request's readiness verdict:
 // the pull request (with its files, mergeability and creation time),
 // its head's check runs, reviews, conversation and review threads, the
-// Kelos Tasks of its repository's Workspaces and of its Vikunja task,
+// Kelos Tasks of its repository's Workspaces and of its task,
 // that task with its thread's messages and whether ntfy delivered the
 // head, and when it was all read.
 type Readiness struct {

@@ -23,10 +23,10 @@ type PRTask struct {
 	// DefaultAgent is the default agent of the pull request's project
 	// (its settings row); "" when the project has none.
 	DefaultAgent string `json:"default_agent,omitempty"`
-	// Labels are the linked task's fresh Vikunja labels, which select its
+	// Labels are the linked task's fresh labels, which select its
 	// runs' cores, memory limit and architecture (the dispatch
 	// configuration's core_labels, memory_labels and arch_labels): none
-	// without a task, or when Vikunja no longer has it.
+	// without a task, or when the task no longer exists.
 	Labels []string `json:"labels,omitempty"`
 	// Resources are the linked task's row's cores and memory choices,
 	// which win over its labels: none without a task or a row.

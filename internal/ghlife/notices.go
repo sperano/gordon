@@ -262,7 +262,7 @@ func (e *Executor) failedText(ctx context.Context, name string, t Target) (strin
 	return notice.PRFailedText(f), nil
 }
 
-// gaveUpText is a PR run's gave-up notice, the Vikunja task's text:
+// gaveUpText is a PR run's gave-up notice, the task's text:
 // the limit that stopped it, and the restarts allowed.
 func (e *Executor) gaveUpText(ctx context.Context, name string) (string, error) {
 	lt := ""

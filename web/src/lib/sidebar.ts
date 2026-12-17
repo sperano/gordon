@@ -1,5 +1,5 @@
 // The navigation's project list: every project with tasks, each linking
-// to its board, the way Vikunja's sidebar lists its projects.
+// to its board.
 import { graphql, type Fetch } from './api';
 import type { ProjectEntry } from './board';
 import type { Route } from './route';

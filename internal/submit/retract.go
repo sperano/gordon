@@ -25,7 +25,7 @@ type RetractStore interface {
 		busy func(context.Context, []store.Responder) (bool, error)) error
 }
 
-// Retractor takes back a Vikunja task's queued messages
+// Retractor takes back a task's queued messages
 // (action.RetractRun): holding the admission lock, so no submission is
 // between its check and its create, it finishes each named run still
 // waiting for its Task, which is then never created. A run whose Task
@@ -202,7 +202,7 @@ func (r *Retractor) unstarted(ctx context.Context, name string) (store.SubmitRun
 	return run, false, nil
 }
 
-// retracted is the Vikunja task and the run names a retraction's action
+// retracted is the task and the run names a retraction's action
 // names.
 func retracted(a action.Action) (int64, []string, error) {
 	id, ok := strings.CutPrefix(string(a.Target), action.TaskPrefix)

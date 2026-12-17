@@ -5,8 +5,8 @@
 	// the one-click commands. The task query reads it once; the task's event
 	// stream keeps it current, and brings what became of what was sent. The
 	// header and the reply box set the task's relations, and any message
-	// can be branched into a subtask; a relation is drawn once Gordon read
-	// it back from Vikunja, so the page reads its surroundings again while
+	// can be branched into a subtask; a relation is drawn once Gordon's own
+	// rows hold it, so the page reads its surroundings again while
 	// one it sent is not shown yet. The global chat task's page (/chat)
 	// keeps the thread, the reply box (ask alone), retract and retry,
 	// attachments and branching (into a new task), with GlobalChatHeader

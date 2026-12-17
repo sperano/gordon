@@ -15,7 +15,7 @@ func (c Config) validateDefaultChoices() error {
 }
 
 // hasTask reports whether a run has a task whose choices it takes: every
-// Vikunja run, and a run on a pull request linked to a task.
+// task run, and a run on a pull request linked to a task.
 func hasTask(in Input) bool {
 	switch {
 	case in.Event.OnTask != nil:

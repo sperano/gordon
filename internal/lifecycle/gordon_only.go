@@ -31,7 +31,7 @@ type GordonOnlyTasks interface {
 var errNoGordonTasks = errors.New("no task store")
 
 // relationKinds maps a stored relation's kind, from the read task's side,
-// to Vikunja's relation kind (Task.RelatedTasks).
+// to the legacy relation kind (Task.RelatedTasks).
 var relationKinds = map[store.RelatedKind]string{
 	store.RelatedParent: store.VikunjaParentTask, store.RelatedSubtask: store.VikunjaSubtask,
 	store.RelatedBlockedBy: store.VikunjaBlocked, store.RelatedBlocking: store.VikunjaBlocking,
@@ -57,7 +57,7 @@ func (e *Executor) task(ctx context.Context, id int64) (Task, error) {
 // gordonTask is the task g as the lifecycle reads it: its task key as
 // its id, its labels by title, its agent as its one assignee, no bucket,
 // its creator (Gordon's service user when Gordon created it on its own,
-// a task imported from Vikunja's creator there).
+// a task imported from Vikunja, the creator it had there).
 func (e *Executor) gordonTask(g store.GordonTask) Task {
 	t := Task{ID: g.Row.Key, ProjectID: e.projectID(g.Row.Project), Title: g.Row.Title, Description: g.Description,
 		Index: g.ID, Done: g.Done(), Labels: []Label{}, Assignees: []User{},
@@ -75,7 +75,7 @@ func (e *Executor) gordonTask(g store.GordonTask) Task {
 	return t
 }
 
-// projectID is the Vikunja id of the configured project named name, 0
+// projectID is the id (vikunja_id) of the configured project named name, 0
 // when none is.
 func (e *Executor) projectID(name string) int64 {
 	i := slices.IndexFunc(e.Projects, func(p ProjectRef) bool { return p.Name == name })
@@ -85,7 +85,7 @@ func (e *Executor) projectID(name string) int64 {
 	return e.Projects[i].VikunjaID
 }
 
-// ProjectRef is a configured project's name, Vikunja id and the agent
+// ProjectRef is a configured project's name, id (vikunja_id) and the agent
 // its new tasks are assigned to ("" for none: profile.Project's
 // AutoAssignVariant).
 type ProjectRef struct {
@@ -94,7 +94,7 @@ type ProjectRef struct {
 	AutoAssignVariant string
 }
 
-// autoAssignVariant is the agent the configured project of Vikunja id
+// autoAssignVariant is the agent the configured project of id
 // project assigns its new tasks to, "" for none.
 func (e *Executor) autoAssignVariant(project int64) string {
 	i := slices.IndexFunc(e.Projects, func(p ProjectRef) bool { return p.VikunjaID == project })
@@ -179,7 +179,7 @@ func (e *Executor) requireGordon() error {
 
 // announcedKinds are the writes whose task's update decision does what
 // follows the write (a done task's requeues of the tasks it blocked, its
-// parent's chain): with no Vikunja webhook naming the task, the executor
+// parent's chain): with no webhook naming the task, the executor
 // queues that update itself (announce).
 var announcedKinds = map[action.Kind]bool{action.AddLabel: true, action.RemoveLabel: true, action.SyncLabel: true,
 	action.Assign: true, action.AssignIfUnassigned: true, action.MarkDone: true, action.SetRelation: true,

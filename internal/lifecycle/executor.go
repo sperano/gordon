@@ -98,7 +98,7 @@ type Executor struct {
 	// move-task fails).
 	TaskMoves TaskMoves
 	// Gordon reads and writes every task, in Gordon's tables (nil:
-	// every task read and write fails). Projects are the configured projects, whose Vikunja ids a
+	// every task read and write fails). Projects are the configured projects, whose ids (ProjectRef.VikunjaID) a
 	// Gordon-only task's read shows.
 	Gordon   GordonOnlyTasks
 	Projects []ProjectRef
@@ -161,9 +161,9 @@ type handler struct {
 	write   func(ctx context.Context, a action.Action) error
 }
 
-// retired is the handler of a kind that wrote Vikunja's card alone (a
-// bucket move, a reaction on a comment, a status label projected on the
-// card): with Vikunja gone, an action of it queued before is applied.
+// retired is the handler of a kind that only wrote a card Gordon no longer
+// has (a bucket move, a reaction on a comment, a status label projected on
+// the card): an action of it queued before is applied.
 var retired = handler{
 	applied: func(context.Context, action.Action) (bool, error) { return true, nil },
 	write:   func(context.Context, action.Action) error { return nil },

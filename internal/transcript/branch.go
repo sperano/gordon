@@ -54,7 +54,7 @@ func branch(cfg profile.Config, ev event.Event, dec route.Decision) store.Transc
 }
 
 // CreatedBranch is the entry a created branch adds to its parent's
-// thread: the Vikunja task parent got the Gordon task id, titled title,
+// thread: the task parent got the Gordon task id, titled title,
 // from the create-task whose request key is command.
 func CreatedBranch(parent int64, command string, id int64, title string) store.TranscriptEntry {
 	return store.TranscriptEntry{TaskID: parent, Source: store.SourceGordon, Kind: store.KindSubtaskEvent,

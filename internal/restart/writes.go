@@ -58,7 +58,7 @@ func Task(t kelos.Task, name string, attempt int) kelos.Task {
 var prFamilies = []run.Family{run.PRFollowUp, run.PRConflict}
 
 // restartWrites are the restart's submission and, once it is submitted,
-// its notices on a Vikunja task: the restart notice and the start notice
+// its notices on a task: the restart notice and the start notice
 // the restarted pod's init container posted in legacy. A pull request
 // gets none: Gordon posts no start notice on GitHub.
 func (r *Reaper) restartWrites(f store.FailedRun, rn route.Run) []action.Action {
@@ -73,7 +73,7 @@ func (r *Reaper) restartWrites(f store.FailedRun, rn route.Run) []action.Action 
 	return out
 }
 
-// gaveUp is the gave-up notice on the stopped run's Vikunja task and, for
+// gaveUp is the gave-up notice on the stopped run's task and, for
 // a run of prFamilies, on its pull request (legacy
 // reported a PR run's give-up nowhere); none for a run of neither. A
 // review gets the completion of the check it may have left unfinished.

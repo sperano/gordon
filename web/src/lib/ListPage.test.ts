@@ -317,7 +317,7 @@ describe('ListPage', () => {
 		await settle();
 		const row = screen.getByRole('link', { name: 'Old one' }).closest('tr')!;
 		expect(row.classList.contains('archived')).toBe(true);
-		expect(within(row).getByText('archived').getAttribute('title')).toBe('Archived from Vikunja: read-only');
+		expect(within(row).getByText('archived').getAttribute('title')).toBe('Archived: read-only');
 	});
 
 	it.each([

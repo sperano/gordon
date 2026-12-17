@@ -25,7 +25,7 @@ type Roles struct {
 // inbox is the receiver's for webhooks: the worker inserts only its own synthetic
 // deliveries (workerInboxInsert: requeues, reconciliation, its own
 // start commands and alert batches, never a body digest; a row policy
-// refuses any row that is not a Vikunja, GitHub, command or Alertmanager
+// refuses any row that is not a task, GitHub, command or Alertmanager
 // delivery with the synthetic header) and its MCP server's agent
 // commands (a command row with the agent command header), and it updates only the queue
 // bookkeeping and the body (pruning).
@@ -86,8 +86,7 @@ var workerUpdates = map[string]string{
 	"doing_entries": "entry, in_doing, updated_at",
 	// The task sync rewrites a task row's fields, never its ids; the
 	// owner's set-fix-suggestions command sets its fix-suggestions flag.
-	// The sync clears the archive mark of a task Vikunja lists open
-	// again, never sets it (only the retired import did, as the schema owner),
+	// A runtime role clears the archive mark of a task, never sets it (only the retired import did, as the schema owner),
 	// and fills its cores and memory choices while they are unset.
 	// The sync and a create-task's stamp fill a description still unset;
 	// the web role (webDescriptionColumns) and an ask's edit_description
@@ -194,7 +193,7 @@ var workerDeletes = []string{
 	"unfinished_check_runs",
 }
 
-// importTables are the tables the retired Vikunja import wrote, as the
+// importTables are the tables the retired import wrote, as the
 // schema owner; of the runtime roles, the web role reads
 // the attachments (webTables), the worker inserts the uploads it copies
 // into a task's attachments (workerAttachmentTables) and reads a task's
@@ -216,7 +215,7 @@ var uploadTables = []string{
 }
 
 // workerImportColumns are the vikunja_imports columns the previous
-// release's worker reads (a task imported from Vikunja's creator, which
+// release's worker reads (the creator of an imported task, which
 // this release reads from tasks.created_by): granted while its pods may
 // still run, until the migration that drops the table. Only the retired
 // import wrote them.
@@ -245,8 +244,8 @@ const workerInboxInsert = "source, delivery_key, request_key, kind, scope, heade
 // Row policies on the inbox: every role may use any row (the column
 // grants decide what), except that the web role may insert only the web
 // app's commands (webInsertCondition) and the worker only synthetic
-// Vikunja, GitHub and command deliveries (the requeues, the
-// reconciliations and Gordon's own start commands) and the agent
+// task, GitHub, command and Alertmanager deliveries (the requeues, the
+// reconciliations, Gordon's own start commands and alert batches) and the agent
 // commands its MCP server accepts, which a column grant cannot express.
 const (
 	inboxAnyRowPolicy  = "gordon_any_row"

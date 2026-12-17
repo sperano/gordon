@@ -7,13 +7,13 @@ import (
 	"strings"
 )
 
-// Queued is the kind of the notice on a Vikunja task whose run Gordon
+// Queued is the kind of the notice on a task whose run Gordon
 // holds back from Kelos.
 const Queued = "queued"
 
 // Why Gordon holds a run back: its variant's concurrency limit is full,
 // another unfinished Task holds its branch in its Workspace, or another
-// run of its Vikunja task answers first (one responder per task).
+// run of its task answers first (one responder per task).
 const (
 	HoldLimit  = "limit"
 	HoldBranch = "branch"

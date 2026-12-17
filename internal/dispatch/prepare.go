@@ -12,7 +12,7 @@ import (
 	"github.com/sperano/gordon/internal/transcript"
 )
 
-// TranscriptReader reads the end of a Vikunja task's transcript
+// TranscriptReader reads the end of a task's transcript
 // (store.Store.RecentTranscript).
 type TranscriptReader interface {
 	RecentTranscript(ctx context.Context, vikunjaID int64, exclude []string, limit int) (store.RecentTranscript, error)
@@ -27,12 +27,12 @@ type BriefReader interface {
 // Preparer builds the Task of every run a decision dispatches.
 type Preparer struct {
 	Builder Builder
-	// Transcripts reads the transcript a Vikunja run's prompt quotes;
+	// Transcripts reads the transcript a task run's prompt quotes;
 	// without it the prompt says the transcript could not be read.
 	Transcripts TranscriptReader
-	// Briefs reads the title and description a Vikunja run's prompt
+	// Briefs reads the title and description a task run's prompt
 	// quotes from the task's row; without it, or without a description
-	// on the row, the prompt quotes the fresh Vikunja task's.
+	// on the row, the prompt quotes the fresh task's.
 	Briefs BriefReader
 }
 
@@ -135,7 +135,7 @@ func reject(fd *route.FamilyDecision, err error) {
 
 // brief reads the title and description of the task's row; nil without a
 // reader, when the read fails, or while the row has no description: the
-// prompt then quotes the fresh Vikunja task, as before Gordon held them.
+// prompt then quotes the fresh task, as before Gordon held them.
 func (p Preparer) brief(ctx context.Context, taskID int64) *store.TaskBrief {
 	if p.Briefs == nil {
 		return nil

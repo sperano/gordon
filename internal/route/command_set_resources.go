@@ -66,7 +66,7 @@ const ChoiceDefault = "default"
 
 // resourcesComment matches a `/gordon set-resources <cores> <memory>`
 // comment: the trigger, the command and two choice names (ChoiceDefault
-// for none), in Vikunja's HTML paragraph or bare.
+// for none), in an imported comment's HTML paragraph or bare.
 var resourcesComment = regexp.MustCompile(`^(?:<p>)?\s*(\S+)\s+set-resources\s+([^\s<]+)\s+([^\s<]+)\s*(?:</p>)?$`)
 
 // commentKeyPrefix starts the key of a set-resources a `/gordon` comment
@@ -77,7 +77,7 @@ const commentKeyPrefix = event.SyntheticKeyPrefix + "comment-"
 // CommentCommand is the command a `/gordon` command comment sends,
 // false for any other comment (a follow-up): a one-word command
 // (WordCommand), or a `/gordon set-resources <cores> <memory>` keyed by
-// comment, the Vikunja comment's id.
+// comment, the comment's id.
 func CommentCommand(body, trigger string, comment int64) (event.Command, bool) {
 	if name, ok := WordCommand(body, trigger); ok {
 		return event.Command{Name: name}, true

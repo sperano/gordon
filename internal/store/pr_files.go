@@ -94,9 +94,9 @@ func wakeSiblingPRs(ctx context.Context, tx pgx.Tx, task int64, closed event.Pul
 	return err
 }
 
-// Siblings reads, for the tasks ids (Vikunja ids), each one's row status
+// Siblings reads, for the tasks ids (task keys), each one's row status
 // ("" without a row), the tasks of ids blocking it, and its recorded
-// pull requests; Index and Done are Vikunja's, left to the caller.
+// pull requests; Index and Done are left to the caller.
 func (s *Store) Siblings(ctx context.Context, ids []int64) ([]route.Sibling, error) {
 	byID := make(map[int64]*route.Sibling, len(ids))
 	out := make([]route.Sibling, len(ids))
@@ -160,7 +160,7 @@ func (s *Store) siblingPRs(ctx context.Context, ids []int64, byID map[int64]*rou
 }
 
 // OpenPullRequestFiles is the web role's read of the files the open
-// recorded pull requests of the tasks ids (Vikunja ids) change, by task,
+// recorded pull requests of the tasks ids (task keys) change, by task,
 // each once, sorted; a task without one is absent.
 func (s *Store) OpenPullRequestFiles(ctx context.Context, ids []int64) (map[int64][]string, error) {
 	rows, err := s.pool.Query(ctx, `SELECT vikunja_id, array_agg(DISTINCT f ORDER BY f)

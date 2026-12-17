@@ -55,9 +55,9 @@ func TestMessageToolsRefuseBadArguments(t *testing.T) {
 		{ToolAddNote, `{"text":"n","message":1}`, `invalid arguments: json: unknown field "message"`},
 		{ToolRetract, `{"message":1,"comment":2}`, "retract takes a comment or a message, not both"},
 		{ToolRetract, `{"message":-1}`, "message must be a positive Gordon message id"},
-		{ToolRetract, `{"comment":-1}`, "comment must be a positive Vikunja comment id"},
+		{ToolRetract, `{"comment":-1}`, "comment must be a positive comment id"},
 		{ToolRetract, `{"message":0}`, "message must be a positive Gordon message id"},
-		{ToolRetract, `{"comment":0}`, "comment must be a positive Vikunja comment id"},
+		{ToolRetract, `{"comment":0}`, "comment must be a positive comment id"},
 		{ToolRetract, `{"text":"n"}`, `invalid arguments: json: unknown field "text"`},
 	}
 	for _, c := range cases {
@@ -168,5 +168,15 @@ func TestMessageToolDefinitions(t *testing.T) {
 		if !strings.Contains(tl.Description, c.says) || !strings.HasSuffix(tl.Description, archivedNote+ownerCommandNote) {
 			t.Errorf("%s: description %q", c.tool, tl.Description)
 		}
+	}
+}
+
+// TestRetractCommentProperty: retract's comment argument is described
+// without naming the tracker the comment came from.
+func TestRetractCommentProperty(t *testing.T) {
+	props := toolNamed(askToolList, ToolRetract).InputSchema["properties"].(map[string]any)
+	want := "Comment id of a queued /gordon comment, in place of message."
+	if got := props["comment"].(map[string]any)["description"]; got != want {
+		t.Errorf("comment description %q, want %q", got, want)
 	}
 }

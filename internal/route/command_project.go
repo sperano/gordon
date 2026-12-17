@@ -41,8 +41,8 @@ type ProjectDefaults struct {
 	Effort string `json:"effort,omitempty"`
 }
 
-// NewTaskRelation is a relation of a created task: Vikunja's relation
-// kind and the other task's Vikunja id.
+// NewTaskRelation is a relation of a created task: the legacy relation
+// kind and the other task's task key.
 type NewTaskRelation struct {
 	Kind  string `json:"kind"`
 	Other int64  `json:"other"`
@@ -65,9 +65,9 @@ type NewTaskSpec struct {
 	Effort string `json:"effort,omitempty"`
 	Cores  string `json:"cores,omitempty"`
 	Memory string `json:"memory,omitempty"`
-	// Labels are the Vikunja labels the task carries: the discuss label
-	// of a discuss task and its flags', which the task sync reads back,
-	// and its origin's (ClusterTriageLabel), which it does not.
+	// Labels are the labels the task carries, written to its
+	// task_labels: the discuss label of a discuss task, its flags' and
+	// its origin's (ClusterTriageLabel).
 	Labels []string `json:"labels,omitempty"`
 	// AutoMergeLabel is the trusted auto-merge label (the policy's, as its
 	// creator made it) the task carries from the start; "" for none.
@@ -86,7 +86,7 @@ type NewTaskSpec struct {
 	// its creation is never created, and blocks nothing).
 	Proposal        bool     `json:"proposal,omitempty"`
 	SiblingBlockers []string `json:"sibling_blockers,omitempty"`
-	// Branch is the parent (a Vikunja task) whose thread a task branched
+	// Branch is the parent (a task) whose thread a task branched
 	// from a message is recorded in once created; 0 for any other task.
 	Branch int64 `json:"branch,omitempty"`
 	// Attachments are the uploads (their ids) the executor attaches to the
@@ -203,8 +203,7 @@ func newTaskThen(mode string, n event.CommandNewTask) (then, message string) {
 // projectCommand routes a command on a project (event.CommandProject):
 // a create-task, decided from the trusted configuration and the
 // project's settings (no upstream read: the task does not exist yet).
-// The created task's row is written by its action, then kept by the
-// task sync.
+// The created task's row is written by its action.
 func (r Router) projectCommand(ev event.Event, st State, led Ledger) Decision {
 	if led.HandledRequest(ev.RequestKey) {
 		return Decision{Outcome: Duplicate, Reason: ReasonRequestHandled}
@@ -231,14 +230,14 @@ func (r Router) projectCommand(ev event.Event, st State, led Ledger) Decision {
 }
 
 // relatesArchived is whether a new task's relations name an archived
-// task: Vikunja writes a relation on both tasks, and an archived one is
+// task: a relation is on both tasks, and an archived one is
 // read-only.
 func relatesArchived(n event.CommandNewTask, led Ledger) bool {
 	return slices.ContainsFunc(n.Relations, func(rel event.CommandRelation) bool { return led.TaskArchived(rel.Other) })
 }
 
 // createTask is the create-task action of the command under key in the
-// Vikunja project: its value is the key (the task's mark) and its detail
+// project: its value is the key (the task's mark) and its detail
 // the task as decided.
 func createTask(project int64, key string, spec NewTaskSpec) action.Action {
 	detail, err := json.Marshal(spec)

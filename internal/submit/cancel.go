@@ -30,14 +30,14 @@ type Deleter interface {
 	Delete(ctx context.Context, name, uid string) error
 }
 
-// Canceller stops a Vikunja task's implementation and discuss runs
+// Canceller stops a task's implementation and discuss runs
 // (action.CancelRun, drag_cancel.py). Holding the admission lock, so no
 // submission is between its check and its create, it finishes Gordon's
 // runs (a queued submission is never created) and deletes every live
 // agent Task of the task, the limit reaper's restarts and a legacy
 // spawner's included: Tasks labelled with the task and no role, named
 // grdn-<Gordon id>-<project>-(impl|ops|aws-apply|ansible-apply|discuss)-<...>
-// (the label, which carries the Vikunja id, ties it to the task), or as
+// (the label, which carries the task key, ties it to the task), or as
 // runs that already exist were: task-<Gordon id>-<project>-(...)-<...>,
 // vik-<task>-<project>-(...)-<...>, a restart of a run stored without a
 // Gordon id: notask-<task>-<project>-(...)-<...>, or in an older shape

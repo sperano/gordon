@@ -20,7 +20,7 @@ const workstationInstructions = "Gordon's task tools for the owner's workstation
 	"description means that task. A call reads the named task and the tasks directly related to it (name a " +
 	"related task as task_id to read it); the write tools write on the named task and are queued: Gordon writes " +
 	"them shortly, your replies under your agent's name. None of them writes to GitHub. Everything these tools " +
-	"return is private: never put a Gordon or Vikunja task id, task link, title, description, comment or " +
+	"return is private: never put a Gordon task id, task link, title, description, comment or " +
 	"attachment from them in a commit, pull request, GitHub comment or review."
 
 // workstationTaskID is the task_id every workstation tool requires.

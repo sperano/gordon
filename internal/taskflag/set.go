@@ -1,5 +1,5 @@
 // Package taskflag writes the task settings Gordon keeps in its store
-// and not in Vikunja: the owner's fix-suggestions flag and the task's
+// and no longer in a tracker: the owner's fix-suggestions flag and the task's
 // cores and memory choices.
 package taskflag
 
@@ -60,7 +60,7 @@ func (c SuggestionsSetter) Recover(ctx context.Context, a action.Action) (bool, 
 	return on == want, nil
 }
 
-// parse is the Vikunja task id and the value of a set-fix-suggestions
+// parse is the task id and the value of a set-fix-suggestions
 // action.
 func parse(a action.Action) (int64, bool, error) {
 	raw, ok := strings.CutPrefix(string(a.Target), action.TaskPrefix)
