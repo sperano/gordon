@@ -43,7 +43,8 @@ func TestMessageToolsSendTheOwnersCommand(t *testing.T) {
 }
 
 // TestMessageToolsRefuseBadArguments: a missing, blank or oversized note,
-// a retract naming both a message and a comment or a non-positive id, and
+// a retract naming both a message and a comment or a zero or negative id
+// (0 would otherwise retract every queued message), and
 // another tool's argument are refused before anything is stored.
 func TestMessageToolsRefuseBadArguments(t *testing.T) {
 	long := strings.Repeat("n", event.MaxAskText+1)
@@ -55,6 +56,8 @@ func TestMessageToolsRefuseBadArguments(t *testing.T) {
 		{ToolRetract, `{"message":1,"comment":2}`, "retract takes a comment or a message, not both"},
 		{ToolRetract, `{"message":-1}`, "message must be a positive Gordon message id"},
 		{ToolRetract, `{"comment":-1}`, "comment must be a positive Vikunja comment id"},
+		{ToolRetract, `{"message":0}`, "message must be a positive Gordon message id"},
+		{ToolRetract, `{"comment":0}`, "comment must be a positive Vikunja comment id"},
 		{ToolRetract, `{"text":"n"}`, `invalid arguments: json: unknown field "text"`},
 	}
 	for _, c := range cases {

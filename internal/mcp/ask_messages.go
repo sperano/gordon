@@ -22,11 +22,33 @@ type addNoteArgs struct {
 	Text string `json:"text"`
 }
 
-// retractArgs are retract's; both ids 0 take back every queued message.
+// retractArgs are retract's; both ids omitted take back every queued
+// message. They are pointers so that an id given as 0, which
+// event.Command reads as not set, is refused instead of widening the
+// retract to every queued message.
 type retractArgs struct {
 	lifecycleArgs
-	Message int64 `json:"message"`
-	Comment int64 `json:"comment"`
+	Message *int64 `json:"message"`
+	Comment *int64 `json:"comment"`
+}
+
+// Refusals of a retract id given but not positive, worded as the
+// command's Validate words a negative one.
+const (
+	msgRetractMessageID = "message must be a positive Gordon message id"
+	msgRetractCommentID = "comment must be a positive Vikunja comment id"
+)
+
+// retractID is id's value, 0 when omitted; a given id that is not
+// positive is refused with msg.
+func retractID(id *int64, msg string) (int64, *toolError) {
+	if id == nil {
+		return 0, nil
+	}
+	if *id <= 0 {
+		return 0, &toolError{result: ResultInvalid, msg: msg, rpc: true}
+	}
+	return *id, nil
 }
 
 // decodeAddNote is add_note's note; a blank text is refused by the
@@ -39,14 +61,22 @@ func decodeAddNote(raw json.RawMessage) (lifecycleArgs, event.Command, *toolErro
 	return a.lifecycleArgs, event.Command{Name: event.CommandNote, Text: a.Text}, nil
 }
 
-// decodeRetract is retract's command; a negative id or both ids are
-// refused by the command's Validate.
+// decodeRetract is retract's command; an id given but not positive is
+// refused here, both ids by the command's Validate.
 func decodeRetract(raw json.RawMessage) (lifecycleArgs, event.Command, *toolError) {
 	var a retractArgs
 	if err := decodeArgs(raw, &a); err != nil {
 		return lifecycleArgs{}, event.Command{}, err
 	}
-	return a.lifecycleArgs, event.Command{Name: event.CommandRetract, Message: a.Message, Comment: a.Comment}, nil
+	message, err := retractID(a.Message, msgRetractMessageID)
+	if err != nil {
+		return lifecycleArgs{}, event.Command{}, err
+	}
+	comment, err := retractID(a.Comment, msgRetractCommentID)
+	if err != nil {
+		return lifecycleArgs{}, event.Command{}, err
+	}
+	return a.lifecycleArgs, event.Command{Name: event.CommandRetract, Message: message, Comment: comment}, nil
 }
 
 // positiveIDProperty is an optional positive id described by description.
