@@ -541,8 +541,12 @@ labels, ntfy and auto-merge.
   (`gordon mcp-token workstation-<agent>`, for `claude`, `codex` and
   `opencode`) gets the task tools with `task_id` required in every call: the
   named task is the call's own, and its replies are attributed to
-  `workstation-<agent>`. The `global-chat` identity (`gordon mcp-token
-  global-chat`) gets a workstation agent's task tools, reads and writes,
+  `workstation-<agent>`; it also gets the ask's lifecycle tools
+  (`start_task`, `cancel_task`, `close_task`, `complete_task`,
+  `delete_task`), each sending the owner's command as an ask's,
+  attributed to `workstation-<agent>`. The `global-chat` identity
+  (`gordon mcp-token global-chat`) gets a workstation agent's task tools
+  (not the lifecycle tools), reads and writes,
   its replies attributed to `global-chat`, plus `search_tasks` across
   projects. An ask token (`gmcp1_ask-<task>_<MAC>`),
   which the
@@ -555,7 +559,9 @@ labels, ntfy and auto-merge.
   (`gmcp1_ask-<task>_<agent in base64url>_<MAC>`, `MintAskAs`) also
   reaches the ask-only tools that send the owner's commands
   (`sendForOwner`) on the asked task or one directly related to it,
-  recorded as that agent's for the owner; no other token reaches them.
+  recorded as that agent's for the owner; no other token reaches them,
+  but a workstation agent's identity, which reaches the lifecycle tools
+  below.
   They are `start_task` (with an optional agent), `cancel_task`,
   `close_task`, `complete_task` and `delete_task` (`ask_lifecycle.go`),
   each refusing an archived task at once but `cancel_task`, which the
