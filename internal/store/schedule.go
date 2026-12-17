@@ -125,7 +125,7 @@ func admitStarts(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
 		if err != nil {
 			return err
 		}
-		if !fd.Schedule.Parallel && fd.Family == run.VikunjaSubtasks {
+		if !fd.Schedule.Parallel && fd.Family == run.TaskSubtasks {
 			// One agent subtask at a time: none starts while another is
 			// starting or running.
 			if busy, err = busyTasks(ctx, tx, nodeIDs(fd.Schedule)); err != nil {
@@ -164,7 +164,7 @@ func keepParentIdle(dec *route.Decision) {
 		return
 	}
 	for _, fd := range dec.Families {
-		if fd.Family != run.VikunjaSubtasks || fd.Schedule == nil || fd.Schedule.Parent != c.TaskID {
+		if fd.Family != run.TaskSubtasks || fd.Schedule == nil || fd.Schedule.Parent != c.TaskID {
 			continue
 		}
 		inFlight := slices.ContainsFunc(fd.Schedule.Nodes, func(n route.ScheduleNode) bool {
@@ -178,7 +178,7 @@ func keepParentIdle(dec *route.Decision) {
 
 // scheduled reports a family whose starts the scheduler admits: a
 // chain's, and an agent's subtasks'.
-func scheduled(f run.Family) bool { return f == run.VikunjaChain || f == run.VikunjaSubtasks }
+func scheduled(f run.Family) bool { return f == run.TaskChain || f == run.TaskSubtasks }
 
 // nodeIDs are the schedule's subtasks.
 func nodeIDs(s *route.Schedule) []int64 {

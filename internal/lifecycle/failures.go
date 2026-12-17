@@ -61,7 +61,7 @@ func (f *Failures) Finished(ctx context.Context, r store.ObservedRun, t kelos.Ta
 	if len(actions) == 0 {
 		return nil
 	}
-	return f.Store.QueueRunActions(ctx, r.InboxID, run.VikunjaFailure, r.Project, actions)
+	return f.Store.QueueRunActions(ctx, r.InboxID, run.TaskFailure, r.Project, actions)
 }
 
 // prFinished queues a finished PR run's action on its pull request: a

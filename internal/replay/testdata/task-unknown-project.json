@@ -1,7 +1,7 @@
 {
   "description": "A project with no configuration is ignored.",
   "delivery": {
-    "source": "vikunja",
+    "source": "task",
     "body": {
       "event_name": "task.updated",
       "data": {
@@ -10,7 +10,7 @@
           "project_id": 99
         },
         "gordon": {
-          "requeue": "vikunja/task.updated/5000/x",
+          "requeue": "task/updated/5000/x",
           "depth": 1
         }
       }
@@ -24,7 +24,7 @@
   "expect": {
     "outcome": "ignore",
     "reason": "project-not-configured",
-    "delivery_key": "vikunja/task.updated/4102/464e845c9c24bb2c6f966c6765158bc6",
-    "request_key": "vikunja/task/4102"
+    "delivery_key": "task/updated/4102/92d2b89fee2a264715a65ca8fd279c39",
+    "request_key": "task/4102"
   }
 }

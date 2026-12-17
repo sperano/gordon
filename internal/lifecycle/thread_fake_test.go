@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/transcript"
@@ -38,12 +39,22 @@ type threadEntry struct {
 
 func newThread(p profile.Policy) *fakeThread { return &fakeThread{policy: p, nextID: 5000} }
 
-// comment seeds Vikunja comment id on task, by author, as its delivery
-// records it (transcript.Comment).
+// comment seeds Vikunja comment id on task, by author, as the transcript
+// recorded the comments Vikunja delivered: its kind by its author, an
+// agent reply Gordon's user posted for an agent read as that agent's.
 func (f *fakeThread) comment(task, id int64, author, body string) {
-	e := transcript.Comment(profile.Config{Policy: f.policy}, task, id, author, body)
-	e.Key = transcript.CommentKey(id)
-	f.add(task, e, fakeNow)
+	kind := store.KindComment
+	switch {
+	case author != "" && author == f.policy.VikunjaOwner:
+		kind = store.KindOwnerMessage
+	case author != "" && author == f.policy.VikunjaServiceUser:
+		kind = store.KindNotice
+	}
+	if agent, ok := notice.AgentReplyBy(author, f.policy.VikunjaServiceUser, body); ok {
+		kind, author = store.KindAgentReply, agent
+	}
+	f.add(task, store.TranscriptEntry{TaskID: task, Source: store.SourceVikunja, Kind: kind, Author: author,
+		Body: body, Key: fmt.Sprintf("vikunja/comment/%d", id)}, fakeNow)
 }
 
 // message seeds a message Gordon recorded itself (an agent's reply, the

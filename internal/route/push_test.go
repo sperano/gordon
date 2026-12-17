@@ -138,7 +138,7 @@ func taskUpdated(t *testing.T, task event.Task) event.Delivery {
 	body := map[string]any{"event_name": "task.updated", "data": map[string]any{
 		"task": map[string]any{"id": task.ID, "project_id": task.ProjectID, "done": task.Done},
 		"doer": map[string]any{"username": "eric"}}}
-	return signed(t, event.SourceVikunja, nil, body)
+	return signed(t, event.SourceTask, nil, body)
 }
 
 // catchUp is the decision's catch-up family, if any.

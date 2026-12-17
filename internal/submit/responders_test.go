@@ -30,14 +30,14 @@ func (e *env) followUp(t *testing.T, src string, task, comment int64) string {
 		VALUES ('vikunja', $1, 'task.comment.created', 'vikunja/project/147', '{}', '{}') RETURNING id`,
 		[]any{"seed/comment/" + name}, &inbox)
 	storetest.Exec(t, e.dbURL, `INSERT INTO runs (name, family, project, inbox_id, identity, profile, task)
-		SELECT $1, 'vikunja-followup', project, $2,
-			jsonb_build_object('family', 'vikunja-followup', 'project', 'gordon', 'variant', 'claude-opus',
+		SELECT $1, 'task-followup', project, $2,
+			jsonb_build_object('family', 'task-followup', 'project', 'gordon', 'variant', 'claude-opus',
 				'task_id', $3::bigint, 'comment_id', $4::bigint),
 			profile, jsonb_set(task, '{metadata,name}', to_jsonb($1::text)) #- '{spec,branch}'
 		FROM runs WHERE name = $5`, name, inbox, task, comment, src)
 	sub := action.New(action.SubmitTask, action.KelosTask(route.KelosNamespace, name), "")
 	storetest.Exec(t, e.dbURL, `INSERT INTO actions (inbox_id, key, kind, target, family, project)
-		VALUES ($1, $2, $3, $4, 'vikunja-followup', 'gordon')`, inbox, sub.Key, string(sub.Kind), string(sub.Target))
+		VALUES ($1, $2, $3, $4, 'task-followup', 'gordon')`, inbox, sub.Key, string(sub.Kind), string(sub.Target))
 	return name
 }
 

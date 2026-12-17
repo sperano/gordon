@@ -27,7 +27,7 @@ var ownerReasons = map[profile.Mode]struct{ creator, doer string }{
 	profile.ModeAnsibleApply: {ReasonAnsibleApplyCreator, ReasonAnsibleApplyDoer},
 }
 
-// startMode is the run a task.updated starts: discuss with its label,
+// startMode is the run a task update starts: discuss with its label,
 // else the label mode whose label the task carries in a project that
 // mode covers, else implementation; refused is why a task carrying two
 // such labels starts nothing. A label-mode run is the task's

@@ -29,7 +29,8 @@ func TestWorkerRequiresItsWriters(t *testing.T) {
 // TestWorkerIgnoresRemovedSettings: a deployment still setting shadow
 // mode, the ownership table, the read-only GitHub token, the cost
 // notices' Sillage API and pacing, the Vikunja reconciliation's
-// request window, Lucarne's API or the Lucarne and Sillage links, whatever their values (neither file is
+// request window, Lucarne's API, the Lucarne and Sillage links or the
+// start notice's former name, whatever their values (neither file is
 // even opened), starts and lists them as deprecated.
 func TestWorkerIgnoresRemovedSettings(t *testing.T) {
 	cases := map[string]struct {
@@ -67,6 +68,9 @@ func TestWorkerIgnoresRemovedSettings(t *testing.T) {
 		"lucarne api": {map[string]string{"GORDON_LUCARNE_API_URL": "not a url"}, []string{"GORDON_LUCARNE_API_URL"}},
 		"notice links": {map[string]string{"GORDON_LUCARNE_URL": "lucarne", "GORDON_SILLAGE_URL": "sillage"},
 			[]string{"GORDON_LUCARNE_URL", "GORDON_SILLAGE_URL"}},
+		// The start notice's former name, whatever its value.
+		"start notice former name": {map[string]string{"GORDON_VIKUNJA_START_NOTICE": "loud"},
+			[]string{"GORDON_VIKUNJA_START_NOTICE"}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -112,7 +116,7 @@ func TestReceiverIgnoresRemovedVikunjaKey(t *testing.T) {
 	if want := []string{"GORDON_VIKUNJA_KEY_FILE"}; !slices.Equal(c.Deprecated, want) {
 		t.Fatalf("deprecated %v, want %v", c.Deprecated, want)
 	}
-	if _, has := c.KeyFiles[event.SourceVikunja]; has || len(c.KeyFiles) != 1 {
+	if _, has := c.KeyFiles[event.SourceTask]; has || len(c.KeyFiles) != 1 {
 		t.Fatalf("key files %v, want only the GitHub one", c.KeyFiles)
 	}
 }

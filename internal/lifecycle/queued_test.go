@@ -59,7 +59,7 @@ func TestHoldsQueueTheHoldOnItsRun(t *testing.T) {
 	if err := h.Held(ctx, r, limitHold); err != nil {
 		t.Fatal(err)
 	}
-	want := []queuedCall{{9, run.VikunjaQueued, "hollingsworth", route.HoldActions(5, limitHold, 0)}}
+	want := []queuedCall{{9, run.TaskQueued, "hollingsworth", route.HoldActions(5, limitHold, 0)}}
 	if acts := want[0].actions; len(acts) != 1 || acts[0].Kind != action.PostNotice {
 		t.Fatalf("a held follow-up's actions %+v, want its hold notice alone (no ⏳ on its request)", acts)
 	}

@@ -66,11 +66,11 @@ func (b Builder) chosenCores(in Input) (int, bool, error) {
 // request linked to no task.
 func sourceLabels(in Input) []string {
 	switch {
-	case in.Event.Vikunja != nil:
+	case in.Event.OnTask != nil:
 		if in.State.Task != nil {
 			return in.State.Task.Labels
 		}
-		return in.Event.Vikunja.Task.Labels
+		return in.Event.OnTask.Task.Labels
 	case in.Event.GitHub != nil && in.State.PRTask != nil:
 		return in.State.PRTask.Labels
 	default:
@@ -84,7 +84,7 @@ func sourceLabels(in Input) []string {
 // or without a task.
 func sourceResources(in Input) route.Resources {
 	switch {
-	case in.Event.Vikunja != nil && in.State.TaskResources != nil:
+	case in.Event.OnTask != nil && in.State.TaskResources != nil:
 		return *in.State.TaskResources
 	case in.Event.GitHub != nil && in.State.PRTask != nil:
 		return in.State.PRTask.Resources

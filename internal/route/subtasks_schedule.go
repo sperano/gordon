@@ -45,7 +45,7 @@ func (r Router) agentSubtasks(proj profile.Project, st State, led Ledger) (Famil
 	if !slices.ContainsFunc(have.Items, schedulable) {
 		return r.subtasksSettled(proj, parent, *have, led)
 	}
-	fd := r.family(run.VikunjaSubtasks, proj.Name)
+	fd := r.family(run.TaskSubtasks, proj.Name)
 	agent, b := r.assignment(parent)
 	if b != nil {
 		agent = ""
@@ -93,7 +93,7 @@ func (r Router) subtasksSettled(proj profile.Project, parent event.Task, have Ag
 	if slices.ContainsFunc(led.TaskRuns(parent.ID, parentRunFamilies), func(rec RunRecord) bool { return rec.Active }) {
 		return FamilyDecision{}, false
 	}
-	fd := r.family(run.VikunjaSubtasks, proj.Name)
+	fd := r.family(run.TaskSubtasks, proj.Name)
 	fd.Outcome, fd.Reason = Ignore, ReasonSubtasksSettled
 	return fd, true
 }

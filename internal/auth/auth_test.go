@@ -22,7 +22,7 @@ const (
 )
 
 var keys = Keys{
-	event.SourceVikunja: []byte("kv"), event.SourceGitHub: []byte(githubKey),
+	event.SourceTask: []byte("kv"), event.SourceGitHub: []byte(githubKey),
 	event.SourceWikiComment: []byte("kw"), event.SourceImageBuild: []byte(imageBuildKey),
 }
 
@@ -54,7 +54,8 @@ func TestVerifyRefusals(t *testing.T) {
 		"github no prefix":                 {keys, delivery(event.SourceGitHub, GitHubHeader, githubSig), ErrBadSignature},
 		"no key for source":                {Keys{event.SourceWikiComment: []byte("kw")}, delivery(event.SourceGitHub, GitHubHeader, "sha256="+githubSig), ErrBadSignature},
 		"wrong key for source":             {Keys{event.SourceGitHub: []byte("kv")}, delivery(event.SourceGitHub, GitHubHeader, "sha256="+githubSig), ErrBadSignature},
-		"vikunja is an unknown source":     {keys, delivery(event.SourceVikunja, "X-Gordon-Signature", vikunjaSig), ErrUnknownSource},
+		"vikunja is an unknown source":     {keys, delivery(event.Source("vikunja"), "X-Gordon-Signature", vikunjaSig), ErrUnknownSource},
+		"task is an unknown source":        {keys, delivery(event.SourceTask, "X-Gordon-Signature", vikunjaSig), ErrUnknownSource},
 		"wiki-comment key on image-build":  {keys, delivery(event.SourceImageBuild, DispatchHeader, "sha256="+wikiCommentSig), ErrBadSignature},
 		"github header on dispatch source": {keys, delivery(event.SourceWikiComment, GitHubHeader, "sha256="+wikiCommentSig), ErrUnsigned},
 		"unknown source":                   {keys, delivery("cluster-triage", DispatchHeader, "sha256="+imageBuildSig), ErrUnknownSource},
@@ -112,7 +113,7 @@ func TestSign(t *testing.T) {
 	if _, _, err := Sign("nope", nil, nil); !errors.Is(err, ErrUnknownSource) {
 		t.Errorf("unknown source: %v", err)
 	}
-	if _, _, err := Sign(event.SourceVikunja, []byte("kv"), []byte("body")); !errors.Is(err, ErrUnknownSource) {
+	if _, _, err := Sign(event.SourceTask, []byte("kv"), []byte("body")); !errors.Is(err, ErrUnknownSource) {
 		t.Errorf("vikunja source: %v", err)
 	}
 	if _, _, err := Sign(event.SourceGitHub, nil, []byte("body")); !errors.Is(err, ErrNoKey) {
@@ -130,10 +131,10 @@ func TestMaxBodyBytes(t *testing.T) {
 			t.Errorf("MaxBodyBytes(%s) = %d, %v; want %d", src, got, ok, want)
 		}
 	}
-	if _, ok := MaxBodyBytes(event.SourceVikunja); ok {
+	if _, ok := MaxBodyBytes(event.SourceTask); ok {
 		t.Error("MaxBodyBytes(vikunja) known")
 	}
-	if _, ok := Header(event.SourceVikunja); ok {
+	if _, ok := Header(event.SourceTask); ok {
 		t.Error("Header(vikunja) known")
 	}
 	if _, ok := MaxBodyBytes("gitlab"); ok {

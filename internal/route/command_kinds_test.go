@@ -258,7 +258,7 @@ func TestRelationEdge(t *testing.T) {
 				t.Errorf("edge %+v, %v; want %+v, %v", got, ok, c.want, c.ok)
 			}
 			ev := event.Event{Source: event.SourceCommand, Kind: event.CommandTask, Command: &c.c,
-				Vikunja: &event.Vikunja{Task: event.Task{ID: 5}}}
+				OnTask: &event.OnTask{Task: event.Task{ID: 5}}}
 			if reads := router().Reads(ev); reads.RelationCycle != c.ok || reads.Task != 5 {
 				t.Errorf("reads %+v, want the task and the cycle read %v", reads, c.ok)
 			}

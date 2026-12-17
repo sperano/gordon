@@ -26,7 +26,7 @@ func signed(t *testing.T, source event.Source, headers map[string]string, body a
 	if err != nil {
 		t.Fatal(err)
 	}
-	if source == event.SourceVikunja {
+	if source == event.SourceTask {
 		// Vikunja is no signed source any more: its deliveries are the
 		// worker's own (task.updated re-decisions), decided with
 		// DecideAuthenticated.
@@ -76,13 +76,13 @@ func keys(actions []action.Action) []string {
 
 func TestMalformedAndUnsupported(t *testing.T) {
 	r := router()
-	bad := signed(t, event.SourceVikunja, nil, map[string]any{"event_name": "task.updated", "data": map[string]any{}})
+	bad := signed(t, event.SourceTask, nil, map[string]any{"event_name": "task.updated", "data": map[string]any{}})
 	d := r.DecideAuthenticated(bad, route.State{}, replay.Ledger{})
 	expect(t, d, route.Reject, route.ReasonMalformed)
 	if d.Status != 400 {
 		t.Errorf("status %d, want 400", d.Status)
 	}
-	other := signed(t, event.SourceVikunja, nil, map[string]any{"event_name": "project.updated", "data": map[string]any{"task": map[string]any{"id": 1}}})
+	other := signed(t, event.SourceTask, nil, map[string]any{"event_name": "project.updated", "data": map[string]any{"task": map[string]any{"id": 1}}})
 	expect(t, r.DecideAuthenticated(other, route.State{}, replay.Ledger{}), route.Ignore, route.ReasonUnsupported)
 	check := signed(t, event.SourceGitHub, map[string]string{event.GitHubEventHeader: "check_run", event.GitHubDeliveryHeader: "g"},
 		map[string]any{"action": "completed", "repository": map[string]any{"full_name": "sperano/vigie"}})
@@ -115,20 +115,25 @@ func TestDecideAuthenticatedSkipsOnlyTheSignature(t *testing.T) {
 
 // TestVikunjaWebhookIsAnUnknownSource: Vikunja signs nothing Gordon
 // accepts any more, so Decide refuses its delivery as an unknown
-// source's (404), whatever the keys hold.
+// source's (404), whatever the keys hold; so is a task update, which
+// only Gordon queues, never a webhook.
 func TestVikunjaWebhookIsAnUnknownSource(t *testing.T) {
-	webhook := updated(t, task(5, 136, nil, "claude-opus"))
-	d := router().Decide(webhook, route.State{Task: fresh(5, 136, nil, "claude-opus")}, replay.Ledger{})
-	if d.Outcome != route.Reject || d.Reason != "unknown-source" || d.Status != 404 || len(d.Families) != 0 {
-		t.Fatalf("Decide = %+v, want reject/unknown-source 404 with no family", d)
+	gordons := updated(t, task(5, 136, nil, "claude-opus"))
+	webhook := gordons
+	webhook.Source = "vikunja"
+	for _, d := range []event.Delivery{webhook, gordons} {
+		got := router().Decide(d, route.State{Task: fresh(5, 136, nil, "claude-opus")}, replay.Ledger{})
+		if got.Outcome != route.Reject || got.Reason != "unknown-source" || got.Status != 404 || len(got.Families) != 0 {
+			t.Fatalf("Decide(%s) = %+v, want reject/unknown-source 404 with no family", d.Source, got)
+		}
 	}
 }
 
-// TestVikunjaCreatedAndCommentNotRouted: a Vikunja task.created (once
-// the auto-assign) and task_comment.created (once a follow-up or a
-// one-word command) are no longer routed, whatever the task and the
-// comment: no family, no action.
-func TestVikunjaCreatedAndCommentNotRouted(t *testing.T) {
+// TestTaskCreatedAndCommentUnsupported: a task.created (once Vikunja's
+// auto-assign) and a task.comment.created (once a follow-up or a
+// one-word command) are no task update, whatever the task and the
+// comment: unsupported, no family, no action.
+func TestTaskCreatedAndCommentUnsupported(t *testing.T) {
 	st := route.State{Task: fresh(5, 136, nil, "claude-opus"), ParentsRead: true}
 	for name, d := range map[string]event.Delivery{
 		"task.created":          created(t, task(5, 136, nil)),
@@ -138,7 +143,7 @@ func TestVikunjaCreatedAndCommentNotRouted(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dec := router().DecideAuthenticated(d, st, replay.Ledger{})
-			expect(t, dec, route.Ignore, route.ReasonNotRouted)
+			expect(t, dec, route.Ignore, route.ReasonUnsupported)
 			if len(dec.Families) != 0 || dec.StatusChange != nil || len(dec.Requeue) != 0 {
 				t.Fatalf("decision %+v, want nothing routed", dec)
 			}

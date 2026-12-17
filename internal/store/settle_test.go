@@ -36,7 +36,7 @@ func TestSettleTaskStatus(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s, dbURL := storetest.Open(t)
 			syncAs(t, s, dbURL, taskRow(5, store.StatusRunning))
-			id := seedResponder(t, dbURL, "cancelled", "vikunja-followup", 5, "finished", store.ActionDone)
+			id := seedResponder(t, dbURL, "cancelled", "task-followup", 5, "finished", store.ActionDone)
 			storetest.Exec(t, dbURL, `UPDATE runs SET task_exists = true WHERE name = 'cancelled'`)
 			var seen []store.Responder
 			err := s.SettleTaskStatus(ctx, id, settleChange, func(_ context.Context, rs []store.Responder) (bool, error) {
@@ -66,7 +66,7 @@ func TestSettleTaskStatus(t *testing.T) {
 func TestDecisionWaitsForSettle(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	syncAs(t, s, dbURL, taskRow(5, store.StatusRunning))
-	gen := seedResponder(t, dbURL, "retracted", "vikunja-followup", 5, "finished", store.ActionDone)
+	gen := seedResponder(t, dbURL, "retracted", "task-followup", 5, "finished", store.ActionDone)
 	accept(t, s, "k")
 	lease := claimOne(t, s, "w").Lease
 	inBusy, release := make(chan struct{}), make(chan struct{})
@@ -113,8 +113,8 @@ func TestDecisionWaitsForSettle(t *testing.T) {
 func TestSettleSeesADecisionsRun(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	syncAs(t, s, dbURL, taskRow(5, store.StatusRunning))
-	gen := seedResponder(t, dbURL, "retracted", "vikunja-followup", 5, "finished", store.ActionDone)
-	next := seedResponder(t, dbURL, "unrelated", "vikunja-followup", 55, "finished", store.ActionDone)
+	gen := seedResponder(t, dbURL, "retracted", "task-followup", 5, "finished", store.ActionDone)
+	next := seedResponder(t, dbURL, "unrelated", "task-followup", 55, "finished", store.ActionDone)
 	holder, err := pgx.Connect(ctx, dbURL)
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +129,7 @@ func TestSettleSeesADecisionsRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO runs (name, family, inbox_id, identity, profile, state)
-		VALUES ('queued', 'vikunja-followup', $1, jsonb_build_object('task_id', 5), '{}', 'submitting')`, next); err != nil {
+		VALUES ('queued', 'task-followup', $1, jsonb_build_object('task_id', 5), '{}', 'submitting')`, next); err != nil {
 		t.Fatal(err)
 	}
 	var seen []store.Responder

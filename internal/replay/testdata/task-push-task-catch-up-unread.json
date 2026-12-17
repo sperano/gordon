@@ -1,7 +1,7 @@
 {
   "description": "A rule's done task whose branch could not be read is decided again later.",
   "delivery": {
-    "source": "vikunja",
+    "source": "task",
     "body": {
       "event_name": "task.updated",
       "data": {
@@ -55,8 +55,8 @@
   ],
   "expect": {
     "outcome": "retry",
-    "delivery_key": "vikunja/task.updated/5005/387545911f738302a37be05b5cf2cd6b",
-    "request_key": "vikunja/task/5005",
+    "delivery_key": "task/updated/5005/387545911f738302a37be05b5cf2cd6b",
+    "request_key": "task/5005",
     "families": [
       {
         "family": "task-implement",

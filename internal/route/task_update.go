@@ -8,7 +8,7 @@ import (
 	"github.com/sperano/gordon/internal/run"
 )
 
-// Vikunja eligibility reasons. The ones a follow-up shares are also the
+// Task eligibility reasons. The ones a follow-up shares are also the
 // legacy unanswered-notice reasons (unanswered_notice.reasons()).
 const (
 	ReasonProjectNotConfigured = "project-not-configured"
@@ -73,14 +73,14 @@ func (r Router) startBlocker(t event.Task) *blocked {
 }
 
 func (r Router) taskUpdated(ev event.Event, st State, led Ledger) Decision {
-	proj, ok := r.Config.Project(ev.Vikunja.Task.ProjectID)
+	proj, ok := r.Config.Project(ev.OnTask.Task.ProjectID)
 	if !ok {
 		return r.unconfiguredDone(ev, st)
 	}
 	if st.Task == nil {
 		return Decision{Outcome: Retry, Reason: ReasonStateUnavailable}
 	}
-	if proj, ok, _ = r.projectOf(ev.Vikunja.Task.ProjectID, st.Task); !ok {
+	if proj, ok, _ = r.projectOf(ev.OnTask.Task.ProjectID, st.Task); !ok {
 		return Decision{Outcome: Stale, Reason: ReasonProjectNotConfigured}
 	}
 	fresh := *st.Task

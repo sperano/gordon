@@ -27,8 +27,8 @@ func (f *fakeResources) TaskResources(_ context.Context, id int64) (route.Resour
 
 // taskUpdatedEvent is task 5's update in the first configured project.
 func taskUpdatedEvent(cfg profile.Config) event.Event {
-	return event.Event{Kind: event.VikunjaTaskUpdated,
-		Vikunja: &event.Vikunja{Task: event.Task{ID: 5, ProjectID: cfg.Projects[0].VikunjaID}}}
+	return event.Event{Kind: event.TaskUpdated,
+		OnTask: &event.OnTask{Task: event.Task{ID: 5, ProjectID: cfg.Projects[0].VikunjaID}}}
 }
 
 // TestStateReaderReadsTheTaskRowsChoices: a read task comes with its

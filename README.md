@@ -29,7 +29,8 @@ labels, ntfy and auto-merge.
 
 ## Contracts
 
-- `internal/event`: Typed Vikunja and GitHub events, and the model-free
+- `internal/event`: Typed task updates (source `task`, Gordon's own
+  requeues and reconciliations of a task), GitHub events, and the model-free
   commands the `/v2/` API, the web app and the agent MCP server's write
   tools store (source `command`, delivery and request key
   `command/task/<task key>/<idempotency key>`; the web app's `create-task`,
@@ -41,8 +42,7 @@ labels, ntfy and auto-merge.
   `command/project/<project>/mcp-create_task-<task key>-<request id>`,
   the task key the filing task's). A
   *delivery key* names one transport delivery (GitHub's `X-GitHub-Delivery`;
-  a Vikunja comment's id; a `task.updated`'s data digest, as the legacy
-  `$.data` cache). A *request key* names the owner request behind it, so a
+  a task update's data digest, as the legacy `$.data` cache). A *request key* names the owner request behind it, so a
   resend of the same comment is the same request and a new `/gordon` comment
   is a new one.
 - `internal/auth`: Per-source signature checks in the legacy formats
@@ -112,14 +112,14 @@ labels, ntfy and auto-merge.
   delivery, the fresh state and the ledger (a task read from its row, a
   pull request from GitHub); owner requests (a message sent through Gordon,
   a `/gordon` pull request comment or, with `policy.implicit_requests`, any
-  owner comment on an agent pull request); Vikunja's own webhook events
-  (a task created, a comment) are not routed; an agent pull request is one
+  owner comment on an agent pull request); Vikunja's webhooks are an
+  unknown source; an agent pull request is one
   linked to a task by
   its `kelos/task-<Gordon id>` or `kelos/vikunja-<Vikunja id>` branch); a
   run on a pull request takes its variant, cores and memory limit from that
   linked task (its row's agent, else the project's default agent) and never
   from the pull request's labels; the task lifecycle families, decided on
-  Gordon's own synthetic `task.updated` of a task it changed (the start a
+  Gordon's own task update (source `task`) of a task it changed (the start a
   queued task still waits to make and its start notice, the
   done cleanup that closes a task marked done (its live runs cancelled), each decided from the
   task row's status and never from a label of Gordon's state, which it
@@ -179,7 +179,7 @@ labels, ntfy and auto-merge.
   only, never an agent) and Gordon's own wake of a task whose awaited
   subtasks are settled (`wake`, the only path that starts that task's next
   run, family `task-wake`; the agent subtasks' scheduling family
-  `vikunja-subtasks` starts children only, though a start makes the
+  `task-subtasks` starts children only, though a start makes the
   parent `running`): a start dispatches its run and a
   cancel stops the live runs directly, from the task row (a chain parent's
   start makes its row running and requeues it), the others are the writes of
@@ -475,7 +475,7 @@ labels, ntfy and auto-merge.
   key, with its typed fields on its row, its labels in `task_labels` and its
   relations in `task_relations` (then, for a task sent at once, its start or
   ask command queued once), and every write on a task made to Gordon's
-  tables, followed by the task's synthetic `task.updated`
+  tables, followed by the task's task update (source `task`)
   (`gordon_only.go`), a merge-when-green's label as its trusted creator made
   it; the bucket moves, comment reactions and status label projections
   queued before Vikunja's removal are applied with no write),
@@ -583,10 +583,9 @@ labels, ntfy and auto-merge.
   whether an Application synced a commit of a repository (its revision on
   that repository, compared with GitHub).
 - `internal/transcript`: What a decided delivery adds to its task's
-  transcript: the task's creation, a Vikunja comment, an agent PR's comment,
+  transcript: an agent PR's comment,
   review (with the review bot's verdict) or opening and closing, a `/v2/`
-  command, each with its source, kind and author (an agent reply Gordon's
-  user posted is the named agent's); only for configured projects and
+  command, each with its source, kind and author; only for configured projects and
   repositories. Also the transcript as a prompt quotes it: one header line
   per entry (time, author and kind, URL) and its body, the newest entries
   that fit the cap, with a note when older ones or the task's creation are

@@ -52,24 +52,54 @@ func decodeFamilies(t *testing.T, fams map[string]json.RawMessage) (dispatch.Fam
 	return out, err
 }
 
+// legacyLabelModeKeys are the label-mode templates' keys before the
+// rename and the family each must load as.
+var legacyLabelModeKeys = map[string]run.Family{
+	"vikunja-ops":           dispatch.OpsFamily,
+	"vikunja-aws-apply":     dispatch.AWSApplyFamily,
+	"vikunja-ansible-apply": dispatch.AnsibleApplyFamily,
+}
+
+// withPrompt is the template raw with its prompt replaced by prompt.
+func withPrompt(t *testing.T, raw json.RawMessage, prompt string) json.RawMessage {
+	t.Helper()
+	var tmpl map[string]any
+	if err := json.Unmarshal(raw, &tmpl); err != nil {
+		t.Fatal(err)
+	}
+	tmpl["prompt"] = prompt
+	b, err := json.Marshal(tmpl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 // TestFamiliesAcceptLegacyNames: a deployed configuration keying its
 // templates by the old vikunja-* names loads as one keyed by the current
-// names, the label-mode keys included.
+// names, each label-mode key as its own family.
 func TestFamiliesAcceptLegacyNames(t *testing.T) {
 	fams := legacyKeyed(t)
-	fams["vikunja-ops"] = fams["vikunja-implement"]
+	for key := range legacyLabelModeKeys {
+		fams[key] = withPrompt(t, fams["vikunja-implement"], key+" prompt")
+	}
 	got, err := decodeFamilies(t, fams)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := slices.Sorted(maps.Keys(fixture(t).Families))
-	want = append(want, dispatch.OpsFamily)
+	want = append(want, slices.Collect(maps.Values(legacyLabelModeKeys))...)
 	slices.Sort(want)
 	if keys := slices.Sorted(maps.Keys(got)); !slices.Equal(keys, want) {
 		t.Fatalf("families %q, want %q", keys, want)
 	}
 	if got[run.TaskImplement].Prompt != fixture(t).Families[run.TaskImplement].Prompt {
 		t.Error("the legacy-keyed implement template is not the implement family's")
+	}
+	for key, family := range legacyLabelModeKeys {
+		if got[family].Prompt != key+" prompt" {
+			t.Errorf("family %s prompt = %q, want the %s template's", family, got[family].Prompt, key)
+		}
 	}
 }
 

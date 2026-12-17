@@ -14,7 +14,7 @@ import (
 // back to Vikunja.
 func TestDecisionChangesTheStatusWithoutProjecting(t *testing.T) {
 	e := newEnv(t)
-	id := e.accept(t, storedDelivery(t, event.SourceVikunja, nil, implementBody))
+	id := e.accept(t, storedDelivery(t, event.SourceTask, nil, implementBody))
 	e.tasks.tasks[implementTaskID] = eligible()
 	e.tick(t)
 	if d := recorded(t, e, id); d.Outcome != route.Dispatch {

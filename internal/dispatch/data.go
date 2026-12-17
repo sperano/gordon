@@ -129,8 +129,8 @@ func (b Builder) data(in Input, proj profile.Project) (Data, error) {
 		return d, stepData(d, in)
 	case id.Family == run.AlertTriage:
 		return d, alertData(d, in)
-	case in.Event.Vikunja != nil:
-		vikunjaData(d, in, b.Routing.Policy.VikunjaOwner)
+	case in.Event.OnTask != nil:
+		taskData(d, in, b.Routing.Policy.VikunjaOwner)
 		if slices.Contains(run.WakeFamilies, id.Family) {
 			return d, wakeData(d, in)
 		}
@@ -203,10 +203,10 @@ func conflictData(d Data, in Input) {
 // formatNames name a description's format in a prompt.
 var formatNames = map[store.DescriptionFormat]string{store.FormatHTML: "HTML", store.FormatMarkdown: "Markdown"}
 
-// vikunjaData are a Vikunja family's fields; owner is the author of a
+// taskData are a task family's fields; owner is the author of a
 // Gordon-owned message, which only the owner sends.
-func vikunjaData(d Data, in Input, owner string) {
-	v, id := in.Event.Vikunja, in.Run.Identity
+func taskData(d Data, in Input, owner string) {
+	v, id := in.Event.OnTask, in.Run.Identity
 	// The task's row is authoritative for its title and description
 	// (in.Brief); without one the fresh task is, an emptied description
 	// included, and the delivery's copy stands in only without that.
@@ -222,10 +222,6 @@ func vikunjaData(d Data, in Input, owner string) {
 	d["Title"], d["description"], d["Body"] = title, description, description
 	d["description_format"] = formatNames[format]
 	d["comment"], d["author"], d["message"] = "", "", ""
-	if v.Comment != nil {
-		d["comment"] = strconv.FormatInt(v.Comment.ID, 10)
-		d["author"], d["Body"] = in.Event.Actor, v.Comment.Body
-	}
 	if c := in.Event.Command; c != nil && (c.Name == event.CommandDo || c.Name == event.CommandPlan) {
 		delete(d, "comment")
 		d["message"] = strconv.FormatInt(id.MessageID, 10)
@@ -268,8 +264,8 @@ func githubData(d Data, in Input) {
 	}
 }
 
-// vikunjaFamily reports a family whose Task quotes a Vikunja task.
-func vikunjaFamily(f run.Family) bool {
+// quotesTask reports a family whose Task quotes its task.
+func quotesTask(f run.Family) bool {
 	switch f {
 	case run.TaskImplement, run.TaskDiscuss, run.TaskFollowUp, run.TaskFollowUpAnswer, run.TaskFollowUpDiscuss,
 		run.TaskWake, run.TaskWakeDiscuss:

@@ -110,7 +110,7 @@ func (v *vikunjaNotices) Recover(context.Context, action.Action) (bool, error) {
 func mergeExecutor(g *mergeGitHub, v *vikunjaNotices) *Executor {
 	ex := &Executor{W: &Writer{App: g, BaseURL: g.URL, HTTP: g.Client()}, Policy: profile.Defaults().Policy}
 	if v != nil {
-		ex.Vikunja = v
+		ex.Tasks = v
 	}
 	return ex
 }

@@ -19,10 +19,10 @@ func TestLatestTaskRunPrefersTheActiveRun(t *testing.T) {
 		}
 	}
 	latest("")
-	seedResponder(t, dbURL, "impl", "vikunja-implement", 5, "active", "")
-	seedResponder(t, dbURL, "fu-ended", "vikunja-followup", 5, "finished", "")
+	seedResponder(t, dbURL, "impl", "task-implement", 5, "active", "")
+	seedResponder(t, dbURL, "fu-ended", "task-followup", 5, "finished", "")
 	seedResponder(t, dbURL, "steps", "post-merge-steps", 5, "active", "")
-	seedResponder(t, dbURL, "other-task", "vikunja-implement", 6, "active", "")
+	seedResponder(t, dbURL, "other-task", "task-implement", 6, "active", "")
 	latest("impl")
 	storetest.Exec(t, dbURL, `UPDATE runs SET state = 'finished' WHERE name = 'impl'`)
 	latest("fu-ended")

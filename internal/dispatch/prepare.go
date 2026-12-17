@@ -49,7 +49,7 @@ func (p Preparer) Prepare(ctx context.Context, inboxID int64, ev event.Event, st
 		for j := range fd.Runs {
 			rn := &fd.Runs[j]
 			in := Input{Run: *rn, Event: ev, State: st, InboxID: inboxID}
-			if vikunjaFamily(rn.Identity.Family) {
+			if quotesTask(rn.Identity.Family) {
 				task := rn.Identity.TaskID
 				if _, ok := transcripts[task]; !ok {
 					transcripts[task], briefs[task] = p.transcript(ctx, task, ev), p.brief(ctx, task)

@@ -43,7 +43,7 @@ func (h *Holds) Held(ctx context.Context, r store.SubmitRun, hold notice.Hold) e
 		return err
 	}
 	actions := route.HoldActions(r.TaskID, hold, seq)
-	return h.Store.QueueRunActions(ctx, r.InboxID, run.VikunjaQueued, r.Project, actions)
+	return h.Store.QueueRunActions(ctx, r.InboxID, run.TaskQueued, r.Project, actions)
 }
 
 // noticeSeq is the hold notice's place among the run's: the newest one's

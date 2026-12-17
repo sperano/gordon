@@ -200,24 +200,6 @@ func TestVikunjaRunNamesMigration(t *testing.T) {
 	}
 }
 
-// TestLedgerTaskRunsReadLegacyFamilies: a task's runs stored under a
-// family's legacy vikunja-* name answer for the family, read under its
-// current name, beside the ones stored under it.
-func TestLedgerTaskRunsReadLegacyFamilies(t *testing.T) {
-	s, dbURL := storetest.Open(t)
-	inbox := seedInboxRow(t, dbURL, "seed/runs")
-	for name, family := range map[string]string{"old": "vikunja-followup", "new": "task-followup", "impl": "vikunja-implement"} {
-		storetest.Exec(t, dbURL, `INSERT INTO runs (name, family, request_key, inbox_id, identity, profile, state)
-			VALUES ($1, $2, $1, $3, jsonb_build_object('task_id', 7), '{}', 'active')`, name, family, inbox)
-	}
-	led := s.Ledger(ctx)
-	got := led.TaskRuns(7, []run.Family{run.TaskFollowUp})
-	if led.Err != nil || len(got) != 2 || got[0].Name != "new" || got[1].Name != "old" ||
-		got[0].Family != run.TaskFollowUp || got[1].Family != run.TaskFollowUp {
-		t.Fatalf("TaskRuns = %+v (%v), want new and old, both task-followup", got, led.Err)
-	}
-}
-
 // TestLedgerRunTaskSpendsNoIDOnAnExistingRow: keying the runs of a task
 // that has a row draws no Gordon id, so the next task seeded takes the
 // id right after its row's.

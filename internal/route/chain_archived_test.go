@@ -41,7 +41,7 @@ func openArchivedLedger(ids ...int64) replay.Ledger {
 func TestParallelChainTreatsAClosedArchivedSubtaskAsFinished(t *testing.T) {
 	st := graphParent(node(41, 1, nil), node(42, 2, []int64{41}), node(43, 3, []int64{900}), node(44, 4, nil))
 	_, fd := decideChain(t, parallelRouter(), st, archivedLedger(41, 900))
-	expectFamily(t, fd, run.VikunjaChain, route.Act, "")
+	expectFamily(t, fd, run.TaskChain, route.Act, "")
 	if got, want := startIDs(fd), []int64{42, 43, 44}; !slices.Equal(got, want) {
 		t.Errorf("started %v, want %v", got, want)
 	}
@@ -77,7 +77,7 @@ func TestSequentialChainSkipsAClosedArchivedSubtask(t *testing.T) {
 func TestChainOfArchivedSubtasksCompletes(t *testing.T) {
 	st := graphParent(node(41, 1, nil), node(42, 2, []int64{41}))
 	_, fd := decideChain(t, parallelRouter(), st, archivedLedger(41, 42))
-	expectFamily(t, fd, run.VikunjaChain, route.Act, route.ReasonChainComplete)
+	expectFamily(t, fd, run.TaskChain, route.Act, route.ReasonChainComplete)
 	if len(fd.Starts) != 0 {
 		t.Errorf("started %v, want nothing", startIDs(fd))
 	}
@@ -98,7 +98,7 @@ func TestOpenArchivedSubtaskHoldsTheChain(t *testing.T) {
 			// Nested: a complete chain would mark itself done.
 			st.ParentsRead, st.Parents = true, []event.Task{{ID: 30, ProjectID: sillage, Labels: []string{"chain"}}}
 			d, fd := decideChain(t, c.r, st, openArchivedLedger(41))
-			expectFamily(t, fd, run.VikunjaChain, route.Act, route.ReasonChainArchived)
+			expectFamily(t, fd, run.TaskChain, route.Act, route.ReasonChainArchived)
 			if len(fd.Starts) != 0 || len(fd.Actions) != 0 {
 				t.Errorf("starts %v, actions %+v; want the chain only held", startIDs(fd), fd.Actions)
 			}
@@ -124,7 +124,7 @@ func TestOpenArchivedBlockerBlocks(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			st := graphParent(node(41, 1, []int64{900}))
 			d, fd := decideChain(t, c.r, st, openArchivedLedger(900))
-			expectFamily(t, fd, run.VikunjaChain, route.Act, route.ReasonChainArchived)
+			expectFamily(t, fd, run.TaskChain, route.Act, route.ReasonChainArchived)
 			if len(fd.Starts) != 0 {
 				t.Errorf("started %v", startIDs(fd))
 			}
@@ -143,7 +143,7 @@ func TestOpenArchivedBlockerBlocks(t *testing.T) {
 func TestArchivedParentsChainStartsNothing(t *testing.T) {
 	st := graphParent(node(41, 1, nil))
 	_, fd := decideChain(t, parallelRouter(), st, archivedLedger(40))
-	expectFamily(t, fd, run.VikunjaChain, route.Ignore, route.ReasonTaskArchived)
+	expectFamily(t, fd, run.TaskChain, route.Ignore, route.ReasonTaskArchived)
 	if len(fd.Starts) != 0 || len(fd.Actions) != 0 {
 		t.Errorf("family %+v acts on an archived parent", fd)
 	}

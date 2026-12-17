@@ -20,8 +20,10 @@ import (
 type Source string
 
 const (
-	SourceVikunja Source = "vikunja"
-	SourceGitHub  Source = "github"
+	// SourceTask is the task updates Gordon queues itself (a requeue
+	// after a related change, a reconciliation): ParseTaskUpdate.
+	SourceTask   Source = "task"
+	SourceGitHub Source = "github"
 	// SourceWikiComment is the legacy Wiki.js comment poller's dispatch
 	// source. Its family is retired, never routed by Gordon.
 	SourceWikiComment Source = "wiki-comment"
@@ -35,15 +37,13 @@ const (
 type Kind string
 
 const (
-	VikunjaTaskCreated        Kind = "vikunja/task.created"
-	VikunjaTaskUpdated        Kind = "vikunja/task.updated"
-	VikunjaTaskCommentCreated Kind = "vikunja/task.comment.created"
-	GitHubIssueComment        Kind = "github/issue_comment"
-	GitHubReview              Kind = "github/pull_request_review"
-	GitHubReviewComment       Kind = "github/pull_request_review_comment"
-	GitHubPullRequest         Kind = "github/pull_request"
-	GitHubCheckRun            Kind = "github/check_run"
-	GitHubPush                Kind = "github/push"
+	TaskUpdated         Kind = "task/updated"
+	GitHubIssueComment  Kind = "github/issue_comment"
+	GitHubReview        Kind = "github/pull_request_review"
+	GitHubReviewComment Kind = "github/pull_request_review_comment"
+	GitHubPullRequest   Kind = "github/pull_request"
+	GitHubCheckRun      Kind = "github/check_run"
+	GitHubPush          Kind = "github/push"
 )
 
 // Delivery is one webhook request as received, before authentication.
@@ -80,20 +80,21 @@ type Event struct {
 	// RequestKey is empty for an event that is no request (a push, a
 	// check run).
 	RequestKey string
-	// Actor is the Vikunja username or GitHub login that caused it.
+	// Actor is the GitHub login that caused it, or a command's sender.
 	Actor string
 	// InboxID is the inbox row that stores the delivery (0 for one not
 	// stored): the id of a Gordon-owned message, a do command, which names
 	// the follow-up run that answers it.
 	InboxID int64
-	Vikunja *Vikunja
-	GitHub  *GitHub
+	// OnTask is a task event's task: a task update's, or a command's,
+	// which names only the task id (a create-task, on a project, has
+	// none).
+	OnTask *OnTask
+	GitHub *GitHub
 	// Alerts is an Alertmanager delivery's notification or batch
 	// (SourceAlertmanager).
 	Alerts *Alerts
-	// Command is a command delivery's command (SourceCommand), whose
-	// Vikunja part names only the task id (a create-task, on a project,
-	// has none).
+	// Command is a command delivery's command (SourceCommand).
 	Command *Command
 	// Ask is the agent of the ask Session that sent Command on the
 	// owner's behalf (AskCommandHeader, AskOwnerCommands); "" for any
@@ -101,33 +102,30 @@ type Event struct {
 	Ask string
 }
 
-// Scope is the project hint the worker's per-project limit keys on: the
-// Vikunja project or the GitHub repository; "" for neither, and for a
+// Scope is the project hint the worker's per-project limit keys on: a
+// task update's project or the GitHub repository; "" for neither, and for a
 // command, which never waits behind a project's deliveries.
 func (e Event) Scope() string {
 	switch {
 	case e.Command != nil:
 		return ""
-	case e.Vikunja != nil:
-		return fmt.Sprintf("vikunja/project/%d", e.Vikunja.Task.ProjectID)
+	case e.OnTask != nil:
+		return fmt.Sprintf("%s/project/%d", SourceTask, e.OnTask.Task.ProjectID)
 	case e.GitHub != nil:
 		return "github/" + e.GitHub.Repository
 	}
 	return ""
 }
 
-// Vikunja is the part of a Vikunja delivery Gordon routes on.
-type Vikunja struct {
-	Task    Task
-	Comment *Comment
-	// Redispatch is set on a legacy reconciler resend.
-	Redispatch string
-	// Synthetic is set on a delivery Gordon itself queued (a requeue
-	// after a related change): nil on a webhook.
+// OnTask is the part of a task event Gordon routes on.
+type OnTask struct {
+	Task Task
+	// Synthetic is a task update's requeue or reconciliation: nil on a
+	// command.
 	Synthetic *Synthetic
 }
 
-// Task is a Vikunja task snapshot, from a delivery or a fresh read.
+// Task is a task snapshot, from a delivery or a fresh read.
 type Task struct {
 	ID int64 `json:"id"`
 	// GordonID is the task's Gordon id, set by the reader that resolved
@@ -164,12 +162,6 @@ type Task struct {
 
 // OriginGlobalChat is the origin of the one task holding the global chat.
 const OriginGlobalChat = "global-chat"
-
-// Comment is a Vikunja task comment.
-type Comment struct {
-	ID   int64  `json:"id"`
-	Body string `json:"body"`
-}
 
 // HasLabel reports whether the task carries the label title.
 func (t Task) HasLabel(title string) bool { return contains(t.Labels, title) }
@@ -331,8 +323,8 @@ func Parse(d Delivery) (Event, error) {
 	switch d.Source {
 	case SourceGitHub:
 		return ParseGitHub(d)
-	case SourceVikunja:
-		return ParseVikunja(d.Body)
+	case SourceTask:
+		return ParseTaskUpdate(d.Body)
 	case SourceAlertmanager:
 		return ParseAlertmanager(d)
 	case SourceCommand:

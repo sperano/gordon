@@ -1,7 +1,7 @@
 {
   "description": "A task whose start waited for its cross-project blocker (its row queued) is requeued once the blocker got done: it is submitted, then announced: the agent-error label off, the start notice; no in-progress label.",
   "delivery": {
-    "source": "vikunja",
+    "source": "task",
     "body": {
       "event_name": "task.updated",
       "data": {
@@ -10,7 +10,7 @@
           "project_id": 3
         },
         "gordon": {
-          "requeue": "vikunja/task.updated/5000/x",
+          "requeue": "task/updated/5000/x",
           "depth": 1
         }
       }
@@ -60,8 +60,8 @@
   },
   "expect": {
     "outcome": "dispatch",
-    "delivery_key": "vikunja/task.updated/4111/73e05675b7b8b7d4f903a0bd197e5cdc",
-    "request_key": "vikunja/task/4111",
+    "delivery_key": "task/updated/4111/3e17e09ccdfb6d2eb2ba99644953d281",
+    "request_key": "task/4111",
     "families": [
       {
         "family": "task-implement",
