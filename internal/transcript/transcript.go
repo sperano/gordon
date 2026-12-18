@@ -127,11 +127,11 @@ func reviewKey(gh *event.GitHub) string {
 	return event.CommentRequestKey(gh.Repository, event.CommentKindReview, gh.ReviewID)
 }
 
-// agentTask is the task (its ledger key) of an agent pull request: an
+// agentTask is the task (its Gordon id) of an agent pull request: an
 // allowed author's on an agent branch, as the router links them (pr-open,
 // merge-close). A kelos/task-<id> branch names the task's Gordon id: it
 // links only once the decision read that task (the fresh task or the
-// pull request's linked task), whose ledger key it gives. A delivery
+// pull request's linked task), whose Gordon id it gives. A delivery
 // without the head branch (an issue comment), or whose task is unread,
 // links nothing; its entry finds the task through an earlier link.
 func agentTask(cfg profile.Config, pr event.PullRequest, st route.State) (int64, bool) {

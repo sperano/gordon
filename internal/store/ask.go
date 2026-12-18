@@ -70,7 +70,7 @@ func settleFailedAsk(ctx context.Context, tx pgx.Tx, u unmade) error {
 		return err
 	}
 	var askTask bool
-	err = tx.QueryRow(ctx, `SELECT mode = $2 FROM tasks WHERE task_key = $1`, task, string(ModeAsk)).Scan(&askTask)
+	err = tx.QueryRow(ctx, `SELECT mode = $2 FROM tasks WHERE id = $1`, task, string(ModeAsk)).Scan(&askTask)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil

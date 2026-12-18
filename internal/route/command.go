@@ -131,7 +131,7 @@ func (r Router) command(ev event.Event, st State, led Ledger) Decision {
 		return r.cmdDo(ev, proj, *st.Task, st, led)
 	}
 	res := r.runCommand(*ev.Command, proj, *st.Task, st, led)
-	res.status = r.commandStatus(*ev.Command, proj, *st.Task, res)
+	res.status = commandStatus(*ev.Command, *st.Task, res)
 	return r.commandDecision(ev, res)
 }
 

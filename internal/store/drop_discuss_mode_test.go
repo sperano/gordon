@@ -30,13 +30,13 @@ func seedDiscussRows(t *testing.T, dbURL string) int {
 		VALUES (1, 'b/0', 'b', 0, 'Plan', 'discuss', 'approved', NULL, 'eric', now()),
 			(1, 'b/1', 'b', 1, 'Do', 'do', 'proposed', NULL, '', NULL),
 			(1, 'b/2', 'b', 2, 'Created', 'discuss', 'approved',
-				(SELECT task_key FROM tasks WHERE title = 'Created'), 'eric', now()),
+				(SELECT id FROM tasks WHERE title = 'Created'), 'eric', now()),
 			(1, 'b/3', 'b', 3, 'Started', 'discuss', 'approved',
-				(SELECT task_key FROM tasks WHERE title = 'Started'), 'eric', now()),
+				(SELECT id FROM tasks WHERE title = 'Started'), 'eric', now()),
 			(1, 'b/4', 'b', 4, 'Rejected', 'discuss', 'rejected', NULL, 'eric', now()),
 			(1, 'b/5', 'b', 5, 'Approved do', 'do', 'approved', NULL, 'eric', now()),
 			(1, 'b/6', 'b', 6, 'Queued', 'discuss', 'approved',
-				(SELECT task_key FROM tasks WHERE title = 'Queued'), 'eric', now())`)
+				(SELECT id FROM tasks WHERE title = 'Queued'), 'eric', now())`)
 	storetest.Exec(t, dbURL, `INSERT INTO project_settings (project, default_agent, default_mode, concurrency_slots)
 		VALUES ('planned', 'claude-opus', 'discuss', 1), ('doing', 'claude-opus', 'do', 1)`)
 	const discussTasks, discussSubtasks, discussDefaults = 4, 5, 1

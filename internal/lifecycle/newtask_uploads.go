@@ -22,7 +22,7 @@ type Uploads interface {
 var errNoUploads = errors.New("no upload store")
 
 // uploadsStored reports every upload of spec copied into the attachments
-// of the created task id (Gordon-only: its task key is its Gordon id).
+// of the created task id.
 func (e *Executor) uploadsStored(ctx context.Context, id int64, spec route.NewTaskSpec) (bool, error) {
 	if len(spec.Attachments) == 0 {
 		return true, nil
@@ -34,7 +34,7 @@ func (e *Executor) uploadsStored(ctx context.Context, id int64, spec route.NewTa
 }
 
 // storeUploads copies each upload of spec into the attachments of the
-// created task id (Gordon-only: its task key is its Gordon id). An
+// created task id. An
 // upload gone or another task's is Permanent.
 func (e *Executor) storeUploads(ctx context.Context, id int64, spec route.NewTaskSpec) error {
 	if len(spec.Attachments) == 0 {

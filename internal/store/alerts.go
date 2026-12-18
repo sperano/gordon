@@ -33,7 +33,7 @@ type AlertSnapshot struct {
 	// key; Queued the causes waiting for a batch, oldest first.
 	Pending []AlertCause
 	Queued  []AlertCause
-	// Open is each pending cause's open triage task (its task key), the
+	// Open is each pending cause's open triage task (its Gordon id), the
 	// newest; Closed the pending causes with a done or won't-do one.
 	Open   map[string]int64
 	Closed map[string]bool

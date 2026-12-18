@@ -30,7 +30,7 @@ func (s *Store) WithMoveTask(ctx context.Context, target, key string, taskID int
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE tasks SET project = $2, updated_at = now()
-			WHERE task_key = $1 AND project <> $2`, taskID, project); err != nil {
+			WHERE id = $1 AND project <> $2`, taskID, project); err != nil {
 			return fmt.Errorf("set project of task %d: %w", taskID, err)
 		}
 		return nil
@@ -42,7 +42,7 @@ func (s *Store) WithMoveTask(ctx context.Context, target, key string, taskID int
 // ErrNoTaskRow when it has no row.
 func (s *Store) TaskProject(ctx context.Context, taskID int64) (string, error) {
 	var project string
-	err := s.pool.QueryRow(ctx, `SELECT project FROM tasks WHERE task_key = $1`, taskID).Scan(&project)
+	err := s.pool.QueryRow(ctx, `SELECT project FROM tasks WHERE id = $1`, taskID).Scan(&project)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrNoTaskRow
 	}

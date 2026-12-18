@@ -40,31 +40,31 @@ type LinkedTask struct {
 	Resources route.Resources
 }
 
-// LinkedTask reads, in one query, the row of the task of ledger key
+// LinkedTask reads, in one query, the row of the task of Gordon id
 // taskID (0: the pull request is linked to none) and the settings of project.
 // A missing row or settings row is no error: its fields are empty, or
 // the defaults.
 func (s *Store) LinkedTask(ctx context.Context, taskID int64, project string) (LinkedTask, error) {
 	var t LinkedTask
 	err := s.pool.QueryRow(ctx, `SELECT
-			coalesce((SELECT project FROM tasks WHERE task_key = $1), ''),
-			coalesce((SELECT agent FROM tasks WHERE task_key = $1), ''),
+			coalesce((SELECT project FROM tasks WHERE id = $1), ''),
+			coalesce((SELECT agent FROM tasks WHERE id = $1), ''),
 			coalesce((SELECT default_agent FROM project_settings WHERE project = $2), ''),
-			coalesce((SELECT flag_fix_suggestions FROM tasks WHERE task_key = $1),
+			coalesce((SELECT flag_fix_suggestions FROM tasks WHERE id = $1),
 				(SELECT fix_suggestions FROM project_settings WHERE project = $2), $3),
-			coalesce((SELECT cores FROM tasks WHERE task_key = $1), ''),
-			coalesce((SELECT memory FROM tasks WHERE task_key = $1), '')`,
+			coalesce((SELECT cores FROM tasks WHERE id = $1), ''),
+			coalesce((SELECT memory FROM tasks WHERE id = $1), '')`,
 		taskID, project, DefaultFixSuggestions).Scan(&t.Project, &t.Agent, &t.DefaultAgent, &t.FixSuggestions,
 		&t.Resources.Cores, &t.Resources.Memory)
 	return t, err
 }
 
 // TaskResources reads the cores and memory choices of the row of the task
-// keyed taskID (its task key): none when it has no row or the row no
+// keyed taskID: none when it has no row or the row no
 // choice.
 func (s *Store) TaskResources(ctx context.Context, taskID int64) (route.Resources, error) {
 	var r route.Resources
-	err := s.pool.QueryRow(ctx, `SELECT coalesce(cores, ''), coalesce(memory, '') FROM tasks WHERE task_key = $1`,
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(cores, ''), coalesce(memory, '') FROM tasks WHERE id = $1`,
 		taskID).Scan(&r.Cores, &r.Memory)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return route.Resources{}, nil
@@ -80,9 +80,9 @@ func (s *Store) SetFixSuggestions(ctx context.Context, taskID int64, on bool) er
 	var exists bool
 	err := s.pool.QueryRow(ctx, `WITH set AS (
 			UPDATE tasks SET flag_fix_suggestions = $2, updated_at = now()
-			WHERE task_key = $1 AND flag_fix_suggestions <> $2
+			WHERE id = $1 AND flag_fix_suggestions <> $2
 		)
-		SELECT EXISTS (SELECT 1 FROM tasks WHERE task_key = $1)`, taskID, on).Scan(&exists)
+		SELECT EXISTS (SELECT 1 FROM tasks WHERE id = $1)`, taskID, on).Scan(&exists)
 	switch {
 	case err != nil:
 		return err
@@ -96,7 +96,7 @@ func (s *Store) SetFixSuggestions(ctx context.Context, taskID int64, on bool) er
 // taskID's row; ErrNoTaskRow when it has no row.
 func (s *Store) FixSuggestions(ctx context.Context, taskID int64) (bool, error) {
 	var on bool
-	err := s.pool.QueryRow(ctx, `SELECT flag_fix_suggestions FROM tasks WHERE task_key = $1`,
+	err := s.pool.QueryRow(ctx, `SELECT flag_fix_suggestions FROM tasks WHERE id = $1`,
 		taskID).Scan(&on)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, ErrNoTaskRow

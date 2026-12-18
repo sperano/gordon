@@ -12,9 +12,8 @@ import (
 )
 
 // Every task is Gordon's alone (nextgen Gordon M5.2): its row is all
-// there is, read and written by its task key (TaskRow.Key: the former Vikunja
-// id of an imported task, the Gordon id of one Gordon created),
-// with its labels in task_labels and its relations in task_relations. The
+// there is, read and written by its Gordon id (TaskRow.Key), with its
+// labels in task_labels and its relations in task_relations. The
 // names saying "Gordon-only" date from when another tracker still held some tasks.
 
 // TaskLabel is a label of a task and whom it counts as created by.
@@ -23,7 +22,7 @@ type TaskLabel struct {
 	CreatedBy string
 }
 
-// KeyedRelated is a task related to another, by task key, as a fresh
+// KeyedRelated is a task related to another, by Gordon id, as a fresh
 // read of the other task shows it: Kind is how it stands to that task.
 type KeyedRelated struct {
 	Kind     RelatedKind
@@ -36,7 +35,7 @@ type KeyedRelated struct {
 
 // GordonTask is a task as the router reads it.
 type GordonTask struct {
-	// ID is its Gordon id; Row.Key its task key.
+	// ID and Row.Key are its Gordon id.
 	ID          int64
 	Row         TaskRow
 	Description string
@@ -54,7 +53,7 @@ func (t GordonTask) Done() bool { return t.Row.Status == StatusDone || t.Row.Sta
 // ErrNoCreateKey is a create without its command key.
 var ErrNoCreateKey = errors.New("a task Gordon creates needs its create key")
 
-// GordonTaskByKey reads the task whose task key is key; ok is false when
+// GordonTaskByKey reads the task whose Gordon id is key; ok is false when
 // key names none.
 func (s *Store) GordonTaskByKey(ctx context.Context, key int64) (GordonTask, bool, error) {
 	var t GordonTask
@@ -63,7 +62,7 @@ func (s *Store) GordonTaskByKey(ctx context.Context, key int64) (GordonTask, boo
 			coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, t.flag_auto_merge,
 			coalesce(t.cores, ''), coalesce(t.memory, ''), coalesce(t.description, ''), coalesce(t.create_key, ''),
 			coalesce(t.created_by, ''), coalesce(t.origin, ''), coalesce(t.ops_target, '')
-		FROM tasks t WHERE t.task_key = $1`, key).
+		FROM tasks t WHERE t.id = $1`, key).
 		Scan(&t.ID, &t.Row.Project, &t.Row.Title, &status, &mode, &t.Row.Agent, &t.Row.Effort, &t.Row.Local,
 			&t.Row.ManualSteps, &t.Row.FixSuggestions, &t.Row.AutoMerge, &t.Row.Cores, &t.Row.Memory,
 			&t.Description, &createKey, &t.Creator, &origin, &t.Row.OpsTarget)
@@ -85,7 +84,7 @@ func (s *Store) GordonTaskByKey(ctx context.Context, key int64) (GordonTask, boo
 // keyedRelations reads every task related to the task keyed key, both
 // sides of the stored relations, ordered by kind then Gordon id.
 func (s *Store) keyedRelations(ctx context.Context, key int64) ([]KeyedRelated, error) {
-	rows, err := s.pool.Query(ctx, `SELECT r.kind, o.task_key, o.id, o.project, o.title,
+	rows, err := s.pool.Query(ctx, `SELECT r.kind, o.id, o.id, o.project, o.title,
 			o.status IN ('done', 'wont_do')
 		FROM tasks me CROSS JOIN LATERAL (
 			SELECT CASE kind WHEN 'parent' THEN 'parent' WHEN 'blocked_by' THEN 'blocked_by' ELSE 'related' END AS kind,
@@ -96,7 +95,7 @@ func (s *Store) keyedRelations(ctx context.Context, key int64) ([]KeyedRelated, 
 				task_id
 			FROM task_relations WHERE other_id = me.id
 		) r JOIN tasks o ON o.id = r.id
-		WHERE me.task_key = $1
+		WHERE me.id = $1
 		ORDER BY r.kind, o.id`, key)
 	if err != nil {
 		return nil, err
@@ -177,7 +176,7 @@ func (s *Store) SyncGordonAutoMerge(ctx context.Context, key int64, title, creat
 // id, ErrNoTask when there is none.
 func lockTask(ctx context.Context, tx pgx.Tx, key int64) (int64, error) {
 	var id int64
-	err := tx.QueryRow(ctx, `SELECT id FROM tasks WHERE task_key = $1 FOR NO KEY UPDATE`, key).Scan(&id)
+	err := tx.QueryRow(ctx, `SELECT id FROM tasks WHERE id = $1 FOR NO KEY UPDATE`, key).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, fmt.Errorf("task key %d: %w", key, ErrNoTask)
 	}
@@ -193,8 +192,8 @@ const (
 	RelationActionRelated    = "related"
 )
 
-// storedEdge is the relation (task key, kind, other key) folded
-// into the one direction task_relations stores, by task key; ok is false
+// storedEdge is the relation (Gordon id, kind, other key) folded
+// into the one direction task_relations stores, by Gordon id; ok is false
 // for an unknown kind.
 func storedEdge(key int64, kind string, other int64) (from int64, stored RelationKind, to int64, ok bool) {
 	switch kind {
@@ -214,9 +213,8 @@ func storedEdge(key int64, kind string, other int64) (from int64, stored Relatio
 
 // SetKeyedRelation relates the task keyed key to the one keyed other as
 // the relation kind says, or removes the relation, in Gordon's
-// relations: what a set-relation does. A task key
-// naming no task is an error; the related pair is stored in Gordon id
-// order. It reports whether a relation changed.
+// relations: what a set-relation does. An id naming no task is an
+// error; the related pair is stored in id order. It reports whether a relation changed.
 func (s *Store) SetKeyedRelation(ctx context.Context, key int64, kind string, other int64, remove bool) (bool, error) {
 	from, stored, to, ok := storedEdge(key, kind, other)
 	if !ok {
@@ -264,17 +262,17 @@ func (s *Store) HasKeyedRelation(ctx context.Context, key int64, kind string, ot
 	var yes bool
 	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM task_relations r
 			JOIN tasks a ON a.id = r.task_id JOIN tasks b ON b.id = r.other_id
-		WHERE r.kind = $2 AND ((a.task_key, b.task_key) = ($1, $3)
-			OR ($2 = 'related' AND (a.task_key, b.task_key) = ($3, $1))))`, from, string(stored), to).Scan(&yes)
+		WHERE r.kind = $2 AND ((a.id, b.id) = ($1, $3)
+			OR ($2 = 'related' AND (a.id, b.id) = ($3, $1))))`, from, string(stored), to).Scan(&yes)
 	return yes, err
 }
 
-// gordonIDsOfKeys maps two task keys to their Gordon ids, in order;
-// ErrNoTask when either names no task.
+// gordonIDsOfKeys checks that two Gordon ids name tasks and returns them,
+// in order; ErrNoTask when either names no task.
 func gordonIDsOfKeys(ctx context.Context, tx pgx.Tx, a, b int64) ([2]int64, error) {
 	var out [2]int64
 	for i, key := range []int64{a, b} {
-		err := tx.QueryRow(ctx, `SELECT id FROM tasks WHERE task_key = $1`, key).Scan(&out[i])
+		err := tx.QueryRow(ctx, `SELECT id FROM tasks WHERE id = $1`, key).Scan(&out[i])
 		if errors.Is(err, pgx.ErrNoRows) {
 			return out, fmt.Errorf("task key %d: %w", key, ErrNoTask)
 		}
@@ -325,7 +323,7 @@ func (s *Store) CloseGordonTask(ctx context.Context, key int64) error {
 // there is none.
 func (s *Store) TaskIDByKey(ctx context.Context, key int64) (int64, error) {
 	var id int64
-	err := s.pool.QueryRow(ctx, `SELECT id FROM tasks WHERE task_key = $1`, key).Scan(&id)
+	err := s.pool.QueryRow(ctx, `SELECT id FROM tasks WHERE id = $1`, key).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrNoTask
 	}

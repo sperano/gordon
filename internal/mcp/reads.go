@@ -92,7 +92,7 @@ func (s *Server) readTask(ctx context.Context, own int64, raw json.RawMessage, m
 	if derr != nil {
 		return nil, s.unavailable("task description", derr)
 	}
-	// own is the caller's task key: target found its row by it.
+	// own is the caller's Gordon id: target found its row by it.
 	return structured(Task{TaskSummary: summary(t.ID, t.Row), Effort: t.Row.Effort, Local: t.Row.Local,
 		ManualSteps: t.Row.ManualSteps, FixSuggestions: t.Row.FixSuggestions, Own: markOwn && t.Row.Key == own,
 		Description: d.Text, DescriptionFormat: string(d.Format)}), nil

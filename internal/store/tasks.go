@@ -54,9 +54,8 @@ const (
 // inherits its project's default (NULL without project settings), an
 // existing one keeps what it has.
 type TaskRow struct {
-	// Key is the task's task key: what every table and key naming a
-	// task by key holds. It is the Gordon id of a task Gordon created,
-	// and the former Vikunja id of an imported task (tasks.task_key).
+	// Key is the task's Gordon id (tasks.id): what every table and key
+	// naming a task holds.
 	Key     int64
 	Project string
 	Title   string
@@ -116,14 +115,14 @@ var closedStatuses = []string{string(StatusDone), string(StatusWontDo)}
 // Closed reports a task closed: done or won't do.
 func (r TaskRow) Closed() bool { return slices.Contains(closedStatuses, string(r.Status)) }
 
-// TaskRelation is a relation between two tasks, by task key.
+// TaskRelation is a relation between two tasks, by Gordon id.
 type TaskRelation struct {
 	Task  int64
 	Kind  RelationKind
 	Other int64
 }
 
-// TaskByKey reads the task row whose task key is key (TaskRow.Key), with
+// TaskByKey reads the task row whose Gordon id is key (TaskRow.Key), with
 // its Gordon id; pgx.ErrNoRows when it has none.
 func (s *Store) TaskByKey(ctx context.Context, key int64) (int64, TaskRow, error) {
 	var id int64
@@ -131,7 +130,7 @@ func (s *Store) TaskByKey(ctx context.Context, key int64) (int64, TaskRow, error
 	var status, mode, origin string
 	err := s.pool.QueryRow(ctx, `SELECT id, project, title, status, mode, coalesce(agent, ''),
 			coalesce(effort, ''), flag_local, flag_manual_steps, flag_fix_suggestions, coalesce(origin, '')
-		FROM tasks WHERE task_key = $1`, key).
+		FROM tasks WHERE id = $1`, key).
 		Scan(&id, &r.Project, &r.Title, &status, &mode, &r.Agent, &r.Effort, &r.Local, &r.ManualSteps,
 			&r.FixSuggestions, &origin)
 	r.Status, r.Mode, r.Origin = TaskStatus(status), TaskMode(mode), TaskOrigin(origin)
@@ -143,7 +142,7 @@ func (s *Store) TaskByKey(ctx context.Context, key int64) (int64, TaskRow, error
 func (s *Store) TaskByID(ctx context.Context, id int64) (TaskRow, error) {
 	var r TaskRow
 	var status, mode, origin string
-	err := s.pool.QueryRow(ctx, `SELECT task_key, project, title, status, mode,
+	err := s.pool.QueryRow(ctx, `SELECT id, project, title, status, mode,
 			coalesce(agent, ''), coalesce(effort, ''), flag_local, flag_manual_steps, flag_fix_suggestions, coalesce(origin, '')
 		FROM tasks WHERE id = $1`, id).
 		Scan(&r.Key, &r.Project, &r.Title, &status, &mode, &r.Agent, &r.Effort, &r.Local, &r.ManualSteps,
@@ -180,7 +179,7 @@ type RelatedTask struct {
 // sides of the stored relations, ordered by kind and then id: none when
 // it has none or there is no such task.
 func (s *Store) TaskRelationsOf(ctx context.Context, id int64) ([]RelatedTask, error) {
-	rows, err := s.pool.Query(ctx, `SELECT r.kind, t.id, t.task_key, t.project, t.title, t.status, t.mode,
+	rows, err := s.pool.Query(ctx, `SELECT r.kind, t.id, t.id, t.project, t.title, t.status, t.mode,
 			coalesce(t.agent, ''), coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions,
 			coalesce(t.origin, '')
 		FROM (

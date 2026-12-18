@@ -179,11 +179,9 @@ func existing(led Ledger, id run.Identity) (reason, name string, dup bool) {
 	return "", "", false
 }
 
-// keyed is id named and branched by its task's Gordon id
-// (Ledger.RunTask), the task's row seeded from proj and t when it has
-// none.
-func (r Router) keyed(led Ledger, proj profile.Project, t event.Task, id run.Identity) run.Identity {
-	id.GordonTaskID = led.RunTask(t.ID, *r.seed(proj, t))
+// taskLed is id named and branched by its task's Gordon id (t.ID).
+func taskLed(t event.Task, id run.Identity) run.Identity {
+	id.GordonTaskID = t.ID
 	return id
 }
 

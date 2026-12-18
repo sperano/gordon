@@ -140,7 +140,7 @@ type Task struct {
 	// Gordon-only task: 0 when unread or the task has no row.
 	GordonID int64 `json:"gordon_id,omitempty"`
 	// GordonOnly is a task read from its row (worker.KeyedTasks): every
-	// task since Gordon stopped reading Vikunja; ID is its task key.
+	// task since Gordon stopped reading Vikunja; ID is its Gordon id.
 	GordonOnly bool  `json:"gordon_only,omitempty"`
 	ProjectID  int64 `json:"project_id"`
 	// Title and Description (HTML) are the task's as it was read: a run's

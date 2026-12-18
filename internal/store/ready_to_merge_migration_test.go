@@ -38,7 +38,7 @@ func TestMigrateReadyToMergeAfterTaskSnooze(t *testing.T) {
 		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations after 0025", n, err, latest.V2-taskSnoozeV2Version)
 	}
 	var status string
-	storetest.QueryRow(t, dbURL, `SELECT status FROM tasks WHERE task_key = 42`, nil, &status)
+	storetest.QueryRow(t, dbURL, `SELECT status FROM tasks WHERE title = 'T'`, nil, &status)
 	if status != "review" {
 		t.Fatalf("status after the migration %q, want review", status)
 	}

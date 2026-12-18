@@ -10,15 +10,8 @@ import (
 	"github.com/sperano/gordon/internal/run"
 )
 
-// gordonTask is task 5's Gordon id in the tests whose runs are keyed by
-// it.
+// gordonTask is the Gordon id the branch tests' pull requests name.
 const gordonTask = 900
-
-// keyedByGordonID is led with task 5's runs keyed by gordonTask.
-func keyedByGordonID(led replay.Ledger) replay.Ledger {
-	led.GordonIDs = []replay.GordonID{{TaskID: 5, GordonID: gordonTask}}
-	return led
-}
 
 // onlyRun is the single run of fd, failing the test otherwise.
 func onlyRun(t *testing.T, fd route.FamilyDecision) route.Run {
@@ -27,58 +20,6 @@ func onlyRun(t *testing.T, fd route.FamilyDecision) route.Run {
 		t.Fatalf("%s %s %s: runs %+v, want one", fd.Family, fd.Outcome, fd.Reason, fd.Runs)
 	}
 	return fd.Runs[0]
-}
-
-// TestTaskRunsKeyedByGordonID: each family that starts a run of a task
-// names it grdn-<Gordon id> and branches it kelos/task-<Gordon id> once
-// the ledger keys the task's runs by its Gordon id, while its notices and
-// writes still target the task by its task key.
-func TestTaskRunsKeyedByGordonID(t *testing.T) {
-	t.Run("start command", func(t *testing.T) {
-		_, fd := decideCmd(t, router(), event.Command{Name: event.CommandStart},
-			route.State{Task: openTask(nil, "claude-opus")}, keyedByGordonID(replay.Ledger{}))
-		rn := onlyRun(t, fd)
-		if rn.Name != "grdn-900-sillage-impl-opus" || rn.Branch != "kelos/task-900" ||
-			rn.Identity.TaskID != 5 || rn.Identity.GordonTaskID != gordonTask {
-			t.Fatalf("run %s on %s, identity %+v", rn.Name, rn.Branch, rn.Identity)
-		}
-		want := []string{"submit-task:kelos/kelos-agents/grdn-900-sillage-impl-opus",
-			"post-notice:task/5:start:grdn-900-sillage-impl-opus"}
-		if got := keys(fd.Actions); !slices.Equal(got, want) {
-			t.Errorf("actions %v, want %v", got, want)
-		}
-	})
-	t.Run("follow-up", func(t *testing.T) {
-		_, fd := decideDo(t, router(), messageID, fresh(5, 136, nil, "claude-opus"), keyedByGordonID(rowStatus(route.StatusRunning)))
-		rn := onlyRun(t, fd)
-		if rn.Name != "grdn-900-sillage-followup-msg42" || rn.Branch != "kelos/task-900" {
-			t.Fatalf("run %s on %s", rn.Name, rn.Branch)
-		}
-	})
-	t.Run("do on a task not started", func(t *testing.T) {
-		_, fd := decideDo(t, router(), messageID, fresh(5, 136, nil, "claude-opus"), keyedByGordonID(replay.Ledger{}))
-		rn := onlyRun(t, fd)
-		if rn.Name != "grdn-900-sillage-impl-opus" || rn.Branch != "kelos/task-900" || rn.Identity.TaskBranch() != "kelos/task-900" {
-			t.Fatalf("run %s on %q, task branch %q", rn.Name, rn.Branch, rn.Identity.TaskBranch())
-		}
-	})
-	t.Run("wake", func(t *testing.T) {
-		wake := event.Command{Key: "gordon-wake-3", Name: event.CommandWake, Wake: 3}
-		d := router().DecideAuthenticated(gordonCmd(t, wake), wakeState(openTask(nil, "claude-opus")),
-			keyedByGordonID(rowStatus(route.StatusRunning)))
-		rn := onlyRun(t, d.Families[0])
-		if rn.Name != "grdn-900-sillage-wake-w3" || rn.Branch != "kelos/task-900" {
-			t.Fatalf("run %s on %s", rn.Name, rn.Branch)
-		}
-	})
-	t.Run("post-merge step", func(t *testing.T) {
-		st := route.State{Task: fresh(5, 136, nil), Steps: bound(succeeded("s1")), Synced: ptr(true)}
-		fd, _ := stepsFamily(t, stepsRouter(), st, keyedByGordonID(replay.Ledger{}))
-		rn := onlyRun(t, fd)
-		if rn.Name != "grdn-900-sillage-step2-01234567" || rn.Identity.GordonTaskID != gordonTask {
-			t.Fatalf("run %s, identity %+v", rn.Name, rn.Identity)
-		}
-	})
 }
 
 // taskBranchPR is openPR on task 5's kelos/task-<Gordon id> branch.

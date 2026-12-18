@@ -56,13 +56,13 @@ func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
 	cfg := profile.Defaults()
 	proj := cfg.Projects[0].Name
 	ev := prCommentEvent(cfg)
-	agent := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
-		HeadRef: "kelos/task-7"}}
-	linked := &fakeLinked{agents: map[int64]string{5: "gpt-sol"}, defaults: map[string]string{proj: "claude-sonnet"},
-		suggestions: map[int64]bool{5: true},
-		resources:   map[int64]route.Resources{5: {Cores: "cores:8", Memory: "memory:16"}}}
-	st, err := StateReader{Config: cfg, Refs: sevenIsFive(), PRs: agent, Linked: linked, Tasks: taskFive()}.Read(context.Background(), ev, replay.Ledger{})
-	want := route.PRTask{Ref: run.GordonRef(7), ID: 5, Agent: "gpt-sol", DefaultAgent: "claude-sonnet",
+	agent := fixedPRs{pr: event.PullRequest{Number: 3, Repository: cfg.Projects[0].Repository, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
+		HeadRef: "kelos/task-5"}}
+	linked := &fakeLinked{projects: map[int64]string{5: proj}, agents: map[int64]string{5: "gpt-sol"},
+		defaults: map[string]string{proj: "claude-sonnet"}, suggestions: map[int64]bool{5: true},
+		resources: map[int64]route.Resources{5: {Cores: "cores:8", Memory: "memory:16"}}}
+	st, err := StateReader{Config: cfg, PRs: agent, Linked: linked, Tasks: taskFive()}.Read(context.Background(), ev, replay.Ledger{})
+	want := route.PRTask{Ref: run.GordonRef(5), ID: 5, Agent: "gpt-sol", DefaultAgent: "claude-sonnet",
 		Labels: []string{"cores:4"}, FixSuggestions: true, Resources: route.Resources{Cores: "cores:8", Memory: "memory:16"}}
 	if err != nil || st.PRTask == nil || st.PRTask.ID != want.ID || st.PRTask.Ref != want.Ref || st.PRTask.Agent != want.Agent ||
 		st.PRTask.DefaultAgent != want.DefaultAgent || !slices.Equal(st.PRTask.Labels, want.Labels) ||
@@ -74,9 +74,32 @@ func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
 	}
 	byHand := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen, HeadRef: "feature"}}
 	tasks := taskFive()
-	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), PRs: byHand, Linked: linked, Tasks: tasks}.Read(context.Background(), ev, replay.Ledger{})
+	st, err = StateReader{Config: cfg, PRs: byHand, Linked: linked, Tasks: tasks}.Read(context.Background(), ev, replay.Ledger{})
 	if err != nil || st.PRTask == nil || st.PRTask.ID != 0 || st.PRTask.DefaultAgent != "claude-sonnet" || tasks.reads != 0 {
 		t.Errorf("hand PR: linked task %+v (%v), %d task reads; want the project default alone", st.PRTask, err, tasks.reads)
+	}
+}
+
+// TestStateReaderLinkedTaskWithoutARow: a branch naming a Gordon id no
+// task row has links no task (ID 0, no fix-suggestions flag) and reads
+// no labels, its runs still leading with the branch's id.
+func TestStateReaderLinkedTaskWithoutARow(t *testing.T) {
+	cfg := profile.Defaults()
+	proj := cfg.Projects[0].Name
+	agent := fixedPRs{pr: event.PullRequest{Number: 3, Repository: cfg.Projects[0].Repository, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
+		HeadRef: "kelos/task-5"}}
+	linked := &fakeLinked{defaults: map[string]string{proj: "claude-sonnet"}}
+	tasks := taskFive()
+	st, err := StateReader{Config: cfg, PRs: agent, Linked: linked, Tasks: tasks}.Read(context.Background(),
+		prCommentEvent(cfg), replay.Ledger{})
+	want := route.PRTask{Ref: run.GordonRef(5), DefaultAgent: "claude-sonnet"}
+	if err != nil || st.PRTask == nil || st.PRTask.ID != 0 || st.PRTask.Ref != want.Ref ||
+		st.PRTask.DefaultAgent != want.DefaultAgent || st.PRTask.FixSuggestions || len(st.PRTask.Labels) != 0 ||
+		tasks.reads != 0 {
+		t.Fatalf("linked task %+v (%v) after %d task reads, want %+v", st.PRTask, err, tasks.reads, want)
+	}
+	if st.PRTask.GordonID() != 5 {
+		t.Errorf("runs lead with %d, want the branch's 5", st.PRTask.GordonID())
 	}
 }
 
@@ -87,32 +110,33 @@ func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
 func TestStateReaderLinkedTaskFailures(t *testing.T) {
 	cfg := profile.Defaults()
 	ev := prCommentEvent(cfg)
-	agent := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
-		HeadRef: "kelos/task-7"}}
+	agent := fixedPRs{pr: event.PullRequest{Number: 3, Repository: cfg.Projects[0].Repository, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
+		HeadRef: "kelos/task-5"}}
+	rowOfFive := map[int64]string{5: cfg.Projects[0].Name}
 	down := errors.New("rows down")
-	st, err := StateReader{Config: cfg, Refs: sevenIsFive(), PRs: agent, Linked: &fakeLinked{err: down}, Tasks: taskFive()}.Read(context.Background(), ev,
+	st, err := StateReader{Config: cfg, PRs: agent, Linked: &fakeLinked{err: down}, Tasks: taskFive()}.Read(context.Background(), ev,
 		replay.Ledger{})
 	if !errors.Is(err, down) || st.PRTask != nil || st.PullRequest == nil {
 		t.Errorf("row failure: %+v, %v", st.PRTask, err)
 	}
-	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), PRs: agent, Tasks: taskFive()}.Read(context.Background(), ev, replay.Ledger{})
+	st, err = StateReader{Config: cfg, PRs: agent, Tasks: taskFive()}.Read(context.Background(), ev, replay.Ledger{})
 	if !errors.Is(err, errNoLinkedTasks) || st.PRTask != nil {
 		t.Errorf("no reader: %+v, %v", st.PRTask, err)
 	}
 	unavailable := taskFive()
 	unavailable.down = true
-	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), PRs: agent, Linked: &fakeLinked{}, Tasks: unavailable}.Read(context.Background(), ev,
+	st, err = StateReader{Config: cfg, PRs: agent, Linked: &fakeLinked{projects: rowOfFive}, Tasks: unavailable}.Read(context.Background(), ev,
 		replay.Ledger{})
 	if upstream.ClassOf(err) != upstream.Unavailable || st.PRTask != nil {
 		t.Errorf("tasks down: %+v, %v", st.PRTask, err)
 	}
 	gone := &fakeTasks{tasks: map[int64]event.Task{}, comments: map[int64][]event.TaskComment{}}
-	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), PRs: agent, Linked: &fakeLinked{agents: map[int64]string{5: "gpt-sol"}}, Tasks: gone}.Read(
+	st, err = StateReader{Config: cfg, PRs: agent, Linked: &fakeLinked{projects: rowOfFive, agents: map[int64]string{5: "gpt-sol"}}, Tasks: gone}.Read(
 		context.Background(), ev, replay.Ledger{})
 	if err != nil || st.PRTask == nil || st.PRTask.Agent != "gpt-sol" || len(st.PRTask.Labels) != 0 {
 		t.Errorf("task gone: %+v, %v; want the row's agent and no labels", st.PRTask, err)
 	}
-	st, err = StateReader{Config: cfg, Refs: sevenIsFive(), PRs: agent, Tasks: gone, Linked: &fakeLinked{
+	st, err = StateReader{Config: cfg, PRs: agent, Tasks: gone, Linked: &fakeLinked{projects: rowOfFive,
 		resources: map[int64]route.Resources{5: {Cores: "cores:8"}}}}.Read(context.Background(), ev, replay.Ledger{})
 	if err != nil || st.PRTask == nil || st.PRTask.Resources != (route.Resources{Cores: "cores:8"}) {
 		t.Errorf("task gone: %+v, %v; want the row's cores choice", st.PRTask, err)

@@ -97,7 +97,7 @@ func (w *StallWatch) notify(ctx context.Context) error {
 }
 
 // askTask is the task of an ask-session action value
-// (<task key>/<key>).
+// (<Gordon id>/<key>).
 func askTask(value string) (int64, bool) {
 	id, _, ok := strings.Cut(value, "/")
 	if !ok {

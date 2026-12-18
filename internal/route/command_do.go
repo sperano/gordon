@@ -38,7 +38,7 @@ func (r Router) cmdDo(ev event.Event, proj profile.Project, t event.Task, st Sta
 		c := *ev.Command
 		c.Name = event.CommandStart
 		res := r.runCommand(c, proj, t, st, led)
-		res.status = r.commandStatus(c, proj, t, res)
+		res.status = commandStatus(c, t, res)
 		return r.commandDecision(ev, res)
 	}
 	fd := r.family(run.TaskFollowUp, proj.Name)
@@ -47,7 +47,7 @@ func (r Router) cmdDo(ev event.Event, proj profile.Project, t event.Task, st Sta
 	} else {
 		r.followUp(&fd, led, proj, t, request{message: ev.InboxID})
 	}
-	return Decision{Families: []FamilyDecision{fd}, StatusChange: r.followUpStatus(proj, t, fd)}
+	return Decision{Families: []FamilyDecision{fd}, StatusChange: followUpStatus(t, fd)}
 }
 
 // followsUp reports a task whose do is a follow-up of its work: open,

@@ -153,9 +153,6 @@ func TestChainStepsFromItsRow(t *testing.T) {
 			if len(fd.Starts) != c.starts {
 				t.Errorf("starts %v, want %d", fd.Starts, c.starts)
 			}
-			if c.status != nil {
-				c.status.Seed = d.StatusChange.Seed
-			}
 			expectChange(t, d.StatusChange, c.status)
 		})
 	}

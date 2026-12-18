@@ -13,7 +13,7 @@ type PRTask struct {
 	// Gordon id, as read (run.ParseBranch), which leads its runs' names
 	// (GordonID) whether or not a row has it; zero when the pull request
 	// has none (one opened by hand on another branch, an image-build pin,
-	// an onboarding pull request). ID is that task's ledger key; 0 without
+	// an onboarding pull request). ID is that task's Gordon id; 0 without
 	// a task, or when no task row has that Gordon id.
 	Ref run.TaskRef `json:"ref,omitzero"`
 	ID  int64       `json:"id,omitempty"`

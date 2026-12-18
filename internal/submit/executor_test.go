@@ -125,20 +125,21 @@ func unblocked(id int64, variant string, labels ...string) event.Task {
 		Assignees: []string{variant}, Relations: event.Relations{BlockedBy: []event.Related{{ID: id + 1, Done: true}}}}
 }
 
-// implName is the name of the implementation run of imported task id by
+// implName is the name of the implementation run of task id by
 // variant, its row given first.
 func (e *env) implName(t *testing.T, id int64, variant string) string {
 	t.Helper()
-	gordon := storetest.KeyedTaskGordonID(t, e.dbURL, id, "gordon")
+	storetest.Task(t, e.dbURL, id, "gordon")
 	return run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: variant, TaskID: id,
-		GordonTaskID: gordon}.Name()
+		GordonTaskID: id}.Name()
 }
 
-// taskBranch is the agent branch of imported task id,
-// kelos/task-<Gordon id>, its row given first.
+// taskBranch is the agent branch of task id, kelos/task-<id>, its row
+// given first.
 func (e *env) taskBranch(t *testing.T, id int64) string {
 	t.Helper()
-	return run.GordonRef(storetest.KeyedTaskGordonID(t, e.dbURL, id, "gordon")).Branch()
+	storetest.Task(t, e.dbURL, id, "gordon")
+	return run.GordonRef(id).Branch()
 }
 
 // implement stores a task.updated for task id, its row queued for its
@@ -148,7 +149,7 @@ func (e *env) implement(t *testing.T, id int64, variant string) string {
 	t.Helper()
 	name := e.implName(t, id, variant)
 	// Its status label shown, the decision queues the submission alone.
-	storetest.Exec(t, e.dbURL, `UPDATE tasks SET status = 'queued' WHERE task_key = $1`, id)
+	storetest.Exec(t, e.dbURL, `UPDATE tasks SET status = 'queued' WHERE id = $1`, id)
 	task := unblocked(id, variant, "gordon:running")
 	e.tasks.mu.Lock()
 	e.tasks.m[id] = task

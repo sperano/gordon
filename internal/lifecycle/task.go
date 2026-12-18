@@ -21,7 +21,7 @@ type Label struct {
 
 // Task is a task as the lifecycle reads it (Executor.gordonTask).
 type Task struct {
-	// ID is its task key; Index its Gordon id.
+	// ID is its Gordon id; Index the same.
 	ID        int64
 	ProjectID int64
 	Title     string

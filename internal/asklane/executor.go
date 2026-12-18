@@ -64,11 +64,10 @@ type Store interface {
 	RecordKeyedEntry(ctx context.Context, e store.TranscriptEntry) error
 	LastKeyedEntry(ctx context.Context, task int64, prefix string) (store.TranscriptEntry, error)
 	TranscriptKeyRecorded(ctx context.Context, key string) (bool, error)
-	// TaskByKey is the Gordon id (and row) of the task keyed key (its
-	// task key, or a Gordon-only task's Gordon id), which the message
-	// names; pgx.ErrNoRows when it has no row yet.
+	// TaskByKey is the Gordon id (and row) of the task of Gordon id taskID, which
+	// the message names; pgx.ErrNoRows when it has no row yet.
 	TaskByKey(ctx context.Context, taskID int64) (int64, store.TaskRow, error)
-	// GlobalChatTask is the global chat task's Gordon id and task key
+	// GlobalChatTask is the global chat task's Gordon id, twice
 	// (store.ErrNoGlobalChat without one).
 	GlobalChatTask(ctx context.Context) (id, key int64, err error)
 }

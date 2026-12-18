@@ -13,7 +13,7 @@ import (
 // web app's commands they store.
 type Store interface {
 	TaskView(ctx context.Context, id int64) (store.TaskView, error)
-	// GlobalChatTask is the global chat task's Gordon id and task key
+	// GlobalChatTask is the global chat task's Gordon id, twice
 	// (store.ErrNoGlobalChat without one).
 	GlobalChatTask(ctx context.Context) (id, key int64, err error)
 	// GlobalSessionState is the owner's choice of the global chat's
@@ -94,15 +94,14 @@ type Store interface {
 	SetTaskPriority(ctx context.Context, id int64, p store.TaskPriority) (bool, error)
 	// SnoozeTask sets a task's snooze (store.Store.SnoozeTask).
 	SnoozeTask(ctx context.Context, id int64, s store.Snooze) (store.Snooze, error)
-	// AgentSubtasksOf are the subtasks the agent of task (its task key)
+	// AgentSubtasksOf are the subtasks the agent of task (its Gordon id)
 	// created, and its pending wake.
 	AgentSubtasksOf(ctx context.Context, task int64) (route.AgentSubtasks, error)
-	// ProposalOf is the proposal task (its task key) was created for,
+	// ProposalOf is the proposal task (its Gordon id) was created for,
 	// ID 0 when it is no agent's subtask.
 	ProposalOf(ctx context.Context, task int64) (store.OwnProposal, error)
-	// TaskIDByKey is the task of a task key (store.TaskRow.Key): a
-	// task key, or a Gordon-only task's Gordon id; TaskAttachments a
-	// task's attachments.
+	// TaskIDByKey is the Gordon id of the task of a Gordon id
+	// (store.TaskRow.Key); TaskAttachments a task's attachments.
 	TaskIDByKey(ctx context.Context, key int64) (int64, error)
 	TaskAttachments(ctx context.Context, id int64) ([]store.StoredAttachment, error)
 	// UploadStore attaches uploads to an existing task.

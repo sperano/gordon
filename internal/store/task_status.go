@@ -45,42 +45,18 @@ func changeStatus(ctx context.Context, tx pgx.Tx, dec route.Decision) (bool, err
 // status change); a row deleted already keeps its first time.
 func markDeleted(ctx context.Context, tx pgx.Tx, taskID int64) error {
 	_, err := tx.Exec(ctx, `UPDATE tasks SET deleted_at = now(), updated_at = now()
-		WHERE task_key = $1 AND deleted_at IS NULL`, taskID)
+		WHERE id = $1 AND deleted_at IS NULL`, taskID)
 	if err != nil {
 		return fmt.Errorf("mark task %d deleted: %w", taskID, err)
 	}
 	return nil
 }
 
-// seedTaskSQL creates the row of task key $1 when no task has it, from
-// its seed (project $2, title $3, mode $5 and ops target $7), in status
-// $4, its agent, effort and fix-suggestions flag its project's defaults
-// ($6 without settings); a task with a row keeps it as it is, a Gordon-only
-// task (whose task key $1 is) included, and spends no Gordon id
-// (upsertTasks says why).
-const seedTaskSQL = `INSERT INTO tasks
-		(task_key, project, title, status, mode, agent, effort, flag_fix_suggestions, ops_target)
-	SELECT $1, $2, $3, $4, $5, ps.default_agent, ps.default_effort, coalesce(ps.fix_suggestions, $6), nullif($7, '')
-	FROM (SELECT $2::text AS project) p LEFT JOIN project_settings ps ON ps.project = p.project
-	WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE task_key = $1)
-	ON CONFLICT (task_key) DO NOTHING`
-
 // applyStatus sets the task row's status to c's when the row's is one of
-// c.From (any when empty), or creates the row in that status from c.Seed
-// when the task has none (its agent, effort and fix-suggestions flag its
-// project's defaults); it reports whether the row's status changed. The
-// global chat task's status is never written.
+// c.From (any when empty); it reports whether the row's status changed.
+// A task without a row changes nothing. The global chat task's status is
+// never written.
 func applyStatus(ctx context.Context, tx pgx.Tx, c *route.StatusChange) (bool, error) {
-	if s := c.Seed; s != nil {
-		tag, err := tx.Exec(ctx, seedTaskSQL, c.TaskID, s.Project, s.Title, c.Status, string(ModeOf(s.Mode)),
-			DefaultFixSuggestions, string(profile.TargetOf(s.Mode)))
-		if err != nil {
-			return false, err
-		}
-		if tag.RowsAffected() > 0 {
-			return true, fireWakesOf(ctx, tx, []int64{c.TaskID})
-		}
-	}
 	// The row is locked even when its status stays, so a retraction
 	// settling the task's status (SettleTaskStatus) sees this decision's
 	// runs or comes before it.
@@ -102,7 +78,7 @@ func applyStatus(ctx context.Context, tx pgx.Tx, c *route.StatusChange) (bool, e
 		from = []string{}
 	}
 	tag, err := tx.Exec(ctx, `UPDATE tasks SET status = $2, updated_at = now()
-		WHERE task_key = $1 AND status <> $2 AND (cardinality($3::text[]) = 0 OR status = ANY($3))
+		WHERE id = $1 AND status <> $2 AND (cardinality($3::text[]) = 0 OR status = ANY($3))
 			AND origin IS DISTINCT FROM '`+string(OriginGlobalChat)+`'`,
 		c.TaskID, status, from)
 	if err != nil || tag.RowsAffected() == 0 {

@@ -21,7 +21,7 @@ type subtaskPlan struct {
 }
 
 // SubtaskCreateKey is the create key of the subtask a create-subtask
-// action of parent (its task key) with command key key creates.
+// action of parent (its Gordon id) with command key key creates.
 func SubtaskCreateKey(parent int64, key string) string {
 	return store.CreateKey(store.CreateSubtask, fmt.Sprintf("%d/%s", parent, key))
 }

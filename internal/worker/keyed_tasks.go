@@ -11,12 +11,12 @@ import (
 	"github.com/sperano/gordon/internal/upstream"
 )
 
-// GordonTasks reads a task by its task key (store.Store).
+// GordonTasks reads a task by its Gordon id (store.Store).
 type GordonTasks interface {
 	GordonTaskByKey(ctx context.Context, key int64) (store.GordonTask, bool, error)
 }
 
-// KeyedTasks reads a task by its task key (store.TaskRow.Key), as the
+// KeyedTasks reads a task by its Gordon id (store.TaskRow.Key), as the
 // router reads one: from its row, labels and relations.
 type KeyedTasks struct {
 	Config profile.Config
@@ -41,7 +41,7 @@ func (k KeyedTasks) Task(ctx context.Context, key int64) (event.Task, error) {
 	return k.gordonTask(g), nil
 }
 
-// gordonTask is the task g as a fresh read shows a task: its task key
+// gordonTask is the task g as a fresh read shows a task: its Gordon id
 // as its id, its project's id from the configuration (0 for a
 // project Gordon does not route), its labels as their creators made
 // them, its agent as its one assignee, its origin, its mode and ops

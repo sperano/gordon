@@ -98,7 +98,7 @@ func triageTasks(ctx context.Context, tx pgx.Tx, label string, snap *AlertSnapsh
 	for i, c := range snap.Pending {
 		keys[i] = c.Key
 	}
-	rows, err := tx.Query(ctx, `SELECT k.key, t.task_key, t.status IN ('done', 'wont_do'), coalesce(t.description, '')
+	rows, err := tx.Query(ctx, `SELECT k.key, t.id, t.status IN ('done', 'wont_do'), coalesce(t.description, '')
 		FROM unnest($2::text[]) AS k(key)
 		JOIN tasks t ON position(k.key in coalesce(t.description, '')) > 0
 		WHERE t.deleted_at IS NULL

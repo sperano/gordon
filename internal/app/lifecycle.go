@@ -22,7 +22,7 @@ import (
 )
 
 // taskKinds are the action kinds the task lifecycle's writer performs,
-// on the task provider's targets (task/<task key>, task/project/<id>).
+// on the task provider's targets (task/<Gordon id>, task/project/<id>).
 var taskKinds = []action.Kind{action.AddLabel, action.RemoveLabel, action.MarkDone, action.PostNotice,
 	action.Assign, action.AssignIfUnassigned, action.SyncLabel, action.Notify, action.CreatePushTask,
 	action.CreateMajorTask, action.SetRelation, action.CreateSubtask, action.CreateTask, action.SetAgent,

@@ -45,7 +45,7 @@ type Store struct {
 	SettingsNow time.Time
 	// Asks are the ask lanes' activity, by "<project>/<session>".
 	Asks map[string]store.AskActivity
-	// Subtasks are the agent subtasks of each parent, by task key.
+	// Subtasks are the agent subtasks of each parent, by Gordon id.
 	Subtasks map[int64]route.AgentSubtasks
 	// Attachments are the imported attachments, by Gordon task id;
 	// Content their content, by attachment id.
@@ -110,7 +110,7 @@ func (s *Store) view(id int64) (store.TaskView, bool) {
 	return store.TaskView{}, false
 }
 
-// keyed is v with its task key, as the store's reads give it: the one
+// keyed is v with its Gordon id, as the store's reads give it: the one
 // the view sets, else its Gordon id.
 func keyed(v store.TaskView) store.TaskView {
 	v.Row.Key = cmp.Or(v.Row.Key, v.ID)
