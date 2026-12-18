@@ -215,7 +215,7 @@ func WebPushNotification(id int64) Action { return New(WebPush, Notification(id)
 // Task is a task target, task/<Gordon id>.
 func Task(id int64) Target { return Target(fmt.Sprintf("%s%d", TaskPrefix, id)) }
 
-// TaskProject is a project target, task/project/<project's Vikunja id>.
+// TaskProject is a project target, task/project/<project id>.
 func TaskProject(id int64) Target { return Target(fmt.Sprintf("%sproject/%d", TaskPrefix, id)) }
 
 // TaskComment is a comment target, task/comment/<id>: only the retired

@@ -47,7 +47,7 @@ func TestModeOfCoversEveryOpsMode(t *testing.T) {
 
 // projections are the project-status actions queued on inbox row id, as
 // key family/project: a status change no longer queues any (Gordon no
-// longer projects a task's status onto Vikunja).
+// longer projects a task's status anywhere).
 func projections(t *testing.T, dbURL string, id int64) []string {
 	t.Helper()
 	conn, err := pgx.Connect(ctx, dbURL)

@@ -91,8 +91,8 @@ describe('storedNotice', () => {
 			text: '“Fix it” was not created in gordon: refused: unknown-agent.',
 			notCreated: true
 		});
-		expect(storedNotice(task({ state: 'failed', reason: 'no Vikunja user' }))).toEqual({
-			text: '“Fix it” was not created in gordon: failed: no Vikunja user.',
+		expect(storedNotice(task({ state: 'failed', reason: 'no agent user' }))).toEqual({
+			text: '“Fix it” was not created in gordon: failed: no agent user.',
 			notCreated: true
 		});
 	});
@@ -109,7 +109,7 @@ describe('fades', () => {
 		[{ state: 'recorded' }, true],
 		[{ state: 'waiting' }, false],
 		[{ state: 'refused', unchanged: false, reason: 'unknown-agent' }, false],
-		[{ state: 'failed', reason: 'no Vikunja user' }, false],
+		[{ state: 'failed', reason: 'no agent user' }, false],
 		[{ state: 'unknown' }, false]
 	])('clears the notice of %o by itself: %s', (o, want) => {
 		expect(fades(o)).toBe(want);

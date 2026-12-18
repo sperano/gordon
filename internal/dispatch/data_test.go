@@ -37,7 +37,7 @@ func TestTaskRunsGetTheirMCPToken(t *testing.T) {
 	var minted []int64
 	b := dispatch.Builder{Routing: profile.Defaults(), Config: tokenConfig(t, run.TaskImplement),
 		MCPTokens: minter{&minted}}
-	rn, _ := preparedBy(t, b, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
+	rn, _ := preparedBy(t, b, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
 	if !strings.HasSuffix(rn.Task.Spec.Prompt, "\nmcp-token=tok-2051") || len(minted) != 1 || minted[0] != taskID {
 		t.Fatalf("prompt %q, minted %v", rn.Task.Spec.Prompt, minted)
 	}
@@ -45,7 +45,7 @@ func TestTaskRunsGetTheirMCPToken(t *testing.T) {
 
 func TestMCPTokenIsUnsetWithoutAMinter(t *testing.T) {
 	b := dispatch.Builder{Routing: profile.Defaults(), Config: tokenConfig(t, run.TaskImplement)}
-	fd := decided(t, b, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
+	fd := decided(t, b, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
 	if fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeTemplate || len(fd.Runs) != 0 {
 		t.Fatalf("%s %s with %d runs", fd.Outcome, fd.Reason, len(fd.Runs))
 	}
@@ -78,7 +78,7 @@ func TestMCPTokenIsUnsetForPRFollowUps(t *testing.T) {
 // Task whose templates do not name it.
 func TestMCPTokenChangesNoGolden(t *testing.T) {
 	var minted []int64
-	s := taskUpdated(vikunjaTask(gordonID), "claude-opus")
+	s := taskUpdated(blockedTask(gordonID), "claude-opus")
 	with, _ := preparedBy(t, dispatch.Builder{Routing: profile.Defaults(), Config: fixture(t), MCPTokens: minter{&minted}},
 		s, run.TaskImplement)
 	without, _ := prepared(t, fixture(t), s, run.TaskImplement)

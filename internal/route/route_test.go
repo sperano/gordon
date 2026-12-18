@@ -27,7 +27,7 @@ func signed(t *testing.T, source event.Source, headers map[string]string, body a
 		t.Fatal(err)
 	}
 	if source == event.SourceTask {
-		// Vikunja is no signed source any more: its deliveries are the
+		// The task source signs nothing: its deliveries are the
 		// worker's own (task.updated re-decisions), decided with
 		// DecideAuthenticated.
 		return event.Delivery{Source: source, Headers: headers, Body: raw}

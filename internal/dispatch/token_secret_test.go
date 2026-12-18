@@ -51,7 +51,7 @@ func TestTaskRunsReadTheirTokenFromItsSecret(t *testing.T) {
 	var minted []int64
 	b := dispatch.Builder{Routing: profile.Defaults(), Config: secretConfig(t, run.TaskImplement, secretTemplated),
 		MCPTokens: minter{&minted}}
-	rn, _ := preparedBy(t, b, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
+	rn, _ := preparedBy(t, b, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
 	po := rn.Task.Spec.Worker.PodOverrides
 	for where, env := range map[string][]json.RawMessage{"env": po.Env, "init env": initEnv(t, po, "x-token")} {
 		e, ok := envEntry(env, tokenEnvName)
@@ -76,7 +76,7 @@ func TestTaskRunsReadTheirTokenFromItsSecret(t *testing.T) {
 
 func TestMCPTokenSecretIsUnsetWithoutAMinter(t *testing.T) {
 	b := dispatch.Builder{Routing: profile.Defaults(), Config: secretConfig(t, run.TaskImplement, secretTemplated)}
-	fd := decided(t, b, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
+	fd := decided(t, b, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
 	if fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeTemplate || len(fd.Runs) != 0 {
 		t.Fatalf("%s %s with %d runs", fd.Outcome, fd.Reason, len(fd.Runs))
 	}
@@ -103,7 +103,7 @@ func TestAnotherTasksTokenSecretIsNotGranted(t *testing.T) {
 		"its own, without a minter": {Routing: profile.Defaults(),
 			Config: secretConfig(t, run.TaskImplement, ownTokenSecret)},
 	} {
-		fd := decided(t, b, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
+		fd := decided(t, b, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
 		if fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeSecretNotGranted || len(fd.Runs) != 0 {
 			t.Errorf("%s: %s %s with %d runs", name, fd.Outcome, fd.Reason, len(fd.Runs))
 		}

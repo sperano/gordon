@@ -36,7 +36,7 @@ func prepareWith(t *testing.T, cfg dispatch.Config, s sample) route.Decision {
 // configuration that still uses Context.comments does.
 func withCommentsPrompt(cfg dispatch.Config) dispatch.Config {
 	f := cfg.Families[run.TaskImplement]
-	f.Prompt = "<vikunja-comments>\n{{.Context.comments}}\n</vikunja-comments>"
+	f.Prompt = "<task-comments>\n{{.Context.comments}}\n</task-comments>"
 	cfg.Families[run.TaskImplement] = f
 	return cfg
 }
@@ -44,7 +44,7 @@ func withCommentsPrompt(cfg dispatch.Config) dispatch.Config {
 // TestCommentsSettingsIgnored: Gordon reads no comments any more, so the
 // removed comments settings leave Context.comments empty, whatever they say.
 func TestCommentsSettingsIgnored(t *testing.T) {
-	const empty = "<vikunja-comments>\n\n</vikunja-comments>"
+	const empty = "<task-comments>\n\n</task-comments>"
 	cases := map[string]func(*dispatch.Config){
 		"defaults":     func(*dispatch.Config) {},
 		"comments on":  func(c *dispatch.Config) { c.Comments = true },
@@ -56,7 +56,7 @@ func TestCommentsSettingsIgnored(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cfg := withCommentsPrompt(fixture(t))
 			edit(&cfg)
-			dec := prepareWith(t, cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"))
+			dec := prepareWith(t, cfg, taskUpdated(blockedTask(gordonID), "claude-opus"))
 			if got := dec.Families[0].Runs[0].Task.Spec.Prompt; got != empty {
 				t.Fatalf("prompt %q, want %q", got, empty)
 			}
@@ -72,7 +72,7 @@ func TestGordonOnlyIsAlwaysTrue(t *testing.T) {
 	f := cfg.Families[run.TaskImplement]
 	f.Prompt = "gordon_only={{.gordon_only}} task={{.task}}"
 	cfg.Families[run.TaskImplement] = f
-	dec := prepareWith(t, cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"))
+	dec := prepareWith(t, cfg, taskUpdated(blockedTask(gordonID), "claude-opus"))
 	want := "gordon_only=true task=" + strconv.FormatInt(taskID, 10)
 	if got := dec.Families[0].Runs[0].Task.Spec.Prompt; got != want {
 		t.Fatalf("prompt %q, want %q", got, want)
@@ -109,10 +109,10 @@ func prepareTranscript(t *testing.T, cfg dispatch.Config, tr *fakeTranscripts, s
 func transcriptBlock(text string) string { return "<transcript>\n" + text + "\n</transcript>" }
 
 // sampleRendered is sampleTranscript as the prompt quotes it.
-const sampleRendered = `[2026-12-01 09:00 UTC] eric created the task "Ship the thing" <https://vikunja.example/tasks/2051>
+const sampleRendered = `[2026-12-01 09:00 UTC] eric created the task "Ship the thing"
 
-[2026-12-01 09:05 UTC] eric (owner) <https://vikunja.example/tasks/2051#comment-1>:
-<p>earlier</p>
+[2026-12-01 09:05 UTC] eric (owner) <message/1>:
+earlier
 
 [2026-12-01 09:06 UTC] run grdn-2051-gordon-impl-opus (claude-opus) queued`
 
@@ -120,7 +120,7 @@ const sampleRendered = `[2026-12-01 09:00 UTC] eric created the task "Ship the t
 // quotes its task's transcript, read once, without the entry the
 // delivery itself may have recorded on an earlier attempt.
 func TestTranscriptReadLeavesOutTheDecidedDelivery(t *testing.T) {
-	s := messageSent(vikunjaTask(gordonID, "pr open"))
+	s := messageSent(blockedTask(gordonID, "pr open"))
 	ev, err := event.Parse(s.delivery)
 	if err != nil {
 		t.Fatal(err)
@@ -161,12 +161,12 @@ func TestTranscriptReadAddsTheMessageOfADoStart(t *testing.T) {
 		// added is the entry rendered after sampleRendered, "" for none.
 		added string
 	}{
-		{"do on a task not started", messageSent(vikunjaTask(gordonID)), run.TaskCommand, doStartRendered},
-		{"ask's do on a task not started", askMessageSent(vikunjaTask(gordonID), "claude-opus"), run.TaskCommand,
+		{"do on a task not started", messageSent(blockedTask(gordonID)), run.TaskCommand, doStartRendered},
+		{"ask's do on a task not started", askMessageSent(blockedTask(gordonID), "claude-opus"), run.TaskCommand,
 			"[2026-12-01 09:07 UTC] claude-opus (ask, relaying the owner's instruction in its own words) " +
 				"<ask-for-owner/message/42>:\n" + messageText},
-		{"do on a started task", messageSent(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp, ""},
-		{"start", taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement, ""},
+		{"do on a started task", messageSent(blockedTask(gordonID, "pr open")), run.TaskFollowUp, ""},
+		{"start", taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -206,7 +206,7 @@ func TestTranscriptUnreadableSaysSo(t *testing.T) {
 	}
 	for name, tr := range cases {
 		t.Run(name, func(t *testing.T) {
-			dec := prepareTranscript(t, fixture(t), tr, taskUpdated(vikunjaTask(gordonID), "claude-opus"))
+			dec := prepareTranscript(t, fixture(t), tr, taskUpdated(blockedTask(gordonID), "claude-opus"))
 			prompt := dec.Families[0].Runs[0].Task.Spec.Prompt
 			if !strings.Contains(prompt, transcriptBlock(transcript.NoteUnavailable)) {
 				t.Fatalf("prompt lacks the unavailable note:\n%s", prompt)
@@ -235,7 +235,7 @@ func TestTranscriptCapKeepsTheNewestEntries(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cfg := fixture(t)
 			cfg.TranscriptMaxBytes = tc.cap
-			dec := prepareTranscript(t, cfg, &fakeTranscripts{t: tc.t}, taskUpdated(vikunjaTask(gordonID), "claude-opus"))
+			dec := prepareTranscript(t, cfg, &fakeTranscripts{t: tc.t}, taskUpdated(blockedTask(gordonID), "claude-opus"))
 			prompt := dec.Families[0].Runs[0].Task.Spec.Prompt
 			if !strings.Contains(prompt, transcriptBlock(tc.want)) {
 				t.Fatalf("prompt lacks %q:\n%s", tc.want, prompt)
@@ -266,22 +266,22 @@ func withReviewPod(edit func(*dispatch.Pod), reason string) unbuildable {
 func TestUnbuildableTaskRejectsTheFamily(t *testing.T) {
 	cases := map[string]unbuildable{
 		"no template": {func(c *dispatch.Config) { delete(c.Families, run.TaskFollowUp) },
-			messageSent(vikunjaTask(gordonID, "pr open")), "task-spec-no-task-template"},
+			messageSent(blockedTask(gordonID, "pr open")), "task-spec-no-task-template"},
 		"missing variable": {func(c *dispatch.Config) {
 			f := c.Families[run.TaskImplement]
 			f.Prompt = "Task {{.task}} for {{.nobody}}"
 			c.Families[run.TaskImplement] = f
-		}, taskUpdated(vikunjaTask(gordonID), "claude-opus"), "task-spec-task-template-invalid"},
+		}, taskUpdated(blockedTask(gordonID), "claude-opus"), "task-spec-task-template-invalid"},
 		"bad template": {func(c *dispatch.Config) {
 			f := c.Families[run.TaskImplement]
 			f.Labels = map[string]string{"x": "{{.task"}
 			c.Families[run.TaskImplement] = f
-		}, taskUpdated(vikunjaTask(gordonID), "claude-opus"), "task-spec-task-template-invalid"},
+		}, taskUpdated(blockedTask(gordonID), "claude-opus"), "task-spec-task-template-invalid"},
 		"secret not granted": {func(c *dispatch.Config) {
 			p := c.Profiles["puckdb"]
 			p.Secrets = []string{"github-token", "kelos-dispatch-image-build", "kelos-github-readonly"}
 			c.Profiles["puckdb"] = p
-		}, taskUpdated(vikunjaTask(puckdbID), "claude-opus"), "task-spec-secret-not-granted"},
+		}, taskUpdated(blockedTask(puckdbID), "claude-opus"), "task-spec-secret-not-granted"},
 		"variant identity not granted": {func(c *dispatch.Config) {
 			c.CommonSecrets = []string{"claude-oauth"}
 		}, prComment(), "task-spec-secret-not-granted"},
@@ -296,7 +296,7 @@ func TestUnbuildableTaskRejectsTheFamily(t *testing.T) {
 			c.Families[run.PRReview] = f
 		}, prOpened(), "task-spec-pod-invalid"},
 		"variant not configured": {func(c *dispatch.Config) { delete(c.Variants, "claude-opus") },
-			taskUpdated(vikunjaTask(gordonID), "claude-opus"), "task-spec-unknown-variant"},
+			taskUpdated(blockedTask(gordonID), "claude-opus"), "task-spec-unknown-variant"},
 		"profile not configured": {func(c *dispatch.Config) { delete(c.Profiles, "review") },
 			prOpened(), "task-spec-unknown-profile"},
 		"secret volume not granted": withReviewPod(func(p *dispatch.Pod) {
@@ -367,7 +367,7 @@ func inTreeVolume(kind, src string) unbuildable {
 
 func TestBuildRefusals(t *testing.T) {
 	b := dispatch.Builder{Routing: profile.Defaults(), Config: fixture(t)}
-	rn, _ := prepared(t, b.Config, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
+	rn, _ := prepared(t, b.Config, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
 	rn.Identity.Project = "nowhere"
 	_, err := b.Build(dispatch.Input{Run: rn})
 	var e *dispatch.Error
@@ -383,7 +383,7 @@ func TestPodTemplatesRendered(t *testing.T) {
 	f.Pod.Env = []json.RawMessage{json.RawMessage(`{"name": "LITERAL",  "value": "x"}`),
 		json.RawMessage(`{"name":"NESTED","valueFrom":{"secretKeyRef":{"name":"vikunja-agent-{{.variant}}","key":"{{.task}}"}}}`)}
 	cfg.Families[run.TaskImplement] = f
-	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
+	rn, _ := prepared(t, cfg, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
 	env := rn.Task.Spec.Worker.PodOverrides.Env
 	if string(env[0]) != `{"name": "LITERAL",  "value": "x"}` ||
 		string(env[1]) != `{"name":"NESTED","valueFrom":{"secretKeyRef":{"key":"2051","name":"vikunja-agent-claude-opus"}}}` {

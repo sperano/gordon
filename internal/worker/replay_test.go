@@ -134,7 +134,7 @@ func fixtureProject(r route.Router, f replay.Fixture) string {
 
 // serveLinkedTask puts the fixture's linked task behind the readers: its
 // row's agent and fix-suggestions flag and its project's default agent,
-// and its Vikunja labels unless the fixture's fresh task is that task.
+// and its labels unless the fixture's fresh task is that task.
 func serveLinkedTask(e *env, lt *route.PRTask) {
 	if lt == nil {
 		return

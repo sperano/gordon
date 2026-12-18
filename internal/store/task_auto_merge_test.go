@@ -38,7 +38,7 @@ func TestMigrateTaskAutoMerge(t *testing.T) {
 	if err := s.MigrateV2To(ctx, defaultModeAskV2Version); err != nil {
 		t.Fatal(err)
 	}
-	vikunjaTask(t, dbURL, 42, "Existing", "review")
+	importedTask(t, dbURL, 42, "Existing", "review")
 	if _, err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}

@@ -11,7 +11,7 @@ import (
 // TestDecisionChangesTheStatusWithoutProjecting: a decision that starts
 // a run moves its task row's status (queued: queueImplement), Gordon's
 // own, and queues no project-status action: nothing writes the status
-// back to Vikunja.
+// anywhere else.
 func TestDecisionChangesTheStatusWithoutProjecting(t *testing.T) {
 	e := newEnv(t)
 	id := e.accept(t, storedDelivery(t, event.SourceTask, nil, implementBody))

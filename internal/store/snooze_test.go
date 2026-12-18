@@ -17,7 +17,7 @@ var (
 	farPast   = time.Date(2000, 1, 2, 3, 4, 5, 0, time.UTC)
 )
 
-// snoozeStore is webStore with Vikunja task 102 blocking 101 and 103.
+// snoozeStore is webStore with task 102 blocking 101 and 103.
 func snoozeStore(t *testing.T) (owner, web *store.Store, dbURL string) {
 	t.Helper()
 	owner, web, dbURL = webStore(t)
@@ -30,13 +30,13 @@ func snoozeStore(t *testing.T) (owner, web *store.Store, dbURL string) {
 	return owner, web, dbURL
 }
 
-// setStatus puts Vikunja task id in status, as Gordon's decisions do.
+// setStatus puts the task keyed id in status, as Gordon's decisions do.
 func setStatus(t *testing.T, dbURL string, id int64, status store.TaskStatus) {
 	t.Helper()
 	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE id = $1`, id, string(status))
 }
 
-// snoozeOf reads Vikunja task id's snooze and open blockers.
+// snoozeOf reads the task keyed id's snooze and open blockers.
 func snoozeOf(t *testing.T, s *store.Store, id int64) (store.Snooze, int) {
 	t.Helper()
 	v, err := s.TaskView(ctx, gordonID(t, s, id))
@@ -46,7 +46,7 @@ func snoozeOf(t *testing.T, s *store.Store, id int64) (store.Snooze, int) {
 	return v.Snooze, v.OpenBlockers
 }
 
-// inbox is the Vikunja ids of the tasks the inbox lists, ordered.
+// inbox is the keys of the tasks the inbox lists, ordered.
 func inbox(t *testing.T, s *store.Store) []int64 {
 	t.Helper()
 	views, _, err := s.Tasks(ctx, store.TaskQuery{

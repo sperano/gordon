@@ -364,7 +364,7 @@ func TestRetryDeferAndFail(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	id := accept(t, s, "k")
 	it := claimOne(t, s, "w")
-	if err := s.Retry(ctx, it.Lease, longDelay, "vikunja unavailable"); err != nil {
+	if err := s.Retry(ctx, it.Lease, longDelay, "github unavailable"); err != nil {
 		t.Fatal(err)
 	}
 	if items, _ := s.Claim(ctx, "w", 1, testTTL); len(items) != 0 {
@@ -373,7 +373,7 @@ func TestRetryDeferAndFail(t *testing.T) {
 	var lastErr string
 	var attempts int
 	storetest.QueryRow(t, dbURL, `SELECT last_error, attempts FROM inbox WHERE id = $1`, []any{id}, &lastErr, &attempts)
-	if lastErr != "vikunja unavailable" || attempts != 1 {
+	if lastErr != "github unavailable" || attempts != 1 {
 		t.Fatalf("after Retry: last_error %q attempts %d, want the reason and 1", lastErr, attempts)
 	}
 	storetest.Exec(t, dbURL, `UPDATE inbox SET next_attempt_at = now()`)

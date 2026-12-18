@@ -13,7 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// attachStore has task 1 (Vikunja 101), and uploads 41, 42 and 43.
+// attachStore has task 1 (task key 1001), and uploads 41, 42 and 43.
 func attachStore() *graphtest.Store {
 	return &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0)}, Uploads: []int64{41, 42, 43}}
 }

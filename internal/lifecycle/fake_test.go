@@ -32,14 +32,14 @@ const gordon = "gordon"
 // attempts recorded.
 var fakeNow = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 
-// testProjects are the configured projects: gordon (Vikunja 3, its new
+// testProjects are the configured projects: gordon (id 3, its new
 // tasks assigned to claude-opus), vigie (4) and dummy (142).
 func testProjects() []ProjectRef {
 	return []ProjectRef{{Name: "gordon", ID: 3, AutoAssignVariant: "claude-opus"},
 		{Name: "vigie", ID: 4}, {Name: "dummy", ID: 142}}
 }
 
-// projectName is the configured project of Vikunja id id, or a project
+// projectName is the configured project of id id, or a project
 // Gordon does not configure.
 func projectName(id int64) string {
 	for _, p := range testProjects() {
@@ -51,7 +51,7 @@ func projectName(id int64) string {
 }
 
 // put stores t as a task imported from Vikunja task t.ID, replacing any
-// earlier one of its key: its project by Vikunja id, its Index its
+// earlier one of its key: its project by id, its Index its
 // Gordon id (0: the next free one), its one assignee its agent, Done a
 // done status, its labels, its creator, and its related tasks (each
 // stored as a task of its own if it is not one yet).

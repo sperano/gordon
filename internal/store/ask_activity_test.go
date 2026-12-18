@@ -32,7 +32,7 @@ func TestAskActivity(t *testing.T) {
 	askEntry(t, dbURL, 101, 2, gordon, store.KindAgentReply, "ask", "ask-gordon")
 	askEntry(t, dbURL, 102, 3, gordon, owned, "ask", "")
 	askEntry(t, dbURL, 102, 4, gordon, store.KindAgentReply, "ask interrupted", "ask-gordon")
-	// None of these is the project's ask lane: a do message, a Vikunja
+	// None of these is the project's ask lane: a do message, an imported
 	// comment, an agent's other reply, another Session's, another project's.
 	askEntry(t, dbURL, 103, 5, gordon, owned, "do", "message/9")
 	askEntry(t, dbURL, 103, 6, store.SourceImported, owned, "ask", "")

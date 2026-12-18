@@ -26,7 +26,7 @@ import (
 // the project, variant, model, effort and repository turned into template
 // variables; testdata/tasks/ holds the Task Gordon must build for each
 // sample request below (first rendered by those spawners from the same
-// chart: pod hooks still depend on its shape). The Vikunja families'
+// chart: pod hooks still depend on its shape). The task families'
 // prompts depart from those spawners: they quote .transcript in place of
 // the comments block, with comments off. The pr-conflict family and
 // its Task come from the conflict spawner Hollingsworth e60c284 renders
@@ -112,10 +112,10 @@ func (f *fakeTranscripts) RecentTranscript(_ context.Context, task int64, exclud
 func sampleTranscript() store.RecentTranscript {
 	at := func(minute int) time.Time { return time.Date(2026, 12, 1, 9, minute, 0, 0, time.UTC) }
 	return store.RecentTranscript{Started: true, Entries: []store.TranscriptRecord{
-		{ID: 1, At: at(0), Source: store.SourceImported, Kind: store.KindTaskCreated, Author: "eric",
-			Detail: title, Ref: "https://vikunja.example/tasks/2051", Body: desc},
-		{ID: 2, At: at(5), Source: store.SourceImported, Kind: store.KindOwnerMessage, Author: "eric",
-			Ref: "https://vikunja.example/tasks/2051#comment-1", Body: "<p>earlier</p>"},
+		{ID: 1, At: at(0), Source: store.SourceGordon, Kind: store.KindTaskCreated, Author: "eric",
+			Detail: title, Body: desc},
+		{ID: 2, At: at(5), Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: "eric",
+			Ref: "message/1", Body: "earlier"},
 		{ID: 3, At: at(6), Source: store.SourceGordon, Kind: store.KindRunEvent, Author: "claude-opus",
 			Detail: "queued", Ref: "grdn-2051-gordon-impl-opus"},
 	}}
@@ -128,15 +128,15 @@ type sample struct {
 	state    route.State
 }
 
-// vikunjaTask is the task whose start waited for its blocker (its row
+// blockedTask is the task whose start waited for its blocker (its row
 // queued: ledger.TaskStatus), now done: an update starts it.
-func vikunjaTask(project int64, labels ...string) event.Task {
+func blockedTask(project int64, labels ...string) event.Task {
 	return event.Task{ID: taskID, ProjectID: project, Title: title, Description: desc,
 		Labels: labels, Assignees: []string{"claude-opus"},
 		Relations: event.Relations{BlockedBy: []event.Related{{ID: doneBlocker, Done: true}}}}
 }
 
-// doneBlocker is the done task vikunjaTask's start waited for.
+// doneBlocker is the done task blockedTask's start waited for.
 const doneBlocker = 9
 
 func taskUpdated(t event.Task, variant string) sample {
@@ -271,13 +271,13 @@ func TestTasksMatchGoldens(t *testing.T) {
 		family run.Family
 		mode   profile.Mode
 	}{
-		{"implement", taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement, profile.ModeImplement},
-		{"implement-sonnet", taskUpdated(vikunjaTask(gordonID), "claude-sonnet"), run.TaskImplement, profile.ModeImplement},
-		{"implement-puckdb", taskUpdated(vikunjaTask(puckdbID), "claude-opus"), run.TaskImplement, profile.ModeImplement},
+		{"implement", taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement, profile.ModeImplement},
+		{"implement-sonnet", taskUpdated(blockedTask(gordonID), "claude-sonnet"), run.TaskImplement, profile.ModeImplement},
+		{"implement-puckdb", taskUpdated(blockedTask(puckdbID), "claude-opus"), run.TaskImplement, profile.ModeImplement},
 		// A do on a task not started (the ledger's rows are queued) is its
 		// start: the implementation run, decided in the command family.
-		{"implement-do", messageSent(vikunjaTask(gordonID)), run.TaskCommand, profile.ModeImplement},
-		{"followup", messageSent(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp, profile.ModeFollowUp},
+		{"implement-do", messageSent(blockedTask(gordonID)), run.TaskCommand, profile.ModeImplement},
+		{"followup", messageSent(blockedTask(gordonID, "pr open")), run.TaskFollowUp, profile.ModeFollowUp},
 		{"pr-followup", prComment(), run.PRFollowUp, profile.ModeFollowUp},
 		{"pr-review", prOpened(), run.PRReview, profile.ModeReview},
 		{"pr-conflict", conflicted(), run.PRConflict, profile.ModeFollowUp},
@@ -355,17 +355,17 @@ func TestPermissionModes(t *testing.T) {
 		profile, sa, workspace string
 		branch                 string
 	}{
-		{"implement", taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement, "default", "", "gordon", "kelos/task-2051"},
-		{"implement with the inert discuss label", taskUpdated(vikunjaTask(gordonID, "discuss"), "claude-opus"), run.TaskImplement,
+		{"implement", taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement, "default", "", "gordon", "kelos/task-2051"},
+		{"implement with the inert discuss label", taskUpdated(blockedTask(gordonID, "discuss"), "claude-opus"), run.TaskImplement,
 			"default", "", "gordon", "kelos/task-2051"},
-		{"implement started by a do", messageSent(vikunjaTask(gordonID)), run.TaskCommand, "default", "", "gordon", "kelos/task-2051"},
-		{"follow-up", messageSent(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp, "default", "", "gordon", "kelos/task-2051"},
+		{"implement started by a do", messageSent(blockedTask(gordonID)), run.TaskCommand, "default", "", "gordon", "kelos/task-2051"},
+		{"follow-up", messageSent(blockedTask(gordonID, "pr open")), run.TaskFollowUp, "default", "", "gordon", "kelos/task-2051"},
 		{"pr follow-up", prComment(), run.PRFollowUp, "default", "", "gordon", "kelos/task-2051"},
 		{"pr review", prOpened(), run.PRReview, "review", "pr-review", "gordon", ""},
-		{"puckdb implement", taskUpdated(vikunjaTask(puckdbID), "claude-opus"), run.TaskImplement, "puckdb", "image-build-submitter",
+		{"puckdb implement", taskUpdated(blockedTask(puckdbID), "claude-opus"), run.TaskImplement, "puckdb", "image-build-submitter",
 			"puckdb", "kelos/task-2051"},
 		{"puckdb review", prOpenedIn("sperano/puckdb"), run.PRReview, "puckdb-review", "pr-review", "puckdb", ""},
-		{"mactest implement", taskUpdated(vikunjaTask(mactestID), "claude-opus"), run.TaskImplement, "mactest", "", "solitaire",
+		{"mactest implement", taskUpdated(blockedTask(mactestID), "claude-opus"), run.TaskImplement, "mactest", "", "solitaire",
 			"kelos/task-2051"},
 	}
 	for _, tc := range cases {
@@ -401,7 +401,7 @@ func TestNewVariantIsConfiguration(t *testing.T) {
 	// Its Vikunja and Authentik identities, as the admission table lists
 	// every variant's.
 	cfg.CommonSecrets = append(cfg.CommonSecrets, "vikunja-agent-claude-next", "authentik-agent-claude-next")
-	s := taskUpdated(vikunjaTask(gordonID), "claude-next")
+	s := taskUpdated(blockedTask(gordonID), "claude-next")
 	dec := route.Router{Config: routing}.DecideAuthenticated(s.delivery, s.state, ledger{})
 	ev, _ := event.Parse(s.delivery)
 	dispatch.Preparer{Builder: dispatch.Builder{Routing: routing, Config: cfg}}.Prepare(context.Background(), inboxID, ev, s.state, &dec)
@@ -432,7 +432,7 @@ func containsEnv(env []json.RawMessage, name, value string) bool {
 }
 
 func TestFreshTaskDescriptionIsAuthoritative(t *testing.T) {
-	s := taskUpdated(vikunjaTask(gordonID), "claude-opus")
+	s := taskUpdated(blockedTask(gordonID), "claude-opus")
 	fresh := *s.state.Task
 	fresh.Description = "" // the owner cleared it after the webhook
 	s.state.Task = &fresh
@@ -468,7 +468,7 @@ func TestPodPiecesComposeInOrder(t *testing.T) {
 	v.Pod.Env = append(v.Pod.Env, envNamed("FROM_VARIANT"))
 	v.Pod.Affinity = json.RawMessage(`{"a":"variant"}`)
 	cfg.Variants["claude-opus"] = v
-	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
+	rn, _ := prepared(t, cfg, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
 	po := rn.Task.Spec.Worker.PodOverrides
 	var order []string
 	for _, e := range po.Env {
@@ -499,7 +499,7 @@ func TestLastInitContainersFollowEveryPiece(t *testing.T) {
 	p := cfg.Profiles["default"]
 	p.Pod.ExtraInitContainers = append(p.Pod.ExtraInitContainers, json.RawMessage(`{"name":"from-profile"}`))
 	cfg.Profiles["default"] = p
-	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
+	rn, _ := prepared(t, cfg, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
 	var order []string
 	for _, c := range rn.Task.Spec.Worker.PodOverrides.ExtraInitContainers {
 		var named struct{ Name string }

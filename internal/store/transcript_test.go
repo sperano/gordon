@@ -14,7 +14,7 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// transcriptTask is the Vikunja task of dispatch()'s run.
+// transcriptTask is the task key of dispatch()'s run.
 const transcriptTask = 5
 
 // entry is a transcript row as the tests compare it: no id or time.

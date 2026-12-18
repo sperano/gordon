@@ -18,7 +18,7 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// ownTask is the Vikunja task the test token is minted for.
+// ownTask is the task key the test token is minted for.
 const ownTask = 2080
 
 type gordonRow struct {
@@ -26,7 +26,7 @@ type gordonRow struct {
 	row store.TaskRow
 }
 
-// fakeStore serves rows by Vikunja id, relations by Gordon id and one
+// fakeStore serves rows by task key, relations by Gordon id and one
 // transcript, paged like the store (entries after the cursor, at most
 // limit).
 type fakeStore struct {
@@ -158,7 +158,7 @@ func (f *fakeStore) TaskByID(_ context.Context, id int64) (store.TaskRow, error)
 }
 
 // TaskRelationsOf gives each related row its task key, as the store's
-// read does: its Vikunja id, else its Gordon id.
+// read does: its former Vikunja id, else its Gordon id.
 func (f *fakeStore) TaskRelationsOf(_ context.Context, id int64) ([]store.RelatedTask, error) {
 	out := slices.Clone(f.relations[id])
 	for i := range out {
@@ -205,8 +205,8 @@ func (f *fakeStore) TaskTranscript(_ context.Context, id, after int64, limit int
 }
 
 // fixture is a server over fakes: own task 2080 is Gordon task 7, whose
-// parent is 8 (Vikunja 2074) and subtask 9 (Vikunja 2108); 11 (Vikunja
-// 2300) is another subtask of 8, two relations away; 10 is unrelated.
+// parent is 8 (task key 2074) and subtask 9 (task key 2108); 11 (task
+// key 2300) is another subtask of 8, two relations away; 10 is unrelated.
 type fixture struct {
 	t        *testing.T
 	store    *fakeStore

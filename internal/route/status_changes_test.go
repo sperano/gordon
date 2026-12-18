@@ -78,8 +78,8 @@ func TestUpdateStatusTakesTheFirstFamily(t *testing.T) {
 }
 
 // TestCommandStatusOfRunSteps: the owner's go makes the task running
-// from any status (a closed row included: run-steps refuses a task done
-// in Vikunja) once its step run is dispatched; a refused go changes
+// from any status (a closed row included: run-steps refuses a done
+// task) once its step run is dispatched; a refused go changes
 // nothing.
 func TestCommandStatusOfRunSteps(t *testing.T) {
 	tk := event.Task{ID: 5, GordonID: 5, ProjectID: 136, Title: "T"}

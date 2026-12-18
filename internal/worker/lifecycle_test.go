@@ -126,14 +126,14 @@ func (r *recordingExecutor) Execute(_ context.Context, a action.Action) error {
 
 func (r *recordingExecutor) Recover(context.Context, action.Action) (bool, error) { return true, nil }
 
-// TestByProviderDefersAProviderWithoutWriter: a kind shared by Vikunja and
-// GitHub targets runs the Vikunja writer and keeps a GitHub write queued.
+// TestByProviderDefersAProviderWithoutWriter: a kind shared by task and
+// GitHub targets runs the task writer and keeps a GitHub write queued.
 func TestByProviderDefersAProviderWithoutWriter(t *testing.T) {
 	v := &recordingExecutor{}
 	b := ByProvider{Executors: map[string]Executor{upstream.ProviderTask: v}, Delay: time.Hour}
-	vik := action.New(action.AddLabel, action.Task(1), "x")
-	if err := b.Execute(context.Background(), vik); err != nil || len(v.executed) != 1 {
-		t.Fatalf("vikunja write: %v, executed %v", err, v.executed)
+	tk := action.New(action.AddLabel, action.Task(1), "x")
+	if err := b.Execute(context.Background(), tk); err != nil || len(v.executed) != 1 {
+		t.Fatalf("task write: %v, executed %v", err, v.executed)
 	}
 	gh := action.New(action.AddLabel, action.PullRequest("o/r", 1), "x")
 	err := b.Execute(context.Background(), gh)

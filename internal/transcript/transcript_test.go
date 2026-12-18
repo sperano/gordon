@@ -318,7 +318,7 @@ func TestGordonBranchLinksTheTaskRead(t *testing.T) {
 		{"unread", route.State{}, false},
 		{"another Gordon id", route.State{Task: &event.Task{ID: taskID, GordonID: gordonID + 1}}, false},
 		{"linked to another branch", route.State{PRTask: &route.PRTask{Ref: run.GordonRef(gordonID + 1), ID: taskID}}, false},
-		{"linked without a Vikunja task", route.State{PRTask: &route.PRTask{Ref: ref}}, false},
+		{"linked without a task id", route.State{PRTask: &route.PRTask{Ref: ref}}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -155,8 +155,8 @@ func TestWakeText(t *testing.T) {
 		t.Errorf("text %q, want %q", got, want)
 	}
 	failed := route.FiredWake{Results: []route.WakeResult{{Title: "C", Mode: "do",
-		Outcome: route.OutcomeNotCreated, Reason: "vikunja answered 500"}}}
-	want = "- C (do, never created): not_created: could not be created: vikunja answered 500\n"
+		Outcome: route.OutcomeNotCreated, Reason: "store answered 500"}}}
+	want = "- C (do, never created): not_created: could not be created: store answered 500\n"
 	if got := route.WakeText(failed); got != want {
 		t.Errorf("text %q, want %q", got, want)
 	}

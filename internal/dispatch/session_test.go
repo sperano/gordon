@@ -29,7 +29,7 @@ func sessionConfig(t *testing.T, families ...run.Family) dispatch.Config {
 
 func TestTaskRunsGetTheTaskSessionID(t *testing.T) {
 	b := dispatch.Builder{Routing: profile.Defaults(), Config: sessionConfig(t, run.TaskImplement)}
-	rn, _ := preparedBy(t, b, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
+	rn, _ := preparedBy(t, b, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
 	if !strings.HasSuffix(rn.Task.Spec.Prompt, "\nsession="+taskSessionID) {
 		t.Fatalf("prompt %q", rn.Task.Spec.Prompt)
 	}

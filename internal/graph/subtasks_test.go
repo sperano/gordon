@@ -11,7 +11,7 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// subtaskStore holds task 1 (Vikunja 1001) whose agent created a done
+// subtaskStore holds task 1 (task key 1001) whose agent created a done
 // do subtask (task 2, approved), a do subtask waiting for the owner's go
 // (task 3, behind the first) and a do proposal not created yet, and
 // waits for the first two.
@@ -52,11 +52,11 @@ func TestFailedSubtaskOnTheParent(t *testing.T) {
 	s := subtaskStore()
 	have := s.Subtasks[1001]
 	have.Items = []route.AgentSubtask{{ID: 9, Title: "Later", Mode: "do", State: route.ProposalFailed,
-		Failure: "vikunja answered 500"}}
+		Failure: "database unavailable"}}
 	s.Subtasks[1001] = have
 	wantData(t, run(t, s, `{ task(id: 1) { agentSubtasks { proposals { id state task outcome failure } } } }`),
 		`{"task":{"agentSubtasks":{"proposals":[
-		{"id":"9","state":"FAILED","task":null,"outcome":"not_created","failure":"vikunja answered 500"}]}}}`)
+		{"id":"9","state":"FAILED","task":null,"outcome":"not_created","failure":"database unavailable"}]}}}`)
 }
 
 // TestProposedChildCard: a child shows its proposal's state, on its own

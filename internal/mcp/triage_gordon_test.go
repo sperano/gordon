@@ -11,7 +11,7 @@ import (
 )
 
 // gordonTriageID is the Gordon id of a triage task Gordon filed itself,
-// without a Vikunja task.
+// its task key its Gordon id.
 const gordonTriageID = 300
 
 // withGordonTriage adds the Gordon-only triage task of triageFP, open, to
@@ -79,9 +79,9 @@ func TestTriageMovesAndRelatesGordonsOwnFiling(t *testing.T) {
 	}
 }
 
-// TestTriageMovesAnImportedTaskByItsVikunjaID: an imported triage task
-// (Gordon 20, Vikunja 2500) is reached by its task key, 2500.
-func TestTriageMovesAnImportedTaskByItsVikunjaID(t *testing.T) {
+// TestTriageMovesAnImportedTaskByItsTaskKey: an imported triage task
+// (Gordon 20) is reached by its task key, its former Vikunja id 2500.
+func TestTriageMovesAnImportedTaskByItsTaskKey(t *testing.T) {
 	f, cmds := triageFixture(t)
 	accepted(t, f.call(ToolMoveTask, `{"project":"gordon","task_id":20,"request_id":"m1"}`))
 	want := []event.Command{{Key: "mcp-move_task-m1", Task: 2500, Name: event.CommandMove, Project: "gordon"}}

@@ -9,7 +9,7 @@ import (
 )
 
 // notification is what a test compares of a store.Notification: its
-// task's Vikunja id (webStore's tasks are 101 to 106), its kind and
+// task's key (webStore's tasks are 101 to 106), its kind and
 // whether it is read.
 type notification struct {
 	task int64

@@ -31,7 +31,7 @@ func syncAs(t *testing.T, s *store.Store, dbURL string, row store.TaskRow) {
 	}
 }
 
-// relations reads every stored relation by Vikunja id, ordered.
+// relations reads every stored relation by task key, ordered.
 func relations(t *testing.T, dbURL string) []store.TaskRelation {
 	t.Helper()
 	conn, err := pgx.Connect(ctx, dbURL)
@@ -155,7 +155,7 @@ func TestTaskRelationsOf(t *testing.T) {
 	}
 }
 
-// allModes is every task mode, for the row and Vikunja's side of a pair.
+// allModes is every task mode, for the row and the seed's side of a pair.
 var allModes = []store.TaskMode{store.ModeAsk, store.ModeDo, store.ModeOps,
 	store.ModeAWSApply, store.ModeAnsibleApply}
 

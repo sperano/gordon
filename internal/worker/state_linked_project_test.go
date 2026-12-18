@@ -16,7 +16,7 @@ import (
 // TestStateReaderIgnoresAnotherProjectsTask: a pull request whose
 // kelos/task-<Gordon id> branch names a task of a project of another
 // repository takes nothing from that task's row (agent, flag, choices) nor its
-// Vikunja labels, only its own project's default agent and the Gordon id
+// labels, only its own project's default agent and the Gordon id
 // its runs lead with, and the reason is logged.
 func TestStateReaderIgnoresAnotherProjectsTask(t *testing.T) {
 	cfg := profile.Defaults()
@@ -38,7 +38,7 @@ func TestStateReaderIgnoresAnotherProjectsTask(t *testing.T) {
 		t.Errorf("linked task %+v, want task 5's link with only the project's default agent", got)
 	}
 	if tasks.reads != 0 {
-		t.Errorf("%d Vikunja reads, want none: another project's labels select no cores", tasks.reads)
+		t.Errorf("%d task reads, want none: another project's labels select no cores", tasks.reads)
 	}
 	if out := logs.String(); !strings.Contains(out, "linked task belongs to a project of another repository") ||
 		!strings.Contains(out, "task_project=elsewhere") {

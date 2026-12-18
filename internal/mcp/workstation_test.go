@@ -220,9 +220,9 @@ func TestWorkstationTaskFailures(t *testing.T) {
 	}
 }
 
-// TestWorkstationReachesATaskWithoutAVikunjaID: a task Gordon created is
+// TestWorkstationReachesATaskGordonCreated: a task Gordon created is
 // read and written like any other, named by its task key.
-func TestWorkstationReachesATaskWithoutAVikunjaID(t *testing.T) {
+func TestWorkstationReachesATaskGordonCreated(t *testing.T) {
 	f, cmds := workstationFixture(t)
 	var got Task
 	if err := json.Unmarshal(f.call(ToolGetTask, `{"task_id":30}`).StructuredContent, &got); err != nil {

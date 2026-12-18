@@ -17,7 +17,7 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// stepsTask is the Vikunja task these tests declare steps for; stepsMerge
+// stepsTask is the task key these tests declare steps for; stepsMerge
 // its pull request's merge commit.
 const (
 	stepsTask  = 5

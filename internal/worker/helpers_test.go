@@ -30,7 +30,7 @@ const (
 
 var testBackoff = Backoff{Base: time.Second, Max: time.Minute}
 
-// fakeTasks serves tasks by id; a missing id answers like Vikunja's 404,
+// fakeTasks serves tasks by id; a missing id answers not found,
 // and down answers like an outage.
 type fakeTasks struct {
 	mu       sync.Mutex

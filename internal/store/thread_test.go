@@ -9,8 +9,8 @@ import (
 )
 
 // TestTaskThreadReadsTheTasksMessages: a task's thread is its messages
-// (owner messages, agent replies, notices, comments) from Vikunja and
-// Gordon, the import's historical ones first by time, then the others in
+// (owner messages, agent replies, notices, comments) imported and
+// Gordon's, the import's historical ones first by time, then the others in
 // recording order; its pull requests' GitHub messages, its events and its
 // commands are left out, and so are other tasks' messages.
 func TestTaskThreadReadsTheTasksMessages(t *testing.T) {

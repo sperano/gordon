@@ -20,13 +20,13 @@ import (
 	"github.com/sperano/gordon/internal/upstream"
 )
 
-// An implementation request on Vikunja project 3, Hollingsworth in the
+// An implementation request on project 3, Hollingsworth in the
 // default configuration, assigned to one agent.
 const (
 	implementTaskID = 4101
 	implementBody   = `{"event_name":"task.updated","data":{"task":{"id":4101,"project_id":3,"done":false,` +
 		`"labels":[{"title":"feature"}],"assignees":[{"username":"claude-opus"}]},"doer":{"username":"eric"}}}`
-	// unconfiguredProject is a Vikunja project no profile configures.
+	// unconfiguredProject is a project id no profile configures.
 	unconfiguredProject = 999999
 )
 

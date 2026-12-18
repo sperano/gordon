@@ -43,7 +43,7 @@ const (
 	busyDelay   = 5 * time.Minute
 )
 
-// tasks serves fresh Vikunja tasks by id.
+// tasks serves fresh tasks by id.
 type tasks struct {
 	mu sync.Mutex
 	m  map[int64]event.Task
@@ -418,13 +418,13 @@ func TestHeldBranchKeepsSubmissionQueued(t *testing.T) {
 	// the read-only copy and other branches do not. They are listed first,
 	// so a check that ignored the Workspace or the branch would name them.
 	branch := e.taskBranch(t, implementID)
-	e.kelos.Put(running("vikunja-readonly-x", "claude-opus", "gordon-readonly", branch, kelos.PhaseRunning))
+	e.kelos.Put(running("readonly-x", "claude-opus", "gordon-readonly", branch, kelos.PhaseRunning))
 	e.kelos.Put(running("other-branch", "claude-opus", "gordon", "kelos/task-9", kelos.PhaseRunning))
-	e.kelos.Put(running("vikunja-fu-gordon-1624-c1", "claude-opus", "gordon", branch, kelos.PhaseRunning))
+	e.kelos.Put(running("grdn-1624-gordon-followup-cmt1", "claude-opus", "gordon", branch, kelos.PhaseRunning))
 	name := e.implement(t, implementID, "claude-opus")
 	e.perform(t)
 	st, attempts, msg := e.action(t, name)
-	if st != store.ActionPending || attempts != 0 || msg != "branch "+branch+" held by vikunja-fu-gordon-1624-c1" ||
+	if st != store.ActionPending || attempts != 0 || msg != "branch "+branch+" held by grdn-1624-gordon-followup-cmt1" ||
 		e.submissions(ResultBranch) != 1 ||
 		testutil.ToFloat64(e.metrics.Deferred.WithLabelValues(store.QueueActions, LimitBranch)) != 1 {
 		t.Fatalf("on a held branch: %s, %d attempts, %q", st, attempts, msg)
@@ -434,7 +434,7 @@ func TestHeldBranchKeepsSubmissionQueued(t *testing.T) {
 	if wait < (busyDelay - time.Minute).Seconds() {
 		t.Fatalf("deferred for %.0fs, want the busy delay", wait)
 	}
-	e.kelos.SetPhase("vikunja-fu-gordon-1624-c1", kelos.PhaseFailed)
+	e.kelos.SetPhase("grdn-1624-gordon-followup-cmt1", kelos.PhaseFailed)
 	e.due(t)
 	e.perform(t)
 	if st, _, _ := e.action(t, name); st != store.ActionDone {
@@ -501,16 +501,16 @@ func TestDeferralsTellTheHolds(t *testing.T) {
 	e.kelos.Put(running("other-1", "claude-opus", "vigie", "", kelos.PhaseRunning))
 	name := e.implement(t, implementID, "claude-opus")
 	e.perform(t)
-	e.kelos.Put(running("vikunja-fu-gordon-1624-c1", "claude-sonnet", "gordon", e.taskBranch(t, implementID), kelos.PhaseRunning))
+	e.kelos.Put(running("grdn-1624-gordon-followup-cmt1", "claude-sonnet", "gordon", e.taskBranch(t, implementID), kelos.PhaseRunning))
 	e.due(t)
 	e.perform(t)
 	e.kelos.SetPhase("other-1", kelos.PhaseSucceeded)
-	e.kelos.SetPhase("vikunja-fu-gordon-1624-c1", kelos.PhaseSucceeded)
+	e.kelos.SetPhase("grdn-1624-gordon-followup-cmt1", kelos.PhaseSucceeded)
 	e.due(t)
 	e.perform(t)
 	want := []notice.Hold{
 		{Run: name, Reason: notice.HoldLimit, Variant: "claude-opus", Running: 1, Limit: 1},
-		{Run: name, Reason: notice.HoldBranch, Branch: e.taskBranch(t, implementID), Holder: "vikunja-fu-gordon-1624-c1"},
+		{Run: name, Reason: notice.HoldBranch, Branch: e.taskBranch(t, implementID), Holder: "grdn-1624-gordon-followup-cmt1"},
 	}
 	if !slices.Equal(h.got, want) {
 		t.Fatalf("holds %+v, want %+v", h.got, want)

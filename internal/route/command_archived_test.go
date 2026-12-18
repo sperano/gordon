@@ -121,8 +121,8 @@ func relatedEverywhere(other int64) *event.Task {
 }
 
 // TestSetRelationRefusesAnArchivedOtherTask: a live task can neither
-// relate to an archived one nor drop a relation to it (Vikunja writes a
-// relation on both tasks, and the archived one is read-only), so no new
+// relate to an archived one nor drop a relation to it (a relation is
+// written on both tasks, and the archived one is read-only), so no new
 // work hangs under an archived task.
 func TestSetRelationRefusesAnArchivedOtherTask(t *testing.T) {
 	led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 5, Status: route.StatusBacklog}}, Archived: []int64{7}}
@@ -155,8 +155,8 @@ func TestSetRelationToALiveTaskIsUnchanged(t *testing.T) {
 
 // TestCreateTaskIgnoresTheArchiveButItsRelations: a create-task names a
 // project, not a task, so an archived task elsewhere does not refuse it;
-// a relation of the new task to an archived task does (Vikunja writes a
-// relation on both tasks), and the command's own Relation never validates.
+// a relation of the new task to an archived task does (a relation is
+// written on both tasks), and the command's own Relation never validates.
 func TestCreateTaskIgnoresTheArchiveButItsRelations(t *testing.T) {
 	led := replay.Ledger{Archived: []int64{5, 7}}
 	d := router().DecideAuthenticated(createCmd(t, "sillage", plainTask()), sillageDefaults(), led)

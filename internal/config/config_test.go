@@ -238,7 +238,7 @@ func TestWorkerRefusals(t *testing.T) {
 		"null json":        {map[string]string{"GORDON_ROUTING_CONFIG_FILE": "NULL"}, "null is not a configuration"},
 		"root github url":  {map[string]string{"GORDON_GITHUB_API_URL": "/"}, `GORDON_GITHUB_API_URL="": want an http or https URL`},
 		"no scheme":        {map[string]string{"GORDON_GITHUB_API_URL": "api.github.com"}, `GORDON_GITHUB_API_URL="api.github.com"`},
-		"ftp url":          {map[string]string{"GORDON_GITHUB_API_URL": "ftp://vikunja"}, `GORDON_GITHUB_API_URL="ftp://vikunja"`},
+		"ftp url":          {map[string]string{"GORDON_GITHUB_API_URL": "ftp://github"}, `GORDON_GITHUB_API_URL="ftp://github"`},
 		"url with query":   {map[string]string{"GORDON_GITHUB_API_URL": "https://v/api/v1?x=1"}, "GORDON_GITHUB_API_URL: want a base URL without a query or fragment"},
 		"url with bare ?":  {map[string]string{"GORDON_GITHUB_API_URL": "https://v/api/v1?"}, "without a query or fragment"},
 		"url fragment":     {map[string]string{"GORDON_GITHUB_API_URL": "https://api.github.com#top"}, "GORDON_GITHUB_API_URL: want a base URL without a query or fragment"},

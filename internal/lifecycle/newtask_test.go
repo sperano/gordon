@@ -18,7 +18,7 @@ import (
 const newTaskCmdKey = "web-k1"
 
 // typedSpec is a do task for claude-opus, local, at effort high,
-// child of task 40 and blocked by task 41 (both Vikunja's).
+// child of task 40 and blocked by task 41 (both imported).
 func typedSpec() route.NewTaskSpec {
 	return route.NewTaskSpec{Title: "Fix the parser", Description: "<p>Do it.</p>", Project: "hollingsworth",
 		Agent: "claude-opus", Mode: event.NewTaskDo, Effort: "high", Cores: "cores:8", Memory: "memory:16",

@@ -74,9 +74,9 @@ describe('subtasks', () => {
 	});
 
 	it('says why a subtask could not be created', () => {
-		const failed = proposal('6', { state: 'FAILED', outcome: 'not_created', failure: 'vikunja answered 500' });
-		expect(proposalStatus(failed)).toBe('not created: vikunja answered 500');
-		expect(proposalStatus({ ...failed, outcome: null })).toBe('Could not be created: vikunja answered 500');
+		const failed = proposal('6', { state: 'FAILED', outcome: 'not_created', failure: 'store unavailable' });
+		expect(proposalStatus(failed)).toBe('not created: store unavailable');
+		expect(proposalStatus({ ...failed, outcome: null })).toBe('Could not be created: store unavailable');
 	});
 
 	it('lets the owner reject an approved subtask not created yet', () => {

@@ -189,7 +189,7 @@ func importTaskAs(t *testing.T, s *store.Store, dbURL string, id int64, creator 
 const triageText = "fp a/B/c/D"
 
 // TestGordonTaskByKeyReadsAnImportedTask: a task imported from Vikunja
-// reads by its Vikunja id with its Gordon id, its creator from its
+// reads by its key (its former Vikunja id) with its Gordon id, its creator from its
 // created_by column, its auto-merge flag and its labels; a task only seeded (no
 // created_by) has no creator.
 func TestGordonTaskByKeyReadsAnImportedTask(t *testing.T) {
@@ -215,7 +215,7 @@ func TestGordonTaskByKeyReadsAnImportedTask(t *testing.T) {
 	}
 }
 
-// TestSetKeyedRelation: each Vikunja relation kind is stored in Gordon's
+// TestSetKeyedRelation: each relation kind is stored in Gordon's
 // one direction, by task key, read back from both sides; a repeat changes
 // nothing, a removal deletes it, an unknown kind fails.
 func TestSetKeyedRelation(t *testing.T) {

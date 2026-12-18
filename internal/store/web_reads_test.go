@@ -12,7 +12,7 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// webStore returns the owner's store with tasks 1 to 6 (Vikunja ids 101
+// webStore returns the owner's store with tasks 1 to 6 (task keys 101
 // to 106) and the web role's store on the same database.
 func webStore(t *testing.T) (owner, web *store.Store, dbURL string) {
 	owner, web, dbURL, _ = webRole(t)
@@ -53,7 +53,7 @@ func roleConn(t *testing.T, dbURL, name string) *pgx.Conn {
 	return conn
 }
 
-// gordonID is the Gordon id of a Vikunja task.
+// gordonID is the Gordon id of the task keyed taskID.
 func gordonID(t *testing.T, s *store.Store, taskID int64) int64 {
 	t.Helper()
 	id, _, err := s.TaskByKey(ctx, taskID)
@@ -420,7 +420,7 @@ func TestWebRoleReadsProjectSettings(t *testing.T) {
 	}
 }
 
-// proposal is an agent's subtask proposal of task 101: its Vikunja task
+// proposal is an agent's subtask proposal of task 101: its task key
 // and its state.
 type proposal struct {
 	subtask int64
@@ -473,8 +473,8 @@ func TestWebTasksSplitApproval(t *testing.T) {
 	}
 }
 
-// TestWebTasksSplitApprovalGordonOnly: a Gordon-only subtask (no Vikunja
-// id, its proposal naming its Gordon id) still proposed is in the approval
+// TestWebTasksSplitApprovalGordonOnly: a Gordon-only subtask (no imported
+// key, its proposal naming its Gordon id) still proposed is in the approval
 // lane, and leaves it for its status's once approved.
 func TestWebTasksSplitApprovalGordonOnly(t *testing.T) {
 	owner, web, dbURL := webStore(t)
@@ -517,7 +517,7 @@ func awaitingGordonIDs(views []store.TaskView) []int64 {
 	return out
 }
 
-// awaitingIDs are the Vikunja ids of the views awaiting approval, in order.
+// awaitingIDs are the task keys of the views awaiting approval, in order.
 func awaitingIDs(views []store.TaskView) []int64 {
 	var out []int64
 	for _, v := range views {

@@ -163,7 +163,7 @@ func (c *completions) RecordCompletion(_ context.Context, rec store.Completion) 
 // keeps the Task's status message and creation time.
 func TestCompletionsRecordTheTaskWithItsAnswerApart(t *testing.T) {
 	c := &completions{}
-	r := store.ObservedRun{Name: "vikunja-gordon-claude-opus-5", InboxID: 7, Family: "task-implement", Project: "gordon"}
+	r := store.ObservedRun{Name: "grdn-5-gordon-impl-opus", InboxID: 7, Family: "task-implement", Project: "gordon"}
 	task := kelos.Task{Metadata: kelos.Metadata{UID: "uid-9", CreationTimestamp: "2026-11-20T09:30:00Z"},
 		Status: &kelos.Status{Phase: kelos.PhaseSucceeded, Message: "Task completed",
 			CompletionTime: "2026-11-20T10:00:00Z", Results: map[string]string{"response": "c2VjcmV0", "cost-usd": "1.25"}}}

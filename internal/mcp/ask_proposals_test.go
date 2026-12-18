@@ -129,7 +129,7 @@ func errorOf(f *fixture, tool, args string) string {
 
 // TestProposalToolsDecideAnArchivedParent: the go and no-go on the
 // proposals of an archived parent are sent, not refused as every other
-// owner's command on it is: the parent (8, Vikunja 2074) proposed the
+// owner's command on it is: the parent (8, task key 2074) proposed the
 // asked task (7).
 func TestProposalToolsDecideAnArchivedParent(t *testing.T) {
 	for _, c := range proposalCases {
@@ -153,7 +153,7 @@ func TestProposalToolsDecideAnArchivedParent(t *testing.T) {
 }
 
 // TestProposalToolsReachAnyTask: the proposals of a task two relations
-// away from the asked one (11, Vikunja 2300) are decided; a missing task
+// away from the asked one (11, task key 2300) are decided; a missing task
 // is refused as not found before any proposals are read.
 func TestProposalToolsReachAnyTask(t *testing.T) {
 	for _, c := range proposalCases {

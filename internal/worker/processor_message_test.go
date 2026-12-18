@@ -65,7 +65,7 @@ func TestDoThroughTheProcessor(t *testing.T) {
 		t.Fatalf("%d runs named %s for message %d, want 1", n, name, id)
 	}
 	if n := e.count(t, `SELECT count(*) FROM actions WHERE inbox_id = $1 AND kind = 'react'`, id); n != 0 {
-		t.Errorf("%d reactions queued, want none: a message is no Vikunja comment", n)
+		t.Errorf("%d reactions queued, want none: a message is no imported comment", n)
 	}
 	if n := e.count(t, `SELECT count(*) FROM transcript_entries WHERE kind = 'owner_message' AND source = 'gordon'
 		AND detail = 'do' AND ref = $1 AND key = $2 AND body = 'also cover the README'`,
@@ -161,7 +161,7 @@ func TestTwoMessagesAreTwoRuns(t *testing.T) {
 }
 
 // TestRefusedDoSaysWhyInTheThread: a do no agent answers is recorded with
-// a notice naming why, and writes nothing on the Vikunja task.
+// a notice naming why, and writes nothing on the task.
 func TestRefusedDoSaysWhyInTheThread(t *testing.T) {
 	e := newEnv(t)
 	e.started(t)
