@@ -2743,12 +2743,14 @@ Two pages write outside the task commands; both are the owner's only.
   and `revoked_at`); run `gordon migrate` of this version first, or it is refused
   `permission denied`. A refused edit names its field
   (`invalid project settings: default_effort …`).
-- **`projectList`** lists the projects that have tasks with the owner's
+- **`projectList`** lists the projects that have tasks or are configured
+  (an onboarded project with no task yet included) with the owner's
   marks: favorites first, then the others, archived ones last.
   **`setProjectFavorite(project, favorite)`** and
   **`setProjectArchived(project, archived)`** set one mark (`project_marks`,
   v2 migration `0022`; run `gordon migrate` of this version first, or they
-  are refused `permission denied`); a project no task has is refused
+  are refused `permission denied`); a project that is neither configured
+  nor has a task is refused
   `no such project`. `board` without a project leaves the archived
   projects' tasks out; an archived project's own board still shows them.
 - **`globalChat { session }`** reads the global chat's Session when

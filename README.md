@@ -334,7 +334,7 @@ labels, ntfy and auto-merge.
   attachment, by the worker for a task it creates and by the web role for an
   existing one; never attached anywhere else), the owner's project marks
   (`project_marks`: favorite and archived, the web role's alone; the
-  projects that have tasks with their marks, and the every-project board's
+  projects that have tasks or are configured with their marks, and the every-project board's
   filter leaving archived projects out), the owner's notifications
   (`notifications`: one per task status change to waiting on you or ready to
   merge, written by a trigger on `tasks`, its unread ones superseded by the

@@ -26,7 +26,7 @@ func markStore(t *testing.T) (owner, web *store.Store, dbURL string) {
 
 func mark(t *testing.T, s *store.Store, project string, kind store.MarkKind, on bool) store.ProjectMark {
 	t.Helper()
-	m, err := s.MarkProject(ctx, project, kind, on, marker)
+	m, err := s.MarkProject(ctx, project, kind, on, marker, nil)
 	if err != nil {
 		t.Fatalf("MarkProject(%s, %s, %v) = %v", project, kind, on, err)
 	}
@@ -45,7 +45,7 @@ func TestProjectMarksListFavoritesFirstAndArchivedLast(t *testing.T) {
 	mark(t, web, "alpha", store.MarkArchived, true)
 	mark(t, web, "beta", store.MarkFavorite, true)
 	mark(t, web, "beta", store.MarkArchived, true)
-	got, err := web.ProjectMarks(ctx)
+	got, err := web.ProjectMarks(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestMarkProjectSetsOneMarkAndRecordsWho(t *testing.T) {
 		Archived: true, Color: "green"}) {
 		t.Fatalf("archive = %+v, want the favorite kept", m)
 	}
-	if _, err := web.MarkProject(ctx, "gamma", store.MarkFavorite, false, "other"); err != nil {
+	if _, err := web.MarkProject(ctx, "gamma", store.MarkFavorite, false, "other", nil); err != nil {
 		t.Fatal(err)
 	}
 	var by string
@@ -82,15 +82,32 @@ func TestMarkProjectSetsOneMarkAndRecordsWho(t *testing.T) {
 	}
 }
 
+func TestProjectMarksListConfiguredProjectsWithoutTasks(t *testing.T) {
+	_, web, _ := markStore(t)
+	if m, err := web.MarkProject(ctx, "rgb", store.MarkFavorite, true, marker, []string{"rgb", "gamma"}); err != nil ||
+		m != (store.ProjectMark{Project: "rgb", Favorite: true}) {
+		t.Fatalf("MarkProject(rgb) = %+v, %v; want rgb a favorite", m, err)
+	}
+	got, err := web.ProjectMarks(ctx, []string{"zeta", "rgb", "gamma"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []store.ProjectMark{{Project: "rgb", Favorite: true}, {Project: "alpha"}, {Project: "beta"},
+		{Project: "delta"}, {Project: "gamma"}, {Project: "gordon"}, {Project: "zeta"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("ProjectMarks = %+v, want %+v", got, want)
+	}
+}
+
 func TestMarkProjectRefusals(t *testing.T) {
 	_, web, dbURL := markStore(t)
-	if _, err := web.MarkProject(ctx, "courge", store.MarkFavorite, true, marker); !errors.Is(err, store.ErrNoProject) {
+	if _, err := web.MarkProject(ctx, "courge", store.MarkFavorite, true, marker, []string{"vigie"}); !errors.Is(err, store.ErrNoProject) {
 		t.Errorf("project without tasks = %v, want ErrNoProject", err)
 	}
-	if _, err := web.MarkProject(ctx, "gamma", store.MarkArchived, true, ""); !errors.Is(err, store.ErrNoMarker) {
+	if _, err := web.MarkProject(ctx, "gamma", store.MarkArchived, true, "", nil); !errors.Is(err, store.ErrNoMarker) {
 		t.Errorf("no marker = %v, want ErrNoMarker", err)
 	}
-	if _, err := web.MarkProject(ctx, "gamma", "pinned", true, marker); err == nil ||
+	if _, err := web.MarkProject(ctx, "gamma", "pinned", true, marker, nil); err == nil ||
 		err.Error() != `unknown project mark "pinned"` {
 		t.Errorf("unknown mark = %v", err)
 	}

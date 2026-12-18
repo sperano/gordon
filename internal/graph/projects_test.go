@@ -30,6 +30,22 @@ func TestProjectListHasTheMarksInTheStoresOrder(t *testing.T) {
 		{"name":"gordon","favorite":false,"archived":true,"color":""}]}`)
 }
 
+func TestProjectListHasTheConfiguredProjectsWithoutTasks(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0)},
+		Marks: map[string]store.ProjectMark{"wiki": {Archived: true}}}
+	wantData(t, run(t, s, `{ projectList { name archived } }`),
+		`{"projectList":[{"name":"gordon","archived":false},{"name":"wiki","archived":true}]}`)
+}
+
+func TestMarkingAConfiguredProjectWithoutTasksMarksIt(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0)}}
+	wantData(t, runResolver(t, ownerResolver(s), `mutation { setProjectFavorite(project: "wiki", favorite: true) { name favorite } }`),
+		`{"setProjectFavorite":{"name":"wiki","favorite":true}}`)
+	if !s.Marks["wiki"].Favorite {
+		t.Errorf("marks = %v, want wiki a favorite", s.Marks)
+	}
+}
+
 func TestProjectListFailureIsAnError(t *testing.T) {
 	s := markStore()
 	s.Fail = map[string]error{"ProjectMarks": errors.New("connection refused")}

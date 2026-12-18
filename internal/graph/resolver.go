@@ -10,8 +10,9 @@ import (
 
 // Resolver answers the schema's queries from a Store and stores its
 // mutations' commands there. Its query methods (schema.resolvers.go)
-// call the readers in reads.go, but for projects, which reads
-// Store.TaskProjects as it is; its mutations call commands.go.
+// call the readers in reads.go, but for projects, which adds the
+// configured projects to Store.TaskProjects; its mutations call
+// commands.go.
 type Resolver struct {
 	Store Store
 	// Routing is the trusted routing configuration: the projects a
