@@ -585,7 +585,7 @@ type Pods struct {
 	Pods []Pod `json:"pods"`
 }
 
-// A project that has tasks, with the owner's marks on it.
+// A project that has tasks or is configured, with the owner's marks on it.
 type ProjectEntry struct {
 	Name     string `json:"name"`
 	Favorite bool   `json:"favorite"`

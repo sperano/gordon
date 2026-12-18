@@ -190,7 +190,7 @@ func TestTokenCannotManageTokens(t *testing.T) {
 	}
 	s := commandStore()
 	r := tokenResolver(s, true)
-	wantData(t, runCaller(t, r, native, `{ projects }`), `{"projects":["gordon"]}`)
+	wantData(t, runCaller(t, r, native, `{ projects }`), `{"projects":["gordon","wiki"]}`)
 	wantData(t, runCaller(t, r, native, `mutation { cancelTask(id: 1, key: "tui-1") { command } }`),
 		`{"cancelTask":{"command":"cancel"}}`)
 }
