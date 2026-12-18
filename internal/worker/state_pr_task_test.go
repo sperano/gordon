@@ -103,9 +103,9 @@ func TestStateReaderLinkedTaskWithoutARow(t *testing.T) {
 	}
 }
 
-// TestStateReaderLinkedTaskFailures: a failing row read or Vikunja read
-// leaves the linked task unread (the router retries); a task Vikunja no
-// longer has selects no cores by label but is read, its row's choices
+// TestStateReaderLinkedTaskFailures: a failing row read or task read
+// leaves the linked task unread (the router retries); a task no longer
+// read selects no cores by label but is read, its row's choices
 // kept.
 func TestStateReaderLinkedTaskFailures(t *testing.T) {
 	cfg := profile.Defaults()
