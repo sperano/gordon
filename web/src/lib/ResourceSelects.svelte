@@ -3,7 +3,7 @@
 	// the task is not set to by their values ("8 cores", "16Gi"), none
 	// among them ("default" with the configured default's value), and
 	// sends the task's whole choice with the picked one changed. Each
-	// select shows the task's own choice ("default (2 cores)" without one). A
+	// select shows the task's own choice (the default's value without one). A
 	// change applies from the task's next run, which the row says while
 	// one is live.
 	import type { ResourceChoice } from './commands';

@@ -17,10 +17,10 @@ describe('resources', () => {
 		expect(memoryLabel(memory, 'memory:16')).toBe('16Gi');
 	});
 
-	it('reads no choice as the default with its value', () => {
-		expect(coresLabel(cores, null)).toBe('default (2 cores)');
-		expect(coresLabel(cores, '')).toBe('default (2 cores)');
-		expect(memoryLabel(memory, null)).toBe('default (8Gi)');
+	it('reads no choice as the configured default\'s value, plain', () => {
+		expect(coresLabel(cores, null)).toBe('2 cores');
+		expect(coresLabel(cores, '')).toBe('2 cores');
+		expect(memoryLabel(memory, null)).toBe('8Gi');
 		expect(noCoresLabel(cores, 'Default')).toBe('Default (2 cores)');
 		expect(noMemoryLabel(memory, 'Default')).toBe('Default (8Gi)');
 	});
