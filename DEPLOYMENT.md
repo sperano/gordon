@@ -681,8 +681,8 @@ Task is refused `task-spec-secret-not-granted`.
 The variant limit (`limits`) counts a run's Tasks of its account alone:
 two accounts of a runner give each variant two budgets of the same size,
 and a run of no account shares the one of the variant's Tasks without
-the label (the ask Sessions' among them). Ask Sessions and the global
-conversation keep their own credential.
+the label. Ask Sessions and the global conversation, Kelos Sessions
+rather than Tasks, keep their own credential and count against no limit.
 When a runner first lists accounts, its Tasks still running from before
 carry no label: a run of an account also counts those that run on its
 account's credential Secret (`spec.worker.credentials.secretRef`), so
