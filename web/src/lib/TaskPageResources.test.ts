@@ -92,7 +92,7 @@ describe('TaskPage cores and memory', () => {
 	it('shows the task\'s memory, and no cores choice by the default\'s value, offering no memory choice plain default', async () => {
 		setup(thread({ ...CHOICES, task: { ...thread().task, status: 'BACKLOG', cores: null, memory: 'memory-16' } }));
 		await settle();
-		expect(options('Change cores')).toEqual(['default (8 cores)', '1 core', '2 cores', '8 cores']);
+		expect(options('Change cores')).toEqual(['8 cores', '1 core', '2 cores', '8 cores']);
 		expect(options('Change memory')).toEqual(['16Gi', 'default', '8Gi']);
 	});
 

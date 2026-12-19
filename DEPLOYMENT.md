@@ -599,9 +599,10 @@ rule's `labels` can still carry one. The file's keys were named
 setting a key under both names is refused.
 
 The web app shows a choice by its value ("2 cores", "8Gi"), no choice
-by the default's value ("default (2 cores)"), and, while the file sets
+by the default's value too ("2 cores"), and, while the file sets
 no default, "default cores" for cores and plain "default" for memory
-(the selects offer no choice as plain "default" for both); a row naming a choice the file no longer lists shows
+(the selects offer no choice by the default's value, "default (2 cores)",
+or plain "default" while the file sets none); a row naming a choice the file no longer lists shows
 its name, its tooltip saying its runs are refused. A choice the row has
 is never overwritten or cleared but by the owner. The web API answers a
 task's choices (`Task.cores`, `Task.memory`) and lists the file's
