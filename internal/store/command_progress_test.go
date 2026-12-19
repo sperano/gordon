@@ -131,3 +131,28 @@ func TestCommandProgressNotesTheRow(t *testing.T) {
 		t.Fatalf("dead-lettered: %+v", p)
 	}
 }
+
+// TestCommandProgressAnswersTheFirstStored: with a row stored under each
+// key asked, the one stored first (the lower inbox id) answers, whatever
+// order the keys are asked in.
+func TestCommandProgressAnswersTheFirstStored(t *testing.T) {
+	_, ws := workerRole(t)
+	const (
+		first  = "command/task/2080/mcp-ask-close_task-r1"
+		second = "command/task/2080/mcp-move_task-o"
+	)
+	if _, _, err := ws.AcceptAskOwnerCommand(ctx, askClose, "claude-opus"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ws.AcceptAgentCommand(ctx, agentMove("o")); err != nil {
+		t.Fatal(err)
+	}
+	for _, keys := range [][]string{{second, first}, {first, second}} {
+		if p := progress(t, ws, keys...); p.DeliveryKey != first {
+			t.Fatalf("CommandProgress(%v) answered %q, want the first stored %q", keys, p.DeliveryKey, first)
+		}
+	}
+	if p := progress(t, ws, second); p.DeliveryKey != second {
+		t.Fatalf("CommandProgress(%q) answered %q", second, p.DeliveryKey)
+	}
+}
