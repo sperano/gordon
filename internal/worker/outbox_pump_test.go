@@ -170,6 +170,43 @@ func TestPumpWithEverySlotTakenClaimsNothingOnceStopped(t *testing.T) {
 	}
 }
 
+// TestPumpWithEverySlotTakenWaitsForOne: with Concurrency's only slot
+// held by a running turn, a pump with a live context does not return
+// until the turn ends, then claims the one action queued behind it.
+func TestPumpWithEverySlotTakenWaitsForOne(t *testing.T) {
+	e := newBareEnv(t)
+	slow, fast := newTurn(), &quick{made: make(chan string, 1)}
+	o := pumpOutbox(e, 1, slow, fast)
+	queueAction(t, e, "turn", chatTurn)
+	pump(t, o, ctx)
+	waitFor(t, slow.started, "turn")
+	queueAction(t, e, "move", moveIt)
+	claimed := make(chan int, 1)
+	go func() {
+		n, err := o.Pump(ctx, ctx)
+		if err != nil {
+			t.Error(err)
+		}
+		claimed <- n
+	}()
+	select {
+	case n := <-claimed:
+		t.Fatalf("pump returned %d with the slot held", n)
+	default:
+	}
+	if st := e.actionState(t, moveIt.Key); st != store.ActionPending {
+		t.Fatalf("move %s with the slot held, want pending", st)
+	}
+	close(slow.finish)
+	if n := waitFor(t, claimed, "pump"); n != 1 {
+		t.Fatalf("pump claimed %d once the slot freed, want the move", n)
+	}
+	if got := waitFor(t, fast.made, "move"); got != moveIt.Key {
+		t.Fatalf("made %s, want the move", got)
+	}
+	o.Wait()
+}
+
 // TestTickWaitsForWhatItStarted: Tick, one step, returns only once the
 // actions it claimed are done.
 func TestTickWaitsForWhatItStarted(t *testing.T) {

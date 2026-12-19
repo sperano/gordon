@@ -3445,8 +3445,8 @@ It reads every task (`task_id` optional, defaulting to the asked task;
 any other Gordon id of any project, a missing one refused as
 `task <id> not found`) with the read tools: `get_task`,
 `read_transcript`, `list_relations`, `list_subtasks` (neither filtered
-to a scope), `list_attachments`, `get_attachment` and
-`github_rate_limits`, and finds tasks with the global chat's
+to a scope), `list_attachments`, `get_attachment`,
+`github_rate_limits` and `get_request_status`, and finds tasks with the global chat's
 `search_tasks` (see "Global chat identity"). The owner asks about any
 task from any other, so neither the reads nor its writes keep the task
 token's one-hop scope.

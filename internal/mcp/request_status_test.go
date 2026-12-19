@@ -198,6 +198,9 @@ func TestGetRequestStatusRefusesBadArguments(t *testing.T) {
 		{"tool with a separator", `{"tool":"move-task","request_id":"r1"}`, toolErr},
 		{"no request_id", `{"tool":"move_task"}`, idErr},
 		{"request_id with a slash", `{"tool":"move_task","request_id":"a/b"}`, idErr},
+		{"tool too long", `{"tool":"` + strings.Repeat("a", maxToolNameLength+1) + `","request_id":"r1"}`, toolErr},
+		{"request_id too long", `{"tool":"move_task","request_id":"` + strings.Repeat("r", MaxRequestIDLength+1) +
+			`"}`, idErr},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			reqs := &fakeRequests{}
@@ -210,6 +213,19 @@ func TestGetRequestStatusRefusesBadArguments(t *testing.T) {
 				t.Errorf("asked %v, want no read", reqs.asked)
 			}
 		})
+	}
+}
+
+// TestGetRequestStatusReadsLongestArguments: a tool and a request_id
+// of the longest length allowed are read.
+func TestGetRequestStatusReadsLongestArguments(t *testing.T) {
+	tool, id := strings.Repeat("a", maxToolNameLength), strings.Repeat("r", MaxRequestIDLength)
+	reqs := &fakeRequests{}
+	f := withRequests(t, reqs)
+	f.call(ToolGetRequestStatus, `{"tool":"`+tool+`","request_id":"`+id+`"}`)
+	keys := [][]string{{"command/task/2080/mcp-" + tool + "-" + id, "command/task/2080/mcp-ask-" + tool + "-" + id}}
+	if !reflect.DeepEqual(reqs.asked, keys) {
+		t.Fatalf("asked %v, want %v", reqs.asked, keys)
 	}
 }
 
