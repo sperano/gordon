@@ -3,11 +3,11 @@
 	// the task is not set to by their values ("8 cores", "16Gi"), none
 	// among them ("default" with the configured default's value), and
 	// sends the task's whole choice with the picked one changed. Each
-	// select shows its prompt: the header shows the task's choices. A
+	// select shows the task's own choice ("default (2 cores)" without one). A
 	// change applies from the task's next run, which the row says while
 	// one is live.
 	import type { ResourceChoice } from './commands';
-	import { coresValue, noCoresLabel, noMemoryLabel } from './resources';
+	import { coresLabel, coresValue, memoryLabel, noCoresLabel, noMemoryLabel } from './resources';
 	import type { CoreChoice, MemoryChoice } from './thread';
 
 	interface Props {
@@ -36,7 +36,7 @@
 	);
 
 	// An option's value is its index, so any choice name (none: '') fits;
-	// the prompt's is ''.
+	// the task's own, shown, is ''.
 	function pick(field: keyof ResourceChoice, options: { value: string }[], e: Event & { currentTarget: HTMLSelectElement }) {
 		const picked = options[Number(e.currentTarget.value)];
 		e.currentTarget.value = '';
@@ -54,7 +54,7 @@
 		{disabled}
 		onchange={(e) => pick('cores', coreOptions, e)}
 	>
-		<option value="" disabled>Cores…</option>
+		<option value="" disabled>{coresLabel(cores, current.cores)}</option>
 		{#each coreOptions as o, i (o.value)}
 			<option value={String(i)}>{o.label}</option>
 		{/each}
@@ -68,7 +68,7 @@
 		{disabled}
 		onchange={(e) => pick('memory', memoryOptions, e)}
 	>
-		<option value="" disabled>Memory…</option>
+		<option value="" disabled>{memoryLabel(memory, current.memory)}</option>
 		{#each memoryOptions as o, i (o.value)}
 			<option value={String(i)}>{o.label}</option>
 		{/each}

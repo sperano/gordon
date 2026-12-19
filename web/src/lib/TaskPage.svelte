@@ -738,6 +738,7 @@
 				<CommandRow
 					commands={applicable}
 					agents={agentChoices}
+					agent={page.task.agent}
 					modes={modeChoices}
 					projects={moveChoices}
 					resources={resourceOptions}

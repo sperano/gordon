@@ -6,7 +6,8 @@
 	// board's drag to running would. The agent select changes the agent (the
 	// model) the task's next runs take, the mode select between do and an
 	// ops target (the owner's alone), the cores and memory selects the
-	// resources they request; the project select moves a misfiled task to
+	// resources they request; the agent, cores and memory selects show the
+	// task's own. The project select moves a misfiled task to
 	// another routed project at once. A toggle (auto merge) shows
 	// pressed while its setting is on, and a click then turns it off.
 	// Results have no Dismiss: the page clears each on its own
@@ -25,10 +26,15 @@
 	import type { Tracked } from './outbox.svelte';
 	import ResourceSelects from './ResourceSelects.svelte';
 
+	// How the agent select shows a task without an agent of its own.
+	const DEFAULT_AGENT_LABEL = 'default agent';
+
 	interface Props {
 		commands: RowCommandSpec[];
 		/** The agents the task can be set to. */
 		agents?: string[];
+		/** The task's agent, null for the project's default: the agent select shows it. */
+		agent?: string | null;
 		/** The modes the task can be set to. */
 		modes?: ModeChoice[];
 		/** The projects the task can be moved to. */
@@ -54,6 +60,7 @@
 	let {
 		commands,
 		agents = [],
+		agent = null,
 		modes = [],
 		projects = [],
 		resources,
@@ -84,7 +91,7 @@
 
 	function setAgent(e: Event & { currentTarget: HTMLSelectElement }) {
 		const agent = e.currentTarget.value;
-		// The select always shows its prompt: the header shows the task's agent.
+		// The select always shows the task's agent until the change lands.
 		e.currentTarget.value = '';
 		if (agent) {
 			onagent?.(agent);
@@ -131,7 +138,7 @@
 						disabled={busy.has(AGENT_SLOT)}
 						onchange={setAgent}
 					>
-						<option value="" disabled>Change agent…</option>
+						<option value="" disabled>{agent ?? DEFAULT_AGENT_LABEL}</option>
 						{#each agents as a (a)}
 							<option value={a}>{a}</option>
 						{/each}
