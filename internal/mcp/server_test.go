@@ -205,7 +205,7 @@ func TestToolsListNamesEveryTool(t *testing.T) {
 		t.Fatalf("set_post_merge_steps required %v", req)
 	}
 	required := map[int][]any{8: {"text"}, 9: {"title"}, 10: {"kind", "other_task_id"}, 11: {"flag", "value"},
-		12: {"subtasks"}}
+		12: {"subtasks"}, 17: {"tool", "request_id"}}
 	for i, want := range required {
 		if req := got.Tools[i].InputSchema["required"]; !reflect.DeepEqual(req, want) {
 			t.Errorf("%s required %v, want %v", got.Tools[i].Name, req, want)

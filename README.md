@@ -395,7 +395,8 @@ labels, ntfy and auto-merge.
   route, build the Tasks, one fenced transaction with the transcript
   entries), outbox (recover an ambiguous write before retrying it, defer one
   the provider cannot take yet; claim as slots free, so a long action
-  holds back no other), limits, backoff, graceful loops and the
+  holds back no action of another provider or project: it keeps its
+  own provider's and project's limit slots until it ends), limits, backoff, graceful loops and the
   reconciler (its passes include the steps wait: the requeue, once per
   interval, of each task whose next post-merge step waits for an ArgoCD
   sync; and the complete parents' sweep: once per worker start, a decision

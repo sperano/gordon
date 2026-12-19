@@ -6,18 +6,27 @@ import (
 	"io"
 	"log/slog"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/store"
 )
 
-// fakeRequests serves stored commands' progress by delivery key, the
-// first of the keys asked that it has, and records each read's keys.
+// storedCommand is an inbox row of fakeRequests, by delivery key.
+type storedCommand struct {
+	key string
+	p   store.CommandProgress
+}
+
+// fakeRequests serves stored commands' progress as the store does: the
+// first stored (rows, in inbox id order) of the rows under the keys
+// asked, whatever the keys' order; it records each read's keys.
 type fakeRequests struct {
-	progress map[string]store.CommandProgress
-	err      error
-	asked    [][]string
+	rows  []storedCommand
+	err   error
+	asked [][]string
 }
 
 func (f *fakeRequests) CommandProgress(_ context.Context, keys []string) (store.CommandProgress, bool, error) {
@@ -25,9 +34,10 @@ func (f *fakeRequests) CommandProgress(_ context.Context, keys []string) (store.
 	if f.err != nil {
 		return store.CommandProgress{}, false, f.err
 	}
-	for _, k := range keys {
-		if p, ok := f.progress[k]; ok {
-			p.DeliveryKey = k
+	for _, r := range f.rows {
+		if slices.Contains(keys, r.key) {
+			p := r.p
+			p.DeliveryKey = r.key
 			return p, true, nil
 		}
 	}
@@ -81,7 +91,7 @@ func TestGetRequestStatusStates(t *testing.T) {
 			State: store.InboxFailed}}, `"status":"failed","reason":"dead-lettered"`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			reqs := &fakeRequests{progress: map[string]store.CommandProgress{ownMoveKey: c.p}}
+			reqs := &fakeRequests{rows: []storedCommand{{ownMoveKey, c.p}}}
 			f := withRequests(t, reqs)
 			r := f.call(ToolGetRequestStatus, `{"tool":"move_task","request_id":"r1"}`)
 			want := `{"task_id":7,"tool":"move_task","request_id":"r1",` + c.want + `}`
@@ -98,7 +108,7 @@ func TestGetRequestStatusStates(t *testing.T) {
 // agent's write and as an ask's command for the owner, in that order.
 func TestGetRequestStatusReadsTheNamedTasksKeys(t *testing.T) {
 	ask := "command/task/2108/mcp-ask-start_task-m1"
-	reqs := &fakeRequests{progress: map[string]store.CommandProgress{ask: decided("refused task-done", 0, 0, "")}}
+	reqs := &fakeRequests{rows: []storedCommand{{ask, decided("refused task-done", 0, 0, "")}}}
 	f := withRequests(t, reqs)
 	r := f.call(ToolGetRequestStatus, `{"task_id":9,"tool":"start_task","request_id":"m1"}`)
 	want := `{"task_id":9,"tool":"start_task","request_id":"m1","status":"refused","reason":"task-done"}`
@@ -108,6 +118,42 @@ func TestGetRequestStatusReadsTheNamedTasksKeys(t *testing.T) {
 	keys := [][]string{{"command/task/2108/mcp-start_task-m1", ask}}
 	if !reflect.DeepEqual(reqs.asked, keys) {
 		t.Fatalf("asked %v, want %v", reqs.asked, keys)
+	}
+}
+
+// TestGetRequestStatusReadsTheFirstStoredRequest: when an ask's command
+// for the owner and an agent's write share a tool and request_id on the
+// task, the answer is the one stored first, the ask's here, though the
+// agent's key is asked first.
+func TestGetRequestStatusReadsTheFirstStoredRequest(t *testing.T) {
+	reqs := &fakeRequests{rows: []storedCommand{
+		{"command/task/2108/mcp-ask-start_task-m1", decided("refused task-done", 0, 0, "")},
+		{"command/task/2108/mcp-start_task-m1", decided("", 0, 0, "")}}}
+	f := withRequests(t, reqs)
+	r := f.call(ToolGetRequestStatus, `{"task_id":9,"tool":"start_task","request_id":"m1"}`)
+	want := `{"task_id":9,"tool":"start_task","request_id":"m1","status":"refused","reason":"task-done"}`
+	if r.IsError || string(r.StructuredContent) != want {
+		t.Fatalf("answer %s, want %s", r.StructuredContent, want)
+	}
+}
+
+// TestGetRequestStatusRefusesCreateTask: create_task's requests are
+// keyed by project, not task, so the tool refuses them, nothing read,
+// and every identity's instructions say so.
+func TestGetRequestStatusRefusesCreateTask(t *testing.T) {
+	reqs := &fakeRequests{}
+	f := withRequests(t, reqs)
+	a := f.rpc("tools/call", `{"name":"get_request_status","arguments":{"tool":"create_task","request_id":"r1"}}`)
+	want := "get_request_status does not read create_task requests: the task appears in list_relations or " +
+		"search_tasks once created"
+	if a.Error == nil || a.Error.Code != codeInvalidParams || a.Error.Message != want || len(reqs.asked) != 0 {
+		t.Fatalf("error %+v, asked %v; want %q, no read", a.Error, reqs.asked, want)
+	}
+	for name, text := range map[string]string{"workstation": workstationInstructions, "ask": askInstructions,
+		"global chat": globalChatInstructions} {
+		if !strings.Contains(text, "get_request_status reads what became of one but create_task") {
+			t.Errorf("%s instructions do not exclude create_task from get_request_status", name)
+		}
 	}
 }
 
@@ -205,7 +251,7 @@ func TestGlobalChatMovesATaskItDoesNotOwn(t *testing.T) {
 // done: the case of a move the chat read back before Gordon made it.
 func TestGlobalChatReadsADelayedMove(t *testing.T) {
 	const key = "command/task/30/mcp-move_task-r1"
-	reqs := &fakeRequests{progress: map[string]store.CommandProgress{key: pending()}}
+	reqs := &fakeRequests{rows: []storedCommand{{key, pending()}}}
 	f, _ := globalChatRequests(t, reqs)
 	accepted(t, f.call(ToolMoveTask, `{"task_id":30,"project":"dummy"}`))
 	args := `{"task_id":30,"tool":"move_task","request_id":"r1"}`
@@ -213,7 +259,7 @@ func TestGlobalChatReadsADelayedMove(t *testing.T) {
 		p    store.CommandProgress
 		want string
 	}{{pending(), "queued"}, {decided("", 1, 0, ""), "applying"}, {decided("", 0, 0, ""), "done"}} {
-		reqs.progress[key] = step.p
+		reqs.rows[0].p = step.p
 		r := f.call(ToolGetRequestStatus, args)
 		want := `{"task_id":30,"tool":"move_task","request_id":"r1","status":"` + step.want + `"}`
 		if r.IsError || string(r.StructuredContent) != want {
@@ -225,8 +271,8 @@ func TestGlobalChatReadsADelayedMove(t *testing.T) {
 // TestGlobalChatReadsARefusedMove: a move Gordon refused reads refused
 // with the decision's reason.
 func TestGlobalChatReadsARefusedMove(t *testing.T) {
-	reqs := &fakeRequests{progress: map[string]store.CommandProgress{
-		"command/task/30/mcp-move_task-r1": decided("refused pr-open", 0, 0, "")}}
+	reqs := &fakeRequests{rows: []storedCommand{
+		{"command/task/30/mcp-move_task-r1", decided("refused pr-open", 0, 0, "")}}}
 	f, _ := globalChatRequests(t, reqs)
 	accepted(t, f.call(ToolMoveTask, `{"task_id":30,"project":"dummy"}`))
 	r := f.call(ToolGetRequestStatus, `{"task_id":30,"tool":"move_task","request_id":"r1"}`)

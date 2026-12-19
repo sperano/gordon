@@ -48,7 +48,7 @@ var toolNamePattern = regexp.MustCompile(`^[a-z_]+$`)
 const maxToolNameLength = 64
 
 var requestStatusTool = readTool(ToolGetRequestStatus, "Get request status", "What became of a write "+
-	"you queued (its answer's task_id and request_id): queued (not decided yet), applying (decided, not "+
+	"you queued (its answer's task_id and request_id), any but create_task: queued (not decided yet), applying (decided, not "+
 	"made yet), done, refused or unchanged (reason says why), or failed (reason says why). A write is "+
 	"made from the task's fresh state, so a read right after the call may still show the task as it was.",
 	map[string]any{
@@ -64,7 +64,15 @@ type requestStatusArgs struct {
 	RequestID string `json:"request_id"`
 }
 
+// requestStatusCreateTask refuses create_task, whose requests are keyed
+// by their project (event.Command.DeliveryKey), not by a task.
+const requestStatusCreateTask = "get_request_status does not read create_task requests: the task appears " +
+	"in list_relations or search_tasks once created"
+
 func (a requestStatusArgs) check() *toolError {
+	if a.Tool == ToolCreateTask {
+		return invalid(requestStatusCreateTask)
+	}
 	if len(a.Tool) > maxToolNameLength || !toolNamePattern.MatchString(a.Tool) {
 		return invalid("tool must be 1 to %d characters of a-z _", maxToolNameLength)
 	}
