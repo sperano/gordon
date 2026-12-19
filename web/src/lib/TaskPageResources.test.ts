@@ -74,11 +74,16 @@ const select = (name: string) => screen.getByRole('combobox', { name }) as HTMLS
 describe('TaskPage cores and memory', () => {
 	afterEach(cleanup);
 
-	it('shows the header chips by the values of its choices, the default\'s without one', async () => {
+	it('shows the header chips by a choice\'s value, the default\'s by value without one, plain without a configured default', async () => {
+		const chips = () => [...document.querySelectorAll('.task-header .fields > *')].slice(3, 5).map((c) => c.textContent);
 		setup(chosen('WAITING_ON_YOU'));
 		await settle();
-		const chips = [...document.querySelectorAll('.task-header .fields > *')].slice(3, 5);
-		expect(chips.map((c) => c.textContent)).toEqual(['2 cores', 'memory default']);
+		expect(chips()).toEqual(['2 cores', 'memory default']);
+		cleanup();
+		const memoryChoices = CHOICES.memoryChoices.map((c, i) => ({ ...c, default: i === 0 }));
+		setup(thread({ ...CHOICES, memoryChoices, task: { ...thread().task, status: 'WAITING_ON_YOU', cores: null, memory: null } }));
+		await settle();
+		expect(chips()).toEqual(['8 cores', 'memory 8Gi']);
 	});
 
 	it('shows the task\'s own choice, then every other, default among them with its value', async () => {
@@ -93,7 +98,7 @@ describe('TaskPage cores and memory', () => {
 	it('shows the task\'s memory, and no cores choice by the default\'s value, offering no memory choice plain default', async () => {
 		setup(thread({ ...CHOICES, task: { ...thread().task, status: 'BACKLOG', cores: null, memory: 'memory-16' } }));
 		await settle();
-		expect(options('Change cores')).toEqual(['default (8 cores)', '1 core', '2 cores', '8 cores']);
+		expect(options('Change cores')).toEqual(['8 cores', '1 core', '2 cores', '8 cores']);
 		expect(options('Change memory')).toEqual(['16Gi', 'default', '8Gi']);
 	});
 

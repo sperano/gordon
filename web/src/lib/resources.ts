@@ -38,16 +38,22 @@ export function noMemoryLabel(choices: readonly MemoryChoice[], word = 'default'
 	return d ? `${word} (${d.memory})` : word;
 }
 
-/** How a task's cores choice reads: its value, "8 cores"; without one, "default (2 cores)", or "default cores" without a configured default; its name when no choice is called so. */
+/** How a task's cores choice reads: its value, "8 cores"; without one, the configured default's value, or "default cores" without a configured default; its name when no choice is called so. */
 export function coresLabel(choices: readonly CoreChoice[], name: string | null | undefined): string {
-	if (!name) return defaultChoice(choices) ? noCoresLabel(choices) : NO_DEFAULT_CORES;
+	if (!name) {
+		const d = defaultChoice(choices);
+		return d ? coresValue(d) : NO_DEFAULT_CORES;
+	}
 	const c = choices.find((c) => c.name === name);
 	return c ? coresValue(c) : name;
 }
 
-/** How a task's memory choice reads: its value, "16Gi"; as noMemoryLabel without one; its name when no choice is called so. */
+/** How a task's memory choice reads: its value, "16Gi"; without one, the configured default's value, or "default" without one; its name when no choice is called so. */
 export function memoryLabel(choices: readonly MemoryChoice[], name: string | null | undefined): string {
-	if (!name) return noMemoryLabel(choices);
+	if (!name) {
+		const d = defaultChoice(choices);
+		return d ? d.memory : 'default';
+	}
 	return choices.find((c) => c.name === name)?.memory ?? name;
 }
 

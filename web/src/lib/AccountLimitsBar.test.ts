@@ -59,10 +59,17 @@ describe('AccountLimitsBar', () => {
 		render(AccountLimitsBar, { load: loader(ACCOUNTS), refreshMs: REFRESH });
 		await act(() => vi.advanceTimersByTimeAsync(0));
 		expect(chips()).toEqual([
-			['Claude: limited (weekly until Thu 09:00 UTC)', 'chip danger'],
-			['ChatGPT: limited, not in use (weekly until Thu 09:00 UTC)', 'chip warning'],
+			['Claude: limited (weekly)', 'chip danger'],
+			['ChatGPT: limited, not in use (weekly)', 'chip warning'],
 			['spare: no limit hit', 'chip success'],
 			['none: no recent run', 'chip']
+		]);
+		const items = within(screen.getByRole('list', { name: 'Account limits' })).getAllByRole('listitem');
+		expect(items.map((li) => li.getAttribute('title'))).toEqual([
+			'weekly until Thu 09:00 UTC',
+			'weekly until Thu 09:00 UTC',
+			null,
+			null
 		]);
 	});
 
@@ -81,7 +88,7 @@ describe('AccountLimitsBar', () => {
 		]);
 	});
 
-	it('shows a usage reading and its account, toned by the graver state, its error as the title', async () => {
+	it('shows a usage reading and its account, toned by the graver state, its resets or error as the title', async () => {
 		const accounts = [
 			account({ state: 'CLEAR', windows: [], usage: accountUsage({ state: 'WARNING', account: 'primary' }) }),
 			account({
@@ -99,17 +106,17 @@ describe('AccountLimitsBar', () => {
 		render(AccountLimitsBar, { load: loader(accounts), refreshMs: REFRESH });
 		await act(() => vi.advanceTimersByTimeAsync(0));
 		expect(chips()).toEqual([
-			['Claude · primary (1): 5 h 12% (resets Wed 14:00 UTC), weekly 40% (resets Thu 09:00 UTC)', 'chip warning'],
+			['Claude · primary (1): 5 h 12%, weekly 40%', 'chip warning'],
 			['ChatGPT: usage not read', 'chip warning']
 		]);
 		const items = within(screen.getByRole('list', { name: 'Account limits' })).getAllByRole('listitem');
 		expect(items.map((li) => li.getAttribute('title'))).toEqual([
-			'usage read Wed 12:03 UTC',
+			'5 h resets Wed 14:00 UTC\nweekly resets Thu 09:00 UTC\nusage read Wed 12:03 UTC',
 			'codex: HTTP Unauthorized'
 		]);
 	});
 
-	it("shows GitHub's budgets after the accounts, toned by what is left, the reading as the title", async () => {
+	it("shows GitHub's budgets after the accounts, toned by what is left, the reset and reading as the title", async () => {
 		const limits: HeaderLimits = {
 			accounts: [account({ state: 'CLEAR', windows: [] })],
 			github: [
@@ -127,12 +134,12 @@ describe('AccountLimitsBar', () => {
 		await act(() => vi.advanceTimersByTimeAsync(0));
 		expect(chips()).toEqual([
 			['Claude: no limit hit', 'chip success'],
-			['GitHub: 86% left (resets Fri 15:00 UTC)', 'chip success'],
-			['GitHub GraphQL: 10% left (resets Fri 15:00 UTC)', 'chip warning'],
-			['GitHub search: 0% left (resets Fri 15:00 UTC)', 'chip danger']
+			['GitHub: 86% left', 'chip success'],
+			['GitHub GraphQL: 10% left', 'chip warning'],
+			['GitHub search: 0% left', 'chip danger']
 		]);
 		const items = within(screen.getByRole('list', { name: 'Account limits' })).getAllByRole('listitem');
-		expect(items[1].getAttribute('title')).toBe('8000/9300 left, 1300 used; read Fri 14:00 UTC');
+		expect(items[1].getAttribute('title')).toBe('resets Fri 15:00 UTC\n8000/9300 left, 1300 used; read Fri 14:00 UTC');
 	});
 
 	it('keeps the last answer under a failed read and clears the mark once read', async () => {
@@ -141,7 +148,7 @@ describe('AccountLimitsBar', () => {
 		await act(() => vi.advanceTimersByTimeAsync(0));
 		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
 		expect(chips()).toEqual([
-			['Claude: limited (weekly until Thu 09:00 UTC)', 'chip danger'],
+			['Claude: limited (weekly)', 'chip danger'],
 			['limits not read', 'chip warning']
 		]);
 		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
@@ -167,7 +174,7 @@ describe('AccountLimitsBar', () => {
 		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
 		expect(chips()).toEqual([
 			['spare: no limit hit', 'chip success'],
-			['GitHub: 86% left (resets Fri 15:00 UTC)', 'chip success'],
+			['GitHub: 86% left', 'chip success'],
 			['limits not read', 'chip warning']
 		]);
 		await act(() => vi.advanceTimersByTimeAsync(REFRESH));

@@ -47,7 +47,7 @@ describe('App', () => {
 		const bar = screen.getByRole('list', { name: 'Account limits' });
 		expect(bar.closest('header')).not.toBeNull();
 		expect(within(bar).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-			'Claude: limited (weekly until Thu 09:00 UTC)'
+			'Claude: limited (weekly)'
 		]);
 		expect(limits).toHaveBeenCalledTimes(1);
 	});

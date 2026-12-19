@@ -600,11 +600,14 @@ rule's `labels` can still carry one. The file's keys were named
 `core_labels` and `memory_labels` then; both are still read, and a file
 setting a key under both names is refused.
 
-The web app shows a choice by its value ("2 cores", "8Gi"), no choice
-by the default's value ("default (2 cores)"), and, while the file sets
-no default, "default cores" for cores and plain "default" for memory
-(the selects offer no choice as plain "default" for both); a row naming a choice the file no longer lists shows
-its name, its tooltip saying its runs are refused. A choice the row has
+The web app shows a choice by its value ("2 cores", "8Gi"); a task
+with no choice of its own reads the same way, by the configured
+default's value ("2 cores"), or, while the file sets no default,
+"default cores" for cores and plain "default" for memory. The
+select's own no-choice option, among the others it offers, keeps the
+"default (...)" wording instead: "default (2 cores)", or plain
+"default" while the file sets none; a row naming a choice the file no
+longer lists shows its name, its tooltip saying its runs are refused. A choice the row has
 is never overwritten or cleared but by the owner. The web API answers a
 task's choices (`Task.cores`, `Task.memory`) and lists the file's
 choices in `newTaskOptions`, `Task.coreChoices` and

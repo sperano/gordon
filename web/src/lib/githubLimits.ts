@@ -36,10 +36,10 @@ export function leftPercent(l: GitHubRateLimit): number {
 	return Math.floor((Math.max(l.remaining, 0) * PERCENT) / l.limit);
 }
 
-/** A budget in the header as the share left, its reset in the reader's
- * time zone: `GitHub: 86% left (resets Fri 10:00 EST)`. */
+/** A budget in the header as the share left: `GitHub: 86% left`; its
+ * reset is left to the chip's tooltip (githubTitle). */
 export function githubSummary(l: GitHubRateLimit): string {
-	return `${githubLabel(l.resource)}: ${leftPercent(l)}% left (resets ${resetLabel({ resetsAt: l.resetsAt, resetKnown: true })})`;
+	return `${githubLabel(l.resource)}: ${leftPercent(l)}% left`;
 }
 
 /** A budget's chip tone: danger once spent, warning at LOW_SHARE left or
@@ -51,7 +51,10 @@ export function githubTone(l: GitHubRateLimit): Tone {
 	return l.remaining <= l.limit * LOW_SHARE ? 'warning' : 'success';
 }
 
-/** The chip's tooltip: the exact counts and when they were read. */
+/** The chip's tooltip, in the reader's time zone: the reset on its own
+ * line, then the exact counts and when they were read. */
 export function githubTitle(l: GitHubRateLimit): string {
-	return `${l.remaining}/${l.limit} left, ${l.used} used; read ${resetLabel({ resetsAt: l.readAt, resetKnown: true })}`;
+	const reset = resetLabel({ resetsAt: l.resetsAt, resetKnown: true });
+	const read = resetLabel({ resetsAt: l.readAt, resetKnown: true });
+	return `resets ${reset}\n${l.remaining}/${l.limit} left, ${l.used} used; read ${read}`;
 }
