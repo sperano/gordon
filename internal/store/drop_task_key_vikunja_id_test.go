@@ -130,13 +130,26 @@ func TestDropTaskKeyVikunjaIDNtfySendsUnique(t *testing.T) {
 }
 
 // TestDropTaskKeyVikunjaIDTitleOnlyAsk: once migrated, the title-only
-// creation ask's marker reads task_key.
+// creation ask's marker reads the spec of the entry's own task_key: it
+// marks the ask of a task created without a description, and leaves the
+// asks of tasks created with one, started, or asked another text alone.
 func TestDropTaskKeyVikunjaIDTitleOnlyAsk(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	id := createAskTask(t, s, dbURL, "after-drop", "Title only", "", "ask")
+	described := createAskTask(t, s, dbURL, "described", "Described", "Do it", "ask")
+	started := createAskTask(t, s, dbURL, "started", "Started", "", "start")
+	mismatched := createAskTask(t, s, dbURL, "mismatched", "Expected", "", "ask")
 	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, source, kind, author, detail, body, key)
-		VALUES ($1, 'gordon', 'owner_message', 'eric', 'ask', 'Title only', $2)`, id, creationAskKey(id))
+		VALUES ($1, 'gordon', 'owner_message', 'eric', 'ask', 'Title only', $2),
+		       ($3, 'gordon', 'owner_message', 'eric', 'ask', 'Described', $4),
+		       ($5, 'gordon', 'owner_message', 'eric', 'ask', 'Started', $6),
+		       ($7, 'gordon', 'owner_message', 'eric', 'ask', 'Different', $8)`,
+		id, creationAskKey(id), described, creationAskKey(described),
+		started, creationAskKey(started), mismatched, creationAskKey(mismatched))
 	assertAskRef(t, s, id, "creation/title-only")
+	assertAskRef(t, s, described, "")
+	assertAskRef(t, s, started, "")
+	assertAskRef(t, s, mismatched, "")
 }
 
 // TestDropTaskKeyVikunjaIDWorkerGrant: the worker's grants apply once
