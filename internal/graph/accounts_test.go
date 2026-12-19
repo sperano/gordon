@@ -1,6 +1,7 @@
 package graph_test
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
@@ -52,6 +53,20 @@ func TestTaskAnswersItsAccount(t *testing.T) {
 			r := &graph.Resolver{Store: s, Routing: accountsRouting()}
 			wantData(t, runResolver(t, r, `{ task(id: 1) { account accountChoices { name default } } }`), `{"task":`+c.want+`}`)
 		})
+	}
+}
+
+// TestTaskReportsAProjectSettingsFailure: an agent-less task's account
+// choices read its project's settings; a failed read fails the query
+// with the store's error rather than answering the default variant's.
+func TestTaskReportsAProjectSettingsFailure(t *testing.T) {
+	v := view(1, store.StatusBacklog, 0)
+	v.Row.Project, v.Row.Agent = "gordon", ""
+	s := &graphtest.Store{Views: []store.TaskView{v}, Fail: map[string]error{"ProjectSettings": errors.New("down")}}
+	r := &graph.Resolver{Store: s, Routing: accountsRouting()}
+	a := runResolver(t, r, `{ task(id: 1) { accountChoices { name } } }`)
+	if want := []string{"down"}; !reflect.DeepEqual(a.messages(), want) || string(a.Data) != `{"task":null}` {
+		t.Fatalf("answer %+v, want the store's error and no task", a)
 	}
 }
 
