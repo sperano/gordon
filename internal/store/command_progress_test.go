@@ -47,8 +47,9 @@ func progress(t *testing.T, ws *store.Store, keys ...string) store.CommandProgre
 }
 
 // TestCommandProgressFollowsTheActions: the worker role reads an agent
-// command pending, then decided with its actions open, then with the
-// ones Gordon gave up on (dead-lettered, cancelled) counted failed and
+// command pending, then decided with its actions open, still open while
+// claimed, then with the ones Gordon gave up on (dead-lettered,
+// cancelled) counted failed and
 // the first one's reason, cut; the first stored of the keys asked
 // answers, and a key never stored is no row.
 func TestCommandProgressFollowsTheActions(t *testing.T) {
@@ -77,6 +78,9 @@ func TestCommandProgressFollowsTheActions(t *testing.T) {
 	claimed, err := owner.ClaimActions(ctx, "w", 3, testTTL)
 	if err != nil || len(claimed) != 3 {
 		t.Fatalf("ClaimActions = %d, %v", len(claimed), err)
+	}
+	if p := progress(t, ws, key); p.OpenActions != 3 || p.FailedActions != 0 {
+		t.Fatalf("running: %+v, want 3 open actions while claimed", p)
 	}
 	long := strings.Repeat("x", progressReasonLength+1)
 	for _, c := range claimed {
