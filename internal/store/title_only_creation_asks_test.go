@@ -75,12 +75,12 @@ func TestTitleOnlyCreationAsksMigration(t *testing.T) {
 	assertAskRef(t, s, mismatched, "")
 }
 
-// TestTitleOnlyCreationAsksMigrationAfterVikunjaDrop reproduces a deployment
-// where the title-only migration merges after the later-keyed drop migration.
-// The late migration runs before dropTaskKeyVikunjaID, which drops the
-// transcript_entries.vikunja_id its backfill reads: every deployment
-// applied it before that migration.
-func TestTitleOnlyCreationAsksMigrationAfterVikunjaDrop(t *testing.T) {
+// TestTitleOnlyCreationAsksLateMigrationBeforeVikunjaDrop reproduces a
+// deployment that applies the title-only migration late, after the
+// migrations keyed after it, and in the same Migrate call before
+// dropTaskKeyVikunjaID, which drops the transcript_entries.vikunja_id its
+// backfill reads: every deployment applied it before that migration.
+func TestTitleOnlyCreationAsksLateMigrationBeforeVikunjaDrop(t *testing.T) {
 	dbURL := storetest.Database(t)
 	s, err := store.Open(ctx, dbURL)
 	if err != nil {

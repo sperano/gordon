@@ -1172,7 +1172,7 @@ its `create_key` (unique: `task:`, `subtask:`, `push-task:`,
   trigger (`_task_key_sync`) copied whichever column an insert or update
   set into the other; that migration also gave the `task_key` indexes
   the names of the `vikunja_id` ones they replaced, and made
-  `ntfy_sends`' its primary key.
+  `ntfy_sends`' `task_key` index its primary key.
   The rename spans four migrations (`202612170732_task_key_columns`,
   `202612170747_task_key_backfill`, `202612170748_task_key_indexes`,
   `202612170749_task_key_not_null`) so no table stays ACCESS EXCLUSIVE
