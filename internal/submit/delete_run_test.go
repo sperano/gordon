@@ -155,3 +155,32 @@ func TestRunTaskDeleterDeleteFailures(t *testing.T) {
 		}
 	}
 }
+
+// recreateBeforeDelete is a Kelos API on which a Task of the name is
+// created again, with a new UID, between the deleter's read and its
+// delete.
+type recreateBeforeDelete struct {
+	Deleter
+	srv *kelostest.Server
+}
+
+func (r recreateBeforeDelete) Delete(ctx context.Context, name, uid string) error {
+	r.srv.Put(kelos.Task{Metadata: kelos.Metadata{Name: name}, Spec: kelos.Spec{Prompt: "recreated"},
+		Status: &kelos.Status{Phase: kelos.PhaseRunning}})
+	return r.Deleter.Delete(ctx, name, uid)
+}
+
+// TestRunTaskDeleterDeletesByUID: the delete carries the UID it read, so
+// a Task created again under the name since the read survives it and the
+// deletion is retried as a conflict.
+func TestRunTaskDeleterDeletesByUID(t *testing.T) {
+	srv, d := runTaskEnv(t, "41", kelos.PhaseFailed)
+	d.Kelos = recreateBeforeDelete{Deleter: d.Kelos, srv: srv}
+	err := d.Execute(context.Background(), deleteRun)
+	if !kelos.IsConflict(err) || worker.IsPermanent(err) || len(srv.Deletes()) != 0 {
+		t.Fatalf("%v, deletes %v; want a retried conflict and no delete", err, srv.Deletes())
+	}
+	if got, ok := srv.Task(failedName); !ok || got.Spec.Prompt != "recreated" {
+		t.Errorf("recreated Task %+v, present %v; want it kept", got, ok)
+	}
+}

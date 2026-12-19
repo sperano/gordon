@@ -219,3 +219,29 @@ func TestCommandRestartOfAnOpsRunByTheOwner(t *testing.T) {
 		t.Errorf("runs %+v, want the ops run's first restart", fd.Runs)
 	}
 }
+
+// TestCommandRestartStartRuleRefusals: the owner's restart of an ops
+// task's failed run is refused, as its start is, when the task names no
+// known target or its target does not cover its project; nothing runs.
+func TestCommandRestartStartRuleRefusals(t *testing.T) {
+	id := implIdentity()
+	id.Ops = true
+	for _, c := range []struct {
+		name   string
+		task   *event.Task
+		reason string
+	}{
+		{"no target", opsFresh(hollingsworthID, ""), route.ReasonOpsTargetUnknown},
+		{"project uncovered", opsFresh(vigieID, profile.TargetCluster), route.ReasonOpsNotCovered},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d := opsRouter().DecideAuthenticated(webCmd(t, event.Command{Name: event.CommandRestart}),
+				route.State{Task: c.task, LatestRun: failedRun(id)}, replay.Ledger{})
+			fd := family(t, d)
+			expectFamily(t, fd, run.TaskCommand, route.Ignore, c.reason)
+			if len(fd.Runs) != 0 || len(fd.Actions) != 0 || d.StatusChange != nil {
+				t.Errorf("runs %+v, actions %v, status %+v: want none", fd.Runs, keys(fd.Actions), d.StatusChange)
+			}
+		})
+	}
+}

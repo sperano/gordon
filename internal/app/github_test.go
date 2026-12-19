@@ -97,8 +97,11 @@ func TestExecutorsRouteGitHubKindsToTheApp(t *testing.T) {
 	if _, ok := out[action.SupersedeReviews].(*submit.Superseder); !ok {
 		t.Errorf("supersede executor %T", out[action.SupersedeReviews])
 	}
+	if _, ok := out[action.DeleteRunTask].(*submit.RunTaskDeleter); !ok {
+		t.Errorf("run Task deletion executor %T", out[action.DeleteRunTask])
+	}
 	// Without the App the GitHub kinds stay queued; without Kelos there is
-	// no supersede.
+	// no supersede and no run Task deletion.
 	out = map[action.Kind]worker.Executor{}
 	lifecycleExecutors(out, cfg, nil, nil, nil, nil)
 	if _, ok := out[action.ConvertDraft]; ok {
@@ -106,6 +109,9 @@ func TestExecutorsRouteGitHubKindsToTheApp(t *testing.T) {
 	}
 	if _, ok := out[action.SupersedeReviews]; ok {
 		t.Error("a supersede executor without Kelos")
+	}
+	if _, ok := out[action.DeleteRunTask]; ok {
+		t.Error("a run Task deletion executor without Kelos")
 	}
 	if _, ok := out[action.React]; ok {
 		t.Error("a react executor without the App: only GitHub reacts")
