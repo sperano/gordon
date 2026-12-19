@@ -4,9 +4,10 @@
 	// at once. Each one's result shows in the row for a while: sent, done,
 	// or why Gordon refused it. Start, highlighted, sends what the
 	// board's drag to running would. The agent select changes the agent (the
-	// model) the task's next runs take, showing the task's own, the mode select between do and an
+	// model) the task's next runs take, the mode select between do and an
 	// ops target (the owner's alone), the cores and memory selects the
-	// resources they request, showing the task's own; the project select moves a misfiled task to
+	// resources they request; the agent, cores and memory selects show the
+	// task's own. The project select moves a misfiled task to
 	// another routed project at once. A toggle (auto merge) shows
 	// pressed while its setting is on, and a click then turns it off.
 	// Results have no Dismiss: the page clears each on its own
