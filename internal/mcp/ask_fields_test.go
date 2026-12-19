@@ -144,7 +144,7 @@ func TestFieldToolsNeedAnAskNamingItsAgent(t *testing.T) {
 // TestFieldToolDefinitions: each command tool takes task_id and
 // request_id, requires its own arguments, notes an archived task's
 // refusal and ends with the owner's command note; set_agent names its
-// refusals.
+// refusals; set_account bounds the name as an account name.
 func TestFieldToolDefinitions(t *testing.T) {
 	required := map[string][]string{ToolSetAgent: {"agent"}, ToolSetFixSuggestions: {"on"},
 		ToolSetResources: {"cores", "memory"}, ToolSetAccount: {"account"}}
@@ -165,5 +165,9 @@ func TestFieldToolDefinitions(t *testing.T) {
 		"task, one no agent may take, and while an agent run of the task is live") ||
 		!strings.Contains(d, "an agent that is none of the configured ones is rejected") {
 		t.Errorf("set_agent: description %q does not name its refusals", d)
+	}
+	account := toolNamed(askToolList, ToolSetAccount).InputSchema["properties"].(map[string]any)["account"].(map[string]any)
+	if got := account["maxLength"]; got != 63 {
+		t.Errorf("set_account: account maxLength %v, want 63", got)
 	}
 }

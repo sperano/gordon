@@ -26,22 +26,30 @@ const accountChoicesJSON = `[{"name":"primary","default":false},{"name":"seconda
 
 // TestTaskAnswersItsAccount: a task answers its row's account, null for
 // none, and the accounts setAccount takes: its agent's runner's, the
-// default variant's without an agent, none for a runner without
-// accounts or a project the configuration does not name.
+// project's default agent's without an agent, else the default
+// variant's, none for a runner without accounts or a project the
+// configuration does not name.
 func TestTaskAnswersItsAccount(t *testing.T) {
 	cases := []struct {
 		name, project, agent, account, want string
+		defaultAgent                        string
 	}{
-		{"agent's runner", "gordon", "claude-sonnet", "primary", `{"account":"primary","accountChoices":` + accountChoicesJSON + `}`},
-		{"no agent: the default variant's runner", "gordon", "", "", `{"account":null,"accountChoices":` + accountChoicesJSON + `}`},
-		{"runner without accounts", "gordon", "gpt-sol", "", `{"account":null,"accountChoices":[]}`},
-		{"unconfigured project", "gone", "claude-opus", "primary", `{"account":"primary","accountChoices":[]}`},
+		{"agent's runner", "gordon", "claude-sonnet", "primary", `{"account":"primary","accountChoices":` + accountChoicesJSON + `}`, ""},
+		{"no agent: the default variant's runner", "gordon", "", "", `{"account":null,"accountChoices":` + accountChoicesJSON + `}`, ""},
+		{"runner without accounts", "gordon", "gpt-sol", "", `{"account":null,"accountChoices":[]}`, ""},
+		{"unconfigured project", "gone", "claude-opus", "primary", `{"account":"primary","accountChoices":[]}`, ""},
+		{"no agent: the project's default agent's runner", "gordon", "", "", `{"account":null,"accountChoices":[]}`, "gpt-sol"},
+		{"no agent: a claude project default", "gordon", "", "", `{"account":null,"accountChoices":` + accountChoicesJSON + `}`, "claude-opus"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			v := view(1, store.StatusBacklog, 0)
 			v.Row.Project, v.Row.Agent, v.Row.Account = c.project, c.agent, c.account
-			r := &graph.Resolver{Store: &graphtest.Store{Views: []store.TaskView{v}}, Routing: accountsRouting()}
+			s := &graphtest.Store{Views: []store.TaskView{v}}
+			if c.defaultAgent != "" {
+				s.Settings = map[string]store.ProjectSettings{"gordon": {Project: "gordon", DefaultAgent: c.defaultAgent}}
+			}
+			r := &graph.Resolver{Store: s, Routing: accountsRouting()}
 			wantData(t, runResolver(t, r, `{ task(id: 1) { account accountChoices { name default } } }`), `{"task":`+c.want+`}`)
 		})
 	}

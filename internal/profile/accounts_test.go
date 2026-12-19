@@ -37,6 +37,10 @@ func TestValidateRunnersAccounts(t *testing.T) {
 		"63 characters":     {map[string]string{strings.Repeat("a", 63): "s"}, "", ""},
 		"64 characters":     {map[string]string{strings.Repeat("a", 64): "s"}, "", `runners: claude-code: account "` + strings.Repeat("a", 64) + `" is not a lower-case label of at most 63 characters`},
 		"inner dash, digit": {map[string]string{"team-2": "s"}, "team-2", ""},
+		"secret, space":     {map[string]string{"primary": " claude-oauth"}, "", `runners: claude-code: account "primary": credential Secret " claude-oauth" is not a DNS subdomain name`},
+		"secret, upper":     {map[string]string{"primary": "Claude_OAuth"}, "", `runners: claude-code: account "primary": credential Secret "Claude_OAuth" is not a DNS subdomain name`},
+		"secret, dotted":    {map[string]string{"primary": "claude.oauth-1"}, "", ""},
+		"shared secret":     {map[string]string{"primary": "claude-oauth", "secondary": "claude-oauth"}, "", `runners: claude-code: accounts "primary" and "secondary" share credential Secret "claude-oauth"`},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

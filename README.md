@@ -163,7 +163,8 @@ labels, ntfy and auto-merge.
   task's start, `command_do.go`), note (the owner's text recorded in the transcript,
   which no model reads), set the task's fix-suggestions flag, set the task's
   agent, set the task's cores and memory choices,
-  set the task's subscription account (`set-account`, an account its agent's runner lists),
+  set the task's subscription account (`set-account`, an account its agent's runner lists;
+  the web app, the `/v2/` API and the ask tool `set_account` alone, no one-word comment),
   set the task's mode (do,
   or ops with a target: the web app's alone, `set-mode`), move the task to
   another configured project), from the `/v2/` API, the web app's mutations or an
@@ -244,8 +245,9 @@ labels, ntfy and auto-merge.
   a run's credential Secret is its task row's account's (the same task as
   the choices'), else its runner's default account's, else the runner's
   `credential_secret` (`account.go`), recorded in the run's profile and
-  labelled `gordon.spe.quebec/account`, and a row naming an account the
-  runner no longer lists refuses the Task;
+  labelled `gordon.spe.quebec/account`; a runner without accounts ignores
+  the row's account and takes its `credential_secret`, and a runner that
+  lists accounts refuses the Task of a row naming one it no longer lists;
   a `gordonOmitIfEmpty` env entry
   (top-level or in an init container) is dropped when its value renders
   empty and it has no `valueFrom`; a Task referencing a Secret its profile

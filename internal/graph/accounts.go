@@ -1,6 +1,10 @@
 package graph
 
-import "github.com/sperano/gordon/internal/profile"
+import (
+	"context"
+
+	"github.com/sperano/gordon/internal/profile"
+)
 
 // accountChoices are runner r's accounts, by name, its default marked;
 // never nil.
@@ -22,14 +26,23 @@ func (r *Resolver) variantAccounts(variant string) []AccountChoice {
 
 // taskAccounts are the accounts a set-account of a task of project
 // assigned agent may name: the runner's of its agent, else of the
-// configuration's default_variant; none in a project the configuration
-// does not name (the worker decides no command on its tasks).
-func (r *Resolver) taskAccounts(project, agent string) []AccountChoice {
+// project's default agent, else of the configuration's default_variant,
+// as the router checks a set-account (route.Router.taskAgents); none in
+// a project the configuration does not name (the worker decides no
+// command on its tasks).
+func (r *Resolver) taskAccounts(ctx context.Context, project, agent string) ([]AccountChoice, error) {
 	if _, ok := r.Routing.ProjectNamed(project); !ok {
-		return []AccountChoice{}
+		return []AccountChoice{}, nil
+	}
+	if agent == "" {
+		d, err := r.defaults(ctx, project)
+		if err != nil {
+			return nil, err
+		}
+		agent = d.Agent
 	}
 	if agent == "" {
 		agent = r.Routing.DefaultVariant
 	}
-	return r.variantAccounts(agent)
+	return r.variantAccounts(agent), nil
 }

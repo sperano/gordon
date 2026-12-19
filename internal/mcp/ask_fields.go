@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -162,7 +163,7 @@ var fieldTools = []askOwnerTool{
 		"credential its runs take from the next run on (a live run keeps the account it started with). "+
 		"Gordon refuses it on a done task; an account the runner of the task's agent does not list is "+
 		"rejected."+archivedNote+ownerCommandNote,
-		map[string]any{"account": map[string]any{"type": "string", "maxLength": event.MaxChoiceLength,
+		map[string]any{"account": map[string]any{"type": "string", "maxLength": profile.MaxAccountLength,
 			"description": "Name of an account the task's agent's runner lists; \"\": none, the runs take " +
 				"the runner's default account."}},
 		[]string{"account"}, decodeSetAccount),

@@ -45,11 +45,15 @@ func (r *Resolver) task(ctx context.Context, id int64) (*Task, error) {
 		return nil, err
 	}
 	cores, memory := r.taskChoices(v.Row.Project)
+	accounts, err := r.taskAccounts(ctx, v.Row.Project, v.Row.Agent)
+	if err != nil {
+		return nil, err
+	}
 	return &Task{TaskSummary: s, Key: v.Row.Key, Description: v.Description, DescriptionFormat: descriptionFormatOf(v.DescriptionFormat),
 		MessageModes: r.taskMessageModes(v), Agents: r.taskAgents(v.Row.Project),
 		MoveProjects: r.moveProjects(v.Row.Project), OpsTargets: r.taskOpsTargets(v.Row.Project), Cores: optional(v.Row.Cores), Memory: optional(v.Row.Memory),
 		CoreChoices: cores, MemoryChoices: memory, Account: optional(v.Row.Account),
-		AccountChoices: r.taskAccounts(v.Row.Project, v.Row.Agent)}, nil
+		AccountChoices: accounts}, nil
 }
 
 // descriptionFormatOf is the schema's format of a stored one: Markdown,

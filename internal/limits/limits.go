@@ -98,8 +98,9 @@ type Status struct {
 // Accounts are the configured runners' subscription accounts, ordered by
 // credential: each oauth credential Secret once, with the runner type of
 // the first runner (by name) using it. A runner with accounts has its
-// accounts' Secrets, not its credential_secret, which none of its runs
-// reads (the ask Sessions' copy is one of the accounts).
+// accounts' Secrets, and its credential_secret only without a default
+// account, when its runs of tasks that choose none read it
+// (runnerAccounts).
 func Accounts(c profile.Config) []Account {
 	var out []Account
 	for _, n := range slices.Sorted(maps.Keys(c.Runners)) {
@@ -117,13 +118,19 @@ func Accounts(c profile.Config) []Account {
 	return out
 }
 
-// runnerAccounts are r's accounts: one per listed account, else its
-// credential_secret's.
+// runnerAccounts are r's accounts: one per listed account, plus its
+// unnamed credential_secret's when it has no default account (the Secret
+// of its runs of tasks that choose none, profile.Runner.Credential);
+// without accounts, the credential_secret's alone.
 func runnerAccounts(r profile.Runner) []Account {
+	unnamed := Account{Credential: r.CredentialSecret, Runner: r.Type}
 	if len(r.Accounts) == 0 {
-		return []Account{{Credential: r.CredentialSecret, Runner: r.Type}}
+		return []Account{unnamed}
 	}
-	out := make([]Account, 0, len(r.Accounts))
+	out := make([]Account, 0, len(r.Accounts)+1)
+	if r.DefaultAccount == "" {
+		out = append(out, unnamed)
+	}
 	for _, name := range r.AccountNames() {
 		out = append(out, Account{Credential: r.Accounts[name], Runner: r.Type, Name: name, Default: name == r.DefaultAccount})
 	}

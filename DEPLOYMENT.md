@@ -633,7 +633,10 @@ choice:
 An account name is a lower-case label of at most 63 characters
 (`a-z`, `0-9`, inner `-`); `auto` is reserved for a later choice of the
 account with the most room. The load refuses an invalid or reserved name,
-an account without its Secret, and a `default_account` the runner does
+an account without its Secret,
+a Secret that is not a valid Secret name (a DNS subdomain),
+two accounts of a runner on one Secret (one subscription counted as two budgets),
+and a `default_account` the runner does
 not list. A runner without `accounts` runs every task on its
 `credential_secret`, as before: a routing file without them changes
 nothing. A Secret name comes from this list alone, never from a command
@@ -652,8 +655,9 @@ pull request reads its linked task's row, as the cores and memory
 choices do (a pull request linked to no task takes the default). A runner
 without accounts ignores a task's choice (a codex reviewer on a pull
 request whose task chose a Claude account keeps its own credential). A
-row naming an account its run's runner lists, but no longer, rejects the
-Task (`task-spec-unknown-account`) rather than fall back on the default.
+runner that still lists accounts rejects the Task of a row naming one it
+no longer lists (`task-spec-unknown-account`) rather than fall back on
+the default.
 The run records the account in its profile (`account`, beside
 `credential_secret`, which its completion records: the header's account limits read it, see "GitHub lifecycle"),
 `runs.account` (v1 `202612192241_run_account`, generated from the profile)

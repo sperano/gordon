@@ -5,10 +5,13 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
-// AccountAuto is reserved: no runner may name an account so, which keeps
-// the name free for a later choice of the account with the most room.
+// AccountAuto is reserved: no runner may name an account "auto", which
+// keeps the name free for a later choice of the account with the most
+// room.
 const AccountAuto = "auto"
 
 // MaxAccountLength bounds an account name: it is a Kubernetes label
@@ -59,19 +62,30 @@ func (c Config) RunnerOf(variant string) (Runner, bool) {
 }
 
 // validateAccounts refuses a runner's accounts that name an invalid or
-// reserved account or an empty Secret, and a default account the runner
-// does not list.
+// reserved account, an empty or invalid Secret or one another account
+// already maps to (two accounts on one Secret would share its
+// subscription but count as two budgets), and a default account the
+// runner does not list.
 func validateAccounts(name string, r Runner) error {
+	owner := map[string]string{}
 	for _, account := range r.AccountNames() {
+		secret := r.Accounts[account]
 		switch {
 		case len(account) > MaxAccountLength || !accountName.MatchString(account):
 			return fmt.Errorf("runners: %s: account %q is not a lower-case label of at most %d characters",
 				name, account, MaxAccountLength)
 		case account == AccountAuto:
 			return fmt.Errorf("runners: %s: account %q is reserved", name, account)
-		case r.Accounts[account] == "":
+		case secret == "":
 			return fmt.Errorf("runners: %s: account %q has no credential Secret", name, account)
+		case len(validation.IsDNS1123Subdomain(secret)) > 0:
+			return fmt.Errorf("runners: %s: account %q: credential Secret %q is not a DNS subdomain name",
+				name, account, secret)
+		case owner[secret] != "":
+			return fmt.Errorf("runners: %s: accounts %q and %q share credential Secret %q",
+				name, owner[secret], account, secret)
 		}
+		owner[secret] = account
 	}
 	if _, ok := r.Accounts[r.DefaultAccount]; r.DefaultAccount != "" && !ok {
 		return fmt.Errorf("runners: %s: default_account %q is not one of its accounts", name, r.DefaultAccount)

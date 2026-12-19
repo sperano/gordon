@@ -65,6 +65,23 @@ func TestRunnerAccountsAreEachTheirSecret(t *testing.T) {
 	}
 }
 
+// TestRunnerAccountsWithoutADefaultKeepTheCredentialSecret: a runner
+// listing accounts but no default account runs its tasks that choose none
+// on its credential_secret, which stays an unnamed account.
+func TestRunnerAccountsWithoutADefaultKeepTheCredentialSecret(t *testing.T) {
+	c := profile.Config{Runners: map[string]profile.Runner{
+		"claude-code": {Type: "claude-code", CredentialType: "oauth", CredentialSecret: "claude-oauth",
+			Accounts: map[string]string{"primary": "claude-oauth-primary"}},
+	}}
+	want := []limits.Account{
+		{Credential: "claude-oauth", Runner: "claude-code"},
+		{Credential: "claude-oauth-primary", Runner: "claude-code", Name: "primary"},
+	}
+	if got := limits.Accounts(c); !reflect.DeepEqual(got, want) {
+		t.Errorf("Accounts = %+v, want %+v", got, want)
+	}
+}
+
 func TestAccountWithoutActivityIsUnknown(t *testing.T) {
 	other := store.AccountActivity{Credential: "removed-oauth", LastSuccess: at(weekly)}
 	got := limits.Assess([]limits.Account{codex}, []store.AccountActivity{other}, now)
