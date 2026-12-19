@@ -120,7 +120,7 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 		return spec, ReasonUnknownNewTaskCores
 	case spec.Memory != "" && !slices.Contains(r.Choices.Memory, spec.Memory):
 		return spec, ReasonUnknownNewTaskMemory
-	case spec.Account != "" && !r.accountListed([]string{spec.Agent}, spec.Account):
+	case spec.Account != "" && !r.accountListed(spec.Agent, spec.Account):
 		return spec, ReasonUnknownAccount
 	case spec.Mode == event.NewTaskAsk && proj.AskSession == nil:
 		return spec, ReasonAskOff

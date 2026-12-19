@@ -24,7 +24,7 @@ const ReasonUnknownAccount = "unknown-account"
 func (r Router) cmdSetAccount(fd *FamilyDecision, c event.Command, t event.Task, st State) {
 	account := *c.Account
 	switch {
-	case account != "" && !r.accountListed(r.taskAgents(t, st), account):
+	case account != "" && !r.accountListed(r.taskAgent(t, st), account):
 		fd.Outcome, fd.Reason = Reject, ReasonUnknownAccount
 	case t.Done:
 		refuse(fd, ReasonTaskDone)
@@ -35,28 +35,23 @@ func (r Router) cmdSetAccount(fd *FamilyDecision, c event.Command, t event.Task,
 	}
 }
 
-// taskAgents are the agents whose runs a task's account applies to: its
-// agents, else its project's default agent (State.DefaultAgent), else the
-// configuration's default_variant.
-func (r Router) taskAgents(t event.Task, st State) []string {
-	if agents := r.agents(t); len(agents) > 0 {
-		return agents
+// taskAgent is the agent whose runs a task's account applies to, as
+// startAgent picks it for a start naming none: the task's one agent,
+// else (none, or several) its project's default agent
+// (State.DefaultAgent), else the configuration's default_variant.
+func (r Router) taskAgent(t event.Task, st State) string {
+	if agents := r.agents(t); len(agents) == 1 {
+		return agents[0]
 	}
 	if st.DefaultAgent != "" {
-		return []string{st.DefaultAgent}
+		return st.DefaultAgent
 	}
-	return []string{r.Config.DefaultVariant}
+	return r.Config.DefaultVariant
 }
 
-// accountListed reports whether the runner of every one of agents lists
-// account: false for an agent the configuration does not know, and for
-// no agents.
-func (r Router) accountListed(agents []string, account string) bool {
-	for _, agent := range agents {
-		runner, ok := r.Config.RunnerOf(agent)
-		if !ok || !slices.Contains(runner.AccountNames(), account) {
-			return false
-		}
-	}
-	return len(agents) > 0
+// accountListed reports whether the runner of agent lists account:
+// false for an agent the configuration does not know.
+func (r Router) accountListed(agent, account string) bool {
+	runner, ok := r.Config.RunnerOf(agent)
+	return ok && slices.Contains(runner.AccountNames(), account)
 }

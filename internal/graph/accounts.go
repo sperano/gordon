@@ -27,7 +27,7 @@ func (r *Resolver) variantAccounts(variant string) []AccountChoice {
 // taskAccounts are the accounts a set-account of a task of project
 // assigned agent may name: the runner's of its agent, else of the
 // project's default agent, else of the configuration's default_variant,
-// as the router checks a set-account (route.Router.taskAgents); none in
+// as the router checks a set-account (route.Router.taskAgent); none in
 // a project the configuration does not name (the worker decides no
 // command on its tasks).
 func (r *Resolver) taskAccounts(ctx context.Context, project, agent string) ([]AccountChoice, error) {

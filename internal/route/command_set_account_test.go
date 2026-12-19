@@ -41,7 +41,8 @@ func accountAction(key, account string) []action.Action {
 // through one set-account action per command, an account the runner of
 // the task's agent lists or none (""), on an open task, a live run's
 // included; without an agent, the project's default agent's runner, else
-// the default variant's, decides. It changes no status.
+// the default variant's, decides, and with several agents the project's
+// default agent's, as a start naming none. It changes no status.
 func TestCommandSetAccount(t *testing.T) {
 	live := replay.Ledger{Runs: []route.RunRecord{liveRun}}
 	codexDefault := accountsRouter()
@@ -60,6 +61,8 @@ func TestCommandSetAccount(t *testing.T) {
 			route.State{Task: openTask(nil), DefaultAgent: "claude-sonnet"}, replay.Ledger{}},
 		{"no agent nor default: the default variant", accountsRouter(), "primary", route.State{Task: openTask(nil)},
 			replay.Ledger{}},
+		{"several agents: the project's default agent, as a start", accountsRouter(), "primary",
+			route.State{Task: openTask(nil, "gpt-sol", "claude-opus"), DefaultAgent: "claude-sonnet"}, replay.Ledger{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d, fd := decideCmd(t, c.r, setAccount(c.account), c.st, c.led)
@@ -76,7 +79,7 @@ func TestCommandSetAccount(t *testing.T) {
 
 // TestCommandSetAccountRefusals: an account the runner of the task's agent
 // does not list is rejected (a runner without accounts lists none; the
-// fallback agent's runner decides without an agent), a done task refused
+// fallback agent's runner decides without one agent), a done task refused
 // and an archived one too; none writes.
 func TestCommandSetAccountRefusals(t *testing.T) {
 	done := &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true, Assignees: []string{"claude-opus"}}
@@ -101,6 +104,9 @@ func TestCommandSetAccountRefusals(t *testing.T) {
 			route.State{Task: openTask(nil), DefaultAgent: "gpt-sol"}, replay.Ledger{}, route.Reject, route.ReasonUnknownAccount},
 		{"no agent nor default: the default variant's runner", codexDefault, "primary", route.State{Task: openTask(nil)},
 			replay.Ledger{}, route.Reject, route.ReasonUnknownAccount},
+		{"several agents: the project's default agent's runner", accountsRouter(), "primary",
+			route.State{Task: openTask(nil, "claude-opus", "claude-sonnet"), DefaultAgent: "gpt-sol"}, replay.Ledger{},
+			route.Reject, route.ReasonUnknownAccount},
 		{"done", accountsRouter(), "primary", route.State{Task: done}, replay.Ledger{}, route.Ignore, route.ReasonTaskDone},
 		{"archived", accountsRouter(), "primary", route.State{Task: openTask(nil, "claude-opus")}, archived("backlog"),
 			route.Ignore, route.ReasonTaskArchived},
