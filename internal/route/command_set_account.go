@@ -15,8 +15,8 @@ const ReasonUnknownAccount = "unknown-account"
 // its next runs take before their runner's default account ("" takes the
 // default): a set-account action whose key ends with the command's, so
 // every command is its own write and a redelivered one writes once. An
-// account the runner of the task's agent does not list is rejected
-// (accountListed); a done task is refused (an archived one before,
+// account the task's runs could not take is rejected
+// (accountRunnable); a done task is refused (an archived one before,
 // runCommand). A live run keeps the account it started with: the change
 // applies from the next run, so it is not refused. A command naming the
 // row's current choice still acts: an earlier set-account may still be
@@ -24,7 +24,7 @@ const ReasonUnknownAccount = "unknown-account"
 func (r Router) cmdSetAccount(fd *FamilyDecision, c event.Command, t event.Task, st State) {
 	account := *c.Account
 	switch {
-	case account != "" && !r.accountListed(r.taskAgent(t, st), account):
+	case account != "" && !r.accountRunnable(t, st, account):
 		fd.Outcome, fd.Reason = Reject, ReasonUnknownAccount
 	case t.Done:
 		refuse(fd, ReasonTaskDone)
@@ -33,6 +33,23 @@ func (r Router) cmdSetAccount(fd *FamilyDecision, c event.Command, t event.Task,
 		a.Key += ":" + c.Key
 		fd.Outcome, fd.Actions = Act, []action.Action{a}
 	}
+}
+
+// accountRunnable reports whether the task's runs can take account: the
+// runner of taskAgent lists it, and, with several agents, so does every
+// assignee's runner that lists accounts (runsAccount), since a start may
+// name any of them. A start naming an agent that is no assignee is
+// checked at dispatch alone (task-spec-unknown-account).
+func (r Router) accountRunnable(t event.Task, st State, account string) bool {
+	if !r.accountListed(r.taskAgent(t, st), account) {
+		return false
+	}
+	for _, agent := range r.agents(t) {
+		if !r.runsAccount(agent, account) {
+			return false
+		}
+	}
+	return true
 }
 
 // taskAgent is the agent whose runs a task's account applies to, as

@@ -12,13 +12,33 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// onAccount is running's Task labelled with account ("" for none).
-func onAccount(name, account string) kelos.Task {
+// Credential Secrets of the test runner: its credential_secret and its
+// two accounts'.
+const (
+	runnerSecret    = "claude-oauth"
+	primarySecret   = "claude-oauth-primary"
+	secondarySecret = "claude-oauth-secondary"
+)
+
+// accountSecrets maps a test account to its credential Secret; no
+// account ("") runs on the runner's credential_secret.
+var accountSecrets = map[string]string{"": runnerSecret, "primary": primarySecret, "secondary": secondarySecret}
+
+// onSecret is running's Task on credential Secret secret, labelled with
+// account ("" for none).
+func onSecret(name, account, secret string) kelos.Task {
 	t := running(name, "claude-opus", "vigie", "", kelos.PhaseRunning)
+	t.Spec.Worker.Credentials = &kelos.Credentials{Type: "oauth", SecretRef: &kelos.Ref{Name: secret}}
 	if account != "" {
 		t.Metadata.Labels[dispatch.AccountLabel] = account
 	}
 	return t
+}
+
+// onAccount is running's Task of account ("" for none) on its Secret, as
+// dispatch builds it.
+func onAccount(name, account string) kelos.Task {
+	return onSecret(name, account, accountSecrets[account])
 }
 
 // accountRun is a claude-opus submission of account ("" for none).
@@ -30,7 +50,9 @@ func accountRun(account string) store.SubmitRun {
 
 // TestVariantLimitIsPerAccount: the variant limit counts the variant's
 // Tasks of the run's account alone, so each account is a budget of its
-// own; a run of no account counts only the Tasks of none.
+// own; a run of no account counts only the Tasks of none, and a run of
+// an account also counts an unlabelled Task (one started before its
+// runner listed accounts) on its account's credential Secret.
 func TestVariantLimitIsPerAccount(t *testing.T) {
 	e := &Executor{Limits: dispatch.Limits{Default: 1}, Metrics: metrics.New(),
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
@@ -47,6 +69,12 @@ func TestVariantLimitIsPerAccount(t *testing.T) {
 		{"no account: an account's Task holds no slot", "", []kelos.Task{onAccount("t1", "primary")}, nil},
 		{"no account: a Task of none holds the slot", "", []kelos.Task{onAccount("t1", ""), onAccount("t2", "primary")},
 			&notice.Hold{Run: "new-run", Reason: notice.HoldLimit, Variant: "claude-opus", Running: 1, Limit: 1}},
+		{"unlabelled Task on the account's Secret holds its slot", "primary", []kelos.Task{onSecret("t1", "", primarySecret)},
+			&notice.Hold{Run: "new-run", Reason: notice.HoldLimit, Variant: "claude-opus", Account: "primary", Running: 1, Limit: 1}},
+		{"unlabelled Task on another Secret holds no account's slot", "primary", []kelos.Task{onSecret("t1", "", runnerSecret)},
+			nil},
+		{"Task without credentials holds no account's slot", "primary", []kelos.Task{
+			running("t1", "claude-opus", "vigie", "", kelos.PhaseRunning)}, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
