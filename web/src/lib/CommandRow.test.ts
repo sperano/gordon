@@ -47,6 +47,7 @@ describe('CommandRow', () => {
 		render(CommandRow, {
 			commands: [],
 			agents: ['claude-sonnet', 'gpt-sol'],
+			agent: 'gpt-sol',
 			sent: [],
 			busy: new Set<string>(),
 			onsend: vi.fn(),
@@ -57,6 +58,7 @@ describe('CommandRow', () => {
 		await fireEvent.change(select, { target: { value: 'claude-sonnet' } });
 		expect(onagent).toHaveBeenCalledWith('claude-sonnet');
 		expect(select.value).toBe('');
+		expect(select.selectedOptions[0].textContent).toBe('gpt-sol');
 	});
 
 	it('sets the mode picked at once, then shows its prompt again', async () => {
