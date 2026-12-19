@@ -21,6 +21,8 @@ var fieldCommandCases = []struct {
 		Resources: &event.CommandResources{Cores: "cores-8", Memory: "16Gi"}}},
 	{ToolSetResources, `{"cores":"","memory":""}`, event.Command{Name: event.CommandSetResources,
 		Resources: &event.CommandResources{}}},
+	{ToolSetAccount, `{"account":"secondary"}`, event.Command{Name: event.CommandSetAccount, Account: new("secondary")}},
+	{ToolSetAccount, `{"account":""}`, event.Command{Name: event.CommandSetAccount, Account: new("")}},
 }
 
 // withTaskID is args, a JSON object, with task_id id added.
@@ -72,6 +74,9 @@ func TestFieldToolsRefuseBadArguments(t *testing.T) {
 		{ToolSetResources, `{"cores":"","memory":"a\u0007"}`,
 			"memory must be empty or at most 64 bytes of printable UTF-8"},
 		{ToolSetResources, `{"cores":"","memory":"","agent":"codex"}`, `invalid arguments: json: unknown field "agent"`},
+		{ToolSetAccount, `{}`, errAccountRequired},
+		{ToolSetAccount, `{"account":"` + long + `"}`, "account must be empty or at most 64 bytes of printable UTF-8"},
+		{ToolSetAccount, `{"account":"primary","cores":""}`, `invalid arguments: json: unknown field "cores"`},
 	}
 	for _, c := range cases {
 		f, cmds := lifecycleFixture(t)
@@ -142,7 +147,7 @@ func TestFieldToolsNeedAnAskNamingItsAgent(t *testing.T) {
 // refusals.
 func TestFieldToolDefinitions(t *testing.T) {
 	required := map[string][]string{ToolSetAgent: {"agent"}, ToolSetFixSuggestions: {"on"},
-		ToolSetResources: {"cores", "memory"}}
+		ToolSetResources: {"cores", "memory"}, ToolSetAccount: {"account"}}
 	for name, want := range required {
 		tl := toolNamed(askToolList, name)
 		props := tl.InputSchema["properties"].(map[string]any)

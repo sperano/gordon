@@ -5,9 +5,12 @@
 // once a run failed on it; the share used is internal/usage's, which asks
 // the providers when the deployment gives it the tokens.
 //
-// An account is a credential Secret (claude-oauth, codex-oauth). Every
-// Claude run reads the active copy, claude-oauth, whichever subscription
-// `just kelos-claude-use` copied into it: Gordon cannot name the
+// An account is a credential Secret (claude-oauth, codex-oauth). A
+// runner that lists accounts (profile.Runner.Accounts) has one per
+// account, each its own Secret (claude-oauth-primary, ...), which a run
+// of a task choosing it reads. A runner without accounts has one: every
+// run of it reads the active copy, claude-oauth, whichever subscription
+// `just kelos-claude-use` copied into it, so Gordon cannot name the
 // subscription, only tell whether the one in use now is limited. A limit
 // stop with a run on the same Secret succeeding after it was not the
 // account in use now (it was switched, or its limit lifted early): it is
@@ -17,6 +20,7 @@ package limits
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strconv"
 	"time"
@@ -61,6 +65,11 @@ type Account struct {
 	// Credential is the credential Secret, Runner the runner type using
 	// it (claude-code, codex).
 	Credential, Runner string
+	// Name is the runner's name of the account (primary), "" for the
+	// credential_secret of a runner without accounts; Default is the
+	// runner's default account.
+	Name    string
+	Default bool
 }
 
 // Window is a limit stop still in force.
@@ -88,23 +97,36 @@ type Status struct {
 
 // Accounts are the configured runners' subscription accounts, ordered by
 // credential: each oauth credential Secret once, with the runner type of
-// the first runner (by name) using it.
+// the first runner (by name) using it. A runner with accounts has its
+// accounts' Secrets, not its credential_secret, which none of its runs
+// reads (the ask Sessions' copy is one of the accounts).
 func Accounts(c profile.Config) []Account {
-	names := make([]string, 0, len(c.Runners))
-	for n := range c.Runners {
-		names = append(names, n)
-	}
-	slices.Sort(names)
 	var out []Account
-	for _, n := range names {
+	for _, n := range slices.Sorted(maps.Keys(c.Runners)) {
 		r := c.Runners[n]
-		if r.CredentialType != credentialOAuth || r.CredentialSecret == "" ||
-			slices.ContainsFunc(out, func(a Account) bool { return a.Credential == r.CredentialSecret }) {
+		if r.CredentialType != credentialOAuth {
 			continue
 		}
-		out = append(out, Account{Credential: r.CredentialSecret, Runner: r.Type})
+		for _, a := range runnerAccounts(r) {
+			if a.Credential != "" && !slices.ContainsFunc(out, func(b Account) bool { return b.Credential == a.Credential }) {
+				out = append(out, a)
+			}
+		}
 	}
 	slices.SortFunc(out, func(a, b Account) int { return cmp.Compare(a.Credential, b.Credential) })
+	return out
+}
+
+// runnerAccounts are r's accounts: one per listed account, else its
+// credential_secret's.
+func runnerAccounts(r profile.Runner) []Account {
+	if len(r.Accounts) == 0 {
+		return []Account{{Credential: r.CredentialSecret, Runner: r.Type}}
+	}
+	out := make([]Account, 0, len(r.Accounts))
+	for _, name := range r.AccountNames() {
+		out = append(out, Account{Credential: r.Accounts[name], Runner: r.Type, Name: name, Default: name == r.DefaultAccount})
+	}
 	return out
 }
 

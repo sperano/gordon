@@ -45,6 +45,7 @@ function setup(t: Thread = chatThread(), chat: GlobalChatApi | undefined = chatA
 		command: vi.fn(),
 		setAgent: vi.fn(),
 		setResources: vi.fn(),
+		setAccount: vi.fn(),
 		moveTask: vi.fn(),
 		setMode: vi.fn(),
 		outcome: vi.fn(async () => ({ state: 'waiting' as const }))

@@ -65,6 +65,9 @@ type NewTaskSpec struct {
 	Effort string `json:"effort,omitempty"`
 	Cores  string `json:"cores,omitempty"`
 	Memory string `json:"memory,omitempty"`
+	// Account is the task row's subscription account choice, one its
+	// agent's runner lists; "" for none.
+	Account string `json:"account,omitempty"`
 	// OpsTarget is an ops task's target (profile.OpsTargets), "" for
 	// any other mode.
 	OpsTarget string `json:"ops_target,omitempty"`
@@ -102,7 +105,7 @@ type NewTaskSpec struct {
 // for a task that can be created.
 func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.CommandNewTask) (spec NewTaskSpec, reason string) {
 	spec = NewTaskSpec{Title: n.Title, Description: notice.Markdown(n.Description), Project: proj.Name,
-		Cores: n.Cores, Memory: n.Memory, OpsTarget: n.OpsTarget}
+		Cores: n.Cores, Memory: n.Memory, Account: n.Account, OpsTarget: n.OpsTarget}
 	spec.Mode = newTaskMode(proj, d, n)
 	spec.Agent, spec.Effort = r.newTaskAgent(proj, d, n)
 	variant, known := r.Config.Variants[spec.Agent]
@@ -117,6 +120,8 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 		return spec, ReasonUnknownNewTaskCores
 	case spec.Memory != "" && !slices.Contains(r.Choices.Memory, spec.Memory):
 		return spec, ReasonUnknownNewTaskMemory
+	case spec.Account != "" && !r.accountListed([]string{spec.Agent}, spec.Account):
+		return spec, ReasonUnknownAccount
 	case spec.Mode == event.NewTaskAsk && proj.AskSession == nil:
 		return spec, ReasonAskOff
 	case spec.Mode == event.NewTaskOps && !slices.Contains(r.Config.OpsTargetsOf(proj.Name), profile.OpsTarget(n.OpsTarget)):

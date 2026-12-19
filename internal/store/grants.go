@@ -87,7 +87,8 @@ var workerUpdates = map[string]string{
 	// The task sync rewrites a task row's fields, never its ids; the
 	// owner's set-fix-suggestions command sets its fix-suggestions flag.
 	// A runtime role clears the archive mark of a task, never sets it (only the retired import did, as the schema owner),
-	// and fills its cores and memory choices while they are unset.
+	// and fills its cores and memory choices while they are unset. The
+	// owner's set-account command sets its account choice.
 	// The sync and a create-task's stamp fill a description still unset;
 	// the web role (webDescriptionColumns) and an ask's edit_description
 	// through the worker's MCP server (EditAskDescription) edit one. The owner's
@@ -96,7 +97,7 @@ var workerUpdates = map[string]string{
 	// its mode and ops target, and the worker's start moves the tasks of
 	// the retired label modes to them (MoveLabelledOpsTasks).
 	"tasks": "project, title, status, mode, ops_target, agent, effort, flag_local, flag_manual_steps, flag_fix_suggestions, " +
-		"flag_auto_merge, origin, cores, memory, archived_at, deleted_at, description, description_format, " +
+		"flag_auto_merge, origin, cores, memory, account, archived_at, deleted_at, description, description_format, " +
 		"description_edited_at, description_edited_by, updated_at",
 	// A merge binds a task's declared steps; their recipe, arguments and
 	// position are fixed once declared.

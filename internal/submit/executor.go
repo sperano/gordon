@@ -338,9 +338,14 @@ func (e *Executor) admit(ctx context.Context, r store.SubmitRun) (*notice.Hold, 
 }
 
 // admitTasks holds back a submission whose branch an unfinished Task
-// holds in its Workspace or whose variant's limit is full.
+// holds in its Workspace or whose variant's limit is full. The limit
+// counts the variant's Tasks of the run's account alone (their
+// dispatch.AccountLabel): each account of a runner is a budget of its
+// own, and a run of no account shares the one of the variant's Tasks of
+// none.
 func (e *Executor) admitTasks(r store.SubmitRun, tasks []kelos.Task) *notice.Hold {
 	limit := e.variantLimit(r)
+	account := r.Task.Metadata.Labels[dispatch.AccountLabel]
 	branch, ws := r.Task.Spec.Branch, r.Task.WorkspaceName()
 	now := e.now()
 	running, stale, skipped := 0, 0, []string(nil)
@@ -355,7 +360,8 @@ func (e *Executor) admitTasks(r store.SubmitRun, tasks []kelos.Task) *notice.Hol
 		if never {
 			stale++
 		}
-		if tasklabel.Get(t.Metadata.Labels, tasklabel.Variant) != r.Variant || t.Phase() == kelos.PhaseWaiting {
+		if tasklabel.Get(t.Metadata.Labels, tasklabel.Variant) != r.Variant || t.Metadata.Labels[dispatch.AccountLabel] != account ||
+			t.Phase() == kelos.PhaseWaiting {
 			continue
 		}
 		if never {
@@ -370,7 +376,8 @@ func (e *Executor) admitTasks(r store.SubmitRun, tasks []kelos.Task) *notice.Hol
 			"grace", UnstartedGrace.String())
 	}
 	if limit > 0 && running >= limit {
-		return &notice.Hold{Run: r.Name, Reason: notice.HoldLimit, Variant: r.Variant, Running: running, Limit: limit}
+		return &notice.Hold{Run: r.Name, Reason: notice.HoldLimit, Variant: r.Variant, Account: account, Running: running,
+			Limit: limit}
 	}
 	return nil
 }

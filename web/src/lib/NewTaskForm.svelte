@@ -4,11 +4,12 @@
 	import { boardHref } from './board';
 	import { isBranch } from './branch';
 	import { modeLabel, opsTargetLabel, sendLabel } from './inbox';
-	import { coresValue, noCoresLabel, noMemoryLabel } from './resources';
+	import { coresValue, noAccountLabel, noCoresLabel, noMemoryLabel } from './resources';
 	import { noticeOutro } from './motion';
 	import RelationPicker from './RelationPicker.svelte';
 	import {
 		draftProblem,
+		accountsOf,
 		effortsOf,
 		emptyDraft,
 		failure,
@@ -87,6 +88,7 @@
 
 	const project = $derived(projectOptions(options, draft.project));
 	const efforts = $derived(effortsOf(project, draft.agent));
+	const accounts = $derived(accountsOf(project, draft.agent));
 	const agentName = $derived(draft.agent === '' ? (project?.defaultAgent ?? 'the default agent') : draft.agent);
 	const defaultEffort = $derived(
 		draft.agent === '' || draft.agent === project?.defaultAgent ? (project?.defaultEffort ?? null) : null
@@ -390,6 +392,17 @@
 				{/each}
 			</select>
 		</div>
+		{#if accounts.length > 0}
+			<div class="field">
+				<label for={`${uid}-account`}>Account</label>
+				<select id={`${uid}-account`} bind:value={draft.account}>
+					<option value="">{noAccountLabel(accounts, 'Default')}</option>
+					{#each accounts as choice (choice.name)}
+						<option value={choice.name}>{choice.name}</option>
+					{/each}
+				</select>
+			</div>
+		{/if}
 		<fieldset class="field efforts">
 			<legend>Effort</legend>
 			{#if efforts.length === 0}

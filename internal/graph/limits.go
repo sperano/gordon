@@ -36,8 +36,8 @@ func AccountLimitOf(s limits.Status) AccountLimit {
 		windows[i] = LimitWindow{Type: w.Type, StoppedAt: w.StoppedAt, ResetsAt: w.ResetsAt,
 			ResetKnown: w.ResetKnown, Active: w.Active}
 	}
-	return AccountLimit{Credential: s.Credential, Runner: s.Runner, State: AccountLimitState(s.State),
-		Windows: windows, LastSuccessAt: s.LastSuccess}
+	return AccountLimit{Credential: s.Credential, Runner: s.Runner, Account: optional(s.Name), Default: s.Default,
+		State: AccountLimitState(s.State), Windows: windows, LastSuccessAt: s.LastSuccess}
 }
 
 // accountUsage is a's usage as the provider reported it, nil without a

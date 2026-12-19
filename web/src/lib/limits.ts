@@ -6,7 +6,7 @@
 import { graphql, type Fetch } from './api';
 import type { GitHubRateLimit } from './githubLimits';
 
-export const ACCOUNT_LIMIT_FIELDS = `credential runner state lastSuccessAt
+export const ACCOUNT_LIMIT_FIELDS = `credential runner account default state lastSuccessAt
     windows { type stoppedAt resetsAt resetKnown active }`;
 
 /** The header's accounts query: the limits and the usage (the inbox's
@@ -63,6 +63,10 @@ export interface AccountLimit {
 	credential: string;
 	/** The runner type using it: claude-code, codex. */
 	runner: string;
+	/** The runner's name of the account (primary, secondary); null for a runner without accounts (undefined when the query did not ask). */
+	account?: string | null;
+	/** Whether it is its runner's default account. */
+	default?: boolean;
 	state: AccountLimitState;
 	windows: LimitWindow[];
 	lastSuccessAt: string | null;
@@ -118,12 +122,19 @@ export function accountName(account: string | null | undefined): string {
 	return n === undefined ? account : `${account} (${n})`;
 }
 
-/** The chip's label: the provider, its plan, then the account in use:
- * `Claude · primary (1)`, `ChatGPT plus`. */
+/** What marks the runner's default account in its chip. */
+const DEFAULT_MARK = ' · default';
+
+/** The chip's label: the provider, its plan, then the account (the
+ * configured one, else the one in use): `Claude · primary (1)`,
+ * `Claude · primary (1) · default`, `ChatGPT plus`. */
 export function chipLabel(a: AccountLimit): string {
 	const label = a.usage?.plan ? `${accountLabel(a)} ${a.usage.plan}` : accountLabel(a);
-	const name = accountName(a.usage?.account);
-	return name ? `${label} · ${name}` : label;
+	const name = accountName(a.account || a.usage?.account);
+	if (!name) {
+		return label;
+	}
+	return `${label} · ${name}${a.account && a.default ? DEFAULT_MARK : ''}`;
 }
 
 const WINDOWS: Record<string, string> = { five_hour: '5 h', weekly: 'weekly' };

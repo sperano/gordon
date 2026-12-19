@@ -158,7 +158,8 @@ func (e *Executor) newGordonTask(p newTaskPlan) store.NewGordonTask {
 	}
 	t := store.NewGordonTask{CreateKey: p.key, Row: store.TaskRow{Project: project, Title: spec.Title,
 		Mode: store.TaskMode(spec.Mode), OpsTarget: spec.OpsTarget, Agent: spec.Agent, Effort: spec.Effort, Cores: spec.Cores, Memory: spec.Memory,
-		Local: slices.Contains(spec.Labels, route.LocalLabel), ManualSteps: slices.Contains(spec.Labels, route.ManualStepsLabel),
+		Account: spec.Account, Local: slices.Contains(spec.Labels, route.LocalLabel),
+		ManualSteps: slices.Contains(spec.Labels, route.ManualStepsLabel),
 		Description: store.FillDescription(spec.Description)}}
 	for _, l := range spec.Labels {
 		t.Labels = append(t.Labels, store.TaskLabel{Title: l, CreatedBy: e.Policy.ServiceUser})

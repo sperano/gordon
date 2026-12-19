@@ -6,6 +6,7 @@ import {
 	createOutcome,
 	createTask,
 	createVariables,
+	OPTIONS_QUERY,
 	draftOf,
 	draftProblem,
 	effortsOf,
@@ -48,6 +49,7 @@ const DRAFT: Draft = {
 	effort: '',
 	cores: '',
 	memory: '',
+	account: '',
 	local: false,
 	manualSteps: true,
 	autoMerge: false,
@@ -204,6 +206,7 @@ describe('drafts', () => {
 			effort: '',
 			cores: 'cores:8',
 			memory: 'memory:16',
+			account: '',
 			local: true,
 			manualSteps: false,
 			autoMerge: true,
@@ -245,6 +248,24 @@ describe('drafts', () => {
 		const orphan = [{ ...OPTIONS[0], defaultAgent: null }];
 		expect(draftProblem(DRAFT, orphan)).toBe('gordon has no default agent: pick one.');
 		expect(draftProblem({ ...DRAFT, agent: 'gpt-sol' }, orphan)).toBe('');
+	});
+});
+
+describe('an account choice', () => {
+	it('is sent as a field only when set, and the agents list their accounts', () => {
+		expect(createVariables({ ...DRAFT, account: 'secondary' }, 'k', false).fields).toEqual({
+			mode: 'DO', local: false, manualSteps: true, autoMerge: false, send: false, account: 'secondary'
+		});
+		expect(createVariables(DRAFT, 'k', false).fields).not.toHaveProperty('account');
+		expect(OPTIONS_QUERY).toContain('agents { name efforts accounts { name default } }');
+	});
+
+	it('settles to the default when the agent does not list it, for the default agent too', () => {
+		const draft: Draft = { ...DRAFT, agent: 'claude-opus', account: 'secondary' };
+		expect(settle(draft, OPTIONS).account).toBe('secondary');
+		expect(settle({ ...draft, agent: 'deepseek' }, OPTIONS).account).toBe('');
+		expect(settle({ ...draft, agent: '' }, OPTIONS).account).toBe('');
+		expect(settle({ ...draft, account: 'tertiary' }, OPTIONS).account).toBe('');
 	});
 });
 

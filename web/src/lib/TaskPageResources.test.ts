@@ -36,6 +36,7 @@ function setup(t: Thread) {
 		command: vi.fn(async (c) => receipt(c)),
 		setAgent: vi.fn(async () => receipt('set-agent')),
 		setResources: vi.fn(async () => receipt('set-resources')),
+		setAccount: vi.fn(async () => receipt('set-account')),
 		moveTask: vi.fn(async () => receipt('move')),
 		setMode: vi.fn(async () => receipt('set-mode')),
 		outcome: vi.fn(async () => ({ state: 'waiting' as const }))
@@ -186,5 +187,59 @@ describe('TaskPage cores and memory', () => {
 		await settle();
 		expect(screen.queryByRole('combobox', { name: 'Change cores' })).toBeNull();
 		expect(screen.queryByRole('combobox', { name: 'Change memory' })).toBeNull();
+	});
+});
+
+describe('TaskPage account', () => {
+	afterEach(cleanup);
+
+	const ACCOUNTS = [
+		{ name: 'primary', default: true },
+		{ name: 'secondary', default: false }
+	];
+	const withAccounts = (account: string | null, over: Partial<Thread> = {}) =>
+		chosen('WAITING_ON_YOU', { accountChoices: ACCOUNTS, task: { ...thread().task, status: 'WAITING_ON_YOU', account }, ...over });
+
+	it('shows no account select without choices', async () => {
+		setup(chosen('WAITING_ON_YOU'));
+		await settle();
+		expect(screen.queryByRole('combobox', { name: 'Change account' })).toBeNull();
+	});
+
+	it('shows no choice as the default account by name, and offers the others', async () => {
+		setup(withAccounts(null));
+		await settle();
+		expect(options('Change account')).toEqual(['default (primary)', 'primary', 'secondary']);
+		cleanup();
+		setup(withAccounts('secondary'));
+		await settle();
+		expect(options('Change account')).toEqual(['secondary', 'default (primary)', 'primary']);
+	});
+
+	it('shows plain default without a default account', async () => {
+		setup(withAccounts(null, { accountChoices: ACCOUNTS.map((a) => ({ ...a, default: false })) }));
+		await settle();
+		expect(options('Change account')).toEqual(['default', 'primary', 'secondary']);
+	});
+
+	it('sends the picked account, waits, then enables the select once the transcript says done', async () => {
+		const { commands, emit } = setup(withAccounts(null));
+		await settle();
+		await fireEvent.change(select('Change account'), { target: { value: '1' } });
+		await settle();
+		expect(commands.setAccount).toHaveBeenCalledWith('1', 'k1', 'secondary');
+		expect(within(screen.getByRole('list', { name: 'Commands sent' })).getByText('Account: secondary')).toBeTruthy();
+		expect(select('Change account').disabled).toBe(true);
+		await emit('entry', entry(9, { source: 'gordon', kind: 'command', detail: 'set-account secondary', key: commandKey(1001, 'k1') }));
+		expect(select('Change account').disabled).toBe(false);
+	});
+
+	it('sends "" for the default', async () => {
+		const { commands } = setup(withAccounts('secondary'));
+		await settle();
+		await fireEvent.change(select('Change account'), { target: { value: '0' } });
+		await settle();
+		expect(commands.setAccount).toHaveBeenCalledWith('1', 'k1', '');
+		expect(within(screen.getByRole('list', { name: 'Commands sent' })).getByText('Account: default')).toBeTruthy();
 	});
 });

@@ -45,6 +45,26 @@ func TestDefaultsHaveTheClaudeAndChatGPTAccounts(t *testing.T) {
 	}
 }
 
+// TestRunnerAccountsAreEachTheirSecret: a runner listing accounts has
+// one account per Secret, named and its default marked, and not its
+// credential_secret; a runner without accounts keeps its one.
+func TestRunnerAccountsAreEachTheirSecret(t *testing.T) {
+	c := profile.Config{Runners: map[string]profile.Runner{
+		"codex": {Type: "codex", CredentialType: "oauth", CredentialSecret: "codex-oauth"},
+		"claude-code": {Type: "claude-code", CredentialType: "oauth", CredentialSecret: "claude-oauth",
+			Accounts:       map[string]string{"secondary": "claude-oauth-secondary", "primary": "claude-oauth-primary"},
+			DefaultAccount: "secondary"},
+	}}
+	want := []limits.Account{
+		{Credential: "claude-oauth-primary", Runner: "claude-code", Name: "primary"},
+		{Credential: "claude-oauth-secondary", Runner: "claude-code", Name: "secondary", Default: true},
+		codex,
+	}
+	if got := limits.Accounts(c); !reflect.DeepEqual(got, want) {
+		t.Errorf("Accounts = %+v, want %+v", got, want)
+	}
+}
+
 func TestAccountWithoutActivityIsUnknown(t *testing.T) {
 	other := store.AccountActivity{Credential: "removed-oauth", LastSuccess: at(weekly)}
 	got := limits.Assess([]limits.Account{codex}, []store.AccountActivity{other}, now)
