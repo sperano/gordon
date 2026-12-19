@@ -151,7 +151,7 @@ func TestGetRequestStatusRefusesCreateTask(t *testing.T) {
 	}
 	for name, text := range map[string]string{"workstation": workstationInstructions, "ask": askInstructions,
 		"global chat": globalChatInstructions} {
-		if !strings.Contains(text, "get_request_status reads what became of one but create_task") {
+		if !strings.Contains(text, "get_request_status reads what became of any write except create_task") {
 			t.Errorf("%s instructions do not exclude create_task from get_request_status", name)
 		}
 	}

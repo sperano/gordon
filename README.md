@@ -548,7 +548,8 @@ labels, ntfy and auto-merge.
   and written like the model-free commands; none writes to GitHub.
   `get_request_status` reads what became of one (queued, applying, done,
   refused or unchanged with the reason, failed) from its inbox row and
-  actions. An
+  actions; not of `create_task`, whose request is keyed by its project,
+  not a task. An
   identity token (`gordon mcp-token cluster-triage`) is the cluster
   triage's, an agent without a task: it finds the triage tasks of a
   fingerprint and files a task of origin `cluster-triage` in a configured
