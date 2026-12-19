@@ -398,7 +398,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_DEFER_DELAY` | `2s` | wait of a row deferred by a full provider or project limit; a full Kelos variant limit, a held branch, a task answered by another run or a timed-out admission lock wait waits `GORDON_KELOS_BUSY_DELAY` |
 | `GORDON_RECONCILE_INTERVAL` | `30s` | lease expiry, queue gauges, body pruning, agent session pruning (`GORDON_SESSION_RETENTION`) |
 | `GORDON_BODY_RETENTION` | `168h` | stored bodies of finished rows, and the built Tasks (prompts) of finished runs, are dropped after this; keys, decisions, requests and runs stay |
-| `GORDON_DEAD_LETTER_RETENTION` | `168h` | a dead-lettered action counts in `gordon_queue_depth{queue="actions",state="failed"}` (and its oldest age) for this long after it failed, so an old dead letter stops firing the alert and does not hide a new one; the row stays `failed`, its key still deduplicating |
+| `GORDON_DEAD_LETTER_RETENTION` | `168h` | a dead-lettered action counts in `gordon_queue_depth{queue="actions",state="failed"}` (and its oldest age) for this long after it failed, so an old dead letter stops firing the alert and does not hide a new one; the row stays `failed`, its key still deduplicating. Must be positive: `0s` or a negative duration refuses the worker |
 | `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight items on SIGTERM; past it their leases expire and another worker recovers them |
 | `GORDON_DISPATCH_CONFIG_FILE` | required | JSON `dispatch.Config` (unknown fields refused; below) |
 | `GORDON_KELOS_API_URL` | `https://kubernetes.default.svc` | Kubernetes API base |
