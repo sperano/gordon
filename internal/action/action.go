@@ -166,6 +166,11 @@ const (
 	// (BuildTask) once the build no longer runs it: a cancel, a deadline,
 	// a Task no build owns.
 	DeleteBuildTask Kind = "delete-build-task"
+	// DeleteRunTask deletes the finished Kelos Task of a run a restart
+	// command restarts (the target), only while it is still the
+	// generation of inbox row Value and finished: never a live Task, nor
+	// one created again under the name. A Task already gone is done.
+	DeleteRunTask Kind = "delete-run-task"
 	// CancelImageBuild cancels the image build Value on the scheduler
 	// (the owner's cancel-build command, once per command: its key ends
 	// the action's): Target is the build's key (BuildKey), Detail who

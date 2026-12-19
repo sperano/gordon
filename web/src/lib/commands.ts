@@ -51,6 +51,7 @@ export type RowCommand =
 	| 'closeTask'
 	| 'cancelTask'
 	| 'startTask'
+	| 'restartTask'
 	| 'deleteTask';
 
 export function commandMutation(command: RowCommand): string {
@@ -184,6 +185,11 @@ export const ROW_COMMANDS: RowCommandSpec[] = [
 		label: 'Start',
 		hint: "Start the task's agent to work on it (the board's drag to running)"
 	},
+	{
+		command: 'restartTask',
+		label: 'Restart',
+		hint: 'Run the failed run again: its failed Kelos Task is deleted and the same run starts anew'
+	},
 	{ command: 'rereview', label: 'Re-review', hint: "Review the pull request's current head again" },
 	{ command: 'mergeWhenGreen', label: 'Auto merge', hint: 'Merge the pull request once its checks and reviews pass' },
 	{
@@ -262,6 +268,25 @@ const AGENT_FAMILIES = ['task-implement'];
 /** The state of a run no longer live; a close cancels a run in any other. */
 const RUN_FINISHED = 'finished';
 
+/** The runs a restart submits again (Go's route.RestartFamilies). */
+const RESTART_FAMILIES = ['task-implement', 'task-followup', 'task-wake', 'alert-triage', 'pr-followup', 'pr-review', 'pr-conflict'];
+
+/** The phase of a run whose Task failed. */
+const PHASE_FAILED = 'Failed';
+
+/** A run as a restart reads it: phase is its Task's last phase. */
+export type RestartRun = Pick<RunSummary, 'family' | 'state'> & { phase?: string | null };
+
+/**
+ * Whether the task's latest run a restart submits again (runs, the most
+ * recently created first, as the task page lists them) has finished
+ * failed: the worker restarts only that run.
+ */
+export function latestRunFailed(runs: RestartRun[]): boolean {
+	const latest = runs.find((r) => RESTART_FAMILIES.includes(r.family));
+	return latest !== undefined && latest.state === RUN_FINISHED && latest.phase === PHASE_FAILED;
+}
+
 /** The commands whose confirmation only warns that the task's live runs are cancelled. */
 const CLOSES: RowCommand[] = ['completeTask', 'closeTask'];
 
@@ -274,7 +299,9 @@ export function hasLiveRun(runs: Pick<RunSummary, 'family' | 'state'>[]): boolea
  * The commands that apply to a task as the page shows it: a start an open
  * task the board's drag to running would start (dropCommand), but an
  * archived one, read-only, one already started (STARTED) or one whose
- * agent run is live (the worker answers it as a duplicate); a re-review needs a pull request, a merge when
+ * agent run is live (the worker answers it as a duplicate); a restart an
+ * open task, neither archived nor deleted, whose latest run failed
+ * (latestRunFailed); a re-review needs a pull request, a merge when
  * green and both closes an open task, a cancel a running or queued one, a delete any task but an archived or
  * deleted one, always asked first. The worker decides from the fresh task
  * and may still refuse; the thread then says why. A close asks first only
@@ -285,7 +312,7 @@ export function hasLiveRun(runs: Pick<RunSummary, 'family' | 'state'>[]): boolea
 export function rowCommands(
 	status: TaskStatus,
 	pullRequests: Pick<PullRequest, 'number'>[],
-	runs: Pick<RunSummary, 'family' | 'state'>[],
+	runs: RestartRun[],
 	archived = false,
 	deleted = false,
 	autoMerge = false
@@ -296,6 +323,8 @@ export function rowCommands(
 		switch (c.command) {
 			case 'startTask':
 				return !archived && !live && !STARTED.includes(status) && dropCommand(status, 'RUNNING') !== null;
+			case 'restartTask':
+				return !archived && !deleted && open && latestRunFailed(runs);
 			case 'rereview':
 				return open && pullRequests.length > 0;
 			case 'mergeWhenGreen':

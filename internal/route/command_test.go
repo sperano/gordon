@@ -338,6 +338,8 @@ func TestCommandReads(t *testing.T) {
 		{event.CommandStart, route.Reads{Task: 5, OwnerRequest: true, ProjectDefaults: true, AgentSubtasks: true}},
 		{event.CommandReReview, route.Reads{Task: 5, OwnerRequest: true, TaskPullRequest: true}},
 		{event.CommandCancel, route.Reads{Task: 5, OwnerRequest: true}},
+		// A restart reads the task's latest run and its own proposal.
+		{event.CommandRestart, route.Reads{Task: 5, OwnerRequest: true, AgentSubtasks: true, LatestRun: true}},
 	}
 	for _, c := range cases {
 		ev, err := event.Parse(cmd(t, event.Command{Name: c.name}))

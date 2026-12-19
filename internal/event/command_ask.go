@@ -10,7 +10,7 @@ import (
 // owner's behalf through Gordon's MCP server, with an ask token naming
 // its agent: only on an ask's row (AskCommandHeader), never a run's,
 // a reviewer's or the triage's. A workstation agent's identity sends the
-// lifecycle ones (start, cancel, close, complete, delete) on an ask's
+// lifecycle ones (start, cancel, restart, close, complete, delete) on an ask's
 // row too, its agent the identity. The owner's go
 // and no-go on proposals (OwnerSubtaskCommands) are among them: an ask
 // sends them only at the owner's explicit request, and no other agent's
@@ -19,7 +19,7 @@ import (
 // ask's relay, never as text the owner typed. The messages that
 // start an ask (ask, fan-out), and the commands on a project or on no
 // task are none of them.
-var AskOwnerCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandDelete,
+var AskOwnerCommands = []CommandName{CommandStart, CommandCancel, CommandRestart, CommandClose, CommandComplete, CommandDelete,
 	CommandReReview, CommandMergeWhenGreen, CommandCancelMergeWhenGreen, CommandRunSteps, CommandRetract,
 	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandApproveSubtasks,
 	CommandRejectSubtasks, CommandDo}

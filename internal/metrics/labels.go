@@ -33,7 +33,7 @@ var ActionKinds = []string{string(action.SubmitTask), string(action.React), stri
 	string(action.TrialMerge), string(action.UpdateBranch),
 	string(action.SiblingResolve), string(action.SiblingReplay), string(action.SiblingDiscard),
 	string(action.QueueImageBuild),
-	string(action.CreateBuildTask), string(action.DeleteBuildTask), string(action.CancelImageBuild),
+	string(action.CreateBuildTask), string(action.DeleteBuildTask), string(action.DeleteRunTask), string(action.CancelImageBuild),
 	string(action.ReplaceGlobalSession),
 	string(action.WebPush)}
 

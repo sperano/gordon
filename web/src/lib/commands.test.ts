@@ -29,6 +29,7 @@ import {
 	RETRACT_MUTATION,
 	ROW_COMMANDS,
 	rowCommands,
+	latestRunFailed,
 	SEND_MUTATION,
 	sendProblem,
 	SET_AGENT_MUTATION,
@@ -203,6 +204,39 @@ describe('rowCommands', () => {
 				{ family: 'task-implement', state: 'active' }
 			])
 		).toEqual(['completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
+	});
+
+	const restarts = (status: TaskStatus, runs: { family: string; state: string; phase?: string | null }[], archived = false, deleted = false) =>
+		rowCommands(status, [], runs, archived, deleted).filter((c) => c.command === 'restartTask').length;
+	const failed = { family: 'task-implement', state: 'finished', phase: 'Failed' };
+
+	it('offers a restart once the latest run failed, whatever kind it was', () => {
+		expect(restarts('WAITING_ON_YOU', [failed])).toBe(1);
+		const review = [
+			{ family: 'pr-review', state: 'finished', phase: 'Failed' },
+			{ family: 'task-implement', state: 'finished', phase: 'Succeeded' }
+		];
+		expect(restarts('REVIEW', review)).toBe(1);
+		expect(restarts('WAITING_ON_YOU', [{ family: 'pr-open', state: 'finished', phase: 'Succeeded' }, failed])).toBe(1);
+	});
+
+	it('offers no restart when the latest run did not fail, is live, or there is none', () => {
+		expect(restarts('WAITING_ON_YOU', [])).toBe(0);
+		expect(restarts('WAITING_ON_YOU', [{ family: 'task-followup', state: 'finished', phase: 'Succeeded' }, failed])).toBe(0);
+		expect(restarts('RUNNING', [{ family: 'task-implement', state: 'active', phase: 'Running' }])).toBe(0);
+		expect(restarts('WAITING_ON_YOU', [{ family: 'task-implement', state: 'finished', phase: null }])).toBe(0);
+	});
+
+	it('offers no restart on a closed, archived or deleted task', () => {
+		expect(restarts('DONE', [failed])).toBe(0);
+		expect(restarts('WONT_DO', [failed])).toBe(0);
+		expect(restarts('WAITING_ON_YOU', [failed], true)).toBe(0);
+		expect(restarts('WAITING_ON_YOU', [failed], false, true)).toBe(0);
+	});
+
+	it('reads only the latest run a restart submits again', () => {
+		expect(latestRunFailed([{ family: 'post-merge-steps', state: 'finished', phase: 'Failed' }])).toBe(false);
+		expect(latestRunFailed([{ family: 'pr-conflict', state: 'finished', phase: 'Failed' }])).toBe(true);
 	});
 
 	it('offers no start while an agent run of the task is live, and one once it finished', () => {

@@ -407,7 +407,8 @@ labels, ntfy and auto-merge.
   against no variant; a run cancelled meanwhile is never created), the run
   cancellation (a cancel, a close or a done task's), the retraction of queued messages (with the
   waiting-on-you status of a task it leaves no run answering, written on the
-  task's locked row), the review supersede, the run observer (state and
+  task's locked row), the review supersede, a restart's deletion of its
+  failed Task (`RunTaskDeleter`), the run observer (state and
   `task_exists` from Kelos, its finish hooks: the run completion record, the
   failure notices, a post-merge step's log on its task's transcript with its
   task's requeue, and the task's status: a task's own run that ended leaves
@@ -554,8 +555,8 @@ labels, ntfy and auto-merge.
   required and the task is related to no task),
   and its replies are attributed to
   `workstation-<agent>`; it also gets the ask's lifecycle tools
-  (`start_task`, `cancel_task`, `close_task`, `complete_task`,
-  `delete_task`), each sending the owner's command as an ask's,
+  (`start_task`, `cancel_task`, `restart_task`, `close_task`,
+  `complete_task`, `delete_task`), each sending the owner's command as an ask's,
   attributed to `workstation-<agent>`. The `global-chat` identity
   (`gordon mcp-token global-chat`) gets a workstation agent's task tools
   (not the lifecycle tools), reads and writes,
@@ -576,7 +577,9 @@ labels, ntfy and auto-merge.
   but a workstation agent's identity, which reaches the lifecycle tools
   below.
   They are `start_task` (with an optional agent), `cancel_task`,
-  `close_task`, `complete_task` and `delete_task` (`ask_lifecycle.go`),
+  `restart_task` (the task's latest run, which failed, submitted
+  again), `close_task`, `complete_task` and `delete_task`
+  (`ask_lifecycle.go`),
   each refusing an archived task at once but `cancel_task`, which the
   worker decides.
   `set_agent`, `set_fix_suggestions` and `set_resources`
@@ -671,7 +674,7 @@ labels, ntfy and auto-merge.
   defaults, modes and agents, resolved by the router the worker decides
   with) and `parseQuickAdd` (`internal/quickadd` on the routing
   configuration, with the related tasks' titles; it stores nothing), and a
-  mutation per owner command (`startTask`, `cancelTask`, `closeTask`,
+  mutation per owner command (`startTask`, `cancelTask`, `restartTask`, `closeTask`,
   `deleteTask`, `completeTask`, `rereview`, `mergeWhenGreen`,
   `cancelMergeWhenGreen`, `setRelation`,
   `runSteps`, `retract`, `sendMessage` for an ask, `createTask` with typed
@@ -1001,7 +1004,9 @@ labels, ntfy and auto-merge.
   the reply box (`ReplyBox.svelte`: ask by default, do; Ctrl+Enter sends)
   and the one-click commands (`CommandRow.svelte`: start, highlighted, on an
   open task not running, what the board's drag to running sends
-  (`startTask`; none for an archived task), re-review, auto merge
+  (`startTask`; none for an archived task), restart (`restartTask`, on
+  an open task neither archived nor deleted whose latest run failed),
+  re-review, auto merge
   (`mergeWhenGreen`; pressed while it is on, when a click turns it off:
   `cancelMergeWhenGreen`), close as done, close as won't do, cancel, delete
   (`deleteTask`, on any task neither archived nor deleted); start, both
