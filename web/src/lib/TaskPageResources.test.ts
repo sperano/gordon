@@ -234,7 +234,30 @@ describe('TaskPage account', () => {
 		expect(select('Change account').disabled).toBe(false);
 	});
 
-	it('sends "" for the default', async () => {
+	it('says the account applies from the next run only while one is live', async () => {
+		const note = 'The account applies from the next run: the live one keeps its own.';
+		setup(withAccounts(null));
+		await settle();
+		expect(screen.queryByText(note)).toBeNull();
+		cleanup();
+		const runs = [
+			{
+				name: 'grdn-1-gordon-impl-opus',
+				family: 'task-implement',
+				agent: 'claude-opus',
+				state: 'RUNNING',
+				phase: 'Running',
+				generation: 1,
+				createdAt: '2026-12-06T12:00:00Z',
+				updatedAt: '2026-12-06T12:00:00Z'
+			}
+		] as Thread['runs'];
+		setup(withAccounts(null, { runs }));
+		await settle();
+		expect(screen.getByText(note)).toBeTruthy();
+	});
+
+		it('sends "" for the default', async () => {
 		const { commands } = setup(withAccounts('secondary'));
 		await settle();
 		await fireEvent.change(select('Change account'), { target: { value: '0' } });

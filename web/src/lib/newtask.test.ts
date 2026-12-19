@@ -266,6 +266,10 @@ describe('an account choice', () => {
 		expect(settle({ ...draft, agent: 'deepseek' }, OPTIONS).account).toBe('');
 		expect(settle({ ...draft, agent: '' }, OPTIONS).account).toBe('');
 		expect(settle({ ...draft, account: 'tertiary' }, OPTIONS).account).toBe('');
+		// wiki's default agent, claude-opus, lists primary and secondary.
+		const wiki: Draft = { ...DRAFT, project: 'wiki', agent: '', account: 'secondary' };
+		expect(settle(wiki, OPTIONS).account).toBe('secondary');
+		expect(settle({ ...wiki, account: 'tertiary' }, OPTIONS).account).toBe('');
 	});
 });
 

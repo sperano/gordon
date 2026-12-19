@@ -16,7 +16,7 @@ const ReasonUnknownAccount = "unknown-account"
 // default): a set-account action whose key ends with the command's, so
 // every command is its own write and a redelivered one writes once. An
 // account the runner of the task's agent does not list is rejected
-// (taskRunnerAccounts); a done task is refused (an archived one before,
+// (accountListed); a done task is refused (an archived one before,
 // runCommand). A live run keeps the account it started with: the change
 // applies from the next run, so it is not refused. A command naming the
 // row's current choice still acts: an earlier set-account may still be
@@ -49,7 +49,8 @@ func (r Router) taskAgents(t event.Task, st State) []string {
 }
 
 // accountListed reports whether the runner of every one of agents lists
-// account: false for an agent the configuration does not know.
+// account: false for an agent the configuration does not know, and for
+// no agents.
 func (r Router) accountListed(agents []string, account string) bool {
 	for _, agent := range agents {
 		runner, ok := r.Config.RunnerOf(agent)

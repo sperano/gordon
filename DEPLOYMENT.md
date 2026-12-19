@@ -660,7 +660,10 @@ no longer lists (`task-spec-unknown-account`) rather than fall back on
 the default.
 The run records the account in its profile (`account`, beside
 `credential_secret`, which its completion records: the header's account limits read it, see "GitHub lifecycle"),
-`runs.account` (v1 `202612192241_run_account`, generated from the profile)
+`runs.account` (v1 `202612192241_run_account`, generated from the profile,
+so an older pod's insert fills it too; adding a stored generated column
+rewrites `runs` once under an exclusive lock, which holds its reads and
+writes for the rewrite)
 shows it on the task page, and its Task carries the
 `gordon.spe.quebec/account` label. Each account's Secret must be in the
 dispatch file's `common_secrets` (and the admission policy's), or the
@@ -671,6 +674,10 @@ two accounts of a runner give each variant two budgets of the same size,
 and a run of no account shares the one of the variant's Tasks without
 the label (the ask Sessions' among them). Ask Sessions and the global
 conversation keep their own credential.
+When a runner first lists accounts, its Tasks still running from before
+carry no label, so they count against the no-account budget rather than
+their account's: until they end, a variant may run one budget more on
+the Secret they share.
 
 ### Run names, branches and the task's branch
 
@@ -2452,7 +2459,8 @@ server do not change.
   show an ops task's target, the header beside its mode);
   `setAccount(id, key, account)` `set-account` (an account's name, `""`
   for none), which `Task.accountChoices` lists (the accounts of the
-  task's agent's runner, else `default_variant`'s, by name, the default
+  task's agent's runner, else the project's default agent's, else
+  `default_variant`'s, as `set-account` checks them, by name, the default
   marked; none in a project the routing file lacks) and `Task.account`
   answers; each `NewTaskAgent.accounts` lists an agent's, `Run.account`
   the account a run ran on, and `AccountLimit.account` and `.default`
