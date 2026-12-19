@@ -918,7 +918,7 @@ enum AccountLimitState {
 }
 
 type AccountLimit {
-  "The credential Secret: claude-oauth (the active Claude subscription's copy), codex-oauth."
+  "The credential Secret: a runner's credential_secret (claude-oauth, codex-oauth), or one of its accounts' Secrets when it lists accounts (claude-oauth-primary)."
   credential: String!
   "The runner type using it: claude-code, codex."
   runner: String!

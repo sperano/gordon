@@ -18,7 +18,7 @@ type AccountChoice struct {
 }
 
 type AccountLimit struct {
-	// The credential Secret: claude-oauth (the active Claude subscription's copy), codex-oauth.
+	// The credential Secret: a runner's credential_secret (claude-oauth, codex-oauth), or one of its accounts' Secrets when it lists accounts (claude-oauth-primary).
 	Credential string `json:"credential"`
 	// The runner type using it: claude-code, codex.
 	Runner string            `json:"runner"`

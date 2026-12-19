@@ -184,7 +184,8 @@ describe('loadSide', () => {
 		const descriptionFormat = 'MARKDOWN' as const;
 		const coreChoices = [{ name: 'cores-2', cores: 2, default: false }];
 		const memoryChoices = [{ name: '8Gi', memory: '8Gi', default: true }];
-		const side = { description, descriptionFormat, relations, siblings, pullRequests, builds, runs, runStreams, agentSubtasks, ownProposal, coreChoices, memoryChoices };
+		const accountChoices = [{ name: 'primary', default: true }, { name: 'secondary', default: false }];
+		const side = { description, descriptionFormat, relations, siblings, pullRequests, builds, runs, runStreams, agentSubtasks, ownProposal, coreChoices, memoryChoices, accountChoices };
 		const { fetchFn, requests } = api({ task: { ...task, ...side } });
 		expect(await loadSide(fetchFn, '1')).toEqual({ task, ...side });
 		expect(requests).toEqual([{ query: SIDE_QUERY, variables: { id: '1' } }]);
