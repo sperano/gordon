@@ -65,6 +65,7 @@ func TestWorkerDefaults(t *testing.T) {
 	if c.Concurrency != DefaultConcurrency || c.LeaseTTL != DefaultLeaseTTL || c.MaxAttempts != DefaultMaxAttempts ||
 		c.Backoff.Base != DefaultRetryBase || c.Backoff.Max != DefaultRetryMax || c.ProjectLimit != DefaultProjectLimit ||
 		c.ReconcileInterval != DefaultReconcileInterval || c.BodyRetention != DefaultBodyRetention ||
+		c.DeadLetterRetention != 7*24*time.Hour ||
 		c.AdminAddr != DefaultAdminAddr || c.LogLevel != slog.LevelInfo {
 		t.Fatalf("defaults not applied: %+v", c)
 	}
@@ -95,9 +96,13 @@ func TestWorkerOverrides(t *testing.T) {
 	env["GORDON_KELOS_TOKEN_FILE"] = "/run/token"
 	env["GORDON_KELOS_CA_FILE"] = "/run/ca.crt"
 	env["GORDON_KELOS_BUSY_DELAY"] = "7s"
+	env["GORDON_DEAD_LETTER_RETENTION"] = "36h"
 	c, err := LoadWorker(envOf(env))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if c.DeadLetterRetention != 36*time.Hour || !strings.Contains(c.String(), " retention=168h0m0s dead_letter_retention=36h0m0s ") {
+		t.Fatalf("dead letter retention %s, String() %s; want 36h in both", c.DeadLetterRetention, c)
 	}
 	want := Kelos{Dispatch: dispatch.Config{Version: "d-1", Namespace: "kelos-agents"}, APIURL: "https://k8s.example:6443",
 		TokenFile: "/run/token", CAFile: "/run/ca.crt", BusyDelay: 7 * time.Second}
@@ -111,6 +116,16 @@ func TestWorkerOverrides(t *testing.T) {
 		c.Backoff.Base != time.Second || c.Backoff.Max != 3*time.Second || c.LogLevel != slog.LevelDebug ||
 		c.Routing.Version != "custom-1" {
 		t.Fatalf("overrides not applied: %+v", c)
+	}
+}
+
+func TestWorkerRefusesANonPositiveDeadLetterRetention(t *testing.T) {
+	env := workerEnv(t)
+	env["GORDON_DEAD_LETTER_RETENTION"] = "0s"
+	_, err := LoadWorker(envOf(env))
+	const want = `GORDON_DEAD_LETTER_RETENTION="0s": want a positive duration such as 30s`
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("error %v, want it to hold %q", err, want)
 	}
 }
 

@@ -23,15 +23,22 @@ type QueueStat struct {
 }
 
 // QueueStats reports every unfinished state (and the dead letters) of
-// both queues; done rows are history, not depth.
-func (s *Store) QueueStats(ctx context.Context) ([]QueueStat, error) {
+// both queues; done rows are history, not depth. An action dead-lettered
+// more than deadLetterRetention ago is history too: the owner was alerted
+// for that long, and an old dead letter would otherwise hide a new one
+// for good. The row stays (its key still deduplicates); a retention of 0
+// or less counts every dead letter.
+func (s *Store) QueueStats(ctx context.Context, deadLetterRetention time.Duration) ([]QueueStat, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT 'inbox', state, count(*), extract(epoch FROM now() - min(received_at))::float8
 		FROM inbox WHERE state <> 'done' GROUP BY state
 		UNION ALL
 		SELECT 'actions', state, count(*), extract(epoch FROM now() - min(created_at))::float8
-		FROM actions WHERE state <> 'done' GROUP BY state
-		ORDER BY 1, 2`)
+		FROM actions WHERE state <> 'done'
+		  AND (state <> 'failed' OR $1::float8 <= 0
+		       OR coalesce(finished_at, created_at) >= now() - make_interval(secs => $1::float8))
+		GROUP BY state
+		ORDER BY 1, 2`, deadLetterRetention.Seconds())
 	if err != nil {
 		return nil, err
 	}
