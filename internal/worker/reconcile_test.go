@@ -58,8 +58,9 @@ func TestReconcileStopsCountingOldDeadLetters(t *testing.T) {
 	e.proc.Tasks = fixedTask{}
 	e.tick(t)
 	storetest.Exec(t, e.dbURL, `UPDATE actions SET state = 'failed', last_error = 'permanent: 422',
-		finished_at = now() - interval '2 hours'`)
+		created_at = now() - interval '4 hours', finished_at = now() - interval '2 hours'`)
 	failed := e.metric.QueueDepth.WithLabelValues("actions", "failed")
+	oldest := e.metric.QueueOldest.WithLabelValues("actions", "failed")
 	r := &Reconciler{Store: e.store, DeadLetterRetention: 3 * time.Hour, Metrics: e.metric, Log: logging.New(e.logs, slog.LevelInfo)}
 	if err := r.Once(ctx); err != nil {
 		t.Fatal(err)
@@ -67,12 +68,18 @@ func TestReconcileStopsCountingOldDeadLetters(t *testing.T) {
 	if v := testutil.ToFloat64(failed); v != 2 {
 		t.Fatalf("failed depth within retention = %v, want both dead letters", v)
 	}
+	if v := testutil.ToFloat64(oldest); v < (4 * time.Hour).Seconds() {
+		t.Fatalf("failed oldest age within retention = %v, want at least 4h", v)
+	}
 	r.DeadLetterRetention = time.Hour
 	if err := r.Once(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if v := testutil.ToFloat64(failed); v != 0 {
 		t.Fatalf("failed depth past retention = %v, want 0", v)
+	}
+	if v := testutil.ToFloat64(oldest); v != 0 {
+		t.Fatalf("failed oldest age past retention = %v, want 0", v)
 	}
 }
 

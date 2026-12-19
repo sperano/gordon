@@ -120,12 +120,14 @@ func TestWorkerOverrides(t *testing.T) {
 }
 
 func TestWorkerRefusesANonPositiveDeadLetterRetention(t *testing.T) {
-	env := workerEnv(t)
-	env["GORDON_DEAD_LETTER_RETENTION"] = "0s"
-	_, err := LoadWorker(envOf(env))
-	const want = `GORDON_DEAD_LETTER_RETENTION="0s": want a positive duration such as 30s`
-	if err == nil || !strings.Contains(err.Error(), want) {
-		t.Fatalf("error %v, want it to hold %q", err, want)
+	for _, v := range []string{"0s", "-1s"} {
+		env := workerEnv(t)
+		env["GORDON_DEAD_LETTER_RETENTION"] = v
+		_, err := LoadWorker(envOf(env))
+		want := `GORDON_DEAD_LETTER_RETENTION="` + v + `": want a positive duration such as 30s`
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%s: error %v, want it to hold %q", v, err, want)
+		}
 	}
 }
 

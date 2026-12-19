@@ -322,7 +322,6 @@ Every mode:
 | Variable | Default | |
 |---|---|---|
 | `GORDON_LISTEN_ADDR` | `:8080` | `GET`/`HEAD` of the app: its files, and the entry page for every client-side route; any other method 405. `/api/`: the web API (see "Web API") |
-| `GORDON_DEAD_LETTER_RETENTION` | `168h` | a dead-lettered action counts in `gordon_queue_depth{queue="actions",state="failed"}` (and its oldest age) for this long after it failed, so an old dead letter stops firing the alert and does not hide a new one; the row stays `failed`, its key still deduplicating |
 | `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight requests on SIGTERM (an open event stream is cut when it ends; the browser reconnects) |
 | `GORDON_WEB_SLOW_REQUEST` | `1s` | a request (an event stream aside) that takes at least this long is logged at `warn`: `slow web request` with its `route` (as `gordon_web_request_duration_seconds`'s), `method`, `status`, `duration` (nanoseconds) and, for GraphQL, the `operation` its query names (`(anonymous)` without a name; none when the query did not parse). A positive duration; refused at start otherwise |
 | `GORDON_DATABASE_URL_FILE` | unset | the web role's URL: turns the web API on. Without it every `/api/` request answers 503 `{"error":"API not configured"}`. The mode starts whether the database answers or not; until it does, the API answers `database unavailable` |
@@ -399,6 +398,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_DEFER_DELAY` | `2s` | wait of a row deferred by a full provider or project limit; a full Kelos variant limit, a held branch, a task answered by another run or a timed-out admission lock wait waits `GORDON_KELOS_BUSY_DELAY` |
 | `GORDON_RECONCILE_INTERVAL` | `30s` | lease expiry, queue gauges, body pruning, agent session pruning (`GORDON_SESSION_RETENTION`) |
 | `GORDON_BODY_RETENTION` | `168h` | stored bodies of finished rows, and the built Tasks (prompts) of finished runs, are dropped after this; keys, decisions, requests and runs stay |
+| `GORDON_DEAD_LETTER_RETENTION` | `168h` | a dead-lettered action counts in `gordon_queue_depth{queue="actions",state="failed"}` (and its oldest age) for this long after it failed, so an old dead letter stops firing the alert and does not hide a new one; the row stays `failed`, its key still deduplicating |
 | `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight items on SIGTERM; past it their leases expire and another worker recovers them |
 | `GORDON_DISPATCH_CONFIG_FILE` | required | JSON `dispatch.Config` (unknown fields refused; below) |
 | `GORDON_KELOS_API_URL` | `https://kubernetes.default.svc` | Kubernetes API base |
@@ -1983,8 +1983,8 @@ behaviour.
   `kind` includes `assign`, `sync-label`, `cancel-run`, `retract-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `close-pull-request`, `create-push-task` and `create-major-task`.
 
 Suggested alerts: `gordon_queue_oldest_age_seconds{state="pending"}` above
-the retry cap, any `gordon_queue_depth{state="failed"}` (an action's
-for `GORDON_DEAD_LETTER_RETENTION` after it failed) or
+the retry cap, any `gordon_queue_depth{state="failed"}` (a dead-lettered
+action counts there for `GORDON_DEAD_LETTER_RETENTION` after it failed) or
 `{queue="actions",state="ambiguous"}`, reconciliation not successful for
 several intervals (`gordon_github_reconcile_runs_total{result="error"}`,
 `gordon_conflict_reconcile_runs_total{result="error"}` and
