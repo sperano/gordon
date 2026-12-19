@@ -134,17 +134,18 @@ func TestCommandProgressNotesTheRow(t *testing.T) {
 
 // TestCommandProgressAnswersTheFirstStored: with a row stored under each
 // key asked, the one stored first (the lower inbox id) answers, whatever
-// order the keys are asked in.
+// order the keys are asked in. The first stored key sorts after the
+// second, so picking the smallest key would answer wrong.
 func TestCommandProgressAnswersTheFirstStored(t *testing.T) {
 	_, ws := workerRole(t)
 	const (
-		first  = "command/task/2080/mcp-ask-close_task-r1"
-		second = "command/task/2080/mcp-move_task-o"
+		first  = "command/task/2080/mcp-move_task-o"
+		second = "command/task/2080/mcp-ask-close_task-r1"
 	)
-	if _, _, err := ws.AcceptAskOwnerCommand(ctx, askClose, "claude-opus"); err != nil {
+	if _, _, err := ws.AcceptAgentCommand(ctx, agentMove("o")); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := ws.AcceptAgentCommand(ctx, agentMove("o")); err != nil {
+	if _, _, err := ws.AcceptAskOwnerCommand(ctx, askClose, "claude-opus"); err != nil {
 		t.Fatal(err)
 	}
 	for _, keys := range [][]string{{second, first}, {first, second}} {
