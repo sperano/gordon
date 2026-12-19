@@ -60,8 +60,8 @@ func TestVikunjaImportMigrationFollowsPullRequestFiles(t *testing.T) {
 	var archived, historical bool
 	var files int
 	storetest.QueryRow(t, dbURL, `SELECT t.archived_at IS NOT NULL, e.historical,
-			(SELECT count(*) FROM pull_request_files WHERE vikunja_id = t.task_key)
-		FROM tasks t JOIN transcript_entries e ON e.vikunja_id = t.task_key WHERE t.task_key = $1`,
+			(SELECT count(*) FROM pull_request_files WHERE task_key = t.task_key)
+		FROM tasks t JOIN transcript_entries e ON e.task_key = t.task_key WHERE t.task_key = $1`,
 		[]any{int64(importParent)}, &archived, &historical, &files)
 	if archived || historical || files != 1 {
 		t.Fatalf("archived %v, historical %v, %d pull request rows; want the 0012 rows as they were", archived,
@@ -75,7 +75,7 @@ func TestVikunjaImportMigrationFollowsPullRequestFiles(t *testing.T) {
 func seedHistory(t *testing.T, dbURL string, key int64) {
 	t.Helper()
 	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries
-			(vikunja_id, at, source, kind, author, body, key, historical)
+			(task_key, at, source, kind, author, body, key, historical)
 		VALUES ($1, $2, 'vikunja', 'task_created', 'eric', '<p>desc</p>', 'vikunja/task.created/201', true),
 			($1, $3, 'vikunja', 'owner_message', 'eric', '<p>old</p>', 'vikunja/comment/2010', true)`,
 		key, importBase, importBase.Add(time.Hour))

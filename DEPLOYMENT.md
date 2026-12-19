@@ -1167,10 +1167,12 @@ its `create_key` (unique: `task:`, `subtask:`, `push-task:`,
   `vikunja_id`: `agent_sessions`, `ntfy_sends`, `post_merge_steps`,
   `pull_request_files`, `run_deliveries`, `run_streams`,
   `task_pull_requests`, `transcript_entries`; a build's run stream keeps
-  0). Until a later migration drops it, each keeps `vikunja_id` beside
-  `task_key` for the previous release, and a trigger (`_task_key_sync`,
-  firing before the tables' other triggers) copies whichever column an
-  insert or update sets into the other.
+  0). Until `202612192226_drop_task_key_vikunja_id` dropped it, each
+  kept `vikunja_id` beside `task_key` for the previous release, and a
+  trigger (`_task_key_sync`) copied whichever column an insert or update
+  set into the other; that migration also gave the `task_key` indexes
+  the names of the `vikunja_id` ones they replaced, and made
+  `ntfy_sends`' its primary key.
   The rename spans four migrations (`202612170732_task_key_columns`,
   `202612170747_task_key_backfill`, `202612170748_task_key_indexes`,
   `202612170749_task_key_not_null`) so no table stays ACCESS EXCLUSIVE
