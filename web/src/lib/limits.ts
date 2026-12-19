@@ -141,26 +141,39 @@ export const STATE_LABELS: Record<AccountLimitState, string> = {
 	INACTIVE: 'limited, not in use'
 };
 
-/** An account in the header: `Claude: limited (weekly until Thu 09:00
- * UTC)`, in the reader's time zone; the windows only for a limited or inactive account: a limited
- * one's active windows (as the inbox card), an inactive one's all. With
- * its usage read, a clear or unknown account shows it instead (`Claude:
- * 5 h 12% (resets Wed 14:00 UTC), weekly 40% (...)`), a limited or
- * inactive one after its windows. The label names the account in use
- * when known (chipLabel). */
+/** An account in the header: `Claude: limited (weekly)`; the windows
+ * only for a limited or inactive account: a limited one's active windows
+ * (as the inbox card), an inactive one's all. With its usage read, a
+ * clear or unknown account shows it instead (`Claude: 5 h 12%, weekly
+ * 40%`), a limited or inactive one after its windows. The label names
+ * the account in use when known (chipLabel). The resets are left to the
+ * chip's tooltip (accountTitle). */
 export function accountSummary(a: AccountLimit): string {
 	const label = chipLabel(a);
 	const usage = a.usage ? usageSummary(a.usage) : '';
 	if (a.state !== 'LIMITED' && a.state !== 'INACTIVE') {
 		return `${label}: ${usage || STATE_LABELS[a.state]}`;
 	}
-	const windows = a.state === 'LIMITED' ? a.windows.filter((w) => w.active) : a.windows;
-	const text = `${label}: ${STATE_LABELS[a.state]} (${windows.map((w) => `${windowLabel(w.type)} until ${resetLabel(w)}`).join(', ')})`;
+	const windows = limitedWindows(a).map((w) => windowLabel(w.type));
+	const text = `${label}: ${STATE_LABELS[a.state]} (${windows.join(', ')})`;
 	return usage ? `${text}; ${usage}` : text;
 }
 
-/** A usage reading as the header writes it: each window's share used
- * and reset, `usage not read` for ERROR, the state for no window. */
+/** The stopped windows the header names: a limited account's active
+ * ones, an inactive one's all, none for another state. */
+function limitedWindows(a: AccountLimit): LimitWindow[] {
+	switch (a.state) {
+		case 'LIMITED':
+			return a.windows.filter((w) => w.active);
+		case 'INACTIVE':
+			return a.windows;
+		default:
+			return [];
+	}
+}
+
+/** A usage reading as the header writes it: each window's share used,
+ * `usage not read` for ERROR, the state for no window. */
 export function usageSummary(u: AccountUsage): string {
 	if (u.state === 'ERROR') {
 		return 'usage not read';
@@ -168,12 +181,27 @@ export function usageSummary(u: AccountUsage): string {
 	if (u.windows.length === 0) {
 		return USAGE_LABELS[u.state];
 	}
-	return u.windows
-		.map((w) => {
-			const used = `${windowLabel(w.type)} ${Math.round(w.usedPercent)}%`;
-			return w.resetsAt ? `${used} (resets ${resetLabel({ resetsAt: w.resetsAt, resetKnown: true })})` : used;
-		})
-		.join(', ');
+	return u.windows.map((w) => `${windowLabel(w.type)} ${Math.round(w.usedPercent)}%`).join(', ');
+}
+
+/** The resets an account's chip shows on hover, one per line, in the
+ * reader's time zone: each stopped window's (`weekly until Thu 09:00
+ * UTC`), then each usage window's with a reset (`5 h resets Wed 14:00
+ * UTC`), then the reading (usageTitle); undefined for none of them. */
+export function accountTitle(a: AccountLimit): string | undefined {
+	const lines = limitedWindows(a).map((w) => `${windowLabel(w.type)} until ${resetLabel(w)}`);
+	if (a.usage && a.usage.state !== 'ERROR') {
+		for (const w of a.usage.windows) {
+			if (w.resetsAt) {
+				lines.push(`${windowLabel(w.type)} resets ${resetLabel({ resetsAt: w.resetsAt, resetKnown: true })}`);
+			}
+		}
+	}
+	const reading = usageTitle(a);
+	if (reading) {
+		lines.push(reading);
+	}
+	return lines.length > 0 ? lines.join('\n') : undefined;
 }
 
 /** What the header says of a usage reading with no window. */
@@ -207,7 +235,8 @@ export function accountTone(a: AccountLimit): Tone {
 	return tones.reduce((worst, t) => (TONE_RANK.indexOf(t) > TONE_RANK.indexOf(worst) ? t : worst), '');
 }
 
-/** The chip's tooltip: why the usage was not read, else when it was. */
+/** The reading's line of the chip's tooltip: why the usage was not
+ * read, else when it was. */
 export function usageTitle(a: AccountLimit): string | undefined {
 	if (!a.usage) {
 		return undefined;
