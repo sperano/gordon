@@ -409,7 +409,8 @@ describe('TaskPage command row', () => {
 		const { commands, emit, status } = setup(thread({ task: { ...thread().task, status: 'WAITING_ON_YOU' } }));
 		await settle();
 		const select = screen.getByRole('combobox', { name: 'Change agent' });
-		expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Change agent…', 'claude-sonnet', 'gpt-sol']);
+		expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['claude-opus', 'claude-sonnet', 'gpt-sol']);
+		expect((select as HTMLSelectElement).value).toBe('');
 		await fireEvent.change(select, { target: { value: 'gpt-sol' } });
 		await settle();
 		expect(commands.setAgent).toHaveBeenCalledWith('1', 'k1', 'gpt-sol');

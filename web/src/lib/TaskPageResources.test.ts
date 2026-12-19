@@ -80,18 +80,20 @@ describe('TaskPage cores and memory', () => {
 		expect(chips.map((c) => c.textContent)).toEqual(['2 cores', 'memory default']);
 	});
 
-	it('offers every choice but the task\'s own, default among them with its value', async () => {
+	it('shows the task\'s own choice, then every other, default among them with its value', async () => {
 		setup(chosen('WAITING_ON_YOU'));
 		await settle();
-		expect(options('Change cores')).toEqual(['Cores…', 'default (8 cores)', '1 core', '8 cores']);
-		expect(options('Change memory')).toEqual(['Memory…', '8Gi', '16Gi']);
+		expect(options('Change cores')).toEqual(['2 cores', 'default (8 cores)', '1 core', '8 cores']);
+		expect(select('Change cores').value).toBe('');
+		expect(options('Change memory')).toEqual(['default', '8Gi', '16Gi']);
 		expect(screen.queryByText(/apply from the next run/)).toBeNull();
 	});
 
 	it('names no choice plain default without a configured default', async () => {
 		setup(thread({ ...CHOICES, task: { ...thread().task, status: 'BACKLOG', cores: null, memory: 'memory-16' } }));
 		await settle();
-		expect(options('Change memory')).toEqual(['Memory…', 'default', '8Gi']);
+		expect(options('Change cores')).toEqual(['default (8 cores)', '1 core', '2 cores', '8 cores']);
+		expect(options('Change memory')).toEqual(['16Gi', 'default', '8Gi']);
 	});
 
 	it('sends the whole choice with the one picked changed, waits, then shows it done', async () => {

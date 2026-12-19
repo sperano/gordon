@@ -32,7 +32,17 @@ const RUNNING = rowCommands('RUNNING', [], LIVE);
 const BACKLOG = rowCommands('BACKLOG', [], []);
 
 describe('CommandRow', () => {
-	it('sets the agent picked, then shows its prompt again', async () => {
+	it('shows the task\'s agent, or the default agent without one', async () => {
+		const props = { commands: [], agents: ['claude-sonnet'], sent: [], busy: new Set<string>(), onsend: vi.fn(), onretry: vi.fn() };
+		const { rerender } = render(CommandRow, { ...props, agent: 'gpt-sol' });
+		const select = screen.getByRole('combobox', { name: 'Change agent' }) as HTMLSelectElement;
+		expect([...select.options].map((o) => o.textContent)).toEqual(['gpt-sol', 'claude-sonnet']);
+		expect(select.value).toBe('');
+		await rerender({ ...props, agent: null });
+		expect([...select.options].map((o) => o.textContent)).toEqual(['default agent', 'claude-sonnet']);
+	});
+
+	it('sets the agent picked, then shows the task\'s again', async () => {
 		const onagent = vi.fn();
 		render(CommandRow, {
 			commands: [],
