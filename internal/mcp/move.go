@@ -12,7 +12,7 @@ const ToolMoveTask = "move_task"
 
 // moveNote tells the agent what move_task queued.
 const moveNote = "Queued: Gordon moves the task shortly, from its fresh state. It refuses the move while an " +
-	"agent run of the task is live or its pull request is open."
+	"agent run of the task is live or its pull request is open. get_request_status reads what became of it."
 
 var moveProjectProperty = map[string]any{"type": "string", "maxLength": event.MaxProjectNameLength,
 	"description": "Gordon project name to move the task to."}

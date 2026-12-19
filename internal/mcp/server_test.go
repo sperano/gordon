@@ -194,7 +194,7 @@ func TestToolsListNamesEveryTool(t *testing.T) {
 	}
 	want := []string{"get_task", "read_transcript", "list_relations", "list_subtasks", "list_attachments", "get_attachment",
 		"set_post_merge_steps", "list_post_merge_steps", "post_comment", "create_subtask", "set_relation", "set_flag",
-		"create_subtasks", "wait_for_subtasks", "move_task", "create_task", "github_rate_limits"}
+		"create_subtasks", "wait_for_subtasks", "move_task", "create_task", "github_rate_limits", "get_request_status"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("tools %v, want %v", names, want)
 	}
@@ -241,7 +241,8 @@ func TestTaskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"attachment from them in a commit, pull request, GitHub comment or review. Declare the steps to run once your " +
 		"pull request merged with set_post_merge_steps instead of an after-merge comment. The write tools " +
 		"(post_comment, create_subtasks, create_subtask, wait_for_subtasks, set_relation, set_flag, move_task) act on " +
-		"your own task only (move_task also on a subtask you created) and are queued: Gordon writes them shortly. " +
+		"your own task only (move_task also on a subtask you created) and are queued: Gordon writes them shortly, " +
+		"and get_request_status reads what became of one. " +
 		"None of them writes to GitHub. create_task files a standalone task, in any configured project, related to " +
 		"yours and left in its backlog for the owner. A do subtask you create waits for the owner's go; to continue " +
 		"once your subtasks are settled, ask for a wake (wait_for_subtasks, or wake_when_done) and end your run. " +

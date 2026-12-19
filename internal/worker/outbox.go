@@ -152,21 +152,20 @@ type Outbox struct {
 
 	Metrics *metrics.Metrics
 	Log     *slog.Logger
+
+	// slots holds one token per action in flight, at most Concurrency
+	// (Pump); inflight waits for them (Wait).
+	slotsOnce sync.Once
+	slots     chan struct{}
+	inflight  sync.WaitGroup
 }
 
-// Tick claims up to Concurrency due actions and performs them
-// concurrently; it returns how many it claimed.
+// Tick is one step of the outbox: Pump, then Wait for every action in
+// flight. It returns how many actions it claimed.
 func (o *Outbox) Tick(ctx, work context.Context) (int, error) {
-	claimed, err := o.Store.ClaimActions(ctx, o.Owner, o.Concurrency, o.LeaseTTL)
-	if err != nil {
-		return 0, err
-	}
-	var wg sync.WaitGroup
-	for _, c := range claimed {
-		wg.Go(func() { o.Perform(work, c) })
-	}
-	wg.Wait()
-	return len(claimed), nil
+	n, err := o.Pump(ctx, work)
+	o.Wait()
+	return n, err
 }
 
 // provider is the provider an action writes to.

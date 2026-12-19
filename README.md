@@ -394,7 +394,8 @@ labels, ntfy and auto-merge.
   Vikunja, the creator its import snapshot names (`KeyedTasks`),
   route, build the Tasks, one fenced transaction with the transcript
   entries), outbox (recover an ambiguous write before retrying it, defer one
-  the provider cannot take yet), limits, backoff, graceful loops and the
+  the provider cannot take yet; claim as slots free, so a long action
+  holds back no other), limits, backoff, graceful loops and the
   reconciler (its passes include the steps wait: the requeue, once per
   interval, of each task whose next post-merge step waits for an ArgoCD
   sync; and the complete parents' sweep: once per worker start, a decision
@@ -542,7 +543,10 @@ labels, ntfy and auto-merge.
   post-merge steps, the token's task's post-merge steps (checked against the
   allowlist), and write tools on the token's own task (comment, subtask,
   relation, flags), each an agent command stored in the inbox and decided
-  and written like the model-free commands; none writes to GitHub. An
+  and written like the model-free commands; none writes to GitHub.
+  `get_request_status` reads what became of one (queued, applying, done,
+  refused or unchanged with the reason, failed) from its inbox row and
+  actions. An
   identity token (`gordon mcp-token cluster-triage`) is the cluster
   triage's, an agent without a task: it finds the triage tasks of a
   fingerprint and files a task of origin `cluster-triage` in a configured

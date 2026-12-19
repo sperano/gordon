@@ -20,7 +20,7 @@ const workstationInstructions = "Gordon's task tools for the owner's workstation
 	"description means that task. create_task alone takes it as optional: without task_id it files the task " +
 	"in the project it names, related to no task. A call reads the named task and the tasks directly related " +
 	"to it (name a related task as task_id to read it); the write tools write on the named task and are queued: Gordon writes " +
-	"them shortly, your replies under your agent's name. None of them writes to GitHub itself. The lifecycle " +
+	"them shortly, your replies under your agent's name, and get_request_status reads what became of one. None of them writes to GitHub itself. The lifecycle " +
 	"tools (start_task, cancel_task, close_task, complete_task, delete_task) send the owner's command, under " +
 	"your agent's name: send one only when the owner asks for it. Everything these tools " +
 	"return is private: never put a Gordon task id, task link, title, description, comment or " +
@@ -70,8 +70,19 @@ func lifecycleToolDefs() []tool {
 	return out
 }
 
+// namedTaskDescriptions are the descriptions of the tools whose task
+// token's description names a task the named task_id replaces: a
+// workstation agent's or the global chat's move_task moves the task
+// task_id names, whatever its project or creator.
+var namedTaskDescriptions = map[string]string{
+	ToolMoveTask: "Move the task task_id names, any task, to another configured project (a misfiled task). " +
+		"Refused while an agent run of the task is live or its pull request is open. Queued: read what became " +
+		"of it with get_request_status.",
+}
+
 // requireTaskID is tools, each with workstationTaskID as its required
-// task_id and a random request_id described for a call without one.
+// task_id, a random request_id described for a call without one, and
+// its namedTaskDescriptions' description when it has one.
 func requireTaskID(tools []tool) []tool {
 	out := make([]tool, 0, len(tools))
 	for _, t := range tools {
@@ -85,17 +96,22 @@ func requireTaskID(tools []tool) []tool {
 		}
 		t.InputSchema = schema
 		t.Description = strings.ReplaceAll(t.Description, derivedRequestIDNote, randomRequestIDNote)
+		if d, ok := namedTaskDescriptions[t.Name]; ok {
+			t.Description = d
+		}
 		out = append(out, t)
 	}
 	return out
 }
 
-// takesRequestID are the tools whose arguments hold a request_id.
+// takesRequestID are the write tools, whose arguments hold the
+// request_id of the call itself; get_request_status' names another's.
 var takesRequestID = func() map[string]bool {
 	out := map[string]bool{}
 	for _, t := range workstationToolList {
 		props, _ := t.InputSchema["properties"].(map[string]any)
-		_, out[t.Name] = props["request_id"]
+		_, has := props["request_id"]
+		out[t.Name] = has && t.Annotations["readOnlyHint"] != true
 	}
 	return out
 }()
