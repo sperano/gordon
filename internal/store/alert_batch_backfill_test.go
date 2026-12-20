@@ -21,7 +21,7 @@ func TestAlertBatchLinksBackfill(t *testing.T) {
 	if err := s.MigrateV2Before(ctx, alertBatchLinksMigration); err != nil {
 		t.Fatal(err)
 	}
-	const cause = "alert/Crash/apps/web"
+	const cause = "alert/Pod_Crash/apps/web"
 	old := linkBatch(t, dbURL, "alert-batch:old", "2026-12-01T00:00:00Z", cause)
 	latest := linkBatch(t, dbURL, "alert-batch:new", "2026-12-02T00:00:00Z", cause)
 	future := linkBatch(t, dbURL, "alert-batch:future", "2026-12-04T00:00:00Z", cause)
@@ -75,5 +75,45 @@ func TestAlertBatchLinksBackfill(t *testing.T) {
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE detail = 'alert-triage-task'`); n != 2 {
 		t.Fatalf("notices = %d", n)
+	}
+}
+
+func TestAlertBatchLinksBackfillIgnoresMissingBatchTasks(t *testing.T) {
+	dbURL := storetest.Database(t)
+	s, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.MigrateV2Before(ctx, alertBatchLinksMigration); err != nil {
+		t.Fatal(err)
+	}
+	const cause = "alert/Crash/apps/web"
+	const orphanCause = "alert/Down/apps/db"
+	const missingBatchTask = 9000000
+	batch := linkBatch(t, dbURL, "alert-batch:valid", "2026-12-01T00:00:00Z", cause)
+	storetest.Exec(t, dbURL, `INSERT INTO alert_batches (created_at, task_id, causes)
+  VALUES ('2026-12-02T00:00:00Z', $1, $2)`, missingBatchTask, []string{cause, orphanCause})
+	var task int64
+	storetest.QueryRow(t, dbURL, `INSERT INTO tasks (project, title, mode, status, description, created_at)
+  VALUES ('gordon', 'Fix', 'do', 'backlog', $1, '2026-12-03T00:00:00Z') RETURNING id`,
+		[]any{cause + " " + orphanCause}, &task)
+	storetest.Exec(t, dbURL, `INSERT INTO task_labels (task_id, title, created_by)
+  VALUES ($1, $2, 'gordon')`, task, route.ClusterTriageLabel)
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.RelatedViews(ctx, batch)
+	if err != nil || len(got) != 1 || got[0].Kind != store.RelatedRelated || got[0].Task.ID != task {
+		t.Fatalf("relations = %+v, %v", got, err)
+	}
+	var body string
+	storetest.QueryRow(t, dbURL, `SELECT body FROM transcript_entries WHERE key = $1`,
+		[]any{fmt.Sprintf("gordon/alert-triage-task/%d/%d", batch, task)}, &body)
+	if want := fmt.Sprintf("Triage task for this batch: [task %d](/tasks/%d).", task, task); body != want {
+		t.Fatalf("notice = %q, want %q", body, want)
+	}
+	if n := notices(t, dbURL, missingBatchTask, "alert-triage-task"); n != 0 {
+		t.Fatalf("orphan notices = %d", n)
 	}
 }

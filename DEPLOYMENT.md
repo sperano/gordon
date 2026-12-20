@@ -1113,9 +1113,11 @@ quote `{{.alerts}}`.
   are omitted from the board, inbox, task search and project lists,
   but their direct pages, relations, run events and `/cost` remain.
   When a `cluster-triage` task is created, each whole cause key in its
-  description links it to that cause's latest batch and records a
-  one-line notice there, atomically with task creation. A retry creates
-  neither duplicate relations nor duplicate notices. These are shared-cause
+  description links it to that cause's latest batch preceding the task
+  and records a one-line notice there, atomically with task creation.
+  A retry repairs missing links using the stored task and its creation time,
+  without duplicate relations or notices. Exact-cause lookups use the GIN
+  index added by `202612200427_alert_batch_cause_index.sql`. These are shared-cause
   links, not proof of which run filed the task. Historical links are
   backfilled by `202612200417_alert_batch_links.sql`, choosing the latest
   batch preceding each triage task; tasks without matching cause keys
@@ -3522,7 +3524,7 @@ limits. `post_comment`'s reply is attributed to `global-chat`, and
 `get_task` never reports the named task as `own`. It also has
 `search_tasks` (`query`, `limit` from 1 to 200, default 50): task
 summaries across every project, a lone number or `#<id>` also matching
-that Gordon id; the global chat task is left out. Commands on the global
+that Gordon id; the global chat task and internal alert batch tasks are left out. Commands on the global
 chat task itself are refused `global-task` like any other.
 
 ### Ask token

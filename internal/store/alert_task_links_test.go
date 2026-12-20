@@ -63,6 +63,7 @@ func TestCreateTriageTaskDoesNotLinkUnrelatedWork(t *testing.T) {
 	}{
 		{"ordinary", store.FillDescription("alert/Crash/apps/web"), false},
 		{"no description", nil, true},
+		{"no tokens", store.FillDescription(" ,! "), true},
 		{"longer key", store.FillDescription("alert/Crash/apps/web-api"), true},
 		{"prefixed key", store.FillDescription("prefix/alert/Crash/apps/web"), true},
 		{"other cause", store.FillDescription("alert/Down/apps/db"), true},
@@ -110,5 +111,40 @@ func TestCreateTriageTaskLinkFailureRollsBack(t *testing.T) {
 	}
 	if n := notices(t, dbURL, batch, "alert-triage-task"); n != 0 {
 		t.Fatalf("notices = %d", n)
+	}
+}
+
+// Simulate an old worker committing after the backfill, then a new worker
+// retrying after a later batch and with a different request payload.
+func TestCreateTriageTaskRetryRepairsStoredTaskLinks(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	s := workerStore(t, owner, dbURL)
+	const cause = "alert/Pod_Crash/apps/web"
+	batch := linkBatch(t, dbURL, "alert-batch:original", "2026-12-01T00:00:00Z", cause)
+	later := linkBatch(t, dbURL, "alert-batch:later", "2026-12-03T00:00:00Z", cause)
+	const key = "task:old-worker"
+	var id int64
+	storetest.QueryRow(t, dbURL, `INSERT INTO tasks
+      (project, title, mode, status, create_key, description, created_at)
+      VALUES ('gordon', 'Fix', 'do', 'backlog', $1, $2, '2026-12-02T00:00:00Z') RETURNING id`,
+		[]any{key, "<code>" + cause + "</code>"}, &id)
+	storetest.Exec(t, dbURL, `INSERT INTO task_labels (task_id, title, created_by)
+      VALUES ($1, 'cluster-triage', 'gordon')`, id)
+	for range 2 {
+		got, created, err := s.CreateGordonTask(ctx, store.NewGordonTask{
+			CreateKey: key, Row: store.TaskRow{Project: "gordon", Title: "Different request"}})
+		if err != nil || created || got != id {
+			t.Fatalf("retry = %d, %v, %v; want %d, false, nil", got, created, err, id)
+		}
+	}
+	got, err := s.RelatedViews(ctx, batch)
+	if err != nil || len(got) != 1 || got[0].Task.ID != id || got[0].Kind != store.RelatedRelated {
+		t.Fatalf("repaired relations = %+v, %v", got, err)
+	}
+	if n := notices(t, dbURL, batch, "alert-triage-task"); n != 1 {
+		t.Fatalf("notices = %d, want 1", n)
+	}
+	if got, err := s.RelatedViews(ctx, later); err != nil || len(got) != 0 {
+		t.Fatalf("later batch = %+v, %v", got, err)
 	}
 }
