@@ -161,7 +161,7 @@ func TestAlertBatchLinksBackfillSkipsSelfBeforeSelectingLatest(t *testing.T) {
 	storetest.Exec(t, dbURL, `UPDATE tasks SET description = $2,
  created_at = '2026-12-03T00:00:00Z' WHERE id = $1`, id, cause+" "+selfOnly)
 	storetest.Exec(t, dbURL, `INSERT INTO task_labels (task_id, title, created_by)
- VALUES ($1, 'cluster-triage', 'gordon')`, id)
+ VALUES ($1, 'cluster-triage', 'alice')`, id)
 	for range 2 {
 		if _, err := s.Migrate(ctx); err != nil {
 			t.Fatal(err)
@@ -172,11 +172,60 @@ func TestAlertBatchLinksBackfillSkipsSelfBeforeSelectingLatest(t *testing.T) {
 		t.Fatalf("relations = %+v, %v; want batch %d", got, err, latest)
 	}
 	for _, batch := range []int64{old, id} {
-		if n := notices(t, dbURL, batch, "alert-triage-task"); n != 0 {
+		if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE task_key = $1 AND detail = 'alert-triage-task'`, batch); n != 0 {
 			t.Fatalf("batch %d notices = %d, want 0", batch, n)
 		}
 	}
-	if n := notices(t, dbURL, latest, "alert-triage-task"); n != 1 {
+	var author string
+	storetest.QueryRow(t, dbURL, `SELECT author FROM transcript_entries WHERE key = $1`,
+		[]any{fmt.Sprintf("gordon/alert-triage-task/%d/%d", latest, id)}, &author)
+	if author != "alice" {
+		t.Fatalf("author = %q, want alice", author)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE task_key = $1 AND detail = 'alert-triage-task'`, latest); n != 1 {
 		t.Fatalf("latest notices = %d, want 1", n)
+	}
+}
+
+func TestAlertBatchSelfFallbackSkipsIneligibleTasks(t *testing.T) {
+	const cause = "alert/Crash/apps/web"
+	const unrelatedCause = "alert/Down/apps/db"
+	for _, tc := range []struct {
+		name     string
+		ownCause string
+		deleted  bool
+	}{
+		{name: "cause absent from own batch", ownCause: unrelatedCause},
+		{name: "deleted triage task", ownCause: cause, deleted: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dbURL := storetest.Database(t)
+			s, err := store.Open(ctx, dbURL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			if err := s.MigrateV2Before(ctx, "202612200515_alert_batch_self_fallback.sql"); err != nil {
+				t.Fatal(err)
+			}
+			batch := linkBatch(t, dbURL, "alert-batch:older", "2026-12-01T00:00:00Z", cause)
+			id := linkBatch(t, dbURL, "alert-batch:self", "2026-12-02T00:00:00Z", tc.ownCause)
+			storetest.Exec(t, dbURL, `UPDATE tasks SET description = $2,
+ created_at = '2026-12-03T00:00:00Z',
+ deleted_at = CASE WHEN $3 THEN '2026-12-04T00:00:00Z'::timestamptz END WHERE id = $1`, id, cause, tc.deleted)
+			storetest.Exec(t, dbURL, `INSERT INTO task_labels (task_id, title, created_by)
+ VALUES ($1, 'cluster-triage', 'alice')`, id)
+			if _, err := s.Migrate(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if n := count(t, dbURL, `SELECT count(*) FROM task_relations`); n != 0 {
+				t.Fatalf("relations = %d, want 0", n)
+			}
+			for _, target := range []int64{batch, id} {
+				if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE task_key = $1 AND detail = 'alert-triage-task'`, target); n != 0 {
+					t.Fatalf("batch %d notices = %d, want 0", target, n)
+				}
+			}
+		})
 	}
 }
