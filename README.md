@@ -296,6 +296,11 @@ labels, ntfy and auto-merge.
   and, after the debounce, batched into one Gordon task and its read-only
   `alert-triage` run, at most a daily number of runs, the rest kept
   queued with one notice.
+  Each open batch is then related to the triage tasks its run filed
+  or found open for its causes, summed up once its run ended, and
+  closed once every related task is (at once when its run filed
+  nothing); a failed run's batch stays open, and one whose task carries
+  the no-agent label settles but is not closed while it carries it.
 - `internal/quickadd`: The quick-add line's grammar, the only place a task's
   tokens are read: `+project`, `@agent`, `*mode` or `*flag`, `!effort`,
   `cores:<choice>`, `mem:<choice>` and `#` relations at the start of a word,
@@ -578,7 +583,11 @@ labels, ntfy and auto-merge.
   post-merge steps, the token's task's post-merge steps (checked against the
   allowlist), and write tools on the token's own task (comment, subtask,
   relation, flags), each an agent command stored in the inbox and decided
-  and written like the model-free commands; none writes to GitHub. An
+  and written like the model-free commands; none writes to GitHub.
+  `get_request_status` reads what became of one (queued, applying, done,
+  refused or unchanged with the reason, failed) from its inbox row and
+  actions; not of `create_task`, whose request is keyed by its project,
+  not a task. An
   identity token (`gordon mcp-token cluster-triage`) is the cluster
   triage's, an agent without a task: it finds the triage tasks of a
   fingerprint and files a task of origin `cluster-triage` in a configured

@@ -33,7 +33,8 @@ func (m *Metrics) alerts() {
 		Name: "alert_triage_deferrals_total", Help: "Alert passes that held due causes back at the daily run limit."})
 	m.AlertTriagePasses = counter("alert_triage_passes_total", "Alert passes by result.", "result")
 	m.AlertComments = counter("alert_comments_total",
-		"Model-free comments the alert pass recorded on triage tasks, by kind (alert-fired, alert-resolved, alert-limit).", "kind")
+		"Model-free comments the alert pass recorded on triage and batch tasks, by kind (alert-fired, alert-resolved, alert-limit, "+
+			"alert-summary, alert-batch-done).", "kind")
 	m.Registry.MustRegister(m.AlertsReceived, m.AlertCausesQueued, m.AlertTriageRuns, m.AlertTriageDeferrals,
 		m.AlertTriagePasses, m.AlertComments)
 }

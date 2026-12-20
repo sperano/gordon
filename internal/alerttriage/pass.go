@@ -14,7 +14,7 @@ import (
 
 // Store runs a pass's transaction (store.Store.AlertPass).
 type Store interface {
-	AlertPass(ctx context.Context, now time.Time, label, author string,
+	AlertPass(ctx context.Context, now time.Time, labels store.AlertLabels, author string,
 		plan func(store.AlertSnapshot) store.AlertPlan) (store.AlertPassed, error)
 }
 
@@ -32,7 +32,8 @@ type Pass struct {
 // Once runs one alert pass.
 func (p *Pass) Once(ctx context.Context) error {
 	var planned Planned
-	done, err := p.Store.AlertPass(ctx, p.Now().UTC(), route.ClusterTriageLabel, p.Author,
+	done, err := p.Store.AlertPass(ctx, p.Now().UTC(),
+		store.AlertLabels{Triage: route.ClusterTriageLabel, NoAgent: p.Settings.NoAgentLabel}, p.Author,
 		func(snap store.AlertSnapshot) store.AlertPlan {
 			planned = Plan(p.Settings, snap)
 			return planned.AlertPlan
@@ -64,6 +65,12 @@ func (p *Pass) report(planned Planned, done store.AlertPassed) {
 	}
 	if done.Pruned != 0 {
 		p.Log.Info("resolved alert firings pruned", "firings", done.Pruned)
+	}
+	for _, l := range done.Links {
+		p.Log.Info("alert batch task linked", "task", l.Task, "linked", l.Other)
+	}
+	for _, task := range done.Closed {
+		p.Log.Info("alert batch task closed", "task", task)
 	}
 	if done.Batch != 0 {
 		p.Metrics.AlertTriageRuns.Inc()

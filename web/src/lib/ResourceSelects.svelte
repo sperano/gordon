@@ -47,38 +47,51 @@
 </script>
 
 {#if cores.length > 0}
-	<select
-		aria-label="Change cores"
-		title="Change the cores the task's next runs request"
-		value=""
-		{disabled}
-		onchange={(e) => pick('cores', coreOptions, e)}
-	>
-		<option value="" disabled>{coresLabel(cores, current.cores)}</option>
-		{#each coreOptions as o, i (o.value)}
-			<option value={String(i)}>{o.label}</option>
-		{/each}
-	</select>
+	<label class="field">
+		<span>Cores</span>
+		<select
+			aria-label="Change cores"
+			title="Change the cores the task's next runs request"
+			value=""
+			{disabled}
+			onchange={(e) => pick('cores', coreOptions, e)}
+		>
+			<option value="" disabled>{coresLabel(cores, current.cores)}</option>
+			{#each coreOptions as o, i (o.value)}
+				<option value={String(i)}>{o.label}</option>
+			{/each}
+		</select>
+	</label>
 {/if}
 {#if memory.length > 0}
-	<select
-		aria-label="Change memory"
-		title="Change the memory limit of the task's next runs"
-		value=""
-		{disabled}
-		onchange={(e) => pick('memory', memoryOptions, e)}
-	>
-		<option value="" disabled>{memoryLabel(memory, current.memory)}</option>
-		{#each memoryOptions as o, i (o.value)}
-			<option value={String(i)}>{o.label}</option>
-		{/each}
-	</select>
+	<label class="field">
+		<span>Memory</span>
+		<select
+			aria-label="Change memory"
+			title="Change the memory limit of the task's next runs"
+			value=""
+			{disabled}
+			onchange={(e) => pick('memory', memoryOptions, e)}
+		>
+			<option value="" disabled>{memoryLabel(memory, current.memory)}</option>
+			{#each memoryOptions as o, i (o.value)}
+				<option value={String(i)}>{o.label}</option>
+			{/each}
+		</select>
+	</label>
 {/if}
 {#if live && (cores.length > 0 || memory.length > 0)}
 	<span class="note" role="note">Cores and memory apply from the next run: the live one keeps its own.</span>
 {/if}
 
 <style>
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		color: var(--color-muted);
+		font-size: var(--font-size-xs);
+	}
 	select {
 		font-size: var(--font-size-sm);
 	}
