@@ -373,6 +373,23 @@ func TestAlertPassIgnoresALookAlikeFiling(t *testing.T) {
 	}
 }
 
+// A filing received after the run ended is not the run's: it holds
+// nothing.
+func TestAlertPassIgnoresAFilingReceivedAfterTheRunEnded(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	ws := workerStore(t, owner, dbURL)
+	batch, task := newBatch(t, owner, ws, false)
+	startBatchRun(t, dbURL, batch, task)
+	storetest.Exec(t, dbURL, `INSERT INTO inbox (source, delivery_key, kind, received_at)
+		VALUES ('command', 'command/project/gordon/mcp-file_triage_task-r1', 'command/project', $1)`,
+		batchRunEnd.Add(time.Minute))
+	endBatchRun(t, dbURL, batch, task, "Succeeded")
+	batchPass(t, ws, alertNow.Add(20*time.Minute))
+	if notices(t, dbURL, task, notice.AlertSummary) != 1 {
+		t.Fatal("summary held by a filing received after the run ended")
+	}
+}
+
 // A limit restart's retry is the batch's newest run: its success
 // settles the batch, its summary keyed by its own name.
 func TestAlertPassSettlesOnTheRetrysSuccess(t *testing.T) {

@@ -32,7 +32,8 @@ func scanAlertCause(r pgx.CollectableRow) (AlertCause, error) {
 	return c, err
 }
 
-// readAlertSnapshot reads the pass's causes, each locked, and their
+// readAlertSnapshot reads the pass's causes, each locked, their triage
+// tasks, and the open alert batches with their runs, links and found
 // triage tasks.
 func readAlertSnapshot(ctx context.Context, tx pgx.Tx, now time.Time, labels AlertLabels) (AlertSnapshot, error) {
 	snap := AlertSnapshot{Now: now, Open: map[string]int64{}, Closed: map[string]bool{}}
