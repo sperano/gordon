@@ -217,3 +217,28 @@ describe('ReplyBox', () => {
 		expect(screen.getAllByRole('radio').map((r) => r.parentElement?.textContent?.trim())).toEqual(['ask', 'do', 'note']);
 	});
 });
+
+describe('ReplyBox autofocus', () => {
+	const handlers = { onsend: vi.fn(), onretry: vi.fn(), ondiscard: vi.fn() };
+	const box = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+
+	it('leaves the focus where it is by default', () => {
+		render(ReplyBox, { project: 'gordon', modes: ['ASK'], pending: [], ...handlers });
+		expect(document.activeElement).not.toBe(box());
+	});
+
+	it('focuses the message field once shown, so typing starts at once', () => {
+		render(ReplyBox, { project: 'gordon', modes: ['ASK'], pending: [], ...handlers, autofocus: true });
+		expect(document.activeElement).toBe(box());
+	});
+
+	it('focuses the field when it shows up later, and does not take the focus back after that', async () => {
+		const { rerender } = render(ReplyBox, { project: 'gordon', modes: [], pending: [], ...handlers, autofocus: true });
+		expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
+		await rerender({ modes: ['ASK'] });
+		expect(document.activeElement).toBe(box());
+		box().blur();
+		await rerender({ pending: [item()] });
+		expect(document.activeElement).toBe(document.body);
+	});
+});
