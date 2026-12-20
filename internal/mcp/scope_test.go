@@ -27,11 +27,14 @@ func TestToolsRefuseTasksOutsideTheScope(t *testing.T) {
 	}
 }
 
-// attachmentArg is the extra argument a tool needs to reach its scope
+// attachmentArg is the extra arguments a tool needs to reach its scope
 // check.
 func attachmentArg(tool string) string {
-	if tool == ToolGetAttachment {
+	switch tool {
+	case ToolGetAttachment:
 		return `,"attachment_id":3`
+	case ToolGetRequestStatus:
+		return `,"tool":"move_task","request_id":"r1"`
 	}
 	return ""
 }

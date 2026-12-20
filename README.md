@@ -155,7 +155,11 @@ labels, ntfy and auto-merge.
   request's manual build, or a reject listing its body's problems); the
   Renovate major tasks (one per major update a
   Renovate pull request of an opted-in repository proposes); the model-free
-  commands (`task-command`: start, cancel, close as won't do, re-review,
+  commands (`task-command`: start, cancel, restart (the latest model run,
+  `route.RestartFamilies`, which failed, submitted again; the web app,
+  the `/v2/` API and the ask tool `restart_task` alone, no one-word
+  comment), close as
+  won't do, re-review,
   merge when green, set relation (refused with `relation-cycle` when a
   parent or a blocker would close a cycle, from the fresh task and Gordon's
   stored relations: `Store.RelationReaches`), run steps, retract queued
@@ -178,7 +182,8 @@ labels, ntfy and auto-merge.
   move only on the agent's own task, a subtask it created, or the cluster
   triage's own filings),
   the owner's commands an ask Session sends for the owner
-  (`AskOwnerCommands`: start, cancel, close, complete, delete, re-review,
+  (`AskOwnerCommands`: start, cancel, restart, close, complete, delete,
+  re-review,
   merge when green and its cancel, run-steps, retract, note,
   set-fix-suggestions, set-agent, set-resources,
   set-account,
@@ -291,6 +296,11 @@ labels, ntfy and auto-merge.
   and, after the debounce, batched into one Gordon task and its read-only
   `alert-triage` run, at most a daily number of runs, the rest kept
   queued with one notice.
+  Each open batch is then related to the triage tasks its run filed
+  or found open for its causes, summed up once its run ended, and
+  closed once every related task is (at once when its run filed
+  nothing); a failed run's batch stays open, and one whose task carries
+  the no-agent label settles but is not closed while it carries it.
 - `internal/quickadd`: The quick-add line's grammar, the only place a task's
   tokens are read: `+project`, `@agent`, `*mode` or `*flag`, `!effort`,
   `cores:<choice>`, `mem:<choice>` and `#` relations at the start of a word,
@@ -437,7 +447,8 @@ labels, ntfy and auto-merge.
   against no variant; a run cancelled meanwhile is never created), the run
   cancellation (a cancel, a close or a done task's), the retraction of queued messages (with the
   waiting-on-you status of a task it leaves no run answering, written on the
-  task's locked row), the review supersede, the run observer (state and
+  task's locked row), the review supersede, a restart's deletion of its
+  failed Task (`RunTaskDeleter`), the run observer (state and
   `task_exists` from Kelos, its finish hooks: the run completion record, the
   failure notices, a post-merge step's log on its task's transcript with its
   task's requeue, and the task's status: a task's own run that ended leaves
@@ -544,6 +555,10 @@ labels, ntfy and auto-merge.
   answered under the running template's variant, and runs the template's
   refresh command in the pod before its turn (a failure goes ahead, with
   a notice).
+  While the turn runs, the text it streamed so far (the runtime's
+  `assistant.delta` events) is saved as the ask's draft (throttled, and
+  at each text block's end); recording the reply or dead-lettering the
+  ask or chat deletes it.
   An ask to a project's on-demand Session (`on_demand`) that finds it
   missing creates it from its template in the `ask-session-templates`
   ConfigMap and waits for it to be ready; an ask to a Session being
@@ -577,7 +592,11 @@ labels, ntfy and auto-merge.
   post-merge steps, the token's task's post-merge steps (checked against the
   allowlist), and write tools on the token's own task (comment, subtask,
   relation, flags), each an agent command stored in the inbox and decided
-  and written like the model-free commands; none writes to GitHub. An
+  and written like the model-free commands; none writes to GitHub.
+  `get_request_status` reads what became of one (queued, applying, done,
+  refused or unchanged with the reason, failed) from its inbox row and
+  actions; not of `create_task`, whose request is keyed by its project,
+  not a task. An
   identity token (`gordon mcp-token cluster-triage`) is the cluster
   triage's, an agent without a task: it finds the triage tasks of a
   fingerprint and files a task of origin `cluster-triage` in a configured
@@ -589,8 +608,8 @@ labels, ntfy and auto-merge.
   required and the task is related to no task),
   and its replies are attributed to
   `workstation-<agent>`; it also gets the ask's lifecycle tools
-  (`start_task`, `cancel_task`, `close_task`, `complete_task`,
-  `delete_task`), each sending the owner's command as an ask's,
+  (`start_task`, `cancel_task`, `restart_task`, `close_task`,
+  `complete_task`, `delete_task`), each sending the owner's command as an ask's,
   attributed to `workstation-<agent>`. The `global-chat` identity
   (`gordon mcp-token global-chat`) gets a workstation agent's task tools
   (not the lifecycle tools), reads and writes,
@@ -611,7 +630,9 @@ labels, ntfy and auto-merge.
   but a workstation agent's identity, which reaches the lifecycle tools
   below.
   They are `start_task` (with an optional agent), `cancel_task`,
-  `close_task`, `complete_task` and `delete_task` (`ask_lifecycle.go`),
+  `restart_task` (the task's latest model run, which failed,
+  submitted again), `close_task`, `complete_task` and `delete_task`
+  (`ask_lifecycle.go`),
   each refusing an archived task at once but `cancel_task`, which the
   worker decides.
   `set_agent`, `set_fix_suggestions`, `set_resources` and `set_account`
@@ -713,7 +734,7 @@ labels, ntfy and auto-merge.
   defaults, modes and agents, resolved by the router the worker decides
   with) and `parseQuickAdd` (`internal/quickadd` on the routing
   configuration, with the related tasks' titles; it stores nothing), and a
-  mutation per owner command (`startTask`, `cancelTask`, `closeTask`,
+  mutation per owner command (`startTask`, `cancelTask`, `restartTask`, `closeTask`,
   `deleteTask`, `completeTask`, `rereview`, `mergeWhenGreen`,
   `cancelMergeWhenGreen`, `setRelation`,
   `runSteps`, `retract`, `sendMessage` for an ask, `createTask` with typed
@@ -818,8 +839,9 @@ labels, ntfy and auto-merge.
   (internal/graph, bounded in size, complexity, time and concurrency; with
   `Accept: text/event-stream`, a stream of answers on a stream slot, the
   `builds` subscription's) and `GET /api/tasks/{id}/events`, a server-sent
-  event stream of a task's summary, its transcript entries and its live
-  runs' stored output, polled from the database and resumed from a cursor.
+  event stream of a task's summary, its transcript entries, its live
+  runs' stored output and its asks' drafts, polled from the database and
+  resumed from a cursor.
   `TokenHandler` serves the same routes on the token listener
   (`GORDON_API_LISTEN_ADDR`, off by default) to native clients with an API
   token in `Authorization: Bearer`, never trusting `X-authentik-*` (it
@@ -1048,7 +1070,10 @@ labels, ntfy and auto-merge.
   the reply box (`ReplyBox.svelte`: ask by default, do; Ctrl+Enter sends)
   and the one-click commands (`CommandRow.svelte`: start, highlighted, on an
   open task not running, what the board's drag to running sends
-  (`startTask`; none for an archived task), re-review, auto merge
+  (`startTask`; none for an archived task), restart (`restartTask`, on
+  an open task neither archived nor deleted whose latest model run
+  failed, while none of its agent runs is live),
+  re-review, auto merge
   (`mergeWhenGreen`; pressed while it is on, when a click turns it off:
   `cancelMergeWhenGreen`), close as done, close as won't do, cancel, delete
   (`deleteTask`, on any task neither archived nor deleted); start, both

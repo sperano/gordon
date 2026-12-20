@@ -25,7 +25,11 @@ type CommandName string
 const (
 	CommandStart  CommandName = "start"
 	CommandCancel CommandName = "cancel"
-	CommandClose  CommandName = "close"
+	// CommandRestart restarts the task's latest run, which failed: its
+	// failed Kelos Task deleted and the same run submitted again, under a
+	// new name, from the failed run's stored Task (route's cmdRestart).
+	CommandRestart CommandName = "restart"
+	CommandClose   CommandName = "close"
 	// CommandComplete closes the task as done, as a task whose work is
 	// finished (a merged pull request, a chain's last subtask): its live
 	// runs cancelled, the task marked done without the Won't Do label.
@@ -99,7 +103,7 @@ const (
 )
 
 // CommandNames are every command, in documentation order.
-var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview,
+var CommandNames = []CommandName{CommandStart, CommandCancel, CommandRestart, CommandClose, CommandComplete, CommandReReview,
 	CommandMergeWhenGreen, CommandCancelMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
 	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandSetAccount, CommandComment,
 	CommandCreateSubtask,
@@ -155,7 +159,7 @@ const AgentCommandHeader = "X-Gordon-Agent-Command"
 // every command the owner sends through the /v2/ API, and
 // create-task, cancel-build and the WebOnlyCommands. Its database role may store no other (store.Grant's row
 // policy): never an agent's.
-var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview, CommandMergeWhenGreen,
+var WebCommands = []CommandName{CommandStart, CommandCancel, CommandRestart, CommandClose, CommandComplete, CommandReReview, CommandMergeWhenGreen,
 	CommandCancelMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
 	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandSetAccount, CommandCreateTask,
 	CommandApproveSubtasks,

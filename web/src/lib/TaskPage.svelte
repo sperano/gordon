@@ -28,6 +28,7 @@
 	import TaskSidebar from './TaskSidebar.svelte';
 	import TaskTabs from './TaskTabs.svelte';
 	import ThreadEntry from './ThreadEntry.svelte';
+	import { DRAFT_PROGRESS, draftEntry } from './drafts';
 	import {
 		AGENT_SLOT,
 		commandDecided,
@@ -507,6 +508,7 @@
 				},
 				run: (header) => s.setRunHeader(header),
 				runEvent: (msg) => s.addRunEvent(msg),
+				draft: (d) => s.setDraft(d),
 				gone: () => (missing = true),
 				status: (status) => (streamStatus = status)
 			},
@@ -732,7 +734,12 @@
 						{/if}
 					</li>
 				{:else}
-					<li class="empty">Nothing in the thread yet.</li>
+					{#if page.drafts.length === 0}
+						<li class="empty">Nothing in the thread yet.</li>
+					{/if}
+				{/each}
+				{#each page.drafts as d (d.key)}
+					<li><ThreadEntry entry={draftEntry(d)} now={clock} progress={DRAFT_PROGRESS} /></li>
 				{/each}
 			</ol>
 			{#if commands}

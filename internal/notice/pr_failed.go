@@ -18,6 +18,9 @@ type PRFailedInfo struct {
 	// TaskURL is the task's page in Gordon's web app, set only on a
 	// private repository.
 	TaskURL string
+	// Restartable is a run of a Gordon task (its identity's or its
+	// agent branch's): the restart command reruns it.
+	Restartable bool
 	// Drafted is a follow-up's pull request Gordon drafted and leaves a
 	// draft (its draft record): the next follow-up that succeeds marks it
 	// ready.
@@ -49,7 +52,20 @@ func PRFailedText(f PRFailedInfo) string {
 	return b.String()
 }
 
+// prRetry are a failed PR run's ways to retry: a restart first when the
+// run has a task (PRFailedInfo.Restartable), then by hand.
 func prRetry(f PRFailedInfo) string {
+	if f.Restartable {
+		return prRestart + "; OR " + prManualRetry(f)
+	}
+	return prManualRetry(f)
+}
+
+// prRestart offers the restart command on a run of a Gordon task.
+var prRestart = fmt.Sprintf("RESTART IT (THE WEB APP'S RESTART, OR %s FROM AN ASK): IT DELETES THE FAILED TASK "+
+	"AND STARTS THE SAME RUN AGAIN", mdCode("restart_task"))
+
+func prManualRetry(f PRFailedInfo) string {
 	if f.Conflict {
 		return fmt.Sprintf("DELETE THE FAILED TASK (%s, OR WAIT FOR ITS TTL); THE NEXT CONFLICT SCAN STARTS A NEW ONE "+
 			"WHILE THE CONFLICT LASTS", mdCode(fmt.Sprintf("kubectl -n %s delete task %s", f.Namespace, f.Task)))

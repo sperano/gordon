@@ -15,7 +15,7 @@ import (
 
 // The cluster triage identity's tools.
 const (
-	ToolFileTriageTask  = "file_triage_task"
+	ToolFileTriageTask  = store.TriageFileTool
 	ToolFindTriageTasks = "find_triage_tasks"
 )
 

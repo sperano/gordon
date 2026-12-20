@@ -23,6 +23,19 @@ func TestAlertTextsGolden(t *testing.T) {
 		"fired_summer": AlertFiredText("alert/HostDown/-/macmini0:9100", time.Date(2026, 7, 4, 12, 30, 0, 0, time.UTC), 2),
 		"resolved":     AlertResolvedText("alert/KubePodCrashLooping/kelos-agents/web", winter.Add(30*time.Minute)),
 		"limit":        AlertLimitText(12, 3),
+		"summary": AlertSummaryText("https://gordon.example/", false, []AlertCauseOutcome{
+			{Cause: "alert/EtcdMetricsDown/kube-system/etcd", Filed: []AlertBatchTask{
+				{ID: 41, Project: "hollingsworth", Title: "etcd: metrics endpoint down"},
+				{ID: 42, Project: "gordon", Title: "Gordon [actions] stuck"}}},
+			{Cause: "alert/GordonActionsStuck/gordon/gordon-worker", Open: []AlertBatchTask{
+				{ID: 7, Project: "gordon", Title: "Actions stuck"}}},
+			{Cause: "alert/HostDown/-/macmini0:9100"},
+		}),
+		"summary_failed": AlertSummaryText("", true, []AlertCauseOutcome{
+			{Cause: "alert/NodeDown/-/node1", Filed: []AlertBatchTask{{ID: 9, Project: "hollingsworth", Title: "node1 down"}}},
+		}),
+		"batch_done_nothing": AlertBatchDoneText(true),
+		"batch_done_closed":  AlertBatchDoneText(false),
 	}
 	if len(cases) != len(l) {
 		t.Fatalf("%d cases for %d golden texts", len(cases), len(l))

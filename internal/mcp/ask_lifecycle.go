@@ -8,11 +8,13 @@ import (
 )
 
 // The ask-only tools that send the owner's lifecycle commands: start,
-// cancel, close, complete and delete, as the web app's startTask,
-// cancelTask, closeTask, completeTask and deleteTask send them.
+// cancel, restart, close, complete and delete, as the web app's
+// startTask, cancelTask, restartTask, closeTask, completeTask and
+// deleteTask send them.
 const (
 	ToolStartTask    = "start_task"
 	ToolCancelTask   = "cancel_task"
+	ToolRestartTask  = "restart_task"
 	ToolCloseTask    = "close_task"
 	ToolCompleteTask = "complete_task"
 	ToolDeleteTask   = "delete_task"
@@ -35,7 +37,8 @@ const archivedNote = " An archived task is refused at once."
 
 // lifecycleTool is the ask-only tool name sending command c (its
 // arguments aside) on the task task_id names. destructive marks a tool
-// that stops or closes something.
+// that stops, deletes or closes something (restart_task deletes the
+// failed Kelos Task).
 func lifecycleTool(name, title, description string, destructive bool, props map[string]any,
 	command event.CommandName) askOwnerTool {
 	all := map[string]any{"task_id": ownerTaskIDProperty}
@@ -83,7 +86,8 @@ var startAgentProperty = map[string]any{"type": "string", "maxLength": event.Max
 var lifecycleTools = []askOwnerTool{
 	lifecycleTool(ToolStartTask, "Start task", "For the owner: start the task (the board's drag to running). "+
 		"agent is assigned when the task has none. Gordon refuses a start of a done task, one already started "+
-		"(in-progress: a task that has run, waiting on the owner or in review, among them; send_do resumes it), "+
+		"(in-progress: a task that has run, waiting on the owner or in review, among them; restart_task restarts its "+
+		"latest run when that run failed, send_do resumes it otherwise), "+
 		"one whose project's start rules refuse it, and an agent's subtask the owner has not approved "+
 		"(proposed or rejected: proposal-not-approved): only the owner's go approves a proposal (the web app, "+
 		"or approve_subtasks when the owner's message asks for it); an approved one starts like any task."+archivedNote+
@@ -92,6 +96,15 @@ var lifecycleTools = []askOwnerTool{
 	lifecycleTool(ToolCancelTask, "Cancel task", "For the owner: cancel the task's live runs, or its queued "+
 		"start. On an archived task, only a run still live is stopped."+ownerCommandNote,
 		true, nil, event.CommandCancel),
+	lifecycleTool(ToolRestartTask, "Restart task", "For the owner: restart the task's latest run, which failed "+
+		"(its implementation, a follow-up, a triage, or a review, conflict or follow-up run on its pull "+
+		"request): Gordon deletes the failed Kelos Task and submits the same run again, a new Kelos Task with the "+
+		"same branch, prompt, agent, effort and pull request head, and posts its start notice. Gordon refuses it "+
+		"on a task that never ran one (never-ran: start_task starts it), while a run is live (running), when the "+
+		"latest run did not fail (not-failed), once the failed run's built Task was pruned (failed-run-pruned), on "+
+		"a done or won't-do task (task-done), and as start_task does on an agent's subtask the owner has not "+
+		"approved and on a task its project's start rules refuse."+archivedNote+ownerCommandNote,
+		true, nil, event.CommandRestart),
 	lifecycleTool(ToolCloseTask, "Close task", "For the owner: close the task as won't do (the board's drag "+
 		"to done)."+archivedNote+ownerCommandNote, true, nil, event.CommandClose),
 	lifecycleTool(ToolCompleteTask, "Complete task", "For the owner: close the task as done (as a merged pull "+

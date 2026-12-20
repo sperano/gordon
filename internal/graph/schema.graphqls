@@ -118,6 +118,8 @@ type Mutation {
   startTask(id: ID!, key: String!, agent: String): CommandReceipt!
   "Queues a cancel of the task's live runs, or of its queued start."
   cancelTask(id: ID!, key: String!): CommandReceipt!
+  "Queues a restart of the task's latest run, which failed: its failed Kelos Task deleted and the same run submitted again."
+  restartTask(id: ID!, key: String!): CommandReceipt!
   "Queues a close of the task as won't do (the board's drag to done)."
   closeTask(id: ID!, key: String!): CommandReceipt!
   "Queues a close of the task as done (as a merged pull request or a finished chain closes it): its live runs cancelled, the task marked done."
@@ -780,6 +782,8 @@ type Run {
   state: String!
   "The Kelos phase once observed (Succeeded, Failed, ...); null before."
   phase: String
+  "Whether its family is one a restart command submits again: a run of a model working on the task or on its pull request."
+  restartable: Boolean!
   generation: Int!
   createdAt: Time!
   updatedAt: Time!

@@ -11,7 +11,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon mcp-token <identity>` | the owner's shell (or `kubectl exec` into the worker), once per key, to fill the identity's Secret or a workstation agent's MCP configuration; see "Cluster triage identity" and "Workstation agents" | none (no database) | the MCP signing key | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: see "Database rights" below | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the VAPID private key when Web Push is on (`GORDON_WEB_PUSH_KEY_FILE`, see "Web Push"), the MCP signing key, the BuildKit client certificate when the probes are on (`GORDON_BUILDKIT_CERT_DIR`, see "Builder probes") | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews, image build Tasks) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; once `global_session` has `templates` (see "Global conversation"), also `create` and `delete` on `kelos.dev` `sessions` and `get` on `persistentvolumeclaims` there (`delete`, `get` and `patch` can be scoped to the global Session with `resourceNames`, and the claim's `get` to `workspace-<name>-0`; `create` cannot be name-scoped); once a project's ask or fan-out Session has `on_demand` (see "Ask lane"), also `create` on `kelos.dev` `sessions`, `get` on `persistentvolumeclaims` (scopable to each Session's `workspace-<name>-0`) and `get` on the `ask-session-templates` `configmaps` (by `resourceNames`) there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
+| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the VAPID private key when Web Push is on (`GORDON_WEB_PUSH_KEY_FILE`, see "Web Push"), the MCP signing key, the BuildKit client certificate when the probes are on (`GORDON_BUILDKIT_CERT_DIR`, see "Builder probes") | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews, image build Tasks, a restart's failed Task) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; once `global_session` has `templates` (see "Global conversation"), also `create` and `delete` on `kelos.dev` `sessions` and `get` on `persistentvolumeclaims` there (`delete`, `get` and `patch` can be scoped to the global Session with `resourceNames`, and the claim's `get` to `workspace-<name>-0`; `create` cannot be name-scoped); once a project's ask or fan-out Session has `on_demand` (see "Ask lane"), also `create` on `kelos.dev` `sessions`, `get` on `persistentvolumeclaims` (scopable to each Session's `workspace-<name>-0`) and `get` on the `ask-session-templates` `configmaps` (by `resourceNames`) there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
 | `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): see "Database rights" below | its database URL, when the API is on; with `GORDON_ACCOUNT_USAGE_DIR`, the subscription accounts' tokens (read only, to ask their providers for their usage) | none (`automountServiceAccountToken: false`), unless `GORDON_PODS_NAMESPACE` is set: then its ServiceAccount token, with `list` on `pods` and `pods.metrics.k8s.io` in that namespace alone (see "Pods") |
 
 ### Database rights
@@ -98,6 +98,9 @@ so that two changes granting different tables edit different lines.
   - `builder_probes` (the BuildKit builders' latest probes: "Builder
     probes"; `UPDATE` of every column but `platform`, and `DELETE` of the
     platforms no longer probed)
+  - `ask_drafts` (an ask's reply while its turn streams: "Ask lane";
+    `UPDATE` of `body` and `updated_at` only, and `DELETE` with the
+    reply's record or the ask's or chat's dead-letter)
   - `worker_leases` (the image build scheduler's lease: `UPDATE` of
     `owner`, `token` and `lease_until`, never its `name`; nothing deleted)
   - `alert_firings` (each Alertmanager firing once: "Alert triage";
@@ -107,8 +110,9 @@ so that two changes granting different tables edit different lines.
   - `alert_causes` (each alert cause's counts, pending events, queue and
     cooldown: `UPDATE` of every column but `key` and `first_seen_at`;
     nothing deleted)
-  - `alert_batches` (each triage batch: `UPDATE` of `task_id` only, in the
-    transaction that inserts it; nothing deleted)
+  - `alert_batches` (each triage batch: `UPDATE` of `task_id`, in the
+    transaction that inserts it, and of `settled_at`, by the alert pass,
+    only; nothing deleted)
   - `global_session` (the global chat's Session: "Global conversation";
     `UPDATE` of `running_template`, `running_revision`, `running_uid` and
     `running_at` only, never the owner's choice; nothing deleted)
@@ -172,8 +176,8 @@ so that two changes granting different tables edit different lines.
   `post_merge_steps` (declared steps a new declaration replaces), besides
   the `run_streams`, `run_attempts`, `run_events`, `agent_sessions`,
   `pull_request_drafts`, `github_rate_limit_readings`, `task_labels`,
-  `unfinished_check_runs` and `alert_firings` deletes above, and on no
-  other table
+  `unfinished_check_runs`, `alert_firings` and `ask_drafts` deletes
+  above, and on no other table
 - no DDL
 - a role distinct from the receiver's (`migrate` refuses one role for both)
 
@@ -199,6 +203,8 @@ so that two changes granting different tables edit different lines.
   - `image_builds` (the image build queue: the Builds page, `build`,
     `Task.builds` and the pods page's build pods)
   - `builder_probes` (the builders' latest probes: the Builds page)
+  - `ask_drafts` (the asks' replies still streaming: the task's event
+    stream)
   - `task_attachments` and `task_attachment_chunks`
   - `github_rate_limits` (the GitHub App's rate limits the worker read:
     `githubRateLimits`)
@@ -417,7 +423,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_KELOS_BUSY_DELAY` | `30s` | wait of a submission deferred by a full variant limit, a held branch, a task answered by another run or a timed-out wait for the admission lock |
 | `GORDON_ARGOCD_NAMESPACE` | empty (off) | where the worker reads ArgoCD Applications (`get` on `applications.argoproj.io`), through the Kubernetes API, token and CA above, for the post-merge steps that wait for a sync; off, such a step cannot be declared |
 | `GORDON_START_NOTICE` | `terse` | a task's start notice's form, recorded on the task's thread in Gordon (never posted elsewhere): `terse` is only the Kelos Task's name, linked to the task's page (plain, without `GORDON_WEB_URL`); `verbose` is the opener, the MODEL / EFFORT / KELOS TASK table, the `gordon` link to the task's page and the closer. Neither carries a marker. Gordon posts no start notice on a pull request. Any other value refuses the worker. Its former name, `GORDON_VIKUNJA_START_NOTICE`, is ignored (listed among the removed settings below). sillage, which parsed the verbose form as a start announcement posted on Vikunja, no longer finds one there |
-| `GORDON_WEB_URL` | empty | the web app's base URL (`https://gordon.spe.quebec`): the start, restart and failure notices link the task's page, `<web>/tasks/<Gordon id>` (on a pull request, only the failure notice links it: the task its `kelos/task-<Gordon id>` branch names, only on a private repository); unset, or a task without a row, no link. The chain notices link each task's page by its Gordon id, `<web>/tasks/<Gordon id>`; unset, they name it unlinked |
+| `GORDON_WEB_URL` | empty | the web app's base URL (`https://gordon.spe.quebec`): the start, restart and failure notices link the task's page, `<web>/tasks/<Gordon id>` (on a pull request, only the failure notice links it: the task its `kelos/task-<Gordon id>` branch names, only on a private repository); unset, or a task without a row, no link. The chain notices, and an alert batch's summary, link each task's page by its Gordon id, `<web>/tasks/<Gordon id>`; unset, they name it unlinked |
 | `GORDON_RUN_EVENTS` | `off` | `on`: the worker reads each run's output from its pods and stores it ("Run events"); needs `GORDON_RUN_EVENTS_CLUSTER` (the run keys' cluster; its former name `GORDON_LUCARNE_CLUSTER` is still read while it is unset) and the pod RBAC in `kelos-agents`. Any other value refuses the worker. `GORDON_LUCARNE_API_URL`, which pointed the follower at Lucarne's API, is a removed setting: ignored and logged |
 | `GORDON_RUN_EVENTS_FOLLOWERS` | `8` | runs one worker follows at once, each holding up to 64 MiB in memory while followed (its retained events and as much of replay); at least 1 |
 | `GORDON_RUN_EVENTS_RETENTION` | `720h` | how long a stored run stream is kept after its last write (its end, for a finished run) |
@@ -1119,6 +1125,41 @@ quote `{{.alerts}}`.
   `causes`: never an alert's free text. Its run ends the task waiting on
   the owner, with its run events, report and `/cost` page like any task
   run's.
+- **Settling a batch.** Each alert pass also reads the open batches (at
+  most `store.MaxOpenAlertBatches`, 100, the unsettled first, each
+  oldest first; a settled one whose task carries the no-agent label is
+  not read until the label goes). A batch's run files its
+  tasks through `file_triage_task`, each holding the cause keys it
+  covers; Gordon pairs them by that text, as it does a cause's later
+  firings, never by what the run reports:
+  - **Links.** Each `cluster-triage` task, of any project, whose
+    description holds one of the batch's keys (on its own, as above)
+    and that was created since the batch (filed by its run) or is open
+    and older (found open), is related (`related`) to the batch's task,
+    from the first pass that sees it, so the batch's relations and graph
+    list them while the run works.
+  - **Summary.** Once the batch's newest triage run finished (a limit
+    restart's retry is a run of its own), no run of the task is live (an
+    owner's follow-up included), and no `file_triage_task` command
+    received before the run ended is still to create its task (its
+    delivery undecided or its `create-task` unwritten), a notice on the
+    batch's task gives one line per cause: its key, then "FILED" with the
+    tasks created for it, else "ALREADY OPEN" with the open ones found,
+    else "NOTHING FILED", each task linked to its page when
+    `GORDON_WEB_URL` is set. The cluster triage has no comment tool, so
+    an open task it found is named, not commented on. A failed run's
+    summary opens with "RUN FAILED": the batch stays open, never closed
+    by Gordon, until a retry of the run succeeds.
+  - **Close.** A succeeded run's summary settles the batch
+    (`alert_batches.settled_at`): it links nothing more. With no task
+    linked, it is closed at once (done, or won't do under the won't-do
+    label), after a notice saying its run filed nothing; otherwise it
+    is closed, after a notice, on the first pass that finds every task
+    related to it closed (done or won't do) and no run of it live. A
+    batch task carrying `policy.no_agent_label` is the owner's: it
+    settles but Gordon does not close it while it carries the label;
+    once the label goes, it closes as above (with no task linked, after
+    the nothing-filed notice).
 - **The limit.** At `max_runs_per_day` batches in the rolling 24 hours
   (the alert triage's own, apart from the pod watcher's), nothing is
   dropped: the causes stay queued, one notice on the newest batch's task
@@ -1127,7 +1168,8 @@ quote `{{.alerts}}`.
 - **Comments** are notices on the task's thread, signed by
   `policy.service_user`, recorded once per key
   (`gordon/alert-fired/<cause>/<N>`, `gordon/alert-resolved/<cause>/<end>`,
-  `gordon/alert-limit/<batch>`), their times in Los Angeles time, then
+  `gordon/alert-limit/<batch>`, `gordon/alert-summary/<batch>/<run>`,
+  `gordon/alert-batch-done/<batch>`), their times in Los Angeles time, then
   UTC.
 
 What the deployment must add for it: the token Secret mounted on the
@@ -1754,7 +1796,10 @@ routing configuration's `policy` carries the round caps
 - **Failed PR runs**: a Failed `pr-followup` or `pr-conflict` run gets a
   failure notice on its pull request (its
   Task's status message and the link to its task's page only on a private repository); legacy
-  reported neither. A Task the subscription limit stopped is never
+  reported neither.
+  Such a `pr-followup` or `pr-conflict` run of a task (its identity's
+  Gordon id, or its `kelos/task-<id>` branch) has this notice offer the
+  `restart` command before the manual retry. A Task the subscription limit stopped is never
   reported failed, on a pull request or a task: the limit restarts
   take it.
 - **Limit restarts** (`limit-restart`, Gordon 08b): each reconcile,
@@ -2063,8 +2108,8 @@ behaviour.
   `gordon_alert_triage_runs_dispatched_total` (batches queued, one triage run each),
   `gordon_alert_triage_deferrals_total` (alert passes that held due causes back at the daily run limit),
   `gordon_alert_triage_passes_total{result}` (`ok`, `error`),
-  `gordon_alert_comments_total{kind}` (`alert-fired`, `alert-resolved`, `alert-limit`: the comments the alert
-  pass recorded),
+  `gordon_alert_comments_total{kind}` (`alert-fired`, `alert-resolved`, `alert-limit`, `alert-summary`,
+  `alert-batch-done`: the comments the alert pass recorded),
   plus the Go and process collectors. `gordon_action_attempts_total`'s
   `kind` includes `assign`, `sync-label`, `cancel-run`, `retract-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `close-pull-request`, `create-push-task` and `create-major-task`.
 
@@ -2206,7 +2251,8 @@ task was already as asked (the duplicates of "Task commands"), body the
 sentence as literal Markdown (`re-review was refused: no-open-pull-request`). It is where a
 command sent through Gordon learns its refusal, since no comment
 exists for a notice to answer; Gordon's own commands and an
-agent's add none. Gordon's notices (`notice`, source `gordon`, author
+agent's add none (an agent's verdict is noted on its inbox row only,
+where `get_request_status` reads it). Gordon's notices (`notice`, source `gordon`, author
 `service_user`, detail the notice's kind, body its Markdown, key
 the action's; notices recorded before were HTML, and every reader takes
 both) and the agents' `post_comment` replies (`agent_reply`, source
@@ -2435,8 +2481,8 @@ server do not change.
   dead-lettered; the new-task form and the quick-add line ask it until
   the task is created or said not to be) and `projects`. The worker notes
   a command's outcome on its inbox row's `last_error` once done: the
-  verdict of an owner command that did nothing (`refused <reason>`,
-  `unchanged <reason>`), and a `create-task` action's `created` or
+  verdict of an owner's or an agent's command that did nothing
+  (`refused <reason>`, `unchanged <reason>`), and a `create-task` action's `created` or
   `failed <why>`; `gordon migrate` of this version must have run for the
   web role to read it (until then both reads answer `database
   unavailable`, which the pages ask again). Ids are Gordon's, as strings; the pages number
@@ -2454,7 +2500,8 @@ server do not change.
   `X-Gordon-Web-Command`, idempotency key `web-<key>`; `key` is 1 to 124
   characters of `A-Z a-z 0-9 . _ : ~ -`), which the worker decides from
   the fresh task like any command: `startTask(id, key, agent)` `start`
-  (the board's drag to running), `cancelTask` `cancel`, `closeTask`
+  (the board's drag to running), `cancelTask` `cancel`, `restartTask`
+  `restart`, `closeTask`
   `close` (the drag to done), `completeTask` `complete`, `rereview` `re-review`, `mergeWhenGreen`
   `merge-when-green`, `cancelMergeWhenGreen` `cancel-merge-when-green`,
   `setRelation(id, key, kind, other, remove)`
@@ -2665,7 +2712,12 @@ server do not change.
   it reads the task again (`event: task` when any field changed), the
   entries recorded since and the followed runs; an idle stream gets a
   `: keepalive` comment every 14 s. A run's start and end also arrive as
-  its `run_event` entries. After 30 minutes it sends `event: reconnect`
+  its `run_event` entries. Each poll also sends the task's ask drafts
+  (see "Ask lane") whose body changed since the stream last sent them, as
+  `event: draft` without an `id:` (`{"key","author","body","at"}`, `key`
+  the reply's transcript key); a reconnection sends every one again, and
+  a draft gone (its reply recorded) is announced by the reply's entry
+  only, and one deleted with its dead-lettered ask not at all. After 30 minutes it sends `event: reconnect`
   (`{}`) without an `id:` and closes; the browser's EventSource reconnects
   from its last cursor, and the task page suppresses the first retry status
   for this planned rotation. A read failure is logged and closes the stream;
@@ -3196,6 +3248,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | Command | Does | Then |
 | --- | --- | --- |
 | `start` | the agent assigned when the task has none (`agent` from the body, else the project's `default_agent`), then the implementation run dispatched once the assignment is made; with a task blocking it open, only the assignment, the row `queued`. A `chain` parent instead starts its chain: the agent assigned when it has none, the row `running` (`queued` while blocked) and its own decision requeued so its chain steps (unless the start assigned the agent: that update decides it) | the start notice (no label); a queued start runs once its blockers are done |
+| `restart` | the task's latest run (`task-implement`, `task-followup`, `task-wake`, `alert-triage`, or a `pr-followup`, `pr-review` or `pr-conflict` on its pull request, found by its task key or Gordon id; the newest created) submitted again when it ended `Failed`: its failed Kelos Task deleted first (`delete-run-task`: only that run's generation and only once finished, by its uid; one gone already is done; nothing is cancelled), then the same run as `<name>-retry<n>` (its identity, profile and built Task copied from `runs.task`, marked as the restart command's generation: the same branch, prompt, agent, model, effort, review round and pull-request head), the `agent_error_label` taken off. `n` is the failed run's own retry count plus one, shared with the limit restarts: a restart counts toward `GORDON_LIMIT_RESTART_MAX` and resets no cap (a review round is counted from the pull request's reviews, which a failed run did not post). A task run's restart makes the row `running`; a pull-request run's leaves it. Refused with `never-ran` (no such run: send `start`), `running` (it, or an implementation run, is still pending or running), `not-failed` (it succeeded or was cancelled), `failed-run-pruned` (its built Task was dropped after `GORDON_BODY_RETENTION`), `restart-name-too-long`, `task-done` on a done or won't-do task, `task-deleted`, and as a `start` is: `proposal-not-approved`, the no-agent label, the project's start rules, and `ops-not-owner` for an ops run an agent or an ask sent | the start notice; the usual failure notice if the restart fails too |
 | `cancel` | the live runs cancelled and a stop notice posted that says to send `<trigger> start` for a new agent, the row back in `backlog`; with no live run, a `queued` start dropped back to `backlog`, or a `chain` under way paused (`backlog`); refused with `no-live-agent` otherwise and `pr-open` while the task is in `review` or `ready_to_merge` | — |
 | `close` | the live runs cancelled, the `Won't Do` label, the task marked done | the done cleanup |
 | `complete` | the live runs cancelled, the task marked done (no `Won't Do` label: done, as a merged pull request or a finished chain closes it), the row `done`; refused with `task-done` on a done task | the done cleanup |
@@ -3351,7 +3404,8 @@ its relations to tasks in that scope, never a task two relations away. Tools (`t
 task id, defaulting to the token's task, but `github_rate_limits`, which
 names no task; all annotated read-only but `set_post_merge_steps` and the
 write tools, which take no `task_id` but `move_task`; `create_task`
-writes no task of the token's but a new one):
+writes no task of the token's but a new one; `get_request_status` is
+read-only and names a write's `request_id`):
 
 | Tool | Answer (`structuredContent`, and the same JSON as text) |
 | --- | --- |
@@ -3372,6 +3426,7 @@ writes no task of the token's but a new one):
 | `github_rate_limits` | no argument: `{"resources":[{"resource","limit","used","remaining","resets_at","read_at","used_per_minute","history":[{"limit","used","remaining","resets_at","read_at"}]}],"note"}`, the GitHub App installation's rate limits the worker stored (see `GORDON_GITHUB_RATE_LIMIT_INTERVAL`), by resource (`core`, `graphql`): the latest reading, the last 24 readings oldest first (`github_rate_limit_readings`, kept 3 h; every worker replica records its own readings, so 24 span two hours at the default interval with one replica and about two hours divided by N with N), and `used_per_minute` (rounded to a tenth) between the oldest and the latest reading of the current window (same `resets_at`), left out without two such readings. `note` says the spend is not attributed per caller (Gordon and every agent's `GH_TOKEN` share the budget, and `/rate_limit` gives only its total) and which worker metrics count Gordon's own calls; without a reading `resources` is empty and `note` also says why. Task, ask and identity tokens read it; the `global-chat` identity without `task_id`. |
 | `move_task` | `project` (required, a configured project's name; another is refused not found), `task_id` (a Gordon id of a subtask the token's task's agent created, its proposal's task; omitted: the token's own task; any other task is refused the same whether or not it exists): a `move` command on that task |
 | `create_task` | `title` (required, at most 250 bytes), `mode` (optional, `do` its only value), `project` (a configured project's name, another refused not found; omitted: the token's task's), `description` (Markdown, at most 16 KiB), `agent`, `effort`: a standalone task (no subtask), a `create-task` command on the project (`command/project/<project>/mcp-create_task-<task key>-<request id>`, the token's task's key, so one task's request id is no duplicate of another's) without an `origin`, related (`related`) to the token's task and never sent: nothing starts it but the owner; answered `{"project","request_id","duplicate","note"}`. One task's `create_task` calls store at most 5 an hour (`store.MaxAgentFiledTasksPerTask`), and every task agent's together at most 20 (`store.MaxAgentProjectCommands`, counted apart from the cluster triage's `file_triage_task`), neither counting toward the task's own limit of agent commands; past either a new one is refused (`refused`, retry later) |
+| `get_request_status` | `tool` (required, the write tool called, 1 to 64 of `a-z _`), `request_id` (required, the write's answer's), `task_id` (the task the write was answered for, in the token's read scope): `{"task_id","tool","request_id","status","reason"}`, what became of the write stored as `command/task/<task key>/mcp-<tool>-<request id>` or, an ask's or a workstation agent's command for the owner, `command/task/<task key>/mcp-ask-<tool>-<request id>` (`store.CommandProgress`, the worker role's reads of `inbox` and `actions`): `queued` (not decided yet), `applying` (decided, an action it queued not made yet), `done`, `refused` or `unchanged` with the decision's reason (the verdict noted on the command's inbox row: see "Task commands"), or `failed` with why (the row or one of its actions dead-lettered, or an action cancelled; at most 300 characters, `dead-lettered` when none is recorded). A request never stored on that task is not found. `create_task`, a command on a project, is not covered |
 
 The write tools act on the token's own task only (`move_task` also on
 the subtasks its agent created) and each takes an
@@ -3512,8 +3567,8 @@ tasks (filer `0` in the key, `mcp-create_task-0-<request id>`), besides
 every agent's per-tool limit.
 
 After the task token's tools, the identity lists the ask's lifecycle
-tools (`start_task`, `cancel_task`, `close_task`, `complete_task`,
-`delete_task`; see "Ask token"), `task_id` required. Each sends the
+tools (`start_task`, `cancel_task`, `restart_task`, `close_task`,
+`complete_task`, `delete_task`; see "Ask token"), `task_id` required. Each sends the
 owner's command on the named task as an ask's does: an archived task
 refused at once but by `cancel_task`, stored as
 `command/task/<task key>/mcp-ask-<tool>-<request id>` (a random request
@@ -3533,7 +3588,9 @@ reads and writes alike, on the same terms: `task_id` required (but on
 is optional), the named task the call's
 own, a random `request_id` for a write call without one, and the same
 limits. `post_comment`'s reply is attributed to `global-chat`, and
-`get_task` never reports the named task as `own`. It also has
+`get_task` never reports the named task as `own`, which limits none of
+its writes: its `move_task` moves the named task, any task, and says so
+in its description (a workstation agent's too). It also has
 `search_tasks` (`query`, `limit` from 1 to 200, default 50): task
 summaries across every project, a lone number or `#<id>` also matching
 that Gordon id; the global chat task is left out. Commands on the global
@@ -3555,8 +3612,8 @@ It reads every task (`task_id` optional, defaulting to the asked task;
 any other Gordon id of any project, a missing one refused as
 `task <id> not found`) with the read tools: `get_task`,
 `read_transcript`, `list_relations`, `list_subtasks` (neither filtered
-to a scope), `list_attachments`, `get_attachment` and
-`github_rate_limits`, and finds tasks with the global chat's
+to a scope), `list_attachments`, `get_attachment`,
+`github_rate_limits` and `get_request_status`, and finds tasks with the global chat's
 `search_tasks` (see "Global chat identity"). The owner asks about any
 task from any other, so neither the reads nor its writes keep the task
 token's one-hop scope.
@@ -3587,7 +3644,7 @@ hollingsworth ask hook's pattern, `gmcp1_ask-<id>_[A-Za-z0-9_-]+`, still
 takes it). A variant that is no agent name gets the token without one.
 Only such a token reaches the ask-only tools that send the owner's
 commands, but for the lifecycle tools a workstation agent's identity
-also gets (see "Workstation agents") (`event.AskOwnerCommands`: `start`, `cancel`, `close`,
+also gets (see "Workstation agents") (`event.AskOwnerCommands`: `start`, `cancel`, `restart`, `close`,
 `complete`, `delete`, `re-review`, `merge-when-green`,
 `cancel-merge-when-green`, `run-steps`, `retract`, `note`,
 `set-fix-suggestions`, `set-agent`, `set-resources`,
@@ -3614,6 +3671,7 @@ tools:
 | --- | --- |
 | `start_task` | `agent` (optional, assigned when the task has none; omitted: the project's default agent): a `start`, as `startTask`. An agent's subtask the owner has not approved (proposed or rejected) is refused (`proposal-not-approved`): only the owner's go approves one (the web app, or `approve_subtasks` at the owner's request); an approved one starts like any task |
 | `cancel_task` | a `cancel` of the task's live runs or its queued start, as `cancelTask` |
+| `restart_task` | a `restart` of the task's latest run, which failed, as `restartTask`: its failed Kelos Task deleted and the same run submitted again (see "Task commands" for its refusals). The way to retry a failed run, which `start_task` refuses (`in-progress`) |
 | `close_task` | a `close` as won't do, as `closeTask` |
 | `complete_task` | a `complete` (closed as done), as `completeTask` |
 | `delete_task` | a `delete` of a task filed by mistake, as `deleteTask` |
@@ -4223,6 +4281,25 @@ key>`. Each attempt:
    (`(no reply: the session's turn ended <status>)` when there is none),
    keyed `ask/<session>/<value>`, once; an action whose reply is
    recorded is done (its recovery checks only that).
+
+While step 3 waits, the turn's text so far (its finished text blocks and
+the one still streaming, from the runtime's `assistant.delta` events,
+joined as the reply joins them) is saved as the ask's draft in
+`ask_drafts`, under the reply's key: at each block's end, and on a delta
+at most every `asklane.DefaultDraftInterval` (1 s, on the runtime's
+event times); a new attempt saves what its replay found. Once the turn
+has ended, its draft is its reply: an interrupted turn's unfinished
+block is dropped from both. The runtime journals `assistant.delta` only
+when it runs Claude Code with `--include-partial-messages`, as the Kelos
+runtime does (v0.64.0); a runtime without it journals no delta, and an
+ask then shows its draft only at each block's end. A failed draft
+write is dropped (the ask goes on). Recording the reply deletes the
+draft in the same transaction, and a draft write after the reply is
+recorded writes nothing. Dead-lettering an ask or a chat deletes its
+draft in the same transaction (`ActionFailed`); a page already showing
+it keeps it until reloaded, since a draft's deletion is not announced.
+The web thread shows each draft at its end, chip `answering…`, until the
+reply's entry arrives.
 
 A deferral counts no attempt, so an ask whose Session never frees up
 is deferred without end. Its reason, the action's `last_error` (logged

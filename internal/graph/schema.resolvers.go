@@ -32,6 +32,11 @@ func (r *mutationResolver) CancelTask(ctx context.Context, id ID, key string) (*
 	return r.command(ctx, id, key, event.Command{Name: event.CommandCancel})
 }
 
+// RestartTask is the resolver for the restartTask field.
+func (r *mutationResolver) RestartTask(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
+	return r.command(ctx, id, key, event.Command{Name: event.CommandRestart})
+}
+
 // CloseTask is the resolver for the closeTask field.
 func (r *mutationResolver) CloseTask(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
 	return r.command(ctx, id, key, event.Command{Name: event.CommandClose})

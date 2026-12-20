@@ -46,7 +46,7 @@ const SIDE_FIELDS = `${SUMMARY}
     siblings { ...Related }
     pullRequests { repository number url }
     builds { ${TASK_BUILD_FIELDS} }
-    runs { name family agent account state phase generation createdAt updatedAt pod
+    runs { name family agent account state phase restartable generation createdAt updatedAt pod
       end { phase message response startedAt completedAt durationSeconds headSha exitCode reason } }
     runStreams { taskUid runName run attempts events dropped sourceDropped ended createdAt updatedAt }
     ${AGENT_SUBTASKS_FIELDS}
@@ -179,6 +179,8 @@ export interface RunSummary {
 	account?: string | null;
 	state: string;
 	phase: string | null;
+	/** Whether a restart submits a run of its family again: the server's answer (Go's route.RestartFamilies). */
+	restartable: boolean;
 	generation: number;
 	createdAt: string;
 	updatedAt: string;

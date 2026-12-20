@@ -64,8 +64,8 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 			submitter.MCPTokens = keys
 		}
 		out[action.SubmitTask] = submitter
-		out[action.AskSession] = askExecutor(cfg, s, k, keys)
-		out[action.ChatSession] = askExecutor(cfg, s, k, keys)
+		out[action.AskSession] = askExecutor(cfg, s, k, keys, log.With("executor", string(action.AskSession)))
+		out[action.ChatSession] = askExecutor(cfg, s, k, keys, log.With("executor", string(action.ChatSession)))
 		if g := cfg.Routing.GlobalSession; g != nil {
 			out[action.ReplaceGlobalSession] = &globalsession.Executor{Kelos: k, Store: s, Global: *g,
 				BusyDelay: cfg.Kelos.BusyDelay, Log: log.With("executor", string(action.ReplaceGlobalSession))}
@@ -86,8 +86,9 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 // its task's ask token, and an on-demand Session an ask finds missing is
 // created from its template. When Gordon owns the global Session (its
 // templates), chats wait for its replace and run its template's refresh.
-func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, keys *mcp.Keyring) *asklane.Executor {
-	ex := &asklane.Executor{Kelos: k, Store: s, BusyDelay: cfg.Kelos.BusyDelay, Now: time.Now,
+func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, keys *mcp.Keyring,
+	log *slog.Logger) *asklane.Executor {
+	ex := &asklane.Executor{Kelos: k, Store: s, BusyDelay: cfg.Kelos.BusyDelay, Now: time.Now, Log: log,
 		Author: cfg.Routing.Policy.ServiceUser, Owner: cfg.Routing.Policy.Owner,
 		Dial: func(ctx context.Context, pod string) (asklane.Stream, error) {
 			return k.Exec(ctx, pod, asklane.AgentContainer, asklane.RuntimeCommand)
@@ -142,7 +143,9 @@ func alertPasses(cfg config.Worker, s alerttriage.Store, m *metrics.Metrics, log
 	if a == nil {
 		return nil
 	}
-	return []worker.Pass{&alerttriage.Pass{Store: s, Settings: alerttriage.SettingsOf(*a),
+	settings := alerttriage.SettingsOf(*a)
+	settings.Web, settings.NoAgentLabel = cfg.Lifecycle.WebURL, cfg.Routing.Policy.NoAgentLabel
+	return []worker.Pass{&alerttriage.Pass{Store: s, Settings: settings,
 		Author: cfg.Routing.Policy.ServiceUser, Now: time.Now, Metrics: m, Log: log.With("pass", "alerts")}}
 }
 

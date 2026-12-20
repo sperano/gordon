@@ -155,6 +155,8 @@ func TestTaskKeyColumnsRefuseNoKey(t *testing.T) {
 // task_key alone since the drop.)
 func TestTaskKeyColumnsSyncUpdates(t *testing.T) {
 	owner, dbURL := beforeVikunjaIDDrop(t)
+	// The grant names the tables the migrations keyed after the drop
+	// create: apply them without it.
 	applyV2After(t, owner, dropTaskKeyVikunjaID)
 	worker := role(t, dbURL)
 	if err := owner.Grant(ctx, store.Roles{Worker: worker}); err != nil {

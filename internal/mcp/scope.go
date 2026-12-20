@@ -67,6 +67,9 @@ type Reads struct {
 	// RateLimits reads the GitHub rate limit readings (nil:
 	// github_rate_limits answers unavailable).
 	RateLimits RateLimitReader
+	// Requests reads how far a queued write got (nil:
+	// get_request_status answers unavailable).
+	Requests RequestStatusReader
 }
 
 // scoped is a task a call may read: its Gordon id and row.

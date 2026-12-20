@@ -121,7 +121,7 @@ describe('loadThread', () => {
 			expect(q).toContain('coreChoices { name cores default }');
 			expect(q).toContain('memoryChoices { name memory default }');
 			expect(q).toContain('accountChoices { name default }');
-			expect(q).toContain('runs { name family agent account state');
+			expect(q).toContain('runs { name family agent account state phase restartable');
 		}
 		for (const q of [TASK_QUERY, TRANSCRIPT_QUERY]) {
 			expect(q).toContain('entries { id at source kind author reviewer detail ref body key }');

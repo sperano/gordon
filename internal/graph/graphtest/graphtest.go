@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,6 +28,9 @@ type Store struct {
 	PRs       []store.PRLink
 	Entries   map[int64][]store.TranscriptRecord // by Gordon id
 	Streams   map[int64][]store.RunStreamView    // by task key, oldest first
+	// Drafts are the ask drafts by task key, in any order: AskDrafts sorts
+	// them by key, bytewise, as the store does.
+	Drafts map[int64][]store.AskDraft
 	// Builds are the image builds, in any order; Builders the builders'
 	// probes, by platform.
 	Builds   []store.ImageBuild
@@ -373,6 +377,18 @@ func (s *Store) TaskTranscript(_ context.Context, id, after int64, limit int) ([
 			out = append(out, e)
 		}
 	}
+	return out, nil
+}
+
+// AskDrafts implements graph.Store.
+func (s *Store) AskDrafts(_ context.Context, task int64) ([]store.AskDraft, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("AskDrafts"); err != nil {
+		return nil, err
+	}
+	out := append([]store.AskDraft(nil), s.Drafts[task]...)
+	slices.SortFunc(out, func(a, b store.AskDraft) int { return strings.Compare(a.Key, b.Key) })
 	return out, nil
 }
 
