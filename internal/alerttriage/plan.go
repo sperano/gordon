@@ -40,6 +40,12 @@ import (
 // Settings are the alert triage's, from the routing file.
 type Settings struct {
 	Project, Variant, Effort string
+	// Web is the web app's base URL the batch summaries link tasks to,
+	// "" for no links.
+	Web string
+	// NoAgentLabel is the policy's no-agent label: a batch task carrying
+	// it is the owner's, never closed by Gordon.
+	NoAgentLabel             string
 	Debounce, Cooldown       time.Duration
 	RunsPerDay, CausesPerRun int
 }
@@ -89,6 +95,7 @@ func Plan(s Settings, snap store.AlertSnapshot) Planned {
 		}
 	}
 	p.batch(s, snap, queued)
+	p.settle(s, snap.Batches)
 	return p
 }
 
@@ -191,7 +198,8 @@ func BatchTask(s Settings, causes []string) store.TaskRow {
 		"(`alert/<alertname>/<namespace>/<workload, instance, job or node>`):\n\n" + dispatch.AlertLines(causes) +
 		"\n\nThe run files a `cluster-triage` task per cause it finds, the cause key in its description. " +
 		"Repeats and resolutions of a cause with an open triage task are commented on that task; " +
-		"they start no run."
+		"they start no run. Gordon relates this task to each triage task the run files (or finds open) " +
+		"for a cause, sums the run up here once it ends, and closes this task once every related task is closed."
 	return store.TaskRow{Project: s.Project, Title: title, Mode: store.ModeDo, Agent: s.Variant, Effort: s.Effort,
 		Description: &description}
 }

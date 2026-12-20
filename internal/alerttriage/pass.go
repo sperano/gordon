@@ -65,6 +65,12 @@ func (p *Pass) report(planned Planned, done store.AlertPassed) {
 	if done.Pruned != 0 {
 		p.Log.Info("resolved alert firings pruned", "firings", done.Pruned)
 	}
+	for _, l := range done.Links {
+		p.Log.Info("alert batch task linked", "task", l.Task, "linked", l.Other)
+	}
+	for _, task := range done.Closed {
+		p.Log.Info("alert batch task closed", "task", task)
+	}
 	if done.Batch != 0 {
 		p.Metrics.AlertTriageRuns.Inc()
 		p.Log.Info("alert batch queued", "batch", done.Batch, "task", done.Task, "causes", planned.Batch.Causes)

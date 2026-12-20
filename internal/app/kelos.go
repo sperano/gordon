@@ -137,7 +137,9 @@ func alertPasses(cfg config.Worker, s alerttriage.Store, m *metrics.Metrics, log
 	if a == nil {
 		return nil
 	}
-	return []worker.Pass{&alerttriage.Pass{Store: s, Settings: alerttriage.SettingsOf(*a),
+	settings := alerttriage.SettingsOf(*a)
+	settings.Web, settings.NoAgentLabel = cfg.Lifecycle.WebURL, cfg.Routing.Policy.NoAgentLabel
+	return []worker.Pass{&alerttriage.Pass{Store: s, Settings: settings,
 		Author: cfg.Routing.Policy.ServiceUser, Now: time.Now, Metrics: m, Log: log.With("pass", "alerts")}}
 }
 

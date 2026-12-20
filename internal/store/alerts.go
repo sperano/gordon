@@ -42,6 +42,9 @@ type AlertSnapshot struct {
 	// LastBatch and LastBatchTask are the newest batch and its task, 0
 	// for none.
 	LastBatch, LastBatchTask int64
+	// Batches are the open batches, oldest first (at most
+	// MaxOpenAlertBatches).
+	Batches []AlertBatchState
 }
 
 // AlertNotice is a model-free comment the pass records on a task's
@@ -69,13 +72,21 @@ type AlertPlan struct {
 	Unqueue []string
 	Notices []AlertNotice
 	Batch   *AlertBatchPlan
+	// Links relate open batches' tasks to the triage tasks their runs
+	// filed or found open; Settle are the batches whose summary is final;
+	// Close the batch tasks (task keys) to close as done.
+	Links  []AlertLink
+	Settle []int64
+	Close  []int64
 }
 
 // AlertPassed is what an alert pass wrote: its batch (0: none) with the
-// batch's task, the notices recorded (not recorded before), and the
-// causes left waiting.
+// batch's task, the notices recorded (not recorded before), the causes
+// left waiting, and the batch tasks it linked and closed.
 type AlertPassed struct {
 	Batch, Task int64
+	Links       []AlertLink
+	Closed      []int64
 	Notices     []AlertNotice
 	Waiting     int
 	// Pruned counts the resolved firings dropped past their retention.

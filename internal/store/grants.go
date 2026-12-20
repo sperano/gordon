@@ -148,11 +148,12 @@ var workerUpdates = map[string]string{
 	// An alert cause's counts, pending events, queue and cooldown follow
 	// the intake and the alert pass; its key and first sighting are
 	// fixed. A firing's resolution is set once; a batch's task once,
-	// in the transaction that inserts it.
+	// in the transaction that inserts it, and its settlement once, by
+	// the alert pass.
 	"alert_causes": "alertname, severity, fire_count, fired_pending, last_fired_at, resolved_pending, " +
 		"last_resolved_at, queued_at, dispatched_at, batch_id, updated_at",
 	"alert_firings": "resolved_at",
-	"alert_batches": "task_id",
+	"alert_batches": "task_id, settled_at",
 	// A builder's probe is replaced by its next; its platform is fixed.
 	"builder_probes": "address, state, workers, error, checked_at, since",
 	// The global Session's row: the worker records the Session it saw
