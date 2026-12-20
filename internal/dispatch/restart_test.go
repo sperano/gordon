@@ -75,6 +75,28 @@ func TestPrepareCopiesARestartsFailedTask(t *testing.T) {
 	}
 }
 
+// TestRegeneratedSharesNoPodBytes: the copy's raw pod overrides
+// (resources, affinity and each list element) are its own bytes, so a
+// write to them leaves the Task it was copied from as it was.
+func TestRegeneratedSharesNoPodBytes(t *testing.T) {
+	src := failedTask()
+	pod := src.Spec.Worker.PodOverrides
+	pod.Resources, pod.Affinity = json.RawMessage(`{"cpu":"1"}`), json.RawMessage(`{"a":1}`)
+	pod.Volumes = []json.RawMessage{json.RawMessage(`{"name":"v"}`)}
+	pod.VolumeMounts = []json.RawMessage{json.RawMessage(`{"name":"m"}`)}
+	pod.ExtraInitContainers = []json.RawMessage{json.RawMessage(`{"name":"i"}`)}
+	got := dispatch.Regenerated(src, restartInbox).Spec.Worker.PodOverrides
+	for _, raw := range [][]byte{got.Resources, got.Affinity, got.Env[0], got.Volumes[0], got.VolumeMounts[0],
+		got.ExtraInitContainers[0]} {
+		raw[0] = 'X'
+	}
+	if string(pod.Resources) != `{"cpu":"1"}` || string(pod.Affinity) != `{"a":1}` ||
+		string(pod.Env[0]) != `{"name":"A","value":"1"}` || string(pod.Volumes[0]) != `{"name":"v"}` ||
+		string(pod.VolumeMounts[0]) != `{"name":"m"}` || string(pod.ExtraInitContainers[0]) != `{"name":"i"}` {
+		t.Errorf("the source's pod overrides changed: %+v", *pod)
+	}
+}
+
 // TestRegeneratedWithoutPodOverrides: a copy whose Task has no pod
 // overrides gets the generation label alone; one with no worker only
 // its annotation.

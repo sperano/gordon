@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"encoding/json"
 	"maps"
 	"slices"
 	"strconv"
@@ -64,12 +65,25 @@ func Regenerated(t kelos.Task, inboxID int64) kelos.Task {
 	if w.PodOverrides != nil {
 		p := *w.PodOverrides
 		p.Labels = maps.Clone(p.Labels)
-		p.Env, p.Volumes = slices.Clone(p.Env), slices.Clone(p.Volumes)
-		p.ExtraInitContainers, p.VolumeMounts = slices.Clone(p.ExtraInitContainers), slices.Clone(p.VolumeMounts)
+		p.Resources, p.Affinity = slices.Clone(p.Resources), slices.Clone(p.Affinity)
+		p.Env, p.Volumes = cloneRaws(p.Env), cloneRaws(p.Volumes)
+		p.ExtraInitContainers, p.VolumeMounts = cloneRaws(p.ExtraInitContainers), cloneRaws(p.VolumeMounts)
 		pod = &p
 	}
 	w.PodOverrides = withInboxLabel(pod, inboxID)
 	w.AgentConfigRefs = slices.Clone(w.AgentConfigRefs)
 	t.Spec.Worker = &w
 	return t
+}
+
+// cloneRaws is a deep copy of raws: each message's bytes copied too.
+func cloneRaws(raws []json.RawMessage) []json.RawMessage {
+	if raws == nil {
+		return nil
+	}
+	out := make([]json.RawMessage, len(raws))
+	for i, r := range raws {
+		out[i] = slices.Clone(r)
+	}
+	return out
 }

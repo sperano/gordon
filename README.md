@@ -151,7 +151,8 @@ labels, ntfy and auto-merge.
   request's manual build, or a reject listing its body's problems); the
   Renovate major tasks (one per major update a
   Renovate pull request of an opted-in repository proposes); the model-free
-  commands (`task-command`: start, cancel, close as won't do, re-review,
+  commands (`task-command`: start, cancel, restart (the latest run, which
+  failed, submitted again), close as won't do, re-review,
   merge when green, set relation (refused with `relation-cycle` when a
   parent or a blocker would close a cycle, from the fresh task and Gordon's
   stored relations: `Store.RelationReaches`), run steps, retract queued
@@ -171,7 +172,8 @@ labels, ntfy and auto-merge.
   move only on the agent's own task, a subtask it created, or the cluster
   triage's own filings),
   the owner's commands an ask Session sends for the owner
-  (`AskOwnerCommands`: start, cancel, close, complete, delete, re-review,
+  (`AskOwnerCommands`: start, cancel, restart, close, complete, delete,
+  re-review,
   merge when green and its cancel, run-steps, retract, note,
   set-fix-suggestions, set-agent, set-resources, approve-subtasks,
   reject-subtasks, do; only on an ask's row,

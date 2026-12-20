@@ -33,7 +33,8 @@ func seedRestartRun(t *testing.T, dbURL, name string, family run.Family, gordon 
 // restart restarts is its most recently created one, by its task key or,
 // for a run on its pull request, its Gordon id, with its state, phase,
 // identity, profile and stored Task; a newer run of another family
-// (post-merge steps) is none of them; a task with none has no name.
+// (post-merge steps) is none of them; of runs created at once, the first
+// by name; a task with none has no name.
 func TestLatestRunOfARestart(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	latest := func(task, gordon int64) route.LatestRun {
@@ -65,6 +66,11 @@ func TestLatestRunOfARestart(t *testing.T) {
 	seedRestartRun(t, dbURL, "steps", run.PostMergeSteps, false, 3, "finished", kelos.PhaseFailed, nil)
 	if l := latest(5, 9); l.Name != "review" {
 		t.Errorf("post-merge steps are restarted: %+v", l)
+	}
+	seedRestartRun(t, dbURL, "tie-b", run.TaskFollowUp, false, 4, "finished", kelos.PhaseFailed, nil)
+	seedRestartRun(t, dbURL, "tie-a", run.TaskFollowUp, false, 4, "finished", kelos.PhaseFailed, nil)
+	if l := latest(5, 9); l.Name != "tie-a" {
+		t.Errorf("runs created at once, the first by name as the task page lists them: %+v", l)
 	}
 	if l := latest(6, 10); l.Name != "" {
 		t.Errorf("another task's: %+v", l)
