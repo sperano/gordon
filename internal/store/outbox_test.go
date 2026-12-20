@@ -154,7 +154,7 @@ func TestQueueStatsAndExpireLeases(t *testing.T) {
 	claimAction(t, s, "dead")
 	storetest.Exec(t, dbURL, `UPDATE actions SET lease_until = now() - interval '1 second' WHERE state = 'running'`)
 	storetest.Exec(t, dbURL, `UPDATE inbox SET received_at = now() - interval '90 seconds' WHERE delivery_key = 'pending'`)
-	stats, err := s.QueueStats(ctx)
+	stats, err := s.QueueStats(ctx, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

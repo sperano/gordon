@@ -34,9 +34,12 @@ type Reconciler struct {
 	BodyRetention time.Duration
 	// SessionRetention is the agent sessions' retention; 0 keeps them.
 	SessionRetention time.Duration
-	Passes           []Pass
-	Metrics          *metrics.Metrics
-	Log              *slog.Logger
+	// DeadLetterRetention is how long a dead-lettered action counts in
+	// the queue gauges (store.QueueStats); 0 counts it for good.
+	DeadLetterRetention time.Duration
+	Passes              []Pass
+	Metrics             *metrics.Metrics
+	Log                 *slog.Logger
 }
 
 // Once runs one reconciliation.
@@ -93,7 +96,7 @@ func (r *Reconciler) cancelOrphans(ctx context.Context) error {
 }
 
 func (r *Reconciler) queueStats(ctx context.Context) error {
-	stats, err := r.Store.QueueStats(ctx)
+	stats, err := r.Store.QueueStats(ctx, r.DeadLetterRetention)
 	if err != nil {
 		return err
 	}

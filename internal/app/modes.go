@@ -184,7 +184,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		worker.LoopDrained(ctx, store.QueueActions, cfg.ShutdownGrace, cfg.PollInterval, log, out.Tick, out.Wait)
 		return nil
 	})
-	rec := &worker.Reconciler{Store: s, BodyRetention: cfg.BodyRetention, SessionRetention: cfg.MCP.SessionRetention,
+	rec := &worker.Reconciler{Store: s, BodyRetention: cfg.BodyRetention, DeadLetterRetention: cfg.DeadLetterRetention, SessionRetention: cfg.MCP.SessionRetention,
 		Passes: passes(cfg, s, k, syncs, proc.State.Readiness.GitHub, m, log), Metrics: m, Log: log}
 	g.Go(func(ctx context.Context) error {
 		worker.Every(ctx, cfg.ReconcileInterval, func(ctx context.Context) { rec.Once(ctx) }) //nolint:errcheck // logged and counted
