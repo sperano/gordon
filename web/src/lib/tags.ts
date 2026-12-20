@@ -60,7 +60,8 @@ export function tagsApi(fetchFn: Fetch): TagsApi {
 	};
 }
 
-/** name as Gordon stores it: trimmed, lowercase, each run of white space one space. */
+/** name about as Gordon stores it: trimmed, lowercase, each run of white space one space (JavaScript's
+ * lowercasing and white space differ from Go's for a few characters; the server's name is the stored one). */
 export function normalizeTag(name: string): string {
 	return name.trim().split(/\s+/).join(' ').toLowerCase();
 }

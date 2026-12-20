@@ -47,10 +47,16 @@ describe('TagsCard', () => {
 		expect(screen.getByText('No tag yet.')).toBeTruthy();
 	});
 
-	it('shows a failed read', async () => {
-		render(TagsCard, { api: api([new Error('database unavailable')]) });
+	it('shows a failed read and reads again when asked', async () => {
+		const a = api([new Error('database unavailable'), [WEB]]);
+		render(TagsCard, { api: a });
 		await settle();
 		expect(screen.getByRole('alert').textContent).toBe('Could not read the tags: database unavailable');
+		await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+		await settle();
+		expect(a.list).toHaveBeenCalledTimes(2);
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect((screen.getByLabelText('Name of web') as HTMLInputElement).value).toBe('web');
 	});
 
 	it('saves a new name and colour together, then reads the tags again', async () => {
@@ -194,6 +200,8 @@ describe('TagsCard', () => {
 		render(TagsCard, { api: a, presets: ['#000011', '#000022'] });
 		await settle();
 		const pick = screen.getByRole('button', { name: 'Colour #000022 for web' });
+		const free = screen.getByLabelText('Colour of web');
+		expect(pick.compareDocumentPosition(free) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		expect(pick.getAttribute('aria-pressed')).toBe('false');
 		await fireEvent.click(pick);
 		expect(pick.getAttribute('aria-pressed')).toBe('true');

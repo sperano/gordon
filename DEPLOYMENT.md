@@ -246,12 +246,12 @@ so that two changes granting different tables edit different lines.
 - `UPDATE` of `snoozed_until` and `snoozed_for_blockers` on `tasks` (the
   owner's snooze) and of `priority` and `updated_at` (the owner's priority,
   `setPriority`), no other column
-- `SELECT` and `DELETE` on `tags`, `INSERT` of its `name` and `color` and
-  `UPDATE` of its `name` and `color`; `SELECT` and `DELETE` on `task_tags`
-  and `INSERT` of its `task_id` and `tag` (the owner's tags, `setTags`,
-  `updateTag`, `deleteTag`; only `setTags` also updates the task's
-  `updated_at`; the worker only reads the tables, the receiver never
-  touches them)
+- `DELETE` on `tags` and `SELECT`, `INSERT` and `UPDATE` of its `name`
+  and `color`; `DELETE` on `task_tags` and `SELECT` and `INSERT` of its
+  `task_id` and `tag` (the owner's tags, `setTags`, `updateTag`,
+  `deleteTag`; only `setTags` also updates the task's `updated_at`; the
+  worker only reads those columns, never `created_at`; the receiver
+  never touches the tables)
 - `SELECT` on `notifications` and `UPDATE` of its `read_at` (the owner's
   notifications, inserted by a trigger on `tasks` as the schema owner; no
   insert or delete; the worker reads the columns a web push needs)

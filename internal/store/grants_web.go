@@ -43,8 +43,8 @@ var webOwnTables = []string{
 
 // tagTables are the owner's tags: the web role reads and writes them
 // (webTagInsert, webTagUpdate, webTaskTagInsert); the worker only reads
-// them, as its MCP server's task search reads a task's tags
-// (taskViewColumns); the receiver never touches them.
+// tagColumns and taskTagColumns of them, as its MCP server's task search
+// reads a task's tags (taskViewColumns); the receiver never touches them.
 var tagTables = []string{
 	"tags",
 	"task_tags",
@@ -88,12 +88,15 @@ const webPriorityColumns = "priority, updated_at"
 // Tag rights of the web role (store.SetTaskTags, store.UpdateTag,
 // store.DeleteTag): it creates a tag by name and colour (never its
 // creation time), renames and recolours one, deletes one; it puts a tag
-// on a task and takes it off. A tag change marks the task changed
-// (webPriorityColumns' updated_at).
+// on a task and takes it off. Only setTags marks the task changed
+// (webPriorityColumns' updated_at). The web role and the worker read the
+// columns tagColumns and taskTagColumns name, never a creation time.
 const (
 	webTagInsert     = "name, color"
 	webTagUpdate     = "name, color"
 	webTaskTagInsert = "task_id, tag"
+	tagColumns       = "name, color"
+	taskTagColumns   = "task_id, tag"
 )
 
 // webGlobalSessionColumns are the global_session columns the web role
@@ -212,8 +215,9 @@ func webGrants(name, revoke, usage string) []string {
 		"GRANT SELECT (" + webInboxColumns + ") ON inbox TO " + role,
 		"GRANT SELECT, INSERT (" + webTokenInsert + "), UPDATE (" + webTokenUpdate + ") ON api_tokens TO " + role,
 		"GRANT SELECT, INSERT (" + webMarkInsert + "), UPDATE (" + webMarkUpdate + ") ON project_marks TO " + role,
-		"GRANT SELECT, INSERT (" + webTagInsert + "), UPDATE (" + webTagUpdate + "), DELETE ON tags TO " + role,
-		"GRANT SELECT, INSERT (" + webTaskTagInsert + "), DELETE ON task_tags TO " + role,
+		"GRANT SELECT (" + tagColumns + "), INSERT (" + webTagInsert + "), UPDATE (" + webTagUpdate +
+			"), DELETE ON tags TO " + role,
+		"GRANT SELECT (" + taskTagColumns + "), INSERT (" + webTaskTagInsert + "), DELETE ON task_tags TO " + role,
 		// The files attached in the web app (store.StoreUpload), copied
 		// into an existing task's attachments (store.CopyUploadsUnarchived).
 		"GRANT SELECT, INSERT ON " + strings.Join(uploadTables, ", ") + " TO " + role,

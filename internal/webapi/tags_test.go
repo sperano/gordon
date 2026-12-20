@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
 	"github.com/sperano/gordon/internal/store"
 )
@@ -19,6 +20,9 @@ func TestTagRefusalsAreTheCallersMistake(t *testing.T) {
 		err   error
 	}{
 		{`mutation { setTags(id: 1, tags: ["a,b"]) { id } }`, store.ErrBadTag},
+		{`mutation { setTags(id: 9, tags: ["web"]) { id } }`, graph.ErrNoTask},
+		{`mutation { setTags(id: 2, tags: ["web"]) { id } }`, graph.ErrDescriptionArchived},
+		{`mutation { updateTag(name: "web", newName: "a,b") { name } }`, store.ErrBadTag},
 		{`mutation { setTags(id: 1, tags: ["a","b","c","d","e","f","g","h","i","j","k"]) { id } }`, store.ErrTooManyTags},
 		{`mutation { updateTag(name: "web", newName: "web", color: "red") { name } }`, store.ErrBadTagColor},
 		{`mutation { updateTag(name: "nope", newName: "x", color: "#000000") { name } }`, store.ErrNoTag},
@@ -26,7 +30,8 @@ func TestTagRefusalsAreTheCallersMistake(t *testing.T) {
 	} {
 		var log bytes.Buffer
 		task := store.TaskView{ID: 1, Row: store.TaskRow{Status: store.StatusBacklog, Mode: store.ModeDo}}
-		s := &graphtest.Store{Views: []store.TaskView{task}, TagColors: map[string]string{"web": "#000001", "api": "#000002"}}
+		archived := store.TaskView{ID: 2, Archived: true, Row: store.TaskRow{Status: store.StatusDone, Mode: store.ModeDo}}
+		s := &graphtest.Store{Views: []store.TaskView{task, archived}, TagColors: map[string]string{"web": "#000001", "api": "#000002"}}
 		a := New(Config{Store: s, Owner: owner, Routing: testRouting(), Log: slog.New(slog.NewTextHandler(&log, nil))})
 		rec := serve(a.Handler(), http.MethodPost, PathGraphQL, owner, query(c.query))
 		if got := rec.Body.String(); !strings.Contains(got, `"message":"`+c.err.Error()+`"`) || log.Len() != 0 {

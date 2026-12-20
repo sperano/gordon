@@ -17,7 +17,7 @@ func taskTags(tags []store.TaskTag) []TaskTag {
 	return out
 }
 
-// tags reads every tag, by name.
+// tags reads the first store.MaxListedTags tags, by name.
 func (r *Resolver) tags(ctx context.Context) ([]Tag, error) {
 	stored, err := r.Store.Tags(ctx)
 	if err != nil {

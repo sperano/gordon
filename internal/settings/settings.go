@@ -33,7 +33,8 @@ const MaxConcurrencySlots = 100
 var ProjectColors = []string{"violet", "teal", "orange", "pink", "blue", "green"}
 
 // ColorPresets are the RGB colors the settings page offers before its
-// free picker, in the order it shows them: a tag's too.
+// free picker, in the order it shows them, for a project and for a tag
+// alike (store.ColorPresets).
 var ColorPresets = store.ColorPresets
 
 // rgbColor is an RGB project color as an HTML color input gives it.

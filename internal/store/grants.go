@@ -496,7 +496,8 @@ func workerGrants(name, revoke, usage string) []string {
 		"GRANT SELECT, UPDATE (" + workerInboxColumns + ") ON inbox TO " + role,
 		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role,
 		"GRANT SELECT ON " + strings.Join(uploadTables, ", ") + " TO " + role,
-		"GRANT SELECT ON " + strings.Join(tagTables, ", ") + " TO " + role,
+		"GRANT SELECT (" + tagColumns + ") ON tags TO " + role,
+		"GRANT SELECT (" + taskTagColumns + ") ON task_tags TO " + role,
 		"GRANT SELECT, INSERT ON " + strings.Join(workerAttachmentTables, ", ") + " TO " + role}
 	stmts = append(stmts, workerPushGrants(role)...)
 	for _, t := range workerTables {

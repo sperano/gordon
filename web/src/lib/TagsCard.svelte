@@ -40,7 +40,10 @@
 <section class="surface tags" aria-labelledby={`${uid}-title`}>
 	<h2 id={`${uid}-title`}>Tags</h2>
 	<p class="muted">Tags group tasks across projects. Add one from a task's page; rename, recolour or delete it here.</p>
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
+	{#if error}
+		<p class="error" role="alert">{error}</p>
+		<button type="button" onclick={read}>Try again</button>
+	{/if}
 	{#if tags && tags.length === 0}
 		<p class="muted">No tag yet.</p>
 	{:else if tags}

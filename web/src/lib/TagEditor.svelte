@@ -51,6 +51,8 @@
 		error = undefined;
 		try {
 			onchange(await api.set(task.id, names));
+			// A name written is suggested again once taken off the task.
+			known = [...new Set([...known, ...names])].sort();
 			return true;
 		} catch (err) {
 			error = err instanceof Error ? err.message : String(err);

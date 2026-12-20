@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
@@ -40,13 +41,23 @@ func TestTagsQuery(t *testing.T) {
 }
 
 // TestSetTags: the names are stored normalized, a new one in the next
-// preset colour, and the task is answered with them; an empty list
-// clears them.
+// preset colour, and the task is answered with them, marked changed; the
+// same names again leave it; an empty list clears them.
 func TestSetTags(t *testing.T) {
 	s := tagStore()
+	s.Now = time.Date(2026, 12, 20, 5, 0, 0, 0, time.UTC)
 	wantData(t, run(t, s, `mutation { setTags(id: 1, tags: [" Web ", "Infra", "web"]) { id tags { name color } } }`),
 		`{"setTags":{"id":"1","tags":[{"name":"infra","color":"`+store.ColorPresets[2]+`"},`+
 			`{"name":"web","color":"#000002"}]}}`)
+	if !s.Views[0].UpdatedAt.Equal(s.Now) {
+		t.Fatalf("updated at %v, want %v", s.Views[0].UpdatedAt, s.Now)
+	}
+	marked := s.Views[0].UpdatedAt
+	s.Now = s.Now.Add(time.Hour)
+	wantData(t, run(t, s, `mutation { setTags(id: 1, tags: ["web", "infra"]) { id } }`), `{"setTags":{"id":"1"}}`)
+	if !s.Views[0].UpdatedAt.Equal(marked) {
+		t.Fatalf("no change: updated at %v, want %v", s.Views[0].UpdatedAt, marked)
+	}
 	wantData(t, run(t, s, `mutation { setTags(id: 2, tags: []) { tags { name } } }`), `{"setTags":{"tags":[]}}`)
 	if s.Views[1].Tags != nil {
 		t.Fatalf("cleared tags %v, want none", s.Views[1].Tags)
@@ -75,10 +86,10 @@ func TestSetTagsRefusals(t *testing.T) {
 }
 
 // TestUpdateTag: a rename and recolour reach every task carrying the
-// tag, and a rename with no colour (omitted or null) keeps the tag's;
-// a clash, a missing tag and a bad colour are refused, a bad edit
-// before a missing tag (as the store validates it first) and a bad old
-// name as no tag.
+// tag, and a rename with no colour (omitted or null) keeps the tag's.
+// A clash, a missing tag and a bad colour are refused. The edit is
+// checked before the tag's existence, as the store checks it, and a bad
+// old name counts as no tag.
 func TestUpdateTag(t *testing.T) {
 	s := tagStore()
 	wantData(t, run(t, s, `mutation { updateTag(name: "web", newName: "Front", color: "#abcdef") { name color tasks } }`),

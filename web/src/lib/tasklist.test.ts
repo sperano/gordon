@@ -103,6 +103,8 @@ describe('rowShows', () => {
 		const tagged = { tags: [{ name: 'web', color: '#000001' }] };
 		expect(rowShows(row({ ...tagged, status: 'DONE' }), '', false, 'web')).toBe(false);
 		expect(rowShows(row({ ...tagged, id: '101', title: 'Add retry' }), 'nothing', false, 'web')).toBe(false);
+		expect(rowShows(row({ ...tagged, status: 'DONE' }), '', true, 'web')).toBe(true);
+		expect(rowShows(row({ ...tagged, id: '101', title: 'Add retry' }), 'retry', false, 'web')).toBe(true);
 	});
 });
 

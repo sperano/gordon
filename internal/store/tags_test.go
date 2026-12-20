@@ -327,6 +327,8 @@ func TestGrantWebTagRightsAreExact(t *testing.T) {
 		"TRUNCATE tags",
 		"TRUNCATE task_tags",
 		"INSERT INTO tags (name, color, created_at) VALUES ('x', '#000000', now())",
+		"SELECT created_at FROM tags",
+		"SELECT created_at FROM task_tags",
 	} {
 		if _, err := conn.Exec(ctx, q); !denied(err) {
 			t.Errorf("web %s = %v, want permission denied", q, err)
@@ -334,8 +336,9 @@ func TestGrantWebTagRightsAreExact(t *testing.T) {
 	}
 }
 
-// TestGrantWorkerOnlyReadsTags: the worker reads the tags (its MCP
-// server's task search reads a task's) and writes none; the receiver
+// TestGrantWorkerOnlyReadsTags: the worker reads the tags' names and
+// colours (its MCP server's task search reads a task's), never their
+// creation times, and writes none; the receiver
 // touches neither table.
 func TestGrantWorkerOnlyReadsTags(t *testing.T) {
 	owner, web, dbURL, webName := webRole(t)
@@ -359,7 +362,7 @@ func TestGrantWorkerOnlyReadsTags(t *testing.T) {
 	}
 	writes := []string{"INSERT INTO tags (name, color) VALUES ('x', '#000000')", "UPDATE tags SET color = '#000000'",
 		"DELETE FROM tags", "INSERT INTO task_tags (task_id, tag) VALUES (1, 'web')", "DELETE FROM task_tags"}
-	deniedAs(t, dbURL, worker, writes...)
+	deniedAs(t, dbURL, worker, append(writes, "SELECT created_at FROM tags", "SELECT created_at FROM task_tags")...)
 	deniedAs(t, dbURL, receiver, append(writes, "SELECT name FROM tags", "SELECT tag FROM task_tags")...)
 }
 

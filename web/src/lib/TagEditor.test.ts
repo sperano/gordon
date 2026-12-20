@@ -100,6 +100,15 @@ describe('TagEditor', () => {
 		expect(field.value).toBe('x');
 	});
 
+	it('suggests a tag it wrote once the task no longer carries it', async () => {
+		setup([WEB]);
+		await fireEvent.input(screen.getByRole('combobox', { name: 'Add a tag' }), { target: { value: 'UI' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+		await settle();
+		const options = [...document.querySelectorAll('datalist option')].map((o) => (o as HTMLOptionElement).value);
+		expect(options).toEqual(['ui']);
+	});
+
 	it('reads the existing tags once, on first focus, and offers those the task lacks', async () => {
 		const known = [
 			{ name: 'api', color: '#000002', tasks: 1 },

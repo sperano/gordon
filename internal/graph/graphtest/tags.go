@@ -12,8 +12,9 @@ import (
 // The owner's tags as store.Store keeps them: TagColors are the tags'
 // colours, by name; a view's Tags are the task's.
 
-// Tags implements graph.Store as store.Store.Tags does: every tag, by
-// name, with how many views not deleted carry it.
+// Tags implements graph.Store as store.Store.Tags does: the first
+// store.MaxListedTags tags, by name, with how many views not deleted
+// carry each.
 func (s *Store) Tags(_ context.Context) ([]store.Tag, error) {
 	s.Lock()
 	defer s.Unlock()
@@ -21,7 +22,8 @@ func (s *Store) Tags(_ context.Context) ([]store.Tag, error) {
 		return nil, err
 	}
 	var out []store.Tag
-	for _, name := range slices.Sorted(maps.Keys(s.TagColors)) {
+	names := slices.Sorted(maps.Keys(s.TagColors))
+	for _, name := range names[:min(len(names), store.MaxListedTags)] {
 		out = append(out, store.Tag{Name: name, Color: s.TagColors[name], Tasks: s.tagged(name)})
 	}
 	return out, nil
@@ -40,7 +42,8 @@ func (s *Store) tagged(name string) int {
 
 // SetTaskTags implements graph.Store as store.Store.SetTaskTags does:
 // the names normalized (store.NormalizeTags), each new tag in the next
-// preset colour by name; store.ErrNoTask for a task no view has,
+// preset colour by name, a change setting the view's UpdatedAt to Now;
+// store.ErrNoTask for a task no view has,
 // store.ErrTaskArchived for an archived one.
 func (s *Store) SetTaskTags(_ context.Context, id int64, names []string) (bool, error) {
 	s.Lock()
@@ -71,6 +74,9 @@ func (s *Store) SetTaskTags(_ context.Context, id int64, names []string) (bool, 
 	}
 	changed := !slices.Equal(s.Views[i].Tags, out)
 	s.Views[i].Tags = out
+	if changed {
+		s.Views[i].UpdatedAt = s.Now
+	}
 	return changed, nil
 }
 
