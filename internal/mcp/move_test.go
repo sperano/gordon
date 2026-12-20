@@ -156,8 +156,10 @@ func TestMoveTaskBadProject(t *testing.T) {
 func TestTriageMovesItsOwnFiling(t *testing.T) {
 	f, cmds := triageFixture(t)
 	got := accepted(t, f.call(ToolMoveTask, `{"project":"gordon","task_id":20}`))
-	if got.TaskID != 20 || got.Note != moveNote {
-		t.Errorf("answer %+v, want task 20 and the move note", got)
+	wantNote := "Queued: Gordon moves the task shortly, from its fresh state. It refuses the move while an " +
+		"agent run of the task is live or its pull request is open."
+	if got.TaskID != 20 || got.Note != wantNote {
+		t.Errorf("answer %+v, want task 20 and the move note without get_request_status, which triage lacks", got)
 	}
 	want := []event.Command{{Key: "mcp-move_task-r1", Task: 2500, Name: event.CommandMove, Project: "gordon"}}
 	if !reflect.DeepEqual(cmds.accepted, want) {

@@ -97,3 +97,27 @@ func TestCreateTaskThroughTheProcessor(t *testing.T) {
 		t.Errorf("%d transcript entries, want none", n)
 	}
 }
+
+// TestRefusedAgentCommandNotesItsVerdict: an agent's command the router
+// refuses notes its verdict on its inbox row, which get_request_status
+// reads, and adds no refusal notice to the thread.
+func TestRefusedAgentCommandNotesItsVerdict(t *testing.T) {
+	e := newEnv(t)
+	e.tasks.tasks[implementTaskID] = eligible()
+	e.proc.State.TaskPRs = e.store
+	c := event.Command{Key: event.AgentKeyPrefix + "move_task-r1", Task: implementTaskID, Name: event.CommandMove,
+		Project: "nowhere"}
+	key, _, err := e.store.AcceptAgentCommand(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.tick(t)
+	p, ok, err := e.store.CommandProgress(ctx, []string{key})
+	if err != nil || !ok || p.State != store.InboxDone || p.Note != "refused unknown-project" || p.OpenActions != 0 {
+		t.Fatalf("progress %+v, %t, %v; want done, refused unknown-project", p, ok, err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM transcript_entries WHERE kind = 'notice' AND key = $1`,
+		key+"/refused"); n != 0 {
+		t.Errorf("%d refusal notices, want none", n)
+	}
+}
