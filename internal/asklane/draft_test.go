@@ -68,7 +68,7 @@ func TestDraftFollowsTheStream(t *testing.T) {
 // failed draft write all the same.
 func TestDraftWriteFailureWithoutLog(t *testing.T) {
 	h := newHarness(readySession(), &fakeRuntime{onMessage: streamed("turn-2", time.Second)})
-	h.store.draftFail = "Fir"
+	h.store.draftFail = []string{"Fir"}
 	if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -151,11 +151,11 @@ func TestDraftWriteFailureKeepsTheAsk(t *testing.T) {
 	var logs bytes.Buffer
 	h := newHarness(readySession(), &fakeRuntime{onMessage: streamed("turn-2", time.Second)})
 	h.ex.Log = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{ReplaceAttr: noLogTime}))
-	h.store.draftFail = "First."
+	h.store.draftFail = []string{"First."}
 	if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
 		t.Fatal(err)
 	}
-	if h.store.draftFail != "" {
+	if len(h.store.draftFail) != 0 {
 		t.Fatal("the write of \"First.\" did not fail")
 	}
 	want := []string{"Fir", "First", "First.", "First.\n\nSec", "First.\n\nSecond."}
@@ -166,6 +166,55 @@ func TestDraftWriteFailureKeepsTheAsk(t *testing.T) {
 		t.Errorf("log %q, want %q", logs.String(), want)
 	}
 	expectEntries(t, h.store, reply("ask", "First.\n\nSecond."))
+}
+
+// TestDraftWritesThrottledWhileDown: with every draft write failing, a
+// failed write still starts the interval, so the deltas inside it try
+// nothing and only the block ends (forced) try again, and the streak is
+// logged once; the reply is recorded all the same.
+func TestDraftWritesThrottledWhileDown(t *testing.T) {
+	var logs bytes.Buffer
+	h := newHarness(readySession(), &fakeRuntime{onMessage: streamed("turn-2", draftOutageStep)})
+	h.ex.Log = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{ReplaceAttr: noLogTime}))
+	h.store.draftDown = true
+	if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"Fir", "First.", "First.\n\nSecond."}; !reflect.DeepEqual(h.store.draftTries, want) {
+		t.Errorf("draft writes tried %q, want %q", h.store.draftTries, want)
+	}
+	if len(h.store.drafts) != 0 {
+		t.Errorf("drafts %+v, want none", h.store.drafts)
+	}
+	if want := "level=WARN msg=\"ask draft not saved\" key=" + replyKey + " error=" + errDown.Error() + "\n"; logs.String() != want {
+		t.Errorf("log %q, want %q", logs.String(), want)
+	}
+	expectEntries(t, h.store, reply("ask", "First.\n\nSecond."))
+}
+
+// draftOutageStep spaces the streamed events closer than
+// DefaultDraftInterval, so several deltas fall inside one interval.
+const draftOutageStep = 300 * time.Millisecond
+
+// TestDraftFailureLoggedPerStreak: a written draft ends a failure
+// streak, so the next failed write is logged again; the delta past the
+// interval after a failed one writes its text.
+func TestDraftFailureLoggedPerStreak(t *testing.T) {
+	var logs bytes.Buffer
+	h := newHarness(readySession(), &fakeRuntime{onMessage: streamed("turn-2", time.Second)})
+	h.ex.Log = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{ReplaceAttr: noLogTime}))
+	h.store.draftFail = []string{"First.", "First.\n\nSec"}
+	if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Fir", "First", "First.", "First.\n\nSecond."}
+	if got := draftBodies(h.store.drafts); !reflect.DeepEqual(got, want) {
+		t.Errorf("drafts %q, want %q", got, want)
+	}
+	line := "level=WARN msg=\"ask draft not saved\" key=" + replyKey + " error=" + errDown.Error() + "\n"
+	if logs.String() != line+line {
+		t.Errorf("log %q, want %q", logs.String(), line+line)
+	}
 }
 
 // TestTurnDraft: a turn's draft is its finished blocks, then the block

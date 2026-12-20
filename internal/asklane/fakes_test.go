@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -138,18 +139,25 @@ type fakeStore struct {
 	notices   []store.TranscriptEntry
 	noticeErr error
 	lastErr   error
-	// drafts are the draft writes, in order; the first write of the body
-	// draftFail fails with errDown, and clears draftFail.
+	// drafts are the draft writes, in order; the first write of each body
+	// of draftFail fails with errDown, and takes it off draftFail.
+	// draftDown fails every draft write with errDown; draftTries are
+	// the bodies of the draft writes tried, failed or not, in order.
 	// draftCtxs are the contexts of the draft writes, in order.
-	drafts    []store.AskDraft
-	draftFail string
-	draftCtxs []context.Context
+	drafts     []store.AskDraft
+	draftFail  []string
+	draftDown  bool
+	draftTries []string
+	draftCtxs  []context.Context
 }
 
 func (f *fakeStore) SaveAskDraft(ctx context.Context, d store.AskDraft) error {
 	f.draftCtxs = append(f.draftCtxs, ctx)
-	if f.draftFail != "" && d.Body == f.draftFail {
-		f.draftFail = ""
+	f.draftTries = append(f.draftTries, d.Body)
+	if i := slices.Index(f.draftFail, d.Body); f.draftDown || i >= 0 {
+		if i >= 0 {
+			f.draftFail = slices.Delete(f.draftFail, i, i+1)
+		}
 		return errDown
 	}
 	f.drafts = append(f.drafts, d)
