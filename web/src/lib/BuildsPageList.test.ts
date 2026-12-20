@@ -10,7 +10,7 @@ import type { BuildsStreamHandlers, Connection } from './buildsstream';
 
 const NOW = Date.parse('2026-12-09T12:00:00Z');
 
-const RUNNING = build({ id: 'run-1', taskName: 'image-build-puckdb-run-1' });
+const RUNNING = build({ id: 'run-1', taskName: 'image-build-puckdb-run-1', node: 'rpi-3' });
 const PENDING = build({
 	id: 'pend-1',
 	state: 'queued',
@@ -24,6 +24,7 @@ const SUCCEEDED = build({
 	startedAt: '2026-12-09T09:00:00Z',
 	finishedAt: '2026-12-09T09:09:00Z',
 	taskName: 'image-build-vigie-done-1',
+	node: 'rpi-4',
 	result: '{"status":"published","pinPullRequest":"https://github.com/sperano/hollingsworth/pull/900"}'
 });
 const FAILED = build({
@@ -126,15 +127,16 @@ describe('BuildsPage list view', () => {
 			'State',
 			'Image',
 			'Environment',
+			'Node',
 			'Commit',
 			'When',
 			'Details',
 			'Actions'
 		]);
 		expect(bodyRows()).toEqual([
-			'running puckdb hollingsworth 0123456 started 5m ago api · eric Output Cancel',
+			'running puckdb hollingsworth rpi-3 0123456 started 5m ago api · eric Output Cancel',
 			'queued puckdb hollingsworth 0123456 queued 2m ago api · eric Cancel',
-			'succeeded vigie hollingsworth 0123456 finished 2h ago api · eric · took 9m pin PR Output',
+			'succeeded vigie hollingsworth rpi-4 0123456 finished 2h ago api · eric · took 9m pin PR Output',
 			'failed puckdb hollingsworth finished 4h ago api · eric push: denied'
 		]);
 		const pin = within(table()).getByRole('link', { name: 'pin PR' });
@@ -262,7 +264,7 @@ describe('BuildsPage list view', () => {
 		const panel = screen.getByLabelText('Output of image-build-vigie-done-1');
 		const row = panel.closest('tr')!;
 		expect(row.previousElementSibling?.getAttribute('data-id')).toBe('done-1');
-		expect(row.querySelector('td')?.getAttribute('colspan')).toBe('7');
+		expect(row.querySelector('td')?.getAttribute('colspan')).toBe('8');
 		await fireEvent.click(screen.getByRole('button', { name: 'Hide output' }));
 		expect(screen.queryByLabelText('Output of image-build-vigie-done-1')).toBeNull();
 	});

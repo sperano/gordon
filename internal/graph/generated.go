@@ -159,6 +159,7 @@ type ComplexityRoot struct {
 		Image       func(childComplexity int) int
 		Kind        func(childComplexity int) int
 		MergedIds   func(childComplexity int) int
+		Node        func(childComplexity int) int
 		NotBefore   func(childComplexity int) int
 		Reason      func(childComplexity int) int
 		Ref         func(childComplexity int) int
@@ -1329,6 +1330,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Build.MergedIds(childComplexity), true
+	case "Build.node":
+		if e.ComplexityRoot.Build.Node == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.Node(childComplexity), true
 	case "Build.notBefore":
 		if e.ComplexityRoot.Build.NotBefore == nil {
 			break
@@ -4549,6 +4556,8 @@ func (ec *executionContext) childFields_Build(ctx context.Context, field graphql
 		return ec.fieldContext_Build_mergedIds(ctx, field)
 	case "result":
 		return ec.fieldContext_Build_result(ctx, field)
+	case "node":
+		return ec.fieldContext_Build_node(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Build", field.Name)
 }
@@ -9097,6 +9106,29 @@ func (ec *executionContext) _Build_result(ctx context.Context, field graphql.Col
 	)
 }
 func (ec *executionContext) fieldContext_Build_result(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "String")
+}
+
+func (ec *executionContext) _Build_node(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_node(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Node, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Build_node(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Build", field, false, false, "String")
 }
 
@@ -22701,6 +22733,11 @@ func (ec *executionContext) _Build(ctx context.Context, sel ast.SelectionSet, ob
 			}
 		case "result":
 			out.Values[i] = ec._Build_result(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "node":
+			out.Values[i] = ec._Build_node(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}

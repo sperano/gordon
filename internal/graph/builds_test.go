@@ -141,6 +141,26 @@ func TestBuildsShowsEachKeysLatestFinished(t *testing.T) {
 	}
 }
 
+// TestBuildsShowEachBuildsNode: a build shows the node its Task ran on;
+// one whose node is unknown, or without a Task, shows null, and so does
+// build(id), which does not read the nodes.
+func TestBuildsShowEachBuildsNode(t *testing.T) {
+	s := fullBuilds()
+	s.Builds = slices.DeleteFunc(s.Builds, func(b store.ImageBuild) bool { return b.ID == "v-1" })
+	for i := range s.Builds {
+		if s.Builds[i].ID == "b-0" {
+			s.Builds[i].TaskName = "img-puckdb-b-0"
+		}
+	}
+	s.BuildNodes = map[string]string{"img-puckdb-b-1": "rpi-3", "img-other": "rpi-9"}
+	r := buildsResolver(s, nil)
+	wantData(t, runResolver(t, r, `{ builds { snapshot { queues { running { id node } pending { id node }
+		finished { id node } } } } }`),
+		`{"builds":{"snapshot":{"queues":[{"running":{"id":"b-1","node":"rpi-3"},
+		"pending":[{"id":"b-2","node":null}],"finished":[{"id":"b-0","node":null}]}]}}}`)
+	wantData(t, runResolver(t, r, `{ build(id: "b-1") { id node } }`), `{"build":{"id":"b-1","node":null}}`)
+}
+
 func TestBuildsEmpty(t *testing.T) {
 	wantData(t, runResolver(t, buildsResolver(&graphtest.Store{}, nil), `{ builds { snapshot { generatedAt builders { platform } queues { image } } } }`),
 		`{"builds":{"snapshot":{"generatedAt":"2026-12-09T09:00:00Z","builders":[],"queues":[]}}}`)

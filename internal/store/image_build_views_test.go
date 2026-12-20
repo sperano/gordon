@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/store/storetest"
 )
 
 // viewBuilds inserts, as the owner, a running and a queued build of app,
@@ -56,7 +57,8 @@ func TestBuildsViewAsTheWebRole(t *testing.T) {
 func TestBuildsViewEmpty(t *testing.T) {
 	_, web, _ := webStore(t)
 	v, err := web.BuildsView(ctx, finishedPerKey)
-	if err != nil || len(v.Active) != 0 || len(v.Finished) != 0 || len(v.Builders) != 0 {
+	if err != nil || len(v.Active) != 0 || len(v.Finished) != 0 || len(v.Builders) != 0 || v.Nodes == nil ||
+		len(v.Nodes) != 0 {
 		t.Fatalf("BuildsView = %+v, %v; want empty", v, err)
 	}
 }
@@ -110,5 +112,52 @@ func TestBuildsByTask(t *testing.T) {
 	}
 	if got, err := web.BuildsByTask(ctx, nil); err != nil || got == nil || len(got) != 0 {
 		t.Fatalf("BuildsByTask(none) = %v, %v; want empty", got, err)
+	}
+}
+
+// insertAttempt stores attempt id of stream uid with body.
+func insertAttempt(t *testing.T, dbURL, uid, id, body string) {
+	t.Helper()
+	storetest.Exec(t, dbURL, `INSERT INTO run_attempts (task_uid, attempt_id, body) VALUES ($1, $2, $3)`, uid, id, body)
+}
+
+// TestBuildsViewNodes: a build's node is its newest stream's latest
+// scheduled attempt's, by container start (one not started yet first,
+// sub-second starts in time order); a build without a stream or a
+// scheduled attempt, and a stream of no build in the view, are left out.
+func TestBuildsViewNodes(t *testing.T) {
+	owner, web, dbURL := webStore(t)
+	running := buildRow("b-run", "app", store.BuildRunning, 2)
+	running.StartedAt, running.TaskName = new(buildT0), "img-app-b-run"
+	done := buildRow("b-done", "app", store.BuildSucceeded, 0)
+	done.FinishedAt, done.TaskName = new(buildT0.Add(time.Second)), "img-app-b-done"
+	unscheduled := buildRow("t-new", "tool", store.BuildFailed, 1)
+	unscheduled.FinishedAt, unscheduled.TaskName = new(buildT0.Add(time.Second)), "img-tool-t-new"
+	queued := buildRow("b-queued", "app", store.BuildQueued, 4)
+	insertBuilds(t, owner.ImageBuilds(), running, done, unscheduled, queued)
+
+	insertNamedStream(t, dbURL, "aa", "img-app-b-run", 0, 1)
+	insertAttempt(t, dbURL, "aa", "a1", `{"nodeName":"stale"}`)
+	insertNamedStream(t, dbURL, "bb", "img-app-b-run", 0, 2)
+	insertAttempt(t, dbURL, "bb", "a1", `{"nodeName":"later","container":{"startedAt":"2026-12-06T12:00:05.5Z"}}`)
+	insertAttempt(t, dbURL, "bb", "a2", `{"nodeName":"earlier","container":{"startedAt":"2026-12-06T12:00:05Z"}}`)
+	insertAttempt(t, dbURL, "bb", "a3", `{"container":{"state":"waiting"}}`)
+	insertNamedStream(t, dbURL, "cc", "img-app-b-done", 0, 3)
+	insertAttempt(t, dbURL, "cc", "a1", `{"nodeName":"waiting","container":{"state":"waiting"}}`)
+	insertAttempt(t, dbURL, "cc", "a2", `{"nodeName":"started","container":{"startedAt":"2026-12-06T12:00:09Z"}}`)
+	insertNamedStream(t, dbURL, "dd", "img-tool-t-new", 0, 4)
+	insertAttempt(t, dbURL, "dd", "a1", `{"nodeName":""}`)
+	insertNamedStream(t, dbURL, "ee", "img-gone", 0, 5)
+	insertAttempt(t, dbURL, "ee", "a1", `{"nodeName":"gone"}`)
+	insertNamedStream(t, dbURL, "ff", "img-app-b-done", 101, 6) // a task's run of the same name
+	insertAttempt(t, dbURL, "ff", "a1", `{"nodeName":"run"}`)
+
+	v, err := web.BuildsView(ctx, finishedPerKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"img-app-b-run": "later", "img-app-b-done": "waiting"}
+	if !reflect.DeepEqual(v.Nodes, want) {
+		t.Fatalf("nodes %v, want %v", v.Nodes, want)
 	}
 }

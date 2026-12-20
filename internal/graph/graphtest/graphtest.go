@@ -35,6 +35,8 @@ type Store struct {
 	// probes, by platform.
 	Builds   []store.ImageBuild
 	Builders []store.BuilderProbe
+	// BuildNodes are the nodes the build Tasks ran on, by Task name.
+	BuildNodes map[string]string
 	// BuildStreams are the build Tasks' streams, by Task name.
 	BuildStreams map[string]store.RunStreamView
 	Events       map[string][]store.StoredRunEvent // by Task UID, in stream order
