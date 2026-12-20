@@ -1,6 +1,8 @@
 package store_test
 
 import (
+	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -89,22 +91,29 @@ func TestSetTaskTagsWaitsForAConcurrentTagCreation(t *testing.T) {
 
 // TestTagEditsTakeTheTagsLock: a rename and a delete wait for a tag
 // write in flight, so neither lands between a setTags creating a tag
-// and putting it on its task.
+// and putting it on its task, and each one's edit lands once it may.
 func TestTagEditsTakeTheTagsLock(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		edit func(*store.Store) error
+		want []store.Tag
 	}{
 		{"UpdateTag", func(s *store.Store) error {
-			_, err := s.UpdateTag(ctx, "web", store.TagEdit{Name: "ui"})
+			got, err := s.UpdateTag(ctx, "web", store.TagEdit{Name: "ui"})
+			if want := (store.Tag{Name: "ui", Color: store.ColorPresets[0], Tasks: 1}); err == nil && got != want {
+				return fmt.Errorf("UpdateTag answered %v, want %v", got, want)
+			}
 			return err
-		}},
+		}, []store.Tag{{Name: "ui", Color: store.ColorPresets[0], Tasks: 1}}},
 		{"DeleteTag", func(s *store.Store) error {
-			_, err := s.DeleteTag(ctx, "web")
+			deleted, err := s.DeleteTag(ctx, "web")
+			if err == nil && !deleted {
+				return errors.New("DeleteTag reported no tag deleted")
+			}
 			return err
-		}},
+		}, []store.Tag{}},
 	} {
-		name, edit := c.name, c.edit
+		name, edit, want := c.name, c.edit, c.want
 		t.Run(name, func(t *testing.T) {
 			owner, web, dbURL := webStore(t)
 			if _, err := web.SetTaskTags(ctx, gordonID(t, owner, 101), []string{"web"}); err != nil {
@@ -119,6 +128,9 @@ func TestTagEditsTakeTheTagsLock(t *testing.T) {
 			}
 			if err := <-done; err != nil {
 				t.Fatalf("%s behind the lock: %v", name, err)
+			}
+			if got := allTags(t, web); !slices.Equal(got, want) {
+				t.Fatalf("tags after %s %v, want %v", name, got, want)
 			}
 		})
 	}

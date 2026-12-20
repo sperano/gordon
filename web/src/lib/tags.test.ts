@@ -74,7 +74,7 @@ describe('tag helpers', () => {
 		['web', 'web'],
 		['  Web \t UI ', 'web ui'],
 		['   ', '']
-	])('normalizes %j as Gordon does: %j', (name, want) => {
+	])('trims, lowercases and collapses the white space of %j as Gordon does: %j', (name, want) => {
 		expect(normalizeTag(name)).toBe(want);
 	});
 
