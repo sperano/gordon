@@ -242,9 +242,13 @@ func TestClaimedActionWaitedSinceDue(t *testing.T) {
 
 // TestClaimActionsExceptLeavesSkippedKindsDue: a skipped kind is not
 // claimed, nor counted in the limit, and stays due for the next claim.
+// The submission is due first and the limit takes one row, so a skipped
+// kind counted in the limit would leave the reaction unclaimed.
 func TestClaimActionsExceptLeavesSkippedKindsDue(t *testing.T) {
-	const limit = 2
-	s, _ := queued(t)
+	const limit = 1
+	s, dbURL := queued(t)
+	storetest.Exec(t, dbURL, `UPDATE actions SET next_attempt_at = now() - interval '1 minute' WHERE kind = $1`,
+		string(action.SubmitTask))
 	got, err := s.ClaimActionsExcept(ctx, "w", limit, testTTL, []action.Kind{action.SubmitTask})
 	if err != nil || len(got) != 1 || got[0].Action.Kind != action.React {
 		t.Fatalf("ClaimActionsExcept = %+v, %v; want the reaction alone", got, err)

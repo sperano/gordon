@@ -367,7 +367,11 @@ func TestTickClaimsNothingOnceCancelledWithoutASlot(t *testing.T) {
 // TestClaimLatencyIsObservedByKind: a claim observes how long the action
 // was due, under its kind.
 func TestClaimLatencyIsObservedByKind(t *testing.T) {
-	const dueSeconds = 120
+	const (
+		dueSeconds = 120
+		// latencySlack covers the test's own run between the update and the claim.
+		latencySlack = 30 * time.Second
+	)
 	e, o := outboxEnv(t, newProvider())
 	storetest.Exec(t, e.dbURL, `UPDATE actions SET next_attempt_at = now() - make_interval(secs => $1)`, dueSeconds)
 	perform(t, o)
@@ -380,7 +384,7 @@ func TestClaimLatencyIsObservedByKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	count, sum := m.GetHistogram().GetSampleCount(), m.GetHistogram().GetSampleSum()
-	if count != 1 || sum < dueSeconds || sum >= dueSeconds+poolGuard.Seconds() {
+	if count != 1 || sum < dueSeconds || sum >= dueSeconds+latencySlack.Seconds() {
 		t.Fatalf("claim latency %d samples summing %v, want one of about %ds", count, sum, dueSeconds)
 	}
 }
