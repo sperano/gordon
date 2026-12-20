@@ -140,11 +140,14 @@ type fakeStore struct {
 	lastErr   error
 	// drafts are the draft writes, in order; the first write of the body
 	// draftFail fails with errDown, and clears draftFail.
+	// draftCtxs are the contexts of the draft writes, in order.
 	drafts    []store.AskDraft
 	draftFail string
+	draftCtxs []context.Context
 }
 
-func (f *fakeStore) SaveAskDraft(_ context.Context, d store.AskDraft) error {
+func (f *fakeStore) SaveAskDraft(ctx context.Context, d store.AskDraft) error {
+	f.draftCtxs = append(f.draftCtxs, ctx)
 	if f.draftFail != "" && d.Body == f.draftFail {
 		f.draftFail = ""
 		return errDown

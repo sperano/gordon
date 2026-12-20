@@ -173,8 +173,8 @@ so that two changes granting different tables edit different lines.
   `post_merge_steps` (declared steps a new declaration replaces), besides
   the `run_streams`, `run_attempts`, `run_events`, `agent_sessions`,
   `pull_request_drafts`, `github_rate_limit_readings`, `task_labels`,
-  `unfinished_check_runs` and `alert_firings` deletes above, and on no
-  other table
+  `unfinished_check_runs`, `alert_firings` and `ask_drafts` deletes
+  above, and on no other table
 - no DDL
 - a role distinct from the receiver's (`migrate` refuses one role for both)
 

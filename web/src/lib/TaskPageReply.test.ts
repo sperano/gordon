@@ -103,6 +103,15 @@ describe('TaskPage reply box', () => {
 		expect(within(thread).getAllByRole('article')).toHaveLength(2);
 	});
 
+	it('drops the empty thread\'s row once a draft is all the thread shows', async () => {
+		const { emit } = setup(thread({ entries: [] }));
+		await settle();
+		expect(threadText()).toContain('Nothing in the thread yet.');
+		await emit('draft', { key: 'global-chat/k1/assistant', author: 'claude-fable', body: 'Hello', at: '2026-12-06T12:00:00Z' });
+		expect(threadText()).not.toContain('Nothing in the thread yet.');
+		expect(within(screen.getByRole('list', { name: 'Thread' })).getAllByRole('article')).toHaveLength(1);
+	});
+
 	it('sends a do, and follows its run: queued with a retract, then started', async () => {
 		const { commands, emit } = setup();
 		await settle();

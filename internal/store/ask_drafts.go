@@ -20,16 +20,25 @@ type AskDraft struct {
 	At     time.Time
 }
 
-// SaveAskDraft replaces the draft of d.Key with d (its NUL characters
-// dropped), unless the reply of that key is recorded already: a late
-// write never brings back the draft of an answered ask.
+// SaveAskDraft writes d as the draft of d.Key (its NUL characters
+// dropped): a key's first write inserts its task and author, a later one
+// replaces only its body (a key is one ask's, whose task and author do
+// not change). Nothing is written once the reply of that key is
+// recorded: the write takes the task's transcript lock, which the
+// reply's record holds to its commit, before it looks for the reply, so
+// a late write never brings back the draft of an answered ask.
 func (s *Store) SaveAskDraft(ctx context.Context, d AskDraft) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO ask_drafts (key, task_key, author, body, updated_at)
-		SELECT $1, $2, $3, $4, now()
-		WHERE NOT EXISTS (SELECT 1 FROM transcript_entries WHERE key = $1)
-		ON CONFLICT (key) DO UPDATE SET body = EXCLUDED.body, updated_at = EXCLUDED.updated_at`,
-		d.Key, d.TaskID, strings.ReplaceAll(d.Author, "\x00", ""), strings.ReplaceAll(d.Body, "\x00", ""))
-	return err
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT transcript_lock($1)`, d.TaskID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO ask_drafts (key, task_key, author, body, updated_at)
+			SELECT $1, $2, $3, $4, now()
+			WHERE NOT EXISTS (SELECT 1 FROM transcript_entries WHERE key = $1)
+			ON CONFLICT (key) DO UPDATE SET body = EXCLUDED.body, updated_at = EXCLUDED.updated_at`,
+			d.Key, d.TaskID, strings.ReplaceAll(d.Author, "\x00", ""), strings.ReplaceAll(d.Body, "\x00", ""))
+		return err
+	})
 }
 
 // deleteAskDraft deletes the draft of key, in the transaction recording

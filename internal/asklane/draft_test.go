@@ -1,7 +1,9 @@
 package asklane
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"reflect"
 	"testing"
 	"time"
@@ -62,6 +64,35 @@ func TestDraftFollowsTheStream(t *testing.T) {
 	expectEntries(t, h.store, reply("ask", "First.\n\nSecond."))
 }
 
+// TestDraftWriteFailureWithoutLog: an executor with no Log drops a
+// failed draft write all the same.
+func TestDraftWriteFailureWithoutLog(t *testing.T) {
+	h := newHarness(readySession(), &fakeRuntime{onMessage: streamed("turn-2", time.Second)})
+	h.store.draftFail = "Fir"
+	if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
+		t.Fatal(err)
+	}
+	expectEntries(t, h.store, reply("ask", "First.\n\nSecond."))
+}
+
+// TestDraftWritesEndWithTheWait: a draft write runs under the ask's
+// bounded wait, not the action's context, so a write blocked past the
+// wait gives up with it instead of holding the Session's lock.
+func TestDraftWritesEndWithTheWait(t *testing.T) {
+	h := newHarness(readySession(), &fakeRuntime{onMessage: streamed("turn-2", time.Second)})
+	if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.store.draftCtxs) == 0 {
+		t.Fatal("no draft written")
+	}
+	for i, c := range h.store.draftCtxs {
+		if _, ok := c.Deadline(); !ok || c.Err() != context.Canceled {
+			t.Errorf("write %d: deadline %v, err %v; want the wait's, cancelled once it ended", i, ok, c.Err())
+		}
+	}
+}
+
 // TestDraftIntervalSkipsDeltas: within DraftInterval a delta writes
 // nothing, but the block's end does.
 func TestDraftIntervalSkipsDeltas(t *testing.T) {
@@ -113,10 +144,13 @@ func TestDraftReplayed(t *testing.T) {
 }
 
 // TestDraftWriteFailureKeepsTheAsk: a failed draft write neither fails
-// the ask nor counts as written: the failed "First." (the 5 s delta) is
-// written again by its block's end (6 s), though the text is unchanged.
+// the ask nor counts as written: it is logged, and the failed "First."
+// (the 5 s delta) is written again by its block's end (6 s), though the
+// text is unchanged.
 func TestDraftWriteFailureKeepsTheAsk(t *testing.T) {
+	var logs bytes.Buffer
 	h := newHarness(readySession(), &fakeRuntime{onMessage: streamed("turn-2", time.Second)})
+	h.ex.Log = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{ReplaceAttr: noLogTime}))
 	h.store.draftFail = "First."
 	if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
 		t.Fatal(err)
@@ -127,6 +161,9 @@ func TestDraftWriteFailureKeepsTheAsk(t *testing.T) {
 	want := []string{"Fir", "First", "First.", "First.\n\nSec", "First.\n\nSecond."}
 	if got := draftBodies(h.store.drafts); !reflect.DeepEqual(got, want) {
 		t.Errorf("drafts %q, want %q", got, want)
+	}
+	if want := "level=WARN msg=\"ask draft not saved\" key=" + replyKey + " error=" + errDown.Error() + "\n"; logs.String() != want {
+		t.Errorf("log %q, want %q", logs.String(), want)
 	}
 	expectEntries(t, h.store, reply("ask", "First.\n\nSecond."))
 }
@@ -169,4 +206,12 @@ func TestChatDraftOnTheGlobalChatTask(t *testing.T) {
 	if got := h.store.drafts[len(h.store.drafts)-1]; got != want {
 		t.Errorf("last draft %+v, want %+v", got, want)
 	}
+}
+
+// noLogTime drops the time attribute, for an exact log assertion.
+func noLogTime(_ []string, a slog.Attr) slog.Attr {
+	if a.Key == slog.TimeKey {
+		return slog.Attr{}
+	}
+	return a
 }

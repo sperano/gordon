@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -119,6 +120,8 @@ type Executor struct {
 	// Global is the global Session's lifecycle when Gordon owns it (nil:
 	// the Session is deployed with Kelos).
 	Global *GlobalLifecycle
+	// Log receives the failed draft writes (nil: discarded).
+	Log *slog.Logger
 }
 
 // AskTokens mints a task's ask token: it reads the task and the tasks
@@ -371,7 +374,7 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 		if err := e.recordOwner(ctx, q); err != nil {
 			return err
 		}
-		if err := e.await(ctx, rt, t, q); err != nil {
+		if err := e.await(waitCtx, rt, t, q); err != nil {
 			return err
 		}
 		return e.record(ctx, q, t)

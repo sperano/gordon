@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
@@ -117,5 +119,45 @@ func TestFailedAskDeletesItsDraft(t *testing.T) {
 				t.Fatalf("drafts %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestAskDraftWaitsForTheReply: a draft write while the reply's record
+// holds the transcript lock, its entry not yet committed, waits for it
+// and then writes nothing, instead of reading the transcript before the
+// commit and bringing the draft back.
+func TestAskDraftWaitsForTheReply(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	ws := workerStore(t, owner, dbURL)
+	const key = "ask/ask-gordon/5/k1"
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx) //nolint:errcheck // the test's own connection
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // committed below
+	if _, err := tx.Exec(ctx, `SELECT transcript_lock($1)`, int64(transcriptTask)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO transcript_entries (task_key, source, kind, author, detail, ref, body, key)
+		VALUES ($1, 'gordon', 'agent_reply', 'claude-opus', 'ask', 'ask-gordon', 'Done.', $2)`,
+		int64(transcriptTask), key); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- ws.SaveAskDraft(ctx, askDraft(key, "Partial")) }()
+	waitForAdvisoryWaiter(t, tx)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if got := draftBodies(t, ws, transcriptTask); len(got) != 0 {
+		t.Fatalf("drafts after the reply %q, want none", got)
 	}
 }

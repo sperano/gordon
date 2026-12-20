@@ -64,8 +64,8 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 			submitter.MCPTokens = keys
 		}
 		out[action.SubmitTask] = submitter
-		out[action.AskSession] = askExecutor(cfg, s, k, keys)
-		out[action.ChatSession] = askExecutor(cfg, s, k, keys)
+		out[action.AskSession] = askExecutor(cfg, s, k, keys, log)
+		out[action.ChatSession] = askExecutor(cfg, s, k, keys, log)
 		if g := cfg.Routing.GlobalSession; g != nil {
 			out[action.ReplaceGlobalSession] = &globalsession.Executor{Kelos: k, Store: s, Global: *g,
 				BusyDelay: cfg.Kelos.BusyDelay, Log: log.With("executor", string(action.ReplaceGlobalSession))}
@@ -84,8 +84,9 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 // through the Kelos API, in the Tasks' namespace; with keys, each carries
 // its task's ask token. When Gordon owns the global Session (its
 // templates), chats wait for its replace and run its template's refresh.
-func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, keys *mcp.Keyring) *asklane.Executor {
-	ex := &asklane.Executor{Kelos: k, Store: s, BusyDelay: cfg.Kelos.BusyDelay, Now: time.Now,
+func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, keys *mcp.Keyring,
+	log *slog.Logger) *asklane.Executor {
+	ex := &asklane.Executor{Kelos: k, Store: s, BusyDelay: cfg.Kelos.BusyDelay, Now: time.Now, Log: log,
 		Author: cfg.Routing.Policy.ServiceUser, Owner: cfg.Routing.Policy.Owner,
 		Dial: func(ctx context.Context, pod string) (asklane.Stream, error) {
 			return k.Exec(ctx, pod, asklane.AgentContainer, asklane.RuntimeCommand)

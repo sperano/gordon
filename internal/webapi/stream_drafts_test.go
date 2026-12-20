@@ -71,3 +71,19 @@ func TestStreamClosesOnAFailedDraftRead(t *testing.T) {
 		t.Fatalf("log %q, want %q", logs.String(), want)
 	}
 }
+
+// TestStreamClosesOnAFailedFirstDraftRead: a draft read failing on the
+// stream's first read ends it after the task, logged.
+func TestStreamClosesOnAFailedFirstDraftRead(t *testing.T) {
+	var logs bytes.Buffer
+	s := streamStore()
+	s.Fail = map[string]error{"AskDrafts": errors.New("connection reset")}
+	d := open(t, newAPI(s, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{ReplaceAttr: noTime}))),
+		"/api/tasks/1/events", "")
+	if got, want := d.ended(), retry+taskEvent("RUNNING"); got != want {
+		t.Fatalf("stream %q, want %q", got, want)
+	}
+	if want := "level=WARN msg=\"event stream read failed\" error=\"connection reset\"\n"; logs.String() != want {
+		t.Fatalf("log %q, want %q", logs.String(), want)
+	}
+}

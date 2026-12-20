@@ -712,7 +712,9 @@
 						{/if}
 					</li>
 				{:else}
-					<li class="empty">Nothing in the thread yet.</li>
+					{#if page.drafts.length === 0}
+						<li class="empty">Nothing in the thread yet.</li>
+					{/if}
 				{/each}
 				{#each page.drafts as d (d.key)}
 					<li><ThreadEntry entry={draftEntry(d)} now={clock} progress={DRAFT_PROGRESS} /></li>
