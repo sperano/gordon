@@ -1046,7 +1046,7 @@ labels, ntfy and auto-merge.
   open task not running, what the board's drag to running sends
   (`startTask`; none for an archived task), restart (`restartTask`, on
   an open task neither archived nor deleted whose latest model run
-  failed),
+  failed, while none of its agent runs is live),
   re-review, auto merge
   (`mergeWhenGreen`; pressed while it is on, when a click turns it off:
   `cancelMergeWhenGreen`), close as done, close as won't do, cancel, delete

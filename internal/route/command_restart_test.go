@@ -33,34 +33,51 @@ func implIdentity() run.Identity {
 	return run.Identity{Family: run.TaskImplement, Project: "sillage", Variant: "claude-opus", TaskID: 5, GordonTaskID: 5}
 }
 
-// restartKinds are a failed run of every kind a restart restarts, and
-// whether its restart makes the task running.
+// restartHeadRef is the pull request head branch the failed PR runs
+// pushed to.
+const restartHeadRef = "kelos/task-5"
+
+// opsIdentity is task 5's implementation run in the ops mode set.
+func opsIdentity(set func(*run.Identity)) run.Identity {
+	id := implIdentity()
+	set(&id)
+	return id
+}
+
+// restartKinds are a failed run of every kind a restart restarts,
+// whether its restart makes the task running, and the branch a pull
+// request run's restart must keep ("" for a task run, whose branch is
+// the task's).
 var restartKinds = []struct {
 	name    string
 	id      run.Identity
 	running bool
+	branch  string
 }{
-	{"implementation", implIdentity(), true},
-	{"ops implementation", run.Identity{Family: run.TaskImplement, Project: "sillage", Variant: "claude-opus", TaskID: 5,
-		GordonTaskID: 5, Ops: true}, true},
+	{"implementation", implIdentity(), true, ""},
+	{"ops implementation", opsIdentity(func(i *run.Identity) { i.Ops = true }), true, ""},
+	{"aws-apply implementation", opsIdentity(func(i *run.Identity) { i.AWSApply = true }), true, ""},
+	{"ansible-apply implementation", opsIdentity(func(i *run.Identity) { i.AnsibleApply = true }), true, ""},
 	{"follow-up", run.Identity{Family: run.TaskFollowUp, Project: "sillage", Variant: "claude-opus", TaskID: 5,
-		GordonTaskID: 5, CommentID: 77, CommentKind: "c"}, true},
+		GordonTaskID: 5, CommentID: 77, CommentKind: "c"}, true, ""},
 	{"ask follow-up", run.Identity{Family: run.TaskFollowUp, Project: "sillage", Variant: "claude-opus", TaskID: 5,
-		GordonTaskID: 5, MessageID: 78}, true},
+		GordonTaskID: 5, MessageID: 78}, true, ""},
 	{"wake", run.Identity{Family: run.TaskWake, Project: "sillage", Variant: "claude-opus", TaskID: 5, GordonTaskID: 5,
-		Wake: 2}, true},
+		Wake: 2}, true, ""},
 	{"triage", run.Identity{Family: run.AlertTriage, Project: "sillage", Variant: "claude-opus", TaskID: 5,
-		GordonTaskID: 5, Batch: 3}, true},
+		GordonTaskID: 5, Batch: 3}, true, ""},
 	{"review", run.Identity{Family: run.PRReview, Project: "sillage", Workspace: "sillage", Variant: "claude-opus",
-		Reviewer: "pr-challenger", GordonTaskID: 5, PR: 12, HeadSHA: restartHead}, false},
+		Reviewer: "pr-challenger", GordonTaskID: 5, PR: 12, HeadSHA: restartHead}, false, ""},
 	{"conflict", run.Identity{Family: run.PRConflict, Project: "sillage", Workspace: "sillage", Variant: "claude-opus",
-		GordonTaskID: 5, PR: 12, HeadSHA: restartHead, Episode: "base1-" + restartHead[:7]}, false},
+		GordonTaskID: 5, PR: 12, HeadSHA: restartHead, HeadRef: restartHeadRef, Episode: "base1-" + restartHead[:7]},
+		false, restartHeadRef},
 	{"pull request follow-up", run.Identity{Family: run.PRFollowUp, Project: "sillage", Workspace: "sillage",
-		Variant: "claude-opus", GordonTaskID: 5, PR: 12, CommentID: 99, CommentKind: "c"}, false},
+		Variant: "claude-opus", GordonTaskID: 5, PR: 12, HeadRef: restartHeadRef, CommentID: 99, CommentKind: "c"},
+		false, restartHeadRef},
 }
 
 // TestCommandRestartEachKind: a restart of a failed run of each kind
-// deletes its failed Kelos Task, then submits the same identity one
+// (every implementation mode included) deletes its failed Kelos Task, then submits the same identity one
 // retry on, under that name and branch, with the failed run's profile
 // and stored Task, then posts its start notice; a task run makes the
 // task running again, a pull request run leaves its status.
@@ -83,6 +100,9 @@ func TestCommandRestartEachKind(t *testing.T) {
 			if rn.Name != last.Name+"-retry1" || rn.Name != want.Name() || rn.Identity != want ||
 				rn.Branch != want.Branch() || !reflect.DeepEqual(rn.Profile, last.Profile) || rn.RestartOf != last.Task {
 				t.Errorf("run %+v, want %s on %q from the failed run's Task and profile", rn, want.Name(), want.Branch())
+			}
+			if k.branch != "" && rn.Branch != k.branch {
+				t.Errorf("branch %q, want the pull request's head %q", rn.Branch, k.branch)
 			}
 			del := "delete-run-task:kelos/kelos-agents/" + last.Name + ":41"
 			submit := "submit-task:kelos/kelos-agents/" + rn.Name
@@ -136,8 +156,9 @@ func TestCommandRestartRemovesStaleAgentError(t *testing.T) {
 // write, on a task that never ran, while a run is live, after a run that
 // did not fail or whose Task was pruned, on a closed, deleted or
 // archived task, on an unapproved proposal, under the no-agent label,
-// for an ops run an ask sent, and when its name is too long; the same
-// restart again is a duplicate; an unread latest run is retried.
+// for an ops, aws-apply or ansible-apply run an ask sent, and when its
+// name is too long; the same restart again is a duplicate; an unread
+// latest run is retried.
 func TestCommandRestartRefusals(t *testing.T) {
 	failed := failedRun(implIdentity())
 	with := func(f func(*route.LatestRun)) *route.LatestRun {
@@ -183,6 +204,12 @@ func TestCommandRestartRefusals(t *testing.T) {
 		{"no-agent label", openTask([]string{"no-agent"}), failed, nil, "", waiting, route.Ignore, route.ReasonNoAgentLabel},
 		{"an ask's restart of an ops run", openTask(nil), failedRun(opsID), nil, event.AskKeyPrefix + "restart_task-r1",
 			waiting, route.Ignore, route.ReasonOpsNotOwner},
+		{"an ask's restart of an aws-apply run", openTask(nil),
+			failedRun(opsIdentity(func(i *run.Identity) { i.AWSApply = true })), nil, event.AskKeyPrefix + "restart_task-r1",
+			waiting, route.Ignore, route.ReasonOpsNotOwner},
+		{"an ask's restart of an ansible-apply run", openTask(nil),
+			failedRun(opsIdentity(func(i *run.Identity) { i.AnsibleApply = true })), nil,
+			event.AskKeyPrefix + "restart_task-r1", waiting, route.Ignore, route.ReasonOpsNotOwner},
 		{"name too long", openTask(nil), failedRun(long), nil, "", waiting, route.Ignore, route.ReasonRestartNameTooLong},
 		{"restarted already", openTask(nil), failed, nil, "", replay.Ledger{Runs: []route.RunRecord{{Name: retry.Name(),
 			Exists: true, Family: run.TaskImplement}}}, route.Duplicate, route.ReasonRunExists},
