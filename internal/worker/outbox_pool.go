@@ -21,7 +21,8 @@ const fastReservedSlots = 1
 
 // longRunningKinds are the actions that typically take tens of seconds:
 // a message to a Kelos Session waits for the Session to resume and
-// answer, a Task submission for Kelos's admission.
+// answer, the global Session's replacement for its new Session, a Task
+// submission (a run's or a build's) for Kelos's admission.
 var longRunningKinds = map[action.Kind]bool{
 	action.AskSession:           true,
 	action.ChatSession:          true,
