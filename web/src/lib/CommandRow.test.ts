@@ -163,15 +163,37 @@ describe('CommandRow', () => {
 		expect(setup.getAllByRole('combobox').map((select) => select.getAttribute('aria-label'))).toEqual([
 			'Change agent', 'Change mode', 'Change cores', 'Change memory'
 		]);
+		expect(
+			setup.getAllByRole('combobox').map((select) => select.closest('label')?.querySelector('span')?.textContent)
+		).toEqual(['Agent', 'Mode', 'Cores', 'Memory']);
 		const actions = within(screen.getByRole('group', { name: 'Actions' }));
-		expect(actions.getByRole('combobox', { name: 'Move to project' })).toBeTruthy();
+		const project = actions.getByRole('combobox', { name: 'Move to project' });
+		expect(project.closest('label')?.querySelector('span')?.textContent).toBe('Project');
 		expect(actions.getAllByRole('button').map((button) => button.textContent?.trim())).toEqual(['Start', 'Auto merge']);
 		const closing = within(screen.getByRole('group', { name: 'Finish or stop' }));
 		expect(closing.getAllByRole('button').map((button) => button.textContent?.trim())).toEqual([
 			'Close as done', "Close as won't do", 'Delete'
 		]);
+		expect(closing.getByRole('button', { name: 'Close as done' }).classList.contains('danger')).toBe(false);
 		expect(closing.getByRole('button', { name: "Close as won't do" }).classList.contains('danger')).toBe(true);
 		expect(closing.getByRole('button', { name: 'Delete' }).classList.contains('danger')).toBe(true);
+	});
+
+	it('shows only command groups with controls', async () => {
+		const props = {
+			commands: BACKLOG,
+			sent: [],
+			busy: new Set<string>(),
+			onsend: vi.fn(),
+			onretry: vi.fn()
+		};
+		const { rerender } = render(CommandRow, props);
+		expect(screen.queryByRole('group', { name: 'Run setup' })).toBeNull();
+		expect(screen.getByRole('group', { name: 'Finish or stop' })).toBeTruthy();
+
+		await rerender({ ...props, commands: [BACKLOG[0]] });
+		expect(screen.getByRole('group', { name: 'Actions' })).toBeTruthy();
+		expect(screen.queryByRole('group', { name: 'Finish or stop' })).toBeNull();
 	});
 
 	it('shows nothing with no command and nothing sent', () => {
