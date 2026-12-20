@@ -11,7 +11,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon mcp-token <identity>` | the owner's shell (or `kubectl exec` into the worker), once per key, to fill the identity's Secret or a workstation agent's MCP configuration; see "Cluster triage identity" and "Workstation agents" | none (no database) | the MCP signing key | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: see "Database rights" below | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the VAPID private key when Web Push is on (`GORDON_WEB_PUSH_KEY_FILE`, see "Web Push"), the MCP signing key, the BuildKit client certificate when the probes are on (`GORDON_BUILDKIT_CERT_DIR`, see "Builder probes") | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews, image build Tasks) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; once `global_session` has `templates` (see "Global conversation"), also `create` and `delete` on `kelos.dev` `sessions` and `get` on `persistentvolumeclaims` there (`delete`, `get` and `patch` can be scoped to the global Session with `resourceNames`, and the claim's `get` to `workspace-<name>-0`; `create` cannot be name-scoped); with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
+| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the VAPID private key when Web Push is on (`GORDON_WEB_PUSH_KEY_FILE`, see "Web Push"), the MCP signing key, the BuildKit client certificate when the probes are on (`GORDON_BUILDKIT_CERT_DIR`, see "Builder probes") | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews, image build Tasks) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; once `global_session` has `templates` (see "Global conversation"), also `create` and `delete` on `kelos.dev` `sessions` and `get` on `persistentvolumeclaims` there (`delete`, `get` and `patch` can be scoped to the global Session with `resourceNames`, and the claim's `get` to `workspace-<name>-0`; `create` cannot be name-scoped); once a project's ask or fan-out Session has `on_demand` (see "Ask lane"), also `create` on `kelos.dev` `sessions`, `get` on `persistentvolumeclaims` (scopable to each Session's `workspace-<name>-0`) and `get` on the `ask-session-templates` `configmaps` (by `resourceNames`) there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
 | `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): see "Database rights" below | its database URL, when the API is on; with `GORDON_ACCOUNT_USAGE_DIR`, the subscription accounts' tokens (read only, to ask their providers for their usage) | none (`automountServiceAccountToken: false`), unless `GORDON_PODS_NAMESPACE` is set: then its ServiceAccount token, with `list` on `pods` and `pods.metrics.k8s.io` in that namespace alone (see "Pods") |
 
 ### Database rights
@@ -4010,9 +4010,38 @@ without `ask_session` refuses asks (`ask-lane-off`); the worker refuses
 to start on an invalid one. The Session itself (worker, credentials,
 Workspace, PVC, idle policy) is deployed with Kelos, not by Gordon: its
 `idlePolicy.suspendAfterSeconds` scales its pod to zero when idle, and
-it should set no `deleteAfterSeconds` (a deleted Session is not
+it should set no `deleteAfterSeconds` (a deleted warm Session is not
 recreated: its asks are retried and then dead-lettered, `session <name>
 not found`).
+
+An on-demand Session (`"on_demand": true` on an `ask_session` or a
+`fan_out_sessions` entry; refused on `global_session`, which has
+`templates` instead) is the opposite: Gordon creates it when an ask
+finds it missing, and Kelos deletes it, and its workspace claim, once
+idle (`idlePolicy.deleteAfterSeconds`). Its template is the key named
+after the Session in the `ask-session-templates` ConfigMap of
+`kelos-agents` (Hollingsworth's `helm/kelos` renders it), a JSON object
+`{"labels": {...}, "spec": {...}}`, read afresh on each create. The
+attempt that finds the Session missing:
+
+1. Reads the template. A ConfigMap missing or refused, a key missing, or
+   a value that is no JSON object with a `spec` object fails the
+   attempt, retried, with a hold notice naming why; nothing is created.
+2. Waits (deferred, `gordon_deferred_total` limit `session`) while the
+   deleted Session's workspace claim `workspace-<name>-0` is still there:
+   Kelos makes the new Session's claim under that name.
+3. Creates the `kelos.dev/v1alpha2` Session `<name>`: the template's
+   spec as written (numbers kept exactly, since
+   `kelos-session-spec-guard` compares it), the template's labels plus
+   `gordon.spe.quebec/on-demand-session: "true"`, no owner reference, no
+   finalizer, no annotation. Created, or found created meanwhile
+   (AlreadyExists), the ask is deferred until the Session is ready, as
+   for a resume; a create the API server or the guard refuses fails the
+   attempt, retried, with a hold notice quoting the refusal.
+
+An ask to any Session being deleted (its `deletionTimestamp` set) is
+deferred until it is gone, posting nothing: for an on-demand one, the
+next attempt creates it again.
 
 A `fan-out` asks the same text of several agents at once. It needs one
 warm Session per agent: the project's `ask_session` and further ones in
@@ -4049,7 +4078,9 @@ key>`. Each attempt:
    deferred; resumed, its request is acknowledged (which starts its next
    idle period). A resume write that lost a race (a Conflict: the
    Session changed since it was read) defers the ask too. Suspended by
-   its spec, failed or missing, the attempt fails and is retried.
+   its spec, failed or missing, the attempt fails and is retried (a
+   missing on-demand Session is created, above). Being deleted, it is
+   deferred.
 2. Execs `/kelos/bin/kelos-session-runtime client` in the pod's
    `kelos-agent` container (the API server's websocket exec,
    `v5.channel.k8s.io`, or `v4`) and, holding the Session's target lock,
@@ -4102,7 +4133,8 @@ does: each attempt held back (deferred, or failed by a Session missing,
 failed or suspended by its spec) records a notice naming the reason
 (`The ask is held: Session <name> is not ready (phase <phase>, no
 pod). Session message: <status.message>.`, resuming, busy with another
-turn, not reached, locked or read in time, missing, failed, suspended),
+turn, not reached, locked or read in time, missing, failed, suspended,
+being deleted, created on demand or not creatable from its template),
 unless the ask's latest hold notice says the same: one notice per
 change of reason, not per retry. The Session's status message is cut to
 `asklane.MaxSessionMessage` runes. Once a held ask reaches its Session,
@@ -4121,7 +4153,8 @@ An ask changes no task status and is no task responder: it neither holds
 nor waits for the task's runs, and asks of every task of a project take
 the Session's turns one at a time. The Kubernetes rights it needs are in
 "Modes and identities"; the Kelos request metrics count its reads and
-writes as `get-session`, `patch-session` and `exec`.
+writes as `get-session`, `patch-session` and `exec`, and an on-demand
+Session's create as `get-configmap`, `get-claim` and `create-session`.
 
 ## Post-merge steps
 
