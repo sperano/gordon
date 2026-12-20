@@ -28,8 +28,13 @@
 
 	// How the agent select shows a task without an agent of its own.
 	const DEFAULT_AGENT_LABEL = 'default agent';
-	const FINISH_COMMANDS = new Set(['completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
-	const DANGER_COMMANDS = new Set(['closeTask', 'deleteTask']);
+	const FINISH_COMMANDS = new Set<RowCommandSpec['command']>([
+		'completeTask',
+		'closeTask',
+		'cancelTask',
+		'deleteTask'
+	]);
+	const DANGER_COMMANDS = new Set<RowCommandSpec['command']>(['closeTask', 'deleteTask']);
 
 	interface Props {
 		commands: RowCommandSpec[];
