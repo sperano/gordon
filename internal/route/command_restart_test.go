@@ -245,3 +245,19 @@ func TestCommandRestartStartRuleRefusals(t *testing.T) {
 		})
 	}
 }
+
+// TestRestartableIsRestartFamilies: every family of RestartFamilies is
+// restartable; a model-free run, a post-merge steps run and an unknown
+// family are not.
+func TestRestartableIsRestartFamilies(t *testing.T) {
+	for _, f := range route.RestartFamilies {
+		if !route.Restartable(string(f)) {
+			t.Errorf("Restartable(%q) = false, want true", f)
+		}
+	}
+	for _, f := range []string{"pr-open", "post-merge-steps", "", "task-implement-x"} {
+		if route.Restartable(f) {
+			t.Errorf("Restartable(%q) = true, want false", f)
+		}
+	}
+}

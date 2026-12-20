@@ -369,7 +369,7 @@ describe('TaskPage command row', () => {
 		expect(autoMergeButton().disabled).toBe(false);
 	});
 
-	const live = () => thread({ runs: [{ name: 'vik-1-impl', family: 'task-implement', agent: 'claude-opus', state: 'active', phase: null, generation: 1, createdAt: '2026-12-06T12:00:00Z', updatedAt: '2026-12-06T12:00:00Z' }] });
+	const live = () => thread({ runs: [{ name: 'vik-1-impl', family: 'task-implement', agent: 'claude-opus', state: 'active', phase: null, restartable: true, generation: 1, createdAt: '2026-12-06T12:00:00Z', updatedAt: '2026-12-06T12:00:00Z' }] });
 
 	it('asks before closing, and sends the close once confirmed', async () => {
 		const { commands } = setup(live());

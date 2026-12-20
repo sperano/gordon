@@ -39,6 +39,12 @@ const (
 var RestartFamilies = []run.Family{run.TaskImplement, run.TaskFollowUp, run.TaskWake, run.AlertTriage,
 	run.PRFollowUp, run.PRReview, run.PRConflict}
 
+// Restartable reports whether a run of family is one a restart command
+// restarts (RestartFamilies).
+func Restartable(family string) bool {
+	return slices.Contains(RestartFamilies, run.Family(family))
+}
+
 // LatestRun is the task's most recently created run of RestartFamilies,
 // read for a restart command (Reads.LatestRun): by its task key, or, for
 // a run on its pull request, its Gordon id. Name is "" when it has none.

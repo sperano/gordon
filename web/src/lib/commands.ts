@@ -276,14 +276,15 @@ const AGENT_FAMILIES = ['task-implement'];
 /** The state of a run no longer live; a close cancels a run in any other. */
 const RUN_FINISHED = 'finished';
 
-/** The runs a restart submits again (Go's route.RestartFamilies). */
-const RESTART_FAMILIES = ['task-implement', 'task-followup', 'task-wake', 'alert-triage', 'pr-followup', 'pr-review', 'pr-conflict'];
-
 /** The phase of a run whose Task failed. */
 const PHASE_FAILED = 'Failed';
 
-/** A run as a restart reads it: phase is its Task's last phase. */
-export type RestartRun = Pick<RunSummary, 'family' | 'state'> & { phase?: string | null };
+/**
+ * A run as a restart reads it: phase is its Task's last phase, restartable
+ * the server's answer (RunSummary's); a run without it is none a restart
+ * submits again.
+ */
+export type RestartRun = Pick<RunSummary, 'family' | 'state'> & Partial<Pick<RunSummary, 'phase' | 'restartable'>>;
 
 /**
  * Whether the task's latest run a restart submits again (runs, the most
@@ -291,7 +292,7 @@ export type RestartRun = Pick<RunSummary, 'family' | 'state'> & { phase?: string
  * failed: the worker restarts only that run.
  */
 export function latestRunFailed(runs: RestartRun[]): boolean {
-	const latest = runs.find((r) => RESTART_FAMILIES.includes(r.family));
+	const latest = runs.find((r) => r.restartable);
 	return latest !== undefined && latest.state === RUN_FINISHED && latest.phase === PHASE_FAILED;
 }
 
