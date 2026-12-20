@@ -28,11 +28,14 @@ type unmade struct {
 // create-task's command row's outcome note ("" for none), and failure,
 // why the agent subtask a create-task was to create could not be ("" to
 // leave it), and askFailed, that the action was dead-lettered, which
-// settles an ask-session action's ask task (settleFailedAsk).
+// settles an ask-session action's ask task (settleFailedAsk), and
+// failedID, when not zero, the id of that action, whose ask's draft goes
+// (deleteFailedAskDraft).
 type actionEnd struct {
 	note      string
 	failure   string
 	askFailed bool
+	failedID  int64
 }
 
 // notedActions are the kinds whose end notes their command's inbox row
@@ -63,6 +66,11 @@ func (s *Store) finishAction(ctx context.Context, end actionEnd, finish string, 
 		}
 		if end.askFailed {
 			if err := settleFailedAsk(ctx, tx, u); err != nil {
+				return err
+			}
+		}
+		if end.failedID != 0 {
+			if err := deleteFailedAskDraft(ctx, tx, end.failedID); err != nil {
 				return err
 			}
 		}

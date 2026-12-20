@@ -303,20 +303,23 @@ func (s *Store) SetGordonAgent(ctx context.Context, key int64, agent string) err
 // key names no task.
 // The new status settles its parent's wake as any status change does.
 func (s *Store) CloseGordonTask(ctx context.Context, key int64) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		id, err := lockTask(ctx, tx, key)
-		if err != nil {
-			return err
-		}
-		tag, err := tx.Exec(ctx, `UPDATE tasks SET updated_at = now(), status = CASE WHEN EXISTS
-				(SELECT 1 FROM task_labels WHERE task_id = $1 AND title = $4) THEN $3 ELSE $2 END
-			WHERE id = $1 AND status <> ALL($5) AND origin IS DISTINCT FROM '`+string(OriginGlobalChat)+`'`,
-			id, string(StatusDone), string(StatusWontDo), route.WontDoLabel, closedStatuses)
-		if err != nil || tag.RowsAffected() == 0 {
-			return err
-		}
-		return fireWakesOf(ctx, tx, []int64{key})
-	})
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return closeTask(ctx, tx, key) })
+}
+
+// closeTask is CloseGordonTask in tx.
+func closeTask(ctx context.Context, tx pgx.Tx, key int64) error {
+	id, err := lockTask(ctx, tx, key)
+	if err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `UPDATE tasks SET updated_at = now(), status = CASE WHEN EXISTS
+			(SELECT 1 FROM task_labels WHERE task_id = $1 AND title = $4) THEN $3 ELSE $2 END
+		WHERE id = $1 AND status <> ALL($5) AND origin IS DISTINCT FROM '`+string(OriginGlobalChat)+`'`,
+		id, string(StatusDone), string(StatusWontDo), route.WontDoLabel, closedStatuses)
+	if err != nil || tag.RowsAffected() == 0 {
+		return err
+	}
+	return fireWakesOf(ctx, tx, []int64{key})
 }
 
 // TaskIDByKey is the Gordon id of the task keyed key; ErrNoTask when

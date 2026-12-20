@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -64,6 +65,9 @@ type Store interface {
 	RecordKeyedEntry(ctx context.Context, e store.TranscriptEntry) error
 	LastKeyedEntry(ctx context.Context, task int64, prefix string) (store.TranscriptEntry, error)
 	TranscriptKeyRecorded(ctx context.Context, key string) (bool, error)
+	// SaveAskDraft replaces an ask's draft: its reply so far, which the
+	// web thread shows while the turn runs (RecordAskReply deletes it).
+	SaveAskDraft(ctx context.Context, d store.AskDraft) error
 	// TaskByKey is the Gordon id (and row) of the task of Gordon id taskID, which
 	// the message names; pgx.ErrNoRows when it has no row yet.
 	TaskByKey(ctx context.Context, taskID int64) (int64, store.TaskRow, error)
@@ -95,6 +99,9 @@ type Executor struct {
 	// MaxWait and Margin bound one attempt's wait for the turn
 	// (DefaultMaxWait and DefaultMargin when zero).
 	MaxWait, Margin time.Duration
+	// DraftInterval is the shortest time between two draft writes while
+	// a text block streams (DefaultDraftInterval when zero).
+	DraftInterval time.Duration
 	// Now is the clock a turn's age is measured on; NewID makes a resume
 	// request's value.
 	Now   func() time.Time
@@ -112,6 +119,8 @@ type Executor struct {
 	// Global is the global Session's lifecycle when Gordon owns it (nil:
 	// the Session is deployed with Kelos).
 	Global *GlobalLifecycle
+	// Log receives the failed draft writes (nil: discarded).
+	Log *slog.Logger
 	// OnDemand creates the on-demand Sessions an ask finds missing (nil:
 	// none is).
 	OnDemand *OnDemand
@@ -369,7 +378,7 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 		if err := e.recordOwner(ctx, q); err != nil {
 			return err
 		}
-		if err := e.await(rt, t, q); err != nil {
+		if err := e.await(waitCtx, rt, t, q); err != nil {
 			return err
 		}
 		return e.record(ctx, q, t)
@@ -414,8 +423,10 @@ func (e *Executor) post(ctx, waitCtx context.Context, rt *runtime, q ask, pod st
 }
 
 // await reads until t ends, interrupting it once it runs past its
-// timeout.
-func (e *Executor) await(rt *runtime, t *turn, q ask) error {
+// timeout, and saves the reply's draft as its text comes.
+func (e *Executor) await(ctx context.Context, rt *runtime, t *turn, q ask) error {
+	d := &drafter{e: e, q: q, t: t}
+	d.save(ctx, true, nil)
 	interrupted := false
 	for !t.completed {
 		if !interrupted && t.started && e.overdue(t, q.spec.TurnTimeoutSeconds) {
@@ -424,8 +435,12 @@ func (e *Executor) await(rt *runtime, t *turn, q ask) error {
 			}
 			interrupted = true
 		}
-		if _, err := rt.next(); err != nil {
+		ev, err := rt.next()
+		if err != nil {
 			return err
+		}
+		if ev.TurnID == t.id && !t.completed && (ev.Type == evDelta || ev.Type == evAssistant) {
+			d.save(ctx, ev.Type == evAssistant, ev.Timestamp)
 		}
 	}
 	return nil

@@ -20,17 +20,18 @@ import (
 // fakeStore plans on snap and answers with done (or err), recording the
 // pass's arguments and plan.
 type fakeStore struct {
-	snap          store.AlertSnapshot
-	done          store.AlertPassed
-	err           error
-	now           time.Time
-	label, author string
-	plan          store.AlertPlan
+	snap   store.AlertSnapshot
+	done   store.AlertPassed
+	err    error
+	now    time.Time
+	labels store.AlertLabels
+	author string
+	plan   store.AlertPlan
 }
 
-func (f *fakeStore) AlertPass(_ context.Context, now time.Time, label, author string,
+func (f *fakeStore) AlertPass(_ context.Context, now time.Time, labels store.AlertLabels, author string,
 	plan func(store.AlertSnapshot) store.AlertPlan) (store.AlertPassed, error) {
-	f.now, f.label, f.author = now, label, author
+	f.now, f.labels, f.author = now, labels, author
 	if f.err != nil {
 		return store.AlertPassed{}, f.err
 	}
@@ -49,11 +50,13 @@ func TestPassQueuesABatchAndCountsIt(t *testing.T) {
 	snap.Queued = []store.AlertCause{queuedAt(crash, now.Add(-time.Hour))}
 	f := &fakeStore{snap: snap, done: store.AlertPassed{Batch: 41, Task: 900}}
 	p, logs := pass(f)
+	p.Settings.NoAgentLabel = "no-agent"
 	if err := p.Once(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if f.label != route.ClusterTriageLabel || f.author != "gordon" || !f.now.Equal(now) || f.plan.Batch == nil {
-		t.Fatalf("pass called with %q %q %s, plan %+v", f.label, f.author, f.now, f.plan)
+	wantLabels := store.AlertLabels{Triage: route.ClusterTriageLabel, NoAgent: "no-agent"}
+	if f.labels != wantLabels || f.author != "gordon" || !f.now.Equal(now) || f.plan.Batch == nil {
+		t.Fatalf("pass called with %+v %q %s, plan %+v", f.labels, f.author, f.now, f.plan)
 	}
 	m := p.Metrics
 	if got := testutil.ToFloat64(m.AlertTriageRuns); got != 1 {

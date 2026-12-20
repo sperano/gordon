@@ -13,6 +13,7 @@ import (
 // content); it reads only webRunColumns of runs.
 var webTables = []string{
 	"agent_subtasks",
+	"ask_drafts",
 	"builder_probes",
 	"github_rate_limits",
 	"global_chat_entries",

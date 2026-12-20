@@ -40,6 +40,7 @@ const (
 	EventEntry     = "entry"
 	EventRun       = "run"
 	EventRunEvent  = "run-event"
+	EventDraft     = "draft"
 	EventReconnect = "reconnect"
 	EventGone      = "gone"
 )
@@ -73,7 +74,8 @@ var (
 // task's summary (event task, again whenever a field changes), of its
 // transcript entries (event entry) and of its followed runs' stored
 // output (event run for a stream's header, again whenever it changes;
-// event run-event for each event), resumed from the cursor of
+// event run-event for each event) and of its asks' reply drafts (event
+// draft, again whenever its body changes; no id), resumed from the cursor of
 // Last-Event-ID or ?after (each entry and run event's id), until the
 // client goes, StreamLifetime passes or the API shuts down (both after
 // event reconnect without an id: a planned close the page does not
@@ -141,6 +143,8 @@ type stream struct {
 	runs map[string]int64
 	// headers are the JSON of each followed stream's header last sent.
 	headers map[string][]byte
+	// drafts are the ask drafts' bodies last sent, by key.
+	drafts map[string]string
 }
 
 // run writes the stream's events until it ends.
@@ -161,6 +165,10 @@ func (s *stream) run(ctx context.Context, task graph.TaskSummary) {
 		return
 	}
 	if _, err := s.followRuns(ctx); err != nil {
+		s.end(err)
+		return
+	}
+	if _, err := s.sendDrafts(ctx); err != nil {
 		s.end(err)
 		return
 	}
@@ -194,8 +202,9 @@ func (s *stream) run(ctx context.Context, task graph.TaskSummary) {
 	s.send(EventReconnect, "", struct{}{}) //nolint:errcheck // closing anyway
 }
 
-// poll sends the task if it changed and the entries recorded since the
-// last; sent reports whether it wrote anything. A stream opened with an
+// poll sends the task if it changed, the entries recorded since the
+// last, the followed runs' output and the ask drafts that changed; sent
+// reports whether it wrote anything. A stream opened with an
 // API token first checks that the token still holds (errTokenEnded once
 // it is revoked or expired).
 func (s *stream) poll(ctx context.Context) (sent bool, err error) {
@@ -214,7 +223,11 @@ func (s *stream) poll(ctx context.Context) (sent bool, err error) {
 		return false, err
 	}
 	m, err := s.followRuns(ctx)
-	return sent || n > 0 || m > 0, err
+	if err != nil {
+		return false, err
+	}
+	k, err := s.sendDrafts(ctx)
+	return sent || n > 0 || m > 0 || k > 0, err
 }
 
 // sendTask sends task unless it is the one last sent; sent reports

@@ -51,7 +51,8 @@ func recordAlerts(t *testing.T, owner, s *store.Store, key string, alerts ...rou
 
 func alertPass(t *testing.T, s *store.Store, now time.Time) store.AlertPassed {
 	t.Helper()
-	out, err := s.AlertPass(ctx, now, route.ClusterTriageLabel, alertAuthor, func(snap store.AlertSnapshot) store.AlertPlan {
+	labels := store.AlertLabels{Triage: route.ClusterTriageLabel}
+	out, err := s.AlertPass(ctx, now, labels, alertAuthor, func(snap store.AlertSnapshot) store.AlertPlan {
 		return alerttriage.Plan(alertSettings(), snap).AlertPlan
 	})
 	if err != nil {

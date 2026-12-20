@@ -1,6 +1,6 @@
 // The task's event stream (GET /api/tasks/{id}/events): the task's fields,
-// its new transcript entries and its live runs' stored output as they
-// come. The browser's EventSource reconnects by itself with the last
+// its new transcript entries, its live runs' stored output and the
+// replies of its asks still streaming as they come. The browser's EventSource reconnects by itself with the last
 // cursor it received; an interruption is reported only once the retries
 // have not reopened it for RECONNECT_NOTICE_DELAY_MS, so a blip or a
 // deploy goes unnoticed. A stream the browser gives up on (the server or
@@ -9,6 +9,7 @@
 // gone (404) or a refusal no retry can lift (another 4xx but 408 and
 // 429) closes it.
 import type { RunStreamData } from '../run/lib/stored';
+import type { Draft } from './drafts';
 import type { Entry, TaskSummary } from './thread';
 
 /** The stream events the page listens to, as the server names them. */
@@ -17,6 +18,7 @@ export const STREAM_EVENTS = {
 	entry: 'entry',
 	run: 'run',
 	runEvent: 'run-event',
+	draft: 'draft',
 	reconnect: 'reconnect',
 	gone: 'gone'
 } as const;
@@ -41,6 +43,8 @@ export interface StreamHandlers {
 	entry: (entry: Entry) => void;
 	run: (header: RunStreamData) => void;
 	runEvent: (message: RunEventMessage) => void;
+	/** An ask's reply so far, again whenever its text changed. */
+	draft: (draft: Draft) => void;
 	/** The task no longer exists: the stream is closed. */
 	gone: () => void;
 	status: (status: StreamStatus) => void;
@@ -252,6 +256,7 @@ export function openTaskStream(
 		listen<Entry>(STREAM_EVENTS.entry, handlers.entry);
 		listen<RunStreamData>(STREAM_EVENTS.run, handlers.run);
 		listen<RunEventMessage>(STREAM_EVENTS.runEvent, handlers.runEvent);
+		listen<Draft>(STREAM_EVENTS.draft, handlers.draft);
 		listen<unknown>(STREAM_EVENTS.reconnect, () => (plannedReconnect = true));
 		listen<unknown>(STREAM_EVENTS.gone, () => {
 			close();

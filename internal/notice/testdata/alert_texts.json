@@ -1,6 +1,10 @@
 {
+ "batch_done_closed": "ALERT TRIAGE BATCH DONE: EVERY TASK LINKED TO IT IS CLOSED. GORDON CLOSES IT.",
+ "batch_done_nothing": "ALERT TRIAGE BATCH DONE: ITS RUN FILED NOTHING AND FOUND NO OPEN TASK, SO NOTHING IS LEFT TO WAIT FOR. GORDON CLOSES IT.",
  "fired": "`alert/KubePodCrashLooping/kelos-agents/web` FIRED AGAIN AT 2026-12-13 02:00 PST (10:00 UTC), ×3. THIS TASK IS STILL OPEN, SO NO NEW TRIAGE RUN. THE OWLS ARE NOT WHAT THEY SEEM!",
  "fired_summer": "`alert/HostDown/-/macmini0:9100` FIRED AGAIN AT 2026-07-04 05:30 PDT (12:30 UTC), ×2. THIS TASK IS STILL OPEN, SO NO NEW TRIAGE RUN. THE OWLS ARE NOT WHAT THEY SEEM!",
+ "limit": "ALERT TRIAGE LIMIT REACHED: 12 RUNS IN THE LAST 24 HOURS. 3 CAUSES WAITING, NONE DROPPED: THEY GO FIRST ONCE THERE IS ROOM.",
  "resolved": "`alert/KubePodCrashLooping/kelos-agents/web` RESOLVED AT 2026-12-13 02:30 PST (10:30 UTC). THIS TASK STAYS OPEN: CLOSE IT ONCE THE CAUSE IS FIXED.",
- "limit": "ALERT TRIAGE LIMIT REACHED: 12 RUNS IN THE LAST 24 HOURS. 3 CAUSES WAITING, NONE DROPPED: THEY GO FIRST ONCE THERE IS ROOM."
+ "summary": "ALERT TRIAGE RUN ENDED. WHAT IT LEFT, BY CAUSE:\n\n- `alert/EtcdMetricsDown/kube-system/etcd`: FILED [\\#41 etcd: metrics endpoint down](https://gordon.example/tasks/41) (hollingsworth), [\\#42 Gordon \\[actions\\] stuck](https://gordon.example/tasks/42) (gordon)\n- `alert/GordonActionsStuck/gordon/gordon-worker`: ALREADY OPEN [\\#7 Actions stuck](https://gordon.example/tasks/7) (gordon)\n- `alert/HostDown/-/macmini0:9100`: NOTHING FILED",
+ "summary_failed": "ALERT TRIAGE RUN FAILED, SO THIS BATCH STAYS OPEN. WHAT IT LEFT, BY CAUSE:\n\n- `alert/NodeDown/-/node1`: FILED \\#9 node1 down (hollingsworth)"
 }

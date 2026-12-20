@@ -139,6 +139,13 @@ func TestTaskKeyColumnsRefuseNoKey(t *testing.T) {
 // task_key alone since the drop.)
 func TestTaskKeyColumnsSyncUpdates(t *testing.T) {
 	owner, dbURL := beforeVikunjaIDDrop(t)
+	// The grant names the tables the migrations keyed after the drop
+	// create: apply them without it.
+	for _, name := range v2MigrationsAfter(t, dropTaskKeyVikunjaID) {
+		if err := owner.ApplyV2(ctx, name); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
 	worker := role(t, dbURL)
 	if err := owner.Grant(ctx, store.Roles{Worker: worker}); err != nil {
 		t.Fatal(err)

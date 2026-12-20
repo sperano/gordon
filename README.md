@@ -290,6 +290,11 @@ labels, ntfy and auto-merge.
   and, after the debounce, batched into one Gordon task and its read-only
   `alert-triage` run, at most a daily number of runs, the rest kept
   queued with one notice.
+  Each open batch is then related to the triage tasks its run filed
+  or found open for its causes, summed up once its run ended, and
+  closed once every related task is (at once when its run filed
+  nothing); a failed run's batch stays open, and one whose task carries
+  the no-agent label settles but is not closed while it carries it.
 - `internal/quickadd`: The quick-add line's grammar, the only place a task's
   tokens are read: `+project`, `@agent`, `*mode` or `*flag`, `!effort`,
   `cores:<choice>`, `mem:<choice>` and `#` relations at the start of a word,
@@ -539,6 +544,10 @@ labels, ntfy and auto-merge.
   answered under the running template's variant, and runs the template's
   refresh command in the pod before its turn (a failure goes ahead, with
   a notice).
+  While the turn runs, the text it streamed so far (the runtime's
+  `assistant.delta` events) is saved as the ask's draft (throttled, and
+  at each text block's end); recording the reply or dead-lettering the
+  ask or chat deletes it.
   An ask to a project's on-demand Session (`on_demand`) that finds it
   missing creates it from its template in the `ask-session-templates`
   ConfigMap and waits for it to be ready; an ask to a Session being
@@ -810,8 +819,9 @@ labels, ntfy and auto-merge.
   (internal/graph, bounded in size, complexity, time and concurrency; with
   `Accept: text/event-stream`, a stream of answers on a stream slot, the
   `builds` subscription's) and `GET /api/tasks/{id}/events`, a server-sent
-  event stream of a task's summary, its transcript entries and its live
-  runs' stored output, polled from the database and resumed from a cursor.
+  event stream of a task's summary, its transcript entries, its live
+  runs' stored output and its asks' drafts, polled from the database and
+  resumed from a cursor.
   `TokenHandler` serves the same routes on the token listener
   (`GORDON_API_LISTEN_ADDR`, off by default) to native clients with an API
   token in `Authorization: Bearer`, never trusting `X-authentik-*` (it

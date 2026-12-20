@@ -100,8 +100,10 @@ func TestTitleOnlyCreationAsksLateMigrationBeforeVikunjaDrop(t *testing.T) {
 	names := store.MigrationNamesV2()
 	applyV2Between(t, s, names[slices.Index(names, titleOnlyCreationAsks)+1], dropTaskKeyVikunjaID)
 	storetest.Exec(t, dbURL, `DELETE FROM schema_migrations_v2 WHERE name = $1`, titleOnlyCreationAsks)
-	if applied, err := s.Migrate(ctx); err != nil || applied != 2 {
-		t.Fatalf("late title-only migration and the drop applied %d migrations: %v; want 2, nil", applied, err)
+	// The late migration and the drop, then the migrations keyed after it.
+	want := 2 + len(v2MigrationsAfter(t, dropTaskKeyVikunjaID))
+	if applied, err := s.Migrate(ctx); err != nil || applied != want {
+		t.Fatalf("late title-only migration and the drop applied %d migrations: %v; want %d, nil", applied, err, want)
 	}
 	assertAskRef(t, s, id, "creation/title-only")
 }
