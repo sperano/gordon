@@ -2,7 +2,7 @@
 	// One tag of the settings page's tags: its colour and name, saved
 	// together, and its deletion, asked first.
 	import { failure } from './newtask';
-	import { normalizeTag, type Tag, type TagsApi } from './tags';
+	import { normalizeTag, type Refusal, type Tag, type TagsApi } from './tags';
 
 	interface Props {
 		tag: Tag;
@@ -10,11 +10,14 @@
 		/** The colours offered before the free picker. */
 		presets: string[];
 		/**
-		 * Called once a save or deletion went through: the list is read
-		 * again. The row stays disabled until it settles, so a second Save
+		 * Called once a save or deletion went through or was refused: the
+		 * list is read again, so a tag renamed or deleted elsewhere shows
+		 * as it now is instead of failing every retry. `refused` is the
+		 * refusal, for the card to show should this row not survive the
+		 * read. The row stays disabled until it settles, so a second Save
 		 * never sends the name this one just replaced.
 		 */
-		onchange: () => Promise<void> | void;
+		onchange: (refused?: Refusal) => Promise<void> | void;
 	}
 
 	let { tag, api, presets, onchange }: Props = $props();
@@ -34,11 +37,15 @@
 	async function run(write: () => Promise<unknown>) {
 		busy = true;
 		error = undefined;
+		let refused: Refusal | undefined;
 		try {
 			await write();
-			await onchange();
 		} catch (e) {
 			error = failure(e);
+			refused = { tag: tag.name, error };
+		}
+		try {
+			await onchange(refused);
 		} finally {
 			busy = false;
 		}

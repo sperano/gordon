@@ -16,6 +16,12 @@ export interface Tag extends TaskTag {
 	tasks: number;
 }
 
+/** A settings row's refused save or deletion: the tag it named and why. */
+export interface Refusal {
+	tag: string;
+	error: string;
+}
+
 /** The fields of a tag a task reads. */
 export const TASK_TAG_FIELDS = 'tags { name color }';
 

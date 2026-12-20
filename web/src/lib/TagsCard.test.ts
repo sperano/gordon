@@ -125,7 +125,46 @@ describe('TagsCard', () => {
 		await fireEvent.click(within(row).getByRole('button', { name: 'Save' }));
 		await settle();
 		expect(within(row).getByRole('alert').textContent).toBe('a tag of that name already exists');
-		expect(a.list).toHaveBeenCalledTimes(1);
+		expect(a.list).toHaveBeenCalledTimes(2);
+		expect(screen.getAllByRole('alert')).toHaveLength(1);
+	});
+
+	it('reads the tags again after a save refused for a tag renamed elsewhere, and says so', async () => {
+		const a = api([[WEB], [{ ...WEB, name: 'site' }], []], {
+			update: vi.fn(async () => {
+				throw new Error('no such tag');
+			})
+		});
+		render(TagsCard, { api: a });
+		await settle();
+		await fireEvent.input(screen.getByLabelText('Name of web'), { target: { value: 'front' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await settle();
+		expect(a.update).toHaveBeenCalledWith('web', 'front', null);
+		expect(a.list).toHaveBeenCalledTimes(2);
+		expect(screen.queryByLabelText('Name of web')).toBeNull();
+		expect((screen.getByLabelText('Name of site') as HTMLInputElement).value).toBe('site');
+		expect(screen.getByRole('alert').textContent).toBe('Could not change web: no such tag');
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete…' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+		await settle();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('reads the tags again after a refused deletion', async () => {
+		const a = api([[WEB], []], {
+			remove: vi.fn(async () => {
+				throw new Error('database unavailable');
+			})
+		});
+		render(TagsCard, { api: a });
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete…' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+		await settle();
+		expect(a.list).toHaveBeenCalledTimes(2);
+		expect(screen.getByText('No tag yet.')).toBeTruthy();
+		expect(screen.getByRole('alert').textContent).toBe('Could not change web: database unavailable');
 	});
 
 	it('deletes a tag only once asked twice, then reads the tags again', async () => {
