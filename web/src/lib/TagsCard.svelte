@@ -30,7 +30,12 @@
 			const got = await api.list();
 			if (mine === latest) tags = got;
 		} catch (e) {
-			if (mine === latest) error = `Could not read the tags: ${failure(e)}`;
+			// The rows read before are dropped: after a save they would
+			// show the old name, and saving it again would find no such tag.
+			if (mine === latest) {
+				tags = undefined;
+				error = `Could not read the tags: ${failure(e)}`;
+			}
 		}
 	}
 

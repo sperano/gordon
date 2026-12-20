@@ -59,6 +59,22 @@ describe('TagsCard', () => {
 		expect((screen.getByLabelText('Name of web') as HTMLInputElement).value).toBe('web');
 	});
 
+	it('drops the rows read before when the read after a save fails', async () => {
+		const a = api([[WEB], new Error('database unavailable'), [{ ...WEB, name: 'site' }]]);
+		render(TagsCard, { api: a });
+		await settle();
+		await fireEvent.input(screen.getByLabelText('Name of web'), { target: { value: 'site' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await settle();
+		expect(a.update).toHaveBeenCalledWith('web', 'site', null);
+		expect(screen.getByRole('alert').textContent).toBe('Could not read the tags: database unavailable');
+		expect(screen.queryByLabelText('Name of web')).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+		await settle();
+		expect((screen.getByLabelText('Name of site') as HTMLInputElement).value).toBe('site');
+	});
+
 	it('saves a new name and colour together, then reads the tags again', async () => {
 		const a = api([[WEB], [{ name: 'front', color: '#abcdef', tasks: 1 }]]);
 		render(TagsCard, { api: a });
