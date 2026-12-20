@@ -27,8 +27,10 @@ import (
 // start), whether or not it holds the lease, so a row left running with
 // no Task frees its key and slot without waiting for a restart. It then
 // takes (or renews) the scheduler's worker lease and does
-// nothing while another worker holds it. It lists the live Tasks once it
-// holds the lease and claims nothing when that list fails: a key whose
+// nothing while another worker holds it. Holding it, Tick stops there
+// when no pending row is due or the running rows fill every slot, without
+// listing the live Tasks; otherwise it lists them and claims nothing when
+// that list fails: a key whose
 // earlier Task may still run is not taken for idle. A live Task no
 // running row owns holds its key and one slot. It holds the store's lock only
 // while it reads and writes the store: it reads the check runs before it
@@ -48,6 +50,9 @@ func (s *Scheduler) Tick(ctx context.Context, now time.Time) error {
 func (s *Scheduler) tick(ctx context.Context, now time.Time) error {
 	lease, held, err := s.store.AcquireLease(ctx, s.lease.Owner, s.lease.TTL)
 	if err != nil || !held {
+		return err
+	}
+	if claimable, err := s.anyClaimable(ctx, now); err != nil || !claimable {
 		return err
 	}
 	live, err := s.liveTasks(ctx)

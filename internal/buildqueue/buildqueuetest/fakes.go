@@ -168,6 +168,8 @@ type Tasks struct {
 	live []buildqueue.TaskRef
 	// Err, when set, fails every Live.
 	Err error
+	// Calls counts the calls to Live.
+	Calls int
 }
 
 // Run marks the Task name of build id live.
@@ -188,6 +190,7 @@ func (l *Tasks) End(name string) {
 func (l *Tasks) Live(context.Context) ([]buildqueue.TaskRef, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.Calls++
 	if l.Err != nil {
 		return nil, l.Err
 	}

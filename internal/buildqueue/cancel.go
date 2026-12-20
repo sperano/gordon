@@ -10,8 +10,9 @@ import (
 // Cancel stops a build: a queued or waiting one is cancelled at once, a
 // running one has its Task stopped first (a Stop error leaves it running).
 // A running build whose Task is still starting is cancelled at once; the
-// start stops the Task when it finds the row cancelled. Either way the key
-// is free for the next tick. ErrNotCancellable for a finished build,
+// start stops the Task when it finds the row cancelled. Either way the
+// row no longer holds its key; with WithLiveTasks, its Task holds the key
+// and a slot until it ended or is gone. ErrNotCancellable for a finished build,
 // store.ErrBuildNotFound for an unknown id.
 //
 // Stop runs outside the store's lock. When the build moved on meanwhile, Cancel

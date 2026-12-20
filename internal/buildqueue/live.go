@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/sperano/gordon/internal/store"
 )
@@ -34,6 +35,31 @@ func (s *Scheduler) liveTasks(ctx context.Context) ([]TaskRef, error) {
 		return nil, fmt.Errorf("list the live build tasks: %w", err)
 	}
 	return live, nil
+}
+
+// anyClaimable: some pending row is due at now and the running rows
+// leave a slot free, so a tick may claim one and needs the live Tasks.
+// The live Tasks can only hold more keys and slots, never free one.
+func (s *Scheduler) anyClaimable(ctx context.Context, now time.Time) (bool, error) {
+	var active []store.ImageBuild
+	err := s.store.Locked(ctx, func(tx Tx) (err error) {
+		active, err = tx.ListActive(ctx)
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+	var running int
+	var pendingDue bool
+	for _, b := range active {
+		switch {
+		case b.State == store.BuildRunning:
+			running++
+		case isPending(b.State) && due(b, now):
+			pendingDue = true
+		}
+	}
+	return pendingDue && running < s.maxRunning, nil
 }
 
 // occupancy is what holds the keys and the slots: the running rows and
