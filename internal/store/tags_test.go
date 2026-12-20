@@ -139,7 +139,8 @@ func TestSetTaskTagsMarksTheTaskChanged(t *testing.T) {
 }
 
 // TestSetTaskTagsRefusals: a bad name, too many tags, an archived task
-// and a missing one are refused, and nothing is written.
+// and a missing one are refused, and nothing is written; the most tags
+// are taken, duplicates not counted.
 func TestSetTaskTagsRefusals(t *testing.T) {
 	owner, web, dbURL := webStore(t)
 	id := gordonID(t, owner, 104)
@@ -155,6 +156,10 @@ func TestSetTaskTagsRefusals(t *testing.T) {
 	}
 	if _, err := web.SetTaskTags(ctx, id, tooMany[:store.MaxTaskTags]); err != nil {
 		t.Fatalf("the most: %v", err)
+	}
+	// Duplicates are dropped before the count: one more name, but no new tag.
+	if _, err := web.SetTaskTags(ctx, id, append(tooMany[:store.MaxTaskTags:store.MaxTaskTags], "A")); err != nil {
+		t.Fatalf("the most with a duplicate: %v", err)
 	}
 	if _, err := web.SetTaskTags(ctx, id, nil); err != nil {
 		t.Fatal(err)

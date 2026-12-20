@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
+import { TASK_TAG_FIELDS } from './tags';
 import { entry, stream, thread } from './thread.fixture';
 import {
 	ballOf,
@@ -81,6 +82,8 @@ describe('task field list', () => {
 		// An object field's own selection ({ name color }) is not a summary field.
 		const fields = line![1].replace(/\{[^}]*\}/g, '').trim().split(/\s+/).sort();
 		expect(fields).toEqual(Object.keys(SUMMARY_FIELDS).sort());
+		// The strip above drops the tags' own selection: it is the one a task reads.
+		expect(line![1]).toContain(TASK_TAG_FIELDS);
 	});
 });
 

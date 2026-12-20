@@ -113,11 +113,22 @@ func TestDeleteTag(t *testing.T) {
 	}
 }
 
-// TestTagsComplexity: the tags query weighs the most tags it reads.
+// TestTagsComplexity: the tags query weighs the most tags it reads, and
+// each tag mutation a command's cost.
 func TestTagsComplexity(t *testing.T) {
 	cfg := graph.NewConfig(&graph.Resolver{})
 	if got := cfg.Complexity.Query.Tags(3); got != 1+3+store.MaxListedTags {
 		t.Errorf("tags complexity = %d, want %d", got, 1+3+store.MaxListedTags)
+	}
+	m := cfg.Complexity.Mutation
+	for name, got := range map[string]int{
+		"setTags":   m.SetTags(3, 1, nil),
+		"updateTag": m.UpdateTag(3, "a", "b", "#000000"),
+		"deleteTag": m.DeleteTag(3, "a"),
+	} {
+		if got != 3+graph.CommandCost {
+			t.Errorf("%s complexity = %d, want %d", name, got, 3+graph.CommandCost)
+		}
 	}
 }
 
