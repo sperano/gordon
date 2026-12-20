@@ -196,6 +196,26 @@ describe('CommandRow', () => {
 		expect(screen.queryByRole('group', { name: 'Finish or stop' })).toBeNull();
 	});
 
+	it('shows run setup for an accounts-only row', () => {
+		render(CommandRow, {
+			commands: [],
+			accounts: {
+				choices: [{ name: 'primary', default: true }],
+				current: '',
+				live: false
+			},
+			sent: [],
+			busy: new Set<string>(),
+			onsend: vi.fn(),
+			onretry: vi.fn()
+		});
+
+		const setup = within(screen.getByRole('group', { name: 'Run setup' }));
+		expect(setup.getByRole('combobox', { name: 'Change account' })).toBeTruthy();
+		expect(screen.queryByRole('group', { name: 'Actions' })).toBeNull();
+		expect(screen.queryByRole('group', { name: 'Finish or stop' })).toBeNull();
+	});
+
 	it('shows nothing with no command and nothing sent', () => {
 		setup([]);
 		expect(screen.queryByRole('region', { name: 'Commands' })).toBeNull();
