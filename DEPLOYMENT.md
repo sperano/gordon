@@ -1117,7 +1117,8 @@ quote `{{.alerts}}`.
   description links it to that cause's latest batch preceding the task
   and records a one-line notice there, atomically with task creation.
   A retry repairs missing links using the stored task and its creation time,
-  without duplicate relations or notices. Exact-cause lookups use the GIN
+  without duplicate relations or notices. A retry of a soft-deleted triage
+  task creates no relations or batch notices. Exact-cause lookups use the GIN
   index added by `202612200427_alert_batch_cause_index.sql`.
   This transactional index build deliberately takes a `SHARE` lock on
   `alert_batches`: writes from old pods wait until the migration commits;
