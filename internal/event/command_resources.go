@@ -39,6 +39,23 @@ func (c Command) validResources() error {
 	return nil
 }
 
+// validAccount checks a set-account: its account, no other argument, and
+// an account on no other command.
+func (c Command) validAccount() error {
+	switch {
+	case c.Name != CommandSetAccount:
+		return fmt.Errorf("%w: only set-account takes an account", ErrMalformed)
+	case c.Account == nil:
+		return fmt.Errorf("%w: set-account needs an account", ErrMalformed)
+	case c.Resources != nil || c.Agent != "" || c.Relation != nil || c.Text != "" || c.Subtask != nil || c.Flag != nil ||
+		c.FixSuggestions != nil || c.Message != 0 || c.Chain != 0 || c.subtaskArgsSet():
+		return fmt.Errorf("%w: set-account takes only its account", ErrMalformed)
+	case !validChoice(*c.Account):
+		return fmt.Errorf("%w: account must be empty or at most %d bytes of printable UTF-8", ErrMalformed, MaxChoiceLength)
+	}
+	return nil
+}
+
 // validChoice reports a choice name of at most MaxChoiceLength bytes of
 // printable UTF-8 ("" names none). The router still checks it is a
 // configured choice.

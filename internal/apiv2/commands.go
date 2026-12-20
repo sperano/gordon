@@ -94,6 +94,8 @@ type commandBody struct {
 	Project string `json:"project"`
 	// Resources are a set-resources' cores and memory choices.
 	Resources *event.CommandResources `json:"resources"`
+	// Account is a set-account's account choice ("" for none).
+	Account *string `json:"account"`
 }
 
 // CommandAccepted is the body of an accepted command: the worker decides
@@ -197,7 +199,8 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	c := event.Command{Key: key, Task: row.Key, Name: body.Command, Agent: body.Agent, Relation: body.Relation,
 		Message: body.Message, Text: body.Text, Proposals: body.Proposals,
-		FixSuggestions: body.FixSuggestions, Project: body.Project, Resources: body.Resources}
+		FixSuggestions: body.FixSuggestions, Project: body.Project, Resources: body.Resources,
+		Account: body.Account}
 	if slices.Contains(event.AgentCommands, c.Name) || slices.Contains(event.GordonCommands, c.Name) {
 		writeJSON(w, http.StatusBadRequest, Error{Error: ErrAgentCommand})
 		return

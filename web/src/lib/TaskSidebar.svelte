@@ -67,7 +67,7 @@
 							<span class="dot {run.state}" aria-hidden="true"></span>
 							<span class="name">{run.name}</span>
 							<span class="meta">
-								{run.agent ?? run.family} · {run.state}{run.phase ? ` (${run.phase})` : ''}
+								{run.agent ?? run.family}{run.account ? ` · ${run.account}` : ''} · {run.state}{run.phase ? ` (${run.phase})` : ''}
 								{#if run.generation > 1}· generation {run.generation}{/if}
 							</span>
 							<time class="meta" datetime={run.createdAt} title={formatTime(run.createdAt)}>{age(run.createdAt, now)}</time>

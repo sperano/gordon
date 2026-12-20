@@ -97,6 +97,13 @@ type Runner struct {
 	// pinned to that architecture (dispatch arch_labels) uses instead of
 	// Image.
 	ArchImages map[string]string `json:"arch_images,omitempty"`
+	// Accounts maps the name of each subscription account a task may
+	// choose (tasks.account) to its credential Secret; DefaultAccount
+	// names the one a run takes without a choice ("" for
+	// CredentialSecret). Without accounts, every run takes
+	// CredentialSecret (accounts.go).
+	Accounts       map[string]string `json:"accounts,omitempty"`
+	DefaultAccount string            `json:"default_account,omitempty"`
 }
 
 // Variant is one assignable agent (vikunjaSpawners.variants): its name

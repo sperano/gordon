@@ -602,6 +602,12 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if r, err := ws.TaskResources(ctx, 2); err != nil || r != (route.Resources{Cores: "cores-8", Memory: "16Gi"}) {
 		t.Fatalf("worker TaskResources = %+v, %v; want cores-8 16Gi", r, err)
 	}
+	if _, err := ws.SetAccount(ctx, "task/2", "set-account:task/2:primary:k", 2, "primary"); err != nil {
+		t.Fatalf("worker SetAccount: %v", err)
+	}
+	if account, err := ws.TaskAccount(ctx, 2); err != nil || account != "primary" {
+		t.Fatalf("worker TaskAccount = %q, %v; want primary", account, err)
+	}
 	gid := int64(count(t, dbURL, `SELECT id FROM tasks WHERE task_key = 2`))
 	if changed, err := ws.EditAskDescription(ctx, gid, "Ask *edit*", "claude-opus"); err != nil || !changed {
 		t.Fatalf("worker EditAskDescription = %v, %v; want changed", changed, err)

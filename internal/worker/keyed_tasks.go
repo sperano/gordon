@@ -45,7 +45,7 @@ func (k KeyedTasks) Task(ctx context.Context, key int64) (event.Task, error) {
 // as its id, its project's id from the configuration (0 for a
 // project Gordon does not route), its labels as their creators made
 // them, its agent as its one assignee, its origin, its mode and ops
-// target, its creator (Gordon's service user when Gordon created it
+// target, its account choice, its creator (Gordon's service user when Gordon created it
 // on its own: store.GordonTask.CreatedByGordon; a task imported from
 // Vikunja, the creator it had there; none otherwise, which no owner check accepts),
 // and its Gordon id as its index.
@@ -53,7 +53,7 @@ func (k KeyedTasks) gordonTask(g store.GordonTask) event.Task {
 	t := event.Task{ID: g.Row.Key, GordonID: g.ID, GordonOnly: true, ProjectID: k.projectID(g.Row.Project),
 		Title: g.Row.Title, Description: g.Description, Done: g.Done(), Labels: []string{}, Assignees: []string{},
 		Index: g.ID, CreatedBy: g.Creator, Origin: string(g.Row.Origin), Mode: string(g.Row.Mode),
-		OpsTarget: g.Row.OpsTarget}
+		OpsTarget: g.Row.OpsTarget, Account: g.Row.Account}
 	if g.CreatedByGordon() {
 		t.CreatedBy = k.Config.Policy.ServiceUser
 	}

@@ -46,30 +46,63 @@ func TestCommandSetAgent(t *testing.T) {
 	}
 }
 
+// withAccount is an open task of agent whose row chose account.
+func withAccount(agent, account string) *event.Task {
+	t := openTask(nil, agent)
+	t.Account = account
+	return t
+}
+
+// TestCommandSetAgentAccount: a task's account choice keeps the agent
+// it may move to: one whose runner lists it, or whose runner lists no
+// accounts (it ignores the choice), and any agent without a choice.
+func TestCommandSetAgentAccount(t *testing.T) {
+	for _, c := range []struct{ name, agent, account string }{
+		{"runner lists the account", "claude-sonnet", "secondary"},
+		{"runner without accounts", "gpt-sol", "secondary"},
+		{"no account choice", "claude-sonnet", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, fd := decideCmd(t, accountsRouter(), setAgent(c.agent),
+				route.State{Task: withAccount("claude-opus", c.account)}, replay.Ledger{})
+			expectFamily(t, fd, run.TaskCommand, route.Act, "")
+			want := []action.Action{{Key: "set-agent:task/5:" + c.agent + ":" + cmdKey,
+				Kind: action.SetAgent, Target: "task/5", Value: c.agent}}
+			if !slices.Equal(fd.Actions, want) {
+				t.Errorf("actions %+v, want %+v", fd.Actions, want)
+			}
+		})
+	}
+}
+
 // TestCommandSetAgentRefusals: a set-agent writes nothing on a done
 // task, a no-agent one, or one whose agent run is live; an unknown
-// agent is rejected.
+// agent is rejected, and so is one whose runner lists accounts but not
+// the task's choice.
 func TestCommandSetAgentRefusals(t *testing.T) {
 	live := replay.Ledger{Runs: []route.RunRecord{liveRun}}
 	for _, c := range []struct {
 		name    string
+		r       route.Router
 		agent   string
 		task    *event.Task
 		led     replay.Ledger
 		outcome route.Outcome
 		reason  string
 	}{
-		{"unknown agent", "eric", openTask(nil, "claude-opus"), replay.Ledger{}, route.Reject,
+		{"unknown agent", router(), "eric", openTask(nil, "claude-opus"), replay.Ledger{}, route.Reject,
 			route.ReasonUnknownAgent},
-		{"done", "claude-sonnet", &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true, Assignees: []string{"claude-opus"}},
+		{"done", router(), "claude-sonnet", &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true, Assignees: []string{"claude-opus"}},
 			replay.Ledger{}, route.Ignore, route.ReasonTaskDone},
-		{"no-agent label", "claude-sonnet", openTask([]string{"no-agent"}), replay.Ledger{}, route.Ignore,
+		{"no-agent label", router(), "claude-sonnet", openTask([]string{"no-agent"}), replay.Ledger{}, route.Ignore,
 			route.ReasonNoAgentLabel},
-		{"live run", "claude-sonnet", openTask(nil, "claude-opus"), live, route.Ignore,
+		{"live run", router(), "claude-sonnet", openTask(nil, "claude-opus"), live, route.Ignore,
 			route.ReasonRunActive},
+		{"account the runner does not list", accountsRouter(), "claude-sonnet",
+			withAccount("gpt-sol", "tertiary"), replay.Ledger{}, route.Reject, route.ReasonUnknownAccount},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			d, fd := decideCmd(t, router(), setAgent(c.agent), route.State{Task: c.task}, c.led)
+			d, fd := decideCmd(t, c.r, setAgent(c.agent), route.State{Task: c.task}, c.led)
 			expectFamily(t, fd, run.TaskCommand, c.outcome, c.reason)
 			if len(fd.Actions) != 0 || d.StatusChange != nil {
 				t.Errorf("decision %+v writes", d)

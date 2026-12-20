@@ -169,6 +169,9 @@ type Task struct {
 	// command sets them (CommandSetMode, an ops create-task).
 	Mode      string `json:"mode,omitempty"`
 	OpsTarget string `json:"ops_target,omitempty"`
+	// Account is the task row's subscription account choice, "" for
+	// none: set-agent refuses an agent whose runner cannot run it.
+	Account string `json:"account,omitempty"`
 }
 
 // OriginGlobalChat is the origin of the one task holding the global chat.

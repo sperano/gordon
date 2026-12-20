@@ -21,6 +21,12 @@ function show(runs: RunSummary[]) {
 }
 
 describe('TaskSidebar runs', () => {
+	it('shows the account a run ran on after its agent, and nothing for none', () => {
+		show([{ ...base, account: 'secondary' }, { ...base, name: 'grdn-7-plain', account: null }]);
+		const metas = [...document.querySelectorAll('li span.meta')].map((m) => m.textContent?.replace(/\s+/g, ' ').trim());
+		expect(metas).toEqual(['claude-opus · secondary · finished (Succeeded)', 'claude-opus · finished (Succeeded)']);
+	});
+
 	it('shows how an ended run ended: exit, duration, head, message and final answer', () => {
 		show([
 			{

@@ -17,11 +17,11 @@ import (
 // newTaskCmdKey is the command key of the create-task actions.
 const newTaskCmdKey = "web-k1"
 
-// typedSpec is a do task for claude-opus, local, at effort high,
-// child of task 40 and blocked by task 41 (both imported).
+// typedSpec is a do task for claude-opus on account primary, local, at
+// effort high, child of task 40 and blocked by task 41 (both imported).
 func typedSpec() route.NewTaskSpec {
 	return route.NewTaskSpec{Title: "Fix the parser", Description: "<p>Do it.</p>", Project: "hollingsworth",
-		Agent: "claude-opus", Mode: event.NewTaskDo, Effort: "high", Cores: "cores:8", Memory: "memory:16",
+		Agent: "claude-opus", Mode: event.NewTaskDo, Effort: "high", Cores: "cores:8", Memory: "memory:16", Account: "primary",
 		Labels:    []string{"chain", route.LocalLabel},
 		Relations: []route.NewTaskRelation{{Kind: "parenttask", Other: 40}, {Kind: "blocked", Other: 41}}}
 }
@@ -76,7 +76,7 @@ func TestCreateTask(t *testing.T) {
 	got := g.get(id)
 	want := gordonTask{createKey: "task:3/" + newTaskCmdKey, desc: "<p>Do it.</p>", row: store.TaskRow{Key: id,
 		Project: "hollingsworth", Title: "Fix the parser", Status: store.StatusBacklog, Mode: store.ModeDo,
-		Agent: "claude-opus", Effort: "high", Cores: "cores:8", Memory: "memory:16", Local: true},
+		Agent: "claude-opus", Effort: "high", Cores: "cores:8", Memory: "memory:16", Account: "primary", Local: true},
 		labels: []store.TaskLabel{{Title: "chain", CreatedBy: gordon}, {Title: route.LocalLabel, CreatedBy: gordon}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("task %+v\nwant %+v", got, want)

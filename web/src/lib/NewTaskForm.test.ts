@@ -136,6 +136,7 @@ describe('NewTaskForm', () => {
 					effort: '',
 					cores: 'cores:8',
 					memory: 'memory:16',
+					account: '',
 					local: true,
 					manualSteps: false,
 					autoMerge: false,
@@ -153,6 +154,26 @@ describe('NewTaskForm', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
 		await settle();
 		expect(created[1]).toMatchObject({ key: 'k2', send: true });
+	});
+
+	it('offers the accounts of the chosen agent, resets the choice when the new agent lacks it, and sends it', async () => {
+		const { created } = mount();
+		expect(screen.queryByLabelText('Account')).toBeNull();
+		await choose('Agent', 'claude-opus');
+		expect(
+			within(field<HTMLSelectElement>('Account')).getAllByRole('option').map((o) => o.textContent)
+		).toEqual(['Default (primary)', 'primary', 'secondary']);
+		await choose('Account', 'secondary');
+		expect(field<HTMLSelectElement>('Account').value).toBe('secondary');
+		await choose('Agent', 'deepseek');
+		expect(screen.queryByLabelText('Account')).toBeNull();
+		await choose('Agent', 'claude-opus');
+		expect(field<HTMLSelectElement>('Account').value).toBe('');
+		await choose('Account', 'secondary');
+		await fireEvent.input(field('Title'), { target: { value: 'Why' } });
+		await fireEvent.keyDown(field('Title'), { key: 'Enter', ctrlKey: true });
+		await settle();
+		expect(created.map((c) => c.draft.account)).toEqual(['secondary']);
 	});
 
 	it('asks now on Ctrl+Enter and saves for later on the form\'s Enter', async () => {
