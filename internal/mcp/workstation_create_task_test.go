@@ -129,9 +129,10 @@ func TestWorkstationCreateTaskRefusals(t *testing.T) {
 	if msg := f.callError(ToolCreateTask, `{"project":"nowhere","title":"T","mode":"do"}`); msg != `project "nowhere" is not configured in Gordon` {
 		t.Errorf("unconfigured project: %q", msg)
 	}
-	cmds.err = store.ErrAgentCommandLimit
-	if msg := f.callError(ToolCreateTask, `{"project":"gordon","title":"T","mode":"do"}`); msg != "the limit of 5 "+
-		"created tasks per 1h0m0s for tasks filed without task_id, or of 20 for all agents, is reached, retry later" {
+	cmds.err = &store.AgentLimitError{Budget: store.RunBudget, Limit: store.LimitProjectCommands,
+		Max: store.MaxAgentProjectCommands, FreesAt: testFreesAt}
+	if msg := f.callError(ToolCreateTask, `{"project":"gordon","title":"T","mode":"do"}`); msg != "the agent limit "+
+		"of 60 filed tasks in total within 1h0m0s is reached; room frees up at 2026-12-20T15:04:05Z, retry then" {
 		t.Errorf("limit: %q", msg)
 	}
 	if len(cmds.accepted) != 0 {

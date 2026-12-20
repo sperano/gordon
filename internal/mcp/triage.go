@@ -254,10 +254,9 @@ func (s *Server) fileTriageTask(ctx context.Context, _ int64, raw json.RawMessag
 	if err := c.Validate(); err != nil {
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 	}
-	_, dup, err := s.reads.Commands.AcceptAgentCommand(ctx, c)
+	_, dup, err := s.reads.Commands.AcceptAgentCommand(ctx, c, store.RunBudget)
 	if errors.Is(err, store.ErrAgentCommandLimit) {
-		return nil, fail(ResultRefused, "the cluster triage reached its limit of %d filed tasks per %s, retry later",
-			store.MaxAgentProjectCommands, store.AgentCommandWindow)
+		return nil, limitRefusal(err)
 	}
 	if err != nil {
 		return nil, s.unavailable("inbox", err)

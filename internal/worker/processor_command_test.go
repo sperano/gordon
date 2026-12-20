@@ -107,7 +107,7 @@ func TestRefusedAgentCommandNotesItsVerdict(t *testing.T) {
 	e.proc.State.TaskPRs = e.store
 	c := event.Command{Key: event.AgentKeyPrefix + "move_task-r1", Task: implementTaskID, Name: event.CommandMove,
 		Project: "nowhere"}
-	key, _, err := e.store.AcceptAgentCommand(ctx, c)
+	key, _, err := e.store.AcceptAgentCommand(ctx, c, store.RunBudget)
 	if err != nil {
 		t.Fatal(err)
 	}

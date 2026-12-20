@@ -129,11 +129,10 @@ func (s *Server) sendForOwnerTo(ctx context.Context, tool string, t scoped, w wr
 	if err := c.Validate(); err != nil {
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 	}
-	_, dup, err := s.reads.Commands.AcceptAskOwnerCommand(ctx, c, agent)
+	_, dup, err := s.reads.Commands.AcceptAskOwnerCommand(ctx, c, agent, budgetOf(ctx))
 	switch {
 	case errors.Is(err, store.ErrAgentCommandLimit):
-		return nil, fail(ResultRefused, "the task reached its limit of %d writes per %s, retry later",
-			store.MaxAgentCommandsPerTask, store.AgentCommandWindow)
+		return nil, limitRefusal(err)
 	case errors.Is(err, event.ErrMalformed):
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 	case err != nil:

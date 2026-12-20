@@ -232,9 +232,11 @@ func TestFileTriageTaskRefusesBadArguments(t *testing.T) {
 
 func TestFileTriageTaskLimitAndFailures(t *testing.T) {
 	f, cmds := triageFixture(t)
-	cmds.err = store.ErrAgentCommandLimit
+	cmds.err = &store.AgentLimitError{Budget: store.RunBudget, Limit: store.LimitProjectCommands,
+		Max: store.MaxAgentProjectCommands, FreesAt: testFreesAt}
 	args := `{"project":"gordon","title":"T","fingerprint":"a/B/c/D"}`
-	if got := f.callError(ToolFileTriageTask, args); got != "the cluster triage reached its limit of 20 filed tasks per 1h0m0s, retry later" {
+	if got := f.callError(ToolFileTriageTask, args); got != "the agent limit of 60 filed tasks in total within "+
+		"1h0m0s is reached; room frees up at 2026-12-20T15:04:05Z, retry then" {
 		t.Errorf("limit: %q", got)
 	}
 	cmds.err = errors.New("db down")
