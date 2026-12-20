@@ -107,8 +107,9 @@ so that two changes granting different tables edit different lines.
   - `alert_causes` (each alert cause's counts, pending events, queue and
     cooldown: `UPDATE` of every column but `key` and `first_seen_at`;
     nothing deleted)
-  - `alert_batches` (each triage batch: `UPDATE` of `task_id` only, in the
-    transaction that inserts it; nothing deleted)
+  - `alert_batches` (each triage batch: `UPDATE` of `task_id`, in the
+    transaction that inserts it, and of `settled_at`, by the alert pass,
+    only; nothing deleted)
   - `global_session` (the global chat's Session: "Global conversation";
     `UPDATE` of `running_template`, `running_revision`, `running_uid` and
     `running_at` only, never the owner's choice; nothing deleted)
@@ -409,7 +410,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_KELOS_BUSY_DELAY` | `30s` | wait of a submission deferred by a full variant limit, a held branch, a task answered by another run or a timed-out wait for the admission lock |
 | `GORDON_ARGOCD_NAMESPACE` | empty (off) | where the worker reads ArgoCD Applications (`get` on `applications.argoproj.io`), through the Kubernetes API, token and CA above, for the post-merge steps that wait for a sync; off, such a step cannot be declared |
 | `GORDON_START_NOTICE` | `terse` | a task's start notice's form, recorded on the task's thread in Gordon (never posted elsewhere): `terse` is only the Kelos Task's name, linked to the task's page (plain, without `GORDON_WEB_URL`); `verbose` is the opener, the MODEL / EFFORT / KELOS TASK table, the `gordon` link to the task's page and the closer. Neither carries a marker. Gordon posts no start notice on a pull request. Any other value refuses the worker. Its former name, `GORDON_VIKUNJA_START_NOTICE`, is ignored (listed among the removed settings below). sillage, which parsed the verbose form as a start announcement posted on Vikunja, no longer finds one there |
-| `GORDON_WEB_URL` | empty | the web app's base URL (`https://gordon.spe.quebec`): the start, restart and failure notices link the task's page, `<web>/tasks/<Gordon id>` (on a pull request, only the failure notice links it: the task its `kelos/task-<Gordon id>` branch names, only on a private repository); unset, or a task without a row, no link. The chain notices link each task's page by its Gordon id, `<web>/tasks/<Gordon id>`; unset, they name it unlinked |
+| `GORDON_WEB_URL` | empty | the web app's base URL (`https://gordon.spe.quebec`): the start, restart and failure notices link the task's page, `<web>/tasks/<Gordon id>` (on a pull request, only the failure notice links it: the task its `kelos/task-<Gordon id>` branch names, only on a private repository); unset, or a task without a row, no link. The chain notices, and an alert batch's summary, link each task's page by its Gordon id, `<web>/tasks/<Gordon id>`; unset, they name it unlinked |
 | `GORDON_RUN_EVENTS` | `off` | `on`: the worker reads each run's output from its pods and stores it ("Run events"); needs `GORDON_RUN_EVENTS_CLUSTER` (the run keys' cluster; its former name `GORDON_LUCARNE_CLUSTER` is still read while it is unset) and the pod RBAC in `kelos-agents`. Any other value refuses the worker. `GORDON_LUCARNE_API_URL`, which pointed the follower at Lucarne's API, is a removed setting: ignored and logged |
 | `GORDON_RUN_EVENTS_FOLLOWERS` | `8` | runs one worker follows at once, each holding up to 64 MiB in memory while followed (its retained events and as much of replay); at least 1 |
 | `GORDON_RUN_EVENTS_RETENTION` | `720h` | how long a stored run stream is kept after its last write (its end, for a finished run) |
@@ -1111,6 +1112,41 @@ quote `{{.alerts}}`.
   `causes`: never an alert's free text. Its run ends the task waiting on
   the owner, with its run events, report and `/cost` page like any task
   run's.
+- **Settling a batch.** Each alert pass also reads the open batches (at
+  most `store.MaxOpenAlertBatches`, 100, the unsettled first, each
+  oldest first; a settled one whose task carries the no-agent label is
+  not read until the label goes). A batch's run files its
+  tasks through `file_triage_task`, each holding the cause keys it
+  covers; Gordon pairs them by that text, as it does a cause's later
+  firings, never by what the run reports:
+  - **Links.** Each `cluster-triage` task, of any project, whose
+    description holds one of the batch's keys (on its own, as above)
+    and that was created since the batch (filed by its run) or is open
+    and older (found open), is related (`related`) to the batch's task,
+    from the first pass that sees it, so the batch's relations and graph
+    list them while the run works.
+  - **Summary.** Once the batch's newest triage run finished (a limit
+    restart's retry is a run of its own), no run of the task is live (an
+    owner's follow-up included), and no `file_triage_task` command
+    received before the run ended is still to create its task (its
+    delivery undecided or its `create-task` unwritten), a notice on the
+    batch's task gives one line per cause: its key, then "FILED" with the
+    tasks created for it, else "ALREADY OPEN" with the open ones found,
+    else "NOTHING FILED", each task linked to its page when
+    `GORDON_WEB_URL` is set. The cluster triage has no comment tool, so
+    an open task it found is named, not commented on. A failed run's
+    summary opens with "RUN FAILED": the batch stays open, never closed
+    by Gordon, until a retry of the run succeeds.
+  - **Close.** A succeeded run's summary settles the batch
+    (`alert_batches.settled_at`): it links nothing more. With no task
+    linked, it is closed at once (done, or won't do under the won't-do
+    label), after a notice saying its run filed nothing; otherwise it
+    is closed, after a notice, on the first pass that finds every task
+    related to it closed (done or won't do) and no run of it live. A
+    batch task carrying `policy.no_agent_label` is the owner's: it
+    settles but Gordon does not close it while it carries the label;
+    once the label goes, it closes as above (with no task linked, after
+    the nothing-filed notice).
 - **The limit.** At `max_runs_per_day` batches in the rolling 24 hours
   (the alert triage's own, apart from the pod watcher's), nothing is
   dropped: the causes stay queued, one notice on the newest batch's task
@@ -1119,7 +1155,8 @@ quote `{{.alerts}}`.
 - **Comments** are notices on the task's thread, signed by
   `policy.service_user`, recorded once per key
   (`gordon/alert-fired/<cause>/<N>`, `gordon/alert-resolved/<cause>/<end>`,
-  `gordon/alert-limit/<batch>`), their times in Los Angeles time, then
+  `gordon/alert-limit/<batch>`, `gordon/alert-summary/<batch>/<run>`,
+  `gordon/alert-batch-done/<batch>`), their times in Los Angeles time, then
   UTC.
 
 What the deployment must add for it: the token Secret mounted on the
@@ -2055,8 +2092,8 @@ behaviour.
   `gordon_alert_triage_runs_dispatched_total` (batches queued, one triage run each),
   `gordon_alert_triage_deferrals_total` (alert passes that held due causes back at the daily run limit),
   `gordon_alert_triage_passes_total{result}` (`ok`, `error`),
-  `gordon_alert_comments_total{kind}` (`alert-fired`, `alert-resolved`, `alert-limit`: the comments the alert
-  pass recorded),
+  `gordon_alert_comments_total{kind}` (`alert-fired`, `alert-resolved`, `alert-limit`, `alert-summary`,
+  `alert-batch-done`: the comments the alert pass recorded),
   plus the Go and process collectors. `gordon_action_attempts_total`'s
   `kind` includes `assign`, `sync-label`, `cancel-run`, `retract-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `close-pull-request`, `create-push-task` and `create-major-task`.
 
