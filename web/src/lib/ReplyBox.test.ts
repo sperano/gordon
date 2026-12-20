@@ -238,7 +238,8 @@ describe('ReplyBox autofocus', () => {
 		await rerender({ modes: ['ASK'] });
 		expect(document.activeElement).toBe(box());
 		box().blur();
-		await rerender({ pending: [item()] });
+		await rerender({ modes: [] });
+		await rerender({ modes: ['ASK'] });
 		expect(document.activeElement).toBe(document.body);
 	});
 });
