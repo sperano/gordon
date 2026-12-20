@@ -240,6 +240,12 @@ describe('rowCommands', () => {
 		expect(restarts('WAITING_ON_YOU', [{ family: 'task-implement', state: 'finished', phase: null }])).toBe(0);
 	});
 
+	it('offers no restart of a failed latest run while an agent run of the task is live', () => {
+		const review = { family: 'pr-review', state: 'finished', phase: 'Failed' };
+		expect(restarts('REVIEW', [review, { family: 'task-implement', state: 'active', phase: 'Running' }])).toBe(0);
+		expect(restarts('REVIEW', [review, { family: 'task-implement', state: 'finished', phase: 'Succeeded' }])).toBe(1);
+	});
+
 	it('offers no restart on a closed, archived or deleted task', () => {
 		expect(restarts('DONE', [failed])).toBe(0);
 		expect(restarts('WONT_DO', [failed])).toBe(0);

@@ -156,7 +156,9 @@ labels, ntfy and auto-merge.
   Renovate major tasks (one per major update a
   Renovate pull request of an opted-in repository proposes); the model-free
   commands (`task-command`: start, cancel, restart (the latest model run,
-  `route.RestartFamilies`, which failed, submitted again), close as
+  `route.RestartFamilies`, which failed, submitted again; the web app,
+  the `/v2/` API and the ask tool `restart_task` alone, no one-word
+  comment), close as
   won't do, re-review,
   merge when green, set relation (refused with `relation-cycle` when a
   parent or a blocker would close a cycle, from the fresh task and Gordon's

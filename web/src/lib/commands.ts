@@ -309,7 +309,8 @@ export function hasLiveRun(runs: Pick<RunSummary, 'family' | 'state'>[]): boolea
  * archived one, read-only, one already started (STARTED) or one whose
  * agent run is live (the worker answers it as a duplicate); a restart an
  * open task, neither archived nor deleted, whose latest run failed
- * (latestRunFailed); a re-review needs a pull request, a merge when
+ * (latestRunFailed) and none of whose agent runs is live (the worker
+ * refuses it as running); a re-review needs a pull request, a merge when
  * green and both closes an open task, a cancel a running or queued one, a delete any task but an archived or
  * deleted one, always asked first. The worker decides from the fresh task
  * and may still refuse; the thread then says why. A close asks first only
@@ -332,7 +333,7 @@ export function rowCommands(
 			case 'startTask':
 				return !archived && !live && !STARTED.includes(status) && dropCommand(status, 'RUNNING') !== null;
 			case 'restartTask':
-				return !archived && !deleted && open && latestRunFailed(runs);
+				return !archived && !deleted && open && !live && latestRunFailed(runs);
 			case 'rereview':
 				return open && pullRequests.length > 0;
 			case 'mergeWhenGreen':
