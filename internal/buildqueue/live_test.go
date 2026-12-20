@@ -181,3 +181,24 @@ func TestTickClaimsNothingWhenALiveTasksRowIsUnread(t *testing.T) {
 	wantStarted(t, h)
 	wantState(t, h.get(t, "m1"), store.BuildQueued, "")
 }
+
+// A tick whose read of the active rows fails lists no Task and claims
+// nothing.
+func TestTickListsNoTaskWhenTheActiveRowsAreUnread(t *testing.T) {
+	f := &failing{}
+	h, tasks := liveHarness(t, func(st buildqueue.Store) buildqueue.Store {
+		return hookStore{Store: st, wrap: func(tx buildqueue.Tx) buildqueue.Tx { return failingTx{Tx: tx, f: f} }}
+	})
+	h.submit(t, manual("m1", "tool", "lab"))
+	f.failList = true
+	err := h.s.Tick(context.Background(), h.clock.Now())
+	f.failList = false
+	if !errors.Is(err, errLookupFailed) {
+		t.Fatalf("Tick = %v, want %v", err, errLookupFailed)
+	}
+	if tasks.Calls != 0 {
+		t.Fatalf("Live calls = %d, want 0", tasks.Calls)
+	}
+	wantStarted(t, h)
+	wantState(t, h.get(t, "m1"), store.BuildQueued, "")
+}
