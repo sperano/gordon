@@ -28,6 +28,8 @@
 
 	// How the agent select shows a task without an agent of its own.
 	const DEFAULT_AGENT_LABEL = 'default agent';
+	const FINISH_COMMANDS = new Set(['completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
+	const DANGER_COMMANDS = new Set(['closeTask', 'deleteTask']);
 
 	interface Props {
 		commands: RowCommandSpec[];
@@ -78,6 +80,8 @@
 	const offers = $derived(
 		commands.length > 0 || agents.length > 0 || modes.length > 0 || projects.length > 0 || hasResources
 	);
+	const actions = $derived(commands.filter((command) => !FINISH_COMMANDS.has(command.command)));
+	const finishes = $derived(commands.filter((command) => FINISH_COMMANDS.has(command.command)));
 
 	let confirming = $state<RowCommandSpec | undefined>();
 
@@ -123,79 +127,121 @@
 			onsend(spec);
 		}
 	}
+
+	function commandButton(spec: RowCommandSpec) {
+		return {
+			primary: spec.command === 'startTask',
+			on: !!spec.on,
+			danger: DANGER_COMMANDS.has(spec.command)
+		};
+	}
 </script>
 
 {#if offers || sent.length > 0}
 	<section class="commands" aria-label="Commands">
 		{#if offers}
-			<div class="row" role="group" aria-label="No-model commands">
-				<span class="lead">Commands</span>
-				{#if agents.length > 0}
-					<select
-						aria-label="Change agent"
-						title="Change the agent (the model) the task's next runs take"
-						value=""
-						disabled={busy.has(AGENT_SLOT)}
-						onchange={setAgent}
-					>
-						<option value="" disabled>{agent ?? DEFAULT_AGENT_LABEL}</option>
-						{#each agents as a (a)}
-							<option value={a}>{a}</option>
-						{/each}
-					</select>
+			<div class="command-grid" role="group" aria-label="No-model commands">
+				{#if agents.length > 0 || modes.length > 0 || hasResources}
+					<div class="command-group" role="group" aria-label="Run setup">
+						<strong class="group-title">Run setup</strong>
+						<div class="controls">
+							{#if agents.length > 0}
+								<label class="field">
+									<span>Agent</span>
+									<select
+										aria-label="Change agent"
+										title="Change the agent (the model) the task's next runs take"
+										value=""
+										disabled={busy.has(AGENT_SLOT)}
+										onchange={setAgent}
+									>
+										<option value="" disabled>{agent ?? DEFAULT_AGENT_LABEL}</option>
+										{#each agents as a (a)}<option value={a}>{a}</option>{/each}
+									</select>
+								</label>
+							{/if}
+							{#if modes.length > 0}
+								<label class="field">
+									<span>Mode</span>
+									<select
+										aria-label="Change mode"
+										title="Change the task's mode: do, or ops with the target its run may change"
+										value=""
+										disabled={busy.has(MODE_SLOT)}
+										onchange={pickMode}
+									>
+										<option value="" disabled>Change mode…</option>
+										{#each modes as m (m.value)}<option value={m.value}>{m.label}</option>{/each}
+									</select>
+								</label>
+							{/if}
+							{#if resources && hasResources}
+								<ResourceSelects
+									cores={resources.cores}
+									memory={resources.memory}
+									current={resources.current}
+									live={resources.live}
+									disabled={busy.has(RESOURCES_SLOT)}
+									onchoose={(choice) => onresources?.(choice)}
+								/>
+							{/if}
+						</div>
+					</div>
 				{/if}
-				{#if modes.length > 0}
-					<select
-						aria-label="Change mode"
-						title="Change the task's mode: do, or ops with the target its run may change"
-						value=""
-						disabled={busy.has(MODE_SLOT)}
-						onchange={pickMode}
-					>
-						<option value="" disabled>Change mode…</option>
-						{#each modes as m (m.value)}
-							<option value={m.value}>{m.label}</option>
-						{/each}
-					</select>
+				{#if projects.length > 0 || actions.length > 0}
+					<div class="command-group" role="group" aria-label="Actions">
+						<strong class="group-title">Actions</strong>
+						<div class="controls">
+							{#if projects.length > 0}
+								<label class="field">
+									<span>Project</span>
+									<select
+										aria-label="Move to project"
+										title="Move the task to another project"
+										value=""
+										disabled={busy.has(MOVE_SLOT)}
+										onchange={pickProject}
+									>
+										<option value="" disabled>Move to…</option>
+										{#each projects as p (p)}<option value={p}>{p}</option>{/each}
+									</select>
+								</label>
+							{/if}
+							{#each actions as spec (spec.command)}
+								{@const classes = commandButton(spec)}
+								<button
+									type="button"
+									class:primary={classes.primary}
+									class:on={classes.on}
+									title={spec.hint}
+									aria-pressed={spec.on}
+									disabled={busy.has(spec.command)}
+									onclick={() => click(spec)}
+								>
+									{#if spec.on}<span aria-hidden="true">✓</span>{' '}{/if}{spec.label}
+								</button>
+							{/each}
+						</div>
+					</div>
 				{/if}
-				{#if resources && hasResources}
-					<ResourceSelects
-						cores={resources.cores}
-						memory={resources.memory}
-						current={resources.current}
-						live={resources.live}
-						disabled={busy.has(RESOURCES_SLOT)}
-						onchoose={(choice) => onresources?.(choice)}
-					/>
+				{#if finishes.length > 0}
+					<div class="command-group" role="group" aria-label="Finish or stop">
+						<strong class="group-title">Finish or stop</strong>
+						<div class="controls">
+							{#each finishes as spec (spec.command)}
+								{@const classes = commandButton(spec)}
+								<button
+									type="button"
+									class:danger={classes.danger}
+									title={spec.hint}
+									disabled={busy.has(spec.command)}
+									onclick={() => click(spec)}
+								>{spec.label}</button
+								>
+							{/each}
+						</div>
+					</div>
 				{/if}
-				{#if projects.length > 0}
-					<select
-						aria-label="Move to project"
-						title="Move the task to another project"
-						value=""
-						disabled={busy.has(MOVE_SLOT)}
-						onchange={pickProject}
-					>
-						<option value="" disabled>Move to…</option>
-						{#each projects as p (p)}
-							<option value={p}>{p}</option>
-						{/each}
-					</select>
-				{/if}
-				{#each commands as spec (spec.command)}
-					<button
-						type="button"
-						class:primary={spec.command === 'startTask'}
-						class:on={spec.on}
-						title={spec.hint}
-						aria-pressed={spec.on}
-						disabled={busy.has(spec.command)}
-						onclick={() => click(spec)}
-					>
-						{#if spec.on}<span aria-hidden="true">✓</span>{/if}
-						{spec.label}
-					</button>
-				{/each}
 			</div>
 		{/if}
 		{#if confirming}
@@ -239,7 +285,6 @@
 		flex-direction: column;
 		gap: var(--space-2);
 	}
-	.row,
 	.confirm,
 	.results li {
 		display: flex;
@@ -247,19 +292,50 @@
 		align-items: center;
 		gap: var(--space-2);
 	}
-	.lead {
-		color: var(--color-muted);
+	.command-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+		gap: var(--space-3);
+	}
+	.command-group {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--space-3);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		background: var(--color-surface-sunken);
+	}
+	.group-title {
 		font-size: var(--font-size-sm);
 	}
-	.row button,
-	.row select,
+	.controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		gap: var(--space-2);
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		color: var(--color-muted);
+		font-size: var(--font-size-xs);
+	}
+	.controls button,
+	.controls select,
 	.results button {
 		font-size: var(--font-size-sm);
 	}
-	.row button.on {
+	.controls button.on {
 		color: var(--color-success);
 		background: var(--color-success-bg);
 		border-color: var(--color-success);
+	}
+	.controls button.danger {
+		color: var(--color-danger);
+		background: var(--color-danger-bg);
+		border-color: var(--color-danger);
 	}
 	.confirm {
 		margin: 0;

@@ -140,6 +140,40 @@ describe('CommandRow', () => {
 		]);
 	});
 
+	it('organises setup, actions, and closing controls into labelled groups', () => {
+		render(CommandRow, {
+			commands: BACKLOG,
+			agents: ['gpt-sol'],
+			agent: 'gpt-sol',
+			modes: [{ value: 'DO', label: 'do', mode: 'DO' as const, opsTarget: null }],
+			projects: ['dummy'],
+			resources: {
+				cores: [{ name: 'cores:2', cores: 2, default: true }],
+				memory: [{ name: 'memory:8', memory: '8Gi', default: true }],
+				current: { cores: '', memory: '' },
+				live: false
+			},
+			sent: [],
+			busy: new Set<string>(),
+			onsend: vi.fn(),
+			onretry: vi.fn()
+		});
+
+		const setup = within(screen.getByRole('group', { name: 'Run setup' }));
+		expect(setup.getAllByRole('combobox').map((select) => select.getAttribute('aria-label'))).toEqual([
+			'Change agent', 'Change mode', 'Change cores', 'Change memory'
+		]);
+		const actions = within(screen.getByRole('group', { name: 'Actions' }));
+		expect(actions.getByRole('combobox', { name: 'Move to project' })).toBeTruthy();
+		expect(actions.getAllByRole('button').map((button) => button.textContent?.trim())).toEqual(['Start', 'Auto merge']);
+		const closing = within(screen.getByRole('group', { name: 'Finish or stop' }));
+		expect(closing.getAllByRole('button').map((button) => button.textContent?.trim())).toEqual([
+			'Close as done', "Close as won't do", 'Delete'
+		]);
+		expect(closing.getByRole('button', { name: "Close as won't do" }).classList.contains('danger')).toBe(true);
+		expect(closing.getByRole('button', { name: 'Delete' }).classList.contains('danger')).toBe(true);
+	});
+
 	it('shows nothing with no command and nothing sent', () => {
 		setup([]);
 		expect(screen.queryByRole('region', { name: 'Commands' })).toBeNull();
