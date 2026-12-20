@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -406,7 +407,7 @@ func (r *Resolver) runs(ctx context.Context, key int64) ([]Run, error) {
 	out := make([]Run, len(views))
 	for i, v := range views {
 		out[i] = Run{Name: v.Name, Family: v.Family, Agent: optional(v.Variant), Account: optional(v.Account), State: v.State,
-			Phase: optional(v.Phase), Generation: v.Generation, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
+			Phase: optional(v.Phase), Restartable: route.Restartable(v.Family), Generation: v.Generation, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 			End: runEnd(v.End)}
 	}
 	r.addRunPods(ctx, out)

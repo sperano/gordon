@@ -11,7 +11,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon mcp-token <identity>` | the owner's shell (or `kubectl exec` into the worker), once per key, to fill the identity's Secret or a workstation agent's MCP configuration; see "Cluster triage identity" and "Workstation agents" | none (no database) | the MCP signing key | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: see "Database rights" below | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the VAPID private key when Web Push is on (`GORDON_WEB_PUSH_KEY_FILE`, see "Web Push"), the MCP signing key, the BuildKit client certificate when the probes are on (`GORDON_BUILDKIT_CERT_DIR`, see "Builder probes") | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews, image build Tasks) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; once `global_session` has `templates` (see "Global conversation"), also `create` and `delete` on `kelos.dev` `sessions` and `get` on `persistentvolumeclaims` there (`delete`, `get` and `patch` can be scoped to the global Session with `resourceNames`, and the claim's `get` to `workspace-<name>-0`; `create` cannot be name-scoped); once a project's ask or fan-out Session has `on_demand` (see "Ask lane"), also `create` on `kelos.dev` `sessions`, `get` on `persistentvolumeclaims` (scopable to each Session's `workspace-<name>-0`) and `get` on the `ask-session-templates` `configmaps` (by `resourceNames`) there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
+| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the VAPID private key when Web Push is on (`GORDON_WEB_PUSH_KEY_FILE`, see "Web Push"), the MCP signing key, the BuildKit client certificate when the probes are on (`GORDON_BUILDKIT_CERT_DIR`, see "Builder probes") | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews, image build Tasks, a restart's failed Task) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; once `global_session` has `templates` (see "Global conversation"), also `create` and `delete` on `kelos.dev` `sessions` and `get` on `persistentvolumeclaims` there (`delete`, `get` and `patch` can be scoped to the global Session with `resourceNames`, and the claim's `get` to `workspace-<name>-0`; `create` cannot be name-scoped); once a project's ask or fan-out Session has `on_demand` (see "Ask lane"), also `create` on `kelos.dev` `sessions`, `get` on `persistentvolumeclaims` (scopable to each Session's `workspace-<name>-0`) and `get` on the `ask-session-templates` `configmaps` (by `resourceNames`) there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
 | `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): see "Database rights" below | its database URL, when the API is on; with `GORDON_ACCOUNT_USAGE_DIR`, the subscription accounts' tokens (read only, to ask their providers for their usage) | none (`automountServiceAccountToken: false`), unless `GORDON_PODS_NAMESPACE` is set: then its ServiceAccount token, with `list` on `pods` and `pods.metrics.k8s.io` in that namespace alone (see "Pods") |
 
 ### Database rights
@@ -1827,7 +1827,10 @@ routing configuration's `policy` carries the round caps
 - **Failed PR runs**: a Failed `pr-followup` or `pr-conflict` run gets a
   failure notice on its pull request (its
   Task's status message and the link to its task's page only on a private repository); legacy
-  reported neither. A Task the subscription limit stopped is never
+  reported neither.
+  Such a `pr-followup` or `pr-conflict` run of a task (its identity's
+  Gordon id, or its `kelos/task-<id>` branch) has this notice offer the
+  `restart` command before the manual retry. A Task the subscription limit stopped is never
   reported failed, on a pull request or a task: the limit restarts
   take it.
 - **Limit restarts** (`limit-restart`, Gordon 08b): each reconcile,
@@ -2528,7 +2531,8 @@ server do not change.
   `X-Gordon-Web-Command`, idempotency key `web-<key>`; `key` is 1 to 124
   characters of `A-Z a-z 0-9 . _ : ~ -`), which the worker decides from
   the fresh task like any command: `startTask(id, key, agent)` `start`
-  (the board's drag to running), `cancelTask` `cancel`, `closeTask`
+  (the board's drag to running), `cancelTask` `cancel`, `restartTask`
+  `restart`, `closeTask`
   `close` (the drag to done), `completeTask` `complete`, `rereview` `re-review`, `mergeWhenGreen`
   `merge-when-green`, `cancelMergeWhenGreen` `cancel-merge-when-green`,
   `setRelation(id, key, kind, other, remove)`
@@ -3260,6 +3264,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | Command | Does | Then |
 | --- | --- | --- |
 | `start` | the agent assigned when the task has none (`agent` from the body, else the project's `default_agent`), then the implementation run dispatched once the assignment is made; with a task blocking it open, only the assignment, the row `queued`. A `chain` parent instead starts its chain: the agent assigned when it has none, the row `running` (`queued` while blocked) and its own decision requeued so its chain steps (unless the start assigned the agent: that update decides it) | the start notice (no label); a queued start runs once its blockers are done |
+| `restart` | the task's latest run (`task-implement`, `task-followup`, `task-wake`, `alert-triage`, or a `pr-followup`, `pr-review` or `pr-conflict` on its pull request, found by its task key or Gordon id; the newest created) submitted again when it ended `Failed`: its failed Kelos Task deleted first (`delete-run-task`: only that run's generation and only once finished, by its uid; one gone already is done; nothing is cancelled), then the same run as `<name>-retry<n>` (its identity, profile and built Task copied from `runs.task`, marked as the restart command's generation: the same branch, prompt, agent, model, effort, review round and pull-request head), the `agent_error_label` taken off. `n` is the failed run's own retry count plus one, shared with the limit restarts: a restart counts toward `GORDON_LIMIT_RESTART_MAX` and resets no cap (a review round is counted from the pull request's reviews, which a failed run did not post). A task run's restart makes the row `running`; a pull-request run's leaves it. Refused with `never-ran` (no such run: send `start`), `running` (it, or an implementation run, is still pending or running), `not-failed` (it succeeded or was cancelled), `failed-run-pruned` (its built Task was dropped after `GORDON_BODY_RETENTION`), `restart-name-too-long`, `task-done` on a done or won't-do task, `task-deleted`, and as a `start` is: `proposal-not-approved`, the no-agent label, the project's start rules, and `ops-not-owner` for an ops run an agent or an ask sent | the start notice; the usual failure notice if the restart fails too |
 | `cancel` | the live runs cancelled and a stop notice posted that says to send `<trigger> start` for a new agent, the row back in `backlog`; with no live run, a `queued` start dropped back to `backlog`, or a `chain` under way paused (`backlog`); refused with `no-live-agent` otherwise and `pr-open` while the task is in `review` or `ready_to_merge` | — |
 | `close` | the live runs cancelled, the `Won't Do` label, the task marked done | the done cleanup |
 | `complete` | the live runs cancelled, the task marked done (no `Won't Do` label: done, as a merged pull request or a finished chain closes it), the row `done`; refused with `task-done` on a done task | the done cleanup |
@@ -3576,8 +3581,8 @@ tasks (filer `0` in the key, `mcp-create_task-0-<request id>`), besides
 every agent's per-tool limit.
 
 After the task token's tools, the identity lists the ask's lifecycle
-tools (`start_task`, `cancel_task`, `close_task`, `complete_task`,
-`delete_task`; see "Ask token"), `task_id` required. Each sends the
+tools (`start_task`, `cancel_task`, `restart_task`, `close_task`,
+`complete_task`, `delete_task`; see "Ask token"), `task_id` required. Each sends the
 owner's command on the named task as an ask's does: an archived task
 refused at once but by `cancel_task`, stored as
 `command/task/<task key>/mcp-ask-<tool>-<request id>` (a random request
@@ -3653,7 +3658,7 @@ hollingsworth ask hook's pattern, `gmcp1_ask-<id>_[A-Za-z0-9_-]+`, still
 takes it). A variant that is no agent name gets the token without one.
 Only such a token reaches the ask-only tools that send the owner's
 commands, but for the lifecycle tools a workstation agent's identity
-also gets (see "Workstation agents") (`event.AskOwnerCommands`: `start`, `cancel`, `close`,
+also gets (see "Workstation agents") (`event.AskOwnerCommands`: `start`, `cancel`, `restart`, `close`,
 `complete`, `delete`, `re-review`, `merge-when-green`,
 `cancel-merge-when-green`, `run-steps`, `retract`, `note`,
 `set-fix-suggestions`, `set-agent`, `set-resources`,
@@ -3680,6 +3685,7 @@ tools:
 | --- | --- |
 | `start_task` | `agent` (optional, assigned when the task has none; omitted: the project's default agent): a `start`, as `startTask`. An agent's subtask the owner has not approved (proposed or rejected) is refused (`proposal-not-approved`): only the owner's go approves one (the web app, or `approve_subtasks` at the owner's request); an approved one starts like any task |
 | `cancel_task` | a `cancel` of the task's live runs or its queued start, as `cancelTask` |
+| `restart_task` | a `restart` of the task's latest run, which failed, as `restartTask`: its failed Kelos Task deleted and the same run submitted again (see "Task commands" for its refusals). The way to retry a failed run, which `start_task` refuses (`in-progress`) |
 | `close_task` | a `close` as won't do, as `closeTask` |
 | `complete_task` | a `complete` (closed as done), as `completeTask` |
 | `delete_task` | a `delete` of a task filed by mistake, as `deleteTask` |

@@ -28,6 +28,21 @@ func TestPRFailedText(t *testing.T) {
 				"(`kubectl -n kelos-agents delete task pr-conflict-0123abcd-7-89abcdef-01234567`, OR WAIT FOR ITS TTL); " +
 				"THE NEXT CONFLICT SCAN STARTS A NEW ONE WHILE THE CONFLICT LASTS.\n\n" +
 				"WE'VE ALL HAD OUR SOCKS TOSSED AROUND."},
+		"restartable follow-up": {PRFailedInfo{Task: "pr-followup-gordon-7-c5", Trigger: "/gordon", Restartable: true},
+			"KELOS TASK `pr-followup-gordon-7-c5` FAILED.\n\n" +
+				"THAT'S NO BACKEND HICCUP. READ THE LOGS BEFORE YOU RETRY. TO RETRY: RESTART IT (THE WEB APP'S " +
+				"RESTART, OR `restart_task` FROM AN ASK): IT DELETES THE FAILED TASK AND STARTS THE SAME RUN AGAIN; " +
+				"OR COMMENT AGAIN WITH A REQUEST STARTING WITH `/gordon`: A NEW COMMENT STARTS A NEW FOLLOW-UP.\n\n" +
+				"WE'VE ALL HAD OUR SOCKS TOSSED AROUND."},
+		"restartable conflict": {PRFailedInfo{Task: "pr-conflict-0123abcd-7-89abcdef-01234567", Conflict: true,
+			Namespace: "kelos-agents", Restartable: true},
+			"KELOS TASK `pr-conflict-0123abcd-7-89abcdef-01234567` FAILED.\n\n" +
+				"THAT'S NO BACKEND HICCUP. READ THE LOGS BEFORE YOU RETRY. TO RETRY: RESTART IT (THE WEB APP'S " +
+				"RESTART, OR `restart_task` FROM AN ASK): IT DELETES THE FAILED TASK AND STARTS THE SAME RUN AGAIN; " +
+				"OR DELETE THE FAILED TASK " +
+				"(`kubectl -n kelos-agents delete task pr-conflict-0123abcd-7-89abcdef-01234567`, OR WAIT FOR ITS TTL); " +
+				"THE NEXT CONFLICT SCAN STARTS A NEW ONE WHILE THE CONFLICT LASTS.\n\n" +
+				"WE'VE ALL HAD OUR SOCKS TOSSED AROUND."},
 	}
 	for name, c := range cases {
 		if got := PRFailedText(c.in); got != c.want {

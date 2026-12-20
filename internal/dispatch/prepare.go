@@ -36,7 +36,9 @@ type Preparer struct {
 	Briefs BriefReader
 }
 
-// Prepare sets each run's Task. A family one of whose runs cannot be
+// Prepare sets each run's Task: a restart command's run copies the
+// failed run's (route.Run.RestartOf), as the generation of inboxID;
+// every other run's is built. A family one of whose runs cannot be
 // built is a reject naming why, with no run and no write, as a profile
 // refusal is: half a family is never submitted. A decision left with no
 // run does not make its task running either (notRunning).
@@ -48,6 +50,11 @@ func (p Preparer) Prepare(ctx context.Context, inboxID int64, ev event.Event, st
 		fd := &dec.Families[i]
 		for j := range fd.Runs {
 			rn := &fd.Runs[j]
+			if rn.RestartOf != nil {
+				t := Regenerated(RestartTask(*rn.RestartOf, rn.Name, rn.Identity.Retry), inboxID)
+				rn.Task = &t
+				continue
+			}
 			in := Input{Run: *rn, Event: ev, State: st, InboxID: inboxID}
 			if quotesTask(rn.Identity.Family) {
 				task := rn.Identity.TaskID

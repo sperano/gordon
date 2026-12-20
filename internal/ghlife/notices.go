@@ -246,6 +246,7 @@ func (e *Executor) failedText(ctx context.Context, name string, t Target) (strin
 		}
 	}
 	task := runTask(r)
+	f.Restartable = task.ID != 0
 	if e.Messages == nil && !e.Links.MayLinkRef(task) {
 		return notice.PRFailedText(f), nil
 	}

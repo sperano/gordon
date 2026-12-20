@@ -30,6 +30,7 @@ import {
 	RETRACT_MUTATION,
 	ROW_COMMANDS,
 	rowCommands,
+	latestRunFailed,
 	SEND_MUTATION,
 	sendProblem,
 	SET_AGENT_MUTATION,
@@ -125,7 +126,7 @@ describe('commandsApi', () => {
 		expect(bodies).toEqual([{ query: MOVE_MUTATION, variables: { id: '1', key: 'k5', project: 'dummy' } }]);
 	});
 
-	it.each<RowCommand>(['rereview', 'mergeWhenGreen', 'cancelMergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask', 'startTask', 'deleteTask'])('sends %s as its mutation', async (command) => {
+	it.each<RowCommand>(['rereview', 'mergeWhenGreen', 'cancelMergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask', 'startTask', 'restartTask', 'deleteTask'])('sends %s as its mutation', async (command) => {
 		const bodies: unknown[] = [];
 		const receipt = { task: '1', command, duplicate: true };
 		expect(await commandsApi(answering({ [command]: receipt }, bodies)).command(command, '1', 'k3')).toEqual(receipt);
@@ -216,6 +217,48 @@ describe('rowCommands', () => {
 				{ family: 'task-implement', state: 'active' }
 			])
 		).toEqual(['completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
+	});
+
+	const restarts = (status: TaskStatus, runs: { family: string; state: string; phase?: string | null; restartable: boolean }[], archived = false, deleted = false) =>
+		rowCommands(status, [], runs, archived, deleted).filter((c) => c.command === 'restartTask').length;
+	const failed = { family: 'task-implement', state: 'finished', phase: 'Failed', restartable: true };
+
+	it('offers a restart once the latest run failed, whatever kind it was', () => {
+		expect(restarts('WAITING_ON_YOU', [failed])).toBe(1);
+		const review = [
+			{ family: 'pr-review', state: 'finished', phase: 'Failed', restartable: true },
+			{ family: 'task-implement', state: 'finished', phase: 'Succeeded', restartable: true }
+		];
+		expect(restarts('REVIEW', review)).toBe(1);
+		expect(restarts('WAITING_ON_YOU', [{ family: 'pr-open', state: 'finished', phase: 'Succeeded', restartable: false }, failed])).toBe(1);
+	});
+
+	it('offers no restart when the latest run did not fail, is live, or there is none', () => {
+		expect(restarts('WAITING_ON_YOU', [])).toBe(0);
+		expect(restarts('WAITING_ON_YOU', [{ family: 'task-followup', state: 'finished', phase: 'Succeeded', restartable: true }, failed])).toBe(0);
+		expect(restarts('RUNNING', [{ family: 'task-implement', state: 'active', phase: 'Running', restartable: true }])).toBe(0);
+		expect(restarts('WAITING_ON_YOU', [{ family: 'task-implement', state: 'finished', phase: null, restartable: true }])).toBe(0);
+	});
+
+	it('offers no restart of a failed latest run while an agent run of the task is live', () => {
+		const review = { family: 'pr-review', state: 'finished', phase: 'Failed', restartable: true };
+		expect(restarts('REVIEW', [review, { family: 'task-implement', state: 'active', phase: 'Running', restartable: true }])).toBe(0);
+		expect(restarts('REVIEW', [review, { family: 'task-implement', state: 'finished', phase: 'Succeeded', restartable: true }])).toBe(1);
+	});
+
+	it('offers no restart on a closed, archived or deleted task', () => {
+		expect(restarts('DONE', [failed])).toBe(0);
+		expect(restarts('WONT_DO', [failed])).toBe(0);
+		expect(restarts('WAITING_ON_YOU', [failed], true)).toBe(0);
+		expect(restarts('WAITING_ON_YOU', [failed], false, true)).toBe(0);
+	});
+
+	it('reads only the latest run the server answers restartable', () => {
+		const steps = { family: 'post-merge-steps', state: 'finished', phase: 'Failed', restartable: false };
+		expect(latestRunFailed([steps])).toBe(false);
+		expect(latestRunFailed([{ family: 'task-implement', state: 'finished', phase: 'Failed' }])).toBe(false);
+		expect(latestRunFailed([steps, { family: 'pr-conflict', state: 'finished', phase: 'Failed', restartable: true }])).toBe(true);
+		expect(latestRunFailed([steps, { family: 'pr-conflict', state: 'finished', phase: 'Succeeded', restartable: true }])).toBe(false);
 	});
 
 	it('offers no start while an agent run of the task is live, and one once it finished', () => {

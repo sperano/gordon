@@ -49,7 +49,8 @@ func TestAmbiguousNoticeIsRecoveredByText(t *testing.T) {
 	if err := e.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	want := notice.PRFailedText(notice.PRFailedInfo{Task: runName, Trigger: "/gordon", Namespace: "kelos-agents"})
+	want := notice.PRFailedText(notice.PRFailedInfo{Task: runName, Trigger: "/gordon", Namespace: "kelos-agents",
+		Restartable: true})
 	if len(f.comments) != 1 || f.comments[0].Body != want {
 		t.Fatalf("comments %+v\nwant one %q", f.comments, want)
 	}

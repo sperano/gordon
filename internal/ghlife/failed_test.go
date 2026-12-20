@@ -34,13 +34,14 @@ func TestFailedNotices(t *testing.T) {
 		drafted bool
 		want    notice.PRFailedInfo
 	}{
-		{"public follow-up", runName, false, false, notice.PRFailedInfo{Task: runName, Trigger: "/gordon", Namespace: "kelos-agents"}},
+		{"public follow-up", runName, false, false, notice.PRFailedInfo{Task: runName, Trigger: "/gordon", Namespace: "kelos-agents",
+			Restartable: true}},
 		// Gordon drafted the pull request: the notice says it stays one.
 		{"follow-up leaving Gordon's draft", runName, false, true, notice.PRFailedInfo{Task: runName, Trigger: "/gordon",
-			Namespace: "kelos-agents", Drafted: true}},
+			Namespace: "kelos-agents", Drafted: true, Restartable: true}},
 		{"private conflict", conflictRun, true, true, notice.PRFailedInfo{Task: conflictRun, Message: "backoff limit of " + conflictRun,
 			Trigger: "/gordon", Conflict: true, Namespace: "kelos-agents",
-			TaskURL: "https://gordon.example/tasks/43"}},
+			TaskURL: "https://gordon.example/tasks/43", Restartable: true}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -84,7 +85,7 @@ func TestFailedNoticeWaitsForItsReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := notice.PRFailedText(notice.PRFailedInfo{Task: runName, Trigger: "/gordon", Namespace: "kelos-agents",
-		TaskURL: "https://gordon.example/tasks/5"})
+		TaskURL: "https://gordon.example/tasks/5", Restartable: true})
 	if len(f.comments) != 1 || f.comments[0].Body != want {
 		t.Fatalf("comments %+v, want one %q", f.comments, want)
 	}
@@ -105,7 +106,7 @@ func TestFailedNoticeWaitsForItsReads(t *testing.T) {
 // would hold the notice).
 func TestFailedNoticeLinksAGordonKeyedTask(t *testing.T) {
 	want := notice.PRFailedText(notice.PRFailedInfo{Task: conflictRun, Trigger: "/gordon", Conflict: true,
-		Namespace: "kelos-agents", TaskURL: "https://gordon.example/tasks/900"})
+		Namespace: "kelos-agents", TaskURL: "https://gordon.example/tasks/900", Restartable: true})
 	for name, set := range map[string]func(*run.Identity){
 		"branch":   func(id *run.Identity) { id.TaskID, id.GordonTaskID, id.HeadRef = 0, 0, "kelos/task-900" },
 		"identity": func(id *run.Identity) { id.TaskID, id.GordonTaskID, id.HeadRef = 7, 900, "feature/x" },

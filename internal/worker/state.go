@@ -130,6 +130,9 @@ type StateReader struct {
 	// ImageBuilds reads a cancel-build's build (nil: its decision is
 	// retried).
 	ImageBuilds BuildReader
+	// Latest reads a restart's latest run of its task (nil: its
+	// decision is retried).
+	Latest LatestRuns
 }
 
 // errNoBranches is a catch-up read with no branch reader configured.
@@ -188,6 +191,9 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 	}
 	if need.Steps && st.Task != nil {
 		errs = append(errs, s.readSteps(ctx, &st))
+	}
+	if need.LatestRun && st.Task != nil {
+		errs = append(errs, s.readLatestRun(ctx, &st))
 	}
 	if need.Parents && st.Task != nil {
 		errs = append(errs, s.readParents(ctx, &st))

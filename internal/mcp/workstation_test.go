@@ -131,7 +131,7 @@ func TestWorkstationToolsRequireTaskID(t *testing.T) {
 	if err := json.Unmarshal(f.rpc("initialize", `{}`).Result, &init); err != nil || init.Instructions != workstationInstructions {
 		t.Fatalf("instructions %q, %v", init.Instructions, err)
 	}
-	if !strings.Contains(init.Instructions, "The lifecycle tools (start_task, cancel_task, close_task, "+
+	if !strings.Contains(init.Instructions, "The lifecycle tools (start_task, cancel_task, restart_task, close_task, "+
 		"complete_task, delete_task) send the owner's command, under your agent's name: send one only when "+
 		"the owner asks for it.") {
 		t.Errorf("instructions %q do not name the lifecycle tools", init.Instructions)

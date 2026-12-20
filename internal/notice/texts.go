@@ -148,13 +148,18 @@ func FailedText(f FailedInfo) string {
 	}
 	return paragraphs(head, last, fmt.Sprintf("%s. TO RETRY: %s.", agentVerdict, retrySteps(f)), page, setbackCloser)
 }
+
+// retrySteps are a failed notice's ways to retry: a restart (the web
+// app's Restart, or restart_task) for every run, and by hand.
 func retrySteps(f FailedInfo) string {
+	restart := fmt.Sprintf("RESTART IT (THE WEB APP'S RESTART, OR %s FROM AN ASK)", code("restart_task"))
 	if f.FollowUp {
-		return "COMMENT AGAIN: A NEW COMMENT STARTS A NEW FOLLOW-UP"
+		return restart + ": THE SAME FOLLOW-UP RUNS AGAIN; OR COMMENT AGAIN: A NEW COMMENT STARTS A NEW FOLLOW-UP"
 	}
 	del := code(fmt.Sprintf("kubectl -n %s delete task %s", f.Namespace, f.Task))
-	return fmt.Sprintf("DELETE THE FAILED TASK (%s, OR WAIT FOR ITS TTL), THEN EDIT THIS TASK. MOVING THE CARD "+
-		"STARTS NOTHING WHILE THE FAILED TASK IS THERE", del)
+	return fmt.Sprintf("%s: IT DELETES THE FAILED TASK AND STARTS THE SAME RUN AGAIN. BY HAND: DELETE THE FAILED "+
+		"TASK (%s, OR WAIT FOR ITS TTL), THEN EDIT THIS TASK. MOVING THE CARD STARTS NOTHING WHILE THE FAILED "+
+		"TASK IS THERE", restart, del)
 }
 
 // truncate is report_failures.truncate: whitespace collapsed, cut with "…".

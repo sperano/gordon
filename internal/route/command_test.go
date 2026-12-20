@@ -331,21 +331,25 @@ func TestWordCommand(t *testing.T) {
 func TestCommandReads(t *testing.T) {
 	r := router()
 	cases := []struct {
-		name event.CommandName
-		want route.Reads
+		command event.Command
+		want    route.Reads
 	}{
 		// A start reads the task's own proposal: an unapproved one is refused.
-		{event.CommandStart, route.Reads{Task: 5, OwnerRequest: true, ProjectDefaults: true, AgentSubtasks: true}},
-		{event.CommandReReview, route.Reads{Task: 5, OwnerRequest: true, TaskPullRequest: true}},
-		{event.CommandCancel, route.Reads{Task: 5, OwnerRequest: true}},
+		{event.Command{Name: event.CommandStart}, route.Reads{Task: 5, OwnerRequest: true, ProjectDefaults: true, AgentSubtasks: true}},
+		{event.Command{Name: event.CommandReReview}, route.Reads{Task: 5, OwnerRequest: true, TaskPullRequest: true}},
+		{event.Command{Name: event.CommandCancel}, route.Reads{Task: 5, OwnerRequest: true}},
+		// A restart reads the task's latest run and its own proposal.
+		{event.Command{Name: event.CommandRestart}, route.Reads{Task: 5, OwnerRequest: true, AgentSubtasks: true, LatestRun: true}},
+		// A set-account checks its account against the agent a start would run.
+		{setAccount("primary"), route.Reads{Task: 5, OwnerRequest: true, ProjectDefaults: true}},
 	}
 	for _, c := range cases {
-		ev, err := event.Parse(cmd(t, event.Command{Name: c.name}))
+		ev, err := event.Parse(cmd(t, c.command))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got := r.Reads(ev); got != c.want {
-			t.Errorf("%s reads %+v, want %+v", c.name, got, c.want)
+			t.Errorf("%s reads %+v, want %+v", c.command.Name, got, c.want)
 		}
 	}
 }
