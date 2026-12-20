@@ -1,6 +1,8 @@
 package profile
 
 import (
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -131,5 +133,40 @@ func TestFanOutSessionsRefusals(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.HasPrefix(err.Error(), "project hollingsworth: ") {
 			t.Errorf("%s: %v, want project hollingsworth: ... %q", name, err, c.want)
 		}
+	}
+}
+
+// TestOnDemandDecodes: on_demand is read from the routing file (whose
+// loader refuses an unknown field) and passes validation.
+func TestOnDemandDecodes(t *testing.T) {
+	var a AskSession
+	dec := json.NewDecoder(strings.NewReader(`{"name":"session-puckdb","variant":"claude-opus","on_demand":true}`))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&a); err != nil || !a.OnDemand {
+		t.Fatalf("decoded %+v, %v, want on_demand", a, err)
+	}
+	a.Variant = defaultVariant
+	if err := askConfig(&a).ValidateAskSessions(); err != nil {
+		t.Errorf("on-demand session refused: %v", err)
+	}
+}
+
+// TestOnDemandSessions: the projects' on-demand ask and fan-out
+// Sessions are named, a warm one is not, and none is nil.
+func TestOnDemandSessions(t *testing.T) {
+	if got := askConfig(validAsk()).OnDemandSessions(); got != nil {
+		t.Errorf("warm sessions only: %v, want nil", got)
+	}
+	if got := askConfig(nil).OnDemandSessions(); got != nil {
+		t.Errorf("no session: %v, want nil", got)
+	}
+	ask := validAsk()
+	ask.OnDemand = true
+	c := askConfig(ask)
+	c.Projects[0].FanOutSessions = []AskSession{{Name: "ask-gpt", Variant: "gpt-sol"},
+		{Name: "ask-qwen", Variant: "qwen-coder", OnDemand: true}}
+	want := map[string]bool{"ask-hollingsworth": true, "ask-qwen": true}
+	if got := c.OnDemandSessions(); !reflect.DeepEqual(got, want) {
+		t.Errorf("OnDemandSessions = %v, want %v", got, want)
 	}
 }

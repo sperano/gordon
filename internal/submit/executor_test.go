@@ -175,6 +175,7 @@ func (e *env) perform(t *testing.T) {
 	if _, err := e.out.Tick(ctx, ctx); err != nil {
 		t.Fatal(err)
 	}
+	e.out.Wait()
 }
 
 func (e *env) due(t *testing.T) {
@@ -398,8 +399,12 @@ func TestVariantLimitCountsLegacyLabelledTasks(t *testing.T) {
 }
 
 func TestConcurrentSubmissionsRespectTheLimit(t *testing.T) {
+	const submissions = 4
 	e := newEnv(t, dispatch.Limits{Default: 2})
-	for id := int64(1); id <= 4; id++ {
+	// Room for every submission in the outbox's long-running budget, so
+	// the variant limit alone holds them back.
+	e.out.Concurrency = submissions + 1
+	for id := int64(1); id <= submissions; id++ {
 		e.implement(t, id, "claude-opus")
 	}
 	e.perform(t) // four actions performed at once

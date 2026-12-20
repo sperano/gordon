@@ -26,7 +26,7 @@ func TestCreateGordonTask(t *testing.T) {
 	}
 	desc := "<p>D</p>"
 	nt := store.NewGordonTask{CreateKey: "task:12/k", Row: store.TaskRow{Project: "gordon", Title: "T", Local: true,
-		Cores: "cores:8", Memory: "memory:16", Description: &desc},
+		Cores: "cores:8", Memory: "memory:16", Account: "primary", Description: &desc},
 		Labels:    []store.TaskLabel{{Title: "local", CreatedBy: "gordon-bot"}},
 		Relations: []store.KeyedRelation{{Kind: store.RelationActionParentTask, Other: 2309}}}
 	id, created, err := s.CreateGordonTask(ctx, nt)
@@ -42,7 +42,8 @@ func TestCreateGordonTask(t *testing.T) {
 		t.Fatalf("read = %v, %v", ok, err)
 	}
 	want := store.GordonTask{ID: id, Row: store.TaskRow{Key: id, Project: "gordon", Title: "T", Status: store.StatusBacklog,
-		Mode: store.ModeDo, Agent: "claude-fable", Effort: "low", Cores: "cores:8", Memory: "memory:16", Local: true},
+		Mode: store.ModeDo, Agent: "claude-fable", Effort: "low", Cores: "cores:8", Memory: "memory:16", Account: "primary",
+		Local: true},
 		Description: desc, CreatedKey: "task:12/k", Labels: []store.TaskLabel{{Title: "local", CreatedBy: "gordon-bot"}},
 		Relations: []store.KeyedRelated{{Kind: store.RelatedParent, Key: 2309, GordonID: gordonID(t, s, 2309),
 			Project: "gordon", Title: "T"}}}

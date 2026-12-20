@@ -128,9 +128,14 @@ it('sets the name class at normal weight, dropping the row header bold', () => {
 });
 
 it('gives a run link no hover text when its task title is not known', async () => {
-	render(PodsPage, { now: () => NOW, load: loader(podsOf([pod({ detail: null })])) });
+	render(PodsPage, {
+		now: () => NOW,
+		load: loader(podsOf([pod({ detail: null })]))
+	});
 	await settle();
-	const link = screen.getByRole('link', { name: 'implementation of example task 7 with claude-opus' });
+	const link = screen.getByRole('link', {
+		name: 'implementation of example task 7 with claude-opus'
+	});
 	expect(link.hasAttribute('title')).toBe(false);
 });
 
@@ -277,6 +282,30 @@ it('hides the image puller until shown, and keeps the choice', async () => {
 	await fireEvent.click(box);
 	expect(localStorage.getItem(IMAGE_PULLER.storageKey)).toBe('false');
 	expect(listed()).toEqual(['grdn-7-example-impl-opus-abcde']);
+});
+
+it('hides the amd64 image puller with the other image pullers', async () => {
+	const amd64 = pod({
+		name: 'kelos-agent-image-puller-amd64-fghij',
+		kind: 'OTHER',
+		description: 'kelos-agent-image-puller-amd64',
+		taskId: null,
+		agent: null,
+		node: 'node-d'
+	});
+	render(PodsPage, {
+		now: () => NOW,
+		load: loader(podsOf([run, puller, amd64])),
+		store: localStorage
+	});
+	await settle();
+	expect(listed()).toEqual(['grdn-7-example-impl-opus-abcde']);
+	await fireEvent.click(screen.getByRole('checkbox', { name: 'Show the image pullers' }));
+	expect(listed()).toEqual([
+		'grdn-7-example-impl-opus-abcde',
+		'kelos-agent-image-puller-abcde',
+		'kelos-agent-image-puller-amd64-fghij'
+	]);
 });
 
 it('shows the image puller when the owner chose it before', async () => {

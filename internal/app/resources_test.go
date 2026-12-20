@@ -64,3 +64,13 @@ func TestResourcesSetterIsRegistered(t *testing.T) {
 		t.Errorf("set-resources executor %#v, want the store's ResourcesSetter", ex[action.SetResources])
 	}
 }
+
+// TestAccountSetterIsRegistered: the store performs set-account, on a
+// worker without Kelos too.
+func TestAccountSetterIsRegistered(t *testing.T) {
+	s := &store.Store{}
+	ex := executors(config.Worker{Routing: profile.Defaults()}, s, nil, nil, nil, discardLog(), nil, nil)
+	if got, ok := ex[action.SetAccount].(taskflag.AccountSetter); !ok || got.Store != s {
+		t.Errorf("set-account executor %#v, want the store's AccountSetter", ex[action.SetAccount])
+	}
+}

@@ -45,6 +45,9 @@ func withArguments(name event.CommandName) event.Command {
 		c.Project = "dummy"
 	case event.CommandSetResources:
 		c.Resources = &event.CommandResources{Memory: "16Gi"}
+	case event.CommandSetAccount:
+		none := ""
+		c.Account = &none
 	case event.CommandSetMode:
 		c.Mode, c.OpsTarget = event.SetModeOps, string(profile.TargetCluster)
 	}

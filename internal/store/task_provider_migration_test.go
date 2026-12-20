@@ -152,11 +152,11 @@ func TestTaskProviderTranscriptMigration(t *testing.T) {
 	if _, err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, key) VALUES
+	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, source, kind, key) VALUES
 		(7, 'gordon', 'notice', 'post-notice:vikunja/task/7:later')`)
 
 	conn := connect(t, dbURL)
-	rows, err := conn.Query(ctx, `SELECT key FROM transcript_entries WHERE vikunja_id = 7 ORDER BY id`)
+	rows, err := conn.Query(ctx, `SELECT key FROM transcript_entries WHERE task_key = 7 ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}

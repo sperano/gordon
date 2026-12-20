@@ -16,7 +16,7 @@ import { TASK_BUILD_FIELDS, type TaskBuild } from './builds';
 export const PAGE_LIMIT = 1000;
 
 const SUMMARY =
-	'id kind project title status mode opsTarget agent effort cores memory local manualSteps fixSuggestions origin autoMerge archived ' +
+	'id kind project title status mode opsTarget agent effort cores memory account local manualSteps fixSuggestions origin autoMerge archived ' +
 	'deleted createdAt updatedAt ' +
 	'snoozedUntil snoozedUntilUnblocked openBlockers priority awaitingApproval ' +
 	TASK_TAG_FIELDS;
@@ -30,6 +30,7 @@ const SIDE_FIELDS = `${SUMMARY}
     agents
     coreChoices { name cores default }
     memoryChoices { name memory default }
+    accountChoices { name default }
     moveProjects
     opsTargets
     description
@@ -45,7 +46,7 @@ const SIDE_FIELDS = `${SUMMARY}
     siblings { ...Related }
     pullRequests { repository number url }
     builds { ${TASK_BUILD_FIELDS} }
-    runs { name family agent state phase generation createdAt updatedAt pod
+    runs { name family agent account state phase generation createdAt updatedAt pod
       end { phase message response startedAt completedAt durationSeconds headSha exitCode reason } }
     runStreams { taskUid runName run attempts events dropped sourceDropped ended createdAt updatedAt }
     ${AGENT_SUBTASKS_FIELDS}
@@ -124,6 +125,8 @@ export interface TaskSummary {
 	/** The task's cores and memory choices, by name; null for none (the configured default): read by the task page only. */
 	cores?: string | null;
 	memory?: string | null;
+	/** The task's account choice, by name; null for none (its runner's default account): read by the task page only. */
+	account?: string | null;
 	local: boolean;
 	manualSteps: boolean;
 	/** Whether review bots' suggestions start follow-ups on the task's pull requests: read by the task page only. */
@@ -172,6 +175,8 @@ export interface RunSummary {
 	name: string;
 	family: string;
 	agent: string | null;
+	/** The subscription account it ran on; null for none. */
+	account?: string | null;
 	state: string;
 	phase: string | null;
 	generation: number;
@@ -246,6 +251,13 @@ export interface MemoryChoice {
 	default: boolean;
 }
 
+/** A subscription account a task may name: its name, and whether it is its runner's default. */
+export interface AccountChoice {
+	name: string;
+	/** Whether it is the runner's default account: the one a task's runs take without a choice. */
+	default: boolean;
+}
+
 export interface Thread {
 	task: TaskSummary;
 	/** The responders a message to the task may be sent to; none in a project Gordon does not route. */
@@ -256,6 +268,8 @@ export interface Thread {
 	coreChoices: CoreChoice[];
 	/** The memory limit choices the task may be set to, smallest first; none in a project Gordon does not route. */
 	memoryChoices: MemoryChoice[];
+	/** The accounts the task may be set to (its agent's runner's); none when that runner lists none. */
+	accountChoices: AccountChoice[];
 	/** The projects the task may be moved to: every routed one but its own; none in a project Gordon does not route. */
 	moveProjects: string[];
 	/** The ops targets setMode takes for the task: those covering its project; none in a project Gordon does not route. */
@@ -302,6 +316,7 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		agents,
 		coreChoices,
 		memoryChoices,
+		accountChoices,
 		moveProjects,
 		opsTargets,
 		relations,
@@ -337,6 +352,7 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		agents,
 		coreChoices,
 		memoryChoices,
+		accountChoices,
 		moveProjects,
 		opsTargets,
 		relations,
@@ -371,6 +387,7 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 		agents,
 		coreChoices,
 		memoryChoices,
+		accountChoices,
 		moveProjects,
 		opsTargets,
 		relations,
@@ -392,6 +409,7 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 		agents,
 		coreChoices,
 		memoryChoices,
+		accountChoices,
 		moveProjects,
 		opsTargets,
 		relations,

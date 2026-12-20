@@ -62,12 +62,16 @@ type Resolved struct {
 	ArchImages       map[string]string `json:"arch_images,omitempty"`
 	CredentialType   string            `json:"credential_type"`
 	CredentialSecret string            `json:"credential_secret,omitempty"`
-	Mode             Mode              `json:"mode"`
-	Profile          string            `json:"profile"`
-	ServiceAccount   string            `json:"service_account"`
-	Workspace        string            `json:"workspace"`
-	ReadOnly         bool              `json:"read_only"`
-	Capabilities     []Capability      `json:"capabilities"`
+	// Account is the runner's account whose Secret CredentialSecret is,
+	// "" for a run of a runner without accounts or without a choice nor a
+	// default (dispatch sets it from the task's choice).
+	Account        string       `json:"account,omitempty"`
+	Mode           Mode         `json:"mode"`
+	Profile        string       `json:"profile"`
+	ServiceAccount string       `json:"service_account"`
+	Workspace      string       `json:"workspace"`
+	ReadOnly       bool         `json:"read_only"`
+	Capabilities   []Capability `json:"capabilities"`
 }
 
 var modes = []Mode{ModeImplement, ModeFollowUp, ModeReview, ModeOps, ModeAWSApply, ModeAnsibleApply, ModeTriage}

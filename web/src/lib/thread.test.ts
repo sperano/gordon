@@ -64,6 +64,7 @@ describe('task field list', () => {
 		openBlockers: true,
 		cores: true,
 		memory: true,
+		account: true,
 		autoMerge: true,
 		deleted: true,
 		priority: true,
@@ -113,9 +114,11 @@ describe('loadThread', () => {
 			expect(q).toContain('ownProposal { id state parent { id title } }');
 			expect(q).toContain('proposals { id title mode state task blockedBy outcome failure }');
 			expect(q).toContain('builds { id image environment state result }');
-			expect(q).toContain('effort cores memory local');
+			expect(q).toContain('effort cores memory account local');
 			expect(q).toContain('coreChoices { name cores default }');
 			expect(q).toContain('memoryChoices { name memory default }');
+			expect(q).toContain('accountChoices { name default }');
+			expect(q).toContain('runs { name family agent account state');
 		}
 		for (const q of [TASK_QUERY, TRANSCRIPT_QUERY]) {
 			expect(q).toContain('entries { id at source kind author reviewer detail ref body key }');
@@ -183,7 +186,8 @@ describe('loadSide', () => {
 		const descriptionFormat = 'MARKDOWN' as const;
 		const coreChoices = [{ name: 'cores-2', cores: 2, default: false }];
 		const memoryChoices = [{ name: '8Gi', memory: '8Gi', default: true }];
-		const side = { description, descriptionFormat, relations, siblings, pullRequests, builds, runs, runStreams, agentSubtasks, ownProposal, coreChoices, memoryChoices };
+		const accountChoices = [{ name: 'primary', default: true }, { name: 'secondary', default: false }];
+		const side = { description, descriptionFormat, relations, siblings, pullRequests, builds, runs, runStreams, agentSubtasks, ownProposal, coreChoices, memoryChoices, accountChoices };
 		const { fetchFn, requests } = api({ task: { ...task, ...side } });
 		expect(await loadSide(fetchFn, '1')).toEqual({ task, ...side });
 		expect(requests).toEqual([{ query: SIDE_QUERY, variables: { id: '1' } }]);

@@ -8,17 +8,19 @@ import (
 	"strings"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 )
 
 // The ask-only tools that set the task's fields for the owner: its agent,
-// its fix-suggestions flag and its resources, as the web app's setAgent,
-// setFixSuggestions and setResources send them, and its description, as
-// the web app's editDescription writes it.
+// its fix-suggestions flag, its resources and its account, as the web
+// app's setAgent, setFixSuggestions, setResources and setAccount send
+// them, and its description, as the web app's editDescription writes it.
 const (
 	ToolSetAgent          = "set_agent"
 	ToolSetFixSuggestions = "set_fix_suggestions"
 	ToolSetResources      = "set_resources"
+	ToolSetAccount        = "set_account"
 	ToolEditDescription   = "edit_description"
 )
 
@@ -73,6 +75,17 @@ type setResourcesArgs struct {
 	Memory *string `json:"memory"`
 }
 
+// setAccountArgs are set_account's; Account is nil when the call leaves
+// it out.
+type setAccountArgs struct {
+	lifecycleArgs
+	Account *string `json:"account"`
+}
+
+// errAccountRequired refuses a set_account without its account: a
+// missing one would clear the task's choice.
+const errAccountRequired = "account is required (\"\" for none)"
+
 // errResourcesBoth refuses a set_resources without both choices: the
 // command sets them together, so a missing one would clear it.
 const errResourcesBoth = "cores and memory are both required (\"\" for none)"
@@ -111,6 +124,17 @@ func decodeSetResources(raw json.RawMessage) (lifecycleArgs, event.Command, *too
 		Resources: &event.CommandResources{Cores: *a.Cores, Memory: *a.Memory}}, nil
 }
 
+func decodeSetAccount(raw json.RawMessage) (lifecycleArgs, event.Command, *toolError) {
+	var a setAccountArgs
+	if err := decodeArgs(raw, &a); err != nil {
+		return lifecycleArgs{}, event.Command{}, err
+	}
+	if a.Account == nil {
+		return lifecycleArgs{}, event.Command{}, invalid(errAccountRequired)
+	}
+	return a.lifecycleArgs, event.Command{Name: event.CommandSetAccount, Account: a.Account}, nil
+}
+
 // choiceProperty is a set_resources choice of kind (cores or memory).
 func choiceProperty(kind string) map[string]any {
 	return map[string]any{"type": "string", "maxLength": event.MaxChoiceLength,
@@ -135,6 +159,14 @@ var fieldTools = []askOwnerTool{
 		"none of the configured choices is rejected."+archivedNote+ownerCommandNote,
 		map[string]any{"cores": choiceProperty("cores"), "memory": choiceProperty("memory")},
 		[]string{"cores", "memory"}, decodeSetResources),
+	fieldTool(ToolSetAccount, "Set account", "For the owner: set the task's subscription account, the "+
+		"credential its runs take from the next run on (a live run keeps the account it started with). "+
+		"Gordon refuses it on a done task; an account the runner of the task's agent does not list is "+
+		"rejected."+archivedNote+ownerCommandNote,
+		map[string]any{"account": map[string]any{"type": "string", "maxLength": profile.MaxAccountLength,
+			"description": "Name of an account the task's agent's runner lists; \"\": none, the runs take " +
+				"the runner's default account."}},
+		[]string{"account"}, decodeSetAccount),
 	editDescriptionTool(),
 }
 

@@ -253,6 +253,8 @@ func TestCommandDetail(t *testing.T) {
 			Resources: &event.CommandResources{Cores: "cores-8"}},
 		"set-resources cores default memory 16Gi": {Name: event.CommandSetResources,
 			Resources: &event.CommandResources{Memory: "16Gi"}},
+		"set-account primary":       {Name: event.CommandSetAccount, Account: new("primary")},
+		"set-account default":       {Name: event.CommandSetAccount, Account: new("")},
 		"move dummy":                {Name: event.CommandMove, Project: "dummy"},
 		"retract":                   {Name: event.CommandRetract},
 		"ask":                       {Name: event.CommandAsk, Text: "why?"},

@@ -5,13 +5,13 @@
 import { graphql, type Fetch } from "./api";
 import { outcomeFrom, type ApiOutcome, type Outcome } from "./commands";
 import type { OpsTarget, TaskMode } from "./inbox";
-import type { CoreChoice, MemoryChoice } from "./thread";
+import type { AccountChoice, CoreChoice, MemoryChoice } from "./thread";
 import { uploadFile, type UploadReceipt } from "./uploads";
 
 export const OPTIONS_QUERY = `query NewTaskOptions {
   newTaskOptions {
     project defaultAgent defaultMode defaultEffort modes defaultAutoMerge opsTargets
-    agents { name efforts }
+    agents { name efforts accounts { name default } }
     cores { name cores default }
     memory { name memory default }
   }
@@ -61,6 +61,8 @@ export const PROJECT_STORAGE_KEY = "gordon.newtask.project";
 export interface NewTaskAgent {
   name: string;
   efforts: string[];
+  /** The accounts a task of the agent may choose; empty when its runner lists none. */
+  accounts: AccountChoice[];
 }
 
 export interface NewTaskProject {
@@ -155,6 +157,8 @@ export interface Draft {
   /** Empty takes the project's default resource choice. */
   cores: string;
   memory: string;
+  /** The account's name; empty takes the agent's runner's default account. */
+  account: string;
   local: boolean;
   manualSteps: boolean;
   /** Auto merge: its pull request is merged once its checks and reviews pass. */
@@ -254,6 +258,9 @@ export function createVariables(
   if (draft.memory !== "") {
     fields.memory = draft.memory;
   }
+  if (draft.account !== "") {
+    fields.account = draft.account;
+  }
   if (draft.relations.length > 0) {
     fields.relations = draft.relations.map((r) => ({
       kind: r.kind,
@@ -329,6 +336,15 @@ export function effortsOf(
   return options?.agents.find((a) => a.name === name)?.efforts ?? [];
 }
 
+/** The accounts the draft's agent (the project's default for none) lets a task choose. */
+export function accountsOf(
+  options: NewTaskProject | undefined,
+  agent: string,
+): AccountChoice[] {
+  const name = agent === "" ? options?.defaultAgent : agent;
+  return options?.agents.find((a) => a.name === name)?.accounts ?? [];
+}
+
 /** An empty draft in project, at its defaults. */
 export function emptyDraft(
   options: NewTaskProject[],
@@ -345,6 +361,7 @@ export function emptyDraft(
     effort: "",
     cores: "",
     memory: "",
+    account: "",
     local: false,
     manualSteps: false,
     autoMerge: o?.defaultAutoMerge ?? false,
@@ -401,7 +418,8 @@ export function settle(draft: Draft, options: NewTaskProject[]): Draft {
     : "";
   const cores = o.cores.some((choice) => choice.name === draft.cores) ? draft.cores : "";
   const memory = o.memory.some((choice) => choice.name === draft.memory) ? draft.memory : "";
-  return { ...draft, mode, opsTarget, effort, cores, memory };
+  const account = accountsOf(o, draft.agent).some((choice) => choice.name === draft.account) ? draft.account : "";
+  return { ...draft, mode, opsTarget, effort, cores, memory, account };
 }
 
 /** The target an OPS task keeps among targets: its own, else the first;

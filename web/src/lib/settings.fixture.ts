@@ -4,9 +4,9 @@ import { vi } from 'vitest';
 import type { AskLane, Settings, SettingsApi, SettingsDraft, SettingsPage } from './settings';
 
 const AGENTS = [
-	{ name: 'claude-opus', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
-	{ name: 'deepseek', efforts: [] },
-	{ name: 'gpt-sol', efforts: ['low', 'medium', 'high', 'xhigh'] }
+	{ name: 'claude-opus', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], accounts: [] },
+	{ name: 'deepseek', efforts: [], accounts: [] },
+	{ name: 'gpt-sol', efforts: ['low', 'medium', 'high', 'xhigh'], accounts: [] }
 ];
 
 export const READ_AT = '2026-12-07T10:00:00.123456Z';

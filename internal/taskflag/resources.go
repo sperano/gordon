@@ -41,7 +41,9 @@ func (c ResourcesSetter) Execute(ctx context.Context, a action.Action) error {
 }
 
 // Recover reports the write applied when the target task's row has the
-// action's choices (a task without a row reads none).
+// action's cores and memory choices (a task without a row reads none).
+// It compares only those: the row's account, which create-task or
+// set-account sets, is not this action's.
 func (c ResourcesSetter) Recover(ctx context.Context, a action.Action) (bool, error) {
 	id, want, err := parseResources(a)
 	if err != nil {
@@ -51,7 +53,7 @@ func (c ResourcesSetter) Recover(ctx context.Context, a action.Action) (bool, er
 	if err != nil {
 		return false, err
 	}
-	return got == want, nil
+	return got.Sizes() == want, nil
 }
 
 // parseResources is the task id and the choices of a

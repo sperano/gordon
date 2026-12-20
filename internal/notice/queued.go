@@ -29,8 +29,11 @@ type Hold struct {
 	// Run is the held run's Task name.
 	Run    string
 	Reason string
-	// Variant, Running and Limit describe a full variant limit.
+	// Variant, Running and Limit describe a full variant limit; Account
+	// is the subscription account the limit counts the variant's runs
+	// of, "" for a run of no account (one budget per variant).
 	Variant        string
+	Account        string
 	Running, Limit int
 	// Branch and Holder are a held branch and the Task holding it; for a
 	// task hold, Holder is the run of the task that answers first.
@@ -74,6 +77,9 @@ func (h Hold) Detail() string {
 		}
 		return h.Key() + holdSep + h.Holder
 	}
+	if h.Account != "" {
+		return strings.Join([]string{h.Key(), strconv.Itoa(h.Running), h.Account}, holdSep)
+	}
 	return h.Key() + holdSep + strconv.Itoa(h.Running)
 }
 
@@ -85,6 +91,9 @@ func (h Hold) Message() string {
 	case HoldTask:
 		return fmt.Sprintf("task answered first by %s", h.Holder)
 	}
+	if h.Account != "" {
+		return fmt.Sprintf("variant %s on account %s runs %d of %d", h.Variant, h.Account, h.Running, h.Limit)
+	}
 	return fmt.Sprintf("variant %s runs %d of %d", h.Variant, h.Running, h.Limit)
 }
 
@@ -92,7 +101,7 @@ func (h Hold) Message() string {
 func ParseHold(detail string) (Hold, error) {
 	f := strings.Split(detail, holdSep)
 	bad := fmt.Errorf("%w: %q", ErrHold, detail)
-	if len(f) < 3 || len(f) > 5 || f[0] == "" {
+	if len(f) < 3 || len(f) > 6 || f[0] == "" {
 		return Hold{}, bad
 	}
 	switch h := (Hold{Run: f[0], Reason: f[1]}); {
@@ -102,9 +111,12 @@ func ParseHold(detail string) (Hold, error) {
 	case h.Reason == HoldBranch && len(f) == 4 && f[2] != "" && f[3] != "":
 		h.Branch, h.Holder = f[2], f[3]
 		return h, nil
-	case h.Reason == HoldLimit && len(f) == 5 && f[2] != "":
+	case h.Reason == HoldLimit && (len(f) == 5 || len(f) == 6 && f[5] != "") && f[2] != "":
 		var err1, err2 error
 		h.Variant = f[2]
+		if len(f) == 6 {
+			h.Account = f[5]
+		}
 		h.Limit, err1 = strconv.Atoi(f[3])
 		h.Running, err2 = strconv.Atoi(f[4])
 		if err1 != nil || err2 != nil {
@@ -130,7 +142,11 @@ func QueuedText(trigger string, h Hold) string {
 			after = fmt.Sprintf(" %s TAKES IT BACK UNTIL THEN.", code(trigger+" "+RetractWord))
 		}
 	default:
-		why = fmt.Sprintf("%s ALREADY RUNS %d OF ITS %d", code(h.Variant), h.Running, h.Limit)
+		runner := code(h.Variant)
+		if h.Account != "" {
+			runner += " ON ACCOUNT " + code(h.Account)
+		}
+		why = fmt.Sprintf("%s ALREADY RUNS %d OF ITS %d", runner, h.Running, h.Limit)
 	}
 	return fmt.Sprintf("HOLD YOUR HORSES. KELOS TASK %s WAITS IN LINE: %s. IT STARTS BY ITSELF "+
 		"ONCE THAT CLEARS.%s", code(h.Run), why, after)

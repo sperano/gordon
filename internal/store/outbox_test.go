@@ -154,7 +154,7 @@ func TestQueueStatsAndExpireLeases(t *testing.T) {
 	claimAction(t, s, "dead")
 	storetest.Exec(t, dbURL, `UPDATE actions SET lease_until = now() - interval '1 second' WHERE state = 'running'`)
 	storetest.Exec(t, dbURL, `UPDATE inbox SET received_at = now() - interval '90 seconds' WHERE delivery_key = 'pending'`)
-	stats, err := s.QueueStats(ctx)
+	stats, err := s.QueueStats(ctx, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,5 +210,51 @@ func TestPruneBodiesKeepsKeys(t *testing.T) {
 	}
 	if _, dup, _ := s.Accept(ctx, delivery("k")); !dup {
 		t.Fatal("pruned delivery no longer deduplicated")
+	}
+}
+
+// TestClaimedActionWaitedSinceDue: a claim tells how long the action was
+// due, since its next attempt for a queued row and since its lease's end
+// for a running one whose worker died.
+func TestClaimedActionWaitedSinceDue(t *testing.T) {
+	const (
+		dueFor     = 200 * time.Second
+		expiredFor = 300 * time.Second
+		queuedFor  = time.Hour
+		// slack covers the test's own run between the update and the claim.
+		slack = 30 * time.Second
+	)
+	s, dbURL := queued(t)
+	storetest.Exec(t, dbURL, `UPDATE actions SET next_attempt_at = now() - make_interval(secs => $1)`,
+		dueFor.Seconds())
+	a := claimAction(t, s, "w")
+	if a.Waited < dueFor || a.Waited >= dueFor+slack {
+		t.Fatalf("queued action waited %s, want about %s", a.Waited, dueFor)
+	}
+	storetest.Exec(t, dbURL, `UPDATE actions SET next_attempt_at = now() - make_interval(secs => $1),
+		lease_until = now() - make_interval(secs => $2) WHERE id = $3`,
+		queuedFor.Seconds(), expiredFor.Seconds(), a.ID)
+	b := reclaim(t, s, a.ID)
+	if b.Waited < expiredFor || b.Waited >= expiredFor+slack {
+		t.Fatalf("expired action waited %s, want about %s since its lease ended", b.Waited, expiredFor)
+	}
+}
+
+// TestClaimActionsExceptLeavesSkippedKindsDue: a skipped kind is not
+// claimed, nor counted in the limit, and stays due for the next claim.
+// The submission is due first and the limit takes one row, so a skipped
+// kind counted in the limit would leave the reaction unclaimed.
+func TestClaimActionsExceptLeavesSkippedKindsDue(t *testing.T) {
+	const limit = 1
+	s, dbURL := queued(t)
+	storetest.Exec(t, dbURL, `UPDATE actions SET next_attempt_at = now() - interval '1 minute' WHERE kind = $1`,
+		string(action.SubmitTask))
+	got, err := s.ClaimActionsExcept(ctx, "w", limit, testTTL, []action.Kind{action.SubmitTask})
+	if err != nil || len(got) != 1 || got[0].Action.Kind != action.React {
+		t.Fatalf("ClaimActionsExcept = %+v, %v; want the reaction alone", got, err)
+	}
+	got, err = s.ClaimActions(ctx, "w", limit, testTTL)
+	if err != nil || len(got) != 1 || got[0].Action.Kind != action.SubmitTask || got[0].Attempts != 1 {
+		t.Fatalf("ClaimActions = %+v, %v; want the skipped submission on its first attempt", got, err)
 	}
 }

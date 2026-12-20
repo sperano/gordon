@@ -2,7 +2,7 @@
 	// The pods page: the agents' namespace's live pods, what each is for,
 	// and what they ask for and use, read every refreshMs while the tab is
 	// visible. A failed read keeps the last answer on screen under the error.
-	// The image puller's and the cluster triage watcher's pods are left out
+	// The image pullers' and the cluster triage watcher's pods are left out
 	// of every figure and list unless the owner shows them (each choice kept
 	// in localStorage). A click on a column's header sorts the pods or the
 	// nodes by it (each kept in localStorage too).

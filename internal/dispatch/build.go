@@ -27,6 +27,9 @@ const (
 	// CodeUnknownMemoryChoice: the task row chooses a memory limit
 	// memory_choices no longer lists.
 	CodeUnknownMemoryChoice = "unknown-memory-choice"
+	// CodeUnknownAccount: the task row chooses an account its run's
+	// runner no longer lists.
+	CodeUnknownAccount = "unknown-account"
 	// CodeArchLabelConflict: labels select different architectures.
 	CodeArchLabelConflict = "arch-label-conflict"
 	// CodeUnknownStep is a post-merge step run whose step the task's
@@ -67,6 +70,25 @@ type TokenMinter interface {
 
 // Build returns the Task of one run.
 func (b Builder) Build(in Input) (kelos.Task, error) {
+	t, _, err := b.BuildRun(in)
+	return t, err
+}
+
+// BuildRun returns the Task of one run and the profile it runs with: the
+// run's, its credential Secret the one of its account (accountProfile),
+// which the run records.
+func (b Builder) BuildRun(in Input) (kelos.Task, profile.Resolved, error) {
+	prof, err := b.accountProfile(in)
+	if err != nil {
+		return kelos.Task{}, prof, err
+	}
+	in.Run.Profile = prof
+	t, err := b.build(in)
+	return t, prof, err
+}
+
+// build returns the Task of one run of in.Run.Profile.
+func (b Builder) build(in Input) (kelos.Task, error) {
 	id, prof := in.Run.Identity, in.Run.Profile
 	key := templateFamily(id)
 	fam, ok := b.Config.Families[key]
@@ -175,6 +197,9 @@ func (b Builder) metadata(in Input, fam Family, prof profile.Resolved, d Data) (
 	m.Labels[ProfileLabel], m.Labels[ModeLabel], m.Labels[ManagedLabel] = prof.Profile, string(prof.Mode), "true"
 	if v := in.Run.Identity.Variant; v != "" {
 		m.Labels[VariantLabel] = v
+	}
+	if prof.Account != "" {
+		m.Labels[AccountLabel] = prof.Account
 	}
 	m.Annotations[InboxAnnotation] = strconv.FormatInt(in.InboxID, 10)
 	m.Annotations[VersionAnnotation] = prof.ConfigVersion + "/" + b.Config.Version
