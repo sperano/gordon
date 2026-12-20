@@ -212,3 +212,30 @@ func TestPruneBodiesKeepsKeys(t *testing.T) {
 		t.Fatal("pruned delivery no longer deduplicated")
 	}
 }
+
+// TestClaimedActionWaitedSinceDue: a claim tells how long the action was
+// due, since its next attempt for a queued row and since its lease's end
+// for a running one whose worker died.
+func TestClaimedActionWaitedSinceDue(t *testing.T) {
+	const (
+		dueFor     = 200 * time.Second
+		expiredFor = 300 * time.Second
+		queuedFor  = time.Hour
+		// slack covers the test's own run between the update and the claim.
+		slack = 30 * time.Second
+	)
+	s, dbURL := queued(t)
+	storetest.Exec(t, dbURL, `UPDATE actions SET next_attempt_at = now() - make_interval(secs => $1)`,
+		dueFor.Seconds())
+	a := claimAction(t, s, "w")
+	if a.Waited < dueFor || a.Waited >= dueFor+slack {
+		t.Fatalf("queued action waited %s, want about %s", a.Waited, dueFor)
+	}
+	storetest.Exec(t, dbURL, `UPDATE actions SET next_attempt_at = now() - make_interval(secs => $1),
+		lease_until = now() - make_interval(secs => $2) WHERE id = $3`,
+		queuedFor.Seconds(), expiredFor.Seconds(), a.ID)
+	b := reclaim(t, s, a.ID)
+	if b.Waited < expiredFor || b.Waited >= expiredFor+slack {
+		t.Fatalf("expired action waited %s, want about %s since its lease ended", b.Waited, expiredFor)
+	}
+}

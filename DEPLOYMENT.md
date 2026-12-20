@@ -387,7 +387,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_WORKER_ID` | hostname | lease owner name (the pod name) |
 | `GORDON_GITHUB_API_URL` | `https://api.github.com` | |
 | `GORDON_ROUTING_CONFIG_FILE` | `profile.Defaults()` | JSON `profile.Config` (unknown fields refused) |
-| `GORDON_WORKER_CONCURRENCY` | `4` | per queue: inbox items decided at once, and separately outbox actions performed at once (up to twice this in flight per process) |
+| `GORDON_WORKER_CONCURRENCY` | `4` | per queue: inbox items decided at once, and separately outbox actions performed at once (up to twice this in flight per process); a slot of the outbox claims the next due action as soon as its own finishes, and the long-running kinds (ask and chat Session messages, Kelos Task submissions) take at most this minus one slot (at least one), deferred under the `long-running` limit beyond it |
 | `GORDON_PROJECT_LIMIT` | `2` | per project or repository (the task's project or the GitHub repository), inbox and outbox together; `0` is unbounded |
 | `GORDON_UPSTREAM_LIMITS` | `task=4,github=4` | per provider: reads in flight, and separately outbox actions in flight; each provider at most once. `task` bounds the outbox's task actions (targets `task/<task key>`, `task/project/<id>`), which write Gordon's own rows; `vikunja=<n>`, its former name, is still read as `task=<n>` (both given: `task given twice`). Kelos submissions take the default, 4 |
 | `GORDON_LEASE_TTL` | `2m` | must exceed `GORDON_UPSTREAM_TIMEOUT`; an item's fresh-state reads, and each outbox attempt (recovery and write), are cut at half of it, the write then being ambiguous |
@@ -1935,6 +1935,7 @@ behaviour.
   `gordon_queue_depth{queue,state}`, `gordon_queue_oldest_age_seconds{queue,state}`,
   `gordon_action_attempts_total{kind,result}`, `gordon_action_duration_seconds{kind}`,
   `gordon_action_latency_seconds{kind}`,
+  `gordon_action_claim_latency_seconds{kind}` (how long a due action waited for an outbox slot),
   `gordon_upstream_requests_total{provider,result}`, `gordon_upstream_request_duration_seconds{provider}`,
   `gordon_kelos_requests_total{op,result}`, `gordon_kelos_request_duration_seconds{op}`,
   `gordon_kelos_submissions_total{result}` (`created`, `recovered`, `collision`, `deferred-limit`,

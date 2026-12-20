@@ -16,6 +16,15 @@ type TickFunc func(ctx, work context.Context) (int, error)
 // cancelled (its rows' leases expire and another worker recovers them).
 // Loop returns when that batch has returned.
 func Loop(ctx context.Context, name string, grace, idle time.Duration, log *slog.Logger, tick TickFunc) {
+	LoopDrained(ctx, name, grace, idle, log, tick, func() {})
+}
+
+// LoopDrained is Loop for a tick that leaves the rows it claimed running
+// after it returns (the outbox's pool): once ctx ends, drain waits for
+// them, their work context cancelled after the same grace, before
+// LoopDrained returns.
+func LoopDrained(ctx context.Context, name string, grace, idle time.Duration, log *slog.Logger, tick TickFunc,
+	drain func()) {
 	work, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
 	graceTimer := make(chan *time.Timer, 1)
@@ -38,6 +47,7 @@ func Loop(ctx context.Context, name string, grace, idle time.Duration, log *slog
 		case <-time.After(idle):
 		}
 	}
+	drain()
 	log.Info("stopped", "loop", name)
 }
 

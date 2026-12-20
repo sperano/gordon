@@ -181,7 +181,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	})
 	out := outbox(cfg, s, m, log, projects, ex)
 	g.Go(func(ctx context.Context) error {
-		worker.Loop(ctx, store.QueueActions, cfg.ShutdownGrace, cfg.PollInterval, log, out.Tick)
+		worker.LoopDrained(ctx, store.QueueActions, cfg.ShutdownGrace, cfg.PollInterval, log, out.Tick, out.Wait)
 		return nil
 	})
 	rec := &worker.Reconciler{Store: s, BodyRetention: cfg.BodyRetention, SessionRetention: cfg.MCP.SessionRetention,

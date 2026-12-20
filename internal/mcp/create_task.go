@@ -47,7 +47,9 @@ var createTaskTool = writeTool(ToolCreateTask, "Create task", "File a standalone
 
 // CreatedTask is create_task's answer: Gordon queued the task, or a
 // request_id queued before (Duplicate), whose first request is the one
-// created.
+// created. It carries no task id: the call answers once the command is
+// stored, and the task is made after it, by the inbox's decision and
+// then the outbox's create-task action; list_relations shows it then.
 type CreatedTask struct {
 	Project   string `json:"project"`
 	RequestID string `json:"request_id"`
