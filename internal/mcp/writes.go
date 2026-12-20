@@ -69,7 +69,8 @@ func writeTool(name, title, description string, props map[string]any, required .
 }
 
 // acceptedNote tells the agent what an accepted write means.
-const acceptedNote = "Queued: Gordon writes it to the task shortly, from the task's fresh state."
+const acceptedNote = "Queued: Gordon writes it to the task shortly, from the task's fresh state. " +
+	"get_request_status reads what became of it."
 
 // writeTools are the write tools, after the steps tools.
 var writeTools = []tool{

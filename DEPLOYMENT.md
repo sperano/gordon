@@ -2237,7 +2237,8 @@ task was already as asked (the duplicates of "Task commands"), body the
 sentence as literal Markdown (`re-review was refused: no-open-pull-request`). It is where a
 command sent through Gordon learns its refusal, since no comment
 exists for a notice to answer; Gordon's own commands and an
-agent's add none. Gordon's notices (`notice`, source `gordon`, author
+agent's add none (an agent's verdict is noted on its inbox row only,
+where `get_request_status` reads it). Gordon's notices (`notice`, source `gordon`, author
 `service_user`, detail the notice's kind, body its Markdown, key
 the action's; notices recorded before were HTML, and every reader takes
 both) and the agents' `post_comment` replies (`agent_reply`, source
@@ -2466,8 +2467,8 @@ server do not change.
   dead-lettered; the new-task form and the quick-add line ask it until
   the task is created or said not to be) and `projects`. The worker notes
   a command's outcome on its inbox row's `last_error` once done: the
-  verdict of an owner command that did nothing (`refused <reason>`,
-  `unchanged <reason>`), and a `create-task` action's `created` or
+  verdict of an owner's or an agent's command that did nothing
+  (`refused <reason>`, `unchanged <reason>`), and a `create-task` action's `created` or
   `failed <why>`; `gordon migrate` of this version must have run for the
   web role to read it (until then both reads answer `database
   unavailable`, which the pages ask again). Ids are Gordon's, as strings; the pages number
@@ -3365,7 +3366,8 @@ its relations to tasks in that scope, never a task two relations away. Tools (`t
 task id, defaulting to the token's task, but `github_rate_limits`, which
 names no task; all annotated read-only but `set_post_merge_steps` and the
 write tools, which take no `task_id` but `move_task`; `create_task`
-writes no task of the token's but a new one):
+writes no task of the token's but a new one; `get_request_status` is
+read-only and names a write's `request_id`):
 
 | Tool | Answer (`structuredContent`, and the same JSON as text) |
 | --- | --- |
@@ -3386,6 +3388,7 @@ writes no task of the token's but a new one):
 | `github_rate_limits` | no argument: `{"resources":[{"resource","limit","used","remaining","resets_at","read_at","used_per_minute","history":[{"limit","used","remaining","resets_at","read_at"}]}],"note"}`, the GitHub App installation's rate limits the worker stored (see `GORDON_GITHUB_RATE_LIMIT_INTERVAL`), by resource (`core`, `graphql`): the latest reading, the last 24 readings oldest first (`github_rate_limit_readings`, kept 3 h; every worker replica records its own readings, so 24 span two hours at the default interval with one replica and about two hours divided by N with N), and `used_per_minute` (rounded to a tenth) between the oldest and the latest reading of the current window (same `resets_at`), left out without two such readings. `note` says the spend is not attributed per caller (Gordon and every agent's `GH_TOKEN` share the budget, and `/rate_limit` gives only its total) and which worker metrics count Gordon's own calls; without a reading `resources` is empty and `note` also says why. Task, ask and identity tokens read it; the `global-chat` identity without `task_id`. |
 | `move_task` | `project` (required, a configured project's name; another is refused not found), `task_id` (a Gordon id of a subtask the token's task's agent created, its proposal's task; omitted: the token's own task; any other task is refused the same whether or not it exists): a `move` command on that task |
 | `create_task` | `title` (required, at most 250 bytes), `mode` (optional, `do` its only value), `project` (a configured project's name, another refused not found; omitted: the token's task's), `description` (Markdown, at most 16 KiB), `agent`, `effort`: a standalone task (no subtask), a `create-task` command on the project (`command/project/<project>/mcp-create_task-<task id>-<request id>`, the token's task's key, so one task's request id is no duplicate of another's) without an `origin`, related (`related`) to the token's task and never sent: nothing starts it but the owner; answered `{"project","request_id","duplicate","note"}`. One task's `create_task` calls store at most 5 an hour (`store.MaxAgentFiledTasksPerTask`), and every task agent's together at most 20 (`store.MaxAgentProjectCommands`, counted apart from the cluster triage's `file_triage_task`), neither counting toward the task's own limit of agent commands; past either a new one is refused (`refused`, retry later) |
+| `get_request_status` | `tool` (required, the write tool called, 1 to 64 of `a-z _`), `request_id` (required, the write's answer's), `task_id` (the task the write was answered for, in the token's read scope): `{"task_id","tool","request_id","status","reason"}`, what became of the write stored as `command/task/<task id>/mcp-<tool>-<request id>` or, an ask's or a workstation agent's command for the owner, `command/task/<task id>/mcp-ask-<tool>-<request id>` (`store.CommandProgress`, the worker role's reads of `inbox` and `actions`): `queued` (not decided yet), `applying` (decided, an action it queued not made yet), `done`, `refused` or `unchanged` with the decision's reason (the verdict noted on the command's inbox row: see "Task commands"), or `failed` with why (the row or one of its actions dead-lettered, or an action cancelled; at most 300 characters, `dead-lettered` when none is recorded). A request never stored on that task is not found. `create_task`, a command on a project, is not covered |
 
 The write tools act on the token's own task only (`move_task` also on
 the subtasks its agent created) and each takes an
@@ -3547,7 +3550,9 @@ reads and writes alike, on the same terms: `task_id` required (but on
 is optional), the named task the call's
 own, a random `request_id` for a write call without one, and the same
 limits. `post_comment`'s reply is attributed to `global-chat`, and
-`get_task` never reports the named task as `own`. It also has
+`get_task` never reports the named task as `own`, which limits none of
+its writes: its `move_task` moves the named task, any task, and says so
+in its description (a workstation agent's too). It also has
 `search_tasks` (`query`, `limit` from 1 to 200, default 50): task
 summaries across every project, a lone number or `#<id>` also matching
 that Gordon id; the global chat task is left out. Commands on the global
@@ -3569,8 +3574,8 @@ It reads every task (`task_id` optional, defaulting to the asked task;
 any other Gordon id of any project, a missing one refused as
 `task <id> not found`) with the read tools: `get_task`,
 `read_transcript`, `list_relations`, `list_subtasks` (neither filtered
-to a scope), `list_attachments`, `get_attachment` and
-`github_rate_limits`, and finds tasks with the global chat's
+to a scope), `list_attachments`, `get_attachment`,
+`github_rate_limits` and `get_request_status`, and finds tasks with the global chat's
 `search_tasks` (see "Global chat identity"). The owner asks about any
 task from any other, so neither the reads nor its writes keep the task
 token's one-hop scope.

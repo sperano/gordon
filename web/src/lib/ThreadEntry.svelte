@@ -76,8 +76,7 @@
 				{#if onbranch}
 					<button
 						type="button"
-						class="branch"
-						class:reveal={!branchNew}
+						class="branch reveal"
 						title={branchNew ? 'Create a task from this message' : 'Create a subtask of this task from this message'}
 						onclick={onbranch}>{branchNew ? 'Branch into a new task' : 'Branch into subtask'}</button
 					>
@@ -198,11 +197,10 @@
 		background: none;
 		color: var(--color-muted);
 	}
-	/* On a task page the branch button is noise until its message is pointed
-	   at or focused. Transparent rather than hidden, so it stays in the tab
-	   order and the accessibility tree; a touch screen, with no hover, keeps
-	   it visible. The global chat's button stays visible: it is how a chat
-	   message becomes a task. */
+	/* The branch button, on a task page and in the global chat alike, is
+	   noise until its message is pointed at or focused. Transparent rather
+	   than hidden, so it stays in the tab order and the accessibility tree;
+	   a touch screen, with no hover, keeps it visible. */
 	@media (hover: hover) {
 		.message:not(:hover):not(:focus-within) .branch.reveal {
 			opacity: 0;

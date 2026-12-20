@@ -228,7 +228,7 @@ describe('ThreadEntry', () => {
 		]);
 	});
 
-	it("gives the global chat's branch into a new task no reveal class, and lists its branches", () => {
+	it("gives the global chat's branch into a new task the reveal class too, and lists its branches", () => {
 		const { container } = render(ThreadEntry, { now: NOW,
 			entry: entry(1),
 			onbranch: vi.fn(),
@@ -236,7 +236,7 @@ describe('ThreadEntry', () => {
 			branches: [{ state: 'created', key: 'a', title: 'Cover the cap', task: '77' }]
 		});
 		const button = screen.getByRole('button', { name: 'Branch into a new task' });
-		expect(button.classList.contains('reveal')).toBe(false);
+		expect(button.classList.contains('reveal')).toBe(true);
 		expect(button.getAttribute('title')).toBe('Create a task from this message');
 		expect([...container.querySelectorAll('.branches .chip')].map((c) => c.textContent)).toEqual(['branched']);
 	});
