@@ -28,7 +28,7 @@ const (
 )
 
 // ErrNoProject refuses a mark on a project that is neither configured
-// nor has a task (the global chat task's reserved project included).
+// nor has a listed task.
 var ErrNoProject = errors.New("no task or configuration has this project")
 
 // ErrNoMarker refuses a mark without who set it.
@@ -46,15 +46,15 @@ var markUpserts = map[MarkKind]string{
 func markUpsert(column string) string {
 	return `INSERT INTO project_marks (project, ` + column + `, updated_by)
 		SELECT $1, $2, $3 WHERE $1 = ANY($4::text[])
-			OR EXISTS (SELECT 1 FROM tasks t WHERE project = $1 AND ` + notGlobalChat + `)
+			OR EXISTS (SELECT 1 FROM tasks t WHERE project = $1 AND ` + listedTask + `)
 		ON CONFLICT (project) DO UPDATE SET ` + column + ` = EXCLUDED.` + column + `,
 			updated_at = now(), updated_by = EXCLUDED.updated_by
 	RETURNING project, favorite, archived,
 		coalesce((SELECT color FROM project_settings WHERE project = $1), '')`
 }
 
-// ProjectMarks reads every project that has tasks (the global chat
-// task's reserved project is none) or is among configured, so that a
+// ProjectMarks reads every project that has listed tasks or is among
+// configured, so that a
 // project onboarded with no task yet is listed, with its marks: the
 // favorites first, then the others, the archived ones last (whether
 // favorite or not), each part by name.
@@ -62,7 +62,7 @@ func (s *Store) ProjectMarks(ctx context.Context, configured []string) ([]Projec
 	rows, err := s.pool.Query(ctx, `SELECT project, favorite, archived, color FROM (
 			SELECT p.project, coalesce(m.favorite, false) AS favorite, coalesce(m.archived, false) AS archived,
 				coalesce(s.color, '') AS color
-			FROM (SELECT project FROM tasks t WHERE `+notGlobalChat+`
+			FROM (SELECT project FROM tasks t WHERE `+listedTask+`
 				UNION SELECT unnest($1::text[])) p LEFT JOIN project_marks m ON m.project = p.project
 			LEFT JOIN project_settings s ON s.project = p.project
 		) p ORDER BY archived, NOT (favorite AND NOT archived), project`, configured)

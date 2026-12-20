@@ -40,6 +40,7 @@ func TestRunStatus(t *testing.T) {
 	limited := kelos.Task{Status: &kelos.Status{Phase: kelos.PhaseFailed, Results: map[string]string{kelos.ResultLimitType: "weekly"}}}
 	waiting := route.StatusChange{TaskID: 5, Status: route.StatusWaitingOnYou,
 		From: []string{route.StatusQueued, route.StatusRunning}, UnlessWaking: true, ReviewIfPROpen: true}
+	done := route.StatusChange{TaskID: 5, Status: route.StatusDone, From: []string{route.StatusQueued, route.StatusRunning}}
 	queued := route.StatusChange{TaskID: 5, Status: route.StatusQueued, From: []string{route.StatusRunning}}
 	for _, c := range []struct {
 		name   string
@@ -48,6 +49,10 @@ func TestRunStatus(t *testing.T) {
 		kt     kelos.Task
 		want   []statusCall
 	}{
+		{"triage succeeded", run.AlertTriage, 5, succeeded, []statusCall{{3, done}}},
+		{"triage failed", run.AlertTriage, 5, failed, []statusCall{{3, waiting}}},
+		{"triage limit stop", run.AlertTriage, 5, limited, []statusCall{{3, queued}}},
+		{"triage missing status", run.AlertTriage, 5, kelos.Task{}, []statusCall{{3, waiting}}},
 		{"implementation succeeded", run.TaskImplement, 5, succeeded, []statusCall{{3, waiting}}},
 		{"implementation failed", run.TaskImplement, 5, failed, []statusCall{{3, waiting}}},
 		{"follow-up succeeded", run.TaskFollowUp, 5, succeeded, []statusCall{{3, waiting}}},

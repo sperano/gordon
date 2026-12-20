@@ -1,0 +1,79 @@
+package store_test
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/store/storetest"
+)
+
+const alertBatchLinksMigration = "202612200417_alert_batch_links.sql"
+
+func TestAlertBatchLinksBackfill(t *testing.T) {
+	dbURL := storetest.Database(t)
+	s, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.MigrateV2Before(ctx, alertBatchLinksMigration); err != nil {
+		t.Fatal(err)
+	}
+	const cause = "alert/Crash/apps/web"
+	old := linkBatch(t, dbURL, "alert-batch:old", "2026-12-01T00:00:00Z", cause)
+	latest := linkBatch(t, dbURL, "alert-batch:new", "2026-12-02T00:00:00Z", cause)
+	future := linkBatch(t, dbURL, "alert-batch:future", "2026-12-04T00:00:00Z", cause)
+	create := func(description, at string, labelled, deleted bool) int64 {
+		var id int64
+		storetest.QueryRow(t, dbURL, `INSERT INTO tasks (project, title, mode, status, description, created_at, deleted_at)
+   VALUES ('gordon', 'Fix', 'do', 'backlog', $1, $2, CASE WHEN $3 THEN $2::timestamptz END) RETURNING id`,
+			[]any{description, at, deleted}, &id)
+		if labelled {
+			storetest.Exec(t, dbURL, `INSERT INTO task_labels (task_id, title, created_by) VALUES ($1, $2, 'gordon')`, id, route.ClusterTriageLabel)
+		}
+		return id
+	}
+	second := create(cause, "2026-12-03T00:00:00Z", true, false)
+	matching := create("<code>"+cause+"</code>", "2026-12-03T00:00:00Z", true, false)
+	create(cause+"-api", "2026-12-03T00:00:00Z", true, false)
+	create("prefix/"+cause, "2026-12-03T00:00:00Z", true, false)
+	create(cause, "2026-12-03T00:00:00Z", false, false)
+	create(cause, "2026-12-03T00:00:00Z", true, true)
+	create(cause, "2026-11-30T00:00:00Z", true, false)
+	// Existing relation and notice must survive a backfill unchanged.
+	if _, err := s.SetKeyedRelation(ctx, matching, store.RelationActionRelated, latest, false); err != nil {
+		t.Fatal(err)
+	}
+	key := fmt.Sprintf("gordon/alert-triage-task/%d/%d", latest, matching)
+	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, source, kind, author, detail, body, key)
+  VALUES ($1, 'gordon', 'notice', 'gordon', 'alert-triage-task', 'Existing result', $2)`, latest, key)
+	for range 2 {
+		if _, err := s.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, batch := range []int64{old, future} {
+		if got, err := s.RelatedViews(ctx, batch); err != nil || len(got) != 0 {
+			t.Fatalf("batch %d = %+v, %v", batch, got, err)
+		}
+	}
+	got, err := s.RelatedViews(ctx, latest)
+	if err != nil || len(got) != 2 || got[0].Task.ID != second || got[1].Task.ID != matching || got[0].Kind != store.RelatedRelated || got[1].Kind != store.RelatedRelated {
+		t.Fatalf("relations = %+v, %v", got, err)
+	}
+	var body string
+	storetest.QueryRow(t, dbURL, `SELECT body FROM transcript_entries WHERE key = $1`, []any{key}, &body)
+	if body != "Existing result" {
+		t.Fatalf("body = %q", body)
+	}
+	storetest.QueryRow(t, dbURL, `SELECT body FROM transcript_entries WHERE key = $1`,
+		[]any{fmt.Sprintf("gordon/alert-triage-task/%d/%d", latest, second)}, &body)
+	if want := fmt.Sprintf("Triage task for this batch: [task %d](/tasks/%d).", second, second); body != want {
+		t.Fatalf("new notice = %q, want %q", body, want)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE detail = 'alert-triage-task'`); n != 2 {
+		t.Fatalf("notices = %d", n)
+	}
+}

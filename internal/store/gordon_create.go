@@ -85,7 +85,10 @@ func (s *Store) CreateGordonTask(ctx context.Context, t NewGordonTask) (int64, b
 			return fmt.Errorf("creating task %s: %w", t.CreateKey, err)
 		}
 		created = true
-		return insertNewTaskLinks(ctx, tx, id, t)
+		if err := insertNewTaskLinks(ctx, tx, id, t); err != nil {
+			return err
+		}
+		return linkAlertTask(ctx, tx, id, t)
 	})
 	if err != nil {
 		return 0, false, err

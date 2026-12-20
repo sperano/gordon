@@ -1108,9 +1108,18 @@ quote `{{.alerts}}`.
   the task running. The run's Task comes from the dispatch
   configuration's `alert-triage` template, whose data adds `task`,
   `batch`, `alerts` (one Markdown line per key, in backticks) and
-  `causes`: never an alert's free text. Its run ends the task waiting on
-  the owner, with its run events, report and `/cost` page like any task
-  run's.
+  `causes`: never an alert's free text. A successful triage run finishes
+  the batch; a failed run leaves it waiting on the owner. Batch tasks
+  are omitted from the board, inbox, task search and project lists,
+  but their direct pages, relations, run events and `/cost` remain.
+  When a `cluster-triage` task is created, each whole cause key in its
+  description links it to that cause's latest batch and records a
+  one-line notice there, atomically with task creation. A retry creates
+  neither duplicate relations nor duplicate notices. These are shared-cause
+  links, not proof of which run filed the task. Historical links are
+  backfilled by `202612200417_alert_batch_links.sql`, choosing the latest
+  batch preceding each triage task; tasks without matching cause keys
+  cannot be inferred.
 - **The limit.** At `max_runs_per_day` batches in the rolling 24 hours
   (the alert triage's own, apart from the pod watcher's), nothing is
   dropped: the causes stay queued, one notice on the newest batch's task
