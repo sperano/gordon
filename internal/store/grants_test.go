@@ -85,7 +85,7 @@ func TestGrantReceiverInsertsOnly(t *testing.T) {
 	if _, err := rs.Claim(ctx, "receiver", 1, testTTL); !denied(err) {
 		t.Fatalf("receiver Claim = %v, want permission denied", err)
 	}
-	if _, err := rs.QueueStats(ctx); !denied(err) {
+	if _, err := rs.QueueStats(ctx, 0); !denied(err) {
 		t.Fatalf("receiver QueueStats = %v, want permission denied", err)
 	}
 	if led := rs.Ledger(ctx); led.HandledRequest("x") || !denied(led.Err) {

@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { REFRESH_MS } from './inbox';
 	import { githubSummary, githubTitle, githubTone } from './githubLimits';
-	import { accountSummary, accountTone, usageTitle, type HeaderLimits } from './limits';
+	import { accountSummary, accountTitle, accountTone, type HeaderLimits } from './limits';
 
 	interface Props {
 		/** Reads the accounts' and GitHub's limits (loadLimits bound to fetch). */
@@ -48,7 +48,7 @@
 
 <ul class="limits" aria-label="Account limits">
 	{#each limits?.accounts ?? [] as a (a.credential)}
-		<li class="chip {accountTone(a)}" title={usageTitle(a)}>{accountSummary(a)}</li>
+		<li class="chip {accountTone(a)}" title={accountTitle(a)}>{accountSummary(a)}</li>
 	{/each}
 	{#each limits?.github ?? [] as g (g.resource)}
 		<li class="chip {githubTone(g)}" title={githubTitle(g)}>{githubSummary(g)}</li>

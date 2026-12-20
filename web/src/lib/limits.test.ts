@@ -4,6 +4,7 @@ import {
 	accountLabel,
 	accountName,
 	accountSummary,
+	accountTitle,
 	chipLabel,
 	accountTone,
 	ACCOUNT_LIMIT_FIELDS,
@@ -115,17 +116,15 @@ describe('resetLabel', () => {
 describe('accountSummary', () => {
 	it('names the windows of a limited account, in use or not', () => {
 		const windows = [limitWindow({ type: 'five_hour', resetsAt: '2026-12-08T20:00:00Z' }), limitWindow()];
-		expect(accountSummary(account({ windows }))).toBe(
-			'Claude: limited (5 h until Tue 20:00 UTC, weekly until Thu 09:00 UTC)'
-		);
+		expect(accountSummary(account({ windows }))).toBe('Claude: limited (5 h, weekly)');
 		expect(accountSummary(account({ runner: 'codex', state: 'INACTIVE' }))).toBe(
-			'ChatGPT: limited, not in use (weekly until Thu 09:00 UTC)'
+			'ChatGPT: limited, not in use (weekly)'
 		);
 	});
 
 	it("leaves out a limited account's windows a success followed", () => {
 		const windows = [limitWindow({ type: 'five_hour', active: false }), limitWindow()];
-		expect(accountSummary(account({ windows }))).toBe('Claude: limited (weekly until Thu 09:00 UTC)');
+		expect(accountSummary(account({ windows }))).toBe('Claude: limited (weekly)');
 	});
 
 	it('says a clear or unknown account without windows', () => {
@@ -137,9 +136,9 @@ describe('accountSummary', () => {
 });
 
 describe('accountSummary with a usage reading', () => {
-	it("shows a clear or unknown account's windows used and their resets", () => {
+	it("shows a clear or unknown account's windows used, not their resets", () => {
 		expect(accountSummary(account({ state: 'CLEAR', windows: [], usage: accountUsage() }))).toBe(
-			'Claude: 5 h 12% (resets Wed 14:00 UTC), weekly 40% (resets Thu 09:00 UTC)'
+			'Claude: 5 h 12%, weekly 40%'
 		);
 		const usage = accountUsage({
 			plan: 'plus',
@@ -155,7 +154,7 @@ describe('accountSummary with a usage reading', () => {
 			state: 'LIMITED',
 			windows: [{ type: 'weekly', usedPercent: 100, resetsAt: null }]
 		});
-		expect(accountSummary(account({ usage }))).toBe('Claude: limited (weekly until Thu 09:00 UTC); weekly 100%');
+		expect(accountSummary(account({ usage }))).toBe('Claude: limited (weekly); weekly 100%');
 	});
 
 	it('says a usage not read, and keeps the state of a clear one with no window', () => {
@@ -166,9 +165,51 @@ describe('accountSummary with a usage reading', () => {
 		});
 		expect(accountSummary(account({ state: 'CLEAR', windows: [], usage: failed }))).toBe('Claude: usage not read');
 		expect(accountSummary(account({ state: 'INACTIVE', usage: failed }))).toBe(
-			'Claude: limited, not in use (weekly until Thu 09:00 UTC); usage not read'
+			'Claude: limited, not in use (weekly); usage not read'
 		);
 		expect(accountSummary(account({ state: 'CLEAR', windows: [], usage: null }))).toBe('Claude: no limit hit');
+	});
+});
+
+describe('accountTitle', () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
+	it("lists a limited account's active windows' resets, then its usage's and the reading, one per line", () => {
+		const windows = [
+			limitWindow({ type: 'five_hour', resetsAt: '2026-12-08T20:00:00Z', resetKnown: false }),
+			limitWindow({ active: false })
+		];
+		expect(accountTitle(account({ windows, usage: accountUsage() }))).toBe(
+			[
+				'5 h until about Tue 20:00 UTC',
+				'5 h resets Wed 14:00 UTC',
+				'weekly resets Thu 09:00 UTC',
+				'usage read Wed 12:03 UTC'
+			].join('\n')
+		);
+	});
+
+	it("lists every window of an inactive account and none of a clear one's", () => {
+		const windows = [limitWindow({ type: 'five_hour', active: false }), limitWindow()];
+		expect(accountTitle(account({ state: 'INACTIVE', windows }))).toBe(
+			'5 h until Thu 09:00 UTC\nweekly until Thu 09:00 UTC'
+		);
+		expect(accountTitle(account({ state: 'CLEAR', windows }))).toBeUndefined();
+	});
+
+	it('skips a usage window without a reset and gives the error of a usage not read', () => {
+		const usage = accountUsage({ windows: [{ type: 'weekly', usedPercent: 80, resetsAt: null }] });
+		expect(accountTitle(account({ state: 'CLEAR', windows: [], usage }))).toBe('usage read Wed 12:03 UTC');
+		const failed = accountUsage({ state: 'ERROR', error: 'claude: HTTP Unauthorized' });
+		expect(accountTitle(account({ state: 'CLEAR', windows: [], usage: failed }))).toBe('claude: HTTP Unauthorized');
+	});
+
+	it("writes the resets in the reader's time zone", () => {
+		// Not UTC (the suite's zone): 09:00 UTC is 04:00 in Toronto.
+		vi.stubEnv('TZ', 'America/Toronto');
+		expect(accountTitle(account())).toBe('weekly until Thu 04:00 EST');
 	});
 });
 

@@ -250,6 +250,7 @@ labels, ntfy and auto-merge.
   workspace claim's read and a command run to its end (`Run`);
   `kelostest` serves the Sessions (optionally left terminating) and
   claims, not `Run`.
+  Also a ConfigMap's data read (the on-demand ask Sessions' templates).
 - `internal/replay`: Sanitized deliveries in `testdata/` with their fresh
   state, ledger and exact expected decisions.
 - `internal/pushtask`: The title and description of a push-trigger rule's
@@ -396,7 +397,9 @@ labels, ntfy and auto-merge.
   Vikunja, the creator its import snapshot names (`KeyedTasks`),
   route, build the Tasks, one fenced transaction with the transcript
   entries), outbox (recover an ambiguous write before retrying it, defer one
-  the provider cannot take yet), limits, backoff, graceful loops and the
+  the provider cannot take yet; a pool of slots, each claiming the next due
+  action once its own is recorded, the long-running kinds taking all but
+  one slot, at least one), limits, backoff, graceful loops and the
   reconciler (its passes include the steps wait: the requeue, once per
   interval, of each task whose next post-merge step waits for an ArgoCD
   sync; and the complete parents' sweep: once per worker start, a decision
@@ -516,6 +519,10 @@ labels, ntfy and auto-merge.
   answered under the running template's variant, and runs the template's
   refresh command in the pod before its turn (a failure goes ahead, with
   a notice).
+  An ask to a project's on-demand Session (`on_demand`) that finds it
+  missing creates it from its template in the `ask-session-templates`
+  ConfigMap and waits for it to be ready; an ask to a Session being
+  deleted waits for it to go.
 - `internal/globalsession`: The global chat's Session when the routing
   file gives `global_session` templates: a reconcile pass that compares
   the live Session with the owner's choice (`global_session` row) and

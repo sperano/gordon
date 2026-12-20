@@ -117,8 +117,11 @@ type Worker struct {
 	DeferDelay        time.Duration
 	ReconcileInterval time.Duration
 	BodyRetention     time.Duration
-	UpstreamTimeout   time.Duration
-	ShutdownGrace     time.Duration
+	// DeadLetterRetention is how long a dead-lettered action counts in
+	// the actions queue's failed depth (store.QueueStats).
+	DeadLetterRetention time.Duration
+	UpstreamTimeout     time.Duration
+	ShutdownGrace       time.Duration
 
 	// Kelos is the Task submission configuration; LoadWorker requires it.
 	Kelos *Kelos
@@ -154,9 +157,13 @@ const (
 	DefaultDeferDelay        = 2 * time.Second
 	DefaultReconcileInterval = 30 * time.Second
 	DefaultBodyRetention     = 7 * 24 * time.Hour
-	DefaultUpstreamTimeout   = 10 * time.Second
-	DefaultUpstreamLimit     = 4
-	DefaultGitHubAPIURL      = "https://api.github.com"
+	// DefaultDeadLetterRetention counts a dead letter for a week: long
+	// enough for the alert on it to be seen, short enough that it does
+	// not hide the next one.
+	DefaultDeadLetterRetention = 7 * 24 * time.Hour
+	DefaultUpstreamTimeout     = 10 * time.Second
+	DefaultUpstreamLimit       = 4
+	DefaultGitHubAPIURL        = "https://api.github.com"
 )
 
 // LoadWorker reads the worker's configuration.
@@ -173,12 +180,13 @@ func LoadWorker(env Getenv) (Worker, error) {
 		MaxAttempts:   r.integer("GORDON_MAX_ATTEMPTS", DefaultMaxAttempts, 1),
 		Backoff: worker.Backoff{Base: r.duration("GORDON_RETRY_BASE", DefaultRetryBase),
 			Max: r.duration("GORDON_RETRY_MAX", DefaultRetryMax)},
-		ProjectLimit:      r.integer("GORDON_PROJECT_LIMIT", DefaultProjectLimit, 0),
-		DeferDelay:        r.duration("GORDON_DEFER_DELAY", DefaultDeferDelay),
-		ReconcileInterval: r.duration("GORDON_RECONCILE_INTERVAL", DefaultReconcileInterval),
-		BodyRetention:     r.duration("GORDON_BODY_RETENTION", DefaultBodyRetention),
-		UpstreamTimeout:   r.duration("GORDON_UPSTREAM_TIMEOUT", DefaultUpstreamTimeout),
-		ShutdownGrace:     r.duration("GORDON_SHUTDOWN_GRACE", DefaultShutdownGrace)}
+		ProjectLimit:        r.integer("GORDON_PROJECT_LIMIT", DefaultProjectLimit, 0),
+		DeferDelay:          r.duration("GORDON_DEFER_DELAY", DefaultDeferDelay),
+		ReconcileInterval:   r.duration("GORDON_RECONCILE_INTERVAL", DefaultReconcileInterval),
+		BodyRetention:       r.duration("GORDON_BODY_RETENTION", DefaultBodyRetention),
+		DeadLetterRetention: r.duration("GORDON_DEAD_LETTER_RETENTION", DefaultDeadLetterRetention),
+		UpstreamTimeout:     r.duration("GORDON_UPSTREAM_TIMEOUT", DefaultUpstreamTimeout),
+		ShutdownGrace:       r.duration("GORDON_SHUTDOWN_GRACE", DefaultShutdownGrace)}
 	if c.ID == "" {
 		r.fail("GORDON_WORKER_ID is required (no hostname)")
 	}
@@ -285,14 +293,14 @@ func (c Worker) String() string {
 		dispatchVersion, kelosURL = c.Kelos.Dispatch.Version, c.Kelos.APIURL
 	}
 	return fmt.Sprintf("id=%s concurrency=%d lease=%s poll=%s attempts=%d backoff=%s..%s project_limit=%d "+
-		"upstream=%v reconcile=%s retention=%s config=%s dispatch=%s kelos=%s "+
+		"upstream=%v reconcile=%s retention=%s dead_letter_retention=%s config=%s dispatch=%s kelos=%s "+
 		"github_writer=%v github_reconcile=%s conflict_reconcile=%s conflict_max_runs=%d conflict_rate_floor=%d github_rate_limit=%s readiness_reconcile=%s ntfy=%v web_push=%v "+
 		"run_events=%v run_event_followers=%d run_event_retention=%s "+
 		"image_builds=%v image_build_tick=%s image_build_retry=%s..%s image_build_max_running=%d image_build_reconcile=%s image_build_tasks=%v "+
 		"builder_probes=%d builder_probe_interval=%s %s",
 		c.ID, c.Concurrency,
 		c.LeaseTTL, c.PollInterval, c.MaxAttempts, c.Backoff.Base, c.Backoff.Max, c.ProjectLimit, c.UpstreamLimit,
-		c.ReconcileInterval, c.BodyRetention, c.Routing.Version, dispatchVersion, kelosURL,
+		c.ReconcileInterval, c.BodyRetention, c.DeadLetterRetention, c.Routing.Version, dispatchVersion, kelosURL,
 		c.GitHub.AppDir != "", c.GitHub.ReconcileInterval,
 		c.GitHub.ConflictInterval, c.GitHub.ConflictMaxRuns, c.GitHub.ConflictRateFloor, c.GitHub.RateLimitInterval, c.Readiness.ReconcileInterval, c.Readiness.NtfyToken != "",
 		c.WebPush.On(), c.RunEvents.On, c.RunEvents.Followers, c.RunEvents.Retention,

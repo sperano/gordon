@@ -11,7 +11,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon mcp-token <identity>` | the owner's shell (or `kubectl exec` into the worker), once per key, to fill the identity's Secret or a workstation agent's MCP configuration; see "Cluster triage identity" and "Workstation agents" | none (no database) | the MCP signing key | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: see "Database rights" below | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the VAPID private key when Web Push is on (`GORDON_WEB_PUSH_KEY_FILE`, see "Web Push"), the MCP signing key, the BuildKit client certificate when the probes are on (`GORDON_BUILDKIT_CERT_DIR`, see "Builder probes") | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews, image build Tasks, a restart's failed Task) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; once `global_session` has `templates` (see "Global conversation"), also `create` and `delete` on `kelos.dev` `sessions` and `get` on `persistentvolumeclaims` there (`delete`, `get` and `patch` can be scoped to the global Session with `resourceNames`, and the claim's `get` to `workspace-<name>-0`; `create` cannot be name-scoped); with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
+| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, the GitHub App's keys, the ntfy token, the VAPID private key when Web Push is on (`GORDON_WEB_PUSH_KEY_FILE`, see "Web Push"), the MCP signing key, the BuildKit client certificate when the probes are on (`GORDON_BUILDKIT_CERT_DIR`, see "Builder probes") | `get`, `list`, `create` and `delete` (cancel commands, superseded reviews, image build Tasks, a restart's failed Task) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; once `global_session` has `templates` (see "Global conversation"), also `create` and `delete` on `kelos.dev` `sessions` and `get` on `persistentvolumeclaims` there (`delete`, `get` and `patch` can be scoped to the global Session with `resourceNames`, and the claim's `get` to `workspace-<name>-0`; `create` cannot be name-scoped); once a project's ask or fan-out Session has `on_demand` (see "Ask lane"), also `create` on `kelos.dev` `sessions`, `get` on `persistentvolumeclaims` (scopable to each Session's `workspace-<name>-0`) and `get` on the `ask-session-templates` `configmaps` (by `resourceNames`) there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
 | `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): see "Database rights" below | its database URL, when the API is on; with `GORDON_ACCOUNT_USAGE_DIR`, the subscription accounts' tokens (read only, to ask their providers for their usage) | none (`automountServiceAccountToken: false`), unless `GORDON_PODS_NAMESPACE` is set: then its ServiceAccount token, with `list` on `pods` and `pods.metrics.k8s.io` in that namespace alone (see "Pods") |
 
 ### Database rights
@@ -387,7 +387,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_WORKER_ID` | hostname | lease owner name (the pod name) |
 | `GORDON_GITHUB_API_URL` | `https://api.github.com` | |
 | `GORDON_ROUTING_CONFIG_FILE` | `profile.Defaults()` | JSON `profile.Config` (unknown fields refused) |
-| `GORDON_WORKER_CONCURRENCY` | `4` | per queue: inbox items decided at once, and separately outbox actions performed at once (up to twice this in flight per process) |
+| `GORDON_WORKER_CONCURRENCY` | `4` | per queue: inbox items decided at once, and separately outbox actions performed at once (up to twice this in flight per process); a slot of the outbox claims the next due action as soon as its own finishes, and the long-running kinds (ask and chat Session messages, the global Session's replacement, Kelos Task submissions) take at most this minus one slot (at least one): while they hold it, a slot claims the quick writes behind them (at `1`, the only slot is theirs, so quick writes wait for it), and one claimed beyond it is deferred under the `long-running` limit for `GORDON_DEFER_DELAY` |
 | `GORDON_PROJECT_LIMIT` | `2` | per project or repository (the task's project or the GitHub repository), inbox and outbox together; `0` is unbounded |
 | `GORDON_UPSTREAM_LIMITS` | `task=4,github=4` | per provider: reads in flight, and separately outbox actions in flight; each provider at most once. `task` bounds the outbox's task actions (targets `task/<task key>`, `task/project/<id>`), which write Gordon's own rows; `vikunja=<n>`, its former name, is still read as `task=<n>` (both given: `task given twice`). Kelos submissions take the default, 4 |
 | `GORDON_LEASE_TTL` | `2m` | must exceed `GORDON_UPSTREAM_TIMEOUT`; an item's fresh-state reads, and each outbox attempt (recovery and write), are cut at half of it, the write then being ambiguous |
@@ -395,9 +395,10 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_POLL_INTERVAL` | `1s` | idle wait between claims |
 | `GORDON_MAX_ATTEMPTS` | `20` | inbox retries and attempted actions; then the row is dead-lettered (`failed`). A deferred action (no executor yet, a full limit, a held branch, a task answered by another run) counts no attempt and stays queued |
 | `GORDON_RETRY_BASE`, `GORDON_RETRY_MAX` | `5s`, `10m` | exponential backoff |
-| `GORDON_DEFER_DELAY` | `2s` | wait of a row deferred by a full provider or project limit; a full Kelos variant limit, a held branch, a task answered by another run or a timed-out admission lock wait waits `GORDON_KELOS_BUSY_DELAY` |
+| `GORDON_DEFER_DELAY` | `2s` | wait of a row deferred by a full provider or project limit or the outbox's full `long-running` budget; a full Kelos variant limit, a held branch, a task answered by another run or a timed-out admission lock wait waits `GORDON_KELOS_BUSY_DELAY` |
 | `GORDON_RECONCILE_INTERVAL` | `30s` | lease expiry, queue gauges, body pruning, agent session pruning (`GORDON_SESSION_RETENTION`) |
 | `GORDON_BODY_RETENTION` | `168h` | stored bodies of finished rows, and the built Tasks (prompts) of finished runs, are dropped after this; keys, decisions, requests and runs stay |
+| `GORDON_DEAD_LETTER_RETENTION` | `168h` | a dead-lettered action counts in `gordon_queue_depth{queue="actions",state="failed"}` (and its oldest age) for this long after it failed, so an old dead letter stops firing the alert and does not hide a new one; the row stays `failed`, its key still deduplicating. Must be positive: `0s` or a negative duration refuses the worker |
 | `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight items on SIGTERM; past it their leases expire and another worker recovers them |
 | `GORDON_DISPATCH_CONFIG_FILE` | required | JSON `dispatch.Config` (unknown fields refused; below) |
 | `GORDON_KELOS_API_URL` | `https://kubernetes.default.svc` | Kubernetes API base |
@@ -598,11 +599,14 @@ rule's `labels` can still carry one. The file's keys were named
 `core_labels` and `memory_labels` then; both are still read, and a file
 setting a key under both names is refused.
 
-The web app shows a choice by its value ("2 cores", "8Gi"), no choice
-by the default's value ("default (2 cores)"), and, while the file sets
-no default, "default cores" for cores and plain "default" for memory
-(the selects offer no choice as plain "default" for both); a row naming a choice the file no longer lists shows
-its name, its tooltip saying its runs are refused. A choice the row has
+The web app shows a choice by its value ("2 cores", "8Gi"); a task
+with no choice of its own reads the same way, by the configured
+default's value ("2 cores"), or, while the file sets no default,
+"default cores" for cores and plain "default" for memory. The
+select's own no-choice option, among the others it offers, keeps the
+"default (...)" wording instead: "default (2 cores)", or plain
+"default" while the file sets none; a row naming a choice the file no
+longer lists shows its name, its tooltip saying its runs are refused. A choice the row has
 is never overwritten or cleared but by the owner. The web API answers a
 task's choices (`Task.cores`, `Task.memory`) and lists the file's
 choices in `newTaskOptions`, `Task.coreChoices` and
@@ -1935,6 +1939,7 @@ behaviour.
   `gordon_queue_depth{queue,state}`, `gordon_queue_oldest_age_seconds{queue,state}`,
   `gordon_action_attempts_total{kind,result}`, `gordon_action_duration_seconds{kind}`,
   `gordon_action_latency_seconds{kind}`,
+  `gordon_action_claim_latency_seconds{kind}` (time from due until claim: waiting for an outbox slot, or behind its `after_key`),
   `gordon_upstream_requests_total{provider,result}`, `gordon_upstream_request_duration_seconds{provider}`,
   `gordon_kelos_requests_total{op,result}`, `gordon_kelos_request_duration_seconds{op}`,
   `gordon_kelos_submissions_total{result}` (`created`, `recovered`, `collision`, `deferred-limit`,
@@ -1985,7 +1990,8 @@ behaviour.
   `kind` includes `assign`, `sync-label`, `cancel-run`, `retract-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `close-pull-request`, `create-push-task` and `create-major-task`.
 
 Suggested alerts: `gordon_queue_oldest_age_seconds{state="pending"}` above
-the retry cap, any `gordon_queue_depth{state="failed"}` or
+the retry cap, any `gordon_queue_depth{state="failed"}` (a dead-lettered
+action counts there for `GORDON_DEAD_LETTER_RETENTION` after it failed) or
 `{queue="actions",state="ambiguous"}`, reconciliation not successful for
 several intervals (`gordon_github_reconcile_runs_total{result="error"}`,
 `gordon_conflict_reconcile_runs_total{result="error"}` and
@@ -4012,9 +4018,38 @@ without `ask_session` refuses asks (`ask-lane-off`); the worker refuses
 to start on an invalid one. The Session itself (worker, credentials,
 Workspace, PVC, idle policy) is deployed with Kelos, not by Gordon: its
 `idlePolicy.suspendAfterSeconds` scales its pod to zero when idle, and
-it should set no `deleteAfterSeconds` (a deleted Session is not
+it should set no `deleteAfterSeconds` (a deleted warm Session is not
 recreated: its asks are retried and then dead-lettered, `session <name>
 not found`).
+
+An on-demand Session (`"on_demand": true` on an `ask_session` or a
+`fan_out_sessions` entry; refused on `global_session`, which has
+`templates` instead) is the opposite: Gordon creates it when an ask
+finds it missing, and Kelos deletes it, and its workspace claim, once
+idle (`idlePolicy.deleteAfterSeconds`). Its template is the key named
+after the Session in the `ask-session-templates` ConfigMap of
+`kelos-agents` (Hollingsworth's `helm/kelos` renders it), a JSON object
+`{"labels": {...}, "spec": {...}}`, read afresh on each create. The
+attempt that finds the Session missing:
+
+1. Reads the template. A ConfigMap missing or refused, a key missing, or
+   a value that is no JSON object with a `spec` object fails the
+   attempt, retried, with a hold notice naming why; nothing is created.
+2. Waits (deferred, `gordon_deferred_total` limit `session`) while the
+   deleted Session's workspace claim `workspace-<name>-0` is still there:
+   Kelos makes the new Session's claim under that name.
+3. Creates the `kelos.dev/v1alpha2` Session `<name>`: the template's
+   spec as written (numbers kept exactly, since
+   `kelos-session-spec-guard` compares it), the template's labels plus
+   `gordon.spe.quebec/on-demand-session: "true"`, no owner reference, no
+   finalizer, no annotation. Created, or found created meanwhile
+   (AlreadyExists), the ask is deferred until the Session is ready, as
+   for a resume; a create the API server or the guard refuses fails the
+   attempt, retried, with a hold notice quoting the refusal.
+
+An ask to any Session being deleted (its `deletionTimestamp` set) is
+deferred until it is gone, posting nothing: for an on-demand one, the
+next attempt creates it again.
 
 A `fan-out` asks the same text of several agents at once. It needs one
 warm Session per agent: the project's `ask_session` and further ones in
@@ -4051,7 +4086,9 @@ key>`. Each attempt:
    deferred; resumed, its request is acknowledged (which starts its next
    idle period). A resume write that lost a race (a Conflict: the
    Session changed since it was read) defers the ask too. Suspended by
-   its spec, failed or missing, the attempt fails and is retried.
+   its spec, failed or missing, the attempt fails and is retried (a
+   missing on-demand Session is created, above). Being deleted, it is
+   deferred.
 2. Execs `/kelos/bin/kelos-session-runtime client` in the pod's
    `kelos-agent` container (the API server's websocket exec,
    `v5.channel.k8s.io`, or `v4`) and, holding the Session's target lock,
@@ -4104,7 +4141,8 @@ does: each attempt held back (deferred, or failed by a Session missing,
 failed or suspended by its spec) records a notice naming the reason
 (`The ask is held: Session <name> is not ready (phase <phase>, no
 pod). Session message: <status.message>.`, resuming, busy with another
-turn, not reached, locked or read in time, missing, failed, suspended),
+turn, not reached, locked or read in time, missing, failed, suspended,
+being deleted, created on demand or not creatable from its template),
 unless the ask's latest hold notice says the same: one notice per
 change of reason, not per retry. The Session's status message is cut to
 `asklane.MaxSessionMessage` runes. Once a held ask reaches its Session,
@@ -4123,7 +4161,8 @@ An ask changes no task status and is no task responder: it neither holds
 nor waits for the task's runs, and asks of every task of a project take
 the Session's turns one at a time. The Kubernetes rights it needs are in
 "Modes and identities"; the Kelos request metrics count its reads and
-writes as `get-session`, `patch-session` and `exec`.
+writes as `get-session`, `patch-session` and `exec`, and an on-demand
+Session's create as `get-configmap`, `get-claim` and `create-session`.
 
 ## Post-merge steps
 

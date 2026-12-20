@@ -42,6 +42,17 @@ func (l *Limiter) TryAcquire(key string) bool {
 	return true
 }
 
+// Full reports whether key has no free slot: TryAcquire would refuse.
+func (l *Limiter) Full(key string) bool {
+	if l == nil {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n := l.limit(key)
+	return n > 0 && l.inUse[key] >= n
+}
+
 // Release returns a slot TryAcquire took; a key holding none is left
 // alone.
 func (l *Limiter) Release(key string) {
