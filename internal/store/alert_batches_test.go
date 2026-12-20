@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -24,7 +25,8 @@ func batchPass(t *testing.T, s *store.Store, now time.Time) store.AlertPassed {
 	t.Helper()
 	set := alertSettings()
 	set.Web, set.NoAgentLabel = batchWeb, "no-agent"
-	out, err := s.AlertPass(ctx, now, route.ClusterTriageLabel, alertAuthor, func(snap store.AlertSnapshot) store.AlertPlan {
+	labels := store.AlertLabels{Triage: route.ClusterTriageLabel, NoAgent: set.NoAgentLabel}
+	out, err := s.AlertPass(ctx, now, labels, alertAuthor, func(snap store.AlertSnapshot) store.AlertPlan {
 		return alerttriage.Plan(set, snap).AlertPlan
 	})
 	if err != nil {
@@ -246,5 +248,66 @@ func TestAlertPassNeverClosesANoAgentBatch(t *testing.T) {
 	if s := taskStatus(t, dbURL, task); s != "backlog" || notices(t, dbURL, task, notice.AlertSummary) != 1 ||
 		notices(t, dbURL, task, notice.AlertBatchDone) != 0 {
 		t.Fatalf("batch task %s, want it summed up and left open", s)
+	}
+}
+
+// snapshotBatches is the ids of the open batches a pass at now reads,
+// the pass writing nothing.
+func snapshotBatches(t *testing.T, s *store.Store, now time.Time) []int64 {
+	t.Helper()
+	var ids []int64
+	labels := store.AlertLabels{Triage: route.ClusterTriageLabel, NoAgent: "no-agent"}
+	if _, err := s.AlertPass(ctx, now, labels, alertAuthor, func(snap store.AlertSnapshot) store.AlertPlan {
+		for _, b := range snap.Batches {
+			ids = append(ids, b.ID)
+		}
+		return store.AlertPlan{}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
+// A settled batch the owner holds is not read; removing the label reads
+// it again.
+func TestAlertPassSkipsASettledNoAgentBatch(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	ws := workerStore(t, owner, dbURL)
+	batch, task := newBatch(t, owner, ws, false)
+	storetest.Exec(t, dbURL, `INSERT INTO task_labels (task_id, title, created_by) VALUES ($1, 'no-agent', 'owner')`, task)
+	if got := snapshotBatches(t, ws, alertNow.Add(10*time.Minute)); !slices.Equal(got, []int64{batch}) {
+		t.Fatalf("batches %v, want the unsettled no-agent batch %d read", got, batch)
+	}
+	startBatchRun(t, dbURL, batch, task)
+	endBatchRun(t, dbURL, batch, task, "Succeeded")
+	batchPass(t, ws, alertNow.Add(20*time.Minute))
+	if got := snapshotBatches(t, ws, alertNow.Add(30*time.Minute)); len(got) != 0 {
+		t.Fatalf("batches %v, want the settled no-agent batch skipped", got)
+	}
+	storetest.Exec(t, dbURL, `DELETE FROM task_labels WHERE task_id = $1 AND title = 'no-agent'`, task)
+	if got := snapshotBatches(t, ws, alertNow.Add(40*time.Minute)); !slices.Equal(got, []int64{batch}) {
+		t.Fatalf("batches %v, want batch %d read once the label is gone", got, batch)
+	}
+}
+
+// The unsettled batches fill the bound before a settled one waiting on
+// its links.
+func TestAlertPassReadsUnsettledBatchesFirst(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	ws := workerStore(t, owner, dbURL)
+	batch, task := newBatch(t, owner, ws, false)
+	startBatchRun(t, dbURL, batch, task)
+	filedTriageTask(t, dbURL, "gordon", crashCause, false)
+	endBatchRun(t, dbURL, batch, task, "Succeeded")
+	batchPass(t, ws, alertNow.Add(20*time.Minute))
+	if count(t, dbURL, `SELECT count(*) FROM alert_batches WHERE id = $1 AND settled_at IS NOT NULL`, batch) != 1 {
+		t.Fatal("batch not settled")
+	}
+	storetest.Exec(t, dbURL, `INSERT INTO alert_batches (created_at, task_id, causes)
+		SELECT $1, $2, ARRAY[$3] FROM generate_series(1, $4)`,
+		alertNow.Add(25*time.Minute), task, crashCause, store.MaxOpenAlertBatches)
+	got := snapshotBatches(t, ws, alertNow.Add(30*time.Minute))
+	if len(got) != store.MaxOpenAlertBatches || slices.Contains(got, batch) || !slices.IsSorted(got) || got[0] <= batch {
+		t.Fatalf("batches %v, want the newer unsettled ones alone, oldest first", got)
 	}
 }

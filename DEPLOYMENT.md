@@ -1041,8 +1041,10 @@ quote `{{.alerts}}`.
   `causes`: never an alert's free text. Its run ends the task waiting on
   the owner, with its run events, report and `/cost` page like any task
   run's.
-- **Settling a batch.** Each alert pass also reads the open batches (the
-  oldest `store.MaxOpenAlertBatches`, 100). A batch's run files its
+- **Settling a batch.** Each alert pass also reads the open batches (at
+  most `store.MaxOpenAlertBatches`, 100, the unsettled first, each
+  oldest first; a settled one whose task carries the no-agent label is
+  not read until the label goes). A batch's run files its
   tasks through `file_triage_task`, each holding the cause keys it
   covers; Gordon pairs them by that text, as it does a cause's later
   firings, never by what the run reports:

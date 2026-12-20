@@ -42,8 +42,9 @@ type AlertSnapshot struct {
 	// LastBatch and LastBatchTask are the newest batch and its task, 0
 	// for none.
 	LastBatch, LastBatchTask int64
-	// Batches are the open batches, oldest first (at most
-	// MaxOpenAlertBatches).
+	// Batches are the open batches but the settled ones the owner holds
+	// (the no-agent label), the unsettled first, each oldest first (at
+	// most MaxOpenAlertBatches).
 	Batches []AlertBatchState
 }
 
@@ -108,11 +109,18 @@ const AlertCreateKind = "alert-batch"
 // alertDay is the window of the daily run limit.
 const alertDay = 24 * time.Hour
 
+// AlertLabels are the labels the alert pass reads tasks by: Triage
+// finds the triage tasks, NoAgent (empty for none) marks a batch task
+// the owner holds.
+type AlertLabels struct {
+	Triage, NoAgent string
+}
+
 // AlertPass runs one alert pass in one transaction under the alert lock:
-// it reads the snapshot (the triage tasks found by label, their
+// it reads the snapshot (the triage tasks found by labels.Triage, their
 // descriptions holding a cause key), asks plan for the writes and makes
 // them. author signs the notices.
-func (s *Store) AlertPass(ctx context.Context, now time.Time, label, author string,
+func (s *Store) AlertPass(ctx context.Context, now time.Time, labels AlertLabels, author string,
 	plan func(AlertSnapshot) AlertPlan) (AlertPassed, error) {
 	var out AlertPassed
 	// On its own, outside the pass's transaction: it locks firings, which
@@ -127,7 +135,7 @@ func (s *Store) AlertPass(ctx context.Context, now time.Time, label, author stri
 		if _, err := tx.Exec(ctx, alertLock); err != nil {
 			return err
 		}
-		snap, err := readAlertSnapshot(ctx, tx, now, label)
+		snap, err := readAlertSnapshot(ctx, tx, now, labels)
 		if err != nil {
 			return err
 		}

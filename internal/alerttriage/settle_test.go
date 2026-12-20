@@ -136,8 +136,13 @@ func TestALiveRunHoldsTheSummaryAndTheClose(t *testing.T) {
 func TestABatchWithNoRunRecordedOnlyLinks(t *testing.T) {
 	b := openBatch(false, crash)
 	b.Run = nil
-	if p := settled(b); len(p.Notices) != 0 || len(p.Settle) != 0 || len(p.Close) != 0 {
-		t.Fatalf("plan %+v, want nothing before its run", p.AlertPlan)
+	b.Found = []store.AlertFoundTask{found(crash, ref(601, "gordon", false), batchMade.Add(time.Minute))}
+	p := settled(b)
+	if !slices.Equal(p.Links, []store.AlertLink{{Task: batchTask, Other: 601}}) {
+		t.Fatalf("links %+v, want the found task linked", p.Links)
+	}
+	if len(p.Notices) != 0 || len(p.Settle) != 0 || len(p.Close) != 0 {
+		t.Fatalf("plan %+v, want no summary, settle or close before its run", p.AlertPlan)
 	}
 }
 

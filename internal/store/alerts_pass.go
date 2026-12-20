@@ -34,13 +34,13 @@ func scanAlertCause(r pgx.CollectableRow) (AlertCause, error) {
 
 // readAlertSnapshot reads the pass's causes, each locked, and their
 // triage tasks.
-func readAlertSnapshot(ctx context.Context, tx pgx.Tx, now time.Time, label string) (AlertSnapshot, error) {
+func readAlertSnapshot(ctx context.Context, tx pgx.Tx, now time.Time, labels AlertLabels) (AlertSnapshot, error) {
 	snap := AlertSnapshot{Now: now, Open: map[string]int64{}, Closed: map[string]bool{}}
 	var err error
 	if err = lockAlertCauses(ctx, tx, &snap); err != nil {
 		return snap, err
 	}
-	if err = triageTasks(ctx, tx, label, &snap); err != nil {
+	if err = triageTasks(ctx, tx, labels.Triage, &snap); err != nil {
 		return snap, err
 	}
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM alert_batches WHERE created_at > $1`,
@@ -52,7 +52,7 @@ func readAlertSnapshot(ctx context.Context, tx pgx.Tx, now time.Time, label stri
 	if err != nil && err != pgx.ErrNoRows {
 		return snap, err
 	}
-	snap.Batches, err = readOpenBatches(ctx, tx, label)
+	snap.Batches, err = readOpenBatches(ctx, tx, labels)
 	return snap, err
 }
 

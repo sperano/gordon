@@ -15,7 +15,8 @@ import (
 )
 
 // MaxOpenAlertBatches bounds the open batches one alert pass reads, the
-// oldest first: a day makes at most the daily run limit's.
+// unsettled first: a day makes at most the daily run limit's, and a
+// settled batch the owner holds is not read.
 const MaxOpenAlertBatches = 100
 
 // TriageFileTool is the cluster triage's MCP tool that files a triage
@@ -82,13 +83,18 @@ type AlertLink struct {
 }
 
 // readOpenBatches reads the open batches, each with its run, links and
-// found triage tasks.
-func readOpenBatches(ctx context.Context, tx pgx.Tx, label string) ([]AlertBatchState, error) {
+// found triage tasks. A settled batch whose task carries the no-agent
+// label has nothing left to do and is skipped; the unsettled come
+// first, so the settled ones waiting on their links never hold a new
+// batch out of the bound.
+func readOpenBatches(ctx context.Context, tx pgx.Tx, labels AlertLabels) ([]AlertBatchState, error) {
 	rows, err := tx.Query(ctx, `SELECT b.id, t.task_key, t.id, b.created_at, b.causes, b.settled_at IS NOT NULL,
 			coalesce((SELECT array_agg(l.title ORDER BY l.title) FROM task_labels l WHERE l.task_id = t.id), '{}')
 		FROM alert_batches b JOIN tasks t ON t.id = b.task_id
 		WHERE t.deleted_at IS NULL AND t.status <> ALL($1)
-		ORDER BY b.id LIMIT $2`, closedStatuses, MaxOpenAlertBatches)
+			AND NOT (b.settled_at IS NOT NULL AND $3 <> ''
+				AND EXISTS (SELECT 1 FROM task_labels l WHERE l.task_id = t.id AND l.title = $3))
+		ORDER BY b.settled_at IS NOT NULL, b.id LIMIT $2`, closedStatuses, MaxOpenAlertBatches, labels.NoAgent)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +108,7 @@ func readOpenBatches(ctx context.Context, tx pgx.Tx, label string) ([]AlertBatch
 		return nil, err
 	}
 	for i := range batches {
-		if err := readBatchState(ctx, tx, label, &batches[i]); err != nil {
+		if err := readBatchState(ctx, tx, labels.Triage, &batches[i]); err != nil {
 			return nil, fmt.Errorf("alert batch %d: %w", batches[i].ID, err)
 		}
 	}
