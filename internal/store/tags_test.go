@@ -218,14 +218,18 @@ func TestTagsListLeavesOutDeletedTasks(t *testing.T) {
 func color(c string) *string { return &c }
 
 // TestUpdateTag: a rename carries the tag's tasks and a recolour shows
-// on them, a rename with no colour keeps the tag's; a clash, a missing
-// tag and a bad edit are refused.
+// on them, a rename with no colour keeps the tag's, the answer counts no
+// deleted task; a clash, a missing tag and a bad edit are refused.
 func TestUpdateTag(t *testing.T) {
-	owner, web, _ := webStore(t)
-	id := gordonID(t, owner, 101)
+	owner, web, dbURL := webStore(t)
+	id, deleted := gordonID(t, owner, 101), gordonID(t, owner, 102)
 	if _, err := web.SetTaskTags(ctx, id, []string{"web", "api"}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := web.SetTaskTags(ctx, deleted, []string{"web"}); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, dbURL, `UPDATE tasks SET deleted_at = now() WHERE id = $1`, deleted)
 	got, err := web.UpdateTag(ctx, "Web", store.TagEdit{Name: " Front End ", Color: color("#123abc")})
 	if err != nil || got != (store.Tag{Name: "front end", Color: "#123abc", Tasks: 1}) {
 		t.Fatalf("update = %v, %v; want front end #123abc on one task", got, err)
