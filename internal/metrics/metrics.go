@@ -186,7 +186,7 @@ func New() *Metrics {
 		ActionQueueLatency: histogram("action_latency_seconds",
 			"Time from an action's queueing to its successful completion (done or recovered).", queueBuckets, "kind"),
 		ActionClaimLatency: histogram("action_claim_latency_seconds",
-			"Time an action waited for its claim once due (queued, or its backoff, deferral or lease ended).",
+			"Time an action waited for its claim once due (queued, or its backoff, deferral or lease ended), including while its after_key held it.",
 			queueBuckets, "kind"),
 		Upstream: counter("upstream_requests_total", "Read requests to GitHub by result.",
 			"provider", "result"),

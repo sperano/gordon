@@ -1935,7 +1935,7 @@ behaviour.
   `gordon_queue_depth{queue,state}`, `gordon_queue_oldest_age_seconds{queue,state}`,
   `gordon_action_attempts_total{kind,result}`, `gordon_action_duration_seconds{kind}`,
   `gordon_action_latency_seconds{kind}`,
-  `gordon_action_claim_latency_seconds{kind}` (how long a due action waited for an outbox slot),
+  `gordon_action_claim_latency_seconds{kind}` (time from due until claim: waiting for an outbox slot, or behind its `after_key`),
   `gordon_upstream_requests_total{provider,result}`, `gordon_upstream_request_duration_seconds{provider}`,
   `gordon_kelos_requests_total{op,result}`, `gordon_kelos_request_duration_seconds{op}`,
   `gordon_kelos_submissions_total{result}` (`created`, `recovered`, `collision`, `deferred-limit`,

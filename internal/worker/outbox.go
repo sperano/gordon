@@ -139,7 +139,8 @@ type Outbox struct {
 
 	// Concurrency is how many actions are in flight at most: each of
 	// that many slots claims the next due action once its own is
-	// recorded (Tick), and the long-running kinds hold all but one.
+	// recorded (Tick), and the long-running kinds hold all but one (at
+	// least one).
 	Concurrency int
 	LeaseTTL    time.Duration
 	MaxAttempts int
