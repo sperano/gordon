@@ -98,6 +98,9 @@ so that two changes granting different tables edit different lines.
   - `builder_probes` (the BuildKit builders' latest probes: "Builder
     probes"; `UPDATE` of every column but `platform`, and `DELETE` of the
     platforms no longer probed)
+  - `ask_drafts` (an ask's reply while its turn streams: "Ask lane";
+    `UPDATE` of `body` and `updated_at` only, and `DELETE` with the
+    reply's record or the ask's or chat's dead-letter)
   - `worker_leases` (the image build scheduler's lease: `UPDATE` of
     `owner`, `token` and `lease_until`, never its `name`; nothing deleted)
   - `alert_firings` (each Alertmanager firing once: "Alert triage";
@@ -171,8 +174,8 @@ so that two changes granting different tables edit different lines.
   `post_merge_steps` (declared steps a new declaration replaces), besides
   the `run_streams`, `run_attempts`, `run_events`, `agent_sessions`,
   `pull_request_drafts`, `github_rate_limit_readings`, `task_labels`,
-  `unfinished_check_runs` and `alert_firings` deletes above, and on no
-  other table
+  `unfinished_check_runs`, `alert_firings` and `ask_drafts` deletes
+  above, and on no other table
 - no DDL
 - a role distinct from the receiver's (`migrate` refuses one role for both)
 
@@ -198,6 +201,8 @@ so that two changes granting different tables edit different lines.
   - `image_builds` (the image build queue: the Builds page, `build`,
     `Task.builds` and the pods page's build pods)
   - `builder_probes` (the builders' latest probes: the Builds page)
+  - `ask_drafts` (the asks' replies still streaming: the task's event
+    stream)
   - `task_attachments` and `task_attachment_chunks`
   - `github_rate_limits` (the GitHub App's rate limits the worker read:
     `githubRateLimits`)
@@ -2695,7 +2700,12 @@ server do not change.
   it reads the task again (`event: task` when any field changed), the
   entries recorded since and the followed runs; an idle stream gets a
   `: keepalive` comment every 14 s. A run's start and end also arrive as
-  its `run_event` entries. After 30 minutes it sends `event: reconnect`
+  its `run_event` entries. Each poll also sends the task's ask drafts
+  (see "Ask lane") whose body changed since the stream last sent them, as
+  `event: draft` without an `id:` (`{"key","author","body","at"}`, `key`
+  the reply's transcript key); a reconnection sends every one again, and
+  a draft gone (its reply recorded) is announced by the reply's entry
+  only, and one deleted with its dead-lettered ask not at all. After 30 minutes it sends `event: reconnect`
   (`{}`) without an `id:` and closes; the browser's EventSource reconnects
   from its last cursor, and the task page suppresses the first retry status
   for this planned rotation. A read failure is logged and closes the stream;
@@ -4242,6 +4252,25 @@ key>`. Each attempt:
    (`(no reply: the session's turn ended <status>)` when there is none),
    keyed `ask/<session>/<value>`, once; an action whose reply is
    recorded is done (its recovery checks only that).
+
+While step 3 waits, the turn's text so far (its finished text blocks and
+the one still streaming, from the runtime's `assistant.delta` events,
+joined as the reply joins them) is saved as the ask's draft in
+`ask_drafts`, under the reply's key: at each block's end, and on a delta
+at most every `asklane.DefaultDraftInterval` (1 s, on the runtime's
+event times); a new attempt saves what its replay found. Once the turn
+has ended, its draft is its reply: an interrupted turn's unfinished
+block is dropped from both. The runtime journals `assistant.delta` only
+when it runs Claude Code with `--include-partial-messages`, as the Kelos
+runtime does (v0.64.0); a runtime without it journals no delta, and an
+ask then shows its draft only at each block's end. A failed draft
+write is dropped (the ask goes on). Recording the reply deletes the
+draft in the same transaction, and a draft write after the reply is
+recorded writes nothing. Dead-lettering an ask or a chat deletes its
+draft in the same transaction (`ActionFailed`); a page already showing
+it keeps it until reloaded, since a draft's deletion is not announced.
+The web thread shows each draft at its end, chip `answering…`, until the
+reply's entry arrives.
 
 A deferral counts no attempt, so an ask whose Session never frees up
 is deferred without end. Its reason, the action's `last_error` (logged

@@ -21,6 +21,7 @@ function recorder() {
 		entry: (e) => calls.push(['entry', e]),
 		run: (h) => calls.push(['run', h]),
 		runEvent: (m) => calls.push(['runEvent', m]),
+		draft: (d) => calls.push(['draft', d]),
 		gone: () => calls.push(['gone', null]),
 		status: (s) => calls.push(['status', s])
 	};
@@ -84,13 +85,15 @@ describe('openTaskStream', () => {
 		source.emit('entry', '{"id":"6"}');
 		source.emit('run', '{"taskUid":"aa"}');
 		source.emit('run-event', '{"taskUid":"aa","pos":"3","event":{"id":"e"}}');
+		source.emit('draft', '{"key":"ask/s/7/k","body":"Fir"}');
 		expect(calls).toEqual([
 			['status', 'connecting'],
 			['status', 'open'],
 			['task', { id: '7' }],
 			['entry', { id: '6' }],
 			['run', { taskUid: 'aa' }],
-			['runEvent', { taskUid: 'aa', pos: '3', event: { id: 'e' } }]
+			['runEvent', { taskUid: 'aa', pos: '3', event: { id: 'e' } }],
+			['draft', { key: 'ask/s/7/k', body: 'Fir' }]
 		]);
 	});
 

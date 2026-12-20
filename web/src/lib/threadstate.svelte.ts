@@ -2,6 +2,7 @@
 // the task's event stream. Every field is replaced, never changed in
 // place, so the page re-renders what changed.
 import { decodeHeader, StoredRun, type RunStreamData, type StoredRunView } from '../run/lib/stored';
+import { unanswered, withDraft, type Draft } from './drafts';
 import { cursorOf, type RunEventMessage } from './taskstream';
 import type { Entry, TaskSummary, Thread, ThreadSide } from './thread';
 
@@ -22,6 +23,8 @@ export class ThreadState {
 	truncated = $state(false);
 	/** Each stored run's view, by Task UID, in the order the streams were created. */
 	runs: ReadonlyMap<string, StoredRunView> = $state.raw(new Map());
+	/** The replies of the asks still streaming, those the stream first read by key, then the others as they arrive: a draft goes once its reply's entry is held. */
+	drafts: Draft[] = $state.raw([]);
 	private readonly held = new Map<string, StoredRun>();
 	/** The ids of the entries held: the transcript is not in id order (imported entries read first, by time). */
 	private readonly heldIds: Set<string>;
@@ -67,7 +70,17 @@ export class ThreadState {
 		this.lastEntry = Number(entry.id);
 		this.entries = [...this.entries, entry];
 		this.truncated = false;
+		if (entry.key && this.drafts.some((d) => d.key === entry.key)) {
+			this.drafts = unanswered(this.drafts, [entry]);
+		}
 		return SIDE_KINDS.has(entry.kind);
+	}
+
+	/** An ask's reply so far; one whose reply is held already is ignored. */
+	setDraft(draft: Draft): void {
+		if (unanswered([draft], this.entries).length > 0) {
+			this.drafts = withDraft(this.drafts, draft);
+		}
 	}
 
 	/** A run stream's header, from the stream or a read. */

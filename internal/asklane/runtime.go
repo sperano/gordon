@@ -32,6 +32,7 @@ const (
 	evUserMessage    = "user.message"
 	evMessageRemoved = "user.message.removed"
 	evTurnStarted    = "turn.started"
+	evDelta          = "assistant.delta"
 	evAssistant      = "assistant.message"
 	evTurnCompleted  = "turn.completed"
 	evError          = "error"
@@ -100,10 +101,24 @@ type turn struct {
 	completed bool
 	status    string
 	replies   []string
+	// partial is the text block under way: its deltas since the turn's
+	// last assistant message, which ends the block with its whole text.
+	partial strings.Builder
 }
 
 // reply is the turn's text: its assistant messages, in order.
 func (t *turn) reply() string { return strings.Join(t.replies, "\n\n") }
+
+// draft is the turn's text so far: its assistant messages, then the
+// block still streaming, joined as reply joins them. Once the turn has
+// completed it is the reply: an interrupted turn's unfinished block is
+// not part of what is recorded, so the draft drops it too.
+func (t *turn) draft() string {
+	if t.completed || t.partial.Len() == 0 {
+		return t.reply()
+	}
+	return strings.Join(append(append([]string(nil), t.replies...), t.partial.String()), "\n\n")
+}
 
 // conversation is the Session's turns, from its retained journal and
 // what happens next.
@@ -146,7 +161,10 @@ func (c *conversation) apply(e event) {
 		t.requestID, t.at = e.RequestID, e.Timestamp
 	case evTurnStarted:
 		t.started = true
+	case evDelta:
+		t.partial.WriteString(e.Text)
 	case evAssistant:
+		t.partial.Reset()
 		if e.Text != "" {
 			t.replies = append(t.replies, e.Text)
 		}
