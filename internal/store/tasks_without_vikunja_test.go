@@ -123,7 +123,7 @@ func TestSubtaskEventsWithoutVikunja(t *testing.T) {
 	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'running' WHERE id = $1`, gordonChild)
 
 	var events []string
-	storetest.QueryRow(t, dbURL, `SELECT coalesce(array_agg(vikunja_id || ':' || detail || ':' || ref || ':' || body
+	storetest.QueryRow(t, dbURL, `SELECT coalesce(array_agg(task_key || ':' || detail || ':' || ref || ':' || body
 		ORDER BY id), '{}') FROM transcript_entries WHERE kind = 'subtask_event'`, nil, &events)
 	op, gc := strconv.FormatInt(orphanParent, 10), strconv.FormatInt(gordonChild, 10)
 	want := []string{op + ":added:8:Vikunja child", op + ":done:8:Vikunja child", "9:added:" + gc + ":Gordon child",

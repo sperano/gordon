@@ -79,6 +79,7 @@ func perform(t *testing.T, o *Outbox) int {
 	if err != nil {
 		t.Fatal(err)
 	}
+	o.Wait()
 	return n
 }
 

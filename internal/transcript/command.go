@@ -66,12 +66,12 @@ const RefusalKeySuffix = "/refused"
 // (ref RefAskForOwner, a do's followed by "/" and the message's:
 // IsAskRelay),
 // whatever its outcome. A command that did nothing adds a notice saying
-// why (refusal), and its verdict whatever its task: the inbox row of a
-// command with no entry (a create-task, a command on a task no
-// configured project holds) says why.
+// why (refusal; none for an agent's), and its verdict whatever its task:
+// the inbox row of a command with no entry (a create-task, a command on
+// a task no configured project holds), or of an agent's, says why.
 func command(cfg profile.Config, ev event.Event, st route.State, dec route.Decision) store.Transcript {
 	t := commandEntries(cfg, ev, st, dec)
-	if v, reason, ok := commandVerdict(ev, dec); ok {
+	if v, reason, ok := rowVerdict(ev, dec); ok {
 		t.Verdict = v + " " + reason
 	}
 	return t
@@ -175,23 +175,32 @@ func refusal(cfg profile.Config, ev event.Event, task int64, dec route.Decision)
 		Detail: v + " " + reason, Body: notice.PlainText(fmt.Sprintf("%s %s: %s", name, did, reason))}, true
 }
 
-// commandVerdict is what the decision made of a command that did nothing:
-// VerdictRefused or VerdictUnchanged and the decision's reason (its
-// outcome without one). A command that acted or dispatched, and a
-// delivery decided again (a redelivery, a request already handled), get
-// none; nor does a command the owner did not send (Gordon's own, an
-// agent's), whose sender reads no thread for it, but for an ask's
-// command for the owner, whose thread the owner reads.
+// commandVerdict is the verdict of a command that did nothing
+// (rowVerdict) that its thread's refusal notice says: none for an
+// agent's command (but an ask's for the owner, whose thread the owner
+// reads), whose agent reads it on its inbox row (get_request_status)
+// instead.
 func commandVerdict(ev event.Event, dec route.Decision) (verdict, reason string, ok bool) {
+	if ev.Ask == "" && strings.HasPrefix(ev.Command.Key, event.AgentKeyPrefix) {
+		return "", "", false
+	}
+	return rowVerdict(ev, dec)
+}
+
+// rowVerdict is what the decision made of a command that did nothing,
+// noted on its inbox row: VerdictRefused or VerdictUnchanged and the
+// decision's reason (its outcome without one). A command that acted or
+// dispatched, and a delivery decided again (a redelivery, a request
+// already handled), get none; nor does Gordon's own command, which no
+// one reads back.
+func rowVerdict(ev event.Event, dec route.Decision) (verdict, reason string, ok bool) {
 	outcome, reason := dec.Outcome, dec.Reason
 	if len(dec.Families) > 0 {
 		outcome, reason = dec.Families[0].Outcome, dec.Families[0].Reason
 	}
 	verdict = VerdictRefused
 	switch key := ev.Command.Key; {
-	case ev.Ask == "" && (strings.HasPrefix(key, event.SyntheticKeyPrefix) || strings.HasPrefix(key, event.AgentKeyPrefix)):
-		// An ask's command for the owner is not skipped: the owner reads
-		// why it did nothing.
+	case ev.Ask == "" && strings.HasPrefix(key, event.SyntheticKeyPrefix):
 		return "", "", false
 	case outcome == "" || outcome == route.Act || outcome == route.Dispatch || outcome == route.Retry:
 		return "", "", false
@@ -213,7 +222,7 @@ var flagValues = map[bool]string{true: "on", false: "off"}
 // arguments, "start claude-opus", "set-relation blocked_by 12",
 // "set-relation remove related 12", "set-flag local on",
 // "set-fix-suggestions off", "move dummy", "set-resources cores 4-cores
-// memory default", a chain step's
+// memory default", "set-account primary", "set-account default", a chain step's
 // "start claude-opus chain 12", "retract message 12", "ask", "do". A
 // comment's, an ask's or a do's text and a subtask's title stay out: the
 // reply is its own entry, the subtask its subtask event.
@@ -246,10 +255,14 @@ func CommandDetail(c event.Command) string {
 	if r := c.Resources; r != nil {
 		parts = append(parts, "cores", choiceDetail(r.Cores), "memory", choiceDetail(r.Memory))
 	}
+	if c.Account != nil {
+		parts = append(parts, choiceDetail(*c.Account))
+	}
 	return strings.Join(parts, " ")
 }
 
-// choiceDetail names a set-resources' choice in its detail.
+// choiceDetail names a set-resources' or a set-account's choice in its
+// detail.
 func choiceDetail(name string) string {
 	if name == "" {
 		return route.ChoiceDefault

@@ -56,6 +56,9 @@ type CommandNewTask struct {
 	// Cores and Memory name choices in the trusted dispatch configuration.
 	Cores  string `json:"cores,omitempty"`
 	Memory string `json:"memory,omitempty"`
+	// Account names a subscription account the task's agent's runner
+	// lists in the trusted routing configuration; "" for none.
+	Account string `json:"account,omitempty"`
 	// Local and ManualSteps are the task's flags.
 	Local       bool `json:"local,omitempty"`
 	ManualSteps bool `json:"manual_steps,omitempty"`

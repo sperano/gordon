@@ -253,7 +253,7 @@ func TestSubtaskEventsIgnoreTheImportSetting(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows, err := conn.Query(ctx, `SELECT detail FROM transcript_entries
-		WHERE vikunja_id = $1 AND kind = 'subtask_event' ORDER BY id`, parent)
+		WHERE task_key = $1 AND kind = 'subtask_event' ORDER BY id`, parent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,6 +280,17 @@ func applyV2Between(t *testing.T, s *store.Store, from, until string) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
+}
+
+// v2MigrationsAfter returns the v2 migrations keyed after name.
+func v2MigrationsAfter(t *testing.T, name string) []string {
+	t.Helper()
+	names := store.MigrationNamesV2()
+	i := slices.Index(names, name)
+	if i < 0 {
+		t.Fatalf("v2 migration %s not in %v", name, names)
+	}
+	return names[i+1:]
 }
 
 func ptr(s string) *string { return &s }

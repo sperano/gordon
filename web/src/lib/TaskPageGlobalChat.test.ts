@@ -45,6 +45,7 @@ function setup(t: Thread = chatThread(), chat: GlobalChatApi | undefined = chatA
 		command: vi.fn(),
 		setAgent: vi.fn(),
 		setResources: vi.fn(),
+		setAccount: vi.fn(),
 		moveTask: vi.fn(),
 		setMode: vi.fn(),
 		outcome: vi.fn(async () => ({ state: 'waiting' as const }))
@@ -104,13 +105,14 @@ describe('TaskPage of the global chat', () => {
 		expect(screen.getByRole('region', { name: 'Attachments' })).toBeTruthy();
 	});
 
-	it('keeps the thread and a reply box sending as ask with no mode to pick and no relation picker', async () => {
+	it('keeps the thread and a focused reply box sending as ask with no mode to pick and no relation picker', async () => {
 		const { commands } = setup();
 		await settle();
 		expect(screen.getByText('Cover the backoff cap')).toBeTruthy();
 		expect(screen.queryByRole('group', { name: 'Send as' })).toBeNull();
 		expect(screen.queryAllByRole('radio')).toEqual([]);
 		expect(screen.queryByText(/relates a task/)).toBeNull();
+		expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Message' }));
 		await fireEvent.input(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'and now?' } });
 		await fireEvent.keyDown(screen.getByRole('textbox', { name: 'Message' }), { key: 'Enter', ctrlKey: true });
 		await settle();

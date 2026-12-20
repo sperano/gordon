@@ -33,6 +33,8 @@
 		AGENT_SLOT,
 		commandDecided,
 		MOVE_SLOT,
+		ACCOUNT_SLOT,
+		accountChangeLabel,
 		RESOURCES_SLOT,
 		resourcesChangeable,
 		resourcesLabel,
@@ -294,6 +296,15 @@
 				}
 			: undefined
 	);
+	const accountOptions = $derived(
+		page && resourcesChangeable(page.task.status, page.task.archived)
+			? {
+					choices: page.side.accountChoices,
+					current: page.task.account ?? '',
+					live: hasLiveRun(page.side.runs)
+				}
+			: undefined
+	);
 	const modeChoices = $derived(
 		page
 			? modeTargets(page.task.status, page.task.archived, page.task.mode, page.task.opsTarget ?? null,
@@ -344,6 +355,10 @@
 
 	function setResources(api: CommandsApi, choice: ResourceChoice) {
 		void outbox.send(RESOURCES_SLOT, resourcesLabel(choice), '', (key) => api.setResources(id, key, choice));
+	}
+
+	function setAccount(api: CommandsApi, account: string) {
+		void outbox.send(ACCOUNT_SLOT, accountChangeLabel(account), '', (key) => api.setAccount(id, key, account));
 	}
 
 	function setMode(api: CommandsApi, choice: ModeChoice) {
@@ -627,6 +642,7 @@
 				onsnooze={written}
 				{priority}
 				onpriority={written}
+				now={clock}
 				edits={relations && search
 					? {
 							changes: relationChanges.filter((c) => c.state !== 'shown'),
@@ -729,6 +745,7 @@
 					doHint={doHintText}
 					offNote={chat ? GLOBAL_CHAT_OFF : undefined}
 					choose={!chat}
+					autofocus={chat}
 					onsend={(mode, text) => sendMessage(api, mode, text)}
 					onretry={(key) => void outbox.retry(key)}
 					ondiscard={(key) => outbox.dismiss(key)}
@@ -749,6 +766,7 @@
 					modes={modeChoices}
 					projects={moveChoices}
 					resources={resourceOptions}
+					accounts={accountOptions}
 					sent={sentCommands}
 					{busy}
 					onsend={(spec) => sendCommand(api, spec)}
@@ -756,6 +774,7 @@
 					onmode={(choice) => setMode(api, choice)}
 					onmove={(project) => moveTask(api, project)}
 					onresources={(choice) => setResources(api, choice)}
+					onaccount={(account) => setAccount(api, account)}
 					onretry={(key) => void outbox.retry(key)}
 				/>
 				{/if}

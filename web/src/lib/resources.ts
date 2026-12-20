@@ -2,7 +2,7 @@
 // cores", "8Gi"), never its name, and the configured default among them
 // (the one a task's runs take without a choice of their own), shown by
 // its value rather than left unnamed.
-import type { CoreChoice, MemoryChoice } from './thread';
+import type { AccountChoice, CoreChoice, MemoryChoice } from './thread';
 
 // How a task without a cores choice reads where nothing else says cores.
 export const NO_DEFAULT_CORES = 'default cores';
@@ -67,4 +67,15 @@ export function coresTitle(choices: readonly CoreChoice[], name: string | null |
 export function memoryTitle(choices: readonly MemoryChoice[], name: string | null | undefined): string {
 	if (!name) return NO_MEMORY_TITLE;
 	return choices.some((c) => c.name === name) ? MEMORY_TITLE : UNKNOWN_MEMORY_TITLE;
+}
+
+/** How no account choice reads: "default (primary)", or "default" without a default account. */
+export function noAccountLabel(choices: readonly AccountChoice[], word = 'default'): string {
+	const d = defaultChoice(choices);
+	return d ? `${word} (${d.name})` : word;
+}
+
+/** How a task's account choice reads: its name; without one, as noAccountLabel. */
+export function accountChoiceLabel(choices: readonly AccountChoice[], name: string | null | undefined): string {
+	return name ? name : noAccountLabel(choices);
 }

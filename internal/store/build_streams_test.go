@@ -166,10 +166,10 @@ func TestBuildStreamsMigrations(t *testing.T) {
 		t.Error("run_streams_task_key_check not validated")
 	}
 	var def string
-	storetest.QueryRow(t, dbURL, `SELECT indexdef FROM pg_indexes WHERE indexname = 'run_streams_build_task_key'`, nil, &def)
-	const want = "CREATE INDEX run_streams_build_task_key ON public.run_streams USING btree (run_name) WHERE (task_key = 0)"
+	storetest.QueryRow(t, dbURL, `SELECT indexdef FROM pg_indexes WHERE indexname = 'run_streams_build'`, nil, &def)
+	const want = "CREATE INDEX run_streams_build ON public.run_streams USING btree (run_name) WHERE (task_key = 0)"
 	if def != want {
-		t.Errorf("run_streams_build_task_key = %q, want %q", def, want)
+		t.Errorf("run_streams_build = %q, want %q", def, want)
 	}
 }
 

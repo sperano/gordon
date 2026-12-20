@@ -56,7 +56,11 @@ const MaxManagedSessionName = 52
 // WorkspaceClaim is the workspace PersistentVolumeClaim Kelos makes for
 // the Session's StatefulSet (volume "workspace", ordinal 0): the Session
 // owns it, so deleting the Session removes it, after the Session itself.
-func (g GlobalSession) WorkspaceClaim() string { return "workspace-" + g.Name + "-0" }
+func (g GlobalSession) WorkspaceClaim() string { return WorkspaceClaim(g.Name) }
+
+// WorkspaceClaim is the workspace PersistentVolumeClaim Kelos makes for
+// Session name's StatefulSet (volume "workspace", ordinal 0).
+func WorkspaceClaim(name string) string { return "workspace-" + name + "-0" }
 
 // Managed reports a global Session Gordon creates and replaces.
 func (g GlobalSession) Managed() bool { return len(g.Templates) > 0 }
@@ -94,9 +98,13 @@ func (g GlobalSession) DefaultVariant() string {
 var templateName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 
 // validGlobalSession checks g as an ask session (its variant the default
-// one) and, when managed, its name's length and each template.
+// one) that is not on demand (a project's Sessions only) and, when
+// managed, its name's length and each template.
 func (c Config) validGlobalSession(g GlobalSession) error {
 	a := g.AskSession
+	if a.OnDemand {
+		return errors.New("on_demand is for a project's sessions: use templates")
+	}
 	a.Variant = g.DefaultVariant()
 	if err := c.validAskSession(a); err != nil {
 		return err

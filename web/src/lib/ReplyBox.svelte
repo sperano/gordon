@@ -52,6 +52,8 @@
 		offNote?: string;
 		/** Whether the modes are listed to pick from; false sends every message to the default mode. */
 		choose?: boolean;
+		/** Whether the message field takes the focus once shown, so typing starts at once (the global chat). */
+		autofocus?: boolean;
 	}
 
 	let {
@@ -64,7 +66,8 @@
 		relate,
 		doHint = DO_HINTS.work,
 		offNote,
-		choose = true
+		choose = true,
+		autofocus = false
 	}: Props = $props();
 
 	const MODE_HINTS = $derived<Record<MessageMode, string>>({
@@ -96,6 +99,15 @@
 	let picking = $state<{ at: number; typed: boolean } | undefined>();
 	let related = $state<string | undefined>();
 	let area = $state<HTMLTextAreaElement | undefined>();
+
+	// Once per field: a later refresh of the page must not pull the focus back.
+	let focusedOnce = false;
+	$effect(() => {
+		if (autofocus && area && !focusedOnce) {
+			focusedOnce = true;
+			area.focus();
+		}
+	});
 
 	/** Whether the caret starts a word: a # typed there may name a task. */
 	function atWordStart(el: HTMLTextAreaElement): boolean {

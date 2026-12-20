@@ -39,6 +39,11 @@ type ClaimedAction struct {
 	// the reason of its previous deferral, or the error that left it to
 	// retry, ambiguous or with its lease expired.
 	LastError string
+	// Waited is how long the action was due before this claim: since
+	// its queueing, the end of its backoff or deferral, or its lease's
+	// expiry, by the database's clock. An action whose after_key held
+	// it back counts that wait too.
+	Waited time.Duration
 }
 
 // ClaimActions leases up to limit due actions to owner for ttl: pending
@@ -47,13 +52,28 @@ type ClaimedAction struct {
 // waits until the action it names is done; one finished as cancelled
 // does not count.
 func (s *Store) ClaimActions(ctx context.Context, owner string, limit int, ttl time.Duration) ([]ClaimedAction, error) {
+	return s.ClaimActionsExcept(ctx, owner, limit, ttl, nil)
+}
+
+// ClaimActionsExcept is ClaimActions leaving rows of the skipped kinds
+// where they are, so a worker that could not perform them now (their
+// budget is full) claims what it can perform instead of deferring them.
+func (s *Store) ClaimActionsExcept(ctx context.Context, owner string, limit int, ttl time.Duration,
+	skip []action.Kind) ([]ClaimedAction, error) {
+	kinds := make([]string, 0, len(skip))
+	for _, k := range skip {
+		kinds = append(kinds, string(k))
+	}
 	rows, err := s.pool.Query(ctx, `WITH due AS (
-			SELECT id, state, last_error FROM actions a
+			SELECT id, state, last_error,
+				CASE WHEN state = 'running' THEN lease_until ELSE next_attempt_at END AS due_at
+			FROM actions a
 			WHERE ((state IN ('pending', 'ambiguous') AND next_attempt_at <= now())
 			   OR (state = 'running' AND lease_until < now()))
 			  AND (after_key = '' OR state <> 'pending' OR EXISTS (SELECT 1 FROM actions d
 				WHERE d.inbox_id = a.inbox_id AND d.key = a.after_key AND d.state = 'done'
 				  AND d.last_error NOT LIKE '`+cancelledPrefix+`%'))
+			  AND a.kind <> ALL($4::text[])
 			ORDER BY next_attempt_at, id LIMIT $1
 			FOR UPDATE SKIP LOCKED)
 		UPDATE actions a SET state = 'running', attempts = a.attempts + 1,
@@ -62,17 +82,20 @@ func (s *Store) ClaimActions(ctx context.Context, owner string, limit int, ttl t
 		FROM due WHERE a.id = due.id
 		RETURNING a.id, a.lease_token::text, a.key, a.kind, a.target, a.value, a.detail, a.after_key,
 			a.family, a.project,
-			coalesce((SELECT i.scope FROM inbox i WHERE i.id = a.inbox_id), ''), a.inbox_id, a.attempts, due.state <> 'pending', a.created_at, due.last_error`,
-		limit, owner, ttl.Seconds())
+			coalesce((SELECT i.scope FROM inbox i WHERE i.id = a.inbox_id), ''), a.inbox_id, a.attempts, due.state <> 'pending', a.created_at, due.last_error,
+			greatest(extract(epoch FROM clock_timestamp() - due.due_at), 0)::float8`,
+		limit, owner, ttl.Seconds(), kinds)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (ClaimedAction, error) {
 		var c ClaimedAction
 		var kind, target string
+		var waited float64
 		err := r.Scan(&c.ID, &c.Token, &c.Action.Key, &kind, &target, &c.Action.Value, &c.Action.Detail, &c.Action.After,
-			&c.Family, &c.Project, &c.Scope, &c.InboxID, &c.Attempts, &c.Recover, &c.CreatedAt, &c.LastError)
+			&c.Family, &c.Project, &c.Scope, &c.InboxID, &c.Attempts, &c.Recover, &c.CreatedAt, &c.LastError, &waited)
 		c.Action.Kind, c.Action.Target = action.Kind(kind), action.Target(target)
+		c.Waited = time.Duration(waited * float64(time.Second))
 		return c, err
 	})
 }

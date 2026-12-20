@@ -122,6 +122,9 @@ type Executor struct {
 	Global *GlobalLifecycle
 	// Log receives the failed draft writes (nil: discarded).
 	Log *slog.Logger
+	// OnDemand creates the on-demand Sessions an ask finds missing (nil:
+	// none is).
+	OnDemand *OnDemand
 }
 
 // AskTokens mints a task's ask token: it reads the task and the tasks
@@ -300,6 +303,8 @@ func (e *Executor) ready(ctx context.Context, name string) (kelos.Session, error
 		return s, held(fmt.Errorf("session %s %w", name, errNoSession), "Session %s does not exist.", name)
 	case err != nil:
 		return s, err
+	case s.Metadata.DeletionTimestamp != "":
+		return s, e.going(name, s)
 	case s.SuspendedBySpec():
 		return s, held(fmt.Errorf("session %s is suspended by its spec", name),
 			"Session %s is suspended by its spec (the owner's switch; Gordon does not resume it).", name)

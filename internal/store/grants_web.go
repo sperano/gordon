@@ -90,8 +90,9 @@ const webSnoozeColumns = "snoozed_until, snoozed_for_blockers"
 // webRunColumns are the runs columns the web role reads: a task's runs
 // (identity holds the task id and the variant) and a project's (its slot
 // use), never the built Task or the profile; its inbox_id, the
-// generation its completion is recorded under (a run's end).
-const webRunColumns = "name, family, project, identity, state, phase, generation, created_at, updated_at, inbox_id"
+// generation its completion is recorded under (a run's end); and its
+// account, generated from the profile (a run's account).
+const webRunColumns = "name, family, project, identity, state, phase, generation, created_at, updated_at, inbox_id, account"
 
 // webCompletionColumns are the run_completions columns the web role
 // reads: each account's limit stops and successes (AccountActivitySince),

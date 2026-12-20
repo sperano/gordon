@@ -85,7 +85,7 @@ func TestGrantReceiverInsertsOnly(t *testing.T) {
 	if _, err := rs.Claim(ctx, "receiver", 1, testTTL); !denied(err) {
 		t.Fatalf("receiver Claim = %v, want permission denied", err)
 	}
-	if _, err := rs.QueueStats(ctx); !denied(err) {
+	if _, err := rs.QueueStats(ctx, 0); !denied(err) {
 		t.Fatalf("receiver QueueStats = %v, want permission denied", err)
 	}
 	if led := rs.Ledger(ctx); led.HandledRequest("x") || !denied(led.Err) {
@@ -601,6 +601,12 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	}
 	if r, err := ws.TaskResources(ctx, 2); err != nil || r != (route.Resources{Cores: "cores-8", Memory: "16Gi"}) {
 		t.Fatalf("worker TaskResources = %+v, %v; want cores-8 16Gi", r, err)
+	}
+	if _, err := ws.SetAccount(ctx, "task/2", "set-account:task/2:primary:k", 2, "primary"); err != nil {
+		t.Fatalf("worker SetAccount: %v", err)
+	}
+	if account, err := ws.TaskAccount(ctx, 2); err != nil || account != "primary" {
+		t.Fatalf("worker TaskAccount = %q, %v; want primary", account, err)
 	}
 	gid := int64(count(t, dbURL, `SELECT id FROM tasks WHERE task_key = 2`))
 	if changed, err := ws.EditAskDescription(ctx, gid, "Ask *edit*", "claude-opus"); err != nil || !changed {

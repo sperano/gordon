@@ -11,9 +11,11 @@ import (
 // RunView is the current generation of a task's run, with how it ended
 // once the observer saw it finish.
 type RunView struct {
-	Name       string
-	Family     string
-	Variant    string
+	Name    string
+	Family  string
+	Variant string
+	// Account is the subscription account it ran on, "" for none.
+	Account    string
 	State      string
 	Phase      string
 	Generation int
@@ -54,7 +56,8 @@ func (e RunEnd) Duration() (time.Duration, bool) {
 // or by its Gordon id (gordon_task_id: the runs on its pull requests,
 // which have no task_id), each with its current generation's end.
 func (s *Store) TaskRuns(ctx context.Context, key int64) ([]RunView, error) {
-	rows, err := s.pool.Query(ctx, `SELECT r.name, r.family, coalesce(r.identity->>'variant', ''), r.state, r.phase,
+	rows, err := s.pool.Query(ctx, `SELECT r.name, r.family, coalesce(r.identity->>'variant', ''), coalesce(r.account, ''),
+			r.state, r.phase,
 			r.generation, r.created_at, r.updated_at, c.name IS NOT NULL, coalesce(c.phase, ''),
 			coalesce(c.message, ''), coalesce(c.response, ''), c.started_at, c.completed_at, coalesce(c.head_sha, ''),
 			(a.container->>'exitCode')::int, coalesce(a.container->>'reason', '')
@@ -77,7 +80,7 @@ func scanRunView(r pgx.CollectableRow) (RunView, error) {
 	var v RunView
 	var e RunEnd
 	var ended bool
-	err := r.Scan(&v.Name, &v.Family, &v.Variant, &v.State, &v.Phase, &v.Generation, &v.CreatedAt, &v.UpdatedAt,
+	err := r.Scan(&v.Name, &v.Family, &v.Variant, &v.Account, &v.State, &v.Phase, &v.Generation, &v.CreatedAt, &v.UpdatedAt,
 		&ended, &e.Phase, &e.Message, &e.Response, &e.Started, &e.Completed, &e.HeadSHA, &e.ExitCode, &e.Reason)
 	if ended {
 		v.End = &e

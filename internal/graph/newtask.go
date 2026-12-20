@@ -56,6 +56,8 @@ func refusal(reason, project string, spec route.NewTaskSpec) string {
 		return fmt.Sprintf("no cores choice %q", spec.Cores)
 	case route.ReasonUnknownNewTaskMemory:
 		return fmt.Sprintf("no memory choice %q", spec.Memory)
+	case route.ReasonUnknownAccount:
+		return fmt.Sprintf("agent %s's runner has no account %q", spec.Agent, spec.Account)
 	case route.ReasonAskOff:
 		return fmt.Sprintf("project %s has no ask lane", project)
 	case route.ReasonAutoMergeOff:
@@ -78,11 +80,12 @@ func (r *Resolver) efforts(v profile.Variant) []string {
 	return out
 }
 
-// agents are every configured agent with its efforts, by name.
+// agents are every configured agent with its efforts and accounts, by
+// name.
 func (r *Resolver) agents() []NewTaskAgent {
 	out := make([]NewTaskAgent, 0, len(r.Routing.Variants))
 	for name, v := range r.Routing.Variants {
-		out = append(out, NewTaskAgent{Name: name, Efforts: r.efforts(v)})
+		out = append(out, NewTaskAgent{Name: name, Efforts: r.efforts(v), Accounts: r.variantAccounts(name)})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -170,7 +173,7 @@ func (r *Resolver) newTask(ctx context.Context, title string, description *strin
 		return nt, nil
 	}
 	nt.Agent, nt.Effort = deref(f.Agent), deref(f.Effort)
-	nt.Cores, nt.Memory = deref(f.Cores), deref(f.Memory)
+	nt.Cores, nt.Memory, nt.Account = deref(f.Cores), deref(f.Memory), deref(f.Account)
 	nt.Local, nt.ManualSteps, nt.Send = isTrue(f.Local), isTrue(f.ManualSteps), isTrue(f.Send)
 	nt.AutoMerge = isTrue(f.AutoMerge)
 	if f.Mode != nil {
