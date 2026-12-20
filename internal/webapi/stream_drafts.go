@@ -7,7 +7,8 @@ import (
 
 // Draft is an event draft's data: an ask's reply while its Session's
 // turn still streams it, under the reply's transcript key; at is when
-// the worker last wrote it.
+// the worker wrote the body sent (a later write of the same body is not
+// sent again).
 type Draft struct {
 	Key    string    `json:"key"`
 	Author string    `json:"author"`

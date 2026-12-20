@@ -72,13 +72,16 @@ func TestDraftWriteFailureWithoutLog(t *testing.T) {
 	if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
 		t.Fatal(err)
 	}
+	if len(h.store.draftFail) != 0 {
+		t.Fatal("the write of \"Fir\" did not fail")
+	}
 	expectEntries(t, h.store, reply("ask", "First.\n\nSecond."))
 }
 
-// TestDraftWritesEndWithTheWait: a draft write runs under the ask's
-// bounded wait, not the action's context, so a write blocked past the
-// wait gives up with it instead of holding the Session's lock.
-func TestDraftWritesEndWithTheWait(t *testing.T) {
+// TestDraftWritesRunUnderTheWait: every draft write gets the ask's
+// bounded wait as its context (a deadline, cancelled once the wait
+// ended), not the action's, so a blocked write cannot outlast the wait.
+func TestDraftWritesRunUnderTheWait(t *testing.T) {
 	h := newHarness(readySession(), &fakeRuntime{onMessage: streamed("turn-2", time.Second)})
 	if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
 		t.Fatal(err)

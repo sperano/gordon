@@ -1,7 +1,9 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -60,5 +62,27 @@ func TestAskWiring(t *testing.T) {
 	}
 	if _, ok := executors(config.Worker{Routing: profile.Defaults()}, s, nil, nil, nil, discardLog(), nil, nil)[action.AskSession]; ok {
 		t.Error("an ask executor without Kelos")
+	}
+}
+
+// TestAskExecutorLogsNameTheKind: the ask and chat executors log with
+// their action kind as the executor, as the other executors do.
+func TestAskExecutorLogsNameTheKind(t *testing.T) {
+	var logs bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{
+		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+			if a.Key == slog.TimeKey {
+				return slog.Attr{}
+			}
+			return a
+		}}))
+	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{}}
+	ex := executors(cfg, &store.Store{}, &kelos.Client{}, nil, nil, log, nil, nil)
+	for _, kind := range []action.Kind{action.AskSession, action.ChatSession} {
+		logs.Reset()
+		ex[kind].(*asklane.Executor).Log.Info("x")
+		if want := "level=INFO msg=x executor=" + string(kind) + "\n"; logs.String() != want {
+			t.Errorf("%s log %q, want %q", kind, logs.String(), want)
+		}
 	}
 }

@@ -190,7 +190,8 @@ var workerUpdates = map[string]string{
 // retention, and the unfinished check runs a readiness read replaces or
 // that went unread too long, and the resolved alert firings past their
 // retention, and the probes of builders no longer configured, and an
-// ask's draft once its reply is recorded; the rest is history.
+// ask's draft once its reply is recorded or its ask or chat is
+// dead-lettered; the rest is history.
 var workerDeletes = []string{
 	"agent_sessions",
 	"alert_firings",

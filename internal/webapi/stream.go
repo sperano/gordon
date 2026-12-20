@@ -74,7 +74,8 @@ var (
 // task's summary (event task, again whenever a field changes), of its
 // transcript entries (event entry) and of its followed runs' stored
 // output (event run for a stream's header, again whenever it changes;
-// event run-event for each event), resumed from the cursor of
+// event run-event for each event) and of its asks' reply drafts (event
+// draft, again whenever its body changes; no id), resumed from the cursor of
 // Last-Event-ID or ?after (each entry and run event's id), until the
 // client goes, StreamLifetime passes or the API shuts down (both after
 // event reconnect without an id: a planned close the page does not

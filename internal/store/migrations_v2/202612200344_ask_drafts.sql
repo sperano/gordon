@@ -7,7 +7,7 @@
 -- Additive: older pods never read the table.
 CREATE TABLE ask_drafts (
     key        text        PRIMARY KEY CHECK (key <> ''),
-    task_key   bigint      NOT NULL,
+    task_key   bigint      NOT NULL CHECK (task_key > 0),
     author     text        NOT NULL,
     body       text        NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now()

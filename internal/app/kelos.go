@@ -64,8 +64,8 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 			submitter.MCPTokens = keys
 		}
 		out[action.SubmitTask] = submitter
-		out[action.AskSession] = askExecutor(cfg, s, k, keys, log)
-		out[action.ChatSession] = askExecutor(cfg, s, k, keys, log)
+		out[action.AskSession] = askExecutor(cfg, s, k, keys, log.With("executor", string(action.AskSession)))
+		out[action.ChatSession] = askExecutor(cfg, s, k, keys, log.With("executor", string(action.ChatSession)))
 		if g := cfg.Routing.GlobalSession; g != nil {
 			out[action.ReplaceGlobalSession] = &globalsession.Executor{Kelos: k, Store: s, Global: *g,
 				BusyDelay: cfg.Kelos.BusyDelay, Log: log.With("executor", string(action.ReplaceGlobalSession))}

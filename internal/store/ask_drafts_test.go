@@ -1,10 +1,12 @@
 package store_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/store"
@@ -88,24 +90,29 @@ func TestAskDrafts(t *testing.T) {
 func TestFailedAskDeletesItsDraft(t *testing.T) {
 	const value = "5/cmd"
 	const kept = "ask/ask-a/" + value
+	const tasked = `{"task":5}`
 	for _, tc := range []struct {
 		name string
 		kind action.Kind
 		// key is the draft the claimed action's failure finds.
-		key  string
-		want []string
+		key string
+		// detail is the action's (a chat on no task names no task).
+		detail string
+		want   []string
 	}{
-		{name: "ask", kind: action.AskSession, key: "ask/ask-b/" + value, want: []string{kept + "=Other"}},
-		{name: "tasked chat", kind: action.ChatSession, key: "ask/ask-b/" + value, want: []string{kept + "=Other"}},
-		{name: "chat on no task", kind: action.ChatSession, key: "global-chat/" + value + "/assistant",
+		{name: "ask", kind: action.AskSession, key: "ask/ask-b/" + value, detail: tasked,
 			want: []string{kept + "=Other"}},
-		{name: "another kind", kind: action.React, key: "ask/ask-b/" + value,
+		{name: "tasked chat", kind: action.ChatSession, key: "ask/ask-b/" + value, detail: tasked,
+			want: []string{kept + "=Other"}},
+		{name: "chat on no task", kind: action.ChatSession, key: "global-chat/" + value + "/assistant",
+			detail: `{"text":"hi","variant":"claude-opus"}`, want: []string{kept + "=Other"}},
+		{name: "another kind", kind: action.React, key: "ask/ask-b/" + value, detail: tasked,
 			want: []string{kept + "=Other", "ask/ask-b/" + value + "=Partial"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			owner, dbURL := storetest.Open(t)
 			ws := workerStore(t, owner, dbURL)
-			seedTaskAsk(t, dbURL, tc.kind, "ask-b", value, store.ActionPending, `{"task":5}`)
+			seedTaskAsk(t, dbURL, tc.kind, "ask-b", value, store.ActionPending, tc.detail)
 			for _, d := range []store.AskDraft{askDraft(kept, "Other"), askDraft(tc.key, "Partial")} {
 				if err := ws.SaveAskDraft(ctx, d); err != nil {
 					t.Fatal(err)
@@ -159,5 +166,20 @@ func TestAskDraftWaitsForTheReply(t *testing.T) {
 	}
 	if got := draftBodies(t, ws, transcriptTask); len(got) != 0 {
 		t.Fatalf("drafts after the reply %q, want none", got)
+	}
+}
+
+// TestAskDraftRefusesNoTask: a draft names a task, as every task-key
+// table does: a task key of zero or below is refused.
+func TestAskDraftRefusesNoTask(t *testing.T) {
+	worker, _ := draftStores(t)
+	for _, task := range []int64{0, -1} {
+		d := askDraft("ask/ask-gordon/5/k1", "Partial")
+		d.TaskID = task
+		var pgErr *pgconn.PgError
+		if err := worker.SaveAskDraft(ctx, d); !errors.As(err, &pgErr) || pgErr.Code != settingsCheckViolation ||
+			pgErr.ConstraintName != "ask_drafts_task_key_check" {
+			t.Errorf("task key %d: %v, want the task_key check's refusal", task, err)
+		}
 	}
 }

@@ -514,8 +514,9 @@ labels, ntfy and auto-merge.
   refresh command in the pod before its turn (a failure goes ahead, with
   a notice).
   While the turn runs, the text it streamed so far (the runtime's
-  `assistant.delta` events) is saved as the ask's draft, throttled, which
-  the reply's record, or the ask's dead-letter, deletes.
+  `assistant.delta` events) is saved as the ask's draft (throttled, and
+  at each text block's end); recording the reply or dead-lettering the
+  ask or chat deletes it.
 - `internal/globalsession`: The global chat's Session when the routing
   file gives `global_session` templates: a reconcile pass that compares
   the live Session with the owner's choice (`global_session` row) and
