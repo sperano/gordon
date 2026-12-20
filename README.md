@@ -786,7 +786,11 @@ labels, ntfy and auto-merge.
   worker: one FIFO queue per `(image, environment)` over `image_builds`,
   branch-head requests coalesced, quiet window only behind another build,
   `waiting` on required checks, retries with doubling backoff, a global
-  running cap, cancel; every `image_builds` access in one locked
+  running cap, cancel;
+  a key held, and a slot counted, while a Task of one of its builds has
+  not ended though its row moved on (requeued, cancelled, past its
+  deadline);
+  every `image_builds` access in one locked
   transaction, a tick's claims fenced by its `worker_leases` lease (taken
   in an upsert of its own, outside the lock). The Task runner is an
   interface (`internal/buildrun`'s in the worker); the check run reads
@@ -809,7 +813,8 @@ labels, ntfy and auto-merge.
   executors create the Task from the template while the build runs that
   attempt and delete it once the build moved on, and the Observer reports
   each Task's end, deadline or loss to the scheduler from the worker's
-  Task list ("Image build queue" in DEPLOYMENT.md).
+  Task list ("Image build queue" in DEPLOYMENT.md);
+  `LiveTasks` lists the Tasks not ended for the scheduler's tick.
 - `internal/buildtask`: The image build Task: the template
   (`GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE`) and its checks, rendered with
   the five request fields JSON-escaped; fonderie's Task names; the
