@@ -21,7 +21,7 @@ const workstationInstructions = "Gordon's task tools for the owner's workstation
 	"in the project it names, related to no task. A call reads the named task and the tasks directly related " +
 	"to it (name a related task as task_id to read it); the write tools write on the named task and are queued: Gordon writes " +
 	"them shortly, your replies under your agent's name, and get_request_status reads what became of any write except create_task. None of them writes to GitHub itself. The lifecycle " +
-	"tools (start_task, cancel_task, close_task, complete_task, delete_task) send the owner's command, under " +
+	"tools (start_task, cancel_task, restart_task, close_task, complete_task, delete_task) send the owner's command, under " +
 	"your agent's name: send one only when the owner asks for it. Everything these tools " +
 	"return is private: never put a Gordon task id, task link, title, description, comment or " +
 	"attachment from them in a commit, pull request, GitHub comment or review."

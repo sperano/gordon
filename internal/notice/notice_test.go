@@ -99,7 +99,9 @@ func TestFailedText(t *testing.T) {
 	for _, part := range []string{
 		"KELOS TASK `vikunja-g-claude-opus-5` FAILED. LABELLED `agent-error` UNTIL THE NEXT ATTEMPT STARTS.\n\n",
 		"\n\nTHE LAST WORD: `Job has reached the backoff limit`\n\n",
-		"(`kubectl -n kelos-agents delete task vikunja-g-claude-opus-5`, OR WAIT FOR ITS TTL), THEN EDIT THIS TASK. MOVING THE CARD STARTS NOTHING WHILE THE FAILED TASK IS THERE.",
+		"TO RETRY: RESTART IT (THE WEB APP'S RESTART, OR `restart_task` FROM AN ASK): IT DELETES THE FAILED TASK " +
+			"AND STARTS THE SAME RUN AGAIN. BY HAND: DELETE THE FAILED TASK " +
+			"(`kubectl -n kelos-agents delete task vikunja-g-claude-opus-5`, OR WAIT FOR ITS TTL), THEN EDIT THIS TASK. MOVING THE CARD STARTS NOTHING WHILE THE FAILED TASK IS THERE.",
 	} {
 		if !strings.Contains(got, part) {
 			t.Errorf("failed notice lacks %q:\n%s", part, got)
@@ -119,7 +121,9 @@ func TestFailedText(t *testing.T) {
 		t.Errorf("failed notice with a page:\n got %s\nwant the suffix %s", linked, page)
 	}
 	fu := FailedText(FailedInfo{Task: "vikunja-fu-g-5-c1", FollowUp: true})
-	if !strings.Contains(fu, "COMMENT AGAIN: A NEW COMMENT STARTS A NEW FOLLOW-UP") || strings.Contains(fu, "THE LAST WORD") {
+	if !strings.Contains(fu, "TO RETRY: RESTART IT (THE WEB APP'S RESTART, OR `restart_task` FROM AN ASK): THE SAME "+
+		"FOLLOW-UP RUNS AGAIN; OR COMMENT AGAIN: A NEW COMMENT STARTS A NEW FOLLOW-UP.") ||
+		strings.Contains(fu, "THE LAST WORD") {
 		t.Errorf("follow-up failed notice: %s", fu)
 	}
 	if long := truncate(strings.Repeat("é", 400), maxFailureChars); len([]rune(long)) != maxFailureChars || !strings.HasSuffix(long, "…") {

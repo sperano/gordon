@@ -1,10 +1,7 @@
 package restart
 
 import (
-	"maps"
 	"slices"
-	"strconv"
-	"strings"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/dispatch"
@@ -13,46 +10,24 @@ import (
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/submit"
-	"github.com/sperano/gordon/internal/tasklabel"
 )
 
-// A restart's annotations (limit_reaper.RESTARTS, RESTART_OF): its number
-// in the chain, and the Task it restarts, which the review supersede reads
-// (a restart supersedes nothing).
+// A restart's annotations (dispatch.RestartsAnnotation,
+// dispatch.RestartOfAnnotation).
 const (
-	RestartsAnnotation  = "kelos.spe.quebec/limit-restarts"
-	RestartOfAnnotation = submit.RestartOf
+	RestartsAnnotation  = dispatch.RestartsAnnotation
+	RestartOfAnnotation = dispatch.RestartOfAnnotation
 )
 
 // inboxAnnotation is the generation marker the restart keeps: the
 // submission tells its own Task by it.
 const inboxAnnotation = dispatch.InboxAnnotation
 
-// copiedAnnotations are the annotation prefixes a restart keeps: the
-// spawners' correlation annotations (limit_reaper.CORRELATION_PREFIX),
-// under either prefix, and Gordon's generation and configuration
-// markers; the restart marks of the stopped Task are replaced.
-var copiedAnnotations = []string{tasklabel.Prefix, tasklabel.LegacyPrefix, "gordon.spe.quebec/"}
-
-// Task is limit_reaper.restart_body: the stopped Task's spec and labels
-// under the restart's name, its correlation and Gordon annotations, and
-// the restart's own marks.
+// Task is the limit restart's copy of the stopped Task
+// (dispatch.RestartTask): the same generation, recorded on the stopped
+// run's inbox row.
 func Task(t kelos.Task, name string, attempt int) kelos.Task {
-	ann := map[string]string{}
-	for k, v := range t.Metadata.Annotations {
-		for _, p := range copiedAnnotations {
-			if strings.HasPrefix(k, p) {
-				ann[k] = v
-			}
-		}
-	}
-	ann[RestartsAnnotation] = strconv.Itoa(attempt)
-	ann[RestartOfAnnotation] = t.Metadata.Name
-	return kelos.Task{
-		Metadata: kelos.Metadata{Name: name, Labels: maps.Clone(t.Metadata.Labels), Annotations: ann},
-		Spec:     t.Spec,
-	}
+	return dispatch.RestartTask(t, name, attempt)
 }
 
 // prFamilies are the runs that report on their pull request.

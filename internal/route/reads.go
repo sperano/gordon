@@ -88,6 +88,9 @@ type Reads struct {
 	SubtaskDefaults bool
 	// Wake reads the fired wake a wake command names into State.Wake.
 	Wake bool
+	// LatestRun reads, for a restart command, the task's latest run of
+	// RestartFamilies into State.LatestRun.
+	LatestRun bool
 	// Build reads, for a cancel-build, the image build of this request
 	// id into State.Build ("" reads none).
 	Build string

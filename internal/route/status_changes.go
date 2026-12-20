@@ -159,12 +159,16 @@ func (r Router) followUpStatus(proj profile.Project, t event.Task, fd FamilyDeci
 // run-steps' step run makes it running from any status (run-steps
 // refuses a closed task, so a closed row is a reopened task's,
 // open again); a chain's start makes it running from any status, its
-// chain then stepping from that row.
+// chain then stepping from that row; a restart, as restartStatus says.
 func (r Router) commandStatus(c event.Command, proj profile.Project, t event.Task, res commanded) *StatusChange {
 	var s *StatusChange
 	switch {
 	case c.Name == event.CommandWake:
 		return res.status // the wake run's, from an idle status (cmdWake)
+	case c.Name == event.CommandRestart:
+		if s = restartStatus(t, res); s == nil {
+			return nil
+		}
 	case c.Name == event.CommandStart && res.fd.Outcome == Dispatch:
 		s = change(t.ID, StatusRunning)
 	case res.fd.Outcome != Act:

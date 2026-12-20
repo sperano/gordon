@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/tasklabel"
@@ -20,7 +21,7 @@ const (
 	ReviewRole = "pr-review"
 	// RestartOf marks a limit-reaper restart: newer than every Task of
 	// its PR, it reviews an older push and supersedes nothing.
-	RestartOf = "kelos.spe.quebec/limit-restart-of"
+	RestartOf = dispatch.RestartOfAnnotation
 )
 
 // SupersedeStore is the part of the store a supersede uses.

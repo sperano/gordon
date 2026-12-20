@@ -15,7 +15,7 @@ const started = (id: number) =>
 	entry(id, { source: 'gordon', kind: 'run_event', author: 'claude-opus', detail: 'started', ref: RUN, body: '' });
 
 function runOf(state: string, pod: string | null): RunSummary {
-	return { name: RUN, family: 'task-implement', agent: 'claude-opus', state, phase: null, generation: 1,
+	return { name: RUN, family: 'task-implement', agent: 'claude-opus', state, phase: null, restartable: true, generation: 1,
 		createdAt: '2026-12-06T12:00:00Z', updatedAt: '2026-12-06T12:00:00Z', pod };
 }
 

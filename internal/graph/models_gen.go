@@ -758,10 +758,12 @@ type Run struct {
 	// submitting, active or finished.
 	State string `json:"state"`
 	// The Kelos phase once observed (Succeeded, Failed, ...); null before.
-	Phase      *string   `json:"phase,omitempty"`
-	Generation int       `json:"generation"`
-	CreatedAt  time.Time `json:"createdAt"`
-	UpdatedAt  time.Time `json:"updatedAt"`
+	Phase *string `json:"phase,omitempty"`
+	// Whether its family is one a restart command submits again: a run of a model working on the task or on its pull request.
+	Restartable bool      `json:"restartable"`
+	Generation  int       `json:"generation"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
 	// How its current generation ended; null before the observer saw it finish (or when its Task was gone first).
 	End *RunEnd `json:"end,omitempty"`
 	// The name of its live (pending, running or unknown) pod while it is not finished; null without one, or when Gordon reads no pods or the read failed.
