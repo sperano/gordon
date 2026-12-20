@@ -1,73 +1,78 @@
 package worker
 
 import (
-	"bytes"
 	"context"
+	"errors"
+	"io"
 	"log/slog"
-	"reflect"
 	"testing"
 	"time"
 
 	"github.com/sperano/gordon/internal/logging"
 )
 
-// loopIdle is long enough that a loop test never reaches its idle wait.
-const loopIdle = time.Hour
-
-// graceGuard bounds a drain's wait for the work context's end: a failure
-// guard, never a synchronization.
-const graceGuard = 10 * time.Second
-
-// TestLoopDrainingDrainsBeforeItReturns: once its context ends,
-// LoopDraining calls drain once, after the last tick, with the work
-// context not cancelled yet, and returns after it.
-func TestLoopDrainingDrainsBeforeItReturns(t *testing.T) {
-	run, stop := context.WithCancel(ctx)
-	var steps []string
+// drainedLoop runs LoopDrained with grace over a tick that claims one
+// row, then waits for ctx; drain sees the work context the row runs
+// under. It returns a channel closed once the second tick waits, and one
+// closed once LoopDrained returned.
+func drainedLoop(ctx context.Context, grace time.Duration, drain func(work context.Context)) (
+	waiting, done <-chan struct{}) {
+	wait, end := make(chan struct{}), make(chan struct{})
 	var work context.Context
-	tick := func(_, w context.Context) (int, error) {
-		steps = append(steps, "tick")
-		work = w
-		stop()
-		return 1, nil
-	}
-	drain := func() {
-		steps = append(steps, "drain")
-		if work.Err() != nil {
-			t.Error("work cancelled before the drain")
-		}
-	}
-	LoopDraining(run, "test", loopIdle, loopIdle, logging.New(&bytes.Buffer{}, slog.LevelDebug), tick, drain)
-	if want := []string{"tick", "drain"}; !reflect.DeepEqual(steps, want) {
-		t.Fatalf("steps %v, want %v", steps, want)
-	}
-	if work.Err() == nil {
-		t.Fatal("work not cancelled once the loop returned")
-	}
+	ticks := 0
+	go func() {
+		LoopDrained(ctx, "test", grace, time.Hour, logging.New(io.Discard, slog.LevelInfo),
+			func(claim, w context.Context) (int, error) {
+				work = w
+				if ticks++; ticks == 1 {
+					return 1, nil
+				}
+				close(wait)
+				<-claim.Done()
+				return 0, nil
+			}, func() { drain(work) })
+		close(end)
+	}()
+	return wait, end
 }
 
-// TestLoopDrainingCancelsWorkAfterGrace: a drain still running when
-// grace runs out sees the work context cancelled, and the loop returns
-// once the drain does.
-func TestLoopDrainingCancelsWorkAfterGrace(t *testing.T) {
-	run, stop := context.WithCancel(ctx)
-	var work context.Context
-	tick := func(_, w context.Context) (int, error) {
-		work = w
-		stop()
-		return 1, nil
+// TestLoopDrainedWaitsForItsWorkWithinGrace: once ctx ends, the loop
+// drains its rows still running, their work context live, before it
+// returns.
+func TestLoopDrainedWaitsForItsWorkWithinGrace(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	draining, release := make(chan error, 1), make(chan struct{})
+	waiting, done := drainedLoop(ctx, time.Hour, func(work context.Context) {
+		draining <- work.Err()
+		<-release
+	})
+	<-waiting
+	cancel()
+	if err := <-draining; err != nil {
+		t.Fatalf("work context ended with %v while draining within the grace, want live", err)
 	}
-	drained := false
-	drain := func() {
-		select {
-		case <-work.Done():
-			drained = true
-		case <-time.After(graceGuard):
-			t.Error("work not cancelled after grace")
-		}
+	select {
+	case <-done:
+		t.Fatal("LoopDrained returned while draining")
+	default:
 	}
-	LoopDraining(run, "test", 0, loopIdle, logging.New(&bytes.Buffer{}, slog.LevelDebug), tick, drain)
-	if !drained {
-		t.Fatal("loop returned before the drain saw the work cancelled")
+	close(release)
+	<-done
+}
+
+// TestLoopDrainedCancelsWorkAfterGrace: rows still running once the
+// grace passed see their work context cancelled.
+func TestLoopDrainedCancelsWorkAfterGrace(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var workErr error
+	waiting, done := drainedLoop(ctx, time.Millisecond, func(work context.Context) {
+		<-work.Done()
+		workErr = work.Err()
+	})
+	<-waiting
+	cancel()
+	<-done
+	if !errors.Is(workErr, context.Canceled) {
+		t.Fatalf("work context ended with %v, want cancelled once the grace passed", workErr)
 	}
 }

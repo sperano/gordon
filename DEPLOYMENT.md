@@ -387,7 +387,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_WORKER_ID` | hostname | lease owner name (the pod name) |
 | `GORDON_GITHUB_API_URL` | `https://api.github.com` | |
 | `GORDON_ROUTING_CONFIG_FILE` | `profile.Defaults()` | JSON `profile.Config` (unknown fields refused) |
-| `GORDON_WORKER_CONCURRENCY` | `4` | per queue: inbox items decided at once, and separately outbox actions performed at once (up to twice this in flight per process). The outbox claims an action as soon as a slot frees, so a long one (an ask's or the global chat's turn, as long as its agent works) holds its own slot only, not the actions queued after it; it also keeps its project's and provider's limit slots (`GORDON_PROJECT_LIMIT`, `GORDON_UPSTREAM_LIMITS`) until it ends, so with those full a later action in the same project or provider waits |
+| `GORDON_WORKER_CONCURRENCY` | `4` | per queue: inbox items decided at once, and separately outbox actions performed at once (up to twice this in flight per process); a slot of the outbox claims the next due action as soon as its own finishes, and the long-running kinds (ask and chat Session messages, the global Session's replacement, Kelos Task submissions) take at most this minus one slot (at least one): while they hold it, a slot claims the quick writes behind them (at `1`, the only slot is theirs, so quick writes wait for it), and one claimed beyond it is deferred under the `long-running` limit for `GORDON_DEFER_DELAY` |
 | `GORDON_PROJECT_LIMIT` | `2` | per project or repository (the task's project or the GitHub repository), inbox and outbox together; `0` is unbounded |
 | `GORDON_UPSTREAM_LIMITS` | `task=4,github=4` | per provider: reads in flight, and separately outbox actions in flight; each provider at most once. `task` bounds the outbox's task actions (targets `task/<task key>`, `task/project/<id>`), which write Gordon's own rows; `vikunja=<n>`, its former name, is still read as `task=<n>` (both given: `task given twice`). Kelos submissions take the default, 4 |
 | `GORDON_LEASE_TTL` | `2m` | must exceed `GORDON_UPSTREAM_TIMEOUT`; an item's fresh-state reads, and each outbox attempt (recovery and write), are cut at half of it, the write then being ambiguous |
@@ -395,7 +395,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_POLL_INTERVAL` | `1s` | idle wait between claims |
 | `GORDON_MAX_ATTEMPTS` | `20` | inbox retries and attempted actions; then the row is dead-lettered (`failed`). A deferred action (no executor yet, a full limit, a held branch, a task answered by another run) counts no attempt and stays queued |
 | `GORDON_RETRY_BASE`, `GORDON_RETRY_MAX` | `5s`, `10m` | exponential backoff |
-| `GORDON_DEFER_DELAY` | `2s` | wait of a row deferred by a full provider or project limit; a full Kelos variant limit, a held branch, a task answered by another run or a timed-out admission lock wait waits `GORDON_KELOS_BUSY_DELAY` |
+| `GORDON_DEFER_DELAY` | `2s` | wait of a row deferred by a full provider or project limit or the outbox's full `long-running` budget; a full Kelos variant limit, a held branch, a task answered by another run or a timed-out admission lock wait waits `GORDON_KELOS_BUSY_DELAY` |
 | `GORDON_RECONCILE_INTERVAL` | `30s` | lease expiry, queue gauges, body pruning, agent session pruning (`GORDON_SESSION_RETENTION`) |
 | `GORDON_BODY_RETENTION` | `168h` | stored bodies of finished rows, and the built Tasks (prompts) of finished runs, are dropped after this; keys, decisions, requests and runs stay |
 | `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight items on SIGTERM; past it their leases expire and another worker recovers them |
@@ -598,11 +598,14 @@ rule's `labels` can still carry one. The file's keys were named
 `core_labels` and `memory_labels` then; both are still read, and a file
 setting a key under both names is refused.
 
-The web app shows a choice by its value ("2 cores", "8Gi"), no choice
-by the default's value ("default (2 cores)"), and, while the file sets
-no default, "default cores" for cores and plain "default" for memory
-(the selects offer no choice as plain "default" for both); a row naming a choice the file no longer lists shows
-its name, its tooltip saying its runs are refused. A choice the row has
+The web app shows a choice by its value ("2 cores", "8Gi"); a task
+with no choice of its own reads the same way, by the configured
+default's value ("2 cores"), or, while the file sets no default,
+"default cores" for cores and plain "default" for memory. The
+select's own no-choice option, among the others it offers, keeps the
+"default (...)" wording instead: "default (2 cores)", or plain
+"default" while the file sets none; a row naming a choice the file no
+longer lists shows its name, its tooltip saying its runs are refused. A choice the row has
 is never overwritten or cleared but by the owner. The web API answers a
 task's choices (`Task.cores`, `Task.memory`) and lists the file's
 choices in `newTaskOptions`, `Task.coreChoices` and
@@ -1932,6 +1935,7 @@ behaviour.
   `gordon_queue_depth{queue,state}`, `gordon_queue_oldest_age_seconds{queue,state}`,
   `gordon_action_attempts_total{kind,result}`, `gordon_action_duration_seconds{kind}`,
   `gordon_action_latency_seconds{kind}`,
+  `gordon_action_claim_latency_seconds{kind}` (time from due until claim: waiting for an outbox slot, or behind its `after_key`),
   `gordon_upstream_requests_total{provider,result}`, `gordon_upstream_request_duration_seconds{provider}`,
   `gordon_kelos_requests_total{op,result}`, `gordon_kelos_request_duration_seconds{op}`,
   `gordon_kelos_submissions_total{result}` (`created`, `recovered`, `collision`, `deferred-limit`,

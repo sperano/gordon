@@ -16,15 +16,14 @@ type TickFunc func(ctx, work context.Context) (int, error)
 // cancelled (its rows' leases expire and another worker recovers them).
 // Loop returns when that batch has returned.
 func Loop(ctx context.Context, name string, grace, idle time.Duration, log *slog.Logger, tick TickFunc) {
-	LoopDraining(ctx, name, grace, idle, log, tick, nil)
+	LoopDrained(ctx, name, grace, idle, log, tick, func() {})
 }
 
-// LoopDraining is Loop for a tick that returns before the work it
-// started has (Outbox.Pump): once ctx ends, it calls drain, which returns
-// when that work has, before it returns itself; the work keeps running
-// for up to grace, as Loop's batch in flight. A nil drain waits for
-// nothing.
-func LoopDraining(ctx context.Context, name string, grace, idle time.Duration, log *slog.Logger, tick TickFunc,
+// LoopDrained is Loop for a tick that leaves the rows it claimed running
+// after it returns (the outbox's pool): once ctx ends, drain waits for
+// them, their work context cancelled after the same grace, before
+// LoopDrained returns.
+func LoopDrained(ctx context.Context, name string, grace, idle time.Duration, log *slog.Logger, tick TickFunc,
 	drain func()) {
 	work, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
@@ -48,9 +47,7 @@ func LoopDraining(ctx context.Context, name string, grace, idle time.Duration, l
 		case <-time.After(idle):
 		}
 	}
-	if drain != nil {
-		drain()
-	}
+	drain()
 	log.Info("stopped", "loop", name)
 }
 

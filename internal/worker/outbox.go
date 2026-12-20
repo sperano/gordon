@@ -137,6 +137,10 @@ type Outbox struct {
 	Executors map[action.Kind]Executor
 	Owner     string
 
+	// Concurrency is how many actions are in flight at most: each of
+	// that many slots claims the next due action once its own is
+	// recorded (Tick), and the long-running kinds hold all but one (at
+	// least one).
 	Concurrency int
 	LeaseTTL    time.Duration
 	MaxAttempts int
@@ -153,19 +157,10 @@ type Outbox struct {
 	Metrics *metrics.Metrics
 	Log     *slog.Logger
 
-	// slots holds one token per action in flight, at most Concurrency
-	// (Pump); inflight waits for them (Wait).
-	slotsOnce sync.Once
-	slots     chan struct{}
-	inflight  sync.WaitGroup
-}
-
-// Tick is one step of the outbox: Pump, then Wait for every action in
-// flight. It returns how many actions it claimed.
-func (o *Outbox) Tick(ctx, work context.Context) (int, error) {
-	n, err := o.Pump(ctx, work)
-	o.Wait()
-	return n, err
+	poolOnce    sync.Once
+	slots       chan struct{}
+	longRunning *Limiter
+	inFlight    sync.WaitGroup
 }
 
 // provider is the provider an action writes to.
@@ -185,6 +180,11 @@ func (o *Outbox) Perform(ctx context.Context, c store.ClaimedAction) {
 		o.deferAction(ctx, log, c, kind, "", o.NoExecutorDelay, ReasonNoExecutor)
 		return
 	}
+	if !o.acquireLongRunning(c.Action.Kind) {
+		o.deferAction(ctx, log, c, kind, LimitLongRunning, o.DeferDelay, "long-running budget full")
+		return
+	}
+	defer o.releaseLongRunning(c.Action.Kind)
 	prov := provider(c.Action.Target)
 	if !o.Providers.TryAcquire(prov) {
 		o.deferAction(ctx, log, c, kind, LimitProvider, o.DeferDelay, "provider limit full")

@@ -17,10 +17,8 @@ describe('githubSummary', () => {
 		vi.unstubAllEnvs();
 	});
 
-	it("writes the share of the limit left and the reset in the reader's time zone", () => {
-		// Not UTC (the suite's zone): 15:00 UTC is 10:00 in Toronto.
-		vi.stubEnv('TZ', 'America/Toronto');
-		expect(githubSummary(githubLimit())).toBe('GitHub: 86% left (resets Fri 10:00 EST)');
+	it('writes the share of the limit left, not its reset', () => {
+		expect(githubSummary(githubLimit())).toBe('GitHub: 86% left');
 	});
 });
 
@@ -52,7 +50,13 @@ describe('githubTone', () => {
 });
 
 describe('githubTitle', () => {
-	it('gives the exact counts and when they were read', () => {
-		expect(githubTitle(githubLimit())).toBe('8000/9300 left, 1300 used; read Fri 14:00 UTC');
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
+	it("gives the reset, then the exact counts and when they were read, in the reader's time zone", () => {
+		// Not UTC (the suite's zone): 15:00 UTC is 10:00 in Toronto.
+		vi.stubEnv('TZ', 'America/Toronto');
+		expect(githubTitle(githubLimit())).toBe('resets Fri 10:00 EST\n8000/9300 left, 1300 used; read Fri 09:00 EST');
 	});
 });

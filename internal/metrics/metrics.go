@@ -43,6 +43,7 @@ type Metrics struct {
 	ActionResults      *prometheus.CounterVec
 	ActionDuration     *prometheus.HistogramVec
 	ActionQueueLatency *prometheus.HistogramVec
+	ActionClaimLatency *prometheus.HistogramVec
 
 	Upstream         *prometheus.CounterVec
 	UpstreamDuration *prometheus.HistogramVec
@@ -184,6 +185,9 @@ func New() *Metrics {
 			callBuckets, "kind"),
 		ActionQueueLatency: histogram("action_latency_seconds",
 			"Time from an action's queueing to its successful completion (done or recovered).", queueBuckets, "kind"),
+		ActionClaimLatency: histogram("action_claim_latency_seconds",
+			"Time an action waited for its claim once due (queued, or its backoff, deferral or lease ended), including while its after_key held it.",
+			queueBuckets, "kind"),
 		Upstream: counter("upstream_requests_total", "Read requests to GitHub by result.",
 			"provider", "result"),
 		UpstreamDuration: histogram("upstream_request_duration_seconds", "Duration of one upstream request.",
@@ -206,6 +210,7 @@ func New() *Metrics {
 	m.Registry.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		m.Intake, m.Decisions, m.DecisionLatency, m.InboxRetries, m.InboxFailures, m.Deferred,
 		m.QueueDepth, m.QueueOldest, m.ActionResults, m.ActionDuration, m.ActionQueueLatency,
+		m.ActionClaimLatency,
 		m.Upstream, m.UpstreamDuration, m.Kelos, m.KelosDuration, m.Submissions,
 		m.RunObservations, m.Reconciles, m.ReconcileDuration, m.ReconcileLastSuccess,
 		m.LeasesExpired, m.BodiesPruned,

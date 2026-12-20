@@ -166,7 +166,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		admin.Drain()
 		return nil
 	})
-	reads := mcp.Reads{Store: s, Steps: s, Commands: s, Descriptions: s, Subtasks: s, RateLimits: s, Requests: s,
+	reads := mcp.Reads{Store: s, Steps: s, Commands: s, Descriptions: s, Subtasks: s, RateLimits: s,
 		StepRules: mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: syncs != nil},
 		Projects:  func(name string) bool { _, ok := cfg.Routing.ProjectNamed(name); return ok }}
 	if err := startMCP(g, log, cfg, reads, s, messageSource(s, k), keys, m, onListen); err != nil {
@@ -181,9 +181,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	})
 	out := outbox(cfg, s, m, log, projects, ex)
 	g.Go(func(ctx context.Context) error {
-		// Pump, not Tick: an action as long as an agent's turn holds back
-		// no other one.
-		worker.LoopDraining(ctx, store.QueueActions, cfg.ShutdownGrace, cfg.PollInterval, log, out.Pump, out.Wait)
+		worker.LoopDrained(ctx, store.QueueActions, cfg.ShutdownGrace, cfg.PollInterval, log, out.Tick, out.Wait)
 		return nil
 	})
 	rec := &worker.Reconciler{Store: s, BodyRetention: cfg.BodyRetention, SessionRetention: cfg.MCP.SessionRetention,

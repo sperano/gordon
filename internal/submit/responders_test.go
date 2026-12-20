@@ -202,10 +202,10 @@ func TestResponderWithoutLimitOrBranchTakesTheAdmission(t *testing.T) {
 	if st, _, msg := e.action(t, second); st != store.ActionPending || msg != "task answered first by "+first {
 		t.Fatalf("second follow-up %s %q, want held behind %s", st, msg, first)
 	}
-	if st, _, _ := e.action(t, first); st != store.ActionDone || runs.admissions != 2 ||
+	if st, _, _ := e.action(t, first); st != store.ActionDone || runs.admissions.Load() != 2 ||
 		!slices.Equal(e.created(), []string{first}) {
 		t.Fatalf("first follow-up %s with %d admissions, created %v; want it alone created, both admitted", st,
-			runs.admissions, e.created())
+			runs.admissions.Load(), e.created())
 	}
 }
 

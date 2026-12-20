@@ -82,8 +82,8 @@ describe('TaskHeader', () => {
 			memoryChoices: [{ name: 'memory-16', memory: '16Gi', default: true }]
 		});
 		expect([...container.querySelectorAll('.fields > *')].map((c) => c.textContent).slice(3, 5)).toEqual([
-			'default (1 core)',
-			'memory default (16Gi)'
+			'1 core',
+			'memory 16Gi'
 		]);
 		expect([...container.querySelectorAll('.fields > *')].map((c) => c.getAttribute('title')).slice(3, 5)).toEqual([
 			'The cores its runs request: without a choice, the default',
