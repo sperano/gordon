@@ -234,6 +234,10 @@ func TestTurnDraft(t *testing.T) {
 		{event{Type: evAssistant, TurnID: "t", Text: "Abc"}, "Abc"},
 		{event{Type: evDelta, TurnID: "t", Text: "D"}, "Abc\n\nD"},
 		{event{Type: evAssistant, TurnID: "t", Text: ""}, "Abc"},
+		{event{Type: evDelta, TurnID: "t", Text: "Cut"}, "Abc\n\nCut"},
+		// An interrupted turn ends with a block unfinished: its draft is
+		// the reply, which drops it.
+		{event{Type: evTurnCompleted, TurnID: "t", Status: "interrupted"}, "Abc"},
 	}
 	for i, s := range steps {
 		c.apply(s.e)

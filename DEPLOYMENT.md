@@ -100,7 +100,7 @@ so that two changes granting different tables edit different lines.
     platforms no longer probed)
   - `ask_drafts` (an ask's reply while its turn streams: "Ask lane";
     `UPDATE` of `body` and `updated_at` only, and `DELETE` with the
-    reply's record or the ask's dead-letter)
+    reply's record or the ask's or chat's dead-letter)
   - `worker_leases` (the image build scheduler's lease: `UPDATE` of
     `owner`, `token` and `lease_until`, never its `name`; nothing deleted)
   - `alert_firings` (each Alertmanager firing once: "Alert triage";
@@ -4221,7 +4221,12 @@ the one still streaming, from the runtime's `assistant.delta` events,
 joined as the reply joins them) is saved as the ask's draft in
 `ask_drafts`, under the reply's key: at each block's end, and on a delta
 at most every `asklane.DefaultDraftInterval` (1 s, on the runtime's
-event times); a new attempt saves what its replay found. A failed draft
+event times); a new attempt saves what its replay found. Once the turn
+has ended, its draft is its reply: an interrupted turn's unfinished
+block is dropped from both. The runtime journals `assistant.delta` only
+when it runs Claude Code with `--include-partial-messages`, as the Kelos
+runtime does (v0.64.0); a runtime without it journals no delta, and an
+ask then shows its draft only at each block's end. A failed draft
 write is dropped (the ask goes on). Recording the reply deletes the
 draft in the same transaction, and a draft write after the reply is
 recorded writes nothing. Dead-lettering an ask or a chat deletes its

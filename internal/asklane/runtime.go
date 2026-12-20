@@ -110,9 +110,11 @@ type turn struct {
 func (t *turn) reply() string { return strings.Join(t.replies, "\n\n") }
 
 // draft is the turn's text so far: its assistant messages, then the
-// block still streaming, joined as reply joins them.
+// block still streaming, joined as reply joins them. Once the turn has
+// completed it is the reply: an interrupted turn's unfinished block is
+// not part of what is recorded, so the draft drops it too.
 func (t *turn) draft() string {
-	if t.partial.Len() == 0 {
+	if t.completed || t.partial.Len() == 0 {
 		return t.reply()
 	}
 	return strings.Join(append(append([]string(nil), t.replies...), t.partial.String()), "\n\n")
