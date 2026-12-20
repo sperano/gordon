@@ -47,15 +47,16 @@ func AskOwnerCommand(c event.Command, agent string) (Delivery, error) {
 // AcceptAskOwnerCommand stores c, the owner's command the ask Session of
 // agent sends (AskOwnerCommand), unless a command with its key is stored
 // already (dup); it returns the delivery key. It counts toward its
-// task's agent command limit (MaxAgentCommandsPerTask, refused with
-// ErrAgentCommandLimit), as the ask's other writes do.
-func (s *Store) AcceptAskOwnerCommand(ctx context.Context, c event.Command, agent string) (string, bool, error) {
+// task's LimitCommandsPerTask of budget b (AskBudget for an ask token,
+// RunBudget for a workstation agent's lifecycle command; refused with an
+// *AgentLimitError), as that token's other writes do.
+func (s *Store) AcceptAskOwnerCommand(ctx context.Context, c event.Command, agent string, b AgentBudget) (string, bool, error) {
 	d, err := AskOwnerCommand(c, agent)
 	if err != nil {
 		return "", false, err
 	}
 	_, pattern := agentCommandScope(c)
-	return s.acceptAgentDelivery(ctx, c, d, agentLimit{pattern, MaxAgentCommandsPerTask})
+	return s.acceptAgentDelivery(ctx, c, d, b, limitOf(b, LimitCommandsPerTask, pattern))
 }
 
 // TaskArchivedByID reports whether Gordon task id is archived (the

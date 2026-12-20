@@ -392,6 +392,13 @@ labels, ntfy and auto-merge.
   (`X-Gordon-Ask-Command`, its agent) under an `mcp-ask-` key, which the
   worker role's row policy admits for `event.AskOwnerCommands` alone, and
   which count toward the task's agent command limit.
+  The agent command limits (`agent_limits.go`): per task, per filing
+  task and per MCP tool on projects, within `AgentCommandWindow`, each
+  with a run budget (`MaxAgentCommandsPerTask`, `MaxAgentProjectCommands`,
+  `MaxAgentFiledTasksPerTask`) and a higher ask budget
+  (`MaxAskCommandsPerTask`, `MaxAskProjectCommands`,
+  `MaxAskFiledTasksPerTask`) counted apart by `AskTokenHeader`; a refusal
+  is an `AgentLimitError` naming the limit and when room frees up.
 - `internal/podlog`: Reading a run's output from its pods, folded in from
   Lucarne: `contract` (the `lucarne.transcript/v1` schema, Go types,
   identities and limits; `README.md` is the specification), `kube` (a run's

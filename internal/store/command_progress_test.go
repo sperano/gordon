@@ -55,7 +55,7 @@ func progress(t *testing.T, ws *store.Store, keys ...string) store.CommandProgre
 func TestCommandProgressFollowsTheActions(t *testing.T) {
 	owner, ws := workerRole(t)
 	const key = "command/task/2080/mcp-move_task-m1"
-	if _, _, err := ws.AcceptAgentCommand(ctx, agentMove("m1")); err != nil {
+	if _, _, err := ws.AcceptAgentCommand(ctx, agentMove("m1"), store.RunBudget); err != nil {
 		t.Fatal(err)
 	}
 	ask := "command/task/2080/mcp-ask-move_task-m1"
@@ -109,7 +109,7 @@ func TestCommandProgressFollowsTheActions(t *testing.T) {
 // one dead-lettered reads failed, its reason cut.
 func TestCommandProgressNotesTheRow(t *testing.T) {
 	owner, ws := workerRole(t)
-	if _, _, err := ws.AcceptAgentCommand(ctx, agentMove("r")); err != nil {
+	if _, _, err := ws.AcceptAgentCommand(ctx, agentMove("r"), store.RunBudget); err != nil {
 		t.Fatal(err)
 	}
 	it := claimOne(t, owner, "w")
@@ -122,7 +122,7 @@ func TestCommandProgressNotesTheRow(t *testing.T) {
 		p.Note != "refused pr-open" || p.OpenActions != 0 || p.FailedActions != 0 {
 		t.Fatalf("refused: %+v", p)
 	}
-	if _, _, err := ws.AcceptAgentCommand(ctx, agentMove("f")); err != nil {
+	if _, _, err := ws.AcceptAgentCommand(ctx, agentMove("f"), store.RunBudget); err != nil {
 		t.Fatal(err)
 	}
 	it = claimOne(t, owner, "w")
@@ -146,10 +146,10 @@ func TestCommandProgressAnswersTheFirstStored(t *testing.T) {
 		first  = "command/task/2080/mcp-move_task-o"
 		second = "command/task/2080/mcp-ask-close_task-r1"
 	)
-	if _, _, err := ws.AcceptAgentCommand(ctx, agentMove("o")); err != nil {
+	if _, _, err := ws.AcceptAgentCommand(ctx, agentMove("o"), store.RunBudget); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := ws.AcceptAskOwnerCommand(ctx, askClose, "claude-opus"); err != nil {
+	if _, _, err := ws.AcceptAskOwnerCommand(ctx, askClose, "claude-opus", store.AskBudget); err != nil {
 		t.Fatal(err)
 	}
 	for _, keys := range [][]string{{second, first}, {first, second}} {

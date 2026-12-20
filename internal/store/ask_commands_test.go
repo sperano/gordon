@@ -74,11 +74,11 @@ func TestWorkerAcceptsAskOwnerCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ws.Close()
-	key, dup, err := ws.AcceptAskOwnerCommand(ctx, askClose, "claude-opus")
+	key, dup, err := ws.AcceptAskOwnerCommand(ctx, askClose, "claude-opus", store.AskBudget)
 	if err != nil || dup || key != "command/task/2080/mcp-ask-close_task-r1" {
 		t.Fatalf("first = %q, %t, %v", key, dup, err)
 	}
-	if _, dup, err := ws.AcceptAskOwnerCommand(ctx, askClose, "claude-opus"); err != nil || !dup {
+	if _, dup, err := ws.AcceptAskOwnerCommand(ctx, askClose, "claude-opus", store.AskBudget); err != nil || !dup {
 		t.Fatalf("again = %t, %v; want a duplicate", dup, err)
 	}
 	if got := count(t, dbURL, `SELECT count(*) FROM inbox WHERE delivery_key = $1 AND headers ->> $2 = 'claude-opus'`,
@@ -146,23 +146,12 @@ func TestGrantWorkerInsertPolicyAdmitsAskRowsOnly(t *testing.T) {
 	}
 }
 
-// TestAskOwnerCommandsShareTheAgentLimit: an ask's owner's commands count
-// toward the task's agent command limit with its agents' writes.
-func TestAskOwnerCommandsShareTheAgentLimit(t *testing.T) {
+// TestAskOwnerCommandOfAnAgentKey: an owner's command an ask sends
+// under an agent's key, not the ask's, is refused before it is stored.
+func TestAskOwnerCommandOfAnAgentKey(t *testing.T) {
 	owner, _ := storetest.Open(t)
-	for i := range store.MaxAgentCommandsPerTask {
-		c := agentFlag
-		c.Key = fmt.Sprintf("mcp-set_flag-n%d", i)
-		if _, dup, err := owner.AcceptAgentCommand(ctx, c); err != nil || dup {
-			t.Fatalf("%s = %t, %v", c.Key, dup, err)
-		}
-	}
-	key, dup, err := owner.AcceptAskOwnerCommand(ctx, askClose, "claude-opus")
-	if !errors.Is(err, store.ErrAgentCommandLimit) || dup || key != "command/task/2080/mcp-ask-close_task-r1" {
-		t.Fatalf("past the limit = %q, %t, %v; want ErrAgentCommandLimit", key, dup, err)
-	}
 	if _, _, err := owner.AcceptAskOwnerCommand(ctx, event.Command{Key: "mcp-close-r1", Task: 2080,
-		Name: event.CommandClose}, "claude-opus"); !errors.Is(err, event.ErrMalformed) {
+		Name: event.CommandClose}, "claude-opus", store.AskBudget); !errors.Is(err, event.ErrMalformed) {
 		t.Fatalf("an agent's key = %v, want ErrMalformed", err)
 	}
 }

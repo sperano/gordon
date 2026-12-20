@@ -128,18 +128,21 @@ func MigrationNamesV2() []string {
 	return out
 }
 
-// AcceptAgentCommandWithin is AcceptAgentCommand with limit in place of
-// MaxAgentCommandsPerTask.
+// AcceptAgentCommandWithin is AcceptAgentCommand of RunBudget with limit
+// in place of its maximum.
 func (s *Store) AcceptAgentCommandWithin(ctx context.Context, c event.Command, limit int) (string, bool, error) {
+	l := LimitCommandsPerTask
+	if c.Kind() == event.CommandProject {
+		l = LimitProjectCommands
+	}
 	_, pattern := agentCommandScope(c)
-	return s.acceptAgentCommand(ctx, c, agentLimit{pattern, limit})
+	return s.acceptAgentCommand(ctx, c, RunBudget, agentLimit{l, pattern, limit})
 }
 
-// AcceptAgentFiledTaskWithin is AcceptAgentFiledTask with toolMax and
-// filerMax in place of MaxAgentProjectCommands and
-// MaxAgentFiledTasksPerTask.
+// AcceptAgentFiledTaskWithin is AcceptAgentFiledTask of RunBudget with
+// toolMax and filerMax in place of its maximums.
 func (s *Store) AcceptAgentFiledTaskWithin(ctx context.Context, c event.Command, filer int64, toolMax, filerMax int) (string, bool, error) {
-	return s.acceptAgentFiledTask(ctx, c, filer, toolMax, filerMax)
+	return s.acceptAgentFiledTask(ctx, c, filer, RunBudget, toolMax, filerMax)
 }
 
 // AgentCommandLockPrefix exposes the agent command lock key's prefix to

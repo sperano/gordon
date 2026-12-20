@@ -162,9 +162,10 @@ func TestAskOwnersCommandRefusals(t *testing.T) {
 	if a.Error == nil || a.Error.Message != "text is required" {
 		t.Errorf("blank note: %+v, want text is required", a)
 	}
-	cmds.err = store.ErrAgentCommandLimit
-	if got, want := f.callError(testOwnerTool, `{"text":"n"}`),
-		"the task reached its limit of 60 writes per 1h0m0s, retry later"; got != want {
+	cmds.err = &store.AgentLimitError{Budget: store.AskBudget, Limit: store.LimitCommandsPerTask,
+		Max: store.MaxAskCommandsPerTask, FreesAt: testFreesAt}
+	if got, want := f.callError(testOwnerTool, `{"text":"n"}`), "the ask limit of 300 writes per task within "+
+		"1h0m0s is reached; room frees up at 2026-12-20T15:04:05Z, retry then"; got != want {
 		t.Errorf("limit: %q, want %q", got, want)
 	}
 	cmds.err = errors.New("pool closed")

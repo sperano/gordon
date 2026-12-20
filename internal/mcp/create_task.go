@@ -26,7 +26,7 @@ const (
 
 // tasklessFiler is the filer of the tasks a workstation agent files
 // without task_id: no task key is 0, so they share one count of
-// MaxAgentFiledTasksPerTask, apart from every task's.
+// store.MaxAgentFiledTasksPerTask, apart from every task's.
 const tasklessFiler int64 = 0
 
 // createTaskTool is create_task for an agent with a task of its own.
@@ -145,15 +145,13 @@ func (s *Server) sendCreateTask(ctx context.Context, w writeArgs, c event.Comman
 	if err := c.Validate(); err != nil {
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 	}
-	_, dup, err := s.reads.Commands.AcceptAgentFiledTask(ctx, c, filer)
-	scope, note := "your task", createTaskNote
+	_, dup, err := s.reads.Commands.AcceptAgentFiledTask(ctx, c, filer, budgetOf(ctx))
+	note := createTaskNote
 	if filer == tasklessFiler {
-		scope, note = "tasks filed without task_id", unrelatedTaskNote
+		note = unrelatedTaskNote
 	}
 	if errors.Is(err, store.ErrAgentCommandLimit) {
-		return nil, fail(ResultRefused, "the limit of %d created tasks per %s for %s, or of %d for all agents, "+
-			"is reached, retry later", store.MaxAgentFiledTasksPerTask, store.AgentCommandWindow, scope,
-			store.MaxAgentProjectCommands)
+		return nil, limitRefusal(err)
 	}
 	if err != nil {
 		return nil, s.unavailable("inbox", err)

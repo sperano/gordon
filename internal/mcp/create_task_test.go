@@ -121,8 +121,10 @@ func TestCreateTaskRefusals(t *testing.T) {
 		a.Error.Code != codeInvalidParams || !strings.Contains(a.Error.Message, "title") {
 		t.Errorf("no title: %+v, want invalid params naming the title", a.Error)
 	}
-	cmds.err = store.ErrAgentCommandLimit
-	if msg := f.callError(ToolCreateTask, `{"title":"T","mode":"do"}`); msg != "the limit of 5 created tasks per 1h0m0s for your task, or of 20 for all agents, is reached, retry later" {
+	cmds.err = &store.AgentLimitError{Budget: store.RunBudget, Limit: store.LimitFiledTasksPerTask,
+		Max: store.MaxAgentFiledTasksPerTask, FreesAt: testFreesAt}
+	if msg := f.callError(ToolCreateTask, `{"title":"T","mode":"do"}`); msg != "the agent limit of 15 filed tasks per "+
+		"task within 1h0m0s is reached; room frees up at 2026-12-20T15:04:05Z, retry then" {
 		t.Errorf("limit: %q", msg)
 	}
 	if len(cmds.accepted) != 0 {
