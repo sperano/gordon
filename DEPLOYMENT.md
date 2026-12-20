@@ -3536,8 +3536,10 @@ limits. `post_comment`'s reply is attributed to `global-chat`, and
 `get_task` never reports the named task as `own`. It also has
 `search_tasks` (`query`, `limit` from 1 to 200, default 50): task
 summaries across every project, a lone number or `#<id>` also matching
-that Gordon id; the global chat task and internal alert batch tasks are left out. Commands on the global
-chat task itself are refused `global-task` like any other.
+that Gordon id; the global chat task and internal alert batch tasks are
+left out.
+Commands on the global chat task itself are refused `global-task` like
+any other.
 
 ### Ask token
 
