@@ -725,7 +725,8 @@ labels, ntfy and auto-merge.
   (`internal/settings` `Apply`, refused when the row changed since
   `ifUpdatedAt`: the web role's only write besides the inbox, its
   `api_tokens`, its `project_marks`, the tasks' snooze, description and
-  priority and the notifications' read mark), and the new-project form's
+  priority, the owner's tags (`tags`, `task_tags`)
+  and the notifications' read mark), and the new-project form's
   `newProjectOptions` and `onboardProject` (`internal/onboard`'s checks,
   then a `create-task` in the web mode's onboarding project);
   `commandOutcome`, what a task's transcript (else the command's inbox row:
