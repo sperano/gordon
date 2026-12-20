@@ -5,10 +5,12 @@
 	import GlobalChatCard from './GlobalChatCard.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 	import SidebarPrefsCard from './SidebarPrefsCard.svelte';
+	import TagsCard from './TagsCard.svelte';
 	import { failure } from './newtask';
 	import { NEW_PROJECT_HREF, settingsHref, type SettingsApi, type SettingsPage } from './settings';
 	import type { TokensApi } from './apitokens';
 	import type { GlobalChatApi } from './globalchat';
+	import type { TagsApi } from './tags';
 
 	interface Props {
 		/** The page's project; null for the first configured one. */
@@ -27,6 +29,8 @@
 		onhidearchived?: (hide: boolean) => void;
 		/** The global chat section's, which is no project's; without it the section is left out. */
 		globalChat?: GlobalChatApi;
+		/** The tags section's, which is no project's; without it the section is left out. */
+		tags?: TagsApi;
 	}
 
 	let {
@@ -38,7 +42,8 @@
 		onproject,
 		hideArchived = false,
 		onhidearchived = () => {},
-		globalChat
+		globalChat,
+		tags
 	}: Props = $props();
 
 	const uid = $props.id();
@@ -124,6 +129,9 @@
 	{/if}
 	{#if globalChat}
 		<GlobalChatCard api={globalChat} />
+	{/if}
+	{#if tags}
+		<TagsCard api={tags} />
 	{/if}
 	<SidebarPrefsCard {hideArchived} {onhidearchived} />
 	<ApiTokensCard api={tokens} {now} />

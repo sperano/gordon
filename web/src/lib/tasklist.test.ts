@@ -85,6 +85,25 @@ describe('rowShows', () => {
 	])('matches filter %j on the title or #id', (filter, shown) => {
 		expect(rowShows(row({ id: '101', title: 'Add retry' }), filter, false)).toBe(shown);
 	});
+
+	it.each([
+		['', true],
+		['web', true],
+		['api', false]
+	])('shows a task tagged web under tag %j: %s', (tag, shown) => {
+		expect(rowShows(row({ tags: [{ name: 'web', color: '#000001' }] }), '', false, tag)).toBe(shown);
+	});
+
+	it('leaves out a task without tags under a tag', () => {
+		expect(rowShows(row({}), '', false, 'web')).toBe(false);
+		expect(rowShows(row({}), '', false, '')).toBe(true);
+	});
+
+	it('applies the tag along with the closed choice and the filter', () => {
+		const tagged = { tags: [{ name: 'web', color: '#000001' }] };
+		expect(rowShows(row({ ...tagged, status: 'DONE' }), '', false, 'web')).toBe(false);
+		expect(rowShows(row({ ...tagged, id: '101', title: 'Add retry' }), 'nothing', false, 'web')).toBe(false);
+	});
 });
 
 describe('sortRows', () => {

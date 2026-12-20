@@ -382,3 +382,34 @@ describe('ListPage', () => {
 		expect(load).toHaveBeenCalledTimes(1);
 	});
 });
+
+describe('ListPage tags', () => {
+	const WEB = { name: 'web', color: '#000001' };
+	const API = { name: 'api', color: '#000002' };
+	const TAGGED = summary({ id: '8', title: 'Tagged web', status: 'BACKLOG', updatedAt: '2026-12-06T11:00:00Z', tags: [WEB] });
+	const BOTH = summary({ id: '9', title: 'Tagged both', status: 'BACKLOG', updatedAt: '2026-12-06T11:10:00Z', tags: [API, WEB] });
+
+	it("shows each task's tags beside its title", async () => {
+		renderPage({ load: loader(boardPage(board([TAGGED]))) });
+		await settle();
+		expect(screen.getByTitle('Tag web').textContent).toBe('web');
+	});
+
+	it('offers the tags of the listed tasks and lists only the tasks carrying the chosen one', async () => {
+		renderPage({ load: loader(boardPage(board([BACKLOG, TAGGED, BOTH]))) });
+		await settle();
+		const select = screen.getByRole('combobox', { name: 'Tag' }) as HTMLSelectElement;
+		expect([...select.options].map((o) => o.value)).toEqual(['', 'api', 'web']);
+		expect(cells().map((r) => r[0])).toEqual(['#9', '#8', '#1']);
+		await fireEvent.change(select, { target: { value: 'api' } });
+		expect(cells().map((r) => r[0])).toEqual(['#9']);
+		await fireEvent.change(select, { target: { value: '' } });
+		expect(cells().map((r) => r[0])).toEqual(['#9', '#8', '#1']);
+	});
+
+	it('offers no tag choice when no listed task carries a tag', async () => {
+		renderPage();
+		await settle();
+		expect(screen.queryByRole('combobox', { name: 'Tag' })).toBeNull();
+	});
+});

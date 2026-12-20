@@ -67,7 +67,8 @@ describe('task field list', () => {
 		autoMerge: true,
 		deleted: true,
 		priority: true,
-		awaitingApproval: true
+		awaitingApproval: true,
+		tags: true
 	};
 
 	it.each([
@@ -76,7 +77,8 @@ describe('task field list', () => {
 	])('%s selects every summary field', (_name, query) => {
 		const line = /task\(id: \$id\) \{\n\s*([^\n]*)\n/.exec(query);
 		expect(line).not.toBeNull();
-		const fields = line![1].trim().split(/\s+/).sort();
+		// An object field's own selection ({ name color }) is not a summary field.
+		const fields = line![1].replace(/\{[^}]*\}/g, '').trim().split(/\s+/).sort();
 		expect(fields).toEqual(Object.keys(SUMMARY_FIELDS).sort());
 	});
 });

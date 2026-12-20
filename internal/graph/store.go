@@ -92,6 +92,12 @@ type Store interface {
 	ProjectMarkStore
 	// SetTaskPriority sets a task's priority (store.Store.SetTaskPriority).
 	SetTaskPriority(ctx context.Context, id int64, p store.TaskPriority) (bool, error)
+	// Tags, SetTaskTags, UpdateTag and DeleteTag are the owner's tags'
+	// (store.Store.Tags and the others).
+	Tags(ctx context.Context) ([]store.Tag, error)
+	SetTaskTags(ctx context.Context, id int64, names []string) (bool, error)
+	UpdateTag(ctx context.Context, name string, e store.TagEdit) (store.Tag, error)
+	DeleteTag(ctx context.Context, name string) (bool, error)
 	// SnoozeTask sets a task's snooze (store.Store.SnoozeTask).
 	SnoozeTask(ctx context.Context, id int64, s store.Snooze) (store.Snooze, error)
 	// AgentSubtasksOf are the subtasks the agent of task (its task key)

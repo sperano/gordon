@@ -32,7 +32,7 @@ func Summary(v store.TaskView) (TaskSummary, error) {
 		Kind:      kindOf(v),
 		AutoMerge: v.Row.AutoMerge, Archived: v.Archived, Deleted: v.Deleted, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, SnoozedUntil: v.Snooze.Until,
 		SnoozedUntilUnblocked: v.Snooze.ForBlockers, OpenBlockers: v.OpenBlockers, Priority: priority,
-		AwaitingApproval: v.AwaitingApproval}, nil
+		AwaitingApproval: v.AwaitingApproval, Tags: taskTags(v.Tags)}, nil
 }
 
 // originOf is v's origin as the schema's enum, nil for none and for the

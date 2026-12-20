@@ -21,10 +21,11 @@ interface Body {
 }
 
 /** A web API answering the settings and new-project queries, recording
- * each body, and the API tokens section's, recording those apart. */
+ * each body, and the API tokens and tags sections', recording those apart. */
 function api(savedColor: (draft: string) => string = (draft) => draft) {
 	const bodies: Body[] = [];
 	const tokenBodies: Body[] = [];
+	const tagBodies: Body[] = [];
 	const fetchFn: Fetch = async (_input, init) => {
 		const body = JSON.parse(init.body as string) as Body;
 		if (body.query.includes('apiTokens')) {
@@ -33,6 +34,12 @@ function api(savedColor: (draft: string) => string = (draft) => draft) {
 		}
 		if (body.query.includes('globalChat')) {
 			return new Response(JSON.stringify({ data: { globalChat: globalChat() } }), { status: 200 });
+		}
+		if (body.query.includes('query Tags')) {
+			tagBodies.push(body);
+			return new Response(JSON.stringify({ data: { tags: [{ name: 'web', color: '#000001', tasks: 2 }] } }), {
+				status: 200
+			});
 		}
 		bodies.push(body);
 		let data: unknown;
@@ -57,7 +64,7 @@ function api(savedColor: (draft: string) => string = (draft) => draft) {
 		}
 		return new Response(JSON.stringify({ data }), { status: 200 });
 	};
-	return { bodies, tokenBodies, fetchFn };
+	return { bodies, tokenBodies, tagBodies, fetchFn };
 }
 
 async function settle() {
@@ -114,6 +121,14 @@ describe('App settings', () => {
 		await settle();
 		expect(tokenBodies).toHaveLength(1);
 		expect(screen.getByRole('region', { name: 'API tokens' }).textContent).toContain('laptop');
+	});
+
+	it('shows the tags on the settings page', async () => {
+		const { tagBodies, fetchFn } = api();
+		mount('/settings', fetchFn);
+		await settle();
+		expect(tagBodies).toHaveLength(1);
+		expect((screen.getByLabelText('Name of web') as HTMLInputElement).value).toBe('web');
 	});
 
 	it('shows the global chat section on the settings page, its chosen model selected', async () => {

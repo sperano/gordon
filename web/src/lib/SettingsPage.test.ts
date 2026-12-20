@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api';
 import SettingsPage from './SettingsPage.svelte';
@@ -282,5 +282,16 @@ describe('SettingsPage', () => {
 		await settle();
 		expect(screen.queryByRole('alert')).toBeNull();
 		expect(screen.getByRole('form', { name: 'gordon settings' })).toBeTruthy();
+	});
+
+	it('shows the tags section only with its API', async () => {
+		await mount();
+		expect(screen.queryByRole('heading', { name: 'Tags' })).toBeNull();
+		cleanup();
+		const tags = { list: vi.fn(async () => []), set: vi.fn(), update: vi.fn(), remove: vi.fn() };
+		render(SettingsPage, { project: 'gordon', api: fakeApi().api, tokens: fakeTokensApi().api, now: () => NOW, tags });
+		await settle();
+		expect(screen.getByRole('heading', { name: 'Tags' })).toBeTruthy();
+		expect(tags.list).toHaveBeenCalledTimes(1);
 	});
 });

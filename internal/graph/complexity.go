@@ -82,7 +82,8 @@ func NewConfig(r *Resolver) Config {
 
 // weighMutations gives every mutation of c CommandCost on top of its
 // selection: each stores a command, or writes a project's settings, an
-// API token, a task's snooze or priority, or the notifications' read mark.
+// API token, a task's snooze, priority or tags, a tag, or the notifications'
+// read mark.
 func weighMutations(c *Config) {
 	m := &c.Complexity.Mutation
 	task := func(child int, _ ID, _ string) int { return child + CommandCost }
@@ -108,6 +109,9 @@ func weighMutations(c *Config) {
 	m.SnoozeTask = func(child int, _ ID, _ *int, _ *time.Time, _ *bool) int { return child + CommandCost }
 	m.UnsnoozeTask = func(child int, _ ID) int { return child + CommandCost }
 	m.SetPriority = func(child int, _ ID, _ *TaskPriority) int { return child + CommandCost }
+	m.SetTags = func(child int, _ ID, _ []string) int { return child + CommandCost }
+	m.UpdateTag = func(child int, _, _, _ string) int { return child + CommandCost }
+	m.DeleteTag = func(child int, _ string) int { return child + CommandCost }
 	m.MarkNotificationsRead = func(child int, _ ID, _ *ID) int { return child + CommandCost }
 }
 

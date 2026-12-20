@@ -1,19 +1,37 @@
 <script lang="ts">
-	// The list's filter, its closed-tasks switch and its column picker.
+	// The list's filter, its tag choice, its closed-tasks switch and its
+	// column picker.
+	import type { TaskTag } from './tags';
 	import { COLUMN_LABELS, LIST_COLUMNS, toggleColumn, type ListPrefs } from './tasklist';
 
 	interface Props {
 		prefs: ListPrefs;
 		/** The text a row's title or #id must hold. */
 		filter: string;
+		/** The tag a row's task must carry; '' for any. */
+		tag?: string;
+		/** The tags the choice offers. */
+		tags?: TaskTag[];
 		onchange: (prefs: ListPrefs) => void;
 	}
 
-	let { prefs, filter = $bindable(), onchange }: Props = $props();
+	let { prefs, filter = $bindable(), tag = $bindable(''), tags = [], onchange }: Props = $props();
 </script>
 
 <div class="controls">
 	<input type="search" placeholder="Filter by title or #id" aria-label="Filter tasks" bind:value={filter} />
+	{#if tags.length > 0 || tag !== ''}
+		<label>
+			Tag
+			<select bind:value={tag}>
+				<option value="">any</option>
+				{#each tags as t (t.name)}
+					<option value={t.name}>{t.name}</option>
+				{/each}
+				{#if tag !== '' && !tags.some((t) => t.name === tag)}<option value={tag}>{tag}</option>{/if}
+			</select>
+		</label>
+	{/if}
 	<label>
 		<input
 			type="checkbox"

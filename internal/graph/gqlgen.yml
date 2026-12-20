@@ -7,6 +7,7 @@ schema:
   - notifications.graphqls
   - resources.graphqls
   - priority.graphqls
+  - tags.graphqls
   - pods.graphqls
   - globalchat.graphqls
   - ops.graphqls

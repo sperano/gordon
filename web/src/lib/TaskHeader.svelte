@@ -10,6 +10,9 @@
 	import { priorityChip, priorityLabel, type PriorityApi, type PriorityState } from './priority';
 	import RelationEditor, { type RelationEdits } from './RelationEditor.svelte';
 	import SnoozeControl from './SnoozeControl.svelte';
+	import TagChip from './TagChip.svelte';
+	import TagEditor from './TagEditor.svelte';
+	import type { TagsApi, TagsState } from './tags';
 	import { snoozable, snoozeLabel, type SnoozeApi, type SnoozeState } from './snooze';
 	import StatusBadge from './StatusBadge.svelte';
 	import OriginChip from './OriginChip.svelte';
@@ -35,7 +38,9 @@
 		snooze,
 		onsnooze = () => {},
 		priority,
-		onpriority = () => {}
+		onpriority = () => {},
+		tags,
+		ontags = () => {}
 	}: {
 		task: TaskSummary;
 		relations: Relations;
@@ -54,6 +59,10 @@
 		priority?: PriorityApi;
 		/** The task's priority as a write answered it. */
 		onpriority?: (state: PriorityState) => void;
+		/** Sets the task's tags; without it the tags are only shown. */
+		tags?: TagsApi;
+		/** The task's tags as a write answered them. */
+		ontags?: (state: TagsState) => void;
 	} = $props();
 
 	const ball = $derived(ballOf(task.status));
@@ -96,7 +105,13 @@
 		{/each}
 		<span class="chip ball {ball.holder}">{ball.label}</span>
 		{#if snoozed}<span class="chip info">{snoozed}</span>{/if}
+		{#if !tags || task.archived}
+			{#each task.tags ?? [] as tag (tag.name)}<TagChip {tag} />{/each}
+		{/if}
 	</p>
+	{#if tags && !task.archived}
+		<TagEditor {task} api={tags} onchange={ontags} />
+	{/if}
 	{#if priority && !task.archived}
 		<PriorityControl {task} api={priority} onchange={onpriority} />
 	{/if}
