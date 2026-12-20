@@ -200,6 +200,10 @@ type Build struct {
 	MergedIds []string `json:"mergedIds"`
 	// The runner's result, as JSON text.
 	Result *string `json:"result,omitempty"`
+	// The node its Task's pod ran on (its stored output's latest scheduled
+	// attempt). Read by the builds query and subscription only: null
+	// elsewhere, and while unknown.
+	Node *string `json:"node,omitempty"`
 }
 
 type BuildQueue struct {

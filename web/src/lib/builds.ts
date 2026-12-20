@@ -38,6 +38,8 @@ export interface Build {
 	mergedIds: string[];
 	/** The runner's result, as JSON text. */
 	result: string | null;
+	/** The node its Task's pod ran on; null while unknown. Read by the builds query and subscription only. */
+	node: string | null;
 }
 
 /** One (image, environment) queue. */
@@ -77,7 +79,7 @@ export interface Builds {
 }
 
 const BUILD_FIELDS = `id image environment kind ref branch sha state reason requestedBy source
-      attempt taskName createdAt notBefore startedAt finishedAt cancelledBy mergedIds result`;
+      attempt taskName createdAt notBefore startedAt finishedAt cancelledBy mergedIds result node`;
 
 const BUILDS_FIELDS = `snapshot {
       generatedAt

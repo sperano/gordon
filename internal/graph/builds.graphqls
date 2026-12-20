@@ -116,6 +116,12 @@ type Build {
   mergedIds: [String!]!
   "The runner's result, as JSON text."
   result: String
+  """
+  The node its Task's pod ran on (its stored output's latest scheduled
+  attempt). Read by the builds query and subscription only: null
+  elsewhere, and while unknown.
+  """
+  node: String
 }
 
 type Builder {

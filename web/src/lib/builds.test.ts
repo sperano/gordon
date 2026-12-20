@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Fetch } from './api';
 import {
 	BUILDS_AVAILABLE_QUERY,
+	BUILDS_SUBSCRIPTION,
 	CANCEL_BUILD_MUTATION,
 	CANCEL_OUTCOME_QUERY,
 	cancelAndWatch,
@@ -26,6 +27,14 @@ function answering(data: unknown) {
 }
 
 const REFUSED = (reason: string): Watched => ({ state: 'refused', unchanged: false, reason });
+
+describe('BUILDS_SUBSCRIPTION', () => {
+	it("reads every build's node, running, pending and finished", () => {
+		for (const place of ['running', 'pending', 'finished']) {
+			expect(BUILDS_SUBSCRIPTION).toMatch(new RegExp(`${place} \\{[^}]*\\bnode\\b[^}]*\\}`));
+		}
+	});
+});
 
 describe('loadBuildsAvailable', () => {
 	it('reads the snapshot time and says the builds are available', async () => {

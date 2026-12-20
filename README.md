@@ -1033,7 +1033,9 @@ labels, ntfy and auto-merge.
   ones, the recent finished ones) or, with the Queues / List switch (kept in
   `localStorage`, `gordon.builds.view`), one table of every build
   (`BuildsTable.svelte`, `buildslist.ts`: running, then pending, then the
-  recent ones newest first), the builders' health, the snapshot marked
+  recent ones newest first; a Node column names the node each build's
+  Task ran on, from its stored output's latest scheduled attempt), the
+  builders' health, the snapshot marked
   stale while the page's own stream is lost (no cancel then), the cancel
   of a pending or running build after a confirmation (`cancelBuild` under
   a fresh key, then `cancelBuildOutcome` polled until decided: cancelled,
