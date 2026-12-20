@@ -1669,9 +1669,9 @@ routing configuration's `policy` carries the round caps
   failure notice on its pull request (its
   Task's status message and the link to its task's page only on a private repository); legacy
   reported neither.
-  A run of a task (its identity's Gordon id, or its `kelos/task-<id>`
-  branch) has its notice offer the `restart` command before the manual
-  retry. A Task the subscription limit stopped is never
+  Such a `pr-followup` or `pr-conflict` run of a task (its identity's
+  Gordon id, or its `kelos/task-<id>` branch) has this notice offer the
+  `restart` command before the manual retry. A Task the subscription limit stopped is never
   reported failed, on a pull request or a task: the limit restarts
   take it.
 - **Limit restarts** (`limit-restart`, Gordon 08b): each reconcile,
