@@ -394,7 +394,9 @@ labels, ntfy and auto-merge.
   Vikunja, the creator its import snapshot names (`KeyedTasks`),
   route, build the Tasks, one fenced transaction with the transcript
   entries), outbox (recover an ambiguous write before retrying it, defer one
-  the provider cannot take yet), limits, backoff, graceful loops and the
+  the provider cannot take yet; a pool of slots, each claiming the next due
+  action once its own is recorded, the long-running kinds taking all but
+  one slot, at least one), limits, backoff, graceful loops and the
   reconciler (its passes include the steps wait: the requeue, once per
   interval, of each task whose next post-merge step waits for an ArgoCD
   sync; and the complete parents' sweep: once per worker start, a decision

@@ -159,6 +159,7 @@ func (w *heldWorld) drain(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		w.out.Wait()
 		if n == 0 {
 			return
 		}
