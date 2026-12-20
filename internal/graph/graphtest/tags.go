@@ -89,26 +89,30 @@ func (s *Store) UpdateTag(_ context.Context, name string, e store.TagEdit) (stor
 	switch {
 	case err != nil:
 		return store.Tag{}, err
-	case !store.ValidTagColor(e.Color):
+	case e.Color != nil && !store.ValidTagColor(*e.Color):
 		return store.Tag{}, store.ErrBadTagColor
 	}
-	if _, ok := s.TagColors[old]; !ok {
+	color, ok := s.TagColors[old]
+	if !ok {
 		return store.Tag{}, store.ErrNoTag
+	}
+	if e.Color != nil {
+		color = *e.Color
 	}
 	if _, taken := s.TagColors[n]; taken && n != old {
 		return store.Tag{}, store.ErrTagExists
 	}
 	delete(s.TagColors, old)
-	s.TagColors[n] = e.Color
+	s.TagColors[n] = color
 	for i := range s.Views {
 		for j, g := range s.Views[i].Tags {
 			if g.Name == old {
-				s.Views[i].Tags[j] = store.TaskTag{Name: n, Color: e.Color}
+				s.Views[i].Tags[j] = store.TaskTag{Name: n, Color: color}
 			}
 		}
 		slices.SortFunc(s.Views[i].Tags, func(a, b store.TaskTag) int { return strings.Compare(a.Name, b.Name) })
 	}
-	return store.Tag{Name: n, Color: e.Color, Tasks: s.tagged(n)}, nil
+	return store.Tag{Name: n, Color: color, Tasks: s.tagged(n)}, nil
 }
 
 // DeleteTag implements graph.Store as store.Store.DeleteTag does.

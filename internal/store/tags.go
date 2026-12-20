@@ -138,15 +138,49 @@ func (s *Store) Tags(ctx context.Context) ([]Tag, error) {
 
 // TagEdit is what UpdateTag makes of a tag: its new name and colour.
 type TagEdit struct {
-	Name  string
-	Color string
+	Name string
+	// Color is the new colour; nil keeps the stored one, so a rename
+	// does not revert a recolour made since the caller read the tag.
+	Color *string
 }
 
-// updateTag renames tag $1 to $2 and recolours it $3, the tasks carrying
-// it following the rename (ON UPDATE CASCADE).
-const updateTag = `UPDATE tags SET name = $2, color = $3 WHERE name = $1`
+// updateTag renames tag $1 to $2 and recolours it $3 (NULL keeps its
+// colour), the tasks carrying it following the rename (ON UPDATE
+// CASCADE).
+const updateTag = `UPDATE tags SET name = $2, color = COALESCE($3, color) WHERE name = $1`
 
-// UpdateTag renames and recolours tag name as e says and answers it:
+// tagsLock is the advisory lock key every write of the tags table takes
+// (SetTaskTags, UpdateTag, DeleteTag), held until it commits: a tag is
+// neither renamed nor deleted between SetTaskTags creating it and
+// putting it on the task, and two SetTaskTags never count the same tags
+// to pick a new one's preset colour.
+const tagsLock = "gordon/tags"
+
+// lockTagsSQL takes tagsLock for the transaction.
+const lockTagsSQL = `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`
+
+// lockTags takes tagsLock in tx.
+func lockTags(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, lockTagsSQL, tagsLock)
+	return err
+}
+
+// execLockedTags runs sql with args in a transaction holding tagsLock.
+func (s *Store) execLockedTags(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	var tag pgconn.CommandTag
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockTags(ctx, tx); err != nil {
+			return err
+		}
+		var err error
+		tag, err = tx.Exec(ctx, sql, args...)
+		return err
+	})
+	return tag, err
+}
+
+// UpdateTag renames and recolours tag name as e says (a nil colour
+// keeps the stored one) and answers it:
 // ErrBadTag or ErrBadTagColor for a bad edit, ErrNoTag when there is no
 // such tag, ErrTagExists for a new name another tag has.
 func (s *Store) UpdateTag(ctx context.Context, name string, e TagEdit) (Tag, error) {
@@ -158,10 +192,10 @@ func (s *Store) UpdateTag(ctx context.Context, name string, e TagEdit) (Tag, err
 	if err != nil {
 		return Tag{}, err
 	}
-	if !ValidTagColor(e.Color) {
+	if e.Color != nil && !ValidTagColor(*e.Color) {
 		return Tag{}, ErrBadTagColor
 	}
-	tag, err := s.pool.Exec(ctx, updateTag, old, n, e.Color)
+	tag, err := s.execLockedTags(ctx, updateTag, old, n, e.Color)
 	var pg *pgconn.PgError
 	switch {
 	case errors.As(err, &pg) && pg.Code == uniqueViolation:
@@ -200,7 +234,7 @@ func (s *Store) DeleteTag(ctx context.Context, name string) (bool, error) {
 	if err != nil {
 		return false, nil
 	}
-	tag, err := s.pool.Exec(ctx, `DELETE FROM tags WHERE name = $1`, n)
+	tag, err := s.execLockedTags(ctx, `DELETE FROM tags WHERE name = $1`, n)
 	if err != nil {
 		return false, fmt.Errorf("deleting tag %q: %w", n, err)
 	}

@@ -28,7 +28,7 @@ export const SET_TAGS_MUTATION = `mutation SetTags($id: ID!, $tags: [String!]!) 
   setTags(id: $id, tags: $tags) { id ${TASK_TAG_FIELDS} }
 }`;
 
-export const UPDATE_TAG_MUTATION = `mutation UpdateTag($name: String!, $newName: String!, $color: String!) {
+export const UPDATE_TAG_MUTATION = `mutation UpdateTag($name: String!, $newName: String!, $color: String) {
   updateTag(name: $name, newName: $newName, color: $color) { name color tasks }
 }`;
 
@@ -42,8 +42,8 @@ export interface TagsApi {
 	list(): Promise<Tag[]>;
 	/** Replaces task id's tags. */
 	set(id: string, tags: string[]): Promise<TagsState>;
-	/** Renames and recolours tag name. */
-	update(name: string, newName: string, color: string): Promise<Tag>;
+	/** Renames and recolours tag name; a null colour keeps the stored one. */
+	update(name: string, newName: string, color: string | null): Promise<Tag>;
 	/** Deletes tag name; false when there was none. */
 	remove(name: string): Promise<boolean>;
 }

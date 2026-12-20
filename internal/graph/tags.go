@@ -56,8 +56,9 @@ func (r *Resolver) setTags(ctx context.Context, id ID, tags []string) (*TaskSumm
 	return &s, nil
 }
 
-// updateTag renames and recolours tag name and answers it.
-func (r *Resolver) updateTag(ctx context.Context, name, newName, color string) (*Tag, error) {
+// updateTag renames and recolours tag name (a nil colour keeps the
+// stored one) and answers it.
+func (r *Resolver) updateTag(ctx context.Context, name, newName string, color *string) (*Tag, error) {
 	g, err := r.Store.UpdateTag(ctx, name, store.TagEdit{Name: newName, Color: color})
 	if err != nil {
 		return nil, err

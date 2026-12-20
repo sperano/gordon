@@ -214,19 +214,27 @@ func TestTagsListLeavesOutDeletedTasks(t *testing.T) {
 	}
 }
 
+// color is c as TagEdit takes it.
+func color(c string) *string { return &c }
+
 // TestUpdateTag: a rename carries the tag's tasks and a recolour shows
-// on them; a clash, a missing tag and a bad edit are refused.
+// on them, a rename with no colour keeps the tag's; a clash, a missing
+// tag and a bad edit are refused.
 func TestUpdateTag(t *testing.T) {
 	owner, web, _ := webStore(t)
 	id := gordonID(t, owner, 101)
 	if _, err := web.SetTaskTags(ctx, id, []string{"web", "api"}); err != nil {
 		t.Fatal(err)
 	}
-	got, err := web.UpdateTag(ctx, "Web", store.TagEdit{Name: " Front End ", Color: "#123abc"})
+	got, err := web.UpdateTag(ctx, "Web", store.TagEdit{Name: " Front End ", Color: color("#123abc")})
 	if err != nil || got != (store.Tag{Name: "front end", Color: "#123abc", Tasks: 1}) {
 		t.Fatalf("update = %v, %v; want front end #123abc on one task", got, err)
 	}
-	want := []store.TaskTag{{Name: "api", Color: store.ColorPresets[0]}, {Name: "front end", Color: "#123abc"}}
+	got, err = web.UpdateTag(ctx, "front end", store.TagEdit{Name: "ui"})
+	if err != nil || got != (store.Tag{Name: "ui", Color: "#123abc", Tasks: 1}) {
+		t.Fatalf("rename with no colour = %v, %v; want ui keeping #123abc", got, err)
+	}
+	want := []store.TaskTag{{Name: "api", Color: store.ColorPresets[0]}, {Name: "ui", Color: "#123abc"}}
 	if tags := tagsOf(t, web, id); !slices.Equal(tags, want) {
 		t.Fatalf("task's tags %v, want %v", tags, want)
 	}
@@ -235,11 +243,12 @@ func TestUpdateTag(t *testing.T) {
 		edit store.TagEdit
 		err  error
 	}{
-		{"api", store.TagEdit{Name: "front end", Color: "#000000"}, store.ErrTagExists},
-		{"web", store.TagEdit{Name: "web", Color: "#000000"}, store.ErrNoTag},
-		{"", store.TagEdit{Name: "x", Color: "#000000"}, store.ErrNoTag},
-		{"api", store.TagEdit{Name: "", Color: "#000000"}, store.ErrBadTag},
-		{"api", store.TagEdit{Name: "api", Color: "violet"}, store.ErrBadTagColor},
+		{"api", store.TagEdit{Name: "ui", Color: color("#000000")}, store.ErrTagExists},
+		{"web", store.TagEdit{Name: "web", Color: color("#000000")}, store.ErrNoTag},
+		{"web", store.TagEdit{Name: "web"}, store.ErrNoTag},
+		{"", store.TagEdit{Name: "x", Color: color("#000000")}, store.ErrNoTag},
+		{"api", store.TagEdit{Name: "", Color: color("#000000")}, store.ErrBadTag},
+		{"api", store.TagEdit{Name: "api", Color: color("violet")}, store.ErrBadTagColor},
 	}
 	for _, c := range cases {
 		if _, err := web.UpdateTag(ctx, c.name, c.edit); !errors.Is(err, c.err) {
@@ -366,7 +375,7 @@ func TestTagsReadsAtMostTheLimit(t *testing.T) {
 		t.Fatalf("%d tags from %v to %v; want the first %d", len(tags), tags[0], tags[len(tags)-1], store.MaxListedTags)
 	}
 	last := fmt.Sprintf("tag %04d", store.MaxListedTags+1)
-	got, err := web.UpdateTag(ctx, last, store.TagEdit{Name: last, Color: "#123abc"})
+	got, err := web.UpdateTag(ctx, last, store.TagEdit{Name: last, Color: color("#123abc")})
 	if want := (store.Tag{Name: last, Color: "#123abc"}); err != nil || got != want {
 		t.Fatalf("update past the limit = %v, %v; want %v", got, err, want)
 	}

@@ -15,7 +15,7 @@ func (r *mutationResolver) SetTags(ctx context.Context, id ID, tags []string) (*
 }
 
 // UpdateTag is the resolver for the updateTag field.
-func (r *mutationResolver) UpdateTag(ctx context.Context, name string, newName string, color string) (*Tag, error) {
+func (r *mutationResolver) UpdateTag(ctx context.Context, name string, newName string, color *string) (*Tag, error) {
 	return r.updateTag(ctx, name, newName, color)
 }
 

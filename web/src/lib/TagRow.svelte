@@ -40,9 +40,11 @@
 		}
 	}
 
+	// The colour is sent only when the draft changed it, so a rename keeps
+	// a recolour made elsewhere since this row was read.
 	function save(e: SubmitEvent) {
 		e.preventDefault();
-		void run(() => api.update(tag.name, name, color));
+		void run(() => api.update(tag.name, name, color !== tag.color ? color : null));
 	}
 </script>
 

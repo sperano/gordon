@@ -75,7 +75,8 @@ func TestSetTagsRefusals(t *testing.T) {
 }
 
 // TestUpdateTag: a rename and recolour reach every task carrying the
-// tag; a clash, a missing tag and a bad colour are refused, a bad edit
+// tag, and a rename with no colour (omitted or null) keeps the tag's;
+// a clash, a missing tag and a bad colour are refused, a bad edit
 // before a missing tag (as the store validates it first) and a bad old
 // name as no tag.
 func TestUpdateTag(t *testing.T) {
@@ -86,8 +87,12 @@ func TestUpdateTag(t *testing.T) {
 	if !slices.Equal(s.Views[1].Tags, want) {
 		t.Fatalf("task's tags %v, want %v", s.Views[1].Tags, want)
 	}
+	wantData(t, run(t, s, `mutation { updateTag(name: "front", newName: "ui") { name color tasks } }`),
+		`{"updateTag":{"name":"ui","color":"#abcdef","tasks":1}}`)
+	wantData(t, run(t, s, `mutation { updateTag(name: "ui", newName: "ui", color: null) { name color } }`),
+		`{"updateTag":{"name":"ui","color":"#abcdef"}}`)
 	for _, c := range []struct{ args, msg string }{
-		{`name: "api", newName: "front", color: "#000000"`, store.ErrTagExists.Error()},
+		{`name: "api", newName: "ui", color: "#000000"`, store.ErrTagExists.Error()},
 		{`name: "nope", newName: "x", color: "#000000"`, store.ErrNoTag.Error()},
 		{`name: "api", newName: "api", color: "red"`, store.ErrBadTagColor.Error()},
 		{`name: "nope", newName: "x", color: "red"`, store.ErrBadTagColor.Error()},
@@ -123,7 +128,7 @@ func TestTagsComplexity(t *testing.T) {
 	m := cfg.Complexity.Mutation
 	for name, got := range map[string]int{
 		"setTags":   m.SetTags(3, 1, nil),
-		"updateTag": m.UpdateTag(3, "a", "b", "#000000"),
+		"updateTag": m.UpdateTag(3, "a", "b", nil),
 		"deleteTag": m.DeleteTag(3, "a"),
 	} {
 		if got != 3+graph.CommandCost {

@@ -334,7 +334,7 @@ type ComplexityRoot struct {
 		UnsnoozeTask          func(childComplexity int, id ID) int
 		UnsubscribeWebPush    func(childComplexity int, endpoint string) int
 		UpdateProjectSettings func(childComplexity int, project string, settings ProjectSettingsInput, ifUpdatedAt *time.Time) int
-		UpdateTag             func(childComplexity int, name string, newName string, color string) int
+		UpdateTag             func(childComplexity int, name string, newName string, color *string) int
 	}
 
 	NewProjectOptions struct {
@@ -820,7 +820,7 @@ type MutationResolver interface {
 	SetAccount(ctx context.Context, id ID, key string, account string) (*CommandReceipt, error)
 	SetPriority(ctx context.Context, id ID, priority *TaskPriority) (*TaskSummary, error)
 	SetTags(ctx context.Context, id ID, tags []string) (*TaskSummary, error)
-	UpdateTag(ctx context.Context, name string, newName string, color string) (*Tag, error)
+	UpdateTag(ctx context.Context, name string, newName string, color *string) (*Tag, error)
 	DeleteTag(ctx context.Context, name string) (bool, error)
 	SetGlobalChatTemplate(ctx context.Context, template string) (*GlobalChat, error)
 	SetMode(ctx context.Context, id ID, key string, mode TaskMode, opsTarget *OpsTarget) (*CommandReceipt, error)
@@ -2262,7 +2262,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.UpdateTag(childComplexity, args["name"].(string), args["newName"].(string), args["color"].(string)), true
+		return e.ComplexityRoot.Mutation.UpdateTag(childComplexity, args["name"].(string), args["newName"].(string), args["color"].(*string)), true
 
 	case "NewProjectOptions.agentConfigs":
 		if e.ComplexityRoot.NewProjectOptions.AgentConfigs == nil {
@@ -6850,8 +6850,8 @@ func (ec *executionContext) field_Mutation_updateTag_args(ctx context.Context, r
 	}
 	args["newName"] = arg1
 	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "color",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNString2string(ctx, v)
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -12579,7 +12579,7 @@ func (ec *executionContext) _Mutation_updateTag(ctx context.Context, field graph
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().UpdateTag(ctx, fc.Args["name"].(string), fc.Args["newName"].(string), fc.Args["color"].(string))
+			return ec.Resolvers.Mutation().UpdateTag(ctx, fc.Args["name"].(string), fc.Args["newName"].(string), fc.Args["color"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Tag) graphql.Marshaler {

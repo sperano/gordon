@@ -47,6 +47,13 @@ describe('tagsApi', () => {
 		]);
 	});
 
+	it('renames a tag keeping its colour', async () => {
+		const bodies: unknown[] = [];
+		const tag = { name: 'front', color: '#000001', tasks: 1 };
+		expect(await tagsApi(answering({ updateTag: tag }, bodies)).update('web', 'front', null)).toEqual(tag);
+		expect(bodies).toEqual([{ query: UPDATE_TAG_MUTATION, variables: { name: 'web', newName: 'front', color: null } }]);
+	});
+
 	it('deletes a tag', async () => {
 		const bodies: unknown[] = [];
 		expect(await tagsApi(answering({ deleteTag: false }, bodies)).remove('web')).toBe(false);

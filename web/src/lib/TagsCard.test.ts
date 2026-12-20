@@ -17,7 +17,11 @@ function api(lists: (Tag[] | Error)[], over: Partial<TagsApi> = {}) {
 			return answer;
 		}),
 		set: vi.fn(),
-		update: vi.fn(async (_name: string, newName: string, color: string) => ({ name: newName, color, tasks: 1 })),
+		update: vi.fn(async (_name: string, newName: string, color: string | null) => ({
+			name: newName,
+			color: color ?? '#000000',
+			tasks: 1
+		})),
 		remove: vi.fn(async () => true),
 		...over
 	};
@@ -131,6 +135,44 @@ describe('TagsCard', () => {
 		await settle();
 		const names = screen.getAllByRole('textbox').map((f) => (f as HTMLInputElement).value);
 		expect(names).toEqual(['back', 'front']);
+	});
+
+	it('renames without sending the unchanged colour, so a recolour made elsewhere stays', async () => {
+		const a = api([[WEB], [{ ...WEB, name: 'front', color: '#00000f' }]]);
+		render(TagsCard, { api: a });
+		await settle();
+		await fireEvent.input(screen.getByLabelText('Name of web'), { target: { value: 'front' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await settle();
+		expect(a.update).toHaveBeenCalledWith('web', 'front', null);
+		expect((screen.getByLabelText('Colour of front') as HTMLInputElement).value).toBe('#00000f');
+	});
+
+	it('drops a failed read answered after a newer one', async () => {
+		const answers: { resolve: (tags: Tag[]) => void; reject: (e: Error) => void }[] = [];
+		const a = api([], {
+			list: vi.fn(() => new Promise<Tag[]>((resolve, reject) => answers.push({ resolve, reject })))
+		});
+		render(TagsCard, { api: a });
+		answers[0].resolve([API, WEB]);
+		await settle();
+		const rows = screen.getAllByRole('listitem');
+		await fireEvent.input(within(rows[0]).getByRole('textbox'), { target: { value: 'back' } });
+		await fireEvent.click(within(rows[0]).getByRole('button', { name: 'Save' }));
+		await settle();
+		await fireEvent.input(within(rows[1]).getByRole('textbox'), { target: { value: 'front' } });
+		await fireEvent.click(within(rows[1]).getByRole('button', { name: 'Save' }));
+		await settle();
+		expect(answers.length).toBe(3);
+		answers[2].resolve([
+			{ ...API, name: 'back' },
+			{ ...WEB, name: 'front' }
+		]);
+		await settle();
+		answers[1].reject(new Error('database unavailable'));
+		await settle();
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(screen.getAllByRole('textbox').map((f) => (f as HTMLInputElement).value)).toEqual(['back', 'front']);
 	});
 
 	it('shows a colour changed elsewhere once the tags are read again', async () => {

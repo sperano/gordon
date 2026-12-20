@@ -78,9 +78,12 @@ func (s *Store) SetTaskTags(ctx context.Context, id int64, names []string) (bool
 	return changed, nil
 }
 
-// replaceTaskTags makes tags (normalized) task id's tags in tx and
-// reports whether they changed.
+// replaceTaskTags makes tags (normalized) task id's tags in tx, holding
+// tagsLock, and reports whether they changed.
 func replaceTaskTags(ctx context.Context, tx pgx.Tx, id int64, tags []string) (bool, error) {
+	if err := lockTags(ctx, tx); err != nil {
+		return false, err
+	}
 	if _, err := tx.Exec(ctx, createTags, tags, ColorPresets); err != nil {
 		return false, err
 	}

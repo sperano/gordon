@@ -249,7 +249,7 @@ so that two changes granting different tables edit different lines.
 - `SELECT` and `DELETE` on `tags`, `INSERT` of its `name` and `color` and
   `UPDATE` of its `name` and `color`; `SELECT` and `DELETE` on `task_tags`
   and `INSERT` of its `task_id` and `tag` (the owner's tags, `setTags`,
-  `updateTag`, `deleteTag`; a tag change also updates the task's
+  `updateTag`, `deleteTag`; only `setTags` also updates the task's
   `updated_at`; the worker only reads the tables, the receiver never
   touches them)
 - `SELECT` on `notifications` and `UPDATE` of its `read_at` (the owner's
@@ -2886,7 +2886,8 @@ Two pages write outside the task commands; both are the owner's only.
   lowercased and each run of white space made one space; at most 10 of 1
   to 32 characters, without a comma or a control character; a new name
   creates the tag in the next preset colour), **`updateTag(name, newName, color)`**
-  renames and recolours one (its tasks follow), and **`deleteTag(name)`**
+  renames and recolours one (its tasks follow; a null `color` keeps its
+  own), and **`deleteTag(name)`**
   takes it off every task (`tags`, `task_tags`, v2 migration
   `202612200353_task_tags.sql`, written directly: no command; run `gordon
   migrate` of this version first, or they are refused `permission

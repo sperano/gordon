@@ -36,10 +36,11 @@ extend type Mutation {
   setTags(id: ID!, tags: [String!]!): TaskSummary!
   """
   Renames tag name to newName (the tasks carrying it follow) and sets its
-  colour, a lowercase #rrggbb, and answers it. Refused for no such tag,
-  a newName another tag has, or a bad name or colour.
+  colour, a lowercase #rrggbb (null keeps the stored one), and answers
+  it. Refused for no such tag, a newName another tag has, or a bad name
+  or colour.
   """
-  updateTag(name: String!, newName: String!, color: String!): Tag!
+  updateTag(name: String!, newName: String!, color: String): Tag!
   "Deletes tag name, taking it off every task; false when there was none."
   deleteTag(name: String!): Boolean!
 }
