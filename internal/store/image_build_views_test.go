@@ -124,7 +124,8 @@ func insertAttempt(t *testing.T, dbURL, uid, id, body string) {
 // TestBuildsViewNodes: a build's node is its newest stream's latest
 // scheduled attempt's, by container start (one not started yet first,
 // sub-second starts in time order); a build without a stream or a
-// scheduled attempt, and a stream of no build in the view, are left out.
+// scheduled attempt in its newest stream, and a stream of no build in
+// the view, are left out.
 func TestBuildsViewNodes(t *testing.T) {
 	owner, web, dbURL := webStore(t)
 	running := buildRow("b-run", "app", store.BuildRunning, 2)
@@ -145,6 +146,8 @@ func TestBuildsViewNodes(t *testing.T) {
 	insertNamedStream(t, dbURL, "cc", "img-app-b-done", 0, 3)
 	insertAttempt(t, dbURL, "cc", "a1", `{"nodeName":"waiting","container":{"state":"waiting"}}`)
 	insertAttempt(t, dbURL, "cc", "a2", `{"nodeName":"started","container":{"startedAt":"2026-12-06T12:00:09Z"}}`)
+	insertNamedStream(t, dbURL, "d0", "img-tool-t-new", 0, 3) // older, scheduled: not a fallback
+	insertAttempt(t, dbURL, "d0", "a1", `{"nodeName":"old"}`)
 	insertNamedStream(t, dbURL, "dd", "img-tool-t-new", 0, 4)
 	insertAttempt(t, dbURL, "dd", "a1", `{"nodeName":""}`)
 	insertNamedStream(t, dbURL, "ee", "img-gone", 0, 5)
@@ -157,6 +160,35 @@ func TestBuildsViewNodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{"img-app-b-run": "later", "img-app-b-done": "waiting"}
+	if !reflect.DeepEqual(v.Nodes, want) {
+		t.Fatalf("nodes %v, want %v", v.Nodes, want)
+	}
+}
+
+// TestBuildsViewNodeTieBreaks: of two streams created at once the higher
+// task uid is the newest, and of two attempts with the same start (none
+// yet) the higher attempt id is the latest.
+func TestBuildsViewNodeTieBreaks(t *testing.T) {
+	owner, web, dbURL := webStore(t)
+	streams := buildRow("b-streams", "app", store.BuildRunning, 1)
+	streams.StartedAt, streams.TaskName = new(buildT0), "img-app-b-streams"
+	attempts := buildRow("t-attempts", "tool", store.BuildRunning, 1)
+	attempts.StartedAt, attempts.TaskName = new(buildT0), "img-tool-t-attempts"
+	insertBuilds(t, owner.ImageBuilds(), streams, attempts)
+
+	insertNamedStream(t, dbURL, "b1", "img-app-b-streams", 0, 1)
+	insertAttempt(t, dbURL, "b1", "a1", `{"nodeName":"lower-uid"}`)
+	insertNamedStream(t, dbURL, "b2", "img-app-b-streams", 0, 1)
+	insertAttempt(t, dbURL, "b2", "a1", `{"nodeName":"higher-uid"}`)
+	insertNamedStream(t, dbURL, "e1", "img-tool-t-attempts", 0, 1)
+	insertAttempt(t, dbURL, "e1", "a1", `{"nodeName":"lower-attempt"}`)
+	insertAttempt(t, dbURL, "e1", "a2", `{"nodeName":"higher-attempt"}`)
+
+	v, err := web.BuildsView(ctx, finishedPerKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"img-app-b-streams": "higher-uid", "img-tool-t-attempts": "higher-attempt"}
 	if !reflect.DeepEqual(v.Nodes, want) {
 		t.Fatalf("nodes %v, want %v", v.Nodes, want)
 	}

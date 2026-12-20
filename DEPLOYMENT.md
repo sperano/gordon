@@ -2775,8 +2775,10 @@ server do not change.
 
 The web mode reads Gordon's own image builds from the database: the
 `image_builds` rows the worker's scheduler keeps ("Image build queue")
-and the `builder_probes` rows its probes write ("Builder probes"). It
-holds no other client: the web role only reads those two tables.
+and the `builder_probes` rows its probes write ("Builder probes"),
+plus, for each build's node, its Task's newest `run_streams` row and
+that stream's `run_attempts`. It holds no other client: the web role
+only reads those tables.
 
 - **`builds`** (query): `snapshot`, one read of the store (a read-only
   repeatable-read transaction): `generatedAt` (the read's time),

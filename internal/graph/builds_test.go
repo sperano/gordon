@@ -141,23 +141,31 @@ func TestBuildsShowsEachKeysLatestFinished(t *testing.T) {
 	}
 }
 
-// TestBuildsShowEachBuildsNode: a build shows the node its Task ran on;
-// one whose node is unknown, or without a Task, shows null, and so does
-// build(id), which does not read the nodes.
+// TestBuildsShowEachBuildsNode: a running, pending or finished build
+// shows the node its Task ran on; one whose node is unknown, or without
+// a Task, shows null, and so does build(id), which does not read the
+// nodes.
 func TestBuildsShowEachBuildsNode(t *testing.T) {
 	s := fullBuilds()
-	s.Builds = slices.DeleteFunc(s.Builds, func(b store.ImageBuild) bool { return b.ID == "v-1" })
 	for i := range s.Builds {
-		if s.Builds[i].ID == "b-0" {
+		switch s.Builds[i].ID {
+		case "b-0":
 			s.Builds[i].TaskName = "img-puckdb-b-0"
+		case "v-1":
+			s.Builds[i].TaskName = "img-vigie-v-1"
 		}
 	}
-	s.BuildNodes = map[string]string{"img-puckdb-b-1": "rpi-3", "img-other": "rpi-9"}
+	scheduled := store.ImageBuild{ID: "b-3", Image: "puckdb", Environment: "hollingsworth", Kind: store.BuildManual,
+		Ref: "v2", State: store.BuildQueued, Attempt: 1, TaskName: "img-puckdb-b-3", CreatedAt: buildAt.Add(2 * time.Second)}
+	s.Builds = append(s.Builds, scheduled)
+	s.BuildNodes = map[string]string{"img-puckdb-b-1": "rpi-3", "img-puckdb-b-0": "rpi-5", "img-puckdb-b-3": "rpi-4",
+		"img-other": "rpi-9"}
 	r := buildsResolver(s, nil)
 	wantData(t, runResolver(t, r, `{ builds { snapshot { queues { running { id node } pending { id node }
 		finished { id node } } } } }`),
 		`{"builds":{"snapshot":{"queues":[{"running":{"id":"b-1","node":"rpi-3"},
-		"pending":[{"id":"b-2","node":null}],"finished":[{"id":"b-0","node":null}]}]}}}`)
+		"pending":[{"id":"b-2","node":null},{"id":"b-3","node":"rpi-4"}],"finished":[{"id":"b-0","node":"rpi-5"}]},
+		{"running":null,"pending":[],"finished":[{"id":"v-1","node":null}]}]}}}`)
 	wantData(t, runResolver(t, r, `{ build(id: "b-1") { id node } }`), `{"build":{"id":"b-1","node":null}}`)
 }
 
