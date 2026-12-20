@@ -53,6 +53,22 @@ var keyedTables = []keyedTable{
 	{"transcript_entries", `INSERT INTO transcript_entries (%s, source, kind) VALUES ($1, 'gordon', 'notice')`},
 }
 
+// beforeVikunjaIDDrop opens a database migrated up to
+// dropTaskKeyVikunjaID: vikunja_id is still kept beside task_key.
+func beforeVikunjaIDDrop(t *testing.T) (*store.Store, string) {
+	t.Helper()
+	dbURL := storetest.Database(t)
+	s, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	if err := s.MigrateV2Before(ctx, dropTaskKeyVikunjaID); err != nil {
+		t.Fatal(err)
+	}
+	return s, dbURL
+}
+
 // keys reads table's (task_key, vikunja_id) pairs, by task_key.
 func keys(t *testing.T, dbURL, table string) string {
 	t.Helper()
@@ -65,7 +81,7 @@ func keys(t *testing.T, dbURL, table string) string {
 // TestTaskKeyColumnsBackfill: each row the previous release wrote gets
 // its vikunja_id as its task_key, a build stream's 0 included.
 func TestTaskKeyColumnsBackfill(t *testing.T) {
-	_, _, dbURL := migratedFromBefore(t, taskKeyColumns, func(dbURL string) {
+	_, _, dbURL := migratedBetween(t, taskKeyColumns, dropTaskKeyVikunjaID, func(dbURL string) {
 		for i, kt := range keyedTables {
 			storetest.Exec(t, dbURL, fmt.Sprintf(kt.insert, "vikunja_id"), int64(i+1))
 		}
@@ -88,7 +104,7 @@ func TestTaskKeyColumnsBackfill(t *testing.T) {
 func TestTaskKeyColumnsSyncInserts(t *testing.T) {
 	for _, column := range []string{"vikunja_id", "task_key"} {
 		t.Run(column, func(t *testing.T) {
-			_, dbURL := storetest.Open(t)
+			_, dbURL := beforeVikunjaIDDrop(t)
 			for _, kt := range keyedTables {
 				storetest.Exec(t, dbURL, fmt.Sprintf(kt.insert, column), int64(42))
 				if got := keys(t, dbURL, kt.name); got != "42/42" {
@@ -116,11 +132,13 @@ func TestTaskKeyColumnsRefuseNoKey(t *testing.T) {
 }
 
 // TestTaskKeyColumnsSyncUpdates: the worker role may move a pull
-// request's files to another task by either column (the previous
-// release's upsert sets vikunja_id, this one's task_key), and the other
-// column follows; an update of neither keeps both.
+// request's files to another task by task_key, and vikunja_id follows
+// until dropTaskKeyVikunjaID; an update of neither keeps both. (The
+// previous release's upserts by vikunja_id are covered by
+// TestTaskKeyColumnsSyncUpdatesEveryTable: the worker's grant names
+// task_key alone since the drop.)
 func TestTaskKeyColumnsSyncUpdates(t *testing.T) {
-	owner, dbURL := storetest.Open(t)
+	owner, dbURL := beforeVikunjaIDDrop(t)
 	worker := role(t, dbURL)
 	if err := owner.Grant(ctx, store.Roles{Worker: worker}); err != nil {
 		t.Fatal(err)
@@ -139,7 +157,6 @@ func TestTaskKeyColumnsSyncUpdates(t *testing.T) {
 		want string
 	}{
 		{fmt.Sprintf(upsert, "task_key"), 5, "5/5"},
-		{fmt.Sprintf(upsert, "vikunja_id"), 6, "6/6"},
 		{fmt.Sprintf(upsert, "task_key"), 7, "7/7"},
 		{`UPDATE pull_request_files SET state = 'merged' WHERE number = $1`, 7, "7/7"},
 	}
@@ -157,7 +174,7 @@ func TestTaskKeyColumnsSyncUpdates(t *testing.T) {
 // update of vikunja_id (the previous release) moves task_key with it,
 // and one of task_key (this release) moves vikunja_id.
 func TestTaskKeyColumnsSyncUpdatesEveryTable(t *testing.T) {
-	_, dbURL := storetest.Open(t)
+	_, dbURL := beforeVikunjaIDDrop(t)
 	const byLegacy, byTaskKey = 9, 10
 	for _, kt := range keyedTables {
 		storetest.Exec(t, dbURL, fmt.Sprintf(kt.insert, "task_key"), int64(8))
@@ -235,7 +252,7 @@ func TestTaskKeyBackfillBesideWriters(t *testing.T) {
 func TestTaskKeyColumnsSyncBeforeOtherTriggers(t *testing.T) {
 	for _, column := range []string{"vikunja_id", "task_key"} {
 		t.Run(column, func(t *testing.T) {
-			s, dbURL := storetest.Open(t)
+			s, dbURL := beforeVikunjaIDDrop(t)
 			id := createAskTask(t, s, dbURL, "by-"+column, "Title only", "", "ask")
 			storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (`+column+`, source, kind, author, detail, body, key)
 				VALUES ($1, 'gordon', 'owner_message', 'eric', 'ask', 'Title only', $2)`, id, creationAskKey(id))
@@ -330,10 +347,11 @@ var taskKeyIndexes = map[string]string{
 	"transcript_entries_task_key": "CREATE INDEX transcript_entries_task_key ON public.transcript_entries USING btree (task_key, id)",
 }
 
-// TestTaskKeyIndexes: once migrated, every task_key twin of a vikunja_id
-// index exists with its columns, uniqueness and predicate.
+// TestTaskKeyIndexes: until dropTaskKeyVikunjaID renames them, every
+// task_key twin of a vikunja_id index exists with its columns,
+// uniqueness and predicate.
 func TestTaskKeyIndexes(t *testing.T) {
-	_, dbURL := storetest.Open(t)
+	_, dbURL := beforeVikunjaIDDrop(t)
 	for name, want := range taskKeyIndexes {
 		var def string
 		storetest.QueryRow(t, dbURL, `SELECT coalesce((SELECT indexdef FROM pg_indexes WHERE indexname = $1), '')`,
