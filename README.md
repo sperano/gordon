@@ -513,6 +513,9 @@ labels, ntfy and auto-merge.
   answered under the running template's variant, and runs the template's
   refresh command in the pod before its turn (a failure goes ahead, with
   a notice).
+  While the turn runs, the text it streamed so far (the runtime's
+  `assistant.delta` events) is saved as the ask's draft, throttled, which
+  the reply's record deletes.
 - `internal/globalsession`: The global chat's Session when the routing
   file gives `global_session` templates: a reconcile pass that compares
   the live Session with the owner's choice (`global_session` row) and
@@ -772,8 +775,9 @@ labels, ntfy and auto-merge.
   (internal/graph, bounded in size, complexity, time and concurrency; with
   `Accept: text/event-stream`, a stream of answers on a stream slot, the
   `builds` subscription's) and `GET /api/tasks/{id}/events`, a server-sent
-  event stream of a task's summary, its transcript entries and its live
-  runs' stored output, polled from the database and resumed from a cursor.
+  event stream of a task's summary, its transcript entries, its live
+  runs' stored output and its asks' drafts, polled from the database and
+  resumed from a cursor.
   `TokenHandler` serves the same routes on the token listener
   (`GORDON_API_LISTEN_ADDR`, off by default) to native clients with an API
   token in `Authorization: Bearer`, never trusting `X-authentik-*` (it

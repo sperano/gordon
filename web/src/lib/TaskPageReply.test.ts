@@ -82,6 +82,27 @@ describe('TaskPage reply box', () => {
 		expect(threadText()).toContain('Because.');
 	});
 
+	it('shows an ask\'s reply as it streams, then the reply in its place', async () => {
+		const { emit } = setup();
+		await settle();
+		await emit('entry', entry(10, { source: 'gordon', kind: 'owner_message', detail: 'ask', body: 'why?', key: commandKey(1001, 'k1') }));
+		const key = 'ask/ask-gordon/1001/web-k1';
+		await emit('draft', { key, author: 'claude-fable', body: 'Bec', at: '2026-12-06T12:00:00Z' });
+		await emit('draft', { key, author: 'claude-fable', body: 'Because', at: '2026-12-06T12:00:01Z' });
+		const thread = screen.getByRole('list', { name: 'Thread' });
+		const drafted = within(thread).getAllByRole('article').at(-1);
+		expect(drafted?.querySelector('strong')?.textContent).toBe('claude-fable');
+		expect(drafted?.textContent).toContain('Because');
+		expect(within(drafted as HTMLElement).getByRole('status').textContent).toBe('answering…');
+		expect(threadText()).not.toContain('Bec ');
+		await emit('entry', entry(11, { source: 'gordon', kind: 'agent_reply', author: 'claude-fable', detail: 'ask', body: 'Because.', key }));
+		expect(within(thread).getAllByRole('article')).toHaveLength(2);
+		expect(threadText()).toContain('ask · answered');
+		// A draft the stream sends again after its reply is not shown.
+		await emit('draft', { key, author: 'claude-fable', body: 'Because', at: '2026-12-06T12:00:01Z' });
+		expect(within(thread).getAllByRole('article')).toHaveLength(2);
+	});
+
 	it('sends a do, and follows its run: queued with a retract, then started', async () => {
 		const { commands, emit } = setup();
 		await settle();

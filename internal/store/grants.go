@@ -35,6 +35,7 @@ var workerTables = []string{
 	"alert_causes",
 	"alert_firings",
 	"agent_sessions",
+	"ask_drafts",
 	"agent_subtasks",
 	"builder_probes",
 	"decisions",
@@ -84,6 +85,9 @@ var workerUpdates = map[string]string{
 	// A task's Doing state, which releases before the Doing routing went
 	// wrote with every decision of it: kept while their pods may run.
 	"doing_entries": "entry, in_doing, updated_at",
+	// An ask's draft is replaced by the text its turn streamed since;
+	// its key, task and author are fixed.
+	"ask_drafts": "body, updated_at",
 	// The task sync rewrites a task row's fields, never its ids; the
 	// owner's set-fix-suggestions command sets its fix-suggestions flag.
 	// A runtime role clears the archive mark of a task, never sets it (only the retired import did, as the schema owner),
@@ -185,11 +189,12 @@ var workerUpdates = map[string]string{
 // (or cleared by its mark-ready), and the rate limit readings past their
 // retention, and the unfinished check runs a readiness read replaces or
 // that went unread too long, and the resolved alert firings past their
-// retention, and the probes of builders no longer configured; the rest
-// is history.
+// retention, and the probes of builders no longer configured, and an
+// ask's draft once its reply is recorded; the rest is history.
 var workerDeletes = []string{
 	"agent_sessions",
 	"alert_firings",
+	"ask_drafts",
 	"builder_probes",
 	"github_rate_limit_readings",
 	"post_merge_steps",

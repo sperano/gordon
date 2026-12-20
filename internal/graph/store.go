@@ -34,6 +34,9 @@ type Store interface {
 	// ids ids, by Gordon id, then each task's highest number first.
 	PullRequestsOf(ctx context.Context, ids []int64) ([]store.PRLink, error)
 	TaskTranscript(ctx context.Context, id, after int64, limit int) ([]store.TranscriptRecord, error)
+	// AskDrafts are the replies of the asks of the task keyed task still
+	// streaming (store.Store.AskDrafts).
+	AskDrafts(ctx context.Context, task int64) ([]store.AskDraft, error)
 	TaskProjects(ctx context.Context) ([]string, error)
 	TaskRunStreams(ctx context.Context, key int64, limit int) ([]store.RunStreamView, error)
 	// BuildRunStream is the stream of a build Task, by name;

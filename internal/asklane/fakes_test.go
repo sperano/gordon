@@ -138,6 +138,18 @@ type fakeStore struct {
 	notices   []store.TranscriptEntry
 	noticeErr error
 	lastErr   error
+	// drafts are the draft writes, in order; draftErr fails the next one.
+	drafts   []store.AskDraft
+	draftErr error
+}
+
+func (f *fakeStore) SaveAskDraft(_ context.Context, d store.AskDraft) error {
+	if err := f.draftErr; err != nil {
+		f.draftErr = nil
+		return err
+	}
+	f.drafts = append(f.drafts, d)
+	return nil
 }
 
 func (f *fakeStore) RecordKeyedEntry(_ context.Context, e store.TranscriptEntry) error {

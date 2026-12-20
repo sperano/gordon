@@ -44,6 +44,19 @@ describe('ThreadState', () => {
 		expect(s.truncated).toBe(false);
 	});
 
+	it('keeps each ask\'s latest draft until its reply entry comes, and ignores one already answered', () => {
+		const draft = (key: string, body: string) => ({ key, author: 'claude-opus', body, at: '2026-12-06T12:00:00Z' });
+		const s = new ThreadState(thread({ entries: [entry(4, { key: 'ask/s/1' })] }));
+		s.setDraft(draft('ask/s/1', 'late'));
+		expect(s.drafts).toEqual([]);
+		s.setDraft(draft('ask/s/2', 'Fir'));
+		s.setDraft(draft('ask/s/3', 'Oth'));
+		s.setDraft(draft('ask/s/2', 'First'));
+		expect(s.drafts).toEqual([draft('ask/s/2', 'First'), draft('ask/s/3', 'Oth')]);
+		s.addEntry(entry(5, { key: 'ask/s/2' }));
+		expect(s.drafts).toEqual([draft('ask/s/3', 'Oth')]);
+	});
+
 	it('orders the runs by creation and keeps their events across a new header', () => {
 		const s = new ThreadState(
 			thread({ runStreams: [stream('bb', { createdAt: '2026-12-06T13:00:00Z' }), stream('aa')] })
