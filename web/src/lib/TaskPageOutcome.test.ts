@@ -27,6 +27,7 @@ function setup(t: Thread, outcomes: Record<string, Outcome>, loadSide: LoadSide 
 		command: vi.fn(async (c) => receipt(c)),
 		setAgent: vi.fn(async () => receipt('set-agent')),
 		setResources: vi.fn(async () => receipt('set-resources')),
+		setAccount: vi.fn(async () => receipt('set-account')),
 		moveTask: vi.fn(async () => receipt('move')),
 		setMode: vi.fn(async () => receipt('set-mode')),
 		outcome: vi.fn(async (_id: string, key: string) => outcomes[key] ?? { state: 'waiting' })

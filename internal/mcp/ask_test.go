@@ -35,7 +35,7 @@ func TestAskTokenListsItsTools(t *testing.T) {
 	}
 	writes := []string{"create_subtask", "set_relation", "set_flag", "create_subtasks", "move_task", "create_task",
 		"start_task", "cancel_task", "close_task", "complete_task", "delete_task", "set_agent", "set_fix_suggestions",
-		"set_resources", "edit_description", "add_note", "retract", "send_do", "rereview",
+		"set_resources", "set_account", "edit_description", "add_note", "retract", "send_do", "rereview",
 		"merge_when_green", "run_steps", "approve_subtasks", "reject_subtasks"}
 	var names []string
 	for _, tl := range got.Tools {
@@ -66,7 +66,7 @@ func TestAskTokenListsItsTools(t *testing.T) {
 	want := []string{"get_task", "read_transcript", "list_relations", "list_subtasks", "list_attachments", "get_attachment",
 		"create_subtask", "set_relation", "set_flag", "create_subtasks", "move_task", "create_task", "github_rate_limits",
 		"search_tasks", "start_task", "cancel_task", "close_task", "complete_task", "delete_task", "set_agent", "set_fix_suggestions",
-		"set_resources", "edit_description", "add_note", "retract", "send_do", "rereview",
+		"set_resources", "set_account", "edit_description", "add_note", "retract", "send_do", "rereview",
 		"merge_when_green", "run_steps", "approve_subtasks", "reject_subtasks"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("tools %v, want %v", names, want)
@@ -96,7 +96,7 @@ func TestAskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"(create_subtasks, create_subtask, set_relation, set_flag, move_task, create_task) create and update tasks " +
 		"from the asked task, as \"your task\": they are queued, Gordon writes them shortly, and none writes to " +
 		"GitHub. set_relation's task_id relates any two tasks. The owner's command tools (start_task, cancel_task, close_task, complete_task, delete_task, " +
-		"set_agent, set_fix_suggestions, set_resources, add_note, retract, send_do, rereview, " +
+		"set_agent, set_fix_suggestions, set_resources, set_account, add_note, retract, send_do, rereview, " +
 		"merge_when_green, run_steps, approve_subtasks, reject_subtasks) send the owner's command on the asked task or the task task_id names: " +
 		"Gordon decides it as the owner's from the task's fresh state, and one that does nothing gets a notice with " +
 		"its reason in the task's transcript. edit_description replaces that task's description at once, recorded " +

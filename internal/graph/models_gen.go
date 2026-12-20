@@ -10,8 +10,15 @@ import (
 	"time"
 )
 
+// A subscription account a task may choose.
+type AccountChoice struct {
+	Name string `json:"name"`
+	// Whether it is its runner's default account: the one a task's runs take without a choice of their own.
+	Default bool `json:"default"`
+}
+
 type AccountLimit struct {
-	// The credential Secret: claude-oauth (the active Claude subscription's copy), codex-oauth.
+	// The credential Secret: a runner's credential_secret (claude-oauth, codex-oauth), or one of its accounts' Secrets when it lists accounts (claude-oauth-primary).
 	Credential string `json:"credential"`
 	// The runner type using it: claude-code, codex.
 	Runner string            `json:"runner"`
@@ -24,6 +31,10 @@ type AccountLimit struct {
 	// every few minutes with the account's token; null when the deployment
 	// gives Gordon no token for the account (or its runner has no probe).
 	Usage *AccountUsage `json:"usage,omitempty"`
+	// The runner's name of the account (primary, secondary); null for the one credential of a runner without accounts.
+	Account *string `json:"account,omitempty"`
+	// Whether it is its runner's default account.
+	Default bool `json:"default"`
 }
 
 // An account's limit windows as its provider reported them.
@@ -428,6 +439,8 @@ type NewTaskAgent struct {
 	Name string `json:"name"`
 	// The efforts the agent takes; empty when it takes none.
 	Efforts []string `json:"efforts"`
+	// The accounts a task of the agent may choose (its runner's), by name; empty when its runner lists none.
+	Accounts []AccountChoice `json:"accounts"`
 }
 
 // A new task's typed fields. A null agent, mode or effort takes the
@@ -443,7 +456,9 @@ type NewTaskFields struct {
 	// The name of a configured cores choice; null leaves the default choice to select.
 	Cores *string `json:"cores,omitempty"`
 	// The name of a configured memory limit choice; null leaves the default choice to select.
-	Memory      *string `json:"memory,omitempty"`
+	Memory *string `json:"memory,omitempty"`
+	// The name of an account the agent's runner lists (NewTaskAgent.accounts); null leaves its default account to select. Refused for an account the runner does not list.
+	Account     *string `json:"account,omitempty"`
 	Local       *bool   `json:"local,omitempty"`
 	ManualSteps *bool   `json:"manualSteps,omitempty"`
 	// Auto merge: the task carries the trusted auto-merge label from the start, so its pull request is merged once its checks and reviews pass. Refused when no auto-merge label and its trusted creator are configured.
@@ -751,6 +766,8 @@ type Run struct {
 	End *RunEnd `json:"end,omitempty"`
 	// The name of its live (pending, running or unknown) pod while it is not finished; null without one, or when Gordon reads no pods or the read failed.
 	Pod *string `json:"pod,omitempty"`
+	// The subscription account it ran on; null for a run of a runner without accounts, or with neither a choice nor a default account.
+	Account *string `json:"account,omitempty"`
 }
 
 // A run stream's cost: the sum of its attempts'.

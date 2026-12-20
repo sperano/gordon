@@ -14,7 +14,9 @@
 	// (commandFadeMs).
 	import { MODE_SLOT, type ModeChoice } from './taskmode';
 	import {
+		ACCOUNT_SLOT,
 		AGENT_SLOT,
+		type AccountOptions,
 		MOVE_SLOT,
 		notDoneText,
 		RESOURCES_SLOT,
@@ -25,6 +27,7 @@
 	} from './commands';
 	import type { Tracked } from './outbox.svelte';
 	import ResourceSelects from './ResourceSelects.svelte';
+	import AccountSelect from './AccountSelect.svelte';
 
 	// How the agent select shows a task without an agent of its own.
 	const DEFAULT_AGENT_LABEL = 'default agent';
@@ -48,6 +51,8 @@
 		projects?: string[];
 		/** The cores and memory the task can be set to; none when it cannot change. */
 		resources?: ResourceOptions;
+		/** The accounts the task can be set to; none when it cannot change. */
+		accounts?: AccountOptions;
 		/** The row's commands sent, oldest first, with what the transcript says of each. */
 		sent: Tracked[];
 		/** The commands still on their way: their buttons wait. */
@@ -62,6 +67,8 @@
 		onmove?: (project: string) => void;
 		/** Sets the task's cores and memory. */
 		onresources?: (choice: ResourceChoice) => void;
+		/** Sets the task's account choice ('' for none). */
+		onaccount?: (account: string) => void;
 	}
 
 	let {
@@ -71,6 +78,7 @@
 		modes = [],
 		projects = [],
 		resources,
+		accounts,
 		sent,
 		busy,
 		onsend,
@@ -78,12 +86,14 @@
 		onagent,
 		onmode,
 		onmove,
-		onresources
+		onresources,
+		onaccount
 	}: Props = $props();
 
+	const hasAccounts = $derived(!!accounts && accounts.choices.length > 0);
 	const hasResources = $derived(!!resources && (resources.cores.length > 0 || resources.memory.length > 0));
 	const offers = $derived(
-		commands.length > 0 || agents.length > 0 || modes.length > 0 || projects.length > 0 || hasResources
+		commands.length > 0 || agents.length > 0 || modes.length > 0 || projects.length > 0 || hasResources || hasAccounts
 	);
 	const actions = $derived(commands.filter((command) => !FINISH_COMMANDS.has(command.command)));
 	const finishes = $derived(commands.filter((command) => FINISH_COMMANDS.has(command.command)));
@@ -146,7 +156,7 @@
 	<section class="commands" aria-label="Commands">
 		{#if offers}
 			<div class="command-grid" role="group" aria-label="No-model commands">
-				{#if agents.length > 0 || modes.length > 0 || hasResources}
+				{#if agents.length > 0 || modes.length > 0 || hasResources || hasAccounts}
 					<div class="command-group" role="group" aria-label="Run setup">
 						<strong class="group-title">Run setup</strong>
 						<div class="controls">
@@ -189,6 +199,18 @@
 									disabled={busy.has(RESOURCES_SLOT)}
 									onchoose={(choice) => onresources?.(choice)}
 								/>
+							{/if}
+							{#if accounts && hasAccounts}
+								<label class="field">
+									<span>Account</span>
+									<AccountSelect
+										choices={accounts.choices}
+										current={accounts.current}
+										live={accounts.live}
+										disabled={busy.has(ACCOUNT_SLOT)}
+										onchoose={(account) => onaccount?.(account)}
+									/>
+								</label>
 							{/if}
 						</div>
 					</div>

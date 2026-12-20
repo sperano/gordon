@@ -6,9 +6,16 @@ import type { Chip, CreateReceipt, Draft, NewTaskApi, NewTaskProject, QuickAdd, 
 import type { UploadReceipt } from './uploads';
 
 const AGENTS = [
-	{ name: 'claude-opus', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
-	{ name: 'deepseek', efforts: [] },
-	{ name: 'gpt-sol', efforts: ['low', 'medium', 'high', 'xhigh'] }
+	{
+		name: 'claude-opus',
+		efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+		accounts: [
+			{ name: 'primary', default: true },
+			{ name: 'secondary', default: false }
+		]
+	},
+	{ name: 'deepseek', efforts: [], accounts: [] },
+	{ name: 'gpt-sol', efforts: ['low', 'medium', 'high', 'xhigh'], accounts: [] }
 ];
 
 /** gordon: gpt-sol at high, ask by default, the cluster and aws ops

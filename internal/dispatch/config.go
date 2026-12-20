@@ -34,6 +34,10 @@ const (
 	// limit counts the Tasks carrying it or its legacy key, the
 	// legacy spawners' and sessions' included.
 	VariantLabel = tasklabel.Prefix + tasklabel.Variant
+	// AccountLabel is the subscription account a run's credential Secret
+	// is (profile.Resolved.Account), on a run of a runner with accounts
+	// only: the variant limit counts a run's Tasks of its account alone.
+	AccountLabel = "gordon.spe.quebec/account"
 	// ManagedLabel marks a Task Gordon submitted.
 	ManagedLabel = "gordon.spe.quebec/managed"
 	// InboxAnnotation is the inbox row whose decision recorded this
@@ -51,7 +55,7 @@ const (
 
 // reservedKeys include the legacy discuss and variant keys, which Gordon
 // still reads.
-var reservedKeys = []string{ProfileLabel, ModeLabel, DiscussLabel, VariantLabel, ManagedLabel, InboxAnnotation,
+var reservedKeys = []string{ProfileLabel, ModeLabel, DiscussLabel, VariantLabel, AccountLabel, ManagedLabel, InboxAnnotation,
 	VersionAnnotation, tasklabel.LegacyName(tasklabel.Discuss), tasklabel.LegacyName(tasklabel.Variant)}
 
 // Agent config list entries that expand to a list.

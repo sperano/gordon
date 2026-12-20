@@ -73,6 +73,7 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 	}
 	out[action.SetFixSuggestions] = taskflag.SuggestionsSetter{Store: s}
 	out[action.SetResources] = taskflag.ResourcesSetter{Store: s}
+	out[action.SetAccount] = taskflag.AccountSetter{Store: s}
 	out[action.SetMode] = taskflag.ModeSetter{Store: s}
 	out[action.WebPush] = webPushExecutor(cfg, s)
 	lifecycleExecutors(out, cfg, s, k, app, prs)
@@ -82,7 +83,8 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 
 // askExecutor posts ask-lane messages to the projects' warm Sessions
 // through the Kelos API, in the Tasks' namespace; with keys, each carries
-// its task's ask token. When Gordon owns the global Session (its
+// its task's ask token, and an on-demand Session an ask finds missing is
+// created from its template. When Gordon owns the global Session (its
 // templates), chats wait for its replace and run its template's refresh.
 func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, keys *mcp.Keyring) *asklane.Executor {
 	ex := &asklane.Executor{Kelos: k, Store: s, BusyDelay: cfg.Kelos.BusyDelay, Now: time.Now,
@@ -93,6 +95,9 @@ func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, keys *mcp.K
 	if keys != nil {
 		// A nil *Keyring in the interface would mint with no key.
 		ex.Tokens = keys
+	}
+	if sessions := cfg.Routing.OnDemandSessions(); sessions != nil {
+		ex.OnDemand = &asklane.OnDemand{Sessions: sessions, Kelos: k}
 	}
 	if g := cfg.Routing.GlobalSession; g != nil && g.Managed() {
 		ex.Global = &asklane.GlobalLifecycle{Config: *g, Store: s,

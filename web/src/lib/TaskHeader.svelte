@@ -2,10 +2,12 @@
 	// The thread's header: the task's typed fields, its pull requests and
 	// the image builds their merges started (each linked on the builds
 	// page), who has the ball, and the tasks related to it
-	// (RelationEditor). The shell masthead identifies and links the project.
+	// (RelationEditor), and when it was created and last updated. The shell
+	// masthead identifies and links the project.
+	import { formatTime } from '../run/lib/format';
 	import type { TaskBuild } from './builds';
 	import { buildHref, finishedLabel, stateTone } from './buildsview';
-	import { modeLabel, opsTargetLabel } from './inbox';
+	import { age, modeLabel, opsTargetLabel } from './inbox';
 	import PriorityControl from './PriorityControl.svelte';
 	import { priorityChip, priorityLabel, type PriorityApi, type PriorityState } from './priority';
 	import RelationEditor, { type RelationEdits } from './RelationEditor.svelte';
@@ -35,7 +37,8 @@
 		snooze,
 		onsnooze = () => {},
 		priority,
-		onpriority = () => {}
+		onpriority = () => {},
+		now = Date.now()
 	}: {
 		task: TaskSummary;
 		relations: Relations;
@@ -54,6 +57,8 @@
 		priority?: PriorityApi;
 		/** The task's priority as a write answered it. */
 		onpriority?: (state: PriorityState) => void;
+		/** The page's clock (ms since the epoch) the created and updated ages count from. */
+		now?: number;
 	} = $props();
 
 	const ball = $derived(ballOf(task.status));
@@ -97,6 +102,10 @@
 		<span class="chip ball {ball.holder}">{ball.label}</span>
 		{#if snoozed}<span class="chip info">{snoozed}</span>{/if}
 	</p>
+	<p class="dates">
+		created <time datetime={task.createdAt} title={formatTime(task.createdAt)}>{age(task.createdAt, now)}</time>
+		· updated <time datetime={task.updatedAt} title={formatTime(task.updatedAt)}>{age(task.updatedAt, now)}</time>
+	</p>
 	{#if priority && !task.archived}
 		<PriorityControl {task} api={priority} onchange={onpriority} />
 	{/if}
@@ -127,6 +136,11 @@
 		flex-wrap: wrap;
 		gap: var(--space-2);
 		margin: var(--space-3) 0 0;
+	}
+	.dates {
+		margin: var(--space-2) 0 0;
+		color: var(--color-muted);
+		font-size: var(--font-size-sm);
 	}
 	.fields a.chip {
 		text-decoration: none;

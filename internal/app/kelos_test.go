@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -147,6 +148,23 @@ func TestGlobalSessionWiring(t *testing.T) {
 	chat := executors(cfg, s, k, nil, nil, discardLog(), nil, nil)[action.ChatSession].(*asklane.Executor)
 	if chat.Global == nil || chat.Global.Store != s || chat.Global.Refresh == nil || !chat.Global.Config.Managed() {
 		t.Fatalf("chat lifecycle %+v", chat.Global)
+	}
+}
+
+// TestOnDemandWiring: the asks get the on-demand Sessions, creating
+// through the client, only when the routing names one.
+func TestOnDemandWiring(t *testing.T) {
+	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{}}
+	s, k := &store.Store{}, &kelos.Client{}
+	cfg.Routing.Projects[0].AskSession = &profile.AskSession{Name: "ask-warm", Variant: "claude-opus"}
+	if ask := executors(cfg, s, k, nil, nil, discardLog(), nil, nil)[action.AskSession].(*asklane.Executor); ask.OnDemand != nil {
+		t.Fatalf("warm Sessions only got on-demand %+v", ask.OnDemand)
+	}
+	cfg.Routing.Projects[0].AskSession = &profile.AskSession{Name: "ask-cold", Variant: "claude-opus", OnDemand: true}
+	ask := executors(cfg, s, k, nil, nil, discardLog(), nil, nil)[action.AskSession].(*asklane.Executor)
+	if ask.OnDemand == nil || ask.OnDemand.Kelos != k ||
+		!reflect.DeepEqual(ask.OnDemand.Sessions, map[string]bool{"ask-cold": true}) {
+		t.Fatalf("on-demand %+v", ask.OnDemand)
 	}
 }
 

@@ -382,6 +382,8 @@ input NewTaskFields {
   cores: String
   "The name of a configured memory limit choice; null leaves the default choice to select."
   memory: String
+  "The name of an account the agent's runner lists (NewTaskAgent.accounts); null leaves its default account to select. Refused for an account the runner does not list."
+  account: String
   local: Boolean = false
   manualSteps: Boolean = false
   "Auto merge: the task carries the trusted auto-merge label from the start, so its pull request is merged once its checks and reviews pass. Refused when no auto-merge label and its trusted creator are configured."
@@ -916,7 +918,7 @@ enum AccountLimitState {
 }
 
 type AccountLimit {
-  "The credential Secret: claude-oauth (the active Claude subscription's copy), codex-oauth."
+  "The credential Secret: a runner's credential_secret (claude-oauth, codex-oauth), or one of its accounts' Secrets when it lists accounts (claude-oauth-primary)."
   credential: String!
   "The runner type using it: claude-code, codex."
   runner: String!

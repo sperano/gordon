@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sync/atomic"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
@@ -15,14 +16,15 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// countingRuns is the store, counting the admissions it holds.
+// countingRuns is the store, counting the admissions it holds: the
+// outbox's actions take them from their own goroutines.
 type countingRuns struct {
 	Runs
-	admissions int
+	admissions atomic.Int64
 }
 
 func (c *countingRuns) WithAdmission(ctx context.Context, fn func(context.Context) error) error {
-	c.admissions++
+	c.admissions.Add(1)
 	return c.Runs.WithAdmission(ctx, fn)
 }
 
@@ -36,9 +38,9 @@ func TestUncheckedSubmissionTakesNoAdmission(t *testing.T) {
 	storetest.Exec(t, e.dbURL, `UPDATE runs SET task = task #- '{spec,branch}', family = 'pr-followup',
 		identity = identity - 'task_id'`)
 	e.perform(t)
-	if st, _, _ := e.action(t, name); st != store.ActionDone || runs.admissions != 0 || len(e.kelos.Creates()) != 1 {
+	if st, _, _ := e.action(t, name); st != store.ActionDone || runs.admissions.Load() != 0 || len(e.kelos.Creates()) != 1 {
 		t.Fatalf("no limit, no branch: %s with %d admissions, %d creates; want created unlocked", st,
-			runs.admissions, len(e.kelos.Creates()))
+			runs.admissions.Load(), len(e.kelos.Creates()))
 	}
 }
 
@@ -51,9 +53,9 @@ func TestUncheckedAgentRunTakesTheAdmission(t *testing.T) {
 	name := e.implement(t, implementID, "claude-opus")
 	storetest.Exec(t, e.dbURL, `UPDATE runs SET task = task #- '{spec,branch}'`)
 	e.perform(t)
-	if st, _, _ := e.action(t, name); st != store.ActionDone || runs.admissions != 1 || len(e.kelos.Creates()) != 1 {
+	if st, _, _ := e.action(t, name); st != store.ActionDone || runs.admissions.Load() != 1 || len(e.kelos.Creates()) != 1 {
 		t.Fatalf("an unchecked implementation: %s with %d admissions, %d creates; want one of each", st,
-			runs.admissions, len(e.kelos.Creates()))
+			runs.admissions.Load(), len(e.kelos.Creates()))
 	}
 }
 
@@ -63,8 +65,8 @@ func TestCheckedSubmissionTakesTheAdmission(t *testing.T) {
 	e.exec.Runs = runs
 	name := e.implement(t, implementID, "claude-opus") // on its task's branch
 	e.perform(t)
-	if st, _, _ := e.action(t, name); st != store.ActionDone || runs.admissions != 1 {
-		t.Fatalf("a branch submission: %s with %d admissions, want one", st, runs.admissions)
+	if st, _, _ := e.action(t, name); st != store.ActionDone || runs.admissions.Load() != 1 {
+		t.Fatalf("a branch submission: %s with %d admissions, want one", st, runs.admissions.Load())
 	}
 }
 

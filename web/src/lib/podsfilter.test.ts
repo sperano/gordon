@@ -8,6 +8,11 @@ const puller = pod({
 	kind: 'OTHER',
 	description: 'kelos-agent-image-puller'
 });
+const pullerAmd64 = pod({
+	name: 'kelos-agent-image-puller-amd64-fghij',
+	kind: 'OTHER',
+	description: 'kelos-agent-image-puller-amd64'
+});
 const watcher = pod({
 	name: 'cluster-triage-watcher-6d4f-abcde',
 	kind: 'OTHER',
@@ -39,7 +44,11 @@ describe('isAppPod', () => {
 	it('is the other pods named after the app', () => {
 		expect(isAppPod(puller, IMAGE_PULLER)).toBe(true);
 		expect(isAppPod(watcher, TRIAGE_WATCHER)).toBe(true);
+		expect(isAppPod(pullerAmd64, IMAGE_PULLER)).toBe(true);
+		expect(isAppPod(pullerAmd64, TRIAGE_WATCHER)).toBe(false);
 		expect(isAppPod(watcher, IMAGE_PULLER)).toBe(false);
+		expect(isAppPod(pod({ kind: 'OTHER', description: 'kelos-agent-image-puller-arm64' }), IMAGE_PULLER)).toBe(false);
+		expect(isAppPod(pod({ kind: 'RUN', description: 'kelos-agent-image-puller-amd64' }), IMAGE_PULLER)).toBe(false);
 		expect(isAppPod(other, TRIAGE_WATCHER)).toBe(false);
 		expect(isAppPod(pod({ kind: 'RUN', description: 'kelos-agent-image-puller' }), IMAGE_PULLER)).toBe(false);
 		expect(isAppPod(pod({ kind: 'SESSION', description: 'cluster-triage-watcher' }), TRIAGE_WATCHER)).toBe(false);
@@ -47,10 +56,10 @@ describe('isAppPod', () => {
 });
 
 describe('shownPods', () => {
-	const all = [run, puller, watcher, other];
+	const all = [run, puller, pullerAmd64, watcher, other];
 	it.each<[string, string[], typeof all]>([
 		['neither', [], [run, other]],
-		['the puller', ['kelos-agent-image-puller'], [run, puller, other]],
+		['the pullers', ['kelos-agent-image-puller'], [run, puller, pullerAmd64, other]],
 		['the watcher', ['cluster-triage-watcher'], [run, watcher, other]],
 		['both', ['kelos-agent-image-puller', 'cluster-triage-watcher'], all]
 	])('leaves out the hidden apps when showing %s', (_, show, want) => {

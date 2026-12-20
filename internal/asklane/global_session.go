@@ -76,12 +76,16 @@ func (e *Executor) replacing(ctx context.Context, q ask) error {
 	return e.replaceHold(ctx, q, state, open)
 }
 
-// absent holds a chat whose Session Gordon owns but which is missing
-// (err from ready) as being replaced: the Session recorded as running
-// may be gone (a replace deleted it, then failed to create the next
-// one) while the reconcile pass has not queued its replace yet. Any
-// other err is returned as it is.
+// absent creates an on-demand Session that is missing (err from ready),
+// and holds a chat whose Session Gordon owns but which is missing as
+// being replaced: the Session recorded as running may be gone (a replace
+// deleted it, then failed to create the next one) while the reconcile
+// pass has not queued its replace yet. Any other err is returned as it
+// is.
 func (e *Executor) absent(ctx context.Context, q ask, err error) error {
+	if e.onDemand(q) && errors.Is(err, errNoSession) {
+		return e.create(ctx, q)
+	}
 	if !e.managed(q) || !errors.Is(err, errNoSession) {
 		return err
 	}
