@@ -221,7 +221,7 @@ func NotificationID(t Target) (int64, bool) {
 // status trigger queues it.
 func WebPushNotification(id int64) Action { return New(WebPush, Notification(id), "") }
 
-// Task is a task target, task/<task key>.
+// Task is a task target, task/<Gordon id>.
 func Task(id int64) Target { return Target(fmt.Sprintf("%s%d", TaskPrefix, id)) }
 
 // TaskProject is a project target, task/project/<project id>.

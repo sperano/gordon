@@ -86,7 +86,7 @@ func TestPostMergeStepTask(t *testing.T) {
 		t.Errorf("a step Task carries the variant label %q", v)
 	}
 	want := `step 2/2 attempt 1: just onboard-apply apply repo=gordon on sperano/gordon@` + headSHA +
-		` (#7, task 1624) ["apply","repo=gordon"]`
+		` (#7, task 2051) ["apply","repo=gordon"]`
 	if task.Spec.Prompt != want {
 		t.Errorf("prompt\n got %s\nwant %s", task.Spec.Prompt, want)
 	}
@@ -137,7 +137,7 @@ func TestPostMergeStepNeedsItsBoundStep(t *testing.T) {
 		"other merge": {s.state, 1, otherMerge},
 	}
 	for name, c := range cases {
-		id := run.Identity{Family: run.PostMergeSteps, Project: "gordon", Workspace: "gordon", TaskID: 1624,
+		id := run.Identity{Family: run.PostMergeSteps, Project: "gordon", Workspace: "gordon", TaskID: 2051,
 			Step: c.step, Attempt: 1, HeadSHA: c.sha}
 		_, err := b.Build(dispatch.Input{Run: route.Run{Name: id.Name(), Identity: id, Profile: prof}, State: c.state})
 		var derr *dispatch.Error

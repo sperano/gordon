@@ -193,7 +193,7 @@ const waitingForSubtasks = `SELECT EXISTS (SELECT 1 FROM subtask_wakes WHERE par
 // resumableParent reports a task waiting for its subtasks
 // (waitingForSubtasks) that is not archived.
 const resumableParent = waitingForSubtasks +
-	` AND NOT EXISTS (SELECT 1 FROM tasks WHERE task_key = $1 AND archived_at IS NOT NULL)`
+	` AND NOT EXISTS (SELECT 1 FROM tasks WHERE id = $1 AND archived_at IS NOT NULL)`
 
 // nonNilIDs is ids, or an empty list for nil (a NULL array matches no
 // cardinality test).
@@ -308,7 +308,7 @@ func (s *Store) AgentSubtasksOf(ctx context.Context, task int64) (route.AgentSub
 	return out, err
 }
 
-// LatestTaskRun is the name of the task's (a task key) most recently
+// LatestTaskRun is the name of the task's (a Gordon id) most recently
 // created active run of a task family (its agent runs, follow-ups and
 // wakes), else its most recently created one, "" for none: what scopes
 // an agent call's derived request id to the run that made it (a caller
@@ -325,14 +325,14 @@ func (s *Store) LatestTaskRun(ctx context.Context, task int64) (string, error) {
 }
 
 // OwnProposal is the proposal a task was created for: its id, its
-// parent (a task key) and its state (a route.Proposal* state).
+// parent (a Gordon id) and its state (a route.Proposal* state).
 type OwnProposal struct {
 	ID     int64
 	Parent int64
 	State  string
 }
 
-// ProposalOf is the proposal task (a task key) was created for, ID 0
+// ProposalOf is the proposal task (a Gordon id) was created for, ID 0
 // when it is no agent's subtask.
 func (s *Store) ProposalOf(ctx context.Context, task int64) (OwnProposal, error) {
 	var p OwnProposal

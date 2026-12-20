@@ -21,13 +21,13 @@
         "claude-opus"
       ],
       "gordon_only": true,
-      "gordon_id": 101
+      "gordon_id": 4101
     }
   },
   "ledger": {
     "runs": [
       {
-        "name": "grdn-101-hollingsworth-impl-opus",
+        "name": "grdn-4101-hollingsworth-impl-opus",
         "active": true,
         "exists": true
       }
@@ -36,12 +36,6 @@
       {
         "task_id": 4101,
         "status": "backlog"
-      }
-    ],
-    "gordon_ids": [
-      {
-        "task_id": 4101,
-        "gordon_id": 101
       }
     ]
   },

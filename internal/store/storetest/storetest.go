@@ -185,18 +185,21 @@ func QueryRow(t testing.TB, dbURL, sql string, args []any, dest ...any) {
 	}
 }
 
-// KeyedTaskGordonID is the Gordon id of the row of the task of task key
-// key (its ledger key), which names its runs and branch: a task without
-// a row first gets one in project, in the backlog. For test setup only.
-func KeyedTaskGordonID(t testing.TB, dbURL string, key int64, project string) int64 {
+// Task makes sure the task of Gordon id id has a row: a task without one
+// gets one in project, in the backlog, under that id. For test setup
+// only: production rows take their id from the sequence.
+func Task(t testing.TB, dbURL string, id int64, project string) {
 	t.Helper()
-	var id int64
-	QueryRow(t, dbURL, `INSERT INTO tasks (task_key, project, title, status, mode)
-		VALUES ($1, $2, '', 'backlog', 'do')
-		ON CONFLICT (task_key) DO UPDATE SET task_key = EXCLUDED.task_key RETURNING id`,
-		[]any{key, project}, &id)
-	return id
+	Exec(t, dbURL, `INSERT INTO tasks (id, task_key, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES ($1, $1::bigint + $3::bigint, $2, '', 'backlog', 'do') ON CONFLICT (id) DO NOTHING`,
+		id, project, StaleTaskKeyOffset)
 }
+
+// StaleTaskKeyOffset is added to a seeded task's id to give its
+// task_key, which only the previous release reads: every task reference
+// is the Gordon id, so a seeded row whose key equalled its id would let a
+// query still reading task_key pass unnoticed.
+const StaleTaskKeyOffset int64 = 1 << 40
 
 // Random is a short random lowercase hex string for unique names.
 func Random(t testing.TB) string {

@@ -11,8 +11,8 @@ import (
 )
 
 // taskSessionID is session.ID(taskID), computed independently (UUIDv5
-// of "gordon/session/v1/task/1624" in Gordon's namespace).
-const taskSessionID = "c4031bdb-7c1b-5f1b-9676-4fa336038511"
+// of "gordon/session/v1/task/2051" in Gordon's namespace).
+const taskSessionID = "87f09959-56be-5aea-a563-1cc58afb4f6f"
 
 // sessionConfig is the fixture with each named family's prompt ending in
 // its run's session id.

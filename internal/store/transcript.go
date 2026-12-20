@@ -66,7 +66,7 @@ type PRLink struct {
 
 // TranscriptEntry is one message a delivery adds to a task's transcript.
 type TranscriptEntry struct {
-	// TaskID is the task key; 0 finds it through the PRLink of
+	// TaskID is the Gordon id; 0 finds it through the PRLink of
 	// Repository and Number, and an entry neither finds is dropped.
 	TaskID     int64
 	Repository string
@@ -265,7 +265,7 @@ func historicalAt(prefix string) string {
 // ran once, before any reader.
 func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) ([]TranscriptRecord, error) {
 	var key int64
-	err := s.pool.QueryRow(ctx, `SELECT task_key FROM tasks WHERE id = $1`, id).Scan(&key)
+	err := s.pool.QueryRow(ctx, `SELECT id FROM tasks WHERE id = $1`, id).Scan(&key)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNoTask
 	}

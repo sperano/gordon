@@ -91,7 +91,7 @@ func TestNotificationQueuesAWebPushWhileSubscribed(t *testing.T) {
 	// The worker's status write queues it too: the trigger needs no
 	// right of the worker's on actions.
 	if _, err := roleConn(t, p.dbURL, p.workerRole).Exec(ctx,
-		`UPDATE tasks SET status = 'waiting_on_you' WHERE task_key = 103`); err != nil {
+		`UPDATE tasks SET status = 'waiting_on_you' WHERE id = 103`); err != nil {
 		t.Fatal(err)
 	}
 	second := latestNotification(t, p.dbURL)
@@ -203,7 +203,7 @@ func TestWebPushSendsBookkeeping(t *testing.T) {
 	setStatus(t, p.dbURL, 101, store.StatusWaitingOnYou)
 	note := latestNotification(t, p.dbURL)
 	n, err := p.worker.PushNote(ctx, note)
-	task := storetest.KeyedTaskGordonID(t, p.dbURL, 101, "gordon")
+	task := gordonIDOf(t, p.dbURL, 101)
 	want := store.PushNote{ID: note, Task: task, Title: "T", Project: "gordon", Kind: store.StatusWaitingOnYou}
 	if err != nil || n != want {
 		t.Fatalf("PushNote = %+v, %v; want %+v", n, err, want)
@@ -257,7 +257,7 @@ func TestPushNoteReadAndDeleted(t *testing.T) {
 	if n, err := p.worker.PushNote(ctx, first); err != nil || !n.Read || n.Deleted {
 		t.Fatalf("superseded PushNote = %+v, %v; want read", n, err)
 	}
-	storetest.Exec(t, p.dbURL, `UPDATE tasks SET deleted_at = now() WHERE task_key = 101`)
+	storetest.Exec(t, p.dbURL, `UPDATE tasks SET deleted_at = now() WHERE id = 101`)
 	if n, err := p.worker.PushNote(ctx, latestNotification(t, p.dbURL)); err != nil || n.Read || !n.Deleted {
 		t.Fatalf("deleted task's PushNote = %+v, %v; want deleted", n, err)
 	}
@@ -297,9 +297,10 @@ func TestWebPushMigrationOnAnEarlierDatabase(t *testing.T) {
 	if err := s.MigrateV2Before(ctx, webPushMigration); err != nil {
 		t.Fatal(err)
 	}
-	// The schema before the migration derives task_key from vikunja_id.
-	storetest.Exec(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
-		VALUES (101, 'gordon', 'T', 'backlog', 'do')`)
+	// The schema before the migration derives task_key from vikunja_id;
+	// the task's Gordon id is the same, as the later re-key would make it.
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (id, vikunja_id, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES (101, 101, 'gordon', 'T', 'backlog', 'do')`)
 	setStatus(t, dbURL, 101, store.StatusWaitingOnYou)
 	before := latestNotification(t, dbURL)
 	if _, err := s.Migrate(ctx); err != nil {

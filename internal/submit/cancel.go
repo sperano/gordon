@@ -32,7 +32,7 @@ type Deleter interface {
 // agent Task of the task, the limit reaper's restarts and a legacy
 // spawner's included: Tasks labelled with the task and no role, named
 // grdn-<Gordon id>-<project>-(impl|ops|aws-apply|ansible-apply|discuss)-<...>
-// (the label, which carries the task key, ties it to the task), or as
+// (the label, which carries the Gordon id, ties it to the task), or as
 // runs that already exist were: task-<Gordon id>-<project>-(...)-<...>,
 // vik-<task>-<project>-(...)-<...>, a restart of a run stored without a
 // Gordon id: notask-<task>-<project>-(...)-<...>, or in an older shape

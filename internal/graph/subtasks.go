@@ -107,7 +107,7 @@ func (r *Resolver) decideSubtasks(ctx context.Context, id ID, key string, approv
 	return r.command(ctx, id, key, c)
 }
 
-// proposedTasks are the Gordon ids of the subtasks of parent (its task key
+// proposedTasks are the Gordon ids of the subtasks of parent (its Gordon
 // id) whose proposal waits for the owner's go.
 func (r *Resolver) proposedTasks(ctx context.Context, parent int64) (map[int64]bool, error) {
 	have, err := r.Store.AgentSubtasksOf(ctx, parent)

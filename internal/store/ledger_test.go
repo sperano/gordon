@@ -16,7 +16,7 @@ func TestLedgerTaskStatus(t *testing.T) {
 	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(7, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'queued' WHERE task_key = 7`)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'queued' WHERE id = 7`)
 	worker := role(t, dbURL)
 	if err := owner.Grant(ctx, store.Roles{Worker: worker}); err != nil {
 		t.Fatal(err)

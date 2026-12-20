@@ -96,7 +96,7 @@ func (r Router) taskUpdated(ev event.Event, st State, led Ledger) Decision {
 		}
 	}
 	dec.Requeue = r.requeues(ev, fresh)
-	dec.StatusChange = r.updateStatus(proj, fresh, dec.Families)
+	dec.StatusChange = updateStatus(fresh, dec.Families)
 	return dec
 }
 
@@ -144,7 +144,7 @@ func (r Router) agentStart(proj profile.Project, ev event.Event, fresh event.Tas
 		return fd
 	}
 	variant, _ := r.assignment(fresh)
-	id := r.keyed(led, proj, fresh, opsIdentity(run.Identity{Family: family, Project: proj.Name, Variant: variant,
+	id := taskLed(fresh, opsIdentity(run.Identity{Family: family, Project: proj.Name, Variant: variant,
 		TaskID: fresh.ID}, mode))
 	if rn, submit, ok := r.submit(&fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode}); ok {
 		r.announce(&fd, fresh, rn, submit)

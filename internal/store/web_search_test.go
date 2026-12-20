@@ -27,10 +27,10 @@ func searchFixture(t *testing.T) (owner, web *store.Store, dbURL string) {
 		{106, "Deleted search", "", "markdown", 7},
 	} {
 		storetest.Exec(t, dbURL, `UPDATE tasks SET title = $2, description = nullif($3, ''), description_format = $4
-			WHERE task_key = $1`, f.id, f.title, f.desc, f.format)
+			WHERE id = $1`, f.id, f.title, f.desc, f.format)
 		setTask(t, dbURL, f.id, store.StatusBacklog, "gordon", f.minutes)
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET deleted_at = now() WHERE task_key = 106`)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET deleted_at = now() WHERE id = 106`)
 	return owner, web, dbURL
 }
 
@@ -98,7 +98,7 @@ func TestWebSearchTasksDecodesHTMLEntities(t *testing.T) {
 
 func TestWebSearchTasksKeepsMarkdownEntitiesLiteral(t *testing.T) {
 	_, web, dbURL := searchFixture(t)
-	storetest.Exec(t, dbURL, `UPDATE tasks SET description = 'R&amp;D' WHERE task_key = 103`)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET description = 'R&amp;D' WHERE id = 103`)
 	for _, c := range []struct {
 		word string
 		want []int64
@@ -143,7 +143,7 @@ func TestWebSearchTasksPutsTheTypedIDFirst(t *testing.T) {
 func TestWebSearchTasksIncludesClosedAndArchived(t *testing.T) {
 	_, web, dbURL := searchFixture(t)
 	setTask(t, dbURL, 101, store.StatusDone, "gordon", 1)
-	storetest.Exec(t, dbURL, `UPDATE tasks SET archived_at = now() WHERE task_key = 103`)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET archived_at = now() WHERE id = 103`)
 	views, err := web.SearchTasks(ctx, store.TaskSearch{Words: []string{"search"}, Limit: 10})
 	if err != nil {
 		t.Fatal(err)

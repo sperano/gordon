@@ -15,7 +15,7 @@ import (
 
 const (
 	tokenEnvName    = "GORDON_MCP_TOKEN"
-	ownTokenSecret  = "gordon-mcp-task-1624"
+	ownTokenSecret  = "gordon-mcp-task-2051"
 	otherTokenTask  = 9
 	secretTemplated = "{{.mcp_token_secret}}"
 )

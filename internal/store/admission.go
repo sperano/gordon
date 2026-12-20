@@ -81,7 +81,7 @@ func (s *Store) WithTaskStatus(ctx context.Context, target string, taskID int64,
 			return err
 		}
 		var status string
-		err := tx.QueryRow(ctx, `SELECT status FROM tasks WHERE task_key = $1`, taskID).Scan(&status)
+		err := tx.QueryRow(ctx, `SELECT status FROM tasks WHERE id = $1`, taskID).Scan(&status)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("reading the task row: %w", err)
 		}

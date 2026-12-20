@@ -1,5 +1,5 @@
 {
-  "description": "A task created since the runs were keyed by Gordon's task id starts its implementation run named grdn-<Gordon id> on the kelos/task-<Gordon id> branch; its notices and status target the task by its task key.",
+  "description": "A task created since the runs were keyed by Gordon's task id starts its implementation run named grdn-<Gordon id> on the kelos/task-<Gordon id> branch; its notices and status target the task by its Gordon id.",
   "delivery": {
     "source": "command",
     "body": {
@@ -20,7 +20,7 @@
         "claude-opus"
       ],
       "gordon_only": true,
-      "gordon_id": 90101
+      "gordon_id": 4101
     }
   },
   "ledger": {
@@ -28,12 +28,6 @@
       {
         "task_id": 4101,
         "status": "backlog"
-      }
-    ],
-    "gordon_ids": [
-      {
-        "task_id": 4101,
-        "gordon_id": 90101
       }
     ]
   },
@@ -48,14 +42,14 @@
         "outcome": "dispatch",
         "runs": [
           {
-            "name": "grdn-90101-hollingsworth-impl-opus",
-            "branch": "kelos/task-90101",
+            "name": "grdn-4101-hollingsworth-impl-opus",
+            "branch": "kelos/task-4101",
             "identity": {
               "family": "task-implement",
               "project": "hollingsworth",
               "variant": "claude-opus",
               "task_id": 4101,
-              "gordon_task_id": 90101
+              "gordon_task_id": 4101
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",
@@ -82,29 +76,24 @@
         ],
         "actions": [
           {
-            "key": "submit-task:kelos/kelos-agents/grdn-90101-hollingsworth-impl-opus",
+            "key": "submit-task:kelos/kelos-agents/grdn-4101-hollingsworth-impl-opus",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/grdn-90101-hollingsworth-impl-opus"
+            "target": "kelos/kelos-agents/grdn-4101-hollingsworth-impl-opus"
           },
           {
-            "key": "post-notice:task/4101:start:grdn-90101-hollingsworth-impl-opus",
+            "key": "post-notice:task/4101:start:grdn-4101-hollingsworth-impl-opus",
             "kind": "post-notice",
             "target": "task/4101",
             "value": "start",
-            "detail": "grdn-90101-hollingsworth-impl-opus",
-            "after": "submit-task:kelos/kelos-agents/grdn-90101-hollingsworth-impl-opus"
+            "detail": "grdn-4101-hollingsworth-impl-opus",
+            "after": "submit-task:kelos/kelos-agents/grdn-4101-hollingsworth-impl-opus"
           }
         ]
       }
     ],
     "status_change": {
       "task_id": 4101,
-      "status": "running",
-      "seed": {
-        "project": "hollingsworth",
-        "title": "",
-        "mode": "implement"
-      }
+      "status": "running"
     }
   }
 }

@@ -76,7 +76,7 @@ func TestCompleteStatus(t *testing.T) {
 	open.Title = "T"
 	d, _ := decideCmd(t, r, event.Command{Name: event.CommandComplete}, route.State{Task: open}, replay.Ledger{})
 	completable := append(slices.Clone(route.OpenStatuses), route.StatusWontDo)
-	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "done", From: completable, Seed: sillageSeed})
+	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "done", From: completable})
 	done := openTask(nil, "claude-opus")
 	done.Done = true
 	d, _ = decideCmd(t, r, event.Command{Name: event.CommandComplete}, route.State{Task: done}, replay.Ledger{})

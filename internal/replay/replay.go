@@ -85,28 +85,6 @@ type Ledger struct {
 	Archived []int64 `json:"archived,omitempty"`
 	// Deleted are the tasks whose rows the owner deleted.
 	Deleted []int64 `json:"deleted,omitempty"`
-	// GordonIDs are the Gordon ids of the tasks' rows, which name their
-	// runs and branches, for the tasks whose ledger key is another id. A
-	// task not listed is one whose ledger key is its Gordon id (a task
-	// Gordon created).
-	GordonIDs []GordonID `json:"gordon_ids,omitempty"`
-}
-
-// GordonID is the Gordon id of the row of the task of ledger key TaskID.
-type GordonID struct {
-	TaskID   int64 `json:"task_id"`
-	GordonID int64 `json:"gordon_id"`
-}
-
-// RunTask returns the Gordon id the task's runs are named by: the one
-// listed for it, else its ledger key.
-func (l Ledger) RunTask(taskID int64, _ route.TaskSeed) int64 {
-	for _, g := range l.GordonIDs {
-		if g.TaskID == taskID {
-			return g.GordonID
-		}
-	}
-	return taskID
 }
 
 // TaskStatus is a task row's status in a fixture's ledger.

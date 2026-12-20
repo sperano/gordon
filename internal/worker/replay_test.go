@@ -155,12 +155,17 @@ func linked(e *env) fixtureLinked {
 	return f
 }
 
-// fixtureLinked serves a fixture's linked tasks, by task key.
+// fixtureLinked serves a fixture's linked tasks, by task id: one the
+// fixture lists with an id has a row, in the project asked about.
 type fixtureLinked map[int64]route.PRTask
 
-func (f fixtureLinked) LinkedTask(_ context.Context, id int64, _ string) (store.LinkedTask, error) {
+func (f fixtureLinked) LinkedTask(_ context.Context, id int64, project string) (store.LinkedTask, error) {
 	t := f[id]
-	return store.LinkedTask{Agent: t.Agent, DefaultAgent: t.DefaultAgent, FixSuggestions: t.FixSuggestions}, nil
+	lt := store.LinkedTask{Agent: t.Agent, DefaultAgent: t.DefaultAgent, FixSuggestions: t.FixSuggestions}
+	if t.ID != 0 {
+		lt.Project = project
+	}
+	return lt, nil
 }
 
 // serveReadiness puts the fixture's readiness state behind the readers.
@@ -369,23 +374,23 @@ func seedLedger(t *testing.T, e *env, l replay.Ledger, project string) {
 		storetest.Exec(t, e.dbURL, `INSERT INTO runs (name, family, inbox_id, identity, profile, state, task_exists)
 			VALUES ($1, $2, `+seed+`, $3, '{}', $4, $5)`, r.Name, family, identity, state, r.Exists)
 	}
-	// A task row the fixture keys takes the Gordon id it lists, else its
-	// ledger key, as the fixture ledger answers (replay.Ledger.RunTask).
+	// A task row the fixture lists takes its id.
 	for _, r := range l.Tasks {
 		storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, task_key, project, title, status, mode)
-			OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, '', $4, 'do')`,
-			l.RunTask(r.TaskID, route.TaskSeed{}), r.TaskID, project, r.Status)
+			OVERRIDING SYSTEM VALUE VALUES ($1, $1::bigint + $4::bigint, $2, '', $3, 'do')`,
+			r.TaskID, project, r.Status, storetest.StaleTaskKeyOffset)
 	}
 }
 
 // seedLinkedRow gives the task an agent branch names (lt's ref, by
-// Gordon id) its row, keyed lt.ID, unless the ledger seeded it: the
-// reader resolves the branch through the store.
+// Gordon id) its row unless the ledger seeded it: the reader reads the
+// branch's task through the store.
 func seedLinkedRow(t *testing.T, e *env, lt *route.PRTask) {
 	t.Helper()
 	if lt == nil || lt.Ref.ID == 0 || lt.ID == 0 {
 		return
 	}
 	storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, task_key, project, title, status, mode)
-		OVERRIDING SYSTEM VALUE VALUES ($1, $2, '', '', 'backlog', 'do') ON CONFLICT DO NOTHING`, lt.Ref.ID, lt.ID)
+		OVERRIDING SYSTEM VALUE VALUES ($1, $1::bigint + $2::bigint, '', '', 'backlog', 'do') ON CONFLICT DO NOTHING`,
+		lt.Ref.ID, storetest.StaleTaskKeyOffset)
 }

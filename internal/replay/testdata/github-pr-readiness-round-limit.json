@@ -39,7 +39,7 @@
           "draft": false,
           "merged": false,
           "author": "gordon-cole-ai[bot]",
-          "head_ref": "kelos/task-402",
+          "head_ref": "kelos/task-4402",
           "head_sha": "0123456789abcdef0123456789abcdef01234567",
           "head_repo": "sperano/lucarne",
           "base_ref": "main",
@@ -90,7 +90,7 @@
         "tasks": [],
         "task": {
           "id": 4402,
-          "gordon_id": 402,
+          "gordon_id": 4402,
           "project_id": 139,
           "done": false,
           "labels": [

@@ -12,7 +12,7 @@ import (
 
 func TestMintAskIsTheHMACOfTheTask(t *testing.T) {
 	h := hmac.New(sha256.New, testKey)
-	h.Write([]byte("gordon-mcp/v1/ask/2080"))
+	h.Write([]byte("gordon-mcp/v2/ask/2080"))
 	want := "gmcp1_ask-2080_" + base64.RawURLEncoding.EncodeToString(h.Sum(nil))
 	if got := keyring(t).MintAsk(2080); got != want {
 		t.Fatalf("MintAsk = %q, want %q", got, want)
@@ -76,7 +76,7 @@ func TestMintAskAsNamesItsAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := hmac.New(sha256.New, testKey)
-	h.Write([]byte("gordon-mcp/v1/ask-agent/2080/claude-opus"))
+	h.Write([]byte("gordon-mcp/v2/ask-agent/2080/claude-opus"))
 	want := "gmcp1_ask-2080_Y2xhdWRlLW9wdXM_" + base64.RawURLEncoding.EncodeToString(h.Sum(nil))
 	if token != want {
 		t.Fatalf("MintAskAs = %q, want %q", token, want)
@@ -129,6 +129,26 @@ func TestAuthenticateRefusesForgedAgentAskTokens(t *testing.T) {
 	} {
 		if p, err := k.Authenticate(forged); !errors.Is(err, errBadToken) || p != (Principal{}) {
 			t.Errorf("%s: Authenticate = %+v, %v; want errBadToken", name, p, err)
+		}
+	}
+}
+
+// TestAuthenticateRefusesVersion1AskTokens: ask tokens minted under the
+// version 1 contexts, which named a task by its key, are refused, with or
+// without their agent.
+func TestAuthenticateRefusesVersion1AskTokens(t *testing.T) {
+	mac := func(msg string) string {
+		h := hmac.New(sha256.New, testKey)
+		h.Write([]byte(msg))
+		return base64.RawURLEncoding.EncodeToString(h.Sum(nil))
+	}
+	agent := base64.RawURLEncoding.EncodeToString([]byte("claude-opus"))
+	for _, token := range []string{
+		"gmcp1_ask-2080_" + mac("gordon-mcp/v1/ask/2080"),
+		"gmcp1_ask-2080_" + agent + "_" + mac("gordon-mcp/v1/ask-agent/2080/claude-opus"),
+	} {
+		if p, err := keyring(t).Authenticate(token); !errors.Is(err, errBadToken) || p != (Principal{}) {
+			t.Errorf("Authenticate(%q) = %+v, %v; want errBadToken", token, p, err)
 		}
 	}
 }

@@ -19,7 +19,7 @@ const ReasonGlobalTask = "global-task"
 
 // ChatSpec is a global Session action's fixed message and runtime contract.
 type ChatSpec struct {
-	// Task is the global chat task's task key (its owner message is the
+	// Task is the global chat task's Gordon id (its owner message is the
 	// command's transcript entry); 0 only in a chat-session action the
 	// retired taskless chat command queued, whose owner message the
 	// executor records.

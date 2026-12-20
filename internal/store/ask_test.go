@@ -74,7 +74,7 @@ func TestAskTaskStatus(t *testing.T) {
 	if got := statusOf(t, ws); got != store.StatusRunning {
 		t.Fatalf("status after the reply recorded again %q, want running", got)
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'done' WHERE task_key = $1`, int64(transcriptTask))
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'done' WHERE id = $1`, int64(transcriptTask))
 	if err := ws.RecordAskReply(ctx, askReply("ask/ask-gordon/5/k2"), askWaiting()); err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestFailedAskLeavesOtherTasks(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ws, dbURL := failedAskTask(t, tc.mode)
-			storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE task_key = $1`, int64(transcriptTask), tc.status)
+			storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE id = $1`, int64(transcriptTask), tc.status)
 			if err := ws.RecordAskReply(ctx, askReply("ask/ask-a/5/cmd"), nil); err != nil {
 				t.Fatal(err)
 			}
@@ -182,8 +182,8 @@ func TestFailedAskLeavesOtherTasks(t *testing.T) {
 func TestFailedNonAskActionLeavesAskTask(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	ws := workerStore(t, owner, dbURL)
-	storetest.Exec(t, dbURL, `INSERT INTO tasks (task_key, project, title, status, mode)
-		VALUES ($1, 'gordon', 'T', 'running', 'ask')`, int64(transcriptTask))
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (id, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES ($1, 'gordon', 'T', 'running', 'ask')`, int64(transcriptTask))
 	seedTaskAsk(t, dbURL, action.AskSession, "ask-a", "5/cmd", store.ActionRunning, `{"task":5}`)
 	seedTaskAsk(t, dbURL, action.React, "react-a", "5/cmd", store.ActionPending, `{}`)
 	if err := ws.RecordAskReply(ctx, askReply("ask/ask-a/5/cmd"), nil); err != nil {
@@ -207,8 +207,8 @@ func failedAskTask(t *testing.T, mode string) (*store.Store, string) {
 	t.Helper()
 	owner, dbURL := storetest.Open(t)
 	ws := workerStore(t, owner, dbURL)
-	storetest.Exec(t, dbURL, `INSERT INTO tasks (task_key, project, title, status, mode)
-		VALUES ($1, 'gordon', 'T', 'running', $2)`, int64(transcriptTask), mode)
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (id, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES ($1, 'gordon', 'T', 'running', $2)`, int64(transcriptTask), mode)
 	seedTaskAsk(t, dbURL, action.AskSession, "ask-a", "5/cmd", store.ActionRunning, `{"task":5}`)
 	seedTaskAsk(t, dbURL, action.AskSession, "ask-b", "5/cmd", store.ActionPending, `{"task":5}`)
 	return ws, dbURL
@@ -245,8 +245,8 @@ func askReply(key string) store.TranscriptEntry {
 // seedAskTask creates the transcript task, an ask task in the backlog.
 func seedAskTask(t *testing.T, dbURL string) {
 	t.Helper()
-	storetest.Exec(t, dbURL, `INSERT INTO tasks (task_key, project, title, status, mode)
-		VALUES ($1, 'gordon', 'T', 'backlog', 'ask')`, int64(transcriptTask))
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (id, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES ($1, 'gordon', 'T', 'backlog', 'ask')`, int64(transcriptTask))
 }
 
 // seedTaskAsk queues an action of kind on Session session with value

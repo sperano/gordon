@@ -996,9 +996,7 @@ type TranscriptEntry struct {
 	// HTML for source vikunja (an imported comment), Markdown for github; for gordon, the owner's Markdown for an owner_message (a sendMessage), the agent's Markdown for an agent_reply, a notice's Markdown (a refused command's sentence too, escaped; HTML for a notice recorded before notices were Markdown), the declared steps or the run's command line and log for kind step, empty otherwise.
 	Body string `json:"body"`
 	// What deduplicates the entry; null for one recorded once. A command sent
-	// with a mutation's key is command/task/<task key>/web-<key>, the task key
-	// its key from the import or, for a task Gordon created, its Gordon id;
-	// the notice of
+	// with a mutation's key is command/task/<Gordon id>/web-<key>; the notice of
 	// a command the worker refused takes that key and /refused.
 	Key *string `json:"key,omitempty"`
 }

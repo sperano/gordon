@@ -36,8 +36,11 @@ const tokenPrefix = "gmcp1"
 const tokenSep = "_"
 
 // macContext is what a MAC signs before the task id: no other use of the
-// key can produce the same MAC.
-const macContext = "gordon-mcp/v1/task/"
+// key can produce the same MAC. Version 2 since a task's id is its Gordon
+// id: a version 1 token named a task by its former key, which may be
+// another task's Gordon id, so no token minted before is accepted (the
+// ask contexts below likewise).
+const macContext = "gordon-mcp/v2/task/"
 
 // identityMACContext is what an identity token's MAC signs before the
 // identity's name: distinct from macContext, so no task token is an
@@ -47,13 +50,13 @@ const identityMACContext = "gordon-mcp/v1/identity/"
 // askMACContext is what an ask token's MAC signs before the task id:
 // distinct from macContext, so no task token is an ask token and no ask
 // token a task token.
-const askMACContext = "gordon-mcp/v1/ask/"
+const askMACContext = "gordon-mcp/v2/ask/"
 
 // askAgentMACContext is what the MAC of an ask token naming its agent
 // (MintAskAs) signs before the task id, a slash and the agent: distinct
 // from askMACContext, so a token without its agent never passes for one
 // with it.
-const askAgentMACContext = "gordon-mcp/v1/ask-agent/"
+const askAgentMACContext = "gordon-mcp/v2/ask-agent/"
 
 // AskTokenPrefix starts an ask token's task part:
 // gmcp1_ask-<task id>_<MAC>. No identity starts with it.
@@ -118,9 +121,9 @@ type Principal struct {
 // ErrShortKey refuses a key shorter than MinKeyBytes.
 var ErrShortKey = fmt.Errorf("mcp signing key: want at least %d bytes", MinKeyBytes)
 
-// Keyring mints and verifies task tokens, gmcp1_<task key>_<MAC> (the
-// task key, or the Gordon id of a Gordon-only task), the MAC an
-// HMAC-SHA256 of the task key under the key, and identity tokens,
+// Keyring mints and verifies task tokens, gmcp1_<task id>_<MAC> (the
+// task's Gordon id), the MAC an HMAC-SHA256 of the task id under the
+// key, and identity tokens,
 // gmcp1_<identity>_<MAC> (MintIdentity, Authenticate), and ask tokens,
 // gmcp1_ask-<task>_<MAC> (MintAsk, Authenticate), each MAC under its own
 // domain so no kind passes for another. A token is deterministic (the
