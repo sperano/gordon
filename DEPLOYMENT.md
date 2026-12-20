@@ -100,7 +100,7 @@ so that two changes granting different tables edit different lines.
     platforms no longer probed)
   - `ask_drafts` (an ask's reply while its turn streams: "Ask lane";
     `UPDATE` of `body` and `updated_at` only, and `DELETE` with the
-    reply's record)
+    reply's record or the ask's dead-letter)
   - `worker_leases` (the image build scheduler's lease: `UPDATE` of
     `owner`, `token` and `lease_until`, never its `name`; nothing deleted)
   - `alert_firings` (each Alertmanager firing once: "Alert triage";
@@ -2581,7 +2581,7 @@ server do not change.
   `event: draft` without an `id:` (`{"key","author","body","at"}`, `key`
   the reply's transcript key); a reconnection sends every one again, and
   a draft gone (its reply recorded) is announced by the reply's entry
-  only. After 30 minutes it sends `event: reconnect`
+  only, and one deleted with its dead-lettered ask not at all. After 30 minutes it sends `event: reconnect`
   (`{}`) without an `id:` and closes; the browser's EventSource reconnects
   from its last cursor, and the task page suppresses the first retry status
   for this planned rotation. A read failure is logged and closes the stream;
@@ -4096,8 +4096,10 @@ at most every `asklane.DefaultDraftInterval` (1 s, on the runtime's
 event times); a new attempt saves what its replay found. A failed draft
 write is dropped (the ask goes on). Recording the reply deletes the
 draft in the same transaction, and a draft write after the reply is
-recorded writes nothing. A dead-lettered ask's draft stays. The web
-thread shows each draft at its end, chip `answering…`, until the
+recorded writes nothing. Dead-lettering an ask or a chat deletes its
+draft in the same transaction (`ActionFailed`); a page already showing
+it keeps it until reloaded, since a draft's deletion is not announced.
+The web thread shows each draft at its end, chip `answering…`, until the
 reply's entry arrives.
 
 A deferral counts no attempt, so an ask whose Session never frees up

@@ -515,7 +515,7 @@ labels, ntfy and auto-merge.
   a notice).
   While the turn runs, the text it streamed so far (the runtime's
   `assistant.delta` events) is saved as the ask's draft, throttled, which
-  the reply's record deletes.
+  the reply's record, or the ask's dead-letter, deletes.
 - `internal/globalsession`: The global chat's Session when the routing
   file gives `global_session` templates: a reconcile pass that compares
   the live Session with the owner's choice (`global_session` row) and

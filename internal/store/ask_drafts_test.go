@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 )
@@ -76,5 +77,45 @@ func TestAskDrafts(t *testing.T) {
 	}
 	if got, want := draftBodies(t, web, transcriptTask), []string{k2 + "=Other"}; !slices.Equal(got, want) {
 		t.Fatalf("drafts after the reply %q, want %q", got, want)
+	}
+}
+
+// TestFailedAskDeletesItsDraft: dead-lettering an ask, a tasked chat or
+// a chat on no task deletes the draft under its reply's key, and leaves
+// another ask's draft; a failed action of another kind deletes none.
+func TestFailedAskDeletesItsDraft(t *testing.T) {
+	const value = "5/cmd"
+	const kept = "ask/ask-a/" + value
+	for _, tc := range []struct {
+		name string
+		kind action.Kind
+		// key is the draft the claimed action's failure finds.
+		key  string
+		want []string
+	}{
+		{name: "ask", kind: action.AskSession, key: "ask/ask-b/" + value, want: []string{kept + "=Other"}},
+		{name: "tasked chat", kind: action.ChatSession, key: "ask/ask-b/" + value, want: []string{kept + "=Other"}},
+		{name: "chat on no task", kind: action.ChatSession, key: "global-chat/" + value + "/assistant",
+			want: []string{kept + "=Other"}},
+		{name: "another kind", kind: action.React, key: "ask/ask-b/" + value,
+			want: []string{kept + "=Other", "ask/ask-b/" + value + "=Partial"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			owner, dbURL := storetest.Open(t)
+			ws := workerStore(t, owner, dbURL)
+			seedTaskAsk(t, dbURL, tc.kind, "ask-b", value, store.ActionPending, `{"task":5}`)
+			for _, d := range []store.AskDraft{askDraft(kept, "Other"), askDraft(tc.key, "Partial")} {
+				if err := ws.SaveAskDraft(ctx, d); err != nil {
+					t.Fatal(err)
+				}
+			}
+			c := claimAction(t, ws, "w")
+			if err := ws.ActionFailed(ctx, c.Lease, "session failed"); err != nil {
+				t.Fatal(err)
+			}
+			if got := draftBodies(t, ws, transcriptTask); !slices.Equal(got, tc.want) {
+				t.Fatalf("drafts %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

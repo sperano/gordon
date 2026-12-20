@@ -23,7 +23,7 @@ export class ThreadState {
 	truncated = $state(false);
 	/** Each stored run's view, by Task UID, in the order the streams were created. */
 	runs: ReadonlyMap<string, StoredRunView> = $state.raw(new Map());
-	/** The replies of the asks still streaming, oldest first: a draft goes once its reply's entry is held. */
+	/** The replies of the asks still streaming, those the stream first read by key, then the others as they arrive: a draft goes once its reply's entry is held. */
 	drafts: Draft[] = $state.raw([]);
 	private readonly held = new Map<string, StoredRun>();
 	/** The ids of the entries held: the transcript is not in id order (imported entries read first, by time). */

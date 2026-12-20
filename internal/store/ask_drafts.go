@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/sperano/gordon/internal/action"
 )
 
 // AskDraft is an ask's reply while its turn still runs (ask_drafts): the
@@ -34,6 +36,21 @@ func (s *Store) SaveAskDraft(ctx context.Context, d AskDraft) error {
 // its reply.
 func deleteAskDraft(ctx context.Context, tx pgx.Tx, key string) error {
 	_, err := tx.Exec(ctx, `DELETE FROM ask_drafts WHERE key = $1`, key)
+	return err
+}
+
+// deleteFailedAskDraft deletes the draft of the dead-lettered action id
+// when it is an ask or a chat, in the transaction that fails it: no reply
+// will delete it. The draft's key is the reply's (asklane.ReplyKey:
+// ask/<session>/<value>, the Session the last segment of the target
+// kelos-session/<ns>/<name>; a chat on no task's
+// global-chat/<value>/assistant).
+func deleteFailedAskDraft(ctx context.Context, tx pgx.Tx, id int64) error {
+	_, err := tx.Exec(ctx, `DELETE FROM ask_drafts d USING actions a
+		WHERE a.id = $1 AND a.kind IN ($2, $3)
+			AND d.key IN ('ask/' || split_part(a.target, '/', 3) || '/' || a.value,
+				'global-chat/' || a.value || '/assistant')`,
+		id, string(action.AskSession), string(action.ChatSession))
 	return err
 }
 

@@ -43,7 +43,7 @@ export interface StreamHandlers {
 	entry: (entry: Entry) => void;
 	run: (header: RunStreamData) => void;
 	runEvent: (message: RunEventMessage) => void;
-	/** An ask's reply so far, again whenever its text grew. */
+	/** An ask's reply so far, again whenever its text changed. */
 	draft: (draft: Draft) => void;
 	/** The task no longer exists: the stream is closed. */
 	gone: () => void;

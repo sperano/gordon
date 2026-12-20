@@ -1,5 +1,5 @@
 // The replies of asks still streaming: the task's event stream sends each
-// ask's draft (event draft) whenever its Session's turn added text, and
+// ask's draft (event draft) whenever its Session's turn changed its text, and
 // the thread shows it at its end until the reply's entry comes.
 import type { Progress } from './commands';
 import type { Entry } from './thread';

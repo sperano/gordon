@@ -72,7 +72,7 @@ func TestDraftIntervalSkipsDeltas(t *testing.T) {
 	}
 	// Events 1 s apart: Fir (the first write, at 2 s), st (3 s: skipped),
 	// . (5 s: 3 s since), the block's end (unchanged), Sec (8 s: 3 s
-	// since), ond. (9 s: skipped), the block's end (forced, 1 s since).
+	// since), ond. (9 s: skipped), the block's end (forced, 2 s since).
 	want := []string{"Fir", "First.", "First.\n\nSec", "First.\n\nSecond."}
 	if got := draftBodies(h.store.drafts); !reflect.DeepEqual(got, want) {
 		t.Errorf("drafts %q, want %q", got, want)
@@ -105,24 +105,26 @@ func TestDraftReplayed(t *testing.T) {
 		{Type: evDelta, TurnID: "turn-2", Text: "Found"}}, block: true}
 	h := newHarness(readySession(), rt)
 	h.ex.MaxWait = time.Millisecond
-	err := h.ex.Execute(context.Background(), askAction(t))
-	if err == nil {
-		t.Fatal("ask not deferred")
-	}
+	expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), reasonError{errRunning,
+		"turn turn-2 (request gordon/2077/k1, running, message at 2026-12-07T12:00:00Z)"}, "")
 	if want := []store.AskDraft{draft("Looking.\n\nFound")}; !reflect.DeepEqual(h.store.drafts, want) {
 		t.Errorf("drafts %+v, want %+v", h.store.drafts, want)
 	}
 }
 
 // TestDraftWriteFailureKeepsTheAsk: a failed draft write neither fails
-// the ask nor counts as written: the next delta writes at once.
+// the ask nor counts as written: the failed "First." (the 5 s delta) is
+// written again by its block's end (6 s), though the text is unchanged.
 func TestDraftWriteFailureKeepsTheAsk(t *testing.T) {
 	h := newHarness(readySession(), &fakeRuntime{onMessage: streamed("turn-2", time.Second)})
-	h.store.draftErr = errDown
+	h.store.draftFail = "First."
 	if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"First", "First.", "First.\n\nSec", "First.\n\nSecond."}
+	if h.store.draftFail != "" {
+		t.Fatal("the write of \"First.\" did not fail")
+	}
+	want := []string{"Fir", "First", "First.", "First.\n\nSec", "First.\n\nSecond."}
 	if got := draftBodies(h.store.drafts); !reflect.DeepEqual(got, want) {
 		t.Errorf("drafts %q, want %q", got, want)
 	}
