@@ -40,8 +40,10 @@ function setup(tags: TaskTag[], over: Over = {}) {
 	const calls: unknown[] = [];
 	const changes: TagsState[] = [];
 	const a = api(calls, over);
-	render(TagEditor, { task: { ...thread().task, tags }, api: a, onchange: (s: TagsState) => changes.push(s) });
-	return { calls, changes, api: a };
+	const r = render(TagEditor, { task: { ...thread().task, tags }, api: a, onchange: (s: TagsState) => changes.push(s) });
+	/** Renders the task with the tags the last write answered. */
+	const answer = () => r.rerender({ task: { ...thread().task, tags: changes[changes.length - 1].tags } });
+	return { calls, changes, api: a, answer };
 }
 
 async function settle() {
@@ -101,12 +103,21 @@ describe('TagEditor', () => {
 	});
 
 	it('suggests a tag it wrote once the task no longer carries it', async () => {
-		setup([WEB]);
+		const { calls, answer } = setup([WEB]);
+		const offered = () => [...document.querySelectorAll('datalist option')].map((o) => (o as HTMLOptionElement).value);
 		await fireEvent.input(screen.getByRole('combobox', { name: 'Add a tag' }), { target: { value: 'UI' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 		await settle();
-		const options = [...document.querySelectorAll('datalist option')].map((o) => (o as HTMLOptionElement).value);
-		expect(options).toEqual(['ui']);
+		await answer();
+		expect(offered()).toEqual([]);
+		await fireEvent.click(screen.getByRole('button', { name: 'Remove tag ui' }));
+		await settle();
+		await answer();
+		expect(calls).toEqual([
+			['1', ['web', 'ui']],
+			['1', ['web']]
+		]);
+		expect(offered()).toEqual(['ui']);
 	});
 
 	it('reads the existing tags once, on first focus, and offers those the task lacks', async () => {
