@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/sperano/gordon/internal/dispatch"
@@ -166,5 +167,20 @@ func TestApplyWritesOnlyAValidEdit(t *testing.T) {
 	})
 	if !errors.Is(err, failed) {
 		t.Fatalf("Apply with a failed write = %v, want the write's error", err)
+	}
+}
+
+// TestColorPresetsAreACopyOfTheStores: settings' presets equal the
+// store's but share no array with them, so a write to one leaves the
+// tags' default palette as it is.
+func TestColorPresetsAreACopyOfTheStores(t *testing.T) {
+	if !slices.Equal(ColorPresets, store.ColorPresets) {
+		t.Fatalf("ColorPresets %v, want the store's %v", ColorPresets, store.ColorPresets)
+	}
+	saved := store.ColorPresets[0]
+	ColorPresets[0] = "#ffffff"
+	t.Cleanup(func() { ColorPresets[0] = saved })
+	if store.ColorPresets[0] != saved {
+		t.Fatalf("store.ColorPresets[0] = %q after writing settings' copy, want %q", store.ColorPresets[0], saved)
 	}
 }

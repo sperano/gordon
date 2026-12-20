@@ -91,6 +91,27 @@ describe('TagsCard', () => {
 		expect((screen.getByLabelText('Name of front') as HTMLInputElement).value).toBe('front');
 	});
 
+	it('keeps a saved row disabled until the tags are read again', async () => {
+		const answers: ((tags: Tag[]) => void)[] = [];
+		const a = api([], {
+			list: vi.fn(() => new Promise<Tag[]>((resolve) => answers.push(resolve)))
+		});
+		render(TagsCard, { api: a });
+		answers[0]([WEB]);
+		await settle();
+		const field = screen.getByLabelText('Name of web') as HTMLInputElement;
+		await fireEvent.input(field, { target: { value: 'front' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await settle();
+		expect(answers.length).toBe(2);
+		expect(field.disabled).toBe(true);
+		expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+		answers[1]([{ ...WEB, name: 'front' }]);
+		await settle();
+		expect((screen.getByLabelText('Name of front') as HTMLInputElement).disabled).toBe(false);
+		expect(a.update).toHaveBeenCalledTimes(1);
+	});
+
 	it('shows a refused save on its row', async () => {
 		const a = api([[API, WEB]], {
 			update: vi.fn(async () => {

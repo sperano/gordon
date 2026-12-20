@@ -9,8 +9,12 @@
 		api: TagsApi;
 		/** The colours offered before the free picker. */
 		presets: string[];
-		/** Called once a save or deletion went through: the list is read again. */
-		onchange: () => void;
+		/**
+		 * Called once a save or deletion went through: the list is read
+		 * again. The row stays disabled until it settles, so a second Save
+		 * never sends the name this one just replaced.
+		 */
+		onchange: () => Promise<void> | void;
 	}
 
 	let { tag, api, presets, onchange }: Props = $props();
@@ -32,7 +36,7 @@
 		error = undefined;
 		try {
 			await write();
-			onchange();
+			await onchange();
 		} catch (e) {
 			error = failure(e);
 		} finally {

@@ -34,8 +34,9 @@ var ProjectColors = []string{"violet", "teal", "orange", "pink", "blue", "green"
 
 // ColorPresets are the RGB colors the settings page offers before its
 // free picker, in the order it shows them, for a project and for a tag
-// alike (store.ColorPresets).
-var ColorPresets = store.ColorPresets
+// alike (a copy of store.ColorPresets, so a write to one never changes
+// the other).
+var ColorPresets = slices.Clone(store.ColorPresets)
 
 // rgbColor is an RGB project color as an HTML color input gives it.
 var rgbColor = regexp.MustCompile(`^#[0-9a-f]{6}$`)

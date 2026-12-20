@@ -147,7 +147,12 @@ type TagEdit struct {
 // updateTag renames tag $1 to $2 and recolours it $3 (NULL keeps its
 // colour), the tasks carrying it following the rename (ON UPDATE
 // CASCADE).
-const updateTag = `UPDATE tags SET name = $2, color = COALESCE($3, color) WHERE name = $1`
+// It answers the tag as listTags reads it, from the same statement, so a
+// write landing after it commits cannot change the answer.
+const updateTag = `UPDATE tags g SET name = $2, color = COALESCE($3, g.color) WHERE g.name = $1
+	RETURNING g.name, g.color,
+	(SELECT count(*) FROM task_tags tt JOIN tasks t ON t.id = tt.task_id
+		WHERE tt.tag = $1 AND t.deleted_at IS NULL)`
 
 // tagsLock is the advisory lock key every write of the tags table takes
 // (SetTaskTags, UpdateTag, DeleteTag), held until it commits: a tag is
@@ -195,34 +200,21 @@ func (s *Store) UpdateTag(ctx context.Context, name string, e TagEdit) (Tag, err
 	if e.Color != nil && !ValidTagColor(*e.Color) {
 		return Tag{}, ErrBadTagColor
 	}
-	tag, err := s.execLockedTags(ctx, updateTag, old, n, e.Color)
+	var g Tag
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockTags(ctx, tx); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, updateTag, old, n, e.Color).Scan(&g.Name, &g.Color, &g.Tasks)
+	})
 	var pg *pgconn.PgError
 	switch {
 	case errors.As(err, &pg) && pg.Code == uniqueViolation:
 		return Tag{}, ErrTagExists
-	case err != nil:
-		return Tag{}, fmt.Errorf("updating tag %q: %w", old, err)
-	case tag.RowsAffected() == 0:
-		return Tag{}, ErrNoTag
-	}
-	return s.tag(ctx, n)
-}
-
-// readTag reads tag $1 as listTags reads each.
-const readTag = `SELECT g.name, g.color,
-	(SELECT count(*) FROM task_tags tt JOIN tasks t ON t.id = tt.task_id
-		WHERE tt.tag = g.name AND t.deleted_at IS NULL)
-	FROM tags g WHERE g.name = $1`
-
-// tag reads tag name; ErrNoTag when there is none.
-func (s *Store) tag(ctx context.Context, name string) (Tag, error) {
-	var g Tag
-	err := s.pool.QueryRow(ctx, readTag, name).Scan(&g.Name, &g.Color, &g.Tasks)
-	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return Tag{}, ErrNoTag
 	case err != nil:
-		return Tag{}, fmt.Errorf("reading tag %q: %w", name, err)
+		return Tag{}, fmt.Errorf("updating tag %q: %w", old, err)
 	}
 	return g, nil
 }
