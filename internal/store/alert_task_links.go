@@ -28,14 +28,11 @@ func linkAlertTask(ctx context.Context, tx pgx.Tx, id int64) error {
 	if err != nil {
 		return err
 	}
-	ids, err := matchingAlertBatches(ctx, tx, description, createdAt)
+	ids, err := matchingAlertBatches(ctx, tx, id, description, createdAt)
 	if err != nil {
 		return err
 	}
 	for _, batch := range ids {
-		if batch == id {
-			continue
-		}
 		if _, err := writeEdge(ctx, tx, min(id, batch), RelationRelated, max(id, batch), false); err != nil {
 			return err
 		}
@@ -53,7 +50,7 @@ var alertCauseTokens = regexp.MustCompile(`[` + keyChars + `]+`)
 
 // matchingAlertBatches uses whole cause keys, deduplicating and sorting
 // batches so relations and transcript locks are taken in a stable order.
-func matchingAlertBatches(ctx context.Context, tx pgx.Tx, description string, createdAt time.Time) ([]int64, error) {
+func matchingAlertBatches(ctx context.Context, tx pgx.Tx, id int64, description string, createdAt time.Time) ([]int64, error) {
 	causes := alertCauseTokens.FindAllString(description, -1)
 	if len(causes) == 0 {
 		return nil, nil
@@ -63,10 +60,10 @@ func matchingAlertBatches(ctx context.Context, tx pgx.Tx, description string, cr
       CROSS JOIN LATERAL (
         SELECT ab.task_id FROM alert_batches ab
         WHERE ab.causes @> ARRAY[c.cause] AND ab.task_id IS NOT NULL
-          AND ab.created_at <= $2
+          AND ab.created_at <= $2 AND ab.task_id <> $3
           AND EXISTS (SELECT 1 FROM tasks bt WHERE bt.id = ab.task_id)
         ORDER BY ab.created_at DESC, ab.id DESC LIMIT 1
-      ) b ORDER BY b.task_id`, causes, createdAt)
+      ) b ORDER BY b.task_id`, causes, createdAt, id)
 	if err != nil {
 		return nil, err
 	}

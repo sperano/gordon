@@ -1134,6 +1134,9 @@ quote `{{.alerts}}`.
   backfilled by `202612200417_alert_batch_links.sql`, choosing the latest
   batch preceding each triage task; tasks without matching cause keys
   cannot be inferred.
+  Self-matches are excluded before choosing the latest batch;
+  `202612200515_alert_batch_self_fallback.sql` repairs historical cases
+  where a self-match hid an older batch for the same cause.
 - **The limit.** At `max_runs_per_day` batches in the rolling 24 hours
   (the alert triage's own, apart from the pod watcher's), nothing is
   dropped: the causes stay queued, one notice on the newest batch's task

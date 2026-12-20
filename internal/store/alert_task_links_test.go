@@ -215,10 +215,12 @@ func TestCreateTriageTaskRetrySkipsSelfBatch(t *testing.T) {
 	const cause = "alert/Crash/apps/web"
 	const otherCause = "alert/Down/apps/db"
 	const key = "alert-batch:self"
-	id := linkBatch(t, dbURL, key, "2026-12-01T00:00:00Z", cause)
+	const selfOnly = "alert/Self/apps/only"
+	older := linkBatch(t, dbURL, "alert-batch:older", "2026-11-30T00:00:00Z", cause)
+	id := linkBatch(t, dbURL, key, "2026-12-01T00:00:00Z", cause, selfOnly)
 	other := linkBatch(t, dbURL, "alert-batch:other", "2026-12-01T00:00:00Z", otherCause)
 	storetest.Exec(t, dbURL, `UPDATE tasks SET description = $2,
- created_at = '2026-12-02T00:00:00Z' WHERE id = $1`, id, cause+" "+otherCause)
+ created_at = '2026-12-02T00:00:00Z' WHERE id = $1`, id, cause+" "+otherCause+" "+selfOnly)
 	storetest.Exec(t, dbURL, `INSERT INTO task_labels (task_id, title, created_by)
  VALUES ($1, 'cluster-triage', 'gordon')`, id)
 	for range 2 {
@@ -229,11 +231,14 @@ func TestCreateTriageTaskRetrySkipsSelfBatch(t *testing.T) {
 		}
 	}
 	got, err := s.RelatedViews(ctx, id)
-	if err != nil || len(got) != 1 || got[0].Task.ID != other || got[0].Kind != store.RelatedRelated {
-		t.Fatalf("relations = %+v, %v; want batch %d", got, err, other)
+	if err != nil || len(got) != 2 || got[0].Task.ID != older || got[1].Task.ID != other || got[0].Kind != store.RelatedRelated || got[1].Kind != store.RelatedRelated {
+		t.Fatalf("relations = %+v, %v; want batches %d and %d", got, err, older, other)
 	}
 	if n := notices(t, dbURL, id, "alert-triage-task"); n != 0 {
 		t.Fatalf("self notices = %d, want 0", n)
+	}
+	if n := notices(t, dbURL, older, "alert-triage-task"); n != 1 {
+		t.Fatalf("older notices = %d, want 1", n)
 	}
 	if n := notices(t, dbURL, other, "alert-triage-task"); n != 1 {
 		t.Fatalf("other notices = %d, want 1", n)

@@ -142,3 +142,41 @@ func assertBackfillHasCauseIndex(t *testing.T, dbURL string) {
   CREATE TRIGGER require_alert_cause_index BEFORE INSERT ON task_relations
     FOR EACH ROW EXECUTE FUNCTION require_alert_cause_index()`)
 }
+
+func TestAlertBatchLinksBackfillSkipsSelfBeforeSelectingLatest(t *testing.T) {
+	dbURL := storetest.Database(t)
+	s, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.MigrateV2Before(ctx, "202612200515_alert_batch_self_fallback.sql"); err != nil {
+		t.Fatal(err)
+	}
+	const cause = "alert/Crash/apps/web"
+	const selfOnly = "alert/Self/apps/only"
+	old := linkBatch(t, dbURL, "alert-batch:old", "2026-11-30T00:00:00Z", cause)
+	latest := linkBatch(t, dbURL, "alert-batch:latest", "2026-12-01T00:00:00Z", cause)
+	id := linkBatch(t, dbURL, "alert-batch:self", "2026-12-02T00:00:00Z", cause, selfOnly)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET description = $2,
+ created_at = '2026-12-03T00:00:00Z' WHERE id = $1`, id, cause+" "+selfOnly)
+	storetest.Exec(t, dbURL, `INSERT INTO task_labels (task_id, title, created_by)
+ VALUES ($1, 'cluster-triage', 'gordon')`, id)
+	for range 2 {
+		if _, err := s.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.RelatedViews(ctx, id)
+	if err != nil || len(got) != 1 || got[0].Task.ID != latest || got[0].Kind != store.RelatedRelated {
+		t.Fatalf("relations = %+v, %v; want batch %d", got, err, latest)
+	}
+	for _, batch := range []int64{old, id} {
+		if n := notices(t, dbURL, batch, "alert-triage-task"); n != 0 {
+			t.Fatalf("batch %d notices = %d, want 0", batch, n)
+		}
+	}
+	if n := notices(t, dbURL, latest, "alert-triage-task"); n != 1 {
+		t.Fatalf("latest notices = %d, want 1", n)
+	}
+}
