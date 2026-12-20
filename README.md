@@ -155,8 +155,9 @@ labels, ntfy and auto-merge.
   request's manual build, or a reject listing its body's problems); the
   Renovate major tasks (one per major update a
   Renovate pull request of an opted-in repository proposes); the model-free
-  commands (`task-command`: start, cancel, restart (the latest run, which
-  failed, submitted again), close as won't do, re-review,
+  commands (`task-command`: start, cancel, restart (the latest model run,
+  `route.RestartFamilies`, which failed, submitted again), close as
+  won't do, re-review,
   merge when green, set relation (refused with `relation-cycle` when a
   parent or a blocker would close a cycle, from the fresh task and Gordon's
   stored relations: `Store.RelationReaches`), run steps, retract queued
@@ -609,8 +610,8 @@ labels, ntfy and auto-merge.
   but a workstation agent's identity, which reaches the lifecycle tools
   below.
   They are `start_task` (with an optional agent), `cancel_task`,
-  `restart_task` (the task's latest run, which failed, submitted
-  again), `close_task`, `complete_task` and `delete_task`
+  `restart_task` (the task's latest model run, which failed,
+  submitted again), `close_task`, `complete_task` and `delete_task`
   (`ask_lifecycle.go`),
   each refusing an archived task at once but `cancel_task`, which the
   worker decides.
@@ -1042,7 +1043,8 @@ labels, ntfy and auto-merge.
   and the one-click commands (`CommandRow.svelte`: start, highlighted, on an
   open task not running, what the board's drag to running sends
   (`startTask`; none for an archived task), restart (`restartTask`, on
-  an open task neither archived nor deleted whose latest run failed),
+  an open task neither archived nor deleted whose latest model run
+  failed),
   re-review, auto merge
   (`mergeWhenGreen`; pressed while it is on, when a click turns it off:
   `cancelMergeWhenGreen`), close as done, close as won't do, cancel, delete

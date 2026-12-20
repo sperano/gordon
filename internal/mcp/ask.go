@@ -22,8 +22,9 @@ import (
 // create_subtasks' wake, no post_comment (the ask's reply is its
 // comment) and no tool that declares or lists steps (only run_steps, the
 // owner's go). A run of a task starts only from what it sends for the
-// owner: a start (start_task), or a do message (send_do), which starts a
-// task not started and resumes one that has already run.
+// owner: a start (start_task), a restart of its failed latest run
+// (restart_task), or a do message (send_do), which starts a task not
+// started and resumes one that has already run.
 var askToolNames = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolListSubtasks,
 	ToolListAttachments, ToolGetAttachment, ToolCreateSubtask, ToolSetRelation, ToolSetFlag, ToolCreateSubtasks,
 	ToolMoveTask, ToolCreateTask, ToolGitHubRateLimits, ToolSearchTasks}

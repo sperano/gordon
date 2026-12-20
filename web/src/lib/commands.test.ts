@@ -126,7 +126,7 @@ describe('commandsApi', () => {
 		expect(bodies).toEqual([{ query: MOVE_MUTATION, variables: { id: '1', key: 'k5', project: 'dummy' } }]);
 	});
 
-	it.each<RowCommand>(['rereview', 'mergeWhenGreen', 'cancelMergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask', 'startTask', 'deleteTask'])('sends %s as its mutation', async (command) => {
+	it.each<RowCommand>(['rereview', 'mergeWhenGreen', 'cancelMergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask', 'startTask', 'restartTask', 'deleteTask'])('sends %s as its mutation', async (command) => {
 		const bodies: unknown[] = [];
 		const receipt = { task: '1', command, duplicate: true };
 		expect(await commandsApi(answering({ [command]: receipt }, bodies)).command(command, '1', 'k3')).toEqual(receipt);
