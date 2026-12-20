@@ -51,13 +51,13 @@ func TestSetAccount(t *testing.T) {
 		t.Errorf("resources %+v, want the choices and primary", got)
 	}
 	setAccount(t, s, key, "")
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE task_key = 12 AND account IS NULL AND cores = 'cores-2'`); n != 1 {
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE id = 12 AND account IS NULL AND cores = 'cores-2'`); n != 1 {
 		t.Errorf("%d rows with account NULL and cores kept, want 1", n)
 	}
 	if _, err := s.SetAccount(ctx, "task/13", "k", 13, "primary"); err != nil {
 		t.Errorf("SetAccount without a row = %v, want nothing written", err)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE task_key = 13`); n != 0 {
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE id = 13`); n != 0 {
 		t.Errorf("%d rows of task 13, want none", n)
 	}
 	if got := accountOf(t, s, 13); got != "" {
@@ -101,7 +101,7 @@ func TestSetAccountSuperseded(t *testing.T) {
 // task view read the row's account.
 func TestTaskReadsCarryTheAccount(t *testing.T) {
 	owner, web, dbURL := webStore(t)
-	storetest.Exec(t, dbURL, `UPDATE tasks SET account = 'primary' WHERE task_key = 101`)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET account = 'primary' WHERE id = 101`)
 	linked, err := owner.LinkedTask(ctx, 101, "gordon")
 	if err != nil || linked.Resources.Account != "primary" {
 		t.Fatalf("LinkedTask = %+v, %v; want account primary", linked.Resources, err)

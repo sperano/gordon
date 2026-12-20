@@ -46,13 +46,13 @@ type StreamClaim struct {
 // it ended.
 const streamCandidates = `candidates AS (
 		SELECT DISTINCT ON (r.task_uid) r.task_uid, r.name,
-			coalesce(nullif((r.identity->>'task_id')::bigint, 0), t.task_key) AS task_key, r.updated_at,
+			coalesce(nullif((r.identity->>'task_id')::bigint, 0), t.id) AS task_key, r.updated_at,
 			CASE WHEN r.state = 'finished' THEN 2 WHEN r.family = ANY($1::text[]) THEN 0 ELSE 1 END AS rank,
 			coalesce(rs.lease_until, r.created_at) AS since
 		FROM runs r LEFT JOIN run_streams rs ON rs.task_uid = r.task_uid
 			LEFT JOIN tasks t ON t.id = (r.identity->>'gordon_task_id')::bigint
 		WHERE r.task_uid ~ '^[0-9a-f-]+$'
-			AND coalesce(nullif((r.identity->>'task_id')::bigint, 0), t.task_key, 0) > 0
+			AND coalesce(nullif((r.identity->>'task_id')::bigint, 0), t.id, 0) > 0
 			AND (r.state <> 'finished' OR r.task_exists OR rs.task_uid IS NOT NULL)
 			AND (rs.task_uid IS NULL OR (rs.ended = '' AND (rs.lease_until IS NULL OR rs.lease_until < now())))
 		ORDER BY r.task_uid, r.updated_at

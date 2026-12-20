@@ -83,7 +83,7 @@ func (s *Store) TaskBriefByKey(ctx context.Context, key int64) (TaskBrief, error
 	var b TaskBrief
 	var text *string
 	var format string
-	err := s.pool.QueryRow(ctx, `SELECT title, description, description_format FROM tasks WHERE task_key = $1`,
+	err := s.pool.QueryRow(ctx, `SELECT title, description, description_format FROM tasks WHERE id = $1`,
 		key).Scan(&b.Title, &text, &format)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TaskBrief{}, ErrNoTask
@@ -151,7 +151,7 @@ func editDescription(ctx context.Context, q descriptionQuerier, id int64, text, 
 	var archived, limited, changed bool
 	err := q.QueryRow(ctx, `WITH t AS (SELECT id, archived_at IS NOT NULL AS archived,
 			(description, description_format) IS DISTINCT FROM ($2, $3) AS differs,
-			$5 >= 0 AND (SELECT count(*) FROM transcript_entries e WHERE e.task_key = tasks.task_key
+			$5 >= 0 AND (SELECT count(*) FROM transcript_entries e WHERE e.task_key = tasks.id
 				AND e.kind = 'command' AND e.detail = $6 AND e.author = $4
 				AND e.at > now() - make_interval(secs => $7)) >= $5 AS at_limit
 			FROM tasks WHERE id = $1),

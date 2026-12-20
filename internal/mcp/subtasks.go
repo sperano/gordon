@@ -202,7 +202,7 @@ func (a waitArgs) check() *toolError {
 }
 
 // waitForSubtasks queues the wake request of the token's own task over
-// its subtasks task_ids (Gordon ids; the command takes task keys).
+// its subtasks task_ids (Gordon ids, as the command takes them).
 func (s *Server) waitForSubtasks(ctx context.Context, task int64, raw json.RawMessage) (any, *toolError) {
 	var a waitArgs
 	t, err := s.own(ctx, task, raw, &a)

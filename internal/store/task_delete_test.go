@@ -95,13 +95,13 @@ func TestCompleteDeleteKeepsTheFirstTime(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	syncAs(t, s, dbURL, taskRow(5, store.StatusWaitingOnYou))
 	first := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
-	storetest.Exec(t, dbURL, `UPDATE tasks SET deleted_at = $2 WHERE task_key = $1`, int64(5), first)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET deleted_at = $2 WHERE id = $1`, int64(5), first)
 	accept(t, s, "k")
 	if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, deleteOf(5)); err != nil {
 		t.Fatal(err)
 	}
 	var at time.Time
-	storetest.QueryRow(t, dbURL, `SELECT deleted_at FROM tasks WHERE task_key = $1`, []any{int64(5)}, &at)
+	storetest.QueryRow(t, dbURL, `SELECT deleted_at FROM tasks WHERE id = $1`, []any{int64(5)}, &at)
 	if !at.Equal(first) {
 		t.Fatalf("deleted_at %v, want the first %v", at, first)
 	}

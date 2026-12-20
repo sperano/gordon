@@ -11,7 +11,7 @@ import (
 )
 
 // RecordPullRequest records an agent pull request (its head branch names
-// its task by Gordon id; the table is keyed by its ledger key) as read
+// its task by Gordon id, which keys the table) as read
 // fresh from GitHub: its head, its state and, read
 // withFiles, its changed files (else the files last read stay). A merged
 // pull request stays merged. When this read finds it merged or closed,
@@ -28,8 +28,10 @@ func (s *Store) RecordPullRequest(ctx context.Context, pr event.PullRequest, wit
 		files = append([]string{}, pr.Files...)
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		task, err := resolveTask(ctx, tx, ref)
-		if err != nil || task == 0 {
+		task := ref.ID
+		var exists bool
+		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tasks WHERE id = $1)`, task).Scan(&exists)
+		if err != nil || !exists {
 			return err
 		}
 		var old *string
@@ -61,11 +63,11 @@ func (s *Store) RecordPullRequest(ctx context.Context, pr event.PullRequest, wit
 func wakeSiblingPRs(ctx context.Context, tx pgx.Tx, task int64, closed event.PullRequest) error {
 	rows, err := tx.Query(ctx, `SELECT DISTINCT f.repository, f.number, c.id, f.head_sha
 		FROM pull_request_files f
-		JOIN tasks c ON c.task_key = f.task_key
+		JOIN tasks c ON c.id = f.task_key
 		JOIN task_relations r ON r.task_id = c.id AND r.kind = 'parent'
 		WHERE f.state = 'open' AND f.task_key <> $1 AND r.other_id IN (
 			SELECT pr.other_id FROM task_relations pr JOIN tasks me ON me.id = pr.task_id
-			WHERE me.task_key = $1 AND pr.kind = 'parent')
+			WHERE me.id = $1 AND pr.kind = 'parent')
 		ORDER BY 1, 2`, task)
 	if err != nil {
 		return err
@@ -94,7 +96,7 @@ func wakeSiblingPRs(ctx context.Context, tx pgx.Tx, task int64, closed event.Pul
 	return err
 }
 
-// Siblings reads, for the tasks ids (task keys), each one's row status
+// Siblings reads, for the tasks ids (Gordon ids), each one's row status
 // ("" without a row), the tasks of ids blocking it, and its recorded
 // pull requests; Index and Done are left to the caller.
 func (s *Store) Siblings(ctx context.Context, ids []int64) ([]route.Sibling, error) {
@@ -114,7 +116,7 @@ func (s *Store) Siblings(ctx context.Context, ids []int64) ([]route.Sibling, err
 }
 
 func (s *Store) siblingStatuses(ctx context.Context, ids []int64, byID map[int64]*route.Sibling) error {
-	rows, err := s.pool.Query(ctx, `SELECT task_key, status FROM tasks WHERE task_key = ANY($1)`, ids)
+	rows, err := s.pool.Query(ctx, `SELECT id, status FROM tasks WHERE id = ANY($1)`, ids)
 	if err != nil {
 		return err
 	}
@@ -128,9 +130,9 @@ func (s *Store) siblingStatuses(ctx context.Context, ids []int64, byID map[int64
 }
 
 func (s *Store) siblingEdges(ctx context.Context, ids []int64, byID map[int64]*route.Sibling) error {
-	rows, err := s.pool.Query(ctx, `SELECT c.task_key, b.task_key FROM task_relations r
+	rows, err := s.pool.Query(ctx, `SELECT c.id, b.id FROM task_relations r
 		JOIN tasks c ON c.id = r.task_id JOIN tasks b ON b.id = r.other_id
-		WHERE r.kind = 'blocked_by' AND c.task_key = ANY($1) AND b.task_key = ANY($1)
+		WHERE r.kind = 'blocked_by' AND c.id = ANY($1) AND b.id = ANY($1)
 		ORDER BY 1, 2`, ids)
 	if err != nil {
 		return err
@@ -160,7 +162,7 @@ func (s *Store) siblingPRs(ctx context.Context, ids []int64, byID map[int64]*rou
 }
 
 // OpenPullRequestFiles is the web role's read of the files the open
-// recorded pull requests of the tasks ids (task keys) change, by task,
+// recorded pull requests of the tasks ids (Gordon ids) change, by task,
 // each once, sorted; a task without one is absent.
 func (s *Store) OpenPullRequestFiles(ctx context.Context, ids []int64) (map[int64][]string, error) {
 	rows, err := s.pool.Query(ctx, `SELECT task_key, array_agg(DISTINCT f ORDER BY f)

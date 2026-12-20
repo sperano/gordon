@@ -391,7 +391,7 @@ func TestWaitDecidedAfterTheRunEnded(t *testing.T) {
 func taskStatus(t *testing.T, dbURL string, task int64) string {
 	t.Helper()
 	var st string
-	storetest.QueryRow(t, dbURL, `SELECT status FROM tasks WHERE task_key = $1`, []any{task}, &st)
+	storetest.QueryRow(t, dbURL, `SELECT status FROM tasks WHERE id = $1`, []any{task}, &st)
 	return st
 }
 
@@ -401,7 +401,7 @@ func TestBackstopFiresAMissedWake(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	complete(t, s, "k1", proposals("k1", subtaskParent, true, approved))
 	sub := link(t, s, dbURL, "k1", 0, route.StatusRunning)
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'done' WHERE task_key = $1`, sub)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'done' WHERE id = $1`, sub)
 	for i, want := range []int{1, 0} {
 		if n, err := s.FirePendingWakes(ctx, 10); err != nil || n != want {
 			t.Fatalf("pass %d fired %d, %v; want %d", i, n, err, want)
@@ -443,7 +443,7 @@ func TestGoOnAnArchivedParentKeepsItsStatus(t *testing.T) {
 	complete(t, s, "k1", proposals("k1", subtaskParent, true, approved))
 	link(t, s, dbURL, "k1", 0, route.StatusBacklog)
 	complete(t, s, "k2", proposals("k2", subtaskParent, true, proposed))
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2, archived_at = now() WHERE task_key = $1`,
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2, archived_at = now() WHERE id = $1`,
 		subtaskParent, route.StatusWaitingOnYou)
 	got := complete(t, s, "a", decide("a", true))
 	if got.StatusChange != nil || taskStatus(t, dbURL, subtaskParent) != route.StatusWaitingOnYou {

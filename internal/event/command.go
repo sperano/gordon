@@ -277,7 +277,7 @@ type Command struct {
 	// Subtasks are a create-subtasks' subtasks; nil for any other
 	// command.
 	Subtasks *CommandSubtasks `json:"subtasks,omitempty"`
-	// WaitFor are the task keys of the subtasks a wait-for-subtasks
+	// WaitFor are the Gordon ids of the subtasks a wait-for-subtasks
 	// waits for: empty waits for every agent subtask of the task no wake
 	// reported yet.
 	WaitFor []int64 `json:"wait_for,omitempty"`

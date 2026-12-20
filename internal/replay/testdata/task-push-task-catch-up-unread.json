@@ -80,12 +80,7 @@
         "waiting_on_you",
         "review",
         "ready_to_merge"
-      ],
-      "seed": {
-        "project": "dotfiles",
-        "title": "",
-        "mode": "implement"
-      }
+      ]
     }
   }
 }

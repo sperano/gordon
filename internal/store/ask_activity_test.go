@@ -23,7 +23,7 @@ func askEntry(t *testing.T, dbURL string, taskID int64, minute int, source store
 // another Session's and the entries that are no ask are left out.
 func TestAskActivity(t *testing.T) {
 	owner, web, dbURL := webStore(t)
-	storetest.Exec(t, dbURL, `UPDATE tasks SET project = 'vigie' WHERE task_key = 106`)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET project = 'vigie' WHERE id = 106`)
 	if got, err := web.AskActivity(ctx, "gordon", "ask-gordon"); err != nil || got.LastAsk != nil || got.LastReply != nil {
 		t.Fatalf("AskActivity of a silent project = %+v, %v; want nothing", got, err)
 	}

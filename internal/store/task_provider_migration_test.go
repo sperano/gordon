@@ -143,6 +143,8 @@ func TestTaskProviderTranscriptMigration(t *testing.T) {
 	if err := s.MigrateV2Before(ctx, taskProviderTranscriptMigration); err != nil {
 		t.Fatal(err)
 	}
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (id, vikunja_id, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES (7, 7, 'gordon', 'T', 'backlog', 'do')`)
 	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, key) VALUES
 		(7, 'gordon', 'notice', 'post-notice:vikunja/task/7:ready'),
 		(7, 'gordon', 'notice', 'post-notice:vikunja/project/3:x'),

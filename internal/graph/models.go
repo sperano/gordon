@@ -4,7 +4,7 @@ package graph
 // relations, pull requests, runs and transcript resolved on demand.
 type Task struct {
 	TaskSummary
-	// Key is the task's task key (store.TaskRow.Key), which its runs,
+	// Key is the task's Gordon id (store.TaskRow.Key), which its runs,
 	// pull requests and subtasks are recorded under; not in the schema.
 	Key               int64
 	Description       *string

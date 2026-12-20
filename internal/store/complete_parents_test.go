@@ -34,13 +34,13 @@ func TestCompleteParentsListsOpenParentsOfClosedSubtasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range rows {
-		storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE task_key = $1`, r.Key, string(r.Status))
+		storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE id = $1`, r.Key, string(r.Status))
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET archived_at = now() WHERE task_key = 230`)
-	storetest.Exec(t, dbURL, `UPDATE tasks SET deleted_at = now() WHERE task_key = 240`)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET archived_at = now() WHERE id = 230`)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET deleted_at = now() WHERE id = 240`)
 	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'waiting_on_you' WHERE origin = 'global-chat'`)
 	storetest.Exec(t, dbURL, `INSERT INTO task_relations (task_id, kind, other_id)
-		SELECT c.id, 'parent', g.id FROM tasks c, tasks g WHERE c.task_key = 251 AND g.origin = 'global-chat'`)
+		SELECT c.id, 'parent', g.id FROM tasks c, tasks g WHERE c.id = 251 AND g.origin = 'global-chat'`)
 	var chatSubtasks int
 	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM task_relations r JOIN tasks g ON g.id = r.other_id
 		WHERE g.origin = 'global-chat'`, nil, &chatSubtasks)

@@ -22,8 +22,13 @@ const stopReadingVikunja = "202612170304_stop_reading_vikunja.sql"
 // kept apart from stopReadingVikunja's exclusive lock on tasks.
 const backfillTaskCreators = "202612170338_backfill_task_creators.sql"
 
+// untilRekey is the migration re-keying every task by its Gordon id: the
+// tests of the migrations before it read the task keys they left.
+const untilRekey = "202612170633_key_tasks_by_id.sql"
+
 // migratedFromBefore opens a database migrated up to before, lets seed
 // write into it, then applies every migration and connects to it.
+
 func migratedFromBefore(t *testing.T, before string, seed func(dbURL string)) (*store.Store, *pgx.Conn, string) {
 	t.Helper()
 	return migratedBetween(t, before, "", seed)
@@ -64,7 +69,7 @@ func migratedBetween(t *testing.T, before, until string, seed func(dbURL string)
 // its key, without a creator.
 func TestStopReadingVikunjaKeepsKeysAndCreators(t *testing.T) {
 	var gordonOnly int64
-	_, conn, _ := migratedFromBefore(t, stopReadingVikunja, func(dbURL string) {
+	_, conn, _ := migratedBetween(t, stopReadingVikunja, untilRekey, func(dbURL string) {
 		seedImportedTask(t, dbURL, 301, `{"id":301,"created_by":{"username":"eric"}}`)
 		seedImportedTask(t, dbURL, 302, `{"id":302}`)
 		storetest.QueryRow(t, dbURL, `INSERT INTO tasks (project, title, status, mode, create_key)

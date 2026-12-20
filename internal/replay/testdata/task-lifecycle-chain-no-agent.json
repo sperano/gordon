@@ -92,12 +92,7 @@
         "queued",
         "running",
         "waiting_on_you"
-      ],
-      "seed": {
-        "project": "hollingsworth",
-        "title": "",
-        "mode": "implement"
-      }
+      ]
     }
   }
 }

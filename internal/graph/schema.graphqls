@@ -875,9 +875,7 @@ type TranscriptEntry {
   body: String!
   """
   What deduplicates the entry; null for one recorded once. A command sent
-  with a mutation's key is command/task/<task key>/web-<key>, the task key
-  its key from the import or, for a task Gordon created, its Gordon id;
-  the notice of
+  with a mutation's key is command/task/<Gordon id>/web-<key>; the notice of
   a command the worker refused takes that key and /refused.
   """
   key: String

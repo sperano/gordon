@@ -204,8 +204,8 @@ type WakeResult struct {
 	Title    string         `json:"title"`
 	Mode     string         `json:"mode"`
 	Outcome  SubtaskOutcome `json:"outcome"`
-	// TaskID is the subtask's Gordon id and Subtask its task key, 0
-	// for a proposal never created.
+	// TaskID and Subtask are the subtask's Gordon id, 0 for a proposal
+	// never created.
 	TaskID  int64  `json:"task_id,omitempty"`
 	Subtask int64  `json:"subtask,omitempty"`
 	Status  string `json:"status,omitempty"`
@@ -226,7 +226,7 @@ type FiredWake struct {
 // no-go. The store holds the caps and the transitions: a write the
 // ledger refuses at commit leaves the decision without its actions.
 type SubtaskWrites struct {
-	// Parent is the task's task key.
+	// Parent is the task's Gordon id.
 	Parent int64 `json:"parent"`
 	// Batch is the create-subtasks' key; Proposals its subtasks.
 	Batch     string        `json:"batch,omitempty"`

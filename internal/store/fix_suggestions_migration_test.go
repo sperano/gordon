@@ -41,7 +41,7 @@ func TestMigrateFixSuggestionsAfterAPITokens(t *testing.T) {
 	}
 	var project, task bool
 	storetest.QueryRow(t, dbURL, `SELECT fix_suggestions FROM project_settings WHERE project = 'gordon'`, nil, &project)
-	storetest.QueryRow(t, dbURL, `SELECT flag_fix_suggestions FROM tasks WHERE task_key = 42`, nil, &task)
+	storetest.QueryRow(t, dbURL, `SELECT flag_fix_suggestions FROM tasks WHERE title = 'T'`, nil, &task)
 	if !project || !task {
 		t.Fatalf("after 0017: project fix_suggestions = %t, task flag_fix_suggestions = %t; want both on", project, task)
 	}

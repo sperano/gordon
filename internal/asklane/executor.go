@@ -68,11 +68,10 @@ type Store interface {
 	// SaveAskDraft replaces an ask's draft: its reply so far, which the
 	// web thread shows while the turn runs (RecordAskReply deletes it).
 	SaveAskDraft(ctx context.Context, d store.AskDraft) error
-	// TaskByKey is the Gordon id (and row) of the task keyed key (its
-	// task key, or a Gordon-only task's Gordon id), which the message
-	// names; pgx.ErrNoRows when it has no row yet.
+	// TaskByKey is the Gordon id (and row) of the task of Gordon id taskID, which
+	// the message names; pgx.ErrNoRows when it has no row yet.
 	TaskByKey(ctx context.Context, taskID int64) (int64, store.TaskRow, error)
-	// GlobalChatTask is the global chat task's Gordon id and task key
+	// GlobalChatTask is the global chat task's Gordon id, twice
 	// (store.ErrNoGlobalChat without one).
 	GlobalChatTask(ctx context.Context) (id, key int64, err error)
 }

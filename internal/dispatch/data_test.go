@@ -38,7 +38,7 @@ func TestTaskRunsGetTheirMCPToken(t *testing.T) {
 	b := dispatch.Builder{Routing: profile.Defaults(), Config: tokenConfig(t, run.TaskImplement),
 		MCPTokens: minter{&minted}}
 	rn, _ := preparedBy(t, b, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
-	if !strings.HasSuffix(rn.Task.Spec.Prompt, "\nmcp-token=tok-1624") || len(minted) != 1 || minted[0] != taskID {
+	if !strings.HasSuffix(rn.Task.Spec.Prompt, "\nmcp-token=tok-2051") || len(minted) != 1 || minted[0] != taskID {
 		t.Fatalf("prompt %q, minted %v", rn.Task.Spec.Prompt, minted)
 	}
 }

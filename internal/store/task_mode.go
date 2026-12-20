@@ -25,7 +25,7 @@ func (s *Store) SetTaskMode(ctx context.Context, target, key string, taskKey int
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE tasks SET mode = $2, ops_target = nullif($3, ''), updated_at = now()
-			WHERE task_key = $1 AND (mode <> $2 OR ops_target IS DISTINCT FROM nullif($3, ''))`,
+			WHERE id = $1 AND (mode <> $2 OR ops_target IS DISTINCT FROM nullif($3, ''))`,
 			taskKey, string(mode), opsTarget); err != nil {
 			return fmt.Errorf("set mode of task %d: %w", taskKey, err)
 		}
@@ -38,7 +38,7 @@ func (s *Store) SetTaskMode(ctx context.Context, target, key string, taskKey int
 // taskKey's row; ErrNoTaskRow when it has none.
 func (s *Store) TaskModeOf(ctx context.Context, taskKey int64) (TaskMode, string, error) {
 	var mode, opsTarget string
-	err := s.pool.QueryRow(ctx, `SELECT mode, coalesce(ops_target, '') FROM tasks WHERE task_key = $1`,
+	err := s.pool.QueryRow(ctx, `SELECT mode, coalesce(ops_target, '') FROM tasks WHERE id = $1`,
 		taskKey).Scan(&mode, &opsTarget)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", ErrNoTaskRow

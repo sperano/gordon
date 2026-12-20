@@ -382,7 +382,7 @@ func TestDeclareStepsLocksTheRowFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // rolled back below
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE task_key = $1 FOR UPDATE`, stepsTask); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE id = $1 FOR UPDATE`, stepsTask); err != nil {
 		t.Fatal(err)
 	}
 	var xid string

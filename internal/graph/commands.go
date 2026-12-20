@@ -98,7 +98,7 @@ func badCommand(err error) error {
 	return fmt.Errorf("%w: %s", ErrBadCommand, strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 }
 
-// taskKey is the task key (store.TaskRow.Key) of the task id, which
+// taskKey is the Gordon id (store.TaskRow.Key) of the task id, which
 // commands name it by; missing when there is no such task.
 func (r *Resolver) taskKey(ctx context.Context, id ID, missing error) (int64, error) {
 	v, err := r.Store.TaskView(ctx, int64(id))
