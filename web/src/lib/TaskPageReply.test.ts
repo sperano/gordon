@@ -67,6 +67,12 @@ const pending = () => screen.queryByRole('list', { name: 'Messages being sent' }
 const threadText = () => screen.getByRole('list', { name: 'Thread' }).textContent?.replace(/\s+/g, ' ') ?? '';
 
 describe('TaskPage reply box', () => {
+	it("leaves the focus out of a project task's reply box", async () => {
+		setup();
+		await settle();
+		expect(document.activeElement).not.toBe(screen.getByRole('textbox', { name: 'Message' }));
+	});
+
 	it('sends an ask by default, shows it waiting, then in the thread once Gordon recorded it', async () => {
 		const { commands, emit } = setup();
 		await settle();
