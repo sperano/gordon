@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
@@ -88,20 +90,22 @@ func TestCreateTriageTaskDoesNotLinkUnrelatedWork(t *testing.T) {
 	}
 }
 
-// A missing batch task must roll back the new task, its other relation,
+// A failed relation must roll back the new task, its other relation,
 // and the notice already written in the same create transaction.
 func TestCreateTriageTaskLinkFailureRollsBack(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	const missingBatchTask = 9000000
 	batch := linkBatch(t, dbURL, "alert-batch:1", "2026-12-01T00:00:00Z", "alert/Crash/apps/web")
-	storetest.Exec(t, dbURL, `INSERT INTO alert_batches (created_at, task_id, causes)
-  VALUES ('2026-12-01T00:00:00Z', $1, ARRAY['alert/Down/apps/db'])`, missingBatchTask)
+	failing := linkBatch(t, dbURL, "alert-batch:failure", "2026-12-01T00:00:00Z", "alert/Down/apps/db")
+	storetest.Exec(t, dbURL, fmt.Sprintf(`ALTER TABLE task_relations ADD CONSTRAINT reject_test_batch
+ CHECK (task_id <> %d AND other_id <> %d)`, failing, failing))
 	desc := "alert/Crash/apps/web alert/Down/apps/db"
 	_, created, err := s.CreateGordonTask(ctx, store.NewGordonTask{CreateKey: "task:rollback",
 		Row:    store.TaskRow{Project: "gordon", Title: "T", Description: &desc},
 		Labels: []store.TaskLabel{{Title: route.ClusterTriageLabel, CreatedBy: alertAuthor}}})
-	if created || !errors.Is(err, store.ErrNoTask) {
-		t.Fatalf("create = %v, %v; want ErrNoTask", created, err)
+	var pgErr *pgconn.PgError
+	const checkViolation = "23514"
+	if created || !errors.As(err, &pgErr) || pgErr.Code != checkViolation || pgErr.ConstraintName != "reject_test_batch" {
+		t.Fatalf("create = %v, %v; want reject_test_batch check violation", created, err)
 	}
 	if _, ok, err := s.GordonTaskByCreateKey(ctx, "task:rollback"); err != nil || ok {
 		t.Fatalf("rolled back task = %v, %v", ok, err)
@@ -146,5 +150,61 @@ func TestCreateTriageTaskRetryRepairsStoredTaskLinks(t *testing.T) {
 	}
 	if got, err := s.RelatedViews(ctx, later); err != nil || len(got) != 0 {
 		t.Fatalf("later batch = %+v, %v", got, err)
+	}
+}
+
+func TestCreateTriageTaskSkipsMissingBatchTasks(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	s := workerStore(t, owner, dbURL)
+	const cause = "alert/Crash/apps/web"
+	const orphanCause = "alert/Down/apps/db"
+	const missingTask = 9000000
+	batch := linkBatch(t, dbURL, "alert-batch:valid", "2026-12-01T00:00:00Z", cause)
+	storetest.Exec(t, dbURL, `INSERT INTO alert_batches (created_at, task_id, causes)
+ VALUES ('2026-12-02T00:00:00Z', $1, $2)`, missingTask, []string{cause, orphanCause})
+	description := cause + " " + orphanCause
+	id, created, err := s.CreateGordonTask(ctx, store.NewGordonTask{CreateKey: "task:orphan",
+		Row:    store.TaskRow{Project: "gordon", Title: "Fix", Description: &description},
+		Labels: []store.TaskLabel{{Title: route.ClusterTriageLabel, CreatedBy: alertAuthor}}})
+	if err != nil || !created {
+		t.Fatalf("create = %d, %v, %v", id, created, err)
+	}
+	got, err := s.RelatedViews(ctx, id)
+	if err != nil || len(got) != 1 || got[0].Task.ID != batch || got[0].Kind != store.RelatedRelated {
+		t.Fatalf("relations = %+v, %v; want batch %d", got, err, batch)
+	}
+	if n := notices(t, dbURL, batch, "alert-triage-task"); n != 1 {
+		t.Fatalf("notices = %d, want 1", n)
+	}
+	if n := notices(t, dbURL, missingTask, "alert-triage-task"); n != 0 {
+		t.Fatalf("orphan notices = %d", n)
+	}
+}
+
+func TestCreateTriageTaskRetrySkipsDeletedTask(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	s := workerStore(t, owner, dbURL)
+	const cause = "alert/Crash/apps/web"
+	const key = "task:deleted"
+	batch := linkBatch(t, dbURL, "alert-batch:valid", "2026-12-01T00:00:00Z", cause)
+	var id int64
+	storetest.QueryRow(t, dbURL, `INSERT INTO tasks
+ (project, title, mode, status, create_key, description, created_at, deleted_at)
+ VALUES ('gordon', 'Fix', 'do', 'backlog', $1, $2, '2026-12-02T00:00:00Z', '2026-12-03T00:00:00Z') RETURNING id`, []any{key, cause}, &id)
+	storetest.Exec(t, dbURL, `INSERT INTO task_labels (task_id, title, created_by)
+ VALUES ($1, 'cluster-triage', 'gordon')`, id)
+	got, created, err := s.CreateGordonTask(ctx, store.NewGordonTask{CreateKey: key,
+		Row:    store.TaskRow{Project: "gordon", Title: "Retry", Description: store.FillDescription(cause)},
+		Labels: []store.TaskLabel{{Title: route.ClusterTriageLabel, CreatedBy: alertAuthor}}})
+	if err != nil || created || got != id {
+		t.Fatalf("retry = %d, %v, %v; want %d, false, nil", got, created, err, id)
+	}
+	var relations int
+	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM task_relations WHERE task_id = $1 OR other_id = $1`, []any{id}, &relations)
+	if relations != 0 {
+		t.Fatalf("relations = %d", relations)
+	}
+	if n := notices(t, dbURL, batch, "alert-triage-task"); n != 0 {
+		t.Fatalf("notices = %d", n)
 	}
 }

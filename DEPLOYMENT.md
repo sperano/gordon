@@ -1109,7 +1109,8 @@ quote `{{.alerts}}`.
   configuration's `alert-triage` template, whose data adds `task`,
   `batch`, `alerts` (one Markdown line per key, in backticks) and
   `causes`: never an alert's free text. A successful triage run finishes
-  the batch; a failed run leaves it waiting on the owner. Batch tasks
+  the batch; a failed run leaves it waiting on the owner unless a limit stop
+  queues it for restart. Batch tasks
   are omitted from the board, inbox, task search and project lists,
   but their direct pages, relations, run events and `/cost` remain.
   When a `cluster-triage` task is created, each whole cause key in its
@@ -1117,7 +1118,15 @@ quote `{{.alerts}}`.
   and records a one-line notice there, atomically with task creation.
   A retry repairs missing links using the stored task and its creation time,
   without duplicate relations or notices. Exact-cause lookups use the GIN
-  index added by `202612200427_alert_batch_cause_index.sql`. These are shared-cause
+  index added by `202612200427_alert_batch_cause_index.sql`.
+  This transactional index build deliberately takes a `SHARE` lock on
+  `alert_batches`: writes from old pods wait until the migration commits;
+  reads continue. Lock acquisition times out after 500 ms so deployment can
+  retry; that timeout does not bound the build once locked. Build time grows
+  with batch history. The migration runner
+  commits schema changes and their version together, so it cannot use
+  `CREATE INDEX CONCURRENTLY`.
+  These are shared-cause
   links, not proof of which run filed the task. Historical links are
   backfilled by `202612200417_alert_batch_links.sql`, choosing the latest
   batch preceding each triage task; tasks without matching cause keys

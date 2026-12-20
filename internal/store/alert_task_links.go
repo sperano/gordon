@@ -61,6 +61,7 @@ func matchingAlertBatches(ctx context.Context, tx pgx.Tx, description string, cr
         SELECT ab.task_id FROM alert_batches ab
         WHERE ab.causes @> ARRAY[c.cause] AND ab.task_id IS NOT NULL
           AND ab.created_at <= $2
+          AND EXISTS (SELECT 1 FROM tasks bt WHERE bt.id = ab.task_id)
         ORDER BY ab.created_at DESC, ab.id DESC LIMIT 1
       ) b ORDER BY b.task_id`, causes, createdAt)
 	if err != nil {

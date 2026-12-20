@@ -36,6 +36,7 @@ func TestAlertBatchLinksBackfill(t *testing.T) {
 		return id
 	}
 	second := create(cause, "2026-12-03T00:00:00Z", true, false)
+	storetest.Exec(t, dbURL, `UPDATE task_labels SET created_by = 'triage-agent' WHERE task_id = $1`, second)
 	matching := create("<code>"+cause+"</code>", "2026-12-03T00:00:00Z", true, false)
 	create(cause+"-api", "2026-12-03T00:00:00Z", true, false)
 	create("prefix/"+cause, "2026-12-03T00:00:00Z", true, false)
@@ -72,6 +73,12 @@ func TestAlertBatchLinksBackfill(t *testing.T) {
 		[]any{fmt.Sprintf("gordon/alert-triage-task/%d/%d", latest, second)}, &body)
 	if want := fmt.Sprintf("Triage task for this batch: [task %d](/tasks/%d).", second, second); body != want {
 		t.Fatalf("new notice = %q, want %q", body, want)
+	}
+	var author string
+	storetest.QueryRow(t, dbURL, `SELECT author FROM transcript_entries WHERE key = $1`,
+		[]any{fmt.Sprintf("gordon/alert-triage-task/%d/%d", latest, second)}, &author)
+	if author != "triage-agent" {
+		t.Fatalf("author = %q, want triage-agent", author)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE detail = 'alert-triage-task'`); n != 2 {
 		t.Fatalf("notices = %d", n)
