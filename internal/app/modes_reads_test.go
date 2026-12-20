@@ -17,6 +17,10 @@ func TestWorkerReadsWiresEveryReader(t *testing.T) {
 	s := &store.Store{}
 	var cfg config.Worker
 	cfg.Routing.Projects = []profile.Project{{Name: "gordon"}}
+	cfg.Routing.PostMergeSteps = profile.PostMergeSteps{
+		Runner:  profile.StepRunner{Type: "just-runner", Image: "example/steps:1", CredentialType: "none"},
+		Recipes: []profile.Recipe{{Name: "dns", Profile: "steps", Projects: []string{"gordon"}}},
+	}
 	r := workerReads(cfg, s, true)
 	readers := map[string]any{"Store": r.Store, "Steps": r.Steps, "Commands": r.Commands,
 		"Descriptions": r.Descriptions, "Subtasks": r.Subtasks, "RateLimits": r.RateLimits, "Requests": r.Requests}
@@ -24,6 +28,9 @@ func TestWorkerReadsWiresEveryReader(t *testing.T) {
 		if got != any(s) {
 			t.Errorf("%s = %#v, want the worker's store", name, got)
 		}
+	}
+	if !reflect.DeepEqual(r.StepRules.Allowlist, cfg.Routing.PostMergeSteps) {
+		t.Errorf("StepRules.Allowlist = %#v, want the routing's post_merge_steps %#v", r.StepRules.Allowlist, cfg.Routing.PostMergeSteps)
 	}
 	if !r.StepRules.ArgoCD {
 		t.Error("StepRules.ArgoCD = false, want true with ArgoCD syncs")
