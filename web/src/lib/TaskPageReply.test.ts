@@ -18,6 +18,7 @@ function setup(t: Thread = thread(), api: Partial<CommandsApi> = {}) {
 		command: vi.fn(async (c) => receipt(c)),
 		setAgent: vi.fn(async () => receipt('set-agent')),
 		setResources: vi.fn(async () => receipt('set-resources')),
+		setAccount: vi.fn(async () => receipt('set-account')),
 		moveTask: vi.fn(async () => receipt('move')),
 		setMode: vi.fn(async () => receipt('set-mode')),
 		outcome: vi.fn(async () => ({ state: 'waiting' as const })),
@@ -67,6 +68,12 @@ const pending = () => screen.queryByRole('list', { name: 'Messages being sent' }
 const threadText = () => screen.getByRole('list', { name: 'Thread' }).textContent?.replace(/\s+/g, ' ') ?? '';
 
 describe('TaskPage reply box', () => {
+	it("leaves the focus out of a project task's reply box", async () => {
+		setup();
+		await settle();
+		expect(document.activeElement).not.toBe(screen.getByRole('textbox', { name: 'Message' }));
+	});
+
 	it('sends an ask by default, shows it waiting, then in the thread once Gordon recorded it', async () => {
 		const { commands, emit } = setup();
 		await settle();
@@ -409,7 +416,8 @@ describe('TaskPage command row', () => {
 		const { commands, emit, status } = setup(thread({ task: { ...thread().task, status: 'WAITING_ON_YOU' } }));
 		await settle();
 		const select = screen.getByRole('combobox', { name: 'Change agent' });
-		expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Change agent…', 'claude-sonnet', 'gpt-sol']);
+		expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['claude-opus', 'claude-sonnet', 'gpt-sol']);
+		expect((select as HTMLSelectElement).value).toBe('');
 		await fireEvent.change(select, { target: { value: 'gpt-sol' } });
 		await settle();
 		expect(commands.setAgent).toHaveBeenCalledWith('1', 'k1', 'gpt-sol');

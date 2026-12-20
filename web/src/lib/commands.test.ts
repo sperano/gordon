@@ -13,6 +13,7 @@ import {
 	hasLiveRun,
 	MAX_MESSAGE_BYTES,
 	MOVE_MUTATION,
+	SET_ACCOUNT_MUTATION,
 	moveTargets,
 	resourcesChangeable,
 	resourcesLabel,
@@ -103,6 +104,18 @@ describe('commandsApi', () => {
 		]);
 		await api.setResources('1', 'k7', { cores: '', memory: '16Gi' });
 		expect(bodies[1]).toEqual({ query: SET_RESOURCES_MUTATION, variables: { id: '1', key: 'k7', cores: '', memory: '16Gi' } });
+	});
+
+	it('sets the account named, none as empty', async () => {
+		const bodies: unknown[] = [];
+		const receipt = { task: '1', command: 'set-account', duplicate: false };
+		const api = commandsApi(answering({ setAccount: receipt }, bodies));
+		expect(await api.setAccount('1', 'k8', 'secondary')).toEqual(receipt);
+		await api.setAccount('1', 'k9', '');
+		expect(bodies).toEqual([
+			{ query: SET_ACCOUNT_MUTATION, variables: { id: '1', key: 'k8', account: 'secondary' } },
+			{ query: SET_ACCOUNT_MUTATION, variables: { id: '1', key: 'k9', account: '' } }
+		]);
 	});
 
 	it('moves the task to the project named', async () => {

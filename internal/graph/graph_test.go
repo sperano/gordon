@@ -504,7 +504,7 @@ func TestProjects(t *testing.T) {
 	other := view(2, store.StatusBacklog, 0)
 	other.Row.Project = "courge"
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusBacklog, 0), other, view(3, store.StatusDone, 0)}}
-	wantData(t, run(t, s, `{ projects }`), `{"projects":["courge","gordon"]}`)
+	wantData(t, run(t, s, `{ projects }`), `{"projects":["courge","gordon","wiki"]}`)
 }
 
 func TestTaskGraphHasEachSubtasksLastMessage(t *testing.T) {

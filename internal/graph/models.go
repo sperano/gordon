@@ -26,4 +26,8 @@ type Task struct {
 	// (taskChoices).
 	CoreChoices   []CoreChoice
 	MemoryChoices []MemoryChoice
+	// Account is the name of the task's account choice, nil for none;
+	// AccountChoices the accounts setAccount takes (taskAccounts).
+	Account        *string
+	AccountChoices []AccountChoice
 }

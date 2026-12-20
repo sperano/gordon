@@ -40,9 +40,18 @@ CREATE FUNCTION pg_temp.rekey_target(moved bigint) RETURNS bigint LANGUAGE sql S
     SELECT coalesce((SELECT id FROM tasks WHERE task_key = moved - pg_temp.rekey_offset()), moved)
 $$;
 
--- rekey re-keys column col of table tbl in the two passes.
+-- rekey re-keys column col of table tbl in the two passes. A table's
+-- task column is vikunja_id on a database this migration reaches before
+-- 202612170732_task_key_columns (a fresh one, by name), task_key on one
+-- it reaches after (a deployed one), where
+-- 202612192226_drop_task_key_vikunja_id may have dropped vikunja_id;
+-- with both, task_key_sync copies task_key into vikunja_id.
 CREATE FUNCTION pg_temp.rekey(tbl text, col text) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
+    IF col = 'vikunja_id' AND EXISTS (SELECT 1 FROM pg_attribute
+        WHERE attrelid = to_regclass(tbl) AND attname = 'task_key' AND NOT attisdropped) THEN
+        col := 'task_key';
+    END IF;
     EXECUTE format('UPDATE %1$I SET %2$I = %2$I + pg_temp.rekey_offset() WHERE pg_temp.rekey_moved(%2$I)',
         tbl, col);
     EXECUTE format('UPDATE %1$I SET %2$I = pg_temp.rekey_target(%2$I) WHERE %2$I > pg_temp.rekey_offset()',
@@ -164,7 +173,13 @@ CREATE OR REPLACE FUNCTION global_chat_task_key() RETURNS bigint LANGUAGE sql ST
     SELECT id FROM tasks WHERE origin = 'global-chat'
 $$;
 
--- What the triggers write for a task is its Gordon id.
+-- What the triggers write for a task is its Gordon id. Those writing a
+-- thread or a snooze (task_snooze_activity, transcript_description_edit,
+-- transcript_subtask_event) name a task column, which is vikunja_id or
+-- task_key as above: 202612170832_task_triggers_by_id, keyed after
+-- every migration that defines them, defines them on task_key. Until
+-- it runs, they write tasks.task_key, the Gordon id once the last step
+-- below runs.
 CREATE OR REPLACE FUNCTION subtask_wake_cancel() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
     SET search_path = "$user", public AS $$
 BEGIN
@@ -172,32 +187,6 @@ BEGIN
     WHERE parent = NEW.id AND state = 'pending';
     RETURN NULL;
 END $$;
-
-CREATE OR REPLACE FUNCTION task_snooze_activity() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path = "$user", public AS $$
-BEGIN
-    UPDATE tasks SET snoozed_until = NULL
-    WHERE id = NEW.vikunja_id AND snoozed_until IS NOT NULL;
-    RETURN NULL;
-END $$;
-
-CREATE OR REPLACE FUNCTION transcript_description_edit() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path = "$user", public AS $$
-BEGIN
-    PERFORM transcript_lock(NEW.id);
-    INSERT INTO transcript_entries (vikunja_id, source, kind, author, detail, body)
-    VALUES (NEW.id, 'gordon', 'command', coalesce(NEW.description_edited_by, ''), 'edit-description',
-        coalesce(NEW.description, ''));
-    RETURN NULL;
-END $$;
-
-CREATE OR REPLACE FUNCTION transcript_subtask_event(child bigint, parent bigint, change text) RETURNS void
-    LANGUAGE sql AS $$
-    SELECT transcript_lock(parent);
-    INSERT INTO transcript_entries (vikunja_id, source, kind, detail, ref, body)
-    SELECT parent, 'gordon', 'subtask_event', change, child::text, c.title
-    FROM tasks c WHERE c.id = child AND EXISTS (SELECT 1 FROM tasks p WHERE p.id = parent)
-$$;
 
 -- Last, every task's key is its Gordon id, for the previous release's
 -- pods; a task one of them inserts takes its id (tasks_task_key_default)

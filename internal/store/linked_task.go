@@ -35,7 +35,7 @@ type LinkedTask struct {
 	// FixSuggestions is the task row's fix-suggestions flag; without a
 	// row the project's setting, DefaultFixSuggestions without settings.
 	FixSuggestions bool
-	// Resources are the task row's cores and memory choices: none when
+	// Resources are the task row's cores, memory and account choices: none when
 	// there is no task, no row yet, or a row without a choice.
 	Resources route.Resources
 }
@@ -53,19 +53,20 @@ func (s *Store) LinkedTask(ctx context.Context, taskID int64, project string) (L
 			coalesce((SELECT flag_fix_suggestions FROM tasks WHERE id = $1),
 				(SELECT fix_suggestions FROM project_settings WHERE project = $2), $3),
 			coalesce((SELECT cores FROM tasks WHERE id = $1), ''),
-			coalesce((SELECT memory FROM tasks WHERE id = $1), '')`,
+			coalesce((SELECT memory FROM tasks WHERE id = $1), ''),
+			coalesce((SELECT account FROM tasks WHERE id = $1), '')`,
 		taskID, project, DefaultFixSuggestions).Scan(&t.Project, &t.Agent, &t.DefaultAgent, &t.FixSuggestions,
-		&t.Resources.Cores, &t.Resources.Memory)
+		&t.Resources.Cores, &t.Resources.Memory, &t.Resources.Account)
 	return t, err
 }
 
-// TaskResources reads the cores and memory choices of the row of the task
-// keyed taskID: none when it has no row or the row no
+// TaskResources reads the cores, memory and account choices of the row
+// of the task keyed taskID: none when it has no row or the row no
 // choice.
 func (s *Store) TaskResources(ctx context.Context, taskID int64) (route.Resources, error) {
 	var r route.Resources
-	err := s.pool.QueryRow(ctx, `SELECT coalesce(cores, ''), coalesce(memory, '') FROM tasks WHERE id = $1`,
-		taskID).Scan(&r.Cores, &r.Memory)
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(cores, ''), coalesce(memory, ''), coalesce(account, '')
+		FROM tasks WHERE id = $1`, taskID).Scan(&r.Cores, &r.Memory, &r.Account)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return route.Resources{}, nil
 	}

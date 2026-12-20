@@ -6,14 +6,17 @@
 	// board's drag to running would. The agent select changes the agent (the
 	// model) the task's next runs take, the mode select between do and an
 	// ops target (the owner's alone), the cores and memory selects the
-	// resources they request; the project select moves a misfiled task to
+	// resources they request; the agent, cores and memory selects show the
+	// task's own. The project select moves a misfiled task to
 	// another routed project at once. A toggle (auto merge) shows
 	// pressed while its setting is on, and a click then turns it off.
 	// Results have no Dismiss: the page clears each on its own
 	// (commandFadeMs).
 	import { MODE_SLOT, type ModeChoice } from './taskmode';
 	import {
+		ACCOUNT_SLOT,
 		AGENT_SLOT,
+		type AccountOptions,
 		MOVE_SLOT,
 		notDoneText,
 		RESOURCES_SLOT,
@@ -24,17 +27,25 @@
 	} from './commands';
 	import type { Tracked } from './outbox.svelte';
 	import ResourceSelects from './ResourceSelects.svelte';
+	import AccountSelect from './AccountSelect.svelte';
+
+	// How the agent select shows a task without an agent of its own.
+	const DEFAULT_AGENT_LABEL = 'default agent';
 
 	interface Props {
 		commands: RowCommandSpec[];
 		/** The agents the task can be set to. */
 		agents?: string[];
+		/** The task's agent, null for the project's default: the agent select shows it. */
+		agent?: string | null;
 		/** The modes the task can be set to. */
 		modes?: ModeChoice[];
 		/** The projects the task can be moved to. */
 		projects?: string[];
 		/** The cores and memory the task can be set to; none when it cannot change. */
 		resources?: ResourceOptions;
+		/** The accounts the task can be set to; none when it cannot change. */
+		accounts?: AccountOptions;
 		/** The row's commands sent, oldest first, with what the transcript says of each. */
 		sent: Tracked[];
 		/** The commands still on their way: their buttons wait. */
@@ -49,14 +60,18 @@
 		onmove?: (project: string) => void;
 		/** Sets the task's cores and memory. */
 		onresources?: (choice: ResourceChoice) => void;
+		/** Sets the task's account choice ('' for none). */
+		onaccount?: (account: string) => void;
 	}
 
 	let {
 		commands,
 		agents = [],
+		agent = null,
 		modes = [],
 		projects = [],
 		resources,
+		accounts,
 		sent,
 		busy,
 		onsend,
@@ -64,12 +79,14 @@
 		onagent,
 		onmode,
 		onmove,
-		onresources
+		onresources,
+		onaccount
 	}: Props = $props();
 
+	const hasAccounts = $derived(!!accounts && accounts.choices.length > 0);
 	const hasResources = $derived(!!resources && (resources.cores.length > 0 || resources.memory.length > 0));
 	const offers = $derived(
-		commands.length > 0 || agents.length > 0 || modes.length > 0 || projects.length > 0 || hasResources
+		commands.length > 0 || agents.length > 0 || modes.length > 0 || projects.length > 0 || hasResources || hasAccounts
 	);
 
 	let confirming = $state<RowCommandSpec | undefined>();
@@ -84,7 +101,7 @@
 
 	function setAgent(e: Event & { currentTarget: HTMLSelectElement }) {
 		const agent = e.currentTarget.value;
-		// The select always shows its prompt: the header shows the task's agent.
+		// The select always shows the task's agent until the change lands.
 		e.currentTarget.value = '';
 		if (agent) {
 			onagent?.(agent);
@@ -131,7 +148,7 @@
 						disabled={busy.has(AGENT_SLOT)}
 						onchange={setAgent}
 					>
-						<option value="" disabled>Change agent…</option>
+						<option value="" disabled>{agent ?? DEFAULT_AGENT_LABEL}</option>
 						{#each agents as a (a)}
 							<option value={a}>{a}</option>
 						{/each}
@@ -159,6 +176,15 @@
 						live={resources.live}
 						disabled={busy.has(RESOURCES_SLOT)}
 						onchoose={(choice) => onresources?.(choice)}
+					/>
+				{/if}
+				{#if accounts && hasAccounts}
+					<AccountSelect
+						choices={accounts.choices}
+						current={accounts.current}
+						live={accounts.live}
+						disabled={busy.has(ACCOUNT_SLOT)}
+						onchoose={(account) => onaccount?.(account)}
 					/>
 				{/if}
 				{#if projects.length > 0}

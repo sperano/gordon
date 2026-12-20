@@ -8,7 +8,8 @@ import (
 )
 
 // ValidateRunners refuses a runner whose arch_images names an empty or
-// padded architecture or an empty image. Runners are checked in key order, so
+// padded architecture or an empty image, or whose accounts are invalid
+// (validateAccounts). Runners are checked in key order, so
 // the error reported is stable.
 func (c Config) ValidateRunners() error {
 	for _, name := range slices.Sorted(maps.Keys(c.Runners)) {
@@ -23,6 +24,9 @@ func (c Config) ValidateRunners() error {
 			if strings.TrimSpace(images[arch]) == "" {
 				return fmt.Errorf("runners: %s: arch_images %q has an empty image", name, arch)
 			}
+		}
+		if err := validateAccounts(name, c.Runners[name]); err != nil {
+			return err
 		}
 	}
 	return nil

@@ -32,11 +32,22 @@ const RUNNING = rowCommands('RUNNING', [], LIVE);
 const BACKLOG = rowCommands('BACKLOG', [], []);
 
 describe('CommandRow', () => {
-	it('sets the agent picked, then shows its prompt again', async () => {
+	it('shows the task\'s agent, or the default agent without one', async () => {
+		const props = { commands: [], agents: ['claude-sonnet'], sent: [], busy: new Set<string>(), onsend: vi.fn(), onretry: vi.fn() };
+		const { rerender } = render(CommandRow, { ...props, agent: 'gpt-sol' });
+		const select = screen.getByRole('combobox', { name: 'Change agent' }) as HTMLSelectElement;
+		expect([...select.options].map((o) => o.textContent)).toEqual(['gpt-sol', 'claude-sonnet']);
+		expect(select.value).toBe('');
+		await rerender({ ...props, agent: null });
+		expect([...select.options].map((o) => o.textContent)).toEqual(['default agent', 'claude-sonnet']);
+	});
+
+	it('sets the agent picked, then shows the task\'s again', async () => {
 		const onagent = vi.fn();
 		render(CommandRow, {
 			commands: [],
 			agents: ['claude-sonnet', 'gpt-sol'],
+			agent: 'gpt-sol',
 			sent: [],
 			busy: new Set<string>(),
 			onsend: vi.fn(),
@@ -47,6 +58,7 @@ describe('CommandRow', () => {
 		await fireEvent.change(select, { target: { value: 'claude-sonnet' } });
 		expect(onagent).toHaveBeenCalledWith('claude-sonnet');
 		expect(select.value).toBe('');
+		expect(select.selectedOptions[0].textContent).toBe('gpt-sol');
 	});
 
 	it('sets the mode picked at once, then shows its prompt again', async () => {

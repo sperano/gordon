@@ -82,8 +82,8 @@ describe('TaskHeader', () => {
 			memoryChoices: [{ name: 'memory-16', memory: '16Gi', default: true }]
 		});
 		expect([...container.querySelectorAll('.fields > *')].map((c) => c.textContent).slice(3, 5)).toEqual([
-			'default (1 core)',
-			'memory default (16Gi)'
+			'1 core',
+			'memory 16Gi'
 		]);
 		expect([...container.querySelectorAll('.fields > *')].map((c) => c.getAttribute('title')).slice(3, 5)).toEqual([
 			'The cores its runs request: without a choice, the default',
@@ -192,5 +192,16 @@ describe('TaskHeader ops mode', () => {
 		const task = { ...t.task, mode: 'OPS' as const, opsTarget: 'ANSIBLE' as const };
 		const { container } = render(TaskHeader, { task, relations: t.relations, pullRequests: [] });
 		expect(container.querySelector('.fields > .chip.info')?.textContent).toBe('ops · ansible');
+	});
+
+	it('shows when the task was created and last updated, as ages with their times on hover', () => {
+		const t = thread();
+		const task = { ...t.task, createdAt: '2026-12-03T12:00:00Z', updatedAt: '2026-12-06T09:30:00Z' };
+		const now = Date.parse('2026-12-06T12:00:00Z');
+		const { container } = render(TaskHeader, { task, relations: t.relations, pullRequests: [], now });
+		expect(container.querySelector('.dates')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('created 3d ago · updated 2h ago');
+		const times = [...container.querySelectorAll('.dates time')];
+		expect(times.map((e) => e.getAttribute('datetime'))).toEqual(['2026-12-03T12:00:00Z', '2026-12-06T09:30:00Z']);
+		expect(times.map((e) => e.getAttribute('title'))).toEqual(['Dec 3, 2026, 12:00 UTC', 'Dec 6, 2026, 09:30 UTC']);
 	});
 });

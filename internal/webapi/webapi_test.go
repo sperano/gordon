@@ -72,7 +72,7 @@ func TestOnlyTheOwnerIsAnswered(t *testing.T) {
 		http.StatusForbidden, ErrForbidden)
 	wantRefusal(t, serve(h, http.MethodGet, "/api/tasks/1/events", "mallory", ""), http.StatusForbidden, ErrForbidden)
 	rec := serve(h, http.MethodPost, PathGraphQL, owner, query("{ projects }"))
-	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"data":{"projects":[]}}` {
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"data":{"projects":["gordon"]}}` {
 		t.Fatalf("owner's query = %d %q, want 200 with the projects", rec.Code, rec.Body.String())
 	}
 }

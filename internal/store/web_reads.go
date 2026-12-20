@@ -103,7 +103,7 @@ type ParentView struct {
 const taskViewColumns = `t.id, t.id, t.project, t.title, t.status, t.mode, coalesce(t.ops_target, ''),
 	coalesce(t.agent, ''),
 	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, coalesce(t.cores, ''),
-	coalesce(t.memory, ''), t.flag_auto_merge, coalesce(t.origin, ''), t.created_at, t.updated_at,
+	coalesce(t.memory, ''), coalesce(t.account, ''), t.flag_auto_merge, coalesce(t.origin, ''), t.created_at, t.updated_at,
 	t.archived_at IS NOT NULL, t.deleted_at IS NOT NULL,
 	CASE WHEN t.snoozed_until > now() THEN t.snoozed_until END, t.snoozed_for_blockers, ` + openBlockers + `,
 	coalesce(t.priority, ''), ` + awaitingApproval
@@ -130,7 +130,7 @@ func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 	var status, mode, origin, priority string
 	dest := append(leading, &v.ID, &v.Row.Key, &v.Row.Project, &v.Row.Title, &status, &mode, &v.Row.OpsTarget,
 		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &v.Row.Cores,
-		&v.Row.Memory, &v.Row.AutoMerge, &origin, &v.CreatedAt,
+		&v.Row.Memory, &v.Row.Account, &v.Row.AutoMerge, &origin, &v.CreatedAt,
 		&v.UpdatedAt, &v.Archived, &v.Deleted, &v.Snooze.Until, &v.Snooze.ForBlockers, &v.OpenBlockers, &priority,
 		&v.AwaitingApproval)
 	err := row.Scan(dest...)

@@ -34,7 +34,7 @@ type Query {
   board(project: String): Board!
   "The parent page: a task, its subtasks with their last message and the blocked-by edges between them; null when there is no such task."
   taskGraph(id: ID!): TaskGraph
-  "The projects that have tasks, by name; projectList adds the owner's marks."
+  "The projects that have tasks or are configured, by name; projectList adds the owner's marks."
   projects: [String!]!
   "Up to limit (1 to 1000) stored events of the run stream of Kelos Task taskUid after position after, in stream order; empty for a stream the store does not hold."
   runEvents(taskUid: String!, after: ID, limit: Int = 500): RunEventPage!
@@ -382,6 +382,8 @@ input NewTaskFields {
   cores: String
   "The name of a configured memory limit choice; null leaves the default choice to select."
   memory: String
+  "The name of an account the agent's runner lists (NewTaskAgent.accounts); null leaves its default account to select. Refused for an account the runner does not list."
+  account: String
   local: Boolean = false
   manualSteps: Boolean = false
   "Auto merge: the task carries the trusted auto-merge label from the start, so its pull request is merged once its checks and reviews pass. Refused when no auto-merge label and its trusted creator are configured."
@@ -914,7 +916,7 @@ enum AccountLimitState {
 }
 
 type AccountLimit {
-  "The credential Secret: claude-oauth (the active Claude subscription's copy), codex-oauth."
+  "The credential Secret: a runner's credential_secret (claude-oauth, codex-oauth), or one of its accounts' Secrets when it lists accounts (claude-oauth-primary)."
   credential: String!
   "The runner type using it: claude-code, codex."
   runner: String!

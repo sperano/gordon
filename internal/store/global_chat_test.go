@@ -143,11 +143,11 @@ func TestGlobalChatTaskLeftOutOfLists(t *testing.T) {
 	if err != nil || slices.Contains(projects, "global") {
 		t.Fatalf("TaskProjects = %v, %v; want no global", projects, err)
 	}
-	marks, err := s.ProjectMarks(ctx)
+	marks, err := s.ProjectMarks(ctx, nil)
 	if err != nil || len(marks) != 0 {
 		t.Fatalf("ProjectMarks = %+v, %v; want none", marks, err)
 	}
-	if _, err := s.MarkProject(ctx, "global", store.MarkFavorite, true, "eric"); !errors.Is(err, store.ErrNoProject) {
+	if _, err := s.MarkProject(ctx, "global", store.MarkFavorite, true, "eric", nil); !errors.Is(err, store.ErrNoProject) {
 		t.Fatalf("MarkProject(global) = %v, want ErrNoProject", err)
 	}
 }

@@ -104,6 +104,10 @@ labels, ntfy and auto-merge.
   `image-build-runner` profile that file still renders, which `Defaults()`
   omits: image build Tasks are the image build scheduler's, never a routed
   run's.
+  A runner may list named subscription accounts, each its credential
+  Secret, and a default account (`accounts`, `default_account`;
+  `accounts.go`): a task chooses one by name, and a runner without
+  accounts keeps its one `credential_secret`.
 - `internal/action`: Intended writes with durable keys, so an ambiguous
   write can be recovered before a retry.
 - `internal/route`: Decisions: `dispatch`, `act`, `ignore`, `reject`,
@@ -157,7 +161,10 @@ labels, ntfy and auto-merge.
   messages, ask, fan-out, do (a follow-up on a started task, else the
   task's start, `command_do.go`), note (the owner's text recorded in the transcript,
   which no model reads), set the task's fix-suggestions flag, set the task's
-  agent, set the task's cores and memory choices, set the task's mode (do,
+  agent, set the task's cores and memory choices,
+  set the task's subscription account (`set-account`, an account its agent's runner lists;
+  the web app, the `/v2/` API and the ask tool `set_account` alone, no one-word comment),
+  set the task's mode (do,
   or ops with a target: the web app's alone, `set-mode`), move the task to
   another configured project), from the `/v2/` API, the web app's mutations or an
   owner's one-word `/gordon <command>` comment, the web app's create task
@@ -172,7 +179,9 @@ labels, ntfy and auto-merge.
   the owner's commands an ask Session sends for the owner
   (`AskOwnerCommands`: start, cancel, close, complete, delete, re-review,
   merge when green and its cancel, run-steps, retract, note,
-  set-fix-suggestions, set-agent, set-resources, approve-subtasks,
+  set-fix-suggestions, set-agent, set-resources,
+  set-account,
+  approve-subtasks,
   reject-subtasks, do; only on an ask's row,
   `X-Gordon-Ask-Command`, decided as the owner's and recorded in the
   transcript as the ask's agent's, ref `ask-for-owner`, a do's
@@ -196,7 +205,10 @@ labels, ntfy and auto-merge.
   task's row's mode and ops target, a
   set-resources' own `set-resources` action, which `internal/taskflag`
   writes to the task's row's cores and memory choices (each a name the
-  worker's dispatch file lists, checked by the router), a move's own
+  worker's dispatch file lists, checked by the router),
+  a set-account's own `set-account` action, which `internal/taskflag`
+  writes to the task's row's account choice,
+  a move's own
   `move-task` action, which it writes to the task's row), and an ask is the `ask-session`
   action that posts the owner's message to the project's warm Kelos Session
   (`internal/asklane`), a fan-out one such action per ask Session of the
@@ -228,7 +240,14 @@ labels, ntfy and auto-merge.
   `route.PRTask.Resources` for a run on a pull request), else from
   `default_cores` and `default_memory` for a run of a task (labels select
   neither), and a row naming a choice
-  the file no longer lists refuses the Task; a `gordonOmitIfEmpty` env entry
+  the file no longer lists refuses the Task;
+  a run's credential Secret is its task row's account's (the same task as
+  the choices'), else its runner's default account's, else the runner's
+  `credential_secret` (`account.go`), recorded in the run's profile and
+  labelled `gordon.spe.quebec/account`; a runner without accounts ignores
+  the row's account and takes its `credential_secret`, and a runner that
+  lists accounts refuses the Task of a row naming one it no longer lists;
+  a `gordonOmitIfEmpty` env entry
   (top-level or in an init container) is dropped when its value renders
   empty and it has no `valueFrom`; a Task referencing a Secret its profile
   does not grant is refused when built, as Kelos admission would refuse it.
@@ -247,6 +266,7 @@ labels, ntfy and auto-merge.
   workspace claim's read and a command run to its end (`Run`);
   `kelostest` serves the Sessions (optionally left terminating) and
   claims, not `Run`.
+  Also a ConfigMap's data read (the on-demand ask Sessions' templates).
 - `internal/replay`: Sanitized deliveries in `testdata/` with their fresh
   state, ledger and exact expected decisions.
 - `internal/pushtask`: The title and description of a push-trigger rule's
@@ -315,7 +335,9 @@ labels, ntfy and auto-merge.
   imported task's creator `created_by`, and a
   Gordon-only task's `create_key`, its labels in `task_labels`, the cores
   and memory choices (`cores`, `memory`: a `core_choices` or `memory_choices`
-  name, read for dispatch by `TaskResources` and `LinkedTask`), the owner's
+  name, read for dispatch by `TaskResources` and `LinkedTask`),
+  the account choice (`account`: a name the task's runner lists, read with
+  them; a run's account is `runs.account`, generated from its profile), the owner's
   priority, `priority` (low, medium, high or urgent; Gordon's alone, which
   the web role sets and no sync writes), and the owner's snooze,
   `snoozed_until` and `snoozed_for_blockers`, which with the priority and
@@ -334,7 +356,7 @@ labels, ntfy and auto-merge.
   attachment, by the worker for a task it creates and by the web role for an
   existing one; never attached anywhere else), the owner's project marks
   (`project_marks`: favorite and archived, the web role's alone; the
-  projects that have tasks with their marks, and the every-project board's
+  projects that have tasks or are configured with their marks, and the every-project board's
   filter leaving archived projects out), the owner's notifications
   (`notifications`: one per task status change to waiting on you or ready to
   merge, written by a trigger on `tasks`, its unread ones superseded by the
@@ -394,14 +416,17 @@ labels, ntfy and auto-merge.
   Vikunja, the creator its import snapshot names (`KeyedTasks`),
   route, build the Tasks, one fenced transaction with the transcript
   entries), outbox (recover an ambiguous write before retrying it, defer one
-  the provider cannot take yet), limits, backoff, graceful loops and the
+  the provider cannot take yet; a pool of slots, each claiming the next due
+  action once its own is recorded, the long-running kinds taking all but
+  one slot, at least one), limits, backoff, graceful loops and the
   reconciler (its passes include the steps wait: the requeue, once per
   interval, of each task whose next post-merge step waits for an ArgoCD
   sync; and the complete parents' sweep: once per worker start, a decision
   of each open parent whose subtasks are all closed).
 - `internal/submit`: The Kelos submit executor (a Task of the run's name
   found first: this generation's is the lost create, another submitter's
-  takes the run; per-variant limits, held branches and one responder per
+  takes the run; per-variant limits (per account where the runner lists
+  accounts: each account a budget of its own), held branches and one responder per
   task (another run of the task live, or one queued before it) keep
   submissions queued and tell the lifecycle why, a model-free run counting
   against no variant; a run cancelled meanwhile is never created), the run
@@ -449,7 +474,8 @@ labels, ntfy and auto-merge.
   only settles the resolution and deletes its side branch) does not.
 - `internal/limits`: What the run completions tell of the agents'
   subscription accounts (each oauth credential Secret a configured runner
-  uses): the limit stops still in force, and whether a run on the account
+  uses: each of its accounts' when it lists some, named and its default
+  marked, else its `credential_secret`): the limit stops still in force, and whether a run on the account
   succeeded since (`INACTIVE`: switched or lifted) or not (`LIMITED`: the
   account in use, the owner is needed); it asks no provider: the share used
   is `internal/usage`'s.
@@ -513,6 +539,10 @@ labels, ntfy and auto-merge.
   answered under the running template's variant, and runs the template's
   refresh command in the pod before its turn (a failure goes ahead, with
   a notice).
+  An ask to a project's on-demand Session (`on_demand`) that finds it
+  missing creates it from its template in the `ask-session-templates`
+  ConfigMap and waits for it to be ready; an ask to a Session being
+  deleted waits for it to go.
 - `internal/globalsession`: The global chat's Session when the routing
   file gives `global_session` templates: a reconcile pass that compares
   the live Session with the owner's choice (`global_session` row) and
@@ -579,9 +609,9 @@ labels, ntfy and auto-merge.
   `close_task`, `complete_task` and `delete_task` (`ask_lifecycle.go`),
   each refusing an archived task at once but `cancel_task`, which the
   worker decides.
-  `set_agent`, `set_fix_suggestions` and `set_resources`
-  (`ask_fields.go`) send `set-agent`, `set-fix-suggestions` and
-  `set-resources` the same way, each refusing an archived task at once.
+  `set_agent`, `set_fix_suggestions`, `set_resources` and `set_account`
+  (`ask_fields.go`) send `set-agent`, `set-fix-suggestions`,
+  `set-resources` and `set-account` the same way, each refusing an archived task at once.
   `edit_description` writes the task's description at once, as the web
   app's `editDescription` (`store.EditAskDescription`, its editor and
   transcript author the ask's agent), through the worker's
@@ -652,7 +682,11 @@ labels, ntfy and auto-merge.
   `tokens.graphqls`, `projects.graphqls`, `builds.graphqls`,
   `snooze.graphqls`, `priority.graphqls`, `resources.graphqls` (a task's
   `cores` and `memory` choices, and the dispatch file's choices in
-  `newTaskOptions`), `notifications.graphqls` and `pods.graphqls`
+  `newTaskOptions`),
+  `accounts.graphqls` (a task's account choice and the accounts it may
+  choose, `setAccount`, each agent's accounts in `newTaskOptions`, a run's
+  account and the header's account names),
+  `notifications.graphqls` and `pods.graphqls`
   (`pods`: the agents' live pods through `internal/pods`; status `OFF`
   without one), gqlgen; `go generate
   ./internal/graph` rewrites `generated.go`, `models_gen.go` and the
@@ -692,7 +726,7 @@ labels, ntfy and auto-merge.
   became, from its inbox row. `graphtest` is its in-memory store for tests.
   `sendMessage` takes `ASK`, `FAN_OUT` or `DO`, `retract` a Gordon
   message (its deprecated `comment` is refused), `setProjectFavorite` and `setProjectArchived` write the
-  owner's marks on a project that has tasks (`project_marks`, directly: no
+  owner's marks on a project that has tasks or is configured (`project_marks`, directly: no
   command), `setPriority` writes the owner's priority of a task
   (`tasks.priority`, directly: no command), `snoozeTask` and `unsnoozeTask`
   write the owner's snooze of a task (`tasks.snoozed_until`,
@@ -956,7 +990,8 @@ labels, ntfy and auto-merge.
   namespace's live pods, each described by what it is for, with its phase,
   node, age, readiness, restarts, requests, limits and usage, under the
   namespace's totals, read every few seconds while the tab is visible.
-  The image puller's pods are left out of every figure and list unless
+  The image pullers' pods (`kelos-agent-image-puller` and its amd64 twin
+  `kelos-agent-image-puller-amd64`) are left out of every figure and list unless
   "Show the image pullers" is ticked (`src/lib/podsfilter.ts`, the choice
   kept in `localStorage`, `gordon.pods.showImagePuller`).
   The cluster triage watcher's pods likewise, unless "Show the cluster

@@ -91,7 +91,9 @@ func TestValidateManagedGlobalSessionRefusals(t *testing.T) {
 	}{
 		"long name": {edit(func(g *GlobalSession) { g.Name = strings.Repeat("a", MaxManagedSessionName+1) }),
 			"is over 52 characters"},
-		"bad variant":  {edit(func(g *GlobalSession) { g.Variant = "nobody" }), `variant "nobody" is not in variants`},
+		"bad variant": {edit(func(g *GlobalSession) { g.Variant = "nobody" }), `variant "nobody" is not in variants`},
+		"on demand": {edit(func(g *GlobalSession) { g.OnDemand = true }),
+			"on_demand is for a project's sessions: use templates"},
 		"bad template": {edit(func(g *GlobalSession) { g.Templates[0].Name = "Claude" }), `templates[0] name "Claude" is not a DNS label`},
 		"repeated": {edit(func(g *GlobalSession) {
 			g.Templates[1].Name = "claude"

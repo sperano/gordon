@@ -89,6 +89,11 @@ type TaskRow struct {
 	// configured default. TaskView reads them.
 	Cores  string
 	Memory string
+	// Account is the task's choice of subscription account: the name of
+	// an account its agent's runner lists (profile.Runner.Accounts), ""
+	// for none: its runs then take the runner's default. A create-task
+	// sets it, the owner's set-account changes it; TaskView reads it.
+	Account string
 	// Description is what a write fills the row's description with
 	// while it has none (a create-task's stamp); nil leaves it as it is. Reads leave it nil: TaskDescription
 	// reads it.

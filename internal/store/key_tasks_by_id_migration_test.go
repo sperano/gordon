@@ -104,14 +104,14 @@ func seedRekeyKeyTables(t *testing.T, dbURL string, inbox int64) {
 }
 
 // rekeyKeyTables are the tables seedRekeyKeyTables writes, with their
-// task column.
+// task column once every migration ran.
 var rekeyKeyTables = []struct{ table, column string }{
-	{"task_pull_requests", "vikunja_id"},
-	{"pull_request_files", "vikunja_id"},
-	{"post_merge_steps", "vikunja_id"},
-	{"run_deliveries", "vikunja_id"},
-	{"run_streams", "vikunja_id"},
-	{"agent_sessions", "vikunja_id"},
+	{"task_pull_requests", "task_key"},
+	{"pull_request_files", "task_key"},
+	{"post_merge_steps", "task_key"},
+	{"run_deliveries", "task_key"},
+	{"run_streams", "task_key"},
+	{"agent_sessions", "task_key"},
 	{"subtask_wakes", "parent"},
 }
 
@@ -128,10 +128,10 @@ func TestKeyTasksByIDMigration(t *testing.T) {
 		t.Errorf("%d tasks keyed by another value than their id", stray)
 	}
 	expectInt64s(t, dbURL, "thread a, b, g, orphan",
-		`SELECT vikunja_id FROM transcript_entries WHERE key IN ('a', 'b', 'g', 'orphan') ORDER BY key`,
+		`SELECT task_key FROM transcript_entries WHERE key IN ('a', 'b', 'g', 'orphan') ORDER BY key`,
 		[]int64{rekeyA, rekeyB, rekeyGordon, rekeyOrphan + rekeyOffset})
 	expectString(t, dbURL, "subtask event ref", `SELECT ref FROM transcript_entries WHERE key = 'sub'`, "1500")
-	expectInt64s(t, dbURL, "ntfy sends", `SELECT vikunja_id FROM ntfy_sends ORDER BY vikunja_id`,
+	expectInt64s(t, dbURL, "ntfy sends", `SELECT task_key FROM ntfy_sends ORDER BY task_key`,
 		[]int64{rekeyA, rekeyB})
 	for _, kt := range rekeyKeyTables {
 		expectInt64s(t, dbURL, kt.table, `SELECT `+kt.column+` FROM `+kt.table+` ORDER BY `+kt.column,
@@ -167,11 +167,11 @@ func TestKeyTasksByIDTriggersWriteTheID(t *testing.T) {
 	_, _, dbURL := migratedFromBefore(t, keyTasksByID, func(dbURL string) { seedRekey(t, dbURL) })
 	storetest.Exec(t, dbURL, `INSERT INTO task_relations (task_id, kind, other_id) VALUES ($1, 'parent', $2)`,
 		rekeyGordon, rekeyB)
-	expectString(t, dbURL, "link event", `SELECT vikunja_id || ':' || ref FROM transcript_entries
+	expectString(t, dbURL, "link event", `SELECT task_key || ':' || ref FROM transcript_entries
 		WHERE kind = 'subtask_event' AND detail = 'added'`, "1500:1000001")
 	storetest.Exec(t, dbURL, `UPDATE tasks SET description = 'd', description_edited_at = now(), description_edited_by = 'eric'
 		WHERE id = $1`, rekeyA)
-	expectInt64s(t, dbURL, "edit entry", `SELECT vikunja_id FROM transcript_entries WHERE detail = 'edit-description'`,
+	expectInt64s(t, dbURL, "edit entry", `SELECT task_key FROM transcript_entries WHERE detail = 'edit-description'`,
 		[]int64{rekeyA})
 	storetest.Exec(t, dbURL, `INSERT INTO subtask_wakes (parent, state, members, requests) VALUES ($1, 'pending', '{1}', '{r}')`,
 		rekeyA)

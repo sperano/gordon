@@ -258,7 +258,7 @@ func TestSubtaskEventsIgnoreTheImportSetting(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows, err := conn.Query(ctx, `SELECT detail FROM transcript_entries
-		WHERE vikunja_id = $1 AND kind = 'subtask_event' ORDER BY id`, parent)
+		WHERE task_key = $1 AND kind = 'subtask_event' ORDER BY id`, parent)
 	if err != nil {
 		t.Fatal(err)
 	}

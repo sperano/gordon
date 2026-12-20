@@ -148,6 +148,10 @@ const (
 	// the owner's set-resources command, once per command (its key ends
 	// the action's).
 	SetResources Kind = "set-resources"
+	// SetAccount sets the target task's row's subscription account
+	// choice to Value ("" for none): the owner's set-account command,
+	// once per command (its key ends the action's).
+	SetAccount Kind = "set-account"
 	// MoveTask moves the target task to the project whose id is
 	// Value, the configured project Detail names: its
 	// project, then its row's. A move command, once per command (its

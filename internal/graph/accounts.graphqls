@@ -1,0 +1,47 @@
+# A task's choice of subscription account: the name of an account the
+# runner of its agent lists in the trusted routing configuration (a
+# runner's accounts), which keeps the credential Secret each one is. A
+# run takes its task's choice, else its runner's default account (the one
+# whose default is true), else the runner's one credential.
+
+extend type Task {
+  "The name of the task's account choice (one of accountChoices); null without one, when its runs take their runner's default account."
+  account: String
+  "The accounts setAccount takes: those the runner of the task's agent (without one, the configuration's default agent) lists, by name; empty when that runner lists none, or for a task of a project the configuration does not name."
+  accountChoices: [AccountChoice!]!
+}
+
+extend type Mutation {
+  """
+  Queues the change of the task's account choice, which its runs take
+  from the next run on (a live run keeps the account it started with):
+  the name of an account the runner of the task's agent lists, or "" for
+  none, when the runs take the runner's default account. Refused on a
+  done or an archived task; a name the runner does not list is rejected.
+  """
+  setAccount(id: ID!, key: String!, account: String!): CommandReceipt!
+}
+
+extend type NewTaskAgent {
+  "The accounts a task of the agent may choose (its runner's), by name; empty when its runner lists none."
+  accounts: [AccountChoice!]!
+}
+
+"A subscription account a task may choose."
+type AccountChoice {
+  name: String!
+  "Whether it is its runner's default account: the one a task's runs take without a choice of their own."
+  default: Boolean!
+}
+
+extend type Run {
+  "The subscription account it ran on; null for a run of a runner without accounts, or with neither a choice nor a default account."
+  account: String
+}
+
+extend type AccountLimit {
+  "The runner's name of the account (primary, secondary); null for the one credential of a runner without accounts."
+  account: String
+  "Whether it is its runner's default account."
+  default: Boolean!
+}

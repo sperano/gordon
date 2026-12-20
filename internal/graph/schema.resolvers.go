@@ -164,7 +164,11 @@ func (r *queryResolver) TaskGraph(ctx context.Context, id ID) (*TaskGraph, error
 
 // Projects is the resolver for the projects field.
 func (r *queryResolver) Projects(ctx context.Context) ([]string, error) {
-	return r.Store.TaskProjects(ctx)
+	tasks, err := r.Store.TaskProjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return r.projects(tasks), nil
 }
 
 // RunEvents is the resolver for the runEvents field.

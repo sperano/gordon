@@ -1,11 +1,12 @@
 -- Points the triggers that write a task's thread or snooze at the
 -- task_key columns, naming the task by its Gordon id (tasks.id).
 --
--- 202612170633_key_tasks_by_id defined them to write the Gordon id into
--- vikunja_id; 202612170749_task_key_not_null, to write tasks.task_key
--- into task_key. A database applies those two in either order (a fresh
--- one by name, a deployed one in the order the releases reach it), so
--- this migration, keyed after both, gives every database the same
+-- 202612170749_task_key_not_null defined them to write tasks.task_key
+-- into task_key; 202612170633_key_tasks_by_id leaves them as it finds
+-- them, as a database applies those two in either order (a fresh one by
+-- name, a deployed one in the order the releases reach it, past
+-- 202612192226_drop_task_key_vikunja_id), so this migration, keyed
+-- after both, gives every database the same
 -- definitions: task_key holds the Gordon id, and none of them reads
 -- tasks.task_key, so its later drop breaks none of them. Each is
 -- otherwise unchanged.
