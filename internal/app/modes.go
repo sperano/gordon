@@ -101,6 +101,14 @@ func Receiver(ctx context.Context, cfg config.Receiver, log *slog.Logger, onList
 	return g.Wait()
 }
 
+// workerReads is the MCP server's readers, all from the worker's store;
+// argoCD reports whether post-merge steps may wait for an ArgoCD sync.
+func workerReads(cfg config.Worker, s *store.Store, argoCD bool) mcp.Reads {
+	return mcp.Reads{Store: s, Steps: s, Commands: s, Descriptions: s, Subtasks: s, RateLimits: s, Requests: s,
+		StepRules: mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: argoCD},
+		Projects:  func(name string) bool { _, ok := cfg.Routing.ProjectNamed(name); return ok }}
+}
+
 // receiverServer serves h with the receiver's request bounds.
 func receiverServer(cfg config.Receiver, h http.Handler) *http.Server {
 	return &http.Server{Handler: h, ReadHeaderTimeout: readHeaderTimeout, ReadTimeout: cfg.RequestDeadline,
@@ -166,10 +174,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		admin.Drain()
 		return nil
 	})
-	reads := mcp.Reads{Store: s, Steps: s, Commands: s, Descriptions: s, Subtasks: s, RateLimits: s,
-		StepRules: mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: syncs != nil},
-		Projects:  func(name string) bool { _, ok := cfg.Routing.ProjectNamed(name); return ok }}
-	if err := startMCP(g, log, cfg, reads, s, messageSource(s, k), keys, m, onListen); err != nil {
+	if err := startMCP(g, log, cfg, workerReads(cfg, s, syncs != nil), s, messageSource(s, k), keys, m, onListen); err != nil {
 		g.cancel()
 		return err
 	}
