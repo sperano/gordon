@@ -275,7 +275,7 @@ labels, ntfy and auto-merge.
   or found open for its causes, summed up once its run ended, and
   closed once every related task is (at once when its run filed
   nothing); a failed run's batch stays open, and one whose task carries
-  the no-agent label settles but is never closed.
+  the no-agent label settles but is not closed while it carries it.
 - `internal/quickadd`: The quick-add line's grammar, the only place a task's
   tokens are read: `+project`, `@agent`, `*mode` or `*flag`, `!effort`,
   `cores:<choice>`, `mem:<choice>` and `#` relations at the start of a word,

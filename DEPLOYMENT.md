@@ -1073,7 +1073,9 @@ quote `{{.alerts}}`.
     is closed, after a notice, on the first pass that finds every task
     related to it closed (done or won't do) and no run of it live. A
     batch task carrying `policy.no_agent_label` is the owner's: it
-    settles but Gordon never closes it.
+    settles but Gordon does not close it while it carries the label;
+    once the label goes, it closes as above (with no task linked, after
+    the nothing-filed notice).
 - **The limit.** At `max_runs_per_day` batches in the rolling 24 hours
   (the alert triage's own, apart from the pod watcher's), nothing is
   dropped: the causes stay queued, one notice on the newest batch's task

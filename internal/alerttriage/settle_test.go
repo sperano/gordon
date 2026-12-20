@@ -231,6 +231,40 @@ func TestANoAgentBatchIsNeverClosed(t *testing.T) {
 	}
 }
 
+// A batch settled while held, with nothing linked, closes with the
+// nothing-filed notice once the label is gone.
+func TestAHeldBatchWithNoLinkClosesOnceUnheld(t *testing.T) {
+	s := settings()
+	s.NoAgentLabel = "no-agent"
+	b := openBatch(false, crash)
+	b.Settled, b.Labels = true, []string{"no-agent"}
+	snap := snapshot()
+	snap.Batches = []store.AlertBatchState{b}
+	if p := Plan(s, snap); len(p.Close) != 0 || len(p.Notices) != 0 {
+		t.Fatalf("plan %+v, want nothing while held", p.AlertPlan)
+	}
+	b.Labels = nil
+	snap.Batches = []store.AlertBatchState{b}
+	p := Plan(s, snap)
+	if !slices.Equal(p.Close, []int64{batchTask}) || !slices.Equal(noticeKeys(p), []string{doneKey}) ||
+		p.Notices[0].Body != notice.AlertBatchDoneText(true) || len(p.Settle) != 0 {
+		t.Fatalf("plan %+v, want the batch closed with the nothing-filed notice", p.AlertPlan)
+	}
+}
+
+// A task created at the batch's own time is one its run filed, not one
+// found open.
+func TestATaskCreatedWithTheBatchCountsAsFiled(t *testing.T) {
+	b := openBatch(false, crash)
+	b.Found = []store.AlertFoundTask{found(crash, ref(601, "gordon", false), batchMade)}
+	p := settled(b)
+	want := notice.AlertSummaryText(web, false, []notice.AlertCauseOutcome{
+		{Cause: crash, Filed: []notice.AlertBatchTask{{ID: 601, Project: "gordon", Title: "task gordon"}}}})
+	if len(p.Notices) != 1 || p.Notices[0].Body != want {
+		t.Fatalf("notices %+v, want the task listed as filed", p.Notices)
+	}
+}
+
 // A settled batch links nothing more: a task filed later for one of its
 // causes belongs to a later run.
 func TestASettledBatchLinksNothingMore(t *testing.T) {

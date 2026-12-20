@@ -124,10 +124,13 @@ func TestAlertPassLinksSummarizesAndClosesABatch(t *testing.T) {
 	filed := filedTriageTask(t, dbURL, "gordon", crashCause, false)
 	// A task holding only a longer key is no match.
 	other := filedTriageTask(t, dbURL, "puckdb", crashCause+"-api", false)
+	// A task holding the key without the triage label is no match.
+	unlabelled := filedTriageTask(t, dbURL, "puckdb", crashCause, false)
+	storetest.Exec(t, dbURL, `DELETE FROM task_labels WHERE task_id = $1`, unlabelled)
 	out := batchPass(t, ws, alertNow.Add(10*time.Minute))
 	if !related(t, dbURL, task, filed) || !related(t, dbURL, task, open) || related(t, dbURL, task, other) ||
-		len(out.Links) != 2 {
-		t.Fatalf("links %+v, want the filed and the open task linked, not the other", out.Links)
+		related(t, dbURL, task, unlabelled) || len(out.Links) != 2 {
+		t.Fatalf("links %+v, want the filed and the open task linked, not the others", out.Links)
 	}
 	if notices(t, dbURL, task, notice.AlertSummary) != 0 {
 		t.Fatal("a summary while the run is live")
@@ -309,5 +312,91 @@ func TestAlertPassReadsUnsettledBatchesFirst(t *testing.T) {
 	got := snapshotBatches(t, ws, alertNow.Add(30*time.Minute))
 	if len(got) != store.MaxOpenAlertBatches || slices.Contains(got, batch) || !slices.IsSorted(got) || got[0] <= batch {
 		t.Fatalf("batches %v, want the newer unsettled ones alone, oldest first", got)
+	}
+}
+
+// receivedFiling records a command delivery keyed key, received a
+// minute before the batch's run ends, in state, and returns its id.
+func receivedFiling(t *testing.T, dbURL, key, state string) int64 {
+	t.Helper()
+	var id int64
+	storetest.QueryRow(t, dbURL, `INSERT INTO inbox (source, delivery_key, kind, received_at, state)
+		VALUES ('command', $1, 'command/project', $2, $3) RETURNING id`,
+		[]any{key, batchRunEnd.Add(-time.Minute), state}, &id)
+	return id
+}
+
+// A filing's create-task holds the summary while pending, running or
+// ambiguous; a failed one creates nothing more and releases it.
+func TestAlertPassFilingStatesHoldingTheSummary(t *testing.T) {
+	for _, c := range []struct {
+		state string
+		holds bool
+	}{{"running", true}, {"ambiguous", true}, {"failed", false}} {
+		t.Run(c.state, func(t *testing.T) {
+			owner, dbURL := storetest.Open(t)
+			ws := workerStore(t, owner, dbURL)
+			batch, task := newBatch(t, owner, ws, false)
+			startBatchRun(t, dbURL, batch, task)
+			filing := receivedFiling(t, dbURL, "command/project/gordon/mcp-file_triage_task-r1", "done")
+			storetest.Exec(t, dbURL, `INSERT INTO actions (inbox_id, key, kind, target, family, state)
+				VALUES ($1, 'k', 'create-task', 'p', 'f', $2)`, filing, c.state)
+			endBatchRun(t, dbURL, batch, task, "Succeeded")
+			batchPass(t, ws, alertNow.Add(20*time.Minute))
+			want := 1
+			if c.holds {
+				want = 0
+			}
+			if got := notices(t, dbURL, task, notice.AlertSummary); got != want {
+				t.Fatalf("summaries %d, want %d", got, want)
+			}
+			if got := count(t, dbURL, `SELECT count(*) FROM alert_batches WHERE id = $1 AND settled_at IS NOT NULL`,
+				batch); got != want {
+				t.Fatalf("settled %d, want %d", got, want)
+			}
+		})
+	}
+}
+
+// A command whose key only the unescaped underscores would match is no
+// triage filing: it holds nothing.
+func TestAlertPassIgnoresALookAlikeFiling(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	ws := workerStore(t, owner, dbURL)
+	batch, task := newBatch(t, owner, ws, false)
+	startBatchRun(t, dbURL, batch, task)
+	receivedFiling(t, dbURL, "command/project/gordon/mcp-file-triage-task-x", "pending")
+	endBatchRun(t, dbURL, batch, task, "Succeeded")
+	batchPass(t, ws, alertNow.Add(20*time.Minute))
+	if notices(t, dbURL, task, notice.AlertSummary) != 1 {
+		t.Fatal("summary held by a command that is no triage filing")
+	}
+}
+
+// A limit restart's retry is the batch's newest run: its success
+// settles the batch, its summary keyed by its own name.
+func TestAlertPassSettlesOnTheRetrysSuccess(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	ws := workerStore(t, owner, dbURL)
+	batch, task := newBatch(t, owner, ws, false)
+	startBatchRun(t, dbURL, batch, task)
+	endBatchRun(t, dbURL, batch, task, "Failed")
+	batchPass(t, ws, alertNow.Add(20*time.Minute))
+	retry := batchRunName(batch, task) + "-r1"
+	storetest.Exec(t, dbURL, `INSERT INTO runs (name, family, project, inbox_id, identity, profile, state, phase,
+			task_exists, created_at, updated_at)
+		SELECT $1, family, project, inbox_id, identity, profile, 'finished', 'Succeeded', true,
+			created_at + interval '1 minute', $3
+		FROM runs WHERE name = $2`, retry, batchRunName(batch, task), batchRunEnd.Add(10*time.Minute))
+	out := batchPass(t, ws, alertNow.Add(30*time.Minute))
+	if count(t, dbURL, `SELECT count(*) FROM alert_batches WHERE id = $1 AND settled_at IS NOT NULL`, batch) != 1 {
+		t.Fatal("batch not settled by its retry's success")
+	}
+	wantKey := "gordon/alert-summary/" + strconv.FormatInt(batch, 10) + "/" + retry
+	if len(out.Notices) == 0 || out.Notices[0].Key != wantKey {
+		t.Fatalf("notices %+v, want the summary keyed %q first", out.Notices, wantKey)
+	}
+	if notices(t, dbURL, task, notice.AlertSummary) != 2 || taskStatus(t, dbURL, task) != "done" {
+		t.Fatalf("want both runs' summaries and the batch closed, task %s", taskStatus(t, dbURL, task))
 	}
 }

@@ -23,8 +23,9 @@ const (
 // link closes then, and a settled one closes once every linked task is
 // closed. A batch whose newest run failed stays open, its summary
 // recorded, and settles if a retry of the run succeeds. A batch task
-// carrying the no-agent label is the owner's: it settles but is never
-// closed.
+// carrying the no-agent label is the owner's: it settles but is not
+// closed while it carries the label, and closes as above once it no
+// longer does (a settled batch with no link left closes then too).
 func (p *Planned) settle(s Settings, batches []store.AlertBatchState) {
 	for _, b := range batches {
 		p.settleBatch(s, b)
@@ -49,17 +50,10 @@ func (p *Planned) settleBatch(s Settings, b store.AlertBatchState) {
 			return
 		}
 		p.Settle = append(p.Settle, b.ID)
-		if held(s, b) {
-			return
-		}
-		if len(linked) == 0 {
-			p.closeBatch(b, true)
-			return
-		}
 		b.Settled = true
 	}
-	if b.Settled && !held(s, b) && len(linked) > 0 && !slices.ContainsFunc(linked, func(t store.AlertTaskRef) bool { return !t.Closed }) {
-		p.closeBatch(b, false)
+	if b.Settled && !held(s, b) && !slices.ContainsFunc(linked, func(t store.AlertTaskRef) bool { return !t.Closed }) {
+		p.closeBatch(b, len(linked) == 0)
 	}
 }
 
