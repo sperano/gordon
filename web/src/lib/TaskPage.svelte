@@ -625,6 +625,7 @@
 				onsnooze={written}
 				{priority}
 				onpriority={written}
+				now={clock}
 				edits={relations && search
 					? {
 							changes: relationChanges.filter((c) => c.state !== 'shown'),
