@@ -956,7 +956,8 @@ labels, ntfy and auto-merge.
   namespace's live pods, each described by what it is for, with its phase,
   node, age, readiness, restarts, requests, limits and usage, under the
   namespace's totals, read every few seconds while the tab is visible.
-  The image puller's pods are left out of every figure and list unless
+  The image pullers' pods (`kelos-agent-image-puller` and its amd64 twin
+  `kelos-agent-image-puller-amd64`) are left out of every figure and list unless
   "Show the image pullers" is ticked (`src/lib/podsfilter.ts`, the choice
   kept in `localStorage`, `gordon.pods.showImagePuller`).
   The cluster triage watcher's pods likewise, unless "Show the cluster
