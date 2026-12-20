@@ -2,18 +2,21 @@
 	// One tag of the settings page's tags: its colour and name, saved
 	// together, and its deletion, asked first.
 	import { failure } from './newtask';
-	import { MAX_TAG_LENGTH, normalizeTag, type Tag, type TagsApi } from './tags';
+	import { normalizeTag, type Tag, type TagsApi } from './tags';
 
 	interface Props {
 		tag: Tag;
 		api: TagsApi;
+		/** The colours offered before the free picker. */
+		presets: string[];
 		/** Called once a save or deletion went through: the list is read again. */
 		onchange: () => void;
 	}
 
-	let { tag, api, onchange }: Props = $props();
+	let { tag, api, presets, onchange }: Props = $props();
 
-	// A fresh row for each read (keyed by name), so the draft starts from the tag.
+	// A fresh row for each name and colour read (TagsCard keys the rows by
+	// both), so the draft starts from the tag as it is stored.
 	// svelte-ignore state_referenced_locally
 	let name = $state(tag.name);
 	// svelte-ignore state_referenced_locally
@@ -45,8 +48,20 @@
 
 <li>
 	<form onsubmit={save}>
+		{#each presets as preset (preset)}
+			<button
+				type="button"
+				class="preset"
+				style:background={preset}
+				title={preset}
+				aria-label="Colour {preset} for {tag.name}"
+				aria-pressed={color === preset}
+				disabled={busy}
+				onclick={() => (color = preset)}
+			></button>
+		{/each}
 		<input type="color" aria-label="Colour of {tag.name}" bind:value={color} disabled={busy} />
-		<input type="text" aria-label="Name of {tag.name}" maxlength={MAX_TAG_LENGTH} bind:value={name} disabled={busy} />
+		<input type="text" aria-label="Name of {tag.name}" bind:value={name} disabled={busy} />
 		<span class="count">{tag.tasks === 1 ? '1 task' : `${tag.tasks} tasks`}</span>
 		<button type="submit" disabled={busy || !changed || name.trim() === ''}>Save</button>
 		{#if confirming}
@@ -66,6 +81,17 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-2);
+	}
+	.preset {
+		width: 1.25rem;
+		height: 1.25rem;
+		padding: 0;
+		border: 1px solid var(--color-border);
+		border-radius: 50%;
+	}
+	.preset[aria-pressed='true'] {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 1px;
 	}
 	input[type='color'] {
 		width: 2rem;

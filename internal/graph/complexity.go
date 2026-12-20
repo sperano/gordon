@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/store"
 )
 
 // Complexity weights of the fields that read rows: each costs one, as
@@ -72,6 +73,7 @@ func NewConfig(r *Resolver) Config {
 	}
 	c.Complexity.Query.ProjectSettings = func(child int, _ *string) int { return 1 + child + SettingsRows }
 	c.Complexity.Query.APITokens = func(child int) int { return 1 + child + MaxListedEndedTokens }
+	c.Complexity.Query.Tags = func(child int) int { return 1 + child + store.MaxListedTags }
 	c.Complexity.Query.SearchTasks = func(child int, _ string, limit *int) int { return 1 + child + SearchRows(limit) }
 	c.Complexity.Query.Notifications = func(child int) int { return 1 + child + NotificationLimit }
 	c.Complexity.Query.Pods = func(child int) int { return 1 + child + PodRows }

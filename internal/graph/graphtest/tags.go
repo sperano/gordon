@@ -82,7 +82,7 @@ func (s *Store) UpdateTag(_ context.Context, name string, e store.TagEdit) (stor
 		return store.Tag{}, err
 	}
 	old, err := store.NormalizeTag(name)
-	if _, ok := s.TagColors[old]; err != nil || !ok {
+	if err != nil {
 		return store.Tag{}, store.ErrNoTag
 	}
 	n, err := store.NormalizeTag(e.Name)
@@ -91,6 +91,9 @@ func (s *Store) UpdateTag(_ context.Context, name string, e store.TagEdit) (stor
 		return store.Tag{}, err
 	case !store.ValidTagColor(e.Color):
 		return store.Tag{}, store.ErrBadTagColor
+	}
+	if _, ok := s.TagColors[old]; !ok {
+		return store.Tag{}, store.ErrNoTag
 	}
 	if _, taken := s.TagColors[n]; taken && n != old {
 		return store.Tag{}, store.ErrTagExists

@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -80,7 +81,7 @@ func TestSetTaskTags(t *testing.T) {
 	if err != nil || !changed {
 		t.Fatalf("set = %v, %v; want a change", changed, err)
 	}
-	want := []store.TaskTag{{"api", store.ColorPresets[0]}, {"web", store.ColorPresets[1]}}
+	want := []store.TaskTag{{Name: "api", Color: store.ColorPresets[0]}, {Name: "web", Color: store.ColorPresets[1]}}
 	if got := tagsOf(t, web, first); !slices.Equal(got, want) {
 		t.Fatalf("tags %v, want %v", got, want)
 	}
@@ -90,12 +91,12 @@ func TestSetTaskTags(t *testing.T) {
 	if _, err := web.SetTaskTags(ctx, second, []string{"web", "infra"}); err != nil {
 		t.Fatal(err)
 	}
-	want = []store.TaskTag{{"infra", store.ColorPresets[2]}, {"web", store.ColorPresets[1]}}
+	want = []store.TaskTag{{Name: "infra", Color: store.ColorPresets[2]}, {Name: "web", Color: store.ColorPresets[1]}}
 	if got := tagsOf(t, web, second); !slices.Equal(got, want) {
 		t.Fatalf("second's tags %v, want %v", got, want)
 	}
-	wantTags := []store.Tag{{"api", store.ColorPresets[0], 1}, {"infra", store.ColorPresets[2], 1},
-		{"web", store.ColorPresets[1], 2}}
+	wantTags := []store.Tag{{Name: "api", Color: store.ColorPresets[0], Tasks: 1}, {Name: "infra", Color: store.ColorPresets[2], Tasks: 1},
+		{Name: "web", Color: store.ColorPresets[1], Tasks: 2}}
 	if got := allTags(t, web); !slices.Equal(got, wantTags) {
 		t.Fatalf("tags %v, want %v", got, wantTags)
 	}
@@ -186,21 +187,25 @@ func TestTagsListLeavesOutDeletedTasks(t *testing.T) {
 		}
 	}
 	storetest.Exec(t, dbURL, `UPDATE tasks SET deleted_at = now() WHERE id = $1`, deleted)
-	if got := allTags(t, web); !slices.Equal(got, []store.Tag{{"web", store.ColorPresets[0], 1}}) {
+	if got := allTags(t, web); !slices.Equal(got, []store.Tag{{Name: "web", Color: store.ColorPresets[0], Tasks: 1}}) {
 		t.Fatalf("tags %v, want web on one task", got)
 	}
 	views, _, err := web.Tasks(ctx, store.TaskQuery{Statuses: []store.TaskStatus{store.StatusBacklog}, Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
+	listed := false
 	for _, v := range views {
 		want := []store.TaskTag(nil)
 		if v.ID == kept {
-			want = []store.TaskTag{{"web", store.ColorPresets[0]}}
+			listed, want = true, []store.TaskTag{{Name: "web", Color: store.ColorPresets[0]}}
 		}
 		if !slices.Equal(v.Tags, want) {
 			t.Errorf("listed task %d's tags %v, want %v", v.ID, v.Tags, want)
 		}
+	}
+	if !listed {
+		t.Fatalf("kept task %d not listed in %v", kept, views)
 	}
 }
 
@@ -216,7 +221,7 @@ func TestUpdateTag(t *testing.T) {
 	if err != nil || got != (store.Tag{Name: "front end", Color: "#123abc", Tasks: 1}) {
 		t.Fatalf("update = %v, %v; want front end #123abc on one task", got, err)
 	}
-	want := []store.TaskTag{{"api", store.ColorPresets[0]}, {"front end", "#123abc"}}
+	want := []store.TaskTag{{Name: "api", Color: store.ColorPresets[0]}, {Name: "front end", Color: "#123abc"}}
 	if tags := tagsOf(t, web, id); !slices.Equal(tags, want) {
 		t.Fatalf("task's tags %v, want %v", tags, want)
 	}
@@ -257,13 +262,15 @@ func TestDeleteTag(t *testing.T) {
 			t.Errorf("delete %q = %v, %v; want %v", c.name, got, err, c.want)
 		}
 	}
-	if tags := tagsOf(t, web, id); !slices.Equal(tags, []store.TaskTag{{"api", store.ColorPresets[0]}}) {
+	if tags := tagsOf(t, web, id); !slices.Equal(tags, []store.TaskTag{{Name: "api", Color: store.ColorPresets[0]}}) {
 		t.Fatalf("task's tags %v, want api alone", tags)
 	}
 }
 
-// TestTagChecks: the tables themselves refuse an uppercase or long name
-// and a colour that is not a lowercase #rrggbb.
+// TestTagChecks: the tables themselves refuse a name NormalizeTag would
+// not give (uppercase, blank, long, untrimmed, with a run of white
+// space, a tab, a comma or a control character) and a colour that is
+// not a lowercase #rrggbb, and take a normalized one.
 func TestTagChecks(t *testing.T) {
 	_, dbURL := storetest.Open(t)
 	conn, err := pgx.Connect(ctx, dbURL)
@@ -277,11 +284,20 @@ func TestTagChecks(t *testing.T) {
 		`INSERT INTO tags (name, color) VALUES ('` + strings.Repeat("a", store.MaxTagLength+1) + `', '#000000')`,
 		`INSERT INTO tags (name, color) VALUES ('web', 'violet')`,
 		`INSERT INTO tags (name, color) VALUES ('web', '#ABCDEF')`,
+		`INSERT INTO tags (name, color) VALUES (' web', '#000000')`,
+		`INSERT INTO tags (name, color) VALUES ('web ', '#000000')`,
+		`INSERT INTO tags (name, color) VALUES ('web  ui', '#000000')`,
+		`INSERT INTO tags (name, color) VALUES (E'web\tui', '#000000')`,
+		`INSERT INTO tags (name, color) VALUES ('a,b', '#000000')`,
+		`INSERT INTO tags (name, color) VALUES ('a' || chr(7) || 'b', '#000000')`,
 	} {
 		var pgErr *pgconn.PgError
 		if _, err := conn.Exec(ctx, q); !errors.As(err, &pgErr) || pgErr.Code != checkViolation {
 			t.Errorf("%s = %v, want a check violation", q, err)
 		}
+	}
+	if _, err := conn.Exec(ctx, `INSERT INTO tags (name, color) VALUES ('web ui été', '#000000')`); err != nil {
+		t.Fatalf("a normalized name: %v", err)
 	}
 }
 
@@ -304,19 +320,49 @@ func TestGrantWebTagRightsAreExact(t *testing.T) {
 	}
 }
 
-func TestGrantNoOtherRoleTouchesTags(t *testing.T) {
-	owner, dbURL := storetest.Open(t)
-	receiver, worker := role(t, dbURL), role(t, dbURL)
-	if err := owner.Grant(ctx, store.Roles{Receiver: receiver, Worker: worker}); err != nil {
+// TestGrantWorkerOnlyReadsTags: the worker reads the tags (its MCP
+// server's task search reads a task's) and writes none; the receiver
+// touches neither table.
+func TestGrantWorkerOnlyReadsTags(t *testing.T) {
+	owner, web, dbURL, webName := webRole(t)
+	id := gordonID(t, owner, 101)
+	if _, err := web.SetTaskTags(ctx, id, []string{"web"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, r := range []string{receiver, worker} {
-		conn := roleConn(t, dbURL, r)
-		for _, q := range []string{"SELECT name FROM tags", "SELECT tag FROM task_tags",
-			"INSERT INTO tags (name, color) VALUES ('x', '#000000')"} {
-			if _, err := conn.Exec(ctx, q); !denied(err) {
-				t.Errorf("%s: %s = %v, want permission denied", r, q, err)
-			}
-		}
+	receiver, worker := role(t, dbURL), role(t, dbURL)
+	if err := owner.Grant(ctx, store.Roles{Receiver: receiver, Worker: worker, Web: webName}); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := store.Open(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(ws.Close)
+	views, err := ws.SearchTasks(ctx, store.TaskSearch{ID: id, Limit: 1})
+	want := []store.TaskTag{{Name: "web", Color: store.ColorPresets[0]}}
+	if err != nil || len(views) != 1 || !slices.Equal(views[0].Tags, want) {
+		t.Fatalf("worker's search = %v, %v; want task %d tagged %v", views, err, id, want)
+	}
+	writes := []string{"INSERT INTO tags (name, color) VALUES ('x', '#000000')", "UPDATE tags SET color = '#000000'",
+		"DELETE FROM tags", "INSERT INTO task_tags (task_id, tag) VALUES (1, 'web')", "DELETE FROM task_tags"}
+	deniedAs(t, dbURL, worker, writes...)
+	deniedAs(t, dbURL, receiver, append(writes, "SELECT name FROM tags", "SELECT tag FROM task_tags")...)
+}
+
+// TestTagsReadsAtMostTheLimit: Tags reads the first MaxListedTags by
+// name, and a tag past them is still updated and answered.
+func TestTagsReadsAtMostTheLimit(t *testing.T) {
+	_, web, dbURL := webStore(t)
+	storetest.Exec(t, dbURL, `INSERT INTO tags (name, color)
+		SELECT 'tag ' || lpad(i::text, 4, '0'), '#000000' FROM generate_series(1, $1::int) AS i`, store.MaxListedTags+1)
+	tags := allTags(t, web)
+	if len(tags) != store.MaxListedTags || tags[0].Name != "tag 0001" ||
+		tags[len(tags)-1].Name != fmt.Sprintf("tag %04d", store.MaxListedTags) {
+		t.Fatalf("%d tags from %v to %v; want the first %d", len(tags), tags[0], tags[len(tags)-1], store.MaxListedTags)
+	}
+	last := fmt.Sprintf("tag %04d", store.MaxListedTags+1)
+	got, err := web.UpdateTag(ctx, last, store.TagEdit{Name: last, Color: "#123abc"})
+	if want := (store.Tag{Name: last, Color: "#123abc"}); err != nil || got != want {
+		t.Fatalf("update past the limit = %v, %v; want %v", got, err, want)
 	}
 }

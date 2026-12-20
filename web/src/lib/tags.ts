@@ -22,9 +22,6 @@ export const TASK_TAG_FIELDS = 'tags { name color }';
 /** The most tags one task carries (the API's bound). */
 export const MAX_TASK_TAGS = 10;
 
-/** The most characters a tag's name has (the API's bound). */
-export const MAX_TAG_LENGTH = 32;
-
 export const TAGS_QUERY = `query Tags { tags { name color tasks } }`;
 
 export const SET_TAGS_MUTATION = `mutation SetTags($id: ID!, $tags: [String!]!) {

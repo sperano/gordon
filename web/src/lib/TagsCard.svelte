@@ -9,20 +9,28 @@
 
 	interface Props {
 		api: TagsApi;
+		/** The colours offered before the free picker (the project settings' presets). */
+		presets?: string[];
 	}
 
-	let { api }: Props = $props();
+	let { api, presets = [] }: Props = $props();
 
 	const uid = $props.id();
 	let tags = $state<Tag[] | undefined>();
 	let error = $state<string | undefined>();
 
+	// The newest read issued: an older one's answer is dropped, since a
+	// later read, issued after a save or deletion, supersedes it.
+	let latest = 0;
+
 	async function read() {
+		const mine = ++latest;
 		error = undefined;
 		try {
-			tags = await api.list();
+			const got = await api.list();
+			if (mine === latest) tags = got;
 		} catch (e) {
-			error = `Could not read the tags: ${failure(e)}`;
+			if (mine === latest) error = `Could not read the tags: ${failure(e)}`;
 		}
 	}
 
@@ -37,8 +45,9 @@
 		<p class="muted">No tag yet.</p>
 	{:else if tags}
 		<ul>
-			{#each tags as tag (tag.name)}
-				<TagRow {tag} {api} onchange={read} />
+			<!-- Keyed by colour too: a tag recoloured elsewhere gets a fresh row, its draft from the new colour. -->
+			{#each tags as tag (tag.color + tag.name)}
+				<TagRow {tag} {api} {presets} onchange={read} />
 			{/each}
 		</ul>
 	{:else if !error}

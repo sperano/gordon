@@ -407,6 +407,17 @@ describe('ListPage tags', () => {
 		expect(cells().map((r) => r[0])).toEqual(['#9', '#8', '#1']);
 	});
 
+	it('offers a tag only closed tasks carry once they are shown', async () => {
+		const SHIPPED = summary({ id: '7', title: 'Shipped', status: 'DONE', updatedAt: '2026-12-06T10:30:00Z', tags: [API] });
+		renderPage({ load: loader(boardPage(board([TAGGED, SHIPPED]))) });
+		await settle();
+		const options = () =>
+			[...(screen.getByRole('combobox', { name: 'Tag' }) as HTMLSelectElement).options].map((o) => o.value);
+		expect(options()).toEqual(['', 'web']);
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Show closed tasks' }));
+		expect(options()).toEqual(['', 'api', 'web']);
+	});
+
 	it('offers no tag choice when no listed task carries a tag', async () => {
 		renderPage();
 		await settle();

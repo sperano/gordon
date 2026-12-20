@@ -5,7 +5,7 @@
 	// or a new one, which Gordon creates in its next colour), each change
 	// written at once.
 	import TagChip from './TagChip.svelte';
-	import { MAX_TAG_LENGTH, MAX_TASK_TAGS, withTag, withoutTag, type TagsApi, type TagsState } from './tags';
+	import { MAX_TASK_TAGS, withTag, withoutTag, type TagsApi, type TagsState } from './tags';
 	import type { TaskSummary } from './thread';
 
 	interface Props {
@@ -30,7 +30,8 @@
 
 	let listed = false;
 
-	/** Reads the existing tags once, when the field is first focused. */
+	/** Reads the existing tags once, when the field is first focused; a
+	 * failed read is tried again on the next focus. */
 	function listKnown() {
 		if (listed) {
 			return;
@@ -40,6 +41,7 @@
 			(all) => (known = all.map((t) => t.name)),
 			() => {
 				// Without the list the field still takes any name.
+				listed = false;
 			}
 		);
 	}
@@ -91,7 +93,6 @@
 				placeholder="Add a tag"
 				aria-label="Add a tag"
 				list={LIST_ID}
-				maxlength={MAX_TAG_LENGTH}
 				bind:value={name}
 				onfocus={listKnown}
 				disabled={busy}

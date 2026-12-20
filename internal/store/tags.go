@@ -10,12 +10,14 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // The owner's tags (the tags and task_tags tables): names that group
 // tasks across projects, each drawn in its colour. Only the web role
-// reads and writes them, and nothing routes on them: they are not the
+// writes them (the worker reads them with a task: tagTables), and
+// nothing routes on them: they are not the
 // task's labels (task_labels), which the router reads.
 
 // MaxTagLength is the most characters a tag's name has (the tags check).
@@ -101,16 +103,21 @@ func NormalizeTags(names []string) ([]string, error) {
 // ValidTagColor reports whether c is a tag's colour: a lowercase #rrggbb.
 func ValidTagColor(c string) bool { return tagColor.MatchString(c) }
 
-// listTags reads every tag, by name, with how many tasks that are not
-// deleted carry it.
+// MaxListedTags is the most tags Tags reads, so a read of them is
+// bounded (the GraphQL complexity of tags weighs it); far more than the
+// owner keeps.
+const MaxListedTags = 500
+
+// listTags reads the first $1 tags, by name, with how many tasks that are
+// not deleted carry each.
 const listTags = `SELECT g.name, g.color,
 	(SELECT count(*) FROM task_tags tt JOIN tasks t ON t.id = tt.task_id
 		WHERE tt.tag = g.name AND t.deleted_at IS NULL)
-	FROM tags g ORDER BY g.name`
+	FROM tags g ORDER BY g.name LIMIT $1`
 
-// Tags reads every tag, by name.
+// Tags reads the first MaxListedTags tags, by name.
 func (s *Store) Tags(ctx context.Context) ([]Tag, error) {
-	rows, err := s.pool.Query(ctx, listTags)
+	rows, err := s.pool.Query(ctx, listTags, MaxListedTags)
 	if err != nil {
 		return nil, fmt.Errorf("reading the tags: %w", err)
 	}
@@ -167,18 +174,23 @@ func (s *Store) UpdateTag(ctx context.Context, name string, e TagEdit) (Tag, err
 	return s.tag(ctx, n)
 }
 
+// readTag reads tag $1 as listTags reads each.
+const readTag = `SELECT g.name, g.color,
+	(SELECT count(*) FROM task_tags tt JOIN tasks t ON t.id = tt.task_id
+		WHERE tt.tag = g.name AND t.deleted_at IS NULL)
+	FROM tags g WHERE g.name = $1`
+
 // tag reads tag name; ErrNoTag when there is none.
 func (s *Store) tag(ctx context.Context, name string) (Tag, error) {
-	tags, err := s.Tags(ctx)
-	if err != nil {
-		return Tag{}, err
+	var g Tag
+	err := s.pool.QueryRow(ctx, readTag, name).Scan(&g.Name, &g.Color, &g.Tasks)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return Tag{}, ErrNoTag
+	case err != nil:
+		return Tag{}, fmt.Errorf("reading tag %q: %w", name, err)
 	}
-	for _, g := range tags {
-		if g.Name == name {
-			return g, nil
-		}
-	}
-	return Tag{}, ErrNoTag
+	return g, nil
 }
 
 // DeleteTag deletes tag name, taking it off every task, and reports

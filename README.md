@@ -359,7 +359,8 @@ labels, ntfy and auto-merge.
   projects that have tasks or are configured with their marks, and the every-project board's
   filter leaving archived projects out),
   the owner's tags (`tags`: a lowercase name and its #rrggbb colour;
-  `task_tags`: the tasks carrying each; the web role's alone, and nothing
+  `task_tags`: the tasks carrying each; the web role writes them, the
+  worker only reads them, and nothing
   routes on them, unlike `task_labels`),
   the owner's notifications
   (`notifications`: one per task status change to waiting on you or ready to

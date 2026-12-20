@@ -69,7 +69,11 @@
 				)
 			: []
 	);
-	const tagChoices = $derived(reader.page ? tagsOf(rowsOf(reader.page.board).map((r) => r.task)) : []);
+	// The tags of the rows the closed-tasks switch admits: a tag only closed
+	// tasks carry is not offered while they are hidden.
+	const tagChoices = $derived(
+		reader.page ? tagsOf(rowsOf(reader.page.board).filter((r) => rowShows(r, '', prefs.showClosed)).map((r) => r.task)) : []
+	);
 	const missing = $derived(reader.page ? unlisted(reader.page.board, prefs.showClosed) : 0);
 
 	function change(next: ListPrefs) {

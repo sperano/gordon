@@ -156,6 +156,8 @@ so that two changes granting different tables edit different lines.
   `task_attachments` and `task_attachment_chunks` (a new task's uploads,
   copied into its attachments; the MCP server's
   `list_attachments` and `get_attachment`; nothing updated or deleted)
+- `SELECT` on `tags` and `task_tags` (a task's tags, which the MCP
+  server's task search reads with the task; nothing written)
 - `SELECT (id, task_id, kind, read_at)` on `notifications` (the
   notification a web push sends, and whether it was read first; nothing
   written)
@@ -248,7 +250,8 @@ so that two changes granting different tables edit different lines.
   `UPDATE` of its `name` and `color`; `SELECT` and `DELETE` on `task_tags`
   and `INSERT` of its `task_id` and `tag` (the owner's tags, `setTags`,
   `updateTag`, `deleteTag`; a tag change also updates the task's
-  `updated_at`; no other role may touch the tables)
+  `updated_at`; the worker only reads the tables, the receiver never
+  touches them)
 - `SELECT` on `notifications` and `UPDATE` of its `read_at` (the owner's
   notifications, inserted by a trigger on `tasks` as the schema owner; no
   insert or delete; the worker reads the columns a web push needs)
@@ -2876,11 +2879,13 @@ Two pages write outside the task commands; both are the owner's only.
   `gordon migrate` of this version first, or it is refused `permission
   denied`). An archived task is refused. Nothing routes on it. `TaskSummary.priority`
   reads it, null without one.
-- **`tags`** lists the owner's tags by name, each with its colour and how
-  many tasks (deleted ones left out) carry it;
-  **`setTags(id, tags)`** replaces a task's tags (names trimmed and
-  lowercased, at most 10 of 1 to 32 characters; a new name creates the tag
-  in the next preset colour), **`updateTag(name, newName, color)`**
+- **`tags`** lists the owner's tags by name (the first 500,
+  `store.MaxListedTags`), each with its colour and how many tasks
+  (deleted ones left out) carry it;
+  **`setTags(id, tags)`** replaces a task's tags (names trimmed,
+  lowercased and each run of white space made one space; at most 10 of 1
+  to 32 characters, without a comma or a control character; a new name
+  creates the tag in the next preset colour), **`updateTag(name, newName, color)`**
   renames and recolours one (its tasks follow), and **`deleteTag(name)`**
   takes it off every task (`tags`, `task_tags`, v2 migration
   `202612200353_task_tags.sql`, written directly: no command; run `gordon

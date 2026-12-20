@@ -39,6 +39,13 @@ var webTables = []string{
 var webOwnTables = []string{
 	"api_tokens",
 	"project_marks",
+}
+
+// tagTables are the owner's tags: the web role reads and writes them
+// (webTagInsert, webTagUpdate, webTaskTagInsert); the worker only reads
+// them, as its MCP server's task search reads a task's tags
+// (taskViewColumns); the receiver never touches them.
+var tagTables = []string{
 	"tags",
 	"task_tags",
 }

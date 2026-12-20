@@ -1,5 +1,5 @@
 # The owner's tags: names that group tasks across projects, each drawn
-# in its colour. Only the web app reads and writes them, and nothing
+# in its colour. Only the web app writes them, and nothing
 # routes on a tag (they are not the task's labels).
 
 "A tag as a task carries it."
@@ -20,7 +20,7 @@ type Tag {
 }
 
 extend type Query {
-  "Every tag, by name."
+  "The first 500 tags, by name."
   tags: [Tag!]!
 }
 

@@ -131,7 +131,7 @@
 		<GlobalChatCard api={globalChat} />
 	{/if}
 	{#if tags}
-		<TagsCard api={tags} />
+		<TagsCard api={tags} presets={page?.colorPresets ?? []} />
 	{/if}
 	<SidebarPrefsCard {hideArchived} {onhidearchived} />
 	<ApiTokensCard api={tokens} {now} />

@@ -6,12 +6,21 @@ import { thread } from './thread.fixture';
 
 const WEB = { name: 'web', color: '#000001' };
 
+/** What a test's API does differently: refuse each set with fail, list
+ * known, refuse the nth list when listFails(n). */
+interface Over {
+	fail?: string;
+	known?: Tag[];
+	listFails?: (n: number) => boolean;
+}
+
 /** An API recording each set and list, answering a set with the names it was sent. */
-function api(calls: unknown[], over: { fail?: string; known?: Tag[] } = {}): TagsApi & { lists: number } {
+function api(calls: unknown[], over: Over = {}): TagsApi & { lists: number } {
 	const a = {
 		lists: 0,
 		list: async () => {
 			a.lists++;
+			if (over.listFails?.(a.lists)) throw new Error('database unavailable');
 			return over.known ?? [];
 		},
 		set: async (id: string, tags: string[]) => {
@@ -27,7 +36,7 @@ function api(calls: unknown[], over: { fail?: string; known?: Tag[] } = {}): Tag
 	return a;
 }
 
-function setup(tags: TaskTag[], over: { fail?: string; known?: Tag[] } = {}) {
+function setup(tags: TaskTag[], over: Over = {}) {
 	const calls: unknown[] = [];
 	const changes: TagsState[] = [];
 	const a = api(calls, over);
@@ -105,6 +114,41 @@ describe('TagEditor', () => {
 		expect(api.lists).toBe(1);
 		const options = [...document.querySelectorAll('datalist option')].map((o) => (o as HTMLOptionElement).value);
 		expect(options).toEqual(['api']);
+	});
+
+	it('still adds a tag when the list cannot be read, and reads it again on the next focus', async () => {
+		const known = [{ name: 'api', color: '#000002', tasks: 1 }];
+		const { api, calls } = setup([], { known, listFails: (n) => n === 1 });
+		const field = screen.getByRole('combobox', { name: 'Add a tag' }) as HTMLInputElement;
+		await fireEvent.focus(field);
+		await settle();
+		expect(api.lists).toBe(1);
+		expect(document.querySelectorAll('datalist option').length).toBe(0);
+		await fireEvent.input(field, { target: { value: 'infra' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+		await settle();
+		expect(calls).toEqual([['1', ['infra']]]);
+		await fireEvent.focus(field);
+		await settle();
+		expect(api.lists).toBe(2);
+		const options = [...document.querySelectorAll('datalist option')].map((o) => (o as HTMLOptionElement).value);
+		expect(options).toEqual(['api']);
+	});
+
+	it('takes a name longer than 32 UTF-16 units but within 32 characters', async () => {
+		const { calls } = setup([]);
+		const name = '🏷'.repeat(32);
+		const field = screen.getByRole('combobox', { name: 'Add a tag' }) as HTMLInputElement;
+		expect(field.hasAttribute('maxlength')).toBe(false);
+		await fireEvent.input(field, { target: { value: name } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+		await settle();
+		expect(calls).toEqual([['1', [name]]]);
+	});
+
+	it('still offers an add with one tag short of the most', () => {
+		setup(Array.from({ length: MAX_TASK_TAGS - 1 }, (_, i) => ({ name: `t${i}`, color: '#000001' })));
+		expect(screen.getByRole('combobox', { name: 'Add a tag' })).toBeTruthy();
 	});
 
 	it('offers no add once the task carries the most tags', () => {

@@ -75,7 +75,9 @@ func TestSetTagsRefusals(t *testing.T) {
 }
 
 // TestUpdateTag: a rename and recolour reach every task carrying the
-// tag; a clash, a missing tag and a bad colour are refused.
+// tag; a clash, a missing tag and a bad colour are refused, a bad edit
+// before a missing tag (as the store validates it first) and a bad old
+// name as no tag.
 func TestUpdateTag(t *testing.T) {
 	s := tagStore()
 	wantData(t, run(t, s, `mutation { updateTag(name: "web", newName: "Front", color: "#abcdef") { name color tasks } }`),
@@ -88,12 +90,16 @@ func TestUpdateTag(t *testing.T) {
 		{`name: "api", newName: "front", color: "#000000"`, store.ErrTagExists.Error()},
 		{`name: "nope", newName: "x", color: "#000000"`, store.ErrNoTag.Error()},
 		{`name: "api", newName: "api", color: "red"`, store.ErrBadTagColor.Error()},
+		{`name: "nope", newName: "x", color: "red"`, store.ErrBadTagColor.Error()},
+		{`name: "nope", newName: "a,b", color: "#000000"`, store.ErrBadTag.Error()},
+		{`name: ",", newName: "a,b", color: "red"`, store.ErrNoTag.Error()},
 	} {
 		wantError(t, run(t, s, `mutation { updateTag(`+c.args+`) { name } }`), c.msg, `null`)
 	}
 }
 
-// TestDeleteTag: deleting a tag takes it off its tasks; deleting one
+// TestDeleteTag: deleting a tag takes it off its tasks, the deleted one
+// too; deleting one
 // that is not there answers false.
 func TestDeleteTag(t *testing.T) {
 	s := tagStore()
@@ -101,6 +107,17 @@ func TestDeleteTag(t *testing.T) {
 		`{"a":true,"b":false}`)
 	if want := []store.TaskTag{{Name: "api", Color: "#000001"}}; !slices.Equal(s.Views[1].Tags, want) {
 		t.Fatalf("task's tags %v, want %v", s.Views[1].Tags, want)
+	}
+	if len(s.Views[3].Tags) != 0 {
+		t.Fatalf("deleted task's tags %v, want none", s.Views[3].Tags)
+	}
+}
+
+// TestTagsComplexity: the tags query weighs the most tags it reads.
+func TestTagsComplexity(t *testing.T) {
+	cfg := graph.NewConfig(&graph.Resolver{})
+	if got := cfg.Complexity.Query.Tags(3); got != 1+3+store.MaxListedTags {
+		t.Errorf("tags complexity = %d, want %d", got, 1+3+store.MaxListedTags)
 	}
 }
 
