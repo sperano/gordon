@@ -250,10 +250,11 @@ func TestAfterKeyHoldsInThePool(t *testing.T) {
 	}
 }
 
-// TestLongRunningKindsLeaveASlotForQuickWrites: beyond its budget a
-// long-running action is deferred unattempted, and the slot it leaves
-// takes a quick write while the first long-running one still runs.
-func TestLongRunningKindsLeaveASlotForQuickWrites(t *testing.T) {
+// TestFullLongRunningBudgetClaimsTheQuickWrite: while the long-running
+// budget is full, a free slot claims the quick write queued after an
+// older long-running action and leaves that one due, unattempted and
+// undeferred; once the budget frees, the next Tick claims it.
+func TestFullLongRunningBudgetClaimsTheQuickWrite(t *testing.T) {
 	const concurrency = 2
 	g := newGateExecutor()
 	e, o := poolEnv(t, g, concurrency)
@@ -264,29 +265,57 @@ func TestLongRunningKindsLeaveASlotForQuickWrites(t *testing.T) {
 	}
 	await(t, g.started, "started")
 	ask := e.queue(t, action.AskSession, 1, "")
-	if n := tickAsync(t, o)(); n != 1 {
-		t.Fatalf("second Tick claimed %d, want the ask", n)
-	}
-	// The ask is deferred before its slot is freed: the next Tick waits
-	// for that slot, and the ask is no longer due.
 	quick := e.queue(t, action.SetRelation, 2, "")
 	if n := tickAsync(t, o)(); n != 1 {
-		t.Fatalf("third Tick claimed %d, want the quick write", n)
+		t.Fatalf("second Tick claimed %d, want the quick write alone", n)
 	}
 	if key := await(t, g.finished, "finished"); key != quick {
 		t.Fatalf("finished %q, want %q", key, quick)
 	}
+	if st, attempts, msg := e.stateOf(t, ask); st != store.ActionPending || attempts != 0 || msg != "" {
+		t.Fatalf("skipped action: %s, %d attempts, %q; want pending, 0, no error", st, attempts, msg)
+	}
+	if v := testutil.ToFloat64(o.Metrics.Deferred.WithLabelValues(store.QueueActions, LimitLongRunning)); v != 0 {
+		t.Fatalf("long-running deferrals = %v, want 0", v)
+	}
 	close(release)
 	o.Wait()
-	if st, attempts, msg := e.stateOf(t, ask); st != store.ActionPending || attempts != 0 ||
+	tickAsync(t, o)()
+	o.Wait()
+	if st, _, _ := e.stateOf(t, ask); st != store.ActionDone {
+		t.Fatalf("ask is %s once the budget freed, want done", st)
+	}
+}
+
+// TestBatchBeyondTheBudgetDefersTheRest: a Tick with the budget free
+// may claim more long-running actions than it has left; the one that
+// finds it full is deferred unattempted, and the deferral is counted.
+func TestBatchBeyondTheBudgetDefersTheRest(t *testing.T) {
+	const concurrency = 2
+	g := newGateExecutor()
+	e, o := poolEnv(t, g, concurrency)
+	slow := submitKey(t, e)
+	ask := e.queue(t, action.AskSession, 1, "")
+	gates := map[string]chan struct{}{slow: g.gate(slow), ask: g.gate(ask)}
+	if n := tickAsync(t, o)(); n != concurrency {
+		t.Fatalf("Tick claimed %d, want both long-running actions", n)
+	}
+	ran := await(t, g.started, "started")
+	close(gates[ran])
+	o.Wait()
+	deferred := ask
+	if ran == ask {
+		deferred = slow
+	}
+	if st, attempts, msg := e.stateOf(t, deferred); st != store.ActionPending || attempts != 0 ||
 		msg != "long-running budget full" {
 		t.Fatalf("over-budget action: %s, %d attempts, %q; want pending, 0, the budget", st, attempts, msg)
 	}
 	if v := testutil.ToFloat64(o.Metrics.Deferred.WithLabelValues(store.QueueActions, LimitLongRunning)); v != 1 {
 		t.Fatalf("long-running deferrals = %v, want 1", v)
 	}
-	if got := g.doneKeys(); len(got) != 2 || got[0] != quick || got[1] != slow {
-		t.Fatalf("done in order %v, want %s then %s", got, quick, slow)
+	if got := g.doneKeys(); len(got) != 1 || got[0] != ran {
+		t.Fatalf("done %v, want %s alone", got, ran)
 	}
 }
 
@@ -302,12 +331,12 @@ func TestLongRunningBudgetReservesOneSlot(t *testing.T) {
 func TestLongRunningKindsAreTheSlowOnes(t *testing.T) {
 	for _, k := range []action.Kind{action.AskSession, action.ChatSession, action.ReplaceGlobalSession,
 		action.SubmitTask, action.CreateBuildTask} {
-		if !longRunningKinds[k] {
+		if !isLongRunning(k) {
 			t.Errorf("%s is not long-running", k)
 		}
 	}
 	for _, k := range []action.Kind{action.CreateTask, action.SetRelation, action.CreateSubtask, action.PostNotice} {
-		if longRunningKinds[k] {
+		if isLongRunning(k) {
 			t.Errorf("%s is long-running", k)
 		}
 	}

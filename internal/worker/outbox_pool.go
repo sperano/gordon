@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"slices"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/metrics"
@@ -23,13 +24,12 @@ const fastReservedSlots = 1
 // a message to a Kelos Session waits for the Session to resume and
 // answer, the global Session's replacement for its new Session, a Task
 // submission (a run's or a build's) for Kelos's admission.
-var longRunningKinds = map[action.Kind]bool{
-	action.AskSession:           true,
-	action.ChatSession:          true,
-	action.ReplaceGlobalSession: true,
-	action.SubmitTask:           true,
-	action.CreateBuildTask:      true,
+// A claim skips them while their budget is full (skippedKinds).
+var longRunningKinds = []action.Kind{
+	action.AskSession, action.ChatSession, action.ReplaceGlobalSession, action.SubmitTask, action.CreateBuildTask,
 }
+
+func isLongRunning(kind action.Kind) bool { return slices.Contains(longRunningKinds, kind) }
 
 // longRunningBudget is how many long-running actions concurrency slots
 // may hold at once: all but fastReservedSlots, at least one.
@@ -59,7 +59,7 @@ func (o *Outbox) Tick(ctx, work context.Context) (int, error) {
 	if free == 0 {
 		return 0, nil
 	}
-	claimed, err := o.Store.ClaimActions(ctx, o.Owner, free, o.LeaseTTL)
+	claimed, err := o.Store.ClaimActionsExcept(ctx, o.Owner, free, o.LeaseTTL, o.skippedKinds())
 	o.releaseSlots(free - len(claimed))
 	if err != nil {
 		return 0, err
@@ -105,11 +105,22 @@ func (o *Outbox) releaseSlots(n int) {
 	}
 }
 
+// skippedKinds are the kinds a claim leaves due: the long-running ones
+// while their budget is full, so a free slot claims a quick write behind
+// them instead of claiming and deferring each in turn. A batch may still
+// claim more of them than the budget has left: Perform defers those.
+func (o *Outbox) skippedKinds() []action.Kind {
+	if o.longRunning.Full(longRunningKey) {
+		return longRunningKinds
+	}
+	return nil
+}
+
 // acquireLongRunning takes a slot of the long-running budget for a
 // long-running kind: false when the budget is full. A kind that is not
 // long-running takes none and always gets true.
 func (o *Outbox) acquireLongRunning(kind action.Kind) bool {
-	if !longRunningKinds[kind] {
+	if !isLongRunning(kind) {
 		return true
 	}
 	o.pool()
@@ -118,7 +129,7 @@ func (o *Outbox) acquireLongRunning(kind action.Kind) bool {
 
 // releaseLongRunning returns the slot acquireLongRunning took.
 func (o *Outbox) releaseLongRunning(kind action.Kind) {
-	if longRunningKinds[kind] {
+	if isLongRunning(kind) {
 		o.longRunning.Release(longRunningKey)
 	}
 }

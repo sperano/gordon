@@ -239,3 +239,18 @@ func TestClaimedActionWaitedSinceDue(t *testing.T) {
 		t.Fatalf("expired action waited %s, want about %s since its lease ended", b.Waited, expiredFor)
 	}
 }
+
+// TestClaimActionsExceptLeavesSkippedKindsDue: a skipped kind is not
+// claimed, nor counted in the limit, and stays due for the next claim.
+func TestClaimActionsExceptLeavesSkippedKindsDue(t *testing.T) {
+	const limit = 2
+	s, _ := queued(t)
+	got, err := s.ClaimActionsExcept(ctx, "w", limit, testTTL, []action.Kind{action.SubmitTask})
+	if err != nil || len(got) != 1 || got[0].Action.Kind != action.React {
+		t.Fatalf("ClaimActionsExcept = %+v, %v; want the reaction alone", got, err)
+	}
+	got, err = s.ClaimActions(ctx, "w", limit, testTTL)
+	if err != nil || len(got) != 1 || got[0].Action.Kind != action.SubmitTask || got[0].Attempts != 1 {
+		t.Fatalf("ClaimActions = %+v, %v; want the skipped submission on its first attempt", got, err)
+	}
+}

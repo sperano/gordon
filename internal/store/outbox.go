@@ -52,6 +52,18 @@ type ClaimedAction struct {
 // waits until the action it names is done; one finished as cancelled
 // does not count.
 func (s *Store) ClaimActions(ctx context.Context, owner string, limit int, ttl time.Duration) ([]ClaimedAction, error) {
+	return s.ClaimActionsExcept(ctx, owner, limit, ttl, nil)
+}
+
+// ClaimActionsExcept is ClaimActions leaving rows of the skipped kinds
+// where they are, so a worker that could not perform them now (their
+// budget is full) claims what it can perform instead of deferring them.
+func (s *Store) ClaimActionsExcept(ctx context.Context, owner string, limit int, ttl time.Duration,
+	skip []action.Kind) ([]ClaimedAction, error) {
+	kinds := make([]string, 0, len(skip))
+	for _, k := range skip {
+		kinds = append(kinds, string(k))
+	}
 	rows, err := s.pool.Query(ctx, `WITH due AS (
 			SELECT id, state, last_error,
 				CASE WHEN state = 'running' THEN lease_until ELSE next_attempt_at END AS due_at
@@ -61,6 +73,7 @@ func (s *Store) ClaimActions(ctx context.Context, owner string, limit int, ttl t
 			  AND (after_key = '' OR state <> 'pending' OR EXISTS (SELECT 1 FROM actions d
 				WHERE d.inbox_id = a.inbox_id AND d.key = a.after_key AND d.state = 'done'
 				  AND d.last_error NOT LIKE '`+cancelledPrefix+`%'))
+			  AND a.kind <> ALL($4::text[])
 			ORDER BY next_attempt_at, id LIMIT $1
 			FOR UPDATE SKIP LOCKED)
 		UPDATE actions a SET state = 'running', attempts = a.attempts + 1,
@@ -71,7 +84,7 @@ func (s *Store) ClaimActions(ctx context.Context, owner string, limit int, ttl t
 			a.family, a.project,
 			coalesce((SELECT i.scope FROM inbox i WHERE i.id = a.inbox_id), ''), a.inbox_id, a.attempts, due.state <> 'pending', a.created_at, due.last_error,
 			greatest(extract(epoch FROM clock_timestamp() - due.due_at), 0)::float8`,
-		limit, owner, ttl.Seconds())
+		limit, owner, ttl.Seconds(), kinds)
 	if err != nil {
 		return nil, err
 	}
