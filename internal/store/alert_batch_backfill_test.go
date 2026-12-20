@@ -50,6 +50,7 @@ func TestAlertBatchLinksBackfill(t *testing.T) {
 	key := fmt.Sprintf("gordon/alert-triage-task/%d/%d", latest, matching)
 	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, source, kind, author, detail, body, key)
   VALUES ($1, 'gordon', 'notice', 'gordon', 'alert-triage-task', 'Existing result', $2)`, latest, key)
+	assertBackfillHasCauseIndex(t, dbURL)
 	for range 2 {
 		if _, err := s.Migrate(ctx); err != nil {
 			t.Fatal(err)
@@ -123,4 +124,21 @@ func TestAlertBatchLinksBackfillIgnoresMissingBatchTasks(t *testing.T) {
 	if n := notices(t, dbURL, missingBatchTask, "alert-triage-task"); n != 0 {
 		t.Fatalf("orphan notices = %d", n)
 	}
+}
+
+// Fail the backfill itself if its supporting index was deferred until later.
+func assertBackfillHasCauseIndex(t *testing.T, dbURL string) {
+	t.Helper()
+	storetest.Exec(t, dbURL, `CREATE FUNCTION require_alert_cause_index() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+  BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_index WHERE indexrelid = to_regclass('alert_batches_causes') AND indisvalid
+    ) THEN
+      RAISE EXCEPTION 'cause index missing during backfill';
+    END IF;
+    RETURN NEW;
+  END $$;
+  CREATE TRIGGER require_alert_cause_index BEFORE INSERT ON task_relations
+    FOR EACH ROW EXECUTE FUNCTION require_alert_cause_index()`)
 }

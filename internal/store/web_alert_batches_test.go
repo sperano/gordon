@@ -39,7 +39,7 @@ func TestAlertBatchesHiddenFromTaskLists(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(marks, []store.ProjectMark{{Project: "gordon"}}) {
 		t.Fatalf("ProjectMarks = %+v, %v; want gordon only", marks, err)
 	}
-	if _, err := web.MarkProject(ctx, project, store.MarkFavorite, true, marker, nil); !errors.Is(err, store.ErrNoProject) {
+	if _, err := web.MarkProject(ctx, project, store.MarkFavorite, true, marker, nil); !errors.Is(err, store.ErrNoProject) || err.Error() != "no listed task or configuration has this project" {
 		t.Fatalf("MarkProject = %v, want ErrNoProject", err)
 	}
 	if _, err := web.MarkProject(ctx, project, store.MarkFavorite, true, marker, []string{project}); err != nil {

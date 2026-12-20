@@ -33,6 +33,9 @@ func linkAlertTask(ctx context.Context, tx pgx.Tx, id int64) error {
 		return err
 	}
 	for _, batch := range ids {
+		if batch == id {
+			continue
+		}
 		if _, err := writeEdge(ctx, tx, min(id, batch), RelationRelated, max(id, batch), false); err != nil {
 			return err
 		}

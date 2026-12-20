@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -11,7 +12,16 @@ import (
 )
 
 func TestAlertBatchCauseIndexLockTimeoutCanRetry(t *testing.T) {
-	const migration = "202612200427_alert_batch_cause_index.sql"
+	const ensureIndexMigration = "202612200427_alert_batch_cause_index.sql"
+	for _, migration := range []string{alertBatchLinksMigration, ensureIndexMigration} {
+		t.Run(migration, func(t *testing.T) {
+			testAlertBatchCauseIndexLockTimeout(t, migration)
+		})
+	}
+}
+
+func testAlertBatchCauseIndexLockTimeout(t *testing.T, migration string) {
+	t.Helper()
 	const lockNotAvailable = "55P03"
 	dbURL := storetest.Database(t)
 	s, err := store.Open(ctx, dbURL)
@@ -21,6 +31,10 @@ func TestAlertBatchCauseIndexLockTimeoutCanRetry(t *testing.T) {
 	defer s.Close()
 	if err := s.MigrateV2Before(ctx, migration); err != nil {
 		t.Fatal(err)
+	}
+	// Model a database that applied the earlier backfill before it built the index.
+	if migration != alertBatchLinksMigration {
+		storetest.Exec(t, dbURL, `DROP INDEX alert_batches_causes`)
 	}
 	conn, err := pgx.Connect(ctx, dbURL)
 	if err != nil {
@@ -35,7 +49,9 @@ func TestAlertBatchCauseIndexLockTimeoutCanRetry(t *testing.T) {
 	if _, err := tx.Exec(ctx, `LOCK TABLE alert_batches IN ROW EXCLUSIVE MODE`); err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.Migrate(ctx)
+	guarded, cancel := context.WithTimeout(ctx, lockWaitGuard)
+	defer cancel()
+	_, err = s.Migrate(guarded)
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != lockNotAvailable {
 		t.Fatalf("migration = %v, want lock_not_available", err)

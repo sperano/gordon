@@ -208,3 +208,34 @@ func TestCreateTriageTaskRetrySkipsDeletedTask(t *testing.T) {
 		t.Fatalf("notices = %d", n)
 	}
 }
+
+func TestCreateTriageTaskRetrySkipsSelfBatch(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	s := workerStore(t, owner, dbURL)
+	const cause = "alert/Crash/apps/web"
+	const otherCause = "alert/Down/apps/db"
+	const key = "alert-batch:self"
+	id := linkBatch(t, dbURL, key, "2026-12-01T00:00:00Z", cause)
+	other := linkBatch(t, dbURL, "alert-batch:other", "2026-12-01T00:00:00Z", otherCause)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET description = $2,
+ created_at = '2026-12-02T00:00:00Z' WHERE id = $1`, id, cause+" "+otherCause)
+	storetest.Exec(t, dbURL, `INSERT INTO task_labels (task_id, title, created_by)
+ VALUES ($1, 'cluster-triage', 'gordon')`, id)
+	for range 2 {
+		got, created, err := s.CreateGordonTask(ctx, store.NewGordonTask{CreateKey: key,
+			Row: store.TaskRow{Project: "hollingsworth", Title: "Retry"}})
+		if err != nil || created || got != id {
+			t.Fatalf("retry = %d, %v, %v; want %d, false, nil", got, created, err, id)
+		}
+	}
+	got, err := s.RelatedViews(ctx, id)
+	if err != nil || len(got) != 1 || got[0].Task.ID != other || got[0].Kind != store.RelatedRelated {
+		t.Fatalf("relations = %+v, %v; want batch %d", got, err, other)
+	}
+	if n := notices(t, dbURL, id, "alert-triage-task"); n != 0 {
+		t.Fatalf("self notices = %d, want 0", n)
+	}
+	if n := notices(t, dbURL, other, "alert-triage-task"); n != 1 {
+		t.Fatalf("other notices = %d, want 1", n)
+	}
+}

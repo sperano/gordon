@@ -1,3 +1,8 @@
+-- Build the cause lookup index before reading historical batches.
+-- Bound lock acquisition; the SHARE lock lasts through the backfill.
+SET LOCAL lock_timeout = '500ms';
+CREATE INDEX IF NOT EXISTS alert_batches_causes ON alert_batches USING gin (causes);
+
 -- Recover discoverable work for historical alert batches. Match whole
 -- cause keys, and choose the latest batch preceding the triage task for
 -- each cause. These links mean shared work, not proof of which run filed
@@ -9,7 +14,7 @@ JOIN task_labels l ON l.task_id = t.id AND l.title = 'cluster-triage'
 CROSS JOIN LATERAL unnest(regexp_split_to_array(coalesce(t.description, ''), '[^A-Za-z0-9._:/-]+')) AS c(cause)
 CROSS JOIN LATERAL (
     SELECT ab.task_id FROM alert_batches ab
-    WHERE c.cause = ANY(ab.causes) AND ab.created_at <= t.created_at
+    WHERE ab.causes @> ARRAY[c.cause] AND ab.created_at <= t.created_at
       AND ab.task_id IS NOT NULL
       AND EXISTS (SELECT 1 FROM tasks bt WHERE bt.id = ab.task_id)
     ORDER BY ab.created_at DESC, ab.id DESC LIMIT 1

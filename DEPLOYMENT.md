@@ -1119,9 +1119,11 @@ quote `{{.alerts}}`.
   A retry repairs missing links using the stored task and its creation time,
   without duplicate relations or notices. A retry of a soft-deleted triage
   task creates no relations or batch notices. Exact-cause lookups use the GIN
-  index added by `202612200427_alert_batch_cause_index.sql`.
+  index built before the backfill by `202612200417_alert_batch_links.sql`;
+  `202612200427_alert_batch_cause_index.sql` ensures it exists for databases
+  that already ran the earlier backfill.
   This transactional index build deliberately takes a `SHARE` lock on
-  `alert_batches`: writes from old pods wait until the migration commits;
+  `alert_batches`: writes from old pods wait until the backfill commits;
   reads continue. Lock acquisition times out after 500 ms so deployment can
   retry; that timeout does not bound the build once locked. Build time grows
   with batch history. The migration runner
