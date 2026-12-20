@@ -141,14 +141,29 @@ func askFlag(id string) event.Command {
 	return c
 }
 
+// asksBeforeRuns is how many ask rows TestTaskCommandBudgetsCountApart
+// stores before the runs fill their budget.
+const asksBeforeRuns = 10
+
 // TestTaskCommandBudgetsCountApart: a task's runs fill
-// MaxAgentCommandsPerTask and are refused past it, while the asks on
+// MaxAgentCommandsPerTask, after asksBeforeRuns ask rows on the task,
+// and are refused past it, while the asks on
 // the task still store up to MaxAskCommandsPerTask, their owner's
 // commands counted with their other writes, and are refused past that;
 // a workstation agent's lifecycle command (an ask's row of RunBudget)
 // counts with the runs.
 func TestTaskCommandBudgetsCountApart(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
+	storeAsks := func(from, to int) {
+		t.Helper()
+		for i := from; i < to; i++ {
+			if _, dup, err := owner.AcceptAgentCommand(ctx, askFlag(fmt.Sprintf("ask%d", i)), store.AskBudget); err != nil || dup {
+				t.Fatalf("ask command %d = %t, %v; want stored", i, dup, err)
+			}
+		}
+	}
+	// The ask rows stored first must leave the run budget its whole room.
+	storeAsks(0, asksBeforeRuns)
 	for i := range store.MaxAgentCommandsPerTask {
 		if _, dup, err := owner.AcceptAgentCommand(ctx, askFlag(fmt.Sprintf("run%d", i)), store.RunBudget); err != nil || dup {
 			t.Fatalf("run command %d = %t, %v; want stored", i, dup, err)
@@ -160,11 +175,7 @@ func TestTaskCommandBudgetsCountApart(t *testing.T) {
 	_, _, err = owner.AcceptAskOwnerCommand(ctx, askClose, "workstation-claude", store.RunBudget)
 	wantLimit(t, err, store.RunBudget, store.LimitCommandsPerTask, store.MaxAgentCommandsPerTask, runFrees)
 
-	for i := range store.MaxAskCommandsPerTask - 1 {
-		if _, dup, err := owner.AcceptAgentCommand(ctx, askFlag(fmt.Sprintf("ask%d", i)), store.AskBudget); err != nil || dup {
-			t.Fatalf("ask command %d = %t, %v; want stored", i, dup, err)
-		}
-	}
+	storeAsks(asksBeforeRuns, store.MaxAskCommandsPerTask-1)
 	if _, dup, err := owner.AcceptAskOwnerCommand(ctx, askClose, "claude-opus", store.AskBudget); err != nil || dup {
 		t.Fatalf("ask's owner's command within its limit = %t, %v; want stored", dup, err)
 	}
