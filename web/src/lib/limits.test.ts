@@ -46,7 +46,7 @@ describe('loadLimits', () => {
 			{ query: GITHUB_LIMITS_QUERY, variables: {} }
 		]);
 		expect(LIMITS_QUERY).toMatch(
-			/\baccountLimits\s*\{\s*credential runner state lastSuccessAt\s*windows \{ type stoppedAt resetsAt resetKnown active \}\s*usage \{ state plan readAt error account windows \{ type usedPercent resetsAt \} \}\s*\}/
+			/\baccountLimits\s*\{\s*credential runner account default state lastSuccessAt\s*windows \{ type stoppedAt resetsAt resetKnown active \}\s*usage \{ state plan readAt error account windows \{ type usedPercent resetsAt \} \}\s*\}/
 		);
 		expect(LIMITS_QUERY).not.toMatch(/githubRateLimits/);
 		expect(GITHUB_LIMITS_QUERY).toMatch(/\bgithubRateLimits \{ resource limit remaining used resetsAt readAt \}/);
@@ -232,6 +232,14 @@ describe('chipLabel', () => {
 		expect(chipLabel(account({ usage: accountUsage({ account: 'primary' }) }))).toBe('Claude · primary (1)');
 		const plus = accountUsage({ plan: 'plus', account: 'secondary' });
 		expect(chipLabel(account({ runner: 'codex', usage: plus }))).toBe('ChatGPT plus · secondary (2)');
+	});
+
+	it('names the configured account, falling back on the one in use, and marks the default', () => {
+		expect(chipLabel(account({ account: 'primary', default: true }))).toBe('Claude · primary (1) · default');
+		expect(chipLabel(account({ account: 'secondary', default: false }))).toBe('Claude · secondary (2)');
+		const used = accountUsage({ account: 'primary' });
+		expect(chipLabel(account({ account: 'secondary', default: false, usage: used }))).toBe('Claude · secondary (2)');
+		expect(chipLabel(account({ account: null, default: true, usage: used }))).toBe('Claude · primary (1)');
 	});
 
 	it('leaves the account out when it is not known', () => {

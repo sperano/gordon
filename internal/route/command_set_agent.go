@@ -1,6 +1,8 @@
 package route
 
 import (
+	"slices"
+
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 )
@@ -11,7 +13,11 @@ import (
 // and a redelivered one writes once. It is refused on a done task, on
 // one no agent may take (the no-agent label) and while an agent run of
 // the task is live, which keeps the agent it started with; a name that
-// is no agent is rejected. A command naming the task's current agent
+// is no agent is rejected, and so is one whose runner lists accounts
+// but not the task's account choice (ReasonUnknownAccount): its runs
+// would be refused at dispatch until the owner reset the choice, so
+// set-account comes first. A runner without accounts ignores the
+// choice and is taken. A command naming the task's current agent
 // acts too: an earlier set-agent may still be queued, and the action's
 // applied check, not the assignees read here, makes it a no-op, so the
 // owner's last choice wins.
@@ -20,6 +26,8 @@ func (r Router) cmdSetAgent(fd *FamilyDecision, c event.Command, t event.Task, l
 	switch {
 	case !r.Config.IsAgent(c.Agent):
 		fd.Outcome, fd.Reason = Reject, ReasonUnknownAgent
+	case !r.runsAccount(c.Agent, t.Account):
+		fd.Outcome, fd.Reason = Reject, ReasonUnknownAccount
 	case t.Done:
 		refuse(fd, ReasonTaskDone)
 	case p.NoAgentLabel != "" && t.HasLabel(p.NoAgentLabel):
@@ -31,4 +39,12 @@ func (r Router) cmdSetAgent(fd *FamilyDecision, c event.Command, t event.Task, l
 		a.Key += ":" + c.Key
 		fd.Outcome, fd.Actions = Act, []action.Action{a}
 	}
+}
+
+// runsAccount reports whether a run of agent can take the task account
+// choice account: no choice, a runner without accounts (it ignores the
+// choice), or one that lists it.
+func (r Router) runsAccount(agent, account string) bool {
+	runner, ok := r.Config.RunnerOf(agent)
+	return account == "" || !ok || len(runner.Accounts) == 0 || slices.Contains(runner.AccountNames(), account)
 }

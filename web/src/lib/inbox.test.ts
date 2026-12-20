@@ -76,7 +76,7 @@ describe('INBOX_QUERY', () => {
 
 	it('selects the accounts with every field the inbox reads', () => {
 		expect(INBOX_QUERY).toMatch(
-			/\baccountLimits\s*\{\s*credential runner state lastSuccessAt\s*windows \{ type stoppedAt resetsAt resetKnown active \}\s*\}/
+			/\baccountLimits\s*\{\s*credential runner account default state lastSuccessAt\s*windows \{ type stoppedAt resetsAt resetKnown active \}\s*\}/
 		);
 	});
 

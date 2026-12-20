@@ -181,7 +181,8 @@ type State struct {
 	// nil when unread.
 	ReviewInline *bool `json:"review_inline,omitempty"`
 	// DefaultAgent is the task's project's default agent from its
-	// settings, read only for a start command (Reads.ProjectDefaults);
+	// settings, read only for a start, a do or a set-account
+	// (Reads.ProjectDefaults);
 	// "" when unread or unset.
 	DefaultAgent string `json:"default_agent,omitempty"`
 	// RelationCycle is whether the relation a set-relation adds would

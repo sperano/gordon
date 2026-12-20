@@ -120,6 +120,8 @@ func ownerCommands() []event.Command {
 	move.Project = "dummy"
 	resources := webCommand(event.CommandSetResources, "resources")
 	resources.Resources = &event.CommandResources{Cores: "cores-8"}
+	account := webCommand(event.CommandSetAccount, "account")
+	account.Account = new("primary")
 	setMode := webCommand(event.CommandSetMode, "set-mode")
 	setMode.Mode, setMode.OpsTarget = event.SetModeOps, "aws"
 	cancelBuild := event.Command{Key: event.WebKeyPrefix + "cancel-build", Name: event.CommandCancelBuild, Build: "b-1"}
@@ -128,7 +130,7 @@ func ownerCommands() []event.Command {
 		webCommand(event.CommandComplete, "complete"),
 		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"),
 		webCommand(event.CommandCancelMergeWhenGreen, "cmwg"), rel,
-		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, fix, setAgent, resources, webCreate("create"),
+		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, fix, setAgent, resources, account, webCreate("create"),
 		approve, reject, move, webCommand(event.CommandDelete, "delete"), cancelBuild, setMode}
 }
 

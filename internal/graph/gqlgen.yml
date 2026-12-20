@@ -6,6 +6,7 @@ schema:
   - snooze.graphqls
   - notifications.graphqls
   - resources.graphqls
+  - accounts.graphqls
   - priority.graphqls
   - pods.graphqls
   - globalchat.graphqls

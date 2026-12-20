@@ -84,7 +84,8 @@ func commandReads(task int64, c event.Command) Reads {
 	return Reads{Task: task, OwnerRequest: true, TaskPullRequest: name == event.CommandReReview || name == event.CommandMove ||
 		name == event.CommandDelete,
 		// A do on a task not started is its start (cmdDo): it reads what a start does.
-		ProjectDefaults: name == event.CommandStart || name == event.CommandDo, Steps: name == event.CommandRunSteps, RelationCycle: cycle,
+		// A set-account checks its account against the agent a start would run.
+		ProjectDefaults: name == event.CommandStart || name == event.CommandDo || name == event.CommandSetAccount, Steps: name == event.CommandRunSteps, RelationCycle: cycle,
 		AgentSubtasks: subtasks && name != event.CommandWake || name == event.CommandStart || name == event.CommandDo ||
 			name == event.CommandRestart,
 		Wake:            name == event.CommandWake,
@@ -213,6 +214,8 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 		r.cmdSetMode(fd, proj, c, t, led)
 	case event.CommandSetResources:
 		r.cmdSetResources(fd, c, t)
+	case event.CommandSetAccount:
+		r.cmdSetAccount(fd, c, t, st)
 	case event.CommandMove:
 		r.cmdMove(fd, c, t, st.PullRequest, led)
 	case event.CommandDelete:

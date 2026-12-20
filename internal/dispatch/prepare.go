@@ -63,13 +63,13 @@ func (p Preparer) Prepare(ctx context.Context, inboxID int64, ev event.Event, st
 				}
 				in.Transcript, in.Brief = transcripts[task], briefs[task]
 			}
-			t, err := p.Builder.Build(in)
+			t, prof, err := p.Builder.BuildRun(in)
 			if err != nil {
 				reject(fd, err)
 				rejected = true
 				break
 			}
-			rn.Task = &t
+			rn.Task, rn.Profile = &t, prof
 		}
 	}
 	if len(dec.Families) > 0 {

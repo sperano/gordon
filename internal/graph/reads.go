@@ -45,10 +45,15 @@ func (r *Resolver) task(ctx context.Context, id int64) (*Task, error) {
 		return nil, err
 	}
 	cores, memory := r.taskChoices(v.Row.Project)
+	accounts, err := r.taskAccounts(ctx, v.Row.Project, v.Row.Agent)
+	if err != nil {
+		return nil, err
+	}
 	return &Task{TaskSummary: s, Key: v.Row.Key, Description: v.Description, DescriptionFormat: descriptionFormatOf(v.DescriptionFormat),
 		MessageModes: r.taskMessageModes(v), Agents: r.taskAgents(v.Row.Project),
 		MoveProjects: r.moveProjects(v.Row.Project), OpsTargets: r.taskOpsTargets(v.Row.Project), Cores: optional(v.Row.Cores), Memory: optional(v.Row.Memory),
-		CoreChoices: cores, MemoryChoices: memory}, nil
+		CoreChoices: cores, MemoryChoices: memory, Account: optional(v.Row.Account),
+		AccountChoices: accounts}, nil
 }
 
 // descriptionFormatOf is the schema's format of a stored one: Markdown,
@@ -401,7 +406,7 @@ func (r *Resolver) runs(ctx context.Context, key int64) ([]Run, error) {
 	}
 	out := make([]Run, len(views))
 	for i, v := range views {
-		out[i] = Run{Name: v.Name, Family: v.Family, Agent: optional(v.Variant), State: v.State,
+		out[i] = Run{Name: v.Name, Family: v.Family, Agent: optional(v.Variant), Account: optional(v.Account), State: v.State,
 			Phase: optional(v.Phase), Generation: v.Generation, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 			End: runEnd(v.End)}
 	}

@@ -55,7 +55,7 @@ type Reads struct {
 	// pull request (the latest Gordon linked to it) into
 	// State.PullRequest.
 	TaskPullRequest bool
-	// ProjectDefaults reads, for a start command, the default agent of
+	// ProjectDefaults reads, for a start, a do or a set-account, the default agent of
 	// the fresh task's project into State.DefaultAgent.
 	ProjectDefaults bool
 	// LinkedTask reads, once the pull request is read, its linked task

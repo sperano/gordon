@@ -73,6 +73,21 @@ describe('AccountLimitsBar', () => {
 		]);
 	});
 
+	it('names each configured account, the default marked, and the usage read of each', async () => {
+		const accounts = [
+			account({ credential: 'claude-oauth-primary', account: 'primary', default: true, state: 'CLEAR', windows: [],
+				usage: accountUsage({ account: 'primary', windows: [{ type: 'weekly', usedPercent: 10, resetsAt: null }] }) }),
+			account({ credential: 'claude-oauth-secondary', account: 'secondary', default: false, state: 'CLEAR', windows: [],
+				usage: accountUsage({ account: 'secondary', windows: [{ type: 'weekly', usedPercent: 80, resetsAt: null }] }) })
+		];
+		render(AccountLimitsBar, { load: loader(accounts), refreshMs: REFRESH });
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		expect(chips().map(([text]) => text)).toEqual([
+			'Claude · primary (1) · default: weekly 10%',
+			'Claude · secondary (2): weekly 80%'
+		]);
+	});
+
 	it('shows a usage reading and its account, toned by the graver state, its resets or error as the title', async () => {
 		const accounts = [
 			account({ state: 'CLEAR', windows: [], usage: accountUsage({ state: 'WARNING', account: 'primary' }) }),

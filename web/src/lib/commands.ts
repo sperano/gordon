@@ -8,7 +8,7 @@ import { graphql, type Fetch } from './api';
 import { askHold } from './askhold';
 import { dropCommand } from './board';
 import type { OpsTarget, TaskMode } from './inbox';
-import type { CoreChoice, Entry, MemoryChoice, PullRequest, RunSummary, TaskStatus, TaskSummary } from './thread';
+import type { AccountChoice, CoreChoice, Entry, MemoryChoice, PullRequest, RunSummary, TaskStatus, TaskSummary } from './thread';
 
 export type MessageMode = 'ASK' | 'DO' | 'NOTE';
 
@@ -32,6 +32,10 @@ export const SET_AGENT_MUTATION = `mutation SetAgent($id: ID!, $key: String!, $a
 
 export const SET_RESOURCES_MUTATION = `mutation SetResources($id: ID!, $key: String!, $cores: String!, $memory: String!) {
   setResources(id: $id, key: $key, cores: $cores, memory: $memory) { task command duplicate }
+}`;
+
+export const SET_ACCOUNT_MUTATION = `mutation SetAccount($id: ID!, $key: String!, $account: String!) {
+  setAccount(id: $id, key: $key, account: $account) { task command duplicate }
 }`;
 
 export const SET_MODE_MUTATION = `mutation SetMode($id: ID!, $key: String!, $mode: TaskMode!, $opsTarget: OpsTarget) {
@@ -101,6 +105,8 @@ export interface CommandsApi {
 	setAgent: (id: string, key: string, agent: string) => Promise<Receipt>;
 	/** Sets the task's cores and memory choices ('' for none: the configured default), from its next run. */
 	setResources: (id: string, key: string, choice: ResourceChoice) => Promise<Receipt>;
+	/** Sets the task's account choice ('' for none: its runner's default account), from its next run. */
+	setAccount: (id: string, key: string, account: string) => Promise<Receipt>;
 	/** Moves the task to the routed project project. */
 	moveTask: (id: string, key: string, project: string) => Promise<Receipt>;
 	/** Sets the task's mode: DO, or OPS with opsTarget (taskmode.ts modeTargets). */
@@ -122,6 +128,8 @@ export function commandsApi(fetchFn: Fetch): CommandsApi {
 		setResources: async (id, key, { cores, memory }) =>
 			(await graphql<{ setResources: Receipt }>(fetchFn, SET_RESOURCES_MUTATION, { id, key, cores, memory }))
 				.setResources,
+		setAccount: async (id, key, account) =>
+			(await graphql<{ setAccount: Receipt }>(fetchFn, SET_ACCOUNT_MUTATION, { id, key, account })).setAccount,
 		moveTask: async (id, key, project) =>
 			(await graphql<{ moveTask: Receipt }>(fetchFn, MOVE_MUTATION, { id, key, project })).moveTask,
 		setMode: async (id, key, mode, opsTarget) =>
@@ -412,6 +420,23 @@ export function resourcesLabel(choice: ResourceChoice): string {
  */
 export function resourcesChangeable(status: TaskStatus, archived: boolean): boolean {
 	return !archived && OPEN.includes(status);
+}
+
+/** The outbox slot of an account change. */
+export const ACCOUNT_SLOT = 'setAccount';
+
+/** What the task page's account select offers. */
+export interface AccountOptions {
+	choices: AccountChoice[];
+	/** The task's choice, '' for none. */
+	current: string;
+	/** Whether a run of the task is live: it keeps what it started with. */
+	live: boolean;
+}
+
+/** The outbox line of an account change. */
+export function accountChangeLabel(account: string): string {
+	return `Account: ${account || DEFAULT_CHOICE}`;
 }
 
 /** The outbox slot of a move. */

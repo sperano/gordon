@@ -338,9 +338,13 @@ func (e *Executor) admit(ctx context.Context, r store.SubmitRun) (*notice.Hold, 
 }
 
 // admitTasks holds back a submission whose branch an unfinished Task
-// holds in its Workspace or whose variant's limit is full.
+// holds in its Workspace or whose variant's limit is full. The limit
+// counts the variant's Tasks of the run's account alone (sameAccount):
+// each account of a runner is a budget of its own, and a run of no
+// account shares the one of the variant's Tasks of none.
 func (e *Executor) admitTasks(r store.SubmitRun, tasks []kelos.Task) *notice.Hold {
 	limit := e.variantLimit(r)
+	account := r.Task.Metadata.Labels[dispatch.AccountLabel]
 	branch, ws := r.Task.Spec.Branch, r.Task.WorkspaceName()
 	now := e.now()
 	running, stale, skipped := 0, 0, []string(nil)
@@ -355,7 +359,8 @@ func (e *Executor) admitTasks(r store.SubmitRun, tasks []kelos.Task) *notice.Hol
 		if never {
 			stale++
 		}
-		if tasklabel.Get(t.Metadata.Labels, tasklabel.Variant) != r.Variant || t.Phase() == kelos.PhaseWaiting {
+		if tasklabel.Get(t.Metadata.Labels, tasklabel.Variant) != r.Variant || !sameAccount(t, *r.Task, account) ||
+			t.Phase() == kelos.PhaseWaiting {
 			continue
 		}
 		if never {
@@ -370,9 +375,35 @@ func (e *Executor) admitTasks(r store.SubmitRun, tasks []kelos.Task) *notice.Hol
 			"grace", UnstartedGrace.String())
 	}
 	if limit > 0 && running >= limit {
-		return &notice.Hold{Run: r.Name, Reason: notice.HoldLimit, Variant: r.Variant, Running: running, Limit: limit}
+		return &notice.Hold{Run: r.Name, Reason: notice.HoldLimit, Variant: r.Variant, Account: account, Running: running,
+			Limit: limit}
 	}
 	return nil
+}
+
+// sameAccount reports whether Task t counts against the budget of
+// account, the account of run Task run: by t's dispatch.AccountLabel,
+// and, for a t without the label (one started before its runner listed
+// accounts), by the credential Secret it runs on, so it counts against
+// the account whose Secret it uses rather than the budget of none. A run
+// of no account counts every Task without the label, as before accounts.
+func sameAccount(t, run kelos.Task, account string) bool {
+	label, labelled := t.Metadata.Labels[dispatch.AccountLabel]
+	if labelled || account == "" {
+		return label == account
+	}
+	secret := credentialSecret(t)
+	return secret != "" && secret == credentialSecret(run)
+}
+
+// credentialSecret is the name of the Secret Task t's agent runs on, ""
+// for none.
+func credentialSecret(t kelos.Task) string {
+	w := t.Spec.Worker
+	if w == nil || w.Credentials == nil || w.Credentials.SecretRef == nil {
+		return ""
+	}
+	return w.Credentials.SecretRef.Name
 }
 
 func (e *Executor) count(result string) {

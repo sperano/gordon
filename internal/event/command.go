@@ -73,6 +73,10 @@ const (
 	// which its next runs take before the configured defaults. Only the
 	// owner sends it.
 	CommandSetResources CommandName = "set-resources"
+	// CommandSetAccount sets the task row's subscription account choice,
+	// which its next runs take before their runner's default account.
+	// Only the owner sends it.
+	CommandSetAccount CommandName = "set-account"
 	// CommandDo is the owner's message sent through Gordon (the web app's
 	// reply box in do mode, the /v2/ API) rather than as a comment:
 	// a Gordon-owned message, answered by the follow-up run a `/gordon`
@@ -101,7 +105,8 @@ const (
 // CommandNames are every command, in documentation order.
 var CommandNames = []CommandName{CommandStart, CommandCancel, CommandRestart, CommandClose, CommandComplete, CommandReReview,
 	CommandMergeWhenGreen, CommandCancelMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
-	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandComment, CommandCreateSubtask,
+	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandSetAccount, CommandComment,
+	CommandCreateSubtask,
 	CommandSetFlag, CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake,
 	CommandMove, CommandDelete, CommandCancelBuild, CommandSetMode}
 
@@ -156,7 +161,8 @@ const AgentCommandHeader = "X-Gordon-Agent-Command"
 // policy): never an agent's.
 var WebCommands = []CommandName{CommandStart, CommandCancel, CommandRestart, CommandClose, CommandComplete, CommandReReview, CommandMergeWhenGreen,
 	CommandCancelMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
-	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandCreateTask, CommandApproveSubtasks,
+	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandSetAccount, CommandCreateTask,
+	CommandApproveSubtasks,
 	CommandRejectSubtasks, CommandMove, CommandDelete, CommandCancelBuild, CommandSetMode}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.
@@ -290,6 +296,9 @@ type Command struct {
 	// Resources are a set-resources' cores and memory choices; nil for
 	// any other command.
 	Resources *CommandResources `json:"resources,omitempty"`
+	// Account is a set-account's account choice ("" for none); nil for
+	// any other command.
+	Account *string `json:"account,omitempty"`
 	// Build is the image build a cancel-build cancels (its request id);
 	// "" for any other command.
 	Build string `json:"build,omitempty"`
@@ -350,6 +359,11 @@ func (c Command) Validate() error {
 	}
 	if c.Name == CommandSetResources || c.Resources != nil {
 		if err := c.validResources(); err != nil {
+			return err
+		}
+	}
+	if c.Name == CommandSetAccount || c.Account != nil {
+		if err := c.validAccount(); err != nil {
 			return err
 		}
 	}

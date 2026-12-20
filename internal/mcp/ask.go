@@ -110,7 +110,7 @@ const askInstructions = "Gordon's task tools for an ask on a task. Without task_
 	"(create_subtasks, create_subtask, set_relation, set_flag, move_task, create_task) create and update tasks " +
 	"from the asked task, as \"your task\": they are queued, Gordon writes them shortly, and none writes to " +
 	"GitHub. set_relation's task_id relates any two tasks. The owner's command tools (start_task, cancel_task, restart_task, close_task, complete_task, delete_task, " +
-	"set_agent, set_fix_suggestions, set_resources, add_note, retract, send_do, rereview, " +
+	"set_agent, set_fix_suggestions, set_resources, set_account, add_note, retract, send_do, rereview, " +
 	"merge_when_green, run_steps, approve_subtasks, reject_subtasks) send the owner's command on the asked task or the task task_id names: " +
 	"Gordon decides it as the owner's from the task's fresh state, and one that does nothing gets a notice with " +
 	"its reason in the task's transcript. edit_description replaces that task's description at once, recorded " +
