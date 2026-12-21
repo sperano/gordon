@@ -59,6 +59,10 @@ type fakeGordon struct {
 	// target and key are those of the last one's lock.
 	superseded  bool
 	target, key string
+	// live are the live runs of each task (LiveTaskRuns);
+	// failLive fails their read.
+	live     map[int64][]string
+	failLive error
 }
 
 func newGordon() *fakeGordon {

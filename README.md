@@ -214,7 +214,8 @@ labels, ntfy and auto-merge.
   a set-account's own `set-account` action, which `internal/taskflag`
   writes to the task's row's account choice,
   a move's own
-  `move-task` action, which it writes to the task's row), and an ask is the `ask-session`
+  `move-task` action, which it writes to the task's row once no run
+  of the task is live), and an ask is the `ask-session`
   action that posts the owner's message to the project's warm Kelos Session
   (`internal/asklane`), a fan-out one such action per ask Session of the
   project (`fan_out_sessions`); the sibling pull request overlap (a pair

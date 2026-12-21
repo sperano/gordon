@@ -2,6 +2,7 @@ package route
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
@@ -19,11 +20,14 @@ const (
 // cmdMove moves the task to the configured project c.Project: a
 // move-task action whose key ends with the command's, so every command
 // is its own write and a redelivered one writes once. A project the
-// configuration does not name is rejected; the move is refused while an
-// agent run of the task is live (its Workspace is the old project's) and
-// while its pull request is open (in review, or the fresh linked one
-// open), which belongs to the old project's repository. An archived task
-// is refused before (runCommand).
+// configuration does not name is rejected; the move is refused while its
+// pull request is open (in review, or the fresh linked one open), which
+// belongs to the old project's repository, and, for the owner's, while
+// an agent run of the task is live (its Workspace is the old project's).
+// An agent's move (agentMove) is not refused for a live run: the task's
+// own agent moves its misfiled task from its run, and the move-task
+// action waits for the task's agent runs to end (the lifecycle
+// executor). An archived task is refused before (runCommand).
 func (r Router) cmdMove(fd *FamilyDecision, c event.Command, t event.Task, pr *event.PullRequest, led Ledger) {
 	proj, ok := r.Config.ProjectNamed(c.Project)
 	switch {
@@ -31,7 +35,7 @@ func (r Router) cmdMove(fd *FamilyDecision, c event.Command, t event.Task, pr *e
 		fd.Outcome, fd.Reason = Reject, ReasonUnknownProject
 	case proj.ID == t.ProjectID:
 		fd.Outcome, fd.Reason = Duplicate, ReasonSameProject
-	case len(liveRuns(t, led)) > 0:
+	case !agentMove(c) && len(liveRuns(t, led)) > 0:
 		refuse(fd, ReasonRunActive)
 	case inReview(led.TaskStatus(t.ID)) || pr != nil && pr.State == event.PullRequestOpen:
 		refuse(fd, ReasonPROpen)
@@ -42,3 +46,7 @@ func (r Router) cmdMove(fd *FamilyDecision, c event.Command, t event.Task, pr *e
 		fd.Outcome, fd.Actions = Act, []action.Action{a}
 	}
 }
+
+// agentMove reports a move an agent sent through Gordon's MCP server
+// (event.AgentKeyPrefix, which the /v2/ API and the web app never send).
+func agentMove(c event.Command) bool { return strings.HasPrefix(c.Key, event.AgentKeyPrefix) }

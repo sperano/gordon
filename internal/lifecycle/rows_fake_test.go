@@ -61,6 +61,12 @@ func (g *fakeGordon) TaskProject(_ context.Context, key int64) (string, error) {
 	return t.row.Project, g.fail
 }
 
+// LiveTaskRuns names the task's live runs, as set in live.
+func (g *fakeGordon) LiveTaskRuns(_ context.Context, key int64) ([]string, error) {
+	defer g.lock()()
+	return g.live[key], g.failLive
+}
+
 // WithMoveTask is WithSetAgent's twin for the row's project.
 func (g *fakeGordon) WithMoveTask(ctx context.Context, target, key string, id int64, project string,
 	move func(context.Context) error) (bool, error) {

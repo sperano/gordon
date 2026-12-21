@@ -253,7 +253,7 @@ func TestGlobalChatMovesATaskItDoesNotOwn(t *testing.T) {
 	}
 	desc := toolNamed(globalChatToolList, ToolMoveTask).Description
 	if desc != "Move the task task_id names, any task, to another configured project (a misfiled task). "+
-		"Refused while an agent run of the task is live or its pull request is open. Queued: read what became "+
+		"Waits for the task's live runs to end; refused while its pull request is open. Queued: read what became "+
 		"of it with get_request_status." {
 		t.Errorf("description %q", desc)
 	}

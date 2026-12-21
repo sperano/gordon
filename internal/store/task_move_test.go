@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
@@ -111,5 +112,27 @@ func TestWithMoveTaskSuperseded(t *testing.T) {
 				t.Errorf("project = %q, %v; want %s", project, err, want)
 			}
 		})
+	}
+}
+
+// TestLiveTaskRuns: a task's live runs are its implementation,
+// follow-up and wake runs not finished (submitting or active), in name
+// order; a finished one, a review run and another task's run are not.
+func TestLiveTaskRuns(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	inbox := accept(t, s, "k")
+	storetest.Exec(t, dbURL, `INSERT INTO runs (name, family, inbox_id, identity, profile, state, generation) VALUES
+		('grdn-12-wake', 'task-wake', $1, '{"task_id": 12}', '{}', 'submitting', 1),
+		('grdn-12-impl', 'task-implement', $1, '{"task_id": 12}', '{}', 'active', 1),
+		('grdn-12-fu', 'task-followup', $1, '{"task_id": 12}', '{}', 'active', 1),
+		('grdn-12-old', 'task-implement', $1, '{"task_id": 12}', '{}', 'finished', 1),
+		('grdn-12-review', 'pr-review', $1, '{"task_id": 12}', '{}', 'active', 1),
+		('grdn-13-impl', 'task-implement', $1, '{"task_id": 13}', '{}', 'active', 1)`, inbox)
+	live, err := s.LiveTaskRuns(ctx, 12)
+	if want := []string{"grdn-12-fu", "grdn-12-impl", "grdn-12-wake"}; err != nil || !slices.Equal(live, want) {
+		t.Errorf("LiveTaskRuns(12) = %v, %v; want %v", live, err, want)
+	}
+	if live, err := s.LiveTaskRuns(ctx, 14); err != nil || len(live) != 0 {
+		t.Errorf("LiveTaskRuns(14) = %v, %v; want none", live, err)
 	}
 }

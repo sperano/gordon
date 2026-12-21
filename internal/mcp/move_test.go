@@ -150,14 +150,33 @@ func TestMoveTaskBadProject(t *testing.T) {
 	}
 }
 
+// TestMoveTaskTellsTheAgentToMoveItsMisfiledTask: the task token's
+// move_task tells its agent to move a misfiled task itself and end its
+// run, which the move waits for, and its answer says when the move
+// applies.
+func TestMoveTaskTellsTheAgentToMoveItsMisfiledTask(t *testing.T) {
+	want := "Move your task, or a subtask you created, to another configured project (a misfiled task). When " +
+		"your task was filed in the wrong project, move it yourself instead of asking the owner to, say so on " +
+		"the task, and end your run: the move waits for the task's live runs, yours included, to end. Refused " +
+		"while its pull request is open."
+	if got := toolNamed(toolList, ToolMoveTask).Description; got != want {
+		t.Errorf("description\n%q\nwant\n%q", got, want)
+	}
+	wantNote := "Queued: Gordon moves the task from its fresh state once no run of it is live. It refuses " +
+		"the move while the task's pull request is open. get_request_status reads what became of it."
+	if moveNote != wantNote {
+		t.Errorf("note %q, want %q", moveNote, wantNote)
+	}
+}
+
 // TestTriageMovesItsOwnFiling: the cluster triage moves a task it filed
 // (labelled cluster-triage) under its own key; any other task, a missing
 // task_id and an unknown project are refused, nothing queued.
 func TestTriageMovesItsOwnFiling(t *testing.T) {
 	f, cmds := triageFixture(t)
 	got := accepted(t, f.call(ToolMoveTask, `{"project":"gordon","task_id":20}`))
-	wantNote := "Queued: Gordon moves the task shortly, from its fresh state. It refuses the move while an " +
-		"agent run of the task is live or its pull request is open."
+	wantNote := "Queued: Gordon moves the task from its fresh state once no run of it is live. It refuses " +
+		"the move while the task's pull request is open."
 	if got.TaskID != 20 || got.Note != wantNote {
 		t.Errorf("answer %+v, want task 20 and the move note without get_request_status, which triage lacks", got)
 	}
