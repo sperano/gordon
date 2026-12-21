@@ -911,6 +911,8 @@ labels, ntfy and auto-merge.
   selected, link, focus, shadow, accent, navigation, code background and
   chart grid tokens; the status, diff, chart series and parent tones stay
   as they are.
+  The Colors select's Random choice, stored as `random`, draws one of
+  the seven palettes on every page load.
   Components use the tokens, never a
   color of their own (`npm run lint:colors`); `src/lib/tokens.test.ts`
   checks WCAG AA contrast of every pair the pages draw, in both schemes

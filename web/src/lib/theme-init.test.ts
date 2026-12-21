@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_PALETTE, PALETTE_STORAGE_KEY, PALETTES } from './palette';
+import { DEFAULT_PALETTE, PALETTE_STORAGE_KEY, PALETTES, RANDOM_PALETTE, randomPalette } from './palette';
 import { THEME_STORAGE_KEY } from './theme';
 
 // vitest runs from web/ (npm test).
@@ -46,6 +46,24 @@ describe('theme-init.js', () => {
 		}
 		run();
 		expect(document.documentElement.hasAttribute('data-palette')).toBe(false);
+	});
+
+	it.each(PALETTES.map((palette, i) => [palette, (i + 0.5) / PALETTES.length]))(
+		'draws %s for a stored random from Math.random %s, as randomPalette does',
+		(palette, draw) => {
+			vi.spyOn(Math, 'random').mockReturnValue(draw);
+			localStorage.setItem(PALETTE_STORAGE_KEY, RANDOM_PALETTE);
+			run();
+			expect(randomPalette(() => draw)).toBe(palette);
+			expect(document.documentElement.dataset.palette).toBe(palette === DEFAULT_PALETTE ? undefined : palette);
+		}
+	);
+
+	it('clamps a draw of 1 to the last palette for a stored random', () => {
+		vi.spyOn(Math, 'random').mockReturnValue(1);
+		localStorage.setItem(PALETTE_STORAGE_KEY, RANDOM_PALETTE);
+		run();
+		expect(document.documentElement.dataset.palette).toBe('pink');
 	});
 
 	it('applies a stored theme and palette together', () => {

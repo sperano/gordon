@@ -1,8 +1,10 @@
 // The palette choice: blue (app.css's own tokens) unless the owner picked
 // another, which is stored in localStorage and applied as data-palette on
-// <html> (app.css's :root[data-palette=...] rules). Independent of the
-// light or dark choice (theme.ts). public/theme-init.js applies the stored
-// palette before the first paint and must read the same key and values.
+// <html> (app.css's :root[data-palette=...] rules). The choice may also be
+// random: one of PALETTES, drawn again on every page load. Independent of
+// the light or dark choice (theme.ts). public/theme-init.js applies the
+// stored choice before the first paint and must read the same key and
+// values.
 
 export const PALETTE_STORAGE_KEY = 'gordon.palette';
 
@@ -22,16 +24,41 @@ export const PALETTE_LABELS: Record<Palette, string> = {
 	pink: 'Pink'
 };
 
-/** value as a palette; the default when it is not one of PALETTES. */
-export function toPalette(value: string | null | undefined): Palette {
-	return (PALETTES as readonly string[]).includes(value ?? '') ? (value as Palette) : DEFAULT_PALETTE;
+/** The choice that draws one of PALETTES on every page load. */
+export const RANDOM_PALETTE = 'random';
+
+/** What the owner may pick: a palette, or a random one. */
+export const PALETTE_CHOICES = [...PALETTES, RANDOM_PALETTE] as const;
+export type PaletteChoice = (typeof PALETTE_CHOICES)[number];
+
+export const PALETTE_CHOICE_LABELS: Record<PaletteChoice, string> = {
+	...PALETTE_LABELS,
+	[RANDOM_PALETTE]: 'Random'
+};
+
+/** value as a choice; the default when it is not one of PALETTE_CHOICES. */
+export function toPaletteChoice(value: string | null | undefined): PaletteChoice {
+	return (PALETTE_CHOICES as readonly string[]).includes(value ?? '') ? (value as PaletteChoice) : DEFAULT_PALETTE;
 }
 
-/** The palette stored under PALETTE_STORAGE_KEY; the default when none is,
- * when the value is not one of PALETTES, or when storage cannot be read. */
-export function readPalette(storage: Pick<Storage, 'getItem'> | undefined): Palette {
+/** One of PALETTES, drawn with random (a number in [0, 1), as
+ * Math.random returns). */
+export function randomPalette(random: () => number = Math.random): Palette {
+	const index = Math.floor(random() * PALETTES.length);
+	return PALETTES[Math.min(Math.max(index, 0), PALETTES.length - 1)];
+}
+
+/** The palette a choice shows: itself, or a random draw for RANDOM_PALETTE. */
+export function resolvePalette(choice: PaletteChoice, random: () => number = Math.random): Palette {
+	return choice === RANDOM_PALETTE ? randomPalette(random) : choice;
+}
+
+/** The choice stored under PALETTE_STORAGE_KEY; the default when none is,
+ * when the value is not one of PALETTE_CHOICES, or when storage cannot be
+ * read. */
+export function readPaletteChoice(storage: Pick<Storage, 'getItem'> | undefined): PaletteChoice {
 	try {
-		return toPalette(storage?.getItem(PALETTE_STORAGE_KEY));
+		return toPaletteChoice(storage?.getItem(PALETTE_STORAGE_KEY));
 	} catch {
 		return DEFAULT_PALETTE;
 	}
@@ -39,12 +66,15 @@ export function readPalette(storage: Pick<Storage, 'getItem'> | undefined): Pale
 
 /** Stores the choice; the default removes it. A storage that refuses the
  * write keeps the choice for this page only. */
-export function storePalette(storage: Pick<Storage, 'setItem' | 'removeItem'> | undefined, palette: Palette): void {
+export function storePaletteChoice(
+	storage: Pick<Storage, 'setItem' | 'removeItem'> | undefined,
+	choice: PaletteChoice
+): void {
 	try {
-		if (palette === DEFAULT_PALETTE) {
+		if (choice === DEFAULT_PALETTE) {
 			storage?.removeItem(PALETTE_STORAGE_KEY);
 		} else {
-			storage?.setItem(PALETTE_STORAGE_KEY, palette);
+			storage?.setItem(PALETTE_STORAGE_KEY, choice);
 		}
 	} catch {
 		// Not persisted; still applied.
@@ -60,11 +90,11 @@ export function applyPalette(root: HTMLElement, palette: Palette): void {
 	}
 }
 
-/** Calls onChange with the new palette whenever another tab stores one. */
-export function watchPalette(target: Window, onChange: (palette: Palette) => void): () => void {
+/** Calls onChange with the new choice whenever another tab stores one. */
+export function watchPaletteChoice(target: Window, onChange: (choice: PaletteChoice) => void): () => void {
 	const listener = (e: StorageEvent) => {
 		if (e.key === PALETTE_STORAGE_KEY || e.key === null) {
-			onChange(toPalette(e.newValue));
+			onChange(toPaletteChoice(e.newValue));
 		}
 	};
 	target.addEventListener('storage', listener);
