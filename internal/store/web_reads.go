@@ -39,6 +39,8 @@ type TaskView struct {
 	// the owner's go (agent_subtasks state proposed): it never starts
 	// before it.
 	AwaitingApproval bool
+	// Tags are the owner's tags on the task, by name.
+	Tags []TaskTag
 }
 
 // RelatedView is a task related to another, and how (RelatedKind).
@@ -106,7 +108,7 @@ const taskViewColumns = `t.id, t.id, t.project, t.title, t.status, t.mode, coale
 	coalesce(t.memory, ''), coalesce(t.account, ''), t.flag_auto_merge, coalesce(t.origin, ''), t.created_at, t.updated_at,
 	t.archived_at IS NOT NULL, t.deleted_at IS NOT NULL,
 	CASE WHEN t.snoozed_until > now() THEN t.snoozed_until END, t.snoozed_for_blockers, ` + openBlockers + `,
-	coalesce(t.priority, ''), ` + awaitingApproval
+	coalesce(t.priority, ''), ` + awaitingApproval + `, ` + taskTagNames + `, ` + taskTagColors
 
 // openBlockers is SQL counting the open tasks blocking task t: neither
 // done nor won't do.
@@ -128,12 +130,14 @@ const notActionable = `(coalesce(t.snoozed_until > now(), false) OR t.snoozed_fo
 func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 	var v TaskView
 	var status, mode, origin, priority string
+	var tagNames, tagColors []string
 	dest := append(leading, &v.ID, &v.Row.Key, &v.Row.Project, &v.Row.Title, &status, &mode, &v.Row.OpsTarget,
 		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &v.Row.Cores,
 		&v.Row.Memory, &v.Row.Account, &v.Row.AutoMerge, &origin, &v.CreatedAt,
 		&v.UpdatedAt, &v.Archived, &v.Deleted, &v.Snooze.Until, &v.Snooze.ForBlockers, &v.OpenBlockers, &priority,
-		&v.AwaitingApproval)
+		&v.AwaitingApproval, &tagNames, &tagColors)
 	err := row.Scan(dest...)
+	v.Tags = taskTags(tagNames, tagColors)
 	v.Row.Status, v.Row.Mode, v.Row.Origin, v.Priority = TaskStatus(status), TaskMode(mode), TaskOrigin(origin),
 		TaskPriority(priority)
 	return v, err

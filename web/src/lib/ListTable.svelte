@@ -4,6 +4,7 @@
 	import { formatTime } from '../run/lib/format';
 	import StatusBadge from './StatusBadge.svelte';
 	import OriginChip from './OriginChip.svelte';
+	import TagChip from './TagChip.svelte';
 	import { parentTone } from './board';
 	import { age, modeLabel, taskHref } from './inbox';
 	import { COLUMN_LABELS, type ListColumn, type ListRow, type ListSort, type SortColumn } from './tasklist';
@@ -55,6 +56,7 @@
 								{taskNumber(task)}
 							{:else if column === 'title'}
 								<a href={taskHref(task)} data-row-link>{task.title}</a>
+								{#each task.tags ?? [] as tag (tag.name)}<TagChip {tag} />{/each}
 							{:else if column === 'project'}
 								{task.project}
 							{:else if column === 'status'}
@@ -136,6 +138,9 @@
 	.title a {
 		font-weight: 600;
 		overflow-wrap: anywhere;
+	}
+	.title :global(.tag) {
+		margin-left: var(--space-1);
 	}
 	.flags {
 		white-space: nowrap;

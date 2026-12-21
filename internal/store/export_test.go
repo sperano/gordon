@@ -201,3 +201,6 @@ func (s *Store) MigrateOnBefore(ctx context.Context, from, until string) error {
 // PushSubscriptionsLock exposes SavePushSubscription's advisory lock key
 // to the store's tests.
 const PushSubscriptionsLock = pushSubscriptionsLock
+
+// TagsLock exposes the tags' advisory lock key to the store's tests.
+const TagsLock = tagsLock

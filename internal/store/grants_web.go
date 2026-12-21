@@ -42,6 +42,15 @@ var webOwnTables = []string{
 	"project_marks",
 }
 
+// tagTables are the owner's tags: the web role reads and writes them
+// (webTagInsert, webTagUpdate, webTaskTagInsert); the worker only reads
+// tagColumns and taskTagColumns of them, as its MCP server's task search
+// reads a task's tags (taskViewColumns); the receiver never touches them.
+var tagTables = []string{
+	"tags",
+	"task_tags",
+}
+
 // webDescriptionColumns are the task columns the description editor
 // writes (store.EditTaskDescription); the transcript entry of the edit is
 // the trigger's, which runs as its owner.
@@ -76,6 +85,20 @@ const (
 // webPriorityColumns are the tasks columns the web role updates for the
 // owner's priority (store.SetTaskPriority).
 const webPriorityColumns = "priority, updated_at"
+
+// Tag rights of the web role (store.SetTaskTags, store.UpdateTag,
+// store.DeleteTag): it creates a tag by name and colour (never its
+// creation time), renames and recolours one, deletes one; it puts a tag
+// on a task and takes it off. Only setTags marks the task changed
+// (webPriorityColumns' updated_at). The web role and the worker read the
+// columns tagColumns and taskTagColumns name, never a creation time.
+const (
+	webTagInsert     = "name, color"
+	webTagUpdate     = "name, color"
+	webTaskTagInsert = "task_id, tag"
+	tagColumns       = "name, color"
+	taskTagColumns   = "task_id, tag"
+)
 
 // webGlobalSessionColumns are the global_session columns the web role
 // updates: the owner's choice of template (store.SetGlobalSessionTemplate),
@@ -169,7 +192,8 @@ func sqlList(values []string) string {
 // (webInboxColumns), never a stored body, a task's snooze
 // (webSnoozeColumns) and priority (webPriorityColumns), the global chat's
 // Session template (webGlobalSessionColumns), the API tokens
-// (webTokenInsert, webTokenUpdate), and the notifications' read mark
+// (webTokenInsert, webTokenUpdate), the tags (webTagInsert,
+// webTagUpdate, webTaskTagInsert), and the notifications' read mark
 // and the push subscriptions (webPushGrants).
 func webGrants(name, revoke, usage string) []string {
 	if name == "" {
@@ -192,6 +216,9 @@ func webGrants(name, revoke, usage string) []string {
 		"GRANT SELECT (" + webInboxColumns + ") ON inbox TO " + role,
 		"GRANT SELECT, INSERT (" + webTokenInsert + "), UPDATE (" + webTokenUpdate + ") ON api_tokens TO " + role,
 		"GRANT SELECT, INSERT (" + webMarkInsert + "), UPDATE (" + webMarkUpdate + ") ON project_marks TO " + role,
+		"GRANT SELECT (" + tagColumns + "), INSERT (" + webTagInsert + "), UPDATE (" + webTagUpdate +
+			"), DELETE ON tags TO " + role,
+		"GRANT SELECT (" + taskTagColumns + "), INSERT (" + webTaskTagInsert + "), DELETE ON task_tags TO " + role,
 		// The files attached in the web app (store.StoreUpload), copied
 		// into an existing task's attachments (store.CopyUploadsUnarchived).
 		"GRANT SELECT, INSERT ON " + strings.Join(uploadTables, ", ") + " TO " + role,

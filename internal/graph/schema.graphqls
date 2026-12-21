@@ -544,6 +544,8 @@ type TaskSummary {
   openBlockers: Int!
   "The owner's priority of the task (setPriority); null without one."
   priority: TaskPriority
+  "The owner's tags on the task (setTags), by name."
+  tags: [TaskTag!]!
   "Whether the task is an open agent's subtask still waiting for the owner's go (approveSubtasks on its parent): it never starts before it."
   awaitingApproval: Boolean!
 }
@@ -577,6 +579,8 @@ type Task {
   openBlockers: Int!
   "The owner's priority of the task (setPriority); null without one."
   priority: TaskPriority
+  "The owner's tags on the task (setTags), by name."
+  tags: [TaskTag!]!
   "Whether the task is an open agent's subtask still waiting for the owner's go (approveSubtasks on its parent): it never starts before it."
   awaitingApproval: Boolean!
   """

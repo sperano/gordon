@@ -8,6 +8,7 @@ schema:
   - resources.graphqls
   - accounts.graphqls
   - priority.graphqls
+  - tags.graphqls
   - pods.graphqls
   - globalchat.graphqls
   - ops.graphqls

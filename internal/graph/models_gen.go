@@ -893,6 +893,15 @@ type SubtaskProposal struct {
 	Failure *string `json:"failure,omitempty"`
 }
 
+// One of the owner's tags, with how many tasks carry it.
+type Tag struct {
+	Name string `json:"name"`
+	// A lowercase #rrggbb.
+	Color string `json:"color"`
+	// How many tasks carry it, the deleted ones left out.
+	Tasks int `json:"tasks"`
+}
+
 // A task's cost: the sum of its runs' as their runners reported it (Claude
 // Code's total_cost_usd, OpenCode's estimate), not what was billed; a runner
 // that reports no cost (Codex) leaves its run UNKNOWN.
@@ -967,10 +976,20 @@ type TaskSummary struct {
 	OpenBlockers int `json:"openBlockers"`
 	// The owner's priority of the task (setPriority); null without one.
 	Priority *TaskPriority `json:"priority,omitempty"`
+	// The owner's tags on the task (setTags), by name.
+	Tags []TaskTag `json:"tags"`
 	// Whether the task is an open agent's subtask still waiting for the owner's go (approveSubtasks on its parent): it never starts before it.
 	AwaitingApproval bool `json:"awaitingApproval"`
 	// An ops task's target; null for a task of any other mode.
 	OpsTarget *OpsTarget `json:"opsTarget,omitempty"`
+}
+
+// A tag as a task carries it.
+type TaskTag struct {
+	// Lowercase, 1 to 32 characters.
+	Name string `json:"name"`
+	// A lowercase #rrggbb.
+	Color string `json:"color"`
 }
 
 // Token counters as the runners reported them, each summed on its own (runners count cached input and reasoning differently).

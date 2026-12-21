@@ -7,6 +7,7 @@ import type { MessageMode } from './commands';
 import type { DescriptionFormat } from './description';
 import type { OpsTarget, TaskMode, TaskOrigin } from './inbox';
 import type { TaskPriority } from './priority';
+import { TASK_TAG_FIELDS, type TaskTag } from './tags';
 import type { RunStreamData } from '../run/lib/stored';
 import { AGENT_SUBTASKS_FIELDS, OWN_PROPOSAL_FIELDS, type AgentSubtasks, type OwnProposal } from './subtasks';
 import { TASK_BUILD_FIELDS, type TaskBuild } from './builds';
@@ -17,7 +18,8 @@ export const PAGE_LIMIT = 1000;
 const SUMMARY =
 	'id kind project title status mode opsTarget agent effort cores memory account local manualSteps fixSuggestions origin autoMerge archived ' +
 	'deleted createdAt updatedAt ' +
-	'snoozedUntil snoozedUntilUnblocked openBlockers priority awaitingApproval';
+	'snoozedUntil snoozedUntilUnblocked openBlockers priority awaitingApproval ' +
+	TASK_TAG_FIELDS;
 
 /** An attachment's fields, as the task query and attachUploads read them. */
 export const ATTACHMENT_FIELDS = 'id uploadId fileName contentType size createdAt author url missing';
@@ -149,6 +151,8 @@ export interface TaskSummary {
 	priority?: TaskPriority | null;
 	/** An open agent's subtask waiting for the owner's go. Read by the board. */
 	awaitingApproval?: boolean;
+	/** The owner's tags on the task, by name. Read by the task page, the board and the list. */
+	tags?: TaskTag[];
 }
 
 export type RelatedTask = Pick<TaskSummary, 'id' | 'project' | 'title' | 'status'>;

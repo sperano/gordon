@@ -27,3 +27,22 @@ describe("BoardCard priority", () => {
     expect(card(null).container.querySelector('[title="Priority"]')).toBeNull();
   });
 });
+
+describe("BoardCard tags", () => {
+  it("shows each of the task's tags as a chip", () => {
+    const shown = render(BoardCard, {
+      task: summary({ tags: [{ name: "api", color: "#000002" }, { name: "web", color: "#000001" }] }),
+      parent: undefined,
+      projectColor: "",
+      now: Date.parse("2026-12-06T12:00:00Z"),
+      sending: false,
+      ondragstart: () => {},
+      ondragend: () => {},
+    });
+    expect([...shown.container.querySelectorAll(".tag")].map((c) => c.textContent)).toEqual(["api", "web"]);
+  });
+
+  it("shows no tag chip without tags", () => {
+    expect(card(null).container.querySelector(".tag")).toBeNull();
+  });
+});

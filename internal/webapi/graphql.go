@@ -17,6 +17,7 @@ import (
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/onboard"
 	"github.com/sperano/gordon/internal/settings"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/webtiming"
 )
 
@@ -79,15 +80,18 @@ func recordOperation(ctx context.Context, next graphql.OperationHandler) graphql
 // expiry, a name taken, an unknown token), a bad build id or build
 // Task name, a snooze's refusals (its
 // arguments, a past end, no open blocker, a closed task), an edit
-// of an archived task (its description or priority), and a push
-// subscription's refusals (web push off, a bad subscription, too many).
+// of an archived task (its description, priority or tags), a tag's
+// refusals (a bad name or colour, too many on a task, no such tag, a
+// name taken), and a push subscription's refusals (web push off, a bad
+// subscription, too many).
 var callerErrors = []error{graph.ErrBadID, graph.ErrBadLimit, graph.ErrBadProject, graph.ErrBadKey, graph.ErrNoTask,
 	graph.ErrNoOtherTask, graph.ErrUnknownProject, graph.ErrBadCommand, settings.ErrInvalid, graph.ErrNoSettings,
 	graph.ErrSettingsChanged, onboard.ErrInvalid, graph.ErrOnboardingOff, graph.ErrForwardAuthOnly, graph.ErrTokensOff,
 	graph.ErrBadTokenName, graph.ErrBadTokenExpiry, graph.ErrTokenNameTaken, graph.ErrNoToken, graph.ErrBadBuildID,
 	graph.ErrBadTaskName, graph.ErrSnoozeChoice, graph.ErrSnoozeDays, graph.ErrSnoozePast, graph.ErrNoOpenBlocker,
 	graph.ErrTaskClosed, graph.ErrDescriptionArchived, graph.ErrWebPushOff, graph.ErrBadSubscription,
-	graph.ErrTooManySubscriptions}
+	graph.ErrTooManySubscriptions, store.ErrBadTag, store.ErrBadTagColor, store.ErrTooManyTags, store.ErrNoTag,
+	store.ErrTagExists}
 
 // presenter shows the caller's own mistakes (callerErrors, a query the
 // schema refuses) as they are, and any other failure (the database) as

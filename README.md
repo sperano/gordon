@@ -367,7 +367,12 @@ labels, ntfy and auto-merge.
   existing one; never attached anywhere else), the owner's project marks
   (`project_marks`: favorite and archived, the web role's alone; the
   projects that have tasks or are configured with their marks, and the every-project board's
-  filter leaving archived projects out), the owner's notifications
+  filter leaving archived projects out),
+  the owner's tags (`tags`: a lowercase name and its #rrggbb colour;
+  `task_tags`: the tasks carrying each; the web role writes them, the
+  worker only reads them, and nothing
+  routes on them, unlike `task_labels`),
+  the owner's notifications
   (`notifications`: one per task status change to waiting on you or ready to
   merge, written by a trigger on `tasks`, its unread ones superseded by the
   task's next; the web role reads them and sets `read_at`, nothing else),
@@ -708,7 +713,10 @@ labels, ntfy and auto-merge.
   as `onboardProject`.
 - `internal/graph`: The web app's GraphQL schema (`schema.graphqls`,
   `tokens.graphqls`, `projects.graphqls`, `builds.graphqls`,
-  `snooze.graphqls`, `priority.graphqls`, `resources.graphqls` (a task's
+  `snooze.graphqls`, `priority.graphqls`,
+  `tags.graphqls` (the owner's tags: `tags`, `setTags`, `updateTag`,
+  `deleteTag`),
+  `resources.graphqls` (a task's
   `cores` and `memory` choices, and the dispatch file's choices in
   `newTaskOptions`),
   `accounts.graphqls` (a task's account choice and the accounts it may
@@ -745,7 +753,8 @@ labels, ntfy and auto-merge.
   (`internal/settings` `Apply`, refused when the row changed since
   `ifUpdatedAt`: the web role's only write besides the inbox, its
   `api_tokens`, its `project_marks`, the tasks' snooze, description and
-  priority and the notifications' read mark), and the new-project form's
+  priority, the owner's tags (`tags`, `task_tags`)
+  and the notifications' read mark), and the new-project form's
   `newProjectOptions` and `onboardProject` (`internal/onboard`'s checks,
   then a `create-task` in the web mode's onboarding project);
   `commandOutcome`, what a task's transcript (else the command's inbox row:
@@ -756,7 +765,10 @@ labels, ntfy and auto-merge.
   message (its deprecated `comment` is refused), `setProjectFavorite` and `setProjectArchived` write the
   owner's marks on a project that has tasks or is configured (`project_marks`, directly: no
   command), `setPriority` writes the owner's priority of a task
-  (`tasks.priority`, directly: no command), `snoozeTask` and `unsnoozeTask`
+  (`tasks.priority`, directly: no command),
+  `setTags`, `updateTag` and `deleteTag` write the owner's tags (`tags`,
+  `task_tags`, directly: no command),
+  `snoozeTask` and `unsnoozeTask`
   write the owner's snooze of a task (`tasks.snoozed_until`,
   `snoozed_for_blockers`, directly: no command; the `inbox` leaves out
   snoozed tasks and those waiting on you behind an open blocker),

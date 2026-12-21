@@ -12,6 +12,9 @@
 	import { priorityChip, priorityLabel, type PriorityApi, type PriorityState } from './priority';
 	import RelationEditor, { type RelationEdits } from './RelationEditor.svelte';
 	import SnoozeControl from './SnoozeControl.svelte';
+	import TagChip from './TagChip.svelte';
+	import TagEditor from './TagEditor.svelte';
+	import type { TagsApi, TagsState } from './tags';
 	import { snoozable, snoozeLabel, type SnoozeApi, type SnoozeState } from './snooze';
 	import StatusBadge from './StatusBadge.svelte';
 	import OriginChip from './OriginChip.svelte';
@@ -38,6 +41,8 @@
 		onsnooze = () => {},
 		priority,
 		onpriority = () => {},
+		tags,
+		ontags = () => {},
 		now = Date.now()
 	}: {
 		task: TaskSummary;
@@ -57,6 +62,10 @@
 		priority?: PriorityApi;
 		/** The task's priority as a write answered it. */
 		onpriority?: (state: PriorityState) => void;
+		/** Sets the task's tags; without it the tags are only shown. */
+		tags?: TagsApi;
+		/** The task's tags as a write answered them. */
+		ontags?: (state: TagsState) => void;
 		/** The page's clock (ms since the epoch) the created and updated ages count from. */
 		now?: number;
 	} = $props();
@@ -101,7 +110,13 @@
 		{/each}
 		<span class="chip ball {ball.holder}">{ball.label}</span>
 		{#if snoozed}<span class="chip info">{snoozed}</span>{/if}
+		{#if !tags || task.archived}
+			{#each task.tags ?? [] as tag (tag.name)}<TagChip {tag} />{/each}
+		{/if}
 	</p>
+	{#if tags && !task.archived}
+		<TagEditor {task} api={tags} onchange={ontags} />
+	{/if}
 	<p class="dates">
 		created <time datetime={task.createdAt} title={formatTime(task.createdAt)}>{age(task.createdAt, now)}</time>
 		· updated <time datetime={task.updatedAt} title={formatTime(task.updatedAt)}>{age(task.updatedAt, now)}</time>

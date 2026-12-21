@@ -118,7 +118,7 @@ func (d *driven) ended() string {
 
 const taskData = `{"id":"1","project":"gordon","title":"T","status":"%s","mode":"DO",` +
 	`"local":false,"manualSteps":false,"fixSuggestions":false,"kind":"TASK","autoMerge":false,"archived":false,"deleted":false,"createdAt":"2026-12-06T12:00:00Z",` +
-	`"updatedAt":"2026-12-06T12:00:00Z","snoozedUntilUnblocked":false,"openBlockers":0,"awaitingApproval":false}`
+	`"updatedAt":"2026-12-06T12:00:00Z","snoozedUntilUnblocked":false,"openBlockers":0,"tags":[],"awaitingApproval":false}`
 
 func taskEvent(status string) string {
 	return "event: task\ndata: " + fmt.Sprintf(taskData, status) + "\n\n"

@@ -94,9 +94,12 @@ export function rowsOf(board: Board): ListRow[] {
 	}));
 }
 
-/** Whether a row shows under filter (its title, or its #id, ignoring case) and the closed choice. */
-export function rowShows(row: ListRow, filter: string, showClosed: boolean): boolean {
+/** Whether a row shows under filter (its title, or its #id, ignoring case), the closed choice and tag (a tag's name the task carries; '' for any). */
+export function rowShows(row: ListRow, filter: string, showClosed: boolean, tag = ''): boolean {
 	if (!showClosed && CLOSED.includes(row.task.status)) {
+		return false;
+	}
+	if (tag !== '' && !(row.task.tags ?? []).some((t) => t.name === tag)) {
 		return false;
 	}
 	const needle = filter.trim().toLowerCase();

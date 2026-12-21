@@ -45,6 +45,8 @@ type Store struct {
 	PRFiles      map[int64][]string                // open PRs' files, by task key
 	// Settings are the projects' settings, by project.
 	Settings map[string]store.ProjectSettings
+	// TagColors are the owner's tags' colours, by name (SetTaskTags).
+	TagColors map[string]string
 	// Global is the global chat Session's row.
 	Global store.GlobalSession
 	// SettingsNow is the UpdatedAt an edit of a project's settings gets.
