@@ -233,3 +233,52 @@ func TestQueueStatsWaitingOnPrerequisiteIsHeld(t *testing.T) {
 		t.Fatalf("actions stats = %+v, want no held row", got)
 	}
 }
+
+// behindPrerequisite puts the reaction behind the held submission and
+// marks the submission done finishedAgo ago with lastError.
+func behindPrerequisite(t *testing.T, s *store.Store, dbURL string, finishedAgo time.Duration, lastError string) {
+	t.Helper()
+	id := heldSubmission(t, s, dbURL)
+	storetest.Exec(t, dbURL, `UPDATE actions SET after_key = (SELECT key FROM actions WHERE id = $1) WHERE id <> $1`, id)
+	storetest.Exec(t, dbURL, `UPDATE actions SET state = 'done', last_error = $1,
+		finished_at = now() - make_interval(secs => $2) WHERE id = $3`, lastError, finishedAgo.Seconds(), id)
+}
+
+// TestQueueStatsCancelledPrerequisiteKeepsItsDependantHeld: a
+// prerequisite done as cancelled never ran, so its dependant still
+// waits by design: held, aged from its creation.
+func TestQueueStatsCancelledPrerequisiteKeepsItsDependantHeld(t *testing.T) {
+	s, dbURL := queued(t)
+	behindPrerequisite(t, s, dbURL, dueFor/2, "cancelled: task closed")
+	got := actionStats(t, s)
+	wantStat(t, "held", got[store.QueueHeld], 1, queuedFor)
+	if _, ok := got[store.ActionPending]; ok {
+		t.Fatalf("actions stats = %+v, want no pending row", got)
+	}
+}
+
+// TestQueueStatsDoneWithErrorPrerequisiteFreesItsDependant: a
+// prerequisite done with a last error that is not a cancellation frees
+// its dependant: pending.
+func TestQueueStatsDoneWithErrorPrerequisiteFreesItsDependant(t *testing.T) {
+	s, dbURL := queued(t)
+	behindPrerequisite(t, s, dbURL, dueFor/2, "transient: 502")
+	got := actionStats(t, s)
+	wantStat(t, "pending", got[store.ActionPending], 1, dueFor/2)
+	if _, ok := got[store.QueueHeld]; ok {
+		t.Fatalf("actions stats = %+v, want no held row", got)
+	}
+}
+
+// TestQueueStatsDueAfterAnEarlierPrerequisiteEnd: when the prerequisite
+// ended before the dependant's next attempt, the dependant is aged from
+// its next attempt, the later of the two.
+func TestQueueStatsDueAfterAnEarlierPrerequisiteEnd(t *testing.T) {
+	s, dbURL := queued(t)
+	behindPrerequisite(t, s, dbURL, 2*dueFor, "")
+	got := actionStats(t, s)
+	wantStat(t, "pending", got[store.ActionPending], 1, dueFor)
+	if _, ok := got[store.QueueHeld]; ok {
+		t.Fatalf("actions stats = %+v, want no held row", got)
+	}
+}
