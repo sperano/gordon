@@ -104,7 +104,7 @@ func TestNewTaskOptionsHideADatabaseFailure(t *testing.T) {
 }
 
 // TestCreateTaskStoresItsTypedFields: the fields are stored as sent (the
-// worker resolves the defaults), relations by task key.
+// worker resolves the defaults), relations by Gordon id.
 func TestCreateTaskStoresItsTypedFields(t *testing.T) {
 	s := settingsStore()
 	r := &graph.Resolver{Store: s, Routing: testRouting(), Choices: graph.Choices{
@@ -117,7 +117,7 @@ func TestCreateTaskStoresItsTypedFields(t *testing.T) {
 	want := event.Command{Key: "web-n1", Name: event.CommandCreateTask, Project: "gordon",
 		NewTask: &event.CommandNewTask{Title: "Fix it", Description: "*now* @x", Agent: "claude-fable", Mode: "do",
 			Effort: "max", Cores: "cores:8", Memory: "memory:16", Local: true, ManualSteps: true, AutoMerge: true, Send: true, Relations: []event.CommandRelation{
-				{Kind: event.RelationParent, Other: 1001}, {Kind: event.RelationBlockedBy, Other: 1002}}}}
+				{Kind: event.RelationParent, Other: 1}, {Kind: event.RelationBlockedBy, Other: 2}}}}
 	if !reflect.DeepEqual(s.Commands, []event.Command{want}) {
 		t.Fatalf("commands %+v, want %+v", s.Commands, want)
 	}
@@ -177,7 +177,7 @@ func TestCreateTaskFieldRefusals(t *testing.T) {
 		"retired mode":       {`{mode: AWS_APPLY}`, "gordon", "bad command: mode AWS_APPLY: a new task takes one of [ASK DO OPS]"},
 		"ask without a lane": {`{mode: ASK}`, "wiki", "bad command: project wiki has no ask lane"},
 		"relation to none":   {`{relations: [{kind: RELATED, other: 9}]}`, "gordon", "no such other task"},
-		"related twice":      {`{relations: [{kind: RELATED, other: 1}, {kind: PARENT, other: 1}]}`, "gordon", "bad command: task 1001 is related twice"},
+		"related twice":      {`{relations: [{kind: RELATED, other: 1}, {kind: PARENT, other: 1}]}`, "gordon", "bad command: task 1 is related twice"},
 		"too many relations": {`{relations: [` + relations + `]}`, "gordon", "bad command: a new task takes at most 16 relations"},
 	}
 	for name, c := range cases {

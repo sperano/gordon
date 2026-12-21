@@ -16,14 +16,14 @@ var gordonLinks = Links{Web: "https://gordon.example", Tasks: &fakeRows{}}
 func TestChainNoticeLinksGordon(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
-	f.put(Task{ID: 41, ProjectID: 3, Index: 7, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
+	f.put(Task{ID: 41, ProjectID: 3, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
 	ex := executor(f, nil)
 	ex.Links = gordonLinks
 	if err := ex.Execute(ctx, action.Notice(action.Task(40), notice.ChainStarted, "41")); err != nil {
 		t.Fatal(err)
 	}
 	cs := f.posts(40)
-	if len(cs) != 1 || cs[0].Comment != "Next up: [\\#7 First](https://gordon.example/tasks/7)" {
+	if len(cs) != 1 || cs[0].Comment != "Next up: [\\#41 First](https://gordon.example/tasks/41)" {
 		t.Fatalf("comments %+v, want one started notice linking Gordon's page", cs)
 	}
 	thread, err := f.thread.TaskComments(ctx, 40)
@@ -40,12 +40,12 @@ func TestChainNoticeLinksGordon(t *testing.T) {
 func TestChainNoticeUnlinkedWithoutWeb(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
-	f.put(Task{ID: 41, ProjectID: 3, Index: 7, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
+	f.put(Task{ID: 41, ProjectID: 3, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
 	ex := executor(f, nil)
 	if err := ex.Execute(ctx, action.Notice(action.Task(40), notice.ChainStarted, "41")); err != nil {
 		t.Fatal(err)
 	}
-	if cs := f.posts(40); len(cs) != 1 || cs[0].Comment != "Next up: \\#7 First" {
+	if cs := f.posts(40); len(cs) != 1 || cs[0].Comment != "Next up: \\#41 First" {
 		t.Fatalf("comments %+v, want one unlinked started notice", cs)
 	}
 }
@@ -56,8 +56,8 @@ func TestChainNoticeUnlinkedWithoutWeb(t *testing.T) {
 func TestChainNoticeAfterVikunjaNotice(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
-	f.put(Task{ID: 41, ProjectID: 3, Index: 7, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
-	old := `<p>NEXT UP IN THE CHAIN: <a href="https://vikunja.example/tasks/41">#7</a>.</p><!-- kelos:chain-started -->`
+	f.put(Task{ID: 41, ProjectID: 3, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
+	old := `<p>NEXT UP IN THE CHAIN: <a href="https://vikunja.example/tasks/41">#41</a>.</p><!-- kelos:chain-started -->`
 	f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: old})
 	ex := executor(f, nil)
 	a := action.Notice(action.Task(40), notice.ChainStarted, "41")

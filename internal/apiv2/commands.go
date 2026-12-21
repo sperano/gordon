@@ -197,7 +197,7 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 	if writeTaskError(w, err) {
 		return
 	}
-	c := event.Command{Key: key, Task: row.Key, Name: body.Command, Agent: body.Agent, Relation: body.Relation,
+	c := event.Command{Key: key, Task: row.ID, Name: body.Command, Agent: body.Agent, Relation: body.Relation,
 		Message: body.Message, Text: body.Text, Proposals: body.Proposals,
 		FixSuggestions: body.FixSuggestions, Project: body.Project, Resources: body.Resources,
 		Account: body.Account}

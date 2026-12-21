@@ -21,7 +21,7 @@ func task(id, project int64, labels []string, assignees ...string) map[string]an
 }
 
 func fresh(id, project int64, labels []string, assignees ...string) *event.Task {
-	return &event.Task{ID: id, GordonID: id, ProjectID: project, Labels: labels, Assignees: assignees}
+	return &event.Task{ID: id, ProjectID: project, Labels: labels, Assignees: assignees}
 }
 
 // waitingStart is tk whose start waited for a blocker now done: with its

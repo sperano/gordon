@@ -12,12 +12,12 @@ import (
 var ErrNoGlobalChat = errors.New("the global chat task has no row")
 
 // GlobalChatTask reads the global chat task (origin global-chat): its
-// Gordon id, twice; ErrNoGlobalChat without one.
-func (s *Store) GlobalChatTask(ctx context.Context) (id, key int64, err error) {
-	err = s.pool.QueryRow(ctx, `SELECT id, id FROM tasks WHERE origin = $1`, string(OriginGlobalChat)).
-		Scan(&id, &key)
+// Gordon id; ErrNoGlobalChat without one.
+func (s *Store) GlobalChatTask(ctx context.Context) (int64, error) {
+	var id int64
+	err := s.pool.QueryRow(ctx, `SELECT id FROM tasks WHERE origin = $1`, string(OriginGlobalChat)).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, 0, ErrNoGlobalChat
+		return 0, ErrNoGlobalChat
 	}
-	return id, key, err
+	return id, err
 }

@@ -297,5 +297,5 @@ func (s *Server) triageTaskKey(ctx context.Context, id int64) (int64, *toolError
 	case !labelled:
 		return 0, refused
 	}
-	return row.Key, nil
+	return row.ID, nil
 }

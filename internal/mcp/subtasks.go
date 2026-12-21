@@ -161,7 +161,7 @@ func (s *Server) deriveRequestID(ctx context.Context, t scoped, w *writeArgs, c 
 	if w.RequestID != "" || s.reads.Subtasks == nil {
 		return nil
 	}
-	latest, err := s.reads.Subtasks.LatestTaskRun(ctx, t.Row.Key)
+	latest, err := s.reads.Subtasks.LatestTaskRun(ctx, t.Row.ID)
 	if err != nil {
 		return s.unavailable("task runs", err)
 	}
@@ -175,7 +175,7 @@ func (s *Server) checkSubtaskRoom(ctx context.Context, t scoped, n int) *toolErr
 	if s.reads.Subtasks == nil {
 		return nil
 	}
-	have, err := s.reads.Subtasks.AgentSubtasksOf(ctx, t.Row.Key)
+	have, err := s.reads.Subtasks.AgentSubtasksOf(ctx, t.Row.ID)
 	if err != nil {
 		return s.unavailable("agent subtasks", err)
 	}
@@ -218,7 +218,7 @@ func (s *Server) waitForSubtasks(ctx context.Context, task int64, raw json.RawMe
 		case err != nil:
 			return nil, s.unavailable("task row", err)
 		}
-		c.WaitFor = append(c.WaitFor, row.Key)
+		c.WaitFor = append(c.WaitFor, row.ID)
 	}
 	if err := s.deriveRequestID(ctx, t, &a.writeArgs, c); err != nil {
 		return nil, err

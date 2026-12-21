@@ -121,7 +121,7 @@ var rekeyKeyTables = []struct{ table, column string }{
 // naming no task moves out of every task's way; a task Gordon created
 // keeps its rows; and every task's key is its id afterwards.
 func TestKeyTasksByIDMigration(t *testing.T) {
-	_, _, dbURL := migratedFromBefore(t, keyTasksByID, func(dbURL string) { seedRekey(t, dbURL) })
+	_, _, dbURL := migratedBetween(t, keyTasksByID, dropTasksTaskKey, func(dbURL string) { seedRekey(t, dbURL) })
 	var stray int64
 	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM tasks WHERE task_key <> id`, nil, &stray)
 	if stray != 0 {

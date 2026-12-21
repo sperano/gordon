@@ -400,9 +400,8 @@ const receiverSettingsColumns = "color, default_agent, default_mode, default_eff
 
 // receiverTaskColumns are the tasks columns the receiver's /v2/ API reads:
 // the ids a transcript or a command resolves, and the fields a status
-// read answers. task_key is read by the previous release's receivers
-// alone, until a later migration drops it.
-const receiverTaskColumns = "id, task_key, project, title, status, mode, agent, effort, flag_local, origin, " +
+// read answers.
+const receiverTaskColumns = "id, project, title, status, mode, agent, effort, flag_local, origin, " +
 	"flag_manual_steps, flag_fix_suggestions"
 
 // receiverColumns are the inbox columns the receiver writes: the verified

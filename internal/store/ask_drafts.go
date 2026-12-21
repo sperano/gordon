@@ -63,7 +63,7 @@ func deleteFailedAskDraft(ctx context.Context, tx pgx.Tx, id int64) error {
 	return err
 }
 
-// AskDrafts are the drafts of the task keyed task, by key (bytewise).
+// AskDrafts are the drafts of Gordon task task, by key (bytewise).
 func (s *Store) AskDrafts(ctx context.Context, task int64) ([]AskDraft, error) {
 	rows, err := s.pool.Query(ctx, `SELECT task_key, key, author, body, updated_at FROM ask_drafts
 		WHERE task_key = $1 ORDER BY key COLLATE "C"`, task)

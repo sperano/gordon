@@ -94,7 +94,7 @@ func TestDropVikunjaDataDrops(t *testing.T) {
 // TestDropVikunjaDataTaskKeys: a new task without a key takes its Gordon
 // id, one with a key keeps it.
 func TestDropVikunjaDataTaskKeys(t *testing.T) {
-	_, conn, _ := migratedFromBefore(t, dropVikunjaData, func(string) {})
+	_, conn, _ := migratedBetween(t, dropVikunjaData, dropTasksTaskKey, func(string) {})
 	insert := func(cols, vals string) (id, key int64) {
 		t.Helper()
 		if err := conn.QueryRow(ctx, `INSERT INTO tasks (project, title, status, mode`+cols+`)

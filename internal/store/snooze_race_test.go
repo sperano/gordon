@@ -15,7 +15,7 @@ import (
 // concurrent transaction's row lock.
 const lockWaitTimeout = 30 * time.Second
 
-// snoozeBehind starts a snooze until unblocked of the task keyed id while
+// snoozeBehind starts a snooze until unblocked of Gordon task id while
 // change, written in an open transaction, is not committed yet; once the
 // snooze waits on that transaction's lock, it commits and answers the
 // snooze's result. whileWaiting, when not nil, runs in that transaction

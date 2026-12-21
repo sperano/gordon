@@ -26,7 +26,7 @@ so that two changes granting different tables edit different lines.
 - `SELECT` on `schema_migrations` and `schema_migrations_v2`
 - `SELECT` and `UPDATE` of a project's defaults, display `color` and
   `updated_by` (never `project` or `created_at`) on `project_settings`
-- `SELECT` of `id`, `task_key` (until a later migration drops it) and
+- `SELECT` of `id` and
   the status fields (`project`,
   `title`, `status`, `mode`, `agent`, `effort`, `flag_local`,
   `flag_manual_steps`, `flag_fix_suggestions`, `origin`) on `tasks` (the
@@ -1304,7 +1304,7 @@ its `create_key` (unique: `task:`, `subtask:`, `push-task:`,
   builds let it read, and `SET NOT NULL` is proved by a validated check
   without a scan.
 - **Reads** (every task): the router reads a
-  task from its row by its id (`worker.KeyedTasks`): its labels
+  task from its row by its id (`worker.RowTasks`): its labels
   (`task_labels`, with who made each), its agent as its one assignee, its
   relations from `task_relations`, no Kanban bucket, done once `done` or
   `wont_do`, its creator Gordon's user for a push or Renovate task, the
@@ -1352,8 +1352,10 @@ wakes. A key naming no task moves
 past 2^52, where no task's id is, and stays unread. Each column moves
 in two passes (every key out of the way, then back as its task's id), so
 one task's new id never meets another's old key. It then sets every
-`task_key` to its id, which the previous release still reads; a later
-migration drops the column.
+`task_key` to its id, which the previous release still read; v2
+`202612210109_drop_tasks_task_key` drops the column, with its unique
+index (`tasks_task_key`), the trigger filling it on insert
+(`tasks_task_key_default`) and the receiver's column grant on it.
 
 It re-keys whichever task column a table has: `vikunja_id` on a
 database it reaches before `202612170732_task_key_columns`, `task_key`
@@ -1366,9 +1368,10 @@ applies it before or after `202612170633_key_tasks_by_id`, depending on
 when it was migrated. `202612170832_task_triggers_by_id`, applied after
 both, redefines them once more to write the Gordon id into the
 `task_key` columns, so every database ends with the same triggers.
-One trigger still reads `tasks.task_key`: `mark_title_only_creation_ask`
-(from `202612170013_title_only_creation_asks`), which the migration
-dropping that column must redefine to match the task by `tasks.id`.
+`202612210109_drop_tasks_task_key` also redefines the last trigger
+that read `tasks.task_key`, `mark_title_only_creation_ask` (from
+`202612170013_title_only_creation_asks`), to match the task by
+`tasks.id`.
 
 MCP task and ask tokens are MAC'd under `gordon-mcp/v2/...` since: a
 token minted before named its task by its key, which may now be another
@@ -3295,7 +3298,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | Command | Does | Then |
 | --- | --- | --- |
 | `start` | the agent assigned when the task has none (`agent` from the body, else the project's `default_agent`), then the implementation run dispatched once the assignment is made; with a task blocking it open, only the assignment, the row `queued`. A `chain` parent instead starts its chain: the agent assigned when it has none, the row `running` (`queued` while blocked) and its own decision requeued so its chain steps (unless the start assigned the agent: that update decides it) | the start notice (no label); a queued start runs once its blockers are done |
-| `restart` | the task's latest run (`task-implement`, `task-followup`, `task-wake`, `alert-triage`, or a `pr-followup`, `pr-review` or `pr-conflict` on its pull request, found by its task key or Gordon id; the newest created) submitted again when it ended `Failed`: its failed Kelos Task deleted first (`delete-run-task`: only that run's generation and only once finished, by its uid; one gone already is done; nothing is cancelled), then the same run as `<name>-retry<n>` (its identity, profile and built Task copied from `runs.task`, marked as the restart command's generation: the same branch, prompt, agent, model, effort, review round and pull-request head), the `agent_error_label` taken off. `n` is the failed run's own retry count plus one, shared with the limit restarts: a restart counts toward `GORDON_LIMIT_RESTART_MAX` and resets no cap (a review round is counted from the pull request's reviews, which a failed run did not post). A task run's restart makes the row `running`; a pull-request run's leaves it. Refused with `never-ran` (no such run: send `start`), `running` (it, or an implementation run, is still pending or running), `not-failed` (it succeeded or was cancelled), `failed-run-pruned` (its built Task was dropped after `GORDON_BODY_RETENTION`), `restart-name-too-long`, `task-done` on a done or won't-do task, `task-deleted`, and as a `start` is: `proposal-not-approved`, the no-agent label, the project's start rules, and `ops-not-owner` for an ops run an agent or an ask sent | the start notice; the usual failure notice if the restart fails too |
+| `restart` | the task's latest run (`task-implement`, `task-followup`, `task-wake`, `alert-triage`, or a `pr-followup`, `pr-review` or `pr-conflict` on its pull request, found by its Gordon id; the newest created) submitted again when it ended `Failed`: its failed Kelos Task deleted first (`delete-run-task`: only that run's generation and only once finished, by its uid; one gone already is done; nothing is cancelled), then the same run as `<name>-retry<n>` (its identity, profile and built Task copied from `runs.task`, marked as the restart command's generation: the same branch, prompt, agent, model, effort, review round and pull-request head), the `agent_error_label` taken off. `n` is the failed run's own retry count plus one, shared with the limit restarts: a restart counts toward `GORDON_LIMIT_RESTART_MAX` and resets no cap (a review round is counted from the pull request's reviews, which a failed run did not post). A task run's restart makes the row `running`; a pull-request run's leaves it. Refused with `never-ran` (no such run: send `start`), `running` (it, or an implementation run, is still pending or running), `not-failed` (it succeeded or was cancelled), `failed-run-pruned` (its built Task was dropped after `GORDON_BODY_RETENTION`), `restart-name-too-long`, `task-done` on a done or won't-do task, `task-deleted`, and as a `start` is: `proposal-not-approved`, the no-agent label, the project's start rules, and `ops-not-owner` for an ops run an agent or an ask sent | the start notice; the usual failure notice if the restart fails too |
 | `cancel` | the live runs cancelled and a stop notice posted that says to send `<trigger> start` for a new agent, the row back in `backlog`; with no live run, a `queued` start dropped back to `backlog`, or a `chain` under way paused (`backlog`); refused with `no-live-agent` otherwise and `pr-open` while the task is in `review` or `ready_to_merge` | — |
 | `close` | the live runs cancelled, the `Won't Do` label, the task marked done | the done cleanup |
 | `complete` | the live runs cancelled, the task marked done (no `Won't Do` label: done, as a merged pull request or a finished chain closes it), the row `done`; refused with `task-done` on a done task | the done cleanup |

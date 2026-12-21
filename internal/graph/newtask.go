@@ -187,7 +187,7 @@ func (r *Resolver) newTask(ctx context.Context, title string, description *strin
 		return nil, fmt.Errorf("%w: a new task takes at most %d relations", ErrBadCommand, event.MaxNewTaskRelations)
 	}
 	for _, rel := range f.Relations {
-		other, err := r.taskKey(ctx, rel.Other, ErrNoOtherTask)
+		other, err := r.existingTaskID(ctx, rel.Other, ErrNoOtherTask)
 		if err != nil {
 			return nil, err
 		}

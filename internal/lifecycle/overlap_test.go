@@ -17,8 +17,8 @@ import (
 func TestOverlapNoticesArePostedOnce(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
-	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First"})
-	f.put(Task{ID: 42, ProjectID: 3, Index: 2, Title: "Second"})
+	f.put(Task{ID: 41, ProjectID: 3, Title: "First"})
+	f.put(Task{ID: 42, ProjectID: 3, Title: "Second"})
 	ex := executor(f, nil)
 	pair := action.Notice(action.Task(40), notice.PROverlap, notice.Pair{Earlier: 41, Later: 42}.Detail())
 	held := action.Notice(action.Task(42), notice.MergeHeld, notice.Held{SHA: "0123456789abcdef", Earlier: 41}.Detail())
@@ -30,11 +30,11 @@ func TestOverlapNoticesArePostedOnce(t *testing.T) {
 		}
 	}
 	if cs := f.posts(40); len(cs) != 1 || !strings.Contains(cs[0].Comment, "SIBLING PULL REQUESTS OVERLAP") ||
-		strings.Index(cs[0].Comment, "#1 First") > strings.Index(cs[0].Comment, "#2 Second") {
+		strings.Index(cs[0].Comment, "#41 First") > strings.Index(cs[0].Comment, "#42 Second") {
 		t.Fatalf("parent comments %+v, want one pair notice, First first", cs)
 	}
 	if cs := f.posts(42); len(cs) != 1 || !strings.Contains(cs[0].Comment, "MERGE WHEN GREEN WAITS") ||
-		!strings.Contains(cs[0].Comment, "`01234567`") || !strings.Contains(cs[0].Comment, "#1 First") {
+		!strings.Contains(cs[0].Comment, "`01234567`") || !strings.Contains(cs[0].Comment, "#41 First") {
 		t.Fatalf("task comments %+v, want one held notice", cs)
 	}
 	for _, bad := range []action.Action{action.Notice(action.Task(40), notice.PROverlap, "x"),

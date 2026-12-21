@@ -41,7 +41,7 @@ func TestTextsGolden(t *testing.T) {
 	l := golden(t)
 	c := Chain{Web: "https://gordon.example/", NoAgentLabel: "no-agent",
 		AgentUsers: []string{"claude-opus", "gpt-sol"}}
-	sub := event.Task{ID: 12, GordonID: 41, Index: 3, Title: `Ship <it> & "more"`}
+	sub := event.Task{ID: 41, Index: 3, Title: `Ship <it> & "more"`}
 	cases := map[string]string{
 		"start_impl": StartText(StartInfo{Task: "vikunja-gordon-claude-opus-1626", Model: "claude-opus-5-5[1m]",
 			Effort: "medium", TaskURL: "https://gordon.example/tasks/41"}),
@@ -60,10 +60,10 @@ func TestTextsGolden(t *testing.T) {
 		"chain_done_closed": c.DoneText([]string{"https://github.com/o/r/pull/1"}, true),
 		// Gordon's own: the cycle; a member without a Gordon id is not
 		// linked.
-		"chain_cycle": c.CycleText([]event.Task{sub, {ID: 13, Title: "Other"}}),
+		"chain_cycle": c.CycleText([]event.Task{sub, {Index: 13, Title: "Other"}}),
 		// Sibling pull requests changing the same files.
-		"pr_overlap": c.OverlapText(event.Task{ID: 13, GordonID: 2, Index: 2, Title: "Other"}, sub),
-		"merge_held": c.HeldText("0123456789abcdef", event.Task{ID: 13, GordonID: 2, Index: 2, Title: "Other"}),
+		"pr_overlap": c.OverlapText(event.Task{ID: 2, Index: 2, Title: "Other"}, sub),
+		"merge_held": c.HeldText("0123456789abcdef", event.Task{ID: 2, Index: 2, Title: "Other"}),
 		// An agent's subtasks: its proposals, and the results of a wake.
 		"subtasks_proposed": ProposedText("claude-opus", "/gordon", []Proposed{{Title: "Fix <it>", Mode: "do"},
 			{Title: "Test", Mode: "do"}}),

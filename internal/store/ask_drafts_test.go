@@ -170,7 +170,7 @@ func TestAskDraftWaitsForTheReply(t *testing.T) {
 }
 
 // TestAskDraftRefusesNoTask: a draft names a task, as every task-key
-// table does: a task key of zero or below is refused.
+// table does: a Gordon id of zero or below is refused.
 func TestAskDraftRefusesNoTask(t *testing.T) {
 	worker, _ := draftStores(t)
 	for _, task := range []int64{0, -1} {

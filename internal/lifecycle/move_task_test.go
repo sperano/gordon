@@ -70,7 +70,7 @@ func TestMoveTaskSuperseded(t *testing.T) {
 	}
 }
 
-// TestMoveTaskFailsPermanently: on a target that is no task, a task key
+// TestMoveTaskFailsPermanently: on a target that is no task, a Gordon id
 // naming no task, without a project id or name, or without the task
 // rows, the action fails for good and the task stays where it is.
 func TestMoveTaskFailsPermanently(t *testing.T) {

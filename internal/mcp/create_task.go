@@ -25,7 +25,7 @@ const (
 )
 
 // tasklessFiler is the filer of the tasks a workstation agent files
-// without task_id: no task key is 0, so they share one count of
+// without task_id: no Gordon id is 0, so they share one count of
 // store.MaxAgentFiledTasksPerTask, apart from every task's.
 const tasklessFiler int64 = 0
 
@@ -94,11 +94,11 @@ func (s *Server) createTask(ctx context.Context, task int64, raw json.RawMessage
 	if err := s.configured(project); err != nil {
 		return nil, err
 	}
-	c := a.command(project, event.CommandRelation{Kind: event.RelationRelated, Other: t.Row.Key})
+	c := a.command(project, event.CommandRelation{Kind: event.RelationRelated, Other: t.Row.ID})
 	if err := s.deriveRequestID(ctx, t, &a.writeArgs, c); err != nil {
 		return nil, err
 	}
-	return s.sendCreateTask(ctx, a.writeArgs, c, t.Row.Key)
+	return s.sendCreateTask(ctx, a.writeArgs, c, t.Row.ID)
 }
 
 // createUnrelatedTask queues a create-task a workstation agent files

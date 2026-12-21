@@ -13,13 +13,11 @@ const readyPullRequestsQuery = `{ inbox { readyToMerge { id }
 	readyToMergePullRequests { task pullRequests { repository number url } } } }`
 
 func TestInboxLinksTheReadyTasksPullRequests(t *testing.T) {
-	gordonOnly := view(9, store.StatusReadyToMerge, 9)
-	gordonOnly.Row.Key = 0
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusReadyToMerge, 1), view(2, store.StatusReview, 2),
-		view(3, store.StatusReadyToMerge, 3), view(4, store.StatusReadyToMerge, 4), gordonOnly},
-		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 60, TaskID: 1001},
-			{Repository: "sperano/gordon", Number: 66, TaskID: 1001}, {Repository: "sperano/gordon", Number: 70, TaskID: 1002},
-			{Repository: "sperano/vigie", Number: 3, TaskID: 1003}, {Repository: "sperano/gordon", Number: 80, TaskID: 9}}}
+		view(3, store.StatusReadyToMerge, 3), view(4, store.StatusReadyToMerge, 4), view(9, store.StatusReadyToMerge, 9)},
+		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 60, TaskID: 1},
+			{Repository: "sperano/gordon", Number: 66, TaskID: 1}, {Repository: "sperano/gordon", Number: 70, TaskID: 2},
+			{Repository: "sperano/vigie", Number: 3, TaskID: 3}, {Repository: "sperano/gordon", Number: 80, TaskID: 9}}}
 	wantData(t, run(t, s, readyPullRequestsQuery), `{"inbox":{"readyToMerge":[{"id":"9"},{"id":"4"},{"id":"3"},{"id":"1"}],
 		"readyToMergePullRequests":[
 		{"task":"9","pullRequests":[{"repository":"sperano/gordon","number":80,"url":"https://github.com/sperano/gordon/pull/80"}]},
@@ -33,7 +31,7 @@ func TestInboxLinksTheReadyTasksPullRequests(t *testing.T) {
 
 func TestInboxWithoutReadyTasksReadsNoPullRequest(t *testing.T) {
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusReview, 1)},
-		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 60, TaskID: 1001}}}
+		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 60, TaskID: 1}}}
 	wantData(t, run(t, s, readyPullRequestsQuery), `{"inbox":{"readyToMerge":[],"readyToMergePullRequests":[]}}`)
 	if n := s.Reads["PullRequestsOf"]; n != 0 {
 		t.Errorf("PullRequestsOf read %d times, want none", n)
@@ -48,7 +46,7 @@ func TestInboxReadyPullRequestsFailureIsAnError(t *testing.T) {
 
 func TestInboxReadsNoPullRequestUnlessSelected(t *testing.T) {
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusReadyToMerge, 1)},
-		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 60, TaskID: 1001}}}
+		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 60, TaskID: 1}}}
 	wantData(t, run(t, s, `{ inbox { readyToMerge { id } } }`), `{"inbox":{"readyToMerge":[{"id":"1"}]}}`)
 	if n := s.Reads["PullRequestsOf"]; n != 0 {
 		t.Errorf("PullRequestsOf read %d times, want none", n)

@@ -15,11 +15,11 @@ import (
 // GordonOnlyTasks reads and writes the tasks (store.Store): every
 // lifecycle write goes to a task's row, its labels and its relations.
 type GordonOnlyTasks interface {
-	GordonTaskByKey(ctx context.Context, key int64) (store.GordonTask, bool, error)
+	GordonTaskByID(ctx context.Context, key int64) (store.GordonTask, bool, error)
 	SetTaskLabel(ctx context.Context, key int64, title, createdBy string, on, trusted bool) error
 	SyncGordonAutoMerge(ctx context.Context, key int64, title, creator string) error
-	SetKeyedRelation(ctx context.Context, key int64, kind string, other int64, remove bool) (bool, error)
-	HasKeyedRelation(ctx context.Context, key int64, kind string, other int64) (bool, error)
+	SetTaskRelation(ctx context.Context, key int64, kind string, other int64, remove bool) (bool, error)
+	HasTaskRelation(ctx context.Context, key int64, kind string, other int64) (bool, error)
 	SetGordonAgent(ctx context.Context, key int64, agent string) error
 	CloseGordonTask(ctx context.Context, key int64) error
 	CreateGordonTask(ctx context.Context, t store.NewGordonTask) (int64, bool, error)
@@ -38,18 +38,18 @@ var relationKinds = map[store.RelatedKind]string{
 	store.RelatedRelated: store.RelationActionRelated,
 }
 
-// task reads the task keyed id as the lifecycle writes it
+// task reads Gordon task id as the lifecycle writes it
 // (gordonTask). A key naming no task fails for good: no retry finds it.
 func (e *Executor) task(ctx context.Context, id int64) (Task, error) {
 	if err := e.requireGordon(); err != nil {
 		return Task{}, err
 	}
-	g, ok, err := e.Gordon.GordonTaskByKey(ctx, id)
+	g, ok, err := e.Gordon.GordonTaskByID(ctx, id)
 	switch {
 	case err != nil:
 		return Task{}, err
 	case !ok:
-		return Task{}, worker.Permanent(fmt.Errorf("task key %d: %w", id, store.ErrNoTask))
+		return Task{}, worker.Permanent(fmt.Errorf("task %d: %w", id, store.ErrNoTask))
 	}
 	return e.gordonTask(g), nil
 }
@@ -59,7 +59,7 @@ func (e *Executor) task(ctx context.Context, id int64) (Task, error) {
 // its creator (Gordon's service user when Gordon created it on its own,
 // a task imported from Vikunja, the creator it had there).
 func (e *Executor) gordonTask(g store.GordonTask) Task {
-	t := Task{ID: g.Row.Key, ProjectID: e.projectID(g.Row.Project), Title: g.Row.Title, Description: g.Description,
+	t := Task{ID: g.Row.ID, ProjectID: e.projectID(g.Row.Project), Title: g.Row.Title, Description: g.Description,
 		Index: g.ID, Done: g.Done(), Labels: []Label{}, Assignees: []User{},
 		CreatedBy: User{Username: g.Creator}}
 	if g.CreatedByGordon() {
@@ -105,16 +105,16 @@ func (e *Executor) autoAssignVariant(project int64) string {
 }
 
 // addRelated adds rels to t's related tasks, each once per kind.
-func addRelated(t *Task, rels []store.KeyedRelated) {
+func addRelated(t *Task, rels []store.RelatedRef) {
 	for _, r := range rels {
 		kind, ok := relationKinds[r.Kind]
-		if !ok || slices.ContainsFunc(t.RelatedTasks[kind], func(o Related) bool { return o.ID == r.Key }) {
+		if !ok || slices.ContainsFunc(t.RelatedTasks[kind], func(o Related) bool { return o.ID == r.ID }) {
 			continue
 		}
 		if t.RelatedTasks == nil {
 			t.RelatedTasks = map[string][]Related{}
 		}
-		t.RelatedTasks[kind] = append(t.RelatedTasks[kind], Related{ID: r.Key, Title: r.Title, Index: r.GordonID,
+		t.RelatedTasks[kind] = append(t.RelatedTasks[kind], Related{ID: r.ID, Title: r.Title, Index: r.ID,
 			Done: r.Done})
 	}
 }
@@ -159,7 +159,7 @@ func (e *Executor) autoMergeSynced(ctx context.Context, id int64, title string) 
 	if e.Gordon == nil || !e.isAutoMerge(title) {
 		return true, nil
 	}
-	g, ok, err := e.Gordon.GordonTaskByKey(ctx, id)
+	g, ok, err := e.Gordon.GordonTaskByID(ctx, id)
 	if err != nil || !ok {
 		return err == nil, err
 	}
@@ -207,7 +207,7 @@ func (e *Executor) updates(ctx context.Context, a action.Action) ([]store.Delive
 	}
 	var out []store.Delivery
 	for _, id := range ids {
-		g, ok, err := e.Gordon.GordonTaskByKey(ctx, id)
+		g, ok, err := e.Gordon.GordonTaskByID(ctx, id)
 		if err != nil || !ok {
 			if err != nil {
 				return nil, err

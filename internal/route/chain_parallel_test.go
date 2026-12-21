@@ -29,7 +29,7 @@ func parallelRouter() route.Router {
 
 // graphParent is chain parent 40, running, with the given subtasks.
 func graphParent(subs ...event.Task) route.State {
-	parent := &event.Task{ID: 40, GordonID: 40, ProjectID: sillage, Labels: []string{"chain"}, Assignees: []string{"claude-opus"}}
+	parent := &event.Task{ID: 40, ProjectID: sillage, Labels: []string{"chain"}, Assignees: []string{"claude-opus"}}
 	for _, s := range subs {
 		parent.Relations.Subtasks = append(parent.Relations.Subtasks, event.Related{ID: s.ID, ProjectID: sillage})
 	}
@@ -247,7 +247,7 @@ func TestScheduleIsDeterministic(t *testing.T) {
 // done update requeues its parent (and the tasks it blocked), and the
 // parent's decision starts the sibling that waited on it, not the child.
 func TestFinishedChildUnblocksAndWakesItsParent(t *testing.T) {
-	child := &event.Task{ID: 42, GordonID: 42, ProjectID: sillage, Done: true, Relations: event.Relations{
+	child := &event.Task{ID: 42, ProjectID: sillage, Done: true, Relations: event.Relations{
 		Parents: []event.Related{{ID: 40, ProjectID: sillage}}, Blocking: []event.Related{{ID: 43, ProjectID: sillage}}}}
 	d := parallelRouter().DecideAuthenticated(updated(t, task(42, sillage, nil)), route.State{Task: child}, replay.Ledger{})
 	if got := requeued(d); !slices.Equal(got, []int64{40, 43}) {

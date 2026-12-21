@@ -16,7 +16,7 @@ type modeRow struct {
 	target string
 }
 
-// fakeModes is a store of task rows' modes by task key, recording each
+// fakeModes is a store of task rows' modes by Gordon id, recording each
 // write; a task it lacks has no row (store.ErrNoTaskRow).
 type fakeModes struct {
 	rows       map[int64]modeRow

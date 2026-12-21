@@ -70,8 +70,8 @@ func projections(t *testing.T, dbURL string, id int64) []string {
 // statusOf is task 5's row status, "" when it has no row.
 func statusOf(t *testing.T, s *store.Store) store.TaskStatus {
 	t.Helper()
-	_, row, err := s.TaskByKey(ctx, 5)
-	if errors.Is(err, pgx.ErrNoRows) {
+	row, err := s.TaskByID(ctx, 5)
+	if errors.Is(err, store.ErrNoTask) {
 		return ""
 	}
 	if err != nil {
@@ -170,7 +170,7 @@ func TestStatusChangeOnAnExistingRow(t *testing.T) {
 		}
 		want := stored
 		want.Status = c.want
-		if _, row, err := s.TaskByKey(ctx, 5); err != nil || row != want {
+		if row, err := s.TaskByID(ctx, 5); err != nil || row != want {
 			t.Fatalf("from %v: row %+v, %v; want %+v", c.from, row, err, want)
 		}
 	}

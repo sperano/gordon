@@ -54,9 +54,9 @@ const (
 // inherits its project's default (NULL without project settings), an
 // existing one keeps what it has.
 type TaskRow struct {
-	// Key is the task's Gordon id (tasks.id): what every table and key
+	// ID is the task's Gordon id (tasks.id): what every table and key
 	// naming a task holds.
-	Key     int64
+	ID      int64
 	Project string
 	Title   string
 	Status  TaskStatus
@@ -127,21 +127,6 @@ type TaskRelation struct {
 	Other int64
 }
 
-// TaskByKey reads the task row whose Gordon id is key (TaskRow.Key), with
-// its Gordon id; pgx.ErrNoRows when it has none.
-func (s *Store) TaskByKey(ctx context.Context, key int64) (int64, TaskRow, error) {
-	var id int64
-	r := TaskRow{Key: key}
-	var status, mode, origin string
-	err := s.pool.QueryRow(ctx, `SELECT id, project, title, status, mode, coalesce(agent, ''),
-			coalesce(effort, ''), flag_local, flag_manual_steps, flag_fix_suggestions, coalesce(origin, '')
-		FROM tasks WHERE id = $1`, key).
-		Scan(&id, &r.Project, &r.Title, &status, &mode, &r.Agent, &r.Effort, &r.Local, &r.ManualSteps,
-			&r.FixSuggestions, &origin)
-	r.Status, r.Mode, r.Origin = TaskStatus(status), TaskMode(mode), TaskOrigin(origin)
-	return id, r, err
-}
-
 // TaskByID reads the task row of Gordon task id; ErrNoTask when there is
 // none.
 func (s *Store) TaskByID(ctx context.Context, id int64) (TaskRow, error) {
@@ -150,7 +135,7 @@ func (s *Store) TaskByID(ctx context.Context, id int64) (TaskRow, error) {
 	err := s.pool.QueryRow(ctx, `SELECT id, project, title, status, mode,
 			coalesce(agent, ''), coalesce(effort, ''), flag_local, flag_manual_steps, flag_fix_suggestions, coalesce(origin, '')
 		FROM tasks WHERE id = $1`, id).
-		Scan(&r.Key, &r.Project, &r.Title, &status, &mode, &r.Agent, &r.Effort, &r.Local, &r.ManualSteps,
+		Scan(&r.ID, &r.Project, &r.Title, &status, &mode, &r.Agent, &r.Effort, &r.Local, &r.ManualSteps,
 			&r.FixSuggestions, &origin)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TaskRow{}, ErrNoTask
@@ -203,7 +188,7 @@ func (s *Store) TaskRelationsOf(ctx context.Context, id int64) ([]RelatedTask, e
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (RelatedTask, error) {
 		var t RelatedTask
 		var kind, status, mode, origin string
-		err := row.Scan(&kind, &t.ID, &t.Row.Key, &t.Row.Project, &t.Row.Title, &status, &mode,
+		err := row.Scan(&kind, &t.ID, &t.Row.ID, &t.Row.Project, &t.Row.Title, &status, &mode,
 			&t.Row.Agent, &t.Row.Effort, &t.Row.Local, &t.Row.ManualSteps, &t.Row.FixSuggestions, &origin)
 		t.Kind, t.Row.Status, t.Row.Mode = RelatedKind(kind), TaskStatus(status), TaskMode(mode)
 		t.Row.Origin = TaskOrigin(origin)

@@ -50,11 +50,10 @@ func projectName(id int64) string {
 	return fmt.Sprintf("unconfigured-%d", id)
 }
 
-// put stores t as a task imported from Vikunja task t.ID, replacing any
-// earlier one of its key: its project by id, its Index its
-// Gordon id (0: the next free one), its one assignee its agent, Done a
-// done status, its labels, its creator, and its related tasks (each
-// stored as a task of its own if it is not one yet).
+// put stores t as a task imported from Vikunja, Gordon id t.ID, replacing
+// any earlier one of its id: its project by id, its one assignee its
+// agent, Done a done status, its labels, its creator, and its related
+// tasks (each stored as a task of its own if it is not one yet).
 func (f *fake) put(t Task) {
 	if len(t.Assignees) > 1 {
 		panic(fmt.Sprintf("task %d: a task has one agent, not %v", t.ID, t.Assignees))
@@ -71,11 +70,11 @@ func (f *fake) put(t Task) {
 		gt.labels = append(gt.labels, store.TaskLabel{Title: l.Title, CreatedBy: l.CreatedBy.Username})
 	}
 	slices.SortStableFunc(gt.labels, func(a, b store.TaskLabel) int { return strings.Compare(a.Title, b.Title) })
-	f.g.addImported(t.ID, t.Index, t.CreatedBy.Username, gt)
+	f.g.addImported(t.ID, t.CreatedBy.Username, gt)
 	for kind, rs := range t.RelatedTasks {
 		for _, r := range rs {
 			if !f.has(r.ID) {
-				f.put(Task{ID: r.ID, ProjectID: t.ProjectID, Title: r.Title, Index: r.Index, Done: r.Done})
+				f.put(Task{ID: r.ID, ProjectID: t.ProjectID, Title: r.Title, Done: r.Done})
 			}
 			f.g.mu.Lock()
 			seeded := len(f.g.writes)
@@ -89,14 +88,14 @@ func (f *fake) put(t Task) {
 	}
 }
 
-func (f *fake) has(key int64) bool {
+func (f *fake) has(id int64) bool {
 	defer f.g.lock()()
-	return f.g.exists(key)
+	return f.g.exists(id)
 }
 
 // get reads task id as the executor does.
 func (f *fake) get(id int64) Task {
-	g, ok, err := f.g.GordonTaskByKey(context.Background(), id)
+	g, ok, err := f.g.GordonTaskByID(context.Background(), id)
 	if err != nil || !ok {
 		panic(fmt.Sprintf("task %d: %v, found %v", id, err, ok))
 	}

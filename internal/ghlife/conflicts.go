@@ -316,16 +316,12 @@ func (c *ConflictReconciler) variant(ctx context.Context, s workspaceScope, pr e
 	if err != nil {
 		return "", 0, fmt.Errorf("pull request %d: linked task: %w", pr.Number, err)
 	}
-	var id int64
-	if lt.Project != "" {
-		id = ref.ID
-	}
 	if lt.Project != "" && !c.Config.ServesRepository(lt.Project, pr.Repository) {
 		lt.Agent = ""
 	}
-	t := route.PRTask{Ref: ref, ID: id, Agent: lt.Agent, DefaultAgent: lt.DefaultAgent}
+	t := route.PRTask{Ref: ref, Row: lt.Project != "", Agent: lt.Agent, DefaultAgent: lt.DefaultAgent}
 	variant, _ := route.Router{Config: c.Config}.ConflictVariant(pr, t)
-	return variant, t.GordonID(), nil
+	return variant, ref.ID, nil
 }
 
 func (c *ConflictReconciler) now() time.Time {

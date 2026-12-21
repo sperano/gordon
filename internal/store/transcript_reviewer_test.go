@@ -23,10 +23,6 @@ func TestTranscriptReadsNameTheReviewer(t *testing.T) {
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusReview)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	gordonID, _, err := s.TaskByKey(ctx, transcriptTask)
-	if err != nil {
-		t.Fatal(err)
-	}
 	gh := func(key string, kind store.TranscriptKind, author, body, review string) store.TranscriptEntry {
 		return store.TranscriptEntry{TaskID: transcriptTask, Key: key, Source: store.SourceGitHub, Kind: kind,
 			Author: author, Body: body, ReviewKey: review}
@@ -57,7 +53,7 @@ func TestTranscriptReadsNameTheReviewer(t *testing.T) {
 			}
 		}
 	}
-	page, err := s.TaskTranscript(ctx, gordonID, 0, 10)
+	page, err := s.TaskTranscript(ctx, transcriptTask, 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,17 +81,13 @@ func TestLastMessageNamesItsReviewer(t *testing.T) {
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusReview)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	gordonID, _, err := s.TaskByKey(ctx, transcriptTask)
-	if err != nil {
-		t.Fatal(err)
-	}
 	completeWith(t, s, "lm", route.Decision{Outcome: route.Ignore}, store.Transcript{Entries: []store.TranscriptEntry{
 		{TaskID: transcriptTask, Key: reviewKeyOf, Source: store.SourceGitHub, Kind: store.KindReviewVerdict,
 			Author: "gordon-cole-ai[bot]", Body: "**Review verdict: blocking** (review/pr-challenger)"},
 		{TaskID: transcriptTask, Key: "github/sperano/gordon/l/1", Source: store.SourceGitHub, Kind: store.KindAgentReply,
 			Author: "gordon-cole-ai[bot]", Body: "**Blocking** x.go:1", ReviewKey: reviewKeyOf},
 	}})
-	last, err := s.LastMessages(ctx, []int64{gordonID})
+	last, err := s.LastMessages(ctx, []int64{transcriptTask})
 	if err != nil || len(last) != 1 {
 		t.Fatalf("LastMessages = %+v, %v; want one", last, err)
 	}

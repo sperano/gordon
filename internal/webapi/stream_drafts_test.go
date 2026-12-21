@@ -9,7 +9,7 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// streamKey is the task key of streamStore's task.
+// streamKey is the Gordon id of streamStore's task.
 const streamKey = 2001
 
 func askDraft(key, body string) store.AskDraft {

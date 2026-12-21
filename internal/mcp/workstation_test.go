@@ -21,7 +21,7 @@ const workstationClaude = "workstation-claude"
 func workstationFixture(t *testing.T) (*fixture, *fakeCommands) {
 	t.Helper()
 	f := newFixture(t)
-	f.store.rows[2900] = gordonRow{30, store.TaskRow{Project: "gordon", Title: "web only"}}
+	f.store.rows[30] = store.TaskRow{Project: "gordon", Title: "web only"}
 	cmds := &fakeCommands{}
 	k := keyring(t)
 	token, err := k.MintIdentity(workstationClaude)
@@ -29,7 +29,7 @@ func workstationFixture(t *testing.T) (*fixture, *fakeCommands) {
 		t.Fatal(err)
 	}
 	f.token = token
-	subs := &fakeSubtasks{run: "vik-2080-gordon-impl-opus"}
+	subs := &fakeSubtasks{run: "vik-7-gordon-impl-opus"}
 	f.server = New(k, Reads{Store: f.store, Commands: cmds, Subtasks: subs}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -221,7 +221,7 @@ func TestWorkstationTaskFailures(t *testing.T) {
 }
 
 // TestWorkstationReachesATaskGordonCreated: a task Gordon created is
-// read and written like any other, named by its task key.
+// read and written like any other, named by its Gordon id.
 func TestWorkstationReachesATaskGordonCreated(t *testing.T) {
 	f, cmds := workstationFixture(t)
 	var got Task
@@ -232,7 +232,7 @@ func TestWorkstationReachesATaskGordonCreated(t *testing.T) {
 		t.Errorf("get_task(30) = %+v", got)
 	}
 	accepted(t, f.call(ToolPostComment, `{"task_id":30,"text":"Done."}`))
-	want := []event.Command{{Key: "mcp-post_comment-r1", Task: 2900, Name: event.CommandComment, Text: "Done.",
+	want := []event.Command{{Key: "mcp-post_comment-r1", Task: 30, Name: event.CommandComment, Text: "Done.",
 		Author: workstationClaude}}
 	if !reflect.DeepEqual(cmds.accepted, want) {
 		t.Fatalf("commands %+v, want %+v", cmds.accepted, want)
@@ -246,7 +246,7 @@ func TestWorkstationWritesOnTheNamedTask(t *testing.T) {
 	comment := accepted(t, f.call(ToolPostComment, `{"task_id":9,"text":"Done."}`))
 	flag := accepted(t, f.call(ToolSetFlag, `{"task_id":7,"flag":"local","value":true,"request_id":"mine"}`))
 	want := []event.Command{
-		{Key: "mcp-post_comment-r1", Task: 2108, Name: event.CommandComment, Text: "Done.", Author: workstationClaude},
+		{Key: "mcp-post_comment-r1", Task: 9, Name: event.CommandComment, Text: "Done.", Author: workstationClaude},
 		{Key: "mcp-set_flag-mine", Task: ownTask, Name: event.CommandSetFlag,
 			Flag: &event.CommandFlag{Name: event.FlagLocal, Set: true}},
 	}
@@ -333,7 +333,7 @@ func TestWorkstationLifecycleToolsSendTheOwnersCommand(t *testing.T) {
 		t.Run(c.tool, func(t *testing.T) {
 			f, cmds := workstationFixture(t)
 			a := accepted(t, f.call(c.tool, `{"task_id":9}`))
-			want := event.Command{Key: "mcp-ask-" + c.tool + "-r1", Task: 2108, Name: c.command}
+			want := event.Command{Key: "mcp-ask-" + c.tool + "-r1", Task: 9, Name: c.command}
 			if !reflect.DeepEqual(cmds.accepted, []event.Command{want}) ||
 				!reflect.DeepEqual(cmds.askers, []string{workstationClaude}) {
 				t.Errorf("commands %+v by %v, want %+v by %s", cmds.accepted, cmds.askers, want, workstationClaude)
@@ -357,7 +357,7 @@ func TestWorkstationCloseTaskDedupsItsRequestID(t *testing.T) {
 	accepted(t, f.call(ToolStartTask, `{"task_id":8,"agent":"codex"}`))
 	want := []event.Command{
 		{Key: "mcp-ask-close_task-done", Task: ownTask, Name: event.CommandClose},
-		{Key: "mcp-ask-start_task-r1", Task: 2074, Name: event.CommandStart, Agent: "codex"},
+		{Key: "mcp-ask-start_task-r1", Task: 8, Name: event.CommandStart, Agent: "codex"},
 	}
 	if !reflect.DeepEqual(cmds.accepted, want) {
 		t.Errorf("commands %+v, want %+v", cmds.accepted, want)

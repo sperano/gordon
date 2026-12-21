@@ -26,10 +26,10 @@ func TestChatCommandRefused(t *testing.T) {
 	}
 }
 
-// globalTask is the global chat task (Gordon id and task key 1000004),
+// globalTask is the global chat task (Gordon id 1000004),
 // of the reserved project no configuration names.
 func globalTask() *event.Task {
-	return &event.Task{ID: 1000004, GordonID: 1000004, GordonOnly: true, Title: "Global chat",
+	return &event.Task{ID: 1000004, GordonOnly: true, Title: "Global chat",
 		Origin: event.OriginGlobalChat}
 }
 

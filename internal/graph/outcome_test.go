@@ -14,12 +14,12 @@ import (
 // stored under a key: nothing yet, its entry, or its refusal notice with
 // the decision's reason.
 func TestCommandOutcome(t *testing.T) {
-	const key = "command/task/1001/web-k"
-	entry := store.TranscriptRecord{ID: 1, Kind: store.KindCommand, Detail: "set-relation blocked_by 1002", Key: key}
+	const key = "command/task/1/web-k"
+	entry := store.TranscriptRecord{ID: 1, Kind: store.KindCommand, Detail: "set-relation blocked_by 2", Key: key}
 	notice := func(detail string) store.TranscriptRecord {
 		return store.TranscriptRecord{ID: 2, Kind: store.KindNotice, Detail: detail, Key: key + "/refused"}
 	}
-	other := store.TranscriptRecord{ID: 3, Kind: store.KindCommand, Key: "command/task/1001/web-other"}
+	other := store.TranscriptRecord{ID: 3, Kind: store.KindCommand, Key: "command/task/1/web-other"}
 	cases := map[string]struct {
 		entries []store.TranscriptRecord
 		want    string
@@ -54,7 +54,7 @@ func TestCommandOutcomeRefusals(t *testing.T) {
 // of (on a task no configured project holds, dead-lettered) is answered
 // by its stored row.
 func TestCommandOutcomeFromItsRow(t *testing.T) {
-	const key = "command/task/1001/web-k"
+	const key = "command/task/1/web-k"
 	cases := map[string]struct {
 		status *store.CommandStatus
 		want   string
@@ -81,7 +81,7 @@ func TestCommandOutcomeFromItsRow(t *testing.T) {
 // TestCommandOutcomePrefersTheTranscript: an entry answers before the
 // row is read.
 func TestCommandOutcomePrefersTheTranscript(t *testing.T) {
-	const key = "command/task/1001/web-k"
+	const key = "command/task/1/web-k"
 	s := commandStore()
 	s.Entries = map[int64][]store.TranscriptRecord{1: {{ID: 1, Kind: store.KindCommand, Key: key}}}
 	s.Statuses = map[string]store.CommandStatus{key: {State: store.InboxDone, Note: "refused x"}}
@@ -152,7 +152,7 @@ func TestCreateTaskStoresItsBranch(t *testing.T) {
 		fields: {branchedFrom: 31, relations: [{kind: RELATED, other: 2}, {kind: PARENT, other: 1}]}) { duplicate } }`),
 		`{"createTask":{"duplicate":false}}`)
 	want := &event.CommandNewTask{Title: "Cover the cap", BranchedFrom: 31, Relations: []event.CommandRelation{
-		{Kind: event.RelationRelated, Other: 1002}, {Kind: event.RelationParent, Other: 1001}}}
+		{Kind: event.RelationRelated, Other: 2}, {Kind: event.RelationParent, Other: 1}}}
 	if len(s.Commands) != 1 || !reflect.DeepEqual(s.Commands[0].NewTask, want) {
 		t.Fatalf("commands %+v, want %+v", s.Commands, want)
 	}

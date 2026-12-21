@@ -46,8 +46,8 @@ func Restartable(family string) bool {
 }
 
 // LatestRun is the task's most recently created run of RestartFamilies,
-// read for a restart command (Reads.LatestRun): by its task key, or, for
-// a run on its pull request, its Gordon id. Name is "" when it has none.
+// read for a restart command (Reads.LatestRun): its own or one on its
+// pull request, by its Gordon id. Name is "" when it has none.
 type LatestRun struct {
 	Name     string           `json:"name,omitempty"`
 	InboxID  int64            `json:"inbox_id,omitempty"`

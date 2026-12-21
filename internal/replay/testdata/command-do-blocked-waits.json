@@ -22,7 +22,6 @@
         "claude-opus"
       ],
       "gordon_only": true,
-      "gordon_id": 4303,
       "relations": {
         "blocked_by": [
           {

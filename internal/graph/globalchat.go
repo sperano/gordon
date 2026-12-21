@@ -20,7 +20,7 @@ var ErrUnknownTemplate = errors.New("no such global chat template")
 // globalChat is the global chat task, by its Gordon id, and its Session
 // when Gordon owns it.
 func (r *Resolver) globalChat(ctx context.Context) (*GlobalChat, error) {
-	id, _, err := r.Store.GlobalChatTask(ctx)
+	id, err := r.Store.GlobalChatTask(ctx)
 	if err != nil {
 		return nil, err
 	}

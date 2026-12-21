@@ -99,8 +99,7 @@ func TestSetResourcesSuperseded(t *testing.T) {
 }
 
 // TestResourcesOfAGordonOnlyTask: SetResources, TaskResources and
-// LinkedTask find a Gordon-only task by its task key, its Gordon id,
-// which no imported task's key holds.
+// LinkedTask find a Gordon-only task by its Gordon id.
 func TestResourcesOfAGordonOnlyTask(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	id := newGordon(t, s, "task:12/resources")

@@ -58,20 +58,20 @@ func (r *Resolver) schedule(ctx context.Context, project string, subs []store.Ta
 // list, empty for none.
 func (r *Resolver) overlaps(ctx context.Context, subs []store.TaskView) (map[int64][]ID, error) {
 	out := make(map[int64][]ID, len(subs))
-	vik := make([]int64, len(subs))
+	ids := make([]int64, len(subs))
 	for i, t := range subs {
-		out[t.ID], vik[i] = []ID{}, t.Row.Key
+		out[t.ID], ids[i] = []ID{}, t.ID
 	}
 	if len(subs) < 2 {
 		return out, nil
 	}
-	files, err := r.Store.OpenPullRequestFiles(ctx, vik)
+	files, err := r.Store.OpenPullRequestFiles(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
 	for _, a := range subs { // subs are ordered by id
 		for _, b := range subs {
-			fa, fb := files[a.Row.Key], files[b.Row.Key]
+			fa, fb := files[a.ID], files[b.ID]
 			if a.ID != b.ID && slices.ContainsFunc(fa, func(f string) bool { return slices.Contains(fb, f) }) {
 				out[a.ID] = append(out[a.ID], ID(b.ID))
 			}

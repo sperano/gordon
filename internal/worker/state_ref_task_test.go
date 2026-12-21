@@ -21,7 +21,7 @@ func TestReadRefTask(t *testing.T) {
 	ctx := context.Background()
 	tasks := &fakeTasks{tasks: map[int64]event.Task{900: {ID: 900}}}
 	r := StateReader{Tasks: tasks}
-	if got, err := r.readRefTask(ctx, run.GordonRef(900)); err != nil || got.ID != 900 || got.GordonID != 900 {
+	if got, err := r.readRefTask(ctx, run.GordonRef(900)); err != nil || got.ID != 900 {
 		t.Errorf("Gordon ref: %+v, %v", got, err)
 	}
 	if _, err := r.readRefTask(ctx, run.TaskRef{}); !errors.Is(err, errNoBranchTask) || tasks.reads != 1 {
@@ -41,7 +41,7 @@ func TestReadTaskPrefersTheTaskID(t *testing.T) {
 	if got, err := r.readTask(ctx, route.Reads{Task: 6}); err != nil || got.ID != 6 {
 		t.Errorf("Task: %+v, %v", got, err)
 	}
-	if got, err := r.readTask(ctx, route.Reads{Branch: run.GordonRef(5)}); err != nil || got.ID != 5 || got.GordonID != 5 {
+	if got, err := r.readTask(ctx, route.Reads{Branch: run.GordonRef(5)}); err != nil || got.ID != 5 {
 		t.Errorf("Branch: %+v, %v", got, err)
 	}
 	if got, err := r.readTask(ctx, route.Reads{Task: 6, Branch: run.GordonRef(5)}); err != nil || got.ID != 6 {
@@ -62,7 +62,7 @@ func TestStateReaderReadsAGordonBranchsLinkedTask(t *testing.T) {
 	linked := &fakeLinked{projects: map[int64]string{5: proj}, agents: map[int64]string{5: "gpt-sol"}}
 	st, err := StateReader{Config: cfg, PRs: agent, Linked: linked, Tasks: taskFive()}.Read(
 		context.Background(), ev, replay.Ledger{})
-	if err != nil || st.PRTask == nil || st.PRTask.Ref != run.GordonRef(5) || st.PRTask.ID != 5 || st.PRTask.GordonID() != 5 ||
+	if err != nil || st.PRTask == nil || st.PRTask.Ref != run.GordonRef(5) || !st.PRTask.Row ||
 		st.PRTask.Agent != "gpt-sol" || !slices.Equal(st.PRTask.Labels, []string{"cores:4"}) {
 		t.Fatalf("linked task %+v (%v)", st.PRTask, err)
 	}
@@ -92,7 +92,7 @@ func TestStateReaderReadsAGordonBranchsTask(t *testing.T) {
 	tasks := &fakeTasks{tasks: map[int64]event.Task{900: {ID: 900}}}
 	st, err := StateReader{Config: cfg, PRs: fixedPRs{pr: pr}, Tasks: tasks}.Read(
 		context.Background(), ev, replay.Ledger{})
-	if err != nil || st.Task == nil || st.Task.ID != 900 || st.Task.GordonID != 900 || tasks.reads != 1 {
+	if err != nil || st.Task == nil || st.Task.ID != 900 || tasks.reads != 1 {
 		t.Fatalf("task %+v (%v) after %d reads", st.Task, err, tasks.reads)
 	}
 }

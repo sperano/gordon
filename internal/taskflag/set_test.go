@@ -10,7 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// fakeFlags is a store of fix-suggestions flags by task key; a
+// fakeFlags is a store of fix-suggestions flags by Gordon id; a
 // task it lacks has no row.
 type fakeFlags struct {
 	on     map[int64]bool

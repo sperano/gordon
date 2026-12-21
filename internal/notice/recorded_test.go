@@ -107,11 +107,11 @@ func TestMergedPRs(t *testing.T) {
 // TestTaskLinkUnlinked: without a web base or a Gordon id, a task is
 // named by its number and title, unlinked.
 func TestTaskLinkUnlinked(t *testing.T) {
-	sub := event.Task{ID: 12, GordonID: 41, Index: 3, Title: "x_y"}
+	sub := event.Task{ID: 41, Index: 3, Title: "x_y"}
 	if got, want := (Chain{}).TaskLink(sub), `\#3 x\_y`; got != want {
 		t.Errorf("no base: %q, want %q", got, want)
 	}
-	sub.GordonID = 0
+	sub.ID = 0
 	if got, want := (Chain{Web: "https://gordon.example"}).TaskLink(sub), `\#3 x\_y`; got != want {
 		t.Errorf("no Gordon id: %q, want %q", got, want)
 	}

@@ -79,15 +79,15 @@ func (f *fakeCommands) AcceptAgentCommand(_ context.Context, c event.Command, b 
 	return c.DeliveryKey(), false, nil
 }
 
-// otherProjectRow is Gordon task 12 (task key 2400), of another project
+// otherProjectRow is Gordon task 12, of another project
 // and unrelated to the own task.
-var otherProjectRow = store.TaskRow{Key: 2400, Project: "vigie", Title: "elsewhere"}
+var otherProjectRow = store.TaskRow{ID: 12, Project: "vigie", Title: "elsewhere"}
 
 // withCommands is the fixture with an inbox; its request ids count up
 // from r1.
 func withCommands(t *testing.T) (*fixture, *fakeCommands) {
 	f := newFixture(t)
-	f.store.rows[2400] = gordonRow{12, otherProjectRow}
+	f.store.rows[12] = otherProjectRow
 	cmds := &fakeCommands{}
 	f.server = New(keyring(t), Reads{Store: f.store, Commands: cmds}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
@@ -123,9 +123,9 @@ func TestWriteToolsQueueCommandsOnTheOwnTask(t *testing.T) {
 			Flag: &event.CommandFlag{Name: event.FlagManualSteps}}},
 		// 11 is a subtask of the parent: in the own task's project.
 		{ToolSetRelation, `{"kind":"blocked_by","other_task_id":11}`, event.Command{Key: "mcp-set_relation-r1",
-			Name: event.CommandSetRelation, Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 2300}}},
+			Name: event.CommandSetRelation, Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 11}}},
 		{ToolSetRelation, `{"kind":"subtask","other_task_id":9,"remove":true}`, event.Command{Key: "mcp-set_relation-r1",
-			Name: event.CommandSetRelation, Relation: &event.CommandRelation{Kind: event.RelationSubtask, Other: 2108, Remove: true}}},
+			Name: event.CommandSetRelation, Relation: &event.CommandRelation{Kind: event.RelationSubtask, Other: 9, Remove: true}}},
 	}
 	for _, c := range cases {
 		t.Run(c.tool+c.args, func(t *testing.T) {
@@ -216,8 +216,8 @@ func TestSetRelationScope(t *testing.T) {
 	// The parent, of the same project, and a related task of another one.
 	f.store.relations[7] = append(f.store.relations[7], store.RelatedTask{Kind: store.RelatedRelated, ID: 12, Row: otherProjectRow})
 	accepted(t, f.call(ToolSetRelation, `{"kind":"blocking","other_task_id":12}`))
-	if len(cmds.accepted) != 1 || cmds.accepted[0].Relation.Other != 2400 {
-		t.Errorf("commands %+v, want the relation to 2400", cmds.accepted)
+	if len(cmds.accepted) != 1 || cmds.accepted[0].Relation.Other != 12 {
+		t.Errorf("commands %+v, want the relation to 12", cmds.accepted)
 	}
 	if want := []string{"set_relation/refused", "set_relation/refused", "set_relation/ok"}; !reflect.DeepEqual(f.observed, want) {
 		t.Errorf("observed %v, want %v", f.observed, want)

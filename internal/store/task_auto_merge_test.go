@@ -15,11 +15,7 @@ const defaultModeAskV2Version = 40
 // keyed key, failing the test on an error.
 func autoMergeOf(t *testing.T, s *store.Store, key int64) bool {
 	t.Helper()
-	id, _, err := s.TaskByKey(ctx, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	v, err := s.TaskView(ctx, id)
+	v, err := s.TaskView(ctx, key)
 	if err != nil {
 		t.Fatal(err)
 	}

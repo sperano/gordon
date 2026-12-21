@@ -16,10 +16,8 @@ import (
 )
 
 const (
-	// globalID and globalKey are the global chat task's Gordon id and
-	// task key.
-	globalID  = 1000004
-	globalKey = 1000004
+	// globalID is the global chat task's Gordon id.
+	globalID = 1000004
 	// chatValue is a chat's value on no task, taskedValue on the global
 	// chat task.
 	chatValue   = "web-chat-1"
@@ -27,7 +25,7 @@ const (
 	owner       = "eric"
 )
 
-// chatAction is a chat of text on the global chat task keyed task (0:
+// chatAction is a chat of text on the task of Gordon id task (0:
 // on no task), valued value.
 func chatAction(t *testing.T, task int64, text, value string) action.Action {
 	t.Helper()
@@ -44,8 +42,8 @@ func untaskedChat(t *testing.T) action.Action { return chatAction(t, 0, "what ch
 
 func globalHarness(s kelos.Session, rt *fakeRuntime) *harness {
 	h := newHarness(s, rt)
-	h.store.global.id, h.store.global.key = globalID, globalKey
-	h.store.gordonIDs[globalKey] = globalID
+	h.store.global = globalID
+	h.store.rows[globalID] = true
 	h.ex.Owner = owner
 	return h
 }
@@ -55,7 +53,7 @@ const globalHeader = "Message from the owner in Gordon's global chat, the thread
 	"earlier turns with the gordon MCP tool read_transcript (task_id 1000004).\n\n"
 
 func globalReply(key string) store.TranscriptEntry {
-	return store.TranscriptEntry{TaskID: globalKey, Key: key, Source: store.SourceGordon, Kind: store.KindAgentReply,
+	return store.TranscriptEntry{TaskID: globalID, Key: key, Source: store.SourceGordon, Kind: store.KindAgentReply,
 		Author: "claude-opus", Detail: ReplyDetail, Ref: sessionName, Body: "First.\n\nSecond."}
 }
 
@@ -74,7 +72,7 @@ func TestUntaskedChatRecordsInTheGlobalChatThread(t *testing.T) {
 	if !reflect.DeepEqual(rt.requests, wantRequests) {
 		t.Errorf("requests %+v, want %+v", rt.requests, wantRequests)
 	}
-	expectNotices(t, h.store, store.TranscriptEntry{TaskID: globalKey, Key: "global-chat/web-chat-1/owner",
+	expectNotices(t, h.store, store.TranscriptEntry{TaskID: globalID, Key: "global-chat/web-chat-1/owner",
 		Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: owner, Detail: ReplyDetail,
 		Body: "what changed?"})
 	expectEntries(t, h.store, globalReply("global-chat/web-chat-1/assistant"))
@@ -86,8 +84,8 @@ func TestUntaskedChatRecordsInTheGlobalChatThread(t *testing.T) {
 func TestTaskedChatRecordsOnlyItsReply(t *testing.T) {
 	rt := &fakeRuntime{onMessage: answer("turn-1", StatusCompleted)}
 	h := globalHarness(readySession(), rt)
-	h.store.global.id = 0 // the task is named: its row is read by key
-	if err := h.ex.Execute(context.Background(), chatAction(t, globalKey, "/clear", taskedValue)); err != nil {
+	h.store.global = 0 // the task is named: its row is read by id
+	if err := h.ex.Execute(context.Background(), chatAction(t, globalID, "/clear", taskedValue)); err != nil {
 		t.Fatal(err)
 	}
 	wantRequests := []request{{Type: reqSubscribe, HistoryBounds: true},
@@ -121,7 +119,7 @@ func TestChatRecoveryUsesItsTranscriptKey(t *testing.T) {
 		key string
 	}{
 		"untasked": {untaskedChat(t), "global-chat/web-chat-1/assistant"},
-		"tasked":   {chatAction(t, globalKey, "hi", taskedValue), "ask/" + sessionName + "/" + taskedValue},
+		"tasked":   {chatAction(t, globalID, "hi", taskedValue), "ask/" + sessionName + "/" + taskedValue},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := globalHarness(readySession(), &fakeRuntime{})
@@ -145,7 +143,7 @@ func TestChatHoldNoticeInTheGlobalChatThread(t *testing.T) {
 		err.Error() != "session ask-gordon not found" {
 		t.Fatalf("err %v, want the Session not found", err)
 	}
-	expectNotices(t, h.store, store.TranscriptEntry{TaskID: globalKey, Key: store.AskHoldKey(sessionName, chatValue) + "1",
+	expectNotices(t, h.store, store.TranscriptEntry{TaskID: globalID, Key: store.AskHoldKey(sessionName, chatValue) + "1",
 		Source: store.SourceGordon, Kind: store.KindNotice, Author: noticeAuthor, Detail: HoldDetail, Ref: sessionName,
 		Body: "The ask is held: Session ask-gordon does not exist."})
 }
@@ -189,12 +187,12 @@ func TestChatDeliveredNoticeInTheGlobalChatThread(t *testing.T) {
 	}
 	prefix := store.AskHoldKey(sessionName, chatValue)
 	expectNotices(t, h.store,
-		store.TranscriptEntry{TaskID: globalKey, Key: prefix + "1", Source: store.SourceGordon, Kind: store.KindNotice,
+		store.TranscriptEntry{TaskID: globalID, Key: prefix + "1", Source: store.SourceGordon, Kind: store.KindNotice,
 			Author: noticeAuthor, Detail: HoldDetail, Ref: sessionName,
 			Body: "The ask is held: Session ask-gordon is not ready (phase Pending)."},
-		store.TranscriptEntry{TaskID: globalKey, Key: prefix + "delivered", Source: store.SourceGordon,
+		store.TranscriptEntry{TaskID: globalID, Key: prefix + "delivered", Source: store.SourceGordon,
 			Kind: store.KindNotice, Author: noticeAuthor, Detail: DeliveredDetail, Ref: sessionName,
 			Body: "The ask reached Session ask-gordon: it is no longer held."},
-		store.TranscriptEntry{TaskID: globalKey, Key: "global-chat/web-chat-1/owner", Source: store.SourceGordon,
+		store.TranscriptEntry{TaskID: globalID, Key: "global-chat/web-chat-1/owner", Source: store.SourceGordon,
 			Kind: store.KindOwnerMessage, Author: owner, Detail: ReplyDetail, Body: "what changed?"})
 }

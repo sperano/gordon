@@ -85,7 +85,7 @@ func TestWake(t *testing.T) {
 			route.Dispatch, "", run.BranchPrefix + "5", run.TaskWake},
 		{"cancelled", openTask(nil, "claude-opus"), rowStatus(route.StatusBacklog), route.Ignore,
 			route.ReasonWakeNoRun, "", run.TaskWake},
-		{"done", &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true, Assignees: []string{"claude-opus"}},
+		{"done", &event.Task{ID: 5, ProjectID: 136, Done: true, Assignees: []string{"claude-opus"}},
 			rowStatus(route.StatusDone), route.Ignore, route.ReasonWakeNoRun, "", run.TaskWake},
 		{"redelivered", openTask(nil, "claude-opus"), rowStatus(route.StatusRunning,
 			route.RunRecord{Name: name, Active: true, Exists: true, Family: run.TaskWake, TaskID: 5}),

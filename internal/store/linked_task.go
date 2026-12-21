@@ -61,7 +61,7 @@ func (s *Store) LinkedTask(ctx context.Context, taskID int64, project string) (L
 }
 
 // TaskResources reads the cores, memory and account choices of the row
-// of the task keyed taskID: none when it has no row or the row no
+// of Gordon task taskID: none when it has no row or the row no
 // choice.
 func (s *Store) TaskResources(ctx context.Context, taskID int64) (route.Resources, error) {
 	var r route.Resources

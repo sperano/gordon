@@ -98,9 +98,9 @@ func badCommand(err error) error {
 	return fmt.Errorf("%w: %s", ErrBadCommand, strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 }
 
-// taskKey is the Gordon id (store.TaskRow.Key) of the task id, which
-// commands name it by; missing when there is no such task.
-func (r *Resolver) taskKey(ctx context.Context, id ID, missing error) (int64, error) {
+// existingTaskID is the id of the task, which commands name it by, once
+// the store holds it; missing when there is no such task.
+func (r *Resolver) existingTaskID(ctx context.Context, id ID, missing error) (int64, error) {
 	v, err := r.Store.TaskView(ctx, int64(id))
 	switch {
 	case errors.Is(err, store.ErrNoTask):
@@ -108,7 +108,7 @@ func (r *Resolver) taskKey(ctx context.Context, id ID, missing error) (int64, er
 	case err != nil:
 		return 0, err
 	}
-	return v.Row.Key, nil
+	return v.ID, nil
 }
 
 // command stores the web app's command c on task id under the client's
@@ -118,7 +118,7 @@ func (r *Resolver) command(ctx context.Context, id ID, key string, c event.Comma
 	if err := checkKey(key); err != nil {
 		return nil, err
 	}
-	task, err := r.taskKey(ctx, id, ErrNoTask)
+	task, err := r.existingTaskID(ctx, id, ErrNoTask)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +154,7 @@ func (r *Resolver) setRelation(ctx context.Context, id ID, key string, kind Rela
 	if err := checkKey(key); err != nil {
 		return nil, err
 	}
-	o, err := r.taskKey(ctx, other, ErrNoOtherTask)
+	o, err := r.existingTaskID(ctx, other, ErrNoOtherTask)
 	if err != nil {
 		return nil, err
 	}

@@ -140,10 +140,10 @@ func agentTask(cfg profile.Config, pr event.PullRequest, st route.State) (int64,
 		return 0, false
 	}
 	switch {
-	case st.Task != nil && ref.Matches(st.Task.GordonID):
+	case st.Task != nil && ref.Matches(st.Task.ID):
 		return st.Task.ID, true
-	case st.PRTask != nil && st.PRTask.Ref == ref && st.PRTask.ID > 0:
-		return st.PRTask.ID, true
+	case st.PRTask != nil && st.PRTask.Ref == ref && st.PRTask.Row:
+		return ref.ID, true
 	}
 	return 0, false
 }

@@ -26,9 +26,9 @@ var proposalCases = []struct {
 // ownProposals are the own task's proposals: 1 (task 9) and 2 (not
 // created yet) waiting, 3 (task 12) approved.
 var ownProposals = route.AgentSubtasks{Items: []route.AgentSubtask{
-	{ID: 1, Subtask: 2108, TaskID: 9, State: route.ProposalProposed},
+	{ID: 1, Subtask: 9, TaskID: 9, State: route.ProposalProposed},
 	{ID: 2, State: route.ProposalProposed},
-	{ID: 3, Subtask: 2400, TaskID: 12, State: route.ProposalApproved},
+	{ID: 3, Subtask: 12, TaskID: 12, State: route.ProposalApproved},
 }}
 
 // proposalFixture is an ask token naming its agent, over the own task's
@@ -129,19 +129,19 @@ func errorOf(f *fixture, tool, args string) string {
 
 // TestProposalToolsDecideAnArchivedParent: the go and no-go on the
 // proposals of an archived parent are sent, not refused as every other
-// owner's command on it is: the parent (8, task key 2074) proposed the
+// owner's command on it is: the parent (8) proposed the
 // asked task (7).
 func TestProposalToolsDecideAnArchivedParent(t *testing.T) {
 	for _, c := range proposalCases {
 		t.Run(c.tool, func(t *testing.T) {
 			f, cmds, subs := proposalFixture(t)
 			f.store.archived = map[int64]bool{7: true, 8: true}
-			subs.of = map[int64]route.AgentSubtasks{2074: {Items: []route.AgentSubtask{
+			subs.of = map[int64]route.AgentSubtasks{8: {Items: []route.AgentSubtask{
 				{ID: 5, Subtask: ownTask, TaskID: 7, State: route.ProposalProposed}}}}
 			if a := accepted(t, f.call(c.tool, `{"task_id":8,"subtask_ids":[7]}`)); a.TaskID != 8 {
 				t.Errorf("answer %+v, want task 8", a)
 			}
-			want := []event.Command{{Key: "mcp-ask-" + c.tool + "-r1", Task: 2074, Name: c.command, Proposals: []int64{5}}}
+			want := []event.Command{{Key: "mcp-ask-" + c.tool + "-r1", Task: 8, Name: c.command, Proposals: []int64{5}}}
 			if !reflect.DeepEqual(cmds.accepted, want) {
 				t.Errorf("commands %+v, want %+v", cmds.accepted, want)
 			}
@@ -153,14 +153,14 @@ func TestProposalToolsDecideAnArchivedParent(t *testing.T) {
 }
 
 // TestProposalToolsReachAnyTask: the proposals of a task two relations
-// away from the asked one (11, task key 2300) are decided; a missing task
+// away from the asked one (11) are decided; a missing task
 // is refused as not found before any proposals are read.
 func TestProposalToolsReachAnyTask(t *testing.T) {
 	for _, c := range proposalCases {
 		t.Run(c.tool, func(t *testing.T) {
 			f, cmds, subs := proposalFixture(t)
-			subs.of = map[int64]route.AgentSubtasks{2300: {Items: []route.AgentSubtask{
-				{ID: 6, Subtask: 2400, TaskID: 12, State: route.ProposalProposed}}}}
+			subs.of = map[int64]route.AgentSubtasks{11: {Items: []route.AgentSubtask{
+				{ID: 6, Subtask: 12, TaskID: 12, State: route.ProposalProposed}}}}
 			if a := accepted(t, f.call(c.tool, `{"task_id":11,"subtask_ids":[12]}`)); a.TaskID != 11 {
 				t.Errorf("answer %+v, want task 11", a)
 			}
@@ -168,7 +168,7 @@ func TestProposalToolsReachAnyTask(t *testing.T) {
 			if got := f.callError(c.tool, `{"task_id":99}`); got != "task 99 not found" {
 				t.Errorf("task 99: %q, want task 99 not found", got)
 			}
-			want := []event.Command{{Key: "mcp-ask-" + c.tool + "-r1", Task: 2300, Name: c.command, Proposals: []int64{6}}}
+			want := []event.Command{{Key: "mcp-ask-" + c.tool + "-r1", Task: 11, Name: c.command, Proposals: []int64{6}}}
 			if !reflect.DeepEqual(cmds.accepted, want) {
 				t.Errorf("commands %+v, want %+v", cmds.accepted, want)
 			}

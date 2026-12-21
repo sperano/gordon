@@ -21,9 +21,9 @@ import (
 // setStatus gives the task's row status, creating the row when missing.
 func (e *env) setStatus(t *testing.T, task int64, status string) {
 	t.Helper()
-	storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, task_key, project, title, status, mode)
-		OVERRIDING SYSTEM VALUE VALUES ($1, $1::bigint + $3::bigint, 'gordon', 'Ship it', $2, 'do')
-		ON CONFLICT (id) DO UPDATE SET status = excluded.status`, task, status, storetest.StaleTaskKeyOffset)
+	storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES ($1, 'gordon', 'Ship it', $2, 'do')
+		ON CONFLICT (id) DO UPDATE SET status = excluded.status`, task, status)
 }
 
 func (e *env) status(t *testing.T, task int64) string {

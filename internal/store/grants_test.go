@@ -676,16 +676,12 @@ func TestGrantReceiverServesTasks(t *testing.T) {
 	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusQueued)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	id, _, err := owner.TaskByKey(ctx, transcriptTask)
-	if err != nil {
-		t.Fatal(err)
-	}
 	rs, err := store.Open(ctx, storetest.WithUser(t, dbURL, receiver, rolePassword))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rs.Close()
-	if got, err := rs.TaskByID(ctx, id); err != nil || got.Status != store.StatusQueued {
+	if got, err := rs.TaskByID(ctx, transcriptTask); err != nil || got.Status != store.StatusQueued {
 		t.Fatalf("receiver TaskByID = %+v, %v; want the queued row", got, err)
 	}
 	raw, err := json.Marshal(event.Command{Key: "k", Task: transcriptTask, Name: event.CommandStart})

@@ -125,7 +125,7 @@ func (s *Server) sendForOwnerTo(ctx context.Context, tool string, t scoped, w wr
 	if id == "" {
 		id = s.newRequestID()
 	}
-	c.Key, c.Task = event.AskKeyPrefix+tool+"-"+id, t.Row.Key
+	c.Key, c.Task = event.AskKeyPrefix+tool+"-"+id, t.Row.ID
 	if err := c.Validate(); err != nil {
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 	}

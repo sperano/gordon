@@ -80,7 +80,7 @@ func TestCreateMajorTask(t *testing.T) {
 	wantDesc := `<p>Renovate proposes upgrading <code>argo-cd</code> from <code>8.6.4</code> to <code>9.0.0</code> in ` +
 		`<a href="` + majorURL + `">sperano/hollingsworth#12</a>.</p>` + "\n" +
 		"<p>The pull request lists no release notes.</p>\n<p><code>" + majorMark + "</code></p>"
-	want := gordonTask{createKey: "major-task:" + majorRepo + "/" + majorKey, desc: wantDesc, row: store.TaskRow{Key: id,
+	want := gordonTask{createKey: "major-task:" + majorRepo + "/" + majorKey, desc: wantDesc, row: store.TaskRow{ID: id,
 		Project: "gordon", Title: majorTitle, Status: store.StatusBacklog, Mode: store.ModeDo, Agent: "claude-opus"}}
 	if got := g.get(id); !reflect.DeepEqual(got, want) {
 		t.Fatalf("task %+v\nwant %+v", got, want)

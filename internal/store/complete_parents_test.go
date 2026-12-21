@@ -34,7 +34,7 @@ func TestCompleteParentsListsOpenParentsOfClosedSubtasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range rows {
-		storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE id = $1`, r.Key, string(r.Status))
+		storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE id = $1`, r.ID, string(r.Status))
 	}
 	storetest.Exec(t, dbURL, `UPDATE tasks SET archived_at = now() WHERE id = 230`)
 	storetest.Exec(t, dbURL, `UPDATE tasks SET deleted_at = now() WHERE id = 240`)

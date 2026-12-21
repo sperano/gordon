@@ -40,7 +40,7 @@ func linkedState(pr *event.PullRequest) route.State {
 // no agent, in a project without settings.
 func withLinked(st route.State) route.State {
 	ref, _ := route.LinkedTask(*st.PullRequest)
-	st.PRTask = &route.PRTask{Ref: ref, ID: ref.ID}
+	st.PRTask = &route.PRTask{Ref: ref, Row: ref.ID != 0}
 	return st
 }
 
@@ -141,7 +141,7 @@ func TestBotSuggestionsNeedOptIn(t *testing.T) {
 	unknown := r.Decide(ghDelivery(t, "pull_request_review", suggestions), route.State{}, replay.Ledger{})
 	expect(t, unknown, route.Retry, route.ReasonStateUnavailable)
 	// Another task's flag is no answer for this pull request's.
-	other := suggesting(route.State{PullRequest: openPR(), PRTask: &route.PRTask{Ref: run.GordonRef(9), ID: 9}})
+	other := suggesting(route.State{PullRequest: openPR(), PRTask: &route.PRTask{Ref: run.GordonRef(9), Row: true}})
 	expect(t, r.Decide(ghDelivery(t, "pull_request_review", suggestions), other, replay.Ledger{}),
 		route.Retry, route.ReasonStateUnavailable)
 	labelled := review("gordon-cole-ai[bot]", "**Review verdict: suggestions** (review/x)")

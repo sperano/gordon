@@ -14,9 +14,9 @@ import (
 // completeChain is the state of chain parent 40 whose only subtask is
 // done, with the given fresh parents.
 func completeChain(parents []event.Task, read bool) route.State {
-	parent := &event.Task{ID: 40, GordonID: 40, ProjectID: 136, Labels: []string{"chain", "in progress"}, Assignees: []string{"claude-opus"}, Relations: event.Relations{Subtasks: []event.Related{{ID: 41}},
+	parent := &event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain", "in progress"}, Assignees: []string{"claude-opus"}, Relations: event.Relations{Subtasks: []event.Related{{ID: 41}},
 		Parents: []event.Related{{ID: 30, ProjectID: 136}}}}
-	sub := event.Task{ID: 41, GordonID: 41, ProjectID: 136, Done: true, Index: 1}
+	sub := event.Task{ID: 41, ProjectID: 136, Done: true, Index: 1}
 	return route.State{Task: parent, Subtasks: []event.Task{sub}, Parents: parents, ParentsRead: read}
 }
 
@@ -67,10 +67,10 @@ func TestClosedNestedChainRequeuesTheChainAbove(t *testing.T) {
 	if got := requeued(d); !slices.Equal(got, []int64{30}) {
 		t.Fatalf("requeued %v, want the chain above", got)
 	}
-	above := &event.Task{ID: 30, GordonID: 30, ProjectID: 136, Labels: []string{"chain", "in progress"}, Assignees: []string{"claude-opus"}, Relations: event.Relations{Subtasks: []event.Related{{ID: 40}, {ID: 42}}}}
+	above := &event.Task{ID: 30, ProjectID: 136, Labels: []string{"chain", "in progress"}, Assignees: []string{"claude-opus"}, Relations: event.Relations{Subtasks: []event.Related{{ID: 40}, {ID: 42}}}}
 	step := *closed
 	step.Index = 1
-	next := event.Task{ID: 42, GordonID: 42, ProjectID: 136, Index: 2}
+	next := event.Task{ID: 42, ProjectID: 136, Index: 2}
 	d = r.DecideAuthenticated(synthetic(t, 30, 136, map[string]any{"requeue": "k", "depth": 1}),
 		route.State{Task: above, Subtasks: []event.Task{step, next}},
 		replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 30, Status: route.StatusRunning}}})
@@ -97,8 +97,8 @@ func starts(d route.Decision) []route.Start {
 // labels; one whose row is idle, with an old in-progress
 // label, does not: the next one starts.
 func TestChainWaitsForASubtaskByItsRow(t *testing.T) {
-	parent := &event.Task{ID: 40, GordonID: 40, ProjectID: 136, Labels: []string{"chain"}, Assignees: []string{"claude-opus"}, Relations: event.Relations{Subtasks: []event.Related{{ID: 41}}}}
-	sub := event.Task{ID: 41, GordonID: 41, ProjectID: 136, Labels: []string{"in progress"}, Index: 1}
+	parent := &event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain"}, Assignees: []string{"claude-opus"}, Relations: event.Relations{Subtasks: []event.Related{{ID: 41}}}}
+	sub := event.Task{ID: 41, ProjectID: 136, Labels: []string{"in progress"}, Index: 1}
 	for _, status := range []string{route.StatusQueued, route.StatusRunning, route.StatusReview, route.StatusWaitingOnYou} {
 		led := chainRunning(replay.TaskStatus{TaskID: 41, Status: status})
 		d := router().DecideAuthenticated(updated(t, task(40, 136, []string{"chain"})), route.State{Task: parent, Subtasks: []event.Task{sub}}, led)
@@ -118,9 +118,9 @@ func TestChainWaitsForASubtaskByItsRow(t *testing.T) {
 // in-review row steps nothing, and a chain under way with no subtasks
 // writes nothing and is ignored.
 func TestChainStepsFromItsRow(t *testing.T) {
-	parent := &event.Task{ID: 40, GordonID: 40, ProjectID: 136, Labels: []string{"chain"}, Assignees: []string{"claude-opus"},
+	parent := &event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain"}, Assignees: []string{"claude-opus"},
 		Relations: event.Relations{Subtasks: []event.Related{{ID: 41}}}}
-	sub := event.Task{ID: 41, GordonID: 41, ProjectID: 136, Index: 1}
+	sub := event.Task{ID: 41, ProjectID: 136, Index: 1}
 	row := func(status string) replay.Ledger {
 		return replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: status}}}
 	}

@@ -80,10 +80,10 @@ func replayFixture(t *testing.T, f replay.Fixture) {
 	seedLedger(t, e, f.Ledger, fixtureProject(r, f))
 	seedLinkedRow(t, e, f.State.PRTask)
 	if tk := f.State.Task; tk != nil {
-		seedLinkedRow(t, e, &route.PRTask{Ref: run.GordonRef(tk.GordonID), ID: tk.ID})
+		seedLinkedRow(t, e, &route.PRTask{Ref: run.GordonRef(tk.ID), Row: true})
 	}
 	for _, rd := range f.State.Readiness {
-		seedLinkedRow(t, e, &route.PRTask{Ref: run.GordonRef(rd.Task.GordonID), ID: rd.Task.ID})
+		seedLinkedRow(t, e, &route.PRTask{Ref: run.GordonRef(rd.Task.ID), Row: true})
 	}
 	if !deliver(t, e, f, r.Keys) {
 		return
@@ -139,9 +139,13 @@ func serveLinkedTask(e *env, lt *route.PRTask) {
 	if lt == nil {
 		return
 	}
-	linked(e)[lt.ID] = *lt
-	if _, ok := e.tasks.tasks[lt.ID]; lt.ID != 0 && !ok {
-		e.tasks.tasks[lt.ID] = event.Task{ID: lt.ID, Labels: lt.Labels}
+	if !lt.Row {
+		linked(e)[0] = *lt
+		return
+	}
+	linked(e)[lt.Ref.ID] = *lt
+	if _, ok := e.tasks.tasks[lt.Ref.ID]; !ok {
+		e.tasks.tasks[lt.Ref.ID] = event.Task{ID: lt.Ref.ID, Labels: lt.Labels}
 	}
 }
 
@@ -162,7 +166,7 @@ type fixtureLinked map[int64]route.PRTask
 func (f fixtureLinked) LinkedTask(_ context.Context, id int64, project string) (store.LinkedTask, error) {
 	t := f[id]
 	lt := store.LinkedTask{Agent: t.Agent, DefaultAgent: t.DefaultAgent, FixSuggestions: t.FixSuggestions}
-	if t.ID != 0 {
+	if t.Row {
 		lt.Project = project
 	}
 	return lt, nil
@@ -181,7 +185,7 @@ func serveReadiness(e *env, rds []route.Readiness) {
 		e.prs.history[key] = route.PRHistory{Reviews: rd.Reviews, Comments: rd.Comments}
 		e.tasks.tasks[rd.Task.ID] = rd.Task
 		e.tasks.comments[rd.Task.ID] = rd.TaskComments
-		linked(e)[rd.Task.ID] = route.PRTask{Ref: run.GordonRef(rd.Task.GordonID), ID: rd.Task.ID, FixSuggestions: rd.FixSuggestions}
+		linked(e)[rd.Task.ID] = route.PRTask{Ref: run.GordonRef(rd.Task.ID), Row: true, FixSuggestions: rd.FixSuggestions}
 		fr.byHead[pr.Repository+"@"+pr.HeadSHA] = rd
 		fr.open = append(fr.open, upstream.ListedPR{PullRequest: pr})
 		fr.now = rd.ReadAt
@@ -376,9 +380,8 @@ func seedLedger(t *testing.T, e *env, l replay.Ledger, project string) {
 	}
 	// A task row the fixture lists takes its id.
 	for _, r := range l.Tasks {
-		storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, task_key, project, title, status, mode)
-			OVERRIDING SYSTEM VALUE VALUES ($1, $1::bigint + $4::bigint, $2, '', $3, 'do')`,
-			r.TaskID, project, r.Status, storetest.StaleTaskKeyOffset)
+		storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, project, title, status, mode)
+			OVERRIDING SYSTEM VALUE VALUES ($1, $2, '', $3, 'do')`, r.TaskID, project, r.Status)
 	}
 }
 
@@ -387,10 +390,9 @@ func seedLedger(t *testing.T, e *env, l replay.Ledger, project string) {
 // branch's task through the store.
 func seedLinkedRow(t *testing.T, e *env, lt *route.PRTask) {
 	t.Helper()
-	if lt == nil || lt.Ref.ID == 0 || lt.ID == 0 {
+	if lt == nil || lt.Ref.ID == 0 || !lt.Row {
 		return
 	}
-	storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, task_key, project, title, status, mode)
-		OVERRIDING SYSTEM VALUE VALUES ($1, $1::bigint + $2::bigint, '', '', 'backlog', 'do') ON CONFLICT DO NOTHING`,
-		lt.Ref.ID, storetest.StaleTaskKeyOffset)
+	storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES ($1, '', '', 'backlog', 'do') ON CONFLICT DO NOTHING`, lt.Ref.ID)
 }

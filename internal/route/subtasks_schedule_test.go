@@ -13,7 +13,7 @@ import (
 
 // agentParent is parent 40 (no chain label) with its agent subtasks.
 func agentParent(items ...route.AgentSubtask) route.State {
-	parent := &event.Task{ID: 40, GordonID: 40, ProjectID: sillage, Assignees: []string{"claude-opus"}}
+	parent := &event.Task{ID: 40, ProjectID: sillage, Assignees: []string{"claude-opus"}}
 	return route.State{Task: parent, AgentSubtasks: &route.AgentSubtasks{Items: items}}
 }
 

@@ -95,7 +95,7 @@ func TestPullToolsRefuseAnArchivedTask(t *testing.T) {
 			if a := accepted(t, f.call(c.tool, `{"task_id":9}`)); a.TaskID != 9 {
 				t.Errorf("open subtask: answer %+v, want task 9", a)
 			}
-			if len(cmds.accepted) != 1 || cmds.accepted[0].Task != 2108 {
+			if len(cmds.accepted) != 1 || cmds.accepted[0].Task != 9 {
 				t.Errorf("commands %+v, want only the open subtask's", cmds.accepted)
 			}
 		})

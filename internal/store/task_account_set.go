@@ -33,7 +33,7 @@ func (s *Store) SetAccount(ctx context.Context, target, key string, taskID int64
 	return superseded, err
 }
 
-// TaskAccount reads the account choice of the row of the task keyed
+// TaskAccount reads the account choice of the row of Gordon task
 // taskID: "" when it has no row or the row no choice.
 func (s *Store) TaskAccount(ctx context.Context, taskID int64) (string, error) {
 	var account string

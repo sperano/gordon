@@ -69,7 +69,7 @@ func TestHoldNoticeOfASessionNotReady(t *testing.T) {
 			c.edit(&s)
 			h := newHarness(s, &fakeRuntime{})
 			plain := newHarness(s, &fakeRuntime{})
-			plain.ex.Store = &fakeStore{gordonIDs: plain.store.gordonIDs}
+			plain.ex.Store = &fakeStore{rows: plain.store.rows}
 			err := h.ex.Execute(context.Background(), askAction(t))
 			if want := plain.ex.Execute(context.Background(), askAction(t)); err == nil || err.Error() != want.Error() {
 				t.Errorf("err %v, want %v", err, want)

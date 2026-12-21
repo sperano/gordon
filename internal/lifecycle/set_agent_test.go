@@ -50,7 +50,7 @@ func TestSetAgent(t *testing.T) {
 	}
 }
 
-// TestSetAgentFailsPermanently: on a target that is no task, a task key
+// TestSetAgentFailsPermanently: on a target that is no task, a Gordon id
 // naming no task, or without the task rows, the action fails for good
 // and the task keeps its agent.
 func TestSetAgentFailsPermanently(t *testing.T) {

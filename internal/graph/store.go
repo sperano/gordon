@@ -15,7 +15,7 @@ type Store interface {
 	TaskView(ctx context.Context, id int64) (store.TaskView, error)
 	// GlobalChatTask is the global chat task's Gordon id, twice
 	// (store.ErrNoGlobalChat without one).
-	GlobalChatTask(ctx context.Context) (id, key int64, err error)
+	GlobalChatTask(ctx context.Context) (int64, error)
 	// GlobalSessionState is the owner's choice of the global chat's
 	// Session template and the Session last seen running;
 	// SetGlobalSessionTemplate records a choice.
@@ -110,9 +110,7 @@ type Store interface {
 	// ProposalOf is the proposal task (its Gordon id) was created for,
 	// ID 0 when it is no agent's subtask.
 	ProposalOf(ctx context.Context, task int64) (store.OwnProposal, error)
-	// TaskIDByKey is the Gordon id of the task of a Gordon id
-	// (store.TaskRow.Key); TaskAttachments a task's attachments.
-	TaskIDByKey(ctx context.Context, key int64) (int64, error)
+	// TaskAttachments are a task's attachments.
 	TaskAttachments(ctx context.Context, id int64) ([]store.StoredAttachment, error)
 	// UploadStore attaches uploads to an existing task.
 	UploadStore

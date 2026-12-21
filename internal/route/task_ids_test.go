@@ -32,8 +32,8 @@ func taskBranchPR() *event.PullRequest {
 // TestTaskLinkOnAGordonBranch: a pull request on a kelos/task-<id>
 // branch is linked to the task whose Gordon id it names: its reads ask
 // for that task by the branch, its pr-open acts on the fresh task only
-// once the reader matched it, and a task read for another Gordon id (or
-// without one) is retried.
+// once the reader matched it, and a task read for another Gordon id is
+// retried.
 func TestTaskLinkOnAGordonBranch(t *testing.T) {
 	r := router()
 	head := run.GordonRef(gordonTask).Branch()
@@ -45,15 +45,14 @@ func TestTaskLinkOnAGordonBranch(t *testing.T) {
 		t.Errorf("closed reads %+v, want the branch's task and its steps", got)
 	}
 	opened := prEvent(t, prOpts{action: "opened", author: "sperano", head: head})
-	linked := route.State{PullRequest: taskBranchPR(), PRTask: &route.PRTask{Ref: run.GordonRef(gordonTask), ID: 5}}
+	linked := route.State{PullRequest: taskBranchPR(), PRTask: &route.PRTask{Ref: run.GordonRef(gordonTask), Row: true}}
 	for _, c := range []struct {
 		name    string
 		task    *event.Task
 		outcome route.Outcome
 	}{
-		{"matched", &event.Task{ID: 5, GordonID: gordonTask}, route.Act},
-		{"another Gordon id", &event.Task{ID: 5, GordonID: gordonTask + 1}, route.Retry},
-		{"no Gordon id read", &event.Task{ID: gordonTask}, route.Retry},
+		{"matched", &event.Task{ID: gordonTask}, route.Act},
+		{"another Gordon id", &event.Task{ID: gordonTask + 1}, route.Retry},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			st := linked
@@ -66,7 +65,7 @@ func TestTaskLinkOnAGordonBranch(t *testing.T) {
 			if fd.Family != run.PROpen || fd.Outcome != c.outcome {
 				t.Fatalf("%s %s %s, want pr-open %s", fd.Family, fd.Outcome, fd.Reason, c.outcome)
 			}
-			if c.outcome == route.Act && !slices.Contains(keys(fd.Actions), "post-notice:task/5:pr-open:sperano/vigie#4") {
+			if c.outcome == route.Act && !slices.Contains(keys(fd.Actions), "post-notice:task/900:pr-open:sperano/vigie#4") {
 				t.Errorf("actions %v, want the task told", keys(fd.Actions))
 			}
 		})
@@ -75,20 +74,19 @@ func TestTaskLinkOnAGordonBranch(t *testing.T) {
 
 // TestPRRunsOnAGordonBranch: a run on a kelos/task-<id> pull request
 // leads with grdn-<id>, and its linked task counts only when read for
-// that branch: one read for the same task key under its legacy branch
-// is retried.
+// that branch: one read for another branch is retried.
 func TestPRRunsOnAGordonBranch(t *testing.T) {
 	r := router()
 	d := r.Decide(prEvent(t, prOpts{action: "opened", author: "sperano", head: run.GordonRef(gordonTask).Branch()}),
-		route.State{PullRequest: taskBranchPR(), PRTask: &route.PRTask{Ref: run.GordonRef(gordonTask), ID: 5},
-			Task: &event.Task{ID: 5, GordonID: gordonTask}}, replay.Ledger{})
+		route.State{PullRequest: taskBranchPR(), PRTask: &route.PRTask{Ref: run.GordonRef(gordonTask), Row: true},
+			Task: &event.Task{ID: gordonTask}}, replay.Ledger{})
 	review := d.Families[0]
 	if review.Family != run.PRReview || len(review.Runs) == 0 || review.Runs[0].Name != "grdn-900-vigie-challenger-4-abc12345" {
 		t.Fatalf("review %s %s %+v", review.Family, review.Outcome, review.Runs)
 	}
 	stale := r.Decide(prEvent(t, prOpts{action: "opened", author: "sperano", head: run.GordonRef(gordonTask).Branch()}),
-		route.State{PullRequest: taskBranchPR(), PRTask: &route.PRTask{Ref: run.GordonRef(5), ID: 5},
-			Task: &event.Task{ID: 5, GordonID: gordonTask}}, replay.Ledger{})
+		route.State{PullRequest: taskBranchPR(), PRTask: &route.PRTask{Ref: run.GordonRef(5), Row: true},
+			Task: &event.Task{ID: gordonTask}}, replay.Ledger{})
 	expectFamily(t, stale.Families[0], run.PRReview, route.Retry, route.ReasonStateUnavailable)
 }
 
@@ -97,16 +95,16 @@ func TestPRRunsOnAGordonBranch(t *testing.T) {
 func TestReadinessOnAGordonBranch(t *testing.T) {
 	rd := readyState()
 	rd.PullRequest.HeadRef = run.GordonRef(gordonTask).Branch()
-	rd.Task.GordonID = gordonTask
+	rd.Task.ID = gordonTask
 	expectFamily(t, decideReady(t, rd, replay.Ledger{}), run.PRReadiness, route.Act, route.ReasonReady)
-	rd.Task.GordonID = gordonTask + 1
+	rd.Task.ID = gordonTask + 1
 	fd := decideReady(t, rd, replay.Ledger{})
 	expectFamily(t, fd, run.PRReadiness, route.Retry, route.ReasonStateUnavailable)
 }
 
 // TestReadinessStatusOnAGordonBranch: on a kelos/task-<id> branch, a ready
 // head moves the task to ready to merge and a draft sends it back to
-// review, only when the task read carries that Gordon id.
+// review, only when the task read has that Gordon id.
 func TestReadinessStatusOnAGordonBranch(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -124,11 +122,17 @@ func TestReadinessStatusOnAGordonBranch(t *testing.T) {
 		rd := readyState()
 		rd.PullRequest.HeadRef = run.GordonRef(gordonTask).Branch()
 		rd.PullRequest.Draft = c.draft
-		rd.Task.GordonID = c.gordonID
+		rd.Task.ID = c.gordonID
 		reason, got := decideReadyStatus(t, router(), rd)
 		if reason != c.reason {
 			t.Errorf("%s: reason %q, want %q", c.name, reason, c.reason)
 		}
-		expectStatus(t, c.name, got, c.want)
+		var want *route.StatusChange
+		if c.want != nil {
+			moved := *c.want
+			moved.TaskID = gordonTask
+			want = &moved
+		}
+		expectStatus(t, c.name, got, want)
 	}
 }

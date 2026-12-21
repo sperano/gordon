@@ -33,7 +33,6 @@
   "state": {
     "task": {
       "id": 4101,
-      "gordon_id": 4101,
       "gordon_only": true,
       "project_id": 3,
       "done": false,

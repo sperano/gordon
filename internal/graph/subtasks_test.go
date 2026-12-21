@@ -11,7 +11,7 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// subtaskStore holds task 1 (task key 1001) whose agent created a done
+// subtaskStore holds task 1 whose agent created a done
 // do subtask (task 2, approved), a do subtask waiting for the owner's go
 // (task 3, behind the first) and a do proposal not created yet, and
 // waits for the first two.
@@ -21,11 +21,11 @@ func subtaskStore() *graphtest.Store {
 	for id := int64(2); id <= 3; id++ {
 		s.Relations = append(s.Relations, store.TaskRelation{Task: id, Kind: store.RelationParent, Other: 1})
 	}
-	s.Subtasks = map[int64]route.AgentSubtasks{1001: {
+	s.Subtasks = map[int64]route.AgentSubtasks{1: {
 		Items: []route.AgentSubtask{
-			{ID: 7, Title: "Ask", Mode: "do", State: route.ProposalApproved, Subtask: 1002, TaskID: 2,
+			{ID: 7, Title: "Ask", Mode: "do", State: route.ProposalApproved, Subtask: 2, TaskID: 2,
 				Status: route.StatusDone, Ran: true},
-			{ID: 8, Title: "Do", Mode: "do", State: route.ProposalProposed, Subtask: 1003, TaskID: 3,
+			{ID: 8, Title: "Do", Mode: "do", State: route.ProposalProposed, Subtask: 3, TaskID: 3,
 				Status: route.StatusBacklog, BlockedBy: []int64{7}},
 			{ID: 9, Title: "Later", Mode: "do", State: route.ProposalProposed},
 		},
@@ -50,10 +50,10 @@ func TestAgentSubtasksOnTheParent(t *testing.T) {
 // shows FAILED, its outcome not_created and why.
 func TestFailedSubtaskOnTheParent(t *testing.T) {
 	s := subtaskStore()
-	have := s.Subtasks[1001]
+	have := s.Subtasks[1]
 	have.Items = []route.AgentSubtask{{ID: 9, Title: "Later", Mode: "do", State: route.ProposalFailed,
 		Failure: "database unavailable"}}
-	s.Subtasks[1001] = have
+	s.Subtasks[1] = have
 	wantData(t, run(t, s, `{ task(id: 1) { agentSubtasks { proposals { id state task outcome failure } } } }`),
 		`{"task":{"agentSubtasks":{"proposals":[
 		{"id":"9","state":"FAILED","task":null,"outcome":"not_created","failure":"database unavailable"}]}}}`)
@@ -75,8 +75,8 @@ func TestDecideSubtasksStoresTheOwnersCommand(t *testing.T) {
 	wantData(t, run(t, s, `mutation { a: approveSubtasks(id: 1, key: "go", proposals: [7]) { command duplicate }
 		r: rejectSubtasks(id: 1, key: "no", proposals: [8, "9"]) { command } }`),
 		`{"a":{"command":"approve-subtasks","duplicate":false},"r":{"command":"reject-subtasks"}}`)
-	want := []event.Command{{Key: "web-go", Task: 1001, Name: event.CommandApproveSubtasks, Proposals: []int64{7}},
-		{Key: "web-no", Task: 1001, Name: event.CommandRejectSubtasks, Proposals: []int64{8, 9}}}
+	want := []event.Command{{Key: "web-go", Task: 1, Name: event.CommandApproveSubtasks, Proposals: []int64{7}},
+		{Key: "web-no", Task: 1, Name: event.CommandRejectSubtasks, Proposals: []int64{8, 9}}}
 	if !reflect.DeepEqual(s.Commands, want) {
 		t.Fatalf("commands %+v, want %+v", s.Commands, want)
 	}
@@ -126,14 +126,14 @@ func TestOwnProposalOfAParentGordonLacks(t *testing.T) {
 // TestOwnProposalReadErrors: a failed read, or a state the schema
 // lacks, is an error on the field, not a proposal.
 func TestOwnProposalReadErrors(t *testing.T) {
-	for _, method := range []string{"ProposalOf", "TaskIDByKey"} {
+	for _, method := range []string{"ProposalOf"} {
 		s := subtaskStore()
 		s.Fail = map[string]error{method: errors.New("connection refused")}
 		wantError(t, run(t, s, `{ task(id: 3) { ownProposal { id } } }`), "connection refused",
 			`{"task":{"ownProposal":null}}`)
 	}
 	s := subtaskStore()
-	have := s.Subtasks[1001]
+	have := s.Subtasks[1]
 	have.Items[1].State = "pending"
 	wantError(t, run(t, s, `{ task(id: 3) { ownProposal { id } } }`), `unknown proposal state "pending"`,
 		`{"task":{"ownProposal":null}}`)

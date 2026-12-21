@@ -94,7 +94,7 @@ func (s *Server) readTask(ctx context.Context, own int64, raw json.RawMessage, m
 	}
 	// own is the caller's Gordon id: target found its row by it.
 	return structured(Task{TaskSummary: summary(t.ID, t.Row), Effort: t.Row.Effort, Local: t.Row.Local,
-		ManualSteps: t.Row.ManualSteps, FixSuggestions: t.Row.FixSuggestions, Own: markOwn && t.Row.Key == own,
+		ManualSteps: t.Row.ManualSteps, FixSuggestions: t.Row.FixSuggestions, Own: markOwn && t.Row.ID == own,
 		Description: d.Text, DescriptionFormat: string(d.Format)}), nil
 }
 

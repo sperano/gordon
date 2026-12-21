@@ -62,9 +62,9 @@ func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
 		defaults: map[string]string{proj: "claude-sonnet"}, suggestions: map[int64]bool{5: true},
 		resources: map[int64]route.Resources{5: {Cores: "cores:8", Memory: "memory:16"}}}
 	st, err := StateReader{Config: cfg, PRs: agent, Linked: linked, Tasks: taskFive()}.Read(context.Background(), ev, replay.Ledger{})
-	want := route.PRTask{Ref: run.GordonRef(5), ID: 5, Agent: "gpt-sol", DefaultAgent: "claude-sonnet",
+	want := route.PRTask{Ref: run.GordonRef(5), Row: true, Agent: "gpt-sol", DefaultAgent: "claude-sonnet",
 		Labels: []string{"cores:4"}, FixSuggestions: true, Resources: route.Resources{Cores: "cores:8", Memory: "memory:16"}}
-	if err != nil || st.PRTask == nil || st.PRTask.ID != want.ID || st.PRTask.Ref != want.Ref || st.PRTask.Agent != want.Agent ||
+	if err != nil || st.PRTask == nil || st.PRTask.Row != want.Row || st.PRTask.Ref != want.Ref || st.PRTask.Agent != want.Agent ||
 		st.PRTask.DefaultAgent != want.DefaultAgent || !slices.Equal(st.PRTask.Labels, want.Labels) ||
 		st.PRTask.FixSuggestions != want.FixSuggestions || st.PRTask.Resources != want.Resources {
 		t.Fatalf("linked task %+v (%v), want %+v", st.PRTask, err, want)
@@ -75,7 +75,7 @@ func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
 	byHand := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen, HeadRef: "feature"}}
 	tasks := taskFive()
 	st, err = StateReader{Config: cfg, PRs: byHand, Linked: linked, Tasks: tasks}.Read(context.Background(), ev, replay.Ledger{})
-	if err != nil || st.PRTask == nil || st.PRTask.ID != 0 || st.PRTask.DefaultAgent != "claude-sonnet" || tasks.reads != 0 {
+	if err != nil || st.PRTask == nil || st.PRTask.Row || st.PRTask.DefaultAgent != "claude-sonnet" || tasks.reads != 0 {
 		t.Errorf("hand PR: linked task %+v (%v), %d task reads; want the project default alone", st.PRTask, err, tasks.reads)
 	}
 }
@@ -93,13 +93,13 @@ func TestStateReaderLinkedTaskWithoutARow(t *testing.T) {
 	st, err := StateReader{Config: cfg, PRs: agent, Linked: linked, Tasks: tasks}.Read(context.Background(),
 		prCommentEvent(cfg), replay.Ledger{})
 	want := route.PRTask{Ref: run.GordonRef(5), DefaultAgent: "claude-sonnet"}
-	if err != nil || st.PRTask == nil || st.PRTask.ID != 0 || st.PRTask.Ref != want.Ref ||
+	if err != nil || st.PRTask == nil || st.PRTask.Row || st.PRTask.Ref != want.Ref ||
 		st.PRTask.DefaultAgent != want.DefaultAgent || st.PRTask.FixSuggestions || len(st.PRTask.Labels) != 0 ||
 		tasks.reads != 0 {
 		t.Fatalf("linked task %+v (%v) after %d task reads, want %+v", st.PRTask, err, tasks.reads, want)
 	}
-	if st.PRTask.GordonID() != 5 {
-		t.Errorf("runs lead with %d, want the branch's 5", st.PRTask.GordonID())
+	if st.PRTask.Ref.ID != 5 {
+		t.Errorf("runs lead with %d, want the branch's 5", st.PRTask.Ref.ID)
 	}
 }
 

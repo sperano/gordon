@@ -21,12 +21,12 @@ var batchMade = now.Add(-time.Hour)
 // openBatch is batch batchID over causes, its run finished (failed
 // when failed) with nothing pending.
 func openBatch(failed bool, causes ...string) store.AlertBatchState {
-	return store.AlertBatchState{ID: batchID, Task: batchTask, TaskID: batchTask, CreatedAt: batchMade, Causes: causes,
+	return store.AlertBatchState{ID: batchID, Task: batchTask, CreatedAt: batchMade, Causes: causes,
 		Run: &store.AlertBatchRun{Name: batchRun, Finished: true, Failed: failed, EndedAt: now.Add(-time.Minute)}}
 }
 
 func ref(id int64, project string, closed bool) store.AlertTaskRef {
-	return store.AlertTaskRef{ID: id, Key: id, Project: project, Title: "task " + project, Closed: closed}
+	return store.AlertTaskRef{ID: id, Project: project, Title: "task " + project, Closed: closed}
 }
 
 // found is task t holding cause, created at made.

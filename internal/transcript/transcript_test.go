@@ -58,7 +58,7 @@ func agentPR() event.PullRequest {
 // Gordon id taskID, which a task Gordon created also has as its ledger
 // key.
 func taskRead(st route.State) route.State {
-	st.Task = &event.Task{ID: taskID, GordonID: taskID}
+	st.Task = &event.Task{ID: taskID}
 	return st
 }
 
@@ -299,12 +299,13 @@ func TestInlineCommentRecordsItsReview(t *testing.T) {
 }
 
 // TestGordonBranchLinksTheTaskRead: a pull request on a kelos/task-<id>
-// branch links the task its Gordon id resolved to, once the
-// decision read that task (fresh, or as the pull request's linked task);
-// unread, or read for another Gordon id, it links nothing (its pull
-// request event, which needs the link, records nothing either).
+// branch links the task of that Gordon id, once the decision read that
+// task (fresh, or as the pull request's linked task with a row);
+// unread, read for another Gordon id, or without a row, it links
+// nothing (its pull request event, which needs the link, records
+// nothing either).
 func TestGordonBranchLinksTheTaskRead(t *testing.T) {
-	const gordonID = 90
+	const gordonID = taskID
 	pr := agentPR()
 	pr.HeadRef = run.GordonRef(gordonID).Branch()
 	ref := run.GordonRef(gordonID)
@@ -313,12 +314,12 @@ func TestGordonBranchLinksTheTaskRead(t *testing.T) {
 		st     route.State
 		linked bool
 	}{
-		{"fresh task", route.State{Task: &event.Task{ID: taskID, GordonID: gordonID}}, true},
-		{"linked task", route.State{PRTask: &route.PRTask{Ref: ref, ID: taskID}}, true},
+		{"fresh task", route.State{Task: &event.Task{ID: gordonID}}, true},
+		{"linked task", route.State{PRTask: &route.PRTask{Ref: ref, Row: true}}, true},
 		{"unread", route.State{}, false},
-		{"another Gordon id", route.State{Task: &event.Task{ID: taskID, GordonID: gordonID + 1}}, false},
-		{"linked to another branch", route.State{PRTask: &route.PRTask{Ref: run.GordonRef(gordonID + 1), ID: taskID}}, false},
-		{"linked without a task id", route.State{PRTask: &route.PRTask{Ref: ref}}, false},
+		{"another Gordon id", route.State{Task: &event.Task{ID: gordonID + 1}}, false},
+		{"linked to another branch", route.State{PRTask: &route.PRTask{Ref: run.GordonRef(gordonID + 1), Row: true}}, false},
+		{"linked without a row", route.State{PRTask: &route.PRTask{Ref: ref}}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

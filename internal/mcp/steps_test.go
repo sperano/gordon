@@ -143,9 +143,9 @@ func TestListPostMergeSteps(t *testing.T) {
 	f, steps := withSteps(t, stepsRules)
 	merge := &route.StepsMerge{SHA: "0123456789abcdef0123456789abcdef01234567", Repository: "sperano/gordon", PR: 57,
 		Steps: []route.BoundStep{{Step: profile.Step{Recipe: "onboard-apply"}, Position: 1,
-			Run: route.StepRun{Name: "vik-2080-gordon-step1-01234567", Attempt: 1, Finished: true, Phase: "Failed"}}}}
+			Run: route.StepRun{Name: "vik-7-gordon-step1-01234567", Attempt: 1, Finished: true, Phase: "Failed"}}}}
 	steps.steps[ownTask] = route.Steps{Merge: merge}
-	steps.steps[2074] = route.Steps{Declared: []profile.Step{{Recipe: "onboard-apply"}}}
+	steps.steps[8] = route.Steps{Declared: []profile.Step{{Recipe: "onboard-apply"}}}
 	var own StepsAnswer
 	if err := json.Unmarshal(f.call(ToolListPostMergeSteps, `{}`).StructuredContent, &own); err != nil {
 		t.Fatal(err)

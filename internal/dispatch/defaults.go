@@ -21,7 +21,7 @@ func hasTask(in Input) bool {
 	case in.Event.OnTask != nil:
 		return true
 	case in.Event.GitHub != nil && in.State.PRTask != nil:
-		return in.State.PRTask.ID != 0
+		return in.State.PRTask.Row
 	default:
 		return false
 	}

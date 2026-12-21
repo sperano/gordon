@@ -15,7 +15,7 @@ import (
 )
 
 // TestEachMutationStoresItsCommand: every mutation stores the /v2/
-// command of the same name on the task (task key 1000 + its id), its
+// command of the same name on the task, its
 // arguments carried over.
 func TestEachMutationStoresItsCommand(t *testing.T) {
 	cases := []struct {
@@ -33,10 +33,10 @@ func TestEachMutationStoresItsCommand(t *testing.T) {
 			event.Command{Name: event.CommandCancelMergeWhenGreen}},
 		{"set relation", `setRelation(id: 1, key: "k", kind: BLOCKED_BY, other: 2)`, "setRelation",
 			event.Command{Name: event.CommandSetRelation,
-				Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 1002}}},
+				Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 2}}},
 		{"remove relation", `setRelation(id: 1, key: "k", kind: PARENT, other: "2", remove: true)`, "setRelation",
 			event.Command{Name: event.CommandSetRelation,
-				Relation: &event.CommandRelation{Kind: event.RelationParent, Other: 1002, Remove: true}}},
+				Relation: &event.CommandRelation{Kind: event.RelationParent, Other: 2, Remove: true}}},
 		{"run steps", `runSteps(id: 1, key: "k")`, "runSteps", event.Command{Name: event.CommandRunSteps}},
 		{"retract all", `retract(id: 1, key: "k")`, "retract", event.Command{Name: event.CommandRetract}},
 		{"retract a message", `retract(id: 1, key: "k", message: 12)`, "retract",
@@ -70,7 +70,7 @@ func TestEachMutationStoresItsCommand(t *testing.T) {
 			s := commandStore()
 			wantData(t, run(t, s, `mutation { `+c.mutation+` { task command duplicate } }`),
 				`{"`+c.field+`":{"task":"1","command":"`+string(c.want.Name)+`","duplicate":false}}`)
-			c.want.Key, c.want.Task = "web-k", 1001
+			c.want.Key, c.want.Task = "web-k", 1
 			if !reflect.DeepEqual(s.Commands, []event.Command{c.want}) {
 				t.Fatalf("commands %+v, want %+v", s.Commands, c.want)
 			}
@@ -148,7 +148,7 @@ func TestSendMessageKeyRepeatedIsOneMessage(t *testing.T) {
 		`{"sendMessage":{"duplicate":false}}`)
 	wantData(t, run(t, s, `mutation { sendMessage(id: 1, key: "m1", mode: DO, text: "second") { duplicate } }`),
 		`{"sendMessage":{"duplicate":true}}`)
-	want := []event.Command{{Key: "web-m1", Task: 1001, Name: event.CommandDo, Text: "first"}}
+	want := []event.Command{{Key: "web-m1", Task: 1, Name: event.CommandDo, Text: "first"}}
 	if !reflect.DeepEqual(s.Commands, want) {
 		t.Fatalf("commands %+v, want %+v", s.Commands, want)
 	}

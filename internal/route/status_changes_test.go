@@ -62,7 +62,7 @@ func TestFamilyStatus(t *testing.T) {
 // TestUpdateStatusTakesTheFirstFamily: the first family that moves the
 // task decides.
 func TestUpdateStatusTakesTheFirstFamily(t *testing.T) {
-	tk := event.Task{ID: 5, GordonID: 5, ProjectID: 136, Title: "T"}
+	tk := event.Task{ID: 5, ProjectID: 136, Title: "T"}
 	got := updateStatus(tk, []FamilyDecision{
 		{Family: run.TaskImplement, Outcome: Ignore},
 		{Family: run.TaskChain, Outcome: Act, Reason: ReasonBlocked},
@@ -82,7 +82,7 @@ func TestUpdateStatusTakesTheFirstFamily(t *testing.T) {
 // task) once its step run is dispatched; a refused go changes
 // nothing.
 func TestCommandStatusOfRunSteps(t *testing.T) {
-	tk := event.Task{ID: 5, GordonID: 5, ProjectID: 136, Title: "T"}
+	tk := event.Task{ID: 5, ProjectID: 136, Title: "T"}
 	runSteps := event.Command{Name: event.CommandRunSteps}
 	steps := FamilyDecision{Family: run.PostMergeSteps, Outcome: Dispatch}
 	got := commandStatus(runSteps, tk, commanded{fd: FamilyDecision{Outcome: Act}, steps: &steps})

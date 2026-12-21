@@ -162,7 +162,7 @@ func freshPR() event.PullRequest {
 // linkedTask is the sample PR's linked task as the worker reads it: its
 // row's agent, and its labels.
 func linkedTask(labels ...string) *route.PRTask {
-	return &route.PRTask{Ref: run.GordonRef(sampleGordonID), ID: taskID, Agent: "claude-opus", Labels: labels}
+	return &route.PRTask{Ref: run.GordonRef(sampleGordonID), Row: true, Agent: "claude-opus", Labels: labels}
 }
 
 func github(kind string, payload map[string]any) event.Delivery {

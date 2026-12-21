@@ -111,11 +111,7 @@ func TestAttachmentGrants(t *testing.T) {
 	if _, got := content(t, webStore, attachment); string(got) != "png" {
 		t.Fatalf("web read %q", got)
 	}
-	gordonID, _, err := owner.TaskByKey(ctx, importParent)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if list, err := webStore.TaskAttachments(ctx, gordonID); err != nil || len(list) != 1 {
+	if list, err := webStore.TaskAttachments(ctx, importParent); err != nil || len(list) != 1 {
 		t.Fatalf("web TaskAttachments = %+v, %v", list, err)
 	}
 	ws, err := store.Open(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))

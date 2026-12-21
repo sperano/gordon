@@ -75,7 +75,7 @@ func TestRemoveRelationGoneIsRemoved(t *testing.T) {
 	}
 }
 
-// TestSetRelationToNoTask: a relation to a task key naming no task is
+// TestSetRelationToNoTask: a relation to a Gordon id naming no task is
 // the store's ErrNoTask, and writes nothing.
 func TestSetRelationToNoTask(t *testing.T) {
 	f := newFake(t)

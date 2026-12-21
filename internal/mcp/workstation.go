@@ -201,7 +201,7 @@ func (s *Server) workstationTask(ctx context.Context, tool string, raw json.RawM
 	case err != nil:
 		return 0, nil, s.unavailable("task row", err)
 	}
-	return row.Key, json.RawMessage(marshal(args)), nil
+	return row.ID, json.RawMessage(marshal(args)), nil
 }
 
 // hasRequestID reports whether args carry a non-empty request_id; a

@@ -7,10 +7,11 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// migratedAsDeployed is a database every v2 migration but keyTasksByID
-// and taskTriggersByID reached, the vikunja_id drop included, as a
-// deployed one is when this release reaches it; seed writes its rows,
-// then the two migrations apply in name order.
+// migratedAsDeployed is a database every v2 migration before
+// dropTasksTaskKey but keyTasksByID and taskTriggersByID reached, the
+// vikunja_id drop included, as a deployed one was when the release
+// re-keying the tasks reached it; seed writes its rows, then the two
+// migrations apply in name order.
 func migratedAsDeployed(t *testing.T, seed func(dbURL string)) string {
 	t.Helper()
 	dbURL := storetest.Database(t)
@@ -23,7 +24,7 @@ func migratedAsDeployed(t *testing.T, seed func(dbURL string)) string {
 		t.Fatal(err)
 	}
 	for _, name := range store.MigrationNamesV2() {
-		if name > keyTasksByID && name != taskTriggersByID {
+		if name > keyTasksByID && name != taskTriggersByID && name < dropTasksTaskKey {
 			if err := s.ApplyV2(ctx, name); err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}

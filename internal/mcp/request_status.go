@@ -104,8 +104,8 @@ func (s *Server) getRequestStatus(ctx context.Context, own int64, raw json.RawMe
 		return nil, fail(ResultUnavailable, "request status unavailable here")
 	}
 	keys := []string{
-		event.Command{Key: event.AgentKeyPrefix + a.Tool + "-" + a.RequestID, Task: t.Row.Key}.DeliveryKey(),
-		event.Command{Key: event.AskKeyPrefix + a.Tool + "-" + a.RequestID, Task: t.Row.Key}.DeliveryKey(),
+		event.Command{Key: event.AgentKeyPrefix + a.Tool + "-" + a.RequestID, Task: t.Row.ID}.DeliveryKey(),
+		event.Command{Key: event.AskKeyPrefix + a.Tool + "-" + a.RequestID, Task: t.Row.ID}.DeliveryKey(),
 	}
 	p, ok, err := s.reads.Requests.CommandProgress(ctx, keys)
 	if err != nil {

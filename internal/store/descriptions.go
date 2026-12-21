@@ -77,14 +77,14 @@ type TaskBrief struct {
 	Description TaskDescription
 }
 
-// TaskBriefByKey reads the title and description of the task keyed key
-// (TaskRow.Key); ErrNoTask when there is none.
-func (s *Store) TaskBriefByKey(ctx context.Context, key int64) (TaskBrief, error) {
+// TaskBriefByID reads the title and description of the task of Gordon
+// id id; ErrNoTask when there is none.
+func (s *Store) TaskBriefByID(ctx context.Context, id int64) (TaskBrief, error) {
 	var b TaskBrief
 	var text *string
 	var format string
 	err := s.pool.QueryRow(ctx, `SELECT title, description, description_format FROM tasks WHERE id = $1`,
-		key).Scan(&b.Title, &text, &format)
+		id).Scan(&b.Title, &text, &format)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TaskBrief{}, ErrNoTask
 	}

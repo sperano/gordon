@@ -53,7 +53,7 @@ func setAgent(t *testing.T, s *store.Store, key string, id int64, agent string) 
 // is refused (ErrNoTaskRow).
 func TestWithSetAgent(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	row := store.TaskRow{Key: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog, Mode: store.ModeDo,
+	row := store.TaskRow{ID: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog, Mode: store.ModeDo,
 		Agent: "claude-opus"}
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 		t.Fatal(err)
@@ -86,7 +86,7 @@ func TestWithSetAgent(t *testing.T) {
 // its error.
 func TestWithSetAgentSwapFails(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	row := store.TaskRow{Key: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog, Mode: store.ModeDo,
+	row := store.TaskRow{ID: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog, Mode: store.ModeDo,
 		Agent: "claude-opus"}
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 		t.Fatal(err)
@@ -120,7 +120,7 @@ func TestWithSetAgentSuperseded(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, dbURL := storetest.Open(t)
-			row := store.TaskRow{Key: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog,
+			row := store.TaskRow{ID: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog,
 				Mode: store.ModeDo, Agent: "claude-opus"}
 			if _, err := s.SeedTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 				t.Fatal(err)
@@ -163,24 +163,5 @@ func TestWithSetAgentNotSupersededByOthers(t *testing.T) {
 				t.Errorf("superseded %v, swapped %v; want swapped", superseded, swapped)
 			}
 		})
-	}
-}
-
-// TestSeededTaskKeyIsNotItsID: a seeded row's task_key differs from its
-// id, so the re-keyed queries (TestWithSetAgent's among them) find their
-// row by id only.
-func TestSeededTaskKeyIsNotItsID(t *testing.T) {
-	s, dbURL := storetest.Open(t)
-	row := store.TaskRow{Key: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog, Mode: store.ModeDo}
-	if _, err := s.SeedTasks(ctx, []store.TaskRow{row}, nil); err != nil {
-		t.Fatal(err)
-	}
-	storetest.Task(t, dbURL, 13, "vigie")
-	for _, id := range []int64{12, 13} {
-		var key int64
-		storetest.QueryRow(t, dbURL, `SELECT task_key FROM tasks WHERE id = $1`, []any{id}, &key)
-		if want := id + storetest.StaleTaskKeyOffset; key != want {
-			t.Errorf("task %d: task_key %d, want %d", id, key, want)
-		}
 	}
 }

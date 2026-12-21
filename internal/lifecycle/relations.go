@@ -46,7 +46,7 @@ func (e *Executor) relationApplied(ctx context.Context, a action.Action) (bool, 
 	if err := e.requireGordon(); err != nil {
 		return false, err
 	}
-	has, err := e.Gordon.HasKeyedRelation(ctx, r.task, r.kind, r.other)
+	has, err := e.Gordon.HasTaskRelation(ctx, r.task, r.kind, r.other)
 	return err == nil && has != r.remove, err
 }
 
@@ -55,7 +55,7 @@ func (e *Executor) setRelation(ctx context.Context, a action.Action) error {
 	if err != nil {
 		return err
 	}
-	_, err = e.Gordon.SetKeyedRelation(ctx, r.task, r.kind, r.other, r.remove)
+	_, err = e.Gordon.SetTaskRelation(ctx, r.task, r.kind, r.other, r.remove)
 	if errors.Is(err, store.ErrNoTask) {
 		// No retry finds a task that is not there.
 		return worker.Permanent(err)

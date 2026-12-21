@@ -64,12 +64,11 @@
       "ref": {
         "id": 4401
       },
-      "id": 4401,
+      "row": true,
       "agent": "claude-opus"
     },
     "task": {
       "id": 4401,
-      "gordon_id": 4401,
       "project_id": 139,
       "done": false,
       "labels": [
