@@ -91,7 +91,8 @@ func buildRunner(s *store.Store) buildrun.Runner {
 
 // imageBuildScheduler is the image build scheduler over s, under the
 // worker's lease (its id, GORDON_LEASE_TTL), creating build Tasks through
-// the outbox when buildTasksOn and reading check runs through checks; nil
+// the outbox when buildTasksOn (and then holding a key while a Task of
+// its builds still runs) and reading check runs through checks; nil
 // while the catalogue is unset (image builds off).
 func imageBuildScheduler(cfg config.Worker, s *store.Store, k *kelos.Client,
 	checks CheckRunReader) *buildqueue.Scheduler {
@@ -100,12 +101,13 @@ func imageBuildScheduler(cfg config.Worker, s *store.Store, k *kelos.Client,
 		return nil
 	}
 	var runner buildqueue.Runner = unwiredBuilds{err: unwiredReason(cfg)}
+	opts := []buildqueue.Option{buildqueue.WithBackoff(ib.Backoff), buildqueue.WithMaxRunning(ib.MaxRunning),
+		buildqueue.WithLease(buildqueue.Lease{Owner: cfg.ID, TTL: cfg.LeaseTTL})}
 	if buildTasksOn(cfg, k) {
 		runner = buildRunner(s)
+		opts = append(opts, buildqueue.WithLiveTasks(buildrun.LiveTasks{Kelos: k}))
 	}
-	return buildqueue.New(buildqueue.PG{Store: s}, runner, buildChecks{checks}, ib.Catalog, wallClock{},
-		buildqueue.WithBackoff(ib.Backoff), buildqueue.WithMaxRunning(ib.MaxRunning),
-		buildqueue.WithLease(buildqueue.Lease{Owner: cfg.ID, TTL: cfg.LeaseTTL}))
+	return buildqueue.New(buildqueue.PG{Store: s}, runner, buildChecks{checks}, ib.Catalog, wallClock{}, opts...)
 }
 
 // wireImageBuildIntake makes the router route pushes and signed

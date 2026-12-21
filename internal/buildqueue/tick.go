@@ -8,7 +8,8 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// Tick starts what can start at now: for every key with no running build,
+// Tick starts what can start at now: for every key with no running build
+// and no live Task of an earlier one (WithLiveTasks),
 // the first of its due rows, in created_at order, that is ready, while
 // fewer than the scheduler's maxRunning builds run in all (WithMaxRunning);
 // the keys are visited by their oldest pending row, so the longest waiting
@@ -26,7 +27,12 @@ import (
 // start), whether or not it holds the lease, so a row left running with
 // no Task frees its key and slot without waiting for a restart. It then
 // takes (or renews) the scheduler's worker lease and does
-// nothing while another worker holds it. It holds the store's lock only
+// nothing while another worker holds it. Holding it, Tick stops there
+// when no pending row is due or the running rows fill every slot, without
+// listing the live Tasks; otherwise it lists them and claims nothing when
+// that list fails: a key whose
+// earlier Task may still run is not taken for idle. A live Task no
+// running row owns holds its key and one slot. It holds the store's lock only
 // while it reads and writes the store: it reads the check runs before it
 // claims the rows (a row whose SHA changed in between waits with
 // ReasonChecksUnread), and it starts the claimed rows' Tasks after
@@ -46,12 +52,19 @@ func (s *Scheduler) tick(ctx context.Context, now time.Time) error {
 	if err != nil || !held {
 		return err
 	}
-	commits, free, err := s.commitsToCheck(ctx, now)
+	if claimable, err := s.anyClaimable(ctx, now); err != nil || !claimable {
+		return err
+	}
+	live, err := s.liveTasks(ctx)
+	if err != nil {
+		return err
+	}
+	commits, free, err := s.commitsToCheck(ctx, now, live)
 	if err != nil || !free {
 		return err
 	}
 	reads := s.readChecks(ctx, commits)
-	claimed, errs := s.claimDue(ctx, lease, now, reads)
+	claimed, errs := s.claimDue(ctx, lease, now, reads, live)
 	for _, b := range claimed {
 		if err := s.start(ctx, b); err != nil {
 			errs = append(errs, err)
@@ -63,19 +76,23 @@ func (s *Scheduler) tick(ctx context.Context, now time.Time) error {
 // commitsToCheck lists the commits whose check runs the due branch-head
 // rows of the idle keys wait on, up to each key's first row that is ready
 // without checks. free is false, and commits nil, when no slot is free.
-func (s *Scheduler) commitsToCheck(ctx context.Context, now time.Time) (commits []commit, free bool, err error) {
+func (s *Scheduler) commitsToCheck(ctx context.Context, now time.Time, live []TaskRef) (commits []commit, free bool, err error) {
 	var active []store.ImageBuild
+	var occ occupancy
 	err = s.store.Locked(ctx, func(tx Tx) error {
-		active, err = tx.ListActive(ctx)
+		if active, err = tx.ListActive(ctx); err != nil {
+			return err
+		}
+		occ, err = occupied(ctx, tx, active, live)
 		return err
 	})
 	if err != nil {
 		return nil, false, err
 	}
-	if s.freeSlots(active) == 0 {
+	if s.freeSlots(occ) == 0 {
 		return nil, false, nil
 	}
-	for _, pending := range idleQueues(active) {
+	for _, pending := range idleQueues(active, occ) {
 		for _, b := range pending {
 			if !due(b, now) {
 				continue
@@ -97,7 +114,7 @@ func (s *Scheduler) commitsToCheck(ctx context.Context, now time.Time) (commits 
 // first due row that is ready, under lease, and returns the claimed rows:
 // none when the transaction did not commit.
 func (s *Scheduler) claimDue(ctx context.Context, lease store.WorkerLease, now time.Time,
-	reads map[commit]checkRead) ([]store.ImageBuild, []error) {
+	reads map[commit]checkRead, live []TaskRef) ([]store.ImageBuild, []error) {
 	var claimed []store.ImageBuild
 	var errs []error
 	err := s.store.Fenced(ctx, lease, func(tx Tx) error {
@@ -105,8 +122,12 @@ func (s *Scheduler) claimDue(ctx context.Context, lease store.WorkerLease, now t
 		if err != nil {
 			return err
 		}
-		free := s.freeSlots(active)
-		for _, pending := range idleQueues(active) {
+		occ, err := occupied(ctx, tx, active, live)
+		if err != nil {
+			return err
+		}
+		free := s.freeSlots(occ)
+		for _, pending := range idleQueues(active, occ) {
 			if len(claimed) == free {
 				break
 			}
@@ -126,33 +147,21 @@ func (s *Scheduler) claimDue(ctx context.Context, lease store.WorkerLease, now t
 	return claimed, errs
 }
 
-// freeSlots is how many more builds may run besides the running ones in
-// active: none when maxRunning or more already run.
-func (s *Scheduler) freeSlots(active []store.ImageBuild) int {
-	running := 0
-	for _, b := range active {
-		if b.State == store.BuildRunning {
-			running++
-		}
-	}
-	return max(s.maxRunning-running, 0)
+// freeSlots is how many more builds may run besides those occ counts:
+// none when maxRunning or more already run.
+func (s *Scheduler) freeSlots(occ occupancy) int {
+	return max(s.maxRunning-occ.running, 0)
 }
 
-// idleQueues groups the pending rows of the keys with no running build,
+// idleQueues groups the pending rows of the keys occ does not hold,
 // keeping ListActive's order (created_at, then id) and the order in which
 // the keys first appear.
-func idleQueues(active []store.ImageBuild) [][]store.ImageBuild {
-	busy := map[key]bool{}
-	for _, b := range active {
-		if b.State == store.BuildRunning {
-			busy[keyOf(b)] = true
-		}
-	}
+func idleQueues(active []store.ImageBuild, occ occupancy) [][]store.ImageBuild {
 	index := map[key]int{}
 	var queues [][]store.ImageBuild
 	for _, b := range active {
 		k := keyOf(b)
-		if busy[k] || !isPending(b.State) {
+		if occ.busy[k] || !isPending(b.State) {
 			continue
 		}
 		i, ok := index[k]

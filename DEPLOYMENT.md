@@ -855,7 +855,13 @@ worker (`internal/buildqueue`, `internal/buildcatalog`,
   the lease.
 - **Scheduling.** One FIFO queue per key, at most one running build per
   key and `GORDON_IMAGE_BUILD_MAX_RUNNING` across keys, the longest
-  waiting key first. A manual request is its own row, due at once. A
+  waiting key first.
+  A key also stays held, and its Task counts against the cap, while a
+  build Task of the key has not ended though its row is no longer
+  `running` (requeued after an unrecorded start, cancelled, failed past
+  its deadline): each tick lists the live build Tasks first and claims
+  nothing when that list fails.
+  A manual request is its own row, due at once. A
   branch-head request merges into its key and branch's pending row (the
   newer SHA replaces it, the request id joins `merged_ids`); it is due at
   once when nothing of its key is ahead of it, else after the image's
