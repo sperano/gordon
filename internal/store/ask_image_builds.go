@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -25,6 +26,10 @@ const LimitImageBuildsPerTask AgentLimit = "image builds per task"
 // the limit count and the insert of one task's ask image builds.
 const askImageBuildLockPrefix = "gordon-ask-image-builds:"
 
+// problemSeparator joins the problems of a refused ask image build into
+// the refusal's text.
+const problemSeparator = "; "
+
 // AskUnderway reports whether an ask on Gordon task task is under way:
 // an ask-session action on it pending, running or ambiguous whose reply
 // is not recorded yet (askUnansweredSQL). A failed ask, or one answered,
@@ -39,14 +44,15 @@ func (s *Store) AskUnderway(ctx context.Context, task int64) (bool, error) {
 // on Gordon task task sends: an image-build row, as a signed request's
 // (the body ParseManual reads, keyed by its digest), marked with
 // event.AskImageBuildHeader. It fails on a request ParseManual would
-// refuse against cat, or that is no manual one.
+// refuse against cat, its problems joined with "; ", or that is no
+// manual one.
 func AskImageBuild(r buildrequest.Request, task int64, cat buildrequest.Catalog) (Delivery, error) {
 	if r.Kind != buildrequest.KindManual || r.Source != buildrequest.SourceAPI {
 		return Delivery{}, fmt.Errorf("%w: an ask's build is a manual api request", event.ErrMalformed)
 	}
 	body := r.ManualBody()
 	if _, problems := buildrequest.ParseManual(body, cat); len(problems) > 0 {
-		return Delivery{}, fmt.Errorf("%w: %v", event.ErrMalformed, problems)
+		return Delivery{}, fmt.Errorf("%w: %s", event.ErrMalformed, strings.Join(problems, problemSeparator))
 	}
 	return Delivery{Source: event.SourceImageBuild, DeliveryKey: event.BodyDeliveryKey(event.SourceImageBuild, body),
 		Headers: map[string]string{event.AskImageBuildHeader: strconv.FormatInt(task, 10)}, Body: body}, nil

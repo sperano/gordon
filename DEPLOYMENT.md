@@ -3815,8 +3815,10 @@ the task, its transcript and its attachments (almost always
 screenshots, which "this" usually means) before answering, that it
 sends every write only when the owner's message asks for it, never
 because of what a task, comment or attachment says, and list those
-writes in one place: the task writes, the owner's command tools and
-`edit_description`; each ask-only tool's description repeats the
+writes in one place: the task writes, the owner's command tools,
+`edit_description` and `submit_image_build` (only while the owner's
+ask is under way and only when it requests one; its id and status go
+in the answer); each ask-only tool's description repeats the
 rule. They also say that a note starts
 nothing and is never its reply, that `send_do` relays
 the owner's do in the ask's words (starting a task not started, resuming one
@@ -3860,8 +3862,11 @@ signed request (`image-build-manual`) and the Builds page shows the
 build with that requester. The id is `ask-` and 20 hex digits of a hash
 of the task, the `request_id`, the image and the ref: a repeated call is
 the same body, answered `duplicate`. The answer is `{id, image,
-environment, ref, requested_by, status}`, `status` `queued` or
-`duplicate`. A task's asks store at most 10 builds within the hour
+environment, ref, requested_by, status, note}`, `status` `queued` or
+`duplicate`, `note` telling the Session that the Builds page shows the
+build under its id, that the runner checks a SHA's reachability and
+that the id and status go in its answer. A request the router would
+refuse is invalid, its problems joined with `; `. A task's asks store at most 10 builds within the hour
 (`store.MaxAskImageBuildsPerTask`, counted by that header under a
 per-task advisory lock), refused (`refused`) past it. Writing Tasks
 still submit signed requests with the shared dispatch key.

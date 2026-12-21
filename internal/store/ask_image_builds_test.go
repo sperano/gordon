@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/buildcatalog"
@@ -117,9 +118,21 @@ func TestAcceptAskImageBuild(t *testing.T) {
 	}
 }
 
+// askBuildKey is the inbox key of askBuild(id) sent by an ask on task.
+func askBuildKey(t *testing.T, id string, task int64) string {
+	t.Helper()
+	d, err := store.AskImageBuild(askBuild(id), task, askBuildCat(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d.DeliveryKey
+}
+
 // TestAcceptAskImageBuildLimit: a task's asks store at most
-// MaxAskImageBuildsPerTask builds within the window; a duplicate is
-// still answered and another task's asks keep their room.
+// MaxAskImageBuildsPerTask builds within the window, room freeing when
+// the oldest counted one leaves it; a duplicate is still answered,
+// another task's asks keep their room, and a build older than the
+// window no longer counts.
 func TestAcceptAskImageBuildLimit(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	ws := workerStore(t, owner, dbURL)
@@ -129,22 +142,25 @@ func TestAcceptAskImageBuildLimit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	frees := ageRow(t, dbURL, askBuildKey(t, "ask-0", transcriptTask))
 	_, err := ws.AcceptAskImageBuild(ctx, askBuild("ask-over"), transcriptTask, cat)
-	var le *store.AgentLimitError
-	if !errors.As(err, &le) || le.Limit != store.LimitImageBuildsPerTask || le.Max != store.MaxAskImageBuildsPerTask ||
-		le.Budget != store.AskBudget {
-		t.Fatalf("over the limit: %v, want the image builds limit", err)
-	}
+	wantLimit(t, err, store.AskBudget, store.LimitImageBuildsPerTask, store.MaxAskImageBuildsPerTask, frees)
 	if dup, err := ws.AcceptAskImageBuild(ctx, askBuild("ask-0"), transcriptTask, cat); err != nil || !dup {
 		t.Fatalf("a duplicate at the limit = %v, %v; want dup", dup, err)
 	}
 	if dup, err := ws.AcceptAskImageBuild(ctx, askBuild("ask-over"), 6, cat); err != nil || dup {
 		t.Fatalf("another task's = %v, %v; want stored", dup, err)
 	}
+	storetest.Exec(t, dbURL, `UPDATE inbox SET received_at = now() - make_interval(secs => $2)
+		WHERE delivery_key = $1`, askBuildKey(t, "ask-0", transcriptTask), (store.AgentCommandWindow + time.Minute).Seconds())
+	if dup, err := ws.AcceptAskImageBuild(ctx, askBuild("ask-new"), transcriptTask, cat); err != nil || dup {
+		t.Fatalf("once the oldest build left the window = %v, %v; want stored", dup, err)
+	}
 }
 
 // TestAcceptAskImageBuildRefusesWhatTheRouterWould: a request the
-// router would reject, or no manual api request, is never stored.
+// router would reject, its problems joined, or no manual api request,
+// is never stored.
 func TestAcceptAskImageBuildRefusesWhatTheRouterWould(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	ws := workerStore(t, owner, dbURL)
@@ -154,9 +170,21 @@ func TestAcceptAskImageBuildRefusesWhatTheRouterWould(t *testing.T) {
 	head.Kind = buildrequest.KindBranchHead
 	push := askBuild("ask-3")
 	push.Source = buildrequest.SourcePush
-	for name, r := range map[string]buildrequest.Request{"unknown image": unknown, "branch head": head, "push": push} {
-		if _, err := ws.AcceptAskImageBuild(ctx, r, transcriptTask, askBuildCat(t)); !errors.Is(err, event.ErrMalformed) {
-			t.Errorf("%s: %v, want malformed", name, err)
+	unnamed := askBuild("ask-4")
+	unnamed.Image, unnamed.RequestedBy = "nope", ""
+	for _, c := range []struct {
+		name string
+		r    buildrequest.Request
+		want string
+	}{
+		{"unknown image", unknown, `image: "nope" is not in the catalogue`},
+		{"two problems", unnamed, `image: "nope" is not in the catalogue; requestedBy: required`},
+		{"branch head", head, "an ask's build is a manual api request"},
+		{"push", push, "an ask's build is a manual api request"},
+	} {
+		_, err := ws.AcceptAskImageBuild(ctx, c.r, transcriptTask, askBuildCat(t))
+		if want := event.ErrMalformed.Error() + ": " + c.want; !errors.Is(err, event.ErrMalformed) || err.Error() != want {
+			t.Errorf("%s: %v, want %q", c.name, err, want)
 		}
 	}
 	var n int

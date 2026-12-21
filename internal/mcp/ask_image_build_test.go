@@ -276,9 +276,9 @@ func TestAskSubmitStoreFailures(t *testing.T) {
 		})
 	}
 	f, builds := imageBuildFixture(t, askAsToken(t))
-	builds.err = fmt.Errorf("%w: [ref: required]", event.ErrMalformed)
+	builds.err = fmt.Errorf("%w: ref: required; requestedBy: required", event.ErrMalformed)
 	a := f.rpc("tools/call", `{"name":"`+ToolSubmitImageBuild+`","arguments":{"image":"gordon","ref":"main"}}`)
-	if a.Error == nil || a.Error.Message != "[ref: required]" {
+	if a.Error == nil || a.Error.Message != "ref: required; requestedBy: required" {
 		t.Errorf("malformed: error %+v, want the store's problems", a.Error)
 	}
 }
