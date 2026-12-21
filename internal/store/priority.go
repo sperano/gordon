@@ -10,24 +10,40 @@ import (
 )
 
 // TaskPriority is the owner's priority of a task (v2 migration 0045's
-// tasks.priority); PriorityNone is a task without one.
+// tasks.priority, its values renamed by 202612212030_task_priority_normal.sql);
+// PriorityNone is a task without one.
 type TaskPriority string
 
 // The task priorities, lowest first.
 const (
 	PriorityNone   TaskPriority = ""
 	PriorityLow    TaskPriority = "low"
-	PriorityMedium TaskPriority = "medium"
+	PriorityNormal TaskPriority = "normal"
 	PriorityHigh   TaskPriority = "high"
 	PriorityUrgent TaskPriority = "urgent"
 )
 
 // Priorities are the priorities a task takes, lowest first; PriorityNone
 // is not one of them.
-var Priorities = []TaskPriority{PriorityLow, PriorityMedium, PriorityHigh, PriorityUrgent}
+var Priorities = []TaskPriority{PriorityLow, PriorityNormal, PriorityHigh, PriorityUrgent}
+
+// legacyPriorityMedium is normal's former name: the rows written before
+// 202612212030_task_priority_normal.sql keep it, and the column still
+// accepts it from a pod older than that migration during a rolling
+// deployment.
+const legacyPriorityMedium = "medium"
+
+// storedPriority is the priority a tasks.priority value reads as ("" for
+// NULL): the legacy medium reads as PriorityNormal.
+func storedPriority(v string) TaskPriority {
+	if v == legacyPriorityMedium {
+		return PriorityNormal
+	}
+	return TaskPriority(v)
+}
 
 // ErrBadPriority refuses a priority that is none of Priorities.
-var ErrBadPriority = errors.New("priority must be low, medium, high or urgent")
+var ErrBadPriority = errors.New("priority must be low, normal, high or urgent")
 
 // setPriority sets task $1's priority to $2 (NULL for none) unless it is
 // archived or already has it, and answers whether it is archived and

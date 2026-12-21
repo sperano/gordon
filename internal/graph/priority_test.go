@@ -43,7 +43,7 @@ func TestSetPriority(t *testing.T) {
 		stored    store.TaskPriority
 	}{
 		{"LOW", `"LOW"`, store.PriorityLow},
-		{"MEDIUM", `"MEDIUM"`, store.PriorityMedium},
+		{"NORMAL", `"NORMAL"`, store.PriorityNormal},
 		{"HIGH", `"HIGH"`, store.PriorityHigh},
 		{"URGENT", `"URGENT"`, store.PriorityUrgent},
 		{"null", `null`, store.PriorityNone},

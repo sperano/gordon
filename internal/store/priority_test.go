@@ -97,11 +97,11 @@ func TestSetTaskPriorityRefusals(t *testing.T) {
 func TestSetTaskPriorityOfAGordonOnlyTask(t *testing.T) {
 	_, web, dbURL := webStore(t)
 	id := gordonOnly(t, dbURL, "Gordon only", "backlog")
-	if changed, err := web.SetTaskPriority(ctx, id, store.PriorityMedium); err != nil || !changed {
+	if changed, err := web.SetTaskPriority(ctx, id, store.PriorityNormal); err != nil || !changed {
 		t.Fatalf("set = %v, %v; want a change", changed, err)
 	}
-	if p := priorityOf(t, web, id); p != store.PriorityMedium {
-		t.Fatalf("priority %q, want medium", p)
+	if p := priorityOf(t, web, id); p != store.PriorityNormal {
+		t.Fatalf("priority %q, want normal", p)
 	}
 }
 

@@ -37,7 +37,7 @@ describe("PriorityControl", () => {
     expect([...select.options].map((o) => o.textContent)).toEqual([
       "none",
       "low",
-      "medium",
+      "normal",
       "high",
       "urgent",
     ]);

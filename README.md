@@ -347,7 +347,7 @@ labels, ntfy and auto-merge.
   name, read for dispatch by `TaskResources` and `LinkedTask`),
   the account choice (`account`: a name the task's runner lists, read with
   them; a run's account is `runs.account`, generated from its profile), the owner's
-  priority, `priority` (low, medium, high or urgent; Gordon's alone, which
+  priority, `priority` (low, normal, high or urgent; Gordon's alone, which
   the web role sets and no sync writes), and the owner's snooze,
   `snoozed_until` and `snoozed_for_blockers`, which with the priority and
   the description are the only columns the web role may `UPDATE`, ended by

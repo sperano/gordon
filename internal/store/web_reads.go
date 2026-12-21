@@ -139,7 +139,7 @@ func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 	err := row.Scan(dest...)
 	v.Tags = taskTags(tagNames, tagColors)
 	v.Row.Status, v.Row.Mode, v.Row.Origin, v.Priority = TaskStatus(status), TaskMode(mode), TaskOrigin(origin),
-		TaskPriority(priority)
+		storedPriority(priority)
 	return v, err
 }
 

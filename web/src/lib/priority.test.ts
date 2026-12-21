@@ -49,12 +49,12 @@ describe("priorityApi", () => {
 
 describe("priority display", () => {
   it("lists the four priorities lowest first", () => {
-    expect([...PRIORITIES]).toEqual(["LOW", "MEDIUM", "HIGH", "URGENT"]);
+    expect([...PRIORITIES]).toEqual(["LOW", "NORMAL", "HIGH", "URGENT"]);
   });
 
   it.each([
     ["LOW" as const, "low", "chip"],
-    ["MEDIUM" as const, "medium", "chip info"],
+    ["NORMAL" as const, "normal", "chip info"],
     ["HIGH" as const, "high", "chip warning"],
     ["URGENT" as const, "urgent", "chip danger"],
   ])("draws %s as %s in %s", (priority, label, chip) => {
