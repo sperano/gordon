@@ -2039,21 +2039,21 @@ type TaskPriority string
 
 const (
 	TaskPriorityLow    TaskPriority = "LOW"
-	TaskPriorityMedium TaskPriority = "MEDIUM"
+	TaskPriorityNormal TaskPriority = "NORMAL"
 	TaskPriorityHigh   TaskPriority = "HIGH"
 	TaskPriorityUrgent TaskPriority = "URGENT"
 )
 
 var AllTaskPriority = []TaskPriority{
 	TaskPriorityLow,
-	TaskPriorityMedium,
+	TaskPriorityNormal,
 	TaskPriorityHigh,
 	TaskPriorityUrgent,
 }
 
 func (e TaskPriority) IsValid() bool {
 	switch e {
-	case TaskPriorityLow, TaskPriorityMedium, TaskPriorityHigh, TaskPriorityUrgent:
+	case TaskPriorityLow, TaskPriorityNormal, TaskPriorityHigh, TaskPriorityUrgent:
 		return true
 	}
 	return false

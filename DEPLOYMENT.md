@@ -2978,11 +2978,14 @@ Two pages write outside the task commands; both are the owner's only.
   `TaskSummary` says the snooze (`snoozedUntil`, null once over;
   `snoozedUntilUnblocked`) and `openBlockers`.
 - **`setPriority(id, priority)`** sets a task's priority, `LOW`,
-  `MEDIUM`, `HIGH` or `URGENT`, or clears it with `null` (`tasks.priority`,
+  `NORMAL`, `HIGH` or `URGENT`, or clears it with `null` (`tasks.priority`,
   v2 migration `0045`, written directly: no command; run
   `gordon migrate` of this version first, or it is refused `permission
   denied`). An archived task is refused. Nothing routes on it. `TaskSummary.priority`
-  reads it, null without one.
+  reads it, null without one. v2 migration
+  `202612212030_task_priority_normal.sql` renamed `medium` to `normal`
+  (the column still accepts `medium` from an older pod during the
+  rollout, read as `NORMAL`); a client sending `MEDIUM` is refused.
 - **`tags`** lists the owner's tags by name (the first 500,
   `store.MaxListedTags`), each with its color and how many tasks
   (deleted ones left out) carry it;

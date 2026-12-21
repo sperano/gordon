@@ -4,7 +4,7 @@
 "A task's priority, lowest first."
 enum TaskPriority {
   LOW
-  MEDIUM
+  NORMAL
   HIGH
   URGENT
 }

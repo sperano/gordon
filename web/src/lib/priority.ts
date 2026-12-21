@@ -1,11 +1,11 @@
 // The owner's priority of a task (the setPriority mutation): low,
-// medium, high or urgent, or none. Gordon holds it alone; nothing routes
+// normal, high or urgent, or none. Gordon holds it alone; nothing routes
 // on it.
 import { graphql, type Fetch } from './api';
 import type { TaskSummary } from './thread';
 
 /** The priorities a task takes, lowest first. */
-export const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const;
+export const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'] as const;
 
 export type TaskPriority = (typeof PRIORITIES)[number];
 
@@ -38,7 +38,7 @@ export function priorityLabel(priority: TaskPriority): string {
 }
 
 /** The chip tone (an app.css .chip class) a priority is drawn in: none for low. */
-const TONES: Record<TaskPriority, string> = { LOW: '', MEDIUM: 'info', HIGH: 'warning', URGENT: 'danger' };
+const TONES: Record<TaskPriority, string> = { LOW: '', NORMAL: 'info', HIGH: 'warning', URGENT: 'danger' };
 
 /** The chip classes of a priority. */
 export function priorityChip(priority: TaskPriority): string {

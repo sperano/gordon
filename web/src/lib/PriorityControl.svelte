@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The task header's priority select: none, low, medium, high or
+	// The task header's priority select: none, low, normal, high or
 	// urgent, written at once (the header shows the priority in force).
 	import { PRIORITIES, priorityLabel, type PriorityApi, type PriorityState, type TaskPriority } from './priority';
 	import type { TaskSummary } from './thread';
