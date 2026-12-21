@@ -1495,8 +1495,10 @@ at start (`ignoring removed routing fields`).
   message of the owner's ops `create-task` (`gordon-new-task`); an ask's
   start and a chain step's are refused (`ops-not-owner`). A blocked ops
   task waits in Gordon like any task, its row `queued`, and its blockers
-  getting done start it; the `wait-for-blockers` init container of the
-  three families is harmless. `chain` wins over the ops mode.
+  getting done start it, so the three families' Tasks need no
+  `wait-for-blockers` init container: Hollingsworth's refuses the
+  `grdn-<task>-...` run names and fails the run at init. `chain` wins
+  over the ops mode.
   The ops run is the task's implementation run for the start notice,
   cancel, failures and limit restarts; follow-ups, reviews and conflict
   runs on it use their usual profiles. The worker refuses a target whose
