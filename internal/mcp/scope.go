@@ -63,6 +63,9 @@ type Reads struct {
 	// RateLimits reads the GitHub rate limit readings (nil:
 	// github_rate_limits answers unavailable).
 	RateLimits RateLimitReader
+	// Usage reads the usage report (nil: usage_report answers
+	// unavailable).
+	Usage UsageReader
 	// Requests reads how far a queued write got (nil:
 	// get_request_status answers unavailable).
 	Requests RequestStatusReader

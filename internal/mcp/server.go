@@ -74,6 +74,8 @@ type Server struct {
 	slots   chan struct{}
 	// newRequestID picks the request id of a write call without one.
 	newRequestID func() string
+	// now is the clock usage_report's window ends at.
+	now func() time.Time
 }
 
 // Observer records one tool call: its tool (a Tools name, or "other")
@@ -88,7 +90,7 @@ func New(tokens *Keyring, reads Reads, build string, observe Observer, log *slog
 		observe = func(string, string) {}
 	}
 	return &Server{tokens: tokens, reads: reads, build: build, observe: observe, log: log,
-		slots: make(chan struct{}, maxRequests), newRequestID: RandomRequestID}
+		slots: make(chan struct{}, maxRequests), newRequestID: RandomRequestID, now: time.Now}
 }
 
 // Handler routes Path; every other path answers 404.

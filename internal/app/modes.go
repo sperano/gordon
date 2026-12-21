@@ -104,7 +104,7 @@ func Receiver(ctx context.Context, cfg config.Receiver, log *slog.Logger, onList
 // workerReads is the MCP server's readers, all from the worker's store;
 // argoCD reports whether post-merge steps may wait for an ArgoCD sync.
 func workerReads(cfg config.Worker, s *store.Store, argoCD bool) mcp.Reads {
-	return mcp.Reads{Store: s, Steps: s, Commands: s, Descriptions: s, Subtasks: s, RateLimits: s, Requests: s,
+	return mcp.Reads{Store: s, Steps: s, Commands: s, Descriptions: s, Subtasks: s, RateLimits: s, Requests: s, Usage: s,
 		StepRules:   mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: argoCD},
 		Projects:    func(name string) bool { _, ok := cfg.Routing.ProjectNamed(name); return ok },
 		ImageBuilds: askImageBuilds(cfg, s)}

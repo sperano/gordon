@@ -620,11 +620,15 @@ labels, ntfy and auto-merge.
   (`gordon mcp-token global-chat`) gets a workstation agent's task tools
   (not the lifecycle tools), reads and writes,
   its replies attributed to `global-chat`, plus `search_tasks` across
-  projects. An ask token (`gmcp1_ask-<task>_<MAC>`),
+  projects
+  and `usage_report`, counts of how the owner used Gordon over a window.
+  An ask token (`gmcp1_ask-<task>_<MAC>`),
   which the
   ask lane hands the project's Session with each ask, reads any task's row,
   transcript, relations, subtasks and attachments (not its post-merge
-  steps), finds tasks with `search_tasks`, and creates and updates tasks
+  steps), finds tasks with `search_tasks`,
+  reads `usage_report`,
+  and creates and updates tasks
   from it
   (subtasks, relations, flags, moves) but posts no comment and asks for
   no wake.

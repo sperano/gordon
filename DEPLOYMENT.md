@@ -3712,6 +3712,42 @@ that Gordon id; the global chat task and internal alert batch tasks are
 left out.
 Commands on the global chat task itself are refused `global-task` like
 any other.
+It also has `usage_report`, without `task_id` (see "Usage report").
+
+### Usage report
+
+`usage_report` answers questions about how the owner uses Gordon and
+what could improve. Ask tokens and the `global-chat` identity have it;
+a run's task token and the other identities do not. Arguments: `days`
+(from 1 to 365, default 30, back from now) and `project` (one
+project's name, at most 64 bytes; omitted: every project). Answer:
+`{"since","until","project","tasks":[{"project","mode","status","count"}],
+"entries":[{"project","kind","detail","count"}],"entries_truncated",
+"runs":[{"project","variant","outcome","count","median_minutes","p90_minutes"}],
+"merges":[{"project","merged","median_hours_to_merge","median_runs",
+"median_review_verdicts","median_owner_messages","with_blocking_verdict"}],"note"}`,
+read in one read-only snapshot by the worker's role from `tasks` and
+`transcript_entries` (no new table or grant):
+
+- `tasks`: the tasks created in the window, by project, mode and status
+  now (`deleted` for a deleted one).
+- `entries`: the transcript entries recorded in the window (not the
+  retired import's historical ones), by project, kind and detail, the
+  largest counts first, at most 300 groups (`entries_truncated` when
+  more exist). The detail of `task_created` and `comment` (free text) is
+  left out; no title, body or comment is ever returned.
+- `runs`: each run end event (`succeeded`, `failed`, `stopped`) in the
+  window, by project, variant and outcome, its duration from the latest
+  `started` event of the same run before it (a restarted run's every
+  generation counts once); the durations are left out when none has a
+  start event.
+- `merges`: the tasks whose first `merged` pull request event falls in
+  the window, by project: the medians per task of the time from
+  creation to that merge and of the runs started, review verdicts and
+  owner messages until then, and how many got a blocking verdict.
+
+Run cost, time per status and web app use are not covered; `note` says
+so.
 
 ### Ask token
 
@@ -3731,7 +3767,8 @@ any other Gordon id of any project, a missing one refused as
 `read_transcript`, `list_relations`, `list_subtasks` (neither filtered
 to a scope), `list_attachments`, `get_attachment`,
 `github_rate_limits` and `get_request_status`, and finds tasks with the global chat's
-`search_tasks` (see "Global chat identity"). The owner asks about any
+`search_tasks` (see "Global chat identity"), and reads `usage_report`
+(see "Usage report"). The owner asks about any
 task from any other, so neither the reads nor its writes keep the task
 token's one-hop scope.
 A relation it sets is the owner's, like one set on the task page: it

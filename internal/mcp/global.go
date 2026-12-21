@@ -21,8 +21,9 @@ const (
 )
 
 const globalChatInstructions = "Gordon's task tools for the owner's global chat Session. Search for tasks " +
-	"across every project with search_tasks. You have no task of your own: every other tool but " +
-	"github_rate_limits takes task_id, the Gordon id of the task it acts on, and \"your task\" in a tool's " +
+	"across every project with search_tasks; usage_report aggregates how the owner used Gordon (tasks, " +
+	"commands, asks, notices, runs, reviews, merges) for a question about how Gordon or its use could improve. " +
+	"You have no task of your own: every other tool but github_rate_limits and usage_report takes task_id, the Gordon id of the task it acts on, and \"your task\" in a tool's " +
 	"description means that task. create_task alone takes it as optional: without task_id it files the task in " +
 	"the project it names, related to no task. A call reads the named task and the tasks directly related to " +
 	"it; the write " +
@@ -34,7 +35,7 @@ const globalChatInstructions = "Gordon's task tools for the owner's global chat 
 	"request, GitHub comment or review."
 
 // globalTasklessTools are the global chat's tools that name no task.
-var globalTasklessTools = []string{ToolSearchTasks, ToolGitHubRateLimits}
+var globalTasklessTools = []string{ToolSearchTasks, ToolGitHubRateLimits, ToolUsageReport}
 
 // searchTasksTool is search_tasks: a read tool naming no task, so
 // without readTool's task_id (its arguments refuse one).
@@ -53,25 +54,26 @@ var searchTasksTool = func() tool {
 
 // globalChatToolList is the answer of tools/list to the global chat: a
 // workstation agent's task tools (github_rate_limits without task_id;
-// none of the lifecycle tools), then search_tasks.
+// none of the lifecycle tools), then search_tasks and usage_report.
 var globalChatToolList = func() []tool {
-	out := make([]tool, 0, len(workstationTaskTools)+1)
+	out := make([]tool, 0, len(workstationTaskTools)+2)
 	for _, t := range workstationTaskTools {
 		if t.Name == ToolGitHubRateLimits {
 			t = rateLimitsTool
 		}
 		out = append(out, t)
 	}
-	return append(out, searchTasksTool)
+	return append(out, searchTasksTool, usageTool)
 }()
 
 // globalChatRunners are a workstation agent's tools, post_comment's
 // reply attributed to the global chat and get_task never the call's
-// own, with search_tasks.
+// own, with search_tasks and usage_report.
 func (s *Server) globalChatRunners() map[string]runner {
 	all := s.workstationRunners(IdentityGlobalChat)
 	all[ToolGetTask] = s.getGlobalTask
 	all[ToolSearchTasks] = s.searchTasks
+	all[ToolUsageReport] = s.usageReport
 	return all
 }
 
