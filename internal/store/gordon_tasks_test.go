@@ -209,10 +209,10 @@ func TestGordonTaskByIDReadsAnImportedTask(t *testing.T) {
 	}
 }
 
-// TestSetKeyedRelation: each relation kind is stored in Gordon's
+// TestSetTaskRelation: each relation kind is stored in Gordon's
 // one direction, by Gordon id, read back from both sides; a repeat changes
 // nothing, a removal deletes it, an unknown kind fails.
-func TestSetKeyedRelation(t *testing.T) {
+func TestSetTaskRelation(t *testing.T) {
 	s, _ := storetest.Open(t)
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(2309, store.StatusDone)}, nil); err != nil {
 		t.Fatal(err)

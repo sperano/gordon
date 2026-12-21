@@ -49,8 +49,7 @@ const (
 	RelationRelated   RelationKind = "related"
 )
 
-// TaskRow is a task's typed fields, read by its Gordon id or its task
-// key (Key). An empty Agent or Effort is "none given": a new task
+// TaskRow is a task's typed fields, read by its Gordon id (ID). An empty Agent or Effort is "none given": a new task
 // inherits its project's default (NULL without project settings), an
 // existing one keeps what it has.
 type TaskRow struct {

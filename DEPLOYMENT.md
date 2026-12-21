@@ -1355,7 +1355,10 @@ one task's new id never meets another's old key. It then sets every
 `task_key` to its id, which the previous release still read; v2
 `202612210109_drop_tasks_task_key` drops the column, with its unique
 index (`tasks_task_key`), the trigger filling it on insert
-(`tasks_task_key_default`) and the receiver's column grant on it.
+(`tasks_task_key_default`) and the receiver's column grant on it. That
+drop is not additive: a pod of the previous release still reads the
+column in its alert pass, which fails from the drop until the pod is
+replaced (the pass retries on its next tick).
 
 It re-keys whichever task column a table has: `vikunja_id` on a
 database it reaches before `202612170732_task_key_columns`, `task_key`
@@ -3647,7 +3650,7 @@ tools (`start_task`, `cancel_task`, `restart_task`, `close_task`,
 `complete_task`, `delete_task`; see "Ask token"), `task_id` required. Each sends the
 owner's command on the named task as an ask's does: an archived task
 refused at once but by `cancel_task`, stored as
-`command/task/<task key>/mcp-ask-<tool>-<request id>` (a random request
+`command/task/<task id>/mcp-ask-<tool>-<request id>` (a random request
 id without one; the same one stored once) with
 `X-Gordon-Ask-Command: workstation-<agent>`, counted toward the task's
 agent commands, and decided by the worker from the task's fresh state.

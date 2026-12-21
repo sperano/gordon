@@ -39,7 +39,7 @@ var relationKinds = map[store.RelatedKind]string{
 }
 
 // task reads Gordon task id as the lifecycle writes it
-// (gordonTask). A key naming no task fails for good: no retry finds it.
+// (gordonTask). An id naming no task fails for good: no retry finds it.
 func (e *Executor) task(ctx context.Context, id int64) (Task, error) {
 	if err := e.requireGordon(); err != nil {
 		return Task{}, err

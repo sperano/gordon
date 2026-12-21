@@ -432,8 +432,8 @@ labels, ntfy and auto-merge.
   A claim takes the live runs the owner waits on (the task families) first
   and keeps a quarter of the followers for them; gauges count the streams
   waiting for a follower, by class.
-- `internal/worker`: Inbox processor (fresh state, a task read by its task
-  key from its row, labels, relations and, for a task imported from
+- `internal/worker`: Inbox processor (fresh state, a task read by its Gordon
+  id from its row, labels, relations and, for a task imported from
   Vikunja, the creator its import snapshot names (`RowTasks`),
   route, build the Tasks, one fenced transaction with the transcript
   entries), outbox (recover an ambiguous write before retrying it, defer one

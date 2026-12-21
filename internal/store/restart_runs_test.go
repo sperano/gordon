@@ -9,8 +9,9 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// seedRestartRun records run name of family on task 5 or, with gordon
-// set, on a pull request of task 5 (gordon_task_id alone), created at minute,
+// seedRestartRun records run name of family on task 5 (task_id alone) or,
+// with gordon set, on a pull request of task 5 (gordon_task_id alone),
+// created at minute,
 // with its state, phase and stored Task.
 func seedRestartRun(t *testing.T, dbURL, name string, family run.Family, gordon bool, minute int, state, phase string,
 	task *kelos.Task) {
@@ -19,7 +20,7 @@ func seedRestartRun(t *testing.T, dbURL, name string, family run.Family, gordon 
 	storetest.QueryRow(t, dbURL, `INSERT INTO inbox (source, delivery_key, kind, scope, headers, body)
 		VALUES ('command', $1, 'command/task', 'command/task/5', '{}', '{}') RETURNING id`,
 		[]any{"seed/" + name}, &inbox)
-	identity := `{"task_id": 5, "gordon_task_id": 5, "variant": "claude-opus"}`
+	identity := `{"task_id": 5, "variant": "claude-opus"}`
 	if gordon {
 		identity = `{"gordon_task_id": 5, "pr": 12, "head_sha": "abc"}`
 	}
@@ -30,8 +31,8 @@ func seedRestartRun(t *testing.T, dbURL, name string, family run.Family, gordon 
 }
 
 // TestLatestRunOfARestart: a task's latest run of the families a
-// restart restarts is its most recently created one, its own or one on
-// its pull request (named by gordon_task_id alone), with its state, phase,
+// restart restarts is its most recently created one, its own (named by
+// task_id alone) or one on its pull request (named by gordon_task_id alone), with its state, phase,
 // identity, profile and stored Task; a newer run of another family
 // (post-merge steps) is none of them; of runs created at once, the first
 // by name; a task with none has no name.

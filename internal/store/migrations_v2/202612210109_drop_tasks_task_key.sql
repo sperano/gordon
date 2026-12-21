@@ -1,6 +1,8 @@
 -- Drops tasks.task_key: since 202612170633_key_tasks_by_id every
 -- reference to a task holds its Gordon id (tasks.id) and task_key only
--- equalled it for the release before, which no pod runs any more.
+-- equalled it for the release before. A pod of that release still
+-- reads it in its alert pass during the rollout: that pass fails from
+-- this drop until the pod is replaced, and retries on its next tick.
 -- Its unique index (tasks_task_key) goes with it, and so does the
 -- trigger filling it on insert (tasks_task_key_default) with its
 -- function. The receiver's column grant on it goes with the column.

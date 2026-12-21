@@ -198,9 +198,9 @@ func TestEditDescriptionOfAGordonOnlyTask(t *testing.T) {
 	}
 }
 
-// TestTaskBriefByKey: a run's prompt reads its row's title and
+// TestTaskBriefByID: a run's prompt reads its row's title and
 // description; ErrNoTask without a row.
-func TestTaskBriefByKey(t *testing.T) {
+func TestTaskBriefByID(t *testing.T) {
 	s, _ := storetest.Open(t)
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{withDescription(taskRow(1, store.StatusBacklog), "<p>d</p>"),
 		taskRow(2, store.StatusBacklog)}, nil); err != nil {
