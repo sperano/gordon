@@ -8,7 +8,6 @@ import (
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/metrics"
-	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -60,17 +59,17 @@ func TestVariantLimitIsPerAccount(t *testing.T) {
 		name    string
 		account string
 		tasks   []kelos.Task
-		want    *notice.Hold
+		want    *Hold
 	}{
 		{"other account's Task holds no slot", "primary", []kelos.Task{onAccount("t1", "secondary")}, nil},
 		{"own account's Task holds the slot", "primary", []kelos.Task{onAccount("t1", "primary"), onAccount("t2", "secondary")},
-			&notice.Hold{Run: "new-run", Reason: notice.HoldLimit, Variant: "claude-opus", Account: "primary", Running: 1, Limit: 1}},
+			&Hold{Run: "new-run", Reason: HoldLimit, Variant: "claude-opus", Account: "primary", Running: 1, Limit: 1}},
 		{"Task of no account holds no account's slot", "secondary", []kelos.Task{onAccount("t1", "")}, nil},
 		{"no account: an account's Task holds no slot", "", []kelos.Task{onAccount("t1", "primary")}, nil},
 		{"no account: a Task of none holds the slot", "", []kelos.Task{onAccount("t1", ""), onAccount("t2", "primary")},
-			&notice.Hold{Run: "new-run", Reason: notice.HoldLimit, Variant: "claude-opus", Running: 1, Limit: 1}},
+			&Hold{Run: "new-run", Reason: HoldLimit, Variant: "claude-opus", Running: 1, Limit: 1}},
 		{"unlabelled Task on the account's Secret holds its slot", "primary", []kelos.Task{onSecret("t1", "", primarySecret)},
-			&notice.Hold{Run: "new-run", Reason: notice.HoldLimit, Variant: "claude-opus", Account: "primary", Running: 1, Limit: 1}},
+			&Hold{Run: "new-run", Reason: HoldLimit, Variant: "claude-opus", Account: "primary", Running: 1, Limit: 1}},
 		{"unlabelled Task on another Secret holds no account's slot", "primary", []kelos.Task{onSecret("t1", "", runnerSecret)},
 			nil},
 		{"Task without credentials holds no account's slot", "primary", []kelos.Task{

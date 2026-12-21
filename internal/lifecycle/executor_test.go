@@ -300,12 +300,13 @@ func TestCancelStopNotice(t *testing.T) {
 	}
 }
 
-// TestRemovedBucketNoticesRefused pins that the notices of the Kanban
-// buckets Gordon no longer reads (a drag's stop, Doing unassigned, the
-// blocker wait), queued before the deploy, fail permanently and post
-// nothing.
-func TestRemovedBucketNoticesRefused(t *testing.T) {
-	for _, kind := range []string{notice.Stop, "doing-unassigned", "blocker-wait"} {
+// TestRemovedNoticesRefused pins that the notices Gordon no longer posts
+// (a drag's stop, Doing unassigned and the blocker wait of the Kanban
+// buckets it no longer reads; a held run's queued notice), queued before
+// the deploy, fail permanently and post nothing
+// (202612212319_retired_queued_notice.sql finished the queued ones).
+func TestRemovedNoticesRefused(t *testing.T) {
+	for _, kind := range []string{notice.Stop, "doing-unassigned", "blocker-wait", "queued"} {
 		f := newFake(t)
 		f.put(Task{ID: 5, ProjectID: 3})
 		err := executor(f, nil).Execute(ctx, action.Notice(action.Task(5), kind, "1"))

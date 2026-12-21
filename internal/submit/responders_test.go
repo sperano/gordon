@@ -1,7 +1,6 @@
 package submit
 
 import (
-	"context"
 	"slices"
 	"strconv"
 	"testing"
@@ -11,7 +10,6 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
-	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
@@ -56,16 +54,6 @@ func (e *env) messageFollowUp(t *testing.T, src string, task, message int64) str
 	return name
 }
 
-// allHolds records every hold it is told of, with the held run.
-type allHolds struct{ got []notice.Hold }
-
-func (h *allHolds) Held(_ context.Context, r store.SubmitRun, hold notice.Hold) error {
-	if r.Name == hold.Run && r.TaskID == implementID {
-		h.got = append(h.got, hold)
-	}
-	return nil
-}
-
 func (e *env) created() []string {
 	var names []string
 	for _, c := range e.kelos.Creates() {
@@ -75,14 +63,12 @@ func (e *env) created() []string {
 }
 
 // TestFollowUpWaitsForTheTasksLiveRun: a follow-up without a branch waits
-// while its task's implementation runs in Kelos, uncounted, the hook told
-// of a task hold, and starts once that run finished.
+// while its task's implementation runs in Kelos, uncounted, held for the
+// task, and starts once that run finished.
 func TestFollowUpWaitsForTheTasksLiveRun(t *testing.T) {
 	e := newEnv(t, dispatch.Limits{})
 	impl := e.implement(t, implementID, "claude-opus")
 	e.perform(t)
-	h := &allHolds{}
-	e.exec.Holds = h
 	fu := e.messageFollowUp(t, impl, implementID, 9001)
 	e.perform(t)
 	st, attempts, msg := e.action(t, fu)
@@ -90,10 +76,6 @@ func TestFollowUpWaitsForTheTasksLiveRun(t *testing.T) {
 		e.submissions(ResultTask) != 1 ||
 		testutil.ToFloat64(e.metrics.Deferred.WithLabelValues(store.QueueActions, LimitTask)) != 1 {
 		t.Fatalf("follow-up during the run: %s, %d attempts, %q; want held for the task", st, attempts, msg)
-	}
-	want := []notice.Hold{{Run: fu, Reason: notice.HoldTask, Holder: impl, Retractable: true}}
-	if !slices.Equal(h.got, want) {
-		t.Fatalf("holds %+v, want %+v", h.got, want)
 	}
 	e.kelos.SetPhase(impl, kelos.PhaseSucceeded)
 	e.due(t)
@@ -211,21 +193,15 @@ func TestResponderWithoutLimitOrBranchTakesTheAdmission(t *testing.T) {
 
 // TestMessageFollowUpWaitsLikeAComments: the follow-up of a message sent
 // through Gordon waits behind its task's live run as a comment's does,
-// its hold offering the retract command, and starts once that run ended.
+// and starts once that run ended.
 func TestMessageFollowUpWaitsLikeAComments(t *testing.T) {
 	e := newEnv(t, dispatch.Limits{})
 	impl := e.implement(t, implementID, "claude-opus")
 	e.perform(t)
-	h := &allHolds{}
-	e.exec.Holds = h
 	fu := e.messageFollowUp(t, impl, implementID, 42)
 	e.perform(t)
 	if st, attempts, msg := e.action(t, fu); st != store.ActionPending || attempts != 0 || msg != "task answered first by "+impl {
 		t.Fatalf("message follow-up during the run: %s, %d attempts, %q; want held for the task", st, attempts, msg)
-	}
-	want := []notice.Hold{{Run: fu, Reason: notice.HoldTask, Holder: impl, Retractable: true}}
-	if !slices.Equal(h.got, want) {
-		t.Fatalf("holds %+v, want %+v", h.got, want)
 	}
 	e.kelos.SetPhase(impl, kelos.PhaseSucceeded)
 	e.due(t)
@@ -235,22 +211,19 @@ func TestMessageFollowUpWaitsLikeAComments(t *testing.T) {
 	}
 }
 
-// TestHeldAgentRunIsNotRetractable: an implementation run held behind
-// its task's live follow-up is no owner's message, so its hold does not
-// offer the retract command.
-func TestHeldAgentRunIsNotRetractable(t *testing.T) {
+// TestImplementationWaitsForTheTasksLiveFollowUp: an implementation run
+// waits behind its task's live follow-up, held for the task.
+func TestImplementationWaitsForTheTasksLiveFollowUp(t *testing.T) {
 	e := newEnv(t, dispatch.Limits{})
-	h := &allHolds{}
-	e.exec.Holds = h
 	impl := e.implement(t, implementID, "claude-opus")
 	fu := e.followUp(t, impl, implementID, 9001)
 	storetest.Exec(t, e.dbURL, `UPDATE actions SET state = 'done' WHERE target = $1`,
 		string(action.KelosTask(route.KelosNamespace, fu)))
 	e.kelos.Put(running(fu, "claude-opus", "gordon", "", kelos.PhaseRunning))
 	e.perform(t)
-	want := []notice.Hold{{Run: impl, Reason: notice.HoldTask, Holder: fu}}
-	if !slices.Equal(h.got, want) {
-		t.Fatalf("holds %+v, want %+v", h.got, want)
+	if st, attempts, msg := e.action(t, impl); st != store.ActionPending || attempts != 0 ||
+		msg != "task answered first by "+fu {
+		t.Fatalf("implementation during the follow-up: %s, %d attempts, %q; want held for the task", st, attempts, msg)
 	}
 }
 

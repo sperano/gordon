@@ -57,7 +57,7 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 	out := map[action.Kind]worker.Executor{}
 	if k != nil {
 		submitter := &submit.Executor{Runs: s, Kelos: k, Limits: cfg.Kelos.Dispatch.Limits,
-			BusyDelay: cfg.Kelos.BusyDelay, Holds: &lifecycle.Holds{Store: s}, Secrets: k,
+			BusyDelay: cfg.Kelos.BusyDelay, Secrets: k,
 			Metrics: m, Log: log.With("executor", string(action.SubmitTask))}
 		if keys != nil {
 			// A nil *Keyring in the interface would mint with no key.

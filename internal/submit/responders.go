@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/sperano/gordon/internal/kelos"
-	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 )
@@ -23,7 +22,7 @@ func responder(r store.SubmitRun) bool {
 // they came (the earlier generation's inbox row first). A finished run
 // whose Task Kelos still runs (cancelled, its Task not deleted yet)
 // holds too.
-func (e *Executor) answeredFirst(ctx context.Context, r store.SubmitRun, tasks []kelos.Task) (*notice.Hold, error) {
+func (e *Executor) answeredFirst(ctx context.Context, r store.SubmitRun, tasks []kelos.Task) (*Hold, error) {
 	if !responder(r) {
 		return nil, nil
 	}
@@ -52,9 +51,7 @@ func (e *Executor) answeredFirst(ctx context.Context, r store.SubmitRun, tasks [
 	return nil, nil
 }
 
-// taskHold is r held behind holder; a follow-up (an owner's message: its
-// Gordon message set) is one the retract command takes back.
-func taskHold(r store.SubmitRun, holder string) *notice.Hold {
-	return &notice.Hold{Run: r.Name, Reason: notice.HoldTask, Holder: holder,
-		Retractable: r.MessageID != 0}
+// taskHold is r held behind holder.
+func taskHold(r store.SubmitRun, holder string) *Hold {
+	return &Hold{Run: r.Name, Reason: HoldTask, Holder: holder}
 }

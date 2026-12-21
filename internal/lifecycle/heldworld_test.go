@@ -7,7 +7,6 @@ import (
 	"errors"
 	"log/slog"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -18,7 +17,6 @@ import (
 	"github.com/sperano/gordon/internal/kelos/kelostest"
 	"github.com/sperano/gordon/internal/logging"
 	"github.com/sperano/gordon/internal/metrics"
-	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -56,7 +54,6 @@ type heldWorld struct {
 	api   *kelos.Client
 	proc  *worker.Processor
 	out   *worker.Outbox
-	holds *Holds
 	m     *metrics.Metrics
 	log   *slog.Logger
 	// gordonID is the held task's Gordon id, its runs on
@@ -84,12 +81,11 @@ func newHeldWorld(t *testing.T) *heldWorld {
 		Tasks: dispatch.Preparer{Builder: dispatch.Builder{Routing: routing, Config: cfg}},
 		Owner: "w", Concurrency: 4, LeaseTTL: heldTTL, MaxAttempts: 3, Backoff: backoff,
 		Projects: &worker.Limiter{}, DeferDelay: time.Second, Metrics: w.m, Log: w.log}
-	w.holds = &Holds{Store: s}
 	vik := &Executor{Policy: routing.Policy, Agents: []string{"claude-opus"}, Runs: s, Lock: s,
 		Thread: w.thread(routing), Namespace: route.KelosNamespace, Gordon: s, Tasks: s, Starts: s}
 	ex := map[action.Kind]worker.Executor{
 		action.SubmitTask: &submit.Executor{Runs: s, Kelos: w.api, Limits: cfg.Limits, BusyDelay: heldBusyDelay,
-			Holds: w.holds, Metrics: w.m, Log: w.log},
+			Metrics: w.m, Log: w.log},
 		action.CancelRun: &submit.Canceller{Store: s, Kelos: w.api},
 	}
 	for _, k := range []action.Kind{action.AddLabel, action.RemoveLabel, action.PostNotice} {
@@ -192,22 +188,6 @@ func (w *heldWorld) thread(routing profile.Config) storeThread {
 	return storeThread{transcript.Thread{Store: w.store, Service: routing.Policy.ServiceUser}, w.store}
 }
 
-// queuedNotices are the hold notices on the task's thread.
-func (w *heldWorld) queuedNotices(t *testing.T) []string {
-	t.Helper()
-	rs, err := w.store.TaskThread(context.Background(), heldID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out []string
-	for _, r := range rs {
-		if r.Kind == store.KindNotice && strings.Contains(r.Body, "KELOS TASK `"+w.runName()+"` WAITS IN LINE") {
-			out = append(out, r.Body)
-		}
-	}
-	return out
-}
-
 func (w *heldWorld) submitState(t *testing.T) string {
 	t.Helper()
 	var st string
@@ -215,7 +195,7 @@ func (w *heldWorld) submitState(t *testing.T) string {
 	return st
 }
 
-// held defers the run once: one notice, no label, no Task.
+// held defers the run once: no label, no Task.
 func (w *heldWorld) held(t *testing.T) {
 	t.Helper()
 	w.command(t, event.CommandStart, "start-1")
@@ -223,20 +203,14 @@ func (w *heldWorld) held(t *testing.T) {
 	if got := w.labels(t); len(got) != 0 {
 		t.Fatalf("labels of the held task %v, want none", got)
 	}
-	want := notice.QueuedText("", notice.Hold{Run: w.runName(), Reason: notice.HoldLimit, Variant: "claude-opus",
-		Running: 1, Limit: 1})
-	if ns := w.queuedNotices(t); len(ns) != 1 || !strings.HasPrefix(ns[0], want) {
-		t.Fatalf("hold notices %q, want one starting %q", ns, want)
-	}
 	if st := w.submitState(t); st != store.ActionPending || len(w.kelos.Creates()) != 0 {
 		t.Fatalf("held submission %s with %d creates, want pending and none", st, len(w.kelos.Creates()))
 	}
 }
 
-// TestRunDeferredThenSubmitted: a held run's task gets one notice however
-// often the submission is deferred again (a busier variant included);
-// once its Task is created, no label goes on: neither queued nor in
-// progress.
+// TestRunDeferredThenSubmitted: a held run's submission is deferred again
+// (a busier variant included) until its slot frees; once its Task is
+// created, no label goes on: neither queued nor in progress.
 func TestRunDeferredThenSubmitted(t *testing.T) {
 	w := newHeldWorld(t)
 	w.held(t)
@@ -245,9 +219,6 @@ func TestRunDeferredThenSubmitted(t *testing.T) {
 		Spec:   kelos.Spec{Prompt: "x", Worker: &kelos.Worker{Type: "claude-code", WorkspaceRef: &kelos.Ref{Name: "vigie"}}},
 		Status: &kelos.Status{Phase: kelos.PhaseRunning}})
 	w.retry(t) // runs 2 of 1 now: the same hold
-	if ns := w.queuedNotices(t); len(ns) != 1 {
-		t.Fatalf("%d hold notices after three deferrals, want one", len(ns))
-	}
 	w.kelos.SetPhase(otherTask, kelos.PhaseSucceeded)
 	w.kelos.SetPhase("other-2", kelos.PhaseSucceeded)
 	w.retry(t)
@@ -256,9 +227,6 @@ func TestRunDeferredThenSubmitted(t *testing.T) {
 	}
 	if got := w.labels(t); len(got) != 0 {
 		t.Fatalf("labels of the started task %v, want none", got)
-	}
-	if ns := w.queuedNotices(t); len(ns) != 1 {
-		t.Fatalf("%d hold notices after the start, want the one", len(ns))
 	}
 }
 

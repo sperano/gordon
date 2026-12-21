@@ -449,7 +449,7 @@ labels, ntfy and auto-merge.
   takes the run; per-variant limits (per account where the runner lists
   accounts: each account a budget of its own), held branches and one responder per
   task (another run of the task live, or one queued before it) keep
-  submissions queued and tell the lifecycle why, a model-free run counting
+  submissions queued with why as their deferral reason, a model-free run counting
   against no variant; a run cancelled meanwhile is never created), the run
   cancellation (a cancel, a close or a done task's), the retraction of queued messages (with the
   waiting-on-you status of a task it leaves no run answering, written on the
@@ -537,8 +537,10 @@ labels, ntfy and auto-merge.
   the failure hook of the run observer (a failed PR run's notice, a
   succeeded follow-up's mark-ready, an ended review run's check completion),
   the reconciler's draft sweep (the mark-ready of a draft of Gordon's whose
-  follow-ups all ended, the latest not Failed, without one), and the
-  held-run hook (the notice of a deferred submission).
+  follow-ups all ended, the latest not Failed, without one); a held
+  run's queued notices still unfinished are finished as done by migration
+  `202612212319_retired_queued_notice.sql`, and the executor has no text
+  for them.
 - `internal/asklane`: The ask lane's dispatch target: an `ask` command's
   message posted to its project's warm Kelos Session (resumed through the
   Session controller's idle-resume handshake when its idle policy scaled it

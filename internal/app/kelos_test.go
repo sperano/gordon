@@ -111,20 +111,6 @@ func TestServiceSubmitsToKelos(t *testing.T) {
 	}
 }
 
-// TestHoldWiring: the submit executor tells the held-run hooks on the
-// store of each deferral.
-func TestHoldWiring(t *testing.T) {
-	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{}}
-	s := &store.Store{}
-	ex, ok := executors(cfg, s, &kelos.Client{}, nil, nil, discardLog(), nil, nil)[action.SubmitTask].(*submit.Executor)
-	if !ok {
-		t.Fatal("no submit executor with Kelos")
-	}
-	if h, ok := ex.Holds.(*lifecycle.Holds); !ok || h.Store != s {
-		t.Errorf("submit executor holds %+v, want the held-run hooks on the store", ex.Holds)
-	}
-}
-
 // TestGlobalSessionWiring: with a global Session, the replace executor
 // is registered; with templates, the chats get the lifecycle, refreshing
 // through the client.

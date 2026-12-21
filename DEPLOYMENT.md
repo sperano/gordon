@@ -1541,22 +1541,13 @@ at start (`ignoring removed routing fields`).
   queue: they decide at once. PR follow-ups and conflict runs are not
   task responders; the branch hold below keeps them apart from the
   task's runs.
-- **Held runs** (`task-queued`): a run of a task
+- **Held runs**: a run of a task
   (implementation, follow-ups) whose submission is held back
   (its variant limit full, its branch held, another run answering its
-  task first) gets one `queued` notice on its task saying why
-  (`<variant> ALREADY RUNS 2 OF ITS 2`,
-  `<variant> ON ACCOUNT <account> ALREADY RUNS 2 OF ITS 2` for a run of an account,
-  `BRANCH <branch> IS HELD BY KELOS TASK <task>`,
-  `THIS TASK IS ANSWERED BY KELOS TASK <task> FIRST`, followed, for a
-  follow-up, by `` `<trigger> retract` TAKES IT BACK UNTIL THEN``: a held
-  implementation run is no message to retract). The submit
-  executor queues it on the run's generation; the owner's request gets no
-  ⏳ (the notice, on the task's thread, says the run waits). The notice is
-  keyed by the run and the hold without
-  its count (a task hold, without the run it waits for): retries for the same reason write nothing, a new reason
-  posts a new notice. No notice
-  is posted once the run started or stopped. No label is written: the task stays `running`. The first
+  task first) gets no notice on its task: its action's deferral reason
+  says why. No label is written: the task stays `running`. Queued
+  notices left unfinished from earlier releases are finished, posting
+  nothing, by migration `202612212319_retired_queued_notice.sql`. The first
   deferral of any action, and each change of its reason, is logged at
   info (`action held back`), later ones at debug.
 - **Done cleanup** (`task-done-cleanup`): a task marked done is a
@@ -1683,7 +1674,6 @@ at start (`ignoring removed routing fields`).
 | `task-subtasks` | nothing more: its starts are `start` commands, decided like the owner's |
 | `task-done-cleanup`, `task-chain` | the task rows |
 | `task-failure` | the task rows |
-| `task-queued` | the task rows |
 | `push-task`, `push-task-catch-up` | `push_tasks` in the routing configuration; `push` deliveries of the rules' repositories; the App's read installation on them (catch-up); each rule's labels visible to Gordon's user and its agent with access to the project |
 | `renovate-major-task` | `renovate_major_tasks` in the routing configuration; `pull_request` deliveries of the rules' repositories; the App's read installation on them |
 

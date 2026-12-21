@@ -21,16 +21,6 @@ func (e *Executor) comments(ctx context.Context, task int64) ([]event.TaskCommen
 	return e.Thread.TaskComments(ctx, task)
 }
 
-// heldNotice reports a hold notice whose run is still held: one that
-// started or stopped before its notice was posted gets none.
-func (e *Executor) heldNotice(ctx context.Context, a action.Action) (bool, error) {
-	h, err := notice.ParseHold(a.Detail)
-	if err != nil {
-		return false, worker.Permanent(err)
-	}
-	return e.held(ctx, h.Run)
-}
-
 // render is the notice's text.
 func (e *Executor) render(ctx context.Context, a action.Action, task int64) (string, error) {
 	p := e.Policy
@@ -57,12 +47,6 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 	case notice.RestartGaveUp:
 		lt, err := e.limitType(ctx, a.Detail)
 		return notice.GaveUpText(a.Detail, lt, e.maxRestarts()), err
-	case notice.Queued:
-		h, err := notice.ParseHold(a.Detail)
-		if err != nil {
-			return "", worker.Permanent(err)
-		}
-		return notice.QueuedText(p.Trigger, h), nil
 	}
 	return e.chainText(ctx, a, task)
 }
