@@ -42,7 +42,7 @@ var ActionKinds = []string{string(action.SubmitTask), string(action.React), stri
 // other state is summed under Other.
 var QueueStates = map[string][]string{
 	store.QueueInbox:   {"pending", "failed", Other},
-	store.QueueActions: {store.ActionPending, store.ActionRunning, store.ActionAmbiguous, store.ActionFailed, Other},
+	store.QueueActions: {store.ActionPending, store.QueueHeld, store.ActionRunning, store.ActionAmbiguous, store.ActionFailed, Other},
 }
 
 // Families are the family label values, None included.

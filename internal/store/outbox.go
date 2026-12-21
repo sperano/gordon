@@ -124,28 +124,34 @@ func (s *Store) ActionCancelled(ctx context.Context, l Lease, reason string) err
 
 // ActionRetry queues the action again after delay. ambiguous records
 // that the write may have happened, so the next attempt recovers first.
+// A limit hold it was under is over (held_since cleared).
 func (s *Store) ActionRetry(ctx context.Context, l Lease, ambiguous bool, delay time.Duration, reason string) error {
 	state := ActionPending
 	if ambiguous {
 		state = ActionAmbiguous
 	}
 	return execFenced(ctx, s.pool, `UPDATE actions SET state = $3, last_error = $4,
-		next_attempt_at = now() + make_interval(secs => $5), `+releaseLease+`
+		next_attempt_at = now() + make_interval(secs => $5), held_since = NULL, `+releaseLease+`
 		WHERE id = $1 AND lease_token = $2::uuid AND state = 'running'`,
 		l.ID, l.Token, state, reason, delay.Seconds())
 }
 
 // ActionDefer returns the action unattempted (no executor yet, or a
 // limit was full): due after delay, its state and attempts unchanged.
-func (s *Store) ActionDefer(ctx context.Context, l Lease, recover bool, delay time.Duration, reason string) error {
+// limit names the limit that held it back ("" for none, as a missing
+// executor): its first deferral under a limit starts the hold
+// (held_since, kept by the next ones), which QueueStats reports apart
+// from the backlog; a deferral under no limit ends it.
+func (s *Store) ActionDefer(ctx context.Context, l Lease, recover bool, delay time.Duration, limit, reason string) error {
 	state := ActionPending
 	if recover {
 		state = ActionAmbiguous
 	}
 	return execFenced(ctx, s.pool, `UPDATE actions SET state = $3, last_error = $4,
-		attempts = greatest(attempts - 1, 0), next_attempt_at = now() + make_interval(secs => $5), `+releaseLease+`
+		attempts = greatest(attempts - 1, 0), next_attempt_at = now() + make_interval(secs => $5),
+		held_since = CASE WHEN $6::text = '' THEN NULL ELSE coalesce(held_since, now()) END, `+releaseLease+`
 		WHERE id = $1 AND lease_token = $2::uuid AND state = 'running'`,
-		l.ID, l.Token, state, reason, delay.Seconds())
+		l.ID, l.Token, state, reason, delay.Seconds(), limit)
 }
 
 // cancelledPrefix starts the last_error of an action finished without

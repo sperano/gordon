@@ -2142,7 +2142,11 @@ behaviour.
   `gordon_decision_latency_seconds{source}`,
   `gordon_inbox_retries_total{source,reason}`, `gordon_inbox_failures_total{source}`,
   `gordon_deferred_total{queue,limit}`,
-  `gordon_queue_depth{queue,state}`, `gordon_queue_oldest_age_seconds{queue,state}`,
+  `gordon_queue_depth{queue,state}`, `gordon_queue_oldest_age_seconds{queue,state}`
+  (the actions queue's `pending` counts the actions the worker could claim, aged from when each became
+  due, zero while in backoff; `held`, the pending actions waiting by design: held back by a limit (a held
+  branch, a full concurrency limit) until their next attempt, aged from the hold's start, or waiting for
+  their prerequisite, aged from their creation),
   `gordon_action_attempts_total{kind,result}`, `gordon_action_duration_seconds{kind}`,
   `gordon_action_latency_seconds{kind}`,
   `gordon_action_claim_latency_seconds{kind}` (time from due until claim: waiting for an outbox slot, or behind its `after_key`),
@@ -2196,7 +2200,10 @@ behaviour.
   `kind` includes `assign`, `sync-label`, `cancel-run`, `retract-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `close-pull-request`, `create-push-task` and `create-major-task`.
 
 Suggested alerts: `gordon_queue_oldest_age_seconds{state="pending"}` above
-the retry cap, any `gordon_queue_depth{state="failed"}` (a dead-lettered
+the retry cap,
+`gordon_queue_oldest_age_seconds{queue="actions",state="held"}` above the
+longest agent run (a hold that never lifts),
+any `gordon_queue_depth{state="failed"}` (a dead-lettered
 action counts there for `GORDON_DEAD_LETTER_RETENTION` after it failed) or
 `{queue="actions",state="ambiguous"}`, reconciliation not successful for
 several intervals (`gordon_github_reconcile_runs_total{result="error"}`,
