@@ -10,9 +10,7 @@ package intake
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -71,10 +69,6 @@ var keptHeaders = []string{event.GitHubEventHeader, event.GitHubDeliveryHeader}
 // authHeaders are the headers a source authenticates with, read for the
 // check and never stored.
 var authHeaders = []string{auth.GitHubHeader, auth.DispatchHeader, auth.BearerHeader}
-
-// bodyDigestBytes is how much of a body digest names an unparsed
-// source's delivery (wiki-comment, image-build).
-const bodyDigestBytes = 16
 
 // Inbox persists a verified delivery.
 type Inbox interface {
@@ -238,8 +232,7 @@ func (rc *Receiver) accept(ctx context.Context, sd store.Delivery) (answer, stor
 func describe(d event.Delivery) (store.Delivery, answer, bool) {
 	sd := store.Delivery{Source: d.Source, Headers: d.Headers, Body: d.Body}
 	if d.Source != event.SourceGitHub {
-		sum := sha256.Sum256(d.Body)
-		sd.DeliveryKey = fmt.Sprintf("%s/body/%s", d.Source, hex.EncodeToString(sum[:bodyDigestBytes]))
+		sd.DeliveryKey = event.BodyDeliveryKey(d.Source, d.Body)
 		return sd, answer{}, true
 	}
 	ev, err := event.Parse(d)

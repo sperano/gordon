@@ -105,8 +105,23 @@ func Receiver(ctx context.Context, cfg config.Receiver, log *slog.Logger, onList
 // argoCD reports whether post-merge steps may wait for an ArgoCD sync.
 func workerReads(cfg config.Worker, s *store.Store, argoCD bool) mcp.Reads {
 	return mcp.Reads{Store: s, Steps: s, Commands: s, Descriptions: s, Subtasks: s, RateLimits: s, Requests: s,
-		StepRules: mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: argoCD},
-		Projects:  func(name string) bool { _, ok := cfg.Routing.ProjectNamed(name); return ok }}
+		StepRules:   mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: argoCD},
+		Projects:    func(name string) bool { _, ok := cfg.Routing.ProjectNamed(name); return ok },
+		ImageBuilds: askImageBuilds(cfg, s)}
+}
+
+// askImageBuilds are the asks' image builds (submit_image_build): the
+// catalogue, each project's configured repository and the store; nil
+// while image builds are off (no catalogue).
+func askImageBuilds(cfg config.Worker, s *store.Store) *mcp.ImageBuilds {
+	if cfg.ImageBuilds.Catalog == nil {
+		return nil
+	}
+	return &mcp.ImageBuilds{Catalog: cfg.ImageBuilds.Catalog, Store: s,
+		Repository: func(project string) (string, bool) {
+			p, ok := cfg.Routing.ProjectNamed(project)
+			return p.Repository, ok && p.Repository != ""
+		}}
 }
 
 // receiverServer serves h with the receiver's request bounds.

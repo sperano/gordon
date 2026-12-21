@@ -27,7 +27,9 @@ type Roles struct {
 // start commands and alert batches, never a body digest; a row policy
 // refuses any row that is not a task, GitHub, command or Alertmanager
 // delivery with the synthetic header) and its MCP server's agent
-// commands (a command row with the agent command header), and it updates only the queue
+// commands (a command row with the agent command header) and asks'
+// image-build requests (an image-build row with the ask image build
+// header), and it updates only the queue
 // bookkeeping and the body (pruning).
 var workerTables = []string{
 	"actions",
@@ -251,7 +253,8 @@ const workerInboxInsert = "source, delivery_key, request_key, kind, scope, heade
 // app's commands (webInsertCondition) and the worker only synthetic
 // task, GitHub, command and Alertmanager deliveries (the requeues, the
 // reconciliations, Gordon's own start commands and alert batches) and the agent
-// commands its MCP server accepts, which a column grant cannot express.
+// commands and asks' image-build requests its MCP server accepts, which
+// a column grant cannot express.
 const (
 	inboxAnyRowPolicy  = "gordon_any_row"
 	workerInsertPolicy = "gordon_worker_synthetic_only"
@@ -261,8 +264,9 @@ const (
 // that is no agent's (an alert pass's batch among them), an agent's
 // command row that is not synthetic, nor an ask's, and carries one of
 // event.AgentCommands or event.AgentSharedCommands on a task or, under
-// an agent's key, one of event.AgentProjectCommands on a project; or an
-// ask's row (askInsertCondition).
+// an agent's key, one of event.AgentProjectCommands on a project; an
+// ask's row (askInsertCondition); or an ask's image-build request
+// (askImageBuildInsertCondition).
 var (
 	workerInsertCondition = "(source IN ('" + string(event.SourceTask) + "', '" + string(event.SourceGitHub) +
 		"', '" + string(event.SourceCommand) + "', '" + string(event.SourceAlertmanager) + "') AND headers ? '" + SyntheticHeader + "' AND NOT headers ? '" +
@@ -272,7 +276,18 @@ var (
 		string(event.CommandTask) + "' AND " + webBody + " ->> 'command' IN (" + sqlList(agentCommandNames()) +
 		")) OR (kind = '" + string(event.CommandProject) + "' AND delivery_key LIKE 'command/project/%/" +
 		event.AgentKeyPrefix + "%' AND " + webBody + " ->> 'command' IN (" +
-		sqlList(commandNames(event.AgentProjectCommands)) + ")))) OR (" + askInsertCondition + ")"
+		sqlList(commandNames(event.AgentProjectCommands)) + ")))) OR (" + askInsertCondition + ") OR (" +
+		askImageBuildInsertCondition + ")"
+
+	// askImageBuildInsertCondition admits the image-build request an ask
+	// Session sends for the asked project's own image
+	// (store.AskImageBuild): an image-build row keyed by its body's
+	// digest, marked with the ask image build header, neither synthetic
+	// nor an agent command's. The receiver stores the signed requests,
+	// never this header.
+	askImageBuildInsertCondition = "source = '" + string(event.SourceImageBuild) + "' AND headers ? '" +
+		event.AskImageBuildHeader + "' AND NOT headers ? '" + SyntheticHeader + "' AND NOT headers ? '" +
+		event.AgentCommandHeader + "' AND delivery_key LIKE '" + string(event.SourceImageBuild) + "/body/%'"
 
 	// askInsertCondition admits the owner's command an ask Session sends
 	// (store.AskOwnerCommand): a command row with the agent and the ask

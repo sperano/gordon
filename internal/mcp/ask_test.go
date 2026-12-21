@@ -36,7 +36,7 @@ func TestAskTokenListsItsTools(t *testing.T) {
 	writes := []string{"create_subtask", "set_relation", "set_flag", "create_subtasks", "move_task", "create_task",
 		"start_task", "cancel_task", "restart_task", "close_task", "complete_task", "delete_task", "set_agent", "set_fix_suggestions",
 		"set_resources", "set_account", "edit_description", "add_note", "retract", "send_do", "rereview",
-		"merge_when_green", "run_steps", "approve_subtasks", "reject_subtasks"}
+		"merge_when_green", "run_steps", "approve_subtasks", "reject_subtasks", "submit_image_build"}
 	var names []string
 	for _, tl := range got.Tools {
 		names = append(names, tl.Name)
@@ -68,7 +68,7 @@ func TestAskTokenListsItsTools(t *testing.T) {
 		"get_request_status",
 		"search_tasks", "start_task", "cancel_task", "restart_task", "close_task", "complete_task", "delete_task", "set_agent", "set_fix_suggestions",
 		"set_resources", "set_account", "edit_description", "add_note", "retract", "send_do", "rereview",
-		"merge_when_green", "run_steps", "approve_subtasks", "reject_subtasks"}
+		"merge_when_green", "run_steps", "approve_subtasks", "reject_subtasks", "submit_image_build"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("tools %v, want %v", names, want)
 	}
@@ -102,7 +102,9 @@ func TestAskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"merge_when_green, run_steps, approve_subtasks, reject_subtasks) send the owner's command on the asked task or the task task_id names: " +
 		"Gordon decides it as the owner's from the task's fresh state, and one that does nothing gets a notice with " +
 		"its reason in the task's transcript. edit_description replaces that task's description at once, recorded " +
-		"as your edit. add_note records the owner's note, which starts nothing and no model reads; retract takes " +
+		"as your edit. submit_image_build queues a build of one of the asked task's project's own images, only " +
+		"while the owner's ask is under way and only when that ask requests it; report its id and status in your " +
+		"answer. add_note records the owner's note, which starts nothing and no model reads; retract takes " +
 		"back the task's queued messages. send_do relays the owner's do message, the owner's instruction in your " +
 		"words, recorded as your relay: it is how a task that has already run (waiting on the owner, in review) " +
 		"resumes when the owner says go ahead, where start_task is refused; Gordon refuses it on a task not " +
@@ -220,11 +222,11 @@ func TestAskTokenSearchesTasks(t *testing.T) {
 
 // TestAskTokenRefusesTheOtherTools: every tool but the ask token's (the
 // comment, the wait, the steps tools, the triage's, the global chat's)
-// is unknown to it.
+// is unknown to it; submit_image_build is an ask's.
 func TestAskTokenRefusesTheOtherTools(t *testing.T) {
 	f, cmds := withAskCommands(t)
 	for _, name := range Tools {
-		if slices.Contains(askToolNames, name) {
+		if slices.Contains(askToolNames, name) || name == ToolSubmitImageBuild {
 			continue
 		}
 		a := f.rpc("tools/call", `{"name":"`+name+`","arguments":{}}`)

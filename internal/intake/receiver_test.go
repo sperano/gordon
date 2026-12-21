@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"log/slog"
@@ -215,8 +216,9 @@ func TestDispatchSourcesKeyedByBodyDigest(t *testing.T) {
 	if rec.Code != http.StatusOK || len(h.inbox.rows) != 2 {
 		t.Fatalf("third delivery %d with %d rows, want the repeat a duplicate of 2 rows", rec.Code, len(h.inbox.rows))
 	}
-	if k := h.inbox.rows[0].DeliveryKey; !strings.HasPrefix(k, "wiki-comment/body/") || len(k) != len("wiki-comment/body/")+2*bodyDigestBytes {
-		t.Fatalf("delivery key %q", k)
+	sum := sha256.Sum256([]byte(`{"page":1}`))
+	if k, want := h.inbox.rows[0].DeliveryKey, "wiki-comment/body/"+hex.EncodeToString(sum[:16]); k != want {
+		t.Fatalf("delivery key %q, want %q", k, want)
 	}
 }
 
