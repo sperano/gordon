@@ -274,9 +274,6 @@ func TestTasksMatchGoldens(t *testing.T) {
 		{"implement", taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement, profile.ModeImplement},
 		{"implement-sonnet", taskUpdated(blockedTask(gordonID), "claude-sonnet"), run.TaskImplement, profile.ModeImplement},
 		{"implement-puckdb", taskUpdated(blockedTask(puckdbID), "claude-opus"), run.TaskImplement, profile.ModeImplement},
-		// A do on a task not started (the ledger's rows are queued) is its
-		// start: the implementation run, decided in the command family.
-		{"implement-do", messageSent(blockedTask(gordonID)), run.TaskCommand, profile.ModeImplement},
 		{"followup", messageSent(blockedTask(gordonID, "pr open")), run.TaskFollowUp, profile.ModeFollowUp},
 		{"pr-followup", prComment(), run.PRFollowUp, profile.ModeFollowUp},
 		{"pr-review", prOpened(), run.PRReview, profile.ModeReview},
@@ -358,7 +355,6 @@ func TestPermissionModes(t *testing.T) {
 		{"implement", taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement, "default", "", "gordon", "kelos/task-2051"},
 		{"implement with the inert discuss label", taskUpdated(blockedTask(gordonID, "discuss"), "claude-opus"), run.TaskImplement,
 			"default", "", "gordon", "kelos/task-2051"},
-		{"implement started by a do", messageSent(blockedTask(gordonID)), run.TaskCommand, "default", "", "gordon", "kelos/task-2051"},
 		{"follow-up", messageSent(blockedTask(gordonID, "pr open")), run.TaskFollowUp, "default", "", "gordon", "kelos/task-2051"},
 		{"pr follow-up", prComment(), run.PRFollowUp, "default", "", "gordon", "kelos/task-2051"},
 		{"pr review", prOpened(), run.PRReview, "review", "pr-review", "gordon", ""},

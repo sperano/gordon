@@ -104,8 +104,9 @@ func TestAskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"its reason in the task's transcript. edit_description replaces that task's description at once, recorded " +
 		"as your edit. add_note records the owner's note, which starts nothing and no model reads; retract takes " +
 		"back the task's queued messages. send_do relays the owner's do message, the owner's instruction in your " +
-		"words, recorded as your relay: it starts a task not started, and is how a task that has already run " +
-		"(waiting on the owner, in review) resumes when the owner says go ahead, where start_task is refused; " +
+		"words, recorded as your relay: it is how a task that has already run (waiting on the owner, in review) " +
+		"resumes when the owner says go ahead, where start_task is refused; Gordon refuses it on a task not " +
+		"started (task-not-started), which only start_task starts; " +
 		"restart_task submits the task's latest run again when it failed. Your " +
 		"answer is the ask's reply, which Gordon records from your turn's text: never send it as a note. There is " +
 		"no post_comment, and an ask starts no run unless the owner's message asks you to (start_task, restart_task or send_do). " +

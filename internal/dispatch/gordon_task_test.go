@@ -90,8 +90,6 @@ func TestRunsOfAnotherRowAreNamedAndBranchedByIt(t *testing.T) {
 			taskUpdated(withOtherID(blockedTask(gordonID)), "claude-opus"), run.TaskImplement},
 		{"follow-up", "grdn-128738-gordon-followup-msg42", other, other,
 			messageSent(withOtherID(blockedTask(gordonID, "pr open"))), run.TaskFollowUp},
-		{"implement started by a do", "grdn-128738-gordon-impl-opus", other, other,
-			messageSent(withOtherID(blockedTask(gordonID))), run.TaskCommand},
 		{"pr follow-up", "grdn-128738-gordon-followup-7-cmt555", other, "",
 			onTaskBranch(prComment()), run.PRFollowUp},
 	} {

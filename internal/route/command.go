@@ -83,11 +83,9 @@ func commandReads(task int64, c event.Command) Reads {
 	subtasks := slices.Contains(event.SubtaskCommands, name) || name == event.CommandCreateSubtask
 	return Reads{Task: task, OwnerRequest: true, TaskPullRequest: name == event.CommandReReview || name == event.CommandMove ||
 		name == event.CommandDelete,
-		// A do on a task not started is its start (cmdDo): it reads what a start does.
 		// A set-account checks its account against the agent a start would run.
-		ProjectDefaults: name == event.CommandStart || name == event.CommandDo || name == event.CommandSetAccount, Steps: name == event.CommandRunSteps, RelationCycle: cycle,
-		AgentSubtasks: subtasks && name != event.CommandWake || name == event.CommandStart || name == event.CommandDo ||
-			name == event.CommandRestart,
+		ProjectDefaults: name == event.CommandStart || name == event.CommandSetAccount, Steps: name == event.CommandRunSteps, RelationCycle: cycle,
+		AgentSubtasks:   subtasks && name != event.CommandWake || name == event.CommandStart || name == event.CommandRestart,
 		Wake:            name == event.CommandWake,
 		LatestRun:       name == event.CommandRestart,
 		SubtaskDefaults: name == event.CommandCreateSubtasks || name == event.CommandCreateSubtask}
@@ -131,7 +129,7 @@ func (r Router) command(ev event.Event, st State, led Ledger) Decision {
 	}
 	if ev.Command.Name == event.CommandDo && !led.TaskArchived(st.Task.ID) {
 		// runCommand refuses a do on an archived task.
-		return r.cmdDo(ev, proj, *st.Task, st, led)
+		return r.cmdDo(ev, proj, *st.Task, led)
 	}
 	res := r.runCommand(*ev.Command, proj, *st.Task, st, led)
 	res.status = commandStatus(*ev.Command, *st.Task, res)

@@ -60,8 +60,8 @@ var relayTools = []askOwnerTool{
 		"reply box in do mode, so that its agent runs a follow-up: the way to resume a task that has already run "+
 		"(waiting on the owner, in review) when the owner says go ahead, where start_task is refused (in-progress). "+
 		"Gordon decides it as a /gordon comment: on a task started or whose pull request is open, a follow-up of its "+
-		"work on its branch; on a task not started, its start (the implementation run, which reads the message in "+
-		"the transcript as part of the spec); on a done or won't-do task, refused: ask, or file a new task."+
+		"work on its branch; on a task not started (backlog, queued), refused (task-not-started): start_task starts "+
+		"it; on a done or won't-do task, refused (task-done): ask, or file a new task."+
 		relayNote+archivedNote+ownerCommandNote,
 		map[string]any{"instruction": instructionProperty}, []string{"instruction"}, relayDecoder(event.CommandDo)),
 }

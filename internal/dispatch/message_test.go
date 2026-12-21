@@ -74,34 +74,6 @@ func TestMessageFollowUpIsBuilt(t *testing.T) {
 	}
 }
 
-// TestMessageStartQuotesTheDescription: a do on a task not started is
-// its start, and its implementation run's prompt is the start's: the
-// description as the body, the message nowhere but as the transcript's
-// newest entry (TestTranscriptReadAddsTheMessageOfADoStart); no message
-// or comment is named.
-func TestMessageStartQuotesTheDescription(t *testing.T) {
-	cfg := fixture(t)
-	rn, _ := prepared(t, cfg, messageSent(blockedTask(gordonID)), run.TaskCommand)
-	if rn.Name != "grdn-2051-gordon-impl-opus" || rn.Task == nil || rn.Task.Metadata.Name != rn.Name ||
-		rn.Identity.Family != run.TaskImplement || rn.Identity.MessageID != 0 {
-		t.Fatalf("run %q %+v, Task %+v", rn.Name, rn.Identity, rn.Task)
-	}
-	start, _ := prepared(t, cfg, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
-	prompt := rn.Task.Spec.Prompt
-	// The start's prompt, with the message as the transcript's newest entry.
-	want := strings.Replace(start.Task.Spec.Prompt, transcriptBlock(sampleRendered),
-		transcriptBlock(sampleRendered+"\n\n"+doStartRendered), 1)
-	if want == start.Task.Spec.Prompt {
-		t.Fatalf("start prompt lacks the transcript:\n%s", start.Task.Spec.Prompt)
-	}
-	if prompt != want {
-		t.Errorf("prompt:\n%s\n--- want:\n%s", prompt, want)
-	}
-	if !strings.Contains(prompt, desc) || strings.Count(prompt, messageText) != 1 || strings.Contains(prompt, "Message:") {
-		t.Errorf("prompt names the message or lacks the description:\n%s", prompt)
-	}
-}
-
 // TestAskMessageFollowUpQuotesTheRelay: the follow-up of a do an ask
 // sent for the owner quotes its text as the ask's relay, naming its
 // agent, never as the owner's own words; the owner is still the task's

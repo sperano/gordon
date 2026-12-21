@@ -58,9 +58,7 @@ type Input struct {
 //     framed as its relay: transcript.Relayed), author the owner, and
 //     comment unset, so a template that names the comment without
 //     asking for the message first fails to build rather than render a
-//     comment that does not exist; the implementation run a do started
-//     quotes the description as Body and the message as the newest
-//     transcript entry);
+//     comment that does not exist);
 //   - GitHub families: Number, Title, URL, Branch (the PR head), Event
 //     (issue_comment, pull_request_review_comment, pull_request_review,
 //     pull_request), Action, CommentURL, CommentBody and
@@ -227,9 +225,7 @@ func taskData(d Data, in Input, owner string) {
 	d["description_format"] = formatNames[format]
 	d["comment"], d["author"], d["message"] = "", "", ""
 	if c := in.Event.Command; c != nil && c.Name == event.CommandDo && id.Family == run.TaskFollowUp {
-		// A do's follow-up quotes the message on its own; a do that
-		// started the task (its implementation run) quotes the
-		// description, the message among the transcript's entries.
+		// A do's follow-up quotes the message on its own.
 		delete(d, "comment")
 		d["message"] = strconv.FormatInt(id.MessageID, 10)
 		d["author"], d["Body"] = owner, c.Text

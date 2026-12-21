@@ -49,7 +49,7 @@ describe('HelpPage', () => {
 		expect([...modes.querySelectorAll('dt')].map((t) => t.textContent)).toEqual(['Ask', 'Do', 'Note']);
 		const doText = modes.querySelectorAll('dd')[1].textContent?.replace(/\s+/g, ' ').trim();
 		expect(doText).toBe(
-			'Work on the task. On a started task its agent runs on the message after the run answering the task, continuing the work (amending the open pull request); on a task not started the message starts the task, and its agent reads the message as part of the spec. A closed task takes no do: ask, or file a new task.'
+			'Work on the task. On a started task its agent runs on the message after the run answering the task, continuing the work (amending the open pull request). A task not started takes no do: Start it first (ask and note work meanwhile). A closed task takes no do: ask, or file a new task.'
 		);
 		expect(document.body.textContent).not.toMatch(/\*plan|plan mode|read-only in the thread/);
 	});

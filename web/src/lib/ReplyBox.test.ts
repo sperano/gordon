@@ -182,10 +182,10 @@ describe('ReplyBox', () => {
 	});
 
 	it("says what a do does on the task: the page's hint, else a run of the agent", async () => {
-		setup(['ASK', 'DO'], [], DO_HINTS.start);
+		setup(['ASK', 'DO'], [], DO_HINTS.closed);
 		await fireEvent.click(screen.getByRole('radio', { name: 'do' }));
-		expect(screen.getByText(/the task is not started, so this message starts it/)).toBeTruthy();
-		expect(screen.getByRole('radio', { name: 'do' }).parentElement?.getAttribute('title')).toBe(DO_HINTS.start);
+		expect(screen.getByText(/the task is closed, so Gordon refuses a do on it/)).toBeTruthy();
+		expect(screen.getByRole('radio', { name: 'do' }).parentElement?.getAttribute('title')).toBe(DO_HINTS.closed);
 	});
 
 	it('says a do runs the agent when the page gives no hint', async () => {

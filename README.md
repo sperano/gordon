@@ -162,8 +162,8 @@ labels, ntfy and auto-merge.
   merge when green, set relation (refused with `relation-cycle` when a
   parent or a blocker would close a cycle, from the fresh task and Gordon's
   stored relations: `Store.RelationReaches`), run steps, retract queued
-  messages, ask, fan-out, do (a follow-up on a started task, else the
-  task's start, `command_do.go`), note (the owner's text recorded in the transcript,
+  messages, ask, fan-out, do (a follow-up on a started task, refused
+  `task-not-started` on a task not started, `command_do.go`), note (the owner's text recorded in the transcript,
   which no model reads), set the task's fix-suggestions flag, set the task's
   agent, set the task's cores and memory choices,
   set the task's subscription account (`set-account`, an account its agent's runner lists;
@@ -667,8 +667,8 @@ labels, ntfy and auto-merge.
   text (`instruction`, at most 16 KiB as the
   web app's) the owner's instruction in the ask's words: `send_do` is
   how an ask resumes a task that has run (waiting on the owner, in
-  review), where `start_task` is refused (`in-progress`), and on a task
-  not started it is the task's start. Its entry
+  review), where `start_task` is refused (`in-progress`); on a task
+  not started it is refused (`task-not-started`). Its entry
   is the ask's relay (author the agent), never the owner's own, and
   the run reads the text so (`transcript.Relayed`: the follow-up's
   prompt, a message delivered into a live run by `internal/inject`, and
@@ -1099,8 +1099,8 @@ labels, ntfy and auto-merge.
   `commands.ts` and tracked by `outbox.svelte.ts` until the transcript holds
   their entry or their refusal, or `commandOutcome` says from the command's
   row that it was refused or failed; the reply box says what a do does on
-  the task (an answer only on a task not started or closed, refused on an
-  archived one). Relations are edited in three places, each a `setRelation`
+  the task (a follow-up on a started task; refused, and not offered, on
+  a task not started or closed; refused on an archived one). Relations are edited in three places, each a `setRelation`
   command and none a second source of truth (`relations.ts`; a relation is
   drawn only once Gordon's rows hold it, a change sent is listed as sending,
   waiting, refused or accepted until then): the header
