@@ -50,7 +50,7 @@ export function page(over: Partial<SettingsPage> = {}): SettingsPage {
 		modes: ['ASK', 'DO'],
 		reviewers: ['pr-challenger', 'idiomatic-go'],
 		maxConcurrencySlots: 100,
-		// Tests give their presets: a colour here would fail the colour lint.
+		// Tests give their presets: a color here would fail the color lint.
 		colorPresets: [],
 		askLane: askLane(),
 		...over

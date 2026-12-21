@@ -102,7 +102,7 @@ type importMark struct {
 }
 
 // TestGrantWorkerReadsTaskCreator: the worker role reads an imported
-// task's creator (GordonTaskByKey, from tasks.created_by).
+// task's creator (GordonTaskByID, from tasks.created_by).
 func TestGrantWorkerReadsTaskCreator(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	worker := role(t, dbURL)
@@ -115,7 +115,7 @@ func TestGrantWorkerReadsTaskCreator(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ws.Close()
-	if g, ok, err := ws.GordonTaskByKey(ctx, 2309); !ok || err != nil || g.ID != gid || g.Creator != "eric" {
-		t.Fatalf("worker GordonTaskByKey = %d (creator %q), %v, %v; want %d by eric", g.ID, g.Creator, ok, err, gid)
+	if g, ok, err := ws.GordonTaskByID(ctx, 2309); !ok || err != nil || g.ID != gid || g.Creator != "eric" {
+		t.Fatalf("worker GordonTaskByID = %d (creator %q), %v, %v; want %d by eric", g.ID, g.Creator, ok, err, gid)
 	}
 }

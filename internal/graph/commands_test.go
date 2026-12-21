@@ -22,7 +22,7 @@ func TestStartTaskStoresAWebStart(t *testing.T) {
 	s := commandStore()
 	wantData(t, run(t, s, `mutation { startTask(id: 1, key: "drag-1") { task command duplicate } }`),
 		`{"startTask":{"task":"1","command":"start","duplicate":false}}`)
-	want := []event.Command{{Key: "web-drag-1", Task: 1001, Name: event.CommandStart}}
+	want := []event.Command{{Key: "web-drag-1", Task: 1, Name: event.CommandStart}}
 	if !reflect.DeepEqual(s.Commands, want) {
 		t.Fatalf("commands %+v, want %+v", s.Commands, want)
 	}
@@ -32,7 +32,7 @@ func TestCloseTaskStoresAWebClose(t *testing.T) {
 	s := commandStore()
 	wantData(t, run(t, s, `mutation { closeTask(id: "2", key: "drag-2") { task command duplicate } }`),
 		`{"closeTask":{"task":"2","command":"close","duplicate":false}}`)
-	want := []event.Command{{Key: "web-drag-2", Task: 1002, Name: event.CommandClose}}
+	want := []event.Command{{Key: "web-drag-2", Task: 2, Name: event.CommandClose}}
 	if !reflect.DeepEqual(s.Commands, want) {
 		t.Fatalf("commands %+v, want %+v", s.Commands, want)
 	}
@@ -42,7 +42,7 @@ func TestCompleteTaskStoresAWebComplete(t *testing.T) {
 	s := commandStore()
 	wantData(t, run(t, s, `mutation { completeTask(id: "2", key: "done-2") { task command duplicate } }`),
 		`{"completeTask":{"task":"2","command":"complete","duplicate":false}}`)
-	want := []event.Command{{Key: "web-done-2", Task: 1002, Name: event.CommandComplete}}
+	want := []event.Command{{Key: "web-done-2", Task: 2, Name: event.CommandComplete}}
 	if !reflect.DeepEqual(s.Commands, want) {
 		t.Fatalf("commands %+v, want %+v", s.Commands, want)
 	}

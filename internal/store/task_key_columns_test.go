@@ -69,6 +69,22 @@ func beforeVikunjaIDDrop(t *testing.T) (*store.Store, string) {
 	return s, dbURL
 }
 
+// applyV2After applies the v2 migrations keyed after name, leaving name
+// itself unapplied: the current grants name the tables they create.
+func applyV2After(t *testing.T, s *store.Store, name string) {
+	t.Helper()
+	names := store.MigrationNamesV2()
+	i := slices.Index(names, name)
+	if i < 0 {
+		t.Fatalf("v2 migration %s not in %v", name, names)
+	}
+	for _, later := range names[i+1:] {
+		if err := s.ApplyV2(ctx, later); err != nil {
+			t.Fatalf("%s: %v", later, err)
+		}
+	}
+}
+
 // keys reads table's (task_key, vikunja_id) pairs, by task_key.
 func keys(t *testing.T, dbURL, table string) string {
 	t.Helper()
@@ -139,6 +155,9 @@ func TestTaskKeyColumnsRefuseNoKey(t *testing.T) {
 // task_key alone since the drop.)
 func TestTaskKeyColumnsSyncUpdates(t *testing.T) {
 	owner, dbURL := beforeVikunjaIDDrop(t)
+	// The grant names the tables the migrations keyed after the drop
+	// create: apply them without it.
+	applyV2After(t, owner, dropTaskKeyVikunjaID)
 	worker := role(t, dbURL)
 	if err := owner.Grant(ctx, store.Roles{Worker: worker}); err != nil {
 		t.Fatal(err)

@@ -33,7 +33,7 @@ func cmd(t *testing.T, c event.Command) event.Delivery {
 
 // openTask is a fresh open task of project 136.
 func openTask(labels []string, assignees ...string) *event.Task {
-	return &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Labels: labels, Assignees: assignees}
+	return &event.Task{ID: 5, ProjectID: 136, Labels: labels, Assignees: assignees}
 }
 
 // liveRun is task 5's active implementation run.
@@ -110,7 +110,7 @@ func TestCommandStart(t *testing.T) {
 			replay.Ledger{}, route.Reject, route.ReasonUnknownAgent, nil},
 		{"another agent given", event.Command{Name: event.CommandStart, Agent: "gpt-sol"},
 			route.State{Task: openTask(nil, "claude-opus")}, replay.Ledger{}, route.Conflict, route.ReasonOtherAgent, nil},
-		{"done", start, route.State{Task: &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}},
+		{"done", start, route.State{Task: &event.Task{ID: 5, ProjectID: 136, Done: true}},
 			replay.Ledger{}, route.Ignore, route.ReasonTaskDone, nil},
 		{"running", start, route.State{Task: openTask(nil, "claude-opus")},
 			rowStatus(route.StatusRunning), route.Ignore, route.ReasonInProgress, nil},
@@ -124,7 +124,7 @@ func TestCommandStart(t *testing.T) {
 			replay.Ledger{}, route.Ignore, route.ReasonNoAgentLabel, nil},
 		{"a live run", start, route.State{Task: openTask(nil, "claude-opus")},
 			replay.Ledger{Runs: []route.RunRecord{liveRun}}, route.Duplicate, route.ReasonRunActive, nil},
-		{"unconfigured project", start, route.State{Task: &event.Task{ID: 5, GordonID: 5, ProjectID: 99}},
+		{"unconfigured project", start, route.State{Task: &event.Task{ID: 5, ProjectID: 99}},
 			replay.Ledger{}, route.Ignore, route.ReasonProjectNotConfigured, nil},
 	}
 	for _, c := range cases {
@@ -232,7 +232,7 @@ func TestCommandCancel(t *testing.T) {
 			route.Ignore, route.ReasonPROpen, nil, ""},
 		{"the pr open label is not read", openTask([]string{"pr open"}, "claude-opus"), live,
 			route.Act, "", stop, route.StatusBacklog},
-		{"done", &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}, live,
+		{"done", &event.Task{ID: 5, ProjectID: 136, Done: true}, live,
 			route.Ignore, route.ReasonTaskDone, nil, ""},
 		{"pauses a chain under way", openTask([]string{"chain"}, "claude-opus"), rowStatus(route.StatusRunning),
 			route.Act, route.ReasonChainPaused, nil, route.StatusBacklog},
@@ -296,7 +296,7 @@ func TestCommandClose(t *testing.T) {
 		t.Errorf("label %+v, done %+v: want the label after the cancel, done after the label", label, done)
 	}
 
-	_, fd = decideCmd(t, r, event.Command{Name: event.CommandClose}, route.State{Task: &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}}, replay.Ledger{})
+	_, fd = decideCmd(t, r, event.Command{Name: event.CommandClose}, route.State{Task: &event.Task{ID: 5, ProjectID: 136, Done: true}}, replay.Ledger{})
 	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonTaskDone)
 }
 
@@ -331,21 +331,25 @@ func TestWordCommand(t *testing.T) {
 func TestCommandReads(t *testing.T) {
 	r := router()
 	cases := []struct {
-		name event.CommandName
-		want route.Reads
+		command event.Command
+		want    route.Reads
 	}{
 		// A start reads the task's own proposal: an unapproved one is refused.
-		{event.CommandStart, route.Reads{Task: 5, OwnerRequest: true, ProjectDefaults: true, AgentSubtasks: true}},
-		{event.CommandReReview, route.Reads{Task: 5, OwnerRequest: true, TaskPullRequest: true}},
-		{event.CommandCancel, route.Reads{Task: 5, OwnerRequest: true}},
+		{event.Command{Name: event.CommandStart}, route.Reads{Task: 5, OwnerRequest: true, ProjectDefaults: true, AgentSubtasks: true}},
+		{event.Command{Name: event.CommandReReview}, route.Reads{Task: 5, OwnerRequest: true, TaskPullRequest: true}},
+		{event.Command{Name: event.CommandCancel}, route.Reads{Task: 5, OwnerRequest: true}},
+		// A restart reads the task's latest run and its own proposal.
+		{event.Command{Name: event.CommandRestart}, route.Reads{Task: 5, OwnerRequest: true, AgentSubtasks: true, LatestRun: true}},
+		// A set-account checks its account against the agent a start would run.
+		{setAccount("primary"), route.Reads{Task: 5, OwnerRequest: true, ProjectDefaults: true}},
 	}
 	for _, c := range cases {
-		ev, err := event.Parse(cmd(t, event.Command{Name: c.name}))
+		ev, err := event.Parse(cmd(t, c.command))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got := r.Reads(ev); got != c.want {
-			t.Errorf("%s reads %+v, want %+v", c.name, got, c.want)
+			t.Errorf("%s reads %+v, want %+v", c.command.Name, got, c.want)
 		}
 	}
 }

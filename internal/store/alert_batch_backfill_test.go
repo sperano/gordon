@@ -44,7 +44,7 @@ func TestAlertBatchLinksBackfill(t *testing.T) {
 	create(cause, "2026-12-03T00:00:00Z", true, true)
 	create(cause, "2026-11-30T00:00:00Z", true, false)
 	// Existing relation and notice must survive a backfill unchanged.
-	if _, err := s.SetKeyedRelation(ctx, matching, store.RelationActionRelated, latest, false); err != nil {
+	if _, err := s.SetTaskRelation(ctx, matching, store.RelationActionRelated, latest, false); err != nil {
 		t.Fatal(err)
 	}
 	key := fmt.Sprintf("gordon/alert-triage-task/%d/%d", latest, matching)

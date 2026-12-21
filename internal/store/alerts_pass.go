@@ -32,15 +32,16 @@ func scanAlertCause(r pgx.CollectableRow) (AlertCause, error) {
 	return c, err
 }
 
-// readAlertSnapshot reads the pass's causes, each locked, and their
+// readAlertSnapshot reads the pass's causes, each locked, their triage
+// tasks, and the open alert batches with their runs, links and found
 // triage tasks.
-func readAlertSnapshot(ctx context.Context, tx pgx.Tx, now time.Time, label string) (AlertSnapshot, error) {
+func readAlertSnapshot(ctx context.Context, tx pgx.Tx, now time.Time, labels AlertLabels) (AlertSnapshot, error) {
 	snap := AlertSnapshot{Now: now, Open: map[string]int64{}, Closed: map[string]bool{}}
 	var err error
 	if err = lockAlertCauses(ctx, tx, &snap); err != nil {
 		return snap, err
 	}
-	if err = triageTasks(ctx, tx, label, &snap); err != nil {
+	if err = triageTasks(ctx, tx, labels.Triage, &snap); err != nil {
 		return snap, err
 	}
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM alert_batches WHERE created_at > $1`,
@@ -49,9 +50,10 @@ func readAlertSnapshot(ctx context.Context, tx pgx.Tx, now time.Time, label stri
 	}
 	err = tx.QueryRow(ctx, `SELECT id, coalesce(task_id, 0) FROM alert_batches ORDER BY id DESC LIMIT 1`).
 		Scan(&snap.LastBatch, &snap.LastBatchTask)
-	if err == pgx.ErrNoRows {
-		err = nil
+	if err != nil && err != pgx.ErrNoRows {
+		return snap, err
 	}
+	snap.Batches, err = readOpenBatches(ctx, tx, labels)
 	return snap, err
 }
 
@@ -98,7 +100,7 @@ func triageTasks(ctx context.Context, tx pgx.Tx, label string, snap *AlertSnapsh
 	for i, c := range snap.Pending {
 		keys[i] = c.Key
 	}
-	rows, err := tx.Query(ctx, `SELECT k.key, t.task_key, t.status IN ('done', 'wont_do'), coalesce(t.description, '')
+	rows, err := tx.Query(ctx, `SELECT k.key, t.id, t.status IN ('done', 'wont_do'), coalesce(t.description, '')
 		FROM unnest($2::text[]) AS k(key)
 		JOIN tasks t ON position(k.key in coalesce(t.description, '')) > 0
 		WHERE t.deleted_at IS NULL
@@ -125,7 +127,7 @@ func triageTasks(ctx context.Context, tx pgx.Tx, label string, snap *AlertSnapsh
 	for _, f := range all {
 		h := holds[f.key]
 		if h == nil {
-			h = regexp.MustCompile(`(^|[^` + keyChars + `])` + regexp.QuoteMeta(f.key) + `($|[^` + keyChars + `])`)
+			h = keyPattern(f.key)
 			holds[f.key] = h
 		}
 		switch {
@@ -171,6 +173,10 @@ func applyAlertPlan(ctx context.Context, tx pgx.Tx, now time.Time, author string
 			return out, err
 		}
 	}
+	if err := applyBatchPlan(ctx, tx, now, p); err != nil {
+		return out, err
+	}
+	out.Links, out.Closed = p.Links, p.Close
 	err := tx.QueryRow(ctx, `SELECT count(*) FROM alert_causes WHERE queued_at IS NOT NULL`).Scan(&out.Waiting)
 	return out, err
 }

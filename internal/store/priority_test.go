@@ -65,7 +65,7 @@ func TestTaskPriorityOutlivesTheSync(t *testing.T) {
 	}
 	got := map[int64]store.TaskPriority{}
 	for _, v := range views {
-		got[v.Row.Key] = v.Priority
+		got[v.Row.ID] = v.Priority
 	}
 	if got[102] != store.PriorityUrgent || got[101] != store.PriorityNone {
 		t.Fatalf("listed priorities %v, want 102 urgent and 101 none", got)

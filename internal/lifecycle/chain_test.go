@@ -25,8 +25,8 @@ func TestChainNotices(t *testing.T) {
 	parent := Task{ID: 40, ProjectID: 3, Title: "Parent"}
 	parent.RelatedTasks = map[string][]Related{"subtask": {{ID: 42}, {ID: 41}}}
 	f.put(parent)
-	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Done: true, Assignees: []User{{Username: "claude-opus"}}})
-	f.put(Task{ID: 42, ProjectID: 3, Index: 2, Title: "Second", Done: true, Labels: []Label{{Title: "chain"}}})
+	f.put(Task{ID: 41, ProjectID: 3, Title: "First", Done: true, Assignees: []User{{Username: "claude-opus"}}})
+	f.put(Task{ID: 42, ProjectID: 3, Title: "Second", Done: true, Labels: []Label{{Title: "chain"}}})
 	f.seed(41, Comment{ID: 1, Author: User{Username: gordon},
 		Comment: `<p>MERGED: <a href="https://github.com/o/r/pull/9">#9</a></p>` + "<!-- kelos:merged -->"})
 	recordMerged(f, 41, "o/r#1")
@@ -43,7 +43,7 @@ func TestChainNotices(t *testing.T) {
 	if len(cs) != 2 {
 		t.Fatalf("%d comments on the parent", len(cs))
 	}
-	if cs[0].Comment != "Next up: \\#1 First" {
+	if cs[0].Comment != "Next up: \\#41 First" {
 		t.Errorf("started notice %s", cs[0].Comment)
 	}
 	// Exactly the recorded pull requests, not #9 of the Vikunja comment;
@@ -73,7 +73,7 @@ func TestClosedChainDoneNotice(t *testing.T) {
 	parent := Task{ID: 40, ProjectID: 3, Title: "Parent"}
 	parent.RelatedTasks = map[string][]Related{"subtask": {{ID: 41}}}
 	f.put(parent)
-	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Done: true})
+	f.put(Task{ID: 41, ProjectID: 3, Title: "First", Done: true})
 	recordMerged(f, 41, "o/r#1")
 	if err := executor(f, nil).Execute(ctx, action.Notice(action.Task(40), notice.ChainDone, notice.ChainClosed)); err != nil {
 		t.Fatal(err)
@@ -162,13 +162,13 @@ func TestChainNoAgentPostedOnce(t *testing.T) {
 func TestChainStartedNotice(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
-	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
+	f.put(Task{ID: 41, ProjectID: 3, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
 	ex := executor(f, nil)
 	if err := ex.Execute(ctx, action.Notice(action.Task(40), notice.ChainStarted, "41")); err != nil {
 		t.Fatal(err)
 	}
 	cs := f.posts(40)
-	const want = "Next up: \\#1 First"
+	const want = "Next up: \\#41 First"
 	thread, err := f.thread.TaskComments(ctx, 40)
 	if err != nil {
 		t.Fatal(err)
@@ -184,8 +184,8 @@ func TestChainStartedNotice(t *testing.T) {
 func TestChainCycleNotice(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
-	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First"})
-	f.put(Task{ID: 42, ProjectID: 3, Index: 2, Title: "Second"})
+	f.put(Task{ID: 41, ProjectID: 3, Title: "First"})
+	f.put(Task{ID: 42, ProjectID: 3, Title: "Second"})
 	ex := executor(f, nil)
 	ex.Links = gordonLinks
 	a := action.Notice(action.Task(40), notice.ChainCycle, notice.CycleDetail([]int64{42, 41}))
@@ -194,8 +194,8 @@ func TestChainCycleNotice(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want := "THE CHAIN IS STUCK IN A CYCLE: [\\#1 First](https://gordon.example/tasks/1), " +
-		"[\\#2 Second](https://gordon.example/tasks/2). EACH OF THEM WAITS FOR ANOTHER, SO NONE CAN START. " +
+	want := "THE CHAIN IS STUCK IN A CYCLE: [\\#41 First](https://gordon.example/tasks/41), " +
+		"[\\#42 Second](https://gordon.example/tasks/42). EACH OF THEM WAITS FOR ANOTHER, SO NONE CAN START. " +
 		"REMOVE ONE OF THEIR BLOCKED-BY RELATIONS AND THE CHAIN MOVES ON."
 	if cs := f.posts(40); len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want one %s", cs, want)

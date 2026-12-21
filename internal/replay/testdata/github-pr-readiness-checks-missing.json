@@ -15,7 +15,7 @@
         },
         "draft": false,
         "head": {
-          "ref": "kelos/task-405",
+          "ref": "kelos/task-4405",
           "repo": {
             "full_name": "sperano/vigie"
           },
@@ -53,7 +53,7 @@
           "draft": false,
           "merged": false,
           "author": "gordon-cole-ai[bot]",
-          "head_ref": "kelos/task-405",
+          "head_ref": "kelos/task-4405",
           "head_sha": "0123456789abcdef0123456789abcdef01234567",
           "head_repo": "sperano/vigie",
           "base_ref": "main",
@@ -90,7 +90,6 @@
         "tasks": [],
         "task": {
           "id": 4405,
-          "gordon_id": 405,
           "project_id": 103,
           "done": false,
           "labels": [

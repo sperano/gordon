@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -127,18 +128,21 @@ func MigrationNamesV2() []string {
 	return out
 }
 
-// AcceptAgentCommandWithin is AcceptAgentCommand with limit in place of
-// MaxAgentCommandsPerTask.
+// AcceptAgentCommandWithin is AcceptAgentCommand of RunBudget with limit
+// in place of its maximum.
 func (s *Store) AcceptAgentCommandWithin(ctx context.Context, c event.Command, limit int) (string, bool, error) {
+	l := LimitCommandsPerTask
+	if c.Kind() == event.CommandProject {
+		l = LimitProjectCommands
+	}
 	_, pattern := agentCommandScope(c)
-	return s.acceptAgentCommand(ctx, c, agentLimit{pattern, limit})
+	return s.acceptAgentCommand(ctx, c, RunBudget, agentLimit{l, pattern, limit})
 }
 
-// AcceptAgentFiledTaskWithin is AcceptAgentFiledTask with toolMax and
-// filerMax in place of MaxAgentProjectCommands and
-// MaxAgentFiledTasksPerTask.
+// AcceptAgentFiledTaskWithin is AcceptAgentFiledTask of RunBudget with
+// toolMax and filerMax in place of its maximums.
 func (s *Store) AcceptAgentFiledTaskWithin(ctx context.Context, c event.Command, filer int64, toolMax, filerMax int) (string, bool, error) {
-	return s.acceptAgentFiledTask(ctx, c, filer, toolMax, filerMax)
+	return s.acceptAgentFiledTask(ctx, c, filer, RunBudget, toolMax, filerMax)
 }
 
 // AgentCommandLockPrefix exposes the agent command lock key's prefix to
@@ -161,6 +165,42 @@ func (s *Store) MigrateBefore(ctx context.Context, name string) error {
 	return fmt.Errorf("no v1 migration %s", name)
 }
 
+// MigrateOnBefore applies, to a database MigrateBefore(from) left, the v1
+// migrations from the one named from on, then the v2 migrations that come
+// before the one named until: a v1 migration's test that stops short of
+// a later v2 one.
+func (s *Store) MigrateOnBefore(ctx context.Context, from, until string) error {
+	v1 := trackV1.embedded()
+	i := slices.IndexFunc(v1, func(m migration) bool { return m.name == from })
+	v2 := trackV2.embedded()
+	j := slices.IndexFunc(v2, func(m migration) bool { return m.name == until })
+	if i < 0 || j < 0 {
+		return fmt.Errorf("no v1 migration %s or v2 migration %s", from, until)
+	}
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Release()
+	for _, step := range []struct {
+		tr track
+		ms []migration
+	}{{trackV1, v1[i:]}, {trackV2, v2[:j]}} {
+		if err := prepareVersions(ctx, conn.Conn(), step.tr, step.tr.embedded()); err != nil {
+			return err
+		}
+		for _, m := range step.ms {
+			if err := apply(ctx, conn.Conn(), step.tr, m); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // PushSubscriptionsLock exposes SavePushSubscription's advisory lock key
 // to the store's tests.
 const PushSubscriptionsLock = pushSubscriptionsLock
+
+// TagsLock exposes the tags' advisory lock key to the store's tests.
+const TagsLock = tagsLock

@@ -99,8 +99,8 @@ func TestWorkstationCreateTaskWithoutTaskID(t *testing.T) {
 func TestWorkstationCreateTaskWithoutTaskIDReadsNoTask(t *testing.T) {
 	f, cmds := workstationFixture(t)
 	f.store.idErr = map[int64]error{}
-	for _, r := range f.store.rows {
-		f.store.idErr[r.id] = store.ErrNoTask
+	for id := range f.store.rows {
+		f.store.idErr[id] = store.ErrNoTask
 	}
 	createdTask(t, f.call(ToolCreateTask, `{"project":"gordon","title":"T","mode":"do"}`))
 	if len(cmds.accepted) != 1 || cmds.accepted[0].NewTask.Relations != nil {
@@ -129,9 +129,10 @@ func TestWorkstationCreateTaskRefusals(t *testing.T) {
 	if msg := f.callError(ToolCreateTask, `{"project":"nowhere","title":"T","mode":"do"}`); msg != `project "nowhere" is not configured in Gordon` {
 		t.Errorf("unconfigured project: %q", msg)
 	}
-	cmds.err = store.ErrAgentCommandLimit
-	if msg := f.callError(ToolCreateTask, `{"project":"gordon","title":"T","mode":"do"}`); msg != "the limit of 5 "+
-		"created tasks per 1h0m0s for tasks filed without task_id, or of 20 for all agents, is reached, retry later" {
+	cmds.err = &store.AgentLimitError{Budget: store.RunBudget, Limit: store.LimitProjectCommands,
+		Max: store.MaxAgentProjectCommands, FreesAt: testFreesAt}
+	if msg := f.callError(ToolCreateTask, `{"project":"gordon","title":"T","mode":"do"}`); msg != "the agent limit "+
+		"of 60 filed tasks in total within 1h0m0s is reached; room frees up at 2026-12-20T15:04:05Z, retry then" {
 		t.Errorf("limit: %q", msg)
 	}
 	if len(cmds.accepted) != 0 {
@@ -147,7 +148,7 @@ func TestWorkstationCreateTaskWithTaskID(t *testing.T) {
 	if got != (CreatedTask{Project: "gordon", RequestID: "r1", Note: createTaskNote}) {
 		t.Errorf("answer %+v", got)
 	}
-	want := []event.Command{{Key: "mcp-create_task-2080-r1", Name: event.CommandCreateTask, Project: "gordon",
+	want := []event.Command{{Key: "mcp-create_task-7-r1", Name: event.CommandCreateTask, Project: "gordon",
 		NewTask: &event.CommandNewTask{Title: "Follow-up", Mode: event.NewTaskDo,
 			Relations: []event.CommandRelation{{Kind: event.RelationRelated, Other: ownTask}}}}}
 	if !reflect.DeepEqual(cmds.accepted, want) {

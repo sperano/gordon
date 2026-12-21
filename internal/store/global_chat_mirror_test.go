@@ -53,7 +53,7 @@ func TestGlobalChatEntryMirror(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer worker.Close()
-	_, key, err := owner.GlobalChatTask(ctx)
+	key, err := owner.GlobalChatTask(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

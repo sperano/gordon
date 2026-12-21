@@ -60,9 +60,9 @@ func TestVikunjaImportMigrationFollowsPullRequestFiles(t *testing.T) {
 	var archived, historical bool
 	var files int
 	storetest.QueryRow(t, dbURL, `SELECT t.archived_at IS NOT NULL, e.historical,
-			(SELECT count(*) FROM pull_request_files WHERE task_key = t.task_key)
-		FROM tasks t JOIN transcript_entries e ON e.task_key = t.task_key WHERE t.task_key = $1`,
-		[]any{int64(importParent)}, &archived, &historical, &files)
+			(SELECT count(*) FROM pull_request_files WHERE task_key = t.id)
+		FROM tasks t JOIN transcript_entries e ON e.task_key = t.id WHERE t.title = 'T'`,
+		nil, &archived, &historical, &files)
 	if archived || historical || files != 1 {
 		t.Fatalf("archived %v, historical %v, %d pull request rows; want the 0012 rows as they were", archived,
 			historical, files)
@@ -97,12 +97,8 @@ func TestCommandEntriesReadAfterTheImportedHistory(t *testing.T) {
 		Kind: store.KindCommand, Detail: "start claude-opus"}
 	completeWith(t, s, "f", route.Decision{Outcome: route.Act}, store.Transcript{Entries: []store.TranscriptEntry{fanOut}})
 	completeWith(t, s, "s", route.Decision{Outcome: route.Act}, store.Transcript{Entries: []store.TranscriptEntry{start}})
-	id, _, err := s.TaskByKey(ctx, importParent)
-	if err != nil {
-		t.Fatal(err)
-	}
 	seedHistory(t, dbURL, importParent)
-	recs, err := s.TaskTranscript(ctx, id, 0, 10)
+	recs, err := s.TaskTranscript(ctx, importParent, 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,10 +111,10 @@ func TestCommandEntriesReadAfterTheImportedHistory(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("transcript %v, want %v", got, want)
 	}
-	if rest, err := s.TaskTranscript(ctx, id, recs[1].ID, 10); err != nil || len(rest) != 2 || rest[0].Body != "both?" {
+	if rest, err := s.TaskTranscript(ctx, importParent, recs[1].ID, 10); err != nil || len(rest) != 2 || rest[0].Body != "both?" {
 		t.Fatalf("after the history: %+v, %v; want the commands", rest, err)
 	}
-	if msgs, err := s.LastMessages(ctx, []int64{id}); err != nil || len(msgs) != 1 || msgs[0].Entry.Body != "both?" {
+	if msgs, err := s.LastMessages(ctx, []int64{importParent}); err != nil || len(msgs) != 1 || msgs[0].Entry.Body != "both?" {
 		t.Fatalf("LastMessages = %+v, %v; want the fan-out", msgs, err)
 	}
 	if rt, err := s.RecentTranscript(ctx, importParent, nil, 1); err != nil || len(rt.Entries) != 1 ||

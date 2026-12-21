@@ -23,7 +23,7 @@ var retireDiscussStatements = []string{
 		decided_by = CASE WHEN u.unstarted THEN '' ELSE a.decided_by END,
 		decided_at = CASE WHEN u.unstarted THEN NULL ELSE a.decided_at END
 		FROM (SELECT id, state = 'approved' AND NOT EXISTS (SELECT 1 FROM tasks t
-				WHERE t.task_key = s.subtask AND t.status NOT IN ('backlog', 'queued')) AS unstarted
+				WHERE t.id = s.subtask AND t.status NOT IN ('backlog', 'queued')) AS unstarted
 			FROM agent_subtasks s WHERE mode = 'discuss') u
 		WHERE a.id = u.id`,
 	`UPDATE project_settings SET default_mode = 'do', updated_at = now() WHERE default_mode = 'discuss'`,

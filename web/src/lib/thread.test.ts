@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
+import { TASK_TAG_FIELDS } from './tags';
 import { entry, stream, thread } from './thread.fixture';
 import {
 	ballOf,
@@ -68,7 +69,8 @@ describe('task field list', () => {
 		autoMerge: true,
 		deleted: true,
 		priority: true,
-		awaitingApproval: true
+		awaitingApproval: true,
+		tags: true
 	};
 
 	it.each([
@@ -77,8 +79,11 @@ describe('task field list', () => {
 	])('%s selects every summary field', (_name, query) => {
 		const line = /task\(id: \$id\) \{\n\s*([^\n]*)\n/.exec(query);
 		expect(line).not.toBeNull();
-		const fields = line![1].trim().split(/\s+/).sort();
+		// An object field's own selection ({ name color }) is not a summary field.
+		const fields = line![1].replace(/\{[^}]*\}/g, '').trim().split(/\s+/).sort();
 		expect(fields).toEqual(Object.keys(SUMMARY_FIELDS).sort());
+		// The strip above drops the tags' own selection: it is the one a task reads.
+		expect(line![1]).toContain(TASK_TAG_FIELDS);
 	});
 });
 
@@ -116,7 +121,7 @@ describe('loadThread', () => {
 			expect(q).toContain('coreChoices { name cores default }');
 			expect(q).toContain('memoryChoices { name memory default }');
 			expect(q).toContain('accountChoices { name default }');
-			expect(q).toContain('runs { name family agent account state');
+			expect(q).toContain('runs { name family agent account state phase restartable');
 		}
 		for (const q of [TASK_QUERY, TRANSCRIPT_QUERY]) {
 			expect(q).toContain('entries { id at source kind author reviewer detail ref body key }');

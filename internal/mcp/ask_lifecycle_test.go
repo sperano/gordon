@@ -16,6 +16,7 @@ var lifecycleCases = []struct {
 }{
 	{ToolStartTask, event.CommandStart},
 	{ToolCancelTask, event.CommandCancel},
+	{ToolRestartTask, event.CommandRestart},
 	{ToolCloseTask, event.CommandClose},
 	{ToolCompleteTask, event.CommandComplete},
 	{ToolDeleteTask, event.CommandDelete},
@@ -119,7 +120,7 @@ func TestLifecycleToolsRefuseAnArchivedTask(t *testing.T) {
 			if a := accepted(t, f.call(c.tool, `{"task_id":9}`)); a.TaskID != 9 {
 				t.Errorf("open subtask: answer %+v, want task 9", a)
 			}
-			if len(cmds.accepted) != 1 || cmds.accepted[0].Task != 2108 {
+			if len(cmds.accepted) != 1 || cmds.accepted[0].Task != 9 {
 				t.Errorf("commands %+v, want only the open subtask's", cmds.accepted)
 			}
 		})
@@ -184,7 +185,7 @@ func TestLifecycleToolsWithoutInbox(t *testing.T) {
 }
 
 // TestLifecycleToolDefinitions: only start_task takes an agent; every tool
-// takes task_id; the tools that stop or close something are destructive;
+// takes task_id; the tools that stop, delete or close something are destructive;
 // start_task says how an unapproved proposal is refused and every tool
 // but cancel_task that an archived task is.
 func TestLifecycleToolDefinitions(t *testing.T) {
@@ -208,5 +209,21 @@ func TestLifecycleToolDefinitions(t *testing.T) {
 		"proposal-not-approved): only the owner's go approves a proposal (the web app, or approve_subtasks when "+
 		"the owner's message asks for it)") {
 		t.Errorf("start_task: description %q does not say how a proposal is refused", d)
+	}
+}
+
+// TestStartTaskPointsAtRestartTask: start_task, refused on a task that
+// has run, sends a task whose run failed to restart_task, whose
+// description names its refusals.
+func TestStartTaskPointsAtRestartTask(t *testing.T) {
+	start := toolNamed(askToolList, ToolStartTask).Description
+	if !strings.Contains(start, "restart_task restarts its latest run when that run failed, send_do resumes it otherwise") {
+		t.Errorf("start_task description %q", start)
+	}
+	restart := toolNamed(askToolList, ToolRestartTask).Description
+	for _, reason := range []string{"never-ran", "(running)", "not-failed", "failed-run-pruned", "task-done"} {
+		if !strings.Contains(restart, reason) {
+			t.Errorf("restart_task description lacks %s: %q", reason, restart)
+		}
 	}
 }

@@ -31,7 +31,7 @@ func TestTaskRunsGetTheirGordonTaskID(t *testing.T) {
 		want int64
 	}{
 		"sample row":  {taskUpdated(blockedTask(gordonID), "claude-opus"), sampleGordonID},
-		"another row": {byGordonID(taskUpdated(blockedTask(gordonID), "claude-opus")), otherGordonID},
+		"another row": {taskUpdated(withOtherID(blockedTask(gordonID)), "claude-opus"), otherGordonID},
 	} {
 		rn, _ := preparedBy(t, b, tc.s, run.TaskImplement)
 		if want := "\ngordon_task=" + strconv.Itoa(int(tc.want)); !strings.HasSuffix(rn.Task.Spec.Prompt, want) {
@@ -75,9 +75,9 @@ func TestGordonTaskIsUnsetForRunsOfNoTask(t *testing.T) {
 	}
 }
 
-// TestRunsOfAnotherRowAreNamedAndBranchedByIt: a task row whose Gordon id
-// is not its ledger key names its runs grdn-<Gordon id> and its branch
-// kelos/task-<Gordon id>, and so does a pull request on that branch.
+// TestRunsOfAnotherRowAreNamedAndBranchedByIt: another task names its
+// runs grdn-<its Gordon id> and its branch kelos/task-<its Gordon id>,
+// and so does a pull request on that branch.
 func TestRunsOfAnotherRowAreNamedAndBranchedByIt(t *testing.T) {
 	b := dispatch.Builder{Routing: profile.Defaults(), Config: fixture(t)}
 	other := run.GordonRef(otherGordonID).Branch()
@@ -87,11 +87,11 @@ func TestRunsOfAnotherRowAreNamedAndBranchedByIt(t *testing.T) {
 		family                        run.Family
 	}{
 		{"implement", "grdn-128738-gordon-impl-opus", other, other,
-			byGordonID(taskUpdated(blockedTask(gordonID), "claude-opus")), run.TaskImplement},
+			taskUpdated(withOtherID(blockedTask(gordonID)), "claude-opus"), run.TaskImplement},
 		{"follow-up", "grdn-128738-gordon-followup-msg42", other, other,
-			byGordonID(messageSent(blockedTask(gordonID, "pr open"))), run.TaskFollowUp},
+			messageSent(withOtherID(blockedTask(gordonID, "pr open"))), run.TaskFollowUp},
 		{"implement started by a do", "grdn-128738-gordon-impl-opus", other, other,
-			byGordonID(messageSent(blockedTask(gordonID))), run.TaskCommand},
+			messageSent(withOtherID(blockedTask(gordonID))), run.TaskCommand},
 		{"pr follow-up", "grdn-128738-gordon-followup-7-cmt555", other, "",
 			onTaskBranch(prComment()), run.PRFollowUp},
 	} {

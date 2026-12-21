@@ -7,6 +7,7 @@ import type { MessageMode } from './commands';
 import type { DescriptionFormat } from './description';
 import type { OpsTarget, TaskMode, TaskOrigin } from './inbox';
 import type { TaskPriority } from './priority';
+import { TASK_TAG_FIELDS, type TaskTag } from './tags';
 import type { RunStreamData } from '../run/lib/stored';
 import { AGENT_SUBTASKS_FIELDS, OWN_PROPOSAL_FIELDS, type AgentSubtasks, type OwnProposal } from './subtasks';
 import { TASK_BUILD_FIELDS, type TaskBuild } from './builds';
@@ -17,7 +18,8 @@ export const PAGE_LIMIT = 1000;
 const SUMMARY =
 	'id kind project title status mode opsTarget agent effort cores memory account local manualSteps fixSuggestions origin autoMerge archived ' +
 	'deleted createdAt updatedAt ' +
-	'snoozedUntil snoozedUntilUnblocked openBlockers priority awaitingApproval';
+	'snoozedUntil snoozedUntilUnblocked openBlockers priority awaitingApproval ' +
+	TASK_TAG_FIELDS;
 
 /** An attachment's fields, as the task query and attachUploads read them. */
 export const ATTACHMENT_FIELDS = 'id uploadId fileName contentType size createdAt author url missing';
@@ -44,7 +46,7 @@ const SIDE_FIELDS = `${SUMMARY}
     siblings { ...Related }
     pullRequests { repository number url }
     builds { ${TASK_BUILD_FIELDS} }
-    runs { name family agent account state phase generation createdAt updatedAt pod
+    runs { name family agent account state phase restartable generation createdAt updatedAt pod
       end { phase message response startedAt completedAt durationSeconds headSha exitCode reason } }
     runStreams { taskUid runName run attempts events dropped sourceDropped ended createdAt updatedAt }
     ${AGENT_SUBTASKS_FIELDS}
@@ -149,6 +151,8 @@ export interface TaskSummary {
 	priority?: TaskPriority | null;
 	/** An open agent's subtask waiting for the owner's go. Read by the board. */
 	awaitingApproval?: boolean;
+	/** The owner's tags on the task, by name. Read by the task page, the board and the list. */
+	tags?: TaskTag[];
 }
 
 export type RelatedTask = Pick<TaskSummary, 'id' | 'project' | 'title' | 'status'>;
@@ -175,6 +179,8 @@ export interface RunSummary {
 	account?: string | null;
 	state: string;
 	phase: string | null;
+	/** Whether a restart submits a run of its family again: the server's answer (Go's route.RestartFamilies). */
+	restartable: boolean;
 	generation: number;
 	createdAt: string;
 	updatedAt: string;
@@ -464,7 +470,7 @@ export function statusLabel(status: TaskStatus): string {
 	return status === 'WONT_DO' ? "won't do" : status.toLowerCase().replaceAll('_', ' ');
 }
 
-/** A status's colour token suffix (app.css --color-status-*). */
+/** A status's color token suffix (app.css --color-status-*). */
 export function statusTone(status: TaskStatus): string {
 	return status.toLowerCase().replaceAll('_', '-');
 }

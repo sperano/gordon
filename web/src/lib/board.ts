@@ -1,7 +1,7 @@
 // The board page's data: one project's tasks (every project's but the
 // archived ones' without one) in a column per Gordon status, the agents'
 // subtasks awaiting the owner's go in a column of their own, each task's
-// parent for its colour stripe, and the two commands a drag sends.
+// parent for its color stripe, and the two commands a drag sends.
 import { graphql, type Fetch } from './api';
 import type { TaskStatus, TaskSummary } from './thread';
 
@@ -15,7 +15,7 @@ export const BOARD_QUERY = `query Board($project: String) {
   projectList { name favorite archived color }
 }
 fragment BoardTask on TaskSummary {
-  id project title status mode agent effort local manualSteps origin archived createdAt updatedAt priority awaitingApproval
+  id project title status mode agent effort local manualSteps origin archived createdAt updatedAt priority awaitingApproval tags { name color }
 }`;
 
 export const START_MUTATION = `mutation Start($id: ID!, $key: String!) {
@@ -156,11 +156,11 @@ export function draggable(task: Pick<TaskSummary, 'status' | 'archived' | 'await
 	return !task.archived && !task.awaitingApproval && !CLOSED.includes(task.status);
 }
 
-/** How many parent stripe colours app.css has (--color-parent-1 to -N). */
+/** How many parent stripe colors app.css has (--color-parent-1 to -N). */
 export const PARENT_TONES = 6;
 
-/** The stripe colour (1 to PARENT_TONES) of a parent, from its Gordon id,
- * so its subtasks share one colour on every load. */
+/** The stripe color (1 to PARENT_TONES) of a parent, from its Gordon id,
+ * so its subtasks share one color on every load. */
 export function parentTone(parentId: string): number {
 	return Number(BigInt(parentId) % BigInt(PARENT_TONES)) + 1;
 }

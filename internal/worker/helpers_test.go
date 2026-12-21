@@ -163,7 +163,7 @@ func newBareEnv(t *testing.T) *env {
 	cfg := profile.Defaults()
 	proc := &Processor{
 		Store: s, Router: route.Router{Config: cfg},
-		State: StateReader{Config: cfg, Tasks: tasks, Thread: tasks, PRs: prs, History: prs, Branches: branches, Linked: s, Refs: s,
+		State: StateReader{Config: cfg, Tasks: tasks, Thread: tasks, PRs: prs, History: prs, Branches: branches, Linked: s,
 			Changes: changes, Defaults: s, Subtasks: s},
 		Owner: "test-worker", Concurrency: testConcurrency, LeaseTTL: testTTL, MaxAttempts: testMaxAttempts,
 		Backoff: testBackoff, Projects: &Limiter{}, DeferDelay: time.Second,

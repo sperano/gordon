@@ -67,7 +67,7 @@ func TestCreatePushTask(t *testing.T) {
 	id := onlyCreated(t, g)
 	wantDesc := "<p>Run the sync.</p>\n<p>Created by Gordon for a push to <code>sperano/hollingsworth</code> <code>main</code> at <code>" +
 		pushSHA + "</code>.</p>\n<p><code>gordon:push-task=agentshared@" + pushSHA + "</code></p>"
-	want := gordonTask{createKey: "push-task:agentshared/" + pushSHA, desc: wantDesc, row: store.TaskRow{Key: id,
+	want := gordonTask{createKey: "push-task:agentshared/" + pushSHA, desc: wantDesc, row: store.TaskRow{ID: id,
 		Project: "gordon", Title: "Sync agentshared 4f2a9c1", Status: store.StatusBacklog, Mode: store.ModeDo,
 		Agent: "claude-opus", Local: true},
 		labels: []store.TaskLabel{{Title: syncLabel, CreatedBy: gordon}, {Title: route.LocalLabel, CreatedBy: gordon}}}
@@ -155,14 +155,14 @@ func TestCreatePushTaskLegacyRead(t *testing.T) {
 	}
 }
 
-// legacyAt is the task imported from Vikunja task key, created there by
+// legacyAt is the task imported from Vikunja as Gordon id id, created there by
 // creator, as l.
-func legacyAt(g *fakeGordon, key int64, creator string, l legacyTask) {
+func legacyAt(g *fakeGordon, id int64, creator string, l legacyTask) {
 	row := store.TaskRow{Project: l.project, Title: "imported", Status: store.StatusBacklog}
 	if l.closed {
 		row.Status = store.StatusDone
 	}
-	g.addImported(key, 0, creator, gordonTask{row: row, desc: l.desc})
+	g.addImported(id, creator, gordonTask{row: row, desc: l.desc})
 }
 
 // TestCreatePushTaskFinishesTheCommitsTask: the commit's task found again

@@ -6,11 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/kelos"
@@ -64,13 +64,15 @@ type Store interface {
 	RecordKeyedEntry(ctx context.Context, e store.TranscriptEntry) error
 	LastKeyedEntry(ctx context.Context, task int64, prefix string) (store.TranscriptEntry, error)
 	TranscriptKeyRecorded(ctx context.Context, key string) (bool, error)
-	// TaskByKey is the Gordon id (and row) of the task keyed key (its
-	// task key, or a Gordon-only task's Gordon id), which the message
-	// names; pgx.ErrNoRows when it has no row yet.
-	TaskByKey(ctx context.Context, taskID int64) (int64, store.TaskRow, error)
-	// GlobalChatTask is the global chat task's Gordon id and task key
+	// SaveAskDraft replaces an ask's draft: its reply so far, which the
+	// web thread shows while the turn runs (RecordAskReply deletes it).
+	SaveAskDraft(ctx context.Context, d store.AskDraft) error
+	// TaskByID is the row of the task of Gordon id id, which the message
+	// names; store.ErrNoTask when it has no row yet.
+	TaskByID(ctx context.Context, id int64) (store.TaskRow, error)
+	// GlobalChatTask is the global chat task's Gordon id
 	// (store.ErrNoGlobalChat without one).
-	GlobalChatTask(ctx context.Context) (id, key int64, err error)
+	GlobalChatTask(ctx context.Context) (int64, error)
 }
 
 // Executor performs ask-session actions: it resumes the Session when
@@ -96,6 +98,9 @@ type Executor struct {
 	// MaxWait and Margin bound one attempt's wait for the turn
 	// (DefaultMaxWait and DefaultMargin when zero).
 	MaxWait, Margin time.Duration
+	// DraftInterval is the shortest time between two draft writes while
+	// a text block streams (DefaultDraftInterval when zero).
+	DraftInterval time.Duration
 	// Now is the clock a turn's age is measured on; NewID makes a resume
 	// request's value.
 	Now   func() time.Time
@@ -113,6 +118,8 @@ type Executor struct {
 	// Global is the global Session's lifecycle when Gordon owns it (nil:
 	// the Session is deployed with Kelos).
 	Global *GlobalLifecycle
+	// Log receives the failed draft writes (nil: discarded).
+	Log *slog.Logger
 	// OnDemand creates the on-demand Sessions an ask finds missing (nil:
 	// none is).
 	OnDemand *OnDemand
@@ -153,10 +160,9 @@ type ask struct {
 	// id is the message's request id; key is the reply's transcript key;
 	// value is the action's value.
 	id, key, value string
-	// gordonID is the task's Gordon id, read before the message is
-	// posted; askTask reports the task in ask mode (status.go).
-	gordonID int64
-	askTask  bool
+	// askTask reports the task in ask mode (status.go), read before the
+	// message is posted.
+	askTask bool
 	// refresh is the command run in the Session pod before the message
 	// is posted (a chat to a Session Gordon created from a template).
 	refresh []string
@@ -229,34 +235,34 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	return e.noteHold(ctx, q, e.converse(ctx, string(a.Target), e.fromTemplate(q, s), s))
 }
 
-// task reads the Gordon id of q's task, and the global chat task of a
-// chat sent on no task.
+// task reads the row of q's task, and the global chat task of a chat
+// sent on no task.
 func (e *Executor) task(ctx context.Context, q ask) (ask, error) {
 	if !q.untasked {
-		id, row, err := e.gordonID(ctx, q.spec.Task)
-		q.gordonID, q.askTask = id, !q.global && row.Mode == store.ModeAsk
+		row, err := e.taskRow(ctx, q.spec.Task)
+		q.askTask = !q.global && row.Mode == store.ModeAsk
 		return q, err
 	}
-	id, key, err := e.Store.GlobalChatTask(ctx)
+	id, err := e.Store.GlobalChatTask(ctx)
 	if err != nil {
 		return q, fmt.Errorf("reading the global chat task: %w", err)
 	}
-	q.gordonID, q.spec.Task = id, key
+	q.spec.Task = id
 	return q, nil
 }
 
-// gordonID is the Gordon id of the task keyed task, which the message
-// names so the Session reads the task through Gordon's MCP tools without
-// a lookup, and its row. A task without a row fails the attempt, retried.
-func (e *Executor) gordonID(ctx context.Context, task int64) (int64, store.TaskRow, error) {
-	id, row, err := e.Store.TaskByKey(ctx, task)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, row, fmt.Errorf("task %d has no Gordon row yet", task)
+// taskRow is the row of the task of Gordon id task, which the message
+// names so the Session reads the task through Gordon's MCP tools. A
+// task without a row fails the attempt, retried.
+func (e *Executor) taskRow(ctx context.Context, task int64) (store.TaskRow, error) {
+	row, err := e.Store.TaskByID(ctx, task)
+	if errors.Is(err, store.ErrNoTask) {
+		return row, fmt.Errorf("task %d has no Gordon row yet", task)
 	}
 	if err != nil {
-		return 0, row, fmt.Errorf("reading task %d's Gordon id: %w", task, err)
+		return row, fmt.Errorf("reading task %d: %w", task, err)
 	}
-	return id, row, nil
+	return row, nil
 }
 
 // Recover reports an ask whose reply is recorded; any other ask is
@@ -370,7 +376,7 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 		if err := e.recordOwner(ctx, q); err != nil {
 			return err
 		}
-		if err := e.await(rt, t, q); err != nil {
+		if err := e.await(waitCtx, rt, t, q); err != nil {
 			return err
 		}
 		return e.record(ctx, q, t)
@@ -409,14 +415,16 @@ func (e *Executor) post(ctx, waitCtx context.Context, rt *runtime, q ask, pod st
 		return nil, err
 	}
 	if q.global {
-		return rt.send(q.id, GlobalMessage(q.gordonID, q.spec.Text))
+		return rt.send(q.id, GlobalMessage(q.spec.Task, q.spec.Text))
 	}
-	return rt.send(q.id, Message(q.spec, q.gordonID, e.askToken(q.spec.Task, q.spec.Variant)))
+	return rt.send(q.id, Message(q.spec, q.spec.Task, e.askToken(q.spec.Task, q.spec.Variant)))
 }
 
 // await reads until t ends, interrupting it once it runs past its
-// timeout.
-func (e *Executor) await(rt *runtime, t *turn, q ask) error {
+// timeout, and saves the reply's draft as its text comes.
+func (e *Executor) await(ctx context.Context, rt *runtime, t *turn, q ask) error {
+	d := &drafter{e: e, q: q, t: t}
+	d.save(ctx, true, nil)
 	interrupted := false
 	for !t.completed {
 		if !interrupted && t.started && e.overdue(t, q.spec.TurnTimeoutSeconds) {
@@ -425,8 +433,12 @@ func (e *Executor) await(rt *runtime, t *turn, q ask) error {
 			}
 			interrupted = true
 		}
-		if _, err := rt.next(); err != nil {
+		ev, err := rt.next()
+		if err != nil {
 			return err
+		}
+		if ev.TurnID == t.id && !t.completed && (ev.Type == evDelta || ev.Type == evAssistant) {
+			d.save(ctx, ev.Type == evAssistant, ev.Timestamp)
 		}
 	}
 	return nil
@@ -470,7 +482,7 @@ func (e *Executor) record(ctx context.Context, q ask, t *turn) error {
 // complete adds its status ("ask interrupted", "ask failed").
 const ReplyDetail = "ask"
 
-// askToken is the ask token of the task keyed task for the Session of
+// askToken is the ask token of Gordon task task for the Session of
 // agent, "" without Tokens: one without the agent when agent is no agent
 // name (it reads and writes as before, but sends no owner's command).
 func (e *Executor) askToken(task int64, agent string) string {

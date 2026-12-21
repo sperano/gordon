@@ -13,7 +13,7 @@ import (
 // taskRow is a row of project gordon in status, with the fix-suggestions
 // flag a new row takes when its project has no settings.
 func taskRow(id int64, status store.TaskStatus) store.TaskRow {
-	return store.TaskRow{Key: id, Project: "gordon", Title: "T", Status: status, Mode: store.ModeDo,
+	return store.TaskRow{ID: id, Project: "gordon", Title: "T", Status: status, Mode: store.ModeDo,
 		FixSuggestions: store.DefaultFixSuggestions}
 }
 
@@ -25,13 +25,13 @@ func syncAs(t *testing.T, s *store.Store, dbURL string, row store.TaskRow) {
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 		t.Fatal(err)
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE task_key = $1`, row.Key, string(row.Status))
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE id = $1`, row.ID, string(row.Status))
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// relations reads every stored relation by task key, ordered.
+// relations reads every stored relation by Gordon id, ordered.
 func relations(t *testing.T, dbURL string) []store.TaskRelation {
 	t.Helper()
 	conn, err := pgx.Connect(ctx, dbURL)
@@ -39,9 +39,9 @@ func relations(t *testing.T, dbURL string) []store.TaskRelation {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	rows, err := conn.Query(ctx, `SELECT a.task_key, r.kind, b.task_key FROM task_relations r
+	rows, err := conn.Query(ctx, `SELECT a.id, r.kind, b.id FROM task_relations r
 		JOIN tasks a ON a.id = r.task_id JOIN tasks b ON b.id = r.other_id
-		ORDER BY a.task_key, r.kind, b.task_key`)
+		ORDER BY a.id, r.kind, b.id`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func agentEffortNull(t *testing.T, dbURL string, taskID int64) (agent, effort bo
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	if err := conn.QueryRow(ctx, `SELECT agent IS NULL, effort IS NULL FROM tasks WHERE task_key = $1`, taskID).
+	if err := conn.QueryRow(ctx, `SELECT agent IS NULL, effort IS NULL FROM tasks WHERE id = $1`, taskID).
 		Scan(&agent, &effort); err != nil {
 		t.Fatal(err)
 	}
@@ -74,21 +74,17 @@ func agentEffortNull(t *testing.T, dbURL string, taskID int64) (agent, effort bo
 
 func TestTaskByID(t *testing.T) {
 	s, _ := storetest.Open(t)
-	row := store.TaskRow{Key: 2077, Project: "gordon", Title: "M1.4", Status: store.StatusRunning, Mode: store.ModeDo,
+	row := store.TaskRow{ID: 2077, Project: "gordon", Title: "M1.4", Status: store.StatusRunning, Mode: store.ModeDo,
 		Agent: "claude-opus", Effort: "high", Local: true, ManualSteps: true, FixSuggestions: store.DefaultFixSuggestions,
 		Origin: store.OriginClusterTriage}
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 		t.Fatal(err)
 	}
-	id, _, err := s.TaskByKey(ctx, 2077)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := s.TaskByID(ctx, id)
+	got, err := s.TaskByID(ctx, 2077)
 	if err != nil || !reflect.DeepEqual(got, row) {
 		t.Fatalf("TaskByID = %+v, %v; want %+v", got, err, row)
 	}
-	if _, err := s.TaskByID(ctx, id+100); !errors.Is(err, store.ErrNoTask) {
+	if _, err := s.TaskByID(ctx, 2077+100); !errors.Is(err, store.ErrNoTask) {
 		t.Fatalf("unknown task: %v, want ErrNoTask", err)
 	}
 }
@@ -124,11 +120,7 @@ func TestTaskRelationsOf(t *testing.T) {
 	}
 	ids := map[int64]int64{}
 	for _, r := range rows {
-		id, _, err := s.TaskByKey(ctx, r.Key)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ids[r.Key] = id
+		ids[r.ID] = r.ID
 	}
 	got, err := s.TaskRelationsOf(ctx, ids[10])
 	if err != nil {

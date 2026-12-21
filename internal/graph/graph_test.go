@@ -29,7 +29,7 @@ var (
 // view is a task of project gordon, created and updated at the fixed
 // times plus minutes.
 func view(id int64, status store.TaskStatus, minutes int) store.TaskView {
-	return store.TaskView{ID: id, Row: store.TaskRow{Key: 1000 + id, Project: "gordon",
+	return store.TaskView{ID: id, Row: store.TaskRow{ID: id, Project: "gordon",
 		Title: "Task " + string(rune('A'+id-1)), Status: status, Mode: store.ModeDo},
 		CreatedAt: created, UpdatedAt: updated.Add(time.Duration(minutes) * time.Minute)}
 }
@@ -282,20 +282,20 @@ func TestTaskWithoutRelationsHasEmptyLists(t *testing.T) {
 
 func TestTaskPullRequestsAndRuns(t *testing.T) {
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusReview, 0)},
-		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 66, TaskID: 1001},
-			{Repository: "sperano/other", Number: 3, TaskID: 1002}},
-		Runs: map[int64][]store.RunView{1001: {
-			{Name: "vik-1001-impl", Family: "task-implement", Variant: "claude-opus", State: "finished",
+		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 66, TaskID: 1},
+			{Repository: "sperano/other", Number: 3, TaskID: 2}},
+		Runs: map[int64][]store.RunView{1: {
+			{Name: "grdn-1-impl", Family: "task-implement", Variant: "claude-opus", State: "finished",
 				Phase: "Succeeded", Generation: 2, CreatedAt: created, UpdatedAt: updated},
-			{Name: "vik-1001-sync", Family: "sync", State: "submitting", Generation: 1, CreatedAt: created,
+			{Name: "grdn-1-sync", Family: "sync", State: "submitting", Generation: 1, CreatedAt: created,
 				UpdatedAt: created}}}}
 	a := run(t, s, `{ task(id: 1) { pullRequests { repository number url }
 		runs { name family agent state phase generation createdAt updatedAt } } }`)
 	wantData(t, a, `{"task":{"pullRequests":[{"repository":"sperano/gordon","number":66,
 		"url":"https://github.com/sperano/gordon/pull/66"}],
-		"runs":[{"name":"vik-1001-impl","family":"task-implement","agent":"claude-opus","state":"finished",
+		"runs":[{"name":"grdn-1-impl","family":"task-implement","agent":"claude-opus","state":"finished",
 		"phase":"Succeeded","generation":2,"createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-02T11:30:00Z"},
-		{"name":"vik-1001-sync","family":"sync","agent":null,"state":"submitting","phase":null,"generation":1,
+		{"name":"grdn-1-sync","family":"sync","agent":null,"state":"submitting","phase":null,"generation":1,
 		"createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-01T10:00:00Z"}]}}`)
 }
 
@@ -307,7 +307,7 @@ func transcriptStore() *graphtest.Store {
 				Author: "eric", Ref: "https://vikunja.example/tasks/1001#comment-1", Body: "<p>go</p>",
 				Key: "vikunja/comment/1"},
 			{ID: 12, At: at.Add(time.Minute), Source: store.TranscriptSource("gordon"),
-				Kind: store.TranscriptKind("run_event"), Author: "claude-opus", Detail: "started", Ref: "vik-1001"},
+				Kind: store.TranscriptKind("run_event"), Author: "claude-opus", Detail: "started", Ref: "grdn-1"},
 			{ID: 15, At: at.Add(2 * time.Minute), Source: store.TranscriptSource("github"),
 				Kind: store.TranscriptKind("pr_event"), Detail: "opened"}}}}
 }
@@ -320,7 +320,7 @@ func TestTranscriptPageAndNext(t *testing.T) {
 		{"id":"10","at":"2026-12-01T10:00:00Z","source":"vikunja","kind":"owner_message","author":"eric",
 		"detail":"","ref":"https://vikunja.example/tasks/1001#comment-1","body":"\u003cp\u003ego\u003c/p\u003e"},
 		{"id":"12","at":"2026-12-01T10:01:00Z","source":"gordon","kind":"run_event","author":"claude-opus",
-		"detail":"started","ref":"vik-1001","body":""}],"next":"12"}}}`)
+		"detail":"started","ref":"grdn-1","body":""}],"next":"12"}}}`)
 	wantData(t, run(t, s, `{ task(id: 1) { transcript(after: "12", limit: 2) { entries { id } next } } }`),
 		`{"task":{"transcript":{"entries":[{"id":"15"}],"next":null}}}`)
 	// An entry's key says which command it records; one recorded once has none.

@@ -11,12 +11,12 @@ import (
 type PRTask struct {
 	// Ref is the task the pull request's head branch names, by its
 	// Gordon id, as read (run.ParseBranch), which leads its runs' names
-	// (GordonID) whether or not a row has it; zero when the pull request
-	// has none (one opened by hand on another branch, an image-build pin,
-	// an onboarding pull request). ID is that task's ledger key; 0 without
-	// a task, or when no task row has that Gordon id.
+	// whether or not a row has it; zero when the pull request has none
+	// (one opened by hand on another branch, an image-build pin, an
+	// onboarding pull request). Row reports a task row with that Gordon
+	// id: false without a task, or when no row has it.
 	Ref run.TaskRef `json:"ref,omitzero"`
-	ID  int64       `json:"id,omitempty"`
+	Row bool        `json:"row,omitempty"`
 	// Agent is the agent of the task's row: "" when the pull request has
 	// no task, the task has no row yet or its row names none.
 	Agent string `json:"agent,omitempty"`
@@ -69,21 +69,18 @@ func prTask(fd *FamilyDecision, pr event.PullRequest, st State) (PRTask, bool) {
 	return *st.PRTask, true
 }
 
-// GordonID is the Gordon id that leads the pull request's runs' names:
-// its head's task's; 0 without a task (they lead with notask-). Their
-// branch is the pull request's head.
-func (t PRTask) GordonID() int64 { return t.Ref.ID }
-
-// prGordonID is the Gordon id of the fresh pull request's linked task,
-// read (prTask checked it); 0 when unread.
+// prGordonID is the Gordon id that leads the runs' names on the fresh
+// pull request: its linked task's (Ref, read: prTask checked it); 0
+// when unread or without a task (they lead with notask-). Their branch
+// is the pull request's head.
 func prGordonID(st State) int64 {
 	if st.PRTask == nil {
 		return 0
 	}
-	return st.PRTask.GordonID()
+	return st.PRTask.Ref.ID
 }
 
 // suggestionsOn reports whether review bots' suggestions count on the
 // pull request linked to t: it is linked to a task whose fix-suggestions
 // flag is on.
-func (t PRTask) suggestionsOn() bool { return t.ID != 0 && t.FixSuggestions }
+func (t PRTask) suggestionsOn() bool { return t.Row && t.FixSuggestions }

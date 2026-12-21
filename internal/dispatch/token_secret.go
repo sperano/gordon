@@ -9,7 +9,7 @@ import (
 )
 
 // A task's MCP token Secret, in the Tasks' namespace: named
-// MCPTokenSecretPrefix followed by the task key, the token under
+// MCPTokenSecretPrefix followed by the Gordon id, the token under
 // MCPTokenSecretKey. A template reads the token through a secretKeyRef on
 // it (the mcp_token_secret variable), so the token is in no Task or pod
 // spec; the submitter applies it before it creates the run's Task. The
@@ -27,7 +27,7 @@ func MCPTokenSecret(task int64) string {
 }
 
 // mcpTokenSecretTask is the task whose token Secret name is, when it is
-// one: the prefix and a positive task key in its canonical form.
+// one: the prefix and a positive Gordon id in its canonical form.
 func mcpTokenSecretTask(name string) (int64, bool) {
 	key, ok := strings.CutPrefix(name, MCPTokenSecretPrefix)
 	if !ok {

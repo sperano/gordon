@@ -386,7 +386,7 @@ func TestPodTemplatesRendered(t *testing.T) {
 	rn, _ := prepared(t, cfg, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
 	env := rn.Task.Spec.Worker.PodOverrides.Env
 	if string(env[0]) != `{"name": "LITERAL",  "value": "x"}` ||
-		string(env[1]) != `{"name":"NESTED","valueFrom":{"secretKeyRef":{"key":"1624","name":"vikunja-agent-claude-opus"}}}` {
+		string(env[1]) != `{"name":"NESTED","valueFrom":{"secretKeyRef":{"key":"2051","name":"vikunja-agent-claude-opus"}}}` {
 		t.Fatalf("env %s / %s", env[0], env[1])
 	}
 }

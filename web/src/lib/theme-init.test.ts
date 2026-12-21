@@ -40,7 +40,7 @@ describe('theme-init.js', () => {
 		expect(document.documentElement.dataset.palette).toBe(palette);
 	});
 
-	it.each([null, DEFAULT_PALETTE, 'sepia'])('leaves the default colours for a stored %s palette', (stored) => {
+	it.each([null, DEFAULT_PALETTE, 'sepia'])('leaves the default colors for a stored %s palette', (stored) => {
 		if (stored !== null) {
 			localStorage.setItem(PALETTE_STORAGE_KEY, stored);
 		}

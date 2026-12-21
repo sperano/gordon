@@ -290,7 +290,7 @@ describe('TaskPage', () => {
 
 	it('reads what surrounds the thread again after a run event and a status change', async () => {
 		const t = thread({ entries: [entry(1)] });
-		const side: ThreadSide = { ...sideOf(t), runs: [{ name: 'vik-1001-impl', family: 'task-implement', agent: 'claude-opus', state: 'active', phase: null, generation: 1, createdAt: '2026-12-06T12:00:00Z', updatedAt: '2026-12-06T12:00:00Z' }] };
+		const side: ThreadSide = { ...sideOf(t), runs: [{ name: 'vik-1001-impl', family: 'task-implement', agent: 'claude-opus', state: 'active', phase: null, restartable: true, generation: 1, createdAt: '2026-12-06T12:00:00Z', updatedAt: '2026-12-06T12:00:00Z' }] };
 		const { last, loadSide } = setup({ thread: t, side });
 		await settle();
 		await act(() => last().emit('entry', entry(2)));
@@ -330,7 +330,7 @@ describe('TaskPage', () => {
 
 	it("shows each entry's and run's age, read again from the clock every clockMs", async () => {
 		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-		const run = { name: 'vik-1001-impl', family: 'task-implement', agent: 'claude-opus', state: 'active', phase: null, generation: 1, createdAt: '2026-12-06T11:00:00Z', updatedAt: '2026-12-06T11:00:00Z' };
+		const run = { name: 'vik-1001-impl', family: 'task-implement', agent: 'claude-opus', state: 'active', phase: null, restartable: true, generation: 1, createdAt: '2026-12-06T11:00:00Z', updatedAt: '2026-12-06T11:00:00Z' };
 		const clock = [Date.parse('2026-12-06T12:05:00Z'), Date.parse('2026-12-06T15:00:00Z')];
 		const now = vi.fn(() => clock.shift()!);
 		const { unmount } = setup({ thread: thread({ entries: [entry(1)], runs: [run] }), now, clockMs: CLOCK_TEST_MS });

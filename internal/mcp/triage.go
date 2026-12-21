@@ -15,7 +15,7 @@ import (
 
 // The cluster triage identity's tools.
 const (
-	ToolFileTriageTask  = "file_triage_task"
+	ToolFileTriageTask  = store.TriageFileTool
 	ToolFindTriageTasks = "find_triage_tasks"
 )
 
@@ -254,10 +254,9 @@ func (s *Server) fileTriageTask(ctx context.Context, _ int64, raw json.RawMessag
 	if err := c.Validate(); err != nil {
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 	}
-	_, dup, err := s.reads.Commands.AcceptAgentCommand(ctx, c)
+	_, dup, err := s.reads.Commands.AcceptAgentCommand(ctx, c, store.RunBudget)
 	if errors.Is(err, store.ErrAgentCommandLimit) {
-		return nil, fail(ResultRefused, "the cluster triage reached its limit of %d filed tasks per %s, retry later",
-			store.MaxAgentProjectCommands, store.AgentCommandWindow)
+		return nil, limitRefusal(err)
 	}
 	if err != nil {
 		return nil, s.unavailable("inbox", err)
@@ -278,7 +277,7 @@ func withFingerprint(description, fp string) string {
 	return strings.TrimRight(description, "\n") + "\n\n" + line
 }
 
-// triageTaskKey is the task key of Gordon task id when it is a cluster
+// triageTaskKey is the Gordon id of Gordon task id when it is a cluster
 // triage task (it carries the label); any other task is refused the same
 // whether or not it exists, so the identity learns nothing of other
 // tasks.
@@ -298,5 +297,5 @@ func (s *Server) triageTaskKey(ctx context.Context, id int64) (int64, *toolError
 	case !labelled:
 		return 0, refused
 	}
-	return row.Key, nil
+	return row.ID, nil
 }

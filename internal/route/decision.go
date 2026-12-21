@@ -126,6 +126,10 @@ type Run struct {
 	// prompt quotes the task and its comments, which the runs table keeps
 	// only until body retention.
 	Task *kelos.Task `json:"-"`
+	// RestartOf is, for a restart command's run, the failed run's stored
+	// Task, which the run copies under its own name instead of a Task
+	// built from the delivery (dispatch.RestartTask). Not recorded.
+	RestartOf *kelos.Task `json:"-"`
 }
 
 // State is the fresh upstream state a decision reads: Gordon re-reads the
@@ -138,7 +142,7 @@ type State struct {
 	// (Reads.LinkedTask); nil when unread.
 	PRTask *PRTask `json:"pr_task,omitempty"`
 	// TaskResources are the fresh task's row's cores and memory choices
-	// (Task's, by its task key), which a run on the task takes before
+	// (Task's, by its Gordon id), which a run on the task takes before
 	// the configured defaults: empty for a task without a row or a choice, nil when
 	// unread.
 	TaskResources *Resources `json:"task_resources,omitempty"`
@@ -207,6 +211,9 @@ type State struct {
 	// branch update of an earlier head (Reads.BaseUpdate); nil for any
 	// other head or when unread.
 	BaseUpdate *BaseUpdate `json:"base_update,omitempty"`
+	// LatestRun is the task's latest run a restart restarts, read for a
+	// restart command (Reads.LatestRun); nil unread.
+	LatestRun *LatestRun `json:"latest_run,omitempty"`
 }
 
 // PRHistory is what the review-round caps count rounds from.
@@ -254,10 +261,6 @@ type Ledger interface {
 	// TaskDeleted reports whether a task's row was deleted (the
 	// delete command): a second delete changes nothing.
 	TaskDeleted(taskID int64) bool
-	// RunTask is the Gordon id a task's new runs are named and branched
-	// by (run.Identity.GordonTaskID): its row's, a task without a row
-	// given one from seed first.
-	RunTask(taskID int64, seed TaskSeed) int64
 }
 
 // overall is the strongest family outcome, by precedence.

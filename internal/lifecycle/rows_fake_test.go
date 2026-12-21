@@ -4,13 +4,11 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/sperano/gordon/internal/store"
 )
 
-// fakeRows are task rows by task key, with their status, as the store's
-// TaskByKey reads them (pgx.ErrNoRows for a key naming none); err fails
+// fakeRows are task rows by Gordon id, with their status, as the store's
+// TaskByID reads them (store.ErrNoTask for an id naming none); err fails
 // every read, and reads counts them.
 type fakeRows struct {
 	status map[int64]store.TaskStatus
@@ -18,19 +16,16 @@ type fakeRows struct {
 	reads  int
 }
 
-// fakeRowGordonID is how far a fakeRows row's Gordon id is from its key.
-const fakeRowGordonID = 1000
-
-func (f *fakeRows) TaskByKey(_ context.Context, id int64) (int64, store.TaskRow, error) {
+func (f *fakeRows) TaskByID(_ context.Context, id int64) (store.TaskRow, error) {
 	f.reads++
 	if f.err != nil {
-		return 0, store.TaskRow{}, f.err
+		return store.TaskRow{}, f.err
 	}
 	s, ok := f.status[id]
 	if !ok {
-		return 0, store.TaskRow{}, pgx.ErrNoRows
+		return store.TaskRow{}, store.ErrNoTask
 	}
-	return id + fakeRowGordonID, store.TaskRow{Key: id, Status: s}, nil
+	return store.TaskRow{ID: id, Status: s}, nil
 }
 
 // TaskAgent reads the agent of the task's row, store.ErrNoTaskRow

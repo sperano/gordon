@@ -3,9 +3,12 @@
 // environment) over the store, at most one running build per key,
 // branch-head requests coalesced into one pending row per key and branch,
 // gated by the catalogue's required checks and, behind another build of
-// their key, by a quiet window. Across every key, at most a configured
-// number of builds run at once (WithMaxRunning), so a merge touching many
-// images does not flood the builders. It talks to
+// their key, by a quiet window. A key also stays held while a Task of
+// one of its builds has not ended though its row moved on (WithLiveTasks),
+// so a build never runs beside an earlier one of its key. Across every
+// key, at most a configured number of builds run at once
+// (WithMaxRunning), so a merge touching many images does not flood the
+// builders. It talks to
 // neither Kubernetes nor GitHub: starting a build goes through a Runner,
 // check runs through Heads. The store is the truth; the only state the
 // scheduler keeps between calls is the requeues a start could not write,
@@ -151,6 +154,9 @@ type Scheduler struct {
 	backoff        Backoff
 	// maxRunning caps the builds running at once, across every key.
 	maxRunning int
+	// live lists the build Tasks still running (WithLiveTasks); nil:
+	// only the running rows hold their key.
+	live LiveTasks
 	// lease is the worker lease a tick claims under: its holder and how
 	// long each tick takes it for.
 	lease Lease

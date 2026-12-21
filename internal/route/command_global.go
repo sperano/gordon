@@ -19,7 +19,7 @@ const ReasonGlobalTask = "global-task"
 
 // ChatSpec is a global Session action's fixed message and runtime contract.
 type ChatSpec struct {
-	// Task is the global chat task's task key (its owner message is the
+	// Task is the global chat task's Gordon id (its owner message is the
 	// command's transcript entry); 0 only in a chat-session action the
 	// retired taskless chat command queued, whose owner message the
 	// executor records.
@@ -47,7 +47,7 @@ func (r Router) globalTaskCommand(ev event.Event, t event.Task) Decision {
 }
 
 // chat posts the command's text to the global Session: a chat-session
-// action valued value, for the global chat task keyed task, refused
+// action valued value, for the global chat task of Gordon id task, refused
 // without a global Session.
 func (r Router) chat(ev event.Event, task int64, value string) Decision {
 	fd := r.family(run.TaskCommand, "")

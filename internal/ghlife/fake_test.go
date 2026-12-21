@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/lifecycle/lifecycletest"
 	"github.com/sperano/gordon/internal/profile"
@@ -304,26 +303,24 @@ func (l *lockCount) WithTargetLock(ctx context.Context, target string, fn func(c
 // attempts recorded.
 var fakeNow = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 
-// taskIDs are the Gordon ids of tasks by task key; err fails every read.
+// taskIDs are the task rows by Gordon id; err fails every read.
 type taskIDs struct {
-	ids map[int64]int64
+	ids map[int64]bool
 	err error
 }
 
-func (t taskIDs) TaskByKey(_ context.Context, taskID int64) (int64, store.TaskRow, error) {
+func (t taskIDs) TaskByID(_ context.Context, id int64) (store.TaskRow, error) {
 	if t.err != nil {
-		return 0, store.TaskRow{}, t.err
+		return store.TaskRow{}, t.err
 	}
-	id, ok := t.ids[taskID]
-	if !ok {
-		return 0, store.TaskRow{}, pgx.ErrNoRows
+	if !t.ids[id] {
+		return store.TaskRow{}, store.ErrNoTask
 	}
-	return id, store.TaskRow{Key: taskID}, nil
+	return store.TaskRow{ID: id}, nil
 }
 
-// pages link a web app on which the tasks of keys 5 and 7 are Gordon's 41
-// and 43.
-var pages = lifecycle.Links{Web: "https://gordon.example", Tasks: taskIDs{ids: map[int64]int64{5: 41, 7: 43}}}
+// pages link a web app on which tasks 5 and 7 exist.
+var pages = lifecycle.Links{Web: "https://gordon.example", Tasks: taskIDs{ids: map[int64]bool{5: true, 7: true}}}
 
 func executor(f *fakeGitHub, runs fakeRuns) (*Executor, *lockCount) {
 	l := &lockCount{}

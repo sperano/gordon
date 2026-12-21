@@ -36,6 +36,7 @@ var workerTables = []string{
 	"alert_firings",
 	"agent_sessions",
 	"agent_subtasks",
+	"ask_drafts",
 	"builder_probes",
 	"decisions",
 	"doing_entries",
@@ -84,6 +85,9 @@ var workerUpdates = map[string]string{
 	// A task's Doing state, which releases before the Doing routing went
 	// wrote with every decision of it: kept while their pods may run.
 	"doing_entries": "entry, in_doing, updated_at",
+	// An ask's draft is replaced by the text its turn streamed since;
+	// its key, task and author are fixed.
+	"ask_drafts": "body, updated_at",
 	// The task sync rewrites a task row's fields, never its ids; the
 	// owner's set-fix-suggestions command sets its fix-suggestions flag.
 	// A runtime role clears the archive mark of a task, never sets it (only the retired import did, as the schema owner),
@@ -147,11 +151,12 @@ var workerUpdates = map[string]string{
 	// An alert cause's counts, pending events, queue and cooldown follow
 	// the intake and the alert pass; its key and first sighting are
 	// fixed. A firing's resolution is set once; a batch's task once,
-	// in the transaction that inserts it.
+	// in the transaction that inserts it, and its settlement once, by
+	// the alert pass.
 	"alert_causes": "alertname, severity, fire_count, fired_pending, last_fired_at, resolved_pending, " +
 		"last_resolved_at, queued_at, dispatched_at, batch_id, updated_at",
 	"alert_firings": "resolved_at",
-	"alert_batches": "task_id",
+	"alert_batches": "task_id, settled_at",
 	// A builder's probe is replaced by its next; its platform is fixed.
 	"builder_probes": "address, state, workers, error, checked_at, since",
 	// The global Session's row: the worker records the Session it saw
@@ -184,11 +189,13 @@ var workerUpdates = map[string]string{
 // (or cleared by its mark-ready), and the rate limit readings past their
 // retention, and the unfinished check runs a readiness read replaces or
 // that went unread too long, and the resolved alert firings past their
-// retention, and the probes of builders no longer configured; the rest
-// is history.
+// retention, and the probes of builders no longer configured, and an
+// ask's draft once its reply is recorded or its ask or chat is
+// dead-lettered; the rest is history.
 var workerDeletes = []string{
 	"agent_sessions",
 	"alert_firings",
+	"ask_drafts",
 	"builder_probes",
 	"github_rate_limit_readings",
 	"post_merge_steps",
@@ -229,8 +236,8 @@ var workerAttachmentTables = []string{
 
 // gordonTables are every table the schema has: a role's grants on them
 // are revoked before its mode's are applied.
-var gordonTables = append(append(append(append(append(append(slices.Clone(versionTables), "inbox"), workerTables...),
-	webOwnTables...), attachmentTables...), uploadTables...), notificationTables...)
+var gordonTables = append(append(append(append(append(append(append(slices.Clone(versionTables), "inbox"), workerTables...),
+	webOwnTables...), tagTables...), attachmentTables...), uploadTables...), notificationTables...)
 
 // versionTables are the migration tracks' version tables: every role
 // reads them (readiness, the /v2/ health endpoint).
@@ -394,7 +401,7 @@ const receiverSettingsColumns = "color, default_agent, default_mode, default_eff
 // receiverTaskColumns are the tasks columns the receiver's /v2/ API reads:
 // the ids a transcript or a command resolves, and the fields a status
 // read answers.
-const receiverTaskColumns = "id, task_key, project, title, status, mode, agent, effort, flag_local, origin, " +
+const receiverTaskColumns = "id, project, title, status, mode, agent, effort, flag_local, origin, " +
 	"flag_manual_steps, flag_fix_suggestions"
 
 // receiverColumns are the inbox columns the receiver writes: the verified
@@ -496,6 +503,8 @@ func workerGrants(name, revoke, usage string) []string {
 		"GRANT SELECT, UPDATE (" + workerInboxColumns + ") ON inbox TO " + role,
 		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role,
 		"GRANT SELECT ON " + strings.Join(uploadTables, ", ") + " TO " + role,
+		"GRANT SELECT (" + tagColumns + ") ON tags TO " + role,
+		"GRANT SELECT (" + taskTagColumns + ") ON task_tags TO " + role,
 		"GRANT SELECT, INSERT ON " + strings.Join(workerAttachmentTables, ", ") + " TO " + role}
 	stmts = append(stmts, workerPushGrants(role)...)
 	for _, t := range workerTables {

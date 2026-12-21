@@ -70,7 +70,7 @@ func TestSetModeStoresASetMode(t *testing.T) {
 			s := commandStore()
 			wantData(t, run(t, s, `mutation { `+c.mutation+` { task command duplicate } }`),
 				`{"setMode":{"task":"1","command":"set-mode","duplicate":false}}`)
-			c.want.Key, c.want.Task = "web-k", 1001
+			c.want.Key, c.want.Task = "web-k", 1
 			if !reflect.DeepEqual(s.Commands, []event.Command{c.want}) {
 				t.Fatalf("commands %+v, want %+v", s.Commands, c.want)
 			}

@@ -35,7 +35,7 @@ func TestSiblingsOfATaskWithoutParentIsEmpty(t *testing.T) {
 
 func TestSiblingsFailWithTheParentsRead(t *testing.T) {
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0), {ID: 2, Row: store.TaskRow{
-		Key: 1002, Status: "archived", Mode: store.ModeDo}}, view(3, store.StatusRunning, 0)},
+		ID: 2, Status: "archived", Mode: store.ModeDo}}, view(3, store.StatusRunning, 0)},
 		Relations: []store.TaskRelation{{Task: 1, Kind: store.RelationParent, Other: 3},
 			{Task: 2, Kind: store.RelationParent, Other: 3}}}
 	wantError(t, run(t, s, `{ task(id: 1) { siblings { id } } }`), `task 2: unknown status "archived"`,
@@ -43,12 +43,12 @@ func TestSiblingsFailWithTheParentsRead(t *testing.T) {
 }
 
 func streamsStore() *graphtest.Store {
-	run := json.RawMessage(`{"taskName":"vik-1001-impl","phase":"running"}`)
+	run := json.RawMessage(`{"taskName":"grdn-1-impl","phase":"running"}`)
 	return &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0)},
-		Streams: map[int64][]store.RunStreamView{1001: {
-			{TaskUID: "aa", RunName: "vik-1001-impl", TaskID: 1001, Ended: store.StreamRunFinished, Events: 3,
+		Streams: map[int64][]store.RunStreamView{1: {
+			{TaskUID: "aa", RunName: "grdn-1-impl", TaskID: 1001, Ended: store.StreamRunFinished, Events: 3,
 				Dropped: 2, SourceDropped: 1, CreatedAt: created, UpdatedAt: updated},
-			{TaskUID: "bb", RunName: "vik-1001-impl", TaskID: 1001, Run: run, Events: 1, CreatedAt: updated,
+			{TaskUID: "bb", RunName: "grdn-1-impl", TaskID: 1001, Run: run, Events: 1, CreatedAt: updated,
 				UpdatedAt: updated, Attempts: []store.RunAttempt{{ID: "a1", Body: json.RawMessage(`{"id":"a1"}`)},
 					{ID: "a2", Body: json.RawMessage(`{"id":"a2"}`)}}}}},
 		Events: map[string][]store.StoredRunEvent{"bb": {
@@ -61,9 +61,9 @@ func TestTaskRunStreamsAnswerEveryField(t *testing.T) {
 	a := run(t, streamsStore(), `{ task(id: 1) { runStreams { taskUid runName run attempts events dropped
 		sourceDropped ended createdAt updatedAt } } }`)
 	wantData(t, a, `{"task":{"runStreams":[
-		{"taskUid":"aa","runName":"vik-1001-impl","run":null,"attempts":[],"events":3,"dropped":2,
+		{"taskUid":"aa","runName":"grdn-1-impl","run":null,"attempts":[],"events":3,"dropped":2,
 		"sourceDropped":1,"ended":"run_finished","createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-02T11:30:00Z"},
-		{"taskUid":"bb","runName":"vik-1001-impl","run":"{\"taskName\":\"vik-1001-impl\",\"phase\":\"running\"}",
+		{"taskUid":"bb","runName":"grdn-1-impl","run":"{\"taskName\":\"grdn-1-impl\",\"phase\":\"running\"}",
 		"attempts":["{\"id\":\"a1\"}","{\"id\":\"a2\"}"],"events":1,"dropped":0,"sourceDropped":0,"ended":"",
 		"createdAt":"2026-12-02T11:30:00Z","updatedAt":"2026-12-02T11:30:00Z"}]}}`)
 }
@@ -72,7 +72,7 @@ func TestTaskRunStreamsAreTheMostRecent(t *testing.T) {
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0)},
 		Streams: map[int64][]store.RunStreamView{}}
 	for i := range graph.MaxTaskRunStreams + 1 {
-		s.Streams[1001] = append(s.Streams[1001], store.RunStreamView{TaskUID: fmt.Sprintf("%x", i+1)})
+		s.Streams[1] = append(s.Streams[1], store.RunStreamView{TaskUID: fmt.Sprintf("%x", i+1)})
 	}
 	var got struct {
 		Task struct{ RunStreams []struct{ TaskUID string } }

@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,26 +27,33 @@ type Store struct {
 	Runs      map[int64][]store.RunView
 	PRs       []store.PRLink
 	Entries   map[int64][]store.TranscriptRecord // by Gordon id
-	Streams   map[int64][]store.RunStreamView    // by task key, oldest first
+	Streams   map[int64][]store.RunStreamView    // by task id, oldest first
+	// Drafts are the ask drafts by task id, in any order: AskDrafts sorts
+	// them by key, bytewise, as the store does.
+	Drafts map[int64][]store.AskDraft
 	// Builds are the image builds, in any order; Builders the builders'
 	// probes, by platform.
 	Builds   []store.ImageBuild
 	Builders []store.BuilderProbe
+	// BuildNodes are the nodes the build Tasks ran on, by Task name.
+	BuildNodes map[string]string
 	// BuildStreams are the build Tasks' streams, by Task name.
 	BuildStreams map[string]store.RunStreamView
 	Events       map[string][]store.StoredRunEvent // by Task UID, in stream order
 	Usage        map[string][]store.AttemptUsage   // by Task UID, by attempt
 	Slots        map[string]store.SlotUse          // by project
-	PRFiles      map[int64][]string                // open PRs' files, by task key
+	PRFiles      map[int64][]string                // open PRs' files, by task id
 	// Settings are the projects' settings, by project.
 	Settings map[string]store.ProjectSettings
+	// TagColors are the owner's tags' colors, by name (SetTaskTags).
+	TagColors map[string]string
 	// Global is the global chat Session's row.
 	Global store.GlobalSession
 	// SettingsNow is the UpdatedAt an edit of a project's settings gets.
 	SettingsNow time.Time
 	// Asks are the ask lanes' activity, by "<project>/<session>".
 	Asks map[string]store.AskActivity
-	// Subtasks are the agent subtasks of each parent, by task key.
+	// Subtasks are the agent subtasks of each parent, by Gordon id.
 	Subtasks map[int64]route.AgentSubtasks
 	// Attachments are the imported attachments, by Gordon task id;
 	// Content their content, by attachment id.
@@ -104,17 +112,10 @@ func (s *Store) read(name string) error {
 func (s *Store) view(id int64) (store.TaskView, bool) {
 	for _, v := range s.Views {
 		if v.ID == id {
-			return keyed(v), true
+			return v, true
 		}
 	}
 	return store.TaskView{}, false
-}
-
-// keyed is v with its task key, as the store's reads give it: the one
-// the view sets, else its Gordon id.
-func keyed(v store.TaskView) store.TaskView {
-	v.Row.Key = cmp.Or(v.Row.Key, v.ID)
-	return v
 }
 
 // TaskView implements graph.Store.
@@ -144,7 +145,7 @@ func (s *Store) Tasks(_ context.Context, q store.TaskQuery) ([]store.TaskView, m
 		selected := slices.Contains(q.Statuses, v.Row.Status) || (q.ApprovalAnyStatus && v.AwaitingApproval)
 		if selected && (q.Project == "" || v.Row.Project == q.Project) &&
 			!v.Deleted && !(q.HideArchived && s.Marks[v.Row.Project].Archived) && !(q.Actionable && s.notActionable(v)) {
-			all = append(all, keyed(v))
+			all = append(all, v)
 		}
 	}
 	// Each lane keeps its most recently changed, as the store ranks them;
@@ -342,7 +343,7 @@ func (s *Store) PullRequestsOf(_ context.Context, ids []int64) ([]store.PRLink, 
 			continue
 		}
 		for _, l := range s.PRs {
-			if l.TaskID == v.Row.Key {
+			if l.TaskID == v.ID {
 				l.TaskID = id
 				out = append(out, l)
 			}
@@ -371,6 +372,18 @@ func (s *Store) TaskTranscript(_ context.Context, id, after int64, limit int) ([
 			out = append(out, e)
 		}
 	}
+	return out, nil
+}
+
+// AskDrafts implements graph.Store.
+func (s *Store) AskDrafts(_ context.Context, task int64) ([]store.AskDraft, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("AskDrafts"); err != nil {
+		return nil, err
+	}
+	out := append([]store.AskDraft(nil), s.Drafts[task]...)
+	slices.SortFunc(out, func(a, b store.AskDraft) int { return strings.Compare(a.Key, b.Key) })
 	return out, nil
 }
 

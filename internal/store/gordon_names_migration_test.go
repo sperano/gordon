@@ -56,7 +56,9 @@ func TestGordonNamesMigration(t *testing.T) {
 	storetest.Exec(t, dbURL, `INSERT INTO run_completions (name, inbox_id, family, phase) VALUES
 		('impl', $1, 'vikunja-followup', 'Succeeded')`, done)
 
-	if _, err := s.Migrate(ctx); err != nil {
+	// Up to the re-key by Gordon id, which would move task 7 (no row)
+	// out of every task's way.
+	if err := s.MigrateOnBefore(ctx, gordonNamesMigration, untilRekey); err != nil {
 		t.Fatal(err)
 	}
 

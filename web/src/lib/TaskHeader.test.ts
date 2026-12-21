@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import TaskHeader from './TaskHeader.svelte';
 import { thread } from './thread.fixture';
 
@@ -166,6 +166,23 @@ describe('TaskHeader', () => {
 		done.unmount();
 		const archived = render(TaskHeader, { task: { ...t.task, archived: true }, relations: t.relations, pullRequests: [], priority: api });
 		expect(archived.queryByRole('group', { name: 'Priority' })).toBeNull();
+	});
+
+	it("shows the task's tags, editable only with an API on a task that is not archived", () => {
+		const t = thread();
+		const task = { ...t.task, tags: [{ name: 'web', color: '#000001' }] };
+		const api = { list: async () => [], set: async () => ({ id: '1', tags: [] }), update: vi.fn(), remove: vi.fn() };
+		const shown = render(TaskHeader, { task, relations: t.relations, pullRequests: [] });
+		expect(shown.getByTitle('Tag web').textContent).toBe('web');
+		expect(shown.queryByRole('group', { name: 'Tags' })).toBeNull();
+		shown.unmount();
+		const editable = render(TaskHeader, { task, relations: t.relations, pullRequests: [], tags: api });
+		expect(editable.getAllByTitle('Tag web')).toHaveLength(1);
+		expect(editable.getByRole('group', { name: 'Tags' })).toBeTruthy();
+		editable.unmount();
+		const archived = render(TaskHeader, { task: { ...task, archived: true }, relations: t.relations, pullRequests: [], tags: api });
+		expect(archived.getByTitle('Tag web').textContent).toBe('web');
+		expect(archived.queryByRole('group', { name: 'Tags' })).toBeNull();
 	});
 
 	it('links each build of its merges on the builds page, with its state', () => {

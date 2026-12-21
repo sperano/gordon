@@ -49,7 +49,7 @@ func TestCursorStringSortsTheRuns(t *testing.T) {
 	}
 }
 
-// runStore is a stream store with task 1's run streams (task key
+// runStore is a stream store with task 1's run streams (Gordon id
 // 2001) and their events.
 func runStore(streams ...store.RunStreamView) *graphtest.Store {
 	s := streamStore()

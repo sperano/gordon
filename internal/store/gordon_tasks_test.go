@@ -8,11 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
@@ -48,7 +44,7 @@ func TestWorkerRoleCreatesAGordonOnlyTaskAndQueuesItsFirstMessage(t *testing.T) 
 	if err := ws.SetTaskLabel(ctx, id, "local", "eric", true, true); err != nil {
 		t.Fatalf("worker trusted SetTaskLabel = %v", err)
 	}
-	if g, _, err := owner.GordonTaskByKey(ctx, id); err != nil || !reflect.DeepEqual(g.Labels,
+	if g, _, err := owner.GordonTaskByID(ctx, id); err != nil || !reflect.DeepEqual(g.Labels,
 		[]store.TaskLabel{{Title: "discuss"}, {Title: "local", CreatedBy: "eric"}}) {
 		t.Fatalf("labels after a trusted add = %+v, %v; want local taken over by eric", g.Labels, err)
 	}
@@ -61,8 +57,8 @@ func TestWorkerRoleCreatesAGordonOnlyTaskAndQueuesItsFirstMessage(t *testing.T) 
 	if err := ws.SetGordonAgent(ctx, id, "claude-opus"); err != nil {
 		t.Fatalf("worker SetGordonAgent = %v", err)
 	}
-	if _, err := ws.SetKeyedRelation(ctx, id, store.RelationActionParentTask, 2309, true); err != nil {
-		t.Fatalf("worker SetKeyedRelation remove = %v", err)
+	if _, err := ws.SetTaskRelation(ctx, id, store.RelationActionParentTask, 2309, true); err != nil {
+		t.Fatalf("worker SetTaskRelation remove = %v", err)
 	}
 	if err := ws.CloseGordonTask(ctx, id); err != nil {
 		t.Fatalf("worker CloseGordonTask = %v", err)
@@ -94,12 +90,11 @@ func newGordon(t *testing.T, s *store.Store, key string, rels ...store.KeyedRela
 // gordonIDFloor is migration 0043's floor of Gordon-only task ids.
 const gordonIDFloor = 1000000
 
-// TestGordonOnlyIDsAboveTheFloor: Gordon ids drawn one per seeded
-// task run in the imported keys' range, yet a Gordon-only task created
-// after them takes an id at or above the floor, clear of every imported
-// key, and no row can take a key another task holds.
+// TestGordonOnlyIDsAboveTheFloor: rows seeded under ids in Vikunja's
+// range leave the sequence alone: a task Gordon creates after them takes
+// an id at or above the floor.
 func TestGordonOnlyIDsAboveTheFloor(t *testing.T) {
-	s, dbURL := storetest.Open(t)
+	s, _ := storetest.Open(t)
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(1, store.StatusBacklog), taskRow(2, store.StatusBacklog),
 		taskRow(3, store.StatusBacklog), taskRow(4, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
@@ -107,44 +102,23 @@ func TestGordonOnlyIDsAboveTheFloor(t *testing.T) {
 	if id := newGordon(t, s, "task:12/floor"); id < gordonIDFloor {
 		t.Fatalf("Gordon-only id %d, want at least %d", id, gordonIDFloor)
 	}
-	conn, err := pgx.Connect(ctx, dbURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close(ctx)
-	_, err = conn.Exec(ctx, `INSERT INTO tasks (task_key, project, title, status, mode)
-		VALUES (2, 'gordon', 'T', 'backlog', 'do')`)
-	if pgErr := (*pgconn.PgError)(nil); !errors.As(err, &pgErr) || pgErr.ConstraintName != "tasks_task_key" {
-		t.Fatalf("a row taking task 2's key: %v, want the key's unique violation", err)
-	}
 }
 
-// TestTaskKeysStayApart: an imported task keeps its former Vikunja id as
-// its key, read back by it with its own Gordon id.
-func TestTaskKeysStayApart(t *testing.T) {
-	s, dbURL := storetest.Open(t)
+// TestTasksReadByTheirID: a task is read back by its Gordon id; an id no
+// row has reads nothing.
+func TestTasksReadByTheirID(t *testing.T) {
+	s, _ := storetest.Open(t)
 	id := newGordon(t, s, "task:12/k")
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(2309, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE task_key = 2309 AND id <> task_key`); n != 1 {
-		t.Fatal("an imported task's key is its Gordon id")
+	for _, want := range []int64{2309, id} {
+		if g, ok, err := s.GordonTaskByID(ctx, want); !ok || err != nil || g.ID != want || g.Row.ID != want {
+			t.Fatalf("GordonTaskByID(%d) = %d (row %d), %v, %v", want, g.ID, g.Row.ID, ok, err)
+		}
 	}
-	if g, ok, err := s.GordonTaskByKey(ctx, 2309); !ok || err != nil || g.ID != gordonID(t, s, 2309) || g.Row.Key != 2309 {
-		t.Fatalf("GordonTaskByKey(imported task) = %d (key %d), %v, %v; want Gordon id %d, key 2309", g.ID, g.Row.Key,
-			ok, err, gordonID(t, s, 2309))
-	}
-	if g, ok, err := s.GordonTaskByKey(ctx, id); !ok || err != nil || g.ID != id || g.Row.Key != id {
-		t.Fatalf("GordonTaskByKey(Gordon-only task) = %d (key %d), %v, %v; want %d", g.ID, g.Row.Key, ok, err, id)
-	}
-	if _, ok, err := s.GordonTaskByKey(ctx, 99999); ok || err != nil {
-		t.Fatalf("GordonTaskByKey(none) = %v, %v; want not found", ok, err)
-	}
-	if got, err := s.TaskIDByKey(ctx, 2309); err != nil || got != gordonID(t, s, 2309) {
-		t.Fatalf("TaskIDByKey = %d, %v", got, err)
-	}
-	if _, err := s.TaskIDByKey(ctx, 99999); !errors.Is(err, store.ErrNoTask) {
-		t.Fatalf("TaskIDByKey(none) = %v", err)
+	if _, ok, err := s.GordonTaskByID(ctx, 99999); ok || err != nil {
+		t.Fatalf("GordonTaskByID(none) = %v, %v; want not found", ok, err)
 	}
 }
 
@@ -160,14 +134,14 @@ func TestSetTaskLabel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	g, _, _ := s.GordonTaskByKey(ctx, id)
+	g, _, _ := s.GordonTaskByID(ctx, id)
 	if want := []store.TaskLabel{{"auto-merge", "eric"}, {"manual steps after merge", "g"}}; !reflect.DeepEqual(g.Labels, want) || !g.Row.ManualSteps {
 		t.Fatalf("labels %+v (manual steps %v), want %+v and the flag", g.Labels, g.Row.ManualSteps, want)
 	}
 	if err := s.SetTaskLabel(ctx, id, "manual steps after merge", "", false, false); err != nil {
 		t.Fatal(err)
 	}
-	if g, _, _ = s.GordonTaskByKey(ctx, id); len(g.Labels) != 1 || g.Row.ManualSteps {
+	if g, _, _ = s.GordonTaskByID(ctx, id); len(g.Labels) != 1 || g.Row.ManualSteps {
 		t.Fatalf("labels %+v (manual steps %v), want only auto-merge, flag off", g.Labels, g.Row.ManualSteps)
 	}
 	if ok, err := s.HasTaskLabel(ctx, id, "auto-merge"); !ok || err != nil {
@@ -176,14 +150,14 @@ func TestSetTaskLabel(t *testing.T) {
 	if err := s.SetTaskLabel(ctx, id, "auto-merge", "trusted", true, true); err != nil {
 		t.Fatal(err)
 	}
-	if g, _, _ = s.GordonTaskByKey(ctx, id); !reflect.DeepEqual(g.Labels, []store.TaskLabel{{"auto-merge", "trusted"}}) {
+	if g, _, _ = s.GordonTaskByID(ctx, id); !reflect.DeepEqual(g.Labels, []store.TaskLabel{{"auto-merge", "trusted"}}) {
 		t.Fatalf("labels %+v after a trusted add, want the trusted creator's", g.Labels)
 	}
 	importTaskAs(t, s, dbURL, 2309, "eric")
 	if err := s.SetTaskLabel(ctx, 2309, "local", "gordon-bot", true, false); err != nil {
 		t.Fatalf("label on an imported task: %v", err)
 	}
-	if g, _, err := s.GordonTaskByKey(ctx, 2309); err != nil || !g.Row.Local ||
+	if g, _, err := s.GordonTaskByID(ctx, 2309); err != nil || !g.Row.Local ||
 		!reflect.DeepEqual(g.Labels, []store.TaskLabel{{"local", "gordon-bot"}}) {
 		t.Fatalf("imported task: labels %+v (local %v), %v; want local by gordon-bot and the flag", g.Labels,
 			g.Row.Local, err)
@@ -193,7 +167,7 @@ func TestSetTaskLabel(t *testing.T) {
 	}
 }
 
-// importTaskAs records the task keyed id as the retired Vikunja import
+// importTaskAs records Gordon task id as the retired Vikunja import
 // left it, created by creator (its created_by column), with a
 // description holding triageText, and returns its Gordon id.
 func importTaskAs(t *testing.T, s *store.Store, dbURL string, id int64, creator string) int64 {
@@ -201,44 +175,44 @@ func importTaskAs(t *testing.T, s *store.Store, dbURL string, id int64, creator 
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{withDescription(taskRow(id, store.StatusBacklog), triageText)}, nil); err != nil {
 		t.Fatalf("SyncTasks %d: %v", id, err)
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET created_by = $2 WHERE task_key = $1`, id, creator)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET created_by = $2 WHERE id = $1`, id, creator)
 	return gordonID(t, s, id)
 }
 
 // triageText is the description an imported task of these tests holds.
 const triageText = "fp a/B/c/D"
 
-// TestGordonTaskByKeyReadsAnImportedTask: a task imported from Vikunja
-// reads by its key (its former Vikunja id) with its Gordon id, its creator from its
-// created_by column, its auto-merge flag and its labels; a task only seeded (no
+// TestGordonTaskByIDReadsAnImportedTask: a task imported from Vikunja
+// reads by its Gordon id with its creator from its created_by column,
+// its auto-merge flag and its labels; a task only seeded (no
 // created_by) has no creator.
-func TestGordonTaskByKeyReadsAnImportedTask(t *testing.T) {
+func TestGordonTaskByIDReadsAnImportedTask(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	gid := importTaskAs(t, s, dbURL, 2309, "eric")
 	storetest.Exec(t, dbURL, `UPDATE tasks SET flag_auto_merge = true WHERE id = $1`, gid)
 	if err := s.SetTaskLabel(ctx, 2309, "auto-merge", "eric", true, true); err != nil {
 		t.Fatal(err)
 	}
-	g, ok, err := s.GordonTaskByKey(ctx, 2309)
+	g, ok, err := s.GordonTaskByID(ctx, 2309)
 	if !ok || err != nil {
-		t.Fatalf("GordonTaskByKey = %v, %v", ok, err)
+		t.Fatalf("GordonTaskByID = %v, %v", ok, err)
 	}
-	if g.ID != gid || g.Row.Key != 2309 || g.Creator != "eric" || !g.Row.AutoMerge || g.Description != triageText ||
+	if g.ID != gid || g.Row.ID != 2309 || g.Creator != "eric" || !g.Row.AutoMerge || g.Description != triageText ||
 		!reflect.DeepEqual(g.Labels, []store.TaskLabel{{"auto-merge", "eric"}}) {
 		t.Fatalf("task %+v; want Gordon id %d, key 2309, creator eric, auto-merge, its description and label", g, gid)
 	}
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(2310, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if g, ok, err := s.GordonTaskByKey(ctx, 2310); !ok || err != nil || g.Creator != "" || g.Row.AutoMerge {
+	if g, ok, err := s.GordonTaskByID(ctx, 2310); !ok || err != nil || g.Creator != "" || g.Row.AutoMerge {
 		t.Fatalf("synced task: creator %q, auto-merge %v, %v, %v; want none", g.Creator, g.Row.AutoMerge, ok, err)
 	}
 }
 
-// TestSetKeyedRelation: each relation kind is stored in Gordon's
-// one direction, by task key, read back from both sides; a repeat changes
+// TestSetTaskRelation: each relation kind is stored in Gordon's
+// one direction, by Gordon id, read back from both sides; a repeat changes
 // nothing, a removal deletes it, an unknown kind fails.
-func TestSetKeyedRelation(t *testing.T) {
+func TestSetTaskRelation(t *testing.T) {
 	s, _ := storetest.Open(t)
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(2309, store.StatusDone)}, nil); err != nil {
 		t.Fatal(err)
@@ -248,39 +222,39 @@ func TestSetKeyedRelation(t *testing.T) {
 	for _, c := range []struct {
 		kind  string
 		other int64
-		want  []store.KeyedRelated
+		want  []store.RelatedRef
 	}{
-		{store.RelationActionParentTask, 2309, []store.KeyedRelated{{Kind: store.RelatedParent, Key: 2309, GordonID: vik, Project: "gordon", Title: "T", Done: true}}},
-		{store.RelationActionSubtask, 2309, []store.KeyedRelated{{Kind: store.RelatedSubtask, Key: 2309, GordonID: vik, Project: "gordon", Title: "T", Done: true}}},
-		{store.RelationActionBlocked, b, []store.KeyedRelated{{Kind: store.RelatedBlockedBy, Key: b, GordonID: b, Project: "gordon", Title: "G task:12/b"}}},
-		{store.RelationActionBlocking, b, []store.KeyedRelated{{Kind: store.RelatedBlocking, Key: b, GordonID: b, Project: "gordon", Title: "G task:12/b"}}},
-		{store.RelationActionRelated, b, []store.KeyedRelated{{Kind: store.RelatedRelated, Key: b, GordonID: b, Project: "gordon", Title: "G task:12/b"}}},
+		{store.RelationActionParentTask, 2309, []store.RelatedRef{{Kind: store.RelatedParent, ID: vik, Project: "gordon", Title: "T", Done: true}}},
+		{store.RelationActionSubtask, 2309, []store.RelatedRef{{Kind: store.RelatedSubtask, ID: vik, Project: "gordon", Title: "T", Done: true}}},
+		{store.RelationActionBlocked, b, []store.RelatedRef{{Kind: store.RelatedBlockedBy, ID: b, Project: "gordon", Title: "G task:12/b"}}},
+		{store.RelationActionBlocking, b, []store.RelatedRef{{Kind: store.RelatedBlocking, ID: b, Project: "gordon", Title: "G task:12/b"}}},
+		{store.RelationActionRelated, b, []store.RelatedRef{{Kind: store.RelatedRelated, ID: b, Project: "gordon", Title: "G task:12/b"}}},
 	} {
 		for i, want := range []bool{true, false} {
-			if changed, err := s.SetKeyedRelation(ctx, a, c.kind, c.other, false); err != nil || changed != want {
+			if changed, err := s.SetTaskRelation(ctx, a, c.kind, c.other, false); err != nil || changed != want {
 				t.Fatalf("%s #%d: changed %v, %v; want %v", c.kind, i, changed, err, want)
 			}
 		}
-		if has, err := s.HasKeyedRelation(ctx, a, c.kind, c.other); !has || err != nil {
+		if has, err := s.HasTaskRelation(ctx, a, c.kind, c.other); !has || err != nil {
 			t.Fatalf("%s: has = %v, %v", c.kind, has, err)
 		}
-		if g, _, _ := s.GordonTaskByKey(ctx, a); !reflect.DeepEqual(g.Relations, c.want) {
+		if g, _, _ := s.GordonTaskByID(ctx, a); !reflect.DeepEqual(g.Relations, c.want) {
 			t.Fatalf("%s: relations %+v, want %+v", c.kind, g.Relations, c.want)
 		}
-		if changed, err := s.SetKeyedRelation(ctx, a, c.kind, c.other, true); err != nil || !changed {
+		if changed, err := s.SetTaskRelation(ctx, a, c.kind, c.other, true); err != nil || !changed {
 			t.Fatalf("%s: removal changed %v, %v", c.kind, changed, err)
 		}
-		if has, _ := s.HasKeyedRelation(ctx, a, c.kind, c.other); has {
+		if has, _ := s.HasTaskRelation(ctx, a, c.kind, c.other); has {
 			t.Fatalf("%s: still related", c.kind)
 		}
 	}
-	if _, err := s.SetKeyedRelation(ctx, a, "sibling", b, false); err == nil {
+	if _, err := s.SetTaskRelation(ctx, a, "sibling", b, false); err == nil {
 		t.Fatal("unknown kind: no error")
 	}
-	if _, err := s.HasKeyedRelation(ctx, a, "sibling", b); err == nil {
+	if _, err := s.HasTaskRelation(ctx, a, "sibling", b); err == nil {
 		t.Fatal("unknown kind read: no error")
 	}
-	if _, err := s.SetKeyedRelation(ctx, a, store.RelationActionRelated, 77, false); !errors.Is(err, store.ErrNoTask) {
+	if _, err := s.SetTaskRelation(ctx, a, store.RelationActionRelated, 77, false); !errors.Is(err, store.ErrNoTask) {
 		t.Fatalf("relation to no task: %v", err)
 	}
 }
@@ -290,10 +264,10 @@ func TestSetKeyedRelation(t *testing.T) {
 func TestRelatedPairInEitherOrder(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	a, b := newGordon(t, s, "task:12/a"), newGordon(t, s, "task:12/b")
-	if _, err := s.SetKeyedRelation(ctx, b, store.RelationActionRelated, a, false); err != nil {
+	if _, err := s.SetTaskRelation(ctx, b, store.RelationActionRelated, a, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SetKeyedRelation(ctx, a, store.RelationActionRelated, b, false); err != nil {
+	if _, err := s.SetTaskRelation(ctx, a, store.RelationActionRelated, b, false); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM task_relations WHERE task_id = $1 AND other_id = $2 AND kind = 'related'`,
@@ -301,7 +275,7 @@ func TestRelatedPairInEitherOrder(t *testing.T) {
 		t.Fatalf("%d related rows, want 1 (lower id first)", n)
 	}
 	for _, from := range []int64{a, b} {
-		if has, err := s.HasKeyedRelation(ctx, from, store.RelationActionRelated, a+b-from); !has || err != nil {
+		if has, err := s.HasTaskRelation(ctx, from, store.RelationActionRelated, a+b-from); !has || err != nil {
 			t.Fatalf("from %d: has = %v, %v", from, has, err)
 		}
 	}
@@ -317,13 +291,13 @@ func TestSetGordonAgentAndClose(t *testing.T) {
 	if err := s.SetGordonAgent(ctx, a, "claude-opus"); err != nil {
 		t.Fatal(err)
 	}
-	if g, _, _ := s.GordonTaskByKey(ctx, a); g.Row.Agent != "claude-opus" {
+	if g, _, _ := s.GordonTaskByID(ctx, a); g.Row.Agent != "claude-opus" {
 		t.Fatalf("agent %q", g.Row.Agent)
 	}
 	if err := s.SetGordonAgent(ctx, a, ""); err != nil {
 		t.Fatal(err)
 	}
-	if g, _, _ := s.GordonTaskByKey(ctx, a); g.Row.Agent != "" {
+	if g, _, _ := s.GordonTaskByID(ctx, a); g.Row.Agent != "" {
 		t.Fatalf("agent %q, want none", g.Row.Agent)
 	}
 	if err := s.SetTaskLabel(ctx, b, "Won't Do", "", true, false); err != nil {
@@ -335,7 +309,7 @@ func TestSetGordonAgentAndClose(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if g, _, _ := s.GordonTaskByKey(ctx, id); g.Row.Status != want || !g.Done() {
+		if g, _, _ := s.GordonTaskByID(ctx, id); g.Row.Status != want || !g.Done() {
 			t.Fatalf("task %d: status %s, want %s", id, g.Row.Status, want)
 		}
 	}
@@ -345,7 +319,7 @@ func TestSetGordonAgentAndClose(t *testing.T) {
 	if err := s.CloseGordonTask(ctx, b); err != nil {
 		t.Fatal(err)
 	}
-	if g, _, _ := s.GordonTaskByKey(ctx, b); g.Row.Status != store.StatusWontDo {
+	if g, _, _ := s.GordonTaskByID(ctx, b); g.Row.Status != store.StatusWontDo {
 		t.Fatalf("closed task: status %s, want won't do kept", g.Row.Status)
 	}
 	importTaskAs(t, s, dbURL, 2309, "eric")
@@ -355,7 +329,7 @@ func TestSetGordonAgentAndClose(t *testing.T) {
 	if err := s.CloseGordonTask(ctx, 2309); err != nil {
 		t.Fatal(err)
 	}
-	if g, _, _ := s.GordonTaskByKey(ctx, 2309); g.Row.Agent != "claude-opus" || g.Row.Status != store.StatusDone {
+	if g, _, _ := s.GordonTaskByID(ctx, 2309); g.Row.Agent != "claude-opus" || g.Row.Status != store.StatusDone {
 		t.Fatalf("imported task: agent %q, status %s; want claude-opus, done", g.Row.Agent, g.Row.Status)
 	}
 	if err := s.SetGordonAgent(ctx, 9, "x"); !errors.Is(err, store.ErrNoTask) {
@@ -388,8 +362,9 @@ func TestGordonTasksLabelled(t *testing.T) {
 	if err != nil || len(got) != 2 || got[0].ID != ids[1] || got[1].ID != ids[3] || got[1].Status != store.StatusBacklog {
 		t.Fatalf("labelled = %+v, %v; want tasks %d and %d", got, err, ids[1], ids[3])
 	}
-	imported := importTaskAs(t, s, dbURL, 2309, "eric")
-	if err := s.SetTaskLabel(ctx, 2309, "cluster-triage", "", true, false); err != nil {
+	// An imported task, newer by id than the tasks created above.
+	imported := importTaskAs(t, s, dbURL, newestImported, "eric")
+	if err := s.SetTaskLabel(ctx, imported, "cluster-triage", "", true, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err = s.GordonTasksLabelled(ctx, "cluster-triage", "a/B/c/D", keep, 3)
@@ -398,6 +373,10 @@ func TestGordonTasksLabelled(t *testing.T) {
 		t.Fatalf("labelled = %+v, %v; want tasks %d, %d and the imported %d", got, err, ids[1], ids[3], imported)
 	}
 }
+
+// newestImported is the id of an imported task above every id the
+// tests' created tasks draw from the sequence.
+const newestImported = 9000000
 
 // newGordonDesc creates a Gordon-only task with a description.
 func newGordonDesc(t *testing.T, s *store.Store, key, desc string) int64 {
@@ -438,20 +417,18 @@ func TestGordonOnlyTranscriptByKey(t *testing.T) {
 	}
 }
 
-// TestStatusChangeOnAGordonOnlyTask: a decision's seeded status change
-// naming a Gordon-only task's key changes its row and inserts none (no
-// task of that key is seeded).
+// TestStatusChangeOnAGordonOnlyTask: a decision's status change naming a
+// task Gordon created changes its row and inserts none.
 func TestStatusChangeOnAGordonOnlyTask(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	id := newGordon(t, s, "task:12/k")
 	accept(t, s, "k1")
 	dec := ignored()
-	dec.StatusChange = &route.StatusChange{TaskID: id, Status: route.StatusRunning,
-		Seed: &route.TaskSeed{Project: "gordon", Title: "Seed", Mode: profile.ModeImplement}}
+	dec.StatusChange = &route.StatusChange{TaskID: id, Status: route.StatusRunning}
 	if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, dec); err != nil {
 		t.Fatal(err)
 	}
-	if g, _, _ := s.GordonTaskByKey(ctx, id); g.Row.Status != store.StatusRunning || g.Row.Title != "G task:12/k" {
+	if g, _, _ := s.GordonTaskByID(ctx, id); g.Row.Status != store.StatusRunning || g.Row.Title != "G task:12/k" {
 		t.Fatalf("row %+v, want the Gordon-only task running, its title kept", g.Row)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE `+notGlobalChat); n != 1 {

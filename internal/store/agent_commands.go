@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/event"
@@ -49,62 +48,25 @@ func AgentCommand(c event.Command) (Delivery, error) {
 	return d, nil
 }
 
-// MaxAgentCommandsPerTask bounds the agent commands one task stores
-// within AgentCommandWindow: an agent in a loop, or steered by injected
-// text, cannot flood its task with comments, subtasks or label writes.
-const MaxAgentCommandsPerTask = 60
-
-// AgentCommandWindow is the sliding window MaxAgentCommandsPerTask counts
-// in, by the rows' received_at.
-const AgentCommandWindow = time.Hour
-
-// MaxAgentProjectCommands bounds the agent commands on projects of one
-// MCP tool (the cluster triage identity's filed tasks; every task
-// agent's standalone tasks), all projects together, within
-// AgentCommandWindow: a triage run steered by injected log text, or an
-// agent in a loop, cannot flood the board, nor use up the other tool's
-// room.
-const MaxAgentProjectCommands = 20
-
-// MaxAgentFiledTasksPerTask bounds, within MaxAgentProjectCommands, the
-// tasks the agents of one task file (create_task) within
-// AgentCommandWindow: one agent in a loop cannot use up the room of
-// every other task's agents.
-const MaxAgentFiledTasksPerTask = 5
-
-// ErrAgentCommandLimit refuses an agent command past its limit:
-// MaxAgentCommandsPerTask on its task, MaxAgentProjectCommands for a
-// command on a project, MaxAgentFiledTasksPerTask for a task's filed
-// tasks.
-var ErrAgentCommandLimit = errors.New("agent command limit reached")
-
-// agentLimit is one limit an agent command counts toward: at most max
-// agent commands whose delivery keys match the LIKE pattern within
-// AgentCommandWindow.
-type agentLimit struct {
-	pattern string
-	max     int
-}
-
-// AcceptAgentCommand stores the agent command c, unless a command with
-// its key is stored already (dup), with the worker's inbox columns; it
-// returns the delivery key. A new command past its limit
-// (MaxAgentCommandsPerTask on its task, MaxAgentProjectCommands for a
-// command on a project) is refused with ErrAgentCommandLimit (a
-// duplicate still answers dup).
-func (s *Store) AcceptAgentCommand(ctx context.Context, c event.Command) (string, bool, error) {
-	limit := MaxAgentCommandsPerTask
+// AcceptAgentCommand stores the agent command c of budget b, unless a
+// command with its key is stored already (dup), with the worker's inbox
+// columns; it returns the delivery key. A new command past its limit
+// (LimitCommandsPerTask on its task, LimitProjectCommands for a command
+// on a project) is refused with an *AgentLimitError (a duplicate still
+// answers dup).
+func (s *Store) AcceptAgentCommand(ctx context.Context, c event.Command, b AgentBudget) (string, bool, error) {
+	limit := LimitCommandsPerTask
 	if c.Kind() == event.CommandProject {
-		limit = MaxAgentProjectCommands
+		limit = LimitProjectCommands
 	}
 	_, pattern := agentCommandScope(c)
-	return s.acceptAgentCommand(ctx, c, agentLimit{pattern, limit})
+	return s.acceptAgentCommand(ctx, c, b, limitOf(b, limit, pattern))
 }
 
 // AgentFiledTaskKey is the key of the create-task the agents of task
 // filer store through tool under request id id: the filer in the key
-// keeps its own count (MaxAgentFiledTasksPerTask), and one task's
-// request id never answers dup for another's.
+// keeps its own count (LimitFiledTasksPerTask), and one task's request
+// id never answers dup for another's.
 func AgentFiledTaskKey(tool string, filer int64, id string) string {
 	return agentFilerPrefix(tool, filer) + id
 }
@@ -115,65 +77,67 @@ func agentFilerPrefix(tool string, filer int64) string {
 
 // AcceptAgentFiledTask is AcceptAgentCommand for a create-task the
 // agents of task filer file, keyed by AgentFiledTaskKey: it also counts
-// toward filer's MaxAgentFiledTasksPerTask.
-func (s *Store) AcceptAgentFiledTask(ctx context.Context, c event.Command, filer int64) (string, bool, error) {
-	return s.acceptAgentFiledTask(ctx, c, filer, MaxAgentProjectCommands, MaxAgentFiledTasksPerTask)
+// toward filer's LimitFiledTasksPerTask of budget b.
+func (s *Store) AcceptAgentFiledTask(ctx context.Context, c event.Command, filer int64, b AgentBudget) (string, bool, error) {
+	return s.acceptAgentFiledTask(ctx, c, filer, b, b.max(LimitProjectCommands), b.max(LimitFiledTasksPerTask))
 }
 
-func (s *Store) acceptAgentFiledTask(ctx context.Context, c event.Command, filer int64, toolMax, filerMax int) (string, bool, error) {
+func (s *Store) acceptAgentFiledTask(ctx context.Context, c event.Command, filer int64, b AgentBudget,
+	toolMax, filerMax int) (string, bool, error) {
 	prefix := agentFilerPrefix(agentKeyTool(c.Key), filer)
 	if c.Name != event.CommandCreateTask || !strings.HasPrefix(c.Key, prefix) {
 		return "", false, fmt.Errorf("%w: %q is no create-task key of task %d", event.ErrMalformed, c.Key, filer)
 	}
 	_, pattern := agentCommandScope(c)
-	return s.acceptAgentCommand(ctx, c, agentLimit{pattern, toolMax},
-		agentLimit{event.ProjectCommandKey("%", escapeLike(prefix)) + "%", filerMax})
+	return s.acceptAgentCommand(ctx, c, b, agentLimit{LimitProjectCommands, pattern, toolMax},
+		agentLimit{LimitFiledTasksPerTask, event.ProjectCommandKey("%", escapeLike(prefix)) + "%", filerMax})
 }
 
-// acceptAgentCommand stores c unless it is a duplicate or any of limits
-// is reached.
-func (s *Store) acceptAgentCommand(ctx context.Context, c event.Command, limits ...agentLimit) (string, bool, error) {
+// acceptAgentCommand stores c of budget b unless it is a duplicate or
+// any of limits is reached.
+func (s *Store) acceptAgentCommand(ctx context.Context, c event.Command, b AgentBudget,
+	limits ...agentLimit) (string, bool, error) {
 	d, err := AgentCommand(c)
 	if err != nil {
 		return "", false, err
 	}
-	return s.acceptAgentDelivery(ctx, c, d, limits...)
+	return s.acceptAgentDelivery(ctx, c, d, b, limits...)
 }
 
-// acceptAgentDelivery stores d, the delivery of the agent's command c,
-// unless it is a duplicate or any of limits is reached.
-func (s *Store) acceptAgentDelivery(ctx context.Context, c event.Command, d Delivery, limits ...agentLimit) (string, bool, error) {
-	scope, _ := agentCommandScope(c)
-	patterns := make([]string, len(limits))
-	maxes := make([]int64, len(limits))
-	for i, l := range limits {
-		patterns[i], maxes[i] = l.pattern, int64(l.max)
+// acceptAgentDelivery stores d, the delivery of the agent's command c of
+// budget b (an ask's marked with AskTokenHeader), unless it is a
+// duplicate (dup) or any of limits is reached (an *AgentLimitError, the
+// first reached).
+func (s *Store) acceptAgentDelivery(ctx context.Context, c event.Command, d Delivery, b AgentBudget,
+	limits ...agentLimit) (string, bool, error) {
+	if b == AskBudget {
+		d.Headers[AskTokenHeader] = askTokenHeaderValue
 	}
-	inserted := false
+	scope, _ := agentCommandScope(c)
+	dup := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := agentCommandLock(ctx, tx, scope); err != nil {
 			return err
 		}
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM inbox WHERE delivery_key = $1)`,
+			d.DeliveryKey).Scan(&dup); err != nil || dup {
+			return err
+		}
+		if err := exceededLimit(ctx, tx, b, limits); err != nil {
+			return err
+		}
 		var id int64
 		err := tx.QueryRow(ctx, `INSERT INTO inbox (source, delivery_key, request_key, kind, scope, headers, body)
-			SELECT $1, $2, $3, $4, $5, $6, $7
-			WHERE NOT EXISTS (SELECT 1 FROM inbox WHERE delivery_key = $2)
-			  AND NOT EXISTS (SELECT 1 FROM unnest($9::text[], $11::bigint[]) AS l(pattern, max_rows)
-			       WHERE (SELECT count(*) FROM inbox WHERE source = $1 AND headers ? $8 AND delivery_key LIKE l.pattern
-			              AND received_at > now() - make_interval(secs => $10)) >= l.max_rows)
-			ON CONFLICT DO NOTHING RETURNING id`,
-			string(d.Source), d.DeliveryKey, d.RequestKey, string(d.Kind), d.Scope, d.Headers, d.Body,
-			event.AgentCommandHeader, patterns, AgentCommandWindow.Seconds(), maxes).Scan(&id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING id`,
+			string(d.Source), d.DeliveryKey, d.RequestKey, string(d.Kind), d.Scope, d.Headers, d.Body).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
+			// Stored meanwhile under another lock scope's call.
+			dup = true
 			return nil
 		}
-		inserted = err == nil
 		return err
 	})
-	if err != nil || inserted {
-		return d.DeliveryKey, false, err
-	}
-	return s.notInserted(ctx, d.DeliveryKey)
+	return d.DeliveryKey, dup && err == nil, err
 }
 
 // agentCommandLockPrefix prefixes the advisory lock key that serializes
@@ -219,17 +183,4 @@ func agentCommandLock(ctx context.Context, tx pgx.Tx, scope string) error {
 		return fmt.Errorf("agent command lock: %w", err)
 	}
 	return nil
-}
-
-// notInserted tells why an agent command's row was not inserted: its key
-// was stored already (dup), or the task is at its limit.
-func (s *Store) notInserted(ctx context.Context, key string) (string, bool, error) {
-	var exists bool
-	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM inbox WHERE delivery_key = $1)`, key).Scan(&exists); err != nil {
-		return key, false, err
-	}
-	if !exists {
-		return key, false, ErrAgentCommandLimit
-	}
-	return key, true, nil
 }

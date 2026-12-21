@@ -76,7 +76,7 @@ func TestPostMergeStepsFamily(t *testing.T) {
 	}{
 		{name: "no steps read", task: fresh(5, 136, nil)},
 		{name: "declared only", task: fresh(5, 136, nil), steps: &route.Steps{Declared: []profile.Step{{Recipe: "onboard-apply"}}}},
-		{name: "done task", task: &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}, steps: bound()},
+		{name: "done task", task: &event.Task{ID: 5, ProjectID: 136, Done: true}, steps: bound()},
 		{name: "first waits for the go", task: fresh(5, 136, nil), steps: bound(), decided: true, outcome: route.Act,
 			actions: []string{"post-notice:task/5:steps-waiting:" + mergeSHA}},
 		{name: "an old action-needed label is not read", task: fresh(5, 136, []string{"action-needed"}), steps: bound(), decided: true,
@@ -183,7 +183,7 @@ func TestMergeCloseBindsDeclaredSteps(t *testing.T) {
 	r := stepsRouter()
 	closed := prOpts{action: "closed", author: "sperano", head: "kelos/task-5"}
 	merged := &event.PullRequest{Repository: repo, Number: 4, State: "closed", Merged: true, MergeSHA: mergeSHA}
-	labelled := &event.Task{ID: 5, GordonID: 5, ProjectID: 103, Labels: []string{"in progress", "pr open", "action-needed"}}
+	labelled := &event.Task{ID: 5, ProjectID: 103, Labels: []string{"in progress", "pr open", "action-needed"}}
 	declared := &route.Steps{Declared: []profile.Step{{Recipe: "onboard-apply"}}}
 	d := r.Decide(prEvent(t, closed), route.State{PullRequest: merged, Task: labelled, Steps: declared}, replay.Ledger{})
 	fd := family(t, d)
@@ -308,7 +308,7 @@ func TestCommandRunSteps(t *testing.T) {
 		{name: "no merge", r: r, task: fresh(5, 136, nil), steps: &route.Steps{}, outcome: route.Ignore,
 			reason: route.ReasonNoPendingSteps},
 		{name: "steps unread", r: r, task: fresh(5, 136, nil), outcome: route.Ignore, reason: route.ReasonNoPendingSteps},
-		{name: "done task", r: r, task: &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}, steps: bound(),
+		{name: "done task", r: r, task: &event.Task{ID: 5, ProjectID: 136, Done: true}, steps: bound(),
 			outcome: route.Ignore, reason: route.ReasonTaskDone},
 		{name: "every step done", r: r, task: fresh(5, 136, nil), steps: bound(succeeded("s1"), succeeded("s2")),
 			outcome: route.Ignore, reason: route.ReasonNoPendingSteps},

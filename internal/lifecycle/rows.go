@@ -5,21 +5,19 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/sperano/gordon/internal/store"
 )
 
-// TaskRows reads a task's row by its task key (store.Store.TaskByKey).
+// TaskRows reads a task's row by its Gordon id (store.Store.TaskByID).
 type TaskRows interface {
-	TaskByKey(ctx context.Context, taskID int64) (int64, store.TaskRow, error)
+	TaskByID(ctx context.Context, id int64) (store.TaskRow, error)
 }
 
 // rowStatus is the status of the task's row, "" when it has none.
 func (e *Executor) rowStatus(ctx context.Context, id int64) (store.TaskStatus, error) {
-	_, row, err := e.Tasks.TaskByKey(ctx, id)
+	row, err := e.Tasks.TaskByID(ctx, id)
 	switch {
-	case errors.Is(err, pgx.ErrNoRows):
+	case errors.Is(err, store.ErrNoTask):
 		return "", nil
 	case err != nil:
 		return "", fmt.Errorf("reading the task row: %w", err)

@@ -27,7 +27,7 @@ var messageReceivedAt = time.Date(2026, 12, 1, 9, 7, 0, 0, time.UTC)
 func messageSent(t event.Task) sample {
 	body, _ := json.Marshal(event.Command{Key: "web-k1", Task: t.ID, Name: event.CommandDo, Text: messageText})
 	return sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID, ReceivedAt: messageReceivedAt},
-		route.State{Task: &t}, 0}
+		route.State{Task: &t}}
 }
 
 // askMessageSent is messageSent sent by the ask Session of agent on the
@@ -37,7 +37,7 @@ func askMessageSent(t event.Task, agent string) sample {
 		Text: messageText})
 	return sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID, ReceivedAt: messageReceivedAt,
 		Headers: map[string]string{event.AgentCommandHeader: "mcp", event.AskCommandHeader: agent}},
-		route.State{Task: &t}, 0}
+		route.State{Task: &t}}
 }
 
 // TestMessageFollowUpIsBuilt renders the follow-up of a Gordon-owned

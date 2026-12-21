@@ -33,7 +33,7 @@ import (
 // for the gordon Workspace and claude-opus.
 const (
 	inboxID   = 42
-	taskID    = 1624
+	taskID    = sampleGordonID
 	gordonID  = 147
 	puckdbID  = 6
 	mactestID = 137 // solitaire, a mactest project
@@ -77,9 +77,8 @@ func golden(t *testing.T, name string) json.RawMessage {
 	return b
 }
 
-// ledger is an empty ledger whose tasks' rows have Gordon id gordonID,
-// sampleGordonID when zero.
-type ledger struct{ gordonID int64 }
+// ledger is an empty ledger.
+type ledger struct{}
 
 func (ledger) SeenDelivery(string) bool                       { return false }
 func (ledger) HandledRequest(string) bool                     { return false }
@@ -88,13 +87,7 @@ func (ledger) TaskRuns(int64, []run.Family) []route.RunRecord { return nil }
 func (ledger) TaskStatus(int64) string                        { return route.StatusQueued }
 func (ledger) TaskArchived(int64) bool                        { return false }
 func (ledger) TaskDeleted(int64) bool                         { return false }
-func (l ledger) RunTask(int64, route.TaskSeed) int64 {
-	if l.gordonID == 0 {
-		return sampleGordonID
-	}
-	return l.gordonID
-}
-func (ledger) PRRuns(string, int) []route.RunRecord { return nil }
+func (ledger) PRRuns(string, int) []route.RunRecord           { return nil }
 
 // fakeTranscripts answers every read with t (or err) and records the
 // reads' arguments.
@@ -133,9 +126,6 @@ func sampleTranscript() store.RecentTranscript {
 type sample struct {
 	delivery event.Delivery
 	state    route.State
-	// gordonID is the Gordon id of the task's row (route.Ledger.RunTask),
-	// sampleGordonID when zero.
-	gordonID int64
 }
 
 // blockedTask is the task whose start waited for its blocker (its row
@@ -159,7 +149,7 @@ func taskUpdated(t event.Task, variant string) sample {
 		"task": map[string]any{"id": t.ID, "project_id": t.ProjectID, "title": t.Title, "description": t.Description,
 			"labels": labels, "assignees": []map[string]string{{"username": variant}}},
 		"doer": map[string]string{"username": "eric"}}})
-	return sample{event.Delivery{Source: event.SourceTask, Body: body}, route.State{Task: &t}, 0}
+	return sample{event.Delivery{Source: event.SourceTask, Body: body}, route.State{Task: &t}}
 }
 
 func freshPR() event.PullRequest {
@@ -172,7 +162,7 @@ func freshPR() event.PullRequest {
 // linkedTask is the sample PR's linked task as the worker reads it: its
 // row's agent, and its labels.
 func linkedTask(labels ...string) *route.PRTask {
-	return &route.PRTask{Ref: run.GordonRef(sampleGordonID), ID: taskID, Agent: "claude-opus", Labels: labels}
+	return &route.PRTask{Ref: run.GordonRef(sampleGordonID), Row: true, Agent: "claude-opus", Labels: labels}
 }
 
 func github(kind string, payload map[string]any) event.Delivery {
@@ -191,7 +181,7 @@ func prComment() sample {
 	return sample{github("issue_comment", map[string]any{"action": "created", "sender": map[string]string{"login": "sperano"},
 		"issue": map[string]any{"number": prNumber, "pull_request": map[string]any{}},
 		"comment": map[string]any{"id": 555, "node_id": "IC_555", "body": "/gordon rebase please",
-			"html_url": "https://github.com/sperano/gordon/pull/7#issuecomment-555"}}), route.State{PullRequest: &pr, PRTask: linkedTask()}, 0}
+			"html_url": "https://github.com/sperano/gordon/pull/7#issuecomment-555"}}), route.State{PullRequest: &pr, PRTask: linkedTask()}}
 }
 
 func prOpened() sample { return prOpenedIn(freshPR().Repository) }
@@ -204,7 +194,7 @@ func prOpenedIn(repo string) sample {
 		"pull_request": map[string]any{"number": prNumber, "title": pr.Title, "html_url": pr.URL, "state": "open",
 			"user": map[string]string{"login": pr.Author},
 			"head": map[string]any{"ref": pr.HeadRef, "sha": headSHA, "repo": map[string]string{"full_name": pr.HeadRepo}},
-			"base": map[string]any{"ref": "main"}}}), route.State{PullRequest: &pr, PRTask: linkedTask()}, 0}
+			"base": map[string]any{"ref": "main"}}}), route.State{PullRequest: &pr, PRTask: linkedTask()}}
 }
 
 // conflicted is the conflict reconciliation's delivery of a confirmed
@@ -226,7 +216,7 @@ func conflictedTitled(title string) sample {
 			"base":   map[string]any{"ref": "main", "sha": baseSHA},
 			"labels": []map[string]string{{"name": "kelos:claude-opus"}}}})
 	d.Headers[event.SyntheticHeader] = "reconcile"
-	return sample{d, route.State{PullRequest: &pr, PRTask: linkedTask()}, 0}
+	return sample{d, route.State{PullRequest: &pr, PRTask: linkedTask()}}
 }
 
 // prepared routes and prepares a sample, returning its one run.
@@ -254,7 +244,7 @@ func preparedBy(t *testing.T, b dispatch.Builder, s sample, family run.Family) (
 // decided is the family decision of s with its Tasks built by b.
 func decided(t *testing.T, b dispatch.Builder, s sample, family run.Family) route.FamilyDecision {
 	t.Helper()
-	dec := route.Router{Config: b.Routing}.DecideAuthenticated(s.delivery, s.state, ledger{gordonID: s.gordonID})
+	dec := route.Router{Config: b.Routing}.DecideAuthenticated(s.delivery, s.state, ledger{})
 	ev, err := event.Parse(s.delivery)
 	if err != nil {
 		t.Fatal(err)

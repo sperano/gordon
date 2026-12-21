@@ -22,7 +22,7 @@ import (
 )
 
 // taskKinds are the action kinds the task lifecycle's writer performs,
-// on the task provider's targets (task/<task key>, task/project/<id>).
+// on the task provider's targets (task/<Gordon id>, task/project/<id>).
 var taskKinds = []action.Kind{action.AddLabel, action.RemoveLabel, action.MarkDone, action.PostNotice,
 	action.Assign, action.AssignIfUnassigned, action.SyncLabel, action.Notify, action.CreatePushTask,
 	action.CreateMajorTask, action.SetRelation, action.CreateSubtask, action.CreateTask, action.SetAgent,
@@ -39,7 +39,8 @@ func agentUsers(cfg config.Worker) []string {
 }
 
 // lifecycleExecutors registers the run cancellation, the retraction of
-// queued messages and the review supersede (with Kelos), and under each
+// queued messages, the review supersede and a restart's deletion of its
+// failed Task (with Kelos), and under each
 // kind the task lifecycle's writer and the GitHub writer (with the App)
 // perform, routed by the target's provider: a provider without its writer
 // defers the action, which stays queued.
@@ -49,6 +50,7 @@ func lifecycleExecutors(out map[action.Kind]worker.Executor, cfg config.Worker, 
 		out[action.CancelRun] = &submit.Canceller{Store: s, Kelos: k}
 		out[action.RetractRun] = &submit.Retractor{Store: s, Kelos: k}
 		out[action.SupersedeReviews] = &submit.Superseder{Store: s, Kelos: k}
+		out[action.DeleteRunTask] = &submit.RunTaskDeleter{Kelos: k}
 	}
 	providers := map[action.Kind]map[string]worker.Executor{}
 	register := func(provider string, ex worker.Executor, kinds []action.Kind) {

@@ -12,7 +12,7 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// webStore returns the owner's store with tasks 1 to 6 (task keys 101
+// webStore returns the owner's store with tasks 1 to 6 (Gordon ids 101
 // to 106) and the web role's store on the same database.
 func webStore(t *testing.T) (owner, web *store.Store, dbURL string) {
 	owner, web, dbURL, _ = webRole(t)
@@ -53,35 +53,31 @@ func roleConn(t *testing.T, dbURL, name string) *pgx.Conn {
 	return conn
 }
 
-// gordonID is the Gordon id of the task keyed taskID.
+// gordonID is the Gordon id of Gordon task taskID.
 func gordonID(t *testing.T, s *store.Store, taskID int64) int64 {
 	t.Helper()
-	id, _, err := s.TaskByKey(ctx, taskID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return id
+	return taskID
 }
 
 // setTask puts a task in status, changed minutes after a fixed time.
 func setTask(t *testing.T, dbURL string, taskID int64, status store.TaskStatus, project string, minutes int) {
 	t.Helper()
 	at := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC).Add(time.Duration(minutes) * time.Minute)
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2, project = $3, updated_at = $4 WHERE task_key = $1`,
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2, project = $3, updated_at = $4 WHERE id = $1`,
 		taskID, string(status), project, at)
 }
 
 func TestWebTaskView(t *testing.T) {
 	owner, web, dbURL := webStore(t)
 	storetest.Exec(t, dbURL, `UPDATE tasks SET agent = 'claude-opus', effort = 'high', flag_local = true,
-		mode = 'aws-apply', title = 'Deploy', origin = 'cluster-triage' WHERE task_key = 102`)
+		mode = 'aws-apply', title = 'Deploy', origin = 'cluster-triage' WHERE id = 102`)
 	setTask(t, dbURL, 102, store.StatusRunning, "courge", 5)
 	id := gordonID(t, owner, 102)
 	v, err := web.TaskView(ctx, id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := store.TaskRow{Key: 102, Project: "courge", Title: "Deploy", Status: store.StatusRunning,
+	want := store.TaskRow{ID: 102, Project: "courge", Title: "Deploy", Status: store.StatusRunning,
 		Mode: store.ModeAWSApply, Agent: "claude-opus", Effort: "high", Local: true, FixSuggestions: true,
 		Origin: store.OriginClusterTriage}
 	if v.ID != id || v.Row != want || !v.UpdatedAt.Equal(time.Date(2026, 12, 6, 12, 5, 0, 0, time.UTC)) ||
@@ -139,7 +135,7 @@ func TestWebTasksTiesBreakByID(t *testing.T) {
 func taskIDs(views []store.TaskView) []int64 {
 	out := make([]int64, len(views))
 	for i, v := range views {
-		out[i] = v.Row.Key
+		out[i] = v.Row.ID
 	}
 	return out
 }
@@ -166,7 +162,7 @@ func TestWebRelatedViewsAndEdges(t *testing.T) {
 	}
 	var got []kv
 	for _, r := range related {
-		got = append(got, kv{r.Kind, r.Task.Row.Key})
+		got = append(got, kv{r.Kind, r.Task.Row.ID})
 	}
 	want := []kv{{store.RelatedBlockedBy, 105}, {store.RelatedRelated, 106}, {store.RelatedSubtask, 102},
 		{store.RelatedSubtask, 103}, {store.RelatedSubtask, 104}}
@@ -202,7 +198,7 @@ func TestWebFirstParents(t *testing.T) {
 	type pair struct{ Task, Parent int64 }
 	var got []pair
 	for _, p := range parents {
-		got = append(got, pair{p.Task, p.Parent.Row.Key})
+		got = append(got, pair{p.Task, p.Parent.Row.ID})
 	}
 	// 102's lowest-id parent is 101 (synced first, so the lower id);
 	// 106 is not asked for, 104 is only blocked.
@@ -396,8 +392,8 @@ func TestGrantReusedWorkerRoleAsWebKeepsNoWrite(t *testing.T) {
 		t.Fatalf("web TaskProjects = %v", err)
 	}
 	conn := roleConn(t, dbURL, reused)
-	if _, err := conn.Exec(ctx, `INSERT INTO tasks (task_key, project, title, status, mode)
-		VALUES (900, 'gordon', 'T', 'backlog', 'do')`); !denied(err) {
+	if _, err := conn.Exec(ctx, `INSERT INTO tasks (project, title, status, mode)
+		VALUES ('gordon', 'T', 'backlog', 'do')`); !denied(err) {
 		t.Fatalf("former worker's task insert = %v, want permission denied", err)
 	}
 }
@@ -420,7 +416,7 @@ func TestWebRoleReadsProjectSettings(t *testing.T) {
 	}
 }
 
-// proposal is an agent's subtask proposal of task 101: its task key
+// proposal is an agent's subtask proposal of task 101: its Gordon id
 // and its state.
 type proposal struct {
 	subtask int64
@@ -517,12 +513,12 @@ func awaitingGordonIDs(views []store.TaskView) []int64 {
 	return out
 }
 
-// awaitingIDs are the task keys of the views awaiting approval, in order.
+// awaitingIDs are the Gordon ids of the views awaiting approval, in order.
 func awaitingIDs(views []store.TaskView) []int64 {
 	var out []int64
 	for _, v := range views {
 		if v.AwaitingApproval {
-			out = append(out, v.Row.Key)
+			out = append(out, v.Row.ID)
 		}
 	}
 	return out

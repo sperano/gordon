@@ -79,7 +79,7 @@ func TestTaskChoicesRefuseEmptyNames(t *testing.T) {
 	}
 	defer conn.Close(ctx)
 	for _, col := range []string{"cores", "memory"} {
-		_, err := conn.Exec(ctx, `UPDATE tasks SET `+col+` = '' WHERE task_key = 1`)
+		_, err := conn.Exec(ctx, `UPDATE tasks SET `+col+` = '' WHERE id = 1`)
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != checkViolation {
 			t.Errorf("empty %s = %v, want a check violation", col, err)

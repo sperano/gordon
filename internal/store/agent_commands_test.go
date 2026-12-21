@@ -54,11 +54,11 @@ func TestWorkerAcceptsAgentCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ws.Close()
-	key, dup, err := ws.AcceptAgentCommand(ctx, agentFlag)
+	key, dup, err := ws.AcceptAgentCommand(ctx, agentFlag, store.RunBudget)
 	if err != nil || dup || key != "command/task/2080/mcp-set_flag-r1" {
 		t.Fatalf("first = %q, %t, %v", key, dup, err)
 	}
-	if _, dup, err := ws.AcceptAgentCommand(ctx, agentFlag); err != nil || !dup {
+	if _, dup, err := ws.AcceptAgentCommand(ctx, agentFlag, store.RunBudget); err != nil || !dup {
 		t.Fatalf("again = %t, %v; want a duplicate", dup, err)
 	}
 	if got := count(t, dbURL, `SELECT count(*) FROM inbox WHERE source = 'command' AND headers ? $1`, event.AgentCommandHeader); got != 1 {
@@ -76,12 +76,12 @@ func TestWorkerAcceptsAgentCommands(t *testing.T) {
 	}
 	assertNoAgentGo(t, conn, ws)
 	move := event.Command{Key: "mcp-move_task-r1", Task: 2080, Name: event.CommandMove, Project: "dummy"}
-	if key, dup, err := ws.AcceptAgentCommand(ctx, move); err != nil || dup || key != "command/task/2080/mcp-move_task-r1" {
+	if key, dup, err := ws.AcceptAgentCommand(ctx, move, store.RunBudget); err != nil || dup || key != "command/task/2080/mcp-move_task-r1" {
 		t.Fatalf("agent move = %q, %t, %v; want stored", key, dup, err)
 	}
 	rel := event.Command{Key: "mcp-set_relation-r1", Task: 2080, Name: event.CommandSetRelation,
 		Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 2081}}
-	if key, dup, err := ws.AcceptAgentCommand(ctx, rel); err != nil || dup || key != "command/task/2080/mcp-set_relation-r1" {
+	if key, dup, err := ws.AcceptAgentCommand(ctx, rel, store.RunBudget); err != nil || dup || key != "command/task/2080/mcp-set_relation-r1" {
 		t.Fatalf("agent set-relation = %q, %t, %v; want stored", key, dup, err)
 	}
 }
@@ -105,7 +105,7 @@ func assertNoAgentGo(t *testing.T, conn *pgx.Conn, ws *store.Store) {
 			key, event.AgentCommandHeader, body); !denied(err) {
 			t.Errorf("worker insert of an agent's %s = %v, want permission denied", name, err)
 		}
-		if _, _, err := ws.AcceptAgentCommand(ctx, c); err == nil {
+		if _, _, err := ws.AcceptAgentCommand(ctx, c, store.RunBudget); err == nil {
 			t.Errorf("AcceptAgentCommand(%s) stored it", name)
 		}
 	}
@@ -130,7 +130,7 @@ func TestAgentCommandLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range []event.Command{flag(2080, "mcp-set_flag-old"), flag(2081, "mcp-set_flag-r1")} {
-		if _, dup, err := owner.AcceptAgentCommand(ctx, c); err != nil || dup {
+		if _, dup, err := owner.AcceptAgentCommand(ctx, c, store.RunBudget); err != nil || dup {
 			t.Fatalf("%s = %t, %v", c.DeliveryKey(), dup, err)
 		}
 	}

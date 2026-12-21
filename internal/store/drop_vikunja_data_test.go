@@ -25,7 +25,7 @@ const importedAttachment = 77
 // attachment (no upload) stays readable with its content.
 func TestDropVikunjaDataKeepsRows(t *testing.T) {
 	var gordonOnly, attachment int64
-	s, conn, _ := migratedFromBefore(t, dropVikunjaData, func(dbURL string) {
+	s, conn, _ := migratedBetween(t, dropVikunjaData, untilRekey, func(dbURL string) {
 		seedImportedTask(t, dbURL, 301, `{"id":301,"created_by":{"username":"eric"}}`)
 		storetest.Exec(t, dbURL, `UPDATE tasks SET created_by = 'eric' WHERE vikunja_id = 301`)
 		storetest.QueryRow(t, dbURL, `INSERT INTO tasks (project, title, status, mode, create_key)
@@ -94,7 +94,7 @@ func TestDropVikunjaDataDrops(t *testing.T) {
 // TestDropVikunjaDataTaskKeys: a new task without a key takes its Gordon
 // id, one with a key keeps it.
 func TestDropVikunjaDataTaskKeys(t *testing.T) {
-	_, conn, _ := migratedFromBefore(t, dropVikunjaData, func(string) {})
+	_, conn, _ := migratedBetween(t, dropVikunjaData, dropTasksTaskKey, func(string) {})
 	insert := func(cols, vals string) (id, key int64) {
 		t.Helper()
 		if err := conn.QueryRow(ctx, `INSERT INTO tasks (project, title, status, mode`+cols+`)

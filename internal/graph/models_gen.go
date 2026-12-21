@@ -200,6 +200,10 @@ type Build struct {
 	MergedIds []string `json:"mergedIds"`
 	// The runner's result, as JSON text.
 	Result *string `json:"result,omitempty"`
+	// The node its Task's pod ran on (its stored output's latest scheduled
+	// attempt). Read by the builds query and subscription only: null
+	// elsewhere, and while unknown.
+	Node *string `json:"node,omitempty"`
 }
 
 type BuildQueue struct {
@@ -758,10 +762,12 @@ type Run struct {
 	// submitting, active or finished.
 	State string `json:"state"`
 	// The Kelos phase once observed (Succeeded, Failed, ...); null before.
-	Phase      *string   `json:"phase,omitempty"`
-	Generation int       `json:"generation"`
-	CreatedAt  time.Time `json:"createdAt"`
-	UpdatedAt  time.Time `json:"updatedAt"`
+	Phase *string `json:"phase,omitempty"`
+	// Whether its family is one a restart command submits again: a run of a model working on the task or on its pull request.
+	Restartable bool      `json:"restartable"`
+	Generation  int       `json:"generation"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
 	// How its current generation ended; null before the observer saw it finish (or when its Task was gone first).
 	End *RunEnd `json:"end,omitempty"`
 	// The name of its live (pending, running or unknown) pod while it is not finished; null without one, or when Gordon reads no pods or the read failed.
@@ -887,6 +893,15 @@ type SubtaskProposal struct {
 	Failure *string `json:"failure,omitempty"`
 }
 
+// One of the owner's tags, with how many tasks carry it.
+type Tag struct {
+	Name string `json:"name"`
+	// A lowercase #rrggbb.
+	Color string `json:"color"`
+	// How many tasks carry it, the deleted ones left out.
+	Tasks int `json:"tasks"`
+}
+
 // A task's cost: the sum of its runs' as their runners reported it (Claude
 // Code's total_cost_usd, OpenCode's estimate), not what was billed; a runner
 // that reports no cost (Codex) leaves its run UNKNOWN.
@@ -961,10 +976,20 @@ type TaskSummary struct {
 	OpenBlockers int `json:"openBlockers"`
 	// The owner's priority of the task (setPriority); null without one.
 	Priority *TaskPriority `json:"priority,omitempty"`
+	// The owner's tags on the task (setTags), by name.
+	Tags []TaskTag `json:"tags"`
 	// Whether the task is an open agent's subtask still waiting for the owner's go (approveSubtasks on its parent): it never starts before it.
 	AwaitingApproval bool `json:"awaitingApproval"`
 	// An ops task's target; null for a task of any other mode.
 	OpsTarget *OpsTarget `json:"opsTarget,omitempty"`
+}
+
+// A tag as a task carries it.
+type TaskTag struct {
+	// Lowercase, 1 to 32 characters.
+	Name string `json:"name"`
+	// A lowercase #rrggbb.
+	Color string `json:"color"`
 }
 
 // Token counters as the runners reported them, each summed on its own (runners count cached input and reasoning differently).
@@ -994,9 +1019,7 @@ type TranscriptEntry struct {
 	// HTML for source vikunja (an imported comment), Markdown for github; for gordon, the owner's Markdown for an owner_message (a sendMessage), the agent's Markdown for an agent_reply, a notice's Markdown (a refused command's sentence too, escaped; HTML for a notice recorded before notices were Markdown), the declared steps or the run's command line and log for kind step, empty otherwise.
 	Body string `json:"body"`
 	// What deduplicates the entry; null for one recorded once. A command sent
-	// with a mutation's key is command/task/<task key>/web-<key>, the task key
-	// its key from the import or, for a task Gordon created, its Gordon id;
-	// the notice of
+	// with a mutation's key is command/task/<Gordon id>/web-<key>; the notice of
 	// a command the worker refused takes that key and /refused.
 	Key *string `json:"key,omitempty"`
 }

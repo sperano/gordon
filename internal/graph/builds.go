@@ -180,17 +180,24 @@ func snapshotOf(v store.BuildsView, now time.Time) *BuildSnapshot {
 		}
 		return q
 	}
+	withNode := func(b store.ImageBuild) *Build {
+		out := buildOf(b)
+		if node, ok := v.Nodes[b.TaskName]; ok {
+			out.Node = &node
+		}
+		return out
+	}
 	for _, b := range v.Active {
 		q := get(b)
 		if b.State == store.BuildRunning {
-			q.Running = buildOf(b)
+			q.Running = withNode(b)
 		} else {
-			q.Pending = append(q.Pending, *buildOf(b))
+			q.Pending = append(q.Pending, *withNode(b))
 		}
 	}
 	for _, b := range v.Finished {
 		q := get(b)
-		q.Finished = append(q.Finished, *buildOf(b))
+		q.Finished = append(q.Finished, *withNode(b))
 	}
 	out.Queues = make([]BuildQueue, 0, len(queues))
 	for _, q := range queues {

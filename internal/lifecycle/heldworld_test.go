@@ -59,8 +59,8 @@ type heldWorld struct {
 	holds *Holds
 	m     *metrics.Metrics
 	log   *slog.Logger
-	// gordonID is the held task's Gordon id, its row's: an imported
-	// task, its runs on kelos/task-<Gordon id>.
+	// gordonID is the held task's Gordon id, its runs on
+	// kelos/task-<Gordon id>.
 	gordonID int64
 }
 
@@ -70,7 +70,8 @@ func newHeldWorld(t *testing.T) *heldWorld {
 	srv := kelostest.New(route.KelosNamespace)
 	t.Cleanup(srv.Close)
 	w := &heldWorld{store: s, dbURL: dbURL, kelos: srv, m: metrics.New(),
-		log: logging.New(&bytes.Buffer{}, slog.LevelDebug), gordonID: storetest.KeyedTaskGordonID(t, dbURL, heldID, "gordon")}
+		log: logging.New(&bytes.Buffer{}, slog.LevelDebug), gordonID: heldID}
+	storetest.Task(t, dbURL, heldID, "gordon")
 	storetest.Exec(t, dbURL, `UPDATE tasks SET agent = 'claude-opus', title = 'Ship it' WHERE id = $1`, w.gordonID)
 	w.api = &kelos.Client{BaseURL: srv.URL, Namespace: route.KelosNamespace, HTTP: srv.Client()}
 	routing := profile.Defaults()
@@ -78,7 +79,7 @@ func newHeldWorld(t *testing.T) *heldWorld {
 	cfg.Limits = dispatch.Limits{Default: 1}
 	backoff := worker.Backoff{Base: time.Second, Max: time.Minute}
 	w.proc = &worker.Processor{Store: s, Router: route.Router{Config: routing},
-		State: worker.StateReader{Config: routing, Tasks: worker.KeyedTasks{Config: routing, Gordon: s},
+		State: worker.StateReader{Config: routing, Tasks: worker.RowTasks{Config: routing, Gordon: s},
 			Thread: w.thread(routing), PRs: noPRs{}, Defaults: s},
 		Tasks: dispatch.Preparer{Builder: dispatch.Builder{Routing: routing, Config: cfg}},
 		Owner: "w", Concurrency: 4, LeaseTTL: heldTTL, MaxAttempts: 3, Backoff: backoff,
@@ -140,7 +141,7 @@ func (w *heldWorld) command(t *testing.T, name event.CommandName, key string) {
 // labels are the held task's labels.
 func (w *heldWorld) labels(t *testing.T) []store.TaskLabel {
 	t.Helper()
-	g, ok, err := w.store.GordonTaskByKey(ctx, heldID)
+	g, ok, err := w.store.GordonTaskByID(ctx, heldID)
 	if err != nil || !ok {
 		t.Fatalf("held task: %v, found %v", err, ok)
 	}

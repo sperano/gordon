@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { taskNumber } from './tasknumber';
-	// One task of the board: its parent's colour stripe, its number
+	// One task of the board: its parent's color stripe, its number
 	// (taskNumber: the task key), its title (a link
 	// to its thread) and its typed fields.
 	import { formatTime } from '../run/lib/format';
 	import { draggable, parentTone, type BoardParentTask } from './board';
 	import { age, modeLabel, taskHref } from './inbox';
 	import { priorityChip, priorityLabel } from './priority';
+	import TagChip from './TagChip.svelte';
 	import { isRgbColor } from './settings';
 	import type { TaskSummary } from './thread';
 	import OriginChip from './OriginChip.svelte';
@@ -67,6 +68,7 @@
 		<span>{modeLabel(task.mode)}</span>
 		{#if task.agent}<span>{task.agent}</span>{/if}
 		{#if task.priority}<span class={priorityChip(task.priority)} title="Priority">{priorityLabel(task.priority)}</span>{/if}
+		{#each task.tags ?? [] as tag (tag.name)}<TagChip {tag} />{/each}
 		{#if task.archived}<span class="chip" title="Archived: read-only">archived</span>{/if}
 		{#if task.local}<span class="chip warning">local</span>{/if}
 		{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}

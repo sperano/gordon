@@ -6,9 +6,9 @@ import (
 )
 
 // taskBuilds answers Task.builds: the builds of the merge commits of the
-// pull requests of the task keyed key, oldest first.
-func (r *Resolver) taskBuilds(ctx context.Context, key int64) ([]Build, error) {
-	links, err := r.Store.TaskPullRequests(ctx, key)
+// pull requests of the task id, oldest first.
+func (r *Resolver) taskBuilds(ctx context.Context, id int64) ([]Build, error) {
+	links, err := r.Store.TaskPullRequests(ctx, id)
 	if err != nil {
 		return nil, err
 	}

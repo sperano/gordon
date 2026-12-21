@@ -56,7 +56,8 @@ const instructions = "Gordon's task tools. Without task_id a tool reads your own
 	"attachment from them in a commit, pull request, GitHub comment or review. Declare the steps to run once your " +
 	"pull request merged with set_post_merge_steps instead of an after-merge comment. The write tools " +
 	"(post_comment, create_subtasks, create_subtask, wait_for_subtasks, set_relation, set_flag, move_task) act on " +
-	"your own task only (move_task also on a subtask you created) and are queued: Gordon writes them shortly. None of them writes to GitHub. " +
+	"your own task only (move_task also on a subtask you created) and are queued: Gordon writes them shortly, " +
+	"and get_request_status reads what became of one. None of them writes to GitHub. " +
 	"create_task files a standalone task, in any configured project, related to yours and left in its " +
 	"backlog for the owner. A do subtask you " +
 	"create waits for the owner's go; to continue once your subtasks are settled, ask for a wake " +

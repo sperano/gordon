@@ -37,7 +37,7 @@ func globalEntries(t *testing.T, dbURL string) []globalEntry {
 	}
 	defer conn.Close(ctx)
 	rows, err := conn.Query(ctx, `SELECT e.at, e.kind, e.author, e.detail, e.body, e.key FROM transcript_entries e
-		JOIN tasks t ON t.task_key = e.task_key WHERE t.origin = 'global-chat' ORDER BY e.id`)
+		JOIN tasks t ON t.id = e.task_key WHERE t.origin = 'global-chat' ORDER BY e.id`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,9 @@ func TestGlobalChatTaskMigration(t *testing.T) {
 		($2, 'assistant', 'claude-opus', 'hello', 'global-chat/a/assistant'),
 		($2, 'owner', '', 'taken', 'global-chat/taken/owner')`, t1, t2)
 	// A transcript key the copy finds taken: the copy skips it, the
-	// entry already there stays as it was.
+	// entry already there (in task 77's thread) stays as it was.
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (id, vikunja_id, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES (77, 77, 'gordon', 'T', 'backlog', 'do')`)
 	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, author, body, key)
 		VALUES (77, 'gordon', 'owner_message', 'eric', 'first', 'global-chat/taken/owner')`)
 	if _, err := s.Migrate(ctx); err != nil {
@@ -84,16 +86,16 @@ func TestGlobalChatTaskMigration(t *testing.T) {
 		AND task_key = 77 AND body = 'first'`); n != 1 {
 		t.Fatalf("taken key: %d entries as first recorded, want 1", n)
 	}
-	id, key, err := s.GlobalChatTask(ctx)
+	id, err := s.GlobalChatTask(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id < 1000000 || key != id {
-		t.Fatalf("GlobalChatTask = %d, %d; want a Gordon-only id, its own key", id, key)
+	if id < 1000000 {
+		t.Fatalf("GlobalChatTask = %d; want a Gordon-only id", id)
 	}
-	g, ok, err := s.GordonTaskByKey(ctx, key)
+	g, ok, err := s.GordonTaskByID(ctx, id)
 	if err != nil || !ok || g.ID != id || g.Row.Origin != store.OriginGlobalChat || g.Row.Status != store.StatusBacklog {
-		t.Fatalf("GordonTaskByKey = %+v, %v, %v; want task %d of origin global-chat, backlog", g.Row, ok, err, id)
+		t.Fatalf("GordonTaskByID = %+v, %v, %v; want task %d of origin global-chat, backlog", g.Row, ok, err, id)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE id = $1 AND project = 'global'
 		AND title = 'Global chat' AND status = 'backlog' AND mode = 'ask'`, id); n != 1 {
@@ -125,7 +127,7 @@ func TestGlobalChatTaskMigration(t *testing.T) {
 // chat task, nor take a mark on its project.
 func TestGlobalChatTaskLeftOutOfLists(t *testing.T) {
 	s, _ := storetest.Open(t)
-	id, _, err := s.GlobalChatTask(ctx)
+	id, err := s.GlobalChatTask(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,14 +156,14 @@ func TestGlobalChatTaskLeftOutOfLists(t *testing.T) {
 // close writes the global chat task's status.
 func TestGlobalChatTaskStatusNeverWritten(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	id, key, err := s.GlobalChatTask(ctx)
+	id, err := s.GlobalChatTask(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ChangeRunStatus(ctx, 0, route.StatusChange{TaskID: key, Status: route.StatusRunning}); err != nil {
+	if err := s.ChangeRunStatus(ctx, 0, route.StatusChange{TaskID: id, Status: route.StatusRunning}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CloseGordonTask(ctx, key); err != nil {
+	if err := s.CloseGordonTask(ctx, id); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE id = $1 AND status = 'backlog'`, id); n != 1 {
@@ -174,7 +176,7 @@ func TestGlobalChatTaskStatusNeverWritten(t *testing.T) {
 func TestGlobalChatTaskWithoutItsRow(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	storetest.Exec(t, dbURL, `DELETE FROM tasks WHERE origin = 'global-chat'`)
-	if _, _, err := s.GlobalChatTask(ctx); !errors.Is(err, store.ErrNoGlobalChat) {
+	if _, err := s.GlobalChatTask(ctx); !errors.Is(err, store.ErrNoGlobalChat) {
 		t.Fatalf("GlobalChatTask = %v, want ErrNoGlobalChat", err)
 	}
 }

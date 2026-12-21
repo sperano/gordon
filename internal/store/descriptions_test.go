@@ -42,7 +42,7 @@ func markdown(text string) store.TaskDescription {
 }
 
 // descriptionEdits are the edit-description entries of the transcript of
-// the task keyed key, as author and body pairs, oldest first.
+// Gordon Gordon id, as author and body pairs, oldest first.
 func descriptionEdits(t *testing.T, dbURL string, key int64) [][2]string {
 	t.Helper()
 	conn, err := pgx.Connect(ctx, dbURL)
@@ -198,22 +198,22 @@ func TestEditDescriptionOfAGordonOnlyTask(t *testing.T) {
 	}
 }
 
-// TestTaskBriefByKey: a run's prompt reads its row's title and
+// TestTaskBriefByID: a run's prompt reads its row's title and
 // description; ErrNoTask without a row.
-func TestTaskBriefByKey(t *testing.T) {
+func TestTaskBriefByID(t *testing.T) {
 	s, _ := storetest.Open(t)
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{withDescription(taskRow(1, store.StatusBacklog), "<p>d</p>"),
 		taskRow(2, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := s.TaskBriefByKey(ctx, 1); err != nil || b != (store.TaskBrief{Title: "T", Description: html("<p>d</p>")}) {
+	if b, err := s.TaskBriefByID(ctx, 1); err != nil || b != (store.TaskBrief{Title: "T", Description: html("<p>d</p>")}) {
 		t.Fatalf("brief = %+v, %v", b, err)
 	}
-	if b, err := s.TaskBriefByKey(ctx, 2); err != nil ||
+	if b, err := s.TaskBriefByID(ctx, 2); err != nil ||
 		b != (store.TaskBrief{Title: "T", Description: store.TaskDescription{Format: store.FormatHTML}}) {
 		t.Fatalf("brief without a description = %+v, %v", b, err)
 	}
-	if _, err := s.TaskBriefByKey(ctx, 3); !errors.Is(err, store.ErrNoTask) {
+	if _, err := s.TaskBriefByID(ctx, 3); !errors.Is(err, store.ErrNoTask) {
 		t.Fatalf("no row: %v, want ErrNoTask", err)
 	}
 	if _, err := s.TaskDescription(ctx, 999999); !errors.Is(err, store.ErrNoTask) {

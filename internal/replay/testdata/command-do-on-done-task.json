@@ -21,8 +21,7 @@
       "assignees": [
         "claude-opus"
       ],
-      "gordon_only": true,
-      "gordon_id": 302
+      "gordon_only": true
     }
   },
   "ledger": {
@@ -30,12 +29,6 @@
       {
         "task_id": 4302,
         "status": "done"
-      }
-    ],
-    "gordon_ids": [
-      {
-        "task_id": 4302,
-        "gordon_id": 302
       }
     ]
   },

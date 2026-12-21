@@ -42,10 +42,10 @@ func (c Chain) TaskLink(t event.Task) string {
 		n = t.ID
 	}
 	label := strings.TrimSpace(fmt.Sprintf("#%d %s", n, t.Title))
-	if c.Web == "" || t.GordonID == 0 {
+	if c.Web == "" || t.ID == 0 {
 		return mdText(label)
 	}
-	return mdLink(label, strings.TrimRight(c.Web, "/")+taskPages+strconv.FormatInt(t.GordonID, 10))
+	return mdLink(label, strings.TrimRight(c.Web, "/")+taskPages+strconv.FormatInt(t.ID, 10))
 }
 
 // StartedText is the notice of the chain starting subtask t: its link

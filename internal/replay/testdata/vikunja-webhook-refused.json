@@ -33,7 +33,6 @@
   "state": {
     "task": {
       "id": 4101,
-      "gordon_id": 101,
       "gordon_only": true,
       "project_id": 3,
       "done": false,
@@ -43,7 +42,7 @@
       "assignees": [
         "claude-opus"
       ],
-      "index": 101
+      "index": 4101
     }
   },
   "ledger": {

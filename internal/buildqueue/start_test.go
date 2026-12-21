@@ -18,6 +18,8 @@ type failing struct {
 	failNamed bool
 	// failFind fails every FindRequest.
 	failFind bool
+	// failList fails every ListActive.
+	failList bool
 	// failRequeue fails every Update putting a row back to queued.
 	failRequeue bool
 	// hangNamed makes every Update of a row with a Task name wait for its
@@ -55,6 +57,13 @@ func (f failingTx) FindRequest(ctx context.Context, id string) (store.ImageBuild
 		return store.ImageBuild{}, errLookupFailed
 	}
 	return f.Tx.FindRequest(ctx, id)
+}
+
+func (f failingTx) ListActive(ctx context.Context) ([]store.ImageBuild, error) {
+	if f.f.failList {
+		return nil, errLookupFailed
+	}
+	return f.Tx.ListActive(ctx)
 }
 
 func failingHarness(t *testing.T) (*harness, *failing) {

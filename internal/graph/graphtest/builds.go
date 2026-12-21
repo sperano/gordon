@@ -17,7 +17,8 @@ import (
 
 // BuildsView implements graph.Store: the active Builds oldest first
 // (created_at, then id), each key's perKey latest finished ones by key
-// then newest first, and Builders.
+// then newest first, Builders, and the BuildNodes of the builds it
+// holds.
 func (s *Store) BuildsView(_ context.Context, perKey int) (store.BuildsView, error) {
 	s.Lock()
 	defer s.Unlock()
@@ -49,6 +50,12 @@ func (s *Store) BuildsView(_ context.Context, perKey int) (store.BuildsView, err
 			v.Finished = append(v.Finished, b)
 		}
 		n++
+	}
+	v.Nodes = map[string]string{}
+	for _, b := range slices.Concat(v.Active, v.Finished) {
+		if node, ok := s.BuildNodes[b.TaskName]; ok && b.TaskName != "" {
+			v.Nodes[b.TaskName] = node
+		}
 	}
 	return v, nil
 }

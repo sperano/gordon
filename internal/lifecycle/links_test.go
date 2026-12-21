@@ -21,7 +21,7 @@ func TestTaskPage(t *testing.T) {
 		want    string
 		reads   int
 	}{
-		"linked":        {"https://gordon.example/", 5, nil, "https://gordon.example/tasks/1005", 1},
+		"linked":        {"https://gordon.example/", 5, nil, "https://gordon.example/tasks/5", 1},
 		"no base":       {"", 5, nil, "", 0},
 		"no task":       {"https://gordon.example", 0, nil, "", 0},
 		"no row":        {"https://gordon.example", 6, nil, "", 1},

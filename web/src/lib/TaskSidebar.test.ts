@@ -11,6 +11,7 @@ const base: RunSummary = {
 	agent: 'claude-opus',
 	state: 'finished',
 	phase: 'Succeeded',
+	restartable: true,
 	generation: 1,
 	createdAt: '2026-12-06T12:00:00Z',
 	updatedAt: '2026-12-06T12:30:00Z'

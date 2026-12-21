@@ -352,3 +352,41 @@ func TestImageBuildTickLogsAFailedObservation(t *testing.T) {
 		t.Fatalf("log = %q", log.String())
 	}
 }
+
+// TestABuildWaitsForTheLiveTaskOfACancelledOne: the worker's scheduler
+// reads the build Tasks from Kelos, so a build Task still running for a
+// cancelled build holds its key until it ended.
+func TestABuildWaitsForTheLiveTaskOfACancelledOne(t *testing.T) {
+	s, _ := storetest.Open(t)
+	srv := kelostest.New(route.KelosNamespace)
+	defer srv.Close()
+	k := &kelos.Client{BaseURL: srv.URL, Namespace: route.KelosNamespace, HTTP: srv.Client()}
+	cfg := buildTasksConfig(t)
+	sched := imageBuildScheduler(cfg, s, k, nil)
+	tick := imageBuildTick(sched, buildObserver(cfg, s, k, sched, discardLog()), discardLog())
+	ctx := context.Background()
+	finished := time.Now()
+	for _, b := range []store.ImageBuild{
+		{ID: "m1", State: store.BuildCancelled, FinishedAt: &finished},
+		{ID: "m2", State: store.BuildQueued},
+	} {
+		b.Image, b.Environment, b.Kind, b.Ref = "tool", "lab", store.BuildManual, "main"
+		b.RequestedBy, b.Source, b.Attempt = "eric", store.BuildSourceAPI, 1
+		if err := s.ImageBuilds().Insert(ctx, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv.Put(kelos.Task{Metadata: kelos.Metadata{Name: "img-tool-m1",
+		Labels: buildtask.Owner{BuildID: "m1", Attempt: 1}.Labels()},
+		Spec: kelos.Spec{Prompt: "p", Worker: &kelos.Worker{Type: "opencode"}}})
+	srv.SetPhase("img-tool-m1", kelos.PhaseRunning)
+	tick(ctx)
+	if b, err := s.ImageBuilds().Get(ctx, "m2"); err != nil || b.State != store.BuildQueued {
+		t.Fatalf("m2 = %s, %v; want queued behind m1's Task", b.State, err)
+	}
+	srv.SetPhase("img-tool-m1", kelos.PhaseSucceeded)
+	tick(ctx)
+	if b, err := s.ImageBuilds().Get(ctx, "m2"); err != nil || b.State != store.BuildRunning {
+		t.Fatalf("m2 = %s, %v; want running once m1's Task ended", b.State, err)
+	}
+}

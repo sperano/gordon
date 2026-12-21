@@ -15,7 +15,7 @@ import (
 // concurrent transaction's row lock.
 const lockWaitTimeout = 30 * time.Second
 
-// snoozeBehind starts a snooze until unblocked of the task keyed id while
+// snoozeBehind starts a snooze until unblocked of Gordon task id while
 // change, written in an open transaction, is not committed yet; once the
 // snooze waits on that transaction's lock, it commits and answers the
 // snooze's result. whileWaiting, when not nil, runs in that transaction
@@ -85,7 +85,7 @@ func awaitLockWaiter(t *testing.T, dbURL string, done <-chan error) {
 
 func TestSnoozeUntilUnblockedWaitsForBlockerSettling(t *testing.T) {
 	_, web, dbURL := snoozeStore(t)
-	err := snoozeBehind(t, web, dbURL, 101, nil, `UPDATE tasks SET status = 'done' WHERE task_key = 102`)
+	err := snoozeBehind(t, web, dbURL, 101, nil, `UPDATE tasks SET status = 'done' WHERE id = 102`)
 	if !errors.Is(err, store.ErrNoOpenBlocker) {
 		t.Fatalf("err = %v, want ErrNoOpenBlocker: the blocker got done first", err)
 	}
@@ -100,10 +100,10 @@ func TestSnoozeUntilUnblockedWaitsForBlockerSettling(t *testing.T) {
 func TestSnoozeWaitingOnBlockerLeavesBlockedTaskFree(t *testing.T) {
 	_, web, dbURL := snoozeStore(t)
 	err := snoozeBehind(t, web, dbURL, 101, func(tx pgx.Tx) {
-		if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE task_key = 101 FOR UPDATE NOWAIT`); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE id = 101 FOR UPDATE NOWAIT`); err != nil {
 			t.Fatalf("locking 101 behind the waiting snooze: %v", err)
 		}
-	}, `UPDATE tasks SET status = 'done' WHERE task_key = 102`)
+	}, `UPDATE tasks SET status = 'done' WHERE id = 102`)
 	if !errors.Is(err, store.ErrNoOpenBlocker) {
 		t.Fatalf("err = %v, want ErrNoOpenBlocker: the blocker got done first", err)
 	}
@@ -112,7 +112,7 @@ func TestSnoozeWaitingOnBlockerLeavesBlockedTaskFree(t *testing.T) {
 func TestSnoozeUntilUnblockedWaitsForRelationRemoval(t *testing.T) {
 	_, web, dbURL := snoozeStore(t)
 	err := snoozeBehind(t, web, dbURL, 101, nil, `DELETE FROM task_relations WHERE kind = 'blocked_by'
-		AND task_id = (SELECT id FROM tasks WHERE task_key = 101)`)
+		AND task_id = (SELECT id FROM tasks WHERE id = 101)`)
 	if !errors.Is(err, store.ErrNoOpenBlocker) {
 		t.Fatalf("err = %v, want ErrNoOpenBlocker: the relation went first", err)
 	}

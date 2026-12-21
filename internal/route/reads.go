@@ -10,10 +10,9 @@ import (
 
 // Reads is the fresh upstream state the router reads to decide an event.
 type Reads struct {
-	// Task is the task to read, by its ledger key; 0 for none. Branch
+	// Task is the task to read, by its Gordon id; 0 for none. Branch
 	// is, in its place, the task a kelos/task-<Gordon id> agent branch
-	// names, which the reader resolves to its ledger key and reads as
-	// Task (the zero ref for none).
+	// names, which the reader reads as Task (the zero ref for none).
 	Task   int64
 	Branch run.TaskRef
 	// PullRequest reads the event's pull request, Files its changed files.
@@ -88,6 +87,9 @@ type Reads struct {
 	SubtaskDefaults bool
 	// Wake reads the fired wake a wake command names into State.Wake.
 	Wake bool
+	// LatestRun reads, for a restart command, the task's latest run of
+	// RestartFamilies into State.LatestRun.
+	LatestRun bool
 	// Build reads, for a cancel-build, the image build of this request
 	// id into State.Build ("" reads none).
 	Build string

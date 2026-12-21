@@ -28,6 +28,7 @@
 	import TaskSidebar from './TaskSidebar.svelte';
 	import TaskTabs from './TaskTabs.svelte';
 	import ThreadEntry from './ThreadEntry.svelte';
+	import { DRAFT_PROGRESS, draftEntry } from './drafts';
 	import {
 		AGENT_SLOT,
 		commandDecided,
@@ -63,6 +64,7 @@
 	import { CREATED_NOTICE_MS } from './newtaskoutcome';
 	import type { AttachApi } from './attachments';
 	import type { PriorityApi, PriorityState } from './priority';
+	import type { TagsApi, TagsState } from './tags';
 	import type { SnoozeApi, SnoozeState } from './snooze';
 	import type { ShownChange } from './RelationChanges.svelte';
 	import {
@@ -129,6 +131,8 @@
 		snooze?: SnoozeApi;
 		/** Sets the task's priority; without it the priority is only shown. */
 		priority?: PriorityApi;
+		/** Sets the task's tags; without it the tags are only shown. */
+		tags?: TagsApi;
 		/** How often the page reads its surroundings again while a relation or a decision it sent is not shown. */
 		relationPollMs?: number;
 		/** How often it asks what became of a command the transcript holds nothing of yet. */
@@ -168,6 +172,7 @@
 		attach,
 		snooze,
 		priority,
+		tags,
 		relationPollMs = RELATION_POLL_MS,
 		outcomePollMs = STORED_OUTCOME_POLL_MS,
 		podPollMs = WAITING_POD_POLL_MS,
@@ -208,7 +213,7 @@
 	const loadingRuns = new Set<string>();
 	let sideReading = false;
 	let sideAgain = false;
-	/** The snooze, priority and description writes so far: a side read started before the latest one holds what it replaced. */
+	/** The snooze, priority, tags and description writes so far: a side read started before the latest one holds what it replaced. */
 	let localWrites = 0;
 
 	const items = $derived(
@@ -503,6 +508,7 @@
 				},
 				run: (header) => s.setRunHeader(header),
 				runEvent: (msg) => s.addRunEvent(msg),
+				draft: (d) => s.setDraft(d),
 				gone: () => (missing = true),
 				status: (status) => (streamStatus = status)
 			},
@@ -511,8 +517,8 @@
 		);
 	}
 
-	/** Shows the snooze or priority a write answered. */
-	function written(state: SnoozeState | PriorityState) {
+	/** Shows the snooze, priority or tags a write answered. */
+	function written(state: SnoozeState | PriorityState | TagsState) {
 		localWrites++;
 		page?.setTask({ ...page.task, ...state });
 	}
@@ -640,6 +646,8 @@
 				onsnooze={written}
 				{priority}
 				onpriority={written}
+				{tags}
+				ontags={written}
 				now={clock}
 				edits={relations && search
 					? {
@@ -726,7 +734,12 @@
 						{/if}
 					</li>
 				{:else}
-					<li class="empty">Nothing in the thread yet.</li>
+					{#if page.drafts.length === 0}
+						<li class="empty">Nothing in the thread yet.</li>
+					{/if}
+				{/each}
+				{#each page.drafts as d (d.key)}
+					<li><ThreadEntry entry={draftEntry(d)} now={clock} progress={DRAFT_PROGRESS} /></li>
 				{/each}
 			</ol>
 			{#if commands}

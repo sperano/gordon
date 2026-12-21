@@ -15,16 +15,16 @@ import (
 
 const triageFP = "kelos-agents/TaskSpawner/pr-ready/Error"
 
-// triageRow is Gordon task 20 (task key 2500), an earlier triage task of
+// triageRow is Gordon task 20, an earlier triage task of
 // triageFP, done.
-var triageRow = store.TaskRow{Key: 2500, Project: "hollingsworth", Title: "pr-ready fails", Status: store.StatusDone}
+var triageRow = store.TaskRow{ID: 20, Project: "hollingsworth", Title: "pr-ready fails", Status: store.StatusDone}
 
 // triageFixture is the fixture authenticated as the cluster triage, with
 // an inbox, projects gordon and hollingsworth, and request ids r1, r2...
 func triageFixture(t *testing.T) (*fixture, *fakeCommands) {
 	t.Helper()
 	f := newFixture(t)
-	f.store.rows[2500] = gordonRow{20, triageRow}
+	f.store.rows[20] = triageRow
 	f.store.labelled = map[string][]store.LabelledTask{"cluster-triage": {
 		{ID: 20, Project: "hollingsworth", Title: "pr-ready fails", Status: store.StatusDone,
 			Description: "<code>" + triageFP + "</code>"}}}
@@ -101,7 +101,7 @@ func TestFileTriageTaskQueuesACreateTask(t *testing.T) {
 			Description: "Exit 137.\n\nFingerprint: `gordon/Deployment/gordon-worker/OOMKilled`",
 			Mode:        event.NewTaskDo,
 			Origin:      event.OriginClusterTriage,
-			Relations:   []event.CommandRelation{{Kind: event.RelationRelated, Other: 2500}}}}
+			Relations:   []event.CommandRelation{{Kind: event.RelationRelated, Other: 20}}}}
 	if len(cmds.accepted) != 1 || !reflect.DeepEqual(cmds.accepted[0], want) {
 		t.Fatalf("accepted %+v, want %+v", cmds.accepted, want)
 	}
@@ -185,7 +185,7 @@ func TestFileTriageTaskLongestDescription(t *testing.T) {
 
 func TestFileTriageTaskRefusals(t *testing.T) {
 	f, cmds := triageFixture(t)
-	f.store.rows[2600] = gordonRow{21, store.TaskRow{Project: "gordon", Title: "unlabelled"}}
+	f.store.rows[21] = store.TaskRow{Project: "gordon", Title: "unlabelled"}
 	for _, c := range []struct{ args, want, result string }{
 		{`{"project":"nowhere","title":"T","fingerprint":"a/B/c/D"}`, `project "nowhere" is not configured in Gordon`, ResultNotFound},
 		// 7 is a task, not a triage task; 99 does not exist; 21 exists without the label.
@@ -232,9 +232,11 @@ func TestFileTriageTaskRefusesBadArguments(t *testing.T) {
 
 func TestFileTriageTaskLimitAndFailures(t *testing.T) {
 	f, cmds := triageFixture(t)
-	cmds.err = store.ErrAgentCommandLimit
+	cmds.err = &store.AgentLimitError{Budget: store.RunBudget, Limit: store.LimitProjectCommands,
+		Max: store.MaxAgentProjectCommands, FreesAt: testFreesAt}
 	args := `{"project":"gordon","title":"T","fingerprint":"a/B/c/D"}`
-	if got := f.callError(ToolFileTriageTask, args); got != "the cluster triage reached its limit of 20 filed tasks per 1h0m0s, retry later" {
+	if got := f.callError(ToolFileTriageTask, args); got != "the agent limit of 60 filed tasks in total within "+
+		"1h0m0s is reached; room frees up at 2026-12-20T15:04:05Z, retry then" {
 		t.Errorf("limit: %q", got)
 	}
 	cmds.err = errors.New("db down")

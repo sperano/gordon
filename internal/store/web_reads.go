@@ -39,6 +39,8 @@ type TaskView struct {
 	// the owner's go (agent_subtasks state proposed): it never starts
 	// before it.
 	AwaitingApproval bool
+	// Tags are the owner's tags on the task, by name.
+	Tags []TaskTag
 }
 
 // RelatedView is a task related to another, and how (RelatedKind).
@@ -100,13 +102,13 @@ type ParentView struct {
 
 // taskViewColumns are a TaskView's columns of tasks t, in scanTaskView's
 // order.
-const taskViewColumns = `t.id, t.task_key, t.project, t.title, t.status, t.mode, coalesce(t.ops_target, ''),
+const taskViewColumns = `t.id, t.id, t.project, t.title, t.status, t.mode, coalesce(t.ops_target, ''),
 	coalesce(t.agent, ''),
 	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, coalesce(t.cores, ''),
 	coalesce(t.memory, ''), coalesce(t.account, ''), t.flag_auto_merge, coalesce(t.origin, ''), t.created_at, t.updated_at,
 	t.archived_at IS NOT NULL, t.deleted_at IS NOT NULL,
 	CASE WHEN t.snoozed_until > now() THEN t.snoozed_until END, t.snoozed_for_blockers, ` + openBlockers + `,
-	coalesce(t.priority, ''), ` + awaitingApproval
+	coalesce(t.priority, ''), ` + awaitingApproval + `, ` + taskTagNames + `, ` + taskTagColors
 
 // openBlockers is SQL counting the open tasks blocking task t: neither
 // done nor won't do.
@@ -115,9 +117,9 @@ const openBlockers = `(SELECT count(*) FROM task_relations ob_r JOIN tasks ob_t 
 
 // awaitingApproval is SQL true for an open task t that is an agent's
 // subtask still proposed: it waits for the owner's go. A proposal names
-// its subtask by task key.
+// its subtask by Gordon id.
 const awaitingApproval = `(t.status NOT IN ('done', 'wont_do') AND EXISTS (SELECT 1 FROM agent_subtasks aw_a
-	WHERE aw_a.subtask = t.task_key AND aw_a.state = 'proposed'))`
+	WHERE aw_a.subtask = t.id AND aw_a.state = 'proposed'))`
 
 // notActionable is SQL true for a task t the owner cannot act on yet
 // (TaskQuery.Actionable).
@@ -128,12 +130,14 @@ const notActionable = `(coalesce(t.snoozed_until > now(), false) OR t.snoozed_fo
 func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 	var v TaskView
 	var status, mode, origin, priority string
-	dest := append(leading, &v.ID, &v.Row.Key, &v.Row.Project, &v.Row.Title, &status, &mode, &v.Row.OpsTarget,
+	var tagNames, tagColors []string
+	dest := append(leading, &v.ID, &v.Row.ID, &v.Row.Project, &v.Row.Title, &status, &mode, &v.Row.OpsTarget,
 		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &v.Row.Cores,
 		&v.Row.Memory, &v.Row.Account, &v.Row.AutoMerge, &origin, &v.CreatedAt,
 		&v.UpdatedAt, &v.Archived, &v.Deleted, &v.Snooze.Until, &v.Snooze.ForBlockers, &v.OpenBlockers, &priority,
-		&v.AwaitingApproval)
+		&v.AwaitingApproval, &tagNames, &tagColors)
 	err := row.Scan(dest...)
+	v.Tags = taskTags(tagNames, tagColors)
 	v.Row.Status, v.Row.Mode, v.Row.Origin, v.Priority = TaskStatus(status), TaskMode(mode), TaskOrigin(origin),
 		TaskPriority(priority)
 	return v, err
@@ -259,13 +263,13 @@ func (s *Store) FirstParents(ctx context.Context, ids []int64) ([]ParentView, er
 	})
 }
 
-// TaskPullRequests reads every agent pull request linked to the task
-// keyed key (TaskRow.Key), with its recorded merge commit, the highest
-// number first; TaskID is the key.
-func (s *Store) TaskPullRequests(ctx context.Context, key int64) ([]PRLink, error) {
+// TaskPullRequests reads every agent pull request linked to Gordon task
+// id, with its recorded merge commit, the highest number first; TaskID
+// is id.
+func (s *Store) TaskPullRequests(ctx context.Context, id int64) ([]PRLink, error) {
 	rows, err := s.pool.Query(ctx, `SELECT p.repository, p.number, p.task_key, coalesce(m.merge_sha, '')
 		FROM task_pull_requests p LEFT JOIN pull_request_merges m USING (repository, number)
-		WHERE p.task_key = $1 ORDER BY p.number DESC, p.repository`, key)
+		WHERE p.task_key = $1 ORDER BY p.number DESC, p.repository`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -273,11 +277,11 @@ func (s *Store) TaskPullRequests(ctx context.Context, key int64) ([]PRLink, erro
 }
 
 // PullRequestsOf reads every agent pull request linked to the tasks of
-// Gordon ids ids, with its recorded merge commit, by Gordon id (TaskID),
+// Gordon ids, with its recorded merge commit, by Gordon id (TaskID),
 // then each task's highest number first.
 func (s *Store) PullRequestsOf(ctx context.Context, ids []int64) ([]PRLink, error) {
 	rows, err := s.pool.Query(ctx, `SELECT p.repository, p.number, t.id, coalesce(m.merge_sha, '')
-		FROM tasks t JOIN task_pull_requests p ON p.task_key = t.task_key
+		FROM tasks t JOIN task_pull_requests p ON p.task_key = t.id
 			LEFT JOIN pull_request_merges m USING (repository, number)
 		WHERE t.id = ANY($1) ORDER BY t.id, p.number DESC, p.repository`, ids)
 	if err != nil {
@@ -322,7 +326,7 @@ func (s *Store) LastMessages(ctx context.Context, ids []int64) ([]TaskMessage, e
 	rows, err := s.pool.Query(ctx, `SELECT t.id, `+transcriptColumns+`
 		FROM tasks t CROSS JOIN LATERAL (
 			SELECT * FROM transcript_entries e
-			WHERE e.task_key = t.task_key AND e.kind = ANY($2)
+			WHERE e.task_key = t.id AND e.kind = ANY($2)
 			ORDER BY `+transcriptOrderDesc("e.")+` LIMIT 1
 		) e `+reviewJoin+`
 		WHERE t.id = ANY($1)

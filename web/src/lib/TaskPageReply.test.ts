@@ -89,6 +89,36 @@ describe('TaskPage reply box', () => {
 		expect(threadText()).toContain('Because.');
 	});
 
+	it('shows an ask\'s reply as it streams, then the reply in its place', async () => {
+		const { emit } = setup();
+		await settle();
+		await emit('entry', entry(10, { source: 'gordon', kind: 'owner_message', detail: 'ask', body: 'why?', key: commandKey(1001, 'k1') }));
+		const key = 'ask/ask-gordon/1001/web-k1';
+		await emit('draft', { key, author: 'claude-fable', body: 'Bec', at: '2026-12-06T12:00:00Z' });
+		await emit('draft', { key, author: 'claude-fable', body: 'Because', at: '2026-12-06T12:00:01Z' });
+		const thread = screen.getByRole('list', { name: 'Thread' });
+		expect(within(thread).getAllByRole('article')).toHaveLength(2);
+		const drafted = within(thread).getAllByRole('article').at(-1);
+		expect(drafted?.querySelector('strong')?.textContent).toBe('claude-fable');
+		expect(drafted?.textContent).toContain('Because');
+		expect(within(drafted as HTMLElement).getByRole('status').textContent).toBe('answering…');
+		await emit('entry', entry(11, { source: 'gordon', kind: 'agent_reply', author: 'claude-fable', detail: 'ask', body: 'Because.', key }));
+		expect(within(thread).getAllByRole('article')).toHaveLength(2);
+		expect(threadText()).toContain('ask · answered');
+		// A draft the stream sends again after its reply is not shown.
+		await emit('draft', { key, author: 'claude-fable', body: 'Because', at: '2026-12-06T12:00:01Z' });
+		expect(within(thread).getAllByRole('article')).toHaveLength(2);
+	});
+
+	it('drops the empty thread\'s row once a draft is all the thread shows', async () => {
+		const { emit } = setup(thread({ entries: [] }));
+		await settle();
+		expect(threadText()).toContain('Nothing in the thread yet.');
+		await emit('draft', { key: 'global-chat/k1/assistant', author: 'claude-fable', body: 'Hello', at: '2026-12-06T12:00:00Z' });
+		expect(threadText()).not.toContain('Nothing in the thread yet.');
+		expect(within(screen.getByRole('list', { name: 'Thread' })).getAllByRole('article')).toHaveLength(1);
+	});
+
 	it('sends a do, and follows its run: queued with a retract, then started', async () => {
 		const { commands, emit } = setup();
 		await settle();
@@ -369,7 +399,7 @@ describe('TaskPage command row', () => {
 		expect(autoMergeButton().disabled).toBe(false);
 	});
 
-	const live = () => thread({ runs: [{ name: 'vik-1-impl', family: 'task-implement', agent: 'claude-opus', state: 'active', phase: null, generation: 1, createdAt: '2026-12-06T12:00:00Z', updatedAt: '2026-12-06T12:00:00Z' }] });
+	const live = () => thread({ runs: [{ name: 'vik-1-impl', family: 'task-implement', agent: 'claude-opus', state: 'active', phase: null, restartable: true, generation: 1, createdAt: '2026-12-06T12:00:00Z', updatedAt: '2026-12-06T12:00:00Z' }] });
 
 	it('asks before closing, and sends the close once confirmed', async () => {
 		const { commands } = setup(live());

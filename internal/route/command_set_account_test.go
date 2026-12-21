@@ -95,7 +95,7 @@ func TestCommandSetAccount(t *testing.T) {
 // every assignee's runner that lists accounts must list it), a done task refused
 // and an archived one too; none writes.
 func TestCommandSetAccountRefusals(t *testing.T) {
-	done := &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true, Assignees: []string{"claude-opus"}}
+	done := &event.Task{ID: 5, ProjectID: 136, Done: true, Assignees: []string{"claude-opus"}}
 	codexDefault := accountsRouter()
 	codexDefault.Config.DefaultVariant = "gpt-sol"
 	for _, c := range []struct {

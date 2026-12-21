@@ -33,7 +33,7 @@ func (e *env) acceptWeb(t *testing.T, c event.Command) (int64, bool) {
 // happened, so a do is a follow-up of its work.
 func (e *env) started(t *testing.T) {
 	t.Helper()
-	storetest.Exec(t, e.dbURL, `UPDATE tasks SET status = 'running' WHERE task_key = $1`, implementTaskID)
+	storetest.Exec(t, e.dbURL, `UPDATE tasks SET status = 'running' WHERE id = $1`, implementTaskID)
 }
 
 // followUpName is the follow-up run of message id on the implementation
@@ -112,7 +112,7 @@ func TestDoOnATaskNotStartedStartsIt(t *testing.T) {
 	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1`, followUpName(t, e, id)); n != 0 {
 		t.Errorf("%d follow-up runs of the message, want none: the do started the task", n)
 	}
-	if n := e.count(t, `SELECT count(*) FROM tasks WHERE task_key = $1 AND status = 'running'`, implementTaskID); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM tasks WHERE id = $1 AND status = 'running'`, implementTaskID); n != 1 {
 		t.Errorf("the task's row is not running after its start")
 	}
 	want := [][4]string{{"4101", "owner_message", "eric", "do"}, {"4101", "run_event", "claude-opus", "queued"}}
@@ -125,7 +125,7 @@ func TestDoOnATaskNotStartedStartsIt(t *testing.T) {
 // start would be, in the thread, with no run.
 func TestDoOnAClosedTaskIsRefused(t *testing.T) {
 	e := newEnv(t)
-	storetest.Exec(t, e.dbURL, `UPDATE tasks SET status = 'done' WHERE task_key = $1`, implementTaskID)
+	storetest.Exec(t, e.dbURL, `UPDATE tasks SET status = 'done' WHERE id = $1`, implementTaskID)
 	done := eligible()
 	done.Done = true
 	e.tasks.tasks[implementTaskID] = done

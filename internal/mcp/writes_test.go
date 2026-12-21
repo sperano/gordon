@@ -23,12 +23,15 @@ type fakeCommands struct {
 	// askers are the agents of the owner's commands an ask sent, one per
 	// accepted ask command.
 	askers []string
-	err    error
+	// budgets are the budgets of the calls stored, one per accepted
+	// command.
+	budgets []store.AgentBudget
+	err     error
 }
 
 // AcceptAskOwnerCommand records the ask's agent and refuses what the
 // store refuses (store.AskOwnerCommand).
-func (f *fakeCommands) AcceptAskOwnerCommand(_ context.Context, c event.Command, agent string) (string, bool, error) {
+func (f *fakeCommands) AcceptAskOwnerCommand(_ context.Context, c event.Command, agent string, b store.AgentBudget) (string, bool, error) {
 	if f.err != nil {
 		return "", false, f.err
 	}
@@ -40,25 +43,25 @@ func (f *fakeCommands) AcceptAskOwnerCommand(_ context.Context, c event.Command,
 			return c.DeliveryKey(), true, nil
 		}
 	}
-	f.accepted, f.askers = append(f.accepted, c), append(f.askers, agent)
+	f.accepted, f.askers, f.budgets = append(f.accepted, c), append(f.askers, agent), append(f.budgets, b)
 	return c.DeliveryKey(), false, nil
 }
 
 // AcceptAgentFiledTask records filer and refuses, like the store, a key
 // store.AgentFiledTaskKey did not make for filer.
-func (f *fakeCommands) AcceptAgentFiledTask(ctx context.Context, c event.Command, filer int64) (string, bool, error) {
+func (f *fakeCommands) AcceptAgentFiledTask(ctx context.Context, c event.Command, filer int64, b store.AgentBudget) (string, bool, error) {
 	tool, _, _ := strings.Cut(strings.TrimPrefix(c.Key, event.AgentKeyPrefix), "-")
 	if !strings.HasPrefix(c.Key, store.AgentFiledTaskKey(tool, filer, "")) {
 		return "", false, fmt.Errorf("%w: key %q of another filer", event.ErrMalformed, c.Key)
 	}
-	key, dup, err := f.AcceptAgentCommand(ctx, c)
+	key, dup, err := f.AcceptAgentCommand(ctx, c, b)
 	if err == nil && !dup {
 		f.filers = append(f.filers, filer)
 	}
 	return key, dup, err
 }
 
-func (f *fakeCommands) AcceptAgentCommand(_ context.Context, c event.Command) (string, bool, error) {
+func (f *fakeCommands) AcceptAgentCommand(_ context.Context, c event.Command, b store.AgentBudget) (string, bool, error) {
 	if f.err != nil {
 		return "", false, f.err
 	}
@@ -72,19 +75,19 @@ func (f *fakeCommands) AcceptAgentCommand(_ context.Context, c event.Command) (s
 			return c.DeliveryKey(), true, nil
 		}
 	}
-	f.accepted = append(f.accepted, c)
+	f.accepted, f.budgets = append(f.accepted, c), append(f.budgets, b)
 	return c.DeliveryKey(), false, nil
 }
 
-// otherProjectRow is Gordon task 12 (task key 2400), of another project
+// otherProjectRow is Gordon task 12, of another project
 // and unrelated to the own task.
-var otherProjectRow = store.TaskRow{Key: 2400, Project: "vigie", Title: "elsewhere"}
+var otherProjectRow = store.TaskRow{ID: 12, Project: "vigie", Title: "elsewhere"}
 
 // withCommands is the fixture with an inbox; its request ids count up
 // from r1.
 func withCommands(t *testing.T) (*fixture, *fakeCommands) {
 	f := newFixture(t)
-	f.store.rows[2400] = gordonRow{12, otherProjectRow}
+	f.store.rows[12] = otherProjectRow
 	cmds := &fakeCommands{}
 	f.server = New(keyring(t), Reads{Store: f.store, Commands: cmds}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
@@ -120,9 +123,9 @@ func TestWriteToolsQueueCommandsOnTheOwnTask(t *testing.T) {
 			Flag: &event.CommandFlag{Name: event.FlagManualSteps}}},
 		// 11 is a subtask of the parent: in the own task's project.
 		{ToolSetRelation, `{"kind":"blocked_by","other_task_id":11}`, event.Command{Key: "mcp-set_relation-r1",
-			Name: event.CommandSetRelation, Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 2300}}},
+			Name: event.CommandSetRelation, Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 11}}},
 		{ToolSetRelation, `{"kind":"subtask","other_task_id":9,"remove":true}`, event.Command{Key: "mcp-set_relation-r1",
-			Name: event.CommandSetRelation, Relation: &event.CommandRelation{Kind: event.RelationSubtask, Other: 2108, Remove: true}}},
+			Name: event.CommandSetRelation, Relation: &event.CommandRelation{Kind: event.RelationSubtask, Other: 9, Remove: true}}},
 	}
 	for _, c := range cases {
 		t.Run(c.tool+c.args, func(t *testing.T) {
@@ -213,8 +216,8 @@ func TestSetRelationScope(t *testing.T) {
 	// The parent, of the same project, and a related task of another one.
 	f.store.relations[7] = append(f.store.relations[7], store.RelatedTask{Kind: store.RelatedRelated, ID: 12, Row: otherProjectRow})
 	accepted(t, f.call(ToolSetRelation, `{"kind":"blocking","other_task_id":12}`))
-	if len(cmds.accepted) != 1 || cmds.accepted[0].Relation.Other != 2400 {
-		t.Errorf("commands %+v, want the relation to 2400", cmds.accepted)
+	if len(cmds.accepted) != 1 || cmds.accepted[0].Relation.Other != 12 {
+		t.Errorf("commands %+v, want the relation to 12", cmds.accepted)
 	}
 	if want := []string{"set_relation/refused", "set_relation/refused", "set_relation/ok"}; !reflect.DeepEqual(f.observed, want) {
 		t.Errorf("observed %v, want %v", f.observed, want)
@@ -233,10 +236,16 @@ func TestWriteToolsUnavailable(t *testing.T) {
 	}
 	lim, limCmds := withCommands(t)
 	limCmds.err = fmt.Errorf("accept: %w", store.ErrAgentCommandLimit)
-	if msg := lim.callError(ToolPostComment, `{"text":"a"}`); msg != "your task reached its limit of 60 writes per 1h0m0s, retry later" {
+	if msg := lim.callError(ToolPostComment, `{"text":"a"}`); msg != "an agent command limit is reached, retry later" {
+		t.Errorf("limit without its details: %q", msg)
+	}
+	limCmds.err = fmt.Errorf("accept: %w", &store.AgentLimitError{Budget: store.RunBudget,
+		Limit: store.LimitCommandsPerTask, Max: store.MaxAgentCommandsPerTask, FreesAt: testFreesAt})
+	if msg := lim.callError(ToolPostComment, `{"text":"b"}`); msg != "the agent limit of 120 writes per task "+
+		"within 1h0m0s is reached; room frees up at 2026-12-20T15:04:05Z, retry then" {
 		t.Errorf("limit: %q", msg)
 	}
-	if want := []string{ToolPostComment + "/" + ResultRefused}; !reflect.DeepEqual(lim.observed, want) {
+	if want := []string{ToolPostComment + "/" + ResultRefused, ToolPostComment + "/" + ResultRefused}; !reflect.DeepEqual(lim.observed, want) {
 		t.Errorf("limit observed %v, want %v", lim.observed, want)
 	}
 	h, cmds := withCommands(t)

@@ -1,11 +1,12 @@
 // Package buildqueuetest has doubles for the image build scheduler's
 // dependencies other than its store (the tests run on PostgreSQL): a
-// Runner, Heads and a Clock tests move by hand.
+// Runner, Heads, live Tasks and a Clock tests move by hand.
 package buildqueuetest
 
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -158,4 +159,40 @@ func (h *Heads) Checks(_ context.Context, repository, sha string) ([]buildqueue.
 		return nil, h.Err
 	}
 	return h.Runs[repository+"@"+sha], nil
+}
+
+// Tasks is a LiveTasks over the Tasks a test marks live: Run adds one,
+// End ends it.
+type Tasks struct {
+	mu   sync.Mutex
+	live []buildqueue.TaskRef
+	// Err, when set, fails every Live.
+	Err error
+	// Calls counts the calls to Live.
+	Calls int
+}
+
+// Run marks the Task name of build id live.
+func (l *Tasks) Run(id, name string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.live = append(l.live, buildqueue.TaskRef{BuildID: id, TaskName: name})
+}
+
+// End ends every live Task named name.
+func (l *Tasks) End(name string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.live = slices.DeleteFunc(l.live, func(r buildqueue.TaskRef) bool { return r.TaskName == name })
+}
+
+// Live returns the live Tasks, in the order Run added them, or Err.
+func (l *Tasks) Live(context.Context) ([]buildqueue.TaskRef, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.Calls++
+	if l.Err != nil {
+		return nil, l.Err
+	}
+	return slices.Clone(l.live), nil
 }

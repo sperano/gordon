@@ -4,21 +4,17 @@ import (
 	"context"
 	"errors"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/store"
 )
 
 // Store is what the tools read from Gordon's database.
 type Store interface {
-	// TaskByKey is the row of a task key (store.TaskRow.Key) with its
-	// Gordon id; pgx.ErrNoRows when there is none.
-	TaskByKey(ctx context.Context, key int64) (int64, store.TaskRow, error)
 	// TaskByID is the row of a Gordon task id; store.ErrNoTask when
 	// there is none.
 	TaskByID(ctx context.Context, id int64) (store.TaskRow, error)
 	TaskRelationsOf(ctx context.Context, id int64) ([]store.RelatedTask, error)
 	// RelationReaches reports whether the stored relations of kind lead
-	// from the task keyed from to the task keyed to (set_relation refuses
+	// from Gordon task from to Gordon task to (set_relation refuses
 	// a parent or a blocker closing a cycle).
 	RelationReaches(ctx context.Context, kind store.RelationKind, from, to int64) (bool, error)
 	// TaskArchivedByID reports whether Gordon task id is archived (the
@@ -67,6 +63,9 @@ type Reads struct {
 	// RateLimits reads the GitHub rate limit readings (nil:
 	// github_rate_limits answers unavailable).
 	RateLimits RateLimitReader
+	// Requests reads how far a queued write got (nil:
+	// get_request_status answers unavailable).
+	Requests RequestStatusReader
 }
 
 // scoped is a task a call may read: its Gordon id and row.
@@ -101,14 +100,15 @@ func readsAnyTask(ctx context.Context) bool {
 	return all
 }
 
-// target resolves a call's task_id for the agent of the task keyed own:
+// target resolves a call's task_id for the agent of Gordon task own:
 // its own task when taskID is 0, else a task directly related to it (any
 // existing task for an ask: anyTask). A task outside that scope is
 // refused the same whether or not it exists, so the answer tells nothing
 // about other tasks.
 func (s *Server) target(ctx context.Context, own, taskID int64) (scoped, *toolError) {
-	id, row, err := s.reads.Store.TaskByKey(ctx, own)
-	if errors.Is(err, pgx.ErrNoRows) {
+	id := own
+	row, err := s.reads.Store.TaskByID(ctx, own)
+	if errors.Is(err, store.ErrNoTask) {
 		return scoped{}, fail(ResultNotFound, "your task has no Gordon row yet: the task sync adds it within minutes")
 	}
 	if err != nil {

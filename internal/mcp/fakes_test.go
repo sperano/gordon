@@ -14,23 +14,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/store"
 )
 
-// ownTask is the task key the test token is minted for.
-const ownTask = 2080
+// ownTask is the Gordon id the test token is minted for.
+const ownTask = 7
 
-type gordonRow struct {
-	id  int64
-	row store.TaskRow
-}
-
-// fakeStore serves rows by task key, relations by Gordon id and one
+// fakeStore serves rows, relations and descriptions by Gordon id and one
 // transcript, paged like the store (entries after the cursor, at most
 // limit).
 type fakeStore struct {
-	rows       map[int64]gordonRow
+	rows       map[int64]store.TaskRow
 	relations  map[int64][]store.RelatedTask
 	transcript []store.TranscriptRecord
 	err        error
@@ -127,20 +121,6 @@ func (f *fakeStore) AttachmentContent(_ context.Context, id int64, start func(st
 	return nil
 }
 
-// TaskByKey reads rows, which are keyed by task key: a row's Key is its
-// map key.
-func (f *fakeStore) TaskByKey(_ context.Context, key int64) (int64, store.TaskRow, error) {
-	if f.err != nil {
-		return 0, store.TaskRow{}, f.err
-	}
-	r, ok := f.rows[key]
-	if !ok {
-		return 0, store.TaskRow{}, pgx.ErrNoRows
-	}
-	r.row.Key = key
-	return r.id, r.row, nil
-}
-
 func (f *fakeStore) TaskByID(_ context.Context, id int64) (store.TaskRow, error) {
 	if f.err != nil {
 		return store.TaskRow{}, f.err
@@ -148,21 +128,20 @@ func (f *fakeStore) TaskByID(_ context.Context, id int64) (store.TaskRow, error)
 	if err := f.idErr[id]; err != nil {
 		return store.TaskRow{}, err
 	}
-	for key, r := range f.rows {
-		if r.id == id {
-			r.row.Key = key
-			return r.row, nil
-		}
+	r, ok := f.rows[id]
+	if !ok {
+		return store.TaskRow{}, store.ErrNoTask
 	}
-	return store.TaskRow{}, store.ErrNoTask
+	r.ID = id
+	return r, nil
 }
 
-// TaskRelationsOf gives each related row its task key, as the store's
-// read does: its former Vikunja id, else its Gordon id.
+// TaskRelationsOf gives each related row its Gordon id, as the store's
+// read does.
 func (f *fakeStore) TaskRelationsOf(_ context.Context, id int64) ([]store.RelatedTask, error) {
 	out := slices.Clone(f.relations[id])
 	for i := range out {
-		out[i].Row.Key = cmp.Or(out[i].Row.Key, out[i].ID)
+		out[i].Row.ID = out[i].ID
 	}
 	return out, f.relErr
 }
@@ -204,9 +183,9 @@ func (f *fakeStore) TaskTranscript(_ context.Context, id, after int64, limit int
 	return out, nil
 }
 
-// fixture is a server over fakes: own task 2080 is Gordon task 7, whose
-// parent is 8 (task key 2074) and subtask 9 (task key 2108); 11 (task
-// key 2300) is another subtask of 8, two relations away; 10 is unrelated.
+// fixture is a server over fakes: own task 7 is Gordon task 7, whose
+// parent is 8 and subtask 9; 11 is another subtask of 8, two relations
+// away; 10 is unrelated.
 type fixture struct {
 	t        *testing.T
 	store    *fakeStore
@@ -216,21 +195,21 @@ type fixture struct {
 }
 
 var (
-	ownRow = store.TaskRow{Key: ownTask, Project: "gordon", Title: "M1.6", Status: store.StatusRunning,
+	ownRow = store.TaskRow{ID: ownTask, Project: "gordon", Title: "M1.6", Status: store.StatusRunning,
 		Mode: store.ModeDo, Agent: "claude-opus", Effort: "high", Local: true, FixSuggestions: true}
-	parentRow  = store.TaskRow{Key: 2074, Project: "gordon", Title: "M1", Status: store.StatusBacklog, Mode: store.ModeDo}
-	subtaskRow = store.TaskRow{Key: 2108, Project: "gordon", Title: "M4.7", Status: store.StatusQueued,
+	parentRow  = store.TaskRow{ID: 8, Project: "gordon", Title: "M1", Status: store.StatusBacklog, Mode: store.ModeDo}
+	subtaskRow = store.TaskRow{ID: 9, Project: "gordon", Title: "M4.7", Status: store.StatusQueued,
 		Mode: store.ModeDo, Agent: "codex"}
 	// secondHopRow is a subtask of the parent only: two relations away.
-	secondHopRow = store.TaskRow{Key: 2300, Project: "gordon", Title: "M1.9", Status: store.StatusBacklog, Mode: store.ModeDo}
+	secondHopRow = store.TaskRow{ID: 11, Project: "gordon", Title: "M1.9", Status: store.StatusBacklog, Mode: store.ModeDo}
 )
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := &fixture{t: t,
 		store: &fakeStore{
-			rows: map[int64]gordonRow{ownTask: {7, ownRow}, 2074: {8, parentRow}, 2108: {9, subtaskRow},
-				2200: {10, store.TaskRow{Key: 2200, Title: "other"}}, 2300: {11, secondHopRow}},
+			rows: map[int64]store.TaskRow{ownTask: ownRow, 8: parentRow, 9: subtaskRow,
+				10: {ID: 10, Title: "other"}, 11: secondHopRow},
 			relations: map[int64][]store.RelatedTask{
 				7: {{Kind: store.RelatedParent, ID: 8, Row: parentRow}, {Kind: store.RelatedSubtask, ID: 9, Row: subtaskRow}},
 				8: {{Kind: store.RelatedSubtask, ID: 7, Row: ownRow}, {Kind: store.RelatedSubtask, ID: 11, Row: secondHopRow}},

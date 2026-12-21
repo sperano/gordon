@@ -50,12 +50,12 @@ func TestCreateSubtask(t *testing.T) {
 	}
 	id := onlyCreated(t, g)
 	got := g.get(id)
-	want := gordonTask{createKey: "subtask:5/" + subtaskKey, desc: "<p>Do it.</p>", row: store.TaskRow{Key: id,
+	want := gordonTask{createKey: "subtask:5/" + subtaskKey, desc: "<p>Do it.</p>", row: store.TaskRow{ID: id,
 		Project: "gordon", Title: "Child", Status: store.StatusBacklog, Mode: store.ModeDo}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("subtask %+v\nwant %+v", got, want)
 	}
-	if has, _ := g.HasKeyedRelation(ctx, 5, store.RelationActionSubtask, id); !has {
+	if has, _ := g.HasTaskRelation(ctx, 5, store.RelationActionSubtask, id); !has {
 		t.Fatal("the subtask is not related to 5")
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
@@ -76,7 +76,7 @@ func TestCreateSubtaskLostRelationIsRetried(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := onlyCreated(t, g)
-	if _, err := g.SetKeyedRelation(ctx, 5, store.RelationActionSubtask, id, true); err != nil {
+	if _, err := g.SetTaskRelation(ctx, 5, store.RelationActionSubtask, id, true); err != nil {
 		t.Fatal(err)
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || applied {
@@ -85,7 +85,7 @@ func TestCreateSubtaskLostRelationIsRetried(t *testing.T) {
 	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	if has, _ := g.HasKeyedRelation(ctx, 5, store.RelationActionSubtask, id); !has || len(g.ids()) != 1 {
+	if has, _ := g.HasTaskRelation(ctx, 5, store.RelationActionSubtask, id); !has || len(g.ids()) != 1 {
 		t.Fatalf("related %v, %d tasks; want related, one task", has, len(g.ids()))
 	}
 }

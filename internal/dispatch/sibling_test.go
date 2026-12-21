@@ -40,7 +40,7 @@ func resolution() sample {
 		"pull_request": map[string]any{"number": prNumber, "state": "open", "user": map[string]string{"login": pr.Author},
 			"head": map[string]any{"ref": pr.HeadRef, "sha": headSHA}, "base": map[string]any{"ref": "main"}}})
 	d.Headers[event.SyntheticHeader] = "reconcile"
-	return sample{d, route.State{PullRequest: &pr, PRTask: linkedTask()}, 0}
+	return sample{d, route.State{PullRequest: &pr, PRTask: linkedTask()}}
 }
 
 // prepareResolution routes the resolution sample with speculative
@@ -48,7 +48,7 @@ func resolution() sample {
 func prepareResolution(t *testing.T, b dispatch.Builder) route.Decision {
 	t.Helper()
 	s := resolution()
-	dec := route.Router{Config: b.Routing, SiblingResolve: true}.DecideAuthenticated(s.delivery, s.state, ledger{gordonID: s.gordonID})
+	dec := route.Router{Config: b.Routing, SiblingResolve: true}.DecideAuthenticated(s.delivery, s.state, ledger{})
 	ev, err := event.Parse(s.delivery)
 	if err != nil {
 		t.Fatal(err)

@@ -41,7 +41,7 @@ func TestTextsGolden(t *testing.T) {
 	l := golden(t)
 	c := Chain{Web: "https://gordon.example/", NoAgentLabel: "no-agent",
 		AgentUsers: []string{"claude-opus", "gpt-sol"}}
-	sub := event.Task{ID: 12, GordonID: 41, Index: 3, Title: `Ship <it> & "more"`}
+	sub := event.Task{ID: 41, Index: 3, Title: `Ship <it> & "more"`}
 	cases := map[string]string{
 		"start_impl": StartText(StartInfo{Task: "vikunja-gordon-claude-opus-1626", Model: "claude-opus-5-5[1m]",
 			Effort: "medium", TaskURL: "https://gordon.example/tasks/41"}),
@@ -60,10 +60,10 @@ func TestTextsGolden(t *testing.T) {
 		"chain_done_closed": c.DoneText([]string{"https://github.com/o/r/pull/1"}, true),
 		// Gordon's own: the cycle; a member without a Gordon id is not
 		// linked.
-		"chain_cycle": c.CycleText([]event.Task{sub, {ID: 13, Title: "Other"}}),
+		"chain_cycle": c.CycleText([]event.Task{sub, {Index: 13, Title: "Other"}}),
 		// Sibling pull requests changing the same files.
-		"pr_overlap": c.OverlapText(event.Task{ID: 13, GordonID: 2, Index: 2, Title: "Other"}, sub),
-		"merge_held": c.HeldText("0123456789abcdef", event.Task{ID: 13, GordonID: 2, Index: 2, Title: "Other"}),
+		"pr_overlap": c.OverlapText(event.Task{ID: 2, Index: 2, Title: "Other"}, sub),
+		"merge_held": c.HeldText("0123456789abcdef", event.Task{ID: 2, Index: 2, Title: "Other"}),
 		// An agent's subtasks: its proposals, and the results of a wake.
 		"subtasks_proposed": ProposedText("claude-opus", "/gordon", []Proposed{{Title: "Fix <it>", Mode: "do"},
 			{Title: "Test", Mode: "do"}}),
@@ -99,7 +99,9 @@ func TestFailedText(t *testing.T) {
 	for _, part := range []string{
 		"KELOS TASK `vikunja-g-claude-opus-5` FAILED. LABELLED `agent-error` UNTIL THE NEXT ATTEMPT STARTS.\n\n",
 		"\n\nTHE LAST WORD: `Job has reached the backoff limit`\n\n",
-		"(`kubectl -n kelos-agents delete task vikunja-g-claude-opus-5`, OR WAIT FOR ITS TTL), THEN EDIT THIS TASK. MOVING THE CARD STARTS NOTHING WHILE THE FAILED TASK IS THERE.",
+		"TO RETRY: RESTART IT (THE WEB APP'S RESTART, OR `restart_task` FROM AN ASK): IT DELETES THE FAILED TASK " +
+			"AND STARTS THE SAME RUN AGAIN. BY HAND: DELETE THE FAILED TASK " +
+			"(`kubectl -n kelos-agents delete task vikunja-g-claude-opus-5`, OR WAIT FOR ITS TTL), THEN EDIT THIS TASK. MOVING THE CARD STARTS NOTHING WHILE THE FAILED TASK IS THERE.",
 	} {
 		if !strings.Contains(got, part) {
 			t.Errorf("failed notice lacks %q:\n%s", part, got)
@@ -119,7 +121,9 @@ func TestFailedText(t *testing.T) {
 		t.Errorf("failed notice with a page:\n got %s\nwant the suffix %s", linked, page)
 	}
 	fu := FailedText(FailedInfo{Task: "vikunja-fu-g-5-c1", FollowUp: true})
-	if !strings.Contains(fu, "COMMENT AGAIN: A NEW COMMENT STARTS A NEW FOLLOW-UP") || strings.Contains(fu, "THE LAST WORD") {
+	if !strings.Contains(fu, "TO RETRY: RESTART IT (THE WEB APP'S RESTART, OR `restart_task` FROM AN ASK): THE SAME "+
+		"FOLLOW-UP RUNS AGAIN; OR COMMENT AGAIN: A NEW COMMENT STARTS A NEW FOLLOW-UP.") ||
+		strings.Contains(fu, "THE LAST WORD") {
 		t.Errorf("follow-up failed notice: %s", fu)
 	}
 	if long := truncate(strings.Repeat("é", 400), maxFailureChars); len([]rune(long)) != maxFailureChars || !strings.HasSuffix(long, "…") {

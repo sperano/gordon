@@ -14,7 +14,7 @@ import (
 
 // NewGordonTask is a task Gordon creates for itself only: its create
 // key (CreateKey), its row's fields, its labels and its relations to
-// other tasks, by relation kind and task key.
+// other tasks, by relation kind and Gordon id.
 type NewGordonTask struct {
 	CreateKey string
 	Row       TaskRow
@@ -23,7 +23,7 @@ type NewGordonTask struct {
 }
 
 // KeyedRelation is a relation a new task has: Kind is the kind
-// (a set-relation action's) from the new task's side, Other the other task's task key.
+// (a set-relation action's) from the new task's side, Other the other task's Gordon id.
 type KeyedRelation struct {
 	Kind  string
 	Other int64
@@ -52,7 +52,7 @@ func (t GordonTask) CreatedByGordon() bool {
 
 // CreateGordonTask inserts the Gordon-only task t unless a task with its
 // create key exists, in one transaction with its labels and relations,
-// and returns its task key (its Gordon id) and whether this call created
+// and returns its Gordon id and whether this call created
 // it. A retried create finds the task its first attempt inserted, with
 // everything that attempt wrote: nothing is created twice. Its agent and
 // effort default to its project's settings, its fix-suggestions flag to
@@ -120,7 +120,7 @@ func insertNewTaskLinks(ctx context.Context, tx pgx.Tx, id int64, t NewGordonTas
 	return nil
 }
 
-// GordonTaskByCreateKey reads the task key of the Gordon-only task the
+// GordonTaskByCreateKey reads the Gordon id of the Gordon-only task the
 // create key made; ok is false while there is none.
 func (s *Store) GordonTaskByCreateKey(ctx context.Context, createKey string) (int64, bool, error) {
 	var id int64
@@ -148,7 +148,7 @@ type RuleTask struct {
 // pasted into another Gordon-only task counts for nothing), and the ones
 // imported with a recorded creator, which the caller checks.
 func (s *Store) PushRuleTasks(ctx context.Context, project, markPrefix string, closed bool, limit int) ([]RuleTask, error) {
-	rows, err := s.pool.Query(ctx, `SELECT task_key, description, created_by IS NOT NULL FROM tasks
+	rows, err := s.pool.Query(ctx, `SELECT id, description, created_by IS NOT NULL FROM tasks
 		WHERE project = $1 AND description LIKE '%' || $2 || '%'
 			AND (created_by IS NOT NULL OR create_key LIKE $3 || ':%')
 			AND (status IN ('done', 'wont_do')) = $4
@@ -164,7 +164,7 @@ func (s *Store) PushRuleTasks(ctx context.Context, project, markPrefix string, c
 }
 
 // MarkedTasks reports the tasks Gordon created for one purpose: own,
-// the Gordon-only task of the create key, else legacy, the task keys of
+// the Gordon-only task of the create key, else legacy, the Gordon ids of
 // the tasks of project imported with a recorded creator
 // whose description holds mark and that match accepts (a mark's own
 // syntax: one mark may be another's prefix), newest first; the caller
@@ -175,7 +175,7 @@ func (s *Store) MarkedTasks(ctx context.Context, createKey, project, mark string
 		Scan(&own); err != nil || own {
 		return own, nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT task_key, description FROM tasks WHERE project = $1
+	rows, err := s.pool.Query(ctx, `SELECT id, description FROM tasks WHERE project = $1
 		AND created_by IS NOT NULL AND position($2 in description) > 0 ORDER BY id DESC`, project, mark)
 	if err != nil {
 		return false, nil, err

@@ -23,6 +23,7 @@ export function build(over: Partial<Build> = {}): Build {
 		cancelledBy: null,
 		mergedIds: [],
 		result: null,
+		node: null,
 		...over
 	};
 }

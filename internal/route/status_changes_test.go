@@ -7,7 +7,6 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
-	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/run"
 )
 
@@ -61,22 +60,19 @@ func TestFamilyStatus(t *testing.T) {
 }
 
 // TestUpdateStatusTakesTheFirstFamily: the first family that moves the
-// task decides, with the task's seed.
+// task decides.
 func TestUpdateStatusTakesTheFirstFamily(t *testing.T) {
-	r := Router{Config: profile.Defaults()}
-	proj, _ := r.Config.Project(136)
-	tk := event.Task{ID: 5, GordonID: 5, ProjectID: 136, Title: "T"}
-	got := r.updateStatus(proj, tk, []FamilyDecision{
+	tk := event.Task{ID: 5, ProjectID: 136, Title: "T"}
+	got := updateStatus(tk, []FamilyDecision{
 		{Family: run.TaskImplement, Outcome: Ignore},
 		{Family: run.TaskChain, Outcome: Act, Reason: ReasonBlocked},
 		{Family: run.PostMergeSteps, Outcome: Dispatch},
 	})
-	want := &StatusChange{TaskID: 5, Status: StatusQueued, From: chainActiveStatuses,
-		Seed: &TaskSeed{Project: proj.Name, Title: "T", Mode: profile.ModeImplement}}
+	want := &StatusChange{TaskID: 5, Status: StatusQueued, From: chainActiveStatuses}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("updateStatus = %+v, want %+v", got, want)
 	}
-	if got := r.updateStatus(proj, tk, []FamilyDecision{{Family: run.TaskImplement, Outcome: Ignore}}); got != nil {
+	if got := updateStatus(tk, []FamilyDecision{{Family: run.TaskImplement, Outcome: Ignore}}); got != nil {
 		t.Fatalf("updateStatus of no moving family = %+v, want nil", got)
 	}
 }
@@ -86,22 +82,19 @@ func TestUpdateStatusTakesTheFirstFamily(t *testing.T) {
 // task) once its step run is dispatched; a refused go changes
 // nothing.
 func TestCommandStatusOfRunSteps(t *testing.T) {
-	r := Router{Config: profile.Defaults()}
-	proj, _ := r.Config.Project(136)
-	tk := event.Task{ID: 5, GordonID: 5, ProjectID: 136, Title: "T"}
+	tk := event.Task{ID: 5, ProjectID: 136, Title: "T"}
 	runSteps := event.Command{Name: event.CommandRunSteps}
 	steps := FamilyDecision{Family: run.PostMergeSteps, Outcome: Dispatch}
-	got := r.commandStatus(runSteps, proj, tk, commanded{fd: FamilyDecision{Outcome: Act}, steps: &steps})
-	want := &StatusChange{TaskID: 5, Status: StatusRunning,
-		Seed: &TaskSeed{Project: proj.Name, Title: "T", Mode: profile.ModeImplement}}
+	got := commandStatus(runSteps, tk, commanded{fd: FamilyDecision{Outcome: Act}, steps: &steps})
+	want := &StatusChange{TaskID: 5, Status: StatusRunning}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("commandStatus = %+v, want %+v", got, want)
 	}
-	if got := r.commandStatus(runSteps, proj, tk, commanded{fd: FamilyDecision{Outcome: Ignore}}); got != nil {
+	if got := commandStatus(runSteps, tk, commanded{fd: FamilyDecision{Outcome: Ignore}}); got != nil {
 		t.Fatalf("commandStatus of a refused go = %+v, want nil", got)
 	}
 	start := event.Command{Name: event.CommandStart}
-	if got := r.commandStatus(start, proj, tk, commanded{fd: FamilyDecision{Outcome: Act}}); got != nil {
+	if got := commandStatus(start, tk, commanded{fd: FamilyDecision{Outcome: Act}}); got != nil {
 		t.Fatalf("commandStatus of a start = %+v, want nil (its move decides)", got)
 	}
 }

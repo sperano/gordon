@@ -50,15 +50,15 @@ func TestAskRelatesTwoRelatedTasks(t *testing.T) {
 		reached []string
 	}{
 		{`{"task_id":9,"kind":"blocked_by","other_task_id":8}`,
-			event.CommandRelation{Kind: event.RelationBlockedBy, Other: 2074}, 9, []string{"blocked_by 2074 2108"}},
+			event.CommandRelation{Kind: event.RelationBlockedBy, Other: 8}, 9, []string{"blocked_by 8 9"}},
 		{`{"task_id":9,"kind":"blocking","other_task_id":8}`,
-			event.CommandRelation{Kind: event.RelationBlocking, Other: 2074}, 9, []string{"blocked_by 2108 2074"}},
+			event.CommandRelation{Kind: event.RelationBlocking, Other: 8}, 9, []string{"blocked_by 9 8"}},
 		{`{"task_id":8,"kind":"blocked_by","other_task_id":7}`,
-			event.CommandRelation{Kind: event.RelationBlockedBy, Other: ownTask}, 8, []string{"blocked_by 2080 2074"}},
+			event.CommandRelation{Kind: event.RelationBlockedBy, Other: ownTask}, 8, []string{"blocked_by 7 8"}},
 		{`{"task_id":9,"kind":"blocked_by","other_task_id":8,"remove":true}`,
-			event.CommandRelation{Kind: event.RelationBlockedBy, Other: 2074, Remove: true}, 9, nil},
+			event.CommandRelation{Kind: event.RelationBlockedBy, Other: 8, Remove: true}, 9, nil},
 		{`{"task_id":9,"kind":"related","other_task_id":8}`,
-			event.CommandRelation{Kind: event.RelationRelated, Other: 2074}, 9, nil},
+			event.CommandRelation{Kind: event.RelationRelated, Other: 8}, 9, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.args, func(t *testing.T) {
@@ -67,7 +67,7 @@ func TestAskRelatesTwoRelatedTasks(t *testing.T) {
 			if a != (Accepted{TaskID: c.answer, RequestID: "r1", Note: acceptedNote}) {
 				t.Errorf("answer %+v", a)
 			}
-			from := map[int64]int64{9: 2108, 8: 2074}[c.answer]
+			from := c.answer
 			want := []event.Command{{Key: "mcp-set_relation-r1", Task: from, Name: event.CommandSetRelation,
 				Relation: &c.want}}
 			if !reflect.DeepEqual(cmds.accepted, want) {
@@ -97,7 +97,7 @@ func TestAskRelationRequestID(t *testing.T) {
 // nothing is queued for it.
 func TestAskRelatesAnyTasks(t *testing.T) {
 	f, cmds := withAskCommands(t)
-	f.store.rows[2500] = gordonRow{40, store.TaskRow{Project: "hollingsworth", Title: "Triage"}}
+	f.store.rows[40] = store.TaskRow{Project: "hollingsworth", Title: "Triage"}
 	for _, args := range []string{
 		`{"kind":"related","other_task_id":40}`,
 		`{"task_id":11,"kind":"blocked_by","other_task_id":10}`,
@@ -106,9 +106,9 @@ func TestAskRelatesAnyTasks(t *testing.T) {
 	}
 	want := []event.Command{
 		{Key: "mcp-set_relation-r1", Task: ownTask, Name: event.CommandSetRelation,
-			Relation: &event.CommandRelation{Kind: event.RelationRelated, Other: 2500}},
-		{Key: "mcp-set_relation-r2", Task: 2300, Name: event.CommandSetRelation,
-			Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 2200}},
+			Relation: &event.CommandRelation{Kind: event.RelationRelated, Other: 40}},
+		{Key: "mcp-set_relation-r2", Task: 11, Name: event.CommandSetRelation,
+			Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 10}},
 	}
 	if !reflect.DeepEqual(cmds.accepted, want) {
 		t.Fatalf("commands %+v, want %+v", cmds.accepted, want)
@@ -154,7 +154,7 @@ func TestTaskTokenRelatesItsOwnTaskOnly(t *testing.T) {
 	}
 	accepted(t, f.call(ToolSetRelation, `{"task_id":7,"kind":"blocked_by","other_task_id":8}`))
 	want := []event.Command{{Key: "mcp-set_relation-r1", Task: ownTask, Name: event.CommandSetRelation,
-		Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 2074}}}
+		Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 8}}}
 	if !reflect.DeepEqual(cmds.accepted, want) {
 		t.Errorf("commands %+v, want %+v", cmds.accepted, want)
 	}
@@ -168,9 +168,9 @@ func TestTaskTokenRelatesItsOwnTaskOnly(t *testing.T) {
 // related tasks and for a run's on its own task alike.
 func TestSetRelationRefusesACycle(t *testing.T) {
 	cycles := map[store.RelationKind]map[[2]int64]bool{
-		store.RelationBlockedBy: {{2074, 2108}: true},
+		store.RelationBlockedBy: {{8, 9}: true},
 		// The own task's parent is 8 already: 8 as its subtask closes a cycle.
-		store.RelationParent: {{ownTask, 2074}: true},
+		store.RelationParent: {{ownTask, 8}: true},
 	}
 	ask, askCmds := withAskCommands(t)
 	ask.store.reaches = cycles

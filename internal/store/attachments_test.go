@@ -37,7 +37,7 @@ func seedAttachment(t *testing.T, dbURL string, task int64, chunks ...string) in
 		INSERT INTO task_attachments
 			(upload_id, task_id, file_name, content_type, size, created_at, author, bytes, sha256, missing)
 		SELECT u.id, t.id, 'a.png', 'image/png', $2, $3, 'eric', $2, sha256($4::bytea), ''
-		FROM tasks t, u WHERE t.task_key = $1 RETURNING id`,
+		FROM tasks t, u WHERE t.id = $1 RETURNING id`,
 		[]any{task, len(content), importBase, []byte(content)}, &id)
 	for n := len(chunks) - 1; n >= 0; n-- {
 		storetest.Exec(t, dbURL, `INSERT INTO task_attachment_chunks (attachment_id, n, data) VALUES ($1, $2, $3)`,
@@ -77,7 +77,7 @@ func TestAttachmentContentWithoutContent(t *testing.T) {
 			VALUES ('b.png', 9, sha256('b')) RETURNING id)
 		INSERT INTO task_attachments (upload_id, task_id, file_name, content_type, size, created_at, author, missing)
 		SELECT u.id, t.id, 'b.png', 'image/png', 9, $2, 'eric', $3
-		FROM tasks t, u WHERE t.task_key = $1 RETURNING id`,
+		FROM tasks t, u WHERE t.id = $1 RETURNING id`,
 		[]any{int64(importParent), importBase, store.MissingTooLarge}, &missing)
 	for _, id := range []int64{missing, missing + 1} {
 		started := false
@@ -101,7 +101,7 @@ func TestAttachmentGrants(t *testing.T) {
 	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(importParent, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET archived_at = now() WHERE task_key = $1`, int64(importParent))
+	storetest.Exec(t, dbURL, `UPDATE tasks SET archived_at = now() WHERE id = $1`, int64(importParent))
 	attachment := seedAttachment(t, dbURL, importParent, "png")
 	webStore, err := store.Open(ctx, storetest.WithUser(t, dbURL, web, rolePassword))
 	if err != nil {
@@ -111,11 +111,7 @@ func TestAttachmentGrants(t *testing.T) {
 	if _, got := content(t, webStore, attachment); string(got) != "png" {
 		t.Fatalf("web read %q", got)
 	}
-	gordonID, _, err := owner.TaskByKey(ctx, importParent)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if list, err := webStore.TaskAttachments(ctx, gordonID); err != nil || len(list) != 1 {
+	if list, err := webStore.TaskAttachments(ctx, importParent); err != nil || len(list) != 1 {
 		t.Fatalf("web TaskAttachments = %+v, %v", list, err)
 	}
 	ws, err := store.Open(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))

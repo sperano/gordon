@@ -118,6 +118,8 @@ type Mutation {
   startTask(id: ID!, key: String!, agent: String): CommandReceipt!
   "Queues a cancel of the task's live runs, or of its queued start."
   cancelTask(id: ID!, key: String!): CommandReceipt!
+  "Queues a restart of the task's latest run, which failed: its failed Kelos Task deleted and the same run submitted again."
+  restartTask(id: ID!, key: String!): CommandReceipt!
   "Queues a close of the task as won't do (the board's drag to done)."
   closeTask(id: ID!, key: String!): CommandReceipt!
   "Queues a close of the task as done (as a merged pull request or a finished chain closes it): its live runs cancelled, the task marked done."
@@ -542,6 +544,8 @@ type TaskSummary {
   openBlockers: Int!
   "The owner's priority of the task (setPriority); null without one."
   priority: TaskPriority
+  "The owner's tags on the task (setTags), by name."
+  tags: [TaskTag!]!
   "Whether the task is an open agent's subtask still waiting for the owner's go (approveSubtasks on its parent): it never starts before it."
   awaitingApproval: Boolean!
 }
@@ -575,6 +579,8 @@ type Task {
   openBlockers: Int!
   "The owner's priority of the task (setPriority); null without one."
   priority: TaskPriority
+  "The owner's tags on the task (setTags), by name."
+  tags: [TaskTag!]!
   "Whether the task is an open agent's subtask still waiting for the owner's go (approveSubtasks on its parent): it never starts before it."
   awaitingApproval: Boolean!
   """
@@ -776,6 +782,8 @@ type Run {
   state: String!
   "The Kelos phase once observed (Succeeded, Failed, ...); null before."
   phase: String
+  "Whether its family is one a restart command submits again: a run of a model working on the task or on its pull request."
+  restartable: Boolean!
   generation: Int!
   createdAt: Time!
   updatedAt: Time!
@@ -871,9 +879,7 @@ type TranscriptEntry {
   body: String!
   """
   What deduplicates the entry; null for one recorded once. A command sent
-  with a mutation's key is command/task/<task key>/web-<key>, the task key
-  its key from the import or, for a task Gordon created, its Gordon id;
-  the notice of
+  with a mutation's key is command/task/<Gordon id>/web-<key>; the notice of
   a command the worker refused takes that key and /refused.
   """
   key: String

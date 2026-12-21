@@ -22,6 +22,7 @@ import {
 	taskCount
 } from './board';
 import { board, projectEntry, summary } from './board.fixture';
+import { TASK_TAG_FIELDS } from './tags';
 import type { TaskStatus, TaskSummary } from './thread';
 
 /** A fetch answering data, recording each request's body. */
@@ -51,14 +52,18 @@ describe('BOARD_QUERY', () => {
 		'createdAt',
 		'updatedAt',
 		'priority',
-		'awaitingApproval'
+		'awaitingApproval',
+		'tags'
 	] as const satisfies readonly (keyof TaskSummary)[];
 
 	it('selects every field a card reads, and only those', () => {
-		const fragment = /fragment BoardTask on TaskSummary\s*\{([^}]*)\}/.exec(BOARD_QUERY);
+		const fragment = /fragment BoardTask on TaskSummary\s*\{((?:[^{}]|\{[^{}]*\})*)\}/.exec(BOARD_QUERY);
 		expect(fragment).not.toBeNull();
-		const fields = fragment![1].trim().split(/\s+/).sort();
+		// An object field's own selection ({ name color }) is not a card field.
+		const fields = fragment![1].replace(/\{[^}]*\}/g, '').trim().split(/\s+/).sort();
 		expect(fields).toEqual([...TASK_FIELDS].sort());
+		// The strip above drops the tags' own selection: it is the one cards read.
+		expect(fragment![1]).toContain(TASK_TAG_FIELDS);
 	});
 });
 

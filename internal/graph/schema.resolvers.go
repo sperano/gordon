@@ -32,6 +32,11 @@ func (r *mutationResolver) CancelTask(ctx context.Context, id ID, key string) (*
 	return r.command(ctx, id, key, event.Command{Name: event.CommandCancel})
 }
 
+// RestartTask is the resolver for the restartTask field.
+func (r *mutationResolver) RestartTask(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
+	return r.command(ctx, id, key, event.Command{Name: event.CommandRestart})
+}
+
 // CloseTask is the resolver for the closeTask field.
 func (r *mutationResolver) CloseTask(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
 	return r.command(ctx, id, key, event.Command{Name: event.CommandClose})
@@ -223,17 +228,17 @@ func (r *taskResolver) Relations(ctx context.Context, obj *Task) (*Relations, er
 
 // PullRequests is the resolver for the pullRequests field.
 func (r *taskResolver) PullRequests(ctx context.Context, obj *Task) ([]PullRequest, error) {
-	return r.pullRequests(ctx, obj.Key)
+	return r.pullRequests(ctx, int64(obj.ID))
 }
 
 // Builds is the resolver for the builds field.
 func (r *taskResolver) Builds(ctx context.Context, obj *Task) ([]Build, error) {
-	return r.taskBuilds(ctx, obj.Key)
+	return r.taskBuilds(ctx, int64(obj.ID))
 }
 
 // Runs is the resolver for the runs field.
 func (r *taskResolver) Runs(ctx context.Context, obj *Task) ([]Run, error) {
-	return r.runs(ctx, obj.Key)
+	return r.runs(ctx, int64(obj.ID))
 }
 
 // Transcript is the resolver for the transcript field.
@@ -248,12 +253,12 @@ func (r *taskResolver) Siblings(ctx context.Context, obj *Task) ([]TaskSummary, 
 
 // RunStreams is the resolver for the runStreams field.
 func (r *taskResolver) RunStreams(ctx context.Context, obj *Task) ([]RunStream, error) {
-	return r.runStreams(ctx, obj.Key)
+	return r.runStreams(ctx, int64(obj.ID))
 }
 
 // Cost is the resolver for the cost field.
 func (r *taskResolver) Cost(ctx context.Context, obj *Task) (*TaskCost, error) {
-	return r.cost(ctx, obj.Key)
+	return r.cost(ctx, int64(obj.ID))
 }
 
 // AgentSubtasks is the resolver for the agentSubtasks field.

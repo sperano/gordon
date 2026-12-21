@@ -143,7 +143,7 @@ func TestMergeStepsRecordedByGordon(t *testing.T) {
 		}
 	}
 	want := "MERGED [sperano/vigie\\#4](https://github.com/sperano/vigie/pull/4). " +
-		"[THESE STEPS](https://gordon.example/tasks/1005) ARE YOURS TO RUN NOW:\n\n" + md + "\n\n" +
+		"[THESE STEPS](https://gordon.example/tasks/5) ARE YOURS TO RUN NOW:\n\n" + md + "\n\n" +
 		fmt.Sprintf("<!-- gordon:merge-steps entry=%d -->", entry)
 	if got := f.thread.bodies(5); len(got) != 1 || got[0] != want {
 		t.Fatalf("recorded %q, want the one repost %q", got, want)
@@ -181,7 +181,7 @@ func TestMergeStepsLinksTheTaskPage(t *testing.T) {
 	if err := ex.Execute(ctx, mergeStepsAction("sperano/vigie#4")); err != nil {
 		t.Fatal(err)
 	}
-	want := notice.MergeStepsText("https://github.com/sperano/vigie/pull/4", "https://gordon.example/tasks/1005",
+	want := notice.MergeStepsText("https://github.com/sperano/vigie/pull/4", "https://gordon.example/tasks/5",
 		event.TaskComment{ID: 11, Body: stepsBody})
 	if cs := f.posts(5); len(cs) != 2 || cs[1].Comment != want {
 		t.Fatalf("comments %+v, want the repost linking the task's page", cs)

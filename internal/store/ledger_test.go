@@ -10,13 +10,13 @@ import (
 )
 
 // TestLedgerTaskStatus: the ledger reads a task row's status by its
-// task key, "" for a task without a row, as the worker role.
+// Gordon id, "" for a task without a row, as the worker role.
 func TestLedgerTaskStatus(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	if _, err := owner.SeedTasks(ctx, []store.TaskRow{taskRow(7, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'queued' WHERE task_key = 7`)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'queued' WHERE id = 7`)
 	worker := role(t, dbURL)
 	if err := owner.Grant(ctx, store.Roles{Worker: worker}); err != nil {
 		t.Fatal(err)

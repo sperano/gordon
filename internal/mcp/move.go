@@ -10,9 +10,15 @@ import (
 // ToolMoveTask moves a task to another configured project.
 const ToolMoveTask = "move_task"
 
-// moveNote tells the agent what move_task queued.
-const moveNote = "Queued: Gordon moves the task shortly, from its fresh state. It refuses the move while an " +
-	"agent run of the task is live or its pull request is open."
+// moveQueuedNote tells the caller what move_task queued; moveNote adds
+// the pointer to get_request_status for the identities that have it
+// (the cluster triage has not: triageMoveNote).
+const (
+	moveQueuedNote = "Queued: Gordon moves the task shortly, from its fresh state. It refuses the move while an " +
+		"agent run of the task is live or its pull request is open."
+	moveNote       = moveQueuedNote + " get_request_status reads what became of it."
+	triageMoveNote = moveQueuedNote
+)
 
 var moveProjectProperty = map[string]any{"type": "string", "maxLength": event.MaxProjectNameLength,
 	"description": "Gordon project name to move the task to."}
@@ -85,7 +91,7 @@ func (s *Server) createdSubtask(ctx context.Context, t scoped, id int64) (scoped
 	if s.reads.Subtasks == nil {
 		return scoped{}, refused
 	}
-	have, err := s.reads.Subtasks.AgentSubtasksOf(ctx, t.Row.Key)
+	have, err := s.reads.Subtasks.AgentSubtasksOf(ctx, t.Row.ID)
 	if err != nil {
 		return scoped{}, s.unavailable("agent subtasks", err)
 	}
@@ -95,7 +101,7 @@ func (s *Server) createdSubtask(ctx context.Context, t scoped, id int64) (scoped
 			if rerr != nil {
 				return scoped{}, s.unavailable("task row", rerr)
 			}
-			if row.Key != p.Subtask {
+			if row.ID != p.Subtask {
 				return scoped{}, refused
 			}
 			return scoped{ID: id, Row: row}, nil
@@ -124,7 +130,7 @@ func (s *Server) triageMoveTask(ctx context.Context, _ int64, raw json.RawMessag
 		return nil, terr
 	}
 	t := scoped{ID: a.TaskID}
-	t.Row.Key = key
+	t.Row.ID = key
 	return s.sendWith(ctx, ToolMoveTask, t, a.writeArgs, event.Command{Name: event.CommandMove, Project: a.Project},
-		moveNote)
+		triageMoveNote)
 }

@@ -24,6 +24,7 @@
 		type ListPrefs,
 		type SortColumn
 	} from './tasklist';
+	import { tagsOf } from './tags';
 	import { localStore } from './theme';
 
 	interface Props {
@@ -58,14 +59,20 @@
 	// svelte-ignore state_referenced_locally
 	let prefs = $state<ListPrefs>(loadPrefs(store));
 	let filter = $state('');
+	let tag = $state('');
 
 	const rows = $derived(
 		reader.page
 			? sortRows(
-					rowsOf(reader.page.board).filter((r) => rowShows(r, filter, prefs.showClosed)),
+					rowsOf(reader.page.board).filter((r) => rowShows(r, filter, prefs.showClosed, tag)),
 					prefs.sort
 				)
 			: []
+	);
+	// The tags of the rows the closed-tasks switch admits: a tag only closed
+	// tasks carry is not offered while they are hidden.
+	const tagChoices = $derived(
+		reader.page ? tagsOf(rowsOf(reader.page.board).filter((r) => rowShows(r, '', prefs.showClosed)).map((r) => r.task)) : []
 	);
 	const missing = $derived(reader.page ? unlisted(reader.page.board, prefs.showClosed) : 0);
 
@@ -132,7 +139,7 @@
 		{/each}
 	</nav>
 	<ViewSwitch {project} current="list" />
-	<ListControls {prefs} bind:filter onchange={change} />
+	<ListControls {prefs} bind:filter bind:tag tags={tagChoices} onchange={change} />
 	{#if reader.error}
 		<p class="error" role="alert">{reader.error}</p>
 	{/if}

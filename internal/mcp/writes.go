@@ -18,9 +18,9 @@ import (
 // outbox, like the /v2/ API's. AcceptAskOwnerCommand stores an owner's
 // command an ask Session sends (sendForOwner), recorded as its agent's.
 type Commands interface {
-	AcceptAgentCommand(ctx context.Context, c event.Command) (string, bool, error)
-	AcceptAgentFiledTask(ctx context.Context, c event.Command, filer int64) (string, bool, error)
-	AcceptAskOwnerCommand(ctx context.Context, c event.Command, agent string) (string, bool, error)
+	AcceptAgentCommand(ctx context.Context, c event.Command, b store.AgentBudget) (string, bool, error)
+	AcceptAgentFiledTask(ctx context.Context, c event.Command, filer int64, b store.AgentBudget) (string, bool, error)
+	AcceptAskOwnerCommand(ctx context.Context, c event.Command, agent string, b store.AgentBudget) (string, bool, error)
 }
 
 // Write tool names.
@@ -69,7 +69,8 @@ func writeTool(name, title, description string, props map[string]any, required .
 }
 
 // acceptedNote tells the agent what an accepted write means.
-const acceptedNote = "Queued: Gordon writes it to the task shortly, from the task's fresh state."
+const acceptedNote = "Queued: Gordon writes it to the task shortly, from the task's fresh state. " +
+	"get_request_status reads what became of it."
 
 // writeTools are the write tools, after the steps tools.
 var writeTools = []tool{
@@ -151,14 +152,13 @@ func (s *Server) sendWith(ctx context.Context, tool string, t scoped, w writeArg
 	if id == "" {
 		id = s.newRequestID()
 	}
-	c.Key, c.Task = event.AgentKeyPrefix+tool+"-"+id, t.Row.Key
+	c.Key, c.Task = event.AgentKeyPrefix+tool+"-"+id, t.Row.ID
 	if err := c.Validate(); err != nil {
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 	}
-	_, dup, err := s.reads.Commands.AcceptAgentCommand(ctx, c)
+	_, dup, err := s.reads.Commands.AcceptAgentCommand(ctx, c, budgetOf(ctx))
 	if errors.Is(err, store.ErrAgentCommandLimit) {
-		return nil, fail(ResultRefused, "your task reached its limit of %d writes per %s, retry later",
-			store.MaxAgentCommandsPerTask, store.AgentCommandWindow)
+		return nil, limitRefusal(err)
 	}
 	if err != nil {
 		return nil, s.unavailable("inbox", err)

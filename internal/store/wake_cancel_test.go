@@ -39,11 +39,11 @@ func TestClosedParentCancelsItsWake(t *testing.T) {
 			seedSchedTask(t, dbURL, subtaskParent, route.StatusRunning, 0)
 			complete(t, s, "k1", proposals("k1", subtaskParent, true, approved))
 			sub := link(t, s, dbURL, "k1", 0, route.StatusRunning)
-			storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'waiting_on_you' WHERE task_key = $1`, subtaskParent)
+			storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'waiting_on_you' WHERE id = $1`, subtaskParent)
 			if got := wakeStates(t, dbURL, subtaskParent); !slices.Equal(got, []string{"pending"}) {
 				t.Fatalf("wakes %v after an open status, want it pending", got)
 			}
-			storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE task_key = $1`, subtaskParent, string(status))
+			storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE id = $1`, subtaskParent, string(status))
 			if got := wakeStates(t, dbURL, subtaskParent); !slices.Equal(got, []string{"cancelled"}) {
 				t.Fatalf("wakes %v, want it cancelled", got)
 			}
@@ -132,7 +132,7 @@ func TestClosedParentCancelsItsWakeWithoutWakeGrants(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	if _, err := conn.Exec(ctx, `UPDATE tasks SET status = 'done' WHERE task_key = $1`, subtaskParent); err != nil {
+	if _, err := conn.Exec(ctx, `UPDATE tasks SET status = 'done' WHERE id = $1`, subtaskParent); err != nil {
 		t.Fatalf("closing the parent without wake grants: %v", err)
 	}
 	if got := wakeStates(t, dbURL, subtaskParent); !slices.Equal(got, []string{"cancelled"}) {

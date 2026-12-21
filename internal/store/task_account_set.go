@@ -25,7 +25,7 @@ func (s *Store) SetAccount(ctx context.Context, target, key string, taskID int64
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE tasks SET account = NULLIF($2, ''), updated_at = now()
-			WHERE task_key = $1 AND account IS DISTINCT FROM NULLIF($2, '')`, taskID, account); err != nil {
+			WHERE id = $1 AND account IS DISTINCT FROM NULLIF($2, '')`, taskID, account); err != nil {
 			return fmt.Errorf("set account of task %d: %w", taskID, err)
 		}
 		return nil
@@ -33,11 +33,11 @@ func (s *Store) SetAccount(ctx context.Context, target, key string, taskID int64
 	return superseded, err
 }
 
-// TaskAccount reads the account choice of the row of the task keyed
+// TaskAccount reads the account choice of the row of Gordon task
 // taskID: "" when it has no row or the row no choice.
 func (s *Store) TaskAccount(ctx context.Context, taskID int64) (string, error) {
 	var account string
-	err := s.pool.QueryRow(ctx, `SELECT coalesce(account, '') FROM tasks WHERE task_key = $1`, taskID).Scan(&account)
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(account, '') FROM tasks WHERE id = $1`, taskID).Scan(&account)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}

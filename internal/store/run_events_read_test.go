@@ -10,7 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// insertStream stores a stream of task key taskID created minutes after a
+// insertStream stores a stream of Gordon id taskID created minutes after a
 // fixed time, with attempts (their ids).
 func insertStream(t *testing.T, dbURL, uid string, taskID int64, minutes int, attempts ...string) {
 	t.Helper()

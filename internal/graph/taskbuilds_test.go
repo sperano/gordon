@@ -46,10 +46,10 @@ func mergeBuilds() []store.ImageBuild {
 func mergesStore() *graphtest.Store {
 	return &graphtest.Store{Views: []store.TaskView{view(1, store.StatusDone, 0), view(2, store.StatusDone, 0)},
 		Builds: mergeBuilds(),
-		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 66, TaskID: 1001, MergeSHA: mergeA},
-			{Repository: "sperano/gordon", Number: 67, TaskID: 1001, MergeSHA: mergeB},
-			{Repository: "sperano/gordon", Number: 68, TaskID: 1001},
-			{Repository: "sperano/gordon", Number: 70, TaskID: 1002, MergeSHA: otherMerge}}}
+		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 66, TaskID: 1, MergeSHA: mergeA},
+			{Repository: "sperano/gordon", Number: 67, TaskID: 1, MergeSHA: mergeB},
+			{Repository: "sperano/gordon", Number: 68, TaskID: 1},
+			{Repository: "sperano/gordon", Number: 70, TaskID: 2, MergeSHA: otherMerge}}}
 }
 
 func taskBuildsResolver(s graph.Store) *graph.Resolver {
@@ -81,7 +81,7 @@ func TestTaskBuildsOfItsMerges(t *testing.T) {
 // is of its merges.
 func TestTaskBuildsEmpty(t *testing.T) {
 	unmerged := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusReview, 0)}, Builds: mergeBuilds(),
-		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 68, TaskID: 1001}}}
+		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 68, TaskID: 1}}}
 	unbuilt := mergesStore()
 	unbuilt.Builds = nil
 	cases := []struct {

@@ -55,7 +55,7 @@ func checkBatchDirectReads(t *testing.T, web *store.Store, dbURL string, batch i
 		t.Fatalf("TaskView = %+v, %v; want completed batch", view, err)
 	}
 	var task int64
-	storetest.QueryRow(t, dbURL, `SELECT id FROM tasks WHERE task_key = 101`, nil, &task)
+	storetest.QueryRow(t, dbURL, `SELECT id FROM tasks WHERE id = 101`, nil, &task)
 	storetest.Exec(t, dbURL, `INSERT INTO task_relations (task_id, kind, other_id) VALUES ($1, 'related', $2)`, task, batch)
 	related, err := web.RelatedViews(ctx, task)
 	if err != nil || len(related) != 1 || related[0].Kind != store.RelatedRelated || related[0].Task.ID != batch {

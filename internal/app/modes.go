@@ -101,6 +101,14 @@ func Receiver(ctx context.Context, cfg config.Receiver, log *slog.Logger, onList
 	return g.Wait()
 }
 
+// workerReads is the MCP server's readers, all from the worker's store;
+// argoCD reports whether post-merge steps may wait for an ArgoCD sync.
+func workerReads(cfg config.Worker, s *store.Store, argoCD bool) mcp.Reads {
+	return mcp.Reads{Store: s, Steps: s, Commands: s, Descriptions: s, Subtasks: s, RateLimits: s, Requests: s,
+		StepRules: mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: argoCD},
+		Projects:  func(name string) bool { _, ok := cfg.Routing.ProjectNamed(name); return ok }}
+}
+
 // receiverServer serves h with the receiver's request bounds.
 func receiverServer(cfg config.Receiver, h http.Handler) *http.Server {
 	return &http.Server{Handler: h, ReadHeaderTimeout: readHeaderTimeout, ReadTimeout: cfg.RequestDeadline,
@@ -166,10 +174,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		admin.Drain()
 		return nil
 	})
-	reads := mcp.Reads{Store: s, Steps: s, Commands: s, Descriptions: s, Subtasks: s, RateLimits: s,
-		StepRules: mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: syncs != nil},
-		Projects:  func(name string) bool { _, ok := cfg.Routing.ProjectNamed(name); return ok }}
-	if err := startMCP(g, log, cfg, reads, s, messageSource(s, k), keys, m, onListen); err != nil {
+	if err := startMCP(g, log, cfg, workerReads(cfg, s, syncs != nil), s, messageSource(s, k), keys, m, onListen); err != nil {
 		g.cancel()
 		return err
 	}
@@ -250,11 +255,11 @@ func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 	p := &worker.Processor{
 		Store: s, Router: route.Router{Config: cfg.Routing, Choices: resourceChoices(cfg),
 			SiblingResolve: cfg.SiblingResolveOn()},
-		State: worker.StateReader{Config: cfg.Routing, Tasks: worker.KeyedTasks{Config: cfg.Routing, Gordon: s},
+		State: worker.StateReader{Config: cfg.Routing, Tasks: worker.RowTasks{Config: cfg.Routing, Gordon: s},
 			PRs: github, History: github,
 			Thread:   transcript.Thread{Store: s, Service: cfg.Routing.Policy.ServiceUser},
-			Branches: github, Reviews: github, TaskPRs: s, Defaults: s, Linked: s, Relations: s, Steps: s, Refs: s,
-			PRFiles: s, Log: log, Drafts: s, Subtasks: s, Resources: s},
+			Branches: github, Reviews: github, TaskPRs: s, Defaults: s, Linked: s, Relations: s, Steps: s,
+			PRFiles: s, Log: log, Drafts: s, Subtasks: s, Resources: s, Latest: s},
 		Owner: cfg.ID, Concurrency: cfg.Concurrency, LeaseTTL: cfg.LeaseTTL,
 		MaxAttempts: cfg.MaxAttempts, Backoff: cfg.Backoff, Projects: projects,
 		DeferDelay: cfg.DeferDelay, Metrics: m, Log: log,

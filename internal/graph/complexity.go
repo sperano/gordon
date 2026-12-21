@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/store"
 )
 
 // Complexity weights of the fields that read rows: each costs one, as
@@ -72,6 +73,7 @@ func NewConfig(r *Resolver) Config {
 	}
 	c.Complexity.Query.ProjectSettings = func(child int, _ *string) int { return 1 + child + SettingsRows }
 	c.Complexity.Query.APITokens = func(child int) int { return 1 + child + MaxListedEndedTokens }
+	c.Complexity.Query.Tags = func(child int) int { return 1 + child + store.MaxListedTags }
 	c.Complexity.Query.SearchTasks = func(child int, _ string, limit *int) int { return 1 + child + SearchRows(limit) }
 	c.Complexity.Query.Notifications = func(child int) int { return 1 + child + NotificationLimit }
 	c.Complexity.Query.Pods = func(child int) int { return 1 + child + PodRows }
@@ -82,12 +84,14 @@ func NewConfig(r *Resolver) Config {
 
 // weighMutations gives every mutation of c CommandCost on top of its
 // selection: each stores a command, or writes a project's settings, an
-// API token, a task's snooze or priority, or the notifications' read mark.
+// API token, a task's snooze, priority or tags, a tag, or the notifications'
+// read mark.
 func weighMutations(c *Config) {
 	m := &c.Complexity.Mutation
 	task := func(child int, _ ID, _ string) int { return child + CommandCost }
 	m.StartTask = func(child int, _ ID, _ string, _ *string) int { return child + CommandCost }
 	m.CancelTask, m.CloseTask, m.CompleteTask, m.Rereview, m.MergeWhenGreen, m.RunSteps = task, task, task, task, task, task
+	m.RestartTask = task
 	m.DeleteTask, m.CancelMergeWhenGreen = task, task
 	m.SetRelation = func(child int, _ ID, _ string, _ RelationKind, _ ID, _ *bool) int { return child + CommandCost }
 	m.Retract = func(child int, _ ID, _ string, _, _ *ID) int { return child + CommandCost }
@@ -108,6 +112,9 @@ func weighMutations(c *Config) {
 	m.SnoozeTask = func(child int, _ ID, _ *int, _ *time.Time, _ *bool) int { return child + CommandCost }
 	m.UnsnoozeTask = func(child int, _ ID) int { return child + CommandCost }
 	m.SetPriority = func(child int, _ ID, _ *TaskPriority) int { return child + CommandCost }
+	m.SetTags = func(child int, _ ID, _ []string) int { return child + CommandCost }
+	m.UpdateTag = func(child int, _, _ string, _ *string) int { return child + CommandCost }
+	m.DeleteTag = func(child int, _ string) int { return child + CommandCost }
 	m.MarkNotificationsRead = func(child int, _ ID, _ *ID) int { return child + CommandCost }
 }
 

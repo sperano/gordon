@@ -21,7 +21,7 @@ type subtaskPlan struct {
 }
 
 // SubtaskCreateKey is the create key of the subtask a create-subtask
-// action of parent (its task key) with command key key creates.
+// action of parent (its Gordon id) with command key key creates.
 func SubtaskCreateKey(parent int64, key string) string {
 	return store.CreateKey(store.CreateSubtask, fmt.Sprintf("%d/%s", parent, key))
 }
@@ -52,7 +52,7 @@ func (e *Executor) subtaskApplied(ctx context.Context, a action.Action) (bool, e
 	if err != nil || !ok {
 		return false, err
 	}
-	return e.Gordon.HasKeyedRelation(ctx, p.parent, store.RelationActionSubtask, id)
+	return e.Gordon.HasTaskRelation(ctx, p.parent, store.RelationActionSubtask, id)
 }
 
 // createSubtask creates the subtask in Gordon, in its parent's project,
@@ -75,6 +75,6 @@ func (e *Executor) createSubtask(ctx context.Context, a action.Action) error {
 	if err != nil {
 		return err
 	}
-	_, err = e.Gordon.SetKeyedRelation(ctx, p.parent, store.RelationActionSubtask, id, false)
+	_, err = e.Gordon.SetTaskRelation(ctx, p.parent, store.RelationActionSubtask, id, false)
 	return err
 }

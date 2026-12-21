@@ -23,7 +23,7 @@
           "login": "sperano"
         },
         "head": {
-          "ref": "kelos/task-401",
+          "ref": "kelos/task-4401",
           "sha": "0123456789abcdef0123456789abcdef01234567",
           "repo": {
             "full_name": "sperano/lucarne"
@@ -48,7 +48,7 @@
       "draft": false,
       "merged": false,
       "author": "sperano",
-      "head_ref": "kelos/task-401",
+      "head_ref": "kelos/task-4401",
       "head_sha": "fedcba9876543210fedcba9876543210fedcba98",
       "head_repo": "sperano/lucarne",
       "base_ref": "main",
@@ -59,9 +59,9 @@
     },
     "pr_task": {
       "ref": {
-        "id": 401
+        "id": 4401
       },
-      "id": 4401,
+      "row": true,
       "agent": "claude-opus"
     }
   },
@@ -76,7 +76,7 @@
         "outcome": "dispatch",
         "runs": [
           {
-            "name": "grdn-401-lucarne-challenger-7-fedcba98",
+            "name": "grdn-4401-lucarne-challenger-7-fedcba98",
             "identity": {
               "family": "pr-review",
               "project": "lucarne",
@@ -85,8 +85,8 @@
               "reviewer": "pr-challenger",
               "pr": 7,
               "head_sha": "fedcba9876543210fedcba9876543210fedcba98",
-              "head_ref": "kelos/task-401",
-              "gordon_task_id": 401
+              "head_ref": "kelos/task-4401",
+              "gordon_task_id": 4401
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",
@@ -111,15 +111,15 @@
         ],
         "actions": [
           {
-            "key": "submit-task:kelos/kelos-agents/grdn-401-lucarne-challenger-7-fedcba98",
+            "key": "submit-task:kelos/kelos-agents/grdn-4401-lucarne-challenger-7-fedcba98",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/grdn-401-lucarne-challenger-7-fedcba98"
+            "target": "kelos/kelos-agents/grdn-4401-lucarne-challenger-7-fedcba98"
           },
           {
-            "key": "supersede-reviews:kelos/kelos-agents/grdn-401-lucarne-challenger-7-fedcba98",
+            "key": "supersede-reviews:kelos/kelos-agents/grdn-4401-lucarne-challenger-7-fedcba98",
             "kind": "supersede-reviews",
-            "target": "kelos/kelos-agents/grdn-401-lucarne-challenger-7-fedcba98",
-            "after": "submit-task:kelos/kelos-agents/grdn-401-lucarne-challenger-7-fedcba98"
+            "target": "kelos/kelos-agents/grdn-4401-lucarne-challenger-7-fedcba98",
+            "after": "submit-task:kelos/kelos-agents/grdn-4401-lucarne-challenger-7-fedcba98"
           }
         ]
       }

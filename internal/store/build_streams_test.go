@@ -173,7 +173,7 @@ func TestBuildStreamsMigrations(t *testing.T) {
 	}
 }
 
-// insertNamedStream stores stream uid of run name for task key taskID (0:
+// insertNamedStream stores stream uid of run name for Gordon id taskID (0:
 // a build) created minutes after a fixed time.
 func insertNamedStream(t *testing.T, dbURL, uid, name string, taskID int64, minutes int) {
 	t.Helper()

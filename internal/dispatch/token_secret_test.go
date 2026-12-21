@@ -15,7 +15,7 @@ import (
 
 const (
 	tokenEnvName    = "GORDON_MCP_TOKEN"
-	ownTokenSecret  = "gordon-mcp-task-1624"
+	ownTokenSecret  = "gordon-mcp-task-2051"
 	otherTokenTask  = 9
 	secretTemplated = "{{.mcp_token_secret}}"
 )
@@ -111,7 +111,7 @@ func TestAnotherTasksTokenSecretIsNotGranted(t *testing.T) {
 }
 
 // TestMCPTokenSecretTasksReadsOnlyTokenSecrets: each task once, in order;
-// a name that is not the prefix and a canonical positive task key is no
+// a name that is not the prefix and a canonical positive Gordon id is no
 // token Secret.
 func TestMCPTokenSecretTasksReadsOnlyTokenSecrets(t *testing.T) {
 	names := []string{dispatch.MCPTokenSecret(otherTokenTask), ownTokenSecret, ownTokenSecret, "claude-oauth",

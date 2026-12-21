@@ -99,14 +99,14 @@ func TestRunEndDurationNeedsBothTimes(t *testing.T) {
 }
 
 // TestClaimRunStreamsOfPullRequestRuns: a run with no task_id is
-// followed under its Gordon id's task key; one whose Gordon id names no
+// followed under its Gordon id's Gordon id; one whose Gordon id names no
 // task is not followed.
 func TestClaimRunStreamsOfPullRequestRuns(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	recorded(t, s, "k1", "vikunja/comment/1", withTask("p"))
 	var id int64
-	storetest.QueryRow(t, dbURL, `INSERT INTO tasks (task_key, project, title, status, mode)
-		VALUES (77, 'gordon', 'T', 'review', 'do') RETURNING id`, nil, &id)
+	storetest.QueryRow(t, dbURL, `INSERT INTO tasks (id, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES (77, 'gordon', 'T', 'review', 'do') RETURNING id`, nil, &id)
 	storetest.Exec(t, dbURL, `UPDATE runs SET task_uid = $1, state = 'active', task_exists = true,
 		identity = (identity - 'task_id') || jsonb_build_object('gordon_task_id', $2::bigint)`, streamUID, id+1)
 	noStream(t, s, "of a run whose Gordon id names no task")

@@ -86,8 +86,10 @@ func commandReads(task int64, c event.Command) Reads {
 		// A do on a task not started is its start (cmdDo): it reads what a start does.
 		// A set-account checks its account against the agent a start would run.
 		ProjectDefaults: name == event.CommandStart || name == event.CommandDo || name == event.CommandSetAccount, Steps: name == event.CommandRunSteps, RelationCycle: cycle,
-		AgentSubtasks:   subtasks && name != event.CommandWake || name == event.CommandStart || name == event.CommandDo,
+		AgentSubtasks: subtasks && name != event.CommandWake || name == event.CommandStart || name == event.CommandDo ||
+			name == event.CommandRestart,
 		Wake:            name == event.CommandWake,
+		LatestRun:       name == event.CommandRestart,
 		SubtaskDefaults: name == event.CommandCreateSubtasks || name == event.CommandCreateSubtask}
 }
 
@@ -132,7 +134,7 @@ func (r Router) command(ev event.Event, st State, led Ledger) Decision {
 		return r.cmdDo(ev, proj, *st.Task, st, led)
 	}
 	res := r.runCommand(*ev.Command, proj, *st.Task, st, led)
-	res.status = r.commandStatus(*ev.Command, proj, *st.Task, res)
+	res.status = commandStatus(*ev.Command, *st.Task, res)
 	return r.commandDecision(ev, res)
 }
 
@@ -180,6 +182,8 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 		res.requeue = r.cmdStart(fd, proj, t, c, st, led)
 	case event.CommandCancel:
 		r.cmdCancel(fd, t, led)
+	case event.CommandRestart:
+		r.cmdRestart(fd, proj, t, c, st, led)
 	case event.CommandClose:
 		r.cmdClose(fd, t, led)
 	case event.CommandComplete:

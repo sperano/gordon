@@ -22,7 +22,6 @@
         "claude-opus"
       ],
       "gordon_only": true,
-      "gordon_id": 303,
       "relations": {
         "blocked_by": [
           {
@@ -41,12 +40,6 @@
         "task_id": 4303,
         "status": "queued"
       }
-    ],
-    "gordon_ids": [
-      {
-        "task_id": 4303,
-        "gordon_id": 303
-      }
     ]
   },
   "expect": {
@@ -63,12 +56,7 @@
     ],
     "status_change": {
       "task_id": 4303,
-      "status": "queued",
-      "seed": {
-        "project": "hollingsworth",
-        "title": "",
-        "mode": "implement"
-      }
+      "status": "queued"
     }
   }
 }

@@ -13,7 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// fakeParents pages its parents by task key, records each read's cursor
+// fakeParents pages its parents by Gordon id, records each read's cursor
 // and each queued delivery, and fails a read with err.
 type fakeParents struct {
 	parents []store.CompleteParent

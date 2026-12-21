@@ -34,14 +34,14 @@ labels, ntfy and auto-merge.
   requeues and reconciliations of a task), GitHub events, and the model-free
   commands the `/v2/` API, the web app and the agent MCP server's write
   tools store (source `command`, delivery and request key
-  `command/task/<task key>/<idempotency key>`; the web app's `create-task`,
+  `command/task/<task id>/<idempotency key>`; the web app's `create-task`,
   on a project, `command/project/<project>/<idempotency key>`; a
   cancel-build, `command/global/<idempotency key>`; and the
   cluster triage's through the MCP server's `file_triage_task`,
   `command/project/<project>/mcp-file_triage_task-<request id>`, and a
   task agent's standalone task through its `create_task`,
-  `command/project/<project>/mcp-create_task-<task key>-<request id>`,
-  the task key the filing task's). A
+  `command/project/<project>/mcp-create_task-<task id>-<request id>`,
+  the task id the filing task's). A
   *delivery key* names one transport delivery (GitHub's `X-GitHub-Delivery`;
   a task update's data digest, as the legacy `$.data` cache). A *request key* names the owner request behind it, so a
   resend of the same comment is the same request and a new `/gordon` comment
@@ -54,11 +54,10 @@ labels, ntfy and auto-merge.
   branches. A name reads `<source>-<subject>-<action>-<detail>[-retry<n>]`,
   except review, whose reviewer code takes the action's place with no
   separate word (`<source>-<subject>-<reviewer>-<detail>`): a run tied to a
-  task leads with `grdn-<Gordon id>` (`grdn-<task>` below; a task with no
-  row gets one before its run is named), one on a PR with no task with
-  `notask-`, and a limit restart of a task run stored without a Gordon id
-  with `notask-<ledger key>` (it keeps its `kelos/vikunja-<ledger key>`
-  branch); a task-led name that would pass the 63-character label limit
+  task leads with `grdn-<Gordon id>` (`grdn-<task>` below), one on a PR
+  with no task with `notask-`, and a limit restart of a task run stored
+  without a Gordon id with `notask-<former key>` (it keeps its
+  `kelos/vikunja-<former key>` branch); a task-led name that would pass the 63-character label limit
   keeps its lead and carries the workspace's code (the first 8 hex digits of
   its SHA-256) in place of the workspace. Implementation
   `grdn-<task>-<project>-impl-<short variant>`, ops
@@ -70,8 +69,8 @@ labels, ntfy and auto-merge.
   `grdn-<task>-<project>-triage-b<batch>`, post-merge step (mode
   `model-free`) `grdn-<task>-<project>-step<n>-<merge8>`, its attempts after
   the first ending `-a<attempt>` instead of `-retry<n>`. A task's runs push
-  its agent branch, `kelos/task-<Gordon id>`, whatever its ledger key: the
-  Gordon id alone names a run and a branch. On an agent PR (a
+  its agent branch, `kelos/task-<Gordon id>`: the Gordon id alone names a
+  run and a branch. On an agent PR (a
   `kelos/task-<id>` head, its id the lead):
   follow-up `grdn-<task>-<workspace>-followup-<pr>-<code><id>` (request kind
   `cmt`, `inl` or `rev`), review
@@ -85,7 +84,7 @@ labels, ntfy and auto-merge.
   conflict start notice, limit-restart groups, `task_pull_requests`
   linking) read the `grdn-` lead and `kelos/task-` branches only, plus the
   `notask-` and older `pr-` names; a run named `task-<Gordon id>` or
-  `vik-<task key>` before is no longer found by its task. A follow-up
+  `vik-<task id>` before is no longer found by its task. A follow-up
   of a message sent through Gordon (a `do` command) is named
   `…-followup-msg<id>` after the message, where a comment's is
   `…-followup-cmt<id>`.
@@ -155,7 +154,11 @@ labels, ntfy and auto-merge.
   request's manual build, or a reject listing its body's problems); the
   Renovate major tasks (one per major update a
   Renovate pull request of an opted-in repository proposes); the model-free
-  commands (`task-command`: start, cancel, close as won't do, re-review,
+  commands (`task-command`: start, cancel, restart (the latest model run,
+  `route.RestartFamilies`, which failed, submitted again; the web app,
+  the `/v2/` API and the ask tool `restart_task` alone, no one-word
+  comment), close as
+  won't do, re-review,
   merge when green, set relation (refused with `relation-cycle` when a
   parent or a blocker would close a cycle, from the fresh task and Gordon's
   stored relations: `Store.RelationReaches`), run steps, retract queued
@@ -178,7 +181,8 @@ labels, ntfy and auto-merge.
   move only on the agent's own task, a subtask it created, or the cluster
   triage's own filings),
   the owner's commands an ask Session sends for the owner
-  (`AskOwnerCommands`: start, cancel, close, complete, delete, re-review,
+  (`AskOwnerCommands`: start, cancel, restart, close, complete, delete,
+  re-review,
   merge when green and its cancel, run-steps, retract, note,
   set-fix-suggestions, set-agent, set-resources,
   set-account,
@@ -291,6 +295,11 @@ labels, ntfy and auto-merge.
   and, after the debounce, batched into one Gordon task and its read-only
   `alert-triage` run, at most a daily number of runs, the rest kept
   queued with one notice.
+  Each open batch is then related to the triage tasks its run filed
+  or found open for its causes, summed up once its run ended, and
+  closed once every related task is (at once when its run filed
+  nothing); a failed run's batch stays open, and one whose task carries
+  the no-agent label settles but is not closed while it carries it.
 - `internal/quickadd`: The quick-add line's grammar, the only place a task's
   tokens are read: `+project`, `@agent`, `*mode` or `*flag`, `!effort`,
   `cores:<choice>`, `mem:<choice>` and `#` relations at the start of a word,
@@ -330,9 +339,9 @@ labels, ntfy and auto-merge.
   stored.
 - `internal/store`: Postgres: the inbox, decisions, handled requests, runs,
   the action outbox and the typed task rows (`tasks`: status, mode, agent,
-  effort, flags, the task key `task_key` every table keyed "by task key"
-  holds (an imported task's former Vikunja id, every other task's Gordon
-  id), an imported task's creator `created_by`, and a
+  effort, flags, the Gordon id `id` every table naming a task holds
+  (`202612210109_drop_tasks_task_key` dropped the former `task_key`), an
+  imported task's creator `created_by`, and a
   Gordon-only task's `create_key`, its labels in `task_labels`, the cores
   and memory choices (`cores`, `memory`: a `core_choices` or `memory_choices`
   name, read for dispatch by `TaskResources` and `LinkedTask`),
@@ -344,8 +353,8 @@ labels, ntfy and auto-merge.
   the description are the only columns the web role may `UPDATE`, ended by
   triggers on new activity and on the last open blocker settling or its
   blocked-by relation being removed; `task_relations`: parent, blocked by,
-  related; a decision's status change written in its transaction, and a
-  task the sync has not seen created from its seed), the
+  related; a decision's status change written in its transaction, a task
+  without a row left unchanged), the
   synthetic deliveries a decision asks for (requeues, re-reviews, and
   Gordon's own start commands, keyed `gordon-<digest of the deciding
   delivery>`), project settings (`project_settings`: the defaults a new task
@@ -357,7 +366,12 @@ labels, ntfy and auto-merge.
   existing one; never attached anywhere else), the owner's project marks
   (`project_marks`: favorite and archived, the web role's alone; the
   projects that have tasks or are configured with their marks, and the every-project board's
-  filter leaving archived projects out), the owner's notifications
+  filter leaving archived projects out),
+  the owner's tags (`tags`: a lowercase name and its #rrggbb color;
+  `task_tags`: the tasks carrying each; the web role writes them, the
+  worker only reads them, and nothing
+  routes on them, unlike `task_labels`),
+  the owner's notifications
   (`notifications`: one per task status change to waiting on you or ready to
   merge, written by a trigger on `tasks`, its unread ones superseded by the
   task's next; the web role reads them and sets `read_at`, nothing else),
@@ -382,6 +396,13 @@ labels, ntfy and auto-merge.
   (`X-Gordon-Ask-Command`, its agent) under an `mcp-ask-` key, which the
   worker role's row policy admits for `event.AskOwnerCommands` alone, and
   which count toward the task's agent command limit.
+  The agent command limits (`agent_limits.go`): per task, per filing
+  task and per MCP tool on projects, within `AgentCommandWindow`, each
+  with a run budget (`MaxAgentCommandsPerTask`, `MaxAgentProjectCommands`,
+  `MaxAgentFiledTasksPerTask`) and a higher ask budget
+  (`MaxAskCommandsPerTask`, `MaxAskProjectCommands`,
+  `MaxAskFiledTasksPerTask`) counted apart by `AskTokenHeader`; a refusal
+  is an `AgentLimitError` naming the limit and when room frees up.
 - `internal/podlog`: Reading a run's output from its pods, folded in from
   Lucarne: `contract` (the `lucarne.transcript/v1` schema, Go types,
   identities and limits; `README.md` is the specification), `kube` (a run's
@@ -411,9 +432,9 @@ labels, ntfy and auto-merge.
   A claim takes the live runs the owner waits on (the task families) first
   and keeps a quarter of the followers for them; gauges count the streams
   waiting for a follower, by class.
-- `internal/worker`: Inbox processor (fresh state, a task read by its task
-  key from its row, labels, relations and, for a task imported from
-  Vikunja, the creator its import snapshot names (`KeyedTasks`),
+- `internal/worker`: Inbox processor (fresh state, a task read by its Gordon
+  id from its row, labels, relations and, for a task imported from
+  Vikunja, the creator its import snapshot names (`RowTasks`),
   route, build the Tasks, one fenced transaction with the transcript
   entries), outbox (recover an ambiguous write before retrying it, defer one
   the provider cannot take yet; a pool of slots, each claiming the next due
@@ -432,7 +453,8 @@ labels, ntfy and auto-merge.
   against no variant; a run cancelled meanwhile is never created), the run
   cancellation (a cancel, a close or a done task's), the retraction of queued messages (with the
   waiting-on-you status of a task it leaves no run answering, written on the
-  task's locked row), the review supersede, the run observer (state and
+  task's locked row), the review supersede, a restart's deletion of its
+  failed Task (`RunTaskDeleter`), the run observer (state and
   `task_exists` from Kelos, its finish hooks: the run completion record, the
   failure notices, a post-merge step's log on its task's transcript with its
   task's requeue, and the task's status: a task's own run that ended leaves
@@ -539,6 +561,10 @@ labels, ntfy and auto-merge.
   answered under the running template's variant, and runs the template's
   refresh command in the pod before its turn (a failure goes ahead, with
   a notice).
+  While the turn runs, the text it streamed so far (the runtime's
+  `assistant.delta` events) is saved as the ask's draft (throttled, and
+  at each text block's end); recording the reply or dead-lettering the
+  ask or chat deletes it.
   An ask to a project's on-demand Session (`on_demand`) that finds it
   missing creates it from its template in the `ask-session-templates`
   ConfigMap and waits for it to be ready; an ask to a Session being
@@ -572,7 +598,11 @@ labels, ntfy and auto-merge.
   post-merge steps, the token's task's post-merge steps (checked against the
   allowlist), and write tools on the token's own task (comment, subtask,
   relation, flags), each an agent command stored in the inbox and decided
-  and written like the model-free commands; none writes to GitHub. An
+  and written like the model-free commands; none writes to GitHub.
+  `get_request_status` reads what became of one (queued, applying, done,
+  refused or unchanged with the reason, failed) from its inbox row and
+  actions; not of `create_task`, whose request is keyed by its project,
+  not a task. An
   identity token (`gordon mcp-token cluster-triage`) is the cluster
   triage's, an agent without a task: it finds the triage tasks of a
   fingerprint and files a task of origin `cluster-triage` in a configured
@@ -584,8 +614,8 @@ labels, ntfy and auto-merge.
   required and the task is related to no task),
   and its replies are attributed to
   `workstation-<agent>`; it also gets the ask's lifecycle tools
-  (`start_task`, `cancel_task`, `close_task`, `complete_task`,
-  `delete_task`), each sending the owner's command as an ask's,
+  (`start_task`, `cancel_task`, `restart_task`, `close_task`,
+  `complete_task`, `delete_task`), each sending the owner's command as an ask's,
   attributed to `workstation-<agent>`. The `global-chat` identity
   (`gordon mcp-token global-chat`) gets a workstation agent's task tools
   (not the lifecycle tools), reads and writes,
@@ -606,7 +636,9 @@ labels, ntfy and auto-merge.
   but a workstation agent's identity, which reaches the lifecycle tools
   below.
   They are `start_task` (with an optional agent), `cancel_task`,
-  `close_task`, `complete_task` and `delete_task` (`ask_lifecycle.go`),
+  `restart_task` (the task's latest model run, which failed,
+  submitted again), `close_task`, `complete_task` and `delete_task`
+  (`ask_lifecycle.go`),
   each refusing an archived task at once but `cancel_task`, which the
   worker decides.
   `set_agent`, `set_fix_suggestions`, `set_resources` and `set_account`
@@ -680,7 +712,10 @@ labels, ntfy and auto-merge.
   as `onboardProject`.
 - `internal/graph`: The web app's GraphQL schema (`schema.graphqls`,
   `tokens.graphqls`, `projects.graphqls`, `builds.graphqls`,
-  `snooze.graphqls`, `priority.graphqls`, `resources.graphqls` (a task's
+  `snooze.graphqls`, `priority.graphqls`,
+  `tags.graphqls` (the owner's tags: `tags`, `setTags`, `updateTag`,
+  `deleteTag`),
+  `resources.graphqls` (a task's
   `cores` and `memory` choices, and the dispatch file's choices in
   `newTaskOptions`),
   `accounts.graphqls` (a task's account choice and the accounts it may
@@ -705,7 +740,7 @@ labels, ntfy and auto-merge.
   defaults, modes and agents, resolved by the router the worker decides
   with) and `parseQuickAdd` (`internal/quickadd` on the routing
   configuration, with the related tasks' titles; it stores nothing), and a
-  mutation per owner command (`startTask`, `cancelTask`, `closeTask`,
+  mutation per owner command (`startTask`, `cancelTask`, `restartTask`, `closeTask`,
   `deleteTask`, `completeTask`, `rereview`, `mergeWhenGreen`,
   `cancelMergeWhenGreen`, `setRelation`,
   `runSteps`, `retract`, `sendMessage` for an ask, `createTask` with typed
@@ -717,7 +752,8 @@ labels, ntfy and auto-merge.
   (`internal/settings` `Apply`, refused when the row changed since
   `ifUpdatedAt`: the web role's only write besides the inbox, its
   `api_tokens`, its `project_marks`, the tasks' snooze, description and
-  priority and the notifications' read mark), and the new-project form's
+  priority, the owner's tags (`tags`, `task_tags`)
+  and the notifications' read mark), and the new-project form's
   `newProjectOptions` and `onboardProject` (`internal/onboard`'s checks,
   then a `create-task` in the web mode's onboarding project);
   `commandOutcome`, what a task's transcript (else the command's inbox row:
@@ -728,7 +764,10 @@ labels, ntfy and auto-merge.
   message (its deprecated `comment` is refused), `setProjectFavorite` and `setProjectArchived` write the
   owner's marks on a project that has listed tasks or is configured (`project_marks`, directly: no
   command), `setPriority` writes the owner's priority of a task
-  (`tasks.priority`, directly: no command), `snoozeTask` and `unsnoozeTask`
+  (`tasks.priority`, directly: no command),
+  `setTags`, `updateTag` and `deleteTag` write the owner's tags (`tags`,
+  `task_tags`, directly: no command),
+  `snoozeTask` and `unsnoozeTask`
   write the owner's snooze of a task (`tasks.snoozed_until`,
   `snoozed_for_blockers`, directly: no command; the `inbox` leaves out
   snoozed tasks and those waiting on you behind an open blocker),
@@ -765,7 +804,11 @@ labels, ntfy and auto-merge.
   worker: one FIFO queue per `(image, environment)` over `image_builds`,
   branch-head requests coalesced, quiet window only behind another build,
   `waiting` on required checks, retries with doubling backoff, a global
-  running cap, cancel; every `image_builds` access in one locked
+  running cap, cancel;
+  a key held, and a slot counted, while a Task of one of its builds has
+  not ended though its row moved on (requeued, cancelled, past its
+  deadline);
+  every `image_builds` access in one locked
   transaction, a tick's claims fenced by its `worker_leases` lease (taken
   in an upsert of its own, outside the lock). The Task runner is an
   interface (`internal/buildrun`'s in the worker); the check run reads
@@ -788,7 +831,8 @@ labels, ntfy and auto-merge.
   executors create the Task from the template while the build runs that
   attempt and delete it once the build moved on, and the Observer reports
   each Task's end, deadline or loss to the scheduler from the worker's
-  Task list ("Image build queue" in DEPLOYMENT.md).
+  Task list ("Image build queue" in DEPLOYMENT.md);
+  `LiveTasks` lists the Tasks not ended for the scheduler's tick.
 - `internal/buildtask`: The image build Task: the template
   (`GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE`) and its checks, rendered with
   the five request fields JSON-escaped; fonderie's Task names; the
@@ -806,8 +850,9 @@ labels, ntfy and auto-merge.
   (internal/graph, bounded in size, complexity, time and concurrency; with
   `Accept: text/event-stream`, a stream of answers on a stream slot, the
   `builds` subscription's) and `GET /api/tasks/{id}/events`, a server-sent
-  event stream of a task's summary, its transcript entries and its live
-  runs' stored output, polled from the database and resumed from a cursor.
+  event stream of a task's summary, its transcript entries, its live
+  runs' stored output and its asks' drafts, polled from the database and
+  resumed from a cursor.
   `TokenHandler` serves the same routes on the token listener
   (`GORDON_API_LISTEN_ADDR`, off by default) to native clients with an API
   token in `Authorization: Bearer`, never trusting `X-authentik-*` (it
@@ -842,13 +887,13 @@ labels, ntfy and auto-merge.
   URLs and `https://assets.spe.quebec`, so the build has no inline script or
   style.
 - `web/`: The web app (Svelte 5, Vite, TypeScript): `src/app.css` is
-  Gordon's one theme, the colour tokens that replace Vigie's, Sillage's and
+  Gordon's one theme, the color tokens that replace Vigie's, Sillage's and
   Lucarne's three sets, each declared as `light-dark(<light>, <dark>)`;
   the system's scheme (`prefers-color-scheme`) by default, and a System /
   Light / Dark switch that stores the choice in `localStorage`
   (`gordon.theme`) and sets `data-theme` on `<html>` (`public/theme-init.js`
   applies it before the first paint).
-  A Colours select beside it picks a palette (blue by default, or red,
+  A Colors select beside it picks a palette (blue by default, or red,
   orange, green, teal, purple, pink: `src/lib/palette.ts`), stored as
   `gordon.palette` and set as `data-palette` on `<html>`, whose
   `app.css` block tints the page, surface, text, border, hover,
@@ -856,7 +901,7 @@ labels, ntfy and auto-merge.
   chart grid tokens; the status, diff, chart series and parent tones stay
   as they are.
   Components use the tokens, never a
-  colour of their own (`npm run lint:colors`); `src/lib/tokens.test.ts`
+  color of their own (`npm run lint:colors`); `src/lib/tokens.test.ts`
   checks WCAG AA contrast of every pair the pages draw, in both schemes
   and every palette.
   Pages by path (`src/lib/route.ts`; the web mode answers every client-side
@@ -1011,7 +1056,9 @@ labels, ntfy and auto-merge.
   ones, the recent finished ones) or, with the Queues / List switch (kept in
   `localStorage`, `gordon.builds.view`), one table of every build
   (`BuildsTable.svelte`, `buildslist.ts`: running, then pending, then the
-  recent ones newest first), the builders' health, the snapshot marked
+  recent ones newest first; a Node column names the node each build's
+  Task ran on, from its stored output's latest scheduled attempt), the
+  builders' health, the snapshot marked
   stale while the page's own stream is lost (no cancel then), the cancel
   of a pending or running build after a confirmation (`cancelBuild` under
   a fresh key, then `cancelBuildOutcome` polled until decided: cancelled,
@@ -1036,7 +1083,10 @@ labels, ntfy and auto-merge.
   the reply box (`ReplyBox.svelte`: ask by default, do; Ctrl+Enter sends)
   and the one-click commands (`CommandRow.svelte`: start, highlighted, on an
   open task not running, what the board's drag to running sends
-  (`startTask`; none for an archived task), re-review, auto merge
+  (`startTask`; none for an archived task), restart (`restartTask`, on
+  an open task neither archived nor deleted whose latest model run
+  failed, while none of its agent runs is live),
+  re-review, auto merge
   (`mergeWhenGreen`; pressed while it is on, when a click turns it off:
   `cancelMergeWhenGreen`), close as done, close as won't do, cancel, delete
   (`deleteTask`, on any task neither archived nor deleted); start, both

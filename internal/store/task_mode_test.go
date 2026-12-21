@@ -8,8 +8,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/sperano/gordon/internal/action"
-	"github.com/sperano/gordon/internal/profile"
-	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 )
@@ -17,7 +15,7 @@ import (
 // opsTargetMigration is the migration adding tasks.ops_target.
 const opsTargetMigration = "202612170634_task_ops_target.sql"
 
-// modeOf reads task key's mode and ops target, failing the test on an
+// modeOf reads Gordon id's mode and ops target, failing the test on an
 // error.
 func modeOf(t *testing.T, s *store.Store, key int64) (store.TaskMode, string) {
 	t.Helper()
@@ -42,9 +40,9 @@ func TestSetTaskMode(t *testing.T) {
 	if mode, got := modeOf(t, s, id); mode != store.ModeOps || got != "aws" {
 		t.Fatalf("mode %q target %q, want ops aws", mode, got)
 	}
-	g, ok, err := s.GordonTaskByKey(ctx, id)
+	g, ok, err := s.GordonTaskByID(ctx, id)
 	if err != nil || !ok || g.Row.Mode != store.ModeOps || g.Row.OpsTarget != "aws" {
-		t.Fatalf("GordonTaskByKey = %+v, %v, %v; want ops aws", g.Row, ok, err)
+		t.Fatalf("GordonTaskByID = %+v, %v, %v; want ops aws", g.Row, ok, err)
 	}
 	if superseded, err := s.SetTaskMode(ctx, target, key, id, store.ModeDo, ""); err != nil || superseded {
 		t.Fatalf("SetTaskMode to do = %v, %v", superseded, err)
@@ -67,6 +65,26 @@ func TestSetTaskMode(t *testing.T) {
 	}
 }
 
+// TestSetTaskModeByID: set-mode and its reads address the row by its
+// Gordon id.
+func TestSetTaskModeByID(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	const id int64 = 4242
+	storetest.Task(t, dbURL, id, "gordon")
+	target := string(action.Task(id))
+	key := seedAction(t, dbURL, action.SetMode, target, "c1", store.ActionRunning, "")
+	if superseded, err := s.SetTaskMode(ctx, target, key, id, store.ModeOps, "aws"); err != nil || superseded {
+		t.Fatalf("SetTaskMode = %v, %v; want written", superseded, err)
+	}
+	if mode, got := modeOf(t, s, id); mode != store.ModeOps || got != "aws" {
+		t.Fatalf("mode %q target %q, want ops aws", mode, got)
+	}
+	g, ok, err := s.GordonTaskByID(ctx, id)
+	if err != nil || !ok || g.ID != id || g.Row.Mode != store.ModeOps || g.Row.OpsTarget != "aws" {
+		t.Fatalf("GordonTaskByID = %d %+v, %v, %v; want %d ops aws", g.ID, g.Row, ok, err, id)
+	}
+}
+
 // TestCreateOpsTask: a created ops task keeps its target, which the
 // router's and the web app's reads both show.
 func TestCreateOpsTask(t *testing.T) {
@@ -76,9 +94,9 @@ func TestCreateOpsTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g, _, err := s.GordonTaskByKey(ctx, id)
+	g, _, err := s.GordonTaskByID(ctx, id)
 	if err != nil || g.Row.Mode != store.ModeOps || g.Row.OpsTarget != "ansible" {
-		t.Fatalf("GordonTaskByKey = %+v, %v; want ops ansible", g.Row, err)
+		t.Fatalf("GordonTaskByID = %+v, %v; want ops ansible", g.Row, err)
 	}
 	v, err := s.TaskView(ctx, g.ID)
 	if err != nil || v.Row.Mode != store.ModeOps || v.Row.OpsTarget != "ansible" {
@@ -128,7 +146,7 @@ var legacyModes = []store.LegacyOpsLabel{
 }
 
 // labelled inserts a task of project in mode, created by creator,
-// carrying labels, and returns its task key.
+// carrying labels, and returns its Gordon id.
 func labelled(t *testing.T, dbURL, title, project, mode, creator string, labels ...string) int64 {
 	t.Helper()
 	var id int64
@@ -137,9 +155,7 @@ func labelled(t *testing.T, dbURL, title, project, mode, creator string, labels 
 	for _, l := range labels {
 		storetest.Exec(t, dbURL, `INSERT INTO task_labels (task_id, title, created_by) VALUES ($1, $2, 'eric')`, id, l)
 	}
-	var key int64
-	storetest.QueryRow(t, dbURL, `SELECT task_key FROM tasks WHERE id = $1`, []any{id}, &key)
-	return key
+	return id
 }
 
 // TestMoveLabelledOpsTasks: each task the retired labels routed to a
@@ -182,7 +198,7 @@ func TestMoveLabelledOpsTasks(t *testing.T) {
 	for name, c := range cases {
 		mode, target := modeOf(t, s, c.key)
 		labels := count(t, dbURL, `SELECT count(*) FROM task_labels l JOIN tasks t ON t.id = l.task_id
-			WHERE t.task_key = $1`, c.key)
+			WHERE t.id = $1`, c.key)
 		if got := (want{mode, target, labels}); got != c.want {
 			t.Errorf("%s: %+v, want %+v", name, got, c.want)
 		}
@@ -219,7 +235,7 @@ func TestMoveLabelledOpsTasksWithoutLabels(t *testing.T) {
 func TestMoveLabelledOpsTasksKeepsATargetedTask(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	key := labelled(t, dbURL, "aws", "hollingsworth", "ops", "eric", "ops")
-	storetest.Exec(t, dbURL, `UPDATE tasks SET ops_target = 'aws' WHERE task_key = $1`, key)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET ops_target = 'aws' WHERE id = $1`, key)
 	if moved, err := s.MoveLabelledOpsTasks(ctx, legacyModes); err != nil || moved != 0 {
 		t.Fatalf("move = %d, %v; want none", moved, err)
 	}
@@ -227,7 +243,7 @@ func TestMoveLabelledOpsTasksKeepsATargetedTask(t *testing.T) {
 		t.Errorf("mode %q target %q, want ops aws", mode, target)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM task_labels l JOIN tasks t ON t.id = l.task_id
-		WHERE t.task_key = $1 AND l.title = 'ops'`, key); n != 1 {
+		WHERE t.id = $1 AND l.title = 'ops'`, key); n != 1 {
 		t.Errorf("%d ops labels, want the label kept", n)
 	}
 }
@@ -245,7 +261,7 @@ func TestMoveLabelledOpsTasksWithoutOwner(t *testing.T) {
 		t.Errorf("mode %q target %q, want do", mode, target)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM task_labels l JOIN tasks t ON t.id = l.task_id
-		WHERE t.task_key = $1`, key); n != 1 {
+		WHERE t.id = $1`, key); n != 1 {
 		t.Errorf("%d labels, want the label kept", n)
 	}
 }
@@ -260,8 +276,8 @@ func TestMoveLabelledOpsTasksYieldsToSetMode(t *testing.T) {
 		mode   store.TaskMode
 		target string
 	}{
-		"mode and target": {`UPDATE tasks SET mode = 'ops', ops_target = 'aws' WHERE task_key = $1`, store.ModeOps, "aws"},
-		"mode only":       {`UPDATE tasks SET mode = 'ask' WHERE task_key = $1`, store.ModeAsk, ""},
+		"mode and target": {`UPDATE tasks SET mode = 'ops', ops_target = 'aws' WHERE id = $1`, store.ModeOps, "aws"},
+		"mode only":       {`UPDATE tasks SET mode = 'ask' WHERE id = $1`, store.ModeAsk, ""},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -275,7 +291,7 @@ func TestMoveLabelledOpsTasksYieldsToSetMode(t *testing.T) {
 				t.Errorf("mode %q target %q, want the set-mode's %q %q", mode, target, c.mode, c.target)
 			}
 			if n := count(t, dbURL, `SELECT count(*) FROM task_labels l JOIN tasks t ON t.id = l.task_id
-				WHERE t.task_key = $1`, key); n != 1 {
+				WHERE t.id = $1`, key); n != 1 {
 				t.Errorf("%d labels, want the label kept", n)
 			}
 		})
@@ -283,7 +299,7 @@ func TestMoveLabelledOpsTasksYieldsToSetMode(t *testing.T) {
 }
 
 // moveWhileUpdating runs MoveLabelledOpsTasks while another transaction
-// holds task key's row, applies update (taking key as $1) once the move
+// holds Gordon id's row, applies update (taking key as $1) once the move
 // waits for that row, commits it and returns the move's result.
 func moveWhileUpdating(t *testing.T, s *store.Store, dbURL, update string, key int64) (int, error) {
 	t.Helper()
@@ -297,7 +313,7 @@ func moveWhileUpdating(t *testing.T, s *store.Store, dbURL, update string, key i
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // committed below
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE task_key = $1 FOR UPDATE`, key); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE id = $1 FOR UPDATE`, key); err != nil {
 		t.Fatal(err)
 	}
 	type result struct {
@@ -318,36 +334,6 @@ func moveWhileUpdating(t *testing.T, s *store.Store, dbURL, update string, key i
 	}
 	r := <-done
 	return r.moved, r.err
-}
-
-// TestSeededRowTakesItsOpsTarget: a row a status change or a run seeds
-// takes its seed mode's target: ops and the target for a target's run
-// mode, do and none for the implementation run.
-func TestSeededRowTakesItsOpsTarget(t *testing.T) {
-	s, _ := storetest.Open(t)
-	accept(t, s, "k1")
-	seeded := ignored()
-	seeded.StatusChange = &route.StatusChange{TaskID: 5, Status: route.StatusRunning,
-		Seed: &route.TaskSeed{Project: "hollingsworth", Title: "Apply", Mode: profile.ModeAWSApply}}
-	if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, seeded); err != nil {
-		t.Fatal(err)
-	}
-	led := s.Ledger(ctx)
-	for _, seed := range []struct {
-		key  int64
-		mode profile.Mode
-	}{{6, profile.ModeAnsibleApply}, {7, profile.ModeImplement}} {
-		if led.RunTask(seed.key, route.TaskSeed{Project: "hollingsworth", Title: "Run", Mode: seed.mode}) == 0 ||
-			led.Err != nil {
-			t.Fatalf("RunTask(%d): %v", seed.key, led.Err)
-		}
-	}
-	for key, want := range map[int64]modeRow{5: {store.ModeOps, "aws"}, 6: {store.ModeOps, "ansible"},
-		7: {store.ModeDo, ""}} {
-		if mode, target := modeOf(t, s, key); (modeRow{mode, target}) != want {
-			t.Errorf("task %d: mode %q target %q, want %+v", key, mode, target, want)
-		}
-	}
 }
 
 // modeRow is a task row's mode and ops target.

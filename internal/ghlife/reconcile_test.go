@@ -218,8 +218,8 @@ func TestRecoveredDeliveriesRouteAsWebhooks(t *testing.T) {
 	}
 	r := route.Router{Config: config()}
 	fresh := pr.PullRequest
-	task := event.Task{ID: 5, GordonID: 5, ProjectID: 1}
-	linked := &route.PRTask{Ref: run.GordonRef(5), ID: 5}
+	task := event.Task{ID: 5, ProjectID: 1}
+	linked := &route.PRTask{Ref: run.GordonRef(5), Row: true}
 	cases := []struct {
 		d       store.Delivery
 		st      route.State

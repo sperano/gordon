@@ -27,7 +27,7 @@ func decideReadyStatus(t *testing.T, r route.Router, rd route.Readiness) (string
 func expectStatus(t *testing.T, name string, got, want *route.StatusChange) {
 	t.Helper()
 	if (got == nil) != (want == nil) || got != nil && (got.TaskID != want.TaskID || got.Status != want.Status ||
-		!slices.Equal(got.From, want.From) || got.Seed != nil || got.UnlessWaking) {
+		!slices.Equal(got.From, want.From) || got.UnlessWaking) {
 		t.Errorf("%s: status change %+v, want %+v", name, got, want)
 	}
 }
@@ -125,7 +125,7 @@ func TestReadinessStatusOfSeveralPullRequests(t *testing.T) {
 	dec := router().DecideAuthenticated(checkRunDelivery(t, "completed", repo), st, replay.Ledger{})
 	expectStatus(t, "one ready, one moved", dec.StatusChange, toReady)
 	other := readyState()
-	other.PullRequest.Number, other.PullRequest.HeadRef, other.Task.ID, other.Task.GordonID = 6, "kelos/task-6", 6, 6
+	other.PullRequest.Number, other.PullRequest.HeadRef, other.Task.ID = 6, "kelos/task-6", 6
 	st.Readiness[1] = other
 	dec = router().DecideAuthenticated(checkRunDelivery(t, "completed", repo), st, replay.Ledger{})
 	if len(dec.Families) != 2 || dec.StatusChange != nil {

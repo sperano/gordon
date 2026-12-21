@@ -1,0 +1,46 @@
+# The owner's tags: names that group tasks across projects, each drawn
+# in its color. Only the web app writes them, and nothing
+# routes on a tag (they are not the task's labels).
+
+"A tag as a task carries it."
+type TaskTag {
+  "Lowercase, 1 to 32 characters."
+  name: String!
+  "A lowercase #rrggbb."
+  color: String!
+}
+
+"One of the owner's tags, with how many tasks carry it."
+type Tag {
+  name: String!
+  "A lowercase #rrggbb."
+  color: String!
+  "How many tasks carry it, the deleted ones left out."
+  tasks: Int!
+}
+
+extend type Query {
+  "The first 500 tags, by name."
+  tags: [Tag!]!
+}
+
+extend type Mutation {
+  """
+  Replaces task id's tags with tags and answers the task. A name is
+  trimmed and lowercased (each run of white space one space), duplicates
+  dropped; a name with no tag yet creates one in the next preset color.
+  At most 10, each 1 to 32 characters without a comma or a control
+  character; an empty list clears them. Not a command: it is written at
+  once. Refused on an archived task.
+  """
+  setTags(id: ID!, tags: [String!]!): TaskSummary!
+  """
+  Renames tag name to newName (the tasks carrying it follow) and sets its
+  color, a lowercase #rrggbb (null keeps the stored one), and answers
+  it. Refused for no such tag, a newName another tag has, or a bad name
+  or color.
+  """
+  updateTag(name: String!, newName: String!, color: String): Tag!
+  "Deletes tag name, taking it off every task; false when there was none."
+  deleteTag(name: String!): Boolean!
+}

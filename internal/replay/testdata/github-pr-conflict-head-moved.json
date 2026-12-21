@@ -13,7 +13,7 @@
         },
         "draft": false,
         "head": {
-          "ref": "kelos/task-401",
+          "ref": "kelos/task-4401",
           "repo": {
             "full_name": "sperano/lucarne"
           },
@@ -54,7 +54,7 @@
       "base_sha": "1111111122222222333333334444444455555555",
       "draft": false,
       "files": null,
-      "head_ref": "kelos/task-401",
+      "head_ref": "kelos/task-4401",
       "head_repo": "sperano/lucarne",
       "head_sha": "fedcba9876543210fedcba9876543210fedcba98",
       "labels": [
@@ -71,9 +71,9 @@
     },
     "pr_task": {
       "ref": {
-        "id": 401
+        "id": 4401
       },
-      "id": 4401,
+      "row": true,
       "agent": "claude-opus"
     }
   },

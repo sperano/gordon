@@ -98,7 +98,7 @@ func (s *Server) proposalIDs(ctx context.Context, t scoped, subtasks []int64) ([
 	var have route.AgentSubtasks
 	if s.reads.Subtasks != nil {
 		var err error
-		if have, err = s.reads.Subtasks.AgentSubtasksOf(ctx, t.Row.Key); err != nil {
+		if have, err = s.reads.Subtasks.AgentSubtasksOf(ctx, t.Row.ID); err != nil {
 			return nil, s.unavailable("agent subtasks", err)
 		}
 	}

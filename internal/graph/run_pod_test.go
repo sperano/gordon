@@ -13,7 +13,7 @@ import (
 // livePodRuns are a task's runs: two not finished, one finished.
 func livePodRuns() *graphtest.Store {
 	return &graphtest.Store{Views: []store.TaskView{view(1, store.StatusReview, 0)},
-		Runs: map[int64][]store.RunView{1001: {
+		Runs: map[int64][]store.RunView{1: {
 			{Name: "grdn-1-impl", Family: "task-implement", State: "active", Generation: 1, CreatedAt: created,
 				UpdatedAt: created},
 			{Name: "grdn-1-submitting", Family: "task-followup", State: "submitting", Generation: 1,
@@ -55,7 +55,7 @@ func TestRunPodNullWithoutPods(t *testing.T) {
 func TestRunPodOfFinishedRunsListsNothing(t *testing.T) {
 	var asked [][]string
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusReview, 0)},
-		Runs: map[int64][]store.RunView{1001: {{Name: "grdn-1-review", Family: "pr-review", State: "finished",
+		Runs: map[int64][]store.RunView{1: {{Name: "grdn-1-review", Family: "pr-review", State: "finished",
 			Generation: 1, CreatedAt: created, UpdatedAt: created}}}}
 	a := runResolver(t, &graph.Resolver{Store: s, Routing: testRouting(), Pods: fakePods{asked: &asked}}, runPodQuery)
 	wantData(t, a, `{"task":{"runs":[{"name":"grdn-1-review","pod":null}]}}`)

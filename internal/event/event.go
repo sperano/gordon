@@ -134,13 +134,10 @@ type OnTask struct {
 
 // Task is a task snapshot, from a delivery or a fresh read.
 type Task struct {
+	// ID is the task's Gordon id.
 	ID int64 `json:"id"`
-	// GordonID is the task's Gordon id, set by the reader that resolved
-	// an agent branch naming it (run.TaskRef) and by the read of a
-	// Gordon-only task: 0 when unread or the task has no row.
-	GordonID int64 `json:"gordon_id,omitempty"`
-	// GordonOnly is a task read from its row (worker.KeyedTasks): every
-	// task since Gordon stopped reading Vikunja; ID is its task key.
+	// GordonOnly is a task read from its row (worker.RowTasks): every
+	// task since Gordon stopped reading Vikunja; ID is its Gordon id.
 	GordonOnly bool  `json:"gordon_only,omitempty"`
 	ProjectID  int64 `json:"project_id"`
 	// Title and Description (HTML) are the task's as it was read: a run's

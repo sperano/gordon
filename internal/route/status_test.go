@@ -18,9 +18,6 @@ func expectChange(t *testing.T, got, want *route.StatusChange) {
 	}
 }
 
-// sillageSeed is task 5's row seed, a task of project sillage (136).
-var sillageSeed = &route.TaskSeed{Project: "sillage", Title: "T", Mode: profile.ModeImplement}
-
 var (
 	openStatuses      = []string{"backlog", "queued", "running", "waiting_on_you", "review", "ready_to_merge"}
 	closeableStatuses = append(slices.Clone(openStatuses), "done")
@@ -36,13 +33,13 @@ func TestTaskUpdatedStatus(t *testing.T) {
 		fresh  *event.Task
 		change *route.StatusChange
 	}{
-		{"running", &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Title: "T", Labels: []string{"in progress"}}, nil},
-		{"done", &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Title: "T", Done: true},
-			&route.StatusChange{TaskID: 5, Status: "done", From: openStatuses, Seed: sillageSeed}},
-		{"won't do", &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Title: "T", Done: true, Labels: []string{route.WontDoLabel}},
-			&route.StatusChange{TaskID: 5, Status: "wont_do", From: closeableStatuses, Seed: sillageSeed}},
+		{"running", &event.Task{ID: 5, ProjectID: 136, Title: "T", Labels: []string{"in progress"}}, nil},
+		{"done", &event.Task{ID: 5, ProjectID: 136, Title: "T", Done: true},
+			&route.StatusChange{TaskID: 5, Status: "done", From: openStatuses}},
+		{"won't do", &event.Task{ID: 5, ProjectID: 136, Title: "T", Done: true, Labels: []string{route.WontDoLabel}},
+			&route.StatusChange{TaskID: 5, Status: "wont_do", From: closeableStatuses}},
 		// The label alone closes nothing: the task must be done too.
-		{"won't do label, open", &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Title: "T", Labels: []string{route.WontDoLabel}}, nil},
+		{"won't do label, open", &event.Task{ID: 5, ProjectID: 136, Title: "T", Labels: []string{route.WontDoLabel}}, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d := r.DecideAuthenticated(updated(t, task(5, 136, nil, "claude-opus")), route.State{Task: c.fresh}, replay.Ledger{})
@@ -55,7 +52,7 @@ func TestTaskUpdatedStatus(t *testing.T) {
 // no status change, nor has a task the state could not read.
 func TestUnconfiguredTaskHasNoStatus(t *testing.T) {
 	r := router()
-	other := r.DecideAuthenticated(updated(t, task(5, 999, nil)), route.State{Task: &event.Task{ID: 5, GordonID: 5, ProjectID: 999, Done: true}}, replay.Ledger{})
+	other := r.DecideAuthenticated(updated(t, task(5, 999, nil)), route.State{Task: &event.Task{ID: 5, ProjectID: 999, Done: true}}, replay.Ledger{})
 	unread := r.DecideAuthenticated(updated(t, task(5, 136, nil)), route.State{}, replay.Ledger{})
 	for name, d := range map[string]route.Decision{"unconfigured": other, "unread": unread} {
 		if d.StatusChange != nil {
@@ -73,7 +70,7 @@ func TestCommandStatus(t *testing.T) {
 	open := openTask(nil, "claude-opus")
 	open.Title = "T"
 	d, _ := decideCmd(t, r, event.Command{Name: event.CommandClose}, route.State{Task: open}, replay.Ledger{})
-	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "wont_do", From: closeableStatuses, Seed: sillageSeed})
+	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "wont_do", From: closeableStatuses})
 	done := openTask(nil, "claude-opus")
 	done.Done = true
 	d, _ = decideCmd(t, r, event.Command{Name: event.CommandClose}, route.State{Task: done}, replay.Ledger{})
@@ -83,20 +80,20 @@ func TestCommandStatus(t *testing.T) {
 	if fd.Outcome != route.Act {
 		t.Fatalf("cancel %s %s, want act", fd.Outcome, fd.Reason)
 	}
-	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "backlog", From: route.OpenStatuses, Seed: sillageSeed})
+	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "backlog", From: route.OpenStatuses})
 	d, _ = decideCmd(t, r, event.Command{Name: event.CommandCancel}, route.State{Task: open}, replay.Ledger{})
 	expectChange(t, d.StatusChange, nil)
 
 	d, _ = decideCmd(t, r, event.Command{Name: event.CommandStart}, route.State{Task: open}, replay.Ledger{})
-	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "running", Seed: sillageSeed})
+	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "running"})
 	blocked := *open
 	blocked.Relations.BlockedBy = []event.Related{{ID: 7, ProjectID: 136}}
 	d, _ = decideCmd(t, r, event.Command{Name: event.CommandStart}, route.State{Task: &blocked}, replay.Ledger{})
-	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "queued", Seed: sillageSeed})
+	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "queued"})
 	chain := openTask([]string{"chain"}, "claude-opus")
 	chain.Title = "T"
 	d, _ = decideCmd(t, r, event.Command{Name: event.CommandStart}, route.State{Task: chain}, replay.Ledger{})
-	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "running", Seed: sillageSeed})
+	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "running"})
 	d, _ = decideCmd(t, r, event.Command{Name: event.CommandStart}, route.State{Task: open}, rowStatus(route.StatusRunning))
 	expectChange(t, d.StatusChange, nil)
 }
@@ -112,12 +109,11 @@ func TestFollowUpStatus(t *testing.T) {
 	d, _ := decideDo(t, r, messageID, waiting, rowStatus(route.StatusWaitingOnYou))
 	expect(t, d, route.Dispatch, "")
 	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "running",
-		From: []string{"backlog", "queued", "waiting_on_you", "review", "ready_to_merge", "done", "wont_do"},
-		Seed: sillageSeed})
+		From: []string{"backlog", "queued", "waiting_on_you", "review", "ready_to_merge", "done", "wont_do"}})
 	d, _ = decideDo(t, r, messageID, waiting, replay.Ledger{})
 	expect(t, d, route.Dispatch, "")
-	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "running", Seed: sillageSeed})
-	done := &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}
+	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "running"})
+	done := &event.Task{ID: 5, ProjectID: 136, Done: true}
 	d, _ = decideDo(t, r, messageID, done, replay.Ledger{})
 	if d.Outcome == route.Dispatch {
 		t.Fatalf("follow-up on a done task dispatched")
@@ -137,7 +133,7 @@ func TestTaskLinkStatus(t *testing.T) {
 	shut := &event.PullRequest{Repository: repo, Number: 4, State: "closed"}
 	merged := &event.PullRequest{Repository: repo, Number: 4, State: "closed", Merged: true,
 		MergeSHA: "0123456789abcdef0123456789abcdef01234567"}
-	tk := &event.Task{ID: 5, GordonID: 5, Labels: []string{"in progress"}}
+	tk := &event.Task{ID: 5, Labels: []string{"in progress"}}
 	steps := &route.Steps{Declared: []profile.Step{{Recipe: "dns"}}}
 	for _, c := range []struct {
 		name string
@@ -147,7 +143,7 @@ func TestTaskLinkStatus(t *testing.T) {
 	}{
 		{"opened", open, route.State{PullRequest: openPR(), Task: tk},
 			&route.StatusChange{TaskID: 5, Status: "review", From: []string{"backlog", "queued", "running", "waiting_on_you"}}},
-		{"opened on a done task", open, route.State{PullRequest: openPR(), Task: &event.Task{ID: 5, GordonID: 5, Done: true}}, nil},
+		{"opened on a done task", open, route.State{PullRequest: openPR(), Task: &event.Task{ID: 5, Done: true}}, nil},
 		{"closed unmerged", closed, route.State{PullRequest: shut, Task: tk},
 			&route.StatusChange{TaskID: 5, Status: "waiting_on_you", From: []string{"review", "ready_to_merge"}}},
 		{"merged since", closed, route.State{PullRequest: merged, Task: tk},

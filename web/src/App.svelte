@@ -61,6 +61,7 @@
 	} from './lib/shortcuts';
 	import { queryOf, searchTasks, SEARCH_PATH } from './lib/search';
 	import { priorityApi } from './lib/priority';
+	import { tagsApi } from './lib/tags';
 	import { projectRailColor } from './lib/projectchrome';
 	import { snoozeApi } from './lib/snooze';
 	import { settingsApi, settingsHref } from './lib/settings';
@@ -205,6 +206,7 @@
 	const attach = $derived(attachApi(fetchFn));
 	const snooze = $derived(snoozeApi(fetchFn));
 	const priority = $derived(priorityApi(fetchFn));
+	const tags = $derived(tagsApi(fetchFn));
 	const globalChat = $derived(globalChatApi(fetchFn));
 	let adding = $state(false);
 	/** Project colors saved since the sidebar made its one page-load read. */
@@ -294,6 +296,7 @@
 		{attach}
 		{snooze}
 		{priority}
+		{tags}
 		{newKey}
 		{now}
 		onproject={(project) => (loadedProject = project)}
@@ -465,6 +468,7 @@
 					{hideArchived}
 					onhidearchived={setHideArchived}
 					{globalChat}
+					{tags}
 				/>
 			{:else if route.page === 'new-project'}
 				<section class="surface new-task">

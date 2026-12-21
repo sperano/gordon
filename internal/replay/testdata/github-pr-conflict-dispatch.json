@@ -13,7 +13,7 @@
         },
         "draft": false,
         "head": {
-          "ref": "kelos/task-401",
+          "ref": "kelos/task-4401",
           "repo": {
             "full_name": "sperano/lucarne"
           },
@@ -54,7 +54,7 @@
       "base_sha": "1111111122222222333333334444444455555555",
       "draft": false,
       "files": null,
-      "head_ref": "kelos/task-401",
+      "head_ref": "kelos/task-4401",
       "head_repo": "sperano/lucarne",
       "head_sha": "0123456789abcdef0123456789abcdef01234567",
       "labels": [
@@ -71,9 +71,9 @@
     },
     "pr_task": {
       "ref": {
-        "id": 401
+        "id": 4401
       },
-      "id": 4401,
+      "row": true,
       "agent": "claude-opus"
     }
   },
@@ -83,9 +83,9 @@
       {
         "actions": [
           {
-            "key": "submit-task:kelos/kelos-agents/grdn-401-lucarne-conflict-7-11111111-01234567",
+            "key": "submit-task:kelos/kelos-agents/grdn-4401-lucarne-conflict-7-11111111-01234567",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/grdn-401-lucarne-conflict-7-11111111-01234567"
+            "target": "kelos/kelos-agents/grdn-4401-lucarne-conflict-7-11111111-01234567"
           }
         ],
         "family": "pr-conflict",
@@ -93,18 +93,18 @@
         "project": "lucarne",
         "runs": [
           {
-            "branch": "kelos/task-401",
+            "branch": "kelos/task-4401",
             "identity": {
               "episode": "22fa40d7-7-11111111-01234567",
               "family": "pr-conflict",
-              "head_ref": "kelos/task-401",
+              "head_ref": "kelos/task-4401",
               "pr": 7,
               "project": "lucarne",
               "variant": "claude-opus",
               "workspace": "lucarne",
-              "gordon_task_id": 401
+              "gordon_task_id": 4401
             },
-            "name": "grdn-401-lucarne-conflict-7-11111111-01234567",
+            "name": "grdn-4401-lucarne-conflict-7-11111111-01234567",
             "profile": {
               "agent": "claude-code",
               "capabilities": [

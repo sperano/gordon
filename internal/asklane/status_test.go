@@ -97,8 +97,8 @@ func TestDoTaskAskKeepsStatus(t *testing.T) {
 // status, whatever the task's mode.
 func TestGlobalChatKeepsStatus(t *testing.T) {
 	h := globalHarness(readySession(), &fakeRuntime{onMessage: answer("turn-1", StatusCompleted)})
-	h.store.modes = map[int64]store.TaskMode{globalKey: store.ModeAsk}
-	if err := h.ex.Execute(context.Background(), chatAction(t, globalKey, "what changed?", taskedValue)); err != nil {
+	h.store.modes = map[int64]store.TaskMode{globalID: store.ModeAsk}
+	if err := h.ex.Execute(context.Background(), chatAction(t, globalID, "what changed?", taskedValue)); err != nil {
 		t.Fatal(err)
 	}
 	expectStatuses(t, h.store)

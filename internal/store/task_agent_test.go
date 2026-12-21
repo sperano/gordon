@@ -53,7 +53,7 @@ func setAgent(t *testing.T, s *store.Store, key string, id int64, agent string) 
 // is refused (ErrNoTaskRow).
 func TestWithSetAgent(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	row := store.TaskRow{Key: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog, Mode: store.ModeDo,
+	row := store.TaskRow{ID: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog, Mode: store.ModeDo,
 		Agent: "claude-opus"}
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 		t.Fatal(err)
@@ -86,7 +86,7 @@ func TestWithSetAgent(t *testing.T) {
 // its error.
 func TestWithSetAgentSwapFails(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	row := store.TaskRow{Key: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog, Mode: store.ModeDo,
+	row := store.TaskRow{ID: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog, Mode: store.ModeDo,
 		Agent: "claude-opus"}
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 		t.Fatal(err)
@@ -120,7 +120,7 @@ func TestWithSetAgentSuperseded(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, dbURL := storetest.Open(t)
-			row := store.TaskRow{Key: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog,
+			row := store.TaskRow{ID: 12, Project: "vigie", Title: "c", Status: store.StatusBacklog,
 				Mode: store.ModeDo, Agent: "claude-opus"}
 			if _, err := s.SeedTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 				t.Fatal(err)

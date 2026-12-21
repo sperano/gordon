@@ -218,7 +218,7 @@ func (r Router) stepsDone(fd *FamilyDecision, t event.Task, m StepsMerge) {
 // latest one.
 func (r Router) stepRun(fd *FamilyDecision, proj profile.Project, t event.Task, m StepsMerge, i int, led Ledger) {
 	s := m.Steps[i]
-	id := r.keyed(led, proj, t, run.Identity{Family: run.PostMergeSteps, Project: proj.Name, Workspace: proj.Workspace,
+	id := taskLed(t, run.Identity{Family: run.PostMergeSteps, Project: proj.Name, Workspace: proj.Workspace,
 		TaskID: t.ID, Step: s.Position, Attempt: s.Run.Attempt + 1, HeadSHA: m.SHA})
 	if reason, _, dup := existing(led, id); dup {
 		fd.Outcome, fd.Reason = Duplicate, reason

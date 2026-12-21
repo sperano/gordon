@@ -24,6 +24,9 @@ type BuildsView struct {
 	// Builders are the builders' latest probes, by platform: none while
 	// the probes are off or before their first round.
 	Builders []BuilderProbe
+	// Nodes are the nodes the builds' Tasks ran on, by Task name
+	// (buildNodes): a build whose node is unknown is left out.
+	Nodes map[string]string
 }
 
 // BuildsView reads the builds and the builders in one read-only
@@ -38,6 +41,9 @@ func (s *Store) BuildsView(ctx context.Context, perKey int) (BuildsView, error) 
 			return err
 		}
 		if v.Finished, err = ib.ListRecentFinished(ctx, perKey); err != nil {
+			return err
+		}
+		if v.Nodes, err = buildNodes(ctx, tx, taskNames(v.Active, v.Finished)); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT `+builderProbeColumns+` FROM builder_probes ORDER BY platform`)
@@ -96,4 +102,50 @@ func (s *Store) BuildsByTask(ctx context.Context, names []string) (map[string]Im
 		out[b.TaskName] = b
 	}
 	return out, err
+}
+
+// taskNames are the Task names of builds, those without one left out.
+func taskNames(builds ...[]ImageBuild) []string {
+	names := []string{}
+	for _, list := range builds {
+		for _, b := range list {
+			if b.TaskName != "" {
+				names = append(names, b.TaskName)
+			}
+		}
+	}
+	return names
+}
+
+// buildNodes reads, in tx, the node each build Task of names ran on: the
+// node of its stream's latest scheduled attempt (by container start, an
+// attempt not started yet first, then by attempt id), in the newest
+// stream of that name, as BuildRunStream picks it. A Task whose stream
+// is not stored or holds no scheduled attempt is left out.
+func buildNodes(ctx context.Context, tx pgx.Tx, names []string) (map[string]string, error) {
+	nodes := map[string]string{}
+	if len(names) == 0 {
+		return nodes, nil
+	}
+	rows, err := tx.Query(ctx, `SELECT s.run_name, n.node FROM (
+			SELECT DISTINCT ON (run_name) run_name, task_uid FROM run_streams
+			WHERE task_key = $2 AND run_name = ANY($1)
+			ORDER BY run_name, created_at DESC, task_uid DESC) s
+		CROSS JOIN LATERAL (
+			SELECT body->>'nodeName' AS node FROM run_attempts a
+			WHERE a.task_uid = s.task_uid AND coalesce(body->>'nodeName', '') <> ''
+			ORDER BY (body->'container'->>'startedAt')::timestamptz DESC NULLS FIRST, attempt_id DESC
+			LIMIT 1) n`, names, buildTaskKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name, node string
+		if err := rows.Scan(&name, &node); err != nil {
+			return nil, err
+		}
+		nodes[name] = node
+	}
+	return nodes, rows.Err()
 }

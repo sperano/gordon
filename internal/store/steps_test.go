@@ -17,7 +17,7 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// stepsTask is the task key these tests declare steps for; stepsMerge
+// stepsTask is the Gordon id these tests declare steps for; stepsMerge
 // its pull request's merge commit.
 const (
 	stepsTask  = 5
@@ -142,7 +142,7 @@ func TestManualStepsFlagFollowsPendingSteps(t *testing.T) {
 	sync := func(status store.TaskStatus) bool {
 		t.Helper()
 		syncAs(t, s, dbURL, taskRow(stepsTask, status))
-		_, row, err := s.TaskByKey(ctx, stepsTask)
+		row, err := s.TaskByID(ctx, stepsTask)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -180,7 +180,7 @@ func TestDeclaringStepsSetsTheManualStepsFlag(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	flag := func() bool {
 		t.Helper()
-		_, row, err := s.TaskByKey(ctx, stepsTask)
+		row, err := s.TaskByID(ctx, stepsTask)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -382,7 +382,7 @@ func TestDeclareStepsLocksTheRowFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // rolled back below
-	if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE task_key = $1 FOR UPDATE`, stepsTask); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE id = $1 FOR UPDATE`, stepsTask); err != nil {
 		t.Fatal(err)
 	}
 	var xid string

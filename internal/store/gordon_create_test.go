@@ -14,7 +14,7 @@ import (
 // TestCreateGordonTask: a Gordon-only task is created once per create
 // key, in the backlog, its empty agent and effort its project's
 // defaults, its mode do when none is given, with its labels and
-// relations; its task key is its Gordon id.
+// relations.
 func TestCreateGordonTask(t *testing.T) {
 	s, _ := storetest.Open(t)
 	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{{Project: "gordon", DefaultAgent: "claude-fable",
@@ -37,20 +37,20 @@ func TestCreateGordonTask(t *testing.T) {
 	if again, created, err := s.CreateGordonTask(ctx, nt); again != id || created || err != nil {
 		t.Fatalf("repeated create = %d, %v, %v; want %d, not created", again, created, err, id)
 	}
-	g, ok, err := s.GordonTaskByKey(ctx, id)
+	g, ok, err := s.GordonTaskByID(ctx, id)
 	if err != nil || !ok {
 		t.Fatalf("read = %v, %v", ok, err)
 	}
-	want := store.GordonTask{ID: id, Row: store.TaskRow{Key: id, Project: "gordon", Title: "T", Status: store.StatusBacklog,
+	want := store.GordonTask{ID: id, Row: store.TaskRow{ID: id, Project: "gordon", Title: "T", Status: store.StatusBacklog,
 		Mode: store.ModeDo, Agent: "claude-fable", Effort: "low", Cores: "cores:8", Memory: "memory:16", Account: "primary",
 		Local: true},
 		Description: desc, CreatedKey: "task:12/k", Labels: []store.TaskLabel{{Title: "local", CreatedBy: "gordon-bot"}},
-		Relations: []store.KeyedRelated{{Kind: store.RelatedParent, Key: 2309, GordonID: gordonID(t, s, 2309),
+		Relations: []store.RelatedRef{{Kind: store.RelatedParent, ID: gordonID(t, s, 2309),
 			Project: "gordon", Title: "T"}}}
 	if !reflect.DeepEqual(g, want) {
 		t.Fatalf("task %+v\nwant %+v", g, want)
 	}
-	if row, err := s.TaskByID(ctx, id); err != nil || row.Key != id {
+	if row, err := s.TaskByID(ctx, id); err != nil || row.ID != id {
 		t.Fatalf("row %+v, %v; want key %d", row, err, id)
 	}
 	if got, ok, err := s.GordonTaskByCreateKey(ctx, "task:12/k"); got != id || !ok || err != nil {
@@ -121,7 +121,7 @@ func TestPushRuleTasks(t *testing.T) {
 	if got, err := s.PushRuleTasks(ctx, "gordon", mark, true, 2); len(got) != 0 || err != nil {
 		t.Fatalf("closed without a creator = %+v, %v; want none", got, err)
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET created_by = 'eric' WHERE task_key = 2309`)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET created_by = 'eric' WHERE id = 2309`)
 	got, err = s.PushRuleTasks(ctx, "gordon", mark, true, 2)
 	if want := []store.RuleTask{{Key: 2309, Description: *withMark("aaa"), Legacy: true}}; err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("closed = %+v, %v; want the imported one %+v", got, err, want)
@@ -146,7 +146,7 @@ func TestMarkedTasks(t *testing.T) {
 		func(string) bool { return true }); own || len(legacy) != 0 || err != nil {
 		t.Fatalf("without a creator: %v, %v, %v; want none", own, legacy, err)
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET created_by = 'eric' WHERE task_key IN (2309, 2310)`)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET created_by = 'eric' WHERE id IN (2309, 2310)`)
 	newGordon(t, s, "major-task:a/x@2")
 	for _, c := range []struct {
 		key, project, mark string

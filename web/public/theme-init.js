@@ -1,6 +1,6 @@
 // Applies the stored theme and palette choices before the first paint, so
 // a page with light or dark or a palette picked never flashes the system's
-// scheme or the default colours. Loaded by index.html in <head> as a plain
+// scheme or the default colors. Loaded by index.html in <head> as a plain
 // script (no inline script: the Content Security Policy allows only
 // 'self'). Same keys and values as src/lib/theme.ts and src/lib/palette.ts.
 (function () {
@@ -15,6 +15,6 @@
 			document.documentElement.dataset.palette = palette;
 		}
 	} catch (e) {
-		// Storage disabled: the system decides, in the default colours.
+		// Storage disabled: the system decides, in the default colors.
 	}
 })();

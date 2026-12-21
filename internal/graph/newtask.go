@@ -162,7 +162,7 @@ func (r *Resolver) projectModes(proj profile.Project) []TaskMode {
 }
 
 // newTask is the command's new task of title, description and fields:
-// its relations' tasks by task key (ErrNoOtherTask for one that does
+// its relations' tasks by Gordon id (ErrNoOtherTask for one that does
 // not exist).
 func (r *Resolver) newTask(ctx context.Context, title string, description *string, f *NewTaskFields) (*event.CommandNewTask, error) {
 	nt := &event.CommandNewTask{Title: title}
@@ -187,7 +187,7 @@ func (r *Resolver) newTask(ctx context.Context, title string, description *strin
 		return nil, fmt.Errorf("%w: a new task takes at most %d relations", ErrBadCommand, event.MaxNewTaskRelations)
 	}
 	for _, rel := range f.Relations {
-		other, err := r.taskKey(ctx, rel.Other, ErrNoOtherTask)
+		other, err := r.existingTaskID(ctx, rel.Other, ErrNoOtherTask)
 		if err != nil {
 			return nil, err
 		}
