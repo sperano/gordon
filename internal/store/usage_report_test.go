@@ -44,7 +44,7 @@ func usageFixture(t *testing.T) *store.Store {
 	owner, dbURL := storetest.Open(t)
 	merged := usageTask(t, dbURL, "gordon", "do", "done", usageDay(0, 0), false)
 	usageTask(t, dbURL, "gordon", "ask", "backlog", usageDay(1, 0), true)
-	usageTask(t, dbURL, "gordon", "do", "done", usageDay(2, 0), false)
+	second := usageTask(t, dbURL, "gordon", "do", "done", usageDay(2, 0), false)
 	usageTask(t, dbURL, "gordon", "do", "done", usageSince.Add(-time.Minute), false) // before the window
 	usageTask(t, dbURL, "gordon", "do", "done", usageUntil, false)                   // after it
 	old := usageTask(t, dbURL, "puckdb", "do", "review", usageDay(-10, 0), false)
@@ -67,11 +67,23 @@ func usageFixture(t *testing.T) *store.Store {
 	e(merged, "pr_event", "eric", "merged", "", usageDay(3, 0))                   // a second PR: the first merge counts
 	e(merged, "owner_message", "eric", "ask", "", usageDay(3, 1))                 // after the merge: not counted for it
 	usageEntry(t, dbURL, merged, "comment", "eric", "", "", usageDay(0, 7), true) // historical
+	// A second merged task, after one run of 10 minutes; its second run
+	// (50 minutes) ends after the merge. With run-a's 20 minutes, three
+	// claude-opus successes.
+	e(second, "owner_message", "eric", "ask", "", usageDay(2, 1))
+	e(second, "run_event", "claude-opus", "started", "run-d", usageDay(2, 0))
+	e(second, "run_event", "claude-opus", "succeeded", "run-d", usageDay(2, 10))
+	e(second, "pr_event", "eric", "merged", "", usageDay(2, 60))
+	e(second, "run_event", "claude-opus", "started", "run-e", usageDay(2, 100))
+	e(second, "run_event", "claude-opus", "succeeded", "run-e", usageDay(2, 150))
 	// puckdb: a run started before the window, one with no start event,
 	// a merge before the window and an entry after it.
 	e(old, "run_event", "codex", "started", "run-b", usageDay(-1, 0))
 	e(old, "run_event", "codex", "succeeded", "run-b", usageDay(0, 0))
 	e(old, "run_event", "codex", "failed", "run-c", usageDay(1, 0))
+	// run-b's next generation stopped without starting: not timed from
+	// the previous generation's start.
+	e(old, "run_event", "codex", "stopped", "run-b", usageDay(2, 0))
 	e(old, "pr_event", "eric", "merged", "", usageDay(-2, 0))
 	e(old, "notice", "gordon", "ask-stalled", "", usageUntil)
 	return workerStore(t, owner, dbURL)
@@ -79,8 +91,9 @@ func usageFixture(t *testing.T) *store.Store {
 
 // TestUsageReport: tasks created in the window by status now (deleted
 // apart), entries in it by count (the historical one and a created
-// task's title left out), each run end with the latest start before
-// it, and the tasks first merged in it with what led there.
+// task's title left out), each run end with the latest start since its
+// previous end, their median and interpolated 90th percentile, and the
+// tasks first merged in it with the medians of what led there.
 func TestUsageReport(t *testing.T) {
 	ws := usageFixture(t)
 	got, err := ws.UsageReport(ctx, store.UsageWindow{Since: usageSince, Until: usageUntil, MaxEntryRows: 20})
@@ -91,29 +104,34 @@ func TestUsageReport(t *testing.T) {
 		Tasks: []store.UsageTaskCount{{Project: "gordon", Mode: "ask", Status: store.UsageDeleted, Count: 1},
 			{Project: "gordon", Mode: "do", Status: "done", Count: 2}},
 		Entries: []store.UsageEntryCount{
-			{Project: "gordon", Kind: "owner_message", Detail: "ask", Count: 3},
-			{Project: "gordon", Kind: "pr_event", Detail: "merged", Count: 2},
-			{Project: "gordon", Kind: "run_event", Detail: "started", Count: 2},
+			{Project: "gordon", Kind: "owner_message", Detail: "ask", Count: 4},
+			{Project: "gordon", Kind: "run_event", Detail: "started", Count: 4},
+			{Project: "gordon", Kind: "pr_event", Detail: "merged", Count: 3},
+			{Project: "gordon", Kind: "run_event", Detail: "succeeded", Count: 3},
 			{Project: "gordon", Kind: "review_verdict", Detail: "approve", Count: 1},
 			{Project: "gordon", Kind: "review_verdict", Detail: "blocking", Count: 1},
 			{Project: "gordon", Kind: "run_event", Detail: "failed", Count: 1},
 			{Project: "gordon", Kind: "run_event", Detail: "queued", Count: 1},
-			{Project: "gordon", Kind: "run_event", Detail: "succeeded", Count: 1},
 			{Project: "gordon", Kind: "task_created", Detail: "", Count: 1},
 			{Project: "puckdb", Kind: "run_event", Detail: "failed", Count: 1},
+			{Project: "puckdb", Kind: "run_event", Detail: "stopped", Count: 1},
 			{Project: "puckdb", Kind: "run_event", Detail: "succeeded", Count: 1},
 		},
 		Runs: []store.UsageRunCount{
 			{Project: "gordon", Variant: "claude-opus", Outcome: "failed", Count: 1, MedianSeconds: seconds(600),
 				P90Seconds: seconds(600)},
-			{Project: "gordon", Variant: "claude-opus", Outcome: "succeeded", Count: 1, MedianSeconds: seconds(1200),
-				P90Seconds: seconds(1200)},
+			// 600, 1200 and 3000 s: the 90th percentile 1200 + 0.8 × 1800.
+			{Project: "gordon", Variant: "claude-opus", Outcome: "succeeded", Count: 3, MedianSeconds: seconds(1200),
+				P90Seconds: seconds(2640)},
 			{Project: "puckdb", Variant: "codex", Outcome: "failed", Count: 1},
+			{Project: "puckdb", Variant: "codex", Outcome: "stopped", Count: 1},
 			{Project: "puckdb", Variant: "codex", Outcome: "succeeded", Count: 1, MedianSeconds: seconds(86400),
 				P90Seconds: seconds(86400)},
 		},
-		Merges: []store.UsageMergeCount{{Project: "gordon", Merged: 1, MedianSecondsToMerge: 7200, MedianRuns: 2,
-			MedianReviews: 2, MedianOwnerMessages: 2, WithBlocking: 1}},
+		// The medians of two merged tasks: 7200 and 3600 s, 2 and 1 runs,
+		// 2 and 0 verdicts, 2 and 1 owner messages.
+		Merges: []store.UsageMergeCount{{Project: "gordon", Merged: 2, MedianSecondsToMerge: 5400, MedianRuns: 1.5,
+			MedianReviews: 1, MedianOwnerMessages: 1.5, WithBlocking: 1}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("UsageReport =\n%+v\nwant\n%+v", got, want)
@@ -128,20 +146,20 @@ func seconds(v float64) *float64 { return &v }
 func TestUsageReportFiltersAndCaps(t *testing.T) {
 	ws := usageFixture(t)
 	got, err := ws.UsageReport(ctx, store.UsageWindow{Since: usageSince, Until: usageUntil, Project: "puckdb",
-		MaxEntryRows: 2})
+		MaxEntryRows: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Tasks) != 0 || len(got.Merges) != 0 || got.EntriesTruncated || len(got.Entries) != 2 ||
-		len(got.Runs) != 2 || got.Runs[0].Project != "puckdb" || got.Runs[1].Project != "puckdb" {
+	if len(got.Tasks) != 0 || len(got.Merges) != 0 || got.EntriesTruncated || len(got.Entries) != 3 ||
+		len(got.Runs) != 3 || got.Runs[0].Project != "puckdb" || got.Runs[2].Project != "puckdb" {
 		t.Fatalf("puckdb UsageReport = %+v", got)
 	}
 	got, err = ws.UsageReport(ctx, store.UsageWindow{Since: usageSince, Until: usageUntil, MaxEntryRows: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []store.UsageEntryCount{{Project: "gordon", Kind: "owner_message", Detail: "ask", Count: 3},
-		{Project: "gordon", Kind: "pr_event", Detail: "merged", Count: 2}}
+	want := []store.UsageEntryCount{{Project: "gordon", Kind: "owner_message", Detail: "ask", Count: 4},
+		{Project: "gordon", Kind: "run_event", Detail: "started", Count: 4}}
 	if !got.EntriesTruncated || !reflect.DeepEqual(got.Entries, want) {
 		t.Fatalf("capped entries = %+v (truncated %v), want %+v cut", got.Entries, got.EntriesTruncated, want)
 	}

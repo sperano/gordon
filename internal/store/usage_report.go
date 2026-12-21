@@ -60,7 +60,8 @@ type UsageEntryCount struct {
 
 // UsageRunCount is a count of ended runs and the median and 90th
 // percentile of their durations in seconds, from their start event to
-// their end event; nil when none of them has a start event.
+// their end event; nil when none of them has a start event since the
+// same run's previous end.
 type UsageRunCount struct {
 	Project       string
 	Variant       string
@@ -159,8 +160,10 @@ func usageEntries(ctx context.Context, tx pgx.Tx, w UsageWindow) ([]UsageEntryCo
 }
 
 // usageRuns pairs each run end event in the window with the latest start
-// event of the same run (its name) before it: a restarted run's every
-// generation counts once.
+// event of the same run (its name) since that run's previous end: a
+// restarted run's every generation counts once, and a generation that
+// ended without starting (stopped while queued) has no duration rather
+// than one timed from an earlier generation's start.
 func usageRuns(ctx context.Context, tx pgx.Tx, w UsageWindow) ([]UsageRunCount, error) {
 	rows, err := tx.Query(ctx, `SELECT t.project, f.author, f.detail, count(*),
 			percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM f.at - s.at)),
@@ -168,7 +171,10 @@ func usageRuns(ctx context.Context, tx pgx.Tx, w UsageWindow) ([]UsageRunCount, 
 		FROM transcript_entries f JOIN tasks t ON t.id = f.task_key
 		LEFT JOIN LATERAL (SELECT max(x.at) AS at FROM transcript_entries x
 			WHERE x.task_key = f.task_key AND x.kind = 'run_event' AND x.ref = f.ref
-				AND x.detail = $4 AND x.at <= f.at) s ON true
+				AND x.detail = $4 AND x.at <= f.at
+				AND x.at > coalesce((SELECT max(y.at) FROM transcript_entries y
+					WHERE y.task_key = f.task_key AND y.kind = 'run_event' AND y.ref = f.ref
+						AND y.detail NOT IN ($4, 'queued') AND y.at < f.at), '-infinity')) s ON true
 		WHERE f.kind = 'run_event' AND f.detail <> $4 AND f.detail <> 'queued'
 			AND f.at >= $1 AND f.at < $2 AND ($3 = '' OR t.project = $3)
 		GROUP BY t.project, f.author, f.detail ORDER BY t.project, f.author, f.detail`,

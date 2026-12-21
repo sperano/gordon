@@ -77,8 +77,9 @@ func TestUsageReportAnswersTheStoresReport(t *testing.T) {
 	}
 }
 
-// TestUsageReportTakesDaysAndProject: days sets the window's start, and
-// project filters it and is echoed; an empty report answers empty lists.
+// TestUsageReportTakesDaysAndProject: days sets the window's start, its
+// bounds 1 and 365 included, and project filters it and is echoed; an
+// empty report answers empty lists.
 func TestUsageReportTakesDaysAndProject(t *testing.T) {
 	fake := &fakeUsage{}
 	f := withUsage(newAskFixture(t), fake)
@@ -89,7 +90,16 @@ func TestUsageReportTakesDaysAndProject(t *testing.T) {
 	if r.IsError || string(r.StructuredContent) != want {
 		t.Fatalf("usage_report = %s\nwant %s", r.StructuredContent, want)
 	}
-	wantWindow := []store.UsageWindow{{Since: since, Until: usageNow, Project: "puckdb", MaxEntryRows: UsageMaxEntries}}
+	for _, args := range []string{`{"days":1}`, `{"days":365}`} {
+		if r := f.call(ToolUsageReport, args); r.IsError {
+			t.Fatalf("%s: tool error %s", args, r.StructuredContent)
+		}
+	}
+	wantWindow := []store.UsageWindow{
+		{Since: since, Until: usageNow, Project: "puckdb", MaxEntryRows: UsageMaxEntries},
+		{Since: usageNow.Add(-day), Until: usageNow, MaxEntryRows: UsageMaxEntries},
+		{Since: usageNow.Add(-UsageMaxDays * day), Until: usageNow, MaxEntryRows: UsageMaxEntries},
+	}
 	if !reflect.DeepEqual(fake.asked, wantWindow) {
 		t.Fatalf("asked %+v, want %+v", fake.asked, wantWindow)
 	}

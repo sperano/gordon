@@ -3451,7 +3451,8 @@ under `GORDON_MCP_KEY_FILE`, the cluster triage's identity token (see
 workstation agent's identity token (see "Workstation agents"), which
 names the task of every call, or an ask's token (see "Ask token"), which reads any task's row,
 transcript, relations, subtasks and attachments (not its post-merge
-steps), finds tasks with `search_tasks`, reads the GitHub App's rate limits, and creates and updates tasks
+steps), finds tasks with `search_tasks`, reads the GitHub App's rate limits
+and the usage report, and creates and updates tasks
 (subtasks, relations, flags, moves) but posts no comment and starts no run of its task unless it sends the owner's start or do (`start_task`, `send_do`, see "Ask token"). The worker renders it into a run's Task as
 `{{.mcp_token}}` for every run whose identity names a task (the task
 families; not pull request runs): a template that names it builds only
@@ -3699,8 +3700,8 @@ The global chat's Session (see "Global conversation") holds the
 `global-chat` identity token, `gmcp1_global-chat_<MAC>`, printed by
 `gordon mcp-token global-chat`. It gets a workstation agent's tools,
 reads and writes alike, on the same terms: `task_id` required (but on
-`github_rate_limits`, which names no task, and `create_task`, where it
-is optional), the named task the call's
+`github_rate_limits` and `usage_report`, which name no task, and
+`create_task`, where it is optional), the named task the call's
 own, a random `request_id` for a write call without one, and the same
 limits. `post_comment`'s reply is attributed to `global-chat`, and
 `get_task` never reports the named task as `own`, which limits none of
@@ -3738,9 +3739,10 @@ read in one read-only snapshot by the worker's role from `tasks` and
   left out; no title, body or comment is ever returned.
 - `runs`: each run end event (`succeeded`, `failed`, `stopped`) in the
   window, by project, variant and outcome, its duration from the latest
-  `started` event of the same run before it (a restarted run's every
-  generation counts once); the durations are left out when none has a
-  start event.
+  `started` event of the same run since that run's previous end (a
+  restarted run's every generation counts once, and one that ended
+  without starting has none); the durations are left out when none has
+  a start event.
 - `merges`: the tasks whose first `merged` pull request event falls in
   the window, by project: the medians per task of the time from
   creation to that merge and of the runs started, review verdicts and
