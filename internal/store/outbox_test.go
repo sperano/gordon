@@ -125,7 +125,7 @@ func TestActionDeferKeepsRecoveryAndAttempts(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := reclaim(t, s, a.ID)
-	if err := s.ActionDefer(ctx, b.Lease, b.Recover, 0, "no executor"); err != nil {
+	if err := s.ActionDefer(ctx, b.Lease, b.Recover, 0, "", "no executor"); err != nil {
 		t.Fatal(err)
 	}
 	if st, attempts, msg := actionState(t, dbURL, a.ID); st != store.ActionAmbiguous || attempts != 1 || msg != "no executor" {

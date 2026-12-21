@@ -294,7 +294,7 @@ func (o *Outbox) deferAction(ctx context.Context, log *slog.Logger, c store.Clai
 	if limit != "" {
 		o.Metrics.Deferred.WithLabelValues(store.QueueActions, limit).Inc()
 	}
-	if err := o.Store.ActionDefer(ctx, c.Lease, c.Recover, delay, reason); err != nil {
+	if err := o.Store.ActionDefer(ctx, c.Lease, c.Recover, delay, limit, reason); err != nil {
 		log.Warn("defer not recorded", "error", err)
 	}
 	log.Debug("action deferred", "reason", reason, "delay", delay.String())

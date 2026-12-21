@@ -299,7 +299,7 @@ func TestClaimedActionCarriesItsLastError(t *testing.T) {
 	if err != nil || len(first) != 1 || first[0].LastError != "" {
 		t.Fatalf("first claim %+v (%v), want no last error", first, err)
 	}
-	if err := s.ActionDefer(ctx, first[0].Lease, false, 0, "variant x runs 1 of 1"); err != nil {
+	if err := s.ActionDefer(ctx, first[0].Lease, false, 0, "kelos", "variant x runs 1 of 1"); err != nil {
 		t.Fatal(err)
 	}
 	again, err := s.ClaimActions(ctx, "w", 1, time.Minute)

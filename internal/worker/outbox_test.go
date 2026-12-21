@@ -234,6 +234,17 @@ func TestNoExecutorKeepsActionQueued(t *testing.T) {
 	if st, attempts, msg := e.actionRow(t); st != store.ActionPending || attempts != 0 || msg != ReasonNoExecutor {
 		t.Fatalf("state %s attempts %d %q, want pending, 0, no executor", st, attempts, msg)
 	}
+	if e.held(t) {
+		t.Fatal("action without an executor counted as held, want backlog")
+	}
+}
+
+// held reports whether the submission is under a limit hold.
+func (e *env) held(t *testing.T) bool {
+	t.Helper()
+	var held bool
+	storetest.QueryRow(t, e.dbURL, `SELECT held_since IS NOT NULL FROM actions WHERE kind = 'submit-task'`, nil, &held)
+	return held
 }
 
 func TestProviderLimitDefers(t *testing.T) {
@@ -433,6 +444,9 @@ func TestDeferredWriteStaysQueuedWithoutAnAttempt(t *testing.T) {
 	if e.results(o, ResultDeferred) != 1 ||
 		testutil.ToFloat64(o.Metrics.Deferred.WithLabelValues(store.QueueActions, "variant")) != 1 {
 		t.Fatal("deferral not counted under its limit")
+	}
+	if !e.held(t) {
+		t.Fatal("action deferred under a limit not held")
 	}
 }
 
