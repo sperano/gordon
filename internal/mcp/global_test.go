@@ -60,7 +60,7 @@ func TestGlobalChatIdentityToken(t *testing.T) {
 // TestGlobalChatListsTheTaskToolsAndSearch: the global chat lists every
 // task token tool, each requiring task_id but github_rate_limits and
 // create_task (which requires project), then
-// search_tasks; the triage tools are unknown to it.
+// search_tasks and usage_report; the triage tools are unknown to it.
 func TestGlobalChatListsTheTaskToolsAndSearch(t *testing.T) {
 	f := globalChatFixture(t)
 	var list struct {
@@ -73,7 +73,7 @@ func TestGlobalChatListsTheTaskToolsAndSearch(t *testing.T) {
 	for _, tl := range toolList {
 		want = append(want, tl.Name)
 	}
-	want = append(want, ToolSearchTasks)
+	want = append(want, ToolSearchTasks, ToolUsageReport)
 	got := make([]string, 0, len(list.Tools))
 	for _, tl := range list.Tools {
 		got = append(got, tl.Name)
@@ -114,8 +114,9 @@ func TestGlobalChatInitializeGivesItsInstructions(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "Gordon's task tools for the owner's global chat Session. Search for tasks " +
-		"across every project with search_tasks. You have no task of your own: every other tool but " +
-		"github_rate_limits takes task_id, the Gordon id of the task it acts on, and \"your task\" in a tool's " +
+		"across every project with search_tasks; usage_report aggregates how the owner used Gordon (tasks, " +
+		"commands, asks, notices, runs, reviews, merges) for a question about how Gordon or its use could improve. " +
+		"You have no task of your own: every other tool but github_rate_limits and usage_report takes task_id, the Gordon id of the task it acts on, and \"your task\" in a tool's " +
 		"description means that task. create_task alone takes it as optional: without task_id it files the task in " +
 		"the project it names, related to no task. A call reads the named task and the tasks directly related to " +
 		"it; the write tools write on the named task, any task, and are queued: Gordon writes them shortly, your replies under the name " +
