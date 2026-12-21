@@ -187,16 +187,26 @@ func TestAlertBatchLinksBackfillSkipsSelfBeforeSelectingLatest(t *testing.T) {
 	}
 }
 
+type selfFallbackCase struct {
+	name        string
+	ownCause    string
+	deleted     bool
+	unlabelled  bool
+	futureSelf  bool
+	futureBatch bool
+	orphanBatch bool
+}
+
 func TestAlertBatchSelfFallbackSkipsIneligibleTasks(t *testing.T) {
 	const cause = "alert/Crash/apps/web"
 	const unrelatedCause = "alert/Down/apps/db"
-	for _, tc := range []struct {
-		name     string
-		ownCause string
-		deleted  bool
-	}{
+	for _, tc := range []selfFallbackCase{
 		{name: "cause absent from own batch", ownCause: unrelatedCause},
 		{name: "deleted triage task", ownCause: cause, deleted: true},
+		{name: "unlabelled triage task", ownCause: cause, unlabelled: true},
+		{name: "self batch after task", ownCause: cause, futureSelf: true},
+		{name: "candidate batch after task", ownCause: cause, futureBatch: true},
+		{name: "candidate task missing", ownCause: cause, orphanBatch: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dbURL := storetest.Database(t)
@@ -208,24 +218,44 @@ func TestAlertBatchSelfFallbackSkipsIneligibleTasks(t *testing.T) {
 			if err := s.MigrateV2Before(ctx, "202612200515_alert_batch_self_fallback.sql"); err != nil {
 				t.Fatal(err)
 			}
-			batch := linkBatch(t, dbURL, "alert-batch:older", "2026-12-01T00:00:00Z", cause)
-			id := linkBatch(t, dbURL, "alert-batch:self", "2026-12-02T00:00:00Z", tc.ownCause)
-			storetest.Exec(t, dbURL, `UPDATE tasks SET description = $2,
- created_at = '2026-12-03T00:00:00Z',
- deleted_at = CASE WHEN $3 THEN '2026-12-04T00:00:00Z'::timestamptz END WHERE id = $1`, id, cause, tc.deleted)
-			storetest.Exec(t, dbURL, `INSERT INTO task_labels (task_id, title, created_by)
- VALUES ($1, 'cluster-triage', 'alice')`, id)
+			seedIneligibleSelfFallback(t, dbURL, cause, tc)
 			if _, err := s.Migrate(ctx); err != nil {
 				t.Fatal(err)
 			}
 			if n := count(t, dbURL, `SELECT count(*) FROM task_relations`); n != 0 {
 				t.Fatalf("relations = %d, want 0", n)
 			}
-			for _, target := range []int64{batch, id} {
-				if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE task_key = $1 AND detail = 'alert-triage-task'`, target); n != 0 {
-					t.Fatalf("batch %d notices = %d, want 0", target, n)
-				}
+			if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE detail = 'alert-triage-task'`); n != 0 {
+				t.Fatalf("notices = %d, want 0", n)
 			}
 		})
+	}
+}
+
+func seedIneligibleSelfFallback(t *testing.T, dbURL, cause string, tc selfFallbackCase) {
+	t.Helper()
+	const future = "2026-12-04T00:00:00Z"
+	const missingBatchTask = 9000000
+	batchAt := "2026-12-01T00:00:00Z"
+	if tc.futureBatch {
+		batchAt = future
+	}
+	if tc.orphanBatch {
+		storetest.Exec(t, dbURL, `INSERT INTO alert_batches (created_at, task_id, causes)
+ VALUES ($1, $2, $3)`, batchAt, missingBatchTask, []string{cause})
+	} else {
+		linkBatch(t, dbURL, "alert-batch:candidate", batchAt, cause)
+	}
+	selfAt := "2026-12-02T00:00:00Z"
+	if tc.futureSelf {
+		selfAt = future
+	}
+	id := linkBatch(t, dbURL, "alert-batch:self", selfAt, tc.ownCause)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET description = $2,
+ created_at = '2026-12-03T00:00:00Z',
+ deleted_at = CASE WHEN $3 THEN $4::timestamptz END WHERE id = $1`, id, cause, tc.deleted, future)
+	if !tc.unlabelled {
+		storetest.Exec(t, dbURL, `INSERT INTO task_labels (task_id, title, created_by)
+ VALUES ($1, 'cluster-triage', 'alice')`, id)
 	}
 }
