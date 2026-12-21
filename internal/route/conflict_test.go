@@ -77,10 +77,12 @@ func TestConflictDispatch(t *testing.T) {
 		rn.Identity.Project != "vigie" || rn.Profile.Mode != "followup" {
 		t.Errorf("run %+v", rn)
 	}
-	// The submission alone: no start notice on the pull request.
-	want := []string{"submit-task:kelos/kelos-agents/" + name}
-	if !slices.Equal(keys(fd.Actions), want) {
-		t.Errorf("actions %v, want %v", keys(fd.Actions), want)
+	// The submission, then the conflict-started notice on the pull
+	// request once the run is submitted.
+	want := []string{"submit-task:kelos/kelos-agents/" + name,
+		"post-notice:github/sperano/vigie/pull/4:conflict-started:" + name}
+	if !slices.Equal(keys(fd.Actions), want) || fd.Actions[1].After != fd.Actions[0].Key {
+		t.Errorf("actions %v, want %v, the notice after the submission", keys(fd.Actions), want)
 	}
 	if dec.RequestKey != "github/sperano/vigie/pull/4/gordon-conflict/"+conflictHead {
 		t.Errorf("request key %q", dec.RequestKey)
@@ -159,8 +161,11 @@ func TestConflictRunDeduplicates(t *testing.T) {
 	name := "grdn-5-vigie-conflict-4-89abcdef-abc12345"
 	st := conflictState(conflictedPR("kelos:follow-up"), "")
 	led := replay.Ledger{Runs: []route.RunRecord{{Name: name, Exists: true}}}
-	expectFamily(t, family(t, r.DecideAuthenticated(conflictEvent(t, "vigie", false), st, led)), run.PRConflict,
-		route.Duplicate, route.ReasonRunExists)
+	dup := family(t, r.DecideAuthenticated(conflictEvent(t, "vigie", false), st, led))
+	expectFamily(t, dup, run.PRConflict, route.Duplicate, route.ReasonRunExists)
+	if len(dup.Actions) != 0 {
+		t.Errorf("duplicate actions %v, want none: no second conflict-started notice", keys(dup.Actions))
+	}
 	// Gone and finished: the conflict that lasts runs again, as legacy's
 	// name was free again after its TTL.
 	led.Runs[0].Exists = false

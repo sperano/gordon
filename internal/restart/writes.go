@@ -36,7 +36,8 @@ var prFamilies = []run.Family{run.PRFollowUp, run.PRConflict}
 // restartWrites are the restart's submission and, once it is submitted,
 // its notices on a task: the restart notice and the start notice
 // the restarted pod's init container posted in legacy. A pull request
-// gets none: Gordon posts no start notice on GitHub.
+// gets none: a conflict run's conflict-started notice is its first
+// submission's only.
 func (r *Reaper) restartWrites(f store.FailedRun, rn route.Run) []action.Action {
 	submit := action.New(action.SubmitTask, action.KelosTask(route.KelosNamespace, rn.Name), "")
 	out := []action.Action{submit}

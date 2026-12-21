@@ -7,7 +7,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -54,7 +56,9 @@ func prefix(s string, n int) string {
 // delivery names the pull request, its base and head, and the Workspace
 // whose base it stacks on; the fresh pull request must still be the same
 // open agent PR, in conflict on the same base and head SHAs. GitHub
-// still computing mergeability is a retry.
+// still computing mergeability is a retry. Once the run is submitted, a
+// short notice on the pull request says an agent is resolving the
+// conflicts.
 func (r Router) conflict(ev event.Event, st State, led Ledger) Decision {
 	gh := ev.GitHub
 	if !gh.Synthetic {
@@ -80,7 +84,10 @@ func (r Router) conflict(ev event.Event, st State, led Ledger) Decision {
 		PR: pr.Number, Episode: Episode(gh.Repository, proj.Workspace, variant, pr.Number, pr.BaseSHA, pr.HeadSHA),
 		HeadRef: pr.HeadRef, GordonTaskID: prGordonID(st)}
 	req := profile.Request{Project: proj.Name, Variant: variant, Mode: profile.ModeFollowUp}
-	r.submit(&fd, led, id, req)
+	if rn, submit, ok := r.submit(&fd, led, id, req); ok {
+		target := action.PullRequest(gh.Repository, pr.Number)
+		fd.Actions = append(fd.Actions, action.Notice(target, notice.ConflictStarted, rn.Name).WaitFor(submit))
+	}
 	return Decision{Families: []FamilyDecision{fd}}
 }
 

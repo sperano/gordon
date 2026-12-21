@@ -34,6 +34,7 @@ func TestGitHubTextsGolden(t *testing.T) {
 		"review_unfinished_private": ReviewUnfinishedText(ReviewUnfinishedInfo{Task: "grdn-41-gordon-pr-review-chal-7-0123abcd",
 			Check: "review/pr-challenger", Trigger: "/gordon", Namespace: "kelos-agents",
 			TaskURL: "https://gordon.example/tasks/41"}),
+		"conflict_started": ConflictStartedText("grdn-5-vigie-conflict-4-89abcdef-abc12345"),
 	}
 	if len(got) != len(want) {
 		t.Fatalf("%d texts, the goldens have %d", len(got), len(want))

@@ -256,6 +256,26 @@ func TestAmbiguousNoticeIsNotRecoveredNorPostedTwice(t *testing.T) {
 	}
 }
 
+// TestConflictStartedNotice: a conflict run's start posts its short
+// notice once, naming the run; Recover then finds the recorded post.
+func TestConflictStartedNotice(t *testing.T) {
+	f := newFake(t)
+	e, _ := executor(f, nil)
+	a := action.Notice(pr4, notice.ConflictStarted, runName)
+	if err := e.Execute(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := e.Recover(ctx, a); !ok || err != nil {
+		t.Fatalf("Recover = %v, %v; want applied", ok, err)
+	}
+	if err := e.Execute(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.comments) != 1 || f.comments[0].Body != notice.ConflictStartedText(runName) {
+		t.Fatalf("comments %+v, want the one conflict-started notice", f.comments)
+	}
+}
+
 func TestCapNotices(t *testing.T) {
 	f := newFake(t)
 	e, _ := executor(f, nil)
@@ -285,6 +305,7 @@ func TestTargetsAndKindsRefused(t *testing.T) {
 		action.New(action.AddLabel, action.GitHubComment("sperano/vigie", "c", 7), "x"),
 		action.New(action.MarkDone, pr4, ""),
 		action.Notice(pr4, "unknown", ""),
+		action.Notice(pr4, notice.ConflictStarted, ""),
 	} {
 		if err := e.Execute(ctx, a); !worker.IsPermanent(err) {
 			t.Errorf("%s %s: %v, want permanent", a.Kind, a.Target, err)

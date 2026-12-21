@@ -114,7 +114,8 @@ func (e *Executor) trusted(ctx context.Context, t Target) ([]comment, error) {
 // recorded comment. Only the check under the lock, which has the text,
 // recovers an ambiguous post.
 // A start notice is never posted on a pull request any more: one still
-// queued from before counts as done.
+// queued from before counts as done. A conflict run says it started with
+// its own notice (notice.ConflictStarted).
 func (e *Executor) noticeApplied(ctx context.Context, a action.Action, t Target) (bool, error) {
 	if err := pullTarget(a, t); err != nil {
 		return false, err
@@ -193,6 +194,11 @@ func (e *Executor) render(ctx context.Context, a action.Action, t Target) (strin
 		return e.gaveUpText(ctx, a.Detail)
 	case notice.ReviewUnfinished:
 		return e.unfinishedText(ctx, a.Detail, t)
+	case notice.ConflictStarted:
+		if a.Detail == "" {
+			return "", worker.Permanent(fmt.Errorf("%s notice names no run", a.Value))
+		}
+		return notice.ConflictStartedText(a.Detail), nil
 	}
 	return "", worker.Permanent(fmt.Errorf("no GitHub notice %q", a.Value))
 }
