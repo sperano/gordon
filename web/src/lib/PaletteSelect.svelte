@@ -20,7 +20,7 @@
 </script>
 
 <label class="palette-select">
-	Colours
+	Colors
 	<select value={palette} onchange={(e) => choose(e.currentTarget.value)}>
 		{#each PALETTES as value (value)}
 			<option {value}>{PALETTE_LABELS[value]}</option>

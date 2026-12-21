@@ -1,6 +1,6 @@
-// WCAG 2 contrast between two sRGB colours written #rrggbb.
+// WCAG 2 contrast between two sRGB colors written #rrggbb.
 
-const HEX_COLOUR = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i;
+const HEX_COLOR = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i;
 // The sRGB transfer function's linear segment and the WCAG flare term.
 const LINEAR_LIMIT = 0.04045;
 const LINEAR_SLOPE = 12.92;
@@ -12,11 +12,11 @@ const CHANNEL_MAX = 255;
 // Rec. 709 luminance weights.
 const WEIGHTS = [0.2126, 0.7152, 0.0722];
 
-/** The relative luminance of a #rrggbb colour. */
+/** The relative luminance of a #rrggbb color. */
 export function luminance(hex: string): number {
-	const m = HEX_COLOUR.exec(hex);
+	const m = HEX_COLOR.exec(hex);
 	if (!m) {
-		throw new Error(`not a #rrggbb colour: ${hex}`);
+		throw new Error(`not a #rrggbb color: ${hex}`);
 	}
 	return m
 		.slice(1)
@@ -25,7 +25,7 @@ export function luminance(hex: string): number {
 		.reduce((sum, c, i) => sum + c * WEIGHTS[i], 0);
 }
 
-/** The contrast ratio of two #rrggbb colours, from 1 to 21. */
+/** The contrast ratio of two #rrggbb colors, from 1 to 21. */
 export function contrast(a: string, b: string): number {
 	const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
 	return (hi + FLARE) / (lo + FLARE);

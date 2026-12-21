@@ -41,7 +41,7 @@ func TestTagsQuery(t *testing.T) {
 }
 
 // TestSetTags: the names are stored normalized, a new one in the next
-// preset colour, and the task is answered with them, marked changed; the
+// preset color, and the task is answered with them, marked changed; the
 // same names again leave it; an empty list clears them.
 func TestSetTags(t *testing.T) {
 	s := tagStore()
@@ -85,9 +85,9 @@ func TestSetTagsRefusals(t *testing.T) {
 	}
 }
 
-// TestUpdateTag: a rename and recolour reach every task carrying the
-// tag, and a rename with no colour (omitted or null) keeps the tag's.
-// A clash, a missing tag and a bad colour are refused. The edit is
+// TestUpdateTag: a rename and recolor reach every task carrying the
+// tag, and a rename with no color (omitted or null) keeps the tag's.
+// A clash, a missing tag and a bad color are refused. The edit is
 // checked before the tag's existence, as the store checks it, and a bad
 // old name counts as no tag.
 func TestUpdateTag(t *testing.T) {

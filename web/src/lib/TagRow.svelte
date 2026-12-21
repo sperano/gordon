@@ -1,5 +1,5 @@
 <script lang="ts">
-	// One tag of the settings page's tags: its colour and name, saved
+	// One tag of the settings page's tags: its color and name, saved
 	// together, and its deletion, asked first.
 	import { failure } from './newtask';
 	import { normalizeTag, type Refusal, type Tag, type TagsApi } from './tags';
@@ -7,7 +7,7 @@
 	interface Props {
 		tag: Tag;
 		api: TagsApi;
-		/** The colours offered before the free picker. */
+		/** The colors offered before the free picker. */
 		presets: string[];
 		/**
 		 * Called once a save or deletion went through or was refused: the
@@ -22,7 +22,7 @@
 
 	let { tag, api, presets, onchange }: Props = $props();
 
-	// A fresh row for each name and colour read (TagsCard keys the rows by
+	// A fresh row for each name and color read (TagsCard keys the rows by
 	// both), so the draft starts from the tag as it is stored.
 	// svelte-ignore state_referenced_locally
 	let name = $state(tag.name);
@@ -51,8 +51,8 @@
 		}
 	}
 
-	// The colour is sent only when the draft changed it, so a rename keeps
-	// a recolour made elsewhere since this row was read.
+	// The color is sent only when the draft changed it, so a rename keeps
+	// a recolor made elsewhere since this row was read.
 	function save(e: SubmitEvent) {
 		e.preventDefault();
 		void run(() => api.update(tag.name, name, color !== tag.color ? color : null));
@@ -67,13 +67,13 @@
 				class="preset"
 				style:background={preset}
 				title={preset}
-				aria-label="Colour {preset} for {tag.name}"
+				aria-label="Color {preset} for {tag.name}"
 				aria-pressed={color === preset}
 				disabled={busy}
 				onclick={() => (color = preset)}
 			></button>
 		{/each}
-		<input type="color" aria-label="Colour of {tag.name}" bind:value={color} disabled={busy} />
+		<input type="color" aria-label="Color of {tag.name}" bind:value={color} disabled={busy} />
 		<input type="text" aria-label="Name of {tag.name}" bind:value={name} disabled={busy} />
 		<span class="count">{tag.tasks === 1 ? '1 task' : `${tag.tasks} tasks`}</span>
 		<button type="submit" disabled={busy || !changed || name.trim() === ''}>Save</button>

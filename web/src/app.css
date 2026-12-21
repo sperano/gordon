@@ -1,13 +1,13 @@
 /*
- * Gordon's one theme: the colour tokens every page draws with, replacing
- * the three sets Vigie, Sillage and Lucarne each kept. Each colour is
+ * Gordon's one theme: the color tokens every page draws with, replacing
+ * the three sets Vigie, Sillage and Lucarne each kept. Each color is
  * declared as light-dark(<light>, <dark>), so the two schemes sit side
  * by side; the root's color-scheme picks one. With no choice stored it is
  * the system's (prefers-color-scheme); the theme switch sets data-theme on
  * <html> to light or dark (src/lib/theme.ts, public/theme-init.js before the
- * first paint). A palette (below) overrides the page's own colours.
+ * first paint). A palette (below) overrides the page's own colors.
  *
- * Components use the tokens and never a colour of their own (`npm run
+ * Components use the tokens and never a color of their own (`npm run
  * lint:colors`); src/lib/tokens.test.ts checks the contrast of every pair
  * the pages draw, in both schemes and every palette.
  */
@@ -27,7 +27,7 @@
 	--color-link: light-dark(#1f5f9e, #8cbcf2);
 	--color-focus: light-dark(#0b57d0, #8ab4f8);
 	--color-shadow: light-dark(#d5dde5, #080c10);
-	/* Replaced on a project page by its configured display colour. */
+	/* Replaced on a project page by its configured display color. */
 	--project-color: var(--color-border);
 
 	/* The primary action (Send, New task): a filled button. */
@@ -42,7 +42,7 @@
 	--color-nav-current: light-dark(#1f62d0, #2a5aa8);
 	--color-nav-focus: light-dark(#8ab4f8, #8ab4f8);
 
-	/* Tones: a text or mark colour and the tint it sits on (chips, rows). */
+	/* Tones: a text or mark color and the tint it sits on (chips, rows). */
 	--color-neutral: light-dark(#3b4a59, #c5d0da);
 	--color-neutral-bg: light-dark(#e9edf1, #24303c);
 	--color-info: light-dark(#1f5f9e, #8cbcf2);
@@ -108,7 +108,7 @@
 	--color-diff-hunk-bg: var(--color-info-bg);
 
 	/* Charts (Sillage's timeline and costs): marks on a surface. Waiting,
-	   running and review also differ by pattern or text, never colour
+	   running and review also differ by pattern or text, never color
 	   alone. */
 	--color-chart-event: var(--color-info);
 	--color-chart-running: var(--color-running);
@@ -175,7 +175,7 @@
  * is blue, the tokens above. Each tints toward its hue, in both schemes, the
  * page, surfaces, text, borders, hover and selected rows, links, focus ring,
  * shadow, accent, navigation column, code background and chart grid; the
- * tones (status, diff, chart series, parent colours) keep their meaning and
+ * tones (status, diff, chart series, parent colors) keep their meaning and
  * stay as they are (src/lib/tokens.test.ts pins both lists). */
 :root[data-palette='red'] {
 	--color-bg: light-dark(#f8f3f3, #21100f);
@@ -375,7 +375,7 @@ pre {
 	outline-offset: var(--focus-offset);
 }
 
-/* Form controls: the page's colours, never the browser's own. */
+/* Form controls: the page's colors, never the browser's own. */
 button,
 input,
 select,
@@ -417,7 +417,7 @@ input[type='radio'] {
 }
 
 /* A small rounded label: a status, an agent, a mode. Its tone class sets
-   both colours. */
+   both colors. */
 .chip {
 	display: inline-block;
 	border-radius: var(--radius-pill);

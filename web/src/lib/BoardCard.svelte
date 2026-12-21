@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { taskNumber } from './tasknumber';
-	// One task of the board: its parent's colour stripe, its number
+	// One task of the board: its parent's color stripe, its number
 	// (taskNumber: the task key), its title (a link
 	// to its thread) and its typed fields.
 	import { formatTime } from '../run/lib/format';

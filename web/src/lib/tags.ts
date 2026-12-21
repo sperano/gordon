@@ -1,6 +1,6 @@
 // The owner's tags (the tags query and the setTags, updateTag and
 // deleteTag mutations): names that group tasks across projects, each
-// drawn in its colour. Gordon holds them alone; nothing routes on them.
+// drawn in its color. Gordon holds them alone; nothing routes on them.
 import { graphql, type Fetch } from './api';
 import type { TaskSummary } from './thread';
 
@@ -48,7 +48,7 @@ export interface TagsApi {
 	list(): Promise<Tag[]>;
 	/** Replaces task id's tags. */
 	set(id: string, tags: string[]): Promise<TagsState>;
-	/** Renames and recolours tag name; a null colour keeps the stored one. */
+	/** Renames and recolors tag name; a null color keeps the stored one. */
 	update(name: string, newName: string, color: string | null): Promise<Tag>;
 	/** Deletes tag name; false when there was none. */
 	remove(name: string): Promise<boolean>;

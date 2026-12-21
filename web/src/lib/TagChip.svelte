@@ -1,5 +1,5 @@
 <script lang="ts">
-	// A tag as a chip: its colour as a swatch, then its name.
+	// A tag as a chip: its color as a swatch, then its name.
 	import type { TaskTag } from './tags';
 
 	interface Props {

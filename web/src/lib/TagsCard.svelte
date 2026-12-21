@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The owner's tags: each one's colour and name, saved together, and its
+	// The owner's tags: each one's color and name, saved together, and its
 	// deletion, which takes it off every task and so asks first. A tag is
 	// created by putting it on a task.
 	import { onMount } from 'svelte';
@@ -9,7 +9,7 @@
 
 	interface Props {
 		api: TagsApi;
-		/** The colours offered before the free picker (the project settings' presets). */
+		/** The colors offered before the free picker (the project settings' presets). */
 		presets?: string[];
 	}
 
@@ -52,7 +52,7 @@
 
 <section class="surface tags" aria-labelledby={`${uid}-title`}>
 	<h2 id={`${uid}-title`}>Tags</h2>
-	<p class="muted">Tags group tasks across projects. Add one from a task's page; rename, recolour or delete it here.</p>
+	<p class="muted">Tags group tasks across projects. Add one from a task's page; rename, recolor or delete it here.</p>
 	{#if error}
 		<p class="error" role="alert">{error}</p>
 		<button type="button" onclick={() => read()}>Try again</button>
@@ -64,7 +64,7 @@
 		<p class="muted">No tag yet.</p>
 	{:else if tags}
 		<ul>
-			<!-- Keyed by colour too: a tag recoloured elsewhere gets a fresh row, its draft from the new colour. -->
+			<!-- Keyed by color too: a tag recolored elsewhere gets a fresh row, its draft from the new color. -->
 			{#each tags as tag (tag.color + tag.name)}
 				<TagRow {tag} {api} {presets} onchange={read} />
 			{/each}

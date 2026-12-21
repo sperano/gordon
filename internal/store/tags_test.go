@@ -68,8 +68,8 @@ func allTags(t *testing.T, s *store.Store) []store.Tag {
 }
 
 // TestSetTaskTags: the web role tags a task, creating each new tag in
-// the next preset colour (by name), and an existing tag keeps its
-// colour on another task; setting the same tags changes nothing, and
+// the next preset color (by name), and an existing tag keeps its
+// color on another task; setting the same tags changes nothing, and
 // none clears them.
 func TestSetTaskTags(t *testing.T) {
 	owner, web, _ := webStore(t)
@@ -217,8 +217,8 @@ func TestTagsListLeavesOutDeletedTasks(t *testing.T) {
 // color is c as TagEdit takes it.
 func color(c string) *string { return &c }
 
-// TestUpdateTag: a rename carries the tag's tasks and a recolour shows
-// on them, a rename with no colour keeps the tag's, the answer counts no
+// TestUpdateTag: a rename carries the tag's tasks and a recolor shows
+// on them, a rename with no color keeps the tag's, the answer counts no
 // deleted task; a clash, a missing tag and a bad edit are refused.
 func TestUpdateTag(t *testing.T) {
 	owner, web, dbURL := webStore(t)
@@ -236,7 +236,7 @@ func TestUpdateTag(t *testing.T) {
 	}
 	got, err = web.UpdateTag(ctx, "front end", store.TagEdit{Name: "ui"})
 	if err != nil || got != (store.Tag{Name: "ui", Color: "#123abc", Tasks: 1}) {
-		t.Fatalf("rename with no colour = %v, %v; want ui keeping #123abc", got, err)
+		t.Fatalf("rename with no color = %v, %v; want ui keeping #123abc", got, err)
 	}
 	want := []store.TaskTag{{Name: "api", Color: store.ColorPresets[0]}, {Name: "ui", Color: "#123abc"}}
 	if tags := tagsOf(t, web, id); !slices.Equal(tags, want) {
@@ -287,7 +287,7 @@ func TestDeleteTag(t *testing.T) {
 
 // TestTagChecks: the tables themselves refuse a name NormalizeTag would
 // not give (uppercase, blank, long, untrimmed, with a run of white
-// space, a tab, a comma or a control character) and a colour that is
+// space, a tab, a comma or a control character) and a color that is
 // not a lowercase #rrggbb, and take a normalized one.
 func TestTagChecks(t *testing.T) {
 	_, dbURL := storetest.Open(t)
@@ -341,7 +341,7 @@ func TestGrantWebTagRightsAreExact(t *testing.T) {
 }
 
 // TestGrantWorkerOnlyReadsTags: the worker reads the tags' names and
-// colours (its MCP server's task search reads a task's), never their
+// colors (its MCP server's task search reads a task's), never their
 // creation times, and writes none; the receiver
 // touches neither table.
 func TestGrantWorkerOnlyReadsTags(t *testing.T) {

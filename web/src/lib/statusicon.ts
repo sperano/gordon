@@ -5,7 +5,7 @@ export const STATUS_ICON_VIEWBOX = '0 0 24 24';
 
 /**
  * Each status's icon: the `d` of its stroked SVG paths, drawn in the
- * status's own colour beside its label on the task page.
+ * status's own color beside its label on the task page.
  */
 const STATUS_ICONS: Record<TaskStatus, readonly string[]> = {
 	// An inbox tray.

@@ -1,9 +1,9 @@
-// Fails when a colour is written anywhere under src/ or in index.html but
-// src/app.css, the one theme: a hex colour in any file, or a colour function
+// Fails when a color is written anywhere under src/ or in index.html but
+// src/app.css, the one theme: a hex color in any file, or a color function
 // (rgb(), hsl(), light-dark()...) in a .svelte, .css, .html or .ts file.
 // Components use the tokens (var(--color-...)). A '#' that starts a numeric
 // character reference (&#169;) or a fragment (href="#bad", url(#add)) is not
-// a colour.
+// a color.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,11 +13,11 @@ export const THEME_FILE = 'src/app.css';
 const HEX = /(?<!&|href=["']?|url\(["']?)#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/g;
 const FUNCTION = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|light-dark)\(/g;
 const FUNCTION_FILES = /\.(?:svelte|css|html|ts)$/;
-// Tests compare and parse colours on purpose.
+// Tests compare and parse colors on purpose.
 const SKIPPED = /\.test\.ts$/;
 
 /**
- * The colours written in one file, as "path:line: match".
+ * The colors written in one file, as "path:line: match".
  * @param {string} path the file's path relative to web/
  * @param {string} text its content
  * @returns {string[]}
@@ -53,7 +53,7 @@ function files(root, dir) {
 }
 
 /**
- * The colours written outside the theme under root's src/ and index.html.
+ * The colors written outside the theme under root's src/ and index.html.
  * @param {string} root web/
  * @returns {string[]}
  */
@@ -66,7 +66,7 @@ export function check(root) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	const found = check(fileURLToPath(new URL('..', import.meta.url)));
 	if (found.length > 0) {
-		console.error(`colours outside ${THEME_FILE} (use a var(--color-...) token):\n${found.join('\n')}`);
+		console.error(`colors outside ${THEME_FILE} (use a var(--color-...) token):\n${found.join('\n')}`);
 		process.exit(1);
 	}
 }

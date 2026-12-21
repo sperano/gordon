@@ -9,7 +9,7 @@ import (
 )
 
 // taskTagNames and taskTagColors are SQL arrays of task t's tags' names
-// and colours, by name: taskViewColumns' last two.
+// and colors, by name: taskViewColumns' last two.
 const (
 	taskTagNames = `ARRAY(SELECT tg_g.name FROM task_tags tg_t JOIN tags tg_g ON tg_g.name = tg_t.tag
 	WHERE tg_t.task_id = t.id ORDER BY tg_g.name)`
@@ -17,7 +17,7 @@ const (
 	WHERE tg_t.task_id = t.id ORDER BY tg_g.name)`
 )
 
-// taskTags pairs the names and colours taskTagNames and taskTagColors
+// taskTags pairs the names and colors taskTagNames and taskTagColors
 // read; nil for none.
 func taskTags(names, colors []string) []TaskTag {
 	if len(names) == 0 || len(names) != len(colors) {
@@ -35,7 +35,7 @@ func taskTags(names, colors []string) []TaskTag {
 const lockTaskForTags = `SELECT archived_at IS NOT NULL FROM tasks WHERE id = $1 FOR UPDATE`
 
 // createTags creates the tags of $1 that do not exist yet, the ith new
-// one (by name, from 0) in colour $2[(count of tags + i) mod length]: the
+// one (by name, from 0) in color $2[(count of tags + i) mod length]: the
 // presets in turn.
 const createTags = `INSERT INTO tags (name, color)
 	SELECT n, ($2::text[])[1 + ((SELECT count(*) FROM tags) + row_number() OVER (ORDER BY n) - 1)
@@ -46,7 +46,7 @@ const createTags = `INSERT INTO tags (name, color)
 
 // SetTaskTags replaces Gordon task id's tags with names (normalized as
 // NormalizeTag does, duplicates dropped; none clears them), creating
-// each tag that does not exist yet in the next preset colour, and
+// each tag that does not exist yet in the next preset color, and
 // reports whether the task's tags changed: ErrBadTag or ErrTooManyTags
 // for bad names, ErrNoTask when there is no such task, ErrTaskArchived
 // for an archived one. A change marks the task changed (updated_at).

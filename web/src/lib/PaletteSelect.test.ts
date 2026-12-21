@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 function select(): HTMLSelectElement {
-	return screen.getByLabelText('Colours') as HTMLSelectElement;
+	return screen.getByLabelText('Colors') as HTMLSelectElement;
 }
 
 describe('PaletteSelect', () => {

@@ -295,7 +295,7 @@ describe('SettingsPage', () => {
 		expect(tags.list).toHaveBeenCalledTimes(1);
 	});
 
-	it("offers the project settings' colour presets on each tag", async () => {
+	it("offers the project settings' color presets on each tag", async () => {
 		const tags = {
 			list: vi.fn(async () => [{ name: 'web', color: '#000001', tasks: 1 }]),
 			set: vi.fn(),
@@ -305,7 +305,7 @@ describe('SettingsPage', () => {
 		const api = fakeApi(page({ colorPresets: ['#000011', '#000022'] })).api;
 		render(SettingsPage, { project: 'gordon', api, tokens: fakeTokensApi().api, now: () => NOW, tags });
 		await settle();
-		const picks = screen.getAllByRole('button', { name: /^Colour #0000\d\d for web$/ });
+		const picks = screen.getAllByRole('button', { name: /^Color #0000\d\d for web$/ });
 		expect(picks.map((b) => b.getAttribute('title'))).toEqual(['#000011', '#000022']);
 	});
 });

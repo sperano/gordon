@@ -15,7 +15,7 @@ import (
 )
 
 // The owner's tags (the tags and task_tags tables): names that group
-// tasks across projects, each drawn in its colour. Only the web role
+// tasks across projects, each drawn in its color. Only the web role
 // writes them (the worker reads them with a task: tagTables), and
 // nothing routes on them: they are not the
 // task's labels (task_labels), which the router reads.
@@ -26,7 +26,7 @@ const MaxTagLength = 32
 // MaxTaskTags is the most tags one task carries.
 const MaxTaskTags = 10
 
-// ColorPresets are the RGB colours the web app offers before its free
+// ColorPresets are the RGB colors the web app offers before its free
 // picker, in the order it shows them: a project's (settings.ColorPresets)
 // and a tag's. A new tag takes the next one in turn (createTags).
 var ColorPresets = []string{
@@ -35,7 +35,7 @@ var ColorPresets = []string{
 	"#795548", "#616161",
 }
 
-// tagColor is a tag's colour as an HTML colour input gives it (the tags
+// tagColor is a tag's color as an HTML color input gives it (the tags
 // check).
 var tagColor = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 
@@ -44,8 +44,8 @@ var (
 	// ErrBadTag refuses a tag name that is blank, longer than
 	// MaxTagLength or holds a control character or a comma.
 	ErrBadTag = fmt.Errorf("a tag is 1 to %d characters, without a comma or a control character", MaxTagLength)
-	// ErrBadTagColor refuses a colour that is not a lowercase #rrggbb.
-	ErrBadTagColor = errors.New("a tag's colour is a lowercase #rrggbb")
+	// ErrBadTagColor refuses a color that is not a lowercase #rrggbb.
+	ErrBadTagColor = errors.New("a tag's color is a lowercase #rrggbb")
 	// ErrTooManyTags refuses more than MaxTaskTags tags on a task.
 	ErrTooManyTags = fmt.Errorf("a task carries at most %d tags", MaxTaskTags)
 	// ErrNoTag is a tag that does not exist.
@@ -62,7 +62,7 @@ type Tag struct {
 	Tasks int
 }
 
-// TaskTag is a tag as a task carries it: its name and colour.
+// TaskTag is a tag as a task carries it: its name and color.
 type TaskTag struct {
 	Name  string
 	Color string
@@ -100,7 +100,7 @@ func NormalizeTags(names []string) ([]string, error) {
 	return out, nil
 }
 
-// ValidTagColor reports whether c is a tag's colour: a lowercase #rrggbb.
+// ValidTagColor reports whether c is a tag's color: a lowercase #rrggbb.
 func ValidTagColor(c string) bool { return tagColor.MatchString(c) }
 
 // MaxListedTags is the most tags Tags reads, so a read of them is
@@ -136,16 +136,16 @@ func (s *Store) Tags(ctx context.Context) ([]Tag, error) {
 	return out, nil
 }
 
-// TagEdit is what UpdateTag makes of a tag: its new name and colour.
+// TagEdit is what UpdateTag makes of a tag: its new name and color.
 type TagEdit struct {
 	Name string
-	// Color is the new colour; nil keeps the stored one, so a rename
-	// does not revert a recolour made since the caller read the tag.
+	// Color is the new color; nil keeps the stored one, so a rename
+	// does not revert a recolor made since the caller read the tag.
 	Color *string
 }
 
-// updateTag renames tag $1 to $2 and recolours it $3 (NULL keeps its
-// colour), the tasks carrying it following the rename (ON UPDATE
+// updateTag renames tag $1 to $2 and recolors it $3 (NULL keeps its
+// color), the tasks carrying it following the rename (ON UPDATE
 // CASCADE).
 // It answers the tag as listTags reads it, from the same statement, so a
 // write landing after it commits cannot change the answer.
@@ -158,7 +158,7 @@ const updateTag = `UPDATE tags g SET name = $2, color = COALESCE($3, g.color) WH
 // (SetTaskTags, UpdateTag, DeleteTag), held until it commits: a tag is
 // neither renamed nor deleted between SetTaskTags creating it and
 // putting it on the task, and two SetTaskTags never count the same tags
-// to pick a new one's preset colour.
+// to pick a new one's preset color.
 const tagsLock = "gordon/tags"
 
 // lockTagsSQL takes tagsLock for the transaction.
@@ -184,7 +184,7 @@ func (s *Store) execLockedTags(ctx context.Context, sql string, args ...any) (pg
 	return tag, err
 }
 
-// UpdateTag renames and recolours tag name as e says (a nil colour
+// UpdateTag renames and recolors tag name as e says (a nil color
 // keeps the stored one) and answers it:
 // ErrBadTag or ErrBadTagColor for a bad edit, ErrNoTag when there is no
 // such tag, ErrTagExists for a new name another tag has.

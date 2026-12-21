@@ -19,7 +19,7 @@ export interface SentDecision {
 	duplicate: boolean;
 }
 
-/** How a decision's line reads: its tone picks its colours; an alert is announced at once. */
+/** How a decision's line reads: its tone picks its colors; an alert is announced at once. */
 export interface DecisionView {
 	text: string;
 	tone: 'info' | 'success' | 'danger' | 'neutral';

@@ -38,7 +38,7 @@ describe('tagsApi', () => {
 		expect(bodies).toEqual([{ query: SET_TAGS_MUTATION, variables: { id: '7', tags: ['web'] } }]);
 	});
 
-	it('renames and recolours a tag', async () => {
+	it('renames and recolors a tag', async () => {
 		const bodies: unknown[] = [];
 		const tag = { name: 'front', color: '#abcdef', tasks: 1 };
 		expect(await tagsApi(answering({ updateTag: tag }, bodies)).update('web', 'front', '#abcdef')).toEqual(tag);
@@ -47,7 +47,7 @@ describe('tagsApi', () => {
 		]);
 	});
 
-	it('renames a tag keeping its colour', async () => {
+	it('renames a tag keeping its color', async () => {
 		const bodies: unknown[] = [];
 		const tag = { name: 'front', color: '#000001', tasks: 1 };
 		expect(await tagsApi(answering({ updateTag: tag }, bodies)).update('web', 'front', null)).toEqual(tag);
