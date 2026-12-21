@@ -62,6 +62,7 @@ var askToolList = func() []tool {
 	})
 	out = append(out, searchTasksTool)
 	out = append(out, askOwnerToolDefs()...)
+	out = append(out, imageBuildTool)
 	for i, t := range out {
 		if t.Name == ToolSetRelation {
 			t = askSetRelationTool
@@ -116,7 +117,9 @@ const askInstructions = "Gordon's task tools for an ask on a task. Without task_
 	"merge_when_green, run_steps, approve_subtasks, reject_subtasks) send the owner's command on the asked task or the task task_id names: " +
 	"Gordon decides it as the owner's from the task's fresh state, and one that does nothing gets a notice with " +
 	"its reason in the task's transcript. edit_description replaces that task's description at once, recorded " +
-	"as your edit. add_note records the owner's note, which starts nothing and no model reads; retract takes " +
+	"as your edit. submit_image_build queues a build of one of the asked task's project's own images, " +
+	"only while the owner's ask is under way and only when that ask requests it; report its id and status in " +
+	"your answer. add_note records the owner's note, which starts nothing and no model reads; retract takes " +
 	"back the task's queued messages. send_do relays the owner's do message, the owner's instruction in your " +
 	"words, recorded as your relay: it starts a task not started, and is how a task that has already run " +
 	"(waiting on the owner, in review) resumes when the owner says go ahead, where start_task is refused; " +
@@ -154,6 +157,7 @@ func (s *Server) askRunners() map[string]runner {
 		}
 		out[t.def.Name] = s.askWrite(s.withCommands(t.run(s)))
 	}
+	out[ToolSubmitImageBuild] = s.askWrite(s.submitImageBuild)
 	return out
 }
 

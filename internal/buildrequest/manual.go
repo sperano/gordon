@@ -97,3 +97,12 @@ func lineProblem(v string, limit int) string {
 	}
 	return ""
 }
+
+// ManualBody is manual request r as the body of a signed image-build
+// request (ParseManual's input): its id, image, environment, ref and
+// requestedBy.
+func (r Request) ManualBody() []byte {
+	m := manualBody{ID: r.ID, Image: r.Image, Environment: r.Environment, Ref: r.Ref, RequestedBy: r.RequestedBy}
+	body, _ := json.Marshal(m) //nolint:errchkjson // a struct of strings always encodes
+	return body
+}

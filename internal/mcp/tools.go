@@ -27,7 +27,7 @@ var Tools = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolLis
 	ToolListAttachments, ToolGetAttachment, ToolSetPostMergeSteps, ToolListPostMergeSteps,
 	ToolPostComment, ToolCreateSubtask, ToolSetRelation, ToolSetFlag, ToolCreateSubtasks, ToolWaitSubtasks,
 	ToolFileTriageTask, ToolFindTriageTasks, ToolGitHubRateLimits, ToolSearchTasks, ToolMoveTask, ToolCreateTask,
-	ToolGetRequestStatus}
+	ToolGetRequestStatus, ToolSubmitImageBuild}
 
 // Tool call results, the fixed set of the result label.
 const (

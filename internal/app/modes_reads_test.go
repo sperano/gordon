@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/sperano/gordon/internal/buildcatalog"
+	"github.com/sperano/gordon/internal/buildrequest"
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/mcp"
 	"github.com/sperano/gordon/internal/profile"
@@ -41,7 +43,36 @@ func TestWorkerReadsWiresEveryReader(t *testing.T) {
 	if !r.Projects("gordon") || r.Projects("wiki") {
 		t.Errorf("Projects(gordon), Projects(wiki) = %v, %v, want true, false", r.Projects("gordon"), r.Projects("wiki"))
 	}
-	if n := reflect.TypeOf(mcp.Reads{}).NumField(); n != len(readers)+2 {
-		t.Errorf("mcp.Reads has %d fields, the test checks %d: check the new one here", n, len(readers)+2)
+	if r.ImageBuilds != nil {
+		t.Errorf("ImageBuilds = %#v without a catalogue, want nil (image builds off)", r.ImageBuilds)
+	}
+	if n := reflect.TypeOf(mcp.Reads{}).NumField(); n != len(readers)+3 {
+		t.Errorf("mcp.Reads has %d fields, the test checks %d: check the new one here", n, len(readers)+3)
+	}
+}
+
+// TestWorkerReadsWiresAskImageBuilds: with a catalogue, an ask's image
+// builds read it, the worker's store and each configured project's
+// repository; a project without one, or not configured, has none.
+func TestWorkerReadsWiresAskImageBuilds(t *testing.T) {
+	s := &store.Store{}
+	cat, err := buildcatalog.Load([]byte(testBuildCatalog))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg config.Worker
+	cfg.ImageBuilds.Catalog = cat
+	cfg.Routing.Projects = []profile.Project{{Name: "gordon", Repository: "sperano/gordon"}, {Name: "notes"}}
+	ib := workerReads(cfg, s, false).ImageBuilds
+	if ib == nil || ib.Catalog != buildrequest.Catalog(cat) || ib.Store != mcp.ImageBuildStore(s) {
+		t.Fatalf("ImageBuilds = %#v, want the catalogue and the worker's store", ib)
+	}
+	for _, c := range []struct {
+		project, repo string
+		ok            bool
+	}{{"gordon", "sperano/gordon", true}, {"notes", "", false}, {"wiki", "", false}} {
+		if repo, ok := ib.Repository(c.project); repo != c.repo || ok != c.ok {
+			t.Errorf("Repository(%s) = %q, %v; want %q, %v", c.project, repo, ok, c.repo, c.ok)
+		}
 	}
 }

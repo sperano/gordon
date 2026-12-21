@@ -70,3 +70,18 @@ func TestParseManualProblems(t *testing.T) {
 		}
 	}
 }
+
+// TestManualBodyRoundTrips: a manual request's body is the signed
+// request's JSON, which ParseManual reads back as the same request.
+func TestManualBodyRoundTrips(t *testing.T) {
+	r := buildrequest.Request{ID: "ask-1", Image: "lab", Environment: "lab", Kind: "manual", Ref: "main",
+		RequestedBy: "ask claude-opus on task 7", Source: "api"}
+	want := `{"id":"ask-1","image":"lab","environment":"lab","ref":"main","requestedBy":"ask claude-opus on task 7"}`
+	if got := string(r.ManualBody()); got != want {
+		t.Fatalf("ManualBody = %s, want %s", got, want)
+	}
+	got, problems := buildrequest.ParseManual(r.ManualBody(), loadCatalog(t))
+	if len(problems) != 0 || got != r {
+		t.Fatalf("ParseManual(ManualBody) = %+v, %v; want %+v", got, problems, r)
+	}
+}

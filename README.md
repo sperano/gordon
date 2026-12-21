@@ -673,6 +673,13 @@ labels, ntfy and auto-merge.
   the run reads the text so (`transcript.Relayed`: the follow-up's
   prompt, a message delivered into a live run by `internal/inject`, and
   the prompt transcript's `(ask, relaying ...)` header).
+  `submit_image_build` (`ask_image_build.go`) queues a manual build of
+  one of the asked task's project's own catalogued images (its
+  `repository` the project's), at one of its branches or a full SHA,
+  only while an ask on the task is under way (`store.AskUnderway`): the
+  worker stores it as an `image-build` inbox row
+  (`store.AcceptAskImageBuild`, `event.AskImageBuildHeader`), which the
+  router decides as a signed request's, requested by the ask.
   The ask token's `initialize` instructions (`askInstructions`) list
   every write it has, task writes and ask-only tools alike, each sent
   only when the owner's message asks for it, the rule every ask-only
