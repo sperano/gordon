@@ -17,7 +17,7 @@ export type Route =
 	| { page: 'pods' }
 	| { page: 'search' }
 	| { page: 'help' }
-	| { page: 'chat' }
+	| { page: 'chat'; project: string | null }
 	| { page: 'not-found' };
 
 const TASK_PATH = /^\/tasks\/(\d+)\/?$/;
@@ -33,6 +33,8 @@ const BOARD_PATH = /^\/board(?:\/([^/]+))?\/?$/;
 const LIST_PATH = /^\/list(?:\/([^/]+))?\/?$/;
 /** /settings is the first configured project's settings, /settings/{project} one project's. */
 const SETTINGS_PATH = /^\/settings(?:\/([^/]+))?\/?$/;
+/** /chat is the global chat, /chat/{project} one project's chat. */
+const CHAT_PATH = /^\/chat(?:\/([^/]+))?\/?$/;
 
 /** The page pathname shows: the inbox at / and /inbox, a task at
  * /tasks/{id}, its parent page at /tasks/{id}/graph, its history at
@@ -42,7 +44,8 @@ const SETTINGS_PATH = /^\/settings(?:\/([^/]+))?\/?$/;
  * new-task form at /new, a project's settings at /settings and
  * /settings/{project}, the new-project form at /projects/new, Gordon's
  * image builds at /builds, the agents' pods at /pods, the task search at /search (its query in the
- * address's search part, search.ts queryOf), the help page at /help, the global chat at /chat. */
+ * address's search part, search.ts queryOf), the help page at /help, the global chat at /chat and a
+ * project's chat at /chat/{project}. */
 export function routeOf(pathname: string): Route {
 	if (pathname === '/' || pathname === '/inbox' || pathname === '/inbox/') {
 		return { page: 'inbox' };
@@ -61,9 +64,6 @@ export function routeOf(pathname: string): Route {
 	}
 	if (pathname === '/help' || pathname === '/help/') {
 		return { page: 'help' };
-	}
-	if (pathname === '/chat' || pathname === '/chat/') {
-		return { page: 'chat' };
 	}
 	const task = TASK_PATH.exec(pathname);
 	if (task) {
@@ -93,6 +93,13 @@ export function routeOf(pathname: string): Route {
 		const project = list[1] === undefined ? null : decodeSegment(list[1]);
 		if (project !== '') {
 			return { page: 'list', project };
+		}
+	}
+	const chat = CHAT_PATH.exec(pathname);
+	if (chat) {
+		const project = chat[1] === undefined ? null : decodeSegment(chat[1]);
+		if (project !== '') {
+			return { page: 'chat', project };
 		}
 	}
 	if (pathname === '/projects/new' || pathname === '/projects/new/') {

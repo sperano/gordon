@@ -50,11 +50,16 @@ func (r *Resolver) task(ctx context.Context, id int64) (*Task, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Task{TaskSummary: s, Description: v.Description, DescriptionFormat: descriptionFormatOf(v.DescriptionFormat),
+	t := &Task{TaskSummary: s, Description: v.Description, DescriptionFormat: descriptionFormatOf(v.DescriptionFormat),
 		MessageModes: r.taskMessageModes(v), Agents: r.taskAgents(v.Row.Project),
 		MoveProjects: r.moveProjects(v.Row.Project), OpsTargets: r.taskOpsTargets(v.Row.Project), Cores: optional(v.Row.Cores), Memory: optional(v.Row.Memory),
 		CoreChoices: cores, MemoryChoices: memory, Account: optional(v.Row.Account),
-		AccountChoices: accounts}, nil
+		AccountChoices: accounts}
+	if v.Row.Origin == store.OriginProjectChat {
+		// The router takes only an ask on it: no agent to pick, nowhere to move it.
+		t.Agents, t.MoveProjects = []string{}, []string{}
+	}
+	return t, nil
 }
 
 // descriptionFormatOf is the schema's format of a stored one: Markdown,

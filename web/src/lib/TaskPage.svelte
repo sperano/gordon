@@ -7,17 +7,20 @@
 	// header and the reply box set the task's relations, and any message
 	// can be branched into a subtask; a relation is drawn once Gordon's own
 	// rows hold it, so the page reads its surroundings again while
-	// one it sent is not shown yet. The global chat task's page (/chat)
-	// keeps the thread, the reply box (ask alone), retract and retry,
-	// attachments and branching (into a new task), with GlobalChatHeader
-	// in place of everything else a project's task has, and opens scrolled
-	// to its end: the latest message and the reply box.
+	// one it sent is not shown yet. A chat task's page (the global chat's
+	// at /chat, a project's at /chat/{project}) keeps the thread, the reply
+	// box (ask alone), retract and retry, attachments and branching (into a
+	// new task), with GlobalChatHeader or ProjectChatHeader in place of
+	// everything else a project's task has, and opens scrolled to its end:
+	// the latest message and the reply box.
 	import { onMount, tick } from 'svelte';
 	import BranchDialog from './BranchDialog.svelte';
 	import { branchesOf, branchKey, type SentBranch } from './branch';
 	import CommandRow from './CommandRow.svelte';
 	import GlobalChatHeader from './GlobalChatHeader.svelte';
+	import ProjectChatHeader from './ProjectChatHeader.svelte';
 	import { SWITCH_POLL_MS, type GlobalChatApi } from './globalchat';
+	import type { ProjectChatApi } from './projectchat';
 	import ReplyBox from './ReplyBox.svelte';
 	import TaskDescription from './TaskDescription.svelte';
 	import type { DescriptionsApi } from './description';
@@ -93,7 +96,7 @@
 		WAITING_POD_POLL_MS,
 		type ThreadItem
 	} from './placeruns';
-	import { isGlobalChat, type Entry, type RunEventPage, type Thread, type ThreadSide } from './thread';
+	import { isChat, isGlobalChat, type Entry, type RunEventPage, type TaskSummary, type Thread, type ThreadSide } from './thread';
 	import { withoutRedundantCreationAsk } from './creationask';
 	import { ThreadState, type Defer } from './threadstate.svelte';
 	import { loadHidePRNotices, saveHidePRNotices, shownItems } from './threadprefs';
@@ -149,6 +152,8 @@
 		onproject?: (project: string) => void;
 		/** Reads the global chat's Session for its header. */
 		globalChat?: GlobalChatApi;
+		/** Reads a project chat's Session for its header. */
+		projectChats?: ProjectChatApi;
 		/** How often that header reads the Session again while it switches templates. */
 		switchPollMs?: number;
 		/** Where the owner's choice to hide the pull request notices is kept (localStorage). */
@@ -181,6 +186,7 @@
 		clockMs = CLOCK_MS,
 		onproject,
 		globalChat,
+		projectChats,
 		switchPollMs = SWITCH_POLL_MS,
 		store = localStore()
 	}: Props = $props();
@@ -196,13 +202,22 @@
 	const MESSAGE_SLOT = 'message';
 	const GLOBAL_CHAT_TITLE = 'Global chat';
 	const GLOBAL_CHAT_OFF = "No message can be sent: Gordon's routing configuration has no global Session.";
+	const PROJECT_CHAT_OFF = "No message can be sent: Gordon's routing configuration gives this project no ask Session.";
 	const RETRACT_SLOT = 'retract:';
+	/** A chat task's page title, undefined for a task (its own title). */
+	function chatTitle(task: TaskSummary): string | undefined {
+		if (isGlobalChat(task)) {
+			return GLOBAL_CHAT_TITLE;
+		}
+		return isChat(task) ? `${task.project} chat` : undefined;
+	}
 	// svelte-ignore state_referenced_locally
 	const outbox = new Outbox(newKey);
 
 	let page = $state<ThreadState | undefined>();
-	/** The global chat task: its page hides what a project's task has. */
-	const chat = $derived(page ? isGlobalChat(page.task) : false);
+	/** A chat task, the global chat's or a project's: its page hides what a project's task has. */
+	const chat = $derived(page ? isChat(page.task) : false);
+	const globalChatPage = $derived(page ? isGlobalChat(page.task) : false);
 	// svelte-ignore state_referenced_locally
 	let clock = $state(now());
 	let missing = $state(false);
@@ -574,10 +589,10 @@
 		}
 	}
 
-	/** The thread's box: the global chat's page opens scrolled to its end. */
+	/** The thread's box: a chat's page opens scrolled to its end. */
 	let threadBox = $state<HTMLElement>();
 
-	/** Scrolls the global chat to its end once its thread is drawn. */
+	/** Scrolls a chat to its end once its thread is drawn. */
 	async function toChatEnd() {
 		await tick();
 		threadBox?.scrollIntoView({ block: 'end' });
@@ -596,9 +611,10 @@
 				}
 				const s = new ThreadState(thread, defer);
 				page = s;
-				if (isGlobalChat(thread.task)) {
+				if (isChat(thread.task)) {
 					void toChatEnd();
-				} else {
+				}
+				if (!isGlobalChat(thread.task)) {
 					onproject?.(thread.task.project);
 				}
 				connect(s);
@@ -619,7 +635,7 @@
 	});
 
 	$effect(() => {
-		document.title = page ? `${chat ? GLOBAL_CHAT_TITLE : page.task.title} · ${APP_TITLE}` : APP_TITLE;
+		document.title = page ? `${chatTitle(page.task) ?? page.task.title} · ${APP_TITLE}` : APP_TITLE;
 	});
 </script>
 
@@ -631,8 +647,10 @@
 {:else if page}
 	<div class="page">
 		<section class="surface thread" bind:this={threadBox}>
-			{#if chat}
+			{#if globalChatPage}
 				<GlobalChatHeader api={globalChat} pollMs={switchPollMs} />
+			{:else if chat}
+				<ProjectChatHeader project={page.task.project} api={projectChats} />
 			{:else}
 			<TaskTabs {id} current="thread" />
 			<TaskHeader
@@ -749,7 +767,7 @@
 					modes={page.side.messageModes}
 					pending={pendingMessages}
 					doHint={doHintText}
-					offNote={chat ? GLOBAL_CHAT_OFF : undefined}
+					offNote={globalChatPage ? GLOBAL_CHAT_OFF : chat ? PROJECT_CHAT_OFF : undefined}
 					choose={!chat}
 					autofocus={chat}
 					onsend={(mode, text) => sendMessage(api, mode, text)}

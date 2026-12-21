@@ -35,11 +35,10 @@ func Summary(v store.TaskView) (TaskSummary, error) {
 		AwaitingApproval: v.AwaitingApproval, Tags: taskTags(v.Tags)}, nil
 }
 
-// originOf is v's origin as the schema's enum, nil for none and for the
-// global chat task (its kind says it); an error for a value the schema
-// lacks.
+// originOf is v's origin as the schema's enum, nil for none and for a
+// chat task (its kind says it); an error for a value the schema lacks.
 func originOf(v store.TaskView) (*TaskOrigin, error) {
-	if v.Row.Origin == store.OriginNone || v.Row.Origin == store.OriginGlobalChat {
+	if v.Row.Origin == store.OriginNone || v.Row.Origin.Chat() {
 		return nil, nil
 	}
 	o := TaskOrigin(enumName(string(v.Row.Origin)))

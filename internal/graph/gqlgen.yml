@@ -12,6 +12,7 @@ schema:
   - pods.graphqls
   - globalchat.graphqls
   - ops.graphqls
+  - projectchat.graphqls
 exec:
   filename: generated.go
   package: graph

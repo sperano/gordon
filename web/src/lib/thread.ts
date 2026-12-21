@@ -102,12 +102,25 @@ export type TaskStatus =
 	| 'DONE'
 	| 'WONT_DO';
 
-/** What a task is: a project's, or the global chat's (its page hides what a project's task has). */
-export type TaskKind = 'TASK' | 'GLOBAL_CHAT';
+/**
+ * What a task is: a project's, the global chat's, or a project's chat
+ * (a chat's page hides what a project's task has).
+ */
+export type TaskKind = 'TASK' | 'GLOBAL_CHAT' | 'PROJECT_CHAT';
 
 /** Whether task is the global chat task. */
 export function isGlobalChat(task: Pick<TaskSummary, 'kind'>): boolean {
 	return task.kind === 'GLOBAL_CHAT';
+}
+
+/** Whether task is a project's chat task. */
+export function isProjectChat(task: Pick<TaskSummary, 'kind'>): boolean {
+	return task.kind === 'PROJECT_CHAT';
+}
+
+/** Whether task is a chat task, the global chat's or a project's. */
+export function isChat(task: Pick<TaskSummary, 'kind'>): boolean {
+	return isGlobalChat(task) || isProjectChat(task);
 }
 
 export interface TaskSummary {

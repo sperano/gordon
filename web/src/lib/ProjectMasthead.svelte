@@ -4,26 +4,42 @@
 	interface Props {
 		heading: string;
 		project: string | null;
+		/** The project's chat page, linked beside the heading; none without it. */
+		chat?: string;
 	}
 
-	let { heading, project }: Props = $props();
+	let { heading, project, chat }: Props = $props();
 </script>
 
-<h1>{#if project}<a href={projectHref(project)}>{project}</a><span class="separator" aria-hidden="true"> / </span>{/if}<span>{heading}</span></h1>
+<div class="masthead">
+	<h1>{#if project}<a href={projectHref(project)}>{project}</a><span class="separator" aria-hidden="true"> / </span>{/if}<span>{heading}</span></h1>
+	{#if chat && project}
+		<a class="chat" href={chat} title={`Chat with ${project}'s ask Session`}>Project chat</a>
+	{/if}
+</div>
 
 <style>
+	.masthead {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-4);
+	}
+	.chat {
+		font-size: var(--font-size-sm);
+		font-weight: 400;
+	}
 	h1 {
 		display: flex;
 		align-items: baseline;
 		margin: 0;
 		font-size: var(--font-size-md);
 	}
-	a {
+	h1 a {
 		color: var(--color-fg);
 		font-weight: 800;
 		text-decoration: none;
 	}
-	a:hover {
+	h1 a:hover {
 		text-decoration: underline;
 	}
 	.separator {

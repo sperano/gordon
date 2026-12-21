@@ -60,6 +60,19 @@ describe('branchDraft', () => {
 		expect(isBranch(draft)).toBe(false);
 	});
 
+	it("drafts a plain new task of the chat's project from a project's chat: no parent, so no branch", () => {
+		const chat = { ...TASK, kind: 'PROJECT_CHAT' as const, project: OPTIONS[1].project, title: 'chat' };
+		const draft = branchDraft(OPTIONS, chat, from);
+		expect(draft).toMatchObject({
+			project: OPTIONS[1].project,
+			title: 'Cover the backoff cap',
+			description: `> ## Cover the backoff cap\n>\n> The cap is never tested.\n\nBranched from a message by claude-opus in the ${OPTIONS[1].project} chat.\n`,
+			relations: []
+		});
+		expect(draft.branchedFrom).toBeUndefined();
+		expect(isBranch(draft)).toBe(false);
+	});
+
 	it("titles and quotes a Markdown notice by its plain text", () => {
 		const notice = entry(34, { source: 'gordon', author: 'gordon', kind: 'notice', body: 'MERGED [\\#3 Title](https://x).\n\n<!-- m -->' });
 		const draft = branchDraft(OPTIONS, TASK, notice);

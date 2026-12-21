@@ -7,7 +7,7 @@
 	import { trapTab } from './dialog';
 	import NewTaskForm from './NewTaskForm.svelte';
 	import { failure, type NewTaskApi, type NewTaskProject } from './newtask';
-	import { isGlobalChat, type Entry, type TaskSummary } from './thread';
+	import { isChat, type Entry, type TaskSummary } from './thread';
 
 	interface Props {
 		api: NewTaskApi;
@@ -64,7 +64,7 @@
 	onkeydown={keydown}
 >
 	<header class="head">
-		<h2 id={`${uid}-title`}>{isGlobalChat(task) ? 'Branch into a new task' : 'Branch into a subtask'}</h2>
+		<h2 id={`${uid}-title`}>{isChat(task) ? 'Branch into a new task' : 'Branch into a subtask'}</h2>
 		<button type="button" class="close" aria-label="Close" onclick={onclose}>×</button>
 	</header>
 	{#if error}

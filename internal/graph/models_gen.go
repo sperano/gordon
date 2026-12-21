@@ -604,6 +604,18 @@ type Pods struct {
 	Pods []Pod `json:"pods"`
 }
 
+// A project's chat task.
+type ProjectChat struct {
+	// Its Gordon id: the task query reads its thread.
+	ID ID `json:"id"`
+	// The project's name.
+	Project string `json:"project"`
+	// The name of the project's ask Session, which answers it.
+	Session string `json:"session"`
+	// The agent variant the Session runs.
+	Variant string `json:"variant"`
+}
+
 // A project that has tasks or is configured, with the owner's marks on it.
 type ProjectEntry struct {
 	Name     string `json:"name"`
@@ -1864,16 +1876,19 @@ const (
 	TaskKindTask TaskKind = "TASK"
 	// The global chat task.
 	TaskKindGlobalChat TaskKind = "GLOBAL_CHAT"
+	// A project's chat task (openProjectChat).
+	TaskKindProjectChat TaskKind = "PROJECT_CHAT"
 )
 
 var AllTaskKind = []TaskKind{
 	TaskKindTask,
 	TaskKindGlobalChat,
+	TaskKindProjectChat,
 }
 
 func (e TaskKind) IsValid() bool {
 	switch e {
-	case TaskKindTask, TaskKindGlobalChat:
+	case TaskKindTask, TaskKindGlobalChat, TaskKindProjectChat:
 		return true
 	}
 	return false

@@ -46,3 +46,28 @@ func (s *Store) SetGlobalSessionTemplate(_ context.Context, template, by string)
 	}
 	return s.Global, nil
 }
+
+// ProjectChatTask implements graph.Store as the store does: the view of
+// origin project-chat in project, created on its first read with the
+// Gordon id after the highest of Views.
+func (s *Store) ProjectChatTask(_ context.Context, project string) (int64, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("ProjectChatTask"); err != nil {
+		return 0, err
+	}
+	for _, v := range s.Views {
+		if v.Row.Origin == store.OriginProjectChat && v.Row.Project == project {
+			return v.ID, nil
+		}
+	}
+	var last int64
+	for _, v := range s.Views {
+		last = max(last, v.ID)
+	}
+	v := store.TaskView{ID: last + 1}
+	v.Row.Project, v.Row.Title, v.Row.Origin = project, project+" chat", store.OriginProjectChat
+	v.Row.Status, v.Row.Mode = store.StatusBacklog, store.ModeAsk
+	s.Views = append(s.Views, v)
+	return v.ID, nil
+}

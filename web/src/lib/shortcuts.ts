@@ -40,6 +40,6 @@ export const GLOBAL_SHORTCUTS: Shortcut[] = [
 	{ keys: BUILDS_SHORTCUT, does: 'Go to the image builds (when builds are on)' },
 	{ keys: PODS_KEY, does: "Go to the agents' pods (when pods are on)" },
 	{ keys: HELP_KEY, does: 'Go to this help page' },
-	{ keys: CHAT_KEY, does: 'Go to the global chat' },
+	{ keys: CHAT_KEY, does: "Go to the chat of the project on screen, or the global chat" },
 	{ keys: NEW_TASK_KEY, does: 'Open the quick-add line' }
 ];

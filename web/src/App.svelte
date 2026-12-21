@@ -33,6 +33,7 @@
 	import { avatarURL } from './lib/avatar';
 	import { loadCost } from './lib/cost';
 	import { CHAT_HREF, globalChatApi } from './lib/globalchat';
+	import { chatHref, projectChatApi } from './lib/projectchat';
 	import { isShortcut } from './lib/dialog';
 	import { loadInbox, type Inbox } from './lib/inbox';
 	import { loadLimits as readLimits, type HeaderLimits } from './lib/limits';
@@ -186,6 +187,8 @@
 		chat: 'Global chat',
 		'not-found': 'Not found'
 	} as const;
+	/** A project chat's heading, beside its project's name in the masthead. */
+	const PROJECT_CHAT_HEADING = 'Chat';
 	const heading = $derived(
 		route.page === 'board' || route.page === 'list'
 			? route.project === null
@@ -193,7 +196,9 @@
 				: headings[route.page]
 				: route.page === 'task'
 					? `${headings.task} ${route.id}`
-					: headings[route.page]
+					: route.page === 'chat' && route.project !== null
+						? PROJECT_CHAT_HEADING
+						: headings[route.page]
 	);
 
 	const tasks = $derived(newTaskApi(fetchFn));
@@ -208,6 +213,7 @@
 	const priority = $derived(priorityApi(fetchFn));
 	const tags = $derived(tagsApi(fetchFn));
 	const globalChat = $derived(globalChatApi(fetchFn));
+	const projectChats = $derived(projectChatApi(fetchFn));
 	let adding = $state(false);
 	/** Project colors saved since the sidebar made its one page-load read. */
 	let projectColors = $state<ReadonlyMap<string, string>>(new Map());
@@ -216,7 +222,9 @@
 	/** A task-family or settings page reports its project after its own read. */
 	let loadedProject = $state<string | null>(null);
 	const routeProject = $derived(
-		route.page === 'board' || route.page === 'list' || route.page === 'settings' ? route.project : null
+		route.page === 'board' || route.page === 'list' || route.page === 'settings' || route.page === 'chat'
+			? route.project
+			: null
 	);
 	const currentProject = $derived(routeProject ?? loadedProject);
 	const currentProjectColor = $derived(
@@ -244,7 +252,8 @@
 		{ key: BUILDS_KEY, href: BUILDS_HREF, on: buildsOn && route.page !== 'builds', shift: true },
 		{ key: PODS_KEY, href: PODS_HREF, on: podsOn && route.page !== 'pods' },
 		{ key: HELP_KEY, href: HELP_HREF, on: route.page !== 'help' },
-		{ key: CHAT_KEY, href: CHAT_HREF, on: route.page !== 'chat' }
+		// The chat of the project on screen, the global chat elsewhere.
+		{ key: CHAT_KEY, href: chatHref(currentProject), on: route.page !== 'chat' }
 	]);
 
 	/** Whether `e` is the page key `k`; without `shift`, Shift is not looked at. */
@@ -301,6 +310,7 @@
 		{now}
 		onproject={(project) => (loadedProject = project)}
 		{globalChat}
+		{projectChats}
 	/>
 {/snippet}
 
@@ -383,7 +393,11 @@
 	</nav>
 	<div class="page" class:project-colored={railColor !== ''} style={railColor ? `--project-color: ${railColor}` : undefined}>
 		<header class="top">
-			<ProjectMasthead {heading} project={currentProject} />
+			<ProjectMasthead
+				{heading}
+				project={currentProject}
+				chat={currentProject !== null && route.page !== 'chat' ? chatHref(currentProject) : undefined}
+			/>
 			<div class="top-end">
 				<AccountLimitsBar load={loadLimits} />
 				<NotificationBell
@@ -456,7 +470,7 @@
 			{:else if route.page === 'help'}
 				<HelpPage />
 			{:else if route.page === 'chat'}
-				<ChatPage api={globalChat} thread={taskPage} />
+				<ChatPage api={globalChat} {projectChats} project={route.project} thread={taskPage} />
 			{:else if route.page === 'settings'}
 				<SettingsPage
 					project={route.project}

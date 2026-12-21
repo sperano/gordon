@@ -111,7 +111,8 @@ type commanded struct {
 }
 
 // command routes a /v2/ API command from the fresh task; on the global
-// chat task, only an ask (globalTaskCommand).
+// chat task, only an ask (globalTaskCommand), and on a project's chat
+// task likewise (projectChatCommand).
 func (r Router) command(ev event.Event, st State, led Ledger) Decision {
 	if led.HandledRequest(ev.RequestKey) {
 		return Decision{Outcome: Duplicate, Reason: ReasonRequestHandled}
@@ -126,6 +127,9 @@ func (r Router) command(ev event.Event, st State, led Ledger) Decision {
 	proj, ok := r.Config.Project(st.Task.ProjectID)
 	if !ok {
 		return Decision{Outcome: Ignore, Reason: ReasonProjectNotConfigured}
+	}
+	if st.Task.Origin == event.OriginProjectChat {
+		return r.projectChatCommand(ev, proj, *st.Task)
 	}
 	if ev.Command.Name == event.CommandDo && !led.TaskArchived(st.Task.ID) {
 		// runCommand refuses a do on an archived task.

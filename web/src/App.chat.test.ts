@@ -1,9 +1,11 @@
-// The global chat from the shell: its nav link and key go to /chat, which
-// shows the global chat task's thread through the web API.
+// The chats from the shell: the nav link goes to /chat, which shows the
+// global chat task's thread through the web API, and the c key to the
+// chat of the project on screen (/chat/{project}), else the global one.
 import { act, fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 import type { Fetch } from './lib/api';
+import { board, projectEntry } from './lib/board.fixture';
 import { globalChat } from './lib/globalchat.fixture';
 import { FakeSource } from './lib/taskstream.fake';
 import { entry, thread } from './lib/thread.fixture';
@@ -24,13 +26,26 @@ function api() {
 		if (body.query.includes('globalChat')) {
 			return new Response(JSON.stringify({ data: { globalChat: globalChat() } }), { status: 200 });
 		}
+		if (body.query.includes('board(')) {
+			const data = { board: board([], [], body.variables.project as string | null), projectList: [projectEntry('sillage')] };
+			return new Response(JSON.stringify({ data }), { status: 200 });
+		}
+		if (body.query.includes('chatProjects')) {
+			return new Response(JSON.stringify({ data: { chatProjects: ['gordon', 'sillage'] } }), { status: 200 });
+		}
+		if (body.query.includes('openProjectChat')) {
+			const chat = { id: '1000009', project: body.variables.project, session: 'ask-gordon', variant: 'claude-fable' };
+			return new Response(JSON.stringify({ data: { openProjectChat: chat } }), { status: 200 });
+		}
 		const t = thread({ entries: [entry(7, { body: 'what changed?' })], messageModes: ['ASK'] });
 		const { entries, truncated, ...side } = t;
 		void truncated;
 		const { task, ...rest } = side;
-		const data = {
-			task: { ...task, id: '1000004', kind: 'GLOBAL_CHAT', project: 'global', title: 'Global chat', ...rest, transcript: { entries, next: null } }
-		};
+		const chat =
+			body.variables.id === '1000009'
+				? { id: '1000009', kind: 'PROJECT_CHAT', project: 'gordon', title: 'gordon chat' }
+				: { id: '1000004', kind: 'GLOBAL_CHAT', project: 'global', title: 'Global chat' };
+		const data = { task: { ...task, ...chat, ...rest, transcript: { entries, next: null } } };
 		return new Response(JSON.stringify({ data }), { status: 200 });
 	};
 	return { bodies, fetchFn };
@@ -118,5 +133,56 @@ describe('App global chat', () => {
 		await settle();
 		await settle();
 		expect(screen.getByText('what changed?')).toBeTruthy();
+	});
+
+	it("shows a project's chat at /chat/{project}, its Session named, under a picker of every chat", async () => {
+		const { bodies, fetchFn } = api();
+		const { go, sources } = mount('/chat/gordon', fetchFn);
+		await settle();
+		await settle();
+		await settle();
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('gordon/Chat');
+		expect(bodies.filter((b) => b.query.includes('openProjectChat')).map((b) => b.variables)).toContainEqual({ project: 'gordon' });
+		expect(bodies.filter((b) => b.query.includes('query Task(')).map((b) => b.variables)).toEqual([{ id: '1000009' }]);
+		expect(sources.map((s) => s.url)).toEqual(['/api/tasks/1000009/events?after=7']);
+		expect(screen.getByRole('heading', { level: 2, name: 'gordon chat' })).toBeTruthy();
+		expect(screen.getByText('ask-gordon')).toBeTruthy();
+		expect(screen.getByText('what changed?')).toBeTruthy();
+		expect(document.title).toBe('gordon chat · gordon');
+		const picker = screen.getByRole('navigation', { name: 'Chats' });
+		const links = [...picker.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')]);
+		expect(links).toEqual([
+			['Global', '/chat', null],
+			['gordon', '/chat/gordon', 'page'],
+			['sillage', '/chat/sillage', null]
+		]);
+		expect(screen.queryByRole('link', { name: 'Project chat' })).toBeNull();
+		await fireEvent.keyDown(document.body, { key: 'c' });
+		expect(go).not.toHaveBeenCalled();
+	});
+
+	it("goes to the project's chat on c from its board, which links it beside the heading", async () => {
+		const { go } = mount('/board/sillage', api().fetchFn);
+		await settle();
+		expect(screen.getByRole('link', { name: 'Project chat' }).getAttribute('href')).toBe('/chat/sillage');
+		await fireEvent.keyDown(document.body, { key: 'c' });
+		expect(go.mock.calls).toEqual([['/chat/sillage']]);
+	});
+
+	it("says why a project's chat cannot be read", async () => {
+		const { fetchFn } = api();
+		mount('/chat/wiki', async (input, init) => {
+			const body = JSON.parse(init.body as string) as Body;
+			if (body.query.includes('openProjectChat')) {
+				return new Response(JSON.stringify({ errors: [{ message: 'the project has no ask Session: it has no chat: "wiki"' }] }), {
+					status: 200
+				});
+			}
+			return fetchFn(input, init);
+		});
+		await settle();
+		expect(screen.getByRole('alert').textContent).toContain(
+			'Could not read the wiki chat: the project has no ask Session: it has no chat: "wiki"'
+		);
 	});
 });

@@ -106,11 +106,28 @@ type TaskOrigin string
 // Task origins: OriginNone for the owner or another agent, OriginClusterTriage
 // for a task the cluster triage agent filed, OriginGlobalChat for the one
 // task holding the global chat (created by its migration, in the reserved
-// profile.GlobalChatProject).
+// profile.GlobalChatProject), OriginProjectChat for a project's chat task
+// (ProjectChatTask, one per project).
 const (
 	OriginNone          TaskOrigin = ""
 	OriginClusterTriage TaskOrigin = "cluster-triage"
 	OriginGlobalChat    TaskOrigin = "global-chat"
+	OriginProjectChat   TaskOrigin = "project-chat"
+)
+
+// Chat reports an origin of a chat task, the global chat's or a
+// project's: a thread, not work, which no list shows and whose status
+// Gordon never writes.
+func (o TaskOrigin) Chat() bool { return o == OriginGlobalChat || o == OriginProjectChat }
+
+// chatOrigins is the SQL list of the chat tasks' origins
+// (TaskOrigin.Chat); notChat, notChatT and notChatP are the condition
+// that a tasks row, unaliased or aliased t or p, is no chat task.
+const (
+	chatOrigins = "('" + string(OriginGlobalChat) + "', '" + string(OriginProjectChat) + "')"
+	notChat     = "(origin IS NULL OR origin NOT IN " + chatOrigins + ")"
+	notChatT    = "(t.origin IS NULL OR t.origin NOT IN " + chatOrigins + ")"
+	notChatP    = "(p.origin IS NULL OR p.origin NOT IN " + chatOrigins + ")"
 )
 
 // closedStatuses are the statuses of a closed task.

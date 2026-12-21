@@ -253,6 +253,10 @@ so that two changes granting different tables edit different lines.
   `archived` and `updated_by` and `UPDATE` of its `favorite`, `archived`,
   `updated_at` and `updated_by` (the owner's project marks; no delete; no
   other role may touch the table)
+- `EXECUTE` on the `SECURITY DEFINER` function `project_chat_task(text)`
+  (v2 migration `202612212247_project_chat_task.sql`): a project's chat
+  task, inserted on its first open (`openProjectChat`); the role still
+  inserts no task, and no other role may call it
 - `UPDATE` of `snoozed_until` and `snoozed_for_blockers` on `tasks` (the
   owner's snooze) and of `priority` and `updated_at` (the owner's priority,
   `setPriority`), no other column
@@ -2994,6 +2998,12 @@ Two pages write outside the task commands; both are the owner's only.
   `gordon migrate` of this version first, or it is refused `permission
   denied`); the worker replaces the Session. A name no template has, or a
   `global_session` without templates, is refused.
+- **`chatProjects`** lists the configured projects with an
+  `ask_session`, in the routing file's order, and
+  **`openProjectChat(project)`** answers a project's chat task (see
+  "Project chats"), creating it on its first open, with the name and
+  variant of the Session answering it; a project not configured is
+  refused `no such project`, one without an `ask_session` refused too.
 - **`snoozeTask(id, days | until | untilUnblocked)`** snoozes a task, and
   **`unsnoozeTask(id)`** ends its snooze (`tasks.snoozed_until` and
   `snoozed_for_blockers`, v2 migration `0025`, written directly: no
@@ -3347,7 +3357,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `set-relation` | the relation (`parent`, `subtask`, `blocked_by`, `blocking`, `related`) added, or removed with `"remove": true`, between any two tasks, whatever their projects. A parent, subtask, blocker or blocked task that would close a cycle is refused with `relation-cycle`: the fresh task already stands the other way to the other task, or Gordon's stored relations of that kind (`task_relations`) lead back from it | the requeues: the relation is written to `task_relations` at once, and so shows in the web app |
 | `run-steps` | the next post-merge step's runner Task (the first, or a failed one again as its next attempt) | the post-merge steps family runs the rest (see "Post-merge steps") |
 | `retract` | the task's queued messages taken back: each follow-up still waiting for its Task (only the one answering the Gordon message `message`, when one is given) finished under the admission lock, its submission cancelled; one whose Task was created meanwhile is left running. When the retraction leaves no run of the task answering it (none unfinished, and no finished run whose Task Kelos still runs), the row goes from `running` to `waiting_on_you`, decided after the admission lock is released, on the task's locked row; refused with `nothing-queued` when nothing is queued | — |
-| `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"), on an open or a closed (done or won't do) task alike, whose status it leaves alone but on an ask-mode task, which it makes running from the backlog or waiting on you, and its reply (or its dead-letter) waiting on you again once no other ask on the task is unanswered; refused with `ask-lane-off` when the project has no `ask_session`. On the global chat task, posted to `global_session` instead (refused `global-chat-off` without it), the one command that task takes: every other is refused `global-task` (see "Global conversation") | the Session's reply joins the transcript when its turn ends |
+| `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"), on an open or a closed (done or won't do) task alike, whose status it leaves alone but on an ask-mode task, which it makes running from the backlog or waiting on you, and its reply (or its dead-letter) waiting on you again once no other ask on the task is unanswered; refused with `ask-lane-off` when the project has no `ask_session`. On the global chat task, posted to `global_session` instead (refused `global-chat-off` without it), the one command that task takes: every other is refused `global-task` (see "Global conversation"). On a project's chat task, posted to the project's Session as a chat, the one command that task takes: every other is refused `project-chat-task` (see "Project chats") | the Session's reply joins the transcript when its turn ends |
 | `fan-out` | the owner's `text` posted to every ask Session of the project side by side: its `ask_session` and each `fan_out_sessions` entry (see "Ask lane"), one `ask-session` action each; refused with `fan-out-off` when the project has fewer than two (the web app's `sendMessage(mode: FAN_OUT)` refuses it before storing it) | each Session's reply joins the transcript under its agent when its turn ends |
 | `do` | the owner's `text` (Markdown) as a message to the task's agent, owned by Gordon: the command's inbox row is the message and that row's id its id. Work on a started task only: on a task started (its row `running`, `review`, `ready_to_merge` or `waiting_on_you`) or whose pull request is open (`pr open`), a follow-up on the branch, decided as a `/gordon` comment on the task is (same blockers: `no-agent-label`, the assignment's; same status change to `running`), into the same family's run (`task-followup`), named `grdn-<task>-<project>-followup-msg<id>` and carrying `message_id` where a comment's carries `comment_id`; on any other open task (backlog, queued: not started), refused `task-not-started` (family `task-command`: nothing assigned, started or queued; the `start` command above starts it), and the web app's reply box (`messageModes`) offers no do there; on a closed task (done or won't do), refused `task-done`. A follow-up waits behind the run answering the task, counts against the limits and is retracted (`retract`). No reaction (there is no comment); when refused, the refusal is the decision's reason and a notice in the thread. The message, its start notice and the agent's reply are all on the task's thread | the follow-up run; its start notice on the task's thread |
 | `note` | nothing but the owner's `text` (Markdown) recorded in the task's transcript as an `owner_message`, detail `note`: no run, no ask, no status change. It is for the record: no model reads it, as run prompts' transcript and the MCP server's `read_transcript` leave notes out. Refused only on an archived task | — |
@@ -4240,6 +4250,28 @@ recorded; until a later migration drops the table, a trigger copies each
 entry an older pod still writes to it, and another mirrors each of these
 owner messages and replies back into it, so an older pod's ask recovery
 sees them.
+
+## Project chats
+
+Each project with an `ask_session` has a chat: one Gordon-only task of
+origin `project-chat` in the project, titled `<project> chat`, whose
+thread is the owner's conversation with the project's ask Session about
+no task in particular. Its first open (`openProjectChat`) creates it,
+through the function `project_chat_task(text)` (v2 migration
+`202612212247_project_chat_task.sql`, which also allows the origin and
+a partial unique index of one per project). As on the global chat task,
+the router takes `ask` alone and refuses every other command as
+`project-chat-task`; Gordon never writes its status, and the board, the
+inbox, the search and the project lists leave it out. The ask is an
+ordinary ask of the project (`ask-session` action, per-ask MCP token,
+refused `ask-lane-off` without an `ask_session`), its detail marked
+`chat`, so the Session receives `Message from the owner in project
+<project>'s chat, about no task in particular: the thread of Gordon task
+<id>, whose earlier turns read_transcript reads` instead of a task's
+header. The web app shows it at `/chat/<project>` (key `c` from a page
+of the project, and a "Project chat" link beside a project's heading),
+with a picker of every chat; a message branched from it drafts a plain
+new task of the project.
 
 Without `templates` (above), the Session itself is deployed by
 Hollingsworth with its read-only clones and wiki, and its `global-chat`
