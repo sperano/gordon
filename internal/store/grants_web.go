@@ -87,8 +87,8 @@ const (
 const webPriorityColumns = "priority, updated_at"
 
 // Tag rights of the web role (store.SetTaskTags, store.UpdateTag,
-// store.DeleteTag): it creates a tag by name and colour (never its
-// creation time), renames and recolours one, deletes one; it puts a tag
+// store.DeleteTag): it creates a tag by name and color (never its
+// creation time), renames and recolors one, deletes one; it puts a tag
 // on a task and takes it off. Only setTags marks the task changed
 // (webPriorityColumns' updated_at). The web role and the worker read the
 // columns tagColumns and taskTagColumns name, never a creation time.

@@ -1,5 +1,5 @@
-// The theme's tokens, read from app.css: every colour resolves to a
-// colour in both schemes, every token a component uses exists, and every
+// The theme's tokens, read from app.css: every color resolves to a
+// color in both schemes, every token a component uses exists, and every
 // pair the pages draw passes WCAG AA in both schemes and every palette.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -24,22 +24,22 @@ const DECLARATION = /^\s*(--color-[a-z0-9-]+):\s*(.+);$/gm;
 const PAIR = /^light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)$/;
 const ALIAS = /^var\((--color-[a-z0-9-]+)\)$/;
 
-// Every custom property app.css declares, colours or not.
+// Every custom property app.css declares, colors or not.
 const ANY_DECLARATION = /^\s*(--[a-z0-9-]+):/gm;
 const allDeclared = new Set([...css.matchAll(ANY_DECLARATION)].map((m) => m[1]));
 
-const colours = (block: string) => new Map([...block.matchAll(DECLARATION)].map((m) => [m[1], m[2]]));
+const colors = (block: string) => new Map([...block.matchAll(DECLARATION)].map((m) => [m[1], m[2]]));
 
-// The :root block's colours: the default palette.
+// The :root block's colors: the default palette.
 const ROOT = /^:root \{$([\s\S]*?)^\}$/m;
-const declared = colours(ROOT.exec(css)?.[1] ?? '');
+const declared = colors(ROOT.exec(css)?.[1] ?? '');
 
 // Each palette's overrides, by palette.
 const PALETTE_BLOCK = /^:root\[data-palette='([a-z]+)'\] \{$([\s\S]*?)^\}$/gm;
-const paletteBlocks = [...css.matchAll(PALETTE_BLOCK)].map((m): [string, Map<string, string>] => [m[1], colours(m[2])]);
+const paletteBlocks = [...css.matchAll(PALETTE_BLOCK)].map((m): [string, Map<string, string>] => [m[1], colors(m[2])]);
 const overrides = new Map(paletteBlocks);
 
-// The colours a palette tints; every other colour (the status, diff,
+// The colors a palette tints; every other color (the status, diff,
 // chart series and parent tones) stays the same in every palette.
 const TINTED = [
 	'--color-bg',
@@ -88,8 +88,8 @@ function sources(dir: string): string[] {
 	);
 }
 
-describe('colour tokens', () => {
-	it('declares the colours', () => {
+describe('color tokens', () => {
+	it('declares the colors', () => {
 		expect(declared.size).toBeGreaterThan(0);
 	});
 
@@ -108,7 +108,7 @@ describe('colour tokens', () => {
 		expect(used.filter((u) => !allDeclared.has(u.split(': ')[1]))).toEqual([]);
 	});
 
-	it('reads non-colour tokens as declared', () => {
+	it('reads non-color tokens as declared', () => {
 		expect(allDeclared.has('--space-2')).toBe(true);
 		expect(allDeclared.has('--nav-width')).toBe(true);
 	});
@@ -117,7 +117,7 @@ describe('colour tokens', () => {
 		expect(paletteBlocks.map(([p]) => p)).toEqual(PALETTES.filter((p) => p !== DEFAULT_PALETTE));
 	});
 
-	it.each(paletteBlocks)('%s overrides only declared colours, each a light-dark pair', (_, block) => {
+	it.each(paletteBlocks)('%s overrides only declared colors, each a light-dark pair', (_, block) => {
 		expect(block.size).toBeGreaterThan(0);
 		for (const [name, value] of block) {
 			expect(declared.has(name), name).toBe(true);
@@ -125,7 +125,7 @@ describe('colour tokens', () => {
 		}
 	});
 
-	it.each(paletteBlocks)('%s overrides exactly the tinted colours, no tone', (_, block) => {
+	it.each(paletteBlocks)('%s overrides exactly the tinted colors, no tone', (_, block) => {
 		expect([...block.keys()].sort()).toEqual([...TINTED].sort());
 	});
 

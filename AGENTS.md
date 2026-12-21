@@ -32,12 +32,12 @@ permissions, database roles, or deployment behaviour.
 
   ```sh
   npm ci
-  npm run check   # svelte-check and the colour lint
+  npm run check   # svelte-check and the color lint
   npm test
   npm run build   # writes internal/web/dist, embedded by internal/web
   ```
 
-  Colours live only in `web/src/app.css`, as `light-dark()` tokens; a new
+  Colors live only in `web/src/app.css`, as `light-dark()` tokens; a new
   pair drawn on the page gets a row in `src/lib/tokens.test.ts`.
 
 - `.github/workflows/test.yml` runs `gofmt` and `scripts/test-postgres.sh`

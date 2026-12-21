@@ -81,7 +81,7 @@ func recordOperation(ctx context.Context, next graphql.OperationHandler) graphql
 // Task name, a snooze's refusals (its
 // arguments, a past end, no open blocker, a closed task), an edit
 // of an archived task (its description, priority or tags), a tag's
-// refusals (a bad name or colour, too many on a task, no such tag, a
+// refusals (a bad name or color, too many on a task, no such tag, a
 // name taken), and a push subscription's refusals (web push off, a bad
 // subscription, too many).
 var callerErrors = []error{graph.ErrBadID, graph.ErrBadLimit, graph.ErrBadProject, graph.ErrBadKey, graph.ErrNoTask,

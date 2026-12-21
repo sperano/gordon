@@ -367,7 +367,7 @@ labels, ntfy and auto-merge.
   (`project_marks`: favorite and archived, the web role's alone; the
   projects that have tasks or are configured with their marks, and the every-project board's
   filter leaving archived projects out),
-  the owner's tags (`tags`: a lowercase name and its #rrggbb colour;
+  the owner's tags (`tags`: a lowercase name and its #rrggbb color;
   `task_tags`: the tasks carrying each; the web role writes them, the
   worker only reads them, and nothing
   routes on them, unlike `task_labels`),
@@ -887,13 +887,13 @@ labels, ntfy and auto-merge.
   URLs and `https://assets.spe.quebec`, so the build has no inline script or
   style.
 - `web/`: The web app (Svelte 5, Vite, TypeScript): `src/app.css` is
-  Gordon's one theme, the colour tokens that replace Vigie's, Sillage's and
+  Gordon's one theme, the color tokens that replace Vigie's, Sillage's and
   Lucarne's three sets, each declared as `light-dark(<light>, <dark>)`;
   the system's scheme (`prefers-color-scheme`) by default, and a System /
   Light / Dark switch that stores the choice in `localStorage`
   (`gordon.theme`) and sets `data-theme` on `<html>` (`public/theme-init.js`
   applies it before the first paint).
-  A Colours select beside it picks a palette (blue by default, or red,
+  A Colors select beside it picks a palette (blue by default, or red,
   orange, green, teal, purple, pink: `src/lib/palette.ts`), stored as
   `gordon.palette` and set as `data-palette` on `<html>`, whose
   `app.css` block tints the page, surface, text, border, hover,
@@ -901,7 +901,7 @@ labels, ntfy and auto-merge.
   chart grid tokens; the status, diff, chart series and parent tones stay
   as they are.
   Components use the tokens, never a
-  colour of their own (`npm run lint:colors`); `src/lib/tokens.test.ts`
+  color of their own (`npm run lint:colors`); `src/lib/tokens.test.ts`
   checks WCAG AA contrast of every pair the pages draw, in both schemes
   and every palette.
   Pages by path (`src/lib/route.ts`; the web mode answers every client-side

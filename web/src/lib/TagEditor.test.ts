@@ -51,7 +51,7 @@ async function settle() {
 }
 
 describe('TagEditor', () => {
-	it('shows each tag with its colour', () => {
+	it('shows each tag with its color', () => {
 		setup([WEB]);
 		const chip = screen.getByTitle('Tag web');
 		expect(chip.textContent).toBe('web');

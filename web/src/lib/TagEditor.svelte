@@ -2,7 +2,7 @@
 	// The task header's tags: each tag with a button taking it off, and a
 	// field adding one (an existing tag's name, read once the field is
 	// first focused and offered as it is typed,
-	// or a new one, which Gordon creates in its next colour), each change
+	// or a new one, which Gordon creates in its next color), each change
 	// written at once.
 	import TagChip from './TagChip.svelte';
 	import { MAX_TASK_TAGS, withTag, withoutTag, type TagsApi, type TagsState } from './tags';

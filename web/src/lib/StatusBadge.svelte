@@ -1,5 +1,5 @@
 <script lang="ts">
-	// A task's status in its colour (app.css --color-status-*). The large
+	// A task's status in its color (app.css --color-status-*). The large
 	// badge, the task page's, leads with the status's icon and sits before
 	// the title.
 	import { STATUS_ICON_VIEWBOX, statusIcon } from './statusicon';

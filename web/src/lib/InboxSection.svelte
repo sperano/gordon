@@ -5,8 +5,8 @@
 
 	interface Props {
 		heading: string;
-		/** The status the section lists: its colour (app.css --color-status-*), or
-		 * needs-approval for the tasks awaiting approval (the board's lane's colour). */
+		/** The status the section lists: its color (app.css --color-status-*), or
+		 * needs-approval for the tasks awaiting approval (the board's lane's color). */
 		tone: 'waiting-on-you' | 'needs-approval' | 'ready-to-merge' | 'review';
 		tasks: InboxTask[];
 		/** What the section says when tasks is empty. */

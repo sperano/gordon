@@ -2234,10 +2234,10 @@ else: a sequential chain and every other run go by the variant limits.
 `GET /v2/projects/{name}/settings` reads a project's row, `PUT` replaces it
 with a JSON object of `default_agent`, `default_mode`, `default_effort`,
 `reviewers`, `concurrency_slots` and `fix_suggestions` (all required), plus
-optional `color` (omitting it preserves the stored colour; an empty string
+optional `color` (omitting it preserves the stored color; an empty string
 clears it). It takes nothing else and is at most 64 KiB. The edit is checked
 against the routing configuration: a configured variant, an effort its runner
-takes, configured reviewers each once, 0 to 100 slots, and a colour that is
+takes, configured reviewers each once, 0 to 100 slots, and a color that is
 a lowercase `#rrggbb`, one of `violet`, `teal`, `orange`, `pink`, `blue`,
 `green`, or empty. Both routes need
 the owner's identity ("The /v2/ listener") and answer the stored row:
@@ -2984,13 +2984,13 @@ Two pages write outside the task commands; both are the owner's only.
   denied`). An archived task is refused. Nothing routes on it. `TaskSummary.priority`
   reads it, null without one.
 - **`tags`** lists the owner's tags by name (the first 500,
-  `store.MaxListedTags`), each with its colour and how many tasks
+  `store.MaxListedTags`), each with its color and how many tasks
   (deleted ones left out) carry it;
   **`setTags(id, tags)`** replaces a task's tags (names trimmed,
   lowercased and each run of white space made one space; at most 10 of 1
   to 32 characters, without a comma or a control character; a new name
-  creates the tag in the next preset colour), **`updateTag(name, newName, color)`**
-  renames and recolours one (its tasks follow; a null `color` keeps its
+  creates the tag in the next preset color), **`updateTag(name, newName, color)`**
+  renames and recolors one (its tasks follow; a null `color` keeps its
   own), and **`deleteTag(name)`**
   takes it off every task (`tags`, `task_tags`, v2 migration
   `202612200353_task_tags.sql`, written directly: no command; run `gordon

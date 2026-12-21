@@ -10,7 +10,7 @@ import (
 )
 
 // The owner's tags as store.Store keeps them: TagColors are the tags'
-// colours, by name; a view's Tags are the task's.
+// colors, by name; a view's Tags are the task's.
 
 // Tags implements graph.Store as store.Store.Tags does: the first
 // store.MaxListedTags tags, by name, with how many views not deleted
@@ -42,7 +42,7 @@ func (s *Store) tagged(name string) int {
 
 // SetTaskTags implements graph.Store as store.Store.SetTaskTags does:
 // the names normalized (store.NormalizeTags), each new tag in the next
-// preset colour by name, a change setting the view's UpdatedAt to Now;
+// preset color by name, a change setting the view's UpdatedAt to Now;
 // store.ErrNoTask for a task no view has,
 // store.ErrTaskArchived for an archived one.
 func (s *Store) SetTaskTags(_ context.Context, id int64, names []string) (bool, error) {

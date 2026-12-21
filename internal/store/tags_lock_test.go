@@ -75,7 +75,7 @@ func TestSetTaskTagsWaitsForAConcurrentTagDelete(t *testing.T) {
 
 // TestSetTaskTagsWaitsForAConcurrentTagCreation: a setTags creating a
 // tag while another tag's creation is in flight waits for it and takes
-// the next preset colour. Without the lock both would count no tag and
+// the next preset color. Without the lock both would count no tag and
 // take the first preset.
 func TestSetTaskTagsWaitsForAConcurrentTagCreation(t *testing.T) {
 	owner, web, dbURL := webStore(t)

@@ -32,13 +32,13 @@ const WEB: Tag = { name: 'web', color: '#000001', tasks: 1 };
 const API: Tag = { name: 'api', color: '#000002', tasks: 3 };
 
 describe('TagsCard', () => {
-	it('lists each tag with its colour, name and task count', async () => {
+	it('lists each tag with its color, name and task count', async () => {
 		render(TagsCard, { api: api([[API, WEB]]) });
 		await settle();
 		const rows = screen.getAllByRole('listitem');
 		expect(rows.map((r) => (within(r).getByRole('textbox') as HTMLInputElement).value)).toEqual(['api', 'web']);
 		expect(rows.map((r) => r.querySelector('.count')?.textContent)).toEqual(['3 tasks', '1 task']);
-		expect((screen.getByLabelText('Colour of api') as HTMLInputElement).value).toBe('#000002');
+		expect((screen.getByLabelText('Color of api') as HTMLInputElement).value).toBe('#000002');
 	});
 
 	it('says when there is no tag', async () => {
@@ -75,14 +75,14 @@ describe('TagsCard', () => {
 		expect((screen.getByLabelText('Name of site') as HTMLInputElement).value).toBe('site');
 	});
 
-	it('saves a new name and colour together, then reads the tags again', async () => {
+	it('saves a new name and color together, then reads the tags again', async () => {
 		const a = api([[WEB], [{ name: 'front', color: '#abcdef', tasks: 1 }]]);
 		render(TagsCard, { api: a });
 		await settle();
 		const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
 		expect(save.disabled).toBe(true);
 		await fireEvent.input(screen.getByLabelText('Name of web'), { target: { value: 'Front' } });
-		await fireEvent.input(screen.getByLabelText('Colour of web'), { target: { value: '#abcdef' } });
+		await fireEvent.input(screen.getByLabelText('Color of web'), { target: { value: '#abcdef' } });
 		expect(save.disabled).toBe(false);
 		await fireEvent.click(save);
 		await settle();
@@ -219,7 +219,7 @@ describe('TagsCard', () => {
 		expect(names).toEqual(['back', 'front']);
 	});
 
-	it('renames without sending the unchanged colour, so a recolour made elsewhere stays', async () => {
+	it('renames without sending the unchanged color, so a recolor made elsewhere stays', async () => {
 		const a = api([[WEB], [{ ...WEB, name: 'front', color: '#00000f' }]]);
 		render(TagsCard, { api: a });
 		await settle();
@@ -227,7 +227,7 @@ describe('TagsCard', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 		await settle();
 		expect(a.update).toHaveBeenCalledWith('web', 'front', null);
-		expect((screen.getByLabelText('Colour of front') as HTMLInputElement).value).toBe('#00000f');
+		expect((screen.getByLabelText('Color of front') as HTMLInputElement).value).toBe('#00000f');
 	});
 
 	it('drops a failed read answered after a newer one', async () => {
@@ -257,7 +257,7 @@ describe('TagsCard', () => {
 		expect(screen.getAllByRole('textbox').map((f) => (f as HTMLInputElement).value)).toEqual(['back', 'front']);
 	});
 
-	it('shows a colour changed elsewhere once the tags are read again', async () => {
+	it('shows a color changed elsewhere once the tags are read again', async () => {
 		const a = api([
 			[API, WEB],
 			[API, { ...WEB, color: '#00000f' }]
@@ -268,20 +268,20 @@ describe('TagsCard', () => {
 		await fireEvent.input(within(row).getByRole('textbox'), { target: { value: 'api2' } });
 		await fireEvent.click(within(row).getByRole('button', { name: 'Save' }));
 		await settle();
-		expect((screen.getByLabelText('Colour of web') as HTMLInputElement).value).toBe('#00000f');
+		expect((screen.getByLabelText('Color of web') as HTMLInputElement).value).toBe('#00000f');
 	});
 
 	it('offers the presets before the free picker and saves the one picked', async () => {
 		const a = api([[WEB]]);
 		render(TagsCard, { api: a, presets: ['#000011', '#000022'] });
 		await settle();
-		const pick = screen.getByRole('button', { name: 'Colour #000022 for web' });
-		const free = screen.getByLabelText('Colour of web');
+		const pick = screen.getByRole('button', { name: 'Color #000022 for web' });
+		const free = screen.getByLabelText('Color of web');
 		expect(pick.compareDocumentPosition(free) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		expect(pick.getAttribute('aria-pressed')).toBe('false');
 		await fireEvent.click(pick);
 		expect(pick.getAttribute('aria-pressed')).toBe('true');
-		expect((screen.getByLabelText('Colour of web') as HTMLInputElement).value).toBe('#000022');
+		expect((screen.getByLabelText('Color of web') as HTMLInputElement).value).toBe('#000022');
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 		await settle();
 		expect(a.update).toHaveBeenCalledWith('web', 'web', '#000022');

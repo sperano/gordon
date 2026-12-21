@@ -470,7 +470,7 @@ export function statusLabel(status: TaskStatus): string {
 	return status === 'WONT_DO' ? "won't do" : status.toLowerCase().replaceAll('_', ' ');
 }
 
-/** A status's colour token suffix (app.css --color-status-*). */
+/** A status's color token suffix (app.css --color-status-*). */
 export function statusTone(status: TaskStatus): string {
 	return status.toLowerCase().replaceAll('_', '-');
 }

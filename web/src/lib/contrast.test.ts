@@ -8,8 +8,8 @@ describe('luminance', () => {
 	});
 
 	it('refuses anything but #rrggbb', () => {
-		expect(() => luminance('#fff')).toThrow('not a #rrggbb colour: #fff');
-		expect(() => luminance('red')).toThrow('not a #rrggbb colour: red');
+		expect(() => luminance('#fff')).toThrow('not a #rrggbb color: #fff');
+		expect(() => luminance('red')).toThrow('not a #rrggbb color: red');
 	});
 });
 
@@ -19,7 +19,7 @@ describe('contrast', () => {
 		expect(contrast('#ffffff', '#000000')).toBeCloseTo(21, 10);
 	});
 
-	it('is 1 for a colour on itself', () => {
+	it('is 1 for a color on itself', () => {
 		expect(contrast('#1f5f9e', '#1f5f9e')).toBe(1);
 	});
 
