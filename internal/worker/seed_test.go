@@ -11,9 +11,9 @@ import (
 // in mode do.
 func seedTask(t *testing.T, e *env, id int64, project, title string, status store.TaskStatus) {
 	t.Helper()
-	storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, task_key, project, title, status, mode)
-		OVERRIDING SYSTEM VALUE VALUES ($1, $1::bigint + $5::bigint, $2, $3, $4, 'do') ON CONFLICT (id) DO NOTHING`,
-		id, project, title, string(status), storetest.StaleTaskKeyOffset)
+	storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, $4, 'do') ON CONFLICT (id) DO NOTHING`,
+		id, project, title, string(status))
 }
 
 // seedRelation stores relation kind from task to other, both of which

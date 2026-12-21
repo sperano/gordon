@@ -340,8 +340,7 @@ labels, ntfy and auto-merge.
 - `internal/store`: Postgres: the inbox, decisions, handled requests, runs,
   the action outbox and the typed task rows (`tasks`: status, mode, agent,
   effort, flags, the Gordon id `id` every table naming a task holds
-  (`task_key`, an imported task's former Vikunja id before
-  `202612170633_key_tasks_by_id`, equals it and is no longer read), an
+  (`202612210109_drop_tasks_task_key` dropped the former `task_key`), an
   imported task's creator `created_by`, and a
   Gordon-only task's `create_key`, its labels in `task_labels`, the cores
   and memory choices (`cores`, `memory`: a `core_choices` or `memory_choices`
@@ -433,9 +432,9 @@ labels, ntfy and auto-merge.
   A claim takes the live runs the owner waits on (the task families) first
   and keeps a quarter of the followers for them; gauges count the streams
   waiting for a follower, by class.
-- `internal/worker`: Inbox processor (fresh state, a task read by its task
-  key from its row, labels, relations and, for a task imported from
-  Vikunja, the creator its import snapshot names (`KeyedTasks`),
+- `internal/worker`: Inbox processor (fresh state, a task read by its Gordon
+  id from its row, labels, relations and, for a task imported from
+  Vikunja, the creator its import snapshot names (`RowTasks`),
   route, build the Tasks, one fenced transaction with the transcript
   entries), outbox (recover an ambiguous write before retrying it, defer one
   the provider cannot take yet; a pool of slots, each claiming the next due

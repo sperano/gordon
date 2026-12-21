@@ -226,7 +226,7 @@ func TestReviewRunsDeduplicateAndRefuse(t *testing.T) {
 // (review) is the decision's.
 func TestPROpenOnAnOpenTask(t *testing.T) {
 	agent := prOpts{action: "opened", author: "sperano", head: "kelos/task-5"}
-	open := &event.Task{ID: 5, GordonID: 5, Labels: []string{"in progress"}}
+	open := &event.Task{ID: 5, Labels: []string{"in progress"}}
 	d := router().Decide(prEvent(t, agent), withLinked(route.State{PullRequest: openPR(), Task: open}), replay.Ledger{})
 	if len(d.Families) != 2 {
 		t.Fatalf("families %+v", d.Families)
@@ -246,7 +246,7 @@ func TestPROpenOnAnOpenTask(t *testing.T) {
 func TestTaskLink(t *testing.T) {
 	r := router()
 	agent := prOpts{action: "opened", author: "sperano", head: "kelos/task-5"}
-	done := &event.Task{ID: 5, GordonID: 5, Done: true, Labels: []string{"pr open"}}
+	done := &event.Task{ID: 5, Done: true, Labels: []string{"pr open"}}
 	d := r.Decide(prEvent(t, agent), withLinked(route.State{PullRequest: openPR(), Task: done}), replay.Ledger{})
 	if len(d.Families) != 2 {
 		t.Fatalf("families %+v", d.Families)
@@ -254,11 +254,11 @@ func TestTaskLink(t *testing.T) {
 	if got := keys(d.Families[1].Actions); !slices.Equal(got, []string{"post-notice:task/5:pr-open:sperano/vigie#4"}) {
 		t.Errorf("pr-open on a done, labelled task: %v", got)
 	}
-	other := r.Decide(prEvent(t, agent), withLinked(route.State{PullRequest: openPR(), Task: &event.Task{ID: 6, GordonID: 6}}), replay.Ledger{})
+	other := r.Decide(prEvent(t, agent), withLinked(route.State{PullRequest: openPR(), Task: &event.Task{ID: 6}}), replay.Ledger{})
 	expectFamily(t, other.Families[1], run.PROpen, route.Retry, route.ReasonStateUnavailable)
 	closed := prOpts{action: "closed", author: "sperano", head: "kelos/task-5"}
 	shut := &event.PullRequest{Repository: repo, Number: 4, State: "closed"}
-	labelled := &event.Task{ID: 5, GordonID: 5, Labels: []string{"in progress", "pr open", "action-needed"}}
+	labelled := &event.Task{ID: 5, Labels: []string{"in progress", "pr open", "action-needed"}}
 	fd := family(t, r.Decide(prEvent(t, closed), withLinked(route.State{PullRequest: shut, Task: labelled}), replay.Ledger{}))
 	want := []string{"remove-label:task/5:pr open"}
 	if fd.Family != run.MergeClose || !slices.Equal(keys(fd.Actions), want) {

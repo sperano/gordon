@@ -148,7 +148,7 @@ func (r Router) readyPR(proj profile.Project, rd *Readiness, led Ledger, head st
 	fd := r.family(run.PRReadiness, proj.Name)
 	pr := rd.PullRequest
 	ref, _ := run.ParseBranch(pr.HeadRef)
-	linked := ref.Matches(rd.Task.GordonID)
+	linked := ref.Matches(rd.Task.ID)
 	if why := r.readinessProblem(pr, head); why != "" {
 		fd.Outcome, fd.Reason = Ignore, why
 		if o, ok := candidateOutcomes[why]; ok {

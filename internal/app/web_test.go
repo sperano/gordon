@@ -210,7 +210,7 @@ func TestWebServesTheEmbeddedBuild(t *testing.T) {
 }
 
 func TestWebShutdownEndsOpenStreams(t *testing.T) {
-	s := &graphtest.Store{Views: []store.TaskView{{ID: 1, Row: store.TaskRow{Key: 1001, Project: "gordon",
+	s := &graphtest.Store{Views: []store.TaskView{{ID: 1, Row: store.TaskRow{ID: 1001, Project: "gordon",
 		Status: store.StatusRunning, Mode: store.ModeDo}}}}
 	addrs, stop := runWebAPI(t, fstest.MapFS{"index.html": {Data: []byte(webIndex)}}, s, slog.New(slog.DiscardHandler))
 	req, err := http.NewRequest(http.MethodGet, "http://"+addrs[ServerWeb]+"/api/tasks/1/events", nil)

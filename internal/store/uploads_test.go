@@ -96,11 +96,7 @@ func uploadTaskRow(t *testing.T, s *store.Store, taskID int64) int64 {
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(taskID, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	id, _, err := s.TaskByKey(ctx, taskID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return id
+	return taskID
 }
 
 // TestCopyUploadsCopiesOnce: each upload becomes the task's stored
@@ -264,21 +260,17 @@ func TestUploadGrants(t *testing.T) {
 	if _, data, err := ws.UploadContent(ctx, u.ID); err != nil || string(data) != "png" {
 		t.Fatalf("worker UploadContent = %q, %v", data, err)
 	}
-	task, _, err := ws.TaskByKey(ctx, uploadTask)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := ws.CopyUploads(ctx, task, []int64{u.ID}); err != nil {
+	if _, err := ws.CopyUploads(ctx, uploadTask, []int64{u.ID}); err != nil {
 		t.Fatalf("worker CopyUploads: %v", err)
 	}
-	if copied, err := ws.UploadsCopied(ctx, task, []int64{u.ID}); err != nil || !copied {
+	if copied, err := ws.UploadsCopied(ctx, uploadTask, []int64{u.ID}); err != nil || !copied {
 		t.Fatalf("worker UploadsCopied = %v, %v", copied, err)
 	}
 	second, err := webStore.StoreUpload(ctx, "second.png", "image/png", "eric", []byte("second"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := webStore.CopyUploadsUnarchived(ctx, task, []int64{second.ID}); err != nil || len(got) != 1 {
+	if got, err := webStore.CopyUploadsUnarchived(ctx, uploadTask, []int64{second.ID}); err != nil || len(got) != 1 {
 		t.Fatalf("web CopyUploadsUnarchived = %+v, %v", got, err)
 	}
 	deniedAs(t, dbURL, web, `UPDATE uploads SET file_name = 'x'`, `DELETE FROM upload_chunks`, `DELETE FROM uploads`,

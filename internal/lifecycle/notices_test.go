@@ -76,7 +76,7 @@ func TestFailedNoticeWaitsForTheMessage(t *testing.T) {
 	}
 }
 
-// pageLinks link the pages of a web app on which task 5 is Gordon's 1005.
+// pageLinks link the pages of a web app on which task 5 is Gordon's 5.
 func pageLinks() Links {
 	return Links{Web: "https://gordon.example", Tasks: &fakeRows{status: map[int64]store.TaskStatus{5: store.StatusRunning}}}
 }
@@ -95,7 +95,7 @@ func TestFailedNoticeLinksTheTaskPage(t *testing.T) {
 	}
 	ex.Links = pageLinks()
 	want := notice.FailedText(notice.FailedInfo{Task: runName, ErrorLabel: ex.Policy.AgentErrorLabel,
-		Namespace: "kelos-agents", TaskURL: "https://gordon.example/tasks/1005"})
+		Namespace: "kelos-agents", TaskURL: "https://gordon.example/tasks/5"})
 	if err := ex.Execute(ctx, a); err != nil || len(f.posts(5)) != 1 || f.posts(5)[0].Comment != want {
 		t.Fatalf("failed notice: %v, %+v; want %q", err, f.posts(5), want)
 	}
@@ -107,8 +107,8 @@ func TestFailedNoticeLinksTheTaskPage(t *testing.T) {
 // stopped Task. Each is posted once; the legacy reaper's, on Vikunja,
 // does not count.
 func TestRestartNotices(t *testing.T) {
-	const restarted = "grdn-1005-gordon-impl-opus-retry2"
-	id := run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: "claude-opus", TaskID: 5, GordonTaskID: 1005, Retry: 2}
+	const restarted = "grdn-5-gordon-impl-opus-retry2"
+	id := run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: "claude-opus", TaskID: 5, GordonTaskID: 5, Retry: 2}
 	rs := runs{restarted: {Name: restarted, Family: run.TaskImplement, Identity: id, TaskUID: "uid-7"}}
 	var asked []string
 	limits := func(_ context.Context, name string) (string, error) {
@@ -120,10 +120,10 @@ func TestRestartNotices(t *testing.T) {
 		want, marker string
 	}{
 		{action.Notice(action.Task(5), notice.Restart, restarted), notice.RestartText(notice.RestartInfo{
-			Stopped: "grdn-1005-gordon-impl-opus-retry1", Restart: restarted, LimitType: "weekly", Attempt: 2, Max: 4,
-			TaskURL: "https://gordon.example/tasks/1005"}), "<!-- kelos:restart task=" + restarted + " -->"},
-		{action.Notice(action.Task(5), notice.RestartGaveUp, "grdn-1005-gordon-impl-opus-retry3"),
-			notice.GaveUpText("grdn-1005-gordon-impl-opus-retry3", "weekly", 4), "<!-- kelos:restart-gave-up -->"},
+			Stopped: "grdn-5-gordon-impl-opus-retry1", Restart: restarted, LimitType: "weekly", Attempt: 2, Max: 4,
+			TaskURL: "https://gordon.example/tasks/5"}), "<!-- kelos:restart task=" + restarted + " -->"},
+		{action.Notice(action.Task(5), notice.RestartGaveUp, "grdn-5-gordon-impl-opus-retry3"),
+			notice.GaveUpText("grdn-5-gordon-impl-opus-retry3", "weekly", 4), "<!-- kelos:restart-gave-up -->"},
 	}
 	for _, c := range cases {
 		f := newFake(t)
@@ -148,7 +148,7 @@ func TestRestartNotices(t *testing.T) {
 			t.Fatalf("%s after the legacy notice: %v, %d comments", c.a.Value, err, len(legacy.posts(5)))
 		}
 	}
-	if !slices.Contains(asked, "grdn-1005-gordon-impl-opus-retry1") || !slices.Contains(asked, "grdn-1005-gordon-impl-opus-retry3") {
+	if !slices.Contains(asked, "grdn-5-gordon-impl-opus-retry1") || !slices.Contains(asked, "grdn-5-gordon-impl-opus-retry3") {
 		t.Errorf("limits read for %v", asked)
 	}
 }
@@ -198,7 +198,7 @@ func TestRestartNoticeWaitsForTheTaskRow(t *testing.T) {
 // linked to its task's page; VerboseStart posts the full notice, link
 // and all. In either style a failed read of the task row posts nothing.
 func TestStartNoticeStyles(t *testing.T) {
-	const run = "https://gordon.example/tasks/1005"
+	const run = "https://gordon.example/tasks/5"
 	verbose := notice.StartText(notice.StartInfo{Task: runName, Model: "claude-opus-5-5[1m]", Effort: "medium",
 		TaskURL: run})
 	cases := map[string]struct {

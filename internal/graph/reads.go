@@ -50,7 +50,7 @@ func (r *Resolver) task(ctx context.Context, id int64) (*Task, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Task{TaskSummary: s, Key: v.Row.Key, Description: v.Description, DescriptionFormat: descriptionFormatOf(v.DescriptionFormat),
+	return &Task{TaskSummary: s, Description: v.Description, DescriptionFormat: descriptionFormatOf(v.DescriptionFormat),
 		MessageModes: r.taskMessageModes(v), Agents: r.taskAgents(v.Row.Project),
 		MoveProjects: r.moveProjects(v.Row.Project), OpsTargets: r.taskOpsTargets(v.Row.Project), Cores: optional(v.Row.Cores), Memory: optional(v.Row.Memory),
 		CoreChoices: cores, MemoryChoices: memory, Account: optional(v.Row.Account),
@@ -66,23 +66,8 @@ func descriptionFormatOf(f store.DescriptionFormat) DescriptionFormat {
 	return DescriptionFormatHTML
 }
 
-// taskByKey is the task keyed key (store.TaskRow.Key), nil when there is
-// none.
-func (r *Resolver) taskByKey(ctx context.Context, key int64) (*TaskSummary, error) {
-	return r.summaryOf(ctx, r.Store.TaskIDByKey, key)
-}
-
-// summaryOf is the task whose Gordon id find finds for ref, nil when
-// there is none.
-func (r *Resolver) summaryOf(ctx context.Context, find func(context.Context, int64) (int64, error),
-	ref int64) (*TaskSummary, error) {
-	id, err := find(ctx, ref)
-	if errors.Is(err, store.ErrNoTask) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
+// taskSummary is the summary of Gordon task id, nil when there is none.
+func (r *Resolver) taskSummary(ctx context.Context, id int64) (*TaskSummary, error) {
 	t, err := r.task(ctx, id)
 	if t == nil || err != nil {
 		return nil, err
@@ -280,7 +265,7 @@ func (r *Resolver) markProposed(ctx context.Context, t *Task, s *ChainSchedule) 
 	if len(s.Nodes) == 0 {
 		return nil
 	}
-	proposed, err := r.proposedTasks(ctx, t.Key)
+	proposed, err := r.proposedTasks(ctx, int64(t.ID))
 	if err != nil {
 		return err
 	}

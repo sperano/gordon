@@ -37,7 +37,7 @@ func (r Router) link(ev event.Event, proj profile.Project, st State) (FamilyDeci
 	if slices.Contains(openActions, ev.Action) {
 		fd = r.family(run.PROpen, proj.Name)
 	}
-	if st.Task == nil || !ref.Matches(st.Task.GordonID) {
+	if st.Task == nil || !ref.Matches(st.Task.ID) {
 		fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
 		return fd, nil, true
 	}

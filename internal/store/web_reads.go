@@ -131,7 +131,7 @@ func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 	var v TaskView
 	var status, mode, origin, priority string
 	var tagNames, tagColors []string
-	dest := append(leading, &v.ID, &v.Row.Key, &v.Row.Project, &v.Row.Title, &status, &mode, &v.Row.OpsTarget,
+	dest := append(leading, &v.ID, &v.Row.ID, &v.Row.Project, &v.Row.Title, &status, &mode, &v.Row.OpsTarget,
 		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &v.Row.Cores,
 		&v.Row.Memory, &v.Row.Account, &v.Row.AutoMerge, &origin, &v.CreatedAt,
 		&v.UpdatedAt, &v.Archived, &v.Deleted, &v.Snooze.Until, &v.Snooze.ForBlockers, &v.OpenBlockers, &priority,
@@ -263,13 +263,13 @@ func (s *Store) FirstParents(ctx context.Context, ids []int64) ([]ParentView, er
 	})
 }
 
-// TaskPullRequests reads every agent pull request linked to the task
-// keyed key (TaskRow.Key), with its recorded merge commit, the highest
-// number first; TaskID is the key.
-func (s *Store) TaskPullRequests(ctx context.Context, key int64) ([]PRLink, error) {
+// TaskPullRequests reads every agent pull request linked to Gordon task
+// id, with its recorded merge commit, the highest number first; TaskID
+// is id.
+func (s *Store) TaskPullRequests(ctx context.Context, id int64) ([]PRLink, error) {
 	rows, err := s.pool.Query(ctx, `SELECT p.repository, p.number, p.task_key, coalesce(m.merge_sha, '')
 		FROM task_pull_requests p LEFT JOIN pull_request_merges m USING (repository, number)
-		WHERE p.task_key = $1 ORDER BY p.number DESC, p.repository`, key)
+		WHERE p.task_key = $1 ORDER BY p.number DESC, p.repository`, id)
 	if err != nil {
 		return nil, err
 	}

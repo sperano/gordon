@@ -55,7 +55,7 @@ func withRequests(t *testing.T, reqs RequestStatusReader) *fixture {
 }
 
 // ownMoveKey is the delivery key of the own task's move_task r1.
-const ownMoveKey = "command/task/2080/mcp-move_task-r1"
+const ownMoveKey = "command/task/7/mcp-move_task-r1"
 
 func pending() store.CommandProgress {
 	return store.CommandProgress{CommandStatus: store.CommandStatus{State: store.InboxPending}}
@@ -104,10 +104,10 @@ func TestGetRequestStatusStates(t *testing.T) {
 }
 
 // TestGetRequestStatusReadsTheNamedTasksKeys: the request is looked up
-// on the task task_id names (a related one by its task key), as an
+// on the task task_id names (a related one by its Gordon id), as an
 // agent's write and as an ask's command for the owner, in that order.
 func TestGetRequestStatusReadsTheNamedTasksKeys(t *testing.T) {
-	ask := "command/task/2108/mcp-ask-start_task-m1"
+	ask := "command/task/9/mcp-ask-start_task-m1"
 	reqs := &fakeRequests{rows: []storedCommand{{ask, decided("refused task-done", 0, 0, "")}}}
 	f := withRequests(t, reqs)
 	r := f.call(ToolGetRequestStatus, `{"task_id":9,"tool":"start_task","request_id":"m1"}`)
@@ -115,7 +115,7 @@ func TestGetRequestStatusReadsTheNamedTasksKeys(t *testing.T) {
 	if r.IsError || string(r.StructuredContent) != want {
 		t.Fatalf("answer %s, want %s", r.StructuredContent, want)
 	}
-	keys := [][]string{{"command/task/2108/mcp-start_task-m1", ask}}
+	keys := [][]string{{"command/task/9/mcp-start_task-m1", ask}}
 	if !reflect.DeepEqual(reqs.asked, keys) {
 		t.Fatalf("asked %v, want %v", reqs.asked, keys)
 	}
@@ -127,8 +127,8 @@ func TestGetRequestStatusReadsTheNamedTasksKeys(t *testing.T) {
 // agent's key is asked first.
 func TestGetRequestStatusReadsTheFirstStoredRequest(t *testing.T) {
 	reqs := &fakeRequests{rows: []storedCommand{
-		{"command/task/2108/mcp-ask-start_task-m1", decided("refused task-done", 0, 0, "")},
-		{"command/task/2108/mcp-start_task-m1", decided("", 0, 0, "")}}}
+		{"command/task/9/mcp-ask-start_task-m1", decided("refused task-done", 0, 0, "")},
+		{"command/task/9/mcp-start_task-m1", decided("", 0, 0, "")}}}
 	f := withRequests(t, reqs)
 	r := f.call(ToolGetRequestStatus, `{"task_id":9,"tool":"start_task","request_id":"m1"}`)
 	want := `{"task_id":9,"tool":"start_task","request_id":"m1","status":"refused","reason":"task-done"}`
@@ -223,7 +223,7 @@ func TestGetRequestStatusReadsLongestArguments(t *testing.T) {
 	reqs := &fakeRequests{}
 	f := withRequests(t, reqs)
 	f.call(ToolGetRequestStatus, `{"tool":"`+tool+`","request_id":"`+id+`"}`)
-	keys := [][]string{{"command/task/2080/mcp-" + tool + "-" + id, "command/task/2080/mcp-ask-" + tool + "-" + id}}
+	keys := [][]string{{"command/task/7/mcp-" + tool + "-" + id, "command/task/7/mcp-ask-" + tool + "-" + id}}
 	if !reflect.DeepEqual(reqs.asked, keys) {
 		t.Fatalf("asked %v, want %v", reqs.asked, keys)
 	}

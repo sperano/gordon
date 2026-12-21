@@ -152,7 +152,7 @@ func (s *Server) sendWith(ctx context.Context, tool string, t scoped, w writeArg
 	if id == "" {
 		id = s.newRequestID()
 	}
-	c.Key, c.Task = event.AgentKeyPrefix+tool+"-"+id, t.Row.Key
+	c.Key, c.Task = event.AgentKeyPrefix+tool+"-"+id, t.Row.ID
 	if err := c.Validate(); err != nil {
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 	}

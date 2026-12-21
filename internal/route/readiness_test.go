@@ -38,7 +38,7 @@ func readyState() route.Readiness {
 		CheckRuns: []event.CheckRun{check(1, "check", "completed", "success", done),
 			check(2, "review/pr-challenger", "completed", "success", done),
 			check(3, "review/idiomatic-go", "completed", "neutral", done)},
-		Tasks: []route.KelosTask{}, Task: event.Task{ID: 5, GordonID: 5, ProjectID: 103, Labels: []string{"in progress", "pr open"}},
+		Tasks: []route.KelosTask{}, Task: event.Task{ID: 5, ProjectID: 103, Labels: []string{"in progress", "pr open"}},
 		TaskComments: []event.TaskComment{recordedNotice(1, readyTask, notice.PROpen, repo+"#4",
 			notice.PROpenText(readyURL, true))}}
 }
@@ -393,7 +393,7 @@ func TestReadinessCandidates(t *testing.T) {
 		{"foreign author", func(rd *route.Readiness) { rd.PullRequest.Author = "renovate[bot]" }, route.Ignore, route.ReasonAuthorNotAllowed},
 		{"fork", func(rd *route.Readiness) { rd.PullRequest.HeadRepo = "someone/vigie" }, route.Ignore, route.ReasonForeignHead},
 		{"not a task branch", func(rd *route.Readiness) { rd.PullRequest.HeadRef = "image-build/x" }, route.Ignore, route.ReasonNotATaskBranch},
-		{"task not read", func(rd *route.Readiness) { rd.Task.ID, rd.Task.GordonID = 0, 0 }, route.Retry, route.ReasonStateUnavailable},
+		{"task not read", func(rd *route.Readiness) { rd.Task.ID = 0 }, route.Retry, route.ReasonStateUnavailable},
 		{"legacy pr-open Task announcing", func(rd *route.Readiness) {
 			rd.Tasks = []route.KelosTask{{Name: "pr-open-x", Labels: map[string]string{roleLabel: "pr-open"},
 				Annotations: map[string]string{repositoryKey: repo, prKey: "4"}}}

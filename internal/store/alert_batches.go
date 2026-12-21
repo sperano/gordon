@@ -28,10 +28,10 @@ const TriageFileTool = "file_triage_task"
 // deleted) as the alert pass reads it.
 type AlertBatchState struct {
 	ID int64
-	// Task is the batch task's task key, TaskID its Gordon id.
-	Task, TaskID int64
-	CreatedAt    time.Time
-	Causes       []string
+	// Task is the batch task's Gordon id.
+	Task      int64
+	CreatedAt time.Time
+	Causes    []string
 	// Labels are the batch task's labels, by title.
 	Labels []string
 	// Settled is set once the summary of a succeeded run is recorded:
@@ -61,9 +61,9 @@ type AlertBatchRun struct {
 }
 
 // AlertTaskRef is a task the alert pass links or names: its Gordon id,
-// task key, project, title and whether it is closed.
+// project, title and whether it is closed.
 type AlertTaskRef struct {
-	ID, Key        int64
+	ID             int64
 	Project, Title string
 	Closed         bool
 }
@@ -88,7 +88,7 @@ type AlertLink struct {
 // first, so the settled ones waiting on their links never hold a new
 // batch out of the bound.
 func readOpenBatches(ctx context.Context, tx pgx.Tx, labels AlertLabels) ([]AlertBatchState, error) {
-	rows, err := tx.Query(ctx, `SELECT b.id, t.task_key, t.id, b.created_at, b.causes, b.settled_at IS NOT NULL,
+	rows, err := tx.Query(ctx, `SELECT b.id, t.id, b.created_at, b.causes, b.settled_at IS NOT NULL,
 			coalesce((SELECT array_agg(l.title ORDER BY l.title) FROM task_labels l WHERE l.task_id = t.id), '{}')
 		FROM alert_batches b JOIN tasks t ON t.id = b.task_id
 		WHERE t.deleted_at IS NULL AND t.status <> ALL($1)
@@ -100,7 +100,7 @@ func readOpenBatches(ctx context.Context, tx pgx.Tx, labels AlertLabels) ([]Aler
 	}
 	batches, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (AlertBatchState, error) {
 		var b AlertBatchState
-		err := r.Scan(&b.ID, &b.Task, &b.TaskID, &b.CreatedAt, &b.Causes, &b.Settled, &b.Labels)
+		err := r.Scan(&b.ID, &b.Task, &b.CreatedAt, &b.Causes, &b.Settled, &b.Labels)
 		b.CreatedAt = b.CreatedAt.UTC()
 		return b, err
 	})
@@ -169,10 +169,10 @@ func triageFilingPattern() string {
 
 // batchLinks are the open and closed tasks related to the batch task.
 func batchLinks(ctx context.Context, tx pgx.Tx, task int64) ([]AlertTaskRef, error) {
-	rows, err := tx.Query(ctx, `SELECT o.id, o.task_key, o.project, o.title, o.status = ANY($2)
+	rows, err := tx.Query(ctx, `SELECT o.id, o.project, o.title, o.status = ANY($2)
 		FROM tasks b JOIN task_relations r ON r.kind = 'related' AND b.id IN (r.task_id, r.other_id)
 		JOIN tasks o ON o.id = CASE WHEN r.task_id = b.id THEN r.other_id ELSE r.task_id END
-		WHERE b.task_key = $1 AND o.deleted_at IS NULL ORDER BY o.id`, task, closedStatuses)
+		WHERE b.id = $1 AND o.deleted_at IS NULL ORDER BY o.id`, task, closedStatuses)
 	if err != nil {
 		return nil, err
 	}
@@ -181,14 +181,14 @@ func batchLinks(ctx context.Context, tx pgx.Tx, task int64) ([]AlertTaskRef, err
 
 func scanAlertTaskRef(r pgx.CollectableRow) (AlertTaskRef, error) {
 	var t AlertTaskRef
-	err := r.Scan(&t.ID, &t.Key, &t.Project, &t.Title, &t.Closed)
+	err := r.Scan(&t.ID, &t.Project, &t.Title, &t.Closed)
 	return t, err
 }
 
 // foundTriageTasks are the tasks carrying label whose description holds
 // one of causes on its own (holdsKey), by cause then Gordon id.
 func foundTriageTasks(ctx context.Context, tx pgx.Tx, label string, causes []string) ([]AlertFoundTask, error) {
-	rows, err := tx.Query(ctx, `SELECT k.key, t.id, t.task_key, t.project, t.title, t.status = ANY($3),
+	rows, err := tx.Query(ctx, `SELECT k.key, t.id, t.project, t.title, t.status = ANY($3),
 			t.created_at, coalesce(t.description, '')
 		FROM unnest($2::text[]) WITH ORDINALITY AS k(key, n)
 		JOIN tasks t ON position(k.key in coalesce(t.description, '')) > 0
@@ -200,7 +200,7 @@ func foundTriageTasks(ctx context.Context, tx pgx.Tx, label string, causes []str
 	}
 	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (found AlertFoundTask, err error) {
 		var description string
-		err = r.Scan(&found.Cause, &found.Task.ID, &found.Task.Key, &found.Task.Project, &found.Task.Title,
+		err = r.Scan(&found.Cause, &found.Task.ID, &found.Task.Project, &found.Task.Title,
 			&found.Task.Closed, &found.CreatedAt, &description)
 		found.CreatedAt = found.CreatedAt.UTC()
 		if err == nil && !holdsKey(description, found.Cause) {

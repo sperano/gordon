@@ -255,7 +255,7 @@ func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 	p := &worker.Processor{
 		Store: s, Router: route.Router{Config: cfg.Routing, Choices: resourceChoices(cfg),
 			SiblingResolve: cfg.SiblingResolveOn()},
-		State: worker.StateReader{Config: cfg.Routing, Tasks: worker.KeyedTasks{Config: cfg.Routing, Gordon: s},
+		State: worker.StateReader{Config: cfg.Routing, Tasks: worker.RowTasks{Config: cfg.Routing, Gordon: s},
 			PRs: github, History: github,
 			Thread:   transcript.Thread{Store: s, Service: cfg.Routing.Policy.ServiceUser},
 			Branches: github, Reviews: github, TaskPRs: s, Defaults: s, Linked: s, Relations: s, Steps: s,

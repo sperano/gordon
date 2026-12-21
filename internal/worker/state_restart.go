@@ -10,7 +10,7 @@ import (
 // LatestRuns reads a task's latest run a restart restarts
 // (store.Store.LatestRun).
 type LatestRuns interface {
-	LatestRun(ctx context.Context, task, gordonID int64) (route.LatestRun, error)
+	LatestRun(ctx context.Context, task int64) (route.LatestRun, error)
 }
 
 // errNoLatestRuns is a restart's read with no reader configured.
@@ -22,7 +22,7 @@ func (s StateReader) readLatestRun(ctx context.Context, st *route.State) error {
 	if s.Latest == nil {
 		return errNoLatestRuns
 	}
-	last, err := s.Latest.LatestRun(ctx, st.Task.ID, st.Task.GordonID)
+	last, err := s.Latest.LatestRun(ctx, st.Task.ID)
 	if err != nil {
 		return err
 	}

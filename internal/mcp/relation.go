@@ -109,8 +109,8 @@ func (s *Server) askSetRelation(ctx context.Context, task int64, raw json.RawMes
 // unless it adds a parent or a blocker closing a cycle (an unknown kind
 // adds no edge: send refuses it as malformed).
 func (s *Server) sendRelation(ctx context.Context, t scoped, other store.TaskRow, a relationArgs) (any, *toolError) {
-	c := event.Command{Name: event.CommandSetRelation, Task: t.Row.Key,
-		Relation: &event.CommandRelation{Kind: a.Kind, Other: other.Key, Remove: a.Remove}}
+	c := event.Command{Name: event.CommandSetRelation, Task: t.Row.ID,
+		Relation: &event.CommandRelation{Kind: a.Kind, Other: other.ID, Remove: a.Remove}}
 	if terr := s.refuseCycle(ctx, t.ID, a, c); terr != nil {
 		return nil, terr
 	}

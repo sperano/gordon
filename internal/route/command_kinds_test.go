@@ -67,7 +67,7 @@ func TestCommandMergeWhenGreen(t *testing.T) {
 		{"adds the trusted label", router(), openTask(nil, "claude-opus"), route.Act, "", []string{"add-label:task/5:auto-merge"}},
 		{"another creator's label does not count", router(), byOther, route.Act, "", []string{"add-label:task/5:auto-merge"}},
 		{"already set", router(), byOwner, route.Duplicate, route.ReasonAutoMergeSet, nil},
-		{"done", router(), &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}, route.Ignore, route.ReasonTaskDone, nil},
+		{"done", router(), &event.Task{ID: 5, ProjectID: 136, Done: true}, route.Ignore, route.ReasonTaskDone, nil},
 		{"not configured", off, openTask(nil, "claude-opus"), route.Ignore, route.ReasonAutoMergeOff, nil},
 		{"no label configured", noLabel, openTask(nil, "claude-opus"), route.Ignore, route.ReasonAutoMergeOff, nil},
 	}
@@ -258,7 +258,7 @@ func TestRelationEdge(t *testing.T) {
 				t.Errorf("edge %+v, %v; want %+v, %v", got, ok, c.want, c.ok)
 			}
 			ev := event.Event{Source: event.SourceCommand, Kind: event.CommandTask, Command: &c.c,
-				OnTask: &event.OnTask{Task: event.Task{ID: 5, GordonID: 5}}}
+				OnTask: &event.OnTask{Task: event.Task{ID: 5}}}
 			if reads := router().Reads(ev); reads.RelationCycle != c.ok || reads.Task != 5 {
 				t.Errorf("reads %+v, want the task and the cycle read %v", reads, c.ok)
 			}

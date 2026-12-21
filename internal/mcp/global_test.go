@@ -26,8 +26,8 @@ func globalChatFixture(t *testing.T) *fixture {
 func globalChatWriter(t *testing.T) (*fixture, *fakeCommands) {
 	t.Helper()
 	f := newFixture(t)
-	f.store.rows[30] = gordonRow{30, store.TaskRow{Project: "other", Title: "Gordon only",
-		Status: store.StatusWaitingOnYou, Mode: store.ModeDo, Agent: "gpt-sol"}}
+	f.store.rows[30] = store.TaskRow{Project: "other", Title: "Gordon only",
+		Status: store.StatusWaitingOnYou, Mode: store.ModeDo, Agent: "gpt-sol"}
 	k := keyring(t)
 	token, err := k.MintIdentity(IdentityGlobalChat)
 	if err != nil {

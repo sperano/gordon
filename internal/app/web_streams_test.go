@@ -41,7 +41,7 @@ func openStream(t *testing.T, addr string) int {
 }
 
 func TestWebCountsTheStreamsRefusedForWantOfASlot(t *testing.T) {
-	s := &graphtest.Store{Views: []store.TaskView{{ID: 1, Row: store.TaskRow{Key: 1001, Project: "gordon",
+	s := &graphtest.Store{Views: []store.TaskView{{ID: 1, Row: store.TaskRow{ID: 1001, Project: "gordon",
 		Status: store.StatusRunning, Mode: store.ModeDo}}}}
 	addrs, _ := runWebAPI(t, fstest.MapFS{"index.html": {Data: []byte(webIndex)}}, s, slog.New(slog.DiscardHandler))
 	opened := 0

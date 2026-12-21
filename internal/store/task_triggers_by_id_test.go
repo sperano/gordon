@@ -25,7 +25,7 @@ const (
 // Gordon id in the task_key columns, never tasks.task_key: a subtask's
 // link event, a description edit, and the snooze an owner message ends.
 func TestTaskTriggersByID(t *testing.T) {
-	_, _, dbURL := migratedFromBefore(t, taskTriggersByID, func(string) {})
+	_, _, dbURL := migratedBetween(t, taskTriggersByID, dropTasksTaskKey, func(string) {})
 	storetest.Exec(t, dbURL, `INSERT INTO tasks (id, task_key, project, title, status, mode)
 		OVERRIDING SYSTEM VALUE VALUES ($1, $2, 'gordon', 'P', 'backlog', 'do'), ($3, $4, 'gordon', 'C', 'backlog', 'do')`,
 		triggerParent, triggerParentKey, triggerChild, triggerChildKey)

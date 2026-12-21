@@ -20,8 +20,8 @@ func TestLinkedTaskReadsTheRowAndTheProjectDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := []store.TaskRow{
-		{Key: 10, Project: "gordon", Title: "a", Status: store.StatusReview, Mode: store.ModeDo, Agent: "gpt-sol"},
-		{Key: 11, Project: "vigie", Title: "b", Status: store.StatusReview, Mode: store.ModeDo},
+		{ID: 10, Project: "gordon", Title: "a", Status: store.StatusReview, Mode: store.ModeDo, Agent: "gpt-sol"},
+		{ID: 11, Project: "vigie", Title: "b", Status: store.StatusReview, Mode: store.ModeDo},
 	}
 	if _, err := s.SeedTasks(ctx, rows, nil); err != nil {
 		t.Fatal(err)
@@ -52,7 +52,7 @@ func TestLinkedTaskReadsTheRowAndTheProjectDefault(t *testing.T) {
 // is refused (ErrNoTaskRow), for the write and the read.
 func TestSetFixSuggestions(t *testing.T) {
 	s, _ := storetest.Open(t)
-	row := store.TaskRow{Key: 12, Project: "vigie", Title: "c", Status: store.StatusReview, Mode: store.ModeDo}
+	row := store.TaskRow{ID: 12, Project: "vigie", Title: "c", Status: store.StatusReview, Mode: store.ModeDo}
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 		t.Fatal(err)
 	}

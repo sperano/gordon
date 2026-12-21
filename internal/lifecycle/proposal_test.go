@@ -21,7 +21,7 @@ type proposalLinkCall struct {
 
 // fakeProposals holds one proposal per key; LinkProposal records each
 // call, then links it, or fails with linkErr when set. linked are the
-// subtasks ProposalSubtasks answers, by key.
+// subtasks ProposalSubtasks answers, by Gordon id.
 type fakeProposals struct {
 	links   map[string]store.ProposalLink
 	linked  map[string]int64
@@ -83,7 +83,7 @@ func TestCreateTaskLinksAnAgentSubtask(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := proposals.links[newTaskCmdKey].Subtask
-	if has, _ := g.HasKeyedRelation(ctx, id, store.RelationActionBlocked, sibling); !has || len(starts.queued) != 1 {
+	if has, _ := g.HasTaskRelation(ctx, id, store.RelationActionBlocked, sibling); !has || len(starts.queued) != 1 {
 		t.Fatalf("blocked by the sibling %v, queued %v; want both", has, starts.keys())
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
@@ -111,7 +111,7 @@ func TestCreateTaskClosesARejectedAgentSubtask(t *testing.T) {
 		[]store.TaskLabel{{Title: route.WontDoLabel, CreatedBy: gordon}}) || len(starts.queued) != 0 {
 		t.Fatalf("task %+v, queued %v; want won't do, labelled, not started", got, starts.keys())
 	}
-	if gt, _, _ := g.GordonTaskByKey(ctx, firstGordonID); len(gt.Relations) != 0 {
+	if gt, _, _ := g.GordonTaskByID(ctx, firstGordonID); len(gt.Relations) != 0 {
 		t.Fatalf("relations %+v, want none", gt.Relations)
 	}
 }

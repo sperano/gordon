@@ -37,7 +37,7 @@ type blocked struct {
 }
 
 // assignment returns the task's agent variant: the agent of its row, the
-// one assignee a fresh read gives it (KeyedTasks).
+// one assignee a fresh read gives it (RowTasks).
 func (r Router) assignment(t event.Task) (string, *blocked) {
 	agents := r.agents(t)
 	if len(agents) == 0 {

@@ -233,7 +233,7 @@ func (e *Executor) relateNewTask(ctx context.Context, t Task, spec route.NewTask
 		if related(t, r) {
 			continue
 		}
-		if _, err := e.Gordon.SetKeyedRelation(ctx, t.ID, r.Kind, r.Other, false); err != nil {
+		if _, err := e.Gordon.SetTaskRelation(ctx, t.ID, r.Kind, r.Other, false); err != nil {
 			return err
 		}
 	}

@@ -10,8 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
@@ -120,19 +118,19 @@ type fakeStore struct {
 	// onLock runs when the lock is taken, before fn: what changed while
 	// the ask waited for it.
 	onLock func()
-	// gordonIDs are the tasks' Gordon ids by task key (a task left out
-	// has no row); rowErr fails their read.
-	gordonIDs map[int64]int64
-	rowErr    error
-	// modes are the tasks' modes by task key (do when left out).
+	// rows are the Gordon ids of the tasks with a row; rowErr fails
+	// their read.
+	rows   map[int64]bool
+	rowErr error
+	// modes are the tasks' modes by Gordon id (do when left out).
 	modes map[int64]store.TaskMode
 	// statuses are the status changes written, in order: ChangeTaskStatus's
 	// and those a reply recorded with it; statusErr fails ChangeTaskStatus.
 	statuses  []route.StatusChange
 	statusErr error
-	// global is the global chat task's Gordon id and task key (none when
+	// global is the global chat task's Gordon id (none when
 	// its id is 0); globalErr fails its read.
-	global    struct{ id, key int64 }
+	global    int64
 	globalErr error
 	// notices are the keyed entries recorded besides replies, in order;
 	// noticeErr fails their writes and lastErr their reads.
@@ -189,15 +187,14 @@ func (f *fakeStore) LastKeyedEntry(_ context.Context, task int64, prefix string)
 	return store.TranscriptEntry{}, nil
 }
 
-func (f *fakeStore) TaskByKey(_ context.Context, taskID int64) (int64, store.TaskRow, error) {
+func (f *fakeStore) TaskByID(_ context.Context, id int64) (store.TaskRow, error) {
 	if f.rowErr != nil {
-		return 0, store.TaskRow{}, f.rowErr
+		return store.TaskRow{}, f.rowErr
 	}
-	id, ok := f.gordonIDs[taskID]
-	if !ok {
-		return 0, store.TaskRow{}, pgx.ErrNoRows
+	if !f.rows[id] {
+		return store.TaskRow{}, store.ErrNoTask
 	}
-	return id, store.TaskRow{Key: taskID, Mode: f.modes[taskID]}, nil
+	return store.TaskRow{ID: id, Mode: f.modes[id]}, nil
 }
 
 func (f *fakeStore) ChangeTaskStatus(_ context.Context, c route.StatusChange) error {
@@ -246,14 +243,14 @@ func (f *fakeStore) TranscriptKeyRecorded(_ context.Context, key string) (bool, 
 	return f.recorded[key], f.keyErr
 }
 
-func (f *fakeStore) GlobalChatTask(context.Context) (int64, int64, error) {
+func (f *fakeStore) GlobalChatTask(context.Context) (int64, error) {
 	switch {
 	case f.globalErr != nil:
-		return 0, 0, f.globalErr
-	case f.global.id == 0:
-		return 0, 0, store.ErrNoGlobalChat
+		return 0, f.globalErr
+	case f.global == 0:
+		return 0, store.ErrNoGlobalChat
 	}
-	return f.global.id, f.global.key, nil
+	return f.global, nil
 }
 
 var errDown = errors.New("down")

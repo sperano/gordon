@@ -19,9 +19,9 @@ type TranscriptReader interface {
 }
 
 // BriefReader reads the title and description of the task row of a
-// Gordon id (store.Store.TaskBriefByKey).
+// Gordon id (store.Store.TaskBriefByID).
 type BriefReader interface {
-	TaskBriefByKey(ctx context.Context, key int64) (store.TaskBrief, error)
+	TaskBriefByID(ctx context.Context, key int64) (store.TaskBrief, error)
 }
 
 // Preparer builds the Task of every run a decision dispatches.
@@ -178,7 +178,7 @@ func (p Preparer) brief(ctx context.Context, taskID int64) *store.TaskBrief {
 	if p.Briefs == nil {
 		return nil
 	}
-	b, err := p.Briefs.TaskBriefByKey(ctx, taskID)
+	b, err := p.Briefs.TaskBriefByID(ctx, taskID)
 	if err != nil || !b.Description.Set {
 		return nil
 	}

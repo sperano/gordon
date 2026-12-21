@@ -75,7 +75,7 @@ type AlertPlan struct {
 	Batch   *AlertBatchPlan
 	// Links relate open batches' tasks to the triage tasks their runs
 	// filed or found open; Settle are the batches whose summary is final;
-	// Close the batch tasks (task keys) to close as done.
+	// Close the batch tasks (Gordon ids) to close as done.
 	Links  []AlertLink
 	Settle []int64
 	Close  []int64

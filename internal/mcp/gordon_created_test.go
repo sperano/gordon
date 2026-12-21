@@ -8,16 +8,16 @@ import (
 )
 
 // gordonOnlyID is the Gordon id of a task of the own task's project,
-// related to it, created in Gordon: its task key is its Gordon id.
+// related to it, created in Gordon.
 const gordonOnlyID = 13
 
 var gordonOnlyRow = store.TaskRow{Project: "gordon", Title: "Gordon only", Status: store.StatusBacklog,
 	Mode: store.ModeDo}
 
 // withGordonOnly adds the task created in Gordon to f (its fake store
-// keys rows by task key: a Gordon-only task's is its Gordon id).
+// keys rows by Gordon id).
 func withGordonOnly(f *fixture) {
-	f.store.rows[gordonOnlyID] = gordonRow{gordonOnlyID, gordonOnlyRow}
+	f.store.rows[gordonOnlyID] = gordonOnlyRow
 	f.store.relations[7] = append(f.store.relations[7],
 		store.RelatedTask{Kind: store.RelatedRelated, ID: gordonOnlyID, Row: gordonOnlyRow})
 	f.store.descriptions[gordonOnlyID] = store.TaskDescription{Text: "Only *here*", Format: store.FormatMarkdown, Set: true}
@@ -60,7 +60,7 @@ func TestAttachmentsOfATaskCreatedInGordon(t *testing.T) {
 
 // TestWritesNamingATaskCreatedInGordon: set_relation to, and
 // wait_for_subtasks on, a task created in Gordon queue their
-// commands naming it by its task key, its Gordon id.
+// commands naming it by its Gordon id.
 func TestWritesNamingATaskCreatedInGordon(t *testing.T) {
 	f, cmds := withCommands(t)
 	withGordonOnly(f)
@@ -68,12 +68,12 @@ func TestWritesNamingATaskCreatedInGordon(t *testing.T) {
 		t.Fatalf("set_relation: %s", r.Content)
 	}
 	if len(cmds.accepted) != 1 || cmds.accepted[0].Relation == nil || cmds.accepted[0].Relation.Other != gordonOnlyID {
-		t.Fatalf("commands %+v, want a set-relation naming task key %d", cmds.accepted, gordonOnlyID)
+		t.Fatalf("commands %+v, want a set-relation naming Gordon id %d", cmds.accepted, gordonOnlyID)
 	}
 	if r := f.call(ToolWaitSubtasks, `{"task_ids":[13],"request_id":"r2"}`); r.IsError {
 		t.Fatalf("wait_for_subtasks: %s", r.Content)
 	}
 	if len(cmds.accepted) != 2 || !reflect.DeepEqual(cmds.accepted[1].WaitFor, []int64{gordonOnlyID}) {
-		t.Fatalf("commands %+v, want a wait naming task key %d", cmds.accepted, gordonOnlyID)
+		t.Fatalf("commands %+v, want a wait naming Gordon id %d", cmds.accepted, gordonOnlyID)
 	}
 }

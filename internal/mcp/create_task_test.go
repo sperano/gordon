@@ -21,7 +21,7 @@ func withCreateTask(t *testing.T, subs bool) (*fixture, *fakeCommands) {
 	reads := Reads{Store: f.store, Commands: cmds,
 		Projects: func(name string) bool { return name == "gordon" || name == "vigie" }}
 	if subs {
-		reads.Subtasks = &fakeSubtasks{run: "vik-2080-gordon-impl-opus-retry2"}
+		reads.Subtasks = &fakeSubtasks{run: "vik-7-gordon-impl-opus-retry2"}
 	}
 	next := f.server.newRequestID
 	f.server = New(keyring(t), reads, "abc123",
@@ -50,7 +50,7 @@ func TestCreateTaskQueuesARelatedTask(t *testing.T) {
 	if got != (CreatedTask{Project: "gordon", RequestID: "r1", Note: createTaskNote}) {
 		t.Errorf("answer %+v", got)
 	}
-	want := []event.Command{{Key: "mcp-create_task-2080-r1", Name: event.CommandCreateTask, Project: "gordon",
+	want := []event.Command{{Key: "mcp-create_task-7-r1", Name: event.CommandCreateTask, Project: "gordon",
 		NewTask: &event.CommandNewTask{Title: "Flaky test", Description: "Seen in CI.", Mode: event.NewTaskDo,
 			Agent: "codex", Effort: "high",
 			Relations: []event.CommandRelation{{Kind: event.RelationRelated, Other: ownTask}}}}}
@@ -77,7 +77,7 @@ func TestCreateTaskInAnotherProject(t *testing.T) {
 		t.Fatalf("repeat %+v, want a duplicate", got)
 	}
 	if len(cmds.accepted) != 1 || cmds.accepted[0].Project != "vigie" || cmds.accepted[0].NewTask.Mode != event.NewTaskDo ||
-		cmds.accepted[0].Key != "mcp-create_task-2080-mine" {
+		cmds.accepted[0].Key != "mcp-create_task-7-mine" {
 		t.Fatalf("accepted %+v", cmds.accepted)
 	}
 }
@@ -91,7 +91,7 @@ func TestCreateTaskDerivesItsRequestID(t *testing.T) {
 	first := createdTask(t, f.call(ToolCreateTask, args))
 	again := createdTask(t, f.call(ToolCreateTask, args))
 	other := createdTask(t, f.call(ToolCreateTask, `{"title":"Other","mode":"do"}`))
-	wantID := derivedRequestID("vik-2080-gordon-impl-opus", event.Command{Name: event.CommandCreateTask,
+	wantID := derivedRequestID("vik-7-gordon-impl-opus", event.Command{Name: event.CommandCreateTask,
 		Project: "gordon", NewTask: &event.CommandNewTask{Title: "Probe", Mode: event.NewTaskDo,
 			Relations: []event.CommandRelation{{Kind: event.RelationRelated, Other: ownTask}}}})
 	if first.RequestID != wantID || first.Duplicate || !again.Duplicate || again.RequestID != wantID ||

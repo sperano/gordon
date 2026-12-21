@@ -36,14 +36,10 @@ func (s StateReader) readPRTask(ctx context.Context, project string, st *route.S
 	if err != nil {
 		return err
 	}
-	var id int64
-	if lt.Project != "" || foreign {
-		id = ref.ID
-	}
-	t := route.PRTask{Ref: ref, ID: id, Agent: lt.Agent,
+	t := route.PRTask{Ref: ref, Row: lt.Project != "" || foreign, Agent: lt.Agent,
 		DefaultAgent: lt.DefaultAgent, FixSuggestions: lt.FixSuggestions, Resources: lt.Resources}
-	if id != 0 && !foreign {
-		task, err := s.Tasks.Task(ctx, id)
+	if t.Row && !foreign {
+		task, err := s.Tasks.Task(ctx, ref.ID)
 		switch {
 		case upstream.ClassOf(err) == upstream.NotFound:
 		case err != nil:
@@ -85,17 +81,13 @@ func (s StateReader) logger() *slog.Logger {
 }
 
 // readRefTask reads the fresh task an agent branch names by its Gordon
-// id, with that id as event.Task.GordonID (which the router matches the
-// branch against); the zero ref names none, an error.
+// id (which the router matches the branch against); the zero ref names
+// none, an error.
 func (s StateReader) readRefTask(ctx context.Context, ref run.TaskRef) (event.Task, error) {
 	if ref.ID == 0 {
 		return event.Task{}, errNoBranchTask
 	}
-	t, err := s.Tasks.Task(ctx, ref.ID)
-	if err == nil {
-		t.GordonID = ref.ID
-	}
-	return t, err
+	return s.Tasks.Task(ctx, ref.ID)
 }
 
 // errNoBranchTask is a branch's task read for a branch naming none.

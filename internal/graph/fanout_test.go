@@ -22,7 +22,7 @@ func TestSendMessageFanOut(t *testing.T) {
 	if err != nil || got.Command != string(event.CommandFanOut) {
 		t.Fatalf("SendMessage(FAN_OUT) = %+v, %v", got, err)
 	}
-	want := []event.Command{{Key: "web-k", Task: 1001, Name: event.CommandFanOut, Text: "which way?"}}
+	want := []event.Command{{Key: "web-k", Task: 1, Name: event.CommandFanOut, Text: "which way?"}}
 	if !reflect.DeepEqual(s.Commands, want) {
 		t.Fatalf("commands %+v, want %+v", s.Commands, want)
 	}

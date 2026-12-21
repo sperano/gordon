@@ -13,12 +13,12 @@ import (
 
 // GordonTasks reads a task by its Gordon id (store.Store).
 type GordonTasks interface {
-	GordonTaskByKey(ctx context.Context, key int64) (store.GordonTask, bool, error)
+	GordonTaskByID(ctx context.Context, id int64) (store.GordonTask, bool, error)
 }
 
-// KeyedTasks reads a task by its Gordon id (store.TaskRow.Key), as the
+// RowTasks reads a task by its Gordon id, as the
 // router reads one: from its row, labels and relations.
-type KeyedTasks struct {
+type RowTasks struct {
 	Config profile.Config
 	Gordon GordonTasks
 }
@@ -26,17 +26,17 @@ type KeyedTasks struct {
 // taskProvider names Gordon's own task rows in a failed read's error.
 const taskProvider = "gordon"
 
-// Task reads the task keyed key; a key naming no task is a not-found
-// read (upstream.NotFound), as a task that no longer exists was: the
-// router decides without it rather than retrying.
-func (k KeyedTasks) Task(ctx context.Context, key int64) (event.Task, error) {
-	g, ok, err := k.Gordon.GordonTaskByKey(ctx, key)
+// Task reads the task of Gordon id id; an id naming no task is a
+// not-found read (upstream.NotFound), as a task that no longer exists
+// was: the router decides without it rather than retrying.
+func (k RowTasks) Task(ctx context.Context, id int64) (event.Task, error) {
+	g, ok, err := k.Gordon.GordonTaskByID(ctx, id)
 	switch {
 	case err != nil:
 		return event.Task{}, err
 	case !ok:
 		return event.Task{}, &upstream.Error{Provider: taskProvider, Class: upstream.NotFound,
-			Err: fmt.Errorf("task key %d: %w", key, store.ErrNoTask)}
+			Err: fmt.Errorf("task %d: %w", id, store.ErrNoTask)}
 	}
 	return k.gordonTask(g), nil
 }
@@ -49,8 +49,8 @@ func (k KeyedTasks) Task(ctx context.Context, key int64) (event.Task, error) {
 // on its own: store.GordonTask.CreatedByGordon; a task imported from
 // Vikunja, the creator it had there; none otherwise, which no owner check accepts),
 // and its Gordon id as its index.
-func (k KeyedTasks) gordonTask(g store.GordonTask) event.Task {
-	t := event.Task{ID: g.Row.Key, GordonID: g.ID, GordonOnly: true, ProjectID: k.projectID(g.Row.Project),
+func (k RowTasks) gordonTask(g store.GordonTask) event.Task {
+	t := event.Task{ID: g.ID, GordonOnly: true, ProjectID: k.projectID(g.Row.Project),
 		Title: g.Row.Title, Description: g.Description, Done: g.Done(), Labels: []string{}, Assignees: []string{},
 		Index: g.ID, CreatedBy: g.Creator, Origin: string(g.Row.Origin), Mode: string(g.Row.Mode),
 		OpsTarget: g.Row.OpsTarget, Account: g.Row.Account}
@@ -75,21 +75,21 @@ func (k KeyedTasks) gordonTask(g store.GordonTask) event.Task {
 
 // projectID is the id of the configured project named name, 0
 // when none is.
-func (k KeyedTasks) projectID(name string) int64 {
+func (k RowTasks) projectID(name string) int64 {
 	p, _ := k.Config.ProjectNamed(name)
 	return p.ID
 }
 
 // addRelations adds rels to the lists of their kinds, each related task
 // once per kind.
-func (k KeyedTasks) addRelations(to *event.Relations, rels []store.KeyedRelated) {
+func (k RowTasks) addRelations(to *event.Relations, rels []store.RelatedRef) {
 	for _, r := range rels {
 		list := relatedList(to, r.Kind)
-		if list == nil || slices.ContainsFunc(*list, func(o event.Related) bool { return o.ID == r.Key }) {
+		if list == nil || slices.ContainsFunc(*list, func(o event.Related) bool { return o.ID == r.ID }) {
 			continue
 		}
-		*list = append(*list, event.Related{ID: r.Key, ProjectID: k.projectID(r.Project), Title: r.Title,
-			Index: r.GordonID, Done: r.Done})
+		*list = append(*list, event.Related{ID: r.ID, ProjectID: k.projectID(r.Project), Title: r.Title,
+			Index: r.ID, Done: r.Done})
 	}
 }
 

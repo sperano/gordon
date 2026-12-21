@@ -15,7 +15,7 @@ import (
 // opsTargetMigration is the migration adding tasks.ops_target.
 const opsTargetMigration = "202612170634_task_ops_target.sql"
 
-// modeOf reads task key's mode and ops target, failing the test on an
+// modeOf reads Gordon id's mode and ops target, failing the test on an
 // error.
 func modeOf(t *testing.T, s *store.Store, key int64) (store.TaskMode, string) {
 	t.Helper()
@@ -40,9 +40,9 @@ func TestSetTaskMode(t *testing.T) {
 	if mode, got := modeOf(t, s, id); mode != store.ModeOps || got != "aws" {
 		t.Fatalf("mode %q target %q, want ops aws", mode, got)
 	}
-	g, ok, err := s.GordonTaskByKey(ctx, id)
+	g, ok, err := s.GordonTaskByID(ctx, id)
 	if err != nil || !ok || g.Row.Mode != store.ModeOps || g.Row.OpsTarget != "aws" {
-		t.Fatalf("GordonTaskByKey = %+v, %v, %v; want ops aws", g.Row, ok, err)
+		t.Fatalf("GordonTaskByID = %+v, %v, %v; want ops aws", g.Row, ok, err)
 	}
 	if superseded, err := s.SetTaskMode(ctx, target, key, id, store.ModeDo, ""); err != nil || superseded {
 		t.Fatalf("SetTaskMode to do = %v, %v", superseded, err)
@@ -66,7 +66,7 @@ func TestSetTaskMode(t *testing.T) {
 }
 
 // TestSetTaskModeByID: set-mode and its reads address the row by its
-// Gordon id, not by its task_key, which differs from it here.
+// Gordon id.
 func TestSetTaskModeByID(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	const id int64 = 4242
@@ -79,12 +79,9 @@ func TestSetTaskModeByID(t *testing.T) {
 	if mode, got := modeOf(t, s, id); mode != store.ModeOps || got != "aws" {
 		t.Fatalf("mode %q target %q, want ops aws", mode, got)
 	}
-	g, ok, err := s.GordonTaskByKey(ctx, id)
+	g, ok, err := s.GordonTaskByID(ctx, id)
 	if err != nil || !ok || g.ID != id || g.Row.Mode != store.ModeOps || g.Row.OpsTarget != "aws" {
-		t.Fatalf("GordonTaskByKey = %d %+v, %v, %v; want %d ops aws", g.ID, g.Row, ok, err, id)
-	}
-	if _, _, err := s.TaskModeOf(ctx, id+storetest.StaleTaskKeyOffset); !errors.Is(err, store.ErrNoTaskRow) {
-		t.Errorf("TaskModeOf by task_key = %v, want ErrNoTaskRow", err)
+		t.Fatalf("GordonTaskByID = %d %+v, %v, %v; want %d ops aws", g.ID, g.Row, ok, err, id)
 	}
 }
 
@@ -97,9 +94,9 @@ func TestCreateOpsTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g, _, err := s.GordonTaskByKey(ctx, id)
+	g, _, err := s.GordonTaskByID(ctx, id)
 	if err != nil || g.Row.Mode != store.ModeOps || g.Row.OpsTarget != "ansible" {
-		t.Fatalf("GordonTaskByKey = %+v, %v; want ops ansible", g.Row, err)
+		t.Fatalf("GordonTaskByID = %+v, %v; want ops ansible", g.Row, err)
 	}
 	v, err := s.TaskView(ctx, g.ID)
 	if err != nil || v.Row.Mode != store.ModeOps || v.Row.OpsTarget != "ansible" {
@@ -302,7 +299,7 @@ func TestMoveLabelledOpsTasksYieldsToSetMode(t *testing.T) {
 }
 
 // moveWhileUpdating runs MoveLabelledOpsTasks while another transaction
-// holds task key's row, applies update (taking key as $1) once the move
+// holds Gordon id's row, applies update (taking key as $1) once the move
 // waits for that row, commits it and returns the move's result.
 func moveWhileUpdating(t *testing.T, s *store.Store, dbURL, update string, key int64) (int, error) {
 	t.Helper()

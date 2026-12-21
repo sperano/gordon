@@ -14,7 +14,7 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// fakeTasks holds task 7 (task key 2077, imported), task 9 (gordonOnlyID,
+// fakeTasks holds task 7 (testTaskID, imported), task 9 (gordonOnlyID,
 // created in Gordon) and an inbox that refuses a
 // delivery key it already stored, as the store does.
 type fakeTasks struct {
@@ -22,7 +22,7 @@ type fakeTasks struct {
 	accepted           []store.Delivery
 }
 
-var testRow = store.TaskRow{Key: testTaskKey, Project: "gordon", Title: "M1.4", Status: store.StatusRunning,
+var testRow = store.TaskRow{ID: testTaskID, Project: "gordon", Title: "M1.4", Status: store.StatusRunning,
 	Mode: store.ModeDo, Agent: "claude-opus", Effort: "high", Local: true, ManualSteps: true,
 	FixSuggestions: true}
 
@@ -32,17 +32,17 @@ func (f *fakeTasks) TaskByID(_ context.Context, id int64) (store.TaskRow, error)
 		return store.TaskRow{}, f.readErr
 	case id == gordonOnlyID:
 		return gordonOnlyRow, nil
-	case id != 7:
+	case id != testTaskID:
 		return store.TaskRow{}, store.ErrNoTask
 	}
 	return testRow, nil
 }
 
-// gordonOnlyID is the fake's task created in Gordon, its task key its
+// gordonOnlyID is the fake's task created in Gordon, by its
 // Gordon id.
 const gordonOnlyID = 9
 
-var gordonOnlyRow = store.TaskRow{Key: gordonOnlyID, Project: "gordon", Title: "Gordon only",
+var gordonOnlyRow = store.TaskRow{ID: gordonOnlyID, Project: "gordon", Title: "Gordon only",
 	Status: store.StatusBacklog, Mode: store.ModeDo}
 
 func (f *fakeTasks) Accept(_ context.Context, d store.Delivery) (int64, bool, error) {
@@ -93,7 +93,7 @@ func TestTaskStatusOfAGordonCreatedTask(t *testing.T) {
 }
 
 // TestCommandOnAGordonCreatedTask: a command on a task created in Gordon
-// is stored naming it by its task key, its Gordon id, keyed by it, and
+// is stored naming it by its Gordon id, keyed by it, and
 // answered by its Gordon id.
 func TestCommandOnAGordonCreatedTask(t *testing.T) {
 	f := &fakeTasks{}
@@ -120,20 +120,20 @@ func TestCommandIsStored(t *testing.T) {
 	f := &fakeTasks{}
 	rec := postCommand(tasksAPI(t, f), commandsPath, "k-1", `{"command":"start","agent":"claude-opus"}`)
 	check(t, rec, http.StatusAccepted, `{"task_id":7,"command":"start",`+
-		`"delivery_key":"command/task/2077/k-1","duplicate":false}`+"\n")
+		`"delivery_key":"command/task/7/k-1","duplicate":false}`+"\n")
 	if len(f.accepted) != 1 {
 		t.Fatalf("%d deliveries stored, want 1", len(f.accepted))
 	}
 	d := f.accepted[0]
-	if d.Source != event.SourceCommand || d.Kind != event.CommandTask || d.DeliveryKey != "command/task/2077/k-1" ||
+	if d.Source != event.SourceCommand || d.Kind != event.CommandTask || d.DeliveryKey != "command/task/7/k-1" ||
 		d.RequestKey != d.DeliveryKey || d.Scope != "" {
-		t.Errorf("delivery %+v, want a command keyed command/task/2077/k-1 with no scope", d)
+		t.Errorf("delivery %+v, want a command keyed command/task/7/k-1 with no scope", d)
 	}
 	ev, err := event.Parse(event.Delivery{Source: d.Source, Body: d.Body})
 	if err != nil {
 		t.Fatalf("the stored body does not parse: %v", err)
 	}
-	want := event.Command{Key: "k-1", Task: testTaskKey, Name: event.CommandStart, Agent: "claude-opus"}
+	want := event.Command{Key: "k-1", Task: testTaskID, Name: event.CommandStart, Agent: "claude-opus"}
 	if !reflect.DeepEqual(*ev.Command, want) || ev.DeliveryKey != d.DeliveryKey {
 		t.Errorf("stored command %+v (%s), want %+v", *ev.Command, ev.DeliveryKey, want)
 	}
@@ -172,7 +172,7 @@ func TestCommandAskIsStored(t *testing.T) {
 			if err := json.Unmarshal(f.accepted[0].Body, &stored); err != nil {
 				t.Fatal(err)
 			}
-			if want := (event.Command{Key: "k-4", Task: testTaskKey, Name: event.CommandAsk, Text: text}); !reflect.DeepEqual(stored, want) {
+			if want := (event.Command{Key: "k-4", Task: testTaskID, Name: event.CommandAsk, Text: text}); !reflect.DeepEqual(stored, want) {
 				t.Errorf("stored %+v, want %+v", stored, want)
 			}
 		})
@@ -190,7 +190,7 @@ func TestCommandDoIsStored(t *testing.T) {
 	if err := json.Unmarshal(f.accepted[0].Body, &stored); err != nil {
 		t.Fatal(err)
 	}
-	if want := (event.Command{Key: "k-5", Task: testTaskKey, Name: event.CommandDo, Text: "wrap the call"}); !reflect.DeepEqual(stored, want) {
+	if want := (event.Command{Key: "k-5", Task: testTaskID, Name: event.CommandDo, Text: "wrap the call"}); !reflect.DeepEqual(stored, want) {
 		t.Errorf("stored %+v, want %+v", stored, want)
 	}
 }
@@ -204,7 +204,7 @@ func TestCommandRetractMessageIsStored(t *testing.T) {
 	if err := json.Unmarshal(f.accepted[0].Body, &stored); err != nil {
 		t.Fatal(err)
 	}
-	if want := (event.Command{Key: "k-6", Task: testTaskKey, Name: event.CommandRetract, Message: 12}); !reflect.DeepEqual(stored, want) {
+	if want := (event.Command{Key: "k-6", Task: testTaskID, Name: event.CommandRetract, Message: 12}); !reflect.DeepEqual(stored, want) {
 		t.Errorf("stored %+v, want %+v", stored, want)
 	}
 }
@@ -215,7 +215,7 @@ func TestCommandKeyRepeatedIsADuplicate(t *testing.T) {
 	postCommand(api, commandsPath, "k-1", `{"command":"cancel"}`)
 	rec := postCommand(api, commandsPath, "k-1", `{"command":"close"}`)
 	check(t, rec, http.StatusAccepted, `{"task_id":7,`+
-		`"delivery_key":"command/task/2077/k-1","duplicate":true}`+"\n")
+		`"delivery_key":"command/task/7/k-1","duplicate":true}`+"\n")
 	if len(f.accepted) != 1 || !strings.Contains(string(f.accepted[0].Body), `"cancel"`) {
 		t.Errorf("stored %d deliveries, want only the first command", len(f.accepted))
 	}

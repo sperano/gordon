@@ -14,7 +14,7 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// transcriptTask is the task key of dispatch()'s run.
+// transcriptTask is the Gordon id of dispatch()'s run.
 const transcriptTask = 5
 
 // entry is a transcript row as the tests compare it: no id or time.
@@ -307,10 +307,6 @@ func TestTaskTranscriptOrdersAndPages(t *testing.T) {
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusRunning), taskRow(6, store.StatusRunning)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	gordonID, _, err := s.TaskByKey(ctx, transcriptTask)
-	if err != nil {
-		t.Fatal(err)
-	}
 	base := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
 	// Read in recording order, whatever their time, two at one time.
 	for _, e := range []struct {
@@ -323,7 +319,7 @@ func TestTaskTranscriptOrdersAndPages(t *testing.T) {
 	}
 	read := func(after int64, limit int) ([]string, []int64) {
 		t.Helper()
-		recs, err := s.TaskTranscript(ctx, gordonID, after, limit)
+		recs, err := s.TaskTranscript(ctx, transcriptTask, after, limit)
 		if err != nil {
 			t.Fatalf("TaskTranscript = %v", err)
 		}
@@ -352,7 +348,7 @@ func TestTaskTranscriptOrdersAndPages(t *testing.T) {
 	if got, _ := read(foreign, 10); !reflect.DeepEqual(got, []string{"b1", "b2"}) {
 		t.Fatalf("after another task's entry: %v, want the later b1 b2", got)
 	}
-	if _, err := s.TaskTranscript(ctx, gordonID+100, 0, 10); !errors.Is(err, store.ErrNoTask) {
+	if _, err := s.TaskTranscript(ctx, transcriptTask+100, 0, 10); !errors.Is(err, store.ErrNoTask) {
 		t.Fatalf("unknown task: %v, want ErrNoTask", err)
 	}
 }
@@ -545,11 +541,7 @@ func TestTranscriptGrants(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rs.Close()
-	gordonID, _, err := owner.TaskByKey(ctx, transcriptTask)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if recs, err := rs.TaskTranscript(ctx, gordonID, 0, 10); err != nil || len(recs) != 2 {
+	if recs, err := rs.TaskTranscript(ctx, transcriptTask, 0, 10); err != nil || len(recs) != 2 {
 		t.Fatalf("receiver TaskTranscript = %d records, %v; want the message and the run", len(recs), err)
 	}
 	if rt, err := ws.RecentTranscript(ctx, transcriptTask, nil, 10); err != nil || len(rt.Entries) != 2 {

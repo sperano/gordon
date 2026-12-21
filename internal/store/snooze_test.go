@@ -30,13 +30,13 @@ func snoozeStore(t *testing.T) (owner, web *store.Store, dbURL string) {
 	return owner, web, dbURL
 }
 
-// setStatus puts the task keyed id in status, as Gordon's decisions do.
+// setStatus puts Gordon task id in status, as Gordon's decisions do.
 func setStatus(t *testing.T, dbURL string, id int64, status store.TaskStatus) {
 	t.Helper()
 	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE id = $1`, id, string(status))
 }
 
-// snoozeOf reads the task keyed id's snooze and open blockers.
+// snoozeOf reads Gordon task id's snooze and open blockers.
 func snoozeOf(t *testing.T, s *store.Store, id int64) (store.Snooze, int) {
 	t.Helper()
 	v, err := s.TaskView(ctx, gordonID(t, s, id))
@@ -56,7 +56,7 @@ func inbox(t *testing.T, s *store.Store) []int64 {
 	}
 	var out []int64
 	for _, v := range views {
-		out = append(out, v.Row.Key)
+		out = append(out, v.Row.ID)
 	}
 	slices.Sort(out)
 	return out
@@ -180,7 +180,7 @@ func TestInboxReadyToMergeLeavesOutSnoozedTasksOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(views) != 1 || views[0].Row.Key != 103 {
+	if len(views) != 1 || views[0].Row.ID != 103 {
 		t.Fatalf("ready to merge inbox = %+v, want only 103", views)
 	}
 }

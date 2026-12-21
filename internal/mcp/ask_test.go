@@ -13,7 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// newAskFixture is the fixture with own task 2080's ask token.
+// newAskFixture is the fixture with own task 7's ask token.
 func newAskFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := newFixture(t)
@@ -171,7 +171,7 @@ func TestAskTokenReadsAnyTask(t *testing.T) {
 		t.Fatalf("read_transcript 11: %+v, read %v", r, f.store.read)
 	}
 	f.store.relations[11] = []store.RelatedTask{{Kind: store.RelatedParent, ID: 8, Row: parentRow},
-		{Kind: store.RelatedSubtask, ID: 10, Row: store.TaskRow{Key: 2200, Title: "other"}}}
+		{Kind: store.RelatedSubtask, ID: 10, Row: store.TaskRow{ID: 10, Title: "other"}}}
 	r = f.call(ToolListRelations, `{"task_id":11}`)
 	want := `{"task_id":11,"relations":[` +
 		`{"kind":"parent","task":{"id":8,"project":"gordon","title":"M1","status":"backlog","mode":"do","agent":""}},` +
@@ -267,7 +267,7 @@ func TestAskTokenWritesOnTheAskedTask(t *testing.T) {
 		{Key: "mcp-create_subtasks-r2", Task: ownTask, Name: event.CommandCreateSubtasks, Subtasks: &event.CommandSubtasks{
 			Items: []event.CommandNewSubtask{{Title: "Look", Mode: event.SubtaskDo}}}},
 		{Key: "mcp-set_relation-r3", Task: ownTask, Name: event.CommandSetRelation,
-			Relation: &event.CommandRelation{Kind: event.RelationRelated, Other: 2074}},
+			Relation: &event.CommandRelation{Kind: event.RelationRelated, Other: 8}},
 		{Key: "mcp-set_flag-r4", Task: ownTask, Name: event.CommandSetFlag,
 			Flag: &event.CommandFlag{Name: event.FlagLocal, Set: true}},
 		{Key: "mcp-move_task-mine", Task: ownTask, Name: event.CommandMove, Project: "dummy"},
@@ -334,18 +334,18 @@ func TestAskTokenMovesOnlyItsTaskOrACreatedSubtask(t *testing.T) {
 	if msg := f.callError(ToolMoveTask, `{"project":"dummy","task_id":8}`); msg != "task 8 is neither your task nor a subtask you created" {
 		t.Fatalf("parent move: %q", msg)
 	}
-	if len(cmds.accepted) != 1 || cmds.accepted[0].Task != 2108 {
+	if len(cmds.accepted) != 1 || cmds.accepted[0].Task != 9 {
 		t.Fatalf("commands %+v", cmds.accepted)
 	}
 }
 
 // anyTaskCases are the tasks an ask reaches besides its own, by Gordon
-// id with their task key: its parent (8), an unrelated task (10) and a
+// id: its parent (8), an unrelated task (10) and a
 // task two relations away (11).
 var anyTaskCases = []struct {
 	id  string
 	key int64
-}{{"8", 2074}, {"10", 2200}, {"11", 2300}}
+}{{"8", 8}, {"10", 10}, {"11", 11}}
 
 // checkReachesAnyTask calls tool with args of each of anyTaskCases' ids
 // and wants each accepted on its task, one command named name each, and

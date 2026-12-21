@@ -135,7 +135,7 @@ func TestStateReaderReadsAGordonBranchsReadiness(t *testing.T) {
 	if err != nil || len(st.Readiness) != 1 {
 		t.Fatalf("state %+v, %v", st, err)
 	}
-	if rd := st.Readiness[0]; rd.Task.ID != 900 || rd.Task.GordonID != 900 {
+	if rd := st.Readiness[0]; rd.Task.ID != 900 {
 		t.Errorf("task %+v, want task 900 with Gordon id 900", rd.Task)
 	}
 	if !slices.Contains(f.reads, "kelos task.spe.quebec/task=900") || !slices.Contains(f.reads, "linked 900@vigie") {

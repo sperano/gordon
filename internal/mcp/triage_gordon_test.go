@@ -11,14 +11,14 @@ import (
 )
 
 // gordonTriageID is the Gordon id of a triage task Gordon filed itself,
-// its task key its Gordon id.
+
 const gordonTriageID = 300
 
 // withGordonTriage adds the Gordon-only triage task of triageFP, open, to
 // a triage fixture.
 func withGordonTriage(f *fixture) {
-	f.store.rows[gordonTriageID] = gordonRow{gordonTriageID, store.TaskRow{Project: "gordon", Title: "again",
-		Status: store.StatusBacklog}}
+	f.store.rows[gordonTriageID] = store.TaskRow{Project: "gordon", Title: "again",
+		Status: store.StatusBacklog}
 	f.store.labelled["cluster-triage"] = append(f.store.labelled["cluster-triage"], []store.LabelledTask{
 		{ID: 299, Project: "gordon", Title: "other fingerprint", Status: store.StatusDone, Description: triageFP + "Again"},
 		{ID: gordonTriageID, Project: "gordon", Title: "again", Status: store.StatusBacklog,
@@ -54,7 +54,7 @@ func TestFindTriageTasksGordonReadFails(t *testing.T) {
 }
 
 // TestTriageMovesAndRelatesGordonsOwnFiling: a task labelled
-// cluster-triage is moved and related by its task key (its Gordon id for
+// cluster-triage is moved and related by its Gordon id (also for
 // one Gordon filed); one without the label is refused.
 func TestTriageMovesAndRelatesGordonsOwnFiling(t *testing.T) {
 	f, cmds := triageFixture(t)
@@ -79,12 +79,12 @@ func TestTriageMovesAndRelatesGordonsOwnFiling(t *testing.T) {
 	}
 }
 
-// TestTriageMovesAnImportedTaskByItsTaskKey: an imported triage task
-// (Gordon 20) is reached by its task key, its former Vikunja id 2500.
-func TestTriageMovesAnImportedTaskByItsTaskKey(t *testing.T) {
+// TestTriageMovesAnImportedTaskByItsGordonID: an imported triage task
+// (Gordon 20) is reached by its Gordon id.
+func TestTriageMovesAnImportedTaskByItsGordonID(t *testing.T) {
 	f, cmds := triageFixture(t)
 	accepted(t, f.call(ToolMoveTask, `{"project":"gordon","task_id":20,"request_id":"m1"}`))
-	want := []event.Command{{Key: "mcp-move_task-m1", Task: 2500, Name: event.CommandMove, Project: "gordon"}}
+	want := []event.Command{{Key: "mcp-move_task-m1", Task: 20, Name: event.CommandMove, Project: "gordon"}}
 	if !reflect.DeepEqual(cmds.accepted, want) {
 		t.Fatalf("accepted %+v, want %+v", cmds.accepted, want)
 	}

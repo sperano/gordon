@@ -13,8 +13,8 @@ import (
 // 1000004, the global chat task.
 func globalChatStore() *graphtest.Store {
 	chat := view(1000004, store.StatusBacklog, 0)
-	chat.Row.Key, chat.Row.Project, chat.Row.Title, chat.Row.Mode, chat.Row.Origin =
-		0, profile.GlobalChatProject, "Global chat", store.ModeAsk, store.OriginGlobalChat
+	chat.Row.Project, chat.Row.Title, chat.Row.Mode, chat.Row.Origin =
+		profile.GlobalChatProject, "Global chat", store.ModeAsk, store.OriginGlobalChat
 	return &graphtest.Store{Views: []store.TaskView{view(1, store.StatusBacklog, 0), chat}}
 }
 

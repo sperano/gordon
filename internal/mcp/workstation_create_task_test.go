@@ -99,8 +99,8 @@ func TestWorkstationCreateTaskWithoutTaskID(t *testing.T) {
 func TestWorkstationCreateTaskWithoutTaskIDReadsNoTask(t *testing.T) {
 	f, cmds := workstationFixture(t)
 	f.store.idErr = map[int64]error{}
-	for _, r := range f.store.rows {
-		f.store.idErr[r.id] = store.ErrNoTask
+	for id := range f.store.rows {
+		f.store.idErr[id] = store.ErrNoTask
 	}
 	createdTask(t, f.call(ToolCreateTask, `{"project":"gordon","title":"T","mode":"do"}`))
 	if len(cmds.accepted) != 1 || cmds.accepted[0].NewTask.Relations != nil {
@@ -148,7 +148,7 @@ func TestWorkstationCreateTaskWithTaskID(t *testing.T) {
 	if got != (CreatedTask{Project: "gordon", RequestID: "r1", Note: createTaskNote}) {
 		t.Errorf("answer %+v", got)
 	}
-	want := []event.Command{{Key: "mcp-create_task-2080-r1", Name: event.CommandCreateTask, Project: "gordon",
+	want := []event.Command{{Key: "mcp-create_task-7-r1", Name: event.CommandCreateTask, Project: "gordon",
 		NewTask: &event.CommandNewTask{Title: "Follow-up", Mode: event.NewTaskDo,
 			Relations: []event.CommandRelation{{Kind: event.RelationRelated, Other: ownTask}}}}}
 	if !reflect.DeepEqual(cmds.accepted, want) {

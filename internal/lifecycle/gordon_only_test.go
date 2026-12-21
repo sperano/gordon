@@ -21,14 +21,11 @@ import (
 func onlyWorld(t *testing.T) (*fake, *Executor, *fakeGordon, *fakeStarts, int64) {
 	t.Helper()
 	f := newFake(t)
-	f.put(Task{ID: 5, ProjectID: 3, Title: "Imported", Index: importedID})
+	f.put(Task{ID: 5, ProjectID: 3, Title: "Imported"})
 	id := f.g.add(gordonTask{createKey: "task:3/k", desc: "<p>D</p>", row: store.TaskRow{Project: "gordon",
 		Title: "Gordon's", Agent: "claude-opus"}})
 	return f, executor(f, nil), f.g, f.starts, id
 }
-
-// importedID is the Gordon id of onlyWorld's imported task 5.
-const importedID = 105
 
 // updateKey is the delivery key of the update a's write on task id
 // stands for.
@@ -64,20 +61,20 @@ func TestTaskReadsAGordonOnlyTaskFromGordon(t *testing.T) {
 	if err := g.SetTaskLabel(ctx, id, "auto-merge", "eric", true, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := g.SetKeyedRelation(ctx, id, store.RelationActionParentTask, 5, false); err != nil {
+	if _, err := g.SetTaskRelation(ctx, id, store.RelationActionParentTask, 5, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := ex.task(ctx, id)
 	want := Task{ID: id, ProjectID: 3, Title: "Gordon's", Description: "<p>D</p>", Index: id,
 		Labels: []Label{{Title: "auto-merge", CreatedBy: User{Username: "eric"}}}, Assignees: []User{{Username: "claude-opus"}},
-		RelatedTasks: map[string][]Related{store.RelationActionParentTask: {{ID: 5, Title: "Imported", Index: importedID}}}}
+		RelatedTasks: map[string][]Related{store.RelationActionParentTask: {{ID: 5, Title: "Imported", Index: 5}}}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("task %+v, %v\nwant %+v", got, err, want)
 	}
 	f.put(Task{ID: 5, ProjectID: 3, Title: "Imported", Description: "<p>V</p>", CreatedBy: User{Username: "alice"},
 		Done: true})
 	parent, err := ex.task(ctx, 5)
-	wantParent := Task{ID: 5, ProjectID: 3, Title: "Imported", Description: "<p>V</p>", Index: importedID,
+	wantParent := Task{ID: 5, ProjectID: 3, Title: "Imported", Description: "<p>V</p>", Index: 5,
 		CreatedBy: User{Username: "alice"}, Done: true, Labels: []Label{}, Assignees: []User{},
 		RelatedTasks: map[string][]Related{store.RelationActionSubtask: {{ID: id, Title: "Gordon's", Index: id}}}}
 	if err != nil || !reflect.DeepEqual(parent, wantParent) {
@@ -350,10 +347,10 @@ func TestRelationsWithAGordonOnlyTask(t *testing.T) {
 			t.Fatalf("Recover = %v, %v; want applied", applied, err)
 		}
 	}
-	gt, _, _ := g.GordonTaskByKey(ctx, id)
-	want := []store.KeyedRelated{
-		{Kind: store.RelatedBlockedBy, Key: 5, GordonID: importedID, Project: "gordon", Title: "Imported"},
-		{Kind: store.RelatedParent, Key: 5, GordonID: importedID, Project: "gordon", Title: "Imported"}}
+	gt, _, _ := g.GordonTaskByID(ctx, id)
+	want := []store.RelatedRef{
+		{Kind: store.RelatedBlockedBy, ID: 5, Project: "gordon", Title: "Imported"},
+		{Kind: store.RelatedParent, ID: 5, Project: "gordon", Title: "Imported"}}
 	if !reflect.DeepEqual(gt.Relations, want) || len(starts.queued) != 4 {
 		t.Fatalf("relations %+v, %d updates; want %+v, 4 (both tasks of each)", gt.Relations, len(starts.queued), want)
 	}
@@ -363,7 +360,7 @@ func TestRelationsWithAGordonOnlyTask(t *testing.T) {
 	if err := ex.Execute(ctx, remove); err != nil {
 		t.Fatal(err)
 	}
-	if has, _ := g.HasKeyedRelation(ctx, 5, store.RelationActionSubtask, id); has {
+	if has, _ := g.HasTaskRelation(ctx, 5, store.RelationActionSubtask, id); has {
 		t.Fatal("the removed relation is still there")
 	}
 }

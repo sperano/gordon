@@ -78,7 +78,7 @@ func TestTaskGraphScheduleOfASequentialProject(t *testing.T) {
 func TestTaskGraphFlagsOverlappingPullRequests(t *testing.T) {
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0), view(2, store.StatusReview, 0),
 		view(3, store.StatusReview, 0), view(4, store.StatusReview, 0)},
-		PRFiles: map[int64][]string{1002: {"a.go", "b.go"}, 1003: {"b.go"}, 1004: {"c.go"}}}
+		PRFiles: map[int64][]string{2: {"a.go", "b.go"}, 3: {"b.go"}, 4: {"c.go"}}}
 	for id := int64(2); id <= 4; id++ {
 		s.Relations = append(s.Relations, store.TaskRelation{Task: id, Kind: store.RelationParent, Other: 1})
 	}

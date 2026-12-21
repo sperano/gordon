@@ -71,9 +71,8 @@ const doneBlockerID = 4096
 // waits for its blockers.
 func queueImplement(t *testing.T, dbURL string) {
 	t.Helper()
-	storetest.Exec(t, dbURL, `INSERT INTO tasks (id, task_key, project, title, status, mode)
-		OVERRIDING SYSTEM VALUE VALUES ($1, $1::bigint + $2::bigint, 'hollingsworth', '', 'queued', 'do')`,
-		implementTaskID, storetest.StaleTaskKeyOffset)
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (id, project, title, status, mode)
+		OVERRIDING SYSTEM VALUE VALUES ($1, 'hollingsworth', '', 'queued', 'do')`, implementTaskID)
 }
 
 func implementDelivery(t *testing.T) (*env, int64) {
@@ -259,7 +258,7 @@ func servePR(t *testing.T, e *env) int64 {
 	e.prs.prs[fmt.Sprintf("%s#%d", prRepository, prNumber)] = event.PullRequest{Repository: prRepository,
 		Number: prNumber, State: "open", Author: "sperano", HeadRef: run.GordonRef(gordon).Branch(),
 		HeadSHA: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", HeadRepo: prRepository, BaseRef: "main"}
-	serveLinkedTask(e, &route.PRTask{Ref: run.GordonRef(gordon), ID: implementTaskID, Agent: "claude-opus"})
+	serveLinkedTask(e, &route.PRTask{Ref: run.GordonRef(gordon), Row: true, Agent: "claude-opus"})
 	return gordon
 }
 

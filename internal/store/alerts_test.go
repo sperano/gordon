@@ -62,7 +62,7 @@ func alertPass(t *testing.T, s *store.Store, now time.Time) store.AlertPassed {
 }
 
 // triageTask inserts an open (or closed) cluster-triage task whose
-// description holds description, and returns its task key.
+// description holds description, and returns its Gordon id.
 func labelledTask(t *testing.T, dbURL, description, status string) int64 {
 	t.Helper()
 	var id int64

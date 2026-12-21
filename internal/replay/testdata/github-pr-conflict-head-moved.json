@@ -73,7 +73,7 @@
       "ref": {
         "id": 4401
       },
-      "id": 4401,
+      "row": true,
       "agent": "claude-opus"
     }
   },

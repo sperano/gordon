@@ -137,7 +137,7 @@ type stream struct {
 	after int64
 	// task is the JSON of the task summary last sent.
 	task []byte
-	// key is the task's Gordon id (store.TaskRow.Key), which its runs name.
+	// key is the task's Gordon id, which its runs name.
 	key int64
 	// runs are the followed run streams' positions, by Task UID.
 	runs map[string]int64
@@ -262,7 +262,7 @@ func (s *stream) readTask(ctx context.Context) (graph.TaskSummary, error) {
 	if err != nil {
 		return graph.TaskSummary{}, err
 	}
-	s.key = v.Row.Key
+	s.key = v.Row.ID
 	return graph.Summary(v)
 }
 

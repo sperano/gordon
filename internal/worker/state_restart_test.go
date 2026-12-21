@@ -12,16 +12,15 @@ import (
 	"github.com/sperano/gordon/internal/route"
 )
 
-// fakeLatest serves a latest run and records each read's task key and
-// Gordon id.
+// fakeLatest serves a latest run and records each read's Gordon id.
 type fakeLatest struct {
 	run   route.LatestRun
 	err   error
-	reads [][2]int64
+	reads []int64
 }
 
-func (f *fakeLatest) LatestRun(_ context.Context, task, gordonID int64) (route.LatestRun, error) {
-	f.reads = append(f.reads, [2]int64{task, gordonID})
+func (f *fakeLatest) LatestRun(_ context.Context, task int64) (route.LatestRun, error) {
+	f.reads = append(f.reads, task)
 	return f.run, f.err
 }
 
@@ -31,23 +30,23 @@ func restartEvent() event.Event {
 		Command: &event.Command{Name: event.CommandRestart, Task: 5}}
 }
 
-// gordonTaskFive is task 5 read from its row, Gordon id 9.
+// gordonTaskFive is task 5 read from its row.
 func gordonTaskFive() *fakeTasks {
-	return &fakeTasks{tasks: map[int64]event.Task{5: {ID: 5, GordonID: 9}}, comments: map[int64][]event.TaskComment{}}
+	return &fakeTasks{tasks: map[int64]event.Task{5: {ID: 5}}, comments: map[int64][]event.TaskComment{}}
 }
 
 // TestStateReaderReadsTheLatestRunOfARestart: a restart reads the task's
-// latest run by its task key and Gordon id; another command reads none.
+// latest run by its Gordon id; another command reads none.
 func TestStateReaderReadsTheLatestRunOfARestart(t *testing.T) {
 	cfg := profile.Defaults()
-	latest := &fakeLatest{run: route.LatestRun{Name: "grdn-9-sillage-impl-opus", InboxID: 41, Finished: true}}
+	latest := &fakeLatest{run: route.LatestRun{Name: "grdn-5-sillage-impl-opus", InboxID: 41, Finished: true}}
 	st, err := StateReader{Config: cfg, Tasks: gordonTaskFive(), Latest: latest}.Read(context.Background(),
 		restartEvent(), replay.Ledger{})
 	if err != nil || st.LatestRun == nil || !reflect.DeepEqual(*st.LatestRun, latest.run) {
 		t.Fatalf("latest run %+v, %v; want %+v", st.LatestRun, err, latest.run)
 	}
-	if !reflect.DeepEqual(latest.reads, [][2]int64{{5, 9}}) {
-		t.Errorf("reads %v, want task 5, Gordon id 9", latest.reads)
+	if !reflect.DeepEqual(latest.reads, []int64{5}) {
+		t.Errorf("reads %v, want task 5", latest.reads)
 	}
 	cancel := restartEvent()
 	cancel.Command.Name = event.CommandCancel

@@ -18,7 +18,7 @@ const conflictRun = "pr-0123abcd-conflict-4-89abcdef-01234567"
 func failedRuns() fakeRuns {
 	r := runs()
 	r[conflictRun] = store.RunInfo{Name: conflictRun, Family: run.PRConflict, TaskUID: "uid-2",
-		Identity: run.Identity{Family: run.PRConflict, TaskID: 7, GordonTaskID: 43}}
+		Identity: run.Identity{Family: run.PRConflict, TaskID: 7, GordonTaskID: 7}}
 	return r
 }
 
@@ -41,7 +41,7 @@ func TestFailedNotices(t *testing.T) {
 			Namespace: "kelos-agents", Drafted: true, Restartable: true}},
 		{"private conflict", conflictRun, true, true, notice.PRFailedInfo{Task: conflictRun, Message: "backoff limit of " + conflictRun,
 			Trigger: "/gordon", Conflict: true, Namespace: "kelos-agents",
-			TaskURL: "https://gordon.example/tasks/43", Restartable: true}},
+			TaskURL: "https://gordon.example/tasks/7", Restartable: true}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

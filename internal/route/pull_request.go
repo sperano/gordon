@@ -121,7 +121,7 @@ func (r Router) review(ev event.Event, proj profile.Project, st State, led Ledge
 	case r.carryReviews(&fd, proj, pr, st.BaseUpdate):
 	default:
 		if t, ok := prTask(&fd, pr, st); ok {
-			r.reviewRuns(&fd, proj, pr, t.GordonID(), led)
+			r.reviewRuns(&fd, proj, pr, t.Ref.ID, led)
 		}
 	}
 	return fd

@@ -1,7 +1,7 @@
 package store
 
 // Test seeding: SeedTasks writes task rows under the Gordon ids a test
-// names (TaskRow.Key), so a test sets up the rows a decision then reads.
+// names (TaskRow.ID), so a test sets up the rows a decision then reads.
 // Gordon itself never writes a task this way: its rows take their ids
 // from the sequence.
 
@@ -18,14 +18,7 @@ import (
 // tasks' relations at once could each delete what the other inserts.
 const taskSyncLock = "gordon-task-seed"
 
-// seedTaskKeyOffset is added to a seeded row's id to give its task_key,
-// as storetest.StaleTaskKeyOffset (which this package cannot import):
-// only the previous release's receivers read task_key, so a row whose
-// key differs from its id catches a query of this release that still
-// does.
-const seedTaskKeyOffset int64 = 1 << 40
-
-// SeedTasks upserts rows (the last row of a task key wins; an existing
+// SeedTasks upserts rows (the last row of a Gordon id wins; an existing
 // row keeps its status, a new one takes the row's or the backlog) and makes
 // rels the whole set of relations touching those tasks: every other one
 // touching them is deleted, except one with a task Gordon created (it has
@@ -58,16 +51,16 @@ func (s *Store) SeedTasks(ctx context.Context, rows []TaskRow, rels []TaskRelati
 	return changed, err
 }
 
-// lastPerTask keeps each task key's last row, in first-seen order.
+// lastPerTask keeps each Gordon id's last row, in first-seen order.
 func lastPerTask(rows []TaskRow) []TaskRow {
 	at := map[int64]int{}
 	var out []TaskRow
 	for _, r := range rows {
-		if i, ok := at[r.Key]; ok {
+		if i, ok := at[r.ID]; ok {
 			out[i] = r
 			continue
 		}
-		at[r.Key] = len(out)
+		at[r.ID] = len(out)
 		out = append(out, r)
 	}
 	return out
@@ -106,15 +99,15 @@ func manualSteps(status string) string {
 func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 	args := taskArgs(rows)
 	inserted, err := tx.Exec(ctx, `INSERT INTO tasks
-			(id, task_key, project, title, status, mode, agent, effort, flag_local, flag_manual_steps,
+			(id, project, title, status, mode, agent, effort, flag_local, flag_manual_steps,
 				flag_fix_suggestions, cores, memory, description, flag_auto_merge, origin)
 		OVERRIDING SYSTEM VALUE
-		SELECT v, v + $16::bigint, p, ti, s, m, coalesce(nullif(a, ''), ps.default_agent), coalesce(nullif(e, ''), ps.default_effort),
+		SELECT v, p, ti, s, m, coalesce(nullif(a, ''), ps.default_agent), coalesce(nullif(e, ''), ps.default_effort),
 			l, `+manualSteps("u.s")+`, coalesce(ps.fix_suggestions, $15), c, mem, d, am, o
 		FROM `+taskColumns+` LEFT JOIN project_settings ps ON ps.project = u.p
 		WHERE NOT EXISTS (SELECT 1 FROM tasks t WHERE t.id = u.v)
 		ORDER BY ord
-		ON CONFLICT (id) DO NOTHING`, append(args, DefaultFixSuggestions, seedTaskKeyOffset)...)
+		ON CONFLICT (id) DO NOTHING`, append(args, DefaultFixSuggestions)...)
 	if err != nil {
 		return 0, err
 	}
@@ -148,7 +141,7 @@ func taskArgs(rows []TaskRow) []any {
 		descriptions                           []*string
 	)
 	for _, r := range rows {
-		ids, projects, titles = append(ids, r.Key), append(projects, r.Project), append(titles, r.Title)
+		ids, projects, titles = append(ids, r.ID), append(projects, r.Project), append(titles, r.Title)
 		statuses, modes = append(statuses, string(r.Status)), append(modes, string(r.Mode))
 		ags, efforts = append(ags, r.Agent), append(efforts, r.Effort)
 		locals, manuals = append(locals, r.Local), append(manuals, r.ManualSteps)
@@ -173,7 +166,7 @@ type edge struct {
 func replaceRelations(ctx context.Context, tx pgx.Tx, rows []TaskRow, rels []TaskRelation) error {
 	scope := make([]int64, len(rows))
 	for i, r := range rows {
-		scope[i] = r.Key
+		scope[i] = r.ID
 	}
 	gordon, err := gordonIDs(ctx, tx, append(scope, relationIDs(rels)...))
 	if err != nil {
@@ -253,7 +246,7 @@ func gordonEdges(gordon map[int64]int64, rels []TaskRelation) []edge {
 	return out
 }
 
-// CloseSeeded sets the status of the open rows of the given task keys
+// CloseSeeded sets the status of the open rows of the given Gordon ids
 // (none with an empty list) to status, a closed one, and returns how many
 // changed: a row already closed keeps its status, which Gordon's
 // decision of the close set.
@@ -277,11 +270,11 @@ func (s *Store) CloseSeeded(ctx context.Context, keys []int64, status TaskStatus
 	return n, err
 }
 
-// syncedIDs are the rows' task keys.
+// syncedIDs are the rows' Gordon ids.
 func syncedIDs(rows []TaskRow) []int64 {
 	out := make([]int64, len(rows))
 	for i, r := range rows {
-		out[i] = r.Key
+		out[i] = r.ID
 	}
 	return out
 }

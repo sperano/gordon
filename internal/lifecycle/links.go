@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 )
@@ -24,10 +23,10 @@ type Links struct {
 // taskPages is the web app's path of the task pages, /tasks/{id}.
 const taskPages = "/tasks/"
 
-// TaskIDs reads the task row of a Gordon id, with its Gordon id;
-// pgx.ErrNoRows when there is none.
+// TaskIDs reads the task row of a Gordon id; store.ErrNoTask when there
+// is none.
 type TaskIDs interface {
-	TaskByKey(ctx context.Context, key int64) (int64, store.TaskRow, error)
+	TaskByID(ctx context.Context, id int64) (store.TaskRow, error)
 }
 
 // MayLink is whether a notice of the task taskID can carry a
@@ -42,14 +41,14 @@ func (l Links) TaskPage(ctx context.Context, taskID int64) (string, error) {
 	if !l.MayLink(taskID) {
 		return "", nil
 	}
-	id, _, err := l.Tasks.TaskByKey(ctx, taskID)
+	_, err := l.Tasks.TaskByID(ctx, taskID)
 	switch {
-	case errors.Is(err, pgx.ErrNoRows):
+	case errors.Is(err, store.ErrNoTask):
 		return "", nil
 	case err != nil:
 		return "", fmt.Errorf("reading the task row: %w", err)
 	}
-	return l.page(id), nil
+	return l.page(taskID), nil
 }
 
 // page is the web app's page of Gordon task id.

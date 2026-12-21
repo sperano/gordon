@@ -257,7 +257,7 @@ func TestChatDraftOnTheGlobalChatTask(t *testing.T) {
 	if err := h.ex.Execute(context.Background(), untaskedChat(t)); err != nil {
 		t.Fatal(err)
 	}
-	want := store.AskDraft{TaskID: globalKey, Key: "global-chat/web-chat-1/assistant", Author: "claude-opus",
+	want := store.AskDraft{TaskID: globalID, Key: "global-chat/web-chat-1/assistant", Author: "claude-opus",
 		Body: "First.\n\nSecond."}
 	if got := h.store.drafts[len(h.store.drafts)-1]; got != want {
 		t.Errorf("last draft %+v, want %+v", got, want)

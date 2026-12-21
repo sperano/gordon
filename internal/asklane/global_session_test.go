@@ -78,7 +78,7 @@ func managedHarness(s kelos.Session, rt *fakeRuntime, g *fakeGlobal) *harness {
 }
 
 func replaceHold(body string) store.TranscriptEntry {
-	return store.TranscriptEntry{TaskID: globalKey, Key: store.AskHoldKey(sessionName, chatValue) + "1",
+	return store.TranscriptEntry{TaskID: globalID, Key: store.AskHoldKey(sessionName, chatValue) + "1",
 		Source: store.SourceGordon, Kind: store.KindNotice, Author: noticeAuthor, Detail: HoldDetail, Ref: sessionName,
 		Body: body}
 }
@@ -142,11 +142,11 @@ func TestChatRefreshFailureGoesAhead(t *testing.T) {
 	if err := h.ex.Execute(context.Background(), untaskedChat(t)); err != nil {
 		t.Fatal(err)
 	}
-	refresh := store.TranscriptEntry{TaskID: globalKey, Key: "ask-refresh/" + sessionName + "/" + chatValue,
+	refresh := store.TranscriptEntry{TaskID: globalID, Key: "ask-refresh/" + sessionName + "/" + chatValue,
 		Source: store.SourceGordon, Kind: store.KindNotice, Author: noticeAuthor, Detail: RefreshFailedDetail,
 		Ref: sessionName, Body: "Gordon could not refresh Session ask-gordon's clones before this turn " +
 			"(exec: exit status 1): the turn went ahead with them as they were."}
-	owner := store.TranscriptEntry{TaskID: globalKey, Key: "global-chat/web-chat-1/owner", Source: store.SourceGordon,
+	owner := store.TranscriptEntry{TaskID: globalID, Key: "global-chat/web-chat-1/owner", Source: store.SourceGordon,
 		Kind: store.KindOwnerMessage, Author: owner, Detail: ReplyDetail, Body: "what changed?"}
 	expectNotices(t, h.store, refresh, owner)
 	if len(h.store.entries) != 1 {

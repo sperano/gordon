@@ -16,22 +16,18 @@ func TestTranscriptRecordsCarryTheirKey(t *testing.T) {
 	if _, err := s.SeedTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	gordonID, _, err := s.TaskByKey(ctx, transcriptTask)
-	if err != nil {
-		t.Fatal(err)
-	}
 	const key = "command/task/5/web-k"
 	msg := store.TranscriptEntry{TaskID: transcriptTask, Key: key, Source: store.SourceGordon, Kind: store.KindOwnerMessage,
 		Author: "eric", Detail: "do", Ref: "message/42", Body: "go"}
 	refused := store.TranscriptEntry{TaskID: transcriptTask, Key: key + "/refused", Source: store.SourceGordon,
 		Kind: store.KindNotice, Author: "gordon", Detail: "refused task-done", Body: "do was refused: task-done"}
 	completeWith(t, s, "k1", route.Decision{Outcome: route.Ignore}, store.Transcript{Entries: []store.TranscriptEntry{msg, refused}})
-	if last, err := s.LastMessages(ctx, []int64{gordonID}); err != nil || len(last) != 1 || last[0].Entry.Key != key {
+	if last, err := s.LastMessages(ctx, []int64{transcriptTask}); err != nil || len(last) != 1 || last[0].Entry.Key != key {
 		t.Fatalf("LastMessages = %+v, %v; want the message with its key", last, err)
 	}
 	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (task_key, source, kind, body) VALUES ($1, 'vikunja', 'comment', 'x')`,
 		transcriptTask)
-	recs, err := s.TaskTranscript(ctx, gordonID, 0, 10)
+	recs, err := s.TaskTranscript(ctx, transcriptTask, 0, 10)
 	if err != nil || len(recs) != 3 {
 		t.Fatalf("TaskTranscript = %+v, %v; want three records", recs, err)
 	}

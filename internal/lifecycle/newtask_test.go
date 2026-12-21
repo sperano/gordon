@@ -38,13 +38,13 @@ func specAction(t *testing.T, spec route.NewTaskSpec) action.Action {
 }
 
 // typedWorld is an executor whose store holds tasks 40 (running) and 41
-// (Gordon ids 140 and 141), imported from Vikunja, creating in Gordon,
+// imported from Vikunja, creating in Gordon,
 // with a first-message queue.
 func typedWorld(t *testing.T) (*fake, *Executor, *fakeGordon, *fakeStarts) {
 	t.Helper()
 	f := newFake(t)
-	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent", Index: 140})
-	f.put(Task{ID: 41, ProjectID: 3, Title: "Blocker", Index: 141})
+	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
+	f.put(Task{ID: 41, ProjectID: 3, Title: "Blocker"})
 	f.g.setStatus(40, store.StatusRunning)
 	return f, executor(f, nil), f.g, f.starts
 }
@@ -61,7 +61,7 @@ func onlyCreated(t *testing.T, g *fakeGordon) int64 {
 
 // TestCreateTask: the task is created in Gordon alone, under the
 // action's create key, with its typed fields, its labels as Gordon's
-// user made them and its relations by task key, and once done the action
+// user made them and its relations by Gordon id, and once done the action
 // is recovered as applied.
 func TestCreateTask(t *testing.T) {
 	_, ex, g, _ := typedWorld(t)
@@ -74,16 +74,16 @@ func TestCreateTask(t *testing.T) {
 	}
 	id := onlyCreated(t, g)
 	got := g.get(id)
-	want := gordonTask{createKey: "task:3/" + newTaskCmdKey, desc: "<p>Do it.</p>", row: store.TaskRow{Key: id,
+	want := gordonTask{createKey: "task:3/" + newTaskCmdKey, desc: "<p>Do it.</p>", row: store.TaskRow{ID: id,
 		Project: "hollingsworth", Title: "Fix the parser", Status: store.StatusBacklog, Mode: store.ModeDo,
 		Agent: "claude-opus", Effort: "high", Cores: "cores:8", Memory: "memory:16", Account: "primary", Local: true},
 		labels: []store.TaskLabel{{Title: "chain", CreatedBy: gordon}, {Title: route.LocalLabel, CreatedBy: gordon}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("task %+v\nwant %+v", got, want)
 	}
-	gt, _, _ := g.GordonTaskByKey(ctx, id)
-	wantRels := []store.KeyedRelated{{Kind: store.RelatedBlockedBy, Key: 41, GordonID: 141, Project: "gordon", Title: "Blocker"},
-		{Kind: store.RelatedParent, Key: 40, GordonID: 140, Project: "gordon", Title: "Parent"}}
+	gt, _, _ := g.GordonTaskByID(ctx, id)
+	wantRels := []store.RelatedRef{{Kind: store.RelatedBlockedBy, ID: 41, Project: "gordon", Title: "Blocker"},
+		{Kind: store.RelatedParent, ID: 40, Project: "gordon", Title: "Parent"}}
 	if !reflect.DeepEqual(gt.Relations, wantRels) {
 		t.Fatalf("relations %+v, want %+v", gt.Relations, wantRels)
 	}
@@ -177,7 +177,7 @@ func TestCreateTaskResumesAfterALostStep(t *testing.T) {
 		t.Fatalf("first Execute = %v, want the inbox failure", err)
 	}
 	id := onlyCreated(t, g)
-	if _, err := g.SetKeyedRelation(ctx, id, store.RelationActionBlocked, 41, true); err != nil {
+	if _, err := g.SetTaskRelation(ctx, id, store.RelationActionBlocked, 41, true); err != nil {
 		t.Fatal(err)
 	}
 	starts.fail = nil
@@ -187,7 +187,7 @@ func TestCreateTaskResumesAfterALostStep(t *testing.T) {
 	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	if has, _ := g.HasKeyedRelation(ctx, id, store.RelationActionBlocked, 41); !has || len(g.ids()) != 1 || len(starts.queued) != 1 {
+	if has, _ := g.HasTaskRelation(ctx, id, store.RelationActionBlocked, 41); !has || len(g.ids()) != 1 || len(starts.queued) != 1 {
 		t.Fatalf("blocked %v, %d tasks, %d queued; want related again, one task, its start", has, len(g.ids()),
 			len(starts.queued))
 	}
@@ -222,7 +222,7 @@ func TestCreateTaskLeavesADoneTaskAlone(t *testing.T) {
 	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	if gt, _, _ := g.GordonTaskByKey(ctx, id); len(gt.Relations) != 0 || len(starts.queued) != 0 {
+	if gt, _, _ := g.GordonTaskByID(ctx, id); len(gt.Relations) != 0 || len(starts.queued) != 0 {
 		t.Fatalf("relations %+v, queued %v; want none", gt.Relations, starts.keys())
 	}
 }

@@ -13,12 +13,12 @@ import (
 )
 
 // withMoves is withSubtasks whose agent created subtask 9 (task
-// key 2108) and a proposal not created yet, with projects gordon and dummy
+// key 9) and a proposal not created yet, with projects gordon and dummy
 // configured.
 func withMoves(t *testing.T) (*fixture, *fakeCommands) {
 	f, cmds, subs := withSubtasks(t)
 	subs.have = route.AgentSubtasks{Items: []route.AgentSubtask{
-		{ID: 1, Subtask: 2108, TaskID: 9, State: route.ProposalApproved},
+		{ID: 1, Subtask: 9, TaskID: 9, State: route.ProposalApproved},
 		{ID: 2, State: route.ProposalProposed},
 	}}
 	projects := func(name string) bool { return name == "gordon" || name == "dummy" }
@@ -33,7 +33,7 @@ func withMoves(t *testing.T) (*fixture, *fakeCommands) {
 
 // TestMoveTaskQueuesAMove: the agent moves its own task (task_id
 // omitted or its own) or a subtask it created; each call is a move
-// command on that task's task key under the tool's key.
+// command on that Gordon id under the tool's key.
 func TestMoveTaskQueuesAMove(t *testing.T) {
 	for _, c := range []struct {
 		name, args string
@@ -42,7 +42,7 @@ func TestMoveTaskQueuesAMove(t *testing.T) {
 	}{
 		{"own task", `{"project":"dummy"}`, 7, ownTask},
 		{"own task by id", `{"project":"dummy","task_id":7}`, 7, ownTask},
-		{"created subtask", `{"project":"dummy","task_id":9,"request_id":"m1"}`, 9, 2108},
+		{"created subtask", `{"project":"dummy","task_id":9,"request_id":"m1"}`, 9, 9},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f, cmds := withMoves(t)
@@ -78,7 +78,7 @@ func TestMoveTaskRefusals(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f, cmds, subs := withSubtasks(t)
-			subs.have = route.AgentSubtasks{Items: []route.AgentSubtask{{ID: 1, Subtask: 2108, TaskID: 9}}}
+			subs.have = route.AgentSubtasks{Items: []route.AgentSubtask{{ID: 1, Subtask: 9, TaskID: 9}}}
 			if c.edit != nil {
 				c.edit(subs)
 			}
@@ -108,7 +108,7 @@ func TestMoveTaskReadFailures(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f, cmds, subs := withSubtasks(t)
-			subs.have = route.AgentSubtasks{Items: []route.AgentSubtask{{ID: 1, Subtask: 2108, TaskID: 9}}}
+			subs.have = route.AgentSubtasks{Items: []route.AgentSubtask{{ID: 1, Subtask: 9, TaskID: 9}}}
 			c.fail(f, subs)
 			if got := f.callError(ToolMoveTask, `{"project":"dummy","task_id":9}`); got != c.want {
 				t.Errorf("error %q, want %q", got, c.want)
@@ -161,7 +161,7 @@ func TestTriageMovesItsOwnFiling(t *testing.T) {
 	if got.TaskID != 20 || got.Note != wantNote {
 		t.Errorf("answer %+v, want task 20 and the move note without get_request_status, which triage lacks", got)
 	}
-	want := []event.Command{{Key: "mcp-move_task-r1", Task: 2500, Name: event.CommandMove, Project: "gordon"}}
+	want := []event.Command{{Key: "mcp-move_task-r1", Task: 20, Name: event.CommandMove, Project: "gordon"}}
 	if !reflect.DeepEqual(cmds.accepted, want) {
 		t.Fatalf("accepted %+v, want %+v", cmds.accepted, want)
 	}

@@ -24,8 +24,6 @@ const (
 	requestID   = "gordon/" + askValue
 	replyKey    = "ask/" + sessionName + "/" + askValue
 	busyDelay   = 7 * time.Second
-	// gordonTask is the Gordon id of the task keyed 2077.
-	gordonTask = 512
 )
 
 var spec = route.AskSpec{Task: 2077, Project: "gordon", Title: "Fix it", Text: "/clear why?", Variant: "claude-opus",
@@ -66,7 +64,7 @@ type harness struct {
 }
 
 func newHarness(s kelos.Session, rt *fakeRuntime) *harness {
-	h := &harness{kelos: &fakeKelos{session: s}, store: &fakeStore{gordonIDs: map[int64]int64{2077: gordonTask}}, rt: rt}
+	h := &harness{kelos: &fakeKelos{session: s}, store: &fakeStore{rows: map[int64]bool{2077: true}}, rt: rt}
 	h.ex = &Executor{Kelos: h.kelos, Store: h.store, BusyDelay: busyDelay, Author: noticeAuthor,
 		Now: func() time.Time { return at }, NewID: func() string { return "resume-1" },
 		Dial: func(ctx context.Context, pod string) (Stream, error) {
@@ -119,7 +117,7 @@ func TestAskPostedAndAnswered(t *testing.T) {
 	if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
 		t.Fatal(err)
 	}
-	wantText := "Ask from the owner on Gordon task 512 \"Fix it\" (project gordon):" +
+	wantText := "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon):" +
 		"\n\n/clear why?"
 	wantReqs := []request{{Type: reqSubscribe, HistoryBounds: true}, {Type: reqMessage, RequestID: requestID, Text: wantText}}
 	if !reflect.DeepEqual(rt.requests, wantReqs) {
@@ -503,17 +501,17 @@ func TestWaitDeadline(t *testing.T) {
 // attempt, to be retried, before touching the Session.
 func TestAskWaitsForTheTaskRow(t *testing.T) {
 	for name, c := range map[string]struct {
-		ids  map[int64]int64
+		rows map[int64]bool
 		err  error
 		want string
 	}{
-		"no row":      {ids: map[int64]int64{}, want: "task 2077 has no Gordon row yet"},
-		"read failed": {ids: map[int64]int64{2077: gordonTask}, err: errDown, want: "reading task 2077's Gordon id: down"},
+		"no row":      {rows: map[int64]bool{}, want: "task 2077 has no Gordon row yet"},
+		"read failed": {rows: map[int64]bool{2077: true}, err: errDown, want: "reading task 2077: down"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rt := &fakeRuntime{onMessage: func(request) []event { panic("posted") }}
 			h := newHarness(readySession(), rt)
-			h.store.gordonIDs, h.store.rowErr = c.ids, c.err
+			h.store.rows, h.store.rowErr = c.rows, c.err
 			err := h.ex.Execute(context.Background(), askAction(t))
 			if err == nil || err.Error() != c.want || worker.IsPermanent(err) {
 				t.Fatalf("err %v, want retryable %q", err, c.want)
@@ -543,7 +541,7 @@ func (f *fakeTokens) MintAskAs(task int64, agent string) (string, error) {
 }
 
 // TestAskCarriesItsToken: with Tokens, the message carries the asked
-// task's ask token, minted for its task key and the Session's agent
+// task's ask token, minted for its Gordon id and the Session's agent
 // (its variant), and the Gordon id to pass as task_id; an agent that is
 // no agent name gets the token without one.
 func TestAskCarriesItsToken(t *testing.T) {
@@ -561,8 +559,8 @@ func TestAskCarriesItsToken(t *testing.T) {
 			if err := h.ex.Execute(context.Background(), askActionWith(t, func(s *route.AskSpec) { s.Variant = c.variant })); err != nil {
 				t.Fatal(err)
 			}
-			want := "Ask from the owner on Gordon task 512 \"Fix it\" (project gordon).\n" +
-				"Read it with the gordon MCP tools (task_id 512), with this ask's token as `Authorization: Bearer " +
+			want := "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon).\n" +
+				"Read it with the gordon MCP tools (task_id 2077), with this ask's token as `Authorization: Bearer " +
 				c.token + "`\n\n/clear why?"
 			if len(rt.requests) != 2 || rt.requests[1].Text != want {
 				t.Fatalf("requests %+v\nwant text %q", rt.requests, want)

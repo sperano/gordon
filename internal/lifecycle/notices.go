@@ -187,7 +187,7 @@ func (e *Executor) chain() notice.Chain {
 
 // eventTask is t as a chain notice names it: its Index is its Gordon id.
 func eventTask(t Task) event.Task {
-	return event.Task{ID: t.ID, GordonID: t.Index, Title: t.Title, Index: t.Index}
+	return event.Task{ID: t.ID, Title: t.Title, Index: t.Index}
 }
 
 func (e *Executor) chainText(ctx context.Context, a action.Action, parent int64) (string, error) {

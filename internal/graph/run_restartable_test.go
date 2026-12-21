@@ -13,7 +13,7 @@ import (
 // another.
 func TestRunRestartableAnswersItsFamily(t *testing.T) {
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusReview, 0)},
-		Runs: map[int64][]store.RunView{1001: {
+		Runs: map[int64][]store.RunView{1: {
 			{Name: "grdn-1-impl", Family: "task-implement", State: "finished", Generation: 1, CreatedAt: created,
 				UpdatedAt: created},
 			{Name: "grdn-1-steps", Family: "post-merge-steps", State: "finished", Generation: 1,

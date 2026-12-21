@@ -99,7 +99,7 @@ func TestRunEndDurationNeedsBothTimes(t *testing.T) {
 }
 
 // TestClaimRunStreamsOfPullRequestRuns: a run with no task_id is
-// followed under its Gordon id's task key; one whose Gordon id names no
+// followed under its Gordon id's Gordon id; one whose Gordon id names no
 // task is not followed.
 func TestClaimRunStreamsOfPullRequestRuns(t *testing.T) {
 	s, dbURL := storetest.Open(t)

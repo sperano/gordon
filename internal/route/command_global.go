@@ -47,7 +47,7 @@ func (r Router) globalTaskCommand(ev event.Event, t event.Task) Decision {
 }
 
 // chat posts the command's text to the global Session: a chat-session
-// action valued value, for the global chat task keyed task, refused
+// action valued value, for the global chat task of Gordon id task, refused
 // without a global Session.
 func (r Router) chat(ev event.Event, task int64, value string) Decision {
 	fd := r.family(run.TaskCommand, "")

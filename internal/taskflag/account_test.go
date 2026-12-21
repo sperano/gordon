@@ -10,7 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// fakeAccounts is a store of task rows' account choices by task key,
+// fakeAccounts is a store of task rows' account choices by Gordon id,
 // recording each write; a task it lacks has no row, which reads none.
 type fakeAccounts struct {
 	rows       map[int64]string

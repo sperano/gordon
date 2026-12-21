@@ -69,7 +69,7 @@ func (p *Planned) link(b store.AlertBatchState, linked []store.AlertTaskRef) []s
 		if !counts(b, f) || slices.ContainsFunc(linked, func(t store.AlertTaskRef) bool { return t.ID == f.Task.ID }) {
 			continue
 		}
-		p.Links = append(p.Links, store.AlertLink{Task: b.TaskID, Other: f.Task.ID})
+		p.Links = append(p.Links, store.AlertLink{Task: b.Task, Other: f.Task.ID})
 		linked = append(linked, f.Task)
 	}
 	return linked

@@ -133,7 +133,7 @@ func TestTasksHideArchivedLeavesArchivedProjectsOut(t *testing.T) {
 		}
 		var out []int64
 		for _, v := range views {
-			out = append(out, v.Row.Key)
+			out = append(out, v.Row.ID)
 		}
 		slices.Sort(out)
 		return out, totals[store.TaskLane{Status: store.StatusBacklog}]

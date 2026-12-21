@@ -47,6 +47,6 @@ func (s *Server) createTaskOf(ctx context.Context, task int64, raw json.RawMessa
 	return s.createTask(ctx, task, raw)
 }
 
-// tasklessTask is the task key workstationTask answers for a
-// create_task without task_id: no task key is 0.
+// tasklessTask is the task id workstationTask answers for a
+// create_task without task_id: no Gordon id is 0.
 const tasklessTask int64 = 0

@@ -14,8 +14,8 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// testTaskKey is the task key of the fake's one task.
-const testTaskKey = 2077
+// testTaskID is the Gordon id of the fake's one task.
+const testTaskID = 7
 
 var testAt = time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
 

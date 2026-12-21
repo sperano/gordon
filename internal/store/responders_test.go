@@ -10,7 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// seedResponder records a run of family for the task keyed task on a new
+// seedResponder records a run of family for Gordon task task on a new
 // inbox row, in state, with its submission in submit ("" for none); it
 // returns the inbox row's id.
 func seedResponder(t *testing.T, dbURL, name, family string, task int64, state, submit string) int64 {

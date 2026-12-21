@@ -34,7 +34,7 @@ func TestCommandComplete(t *testing.T) {
 		t.Errorf("cancel %+v, done %+v: want task 5's live run %s cancelled, then done", cancel, done, liveRun.Name)
 	}
 
-	_, fd = decideCmd(t, r, event.Command{Name: event.CommandComplete}, route.State{Task: &event.Task{ID: 5, GordonID: 5, ProjectID: 136, Done: true}}, replay.Ledger{})
+	_, fd = decideCmd(t, r, event.Command{Name: event.CommandComplete}, route.State{Task: &event.Task{ID: 5, ProjectID: 136, Done: true}}, replay.Ledger{})
 	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonTaskDone)
 }
 

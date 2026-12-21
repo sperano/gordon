@@ -138,7 +138,7 @@ func TestRetiredKindsHaveNoWriter(t *testing.T) {
 	}
 }
 
-// TestTaskKeyNamingNoTask: a write on a task key naming no task fails
+// TestTaskKeyNamingNoTask: a write on a Gordon id naming no task fails
 // for good, with the store's ErrNoTask, writing nothing.
 func TestTaskKeyNamingNoTask(t *testing.T) {
 	f := newFake(t)
@@ -153,7 +153,7 @@ func TestTaskKeyNamingNoTask(t *testing.T) {
 		action.New(action.MarkDone, action.Task(404), "")} {
 		err := ex.Execute(ctx, a)
 		if !worker.IsPermanent(err) || !errors.Is(err, store.ErrNoTask) ||
-			err.Error() != "permanent: task key 404: "+store.ErrNoTask.Error() {
+			err.Error() != "permanent: task 404: "+store.ErrNoTask.Error() {
 			t.Errorf("%s: Execute = %v, want permanent ErrNoTask", a.Kind, err)
 		}
 		if applied, err := ex.Recover(ctx, a); !worker.IsPermanent(err) || !errors.Is(err, store.ErrNoTask) || applied {

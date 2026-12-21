@@ -10,7 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// deleteOf is a decision deleting the task keyed task, as a delete command
+// deleteOf is a decision deleting Gordon task task, as a delete command
 // makes it.
 func deleteOf(task int64) route.Decision {
 	dec := ignored()
@@ -31,7 +31,7 @@ func boardIDs(t *testing.T, s *store.Store) []int64 {
 	var out []int64
 	n := 0
 	for _, v := range views {
-		out = append(out, v.Row.Key)
+		out = append(out, v.Row.ID)
 	}
 	for _, c := range totals {
 		n += c

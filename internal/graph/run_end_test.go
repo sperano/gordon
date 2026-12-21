@@ -16,7 +16,7 @@ func TestRunEnd(t *testing.T) {
 	started := created.Add(-90 * time.Second)
 	exit := 1
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusReview, 0)},
-		Runs: map[int64][]store.RunView{1001: {
+		Runs: map[int64][]store.RunView{1: {
 			{Name: "grdn-1-review", Family: "pr-review", State: "finished", Phase: "Succeeded", Generation: 1,
 				CreatedAt: created, UpdatedAt: created, End: &store.RunEnd{Phase: "Succeeded", Message: "done",
 					Response: "verified 0 of 4 batches", Started: &started, Completed: &created, HeadSHA: "abc123",

@@ -127,7 +127,7 @@ func TestCreateTaskStoresItsAccount(t *testing.T) {
 // for none.
 func TestRunsAnswerTheirAccount(t *testing.T) {
 	s := commandStore()
-	s.Runs = map[int64][]store.RunView{1001: {
+	s.Runs = map[int64][]store.RunView{1: {
 		{Name: "grdn-1-gordon-impl-opus", Family: "task-implement", Account: "primary"},
 		{Name: "grdn-1-gordon-impl-sol", Family: "task-implement"}}}
 	wantData(t, run(t, s, `{ task(id: 1) { runs { name account } } }`),

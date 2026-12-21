@@ -15,7 +15,7 @@ import (
 // fakeSubtasks answers the own task's agent subtasks and latest run.
 type fakeSubtasks struct {
 	have route.AgentSubtasks
-	// of are the subtasks of tasks other than ownTask, by task key.
+	// of are the subtasks of tasks other than ownTask.
 	of  map[int64]route.AgentSubtasks
 	run string
 	// err fails AgentSubtasksOf.
@@ -37,7 +37,7 @@ func (f *fakeSubtasks) LatestTaskRun(context.Context, int64) (string, error) { r
 // withSubtasks is withCommands with a subtask reader.
 func withSubtasks(t *testing.T) (*fixture, *fakeCommands, *fakeSubtasks) {
 	f, cmds := withCommands(t)
-	subs := &fakeSubtasks{run: "vik-2080-gordon-impl-opus"}
+	subs := &fakeSubtasks{run: "vik-7-gordon-impl-opus"}
 	f.server = New(keyring(t), Reads{Store: f.store, Commands: cmds, Subtasks: subs}, "abc123",
 		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -113,7 +113,7 @@ func TestDerivedRequestIDIsPerRun(t *testing.T) {
 	if again := accepted(t, f.call(ToolCreateSubtasks, batchArgs)); !again.Duplicate || again.RequestID != first.RequestID {
 		t.Fatalf("retry %+v, want the first's duplicate", again)
 	}
-	subs.run = "vik-2080-gordon-wake-w1"
+	subs.run = "vik-7-gordon-wake-w1"
 	if later := accepted(t, f.call(ToolCreateSubtasks, batchArgs)); later.Duplicate || later.RequestID == first.RequestID {
 		t.Fatalf("later run %+v, want a new request", later)
 	}
@@ -133,14 +133,14 @@ func TestDerivedRequestIDIsPerRun(t *testing.T) {
 func TestDerivedRequestIDSurvivesALimitRestart(t *testing.T) {
 	f, _, subs := withSubtasks(t)
 	first := accepted(t, f.call(ToolCreateSubtasks, batchArgs))
-	for _, retry := range []string{"vik-2080-gordon-impl-opus-retry1", "vik-2080-gordon-impl-opus-retry2"} {
+	for _, retry := range []string{"vik-7-gordon-impl-opus-retry1", "vik-7-gordon-impl-opus-retry2"} {
 		subs.run = retry
 		if again := accepted(t, f.call(ToolCreateSubtasks, batchArgs)); !again.Duplicate ||
 			again.RequestID != first.RequestID {
 			t.Fatalf("%s: %+v, want the first's duplicate", retry, again)
 		}
 	}
-	subs.run = "vik-2080-gordon-wake-w1-retry1"
+	subs.run = "vik-7-gordon-wake-w1-retry1"
 	if later := accepted(t, f.call(ToolCreateSubtasks, batchArgs)); later.Duplicate {
 		t.Fatalf("a restarted wake run %+v, want a new request", later)
 	}
@@ -195,11 +195,11 @@ func TestCreateSubtaskIsOneProposal(t *testing.T) {
 }
 
 // TestWaitForSubtasksTakesGordonIDs: wait_for_subtasks queues the wake
-// request over the subtasks' task keys; an unknown id is refused.
+// request over the subtasks' Gordon ids; an unknown id is refused.
 func TestWaitForSubtasksTakesGordonIDs(t *testing.T) {
 	f, cmds, _ := withSubtasks(t)
 	a := accepted(t, f.call(ToolWaitSubtasks, `{"task_ids":[9]}`))
-	if len(cmds.accepted) != 1 || !reflect.DeepEqual(cmds.accepted[0].WaitFor, []int64{2108}) ||
+	if len(cmds.accepted) != 1 || !reflect.DeepEqual(cmds.accepted[0].WaitFor, []int64{9}) ||
 		cmds.accepted[0].Name != event.CommandWaitSubtasks || a.Note != waitNote {
 		t.Fatalf("commands %+v, answer %+v", cmds.accepted, a)
 	}

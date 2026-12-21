@@ -21,8 +21,7 @@
       "assignees": [
         "claude-opus"
       ],
-      "gordon_only": true,
-      "gordon_id": 4301
+      "gordon_only": true
     }
   },
   "ledger": {

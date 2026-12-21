@@ -79,7 +79,7 @@ func newHeldWorld(t *testing.T) *heldWorld {
 	cfg.Limits = dispatch.Limits{Default: 1}
 	backoff := worker.Backoff{Base: time.Second, Max: time.Minute}
 	w.proc = &worker.Processor{Store: s, Router: route.Router{Config: routing},
-		State: worker.StateReader{Config: routing, Tasks: worker.KeyedTasks{Config: routing, Gordon: s},
+		State: worker.StateReader{Config: routing, Tasks: worker.RowTasks{Config: routing, Gordon: s},
 			Thread: w.thread(routing), PRs: noPRs{}, Defaults: s},
 		Tasks: dispatch.Preparer{Builder: dispatch.Builder{Routing: routing, Config: cfg}},
 		Owner: "w", Concurrency: 4, LeaseTTL: heldTTL, MaxAttempts: 3, Backoff: backoff,
@@ -141,7 +141,7 @@ func (w *heldWorld) command(t *testing.T, name event.CommandName, key string) {
 // labels are the held task's labels.
 func (w *heldWorld) labels(t *testing.T) []store.TaskLabel {
 	t.Helper()
-	g, ok, err := w.store.GordonTaskByKey(ctx, heldID)
+	g, ok, err := w.store.GordonTaskByID(ctx, heldID)
 	if err != nil || !ok {
 		t.Fatalf("held task: %v, found %v", err, ok)
 	}

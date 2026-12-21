@@ -33,7 +33,7 @@ func TestStateReaderIgnoresAnotherProjectsTask(t *testing.T) {
 	if err != nil || st.PRTask == nil {
 		t.Fatalf("state %+v, %v", st, err)
 	}
-	if got := *st.PRTask; got.ID != 5 || got.GordonID() != 5 || got.Agent != "" || got.DefaultAgent != "claude-sonnet" ||
+	if got := *st.PRTask; !got.Row || got.Ref.ID != 5 || got.Agent != "" || got.DefaultAgent != "claude-sonnet" ||
 		len(got.Labels) != 0 || got.FixSuggestions || got.Resources != (route.Resources{}) {
 		t.Errorf("linked task %+v, want task 5's link with only the project's default agent", got)
 	}
