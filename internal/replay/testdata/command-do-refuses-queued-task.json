@@ -1,5 +1,5 @@
 {
-  "description": "The owner's do on a task not started whose blocker is still open waits as a start does: nothing is submitted, the row queued.",
+  "description": "The owner's do on a task queued for its open blockers is refused as on any task not started: nothing is assigned, the task stays queued.",
   "delivery": {
     "source": "command",
     "inbox_id": 44,
@@ -43,20 +43,16 @@
     ]
   },
   "expect": {
-    "outcome": "act",
+    "outcome": "ignore",
     "delivery_key": "command/task/4303/do-1",
     "request_key": "command/task/4303/do-1",
     "families": [
       {
         "family": "task-command",
         "project": "hollingsworth",
-        "outcome": "act",
-        "reason": "blocked"
+        "outcome": "ignore",
+        "reason": "task-not-started"
       }
-    ],
-    "status_change": {
-      "task_id": 4303,
-      "status": "queued"
-    }
+    ]
   }
 }

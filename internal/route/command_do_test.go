@@ -97,102 +97,51 @@ func TestCommandDoFollowsUp(t *testing.T) {
 	}
 }
 
-// TestCommandDoStartsAnUnstartedTask: a do on an open task not started
-// (no row, backlog or queued, never from the in-progress label) is its
-// start, as the start command decides it: the implementation run of
-// its agent (the project's default assigned first when it has none),
-// in the command family, with the start notice; the task is running.
-// The message is not quoted as the run's request: its implementation
-// run reads it in the transcript.
-func TestCommandDoStartsAnUnstartedTask(t *testing.T) {
-	cases := []struct {
-		name    string
-		st      route.State
-		status  string
-		actions []string
-	}{
-		{"no row", route.State{Task: fresh(5, 136, nil, "claude-opus")}, "", claimed},
-		{"backlog", route.State{Task: fresh(5, 136, nil, "claude-opus")}, route.StatusBacklog, claimed},
-		{"queued", route.State{Task: fresh(5, 136, nil, "claude-opus")}, route.StatusQueued, claimed},
-		{"the in-progress label is not read", route.State{Task: fresh(5, 136, []string{"in progress"}, "claude-opus")},
-			route.StatusBacklog, claimed},
-		{"the inert discuss label", route.State{Task: fresh(5, 136, []string{"discuss"}, "claude-opus")},
-			route.StatusBacklog, claimed},
-		{"the project's default agent assigned", route.State{Task: fresh(5, 136, nil), DefaultAgent: "claude-opus"},
-			route.StatusBacklog, append([]string{"assign:task/5:claude-opus"}, claimed...)},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			led := replay.Ledger{}
-			if c.status != "" {
-				led = rowStatus(c.status)
-			}
-			d, fd := decideDoWith(t, router(), c.st, led)
-			expectFamily(t, fd, run.TaskCommand, route.Dispatch, "")
-			if len(fd.Runs) != 1 || fd.Runs[0].Name != implName || fd.Runs[0].Branch != taskBranch {
-				t.Fatalf("runs %+v, want %s on %q", fd.Runs, implName, taskBranch)
-			}
-			if r := fd.Runs[0]; r.Identity.Family != run.TaskImplement || r.Identity.Variant != "claude-opus" ||
-				r.Identity.MessageID != 0 || r.Identity.CommentID != 0 || r.Profile.Mode != profile.ModeImplement {
-				t.Errorf("run %+v, want the %s run of claude-opus in mode %s, of no message", r, run.TaskImplement,
-					profile.ModeImplement)
-			}
-			if got := keys(fd.Actions); !slices.Equal(got, c.actions) {
-				t.Errorf("actions %v, want %v", got, c.actions)
-			}
-			expectDoStatus(t, d, route.StatusRunning)
-			if d.Requeue != nil {
-				t.Errorf("requeue %+v, want none", d.Requeue)
-			}
-		})
-	}
-}
-
-// TestCommandDoStartWaitsAndChains: on a task not started, a do waits
-// for the task's open blockers as a start does (assigning the agent,
-// the task queued), and starts a chain parent's chain (the task
-// running, requeued).
-func TestCommandDoStartWaitsAndChains(t *testing.T) {
+// TestCommandDoRefusesAnUnstartedTask: a do on an open task not started
+// (no row, backlog or queued, never from the in-progress label) is
+// refused, whatever would gate its start: only the start command starts
+// a task. Nothing is assigned, started, queued or chained, and the
+// status stays.
+func TestCommandDoRefusesAnUnstartedTask(t *testing.T) {
 	blocked := fresh(5, 136, nil, "claude-opus")
 	blocked.Relations.BlockedBy = []event.Related{{ID: 7, ProjectID: 136}}
-	unassigned := fresh(5, 136, nil)
-	unassigned.Relations.BlockedBy = blocked.Relations.BlockedBy
 	cases := []struct {
-		name     string
-		st       route.State
-		reason   string
-		actions  []string
-		status   string
-		requeued bool
+		name string
+		st   route.State
+		led  replay.Ledger
 	}{
-		{"blocked", route.State{Task: blocked}, route.ReasonBlocked, nil, route.StatusQueued, false},
-		{"blocked, the agent assigned first", route.State{Task: unassigned, DefaultAgent: "claude-opus"},
-			route.ReasonBlocked, []string{"assign:task/5:claude-opus"}, route.StatusQueued, false},
-		{"chain parent", route.State{Task: fresh(5, 136, []string{"chain"}, "claude-opus")}, route.ReasonChainStart, nil,
-			route.StatusRunning, true},
+		{"no row", route.State{Task: fresh(5, 136, nil, "claude-opus")}, replay.Ledger{}},
+		{"backlog", route.State{Task: fresh(5, 136, nil, "claude-opus")}, rowStatus(route.StatusBacklog)},
+		{"queued", route.State{Task: fresh(5, 136, nil, "claude-opus")}, rowStatus(route.StatusQueued)},
+		{"the in-progress label is not read", route.State{Task: fresh(5, 136, []string{"in progress"}, "claude-opus")},
+			rowStatus(route.StatusBacklog)},
+		{"no agent, the project's default not assigned", route.State{Task: fresh(5, 136, nil), DefaultAgent: "claude-opus"},
+			rowStatus(route.StatusBacklog)},
+		{"blocked", route.State{Task: blocked}, rowStatus(route.StatusQueued)},
+		{"chain parent", route.State{Task: fresh(5, 136, []string{"chain"}, "claude-opus")}, rowStatus(route.StatusBacklog)},
+		{"no-agent label", route.State{Task: fresh(5, 136, []string{"no-agent"}, "claude-opus")},
+			rowStatus(route.StatusBacklog)},
+		{"proposal not approved", route.State{Task: fresh(5, 136, nil, "claude-opus"),
+			AgentSubtasks: &route.AgentSubtasks{Nested: true, Own: route.ProposalProposed}}, rowStatus(route.StatusBacklog)},
+		{"a run still live", route.State{Task: fresh(5, 136, nil, "claude-opus")}, rowStatus(route.StatusBacklog, liveRun)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			d, fd := decideDoWith(t, router(), c.st, rowStatus(route.StatusBacklog))
-			expectFamily(t, fd, run.TaskCommand, route.Act, c.reason)
-			if got := keys(fd.Actions); !slices.Equal(got, nonNil(c.actions)) || len(fd.Runs) != 0 {
-				t.Errorf("actions %v runs %+v, want %v and no run", got, fd.Runs, c.actions)
+			d, fd := decideDoWith(t, router(), c.st, c.led)
+			expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonTaskNotStarted)
+			if len(fd.Runs) != 0 || len(fd.Actions) != 0 || d.Requeue != nil {
+				t.Errorf("runs %+v, actions %v, requeue %+v; want none", fd.Runs, keys(fd.Actions), d.Requeue)
 			}
-			expectDoStatus(t, d, c.status)
-			if got := d.Requeue != nil; got != c.requeued {
-				t.Errorf("requeue %+v, want requeued %v", d.Requeue, c.requeued)
-			}
+			expectDoStatus(t, d, "")
 		})
 	}
 }
 
-// TestCommandDoStartRefusals: on a task not started, a do is refused
-// as a start is: a closed task (done or won't do, whatever its row and
-// labels), the no-agent label, no agent and no default, a proposal the
-// owner has not approved, a run still live, a label-mode task (the
-// owner's start alone), or an archived row. Nothing is written and the
-// status stays.
-func TestCommandDoStartRefusals(t *testing.T) {
+// TestCommandDoClosedRefusals: a do on a closed task (done or won't do,
+// whatever its row and labels, the pr open label included) is refused
+// as task-done, and on an archived row as archived. Nothing is written
+// and the status stays.
+func TestCommandDoClosedRefusals(t *testing.T) {
 	done := fresh(5, 136, nil, "claude-opus")
 	done.Done = true
 	doneLabelled := fresh(5, 136, []string{"pr open", "discuss"}, "claude-opus")
@@ -200,36 +149,26 @@ func TestCommandDoStartRefusals(t *testing.T) {
 	wontDo := fresh(5, 136, []string{route.WontDoLabel}, "claude-opus")
 	wontDo.Done = true
 	cases := []struct {
-		name    string
-		r       route.Router
-		st      route.State
-		led     replay.Ledger
-		outcome route.Outcome
-		reason  string
+		name   string
+		st     route.State
+		led    replay.Ledger
+		reason string
 	}{
-		{"done", router(), route.State{Task: done}, rowStatus(route.StatusDone), route.Ignore, route.ReasonTaskDone},
-		{"done without a row", router(), route.State{Task: done}, replay.Ledger{}, route.Ignore, route.ReasonTaskDone},
-		{"done, row still running", router(), route.State{Task: done}, rowStatus(route.StatusRunning), route.Ignore,
+		{"done", route.State{Task: done}, rowStatus(route.StatusDone), route.ReasonTaskDone},
+		{"done without a row", route.State{Task: done}, replay.Ledger{}, route.ReasonTaskDone},
+		{"done, row still running", route.State{Task: done}, rowStatus(route.StatusRunning), route.ReasonTaskDone},
+		{"done with the pr open and discuss labels", route.State{Task: doneLabelled}, rowStatus(route.StatusDone),
 			route.ReasonTaskDone},
-		{"done with the pr open and discuss labels", router(), route.State{Task: doneLabelled}, rowStatus(route.StatusDone),
-			route.Ignore, route.ReasonTaskDone},
-		{"won't do", router(), route.State{Task: wontDo}, rowStatus(route.StatusWontDo), route.Ignore, route.ReasonTaskDone},
-		{"no-agent label", router(), route.State{Task: fresh(5, 136, []string{"no-agent"}, "claude-opus")},
-			rowStatus(route.StatusBacklog), route.Ignore, route.ReasonNoAgentLabel},
-		{"no agent and no default", router(), route.State{Task: fresh(5, 136, nil)}, rowStatus(route.StatusBacklog),
-			route.Ignore, route.ReasonNoAgentAssignee},
-		{"proposal not approved", router(), route.State{Task: fresh(5, 136, nil, "claude-opus"),
-			AgentSubtasks: &route.AgentSubtasks{Nested: true, Own: route.ProposalProposed}}, rowStatus(route.StatusBacklog),
-			route.Ignore, route.ReasonProposalNotApproved},
-		{"a run still live", router(), route.State{Task: fresh(5, 136, nil, "claude-opus")},
-			rowStatus(route.StatusBacklog, liveRun), route.Duplicate, route.ReasonRunActive},
-		{"archived", router(), route.State{Task: fresh(5, 136, nil, "claude-opus")}, archived(route.StatusBacklog),
-			route.Ignore, route.ReasonTaskArchived},
+		{"won't do", route.State{Task: wontDo}, rowStatus(route.StatusWontDo), route.ReasonTaskDone},
+		{"archived", route.State{Task: fresh(5, 136, nil, "claude-opus")}, archived(route.StatusBacklog),
+			route.ReasonTaskArchived},
+		{"archived, started", route.State{Task: fresh(5, 136, nil, "claude-opus")}, archived(route.StatusWaitingOnYou),
+			route.ReasonTaskArchived},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			d, fd := decideDoWith(t, c.r, c.st, c.led)
-			expectFamily(t, fd, run.TaskCommand, c.outcome, c.reason)
+			d, fd := decideDoWith(t, router(), c.st, c.led)
+			expectFamily(t, fd, run.TaskCommand, route.Ignore, c.reason)
 			if len(fd.Runs) != 0 || len(fd.Actions) != 0 || d.Requeue != nil {
 				t.Errorf("runs %+v, actions %v, requeue %+v; want none", fd.Runs, keys(fd.Actions), d.Requeue)
 			}
@@ -303,14 +242,14 @@ func TestCommandDoNeedsAConfiguredFreshTask(t *testing.T) {
 }
 
 // TestCommandDoReads: a do reads its fresh task, as an owner request,
-// and what a start reads (the project's defaults, the task's own
-// proposal): on a task not started it is the start.
+// and nothing a start reads (the project's defaults, the task's own
+// proposal): it never starts a task.
 func TestCommandDoReads(t *testing.T) {
 	ev, err := event.Parse(cmd(t, event.Command{Name: event.CommandDo, Text: "x"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := route.Reads{Task: 5, OwnerRequest: true, ProjectDefaults: true, AgentSubtasks: true}
+	want := route.Reads{Task: 5, OwnerRequest: true}
 	if got := router().Reads(ev); got != want {
 		t.Errorf("reads %+v, want %+v", got, want)
 	}
@@ -359,7 +298,7 @@ func TestCommandRetractMessage(t *testing.T) {
 // TestCommandDoFromAnAsk: an ask's do for the owner, on its row under its
 // key, resumes a task waiting on the owner as the owner's own do does:
 // the follow-up on its branch, named after the message; on a task not
-// started it is the start; the no-agent label refuses it alike.
+// started it is refused alike, and so it is by the no-agent label.
 func TestCommandDoFromAnAsk(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -371,7 +310,7 @@ func TestCommandDoFromAnAsk(t *testing.T) {
 		run     string
 	}{
 		{"follow-up", nil, route.StatusWaitingOnYou, run.TaskFollowUp, route.Dispatch, "", followUpName},
-		{"start", nil, route.StatusBacklog, run.TaskCommand, route.Dispatch, "", implName},
+		{"not started", nil, route.StatusBacklog, run.TaskCommand, route.Ignore, route.ReasonTaskNotStarted, ""},
 		{"no-agent label", []string{"no-agent"}, route.StatusWaitingOnYou, run.TaskFollowUp, route.Ignore,
 			route.ReasonNoAgentLabel, ""},
 	}
@@ -393,25 +332,5 @@ func TestCommandDoFromAnAsk(t *testing.T) {
 				t.Errorf("runs %+v, want %s on %q", fd.Runs, c.run, taskBranch)
 			}
 		})
-	}
-}
-
-// TestDoOnAnOpsTaskIsTheOwnersStart: a do on an unstarted ops task is
-// its start, so an ask's do (the owner's words relayed by an agent, an
-// agent's key) starts nothing (ops-not-owner), as the start command's
-// would; the owner's own do runs the target's run.
-func TestDoOnAnOpsTaskIsTheOwnersStart(t *testing.T) {
-	ask := askCmd(t, event.Command{Key: event.AskKeyPrefix + "send_do-r1", Name: event.CommandDo, Text: "go"})
-	ask.InboxID = messageID
-	d := opsRouter().DecideAuthenticated(ask, route.State{Task: opsFresh(hollingsworthID, profile.TargetCluster)}, queuedRow)
-	fd := family(t, d)
-	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonOpsNotOwner)
-	if len(fd.Runs) != 0 || d.Requeue != nil {
-		t.Fatalf("ask's do on an ops task: runs %+v, requeue %+v", fd.Runs, d.Requeue)
-	}
-	_, fd = decideDoWith(t, opsRouter(), route.State{Task: opsFresh(hollingsworthID, profile.TargetCluster)}, queuedRow)
-	if fd.Outcome != route.Dispatch || len(fd.Runs) != 1 || fd.Runs[0].Name != "grdn-5-hollingsworth-ops-opus" ||
-		fd.Runs[0].Profile.Mode != profile.ModeOps {
-		t.Fatalf("owner's do on an ops task: %s/%q runs %+v", fd.Outcome, fd.Reason, fd.Runs)
 	}
 }

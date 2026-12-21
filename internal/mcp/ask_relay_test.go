@@ -154,9 +154,9 @@ func TestRelayToolDefinitions(t *testing.T) {
 	if d := toolNamed(askToolList, ToolSendDo).Description; !strings.Contains(d, "start_task is refused (in-progress)") {
 		t.Errorf("send_do: description %q", d)
 	}
-	if d := toolNamed(askToolList, ToolSendDo).Description; !strings.Contains(d, "on a task not started, its start") ||
-		!strings.Contains(d, "on a done or won't-do task, refused") || strings.Contains(d, "plan") {
-		t.Errorf("send_do: description %q, want the start and the closed refusal, no plan", d)
+	if d := toolNamed(askToolList, ToolSendDo).Description; !strings.Contains(d, "on a task not started (backlog, queued), refused (task-not-started)") ||
+		!strings.Contains(d, "on a done or won't-do task, refused (task-done)") || strings.Contains(d, "plan") {
+		t.Errorf("send_do: description %q, want the not-started and the closed refusals, no plan", d)
 	}
 	if d := toolNamed(askToolList, ToolStartTask).Description; !strings.Contains(d, "send_do resumes it") {
 		t.Errorf("start_task: description %q", d)

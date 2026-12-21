@@ -1294,10 +1294,9 @@ const (
 	MessageModeFanOut MessageMode = "FAN_OUT"
 	// Work on the task by its agent: on a task started (or whose pull request
 	// is open), a follow-up run of its work on its branch, which waits behind
-	// the run answering the task and retract takes back until it starts; on
-	// a task not started, its start (as startTask), whose run reads the
-	// message in the transcript as part of the spec; refused on a closed task
-	// (done or won't do): ask, or file a new task.
+	// the run answering the task and retract takes back until it starts;
+	// refused on a task not started (task-not-started: startTask starts it)
+	// and on a closed task (done or won't do): ask, or file a new task.
 	MessageModeDo MessageMode = "DO"
 	// No responder: the owner's note, for the record. It joins the
 	// transcript as the owner's message and nothing else happens; no model

@@ -91,8 +91,8 @@
 		<dt>Do</dt>
 		<dd>
 			Work on the task. On a started task its agent runs on the message after the run answering the task, continuing
-			the work (amending the open pull request); on a task not started the message starts the task, and its agent
-			reads the message as part of the spec. A closed task takes no do: ask, or file a new task.
+			the work (amending the open pull request). A task not started takes no do: Start it first (ask and note work
+			meanwhile). A closed task takes no do: ask, or file a new task.
 		</dd>
 		<dt>Note</dt>
 		<dd>Recorded in the thread for you; no agent reads it.</dd>

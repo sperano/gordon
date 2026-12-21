@@ -90,12 +90,11 @@ func TestDoThroughTheProcessor(t *testing.T) {
 	}
 }
 
-// TestDoOnATaskNotStartedStartsIt: a do on a task whose start has not
-// happened (its row queued behind a blocker now done) is the task's
-// start: the implementation run, not a follow-up named after the
-// message, its row running, the message in the transcript before the
-// run event.
-func TestDoOnATaskNotStartedStartsIt(t *testing.T) {
+// TestDoOnATaskNotStartedIsRefused: a do on a task whose start has not
+// happened (its row queued behind a blocker now done) is refused in the
+// thread, with no run: only the start command starts it, and the row
+// stays queued.
+func TestDoOnATaskNotStartedIsRefused(t *testing.T) {
 	e := newEnv(t)
 	e.tasks.tasks[implementTaskID] = eligible()
 	id, _ := e.acceptWeb(t, webDo("m1", "go ahead, cover the README too"))
@@ -103,19 +102,13 @@ func TestDoOnATaskNotStartedStartsIt(t *testing.T) {
 	if state, _, lastErr := e.inboxRow(t, id); state != "done" {
 		t.Fatalf("message row %s (%s), want done", state, lastErr)
 	}
-	name := implementRun(t, e)
-	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1 AND inbox_id = $2 AND family = 'task-implement'
-		AND NOT identity ? 'message_id'`, name, id); n != 1 {
-		t.Fatalf("%d implementation runs named %s for message %d, want 1; runs %d", n, name, id,
-			e.count(t, `SELECT count(*) FROM runs`))
+	if n := e.count(t, `SELECT count(*) FROM runs`); n != 0 {
+		t.Fatalf("%d runs, want none: a do starts no task", n)
 	}
-	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1`, followUpName(t, e, id)); n != 0 {
-		t.Errorf("%d follow-up runs of the message, want none: the do started the task", n)
+	if n := e.count(t, `SELECT count(*) FROM tasks WHERE id = $1 AND status = 'queued'`, implementTaskID); n != 1 {
+		t.Errorf("the task's row is not queued any more after a refused do")
 	}
-	if n := e.count(t, `SELECT count(*) FROM tasks WHERE id = $1 AND status = 'running'`, implementTaskID); n != 1 {
-		t.Errorf("the task's row is not running after its start")
-	}
-	want := [][4]string{{"4101", "owner_message", "eric", "do"}, {"4101", "run_event", "claude-opus", "queued"}}
+	want := [][4]string{{"4101", "owner_message", "eric", "do"}, {"4101", "notice", "gordon", "refused task-not-started"}}
 	if got := e.transcriptRows(t); !reflect.DeepEqual(got, want) {
 		t.Fatalf("transcript %v, want %v", got, want)
 	}

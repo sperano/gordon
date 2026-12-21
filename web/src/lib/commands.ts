@@ -181,7 +181,8 @@ export interface RowCommandSpec {
  * under way, its pull request in review or ready to merge, or the owner's
  * answer awaited. The worker refuses a start in them, so the page offers
  * none, and a do there is a follow-up of the task's work. A queued task
- * (a start waiting) and an idle one are not started.
+ * (a start waiting) and an idle one are not started: the worker refuses a
+ * do on them.
  */
 export const STARTED: TaskStatus[] = ['RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU'];
 
@@ -557,7 +558,7 @@ function followUpEvents(id: string, entries: Entry[]): Entry[] {
 /** What names the task's implementation run (grdn-<task>-<project>-impl-<variant>, a retry of it -retry<n>) in a run event's ref. */
 const IMPL_RUN = /-impl-/;
 
-/** The run events of the task's implementation run after the entry of message: the run a do on a task not started starts. One before the message is another start's. */
+/** The run events of the task's implementation run after the entry of message: the run a do on a task not started started, in a thread from before Gordon refused one. One before the message is another start's. */
 function implEventsAfter(message: Entry, entries: Entry[]): Entry[] {
 	const from = entries.findIndex((e) => e.id === message.id);
 	if (from < 0) {
@@ -582,10 +583,10 @@ const RUN_PROGRESS: Record<string, Pick<Progress, 'label' | 'tone'>> = {
  * (the notice keyed by it), an ask answered or still answering (its reply
  * is keyed ask/<session>/<task>/<key>), a do's follow-up run queued,
  * started or ended; a queued one can be retracted until it starts. A do
- * on a task not started starts the task instead: without a follow-up
- * run, the implementation run's events after the message say how far it
- * got, and it is not retractable as a message (the task is cancelled
- * instead).
+ * on a task not started, in a thread from before Gordon refused one,
+ * started the task instead: without a follow-up run, the implementation
+ * run's events after the message say how far it got, and it is not
+ * retractable as a message (the task is cancelled instead).
  */
 export function progressOf(entry: Entry, entries: Entry[]): Progress | undefined {
 	if (!sentThroughGordon(entry) || !entry.key) {
@@ -648,9 +649,7 @@ const CLOSED: TaskStatus[] = ['DONE', 'WONT_DO'];
 /** What a do message does, by how the worker decides it (route's cmdDo). */
 export const DO_HINTS = {
 	work: "Do: the task's agent runs on this message, after the run answering the task.",
-	start: "Do: the task is not started, so this message starts it: its agent reads the message as part of the task's spec.",
-	maybe:
-		"Do: the task is not started: its agent works on this message on the pull request's branch while the pull request is open, else this message starts the task, its agent reading it as part of the spec.",
+	notStarted: 'Do: the task is not started, so Gordon refuses a do on it. Start it first; ask and note work meanwhile.',
 	closed: 'Do: the task is closed, so Gordon refuses a do on it. Ask instead, or file a new task.',
 	archived: 'Do: the task is archived (read-only), so Gordon refuses a do on it.'
 } as const;
@@ -658,23 +657,17 @@ export const DO_HINTS = {
 /**
  * What a do message would do on the task as the page shows it: the worker
  * decides it as a `/gordon` comment (cmdDo), a follow-up of the task's
- * work once it is started (or its pull request is open), and the task's
- * start otherwise, its agent reading the message as part of the spec. On
- * a closed task Gordon refuses it (the API's messageModes leaves do out
- * there). The page cannot see whether a listed pull request is open, so
- * a task not started that has one may go either way. An archived task is
- * read-only: Gordon refuses a do on it (route's ReasonTaskArchived),
- * whatever its status.
+ * work once it is started, and refuses it on a task not started (only
+ * Start starts one) or closed: the API's messageModes leaves do out
+ * there, and this says why. An archived task is read-only: Gordon
+ * refuses a do on it (route's ReasonTaskArchived), whatever its status.
  */
-export function doHint(status: TaskStatus, pullRequests: Pick<PullRequest, 'number'>[], archived = false): string {
+export function doHint(status: TaskStatus, archived = false): string {
 	if (archived) {
 		return DO_HINTS.archived;
 	}
 	if (CLOSED.includes(status)) {
 		return DO_HINTS.closed;
 	}
-	if (STARTED.includes(status)) {
-		return DO_HINTS.work;
-	}
-	return pullRequests.length > 0 ? DO_HINTS.maybe : DO_HINTS.start;
+	return STARTED.includes(status) ? DO_HINTS.work : DO_HINTS.notStarted;
 }

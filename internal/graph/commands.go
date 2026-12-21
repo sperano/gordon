@@ -50,12 +50,13 @@ var ErrFanOutOff = errors.New("fan-out needs two ask sessions: the task's projec
 
 // messageModes are the reply box's responders for a message to a task of
 // project: do then note in a configured project, and the ask lane first
-// where the project has one; without do on a closed task (done or won't
-// do), where the worker refuses one. A task of a project the configuration
+// where the project has one; do only on a started task (running, in
+// review, ready to merge or waiting on the owner): the worker refuses one
+// on a task not started (the start command starts it) or closed. A task of a project the configuration
 // lacks takes none: the worker decides no command on it. FAN_OUT, which
 // the reply box does not send, is not among them: sendMessage checks it
 // itself (checkFanOut).
-func (r *Resolver) messageModes(project string, closed bool) []MessageMode {
+func (r *Resolver) messageModes(project string, started bool) []MessageMode {
 	proj, ok := r.Routing.ProjectNamed(project)
 	if !ok {
 		return []MessageMode{}
@@ -64,7 +65,7 @@ func (r *Resolver) messageModes(project string, closed bool) []MessageMode {
 	if proj.AskSession != nil {
 		modes = append(modes, MessageModeAsk)
 	}
-	if !closed {
+	if started {
 		modes = append(modes, MessageModeDo)
 	}
 	return append(modes, MessageModeNote)
@@ -76,7 +77,7 @@ func (r *Resolver) taskMessageModes(v store.TaskView) []MessageMode {
 	if v.Row.Origin == store.OriginGlobalChat {
 		return r.globalMessageModes()
 	}
-	return r.messageModes(v.Row.Project, v.Row.Closed())
+	return r.messageModes(v.Row.Project, v.Row.Started())
 }
 
 // relationKinds are the command relation kind of each schema kind.

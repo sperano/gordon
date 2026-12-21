@@ -59,7 +59,7 @@ func (p Preparer) Prepare(ctx context.Context, inboxID int64, ev event.Event, st
 			if quotesTask(rn.Identity.Family) {
 				task := rn.Identity.TaskID
 				if _, ok := transcripts[task]; !ok {
-					transcripts[task], briefs[task] = p.transcript(ctx, task, ev, st, *dec, rn.Identity.Family), p.brief(ctx, task)
+					transcripts[task], briefs[task] = p.transcript(ctx, task, ev), p.brief(ctx, task)
 				}
 				in.Transcript, in.Brief = transcripts[task], briefs[task]
 			}
@@ -112,15 +112,9 @@ func notRunning(dec *route.Decision) {
 
 // transcript renders the end of the task's transcript, leaving out the
 // entry of the delivery being decided (an earlier attempt's decision may
-// have recorded it): the prompt quotes that event on its own. The one
-// exception is the implementation run a do started (route.Router.cmdDo):
-// its prompt quotes the description, so the message is the transcript's
-// newest entry. The entry is not recorded yet when the run is prepared
-// (the worker records the decision's transcript after), so it is
-// rendered from the delivery itself, as transcript.Of records it, on
-// every attempt. A failed read renders transcript.NoteUnavailable.
-func (p Preparer) transcript(ctx context.Context, taskID int64, ev event.Event, st route.State, dec route.Decision,
-	family run.Family) string {
+// have recorded it): the prompt quotes that event on its own. A failed
+// read renders transcript.NoteUnavailable.
+func (p Preparer) transcript(ctx context.Context, taskID int64, ev event.Event) string {
 	if p.Transcripts == nil {
 		return transcript.NoteUnavailable
 	}
@@ -134,32 +128,7 @@ func (p Preparer) transcript(ctx context.Context, taskID int64, ev event.Event, 
 	if err != nil {
 		return transcript.NoteUnavailable
 	}
-	if startedByDo(ev, family) {
-		if m, ok := p.doMessage(taskID, ev, st, dec); ok {
-			t.Entries = append(t.Entries, m)
-		}
-	}
 	return transcript.Prompt(t, p.Builder.Config.transcriptMax())
-}
-
-// startedByDo reports the implementation run a do on a task not started
-// decided (route.Router.cmdDo).
-func startedByDo(ev event.Event, family run.Family) bool {
-	return family == run.TaskImplement && ev.Command != nil && ev.Command.Name == event.CommandDo
-}
-
-// doMessage is the do's owner_message entry on task taskID as the
-// decision records it (transcript.Of: the owner's, or an ask's relay for
-// the owner), at the delivery's received time; false when the decision
-// records none on that task.
-func (p Preparer) doMessage(taskID int64, ev event.Event, st route.State, dec route.Decision) (store.TranscriptRecord, bool) {
-	for _, e := range transcript.Of(p.Builder.Routing, ev, st, dec).Entries {
-		if e.TaskID == taskID && e.Kind == store.KindOwnerMessage {
-			return store.TranscriptRecord{At: ev.ReceivedAt, Source: e.Source, Kind: e.Kind, Author: e.Author,
-				Detail: e.Detail, Ref: e.Ref, Body: e.Body, Key: e.Key}, true
-		}
-	}
-	return store.TranscriptRecord{}, false
 }
 
 func reject(fd *route.FamilyDecision, err error) {

@@ -167,3 +167,17 @@ func TestTaskRowClosed(t *testing.T) {
 		}
 	}
 }
+
+// TestTaskRowStarted: a running, in-review, ready-to-merge or
+// waiting-on-the-owner task is started; a task not started yet (backlog,
+// queued) or closed is not.
+func TestTaskRowStarted(t *testing.T) {
+	for status, want := range map[store.TaskStatus]bool{
+		store.StatusBacklog: false, store.StatusQueued: false, store.StatusRunning: true, store.StatusWaitingOnYou: true,
+		store.StatusReview: true, store.StatusReadyToMerge: true, store.StatusDone: false, store.StatusWontDo: false,
+	} {
+		if got := (store.TaskRow{Status: status}).Started(); got != want {
+			t.Errorf("TaskRow{Status: %s}.Started() = %v, want %v", status, got, want)
+		}
+	}
+}

@@ -46,10 +46,6 @@ func TestTaskRunsLeadWithTheGordonID(t *testing.T) {
 			_, fd := decideDo(t, router(), messageID, fresh(5, 136, nil, "claude-opus"), led)
 			return fd
 		}},
-		{"do on a task not started", "sillage-impl-opus", true, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
-			_, fd := decideDo(t, router(), messageID, fresh(5, 136, nil, "claude-opus"), led)
-			return fd
-		}},
 		{"wake", "sillage-wake-w3", true, func(t *testing.T, led replay.Ledger) route.FamilyDecision {
 			led.Tasks = rowStatus(route.StatusRunning).Tasks
 			return router().DecideAuthenticated(gordonCmd(t, wake), wakeState(openTask(nil, "claude-opus")), led).Families[0]

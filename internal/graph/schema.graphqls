@@ -448,10 +448,9 @@ enum MessageMode {
   """
   Work on the task by its agent: on a task started (or whose pull request
   is open), a follow-up run of its work on its branch, which waits behind
-  the run answering the task and retract takes back until it starts; on
-  a task not started, its start (as startTask), whose run reads the
-  message in the transcript as part of the spec; refused on a closed task
-  (done or won't do): ask, or file a new task.
+  the run answering the task and retract takes back until it starts;
+  refused on a task not started (task-not-started: startTask starts it)
+  and on a closed task (done or won't do): ask, or file a new task.
   """
   DO
   """
@@ -585,8 +584,10 @@ type Task {
   awaitingApproval: Boolean!
   """
   The responders the reply box offers for the task: DO then NOTE, and
-  ASK first when the task's project has an ask lane; without DO on a
-  closed task (done or won't do), where the worker refuses one; ASK
+  ASK first when the task's project has an ask lane; DO only on a started
+  task (running, in review, ready to merge or waiting on the owner): the
+  worker refuses one on a task not started (startTask starts it) or
+  closed; ASK
   alone on the global chat task (none without a global Session); empty
   for a task of a project the configuration does not name, where the
   worker would decide no message. FAN_OUT is not listed: sendMessage refuses it on a task whose

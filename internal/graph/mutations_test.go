@@ -154,27 +154,29 @@ func TestSendMessageKeyRepeatedIsOneMessage(t *testing.T) {
 	}
 }
 
-// TestMessageModes: an open task takes a do and a note in any configured
-// project, an ask only where the project has an ask lane, and nothing in
-// a project the configuration does not name.
+// TestMessageModes: a started task takes a do and a note in any
+// configured project, an ask only where the project has an ask lane, and
+// nothing in a project the configuration does not name.
 func TestMessageModes(t *testing.T) {
 	for project, want := range map[string]string{"gordon": `["ASK","DO","NOTE"]`, "wiki": `["DO","NOTE"]`, "gone": `[]`} {
-		v := view(1, store.StatusBacklog, 0)
+		v := view(1, store.StatusWaitingOnYou, 0)
 		v.Row.Project = project
 		s := &graphtest.Store{Views: []store.TaskView{v}}
 		wantData(t, run(t, s, `{ task(id: 1) { messageModes } }`), `{"task":{"messageModes":`+want+`}}`)
 	}
 }
 
-// TestMessageModesOfAClosedTask: a done or won't-do task offers no do
-// (the worker refuses one), keeping its ask lane and the note; every
-// other status keeps the do.
-func TestMessageModesOfAClosedTask(t *testing.T) {
-	closed := map[store.TaskStatus]bool{store.StatusDone: true, store.StatusWontDo: true}
+// TestMessageModesByStatus: a task not started (backlog, queued) or
+// closed (done, won't do) offers no do (the worker refuses one), keeping
+// its ask lane and the note; a started task (running, in review, ready
+// to merge, waiting on the owner) offers it.
+func TestMessageModesByStatus(t *testing.T) {
+	started := map[store.TaskStatus]bool{store.StatusRunning: true, store.StatusWaitingOnYou: true,
+		store.StatusReview: true, store.StatusReadyToMerge: true}
 	for _, status := range []store.TaskStatus{store.StatusBacklog, store.StatusQueued, store.StatusRunning,
 		store.StatusWaitingOnYou, store.StatusReview, store.StatusReadyToMerge, store.StatusDone, store.StatusWontDo} {
 		for project, want := range map[string]string{"gordon": `["ASK","DO","NOTE"]`, "wiki": `["DO","NOTE"]`} {
-			if closed[status] {
+			if !started[status] {
 				want = strings.Replace(want, `"DO",`, "", 1)
 			}
 			v := view(1, status, 0)

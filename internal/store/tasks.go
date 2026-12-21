@@ -119,6 +119,14 @@ var closedStatuses = []string{string(StatusDone), string(StatusWontDo)}
 // Closed reports a task closed: done or won't do.
 func (r TaskRow) Closed() bool { return slices.Contains(closedStatuses, string(r.Status)) }
 
+// startedStatuses are the statuses of a task whose start happened, as
+// the router reads them (route's startedStatuses).
+var startedStatuses = []TaskStatus{StatusRunning, StatusReview, StatusReadyToMerge, StatusWaitingOnYou}
+
+// Started reports a task whose start happened: running, in review, ready
+// to merge or waiting on the owner.
+func (r TaskRow) Started() bool { return slices.Contains(startedStatuses, r.Status) }
+
 // TaskRelation is a relation between two tasks, by Gordon id.
 type TaskRelation struct {
 	Task  int64

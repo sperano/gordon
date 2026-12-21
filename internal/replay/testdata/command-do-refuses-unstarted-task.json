@@ -1,0 +1,48 @@
+{
+  "description": "The owner's do on a task not started (its row backlog) is refused: only the start command starts a task, so no run answers it and the status stays.",
+  "delivery": {
+    "source": "command",
+    "inbox_id": 42,
+    "body": {
+      "key": "do-1",
+      "task": 4301,
+      "command": "do",
+      "text": "Also cover the README."
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4301,
+      "project_id": 3,
+      "done": false,
+      "labels": [
+        "feature"
+      ],
+      "assignees": [
+        "claude-opus"
+      ],
+      "gordon_only": true
+    }
+  },
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4301,
+        "status": "backlog"
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "ignore",
+    "delivery_key": "command/task/4301/do-1",
+    "request_key": "command/task/4301/do-1",
+    "families": [
+      {
+        "family": "task-command",
+        "project": "hollingsworth",
+        "outcome": "ignore",
+        "reason": "task-not-started"
+      }
+    ]
+  }
+}

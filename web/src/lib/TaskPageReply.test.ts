@@ -141,21 +141,27 @@ describe('TaskPage reply box', () => {
 		expect(screen.queryByRole('button', { name: 'Retract' })).toBeNull();
 	});
 
-	it('sends a do on a task not started, which starts it: the implementation run\'s events follow it, with no retract', async () => {
-		const { commands, emit } = setup(thread({ task: { ...thread().task, status: 'BACKLOG' }, pullRequests: [] }));
+	it('offers no do on a task not started, only ask and note', async () => {
+		for (const status of ['BACKLOG', 'QUEUED'] as const) {
+			cleanup();
+			setup(thread({ task: { ...thread().task, status }, messageModes: ['ASK', 'NOTE'] }));
+			await settle();
+			expect(screen.getByRole<HTMLInputElement>('radio', { name: 'do' }).disabled).toBe(true);
+			expect(screen.getByRole('radio', { name: 'do' }).parentElement?.getAttribute('title')).toBe(DO_HINTS.notStarted);
+			expect(screen.getByRole<HTMLInputElement>('radio', { name: 'ask' }).disabled).toBe(false);
+			expect(screen.getByRole<HTMLInputElement>('radio', { name: 'note' }).disabled).toBe(false);
+		}
+	});
+
+	it("still shows an old thread's do that started the task with its implementation run's progress, with no retract", async () => {
+		const { emit } = setup();
 		await settle();
-		await fireEvent.click(screen.getByRole('radio', { name: 'do' }));
-		expect(screen.getByText(DO_HINTS.start, { exact: false })).toBeTruthy();
-		await send('and wrap the call');
-		expect(commands.sendMessage).toHaveBeenCalledWith('1', 'k1', 'DO', 'and wrap the call');
-		await emit('entry', entry(10, { source: 'gordon', kind: 'owner_message', detail: 'do', ref: 'message/45', body: 'and wrap the call', key: commandKey(1001, 'k1') }));
-		expect(threadText()).toContain('do · deciding…');
+		await emit('entry', entry(10, { source: 'gordon', kind: 'owner_message', detail: 'do', ref: 'message/45', body: 'and wrap the call', key: commandKey(1001, 'k8') }));
 		await emit('entry', entry(11, { source: 'gordon', kind: 'run_event', author: 'claude-opus', detail: 'queued', ref: 'grdn-1001-gordon-impl-opus', body: '' }));
 		expect(threadText()).toContain('do · queued');
 		expect(screen.queryByRole('button', { name: 'Retract' })).toBeNull();
 		await emit('entry', entry(12, { source: 'gordon', kind: 'run_event', author: 'claude-opus', detail: 'started', ref: 'grdn-1001-gordon-impl-opus', body: '' }));
 		expect(threadText()).toContain('do → run started');
-		expect(commands.retract).not.toHaveBeenCalled();
 	});
 
 	it('offers no do on a closed task, and no plan anywhere', async () => {
@@ -511,7 +517,7 @@ describe('TaskPage command row', () => {
 		expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
 	});
 
-	it('gives a backlog task the refused do hint when archived and the start hint when not', async () => {
+	it('gives a backlog task the archived do hint when archived and the not-started hint when not, whatever its pull requests', async () => {
 		const doTitle = () => screen.getByRole('radio', { name: 'do' }).parentElement?.getAttribute('title');
 		const backlog = { ...thread().task, status: 'BACKLOG' as const };
 		setup(thread({ task: { ...backlog, archived: true }, pullRequests: [] }));
@@ -520,11 +526,11 @@ describe('TaskPage command row', () => {
 		cleanup();
 		setup(thread({ task: { ...backlog, archived: false }, pullRequests: [] }));
 		await settle();
-		expect(doTitle()).toBe(DO_HINTS.start);
+		expect(doTitle()).toBe(DO_HINTS.notStarted);
 		cleanup();
 		setup(thread({ task: { ...backlog, archived: false }, pullRequests: [{ repository: 'sperano/gordon', number: 4, url: 'https://github.com/sperano/gordon/pull/4' }] }));
 		await settle();
-		expect(doTitle()).toBe(DO_HINTS.maybe);
+		expect(doTitle()).toBe(DO_HINTS.notStarted);
 	});
 
 	it('says when Gordon did not store a command, and retries it under its key', async () => {

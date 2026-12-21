@@ -687,35 +687,33 @@ describe('a command\'s stored outcome', () => {
 describe('doHint', () => {
 	it('says a do is a follow-up of the work on a started task', () => {
 		for (const status of STARTED) {
-			expect(doHint(status, [])).toBe(DO_HINTS.work);
-			expect(doHint(status, [{ number: 4 }])).toBe(DO_HINTS.work);
+			expect(doHint(status)).toBe(DO_HINTS.work);
 		}
 	});
 
-	it('says a do starts a task not started, or works on its pull request while open, with one listed', () => {
+	it('says Gordon refuses a do on a task not started', () => {
 		for (const status of ['BACKLOG', 'QUEUED'] as TaskStatus[]) {
-			expect(doHint(status, [])).toBe(DO_HINTS.start);
-			expect(doHint(status, [{ number: 4 }])).toBe(DO_HINTS.maybe);
+			expect(doHint(status)).toBe(DO_HINTS.notStarted);
 		}
 	});
 
-	it('says Gordon refuses a do on a closed task, with or without a pull request', () => {
+	it('says Gordon refuses a do on a closed task', () => {
 		for (const status of ['DONE', 'WONT_DO'] as TaskStatus[]) {
-			expect(doHint(status, [])).toBe(DO_HINTS.closed);
-			expect(doHint(status, [{ number: 4 }])).toBe(DO_HINTS.closed);
+			expect(doHint(status)).toBe(DO_HINTS.closed);
 		}
 	});
 
-	it('says Gordon refuses a do on an archived task, closed or not, whatever its pull requests', () => {
+	it('says Gordon refuses a do on an archived task, whatever its status', () => {
 		for (const status of ['BACKLOG', 'QUEUED', 'RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU', 'DONE', 'WONT_DO'] as TaskStatus[]) {
-			expect(doHint(status, [], true)).toBe(DO_HINTS.archived);
-			expect(doHint(status, [{ number: 4 }], true)).toBe(DO_HINTS.archived);
+			expect(doHint(status, true)).toBe(DO_HINTS.archived);
 		}
 	});
 
 	it('names each outcome', () => {
 		expect(DO_HINTS.work).toBe("Do: the task's agent runs on this message, after the run answering the task.");
-		expect(DO_HINTS.start).toBe("Do: the task is not started, so this message starts it: its agent reads the message as part of the task's spec.");
+		expect(DO_HINTS.notStarted).toBe('Do: the task is not started, so Gordon refuses a do on it. Start it first; ask and note work meanwhile.');
 		expect(DO_HINTS.closed).toBe('Do: the task is closed, so Gordon refuses a do on it. Ask instead, or file a new task.');
+		expect(DO_HINTS.archived).toBe('Do: the task is archived (read-only), so Gordon refuses a do on it.');
 	});
 });
+
