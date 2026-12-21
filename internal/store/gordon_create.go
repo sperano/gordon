@@ -79,13 +79,19 @@ func (s *Store) CreateGordonTask(ctx context.Context, t NewGordonTask) (int64, b
 			t.Row.ManualSteps, DefaultFixSuggestions, t.Row.Description, t.CreateKey, t.Row.AutoMerge,
 			t.Row.Cores, t.Row.Memory, t.Row.OpsTarget, t.Row.Account).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return tx.QueryRow(ctx, `SELECT id FROM tasks WHERE create_key = $1`, t.CreateKey).Scan(&id)
+			if err := tx.QueryRow(ctx, `SELECT id FROM tasks WHERE create_key = $1`, t.CreateKey).Scan(&id); err != nil {
+				return err
+			}
+			return linkAlertTask(ctx, tx, id)
 		}
 		if err != nil {
 			return fmt.Errorf("creating task %s: %w", t.CreateKey, err)
 		}
 		created = true
-		return insertNewTaskLinks(ctx, tx, id, t)
+		if err := insertNewTaskLinks(ctx, tx, id, t); err != nil {
+			return err
+		}
+		return linkAlertTask(ctx, tx, id)
 	})
 	if err != nil {
 		return 0, false, err

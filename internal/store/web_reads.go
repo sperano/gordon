@@ -157,8 +157,8 @@ func (s *Store) TaskView(ctx context.Context, id int64) (TaskView, error) {
 	return v, err
 }
 
-// Tasks reads the tasks q selects, but the deleted ones and the global
-// chat task, each lane's most recently changed first (then the highest
+// Tasks reads the tasks q selects, excluding deleted and internal
+// orchestration tasks, each lane's most recently changed first (then the highest
 // id), ordered by status, and how many tasks each lane has in all; a lane
 // without tasks has no count.
 func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskLane]int, error) {
@@ -171,7 +171,7 @@ func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskLan
 			SELECT t.*, count(*) OVER (PARTITION BY `+lane+`) AS total,
 				row_number() OVER (PARTITION BY `+lane+` ORDER BY t.updated_at DESC, t.id DESC) AS rank
 			FROM tasks t WHERE (t.status = ANY($1) OR ($7 AND `+awaitingApproval+`)) AND ($2 = '' OR t.project = $2) AND t.deleted_at IS NULL
-				AND `+notGlobalChat+`
+				AND `+listedTask+`
 				AND NOT ($4 AND EXISTS (SELECT 1 FROM project_marks m WHERE m.project = t.project AND m.archived))
 				AND NOT ($5 AND `+notActionable+`)
 		) t WHERE t.rank <= $3
@@ -190,10 +190,10 @@ func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskLan
 	return views, totals, err
 }
 
-// notGlobalChat leaves out the global chat task (tasks t), which the
-// board, the inbox, the project list and the search never show: its page
-// is the global chat.
-const notGlobalChat = `t.origin IS DISTINCT FROM '` + string(OriginGlobalChat) + `'`
+// listedTask excludes internal orchestration records from task and project
+// lists. Their direct pages and relations remain readable.
+const listedTask = `t.origin IS DISTINCT FROM '` + string(OriginGlobalChat) +
+	`' AND (t.create_key IS NULL OR t.create_key NOT LIKE '` + AlertCreateKind + `:%')`
 
 // LaneOf is the lane of task v: ApprovalLane when split is set
 // (TaskQuery.SplitApproval) and v awaits approval, else its status's.
@@ -297,10 +297,9 @@ func scanPRLink(r pgx.CollectableRow) (PRLink, error) {
 	return l, err
 }
 
-// TaskProjects reads the projects that have tasks, ordered: the global
-// chat task's reserved project is none.
+// TaskProjects reads the projects that have listed tasks, ordered.
 func (s *Store) TaskProjects(ctx context.Context) ([]string, error) {
-	rows, err := s.pool.Query(ctx, `SELECT DISTINCT project FROM tasks t WHERE `+notGlobalChat+` ORDER BY project`)
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT project FROM tasks t WHERE `+listedTask+` ORDER BY project`)
 	if err != nil {
 		return nil, err
 	}

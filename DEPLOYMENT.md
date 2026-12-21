@@ -1130,7 +1130,33 @@ quote `{{.alerts}}`.
   `batch`, `alerts` (one Markdown line per key, in backticks) and
   `causes`: never an alert's free text. Its run ends the task waiting on
   the owner, with its run events, report and `/cost` page like any task
-  run's.
+  run's. Batch tasks
+  are omitted from the board, inbox, task search and project lists,
+  but their direct pages, relations, run events and `/cost` remain.
+  When a `cluster-triage` task is created, each whole cause key in its
+  description links it to that cause's latest batch preceding the task
+  and records a one-line notice there, atomically with task creation.
+  A retry repairs missing links using the stored task and its creation time,
+  without duplicate relations or notices. A retry of a soft-deleted triage
+  task creates no relations or batch notices. Exact-cause lookups use the GIN
+  index built before the backfill by `202612200417_alert_batch_links.sql`;
+  `202612200427_alert_batch_cause_index.sql` ensures it exists for databases
+  that already ran the earlier backfill.
+  This transactional index build deliberately takes a `SHARE` lock on
+  `alert_batches`: writes from old pods wait until the backfill commits;
+  reads continue. Lock acquisition times out after 500 ms so deployment can
+  retry; that timeout does not bound the build once locked. Build time grows
+  with batch history. The migration runner
+  commits schema changes and their version together, so it cannot use
+  `CREATE INDEX CONCURRENTLY`.
+  These are shared-cause
+  links, not proof of which run filed the task. Historical links are
+  backfilled by `202612200417_alert_batch_links.sql`, choosing the latest
+  batch preceding each triage task; tasks without matching cause keys
+  cannot be inferred.
+  Self-matches are excluded before choosing the latest batch;
+  `202612200515_alert_batch_self_fallback.sql` repairs historical cases
+  where a self-match hid an older batch for the same cause.
 - **Settling a batch.** Each alert pass also reads the open batches (at
   most `store.MaxOpenAlertBatches`, 100, the unsettled first, each
   oldest first; a settled one whose task carries the no-agent label is
@@ -3672,8 +3698,10 @@ its writes: its `move_task` moves the named task, any task, and says so
 in its description (a workstation agent's too). It also has
 `search_tasks` (`query`, `limit` from 1 to 200, default 50): task
 summaries across every project, a lone number or `#<id>` also matching
-that Gordon id; the global chat task is left out. Commands on the global
-chat task itself are refused `global-task` like any other.
+that Gordon id; the global chat task and internal alert batch tasks are
+left out.
+Commands on the global chat task itself are refused `global-task` like
+any other.
 
 ### Ask token
 

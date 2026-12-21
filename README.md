@@ -762,7 +762,7 @@ labels, ntfy and auto-merge.
   became, from its inbox row. `graphtest` is its in-memory store for tests.
   `sendMessage` takes `ASK`, `FAN_OUT` or `DO`, `retract` a Gordon
   message (its deprecated `comment` is refused), `setProjectFavorite` and `setProjectArchived` write the
-  owner's marks on a project that has tasks or is configured (`project_marks`, directly: no
+  owner's marks on a project that has listed tasks or is configured (`project_marks`, directly: no
   command), `setPriority` writes the owner's priority of a task
   (`tasks.priority`, directly: no command),
   `setTags`, `updateTag` and `deleteTag` write the owner's tags (`tags`,
