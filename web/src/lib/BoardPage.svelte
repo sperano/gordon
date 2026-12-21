@@ -173,6 +173,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
+		flex: 1;
+		min-height: 0;
 	}
 	.hint,
 	.loading {
@@ -198,6 +200,8 @@
 		display: flex;
 		align-items: flex-start;
 		gap: var(--space-3);
+		flex: 1;
+		min-height: 0;
 		overflow-x: auto;
 		padding-bottom: var(--space-2);
 	}

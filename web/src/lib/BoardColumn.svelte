@@ -94,6 +94,9 @@
 		gap: var(--space-2);
 		min-width: var(--board-column-width);
 		max-width: var(--board-column-width);
+		/* At most the board's height: the header stays, the cards scroll. */
+		max-height: 100%;
+		box-sizing: border-box;
 		padding: var(--space-3);
 		background: var(--color-surface-sunken);
 		border: 2px dashed transparent;
@@ -159,6 +162,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
+		min-height: 0;
+		overflow-y: auto;
 		list-style: none;
 		margin: 0;
 		padding: 0;

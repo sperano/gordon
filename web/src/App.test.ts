@@ -182,6 +182,21 @@ describe('App', () => {
 		expect(projects).toHaveBeenCalledTimes(1);
 	});
 
+	it.each([
+		['/board/wiki', true],
+		['/board', true],
+		['/list/wiki', false],
+		['/', false]
+	])('fits the shell to the window on %s: %s', async (pathname, fit) => {
+		const fetchFn: Fetch = async () =>
+			new Response(JSON.stringify({ data: { board: board([], [], null), projectList: [] } }), { status: 200 });
+		render(App, { loadLimits, loadProjects, pathname, load: vi.fn(async () => EMPTY), now: () => 0, fetchFn });
+		await act(() => new Promise((r) => setTimeout(r, 0)));
+		const shell = screen.getByRole('navigation', { name: 'Gordon' }).parentElement;
+		expect(shell?.classList.contains('shell')).toBe(true);
+		expect(shell?.classList.contains('fit')).toBe(fit);
+	});
+
 	it("shows a parent's page through the web API at /tasks/{id}/graph", async () => {
 		const load = vi.fn(async () => EMPTY);
 		const bodies: { query: string; variables: Record<string, unknown> }[] = [];
