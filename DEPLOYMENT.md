@@ -1843,7 +1843,9 @@ routing configuration's `policy` carries the round caps
   branch, in the variant of its linked task (below; a pull request linked
   to no task is no agent's to fix: the scan skips it and the router
   ignores it, `no-linked-task`), with the follow-up execution profile, and announces it on the pull
-  request once submitted. An episode whose run finished is run again only
+  request once submitted: a short `conflict-started` notice saying an
+  agent is resolving the conflicts, naming the Kelos Task (a limit
+  restart posts none). An episode whose run finished is run again only
   once its Task is gone (its TTL), as the legacy Task name allowed.
   A conflict whose head has an unsettled speculative resolution (Sibling
   pull requests, below) is not queued: its replay or fallback brings in
