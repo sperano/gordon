@@ -20,7 +20,7 @@ const ReasonNoMessageID = "message-without-id"
 // the only way a task gets an owner request now that imported comments
 // are not routed. It is decided on the fresh task, and the message is
 // always work on the task's run: on a task started (its row running, in
-// review or waiting on the owner) or whose pull request is open, a
+// review, ready to merge or waiting on the owner) or whose pull request is open, a
 // follow-up of its work on its branch (followsUp), a run named after the
 // message (its inbox row), which queues behind the task's responder, is
 // retracted and counts against the limits. On any other task it is

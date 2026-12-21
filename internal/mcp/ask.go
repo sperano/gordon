@@ -23,8 +23,8 @@ import (
 // comment) and no tool that declares or lists steps (only run_steps, the
 // owner's go). A run of a task starts only from what it sends for the
 // owner: a start (start_task), a restart of its failed latest run
-// (restart_task), or a do message (send_do), which starts a task not
-// started and resumes one that has already run.
+// (restart_task), or a do message (send_do), which resumes one that has
+// already run and is refused on a task not started.
 var askToolNames = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolListSubtasks,
 	ToolListAttachments, ToolGetAttachment, ToolCreateSubtask, ToolSetRelation, ToolSetFlag, ToolCreateSubtasks,
 	ToolMoveTask, ToolCreateTask, ToolGitHubRateLimits, ToolGetRequestStatus, ToolSearchTasks}

@@ -162,8 +162,8 @@ labels, ntfy and auto-merge.
   merge when green, set relation (refused with `relation-cycle` when a
   parent or a blocker would close a cycle, from the fresh task and Gordon's
   stored relations: `Store.RelationReaches`), run steps, retract queued
-  messages, ask, fan-out, do (a follow-up on a started task, else the
-  task's start, `command_do.go`), note (the owner's text recorded in the transcript,
+  messages, ask, fan-out, do (a follow-up on a started task, refused
+  `task-not-started` on a task not started, `command_do.go`), note (the owner's text recorded in the transcript,
   which no model reads), set the task's fix-suggestions flag, set the task's
   agent, set the task's cores and memory choices,
   set the task's subscription account (`set-account`, an account its agent's runner lists;
