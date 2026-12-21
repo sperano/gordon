@@ -27,9 +27,10 @@ const (
 // is not one of them.
 var Priorities = []TaskPriority{PriorityLow, PriorityNormal, PriorityHigh, PriorityUrgent}
 
-// legacyPriorityMedium is normal's former name, which the column still
-// accepts from a pod older than 202612212030_task_priority_normal.sql
-// during a rolling deployment.
+// legacyPriorityMedium is normal's former name: the rows written before
+// 202612212030_task_priority_normal.sql keep it, and the column still
+// accepts it from a pod older than that migration during a rolling
+// deployment.
 const legacyPriorityMedium = "medium"
 
 // storedPriority is the priority a tasks.priority value reads as ("" for

@@ -2983,9 +2983,11 @@ Two pages write outside the task commands; both are the owner's only.
   `gordon migrate` of this version first, or it is refused `permission
   denied`). An archived task is refused. Nothing routes on it. `TaskSummary.priority`
   reads it, null without one. v2 migration
-  `202612212030_task_priority_normal.sql` renamed `medium` to `normal`
-  (the column still accepts `medium` from an older pod during the
-  rollout, read as `NORMAL`); a client sending `MEDIUM` is refused.
+  `202612212030_task_priority_normal.sql` renamed `medium` to `normal`:
+  rows already `medium` keep it, and the column still accepts it from an
+  older pod during the rollout, both read as `NORMAL`; a client sending
+  `MEDIUM` is refused. During the rollout, an older pod fails to read a
+  task a newer pod has just set to `normal`, until it is replaced.
 - **`tags`** lists the owner's tags by name (the first 500,
   `store.MaxListedTags`), each with its color and how many tasks
   (deleted ones left out) carry it;
