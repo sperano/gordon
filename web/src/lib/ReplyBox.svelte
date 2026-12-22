@@ -2,8 +2,8 @@
 	// The thread's reply box: a message to the task's responder. Ask (the
 	// project's read-only ask lane, an answer in seconds) is the default;
 	// do is work on the task, as a `/gordon` comment is: on a started task
-	// a follow-up run of its agent, refused on a task not started or closed
-	// (doHint says why, on the disabled choice);
+	// a follow-up run of its agent; a task that takes none (not started or
+	// closed) does not list it at all, where ask and note stay listed;
 	// note only records the text in the thread, and no model reads it.
 	// Without a choice (the global chat, which only asks), the modes are
 	// not listed and the message goes to the default one.
@@ -46,7 +46,7 @@
 		ondiscard: (key: string) => void;
 		/** Without it the box has no relation picker and # is plain text. */
 		relate?: ReplyRelations;
-		/** What a do does on this task (doHint): a follow-up of a started task, else why Gordon refuses one. */
+		/** What a do does on this task (doHint): a follow-up of the task's agent, else why Gordon refuses one (archived). */
 		doHint?: string;
 		/** Why no message can be sent when modes is empty; by default, the project is not routed. */
 		offNote?: string;
@@ -76,6 +76,8 @@
 		NOTE: NOTE_HINT
 	});
 	const ALL_MODES: MessageMode[] = ['ASK', 'DO', 'NOTE'];
+	// Do is listed only where the task takes one; ask and note stay, disabled, where they are off.
+	const listed = $derived(ALL_MODES.filter((m) => m !== 'DO' || modes.includes(m)));
 
 	let text = $state('');
 	let chosen = $state<MessageMode | undefined>();
@@ -213,7 +215,7 @@
 			{#if choose}
 				<fieldset class="modes">
 					<legend>Send as</legend>
-					{#each ALL_MODES as m (m)}
+					{#each listed as m (m)}
 						<label title={MODE_HINTS[m]}>
 							<input type="radio" name="reply-mode" value={m} checked={mode === m} disabled={!modes.includes(m)} onchange={() => (chosen = m)} />
 							{MODE_LABELS[m]}

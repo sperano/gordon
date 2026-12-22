@@ -64,9 +64,10 @@ describe('ReplyBox', () => {
 		expect(screen.queryByRole('radio', { name: 'plan' })).toBeNull();
 	});
 
-	it('turns do off where the task does not take one (closed), and starts on ask', () => {
+	it('does not list do where the task does not take one (closed), and starts on ask', () => {
 		const { radio } = setup(['ASK', 'NOTE']);
-		expect(radio('do').disabled).toBe(true);
+		expect(screen.queryByRole('radio', { name: 'do' })).toBeNull();
+		expect(screen.getAllByRole('radio').map((r) => r.parentElement?.textContent?.trim())).toEqual(['ask', 'note']);
 		expect(radio('ask').checked).toBe(true);
 	});
 
@@ -182,10 +183,10 @@ describe('ReplyBox', () => {
 	});
 
 	it("says what a do does on the task: the page's hint, else a run of the agent", async () => {
-		setup(['ASK', 'DO'], [], DO_HINTS.closed);
+		setup(['ASK', 'DO'], [], DO_HINTS.archived);
 		await fireEvent.click(screen.getByRole('radio', { name: 'do' }));
-		expect(screen.getByText(/the task is closed, so Gordon refuses a do on it/)).toBeTruthy();
-		expect(screen.getByRole('radio', { name: 'do' }).parentElement?.getAttribute('title')).toBe(DO_HINTS.closed);
+		expect(screen.getByText(/the task is archived \(read-only\), so Gordon refuses a do on it/)).toBeTruthy();
+		expect(screen.getByRole('radio', { name: 'do' }).parentElement?.getAttribute('title')).toBe(DO_HINTS.archived);
 	});
 
 	it('says a do runs the agent when the page gives no hint', async () => {
@@ -214,7 +215,7 @@ describe('ReplyBox', () => {
 	it('lists the modes by default', () => {
 		setup(['ASK']);
 		expect(screen.getByRole('group', { name: 'Send as' })).toBeTruthy();
-		expect(screen.getAllByRole('radio').map((r) => r.parentElement?.textContent?.trim())).toEqual(['ask', 'do', 'note']);
+		expect(screen.getAllByRole('radio').map((r) => r.parentElement?.textContent?.trim())).toEqual(['ask', 'note']);
 	});
 });
 

@@ -214,11 +214,10 @@ describe('TaskPage stored outcomes', () => {
 		expect(commands.outcome).not.toHaveBeenCalled();
 	});
 
-	it('says why a task not started takes no do', async () => {
+	it('does not list do on a task not started', async () => {
 		setup(thread({ task: { ...thread().task, status: 'BACKLOG' }, messageModes: ['ASK', 'NOTE'] }), {});
 		await wait();
-		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'do' }).disabled).toBe(true);
-		expect(screen.getByRole('radio', { name: 'do' }).parentElement?.getAttribute('title')).toBe(DO_HINTS.notStarted);
+		expect(screen.queryByRole('radio', { name: 'do' })).toBeNull();
 	});
 
 	it('says a do on a running task runs the agent', async () => {
