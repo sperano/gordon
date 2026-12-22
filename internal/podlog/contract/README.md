@@ -11,7 +11,7 @@ step by tests:
 | --- | --- | --- |
 | [`v1/transcript.schema.json`](v1/transcript.schema.json) | JSON Schema 2020-12; the reference | `go test ./internal/podlog/contract/` |
 | this package (`*.go`) | Go types, identities, limits, `Validate` | `go test ./internal/podlog/contract/` |
-| [`web/src/run/lib/contract.ts`](../../../web/src/run/lib/contract.ts) | TypeScript types and enums, copied from Lucarne's UI | not checked against the schema in Gordon |
+| [`web/src/run/lib/contract.ts`](../../../web/src/run/lib/contract.ts) | TypeScript types and enums, copied from Lucarne's UI | `npm test` in `web/` (`src/run/lib/contract.test.ts`) |
 
 [`v1/examples/<Definition>/`](v1/examples) holds valid documents and
 [`v1/invalid/<Definition>/`](v1/invalid) documents that must be rejected,

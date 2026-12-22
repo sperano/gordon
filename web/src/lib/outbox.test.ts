@@ -103,6 +103,78 @@ describe('Outbox', () => {
 	});
 });
 
+describe('Outbox order and failures', () => {
+	/** A send that settles when the test says, with a receipt or an error. */
+	function pending() {
+		let answer!: (r: Receipt) => void;
+		let refuse!: (e: unknown) => void;
+		const send = vi.fn(() => new Promise<Receipt>((res, rej) => ((answer = res), (refuse = rej))));
+		return { send, answer: (dup = false) => answer(receipt(dup)), refuse: (e: unknown) => refuse(e) };
+	}
+
+	const states = (box: Outbox) => box.items.map((i) => [i.key, i.text, i.state]);
+
+	it('keeps the items in the order they were sent, whatever order their requests settle in', async () => {
+		const box = new Outbox(keys());
+		const [a, b, c] = [pending(), pending(), pending()];
+		const sent = [box.send('message', 'do', 'first', a.send), box.send('message', 'do', 'second', b.send), box.send('message', 'do', 'third', c.send)];
+		c.answer();
+		await sent[2];
+		expect(states(box)).toEqual([['k1', 'first', 'sending'], ['k2', 'second', 'sending'], ['k3', 'third', 'stored']]);
+		a.refuse(new Error('Gordon is unreachable'));
+		await sent[0];
+		b.answer();
+		await sent[1];
+		expect(states(box)).toEqual([['k1', 'first', 'failed'], ['k2', 'second', 'stored'], ['k3', 'third', 'stored']]);
+	});
+
+	it('keeps a retried item in its place among later ones', async () => {
+		const box = new Outbox(keys());
+		const send = vi.fn<(key: string) => Promise<Receipt>>().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(receipt());
+		await box.send('message', 'do', 'first', send);
+		await box.send('message', 'do', 'second', send);
+		await box.retry('k1');
+		expect(send.mock.calls).toEqual([['k1'], ['k2'], ['k1']]);
+		expect(states(box)).toEqual([['k1', 'first', 'stored'], ['k2', 'second', 'stored']]);
+	});
+
+	it('surfaces a rejection that is not an Error as its text, and settles the send without rejecting', async () => {
+		const box = new Outbox(keys());
+		await expect(box.send('message', 'do', 'go', () => Promise.reject('HTTP 503'))).resolves.toBeUndefined();
+		expect(box.items[0]).toMatchObject({ state: 'failed', error: 'HTTP 503', text: 'go' });
+	});
+
+	it('shows the new error of a retry that fails again, and can retry it once more', async () => {
+		const box = new Outbox(keys());
+		const send = vi
+			.fn<(key: string) => Promise<Receipt>>()
+			.mockRejectedValueOnce(new Error('offline'))
+			.mockRejectedValueOnce(new Error('Gordon did not answer in time'))
+			.mockResolvedValueOnce(receipt());
+		await box.send('message', 'do', 'go', send);
+		await box.retry('k1');
+		expect(box.items).toHaveLength(1);
+		expect(box.items[0]).toMatchObject({ key: 'k1', state: 'failed', error: 'Gordon did not answer in time' });
+		await box.retry('k1');
+		expect(send.mock.calls).toEqual([['k1'], ['k1'], ['k1']]);
+		expect(box.items[0]).toMatchObject({ state: 'stored', error: undefined });
+	});
+
+	it('shows a retry as sending until it settles, and sends it once however often it is retried meanwhile', async () => {
+		const box = new Outbox(keys());
+		const again = pending();
+		const send = vi.fn<(key: string) => Promise<Receipt>>().mockRejectedValueOnce(new Error('offline')).mockImplementationOnce(again.send);
+		await box.send('message', 'do', 'go', send);
+		const retried = box.retry('k1');
+		expect(box.items[0]).toMatchObject({ state: 'sending', error: undefined });
+		await box.retry('k1');
+		expect(send).toHaveBeenCalledTimes(2);
+		again.answer(true);
+		await retried;
+		expect(box.items[0]).toMatchObject({ state: 'stored', duplicate: true });
+	});
+});
+
 describe('Outbox fades', () => {
 	const FADE_MS = 100;
 
