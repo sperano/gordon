@@ -59,48 +59,43 @@ func cancelOf(task string, runs ...string) action.Action {
 }
 
 // TestCancelDeletesTheLiveAgentTasks: a cancel deletes the task's live
-// implementation and discuss Tasks, a limit restart, a legacy
-// spawner's and a Task labelled under the legacy prefix included, never
-// a follow-up (its role under either prefix), a finished Task or another
-// task's.
+// implementation and discuss Tasks, a limit restart and a Task labelled
+// under the legacy prefix included, never a follow-up (its role under
+// either prefix), a Vikunja-era name, a finished Task or another task's.
 func TestCancelDeletesTheLiveAgentTasks(t *testing.T) {
 	e := newEnv(t, dispatch.Limits{})
 	for _, tk := range []kelos.Task{
+		agentTask("grdn-7-gordon-impl-opus", "7", "", kelos.PhaseRunning),
+		agentTask("grdn-7-gordon-discuss-sol-retry1", "7", "", kelos.PhasePending),
+		agentTask("notask-7-gordon-impl-opus-retry1", "7", "", kelos.PhaseRunning),
+		legacyAgentTask("grdn-7-gordon-ops-opus", "7", "", kelos.PhaseRunning),
+		agentTask("grdn-7-gordon-impl-done", "7", "", kelos.PhaseSucceeded),
+		// Vikunja-era names are no longer Gordon's runs.
 		agentTask("vik-7-gordon-impl-opus", "7", "", kelos.PhaseRunning),
-		agentTask("vik-7-gordon-discuss-sol-retry1", "7", "", kelos.PhasePending),
-		// Started before the vik- scheme, labelled before the label rename.
 		legacyAgentTask("vikunja-7-gordon-opus", "7", "", kelos.PhaseRunning),
-		legacyAgentTask("vikunja-7-gordon-opus-retry1", "7", "", kelos.PhasePending),
-		legacyAgentTask("vikunja-7-gordon-sol-discuss", "7", "", kelos.PhaseRunning),
-		// Started before the task id led the name.
-		agentTask("vikunja-gordon-claude-sonnet-7", "7", "", kelos.PhaseRunning),
-		agentTask("vikunja-discuss-gordon-claude-opus-7", "7", "", kelos.PhaseSucceeded),
-		agentTask("vikunja-fu-gordon-7-c1", "7", "task-followup", kelos.PhaseRunning),
-		legacyAgentTask("vikunja-fu-gordon-7-c2", "7", "task-followup", kelos.PhaseRunning),
 		// A role under either prefix excludes the Task.
-		prefixedAgentTask(tasklabel.Prefix, tasklabel.LegacyPrefix, "vik-7-gordon-impl-mixed1", "7", "task-followup",
+		prefixedAgentTask(tasklabel.Prefix, tasklabel.LegacyPrefix, "grdn-7-gordon-impl-mixed1", "7", "task-followup",
 			kelos.PhaseRunning),
-		prefixedAgentTask(tasklabel.LegacyPrefix, tasklabel.Prefix, "vik-7-gordon-impl-mixed2", "7", "task-followup",
+		prefixedAgentTask(tasklabel.LegacyPrefix, tasklabel.Prefix, "grdn-7-gordon-impl-mixed2", "7", "task-followup",
 			kelos.PhaseRunning),
 		// Labelled under both prefixes: both selectors list it, deleted once.
-		dualPrefixAgentTask("vik-7-gordon-impl-dual", "7", kelos.PhaseRunning),
+		dualPrefixAgentTask("grdn-7-gordon-impl-dual", "7", kelos.PhaseRunning),
 		// No role label and named for the task: only the name guard skips it.
-		agentTask("vikunja-fu-gordon-7", "7", "", kelos.PhaseRunning),
-		agentTask("vikunja-gordon-claude-opus-17", "17", "", kelos.PhaseRunning),
-		legacyAgentTask("vik-17-gordon-impl-opus", "17", "", kelos.PhaseRunning),
+		agentTask("grdn-7-gordon-followup-cmt9", "7", "", kelos.PhaseRunning),
+		legacyAgentTask("grdn-17-gordon-impl-opus", "17", "", kelos.PhaseRunning),
 	} {
 		e.kelos.Put(tk)
 	}
 	c := &Canceller{Store: e.store, Kelos: e.api}
-	a := cancelOf("7", "vikunja-7-gordon-opus")
+	a := cancelOf("7", "grdn-7-gordon-impl-opus")
 	if applied, err := c.Recover(ctx, a); err != nil || applied {
 		t.Fatalf("Recover before = %v, %v", applied, err)
 	}
 	if err := c.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"vik-7-gordon-discuss-sol-retry1", "vik-7-gordon-impl-dual", "vik-7-gordon-impl-opus", "vikunja-7-gordon-opus", "vikunja-7-gordon-opus-retry1",
-		"vikunja-7-gordon-sol-discuss", "vikunja-gordon-claude-sonnet-7"}
+	want := []string{"grdn-7-gordon-discuss-sol-retry1", "grdn-7-gordon-impl-dual", "grdn-7-gordon-impl-opus",
+		"grdn-7-gordon-ops-opus", "notask-7-gordon-impl-opus-retry1"}
 	if got := e.kelos.Deletes(); !slices.Equal(got, want) {
 		t.Fatalf("deleted %v, want %v", got, want)
 	}
@@ -114,31 +109,14 @@ func TestCancelDeletesTheLiveAgentTasks(t *testing.T) {
 
 // TestAgentTaskNameMatchesEveryShape: the name guard takes the task's
 // implementation, ops, aws-apply, ansible-apply and discuss runs named
-// grdn-<Gordon id>-..., vik-<task>-..., notask-<task>-... or
-// task-<Gordon id>-..., and in
-// the two shapes before it, never a follow-up, review, conflict or
-// another task's run.
+// grdn-<Gordon id>-..., task-<Gordon id>-... or notask-<task>-..., never
+// a follow-up, review, conflict, another task's run or a Vikunja-era
+// vik- or vikunja- name.
 func TestAgentTaskNameMatchesEveryShape(t *testing.T) {
 	cases := map[string]bool{
-		"vik-7-gordon-impl-opus":                        true,
-		"vik-7-gordon-impl-opus-retry2":                 true,
-		"vik-7-gordon-discuss-sol":                      true,
-		"vik-7-hollingsworth-ops-opus":                  true,
-		"vik-7-hollingsworth-aws-apply-opus":            true,
-		"vik-7-hollingsworth-aws-apply-opus-retry1":     true,
-		"vik-17-hollingsworth-aws-apply-opus":           false,
-		"vik-7-hollingsworth-ansible-apply-opus":        true,
-		"vik-7-hollingsworth-ansible-apply-opus-retry1": true,
-		"vik-17-hollingsworth-ansible-apply-opus":       false,
-		"vik-7-gordon-followup-cmt9":                    false,
-		"vik-7-gordon-followup-4-rev9":                  false,
-		"vik-7-gordon-challenger-4-01234567":            false,
-		"vik-7-gordon-conflict-4-89abcdef-01234567":     false,
-		"vik-17-gordon-impl-opus":                       false,
-		"vik-7-gordon-impl-":                            false,
-		"vik-7-impl-opus":                               false,
 		// A restart of a run stored without a Gordon id.
 		"notask-7-gordon-impl-opus-retry1":       true,
+		"notask-7-gordon-discuss-sol":            true,
 		"notask-17-gordon-impl-opus-retry1":      false,
 		"notask-7-gordon-followup-cmt9":          false,
 		"notask-gordon-followup-4-cmt9":          false,
@@ -153,25 +131,18 @@ func TestAgentTaskNameMatchesEveryShape(t *testing.T) {
 		"task-900-impl-opus":                               false,
 		"task-x-gordon-impl-opus":                          false,
 		"grdn-900-gordon-impl-opus":                        true,
+		"grdn-900-hollingsworth-aws-apply-opus":            true,
 		"grdn-900-hollingsworth-ansible-apply-opus-retry1": true,
 		"grdn-900-gordon-followup-cmt9":                    false,
 		"grdn-900-gordon-challenger-4-01234567":            false,
+		"grdn-900-gordon-impl-":                            false,
 		"grdn-x-gordon-impl-opus":                          false,
 		"xgrdn-900-gordon-impl-opus":                       false,
-		"vikunja-7-gordon-opus":                            true,
-		"vikunja-7-gordon-opus-retry2":                     true,
-		"vikunja-7-gordon-sol-discuss":                     true,
-		"vikunja-ops-7-hollingsworth-opus":                 true,
-		"vikunja-gordon-claude-opus-7":                     true,
-		"vikunja-gordon-claude-opus-7-retry1":              true,
-		"vikunja-discuss-gordon-gpt-sol-7":                 true,
-		"vikunja-ops-hollingsworth-claude-opus-7":          true,
-		"vikunja-fu-gordon-7-c1":                           false,
-		"vikunja-fu-gordon-7":                              false,
-		"vikunja-17-gordon-opus":                           false,
-		"vikunja-gordon-claude-opus-17":                    false,
-		"vikunja-7":                                        false,
-		"vikunja-7-":                                       false,
+		// Vikunja-era names.
+		"vik-7-gordon-impl-opus":           false,
+		"vikunja-7-gordon-opus":            false,
+		"vikunja-ops-7-hollingsworth-opus": false,
+		"vikunja-gordon-claude-opus-7":     false,
 	}
 	re := agentTaskName("7")
 	for name, want := range cases {
@@ -200,7 +171,7 @@ func (r recreateOnList) List(ctx context.Context, selector string) ([]kelos.Task
 // cancellation is retried (not dead-lettered) to list it again.
 func TestCancelNeverDeletesATaskRecreatedSinceTheList(t *testing.T) {
 	e := newEnv(t, dispatch.Limits{})
-	tk := agentTask("vikunja-gordon-claude-opus-7", "7", "", kelos.PhaseRunning)
+	tk := agentTask("grdn-7-gordon-impl-opus", "7", "", kelos.PhaseRunning)
 	e.kelos.Put(tk)
 	c := &Canceller{Store: e.store, Kelos: recreateOnList{Deleter: e.api, srv: e.kelos, task: tk}}
 	err := c.Execute(ctx, cancelOf("7"))
@@ -376,9 +347,9 @@ func TestCancelListFailure(t *testing.T) {
 	for _, f := range kelosFailures {
 		t.Run(f.name, func(t *testing.T) {
 			e := newEnv(t, dispatch.Limits{})
-			e.kelos.Put(agentTask("vik-7-gordon-impl-opus", "7", "", kelos.PhaseRunning))
+			e.kelos.Put(agentTask("grdn-7-gordon-impl-opus", "7", "", kelos.PhaseRunning))
 			c := &Canceller{Store: e.store, Kelos: listFails{Deleter: e.api, err: f.err}}
-			a := cancelOf("7", "vik-7-gordon-impl-opus")
+			a := cancelOf("7", "grdn-7-gordon-impl-opus")
 			if err := c.Execute(ctx, a); !errors.Is(err, f.err) || outcome.IsPermanent(err) != f.permanent {
 				t.Fatalf("Execute = %v, want %v, permanent %v", err, f.err, f.permanent)
 			}
@@ -406,9 +377,9 @@ func TestCancelDeleteFailure(t *testing.T) {
 	for _, f := range kelosFailures {
 		t.Run(f.name, func(t *testing.T) {
 			e := newEnv(t, dispatch.Limits{})
-			e.kelos.Put(agentTask("vik-7-gordon-impl-opus", "7", "", kelos.PhaseRunning))
+			e.kelos.Put(agentTask("grdn-7-gordon-impl-opus", "7", "", kelos.PhaseRunning))
 			c := &Canceller{Store: e.store, Kelos: deleteFails{Deleter: e.api, err: f.err}}
-			err := c.Execute(ctx, cancelOf("7", "vik-7-gordon-impl-opus"))
+			err := c.Execute(ctx, cancelOf("7", "grdn-7-gordon-impl-opus"))
 			if !errors.Is(err, f.err) || outcome.IsPermanent(err) != f.permanent {
 				t.Fatalf("Execute = %v, want %v, permanent %v", err, f.err, f.permanent)
 			}

@@ -126,10 +126,13 @@ type Profile struct {
 type Project struct {
 	Name string `json:"name"`
 	// Title is the project's display name the prompts quote.
-	Title      string `json:"title,omitempty"`
-	ID         int64  `json:"id"`
-	Workspace  string `json:"workspace"`
-	Repository string `json:"repository"`
+	Title string `json:"title,omitempty"`
+	ID    int64  `json:"id"`
+	// RemovedVikunjaID is id's Vikunja-era name. Decoded, so a routing
+	// file that still sets it loads, and never read.
+	RemovedVikunjaID int64  `json:"vikunja_id,omitempty"`
+	Workspace        string `json:"workspace"`
+	Repository       string `json:"repository"`
 	// BaseRef is the Workspace's ref, the base its pull requests merge
 	// into ("" for DefaultBaseRef).
 	BaseRef      string   `json:"base_ref,omitempty"`
@@ -255,6 +258,11 @@ type Policy struct {
 	// now. Decoded, so a routing file that still sets it loads, and
 	// never read.
 	RemovedVikunjaWebURL string `json:"vikunja_web_url,omitempty"`
+	// RemovedVikunjaOwner and RemovedVikunjaServiceUser are owner's and
+	// service_user's Vikunja-era names. Decoded, so a routing file that
+	// still sets them loads, and never read.
+	RemovedVikunjaOwner       string `json:"vikunja_owner,omitempty"`
+	RemovedVikunjaServiceUser string `json:"vikunja_service_user,omitempty"`
 	// RemovedDiscussLabel named the label of the removed discuss (plan)
 	// task mode, whose runs answered read-only: a task is do, ask or a
 	// label mode now, and the label is inert. Decoded, so a routing file

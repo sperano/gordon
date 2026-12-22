@@ -213,7 +213,7 @@ func (b Builder) agentConfigs(fam Family, proj profile.Project, v VariantSpec, d
 		switch entry {
 		case AgentConfigsProject:
 			names = append(names, proj.AgentConfigs...)
-		case AgentConfigMCP, LegacyAgentConfigMCP:
+		case AgentConfigMCP:
 			if v.MCPAgentConfig != "" {
 				names = append(names, v.MCPAgentConfig)
 			}

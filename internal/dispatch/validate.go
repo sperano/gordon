@@ -99,7 +99,11 @@ func (f Family) validate() error {
 		}
 	}
 	for _, entry := range f.AgentConfigs {
-		if entry != AgentConfigsProject && entry != AgentConfigMCP && entry != LegacyAgentConfigMCP {
+		switch {
+		case entry == AgentConfigsProject || entry == AgentConfigMCP:
+		case strings.HasPrefix(entry, agentConfigExpansion):
+			return fmt.Errorf("agent config %q: unknown expansion, want %s or %s", entry, AgentConfigsProject, AgentConfigMCP)
+		default:
 			if err := parse("agent config", entry); err != nil {
 				return err
 			}
