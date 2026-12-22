@@ -157,27 +157,7 @@ type stream struct {
 
 // run writes the stream's events until it ends.
 func (s *stream) run(ctx context.Context, task graph.TaskSummary) {
-	h := s.w.Header()
-	h.Set("Content-Type", "text/event-stream")
-	h.Set("Cache-Control", "no-store")
-	h.Set("X-Accel-Buffering", "no")
-	s.w.WriteHeader(http.StatusOK)
-	if s.write(fmt.Sprintf("retry: %d\n\n", RetryMillis)) != nil {
-		return
-	}
-	if _, err := s.sendTask(task); err != nil {
-		return
-	}
-	if _, err := s.entries(ctx); err != nil {
-		s.end(err)
-		return
-	}
-	if _, err := s.followRuns(ctx); err != nil {
-		s.end(err)
-		return
-	}
-	if _, err := s.sendDrafts(ctx); err != nil {
-		s.end(err)
+	if !s.open(ctx, task) {
 		return
 	}
 	t := s.api.newTicker(PollInterval)
@@ -208,6 +188,36 @@ func (s *stream) run(ctx context.Context, task graph.TaskSummary) {
 		}
 	}
 	s.send(EventReconnect, "", struct{}{}) //nolint:errcheck // closing anyway
+}
+
+// open writes the stream's headers and its first events: the task, its
+// entries, the followed runs' output and the ask drafts; false when the
+// stream ended.
+func (s *stream) open(ctx context.Context, task graph.TaskSummary) bool {
+	h := s.w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Accel-Buffering", "no")
+	s.w.WriteHeader(http.StatusOK)
+	if s.write(fmt.Sprintf("retry: %d\n\n", RetryMillis)) != nil {
+		return false
+	}
+	if _, err := s.sendTask(task); err != nil {
+		return false
+	}
+	if _, err := s.entries(ctx); err != nil {
+		s.end(err)
+		return false
+	}
+	if _, err := s.followRuns(ctx); err != nil {
+		s.end(err)
+		return false
+	}
+	if _, err := s.sendDrafts(ctx); err != nil {
+		s.end(err)
+		return false
+	}
+	return true
 }
 
 // poll sends the task if it changed, the entries recorded since the

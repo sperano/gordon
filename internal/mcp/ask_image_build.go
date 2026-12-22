@@ -147,7 +147,14 @@ func (s *Server) submitImageBuild(ctx context.Context, task int64, raw json.RawM
 	r := buildrequest.Request{ID: askBuildID(t.ID, a.RequestID, img.Name, a.Ref), Image: img.Name,
 		Environment: img.Environment, Kind: buildrequest.KindManual, Ref: a.Ref,
 		RequestedBy: fmt.Sprintf("ask %s on task %d", agent, t.ID), Source: buildrequest.SourceAPI}
-	dup, err := ib.Store.AcceptAskImageBuild(ctx, r, t.ID, ib.Catalog)
+	return s.acceptImageBuild(ctx, ib, r, t.ID)
+}
+
+// acceptImageBuild queues build r of the ask on task and answers what
+// became of it: queued, or a duplicate of one already queued.
+func (s *Server) acceptImageBuild(ctx context.Context, ib *ImageBuilds, r buildrequest.Request,
+	task int64) (any, *toolError) {
+	dup, err := ib.Store.AcceptAskImageBuild(ctx, r, task, ib.Catalog)
 	switch {
 	case errors.Is(err, store.ErrAgentCommandLimit):
 		return nil, limitRefusal(err)

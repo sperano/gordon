@@ -149,34 +149,40 @@ func (r Router) Reads(ev event.Event) Reads {
 		_, ok := r.Config.PRProject(ev.GitHub.Repository)
 		return Reads{Readiness: ok && ev.Action == event.ActionCompleted}
 	case event.GitHubPullRequest:
-		proj, ok := r.Config.PRProject(ev.GitHub.Repository)
-		if !ok {
-			return Reads{}
-		}
-		switch ev.Action {
-		case event.ActionConflict:
-			return r.conflictReads(ev)
-		case event.ActionSiblingResolve:
-			if !ev.GitHub.Synthetic || ev.GitHub.Resolve == nil {
-				return Reads{}
-			}
-			return Reads{PullRequest: true, LinkedTask: proj.Name}
-		case event.ActionReadiness:
-			return Reads{Readiness: ev.GitHub.Synthetic}
-		}
-		reviews, links := slices.Contains(reviewActions, ev.Action), r.linksTask(ev)
-		_, major := r.majorEvent(ev)
-		out := Reads{PullRequest: reviews || links || major, Files: reviews}
-		if reviews {
-			out.LinkedTask = proj.Name
-			out.BaseUpdate = ev.Action == actionSynchronize
-		}
-		if ref, ok := run.ParseBranch(ev.GitHub.PullRequest.HeadRef); ok && links {
-			out.Steps, out.Branch = ev.Action == closedAction, ref
-		}
-		return out
+		return r.pullRequestReads(ev)
 	}
 	return Reads{}
+}
+
+// pullRequestReads are a pull request delivery's: nothing for an
+// unconfigured repository.
+func (r Router) pullRequestReads(ev event.Event) Reads {
+	proj, ok := r.Config.PRProject(ev.GitHub.Repository)
+	if !ok {
+		return Reads{}
+	}
+	switch ev.Action {
+	case event.ActionConflict:
+		return r.conflictReads(ev)
+	case event.ActionSiblingResolve:
+		if !ev.GitHub.Synthetic || ev.GitHub.Resolve == nil {
+			return Reads{}
+		}
+		return Reads{PullRequest: true, LinkedTask: proj.Name}
+	case event.ActionReadiness:
+		return Reads{Readiness: ev.GitHub.Synthetic}
+	}
+	reviews, links := slices.Contains(reviewActions, ev.Action), r.linksTask(ev)
+	_, major := r.majorEvent(ev)
+	out := Reads{PullRequest: reviews || links || major, Files: reviews}
+	if reviews {
+		out.LinkedTask = proj.Name
+		out.BaseUpdate = ev.Action == actionSynchronize
+	}
+	if ref, ok := run.ParseBranch(ev.GitHub.PullRequest.HeadRef); ok && links {
+		out.Steps, out.Branch = ev.Action == closedAction, ref
+	}
+	return out
 }
 
 // conflictReads are a synthetic conflict delivery's: the pull request and

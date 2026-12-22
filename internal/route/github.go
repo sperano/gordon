@@ -34,38 +34,62 @@ var requestActions = map[event.Kind]string{
 // implicit comment, inline comment or review, or a review bot's findings
 // (followupspawners.yaml).
 func (r Router) prComment(ev event.Event, st State, led Ledger) Decision {
+	proj, owner, gate, ok := r.prCommentGate(ev, st, led)
+	if !ok {
+		return gate
+	}
+	return r.prFollowUp(ev, st, led, proj, owner)
+}
+
+// prCommentGate returns the project of a PR follow-up request and
+// whether the owner sent it, or false and the decision of an event that
+// is no request to act on, or of a request refused, retried or already
+// handled.
+func (r Router) prCommentGate(ev event.Event, st State, led Ledger) (profile.Project, bool, Decision, bool) {
 	gh := ev.GitHub
 	proj, ok := r.Config.PRProject(gh.Repository)
 	switch {
 	case !ok:
-		return Decision{Outcome: Ignore, Reason: ReasonRepositoryNotConfigured}
+		return proj, false, Decision{Outcome: Ignore, Reason: ReasonRepositoryNotConfigured}, false
 	case requestActions[ev.Kind] != ev.Action:
-		return Decision{Outcome: Ignore, Reason: ReasonActionNotRouted}
+		return proj, false, Decision{Outcome: Ignore, Reason: ReasonActionNotRouted}, false
 	case !gh.OnPullRequest:
-		return Decision{Outcome: Ignore, Reason: ReasonNotAPullRequest}
+		return proj, false, Decision{Outcome: Ignore, Reason: ReasonNotAPullRequest}, false
 	}
 	owner, why := r.classify(ev, st)
 	if why != "" {
-		o := Ignore
-		switch why {
-		case ReasonNotOwner, ReasonBadBotPattern:
-			o = Reject
-		case ReasonStateUnavailable:
-			o = Retry
-		}
-		return Decision{Outcome: o, Reason: why}
+		return proj, owner, Decision{Outcome: classifiedOutcome(why), Reason: why}, false
 	}
 	if led.HandledRequest(ev.RequestKey) {
-		return Decision{Outcome: Duplicate, Reason: ReasonRequestHandled}
+		return proj, owner, Decision{Outcome: Duplicate, Reason: ReasonRequestHandled}, false
 	}
 	if st.PullRequest == nil {
-		return Decision{Outcome: Retry, Reason: ReasonStateUnavailable}
+		return proj, owner, Decision{Outcome: Retry, Reason: ReasonStateUnavailable}, false
 	}
 	if owner && !isRequest(gh.Body, r.Config.Policy.Trigger, false) {
 		if o, why := r.implicitGate(ev, st); why != "" {
-			return Decision{Outcome: o, Reason: why}
+			return proj, owner, Decision{Outcome: o, Reason: why}, false
 		}
 	}
+	return proj, owner, Decision{}, true
+}
+
+// classifiedOutcome is the outcome of an event classify finds no request
+// for reason why.
+func classifiedOutcome(why string) Outcome {
+	switch why {
+	case ReasonNotOwner, ReasonBadBotPattern:
+		return Reject
+	case ReasonStateUnavailable:
+		return Retry
+	}
+	return Ignore
+}
+
+// prFollowUp decides the follow-up run of a PR request that passed
+// prCommentGate.
+func (r Router) prFollowUp(ev event.Event, st State, led Ledger, proj profile.Project, owner bool) Decision {
+	gh := ev.GitHub
 	fd := r.family(run.PRFollowUp, proj.Name)
 	pr := *st.PullRequest
 	variant, ok := r.prRunVariant(&fd, gh.PullRequest, st)

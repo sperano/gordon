@@ -146,6 +146,20 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 	if need.OwnerRequest && ev.RequestKey != "" && led.HandledRequest(ev.RequestKey) {
 		return st, nil
 	}
+	errs := s.readPRState(ctx, ev, need, &st)
+	errs = append(errs, s.readTaskState(ctx, ev, need, led, &st)...)
+	if need.PushChanges {
+		s.readPushChanges(ctx, ev, &st)
+	}
+	if need.Build != "" {
+		errs = append(errs, s.readBuild(ctx, need.Build, &st))
+	}
+	return st, errors.Join(errs...)
+}
+
+// readPRState reads the event's pull request and what hangs off it into
+// st, returning the reads' errors.
+func (s StateReader) readPRState(ctx context.Context, ev event.Event, need route.Reads, st *route.State) []error {
 	var errs []error
 	if need.PullRequest {
 		gh := ev.GitHub
@@ -157,22 +171,30 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 		}
 	}
 	if need.BaseUpdate {
-		errs = append(errs, s.readBaseUpdate(ctx, &st))
+		errs = append(errs, s.readBaseUpdate(ctx, st))
 	}
 	if need.LinkedTask != "" && st.PullRequest != nil {
-		errs = append(errs, s.readPRTask(ctx, need.LinkedTask, &st))
+		errs = append(errs, s.readPRTask(ctx, need.LinkedTask, st))
 	}
 	if need.History {
-		errs = append(errs, s.readHistory(ctx, ev, &st))
+		errs = append(errs, s.readHistory(ctx, ev, st))
 	}
 	// Only on a fresh agent PR: on any other the router ignores the
 	// review without the read, whose failure would retry it.
 	if need.ReviewInline && st.PullRequest != nil && (route.Router{Config: s.Config}).AgentPR(*st.PullRequest) {
-		errs = append(errs, s.readReviewInline(ctx, ev, &st))
+		errs = append(errs, s.readReviewInline(ctx, ev, st))
 	}
 	if need.Readiness {
-		errs = append(errs, s.readReadiness(ctx, ev, &st))
+		errs = append(errs, s.readReadiness(ctx, ev, st))
 	}
+	return errs
+}
+
+// readTaskState reads the event's task and what hangs off it into st,
+// returning the reads' errors.
+func (s StateReader) readTaskState(ctx context.Context, ev event.Event, need route.Reads, led route.Ledger,
+	st *route.State) []error {
+	var errs []error
 	if need.Task != 0 || need.Branch.ID != 0 {
 		if t, err := s.readTask(ctx, need); err != nil {
 			errs = append(errs, err)
@@ -181,41 +203,44 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 		}
 	}
 	if s.Resources != nil && st.Task != nil {
-		errs = append(errs, s.readTaskResources(ctx, &st))
+		errs = append(errs, s.readTaskResources(ctx, st))
 	}
 	if (need.TaskPullRequest || need.ProjectDefaults || need.RelationCycle) && st.Task != nil {
-		errs = append(errs, s.readCommand(ctx, need, ev, &st))
+		errs = append(errs, s.readCommand(ctx, need, ev, st))
 	}
 	if need.NewTaskDefaults {
-		errs = append(errs, s.readNewTaskDefaults(ctx, ev.Command.Project, &st))
+		errs = append(errs, s.readNewTaskDefaults(ctx, ev.Command.Project, st))
 	}
+	return append(errs, s.readTaskRelated(ctx, ev, need, led, st)...)
+}
+
+// readTaskRelated reads the task's steps, runs, parents, chain, subtasks
+// and push head into st, returning the reads' errors. Each read checks
+// the task again: a failed steps or chain read leaves it unread.
+func (s StateReader) readTaskRelated(ctx context.Context, ev event.Event, need route.Reads, led route.Ledger,
+	st *route.State) []error {
+	var errs []error
 	if need.Steps && st.Task != nil {
-		errs = append(errs, s.readSteps(ctx, &st))
+		errs = append(errs, s.readSteps(ctx, st))
 	}
 	if need.LatestRun && st.Task != nil {
-		errs = append(errs, s.readLatestRun(ctx, &st))
+		errs = append(errs, s.readLatestRun(ctx, st))
 	}
 	if need.Parents && st.Task != nil {
-		errs = append(errs, s.readParents(ctx, &st))
+		errs = append(errs, s.readParents(ctx, st))
 	}
 	if need.Chain && st.Task != nil && (route.Router{Config: s.Config}).ChainTask(*st.Task, led) {
-		errs = append(errs, s.readChain(ctx, &st))
+		errs = append(errs, s.readChain(ctx, st))
 	}
 	// After every read of the task and its subtasks: see
 	// readAgentSubtasks for why the order matters.
 	if (need.AgentSubtasks || need.Wake || need.SubtaskDefaults) && st.Task != nil && s.configured(st.Task) {
-		errs = append(errs, s.readAgentSubtasks(ctx, ev, need, &st))
+		errs = append(errs, s.readAgentSubtasks(ctx, ev, need, st))
 	}
 	if need.PushCatchUp && st.Task != nil && (route.Router{Config: s.Config}).CatchUpTask(*st.Task) {
-		errs = append(errs, s.readPushHead(ctx, &st))
+		errs = append(errs, s.readPushHead(ctx, st))
 	}
-	if need.PushChanges {
-		s.readPushChanges(ctx, ev, &st)
-	}
-	if need.Build != "" {
-		errs = append(errs, s.readBuild(ctx, need.Build, &st))
-	}
-	return st, errors.Join(errs...)
+	return errs
 }
 
 // readPushHead reads the branch of the rule that created the done task,
