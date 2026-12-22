@@ -305,7 +305,9 @@
 {/snippet}
 
 
-<div class="shell">
+<!-- The board fits the window: its page and column headers stay put while
+     each column's cards scroll in their own box. -->
+<div class="shell" class:fit={route.page === 'board'}>
 	<nav class="nav" aria-label="Gordon">
 		<div class="brand">
 			<img class="portrait" src={avatarURL('gordon')} alt="" />
@@ -591,6 +593,21 @@
 	}
 	.main {
 		padding: var(--space-6);
+	}
+	.shell.fit {
+		height: 100vh;
+	}
+	.fit .nav {
+		overflow-y: auto;
+	}
+	.fit .page {
+		min-height: 0;
+	}
+	.fit .main {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-height: 0;
 	}
 	.main h2 {
 		margin-top: 0;
