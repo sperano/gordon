@@ -132,6 +132,14 @@ func Entry(e store.TranscriptRecord) string {
 	return head + ":\n" + body
 }
 
+// Untrusted reports an entry whose body no model reads: a GitHub comment
+// by someone other than the owner or an agent that is not a review bot's
+// review (anyone can comment on a public repository). Its ref is the
+// comment's URL, where an agent can still read it deliberately.
+func Untrusted(e store.TranscriptRecord) bool {
+	return e.Kind == store.KindComment && e.Source == store.SourceGitHub
+}
+
 // describe is an entry's header, without its time and ref, and the body
 // it quotes.
 func describe(e store.TranscriptRecord) (head, body string) {
@@ -157,7 +165,7 @@ func describe(e store.TranscriptRecord) (head, body string) {
 	case store.KindNotice:
 		return who + " (Gordon notice)", e.Body
 	case store.KindComment:
-		if e.Source == store.SourceGitHub {
+		if Untrusted(e) {
 			return who, NoteUntrusted
 		}
 		return who, e.Body
