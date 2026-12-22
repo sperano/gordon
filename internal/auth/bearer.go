@@ -10,9 +10,10 @@ import (
 const bearerScheme = "bearer"
 
 // BearerToken is the token, trimmed, of exactly one Authorization header
-// of the Bearer scheme; "" for none, several, or another scheme. Every
-// token-authenticated listener (the API token listener, the MCP server,
-// the message and session handlers) reads its token with it.
+// of the Bearer scheme; "" for none, several, or another scheme. The API
+// token listener, the MCP server and the message and session handlers
+// read their token with it; the Alertmanager intake does not (its source
+// entry checks the exact bearerPrefix).
 func BearerToken(h http.Header) string {
 	values := h.Values(BearerHeader)
 	if len(values) != 1 {

@@ -55,7 +55,9 @@ labels, ntfy and auto-merge.
   bearer token, body caps and the
   401/403/404/413 answers; a former Vikunja webhook is an unknown source's (404).
   `BearerToken` reads the token of exactly one `Authorization: Bearer`
-  header (the scheme in any case) for every token-authenticated listener.
+  header (the scheme in any case) for the API token listener, the MCP
+  server and the message and session handlers; the Alertmanager intake
+  still checks its exact `Bearer ` prefix through its source table.
 - `internal/run`: Run identities and deterministic Kelos Task names and
   branches. A name reads `<source>-<subject>-<action>-<detail>[-retry<n>]`,
   except review, whose reviewer code takes the action's place with no
