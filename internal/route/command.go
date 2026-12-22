@@ -189,7 +189,8 @@ func (r Router) runArchived(fd *FamilyDecision, c event.Command, t event.Task, l
 	refuse(fd, ReasonTaskArchived)
 }
 
-// runTaskCommand decides a run or review command c on t, or hands any
+// runTaskCommand decides a task command c on t (a run, review, lifecycle,
+// merge-when-green, relation, steps or retract command), or hands any
 // other to runSettingCommand.
 func (r Router) runTaskCommand(res *commanded, c event.Command, proj profile.Project, t event.Task, st State, led Ledger) {
 	fd := &res.fd

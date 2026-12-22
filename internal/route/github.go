@@ -43,7 +43,8 @@ func (r Router) prComment(ev event.Event, st State, led Ledger) Decision {
 
 // prCommentGate returns the project of a PR follow-up request and
 // whether the owner sent it, or false and the decision of an event that
-// is no request to act on.
+// is no request to act on, or of a request refused, retried or already
+// handled.
 func (r Router) prCommentGate(ev event.Event, st State, led Ledger) (profile.Project, bool, Decision, bool) {
 	gh := ev.GitHub
 	proj, ok := r.Config.PRProject(gh.Repository)
