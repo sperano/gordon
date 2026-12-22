@@ -122,6 +122,11 @@
 	--color-chart-cursor: var(--color-link);
 	--color-chart-grid: light-dark(#d9e0e8, #2b3743);
 
+	/* A QR code (a minted token): dark on light in both schemes, as
+	   scanners expect. */
+	--color-qr-dark: light-dark(#000000, #000000);
+	--color-qr-light: light-dark(#ffffff, #ffffff);
+
 	/* Typography. */
 	--font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	--font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;

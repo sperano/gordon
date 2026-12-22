@@ -4,6 +4,7 @@
 	import { untrack } from 'svelte';
 	import { refusedForSure } from './api';
 	import { daysProblem, mintFailure, nameProblem, type MintedToken } from './apitokens';
+	import TokenQr from './TokenQr.svelte';
 
 	interface Props {
 		defaultDays: number;
@@ -86,6 +87,8 @@
 			value={shown.secret}
 			onfocus={(e) => e.currentTarget.select()}
 		/>
+		<p class="muted">Or scan it with the iOS app:</p>
+		<TokenQr secret={shown.secret} name={shown.token.name} />
 		<div class="buttons">
 			<button type="button" onclick={copy}>Copy</button>
 			<button type="button" class="primary" onclick={() => (shown = undefined)}>I have copied it</button>
