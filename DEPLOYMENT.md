@@ -3510,8 +3510,9 @@ spec), names one task and never expires; rotating the key revokes them
 all. Refusals are plain text: 401 without a valid token (with
 `WWW-Authenticate: Bearer`), 403 with an `Origin` header (a browser page,
 never an agent), 405 another method than `POST`, 413 a body over 64 KiB,
-503 with eight requests in flight. Each request's reads are bounded to
-30 s.
+503 with eight requests in flight, or three of the same token's (so one
+run holding slow bodies cannot take every slot). Each request's reads
+are bounded to 30 s.
 
 A token other than an ask's (see "Ask token") reads its own task and
 the tasks directly related to it (parent,

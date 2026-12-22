@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -20,6 +21,10 @@ const (
 	maxBody = 64 << 10
 	// maxRequests bounds the requests in flight; more answer 503.
 	maxRequests = 8
+	// maxRequestsPerToken bounds one token's requests in flight (its
+	// principal's), so one run cannot take every slot from the others,
+	// while a client's parallel tool calls still fit.
+	maxRequestsPerToken = 3
 	// serverName is the serverInfo name initialize reports.
 	serverName = "gordon"
 )
@@ -73,7 +78,10 @@ type Server struct {
 	build   string
 	observe Observer
 	log     *slog.Logger
-	slots   chan struct{}
+	// mu guards inFlight, each principal's requests holding a slot.
+	mu       sync.Mutex
+	inFlight map[Principal]int
+	slots    chan struct{}
 	// newRequestID picks the request id of a write call without one.
 	newRequestID func() string
 	// now is the clock usage_report's window ends at.
@@ -92,7 +100,7 @@ func New(tokens *Keyring, reads Reads, build string, observe Observer, log *slog
 		observe = func(string, string) {}
 	}
 	return &Server{tokens: tokens, reads: reads, build: build, observe: observe, log: log,
-		slots: make(chan struct{}, maxRequests), newRequestID: RandomRequestID, now: time.Now}
+		slots: make(chan struct{}, maxRequests), inFlight: map[Principal]int{}, newRequestID: RandomRequestID, now: time.Now}
 }
 
 // Handler routes Path; every other path answers 404.
@@ -151,13 +159,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, errAuth, http.StatusUnauthorized)
 		return
 	}
-	select {
-	case s.slots <- struct{}{}:
-		defer func() { <-s.slots }()
-	default:
+	if !s.acquire(who) {
 		http.Error(w, errBusy, http.StatusServiceUnavailable)
 		return
 	}
+	defer s.release(who)
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 	if err != nil {
 		http.Error(w, errTooLarge, http.StatusRequestEntityTooLarge)
@@ -166,6 +172,33 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), CallTimeout)
 	defer cancel()
 	s.message(ctx, w, who, body)
+}
+
+// acquire takes one of who's slots and one of the shared slots, or
+// neither when either is full.
+func (s *Server) acquire(who Principal) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.inFlight[who] >= maxRequestsPerToken {
+		return false
+	}
+	select {
+	case s.slots <- struct{}{}:
+	default:
+		return false
+	}
+	s.inFlight[who]++
+	return true
+}
+
+// release frees the slots acquire took for who.
+func (s *Server) release(who Principal) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	<-s.slots
+	if s.inFlight[who]--; s.inFlight[who] == 0 {
+		delete(s.inFlight, who)
+	}
 }
 
 // authenticate returns the principal of the request's bearer token.

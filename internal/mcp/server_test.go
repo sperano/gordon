@@ -3,11 +3,13 @@ package mcp
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -250,5 +252,66 @@ func TestTaskTokenInitializeGivesItsInstructions(t *testing.T) {
 		"github_rate_limits reads the GitHub App's rate limits that Gordon and every agent's GH_TOKEN share."
 	if got.Instructions != want {
 		t.Fatalf("instructions\n%q\nwant\n%q", got.Instructions, want)
+	}
+}
+
+// heldBody is a request body that signals its first read on started and
+// then blocks until release is closed: a client sending its body slowly.
+type heldBody struct {
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (b *heldBody) Read([]byte) (int, error) {
+	b.once.Do(func() { close(b.started) })
+	<-b.release
+	return 0, io.EOF
+}
+
+// postAs sends body with token and returns the status and the answer.
+func (f *fixture) postAs(token string, body io.Reader) (int, string) {
+	req := httptest.NewRequest(http.MethodPost, Path, body)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	f.server.Handler().ServeHTTP(rec, req)
+	return rec.Code, strings.TrimSpace(rec.Body.String())
+}
+
+func TestOneTokenCannotExhaustTheSlots(t *testing.T) {
+	f := newFixture(t)
+	release := make(chan struct{})
+	statuses := make(chan int, maxRequestsPerToken)
+	for range maxRequestsPerToken {
+		b := &heldBody{started: make(chan struct{}), release: release}
+		go func() {
+			status, _ := f.postAs(f.token, b)
+			statuses <- status
+		}()
+		<-b.started
+	}
+	const ping = `{"jsonrpc":"2.0","id":1,"method":"ping"}`
+	if status, body := f.postAs(f.token, strings.NewReader(ping)); status != http.StatusServiceUnavailable ||
+		body != errBusy {
+		t.Fatalf("same token past its cap: %d %q", status, body)
+	}
+	if got := len(f.server.slots); got != maxRequestsPerToken {
+		t.Fatalf("refused request holds a slot: %d in flight", got)
+	}
+	if status, body := f.postAs(keyring(t).Mint(10), strings.NewReader(ping)); status != http.StatusOK {
+		t.Fatalf("other token: %d %q", status, body)
+	}
+	close(release)
+	for range maxRequestsPerToken {
+		// The held bodies are empty: each answers a parse error.
+		if status := <-statuses; status != http.StatusBadRequest {
+			t.Fatalf("held request: %d", status)
+		}
+	}
+	if len(f.server.slots) != 0 || len(f.server.inFlight) != 0 {
+		t.Fatalf("slots not freed: %d shared, %v per token", len(f.server.slots), f.server.inFlight)
+	}
+	if status, body := f.postAs(f.token, strings.NewReader(ping)); status != http.StatusOK {
+		t.Fatalf("same token once freed: %d %q", status, body)
 	}
 }
