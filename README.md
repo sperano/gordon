@@ -243,6 +243,11 @@ labels, ntfy and auto-merge.
   `do` command (`command_do.go`) is the owner's message owned by Gordon:
   decided as a `/gordon` comment on the task is, its inbox row's id naming
   the run; a `retract` takes back a message's queued follow-up.
+  The commit's admission of a decision (`admit.go`) is pure: `store`
+  reads the ledger under the project's scheduler lock (busy subtasks,
+  free slots, unapproved proposals) and route applies it to the starts,
+  the runs and the parent's status, as it does to a request another
+  delivery handled.
 - `internal/dispatch`: The Task a run submits: the resolved profile (agent,
   model, effort, ServiceAccount, Workspace) plus per-family, per-Workspace,
   per-profile and per-variant templates (prompt, labels, annotations, agent

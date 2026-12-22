@@ -2,11 +2,9 @@ package store
 
 import (
 	"context"
-	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/route"
-	"github.com/sperano/gordon/internal/run"
 )
 
 // An agent's subtask starts only once the owner approved it. The router
@@ -43,69 +41,21 @@ func unapprovedOf(ctx context.Context, tx pgx.Tx, ids []int64) (map[int64]string
 }
 
 // refuseProposalStarts drops the family's starts of agents' subtasks the
-// owner has not approved: a proposed one's node waits for the go, a
-// rejected one's is finished (its close as won't do pending), as the
-// chain's plan marks them.
+// owner has not approved (route.RefuseProposalStarts).
 func refuseProposalStarts(ctx context.Context, tx pgx.Tx, fd *route.FamilyDecision) error {
-	refused, err := unapprovedOf(ctx, tx, startIDs(fd))
-	if err != nil || len(refused) == 0 {
-		return err
+	refused, err := unapprovedOf(ctx, tx, fd.StartIDs())
+	if err == nil {
+		route.RefuseProposalStarts(fd, refused)
 	}
-	var kept []route.Start
-	for _, s := range fd.Starts {
-		state, ok := refused[s.TaskID]
-		switch {
-		case !ok:
-			kept = append(kept, s)
-		case state == route.ProposalRejected:
-			setNode(fd.Schedule, s.TaskID, route.NodeFinished)
-		default:
-			setNode(fd.Schedule, s.TaskID, route.NodeProposed)
-		}
-	}
-	fd.Starts = kept
-	if len(kept) == 0 && fd.Reason == "" {
-		fd.Reason = route.ReasonChainWaiting
-	}
-	return nil
+	return err
 }
 
-// refuseUnapprovedRuns turns each start family (run.AgentFamilies)
-// whose run is of an agent's subtask the owner has not approved into the
-// refusal route.ReasonProposalNotApproved, with no run and no write, and
-// drops the decision's change of that task to running.
+// refuseUnapprovedRuns refuses the decision's start runs of agents'
+// subtasks the owner has not approved (route.RefuseUnapprovedRuns).
 func refuseUnapprovedRuns(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
-	refused, err := unapprovedOf(ctx, tx, startRunTasks(*dec))
-	if err != nil || len(refused) == 0 {
-		return err
+	refused, err := unapprovedOf(ctx, tx, route.StartRunTasks(*dec))
+	if err == nil {
+		route.RefuseUnapprovedRuns(dec, refused)
 	}
-	for i := range dec.Families {
-		fd := &dec.Families[i]
-		if slices.ContainsFunc(fd.Runs, func(rn route.Run) bool { return startRun(rn) && refused[rn.Identity.TaskID] != "" }) {
-			fd.Outcome, fd.Reason, fd.Runs, fd.Actions = route.Ignore, route.ReasonProposalNotApproved, nil, nil
-		}
-	}
-	if c := dec.StatusChange; c != nil && c.Status == route.StatusRunning && refused[c.TaskID] != "" {
-		dec.StatusChange = nil
-	}
-	return nil
-}
-
-// startRun reports a run that starts a task's work: an implementation
-// run (run.AgentFamilies), whichever family dispatches it (a
-// start command's task-command family, or a queued start its blockers
-// released).
-func startRun(rn route.Run) bool { return slices.Contains(run.AgentFamilies, rn.Identity.Family) }
-
-// startRunTasks are the tasks of the decision's start runs.
-func startRunTasks(dec route.Decision) []int64 {
-	var out []int64
-	for _, fd := range dec.Families {
-		for _, rn := range fd.Runs {
-			if id := rn.Identity.TaskID; startRun(rn) && id > 0 && !slices.Contains(out, id) {
-				out = append(out, id)
-			}
-		}
-	}
-	return out
+	return err
 }
