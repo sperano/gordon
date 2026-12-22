@@ -156,6 +156,13 @@ func TestRefuseProposalStarts(t *testing.T) {
 		t.Errorf("every start refused: starts %v reason %q, want none, %q", all.StartIDs(), all.Reason, route.ReasonChainWaiting)
 	}
 
+	reasoned := admitFamily(run.TaskSubtasks, true, nodes, 42)
+	reasoned.Reason = customReason
+	route.RefuseProposalStarts(&reasoned, map[int64]string{42: route.ProposalProposed})
+	if len(reasoned.Starts) != 0 || reasoned.Reason != customReason {
+		t.Errorf("every start refused with a reason: starts %v reason %q, want none, %q", reasoned.StartIDs(), reasoned.Reason, customReason)
+	}
+
 	none := admitFamily(run.TaskSubtasks, true, nodes, 42)
 	before := admitFamily(run.TaskSubtasks, true, nodes, 42)
 	route.RefuseProposalStarts(&none, map[int64]string{})
@@ -190,6 +197,31 @@ func TestRefuseUnapprovedRuns(t *testing.T) {
 	}
 	if dec.StatusChange != nil {
 		t.Errorf("status change %+v kept, want the refused task's running dropped", dec.StatusChange)
+	}
+}
+
+// TestRefuseUnapprovedRunsStatusChange pins that only a refused task's
+// change to running is dropped.
+func TestRefuseUnapprovedRunsStatusChange(t *testing.T) {
+	refused := map[int64]string{42: route.ProposalProposed}
+	for _, c := range []struct {
+		name   string
+		change route.StatusChange
+		keep   bool
+	}{
+		{"a refused task's running is dropped", route.StatusChange{TaskID: 42, Status: route.StatusRunning}, false},
+		{"another task's running is kept", route.StatusChange{TaskID: 43, Status: route.StatusRunning}, true},
+		{"a refused task's review is kept", route.StatusChange{TaskID: 42, Status: route.StatusReview}, true},
+	} {
+		change := c.change
+		dec := route.Decision{StatusChange: &change}
+		route.RefuseUnapprovedRuns(&dec, refused)
+		if c.keep && (dec.StatusChange == nil || !reflect.DeepEqual(*dec.StatusChange, c.change)) {
+			t.Errorf("%s: status change = %+v, want %+v", c.name, dec.StatusChange, c.change)
+		}
+		if !c.keep && dec.StatusChange != nil {
+			t.Errorf("%s: status change = %+v, want none", c.name, dec.StatusChange)
+		}
 	}
 }
 

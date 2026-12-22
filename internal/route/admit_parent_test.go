@@ -26,6 +26,7 @@ func TestKeepParentIdle(t *testing.T) {
 	otherParent.Schedule.Parent = admitParent + 1
 	chain := admitFamily(run.TaskChain, true, nodes)
 	dispatch := route.FamilyDecision{Family: run.TaskCommand, Outcome: route.Dispatch}
+	noSchedule := route.FamilyDecision{Family: run.TaskSubtasks}
 	notRunning := parentRunning(waiting)
 	notRunning.StatusChange.Status = route.StatusReview
 	for _, c := range []struct {
@@ -39,6 +40,7 @@ func TestKeepParentIdle(t *testing.T) {
 		{"a dispatched run keeps running", parentRunning(waiting, dispatch), true},
 		{"another parent's schedule keeps running", parentRunning(otherParent), true},
 		{"a chain's schedule keeps running", parentRunning(chain), true},
+		{"a subtasks family without a schedule keeps running", parentRunning(noSchedule), true},
 		{"a status other than running is kept", notRunning, true},
 	} {
 		dec := c.dec
