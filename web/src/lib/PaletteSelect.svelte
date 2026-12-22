@@ -1,29 +1,41 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { applyPalette, PALETTE_LABELS, PALETTES, readPalette, storePalette, toPalette, watchPalette, type Palette } from './palette';
+	import {
+		applyPalette,
+		PALETTE_CHOICE_LABELS,
+		PALETTE_CHOICES,
+		readPaletteChoice,
+		resolvePalette,
+		storePaletteChoice,
+		toPaletteChoice,
+		watchPaletteChoice,
+		type PaletteChoice
+	} from './palette';
 	import { localStore } from './theme';
 
-	let palette = $state<Palette>(readPalette(localStore()));
+	// A random choice's palette for this page load is theme-init.js's draw;
+	// only a new choice, here or in another tab, draws again.
+	let choice = $state<PaletteChoice>(readPaletteChoice(localStore()));
 
-	function choose(value: string) {
-		palette = toPalette(value);
-		storePalette(localStore(), palette);
-		applyPalette(document.documentElement, palette);
+	function show(next: PaletteChoice) {
+		choice = next;
+		applyPalette(document.documentElement, resolvePalette(next));
 	}
 
-	onMount(() =>
-		watchPalette(window, (next) => {
-			palette = next;
-			applyPalette(document.documentElement, next);
-		})
-	);
+	function choose(value: string) {
+		const next = toPaletteChoice(value);
+		storePaletteChoice(localStore(), next);
+		show(next);
+	}
+
+	onMount(() => watchPaletteChoice(window, show));
 </script>
 
 <label class="palette-select">
 	Colors
-	<select value={palette} onchange={(e) => choose(e.currentTarget.value)}>
-		{#each PALETTES as value (value)}
-			<option {value}>{PALETTE_LABELS[value]}</option>
+	<select value={choice} onchange={(e) => choose(e.currentTarget.value)}>
+		{#each PALETTE_CHOICES as value (value)}
+			<option {value}>{PALETTE_CHOICE_LABELS[value]}</option>
 		{/each}
 	</select>
 </label>
