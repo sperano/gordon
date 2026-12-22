@@ -41,11 +41,41 @@ export interface ProjectChatApi {
 	open(project: string): Promise<ProjectChat>;
 }
 
+/**
+ * The web API's project chats. Each answer is kept for the API's life,
+ * so the shell, the chat page and its header, which all read them, send
+ * each request once; a failed one is forgotten, so the next call sends
+ * it again.
+ */
 export function projectChatApi(fetchFn: Fetch): ProjectChatApi {
+	let projects: Promise<string[]> | undefined;
+	const opened = new Map<string, Promise<ProjectChat>>();
 	return {
-		projects: async () => (await graphql<{ chatProjects: string[] }>(fetchFn, CHAT_PROJECTS_QUERY)).chatProjects,
-		open: async (project) =>
-			(await graphql<{ openProjectChat: ProjectChat }>(fetchFn, OPEN_PROJECT_CHAT_MUTATION, { project }))
-				.openProjectChat
+		projects: () => {
+			projects ??= remembered(
+				graphql<{ chatProjects: string[] }>(fetchFn, CHAT_PROJECTS_QUERY).then((d) => d.chatProjects),
+				() => (projects = undefined)
+			);
+			return projects;
+		},
+		open: (project) => {
+			let chat = opened.get(project);
+			if (!chat) {
+				chat = remembered(
+					graphql<{ openProjectChat: ProjectChat }>(fetchFn, OPEN_PROJECT_CHAT_MUTATION, { project }).then(
+						(d) => d.openProjectChat
+					),
+					() => opened.delete(project)
+				);
+				opened.set(project, chat);
+			}
+			return chat;
+		}
 	};
+}
+
+/** p, calling forget once it fails. */
+function remembered<T>(p: Promise<T>, forget: () => void): Promise<T> {
+	p.catch(forget);
+	return p;
 }

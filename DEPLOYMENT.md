@@ -3718,8 +3718,8 @@ its writes: its `move_task` moves the named task, any task, and says so
 in its description (a workstation agent's too). It also has
 `search_tasks` (`query`, `limit` from 1 to 200, default 50): task
 summaries across every project, a lone number or `#<id>` also matching
-that Gordon id; the global chat task and internal alert batch tasks are
-left out.
+that Gordon id; the global chat task, the project chat tasks (see
+"Project chats") and internal alert batch tasks are left out.
 Commands on the global chat task itself are refused `global-task` like
 any other.
 
@@ -4230,7 +4230,8 @@ turns with the gordon MCP tool read_transcript (task_id <id>).`, a blank
 line, then the text as typed (so neither the runtime nor Claude Code
 takes a leading `/` or `!` as a command).
 
-The web app shows the global chat at `/chat` (key `c`): the task page of
+The web app shows the global chat at `/chat` (key `c` from a page of no
+project, or of a project without a chat; see "Project chats"): the task page of
 the global chat task, its thread, reply box (ask alone), retract and
 retry, hold notices, attachments and branching a message into a new task
 kept, every other control left out, and its header naming the running

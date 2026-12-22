@@ -968,9 +968,9 @@ type TaskSummary struct {
 	ManualSteps bool    `json:"manualSteps"`
 	// Whether review bots' suggestions, not only their blocking findings, start follow-ups on the task's pull requests.
 	FixSuggestions bool `json:"fixSuggestions"`
-	// What filed the task; null for the owner, an agent other than the cluster triage agent, and the global chat task.
+	// What filed the task; null for the owner, an agent other than the cluster triage agent, the global chat task and a project's chat task.
 	Origin *TaskOrigin `json:"origin,omitempty"`
-	// What the task is: a task, or the global chat task, whose thread is the global chat.
+	// What the task is: a task, the global chat task, whose thread is the global chat, or a project's chat task, whose thread is its project's chat.
 	Kind TaskKind `json:"kind"`
 	// Whether the task carries the trusted auto-merge label (mergeWhenGreen), as the task sync last read it: its pull request is merged once its checks and reviews pass.
 	AutoMerge bool `json:"autoMerge"`

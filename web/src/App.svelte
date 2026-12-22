@@ -96,6 +96,8 @@
 		newKey?: () => string;
 		/** Reads whether the builds answer (a failed read hides their link). */
 		loadBuildsAvailable?: () => Promise<boolean>;
+		/** Reads the projects that have a chat (an ask Session): the masthead links theirs and c opens it. */
+		loadChatProjects?: () => Promise<string[]>;
 		/** Opens the builds subscription (through fetchFn by default). */
 		subscribeBuilds?: OpenBuildsStream;
 		/** Reads whether the pods page is on (OFF hides its link). */
@@ -129,6 +131,7 @@
 		newKey,
 		loadBuildsAvailable = () => readBuildsAvailable((input, init) => fetch(input, init)),
 		subscribeBuilds,
+		loadChatProjects = () => projectChatApi((input, init) => fetch(input, init)).projects(),
 		loadPodsStatus = () => readPodsStatus((input, init) => fetch(input, init)),
 		loadPods,
 		go = (href) => window.location.assign(href),
@@ -227,6 +230,24 @@
 			: null
 	);
 	const currentProject = $derived(routeProject ?? loadedProject);
+	/** The projects with a chat (an ask Session); empty until read, or when they cannot be. */
+	let chatProjects = $state<string[]>([]);
+	$effect(() => {
+		let stopped = false;
+		loadChatProjects().then(
+			(names) => {
+				if (!stopped) {
+					chatProjects = names;
+				}
+			},
+			() => undefined
+		);
+		return () => {
+			stopped = true;
+		};
+	});
+	/** The project on screen when it has a chat, else null (the global chat). */
+	const chatProject = $derived(currentProject !== null && chatProjects.includes(currentProject) ? currentProject : null);
 	const currentProjectColor = $derived(
 		currentProject
 			? (projectColors.get(currentProject) ?? projectEntries.find((project) => project.name === currentProject)?.color ?? '')
@@ -252,8 +273,8 @@
 		{ key: BUILDS_KEY, href: BUILDS_HREF, on: buildsOn && route.page !== 'builds', shift: true },
 		{ key: PODS_KEY, href: PODS_HREF, on: podsOn && route.page !== 'pods' },
 		{ key: HELP_KEY, href: HELP_HREF, on: route.page !== 'help' },
-		// The chat of the project on screen, the global chat elsewhere.
-		{ key: CHAT_KEY, href: chatHref(currentProject), on: route.page !== 'chat' }
+		// The chat of the project on screen when it has one, the global chat elsewhere.
+		{ key: CHAT_KEY, href: chatHref(chatProject), on: route.page !== 'chat' }
 	]);
 
 	/** Whether `e` is the page key `k`; without `shift`, Shift is not looked at. */
@@ -396,7 +417,7 @@
 			<ProjectMasthead
 				{heading}
 				project={currentProject}
-				chat={currentProject !== null && route.page !== 'chat' ? chatHref(currentProject) : undefined}
+				chat={chatProject !== null && route.page !== 'chat' ? chatHref(chatProject) : undefined}
 			/>
 			<div class="top-end">
 				<AccountLimitsBar load={loadLimits} />

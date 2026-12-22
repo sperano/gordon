@@ -1,6 +1,7 @@
 // The chats from the shell: the nav link goes to /chat, which shows the
 // global chat task's thread through the web API, and the c key to the
-// chat of the project on screen (/chat/{project}), else the global one.
+// chat of the project on screen (/chat/{project}) when it has an ask
+// Session, else the global one.
 import { act, fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
@@ -61,6 +62,7 @@ function mount(pathname: string, fetchFn: Fetch) {
 		loadLimits: async () => ({ accounts: [], github: [] }),
 		loadProjects: async () => [],
 		loadBuildsAvailable: async () => false,
+		loadChatProjects: async () => ['gordon', 'sillage'],
 		fetchFn,
 		newKey: () => 'key-1',
 		now: () => 0,
@@ -142,7 +144,8 @@ describe('App global chat', () => {
 		await settle();
 		await settle();
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('gordon/Chat');
-		expect(bodies.filter((b) => b.query.includes('openProjectChat')).map((b) => b.variables)).toContainEqual({ project: 'gordon' });
+		// The page and its header share one open.
+		expect(bodies.filter((b) => b.query.includes('openProjectChat')).map((b) => b.variables)).toEqual([{ project: 'gordon' }]);
 		expect(bodies.filter((b) => b.query.includes('query Task(')).map((b) => b.variables)).toEqual([{ id: '1000009' }]);
 		expect(sources.map((s) => s.url)).toEqual(['/api/tasks/1000009/events?after=7']);
 		expect(screen.getByRole('heading', { level: 2, name: 'gordon chat' })).toBeTruthy();
@@ -167,6 +170,14 @@ describe('App global chat', () => {
 		expect(screen.getByRole('link', { name: 'Project chat' }).getAttribute('href')).toBe('/chat/sillage');
 		await fireEvent.keyDown(document.body, { key: 'c' });
 		expect(go.mock.calls).toEqual([['/chat/sillage']]);
+	});
+
+	it('neither links nor goes to the chat of a project without an ask Session: c goes to the global chat', async () => {
+		const { go } = mount('/board/wiki', api().fetchFn);
+		await settle();
+		expect(screen.queryByRole('link', { name: 'Project chat' })).toBeNull();
+		await fireEvent.keyDown(document.body, { key: 'c' });
+		expect(go.mock.calls).toEqual([['/chat']]);
 	});
 
 	it("says why a project's chat cannot be read", async () => {

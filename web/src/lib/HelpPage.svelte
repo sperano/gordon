@@ -105,6 +105,8 @@
 	<p>
 		<strong>Chat</strong> (<kbd>c</kbd>) is the global chat: one thread, no project's, whose ask reads every
 		project's tasks and changes nothing. When Settings chooses the global Session's model, the chat's header names it.
+		A project with an ask Session has its own chat too, answered by that Session: <kbd>c</kbd> on one of the project's
+		pages, or its <strong>Project chat</strong> link, opens it, and every chat page lists the others.
 	</p>
 
 	<h2 id="quick-add">{SECTIONS[3].title}</h2>

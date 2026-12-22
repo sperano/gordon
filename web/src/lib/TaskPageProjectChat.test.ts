@@ -1,9 +1,10 @@
 // A project's chat task page: the global chat's page, with the project's
 // chat named and the ask Session answering it in the header, and the
 // project reported to the shell.
-import { act, fireEvent, render, screen } from '@testing-library/svelte';
+import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import type { CommandsApi } from './commands';
+import { fakeApi } from './newtask.fixture';
 import type { ProjectChatApi } from './projectchat';
 import TaskPage from './TaskPage.svelte';
 import { FakeSource } from './taskstream.fake';
@@ -38,6 +39,7 @@ function setup(t: Thread = chatThread(), chats?: ProjectChatApi) {
 		setMode: vi.fn(),
 		outcome: vi.fn(async () => ({ state: 'waiting' as const }))
 	};
+	const { api, created } = fakeApi();
 	const onproject = vi.fn();
 	const { entries, truncated, ...side } = t;
 	void entries;
@@ -50,13 +52,14 @@ function setup(t: Thread = chatThread(), chats?: ProjectChatApi) {
 		openSource: (url: string) => new FakeSource(url),
 		defer: (render: () => void) => render(),
 		commands,
+		tasks: api,
 		relations: { set: vi.fn(), outcome: vi.fn() },
 		attach: { attach: vi.fn() } as never,
 		newKey: () => 'k1',
 		onproject,
 		projectChats: chats
 	});
-	return { commands, onproject };
+	return { commands, created, onproject };
 }
 
 async function settle() {
@@ -108,6 +111,24 @@ describe("TaskPage of a project's chat", () => {
 		await fireEvent.keyDown(screen.getByRole('textbox', { name: 'Message' }), { key: 'Enter', ctrlKey: true });
 		await settle();
 		expect(commands.sendMessage).toHaveBeenCalledWith('1000009', 'k1', 'ASK', 'and now?');
+	});
+
+	it("branches a message into a plain new task of the chat's project, with no parent", async () => {
+		// wiki, not the new-task options' first project, so the draft is seen to take the chat's.
+		const t = chatThread();
+		const { created } = setup({ ...t, task: { ...t.task, project: 'wiki', title: 'wiki chat' } });
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Branch into a new task' }));
+		await settle();
+		const dialog = within(screen.getByRole('dialog', { name: 'Branch into a new task' }));
+		expect(dialog.getByLabelText<HTMLTextAreaElement>('Description').value).toBe(
+			'> Two are open\n\nBranched from a message by claude-opus in the wiki chat.\n'
+		);
+		await fireEvent.click(dialog.getByRole('button', { name: 'Save for later' }));
+		await settle();
+		expect(created).toHaveLength(1);
+		expect(created[0].draft).toMatchObject({ project: 'wiki', title: 'Two are open', relations: [] });
+		expect(created[0].draft.branchedFrom).toBeUndefined();
 	});
 
 	it('says no message can be sent without the project\'s ask Session', async () => {
