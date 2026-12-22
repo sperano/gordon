@@ -29,10 +29,6 @@ const (
 	// backlogEvery puts every backlogEvery-th task in the backlog, the
 	// others done.
 	backlogEvery = 10
-	// lastDoneListed is the done lane's planLimit-th highest id: 4781
-	// to 4999 less their multiples of backlogEvery are 22 decades of 9
-	// done tasks (198), then 4779 and 4778.
-	lastDoneListed = 4778
 )
 
 // planNode is one node of EXPLAIN (FORMAT JSON)'s plan.
@@ -153,20 +149,25 @@ func TestWebTasksLimitsEachLaneAndCountsAll(t *testing.T) {
 	if !reflect.DeepEqual(totals, want) {
 		t.Errorf("totals = %v, want %v", totals, want)
 	}
-	if got, want := laneIDs(views), []int64{planTasks, planTasks - (planLimit-1)*backlogEvery, planTasks - 1,
-		lastDoneListed}; len(views) != 2*planLimit || !reflect.DeepEqual(got, want) {
-		t.Errorf("Tasks = %d tasks, lanes from/to %v, want %d, %v", len(views), got, 2*planLimit, want)
+	got := make([]int64, len(views))
+	for i, v := range views {
+		got[i] = v.ID
+	}
+	if want := append(seededLane(true), seededLane(false)...); !reflect.DeepEqual(got, want) {
+		t.Errorf("Tasks ids = %v, want %v", got, want)
 	}
 }
 
-// laneIDs are the first and last ids of the two lanes of views, each
-// views' half.
-func laneIDs(views []store.TaskView) []int64 {
-	half := len(views) / 2
-	if half == 0 {
-		return nil
+// seededLane is the ids seedPlanTables gives the backlog lane (backlog)
+// or the done lane, highest first, cut to planLimit.
+func seededLane(backlog bool) []int64 {
+	var ids []int64
+	for id := int64(planTasks); id > 0 && len(ids) < planLimit; id-- {
+		if (id%backlogEvery == 0) == backlog {
+			ids = append(ids, id)
+		}
 	}
-	return []int64{views[0].ID, views[half-1].ID, views[half].ID, views[len(views)-1].ID}
+	return ids
 }
 
 // TestTaskListIndexesLockTimeoutCanRetry: the migration gives up on a
