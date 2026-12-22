@@ -11,8 +11,8 @@ import (
 // scheduler (the chain family) saw of it when it last decided the parent.
 type NodeState string
 
-// The node states. The store turns a starting node it cannot admit for
-// want of a project slot into NodeWaitingSlot.
+// The node states. Admit turns a starting node no free project slot
+// admits into NodeWaitingSlot.
 const (
 	// NodeFinished is a subtask marked done: it unblocks its edges.
 	NodeFinished NodeState = "finished"

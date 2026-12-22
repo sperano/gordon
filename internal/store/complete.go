@@ -79,24 +79,10 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 				return err
 			}
 			if !claims {
-				dec = handledElsewhere(dec)
+				dec = route.HandledElsewhere(dec)
 			}
 		}
-		// The scheduler admits a chain's starts first: its schedule is
-		// recorded with the decision as admitted.
-		if err := admitStarts(ctx, tx, &dec); err != nil {
-			return err
-		}
-		// Before the status: a refused start run drops its running.
-		if err := refuseUnapprovedRuns(ctx, tx, &dec); err != nil {
-			return err
-		}
-		// The subtask writes go before the status: they may refuse the
-		// decision, or change its status (decideProposals).
-		if err := recordSubtasks(ctx, tx, &dec); err != nil {
-			return err
-		}
-		if err := recordAlerts(ctx, tx, dec.Alerts); err != nil {
+		if err := admitDecision(ctx, tx, &dec); err != nil {
 			return err
 		}
 		// The status goes before the transcript: the task row is locked
@@ -108,50 +94,93 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 		if transcriptErr, err = recordTranscriptSavepoint(ctx, tx, l.ID, t); err != nil {
 			return err
 		}
-		executed := false
-		for i := range dec.Families {
-			fd := &dec.Families[i]
-			executed = executed || len(fd.Starts) > 0
-			if len(fd.Runs) == 0 && len(fd.Actions) == 0 {
-				continue
-			}
-			if err := recordFamily(ctx, tx, l.ID, requestKey, fd); err != nil {
-				return err
-			}
-			executed = executed || len(fd.Runs) > 0 || len(fd.Actions) > 0
-		}
-		if len(dec.Families) > 0 {
-			dec.Outcome = route.Overall(dec.Families)
-		}
-		// The binding goes before the requeues: the task's next decision
-		// reads the bound steps.
-		if err := bindSteps(ctx, tx, dec.BindSteps); err != nil {
+		executed, err := recordFamilies(ctx, tx, l.ID, requestKey, &dec)
+		if err != nil {
 			return err
 		}
-		// The start commands share the transaction of the decision that
-		// asks for them: a chain step starts only once its parent's
-		// decision is recorded.
-		if _, err := enqueue(ctx, tx, slices.Concat(requeues(dec), reviewRequests(dec), starts(dec))); err != nil {
+		if err := recordFollowUps(ctx, tx, dec); err != nil {
 			return err
 		}
-		// A run recorded may settle an agent's subtask (one that ran).
-		if err := fireWakesOf(ctx, tx, runTasks(dec)); err != nil {
-			return err
-		}
-		if claims { // this row holds the request: record its final outcome
-			if _, err := tx.Exec(ctx, `UPDATE requests SET outcome = $2, executed = $3 WHERE request_key = $1`,
-				requestKey, string(dec.Outcome), executed); err != nil {
-				return err
-			}
-		}
-		_, err = tx.Exec(ctx, `INSERT INTO decisions (inbox_id, outcome, reason, executed, decision)
-			VALUES ($1, $2, $3, $4, $5)`, l.ID, string(dec.Outcome), dec.Reason, executed, dec)
-		return err
+		return recordDecision(ctx, tx, l.ID, dec, executed, claims, requestKey)
 	})
 	if err != nil {
 		transcriptErr = nil
 	}
 	return Completed{Decision: dec, TranscriptErr: transcriptErr}, err
+}
+
+// admitDecision applies to dec what the commit reads before its status
+// is changed: the scheduler's admission of a chain's starts, the
+// refusal of unapproved start runs, the subtask writes and the alerts.
+func admitDecision(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
+	// The scheduler admits a chain's starts first: its schedule is
+	// recorded with the decision as admitted.
+	if err := admitStarts(ctx, tx, dec); err != nil {
+		return err
+	}
+	// Before the status: a refused start run drops its running.
+	if err := refuseUnapprovedRuns(ctx, tx, dec); err != nil {
+		return err
+	}
+	// The subtask writes go before the status: they may refuse the
+	// decision, or change its status (decideProposals).
+	if err := recordSubtasks(ctx, tx, dec); err != nil {
+		return err
+	}
+	return recordAlerts(ctx, tx, dec.Alerts)
+}
+
+// recordFamilies records each family's runs and actions and sets dec's
+// overall outcome; executed reports a decision that starts, runs or
+// writes anything.
+func recordFamilies(ctx context.Context, tx pgx.Tx, inboxID int64, requestKey string, dec *route.Decision) (executed bool, err error) {
+	for i := range dec.Families {
+		fd := &dec.Families[i]
+		executed = executed || len(fd.Starts) > 0
+		if len(fd.Runs) == 0 && len(fd.Actions) == 0 {
+			continue
+		}
+		if err := recordFamily(ctx, tx, inboxID, requestKey, fd); err != nil {
+			return false, err
+		}
+		executed = executed || len(fd.Runs) > 0 || len(fd.Actions) > 0
+	}
+	if len(dec.Families) > 0 {
+		dec.Outcome = route.Overall(dec.Families)
+	}
+	return executed, nil
+}
+
+// recordFollowUps binds dec's steps, queues its requeues, review
+// requests and start commands, and fires the wakes its runs settle.
+func recordFollowUps(ctx context.Context, tx pgx.Tx, dec route.Decision) error {
+	// The binding goes before the requeues: the task's next decision
+	// reads the bound steps.
+	if err := bindSteps(ctx, tx, dec.BindSteps); err != nil {
+		return err
+	}
+	// The start commands share the transaction of the decision that
+	// asks for them: a chain step starts only once its parent's
+	// decision is recorded.
+	if _, err := enqueue(ctx, tx, slices.Concat(requeues(dec), reviewRequests(dec), starts(dec))); err != nil {
+		return err
+	}
+	// A run recorded may settle an agent's subtask (one that ran).
+	return fireWakesOf(ctx, tx, runTasks(dec))
+}
+
+// recordDecision records the request's final outcome when this row
+// claimed it, and the decision.
+func recordDecision(ctx context.Context, tx pgx.Tx, inboxID int64, dec route.Decision, executed, claims bool, requestKey string) error {
+	if claims { // this row holds the request: record its final outcome
+		if _, err := tx.Exec(ctx, `UPDATE requests SET outcome = $2, executed = $3 WHERE request_key = $1`,
+			requestKey, string(dec.Outcome), executed); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO decisions (inbox_id, outcome, reason, executed, decision)
+		VALUES ($1, $2, $3, $4, $5)`, inboxID, string(dec.Outcome), dec.Reason, executed, dec)
+	return err
 }
 
 // finishItem marks the leased row done, its last error the command's
@@ -199,19 +228,6 @@ func claimRequest(ctx context.Context, tx pgx.Tx, key string, inboxID int64, o r
 		return false, nil
 	}
 	return err == nil, err
-}
-
-// handledElsewhere is dec once another delivery handled its request:
-// every family a duplicate, nothing to run or write.
-func handledElsewhere(dec route.Decision) route.Decision {
-	families := make([]route.FamilyDecision, len(dec.Families))
-	for i, fd := range dec.Families {
-		fd.Outcome, fd.Reason, fd.Runs, fd.Actions, fd.Starts = route.Duplicate, route.ReasonRequestHandled, nil, nil, nil
-		families[i] = fd
-	}
-	dec.Families, dec.Outcome, dec.Reason = families, route.Duplicate, route.ReasonRequestHandled
-	dec.StatusChange, dec.Subtasks = nil, nil
-	return dec
 }
 
 // recordFamily records an executed family's runs and queues its actions.

@@ -2,13 +2,11 @@ package store
 
 import (
 	"context"
-	"slices"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/route"
-	"github.com/sperano/gordon/internal/run"
 )
 
 // schedulerLock serializes the scheduling decisions of one project: the
@@ -59,7 +57,7 @@ type SlotUse struct {
 // Free is how many slots are free; unbounded without a limit.
 func (u SlotUse) Free() int {
 	if u.Slots == 0 {
-		return unbounded
+		return route.Unbounded
 	}
 	return max(u.Slots-u.Used, 0)
 }
@@ -97,19 +95,16 @@ func (s *Store) WaitingParents(ctx context.Context, project string, limit int) (
 	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
 
-// admitStarts checks each chain family's starts against the ledger, in
-// the transaction that records them, under its project's scheduler lock:
-// a subtask whose start is pending or whose run is not finished is not
-// started again (another decision did: it is in flight), and a parallel
-// chain starts no more subtasks than its project has free slots, the
-// rest waiting for one (route.NodeWaitingSlot) in the schedule's order.
-// A start command is decided after the lock is released, so the pending
-// starts count until then. An agent's subtask the owner has not approved
-// is never started (refuseProposalStarts).
+// admitStarts admits each chain family's starts (route.Admits) in the
+// transaction that records them: it reads the ledger under the family's
+// project scheduler lock (readLedger) and route applies it. A start
+// command is decided after the lock is released, so the pending starts
+// count until then. An agent's subtask the owner has not approved is
+// never started (refuseProposalStarts).
 func admitStarts(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
 	for i := range dec.Families {
 		fd := &dec.Families[i]
-		if fd.Schedule == nil || !scheduled(fd.Family) || len(fd.Starts) == 0 {
+		if !route.Admits(*fd) {
 			continue
 		}
 		if err := refuseProposalStarts(ctx, tx, fd); err != nil {
@@ -118,98 +113,32 @@ func admitStarts(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
 		if len(fd.Starts) == 0 {
 			continue
 		}
-		if _, err := tx.Exec(ctx, schedulerLock, fd.Schedule.Project); err != nil {
-			return err
-		}
-		busy, err := busyTasks(ctx, tx, startIDs(fd))
+		l, err := readLedger(ctx, tx, *fd)
 		if err != nil {
 			return err
 		}
-		if !fd.Schedule.Parallel && fd.Family == run.TaskSubtasks {
-			// One agent subtask at a time: none starts while another is
-			// starting or running.
-			if busy, err = busyTasks(ctx, tx, nodeIDs(fd.Schedule)); err != nil {
-				return err
-			}
-			if len(busy) > 0 {
-				waitTurn(fd)
-				continue
-			}
-		}
-		free := unbounded
-		if fd.Schedule.Parallel {
-			u, err := slotUse(ctx, tx, fd.Schedule.Project)
-			if err != nil {
-				return err
-			}
-			free = u.Free()
-		}
-		admit(fd, busy, free)
+		route.Admit(fd, l)
 	}
-	keepParentIdle(dec)
+	route.KeepParentIdle(dec)
 	return nil
 }
 
-// keepParentIdle drops the decision's change of a parent to running
-// that the start of its agent subtasks made (route's subtasksStatus)
-// when the scheduler admitted none and none is in flight: every start
-// waits for a slot or was refused, so nothing of the parent runs yet. A run the
-// decision dispatches (Dispatch) keeps its own change.
-func keepParentIdle(dec *route.Decision) {
-	c := dec.StatusChange
-	if c == nil || c.Status != route.StatusRunning {
-		return
+// readLedger takes fd's project scheduler lock and reads what
+// route.AdmissionReads asks for.
+func readLedger(ctx context.Context, tx pgx.Tx, fd route.FamilyDecision) (route.SlotLedger, error) {
+	var l route.SlotLedger
+	if _, err := tx.Exec(ctx, schedulerLock, fd.Schedule.Project); err != nil {
+		return l, err
 	}
-	if slices.ContainsFunc(dec.Families, func(fd route.FamilyDecision) bool { return fd.Outcome == route.Dispatch }) {
-		return
+	ids, slots := route.AdmissionReads(fd)
+	busy, err := busyTasks(ctx, tx, ids)
+	if err != nil || !slots {
+		l.Busy = busy
+		return l, err
 	}
-	for _, fd := range dec.Families {
-		if fd.Family != run.TaskSubtasks || fd.Schedule == nil || fd.Schedule.Parent != c.TaskID {
-			continue
-		}
-		inFlight := slices.ContainsFunc(fd.Schedule.Nodes, func(n route.ScheduleNode) bool {
-			return n.State == route.NodeInFlight
-		})
-		if len(fd.Starts) == 0 && !inFlight {
-			dec.StatusChange = nil
-		}
-	}
-}
-
-// scheduled reports a family whose starts the scheduler admits: a
-// chain's, and an agent's subtasks'.
-func scheduled(f run.Family) bool { return f == run.TaskChain || f == run.TaskSubtasks }
-
-// nodeIDs are the schedule's subtasks.
-func nodeIDs(s *route.Schedule) []int64 {
-	out := make([]int64, len(s.Nodes))
-	for i, n := range s.Nodes {
-		out[i] = n.TaskID
-	}
-	return out
-}
-
-// waitTurn holds every start of a sequential schedule whose other
-// subtask is under way.
-func waitTurn(fd *route.FamilyDecision) {
-	for _, s := range fd.Starts {
-		setNode(fd.Schedule, s.TaskID, route.NodeWaitingTurn)
-	}
-	fd.Starts = nil
-	if fd.Reason == "" {
-		fd.Reason = route.ReasonChainWaiting
-	}
-}
-
-// unbounded is a free slot count without a limit.
-const unbounded = -1
-
-func startIDs(fd *route.FamilyDecision) []int64 {
-	out := make([]int64, len(fd.Starts))
-	for i, s := range fd.Starts {
-		out[i] = s.TaskID
-	}
-	return out
+	u, err := slotUse(ctx, tx, fd.Schedule.Project)
+	l.Busy, l.Free = busy, u.Free()
+	return l, err
 }
 
 // busyTasks are those of ids with a start pending or a run not finished.
@@ -235,33 +164,4 @@ func idTexts(ids []int64) []string {
 		out[i] = strconv.FormatInt(id, 10)
 	}
 	return out
-}
-
-// admit applies the ledger to a family's starts: a busy subtask is in
-// flight and not started, and past free (unbounded: no limit) the others
-// wait for a slot.
-func admit(fd *route.FamilyDecision, busy map[int64]bool, free int) {
-	var kept []route.Start
-	for _, s := range fd.Starts {
-		switch {
-		case busy[s.TaskID]:
-			setNode(fd.Schedule, s.TaskID, route.NodeInFlight)
-		case free != unbounded && len(kept) >= free:
-			setNode(fd.Schedule, s.TaskID, route.NodeWaitingSlot)
-		default:
-			kept = append(kept, s)
-		}
-	}
-	fd.Starts = kept
-	if len(kept) == 0 && fd.Reason == "" {
-		fd.Reason = route.ReasonChainWaiting
-	}
-}
-
-func setNode(s *route.Schedule, id int64, state route.NodeState) {
-	for i := range s.Nodes {
-		if s.Nodes[i].TaskID == id {
-			s.Nodes[i].State = state
-		}
-	}
 }

@@ -214,8 +214,8 @@ func (r Router) stepSequential(fd *FamilyDecision, parent event.Task, agent stri
 }
 
 // stepParallel starts every startable subtask (a no-agent one is held
-// for the owner instead), in schedule order: the store admits as many as
-// the project's free slots allow. A subtask the owner stopped is held
+// for the owner instead), in schedule order: the commit's admission
+// (Admit) keeps as many as the project's free slots allow. A subtask the owner stopped is held
 // (its notice once), and the subtasks it blocks wait for it; the others
 // go on. The chain runs while a subtask starts or is in flight, waits on
 // the owner when only held or cycle subtasks keep it, and is queued while
