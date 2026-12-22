@@ -73,9 +73,6 @@ const (
 	// or at its review round limit, labels its task, notifies and merges
 	// on request (reconcile_pr_ready.py): model-free writes.
 	PRReadiness Family = "pr-readiness"
-	// TaskQueued explains on its task a run Gordon holds back
-	// from Kelos: model-free writes with no legacy implementation.
-	TaskQueued Family = "task-queued"
 	// PushTask creates the task of a push-trigger rule a push to
 	// its branch matched; PushTaskCatchUp the next one once the rule's
 	// task is done and the branch moved past its commit with a matching
@@ -127,7 +124,7 @@ var WakeFamilies = []Family{TaskWake}
 var Families = []Family{
 	TaskImplement, TaskFollowUp, PRFollowUp, PRReview, PROpen, MergeClose,
 	TaskDoneCleanup, TaskChain, TaskFailure,
-	PRConflict, LimitRestart, PRReadiness, TaskQueued,
+	PRConflict, LimitRestart, PRReadiness,
 	PushTask, PushTaskCatchUp, TaskCommand, PostMergeSteps,
 	TaskSubtasks, TaskWake, AlertIntake, AlertTriage,
 	ImageBuildPush, ImageBuildManual,

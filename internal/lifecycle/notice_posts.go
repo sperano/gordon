@@ -61,11 +61,6 @@ func posted(a action.Action, all []event.TaskComment) bool {
 // retry after a lost answer) adds nothing.
 func (e *Executor) postNotice(ctx context.Context, a action.Action) error {
 	id, _ := taskTarget(a)
-	if a.Value == notice.Queued {
-		if held, err := e.heldNotice(ctx, a); err != nil || !held {
-			return err
-		}
-	}
 	if a.Value == notice.AgentReply {
 		return e.recordAgentReply(ctx, a, id)
 	}

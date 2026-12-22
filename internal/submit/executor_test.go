@@ -8,9 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -23,7 +21,6 @@ import (
 	"github.com/sperano/gordon/internal/kelos/kelostest"
 	"github.com/sperano/gordon/internal/logging"
 	"github.com/sperano/gordon/internal/metrics"
-	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -483,64 +480,31 @@ func TestSubmitWithoutABuiltTaskIsPermanent(t *testing.T) {
 	}
 }
 
-// holds records the holds it is told of.
-type holds struct {
-	got []notice.Hold
-	err error
-}
-
-func (h *holds) Held(_ context.Context, r store.SubmitRun, hold notice.Hold) error {
-	if r.Name != hold.Run || r.TaskID != implementID || r.Project != "gordon" || r.Family != run.TaskImplement {
-		return errors.New("told of another run: " + r.Name)
-	}
-	h.got = append(h.got, hold)
-	return h.err
-}
-
-// TestDeferralsTellTheHolds: every deferral tells the hook why, the
-// variant's count included; a created Task tells nothing.
-func TestDeferralsTellTheHolds(t *testing.T) {
+// TestDeferralsNameTheirHold: each deferral records why the submission
+// waits, the variant's count included; once nothing holds it, it is
+// created.
+func TestDeferralsNameTheirHold(t *testing.T) {
 	e := newEnv(t, dispatch.Limits{Default: 1})
-	h := &holds{}
-	e.exec.Holds = h
 	e.kelos.Put(running("other-1", "claude-opus", "vigie", "", kelos.PhaseRunning))
 	name := e.implement(t, implementID, "claude-opus")
 	e.perform(t)
-	e.kelos.Put(running("grdn-1624-gordon-followup-cmt1", "claude-sonnet", "gordon", e.taskBranch(t, implementID), kelos.PhaseRunning))
-	e.due(t)
-	e.perform(t)
+	if st, attempts, msg := e.action(t, name); st != store.ActionPending || attempts != 0 ||
+		msg != "variant claude-opus runs 1 of 1" {
+		t.Fatalf("behind the limit: %s, %d attempts, %q; want deferred for the limit", st, attempts, msg)
+	}
+	holder := "grdn-1624-gordon-followup-cmt1"
+	e.kelos.Put(running(holder, "claude-sonnet", "gordon", e.taskBranch(t, implementID), kelos.PhaseRunning))
 	e.kelos.SetPhase("other-1", kelos.PhaseSucceeded)
-	e.kelos.SetPhase("grdn-1624-gordon-followup-cmt1", kelos.PhaseSucceeded)
 	e.due(t)
 	e.perform(t)
-	want := []notice.Hold{
-		{Run: name, Reason: notice.HoldLimit, Variant: "claude-opus", Running: 1, Limit: 1},
-		{Run: name, Reason: notice.HoldBranch, Branch: e.taskBranch(t, implementID), Holder: "grdn-1624-gordon-followup-cmt1"},
+	want := "branch " + e.taskBranch(t, implementID) + " held by " + holder
+	if st, attempts, msg := e.action(t, name); st != store.ActionPending || attempts != 0 || msg != want {
+		t.Fatalf("behind the branch: %s, %d attempts, %q; want deferred with %q", st, attempts, msg, want)
 	}
-	if !slices.Equal(h.got, want) {
-		t.Fatalf("holds %+v, want %+v", h.got, want)
-	}
+	e.kelos.SetPhase(holder, kelos.PhaseSucceeded)
+	e.due(t)
+	e.perform(t)
 	if st, _, _ := e.action(t, name); st != store.ActionDone {
 		t.Fatalf("after the holds: %s, want done", st)
-	}
-}
-
-// TestFailedHoldsStillDefer: a hook that failed is logged; the
-// submission stays deferred, uncounted, and tells it again next time.
-func TestFailedHoldsStillDefer(t *testing.T) {
-	e := newEnv(t, dispatch.Limits{Default: 1})
-	h := &holds{err: errors.New("store down")}
-	e.exec.Holds = h
-	e.kelos.Put(running("other-1", "claude-opus", "vigie", "", kelos.PhaseRunning))
-	name := e.implement(t, implementID, "claude-opus")
-	e.perform(t)
-	e.due(t)
-	e.perform(t)
-	if st, attempts, msg := e.action(t, name); st != store.ActionPending || attempts != 0 || msg != "variant claude-opus runs 1 of 1" {
-		t.Fatalf("after a failed hook: %s, %d attempts, %q; want deferred, uncounted", st, attempts, msg)
-	}
-	if len(h.got) != 2 || !strings.Contains(e.logs.String(), `"msg":"held run not reported on its task"`) ||
-		!strings.Contains(e.logs.String(), `"error":"store down"`) {
-		t.Fatalf("told %d times, logs %s; want twice with the failure logged", len(h.got), e.logs.String())
 	}
 }

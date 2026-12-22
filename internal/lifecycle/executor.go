@@ -262,16 +262,6 @@ func (e *Executor) labelApplied(ctx context.Context, a action.Action) (bool, err
 	return e.autoMergeSynced(ctx, id, a.Value)
 }
 
-// held reports a run still waiting for its Task: a held run's notice is
-// not posted once it started or stopped.
-func (e *Executor) held(ctx context.Context, name string) (bool, error) {
-	r, err := e.Runs.RunInfo(ctx, name)
-	if errors.Is(err, store.ErrUnknownRun) {
-		return false, nil
-	}
-	return err == nil && r.State == store.RunSubmitting, err
-}
-
 func (e *Executor) addLabel(ctx context.Context, a action.Action) error {
 	return e.putActionLabel(ctx, a)
 }

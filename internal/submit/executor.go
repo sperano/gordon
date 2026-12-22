@@ -19,7 +19,6 @@ import (
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/metrics"
-	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
@@ -96,17 +95,8 @@ type Executor struct {
 	// (tokensecret.go); nil, a Task reading one is never submitted.
 	Secrets   SecretAPI
 	MCPTokens dispatch.TokenMinter
-	// Holds is told of each deferred submission (nil: none): the
-	// lifecycle labels and explains a held run on its task.
-	Holds   Holds
-	Metrics *metrics.Metrics
-	Log     *slog.Logger
-}
-
-// Holds is told of a submission held back from Kelos, on every deferral
-// (it writes once per hold). It runs outside the admission lock.
-type Holds interface {
-	Held(ctx context.Context, r store.SubmitRun, h notice.Hold) error
+	Metrics   *metrics.Metrics
+	Log       *slog.Logger
 }
 
 // taskName is the Task name of a submit action's target,
@@ -149,7 +139,7 @@ func (e *Executor) createLocked(ctx context.Context, r store.SubmitRun) error {
 	var created kelos.Task
 	var createErr error
 	var now store.SubmitRun
-	var hold *notice.Hold
+	var hold *Hold
 	locked := false
 	if err := e.Runs.WithAdmission(ctx, func(ctx context.Context) error {
 		locked = true
@@ -175,7 +165,7 @@ func (e *Executor) createLocked(ctx context.Context, r store.SubmitRun) error {
 	}
 	switch {
 	case hold != nil:
-		return e.held(ctx, r, *hold)
+		return e.held(*hold)
 	case now.Stopped():
 		e.Log.Info("run stopped before its Task was created", "task", r.Name)
 		return worker.Cancelled(store.RunStopped)
@@ -297,23 +287,16 @@ func (e *Executor) existing(ctx context.Context, r store.SubmitRun) (bool, error
 	return true, e.Runs.ObserveRun(ctx, r.Name, r.InboxID, true, t.Phase())
 }
 
-// held defers a submission admit held back, once the admission lock is
-// released: the hook's store write needs a pool connection of its own. A
-// hook that failed leaves the deferral standing; the next one tries again.
-func (e *Executor) held(ctx context.Context, r store.SubmitRun, h notice.Hold) error {
+// held defers a submission admit held back, counted by its reason.
+func (e *Executor) held(h Hold) error {
 	limit, result := LimitVariant, ResultLimit
 	switch h.Reason {
-	case notice.HoldBranch:
+	case HoldBranch:
 		limit, result = LimitBranch, ResultBranch
-	case notice.HoldTask:
+	case HoldTask:
 		limit, result = LimitTask, ResultTask
 	}
 	e.count(result)
-	if e.Holds != nil {
-		if err := e.Holds.Held(ctx, r, h); err != nil {
-			e.Log.Warn("held run not reported on its task", "task", r.Name, "error", err)
-		}
-	}
 	return worker.Deferred(errors.New(h.Message()), limit, e.BusyDelay)
 }
 
@@ -321,7 +304,7 @@ func (e *Executor) held(ctx context.Context, r store.SubmitRun, h notice.Hold) e
 // its task first, its branch is held in its Workspace, or its
 // variant's limit is full. A Task that never started (unstarted) holds
 // no slot: it is reported, loudly, not counted.
-func (e *Executor) admit(ctx context.Context, r store.SubmitRun) (*notice.Hold, error) {
+func (e *Executor) admit(ctx context.Context, r store.SubmitRun) (*Hold, error) {
 	tasks, err := e.Kelos.List(ctx, "")
 	if kelos.IsRefused(err) {
 		// The list is forbidden, as a refused lookup: dead-letter.
@@ -342,7 +325,7 @@ func (e *Executor) admit(ctx context.Context, r store.SubmitRun) (*notice.Hold, 
 // counts the variant's Tasks of the run's account alone (sameAccount):
 // each account of a runner is a budget of its own, and a run of no
 // account shares the one of the variant's Tasks of none.
-func (e *Executor) admitTasks(r store.SubmitRun, tasks []kelos.Task) *notice.Hold {
+func (e *Executor) admitTasks(r store.SubmitRun, tasks []kelos.Task) *Hold {
 	limit := e.variantLimit(r)
 	account := r.Task.Metadata.Labels[dispatch.AccountLabel]
 	branch, ws := r.Task.Spec.Branch, r.Task.WorkspaceName()
@@ -353,7 +336,7 @@ func (e *Executor) admitTasks(r store.SubmitRun, tasks []kelos.Task) *notice.Hol
 			continue
 		}
 		if branch != "" && t.Spec.Branch == branch && t.WorkspaceName() == ws {
-			return &notice.Hold{Run: r.Name, Reason: notice.HoldBranch, Branch: branch, Holder: t.Metadata.Name}
+			return &Hold{Run: r.Name, Reason: HoldBranch, Branch: branch, Holder: t.Metadata.Name}
 		}
 		never := unstarted(t, now)
 		if never {
@@ -375,7 +358,7 @@ func (e *Executor) admitTasks(r store.SubmitRun, tasks []kelos.Task) *notice.Hol
 			"grace", UnstartedGrace.String())
 	}
 	if limit > 0 && running >= limit {
-		return &notice.Hold{Run: r.Name, Reason: notice.HoldLimit, Variant: r.Variant, Account: account, Running: running,
+		return &Hold{Run: r.Name, Reason: HoldLimit, Variant: r.Variant, Account: account, Running: running,
 			Limit: limit}
 	}
 	return nil

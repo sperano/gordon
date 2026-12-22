@@ -262,34 +262,6 @@ func TestHandledRequests(t *testing.T) {
 	}
 }
 
-// TestHoldNotices: the run's hold notices of the generation, counted
-// once per key, the newest one's detail last; another run's, another
-// generation's and another kind's are not counted.
-func TestHoldNotices(t *testing.T) {
-	s, _ := storetest.Open(t)
-	id := recorded(t, s, "k1", "vikunja/comment/1", submitOnly())
-	if n, last, err := s.HoldNotices(ctx, id, runName, "queued"); err != nil || n != 0 || last != "" {
-		t.Fatalf("HoldNotices of none = %d, %q (%v), want 0", n, last, err)
-	}
-	target := action.Task(5)
-	limit := action.Notice(target, "queued", runName+":limit:claude-opus:2")
-	limit.Detail += ":2"
-	branch := action.Notice(target, "queued", runName+":branch:b:other-1")
-	others := []action.Action{action.Notice(target, "queued", "other-run:limit:claude-opus:2"),
-		action.Notice(target, "stop", runName)}
-	for _, as := range [][]action.Action{{limit}, {limit}, others, {branch}} {
-		if err := s.QueueRunActions(ctx, id, run.TaskQueued, "gordon", as); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if n, last, err := s.HoldNotices(ctx, id, runName, "queued"); err != nil || n != 2 || last != branch.Detail {
-		t.Fatalf("HoldNotices = %d, %q (%v), want 2, %q", n, last, err, branch.Detail)
-	}
-	if n, _, err := s.HoldNotices(ctx, id+1, runName, "queued"); err != nil || n != 0 {
-		t.Fatalf("HoldNotices of another generation = %d (%v), want 0", n, err)
-	}
-}
-
 // TestClaimedActionCarriesItsLastError: a deferred action is claimed
 // again with the reason of its deferral.
 func TestClaimedActionCarriesItsLastError(t *testing.T) {
