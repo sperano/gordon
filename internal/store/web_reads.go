@@ -166,16 +166,7 @@ func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskLan
 	for i, st := range q.Statuses {
 		statuses[i] = string(st)
 	}
-	lane := `CASE WHEN $6 AND ` + awaitingApproval + ` THEN '' ELSE t.status END`
-	rows, err := s.pool.Query(ctx, `SELECT total, `+taskViewColumns+` FROM (
-			SELECT t.*, count(*) OVER (PARTITION BY `+lane+`) AS total,
-				row_number() OVER (PARTITION BY `+lane+` ORDER BY t.updated_at DESC, t.id DESC) AS rank
-			FROM tasks t WHERE (t.status = ANY($1) OR ($7 AND `+awaitingApproval+`)) AND ($2 = '' OR t.project = $2) AND t.deleted_at IS NULL
-				AND `+listedTask+`
-				AND NOT ($4 AND EXISTS (SELECT 1 FROM project_marks m WHERE m.project = t.project AND m.archived))
-				AND NOT ($5 AND `+notActionable+`)
-		) t WHERE t.rank <= $3
-		ORDER BY t.status, t.updated_at DESC, t.id DESC`, statuses, q.Project, q.Limit, q.HideArchived, q.Actionable,
+	rows, err := s.pool.Query(ctx, tasksQuery, statuses, q.Project, q.Limit, q.HideArchived, q.Actionable,
 		q.SplitApproval, q.ApprovalAnyStatus)
 	if err != nil {
 		return nil, nil, err
@@ -189,6 +180,40 @@ func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskLan
 	})
 	return views, totals, err
 }
+
+// proposedAwaiting is awaitingApproval for Tasks' queries: the
+// proposals are read once (the proposed CTE), not per task.
+const proposedAwaiting = `(t.status NOT IN ('done', 'wont_do') AND t.id IN (SELECT subtask FROM proposed))`
+
+// selectedTask is SQL true for a task t that Tasks' parameters select
+// ($1 statuses, $2 project, $4 to $7 TaskQuery's flags).
+const selectedTask = `(t.status = ANY($1) OR ($7 AND ` + proposedAwaiting + `)) AND ($2 = '' OR t.project = $2)
+	AND t.deleted_at IS NULL AND ` + listedTask + `
+	AND NOT ($4 AND EXISTS (SELECT 1 FROM project_marks m WHERE m.project = t.project AND m.archived))
+	AND NOT ($5 AND ` + notActionable + `)`
+
+// tasksQuery is Tasks' read, in one snapshot: each lane's count of the
+// selected tasks (a GROUP BY), then, per lane, its $3 most recently
+// changed ones, a status lane's read in order from tasks_lane_order and
+// the approval lane's from the proposals; taskViewColumns, the
+// awaitingApproval EXISTS included, are computed for those rows alone.
+const tasksQuery = `WITH proposed AS MATERIALIZED (
+		SELECT subtask FROM agent_subtasks WHERE state = 'proposed' AND subtask IS NOT NULL
+	), totals AS (
+		SELECT CASE WHEN $6 AND ` + proposedAwaiting + ` THEN '' ELSE t.status END AS lane, count(*) AS total
+		FROM tasks t WHERE ` + selectedTask + ` GROUP BY 1
+	)
+	SELECT l.total, ` + taskViewColumns + `
+	FROM totals l CROSS JOIN LATERAL (
+		(SELECT t.id, t.updated_at FROM tasks t
+			WHERE l.lane <> '' AND t.status = l.lane AND NOT ($6 AND ` + proposedAwaiting + `) AND ` + selectedTask + `
+			ORDER BY t.updated_at DESC, t.id DESC LIMIT $3)
+		UNION ALL
+		(SELECT t.id, t.updated_at FROM proposed p JOIN tasks t ON t.id = p.subtask
+			WHERE l.lane = '' AND ` + proposedAwaiting + ` AND ` + selectedTask + `
+			ORDER BY t.updated_at DESC, t.id DESC LIMIT $3)
+	) r JOIN tasks t ON t.id = r.id
+	ORDER BY t.status, t.updated_at DESC, t.id DESC`
 
 // listedTask excludes internal orchestration records from task and project
 // lists. Their direct pages and relations remain readable.
@@ -266,9 +291,7 @@ func (s *Store) FirstParents(ctx context.Context, ids []int64) ([]ParentView, er
 // id, with its recorded merge commit, the highest number first; TaskID
 // is id.
 func (s *Store) TaskPullRequests(ctx context.Context, id int64) ([]PRLink, error) {
-	rows, err := s.pool.Query(ctx, `SELECT p.repository, p.number, p.task_key, coalesce(m.merge_sha, '')
-		FROM task_pull_requests p LEFT JOIN pull_request_merges m USING (repository, number)
-		WHERE p.task_key = $1 ORDER BY p.number DESC, p.repository`, id)
+	rows, err := s.pool.Query(ctx, taskPullRequestsQuery, id)
 	if err != nil {
 		return nil, err
 	}
@@ -279,15 +302,25 @@ func (s *Store) TaskPullRequests(ctx context.Context, id int64) ([]PRLink, error
 // Gordon ids, with its recorded merge commit, by Gordon id (TaskID),
 // then each task's highest number first.
 func (s *Store) PullRequestsOf(ctx context.Context, ids []int64) ([]PRLink, error) {
-	rows, err := s.pool.Query(ctx, `SELECT p.repository, p.number, t.id, coalesce(m.merge_sha, '')
-		FROM tasks t JOIN task_pull_requests p ON p.task_key = t.id
-			LEFT JOIN pull_request_merges m USING (repository, number)
-		WHERE t.id = ANY($1) ORDER BY t.id, p.number DESC, p.repository`, ids)
+	rows, err := s.pool.Query(ctx, pullRequestsOfQuery, ids)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, scanPRLink)
 }
+
+// taskPullRequestsQuery is TaskPullRequests' read, by
+// task_pull_requests_task.
+const taskPullRequestsQuery = `SELECT p.repository, p.number, p.task_key, coalesce(m.merge_sha, '')
+	FROM task_pull_requests p LEFT JOIN pull_request_merges m USING (repository, number)
+	WHERE p.task_key = $1 ORDER BY p.number DESC, p.repository`
+
+// pullRequestsOfQuery is PullRequestsOf's read, by
+// task_pull_requests_task.
+const pullRequestsOfQuery = `SELECT p.repository, p.number, t.id, coalesce(m.merge_sha, '')
+	FROM tasks t JOIN task_pull_requests p ON p.task_key = t.id
+		LEFT JOIN pull_request_merges m USING (repository, number)
+	WHERE t.id = ANY($1) ORDER BY t.id, p.number DESC, p.repository`
 
 // scanPRLink scans a PRLink's repository, number, task and merge commit.
 func scanPRLink(r pgx.CollectableRow) (PRLink, error) {

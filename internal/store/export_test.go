@@ -204,3 +204,11 @@ const PushSubscriptionsLock = pushSubscriptionsLock
 
 // TagsLock exposes the tags' advisory lock key to the store's tests.
 const TagsLock = tagsLock
+
+// Tasks', TaskPullRequests' and PullRequestsOf's SQL, for the tests that
+// EXPLAIN them.
+const (
+	TasksQuery            = tasksQuery
+	TaskPullRequestsQuery = taskPullRequestsQuery
+	PullRequestsOfQuery   = pullRequestsOfQuery
+)
