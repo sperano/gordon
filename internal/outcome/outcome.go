@@ -1,7 +1,8 @@
 // Package outcome holds what an action executor tells the outbox about a
 // write (Ambiguous, Permanent, Deferred, Cancelled) and the retry Backoff
-// between attempts. It is a leaf: executors depend on it, not on the
-// worker that runs them.
+// between attempts. It is a leaf: an executor marks its errors through
+// it without importing the worker that runs it (ghlife still imports the
+// worker, for its Executor and Comparison types).
 package outcome
 
 import (

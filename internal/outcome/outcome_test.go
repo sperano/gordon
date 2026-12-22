@@ -15,6 +15,12 @@ func TestErrorClassification(t *testing.T) {
 	if !IsPermanent(Permanent(base)) || IsAmbiguous(Permanent(base)) || !errors.Is(Permanent(base), base) {
 		t.Fatal("Permanent misclassified or does not unwrap")
 	}
+	if !IsAmbiguous(fmt.Errorf("w: %w", Ambiguous(base))) || IsPermanent(fmt.Errorf("w: %w", Ambiguous(base))) {
+		t.Fatal("wrapped Ambiguous misclassified")
+	}
+	if !IsPermanent(fmt.Errorf("w: %w", Permanent(base))) || IsAmbiguous(fmt.Errorf("w: %w", Permanent(base))) {
+		t.Fatal("wrapped Permanent misclassified")
+	}
 	if !IsCancelled(fmt.Errorf("w: %w", Cancelled("r"))) || IsCancelled(base) {
 		t.Fatal("Cancelled misclassified")
 	}
