@@ -23,7 +23,7 @@ import (
 	"github.com/sperano/gordon/internal/kelos/kelostest"
 	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/metrics"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/submit"
 	"github.com/sperano/gordon/internal/upstream"
@@ -75,7 +75,7 @@ func providers(t *testing.T, ex worker.Executor) []string {
 }
 
 func TestExecutorsRouteGitHubKindsToTheApp(t *testing.T) {
-	cfg := config.Worker{Routing: profile.Defaults(), GitHubAPIURL: "https://api.example"}
+	cfg := config.Worker{Routing: profiletest.Defaults(), GitHubAPIURL: "https://api.example"}
 	app, err := githubapp.Load(appDir(t), cfg.GitHubAPIURL, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +119,7 @@ func TestExecutorsRouteGitHubKindsToTheApp(t *testing.T) {
 }
 
 func TestGitHubReconcilerIsOptIn(t *testing.T) {
-	cfg := config.Worker{Routing: profile.Defaults()}
+	cfg := config.Worker{Routing: profiletest.Defaults()}
 	if r := githubReconciler(cfg, nil, upstream.GitHub{}, nil, discardLog()); r != nil {
 		t.Fatalf("reconciler %+v with no interval", r)
 	}
@@ -133,7 +133,7 @@ func TestGitHubReconcilerIsOptIn(t *testing.T) {
 func discardLog() *slog.Logger { return slog.New(slog.DiscardHandler) }
 
 func TestConflictReconcilerIsOptIn(t *testing.T) {
-	cfg := config.Worker{Routing: profile.Defaults()}
+	cfg := config.Worker{Routing: profiletest.Defaults()}
 	if r := conflictReconciler(cfg, nil, upstream.GitHub{}, nil, discardLog()); r != nil {
 		t.Fatalf("conflict reconciler %+v with no interval", r)
 	}
@@ -171,7 +171,7 @@ func TestRateLimitPollerNeedsAnIntervalAndTheApp(t *testing.T) {
 func TestConflictReconcileHearsPushesWhenOn(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // Run returns at once: these tests make no pass
-	cfg := config.Worker{Routing: profile.Defaults()}
+	cfg := config.Worker{Routing: profiletest.Defaults()}
 	for _, tc := range []struct {
 		name     string
 		interval time.Duration
@@ -196,7 +196,7 @@ func TestConflictReconcileHearsPushesWhenOn(t *testing.T) {
 // Task's message and a stopped Task's limit from it and name the
 // configured restarts; without Kelos, the GitHub writer reads neither.
 func TestWritersGetTheirReaders(t *testing.T) {
-	cfg := config.Worker{Routing: profile.Defaults(), GitHubAPIURL: "https://api.example", Restart: config.Restart{Max: 5}}
+	cfg := config.Worker{Routing: profiletest.Defaults(), GitHubAPIURL: "https://api.example", Restart: config.Restart{Max: 5}}
 	app, err := githubapp.Load(appDir(t), cfg.GitHubAPIURL, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -238,7 +238,7 @@ func checkReaders(t *testing.T, writer string, messages lifecycle.TaskMessages, 
 // push kick, set after the writer was built, and does nothing while the
 // conflict reconciliation is off.
 func TestResolutionKickReachesTheConflictScan(t *testing.T) {
-	cfg := config.Worker{Routing: profile.Defaults(), GitHubAPIURL: "https://api.example"}
+	cfg := config.Worker{Routing: profiletest.Defaults(), GitHubAPIURL: "https://api.example"}
 	app, err := githubapp.Load(appDir(t), cfg.GitHubAPIURL, nil)
 	if err != nil {
 		t.Fatal(err)

@@ -24,11 +24,9 @@ func (r *reader) v2Settings() (string, profile.Config) {
 	if r.str("GORDON_ROUTING_CONFIG_FILE", "") == "" {
 		return "", profile.Config{}
 	}
-	routing := profile.Defaults()
-	r.jsonFile("GORDON_ROUTING_CONFIG_FILE", &routing)
-	owner := routing.Policy.Owner
-	if owner == "" {
-		r.fail("GORDON_ROUTING_CONFIG_FILE policy owner is empty: /v2/ answers only the owner")
+	routing, ok := r.routingFile()
+	if !ok {
+		return "", profile.Config{}
 	}
-	return owner, routing
+	return routing.Policy.Owner, routing
 }

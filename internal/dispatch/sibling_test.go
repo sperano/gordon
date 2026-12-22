@@ -7,7 +7,7 @@ import (
 
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -62,7 +62,7 @@ func prepareResolution(t *testing.T, b dispatch.Builder) route.Decision {
 // from its own template with the sibling's fields, on the side branch,
 // named resolve, with the conflict template's labels.
 func TestSiblingResolutionTask(t *testing.T) {
-	dec := prepareResolution(t, dispatch.Builder{Routing: profile.Defaults(), Config: siblingConfig(t)})
+	dec := prepareResolution(t, dispatch.Builder{Routing: profiletest.Defaults(), Config: siblingConfig(t)})
 	if len(dec.Families) != 1 || len(dec.Families[0].Runs) != 1 || dec.Families[0].Runs[0].Task == nil {
 		t.Fatalf("decision %+v", dec)
 	}
@@ -86,7 +86,7 @@ func TestSiblingResolutionTask(t *testing.T) {
 // speculative resolution is refused rather than built from the conflict
 // template, whose run would push to the pull request's branch.
 func TestSiblingResolutionWithoutTemplate(t *testing.T) {
-	dec := prepareResolution(t, dispatch.Builder{Routing: profile.Defaults(), Config: fixture(t)})
+	dec := prepareResolution(t, dispatch.Builder{Routing: profiletest.Defaults(), Config: fixture(t)})
 	if len(dec.Families) != 1 {
 		t.Fatalf("decision %+v", dec)
 	}

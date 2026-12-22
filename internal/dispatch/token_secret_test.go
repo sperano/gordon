@@ -8,7 +8,7 @@ import (
 
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -49,7 +49,7 @@ func TestMCPTokenSecretName(t *testing.T) {
 // Secret and holds no token, and its profile need not list the Secret.
 func TestTaskRunsReadTheirTokenFromItsSecret(t *testing.T) {
 	var minted []int64
-	b := dispatch.Builder{Routing: profile.Defaults(), Config: secretConfig(t, run.TaskImplement, secretTemplated),
+	b := dispatch.Builder{Routing: profiletest.Defaults(), Config: secretConfig(t, run.TaskImplement, secretTemplated),
 		MCPTokens: minter{&minted}}
 	rn, _ := preparedBy(t, b, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
 	po := rn.Task.Spec.Worker.PodOverrides
@@ -75,7 +75,7 @@ func TestTaskRunsReadTheirTokenFromItsSecret(t *testing.T) {
 }
 
 func TestMCPTokenSecretIsUnsetWithoutAMinter(t *testing.T) {
-	b := dispatch.Builder{Routing: profile.Defaults(), Config: secretConfig(t, run.TaskImplement, secretTemplated)}
+	b := dispatch.Builder{Routing: profiletest.Defaults(), Config: secretConfig(t, run.TaskImplement, secretTemplated)}
 	fd := decided(t, b, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
 	if fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeTemplate || len(fd.Runs) != 0 {
 		t.Fatalf("%s %s with %d runs", fd.Outcome, fd.Reason, len(fd.Runs))
@@ -84,7 +84,7 @@ func TestMCPTokenSecretIsUnsetWithoutAMinter(t *testing.T) {
 
 func TestMCPTokenSecretIsUnsetForRunsOfNoTask(t *testing.T) {
 	var minted []int64
-	b := dispatch.Builder{Routing: profile.Defaults(), Config: secretConfig(t, run.PRReview, secretTemplated),
+	b := dispatch.Builder{Routing: profiletest.Defaults(), Config: secretConfig(t, run.PRReview, secretTemplated),
 		MCPTokens: minter{&minted}}
 	fd := decided(t, b, prOpened(), run.PRReview)
 	if fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeTemplate || len(minted) != 0 {
@@ -98,9 +98,9 @@ func TestAnotherTasksTokenSecretIsNotGranted(t *testing.T) {
 	var minted []int64
 	other := dispatch.MCPTokenSecret(otherTokenTask)
 	for name, b := range map[string]dispatch.Builder{
-		"another task's": {Routing: profile.Defaults(), Config: secretConfig(t, run.TaskImplement, other),
+		"another task's": {Routing: profiletest.Defaults(), Config: secretConfig(t, run.TaskImplement, other),
 			MCPTokens: minter{&minted}},
-		"its own, without a minter": {Routing: profile.Defaults(),
+		"its own, without a minter": {Routing: profiletest.Defaults(),
 			Config: secretConfig(t, run.TaskImplement, ownTokenSecret)},
 	} {
 		fd := decided(t, b, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)

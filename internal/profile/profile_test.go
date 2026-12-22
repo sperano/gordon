@@ -9,8 +9,8 @@ import (
 )
 
 // Legacy runner images and credentials (values-hollingsworth.yaml at
-// LegacyVersion), written out so the test does not read the defaults'
-// own constants.
+// LegacyVersion), written out so the test pins them rather than reading
+// them from the fixture.
 const (
 	legacyClaudeImage   = "ericsperano/kelos-claude-code:0.64.0-20261120-031945-6f37b61"
 	legacyCodexImage    = "ericsperano/kelos-codex:0.64.0-20261120-031945-6f37b61"

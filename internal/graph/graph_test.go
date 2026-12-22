@@ -18,6 +18,7 @@ import (
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -55,7 +56,7 @@ func (a answer) messages() []string {
 // default agents, and two projects, gordon (auto-assigned to claude-opus,
 // with an ask lane) and wiki (neither).
 func testRouting() profile.Config {
-	c := profile.Defaults()
+	c := profiletest.Defaults()
 	c.Projects = []profile.Project{
 		{Name: "gordon", ID: 147, AutoAssignVariant: "claude-opus",
 			AskSession: &profile.AskSession{Name: "ask-gordon", Variant: "claude-fable"}},

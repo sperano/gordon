@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/action"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
@@ -71,7 +71,7 @@ func (f *fakeDrafts) ActiveFollowUps(_ context.Context, projects []string, n int
 // runs.
 func draftExecutor(f *fakeGitHub, d *fakeDrafts, runs fakeRuns) *Executor {
 	e, _ := executor(f, runs)
-	e.Drafts, e.Projects = d, profile.Defaults().Projects
+	e.Drafts, e.Projects = d, profiletest.Defaults().Projects
 	return e
 }
 

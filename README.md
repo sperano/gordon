@@ -99,15 +99,22 @@ labels, ntfy and auto-merge.
   capability (`cluster-write`, `aws-apply`, `ansible-apply`), in the
   projects its target covers. The retired label keys (`ops_label`, ...)
   are read for the worker's one-time move of the labelled tasks
-  (`store.MoveLabelledOpsTasks`) and select nothing. `Defaults()` mirrors
-  `values-hollingsworth.yaml` and its execution profiles, except the
-  `image-build-runner` profile that file still renders, which `Defaults()`
-  omits: image build Tasks are the image build scheduler's, never a routed
-  run's.
+  (`store.MoveLabelledOpsTasks`) and select nothing.
+  Every mode decodes its routing file onto an empty configuration and
+  refuses one that lacks a key Gordon cannot run without, or names a
+  runner, variant or profile it does not define (`ValidateRequired`):
+  nothing the file omits is filled in, and a key whose absence means
+  "off" (ops profiles, sessions, push and major tasks, a project's
+  auto-assign agent) stays off.
   A runner may list named subscription accounts, each its credential
   Secret, and a default account (`accounts`, `default_account`;
   `accounts.go`): a task chooses one by name, and a runner without
   accounts keeps its one `credential_secret`.
+- `internal/profile/profiletest`: The routing configuration tests start
+  from (`Defaults()`, `routing.json`): a snapshot of
+  `values-hollingsworth.yaml` and its execution profiles from 2026-11-20,
+  without the `image-build-runner` profile. Only tests import it; the
+  `gordon` binary never links it.
 - `internal/action`: Intended writes with durable keys, so an ambiguous
   write can be recovered before a retry.
 - `internal/route`: Decisions: `dispatch`, `act`, `ignore`, `reject`,

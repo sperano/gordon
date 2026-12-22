@@ -1,0 +1,592 @@
+{
+  "version": "hollingsworth-bf18aa5",
+  "default_variant": "claude-opus",
+  "runners": {
+    "claude-code": {
+      "type": "claude-code",
+      "image": "ericsperano/kelos-claude-code:0.64.0-20261120-031945-6f37b61",
+      "credential_type": "oauth",
+      "credential_secret": "claude-oauth",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "codex": {
+      "type": "codex",
+      "image": "ericsperano/kelos-codex:0.64.0-20261120-031945-6f37b61",
+      "credential_type": "oauth",
+      "credential_secret": "codex-oauth",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ]
+    },
+    "opencode-deepseek": {
+      "type": "opencode",
+      "image": "ericsperano/kelos-opencode:0.64.0-20261120-031945-6f37b61",
+      "credential_type": "none",
+      "efforts": [
+        ""
+      ]
+    },
+    "opencode-llamacpp": {
+      "type": "opencode",
+      "image": "ericsperano/kelos-opencode:0.64.0-20261120-031945-6f37b61",
+      "credential_type": "none",
+      "efforts": [
+        ""
+      ]
+    }
+  },
+  "variants": {
+    "claude-fable": {
+      "runner": "claude-code",
+      "model": "claude-fable-5-1",
+      "effort": "medium"
+    },
+    "claude-haiku": {
+      "runner": "claude-code",
+      "model": "claude-haiku-5",
+      "effort": "medium"
+    },
+    "claude-opus": {
+      "runner": "claude-code",
+      "model": "claude-opus-5-5[1m]",
+      "effort": "medium"
+    },
+    "claude-sonnet": {
+      "runner": "claude-code",
+      "model": "claude-sonnet-5",
+      "effort": "medium"
+    },
+    "deepseek": {
+      "runner": "opencode-deepseek",
+      "model": "deepseek/deepseek-v4-pro",
+      "effort": ""
+    },
+    "gpt-astra": {
+      "runner": "codex",
+      "model": "gpt-6-astra",
+      "effort": "medium"
+    },
+    "gpt-sol": {
+      "runner": "codex",
+      "model": "gpt-5.6-sol",
+      "effort": "medium"
+    },
+    "qwen-coder": {
+      "runner": "opencode-llamacpp",
+      "model": "llamacpp/qwen3-coder",
+      "effort": ""
+    }
+  },
+  "profiles": {
+    "default": {
+      "service_account": "",
+      "read_only": false,
+      "capabilities": [
+        "github-write",
+        "github-readonly"
+      ]
+    },
+    "image-build-submitter": {
+      "service_account": "image-build-submitter",
+      "read_only": false,
+      "capabilities": [
+        "github-write",
+        "github-readonly",
+        "image-build-submit",
+        "cluster-read"
+      ]
+    },
+    "mactest": {
+      "service_account": "",
+      "read_only": false,
+      "capabilities": [
+        "github-write",
+        "github-readonly",
+        "mactest"
+      ]
+    },
+    "puckdb": {
+      "service_account": "image-build-submitter",
+      "read_only": false,
+      "capabilities": [
+        "github-write",
+        "github-readonly",
+        "image-build-submit",
+        "cluster-read",
+        "postgres-test",
+        "puckdb-prod-readonly"
+      ]
+    },
+    "puckdb-review": {
+      "service_account": "pr-review",
+      "read_only": false,
+      "capabilities": [
+        "github-write",
+        "github-readonly",
+        "postgres-test",
+        "puckdb-prod-readonly"
+      ]
+    },
+    "review": {
+      "service_account": "pr-review",
+      "read_only": false,
+      "capabilities": [
+        "github-write",
+        "github-readonly"
+      ]
+    }
+  },
+  "projects": [
+    {
+      "name": "hollingsworth",
+      "title": "Hollingsworth",
+      "id": 3,
+      "workspace": "hollingsworth",
+      "repository": "sperano/hollingsworth",
+      "agent_configs": [
+        "homelab"
+      ],
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "image-build-submitter"
+      }
+    },
+    {
+      "name": "cocovm",
+      "title": "CoCoVM",
+      "id": 2,
+      "workspace": "cocovm",
+      "repository": "sperano/cocovm",
+      "agent_configs": [
+        "rust",
+        "rust-emulator"
+      ],
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "default"
+      }
+    },
+    {
+      "name": "cocovm-3d",
+      "title": "CoCoVM 3D",
+      "id": 141,
+      "workspace": "cocovm-3d",
+      "repository": "sperano/cocovm",
+      "base_ref": "feature/3d",
+      "agent_configs": [
+        "rust",
+        "rust-emulator"
+      ],
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "default"
+      }
+    },
+    {
+      "name": "puckdb",
+      "title": "PuckDB",
+      "id": 6,
+      "workspace": "puckdb",
+      "repository": "sperano/puckdb",
+      "agent_configs": [
+        "go-service",
+        "puckdb"
+      ],
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "puckdb",
+        "review": "puckdb-review"
+      }
+    },
+    {
+      "name": "portal",
+      "title": "Portal",
+      "id": 48,
+      "workspace": "hollingsworth",
+      "repository": "sperano/hollingsworth",
+      "agent_configs": [
+        "homelab"
+      ],
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "image-build-submitter"
+      }
+    },
+    {
+      "name": "dotfiles",
+      "title": "Dot Files",
+      "id": 1,
+      "workspace": "dotfiles",
+      "repository": "sperano/dotfiles",
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "default"
+      }
+    },
+    {
+      "name": "nhl",
+      "title": "NHL (Rust)",
+      "id": 5,
+      "workspace": "nhl",
+      "repository": "sperano/nhl",
+      "agent_configs": [
+        "rust"
+      ],
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "default"
+      }
+    },
+    {
+      "name": "nhl-api",
+      "title": "NHL API (Rust)",
+      "id": 52,
+      "workspace": "nhl-api",
+      "repository": "sperano/nhl-api",
+      "agent_configs": [
+        "rust"
+      ],
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "default"
+      }
+    },
+    {
+      "name": "nhl-api-go",
+      "title": "NHL API (Go)",
+      "id": 53,
+      "workspace": "nhl-api-go",
+      "repository": "sperano/nhl-api-go",
+      "agent_configs": [
+        "go-service"
+      ],
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "default"
+      }
+    },
+    {
+      "name": "maurice-web",
+      "title": "Maurice Web",
+      "id": 90,
+      "workspace": "maurice-web",
+      "repository": "sperano/maurice-web",
+      "agent_configs": [
+        "web"
+      ],
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "default"
+      }
+    },
+    {
+      "name": "vigie",
+      "title": "vigie",
+      "id": 103,
+      "workspace": "vigie",
+      "repository": "sperano/vigie",
+      "agent_configs": [
+        "go-service"
+      ],
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "default"
+      }
+    },
+    {
+      "name": "sillage",
+      "title": "Sillage",
+      "id": 136,
+      "workspace": "sillage",
+      "repository": "sperano/sillage",
+      "agent_configs": [
+        "go-service",
+        "web"
+      ],
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "default"
+      }
+    },
+    {
+      "name": "lucarne",
+      "title": "Lucarne",
+      "id": 139,
+      "workspace": "lucarne",
+      "repository": "sperano/lucarne",
+      "agent_configs": [
+        "go-service",
+        "web"
+      ],
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "default"
+      }
+    },
+    {
+      "name": "qix-rs",
+      "title": "Qix (Rust)",
+      "id": 140,
+      "workspace": "qix-rs",
+      "repository": "sperano/qix-rs",
+      "agent_configs": [
+        "rust"
+      ],
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "default"
+      }
+    },
+    {
+      "name": "dummy",
+      "title": "Dummy",
+      "id": 142,
+      "workspace": "dummy",
+      "repository": "sperano/dummy",
+      "agent_configs": [
+        "go-service"
+      ],
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "default"
+      }
+    },
+    {
+      "name": "solitaire",
+      "title": "Solitaire",
+      "id": 137,
+      "workspace": "solitaire",
+      "repository": "sperano/solitaire",
+      "agent_configs": [
+        "swift"
+      ],
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "mactest"
+      }
+    },
+    {
+      "name": "briq",
+      "title": "BRIQ",
+      "id": 45,
+      "workspace": "briq",
+      "repository": "sperano/BRIQ",
+      "agent_configs": [
+        "swift"
+      ],
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "default"
+      }
+    },
+    {
+      "name": "qix-swift",
+      "title": "Qix (Swift)",
+      "id": 143,
+      "workspace": "qix-swift",
+      "repository": "sperano/qix-swift",
+      "agent_configs": [
+        "swift"
+      ],
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "default"
+      }
+    },
+    {
+      "name": "maurice-swift",
+      "title": "Maurice (Swift)",
+      "id": 145,
+      "workspace": "maurice-swift",
+      "repository": "sperano/maurice-swift",
+      "agent_configs": [
+        "swift"
+      ],
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "default"
+      }
+    },
+    {
+      "name": "gordon",
+      "title": "Gordon",
+      "id": 147,
+      "workspace": "gordon",
+      "repository": "sperano/gordon",
+      "auto_assign_variant": "claude-opus",
+      "profiles": {
+        "implement": "default"
+      }
+    }
+  ],
+  "review_profile": "review",
+  "common_reviewers": [
+    {
+      "name": "pr-challenger",
+      "variant": "claude-opus",
+      "effort": "medium"
+    }
+  ],
+  "stack_reviewers": {
+    "go-service": {
+      "name": "idiomatic-go",
+      "variant": "claude-sonnet",
+      "effort": "medium",
+      "file_patterns": [
+        "**/*.go",
+        "**/go.mod",
+        "**/go.sum"
+      ]
+    },
+    "rust": {
+      "name": "idiomatic-rust",
+      "variant": "claude-sonnet",
+      "effort": "medium",
+      "file_patterns": [
+        "**/*.rs",
+        "**/Cargo.toml",
+        "**/Cargo.lock"
+      ]
+    },
+    "swift": {
+      "name": "idiomatic-swift",
+      "variant": "claude-sonnet",
+      "effort": "medium",
+      "file_patterns": [
+        "**/*.swift",
+        "project.yml"
+      ]
+    },
+    "web": {
+      "name": "idiomatic-typescript",
+      "variant": "claude-sonnet",
+      "effort": "medium",
+      "file_patterns": [
+        "**/*.ts",
+        "**/*.tsx",
+        "**/*.js",
+        "**/*.mjs",
+        "**/*.cjs",
+        "**/*.svelte",
+        "**/package.json",
+        "**/package-lock.json",
+        "**/tsconfig*.json"
+      ]
+    }
+  },
+  "policy": {
+    "owner": "eric",
+    "github_owner": "sperano",
+    "trigger": "/gordon",
+    "pull_request_authors": [
+      "sperano",
+      "gordon-cole-ai[bot]"
+    ],
+    "review_skip_authors": [
+      "renovate[bot]",
+      "dependabot[bot]"
+    ],
+    "no_agent_label": "no-agent",
+    "chain_label": "chain",
+    "pr_open_label": "pr open",
+    "merge_close_labels": [
+      "pr open",
+      "ready to merge",
+      "round-limit-reached"
+    ],
+    "close_labels": [
+      "pr open",
+      "ready to merge",
+      "round-limit-reached"
+    ],
+    "review_bots": [
+      {
+        "login": "cubic-dev-ai[bot]",
+        "findings_pattern": "\\*\\*[1-9][0-9]* issues? found\\b"
+      },
+      {
+        "login": "gordon-cole-ai[bot]",
+        "findings_pattern": "(?m)^\\*\\*Review verdict: blocking\\*\\*",
+        "suggestions_pattern": "(?m)^\\*\\*Review verdict: suggestions\\*\\*"
+      }
+    ],
+    "agent_error_label": "agent-error",
+    "auto_merge_label": "auto-merge",
+    "auto_merge_label_creator": "eric",
+    "service_user": "gordon",
+    "max_rounds_per_pr": 50,
+    "suggestions_max_rounds": 4,
+    "ready_to_merge_label": "ready to merge",
+    "round_limit_label": "round-limit-reached",
+    "readiness": {
+      "ci_checks": {
+        "sperano/BRIQ": [],
+        "sperano/cocovm": [],
+        "sperano/dotfiles": [],
+        "sperano/dummy": [],
+        "sperano/gordon": [],
+        "sperano/hollingsworth": [],
+        "sperano/lucarne": [],
+        "sperano/maurice-swift": [],
+        "sperano/maurice-web": [],
+        "sperano/nhl": [
+          "Test (default)",
+          "Test (development)",
+          "Test (game_stats)",
+          "Clippy (default)",
+          "Clippy (development)",
+          "Clippy (game_stats)",
+          "Format",
+          "Coverage",
+          "Build (ubuntu-latest)",
+          "Build (macos-latest)",
+          "Build (windows-latest)"
+        ],
+        "sperano/nhl-api": [
+          "fmt",
+          "clippy",
+          "test",
+          "docs",
+          "msrv"
+        ],
+        "sperano/nhl-api-go": [],
+        "sperano/puckdb": [],
+        "sperano/qix-rs": [],
+        "sperano/qix-swift": [],
+        "sperano/sillage": [],
+        "sperano/solitaire": [
+          "Lint",
+          "SolitaireKit tests"
+        ],
+        "sperano/vigie": [
+          "check"
+        ]
+      },
+      "cubic_repos": [
+        "sperano/gordon",
+        "sperano/puckdb"
+      ],
+      "settle_seconds": 30,
+      "missing_check_minutes": 30,
+      "merge_method": "squash",
+      "notify": true
+    }
+  },
+  "renovate_major_tasks": [
+    {
+      "repository": "sperano/hollingsworth",
+      "project_id": 3,
+      "author": "renovate[bot]",
+      "label": "major"
+    }
+  ]
+}

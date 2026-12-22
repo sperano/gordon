@@ -18,6 +18,7 @@ import (
 	"github.com/sperano/gordon/internal/logging"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
@@ -71,7 +72,7 @@ func newHeldWorld(t *testing.T) *heldWorld {
 	storetest.Task(t, dbURL, heldID, "gordon")
 	storetest.Exec(t, dbURL, `UPDATE tasks SET agent = 'claude-opus', title = 'Ship it' WHERE id = $1`, w.gordonID)
 	w.api = &kelos.Client{BaseURL: srv.URL, Namespace: route.KelosNamespace, HTTP: srv.Client()}
-	routing := profile.Defaults()
+	routing := profiletest.Defaults()
 	cfg := dispatchFixture(t)
 	cfg.Limits = dispatch.Limits{Default: 1}
 	backoff := worker.Backoff{Base: time.Second, Max: time.Minute}

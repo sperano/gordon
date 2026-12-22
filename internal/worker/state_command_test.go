@@ -10,6 +10,7 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
@@ -71,7 +72,7 @@ func createIn(t *testing.T, project string) event.Event {
 func TestStateReaderReadsACreateTasksDefaults(t *testing.T) {
 	defaults := &fakeDefaults{}
 	tasks := commandTasks()
-	sr := StateReader{Config: profile.Defaults(), Tasks: tasks, Defaults: defaults}
+	sr := StateReader{Config: profiletest.Defaults(), Tasks: tasks, Defaults: defaults}
 	st, err := sr.Read(context.Background(), createIn(t, "sillage"), replay.Ledger{})
 	want := route.ProjectDefaults{Agent: "gpt-sol", Mode: "ask", Effort: "high"}
 	if err != nil || st.Defaults == nil || *st.Defaults != want || st.Task != nil {
@@ -90,7 +91,7 @@ func TestStateReaderReadsACreateTasksDefaults(t *testing.T) {
 func TestStateReaderCreateTaskFailuresLeaveTheDefaultsUnread(t *testing.T) {
 	for name, d := range map[string]ProjectDefaults{"read": &fakeDefaults{err: errors.New("down")}, "no reader": nil} {
 		t.Run(name, func(t *testing.T) {
-			sr := StateReader{Config: profile.Defaults(), Tasks: commandTasks(), Defaults: d}
+			sr := StateReader{Config: profiletest.Defaults(), Tasks: commandTasks(), Defaults: d}
 			st, err := sr.Read(context.Background(), createIn(t, "sillage"), replay.Ledger{})
 			if err == nil || st.Defaults != nil {
 				t.Fatalf("state %+v (%v), want no defaults and the error", st, err)
@@ -121,7 +122,7 @@ func commandTasks() *fakeTasks {
 func TestStateReaderReadsAReReviewsPullRequest(t *testing.T) {
 	pr := event.PullRequest{Repository: "sperano/sillage", Number: 12, State: "open"}
 	prs := &fakeTaskPRs{}
-	sr := StateReader{Config: profile.Defaults(), Tasks: commandTasks(), PRs: fixedPRs{pr: pr}, TaskPRs: prs}
+	sr := StateReader{Config: profiletest.Defaults(), Tasks: commandTasks(), PRs: fixedPRs{pr: pr}, TaskPRs: prs}
 	st, err := sr.Read(context.Background(), commandOn(t, 5, event.CommandReReview), replay.Ledger{})
 	if err != nil || st.Task == nil || st.PullRequest == nil || st.PullRequest.Number != 12 {
 		t.Fatalf("state %+v (%v), want the task and its pull request", st, err)
@@ -140,9 +141,9 @@ func TestStateReaderReadsAReReviewsPullRequest(t *testing.T) {
 func TestStateReaderReReviewFailuresLeaveTheTaskUnread(t *testing.T) {
 	down := errors.New("down")
 	cases := map[string]StateReader{
-		"link":         {Config: profile.Defaults(), Tasks: commandTasks(), PRs: fixedPRs{}, TaskPRs: &fakeTaskPRs{err: down}},
-		"pull request": {Config: profile.Defaults(), Tasks: commandTasks(), PRs: fixedPRs{err: down}, TaskPRs: &fakeTaskPRs{}},
-		"no reader":    {Config: profile.Defaults(), Tasks: commandTasks(), PRs: fixedPRs{}},
+		"link":         {Config: profiletest.Defaults(), Tasks: commandTasks(), PRs: fixedPRs{}, TaskPRs: &fakeTaskPRs{err: down}},
+		"pull request": {Config: profiletest.Defaults(), Tasks: commandTasks(), PRs: fixedPRs{err: down}, TaskPRs: &fakeTaskPRs{}},
+		"no reader":    {Config: profiletest.Defaults(), Tasks: commandTasks(), PRs: fixedPRs{}},
 	}
 	for name, sr := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -156,7 +157,7 @@ func TestStateReaderReReviewFailuresLeaveTheTaskUnread(t *testing.T) {
 
 func TestStateReaderReadsAStartsDefaultAgent(t *testing.T) {
 	defaults := &fakeDefaults{}
-	sr := StateReader{Config: profile.Defaults(), Tasks: commandTasks(), Defaults: defaults}
+	sr := StateReader{Config: profiletest.Defaults(), Tasks: commandTasks(), Defaults: defaults}
 	st, err := sr.Read(context.Background(), commandOn(t, 5, event.CommandStart), replay.Ledger{})
 	if err != nil || st.Task == nil || st.DefaultAgent != "gpt-sol" {
 		t.Fatalf("state %+v (%v), want sillage's default agent", st, err)
@@ -165,7 +166,7 @@ func TestStateReaderReadsAStartsDefaultAgent(t *testing.T) {
 	if err != nil || st.Task == nil || st.DefaultAgent != "" || len(defaults.projects) != 1 {
 		t.Fatalf("unconfigured project: state %+v (%v), reads %v, want no settings read", st, err, defaults.projects)
 	}
-	noSettings := profile.Defaults()
+	noSettings := profiletest.Defaults()
 	noSettings.Projects = append(noSettings.Projects, profile.Project{Name: "empty", ID: 77})
 	tasks := commandTasks()
 	tasks.tasks[9] = event.Task{ID: 9, ProjectID: 77}
@@ -179,7 +180,7 @@ func TestStateReaderReadsAStartsDefaultAgent(t *testing.T) {
 func TestStateReaderStartFailuresLeaveTheTaskUnread(t *testing.T) {
 	for name, d := range map[string]ProjectDefaults{"read": &fakeDefaults{err: errors.New("down")}, "no reader": nil} {
 		t.Run(name, func(t *testing.T) {
-			sr := StateReader{Config: profile.Defaults(), Tasks: commandTasks(), Defaults: d}
+			sr := StateReader{Config: profiletest.Defaults(), Tasks: commandTasks(), Defaults: d}
 			st, err := sr.Read(context.Background(), commandOn(t, 5, event.CommandStart), replay.Ledger{})
 			if err == nil || st.Task != nil {
 				t.Fatalf("state %+v (%v), want nothing read and the error", st, err)
@@ -190,7 +191,7 @@ func TestStateReaderStartFailuresLeaveTheTaskUnread(t *testing.T) {
 
 func TestStateReaderSkipsAHandledCommand(t *testing.T) {
 	tasks := commandTasks()
-	sr := StateReader{Config: profile.Defaults(), Tasks: tasks}
+	sr := StateReader{Config: profiletest.Defaults(), Tasks: tasks}
 	ev := commandOn(t, 5, event.CommandCancel)
 	st, err := sr.Read(context.Background(), ev, replay.Ledger{Requests: []string{ev.RequestKey}})
 	if err != nil || st.Task != nil || tasks.reads != 0 {
@@ -245,7 +246,7 @@ func TestStateReaderReadsASetRelationsCycle(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			paths := &fakePaths{reaches: true}
-			sr := StateReader{Config: profile.Defaults(), Tasks: commandTasks(), Relations: paths}
+			sr := StateReader{Config: profiletest.Defaults(), Tasks: commandTasks(), Relations: paths}
 			st, err := sr.Read(context.Background(), relationOn(t, c.kind, c.remove), replay.Ledger{})
 			if err != nil || st.Task == nil || !slices.Equal(paths.asked, c.asked) {
 				t.Fatalf("state %+v (%v), asked %v, want the task and %v", st, err, paths.asked, c.asked)
@@ -262,7 +263,7 @@ func TestStateReaderReadsASetRelationsCycle(t *testing.T) {
 func TestStateReaderSetRelationFailuresLeaveTheTaskUnread(t *testing.T) {
 	for name, paths := range map[string]RelationPaths{"read": &fakePaths{err: errors.New("down")}, "no reader": nil} {
 		t.Run(name, func(t *testing.T) {
-			sr := StateReader{Config: profile.Defaults(), Tasks: commandTasks(), Relations: paths}
+			sr := StateReader{Config: profiletest.Defaults(), Tasks: commandTasks(), Relations: paths}
 			st, err := sr.Read(context.Background(), relationOn(t, event.RelationBlockedBy, false), replay.Ledger{})
 			if err == nil || st.Task != nil || st.RelationCycle != nil {
 				t.Fatalf("state %+v (%v), want nothing read and the error", st, err)

@@ -8,6 +8,7 @@ import (
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -21,7 +22,7 @@ func archFixture(t *testing.T, images map[string]string) (dispatch.Config, profi
 	t.Helper()
 	cfg := fixture(t)
 	cfg.ArchLabels = map[string]string{"amd64": "amd64", "x86": "amd64", "arm": "arm64"}
-	routing := profile.Defaults()
+	routing := profiletest.Defaults()
 	runner := routing.Runners["claude-code"]
 	runner.ArchImages = images
 	routing.Runners["claude-code"] = runner
@@ -175,7 +176,7 @@ func TestArchLabelsOfOneArchitectureAndUnknownLabelsAreFine(t *testing.T) {
 	if got := rn.Task.Spec.Worker.Image; got != amd64Image {
 		t.Fatalf("image = %q, want %q", got, amd64Image)
 	}
-	plain := archRun(t, fixture(t), profile.Defaults())
+	plain := archRun(t, fixture(t), profiletest.Defaults())
 	inert := archRun(t, cfg, routing, "bug", "unconfigured")
 	if got, want := inert.Task.Spec.Worker.Image, plain.Task.Spec.Worker.Image; got != want {
 		t.Fatalf("image = %q, want %q", got, want)

@@ -67,7 +67,7 @@ func setFiles(t *testing.T, env, set map[string]string) {
 	t.Helper()
 	for k, v := range set {
 		if routing, ok := strings.CutPrefix(v, "ROUTING:"); ok {
-			v = file(t, "r.json", routing)
+			v = fixtureRouting(t, routing)
 		}
 		env[k] = v
 	}

@@ -11,7 +11,7 @@ import (
 
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -21,7 +21,7 @@ import (
 
 func prepareWith(t *testing.T, cfg dispatch.Config, s sample) route.Decision {
 	t.Helper()
-	routing := profile.Defaults()
+	routing := profiletest.Defaults()
 	dec := route.Router{Config: routing}.DecideAuthenticated(s.delivery, s.state, ledger{})
 	ev, err := event.Parse(s.delivery)
 	if err != nil {
@@ -91,7 +91,7 @@ func TestNoTranscriptReadForGitHubRuns(t *testing.T) {
 // (none when nil).
 func prepareTranscript(t *testing.T, cfg dispatch.Config, tr *fakeTranscripts, s sample) route.Decision {
 	t.Helper()
-	routing := profile.Defaults()
+	routing := profiletest.Defaults()
 	dec := route.Router{Config: routing}.DecideAuthenticated(s.delivery, s.state, ledger{})
 	ev, err := event.Parse(s.delivery)
 	if err != nil {
@@ -348,7 +348,7 @@ func inTreeVolume(kind, src string) unbuildable {
 }
 
 func TestBuildRefusals(t *testing.T) {
-	b := dispatch.Builder{Routing: profile.Defaults(), Config: fixture(t)}
+	b := dispatch.Builder{Routing: profiletest.Defaults(), Config: fixture(t)}
 	rn, _ := prepared(t, b.Config, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
 	rn.Identity.Project = "nowhere"
 	_, err := b.Build(dispatch.Input{Run: rn})

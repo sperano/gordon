@@ -8,6 +8,7 @@ import (
 
 	"github.com/sperano/gordon/internal/limits"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -40,7 +41,7 @@ func TestAccountsAreTheOAuthSecretsOnce(t *testing.T) {
 
 func TestDefaultsHaveTheClaudeAndChatGPTAccounts(t *testing.T) {
 	want := []limits.Account{claude, codex}
-	if got := limits.Accounts(profile.Defaults()); !reflect.DeepEqual(got, want) {
+	if got := limits.Accounts(profiletest.Defaults()); !reflect.DeepEqual(got, want) {
 		t.Errorf("Accounts(Defaults) = %+v, want %+v", got, want)
 	}
 }

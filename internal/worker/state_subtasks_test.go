@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 )
 
@@ -59,7 +59,7 @@ func TestStateReaderReadsAgentSubtasksLast(t *testing.T) {
 	log := &readLog{}
 	tasks := loggedTasks{&fakeTasks{tasks: map[int64]event.Task{1: parent, 2: {ID: 2}, 4: {ID: 4}}}, log}
 	proposal := route.AgentSubtask{ID: 9, State: route.ProposalProposed, Subtask: 4}
-	sr := StateReader{Config: profile.Defaults(), Tasks: tasks, Thread: tasks,
+	sr := StateReader{Config: profiletest.Defaults(), Tasks: tasks, Thread: tasks,
 		Subtasks: loggedSubtasks{items: []route.AgentSubtask{proposal}, log: log}}
 	st, err := sr.Read(context.Background(), chainUpdate(1), chainRunning)
 	if err != nil || len(st.Subtasks) != 2 || st.AgentSubtasks == nil {

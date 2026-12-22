@@ -206,12 +206,9 @@ func (r *reader) webRouting() (string, profile.Config) {
 		r.fail("GORDON_ROUTING_CONFIG_FILE is required with GORDON_DATABASE_URL_FILE: the API answers its policy.owner only")
 		return "", profile.Config{}
 	}
-	routing := profile.Defaults()
-	if !r.jsonFile("GORDON_ROUTING_CONFIG_FILE", &routing) {
+	routing, ok := r.routingFile()
+	if !ok {
 		return "", profile.Config{}
-	}
-	if routing.Policy.Owner == "" {
-		r.fail("GORDON_ROUTING_CONFIG_FILE: policy.owner is empty: the API would answer nobody")
 	}
 	return routing.Policy.Owner, routing
 }

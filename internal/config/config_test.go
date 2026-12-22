@@ -15,6 +15,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/upstream"
 )
 
@@ -29,7 +30,7 @@ func file(t *testing.T, name, content string) string {
 
 func envOf(m map[string]string) Getenv { return func(k string) string { return m[k] } }
 
-// readinessRouting is the routing file of workerEnv: the defaults with
+// readinessRouting is the routing file of workerEnv: the profiletest fixture with
 // pr_readiness on, which the worker requires.
 const readinessRouting = `{"policy":{"pr_readiness":true}}`
 
@@ -41,7 +42,7 @@ func workerEnv(t *testing.T) map[string]string {
 		"GORDON_DATABASE_URL_FILE":            file(t, "db", "postgres://worker:pw@db/gordon\n"),
 		"GORDON_WORKER_ID":                    "worker-0",
 		"GORDON_DISPATCH_CONFIG_FILE":         file(t, "dispatch.json", `{"version":"d-1","namespace":"kelos-agents"}`),
-		"GORDON_ROUTING_CONFIG_FILE":          file(t, "routing.json", readinessRouting),
+		"GORDON_ROUTING_CONFIG_FILE":          fixtureRouting(t, readinessRouting),
 		"GORDON_GITHUB_APP_DIR":               "/var/run/github-app",
 		"GORDON_READINESS_RECONCILE_INTERVAL": "1m",
 		"GORDON_NTFY_URL":                     "https://ntfy.example/",
@@ -73,7 +74,7 @@ func TestWorkerDefaults(t *testing.T) {
 		upstream.ProviderGitHub: DefaultUpstreamLimit}) {
 		t.Fatalf("upstream limits %v", c.UpstreamLimit)
 	}
-	if c.Routing.Version != profile.Defaults().Version {
+	if c.Routing.Version != profiletest.Defaults().Version {
 		t.Fatal("routing defaults not applied")
 	}
 	if c.Kelos == nil {
@@ -90,7 +91,7 @@ func TestWorkerOverrides(t *testing.T) {
 	env["GORDON_RETRY_BASE"] = "1s"
 	env["GORDON_RETRY_MAX"] = "3s"
 	env["GORDON_LOG_LEVEL"] = "debug"
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"version":"custom-1","policy":{"pr_readiness":true}}`)
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"version":"custom-1","policy":{"pr_readiness":true}}`)
 	env["GORDON_DISPATCH_CONFIG_FILE"] = file(t, "dispatch.json", `{"version":"d-1","namespace":"kelos-agents"}`)
 	env["GORDON_KELOS_API_URL"] = "https://k8s.example:6443/"
 	env["GORDON_KELOS_TOKEN_FILE"] = "/run/token"
@@ -133,7 +134,7 @@ func TestWorkerRefusesANonPositiveDeadLetterRetention(t *testing.T) {
 
 func TestWorkerRefusesUnknownAutoAssignVariant(t *testing.T) {
 	env := workerEnv(t)
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json",
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t,
 		`{"projects":[{"name":"hollingsworth","auto_assign_variant":"missing"}]}`)
 	_, err := LoadWorker(envOf(env))
 	if err == nil || !strings.Contains(err.Error(), `project hollingsworth: auto_assign_variant "missing" is not in variants`) {
@@ -143,7 +144,7 @@ func TestWorkerRefusesUnknownAutoAssignVariant(t *testing.T) {
 
 func TestWorkerRefusesTheGlobalChatProject(t *testing.T) {
 	env := workerEnv(t)
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"projects":[{"name":"global"}]}`)
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"projects":[{"name":"global"}]}`)
 	_, err := LoadWorker(envOf(env))
 	const want = `GORDON_ROUTING_CONFIG_FILE: project "global": the name is reserved for the global chat task`
 	if err == nil || !strings.Contains(err.Error(), want) {
@@ -153,7 +154,7 @@ func TestWorkerRefusesTheGlobalChatProject(t *testing.T) {
 
 func TestWorkerOpsMode(t *testing.T) {
 	env := workerEnv(t)
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"ops_profile":"cluster-operator",`+
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"ops_profile":"cluster-operator",`+
 		`"profiles":{"cluster-operator":{"service_account":"kelos-cluster-operator",`+
 		`"capabilities":["github-write","github-readonly","cluster-read","cluster-write"]}},`+
 		`"policy":{"pr_readiness":true,"ops_label":"ops","ops_owner":"eric","ops_projects":["hollingsworth"]}}`)
@@ -165,11 +166,11 @@ func TestWorkerOpsMode(t *testing.T) {
 		om.LegacyOwner != "eric" || om.Profile != "cluster-operator" {
 		t.Fatalf("ops mode %+v", om)
 	}
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"pr_readiness":true,"ops_label":"ops"}}`)
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"pr_readiness":true,"ops_label":"ops"}}`)
 	if _, err := LoadWorker(envOf(env)); err != nil {
 		t.Fatalf("a retired ops_label without an owner: %v", err)
 	}
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"ops_label":"ops","ops_projects":["hollingsworth"]}}`)
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"ops_label":"ops","ops_projects":["hollingsworth"]}}`)
 	if _, err := LoadWorker(envOf(env)); err == nil || !strings.Contains(err.Error(),
 		"GORDON_ROUTING_CONFIG_FILE: ops_profile is required with policy ops_projects") {
 		t.Fatalf("ops without a profile: %v", err)
@@ -180,7 +181,7 @@ func TestWorkerOpsMode(t *testing.T) {
 // and a broken aws-apply mode stops the worker.
 func TestWorkerAWSApplyMode(t *testing.T) {
 	env := workerEnv(t)
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"aws_apply_profile":"aws-apply-operator",`+
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"aws_apply_profile":"aws-apply-operator",`+
 		`"profiles":{"aws-apply-operator":{"service_account":"kelos-aws-apply",`+
 		`"capabilities":["github-write","github-readonly","aws-apply"]}},`+
 		`"policy":{"pr_readiness":true,"aws_apply_label":"aws-apply","aws_apply_owner":"eric","aws_apply_projects":["hollingsworth"]}}`)
@@ -192,7 +193,7 @@ func TestWorkerAWSApplyMode(t *testing.T) {
 	if om.LegacyLabel != "aws-apply" || !om.Covers("hollingsworth") || om.LegacyOwner != "eric" || om.Profile != "aws-apply-operator" {
 		t.Fatalf("aws-apply mode %+v", om)
 	}
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"aws_apply_label":"aws-apply","aws_apply_projects":["hollingsworth"]}}`)
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"aws_apply_label":"aws-apply","aws_apply_projects":["hollingsworth"]}}`)
 	if _, err := LoadWorker(envOf(env)); err == nil || !strings.Contains(err.Error(),
 		"GORDON_ROUTING_CONFIG_FILE: aws_apply_profile is required with policy aws_apply_projects") {
 		t.Fatalf("aws-apply without a profile: %v", err)
@@ -203,7 +204,7 @@ func TestWorkerAWSApplyMode(t *testing.T) {
 // and aws-apply ones, and a broken ansible-apply mode stops the worker.
 func TestWorkerAnsibleApplyMode(t *testing.T) {
 	env := workerEnv(t)
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"ansible_apply_profile":"ansible-apply-operator",`+
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"ansible_apply_profile":"ansible-apply-operator",`+
 		`"profiles":{"ansible-apply-operator":{"service_account":"kelos-ansible-apply",`+
 		`"capabilities":["github-write","github-readonly","ansible-apply"]}},`+
 		`"policy":{"pr_readiness":true,"ansible_apply_label":"ansible-apply","ansible_apply_owner":"eric","ansible_apply_projects":["hollingsworth"]}}`)
@@ -215,7 +216,7 @@ func TestWorkerAnsibleApplyMode(t *testing.T) {
 	if om.LegacyLabel != "ansible-apply" || !om.Covers("hollingsworth") || om.LegacyOwner != "eric" || om.Profile != "ansible-apply-operator" {
 		t.Fatalf("ansible-apply mode %+v", om)
 	}
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"ansible_apply_label":"ansible-apply","ansible_apply_projects":["hollingsworth"]}}`)
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"ansible_apply_label":"ansible-apply","ansible_apply_projects":["hollingsworth"]}}`)
 	if _, err := LoadWorker(envOf(env)); err == nil || !strings.Contains(err.Error(),
 		"GORDON_ROUTING_CONFIG_FILE: ansible_apply_profile is required with policy ansible_apply_projects") {
 		t.Fatalf("ansible-apply without a profile: %v", err)
@@ -264,7 +265,11 @@ func TestWorkerRefusals(t *testing.T) {
 		"lease too short":  {map[string]string{"GORDON_LEASE_TTL": "5s"}, "must exceed GORDON_UPSTREAM_TIMEOUT"},
 		"bad log level":    {map[string]string{"GORDON_LOG_LEVEL": "loud"}, "GORDON_LOG_LEVEL"},
 		"unknown field":    {map[string]string{"GORDON_ROUTING_CONFIG_FILE": "ROUTING"}, "unknown field"},
-		"no dispatch":      {map[string]string{"GORDON_DISPATCH_CONFIG_FILE": ""}, "GORDON_DISPATCH_CONFIG_FILE is required"},
+		"no routing file": {map[string]string{"GORDON_ROUTING_CONFIG_FILE": ""},
+			"GORDON_ROUTING_CONFIG_FILE is required: the worker routes from it alone"},
+		"partial routing": {map[string]string{"GORDON_ROUTING_CONFIG_FILE": "PARTIAL"},
+			"GORDON_ROUTING_CONFIG_FILE: runners is required"},
+		"no dispatch": {map[string]string{"GORDON_DISPATCH_CONFIG_FILE": ""}, "GORDON_DISPATCH_CONFIG_FILE is required"},
 		"dispatch namespace": {map[string]string{"GORDON_DISPATCH_CONFIG_FILE": "DISPATCH_NS"},
 			`namespace "default", want "kelos-agents"`},
 		"dispatch unknown field": {map[string]string{"GORDON_DISPATCH_CONFIG_FILE": "DISPATCH_FIELD"}, `unknown field "namespaec"`},
@@ -302,6 +307,8 @@ func TestWorkerRefusals(t *testing.T) {
 					v = file(t, "blank", "   \t  \n")
 				case "ROUTING":
 					v = file(t, "r.json", `{"versoin":"x"}`)
+				case "PARTIAL":
+					v = file(t, "p.json", `{"version":"v1","policy":{"pr_readiness":true}}`)
 				case "NULL":
 					v = file(t, "n.json", " null\n")
 				case "DISPATCH":
@@ -424,7 +431,7 @@ func TestLoadWorkerWithInvalidDispatchConfigNamesOnlyTheFile(t *testing.T) {
 // stay off.
 func TestWorkerImplicitRequests(t *testing.T) {
 	env := workerEnv(t)
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"pr_readiness":true,"implicit_requests":true}}`)
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"pr_readiness":true,"implicit_requests":true}}`)
 	c, err := LoadWorker(envOf(env))
 	if err != nil {
 		t.Fatal(err)
@@ -432,7 +439,7 @@ func TestWorkerImplicitRequests(t *testing.T) {
 	if !c.Routing.Policy.ImplicitRequests {
 		t.Errorf("implicit_requests true decoded as off")
 	}
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"pr_readiness":true}}`)
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"pr_readiness":true}}`)
 	if c, err = LoadWorker(envOf(env)); err != nil {
 		t.Fatal(err)
 	}

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -54,7 +54,7 @@ func TestReadTaskPrefersTheTaskID(t *testing.T) {
 // keeping the branch's ref, its runs' Gordon id; a failed row read leaves
 // the linked task unread.
 func TestStateReaderReadsAGordonBranchsLinkedTask(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	proj := cfg.Projects[0].Name
 	ev := prCommentEvent(cfg)
 	agent := fixedPRs{pr: event.PullRequest{Number: 3, Repository: cfg.Projects[0].Repository, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
@@ -81,7 +81,7 @@ func TestStateReaderReadsAGordonBranchsLinkedTask(t *testing.T) {
 // on a kelos/task-<id> branch names its task by the branch alone, so Read
 // reads the task of that Gordon id.
 func TestStateReaderReadsAGordonBranchsTask(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	pr := event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
 		HeadRef: run.GordonRef(900).Branch()}
 	ev := event.Event{Kind: event.GitHubPullRequest, Action: "reopened", Actor: cfg.Policy.GitHubOwner,

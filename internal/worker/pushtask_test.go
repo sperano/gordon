@@ -8,6 +8,7 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/pushtask"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
@@ -23,7 +24,7 @@ const (
 
 // pushConfig is the defaults with one rule creating its tasks in Dot Files.
 func pushConfig() profile.Config {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	cfg.PushTasks = []profile.PushTask{{Name: "agentshared", Repository: "sperano/hollingsworth", Branch: "main",
 		Paths: []string{"helm/kelos/agentshared/**"}, ProjectID: pushProject, Title: "Sync {short_sha}",
 		Agent: "claude-opus"}}

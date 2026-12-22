@@ -16,6 +16,7 @@ import (
 	"github.com/sperano/gordon/internal/logging"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
@@ -148,7 +149,7 @@ const (
 // conflictConfig has the default projects named: vigie, or cocovm and
 // cocovm-3d, its feature Workspace on the same repository.
 func conflictConfig(projects ...string) profile.Config {
-	c := profile.Defaults()
+	c := profiletest.Defaults()
 	var keep []profile.Project
 	for _, p := range c.Projects {
 		if slices.Contains(projects, p.Name) {

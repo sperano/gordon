@@ -11,6 +11,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
@@ -46,7 +47,7 @@ func (p *fakePRs) PullRequest(_ context.Context, repo string, number int, withFi
 }
 
 func majorRule() profile.MajorTask {
-	return profile.MajorTask{Repository: majorRepo, ProjectID: 3, Author: profile.RenovateAuthor, Label: profile.RenovateMajor}
+	return profile.MajorTask{Repository: majorRepo, ProjectID: 3, Author: profiletest.RenovateAuthor, Label: profiletest.RenovateMajor}
 }
 
 // majorExecutor creates in Gordon the tasks of the rule's updates, the

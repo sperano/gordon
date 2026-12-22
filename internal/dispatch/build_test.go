@@ -15,6 +15,7 @@ import (
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/kelos/kelostest"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
@@ -222,7 +223,7 @@ func conflictedTitled(title string) sample {
 // prepared routes and prepares a sample, returning its one run.
 func prepared(t *testing.T, cfg dispatch.Config, s sample, family run.Family) (route.Run, route.FamilyDecision) {
 	t.Helper()
-	return preparedWith(t, profile.Defaults(), cfg, s, family)
+	return preparedWith(t, profiletest.Defaults(), cfg, s, family)
 }
 
 // preparedWith is prepared with the routing configuration routing.
@@ -289,7 +290,7 @@ func TestTasksMatchGoldens(t *testing.T) {
 // keys that vary per delivery checked apart.
 func matchBuiltGolden(t *testing.T, cfg dispatch.Config, name string, s sample, family run.Family, mode profile.Mode) {
 	t.Helper()
-	matchBuiltGoldenWith(t, dispatch.Builder{Routing: profile.Defaults(), Config: cfg}, name, s, family, mode)
+	matchBuiltGoldenWith(t, dispatch.Builder{Routing: profiletest.Defaults(), Config: cfg}, name, s, family, mode)
 }
 
 // matchBuiltGoldenWith is matchBuiltGolden with the Builder b.
@@ -320,7 +321,7 @@ func matchBuiltGoldenWith(t *testing.T, b dispatch.Builder, name string, s sampl
 	labels := rn.Task.Metadata.Labels
 	if labels[dispatch.ModeLabel] != string(mode) || labels[dispatch.ManagedLabel] != "true" ||
 		rn.Task.Metadata.Annotations[dispatch.InboxAnnotation] != "42" ||
-		rn.Task.Metadata.Annotations[dispatch.VersionAnnotation] != profile.LegacyVersion+"/"+cfg.Version {
+		rn.Task.Metadata.Annotations[dispatch.VersionAnnotation] != profiletest.LegacyVersion+"/"+cfg.Version {
 		t.Fatalf("Gordon keys %v %v", labels, rn.Task.Metadata.Annotations)
 	}
 }
@@ -391,7 +392,7 @@ const removedDiscussLabel = "vikunja.spe.quebec/discuss"
 // and no new family template.
 func TestNewVariantIsConfiguration(t *testing.T) {
 	cfg := fixture(t)
-	routing := profile.Defaults()
+	routing := profiletest.Defaults()
 	routing.Variants["claude-next"] = profile.Variant{Runner: "claude-code", Model: "claude-next-6", Effort: "high"}
 	cfg.Variants["claude-next"] = dispatch.VariantSpec{MCPAgentConfig: "vikunja-claude-next"}
 	// Its Vikunja and Authentik identities, as the admission table lists

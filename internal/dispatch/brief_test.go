@@ -9,7 +9,7 @@ import (
 
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
@@ -47,7 +47,7 @@ func briefConfig(t *testing.T) dispatch.Config {
 func briefPrompt(t *testing.T, br *fakeBriefs) string {
 	t.Helper()
 	s := taskUpdated(blockedTask(gordonID), "claude-opus")
-	routing := profile.Defaults()
+	routing := profiletest.Defaults()
 	dec := route.Router{Config: routing}.DecideAuthenticated(s.delivery, s.state, ledger{})
 	ev, err := event.Parse(s.delivery)
 	if err != nil {

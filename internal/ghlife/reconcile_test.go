@@ -14,6 +14,7 @@ import (
 	"github.com/sperano/gordon/internal/logging"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -100,7 +101,7 @@ func (f *fakeInbox) HandledRequests(_ context.Context, keys []string) (map[strin
 var _ Inbox = (*fakeInbox)(nil)
 
 func config() profile.Config {
-	c := profile.Defaults()
+	c := profiletest.Defaults()
 	var keep []profile.Project
 	for _, p := range c.Projects {
 		if p.Repository == "sperano/vigie" || p.Repository == "sperano/gordon" {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
@@ -34,7 +35,7 @@ func TestModeOf(t *testing.T) {
 // TestModeOfCoversEveryOpsMode: every ops target's run mode maps to the
 // ops task mode, never to the do fallback.
 func TestModeOfCoversEveryOpsMode(t *testing.T) {
-	oms := profile.Defaults().OpsModes()
+	oms := profiletest.Defaults().OpsModes()
 	if len(oms) != len(profile.OpsTargets) {
 		t.Fatalf("the configuration has %d ops modes, want one per target", len(oms))
 	}

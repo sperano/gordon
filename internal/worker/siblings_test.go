@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 )
@@ -67,7 +67,7 @@ func (f *fakePRFiles) Siblings(_ context.Context, ids []int64) ([]route.Sibling,
 // the ledger answers each sibling once, the task included.
 func TestReadinessReadsTheSiblings(t *testing.T) {
 	f := &readinessFakes{}
-	r := readinessReader(f, profile.Defaults(), candidatePR(4, rdHead))
+	r := readinessReader(f, profiletest.Defaults(), candidatePR(4, rdHead))
 	files := &fakePRFiles{status: map[int64]string{60: route.StatusReview}}
 	r.PRFiles = files
 	tasks := r.Tasks.(*fakeTasks)
@@ -98,7 +98,7 @@ func TestReadinessReadsTheSiblings(t *testing.T) {
 // TestReadinessWithoutParentReadsNoSibling: a task without a parent
 // costs no extra read.
 func TestReadinessWithoutParentReadsNoSibling(t *testing.T) {
-	r := readinessReader(&readinessFakes{}, profile.Defaults(), candidatePR(4, rdHead))
+	r := readinessReader(&readinessFakes{}, profiletest.Defaults(), candidatePR(4, rdHead))
 	files := &fakePRFiles{}
 	r.PRFiles = files
 	st, err := r.Read(context.Background(), readinessEvent(4), replay.Ledger{})
@@ -117,7 +117,7 @@ func TestReadinessSiblingMergeReadErrors(t *testing.T) {
 		"resolutions":    {resolutionsErr: errRead},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := readinessReader(&readinessFakes{}, profile.Defaults(), candidatePR(4, rdHead))
+			r := readinessReader(&readinessFakes{}, profiletest.Defaults(), candidatePR(4, rdHead))
 			r.PRFiles = files
 			tasks := r.Tasks.(*fakeTasks)
 			self := tasks.tasks[54]
@@ -140,7 +140,7 @@ func TestReadinessReadsAnOverlappingSiblingAgain(t *testing.T) {
 	pr.Files = []string{"main.go"}
 	merged := candidatePR(6, "f00d")
 	merged.Merged, merged.State = true, "closed"
-	r := readinessReader(&readinessFakes{}, profile.Defaults(), pr, merged)
+	r := readinessReader(&readinessFakes{}, profiletest.Defaults(), pr, merged)
 	files := &fakePRFiles{prs: map[int64][]route.SiblingPR{56: {
 		{Repository: rdRepo, Number: 6, State: route.PRStateOpen, Files: []string{"main.go"}},
 		{Repository: rdRepo, Number: 7, State: route.PRStateOpen, Files: []string{"other.go"}}}}}
@@ -170,7 +170,7 @@ func TestReadinessReadsAnOverlappingSiblingAgain(t *testing.T) {
 // trial merges of its head, and the branch updates and speculative
 // resolutions of its pull request (those its head's decision needs).
 func TestReadinessReadsTheSiblingMerges(t *testing.T) {
-	r := readinessReader(&readinessFakes{}, profile.Defaults(), candidatePR(4, rdHead))
+	r := readinessReader(&readinessFakes{}, profiletest.Defaults(), candidatePR(4, rdHead))
 	trial := route.TrialMerge{Sibling: 6, SiblingHead: "f00d", Result: route.TrialClean}
 	update := route.BranchUpdate{Sibling: 7, From: "beef", Result: route.UpdateCurrent}
 	res := route.Resolution{Head: "beef", Sibling: 6, SiblingHead: "f00d"}

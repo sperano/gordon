@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -121,7 +122,7 @@ func (noLock) WithTargetLock(ctx context.Context, _ string, fn func(context.Cont
 
 // testPolicy is the executors' policy in these tests.
 func testPolicy() profile.Policy {
-	return profile.Defaults().Policy
+	return profiletest.Defaults().Policy
 }
 
 // executor writes f's tasks, rows, threads and sends, and queues in its

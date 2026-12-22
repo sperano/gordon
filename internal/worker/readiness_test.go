@@ -10,6 +10,7 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
@@ -97,7 +98,7 @@ func TestStateReaderReadsOnePullRequestsReadiness(t *testing.T) {
 		kelos: map[string][]route.KelosTask{"task.spe.quebec/workspace in (vigie)": {{Name: "a"}, {Name: "b"}},
 			"task.spe.quebec/task=54": {{Name: "b"}, {Name: "c"}}, "vikunja.spe.quebec/workspace in (vigie)": {{Name: "d"}},
 			"vikunja.spe.quebec/task=54": {{Name: "c"}, {Name: "e"}}}}
-	st, err := readinessReader(f, profile.Defaults(), candidatePR(4, rdHead)).Read(context.Background(), readinessEvent(4), replay.Ledger{})
+	st, err := readinessReader(f, profiletest.Defaults(), candidatePR(4, rdHead)).Read(context.Background(), readinessEvent(4), replay.Ledger{})
 	if err != nil || !st.ReadinessRead || len(st.Readiness) != 1 {
 		t.Fatalf("state %+v, %v", st, err)
 	}
@@ -129,7 +130,7 @@ func TestStateReaderReadsAGordonBranchsReadiness(t *testing.T) {
 	pr := candidatePR(4, rdHead)
 	pr.HeadRef = "kelos/task-900"
 	f := &readinessFakes{}
-	r := readinessReader(f, profile.Defaults(), pr)
+	r := readinessReader(f, profiletest.Defaults(), pr)
 	r.Tasks.(*fakeTasks).tasks[900] = event.Task{ID: 900}
 	st, err := r.Read(context.Background(), readinessEvent(4), replay.Ledger{})
 	if err != nil || len(st.Readiness) != 1 {
@@ -142,14 +143,14 @@ func TestStateReaderReadsAGordonBranchsReadiness(t *testing.T) {
 		t.Errorf("reads %v, want task 900's", f.reads)
 	}
 	pr.HeadRef = "kelos/task-901"
-	r = readinessReader(&readinessFakes{}, profile.Defaults(), pr)
+	r = readinessReader(&readinessFakes{}, profiletest.Defaults(), pr)
 	if _, err := r.Read(context.Background(), readinessEvent(4), replay.Ledger{}); upstream.ClassOf(err) != upstream.NotFound {
 		t.Errorf("task without a row: %v, want not found", err)
 	}
 }
 
 func TestStateReaderReadsOnlyWhatTheGateNeeds(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	cfg.Policy.Readiness.Notify, cfg.Policy.ReviewBots = false, nil
 	young := candidatePR(4, rdHead)
 	young.CreatedAt = rdNow.Add(-time.Minute)
@@ -186,13 +187,13 @@ func TestStateReaderReadsTheCheckRunsCandidates(t *testing.T) {
 		{PullRequest: foreign}}}
 	ev := event.Event{Kind: event.GitHubCheckRun, Action: event.ActionCompleted,
 		GitHub: &event.GitHub{Repository: rdRepo, CheckRunHeadSHA: rdHead}}
-	st, err := readinessReader(f, profile.Defaults(), candidatePR(4, rdHead), candidatePR(5, "fedcba98"), foreign).
+	st, err := readinessReader(f, profiletest.Defaults(), candidatePR(4, rdHead), candidatePR(5, "fedcba98"), foreign).
 		Read(context.Background(), ev, replay.Ledger{})
 	if err != nil || len(st.Readiness) != 1 || st.Readiness[0].PullRequest.Number != 4 {
 		t.Fatalf("state %+v, %v; want PR 4 only", st, err)
 	}
 	f = &readinessFakes{}
-	st, err = readinessReader(f, profile.Defaults()).Read(context.Background(), ev, replay.Ledger{})
+	st, err = readinessReader(f, profiletest.Defaults()).Read(context.Background(), ev, replay.Ledger{})
 	if err != nil || !st.ReadinessRead || st.Readiness == nil || len(st.Readiness) != 0 {
 		t.Errorf("no candidate: %+v, %v; want read and empty", st, err)
 	}
@@ -203,12 +204,12 @@ func TestStateReaderReadinessFailures(t *testing.T) {
 		"kelos vikunja.spe.quebec/task=54",
 		"threads " + rdRepo + "#4", "commit " + rdRepo + "@" + rdHead, "ntfy 54@" + rdHead} {
 		f := &readinessFakes{failOn: fail}
-		st, err := readinessReader(f, profile.Defaults(), candidatePR(4, rdHead)).Read(context.Background(), readinessEvent(4), replay.Ledger{})
+		st, err := readinessReader(f, profiletest.Defaults(), candidatePR(4, rdHead)).Read(context.Background(), readinessEvent(4), replay.Ledger{})
 		if err == nil || st.ReadinessRead || st.Readiness != nil {
 			t.Errorf("%s failing: state %+v, %v; want unread and the error", fail, st, err)
 		}
 	}
-	sr := readinessReader(&readinessFakes{}, profile.Defaults(), candidatePR(4, rdHead))
+	sr := readinessReader(&readinessFakes{}, profiletest.Defaults(), candidatePR(4, rdHead))
 	sr.Readiness.Kelos = nil
 	if _, err := sr.Read(context.Background(), readinessEvent(4), replay.Ledger{}); !errors.Is(err, errNoReadiness) {
 		t.Errorf("no Kelos lister: %v", err)
@@ -216,7 +217,7 @@ func TestStateReaderReadinessFailures(t *testing.T) {
 	ev := event.Event{Kind: event.GitHubCheckRun, Action: event.ActionCompleted,
 		GitHub: &event.GitHub{Repository: rdRepo, CheckRunHeadSHA: rdHead}}
 	f := &readinessFakes{failOn: "open " + rdRepo}
-	if st, err := readinessReader(f, profile.Defaults()).Read(context.Background(), ev, replay.Ledger{}); err == nil || st.ReadinessRead {
+	if st, err := readinessReader(f, profiletest.Defaults()).Read(context.Background(), ev, replay.Ledger{}); err == nil || st.ReadinessRead {
 		t.Errorf("listing down: %+v, %v", st, err)
 	}
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/sperano/gordon/internal/logging"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
@@ -103,7 +104,7 @@ func implRun(name string, inbox int64, task int64, retry int) store.FailedRun {
 
 func reaper(st *fakeStore, tasks []kelos.Task) (*Reaper, *bytes.Buffer) {
 	var logs bytes.Buffer
-	return &Reaper{Store: st, Kelos: &lister{tasks: tasks}, Config: profile.Defaults(),
+	return &Reaper{Store: st, Kelos: &lister{tasks: tasks}, Config: profiletest.Defaults(),
 		Now: func() time.Time { return now }, Metrics: metrics.New(), Log: logging.New(&logs, slog.LevelDebug)}, &logs
 }
 
@@ -256,7 +257,7 @@ func TestRestartAfterTheFallback(t *testing.T) {
 // configuredProjects are the default projects' names, each once.
 func configuredProjects() []string {
 	var out []string
-	for _, p := range profile.Defaults().Projects {
+	for _, p := range profiletest.Defaults().Projects {
 		if !slices.Contains(out, p.Name) {
 			out = append(out, p.Name)
 		}

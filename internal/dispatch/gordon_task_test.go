@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/dispatch"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -25,7 +25,7 @@ func gordonTaskConfig(t *testing.T, families ...run.Family) dispatch.Config {
 }
 
 func TestTaskRunsGetTheirGordonTaskID(t *testing.T) {
-	b := dispatch.Builder{Routing: profile.Defaults(), Config: gordonTaskConfig(t, run.TaskImplement)}
+	b := dispatch.Builder{Routing: profiletest.Defaults(), Config: gordonTaskConfig(t, run.TaskImplement)}
 	for name, tc := range map[string]struct {
 		s    sample
 		want int64
@@ -41,7 +41,7 @@ func TestTaskRunsGetTheirGordonTaskID(t *testing.T) {
 }
 
 func TestPRRunsGetTheirHeadTasksGordonID(t *testing.T) {
-	b := dispatch.Builder{Routing: profile.Defaults(), Config: gordonTaskConfig(t, run.PRReview)}
+	b := dispatch.Builder{Routing: profiletest.Defaults(), Config: gordonTaskConfig(t, run.PRReview)}
 	for name, tc := range map[string]struct {
 		s    sample
 		want int64
@@ -64,7 +64,7 @@ func TestPRRunsGetTheirHeadTasksGordonID(t *testing.T) {
 // A pull request whose head names no task (opened by hand) has no
 // Gordon task.
 func TestGordonTaskIsUnsetForRunsOfNoTask(t *testing.T) {
-	b := dispatch.Builder{Routing: profile.Defaults(), Config: gordonTaskConfig(t, run.PRReview)}
+	b := dispatch.Builder{Routing: profiletest.Defaults(), Config: gordonTaskConfig(t, run.PRReview)}
 	s := prOpened()
 	pr := *s.state.PullRequest
 	pr.HeadRef = "feature/by-hand"
@@ -79,7 +79,7 @@ func TestGordonTaskIsUnsetForRunsOfNoTask(t *testing.T) {
 // runs grdn-<its Gordon id> and its branch kelos/task-<its Gordon id>,
 // and so does a pull request on that branch.
 func TestRunsOfAnotherRowAreNamedAndBranchedByIt(t *testing.T) {
-	b := dispatch.Builder{Routing: profile.Defaults(), Config: fixture(t)}
+	b := dispatch.Builder{Routing: profiletest.Defaults(), Config: fixture(t)}
 	other := run.GordonRef(otherGordonID).Branch()
 	for _, c := range []struct {
 		name, run, branch, taskBranch string

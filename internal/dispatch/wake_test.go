@@ -12,7 +12,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/kelos/kelostest"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -63,7 +63,7 @@ func prepareWake(t *testing.T, b dispatch.Builder, s sample) route.Decision {
 // TestWakeMatchesGolden: a wake run's Task quotes what happened to each
 // subtask, on the task's branch, with the follow-up's instructions.
 func TestWakeMatchesGolden(t *testing.T) {
-	b := dispatch.Builder{Routing: profile.Defaults(), Config: fixture(t)}
+	b := dispatch.Builder{Routing: profiletest.Defaults(), Config: fixture(t)}
 	dec := prepareWake(t, b, woken(t, blockedTask(gordonID), firedWake()))
 	fd := familyOf(t, dec, run.TaskWake)
 	if fd.Outcome != route.Dispatch || len(fd.Runs) != 1 || fd.Runs[0].Task == nil {
@@ -79,7 +79,7 @@ func TestWakeMatchesGolden(t *testing.T) {
 // TestWakeWithTheInertDiscussLabelMatchesGolden: the discuss label is
 // inert: a task carrying it wakes as any task does, on its branch.
 func TestWakeWithTheInertDiscussLabelMatchesGolden(t *testing.T) {
-	b := dispatch.Builder{Routing: profile.Defaults(), Config: fixture(t)}
+	b := dispatch.Builder{Routing: profiletest.Defaults(), Config: fixture(t)}
 	dec := prepareWake(t, b, woken(t, blockedTask(gordonID, "discuss"), firedWake()))
 	fd := familyOf(t, dec, run.TaskWake)
 	if fd.Outcome != route.Dispatch || len(fd.Runs) != 1 {
@@ -114,7 +114,7 @@ func matchGolden(t *testing.T, task *kelos.Task, name string) {
 func TestWakeWithoutTemplate(t *testing.T) {
 	cfg := fixture(t)
 	delete(cfg.Families, run.TaskWake)
-	dec := prepareWake(t, dispatch.Builder{Routing: profile.Defaults(), Config: cfg},
+	dec := prepareWake(t, dispatch.Builder{Routing: profiletest.Defaults(), Config: cfg},
 		woken(t, blockedTask(gordonID), firedWake()))
 	fd := familyOf(t, dec, run.TaskWake)
 	if fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeNoTemplate || len(fd.Runs) != 0 {
@@ -131,7 +131,7 @@ func TestWakeWithoutTemplate(t *testing.T) {
 // TestWakeNeedsItsResults: a wake whose fired wake the state lacks is
 // refused, never rendered without its results.
 func TestWakeNeedsItsResults(t *testing.T) {
-	b := dispatch.Builder{Routing: profile.Defaults(), Config: fixture(t)}
+	b := dispatch.Builder{Routing: profiletest.Defaults(), Config: fixture(t)}
 	other := firedWake()
 	other.ID = wakeID + 1
 	s := woken(t, blockedTask(gordonID), other)

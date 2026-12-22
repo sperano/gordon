@@ -20,7 +20,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/notice"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
 	"github.com/sperano/gordon/internal/worker"
@@ -108,7 +108,7 @@ func (v *taskNotices) Execute(_ context.Context, a action.Action) error {
 func (v *taskNotices) Recover(context.Context, action.Action) (bool, error) { return false, nil }
 
 func mergeExecutor(g *mergeGitHub, v *taskNotices) *Executor {
-	ex := &Executor{W: &Writer{App: g, BaseURL: g.URL, HTTP: g.Client()}, Policy: profile.Defaults().Policy}
+	ex := &Executor{W: &Writer{App: g, BaseURL: g.URL, HTTP: g.Client()}, Policy: profiletest.Defaults().Policy}
 	if v != nil {
 		ex.Tasks = v
 	}
@@ -337,7 +337,7 @@ func threadsPage(next bool, cursor string, nodes ...any) map[string]any {
 }
 
 func TestReadinessReconcilerQueuesCandidates(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	draft := agentPR(5, "sperano", "kelos/task-6")
 	draft.Draft = true
 	lister := &fakeLister{open: map[string][]upstream.ListedPR{
@@ -390,7 +390,7 @@ func TestReadinessReconcilerQueuesCandidates(t *testing.T) {
 }
 
 func TestReadinessReconcilerKeepsGoing(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	lister := &fakeLister{fail: "sperano/vigie", open: map[string][]upstream.ListedPR{
 		"sperano/lucarne": {agentPR(4, "sperano", "kelos/task-5")},
 	}}

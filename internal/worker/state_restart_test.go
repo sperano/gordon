@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 )
@@ -38,7 +38,7 @@ func gordonTaskFive() *fakeTasks {
 // TestStateReaderReadsTheLatestRunOfARestart: a restart reads the task's
 // latest run by its Gordon id; another command reads none.
 func TestStateReaderReadsTheLatestRunOfARestart(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	latest := &fakeLatest{run: route.LatestRun{Name: "grdn-5-sillage-impl-opus", InboxID: 41, Finished: true}}
 	st, err := StateReader{Config: cfg, Tasks: gordonTaskFive(), Latest: latest}.Read(context.Background(),
 		restartEvent(), replay.Ledger{})
@@ -60,7 +60,7 @@ func TestStateReaderReadsTheLatestRunOfARestart(t *testing.T) {
 // TestStateReaderLatestRunFailures: a failed read, or no reader, fails
 // the read (the decision is retried) and leaves the latest run unread.
 func TestStateReaderLatestRunFailures(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	down := errors.New("runs down")
 	st, err := StateReader{Config: cfg, Tasks: gordonTaskFive(), Latest: &fakeLatest{err: down}}.Read(
 		context.Background(), restartEvent(), replay.Ledger{})

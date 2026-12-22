@@ -7,7 +7,7 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/kelos"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 )
@@ -60,7 +60,7 @@ func TestFailures(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			q := &queued{}
-			f := &Failures{Store: q, Policy: profile.Defaults().Policy}
+			f := &Failures{Store: q, Policy: profiletest.Defaults().Policy}
 			if err := f.Finished(context.Background(), c.r, kelos.Task{Status: &kelos.Status{Phase: c.phase}}); err != nil {
 				t.Fatal(err)
 			}
@@ -88,7 +88,7 @@ func (q *familyQueue) QueueRunActions(ctx context.Context, inboxID int64, family
 // the limit restarts'.
 func TestFailuresSkipLimitStops(t *testing.T) {
 	q := &queued{}
-	f := &Failures{Store: q, Policy: profile.Defaults().Policy}
+	f := &Failures{Store: q, Policy: profiletest.Defaults().Policy}
 	r := store.ObservedRun{Name: "grdn-5-gordon-impl-opus", InboxID: 3, Family: run.TaskImplement, Project: "gordon", TaskID: 5}
 	stop := kelos.Task{Status: &kelos.Status{Phase: kelos.PhaseFailed, Results: map[string]string{kelos.ResultLimitType: "weekly"}}}
 	if err := f.Finished(context.Background(), r, stop); err != nil {
@@ -136,7 +136,7 @@ func TestPRRunFailures(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			q := &familyQueue{}
-			f := &Failures{Store: q, Policy: profile.Defaults().Policy, Projects: profile.Defaults().Projects}
+			f := &Failures{Store: q, Policy: profiletest.Defaults().Policy, Projects: profiletest.Defaults().Projects}
 			if err := f.Finished(context.Background(), c.r, c.task); err != nil {
 				t.Fatal(err)
 			}
@@ -184,7 +184,7 @@ func TestReviewRunEnds(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			q := &familyQueue{}
-			f := &Failures{Store: q, Policy: profile.Defaults().Policy, Projects: profile.Defaults().Projects}
+			f := &Failures{Store: q, Policy: profiletest.Defaults().Policy, Projects: profiletest.Defaults().Projects}
 			if err := f.Finished(context.Background(), c.r, c.task); err != nil {
 				t.Fatal(err)
 			}

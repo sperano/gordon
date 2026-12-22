@@ -6,6 +6,7 @@ import (
 
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -21,7 +22,7 @@ const (
 // accountRouting is the routing defaults with claude-code's two accounts
 // and default def ("" for none).
 func accountRouting(def string) profile.Config {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	r := cfg.Runners["claude-code"]
 	r.Accounts = map[string]string{primary: primarySecret, secondary: secondarySecret}
 	r.DefaultAccount = def
@@ -86,7 +87,7 @@ func TestAccountFallbacks(t *testing.T) {
 		{"unread row takes the default", accountRouting(primary), taskUpdated(blockedTask(gordonID), "claude-opus"),
 			primarySecret, primary},
 		{"credential_secret without a choice nor a default", accountRouting(""), task("claude-opus", ""), "claude-oauth", ""},
-		{"no accounts: today's credential", profile.Defaults(), task("claude-opus", ""), "claude-oauth", ""},
+		{"no accounts: today's credential", profiletest.Defaults(), task("claude-opus", ""), "claude-oauth", ""},
 		{"runner without accounts ignores the choice", accountRouting(primary), task("gpt-sol", primary), "codex-oauth", ""},
 	}
 	for _, tc := range cases {

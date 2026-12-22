@@ -13,7 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/buildcatalog"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/logging"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 )
@@ -48,7 +48,7 @@ func changesReader(t *testing.T, changes PushChangeReader, log *bytes.Buffer) St
 	if err != nil {
 		t.Fatal(err)
 	}
-	return StateReader{Config: profile.Defaults(), Builds: cat, Changes: changes,
+	return StateReader{Config: profiletest.Defaults(), Builds: cat, Changes: changes,
 		Log: slog.New(slog.NewTextHandler(log, nil))}
 }
 

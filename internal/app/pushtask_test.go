@@ -8,6 +8,7 @@ import (
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/upstream"
 	"github.com/sperano/gordon/internal/worker"
 )
@@ -16,7 +17,7 @@ import (
 // create-push-task with the routing file's rules, finding a rule's tasks
 // in the store and creating them there, for the configured projects.
 func TestTaskExecutorTakesThePushTasks(t *testing.T) {
-	cfg := config.Worker{Routing: profile.Defaults()}
+	cfg := config.Worker{Routing: profiletest.Defaults()}
 	cfg.Routing.PushTasks = []profile.PushTask{{Name: "agentshared"}}
 	cfg.Routing.Projects = []profile.Project{{Name: "gordon", ID: 12, AutoAssignVariant: "claude-opus"}}
 	out := map[action.Kind]worker.Executor{}
@@ -38,7 +39,7 @@ func TestTaskExecutorTakesThePushTasks(t *testing.T) {
 // create-major-task with the routing file's rules and the GitHub reader
 // passed in.
 func TestTaskExecutorTakesTheMajorTasks(t *testing.T) {
-	cfg := config.Worker{Routing: profile.Defaults()}
+	cfg := config.Worker{Routing: profiletest.Defaults()}
 	prs := upstream.GitHub{Client: &upstream.Client{BaseURL: "https://github.example"}}
 	out := map[action.Kind]worker.Executor{}
 	lifecycleExecutors(out, cfg, nil, nil, nil, prs)

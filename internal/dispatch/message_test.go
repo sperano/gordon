@@ -10,6 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/transcript"
@@ -107,7 +108,7 @@ func TestMessageFollowUpRefusesACommentOnlyTemplate(t *testing.T) {
 				fam.Annotations = map[string]string{"task.spe.quebec/comment": "{{.comment}}"}
 			}
 			cfg.Families[run.TaskFollowUp] = fam
-			b := dispatch.Builder{Routing: profile.Defaults(), Config: cfg}
+			b := dispatch.Builder{Routing: profiletest.Defaults(), Config: cfg}
 			fd := decided(t, b, messageSent(blockedTask(gordonID, "pr open")), run.TaskFollowUp)
 			if fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeTemplate ||
 				len(fd.Runs) != 0 || len(fd.Actions) != 0 {
@@ -131,7 +132,7 @@ func TestRefusedBuildLeavesTheTaskNotRunning(t *testing.T) {
 				cfg.Families[run.TaskFollowUp] = fam
 			}
 			s := messageSent(blockedTask(gordonID, "pr open"))
-			b := dispatch.Builder{Routing: profile.Defaults(), Config: cfg}
+			b := dispatch.Builder{Routing: profiletest.Defaults(), Config: cfg}
 			dec := route.Router{Config: b.Routing}.DecideAuthenticated(s.delivery, s.state, ledger{})
 			if dec.StatusChange == nil || dec.StatusChange.Status != route.StatusRunning {
 				t.Fatalf("routed status change %+v, want running", dec.StatusChange)

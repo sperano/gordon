@@ -21,7 +21,7 @@ import (
 	"github.com/sperano/gordon/internal/kelos/kelostest"
 	"github.com/sperano/gordon/internal/logging"
 	"github.com/sperano/gordon/internal/metrics"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
@@ -101,7 +101,7 @@ func newEnv(t *testing.T, limits dispatch.Limits) *env {
 		logs: &bytes.Buffer{}}
 	e.api = &kelos.Client{BaseURL: srv.URL, Namespace: route.KelosNamespace, HTTP: srv.Client()}
 	log := logging.New(e.logs, slog.LevelDebug)
-	routing, cfg := profile.Defaults(), fixture(t)
+	routing, cfg := profiletest.Defaults(), fixture(t)
 	cfg.Limits = limits
 	backoff := worker.Backoff{Base: time.Second, Max: time.Minute}
 	e.proc = &worker.Processor{Store: s, Router: route.Router{Config: routing},

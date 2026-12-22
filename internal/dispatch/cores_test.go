@@ -7,7 +7,7 @@ import (
 
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -105,7 +105,7 @@ func TestRowCoresRefuseNonObjectRequests(t *testing.T) {
 
 func preparedCoreDecision(t *testing.T, cfg dispatch.Config, s sample) route.FamilyDecision {
 	t.Helper()
-	routing := profile.Defaults()
+	routing := profiletest.Defaults()
 	dec := route.Router{Config: routing}.DecideAuthenticated(s.delivery, s.state, ledger{})
 	ev, err := event.Parse(s.delivery)
 	if err != nil {

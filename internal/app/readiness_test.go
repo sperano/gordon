@@ -13,7 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/kelos/kelostest"
 	"github.com/sperano/gordon/internal/lifecycle"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/tasklabel"
@@ -22,7 +22,7 @@ import (
 )
 
 func TestReadinessKindsAreRouted(t *testing.T) {
-	cfg := config.Worker{Routing: profile.Defaults(), GitHubAPIURL: "https://api.example"}
+	cfg := config.Worker{Routing: profiletest.Defaults(), GitHubAPIURL: "https://api.example"}
 	cfg.Readiness = config.Readiness{NtfyURL: "https://ntfy.example", NtfyTopic: "t", NtfyToken: "n"}
 	app, err := githubapp.Load(appDir(t), cfg.GitHubAPIURL, nil)
 	if err != nil {
@@ -50,7 +50,7 @@ func TestReadinessKindsAreRouted(t *testing.T) {
 }
 
 func TestReadinessReadersAndReconciler(t *testing.T) {
-	cfg := config.Worker{Routing: profile.Defaults(), GitHubAPIURL: "https://api.example"}
+	cfg := config.Worker{Routing: profiletest.Defaults(), GitHubAPIURL: "https://api.example"}
 	sends := &store.Store{}
 	rd := readinessReaders(cfg, nil, nil, sends, upstream.GitHub{}, sends)
 	if rd.GitHub != nil || rd.Kelos != nil || rd.Ntfy != worker.NtfyReader(sends) || rd.Open == nil ||

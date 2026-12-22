@@ -9,6 +9,7 @@ import (
 	"github.com/sperano/gordon/internal/alert"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -113,7 +114,7 @@ func TestAlertBatchDispatchesItsTriageRun(t *testing.T) {
 
 func TestAlertBatchRefusals(t *testing.T) {
 	writing := triageRouter()
-	writing.Config.AlertTriage.Profile = profile.ProfileDefault
+	writing.Config.AlertTriage.Profile = profiletest.ProfileDefault
 	active := replay.Ledger{Runs: []route.RunRecord{{Name: "grdn-900-hollingsworth-triage-b41", Active: true}}}
 	cases := map[string]struct {
 		r       route.Router

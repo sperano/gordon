@@ -13,6 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
@@ -81,7 +82,7 @@ func updateOf(t *testing.T, task int64) event.Event {
 func TestStateReaderReadsStepsAndTheirSync(t *testing.T) {
 	steps := &fakeSteps{steps: map[int64]route.Steps{5: stepsMerge("gordon"), 6: stepsMerge("")}}
 	syncs := &fakeSyncs{synced: true}
-	sr := StateReader{Config: profile.Defaults(), Tasks: commandTasks(), Steps: steps, Syncs: syncs}
+	sr := StateReader{Config: profiletest.Defaults(), Tasks: commandTasks(), Steps: steps, Syncs: syncs}
 	st, err := sr.Read(context.Background(), updateOf(t, 5), replay.Ledger{})
 	if err != nil || st.Task == nil || st.Steps == nil || st.Synced == nil || !*st.Synced {
 		t.Fatalf("state %+v (%v), want the steps and the sync", st, err)
@@ -103,7 +104,7 @@ func TestStateReaderReadsStepsAndTheirSync(t *testing.T) {
 	if err != nil || st.Synced == nil || *st.Synced {
 		t.Fatalf("not synced yet: state %+v (%v), want the sync read as false", st, err)
 	}
-	none := StateReader{Config: profile.Defaults(), Tasks: commandTasks()}
+	none := StateReader{Config: profiletest.Defaults(), Tasks: commandTasks()}
 	st, err = none.Read(context.Background(), updateOf(t, 5), replay.Ledger{})
 	if err != nil || st.Task == nil || st.Steps != nil {
 		t.Fatalf("no steps reader: state %+v (%v), want no steps", st, err)
@@ -114,14 +115,14 @@ func TestStateReaderReadsStepsAndTheirSync(t *testing.T) {
 // unread; a failed or impossible sync read leaves only the sync unread.
 func TestStateReaderStepFailures(t *testing.T) {
 	down := errors.New("down")
-	sr := StateReader{Config: profile.Defaults(), Tasks: commandTasks(), Steps: &fakeSteps{err: down}}
+	sr := StateReader{Config: profiletest.Defaults(), Tasks: commandTasks(), Steps: &fakeSteps{err: down}}
 	st, err := sr.Read(context.Background(), updateOf(t, 5), replay.Ledger{})
 	if !errors.Is(err, down) || st.Task != nil || st.Steps != nil {
 		t.Fatalf("steps read failure: state %+v (%v), want nothing read", st, err)
 	}
 	steps := &fakeSteps{steps: map[int64]route.Steps{5: stepsMerge("gordon")}}
 	for name, syncs := range map[string]SyncReader{"sync read": &fakeSyncs{err: down}, "no ArgoCD reader": nil} {
-		sr := StateReader{Config: profile.Defaults(), Tasks: commandTasks(), Steps: steps, Syncs: syncs}
+		sr := StateReader{Config: profiletest.Defaults(), Tasks: commandTasks(), Steps: steps, Syncs: syncs}
 		st, err := sr.Read(context.Background(), updateOf(t, 5), replay.Ledger{})
 		if err == nil || st.Task == nil || st.Steps == nil || st.Synced != nil {
 			t.Errorf("%s: state %+v (%v), want the steps without the sync", name, st, err)
@@ -164,7 +165,7 @@ func TestStepsWaitRequeuesTasksWhoseSyncHappened(t *testing.T) {
 	syncs := appSyncs{"synced": nil, "pending": errNotSynced, "broken": errors.New("forbidden")}
 	now := time.Date(2026, 12, 6, 10, 7, 30, 0, time.UTC)
 	var logs strings.Builder
-	w := &StepsWait{Store: steps, Syncs: syncs, Config: profile.Defaults(), Interval: 5 * time.Minute,
+	w := &StepsWait{Store: steps, Syncs: syncs, Config: profiletest.Defaults(), Interval: 5 * time.Minute,
 		Now: func() time.Time { return now }, Log: slog.New(slog.NewTextHandler(&logs, nil))}
 	if err := w.Once(context.Background()); err != nil {
 		t.Fatal(err)

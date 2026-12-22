@@ -7,7 +7,7 @@ import (
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/metrics"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/transcript"
 	"github.com/sperano/gordon/internal/upstream"
@@ -19,7 +19,7 @@ import (
 // Gordon's configured user's, and the writer records its notices and
 // keeps its ntfy sends in Gordon's store.
 func TestThreadsAreReadFromGordon(t *testing.T) {
-	cfg := config.Worker{Routing: profile.Defaults()}
+	cfg := config.Worker{Routing: profiletest.Defaults()}
 	cfg.Routing.Policy.ServiceUser = "gordon-cole"
 	s := &store.Store{}
 	want := transcript.Thread{Store: s, Service: "gordon-cole"}

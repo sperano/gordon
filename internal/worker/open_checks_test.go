@@ -13,7 +13,7 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/logging"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/store"
 )
@@ -44,7 +44,7 @@ func TestReadinessRecordsUnfinishedChecks(t *testing.T) {
 	closed := candidatePR(5, rdHead)
 	closed.State = "closed"
 	rec := &checkRecords{}
-	r := readinessReader(f, profile.Defaults(), candidatePR(4, rdHead), closed)
+	r := readinessReader(f, profiletest.Defaults(), candidatePR(4, rdHead), closed)
 	r.Readiness.Checks = rec
 	for _, n := range []int{4, 5} {
 		if _, err := r.Read(context.Background(), readinessEvent(n), replay.Ledger{}); err != nil {
@@ -64,7 +64,7 @@ func TestReadinessRecordsUnfinishedChecks(t *testing.T) {
 func TestReadinessReadSurvivesAFailedCheckRecord(t *testing.T) {
 	f := &readinessFakes{}
 	var logs bytes.Buffer
-	r := readinessReader(f, profile.Defaults(), candidatePR(4, rdHead))
+	r := readinessReader(f, profiletest.Defaults(), candidatePR(4, rdHead))
 	r.Readiness.Checks = &checkRecords{err: errors.New("db down")}
 	r.Log = logging.New(&logs, slog.LevelDebug)
 	st, err := r.Read(context.Background(), readinessEvent(4), replay.Ledger{})
@@ -85,7 +85,7 @@ func TestReadinessFailedCheckReadClearsUnfinishedChecks(t *testing.T) {
 	f := &readinessFakes{runs: []event.CheckRun{{ID: 1, Name: "test", Status: "in_progress", StartedAt: started}},
 		failOn: "checks " + rdRepo + "@" + rdHead}
 	rec := &checkRecords{}
-	r := readinessReader(f, profile.Defaults(), candidatePR(4, rdHead))
+	r := readinessReader(f, profiletest.Defaults(), candidatePR(4, rdHead))
 	r.Readiness.Checks = rec
 	if _, err := r.Read(context.Background(), readinessEvent(4), replay.Ledger{}); err == nil ||
 		err.Error() != "readiness of "+rdRepo+"#4: checks "+rdRepo+"@"+rdHead+" down" {

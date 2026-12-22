@@ -10,7 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/upstream"
 )
@@ -36,7 +36,7 @@ func TestStateReaderReadsAChainsSubtasks(t *testing.T) {
 	done.ID, done.Done = 6, true
 	tasks := &fakeTasks{tasks: map[int64]event.Task{1: parent, 2: {ID: 2}, 3: {ID: 3}, 4: {ID: 4, ProjectID: 3},
 		5: idle, 6: done}, comments: map[int64][]event.TaskComment{1: {{ID: 9, Author: "gordon"}}}}
-	sr := StateReader{Config: profile.Defaults(), Tasks: tasks, Thread: tasks}
+	sr := StateReader{Config: profiletest.Defaults(), Tasks: tasks, Thread: tasks}
 	st, err := sr.Read(context.Background(), chainUpdate(1), chainRunning)
 	if err != nil || st.Task == nil || len(st.Subtasks) != 2 || st.Subtasks[1].ID != 3 || len(st.Comments) != 1 {
 		t.Fatalf("chain state %+v (%v)", st, err)

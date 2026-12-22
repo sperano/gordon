@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 )
 
 // TestPolicyAndProjectDecodeUnderEitherName: policy owner and
@@ -57,7 +58,7 @@ func TestPolicyAndProjectRefuseBothNames(t *testing.T) {
 // default, under either name of the key it sets.
 func TestPolicyDecodeKeepsDefaults(t *testing.T) {
 	for _, doc := range []string{`{"policy":{"vikunja_owner":"alice"}}`, `{"policy":{"owner":"alice"}}`} {
-		cfg := profile.Defaults()
+		cfg := profiletest.Defaults()
 		if err := json.Unmarshal([]byte(doc), &cfg); err != nil {
 			t.Fatal(err)
 		}
