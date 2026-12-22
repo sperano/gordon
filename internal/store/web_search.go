@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -19,31 +20,28 @@ type TaskSearch struct {
 }
 
 // HTMLEntities are the entities of an HTML description a search reads as
-// the text they stand for, in the order they are decoded: &amp; last, so
+// the text they stand for (tasks.search_text, from migration
+// 202612220138_task_search_text, decodes them), in the order they are
+// decoded: &amp; last, so
 // "&amp;lt;" reads "&lt;". A no-break space reads as a space, the one
 // typed.
 var HTMLEntities = []struct{ Entity, Text string }{
 	{"&nbsp;", " "}, {"&lt;", "<"}, {"&gt;", ">"}, {"&quot;", `"`}, {"&#39;", "'"}, {"&amp;", "&"},
 }
 
-// searchText is SQL for the text of task t a word is looked for in: its
-// title and its description, the tags of an HTML one stripped, then its
-// HTMLEntities decoded.
-var searchText = `lower(t.title || ' ' || CASE WHEN t.description_format = 'html'
-	THEN ` + decodeEntities(`regexp_replace(coalesce(t.description, ''), '<[^>]*>', ' ', 'g')`) + `
-	ELSE coalesce(t.description, '') END)`
-
-// decodeEntities is SQL decoding HTMLEntities in the text of SQL expr.
-func decodeEntities(expr string) string {
-	for _, e := range HTMLEntities {
-		expr = "replace(" + expr + ", " + sqlString(e.Entity) + ", " + sqlString(e.Text) + ")"
+// wordConditions is SQL holding when t's search_text (the title and the
+// description's text, lowercased: migration 202612220138_task_search_text)
+// contains each of words, read from the parameters numbered from first
+// on: one LIKE per word, which the trigram index tasks_search_trgm serves
+// when it exists. It returns the conditions and their arguments.
+func wordConditions(words []string, first int) (string, []any) {
+	conds := make([]string, len(words))
+	args := make([]any, len(words))
+	for i, w := range words {
+		conds[i] = fmt.Sprintf(`t.search_text LIKE '%%' || lower($%d) || '%%'`, first+i)
+		args[i] = escapeLike(w)
 	}
-	return expr
-}
-
-// sqlString is s as an SQL string literal.
-func sqlString(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
+	return strings.Join(conds, " AND "), args
 }
 
 // SearchTasks reads up to q.Limit tasks q finds, but the deleted ones
@@ -59,13 +57,19 @@ func (s *Store) SearchTasks(ctx context.Context, q TaskSearch) ([]TaskView, erro
 	if words == nil {
 		words = []string{}
 	}
+	match := "false"
+	args := []any{words, q.ID, q.Limit}
+	if len(words) > 0 {
+		var wordArgs []any
+		match, wordArgs = wordConditions(words, len(args)+1)
+		args = append(args, wordArgs...)
+	}
 	rows, err := s.pool.Query(ctx, `SELECT `+taskViewColumns+` FROM tasks t
-		WHERE t.deleted_at IS NULL AND `+listedTask+` AND (t.id = $2 OR (cardinality($1::text[]) > 0 AND NOT EXISTS (
-			SELECT 1 FROM unnest($1::text[]) w WHERE strpos(`+searchText+`, lower(w)) = 0)))
+		WHERE t.deleted_at IS NULL AND `+listedTask+` AND (t.id = $2 OR (`+match+`))
 		ORDER BY t.id = $2 DESC,
 			NOT EXISTS (SELECT 1 FROM unnest($1::text[]) w WHERE strpos(lower(t.title), lower(w)) = 0) DESC,
 			t.updated_at DESC, t.id DESC
-		LIMIT $3`, words, q.ID, q.Limit)
+		LIMIT $3`, args...)
 	if err != nil {
 		return nil, err
 	}

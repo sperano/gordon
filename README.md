@@ -424,7 +424,8 @@ labels, ntfy and auto-merge.
   `image_builds`), its warm ask Session's project
   (`kelos.dev/session`) or its app name.
   A run's `Detail` names its task by title (`store.TaskTitles`).
-  It also names the live pod of a task's runs (`RunPods`, `Run.pod`).
+  It also names the live pod of a task's runs (`RunPods`, `Run.pod`),
+  each run's reused for `RunPodsTTL` (`runpods.go`).
 - `internal/runstream`: The run events: each run's snapshot and updates,
   read in process from the `internal/podlog` hub, followed by the worker for
   every run of a task whose Kelos Task UID is known, and every image
@@ -873,7 +874,9 @@ labels, ntfy and auto-merge.
   (`GORDON_API_LISTEN_ADDR`, off by default) to native clients with an API
   token in `Authorization: Bearer`, never trusting `X-authentik-*` (it
   deletes them) and refusing browser requests; a token is looked up on every
-  request and a stream it opened checks it at each poll; failed
+  request and a stream it opened checks it every
+  `TokenRecheckInterval` (so a revoked or expired token's stream ends
+  within that interval, not at once); failed
   authentications are counted per client and logged within a budget
   (`tokenlimit.go`).
 - `internal/webtiming`: The web mode's request timing, around both its

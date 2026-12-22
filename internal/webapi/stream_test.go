@@ -365,3 +365,12 @@ func TestStreamIntervalsAreWholeTicks(t *testing.T) {
 			PollInterval, KeepaliveInterval, StreamLifetime)
 	}
 }
+
+func TestTokenRecheckIntervalsAreWholeTicks(t *testing.T) {
+	if tokenTicks < 1 || time.Duration(tokenTicks)*PollInterval != TokenRecheckInterval {
+		t.Fatalf("token check every %d ticks of %s: want %s exactly", tokenTicks, PollInterval, TokenRecheckInterval)
+	}
+	if guardTicks < 1 || time.Duration(guardTicks)*TokenRecheckInterval != StreamLifetime {
+		t.Fatalf("GraphQL stream lifetime %d checks of %s: want %s exactly", guardTicks, TokenRecheckInterval, StreamLifetime)
+	}
+}

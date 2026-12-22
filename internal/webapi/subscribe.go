@@ -21,7 +21,8 @@ func wantsStream(r *http.Request) bool {
 // builds subscription), holding one of the maxStreams stream slots
 // rather than a query's, without the query timeout: it lasts until the
 // client goes, StreamLifetime passes, the API shuts down, or an API
-// token that opened it no longer holds (checked every PollInterval),
+// token that opened it no longer holds (checked every
+// TokenRecheckInterval),
 // and then ends with gqlgen's `event: complete`.
 func (a *API) subscribe(w http.ResponseWriter, r *http.Request) {
 	if !a.acquireStream(w, RouteGraphQLStream) {
@@ -44,13 +45,17 @@ func (a *API) subscribe(w http.ResponseWriter, r *http.Request) {
 	a.graphqlStream.ServeHTTP(deadlineWriter{ResponseWriter: w, rc: http.NewResponseController(w)}, r)
 }
 
+// guardTicks are the token checks a GraphQL stream makes over its
+// lifetime.
+var guardTicks = int(StreamLifetime / TokenRecheckInterval)
+
 // guardStream cancels a stream once StreamLifetime passed, the API shut
 // down or its token no longer holds; it returns when ctx ends.
 func (a *API) guardStream(ctx context.Context, cancel context.CancelFunc) {
 	defer cancel()
-	t := a.newTicker(PollInterval)
+	t := a.newTicker(TokenRecheckInterval)
 	defer t.Stop()
-	for ticks := 0; ticks < lifetimeTicks; ticks++ {
+	for ticks := 0; ticks < guardTicks; ticks++ {
 		select {
 		case <-ctx.Done():
 			return

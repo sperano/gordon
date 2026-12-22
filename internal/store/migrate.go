@@ -103,7 +103,8 @@ func LatestVersions() Versions {
 // run, so concurrent migrators serialize; each migration commits with its
 // version row, so a migrator killed midway leaves each track at its last
 // whole version. A migration a newer release applied that this binary
-// does not have is left alone.
+// does not have is left alone. Last, still under the lock, it adds the
+// search index when it can (ensureSearchIndex).
 func (s *Store) Migrate(ctx context.Context) (int, error) {
 	conn, err := s.pool.Acquire(ctx)
 	if err != nil {
@@ -122,7 +123,7 @@ func (s *Store) Migrate(ctx context.Context) (int, error) {
 			return applied, err
 		}
 	}
-	return applied, nil
+	return applied, ensureSearchIndex(ctx, conn.Conn())
 }
 
 // migrateTrack applies, in order, the migrations of ms that tr's version

@@ -94,6 +94,9 @@ func roles(t *testing.T) (receiverURL, workerURL, ownerURL string) {
 	if want := fmt.Sprintf(`"applied":%d,"version":%d,"version_v2":%d`, latest.V1+latest.V2, latest.V1, latest.V2); !strings.Contains(logs.String(), want) {
 		t.Fatalf("migrate log %s", logs.String())
 	}
+	if strings.Contains(logs.String(), searchUnindexed) {
+		t.Fatalf("migrate log %s, want the search indexed", logs.String())
+	}
 	return storetest.WithUser(t, ownerURL, recv, rolePassword), storetest.WithUser(t, ownerURL, work, rolePassword), ownerURL
 }
 

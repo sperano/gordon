@@ -266,7 +266,8 @@ func TestTokenLookupFailureIsUnavailable(t *testing.T) {
 }
 
 // TestTokenStreamEndsOnRevocation: a stream a token opened checks the
-// token at each poll and ends once it is revoked.
+// token every tokenTicks polls and ends at the first check after it is
+// revoked.
 func TestTokenStreamEndsOnRevocation(t *testing.T) {
 	s := streamStore(3)
 	var log bytes.Buffer
@@ -277,16 +278,31 @@ func TestTokenStreamEndsOnRevocation(t *testing.T) {
 	if !d.idle() || d.rec.Code != http.StatusOK {
 		t.Fatalf("stream ended before its first tick: %d %q", d.rec.Code, d.rec.Body.String())
 	}
-	if !d.tick() {
-		t.Fatal("stream ended while its token holds")
+	for range tokenTicks {
+		if !d.tick() {
+			t.Fatal("stream ended while its token holds")
+		}
+	}
+	s.Lock()
+	got := s.Reads["AuthenticateAPIToken"]
+	s.Unlock()
+	if got != 2 {
+		t.Fatalf("%d token reads after the opening and one check, want 2", got)
 	}
 	if _, err := s.RevokeAPIToken(t.Context(), owner, 1); err != nil {
 		t.Fatal(err)
 	}
-	if d.tick() {
-		t.Fatal("stream went on after its token was revoked")
+	for i := 1; i < tokenTicks; i++ {
+		if !d.tick() {
+			t.Fatalf("stream ended %d polls after the revocation, before its next check", i)
+		}
 	}
-	if got, want := d.ended(), retry+taskEvent("RUNNING")+entryEvent(3); got != want {
+	if d.tick() {
+		t.Fatal("stream went on after its token check found it revoked")
+	}
+	// The idle polls before the end each kept the stream alive.
+	keepalives := strings.Repeat(": keepalive\n\n", (2*tokenTicks-1)/keepaliveTicks)
+	if got, want := d.ended(), retry+taskEvent("RUNNING")+entryEvent(3)+keepalives; got != want {
 		t.Fatalf("stream %q, want %q", got, want)
 	}
 	if !strings.Contains(log.String(), "its API token no longer holds") || strings.Contains(log.String(), secret) {
