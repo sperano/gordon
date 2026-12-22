@@ -239,10 +239,18 @@ func TestSlotsPeerByteShareAtLeastLargestCap(t *testing.T) {
 	if !s.Acquire(context.Background(), "a", 60) {
 		t.Fatal("a delivery at the largest cap refused")
 	}
-	expired, cancel := context.WithCancel(context.Background())
-	cancel()
-	if s.Acquire(expired, "a", 1) {
-		t.Fatal("peer took bytes past its share")
+	// A live context: only a's byte share can keep this one waiting.
+	over := acquireAsync(t, s, "a", 1)
+	waitUntil(t, func() bool { return s.waiting() == 1 })
+	if !s.Acquire(context.Background(), "b", 1) {
+		t.Fatal("another peer refused bytes within the budget")
+	}
+	if s.waiting() != 1 || s.peerBytes["a"] != 60 {
+		t.Fatalf("%d waiting, a holds %d bytes; want a's byte past its share queued, 60", s.waiting(), s.peerBytes["a"])
+	}
+	s.Release("a", 60)
+	if !<-over || s.peerBytes["a"] != 1 {
+		t.Fatalf("a holds %d bytes once its delivery was released, want 1", s.peerBytes["a"])
 	}
 }
 
