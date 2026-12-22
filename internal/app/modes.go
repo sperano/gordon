@@ -12,11 +12,14 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/apiv2"
+	"github.com/sperano/gordon/internal/argocd"
+	"github.com/sperano/gordon/internal/buildqueue"
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/githubapp"
 	"github.com/sperano/gordon/internal/intake"
+	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/mcp"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/route"
@@ -138,84 +141,88 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		return err
 	}
 	defer s.Close()
+	if err := prepareWorkerStore(ctx, cfg, s, log); err != nil {
+		return err
+	}
+	w, err := newWorkerParts(cfg, s, log)
+	if err != nil {
+		return err
+	}
+	return w.run(ctx, cfg, s, log, onListen)
+}
+
+// prepareWorkerStore brings the store's rows to what this worker reads
+// before any loop starts.
+func prepareWorkerStore(ctx context.Context, cfg config.Worker, s *store.Store, log *slog.Logger) error {
 	if err := seedProjectSettings(ctx, cfg, s, log); err != nil {
 		return err
 	}
 	if err := moveLabelledOpsTasks(ctx, cfg, s, log); err != nil {
 		return err
 	}
-	if err := retireDiscussRows(ctx, s, log); err != nil {
-		return err
-	}
-	m := metrics.New()
-	admin := &Admin{Store: s, Metrics: m}
+	return retireDiscussRows(ctx, s, log)
+}
+
+// workerParts are the clients, the processor and the executors one
+// worker process shares between its loops.
+type workerParts struct {
+	m        *metrics.Metrics
+	admin    *Admin
+	projects *worker.Limiter
+	k        *kelos.Client
+	app      *githubapp.App
+	github   upstream.GitHub
+	keys     *mcp.Keyring
+	proc     *worker.Processor
+	builds   *buildqueue.Scheduler
+	ex       map[action.Kind]worker.Executor
+	syncs    *argocd.Syncs
+}
+
+// newWorkerParts builds the worker's clients and wires the processor to
+// them.
+func newWorkerParts(cfg config.Worker, s *store.Store, log *slog.Logger) (*workerParts, error) {
+	w := &workerParts{m: metrics.New()}
+	w.admin = &Admin{Store: s, Metrics: w.m}
 	// One project limiter for the inbox and the outbox: the per-project
 	// cap bounds all of a project's work in this process.
-	projects := &worker.Limiter{Default: cfg.ProjectLimit}
-	k, err := newKelos(cfg, m)
-	if err != nil {
-		return err
+	w.projects = &worker.Limiter{Default: cfg.ProjectLimit}
+	var err error
+	if w.k, err = newKelos(cfg, w.m); err != nil {
+		return nil, err
 	}
-	app, github, err := gitHubAppAndReader(cfg, m)
-	if err != nil {
-		return err
+	if w.app, w.github, err = gitHubAppAndReader(cfg, w.m); err != nil {
+		return nil, err
 	}
-	keys, err := mcpKeyring(cfg)
-	if err != nil {
-		return err
+	if w.keys, err = mcpKeyring(cfg); err != nil {
+		return nil, err
 	}
-	proc := processor(cfg, s, m, log, projects, github, keys)
-	builds := imageBuildScheduler(cfg, s, k, github)
-	ex := executors(cfg, s, k, app, m, log, github, keys)
-	wireResolutionKick(ex, proc)
-	wireImageBuildIntake(cfg, builds, s.ImageBuilds(), proc, github, ex)
-	proc.State.Readiness = readinessReaders(cfg, k, app, s, github, s)
-	proc.State.BaseUpdates = baseUpdateReader(cfg, app, s)
-	syncs, err := argoCDSyncs(cfg, github)
-	if err != nil {
-		return err
+	w.proc = processor(cfg, s, w.m, log, w.projects, w.github, w.keys)
+	w.builds = imageBuildScheduler(cfg, s, w.k, w.github)
+	w.ex = executors(cfg, s, w.k, w.app, w.m, log, w.github, w.keys)
+	wireResolutionKick(w.ex, w.proc)
+	wireImageBuildIntake(cfg, w.builds, s.ImageBuilds(), w.proc, w.github, w.ex)
+	w.proc.State.Readiness = readinessReaders(cfg, w.k, w.app, s, w.github, s)
+	w.proc.State.BaseUpdates = baseUpdateReader(cfg, w.app, s)
+	if w.syncs, err = argoCDSyncs(cfg, w.github); err != nil {
+		return nil, err
 	}
-	if syncs != nil {
+	if w.syncs != nil {
 		// A nil *Syncs in the interface would read with no client.
-		proc.State.Syncs = syncs
+		w.proc.State.Syncs = w.syncs
 	}
+	return w, nil
+}
+
+// run starts the worker's servers and loops and waits for them to end.
+func (w *workerParts) run(ctx context.Context, cfg config.Worker, s *store.Store, log *slog.Logger, onListen OnListen) error {
 	g := newGroup(ctx)
-	if err := start(g, log, ServerAdmin, cfg.AdminAddr, adminServer(admin.Handler()), cfg.ShutdownGrace, onListen); err != nil {
+	if err := w.startServers(g, cfg, s, log, onListen); err != nil {
 		g.cancel()
 		return err
 	}
-	g.Go(func(ctx context.Context) error {
-		<-ctx.Done()
-		admin.Drain()
-		return nil
-	})
-	if err := startMCP(g, log, cfg, workerReads(cfg, s, syncs != nil), s, messageSource(s, k), keys, m, onListen); err != nil {
-		g.cancel()
-		return err
-	}
-	// Before the inbox loop starts: it sets proc.Pushed.
-	startConflictReconcile(g, cfg, s, github, m, log, proc)
-	g.Go(func(ctx context.Context) error {
-		worker.Loop(ctx, store.QueueInbox, cfg.ShutdownGrace, cfg.PollInterval, log, proc.Tick)
-		return nil
-	})
-	out := outbox(cfg, s, m, log, projects, ex)
-	g.Go(func(ctx context.Context) error {
-		worker.LoopDrained(ctx, store.QueueActions, cfg.ShutdownGrace, cfg.PollInterval, log, out.Tick, out.Wait)
-		return nil
-	})
-	rec := &worker.Reconciler{Store: s, BodyRetention: cfg.BodyRetention, DeadLetterRetention: cfg.DeadLetterRetention, SessionRetention: cfg.MCP.SessionRetention,
-		Passes: passes(cfg, s, k, syncs, proc.State.Readiness.GitHub, m, log), Metrics: m, Log: log}
-	g.Go(func(ctx context.Context) error {
-		worker.Every(ctx, cfg.ReconcileInterval, func(ctx context.Context) { rec.Once(ctx) }) //nolint:errcheck // logged and counted
-		return nil
-	})
-	startGitHubReconcile(g, cfg, s, github, m, log)
-	startRateLimits(g, cfg, s, app, github, log)
-	startReadinessReconcile(g, cfg, s, github, m, log)
-	startImageBuilds(g, cfg, s, k, builds, github, log)
-	startBuilderProbes(g, cfg, s, log)
-	if err := startRunEvents(g, cfg, s, k, m, log); err != nil {
+	w.startLoops(g, cfg, s, log)
+	if err := startRunEvents(g, cfg, s, w.k, w.m, log); err != nil {
 		g.cancel()
 		return err
 	}
@@ -223,6 +230,45 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	warnNoWake(log, cfg)
 	log.Info("worker started", "config", cfg.String())
 	return g.Wait()
+}
+
+// startServers starts the admin and MCP servers.
+func (w *workerParts) startServers(g *group, cfg config.Worker, s *store.Store, log *slog.Logger, onListen OnListen) error {
+	if err := start(g, log, ServerAdmin, cfg.AdminAddr, adminServer(w.admin.Handler()), cfg.ShutdownGrace, onListen); err != nil {
+		return err
+	}
+	g.Go(func(ctx context.Context) error {
+		<-ctx.Done()
+		w.admin.Drain()
+		return nil
+	})
+	return startMCP(g, log, cfg, workerReads(cfg, s, w.syncs != nil), s, messageSource(s, w.k), w.keys, w.m, onListen)
+}
+
+// startLoops starts the inbox and outbox loops and the reconcilers.
+func (w *workerParts) startLoops(g *group, cfg config.Worker, s *store.Store, log *slog.Logger) {
+	// Before the inbox loop starts: it sets proc.Pushed.
+	startConflictReconcile(g, cfg, s, w.github, w.m, log, w.proc)
+	g.Go(func(ctx context.Context) error {
+		worker.Loop(ctx, store.QueueInbox, cfg.ShutdownGrace, cfg.PollInterval, log, w.proc.Tick)
+		return nil
+	})
+	out := outbox(cfg, s, w.m, log, w.projects, w.ex)
+	g.Go(func(ctx context.Context) error {
+		worker.LoopDrained(ctx, store.QueueActions, cfg.ShutdownGrace, cfg.PollInterval, log, out.Tick, out.Wait)
+		return nil
+	})
+	rec := &worker.Reconciler{Store: s, BodyRetention: cfg.BodyRetention, DeadLetterRetention: cfg.DeadLetterRetention, SessionRetention: cfg.MCP.SessionRetention,
+		Passes: passes(cfg, s, w.k, w.syncs, w.proc.State.Readiness.GitHub, w.m, log), Metrics: w.m, Log: log}
+	g.Go(func(ctx context.Context) error {
+		worker.Every(ctx, cfg.ReconcileInterval, func(ctx context.Context) { rec.Once(ctx) }) //nolint:errcheck // logged and counted
+		return nil
+	})
+	startGitHubReconcile(g, cfg, s, w.github, w.m, log)
+	startRateLimits(g, cfg, s, w.app, w.github, log)
+	startReadinessReconcile(g, cfg, s, w.github, w.m, log)
+	startImageBuilds(g, cfg, s, w.k, w.builds, w.github, log)
+	startBuilderProbes(g, cfg, s, log)
 }
 
 // warnRemovedSettings logs the removed settings a mode was started with

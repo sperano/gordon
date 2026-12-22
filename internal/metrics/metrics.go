@@ -163,49 +163,9 @@ var CheckKinds = []string{CheckKindReview, CheckKindOther}
 // New registers Gordon's metrics, with the Go and process collectors, on
 // a new registry.
 func New() *Metrics {
-	m := &Metrics{
-		Registry: prometheus.NewRegistry(),
-		Intake: counter("intake_requests_total", "Webhook requests answered by the receiver.",
-			"source", "result", "reason"),
-		Decisions: counter("decisions_total", "Routing decisions recorded, per family.",
-			"source", "family", "outcome", "executed"),
-		DecisionLatency: histogram("decision_latency_seconds",
-			"Time from a delivery's receipt to its recorded decision.", queueBuckets, "source"),
-		InboxRetries: counter("inbox_retries_total", "Inbox items returned to the queue for a retry.",
-			"source", "reason"),
-		InboxFailures: counter("inbox_failures_total", "Inbox items dead-lettered after their last attempt.",
-			"source"),
-		Deferred: counter("deferred_total", "Claims returned unprocessed because a concurrency limit was full.",
-			"queue", "limit"),
-		QueueDepth: gauge("queue_depth", "Rows per queue and state (done rows excluded).", "queue", "state"),
-		QueueOldest: gauge("queue_oldest_age_seconds", "Age of the oldest row per queue and state.",
-			"queue", "state"),
-		ActionResults: counter("action_attempts_total", "Outbox action attempts by result.", "kind", "result"),
-		ActionDuration: histogram("action_duration_seconds", "Duration of one action attempt.",
-			callBuckets, "kind"),
-		ActionQueueLatency: histogram("action_latency_seconds",
-			"Time from an action's queueing to its successful completion (done or recovered).", queueBuckets, "kind"),
-		ActionClaimLatency: histogram("action_claim_latency_seconds",
-			"Time an action waited for its claim once due (queued, or its backoff, deferral or lease ended), including while its after_key held it.",
-			queueBuckets, "kind"),
-		Upstream: counter("upstream_requests_total", "Read requests to GitHub by result.",
-			"provider", "result"),
-		UpstreamDuration: histogram("upstream_request_duration_seconds", "Duration of one upstream request.",
-			callBuckets, "provider"),
-		Kelos: counter("kelos_requests_total", "Kelos Task API requests by operation and result.", "op", "result"),
-		KelosDuration: histogram("kelos_request_duration_seconds", "Duration of one Kelos Task API request.",
-			callBuckets, "op"),
-		Submissions:     counter("kelos_submissions_total", "Task submissions by result.", "result"),
-		RunObservations: counter("run_observations_total", "Run states recorded from Kelos, by state.", "state"),
-		Reconciles:      counter("reconcile_runs_total", "Periodic reconciliation runs by result.", "result"),
-		ReconcileDuration: prometheus.NewHistogram(prometheus.HistogramOpts{Namespace: namespace,
-			Name: "reconcile_duration_seconds", Help: "Duration of one reconciliation run.", Buckets: callBuckets}),
-		ReconcileLastSuccess: prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace,
-			Name: "reconcile_last_success_timestamp_seconds", Help: "Unix time of the last successful reconciliation."}),
-		LeasesExpired: counter("leases_expired_total", "Leases of stalled or crashed workers released.", "queue"),
-		BodiesPruned: prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,
-			Name: "bodies_pruned_total", Help: "Stored delivery bodies and built Task prompts dropped after their retention."}),
-	}
+	m := &Metrics{Registry: prometheus.NewRegistry()}
+	m.queues()
+	m.calls()
 	m.lifecycle()
 	m.Registry.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		m.Intake, m.Decisions, m.DecisionLatency, m.InboxRetries, m.InboxFailures, m.Deferred,
@@ -223,6 +183,54 @@ func New() *Metrics {
 	m.web()
 	m.alerts()
 	return m
+}
+
+// queues creates the intake's, the inbox's and the outbox's metrics.
+func (m *Metrics) queues() {
+	m.Intake = counter("intake_requests_total", "Webhook requests answered by the receiver.",
+		"source", "result", "reason")
+	m.Decisions = counter("decisions_total", "Routing decisions recorded, per family.",
+		"source", "family", "outcome", "executed")
+	m.DecisionLatency = histogram("decision_latency_seconds",
+		"Time from a delivery's receipt to its recorded decision.", queueBuckets, "source")
+	m.InboxRetries = counter("inbox_retries_total", "Inbox items returned to the queue for a retry.",
+		"source", "reason")
+	m.InboxFailures = counter("inbox_failures_total", "Inbox items dead-lettered after their last attempt.",
+		"source")
+	m.Deferred = counter("deferred_total", "Claims returned unprocessed because a concurrency limit was full.",
+		"queue", "limit")
+	m.QueueDepth = gauge("queue_depth", "Rows per queue and state (done rows excluded).", "queue", "state")
+	m.QueueOldest = gauge("queue_oldest_age_seconds", "Age of the oldest row per queue and state.",
+		"queue", "state")
+	m.ActionResults = counter("action_attempts_total", "Outbox action attempts by result.", "kind", "result")
+	m.ActionDuration = histogram("action_duration_seconds", "Duration of one action attempt.",
+		callBuckets, "kind")
+	m.ActionQueueLatency = histogram("action_latency_seconds",
+		"Time from an action's queueing to its successful completion (done or recovered).", queueBuckets, "kind")
+	m.ActionClaimLatency = histogram("action_claim_latency_seconds",
+		"Time an action waited for its claim once due (queued, or its backoff, deferral or lease ended), including while its after_key held it.",
+		queueBuckets, "kind")
+}
+
+// calls creates the upstream, Kelos and reconciliation metrics.
+func (m *Metrics) calls() {
+	m.Upstream = counter("upstream_requests_total", "Read requests to GitHub by result.",
+		"provider", "result")
+	m.UpstreamDuration = histogram("upstream_request_duration_seconds", "Duration of one upstream request.",
+		callBuckets, "provider")
+	m.Kelos = counter("kelos_requests_total", "Kelos Task API requests by operation and result.", "op", "result")
+	m.KelosDuration = histogram("kelos_request_duration_seconds", "Duration of one Kelos Task API request.",
+		callBuckets, "op")
+	m.Submissions = counter("kelos_submissions_total", "Task submissions by result.", "result")
+	m.RunObservations = counter("run_observations_total", "Run states recorded from Kelos, by state.", "state")
+	m.Reconciles = counter("reconcile_runs_total", "Periodic reconciliation runs by result.", "result")
+	m.ReconcileDuration = prometheus.NewHistogram(prometheus.HistogramOpts{Namespace: namespace,
+		Name: "reconcile_duration_seconds", Help: "Duration of one reconciliation run.", Buckets: callBuckets})
+	m.ReconcileLastSuccess = prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace,
+		Name: "reconcile_last_success_timestamp_seconds", Help: "Unix time of the last successful reconciliation."})
+	m.LeasesExpired = counter("leases_expired_total", "Leases of stalled or crashed workers released.", "queue")
+	m.BodiesPruned = prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,
+		Name: "bodies_pruned_total", Help: "Stored delivery bodies and built Task prompts dropped after their retention."})
 }
 
 // lifecycle creates the GitHub reconciliation's and the task sync's

@@ -167,18 +167,32 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 	res := commanded{fd: r.family(run.TaskCommand, proj.Name), task: t.ID, project: t.ProjectID}
 	fd := &res.fd
 	if touchesArchived(c, t, led) {
-		if live := liveRuns(t, led); c.Name == event.CommandCancel && led.TaskArchived(t.ID) && len(live) > 0 {
-			// A run live on an archived task can still be stopped.
-			r.stopRuns(fd, t, live, notice.CancelStop)
-			fd.Outcome = Act
-			return res
-		}
-		refuse(fd, ReasonTaskArchived)
+		r.runArchived(fd, c, t, led)
 		return res
 	}
 	if r.runAgentCommand(fd, c, t) || r.runSubtaskCommand(&res, c, proj, t, st, led) {
 		return res
 	}
+	r.runTaskCommand(&res, c, proj, t, st, led)
+	return res
+}
+
+// runArchived decides command c on archived task t: a cancel still stops
+// the task's live runs; any other command is refused.
+func (r Router) runArchived(fd *FamilyDecision, c event.Command, t event.Task, led Ledger) {
+	if live := liveRuns(t, led); c.Name == event.CommandCancel && led.TaskArchived(t.ID) && len(live) > 0 {
+		// A run live on an archived task can still be stopped.
+		r.stopRuns(fd, t, live, notice.CancelStop)
+		fd.Outcome = Act
+		return
+	}
+	refuse(fd, ReasonTaskArchived)
+}
+
+// runTaskCommand decides a run or review command c on t, or hands any
+// other to runSettingCommand.
+func (r Router) runTaskCommand(res *commanded, c event.Command, proj profile.Project, t event.Task, st State, led Ledger) {
+	fd := &res.fd
 	switch c.Name {
 	case event.CommandStart:
 		res.requeue = r.cmdStart(fd, proj, t, c, st, led)
@@ -202,6 +216,14 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 		res.steps = r.cmdRunSteps(fd, proj, t, st, led)
 	case event.CommandRetract:
 		r.cmdRetract(fd, t, c, led)
+	default:
+		r.runSettingCommand(fd, c, proj, t, st, led)
+	}
+}
+
+// runSettingCommand decides an owner message or a setting command c on t.
+func (r Router) runSettingCommand(fd *FamilyDecision, c event.Command, proj profile.Project, t event.Task, st State, led Ledger) {
+	switch c.Name {
 	case event.CommandAsk:
 		r.cmdAsk(fd, proj, c, t)
 	case event.CommandFanOut:
@@ -223,7 +245,6 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 	case event.CommandDelete:
 		r.cmdDelete(fd, c, t, st.PullRequest, led)
 	}
-	return res
 }
 
 // touchesArchived reports a command c that would change an archived

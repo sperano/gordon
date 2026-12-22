@@ -9,6 +9,7 @@ import (
 
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/run"
 )
 
 // Error codes of a Task that cannot be built; a family whose run fails to
@@ -89,27 +90,10 @@ func (b Builder) BuildRun(in Input) (kelos.Task, profile.Resolved, error) {
 
 // build returns the Task of one run of in.Run.Profile.
 func (b Builder) build(in Input) (kelos.Task, error) {
-	id, prof := in.Run.Identity, in.Run.Profile
-	key := templateFamily(id)
-	fam, ok := b.Config.Families[key]
-	if !ok {
-		return kelos.Task{}, refuse(CodeNoTemplate, "family %s", key)
-	}
-	proj, ok := b.project(id.Project)
-	if !ok {
-		return kelos.Task{}, refuse(CodeUnknownProject, "project %q", id.Project)
-	}
-	// A variant's entry may be empty, but it must be there: a missing one
-	// would build the Task without its variant's identity and pod pieces.
-	// A model-free run has no variant: no variant's piece applies to it.
-	variant, ok := b.Config.Variants[id.Variant]
-	if !ok && prof.Mode != profile.ModeModelFree {
-		return kelos.Task{}, refuse(CodeUnknownVariant, "variant %q", id.Variant)
-	}
-	// Likewise a profile: without its entry the Task would lack the
-	// profile's pod pieces and network labels, and grant no Secret.
-	if _, ok := b.Config.Profiles[prof.Profile]; !ok {
-		return kelos.Task{}, refuse(CodeUnknownProfile, "profile %q", prof.Profile)
+	prof := in.Run.Profile
+	fam, proj, variant, err := b.entries(in.Run.Identity, prof)
+	if err != nil {
+		return kelos.Task{}, err
 	}
 	d, err := b.data(in, proj)
 	if err != nil {
@@ -123,23 +107,10 @@ func (b Builder) build(in Input) (kelos.Task, error) {
 	if err != nil {
 		return kelos.Task{}, err
 	}
-	pod, err := b.pod(fam, proj, prof, variant, d)
+	image, pod, err := b.runPod(in, fam, proj, variant, d)
 	if err != nil {
 		return kelos.Task{}, err
 	}
-	pod, err = b.applyCores(in, pod)
-	if err != nil {
-		return kelos.Task{}, err
-	}
-	pod, err = b.applyMemory(in, pod)
-	if err != nil {
-		return kelos.Task{}, err
-	}
-	image, pod, err := b.applyArchLabel(in, prof, pod)
-	if err != nil {
-		return kelos.Task{}, err
-	}
-	pod = withInboxLabel(pod, in.InboxID)
 	meta, err := b.metadata(in, fam, prof, d)
 	if err != nil {
 		return kelos.Task{}, err
@@ -155,6 +126,58 @@ func (b Builder) build(in Input) (kelos.Task, error) {
 		},
 	}}
 	return t, b.admit(t, prof, d)
+}
+
+// entries looks up the configuration entries a run of id with prof
+// builds from: its family's template, its project, its variant, and
+// checks its profile has one.
+func (b Builder) entries(id run.Identity, prof profile.Resolved) (Family, profile.Project, VariantSpec, error) {
+	key := templateFamily(id)
+	fam, ok := b.Config.Families[key]
+	if !ok {
+		return Family{}, profile.Project{}, VariantSpec{}, refuse(CodeNoTemplate, "family %s", key)
+	}
+	proj, ok := b.project(id.Project)
+	if !ok {
+		return Family{}, profile.Project{}, VariantSpec{}, refuse(CodeUnknownProject, "project %q", id.Project)
+	}
+	// A variant's entry may be empty, but it must be there: a missing one
+	// would build the Task without its variant's identity and pod pieces.
+	// A model-free run has no variant: no variant's piece applies to it.
+	variant, ok := b.Config.Variants[id.Variant]
+	if !ok && prof.Mode != profile.ModeModelFree {
+		return Family{}, profile.Project{}, VariantSpec{}, refuse(CodeUnknownVariant, "variant %q", id.Variant)
+	}
+	// Likewise a profile: without its entry the Task would lack the
+	// profile's pod pieces and network labels, and grant no Secret.
+	if _, ok := b.Config.Profiles[prof.Profile]; !ok {
+		return Family{}, profile.Project{}, VariantSpec{}, refuse(CodeUnknownProfile, "profile %q", prof.Profile)
+	}
+	return fam, proj, variant, nil
+}
+
+// runPod returns the run's image and its pod overrides: the configured
+// pieces, then its cores, memory, architecture and inbox labels.
+func (b Builder) runPod(in Input, fam Family, proj profile.Project, variant VariantSpec,
+	d Data) (string, *kelos.PodOverrides, error) {
+	prof := in.Run.Profile
+	pod, err := b.pod(fam, proj, prof, variant, d)
+	if err != nil {
+		return "", nil, err
+	}
+	pod, err = b.applyCores(in, pod)
+	if err != nil {
+		return "", nil, err
+	}
+	pod, err = b.applyMemory(in, pod)
+	if err != nil {
+		return "", nil, err
+	}
+	image, pod, err := b.applyArchLabel(in, prof, pod)
+	if err != nil {
+		return "", nil, err
+	}
+	return image, withInboxLabel(pod, in.InboxID), nil
 }
 
 func (b Builder) project(name string) (profile.Project, bool) {

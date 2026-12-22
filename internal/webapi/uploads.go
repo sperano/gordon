@@ -82,16 +82,8 @@ func (a *API) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { <-a.uploadSlots }()
-	content, err := io.ReadAll(http.MaxBytesReader(w, r.Body, store.MaxUploadBytes))
-	var tooLarge *http.MaxBytesError
-	switch {
-	case errors.As(err, &tooLarge):
-		writeError(w, http.StatusRequestEntityTooLarge, ErrTooLarge)
-		return
-	case err != nil:
-		return // the client went away
-	case len(content) == 0:
-		writeError(w, http.StatusBadRequest, ErrEmptyUpload)
+	content, ok := readUpload(w, r)
+	if !ok {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), uploadTimeout)
@@ -111,6 +103,25 @@ func (a *API) upload(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(UploadReceipt{ID: strconv.FormatInt(u.ID, 10), FileName: u.FileName, //nolint:errcheck // the client went away
 		Size: u.Bytes})
+}
+
+// readUpload reads the request's body, at most store.MaxUploadBytes of
+// it; false once it answered the request (a body too large or empty) or
+// the client went away.
+func readUpload(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+	content, err := io.ReadAll(http.MaxBytesReader(w, r.Body, store.MaxUploadBytes))
+	var tooLarge *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooLarge):
+		writeError(w, http.StatusRequestEntityTooLarge, ErrTooLarge)
+		return nil, false
+	case err != nil:
+		return nil, false // the client went away
+	case len(content) == 0:
+		writeError(w, http.StatusBadRequest, ErrEmptyUpload)
+		return nil, false
+	}
+	return content, true
 }
 
 // uploadName is the file name of exactly one FileNameHeader value,
