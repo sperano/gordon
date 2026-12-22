@@ -341,3 +341,42 @@ func TestRetractIdleCheckReadsKelosOutsideTheRowLock(t *testing.T) {
 		})
 	}
 }
+
+// TestRetractOfUnknownRunsMovesNothing: runs Gordon does not know are
+// no generation to settle on: the task's status stays.
+func TestRetractOfUnknownRunsMovesNothing(t *testing.T) {
+	e := newEnv(t, dispatch.Limits{})
+	e.setStatus(t, implementID, "running")
+	r := &Retractor{Store: e.store, Kelos: e.api}
+	if err := r.Execute(ctx, retractOf("1624", "vik-1624-gordon-followup-unknown")); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.status(t, implementID); got != "running" {
+		t.Fatalf("status %q, want running", got)
+	}
+}
+
+// TestRetractUnstartedCheckFailure: when a queued run's Task cannot be
+// looked up, the run is not finished and the error is returned,
+// permanent for a refusal; Recover reports the retraction not applied.
+func TestRetractUnstartedCheckFailure(t *testing.T) {
+	for _, f := range kelosFailures {
+		t.Run(f.name, func(t *testing.T) {
+			e := newEnv(t, dispatch.Limits{})
+			impl := e.implement(t, implementID, "claude-opus")
+			e.perform(t)
+			fu := e.followUp(t, impl, implementID, 9001)
+			e.setStatus(t, implementID, "running")
+			r := &Retractor{Store: e.store, Kelos: getFails{TaskAPI: e.api, name: fu, err: f.err}}
+			if err := r.Execute(ctx, retractOf("1624", fu)); !errors.Is(err, f.err) || worker.IsPermanent(err) != f.permanent {
+				t.Fatalf("Execute = %v, want %v, permanent %v", err, f.err, f.permanent)
+			}
+			if applied, err := r.Recover(ctx, retractOf("1624", fu)); applied || !errors.Is(err, f.err) {
+				t.Fatalf("Recover = %v, %v; want not applied, %v", applied, err, f.err)
+			}
+			if st, _ := e.run(t, fu); st != "submitting" {
+				t.Fatalf("run %s, want still submitting", st)
+			}
+		})
+	}
+}

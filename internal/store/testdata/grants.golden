@@ -1,0 +1,272 @@
+receiver actions none
+receiver agent_sessions none
+receiver agent_subtasks none
+receiver alert_batches none
+receiver alert_causes none
+receiver alert_firings none
+receiver api_tokens none
+receiver ask_drafts none
+receiver builder_probes none
+receiver decisions none
+receiver doing_entries none
+receiver github_rate_limit_readings none
+receiver github_rate_limits none
+receiver global_chat_entries SELECT all
+receiver global_session none
+receiver image_builds none
+receiver inbox SELECT delivery_key, id; not attempts, body, body_digest, finished_at, headers, kind, last_error, lease_owner, lease_token, lease_until, next_attempt_at, received_at, request_key, scope, source, state
+receiver inbox INSERT body, body_digest, delivery_key, headers, kind, request_key, scope, source; not attempts, finished_at, id, last_error, lease_owner, lease_token, lease_until, next_attempt_at, received_at, state
+receiver notice_posts none
+receiver notifications none
+receiver ntfy_sends none
+receiver post_merge_steps none
+receiver project_marks none
+receiver project_settings SELECT all
+receiver project_settings UPDATE color, concurrency_slots, default_agent, default_effort, default_mode, fix_suggestions, reviewers, updated_at, updated_by; not created_at, project
+receiver pull_request_drafts none
+receiver pull_request_files none
+receiver pull_request_merges none
+receiver push_subscriptions none
+receiver requests none
+receiver run_attempts none
+receiver run_completions none
+receiver run_deliveries none
+receiver run_events none
+receiver run_streams none
+receiver runs none
+receiver schema_migrations SELECT all
+receiver schema_migrations_v2 SELECT all
+receiver sibling_branch_updates none
+receiver sibling_resolutions none
+receiver sibling_trial_merges none
+receiver subtask_wakes none
+receiver tags none
+receiver task_attachment_chunks none
+receiver task_attachments none
+receiver task_labels none
+receiver task_pull_requests none
+receiver task_relations none
+receiver task_tags none
+receiver tasks SELECT agent, effort, flag_fix_suggestions, flag_local, flag_manual_steps, id, mode, origin, project, status, title; not account, archived_at, cores, create_key, created_at, created_by, deleted_at, description, description_edited_at, description_edited_by, description_format, flag_auto_merge, memory, ops_target, priority, search_text, snoozed_for_blockers, snoozed_until, updated_at
+receiver transcript_entries SELECT all
+receiver unfinished_check_runs none
+receiver upload_chunks none
+receiver uploads none
+receiver web_push_sends none
+receiver worker_leases none
+web actions none
+web agent_sessions none
+web agent_subtasks SELECT all
+web alert_batches none
+web alert_causes none
+web alert_firings none
+web api_tokens SELECT all
+web api_tokens INSERT expires_at, name, owner, token_hash; not created_at, id, last_used_at, revoked_at
+web api_tokens UPDATE last_used_at, revoked_at; not created_at, expires_at, id, name, owner, token_hash
+web ask_drafts SELECT all
+web builder_probes SELECT all
+web decisions none
+web doing_entries none
+web github_rate_limit_readings none
+web github_rate_limits SELECT all
+web global_chat_entries SELECT all
+web global_session SELECT all
+web global_session UPDATE revision, template, updated_at, updated_by; not id, running_at, running_revision, running_template, running_uid
+web image_builds SELECT all
+web inbox SELECT delivery_key, id, last_error, state; not attempts, body, body_digest, finished_at, headers, kind, lease_owner, lease_token, lease_until, next_attempt_at, received_at, request_key, scope, source
+web inbox INSERT body, delivery_key, headers, kind, request_key, scope, source; not attempts, body_digest, finished_at, id, last_error, lease_owner, lease_token, lease_until, next_attempt_at, received_at, state
+web notice_posts none
+web notifications SELECT all
+web notifications UPDATE read_at; not at, id, kind, task_id
+web ntfy_sends none
+web post_merge_steps none
+web project_marks SELECT all
+web project_marks INSERT archived, favorite, project, updated_by; not updated_at
+web project_marks UPDATE archived, favorite, updated_at, updated_by; not project
+web project_settings SELECT all
+web project_settings UPDATE color, concurrency_slots, default_agent, default_effort, default_mode, fix_suggestions, reviewers, updated_at, updated_by; not created_at, project
+web pull_request_drafts none
+web pull_request_files SELECT all
+web pull_request_merges SELECT all
+web push_subscriptions SELECT all
+web push_subscriptions INSERT auth, endpoint, p256dh; not created_at, id, updated_at
+web push_subscriptions UPDATE auth, p256dh, updated_at; not created_at, endpoint, id
+web push_subscriptions DELETE
+web requests none
+web run_attempts SELECT all
+web run_completions SELECT completed_at, credential, head_sha, inbox_id, message, name, phase, recorded_at, response, results, started_at, task_uid; not family, project
+web run_deliveries none
+web run_events SELECT all
+web run_streams SELECT all
+web runs SELECT account, created_at, family, generation, identity, inbox_id, name, phase, project, state, updated_at; not config_version, limit_restart, observed_at, profile, request_key, task, task_exists, task_uid
+web schema_migrations SELECT all
+web schema_migrations_v2 SELECT all
+web sibling_branch_updates none
+web sibling_resolutions none
+web sibling_trial_merges none
+web subtask_wakes SELECT all
+web tags SELECT color, name; not created_at
+web tags INSERT color, name; not created_at
+web tags UPDATE color, name; not created_at
+web tags DELETE
+web task_attachment_chunks SELECT all
+web task_attachment_chunks INSERT all
+web task_attachments SELECT all
+web task_attachments INSERT author, bytes, content_type, created_at, file_name, sha256, size, task_id, upload_id; not id, imported_at, missing
+web task_labels none
+web task_pull_requests SELECT all
+web task_relations SELECT all
+web task_tags SELECT tag, task_id; not created_at
+web task_tags INSERT tag, task_id; not created_at
+web task_tags DELETE
+web tasks SELECT all
+web tasks UPDATE description, description_edited_at, description_edited_by, description_format, priority, snoozed_for_blockers, snoozed_until, updated_at; not account, agent, archived_at, cores, create_key, created_at, created_by, deleted_at, effort, flag_auto_merge, flag_fix_suggestions, flag_local, flag_manual_steps, id, memory, mode, ops_target, origin, project, search_text, status, title
+web transcript_entries SELECT all
+web unfinished_check_runs none
+web upload_chunks SELECT all
+web upload_chunks INSERT all
+web uploads SELECT all
+web uploads INSERT all
+web web_push_sends none
+web worker_leases none
+worker actions SELECT all
+worker actions INSERT all
+worker actions UPDATE attempts, finished_at, held_since, last_error, lease_owner, lease_token, lease_until, next_attempt_at, state; not after_key, created_at, detail, family, id, inbox_id, key, kind, project, target, value
+worker agent_sessions SELECT all
+worker agent_sessions INSERT all
+worker agent_sessions UPDATE body, bytes, session_id, sha256, updated_at; not created_at, run_name, task_key, task_uid
+worker agent_sessions DELETE
+worker agent_subtasks SELECT all
+worker agent_subtasks INSERT all
+worker agent_subtasks UPDATE decided_at, decided_by, failure, mode, state, subtask; not batch, blocked_by, created_at, id, key, parent, position, title
+worker alert_batches SELECT all
+worker alert_batches INSERT all
+worker alert_batches UPDATE settled_at, task_id; not causes, created_at, id
+worker alert_causes SELECT all
+worker alert_causes INSERT all
+worker alert_causes UPDATE alertname, batch_id, dispatched_at, fire_count, fired_pending, last_fired_at, last_resolved_at, queued_at, resolved_pending, severity, updated_at; not first_seen_at, key
+worker alert_firings SELECT all
+worker alert_firings INSERT all
+worker alert_firings UPDATE resolved_at; not cause_key, fingerprint, received_at, starts_at
+worker alert_firings DELETE
+worker api_tokens none
+worker ask_drafts SELECT all
+worker ask_drafts INSERT all
+worker ask_drafts UPDATE body, updated_at; not author, key, task_key
+worker ask_drafts DELETE
+worker builder_probes SELECT all
+worker builder_probes INSERT all
+worker builder_probes UPDATE address, checked_at, error, since, state, workers; not platform
+worker builder_probes DELETE
+worker decisions SELECT all
+worker decisions INSERT all
+worker doing_entries SELECT all
+worker doing_entries INSERT all
+worker doing_entries UPDATE entry, in_doing, updated_at; not task_id
+worker github_rate_limit_readings SELECT all
+worker github_rate_limit_readings INSERT all
+worker github_rate_limit_readings DELETE
+worker github_rate_limits SELECT all
+worker github_rate_limits INSERT all
+worker github_rate_limits UPDATE limit, read_at, remaining, resets_at, used; not resource
+worker global_chat_entries SELECT all
+worker global_chat_entries INSERT all
+worker global_session SELECT all
+worker global_session INSERT all
+worker global_session UPDATE running_at, running_revision, running_template, running_uid; not id, revision, template, updated_at, updated_by
+worker image_builds SELECT all
+worker image_builds INSERT all
+worker image_builds UPDATE attempt, branch, cancelled_by, finished_at, first_seen_at, merged_ids, not_before, reason, ref, result, sha, started_at, state, task_name, task_uid; not created_at, environment, id, image, kind, requested_by, source
+worker inbox SELECT all
+worker inbox INSERT body, delivery_key, headers, kind, request_key, scope, source; not attempts, body_digest, finished_at, id, last_error, lease_owner, lease_token, lease_until, next_attempt_at, received_at, state
+worker inbox UPDATE attempts, body, finished_at, last_error, lease_owner, lease_token, lease_until, next_attempt_at, state; not body_digest, delivery_key, headers, id, kind, received_at, request_key, scope, source
+worker notice_posts SELECT all
+worker notice_posts INSERT all
+worker notice_posts UPDATE attempted_at, comment_id, updated_at; not key, target
+worker notifications SELECT id, kind, read_at, task_id; not at
+worker ntfy_sends SELECT all
+worker ntfy_sends INSERT all
+worker ntfy_sends UPDATE outcome, updated_at; not attempt, head_sha, reserved_at, task_key
+worker post_merge_steps SELECT all
+worker post_merge_steps INSERT all
+worker post_merge_steps UPDATE bound_at, merge_sha, pr_number, repository; not after_argocd_app, args, declared_at, declared_by, id, position, recipe, task_key
+worker post_merge_steps DELETE
+worker project_marks none
+worker project_settings SELECT all
+worker project_settings INSERT all
+worker project_settings UPDATE default_mode, updated_at; not color, concurrency_slots, created_at, default_agent, default_effort, fix_suggestions, project, reviewers, updated_by
+worker pull_request_drafts SELECT all
+worker pull_request_drafts INSERT all
+worker pull_request_drafts UPDATE drafted_at; not number, repository
+worker pull_request_drafts DELETE
+worker pull_request_files SELECT all
+worker pull_request_files INSERT all
+worker pull_request_files UPDATE files, head_sha, state, task_key, updated_at; not number, repository
+worker pull_request_merges SELECT all
+worker pull_request_merges INSERT all
+worker push_subscriptions SELECT all
+worker push_subscriptions DELETE
+worker requests SELECT all
+worker requests INSERT all
+worker requests UPDATE executed, outcome; not handled_at, inbox_id, request_key
+worker run_attempts SELECT all
+worker run_attempts INSERT all
+worker run_attempts UPDATE body; not attempt_id, task_uid
+worker run_attempts DELETE
+worker run_completions SELECT all
+worker run_completions INSERT all
+worker run_deliveries SELECT all
+worker run_deliveries INSERT all
+worker run_events SELECT all
+worker run_events INSERT all
+worker run_events DELETE
+worker run_streams SELECT all
+worker run_streams INSERT all
+worker run_streams UPDATE bytes, dropped, ended, epoch, events, last_seq, lease_owner, lease_token, lease_until, run, source_dropped, updated_at; not created_at, run_name, task_key, task_uid
+worker run_streams DELETE
+worker runs SELECT all
+worker runs INSERT all
+worker runs UPDATE config_version, family, generation, identity, inbox_id, limit_restart, observed_at, phase, profile, project, request_key, state, task, task_exists, task_uid, updated_at; not account, created_at, name
+worker schema_migrations SELECT all
+worker schema_migrations_v2 SELECT all
+worker sibling_branch_updates SELECT all
+worker sibling_branch_updates INSERT all
+worker sibling_resolutions SELECT all
+worker sibling_resolutions INSERT all
+worker sibling_resolutions UPDATE outcome, settled_at; not head_sha, number, recorded_at, repository, sibling, sibling_head
+worker sibling_trial_merges SELECT all
+worker sibling_trial_merges INSERT all
+worker subtask_wakes SELECT all
+worker subtask_wakes INSERT all
+worker subtask_wakes UPDATE fired_at, members, requests, results, state, tried_at, updated_at; not created_at, id, parent
+worker tags SELECT color, name; not created_at
+worker task_attachment_chunks SELECT all
+worker task_attachment_chunks INSERT all
+worker task_attachments SELECT all
+worker task_attachments INSERT all
+worker task_labels SELECT all
+worker task_labels INSERT all
+worker task_labels UPDATE created_by; not created_at, task_id, title
+worker task_labels DELETE
+worker task_pull_requests SELECT all
+worker task_pull_requests INSERT all
+worker task_relations SELECT all
+worker task_relations INSERT all
+worker task_relations DELETE
+worker task_tags SELECT tag, task_id; not created_at
+worker tasks SELECT all
+worker tasks INSERT all
+worker tasks UPDATE account, agent, archived_at, cores, deleted_at, description, description_edited_at, description_edited_by, description_format, effort, flag_auto_merge, flag_fix_suggestions, flag_local, flag_manual_steps, memory, mode, ops_target, origin, project, status, title, updated_at; not create_key, created_at, created_by, id, priority, search_text, snoozed_for_blockers, snoozed_until
+worker transcript_entries SELECT all
+worker transcript_entries INSERT all
+worker unfinished_check_runs SELECT all
+worker unfinished_check_runs INSERT all
+worker unfinished_check_runs DELETE
+worker upload_chunks SELECT all
+worker uploads SELECT all
+worker web_push_sends SELECT all
+worker web_push_sends INSERT all
+worker web_push_sends UPDATE outcome, updated_at; not attempt, notification_id, reserved_at, subscription_id
+worker worker_leases SELECT all
+worker worker_leases INSERT all
+worker worker_leases UPDATE lease_until, owner, token; not name

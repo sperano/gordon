@@ -223,33 +223,51 @@ func TestMarkReadyQueuedOncePerRun(t *testing.T) {
 	}
 }
 
-// TestTargetLockSerialises: two holders of one target never overlap.
+// TestTargetLockSerialises: a second holder of one target waits on the
+// lock while the first holds it, and enters once the first returns.
 func TestTargetLockSerialises(t *testing.T) {
-	s, _ := storetest.Open(t)
-	var mu sync.Mutex
-	inside, overlap := 0, false
-	var wg sync.WaitGroup
-	for range 4 {
-		wg.Go(func() {
-			err := s.WithTargetLock(ctx, "task/5", func(context.Context) error {
-				mu.Lock()
-				inside++
-				overlap = overlap || inside > 1
-				mu.Unlock()
-				time.Sleep(20 * time.Millisecond)
-				mu.Lock()
-				inside--
-				mu.Unlock()
-				return nil
-			})
-			if err != nil {
-				t.Error(err)
-			}
+	s, dbURL := storetest.Open(t)
+	entered, held := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(held) })
+	t.Cleanup(release) // a failure below still frees the first holder
+	first := make(chan error, 1)
+	go func() {
+		first <- s.WithTargetLock(ctx, "task/5", func(context.Context) error {
+			close(entered)
+			<-held
+			return nil
 		})
+	}()
+	select {
+	case <-entered:
+	case err := <-first:
+		t.Fatalf("first holder returned (%v) without entering", err)
 	}
-	wg.Wait()
-	if overlap {
-		t.Fatal("two holders of one target lock ran at once")
+	secondIn := make(chan struct{})
+	second := make(chan error, 1)
+	go func() {
+		second <- s.WithTargetLock(ctx, "task/5", func(context.Context) error {
+			close(secondIn)
+			return nil
+		})
+	}()
+	waitForLockWaiter(t, dbURL)
+	select {
+	case <-secondIn:
+		t.Fatal("the second holder entered while the first held the lock")
+	default:
+	}
+	release()
+	if err := <-first; err != nil {
+		t.Fatalf("first holder: %v", err)
+	}
+	if err := <-second; err != nil {
+		t.Fatalf("second holder: %v", err)
+	}
+	select {
+	case <-secondIn:
+	default:
+		t.Fatal("the second holder returned without entering")
 	}
 }
 
