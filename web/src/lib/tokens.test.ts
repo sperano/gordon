@@ -189,6 +189,8 @@ const PAIRS: [string, string, number][] = [
 	...['surface', 'surface-sunken', 'bg'].map((bg): [string, string, number] => ['status-done-bg', bg, GRAPHIC]),
 	...['add', 'del', 'hunk'].map((d): [string, string, number] => [`diff-${d}`, `diff-${d}-bg`, TEXT]),
 	...CHARTS.map((c): [string, string, number] => [`chart-${c}`, 'surface', GRAPHIC]),
+	// A minted token's QR code: its dark modules on its light square.
+	['qr-dark', 'qr-light', TEXT],
 	// The board's parent stripes, on a card.
 	...PARENTS.map((p): [string, string, number] => [`parent-${p}`, 'surface', GRAPHIC])
 ];
