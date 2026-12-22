@@ -1,7 +1,9 @@
 // Package intake is Gordon's webhook receiver. A delivery is answered
 // 2xx only once it is verified and stored: the receiver checks the
 // method, the declared length against the source's cap (before reading),
-// waits for a bounded slot, reads the body under the request deadline,
+// waits for a bounded slot and the declared length out of the in-flight
+// byte budget, reads the body under the request deadline into a buffer
+// that grows as bytes arrive,
 // verifies the source's signature, parses the delivery keys, and commits
 // the row. A store failure answers 503 so the sender retries; a
 // redelivery of a stored delivery answers 200 without a second row.
@@ -15,6 +17,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/sperano/gordon/internal/auth"
@@ -146,11 +149,11 @@ func (rc *Receiver) receive(r *http.Request, source event.Source) (answer, store
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), rc.Deadline)
 	defer cancel()
-	p := rc.Proxies.Peer(r)
-	if !rc.Slots.Acquire(ctx, p) {
+	client := rc.Proxies.Client(r)
+	if !rc.Slots.Acquire(ctx, client, r.ContentLength) {
 		return answer{http.StatusServiceUnavailable, ResultUnavailable, ReasonBusy, "busy"}, store.Delivery{}, 0
 	}
-	defer rc.Slots.Release(p)
+	defer rc.Slots.Release(client, r.ContentLength)
 	body, a, ok := readBody(ctx, r)
 	if !ok {
 		return a, store.Delivery{}, 0
@@ -161,17 +164,20 @@ func (rc *Receiver) receive(r *http.Request, source event.Source) (answer, store
 // readBody reads exactly the declared Content-Length; the server's read
 // timeout and ctx bound the time it may take.
 func readBody(ctx context.Context, r *http.Request) ([]byte, answer, bool) {
-	body := make([]byte, r.ContentLength)
-	done := make(chan error, 1)
+	type read struct {
+		body []byte
+		err  error
+	}
+	done := make(chan read, 1)
 	go func() {
-		_, err := io.ReadFull(r.Body, body)
-		done <- err
+		body, err := readExactly(r.Body, r.ContentLength)
+		done <- read{body, err}
 	}()
 	select {
-	case err := <-done:
-		switch {
+	case got := <-done:
+		switch err := got.err; {
 		case err == nil:
-			return body, answer{}, true
+			return got.body, answer{}, true
 		case errors.Is(err, os.ErrDeadlineExceeded):
 			return nil, reject(http.StatusRequestTimeout, ReasonTimeout), false
 		default:
@@ -181,6 +187,33 @@ func readBody(ctx context.Context, r *http.Request) ([]byte, answer, bool) {
 		// The handler returning closes the body, which ends the read.
 		return nil, reject(http.StatusRequestTimeout, ReasonTimeout), false
 	}
+}
+
+// initialBodyBuffer is the buffer a body read starts with; it doubles
+// as bytes arrive, up to the declared length.
+const initialBodyBuffer = 4 << 10
+
+// readExactly reads n bytes from body into a buffer that grows as they
+// arrive, so a declared length costs memory only once its bytes came;
+// io.ErrUnexpectedEOF when body ends first. It never reads past n.
+func readExactly(body io.Reader, n int64) ([]byte, error) {
+	buf := make([]byte, 0, min(n, initialBodyBuffer))
+	for int64(len(buf)) < n {
+		if len(buf) == cap(buf) {
+			buf = slices.Grow(buf, int(min(int64(cap(buf)), n-int64(len(buf)))))
+		}
+		m, err := body.Read(buf[len(buf):int(min(int64(cap(buf)), n))])
+		buf = buf[:len(buf)+m]
+		switch {
+		case int64(len(buf)) == n:
+			return buf, nil
+		case errors.Is(err, io.EOF):
+			return buf, io.ErrUnexpectedEOF
+		case err != nil:
+			return buf, err
+		}
+	}
+	return buf, nil
 }
 
 func (rc *Receiver) store(ctx context.Context, r *http.Request, source event.Source, body []byte) (answer, store.Delivery, int64) {

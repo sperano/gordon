@@ -63,3 +63,35 @@ func TestParseProxiesRefusesGarbage(t *testing.T) {
 		t.Fatalf("ParseProxies(blank) = %v, %v; want none", p, err)
 	}
 }
+
+func TestClientKey(t *testing.T) {
+	for peer, want := range map[string]string{
+		"192.0.2.1":            "192.0.2.1",
+		"::ffff:192.0.2.1":     "192.0.2.1",
+		"2001:db8:1:2:3:4:5:6": "2001:db8:1:2::/64",
+		"2001:db8:1:2::9":      "2001:db8:1:2::/64",
+		"fe80::1%eth0":         "fe80::/64",
+		"not an address":       "not an address",
+		"":                     "",
+	} {
+		if got := ClientKey(peer); got != want {
+			t.Errorf("ClientKey(%q) = %q, want %q", peer, got, want)
+		}
+	}
+}
+
+func TestClientGroupsForwardedIPv6ByItsSlash64(t *testing.T) {
+	proxies, err := ParseProxies("10.42.0.0/16")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("POST", "/webhook/github", nil)
+	r.RemoteAddr = "10.42.1.5:5000"
+	r.Header.Set(ForwardedForHeader, "2001:db8:0:7::abcd")
+	if got := proxies.Client(r); got != "2001:db8:0:7::/64" {
+		t.Fatalf("Client = %q, want the forwarded address's /64", got)
+	}
+	if got := proxies.Peer(r); got != "2001:db8:0:7::abcd" {
+		t.Fatalf("Peer = %q, want the forwarded address itself", got)
+	}
+}

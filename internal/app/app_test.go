@@ -167,7 +167,8 @@ func startService(t *testing.T, edits ...func(*config.Worker)) *service {
 	t.Cleanup(github.Close)
 	rcfg := config.Receiver{Common: config.Common{DatabaseURL: receiverURL, AdminAddr: "127.0.0.1:0"},
 		ListenAddr: "127.0.0.1:0", KeyFiles: map[event.Source]string{event.SourceGitHub: writeFile(t, dir, "gk", string(svc.key))},
-		MaxInFlight: config.DefaultMaxInFlight, RequestDeadline: config.DefaultRequestDeadline, ShutdownGrace: testGrace,
+		MaxInFlight: config.DefaultMaxInFlight, MaxInFlightBytes: config.DefaultMaxInFlightBytes,
+		RequestDeadline: config.DefaultRequestDeadline, ShutdownGrace: testGrace,
 		V2ListenAddr: "127.0.0.1:0", V2Owner: testV2Owner, Routing: profile.Defaults()}
 	wcfg := config.Worker{Common: config.Common{DatabaseURL: workerURL, AdminAddr: "127.0.0.1:0"}, ID: "e2e",
 		GitHubAPIURL:  github.URL,

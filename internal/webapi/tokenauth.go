@@ -94,7 +94,7 @@ func (a *API) authorize(w http.ResponseWriter, r *http.Request) (graph.Caller, t
 		return graph.Caller{}, nil, false
 	}
 	defer func() { <-a.authSlots }()
-	source := failureSource(a.cfg.Proxies.Peer(r))
+	source := a.cfg.Proxies.Client(r)
 	wait, v := a.failures.check(source)
 	if v == verdictBlocked {
 		tooMany(w, wait)

@@ -335,23 +335,26 @@ func TestReceiver(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(c.KeyFiles, map[event.Source]string{event.SourceGitHub: key}) || c.MaxInFlight != 8 ||
-		c.RequestDeadline != DefaultRequestDeadline || c.ShutdownGrace != DefaultShutdownGrace ||
+		c.MaxInFlightBytes != DefaultMaxInFlightBytes || c.RequestDeadline != DefaultRequestDeadline || c.ShutdownGrace != DefaultShutdownGrace ||
 		c.ListenAddr != DefaultListenAddr || len(c.TrustedProxies) != 0 {
 		t.Fatalf("receiver config %+v", c)
 	}
 	over := maps.Clone(env)
 	over["GORDON_REQUEST_DEADLINE"], over["GORDON_SHUTDOWN_GRACE"] = "7s", "3s"
 	over["GORDON_TRUSTED_PROXIES"] = "10.42.0.0/16,192.0.2.7"
+	over["GORDON_MAX_IN_FLIGHT_BYTES"] = "33554432"
 	if c, err = LoadReceiver(envOf(over)); err != nil {
 		t.Fatal(err)
 	}
 	want := []netip.Prefix{netip.MustParsePrefix("10.42.0.0/16"), netip.MustParsePrefix("192.0.2.7/32")}
-	if c.RequestDeadline != 7*time.Second || c.ShutdownGrace != 3*time.Second ||
+	if c.RequestDeadline != 7*time.Second || c.ShutdownGrace != 3*time.Second || c.MaxInFlightBytes != 32<<20 ||
 		!reflect.DeepEqual([]netip.Prefix(c.TrustedProxies), want) {
 		t.Fatalf("receiver overrides %+v", c)
 	}
 	for name, tc := range map[string]struct{ k, v, want string }{
 		"zero in flight": {"GORDON_MAX_IN_FLIGHT", "0", `GORDON_MAX_IN_FLIGHT="0"`},
+		"budget under the largest body": {"GORDON_MAX_IN_FLIGHT_BYTES", "26214399",
+			`GORDON_MAX_IN_FLIGHT_BYTES="26214399": want an integer >= 26214400`},
 		"bad proxy":      {"GORDON_TRUSTED_PROXIES", "10.0.0.0/33", "GORDON_TRUSTED_PROXIES"},
 		"empty key file": {"GORDON_GITHUB_KEY_FILE", "EMPTY", " is empty"},
 		"key directory":  {"GORDON_GITHUB_KEY_FILE", "DIR", "GORDON_GITHUB_KEY_FILE: read "},

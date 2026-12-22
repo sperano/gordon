@@ -26,10 +26,10 @@ func (p Proxies) trusts(a netip.Addr) bool {
 	return false
 }
 
-// Peer is the client address r's slots are charged to: the connection's
-// address, or, when that is a trusted proxy, the nearest X-Forwarded-For
-// entry that is not one (entries further left are the client's own
-// claims, which anyone can forge). A forwarded chain of trusted proxies
+// Peer is r's client address, whose ClientKey its slots are charged to:
+// the connection's address, or, when that is a trusted proxy, the nearest
+// X-Forwarded-For entry that is not one (entries further left are the
+// client's own claims, which anyone can forge). A forwarded chain of trusted proxies
 // only, or an unparsable entry, leaves the last address that was trusted.
 func (p Proxies) Peer(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -56,6 +56,30 @@ func (p Proxies) Peer(r *http.Request) string {
 		host = a.Unmap().String()
 	}
 	return host
+}
+
+// IPv6ClientBits is the prefix an IPv6 client is told apart by: a /64
+// is one host's or one site's subnet, and its addresses cost the
+// client nothing.
+const IPv6ClientBits = 64
+
+// Client is the key r's limits are counted under: ClientKey of its
+// Peer.
+func (p Proxies) Client(r *http.Request) string { return ClientKey(p.Peer(r)) }
+
+// ClientKey groups peer with the addresses one client holds: an IPv4
+// address as it is, an IPv6 one by its /64 (IPv6ClientBits); anything
+// that is not an address as it is.
+func ClientKey(peer string) string {
+	addr, err := netip.ParseAddr(peer)
+	if err != nil {
+		return peer
+	}
+	addr = addr.WithZone("").Unmap()
+	if addr.Is4() {
+		return addr.String()
+	}
+	return netip.PrefixFrom(addr, IPv6ClientBits).Masked().String()
 }
 
 // forwarded is the X-Forwarded-For chain, every header line in order.

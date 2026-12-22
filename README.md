@@ -335,9 +335,10 @@ labels, ntfy and auto-merge.
   (a model-free command, stored in the inbox under its idempotency key for
   the worker to decide).
 - `internal/intake`: The receiver: method, declared length against the
-  source cap, bounded slots per client address, body read under the request
-  deadline, signature, delivery keys, then the stored row; 2xx only once
-  stored.
+  source cap, bounded slots per client (an IPv4 address or an IPv6 /64)
+  and an in-flight byte budget for the declared lengths, body read under
+  the request deadline into a buffer that grows as bytes arrive,
+  signature, delivery keys, then the stored row; 2xx only once stored.
 - `internal/store`: Postgres: the inbox, decisions, handled requests, runs,
   the action outbox and the typed task rows (`tasks`: status, mode, agent,
   effort, flags, the Gordon id `id` every table naming a task holds
