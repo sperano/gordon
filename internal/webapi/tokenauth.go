@@ -224,7 +224,8 @@ func withTokenCheck(ctx context.Context, check tokenCheck) context.Context {
 // errTokenEnded ends an event stream whose token no longer holds.
 var errTokenEnded = errors.New("the stream's API token no longer holds")
 
-// stillAuthorized checks ctx's token again, for a stream at each poll:
+// stillAuthorized checks ctx's token again, for a stream every
+// TokenRecheckInterval:
 // errTokenEnded once it is refused; nil for a forward-auth request, which
 // has no token.
 func stillAuthorized(ctx context.Context) error {

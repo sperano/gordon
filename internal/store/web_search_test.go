@@ -163,3 +163,32 @@ func TestWebSearchTasksWithoutWordsOrIDFindsNothing(t *testing.T) {
 		t.Fatalf("SearchTasks() = %#v, %v, want an empty list", views, err)
 	}
 }
+
+// TestWebSearchTasksMatchesLikeWildcardsLiterally: %, _ and backslash in
+// a word are matched as typed, never as LIKE's wildcards or escape.
+func TestWebSearchTasksMatchesLikeWildcardsLiterally(t *testing.T) {
+	_, web, dbURL := searchFixture(t)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET description = 'cut 50% of a_b in C:\dir' WHERE id = 103`)
+	for _, c := range []struct {
+		word string
+		want []int64
+	}{
+		{"50%", []int64{103}},
+		{"a_b", []int64{103}},
+		{`c:\dir`, []int64{103}},
+		{"%", []int64{103}},
+		{"_", []int64{103}},
+		{"5_%", []int64{}},
+		{"s%h", []int64{}},
+		{`\d`, []int64{103}},
+		{`\x`, []int64{}},
+	} {
+		views, err := web.SearchTasks(ctx, store.TaskSearch{Words: []string{c.word}, Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := taskIDs(views); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("SearchTasks(%q) = %v, want %v", c.word, got, c.want)
+		}
+	}
+}

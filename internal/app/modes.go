@@ -327,6 +327,13 @@ func Migrate(ctx context.Context, cfg config.Migrate, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	indexed, err := s.SearchIndexed(ctx)
+	if err != nil {
+		return err
+	}
+	if !indexed {
+		log.Warn("task search unindexed: the database lacks the pg_trgm extension, which the schema owner may not create", "index", store.SearchIndex)
+	}
 	log.Info("migrated", "applied", n, "version", v.V1, "version_v2", v.V2, "receiver_role", cfg.ReceiverRole, "worker_role", cfg.WorkerRole,
 		"web_role", cfg.WebRole)
 	return nil

@@ -221,3 +221,7 @@ const (
 	TaskProjectsQuery     = taskProjectsQuery
 	PushRuleTasksQuery    = pushRuleTasksQuery
 )
+
+// WordConditions exposes SearchTasks' word conditions, for the test that
+// the search index serves them.
+var WordConditions = wordConditions

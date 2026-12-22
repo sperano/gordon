@@ -21,6 +21,10 @@ const (
 	// KeepaliveInterval is the longest a stream stays silent: a comment
 	// keeps proxies from closing an idle one.
 	KeepaliveInterval = 14 * time.Second
+	// TokenRecheckInterval is how often a stream an API token opened
+	// checks again that the token holds (not revoked, not expired): each
+	// check reads the token's row, so not at every poll.
+	TokenRecheckInterval = 20 * time.Second
 	// StreamLifetime is how long a stream lasts before the server closes
 	// it; the browser's EventSource reconnects from its last entry id.
 	StreamLifetime = 30 * time.Minute
@@ -68,6 +72,8 @@ func realTicker(d time.Duration) ticker { return timeTicker{time.NewTicker(d)} }
 var (
 	keepaliveTicks = int(KeepaliveInterval / PollInterval)
 	lifetimeTicks  = int(StreamLifetime / PollInterval)
+	// tokenTicks are the polls between a task stream's token checks.
+	tokenTicks = int(TokenRecheckInterval / PollInterval)
 )
 
 // taskEvents serves PathTaskEvents: GET, a text/event-stream of the
@@ -145,6 +151,8 @@ type stream struct {
 	headers map[string][]byte
 	// drafts are the ask drafts' bodies last sent, by key.
 	drafts map[string]string
+	// unchecked counts the polls since the token was last checked.
+	unchecked int
 }
 
 // run writes the stream's events until it ends.
@@ -205,11 +213,14 @@ func (s *stream) run(ctx context.Context, task graph.TaskSummary) {
 // poll sends the task if it changed, the entries recorded since the
 // last, the followed runs' output and the ask drafts that changed; sent
 // reports whether it wrote anything. A stream opened with an
-// API token first checks that the token still holds (errTokenEnded once
-// it is revoked or expired).
+// API token first checks, every tokenTicks polls, that the token still
+// holds (errTokenEnded once it is revoked or expired).
 func (s *stream) poll(ctx context.Context) (sent bool, err error) {
-	if err := s.authorized(ctx); err != nil {
-		return false, err
+	if s.unchecked++; s.unchecked >= tokenTicks {
+		s.unchecked = 0
+		if err := s.authorized(ctx); err != nil {
+			return false, err
+		}
 	}
 	task, err := s.readTask(ctx)
 	if err != nil {

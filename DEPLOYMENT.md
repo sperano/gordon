@@ -323,6 +323,20 @@ accepts more (a track's reported version is its highest when all are, how
 many are otherwise), so the old pods, which read the highest version,
 keep serving during a rollout.
 
+After the migrations, still under their lock, every `gordon migrate` run
+makes sure the task search's trigram index (`tasks_search_trgm`, a GIN
+index on `tasks.search_text`) exists: it runs `CREATE EXTENSION IF NOT
+EXISTS pg_trgm` (`pg_trgm` is a trusted extension, which a role may
+create only with `CREATE` on the database: the schema owner, granted
+only `CONNECT, TEMPORARY` on it, is refused, and the run goes on), then
+builds the index when the extension is installed and the index missing
+(giving up after 500 ms waiting for its lock on `tasks`, which fails the
+run: the next one retries). Without the extension the run logs `task
+search unindexed` at warning level and search scans the stored text. To
+index it, have the database's owner (the provisioner) run `CREATE
+EXTENSION IF NOT EXISTS pg_trgm` in Gordon's database once; the next
+migrate run adds the index.
+
 The receiver never holds an API token and the worker never holds a webhook
 key: the receiver verifies each signature before storing the delivery, and
 the worker decides only stored (verified) rows.
@@ -2765,9 +2779,13 @@ server do not change.
   that is one Gordon id (`12`, `#12`) also finds that task, listed first.
   Then the tasks whose title holds every word, then the others, each most
   recently changed first. `query` is at most 200 bytes (a blank one finds
-  nothing, without a read) and `limit` 1 to 200 (50 by default). A
-  sequential scan of `tasks` with no index: fine at a personal tracker's
-  few thousand rows.
+  nothing, without a read) and `limit` 1 to 200 (50 by default). Words
+  are looked for in `tasks.search_text`, a stored generated column (the
+  lowercased title and description, an HTML one's tags stripped and its
+  entities decoded at write time), one `LIKE` per word (`%`, `_` and `\`
+  matched literally), which the trigram index `tasks_search_trgm` serves
+  when the database has `pg_trgm` (see "Database rights"); without it, a
+  sequential scan of that column.
 - **`GET /api/attachments/{id}`** (and `HEAD`): a stored attachment's
   content (imported or uploaded), streamed from its chunks with its `Content-Length`. A PNG,
   JPEG, GIF or WebP is served inline under its type (a body's embedded
@@ -2823,8 +2841,8 @@ server do not change.
   (see "Builds"). A stream holds one of the 16 stream slots (503 `busy`
   when none is free), not a query slot, and has no 10 s bound: it ends
   when the client goes, after 30 minutes, at the mode's shutdown, or,
-  opened with an API token, within 2 s of the token's revocation or
-  expiry. Same size and complexity bounds as a query.
+  opened with an API token, within 20 s of the token's revocation or
+  expiry (it checks the token every 20 s). Same size and complexity bounds as a query.
 
 ### Builds
 
@@ -2924,7 +2942,10 @@ the page asks (no cache, no watch; the page reads again every 10 s).
   the run is not finished, from one list of the task's live runs' pods
   (label `kelos.dev/task`, the most recently created when a run has
   several); null without `GORDON_PODS_NAMESPACE`, and every run's null
-  when the list fails (logged as `run pods unavailable`). The thread
+  when the list fails (logged as `run pods unavailable`). A run's pod, or
+  its having none, is reused for 3 s (`pods.RunPodsTTL`), so page loads
+  within that time list only the runs not read in it; a failed list is
+  not reused. The thread
   shows it in the block of a run that started with no output stored yet
   ("waiting for output"), and reads the runs again every 10 s until each
   such run has its pod.
@@ -3157,8 +3178,9 @@ off: …`).
   than `policy.owner`, answers 401 `missing, invalid, expired or
   revoked API token` with `WWW-Authenticate: Bearer realm="gordon"`; a
   database failure 503 `database unavailable`. A revocation holds at the
-  next request, and an event stream a token opened checks it again at
-  each poll (every 2 s) and closes once it is refused. The forward-auth
+  next request, and an event stream a token opened checks it again
+  every 20 s (every tenth poll of a task's stream; each check reads the
+  token's row) and closes once it is refused. The forward-auth
   listener never reads `Authorization`: a token there is 401 `no
   authenticated user`.
 - **Failures** are counted per client in fixed 1-minute windows. The

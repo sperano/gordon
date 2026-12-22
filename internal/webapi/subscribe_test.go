@@ -72,8 +72,8 @@ func subscribeOn(t *testing.T, a *API, h http.Handler, hdr http.Header) subscrib
 	t.Helper()
 	ft := &fakeTicker{ticks: make(chan time.Time), ready: make(chan struct{})}
 	a.newTicker = func(d time.Duration) ticker {
-		if d != PollInterval {
-			t.Errorf("ticker interval %s, want %s", d, PollInterval)
+		if d != TokenRecheckInterval {
+			t.Errorf("ticker interval %s, want %s", d, TokenRecheckInterval)
 		}
 		return ft
 	}
@@ -178,9 +178,9 @@ func TestBuildsSubscriptionEndsAfterItsLifetime(t *testing.T) {
 	d := subscribeOn(t, a, a.Handler(), ownerHeader())
 	d.idle()
 	d.opens()
-	for i := 1; i < lifetimeTicks; i++ {
+	for i := 1; i < guardTicks; i++ {
 		if !d.tick() {
-			t.Fatalf("stream ended after %d ticks, want %d", i, lifetimeTicks)
+			t.Fatalf("stream ended after %d ticks, want %d", i, guardTicks)
 		}
 	}
 	d.ticker.ticks <- stamp
