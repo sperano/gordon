@@ -185,16 +185,19 @@ func scanAlertTaskRef(r pgx.CollectableRow) (AlertTaskRef, error) {
 	return t, err
 }
 
+// foundTriageTasksQuery is foundTriageTasks' read: for each cause of $2
+// in order, the tasks not deleted carrying label $1 whose description
+// contains it, by id; $3 are the closed statuses.
+const foundTriageTasksQuery = `SELECT k.key, t.id, t.project, t.title, t.status = ANY($3), t.created_at, coalesce(t.description, '')
+	FROM ` + withLabel + `
+	CROSS JOIN unnest($2::text[]) WITH ORDINALITY AS k(key, n)
+	WHERE l.title = $1 AND t.deleted_at IS NULL AND position(k.key in coalesce(t.description, '')) > 0
+	ORDER BY k.n, t.id`
+
 // foundTriageTasks are the tasks carrying label whose description holds
 // one of causes on its own (holdsKey), by cause then Gordon id.
 func foundTriageTasks(ctx context.Context, tx pgx.Tx, label string, causes []string) ([]AlertFoundTask, error) {
-	rows, err := tx.Query(ctx, `SELECT k.key, t.id, t.project, t.title, t.status = ANY($3),
-			t.created_at, coalesce(t.description, '')
-		FROM unnest($2::text[]) WITH ORDINALITY AS k(key, n)
-		JOIN tasks t ON position(k.key in coalesce(t.description, '')) > 0
-		WHERE t.deleted_at IS NULL
-			AND EXISTS (SELECT 1 FROM task_labels l WHERE l.task_id = t.id AND l.title = $1)
-		ORDER BY k.n, t.id`, label, causes, closedStatuses)
+	rows, err := tx.Query(ctx, foundTriageTasksQuery, label, causes, closedStatuses)
 	if err != nil {
 		return nil, err
 	}

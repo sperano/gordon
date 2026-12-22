@@ -329,9 +329,20 @@ func scanPRLink(r pgx.CollectableRow) (PRLink, error) {
 	return l, err
 }
 
+// taskProjectsQuery is TaskProjects' read, a walk over tasks_project:
+// each step reads the first listed task of the next project in index
+// order, so it reads about one entry per project, not every task.
+const taskProjectsQuery = `WITH RECURSIVE p(project) AS (
+		(SELECT t.project FROM tasks t WHERE ` + listedTask + ` ORDER BY t.project LIMIT 1)
+		UNION ALL
+		SELECT (SELECT t.project FROM tasks t WHERE t.project > p.project AND ` + listedTask + `
+			ORDER BY t.project LIMIT 1)
+		FROM p WHERE p.project IS NOT NULL)
+	SELECT project FROM p WHERE project IS NOT NULL`
+
 // TaskProjects reads the projects that have listed tasks, ordered.
 func (s *Store) TaskProjects(ctx context.Context) ([]string, error) {
-	rows, err := s.pool.Query(ctx, `SELECT DISTINCT project FROM tasks t WHERE `+listedTask+` ORDER BY project`)
+	rows, err := s.pool.Query(ctx, taskProjectsQuery)
 	if err != nil {
 		return nil, err
 	}

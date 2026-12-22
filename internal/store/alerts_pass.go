@@ -88,6 +88,24 @@ func lockAlertCauses(ctx context.Context, tx pgx.Tx, snap *AlertSnapshot) error 
 // found inside a longer one (alert/A/ns/web in alert/A/ns/web-api).
 const keyChars = `A-Za-z0-9._:/-`
 
+// withLabel is the FROM list of the labelled tasks' reads, which keep
+// the labels l titled $1 (task_labels_title) and read each one's task t
+// by its key.
+// OFFSET 0 keeps the planner from flattening the lateral subquery, so a
+// condition on t's description is tested on those rows alone, never
+// pushed down into a scan of every task's description.
+const withLabel = `task_labels l
+	CROSS JOIN LATERAL (SELECT * FROM tasks t WHERE t.id = l.task_id OFFSET 0) t`
+
+// triageTasksQuery is triageTasks' read: for each key of $2, the tasks
+// not deleted carrying label $1 whose description contains it, the
+// highest id first.
+const triageTasksQuery = `SELECT k.key, t.id, t.status IN ('done', 'wont_do'), coalesce(t.description, '')
+	FROM ` + withLabel + `
+	CROSS JOIN unnest($2::text[]) AS k(key)
+	WHERE l.title = $1 AND t.deleted_at IS NULL AND position(k.key in coalesce(t.description, '')) > 0
+	ORDER BY k.key, t.id DESC`
+
 // triageTasks records, for each pending cause, its newest open triage
 // task, and whether a closed one exists: the tasks carrying label whose
 // description holds the key on its own. One statement reads them for
@@ -100,12 +118,7 @@ func triageTasks(ctx context.Context, tx pgx.Tx, label string, snap *AlertSnapsh
 	for i, c := range snap.Pending {
 		keys[i] = c.Key
 	}
-	rows, err := tx.Query(ctx, `SELECT k.key, t.id, t.status IN ('done', 'wont_do'), coalesce(t.description, '')
-		FROM unnest($2::text[]) AS k(key)
-		JOIN tasks t ON position(k.key in coalesce(t.description, '')) > 0
-		WHERE t.deleted_at IS NULL
-			AND EXISTS (SELECT 1 FROM task_labels l WHERE l.task_id = t.id AND l.title = $1)
-		ORDER BY k.key, t.id DESC`, label, keys)
+	rows, err := tx.Query(ctx, triageTasksQuery, label, keys)
 	if err != nil {
 		return err
 	}
