@@ -8,6 +8,9 @@ import { note } from './lib/notifications.fixture';
 import { FakeSource } from './lib/taskstream.fake';
 import { entry, thread } from './lib/thread.fixture';
 
+/** No project has a chat, so the shell sends no chat read through fetchFn. */
+const loadChatProjects = async (): Promise<string[]> => [];
+
 const EMPTY = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], accounts: [] };
 const loadLimits = async () => ({ accounts: [], github: [] });
 const loadProjects = async () => [];
@@ -66,6 +69,7 @@ describe('App', () => {
 			load: vi.fn(async () => EMPTY),
 			now: () => 0,
 			fetchFn,
+			loadChatProjects,
 			notifications,
 			alerts
 		});
@@ -93,6 +97,7 @@ describe('App', () => {
 			load,
 			now: () => 0,
 			fetchFn,
+			loadChatProjects,
 			openSource: (url: string) => {
 				const s = new FakeSource(url);
 				sources.push(s);
@@ -127,7 +132,7 @@ describe('App', () => {
 				: { board: board([summary({ title: 'Plan it' })], [], project), projectList: [projectEntry('vigie')] };
 			return new Response(JSON.stringify({ data }), { status: 200 });
 		};
-		render(App, { loadLimits, loadProjects, pathname, load, now: () => 0, fetchFn, newKey: () => 'k' });
+		render(App, { loadLimits, loadProjects, pathname, load, now: () => 0, fetchFn, loadChatProjects, newKey: () => 'k' });
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(heading);
 		const nav = screen.getByRole('navigation', { name: 'Gordon' });
@@ -151,7 +156,7 @@ describe('App', () => {
 			const data = { board: board([summary({ title: 'Plan it' })], [], project), projectList: [projectEntry('vigie')] };
 			return new Response(JSON.stringify({ data }), { status: 200 });
 		};
-		render(App, { loadLimits, loadProjects, pathname, load, now: () => 0, fetchFn });
+		render(App, { loadLimits, loadProjects, pathname, load, now: () => 0, fetchFn, loadChatProjects });
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(heading);
 		const nav = screen.getByRole('navigation', { name: 'Gordon' });
@@ -171,7 +176,7 @@ describe('App', () => {
 		const projects = vi.fn(async () => [projectEntry('gordon'), projectEntry('wiki')]);
 		const fetchFn: Fetch = async () =>
 			new Response(JSON.stringify({ data: { board: board([], [], current), projectList: [] } }), { status: 200 });
-		render(App, { loadLimits, loadProjects: projects, pathname, load: vi.fn(async () => EMPTY), now: () => 0, fetchFn });
+		render(App, { loadLimits, loadProjects: projects, pathname, load: vi.fn(async () => EMPTY), now: () => 0, fetchFn, loadChatProjects });
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		const nav = screen.getByRole('navigation', { name: 'Gordon' });
 		const list = within(nav).getByRole('region', { name: 'Projects' });
@@ -190,7 +195,7 @@ describe('App', () => {
 			const data = { taskGraph: { task: summary({ id: '5', title: 'Epic' }), subtasks: [], edges: [], lastMessages: [] } };
 			return new Response(JSON.stringify({ data }), { status: 200 });
 		};
-		render(App, { loadLimits, loadProjects, pathname: '/tasks/5/graph', load, now: () => 0, fetchFn });
+		render(App, { loadLimits, loadProjects, pathname: '/tasks/5/graph', load, now: () => 0, fetchFn, loadChatProjects });
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('gordon/Subtasks');
 		expect(screen.getByRole('main').parentElement?.classList.contains('project-colored')).toBe(false);
@@ -209,7 +214,7 @@ describe('App', () => {
 			bodies.push(JSON.parse(init.body as string));
 			return new Response(JSON.stringify({ data: { task: null } }), { status: 200 });
 		};
-		render(App, { loadLimits, loadProjects, pathname, load, now: () => 0, fetchFn });
+		render(App, { loadLimits, loadProjects, pathname, load, now: () => 0, fetchFn, loadChatProjects });
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(heading);
 		expect(screen.getByText('No task has this id.')).toBeTruthy();

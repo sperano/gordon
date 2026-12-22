@@ -52,7 +52,12 @@ function api() {
 	return { bodies, fetchFn };
 }
 
-function mount(pathname: string, fetchFn: Fetch) {
+function mount(
+	pathname: string,
+	fetchFn: Fetch,
+	// Without loadChatProjects, the shell reads them through fetchFn as it does by default.
+	{ loadChatProjects }: { loadChatProjects?: () => Promise<string[]> } = { loadChatProjects: async () => ['gordon', 'sillage'] }
+) {
 	const go = vi.fn();
 	const sources: FakeSource[] = [];
 	render(App, {
@@ -62,7 +67,7 @@ function mount(pathname: string, fetchFn: Fetch) {
 		loadLimits: async () => ({ accounts: [], github: [] }),
 		loadProjects: async () => [],
 		loadBuildsAvailable: async () => false,
-		loadChatProjects: async () => ['gordon', 'sillage'],
+		loadChatProjects,
 		fetchFn,
 		newKey: () => 'key-1',
 		now: () => 0,
@@ -195,5 +200,49 @@ describe('App global chat', () => {
 		expect(screen.getByRole('alert').textContent).toContain(
 			'Could not read the wiki chat: the project has no ask Session: it has no chat: "wiki"'
 		);
+	});
+
+	it('reads the chat projects once for the shell and the chat page alike', async () => {
+		const { bodies, fetchFn } = api();
+		mount('/chat/gordon', fetchFn, {});
+		await settle();
+		await settle();
+		await settle();
+		expect(bodies.filter((b) => b.query.includes('chatProjects')).length).toBe(1);
+		const picker = screen.getByRole('navigation', { name: 'Chats' });
+		expect([...picker.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/chat', '/chat/gordon', '/chat/sillage']);
+	});
+
+	it("reads the chat projects through the chat page's API by default, which links the project's chat", async () => {
+		const { bodies, fetchFn } = api();
+		mount('/board/sillage', fetchFn, {});
+		await settle();
+		expect(bodies.filter((b) => b.query.includes('chatProjects')).length).toBe(1);
+		expect(screen.getByRole('link', { name: 'Project chat' }).getAttribute('href')).toBe('/chat/sillage');
+	});
+
+	it("waits for the chat projects when c is pressed before they are read, then goes to the project's chat", async () => {
+		let answer: (names: string[]) => void = () => undefined;
+		const pending = new Promise<string[]>((resolve) => (answer = resolve));
+		const { go } = mount('/board/sillage', api().fetchFn, { loadChatProjects: () => pending });
+		await fireEvent.keyDown(document.body, { key: 'c' });
+		await fireEvent.keyDown(document.body, { key: 'c' });
+		expect(go).not.toHaveBeenCalled();
+		answer(['gordon', 'sillage']);
+		await settle();
+		expect(go.mock.calls).toEqual([['/chat/sillage']]);
+	});
+
+	it('neither links a project chat nor goes to one when the chat projects cannot be read: c goes to the global chat', async () => {
+		const { go } = mount('/board/gordon', api().fetchFn, {
+			loadChatProjects: async () => {
+				throw new Error('database unavailable');
+			}
+		});
+		await settle();
+		expect(screen.queryByRole('link', { name: 'Project chat' })).toBeNull();
+		await fireEvent.keyDown(document.body, { key: 'c' });
+		await settle();
+		expect(go.mock.calls).toEqual([['/chat']]);
 	});
 });

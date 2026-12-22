@@ -10,6 +10,9 @@ import { runMessage, stream } from './lib/thread.fixture';
 import { build, builds, queue, snapshot } from './lib/builds.fixture';
 import type { BuildsStreamHandlers } from './lib/buildsstream';
 
+/** No project has a chat, so the shell sends no chat read through fetchFn. */
+const loadChatProjects = async (): Promise<string[]> => [];
+
 const EMPTY = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], accounts: [] };
 const loadLimits = async () => ({ accounts: [], github: [] });
 const load = async () => EMPTY;
@@ -63,6 +66,7 @@ describe('App builds', () => {
 			pathname,
 			now: () => Date.parse('2026-12-09T12:00:00Z'),
 			fetchFn,
+			loadChatProjects,
 			subscribeBuilds,
 			loadBuildsAvailable: async () => true
 		});
@@ -108,6 +112,7 @@ describe('App builds', () => {
 			pathname: '/builds',
 			now: () => Date.parse('2026-12-09T12:00:00Z'),
 			fetchFn,
+			loadChatProjects,
 			subscribeBuilds,
 			loadBuildsAvailable: async () => true
 		});

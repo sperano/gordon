@@ -96,7 +96,7 @@
 		newKey?: () => string;
 		/** Reads whether the builds answer (a failed read hides their link). */
 		loadBuildsAvailable?: () => Promise<boolean>;
-		/** Reads the projects that have a chat (an ask Session): the masthead links theirs and c opens it. */
+		/** Reads the projects that have a chat (an ask Session): the masthead links theirs and c opens it (the chat page's read by default). */
 		loadChatProjects?: () => Promise<string[]>;
 		/** Opens the builds subscription (through fetchFn by default). */
 		subscribeBuilds?: OpenBuildsStream;
@@ -131,7 +131,7 @@
 		newKey,
 		loadBuildsAvailable = () => readBuildsAvailable((input, init) => fetch(input, init)),
 		subscribeBuilds,
-		loadChatProjects = () => projectChatApi((input, init) => fetch(input, init)).projects(),
+		loadChatProjects,
 		loadPodsStatus = () => readPodsStatus((input, init) => fetch(input, init)),
 		loadPods,
 		go = (href) => window.location.assign(href),
@@ -230,24 +230,41 @@
 			: null
 	);
 	const currentProject = $derived(routeProject ?? loadedProject);
-	/** The projects with a chat (an ask Session); empty until read, or when they cannot be. */
-	let chatProjects = $state<string[]>([]);
+	/** The shell reads the chat projects through the same API as the chat page, so they are sent once. */
+	const readChatProjects = $derived(loadChatProjects ?? (() => projectChats.projects()));
+	/** The projects with a chat (an ask Session); undefined until read, empty when they cannot be. */
+	let chatProjects = $state<string[] | undefined>();
+	/** The read of chatProjects, which c waits for when pressed before it lands. */
+	let chatProjectsRead: Promise<string[]> = Promise.resolve([]);
 	$effect(() => {
 		let stopped = false;
-		loadChatProjects().then(
-			(names) => {
-				if (!stopped) {
-					chatProjects = names;
-				}
-			},
-			() => undefined
-		);
+		const read = readChatProjects();
+		chatProjectsRead = read.catch(() => []);
+		chatProjectsRead.then((names) => {
+			if (!stopped) {
+				chatProjects = names;
+			}
+		});
 		return () => {
 			stopped = true;
 		};
 	});
+	/** project when it has a chat among names, else null (the global chat). */
+	function chatOf(project: string | null, names: readonly string[]): string | null {
+		return project !== null && names.includes(project) ? project : null;
+	}
 	/** The project on screen when it has a chat, else null (the global chat). */
-	const chatProject = $derived(currentProject !== null && chatProjects.includes(currentProject) ? currentProject : null);
+	const chatProject = $derived(chatOf(currentProject, chatProjects ?? []));
+	/** Whether c, pressed before the chat projects were read, waits for them. */
+	let chatPending = false;
+	/** Goes to the chat of the project on screen, once the chat projects are read. */
+	function goChat() {
+		if (chatPending) {
+			return;
+		}
+		chatPending = true;
+		void chatProjectsRead.then((names) => go(chatHref(chatOf(currentProject, names))));
+	}
 	const currentProjectColor = $derived(
 		currentProject
 			? (projectColors.get(currentProject) ?? projectEntries.find((project) => project.name === currentProject)?.color ?? '')
@@ -304,6 +321,10 @@
 		const target = pageKeys.find((k) => k.on && pressed(e, k));
 		if (target) {
 			e.preventDefault();
+			if (target.key === CHAT_KEY && chatProjects === undefined) {
+				goChat();
+				return;
+			}
 			go(target.href);
 		}
 	}
