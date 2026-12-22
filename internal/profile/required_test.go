@@ -41,6 +41,8 @@ func TestValidateRequiredRefusesAMissingKey(t *testing.T) {
 		"owner":        {func(c *Config) { c.Policy.Owner = "" }, "policy owner is required"},
 		"github owner": {func(c *Config) { c.Policy.GitHubOwner = "" }, "policy github_owner is required"},
 		"trigger":      {func(c *Config) { c.Policy.Trigger = "" }, "policy trigger is required"},
+		"pull request authors": {func(c *Config) { c.Policy.PullRequestAuthors = nil },
+			"policy pull_request_authors is required: agent pull requests are recognised by their author"},
 	} {
 		c := Defaults()
 		tc.edit(&c)

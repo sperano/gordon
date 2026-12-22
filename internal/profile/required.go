@@ -124,7 +124,8 @@ func (c Config) requireReviewers() error {
 }
 
 // requirePolicy refuses an empty policy identity routing keys on: the
-// owner, the owner's GitHub login and the request trigger.
+// owner, the owner's GitHub login, the request trigger and the pull
+// request authors (without them every agent pull request is ignored).
 func (c Config) requirePolicy() error {
 	switch p := c.Policy; {
 	case p.Owner == "":
@@ -133,6 +134,8 @@ func (c Config) requirePolicy() error {
 		return errors.New("policy github_owner is required")
 	case p.Trigger == "":
 		return errors.New("policy trigger is required")
+	case len(p.PullRequestAuthors) == 0:
+		return errors.New("policy pull_request_authors is required: agent pull requests are recognised by their author")
 	}
 	return nil
 }

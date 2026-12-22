@@ -425,7 +425,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 |---|---|---|
 | `GORDON_WORKER_ID` | hostname | lease owner name (the pod name) |
 | `GORDON_GITHUB_API_URL` | `https://api.github.com` | |
-| `GORDON_ROUTING_CONFIG_FILE` | — (required) | JSON `profile.Config`, decoded onto an empty configuration: unknown fields refused, and nothing the file omits filled in. Refused at start when it lacks `version`, `runners`, `variants`, `profiles`, `projects` (each with `name`, `workspace`, `repository`), `default_variant`, `review_profile` or `policy` `owner`, `github_owner` or `trigger`, or names a runner, variant or profile it does not define (`profile.ValidateRequired`). An omitted optional key is off: no `renovate_major_tasks` creates no major-update task, and a project without `auto_assign_variant` assigns no agent |
+| `GORDON_ROUTING_CONFIG_FILE` | — (required) | JSON `profile.Config`, decoded onto an empty configuration: unknown fields refused, and nothing the file omits filled in. Refused at start when it lacks `version`, `runners`, `variants`, `profiles`, `projects` (each with `name`, `workspace`, `repository`), `default_variant`, `review_profile` or `policy` `owner`, `github_owner`, `trigger` or `pull_request_authors`, or names a runner, variant or profile it does not define (`profile.ValidateRequired`). An omitted optional key is off: no `renovate_major_tasks` creates no major-update task, and a project without `auto_assign_variant` assigns no agent |
 | `GORDON_WORKER_CONCURRENCY` | `4` | per queue: inbox items decided at once, and separately outbox actions performed at once (up to twice this in flight per process); a slot of the outbox claims the next due action as soon as its own finishes, and the long-running kinds (ask and chat Session messages, the global Session's replacement, Kelos Task submissions) take at most this minus one slot (at least one): while they hold it, a slot claims the quick writes behind them (at `1`, the only slot is theirs, so quick writes wait for it), and one claimed beyond it is deferred under the `long-running` limit for `GORDON_DEFER_DELAY` |
 | `GORDON_PROJECT_LIMIT` | `2` | per project or repository (the task's project or the GitHub repository), inbox and outbox together; `0` is unbounded |
 | `GORDON_UPSTREAM_LIMITS` | `task=4,github=4` | per provider: reads in flight, and separately outbox actions in flight; each provider at most once. `task` bounds the outbox's task actions (targets `task/<task id>`, `task/project/<id>`), which write Gordon's own rows; `vikunja=<n>`, its former name, is still read as `task=<n>` (both given: `task given twice`). Kelos submissions take the default, 4 |
@@ -1265,8 +1265,9 @@ either owner.
 
 The routing configuration's `renovate_major_tasks` (`profile.MajorTask`)
 opt a repository into one task (in Gordon alone) per major update a Renovate pull
-request proposes. The default opts in Hollingsworth alone; a routing file
-that sets the key replaces the default, and `[]` turns the tasks off:
+request proposes. A routing file without the key, or with `[]`, opts in
+no repository: no major-update task is created. A rule opting in
+Hollingsworth:
 
 ```json
 {"renovate_major_tasks": [{
@@ -1707,8 +1708,8 @@ Its writes act as the GitHub App
 review threads as the App too, and every other read uses the App's
 read-only installation tokens. The
 routing configuration's `policy` carries the round caps
-(`max_rounds_per_pr`, `suggestions_max_rounds`; `0` for none,
-`values-hollingsworth.yaml`'s `50` and `4` by default).
+(`max_rounds_per_pr`, `suggestions_max_rounds`; `0`, or the key
+omitted, for none; `values-hollingsworth.yaml` sets `50` and `4`).
 
 - **PR follow-ups** (`pr-followup`): an owner request gets 👀 (GraphQL
   `addReaction`), any request the conversion of its pull request to a
