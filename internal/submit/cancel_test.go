@@ -349,3 +349,69 @@ func TestCancelRefusesOtherTargets(t *testing.T) {
 		}
 	}
 }
+
+// listFails is a Kelos API whose List fails with err.
+type listFails struct {
+	Deleter
+	err error
+}
+
+func (l listFails) List(context.Context, string) ([]kelos.Task, error) { return nil, l.err }
+
+// kelosFailures are the two kinds of a failed Kelos call: a refusal no
+// retry helps, and an outage a retry may.
+var kelosFailures = []struct {
+	name      string
+	err       error
+	permanent bool
+}{
+	{"refused", &kelos.Error{Status: http.StatusForbidden}, true},
+	{"unavailable", &kelos.Error{Status: http.StatusServiceUnavailable}, false},
+}
+
+// TestCancelListFailure: when the live Tasks cannot be listed, Execute
+// deletes nothing and returns the error, permanent for a refusal, and
+// Recover reports the cancel not applied.
+func TestCancelListFailure(t *testing.T) {
+	for _, f := range kelosFailures {
+		t.Run(f.name, func(t *testing.T) {
+			e := newEnv(t, dispatch.Limits{})
+			e.kelos.Put(agentTask("vik-7-gordon-impl-opus", "7", "", kelos.PhaseRunning))
+			c := &Canceller{Store: e.store, Kelos: listFails{Deleter: e.api, err: f.err}}
+			a := cancelOf("7", "vik-7-gordon-impl-opus")
+			if err := c.Execute(ctx, a); !errors.Is(err, f.err) || worker.IsPermanent(err) != f.permanent {
+				t.Fatalf("Execute = %v, want %v, permanent %v", err, f.err, f.permanent)
+			}
+			if applied, err := c.Recover(ctx, a); applied || !errors.Is(err, f.err) {
+				t.Fatalf("Recover = %v, %v; want not applied, %v", applied, err, f.err)
+			}
+			if got := e.kelos.Deletes(); len(got) != 0 {
+				t.Fatalf("deleted %v, want none", got)
+			}
+		})
+	}
+}
+
+// deleteFails is a Kelos API whose Delete fails with err.
+type deleteFails struct {
+	Deleter
+	err error
+}
+
+func (d deleteFails) Delete(context.Context, string, string) error { return d.err }
+
+// TestCancelDeleteFailure: a refused delete is permanent, any other is
+// retried.
+func TestCancelDeleteFailure(t *testing.T) {
+	for _, f := range kelosFailures {
+		t.Run(f.name, func(t *testing.T) {
+			e := newEnv(t, dispatch.Limits{})
+			e.kelos.Put(agentTask("vik-7-gordon-impl-opus", "7", "", kelos.PhaseRunning))
+			c := &Canceller{Store: e.store, Kelos: deleteFails{Deleter: e.api, err: f.err}}
+			err := c.Execute(ctx, cancelOf("7", "vik-7-gordon-impl-opus"))
+			if !errors.Is(err, f.err) || worker.IsPermanent(err) != f.permanent {
+				t.Fatalf("Execute = %v, want %v, permanent %v", err, f.err, f.permanent)
+			}
+		})
+	}
+}

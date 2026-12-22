@@ -128,7 +128,9 @@ func TestIdleRunIsDropped(t *testing.T) {
 		sub = subscribe(t, h, cursorOf(snapshotOf(t, h)))
 		return sub.Reset == nil
 	})
-	time.Sleep(2 * idle)
+	// The janitor's pass, run as if twice the idle timeout had passed:
+	// a watched run has no idle time, so it stays.
+	h.dropIdle(time.Now().Add(2 * idle))
 	if h.followed(streamtest.Key) == nil {
 		t.Fatal("a watched run was dropped")
 	}

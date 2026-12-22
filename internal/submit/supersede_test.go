@@ -2,6 +2,8 @@ package submit
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"slices"
 	"testing"
 
@@ -184,5 +186,58 @@ func TestSupersedeRefusesOtherTargets(t *testing.T) {
 		if err := s.Execute(ctx, a); !worker.IsPermanent(err) {
 			t.Errorf("%s %s: %v, want permanent", a.Kind, a.Target, err)
 		}
+	}
+}
+
+// TestSupersedeListFailure: when the reviews cannot be listed, Execute
+// deletes nothing and returns the error, permanent for a refusal, and
+// Recover reports the supersede not applied.
+func TestSupersedeListFailure(t *testing.T) {
+	for _, f := range kelosFailures {
+		t.Run(f.name, func(t *testing.T) {
+			e := newEnv(t, dispatch.Limits{})
+			seedReviews(t, e, map[string]int{olderReview: -60, ownReview: 0})
+			e.kelos.Put(reviewTask(ownReview, "pr-challenger", "7", kelos.PhasePending, "2026-11-21T10:00:00Z"))
+			e.kelos.Put(reviewTask(olderReview, "pr-challenger", "7", kelos.PhaseRunning, "2026-11-21T09:00:00Z"))
+			s := &Superseder{Store: e.store, Kelos: listFails{Deleter: e.api, err: f.err}}
+			if err := s.Execute(ctx, supersede(ownReview)); !errors.Is(err, f.err) || worker.IsPermanent(err) != f.permanent {
+				t.Fatalf("Execute = %v, want %v, permanent %v", err, f.err, f.permanent)
+			}
+			if applied, err := s.Recover(ctx, supersede(ownReview)); applied || !errors.Is(err, f.err) {
+				t.Fatalf("Recover = %v, %v; want not applied, %v", applied, err, f.err)
+			}
+			if got := e.kelos.Deletes(); len(got) != 0 {
+				t.Fatalf("deleted %v, want none", got)
+			}
+		})
+	}
+}
+
+// TestSupersedeDeleteFailure: a refused delete of an older review is
+// permanent, any other is retried, and one already gone is no failure.
+func TestSupersedeDeleteFailure(t *testing.T) {
+	cases := append(slices.Clone(kelosFailures), struct {
+		name      string
+		err       error
+		permanent bool
+	}{"gone", &kelos.Error{Status: http.StatusNotFound}, false})
+	for _, f := range cases {
+		t.Run(f.name, func(t *testing.T) {
+			e := newEnv(t, dispatch.Limits{})
+			seedReviews(t, e, map[string]int{olderReview: -60, ownReview: 0})
+			e.kelos.Put(reviewTask(ownReview, "pr-challenger", "7", kelos.PhasePending, "2026-11-21T10:00:00Z"))
+			e.kelos.Put(reviewTask(olderReview, "pr-challenger", "7", kelos.PhaseRunning, "2026-11-21T09:00:00Z"))
+			s := &Superseder{Store: e.store, Kelos: deleteFails{Deleter: e.api, err: f.err}}
+			err := s.Execute(ctx, supersede(ownReview))
+			if kelos.IsNotFound(f.err) {
+				if err != nil {
+					t.Fatalf("Execute = %v, want a Task gone already ignored", err)
+				}
+				return
+			}
+			if !errors.Is(err, f.err) || worker.IsPermanent(err) != f.permanent {
+				t.Fatalf("Execute = %v, want %v, permanent %v", err, f.err, f.permanent)
+			}
+		})
 	}
 }

@@ -103,6 +103,10 @@ permissions, database roles, or deployment behaviour.
 - Update `internal/store/grants.go` whenever a migration adds a table or a
   column a runtime role needs. Grant only the exact operations and columns used
   by the receiver or worker.
+- A migration that adds a table or a column changes
+  `internal/store/testdata/grants.golden`: rewrite it with
+  `scripts/test-postgres.sh -run TestGrantMatrixIsTheGolden ./internal/store -update`
+  and check every line it changes is a grant you meant.
 - Cover migrations, grants, retries, lease expiry, and idempotency with the
   PostgreSQL-backed suite.
 

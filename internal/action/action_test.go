@@ -126,3 +126,76 @@ func TestNotificationTargetRoundTrips(t *testing.T) {
 		}
 	}
 }
+
+// TestBuilderKeysAreLiteral pins each builder's whole action, key
+// included, to a literal: an idempotency key that drifts makes a pending
+// action's retry a second write.
+func TestBuilderKeysAreLiteral(t *testing.T) {
+	first := New(SubmitTask, KelosTask("kelos-agents", "grdn-12-vigie-impl"), "")
+	cases := []struct {
+		name string
+		got  Action
+		want Action
+	}{
+		{"KelosSession", New(SubmitTask, KelosSession("kelos-agents", "grdn-12-vigie-ask"), ""), Action{
+			Key: "submit-task:kelos-session/kelos-agents/grdn-12-vigie-ask", Kind: SubmitTask,
+			Target: "kelos-session/kelos-agents/grdn-12-vigie-ask",
+		}},
+		{"WaitFor", Notice(Task(12), "start", "grdn-12-vigie-impl").WaitFor(first), Action{
+			Key: "post-notice:task/12:start:grdn-12-vigie-impl", Kind: PostNotice, Target: "task/12",
+			Value: "start", Detail: "grdn-12-vigie-impl", After: "submit-task:kelos/kelos-agents/grdn-12-vigie-impl",
+		}},
+		{"PushTask", PushTask(3, "deploy", "0123abcd"), Action{
+			Key: "create-push-task:task/project/3:deploy:0123abcd", Kind: CreatePushTask,
+			Target: "task/project/3", Value: "deploy", Detail: "0123abcd",
+		}},
+		{"QueueBuild", QueueBuild("app", "lab", "b-1", "push:0123abcd"), Action{
+			Key: "queue-image-build:image-build/app/lab:b-1", Kind: QueueImageBuild,
+			Target: "image-build/app/lab", Value: "b-1", Detail: "push:0123abcd",
+		}},
+		{"MajorTask", MajorTask(3, "sperano/vigie", 41, "go-1.26"), Action{
+			Key: "create-major-task:task/project/3:sperano/vigie:41:go-1.26", Kind: CreateMajorTask,
+			Target: "task/project/3", Value: "sperano/vigie", Detail: "41:go-1.26",
+		}},
+		{"Trial", Trial("sperano/vigie", 4, "abc", 9, "def"), Action{
+			Key: "trial-merge:github/sperano/vigie/pull/4:abc:9@def", Kind: TrialMerge,
+			Target: "github/sperano/vigie/pull/4", Value: "abc", Detail: "9@def",
+		}},
+		{"BranchUpdate", BranchUpdate("sperano/vigie", 4, "abc", 9), Action{
+			Key: "update-branch:github/sperano/vigie/pull/4:abc:9", Kind: UpdateBranch,
+			Target: "github/sperano/vigie/pull/4", Value: "abc", Detail: "9",
+		}},
+	}
+	for _, c := range cases {
+		if c.got != c.want {
+			t.Errorf("%s = %+v, want %+v", c.name, c.got, c.want)
+		}
+	}
+}
+
+// TestBuilderKeysSeparateIntents: each part a builder's comment says its
+// key carries changes the key.
+func TestBuilderKeysSeparateIntents(t *testing.T) {
+	pairs := []struct {
+		name string
+		a, b Action
+	}{
+		{"PushTask commit", PushTask(3, "deploy", "0123abcd"), PushTask(3, "deploy", "89abcdef")},
+		{"QueueBuild request", QueueBuild("app", "lab", "b-1", "d"), QueueBuild("app", "lab", "b-2", "d")},
+		{"MajorTask pull request", MajorTask(3, "sperano/vigie", 41, "k"), MajorTask(3, "sperano/vigie", 42, "k")},
+		{"MajorTask update", MajorTask(3, "sperano/vigie", 41, "k1"), MajorTask(3, "sperano/vigie", 41, "k2")},
+		{"Trial head", Trial("sperano/vigie", 4, "abc", 9, "def"), Trial("sperano/vigie", 4, "abd", 9, "def")},
+		{"Trial sibling head", Trial("sperano/vigie", 4, "abc", 9, "def"), Trial("sperano/vigie", 4, "abc", 9, "deg")},
+		{"BranchUpdate sibling", BranchUpdate("sperano/vigie", 4, "abc", 9), BranchUpdate("sperano/vigie", 4, "abc", 10)},
+		{"KelosSession vs KelosTask",
+			New(SubmitTask, KelosSession("ns", "n"), ""), New(SubmitTask, KelosTask("ns", "n"), "")},
+	}
+	for _, p := range pairs {
+		if p.a.Key == p.b.Key {
+			t.Errorf("%s: both keyed %q", p.name, p.a.Key)
+		}
+	}
+	if QueueBuild("app", "lab", "b-1", "d1").Key != QueueBuild("app", "lab", "b-1", "d2").Key {
+		t.Error("QueueBuild's detail changed its key")
+	}
+}
