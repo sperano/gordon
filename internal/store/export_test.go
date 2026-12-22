@@ -212,3 +212,12 @@ const (
 	TaskPullRequestsQuery = taskPullRequestsQuery
 	PullRequestsOfQuery   = pullRequestsOfQuery
 )
+
+// The label and project reads' SQL, for the tests that EXPLAIN them.
+const (
+	TriageTasksQuery      = triageTasksQuery
+	FoundTriageTasksQuery = foundTriageTasksQuery
+	LabelledTasksQuery    = labelledTasksQuery
+	TaskProjectsQuery     = taskProjectsQuery
+	PushRuleTasksQuery    = pushRuleTasksQuery
+)

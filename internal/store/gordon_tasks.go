@@ -326,6 +326,13 @@ type LabelledTask struct {
 	Description string
 }
 
+// labelledTasksQuery is GordonTasksLabelled's read: the tasks carrying
+// label $1 whose description contains $2, the highest id first.
+const labelledTasksQuery = `SELECT t.id, t.project, t.title, t.status, coalesce(t.description, '')
+	FROM ` + withLabel + `
+	WHERE l.title = $1 AND position($2 in coalesce(t.description, '')) > 0
+	ORDER BY t.id DESC`
+
 // GordonTasksLabelled lists the tasks carrying the label
 // title whose description holds text and that keep accepts (a text's
 // own syntax: one may be another's prefix), by Gordon id, at most limit
@@ -333,11 +340,7 @@ type LabelledTask struct {
 // kept).
 func (s *Store) GordonTasksLabelled(ctx context.Context, title, text string, keep func(description string) bool,
 	limit int) ([]LabelledTask, error) {
-	rows, err := s.pool.Query(ctx, `SELECT t.id, t.project, t.title, t.status, coalesce(t.description, '')
-		FROM tasks t
-		WHERE position($2 in coalesce(t.description, '')) > 0
-			AND EXISTS (SELECT 1 FROM task_labels l WHERE l.task_id = t.id AND l.title = $1)
-		ORDER BY t.id DESC`, title, text)
+	rows, err := s.pool.Query(ctx, labelledTasksQuery, title, text)
 	if err != nil {
 		return nil, err
 	}

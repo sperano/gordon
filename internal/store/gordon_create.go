@@ -141,6 +141,14 @@ type RuleTask struct {
 	Legacy      bool
 }
 
+// pushRuleTasksQuery is PushRuleTasks' read, project $1's tasks from
+// tasks_project, the newest first.
+const pushRuleTasksQuery = `SELECT id, description, created_by IS NOT NULL FROM tasks
+	WHERE project = $1 AND description LIKE '%' || $2 || '%'
+		AND (created_by IS NOT NULL OR create_key LIKE $3 || ':%')
+		AND (status IN ('done', 'wont_do')) = $4
+	ORDER BY id DESC LIMIT $5`
+
 // PushRuleTasks reads the newest tasks of project carrying the push mark
 // prefix markPrefix (pushtask.MarkText's up to its commit) that are
 // closed or not as asked, newest first, at most limit: the Gordon-only
@@ -148,11 +156,7 @@ type RuleTask struct {
 // pasted into another Gordon-only task counts for nothing), and the ones
 // imported with a recorded creator, which the caller checks.
 func (s *Store) PushRuleTasks(ctx context.Context, project, markPrefix string, closed bool, limit int) ([]RuleTask, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, description, created_by IS NOT NULL FROM tasks
-		WHERE project = $1 AND description LIKE '%' || $2 || '%'
-			AND (created_by IS NOT NULL OR create_key LIKE $3 || ':%')
-			AND (status IN ('done', 'wont_do')) = $4
-		ORDER BY id DESC LIMIT $5`, project, markPrefix, CreatePushTask, closed, limit)
+	rows, err := s.pool.Query(ctx, pushRuleTasksQuery, project, markPrefix, CreatePushTask, closed, limit)
 	if err != nil {
 		return nil, err
 	}
