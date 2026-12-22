@@ -6,10 +6,10 @@ Kelos tasks orchestrator: one Go application that verifies GitHub
 webhooks, holds every task itself, decides deterministically whether and
 how to run, and submits ordinary Kelos Tasks. It no longer reads or
 writes Vikunja, whose tasks it once imported (their ids, HTML and
-comments stay as imported data). It is Hollingsworth's only dispatcher: it
-replaced the webhook glue and its project × model × mode TaskSpawner
-fan-out. Kelos stays the execution
-engine; Sillage keeps usage history and Lucarne run inspection.
+comments stay as imported data). It is Hollingsworth's only dispatcher.
+Kelos stays the execution
+engine; Gordon itself keeps usage history (the cost pages) and run
+inspection (`internal/podlog`, the run pages).
 
 The service runs as one image in four modes: `gordon receiver` (signed
 webhook intake that stores each verified delivery before answering),
@@ -251,7 +251,7 @@ labels, ntfy and auto-merge.
 - `internal/dispatch`: The Task a run submits: the resolved profile (agent,
   model, effort, ServiceAccount, Workspace) plus per-family, per-Workspace,
   per-profile and per-variant templates (prompt, labels, annotations, agent
-  configs, pod pieces) that mirror the legacy spawner `taskTemplate`s;
+  configs, pod pieces);
   repeated volumes and mounts collapse when equal and refuse the Task when
   not; a run's CPU request and memory limit come from its task row's cores
   and memory choices (`route.State.TaskResources`, or the linked task's
@@ -821,7 +821,7 @@ labels, ntfy and auto-merge.
   build Task's stored run stream; `Task.builds`, the builds of its pull
   requests' merge commits (by `sha`, or a `push-`/`reconcile-` request of
   one in `mergedIds`), and `PullRequest.mergeSha`.
-- `internal/builders`: The BuildKit builder probes, fonderie's in the
+- `internal/builders`: The BuildKit builder probes, in the
   worker: an mTLS `ListWorkers` call (TLS 1.2, the publish pool's client
   certificate) per configured platform each round, nothing else, classified
   `healthy`, `unreachable` or `refused`; each round replaces the
@@ -832,7 +832,7 @@ labels, ntfy and auto-merge.
   environment, branches, platforms, `onPush`), validated at load with the
   `onPush` defaults filled; a lookup refuses an unknown image or another
   environment.
-- `internal/buildqueue`: The image build scheduler, fonderie's queue in the
+- `internal/buildqueue`: The image build scheduler, in the
   worker: one FIFO queue per `(image, environment)` over `image_builds`,
   branch-head requests coalesced, quiet window only behind another build,
   `waiting` on required checks, retries with doubling backoff, a global
@@ -848,7 +848,7 @@ labels, ntfy and auto-merge.
 - `internal/buildrequest`: The image build intake's pure part, which the
   router decides on: the images a push builds (repository, `onPush`
   branch, file patterns over the net change, Kelos' doublestar rule),
-  fonderie's request ids (`push-<sha12>-<hex6>`, `reconcile-...`), a
+  the request ids (`push-<sha12>-<hex6>`, `reconcile-...`), a
   signed request's body validation into a manual build, and the
   `queue-image-build` action carrying a request.
 - `internal/buildintake`: The outbox executor that submits a
@@ -867,7 +867,7 @@ labels, ntfy and auto-merge.
   `LiveTasks` lists the Tasks not ended for the scheduler's tick.
 - `internal/buildtask`: The image build Task: the template
   (`GORDON_IMAGE_BUILD_TASK_TEMPLATE_FILE`) and its checks, rendered with
-  the five request fields JSON-escaped; fonderie's Task names; the
+  the five request fields JSON-escaped; the Task names; the
   `gordon.spe.quebec/image-build` and `-attempt` labels; the runner's
   result JSON read back; and the admission check against the dispatch and
   routing configurations' execution profile.
