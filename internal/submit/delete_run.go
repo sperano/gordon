@@ -10,7 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
-	"github.com/sperano/gordon/internal/worker"
+	"github.com/sperano/gordon/internal/outcome"
 )
 
 // errRunTaskLive refuses to delete a Task that has not finished: a
@@ -35,7 +35,7 @@ func runTask(a action.Action) (string, string, error) {
 	_, err := strconv.ParseInt(a.Value, 10, 64)
 	if a.Kind != action.DeleteRunTask || !ok || !found || ns == "" || name == "" || strings.Contains(name, "/") ||
 		err != nil {
-		return "", "", worker.Permanent(fmt.Errorf("malformed run Task deletion: %s %s %s", a.Kind, a.Target, a.Value))
+		return "", "", outcome.Permanent(fmt.Errorf("malformed run Task deletion: %s %s %s", a.Kind, a.Target, a.Value))
 	}
 	return name, a.Value, nil
 }
@@ -57,7 +57,7 @@ func (d *RunTaskDeleter) Execute(ctx context.Context, a action.Action) error {
 	case t.Metadata.Annotations[dispatch.InboxAnnotation] != inbox:
 		return nil
 	case !t.Finished():
-		return worker.Permanent(fmt.Errorf("delete %s: %w", name, errRunTaskLive))
+		return outcome.Permanent(fmt.Errorf("delete %s: %w", name, errRunTaskLive))
 	}
 	err = d.Kelos.Delete(ctx, name, t.Metadata.UID)
 	switch {

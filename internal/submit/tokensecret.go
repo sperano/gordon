@@ -7,8 +7,8 @@ import (
 
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // SecretAPI is the part of the Kubernetes client the executor applies
@@ -32,13 +32,13 @@ var ErrNoTokenSecrets = errors.New("the Task reads an MCP token Secret, which th
 func (e *Executor) applyTokenSecrets(ctx context.Context, r store.SubmitRun) error {
 	tasks, err := dispatch.MCPTokenSecretTasks(*r.Task)
 	if err != nil {
-		return worker.Permanent(fmt.Errorf("%s: %w", r.Name, err))
+		return outcome.Permanent(fmt.Errorf("%s: %w", r.Name, err))
 	}
 	if len(tasks) == 0 {
 		return nil
 	}
 	if e.Secrets == nil || e.MCPTokens == nil {
-		return worker.Permanent(fmt.Errorf("%s: %w", r.Name, ErrNoTokenSecrets))
+		return outcome.Permanent(fmt.Errorf("%s: %w", r.Name, ErrNoTokenSecrets))
 	}
 	for _, task := range tasks {
 		name := dispatch.MCPTokenSecret(task)
@@ -46,7 +46,7 @@ func (e *Executor) applyTokenSecrets(ctx context.Context, r store.SubmitRun) err
 		switch err := e.Secrets.ApplySecret(ctx, name, data); {
 		case kelos.IsRefused(err):
 			e.count(ResultRefused)
-			return worker.Permanent(err)
+			return outcome.Permanent(err)
 		case err != nil:
 			e.count(ResultError)
 			return err

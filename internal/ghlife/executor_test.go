@@ -8,9 +8,9 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/lifecycle/lifecycletest"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 var (
@@ -29,7 +29,7 @@ func TestReactionOnceAndRecovered(t *testing.T) {
 	e, _ := executor(f, nil)
 	f.failNext["react"] = true
 	err := e.Execute(ctx, react())
-	if !worker.IsAmbiguous(err) {
+	if !outcome.IsAmbiguous(err) {
 		t.Fatalf("a 500 after the mutation is %v, want ambiguous", err)
 	}
 	if ok, err := e.Recover(ctx, react()); !ok || err != nil {
@@ -46,7 +46,7 @@ func TestReactionOnceAndRecovered(t *testing.T) {
 	}
 	noNode := react()
 	noNode.Detail = ""
-	if err := e.Execute(ctx, noNode); !worker.IsPermanent(err) {
+	if err := e.Execute(ctx, noNode); !outcome.IsPermanent(err) {
 		t.Errorf("reaction without a node: %v, want permanent", err)
 	}
 }
@@ -178,7 +178,7 @@ func TestSkippedChecks(t *testing.T) {
 	bad := a
 	bad.Detail = "nothing"
 	bad.Value = "review/x@feedbeef"
-	if err := e.Execute(ctx, bad); !worker.IsPermanent(err) {
+	if err := e.Execute(ctx, bad); !outcome.IsPermanent(err) {
 		t.Errorf("bad reason: %v, want permanent", err)
 	}
 }
@@ -242,7 +242,7 @@ func TestAmbiguousNoticeIsNotRecoveredNorPostedTwice(t *testing.T) {
 	e, _ := executor(f, failedRuns())
 	a := action.Notice(pr4, notice.Failed, runName)
 	f.failNext["comment"] = true
-	if err := e.Execute(ctx, a); !worker.IsAmbiguous(err) {
+	if err := e.Execute(ctx, a); !outcome.IsAmbiguous(err) {
 		t.Fatalf("a 500 after posting is %v, want ambiguous", err)
 	}
 	if ok, err := e.Recover(ctx, a); ok || err != nil {
@@ -307,7 +307,7 @@ func TestTargetsAndKindsRefused(t *testing.T) {
 		action.Notice(pr4, "unknown", ""),
 		action.Notice(pr4, notice.ConflictStarted, ""),
 	} {
-		if err := e.Execute(ctx, a); !worker.IsPermanent(err) {
+		if err := e.Execute(ctx, a); !outcome.IsPermanent(err) {
 			t.Errorf("%s %s: %v, want permanent", a.Kind, a.Target, err)
 		}
 	}

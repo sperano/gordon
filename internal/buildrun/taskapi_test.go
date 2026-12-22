@@ -8,8 +8,8 @@ import (
 
 	"github.com/sperano/gordon/internal/buildtask"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // stubTasks answers each call with its configured outcome.
@@ -43,7 +43,7 @@ func TestAdoptOfATaskGoneMeanwhileIsRetried(t *testing.T) {
 		getErr: apiError(http.StatusNotFound, kelos.ReasonNotFound)}
 	err := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: api, Template: testTemplateOf(t)}.
 		Execute(context.Background(), createOf("m1", 1, testName))
-	if err == nil || worker.IsPermanent(err) || worker.IsAmbiguous(err) {
+	if err == nil || outcome.IsPermanent(err) || outcome.IsAmbiguous(err) {
 		t.Fatalf("Execute = %v, want a plain retry", err)
 	}
 }
@@ -55,7 +55,7 @@ func TestAdoptReadRefusedIsPermanent(t *testing.T) {
 		getErr: apiError(http.StatusForbidden, "Forbidden")}
 	err := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: api, Template: testTemplateOf(t)}.
 		Execute(context.Background(), createOf("m1", 1, testName))
-	if !worker.IsPermanent(err) {
+	if !outcome.IsPermanent(err) {
 		t.Fatalf("Execute = %v, want permanent", err)
 	}
 }
@@ -72,15 +72,15 @@ func TestDeleterDeletesTheTaskItRead(t *testing.T) {
 	if api.deletedUID != "uid-7" {
 		t.Fatalf("deleted with UID %q, want uid-7", api.deletedUID)
 	}
-	if err == nil || worker.IsPermanent(err) || worker.IsAmbiguous(err) || !kelos.IsConflict(err) {
+	if err == nil || outcome.IsPermanent(err) || outcome.IsAmbiguous(err) || !kelos.IsConflict(err) {
 		t.Fatalf("Execute = %v, want a plain retry of the conflict", err)
 	}
 	api.deleteErr = apiError(http.StatusInternalServerError, "InternalError")
-	if err := (Deleter{Builds: newBuilds(cancelled), Kelos: api}).Execute(context.Background(), deleteOf("m1", 1, testName)); !worker.IsAmbiguous(err) {
+	if err := (Deleter{Builds: newBuilds(cancelled), Kelos: api}).Execute(context.Background(), deleteOf("m1", 1, testName)); !outcome.IsAmbiguous(err) {
 		t.Fatalf("Execute = %v, want ambiguous", err)
 	}
 	api.getErr = apiError(http.StatusForbidden, "Forbidden")
-	if err := (Deleter{Builds: newBuilds(cancelled), Kelos: api}).Execute(context.Background(), deleteOf("m1", 1, testName)); !worker.IsPermanent(err) {
+	if err := (Deleter{Builds: newBuilds(cancelled), Kelos: api}).Execute(context.Background(), deleteOf("m1", 1, testName)); !outcome.IsPermanent(err) {
 		t.Fatalf("Execute = %v, want permanent", err)
 	}
 }

@@ -8,8 +8,8 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/buildintake"
 	"github.com/sperano/gordon/internal/buildrequest"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 func manualRequest(id string) buildrequest.Request {
@@ -66,7 +66,7 @@ func TestCancelExecutorRetriesAStoreError(t *testing.T) {
 	boom := errors.New("connection refused")
 	ex := buildintake.CancelExecutor{Queue: failingQueue{err: boom}}
 	a := action.CancelBuild("tool", "lab", "req-1", "eric", "web-c-1")
-	if err := ex.Execute(ctx, a); !errors.Is(err, boom) || worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, a); !errors.Is(err, boom) || outcome.IsPermanent(err) {
 		t.Fatalf("Execute = %v, want boom, retried", err)
 	}
 	if done, err := ex.Recover(ctx, a); done || !errors.Is(err, boom) {
@@ -81,10 +81,10 @@ func TestCancelExecutorRefusesAnotherAction(t *testing.T) {
 		"bad id":       action.CancelBuild("tool", "lab", "Req 1", "eric", "web-c-1"),
 	} {
 		t.Run(name, func(t *testing.T) {
-			if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
+			if err := ex.Execute(ctx, a); !outcome.IsPermanent(err) {
 				t.Fatalf("Execute = %v, want permanent", err)
 			}
-			if _, err := ex.Recover(ctx, a); !worker.IsPermanent(err) {
+			if _, err := ex.Recover(ctx, a); !outcome.IsPermanent(err) {
 				t.Fatalf("Recover = %v, want permanent", err)
 			}
 		})

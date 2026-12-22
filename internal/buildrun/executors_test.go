@@ -14,8 +14,8 @@ import (
 	"github.com/sperano/gordon/internal/buildtask"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/kelos/kelostest"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 const testTemplate = `{"apiVersion": "kelos.dev/v1alpha2", "kind": "Task",
@@ -132,7 +132,7 @@ func TestCreatorOnlyCreatesForARunningAttempt(t *testing.T) {
 				if !errors.Is(err, errQueuedAgain) || err.Error() != "deferred: "+errQueuedAgain.Error() {
 					t.Fatalf("Execute = %v, want deferred", err)
 				}
-			case !worker.IsCancelled(err) || err.Error() != tc.cancelled:
+			case !outcome.IsCancelled(err) || err.Error() != tc.cancelled:
 				t.Fatalf("Execute = %v, want %q", err, tc.cancelled)
 			}
 			if len(srv.Creates()) != 0 {
@@ -158,10 +158,10 @@ func TestCreatorErrors(t *testing.T) {
 		a := createOf("m1", 1, testName)
 		a.Detail = "x"
 		c := Creator{Builds: newBuilds(), Kelos: k, Template: testTemplateOf(t)}
-		if err := c.Execute(ctx, a); !worker.IsPermanent(err) {
+		if err := c.Execute(ctx, a); !outcome.IsPermanent(err) {
 			t.Fatalf("Execute = %v, want permanent", err)
 		}
-		if _, err := c.Recover(ctx, a); !worker.IsPermanent(err) {
+		if _, err := c.Recover(ctx, a); !outcome.IsPermanent(err) {
 			t.Fatalf("Recover = %v, want permanent", err)
 		}
 	})
@@ -179,7 +179,7 @@ func TestCreatorErrors(t *testing.T) {
 		srv.Admit = func(kelos.Task) error { return errors.New("denied") }
 		err := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: k, Template: testTemplateOf(t)}.
 			Execute(ctx, createOf("m1", 1, testName))
-		if !worker.IsPermanent(err) || !strings.Contains(err.Error(), "HTTP 422 Invalid: denied") {
+		if !outcome.IsPermanent(err) || !strings.Contains(err.Error(), "HTTP 422 Invalid: denied") {
 			t.Fatalf("Execute = %v, want permanent 422", err)
 		}
 	})
@@ -188,7 +188,7 @@ func TestCreatorErrors(t *testing.T) {
 		srv.FailCreates(http.StatusServiceUnavailable)
 		err := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: k, Template: testTemplateOf(t)}.
 			Execute(ctx, createOf("m1", 1, testName))
-		if !worker.IsAmbiguous(err) {
+		if !outcome.IsAmbiguous(err) {
 			t.Fatalf("Execute = %v, want ambiguous", err)
 		}
 	})
@@ -197,7 +197,7 @@ func TestCreatorErrors(t *testing.T) {
 		srv.FailCreates(http.StatusTooManyRequests)
 		err := Creator{Builds: newBuilds(runningBuild("m1", 1)), Kelos: k, Template: testTemplateOf(t)}.
 			Execute(ctx, createOf("m1", 1, testName))
-		if err == nil || worker.IsAmbiguous(err) || worker.IsPermanent(err) {
+		if err == nil || outcome.IsAmbiguous(err) || outcome.IsPermanent(err) {
 			t.Fatalf("Execute = %v, want a plain retry", err)
 		}
 	})
@@ -297,10 +297,10 @@ func TestDeleterOutcomes(t *testing.T) {
 		a := deleteOf("m1", 1, testName)
 		a.Value = ""
 		d := Deleter{Builds: newBuilds(), Kelos: k}
-		if err := d.Execute(ctx, a); !worker.IsPermanent(err) {
+		if err := d.Execute(ctx, a); !outcome.IsPermanent(err) {
 			t.Fatalf("Execute = %v, want permanent", err)
 		}
-		if _, err := d.Recover(ctx, a); !worker.IsPermanent(err) {
+		if _, err := d.Recover(ctx, a); !outcome.IsPermanent(err) {
 			t.Fatalf("Recover = %v, want permanent", err)
 		}
 	})

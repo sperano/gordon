@@ -9,9 +9,9 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // TestPullRequestNotices: the router's pr-open and merged notices post
@@ -51,7 +51,7 @@ func TestPullRequestNotices(t *testing.T) {
 	bad := action.Notice(action.Task(5), notice.Merged, "vigie")
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
-	if err := executor(f, nil).Execute(ctx, bad); !worker.IsPermanent(err) {
+	if err := executor(f, nil).Execute(ctx, bad); !outcome.IsPermanent(err) {
 		t.Fatalf("malformed PR reference: %v, want permanent", err)
 	}
 }
@@ -160,7 +160,7 @@ func TestRestartNoticeFailures(t *testing.T) {
 	ex := executor(f, runs{"vik-5-gordon-impl-opus": {Identity: original}})
 	// The notice of a run that restarts nothing is refused for good.
 	a := action.Notice(action.Task(5), notice.Restart, "vik-5-gordon-impl-opus")
-	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, a); !outcome.IsPermanent(err) {
 		t.Fatalf("restart notice of an original run: %v, want permanent", err)
 	}
 	// A failed limit read posts nothing: the action retries.

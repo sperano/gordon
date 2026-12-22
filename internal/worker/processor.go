@@ -11,6 +11,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/logging"
 	"github.com/sperano/gordon/internal/metrics"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/transcript"
@@ -55,7 +56,7 @@ type Processor struct {
 	Concurrency int
 	LeaseTTL    time.Duration
 	MaxAttempts int
-	Backoff     Backoff
+	Backoff     outcome.Backoff
 	// Projects limits the items decided at once per scope.
 	Projects   *Limiter
 	DeferDelay time.Duration

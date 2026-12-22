@@ -11,6 +11,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/worker"
@@ -108,7 +109,7 @@ func TestARunReadFailureIsRetriedAndRecoversNothing(t *testing.T) {
 	ex := *e.exec
 	ex.Runs = failingRuns{Runs: e.store, err: down}
 	a := e.claim(t, "w").Action
-	if err := ex.Execute(ctx, a); !errors.Is(err, down) || worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, a); !errors.Is(err, down) || outcome.IsPermanent(err) {
 		t.Fatalf("Execute = %v, want %v, retried", err, down)
 	}
 	if applied, err := ex.Recover(ctx, a); applied || !errors.Is(err, down) {
@@ -129,10 +130,10 @@ func TestAnExistingTaskReadFailureIsRetried(t *testing.T) {
 	ex := *e.exec
 	ex.Kelos = getFails{TaskAPI: e.api, name: name, err: unavailable}
 	a := e.claim(t, "w").Action
-	if applied, err := ex.Recover(ctx, a); applied || !errors.Is(err, unavailable) || worker.IsPermanent(err) {
+	if applied, err := ex.Recover(ctx, a); applied || !errors.Is(err, unavailable) || outcome.IsPermanent(err) {
 		t.Fatalf("Recover = %v, %v; want not applied, %v, retried", applied, err, unavailable)
 	}
-	if err := ex.Execute(ctx, a); !errors.Is(err, unavailable) || worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, a); !errors.Is(err, unavailable) || outcome.IsPermanent(err) {
 		t.Fatalf("Execute = %v, want %v, retried", err, unavailable)
 	}
 	if n := len(e.kelos.Creates()); n != 0 {
@@ -160,7 +161,7 @@ func TestAnAlreadyExistsWithNoTaskIsRetried(t *testing.T) {
 	ex := *e.exec
 	ex.Kelos = existsButGone{e.api}
 	err := ex.Execute(ctx, e.claim(t, "w").Action)
-	if !kelos.IsAlreadyExists(err) || worker.IsPermanent(err) {
+	if !kelos.IsAlreadyExists(err) || outcome.IsPermanent(err) {
 		t.Fatalf("Execute = %v, want the AlreadyExists, retried", err)
 	}
 	if st, exists := e.run(t, name); st != "submitting" || exists {

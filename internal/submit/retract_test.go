@@ -12,10 +12,10 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // setStatus gives the task's row status, creating the row when missing.
@@ -180,7 +180,7 @@ func TestRetractIdleCheckFailure(t *testing.T) {
 			e.setStatus(t, implementID, "running")
 			r := &Retractor{Store: e.store, Kelos: getFails{TaskAPI: e.api, name: impl, err: c.err}}
 			err := r.Execute(ctx, retractOf("1624", fu))
-			if !errors.Is(err, c.err) || worker.IsPermanent(err) != c.permanent {
+			if !errors.Is(err, c.err) || outcome.IsPermanent(err) != c.permanent {
 				t.Fatalf("Execute = %v, want %v, permanent %v", err, c.err, c.permanent)
 			}
 			if got := e.status(t, implementID); got != "running" {
@@ -221,7 +221,7 @@ func TestRetractRefusesOtherTargets(t *testing.T) {
 		retractOf("5"),
 		{Kind: action.CancelRun, Target: action.Task(5), Detail: "x"},
 	} {
-		if err := r.Execute(ctx, a); !worker.IsPermanent(err) {
+		if err := r.Execute(ctx, a); !outcome.IsPermanent(err) {
 			t.Errorf("Execute(%s %s %q) = %v, want permanent", a.Kind, a.Target, a.Detail, err)
 		}
 	}
@@ -321,7 +321,7 @@ func TestRetractIdleCheckReadsKelosOutsideTheRowLock(t *testing.T) {
 				locked: &lockedGets, admitted: &admittedGets}}
 			err := r.Execute(ctx, retractOf("1624", fu))
 			switch {
-			case c.wantUnchecked && (!errors.Is(err, errUnchecked) || worker.IsPermanent(err)):
+			case c.wantUnchecked && (!errors.Is(err, errUnchecked) || outcome.IsPermanent(err)):
 				t.Fatalf("Execute = %v, want the retryable errUnchecked", err)
 			case !c.wantUnchecked && err != nil:
 				t.Fatalf("Execute = %v, want nil", err)
@@ -368,7 +368,7 @@ func TestRetractUnstartedCheckFailure(t *testing.T) {
 			fu := e.followUp(t, impl, implementID, 9001)
 			e.setStatus(t, implementID, "running")
 			r := &Retractor{Store: e.store, Kelos: getFails{TaskAPI: e.api, name: fu, err: f.err}}
-			if err := r.Execute(ctx, retractOf("1624", fu)); !errors.Is(err, f.err) || worker.IsPermanent(err) != f.permanent {
+			if err := r.Execute(ctx, retractOf("1624", fu)); !errors.Is(err, f.err) || outcome.IsPermanent(err) != f.permanent {
 				t.Fatalf("Execute = %v, want %v, permanent %v", err, f.err, f.permanent)
 			}
 			if applied, err := r.Recover(ctx, retractOf("1624", fu)); applied || !errors.Is(err, f.err) {

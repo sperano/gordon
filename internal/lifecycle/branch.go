@@ -7,10 +7,10 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/transcript"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // Branches records a task branched from a message in its parent's
@@ -36,7 +36,7 @@ func (e *Executor) branchRecorded(ctx context.Context, a action.Action, spec rou
 		return true, nil
 	}
 	if e.Branches == nil {
-		return false, worker.Permanent(errNoBranches)
+		return false, outcome.Permanent(errNoBranches)
 	}
 	recorded, err := e.Branches.TranscriptKeyRecorded(ctx, branchCommand(a, spec)+transcript.BranchCreatedSuffix)
 	if err != nil {

@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // trialAction is the trial merge of pull request 4's head with PR 9's.
@@ -97,7 +97,7 @@ func TestTrialMergeAmbiguousRecordsNothing(t *testing.T) {
 	f, l := newFakeGit(t), &fakeSiblingMerges{}
 	f.status["merge"] = http.StatusBadGateway
 	err := siblingExecutor(f, l).Execute(context.Background(), trialAction())
-	if !worker.IsAmbiguous(err) || len(l.trials) != 0 || !slices.Contains(f.called(), "DELETE "+trialRef) {
+	if !outcome.IsAmbiguous(err) || len(l.trials) != 0 || !slices.Contains(f.called(), "DELETE "+trialRef) {
 		t.Errorf("err %v recorded %+v calls %v", err, l.trials, f.called())
 	}
 }
@@ -109,7 +109,7 @@ func TestTrialMergeFailedDeleteRetries(t *testing.T) {
 	f, l := newFakeGit(t), &fakeSiblingMerges{}
 	f.status["delete-ref"] = http.StatusServiceUnavailable
 	err := siblingExecutor(f, l).Execute(context.Background(), trialAction())
-	if !worker.IsAmbiguous(err) || len(l.trials) != 0 {
+	if !outcome.IsAmbiguous(err) || len(l.trials) != 0 {
 		t.Errorf("err %v recorded %+v, want a retry and nothing recorded", err, l.trials)
 	}
 	for _, gone := range []int{http.StatusNotFound, http.StatusUnprocessableEntity} {
@@ -140,7 +140,7 @@ func TestTrialMergeKeepsBothErrors(t *testing.T) {
 		}
 	}
 	want := []int{http.StatusBadGateway, http.StatusServiceUnavailable}
-	if !worker.IsAmbiguous(err) || !slices.Equal(statuses, want) || len(l.trials) != 0 {
+	if !outcome.IsAmbiguous(err) || !slices.Equal(statuses, want) || len(l.trials) != 0 {
 		t.Errorf("err %v statuses %v recorded %+v, want both errors %v and nothing recorded", err, statuses, l.trials, want)
 	}
 }
@@ -240,13 +240,13 @@ func TestTrialMergeRefusesABadAction(t *testing.T) {
 		f := newFakeGit(t)
 		bad := trialAction()
 		spoil(&bad)
-		if err := siblingExecutor(f, &fakeSiblingMerges{}).Execute(context.Background(), bad); !worker.IsPermanent(err) ||
+		if err := siblingExecutor(f, &fakeSiblingMerges{}).Execute(context.Background(), bad); !outcome.IsPermanent(err) ||
 			len(f.called()) != 0 {
 			t.Errorf("%s: %v, calls %v; want permanent and no call", name, err, f.called())
 		}
 	}
 	f := newFakeGit(t)
-	if err := (&Executor{W: f.writer()}).Execute(context.Background(), trialAction()); !worker.IsPermanent(err) {
+	if err := (&Executor{W: f.writer()}).Execute(context.Background(), trialAction()); !outcome.IsPermanent(err) {
 		t.Errorf("no ledger: %v, want permanent", err)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/sperano/gordon/internal/githubapp"
 	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/worker"
 )
@@ -104,7 +105,7 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	h, ok := e.handler(a.Kind)
 	if !ok {
-		return worker.Permanent(fmt.Errorf("no GitHub writer for %s", a.Kind))
+		return outcome.Permanent(fmt.Errorf("no GitHub writer for %s", a.Kind))
 	}
 	t, err := ParseTarget(a)
 	if err != nil {
@@ -132,7 +133,7 @@ func (e *Executor) Recover(ctx context.Context, a action.Action) (bool, error) {
 
 func pullTarget(a action.Action, t Target) error {
 	if t.Kind != "pull" {
-		return worker.Permanent(fmt.Errorf("%s needs a pull request target: %s", a.Kind, a.Target))
+		return outcome.Permanent(fmt.Errorf("%s needs a pull request target: %s", a.Kind, a.Target))
 	}
 	return nil
 }
@@ -147,7 +148,7 @@ const addReaction = `mutation($subject: ID!, $content: ReactionContent!) { addRe
 func reaction(a action.Action) (string, error) {
 	content, ok := reactions[a.Value]
 	if !ok || a.Detail == "" {
-		return "", worker.Permanent(fmt.Errorf("reaction %q on node %q", a.Value, a.Detail))
+		return "", outcome.Permanent(fmt.Errorf("reaction %q on node %q", a.Value, a.Detail))
 	}
 	return content, nil
 }
@@ -168,7 +169,7 @@ func (e *Executor) reactApplied(ctx context.Context, a action.Action, t Target) 
 		return false, err
 	}
 	if out.Node == nil {
-		return false, worker.Permanent(fmt.Errorf("no reactable node %s", a.Detail))
+		return false, outcome.Permanent(fmt.Errorf("no reactable node %s", a.Detail))
 	}
 	return slices.ContainsFunc(out.Node.ReactionGroups, func(g reactionGroup) bool {
 		return g.Content == content && g.ViewerHasReacted
@@ -222,7 +223,7 @@ func (e *Executor) state(ctx context.Context, t Target, perms map[string]string)
 		return prState{}, err
 	}
 	if out.Repository == nil || out.Repository.PullRequest == nil {
-		return prState{}, worker.Permanent(fmt.Errorf("pull request %s#%d not found", t.FullName(), t.N))
+		return prState{}, outcome.Permanent(fmt.Errorf("pull request %s#%d not found", t.FullName(), t.N))
 	}
 	pr := out.Repository.PullRequest
 	st := prState{ID: pr.ID, Draft: pr.IsDraft, Open: pr.State == prOpen}
@@ -264,7 +265,7 @@ func (e *Executor) removeLabel(ctx context.Context, a action.Action, t Target) e
 func checkSpec(a action.Action) (string, string, error) {
 	i := strings.LastIndex(a.Value, "@")
 	if i <= 0 || i == len(a.Value)-1 {
-		return "", "", worker.Permanent(fmt.Errorf("skipped check %q", a.Value))
+		return "", "", outcome.Permanent(fmt.Errorf("skipped check %q", a.Value))
 	}
 	return a.Value[:i], a.Value[i+1:], nil
 }
@@ -309,7 +310,7 @@ func (e *Executor) postCheck(ctx context.Context, a action.Action, t Target) err
 	check, sha, _ := checkSpec(a)
 	kind, value, ok := strings.Cut(a.Detail, ":")
 	if !ok || value == "" {
-		return worker.Permanent(fmt.Errorf("skipped check reason %q", a.Detail))
+		return outcome.Permanent(fmt.Errorf("skipped check reason %q", a.Detail))
 	}
 	body := map[string]any{"name": check, "head_sha": sha, "status": checkCompleted, "conclusion": checkSkipped,
 		"output": map[string]string{"title": "Not reviewed", "summary": SkippedSummary(check, kind, value)}}

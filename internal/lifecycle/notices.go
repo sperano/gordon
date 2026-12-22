@@ -11,9 +11,9 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/restart"
 	"github.com/sperano/gordon/internal/run"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // comments are the messages on the task's thread, whoever wrote them.
@@ -75,7 +75,7 @@ func (e *Executor) startText(ctx context.Context, name string, task int64) (stri
 func (e *Executor) pullRequestText(a action.Action) (string, error) {
 	url, err := notice.PRURL(a.Detail)
 	if err != nil {
-		return "", worker.Permanent(fmt.Errorf("%s detail: %w", a.Value, err))
+		return "", outcome.Permanent(fmt.Errorf("%s detail: %w", a.Value, err))
 	}
 	if a.Value == notice.PROpen {
 		return notice.PROpenText(url, e.Policy.PRReadiness), nil
@@ -88,7 +88,7 @@ func (e *Executor) pullRequestText(a action.Action) (string, error) {
 func (e *Executor) readinessText(a action.Action) (string, error) {
 	h, err := notice.ParseHead(a.Detail)
 	if err != nil {
-		return "", worker.Permanent(err)
+		return "", outcome.Permanent(err)
 	}
 	var text string
 	switch a.Value {
@@ -102,7 +102,7 @@ func (e *Executor) readinessText(a action.Action) (string, error) {
 		text, err = notice.ChecksMissingText(h, e.Policy.Readiness.MissingCheckMinutes)
 	}
 	if err != nil {
-		return "", worker.Permanent(err)
+		return "", outcome.Permanent(err)
 	}
 	return text, nil
 }
@@ -146,7 +146,7 @@ func (e *Executor) restartText(ctx context.Context, name string, task int64) (st
 		return "", err
 	}
 	if r.Identity.Retry <= 0 {
-		return "", worker.Permanent(fmt.Errorf("restart notice of %s, which restarts nothing", name))
+		return "", outcome.Permanent(fmt.Errorf("restart notice of %s, which restarts nothing", name))
 	}
 	prev := r.Identity
 	prev.Retry--
@@ -187,11 +187,11 @@ func (e *Executor) chainText(ctx context.Context, a action.Action, parent int64)
 		return e.overlapText(ctx, a)
 	case notice.ChainStarted, notice.ChainWaiting, notice.ChainStopped:
 	default:
-		return "", worker.Permanent(fmt.Errorf("no text for notice kind %q", a.Value))
+		return "", outcome.Permanent(fmt.Errorf("no text for notice kind %q", a.Value))
 	}
 	sub, err := strconv.ParseInt(a.Detail, 10, 64)
 	if err != nil {
-		return "", worker.Permanent(fmt.Errorf("%s detail %q", a.Value, a.Detail))
+		return "", outcome.Permanent(fmt.Errorf("%s detail %q", a.Value, a.Detail))
 	}
 	t, err := e.task(ctx, sub)
 	if err != nil {
@@ -210,7 +210,7 @@ func (e *Executor) chainText(ctx context.Context, a action.Action, parent int64)
 func (e *Executor) cycleText(ctx context.Context, a action.Action) (string, error) {
 	ids, err := notice.ParseCycleDetail(a.Detail)
 	if err != nil {
-		return "", worker.Permanent(fmt.Errorf("%s detail %q", a.Value, a.Detail))
+		return "", outcome.Permanent(fmt.Errorf("%s detail %q", a.Value, a.Detail))
 	}
 	members := make([]event.Task, len(ids))
 	for i, id := range ids {

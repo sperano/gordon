@@ -11,7 +11,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/githubapp"
 	"github.com/sperano/gordon/internal/notice"
-	"github.com/sperano/gordon/internal/worker"
+	"github.com/sperano/gordon/internal/outcome"
 )
 
 // refusedStatuses are GitHub's answers to a merge it declines
@@ -49,7 +49,7 @@ func (e *Executor) mergeApplied(ctx context.Context, a action.Action, t Target) 
 		return false, err
 	}
 	if !sha.MatchString(a.Value) {
-		return false, worker.Permanent(fmt.Errorf("merge head %q", a.Value))
+		return false, outcome.Permanent(fmt.Errorf("merge head %q", a.Value))
 	}
 	p, err := e.pullState(ctx, t)
 	if err != nil {
@@ -69,7 +69,7 @@ func (e *Executor) merge(ctx context.Context, a action.Action, t Target) error {
 	body := map[string]string{"sha": a.Value, "merge_method": e.Policy.Readiness.Method()}
 	err := e.W.REST(ctx, t.Repo, githubapp.Merge, http.MethodPut, p, body, nil)
 	var st *ErrStatus
-	if err == nil || !errors.As(err, &st) || !slices.Contains(refusedStatuses, st.Status) || !worker.IsPermanent(err) {
+	if err == nil || !errors.As(err, &st) || !slices.Contains(refusedStatuses, st.Status) || !outcome.IsPermanent(err) {
 		return err
 	}
 	if done, err := e.mergeApplied(ctx, a, t); err != nil || done {
@@ -94,10 +94,10 @@ func (e *Executor) refusal(st *ErrStatus) string {
 func (e *Executor) reportRefusal(ctx context.Context, a action.Action, t Target, msg string) error {
 	task, err := strconv.ParseInt(a.Detail, 10, 64)
 	if err != nil || task <= 0 {
-		return worker.Permanent(fmt.Errorf("merge refusal task %q", a.Detail))
+		return outcome.Permanent(fmt.Errorf("merge refusal task %q", a.Detail))
 	}
 	if e.Tasks == nil {
-		return worker.Permanent(errors.New("merge refused: no task writer to report it"))
+		return outcome.Permanent(errors.New("merge refused: no task writer to report it"))
 	}
 	h := notice.Head{Repo: t.FullName(), Number: int(t.N), SHA: a.Value, Extra: msg}
 	return e.Tasks.Execute(ctx, action.Notice(action.Task(task), notice.MergeRefused, h.Detail()))

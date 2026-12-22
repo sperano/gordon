@@ -8,8 +8,8 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 const stepsBody = `<p>Once the PR is merged, run:</p><pre><code class="language-sh">just dns</code></pre>`
@@ -101,17 +101,17 @@ func TestMergeStepsFailures(t *testing.T) {
 	f.thread.readErr = errors.New("db down")
 	ex := executor(f, nil)
 	if err := ex.Execute(ctx, mergeStepsAction("sperano/vigie#4")); !errors.Is(err, f.thread.readErr) ||
-		worker.IsPermanent(err) || len(f.posts(5)) != 1 {
+		outcome.IsPermanent(err) || len(f.posts(5)) != 1 {
 		t.Fatalf("failed read: %v, %d comments, want a retried error and no post", err, len(f.posts(5)))
 	}
 	f.thread.readErr = nil
 	f.thread.commentsErr = errors.New("messages unreadable")
 	if err := ex.Execute(ctx, mergeStepsAction("sperano/vigie#4")); !errors.Is(err, f.thread.commentsErr) ||
-		worker.IsPermanent(err) || len(f.thread.recorded(5)) != 0 {
+		outcome.IsPermanent(err) || len(f.thread.recorded(5)) != 0 {
 		t.Fatalf("failed messages read: %v, %+v, want a retried error and no record", err, f.thread.recorded(5))
 	}
 	f.thread.commentsErr = nil
-	if err := ex.Execute(ctx, mergeStepsAction("vigie")); !worker.IsPermanent(err) || len(f.posts(5)) != 1 {
+	if err := ex.Execute(ctx, mergeStepsAction("vigie")); !outcome.IsPermanent(err) || len(f.posts(5)) != 1 {
 		t.Fatalf("malformed PR reference: %v, %d comments, want permanent", err, len(f.posts(5)))
 	}
 }
@@ -162,7 +162,7 @@ func TestMergeStepsLinkReadFailure(t *testing.T) {
 	ex := executor(f, nil)
 	readErr := errors.New("rows down")
 	ex.Links = Links{Web: "https://gordon.example", Tasks: &fakeRows{err: readErr}}
-	if err := ex.Execute(ctx, mergeStepsAction("sperano/vigie#4")); !errors.Is(err, readErr) || worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, mergeStepsAction("sperano/vigie#4")); !errors.Is(err, readErr) || outcome.IsPermanent(err) {
 		t.Fatalf("failed page read: %v, want the read's error, retried", err)
 	}
 	if got := f.thread.recorded(5); len(got) != 0 {

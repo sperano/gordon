@@ -10,9 +10,9 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // RetractStore is the part of the store a retraction uses.
@@ -208,7 +208,7 @@ func retracted(a action.Action) (int64, []string, error) {
 	id, ok := strings.CutPrefix(string(a.Target), action.TaskPrefix)
 	task, err := strconv.ParseInt(id, 10, 64)
 	if a.Kind != action.RetractRun || !ok || err != nil || task <= 0 || a.Detail == "" {
-		return 0, nil, worker.Permanent(fmt.Errorf("malformed retraction: %s %s", a.Kind, a.Target))
+		return 0, nil, outcome.Permanent(fmt.Errorf("malformed retraction: %s %s", a.Kind, a.Target))
 	}
 	return task, strings.Split(a.Detail, ","), nil
 }

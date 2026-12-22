@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // fakeStore keeps the web push's bookkeeping as store.Store does.
@@ -260,7 +260,7 @@ func TestExecuteNeverResendsAnUnconfirmedSend(t *testing.T) {
 	s, p := twoSubs(), &fakePusher{errs: map[string]error{phone: ErrUnconfirmed}}
 	ex := &Executor{Store: s, Pusher: p}
 	err := ex.Execute(context.Background(), pushAction)
-	if !worker.IsAmbiguous(err) || !errors.Is(err, ErrUnconfirmed) || worker.IsPermanent(err) {
+	if !outcome.IsAmbiguous(err) || !errors.Is(err, ErrUnconfirmed) || outcome.IsPermanent(err) {
 		t.Fatalf("Execute = %v, want ambiguous ErrUnconfirmed", err)
 	}
 	want := []store.WebPushSend{sent(1, 1, store.WebPushPending), sent(2, 1, store.WebPushDelivered)}
@@ -278,7 +278,7 @@ func TestExecuteSendsNothingUnreserved(t *testing.T) {
 	s, p := twoSubs(), &fakePusher{}
 	s.reserveErr = errors.New("database down")
 	err := (&Executor{Store: s, Pusher: p}).Execute(context.Background(), pushAction)
-	if err == nil || err.Error() != "database down\ndatabase down" || worker.IsPermanent(err) {
+	if err == nil || err.Error() != "database down\ndatabase down" || outcome.IsPermanent(err) {
 		t.Fatalf("Execute = %q, want the retryable reservation errors", err)
 	}
 	if len(p.sent) != 0 || len(s.sends) != 0 {
@@ -292,17 +292,17 @@ func TestExecuteSendsNothingUnreserved(t *testing.T) {
 func TestExecuteFailsPermanentlyWhenEverySendIsRefused(t *testing.T) {
 	refusals := map[string]error{phone: ErrSubscription, laptop: ErrPayloadTooLarge}
 	err := (&Executor{Store: twoSubs(), Pusher: &fakePusher{errs: refusals}}).Execute(context.Background(), pushAction)
-	if !worker.IsPermanent(err) || !errors.Is(err, ErrSubscription) || !errors.Is(err, ErrPayloadTooLarge) {
+	if !outcome.IsPermanent(err) || !errors.Is(err, ErrSubscription) || !errors.Is(err, ErrPayloadTooLarge) {
 		t.Fatalf("Execute = %v, want permanent", err)
 	}
 	err = (&Executor{Store: twoSubs(), Pusher: &fakePusher{errs: map[string]error{phone: ErrConfig}}}).
 		Execute(context.Background(), pushAction)
-	if !worker.IsPermanent(err) || !errors.Is(err, ErrConfig) {
+	if !outcome.IsPermanent(err) || !errors.Is(err, ErrConfig) {
 		t.Fatalf("Execute = %v, want permanent ErrConfig", err)
 	}
 	mixed := map[string]error{phone: ErrSubscription, laptop: errors.New("web push: HTTP 503")}
 	err = (&Executor{Store: twoSubs(), Pusher: &fakePusher{errs: mixed}}).Execute(context.Background(), pushAction)
-	if err == nil || worker.IsPermanent(err) || err.Error() != ErrSubscription.Error()+"\nweb push: HTTP 503" {
+	if err == nil || outcome.IsPermanent(err) || err.Error() != ErrSubscription.Error()+"\nweb push: HTTP 503" {
 		t.Fatalf("Execute = %v, want the retryable pair", err)
 	}
 }
@@ -313,7 +313,7 @@ func TestExecuteRetriesAFailedSendAlone(t *testing.T) {
 	s, p := twoSubs(), &fakePusher{errs: map[string]error{laptop: errors.New("web push: HTTP 503")}}
 	ex := &Executor{Store: s, Pusher: p}
 	err := ex.Execute(context.Background(), pushAction)
-	if err == nil || err.Error() != "web push: HTTP 503" || worker.IsPermanent(err) {
+	if err == nil || err.Error() != "web push: HTTP 503" || outcome.IsPermanent(err) {
 		t.Fatalf("Execute = %v, want the retryable HTTP 503", err)
 	}
 	want := []store.WebPushSend{sent(1, 1, store.WebPushDelivered), sent(2, 1, store.WebPushFailed)}
@@ -392,7 +392,7 @@ func TestExecuteFailsPermanently(t *testing.T) {
 		"unknown kind": {&Executor{Store: unknown, Pusher: &fakePusher{}}, pushAction, `notification 42: unknown kind "running"`},
 	} {
 		err := tc.ex.Execute(context.Background(), tc.a)
-		if !worker.IsPermanent(err) || !strings.HasSuffix(err.Error(), tc.want) {
+		if !outcome.IsPermanent(err) || !strings.HasSuffix(err.Error(), tc.want) {
 			t.Errorf("%s: Execute = %v, want permanent %q", name, err, tc.want)
 		}
 	}
@@ -402,7 +402,7 @@ func TestExecuteReturnsAReadError(t *testing.T) {
 	s := twoSubs()
 	s.noteErr = errors.New("database down")
 	err := (&Executor{Store: s, Pusher: &fakePusher{}}).Execute(context.Background(), pushAction)
-	if err == nil || err.Error() != "database down" || worker.IsPermanent(err) {
+	if err == nil || err.Error() != "database down" || outcome.IsPermanent(err) {
 		t.Fatalf("Execute = %v, want the retryable read error", err)
 	}
 	s = twoSubs()

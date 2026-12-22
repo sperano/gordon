@@ -8,11 +8,11 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/pushtask"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // pushPlan is what a create-push-task action still has to do.
@@ -52,11 +52,11 @@ func (e *Executor) pushRule(a action.Action) (profile.PushTask, int64, error) {
 	rule, ok := profile.Config{PushTasks: e.PushTasks}.PushTaskNamed(a.Value)
 	switch {
 	case kind != targetProject:
-		return profile.PushTask{}, 0, worker.Permanent(fmt.Errorf("%s needs a project target: %s", a.Kind, a.Target))
+		return profile.PushTask{}, 0, outcome.Permanent(fmt.Errorf("%s needs a project target: %s", a.Kind, a.Target))
 	case !ok:
-		return profile.PushTask{}, 0, worker.Permanent(fmt.Errorf("no push task rule %q", a.Value))
+		return profile.PushTask{}, 0, outcome.Permanent(fmt.Errorf("no push task rule %q", a.Value))
 	case rule.ProjectID != project:
-		return profile.PushTask{}, 0, worker.Permanent(fmt.Errorf("push task rule %q creates in project %d, not %d",
+		return profile.PushTask{}, 0, outcome.Permanent(fmt.Errorf("push task rule %q creates in project %d, not %d",
 			rule.Name, rule.ProjectID, project))
 	}
 	return rule, project, nil
@@ -71,7 +71,7 @@ func (e *Executor) pushPlan(ctx context.Context, a action.Action) (pushPlan, err
 		return pushPlan{}, err
 	}
 	if e.PushRows == nil {
-		return pushPlan{}, worker.Permanent(errNoPushRows)
+		return pushPlan{}, outcome.Permanent(errNoPushRows)
 	}
 	plan := pushPlan{rule: rule, project: project}
 	prefix := pushtask.MarkText(rule.Name, "")
@@ -191,9 +191,9 @@ func (e *Executor) startQueued(ctx context.Context, id int64, rule profile.PushT
 	d, err := pushStart(id, rule)
 	switch {
 	case err != nil:
-		return false, worker.Permanent(err)
+		return false, outcome.Permanent(err)
 	case e.Starts == nil:
-		return false, worker.Permanent(errNoStarts)
+		return false, outcome.Permanent(errNoStarts)
 	}
 	return e.Starts.Queued(ctx, d.DeliveryKey)
 }
@@ -204,9 +204,9 @@ func (e *Executor) startPushTask(ctx context.Context, id int64, rule profile.Pus
 	d, err := pushStart(id, rule)
 	switch {
 	case err != nil:
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	case e.Starts == nil:
-		return worker.Permanent(errNoStarts)
+		return outcome.Permanent(errNoStarts)
 	}
 	_, err = e.Starts.Enqueue(ctx, []store.Delivery{d})
 	return err
@@ -228,7 +228,7 @@ func (e *Executor) createPushTask(ctx context.Context, a action.Action) error {
 		return err
 	}
 	if e.Starts == nil {
-		return worker.Permanent(errNoStarts)
+		return outcome.Permanent(errNoStarts)
 	}
 	id, err := e.ensurePushTask(ctx, a, rule, project)
 	if err != nil || id == 0 {

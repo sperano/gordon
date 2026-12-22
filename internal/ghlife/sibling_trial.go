@@ -13,9 +13,9 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/githubapp"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // SiblingMerges records the sibling trial merges and branch updates
@@ -58,7 +58,7 @@ func parseHeads(a action.Action, what string) (trialSpec, error) {
 	n, sibHead, ok := strings.Cut(a.Detail, "@")
 	sib, err := strconv.Atoi(n)
 	if !ok || err != nil || sib <= 0 || !sha.MatchString(sibHead) || !sha.MatchString(a.Value) {
-		return trialSpec{}, worker.Permanent(fmt.Errorf("%s %q of %q", what, a.Value, a.Detail))
+		return trialSpec{}, outcome.Permanent(fmt.Errorf("%s %q of %q", what, a.Value, a.Detail))
 	}
 	return trialSpec{head: a.Value, siblingHead: sibHead, sibling: sib}, nil
 }
@@ -75,7 +75,7 @@ func (e *Executor) trialApplied(ctx context.Context, a action.Action, t Target) 
 		return false, err
 	}
 	if e.Siblings == nil {
-		return false, worker.Permanent(errNoSiblingMerges)
+		return false, outcome.Permanent(errNoSiblingMerges)
 	}
 	done, err := e.Siblings.TrialMerged(ctx, t.FullName(), int(t.N), ts.head, ts.sibling, ts.siblingHead)
 	if err != nil || done {
@@ -160,7 +160,7 @@ func (e *Executor) mergeOnBranch(ctx context.Context, t Target, ts trialSpec, br
 // trial; any other error is retried.
 func refused(err error) (string, error) {
 	var st *ErrStatus
-	if errors.As(err, &st) && worker.IsPermanent(err) {
+	if errors.As(err, &st) && outcome.IsPermanent(err) {
 		return route.TrialFailed, nil
 	}
 	return "", err

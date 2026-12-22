@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // fakeResources is a store of task rows' choices by Gordon id,
@@ -105,7 +105,7 @@ func TestResourcesSetterStoreFails(t *testing.T) {
 	boom := errors.New("boom")
 	c := ResourcesSetter{Store: &fakeResources{rows: map[int64]route.Resources{}, err: boom}}
 	a := resourcesSet(7, `{"cores":"","memory":""}`)
-	if err := c.Execute(context.Background(), a); !errors.Is(err, boom) || worker.IsPermanent(err) {
+	if err := c.Execute(context.Background(), a); !errors.Is(err, boom) || outcome.IsPermanent(err) {
 		t.Errorf("Execute = %v, want boom, retryable", err)
 	}
 	if _, err := c.Recover(context.Background(), a); !errors.Is(err, boom) {
@@ -128,10 +128,10 @@ func TestResourcesSetterRefusesOtherActions(t *testing.T) {
 		"bad detail":     resourcesSet(7, `not json`),
 		"other kind":     other,
 	} {
-		if err := c.Execute(context.Background(), a); !worker.IsPermanent(err) {
+		if err := c.Execute(context.Background(), a); !outcome.IsPermanent(err) {
 			t.Errorf("%s: Execute = %v, want permanent", name, err)
 		}
-		if _, err := c.Recover(context.Background(), a); !worker.IsPermanent(err) {
+		if _, err := c.Recover(context.Background(), a); !outcome.IsPermanent(err) {
 			t.Errorf("%s: Recover = %v, want permanent", name, err)
 		}
 	}

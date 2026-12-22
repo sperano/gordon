@@ -11,10 +11,10 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/githubapp"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/restart"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // commentsPerPage is GitHub's largest page; maxCommentPages bounds one
@@ -106,7 +106,7 @@ func (e *Executor) trusted(ctx context.Context, t Target) ([]comment, error) {
 		}
 	}
 	// Retrying reads the same comments: the notice cannot be checked.
-	return nil, worker.Permanent(fmt.Errorf("comments of %s#%d: over %d, the notice cannot be checked",
+	return nil, outcome.Permanent(fmt.Errorf("comments of %s#%d: over %d, the notice cannot be checked",
 		t.FullName(), t.N, maxCommentPages*commentsPerPage))
 }
 
@@ -196,11 +196,11 @@ func (e *Executor) render(ctx context.Context, a action.Action, t Target) (strin
 		return e.unfinishedText(ctx, a.Detail, t)
 	case notice.ConflictStarted:
 		if a.Detail == "" {
-			return "", worker.Permanent(fmt.Errorf("%s notice names no run", a.Value))
+			return "", outcome.Permanent(fmt.Errorf("%s notice names no run", a.Value))
 		}
 		return notice.ConflictStartedText(a.Detail), nil
 	}
-	return "", worker.Permanent(fmt.Errorf("no GitHub notice %q", a.Value))
+	return "", outcome.Permanent(fmt.Errorf("no GitHub notice %q", a.Value))
 }
 
 // runTask is the run's task: its identity's Gordon id
@@ -226,7 +226,7 @@ func (e *Executor) visibility(ctx context.Context, t Target) (repoVisibility, er
 	var repo repoVisibility
 	err := e.W.REST(ctx, t.Repo, githubapp.Comments, http.MethodGet, path("repos", t.Owner, t.Name), nil, &repo)
 	switch {
-	case worker.IsPermanent(err):
+	case outcome.IsPermanent(err):
 		return repoVisibility{}, nil
 	case err != nil:
 		return repoVisibility{}, err

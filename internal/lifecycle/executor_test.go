@@ -10,9 +10,9 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 var ctx = context.Background()
@@ -85,7 +85,7 @@ func TestQueuedDiscussStartFailsPermanently(t *testing.T) {
 	f.put(Task{ID: 5, ProjectID: 3})
 	err := executor(f, nil).Execute(ctx, action.Notice(action.Task(5), removedDiscussStartKind, "9"))
 	want := `permanent: no text for notice kind "discuss-start"`
-	if !worker.IsPermanent(err) || err.Error() != want {
+	if !outcome.IsPermanent(err) || err.Error() != want {
 		t.Fatalf("err %v, want permanent %q", err, want)
 	}
 	if len(f.posts(5)) != 0 {
@@ -129,7 +129,7 @@ func TestRetiredKindsHaveNoWriter(t *testing.T) {
 			t.Fatalf("%s: Recover = %v, %v; want not applied", a.Key, applied, err)
 		}
 		err := ex.Execute(ctx, a)
-		if want := "permanent: no task writer for " + string(a.Kind); !worker.IsPermanent(err) || err.Error() != want {
+		if want := "permanent: no task writer for " + string(a.Kind); !outcome.IsPermanent(err) || err.Error() != want {
 			t.Fatalf("%s: Execute = %v, want %s", a.Key, err, want)
 		}
 	}
@@ -152,11 +152,11 @@ func TestTaskKeyNamingNoTask(t *testing.T) {
 		action.New(action.Assign, action.Task(404), "claude-opus"), assign, sync,
 		action.New(action.MarkDone, action.Task(404), "")} {
 		err := ex.Execute(ctx, a)
-		if !worker.IsPermanent(err) || !errors.Is(err, store.ErrNoTask) ||
+		if !outcome.IsPermanent(err) || !errors.Is(err, store.ErrNoTask) ||
 			err.Error() != "permanent: task 404: "+store.ErrNoTask.Error() {
 			t.Errorf("%s: Execute = %v, want permanent ErrNoTask", a.Kind, err)
 		}
-		if applied, err := ex.Recover(ctx, a); !worker.IsPermanent(err) || !errors.Is(err, store.ErrNoTask) || applied {
+		if applied, err := ex.Recover(ctx, a); !outcome.IsPermanent(err) || !errors.Is(err, store.ErrNoTask) || applied {
 			t.Errorf("%s: Recover = %v, %v; want permanent ErrNoTask", a.Kind, applied, err)
 		}
 	}
@@ -277,7 +277,7 @@ func TestStopNoticeAndRetiredUnanswered(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := ex.Execute(ctx, action.Notice(action.Task(5), "unanswered", "9:multiple-agent-assignees"))
-	if !worker.IsPermanent(err) || err.Error() != `permanent: no text for notice kind "unanswered"` {
+	if !outcome.IsPermanent(err) || err.Error() != `permanent: no text for notice kind "unanswered"` {
 		t.Fatalf("unanswered notice: %v, want permanent: no text for its kind", err)
 	}
 	cs := f.posts(5)
@@ -311,7 +311,7 @@ func TestRemovedNoticesRefused(t *testing.T) {
 		f := newFake(t)
 		f.put(Task{ID: 5, ProjectID: 3})
 		err := executor(f, nil).Execute(ctx, action.Notice(action.Task(5), kind, "1"))
-		if !worker.IsPermanent(err) || !strings.Contains(err.Error(), `no text for notice kind "`+kind+`"`) ||
+		if !outcome.IsPermanent(err) || !strings.Contains(err.Error(), `no text for notice kind "`+kind+`"`) ||
 			len(f.posts(5)) != 0 {
 			t.Errorf("%s: err %v, %d comments; want permanent, none", kind, err, len(f.posts(5)))
 		}

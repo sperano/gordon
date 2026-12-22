@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // modeRow is a task row's mode and ops target.
@@ -122,7 +122,7 @@ func TestModeSetterErrors(t *testing.T) {
 		"bad task":       {Kind: action.SetMode, Target: "task/x", Value: "do"},
 		"wrong kind":     wrongKind,
 	} {
-		if err := s.Execute(ctx, a); !worker.IsPermanent(err) {
+		if err := s.Execute(ctx, a); !outcome.IsPermanent(err) {
 			t.Errorf("%s: Execute = %v, want a permanent error", name, err)
 		}
 	}

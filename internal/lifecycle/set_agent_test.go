@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // setAgentFake has task 5, imported from Vikunja, with the agent
@@ -57,19 +57,19 @@ func TestSetAgentFailsPermanently(t *testing.T) {
 	f := setAgentFake(t)
 	ex := executor(f, nil)
 	project := action.New(action.SetAgent, action.TaskProject(3), "gpt-sol")
-	if applied, err := ex.Recover(ctx, project); !worker.IsPermanent(err) || applied {
+	if applied, err := ex.Recover(ctx, project); !outcome.IsPermanent(err) || applied {
 		t.Errorf("Recover on a project = %v, %v; want permanent, not applied", applied, err)
 	}
-	if err := ex.Execute(ctx, project); !worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, project); !outcome.IsPermanent(err) {
 		t.Errorf("Execute on a project: %v, want permanent", err)
 	}
 	missing := action.New(action.SetAgent, action.Task(404), "gpt-sol")
-	if err := ex.Execute(ctx, missing); !worker.IsPermanent(err) || !errors.Is(err, store.ErrNoTask) {
+	if err := ex.Execute(ctx, missing); !outcome.IsPermanent(err) || !errors.Is(err, store.ErrNoTask) {
 		t.Errorf("Execute on no task: %v, want permanent ErrNoTask", err)
 	}
 	ex.TaskAgents = nil
 	a := action.New(action.SetAgent, action.Task(5), "gpt-sol")
-	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) || !errors.Is(err, errNoTaskAgents) {
+	if err := ex.Execute(ctx, a); !outcome.IsPermanent(err) || !errors.Is(err, errNoTaskAgents) {
 		t.Errorf("no task rows: %v, want permanent %v", err, errNoTaskAgents)
 	}
 	if len(f.g.writes) != 0 || f.g.get(5).row.Agent != "claude-opus" {

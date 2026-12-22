@@ -9,9 +9,9 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // newTaskCmdKey is the command key of the create-task actions.
@@ -199,7 +199,7 @@ func TestCreateTaskCreatesNothingForAMissingRelation(t *testing.T) {
 	_, ex, g, _ := typedWorld(t)
 	spec := typedSpec()
 	spec.Relations = append(spec.Relations, route.NewTaskRelation{Kind: "related", Other: 99})
-	if err := ex.Execute(ctx, specAction(t, spec)); !worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, specAction(t, spec)); !outcome.IsPermanent(err) {
 		t.Fatalf("Execute = %v, want a permanent failure", err)
 	}
 	if len(g.ids()) != 0 {
@@ -233,17 +233,17 @@ func TestCreateTaskNeedsGordonAndItsQueue(t *testing.T) {
 	_, ex, _, _ := typedWorld(t)
 	ex.Gordon = nil
 	a := specAction(t, typedSpec())
-	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, a); !outcome.IsPermanent(err) {
 		t.Fatalf("Execute without Gordon = %v, want permanent", err)
 	}
-	if _, err := ex.Recover(ctx, a); !worker.IsPermanent(err) {
+	if _, err := ex.Recover(ctx, a); !outcome.IsPermanent(err) {
 		t.Fatalf("Recover without Gordon = %v, want permanent", err)
 	}
 	_, ex, _, _ = typedWorld(t)
 	ex.Starts = nil
 	spec := typedSpec()
 	spec.Then = route.ThenStart
-	if err := ex.Execute(ctx, specAction(t, spec)); !worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, specAction(t, spec)); !outcome.IsPermanent(err) {
 		t.Fatalf("Execute without a queue = %v, want permanent", err)
 	}
 }
@@ -254,15 +254,15 @@ func TestCreateTaskRefusesABadAction(t *testing.T) {
 	_, ex, _, _ := typedWorld(t)
 	a := specAction(t, typedSpec())
 	a.Target = action.Task(3)
-	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, a); !outcome.IsPermanent(err) {
 		t.Fatalf("task target: %v", err)
 	}
 	a.Target = action.TaskComment(9)
-	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, a); !outcome.IsPermanent(err) {
 		t.Fatalf("comment target: %v", err)
 	}
 	a = specAction(t, route.NewTaskSpec{Title: " "})
-	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, a); !outcome.IsPermanent(err) {
 		t.Fatalf("no title: %v", err)
 	}
 }
@@ -276,10 +276,10 @@ func TestCreateTaskRefusesAnUnknownFirstMessage(t *testing.T) {
 	spec.Then = "later"
 	a := specAction(t, spec)
 	want := `create-task then "later"`
-	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) || !strings.Contains(err.Error(), want) {
+	if err := ex.Execute(ctx, a); !outcome.IsPermanent(err) || !strings.Contains(err.Error(), want) {
 		t.Fatalf("Execute = %v, want the permanent %s", err, want)
 	}
-	if _, err := ex.Recover(ctx, a); !worker.IsPermanent(err) || !strings.Contains(err.Error(), want) {
+	if _, err := ex.Recover(ctx, a); !outcome.IsPermanent(err) || !strings.Contains(err.Error(), want) {
 		t.Fatalf("Recover = %v, want the permanent %s", err, want)
 	}
 	if len(starts.queued) != 0 {

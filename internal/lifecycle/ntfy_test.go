@@ -13,8 +13,8 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 const ntfyHead = "0123456789abcdef0123456789abcdef01234567"
@@ -107,7 +107,7 @@ func TestNotifyFailureIsRecordedAndRetried(t *testing.T) {
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
 	ex.Ntfy = n.publisher()
-	if err := ex.Execute(ctx, notifyAction()); err == nil || worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, notifyAction()); err == nil || outcome.IsPermanent(err) {
 		t.Fatalf("failed send: %v, want a retryable error", err)
 	}
 	n.status = http.StatusOK
@@ -182,7 +182,7 @@ func TestNotifyRefusesWhatWouldLeakTheToken(t *testing.T) {
 		clean.put(Task{ID: 5, ProjectID: 3})
 		ex := executor(clean, nil)
 		ex.Ntfy = p
-		if err := ex.Execute(ctx, notifyAction()); !worker.IsPermanent(err) || len(clean.sends.of(5, ntfyHead)) != 0 {
+		if err := ex.Execute(ctx, notifyAction()); !outcome.IsPermanent(err) || len(clean.sends.of(5, ntfyHead)) != 0 {
 			t.Errorf("%s: %v with sends %v, want permanent and nothing reserved", name, err, clean.sends.of(5, ntfyHead))
 		}
 	}
@@ -190,7 +190,7 @@ func TestNotifyRefusesWhatWouldLeakTheToken(t *testing.T) {
 	bad.Value = "fedcba9876543210"
 	ex = executor(f, nil)
 	ex.Ntfy = newNtfy(t, http.StatusOK).publisher()
-	if err := ex.Execute(ctx, bad); !worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, bad); !outcome.IsPermanent(err) {
 		t.Errorf("head and detail disagree: %v", err)
 	}
 }
@@ -255,7 +255,7 @@ func TestReadinessNoticesRenderAndDeduplicate(t *testing.T) {
 		action.Notice(action.Task(5), notice.RoundLimit, h.Detail())} {
 		f := newFake(t)
 		f.put(Task{ID: 5, ProjectID: 3})
-		if err := executor(f, nil).Execute(ctx, bad); !worker.IsPermanent(err) {
+		if err := executor(f, nil).Execute(ctx, bad); !outcome.IsPermanent(err) {
 			t.Errorf("%s %q: %v, want permanent", bad.Value, bad.Detail, err)
 		}
 	}
@@ -273,7 +273,7 @@ func TestNotifyNeverResendsARecordedSend(t *testing.T) {
 		ex := executor(f, nil)
 		ex.Ntfy = n.publisher()
 		err := ex.Execute(ctx, notifyAction())
-		if (err != nil) != c.permanent || worker.IsPermanent(err) != c.permanent || len(n.requests) != 1 {
+		if (err != nil) != c.permanent || outcome.IsPermanent(err) != c.permanent || len(n.requests) != 1 {
 			t.Errorf("%s: %v after %d sends, want permanent %v after 1", c.name, err, len(n.requests), c.permanent)
 		}
 		want := map[bool]store.NtfyOutcome{false: store.NtfyDelivered, true: store.NtfyPending}[c.permanent]
@@ -300,7 +300,7 @@ func TestNotifyFailureNotRecordedStopsTheHead(t *testing.T) {
 		ex := executor(f, nil)
 		ex.Ntfy = n.publisher()
 		err := ex.Execute(ctx, notifyAction())
-		if err == nil || worker.IsPermanent(err) != c.permanent {
+		if err == nil || outcome.IsPermanent(err) != c.permanent {
 			t.Errorf("%s: %v, want an error, permanent %v", c.name, err, c.permanent)
 		}
 		want := map[bool]store.NtfyOutcome{false: store.NtfyFailed, true: store.NtfyPending}[c.permanent]

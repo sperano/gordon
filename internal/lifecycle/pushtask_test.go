@@ -8,11 +8,11 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/pushtask"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 const (
@@ -140,7 +140,7 @@ func TestCreatePushTaskLegacyRead(t *testing.T) {
 	down := errors.New("db down")
 	g.failRead[2300] = down
 	a := action.PushTask(3, "agentshared", pushSHA)
-	if err := ex.Execute(ctx, a); !errors.Is(err, down) || worker.IsPermanent(err) || len(g.ids()) != 0 ||
+	if err := ex.Execute(ctx, a); !errors.Is(err, down) || outcome.IsPermanent(err) || len(g.ids()) != 0 ||
 		len(starts.queued) != 0 {
 		t.Fatalf("Execute = %v, %d tasks, queued %d; want a retryable failure creating nothing", err, len(g.ids()),
 			len(starts.queued))
@@ -215,7 +215,7 @@ func TestCreatePushTaskRefusals(t *testing.T) {
 			if c.edit != nil {
 				c.edit(ex)
 			}
-			if err := ex.Execute(ctx, c.a); !worker.IsPermanent(err) {
+			if err := ex.Execute(ctx, c.a); !outcome.IsPermanent(err) {
 				t.Fatalf("Execute = %v, want a permanent failure", err)
 			}
 			if len(g.ids()) != 0 {
@@ -232,7 +232,7 @@ func TestCreatePushTaskReadFails(t *testing.T) {
 	down := errors.New("db down")
 	g.fail = down
 	a := action.PushTask(3, "agentshared", pushSHA)
-	if err := ex.Execute(ctx, a); !errors.Is(err, down) || worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, a); !errors.Is(err, down) || outcome.IsPermanent(err) {
 		t.Fatalf("Execute = %v, want the retryable read failure", err)
 	}
 	if _, err := ex.Recover(ctx, a); !errors.Is(err, down) {

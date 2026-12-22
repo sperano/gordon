@@ -11,8 +11,8 @@ import (
 	"strings"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // Store is the part of the store the flag writes use.
@@ -67,7 +67,7 @@ func parse(a action.Action) (int64, bool, error) {
 	id, err := strconv.ParseInt(raw, 10, 64)
 	valid := a.Value == action.FlagOn || a.Value == action.FlagOff
 	if a.Kind != action.SetFixSuggestions || !ok || err != nil || id <= 0 || !valid {
-		return 0, false, worker.Permanent(fmt.Errorf("malformed fix-suggestions set: %s %s %q", a.Kind, a.Target,
+		return 0, false, outcome.Permanent(fmt.Errorf("malformed fix-suggestions set: %s %s %q", a.Kind, a.Target,
 			a.Value))
 	}
 	return id, a.Value == action.FlagOn, nil

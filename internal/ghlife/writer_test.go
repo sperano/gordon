@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/githubapp"
-	"github.com/sperano/gordon/internal/worker"
+	"github.com/sperano/gordon/internal/outcome"
 )
 
 type tokenErr struct{ err error }
@@ -53,10 +53,10 @@ func TestWriterClassifiesAnswers(t *testing.T) {
 			if !errors.As(err, &st) || st.Status != c.status || st.Message != "nope" {
 				t.Fatalf("error %v, want HTTP %d with GitHub's message", err, c.status)
 			}
-			if got := worker.IsAmbiguous(err); got != c.ambiguous {
+			if got := outcome.IsAmbiguous(err); got != c.ambiguous {
 				t.Errorf("ambiguous = %v, want %v (%v)", got, c.ambiguous, err)
 			}
-			if got := worker.IsPermanent(err); got != c.permanent {
+			if got := outcome.IsPermanent(err); got != c.permanent {
 				t.Errorf("permanent = %v, want %v (%v)", got, c.permanent, err)
 			}
 		})
@@ -71,11 +71,11 @@ func TestWriterTransportFailure(t *testing.T) {
 	srv.Close() // every connection is refused
 	w := &Writer{App: newFakeTokens(), BaseURL: srv.URL, HTTP: srv.Client()}
 	err := w.REST(context.Background(), Repo{owner, repoNm}, githubapp.Checks, http.MethodPost, "/x", nil, nil)
-	if !worker.IsAmbiguous(err) || worker.IsPermanent(err) {
+	if !outcome.IsAmbiguous(err) || outcome.IsPermanent(err) {
 		t.Errorf("failed write: %v, want ambiguous", err)
 	}
 	err = w.REST(context.Background(), Repo{owner, repoNm}, githubapp.Checks, http.MethodGet, "/x", nil, nil)
-	if err == nil || worker.IsAmbiguous(err) || worker.IsPermanent(err) {
+	if err == nil || outcome.IsAmbiguous(err) || outcome.IsPermanent(err) {
 		t.Errorf("failed read: %v, want a plain retried error", err)
 	}
 }
@@ -85,12 +85,12 @@ func newFakeTokens() TokenSource { return tokenErr{} }
 
 func TestWriterTokenRefusalIsPermanent(t *testing.T) {
 	w := &Writer{App: tokenErr{fmt.Errorf("%w: HTTP 422", githubapp.ErrRefused)}, BaseURL: "http://unused"}
-	if err := w.REST(context.Background(), Repo{owner, repoNm}, githubapp.Checks, http.MethodGet, "/x", nil, nil); !worker.IsPermanent(err) {
+	if err := w.REST(context.Background(), Repo{owner, repoNm}, githubapp.Checks, http.MethodGet, "/x", nil, nil); !outcome.IsPermanent(err) {
 		t.Errorf("refused token: %v, want permanent", err)
 	}
 	w.App = tokenErr{errors.New("github unreachable")}
 	if err := w.REST(context.Background(), Repo{owner, repoNm}, githubapp.Checks, http.MethodGet, "/x", nil, nil); err == nil ||
-		worker.IsPermanent(err) {
+		outcome.IsPermanent(err) {
 		t.Errorf("unreachable token service: %v, want a retried error", err)
 	}
 }

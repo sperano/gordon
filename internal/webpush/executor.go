@@ -8,8 +8,8 @@ import (
 	"strconv"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // MaxUnconfirmedSends bounds the sends of a notification to one
@@ -106,10 +106,10 @@ func message(n store.PushNote) (Message, error) {
 func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	note, ok := action.NotificationID(a.Target)
 	if !ok {
-		return worker.Permanent(fmt.Errorf("web push: target %q is no notification", a.Target))
+		return outcome.Permanent(fmt.Errorf("web push: target %q is no notification", a.Target))
 	}
 	if e.Pusher == nil {
-		return worker.Permanent(errNotConfigured)
+		return outcome.Permanent(errNotConfigured)
 	}
 	n, subs, states, err := e.read(ctx, note)
 	if err != nil || n == nil {
@@ -117,7 +117,7 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	}
 	m, err := message(*n)
 	if err != nil {
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	}
 	var errs []error
 	for _, sub := range subs {
@@ -143,7 +143,7 @@ func sendsError(errs []error) error {
 			return errors.Join(errs...)
 		}
 	}
-	return worker.Permanent(errors.Join(errs...))
+	return outcome.Permanent(errors.Join(errs...))
 }
 
 // refused reports a send the sender refused before making it, which
@@ -156,7 +156,7 @@ func refused(err error) bool {
 func (e *Executor) Recover(ctx context.Context, a action.Action) (bool, error) {
 	note, ok := action.NotificationID(a.Target)
 	if !ok {
-		return false, worker.Permanent(fmt.Errorf("web push: target %q is no notification", a.Target))
+		return false, outcome.Permanent(fmt.Errorf("web push: target %q is no notification", a.Target))
 	}
 	n, subs, states, err := e.read(ctx, note)
 	if err != nil || n == nil {
@@ -220,7 +220,7 @@ func (e *Executor) sendOne(ctx context.Context, note int64, sub store.PushSubscr
 	res, err := e.Pusher.Send(ctx, Subscription{Endpoint: sub.Endpoint, P256dh: sub.P256dh, Auth: sub.Auth}, m)
 	switch {
 	case errors.Is(err, ErrUnconfirmed):
-		return worker.Ambiguous(err)
+		return outcome.Ambiguous(err)
 	case err != nil:
 		return e.failed(ctx, note, sub.ID, attempt, err)
 	case res == Gone:

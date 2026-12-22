@@ -6,8 +6,8 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // recordMerged records the merged notice of the pull request ref on
@@ -201,7 +201,7 @@ func TestChainCycleNotice(t *testing.T) {
 		t.Fatalf("comments %+v, want one %s", cs, want)
 	}
 	bad := action.Notice(action.Task(40), notice.ChainCycle, "x")
-	if err := ex.Execute(ctx, bad); err == nil || !worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, bad); err == nil || !outcome.IsPermanent(err) {
 		t.Errorf("bad detail: %v, want a permanent error", err)
 	}
 }

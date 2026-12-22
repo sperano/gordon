@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/sperano/gordon/internal/action"
-	"github.com/sperano/gordon/internal/worker"
+	"github.com/sperano/gordon/internal/outcome"
 )
 
 // AccountStore is the part of the store the account writes use.
@@ -55,7 +55,7 @@ func accountTask(a action.Action) (int64, error) {
 	raw, ok := strings.CutPrefix(string(a.Target), action.TaskPrefix)
 	id, err := strconv.ParseInt(raw, 10, 64)
 	if a.Kind != action.SetAccount || !ok || err != nil || id <= 0 {
-		return 0, worker.Permanent(fmt.Errorf("malformed account set: %s %s %q", a.Kind, a.Target, a.Value))
+		return 0, outcome.Permanent(fmt.Errorf("malformed account set: %s %s %q", a.Kind, a.Target, a.Value))
 	}
 	return id, nil
 }

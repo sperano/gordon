@@ -19,11 +19,11 @@ import (
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/metrics"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/tasklabel"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // TaskAPI is the part of the Kelos Task API Gordon uses (kelos.Client).
@@ -159,7 +159,7 @@ func (e *Executor) createLocked(ctx context.Context, r store.SubmitRun) error {
 			// Queued behind other submissions, nothing sent: a deferral,
 			// not an ambiguous, counted attempt.
 			e.count(ResultAdmission)
-			return worker.Deferred(fmt.Errorf("waiting: %w", err), LimitAdmission, e.BusyDelay)
+			return outcome.Deferred(fmt.Errorf("waiting: %w", err), LimitAdmission, e.BusyDelay)
 		}
 		return err
 	}
@@ -168,7 +168,7 @@ func (e *Executor) createLocked(ctx context.Context, r store.SubmitRun) error {
 		return e.held(*hold)
 	case now.Stopped():
 		e.Log.Info("run stopped before its Task was created", "task", r.Name)
-		return worker.Cancelled(store.RunStopped)
+		return outcome.Cancelled(store.RunStopped)
 	case now.Submitted():
 		e.Log.Info("run already submitted by another submitter", "task", r.Name)
 		return nil
@@ -214,10 +214,10 @@ func (e *Executor) created(ctx context.Context, r store.SubmitRun, created kelos
 		return err
 	case kelos.IsAmbiguous(err):
 		e.count(ResultAmbiguous)
-		return worker.Ambiguous(err)
+		return outcome.Ambiguous(err)
 	case kelos.IsRefused(err):
 		e.count(ResultRefused)
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	default:
 		e.count(ResultError)
 		return err
@@ -232,7 +232,7 @@ func (e *Executor) created(ctx context.Context, r store.SubmitRun, created kelos
 func (e *Executor) Recover(ctx context.Context, a action.Action) (bool, error) {
 	r, err := e.run(ctx, a)
 	switch {
-	case worker.IsPermanent(err):
+	case outcome.IsPermanent(err):
 		return false, nil
 	case err != nil || r.Submitted():
 		return err == nil, err
@@ -245,16 +245,16 @@ func (e *Executor) Recover(ctx context.Context, a action.Action) (bool, error) {
 func (e *Executor) run(ctx context.Context, a action.Action) (store.SubmitRun, error) {
 	name, err := taskName(a)
 	if err != nil {
-		return store.SubmitRun{}, worker.Permanent(err)
+		return store.SubmitRun{}, outcome.Permanent(err)
 	}
 	r, err := e.Runs.RunToSubmit(ctx, name)
 	switch {
 	case errors.Is(err, store.ErrNoRun):
-		return r, worker.Permanent(fmt.Errorf("%s: %w", name, err))
+		return r, outcome.Permanent(fmt.Errorf("%s: %w", name, err))
 	case err != nil:
 		return r, err
 	case r.Task == nil:
-		return r, worker.Permanent(fmt.Errorf("%s: %w", name, ErrNoTask))
+		return r, outcome.Permanent(fmt.Errorf("%s: %w", name, ErrNoTask))
 	}
 	return r, nil
 }
@@ -270,7 +270,7 @@ func (e *Executor) existing(ctx context.Context, r store.SubmitRun) (bool, error
 		// The read itself is forbidden (RBAC, a bad token): retrying the
 		// submission cannot help.
 		e.count(ResultRefused)
-		return false, worker.Permanent(err)
+		return false, outcome.Permanent(err)
 	case err != nil:
 		return false, err
 	}
@@ -297,7 +297,7 @@ func (e *Executor) held(h Hold) error {
 		limit, result = LimitTask, ResultTask
 	}
 	e.count(result)
-	return worker.Deferred(errors.New(h.Message()), limit, e.BusyDelay)
+	return outcome.Deferred(errors.New(h.Message()), limit, e.BusyDelay)
 }
 
 // admit holds back a submission Kelos cannot run yet: another run answers
@@ -309,7 +309,7 @@ func (e *Executor) admit(ctx context.Context, r store.SubmitRun) (*Hold, error) 
 	if kelos.IsRefused(err) {
 		// The list is forbidden, as a refused lookup: dead-letter.
 		e.count(ResultRefused)
-		return nil, worker.Permanent(err)
+		return nil, outcome.Permanent(err)
 	}
 	if err != nil {
 		return nil, err

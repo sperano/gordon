@@ -20,10 +20,10 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 const mergeHead = "0123456789abcdef0123456789abcdef01234567"
@@ -168,7 +168,7 @@ func TestMergeLeavesWhatIsNotItsHead(t *testing.T) {
 	}
 	bad := mergeAction()
 	bad.Value = "not-a-sha"
-	if err := mergeExecutor(newMergeGitHub(t), nil).Execute(ctx, bad); !worker.IsPermanent(err) {
+	if err := mergeExecutor(newMergeGitHub(t), nil).Execute(ctx, bad); !outcome.IsPermanent(err) {
 		t.Errorf("bad head: %v", err)
 	}
 }
@@ -192,13 +192,13 @@ func TestMergeRefusalIsReported(t *testing.T) {
 	if n.Key != want.Key || n.Value != want.Value || n.Detail != want.Detail || n.Target != want.Target {
 		t.Errorf("notice %+v, want %+v", n, want)
 	}
-	if err := mergeExecutor(g, nil).Execute(ctx, mergeAction()); !worker.IsPermanent(err) ||
+	if err := mergeExecutor(g, nil).Execute(ctx, mergeAction()); !outcome.IsPermanent(err) ||
 		err.Error() != "permanent: merge refused: no task writer to report it" {
 		t.Errorf("refusal without a task writer: %v", err)
 	}
 	noTask := mergeAction()
 	noTask.Detail = ""
-	if err := mergeExecutor(g, v).Execute(ctx, noTask); !worker.IsPermanent(err) {
+	if err := mergeExecutor(g, v).Execute(ctx, noTask); !outcome.IsPermanent(err) {
 		t.Errorf("refusal without a task: %v", err)
 	}
 }
@@ -292,10 +292,10 @@ func TestReadsCheckRunsEveryPage(t *testing.T) {
 	if last != want || runs[0].Conclusion != "" {
 		t.Errorf("runs %+v ... %+v", runs[0], last)
 	}
-	if _, err := r.CheckRuns(ctx, "sperano/vigie", "../x"); !worker.IsPermanent(err) {
+	if _, err := r.CheckRuns(ctx, "sperano/vigie", "../x"); !outcome.IsPermanent(err) {
 		t.Errorf("bad SHA: %v", err)
 	}
-	if _, err := r.CheckRuns(ctx, "../vigie", mergeHead); !worker.IsPermanent(err) {
+	if _, err := r.CheckRuns(ctx, "../vigie", mergeHead); !outcome.IsPermanent(err) {
 		t.Errorf("bad repository: %v", err)
 	}
 }
@@ -417,7 +417,7 @@ func TestReadsParents(t *testing.T) {
 	if err != nil || !slices.Equal(got, []string{"aaaa", "bbbb"}) {
 		t.Errorf("Parents = %v, %v", got, err)
 	}
-	if _, err := r.Parents(ctx, "sperano/vigie", "../x"); !worker.IsPermanent(err) {
+	if _, err := r.Parents(ctx, "sperano/vigie", "../x"); !outcome.IsPermanent(err) {
 		t.Errorf("bad SHA: %v", err)
 	}
 }

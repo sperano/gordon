@@ -15,8 +15,8 @@ import (
 	"github.com/sperano/gordon/internal/buildcatalog"
 	"github.com/sperano/gordon/internal/buildqueue"
 	"github.com/sperano/gordon/internal/buildrequest"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // Queue is the part of the scheduler the executor uses:
@@ -39,11 +39,11 @@ type Executor struct {
 func (e Executor) Execute(ctx context.Context, a action.Action) error {
 	r, err := buildrequest.FromAction(a)
 	if err != nil {
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	}
 	_, _, err = e.Queue.Submit(ctx, Request(r))
 	if refused(err) {
-		return worker.Permanent(fmt.Errorf("queueing image build %s: %w", r.ID, err))
+		return outcome.Permanent(fmt.Errorf("queueing image build %s: %w", r.ID, err))
 	}
 	if err != nil {
 		return fmt.Errorf("queueing image build %s: %w", r.ID, err)
@@ -58,7 +58,7 @@ func (e Executor) Execute(ctx context.Context, a action.Action) error {
 func (e Executor) Recover(ctx context.Context, a action.Action) (bool, error) {
 	r, err := buildrequest.FromAction(a)
 	if err != nil {
-		return false, worker.Permanent(err)
+		return false, outcome.Permanent(err)
 	}
 	b, err := e.Queue.Get(ctx, r.ID)
 	switch {

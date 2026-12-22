@@ -8,8 +8,8 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/lifecycle/lifecycletest"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // TestNoticeListingAtThePageCap: a PR with exactly as many comments as
@@ -30,7 +30,7 @@ func TestNoticeListingAtThePageCap(t *testing.T) {
 	}
 	f.addComment(appBot, "one more")
 	_, err := e.Recover(ctx, a)
-	if !worker.IsPermanent(err) || err.Error() != "permanent: comments of sperano/vigie#4: over 10000, the notice cannot be checked" {
+	if !outcome.IsPermanent(err) || err.Error() != "permanent: comments of sperano/vigie#4: over 10000, the notice cannot be checked" {
 		t.Errorf("over the cap: %v, want the permanent over-the-cap refusal", err)
 	}
 }
@@ -43,7 +43,7 @@ func TestAmbiguousNoticeIsRecoveredByText(t *testing.T) {
 	e, _ := executor(f, failedRuns())
 	a := action.Notice(pr4, notice.Failed, runName)
 	f.failNext["comment"] = true
-	if err := e.Execute(ctx, a); !worker.IsAmbiguous(err) {
+	if err := e.Execute(ctx, a); !outcome.IsAmbiguous(err) {
 		t.Fatalf("lost answer: %v, want ambiguous", err)
 	}
 	if err := e.Execute(ctx, a); err != nil {

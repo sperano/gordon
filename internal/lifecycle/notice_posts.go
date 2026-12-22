@@ -6,8 +6,8 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // Thread is the task's thread in Gordon's transcript: its messages, as
@@ -86,7 +86,7 @@ func (e *Executor) postNotice(ctx context.Context, a action.Action) error {
 func (e *Executor) recordAgentReply(ctx context.Context, a action.Action, task int64) error {
 	r, err := notice.ParseAgentReply(a.Detail)
 	if err != nil {
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	}
 	return e.Thread.RecordKeyedEntry(ctx, store.TranscriptEntry{TaskID: task, Key: a.Key, Source: store.SourceGordon,
 		Kind: store.KindAgentReply, Author: r.Agent, Body: r.Text})

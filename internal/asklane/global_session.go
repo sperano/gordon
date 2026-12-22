@@ -10,9 +10,9 @@ import (
 	"github.com/sperano/gordon/internal/globalsession"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // RefreshTimeout bounds a template's refresh command: past it the turn
@@ -101,7 +101,7 @@ func (e *Executor) absent(ctx context.Context, q ask, err error) error {
 // for good is named instead.
 func (e *Executor) replaceHold(ctx context.Context, q ask, state store.GlobalSession, open bool) error {
 	want := globalsession.Desired(e.Global.Config, state)
-	hold := worker.Deferred(errReplacing, LimitSession, e.BusyDelay)
+	hold := outcome.Deferred(errReplacing, LimitSession, e.BusyDelay)
 	if !open {
 		reason, failed, err := e.replaceFailure(ctx, want)
 		if err != nil {
@@ -149,7 +149,7 @@ func (e *Executor) stillCurrent(ctx context.Context, q ask, s kelos.Session) err
 		return fmt.Errorf("reading session %s again: %w", q.session, err)
 	}
 	if err != nil || cur.Metadata.UID != s.Metadata.UID || cur.Metadata.DeletionTimestamp != "" {
-		return held(worker.Deferred(errReplacing, LimitSession, e.BusyDelay),
+		return held(outcome.Deferred(errReplacing, LimitSession, e.BusyDelay),
 			"Session %s was replaced while this ask waited for it.", q.session)
 	}
 	return nil

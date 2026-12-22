@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 )
 
 // errNoProviderExecutor defers an action whose provider has no writer in
@@ -24,7 +25,7 @@ func (b ByProvider) executor(a action.Action) (Executor, error) {
 	if ex, ok := b.Executors[provider(a.Target)]; ok {
 		return ex, nil
 	}
-	return nil, Deferred(errNoProviderExecutor, "", b.Delay)
+	return nil, outcome.Deferred(errNoProviderExecutor, "", b.Delay)
 }
 
 // Execute performs the action with its provider's executor.

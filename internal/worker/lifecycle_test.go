@@ -10,6 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/upstream"
@@ -137,8 +138,7 @@ func TestByProviderDefersAProviderWithoutWriter(t *testing.T) {
 	}
 	gh := action.New(action.AddLabel, action.PullRequest("o/r", 1), "x")
 	err := b.Execute(context.Background(), gh)
-	var d deferredError
-	if !errors.As(err, &d) || d.delay != time.Hour || len(v.executed) != 1 {
+	if d, ok := outcome.AsDeferral(err); !ok || d.Delay != time.Hour || len(v.executed) != 1 {
 		t.Fatalf("github write: %v, want deferred for an hour", err)
 	}
 	if applied, err := b.Recover(context.Background(), gh); applied || err != nil {

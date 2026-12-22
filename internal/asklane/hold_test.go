@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 const (
@@ -85,7 +85,7 @@ func TestHoldNoticeOfAMissingSession(t *testing.T) {
 	h := newHarness(readySession(), &fakeRuntime{})
 	h.kelos.getErr = &kelos.Error{Op: "get-session", Status: http.StatusNotFound}
 	err := h.ex.Execute(context.Background(), askAction(t))
-	if err == nil || err.Error() != "session ask-gordon not found" || worker.IsPermanent(err) {
+	if err == nil || err.Error() != "session ask-gordon not found" || outcome.IsPermanent(err) {
 		t.Fatalf("err %v, want the Session not found, retried", err)
 	}
 	expectNotices(t, h.store, holdNotice("1", "The ask is held: Session ask-gordon does not exist."))
@@ -240,7 +240,7 @@ func TestDeliveredNoticeFailures(t *testing.T) {
 			h.store.notices = []store.TranscriptEntry{holdNotice("1", "held")}
 			c.edit(h.store)
 			err := h.ex.Execute(context.Background(), askAction(t))
-			if err == nil || err.Error() != c.want || worker.IsPermanent(err) {
+			if err == nil || err.Error() != c.want || outcome.IsPermanent(err) {
 				t.Fatalf("err %v, want %q, retried", err, c.want)
 			}
 			expectEntries(t, h.store)

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/worker"
 )
 
@@ -44,7 +45,7 @@ func TestReadsCompareRefusesBadRefs(t *testing.T) {
 	r, seen := readsGitHub(t, nil)
 	for _, c := range [][3]string{{"sperano/vigie", "", mergeHead}, {"sperano/vigie", "main", "a..b"},
 		{"../x", "main", mergeHead}} {
-		if _, err := r.Compare(ctx, c[0], c[1], c[2]); !worker.IsPermanent(err) {
+		if _, err := r.Compare(ctx, c[0], c[1], c[2]); !outcome.IsPermanent(err) {
 			t.Errorf("%v: %v, want permanent", c, err)
 		}
 	}

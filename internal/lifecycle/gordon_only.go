@@ -8,8 +8,8 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // GordonOnlyTasks reads and writes the tasks (store.Store): every
@@ -49,7 +49,7 @@ func (e *Executor) task(ctx context.Context, id int64) (Task, error) {
 	case err != nil:
 		return Task{}, err
 	case !ok:
-		return Task{}, worker.Permanent(fmt.Errorf("task %d: %w", id, store.ErrNoTask))
+		return Task{}, outcome.Permanent(fmt.Errorf("task %d: %w", id, store.ErrNoTask))
 	}
 	return e.gordonTask(g), nil
 }
@@ -172,7 +172,7 @@ func (e *Executor) autoMergeSynced(ctx context.Context, id int64, title string) 
 // when the executor has none.
 func (e *Executor) requireGordon() error {
 	if e.Gordon == nil {
-		return worker.Permanent(errNoGordonTasks)
+		return outcome.Permanent(errNoGordonTasks)
 	}
 	return nil
 }
@@ -216,7 +216,7 @@ func (e *Executor) updates(ctx context.Context, a action.Action) ([]store.Delive
 		}
 		d, err := store.TaskUpdate(id, e.projectID(g.Row.Project), event.Synthetic{Requeue: a.Key})
 		if err != nil {
-			return nil, worker.Permanent(err)
+			return nil, outcome.Permanent(err)
 		}
 		out = append(out, d)
 	}
@@ -230,7 +230,7 @@ func (e *Executor) announced(ctx context.Context, a action.Action) (bool, error)
 		return err == nil, err
 	}
 	if e.Starts == nil {
-		return false, worker.Permanent(errNoAnnounceQueue)
+		return false, outcome.Permanent(errNoAnnounceQueue)
 	}
 	for _, d := range ds {
 		if queued, err := e.Starts.Queued(ctx, d.DeliveryKey); err != nil || !queued {
@@ -248,7 +248,7 @@ func (e *Executor) announce(ctx context.Context, a action.Action) error {
 		return err
 	}
 	if e.Starts == nil {
-		return worker.Permanent(errNoAnnounceQueue)
+		return outcome.Permanent(errNoAnnounceQueue)
 	}
 	_, err = e.Starts.Enqueue(ctx, ds)
 	return err

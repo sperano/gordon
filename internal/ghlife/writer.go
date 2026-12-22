@@ -24,8 +24,8 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/githubapp"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/upstream"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // maxResponseBytes caps one GitHub answer.
@@ -99,11 +99,11 @@ var ErrNotGitHub = errors.New("not a GitHub action")
 func ParseTarget(a action.Action) (Target, error) {
 	parts := strings.Split(string(a.Target), "/")
 	if len(parts) != 5 || parts[0] != upstream.ProviderGitHub {
-		return Target{}, worker.Permanent(fmt.Errorf("%w: %s", ErrNotGitHub, a.Target))
+		return Target{}, outcome.Permanent(fmt.Errorf("%w: %s", ErrNotGitHub, a.Target))
 	}
 	n, err := strconv.ParseInt(parts[4], 10, 64)
 	if err != nil || n <= 0 || !upstream.SafeRepository(parts[1]+"/"+parts[2]) {
-		return Target{}, worker.Permanent(fmt.Errorf("%w: %s", ErrNotGitHub, a.Target))
+		return Target{}, outcome.Permanent(fmt.Errorf("%w: %s", ErrNotGitHub, a.Target))
 	}
 	return Target{Repo: Repo{parts[1], parts[2]}, Kind: parts[3], N: n}, nil
 }
@@ -112,7 +112,7 @@ func ParseTarget(a action.Action) (Target, error) {
 func (w *Writer) token(ctx context.Context, r Repo, perms map[string]string) (string, error) {
 	t, err := w.App.Token(ctx, r.Name, perms)
 	if errors.Is(err, githubapp.ErrRefused) {
-		return "", worker.Permanent(err)
+		return "", outcome.Permanent(err)
 	}
 	return t, err
 }
@@ -127,13 +127,13 @@ func (w *Writer) do(ctx context.Context, token, method, path string, body, out a
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
-			return worker.Permanent(err)
+			return outcome.Permanent(err)
 		}
 		rd = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, w.BaseURL+path, rd)
 	if err != nil {
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	}
 	for k, v := range upstream.GitHubHeaders {
 		req.Header.Set(k, v)
@@ -143,7 +143,7 @@ func (w *Writer) do(ctx context.Context, token, method, path string, body, out a
 	resp, err := w.HTTP.Do(req)
 	if err != nil {
 		if write {
-			return worker.Ambiguous(err)
+			return outcome.Ambiguous(err)
 		}
 		return err
 	}
@@ -151,7 +151,7 @@ func (w *Writer) do(ctx context.Context, token, method, path string, body, out a
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if err != nil {
 		if write {
-			return worker.Ambiguous(err)
+			return outcome.Ambiguous(err)
 		}
 		return err
 	}
@@ -173,12 +173,12 @@ func classify(method, path string, resp *http.Response, write bool, data []byte,
 	limited := githubapp.RateLimited(resp)
 	switch {
 	case status >= http.StatusInternalServerError && write:
-		return worker.Ambiguous(st)
+		return outcome.Ambiguous(st)
 	case status >= http.StatusInternalServerError, status == http.StatusTooManyRequests,
 		status == http.StatusRequestTimeout, limited:
 		return st
 	case status >= http.StatusBadRequest:
-		return worker.Permanent(st)
+		return outcome.Permanent(st)
 	case out == nil:
 		return nil
 	}

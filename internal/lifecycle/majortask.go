@@ -10,10 +10,10 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/renovate"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // PullRequests reads a fresh GitHub pull request
@@ -47,14 +47,14 @@ func (e *Executor) majorPlan(a action.Action) (majorPlan, error) {
 	number, nerr := strconv.Atoi(num)
 	switch {
 	case kind != targetProject:
-		return majorPlan{}, worker.Permanent(fmt.Errorf("%s needs a project target: %s", a.Kind, a.Target))
+		return majorPlan{}, outcome.Permanent(fmt.Errorf("%s needs a project target: %s", a.Kind, a.Target))
 	case !ok:
-		return majorPlan{}, worker.Permanent(fmt.Errorf("no major-task rule for %q", a.Value))
+		return majorPlan{}, outcome.Permanent(fmt.Errorf("no major-task rule for %q", a.Value))
 	case rule.ProjectID != project:
-		return majorPlan{}, worker.Permanent(fmt.Errorf("major tasks of %s go to project %d, not %d",
+		return majorPlan{}, outcome.Permanent(fmt.Errorf("major tasks of %s go to project %d, not %d",
 			rule.Repository, rule.ProjectID, project))
 	case !found || nerr != nil || number <= 0 || !strings.Contains(key, "@"):
-		return majorPlan{}, worker.Permanent(fmt.Errorf("%s detail %q is not <number>:<package>@<major>", a.Kind, a.Detail))
+		return majorPlan{}, outcome.Permanent(fmt.Errorf("%s detail %q is not <number>:<package>@<major>", a.Kind, a.Detail))
 	}
 	return majorPlan{rule: rule, project: project, number: number, key: key}, nil
 }
@@ -81,7 +81,7 @@ var errNoMajorRows = errors.New("no major task rows")
 // mark that Gordon's user created (a pasted mark counts for nothing).
 func (e *Executor) majorTaskExists(ctx context.Context, plan majorPlan) (bool, error) {
 	if e.MajorRows == nil {
-		return false, worker.Permanent(errNoMajorRows)
+		return false, outcome.Permanent(errNoMajorRows)
 	}
 	mark := renovate.Mark(plan.rule.Repository, plan.key)
 	// The description holds the mark HTML-escaped (renovate.HasMark).
@@ -121,7 +121,7 @@ func (e *Executor) createMajorTask(ctx context.Context, a action.Action) error {
 		return err
 	}
 	if e.PRs == nil {
-		return worker.Permanent(errNoPullRequests)
+		return outcome.Permanent(errNoPullRequests)
 	}
 	if err := e.requireGordon(); err != nil {
 		return err

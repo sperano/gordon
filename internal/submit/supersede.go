@@ -10,9 +10,9 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/tasklabel"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // The role of a review Task (reviewspawners.yaml, supersede_reviews.py)
@@ -48,7 +48,7 @@ type Superseder struct {
 func (s *Superseder) run(a action.Action) (string, error) {
 	parts := strings.Split(string(a.Target), "/")
 	if a.Kind != action.SupersedeReviews || len(parts) != 3 || parts[0] != "kelos" || parts[2] == "" {
-		return "", worker.Permanent(fmt.Errorf("not a review supersede: %s %s", a.Kind, a.Target))
+		return "", outcome.Permanent(fmt.Errorf("not a review supersede: %s %s", a.Kind, a.Target))
 	}
 	return parts[2], nil
 }

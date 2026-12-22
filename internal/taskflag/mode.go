@@ -10,10 +10,10 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // ModeStore is the part of the store the mode writes use.
@@ -69,7 +69,7 @@ func parseMode(a action.Action) (int64, store.TaskMode, string, error) {
 	valid := mode == event.SetModeDo && target == "" ||
 		mode == event.SetModeOps && slices.Contains(profile.OpsTargets, profile.OpsTarget(target))
 	if a.Kind != action.SetMode || !ok || err != nil || id <= 0 || !valid {
-		return 0, "", "", worker.Permanent(fmt.Errorf("malformed mode set: %s %s %q", a.Kind, a.Target, a.Value))
+		return 0, "", "", outcome.Permanent(fmt.Errorf("malformed mode set: %s %s %q", a.Kind, a.Target, a.Value))
 	}
 	return id, store.TaskMode(mode), target, nil
 }

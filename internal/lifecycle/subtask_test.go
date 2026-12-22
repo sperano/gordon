@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 const subtaskKey = "mcp-create_subtask-r1"
@@ -99,20 +99,20 @@ func TestCreateSubtaskFailures(t *testing.T) {
 	noKey.Value, garbled.Detail, project.Target = "", "{", action.TaskProject(3)
 	for name, a := range map[string]action.Action{"no title": subtaskAction(t, " "), "no key": noKey,
 		"garbled": garbled, "project target": project} {
-		if err := ex.Execute(ctx, a); !worker.IsPermanent(err) || len(g.ids()) != 0 {
+		if err := ex.Execute(ctx, a); !outcome.IsPermanent(err) || len(g.ids()) != 0 {
 			t.Fatalf("%s: %v, %d tasks; want a permanent failure creating nothing", name, err, len(g.ids()))
 		}
 	}
 	down := errors.New("db down")
 	g.failCreate = down
-	if err := ex.Execute(ctx, subtaskAction(t, "Child")); !errors.Is(err, down) || worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, subtaskAction(t, "Child")); !errors.Is(err, down) || outcome.IsPermanent(err) {
 		t.Fatalf("create down: %v", err)
 	}
 	ex.Gordon = nil
-	if err := ex.Execute(ctx, subtaskAction(t, "Child")); !worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, subtaskAction(t, "Child")); !outcome.IsPermanent(err) {
 		t.Fatalf("no store: %v", err)
 	}
-	if _, err := ex.Recover(ctx, subtaskAction(t, "Child")); !worker.IsPermanent(err) {
+	if _, err := ex.Recover(ctx, subtaskAction(t, "Child")); !outcome.IsPermanent(err) {
 		t.Fatalf("Recover without a store: %v", err)
 	}
 }

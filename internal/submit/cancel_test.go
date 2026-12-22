@@ -12,10 +12,10 @@ import (
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/kelos/kelostest"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/tasklabel"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 func agentTask(name, task, role, phase string) kelos.Task {
@@ -206,7 +206,7 @@ func TestCancelNeverDeletesATaskRecreatedSinceTheList(t *testing.T) {
 	err := c.Execute(ctx, cancelOf("7"))
 	var ke *kelos.Error
 	if !errors.As(err, &ke) || ke.Status != http.StatusConflict || ke.Reason != kelostest.ReasonConflict ||
-		worker.IsPermanent(err) {
+		outcome.IsPermanent(err) {
 		t.Fatalf("Execute = %v, want a retried Conflict", err)
 	}
 	if got := e.kelos.Deletes(); len(got) != 0 {
@@ -277,7 +277,7 @@ func TestUncheckedRunCancelledDuringAdmissionIsNotCreated(t *testing.T) {
 	storetest.Exec(t, e.dbURL, `UPDATE runs SET task = task #- '{spec,branch}'`)
 	e.exec.Runs = cancelOnAdmission{Store: e.store, name: name}
 	err := e.exec.Execute(ctx, action.New(action.SubmitTask, action.KelosTask("kelos-agents", name), ""))
-	if !worker.IsCancelled(err) {
+	if !outcome.IsCancelled(err) {
 		t.Fatalf("Execute = %v, want cancelled", err)
 	}
 	if creates := e.kelos.Creates(); len(creates) != 0 {
@@ -344,7 +344,7 @@ func TestCancelRefusesOtherTargets(t *testing.T) {
 	for _, target := range []action.Target{"task/comment/7", "vikunja/task/7"} {
 		err := c.Execute(ctx, action.New(action.CancelRun, target, ""))
 		want := "permanent: malformed run cancellation: cancel-run " + string(target)
-		if !worker.IsPermanent(err) || err.Error() != want {
+		if !outcome.IsPermanent(err) || err.Error() != want {
 			t.Errorf("Execute(%s) = %v, want permanent %q", target, err, want)
 		}
 	}
@@ -379,7 +379,7 @@ func TestCancelListFailure(t *testing.T) {
 			e.kelos.Put(agentTask("vik-7-gordon-impl-opus", "7", "", kelos.PhaseRunning))
 			c := &Canceller{Store: e.store, Kelos: listFails{Deleter: e.api, err: f.err}}
 			a := cancelOf("7", "vik-7-gordon-impl-opus")
-			if err := c.Execute(ctx, a); !errors.Is(err, f.err) || worker.IsPermanent(err) != f.permanent {
+			if err := c.Execute(ctx, a); !errors.Is(err, f.err) || outcome.IsPermanent(err) != f.permanent {
 				t.Fatalf("Execute = %v, want %v, permanent %v", err, f.err, f.permanent)
 			}
 			if applied, err := c.Recover(ctx, a); applied || !errors.Is(err, f.err) {
@@ -409,7 +409,7 @@ func TestCancelDeleteFailure(t *testing.T) {
 			e.kelos.Put(agentTask("vik-7-gordon-impl-opus", "7", "", kelos.PhaseRunning))
 			c := &Canceller{Store: e.store, Kelos: deleteFails{Deleter: e.api, err: f.err}}
 			err := c.Execute(ctx, cancelOf("7", "vik-7-gordon-impl-opus"))
-			if !errors.Is(err, f.err) || worker.IsPermanent(err) != f.permanent {
+			if !errors.Is(err, f.err) || outcome.IsPermanent(err) != f.permanent {
 				t.Fatalf("Execute = %v, want %v, permanent %v", err, f.err, f.permanent)
 			}
 		})

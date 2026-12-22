@@ -10,9 +10,9 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // LimitSession is the deferred_total limit label of a replace waiting
@@ -68,10 +68,10 @@ type Executor struct {
 func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	var spec Spec
 	if err := json.Unmarshal([]byte(a.Detail), &spec); err != nil || spec.Template == "" {
-		return worker.Permanent(fmt.Errorf("replace %q: bad detail", a.Key))
+		return outcome.Permanent(fmt.Errorf("replace %q: bad detail", a.Key))
 	}
 	if !e.Global.Managed() {
-		return worker.Permanent(errors.New("the global session has no templates"))
+		return outcome.Permanent(errors.New("the global session has no templates"))
 	}
 	return e.Store.WithTargetLock(ctx, string(a.Target), func(ctx context.Context) error {
 		return e.replace(ctx, spec)
@@ -122,18 +122,18 @@ func (e *Executor) create(ctx context.Context, want Spec, revision int64) error 
 	}
 	t, ok := e.Global.Template(want.Template)
 	if !ok {
-		return worker.Permanent(fmt.Errorf("no template %s", want.Template))
+		return outcome.Permanent(fmt.Errorf("no template %s", want.Template))
 	}
 	obj, err := Render(e.Global, t, revision)
 	if err != nil {
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	}
 	s, err := e.Kelos.CreateSession(ctx, obj)
 	switch {
 	case kelos.IsAlreadyExists(err):
 		return e.wait(errTaken)
 	case kelos.IsRefused(err):
-		return worker.Permanent(fmt.Errorf("creating session %s: %w", e.Global.Name, err))
+		return outcome.Permanent(fmt.Errorf("creating session %s: %w", e.Global.Name, err))
 	case err != nil:
 		return fmt.Errorf("creating session %s: %w", e.Global.Name, err)
 	}
@@ -142,7 +142,7 @@ func (e *Executor) create(ctx context.Context, want Spec, revision int64) error 
 }
 
 // wait defers the replace by BusyDelay, no attempt counted.
-func (e *Executor) wait(err error) error { return worker.Deferred(err, LimitSession, e.BusyDelay) }
+func (e *Executor) wait(err error) error { return outcome.Deferred(err, LimitSession, e.BusyDelay) }
 
 func (e *Executor) log() *slog.Logger {
 	if e.Log == nil {

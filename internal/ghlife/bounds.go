@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // BoundsStore reads what the conflict runs' bounds count.
@@ -63,7 +63,7 @@ func (b *ConflictBounds) hold(ctx context.Context) error {
 			return fmt.Errorf("github rate limits: %w", err)
 		}
 		if l, low := lowBudget(limits, b.RateFloor, b.now()); low {
-			return worker.Deferred(fmt.Errorf("GitHub core budget %d below its floor %d until %s", l.Remaining,
+			return outcome.Deferred(fmt.Errorf("GitHub core budget %d below its floor %d until %s", l.Remaining,
 				b.RateFloor, l.ResetsAt.UTC().Format(time.RFC3339)), DeferRateFloor, b.Delay)
 		}
 	}
@@ -75,7 +75,7 @@ func (b *ConflictBounds) hold(ctx context.Context) error {
 		return fmt.Errorf("conflict runs in flight: %w", err)
 	}
 	if n >= b.MaxRuns {
-		return worker.Deferred(errors.New("conflict runs at their cap"), DeferCap, b.Delay)
+		return outcome.Deferred(errors.New("conflict runs at their cap"), DeferCap, b.Delay)
 	}
 	return nil
 }

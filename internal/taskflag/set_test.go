@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // fakeFlags is a store of fix-suggestions flags by Gordon id; a
@@ -100,10 +100,10 @@ func TestSetRefusesOtherActions(t *testing.T) {
 		action.New(action.SetFixSuggestions, action.Task(7), "maybe"),
 	} {
 		// Permanent: the outbox never retries a malformed action.
-		if err := c.Execute(context.Background(), a); !worker.IsPermanent(err) {
+		if err := c.Execute(context.Background(), a); !outcome.IsPermanent(err) {
 			t.Errorf("Execute(%s) = %v, want a permanent error", a.Key, err)
 		}
-		if _, err := c.Recover(context.Background(), a); !worker.IsPermanent(err) {
+		if _, err := c.Recover(context.Background(), a); !outcome.IsPermanent(err) {
 			t.Errorf("Recover(%s) = %v, want a permanent error", a.Key, err)
 		}
 	}

@@ -3,7 +3,6 @@ package worker
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -14,6 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/logging"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 )
@@ -103,7 +103,7 @@ func TestAmbiguousWriteThatLandedIsNotRepeated(t *testing.T) {
 	p := newProvider()
 	p.execute = func(a action.Action) error {
 		p.applied[a.Key]++ // the Task was created, the response lost
-		return Ambiguous(errors.New("timeout reading the response"))
+		return outcome.Ambiguous(errors.New("timeout reading the response"))
 	}
 	e, o := outboxEnv(t, p)
 	perform(t, o)
@@ -127,7 +127,7 @@ func TestAmbiguousWriteThatLandedIsNotRepeated(t *testing.T) {
 
 func TestAmbiguousWriteThatDidNotLandIsMadeAgain(t *testing.T) {
 	p := newProvider()
-	p.execute = func(action.Action) error { return Ambiguous(errors.New("connection reset")) }
+	p.execute = func(action.Action) error { return outcome.Ambiguous(errors.New("connection reset")) }
 	e, o := outboxEnv(t, p)
 	perform(t, o)
 	p.execute = nil
@@ -140,7 +140,7 @@ func TestAmbiguousWriteThatDidNotLandIsMadeAgain(t *testing.T) {
 
 func TestRecoveryFailureNeverWritesBlind(t *testing.T) {
 	p := newProvider()
-	p.execute = func(action.Action) error { return Ambiguous(errors.New("timeout")) }
+	p.execute = func(action.Action) error { return outcome.Ambiguous(errors.New("timeout")) }
 	e, o := outboxEnv(t, p)
 	perform(t, o)
 	p.recoverEr = errors.New("kelos api unavailable")
@@ -187,7 +187,7 @@ func TestTransientFailureRetriesWithoutRecovery(t *testing.T) {
 
 func TestPermanentFailureDeadLetters(t *testing.T) {
 	p := newProvider()
-	p.execute = func(action.Action) error { return Permanent(errors.New("422 invalid")) }
+	p.execute = func(action.Action) error { return outcome.Permanent(errors.New("422 invalid")) }
 	e, o := outboxEnv(t, p)
 	perform(t, o)
 	if st, _, msg := e.actionRow(t); st != store.ActionFailed || msg != "permanent: 422 invalid" {
@@ -197,7 +197,7 @@ func TestPermanentFailureDeadLetters(t *testing.T) {
 
 func TestCancelledWriteIsDoneAsCancelled(t *testing.T) {
 	p := newProvider()
-	p.execute = func(action.Action) error { return Cancelled("run stopped") }
+	p.execute = func(action.Action) error { return outcome.Cancelled("run stopped") }
 	e, o := outboxEnv(t, p)
 	perform(t, o)
 	if st, attempts, msg := e.actionRow(t); st != store.ActionDone || attempts != 1 || msg != "cancelled: run stopped" {
@@ -322,7 +322,7 @@ func TestActionWithoutScopeTakesNoProjectSlot(t *testing.T) {
 
 func TestAmbiguousAtMaxAttemptsIsDeadLetteredAsUnknown(t *testing.T) {
 	p := newProvider()
-	p.execute = func(action.Action) error { return Ambiguous(errors.New("timeout")) }
+	p.execute = func(action.Action) error { return outcome.Ambiguous(errors.New("timeout")) }
 	p.recoverEr = errors.New("kelos api unavailable")
 	e, o := outboxEnv(t, p)
 	for range testMaxAttempts {
@@ -338,17 +338,7 @@ func TestAmbiguousAtMaxAttemptsIsDeadLetteredAsUnknown(t *testing.T) {
 	}
 }
 
-func TestErrorClassification(t *testing.T) {
-	base := errors.New("x")
-	if !isAmbiguous(Ambiguous(base)) || IsPermanent(Ambiguous(base)) || !errors.Is(Ambiguous(base), base) {
-		t.Fatal("Ambiguous misclassified or does not unwrap")
-	}
-	if !IsPermanent(Permanent(base)) || isAmbiguous(Permanent(base)) || !errors.Is(Permanent(base), base) {
-		t.Fatal("Permanent misclassified or does not unwrap")
-	}
-	if isAmbiguous(base) || IsPermanent(base) {
-		t.Fatal("plain error classified")
-	}
+func TestProviderOfTarget(t *testing.T) {
 	if provider(action.KelosTask("ns", "n")) != "kelos" || provider(action.Task(1)) != "task" ||
 		provider(action.TaskProject(1)) != "task" {
 		t.Fatal("provider of target")
@@ -389,7 +379,7 @@ func TestHungWriteIsCutWithinTheLeaseAsAmbiguous(t *testing.T) {
 	o := &Outbox{LeaseTTL: attemptTTL}
 	start := time.Now()
 	result, err := o.attempt(ctx, h, store.ClaimedAction{})
-	if result != ResultAmbiguous || !isAmbiguous(err) || !errors.Is(err, context.DeadlineExceeded) {
+	if result != ResultAmbiguous || !outcome.IsAmbiguous(err) || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("hung write = %s, %v; want ambiguous wrapping the deadline", result, err)
 	}
 	if len(h.deadlines) != 1 || !h.deadlines[0].Before(start.Add(attemptTTL)) {
@@ -415,7 +405,7 @@ func TestRefusedWriteBeforeTheDeadlineRetries(t *testing.T) {
 	refused := errors.New("rate limited")
 	p.execute = func(action.Action) error { return refused }
 	o := &Outbox{LeaseTTL: testTTL}
-	if result, err := o.attempt(ctx, p, store.ClaimedAction{}); result != ResultRetry || !errors.Is(err, refused) || isAmbiguous(err) {
+	if result, err := o.attempt(ctx, p, store.ClaimedAction{}); result != ResultRetry || !errors.Is(err, refused) || outcome.IsAmbiguous(err) {
 		t.Fatalf("refused write = %s, %v; want a plain retry", result, err)
 	}
 }
@@ -431,7 +421,7 @@ func (e *env) nextAttemptIn(t *testing.T) time.Duration {
 func TestDeferredWriteStaysQueuedWithoutAnAttempt(t *testing.T) {
 	p := newProvider()
 	p.execute = func(action.Action) error {
-		return Deferred(errors.New("variant claude-opus runs 4 of 4"), "variant", 5*time.Minute)
+		return outcome.Deferred(errors.New("variant claude-opus runs 4 of 4"), "variant", 5*time.Minute)
 	}
 	e, o := outboxEnv(t, p)
 	perform(t, o)
@@ -452,7 +442,7 @@ func TestDeferredWriteStaysQueuedWithoutAnAttempt(t *testing.T) {
 
 func TestDeferredWithoutDelayTakesDeferDelay(t *testing.T) {
 	p := newProvider()
-	p.execute = func(action.Action) error { return Deferred(errors.New("branch held"), "branch", 0) }
+	p.execute = func(action.Action) error { return outcome.Deferred(errors.New("branch held"), "branch", 0) }
 	e, o := outboxEnv(t, p)
 	perform(t, o)
 	if d := e.nextAttemptIn(t); d <= 0 || d > o.DeferDelay {
@@ -462,10 +452,10 @@ func TestDeferredWithoutDelayTakesDeferDelay(t *testing.T) {
 
 func TestDeferredAfterAnAmbiguousWriteStillRecovers(t *testing.T) {
 	p := newProvider()
-	p.execute = func(action.Action) error { return Ambiguous(errors.New("timeout")) }
+	p.execute = func(action.Action) error { return outcome.Ambiguous(errors.New("timeout")) }
 	e, o := outboxEnv(t, p)
 	perform(t, o)
-	p.execute = func(action.Action) error { return Deferred(errors.New("branch held"), "branch", time.Second) }
+	p.execute = func(action.Action) error { return outcome.Deferred(errors.New("branch held"), "branch", time.Second) }
 	e.due(t)
 	perform(t, o)
 	if st, attempts, _ := e.actionRow(t); st != store.ActionAmbiguous || attempts != 1 || p.recovers != 1 {
@@ -489,7 +479,7 @@ func heldLines(e *env) int {
 func TestFirstDeferralIsLoggedAtInfo(t *testing.T) {
 	p := newProvider()
 	reason := "variant claude-opus runs 4 of 4"
-	p.execute = func(action.Action) error { return Deferred(errors.New(reason), "variant", time.Second) }
+	p.execute = func(action.Action) error { return outcome.Deferred(errors.New(reason), "variant", time.Second) }
 	e, o := outboxEnv(t, p)
 	perform(t, o)
 	if n := heldLines(e); n != 1 || !strings.Contains(e.logs.String(), `"reason":"variant claude-opus runs 4 of 4"`) {
@@ -505,16 +495,5 @@ func TestFirstDeferralIsLoggedAtInfo(t *testing.T) {
 	perform(t, o)
 	if n := heldLines(e); n != 2 {
 		t.Fatalf("%d held lines after a new reason, want two", n)
-	}
-}
-
-// TestDeferredLimitNamesTheLimit: a deferral, wrapped or not, tells its
-// limit; any other error is no deferral.
-func TestDeferredLimitNamesTheLimit(t *testing.T) {
-	if l, ok := DeferredLimit(fmt.Errorf("held: %w", Deferred(errors.New("cap"), "cap", 0))); !ok || l != "cap" {
-		t.Errorf("DeferredLimit = %q, %v; want cap", l, ok)
-	}
-	if _, ok := DeferredLimit(errors.New("plain")); ok {
-		t.Error("a plain error read as a deferral")
 	}
 }

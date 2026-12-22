@@ -7,9 +7,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // proposalLinkCall is one LinkProposal call: the proposal's key and the
@@ -132,7 +132,7 @@ func TestCreateTaskSkipsAnUncreatedRejectedProposal(t *testing.T) {
 	}
 	ex, _, _, proposals, spec := proposalWorld(t, route.ProposalApproved)
 	delete(proposals.links, newTaskCmdKey)
-	if err := ex.Execute(ctx, specAction(t, spec)); !worker.IsPermanent(err) || !errors.Is(err, store.ErrNoProposal) {
+	if err := ex.Execute(ctx, specAction(t, spec)); !outcome.IsPermanent(err) || !errors.Is(err, store.ErrNoProposal) {
 		t.Fatalf("unknown proposal: %v", err)
 	}
 }

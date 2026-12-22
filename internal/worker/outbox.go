@@ -1,8 +1,12 @@
+// Package worker decides stored deliveries and performs the actions of
+// the decisions Gordon executes. Each piece claims its rows under a lease
+// (see package store), so any number of worker replicas may run, and one
+// that dies mid-item leaves the row to the next claim once its lease
+// expires.
 package worker
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"strings"
 	"sync"
@@ -11,15 +15,16 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/logging"
 	"github.com/sperano/gordon/internal/metrics"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
 )
 
 // Executor performs one kind of action against its provider.
 //
 // Execute makes the write. It returns nil when the provider confirmed it,
-// an error wrapped by Ambiguous when the write may have reached the
+// an error wrapped by outcome.Ambiguous when the write may have reached the
 // provider without a confirmation (a timeout or a lost connection after
-// sending, a 5xx to a non-idempotent call), an error wrapped by Permanent
+// sending, a 5xx to a non-idempotent call), an error wrapped by outcome.Permanent
 // when retrying cannot help (the target is gone, the provider refused the
 // request as invalid), and any other error when the write certainly did
 // not happen (refused before sending, rate limited).
@@ -31,76 +36,11 @@ import (
 // outcome unknown: the action stays ambiguous and is never written blind.
 //
 // A write the provider cannot take yet (a full limit, a held branch)
-// returns Deferred: the action stays queued without counting an attempt.
+// returns outcome.Deferred: the action stays queued without counting an attempt.
 type Executor interface {
 	Execute(ctx context.Context, a action.Action) error
 	Recover(ctx context.Context, a action.Action) (applied bool, err error)
 }
-
-type ambiguousError struct{ err error }
-
-func (e ambiguousError) Error() string { return "ambiguous: " + e.err.Error() }
-func (e ambiguousError) Unwrap() error { return e.err }
-
-type permanentError struct{ err error }
-
-func (e permanentError) Error() string { return "permanent: " + e.err.Error() }
-func (e permanentError) Unwrap() error { return e.err }
-
-// deferredError is a write not attempted because the provider is busy
-// for it (a limit or a lock outside this process).
-type deferredError struct {
-	err   error
-	limit string
-	delay time.Duration
-}
-
-func (e deferredError) Error() string { return "deferred: " + e.err.Error() }
-func (e deferredError) Unwrap() error { return e.err }
-
-// Deferred marks err as a write not made because the provider cannot
-// take it now (a full Kelos concurrency limit, a branch held by another
-// Task): the action stays queued with its attempts unchanged, due again
-// after delay (the outbox's DeferDelay when <= 0), and limit names the
-// deferred_total limit label.
-func Deferred(err error, limit string, delay time.Duration) error {
-	return deferredError{err: err, limit: limit, delay: delay}
-}
-
-// DeferredLimit is the limit a Deferred err names, false for an error
-// that is no deferral.
-func DeferredLimit(err error) (string, bool) {
-	d, ok := errors.AsType[deferredError](err)
-	return d.limit, ok
-}
-
-// cancelledError is a write not made because what it served was stopped
-// meanwhile (a run cancelled under the admission lock).
-type cancelledError struct{ reason string }
-
-func (e cancelledError) Error() string { return "cancelled: " + e.reason }
-
-// Cancelled reports a write not made, and never to be made, because what
-// it served was stopped: the action is done as cancelled, which cancels
-// the actions waiting for it.
-func Cancelled(reason string) error { return cancelledError{reason} }
-
-// Ambiguous marks err as an outcome that may have applied the write.
-func Ambiguous(err error) error { return ambiguousError{err} }
-
-// Permanent marks err as a refusal retrying cannot change.
-func Permanent(err error) error { return permanentError{err} }
-
-// IsCancelled reports whether err, or an error it wraps, is Cancelled.
-func IsCancelled(err error) bool { return errors.As(err, new(cancelledError)) }
-
-func isAmbiguous(err error) bool { return errors.As(err, new(ambiguousError)) }
-
-// IsAmbiguous reports an error marked Ambiguous: the write may have applied.
-func IsAmbiguous(err error) bool { return isAmbiguous(err) }
-
-// IsPermanent reports whether err, or an error it wraps, is Permanent.
-func IsPermanent(err error) bool { return errors.As(err, new(permanentError)) }
 
 // Action results, the action_attempts_total result label.
 const (
@@ -144,7 +84,7 @@ type Outbox struct {
 	Concurrency int
 	LeaseTTL    time.Duration
 	MaxAttempts int
-	Backoff     Backoff
+	Backoff     outcome.Backoff
 	// Providers limits actions in flight per provider (the target's
 	// first segment: task, github, kelos); Projects per project, keyed
 	// on the inbox scope like the processor's, so they share one cap.
@@ -201,18 +141,18 @@ func (o *Outbox) Perform(ctx context.Context, c store.ClaimedAction) {
 	start := time.Now()
 	result, err := o.attempt(ctx, ex, c)
 	o.Metrics.ActionDuration.WithLabelValues(kind).Observe(time.Since(start).Seconds())
-	if d, ok := errors.AsType[deferredError](err); ok && result == ResultDeferred {
-		delay := d.delay
+	if d, ok := outcome.AsDeferral(err); ok && result == ResultDeferred {
+		delay := d.Delay
 		if delay <= 0 {
 			delay = o.DeferDelay
 		}
-		reason := logging.Scrub(d.err.Error())
+		reason := logging.Scrub(d.Reason.Error())
 		if reason != c.LastError {
 			// The first deferral of this hold (a new reason since the
 			// last one): later retries for the same reason stay at debug.
-			log.Info("action held back", "reason", reason, "limit", d.limit, "delay", delay.String())
+			log.Info("action held back", "reason", reason, "limit", d.Limit, "delay", delay.String())
 		}
-		o.deferAction(ctx, log, c, kind, d.limit, delay, reason)
+		o.deferAction(ctx, log, c, kind, d.Limit, delay, reason)
 		return
 	}
 	o.finish(ctx, log, c, kind, result, err)
@@ -232,7 +172,7 @@ func (o *Outbox) attempt(ctx context.Context, ex Executor, c store.ClaimedAction
 		switch {
 		case err != nil:
 			// Still unknown whether the write happened: never write blind.
-			return ResultAmbiguous, Ambiguous(err)
+			return ResultAmbiguous, outcome.Ambiguous(err)
 		case applied:
 			return ResultRecovered, nil
 		}
@@ -241,20 +181,25 @@ func (o *Outbox) attempt(ctx context.Context, ex Executor, c store.ClaimedAction
 	switch {
 	case err == nil:
 		return ResultDone, nil
-	case errors.As(err, new(deferredError)):
+	case isDeferred(err):
 		return ResultDeferred, err
-	case IsCancelled(err):
+	case outcome.IsCancelled(err):
 		return ResultCancelled, err
-	case IsPermanent(err):
+	case outcome.IsPermanent(err):
 		return ResultFailed, err
-	case isAmbiguous(err):
+	case outcome.IsAmbiguous(err):
 		return ResultAmbiguous, err
 	case ctx.Err() != nil:
 		// Cut mid-call: the request may have reached the provider.
-		return ResultAmbiguous, Ambiguous(err)
+		return ResultAmbiguous, outcome.Ambiguous(err)
 	default:
 		return ResultRetry, err
 	}
+}
+
+func isDeferred(err error) bool {
+	_, ok := outcome.AsDeferral(err)
+	return ok
 }
 
 func (o *Outbox) finish(ctx context.Context, log *slog.Logger, c store.ClaimedAction, kind, result string, err error) {
@@ -265,9 +210,9 @@ func (o *Outbox) finish(ctx context.Context, log *slog.Logger, c store.ClaimedAc
 		o.Metrics.ActionQueueLatency.WithLabelValues(kind).Observe(time.Since(c.CreatedAt).Seconds())
 		log.Info("action " + result)
 	case result == ResultCancelled:
-		ce, _ := errors.AsType[cancelledError](err)
-		werr = o.Store.ActionCancelled(ctx, c.Lease, ce.reason)
-		log.Info("action cancelled", "reason", ce.reason)
+		reason, _ := outcome.CancelReason(err)
+		werr = o.Store.ActionCancelled(ctx, c.Lease, reason)
+		log.Info("action cancelled", "reason", reason)
 	case result == ResultFailed || c.Attempts >= o.MaxAttempts:
 		msg := err.Error()
 		if result == ResultAmbiguous {

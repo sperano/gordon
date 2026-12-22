@@ -9,7 +9,7 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/kelos"
-	"github.com/sperano/gordon/internal/worker"
+	"github.com/sperano/gordon/internal/outcome"
 )
 
 // TestAskResumesAnIdleSession: an idle-suspended Session is asked to
@@ -131,7 +131,7 @@ func TestAskSessionErrors(t *testing.T) {
 			h := newHarness(c.s, &fakeRuntime{})
 			h.kelos.getErr, h.kelos.patchErr = c.getErr, c.patchErr
 			err := h.ex.Execute(context.Background(), askAction(t))
-			if err == nil || err.Error() != c.want || worker.IsPermanent(err) {
+			if err == nil || err.Error() != c.want || outcome.IsPermanent(err) {
 				t.Fatalf("err %v, want %q, retried", err, c.want)
 			}
 			if len(h.dialed) != 0 {
@@ -174,10 +174,10 @@ func TestAskMalformed(t *testing.T) {
 			a := good
 			edit(&a)
 			h := newHarness(readySession(), &fakeRuntime{})
-			if err := h.ex.Execute(context.Background(), a); !worker.IsPermanent(err) {
+			if err := h.ex.Execute(context.Background(), a); !outcome.IsPermanent(err) {
 				t.Errorf("Execute: %v, want permanent", err)
 			}
-			if _, err := h.ex.Recover(context.Background(), a); !worker.IsPermanent(err) {
+			if _, err := h.ex.Recover(context.Background(), a); !outcome.IsPermanent(err) {
 				t.Errorf("Recover: %v, want permanent", err)
 			}
 		})
