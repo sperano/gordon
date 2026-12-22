@@ -644,30 +644,20 @@ export function sendProblem(text: string): string | undefined {
 	return undefined;
 }
 
-const CLOSED: TaskStatus[] = ['DONE', 'WONT_DO'];
-
 /** What a do message does, by how the worker decides it (route's cmdDo). */
 export const DO_HINTS = {
 	work: "Do: the task's agent runs on this message, after the run answering the task.",
-	notStarted: 'Do: the task is not started, so Gordon refuses a do on it. Start it first; ask and note work meanwhile.',
-	closed: 'Do: the task is closed, so Gordon refuses a do on it. Ask instead, or file a new task.',
 	archived: 'Do: the task is archived (read-only), so Gordon refuses a do on it.'
 } as const;
 
 /**
  * What a do message would do on the task as the page shows it: the worker
  * decides it as a `/gordon` comment (cmdDo), a follow-up of the task's
- * work once it is started, and refuses it on a task not started (only
- * Start starts one) or closed: the API's messageModes leaves do out
- * there, and this says why. An archived task is read-only: Gordon
- * refuses a do on it (route's ReasonTaskArchived), whatever its status.
+ * work. A task not started or closed takes none: the API's messageModes
+ * leaves do out there, and the reply box does not list it. An archived
+ * task is read-only: Gordon refuses a do on it (route's
+ * ReasonTaskArchived), whatever its status, and this says why.
  */
-export function doHint(status: TaskStatus, archived = false): string {
-	if (archived) {
-		return DO_HINTS.archived;
-	}
-	if (CLOSED.includes(status)) {
-		return DO_HINTS.closed;
-	}
-	return STARTED.includes(status) ? DO_HINTS.work : DO_HINTS.notStarted;
+export function doHint(archived: boolean): string {
+	return archived ? DO_HINTS.archived : DO_HINTS.work;
 }

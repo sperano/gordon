@@ -146,8 +146,7 @@ describe('TaskPage reply box', () => {
 			cleanup();
 			setup(thread({ task: { ...thread().task, status }, messageModes: ['ASK', 'NOTE'] }));
 			await settle();
-			expect(screen.getByRole<HTMLInputElement>('radio', { name: 'do' }).disabled).toBe(true);
-			expect(screen.getByRole('radio', { name: 'do' }).parentElement?.getAttribute('title')).toBe(DO_HINTS.notStarted);
+			expect(screen.queryByRole('radio', { name: 'do' })).toBeNull();
 			expect(screen.getByRole<HTMLInputElement>('radio', { name: 'ask' }).disabled).toBe(false);
 			expect(screen.getByRole<HTMLInputElement>('radio', { name: 'note' }).disabled).toBe(false);
 		}
@@ -167,8 +166,7 @@ describe('TaskPage reply box', () => {
 	it('offers no do on a closed task, and no plan anywhere', async () => {
 		setup(thread({ task: { ...thread().task, status: 'DONE' }, messageModes: ['ASK', 'NOTE'] }));
 		await settle();
-		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'do' }).disabled).toBe(true);
-		expect(screen.getByRole('radio', { name: 'do' }).parentElement?.getAttribute('title')).toBe(DO_HINTS.closed);
+		expect(screen.queryByRole('radio', { name: 'do' })).toBeNull();
 		expect(screen.queryByRole('radio', { name: 'plan' })).toBeNull();
 	});
 
@@ -517,20 +515,16 @@ describe('TaskPage command row', () => {
 		expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
 	});
 
-	it('gives a backlog task the archived do hint when archived and the not-started hint when not, whatever its pull requests', async () => {
+	it('gives a started task the archived do hint when archived and the work hint when not', async () => {
 		const doTitle = () => screen.getByRole('radio', { name: 'do' }).parentElement?.getAttribute('title');
-		const backlog = { ...thread().task, status: 'BACKLOG' as const };
-		setup(thread({ task: { ...backlog, archived: true }, pullRequests: [] }));
+		const running = { ...thread().task, status: 'RUNNING' as const };
+		setup(thread({ task: { ...running, archived: true } }));
 		await settle();
 		expect(doTitle()).toBe(DO_HINTS.archived);
 		cleanup();
-		setup(thread({ task: { ...backlog, archived: false }, pullRequests: [] }));
+		setup(thread({ task: { ...running, archived: false } }));
 		await settle();
-		expect(doTitle()).toBe(DO_HINTS.notStarted);
-		cleanup();
-		setup(thread({ task: { ...backlog, archived: false }, pullRequests: [{ repository: 'sperano/gordon', number: 4, url: 'https://github.com/sperano/gordon/pull/4' }] }));
-		await settle();
-		expect(doTitle()).toBe(DO_HINTS.notStarted);
+		expect(doTitle()).toBe(DO_HINTS.work);
 	});
 
 	it('says when Gordon did not store a command, and retries it under its key', async () => {
