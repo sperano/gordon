@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -226,16 +227,22 @@ func TestMarkReadyQueuedOncePerRun(t *testing.T) {
 // lock while the first holds it, and enters once the first returns.
 func TestTargetLockSerialises(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	entered, release := make(chan struct{}), make(chan struct{})
+	entered, held := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(held) })
+	t.Cleanup(release) // a failure below still frees the first holder
 	first := make(chan error, 1)
 	go func() {
 		first <- s.WithTargetLock(ctx, "task/5", func(context.Context) error {
 			close(entered)
-			<-release
+			<-held
 			return nil
 		})
 	}()
-	<-entered
+	select {
+	case <-entered:
+	case err := <-first:
+		t.Fatalf("first holder returned (%v) without entering", err)
+	}
 	secondIn := make(chan struct{})
 	second := make(chan error, 1)
 	go func() {
@@ -250,14 +257,18 @@ func TestTargetLockSerialises(t *testing.T) {
 		t.Fatal("the second holder entered while the first held the lock")
 	default:
 	}
-	close(release)
+	release()
 	if err := <-first; err != nil {
 		t.Fatalf("first holder: %v", err)
 	}
 	if err := <-second; err != nil {
 		t.Fatalf("second holder: %v", err)
 	}
-	<-secondIn
+	select {
+	case <-secondIn:
+	default:
+		t.Fatal("the second holder returned without entering")
+	}
 }
 
 func TestHandledRequests(t *testing.T) {
