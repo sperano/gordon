@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/sperano/gordon/internal/auth"
 )
 
 // testBudget is a byte budget the slot tests without bytes never reach.
@@ -202,5 +204,57 @@ func TestSlotsLargeWaiterLetsSmallerOnesThrough(t *testing.T) {
 	s.Release("c", 50)
 	if !<-large || s.inBytes != 80 {
 		t.Fatalf("waiter not granted once its bytes were free (%d bytes in use)", s.inBytes)
+	}
+}
+
+func TestSlotsBoundBytesPerPeer(t *testing.T) {
+	// A share of 400/PeerShares = 100 bytes, above the largest cap of 60.
+	const budget, largest, share = 400, 60, 100
+	s := newSlots(8, budget, largest)
+	if !s.Acquire(context.Background(), "a", 60) {
+		t.Fatal("refused within the peer's byte share")
+	}
+	// A live context: only a's byte share can keep this one waiting.
+	over := acquireAsync(t, s, "a", share-60+1)
+	waitUntil(t, func() bool { return s.waiting() == 1 })
+	if !s.Acquire(context.Background(), "b", share) {
+		t.Fatal("another peer refused its full byte share")
+	}
+	s.Release("a", 60)
+	if !<-over || s.peerBytes["a"] != share-60+1 || s.inBytes != share+share-60+1 {
+		t.Fatalf("a holds %d bytes, %d in all; want %d, %d", s.peerBytes["a"], s.inBytes, share-60+1, share+share-60+1)
+	}
+	s.Release("a", share-60+1)
+	if _, ok := s.peerBytes["a"]; ok {
+		t.Fatalf("a released everything but still holds %d bytes", s.peerBytes["a"])
+	}
+}
+
+func TestSlotsPeerByteShareAtLeastLargestCap(t *testing.T) {
+	// 100/PeerShares = 25 bytes, below the largest cap of 60.
+	s := newSlots(8, 100, 60)
+	if s.peerBudget != 60 {
+		t.Fatalf("peer byte share %d, want the largest cap 60", s.peerBudget)
+	}
+	if !s.Acquire(context.Background(), "a", 60) {
+		t.Fatal("a delivery at the largest cap refused")
+	}
+	expired, cancel := context.WithCancel(context.Background())
+	cancel()
+	if s.Acquire(expired, "a", 1) {
+		t.Fatal("peer took bytes past its share")
+	}
+}
+
+func TestSlotsPeerByteShareAtMostBudget(t *testing.T) {
+	if s := newSlots(8, 50, 60); s.peerBudget != 50 {
+		t.Fatalf("peer byte share %d, want the budget 50", s.peerBudget)
+	}
+}
+
+func TestNewSlotsPeerByteShareFromLargestBodyCap(t *testing.T) {
+	const budget = 64 << 20 // a quarter, 16 MiB, is below GitHub's cap
+	if s := NewSlots(8, budget); s.peerBudget != int64(auth.LargestBodyBytes()) {
+		t.Fatalf("peer byte share %d, want the largest body cap %d", s.peerBudget, auth.LargestBodyBytes())
 	}
 }

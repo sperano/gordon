@@ -336,7 +336,8 @@ labels, ntfy and auto-merge.
   the worker to decide).
 - `internal/intake`: The receiver: method, declared length against the
   source cap, bounded slots per client (an IPv4 address or an IPv6 /64)
-  and an in-flight byte budget for the declared lengths, body read under
+  and an in-flight byte budget for the declared lengths (one client: a
+  quarter of it, or the largest body cap when that is more), body read under
   the request deadline into a buffer that grows as bytes arrive,
   signature, delivery keys, then the stored row; 2xx only once stored.
 - `internal/store`: Postgres: the inbox, decisions, handled requests, runs,
