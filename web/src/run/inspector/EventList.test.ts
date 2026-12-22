@@ -267,13 +267,15 @@ describe('EventList selection', () => {
   });
 
   it('moves from the selected row by one, a page, or to either end', async () => {
-    const { onselect } = show(evs, { selected: evs[10]!.id, focusOnMount: false });
+    // More than a page from the first row, so PageUp is told from Home.
+    const from = PAGE_ROWS + 10;
+    const { onselect } = show(evs, { selected: evs[from]!.id, focusOnMount: false });
     for (const key of ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'End', 'Home']) await press(key);
     expect(onselect.mock.calls.map(([id]) => id)).toEqual([
-      evs[11]!.id,
-      evs[9]!.id,
-      evs[10 + PAGE_ROWS]!.id,
-      evs[0]!.id,
+      evs[from + 1]!.id,
+      evs[from - 1]!.id,
+      evs[from + PAGE_ROWS]!.id,
+      evs[from - PAGE_ROWS]!.id,
       evs[TOTAL - 1]!.id,
       evs[0]!.id,
     ]);

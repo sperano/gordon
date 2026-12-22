@@ -161,6 +161,11 @@ describe('GraphEditor form', () => {
 	it('refuses a relation to itself, a repeated edge and a cycle, and sends nothing', async () => {
 		const { api } = setup();
 		await fireEvent.click(relateButton('11', 'Add retry'));
+		// Other task never lists the task itself: the task is changed to the other one picked.
+		await fireEvent.change(form().getByLabelText('Other task'), { target: { value: '12' } });
+		await fireEvent.change(form().getByLabelText('Task'), { target: { value: '12' } });
+		expect(form().getByRole('alert').textContent).toBe('A task cannot relate to itself.');
+		expect(save().disabled).toBe(true);
 		await fireEvent.change(form().getByLabelText('Task'), { target: { value: '13' } });
 		await fireEvent.change(form().getByLabelText('Other task'), { target: { value: '12' } });
 		expect(form().getByRole('alert').textContent).toBe('“Grafana panel” already waits for “Metrics endpoint”.');

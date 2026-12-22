@@ -1,8 +1,9 @@
 // contract.ts against the schema of lucarne.transcript/v1, the reference
 // the Go package's own drift tests hold the Go types to: the same object
-// fields, optional exactly where the schema does not require them, the
-// same object types where the schema refers to a definition, the same
-// enums in the same order, and the same payload field for each event kind.
+// fields, optional exactly where the schema does not require them, each
+// of the type the schema gives it (a named definition, a scalar's
+// primitive, an enum's alias), the same enums in the same order, and the
+// same payload field for each event kind.
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -62,23 +63,60 @@ const TS_ONLY = ['EventBase', 'EventPayloads', 'Documents'];
 /** The schema objects, without Event: its payloads are EventPayloads'. */
 const objects = Object.keys(defs).filter((name) => defs[name].type === 'object' && name !== 'Event');
 
-/** The definition name a schema refers to, when that definition is an object or an enum. */
-function namedRef(schema: Schema): string | undefined {
-  const name = schema.$ref?.replace('#/$defs/', '');
-  return name && (defs[name].type === 'object' || defs[name].enum) ? name : undefined;
+/** Every type alias of contract.ts, by name, with its type as written. */
+const aliases = new Map<string, string>();
+source.forEachChild((node) => {
+  if (ts.isTypeAliasDeclaration(node)) {
+    aliases.set(node.name.text, node.type.getText(source));
+  }
+});
+
+/** The TypeScript type of each JSON Schema primitive. */
+const PRIMITIVES: Record<string, string> = { string: 'string', integer: 'number', number: 'number', boolean: 'boolean' };
+
+/** The TypeScript type of each schema constant definition. */
+const CONSTANTS: Record<string, string> = { SchemaVersion: 'typeof SCHEMA_VERSION' };
+
+/** The alias contract.ts gives a schema enum: `(typeof CONSTANT)[number]`. */
+const ENUM_ALIAS = /^\(typeof (\w+)\)\[number\]$/;
+
+function primitive(where: string, type: string | undefined): string {
+  const mapped = type && PRIMITIVES[type];
+  if (!mapped) {
+    throw new Error(`${where}: no TypeScript type for schema type ${type}`);
+  }
+  return mapped;
 }
 
-/** The TypeScript type a schema property must have, when the schema names one. */
-function expectedType(schema: Schema): string | undefined {
-  const ref = namedRef(schema);
-  if (ref) {
-    return ref === 'Event' ? 'TranscriptEvent' : ref;
+/**
+ * The TypeScript type a schema property must have, or undefined for an
+ * inline object (its members are compared) or an inline enum (its alias
+ * is). A definition that is an object or an enum, or that contract.ts
+ * aliases, is named; any other scalar definition is its primitive.
+ */
+function expectedType(where: string, schema: Schema): string | undefined {
+  const name = schema.$ref?.replace('#/$defs/', '');
+  if (name) {
+    const def = defs[name];
+    if (name === 'Event') return 'TranscriptEvent';
+    if (CONSTANTS[name]) return CONSTANTS[name];
+    if (def.type === 'object' || def.enum || aliases.has(name)) return name;
+    return primitive(`${where} ($defs/${name})`, def.type);
   }
-  const item = schema.items && namedRef(schema.items);
-  if (item) {
-    return `${item === 'Event' ? 'TranscriptEvent' : item}[]`;
+  if (schema.type === 'array') {
+    const item = expectedType(`${where}[]`, schema.items ?? {});
+    return item && `${item}[]`;
   }
-  return undefined;
+  if (schema.enum || schema.type === 'object') return undefined;
+  if (schema.type === undefined) return 'unknown';
+  return primitive(where, schema.type);
+}
+
+/** Fails unless type is an alias of contract.ts over a constant listing values. */
+function checkEnumAlias(where: string, type: string, values: string[]) {
+  const constant = aliases.get(type)?.match(ENUM_ALIAS)?.[1];
+  expect(constant, `${where}: ${type} is an enum alias`).toBeDefined();
+  expect((contract as Record<string, unknown>)[constant!], `${where}: ${constant}`).toEqual(values);
 }
 
 /** Fails with the first difference between a schema object and TypeScript fields. */
@@ -88,9 +126,12 @@ function checkObject(where: string, schema: Schema, fields: Map<string, Field>) 
   for (const [name, prop] of Object.entries(props)) {
     const field = fields.get(name)!;
     expect(field.optional, `${where}.${name}: optional`).toBe(!(schema.required ?? []).includes(name));
-    const type = expectedType(prop);
+    const type = expectedType(`${where}.${name}`, prop);
     if (type) {
       expect(field.type, `${where}.${name}: type`).toBe(type);
+    }
+    if (prop.enum) {
+      checkEnumAlias(`${where}.${name}`, field.type, prop.enum);
     }
     if (prop.type === 'object' && prop.properties) {
       expect(field.members, `${where}.${name}: an inline object`).toBeDefined();
@@ -160,6 +201,27 @@ describe('contract.ts against transcript.schema.json', () => {
       expect(payloads.get(kind)!.optional, `${kind}: optional`).toBe(false);
       checkObject(`EventPayloads.${kind}`, schema, payloads.get(kind)!.members!);
     }
+  });
+
+  it.each([
+    ['AttemptUpdate', 'seq', 'string', 'number'],
+    ['Run', 'created', 'number', 'Time'],
+    ['Run', 'deleted', 'string', 'boolean'],
+  ])('fails when %s.%s is written as %s', (def, name, swapped, want) => {
+    const fields = new Map(interfaces.get(def)!);
+    expect(fields.get(name)!.type).toBe(want);
+    fields.set(name, { ...fields.get(name)!, type: swapped });
+    expect(() => checkObject(def, defs[def], fields)).toThrow(`${def}.${name}: type`);
+  });
+
+  it.each([
+    ['LifecyclePhase', 'Run.phase: LIFECYCLE_PHASES'],
+    ['string', 'Run.phase: string is an enum alias'],
+  ])('fails when the enum Run.phase is written as %s', (swapped, message) => {
+    const fields = new Map(interfaces.get('Run')!);
+    expect(fields.get('phase')!.type).toBe('RunPhase');
+    fields.set('phase', { ...fields.get('phase')!, type: swapped });
+    expect(() => checkObject('Run', defs.Run, fields)).toThrow(message);
   });
 
   it.each(ENUMS)('lists the %s in the schema\'s order', (_name, schema, values) => {

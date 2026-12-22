@@ -1,7 +1,7 @@
 // The header's relation editor on its own: what each control hands to its
 // callbacks, what it lists, and what it shows of the changes it is given.
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RelationTask } from './newtask';
 import RelationEditor, { type RelationEdits } from './RelationEditor.svelte';
 import type { ShownChange } from './RelationChanges.svelte';
@@ -60,9 +60,18 @@ function setup(relations: Relations = NONE, changes: ShownChange[] = [], search 
 	return { edits, search, ...view };
 }
 
+/** Lets the search debounce, and ms more, pass on the fake clock. */
 async function settle(ms = 0) {
-	await act(() => new Promise((r) => setTimeout(r, ms + SEARCH_DEBOUNCE_MS)));
+	await act(() => vi.advanceTimersByTimeAsync(ms + SEARCH_DEBOUNCE_MS));
 }
+
+beforeEach(() => {
+	vi.useFakeTimers();
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 const region = () => within(screen.getByRole('region', { name: 'Relations' }));
 
