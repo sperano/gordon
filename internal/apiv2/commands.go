@@ -41,20 +41,20 @@ const (
 	ErrNoIdempotencyKey   = "the " + IdempotencyKeyHeader + " header is required"
 	// ErrAgentCommand refuses a command only an agent sends, through
 	// Gordon's MCP server: its reply would be posted as the agent's.
-	ErrAgentCommand = "that command is an agent's or Gordon's own: agents send theirs through Gordon's MCP server"
+	ErrAgentCommand = string(event.RefusedAgentCommand)
 	// ErrAgentKey refuses an idempotency key starting with
 	// event.AgentKeyPrefix, which agents' commands use.
-	ErrAgentKey = "idempotency keys starting with " + event.AgentKeyPrefix + " are reserved for agents' commands"
+	ErrAgentKey = string(event.RefusedAgentKey)
 	// ErrSyntheticKey refuses an idempotency key starting with
 	// event.SyntheticKeyPrefix, which Gordon's own start commands use.
-	ErrSyntheticKey = "idempotency keys starting with " + event.SyntheticKeyPrefix + " are reserved for Gordon's own commands"
+	ErrSyntheticKey = string(event.RefusedSyntheticKey)
 	// ErrWebKey refuses an idempotency key starting with
 	// event.WebKeyPrefix, which the web app's commands use: one sent here
 	// would share their delivery keys.
-	ErrWebKey = "idempotency keys starting with " + event.WebKeyPrefix + " are reserved for the web app's commands"
+	ErrWebKey = string(event.RefusedWebKey)
 	// ErrWebOnlyCommand refuses a command only the owner's web app sends
 	// (event.WebOnlyCommands): a task's mode.
-	ErrWebOnlyCommand = "that command is the web app's alone: set a task's mode there"
+	ErrWebOnlyCommand = string(event.RefusedWebOnlyCommand)
 )
 
 // TaskStore is what the task routes read and write: the task rows and
@@ -201,28 +201,8 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 		Message: body.Message, Text: body.Text, Proposals: body.Proposals,
 		FixSuggestions: body.FixSuggestions, Project: body.Project, Resources: body.Resources,
 		Account: body.Account}
-	if slices.Contains(event.AgentCommands, c.Name) || slices.Contains(event.GordonCommands, c.Name) {
-		writeJSON(w, http.StatusBadRequest, Error{Error: ErrAgentCommand})
-		return
-	}
-	if slices.Contains(event.WebOnlyCommands, c.Name) {
-		writeJSON(w, http.StatusBadRequest, Error{Error: ErrWebOnlyCommand})
-		return
-	}
-	if strings.HasPrefix(key, event.AgentKeyPrefix) {
-		writeJSON(w, http.StatusBadRequest, Error{Error: ErrAgentKey})
-		return
-	}
-	if strings.HasPrefix(key, event.SyntheticKeyPrefix) {
-		writeJSON(w, http.StatusBadRequest, Error{Error: ErrSyntheticKey})
-		return
-	}
-	if strings.HasPrefix(key, event.WebKeyPrefix) {
-		writeJSON(w, http.StatusBadRequest, Error{Error: ErrWebKey})
-		return
-	}
-	if err := c.Validate(); err != nil {
-		writeJSON(w, http.StatusBadRequest, Error{Error: strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": ")})
+	if err := event.AdmitClientCommand(c); err != nil {
+		writeJSON(w, http.StatusBadRequest, Error{Error: event.Reason(err)})
 		return
 	}
 	a.acceptCommand(ctx, w, id, c)

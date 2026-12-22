@@ -217,3 +217,29 @@ func TestMessagesBusy(t *testing.T) {
 		t.Fatalf("in flight %v after every request ended", f.h.inFlight)
 	}
 }
+
+// TestMessagesBearerSchemeIsCaseInsensitiveAndSingle: the token is read
+// from exactly one Authorization header, its scheme in any case (RFC
+// 6750); two headers are refused even when both carry the token.
+func TestMessagesBearerSchemeIsCaseInsensitiveAndSingle(t *testing.T) {
+	for name, tc := range map[string]struct {
+		schemes []string
+		code    int
+		body    string
+		result  string
+	}{
+		"lower case scheme": {[]string{"bearer "}, http.StatusOK, `{"messages":[]}` + "\n", ResultOK},
+		"two headers":       {[]string{"Bearer ", "Bearer "}, http.StatusUnauthorized, errAuth + "\n", ResultRefused},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			r := httptest.NewRequest(http.MethodPost, route, nil)
+			for _, s := range tc.schemes {
+				r.Header.Add("Authorization", s+f.keys.Mint(task))
+			}
+			w := httptest.NewRecorder()
+			f.mux.ServeHTTP(w, r)
+			f.want(t, w, tc.code, tc.body, tc.result)
+		})
+	}
+}

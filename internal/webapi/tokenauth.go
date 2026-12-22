@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/apitoken"
+	"github.com/sperano/gordon/internal/auth"
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/store"
 )
@@ -33,10 +34,6 @@ const authentikPrefix = "X-Authentik-"
 // headers on every request): a native client sends none, so any of them
 // refuses the request.
 var browserHeaders = []string{"Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest"}
-
-// bearerScheme is the only Authorization scheme taken (RFC 6750),
-// compared without case.
-const bearerScheme = "bearer"
 
 // Failure reasons, logged (never the token).
 const (
@@ -140,25 +137,11 @@ func browser(h http.Header) bool {
 	return false
 }
 
-// bearer is the token of exactly one Authorization header of the Bearer
-// scheme; "" otherwise.
-func bearer(h http.Header) string {
-	values := h.Values("Authorization")
-	if len(values) != 1 {
-		return ""
-	}
-	scheme, token, ok := strings.Cut(values[0], " ")
-	if !ok || !strings.EqualFold(scheme, bearerScheme) {
-		return ""
-	}
-	return strings.TrimSpace(token)
-}
-
 // authenticate reads h's bearer token: the owner's caller and the check
 // that the token still holds, or the reason it is refused (c.TokenID set
 // when the token was found). err is the database's.
 func (a *API) authenticate(ctx context.Context, h http.Header) (c graph.Caller, check tokenCheck, reason string, err error) {
-	secret := bearer(h)
+	secret := auth.BearerToken(h)
 	switch {
 	case secret == "":
 		return c, nil, reasonMissing, nil

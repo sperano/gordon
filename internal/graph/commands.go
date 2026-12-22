@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
-	"strings"
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/store"
@@ -15,11 +13,8 @@ import (
 // key is event.WebKeyPrefix and it, within event.MaxCommandKeyLength.
 const MaxCommandKeyLength = event.MaxCommandKeyLength - len(event.WebKeyPrefix)
 
-// commandKey is what a mutation's key may hold, as a /v2/ command's.
-var commandKey = regexp.MustCompile(`^[A-Za-z0-9._:~-]+$`)
-
-// ErrBadKey refuses a mutation's key outside commandKey's characters or
-// 1 to MaxCommandKeyLength long.
+// ErrBadKey refuses a mutation's key outside event.CommandKeyPattern's
+// characters or 1 to MaxCommandKeyLength long.
 var ErrBadKey = fmt.Errorf("key must be 1 to %d characters of A-Z a-z 0-9 . _ : ~ -", MaxCommandKeyLength)
 
 // ErrNoTask refuses a command on a task that does not exist.
@@ -92,10 +87,10 @@ var relationKinds = map[RelationKind]event.RelationKind{RelationKindParent: even
 	RelationKindSubtask: event.RelationSubtask, RelationKindBlockedBy: event.RelationBlockedBy,
 	RelationKindBlocking: event.RelationBlocking, RelationKindRelated: event.RelationRelated}
 
-// checkKey refuses a key outside commandKey's characters or 1 to
-// MaxCommandKeyLength long.
+// checkKey refuses a key outside event.CommandKeyPattern's characters
+// or 1 to MaxCommandKeyLength long.
 func checkKey(key string) error {
-	if len(key) > MaxCommandKeyLength || !commandKey.MatchString(key) {
+	if !event.ValidCommandKey(key, MaxCommandKeyLength) {
 		return ErrBadKey
 	}
 	return nil
@@ -103,7 +98,7 @@ func checkKey(key string) error {
 
 // badCommand is Validate's refusal err as ErrBadCommand, with its reason.
 func badCommand(err error) error {
-	return fmt.Errorf("%w: %s", ErrBadCommand, strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
+	return fmt.Errorf("%w: %s", ErrBadCommand, event.Reason(err))
 }
 
 // existingTaskID is the id of the task, which commands name it by, once

@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
+	"github.com/sperano/gordon/internal/auth"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/transcript"
@@ -203,11 +203,11 @@ func answerOf(msgs []store.InjectedMessage) answer {
 
 // authenticate returns the task of the request's bearer token.
 func (h *Handler) authenticate(r *http.Request) (int64, bool) {
-	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok {
+	token := auth.BearerToken(r.Header)
+	if token == "" {
 		return 0, false
 	}
-	task, err := h.tokens.Verify(strings.TrimSpace(token))
+	task, err := h.tokens.Verify(token)
 	return task, err == nil
 }
 

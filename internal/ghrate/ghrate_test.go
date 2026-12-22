@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/upstream"
 )
 
 var readAt = time.Date(2026, 12, 11, 14, 0, 0, 0, time.UTC)
@@ -49,15 +50,19 @@ func (f *fakeRecorder) RecordGitHubRateLimits(_ context.Context, l []store.GitHu
 	return f.err
 }
 
+// sent is what the fake GitHub was sent: the request's Authorization,
+// Accept and API version headers.
+type sent struct{ auth, accept, version string }
+
 // server answers GET /rate_limit with status and body, recording the
-// authorization it was sent.
-func server(t *testing.T, status int, body string, auth *string) *httptest.Server {
+// headers it was sent.
+func server(t *testing.T, status int, body string, got *sent) *httptest.Server {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || r.URL.Path != "/rate_limit" {
 			http.NotFound(w, r)
 			return
 		}
-		*auth = r.Header.Get("Authorization")
+		*got = sent{r.Header.Get("Authorization"), r.Header.Get("Accept"), r.Header.Get("X-GitHub-Api-Version")}
 		w.WriteHeader(status)
 		_, _ = w.Write([]byte(body))
 	}))
@@ -65,8 +70,18 @@ func server(t *testing.T, status int, body string, auth *string) *httptest.Serve
 	return s
 }
 
-func poller(s *httptest.Server, tokens Tokens, rec Recorder, log *bytes.Buffer) *Poller {
-	return &Poller{App: tokens, BaseURL: s.URL, HTTP: s.Client(), Store: rec, Now: func() time.Time { return readAt },
+// observed is one request the upstream observer recorded.
+type observed struct{ provider, result string }
+
+// poller reads s through the shared GitHub reader as the installation of
+// tokens, recording what the reader's observer was told in obs.
+func poller(s *httptest.Server, tokens upstream.AppTokens, rec Recorder, log *bytes.Buffer, obs *[]observed) *Poller {
+	reader := upstream.GitHub{Client: &upstream.Client{Provider: upstream.ProviderGitHub, BaseURL: s.URL,
+		Headers: upstream.GitHubHeaders, HTTP: s.Client(),
+		Observe: func(provider, result string, _ time.Duration) {
+			*obs = append(*obs, observed{provider, result})
+		}}}
+	return &Poller{GitHub: reader.AsInstallation(tokens), Store: rec, Now: func() time.Time { return readAt },
 		Log: slog.New(slog.NewTextHandler(log, nil))}
 }
 
@@ -74,10 +89,11 @@ func poller(s *httptest.Server, tokens Tokens, rec Recorder, log *bytes.Buffer) 
 // limits are read with a metadata-only token for no repository and
 // recorded at the poller's clock; other resources are left out.
 func TestOnceRecordsCoreAndGraphQL(t *testing.T) {
-	var auth string
-	s := server(t, http.StatusOK, answer, &auth)
+	var got sent
+	var obs []observed
+	s := server(t, http.StatusOK, answer, &got)
 	tokens, rec := &fakeTokens{}, &fakeRecorder{}
-	if err := poller(s, tokens, rec, &bytes.Buffer{}).Once(context.Background()); err != nil {
+	if err := poller(s, tokens, rec, &bytes.Buffer{}, &obs).Once(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	reset := time.Unix(resetEpoch, 0).UTC()
@@ -88,15 +104,23 @@ func TestOnceRecordsCoreAndGraphQL(t *testing.T) {
 	if !reflect.DeepEqual(rec.got, want) {
 		t.Errorf("recorded %+v, want %+v", rec.got, want)
 	}
-	if auth != "Bearer ghs_installation" || tokens.repo != "" || tokens.perms != "metadata=read" {
+	if got.auth != "Bearer ghs_installation" || tokens.repo != "" || tokens.perms != "metadata=read" {
 		t.Errorf("authorization %q, token for repo %q perms %q; want the installation's metadata token",
-			auth, tokens.repo, tokens.perms)
+			got.auth, tokens.repo, tokens.perms)
+	}
+	if got.accept != "application/vnd.github+json" || got.version != upstream.GitHubAPIVersion {
+		t.Errorf("sent Accept %q and API version %q, want GitHub's headers", got.accept, got.version)
+	}
+	if want := []observed{{upstream.ProviderGitHub, upstream.ResultOK}}; !reflect.DeepEqual(obs, want) {
+		t.Errorf("observed %+v, want %+v", obs, want)
 	}
 }
 
 // TestOnceFailuresRecordNothing: a refused token, a GitHub error, an
 // undecodable answer, an answer missing a resource or a count or with a
-// negative count, and a store failure are returned and logged, and nothing is recorded.
+// negative count, and a store failure are returned and logged, and
+// nothing is recorded; the shared reader observes a failed request as
+// its class.
 func TestOnceFailuresRecordNothing(t *testing.T) {
 	refused := errors.New("github app token refused for the installation")
 	stored := errors.New("store down")
@@ -108,11 +132,13 @@ func TestOnceFailuresRecordNothing(t *testing.T) {
 		want               string
 		recorded           bool
 	}{
-		{"token refused", http.StatusOK, answer, refused, nil, refused.Error(), false},
+		{"token refused", http.StatusOK, answer, refused, nil,
+			"github rate limit: github: unavailable on GET /rate_limit: " + refused.Error(), false},
 		{"github error", http.StatusUnauthorized, `{"message":"Bad credentials"}`, nil, nil,
-			"github rate limit: HTTP 401", false},
+			"github rate limit: github: unauthorized (HTTP 401) on GET /rate_limit", false},
 		{"undecodable", http.StatusOK, `<html>`, nil, nil,
-			"github rate limit: invalid character '<' looking for beginning of value", false},
+			"github rate limit: github: invalid (HTTP 200) on GET /rate_limit: " +
+				"invalid character '<' looking for beginning of value", false},
 		{"no graphql", http.StatusOK, `{"resources":{"core":{"limit":1,"used":0,"remaining":1,"reset":1}}}`,
 			nil, nil, "github rate limit: no valid graphql resource in the answer", false},
 		{"no remaining", http.StatusOK, `{"resources":{"core":{"limit":1,"used":0,"reset":1}}}`,
@@ -131,13 +157,22 @@ func TestOnceFailuresRecordNothing(t *testing.T) {
 			nil, nil, "github rate limit: no valid core resource in the answer", false},
 		{"store failure", http.StatusOK, answer, nil, stored, stored.Error(), true},
 	} {
-		var auth string
-		s := server(t, tc.status, tc.body, &auth)
+		var got sent
+		var obs []observed
+		s := server(t, tc.status, tc.body, &got)
 		rec := &fakeRecorder{err: tc.storeErr}
 		var log bytes.Buffer
-		err := poller(s, &fakeTokens{err: tc.tokenErr}, rec, &log).Once(context.Background())
+		err := poller(s, &fakeTokens{err: tc.tokenErr}, rec, &log, &obs).Once(context.Background())
 		if err == nil || err.Error() != tc.want {
 			t.Errorf("%s: error %v, want %q", tc.name, err, tc.want)
+		}
+		result := map[string]string{"token refused": "unavailable", "github error": "unauthorized",
+			"undecodable": "invalid"}[tc.name]
+		if result == "" {
+			result = upstream.ResultOK
+		}
+		if want := []observed{{upstream.ProviderGitHub, result}}; !reflect.DeepEqual(obs, want) {
+			t.Errorf("%s: observed %+v, want %+v", tc.name, obs, want)
 		}
 		if (rec.got != nil) != tc.recorded {
 			t.Errorf("%s: recorded %+v", tc.name, rec.got)

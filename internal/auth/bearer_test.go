@@ -2,6 +2,7 @@ package auth
 
 import (
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -47,5 +48,36 @@ func TestSignBearer(t *testing.T) {
 	}
 	if got, ok := MaxBodyBytes(event.SourceAlertmanager); !ok || got != MaxAlertmanagerBodyBytes {
 		t.Errorf("MaxBodyBytes(alertmanager) = %d, %v", got, ok)
+	}
+}
+
+// TestBearerToken: the token of exactly one Authorization header of the
+// Bearer scheme, whatever the scheme's case, trimmed; "" for no header,
+// two, another scheme, no token or a bare scheme.
+func TestBearerToken(t *testing.T) {
+	for name, tc := range map[string]struct {
+		values []string
+		want   string
+	}{
+		"bearer":         {[]string{"Bearer tok"}, "tok"},
+		"lower case":     {[]string{"bearer tok"}, "tok"},
+		"upper case":     {[]string{"BEARER tok"}, "tok"},
+		"padded":         {[]string{"Bearer  tok "}, "tok"},
+		"no header":      {nil, ""},
+		"two headers":    {[]string{"Bearer tok", "Bearer tok"}, ""},
+		"basic":          {[]string{"Basic tok"}, ""},
+		"bare scheme":    {[]string{"Bearer"}, ""},
+		"empty token":    {[]string{"Bearer "}, ""},
+		"no scheme":      {[]string{"tok"}, ""},
+		"scheme run on":  {[]string{"Bearertok"}, ""},
+		"another scheme": {[]string{"Bearerx tok"}, ""},
+	} {
+		h := http.Header{}
+		for _, v := range tc.values {
+			h.Add(BearerHeader, v)
+		}
+		if got := BearerToken(h); got != tc.want {
+			t.Errorf("%s: BearerToken(%q) = %q, want %q", name, tc.values, got, tc.want)
+		}
 	}
 }

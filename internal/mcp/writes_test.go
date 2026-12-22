@@ -168,7 +168,7 @@ func TestWriteRequestID(t *testing.T) {
 
 func TestRandomRequestID(t *testing.T) {
 	id := RandomRequestID()
-	if len(id) != 2*randomKeyBytes || !requestIDPattern.MatchString(id) {
+	if len(id) != 2*randomKeyBytes || !validRequestID(id) {
 		t.Errorf("id %q, want %d hex characters", id, 2*randomKeyBytes)
 	}
 }

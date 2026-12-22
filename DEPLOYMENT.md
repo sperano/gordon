@@ -3335,7 +3335,9 @@ the inbox, which the worker then decides and writes through
 the outbox like any command. Nothing it does writes to GitHub.
 
 Authentication is a task token, `Authorization: Bearer
-gmcp1_<task id>_<MAC>` (the task's Gordon id), the MAC an HMAC-SHA256
+gmcp1_<task id>_<MAC>` (the task's Gordon id; exactly one
+`Authorization` header, the scheme in any case, as on the token
+listener and on every route of the agent listener), the MAC an HMAC-SHA256
 of `gordon-mcp/v2/task/<task id>`
 under `GORDON_MCP_KEY_FILE`, the cluster triage's identity token (see
 "Cluster triage identity"), which reaches only that identity's tools, a

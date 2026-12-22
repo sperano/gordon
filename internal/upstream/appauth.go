@@ -34,7 +34,14 @@ func (a GitHubAppAuth) Authorization(ctx context.Context, path string) (string, 
 		return "", &Error{Provider: ProviderGitHub, Class: Invalid,
 			Err: fmt.Errorf("no repository in %q to mint a read token for", path)}
 	}
-	t, err := a.App.Token(ctx, name, githubapp.Read)
+	return mintAuthorization(ctx, a.App, name, githubapp.Read)
+}
+
+// mintAuthorization is the Authorization header value of a token app
+// mints for repo with perms: a refused mint is Unauthorized, a
+// rate-limited one RateLimited, anything else Unavailable.
+func mintAuthorization(ctx context.Context, app AppTokens, repo string, perms map[string]string) (string, error) {
+	t, err := app.Token(ctx, repo, perms)
 	switch {
 	case errors.Is(err, githubapp.ErrRefused):
 		return "", &Error{Provider: ProviderGitHub, Class: Unauthorized, Err: err}

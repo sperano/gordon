@@ -8,9 +8,10 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"strings"
 	"sync"
 	"time"
+
+	"github.com/sperano/gordon/internal/auth"
 )
 
 // Path is the MCP endpoint, on the server's own listener.
@@ -203,11 +204,11 @@ func (s *Server) release(who Principal) {
 
 // authenticate returns the principal of the request's bearer token.
 func (s *Server) authenticate(r *http.Request) (Principal, bool) {
-	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok {
+	token := auth.BearerToken(r.Header)
+	if token == "" {
 		return Principal{}, false
 	}
-	who, err := s.tokens.Authenticate(strings.TrimSpace(token))
+	who, err := s.tokens.Authenticate(token)
 	return who, err == nil
 }
 
