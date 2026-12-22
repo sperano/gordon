@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"regexp"
 	"strings"
 
 	"github.com/sperano/gordon/internal/event"
@@ -34,9 +33,9 @@ const (
 // MaxRequestIDLength bounds a write tool's request_id.
 const MaxRequestIDLength = 64
 
-// requestIDPattern is what a request_id may hold, an idempotency key's
-// characters.
-var requestIDPattern = regexp.MustCompile(`^[A-Za-z0-9._:~-]+$`)
+// validRequestID reports a request_id of 1 to MaxRequestIDLength of an
+// idempotency key's characters (event.CommandKeyPattern).
+func validRequestID(id string) bool { return event.ValidCommandKey(id, MaxRequestIDLength) }
 
 // randomKeyBytes is the entropy of a request id Gordon picks.
 const randomKeyBytes = 16
@@ -51,7 +50,7 @@ func RandomRequestID() string {
 }
 
 var requestIDProperty = map[string]any{"type": "string", "maxLength": MaxRequestIDLength,
-	"pattern": requestIDPattern.String(), "description": "Your id for this request: a call repeated with the " +
+	"pattern": event.CommandKeyPattern, "description": "Your id for this request: a call repeated with the " +
 		"same request_id (after a lost answer) is done once. Omitted: every call is a new request."}
 
 func writeTool(name, title, description string, props map[string]any, required ...string) tool {
@@ -116,7 +115,7 @@ type writeArgs struct {
 }
 
 func (a writeArgs) check() *toolError {
-	if a.RequestID != "" && (len(a.RequestID) > MaxRequestIDLength || !requestIDPattern.MatchString(a.RequestID)) {
+	if a.RequestID != "" && !validRequestID(a.RequestID) {
 		return invalid("request_id must be 1 to %d characters of A-Z a-z 0-9 . _ : ~ -", MaxRequestIDLength)
 	}
 	return nil

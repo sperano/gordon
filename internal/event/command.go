@@ -222,10 +222,6 @@ func (k RelationKind) Inverse() RelationKind { return inverseRelationKinds[k] }
 // MaxCommandKeyLength bounds a command's idempotency key.
 const MaxCommandKeyLength = 128
 
-// commandKey is what an idempotency key may hold: A-Z a-z 0-9 . _ : ~ -,
-// no space or slash, so it reads unambiguously in the delivery key.
-var commandKey = regexp.MustCompile(`^[A-Za-z0-9._:~-]+$`)
-
 // MaxAgentLength bounds a start's agent name.
 const MaxAgentLength = 64
 
@@ -341,9 +337,7 @@ func (c Command) DeliveryKey() string {
 
 // validKey reports a key of 1 to MaxCommandKeyLength of commandKey's
 // characters.
-func validKey(key string) bool {
-	return key != "" && len(key) <= MaxCommandKeyLength && commandKey.MatchString(key)
-}
+func validKey(key string) bool { return ValidCommandKey(key, MaxCommandKeyLength) }
 
 // errBadKey refuses a key validKey refuses.
 func errBadKey() error {

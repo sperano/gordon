@@ -103,18 +103,21 @@ func startConflictReconcile(g *group, cfg config.Worker, s *store.Store, github 
 }
 
 // rateLimitPoller reads the App installation's rate limits into the
-// store for the web header, nil when it is off or there is no App.
-func rateLimitPoller(cfg config.Worker, s *store.Store, app *githubapp.App, log *slog.Logger) *ghrate.Poller {
+// store for the web header, nil when it is off or there is no App. It
+// reads through github's client as the installation: GitHub's headers,
+// the upstream limit and metrics.
+func rateLimitPoller(cfg config.Worker, s *store.Store, app *githubapp.App, github upstream.GitHub,
+	log *slog.Logger) *ghrate.Poller {
 	if cfg.GitHub.RateLimitInterval <= 0 || app == nil {
 		return nil
 	}
-	return &ghrate.Poller{App: app, BaseURL: cfg.GitHubAPIURL, HTTP: &http.Client{Timeout: cfg.UpstreamTimeout},
-		Store: s, Log: log.With("pass", "github-rate-limit")}
+	return &ghrate.Poller{GitHub: github.AsInstallation(app), Store: s, Log: log.With("pass", "github-rate-limit")}
 }
 
 // startRateLimits runs the rate limit reads in g, when they are on.
-func startRateLimits(g *group, cfg config.Worker, s *store.Store, app *githubapp.App, log *slog.Logger) {
-	p := rateLimitPoller(cfg, s, app, log)
+func startRateLimits(g *group, cfg config.Worker, s *store.Store, app *githubapp.App, github upstream.GitHub,
+	log *slog.Logger) {
+	p := rateLimitPoller(cfg, s, app, github, log)
 	if p == nil {
 		return
 	}

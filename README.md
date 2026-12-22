@@ -41,7 +41,11 @@ labels, ntfy and auto-merge.
   `command/project/<project>/mcp-file_triage_task-<request id>`, and a
   task agent's standalone task through its `create_task`,
   `command/project/<project>/mcp-create_task-<task id>-<request id>`,
-  the task id the filing task's). A
+  the task id the filing task's).
+  Every channel checks its keys with `ValidCommandKey`
+  (`CommandKeyPattern`), and the `/v2/` API admits a command with
+  `AdmitClientCommand`, which refuses another channel's commands and key
+  prefixes before `Validate`. A
   *delivery key* names one transport delivery (GitHub's `X-GitHub-Delivery`;
   a task update's data digest, as the legacy `$.data` cache). A *request key* names the owner request behind it, so a
   resend of the same comment is the same request and a new `/gordon` comment
@@ -50,6 +54,8 @@ labels, ntfy and auto-merge.
   (`X-Hub-Signature-256`, `X-Kelos-Signature-256`) and Alertmanager's
   bearer token, body caps and the
   401/403/404/413 answers; a former Vikunja webhook is an unknown source's (404).
+  `BearerToken` reads the token of exactly one `Authorization: Bearer`
+  header (the scheme in any case) for every token-authenticated listener.
 - `internal/run`: Run identities and deterministic Kelos Task names and
   branches. A name reads `<source>-<subject>-<action>-<detail>[-retry<n>]`,
   except review, whose reviewer code takes the action's place with no
@@ -489,7 +495,9 @@ labels, ntfy and auto-merge.
   refused or rate-limited mint is held for a minute; repo `""` mints a
   `metadata: read` token for the whole installation (the rate limit reads).
 - `internal/ghrate`: The GitHub App installation's rate limits for the web
-  header: the worker reads `GET /rate_limit` as the installation on
+  header: the worker reads `GET /rate_limit` as the installation (the
+  GitHub reader's client, `upstream.GitHub.AsInstallation`: its headers,
+  limit and metrics) on
   `GORDON_GITHUB_RATE_LIMIT_INTERVAL` and stores its `core` and `graphql`
   readings (`github_rate_limits`), which `githubRateLimits` answers, and
   their recent history (`github_rate_limit_readings`), which the MCP

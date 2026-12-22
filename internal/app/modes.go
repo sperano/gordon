@@ -211,7 +211,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		return nil
 	})
 	startGitHubReconcile(g, cfg, s, github, m, log)
-	startRateLimits(g, cfg, s, app, log)
+	startRateLimits(g, cfg, s, app, github, log)
 	startReadinessReconcile(g, cfg, s, github, m, log)
 	startImageBuilds(g, cfg, s, k, builds, github, log)
 	startBuilderProbes(g, cfg, s, log)

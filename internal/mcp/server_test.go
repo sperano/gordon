@@ -315,3 +315,30 @@ func TestOneTokenCannotExhaustTheSlots(t *testing.T) {
 		t.Fatalf("same token once freed: %d %q", status, body)
 	}
 }
+
+// TestBearerSchemeIsCaseInsensitiveAndSingle: the token is read from
+// exactly one Authorization header, its scheme in any case (RFC 6750);
+// two headers are refused even when both carry the token.
+func TestBearerSchemeIsCaseInsensitiveAndSingle(t *testing.T) {
+	f := newFixture(t)
+	for name, tc := range map[string]struct {
+		values []string
+		status int
+	}{
+		"lower case scheme": {[]string{"bearer " + f.token}, http.StatusOK},
+		"two headers":       {[]string{"Bearer " + f.token, "Bearer " + f.token}, http.StatusUnauthorized},
+	} {
+		req := httptest.NewRequest(http.MethodPost, Path, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+		for _, v := range tc.values {
+			req.Header.Add("Authorization", v)
+		}
+		rec := httptest.NewRecorder()
+		f.server.Handler().ServeHTTP(rec, req)
+		if rec.Code != tc.status {
+			t.Errorf("%s: status %d, want %d (%q)", name, rec.Code, tc.status, rec.Body)
+		}
+		if tc.status == http.StatusUnauthorized && strings.TrimSpace(rec.Body.String()) != errAuth {
+			t.Errorf("%s: body %q, want %q", name, rec.Body, errAuth)
+		}
+	}
+}

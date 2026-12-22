@@ -448,3 +448,29 @@ func TestRequestsRunWithinTheTransferTimeout(t *testing.T) {
 			st.deadline)
 	}
 }
+
+// TestBearerSchemeIsCaseInsensitiveAndSingle: the token is read from
+// exactly one Authorization header, its scheme in any case (RFC 6750);
+// two headers are refused even when both carry the token.
+func TestBearerSchemeIsCaseInsensitiveAndSingle(t *testing.T) {
+	for name, tc := range map[string]struct {
+		schemes  []string
+		status   int
+		body     string
+		observed string
+	}{
+		"lower case scheme": {[]string{"bearer "}, http.StatusNotFound, errNone + "\n", "latest/not_found"},
+		"two headers":       {[]string{"Bearer ", "Bearer "}, http.StatusUnauthorized, errAuth + "\n", "latest/refused"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			req := httptest.NewRequest(http.MethodGet, Prefix+"latest", nil)
+			for _, s := range tc.schemes {
+				req.Header.Add("Authorization", s+f.keys.Mint(task))
+			}
+			rec := httptest.NewRecorder()
+			f.mux.ServeHTTP(rec, req)
+			f.want(t, rec, tc.status, tc.body, tc.observed)
+		})
+	}
+}

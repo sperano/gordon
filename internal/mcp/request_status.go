@@ -55,7 +55,7 @@ var requestStatusTool = readTool(ToolGetRequestStatus, "Get request status", "Wh
 		"tool": map[string]any{"type": "string", "maxLength": maxToolNameLength, "pattern": toolNamePattern.String(),
 			"description": "The write tool called, e.g. move_task."},
 		"request_id": map[string]any{"type": "string", "maxLength": MaxRequestIDLength,
-			"pattern": requestIDPattern.String(), "description": "The request_id of the write's answer."},
+			"pattern": event.CommandKeyPattern, "description": "The request_id of the write's answer."},
 	}, "tool", "request_id")
 
 type requestStatusArgs struct {
@@ -76,7 +76,7 @@ func (a requestStatusArgs) check() *toolError {
 	if len(a.Tool) > maxToolNameLength || !toolNamePattern.MatchString(a.Tool) {
 		return invalid("tool must be 1 to %d characters of a-z _", maxToolNameLength)
 	}
-	if a.RequestID == "" || len(a.RequestID) > MaxRequestIDLength || !requestIDPattern.MatchString(a.RequestID) {
+	if !validRequestID(a.RequestID) {
 		return invalid("request_id must be 1 to %d characters of A-Z a-z 0-9 . _ : ~ -", MaxRequestIDLength)
 	}
 	return a.taskArgs.check()

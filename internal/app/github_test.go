@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -146,23 +147,40 @@ func TestConflictReconcilerIsOptIn(t *testing.T) {
 }
 
 // TestRateLimitPollerNeedsAnIntervalAndTheApp: the rate limit reads run
-// as the App, at the configured API, only with an interval.
+// as the App installation, only with an interval, through the GitHub
+// reader's client: its API, headers and limit, the reader itself left
+// reading as repositories.
 func TestRateLimitPollerNeedsAnIntervalAndTheApp(t *testing.T) {
 	app, err := githubapp.Load(appDir(t), "https://api.github.test", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := config.Worker{GitHubAPIURL: "https://api.github.test", UpstreamTimeout: time.Second}
-	if p := rateLimitPoller(cfg, nil, app, discardLog()); p != nil {
+	cfg := config.Worker{GitHubAPIURL: "https://api.github.test", UpstreamTimeout: time.Second,
+		UpstreamLimit: map[string]int{upstream.ProviderGitHub: 2}}
+	reader := githubReader(cfg, nil, app)
+	if p := rateLimitPoller(cfg, nil, app, reader, discardLog()); p != nil {
 		t.Fatalf("poller %+v with no interval", p)
 	}
 	cfg.GitHub.RateLimitInterval = time.Minute
-	if p := rateLimitPoller(cfg, nil, nil, discardLog()); p != nil {
+	if p := rateLimitPoller(cfg, nil, nil, reader, discardLog()); p != nil {
 		t.Fatalf("poller %+v with no App", p)
 	}
-	p := rateLimitPoller(cfg, nil, app, discardLog())
-	if p == nil || p.App != app || p.BaseURL != "https://api.github.test" || p.HTTP.Timeout != time.Second {
-		t.Fatalf("poller %+v", p)
+	p := rateLimitPoller(cfg, nil, app, reader, discardLog())
+	if p == nil {
+		t.Fatal("no poller with an interval and the App")
+	}
+	got, ok := p.GitHub.(upstream.GitHub)
+	if !ok {
+		t.Fatalf("poller reads through %T, want upstream.GitHub", p.GitHub)
+	}
+	c := got.Client
+	if c == reader.Client || c.Auth != (upstream.GitHubInstallationAuth{App: app}) ||
+		c.BaseURL != "https://api.github.test" || c.Limit != reader.Client.Limit ||
+		!reflect.DeepEqual(c.Headers, upstream.GitHubHeaders) || c.HTTP != reader.Client.HTTP {
+		t.Fatalf("poller client %+v, want the reader's %+v as the installation", c, reader.Client)
+	}
+	if reader.Client.Auth != (upstream.GitHubAppAuth{App: app}) {
+		t.Fatalf("reader auth became %+v", reader.Client.Auth)
 	}
 }
 
