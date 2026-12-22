@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/transcript"
 )
 
 // taskArgs is the task_id every tool takes; 0 is the agent's own task.
@@ -127,7 +128,10 @@ type Transcript struct {
 }
 
 // TranscriptEntry is one transcript entry. Body is the imported HTML for
-// source vikunja, Markdown for github, empty for gordon.
+// source vikunja, Markdown for github, empty for gordon. An untrusted
+// entry (transcript.Untrusted: a GitHub comment by anyone but the owner
+// or an agent) has no body and BodyOmitted set; its Ref is the comment's
+// URL.
 type TranscriptEntry struct {
 	ID     int64     `json:"id"`
 	At     time.Time `json:"at"`
@@ -137,6 +141,8 @@ type TranscriptEntry struct {
 	Detail string    `json:"detail,omitempty"`
 	Ref    string    `json:"ref,omitempty"`
 	Body   string    `json:"body,omitempty"`
+	// BodyOmitted marks an untrusted entry whose body is left out.
+	BodyOmitted bool `json:"body_omitted,omitempty"`
 }
 
 func (s *Server) readTranscript(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {
@@ -158,13 +164,23 @@ func (s *Server) readTranscript(ctx context.Context, own int64, raw json.RawMess
 		if e.Note() {
 			continue // the owner's note is for the record: no model reads it
 		}
-		out.Entries = append(out.Entries, TranscriptEntry{ID: e.ID, At: e.At, Source: string(e.Source),
-			Kind: string(e.Kind), Author: e.Author, Detail: e.Detail, Ref: e.Ref, Body: e.Body})
+		out.Entries = append(out.Entries, transcriptEntry(e))
 	}
 	if len(records) == limit {
 		out.Next = records[len(records)-1].ID
 	}
 	return structured(out), nil
+}
+
+// transcriptEntry is e as read_transcript answers it: an untrusted
+// entry's body is left out, as in a run's prompt.
+func transcriptEntry(e store.TranscriptRecord) TranscriptEntry {
+	out := TranscriptEntry{ID: e.ID, At: e.At, Source: string(e.Source), Kind: string(e.Kind),
+		Author: e.Author, Detail: e.Detail, Ref: e.Ref, Body: e.Body}
+	if transcript.Untrusted(e) {
+		out.Body, out.BodyOmitted = "", true
+	}
+	return out
 }
 
 // Relations is list_relations' answer.
