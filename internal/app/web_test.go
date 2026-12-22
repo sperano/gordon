@@ -323,6 +323,30 @@ func TestWebServesTokensOnTheirOwnListener(t *testing.T) {
 	}
 }
 
+// TestWebServesTheAppSiteAssociation: both listeners answer the iOS
+// association file (the token listener for a route without forward-auth),
+// though the build has none and the app hides dotted paths.
+func TestWebServesTheAppSiteAssociation(t *testing.T) {
+	cfg := webConfig()
+	cfg.Owner = "eric"
+	cfg.APIListenAddr = "127.0.0.1:0"
+	addrs, _ := runWebConfig(t, cfg, fstest.MapFS{"index.html": {Data: []byte(webIndex)}}, &graphtest.Store{},
+		slog.New(slog.DiscardHandler), 3)
+	for _, server := range []string{ServerWeb, ServerAPI} {
+		resp, err := http.Get("http://" + addrs[server] + web.AppSiteAssociationPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "application/json" ||
+			!strings.Contains(string(body), `"appIDs":["`+web.AppID+`"]`) {
+			t.Errorf("%s listener: GET %s = %d %q %q, want 200 application/json naming %s", server,
+				web.AppSiteAssociationPath, resp.StatusCode, resp.Header.Get("Content-Type"), body, web.AppID)
+		}
+	}
+}
+
 // TestWebWarnsOnceWithoutTrustedProxies: the token listener without
 // GORDON_API_TRUSTED_PROXIES starts, warning once that clients behind a
 // proxy share one failure budget; with a trusted proxy, or no token

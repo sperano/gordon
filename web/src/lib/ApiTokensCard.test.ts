@@ -65,11 +65,16 @@ describe('ApiTokensCard', () => {
 		expect(secret.value).toBe(SECRET);
 		expect(secret.readOnly).toBe(true);
 		expect(screen.getByText(/It is shown only this once/)).toBeTruthy();
+		// The token as a version 4 QR code (33 modules) in its quiet zone.
+		const qr = screen.getByRole('img', { name: 'QR code of the token for tui' });
+		expect(qr.getAttribute('viewBox')).toBe('0 0 41 41');
+		expect(qr.querySelector('path')!.getAttribute('d')!.startsWith('M4 4h7v1h-7z')).toBe(true);
 		expect(rows()[0]).toContain('tui active');
 		expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe('');
 		expect(screen.getByLabelText<HTMLInputElement>('Expires after (days)').value).toBe('90');
 		await fireEvent.click(button('I have copied it'));
 		expect(screen.queryByLabelText('Token for tui')).toBeNull();
+		expect(screen.queryByRole('img', { name: 'QR code of the token for tui' })).toBeNull();
 		expect(document.body.textContent).not.toContain(SECRET);
 	});
 

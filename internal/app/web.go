@@ -237,19 +237,24 @@ func webAPI(s webapi.Store, c webapi.Config, servers ...*http.Server) apiHandler
 	return a
 }
 
-// tokenMux routes webapi.Prefix to api and nothing else: the token
-// listener serves no page of the app.
+// tokenMux routes webapi.Prefix to api and web.AppSiteAssociationPath
+// to its file, nothing else: the token listener serves no page of the
+// app. The association file is there for a route without forward-auth
+// on the app's own host.
 func tokenMux(api http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle(webapi.Prefix, api)
+	mux.HandleFunc(web.AppSiteAssociationPath, web.AppSiteAssociation)
 	mux.HandleFunc("/", http.NotFound)
 	return mux
 }
 
-// webMux routes webapi.Prefix to api and the rest to app.
+// webMux routes webapi.Prefix to api, web.AppSiteAssociationPath to its
+// file (app answers 404 to a dotted segment) and the rest to app.
 func webMux(app, api http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", app)
 	mux.Handle(webapi.Prefix, api)
+	mux.HandleFunc(web.AppSiteAssociationPath, web.AppSiteAssociation)
 	return mux
 }

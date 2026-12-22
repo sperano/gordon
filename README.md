@@ -901,6 +901,10 @@ labels, ntfy and auto-merge.
   Security Policy limited to `'self'`, except that images may also use data
   URLs and `https://assets.spe.quebec`, so the build has no inline script or
   style.
+- `internal/web` (`appsite.go`): The iOS client's universal links:
+  `/.well-known/apple-app-site-association`, plain JSON naming the app
+  (`web.AppID`) for `/tasks/*`, on both web listeners (see DEPLOYMENT.md,
+  "iOS universal links").
 - `web/`: The web app (Svelte 5, Vite, TypeScript): `src/app.css` is
   Gordon's one theme, the color tokens that replace Vigie's, Sillage's and
   Lucarne's three sets, each declared as `light-dark(<light>, <dark>)`;
@@ -1040,6 +1044,8 @@ labels, ntfy and auto-merge.
   its ask lane read-only (`AskLaneCard.svelte`), and the API tokens for
   native clients (`apitokens.ts`, `ApiTokensCard.svelte`,
   `MintTokenForm.svelte`: minted with a name and an expiry, shown once,
+  as text and as a QR code for the iOS client to scan
+  (`TokenQr.svelte`, `src/lib/qr.ts`),
   listed with their state and last use, revoked after a confirmation),
   and the sidebar's choice to hide the archived projects from its project
   list, the one on screen excepted (`SidebarPrefsCard.svelte`,
