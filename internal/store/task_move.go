@@ -52,8 +52,8 @@ func (s *Store) TaskProject(ctx context.Context, taskID int64) (string, error) {
 }
 
 // LiveTaskRuns names, in name order, the runs of the task taskID in a
-// task family (run.TaskFamilies: its implementation, follow-up and wake
-// runs) that have not finished: those a move-task waits for.
+// task family (run.TaskFamilies: its implementation, follow-up, wake
+// and alert triage runs) that have not finished: those a move-task waits for.
 func (s *Store) LiveTaskRuns(ctx context.Context, taskID int64) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `SELECT name FROM runs
 		WHERE identity->>'task_id' = $1 AND family = ANY($2) AND state <> $3 ORDER BY name`,

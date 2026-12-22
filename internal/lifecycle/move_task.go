@@ -15,7 +15,8 @@ import (
 // TaskMoves reads and writes a task row's project (store.Store's
 // TaskProject, LiveTaskRuns and WithMoveTask): TaskProject says store.ErrNoTaskRow
 // for a task without a row, which has no project in Gordon. LiveTaskRuns
-// names the task's runs (implementation, follow-up, wake) not finished yet. WithMoveTask runs move under the
+// names the task's runs (implementation, follow-up, wake and alert
+// triage: run.TaskFamilies) not finished yet. WithMoveTask runs move under the
 // task's lock unless a later move-task supersedes the one keyed key, and
 // then writes the row's project on the lock's transaction.
 type TaskMoves interface {

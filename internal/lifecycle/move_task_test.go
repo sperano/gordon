@@ -152,6 +152,28 @@ func TestMoveTaskCancelledInReview(t *testing.T) {
 	}
 }
 
+// TestMoveTaskLiveRunBeforeReview: a task in review with a live run
+// is deferred, not cancelled, and once the run ended the move is
+// cancelled without writing anything.
+func TestMoveTaskLiveRunBeforeReview(t *testing.T) {
+	f := moveFake(t)
+	f.g.tasks[5].row.Status = store.StatusReview
+	f.g.live = map[int64][]string{5: {"grdn-5-gordon-impl-opus"}}
+	ex := executor(f, nil)
+	err := ex.Execute(ctx, moveToDummy())
+	if _, ok := worker.DeferredLimit(err); !ok || !errors.Is(err, errMoveRunLive) {
+		t.Fatalf("Execute with a live run = %v, want deferred %v", err, errMoveRunLive)
+	}
+	f.g.live = nil
+	err = ex.Execute(ctx, moveToDummy())
+	if err == nil || err.Error() != "cancelled: "+moveCancelledInReview {
+		t.Errorf("Execute once the run ended = %v, want cancelled: %s", err, moveCancelledInReview)
+	}
+	if len(f.g.writes) != 0 || f.get(5).ProjectID != 3 {
+		t.Errorf("writes %v, project %d; want nothing moved", f.g.writes, f.get(5).ProjectID)
+	}
+}
+
 // TestMoveTaskReadFailures: a failed read of the live runs or of the
 // task row writes nothing and is retried (neither permanent nor
 // deferred).
