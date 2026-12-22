@@ -141,3 +141,9 @@ func TestMaxBodyBytes(t *testing.T) {
 		t.Error("MaxBodyBytes(gitlab) known")
 	}
 }
+
+func TestLargestBodyBytesIsGitHubs(t *testing.T) {
+	if got := LargestBodyBytes(); got != MaxGitHubBodyBytes {
+		t.Fatalf("LargestBodyBytes = %d, want GitHub's cap %d", got, MaxGitHubBodyBytes)
+	}
+}

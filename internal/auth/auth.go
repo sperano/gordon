@@ -123,6 +123,15 @@ func MaxBodyBytes(source event.Source) (int, bool) {
 	return s.maxBytes, ok
 }
 
+// LargestBodyBytes is the largest body cap of every source.
+func LargestBodyBytes() int {
+	largest := 0
+	for _, s := range schemes {
+		largest = max(largest, s.maxBytes)
+	}
+	return largest
+}
+
 // Header is the signature (or bearer token) header of source; false for
 // an unknown source.
 func Header(source event.Source) (string, bool) {

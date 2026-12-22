@@ -180,22 +180,6 @@ func TestIPv6FailuresAreCountedByTheirSlash64(t *testing.T) {
 	}
 }
 
-func TestFailureSourceKeys(t *testing.T) {
-	for peer, want := range map[string]string{
-		"192.0.2.1":            "192.0.2.1",
-		"::ffff:192.0.2.1":     "192.0.2.1",
-		"2001:db8:1:2:3:4:5:6": "2001:db8:1:2::/64",
-		"2001:db8:1:2::9":      "2001:db8:1:2::/64",
-		"fe80::1%eth0":         "fe80::/64",
-		"not an address":       "not an address",
-		"":                     "",
-	} {
-		if got := failureSource(peer); got != want {
-			t.Errorf("failureSource(%q) = %q, want %q", peer, got, want)
-		}
-	}
-}
-
 func TestRetryAfterRoundsUp(t *testing.T) {
 	for wait, want := range map[time.Duration]string{0: "1", time.Millisecond: "1", time.Second: "1",
 		1500 * time.Millisecond: "2", time.Minute: "60"} {

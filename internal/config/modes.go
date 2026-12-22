@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sperano/gordon/internal/auth"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/intake"
 	"github.com/sperano/gordon/internal/profile"
@@ -20,10 +21,13 @@ type Receiver struct {
 	ListenAddr string
 	// KeyFiles maps each source to its signing key file; a source
 	// without one refuses every delivery (403 signed, 401 unsigned).
-	KeyFiles        map[event.Source]string
-	MaxInFlight     int
-	RequestDeadline time.Duration
-	ShutdownGrace   time.Duration
+	KeyFiles    map[event.Source]string
+	MaxInFlight int
+	// MaxInFlightBytes bounds the sum of the declared body lengths being
+	// read and stored at once; at least the largest body cap.
+	MaxInFlightBytes int64
+	RequestDeadline  time.Duration
+	ShutdownGrace    time.Duration
 	// TrustedProxies are the webhook ingress's addresses: a request from
 	// one is charged to the client its X-Forwarded-For names.
 	TrustedProxies intake.Proxies
@@ -54,16 +58,21 @@ var keyVars = map[event.Source]string{
 const (
 	DefaultMaxInFlight     = 32
 	DefaultRequestDeadline = 30 * time.Second
+	// DefaultMaxInFlightBytes holds two of the largest bodies
+	// (auth.MaxGitHubBodyBytes) with room for the usual small ones.
+	DefaultMaxInFlightBytes = 64 << 20
 )
 
 // LoadReceiver reads the receiver's configuration.
 func LoadReceiver(env Getenv) (Receiver, error) {
 	r := &reader{env: env}
 	c := Receiver{Common: r.common(), ListenAddr: r.str("GORDON_LISTEN_ADDR", DefaultListenAddr),
-		V2ListenAddr:    r.str("GORDON_V2_LISTEN_ADDR", DefaultV2ListenAddr),
-		Deprecated:      r.removed(RemovedReceiverVars),
-		KeyFiles:        map[event.Source]string{},
-		MaxInFlight:     r.integer("GORDON_MAX_IN_FLIGHT", DefaultMaxInFlight, 1),
+		V2ListenAddr: r.str("GORDON_V2_LISTEN_ADDR", DefaultV2ListenAddr),
+		Deprecated:   r.removed(RemovedReceiverVars),
+		KeyFiles:     map[event.Source]string{},
+		MaxInFlight:  r.integer("GORDON_MAX_IN_FLIGHT", DefaultMaxInFlight, 1),
+		MaxInFlightBytes: int64(r.integer("GORDON_MAX_IN_FLIGHT_BYTES", DefaultMaxInFlightBytes,
+			auth.LargestBodyBytes())),
 		RequestDeadline: r.duration("GORDON_REQUEST_DEADLINE", DefaultRequestDeadline),
 		ShutdownGrace:   r.duration("GORDON_SHUTDOWN_GRACE", DefaultShutdownGrace)}
 	proxies, err := intake.ParseProxies(r.str("GORDON_TRUSTED_PROXIES", ""))

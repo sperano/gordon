@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
@@ -28,7 +29,10 @@ var testKey = []byte("intake-test-key")
 const (
 	testSlots    = 4
 	testDeadline = 5 * time.Second
-	prBody       = `{"action":"opened","repository":{"full_name":"sperano/gordon"},` +
+	// testBytes is the harness's byte budget: the largest body cap, as
+	// the configuration's minimum.
+	testBytes = auth.MaxGitHubBodyBytes
+	prBody    = `{"action":"opened","repository":{"full_name":"sperano/gordon"},` +
 		`"pull_request":{"number":3,"head":{"sha":"abc"},"title":"secret-prompt ghp_abcdefghijklmnopqrstuvwxyz"}}`
 	vikunjaBody = `{"event_name":"task.comment.created","data":{"task":{"id":5,"project_id":7},` +
 		`"comment":{"id":9,"comment":"/gordon x"},"doer":{"username":"eric"}}}`
@@ -66,7 +70,7 @@ func newHarness() harness {
 	inbox, logs := &memInbox{}, &bytes.Buffer{}
 	keys := auth.Keys{event.SourceTask: testKey, event.SourceGitHub: testKey,
 		event.SourceWikiComment: testKey, event.SourceImageBuild: testKey}
-	rc := &Receiver{Inbox: inbox, Keys: func() auth.Keys { return keys }, Slots: NewSlots(testSlots),
+	rc := &Receiver{Inbox: inbox, Keys: func() auth.Keys { return keys }, Slots: NewSlots(testSlots, testBytes),
 		Metrics: metrics.New(), Log: logging.New(logs, slog.LevelDebug), Deadline: testDeadline}
 	return harness{rc, inbox, logs}
 }
@@ -321,10 +325,10 @@ func TestBusyWhenPeerShareIsHeld(t *testing.T) {
 	h := newHarness()
 	h.rc.Deadline = 50 * time.Millisecond
 	req := signedPR(t, "guid-1")
-	p := h.rc.Proxies.Peer(req)
+	p := h.rc.Proxies.Client(req)
 	held := max(1, testSlots/PeerShares)
 	for range held {
-		if !h.rc.Slots.Acquire(context.Background(), p) {
+		if !h.rc.Slots.Acquire(context.Background(), p, 0) {
 			t.Fatal("could not take the peer's share")
 		}
 	}
@@ -351,7 +355,7 @@ func TestPeerShareIsPerClientBehindTrustedProxy(t *testing.T) {
 		return req
 	}
 	for range max(1, testSlots/PeerShares) {
-		if !h.rc.Slots.Acquire(context.Background(), "203.0.113.1") {
+		if !h.rc.Slots.Acquire(context.Background(), "203.0.113.1", 0) {
 			t.Fatal("could not take the slow client's share")
 		}
 	}
@@ -360,5 +364,108 @@ func TestPeerShareIsPerClientBehindTrustedProxy(t *testing.T) {
 	}
 	if rec := h.do(via("198.51.100.2")); rec.Code != http.StatusAccepted || len(h.inbox.rows) != 1 {
 		t.Fatalf("another client through the same proxy answered %d, want 202 accepted", rec.Code)
+	}
+}
+
+func TestBusyWhenByteBudgetIsHeld(t *testing.T) {
+	h := newHarness()
+	h.rc.Deadline = 50 * time.Millisecond
+	req := signedPR(t, "guid-1")
+	other := "198.51.100.9"
+	held := int64(testBytes - len(prBody) + 1) // one byte short of room for the delivery
+	if !h.rc.Slots.Acquire(context.Background(), other, held) {
+		t.Fatal("could not take the budget")
+	}
+	req.Body = io.NopCloser(failingReader{t})
+	if rec := h.do(req); rec.Code != http.StatusServiceUnavailable || len(h.inbox.rows) != 0 {
+		t.Fatalf("answer %d with the byte budget held, want 503 and nothing stored", rec.Code)
+	}
+	if h.intake("github", ResultUnavailable, ReasonBusy) != 1 {
+		t.Fatal("byte budget refusal not counted as busy")
+	}
+	h.rc.Slots.Release(other, held)
+	if rec := h.do(signedPR(t, "guid-1")); rec.Code != http.StatusAccepted {
+		t.Fatalf("answer %d once the budget was released, want 202", rec.Code)
+	}
+	if h.rc.Slots.inBytes != 0 || h.rc.Slots.inUse != 0 {
+		t.Fatalf("delivery left %d bytes, %d slots held", h.rc.Slots.inBytes, h.rc.Slots.inUse)
+	}
+}
+
+func TestIPv6ClientsShareTheirSlash64(t *testing.T) {
+	h := newHarness()
+	h.rc.Deadline = 50 * time.Millisecond
+	at := func(remote string) *http.Request {
+		req := signedPR(t, "guid-1")
+		req.RemoteAddr = remote
+		return req
+	}
+	for range max(1, testSlots/PeerShares) {
+		if !h.rc.Slots.Acquire(context.Background(), "2001:db8:0:7::/64", 0) {
+			t.Fatal("could not take the /64's share")
+		}
+	}
+	if rec := h.do(at("[2001:db8:0:7::2]:40000")); rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("another address of the same /64 answered %d, want 503 busy", rec.Code)
+	}
+	if rec := h.do(at("[2001:db8:0:8::1]:40000")); rec.Code != http.StatusAccepted || len(h.inbox.rows) != 1 {
+		t.Fatalf("another /64 answered %d, want 202 accepted", rec.Code)
+	}
+}
+
+// trickle yields its bytes a few at a time, then the end.
+type trickle struct {
+	data []byte
+	step int
+}
+
+func (r *trickle) Read(p []byte) (int, error) {
+	if len(r.data) == 0 {
+		return 0, io.EOF
+	}
+	n := copy(p, r.data[:min(r.step, len(r.data))])
+	r.data = r.data[n:]
+	return n, nil
+}
+
+func TestReadExactlyGrowsAsBytesArrive(t *testing.T) {
+	body, err := readExactly(&trickle{data: []byte("short"), step: 2}, auth.MaxGitHubBodyBytes)
+	if !errors.Is(err, io.ErrUnexpectedEOF) || string(body) != "short" {
+		t.Fatalf("readExactly = %q, %v; want the bytes sent and io.ErrUnexpectedEOF", body, err)
+	}
+	if cap(body) > initialBodyBuffer {
+		t.Fatalf("buffer of %d bytes for 5 received, want at most %d whatever the declared length",
+			cap(body), initialBodyBuffer)
+	}
+}
+
+func TestReadExactlyReadsTheDeclaredLength(t *testing.T) {
+	const declared = 3*initialBodyBuffer + 7
+	data := bytes.Repeat([]byte("x"), declared+10)
+	src := &trickle{data: data, step: 1000}
+	body, err := readExactly(src, declared)
+	if err != nil || !bytes.Equal(body, data[:declared]) {
+		t.Fatalf("readExactly = %d bytes, %v; want the first %d", len(body), err, declared)
+	}
+	if len(src.data) != 10 {
+		t.Fatalf("%d bytes left unread, want the 10 past the declared length", len(src.data))
+	}
+	if cap(body) != declared {
+		t.Fatalf("buffer of %d bytes kept for a body of %d, want exactly the declared length", cap(body), declared)
+	}
+}
+
+func TestReadExactlyEmptyBody(t *testing.T) {
+	body, err := readExactly(failingReader{t}, 0)
+	if err != nil || len(body) != 0 {
+		t.Fatalf("readExactly = %q, %v; want nothing, nil", body, err)
+	}
+}
+
+func TestReadExactlyPassesReadErrors(t *testing.T) {
+	want := errors.New("connection reset")
+	_, err := readExactly(io.MultiReader(strings.NewReader("ab"), iotest.ErrReader(want)), 10)
+	if !errors.Is(err, want) {
+		t.Fatalf("readExactly = %v, want %v", err, want)
 	}
 }

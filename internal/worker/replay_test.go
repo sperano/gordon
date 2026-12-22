@@ -333,7 +333,7 @@ func answeredByReceiver(t *testing.T, e *env, exp route.Decision, status int) bo
 // post sends the delivery through a receiver on the env's store.
 func post(t *testing.T, e *env, keys auth.Keys, d event.Delivery) int {
 	t.Helper()
-	rc := &intake.Receiver{Inbox: e.store, Keys: func() auth.Keys { return keys }, Slots: intake.NewSlots(replaySlots),
+	rc := &intake.Receiver{Inbox: e.store, Keys: func() auth.Keys { return keys }, Slots: intake.NewSlots(replaySlots, int64(auth.LargestBodyBytes())),
 		Metrics: metrics.New(), Log: logging.New(io.Discard, slog.LevelInfo), Deadline: time.Minute}
 	mux := http.NewServeMux()
 	mux.Handle(intake.Path, rc)

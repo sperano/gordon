@@ -2,7 +2,6 @@ package webapi
 
 import (
 	"net/http"
-	"net/netip"
 	"strconv"
 	"sync"
 	"time"
@@ -27,10 +26,6 @@ const (
 	// source together; the rest are counted and summed up once the
 	// window ends.
 	maxFailureLogs = 20
-	// ipv6SourceBits is the prefix an IPv6 client's failures are counted
-	// by: one host usually holds a whole /64, so counting its addresses
-	// one by one would give it 2^64 budgets.
-	ipv6SourceBits = 64
 	// maxAuthentications bounds the token lookups in flight, every
 	// source together: a source's budget is read before its lookup, so
 	// without it a burst of concurrent bad tokens would all pass the
@@ -57,21 +52,6 @@ const (
 	// the lookup.
 	verdictBlocked
 )
-
-// failureSource is the key peer's failures are counted under: an IPv4
-// address as it is, an IPv6 one by its /64 (ipv6SourceBits); anything
-// else (not an address) as it is.
-func failureSource(peer string) string {
-	addr, err := netip.ParseAddr(peer)
-	if err != nil {
-		return peer
-	}
-	addr = addr.WithZone("").Unmap()
-	if addr.Is4() {
-		return addr.String()
-	}
-	return netip.PrefixFrom(addr, ipv6SourceBits).Masked().String()
-}
 
 // failureLimiter counts failed authentications per source in fixed
 // windows: at most maxFailureSources sources on their own, the rest in

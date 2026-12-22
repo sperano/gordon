@@ -64,7 +64,7 @@ func Receiver(ctx context.Context, cfg config.Receiver, log *slog.Logger, onList
 	defer s.Close()
 	m := metrics.New()
 	admin := &Admin{Store: s, Metrics: m}
-	rc := &intake.Receiver{Inbox: s, Slots: intake.NewSlots(cfg.MaxInFlight), Proxies: cfg.TrustedProxies,
+	rc := &intake.Receiver{Inbox: s, Slots: intake.NewSlots(cfg.MaxInFlight, cfg.MaxInFlightBytes), Proxies: cfg.TrustedProxies,
 		Metrics: m, Log: log,
 		Deadline: cfg.RequestDeadline, Keys: intake.FileKeys(cfg.KeyFiles, func(src event.Source, err error) {
 			log.Error("key file unreadable; refusing the source", "source", string(src), "error", err)
