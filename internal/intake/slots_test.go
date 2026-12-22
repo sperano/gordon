@@ -146,22 +146,27 @@ func TestSlotsMinimumOnePerPeer(t *testing.T) {
 func TestSlotsBoundBytes(t *testing.T) {
 	const budget = 100
 	s := NewSlots(8, budget)
-	expired, cancel := context.WithCancel(context.Background())
-	cancel()
 	if !s.Acquire(context.Background(), "a", 60) {
 		t.Fatal("refused within the budget")
 	}
-	if s.Acquire(expired, "b", 41) {
-		t.Fatal("took bytes over the budget")
+	// A live context: only the budget can keep this one waiting.
+	over := acquireAsync(t, s, "b", 41)
+	waitUntil(t, func() bool { return s.waiting() == 1 })
+	if s.inBytes != 60 || s.inUse != 1 {
+		t.Fatalf("over-budget request took room: %d bytes, %d slots in use; want 60, 1", s.inBytes, s.inUse)
 	}
-	if !s.Acquire(context.Background(), "b", 40) {
+	if !s.Acquire(context.Background(), "c", 40) {
 		t.Fatal("refused the budget's last bytes")
 	}
-	s.Release("a", 60)
-	if s.inBytes != 40 || s.inUse != 1 {
-		t.Fatalf("release left %d bytes, %d slots in use; want 40, 1", s.inBytes, s.inUse)
+	s.Release("c", 40)
+	if s.waiting() != 1 {
+		t.Fatal("over-budget waiter granted with 60 of 100 bytes held")
 	}
-	if !s.Acquire(context.Background(), "c", 60) {
+	s.Release("a", 60)
+	if !<-over || s.inBytes != 41 || s.inUse != 1 {
+		t.Fatalf("release left %d bytes, %d slots in use; want the waiter's 41, 1", s.inBytes, s.inUse)
+	}
+	if !s.Acquire(context.Background(), "c", budget-41) {
 		t.Fatal("released bytes not available")
 	}
 }

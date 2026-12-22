@@ -17,7 +17,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"slices"
 	"time"
 
 	"github.com/sperano/gordon/internal/auth"
@@ -200,9 +199,9 @@ func readExactly(body io.Reader, n int64) ([]byte, error) {
 	buf := make([]byte, 0, min(n, initialBodyBuffer))
 	for int64(len(buf)) < n {
 		if len(buf) == cap(buf) {
-			buf = slices.Grow(buf, int(min(int64(cap(buf)), n-int64(len(buf)))))
+			buf = grow(buf, n)
 		}
-		m, err := body.Read(buf[len(buf):int(min(int64(cap(buf)), n))])
+		m, err := body.Read(buf[len(buf):cap(buf)])
 		buf = buf[:len(buf)+m]
 		switch {
 		case int64(len(buf)) == n:
@@ -214,6 +213,14 @@ func readExactly(body io.Reader, n int64) ([]byte, error) {
 		}
 	}
 	return buf, nil
+}
+
+// grow doubles buf's capacity, never past n: append's growth rounds
+// up, and the byte budget counts only the declared length.
+func grow(buf []byte, n int64) []byte {
+	grown := make([]byte, len(buf), min(2*int64(cap(buf)), n))
+	copy(grown, buf)
+	return grown
 }
 
 func (rc *Receiver) store(ctx context.Context, r *http.Request, source event.Source, body []byte) (answer, store.Delivery, int64) {

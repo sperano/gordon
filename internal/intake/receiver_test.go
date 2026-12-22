@@ -450,6 +450,9 @@ func TestReadExactlyReadsTheDeclaredLength(t *testing.T) {
 	if len(src.data) != 10 {
 		t.Fatalf("%d bytes left unread, want the 10 past the declared length", len(src.data))
 	}
+	if cap(body) != declared {
+		t.Fatalf("buffer of %d bytes kept for a body of %d, want exactly the declared length", cap(body), declared)
+	}
 }
 
 func TestReadExactlyEmptyBody(t *testing.T) {

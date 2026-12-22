@@ -351,6 +351,11 @@ func TestReceiver(t *testing.T) {
 		!reflect.DeepEqual([]netip.Prefix(c.TrustedProxies), want) {
 		t.Fatalf("receiver overrides %+v", c)
 	}
+	least := maps.Clone(env)
+	least["GORDON_MAX_IN_FLIGHT_BYTES"] = "26214400"
+	if c, err = LoadReceiver(envOf(least)); err != nil || c.MaxInFlightBytes != 26214400 {
+		t.Fatalf("budget at the largest body: LoadReceiver = %+v, %v; want 26214400 accepted", c, err)
+	}
 	for name, tc := range map[string]struct{ k, v, want string }{
 		"zero in flight": {"GORDON_MAX_IN_FLIGHT", "0", `GORDON_MAX_IN_FLIGHT="0"`},
 		"budget under the largest body": {"GORDON_MAX_IN_FLIGHT_BYTES", "26214399",
