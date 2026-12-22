@@ -119,3 +119,19 @@ func TestRunPodsCacheDropsExpiredRuns(t *testing.T) {
 		t.Fatalf("cache %v, want %s alone", r.runPods.entries, runName)
 	}
 }
+
+// TestRunPodsListsAgainWhenTheClockStepsBack: a read stamped after now
+// (the clock stepped back) is not trusted, so the run is listed again.
+func TestRunPodsListsAgainWhenTheClockStepsBack(t *testing.T) {
+	r, now, lists := cachedReader(t)
+	*now = created.Add(RunPodsTTL)
+	runPods(t, r, runName)
+	*now = created
+	if got, want := runPods(t, r, runName), map[string]string{runName: runPod}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("RunPods after the clock stepped back = %v, want %v", got, want)
+	}
+	want := []string{"kelos.dev/task in (grdn-7-example-impl-opus)", "kelos.dev/task in (grdn-7-example-impl-opus)"}
+	if !reflect.DeepEqual(*lists, want) {
+		t.Fatalf("lists %q, want %q", *lists, want)
+	}
+}

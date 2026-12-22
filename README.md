@@ -875,7 +875,8 @@ labels, ntfy and auto-merge.
   token in `Authorization: Bearer`, never trusting `X-authentik-*` (it
   deletes them) and refusing browser requests; a token is looked up on every
   request and a stream it opened checks it every
-  `TokenRecheckInterval`; failed
+  `TokenRecheckInterval` (so a revoked or expired token's stream ends
+  within that interval, not at once); failed
   authentications are counted per client and logged within a budget
   (`tokenlimit.go`).
 - `internal/webtiming`: The web mode's request timing, around both its

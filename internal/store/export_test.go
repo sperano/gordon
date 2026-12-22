@@ -225,3 +225,7 @@ const (
 // WordConditions exposes SearchTasks' word conditions, for the test that
 // the search index serves them.
 var WordConditions = wordConditions
+
+// ExtensionRefused exposes the CREATE EXTENSION failures migrate
+// tolerates, for its table test.
+var ExtensionRefused = extensionRefused

@@ -1,11 +1,14 @@
 package store_test
 
 import (
+	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 )
@@ -106,5 +109,62 @@ func TestSearchTextMigrationFillsExistingTasks(t *testing.T) {
 	storetest.QueryRow(t, dbURL, `SELECT search_text FROM tasks WHERE id = $1`, []any{id}, &text)
 	if want := "old title  r&d "; text != want {
 		t.Fatalf("search_text = %q, want %q", text, want)
+	}
+}
+
+// TestExtensionRefused: a CREATE EXTENSION the role may not run (42501)
+// or the server lacks the files of (58P01), wrapped or not, is tolerated;
+// any other failure fails migrate.
+func TestExtensionRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"insufficient privilege", &pgconn.PgError{Code: "42501"}, true},
+		{"undefined file", &pgconn.PgError{Code: "58P01"}, true},
+		{"wrapped undefined file", fmt.Errorf("exec: %w", &pgconn.PgError{Code: "58P01"}), true},
+		{"connection failure", &pgconn.PgError{Code: "08006"}, false},
+		{"not a server error", errors.New("conn closed"), false},
+	} {
+		if got := store.ExtensionRefused(tc.err); got != tc.want {
+			t.Errorf("ExtensionRefused(%s) = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestMigrateFailsWhileTasksIsLocked: with the search index missing and
+// tasks locked by another transaction, building it gives up at the lock
+// timeout (55P03) and fails migrate; the next run, once the lock is
+// gone, builds it.
+func TestMigrateFailsWhileTasksIsLocked(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	storetest.Exec(t, dbURL, "DROP INDEX "+store.SearchIndex)
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "LOCK TABLE tasks IN ACCESS EXCLUSIVE MODE"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.Migrate(ctx)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != lockNotAvailable ||
+		!strings.Contains(err.Error(), "create index "+store.SearchIndex+": ") {
+		t.Fatalf("Migrate while tasks is locked = %v, want create index %s failing with 55P03", err, store.SearchIndex)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if indexed, err := s.SearchIndexed(ctx); err != nil || !indexed {
+		t.Fatalf("SearchIndexed after the lock = %v, %v; want true", indexed, err)
 	}
 }
