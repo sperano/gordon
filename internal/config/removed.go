@@ -68,7 +68,9 @@ func (r *reader) removed(vars []string) []string {
 // alone. Its doing_bucket, review_bucket and backlog_bucket named the
 // Vikunja Kanban buckets, which no task Gordon reads has. Its
 // vikunja_web_url was the base the chain notices linked without
-// Gordon's web app: they link only Gordon's pages.
+// Gordon's web app: they link only Gordon's pages. Its vikunja_owner and
+// vikunja_service_user, and a project's vikunja_id, are the Vikunja-era
+// names of owner, service_user and id: only the current names are read.
 const (
 	RemovedImageBuildsField    = "image_builds"
 	RemovedDiscussLabelField   = "policy.discuss_label"
@@ -84,6 +86,9 @@ const (
 	RemovedReviewBucketField   = "policy.review_bucket"
 	RemovedBacklogBucketField  = "policy.backlog_bucket"
 	RemovedVikunjaWebURLField  = "policy.vikunja_web_url"
+	RemovedVikunjaOwnerField   = "policy.vikunja_owner"
+	RemovedVikunjaServiceField = "policy.vikunja_service_user"
+	RemovedVikunjaIDField      = "projects.vikunja_id"
 )
 
 // removedRouting lists the removed routing fields cfg sets, in a fixed
@@ -112,11 +117,29 @@ func removedRouting(cfg *profile.Config) []string {
 		{RemovedReviewBucketField, &p.RemovedReviewBucket},
 		{RemovedBacklogBucketField, &p.RemovedBacklogBucket},
 		{RemovedVikunjaWebURLField, &p.RemovedVikunjaWebURL},
+		{RemovedVikunjaOwnerField, &p.RemovedVikunjaOwner},
+		{RemovedVikunjaServiceField, &p.RemovedVikunjaServiceUser},
 	} {
 		if *f.value != "" {
 			*f.value = ""
 			out = append(out, f.name)
 		}
 	}
+	if removedProjectIDs(cfg.Projects) {
+		out = append(out, RemovedVikunjaIDField)
+	}
 	return out
+}
+
+// removedProjectIDs clears every project's vikunja_id and reports
+// whether any set one.
+func removedProjectIDs(projects []profile.Project) bool {
+	set := false
+	for i := range projects {
+		if projects[i].RemovedVikunjaID != 0 {
+			projects[i].RemovedVikunjaID = 0
+			set = true
+		}
+	}
+	return set
 }

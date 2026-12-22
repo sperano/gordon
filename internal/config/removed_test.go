@@ -1,11 +1,13 @@
 package config
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 )
 
 // TestWorkerRequiresItsWriters: Gordon executes every family, so the
@@ -182,5 +184,40 @@ func TestWorkerIgnoresRemovedPolicyLabels(t *testing.T) {
 	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"pr_readiness":true,"queued_label":""}}`)
 	if c, err = LoadWorker(envOf(env)); err != nil || c.RemovedRouting != nil {
 		t.Fatalf("LoadWorker = %v, removed routing %v; want none named", err, c.RemovedRouting)
+	}
+}
+
+// TestWorkerIgnoresVikunjaEraRoutingNames: a routing file still setting
+// the policy's vikunja_owner and vikunja_service_user, or a project's
+// vikunja_id, loads with each cleared and named as a removed routing
+// field; the former names no longer stand in for owner, service_user or
+// id, which keep their current keys' values.
+func TestWorkerIgnoresVikunjaEraRoutingNames(t *testing.T) {
+	projects := profiletest.Defaults().Projects
+	wantID := projects[0].ID
+	projects[0].RemovedVikunjaID = wantID + 1
+	raw, err := json.Marshal(projects)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := workerEnv(t)
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRoutingWith(t,
+		`{"policy":{"pr_readiness":true,"vikunja_owner":"mallory","vikunja_service_user":"impostor"}}`,
+		map[string]string{"projects": string(raw)})
+	c, err := LoadWorker(envOf(env))
+	if err != nil {
+		t.Fatalf("LoadWorker = %v, want the Vikunja-era names ignored", err)
+	}
+	want := []string{RemovedVikunjaOwnerField, RemovedVikunjaServiceField, RemovedVikunjaIDField}
+	if !slices.Equal(c.RemovedRouting, want) {
+		t.Fatalf("removed routing %v, want %v", c.RemovedRouting, want)
+	}
+	p := c.Routing.Policy
+	if p.Owner != "eric" || p.ServiceUser != "gordon" || p.RemovedVikunjaOwner != "" || p.RemovedVikunjaServiceUser != "" {
+		t.Fatalf("policy owner %q, service user %q, removed %q %q; want eric, gordon and the removed cleared",
+			p.Owner, p.ServiceUser, p.RemovedVikunjaOwner, p.RemovedVikunjaServiceUser)
+	}
+	if got := c.Routing.Projects[0]; got.ID != wantID || got.RemovedVikunjaID != 0 {
+		t.Fatalf("project %s id %d, vikunja_id %d; want %d and 0", got.Name, got.ID, got.RemovedVikunjaID, wantID)
 	}
 }

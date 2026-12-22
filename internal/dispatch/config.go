@@ -65,9 +65,9 @@ const (
 	// AgentConfigMCP is the variant's MCP AgentConfig
 	// (VariantSpec.MCPAgentConfig), nothing for a variant without one.
 	AgentConfigMCP = "@mcp"
-	// LegacyAgentConfigMCP is AgentConfigMCP's former name, still read so
-	// that a deployed configuration written before the rename loads.
-	LegacyAgentConfigMCP = "@vikunja"
+	// agentConfigExpansion starts every expanding entry: an entry with it
+	// that names no known expansion is refused, never sent as a name.
+	agentConfigExpansion = "@"
 )
 
 // OpsFamily is the Families key of the ops runs' taskTemplate (the legacy
@@ -181,8 +181,8 @@ type Family struct {
 	Prompt      string            `json:"prompt"`
 	Labels      map[string]string `json:"labels,omitempty"`
 	Annotations map[string]string `json:"annotations,omitempty"`
-	// AgentConfigs in order; AgentConfigsProject and AgentConfigMCP (or
-	// LegacyAgentConfigMCP) expand, every name gets the variant's AgentConfigSuffix.
+	// AgentConfigs in order; AgentConfigsProject and AgentConfigMCP
+	// expand, every name gets the variant's AgentConfigSuffix.
 	AgentConfigs            []string        `json:"agent_configs,omitempty"`
 	TTLSecondsAfterFinished *int32          `json:"ttl_seconds_after_finished,omitempty"`
 	PodFailurePolicy        json.RawMessage `json:"pod_failure_policy,omitempty"`
