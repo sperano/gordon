@@ -159,7 +159,8 @@ type Task struct {
 	// label counts only when its trusted creator made it.
 	LabelCreators map[string][]string `json:"label_creators,omitempty"`
 	// Origin is the task row's origin (store.TaskOrigin), "" for none: the
-	// router takes only an ask on the global chat task (OriginGlobalChat).
+	// router takes only an ask on a chat task (OriginGlobalChat,
+	// OriginProjectChat).
 	Origin string `json:"origin,omitempty"`
 	// Mode is the task row's mode (store.TaskMode), and OpsTarget its ops
 	// target (profile.OpsTargets) when Mode is ops: only the owner's web
@@ -173,6 +174,10 @@ type Task struct {
 
 // OriginGlobalChat is the origin of the one task holding the global chat.
 const OriginGlobalChat = "global-chat"
+
+// OriginProjectChat is the origin of a project's chat task: the thread of
+// the owner's conversation with the project's ask Session.
+const OriginProjectChat = "project-chat"
 
 // HasLabel reports whether the task carries the label title.
 func (t Task) HasLabel(title string) bool { return contains(t.Labels, title) }

@@ -79,7 +79,7 @@ func applyStatus(ctx context.Context, tx pgx.Tx, c *route.StatusChange) (bool, e
 	}
 	tag, err := tx.Exec(ctx, `UPDATE tasks SET status = $2, updated_at = now()
 		WHERE id = $1 AND status <> $2 AND (cardinality($3::text[]) = 0 OR status = ANY($3))
-			AND origin IS DISTINCT FROM '`+string(OriginGlobalChat)+`'`,
+			AND `+notChat,
 		c.TaskID, status, from)
 	if err != nil || tag.RowsAffected() == 0 {
 		return false, err

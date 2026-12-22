@@ -72,10 +72,17 @@ func (r *Resolver) messageModes(project string, started bool) []MessageMode {
 }
 
 // taskMessageModes are the reply box's responders for a message to task
-// v: the global chat task's, or its project's.
+// v: the global chat task's, a project chat's (an ask alone, none
+// without the project's ask Session), or its project's.
 func (r *Resolver) taskMessageModes(v store.TaskView) []MessageMode {
-	if v.Row.Origin == store.OriginGlobalChat {
+	switch v.Row.Origin {
+	case store.OriginGlobalChat:
 		return r.globalMessageModes()
+	case store.OriginProjectChat:
+		if p, ok := r.Routing.ProjectNamed(v.Row.Project); ok && p.AskSession != nil {
+			return []MessageMode{MessageModeAsk}
+		}
+		return []MessageMode{}
 	}
 	return r.messageModes(v.Row.Project, v.Row.Started())
 }

@@ -455,7 +455,8 @@ func (s *Store) Grant(ctx context.Context, r Roles) error {
 	}
 	usage := "GRANT USAGE ON SCHEMA " + pgx.Identifier{schema}.Sanitize() + " TO "
 	revoke := "REVOKE ALL ON " + strings.Join(gordonTables, ", ") + " FROM "
-	stmts := append(receiverGrants(r.Receiver, revoke, usage), workerGrants(r.Worker, revoke, usage)...)
+	stmts := append(functionRevokes(r), receiverGrants(r.Receiver, revoke, usage)...)
+	stmts = append(stmts, workerGrants(r.Worker, revoke, usage)...)
 	stmts = append(stmts, webGrants(r.Web, revoke, usage)...)
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// Serialize with other Grants (and migrators): the policies are
@@ -481,6 +482,19 @@ func (s *Store) Grant(ctx context.Context, r Roles) error {
 		}
 		return nil
 	})
+}
+
+// functionRevokes take from every role of r the function rights a role
+// may hold (the web role's projectChatFunction), before the grants give
+// them back: a role reused for another mode keeps none.
+func functionRevokes(r Roles) []string {
+	var out []string
+	for _, name := range []string{r.Receiver, r.Worker, r.Web} {
+		if name != "" {
+			out = append(out, "REVOKE EXECUTE ON FUNCTION "+projectChatFunction+" FROM "+pgx.Identifier{name}.Sanitize())
+		}
+	}
+	return out
 }
 
 // receiverGrants are the statements granting name (none when "") the

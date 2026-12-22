@@ -84,11 +84,20 @@ describe('routeOf', () => {
 	});
 
 	it.each(['/chat', '/chat/'])('shows the global chat at %s', (path) => {
-		expect(routeOf(path)).toEqual({ page: 'chat' });
+		expect(routeOf(path)).toEqual({ page: 'chat', project: null });
 	});
 
-	it('has no page under /chat', () => {
-		expect(routeOf('/chat/1')).toEqual({ page: 'not-found' });
+	it.each([
+		['/chat/gordon', 'gordon'],
+		['/chat/gordon/', 'gordon'],
+		['/chat/a%20b', 'a b']
+	])("shows a project's chat at %s", (path, project) => {
+		expect(routeOf(path)).toEqual({ page: 'chat', project });
+	});
+
+	it('has no page past a project under /chat, nor for a name that does not decode', () => {
+		expect(routeOf('/chat/gordon/1')).toEqual({ page: 'not-found' });
+		expect(routeOf('/chat/%E0%A4%A')).toEqual({ page: 'not-found' });
 	});
 
 	it('has no page under /help', () => {

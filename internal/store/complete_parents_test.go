@@ -11,8 +11,8 @@ import (
 // TestCompleteParentsListsOpenParentsOfClosedSubtasks pins the sweep's
 // window: an open parent whose every subtask is done or won't do is
 // listed; one with a subtask open, one closed, archived or deleted, the
-// global chat task, and a task with no subtask are not; after skips the
-// keys up to it.
+// global chat task, a project's chat task, and a task with no subtask are
+// not; after skips the keys up to it.
 func TestCompleteParentsListsOpenParentsOfClosedSubtasks(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	open, done, wontDo := store.StatusWaitingOnYou, store.StatusDone, store.StatusWontDo
@@ -23,6 +23,7 @@ func TestCompleteParentsListsOpenParentsOfClosedSubtasks(t *testing.T) {
 		taskRow(230, open), taskRow(231, done), // archived
 		taskRow(240, open), taskRow(241, done), // deleted
 		taskRow(251, done),                                   // the global chat task's subtask
+		taskRow(252, done),                                   // a project chat task's subtask
 		taskRow(260, open),                                   // no subtask
 		taskRow(270, store.StatusReview), taskRow(271, done), // complete, in review
 	}
@@ -41,11 +42,19 @@ func TestCompleteParentsListsOpenParentsOfClosedSubtasks(t *testing.T) {
 	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'waiting_on_you' WHERE origin = 'global-chat'`)
 	storetest.Exec(t, dbURL, `INSERT INTO task_relations (task_id, kind, other_id)
 		SELECT c.id, 'parent', g.id FROM tasks c, tasks g WHERE c.id = 251 AND g.origin = 'global-chat'`)
-	var chatSubtasks int
-	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM task_relations r JOIN tasks g ON g.id = r.other_id
-		WHERE g.origin = 'global-chat'`, nil, &chatSubtasks)
-	if chatSubtasks != 1 {
-		t.Fatalf("the global chat task has %d subtasks, want 1", chatSubtasks)
+	projectChat, err := s.ProjectChatTask(ctx, "gordon")
+	if err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'waiting_on_you' WHERE id = $1`, projectChat)
+	storetest.Exec(t, dbURL, `INSERT INTO task_relations (task_id, kind, other_id) VALUES (252, 'parent', $1)`, projectChat)
+	for _, origin := range []string{"global-chat", "project-chat"} {
+		var chatSubtasks int
+		storetest.QueryRow(t, dbURL, `SELECT count(*) FROM task_relations r JOIN tasks g ON g.id = r.other_id
+			WHERE g.origin = $1 AND g.status = 'waiting_on_you'`, []any{origin}, &chatSubtasks)
+		if chatSubtasks != 1 {
+			t.Fatalf("the %s task has %d subtasks, want 1", origin, chatSubtasks)
+		}
 	}
 	got, err := s.CompleteParents(ctx, 0, 10)
 	if err != nil {

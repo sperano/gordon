@@ -312,6 +312,7 @@ type ComplexityRoot struct {
 		MintAPIToken          func(childComplexity int, name string, expiresInDays *int) int
 		MoveTask              func(childComplexity int, id ID, key string, project string) int
 		OnboardProject        func(childComplexity int, key string, project NewProjectInput, start *bool) int
+		OpenProjectChat       func(childComplexity int, project string) int
 		RejectSubtasks        func(childComplexity int, id ID, key string, proposals []ID) int
 		Rereview              func(childComplexity int, id ID, key string) int
 		RestartTask           func(childComplexity int, id ID, key string) int
@@ -426,6 +427,13 @@ type ComplexityRoot struct {
 		Truncated func(childComplexity int) int
 	}
 
+	ProjectChat struct {
+		ID      func(childComplexity int) int
+		Project func(childComplexity int) int
+		Session func(childComplexity int) int
+		Variant func(childComplexity int) int
+	}
+
 	ProjectEntry struct {
 		Archived func(childComplexity int) int
 		Color    func(childComplexity int) int
@@ -475,6 +483,7 @@ type ComplexityRoot struct {
 		BuildOutput        func(childComplexity int, taskName string) int
 		Builds             func(childComplexity int) int
 		CancelBuildOutcome func(childComplexity int, key string) int
+		ChatProjects       func(childComplexity int) int
 		CommandOutcome     func(childComplexity int, id ID, key string) int
 		CreateTaskOutcome  func(childComplexity int, project string, key string) int
 		GithubRateLimits   func(childComplexity int) int
@@ -828,6 +837,7 @@ type MutationResolver interface {
 	DeleteTag(ctx context.Context, name string) (bool, error)
 	SetGlobalChatTemplate(ctx context.Context, template string) (*GlobalChat, error)
 	SetMode(ctx context.Context, id ID, key string, mode TaskMode, opsTarget *OpsTarget) (*CommandReceipt, error)
+	OpenProjectChat(ctx context.Context, project string) (*ProjectChat, error)
 }
 type QueryResolver interface {
 	Task(ctx context.Context, id ID) (*Task, error)
@@ -856,6 +866,7 @@ type QueryResolver interface {
 	Tags(ctx context.Context) ([]Tag, error)
 	Pods(ctx context.Context) (*Pods, error)
 	GlobalChat(ctx context.Context) (*GlobalChat, error)
+	ChatProjects(ctx context.Context) ([]string, error)
 }
 type SubscriptionResolver interface {
 	Builds(ctx context.Context) (<-chan *Builds, error)
@@ -2009,6 +2020,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.OnboardProject(childComplexity, args["key"].(string), args["project"].(NewProjectInput), args["start"].(*bool)), true
+	case "Mutation.openProjectChat":
+		if e.ComplexityRoot.Mutation.OpenProjectChat == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_openProjectChat_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.OpenProjectChat(childComplexity, args["project"].(string)), true
 	case "Mutation.rejectSubtasks":
 		if e.ComplexityRoot.Mutation.RejectSubtasks == nil {
 			break
@@ -2637,6 +2659,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Pods.Truncated(childComplexity), true
 
+	case "ProjectChat.id":
+		if e.ComplexityRoot.ProjectChat.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectChat.ID(childComplexity), true
+	case "ProjectChat.project":
+		if e.ComplexityRoot.ProjectChat.Project == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectChat.Project(childComplexity), true
+	case "ProjectChat.session":
+		if e.ComplexityRoot.ProjectChat.Session == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectChat.Session(childComplexity), true
+	case "ProjectChat.variant":
+		if e.ComplexityRoot.ProjectChat.Variant == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectChat.Variant(childComplexity), true
+
 	case "ProjectEntry.archived":
 		if e.ComplexityRoot.ProjectEntry.Archived == nil {
 			break
@@ -2877,6 +2924,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.CancelBuildOutcome(childComplexity, args["key"].(string)), true
+	case "Query.chatProjects":
+		if e.ComplexityRoot.Query.ChatProjects == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.ChatProjects(childComplexity), true
 	case "Query.commandOutcome":
 		if e.ComplexityRoot.Query.CommandOutcome == nil {
 			break
@@ -4375,7 +4428,7 @@ func newExecutionContext(
 	}
 }
 
-//go:embed "schema.graphqls" "tokens.graphqls" "projects.graphqls" "builds.graphqls" "snooze.graphqls" "notifications.graphqls" "resources.graphqls" "accounts.graphqls" "priority.graphqls" "tags.graphqls" "pods.graphqls" "globalchat.graphqls" "ops.graphqls"
+//go:embed "schema.graphqls" "tokens.graphqls" "projects.graphqls" "builds.graphqls" "snooze.graphqls" "notifications.graphqls" "resources.graphqls" "accounts.graphqls" "priority.graphqls" "tags.graphqls" "pods.graphqls" "globalchat.graphqls" "ops.graphqls" "projectchat.graphqls"
 var sourcesFS embed.FS
 
 func sourceData(filename string) string {
@@ -4400,6 +4453,7 @@ var sources = []*ast.Source{
 	{Name: "pods.graphqls", Input: sourceData("pods.graphqls"), BuiltIn: false},
 	{Name: "globalchat.graphqls", Input: sourceData("globalchat.graphqls"), BuiltIn: false},
 	{Name: "ops.graphqls", Input: sourceData("ops.graphqls"), BuiltIn: false},
+	{Name: "projectchat.graphqls", Input: sourceData("projectchat.graphqls"), BuiltIn: false},
 }
 var parsedSchema = gqlparser.MustLoadSchema(sources...)
 
@@ -5085,6 +5139,20 @@ func (ec *executionContext) childFields_Pods(ctx context.Context, field graphql.
 		return ec.fieldContext_Pods_pods(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Pods", field.Name)
+}
+
+func (ec *executionContext) childFields_ProjectChat(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_ProjectChat_id(ctx, field)
+	case "project":
+		return ec.fieldContext_ProjectChat_project(ctx, field)
+	case "session":
+		return ec.fieldContext_ProjectChat_session(ctx, field)
+	case "variant":
+		return ec.fieldContext_ProjectChat_variant(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ProjectChat", field.Name)
 }
 
 func (ec *executionContext) childFields_ProjectEntry(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -6224,6 +6292,20 @@ func (ec *executionContext) field_Mutation_onboardProject_args(ctx context.Conte
 		return nil, err
 	}
 	args["start"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_openProjectChat_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "project",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["project"] = arg0
 	return args, nil
 }
 
@@ -12865,6 +12947,50 @@ func (ec *executionContext) fieldContext_Mutation_setMode(ctx context.Context, f
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_openProjectChat(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_openProjectChat(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().OpenProjectChat(ctx, fc.Args["project"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ProjectChat) graphql.Marshaler {
+			return ec.marshalNProjectChat2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProjectChat(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_openProjectChat(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ProjectChat(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_openProjectChat_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _NewProjectOptions_project(ctx context.Context, field graphql.CollectedField, obj *NewProjectOptions) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -14264,6 +14390,98 @@ func (ec *executionContext) fieldContext_Pods_pods(_ context.Context, field grap
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _ProjectChat_id(ctx context.Context, field graphql.CollectedField, obj *ProjectChat) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectChat_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ID) graphql.Marshaler {
+			return ec.marshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectChat_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProjectChat", field, false, false, "ID")
+}
+
+func (ec *executionContext) _ProjectChat_project(ctx context.Context, field graphql.CollectedField, obj *ProjectChat) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectChat_project(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Project, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectChat_project(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProjectChat", field, false, false, "String")
+}
+
+func (ec *executionContext) _ProjectChat_session(ctx context.Context, field graphql.CollectedField, obj *ProjectChat) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectChat_session(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Session, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectChat_session(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProjectChat", field, false, false, "String")
+}
+
+func (ec *executionContext) _ProjectChat_variant(ctx context.Context, field graphql.CollectedField, obj *ProjectChat) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectChat_variant(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Variant, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectChat_variant(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProjectChat", field, false, false, "String")
 }
 
 func (ec *executionContext) _ProjectEntry_name(ctx context.Context, field graphql.CollectedField, obj *ProjectEntry) (ret graphql.Marshaler) {
@@ -15929,6 +16147,29 @@ func (ec *executionContext) fieldContext_Query_globalChat(_ context.Context, fie
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _Query_chatProjects(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_chatProjects(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().ChatProjects(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_chatProjects(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Query", field, true, true, "String")
 }
 
 func (ec *executionContext) _Query___type(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
@@ -24467,6 +24708,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "openProjectChat":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_openProjectChat(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -25049,6 +25297,54 @@ func (ec *executionContext) _Pods(ctx context.Context, sel ast.SelectionSet, obj
 	return out
 }
 
+var projectChatImplementors = []string{"ProjectChat"}
+
+func (ec *executionContext) _ProjectChat(ctx context.Context, sel ast.SelectionSet, obj *ProjectChat) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, projectChatImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ProjectChat")
+		case "id":
+			out.Values[i] = ec._ProjectChat_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "project":
+			out.Values[i] = ec._ProjectChat_project(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "session":
+			out.Values[i] = ec._ProjectChat_session(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "variant":
+			out.Values[i] = ec._ProjectChat_variant(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var projectEntryImplementors = []string{"ProjectEntry"}
 
 func (ec *executionContext) _ProjectEntry(ctx context.Context, sel ast.SelectionSet, obj *ProjectEntry) graphql.Marshaler {
@@ -25480,6 +25776,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_globalChat(ctx, field)
+				})
+		case "chatProjects":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_chatProjects(ctx, field)
 				})
 		case "__type":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
@@ -28419,6 +28721,14 @@ func (ec *executionContext) unmarshalNPodsStatus2githubᚗcomᚋsperanoᚋgordon
 
 func (ec *executionContext) marshalNPodsStatus2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPodsStatus(ctx context.Context, sel ast.SelectionSet, v PodsStatus) graphql.Marshaler {
 	return v
+}
+
+func (ec *executionContext) marshalNProjectChat2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProjectChat(ctx context.Context, sel ast.SelectionSet, v *ProjectChat) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "ProjectChat!")
+		return graphql.Null
+	}
+	return ec._ProjectChat(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNProjectEntry2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProjectEntry(ctx context.Context, sel ast.SelectionSet, v ProjectEntry) graphql.Marshaler {

@@ -17,12 +17,12 @@ type CompleteParent struct {
 // after, that have
 // subtasks and whose every subtask is closed (done or won't do): the
 // parents a chain, or an agent's split, may close (route.Router's
-// complete). An archived or deleted parent, and the global chat task, are
+// complete). An archived or deleted parent, and a chat task, are
 // left out: Gordon never writes them.
 func (s *Store) CompleteParents(ctx context.Context, after int64, limit int) ([]CompleteParent, error) {
 	rows, err := s.pool.Query(ctx, `SELECT p.id, p.project FROM tasks p
 		WHERE p.id > $3 AND p.status <> ALL($2) AND p.archived_at IS NULL AND p.deleted_at IS NULL
-			AND p.origin IS DISTINCT FROM '`+string(OriginGlobalChat)+`'
+			AND `+notChatP+`
 			AND EXISTS (SELECT 1 FROM task_relations r WHERE r.other_id = p.id AND r.kind = 'parent')
 			AND NOT EXISTS (SELECT 1 FROM task_relations r JOIN tasks c ON c.id = r.task_id
 				WHERE r.other_id = p.id AND r.kind = 'parent' AND c.status <> ALL($2))

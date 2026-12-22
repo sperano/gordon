@@ -62,4 +62,6 @@ enum TaskKind {
   TASK
   "The global chat task."
   GLOBAL_CHAT
+  "A project's chat task (openProjectChat)."
+  PROJECT_CHAT
 }

@@ -6,6 +6,9 @@ import App from './App.svelte';
 import type { Fetch } from './lib/api';
 import { OPTIONS } from './lib/newtask.fixture';
 
+/** No project has a chat, so the shell sends no chat read through fetchFn. */
+const loadChatProjects = async (): Promise<string[]> => [];
+
 // One more than the 50 tasks the search page shows, pinned here rather than
 // read from search.ts so a page asking for only 50 fails.
 const WIRE_LIMIT = 51;
@@ -26,7 +29,8 @@ function mount(pathname: string, search = '', fetchFn?: Fetch) {
 		loadBuildsAvailable: async () => false,
 		now: () => 0,
 		fetchFn:
-			fetchFn ?? (async () => new Response(JSON.stringify({ data: { newTaskOptions: OPTIONS } }), { status: 200 }))
+			fetchFn ?? (async () => new Response(JSON.stringify({ data: { newTaskOptions: OPTIONS } }), { status: 200 })),
+		loadChatProjects
 	});
 	return { go, replaceURL };
 }

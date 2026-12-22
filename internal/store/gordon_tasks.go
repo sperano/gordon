@@ -309,7 +309,7 @@ func closeTask(ctx context.Context, tx pgx.Tx, id int64) error {
 	}
 	tag, err := tx.Exec(ctx, `UPDATE tasks SET updated_at = now(), status = CASE WHEN EXISTS
 			(SELECT 1 FROM task_labels WHERE task_id = $1 AND title = $4) THEN $3 ELSE $2 END
-		WHERE id = $1 AND status <> ALL($5) AND origin IS DISTINCT FROM '`+string(OriginGlobalChat)+`'`,
+		WHERE id = $1 AND status <> ALL($5) AND `+notChat,
 		id, string(StatusDone), string(StatusWontDo), route.WontDoLabel, closedStatuses)
 	if err != nil || tag.RowsAffected() == 0 {
 		return err

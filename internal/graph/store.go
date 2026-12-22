@@ -16,6 +16,9 @@ type Store interface {
 	// GlobalChatTask is the global chat task's Gordon id, twice
 	// (store.ErrNoGlobalChat without one).
 	GlobalChatTask(ctx context.Context) (int64, error)
+	// ProjectChatTask is the Gordon id of project's chat task, created
+	// on its first read.
+	ProjectChatTask(ctx context.Context, project string) (int64, error)
 	// GlobalSessionState is the owner's choice of the global chat's
 	// Session template and the Session last seen running;
 	// SetGlobalSessionTemplate records a choice.

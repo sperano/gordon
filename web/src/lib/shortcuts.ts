@@ -8,7 +8,7 @@ export const INBOX_KEY = 'i';
 export const INBOX_HREF = '/';
 /** The key that goes to the search page from any other page. */
 export const SEARCH_KEY = '/';
-/** The key that goes to the global chat (globalchat.ts CHAT_HREF) from any other page. */
+/** The key that goes to the chat of the project on screen, else the global chat (globalchat.ts CHAT_HREF), from any other page. */
 export const CHAT_KEY = 'c';
 /** The key that goes to every project's board from any page but a board. */
 export const BOARD_KEY = 'b';
@@ -40,6 +40,6 @@ export const GLOBAL_SHORTCUTS: Shortcut[] = [
 	{ keys: BUILDS_SHORTCUT, does: 'Go to the image builds (when builds are on)' },
 	{ keys: PODS_KEY, does: "Go to the agents' pods (when pods are on)" },
 	{ keys: HELP_KEY, does: 'Go to this help page' },
-	{ keys: CHAT_KEY, does: 'Go to the global chat' },
+	{ keys: CHAT_KEY, does: "Go to the chat of the project on screen (one with an ask Session), or the global chat" },
 	{ keys: NEW_TASK_KEY, does: 'Open the quick-add line' }
 ];

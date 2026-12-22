@@ -33,6 +33,7 @@
 	import { avatarURL } from './lib/avatar';
 	import { loadCost } from './lib/cost';
 	import { CHAT_HREF, globalChatApi } from './lib/globalchat';
+	import { chatHref, projectChatApi } from './lib/projectchat';
 	import { isShortcut } from './lib/dialog';
 	import { loadInbox, type Inbox } from './lib/inbox';
 	import { loadLimits as readLimits, type HeaderLimits } from './lib/limits';
@@ -95,6 +96,8 @@
 		newKey?: () => string;
 		/** Reads whether the builds answer (a failed read hides their link). */
 		loadBuildsAvailable?: () => Promise<boolean>;
+		/** Reads the projects that have a chat (an ask Session): the masthead links theirs and c opens it (the chat page's read by default). */
+		loadChatProjects?: () => Promise<string[]>;
 		/** Opens the builds subscription (through fetchFn by default). */
 		subscribeBuilds?: OpenBuildsStream;
 		/** Reads whether the pods page is on (OFF hides its link). */
@@ -128,6 +131,7 @@
 		newKey,
 		loadBuildsAvailable = () => readBuildsAvailable((input, init) => fetch(input, init)),
 		subscribeBuilds,
+		loadChatProjects,
 		loadPodsStatus = () => readPodsStatus((input, init) => fetch(input, init)),
 		loadPods,
 		go = (href) => window.location.assign(href),
@@ -186,6 +190,8 @@
 		chat: 'Global chat',
 		'not-found': 'Not found'
 	} as const;
+	/** A project chat's heading, beside its project's name in the masthead. */
+	const PROJECT_CHAT_HEADING = 'Chat';
 	const heading = $derived(
 		route.page === 'board' || route.page === 'list'
 			? route.project === null
@@ -193,7 +199,9 @@
 				: headings[route.page]
 				: route.page === 'task'
 					? `${headings.task} ${route.id}`
-					: headings[route.page]
+					: route.page === 'chat' && route.project !== null
+						? PROJECT_CHAT_HEADING
+						: headings[route.page]
 	);
 
 	const tasks = $derived(newTaskApi(fetchFn));
@@ -208,6 +216,7 @@
 	const priority = $derived(priorityApi(fetchFn));
 	const tags = $derived(tagsApi(fetchFn));
 	const globalChat = $derived(globalChatApi(fetchFn));
+	const projectChats = $derived(projectChatApi(fetchFn));
 	let adding = $state(false);
 	/** Project colors saved since the sidebar made its one page-load read. */
 	let projectColors = $state<ReadonlyMap<string, string>>(new Map());
@@ -216,9 +225,51 @@
 	/** A task-family or settings page reports its project after its own read. */
 	let loadedProject = $state<string | null>(null);
 	const routeProject = $derived(
-		route.page === 'board' || route.page === 'list' || route.page === 'settings' ? route.project : null
+		route.page === 'board' || route.page === 'list' || route.page === 'settings' || route.page === 'chat'
+			? route.project
+			: null
 	);
 	const currentProject = $derived(routeProject ?? loadedProject);
+	/** The shell reads the chat projects through the same API as the chat page, so they are sent once. */
+	const readChatProjects = $derived(loadChatProjects ?? (() => projectChats.projects()));
+	/** The projects with a chat (an ask Session); undefined until read, empty when they cannot be. */
+	let chatProjects = $state<string[] | undefined>();
+	/** The read of chatProjects, which c waits for when pressed before it lands. */
+	let chatProjectsRead: Promise<string[]> = Promise.resolve([]);
+	$effect(() => {
+		let stopped = false;
+		const read = readChatProjects();
+		chatProjectsRead = read.catch(() => []);
+		chatProjectsRead.then((names) => {
+			if (!stopped) {
+				chatProjects = names;
+			}
+		});
+		return () => {
+			stopped = true;
+		};
+	});
+	/** project when it has a chat among names, else null (the global chat). */
+	function chatOf(project: string | null, names: readonly string[]): string | null {
+		return project !== null && names.includes(project) ? project : null;
+	}
+	/** The project on screen when it has a chat, else null (the global chat). */
+	const chatProject = $derived(chatOf(currentProject, chatProjects ?? []));
+	/** Whether c, pressed before the chat projects were read, waits for them. */
+	let chatPending = false;
+	/**
+	 * Goes to the chat of the project on screen when c was pressed, once the
+	 * chat projects are read: a project shown after the press is not the one
+	 * c was pressed on.
+	 */
+	function goChat() {
+		if (chatPending) {
+			return;
+		}
+		chatPending = true;
+		const project = currentProject;
+		void chatProjectsRead.then((names) => go(chatHref(chatOf(project, names))));
+	}
 	const currentProjectColor = $derived(
 		currentProject
 			? (projectColors.get(currentProject) ?? projectEntries.find((project) => project.name === currentProject)?.color ?? '')
@@ -244,7 +295,8 @@
 		{ key: BUILDS_KEY, href: BUILDS_HREF, on: buildsOn && route.page !== 'builds', shift: true },
 		{ key: PODS_KEY, href: PODS_HREF, on: podsOn && route.page !== 'pods' },
 		{ key: HELP_KEY, href: HELP_HREF, on: route.page !== 'help' },
-		{ key: CHAT_KEY, href: CHAT_HREF, on: route.page !== 'chat' }
+		// The chat of the project on screen when it has one, the global chat elsewhere.
+		{ key: CHAT_KEY, href: chatHref(chatProject), on: route.page !== 'chat' }
 	]);
 
 	/** Whether `e` is the page key `k`; without `shift`, Shift is not looked at. */
@@ -274,6 +326,10 @@
 		const target = pageKeys.find((k) => k.on && pressed(e, k));
 		if (target) {
 			e.preventDefault();
+			if (target.key === CHAT_KEY && chatProjects === undefined) {
+				goChat();
+				return;
+			}
 			go(target.href);
 		}
 	}
@@ -301,6 +357,7 @@
 		{now}
 		onproject={(project) => (loadedProject = project)}
 		{globalChat}
+		{projectChats}
 	/>
 {/snippet}
 
@@ -385,7 +442,11 @@
 	</nav>
 	<div class="page" class:project-colored={railColor !== ''} style={railColor ? `--project-color: ${railColor}` : undefined}>
 		<header class="top">
-			<ProjectMasthead {heading} project={currentProject} />
+			<ProjectMasthead
+				{heading}
+				project={currentProject}
+				chat={chatProject !== null && route.page !== 'chat' ? chatHref(chatProject) : undefined}
+			/>
 			<div class="top-end">
 				<AccountLimitsBar load={loadLimits} />
 				<NotificationBell
@@ -458,7 +519,7 @@
 			{:else if route.page === 'help'}
 				<HelpPage />
 			{:else if route.page === 'chat'}
-				<ChatPage api={globalChat} thread={taskPage} />
+				<ChatPage api={globalChat} {projectChats} project={route.project} thread={taskPage} />
 			{:else if route.page === 'settings'}
 				<SettingsPage
 					project={route.project}

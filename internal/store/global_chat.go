@@ -21,3 +21,16 @@ func (s *Store) GlobalChatTask(ctx context.Context) (int64, error) {
 	}
 	return id, err
 }
+
+// projectChatFunction is the SQL function creating and reading a
+// project's chat task, the one the web role may execute.
+const projectChatFunction = "project_chat_task(text)"
+
+// ProjectChatTask reads project's chat task (origin project-chat), its
+// Gordon id, creating it on the first read. The caller checks project is
+// a configured project with an ask Session: the store takes any name.
+func (s *Store) ProjectChatTask(ctx context.Context, project string) (int64, error) {
+	var id int64
+	err := s.pool.QueryRow(ctx, `SELECT project_chat_task($1)`, project).Scan(&id)
+	return id, err
+}

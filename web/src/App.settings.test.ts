@@ -12,6 +12,9 @@ import { globalChat } from './lib/globalchat.fixture';
 import { HIDE_ARCHIVED_STORAGE_KEY } from './lib/sidebarprefs';
 import { memoryStore } from './lib/storage.fixture';
 
+/** No project has a chat, so the shell sends no chat read through fetchFn. */
+const loadChatProjects = async (): Promise<string[]> => [];
+
 const EMPTY = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], accounts: [] };
 const loadLimits = async () => ({ accounts: [], github: [] });
 
@@ -85,6 +88,7 @@ function mount(
 		load,
 		now: () => Date.parse('2026-12-07T13:00:00Z'),
 		fetchFn,
+		loadChatProjects,
 		newKey: () => 'key-1',
 		store
 	});

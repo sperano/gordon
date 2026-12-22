@@ -192,8 +192,7 @@ func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskLan
 
 // listedTask excludes internal orchestration records from task and project
 // lists. Their direct pages and relations remain readable.
-const listedTask = `t.origin IS DISTINCT FROM '` + string(OriginGlobalChat) +
-	`' AND (t.create_key IS NULL OR t.create_key NOT LIKE '` + AlertCreateKind + `:%')`
+const listedTask = notChatT + ` AND (t.create_key IS NULL OR t.create_key NOT LIKE '` + AlertCreateKind + `:%')`
 
 // LaneOf is the lane of task v: ApprovalLane when split is set
 // (TaskQuery.SplitApproval) and v awaits approval, else its status's.

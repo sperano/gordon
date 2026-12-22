@@ -1,0 +1,31 @@
+extend type Query {
+  """
+  The projects that have a chat: every configured project with an ask
+  Session, in the configuration's order.
+  """
+  chatProjects: [String!]!
+}
+
+extend type Mutation {
+  """
+  A project's chat: the one task of the project whose thread is the
+  owner's conversation with its ask Session, about no task in
+  particular. Created on its first open; the board, the inbox, the
+  project lists and the search leave it out, and on it sendMessage takes
+  ASK alone. Refused for a project not configured or without an ask
+  Session.
+  """
+  openProjectChat(project: String!): ProjectChat!
+}
+
+"A project's chat task."
+type ProjectChat {
+  "Its Gordon id: the task query reads its thread."
+  id: ID!
+  "The project's name."
+  project: String!
+  "The name of the project's ask Session, which answers it."
+  session: String!
+  "The agent variant the Session runs."
+  variant: String!
+}

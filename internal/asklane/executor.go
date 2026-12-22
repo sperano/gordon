@@ -498,8 +498,15 @@ func (e *Executor) askToken(task int64, agent string) string {
 // Message is what the Session receives for an ask: the task it is about,
 // by its Gordon id gordonID (the task_id of Gordon's MCP tools), the ask
 // token that reads it (when there is one), then the owner's text.
+//
+// A project chat's ask (spec.Chat) is about no task: its header names the
+// project and its chat task, whose thread holds the earlier turns.
 func Message(spec route.AskSpec, gordonID int64, token string) string {
 	header := fmt.Sprintf("Ask from the owner on Gordon task %d %q (project %s)", gordonID, spec.Title, spec.Project)
+	if spec.Chat {
+		header = fmt.Sprintf("Message from the owner in project %s's chat, about no task in particular: the thread "+
+			"of Gordon task %d, whose earlier turns read_transcript reads", spec.Project, gordonID)
+	}
 	if token == "" {
 		return header + ":\n\n" + spec.Text
 	}

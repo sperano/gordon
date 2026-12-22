@@ -86,10 +86,14 @@ func (r *Resolver) setGlobalChatTemplate(ctx context.Context, template string) (
 	return r.globalChat(ctx)
 }
 
-// kindOf is task v's kind: the global chat task's, or a task's.
+// kindOf is task v's kind: the global chat task's, a project's chat
+// task's, or a task's.
 func kindOf(v store.TaskView) TaskKind {
-	if v.Row.Origin == store.OriginGlobalChat {
+	switch v.Row.Origin {
+	case store.OriginGlobalChat:
 		return TaskKindGlobalChat
+	case store.OriginProjectChat:
+		return TaskKindProjectChat
 	}
 	return TaskKindTask
 }
