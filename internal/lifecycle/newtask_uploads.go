@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // Uploads are the files the owner attached to a new task in the web app
@@ -28,7 +28,7 @@ func (e *Executor) uploadsStored(ctx context.Context, id int64, spec route.NewTa
 		return true, nil
 	}
 	if e.Uploads == nil {
-		return false, worker.Permanent(errNoUploads)
+		return false, outcome.Permanent(errNoUploads)
 	}
 	return e.Uploads.UploadsCopied(ctx, id, spec.Attachments)
 }
@@ -41,11 +41,11 @@ func (e *Executor) storeUploads(ctx context.Context, id int64, spec route.NewTas
 		return nil
 	}
 	if e.Uploads == nil {
-		return worker.Permanent(errNoUploads)
+		return outcome.Permanent(errNoUploads)
 	}
 	_, err := e.Uploads.CopyUploads(ctx, id, spec.Attachments)
 	if errors.Is(err, store.ErrNoUpload) || errors.Is(err, store.ErrUploadElsewhere) {
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	}
 	if err != nil {
 		return fmt.Errorf("storing the uploads: %w", err)

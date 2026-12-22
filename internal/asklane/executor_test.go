@@ -12,9 +12,9 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 const (
@@ -101,7 +101,7 @@ func expectEntries(t *testing.T, s *fakeStore, want ...store.TranscriptEntry) {
 // for BusyDelay.
 func expectDeferred(t *testing.T, err error, reason error, limit string) {
 	t.Helper()
-	if err != worker.Deferred(reason, limit, busyDelay) {
+	if err != outcome.Deferred(reason, limit, busyDelay) {
 		t.Fatalf("err %#v, want deferred %v under %q for %s", err, reason, limit, busyDelay)
 	}
 }
@@ -216,7 +216,7 @@ func TestAskBusyWhenTheWaitRunsOut(t *testing.T) {
 // TestBusyReasonText: the deferral reason recorded as the action's last
 // error names the turn after the sentence.
 func TestBusyReasonText(t *testing.T) {
-	err := worker.Deferred(reasonError{errBusy, "turn turn-1 (running)"}, LimitSession, busyDelay)
+	err := outcome.Deferred(reasonError{errBusy, "turn turn-1 (running)"}, LimitSession, busyDelay)
 	if got, want := err.Error(), "deferred: session busy with another turn: turn turn-1 (running)"; got != want {
 		t.Errorf("error %q, want %q", got, want)
 	}
@@ -285,7 +285,7 @@ func TestAskStreamEnds(t *testing.T) {
 	}}
 	h := newHarness(readySession(), rt)
 	err := h.ex.Execute(context.Background(), askAction(t))
-	if !errors.Is(err, errEnded) || worker.IsPermanent(err) || worker.IsAmbiguous(err) {
+	if !errors.Is(err, errEnded) || outcome.IsPermanent(err) || outcome.IsAmbiguous(err) {
 		t.Fatalf("err %v, want the stream's end, retried", err)
 	}
 	expectEntries(t, h.store)
@@ -300,7 +300,7 @@ func TestAskRejected(t *testing.T) {
 	h := newHarness(readySession(), rt)
 	err := h.ex.Execute(context.Background(), askAction(t))
 	if !errors.Is(err, ErrRejected) || !strings.Contains(err.Error(), "Session already has a pending message") ||
-		worker.IsPermanent(err) {
+		outcome.IsPermanent(err) {
 		t.Fatalf("err %v, want a rejection, retried", err)
 	}
 }
@@ -513,7 +513,7 @@ func TestAskWaitsForTheTaskRow(t *testing.T) {
 			h := newHarness(readySession(), rt)
 			h.store.rows, h.store.rowErr = c.rows, c.err
 			err := h.ex.Execute(context.Background(), askAction(t))
-			if err == nil || err.Error() != c.want || worker.IsPermanent(err) {
+			if err == nil || err.Error() != c.want || outcome.IsPermanent(err) {
 				t.Fatalf("err %v, want retryable %q", err, c.want)
 			}
 			if len(h.dialed) != 0 || len(h.kelos.resumes) != 0 {

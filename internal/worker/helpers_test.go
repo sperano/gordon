@@ -13,6 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/logging"
 	"github.com/sperano/gordon/internal/metrics"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
@@ -28,7 +29,7 @@ const (
 	testConcurrency = 4
 )
 
-var testBackoff = Backoff{Base: time.Second, Max: time.Minute}
+var testBackoff = outcome.Backoff{Base: time.Second, Max: time.Minute}
 
 // fakeTasks serves tasks by id; a missing id answers not found,
 // and down answers like an outage.

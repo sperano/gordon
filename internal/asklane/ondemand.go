@@ -10,8 +10,8 @@ import (
 	"maps"
 
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/profile"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // TemplatesConfigMap is the ConfigMap of the Kelos namespace holding the
@@ -67,7 +67,7 @@ func (e *Executor) going(name string, s kelos.Session) error {
 	if s.Metadata.DeletionTimestamp == "" {
 		return nil
 	}
-	return held(worker.Deferred(errGoing, LimitSession, e.BusyDelay),
+	return held(outcome.Deferred(errGoing, LimitSession, e.BusyDelay),
 		"Session %s is being deleted: the ask waits for it to go.", name)
 }
 
@@ -87,14 +87,14 @@ func (e *Executor) create(ctx context.Context, q ask) error {
 	case err != nil:
 		return fmt.Errorf("reading claim %s: %w", claim, err)
 	case exists:
-		return held(worker.Deferred(errClaim, LimitSession, e.BusyDelay),
+		return held(outcome.Deferred(errClaim, LimitSession, e.BusyDelay),
 			"Session %s does not exist: Gordon creates it once its previous workspace claim %s is gone.",
 			q.session, claim)
 	}
 	_, err = e.OnDemand.Kelos.CreateSession(ctx, obj)
 	switch {
 	case err == nil || kelos.IsAlreadyExists(err):
-		return held(worker.Deferred(errCreated, LimitSession, e.BusyDelay),
+		return held(outcome.Deferred(errCreated, LimitSession, e.BusyDelay),
 			"Session %s did not exist: Gordon created it on demand, and the ask waits for it to be ready.",
 			q.session)
 	case kelos.IsRefused(err):

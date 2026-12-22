@@ -9,9 +9,9 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 const (
@@ -226,7 +226,7 @@ func TestReviewCheckMalformed(t *testing.T) {
 	badSHA.Value = reviewCheckNm + "@main"
 	noHead.Value = reviewCheckNm
 	for name, a := range map[string]action.Action{"no run": noRun, "bad end": badEnd, "bad sha": badSHA, "no head": noHead} {
-		if err := e.Execute(ctx, a); !worker.IsPermanent(err) {
+		if err := e.Execute(ctx, a); !outcome.IsPermanent(err) {
 			t.Errorf("%s: %v, want permanent", name, err)
 		}
 	}
@@ -244,7 +244,7 @@ func TestReviewCheckNoticeNeedsReviewer(t *testing.T) {
 	info.Identity.Reviewer = ""
 	r[reviewRunName] = info
 	e, _ := executor(f, r)
-	if err := e.Execute(ctx, unfinishedAction()); !worker.IsPermanent(err) {
+	if err := e.Execute(ctx, unfinishedAction()); !outcome.IsPermanent(err) {
 		t.Fatalf("Execute = %v, want permanent", err)
 	}
 	if len(f.wrote()) != 0 {

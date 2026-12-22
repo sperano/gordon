@@ -6,8 +6,8 @@ import (
 	"slices"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // TaskAgents reads and writes a task row's agent (store.Store's
@@ -33,7 +33,7 @@ func (e *Executor) setAgentApplied(ctx context.Context, a action.Action) (bool, 
 		return false, err
 	}
 	if e.TaskAgents == nil {
-		return false, worker.Permanent(errNoTaskAgents)
+		return false, outcome.Permanent(errNoTaskAgents)
 	}
 	t, err := e.task(ctx, id)
 	if err != nil || !slices.Equal(e.agentAssignees(t), []string{a.Value}) {

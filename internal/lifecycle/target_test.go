@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
-	"github.com/sperano/gordon/internal/worker"
+	"github.com/sperano/gordon/internal/outcome"
 )
 
 // TestTargetParsesTaskProviderTargets: task/<id>, task/project/<id> and
@@ -37,7 +37,7 @@ func TestTargetRefusesOtherTargets(t *testing.T) {
 		action.PullRequest("sperano/gordon", 4)} {
 		_, _, err := target(action.Action{Kind: action.PostNotice, Target: tg})
 		want := "permanent: " + ErrNotTask.Error() + ": " + string(tg)
-		if !worker.IsPermanent(err) || !errors.Is(err, ErrNotTask) || err.Error() != want {
+		if !outcome.IsPermanent(err) || !errors.Is(err, ErrNotTask) || err.Error() != want {
 			t.Errorf("%s: %v, want %q", tg, err, want)
 		}
 	}
@@ -46,7 +46,7 @@ func TestTargetRefusesOtherTargets(t *testing.T) {
 // TestTaskTargetNeedsATask: a project target is no task's.
 func TestTaskTargetNeedsATask(t *testing.T) {
 	_, err := taskTarget(action.New(action.MarkDone, action.TaskProject(3), ""))
-	if !worker.IsPermanent(err) || err.Error() != "permanent: mark-done needs a task target: task/project/3" {
+	if !outcome.IsPermanent(err) || err.Error() != "permanent: mark-done needs a task target: task/project/3" {
 		t.Fatalf("taskTarget = %v", err)
 	}
 }

@@ -9,9 +9,9 @@ import (
 	"strings"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // relation is a set-relation action's target task, legacy relation kind
@@ -31,7 +31,7 @@ func relationOf(a action.Action) (relation, error) {
 	kind, other, ok := strings.Cut(a.Value, ":")
 	n, perr := strconv.ParseInt(other, 10, 64)
 	if !ok || kind == "" || perr != nil || n <= 0 {
-		return relation{}, worker.Permanent(fmt.Errorf("set-relation value %q", a.Value))
+		return relation{}, outcome.Permanent(fmt.Errorf("set-relation value %q", a.Value))
 	}
 	return relation{task: id, other: n, kind: kind, remove: a.Detail == route.DetailRemove}, nil
 }
@@ -58,7 +58,7 @@ func (e *Executor) setRelation(ctx context.Context, a action.Action) error {
 	_, err = e.Gordon.SetTaskRelation(ctx, r.task, r.kind, r.other, r.remove)
 	if errors.Is(err, store.ErrNoTask) {
 		// No retry finds a task that is not there.
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	}
 	return err
 }

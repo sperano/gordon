@@ -7,7 +7,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
-	"github.com/sperano/gordon/internal/worker"
+	"github.com/sperano/gordon/internal/outcome"
 )
 
 // pendingMergeSteps is the latest after-merge steps message on the
@@ -26,7 +26,7 @@ func pendingMergeSteps(all []event.TaskComment) (event.TaskComment, bool) {
 func (e *Executor) mergeStepsText(ctx context.Context, a action.Action, task int64) (string, error) {
 	url, err := notice.PRURL(a.Detail)
 	if err != nil {
-		return "", worker.Permanent(fmt.Errorf("%s detail: %w", a.Value, err))
+		return "", outcome.Permanent(fmt.Errorf("%s detail: %w", a.Value, err))
 	}
 	all, err := e.comments(ctx, task)
 	if err != nil {

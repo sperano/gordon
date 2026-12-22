@@ -7,8 +7,8 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/buildqueue"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // Canceller is the part of the scheduler a cancel uses:
@@ -61,7 +61,7 @@ func (e CancelExecutor) Recover(ctx context.Context, a action.Action) (bool, err
 // checkCancel refuses for good an action Execute cannot make.
 func checkCancel(a action.Action) error {
 	if a.Kind != action.CancelImageBuild || !store.ValidBuildID(a.Value) {
-		return worker.Permanent(fmt.Errorf("%w: %s %q", errNotCancel, a.Kind, a.Value))
+		return outcome.Permanent(fmt.Errorf("%w: %s %q", errNotCancel, a.Kind, a.Value))
 	}
 	return nil
 }

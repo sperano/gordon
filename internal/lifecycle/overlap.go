@@ -7,7 +7,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
-	"github.com/sperano/gordon/internal/worker"
+	"github.com/sperano/gordon/internal/outcome"
 )
 
 // overlapText is a sibling pull request notice's text: a pr-overlap
@@ -17,14 +17,14 @@ func (e *Executor) overlapText(ctx context.Context, a action.Action) (string, er
 	if a.Value == notice.MergeHeld {
 		h, err := notice.ParseHeld(a.Detail)
 		if err != nil {
-			return "", worker.Permanent(err)
+			return "", outcome.Permanent(err)
 		}
 		earlier, err := e.eventTaskOf(ctx, h.Earlier)
 		return e.chain().HeldText(h.SHA, earlier), err
 	}
 	p, err := notice.ParsePair(a.Detail)
 	if err != nil {
-		return "", worker.Permanent(err)
+		return "", outcome.Permanent(err)
 	}
 	earlier, err := e.eventTaskOf(ctx, p.Earlier)
 	if err != nil {

@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // fakeAccounts is a store of task rows' account choices by Gordon id,
@@ -88,7 +88,7 @@ func TestAccountSetterStoreFails(t *testing.T) {
 	boom := errors.New("boom")
 	c := AccountSetter{Store: &fakeAccounts{rows: map[int64]string{}, err: boom}}
 	a := accountSet(7, "primary")
-	if err := c.Execute(context.Background(), a); !errors.Is(err, boom) || worker.IsPermanent(err) {
+	if err := c.Execute(context.Background(), a); !errors.Is(err, boom) || outcome.IsPermanent(err) {
 		t.Errorf("Execute = %v, want boom, retryable", err)
 	}
 	if _, err := c.Recover(context.Background(), a); !errors.Is(err, boom) {
@@ -108,10 +108,10 @@ func TestAccountSetterRefusesOtherActions(t *testing.T) {
 		"no task id":     {Kind: action.SetAccount, Target: "task/x", Value: "primary"},
 		"other kind":     other,
 	} {
-		if err := c.Execute(context.Background(), a); !worker.IsPermanent(err) {
+		if err := c.Execute(context.Background(), a); !outcome.IsPermanent(err) {
 			t.Errorf("%s: Execute = %v, want permanent", name, err)
 		}
-		if _, err := c.Recover(context.Background(), a); !worker.IsPermanent(err) {
+		if _, err := c.Recover(context.Background(), a); !outcome.IsPermanent(err) {
 			t.Errorf("%s: Recover = %v, want permanent", name, err)
 		}
 	}

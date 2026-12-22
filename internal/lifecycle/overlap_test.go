@@ -6,7 +6,7 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/notice"
-	"github.com/sperano/gordon/internal/worker"
+	"github.com/sperano/gordon/internal/outcome"
 )
 
 // TestOverlapNoticesArePostedOnce pins the sibling pull request notices:
@@ -39,7 +39,7 @@ func TestOverlapNoticesArePostedOnce(t *testing.T) {
 	}
 	for _, bad := range []action.Action{action.Notice(action.Task(40), notice.PROverlap, "x"),
 		action.Notice(action.Task(42), notice.MergeHeld, "abc")} {
-		if err := ex.Execute(ctx, bad); !worker.IsPermanent(err) {
+		if err := ex.Execute(ctx, bad); !outcome.IsPermanent(err) {
 			t.Errorf("%s: %v, want a permanent error", bad.Key, err)
 		}
 	}

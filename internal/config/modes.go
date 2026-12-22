@@ -10,9 +10,9 @@ import (
 	"github.com/sperano/gordon/internal/auth"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/intake"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/upstream"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // Receiver is the receiver mode's configuration.
@@ -121,7 +121,7 @@ type Worker struct {
 	LeaseTTL          time.Duration
 	PollInterval      time.Duration
 	MaxAttempts       int
-	Backoff           worker.Backoff
+	Backoff           outcome.Backoff
 	ProjectLimit      int
 	DeferDelay        time.Duration
 	ReconcileInterval time.Duration
@@ -186,7 +186,7 @@ func LoadWorker(env Getenv) (Worker, error) {
 		LeaseTTL:      r.duration("GORDON_LEASE_TTL", DefaultLeaseTTL),
 		PollInterval:  r.duration("GORDON_POLL_INTERVAL", DefaultPollInterval),
 		MaxAttempts:   r.integer("GORDON_MAX_ATTEMPTS", DefaultMaxAttempts, 1),
-		Backoff: worker.Backoff{Base: r.duration("GORDON_RETRY_BASE", DefaultRetryBase),
+		Backoff: outcome.Backoff{Base: r.duration("GORDON_RETRY_BASE", DefaultRetryBase),
 			Max: r.duration("GORDON_RETRY_MAX", DefaultRetryMax)},
 		ProjectLimit:        r.integer("GORDON_PROJECT_LIMIT", DefaultProjectLimit, 0),
 		DeferDelay:          r.duration("GORDON_DEFER_DELAY", DefaultDeferDelay),

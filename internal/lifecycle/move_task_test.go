@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // moveToDummy is the move-task of task 5 to project dummy (id 142).
@@ -82,10 +82,10 @@ func TestMoveTaskFailsPermanently(t *testing.T) {
 	noID.Value, noName.Detail = "dummy", ""
 	for name, a := range map[string]action.Action{"a project": onProject, "no project id": noID, "no name": noName,
 		"no task": missing} {
-		if applied, err := ex.Recover(ctx, a); !worker.IsPermanent(err) || applied {
+		if applied, err := ex.Recover(ctx, a); !outcome.IsPermanent(err) || applied {
 			t.Errorf("Recover on %s = %v, %v; want permanent, not applied", name, applied, err)
 		}
-		if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
+		if err := ex.Execute(ctx, a); !outcome.IsPermanent(err) {
 			t.Errorf("Execute on %s = %v, want permanent", name, err)
 		}
 	}
@@ -97,7 +97,7 @@ func TestMoveTaskFailsPermanently(t *testing.T) {
 		t.Errorf("Execute without a project id = %v, want %q", err, want)
 	}
 	ex.TaskMoves = nil
-	if err := ex.Execute(ctx, moveToDummy()); !worker.IsPermanent(err) || !errors.Is(err, errNoTaskMoves) {
+	if err := ex.Execute(ctx, moveToDummy()); !outcome.IsPermanent(err) || !errors.Is(err, errNoTaskMoves) {
 		t.Errorf("no task rows: %v, want permanent %v", err, errNoTaskMoves)
 	}
 	if len(f.g.writes) != 0 || f.get(5).ProjectID != 3 {
@@ -114,7 +114,7 @@ func TestMoveTaskWaitsForLiveRuns(t *testing.T) {
 	f.g.live = map[int64][]string{5: {"grdn-5-gordon-impl-opus", "grdn-5-gordon-impl-opus-2"}}
 	ex := executor(f, nil)
 	err := ex.Execute(ctx, moveToDummy())
-	if limit, ok := worker.DeferredLimit(err); !ok || limit != "" || !errors.Is(err, errMoveRunLive) {
+	if limit, ok := outcome.DeferredLimit(err); !ok || limit != "" || !errors.Is(err, errMoveRunLive) {
 		t.Fatalf("Execute with live runs = %v, want deferred %v", err, errMoveRunLive)
 	}
 	want := "deferred: a run of the task is live: grdn-5-gordon-impl-opus, grdn-5-gordon-impl-opus-2"
@@ -161,7 +161,7 @@ func TestMoveTaskLiveRunBeforeReview(t *testing.T) {
 	f.g.live = map[int64][]string{5: {"grdn-5-gordon-impl-opus"}}
 	ex := executor(f, nil)
 	err := ex.Execute(ctx, moveToDummy())
-	if _, ok := worker.DeferredLimit(err); !ok || !errors.Is(err, errMoveRunLive) {
+	if _, ok := outcome.DeferredLimit(err); !ok || !errors.Is(err, errMoveRunLive) {
 		t.Fatalf("Execute with a live run = %v, want deferred %v", err, errMoveRunLive)
 	}
 	f.g.live = nil
@@ -182,17 +182,17 @@ func TestMoveTaskReadFailures(t *testing.T) {
 	f := moveFake(t)
 	f.g.failLive = boom
 	err := executor(f, nil).Execute(ctx, moveToDummy())
-	if !errors.Is(err, boom) || worker.IsPermanent(err) || err.Error() != "reading the task's live runs: boom" {
+	if !errors.Is(err, boom) || outcome.IsPermanent(err) || err.Error() != "reading the task's live runs: boom" {
 		t.Errorf("live runs read = %v, want retried %v", err, boom)
 	}
-	if _, ok := worker.DeferredLimit(err); ok {
+	if _, ok := outcome.DeferredLimit(err); ok {
 		t.Errorf("live runs read = %v, want no deferral", err)
 	}
 	g := moveFake(t)
 	ex := executor(g, nil)
 	ex.Tasks = &fakeRows{err: boom}
 	err = ex.Execute(ctx, moveToDummy())
-	if !errors.Is(err, boom) || worker.IsPermanent(err) || err.Error() != "reading the task row: boom" {
+	if !errors.Is(err, boom) || outcome.IsPermanent(err) || err.Error() != "reading the task row: boom" {
 		t.Errorf("row read = %v, want retried %v", err, boom)
 	}
 	if len(f.g.writes)+len(g.g.writes) != 0 {

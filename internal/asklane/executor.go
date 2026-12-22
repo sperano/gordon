@@ -14,9 +14,9 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // LimitSession is the deferred_total limit label of an ask held back
@@ -213,7 +213,7 @@ func ReplyKey(session, value string) string { return "ask/" + session + "/" + va
 func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	q, err := parseAsk(a)
 	if err != nil {
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	}
 	done, err := e.recorded(ctx, q)
 	if err != nil || done {
@@ -270,7 +270,7 @@ func (e *Executor) taskRow(ctx context.Context, task int64) (store.TaskRow, erro
 func (e *Executor) Recover(ctx context.Context, a action.Action) (bool, error) {
 	q, err := parseAsk(a)
 	if err != nil {
-		return false, worker.Permanent(err)
+		return false, outcome.Permanent(err)
 	}
 	return e.recorded(ctx, q)
 }
@@ -318,7 +318,7 @@ func (e *Executor) ready(ctx context.Context, name string) (kelos.Session, error
 		return s, held(fmt.Errorf("session %s failed: %s", name, s.Status.Message), "Session %s failed.%s", name,
 			sessionMessage(s))
 	case s.Status.Phase != kelos.SessionReady || s.Status.PodName == "":
-		return s, held(worker.Deferred(errNotReady, LimitSession, e.BusyDelay), "%s", notReadyHold(name, s))
+		return s, held(outcome.Deferred(errNotReady, LimitSession, e.BusyDelay), "%s", notReadyHold(name, s))
 	}
 	if s.ResumeRequest() != "" && !s.ResumeAcknowledged() {
 		if err := e.Kelos.AcknowledgeResume(ctx, s); err != nil {
@@ -330,7 +330,7 @@ func (e *Executor) ready(ctx context.Context, name string) (kelos.Session, error
 
 // resuming defers an ask while Session name resumes.
 func (e *Executor) resuming(name string) error {
-	return held(worker.Deferred(errResuming, LimitSession, e.BusyDelay),
+	return held(outcome.Deferred(errResuming, LimitSession, e.BusyDelay),
 		"Session %s is resuming after its idle suspension.", name)
 }
 
@@ -408,7 +408,7 @@ func (e *Executor) post(ctx, waitCtx context.Context, rt *runtime, q ask, pod st
 		return t, nil
 	}
 	if b := rt.conv.blocker(); b != nil {
-		return nil, held(worker.Deferred(reasonError{errBusy, b.describe()}, LimitSession, e.BusyDelay),
+		return nil, held(outcome.Deferred(reasonError{errBusy, b.describe()}, LimitSession, e.BusyDelay),
 			"Session %s is busy with another turn.", q.session)
 	}
 	if err := e.refresh(ctx, waitCtx, q, pod); err != nil {
@@ -458,9 +458,9 @@ func (e *Executor) waitErr(waitCtx context.Context, err, reason error) error {
 		return err
 	}
 	if h, ok := reason.(heldError); ok {
-		return heldError{err: worker.Deferred(h.err, "", e.BusyDelay), notice: h.notice}
+		return heldError{err: outcome.Deferred(h.err, "", e.BusyDelay), notice: h.notice}
 	}
-	return worker.Deferred(reason, "", e.BusyDelay)
+	return outcome.Deferred(reason, "", e.BusyDelay)
 }
 
 // record appends the turn's reply to the task's transcript; a turn that

@@ -22,10 +22,10 @@ import (
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/logging"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 const (
@@ -178,7 +178,7 @@ func startService(t *testing.T, edits ...func(*config.Worker)) *service {
 		UpstreamLimit: map[string]int{"task": 1, "github": 1}, Concurrency: 2, LeaseTTL: time.Minute,
 		PollInterval: pollEvery, MaxAttempts: 3, ProjectLimit: 1, DeferDelay: time.Second,
 		ReconcileInterval: pollEvery, BodyRetention: time.Hour, UpstreamTimeout: 5 * time.Second, ShutdownGrace: testGrace,
-		Routing: profiletest.Defaults(), Backoff: worker.Backoff{Base: time.Second, Max: time.Minute}}
+		Routing: profiletest.Defaults(), Backoff: outcome.Backoff{Base: time.Second, Max: time.Minute}}
 	for _, edit := range edits {
 		edit(&wcfg)
 	}

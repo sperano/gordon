@@ -9,9 +9,9 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // speculation is the tests' action of kind: pull request 4's head
@@ -124,7 +124,7 @@ func TestResolveSharesTheConflictBounds(t *testing.T) {
 	ex := resolveExecutor(f, l, new([]string))
 	ex.Bounds = &ConflictBounds{Store: fakeBounds{inFlight: 2}, MaxRuns: 2}
 	err := ex.Execute(context.Background(), speculation(action.SiblingResolve))
-	if limit, ok := worker.DeferredLimit(err); !ok || limit != DeferCap || len(f.wrote()) != 0 {
+	if limit, ok := outcome.DeferredLimit(err); !ok || limit != DeferCap || len(f.wrote()) != 0 {
 		t.Errorf("err %v writes %v, want deferred at the cap", err, f.wrote())
 	}
 }
@@ -181,7 +181,7 @@ func TestReplayWaitsForTheRun(t *testing.T) {
 		f, l := pendingReplay(t)
 		l.run = run
 		err := resolveExecutor(f, l, new([]string)).Execute(context.Background(), speculation(action.SiblingReplay))
-		limit, deferred := worker.DeferredLimit(err)
+		limit, deferred := outcome.DeferredLimit(err)
 		if !deferred || limit != "" || !errors.Is(err, errResolving) || len(f.wrote()) != 0 || l.settled != nil {
 			t.Errorf("run %+v: err %v writes %v settled %v, want deferred", run, err, f.wrote(), l.settled)
 		}
@@ -196,7 +196,7 @@ func TestReplaySharesTheConflictBounds(t *testing.T) {
 	ex := resolveExecutor(f, l, new([]string))
 	ex.Bounds = &ConflictBounds{Store: fakeBounds{inFlight: 2}, MaxRuns: 2}
 	err := ex.Execute(context.Background(), speculation(action.SiblingReplay))
-	if limit, ok := worker.DeferredLimit(err); !ok || limit != DeferCap || len(f.wrote()) != 0 || l.settled != nil {
+	if limit, ok := outcome.DeferredLimit(err); !ok || limit != DeferCap || len(f.wrote()) != 0 || l.settled != nil {
 		t.Errorf("err %v writes %v settled %v, want deferred at the cap", err, f.wrote(), l.settled)
 	}
 }
@@ -287,7 +287,7 @@ func TestReplayErrorRetries(t *testing.T) {
 	f, l := pendingReplay(t)
 	f.status["merge"] = http.StatusBadGateway
 	err := resolveExecutor(f, l, new([]string)).Execute(context.Background(), speculation(action.SiblingReplay))
-	if _, exists := f.refs[side]; err == nil || worker.IsPermanent(err) || l.settled != nil || !exists {
+	if _, exists := f.refs[side]; err == nil || outcome.IsPermanent(err) || l.settled != nil || !exists {
 		t.Errorf("err %v settled %v side kept %v, want a retry", err, l.settled, exists)
 	}
 }
@@ -334,7 +334,7 @@ func TestSettledApplied(t *testing.T) {
 			delete(f.refs, side)
 		}
 		done, err := resolveExecutor(f, l, new([]string)).Recover(context.Background(), speculation(action.SiblingDiscard))
-		if done != c.done || worker.IsPermanent(err) != c.permanent || (err != nil) != c.permanent {
+		if done != c.done || outcome.IsPermanent(err) != c.permanent || (err != nil) != c.permanent {
 			t.Errorf("%s: applied %v, %v", c.name, done, err)
 		}
 	}
@@ -351,7 +351,7 @@ func TestDiscardWaitsForTheRunThenFallsBack(t *testing.T) {
 	var kicks []string
 	ex := resolveExecutor(f, l, &kicks)
 	err := ex.Execute(context.Background(), speculation(action.SiblingDiscard))
-	if _, deferred := worker.DeferredLimit(err); !deferred || len(f.wrote()) != 0 {
+	if _, deferred := outcome.DeferredLimit(err); !deferred || len(f.wrote()) != 0 {
 		t.Fatalf("err %v writes %v, want deferred", err, f.wrote())
 	}
 	l.run = store.ResolveRun{Found: true, State: store.RunFinished, Phase: kelos.PhaseFailed}
@@ -374,7 +374,7 @@ func TestSpeculationNeedsItsLedger(t *testing.T) {
 		ex *Executor
 		a  action.Action
 	}{{&Executor{W: f.writer()}, speculation(action.SiblingResolve)}, {resolveExecutor(f, newFakeResolutions(), new([]string)), bad}} {
-		if err := c.ex.Execute(context.Background(), c.a); !worker.IsPermanent(err) {
+		if err := c.ex.Execute(context.Background(), c.a); !outcome.IsPermanent(err) {
 			t.Errorf("%s %s: err %v, want permanent", c.a.Kind, c.a.Detail, err)
 		}
 	}

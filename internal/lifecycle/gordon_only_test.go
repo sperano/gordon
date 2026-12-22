@@ -10,9 +10,9 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // onlyWorld is task 5 of project gordon (id 3), imported from
@@ -395,7 +395,7 @@ func TestSyncLabelOnAGordonOnlyTask(t *testing.T) {
 	announced(t, ex, starts, id, off)
 	bad := sync
 	bad.Detail = "x"
-	if err := ex.Execute(ctx, bad); !worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, bad); !outcome.IsPermanent(err) {
 		t.Fatalf("bad source: %v", err)
 	}
 }
@@ -431,7 +431,7 @@ func TestUpdatesOfGordonOnlyTasks(t *testing.T) {
 	}
 	ex.Starts = nil
 	a := action.New(action.AddLabel, action.Task(id), "chain")
-	if err := ex.Execute(ctx, a); !errors.Is(err, errNoAnnounceQueue) || !worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, a); !errors.Is(err, errNoAnnounceQueue) || !outcome.IsPermanent(err) {
 		t.Fatalf("no queue: %v", err)
 	}
 	if _, err := ex.Recover(ctx, a); !errors.Is(err, errNoAnnounceQueue) {

@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // TaskMoves reads and writes a task row's project (store.Store's
@@ -46,7 +46,7 @@ func moveTarget(a action.Action) (task, project int64, err error) {
 	}
 	project, err = strconv.ParseInt(a.Value, 10, 64)
 	if err != nil || project <= 0 || a.Detail == "" {
-		return 0, 0, worker.Permanent(fmt.Errorf("move-task needs a project id and a project name: %q, %q",
+		return 0, 0, outcome.Permanent(fmt.Errorf("move-task needs a project id and a project name: %q, %q",
 			a.Value, a.Detail))
 	}
 	return task, project, nil
@@ -60,7 +60,7 @@ func (e *Executor) moveTaskApplied(ctx context.Context, a action.Action) (bool, 
 		return false, err
 	}
 	if e.TaskMoves == nil {
-		return false, worker.Permanent(errNoTaskMoves)
+		return false, outcome.Permanent(errNoTaskMoves)
 	}
 	t, err := e.task(ctx, id)
 	if err != nil || t.ProjectID != project {
@@ -102,14 +102,14 @@ func (e *Executor) moveHold(ctx context.Context, id int64) error {
 		return fmt.Errorf("reading the task's live runs: %w", err)
 	}
 	if len(live) > 0 {
-		return worker.Deferred(fmt.Errorf("%w: %s", errMoveRunLive, strings.Join(live, ", ")), "", 0)
+		return outcome.Deferred(fmt.Errorf("%w: %s", errMoveRunLive, strings.Join(live, ", ")), "", 0)
 	}
 	status, err := e.rowStatus(ctx, id)
 	if err != nil {
 		return err
 	}
 	if status == store.StatusReview || status == store.StatusReadyToMerge {
-		return worker.Cancelled(moveCancelledInReview)
+		return outcome.Cancelled(moveCancelledInReview)
 	}
 	return nil
 }

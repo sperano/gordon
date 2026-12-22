@@ -9,9 +9,9 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/githubapp"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // replay replays a finished speculative resolution onto its pull
@@ -176,7 +176,7 @@ func (e *Executor) mergeInto(ctx context.Context, t Target, branch, commit strin
 	}
 	head, exists, err := e.refHead(ctx, t, branch)
 	if err == nil && !exists {
-		return "", worker.Permanent(fmt.Errorf("side branch %s gone", branch))
+		return "", outcome.Permanent(fmt.Errorf("side branch %s gone", branch))
 	}
 	return head, err
 }

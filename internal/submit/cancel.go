@@ -9,8 +9,8 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/tasklabel"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // CancelStore is the part of the store a cancellation uses.
@@ -52,7 +52,7 @@ func agentTaskName(task string) *regexp.Regexp {
 func (c *Canceller) task(a action.Action) (string, error) {
 	id, ok := strings.CutPrefix(string(a.Target), action.TaskPrefix)
 	if a.Kind != action.CancelRun || !ok || id == "" || strings.Contains(id, "/") {
-		return "", worker.Permanent(fmt.Errorf("malformed run cancellation: %s %s", a.Kind, a.Target))
+		return "", outcome.Permanent(fmt.Errorf("malformed run cancellation: %s %s", a.Kind, a.Target))
 	}
 	return id, nil
 }
@@ -136,7 +136,7 @@ func (c *Canceller) Recover(ctx context.Context, a action.Action) (bool, error) 
 // retry cannot help.
 func refusedPermanent(err error) error {
 	if kelos.IsRefused(err) {
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	}
 	return err
 }

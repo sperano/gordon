@@ -7,7 +7,7 @@ import (
 	"strconv"
 
 	"github.com/sperano/gordon/internal/action"
-	"github.com/sperano/gordon/internal/worker"
+	"github.com/sperano/gordon/internal/outcome"
 )
 
 // assignApplied: the task already has the user or another agent user
@@ -39,7 +39,7 @@ func (e *Executor) assignIfUnassignedApplied(ctx context.Context, a action.Actio
 	}
 	project, err := strconv.ParseInt(a.Detail, 10, 64)
 	if err != nil || project <= 0 {
-		return false, worker.Permanent(fmt.Errorf("assign-if-unassigned project %q", a.Detail))
+		return false, outcome.Permanent(fmt.Errorf("assign-if-unassigned project %q", a.Detail))
 	}
 	t, err := e.task(ctx, id)
 	if err != nil {
@@ -109,7 +109,7 @@ func mustTask(a action.Action) int64 {
 func (e *Executor) gordonSyncState(ctx context.Context, a action.Action) (want, has bool, err error) {
 	src, err := strconv.ParseInt(a.Detail, 10, 64)
 	if err != nil {
-		return false, false, worker.Permanent(fmt.Errorf("sync-label source %q: %w", a.Detail, err))
+		return false, false, outcome.Permanent(fmt.Errorf("sync-label source %q: %w", a.Detail, err))
 	}
 	source, err := e.task(ctx, src)
 	if err != nil {

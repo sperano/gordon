@@ -6,8 +6,8 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // agentReply is the agent reply action of command key on task 5.
@@ -55,7 +55,7 @@ func TestAgentReplyWithABadDetailFailsForGood(t *testing.T) {
 	f.put(Task{ID: 5, ProjectID: 3})
 	a := agentReply("mcp-post_comment-1", "x")
 	a.Detail = notice.AgentReplyText("claude-opus", "x")
-	if err := executor(f, nil).Execute(ctx, a); !worker.IsPermanent(err) {
+	if err := executor(f, nil).Execute(ctx, a); !outcome.IsPermanent(err) {
 		t.Fatalf("a bad detail: %v, want permanent", err)
 	}
 	if got := f.thread.recorded(5); len(got) != 0 {

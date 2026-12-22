@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/kelos"
-	"github.com/sperano/gordon/internal/worker"
+	"github.com/sperano/gordon/internal/outcome"
 )
 
 // claimName is the ask Session's workspace claim.
@@ -58,7 +58,7 @@ func onDemandHarness() (*harness, *fakeOnDemand) {
 
 func expectHeld(t *testing.T, err error, want string, h *harness, notice string) {
 	t.Helper()
-	if err == nil || err.Error() != want || worker.IsPermanent(err) {
+	if err == nil || err.Error() != want || outcome.IsPermanent(err) {
 		t.Fatalf("err %v, want %q, retried", err, want)
 	}
 	expectNotices(t, h.store, holdNotice("1", notice))
@@ -208,7 +208,7 @@ func TestOnDemandTransientFailures(t *testing.T) {
 			h, f := onDemandHarness()
 			c.edit(h, f)
 			err := h.ex.Execute(context.Background(), askAction(t))
-			if err == nil || err.Error() != c.want || worker.IsPermanent(err) {
+			if err == nil || err.Error() != c.want || outcome.IsPermanent(err) {
 				t.Fatalf("err %v, want %q", err, c.want)
 			}
 			expectNotices(t, h.store)

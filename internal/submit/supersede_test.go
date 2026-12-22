@@ -10,9 +10,9 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/tasklabel"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 const (
@@ -183,7 +183,7 @@ func TestSupersedeRefusesOtherTargets(t *testing.T) {
 		action.New(action.SupersedeReviews, action.Task(7), ""),
 		action.New(action.CancelRun, action.KelosTask("kelos-agents", ownReview), ""),
 	} {
-		if err := s.Execute(ctx, a); !worker.IsPermanent(err) {
+		if err := s.Execute(ctx, a); !outcome.IsPermanent(err) {
 			t.Errorf("%s %s: %v, want permanent", a.Kind, a.Target, err)
 		}
 	}
@@ -200,7 +200,7 @@ func TestSupersedeListFailure(t *testing.T) {
 			e.kelos.Put(reviewTask(ownReview, "pr-challenger", "7", kelos.PhasePending, "2026-11-21T10:00:00Z"))
 			e.kelos.Put(reviewTask(olderReview, "pr-challenger", "7", kelos.PhaseRunning, "2026-11-21T09:00:00Z"))
 			s := &Superseder{Store: e.store, Kelos: listFails{Deleter: e.api, err: f.err}}
-			if err := s.Execute(ctx, supersede(ownReview)); !errors.Is(err, f.err) || worker.IsPermanent(err) != f.permanent {
+			if err := s.Execute(ctx, supersede(ownReview)); !errors.Is(err, f.err) || outcome.IsPermanent(err) != f.permanent {
 				t.Fatalf("Execute = %v, want %v, permanent %v", err, f.err, f.permanent)
 			}
 			if applied, err := s.Recover(ctx, supersede(ownReview)); applied || !errors.Is(err, f.err) {
@@ -235,7 +235,7 @@ func TestSupersedeDeleteFailure(t *testing.T) {
 				}
 				return
 			}
-			if !errors.Is(err, f.err) || worker.IsPermanent(err) != f.permanent {
+			if !errors.Is(err, f.err) || outcome.IsPermanent(err) != f.permanent {
 				t.Fatalf("Execute = %v, want %v, permanent %v", err, f.err, f.permanent)
 			}
 		})

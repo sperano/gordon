@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
-	"github.com/sperano/gordon/internal/worker"
+	"github.com/sperano/gordon/internal/outcome"
 )
 
 func closeAction() action.Action {
@@ -73,12 +73,12 @@ func TestCloseFailures(t *testing.T) {
 		g := newMergeGitHub(t)
 		g.answer = c.status
 		err := mergeExecutor(g, nil).Execute(ctx, closeAction())
-		if err == nil || worker.IsPermanent(err) != c.permanent {
+		if err == nil || outcome.IsPermanent(err) != c.permanent {
 			t.Errorf("HTTP %d: %v, want permanent %v", c.status, err, c.permanent)
 		}
 	}
 	bad := action.New(action.ClosePullRequest, action.Target("github/sperano/vigie/issue/4"), "")
-	if err := mergeExecutor(newMergeGitHub(t), nil).Execute(ctx, bad); !worker.IsPermanent(err) {
+	if err := mergeExecutor(newMergeGitHub(t), nil).Execute(ctx, bad); !outcome.IsPermanent(err) {
 		t.Errorf("issue target: %v", err)
 	}
 }

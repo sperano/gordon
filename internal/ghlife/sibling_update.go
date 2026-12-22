@@ -12,9 +12,9 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/githubapp"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // updateSpec is what an update-branch names: the head it updates (the
@@ -27,7 +27,7 @@ type updateSpec struct {
 func parseUpdate(a action.Action) (updateSpec, error) {
 	sib, err := strconv.Atoi(a.Detail)
 	if err != nil || sib <= 0 || !sha.MatchString(a.Value) {
-		return updateSpec{}, worker.Permanent(fmt.Errorf("branch update %q after %q", a.Value, a.Detail))
+		return updateSpec{}, outcome.Permanent(fmt.Errorf("branch update %q after %q", a.Value, a.Detail))
 	}
 	return updateSpec{head: a.Value, sibling: sib}, nil
 }
@@ -46,7 +46,7 @@ func (e *Executor) updateApplied(ctx context.Context, a action.Action, t Target)
 		return false, err
 	}
 	if e.Siblings == nil {
-		return false, worker.Permanent(errNoSiblingMerges)
+		return false, outcome.Permanent(errNoSiblingMerges)
 	}
 	ups, err := e.Siblings.BranchUpdates(ctx, t.FullName(), int(t.N))
 	if err != nil {
@@ -97,7 +97,7 @@ func (e *Executor) putUpdate(ctx context.Context, t Target, head string) (string
 	switch {
 	case err == nil:
 		return route.UpdateUpdated, nil
-	case !errors.As(err, &st) || !worker.IsPermanent(err):
+	case !errors.As(err, &st) || !outcome.IsPermanent(err):
 		return "", err
 	case st.Status != http.StatusUnprocessableEntity:
 		return route.UpdateRefused, nil

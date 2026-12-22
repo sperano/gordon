@@ -9,8 +9,8 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // ResourceStore is the part of the store the resources writes use.
@@ -64,7 +64,7 @@ func parseResources(a action.Action) (int64, route.Resources, error) {
 	var r event.CommandResources
 	bad := json.Unmarshal([]byte(a.Detail), &r)
 	if a.Kind != action.SetResources || !ok || err != nil || id <= 0 || bad != nil {
-		return 0, route.Resources{}, worker.Permanent(fmt.Errorf("malformed resources set: %s %s %q", a.Kind, a.Target,
+		return 0, route.Resources{}, outcome.Permanent(fmt.Errorf("malformed resources set: %s %s %q", a.Kind, a.Target,
 			a.Detail))
 	}
 	return id, route.Resources{Cores: r.Cores, Memory: r.Memory}, nil

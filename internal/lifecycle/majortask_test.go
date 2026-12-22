@@ -10,10 +10,10 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 const (
@@ -154,7 +154,7 @@ func TestCreateMajorTaskLegacyReadFails(t *testing.T) {
 	legacyAt(g, 50, gordon, legacyTask{project: "gordon", desc: "<p><code>" + majorMark + "</code></p>"})
 	down := errors.New("db down")
 	g.failRead[50] = down
-	if err := ex.Execute(ctx, majorAction(majorKey)); !errors.Is(err, down) || worker.IsPermanent(err) || len(g.ids()) != 0 {
+	if err := ex.Execute(ctx, majorAction(majorKey)); !errors.Is(err, down) || outcome.IsPermanent(err) || len(g.ids()) != 0 {
 		t.Fatalf("Execute = %v, %d tasks; want a retryable failure creating nothing", err, len(g.ids()))
 	}
 }
@@ -211,7 +211,7 @@ func TestCreateMajorTaskRefusals(t *testing.T) {
 	}
 	for name, a := range cases {
 		ex, prs, g := majorExecutor(t, majorBody)
-		if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
+		if err := ex.Execute(ctx, a); !outcome.IsPermanent(err) {
 			t.Errorf("%s: Execute = %v, want permanent", name, err)
 		}
 		if len(g.ids()) != 0 || len(prs.reads) != 0 {
@@ -220,21 +220,21 @@ func TestCreateMajorTaskRefusals(t *testing.T) {
 	}
 	ex, _, _ := majorExecutor(t, majorBody)
 	ex.PRs = nil
-	if err := ex.Execute(ctx, majorAction(majorKey)); !worker.IsPermanent(err) || !errors.Is(err, errNoPullRequests) {
+	if err := ex.Execute(ctx, majorAction(majorKey)); !outcome.IsPermanent(err) || !errors.Is(err, errNoPullRequests) {
 		t.Errorf("no reader: %v, want permanent %v", err, errNoPullRequests)
 	}
 	for name, edit := range map[string]func(*Executor){"no rows": func(ex *Executor) { ex.MajorRows = nil },
 		"no store": func(ex *Executor) { ex.Gordon = nil }} {
 		ex, _, _ := majorExecutor(t, majorBody)
 		edit(ex)
-		if err := ex.Execute(ctx, majorAction(majorKey)); !worker.IsPermanent(err) {
+		if err := ex.Execute(ctx, majorAction(majorKey)); !outcome.IsPermanent(err) {
 			t.Errorf("%s: %v, want permanent", name, err)
 		}
 	}
 	readErr := errors.New("github down")
 	ex, _, g := majorExecutor(t, majorBody)
 	ex.PRs.(*fakePRs).err = readErr
-	if err := ex.Execute(ctx, majorAction(majorKey)); !errors.Is(err, readErr) || worker.IsPermanent(err) || len(g.ids()) != 0 {
+	if err := ex.Execute(ctx, majorAction(majorKey)); !errors.Is(err, readErr) || outcome.IsPermanent(err) || len(g.ids()) != 0 {
 		t.Errorf("read failure: %v, want %v, retried", err, readErr)
 	}
 }
@@ -245,7 +245,7 @@ func TestCreateMajorTaskDedupeReadFails(t *testing.T) {
 	ex, _, g := majorExecutor(t, majorBody)
 	down := errors.New("db down")
 	g.fail = down
-	if err := ex.Execute(ctx, majorAction(majorKey)); !errors.Is(err, down) || worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, majorAction(majorKey)); !errors.Is(err, down) || outcome.IsPermanent(err) {
 		t.Fatalf("Execute = %v, want the retried read failure", err)
 	}
 }

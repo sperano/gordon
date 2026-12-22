@@ -10,8 +10,8 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/buildtask"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // Builds reads a build row.
@@ -51,26 +51,26 @@ type Creator struct {
 func (c Creator) Execute(ctx context.Context, a action.Action) error {
 	ref, err := parseAction(a, action.CreateBuildTask)
 	if err != nil {
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	}
 	b, err := c.Builds.Get(ctx, ref.BuildID)
 	switch {
 	case errors.Is(err, store.ErrBuildNotFound):
-		return worker.Cancelled(fmt.Sprintf("build %s is gone", ref.BuildID))
+		return outcome.Cancelled(fmt.Sprintf("build %s is gone", ref.BuildID))
 	case err != nil:
 		return err
 	case !active(b, ref.Owner):
-		return worker.Cancelled(fmt.Sprintf("build %s no longer runs attempt %d (%s, attempt %d)", b.ID, ref.Attempt,
+		return outcome.Cancelled(fmt.Sprintf("build %s no longer runs attempt %d (%s, attempt %d)", b.ID, ref.Attempt,
 			b.State, attempt(b)))
 	case b.State != store.BuildRunning:
-		return worker.Deferred(errQueuedAgain, "", c.Delay)
+		return outcome.Deferred(errQueuedAgain, "", c.Delay)
 	}
 	obj, name, err := c.Template.Render(b)
 	if err != nil {
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	}
 	if name != ref.name {
-		return worker.Permanent(fmt.Errorf("build %s attempt %d renders Task %s, not %s", b.ID, ref.Attempt, name, ref.name))
+		return outcome.Permanent(fmt.Errorf("build %s attempt %d renders Task %s, not %s", b.ID, ref.Attempt, name, ref.name))
 	}
 	_, err = c.Kelos.CreateObject(ctx, obj)
 	if kelos.IsAlreadyExists(err) {
@@ -91,7 +91,7 @@ func (c Creator) adopt(ctx context.Context, ref taskRef) error {
 		return readError(fmt.Errorf("task %s exists, reading it: %w", ref.name, err))
 	}
 	if !ref.Owns(t) {
-		return worker.Permanent(fmt.Errorf("task %s exists for build %q attempt %q, not %q attempt %d", ref.name,
+		return outcome.Permanent(fmt.Errorf("task %s exists for build %q attempt %q, not %q attempt %d", ref.name,
 			t.Metadata.Labels[buildtask.LabelBuild], t.Metadata.Labels[buildtask.LabelAttempt], ref.BuildID, ref.Attempt))
 	}
 	return nil
@@ -103,7 +103,7 @@ func (c Creator) adopt(ctx context.Context, ref taskRef) error {
 func (c Creator) Recover(ctx context.Context, a action.Action) (bool, error) {
 	ref, err := parseAction(a, action.CreateBuildTask)
 	if err != nil {
-		return false, worker.Permanent(err)
+		return false, outcome.Permanent(err)
 	}
 	t, _, err := c.Kelos.Get(ctx, ref.name)
 	switch {
@@ -131,7 +131,7 @@ type Deleter struct {
 func (d Deleter) Execute(ctx context.Context, a action.Action) error {
 	ref, err := parseAction(a, action.DeleteBuildTask)
 	if err != nil {
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	}
 	b, err := d.Builds.Get(ctx, ref.BuildID)
 	switch {
@@ -139,7 +139,7 @@ func (d Deleter) Execute(ctx context.Context, a action.Action) error {
 	case err != nil:
 		return err
 	case active(b, ref.Owner):
-		return worker.Deferred(errStillRuns, "", d.Delay)
+		return outcome.Deferred(errStillRuns, "", d.Delay)
 	}
 	t, _, err := d.Kelos.Get(ctx, ref.name)
 	switch {
@@ -148,7 +148,7 @@ func (d Deleter) Execute(ctx context.Context, a action.Action) error {
 	case err != nil:
 		return readError(err)
 	case !ref.Owns(t):
-		return worker.Permanent(fmt.Errorf("task %s is not build %s attempt %d's", ref.name, ref.BuildID, ref.Attempt))
+		return outcome.Permanent(fmt.Errorf("task %s is not build %s attempt %d's", ref.name, ref.BuildID, ref.Attempt))
 	}
 	err = d.Kelos.Delete(ctx, ref.name, t.Metadata.UID)
 	if kelos.IsConflict(err) {
@@ -162,7 +162,7 @@ func (d Deleter) Execute(ctx context.Context, a action.Action) error {
 func (d Deleter) Recover(ctx context.Context, a action.Action) (bool, error) {
 	ref, err := parseAction(a, action.DeleteBuildTask)
 	if err != nil {
-		return false, worker.Permanent(err)
+		return false, outcome.Permanent(err)
 	}
 	_, _, err = d.Kelos.Get(ctx, ref.name)
 	switch {
@@ -182,9 +182,9 @@ func writeError(err error) error {
 	case err == nil:
 		return nil
 	case kelos.IsAmbiguous(err):
-		return worker.Ambiguous(err)
+		return outcome.Ambiguous(err)
 	case kelos.IsRefused(err):
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	}
 	return err
 }
@@ -193,7 +193,7 @@ func writeError(err error) error {
 // any other retried (a read applies nothing).
 func readError(err error) error {
 	if kelos.IsRefused(err) {
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	}
 	return err
 }

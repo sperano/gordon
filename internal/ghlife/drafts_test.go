@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 const (
@@ -89,7 +89,7 @@ func TestConvertRecordsGordonsDraft(t *testing.T) {
 	f, d := newFake(t), newDrafts()
 	e := draftExecutor(f, d, nil)
 	f.failNext["draft"] = true
-	if err := e.Execute(ctx, convert(followUp)); !worker.IsAmbiguous(err) {
+	if err := e.Execute(ctx, convert(followUp)); !outcome.IsAmbiguous(err) {
 		t.Fatalf("a 500 after the conversion is %v, want ambiguous", err)
 	}
 	if ok, err := e.Recover(ctx, convert(followUp)); !ok || err != nil {
@@ -175,7 +175,7 @@ func TestMarkReadyAmbiguousAndRenewed(t *testing.T) {
 	f.draft, d.at[4] = true, d.clock
 	e := draftExecutor(f, d, nil)
 	f.failNext["ready"] = true
-	if err := e.Execute(ctx, action.Ready(vigieRepo, 4, followUp)); !worker.IsAmbiguous(err) {
+	if err := e.Execute(ctx, action.Ready(vigieRepo, 4, followUp)); !outcome.IsAmbiguous(err) {
 		t.Fatalf("a 500 after marking ready is %v, want ambiguous", err)
 	}
 	if ok, err := e.Recover(ctx, action.Ready(vigieRepo, 4, followUp)); !ok || err != nil {

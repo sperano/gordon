@@ -11,7 +11,7 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/kelos"
-	"github.com/sperano/gordon/internal/worker"
+	"github.com/sperano/gordon/internal/outcome"
 )
 
 const busyDelay = 7 * time.Second
@@ -24,7 +24,7 @@ func executor(t *testing.T, st *fakeStore) (*Executor, *kelosServer) {
 
 func expectWait(t *testing.T, err, reason error) {
 	t.Helper()
-	if err != worker.Deferred(reason, LimitSession, busyDelay) { //nolint:errorlint // the exact deferral
+	if err != outcome.Deferred(reason, LimitSession, busyDelay) { //nolint:errorlint // the exact deferral
 		t.Fatalf("err = %v, want deferred %v", err, reason)
 	}
 }
@@ -181,9 +181,9 @@ func TestReplaceCreateFailures(t *testing.T) {
 			switch {
 			case tc.taken:
 				expectWait(t, err, errTaken)
-			case tc.permanent != worker.IsPermanent(err) || err == nil ||
+			case tc.permanent != outcome.IsPermanent(err) || err == nil ||
 				!strings.Contains(err.Error(), "creating session global-chat"):
-				t.Fatalf("err = %v, permanent %v", err, worker.IsPermanent(err))
+				t.Fatalf("err = %v, permanent %v", err, outcome.IsPermanent(err))
 			}
 			if st.records != 0 {
 				t.Fatalf("a failed create was recorded: %+v", st.state)
@@ -205,11 +205,11 @@ func TestReplaceRefusesBadActions(t *testing.T) {
 	ex, _ := executor(t, st)
 	bad := action.New(action.ReplaceGlobalSession, action.KelosSession(ns, "global-chat"), "x")
 	bad.Detail = "{"
-	if err := ex.Execute(ctx, bad); !worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, bad); !outcome.IsPermanent(err) {
 		t.Fatalf("bad detail = %v, want permanent", err)
 	}
 	ex.Global.Templates = nil
-	if err := ex.Execute(ctx, replaceOf(st, "")); !worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, replaceOf(st, "")); !outcome.IsPermanent(err) {
 		t.Fatalf("no templates = %v, want permanent", err)
 	}
 	if applied, err := ex.Recover(ctx, bad); applied || err != nil {

@@ -450,11 +450,14 @@ labels, ntfy and auto-merge.
   entries), outbox (recover an ambiguous write before retrying it, defer one
   the provider cannot take yet; a pool of slots, each claiming the next due
   action once its own is recorded, the long-running kinds taking all but
-  one slot, at least one), limits, backoff, graceful loops and the
+  one slot, at least one), limits, graceful loops and the
   reconciler (its passes include the steps wait: the requeue, once per
   interval, of each task whose next post-merge step waits for an ArgoCD
   sync; and the complete parents' sweep: once per worker start, a decision
   of each open parent whose subtasks are all closed).
+- `internal/outcome`: What an action executor tells the outbox about a
+  write (`Ambiguous`, `Permanent`, `Deferred`, `Cancelled`) and the
+  retry `Backoff`; a leaf, so executors need not import the worker.
 - `internal/submit`: The Kelos submit executor (a Task of the run's name
   found first: this generation's is the lost create, another submitter's
   takes the run; per-variant limits (per account where the runner lists

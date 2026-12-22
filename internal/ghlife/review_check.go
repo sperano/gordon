@@ -12,8 +12,8 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/githubapp"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // checkRunsPageSize is the check runs of one name a head lists at once:
@@ -42,12 +42,12 @@ func parseReviewCheck(a action.Action) (reviewCheck, error) {
 	}
 	name, ended, ok := strings.Cut(a.Detail, "@")
 	if !ok || name == "" || !sha.MatchString(head) {
-		return reviewCheck{}, worker.Permanent(fmt.Errorf("review check %q of %q", a.Value, a.Detail))
+		return reviewCheck{}, outcome.Permanent(fmt.Errorf("review check %q of %q", a.Value, a.Detail))
 	}
 	rc := reviewCheck{check: check, sha: head, run: name}
 	if ended != "" {
 		if rc.ended, err = time.Parse(time.RFC3339, ended); err != nil {
-			return reviewCheck{}, worker.Permanent(fmt.Errorf("review check end %q: %w", ended, err))
+			return reviewCheck{}, outcome.Permanent(fmt.Errorf("review check end %q: %w", ended, err))
 		}
 	}
 	return rc, nil
@@ -153,7 +153,7 @@ func (e *Executor) unfinishedText(ctx context.Context, name string, t Target) (s
 		return "", err
 	}
 	if r.Identity.Reviewer == "" {
-		return "", worker.Permanent(fmt.Errorf("review run %s has no reviewer", name))
+		return "", outcome.Permanent(fmt.Errorf("review run %s has no reviewer", name))
 	}
 	u := notice.ReviewUnfinishedInfo{Task: name, Check: route.ReviewCheckPrefix + r.Identity.Reviewer,
 		Trigger: e.Policy.Trigger, Namespace: e.Namespace}

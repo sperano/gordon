@@ -12,8 +12,8 @@ import (
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/kelos/kelostest"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // failedName is the failed run whose Task a restart deletes.
@@ -73,7 +73,7 @@ func TestRunTaskDeleterLeavesOtherTasks(t *testing.T) {
 	}
 	srv, d = runTaskEnv(t, "41", kelos.PhaseRunning)
 	err := d.Execute(ctx, deleteRun)
-	if !worker.IsPermanent(err) || !errors.Is(err, errRunTaskLive) || len(srv.Deletes()) != 0 {
+	if !outcome.IsPermanent(err) || !errors.Is(err, errRunTaskLive) || len(srv.Deletes()) != 0 {
 		t.Errorf("a live Task: %v, deletes %v", err, srv.Deletes())
 	}
 }
@@ -88,10 +88,10 @@ func TestRunTaskDeleterMalformed(t *testing.T) {
 		action.New(action.DeleteRunTask, action.KelosTask(route.KelosNamespace, "a/b"), "41"),
 		action.New(action.CancelRun, action.KelosTask(route.KelosNamespace, failedName), "41"),
 	} {
-		if err := d.Execute(context.Background(), a); !worker.IsPermanent(err) {
+		if err := d.Execute(context.Background(), a); !outcome.IsPermanent(err) {
 			t.Errorf("%s: %v, want permanent", a.Key, err)
 		}
-		if _, err := d.Recover(context.Background(), a); !worker.IsPermanent(err) {
+		if _, err := d.Recover(context.Background(), a); !outcome.IsPermanent(err) {
 			t.Errorf("recover %s: %v, want permanent", a.Key, err)
 		}
 	}
@@ -118,7 +118,7 @@ func TestRunTaskDeleterReadFailures(t *testing.T) {
 		srv, d := runTaskEnv(t, "41", kelos.PhaseFailed)
 		d.Kelos = getStatus{Deleter: d.Kelos, status: status}
 		err := d.Execute(context.Background(), deleteRun)
-		if err == nil || worker.IsPermanent(err) != permanent || len(srv.Deletes()) != 0 {
+		if err == nil || outcome.IsPermanent(err) != permanent || len(srv.Deletes()) != 0 {
 			t.Errorf("HTTP %d: %v, want permanent %v; deletes %v", status, err, permanent, srv.Deletes())
 		}
 	}
@@ -150,7 +150,7 @@ func TestRunTaskDeleterDeleteFailures(t *testing.T) {
 		_, d := runTaskEnv(t, "41", kelos.PhaseFailed)
 		d.Kelos = deleteStatus{Deleter: d.Kelos, status: c.status}
 		err := d.Execute(context.Background(), deleteRun)
-		if (err == nil) != c.ok || worker.IsPermanent(err) != c.permanent {
+		if (err == nil) != c.ok || outcome.IsPermanent(err) != c.permanent {
 			t.Errorf("HTTP %d: %v, want done %v, permanent %v", c.status, err, c.ok, c.permanent)
 		}
 	}
@@ -177,7 +177,7 @@ func TestRunTaskDeleterDeletesByUID(t *testing.T) {
 	srv, d := runTaskEnv(t, "41", kelos.PhaseFailed)
 	d.Kelos = recreateBeforeDelete{Deleter: d.Kelos, srv: srv}
 	err := d.Execute(context.Background(), deleteRun)
-	if !kelos.IsConflict(err) || worker.IsPermanent(err) || len(srv.Deletes()) != 0 {
+	if !kelos.IsConflict(err) || outcome.IsPermanent(err) || len(srv.Deletes()) != 0 {
 		t.Fatalf("%v, deletes %v; want a retried conflict and no delete", err, srv.Deletes())
 	}
 	if got, ok := srv.Task(failedName); !ok || got.Spec.Prompt != "recreated" {

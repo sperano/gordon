@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // branchCmdKey is the request key of the create-task actions here
@@ -88,7 +88,7 @@ func TestCreateTaskIsNotAppliedBeforeItsBranchIsRecorded(t *testing.T) {
 	branches := &fakeBranches{fail: down}
 	ex.Branches = branches
 	a := specAction(t, branchSpec())
-	if err := ex.Execute(ctx, a); !errors.Is(err, down) || worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, a); !errors.Is(err, down) || outcome.IsPermanent(err) {
 		t.Fatalf("Execute = %v, want the retryable failure", err)
 	}
 	branches.fail = nil
@@ -105,7 +105,7 @@ func TestCreateTaskIsNotAppliedBeforeItsBranchIsRecorded(t *testing.T) {
 // needs none.
 func TestCreateTaskBranchNeedsItsRecorder(t *testing.T) {
 	_, ex, _, _ := typedWorld(t)
-	if err := ex.Execute(ctx, specAction(t, branchSpec())); !errors.Is(err, errNoBranches) || !worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, specAction(t, branchSpec())); !errors.Is(err, errNoBranches) || !outcome.IsPermanent(err) {
 		t.Fatalf("Execute = %v, want a permanent %v", err, errNoBranches)
 	}
 	_, ex, _, _ = typedWorld(t)

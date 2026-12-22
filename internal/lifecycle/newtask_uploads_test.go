@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // fakeUploadStore holds uploads 7 and 9; copied maps an upload copied
@@ -108,7 +108,7 @@ func TestCreateTaskNotAppliedBeforeItsUploadsAreCopied(t *testing.T) {
 	_, ex, uploads, starts, spec := uploadWorld(t)
 	uploads.failCopy = errors.New("db down")
 	a := specAction(t, spec)
-	if err := ex.Execute(ctx, a); err == nil || worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, a); err == nil || outcome.IsPermanent(err) {
 		t.Fatalf("Execute = %v, want a transient failure", err)
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || applied {
@@ -149,7 +149,7 @@ func TestCreateTaskUploadFailures(t *testing.T) {
 			ex.Branches, spec.Branch = branches, 40
 			c.edit(ex, uploads)
 			err := ex.Execute(ctx, specAction(t, spec))
-			if err == nil || worker.IsPermanent(err) != c.permanent || !strings.HasSuffix(err.Error(), c.want) {
+			if err == nil || outcome.IsPermanent(err) != c.permanent || !strings.HasSuffix(err.Error(), c.want) {
 				t.Fatalf("Execute = %v, want permanent %v ending %q", err, c.permanent, c.want)
 			}
 			if len(starts.queued) != 0 {

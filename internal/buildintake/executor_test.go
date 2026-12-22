@@ -11,8 +11,8 @@ import (
 	"github.com/sperano/gordon/internal/buildintake"
 	"github.com/sperano/gordon/internal/buildqueue"
 	"github.com/sperano/gordon/internal/buildrequest"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 var ctx = context.Background()
@@ -110,11 +110,11 @@ func TestExecutorRefusalsArePermanent(t *testing.T) {
 	}
 	for name, tc := range cases {
 		err := ex.Execute(ctx, tc.a)
-		if !worker.IsPermanent(err) || (tc.want != nil && !errors.Is(err, tc.want)) {
+		if !outcome.IsPermanent(err) || (tc.want != nil && !errors.Is(err, tc.want)) {
 			t.Errorf("%s: Execute = %v, want a permanent error", name, err)
 		}
 	}
-	if _, err := ex.Recover(ctx, action.QueueBuild("app", "prod", "x", "{")); !worker.IsPermanent(err) {
+	if _, err := ex.Recover(ctx, action.QueueBuild("app", "prod", "x", "{")); !outcome.IsPermanent(err) {
 		t.Errorf("Recover(malformed) = %v, want a permanent error", err)
 	}
 	// The id is tool's build, not app's: the reused request is not queued.
@@ -140,11 +140,11 @@ func TestExecutorRetriesAStoreError(t *testing.T) {
 	outage := errors.New("connection refused")
 	ex := buildintake.Executor{Queue: failingQueue{outage}}
 	a := pushRequest("push-1", "main", shaA).Action()
-	if err := ex.Execute(ctx, a); !errors.Is(err, outage) || worker.IsPermanent(err) ||
+	if err := ex.Execute(ctx, a); !errors.Is(err, outage) || outcome.IsPermanent(err) ||
 		err.Error() != "queueing image build push-1: connection refused" {
 		t.Fatalf("Execute = %v, want a retryable error", err)
 	}
-	if done, err := ex.Recover(ctx, a); done || !errors.Is(err, outage) || worker.IsPermanent(err) {
+	if done, err := ex.Recover(ctx, a); done || !errors.Is(err, outage) || outcome.IsPermanent(err) {
 		t.Fatalf("Recover = %v, %v; want the retryable error", done, err)
 	}
 }

@@ -6,9 +6,9 @@ import (
 	"fmt"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // Proposals reads and links the agent subtasks a create-task action
@@ -30,12 +30,12 @@ var errNoProposals = errors.New("no proposal store")
 // reported as not created).
 func (e *Executor) proposalSkipped(ctx context.Context, key string) (bool, error) {
 	if e.Proposals == nil {
-		return false, worker.Permanent(errNoProposals)
+		return false, outcome.Permanent(errNoProposals)
 	}
 	p, err := e.Proposals.Proposal(ctx, key)
 	switch {
 	case errors.Is(err, store.ErrNoProposal):
-		return false, worker.Permanent(err)
+		return false, outcome.Permanent(err)
 	case err != nil:
 		return false, err
 	}

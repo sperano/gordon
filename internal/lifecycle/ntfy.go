@@ -11,8 +11,8 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // NtfySends keeps the ntfy sends of a task's heads (store.Store's
@@ -71,7 +71,7 @@ func (n *Ntfy) Publish(ctx context.Context, h notice.Head) error {
 	body := fmt.Sprintf("PR ready: %s\nHead: %s\n%s", ref, h.SHA, h.URL())
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader([]byte(body)))
 	if err != nil {
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	}
 	req.Header.Set("Authorization", "Bearer "+n.Token)
 	req.Header.Set("Title", "PR ready: "+ref)
@@ -117,7 +117,7 @@ func (e *Executor) sendState(ctx context.Context, task int64, sha string) (sendS
 func notifyHead(a action.Action) (notice.Head, error) {
 	h, err := notice.ParseHead(a.Detail)
 	if err != nil || h.SHA != a.Value {
-		return notice.Head{}, worker.Permanent(fmt.Errorf("notify head %q for %q", a.Detail, a.Value))
+		return notice.Head{}, outcome.Permanent(fmt.Errorf("notify head %q for %q", a.Detail, a.Value))
 	}
 	return h, nil
 }
@@ -150,7 +150,7 @@ func (e *Executor) notify(ctx context.Context, a action.Action) error {
 		return err
 	}
 	if err := e.Ntfy.valid(); err != nil {
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, noticeLockTimeout)
 	defer cancel()
@@ -164,12 +164,12 @@ func (e *Executor) notify(ctx context.Context, a action.Action) error {
 		}
 		if err := e.Ntfy.Publish(ctx, h); err != nil {
 			if rerr := e.recordOutcome(ctx, id, h.SHA, s.next, store.NtfyFailed); rerr != nil {
-				return errors.Join(err, worker.Permanent(fmt.Errorf("ntfy failed, failure not recorded: %w", rerr)))
+				return errors.Join(err, outcome.Permanent(fmt.Errorf("ntfy failed, failure not recorded: %w", rerr)))
 			}
 			return err
 		}
 		if err := e.recordOutcome(ctx, id, h.SHA, s.next, store.NtfyDelivered); err != nil {
-			return worker.Permanent(fmt.Errorf("ntfy sent, delivery not recorded: %w", err))
+			return outcome.Permanent(fmt.Errorf("ntfy sent, delivery not recorded: %w", err))
 		}
 		return nil
 	})

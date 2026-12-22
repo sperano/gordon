@@ -10,9 +10,9 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // newTaskKey is the idempotency key of a created task's first message
@@ -41,14 +41,14 @@ func NewTaskCreateKey(project int64, key string) string {
 func newTaskOf(a action.Action) (newTaskPlan, error) {
 	kind, project, err := target(a)
 	if err == nil && kind != targetProject {
-		err = worker.Permanent(fmt.Errorf("%s needs a project target: %s", a.Kind, a.Target))
+		err = outcome.Permanent(fmt.Errorf("%s needs a project target: %s", a.Kind, a.Target))
 	}
 	if err != nil {
 		return newTaskPlan{}, err
 	}
 	var spec route.NewTaskSpec
 	if err := json.Unmarshal([]byte(a.Detail), &spec); err != nil || strings.TrimSpace(spec.Title) == "" || a.Value == "" {
-		return newTaskPlan{}, worker.Permanent(fmt.Errorf("%s needs a key and a titled task: %q", a.Kind, a.Detail))
+		return newTaskPlan{}, outcome.Permanent(fmt.Errorf("%s needs a key and a titled task: %q", a.Kind, a.Detail))
 	}
 	return newTaskPlan{project: project, spec: spec, key: NewTaskCreateKey(project, a.Value)}, nil
 }
@@ -137,11 +137,11 @@ func (e *Executor) firstMessageQueued(ctx context.Context, id int64, spec route.
 	d, ok, err := firstMessage(id, spec)
 	switch {
 	case err != nil:
-		return false, worker.Permanent(err)
+		return false, outcome.Permanent(err)
 	case !ok:
 		return true, nil
 	case e.Starts == nil:
-		return false, worker.Permanent(errNoFirstQueue)
+		return false, outcome.Permanent(errNoFirstQueue)
 	}
 	return e.Starts.Queued(ctx, d.DeliveryKey)
 }
@@ -248,7 +248,7 @@ func (e *Executor) relateNewTask(ctx context.Context, t Task, spec route.NewTask
 // but sends no first message: its run would miss the file.
 func (e *Executor) recordNewTask(ctx context.Context, a action.Action, t Task, spec route.NewTaskSpec) error {
 	storeErr := e.storeUploads(ctx, t.ID, spec)
-	if storeErr != nil && !worker.IsPermanent(storeErr) {
+	if storeErr != nil && !outcome.IsPermanent(storeErr) {
 		return storeErr
 	}
 	if err := e.recordBranch(ctx, a, t.ID, spec); err != nil {
@@ -292,11 +292,11 @@ func (e *Executor) queueFirstMessage(ctx context.Context, id int64, spec route.N
 	d, ok, err := firstMessage(id, spec)
 	switch {
 	case err != nil:
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	case !ok:
 		return nil
 	case e.Starts == nil:
-		return worker.Permanent(errNoFirstQueue)
+		return outcome.Permanent(errNoFirstQueue)
 	}
 	_, err = e.Starts.Enqueue(ctx, []store.Delivery{d})
 	return err

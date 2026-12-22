@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 func relationAction(task int64, value string, remove bool) action.Action {
@@ -81,7 +81,7 @@ func TestSetRelationToNoTask(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	err := executor(f, nil).Execute(ctx, relationAction(5, "blocked:404", false))
-	if !errors.Is(err, store.ErrNoTask) || !worker.IsPermanent(err) || len(f.g.writes) != 0 {
+	if !errors.Is(err, store.ErrNoTask) || !outcome.IsPermanent(err) || len(f.g.writes) != 0 {
 		t.Fatalf("Execute = %v, writes %v; want a permanent ErrNoTask, none", err, f.g.writes)
 	}
 }
@@ -91,11 +91,11 @@ func TestSetRelationRefusesMalformedValues(t *testing.T) {
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
 	for _, v := range []string{"blocked", "blocked:x", ":7", "blocked:0", "blocked:-1"} {
-		if err := ex.Execute(ctx, relationAction(5, v, false)); !worker.IsPermanent(err) {
+		if err := ex.Execute(ctx, relationAction(5, v, false)); !outcome.IsPermanent(err) {
 			t.Errorf("value %q: %v, want permanent", v, err)
 		}
 	}
-	if err := ex.Execute(ctx, action.New(action.SetRelation, action.TaskComment(5), "blocked:7")); !worker.IsPermanent(err) {
+	if err := ex.Execute(ctx, action.New(action.SetRelation, action.TaskComment(5), "blocked:7")); !outcome.IsPermanent(err) {
 		t.Errorf("comment target: %v, want permanent", err)
 	}
 }
@@ -139,10 +139,10 @@ func TestTrustedLabelWithoutATrustedCreator(t *testing.T) {
 	a := action.New(action.AddLabel, action.Task(5), "auto-merge")
 	a.Detail = route.DetailTrusted
 	const want = `permanent: no trusted creator configured for label "auto-merge"`
-	if applied, err := ex.Recover(ctx, a); applied || !worker.IsPermanent(err) || err.Error() != want {
+	if applied, err := ex.Recover(ctx, a); applied || !outcome.IsPermanent(err) || err.Error() != want {
 		t.Fatalf("Recover = %v, %v; want a permanent %q", applied, err, want)
 	}
-	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) || err.Error() != want {
+	if err := ex.Execute(ctx, a); !outcome.IsPermanent(err) || err.Error() != want {
 		t.Fatalf("Execute = %v, want a permanent %q", err, want)
 	}
 	if len(f.g.writes) != 0 {

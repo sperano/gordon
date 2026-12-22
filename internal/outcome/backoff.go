@@ -1,9 +1,4 @@
-// Package worker decides stored deliveries and performs the actions of
-// the decisions Gordon executes. Each piece claims its rows under a lease
-// (see package store), so any number of worker replicas may run, and one
-// that dies mid-item leaves the row to the next claim once its lease
-// expires.
-package worker
+package outcome
 
 import "time"
 

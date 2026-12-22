@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // Runs reads the runs a notice names.
@@ -141,7 +141,7 @@ func target(a action.Action) (kind string, id int64, err error) {
 	}
 	id, perr := strconv.ParseInt(raw, 10, 64)
 	if !ok || perr != nil || id <= 0 {
-		return "", 0, worker.Permanent(fmt.Errorf("%w: %s", ErrNotTask, a.Target))
+		return "", 0, outcome.Permanent(fmt.Errorf("%w: %s", ErrNotTask, a.Target))
 	}
 	return kind, id, nil
 }
@@ -149,7 +149,7 @@ func target(a action.Action) (kind string, id int64, err error) {
 func taskTarget(a action.Action) (int64, error) {
 	kind, id, err := target(a)
 	if err == nil && kind != targetTask {
-		err = worker.Permanent(fmt.Errorf("%s needs a task target: %s", a.Kind, a.Target))
+		err = outcome.Permanent(fmt.Errorf("%s needs a task target: %s", a.Kind, a.Target))
 	}
 	return id, err
 }
@@ -201,7 +201,7 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	h, ok := e.handler(a.Kind)
 	if !ok {
-		return worker.Permanent(fmt.Errorf("no task writer for %s", a.Kind))
+		return outcome.Permanent(fmt.Errorf("no task writer for %s", a.Kind))
 	}
 	return e.once(ctx, h, a)
 }
@@ -319,7 +319,7 @@ func (e *Executor) putActionLabel(ctx context.Context, a action.Action) error {
 // creator is configured: the label could never count as trusted.
 func (e *Executor) trustedCreator(title string) error {
 	if e.Policy.AutoMergeLabelCreator == "" {
-		return worker.Permanent(fmt.Errorf("no trusted creator configured for label %q", title))
+		return outcome.Permanent(fmt.Errorf("no trusted creator configured for label %q", title))
 	}
 	return nil
 }

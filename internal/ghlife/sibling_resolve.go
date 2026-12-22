@@ -10,9 +10,9 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/githubapp"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // SiblingResolutions records the speculative resolutions of sibling pull
@@ -42,7 +42,7 @@ func (e *Executor) speculation(a action.Action, t Target) (trialSpec, store.Reso
 		return trialSpec{}, store.ResolutionKey{}, err
 	}
 	if e.Resolutions == nil {
-		return trialSpec{}, store.ResolutionKey{}, worker.Permanent(errNoResolutions)
+		return trialSpec{}, store.ResolutionKey{}, outcome.Permanent(errNoResolutions)
 	}
 	k := store.ResolutionKey{Repository: t.FullName(), Number: int(t.N), Head: ts.head, Sibling: ts.sibling,
 		SiblingHead: ts.siblingHead}
@@ -119,7 +119,7 @@ func (e *Executor) runOutcome(ctx context.Context, k store.ResolutionKey) (strin
 	case err != nil:
 		return "", err
 	case r.Queued || (r.Found && r.State != store.RunFinished):
-		return "", worker.Deferred(errResolving, "", 0)
+		return "", outcome.Deferred(errResolving, "", 0)
 	case !r.Found || r.Phase != kelos.PhaseSucceeded:
 		return route.ResolveFailed, nil
 	}
@@ -145,7 +145,7 @@ func (e *Executor) settledApplied(ctx context.Context, a action.Action, t Target
 // the gate queues neither for one, so it is never written.
 func notRecorded(err error) error {
 	if errors.Is(err, store.ErrNoResolution) {
-		return worker.Permanent(err)
+		return outcome.Permanent(err)
 	}
 	return err
 }
@@ -246,7 +246,7 @@ func (e *Executor) fastForward(ctx context.Context, t Target, branch, commit str
 	p := path("repos", t.Owner, t.Name, "git", "refs", "heads") + "/" + b
 	err = e.W.REST(ctx, t.Repo, githubapp.Merge, http.MethodPatch, p, map[string]any{"sha": commit, "force": false}, nil)
 	var st *ErrStatus
-	if errors.As(err, &st) && worker.IsPermanent(err) {
+	if errors.As(err, &st) && outcome.IsPermanent(err) {
 		return false, nil
 	}
 	return err == nil, err

@@ -7,9 +7,9 @@ import (
 	"strings"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // subtaskPlan is what a create-subtask action names: its parent, its
@@ -33,7 +33,7 @@ func subtaskOf(a action.Action) (subtaskPlan, error) {
 	}
 	var spec route.SubtaskSpec
 	if err := json.Unmarshal([]byte(a.Detail), &spec); err != nil || strings.TrimSpace(spec.Title) == "" || a.Value == "" {
-		return subtaskPlan{}, worker.Permanent(fmt.Errorf("%s needs a key and a titled subtask: %q", a.Kind, a.Detail))
+		return subtaskPlan{}, outcome.Permanent(fmt.Errorf("%s needs a key and a titled subtask: %q", a.Kind, a.Detail))
 	}
 	return subtaskPlan{parent: parent, spec: spec, key: SubtaskCreateKey(parent, a.Value)}, nil
 }

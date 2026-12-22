@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // updateAction is pull request 4's branch update after PR 9 merged.
@@ -86,7 +86,7 @@ func TestBranchUpdateAmbiguous(t *testing.T) {
 	f, l := newFakeGit(t), &fakeSiblingMerges{}
 	f.behindBy, f.status["update-branch"] = 1, http.StatusBadGateway
 	ex := siblingExecutor(f, l)
-	if err := ex.Execute(context.Background(), updateAction()); !worker.IsAmbiguous(err) || len(l.updates) != 0 {
+	if err := ex.Execute(context.Background(), updateAction()); !outcome.IsAmbiguous(err) || len(l.updates) != 0 {
 		t.Fatalf("err %v recorded %+v", err, l.updates)
 	}
 	f.head = sibHead
@@ -127,7 +127,7 @@ func TestBranchUpdateRefusesABadAction(t *testing.T) {
 		f := newFakeGit(t)
 		bad := updateAction()
 		spoil(&bad)
-		if err := siblingExecutor(f, &fakeSiblingMerges{}).Execute(context.Background(), bad); !worker.IsPermanent(err) ||
+		if err := siblingExecutor(f, &fakeSiblingMerges{}).Execute(context.Background(), bad); !outcome.IsPermanent(err) ||
 			len(f.called()) != 0 {
 			t.Errorf("%s: %v, calls %v; want permanent and no call", name, err, f.called())
 		}
@@ -142,7 +142,7 @@ func TestBranchUpdateRefusesABadBaseBranch(t *testing.T) {
 		f, l := newFakeGit(t), &fakeSiblingMerges{}
 		f.baseRef = base
 		err := siblingExecutor(f, l).Execute(context.Background(), updateAction())
-		if !worker.IsPermanent(err) || slices.ContainsFunc(f.called(), func(c string) bool { return !strings.HasPrefix(c, "GET /repos/sperano/vigie/pulls/") }) ||
+		if !outcome.IsPermanent(err) || slices.ContainsFunc(f.called(), func(c string) bool { return !strings.HasPrefix(c, "GET /repos/sperano/vigie/pulls/") }) ||
 			len(l.updates) != 0 {
 			t.Errorf("%q: err %v calls %v recorded %+v; want permanent, no compare or update", base, err, f.called(), l.updates)
 		}
@@ -191,7 +191,7 @@ func TestSiblingWritesShareTheConflictBounds(t *testing.T) {
 			ex := siblingExecutor(f, l)
 			ex.Bounds = &ConflictBounds{Store: c.b, MaxRuns: 2, RateFloor: 100, Now: func() time.Time { return now }}
 			err := ex.Execute(context.Background(), a)
-			limit, deferred := worker.DeferredLimit(err)
+			limit, deferred := outcome.DeferredLimit(err)
 			wrote := slices.ContainsFunc(f.called(), func(c string) bool { return !strings.HasPrefix(c, "GET ") })
 			if limit != c.limit || deferred != (c.limit != "") || wrote == deferred {
 				t.Errorf("%s %s: err %v calls %v, want deferral %q", c.name, a.Kind, err, f.called(), c.limit)
@@ -204,9 +204,9 @@ func TestSiblingWritesShareTheConflictBounds(t *testing.T) {
 // error (retried), not a deferral.
 func TestBoundsReadFailureRetries(t *testing.T) {
 	b := &ConflictBounds{Store: fakeBounds{err: errors.New("db down")}, MaxRuns: 2, RateFloor: 100}
-	if err := b.hold(context.Background()); err == nil || worker.IsPermanent(err) {
+	if err := b.hold(context.Background()); err == nil || outcome.IsPermanent(err) {
 		t.Errorf("hold %v, want a retried error", err)
-	} else if _, deferred := worker.DeferredLimit(err); deferred {
+	} else if _, deferred := outcome.DeferredLimit(err); deferred {
 		t.Errorf("hold %v deferred", err)
 	}
 }

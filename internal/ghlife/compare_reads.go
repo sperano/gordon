@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/worker"
 )
 
@@ -18,7 +19,7 @@ const compareFileCap = 300
 // its slashes kept; an empty ref or one with ".." is refused for good.
 func compareRef(ref string) (string, error) {
 	if ref == "" || strings.Contains(ref, "..") {
-		return "", worker.Permanent(fmt.Errorf("ref %q", ref))
+		return "", outcome.Permanent(fmt.Errorf("ref %q", ref))
 	}
 	parts := strings.Split(ref, "/")
 	for i, s := range parts {

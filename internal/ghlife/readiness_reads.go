@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/upstream"
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // The read scopes of the readiness reads, one permission each
@@ -38,7 +38,7 @@ type Reads struct{ W *Writer }
 func repoOf(repo string) (Repo, error) {
 	owner, name, _ := strings.Cut(repo, "/")
 	if !upstream.SafeRepository(repo) {
-		return Repo{}, worker.Permanent(fmt.Errorf("repository %q", repo))
+		return Repo{}, outcome.Permanent(fmt.Errorf("repository %q", repo))
 	}
 	return Repo{owner, name}, nil
 }
@@ -46,7 +46,7 @@ func repoOf(repo string) (Repo, error) {
 func headOf(repo, commit string) (Repo, error) {
 	r, err := repoOf(repo)
 	if err == nil && !sha.MatchString(commit) {
-		err = worker.Permanent(fmt.Errorf("commit %q", commit))
+		err = outcome.Permanent(fmt.Errorf("commit %q", commit))
 	}
 	return r, err
 }

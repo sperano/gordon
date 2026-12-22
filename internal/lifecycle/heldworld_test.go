@@ -17,6 +17,7 @@ import (
 	"github.com/sperano/gordon/internal/kelos/kelostest"
 	"github.com/sperano/gordon/internal/logging"
 	"github.com/sperano/gordon/internal/metrics"
+	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
@@ -75,7 +76,7 @@ func newHeldWorld(t *testing.T) *heldWorld {
 	routing := profiletest.Defaults()
 	cfg := dispatchFixture(t)
 	cfg.Limits = dispatch.Limits{Default: 1}
-	backoff := worker.Backoff{Base: time.Second, Max: time.Minute}
+	backoff := outcome.Backoff{Base: time.Second, Max: time.Minute}
 	w.proc = &worker.Processor{Store: s, Router: route.Router{Config: routing},
 		State: worker.StateReader{Config: routing, Tasks: worker.RowTasks{Config: routing, Gordon: s},
 			Thread: w.thread(routing), PRs: noPRs{}, Defaults: s},

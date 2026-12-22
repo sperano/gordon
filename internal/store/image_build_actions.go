@@ -18,7 +18,7 @@ const ImageBuildInbox = "gordon/image-builds"
 const ImageBuildFamily = "image-build"
 
 // ActionCancelled is the state ImageBuildActionStates reports for an
-// action done as cancelled (worker.Cancelled): never made.
+// action done as cancelled (outcome.Cancelled): never made.
 const ActionCancelled = "cancelled"
 
 // ErrNoImageBuildInbox is a database whose migrations did not add the
