@@ -14,8 +14,8 @@ const ToolMoveTask = "move_task"
 // the pointer to get_request_status for the identities that have it
 // (the cluster triage has not: triageMoveNote).
 const (
-	moveQueuedNote = "Queued: Gordon moves the task shortly, from its fresh state. It refuses the move while an " +
-		"agent run of the task is live or its pull request is open."
+	moveQueuedNote = "Queued: Gordon moves the task from its fresh state once no run of it is live. It refuses " +
+		"the move while the task's pull request is open."
 	moveNote       = moveQueuedNote + " get_request_status reads what became of it."
 	triageMoveNote = moveQueuedNote
 )
@@ -25,8 +25,9 @@ var moveProjectProperty = map[string]any{"type": "string", "maxLength": event.Ma
 
 // moveTool is move_task for an agent with a task of its own.
 var moveTool = writeTool(ToolMoveTask, "Move task", "Move your task, or a subtask you created, to another "+
-	"configured project (a misfiled task). Refused while an agent run of the task is live or its pull request "+
-	"is open.", map[string]any{
+	"configured project (a misfiled task). When your task was filed in the wrong project, move it yourself "+
+	"instead of asking the owner to, say so on the task, and end your run: the move waits for the task's live "+
+	"runs, yours included, to end. Refused while its pull request is open.", map[string]any{
 	"project": moveProjectProperty,
 	"task_id": map[string]any{"type": "integer", "minimum": 1,
 		"description": "Gordon id of a subtask you created; omitted: your task."},

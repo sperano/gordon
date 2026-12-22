@@ -104,3 +104,98 @@ func TestMoveTaskFailsPermanently(t *testing.T) {
 		t.Errorf("writes %v, project %d; want none, 3", f.g.writes, f.get(5).ProjectID)
 	}
 }
+
+// TestMoveTaskWaitsForLiveRuns: while a run of the task is live
+// (the run of the agent moving its own task), the move is deferred,
+// naming the runs, and writes nothing; once they ended it moves the
+// task.
+func TestMoveTaskWaitsForLiveRuns(t *testing.T) {
+	f := moveFake(t)
+	f.g.live = map[int64][]string{5: {"grdn-5-gordon-impl-opus", "grdn-5-gordon-impl-opus-2"}}
+	ex := executor(f, nil)
+	err := ex.Execute(ctx, moveToDummy())
+	if limit, ok := worker.DeferredLimit(err); !ok || limit != "" || !errors.Is(err, errMoveRunLive) {
+		t.Fatalf("Execute with live runs = %v, want deferred %v", err, errMoveRunLive)
+	}
+	want := "deferred: a run of the task is live: grdn-5-gordon-impl-opus, grdn-5-gordon-impl-opus-2"
+	if err.Error() != want {
+		t.Errorf("error %q, want %q", err, want)
+	}
+	if len(f.g.writes) != 0 || f.get(5).ProjectID != 3 {
+		t.Fatalf("writes %v, project %d; want nothing moved yet", f.g.writes, f.get(5).ProjectID)
+	}
+	f.g.live = nil
+	if err := ex.Execute(ctx, moveToDummy()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(f.g.writes, []string{"project 5 dummy"}) || f.get(5).ProjectID != 142 {
+		t.Errorf("writes %v, project %d; want moved to 142", f.g.writes, f.get(5).ProjectID)
+	}
+}
+
+// TestMoveTaskCancelledInReview: a task in review or ready to merge
+// (its run opened a pull request in the old project's repository) is
+// not moved: the action is cancelled.
+func TestMoveTaskCancelledInReview(t *testing.T) {
+	for _, status := range []store.TaskStatus{store.StatusReview, store.StatusReadyToMerge} {
+		t.Run(string(status), func(t *testing.T) {
+			f := moveFake(t)
+			f.g.tasks[5].row.Status = status
+			err := executor(f, nil).Execute(ctx, moveToDummy())
+			if err == nil || err.Error() != "cancelled: "+moveCancelledInReview {
+				t.Errorf("Execute = %v, want cancelled: %s", err, moveCancelledInReview)
+			}
+			if len(f.g.writes) != 0 || f.get(5).ProjectID != 3 {
+				t.Errorf("writes %v, project %d; want nothing moved", f.g.writes, f.get(5).ProjectID)
+			}
+		})
+	}
+}
+
+// TestMoveTaskLiveRunBeforeReview: a task in review with a live run
+// is deferred, not cancelled, and once the run ended the move is
+// cancelled without writing anything.
+func TestMoveTaskLiveRunBeforeReview(t *testing.T) {
+	f := moveFake(t)
+	f.g.tasks[5].row.Status = store.StatusReview
+	f.g.live = map[int64][]string{5: {"grdn-5-gordon-impl-opus"}}
+	ex := executor(f, nil)
+	err := ex.Execute(ctx, moveToDummy())
+	if _, ok := worker.DeferredLimit(err); !ok || !errors.Is(err, errMoveRunLive) {
+		t.Fatalf("Execute with a live run = %v, want deferred %v", err, errMoveRunLive)
+	}
+	f.g.live = nil
+	err = ex.Execute(ctx, moveToDummy())
+	if err == nil || err.Error() != "cancelled: "+moveCancelledInReview {
+		t.Errorf("Execute once the run ended = %v, want cancelled: %s", err, moveCancelledInReview)
+	}
+	if len(f.g.writes) != 0 || f.get(5).ProjectID != 3 {
+		t.Errorf("writes %v, project %d; want nothing moved", f.g.writes, f.get(5).ProjectID)
+	}
+}
+
+// TestMoveTaskReadFailures: a failed read of the live runs or of the
+// task row writes nothing and is retried (neither permanent nor
+// deferred).
+func TestMoveTaskReadFailures(t *testing.T) {
+	boom := errors.New("boom")
+	f := moveFake(t)
+	f.g.failLive = boom
+	err := executor(f, nil).Execute(ctx, moveToDummy())
+	if !errors.Is(err, boom) || worker.IsPermanent(err) || err.Error() != "reading the task's live runs: boom" {
+		t.Errorf("live runs read = %v, want retried %v", err, boom)
+	}
+	if _, ok := worker.DeferredLimit(err); ok {
+		t.Errorf("live runs read = %v, want no deferral", err)
+	}
+	g := moveFake(t)
+	ex := executor(g, nil)
+	ex.Tasks = &fakeRows{err: boom}
+	err = ex.Execute(ctx, moveToDummy())
+	if !errors.Is(err, boom) || worker.IsPermanent(err) || err.Error() != "reading the task row: boom" {
+		t.Errorf("row read = %v, want retried %v", err, boom)
+	}
+	if len(f.g.writes)+len(g.g.writes) != 0 {
+		t.Errorf("writes %v %v, want none", f.g.writes, g.g.writes)
+	}
+}

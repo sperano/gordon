@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/run"
 )
 
 // WithMoveTask runs move holding target's lock (WithTargetLock's) for
@@ -47,4 +49,17 @@ func (s *Store) TaskProject(ctx context.Context, taskID int64) (string, error) {
 		return "", ErrNoTaskRow
 	}
 	return project, err
+}
+
+// LiveTaskRuns names, in name order, the runs of the task taskID in a
+// task family (run.TaskFamilies: its implementation, follow-up, wake
+// and alert triage runs) that have not finished: those a move-task waits for.
+func (s *Store) LiveTaskRuns(ctx context.Context, taskID int64) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT name FROM runs
+		WHERE identity->>'task_id' = $1 AND family = ANY($2) AND state <> $3 ORDER BY name`,
+		strconv.FormatInt(taskID, 10), familyNames(run.TaskFamilies), runFinished)
+	if err != nil {
+		return nil, fmt.Errorf("live runs of task %d: %w", taskID, err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }

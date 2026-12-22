@@ -77,6 +77,30 @@ func TestCommandMoveRefusals(t *testing.T) {
 	}
 }
 
+// TestCommandMoveAgentRunLive: an agent's move (its MCP key) is not
+// refused for a live run of the task, the agent's own: it queues the
+// move-task, which waits for the run to end; an open pull request still
+// refuses it.
+func TestCommandMoveAgentRunLive(t *testing.T) {
+	const key = event.AgentKeyPrefix + "move_task-r1"
+	live := replay.Ledger{Runs: []route.RunRecord{liveRun}}
+	agentMove := moveTo("dummy")
+	agentMove.Key = key
+	_, fd := decideCmd(t, router(), agentMove, route.State{Task: openTask(nil, "claude-opus")}, live)
+	expectFamily(t, fd, run.TaskCommand, route.Act, "")
+	want := []action.Action{{Key: "move-task:task/5:142:" + key, Kind: action.MoveTask,
+		Target: "task/5", Value: "142", Detail: "dummy"}}
+	if !slices.Equal(fd.Actions, want) {
+		t.Errorf("actions %+v, want %+v", fd.Actions, want)
+	}
+	open := &event.PullRequest{Number: 3, State: event.PullRequestOpen}
+	_, fd = decideCmd(t, router(), agentMove, route.State{Task: openTask(nil, "claude-opus"), PullRequest: open}, live)
+	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonPROpen)
+	if len(fd.Actions) != 0 {
+		t.Errorf("open pull request: actions %+v, want none", fd.Actions)
+	}
+}
+
 // TestCommandMoveReads: a move reads the task's linked pull request,
 // which an open one refuses.
 func TestCommandMoveReads(t *testing.T) {
