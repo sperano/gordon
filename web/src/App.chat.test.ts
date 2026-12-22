@@ -60,7 +60,7 @@ function mount(
 ) {
 	const go = vi.fn();
 	const sources: FakeSource[] = [];
-	render(App, {
+	const { rerender } = render(App, {
 		pathname,
 		go,
 		load: async () => EMPTY,
@@ -77,7 +77,7 @@ function mount(
 			return s;
 		}
 	});
-	return { go, sources };
+	return { go, sources, rerender };
 }
 
 async function settle() {
@@ -228,6 +228,17 @@ describe('App global chat', () => {
 		await fireEvent.keyDown(document.body, { key: 'c' });
 		await fireEvent.keyDown(document.body, { key: 'c' });
 		expect(go).not.toHaveBeenCalled();
+		answer(['gordon', 'sillage']);
+		await settle();
+		expect(go.mock.calls).toEqual([['/chat/sillage']]);
+	});
+
+	it('goes to the chat of the project on screen when c was pressed, not of the one shown when the read lands', async () => {
+		let answer: (names: string[]) => void = () => undefined;
+		const pending = new Promise<string[]>((resolve) => (answer = resolve));
+		const { go, rerender } = mount('/board/sillage', api().fetchFn, { loadChatProjects: () => pending });
+		await fireEvent.keyDown(document.body, { key: 'c' });
+		await rerender({ pathname: '/board/gordon' });
 		answer(['gordon', 'sillage']);
 		await settle();
 		expect(go.mock.calls).toEqual([['/chat/sillage']]);

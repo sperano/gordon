@@ -257,13 +257,18 @@
 	const chatProject = $derived(chatOf(currentProject, chatProjects ?? []));
 	/** Whether c, pressed before the chat projects were read, waits for them. */
 	let chatPending = false;
-	/** Goes to the chat of the project on screen, once the chat projects are read. */
+	/**
+	 * Goes to the chat of the project on screen when c was pressed, once the
+	 * chat projects are read: a project shown after the press is not the one
+	 * c was pressed on.
+	 */
 	function goChat() {
 		if (chatPending) {
 			return;
 		}
 		chatPending = true;
-		void chatProjectsRead.then((names) => go(chatHref(chatOf(currentProject, names))));
+		const project = currentProject;
+		void chatProjectsRead.then((names) => go(chatHref(chatOf(project, names))));
 	}
 	const currentProjectColor = $derived(
 		currentProject
