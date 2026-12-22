@@ -1151,8 +1151,8 @@ labels, ntfy and auto-merge.
   `commands.ts` and tracked by `outbox.svelte.ts` until the transcript holds
   their entry or their refusal, or `commandOutcome` says from the command's
   row that it was refused or failed; the reply box says what a do does on
-  the task (a follow-up on a started task; refused, and not offered, on
-  a task not started or closed; refused on an archived one). Relations are edited in three places, each a `setRelation`
+  the task (a follow-up on a started task; refused on an archived one),
+  and lists no do on a task not started or closed, which takes none. Relations are edited in three places, each a `setRelation`
   command and none a second source of truth (`relations.ts`; a relation is
   drawn only once Gordon's rows hold it, a change sent is listed as sending,
   waiting, refused or accepted until then): the header
