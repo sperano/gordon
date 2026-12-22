@@ -37,4 +37,11 @@ describe('qrDrawing', () => {
 		expect(size).toBe(33 + 2 * QUIET_ZONE);
 		expect(path.startsWith(finderRow(QUIET_ZONE, QUIET_ZONE))).toBe(true);
 	});
+
+	it('uses error correction M, not L, where the two pick different versions', () => {
+		// 50 bytes: within version 3-L's 53 but over version 3-M's 42, so
+		// only M needs version 4.
+		const text = 'a'.repeat(50);
+		expect(qrDrawing(text).size).toBe(33 + 2 * QUIET_ZONE);
+	});
 });
