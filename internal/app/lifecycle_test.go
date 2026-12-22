@@ -12,7 +12,7 @@ import (
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/kelos/kelostest"
 	"github.com/sperano/gordon/internal/lifecycle"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/upstream"
 	"github.com/sperano/gordon/internal/worker"
@@ -69,7 +69,7 @@ func TestTaskLimits(t *testing.T) {
 // each of its kinds with no Vikunja token or URL configured, and is the
 // only executor of set-relation.
 func TestTaskExecutorIsAlwaysRegistered(t *testing.T) {
-	cfg := config.Worker{Routing: profile.Defaults()}
+	cfg := config.Worker{Routing: profiletest.Defaults()}
 	out := map[action.Kind]worker.Executor{}
 	lifecycleExecutors(out, cfg, nil, nil, nil, nil)
 	for _, kind := range taskKinds {

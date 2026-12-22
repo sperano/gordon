@@ -39,22 +39,6 @@ func (t *MajorTask) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// Renovate's defaults for a major-task rule.
-const (
-	RenovateAuthor = "renovate[bot]"
-	RenovateMajor  = "major"
-)
-
-// hollingsworthProjectID is the Hollingsworth project.
-const hollingsworthProjectID = 3
-
-// majorTasks are the repositories opted into major-upgrade tasks by
-// default: Hollingsworth only.
-func majorTasks() []MajorTask {
-	return []MajorTask{{Repository: "sperano/hollingsworth", ProjectID: hollingsworthProjectID,
-		Author: RenovateAuthor, Label: RenovateMajor}}
-}
-
 // ValidateMajorTasks refuses a rule that could never create its tasks: a
 // repository that is not owner/name, listed twice or without a
 // configured project taking its pull requests (Gordon reads no other

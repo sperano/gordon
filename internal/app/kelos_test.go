@@ -21,6 +21,7 @@ import (
 	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/restart"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -115,7 +116,7 @@ func TestServiceSubmitsToKelos(t *testing.T) {
 // is registered; with templates, the chats get the lifecycle, refreshing
 // through the client.
 func TestGlobalSessionWiring(t *testing.T) {
-	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{BusyDelay: time.Second}}
+	cfg := config.Worker{Routing: profiletest.Defaults(), Kelos: &config.Kelos{BusyDelay: time.Second}}
 	s, k := &store.Store{}, &kelos.Client{}
 	if _, ok := executors(cfg, s, k, nil, nil, discardLog(), nil, nil)[action.ReplaceGlobalSession]; ok {
 		t.Fatal("a replace executor without a global Session")
@@ -140,7 +141,7 @@ func TestGlobalSessionWiring(t *testing.T) {
 // TestOnDemandWiring: the asks get the on-demand Sessions, creating
 // through the client, only when the routing names one.
 func TestOnDemandWiring(t *testing.T) {
-	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{}}
+	cfg := config.Worker{Routing: profiletest.Defaults(), Kelos: &config.Kelos{}}
 	s, k := &store.Store{}, &kelos.Client{}
 	cfg.Routing.Projects[0].AskSession = &profile.AskSession{Name: "ask-warm", Variant: "claude-opus"}
 	if ask := executors(cfg, s, k, nil, nil, discardLog(), nil, nil)[action.AskSession].(*asklane.Executor); ask.OnDemand != nil {
@@ -161,7 +162,7 @@ func TestOnDemandWiring(t *testing.T) {
 // the stale drafts' sweep, the stalled asks' notices and the global
 // Session's pass.
 func TestPasses(t *testing.T) {
-	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{}, Restart: config.Restart{Max: 4, Grace: time.Minute,
+	cfg := config.Worker{Routing: profiletest.Defaults(), Kelos: &config.Kelos{}, Restart: config.Restart{Max: 4, Grace: time.Minute,
 		Fallback: time.Hour}, ReconcileInterval: 2 * time.Minute}
 	k := &kelos.Client{}
 	if got := passes(cfg, nil, nil, nil, nil, nil, discardLog()); got != nil {

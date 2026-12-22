@@ -16,6 +16,7 @@ import (
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/usage"
 )
@@ -318,7 +319,7 @@ func noTime(_ []string, a slog.Attr) slog.Attr {
 // testRouting is the default routing configuration with one project,
 // gordon.
 func testRouting() profile.Config {
-	c := profile.Defaults()
+	c := profiletest.Defaults()
 	c.Projects = []profile.Project{{Name: "gordon", ID: 147}}
 	return c
 }

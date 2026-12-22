@@ -120,7 +120,7 @@ const testBuildTemplate = `{"apiVersion": "kelos.dev/v1alpha2", "kind": "Task",
 func runnerConfigs(t *testing.T, env map[string]string, secret string) {
 	env["GORDON_DISPATCH_CONFIG_FILE"] = file(t, "dispatch.json", `{"version":"d-1","namespace":"kelos-agents",`+
 		`"profiles":{"image-build-runner":{"secrets":["`+secret+`"]}}}`)
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"pr_readiness":true},`+
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"pr_readiness":true},`+
 		`"profiles":{"image-build-runner":{"service_account":"image-build-runner"}}}`)
 }
 

@@ -9,6 +9,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -24,7 +25,7 @@ const (
 )
 
 func stepsRouting() profile.Config {
-	c := profile.Defaults()
+	c := profiletest.Defaults()
 	c.Profiles[stepsProfile] = profile.Profile{ServiceAccount: stepsServiceAccount,
 		Capabilities: []profile.Capability{profile.PostMergeStep, profile.GitHubWrite}}
 	c.PostMergeSteps = profile.PostMergeSteps{

@@ -23,8 +23,8 @@ const (
 
 // UnmarshalJSON decodes a Policy, reading owner and service_user under
 // their former names vikunja_owner and vikunja_service_user too. Like a
-// plain decode, it keeps what p held for a key the JSON leaves out (the
-// built-in defaults). A custom decode does not inherit the configuration
+// plain decode, it keeps what p held for a key the JSON leaves out. A
+// custom decode does not inherit the configuration
 // decoder's DisallowUnknownFields, so it refuses unknown fields itself.
 func (p *Policy) UnmarshalJSON(b []byte) error {
 	type plain Policy

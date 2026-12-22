@@ -13,7 +13,7 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/logging"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 )
@@ -155,7 +155,7 @@ func (r *recordingPRs) History(_ context.Context, repo string, _ int) ([]event.R
 }
 
 func TestStateReaderReadsWhatTheRouterUses(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	repo, p := cfg.Projects[0].Repository, cfg.Policy
 	onPR := func(kind event.Kind, action, actor, body string) event.Event {
 		return event.Event{Kind: kind, Action: action, Actor: actor, RequestKey: "github/req/1",
@@ -248,7 +248,7 @@ func (f failingHistory) History(context.Context, string, int) ([]event.Review, [
 // read leaves it unread, the pull request still read, and the error
 // returned, so the router retries instead of counting no rounds.
 func TestStateReaderHistoryFailures(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	repo, bot := cfg.Projects[0].Repository, cfg.Policy.ReviewBots[0].Login
 	ev := event.Event{Kind: event.GitHubReview, Action: "submitted", Actor: bot, RequestKey: "github/req/1",
 		GitHub: &event.GitHub{Repository: repo, OnPullRequest: true, Body: "**1 issue found**", PullRequest: event.PullRequest{Number: 3}}}

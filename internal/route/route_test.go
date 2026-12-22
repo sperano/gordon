@@ -7,7 +7,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/auth"
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -16,7 +16,7 @@ import (
 var key = []byte("route-test-key")
 
 func router() route.Router {
-	return route.Router{Config: profile.Defaults(), Keys: auth.Keys{
+	return route.Router{Config: profiletest.Defaults(), Keys: auth.Keys{
 		event.SourceGitHub: key, event.SourceWikiComment: key, event.SourceImageBuild: key}}
 }
 
@@ -96,7 +96,7 @@ func TestMalformedAndUnsupported(t *testing.T) {
 }
 
 func TestDecideAuthenticatedSkipsOnlyTheSignature(t *testing.T) {
-	r := route.Router{Config: profile.Defaults()}
+	r := route.Router{Config: profiletest.Defaults()}
 	unsigned := event.Delivery{Source: event.SourceGitHub,
 		Headers: map[string]string{event.GitHubEventHeader: "release", event.GitHubDeliveryHeader: "g"},
 		Body:    []byte(`{"action":"published","repository":{"full_name":"sperano/vigie"}}`)}

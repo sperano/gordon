@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/dispatch"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -28,7 +28,7 @@ func sessionConfig(t *testing.T, families ...run.Family) dispatch.Config {
 }
 
 func TestTaskRunsGetTheTaskSessionID(t *testing.T) {
-	b := dispatch.Builder{Routing: profile.Defaults(), Config: sessionConfig(t, run.TaskImplement)}
+	b := dispatch.Builder{Routing: profiletest.Defaults(), Config: sessionConfig(t, run.TaskImplement)}
 	rn, _ := preparedBy(t, b, taskUpdated(blockedTask(gordonID), "claude-opus"), run.TaskImplement)
 	if !strings.HasSuffix(rn.Task.Spec.Prompt, "\nsession="+taskSessionID) {
 		t.Fatalf("prompt %q", rn.Task.Spec.Prompt)
@@ -36,7 +36,7 @@ func TestTaskRunsGetTheTaskSessionID(t *testing.T) {
 }
 
 func TestSessionIDIsUnsetForRunsOfNoTask(t *testing.T) {
-	b := dispatch.Builder{Routing: profile.Defaults(), Config: sessionConfig(t, run.PRReview)}
+	b := dispatch.Builder{Routing: profiletest.Defaults(), Config: sessionConfig(t, run.PRReview)}
 	fd := decided(t, b, prOpened(), run.PRReview)
 	if fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeTemplate {
 		t.Fatalf("%s %s", fd.Outcome, fd.Reason)

@@ -56,7 +56,7 @@ func TestLoadWebNeedsNoDatabase(t *testing.T) {
 
 func TestLoadWebWithADatabaseReadsTheOwner(t *testing.T) {
 	c, err := LoadWeb(envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g\n"),
-		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"policy": {"owner": "alice"}}`)}))
+		"GORDON_ROUTING_CONFIG_FILE": fixtureRouting(t, `{"policy": {"owner": "alice"}}`)}))
 	if err != nil {
 		t.Fatalf("LoadWeb: %v", err)
 	}
@@ -66,11 +66,11 @@ func TestLoadWebWithADatabaseReadsTheOwner(t *testing.T) {
 }
 
 // TestLoadWebReadsTheRouting: the API gets the routing configuration
-// (its projects, and the defaults' agents a new task is checked against),
+// (its projects, and the fixture's agents a new task is checked against),
 // and none without a database.
 func TestLoadWebReadsTheRouting(t *testing.T) {
 	c, err := LoadWeb(envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
-		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing",
+		"GORDON_ROUTING_CONFIG_FILE": fixtureRouting(t,
 			`{"projects": [{"name": "gordon", "id": 7, "ask_session": {"name": "ask-gordon", "variant": "claude-fable"},
 				"fan_out_sessions": [{"name": "b", "variant": "gpt-sol"}]},
 				{"name": "wiki", "id": 8, "parallel_subtasks": true}]}`)}))
@@ -86,7 +86,7 @@ func TestLoadWebReadsTheRouting(t *testing.T) {
 		t.Fatalf("LoadWeb() projects %+v; want wiki parallel and gordon fanning out", c.Routing.Projects)
 	}
 	if !c.Routing.IsAgent("claude-fable") {
-		t.Fatalf("LoadWeb() variants %v, want the built-in agents", c.Routing.Variants)
+		t.Fatalf("LoadWeb() variants %v, want the fixture's agents", c.Routing.Variants)
 	}
 	none, err := LoadWeb(envOf(map[string]string{"GORDON_ROUTING_CONFIG_FILE": "/nonexistent"}))
 	if err != nil || len(none.Routing.Projects) != 0 || len(none.Routing.Variants) != 0 {
@@ -94,11 +94,14 @@ func TestLoadWebReadsTheRouting(t *testing.T) {
 	}
 }
 
-func TestLoadWebOwnerDefaultsToTheBuiltInPolicy(t *testing.T) {
-	c, err := LoadWeb(envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
-		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{}`)}))
-	if err != nil || c.Owner != "eric" {
-		t.Fatalf("LoadWeb() owner %q, %v; want the built-in eric", c.Owner, err)
+// TestLoadWebRefusesAnIncompleteRoutingFile: the routing file is decoded
+// onto an empty configuration, so one lacking a required key stops the
+// mode instead of taking a built-in value.
+func TestLoadWebRefusesAnIncompleteRoutingFile(t *testing.T) {
+	_, err := LoadWeb(envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
+		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"version": "v1"}`)}))
+	if want := "GORDON_ROUTING_CONFIG_FILE: runners is required"; err == nil || err.Error() != want {
+		t.Fatalf("LoadWeb() error = %v, want %q", err, want)
 	}
 }
 
@@ -113,13 +116,12 @@ func TestLoadWebRefusesAnAPIWithoutAnOwner(t *testing.T) {
 	cases := map[string]struct{ routing, want string }{
 		"no routing file": {"", "GORDON_ROUTING_CONFIG_FILE is required with GORDON_DATABASE_URL_FILE: " +
 			"the API answers its policy.owner only"},
-		"empty owner": {`{"policy": {"owner": ""}}`,
-			"GORDON_ROUTING_CONFIG_FILE: policy.owner is empty: the API would answer nobody"},
+		"empty owner": {`{"policy": {"owner": ""}}`, "GORDON_ROUTING_CONFIG_FILE: policy owner is required"},
 	}
 	for name, tc := range cases {
 		env := map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g")}
 		if tc.routing != "" {
-			env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing", tc.routing)
+			env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, tc.routing)
 		}
 		if _, err := LoadWeb(envOf(env)); err == nil || err.Error() != tc.want {
 			t.Errorf("%s: LoadWeb() error = %v, want %q", name, err, tc.want)
@@ -151,7 +153,7 @@ func TestLoadWebRefusesAnEmptyDatabaseURL(t *testing.T) {
 func TestLoadWebReadsTheOnboardProject(t *testing.T) {
 	env := func(project string) Getenv {
 		return envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
-			"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"projects": [{"name": "homelab", "id": 7}]}`),
+			"GORDON_ROUTING_CONFIG_FILE": fixtureRouting(t, `{"projects": [{"name": "homelab", "id": 7}]}`),
 			"GORDON_ONBOARD_PROJECT":     project})
 	}
 	for _, name := range []string{"", "homelab"} {
@@ -164,11 +166,12 @@ func TestLoadWebReadsTheOnboardProject(t *testing.T) {
 	if err == nil || err.Error() != want {
 		t.Fatalf("LoadWeb with an unconfigured onboard project = %v, want %s", err, want)
 	}
-	// A routing file with no project holds none for the form either.
+	// A routing file with no project is refused itself: the form's
+	// project is not checked against it.
 	_, err = LoadWeb(envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
-		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"projects": []}`), "GORDON_ONBOARD_PROJECT": "nowhere"}))
-	if err == nil || err.Error() != want {
-		t.Fatalf("LoadWeb with an empty routing file = %v, want %s", err, want)
+		"GORDON_ROUTING_CONFIG_FILE": fixtureRouting(t, `{"projects": []}`), "GORDON_ONBOARD_PROJECT": "nowhere"}))
+	if want := "GORDON_ROUTING_CONFIG_FILE: projects is required"; err == nil || err.Error() != want {
+		t.Fatalf("LoadWeb with no project = %v, want %s", err, want)
 	}
 	// Without a database the API is off, and the form with it.
 	if c, err := LoadWeb(envOf(map[string]string{"GORDON_ONBOARD_PROJECT": "nowhere"})); err != nil || c.OnboardProject != "" {
@@ -180,7 +183,7 @@ func TestLoadWebReadsTheOnboardProject(t *testing.T) {
 // address and its trusted proxies.
 func TestLoadWebTokenListener(t *testing.T) {
 	db := map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
-		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"policy": {"owner": "alice"}}`)}
+		"GORDON_ROUTING_CONFIG_FILE": fixtureRouting(t, `{"policy": {"owner": "alice"}}`)}
 	c, err := LoadWeb(envOf(db))
 	if err != nil || c.APIListenAddr != "" || c.APITrustedProxies != nil {
 		t.Fatalf("LoadWeb() = %q %v, %v; want no token listener by default", c.APIListenAddr, c.APITrustedProxies, err)
@@ -195,7 +198,7 @@ func TestLoadWebTokenListener(t *testing.T) {
 
 func TestLoadWebRefusesABadTokenListener(t *testing.T) {
 	db := file(t, "db", "postgres://web@db/g")
-	routing := file(t, "routing", `{"policy": {"owner": "alice"}}`)
+	routing := fixtureRouting(t, `{"policy": {"owner": "alice"}}`)
 	for name, c := range map[string]struct {
 		env  map[string]string
 		want string
@@ -219,7 +222,7 @@ func TestLoadWebRefusesABadTokenListener(t *testing.T) {
 
 func TestLoadWebReadsTheAccountUsage(t *testing.T) {
 	env := map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
-		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{}`), "GORDON_ACCOUNT_USAGE_DIR": "/var/run/accounts"}
+		"GORDON_ROUTING_CONFIG_FILE": fixtureRouting(t, `{}`), "GORDON_ACCOUNT_USAGE_DIR": "/var/run/accounts"}
 	c, err := LoadWeb(envOf(env))
 	if err != nil || c.UsageDir != "/var/run/accounts" || c.UsageEvery != usage.DefaultEvery {
 		t.Fatalf("LoadWeb() usage %q every %s, %v; want /var/run/accounts every %s", c.UsageDir, c.UsageEvery, err, usage.DefaultEvery)
@@ -258,7 +261,7 @@ func TestLoadWebReadsTheResourceChoices(t *testing.T) {
 		"former names": {"core_labels", "memory_labels"}} {
 		t.Run(name, func(t *testing.T) {
 			env := map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
-				"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{}`),
+				"GORDON_ROUTING_CONFIG_FILE": fixtureRouting(t, `{}`),
 				"GORDON_DISPATCH_CONFIG_FILE": file(t, "dispatch.json", `{"version":"d-1","namespace":"kelos-agents",
 					"`+keys[0]+`":{"cores:8":8},"`+keys[1]+`":{"memory:16":"16Gi"},
 					"default_cores":"cores:8","default_memory":"memory:16"}`)}
@@ -303,7 +306,7 @@ func TestLoadWebRefusesABadDispatchFile(t *testing.T) {
 	}
 	for name, tc := range cases {
 		tc.env["GORDON_DATABASE_URL_FILE"] = file(t, "db", "postgres://web@db/g")
-		tc.env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing", `{}`)
+		tc.env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{}`)
 		if _, err := LoadWeb(envOf(tc.env)); err == nil || err.Error() != tc.want {
 			t.Errorf("%s: LoadWeb() error = %v, want %q", name, err, tc.want)
 		}

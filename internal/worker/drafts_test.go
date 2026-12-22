@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/store"
 )
@@ -27,7 +27,7 @@ func (f *fakeDraftRecords) ObserveDraft(_ context.Context, o store.DraftObservat
 // reaches the draft records: open or not, draft or not, and a clear
 // cut-off the margin before the read.
 func TestPullRequestReadObservesItsDraft(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 	cases := []struct {
 		name string
@@ -68,7 +68,7 @@ func TestPullRequestReadObservesItsDraft(t *testing.T) {
 // TestPullRequestReadFailsOnADraftRecordError: a record that cannot be
 // kept fails the read, retried, rather than leaving a stale record.
 func TestPullRequestReadFailsOnADraftRecordError(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	pr := event.PullRequest{Repository: cfg.Projects[0].Repository, Number: 3, Author: cfg.Policy.GitHubOwner,
 		State: event.PullRequestOpen, HeadRef: "kelos/vikunja-5"}
 	boom := errors.New("boom")

@@ -5,6 +5,7 @@ import (
 
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -132,7 +133,7 @@ func TestRowChoiceNotConfiguredRefusesTask(t *testing.T) {
 		})
 	}
 	t.Run("linked cores", func(t *testing.T) {
-		fd := decided(t, dispatch.Builder{Routing: profile.Defaults(), Config: cfg},
+		fd := decided(t, dispatch.Builder{Routing: profiletest.Defaults(), Config: cfg},
 			withLinkedRow(prComment(), route.Resources{Cores: "cores:64"}, labelCores), run.PRFollowUp)
 		if fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeUnknownCoreChoice {
 			t.Fatalf("decision = %s %s; want reject %s", fd.Outcome, fd.Reason, dispatch.CodeUnknownCoreChoice)

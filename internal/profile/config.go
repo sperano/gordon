@@ -197,8 +197,8 @@ type Config struct {
 	// task; none creates nothing.
 	PushTasks []PushTask `json:"push_tasks,omitempty"`
 	// MajorTasks are the repositories whose Renovate major-update pull
-	// requests get a task each (Hollingsworth by default; an
-	// empty list turns them off).
+	// requests get a task each; none (the key omitted or an empty list)
+	// turns them off.
 	MajorTasks []MajorTask `json:"renovate_major_tasks"`
 	// PostMergeSteps are the recipes an agent may declare as its task's
 	// post-merge steps and the runner that runs them; none turns the

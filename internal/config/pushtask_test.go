@@ -12,7 +12,7 @@ func TestWorkerPushTasks(t *testing.T) {
 	rule := `{"name":"agentshared","repository":"sperano/hollingsworth","branch":"main",` +
 		`"paths":["helm/kelos/agentshared/**"],"project_id":1,"title":"Sync {short_sha}",` +
 		`"description":"<p>Sync.</p>","labels":["auto-merge"],"agent":"claude-opus"}`
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"pr_readiness":true},"push_tasks":[`+rule+`]}`)
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"pr_readiness":true},"push_tasks":[`+rule+`]}`)
 	c, err := LoadWorker(envOf(env))
 	if err != nil {
 		t.Fatal(err)
@@ -22,7 +22,7 @@ func TestWorkerPushTasks(t *testing.T) {
 		t.Fatalf("push tasks %+v", got)
 	}
 	bad := strings.Replace(rule, `"project_id":1`, `"project_id":999`, 1)
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"pr_readiness":true},"push_tasks":[`+bad+`]}`)
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"pr_readiness":true},"push_tasks":[`+bad+`]}`)
 	if _, err := LoadWorker(envOf(env)); err == nil || !strings.Contains(err.Error(),
 		"GORDON_ROUTING_CONFIG_FILE: push_tasks: agentshared: project_id 999 is not a configured project") {
 		t.Fatalf("unconfigured project: %v", err)

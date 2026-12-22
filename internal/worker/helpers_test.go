@@ -13,7 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/logging"
 	"github.com/sperano/gordon/internal/metrics"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
@@ -160,7 +160,7 @@ func newBareEnv(t *testing.T) *env {
 	tasks, prs := &fakeTasks{tasks: map[int64]event.Task{}, comments: map[int64][]event.TaskComment{}}, &fakePRs{prs: map[string]event.PullRequest{},
 		history: map[string]route.PRHistory{}}
 	branches, changes := &fakeBranches{}, &fakeChanges{}
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	proc := &Processor{
 		Store: s, Router: route.Router{Config: cfg},
 		State: StateReader{Config: cfg, Tasks: tasks, Thread: tasks, PRs: prs, History: prs, Branches: branches, Linked: s,

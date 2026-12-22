@@ -18,7 +18,7 @@ import (
 
 	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/lifecycle/lifecycletest"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 )
@@ -324,6 +324,6 @@ var pages = lifecycle.Links{Web: "https://gordon.example", Tasks: taskIDs{ids: m
 
 func executor(f *fakeGitHub, runs fakeRuns) (*Executor, *lockCount) {
 	l := &lockCount{}
-	return &Executor{W: f.writer(), Policy: profile.Defaults().Policy, Runs: runs, Lock: l, Notices: lifecycletest.New(fakeNow),
+	return &Executor{W: f.writer(), Policy: profiletest.Defaults().Policy, Runs: runs, Lock: l, Notices: lifecycletest.New(fakeNow),
 		Links: pages, Namespace: "kelos-agents"}, l
 }

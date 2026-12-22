@@ -8,7 +8,7 @@ import (
 
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -61,7 +61,7 @@ func TestLegacyMCPEntryExpandsLikeTheCurrentOne(t *testing.T) {
 		if err := cfg.Validate(); err != nil {
 			t.Fatalf("%s: Validate = %v", entry, err)
 		}
-		routing := profile.Defaults()
+		routing := profiletest.Defaults()
 		s := taskUpdated(blockedTask(gordonID), "claude-fable")
 		dec := route.Router{Config: routing}.DecideAuthenticated(s.delivery, s.state, ledger{})
 		ev, _ := event.Parse(s.delivery)

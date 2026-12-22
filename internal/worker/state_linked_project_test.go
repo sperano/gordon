@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 )
@@ -19,7 +19,7 @@ import (
 // labels, only its own project's default agent and the Gordon id
 // its runs lead with, and the reason is logged.
 func TestStateReaderIgnoresAnotherProjectsTask(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	proj := cfg.Projects[0].Name
 	pr := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
 		HeadRef: "kelos/task-5"}}
@@ -53,7 +53,7 @@ func TestStateReaderIgnoresAnotherProjectsTask(t *testing.T) {
 // fix-suggestions flag only from a task of a project of the pull
 // request's repository, its own or one sharing it.
 func TestReadinessIgnoresAnotherProjectsFlag(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	proj := cfg.Projects[0]
 	sibling := proj
 	sibling.Name = "sibling"

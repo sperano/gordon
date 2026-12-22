@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/upstream"
 )
@@ -20,7 +20,7 @@ func TestStateReaderReadsACompleteChain(t *testing.T) {
 	chain := event.Task{ID: 1, ProjectID: 3, Labels: []string{"chain"},
 		Relations: event.Relations{Subtasks: []event.Related{{ID: 2, Done: true}}, Parents: []event.Related{{ID: 7}}}}
 	tasks := &fakeTasks{tasks: map[int64]event.Task{1: chain, 2: {ID: 2, Done: true}}}
-	sr := StateReader{Config: profile.Defaults(), Tasks: tasks, Thread: tasks}
+	sr := StateReader{Config: profiletest.Defaults(), Tasks: tasks, Thread: tasks}
 	st, err := sr.Read(context.Background(), chainUpdate(1), replay.Ledger{})
 	if err != nil || st.Task == nil || len(st.Subtasks) != 1 || st.Subtasks[0].ID != 2 || st.ParentsRead || st.Parents != nil {
 		t.Fatalf("complete chain state %+v (%v), want its subtask read and no parent", st, err)
@@ -71,7 +71,7 @@ func (f fixedPRs) PullRequest(context.Context, string, int, bool) (event.PullReq
 // alone makes none) is read for its inline comments while implicit
 // requests are on; a failed or missing reader leaves them unread.
 func TestStateReaderReadsAnImplicitReviewsInlineComments(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	cfg.Policy.ImplicitRequests = true
 	ev := event.Event{Kind: event.GitHubReview, Action: "submitted", Actor: cfg.Policy.GitHubOwner, RequestKey: "github/req/88",
 		GitHub: &event.GitHub{Repository: cfg.Projects[0].Repository, OnPullRequest: true, CommentKind: event.CommentKindReview,
@@ -113,7 +113,7 @@ func TestStateReaderReadsAnImplicitReviewsInlineComments(t *testing.T) {
 // them), or is unread (the router retries for the PR), so a failing
 // inline read cannot retry it.
 func TestStateReaderSkipsTheInlineReadOffAnAgentPR(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	cfg.Policy.ImplicitRequests = true
 	ev := event.Event{Kind: event.GitHubReview, Action: "submitted", Actor: cfg.Policy.GitHubOwner, RequestKey: "github/req/88",
 		GitHub: &event.GitHub{Repository: cfg.Projects[0].Repository, OnPullRequest: true, CommentKind: event.CommentKindReview,
@@ -146,12 +146,12 @@ func TestStateReaderWithoutAThreadLeavesTheChainUnread(t *testing.T) {
 	chain := event.Task{ID: 1, ProjectID: 3, Labels: []string{"chain"},
 		Relations: event.Relations{Subtasks: []event.Related{{ID: 2}}}}
 	tasks := &fakeTasks{tasks: map[int64]event.Task{1: chain, 2: {ID: 2}}}
-	st, err := StateReader{Config: profile.Defaults(), Tasks: tasks}.Read(context.Background(), chainUpdate(1), chainRunning)
+	st, err := StateReader{Config: profiletest.Defaults(), Tasks: tasks}.Read(context.Background(), chainUpdate(1), chainRunning)
 	if st.Task != nil || !errors.Is(err, errNoThread) {
 		t.Fatalf("state %+v, err %v; want no state and %v", st, err, errNoThread)
 	}
 	tasks.down = true
-	st, err = StateReader{Config: profile.Defaults(), Tasks: noThreadTasks{tasks}, Thread: tasks}.Read(context.Background(),
+	st, err = StateReader{Config: profiletest.Defaults(), Tasks: noThreadTasks{tasks}, Thread: tasks}.Read(context.Background(),
 		chainUpdate(1), chainRunning)
 	var ue *upstream.Error
 	if st.Task != nil || !errors.As(err, &ue) || ue.Class != upstream.Unavailable {

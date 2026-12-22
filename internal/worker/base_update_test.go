@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 )
@@ -98,7 +98,7 @@ func (r *freshPRs) PullRequest(ctx context.Context, repo string, n int, files bo
 // head's check runs; a pull request Gordon never updated costs no
 // GitHub read.
 func TestReadBaseUpdate(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	repo := cfg.Projects[0].Repository
 	ev := event.Event{Kind: event.GitHubPullRequest, Action: "synchronize", GitHub: &event.GitHub{Repository: repo,
 		OnPullRequest: true, PullRequest: event.PullRequest{Number: 3, HeadRef: "feature", Author: "sperano"}}}
@@ -164,7 +164,7 @@ func TestReadBaseUpdate(t *testing.T) {
 // TestBaseUpdateNotReadOnOpen: a pull request opened reads no branch
 // update.
 func TestBaseUpdateNotReadOnOpen(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	ev := event.Event{Kind: event.GitHubPullRequest, Action: "opened", GitHub: &event.GitHub{Repository: cfg.Projects[0].Repository,
 		OnPullRequest: true, PullRequest: event.PullRequest{Number: 3, HeadRef: "feature", Author: "sperano"}}}
 	f := &fakeBaseUpdates{}

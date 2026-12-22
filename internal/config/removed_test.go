@@ -136,7 +136,7 @@ func TestWorkerIgnoresRemovedImageBuilds(t *testing.T) {
 	catalogue := `{"policy":{"pr_readiness":true},"image_builds":{"profile":"image-build-runner","workspace":"merge-close-stub",` +
 		`"runner":{"type":"opencode","image":"builder:1","credential_type":"none"},` +
 		`"images":[{"name":"lucarne","repository":"sperano/lucarne","environment":"hollingsworth","branches":["main"]}]}}`
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", catalogue)
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, catalogue)
 	if c, err = LoadWorker(envOf(env)); err != nil {
 		t.Fatalf("LoadWorker = %v, want image_builds ignored", err)
 	}
@@ -156,7 +156,7 @@ func TestWorkerIgnoresRemovedImageBuilds(t *testing.T) {
 // order); an empty one names nothing.
 func TestWorkerIgnoresRemovedPolicyLabels(t *testing.T) {
 	env := workerEnv(t)
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"pr_readiness":true,`+
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"pr_readiness":true,`+
 		`"discuss_label":"discuss","queued_label":"queued","cancel_reaction":"👎","in_progress_label":"in progress","action_needed_label":"action-needed",`+
 		`"variant_label_prefix":"kelos:","fix_suggestions_label":"kelos:fix-suggestions",`+
 		`"draft_label":"kelos:follow-up","no_review_label":"kelos:no-review",`+
@@ -179,7 +179,7 @@ func TestWorkerIgnoresRemovedPolicyLabels(t *testing.T) {
 		p.RemovedBacklogBucket != "" || p.RemovedVikunjaWebURL != "" {
 		t.Fatalf("removed policy fields kept: %+v", p)
 	}
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing2.json", `{"policy":{"pr_readiness":true,"queued_label":""}}`)
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"pr_readiness":true,"queued_label":""}}`)
 	if c, err = LoadWorker(envOf(env)); err != nil || c.RemovedRouting != nil {
 		t.Fatalf("LoadWorker = %v, removed routing %v; want none named", err, c.RemovedRouting)
 	}

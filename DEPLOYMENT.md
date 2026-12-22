@@ -365,7 +365,7 @@ Every mode:
 | `GORDON_DATABASE_URL_FILE` | unset | the web role's URL: turns the web API on. Without it every `/api/` request answers 503 `{"error":"API not configured"}`. The mode starts whether the database answers or not; until it does, the API answers `database unavailable` |
 | `GORDON_PODS_NAMESPACE` | unset (off) | web mode: the namespace whose live pods the pods page lists (the agents', `kelos-agents`; see "Pods"), read through `GORDON_KELOS_API_URL`, `GORDON_KELOS_TOKEN_FILE` and `GORDON_KELOS_CA_FILE` (in-cluster by default). Needs `GORDON_DATABASE_URL_FILE` (refused at start otherwise). Unset, `pods` answers status `OFF` and the page hides its link |
 | `GORDON_DISPATCH_CONFIG_FILE` | unset | the worker's dispatch file (mount the same one), checked by its own validation (its choices among them), not by the worker's step and wake checks against the routing file: its `core_choices` and `memory_choices` (or their former names) are the cores and memory choices `newTaskOptions`, `Task.coreChoices` and `Task.memoryChoices` list (see "Cores and memory choices"). Needs `GORDON_DATABASE_URL_FILE` (refused at start otherwise). Unset, they list no choice |
-| `GORDON_ROUTING_CONFIG_FILE` | — | required with `GORDON_DATABASE_URL_FILE`: its `policy.owner` (the built-in `eric` when the file leaves it out; refused when empty) is the one user the API answers, and its `projects` are the projects `createTask` may name, with their ask sessions, and its agents and their efforts the ones a new task may take (the worker's file: the router decides each `create-task` against its own copy, so mount the same one) |
+| `GORDON_ROUTING_CONFIG_FILE` | — | required with `GORDON_DATABASE_URL_FILE`: its `policy.owner` (refused when empty, like any file the worker would refuse for a missing key: `profile.ValidateRequired`) is the one user the API answers, and its `projects` are the projects `createTask` may name, with their ask sessions, and its agents and their efforts the ones a new task may take (the worker's file: the router decides each `create-task` against its own copy, so mount the same one) |
 | `GORDON_API_LISTEN_ADDR` | unset (off) | the token listener, for example `:8083`: the web API alone (`/api/graphql`, `/api/tasks/{id}/events`, and `/.well-known/apple-app-site-association`, see "iOS universal links"; no page of the app, 404), for native clients authenticated by an API token only, never by `X-authentik-*` (see "API tokens"). Needs `GORDON_DATABASE_URL_FILE`, and an address other than `GORDON_LISTEN_ADDR` and `GORDON_ADMIN_ADDR` (refused at start otherwise). Unset, there is no such listener and the settings page mints no token |
 | `GORDON_API_TRUSTED_PROXIES` | empty | comma-separated addresses or CIDRs of the gateway's proxies in front of the token listener, as `GORDON_TRUSTED_PROXIES` for the receiver: a failed authentication from one is charged to the nearest untrusted `X-Forwarded-For` address. Empty behind a gateway, every client shares the gateway's failure budget: the web mode then logs a warning at start (and starts: a listener reached directly needs none) |
 | `GORDON_ACCOUNT_USAGE_DIR` | unset (off) | only with `GORDON_DATABASE_URL_FILE` (refused at start otherwise): the directory holding the subscription accounts' tokens, one sub-directory per credential Secret named as the routing file's runners name it, holding the Secret's key: `claude-oauth/CLAUDE_CODE_OAUTH_TOKEN`, `codex-oauth/CODEX_AUTH_JSON` (a projected volume of those Secrets, mounted read-only without `subPath` so a rotation or `just kelos-claude-use` reaches the files), and, optionally, each account's own copy beside its credential, `<credential>-<account>/<key>` (`claude-oauth-primary/CLAUDE_CODE_OAUTH_TOKEN`, `claude-oauth-secondary/CLAUDE_CODE_OAUTH_TOKEN`; an optional Secret's directory may be empty). The header names the account in use (`Claude · primary (1)`) when exactly one copy holds the credential's token, comparing their hashes; with no copy, or several, it names none. The header then shows each account's share used of its 5 h and weekly windows: a Claude token makes a one-token Messages request to `api.anthropic.com` and reads its rate-limit headers, a Codex login reads `chatgpt.com/backend-api/wham/usage` with its access token (never refreshed). With accounts listed in a runner (see "Subscription accounts"), the header shows each account's Secret, `<dir>/claude-oauth-primary/CLAUDE_CODE_OAUTH_TOKEN` and so on, named by the routing file (`Claude · primary (1) · default`), not the runner's `credential_secret`. An account without its file has no usage. The web pod then needs egress to both hosts on 443. Unset, no provider is asked and the web mode holds no token |
@@ -405,7 +405,7 @@ default, with `img-src` additionally allowing data URLs and
 | `GORDON_TRUSTED_PROXIES` | empty | comma-separated addresses or CIDRs of the webhook ingress proxy only (its pod or Service address, never the whole pod CIDR: any pod in a trusted range can choose its `X-Forwarded-For` and so the client its slots are charged to); a request from one is charged to the nearest untrusted `X-Forwarded-For` address. Required behind a proxy: otherwise every sender shares the proxy's quarter. Keep the receiver reachable from the ingress only (a NetworkPolicy) |
 | `GORDON_REQUEST_DEADLINE` | `30s` | whole request: slot wait and body |
 | `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight requests on SIGTERM (keep under `terminationGracePeriodSeconds`) |
-| `GORDON_ROUTING_CONFIG_FILE` | empty (off) | the worker's routing file; set, it turns on the `/v2/` project settings, task transcript, task status and command routes, for its `policy.owner` alone (refused when empty), and settings edits are checked against it. Unset, those routes answer 503 |
+| `GORDON_ROUTING_CONFIG_FILE` | empty (off) | the worker's routing file; set, it turns on the `/v2/` project settings, task transcript, task status and command routes, for its `policy.owner` alone (refused, like any file missing a key the worker requires: `profile.ValidateRequired`), and settings edits are checked against it. Unset, those routes answer 503 |
 
 At least one key file is required, and each one set must be readable and
 non-empty at start; a source without a key refuses every delivery (403
@@ -425,7 +425,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 |---|---|---|
 | `GORDON_WORKER_ID` | hostname | lease owner name (the pod name) |
 | `GORDON_GITHUB_API_URL` | `https://api.github.com` | |
-| `GORDON_ROUTING_CONFIG_FILE` | `profile.Defaults()` | JSON `profile.Config` (unknown fields refused) |
+| `GORDON_ROUTING_CONFIG_FILE` | — (required) | JSON `profile.Config`, decoded onto an empty configuration: unknown fields refused, and nothing the file omits filled in. Refused at start when it lacks `version`, `runners`, `variants`, `profiles`, `projects` (each with `name`, `workspace`, `repository`), `default_variant`, `review_profile` or `policy` `owner`, `github_owner`, `trigger` or `pull_request_authors`, or names a runner, variant or profile it does not define (`profile.ValidateRequired`). An omitted optional key is off: no `renovate_major_tasks` creates no major-update task, and a project without `auto_assign_variant` assigns no agent |
 | `GORDON_WORKER_CONCURRENCY` | `4` | per queue: inbox items decided at once, and separately outbox actions performed at once (up to twice this in flight per process); a slot of the outbox claims the next due action as soon as its own finishes, and the long-running kinds (ask and chat Session messages, the global Session's replacement, Kelos Task submissions) take at most this minus one slot (at least one): while they hold it, a slot claims the quick writes behind them (at `1`, the only slot is theirs, so quick writes wait for it), and one claimed beyond it is deferred under the `long-running` limit for `GORDON_DEFER_DELAY` |
 | `GORDON_PROJECT_LIMIT` | `2` | per project or repository (the task's project or the GitHub repository), inbox and outbox together; `0` is unbounded |
 | `GORDON_UPSTREAM_LIMITS` | `task=4,github=4` | per provider: reads in flight, and separately outbox actions in flight; each provider at most once. `task` bounds the outbox's task actions (targets `task/<task id>`, `task/project/<id>`), which write Gordon's own rows; `vikunja=<n>`, its former name, is still read as `task=<n>` (both given: `task given twice`). Kelos submissions take the default, 4 |
@@ -1265,8 +1265,9 @@ either owner.
 
 The routing configuration's `renovate_major_tasks` (`profile.MajorTask`)
 opt a repository into one task (in Gordon alone) per major update a Renovate pull
-request proposes. The default opts in Hollingsworth alone; a routing file
-that sets the key replaces the default, and `[]` turns the tasks off:
+request proposes. A routing file without the key, or with `[]`, opts in
+no repository: no major-update task is created. A rule opting in
+Hollingsworth:
 
 ```json
 {"renovate_major_tasks": [{
@@ -1707,8 +1708,8 @@ Its writes act as the GitHub App
 review threads as the App too, and every other read uses the App's
 read-only installation tokens. The
 routing configuration's `policy` carries the round caps
-(`max_rounds_per_pr`, `suggestions_max_rounds`; `0` for none,
-`values-hollingsworth.yaml`'s `50` and `4` by default).
+(`max_rounds_per_pr`, `suggestions_max_rounds`; `0`, or the key
+omitted, for none; `values-hollingsworth.yaml` sets `50` and `4`).
 
 - **PR follow-ups** (`pr-followup`): an owner request gets 👀 (GraphQL
   `addReaction`), any request the conversion of its pull request to a
@@ -1965,8 +1966,7 @@ routing configuration's `policy` carries it: `ready_to_merge_label`,
 `round_limit_label`, `pr_readiness` (must be `true`: the pr-open
 notice's promise) and `readiness` (`ci_checks` per
 repository, a repository without an entry is refused; `cubic_repos`,
-`settle_seconds`, `missing_check_minutes`, `merge_method`, `notify`;
-`profile.Defaults()` mirrors `values-hollingsworth.yaml`).
+`settle_seconds`, `missing_check_minutes`, `merge_method`, `notify`).
 
 - **Verdict**: an open, non-draft, mergeable head whose check runs are all
   complete and settled, whose CI and applicable reviewer checks

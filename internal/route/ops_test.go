@@ -8,6 +8,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -311,7 +312,7 @@ func TestOpsFollowUpRunsWithTheUsualProfile(t *testing.T) {
 	expectFamily(t, fd, run.TaskFollowUp, route.Dispatch, "")
 	rn := fd.Runs[0]
 	if rn.Name != "grdn-5-hollingsworth-followup-msg42" || rn.Branch != "kelos/task-5" || rn.Identity.Ops ||
-		rn.Profile.Mode != profile.ModeFollowUp || rn.Profile.Profile != profile.ProfileImageBuild ||
+		rn.Profile.Mode != profile.ModeFollowUp || rn.Profile.Profile != profiletest.ProfileImageBuild ||
 		slices.Contains(rn.Profile.Capabilities, profile.ClusterWrite) {
 		t.Fatalf("follow-up of an ops task %+v", rn)
 	}

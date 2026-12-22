@@ -18,7 +18,7 @@ const stepDispatch = `{"version":"d-1","namespace":"kelos-agents",` +
 
 func stepEnv(t *testing.T, dispatch string) map[string]string {
 	env := workerEnv(t)
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", stepRouting)
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, stepRouting)
 	env["GORDON_DISPATCH_CONFIG_FILE"] = file(t, "dispatch.json", dispatch)
 	return env
 }

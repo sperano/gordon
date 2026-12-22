@@ -11,6 +11,7 @@ import (
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -27,7 +28,7 @@ var alertCauses = []string{"alert/KubePodCrashLooping/kelos-agents/web", "alert/
 // triageRouting is the routing defaults with the alert triage on for
 // hollingsworth, its runs read-only as kelos-triage.
 func triageRouting() profile.Config {
-	c := profile.Defaults()
+	c := profiletest.Defaults()
 	c.Profiles[triageProfile] = profile.Profile{ServiceAccount: "kelos-triage", ReadOnly: true,
 		Capabilities: []profile.Capability{profile.GitHubReadOnly, profile.ClusterRead}}
 	c.AlertTriage = &profile.AlertTriage{Project: "hollingsworth", Variant: "claude-opus", Profile: triageProfile}

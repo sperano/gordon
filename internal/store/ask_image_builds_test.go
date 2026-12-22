@@ -11,7 +11,7 @@ import (
 	"github.com/sperano/gordon/internal/buildcatalog"
 	"github.com/sperano/gordon/internal/buildrequest"
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
@@ -106,7 +106,7 @@ func TestAcceptAskImageBuild(t *testing.T) {
 		!reflect.DeepEqual(headers, wantHeaders) || string(stored) != body {
 		t.Fatalf("row %s %s %v %s, want the ask's image-build row", source, key, headers, stored)
 	}
-	router := route.Router{Config: profile.Defaults(), Builds: cat}
+	router := route.Router{Config: profiletest.Defaults(), Builds: cat}
 	dec := router.DecideAuthenticated(event.Delivery{Source: event.Source(source), Headers: headers, Body: stored},
 		route.State{}, nil)
 	if dec.Outcome != route.Act || len(dec.Families) != 1 || dec.Families[0].Family != run.ImageBuildManual ||

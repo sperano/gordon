@@ -8,6 +8,7 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/upstream"
@@ -27,7 +28,7 @@ func (f fakeGordonTasks) GordonTaskByID(_ context.Context, id int64) (store.Gord
 // rowConfig routes project gordon (id 12), Gordon's service user
 // gordon-bot.
 func rowConfig() profile.Config {
-	c := profile.Defaults()
+	c := profiletest.Defaults()
 	c.Projects = []profile.Project{{Name: "gordon", ID: 12}}
 	c.Policy.ServiceUser = "gordon-bot"
 	return c

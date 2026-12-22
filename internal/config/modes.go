@@ -180,7 +180,6 @@ func LoadWorker(env Getenv) (Worker, error) {
 	r := &reader{env: env}
 	host, _ := os.Hostname()
 	c := Worker{Common: r.common(), Deprecated: r.removed(RemovedWorkerVars), ID: r.str("GORDON_WORKER_ID", host),
-		Routing:       profile.Defaults(),
 		GitHubAPIURL:  r.baseURL("GORDON_GITHUB_API_URL", DefaultGitHubAPIURL),
 		UpstreamLimit: r.limits("GORDON_UPSTREAM_LIMITS"),
 		Concurrency:   r.integer("GORDON_WORKER_CONCURRENCY", DefaultConcurrency, 1),
@@ -205,24 +204,7 @@ func LoadWorker(env Getenv) (Worker, error) {
 	if c.LeaseTTL <= c.UpstreamTimeout {
 		r.fail("GORDON_LEASE_TTL %s must exceed GORDON_UPSTREAM_TIMEOUT %s", c.LeaseTTL, c.UpstreamTimeout)
 	}
-	r.jsonFile("GORDON_ROUTING_CONFIG_FILE", &c.Routing)
-	c.RemovedRouting = removedRouting(&c.Routing)
-	for _, project := range c.Routing.Projects {
-		if project.AutoAssignVariant != "" && !c.Routing.IsAgent(project.AutoAssignVariant) {
-			r.fail("GORDON_ROUTING_CONFIG_FILE project %s: auto_assign_variant %q is not in variants",
-				project.Name, project.AutoAssignVariant)
-		}
-	}
-	for _, validate := range []func() error{c.Routing.ValidateRunners, c.Routing.ValidateOpsModes,
-		c.Routing.ValidatePushTasks, c.Routing.ValidateMajorTasks, c.Routing.ValidatePostMergeSteps,
-		c.Routing.ValidateAskSessions, c.Routing.ValidateAlertTriage, c.Routing.ValidateProjectNames} {
-		if err := validate(); err != nil {
-			r.fail("GORDON_ROUTING_CONFIG_FILE: %v", err)
-		}
-	}
-	if p := c.Routing.Policy; p.MaxRoundsPerPR < 0 || p.SuggestionsMaxRounds < 0 {
-		r.fail("GORDON_ROUTING_CONFIG_FILE policy max_rounds_per_pr and suggestions_max_rounds must not be negative")
-	}
+	c.Routing, c.RemovedRouting = r.workerRouting()
 	c.Kelos = r.kelos()
 	c.Lifecycle = r.lifecycle()
 	c.GitHub = r.github()

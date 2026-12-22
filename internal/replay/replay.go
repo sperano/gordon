@@ -27,6 +27,7 @@ import (
 	"github.com/sperano/gordon/internal/buildcatalog"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -52,10 +53,10 @@ type Fixture struct {
 	State       route.State `json:"state"`
 	Ledger      Ledger      `json:"ledger"`
 	// PushTasks, when set, are the push-trigger rules the fixture runs
-	// with: the defaults have none.
+	// with: profiletest's routing has none.
 	PushTasks []profile.PushTask `json:"push_tasks,omitempty"`
 	// ImageCatalog, when set, is the image catalogue the fixture runs
-	// with (buildcatalog's JSON): the defaults have none, image builds
+	// with (buildcatalog's JSON): profiletest's routing has none, image builds
 	// off.
 	ImageCatalog json.RawMessage `json:"image_catalog,omitempty"`
 	Expect       route.Decision  `json:"expect"`
@@ -183,7 +184,7 @@ func Load(dir string) ([]Fixture, error) {
 	return out, nil
 }
 
-// Router is the router fixtures run against: the routing defaults (with
+// Router is the router fixtures run against: profiletest's routing (with
 // the fixture's push-trigger rules and image catalogue) and the fixture
 // key for every source.
 func (f Fixture) Router() route.Router {
@@ -191,7 +192,7 @@ func (f Fixture) Router() route.Router {
 	for _, s := range []event.Source{event.SourceGitHub, event.SourceWikiComment, event.SourceImageBuild} {
 		keys[s] = FixtureKey
 	}
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	cfg.PushTasks = f.PushTasks
 	r := route.Router{Config: cfg, Keys: keys}
 	if f.catalog != nil {

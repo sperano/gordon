@@ -10,6 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -24,7 +25,7 @@ const (
 )
 
 func opsRouting() profile.Config {
-	c := profile.Defaults()
+	c := profiletest.Defaults()
 	c.OpsProfile = opsProfile
 	c.Profiles[opsProfile] = profile.Profile{ServiceAccount: opsServiceAccount,
 		Capabilities: []profile.Capability{profile.GitHubWrite, profile.GitHubReadOnly, profile.ClusterRead, profile.ClusterWrite}}

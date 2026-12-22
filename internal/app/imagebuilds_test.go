@@ -19,7 +19,7 @@ import (
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/kelos/kelostest"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
@@ -217,7 +217,7 @@ func buildTasksConfig(t *testing.T) config.Worker {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return config.Worker{ID: "worker-7", LeaseTTL: time.Hour, Routing: profile.Defaults(), Kelos: &config.Kelos{},
+	return config.Worker{ID: "worker-7", LeaseTTL: time.Hour, Routing: profiletest.Defaults(), Kelos: &config.Kelos{},
 		ImageBuilds: config.ImageBuilds{Catalog: cat, Template: tmpl, TickInterval: time.Second, MaxRunning: 1}}
 }
 

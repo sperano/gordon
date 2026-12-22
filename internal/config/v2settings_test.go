@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 )
 
 func receiverEnv(t *testing.T) map[string]string {
@@ -37,25 +38,16 @@ func TestReceiverV2ListenAddr(t *testing.T) {
 
 func TestReceiverV2ReadsTheRoutingFile(t *testing.T) {
 	env := receiverEnv(t)
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json",
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t,
 		`{"default_variant":"claude-fable","policy":{"owner":"owner"}}`)
 	c, err := LoadReceiver(envOf(env))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if c.V2Owner != "owner" || c.Routing.DefaultVariant != "claude-fable" ||
-		c.Routing.Policy.Trigger != profile.Defaults().Policy.Trigger {
-		t.Fatalf("v2 owner %q, default variant %q, trigger %q; want owner over the defaults", c.V2Owner,
+		c.Routing.Policy.Trigger != profiletest.Defaults().Policy.Trigger {
+		t.Fatalf("v2 owner %q, default variant %q, trigger %q; want the file's owner and default variant", c.V2Owner,
 			c.Routing.DefaultVariant, c.Routing.Policy.Trigger)
-	}
-}
-
-func TestReceiverV2OwnerDefaultsToTheRoutingDefault(t *testing.T) {
-	env := receiverEnv(t)
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{}`)
-	c, err := LoadReceiver(envOf(env))
-	if want := profile.Defaults().Policy.Owner; err != nil || c.V2Owner != want {
-		t.Fatalf("v2 owner %q, %v; want the default owner %q", c.V2Owner, err, want)
 	}
 }
 
@@ -64,16 +56,21 @@ func TestReceiverV2Refusals(t *testing.T) {
 		routing string
 		want    string
 	}{
-		"empty owner": {`{"policy":{"owner":""}}`,
-			"GORDON_ROUTING_CONFIG_FILE policy owner is empty: /v2/ answers only the owner"},
+		"empty owner":         {`{"policy":{"owner":""}}`, "GORDON_ROUTING_CONFIG_FILE: policy owner is required"},
+		"empty file":          {"EMPTY", "GORDON_ROUTING_CONFIG_FILE: version is required: every run records it"},
 		"unreadable routing":  {"MISSING", "GORDON_ROUTING_CONFIG_FILE: open /nonexistent"},
-		"unknown routing key": {`{"nope":1}`, `json: unknown field "nope"`},
+		"unknown routing key": {"UNKNOWN", `json: unknown field "nope"`},
 	} {
 		env := receiverEnv(t)
-		if tc.routing == "MISSING" {
+		switch tc.routing {
+		case "MISSING":
 			env["GORDON_ROUTING_CONFIG_FILE"] = "/nonexistent"
-		} else {
-			env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", tc.routing)
+		case "EMPTY":
+			env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{}`)
+		case "UNKNOWN":
+			env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRoutingWith(t, `{}`, map[string]string{"nope": "1"})
+		default:
+			env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, tc.routing)
 		}
 		if _, err := LoadReceiver(envOf(env)); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: LoadReceiver = %v, want an error containing %q", name, err, tc.want)

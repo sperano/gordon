@@ -12,7 +12,7 @@ import (
 
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 )
@@ -53,7 +53,7 @@ func tokenEnv(t *testing.T) (*env, *secrets) {
 	f.Pod.Env = append(f.Pod.Env, json.RawMessage(`{"name":"GORDON_MCP_TOKEN","valueFrom":{"secretKeyRef":{"name":"{{.mcp_token_secret}}","key":"`+
 		dispatch.MCPTokenSecretKey+`"}}}`))
 	cfg.Families[run.TaskImplement] = f
-	e.proc.Tasks = dispatch.Preparer{Builder: dispatch.Builder{Routing: profile.Defaults(), Config: cfg, MCPTokens: minter{}}}
+	e.proc.Tasks = dispatch.Preparer{Builder: dispatch.Builder{Routing: profiletest.Defaults(), Config: cfg, MCPTokens: minter{}}}
 	s := &secrets{env: e}
 	e.exec.Secrets, e.exec.MCPTokens = s, minter{}
 	return e, s

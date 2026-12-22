@@ -22,7 +22,7 @@ import (
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/logging"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/worker"
@@ -172,13 +172,13 @@ func startService(t *testing.T, edits ...func(*config.Worker)) *service {
 		ListenAddr: "127.0.0.1:0", KeyFiles: map[event.Source]string{event.SourceGitHub: writeFile(t, dir, "gk", string(svc.key))},
 		MaxInFlight: config.DefaultMaxInFlight, MaxInFlightBytes: config.DefaultMaxInFlightBytes,
 		RequestDeadline: config.DefaultRequestDeadline, ShutdownGrace: testGrace,
-		V2ListenAddr: "127.0.0.1:0", V2Owner: testV2Owner, Routing: profile.Defaults()}
+		V2ListenAddr: "127.0.0.1:0", V2Owner: testV2Owner, Routing: profiletest.Defaults()}
 	wcfg := config.Worker{Common: config.Common{DatabaseURL: workerURL, AdminAddr: "127.0.0.1:0"}, ID: "e2e",
 		GitHubAPIURL:  github.URL,
 		UpstreamLimit: map[string]int{"task": 1, "github": 1}, Concurrency: 2, LeaseTTL: time.Minute,
 		PollInterval: pollEvery, MaxAttempts: 3, ProjectLimit: 1, DeferDelay: time.Second,
 		ReconcileInterval: pollEvery, BodyRetention: time.Hour, UpstreamTimeout: 5 * time.Second, ShutdownGrace: testGrace,
-		Routing: profile.Defaults(), Backoff: worker.Backoff{Base: time.Second, Max: time.Minute}}
+		Routing: profiletest.Defaults(), Backoff: worker.Backoff{Base: time.Second, Max: time.Minute}}
 	for _, edit := range edits {
 		edit(&wcfg)
 	}
@@ -357,7 +357,7 @@ func TestServiceV2Health(t *testing.T) {
 // editor, and a request without an identity is refused.
 func TestServiceV2SettingsRecordsTheEditor(t *testing.T) {
 	svc := startService(t)
-	url := "http://" + svc.receiver[ServerV2] + "/v2/projects/" + profile.Defaults().Projects[0].Name + "/settings"
+	url := "http://" + svc.receiver[ServerV2] + "/v2/projects/" + profiletest.Defaults().Projects[0].Name + "/settings"
 	if code, body := v2Do(t, http.MethodGet, url, "", ""); code != http.StatusUnauthorized {
 		t.Fatalf("GET without identity = %d %s, want 401", code, body)
 	}

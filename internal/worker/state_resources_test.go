@@ -8,6 +8,7 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 )
@@ -35,7 +36,7 @@ func taskUpdatedEvent(cfg profile.Config) event.Event {
 // row's cores and memory choices, read by its Gordon id; a task without
 // a row or choice with none (read, not nil).
 func TestStateReaderReadsTheTaskRowsChoices(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	for _, tc := range []struct {
 		name string
 		rows map[int64]route.Resources
@@ -63,7 +64,7 @@ func TestStateReaderReadsTheTaskRowsChoices(t *testing.T) {
 // read (the decision is retried) and leaves them unread; without a
 // reader, or without a task read, none are read.
 func TestStateReaderTaskChoicesFailures(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	down := errors.New("rows down")
 	st, err := StateReader{Config: cfg, Tasks: taskFive(), Resources: &fakeResources{err: down}}.Read(context.Background(),
 		taskUpdatedEvent(cfg), replay.Ledger{})

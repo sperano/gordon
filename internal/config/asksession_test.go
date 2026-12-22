@@ -15,7 +15,7 @@ func TestWorkerAskSession(t *testing.T) {
 	project := `{"name":"gordon","id":147,"workspace":"gordon","repository":"sperano/gordon",` +
 		`"profiles":{"implement":"default","discuss":"discuss-default"},` +
 		`"ask_session":{"name":"ask-gordon","variant":"claude-opus","turn_timeout_seconds":600}}`
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"pr_readiness":true},"renovate_major_tasks":[],"projects":[`+project+`]}`)
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"pr_readiness":true},"renovate_major_tasks":[],"projects":[`+project+`]}`)
 	c, err := LoadWorker(envOf(env))
 	if err != nil {
 		t.Fatal(err)
@@ -26,7 +26,7 @@ func TestWorkerAskSession(t *testing.T) {
 		t.Fatalf("project %+v, %v", p.AskSession, ok)
 	}
 	bad := strings.Replace(project, `"name":"ask-gordon"`, `"name":"Ask_Gordon"`, 1)
-	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"pr_readiness":true},"renovate_major_tasks":[],"projects":[`+bad+`]}`)
+	env["GORDON_ROUTING_CONFIG_FILE"] = fixtureRouting(t, `{"policy":{"pr_readiness":true},"renovate_major_tasks":[],"projects":[`+bad+`]}`)
 	if _, err := LoadWorker(envOf(env)); err == nil || !strings.Contains(err.Error(),
 		`GORDON_ROUTING_CONFIG_FILE: project gordon: ask_session name "Ask_Gordon" is not a Kubernetes object name`) {
 		t.Fatalf("bad name: %v", err)

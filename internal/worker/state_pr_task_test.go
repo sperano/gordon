@@ -9,6 +9,7 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -53,7 +54,7 @@ func prCommentEvent(cfg profile.Config) event.Event {
 // project's default agent and the task's labels; a pull
 // request on another branch reads only the project's default.
 func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	proj := cfg.Projects[0].Name
 	ev := prCommentEvent(cfg)
 	agent := fixedPRs{pr: event.PullRequest{Number: 3, Repository: cfg.Projects[0].Repository, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
@@ -84,7 +85,7 @@ func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
 // task row has links no task (ID 0, no fix-suggestions flag) and reads
 // no labels, its runs still leading with the branch's id.
 func TestStateReaderLinkedTaskWithoutARow(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	proj := cfg.Projects[0].Name
 	agent := fixedPRs{pr: event.PullRequest{Number: 3, Repository: cfg.Projects[0].Repository, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
 		HeadRef: "kelos/task-5"}}
@@ -108,7 +109,7 @@ func TestStateReaderLinkedTaskWithoutARow(t *testing.T) {
 // read selects no cores by label but is read, its row's choices
 // kept.
 func TestStateReaderLinkedTaskFailures(t *testing.T) {
-	cfg := profile.Defaults()
+	cfg := profiletest.Defaults()
 	ev := prCommentEvent(cfg)
 	agent := fixedPRs{pr: event.PullRequest{Number: 3, Repository: cfg.Projects[0].Repository, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
 		HeadRef: "kelos/task-5"}}

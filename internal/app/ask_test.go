@@ -15,7 +15,7 @@ import (
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/mcp"
-	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -31,7 +31,7 @@ func TestAskWiring(t *testing.T) {
 		w.WriteHeader(http.StatusForbidden)
 	}))
 	defer srv.Close()
-	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{BusyDelay: 9 * time.Second}}
+	cfg := config.Worker{Routing: profiletest.Defaults(), Kelos: &config.Kelos{BusyDelay: 9 * time.Second}}
 	cfg.Routing.Policy.ServiceUser = "gordon-bot"
 	s := &store.Store{}
 	k := &kelos.Client{BaseURL: srv.URL, Namespace: "kelos-agents", HTTP: srv.Client()}
@@ -60,7 +60,7 @@ func TestAskWiring(t *testing.T) {
 	if keyed == nil || keyed.Tokens != keys {
 		t.Errorf("keyed executor %+v, want the keyring's tokens", keyed)
 	}
-	if _, ok := executors(config.Worker{Routing: profile.Defaults()}, s, nil, nil, nil, discardLog(), nil, nil)[action.AskSession]; ok {
+	if _, ok := executors(config.Worker{Routing: profiletest.Defaults()}, s, nil, nil, nil, discardLog(), nil, nil)[action.AskSession]; ok {
 		t.Error("an ask executor without Kelos")
 	}
 }
@@ -76,7 +76,7 @@ func TestAskExecutorLogsNameTheKind(t *testing.T) {
 			}
 			return a
 		}}))
-	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{}}
+	cfg := config.Worker{Routing: profiletest.Defaults(), Kelos: &config.Kelos{}}
 	ex := executors(cfg, &store.Store{}, &kelos.Client{}, nil, nil, log, nil, nil)
 	for _, kind := range []action.Kind{action.AskSession, action.ChatSession} {
 		logs.Reset()
