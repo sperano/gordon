@@ -302,10 +302,10 @@ func TestCancelStopNotice(t *testing.T) {
 
 // TestRemovedNoticesRefused pins that the notices Gordon no longer posts
 // (a drag's stop, Doing unassigned and the blocker wait of the Kanban
-// buckets it no longer reads; a held run's queued notice), when an old pod
-// queues one during a rollout, fail permanently and post nothing (the
-// migrations finished those queued before the deploy, the queued notice's
-// in 202612212319_retired_queued_notice.sql).
+// buckets it no longer reads; a held run's queued notice), when one is
+// still queued or an old pod queues one during a rollout, fail permanently
+// and post nothing (202612212319_retired_queued_notice.sql finishes the
+// held run's queued notices waiting at the deploy).
 func TestRemovedNoticesRefused(t *testing.T) {
 	for _, kind := range []string{notice.Stop, "doing-unassigned", "blocker-wait", "queued"} {
 		f := newFake(t)
