@@ -2,6 +2,7 @@ package graph_test
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/sperano/gordon/internal/graph"
@@ -64,5 +65,49 @@ func TestBoardLaneNeedingApprovalHoldsTheMostRecent(t *testing.T) {
 		lane.Tasks[0].ID != "200" || lane.Tasks[last-1].ID != "2" || lane.Tasks[last].ID != "201" {
 		t.Fatalf("lane total %d, %d tasks %v; want total 201, 200 tasks from 200 down to 2, then 201 (queued, minute 1)",
 			lane.Total, len(lane.Tasks), lane.Tasks)
+	}
+}
+
+const boardPullRequestsQuery = `{ board { pullRequests { task pullRequests { repository number url } } } }`
+
+func TestBoardLinksItsTasksPullRequestsByTaskID(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(4, store.StatusBacklog, 4), awaiting(5, store.StatusBacklog, 5),
+		view(3, store.StatusDone, 3), view(1, store.StatusReview, 1)},
+		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 60, TaskID: 4}, {Repository: "sperano/gordon", Number: 66, TaskID: 4},
+			{Repository: "sperano/vigie", Number: 3, TaskID: 5}, {Repository: "sperano/gordon", Number: 70, TaskID: 3},
+			{Repository: "sperano/gordon", Number: 90, TaskID: 9}}}
+	// By task id, not in the board's order (the lane's 5, then backlog's
+	// 4, then done's 3); task 1 has none, so no entry; task 9 is not on
+	// the board.
+	wantData(t, run(t, s, boardPullRequestsQuery), `{"board":{"pullRequests":[
+		{"task":"3","pullRequests":[{"repository":"sperano/gordon","number":70,"url":"https://github.com/sperano/gordon/pull/70"}]},
+		{"task":"4","pullRequests":[{"repository":"sperano/gordon","number":66,"url":"https://github.com/sperano/gordon/pull/66"},
+		{"repository":"sperano/gordon","number":60,"url":"https://github.com/sperano/gordon/pull/60"}]},
+		{"task":"5","pullRequests":[{"repository":"sperano/vigie","number":3,"url":"https://github.com/sperano/vigie/pull/3"}]}]}}`)
+	if n := s.Reads["PullRequestsOf"]; n != 1 {
+		t.Errorf("PullRequestsOf read %d times, want once for every task", n)
+	}
+}
+
+func TestEmptyBoardReadsNoPullRequest(t *testing.T) {
+	s := &graphtest.Store{PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 60, TaskID: 1}}}
+	wantData(t, run(t, s, boardPullRequestsQuery), `{"board":{"pullRequests":[]}}`)
+	if n := s.Reads["PullRequestsOf"]; n != 0 {
+		t.Errorf("PullRequestsOf read %d times, want none", n)
+	}
+}
+
+func TestBoardPullRequestsFailureIsAnError(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusReview, 1)},
+		Fail: map[string]error{"PullRequestsOf": errors.New("connection refused")}}
+	wantError(t, run(t, s, boardPullRequestsQuery), "connection refused", `null`)
+}
+
+func TestBoardReadsNoPullRequestUnlessSelected(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusReview, 1)},
+		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 60, TaskID: 1}}}
+	wantData(t, run(t, s, `{ board { project } }`), `{"board":{"project":null}}`)
+	if n := s.Reads["PullRequestsOf"]; n != 0 {
+		t.Errorf("PullRequestsOf read %d times, want none", n)
 	}
 }

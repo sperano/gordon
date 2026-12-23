@@ -189,7 +189,7 @@ func aliased(n int, sel string) string {
 func TestGraphQLBoundsComplexity(t *testing.T) {
 	// Each field counts one; transcript, inbox, board, runEvents and
 	// runStreams add the rows they can read: the limit (200 by default),
-	// 800 (its readyToMergePullRequests 200 more), 3600, the limit (500 by default) and 100, cost 200 (streams and
+	// 800 (its readyToMergePullRequests 200 more), 3600 (its pullRequests 1800 more), the limit (500 by default) and 100, cost 200 (streams and
 	// usage), projectSettings 3, apiTokens 100, notifications 50 and pods 1000 (a pod and its run each); a mutation counts
 	// graph.CommandCost; newTaskOptions adds a settings row per project (1
 	// here), parseQuickAdd also the relations a line may set, agentSubtasks
@@ -198,43 +198,45 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 		name, query string
 		complexity  int
 	}{
-		{"full transcripts", aliased(5, `task(id: 1) { transcript(limit: 1000) { next } }`), 5015},
-		{"default transcripts", aliased(25, `task(id: 1) { transcript { next } }`), 5075},
+		{"full transcripts", aliased(6, `task(id: 1) { transcript(limit: 1000) { next } }`), 6018},
+		{"default transcripts", aliased(30, `task(id: 1) { transcript { next } }`), 6090},
 		{"boards", aliased(2, `board { columns { total } }`), 7206},
-		{"inboxes", aliased(7, `inbox { review { id } }`), 5621},
-		{"ready pull requests", aliased(5, `inbox { readyToMergePullRequests { task } }`), 5015},
-		{"full run event pages", aliased(5, `runEvents(taskUid: "a", limit: 1000) { next }`), 5010},
-		{"default run event pages", aliased(10, `runEvents(taskUid: "a") { next }`), 5020},
-		{"run streams", aliased(50, `task(id: 1) { runStreams { taskUid } }`), 5150},
-		{"costs", aliased(25, `task(id: 1) { cost { status } }`), 5075},
-		{"start commands", "mutation " + aliased(5, `startTask(id: 1, key: "k") { task }`), 5005},
-		{"close commands", "mutation " + aliased(5, `closeTask(id: 1, key: "k") { task }`), 5005},
-		{"cancel commands", "mutation " + aliased(5, `cancelTask(id: 1, key: "k") { task }`), 5005},
-		{"re-reviews", "mutation " + aliased(5, `rereview(id: 1, key: "k") { task }`), 5005},
-		{"merges when green", "mutation " + aliased(5, `mergeWhenGreen(id: 1, key: "k") { task }`), 5005},
-		{"cancelled merges when green", "mutation " + aliased(5, `cancelMergeWhenGreen(id: 1, key: "k") { task }`), 5005},
-		{"relations", "mutation " + aliased(5, `setRelation(id: 1, key: "k", kind: RELATED, other: 2) { task }`), 5005},
-		{"post-merge steps", "mutation " + aliased(5, `runSteps(id: 1, key: "k") { task }`), 5005},
-		{"retracts", "mutation " + aliased(5, `retract(id: 1, key: "k") { task }`), 5005},
-		{"messages", "mutation " + aliased(5, `sendMessage(id: 1, key: "k", mode: ASK, text: "x") { task }`), 5005},
-		{"created tasks", "mutation " + aliased(5, `createTask(project: "gordon", key: "k", title: "T") { project }`), 5005},
-		{"settings pages", aliased(626, `projectSettings { project repository workspace projects }`), 5008},
-		{"token lists", aliased(50, `apiTokens { enabled }`), 5100},
-		{"settings writes", "mutation " + aliased(5, `updateProjectSettings(project: "gordon", settings: {defaultAgent: "a", defaultMode: DO, reviewers: [], concurrencySlots: 0, fixSuggestions: true}) { project }`), 5005},
-		{"onboardings", "mutation " + aliased(5, `onboardProject(key: "k", project: {name: "courge"}) { project }`), 5005},
-		{"token mints", "mutation " + aliased(5, `mintApiToken(name: "laptop") { secret }`), 5005},
-		{"token revocations", "mutation " + aliased(5, `revokeApiToken(id: 1) { id }`), 5005},
-		{"new task options", aliased(1800, `newTaskOptions { project }`), 5400},
-		{"quick adds", aliased(280, `parseQuickAdd(line: "T") { ok }`), 5320},
-		{"agent subtasks", aliased(100, `task(id: 1) { agentSubtasks { proposals { id } } }`), 7600},
-		{"own proposals", aliased(834, `task(id: 1) { ownProposal { id } }`), 5004},
-		{"approved subtasks", "mutation " + aliased(5, `approveSubtasks(id: 1, key: "k", proposals: [1]) { task }`), 5005},
-		{"project favorites", "mutation " + aliased(5, `setProjectFavorite(project: "gordon", favorite: true) { name }`), 5005},
-		{"project archives", "mutation " + aliased(5, `setProjectArchived(project: "gordon", archived: true) { name }`), 5005},
-		{"notification lists", aliased(93, `notifications { unread items { id } }`), 5022},
-		{"notification marks", "mutation " + aliased(6, `markNotificationsRead(upTo: "1")`), 6000},
-		{"rejected subtasks", "mutation " + aliased(5, `rejectSubtasks(id: 1, key: "k", proposals: [1]) { task }`), 5005},
-		{"pods", aliased(5, `pods { status }`), 5010},
+		{"board pull requests", aliased(2, `board { pullRequests { task } }`), 10806},
+		{"inboxes", aliased(8, `inbox { review { id } }`), 6424},
+		{"ready pull requests", aliased(6, `inbox { readyToMergePullRequests { task } }`), 6018},
+		{"full run event pages", aliased(6, `runEvents(taskUid: "a", limit: 1000) { next }`), 6012},
+		{"default run event pages", aliased(12, `runEvents(taskUid: "a") { next }`), 6024},
+		{"run streams", aliased(59, `task(id: 1) { runStreams { taskUid } }`), 6077},
+		{"costs", aliased(30, `task(id: 1) { cost { status } }`), 6090},
+		{"start commands", "mutation " + aliased(6, `startTask(id: 1, key: "k") { task }`), 6006},
+		{"close commands", "mutation " + aliased(6, `closeTask(id: 1, key: "k") { task }`), 6006},
+		{"cancel commands", "mutation " + aliased(6, `cancelTask(id: 1, key: "k") { task }`), 6006},
+		{"re-reviews", "mutation " + aliased(6, `rereview(id: 1, key: "k") { task }`), 6006},
+		{"merges when green", "mutation " + aliased(6, `mergeWhenGreen(id: 1, key: "k") { task }`), 6006},
+		{"cancelled merges when green", "mutation " + aliased(6, `cancelMergeWhenGreen(id: 1, key: "k") { task }`), 6006},
+		{"relations", "mutation " + aliased(6, `setRelation(id: 1, key: "k", kind: RELATED, other: 2) { task }`), 6006},
+		{"post-merge steps", "mutation " + aliased(6, `runSteps(id: 1, key: "k") { task }`), 6006},
+		{"retracts", "mutation " + aliased(6, `retract(id: 1, key: "k") { task }`), 6006},
+		{"messages", "mutation " + aliased(6, `sendMessage(id: 1, key: "k", mode: ASK, text: "x") { task }`), 6006},
+		{"created tasks", "mutation " + aliased(6, `createTask(project: "gordon", key: "k", title: "T") { project }`), 6006},
+		{"settings pages", aliased(751, `projectSettings { project repository workspace projects }`), 6008},
+		{"token lists", aliased(59, `apiTokens { enabled }`), 6018},
+		{"settings writes", "mutation " + aliased(6, `updateProjectSettings(project: "gordon", settings: {defaultAgent: "a", defaultMode: DO, reviewers: [], concurrencySlots: 0, fixSuggestions: true}) { project }`), 6006},
+		{"onboardings", "mutation " + aliased(6, `onboardProject(key: "k", project: {name: "courge"}) { project }`), 6006},
+		{"token mints", "mutation " + aliased(6, `mintApiToken(name: "laptop") { secret }`), 6006},
+		{"token revocations", "mutation " + aliased(6, `revokeApiToken(id: 1) { id }`), 6006},
+		// Aliased modes inside keep the query under MaxQueryBytes.
+		{"new task options", aliased(273, `newTaskOptions{a:modes b:modes c:modes d:modes e:modes f:modes g:modes h:modes i:modes j:modes k:modes l:modes m:modes n:modes o:modes p:modes q:modes r:modes s:modes t:modes}`), 6006},
+		{"quick adds", aliased(316, `parseQuickAdd(line: "T") { ok }`), 6004},
+		{"agent subtasks", aliased(79, `task(id: 1) { agentSubtasks { proposals { id } } }`), 6004},
+		{"own proposals", aliased(1001, `task(id: 1) { ownProposal { id } }`), 6006},
+		{"approved subtasks", "mutation " + aliased(6, `approveSubtasks(id: 1, key: "k", proposals: [1]) { task }`), 6006},
+		{"project favorites", "mutation " + aliased(6, `setProjectFavorite(project: "gordon", favorite: true) { name }`), 6006},
+		{"project archives", "mutation " + aliased(6, `setProjectArchived(project: "gordon", archived: true) { name }`), 6006},
+		{"notification lists", aliased(112, `notifications { unread items { id } }`), 6048},
+		{"notification marks", "mutation " + aliased(7, `markNotificationsRead(upTo: "1")`), 7000},
+		{"rejected subtasks", "mutation " + aliased(6, `rejectSubtasks(id: 1, key: "k", proposals: [1]) { task }`), 6006},
+		{"pods", aliased(6, `pods { status }`), 6012},
 	}
 	for _, c := range cases {
 		s := &graphtest.Store{Views: []store.TaskView{taskView(1, store.StatusRunning)}}
@@ -252,6 +254,15 @@ func TestGraphQLAllowsQueriesUnderTheBound(t *testing.T) {
 		query(aliased(4, `task(id: 1) { transcript(limit: 1000) { next } }`)))
 	if got := gqlMessages(t, rec); len(got) != 0 || s.Reads["TaskTranscript"] != 4 {
 		t.Fatalf("errors %q with %d transcript reads, want none and 4 (complexity 4012)", got, s.Reads["TaskTranscript"])
+	}
+}
+
+func TestGraphQLAllowsABoardWithItsPullRequests(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{taskView(1, store.StatusRunning)}}
+	rec := serve(newAPI(s, nil).Handler(), http.MethodPost, PathGraphQL, owner,
+		query(`{ board { columns { total } parents { task } pullRequests { task pullRequests { url } } } }`))
+	if got := gqlMessages(t, rec); len(got) != 0 || s.Reads["PullRequestsOf"] != 1 {
+		t.Fatalf("errors %q with %d pull request reads, want none and 1 (complexity 5409)", got, s.Reads["PullRequestsOf"])
 	}
 }
 

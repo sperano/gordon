@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ListPage from './ListPage.svelte';
 import type { BoardPage as Page } from './board';
-import { board, boardPage, columnOf, summary } from './board.fixture';
+import { board, boardPage, columnOf, pullRequest, summary } from './board.fixture';
 import { DEFAULT_PREFS, LIST_STORAGE_KEY } from './tasklist';
 
 const NOW = Date.parse('2026-12-06T12:00:00Z');
@@ -294,6 +294,26 @@ describe('ListPage', () => {
 		await settle();
 		const row = screen.getByRole('link', { name: 'Deploy it' }).closest('tr')!;
 		expect(within(row).getByText('manual steps').className).toContain('attention');
+	});
+
+	it("links a task's pull requests in its title cell, outside the arrow keys' links", async () => {
+		const reviewed = summary({ id: '7', title: 'Review it', status: 'REVIEW' });
+		const prs = [pullRequest('sperano/gordon', 66), pullRequest('sperano/vigie', 3)];
+		renderPage({ load: loader(boardPage(board([reviewed, BACKLOG], [], 'gordon', [{ task: '7', pullRequests: prs }]))) });
+		await settle();
+		const title = screen.getByRole('link', { name: 'Review it' }).closest('td')!;
+		const links = [...title.querySelectorAll('a.pr')].map((a) => [
+			a.textContent,
+			a.getAttribute('href'),
+			a.getAttribute('target'),
+			a.hasAttribute('data-row-link')
+		]);
+		expect(links).toEqual([
+			['sperano/gordon#66', 'https://github.com/sperano/gordon/pull/66', '_blank', false],
+			['sperano/vigie#3', 'https://github.com/sperano/vigie/pull/3', '_blank', false]
+		]);
+		const other = screen.getByRole('link', { name: 'Plan it' }).closest('td')!;
+		expect(other.querySelector('a.pr')).toBeNull();
 	});
 
 	it('names what filed a task in its flags', async () => {

@@ -1,9 +1,10 @@
 // The board page's data: one project's tasks (every project's but the
 // archived ones' without one) in a column per Gordon status, the agents'
 // subtasks awaiting the owner's go in a column of their own, each task's
-// parent for its color stripe, and the two commands a drag sends.
+// parent for its color stripe, its agent pull requests for its links,
+// and the two commands a drag sends.
 import { graphql, type Fetch } from './api';
-import type { TaskStatus, TaskSummary } from './thread';
+import type { PullRequest, TaskStatus, TaskSummary } from './thread';
 
 export const BOARD_QUERY = `query Board($project: String) {
   board(project: $project) {
@@ -11,6 +12,7 @@ export const BOARD_QUERY = `query Board($project: String) {
     columns { status total tasks { ...BoardTask } }
     needsApproval { total tasks { ...BoardTask } }
     parents { task parent { id title } }
+    pullRequests { task pullRequests { repository number url } }
   }
   projectList { name favorite archived color }
 }
@@ -57,6 +59,9 @@ export interface Board {
 	columns: BoardColumn[];
 	needsApproval: BoardLane;
 	parents: { task: string; parent: BoardParentTask }[];
+	/** The tasks' agent pull requests: an entry per task with any, each
+	 * task's highest number first. */
+	pullRequests: { task: string; pullRequests: PullRequest[] }[];
 }
 
 /** A project with tasks and the owner's marks on it. */
@@ -168,6 +173,12 @@ export function parentTone(parentId: string): number {
 /** Each task's parent, by task id. */
 export function parentsByTask(board: Board): Map<string, BoardParentTask> {
 	return new Map(board.parents.map((p) => [p.task, p.parent]));
+}
+
+/** Each task's agent pull requests, by task id: none for a task the
+ * board lists none for. */
+export function pullRequestsByTask(board: Board): Map<string, PullRequest[]> {
+	return new Map(board.pullRequests.map((p) => [p.task, p.pullRequests]));
 }
 
 /** The board page of project (every project's for null). */

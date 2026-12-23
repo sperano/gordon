@@ -2,7 +2,8 @@
 	import { taskNumber } from './tasknumber';
 	// One task of the board: its parent's color stripe, its number
 	// (taskNumber: the task key), its title (a link
-	// to its thread) and its typed fields.
+	// to its thread), its typed fields and its agent pull requests (links
+	// to GitHub).
 	import { formatTime } from '../run/lib/format';
 	import { draggable, parentTone, type BoardParentTask } from './board';
 	import { age, modeLabel, taskHref } from './inbox';
@@ -11,10 +12,14 @@
 	import { isRgbColor } from './settings';
 	import type { TaskSummary } from './thread';
 	import OriginChip from './OriginChip.svelte';
+	import PullRequestLinks from './PullRequestLinks.svelte';
+	import type { PullRequest } from './thread';
 
 	interface Props {
 		task: TaskSummary;
 		parent: BoardParentTask | undefined;
+		/** The task's agent pull requests, the highest number first. */
+		pullRequests: PullRequest[];
 		/** A #rrggbb or one of settings.PROJECT_COLORS; empty keeps the ordinary border. */
 		projectColor: string;
 		/** The time the ages are measured against (ms since the epoch). */
@@ -25,7 +30,7 @@
 		ondragend: () => void;
 	}
 
-	let { task, parent, projectColor, now, sending, ondragstart, ondragend }: Props = $props();
+	let { task, parent, pullRequests, projectColor, now, sending, ondragstart, ondragend }: Props = $props();
 
 	const canDrag = $derived(draggable(task) && !sending);
 
@@ -73,6 +78,7 @@
 		{#if task.local}<span class="chip warning">local</span>{/if}
 		{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}
 		<OriginChip origin={task.origin} />
+		<PullRequestLinks {pullRequests} />
 		<time datetime={task.updatedAt} title={formatTime(task.updatedAt)}>{age(task.updatedAt, now)}</time>
 	</span>
 </li>

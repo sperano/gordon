@@ -149,6 +149,10 @@ type Board struct {
 	NeedsApproval *BoardLane `json:"needsApproval"`
 	// The parent of each task of the columns and needsApproval that has one (the lowest id when it has several), ordered by task id.
 	Parents []BoardParent `json:"parents"`
+	// The agent pull requests of the tasks of the columns and needsApproval,
+	// what the board's cards and the list's rows link: an entry per task with
+	// any, ordered by task id, each task's highest number first.
+	PullRequests []TaskPullRequests `json:"pullRequests"`
 }
 
 type BoardColumn struct {

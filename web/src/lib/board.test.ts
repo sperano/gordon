@@ -16,12 +16,13 @@ import {
 	markProject,
 	parentsByTask,
 	parentTone,
+	pullRequestsByTask,
 	sendCommand,
 	START_MUTATION,
 	statusOf,
 	taskCount
 } from './board';
-import { board, projectEntry, summary } from './board.fixture';
+import { board, projectEntry, pullRequest, summary } from './board.fixture';
 import { TASK_TAG_FIELDS } from './tags';
 import type { TaskStatus, TaskSummary } from './thread';
 
@@ -64,6 +65,10 @@ describe('BOARD_QUERY', () => {
 		expect(fields).toEqual([...TASK_FIELDS].sort());
 		// The strip above drops the tags' own selection: it is the one cards read.
 		expect(fragment![1]).toContain(TASK_TAG_FIELDS);
+	});
+
+	it('selects the pull request fields the links read', () => {
+		expect(BOARD_QUERY).toMatch(/\bpullRequests\s*\{\s*task pullRequests \{ repository number url \}\s*\}/);
 	});
 });
 
@@ -196,6 +201,14 @@ describe('parentTone', () => {
 	it('reads ids past the safe integers exactly', () => {
 		// 2^63 - 1 = 9223372036854775807 ≡ 1 (mod 6).
 		expect(parentTone('9223372036854775807')).toBe(2);
+	});
+});
+
+describe('pullRequestsByTask', () => {
+	it("maps each task to its pull requests, in the board's order", () => {
+		const prs = [pullRequest('sperano/gordon', 66), pullRequest('sperano/gordon', 60)];
+		const b = board([], [], 'gordon', [{ task: '2', pullRequests: prs }]);
+		expect([...pullRequestsByTask(b).entries()]).toEqual([['2', prs]]);
 	});
 });
 

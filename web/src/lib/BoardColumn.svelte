@@ -4,12 +4,14 @@
 	// only of a task the drop would change (dropCommand).
 	import BoardCard from './BoardCard.svelte';
 	import { dropCommand, type BoardColumn, type BoardLane, type BoardParentTask } from './board';
-	import { statusLabel, statusTone, type TaskStatus, type TaskSummary } from './thread';
+	import { statusLabel, statusTone, type PullRequest, type TaskStatus, type TaskSummary } from './thread';
 
 	interface Props {
 		/** A status's column, or the lane of the tasks awaiting approval (a BoardLane). */
 		column: BoardColumn | BoardLane;
 		parents: Map<string, BoardParentTask>;
+		/** Each task's agent pull requests, by task id. */
+		pullRequests: Map<string, PullRequest[]>;
 		/** Each project's color (a named theme color or a #rrggbb); empty means the ordinary card border. */
 		projectColors: Map<string, string>;
 		now: number;
@@ -23,7 +25,7 @@
 		ondrop: (task: TaskSummary, status: TaskStatus) => void;
 	}
 
-	let { column, parents, projectColors, now, dragging, sending, ondragstart, ondragend, ondrop }: Props = $props();
+	let { column, parents, pullRequests, projectColors, now, dragging, sending, ondragstart, ondragend, ondrop }: Props = $props();
 
 	/** The column's status; null for the lane awaiting approval, which takes no drop. */
 	const status = $derived('status' in column ? column.status : null);
@@ -77,6 +79,7 @@
 			<BoardCard
 				{task}
 				parent={parents.get(task.id)}
+				pullRequests={pullRequests.get(task.id) ?? []}
 				projectColor={projectColors.get(task.project) ?? ''}
 				{now}
 				sending={sending === task.id}

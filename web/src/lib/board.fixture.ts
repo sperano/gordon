@@ -1,6 +1,6 @@
 // A board for the tests: a task per column of interest, overridable.
 import type { Board, BoardColumn, BoardPage, ProjectEntry } from './board';
-import type { TaskStatus, TaskSummary } from './thread';
+import type { PullRequest, TaskStatus, TaskSummary } from './thread';
 
 export function summary(over: Partial<TaskSummary> = {}): TaskSummary {
 	return {
@@ -33,13 +33,23 @@ const STATUSES: TaskStatus[] = [
 
 /** A board with tasks in their status's column, or the lane awaiting
  * approval for those awaiting it (totals their count). */
-export function board(tasks: TaskSummary[], parents: Board['parents'] = [], project: string | null = 'gordon'): Board {
+export function board(
+	tasks: TaskSummary[],
+	parents: Board['parents'] = [],
+	project: string | null = 'gordon',
+	pullRequests: Board['pullRequests'] = []
+): Board {
 	const awaiting = tasks.filter((t) => t.awaitingApproval);
 	const columns: BoardColumn[] = STATUSES.map((status) => {
 		const of = tasks.filter((t) => t.status === status && !t.awaitingApproval);
 		return { status, total: of.length, tasks: of };
 	});
-	return { project, columns, needsApproval: { total: awaiting.length, tasks: awaiting }, parents };
+	return { project, columns, needsApproval: { total: awaiting.length, tasks: awaiting }, parents, pullRequests };
+}
+
+/** A pull request of repository, its URL GitHub's. */
+export function pullRequest(repository: string, number: number): PullRequest {
+	return { repository, number, url: `https://github.com/${repository}/pull/${number}` };
 }
 
 /** b's column of status. */

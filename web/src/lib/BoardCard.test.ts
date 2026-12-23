@@ -1,13 +1,14 @@
 import { render } from "@testing-library/svelte";
 import { describe, expect, it } from "vitest";
 import BoardCard from "./BoardCard.svelte";
-import { summary } from "./board.fixture";
+import { pullRequest, summary } from "./board.fixture";
 import type { TaskPriority } from "./priority";
 
 function card(priority: TaskPriority | null) {
   return render(BoardCard, {
     task: summary({ priority }),
     parent: undefined,
+    pullRequests: [],
     projectColor: "",
     now: Date.parse("2026-12-06T12:00:00Z"),
     sending: false,
@@ -31,18 +32,64 @@ describe("BoardCard priority", () => {
 describe("BoardCard tags", () => {
   it("shows each of the task's tags as a chip", () => {
     const shown = render(BoardCard, {
-      task: summary({ tags: [{ name: "api", color: "#000002" }, { name: "web", color: "#000001" }] }),
+      task: summary({
+        tags: [
+          { name: "api", color: "#000002" },
+          { name: "web", color: "#000001" },
+        ],
+      }),
       parent: undefined,
+      pullRequests: [],
       projectColor: "",
       now: Date.parse("2026-12-06T12:00:00Z"),
       sending: false,
       ondragstart: () => {},
       ondragend: () => {},
     });
-    expect([...shown.container.querySelectorAll(".tag")].map((c) => c.textContent)).toEqual(["api", "web"]);
+    expect(
+      [...shown.container.querySelectorAll(".tag")].map((c) => c.textContent),
+    ).toEqual(["api", "web"]);
   });
 
   it("shows no tag chip without tags", () => {
     expect(card(null).container.querySelector(".tag")).toBeNull();
+  });
+});
+
+describe("BoardCard pull requests", () => {
+  function withPullRequests(pullRequests: ReturnType<typeof pullRequest>[]) {
+    return render(BoardCard, {
+      task: summary(),
+      parent: undefined,
+      pullRequests,
+      projectColor: "",
+      now: Date.parse("2026-12-06T12:00:00Z"),
+      sending: false,
+      ondragstart: () => {},
+      ondragend: () => {},
+    });
+  }
+
+  it("links each of the task's pull requests on GitHub, in a new tab, undraggable", () => {
+    const shown = withPullRequests([
+      pullRequest("sperano/gordon", 66),
+      pullRequest("sperano/vigie", 3),
+    ]);
+    const links = [...shown.container.querySelectorAll("a.pr")];
+    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["sperano/gordon#66", "https://github.com/sperano/gordon/pull/66"],
+      ["sperano/vigie#3", "https://github.com/sperano/vigie/pull/3"],
+    ]);
+    for (const a of links) {
+      expect([
+        a.getAttribute("target"),
+        a.getAttribute("rel"),
+        a.getAttribute("draggable"),
+      ]).toEqual(["_blank", "noopener noreferrer", "false"]);
+    }
+  });
+
+  it("shows no pull request link without one", () => {
+    expect(withPullRequests([]).container.querySelector("a.pr")).toBeNull();
   });
 });

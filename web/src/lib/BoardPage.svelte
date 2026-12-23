@@ -10,6 +10,7 @@
 		markFailure,
 		FOLLOW_READS,
 		parentsByTask,
+		pullRequestsByTask,
 		REFRESH_MS,
 		statusOf,
 		type BoardCommand,
@@ -63,6 +64,7 @@
 	let marking = $state(false);
 
 	const parents = $derived(reader.page ? parentsByTask(reader.page.board) : new Map());
+	const pullRequests = $derived(reader.page ? pullRequestsByTask(reader.page.board) : new Map());
 	const projectColors = $derived(new Map(reader.page?.projects.map((p) => [p.name, p.color]) ?? []));
 
 	/** A task was stored for creation in taskProject: when this board
@@ -142,6 +144,7 @@
 				<BoardColumn
 					column={reader.page.board.needsApproval}
 					{parents}
+					{pullRequests}
 					{projectColors}
 					now={reader.readAt}
 					{dragging}
@@ -154,6 +157,7 @@
 					<BoardColumn
 						{column}
 						{parents}
+						{pullRequests}
 						{projectColors}
 						now={reader.readAt}
 						{dragging}
