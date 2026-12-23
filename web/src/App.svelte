@@ -150,6 +150,11 @@
 		saveHideArchived(store, hide);
 	}
 
+	/** The page's fragment: the hash prop at first, then the address's on each same-page change (a build id link). */
+	// svelte-ignore state_referenced_locally
+	let fragment = $state(hash);
+	const followHash = () => (fragment = window.location.hash);
+
 	/** Whether the builds page has its link: hidden until the builds are read. */
 	let buildsOn = $state(false);
 	$effect(() => {
@@ -335,7 +340,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={keydown} />
+<svelte:window onkeydown={keydown} onhashchange={followHash} />
 
 {#snippet taskPage(id: string)}
 	<TaskPage
@@ -512,7 +517,7 @@
 						events: (uid, after) => loadRunEvents(fetchFn, uid, after)
 					}}
 					{now}
-					linked={buildTarget(hash)}
+					linked={buildTarget(fragment)}
 				/>
 			{:else if route.page === 'search'}
 				<SearchPage initial={queryOf(search)} search={(q) => searchTasks(fetchFn, q)} replace={replaceURL} {now} />
