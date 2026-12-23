@@ -138,20 +138,9 @@
 	{/if}
 	{#if reader.page}
 		<div class="columns">
-			<BoardColumn
-				column={reader.page.board.needsApproval}
-				{parents}
-				{projectColors}
-				now={reader.readAt}
-				{dragging}
-				{sending}
-				ondragstart={(task) => (dragging = task)}
-				ondragend={() => (dragging = undefined)}
-				ondrop={drop}
-			/>
-			{#each reader.page.board.columns as column (column.status)}
+			<div class="lanes">
 				<BoardColumn
-					{column}
+					column={reader.page.board.needsApproval}
 					{parents}
 					{projectColors}
 					now={reader.readAt}
@@ -161,7 +150,20 @@
 					ondragend={() => (dragging = undefined)}
 					ondrop={drop}
 				/>
-			{/each}
+				{#each reader.page.board.columns as column (column.status)}
+					<BoardColumn
+						{column}
+						{parents}
+						{projectColors}
+						now={reader.readAt}
+						{dragging}
+						{sending}
+						ondragstart={(task) => (dragging = task)}
+						ondragend={() => (dragging = undefined)}
+						ondrop={drop}
+					/>
+				{/each}
+			</div>
 		</div>
 	{:else if !reader.error}
 		<p class="loading">Reading the board…</p>
@@ -196,13 +198,20 @@
 		color: var(--color-info);
 		background: var(--color-info-bg);
 	}
+	/* The board's one scroll box, both ways: every column moves together. */
 	.columns {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-3);
 		flex: 1;
 		min-height: 0;
-		overflow-x: auto;
+		overflow: auto;
 		padding-bottom: var(--space-2);
+	}
+	/* As tall as the tallest column, and at least the box: every column's
+	   background and drop target runs the board's whole height. */
+	.lanes {
+		display: flex;
+		align-items: stretch;
+		gap: var(--space-3);
+		width: max-content;
+		min-height: 100%;
 	}
 </style>

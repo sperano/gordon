@@ -94,8 +94,6 @@
 		gap: var(--space-2);
 		min-width: var(--board-column-width);
 		max-width: var(--board-column-width);
-		/* At most the board's height: the header stays, the cards scroll. */
-		max-height: 100%;
 		box-sizing: border-box;
 		padding: var(--space-3);
 		background: var(--color-surface-sunken);
@@ -108,11 +106,19 @@
 	.over {
 		border-style: solid;
 	}
+	/* Pinned to the top of the board's scroll box while the cards scroll
+	   under it; it spans the column's padding so no card shows beside it. */
 	h2 {
+		position: sticky;
+		top: 0;
+		z-index: 1;
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		margin: 0;
+		margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) 0;
+		padding: var(--space-3);
+		border-radius: var(--radius) var(--radius) 0 0;
+		background: var(--color-surface-sunken);
 		font-size: var(--font-size-md);
 	}
 	.count {
@@ -162,8 +168,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
-		min-height: 0;
-		overflow-y: auto;
 		list-style: none;
 		margin: 0;
 		padding: 0;
