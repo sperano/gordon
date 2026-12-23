@@ -18,8 +18,8 @@ type UsageWindow struct {
 	MaxEntryRows int
 }
 
-// UsageReport aggregates how Gordon was used in a window: counts and
-// durations only, never a title, body or comment.
+// UsageReport aggregates how Gordon was used in a window: counts,
+// durations and costs only, never a title, body or comment.
 type UsageReport struct {
 	// Tasks are the tasks created in the window, by project, mode and
 	// status now (UsageDeleted for a deleted one).

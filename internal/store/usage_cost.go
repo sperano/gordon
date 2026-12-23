@@ -30,8 +30,9 @@ type UsageMergedStreams struct {
 
 // UsageCosts is what the usage report reads to cost its runs and
 // merges: the generations and merged tasks with their streams, and those
-// streams (oldest first) with the usage of their attempts, as
-// TaskUsageView holds a task's.
+// streams (oldest first, each Run cut to its runner and each attempt
+// without its body) with the usage of their attempts, as TaskUsageView
+// holds a task's.
 type UsageCosts struct {
 	Generations []UsageGeneration
 	Merged      []UsageMergedStreams
@@ -44,7 +45,8 @@ type UsageCosts struct {
 // its run (task and run name) at or after the latest start event at or
 // before the stream's creation. A stream is created only once its run's
 // Task exists, after that start, and possibly after the end when its
-// follower came late; a stream with no start before it is attributed to
+// follower came late; a stream with no start before it, or whose
+// generation has no end before the run's next start, is attributed to
 // none.
 var usageStreamEnd = `stream_end AS (
 		SELECT rs.task_uid, e.id AS end_id
@@ -55,6 +57,9 @@ var usageStreamEnd = `stream_end AS (
 		CROSS JOIN LATERAL (SELECT y.id FROM transcript_entries y
 			WHERE y.task_key = rs.task_key AND y.kind = 'run_event' AND y.ref = rs.run_name
 				AND y.detail NOT IN ('` + usageRunStarted + `', 'queued') AND y.at >= s.at
+				AND NOT EXISTS (SELECT 1 FROM transcript_entries z
+					WHERE z.task_key = rs.task_key AND z.kind = 'run_event' AND z.ref = rs.run_name
+						AND z.detail = '` + usageRunStarted + `' AND z.at > s.at AND z.at <= y.at)
 			ORDER BY y.at, y.id LIMIT 1) e
 		WHERE rs.task_key <> ` + strconv.Itoa(buildTaskKey) + `
 	)`
@@ -148,9 +153,18 @@ func usageMergedStreams(ctx context.Context, tx pgx.Tx, w UsageWindow) ([]UsageM
 	return out, err
 }
 
-// usageStreams reads streams uids, each with its attempts, oldest first.
+// usageStreamColumns are runStreamColumns, the Run cut to its runner:
+// the report costs a stream from its usage events, its attempt ids and
+// its runner alone, so it holds none of the Run's other fields.
+const usageStreamColumns = `task_uid, run_name, task_key,
+	CASE WHEN run IS NOT NULL THEN json_build_object('runner', run->'runner')::text END,
+	events, dropped, source_dropped, ended, created_at, updated_at`
+
+// usageStreams reads streams uids, each with its attempt ids (no body:
+// a cost reads none, and the window can hold a year of streams), oldest
+// first.
 func usageStreams(ctx context.Context, tx pgx.Tx, uids []string) ([]RunStreamView, error) {
-	rows, err := tx.Query(ctx, `SELECT `+runStreamColumns+` FROM run_streams WHERE task_uid = ANY($1)
+	rows, err := tx.Query(ctx, `SELECT `+usageStreamColumns+` FROM run_streams WHERE task_uid = ANY($1)
 		ORDER BY created_at, task_uid`, uids)
 	if err != nil {
 		return nil, err
@@ -161,5 +175,28 @@ func usageStreams(ctx context.Context, tx pgx.Tx, uids []string) ([]RunStreamVie
 	if err != nil {
 		return nil, err
 	}
-	return out, attachAttempts(ctx, tx, out)
+	return out, attachAttemptIDs(ctx, tx, out)
+}
+
+// attachAttemptIDs reads the attempt ids of streams in tx, in one query,
+// each attempt without its body.
+func attachAttemptIDs(ctx context.Context, tx pgx.Tx, streams []RunStreamView) error {
+	index := make(map[string]int, len(streams))
+	uids := make([]string, len(streams))
+	for i, v := range streams {
+		index[v.TaskUID] = i
+		uids[i] = v.TaskUID
+	}
+	rows, err := tx.Query(ctx, `SELECT task_uid, attempt_id FROM run_attempts
+		WHERE task_uid = ANY($1) ORDER BY task_uid, attempt_id`, uids)
+	if err != nil {
+		return err
+	}
+	var uid, id string
+	_, err = pgx.ForEachRow(rows, []any{&uid, &id}, func() error {
+		i := index[uid]
+		streams[i].Attempts = append(streams[i].Attempts, RunAttempt{ID: id})
+		return nil
+	})
+	return err
 }

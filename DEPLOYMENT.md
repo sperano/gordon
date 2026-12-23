@@ -3654,6 +3654,8 @@ read in one read-only snapshot by the worker's role from `tasks`,
   generation, the first end of its run (task and run name) at or after
   the latest `started` event at or before the stream's creation, so no
   stream counts twice (a follower that came after the end included).
+  An end after the run's next `started` event belongs to that next
+  generation: a generation that never ended has no stream.
   A generation's cost and tokens are its streams' sum, read as a task's
   `/cost` page reads them (`runcost`: an attempt's last session-scope
   usage, else the sum of its step-scope ones).

@@ -36,7 +36,7 @@ type UsageReader interface {
 }
 
 // usageNote says what usage_report covers and what it does not.
-const usageNote = "Counts and durations only: no title, description or comment. tasks: the tasks created in the " +
+const usageNote = "Counts, durations and costs only: no title, description or comment. tasks: the tasks created in the " +
 	"window, by status now (deleted included). entries: the transcript entries recorded in the window by kind " +
 	"and detail (owner_message and command: what the owner sent, by command; agent_reply ask: ask answers; " +
 	"notice: Gordon's notices by kind; review_verdict: verdicts; pr_event, run_event, step), the largest counts " +
