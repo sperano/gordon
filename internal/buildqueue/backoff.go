@@ -12,6 +12,20 @@ const FailureRegistryRateLimited = "registry-rate-limited"
 // RetryAfter is the time left until the limit resets.
 const FailureGitHubRateLimited = "github-rate-limited"
 
+// FailureGitHubUnreachable is the runner's failureClass for GitHub not
+// answering (a DNS or network outage), with no RetryAfter.
+const FailureGitHubUnreachable = "github-unreachable"
+
+// Transient reports whether class names a transient cause, one a later
+// attempt may not meet: the only failures a manual build is retried on.
+func Transient(class string) bool {
+	switch class {
+	case FailureRegistryRateLimited, FailureGitHubRateLimited, FailureGitHubUnreachable:
+		return true
+	}
+	return false
+}
+
 // MaxGitHubRateLimitDelay bounds the wait a github-rate-limited failure's
 // RetryAfter asks for, in place of Backoff.Max when Max is shorter: a
 // primary limit resets at most an hour after its window opened, and a
@@ -28,10 +42,10 @@ const (
 // DefaultBackoff is the Backoff of a Scheduler made without WithBackoff.
 var DefaultBackoff = Backoff{Base: DefaultRetryBaseDelay, Max: DefaultRetryMaxDelay}
 
-// Backoff is how long a failed branch-head build waits before its next
-// attempt: Base after attempt 1, doubled for each later attempt, capped at
-// Max, unless a rate limit's RetryAfter asks for longer (see Delay).
-// Manual builds are never retried, so only branch-head builds wait it.
+// Backoff is how long a failed build waits before its next attempt
+// (every failed branch-head build, a manual one on a Transient failure):
+// Base after attempt 1, doubled for each later attempt, capped at Max,
+// unless a rate limit's RetryAfter asks for longer (see Delay).
 type Backoff struct {
 	Base, Max time.Duration
 }

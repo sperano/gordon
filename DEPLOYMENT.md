@@ -875,7 +875,12 @@ worker (`internal/buildqueue`, `internal/buildcatalog`,
   1 h 5 min or the cap when longer, so the retry, which redoes only the
   promotion once the image was pushed, lands after the limit's reset),
   until the image's `maxAttempts` (`retry-exhausted`); not
-  when a newer head is pending. A manual build is never retried.
+  when a newer head is pending.
+  A failed manual build is retried the same way (same ref, same delays,
+  up to its image's `maxAttempts`, the catalogue default without
+  `onPush`) only when the runner classified the failure
+  `registry-rate-limited`, `github-rate-limited` or `github-unreachable`;
+  any other manual failure is final.
 - **Start failures.** A build whose Task fails to start goes back to
   `queued` with `start failed: <error>`, due again after
   `GORDON_IMAGE_BUILD_RETRY_BASE_DELAY`. When a start's outcome cannot be

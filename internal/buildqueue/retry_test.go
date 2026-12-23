@@ -139,33 +139,6 @@ func TestARetryWaitsForTheGitHubRateLimitResetPastTheCap(t *testing.T) {
 	}
 }
 
-func TestAGitHubRateLimitedManualBuildIsNotRetried(t *testing.T) {
-	eachStore(t, func(t *testing.T, h *harness) {
-		h.running(t, "m1")
-		h.fail(t, "m1", buildqueue.Result{Reason: "promote: rate limited",
-			FailureClass: buildqueue.FailureGitHubRateLimited, RetryAfter: after(time.Hour)})
-		got := h.get(t, "m1")
-		wantState(t, got, store.BuildFailed, "promote: rate limited")
-		wantNil(t, "not_before", got.NotBefore)
-	})
-}
-
-func TestARateLimitedManualBuildIsNotRetried(t *testing.T) {
-	eachStore(t, func(t *testing.T, h *harness) {
-		h.running(t, "m1")
-		h.fail(t, "m1", buildqueue.Result{Reason: "publication: 429",
-			FailureClass: buildqueue.FailureRegistryRateLimited, RetryAfter: after(time.Minute)})
-		got := h.get(t, "m1")
-		wantState(t, got, store.BuildFailed, "publication: 429")
-		wantNil(t, "not_before", got.NotBefore)
-		h.clock.Advance(time.Hour)
-		h.tick(t)
-		if started := h.runner.StartedIDs(); !slices.Equal(started, []string{"m1"}) {
-			t.Fatalf("started = %v", started)
-		}
-	})
-}
-
 func TestARetryKeepsItsBackoffAcrossARestart(t *testing.T) {
 	eachStore(t, func(t *testing.T, h *harness) {
 		h.submit(t, plainPush("p1", shaA))
