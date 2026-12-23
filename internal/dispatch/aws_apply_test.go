@@ -24,7 +24,7 @@ func awsApplyRouting() profile.Config {
 	c := opsRouting()
 	c.AWSApplyProfile = awsApplyProfile
 	c.Profiles[awsApplyProfile] = profile.Profile{ServiceAccount: awsApplyServiceAccount,
-		Capabilities: []profile.Capability{profile.GitHubWrite, profile.GitHubReadOnly, profile.AWSApply}}
+		Capabilities: []profile.Capability{"github-write", "github-readonly", profile.AWSApply}}
 	c.Policy.AWSApplyProjects = []string{"gordon"}
 	return c
 }

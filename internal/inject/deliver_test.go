@@ -20,7 +20,7 @@ const (
 )
 
 var doProfile = profile.Resolved{Variant: "claude-opus", Agent: "claude-code", Mode: profile.ModeImplement,
-	Profile: "kelos-do", ServiceAccount: "agent", Capabilities: []profile.Capability{profile.GitHubWrite},
+	Profile: "kelos-do", ServiceAccount: "agent", Capabilities: []profile.Capability{"github-write"},
 	ConfigVersion: "v1"}
 
 // followUpProfile is doProfile as a follow-up of the task runs with it.

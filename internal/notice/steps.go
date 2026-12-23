@@ -15,15 +15,19 @@ const (
 
 // StepLine is one post-merge step as a notice lists it.
 type StepLine struct {
+	// Prefix is the words its command line starts with (the routing
+	// file's post_merge_steps command).
+	Prefix []string
 	Recipe string
 	Args   []string
 	// AfterApp is the ArgoCD Application it waits for, "" for none.
 	AfterApp string
 }
 
-// Command is the step's command line, `just <recipe> <args>`.
+// Command is the step's command line, `<prefix> <recipe> <args>`.
 func (s StepLine) Command() string {
-	return strings.Join(append([]string{"just", s.Recipe}, s.Args...), " ")
+	words := append(append(append([]string{}, s.Prefix...), s.Recipe), s.Args...)
+	return strings.Join(words, " ")
 }
 
 // StepsMerge is the merge a notice's steps run on.
@@ -62,16 +66,29 @@ func stepItem(s StepLine) string {
 }
 
 // StepsWaitingText is the notice that the pull request merged and its
-// post-merge steps wait for the owner's go, the command that gives it
-// (trigger and word).
-func StepsWaitingText(m StepsMerge, steps []StepLine, goCommand string) string {
-	items := make([]string, len(steps))
-	for i, s := range steps {
-		items[i] = fmt.Sprintf("%d. %s", i+1, stepItem(s))
+// post-merge steps from steps[from] on wait for the owner's go, the
+// command that gives it (trigger and word); the steps before from (those
+// that needed no go) succeeded.
+func StepsWaitingText(m StepsMerge, steps []StepLine, from int, goCommand string) string {
+	items := make([]string, 0, len(steps)-from)
+	for i := from; i < len(steps); i++ {
+		items = append(items, fmt.Sprintf("%d. %s", i+1, stepItem(steps[i])))
 	}
-	return paragraphs(fmt.Sprintf("%s IS MERGED. ITS POST-MERGE STEPS WAIT FOR YOUR GO, ON %s:", m.prLink(), m.commit()),
-		strings.Join(items, "\n"),
+	head := fmt.Sprintf("%s IS MERGED. ITS POST-MERGE STEPS WAIT FOR YOUR GO, ON %s:", m.prLink(), m.commit())
+	if from > 0 {
+		head = fmt.Sprintf("%s IS MERGED. %s SUCCEEDED ON %s; THESE WAIT FOR YOUR GO:", m.prLink(),
+			stepsBefore(from), m.commit())
+	}
+	return paragraphs(head, strings.Join(items, "\n"),
 		fmt.Sprintf("SEND %s AND I'LL RUN THEM IN ORDER, STOPPING AT THE FIRST FAILURE.", code(goCommand)))
+}
+
+// stepsBefore names the first n steps.
+func stepsBefore(n int) string {
+	if n == 1 {
+		return "ITS POST-MERGE STEP 1"
+	}
+	return fmt.Sprintf("ITS POST-MERGE STEPS 1 TO %d", n)
 }
 
 // StepsFailedText is the notice that step n of total failed: the steps

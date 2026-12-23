@@ -74,7 +74,7 @@ func seedInboxRow(t *testing.T, dbURL, key string) int64 {
 }
 
 var doProfile = profile.Resolved{Variant: "claude-opus", Mode: profile.ModeImplement, Profile: "kelos-do",
-	ServiceAccount: "agent", Capabilities: []profile.Capability{profile.GitHubWrite}}
+	ServiceAccount: "agent", Capabilities: []profile.Capability{"github-write"}}
 
 func TestTaskInboundReadsTheLiveRunAndTheRunsWaiting(t *testing.T) {
 	s, dbURL := storetest.Open(t)

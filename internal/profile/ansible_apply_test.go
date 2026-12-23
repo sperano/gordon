@@ -19,7 +19,7 @@ func allModesConfig() Config {
 	c := bothConfig()
 	c.AnsibleApplyProfile = ansibleApplyProfile
 	c.Profiles[ansibleApplyProfile] = Profile{ServiceAccount: ansibleApplyServiceAccount,
-		Capabilities: []Capability{GitHubWrite, GitHubReadOnly, AnsibleApply}}
+		Capabilities: []Capability{"github-write", "github-readonly", AnsibleApply}}
 	c.Policy.AnsibleApplyProjects = []string{opsProject}
 	return c
 }
@@ -41,7 +41,7 @@ func TestResolveAnsibleApply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Capability{GitHubWrite, GitHubReadOnly, AnsibleApply}
+	want := []Capability{"github-write", "github-readonly", AnsibleApply}
 	if got.Mode != ModeAnsibleApply || got.Profile != ansibleApplyProfile || got.ServiceAccount != ansibleApplyServiceAccount ||
 		got.Workspace != opsProject || got.ReadOnly || !slices.Equal(got.Capabilities, want) {
 		t.Fatalf("ansible-apply resolved %+v", got)
@@ -50,7 +50,7 @@ func TestResolveAnsibleApply(t *testing.T) {
 
 func TestResolveAnsibleApplyRefusals(t *testing.T) {
 	c := allModesConfig()
-	c.Profiles["rogue"] = Profile{Capabilities: []Capability{GitHubWrite, AnsibleApply}}
+	c.Profiles["rogue"] = Profile{Capabilities: []Capability{"github-write", AnsibleApply}}
 	for i := range c.Projects {
 		if c.Projects[i].Name == opsProject {
 			c.Projects[i].Allowed = map[Mode][]string{ModeImplement: {ansibleApplyProfile, "rogue"}, ModeOps: {ansibleApplyProfile}}
@@ -84,7 +84,7 @@ func TestResolveAnsibleApplyRefusals(t *testing.T) {
 // included.
 func TestCheckExclusiveRefusesOtherModesAnsibleApply(t *testing.T) {
 	c := allModesConfig()
-	p := Profile{Capabilities: []Capability{GitHubWrite, AnsibleApply}}
+	p := Profile{Capabilities: []Capability{"github-write", AnsibleApply}}
 	for _, m := range []Mode{ModeImplement, ModeFollowUp, ModeOps, ModeAWSApply} {
 		if got := code(c.checkExclusive("p", p, m)); got != CodeAnsibleApplyOnly {
 			t.Errorf("%s: code %q, want %q", m, got, CodeAnsibleApplyOnly)
@@ -114,13 +114,13 @@ func TestValidateAnsibleApply(t *testing.T) {
 			c.Profiles[ansibleApplyProfile] = Profile{ServiceAccount: ansibleApplyServiceAccount, ReadOnly: true, Capabilities: []Capability{AnsibleApply}}
 		}, `ansible_apply_profile "ansible-apply-operator" is read-only`},
 		"no account": {func(c *Config) {
-			c.Profiles[ansibleApplyProfile] = Profile{Capabilities: []Capability{GitHubWrite, AnsibleApply}}
+			c.Profiles[ansibleApplyProfile] = Profile{Capabilities: []Capability{"github-write", AnsibleApply}}
 		}, `ansible_apply_profile "ansible-apply-operator" names no service_account`},
 		"shared account": {func(c *Config) {
-			c.Profiles["twin"] = Profile{ServiceAccount: ansibleApplyServiceAccount, Capabilities: []Capability{GitHubWrite}}
+			c.Profiles["twin"] = Profile{ServiceAccount: ansibleApplyServiceAccount, Capabilities: []Capability{"github-write"}}
 		}, `profile "twin" shares ansible_apply_profile "ansible-apply-operator"'s service_account "kelos-ansible-apply"`},
 		"ops account": {func(c *Config) {
-			c.Profiles[ansibleApplyProfile] = Profile{ServiceAccount: opsServiceAccount, Capabilities: []Capability{GitHubWrite, AnsibleApply}}
+			c.Profiles[ansibleApplyProfile] = Profile{ServiceAccount: opsServiceAccount, Capabilities: []Capability{"github-write", AnsibleApply}}
 		}, `profile "ansible-apply-operator" shares ops_profile "cluster-operator"'s service_account`},
 		"project names it": {func(c *Config) { c.Projects[0].Profiles[ModeImplement] = ansibleApplyProfile },
 			`implement profile "ansible-apply-operator" is the ansible-apply profile`},
@@ -128,15 +128,15 @@ func TestValidateAnsibleApply(t *testing.T) {
 			c.Projects[0].Allowed = map[Mode][]string{ModeFollowUp: {ansibleApplyProfile}}
 		}, `followup allows the ansible-apply profile "ansible-apply-operator"`},
 		"ansible apply elsewhere": {func(c *Config) {
-			c.Profiles["rogue"] = Profile{Capabilities: []Capability{GitHubWrite, AnsibleApply}}
+			c.Profiles["rogue"] = Profile{Capabilities: []Capability{"github-write", AnsibleApply}}
 		}, `profile "rogue" grants ansible-apply but is not ansible_apply_profile`},
 		"cluster write in its profile": {func(c *Config) {
-			c.Profiles[ansibleApplyProfile] = Profile{ServiceAccount: ansibleApplyServiceAccount, Capabilities: []Capability{GitHubWrite, AnsibleApply, ClusterWrite}}
+			c.Profiles[ansibleApplyProfile] = Profile{ServiceAccount: ansibleApplyServiceAccount, Capabilities: []Capability{"github-write", AnsibleApply, ClusterWrite}}
 		}, `profile "ansible-apply-operator" grants cluster-write but is not ops_profile`},
 		"ansible apply with the mode off": {func(c *Config) { c.Policy.AnsibleApplyProjects, c.AnsibleApplyProfile = nil, "" },
 			`profile "ansible-apply-operator" grants ansible-apply but is not ansible_apply_profile`},
 		"no ansible apply": {func(c *Config) {
-			c.Profiles[ansibleApplyProfile] = Profile{ServiceAccount: ansibleApplyServiceAccount, Capabilities: []Capability{GitHubWrite}}
+			c.Profiles[ansibleApplyProfile] = Profile{ServiceAccount: ansibleApplyServiceAccount, Capabilities: []Capability{"github-write"}}
 		}, `ansible_apply_profile "ansible-apply-operator" does not grant ansible-apply`},
 		"the review profile": {func(c *Config) { c.AnsibleApplyProfile = c.ReviewProfile }, `ansible_apply_profile "review" is review_profile`},
 		"off, the review profile": {func(c *Config) { c.Policy.AnsibleApplyProjects, c.AnsibleApplyProfile = nil, c.ReviewProfile },

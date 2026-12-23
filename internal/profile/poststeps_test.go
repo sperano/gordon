@@ -18,7 +18,7 @@ const (
 func stepConfig() Config {
 	c := Defaults()
 	c.Version = stepMerge
-	c.Profiles[stepProfile] = Profile{ServiceAccount: stepSA, Capabilities: []Capability{PostMergeStep, GitHubWrite}}
+	c.Profiles[stepProfile] = Profile{ServiceAccount: stepSA, Capabilities: []Capability{PostMergeStep, "github-write"}}
 	c.PostMergeSteps = PostMergeSteps{
 		Runner:  StepRunner{Type: "just-runner", Image: "example/steps:1", CredentialType: "none"},
 		Recipes: []Recipe{{Name: stepRecipe, Profile: stepProfile, Projects: []string{stepProject}, MaxArgs: 2}},
@@ -47,7 +47,7 @@ func TestValidatePostMergeSteps(t *testing.T) {
 		{"capability, no recipes", func(c *Config) { c.PostMergeSteps.Recipes = nil },
 			`profile "steps-onboard" grants post-merge-step but no post_merge_steps recipe names it`},
 		{"capability, other recipe", func(c *Config) {
-			c.Profiles["other"] = Profile{ServiceAccount: "o", Capabilities: []Capability{PostMergeStep, GitHubWrite}}
+			c.Profiles["other"] = Profile{ServiceAccount: "o", Capabilities: []Capability{PostMergeStep, "github-write"}}
 		}, `profile "other" grants post-merge-step but no post_merge_steps recipe names it`},
 		{"runner type", func(c *Config) { c.PostMergeSteps.Runner.Type = "" },
 			"post_merge_steps: runner type, image and credential_type are required"},
@@ -86,7 +86,7 @@ func TestValidatePostMergeSteps(t *testing.T) {
 		},
 			`post_merge_steps: recipe "onboard": profile "nope" is not a profile`},
 		{"no service account", func(c *Config) {
-			c.Profiles[stepProfile] = Profile{Capabilities: []Capability{PostMergeStep, GitHubWrite}}
+			c.Profiles[stepProfile] = Profile{Capabilities: []Capability{PostMergeStep, "github-write"}}
 		}, `post_merge_steps: recipe "onboard": profile "steps-onboard" names no service_account`},
 		{"lacks the capability", func(c *Config) {
 			delete(c.Profiles, stepProfile)
@@ -179,13 +179,13 @@ func TestCheckSteps(t *testing.T) {
 
 func TestResolveStep(t *testing.T) {
 	c := stepConfig()
-	got, err := c.ResolveStep(stepRecipe, stepProject)
+	got, err := c.ResolveStep(Step{Recipe: stepRecipe}, stepProject)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := Resolved{ConfigVersion: stepMerge, Agent: "just-runner", Image: "example/steps:1", CredentialType: "none",
 		Mode: ModeModelFree, Profile: stepProfile, ServiceAccount: stepSA, Workspace: stepProject,
-		Capabilities: []Capability{PostMergeStep, GitHubWrite}}
+		Capabilities: []Capability{PostMergeStep, "github-write"}}
 	if got.Variant != "" || got.Model != "" || got.Effort != "" || got.ReadOnly ||
 		got.Agent != want.Agent || got.Image != want.Image || got.CredentialType != want.CredentialType ||
 		got.Mode != want.Mode || got.Profile != want.Profile || got.ServiceAccount != want.ServiceAccount ||
@@ -196,7 +196,7 @@ func TestResolveStep(t *testing.T) {
 
 	// The project's Workspace, not its name, when they differ.
 	c.PostMergeSteps.Recipes[0].Projects = []string{"portal"}
-	if got, err := c.ResolveStep(stepRecipe, "portal"); err != nil || got.Workspace != "hollingsworth" {
+	if got, err := c.ResolveStep(Step{Recipe: stepRecipe}, "portal"); err != nil || got.Workspace != "hollingsworth" {
 		t.Errorf("portal workspace %q (%v), want hollingsworth", got.Workspace, err)
 	}
 }
@@ -204,22 +204,28 @@ func TestResolveStep(t *testing.T) {
 func TestResolveStepRefusals(t *testing.T) {
 	c := stepConfig()
 	c.PostMergeSteps.Recipes[0].Projects = []string{stepProject, "ghost"}
-	cases := map[string]struct {
-		recipe, project, want string
-		c                     Config
-	}{
-		"unknown recipe":      {"nope", stepProject, CodeUnknownRecipe, c},
-		"not for the project": {stepRecipe, "sillage", CodeUnknownRecipe, c},
-		"unknown project":     {stepRecipe, "ghost", CodeUnknownProject, c},
+	type refusal struct {
+		step          Step
+		project, want string
+		c             Config
+	}
+	cases := map[string]refusal{
+		"unknown recipe":      {Step{Recipe: "nope"}, stepProject, CodeUnknownRecipe, c},
+		"not for the project": {Step{Recipe: stepRecipe}, "sillage", CodeUnknownRecipe, c},
+		"unknown project":     {Step{Recipe: stepRecipe}, "ghost", CodeUnknownProject, c},
+		"too many args":       {Step{Recipe: stepRecipe, Args: []string{"a", "b", "c"}}, stepProject, CodeStepArgs, c},
 	}
 	bad := stepConfig()
-	bad.Profiles[stepProfile] = Profile{Capabilities: []Capability{PostMergeStep, GitHubWrite}}
-	cases["bad profile"] = struct {
-		recipe, project, want string
-		c                     Config
-	}{stepRecipe, stepProject, CodeUnknownProfile, bad}
+	bad.Profiles[stepProfile] = Profile{Capabilities: []Capability{PostMergeStep, "github-write"}}
+	cases["bad profile"] = refusal{Step{Recipe: stepRecipe}, stepProject, CodeUnknownProfile, bad}
+	// Rules tightened after the declaration refuse its arguments at
+	// dispatch.
+	tightened := stepConfig()
+	tightened.PostMergeSteps.Recipes[0].Args = []ArgRule{{Enum: []string{"plan"}}}
+	cases["rule tightened"] = refusal{Step{Recipe: stepRecipe, Args: []string{"apply"}}, stepProject, CodeStepArgs,
+		tightened}
 	for name, x := range cases {
-		_, err := x.c.ResolveStep(x.recipe, x.project)
+		_, err := x.c.ResolveStep(x.step, x.project)
 		if got := code(err); got != x.want {
 			t.Errorf("%s: code %q (%v), want %q", name, got, err, x.want)
 		}

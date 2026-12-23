@@ -11,10 +11,6 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// MaxStepLogBytes caps the log a step's transcript entry keeps: its end,
-// where a failure shows.
-const MaxStepLogBytes = 64 << 10
-
 // stepLogCut opens a log whose start was cut.
 const stepLogCut = "[...]\n"
 
@@ -30,6 +26,9 @@ type StepLogStore interface {
 type StepLogs struct {
 	Store    StepLogStore
 	Projects []profile.Project
+	// Steps are the routing file's post_merge_steps: the command line's
+	// words and the log limit.
+	Steps profile.PostMergeSteps
 }
 
 // Finished records a step run's end; any other run is not a step's.
@@ -42,17 +41,18 @@ func (s *StepLogs) Finished(ctx context.Context, r store.ObservedRun, t kelos.Ta
 		return nil
 	}
 	return s.Store.RecordStepLog(ctx, store.StepLog{Task: r.TaskID, Project: s.Projects[i].ID, Run: r.Name,
-		Phase: t.Phase(), Log: tail(t.Response(), MaxStepLogBytes)})
+		Phase: t.Phase(), Log: tail(t.Response(), s.Steps.Limits.LogBytes()), Command: s.Steps.CommandWords()})
 }
 
 // tail is the last max bytes of log, marked as cut when it was, starting
 // on a line when one starts in the kept part, and never inside a UTF-8
-// sequence.
+// sequence. A max not above the marker's length keeps the marker alone
+// (the configured limit is at least profile.MinStepLogBytes).
 func tail(log string, max int) string {
 	if len(log) <= max {
 		return log
 	}
-	cut := len(log) - max + len(stepLogCut)
+	cut := min(len(log)-max+len(stepLogCut), len(log))
 	for cut < len(log) && !utf8.RuneStart(log[cut]) {
 		cut++
 	}
