@@ -1,9 +1,11 @@
 <script lang="ts">
 	// The list's table: a row per task, the columns the owner chose, a
-	// header click sorting by its column.
+	// header click sorting by its column. The title cell also links the
+	// task's agent pull requests.
 	import { formatTime } from '../run/lib/format';
 	import StatusBadge from './StatusBadge.svelte';
 	import OriginChip from './OriginChip.svelte';
+	import PullRequestLinks from './PullRequestLinks.svelte';
 	import TagChip from './TagChip.svelte';
 	import { parentTone } from './board';
 	import { age, modeLabel, taskHref } from './inbox';
@@ -48,7 +50,7 @@
 			</tr>
 		</thead>
 		<tbody>
-			{#each rows as { task, parent } (task.id)}
+			{#each rows as { task, parent, pullRequests } (task.id)}
 				<tr class:archived={task.archived}>
 					{#each columns as column (column)}
 						<td class={column}>
@@ -57,6 +59,7 @@
 							{:else if column === 'title'}
 								<a href={taskHref(task)} data-row-link>{task.title}</a>
 								{#each task.tags ?? [] as tag (tag.name)}<TagChip {tag} />{/each}
+								<PullRequestLinks {pullRequests} />
 							{:else if column === 'project'}
 								{task.project}
 							{:else if column === 'status'}
@@ -139,7 +142,8 @@
 		font-weight: 600;
 		overflow-wrap: anywhere;
 	}
-	.title :global(.tag) {
+	.title :global(.tag),
+	.title :global(.pr) {
 		margin-left: var(--space-1);
 	}
 	.flags {

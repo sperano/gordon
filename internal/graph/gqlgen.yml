@@ -64,6 +64,10 @@ models:
     fields:
       readyToMergePullRequests:
         resolver: true
+  Board:
+    fields:
+      pullRequests:
+        resolver: true
   AccountLimit:
     fields:
       usage:

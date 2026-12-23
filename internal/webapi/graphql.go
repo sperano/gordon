@@ -32,8 +32,9 @@ const (
 	// MaxComplexity bounds a query's fields plus the rows its fields can
 	// read (graph.NewConfig's weights), aliases included, so one request
 	// cannot fan out into an unbounded number of reads: room for a board
-	// (graph.BoardRows) and a few full transcript pages, not for dozens.
-	MaxComplexity = 5000
+	// with its pull requests (graph.BoardRows, graph.BoardPullRequestRows)
+	// or a few full transcript pages, not for dozens.
+	MaxComplexity = 6000
 )
 
 // newGraphQL serves the schema over POST with a JSON body only (no GET,

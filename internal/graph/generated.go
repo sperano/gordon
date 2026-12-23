@@ -30,6 +30,7 @@ type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 
 type ResolverRoot interface {
 	AccountLimit() AccountLimitResolver
+	Board() BoardResolver
 	Inbox() InboxResolver
 	Mutation() MutationResolver
 	Query() QueryResolver
@@ -129,6 +130,7 @@ type ComplexityRoot struct {
 		NeedsApproval func(childComplexity int) int
 		Parents       func(childComplexity int) int
 		Project       func(childComplexity int) int
+		PullRequests  func(childComplexity int) int
 	}
 
 	BoardColumn struct {
@@ -793,6 +795,9 @@ type ComplexityRoot struct {
 type AccountLimitResolver interface {
 	Usage(ctx context.Context, obj *AccountLimit) (*AccountUsage, error)
 }
+type BoardResolver interface {
+	PullRequests(ctx context.Context, obj *Board) ([]TaskPullRequests, error)
+}
 type InboxResolver interface {
 	ReadyToMergePullRequests(ctx context.Context, obj *Inbox) ([]TaskPullRequests, error)
 }
@@ -1252,6 +1257,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Board.Project(childComplexity), true
+	case "Board.pullRequests":
+		if e.ComplexityRoot.Board.PullRequests == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Board.PullRequests(childComplexity), true
 
 	case "BoardColumn.status":
 		if e.ComplexityRoot.BoardColumn.Status == nil {
@@ -4649,6 +4660,8 @@ func (ec *executionContext) childFields_Board(ctx context.Context, field graphql
 		return ec.fieldContext_Board_needsApproval(ctx, field)
 	case "parents":
 		return ec.fieldContext_Board_parents(ctx, field)
+	case "pullRequests":
+		return ec.fieldContext_Board_pullRequests(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Board", field.Name)
 }
@@ -8740,6 +8753,38 @@ func (ec *executionContext) fieldContext_Board_parents(_ context.Context, field 
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_BoardParent(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Board_pullRequests(ctx context.Context, field graphql.CollectedField, obj *Board) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Board_pullRequests(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Board().PullRequests(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []TaskPullRequests) graphql.Marshaler {
+			return ec.marshalNTaskPullRequests2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskPullRequestsᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Board_pullRequests(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Board",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TaskPullRequests(ctx, field)
 		},
 	}
 	return fc, nil
@@ -23333,23 +23378,29 @@ func (ec *executionContext) _Board(ctx context.Context, sel ast.SelectionSet, ob
 		case "project":
 			out.Values[i] = ec._Board_project(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "columns":
 			out.Values[i] = ec._Board_columns(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "needsApproval":
 			out.Values[i] = ec._Board_needsApproval(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "parents":
 			out.Values[i] = ec._Board_parents(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "pullRequests":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Board_pullRequests(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}

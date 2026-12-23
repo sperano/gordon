@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import BoardPage from './BoardPage.svelte';
 import type { BoardCommand, BoardPage as Page, CommandReceipt } from './board';
-import { board, boardPage, projectEntry, summary } from './board.fixture';
+import { board, boardPage, projectEntry, pullRequest, summary } from './board.fixture';
 import { PROJECT_COLORS } from './settings';
 
 const NOW = Date.parse('2026-12-06T12:00:00Z');
@@ -107,6 +107,21 @@ describe('BoardPage', () => {
 		const card = within(column('backlog')).getByRole('listitem');
 		expect(card.textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^#208900 Gordon only /);
 		expect(card.querySelector('.stripe')?.getAttribute('title')).toBe('Subtask of #208800 Gordon epic');
+	});
+
+	it("links each card's pull requests, in the columns and the lane awaiting approval", async () => {
+		const proposed = summary({ id: '5', title: 'Approve it', status: 'BACKLOG', awaitingApproval: true });
+		const prs = [
+			{ task: '4', pullRequests: [pullRequest('sperano/gordon', 66)] },
+			{ task: '5', pullRequests: [pullRequest('sperano/vigie', 3)] }
+		];
+		renderPage({ load: loader(boardPage(board([BACKLOG, REVIEW, proposed], [], 'gordon', prs))) });
+		await settle();
+		const linksOf = (name: string) =>
+			[...within(column(name)).getByRole('listitem').querySelectorAll('a.pr')].map((a) => a.getAttribute('href'));
+		expect(linksOf('review')).toEqual(['https://github.com/sperano/gordon/pull/66']);
+		expect(linksOf('needs approval')).toEqual(['https://github.com/sperano/vigie/pull/3']);
+		expect(linksOf('backlog')).toEqual([]);
 	});
 
 	it('names what filed a card', async () => {

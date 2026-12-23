@@ -354,9 +354,21 @@ func (r *Resolver) pullRequests(ctx context.Context, taskID int64) ([]PullReques
 	return out, nil
 }
 
-// readyToMergePullRequests reads the agent pull requests of tasks in
-// one store read: an entry per task with any, in tasks' order.
-func (r *Resolver) readyToMergePullRequests(ctx context.Context, tasks []TaskSummary) ([]TaskPullRequests, error) {
+// boardPullRequests reads the agent pull requests of b's tasks, those
+// of its columns and of needsApproval, in one store read: an entry per
+// task with any, ordered by task id.
+func (r *Resolver) boardPullRequests(ctx context.Context, b *Board) ([]TaskPullRequests, error) {
+	tasks := slices.Clone(b.NeedsApproval.Tasks)
+	for _, c := range b.Columns {
+		tasks = append(tasks, c.Tasks...)
+	}
+	slices.SortFunc(tasks, func(a, b TaskSummary) int { return cmp.Compare(a.ID, b.ID) })
+	return r.tasksPullRequests(ctx, tasks)
+}
+
+// tasksPullRequests reads the agent pull requests of tasks in one
+// store read: an entry per task with any, in tasks' order.
+func (r *Resolver) tasksPullRequests(ctx context.Context, tasks []TaskSummary) ([]TaskPullRequests, error) {
 	ids := make([]int64, 0, len(tasks))
 	for _, t := range tasks {
 		ids = append(ids, int64(t.ID))

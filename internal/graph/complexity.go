@@ -32,6 +32,11 @@ const GitHubRateLimitRows = 4
 // tasks.
 var BoardRows = 2 * BoardColumnLimit * (len(AllTaskStatus) + 1)
 
+// BoardPullRequestRows weighs the board's pullRequests: a pull request
+// per task of its columns and its lane, as most tasks that reach review
+// have one.
+var BoardPullRequestRows = BoardColumnLimit * (len(AllTaskStatus) + 1)
+
 // CostRows is the most rows a task's cost reads, as weighed: its streams
 // and a usage row for each (most runs have one attempt).
 const CostRows = 2 * MaxTaskRunStreams
@@ -58,6 +63,7 @@ func NewConfig(r *Resolver) Config {
 	c.Complexity.Query.AccountLimits = func(child int) int { return 1 + child + AccountLimitRows }
 	c.Complexity.Query.GithubRateLimits = func(child int) int { return 1 + child + GitHubRateLimitRows }
 	c.Complexity.Query.Board = func(child int, _ *string) int { return 1 + child + BoardRows }
+	c.Complexity.Board.PullRequests = func(child int) int { return 1 + child + BoardPullRequestRows }
 	c.Complexity.Task.Transcript = func(child int, _ *ID, limit *int) int { return 1 + child + TranscriptRows(limit) }
 	c.Complexity.Task.RunStreams = func(child int) int { return 1 + child + MaxTaskRunStreams }
 	c.Complexity.Task.Cost = func(child int) int { return 1 + child + CostRows }

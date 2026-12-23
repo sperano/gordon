@@ -1,9 +1,9 @@
 // The list page's data: the board's tasks as one table, with the owner's
 // choice of columns, sort and closed tasks kept in localStorage.
-import { parentsByTask, type Board, type BoardParentTask } from './board';
+import { parentsByTask, pullRequestsByTask, type Board, type BoardParentTask } from './board';
 import { modeLabel } from './inbox';
 import { taskNumber } from './tasknumber';
-import type { TaskStatus, TaskSummary } from './thread';
+import type { PullRequest, TaskStatus, TaskSummary } from './thread';
 
 /** The table's columns, in the order they are drawn. */
 export const LIST_COLUMNS = [
@@ -79,18 +79,22 @@ const STATUS_ORDER: TaskStatus[] = [
 	'WONT_DO'
 ];
 
-/** One row of the table: a task and its parent (the board's, the lowest-id one). */
+/** One row of the table: a task, its parent (the board's, the lowest-id
+ * one) and its agent pull requests, the highest number first. */
 export interface ListRow {
 	task: TaskSummary;
 	parent: BoardParentTask | undefined;
+	pullRequests: PullRequest[];
 }
 
-/** Every task of the board with its parent, in column order. */
+/** Every task of the board with its parent and pull requests, in column order. */
 export function rowsOf(board: Board): ListRow[] {
 	const parents = parentsByTask(board);
+	const pullRequests = pullRequestsByTask(board);
 	return [...board.needsApproval.tasks, ...board.columns.flatMap((c) => c.tasks)].map((task) => ({
 		task,
-		parent: parents.get(task.id)
+		parent: parents.get(task.id),
+		pullRequests: pullRequests.get(task.id) ?? []
 	}));
 }
 

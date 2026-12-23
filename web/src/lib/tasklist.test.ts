@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { board, columnOf, summary } from './board.fixture';
+import { board, columnOf, pullRequest, summary } from './board.fixture';
 import {
 	DEFAULT_PREFS,
 	LIST_STORAGE_KEY,
@@ -21,7 +21,7 @@ const EPIC = { id: '13', title: 'Epic' };
 const OTHER = { id: '14', title: 'apex' };
 
 function row(over: Parameters<typeof summary>[0] = {}, parent?: ListRow['parent']): ListRow {
-	return { task: summary(over), parent };
+	return { task: summary(over), parent, pullRequests: [] };
 }
 
 /** A fake Storage holding items; with throws, getItem and setItem throw. */
@@ -58,6 +58,20 @@ describe('rowsOf', () => {
 			['2', undefined],
 			['3', '13'],
 			['1', undefined]
+		]);
+	});
+
+	it('gives each row its pull requests, none for a task the board links none for', () => {
+		const prs = [pullRequest('sperano/gordon', 66), pullRequest('sperano/vigie', 3)];
+		const b = board(
+			[summary({ id: '1', status: 'DONE' }), summary({ id: '2', status: 'BACKLOG', awaitingApproval: true })],
+			[],
+			'gordon',
+			[{ task: '1', pullRequests: prs }]
+		);
+		expect(rowsOf(b).map((r) => [r.task.id, r.pullRequests])).toEqual([
+			['2', []],
+			['1', prs]
 		]);
 	});
 });

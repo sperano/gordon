@@ -2395,9 +2395,9 @@ server do not change.
 - **`POST /api/graphql`**: GraphQL over a JSON body
   (`Content-Type: application/json`; no GET, so a cross-site form or link
   cannot run a query or a mutation), at most 64 KiB (413 above with a length; the
-  transport's error without one), complexity at most 5000 (each field
+  transport's error without one), complexity at most 6000 (each field
   counts one, aliases included, and `transcript` and `runEvents` their
-  limit, `inbox` 800 and its `readyToMergePullRequests` 200, `board` 3600, `runStreams` 100 and `cost` 200 more: the rows
+  limit, `inbox` 800 and its `readyToMergePullRequests` 200, `board` 3600 and its `pullRequests` 1800, `runStreams` 100 and `cost` 200 more: the rows
   they can read; each mutation 1000, so a request holds at most four), 10 s, at most eight requests in flight (503
   `busy`). Introspection is on. The schema is
   `internal/graph/schema.graphqls`, one query per screen: `task(id)` (the
@@ -2429,8 +2429,10 @@ server do not change.
   without the tasks awaiting approval,
   `needsApproval`: the open tasks waiting for the owner's go, whatever
   their status, with its `total` and its 200 most recently changed,
-  and `parents`: each of those tasks' parent, the lowest id when it has
-  several),
+  `parents`: each of those tasks' parent, the lowest id when it has
+  several,
+  and `pullRequests`: those tasks' agent pull requests, read at once,
+  which the board's cards and the list's rows link),
   `taskGraph(id)` (a task, its subtasks, the blocked-by edges between
   them, `lastMessages`: each subtask's newest owner message, agent
   reply or comment, and `schedule`: from the ledger, whether the
