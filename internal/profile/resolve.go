@@ -23,6 +23,7 @@ const (
 	CodeConflictingProfile = "conflicting-profile"
 	CodeUnknownCapability  = "unknown-capability"
 	CodeUnknownRecipe      = "unknown-recipe"
+	CodeStepArgs           = "step-args-refused"
 	CodeStepOnly           = "post-merge-step-only"
 )
 
@@ -162,7 +163,7 @@ func (c Config) pickProfile(p Project, r Request) (string, Profile, error) {
 	if err := c.checkExclusive(name, prof, r.Mode); err != nil {
 		return "", Profile{}, err
 	}
-	return name, prof, checkProfile(name, prof, r.Mode)
+	return name, prof, c.checkProfile(name, prof, r.Mode)
 }
 
 // checkExclusive refuses an ops target's capability to a run of any other
@@ -206,10 +207,10 @@ func (c Config) defaultProfile(p Project, m Mode) string {
 // asks for, that every capability is classified, that a read-only profile
 // carries no writing capability, and that a writing mode gets a profile
 // that is not read-only and grants at least one writing capability.
-func checkProfile(name string, p Profile, m Mode) error {
+func (c Config) checkProfile(name string, p Profile, m Mode) error {
 	grantsWrite := false
 	for _, capability := range p.Capabilities {
-		writing, known := capability.Writes()
+		writing, known := c.Writes(capability)
 		if !known {
 			return refuse(CodeUnknownCapability, "profile %q grants unclassified %s", name, capability)
 		}

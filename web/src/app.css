@@ -334,7 +334,7 @@
 
 body {
 	box-sizing: border-box;
-	min-height: 100vh;
+	min-height: 100dvh;
 	margin: 0;
 	background: var(--color-bg);
 	color: var(--color-fg);

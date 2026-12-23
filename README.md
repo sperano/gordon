@@ -118,6 +118,10 @@ labels, ntfy and auto-merge.
   Secret, and a default account (`accounts`, `default_account`;
   `accounts.go`): a task chooses one by name, and a runner without
   accounts keeps its one `credential_secret`.
+  Gordon classifies only the capabilities it enforces semantics for
+  (`capabilities.go`); the routing file's `capabilities` map says which
+  of the installation's others write, and a name neither knows is
+  refused.
 - `internal/profile/profiletest`: The routing configuration tests start
   from (`Defaults()`, `routing.json`): a snapshot of
   `values-hollingsworth.yaml` and its execution profiles from 2026-11-20,
@@ -652,7 +656,8 @@ labels, ntfy and auto-merge.
   (not the lifecycle tools), reads and writes,
   its replies attributed to `global-chat`, plus `search_tasks` across
   projects
-  and `usage_report`, counts of how the owner used Gordon over a window.
+  and `usage_report`, counts and run costs of how the owner used Gordon
+  over a window.
   An ask token (`gmcp1_ask-<task>_<MAC>`),
   which the
   ask lane hands the project's Session with each ask, reads any task's row,
@@ -887,6 +892,9 @@ labels, ntfy and auto-merge.
   per run and per task, the exact decimal sum of the known costs, `partial`
   when a part is unknown or still to come, `unknown` (never $0) when none is
   known.
+  It also sums sets of streams (a run generation's, a merged task's) and
+  summarizes groups of them for `usage_report`: total, exact median and
+  summed token counters.
 - `internal/webapi`: The web mode's API under `/api/`, for the owner named
   by the forward auth's `X-authentik-username` only: `POST /api/graphql`
   (internal/graph, bounded in size, complexity, time and concurrency; with
@@ -1109,7 +1117,9 @@ labels, ntfy and auto-merge.
   `localStorage`, `gordon.builds.view`), one table of every build
   (`BuildsTable.svelte`, `buildslist.ts`: running, then pending, then the
   recent ones newest first; a Node column names the node each build's
-  Task ran on, from its stored output's latest scheduled attempt), the
+  Task ran on, from its stored output's latest scheduled attempt); both
+  views show each build's id, the one the CLI and `build(id)` take, as a
+  link to `/builds#build-<id>`; the
   builders' health, the snapshot marked
   stale while the page's own stream is lost (no cancel then), the cancel
   of a pending or running build after a confirmation (`cancelBuild` under

@@ -1,6 +1,6 @@
 <script lang="ts">
-	// One build of the builds list: a table row with its state, queue,
-	// node, commit, age and facts, its output toggle and cancel; its
+	// One build of the builds list: a table row with its state, its id (a
+	// link to itself, to reference it), queue, node, commit, age and facts, its output toggle and cancel; its
 	// output, when shown, in a row of its own under it. The build a link
 	// named (linked) is marked, scrolled to and shows its output.
 	import { formatTime } from '../run/lib/format';
@@ -11,6 +11,7 @@
 	import type { Build } from './builds';
 	import {
 		attemptText,
+		buildHref,
 		type CancelControls,
 		dueText,
 		durationText,
@@ -63,6 +64,7 @@
 
 <tr class="build {place}" class:linked data-id={build.id} {@attach linked ? reveal : undefined}>
 	<td class="state"><span class="chip {stateTone(build)}">{finishedLabel(build)}</span></td>
+	<td class="id"><a class="mono" href={buildHref(build.id)} title="Link to build {build.id}">{build.id}</a></td>
 	<td class="image">{build.image}</td>
 	<td class="env">{build.environment}</td>
 	<td class="node">{build.node ?? ''}</td>
@@ -104,6 +106,7 @@
 		outline-offset: -2px;
 	}
 	.state,
+	.id,
 	.image,
 	.env,
 	.node,

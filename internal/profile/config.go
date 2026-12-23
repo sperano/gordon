@@ -29,33 +29,16 @@ const (
 	ModeAnsibleApply Mode = "ansible-apply"
 )
 
-// Capability is a named grant a profile carries. Gordon 02 binds each one
-// to its ServiceAccount, Secrets, database role and network policy.
+// Capability is a named grant a profile carries. The deployment binds
+// each one to its ServiceAccount, Secrets, database role and network
+// policy; Gordon only knows whether it writes.
 type Capability string
 
+// The capabilities Gordon enforces semantics for (opsmode.go,
+// poststeps.go): each writes, and only its own profile may grant it. Any
+// other capability is an installation's, classified by the routing
+// file's capabilities map (capabilities.go).
 const (
-	// GitHubWrite is the Workspace's GitHub App credential and, for a run
-	// on a branch, the PR opener sidecar.
-	GitHubWrite Capability = "github-write"
-	// GitHubReadOnly is the clone-only PAT of a `<workspace>-readonly`
-	// Workspace (kelos-github-readonly).
-	GitHubReadOnly Capability = "github-readonly"
-	// ImageBuildSubmit is the image-build dispatch key and the
-	// image-build-submitter Role.
-	ImageBuildSubmit Capability = "image-build-submit"
-	// ClusterRead is the kelos-discuss read ClusterRole (the read-only
-	// Session and triage accounts').
-	ClusterRead Capability = "cluster-read"
-	// NamespaceRead is the same read in a namespaced reader account's
-	// namespaces only.
-	NamespaceRead Capability = "namespace-read"
-	// PostgresTest is the pod-local throwaway test Postgres sidecar.
-	PostgresTest Capability = "postgres-test"
-	// PuckDBProdReadOnly is the puckdb_readonly role on the
-	// shared-postgres replica (Secret puckdb-prod-readonly).
-	PuckDBProdReadOnly Capability = "puckdb-prod-readonly"
-	// Mactest is the mactest client certificate (Secret mactest-client).
-	Mactest Capability = "mactest"
 	// ClusterWrite is the cluster operator's write ClusterRole: only the
 	// ops profile may grant it, and only to an ops run.
 	ClusterWrite Capability = "cluster-write"
@@ -70,21 +53,6 @@ const (
 	// grant it, and only to a model-free step run.
 	PostMergeStep Capability = "post-merge-step"
 )
-
-// writes classifies every known capability: true when it can change
-// something outside the pod. A capability missing here is unknown.
-var writes = map[Capability]bool{
-	GitHubWrite: true, ImageBuildSubmit: true, ClusterWrite: true, AWSApply: true, AnsibleApply: true, PostMergeStep: true,
-	GitHubReadOnly: false, ClusterRead: false, NamespaceRead: false, PostgresTest: false, PuckDBProdReadOnly: false, Mactest: false,
-}
-
-// Writes reports whether the capability can change state outside the
-// pod; known is false for a capability with no classification, which
-// checkProfile refuses so a new grant fails closed.
-func (c Capability) Writes() (writing, known bool) {
-	writing, known = writes[c]
-	return writing, known
-}
 
 // Runner is one agent runtime (vikunjaSpawners.runners in the routing configuration).
 type Runner struct {
@@ -175,7 +143,11 @@ type Config struct {
 	Runners        map[string]Runner  `json:"runners"`
 	Variants       map[string]Variant `json:"variants"`
 	Profiles       map[string]Profile `json:"profiles"`
-	Projects       []Project          `json:"projects"`
+	// Capabilities classifies the installation's capabilities, those
+	// besides the built-in ones (BuiltinCapabilities); nil takes
+	// DefaultCapabilities (capabilities.go).
+	Capabilities map[Capability]CapabilityClass `json:"capabilities,omitempty"`
+	Projects     []Project                      `json:"projects"`
 	// GlobalSession is the one warm Session behind Gordon's global chat;
 	// nil turns the global conversation off.
 	GlobalSession *GlobalSession `json:"global_session,omitempty"`

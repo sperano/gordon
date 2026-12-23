@@ -25,7 +25,7 @@ func ansibleApplyRouting() profile.Config {
 	c := awsApplyRouting()
 	c.AnsibleApplyProfile = ansibleApplyProfile
 	c.Profiles[ansibleApplyProfile] = profile.Profile{ServiceAccount: ansibleApplyServiceAccount,
-		Capabilities: []profile.Capability{profile.GitHubWrite, profile.GitHubReadOnly, profile.AnsibleApply}}
+		Capabilities: []profile.Capability{"github-write", "github-readonly", profile.AnsibleApply}}
 	c.Policy.AnsibleApplyProjects = []string{"gordon"}
 	return c
 }

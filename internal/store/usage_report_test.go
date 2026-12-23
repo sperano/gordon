@@ -39,12 +39,12 @@ func usageEntry(t *testing.T, dbURL string, task int64, kind, author, detail, re
 }
 
 // usageFixture records two projects' tasks and entries around the
-// window and answers the worker's store.
-func usageFixture(t *testing.T) *store.Store {
+// window and answers the worker's store and its two merged tasks.
+func usageFixture(t *testing.T) (ws *store.Store, merged, second int64) {
 	owner, dbURL := storetest.Open(t)
-	merged := usageTask(t, dbURL, "gordon", "do", "done", usageDay(0, 0), false)
+	merged = usageTask(t, dbURL, "gordon", "do", "done", usageDay(0, 0), false)
 	usageTask(t, dbURL, "gordon", "ask", "backlog", usageDay(1, 0), true)
-	second := usageTask(t, dbURL, "gordon", "do", "done", usageDay(2, 0), false)
+	second = usageTask(t, dbURL, "gordon", "do", "done", usageDay(2, 0), false)
 	usageTask(t, dbURL, "gordon", "do", "done", usageSince.Add(-time.Minute), false) // before the window
 	usageTask(t, dbURL, "gordon", "do", "done", usageUntil, false)                   // after it
 	old := usageTask(t, dbURL, "puckdb", "do", "review", usageDay(-10, 0), false)
@@ -86,7 +86,7 @@ func usageFixture(t *testing.T) *store.Store {
 	e(old, "run_event", "codex", "stopped", "run-b", usageDay(2, 0))
 	e(old, "pr_event", "eric", "merged", "", usageDay(-2, 0))
 	e(old, "notice", "gordon", "ask-stalled", "", usageUntil)
-	return workerStore(t, owner, dbURL)
+	return workerStore(t, owner, dbURL), merged, second
 }
 
 // TestUsageReport: tasks created in the window by status now (deleted
@@ -95,7 +95,7 @@ func usageFixture(t *testing.T) *store.Store {
 // previous end, their median and interpolated 90th percentile, and the
 // tasks first merged in it with the medians of what led there.
 func TestUsageReport(t *testing.T) {
-	ws := usageFixture(t)
+	ws, merged, second := usageFixture(t)
 	got, err := ws.UsageReport(ctx, store.UsageWindow{Since: usageSince, Until: usageUntil, MaxEntryRows: 20})
 	if err != nil {
 		t.Fatal(err)
@@ -137,6 +137,21 @@ func TestUsageReport(t *testing.T) {
 		// status (TestUsageReportStatuses has the periods).
 		Statuses: []store.UsageStatusCount{{Project: "puckdb", Status: "review", Current: 1,
 			MedianAgeSeconds: seconds(40 * 86400)}},
+		// Each run end and merged task, none with a stream held.
+		Costs: store.UsageCosts{
+			Generations: []store.UsageGeneration{
+				{Project: "gordon", Variant: "claude-opus", Outcome: "failed"},
+				{Project: "gordon", Variant: "claude-opus", Outcome: "succeeded"},
+				{Project: "gordon", Variant: "claude-opus", Outcome: "succeeded"},
+				{Project: "gordon", Variant: "claude-opus", Outcome: "succeeded"},
+				{Project: "puckdb", Variant: "codex", Outcome: "failed"},
+				{Project: "puckdb", Variant: "codex", Outcome: "stopped"},
+				{Project: "puckdb", Variant: "codex", Outcome: "succeeded"},
+			},
+			Merged:  []store.UsageMergedStreams{{Project: "gordon", TaskID: merged}, {Project: "gordon", TaskID: second}},
+			Streams: []store.RunStreamView{},
+			Usage:   []store.AttemptUsage{},
+		},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("UsageReport =\n%+v\nwant\n%+v", got, want)
@@ -149,7 +164,7 @@ func seconds(v float64) *float64 { return &v }
 // rows only, and more entry groups than MaxEntryRows keep the largest
 // and say the list was cut; exactly MaxEntryRows groups are not cut.
 func TestUsageReportFiltersAndCaps(t *testing.T) {
-	ws := usageFixture(t)
+	ws, _, _ := usageFixture(t)
 	got, err := ws.UsageReport(ctx, store.UsageWindow{Since: usageSince, Until: usageUntil, Project: "puckdb",
 		MaxEntryRows: 3})
 	if err != nil {

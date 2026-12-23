@@ -119,16 +119,17 @@ type StepBinding struct {
 }
 
 // stepLines are a merge's steps as the notices list them.
-func stepLines(m StepsMerge) []notice.StepLine {
+func (r Router) stepLines(m StepsMerge) []notice.StepLine {
 	out := make([]notice.StepLine, len(m.Steps))
 	for i, s := range m.Steps {
-		out[i] = stepLine(s.Step)
+		out[i] = r.stepLine(s.Step)
 	}
 	return out
 }
 
-func stepLine(s profile.Step) notice.StepLine {
-	return notice.StepLine{Recipe: s.Recipe, Args: s.Args, AfterApp: s.AfterApp}
+func (r Router) stepLine(s profile.Step) notice.StepLine {
+	return notice.StepLine{Prefix: r.Config.PostMergeSteps.CommandWords(), Recipe: s.Recipe, Args: s.Args,
+		AfterApp: s.AfterApp}
 }
 
 func noticeMerge(m StepsMerge) notice.StepsMerge {
@@ -152,8 +153,9 @@ func stepsNotice(task int64, kind, id, text string) action.Action {
 // postMergeSteps decides the steps of the task's latest merge on each of
 // its updates: nothing while a step runs or waits for its ArgoCD
 // Application (or its sync is unread); the waiting-for-your-go notice
-// before the first step ran; the next step's run once the one
-// before it succeeded; the failure notice once a step
+// before the first step whose recipe requires the go (waitsForGo); the
+// next step's run once the one before it succeeded (or at once, for a
+// first step that needs no go); the failure notice once a step
 // failed, never retried; and once every step succeeded, the done notice,
 // the task marked done and the merge-close labels off.
 func (r Router) postMergeSteps(proj profile.Project, t event.Task, st State, led Ledger) (FamilyDecision, bool) {
@@ -177,17 +179,37 @@ func (r Router) postMergeSteps(proj profile.Project, t event.Task, st State, led
 		// requeues the task once the Application synced, and retrying
 		// here would hold the task's other families.
 		return fd, false
-	case i == 0:
-		r.stepsWaiting(&fd, t, m)
+	case r.waitsForGo(m, i):
+		r.stepsWaiting(&fd, t, m, i)
 	default:
 		r.stepRun(&fd, proj, t, m, i, led)
 	}
 	return fd, true
 }
 
-// stepsWaiting announces the merge's steps waiting for the owner's go.
-func (r Router) stepsWaiting(fd *FamilyDecision, t event.Task, m StepsMerge) {
-	text := notice.StepsWaitingText(noticeMerge(m), stepLines(m), r.goCommand())
+// waitsForGo reports whether step i, which has not run, waits for the
+// owner's go: its recipe requires it (requires_go) and no step before it
+// does. The steps before i all succeeded, so one that requires the go
+// ran after the owner gave it, and the go holds for the rest of the
+// merge's steps. A merge's steps therefore take one go at most, at the
+// first step that requires it; a failed step takes another (cmdRunSteps).
+func (r Router) waitsForGo(m StepsMerge, i int) bool {
+	s := r.Config.PostMergeSteps
+	if !s.NeedsGo(m.Steps[i].Recipe) {
+		return false
+	}
+	for _, before := range m.Steps[:i] {
+		if s.NeedsGo(before.Recipe) {
+			return false
+		}
+	}
+	return true
+}
+
+// stepsWaiting announces the merge's steps from step i on waiting for the
+// owner's go.
+func (r Router) stepsWaiting(fd *FamilyDecision, t event.Task, m StepsMerge, i int) {
+	text := notice.StepsWaitingText(noticeMerge(m), r.stepLines(m), i, r.goCommand())
 	fd.Outcome = Act
 	fd.Actions = []action.Action{stepsNotice(t.ID, notice.StepsWaiting, m.SHA, text)}
 }
@@ -195,7 +217,7 @@ func (r Router) stepsWaiting(fd *FamilyDecision, t event.Task, m StepsMerge) {
 // stepFailed announces step i's failed attempt, once per attempt.
 func (r Router) stepFailed(fd *FamilyDecision, t event.Task, m StepsMerge, i int) {
 	s := m.Steps[i]
-	text := notice.StepsFailedText(noticeMerge(m), s.Position, len(m.Steps), stepLine(s.Step), r.goCommand())
+	text := notice.StepsFailedText(noticeMerge(m), s.Position, len(m.Steps), r.stepLine(s.Step), r.goCommand())
 	fd.Outcome = Act
 	fd.Actions = []action.Action{stepsNotice(t.ID, notice.StepsFailed, s.Run.Name, text)}
 }
@@ -228,7 +250,7 @@ func (r Router) stepRun(fd *FamilyDecision, proj profile.Project, t event.Task, 
 		fd.Outcome, fd.Reason = Reject, ReasonNameTooLong
 		return
 	}
-	prof, err := r.Config.ResolveStep(s.Recipe, proj.Name)
+	prof, err := r.Config.ResolveStep(s.Step, proj.Name)
 	if err != nil {
 		fd.Outcome, fd.Reason = Reject, profileReason(err)
 		return
@@ -238,8 +260,8 @@ func (r Router) stepRun(fd *FamilyDecision, proj profile.Project, t event.Task, 
 }
 
 // cmdRunSteps is the owner's go: the next step of the task's latest
-// merge runs (the first, or a failed one again), unless one runs or waits
-// for its ArgoCD Application.
+// merge runs (the first that requires the go, or a failed one again),
+// unless one runs or waits for its ArgoCD Application.
 func (r Router) cmdRunSteps(fd *FamilyDecision, proj profile.Project, t event.Task, st State, led Ledger) *FamilyDecision {
 	if !r.Config.PostMergeSteps.Enabled() {
 		refuse(fd, ReasonStepsOff)

@@ -150,6 +150,11 @@
 		saveHideArchived(store, hide);
 	}
 
+	/** The page's fragment: the hash prop at first, then the address's on each same-page change (a build id link). */
+	// svelte-ignore state_referenced_locally
+	let fragment = $state(hash);
+	const followHash = () => (fragment = window.location.hash);
+
 	/** Whether the builds page has its link: hidden until the builds are read. */
 	let buildsOn = $state(false);
 	$effect(() => {
@@ -335,7 +340,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={keydown} />
+<svelte:window onkeydown={keydown} onhashchange={followHash} />
 
 {#snippet taskPage(id: string)}
 	<TaskPage
@@ -362,8 +367,8 @@
 {/snippet}
 
 
-<!-- The board fits the window: its page and column headers stay put while
-     each column's cards scroll in their own box. -->
+<!-- The board fits the window: what is above its columns stays put while
+     the columns scroll, together, in one box under it. -->
 <div class="shell" class:fit={route.page === 'board'}>
 	<nav class="nav" aria-label="Gordon">
 		<div class="brand">
@@ -512,7 +517,7 @@
 						events: (uid, after) => loadRunEvents(fetchFn, uid, after)
 					}}
 					{now}
-					linked={buildTarget(hash)}
+					linked={buildTarget(fragment)}
 				/>
 			{:else if route.page === 'search'}
 				<SearchPage initial={queryOf(search)} search={(q) => searchTasks(fetchFn, q)} replace={replaceURL} {now} />
@@ -656,7 +661,10 @@
 		padding: var(--space-6);
 	}
 	.shell.fit {
-		height: 100vh;
+		/* dvh, not vh: on iOS Safari 100vh is taller than what the toolbars
+		   leave; the shell's 100vh min-height would win over it. */
+		height: 100dvh;
+		min-height: 0;
 	}
 	.fit .nav {
 		overflow-y: auto;

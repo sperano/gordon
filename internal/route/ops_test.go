@@ -40,11 +40,11 @@ func opsRouter() route.Router {
 	c := &r.Config
 	c.OpsProfile, c.AWSApplyProfile, c.AnsibleApplyProfile = opsProfile, awsApplyProfile, ansibleApplyProfile
 	c.Profiles[opsProfile] = profile.Profile{ServiceAccount: opsServiceAccount,
-		Capabilities: []profile.Capability{profile.GitHubWrite, profile.GitHubReadOnly, profile.ClusterRead, profile.ClusterWrite}}
+		Capabilities: []profile.Capability{"github-write", "github-readonly", "cluster-read", profile.ClusterWrite}}
 	c.Profiles[awsApplyProfile] = profile.Profile{ServiceAccount: awsApplyServiceAccount,
-		Capabilities: []profile.Capability{profile.GitHubWrite, profile.GitHubReadOnly, profile.AWSApply}}
+		Capabilities: []profile.Capability{"github-write", "github-readonly", profile.AWSApply}}
 	c.Profiles[ansibleApplyProfile] = profile.Profile{ServiceAccount: ansibleApplyServiceAccount,
-		Capabilities: []profile.Capability{profile.GitHubWrite, profile.GitHubReadOnly, profile.AnsibleApply}}
+		Capabilities: []profile.Capability{"github-write", "github-readonly", profile.AnsibleApply}}
 	c.Policy.OpsProjects = []string{"hollingsworth"}
 	c.Policy.AWSApplyProjects = []string{"hollingsworth"}
 	c.Policy.AnsibleApplyProjects = []string{"hollingsworth"}
