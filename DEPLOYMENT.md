@@ -437,7 +437,7 @@ at start (`ignoring removed settings`, `config.RemovedReceiverVars`).
 | `GORDON_MAX_ATTEMPTS` | `20` | inbox retries and attempted actions; then the row is dead-lettered (`failed`). A deferred action (no executor yet, a full limit, a held branch, a task answered by another run) counts no attempt and stays queued |
 | `GORDON_RETRY_BASE`, `GORDON_RETRY_MAX` | `5s`, `10m` | exponential backoff |
 | `GORDON_DEFER_DELAY` | `2s` | wait of a row deferred by a full provider or project limit or the outbox's full `long-running` budget; a full Kelos variant limit, a held branch, a task answered by another run or a timed-out admission lock wait waits `GORDON_KELOS_BUSY_DELAY` |
-| `GORDON_RECONCILE_INTERVAL` | `30s` | lease expiry, queue gauges, body pruning, agent session pruning (`GORDON_SESSION_RETENTION`) |
+| `GORDON_RECONCILE_INTERVAL` | `30s` | lease expiry, queue gauges, body pruning, agent session pruning (`GORDON_SESSION_RETENTION`), page view pruning (`pageview.RetentionDays`) |
 | `GORDON_BODY_RETENTION` | `168h` | stored bodies of finished rows, and the built Tasks (prompts) of finished runs, are dropped after this; keys, decisions, requests and runs stay |
 | `GORDON_DEAD_LETTER_RETENTION` | `168h` | a dead-lettered action counts in `gordon_queue_depth{queue="actions",state="failed"}` (and its oldest age) for this long after it failed, so an old dead letter stops firing the alert and does not hide a new one; the row stays `failed`, its key still deduplicating. Must be positive: `0s` or a negative duration refuses the worker |
 | `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight items on SIGTERM; past it their leases expire and another worker recovers them |
@@ -2851,7 +2851,8 @@ and run prompts (`.Title`, `.description`, `.Body`) read it there.
 
 ### Project settings and new projects
 
-Two pages write outside the task commands; both are the owner's only.
+The fields below read and write outside the task commands (settings,
+marks, notifications, page views); all are the owner's only.
 
 - **`projectSettings(project)`** reads the settings page: the project's
   row (null before the worker seeds it), its repository and Workspace from

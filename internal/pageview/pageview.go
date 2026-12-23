@@ -23,7 +23,8 @@ var routesJSON []byte
 var Routes = mustRoutes(routesJSON)
 
 // mustRoutes is the routes of b, a JSON array of strings; it panics on
-// anything else, a build mistake routes_test.go catches.
+// anything else, a build mistake TestMustRoutes (pageview_test.go)
+// catches.
 func mustRoutes(b []byte) []string {
 	var out []string
 	if err := json.Unmarshal(b, &out); err != nil {

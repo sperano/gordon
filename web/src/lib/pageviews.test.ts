@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
-import { PAGE_VIEW_MUTATION, recordPageView } from './pageviews';
+import { recordPageView } from './pageviews';
 
 describe('recordPageView', () => {
 	it('sends the route pattern alone as recordPageView', async () => {
@@ -11,7 +11,14 @@ describe('recordPageView', () => {
 		};
 		await recordPageView(fetchFn, '/tasks/:id/graph');
 		expect(requests).toEqual([
-			['/api/graphql', 'POST', { query: PAGE_VIEW_MUTATION, variables: { route: '/tasks/:id/graph' } }]
+			[
+				'/api/graphql',
+				'POST',
+				{
+					query: 'mutation RecordPageView($route: String!) {\n  recordPageView(route: $route)\n}',
+					variables: { route: '/tasks/:id/graph' }
+				}
+			]
 		]);
 	});
 

@@ -46,3 +46,21 @@ func TestCheckRefusesOversizedRoutes(t *testing.T) {
 		t.Errorf("Check(MaxRouteBytes bytes) = %v, want ErrUnknownRoute", err)
 	}
 }
+
+func TestMustRoutes(t *testing.T) {
+	got := mustRoutes([]byte(`["/a","/b"]`))
+	if len(got) != 2 || got[0] != "/a" || got[1] != "/b" {
+		t.Errorf("mustRoutes = %q, want [/a /b]", got)
+	}
+	for _, bad := range []string{`{"a":1}`, `[1]`, `not json`} {
+		func() {
+			defer func() {
+				r, _ := recover().(string)
+				if !strings.HasPrefix(r, "pageview: routes.json: ") {
+					t.Errorf("mustRoutes(%s) panic = %q, want a routes.json panic", bad, r)
+				}
+			}()
+			mustRoutes([]byte(bad))
+		}()
+	}
+}
