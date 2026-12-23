@@ -99,8 +99,9 @@ type Result struct {
 	// Detail is the runner's result JSON, stored as the build's result.
 	Detail json.RawMessage
 	// FailureClass is the runner's failureClass of a failure: empty when
-	// it gave none (or a malformed one); FailureRegistryRateLimited and
-	// FailureGitHubRateLimited are the classes the scheduler knows.
+	// it gave none (or a malformed one); FailureRegistryRateLimited,
+	// FailureGitHubRateLimited and FailureGitHubUnreachable are the
+	// classes the scheduler knows (Transient).
 	FailureClass string
 	// RetryAfter is the delay the runner reported before a retry may
 	// work (retryAfterSeconds: the registry's Retry-After, or the time

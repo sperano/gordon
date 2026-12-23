@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/sperano/gordon/internal/pageview"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -36,12 +38,25 @@ func withUsage(f *fixture, u *fakeUsage) *fixture {
 
 func ptr(v float64) *float64 { return &v }
 
+// unviewed is the page_views items of every page of pageview.Routes but
+// viewed, at 0 views, each after a comma.
+func unviewed(viewed ...string) string {
+	var b strings.Builder
+	for _, route := range pageview.Routes {
+		if !slices.Contains(viewed, route) {
+			b.WriteString(`,{"route":"` + route + `","views":0}`)
+		}
+	}
+	return b.String()
+}
+
 // TestUsageReportAnswersTheStoresReport: an ask's call without
 // arguments reads the default window up to now, every project, at most
 // UsageMaxEntries entry groups; seconds become minutes and hours rounded
-// to a tenth, and a run or status group without durations or age leaves
+// to a tenth, a run or status group without durations or age leaves
 // them out, as a run group without any stream leaves out its cost and
-// tokens (unknown).
+// tokens (unknown), and the page views list every page never viewed at
+// 0 after the store's.
 func TestUsageReportAnswersTheStoresReport(t *testing.T) {
 	fake := &fakeUsage{report: store.UsageReport{
 		Tasks:            []store.UsageTaskCount{{Project: "gordon", Mode: "do", Status: "done", Count: 4}},
@@ -59,6 +74,7 @@ func TestUsageReportAnswersTheStoresReport(t *testing.T) {
 				Current: 2, MedianAgeSeconds: ptr(129)},
 			{Project: "puckdb", Status: "review", Ended: 1, Current: 1},
 		},
+		PageViews: []store.UsagePageViewCount{{Route: "/tasks/:id", Views: 7}, {Route: "/board", Views: 2}},
 	}}
 	f := withUsage(newAskFixture(t), fake)
 	r := f.call(ToolUsageReport, `{}`)
@@ -76,7 +92,8 @@ func TestUsageReportAnswersTheStoresReport(t *testing.T) {
 		`"statuses":[{"project":"gordon","status":"waiting_on_you","ended":3,"median_minutes":60.1,` +
 		`"p90_minutes":1440.1,"current":2,"median_age_minutes":2.2},` +
 		`{"project":"puckdb","status":"review","ended":1,"current":1}],` +
-		`"note":` + marshal(usageNote) + `}`
+		`"page_views":[{"route":"/tasks/:id","views":7},{"route":"/board","views":2}` + unviewed("/tasks/:id", "/board") +
+		`],"note":` + marshal(usageNote) + `}`
 	if r.IsError || string(r.StructuredContent) != want {
 		t.Fatalf("usage_report = %s\nwant %s", r.StructuredContent, want)
 	}
@@ -91,14 +108,15 @@ func TestUsageReportAnswersTheStoresReport(t *testing.T) {
 
 // TestUsageReportTakesDaysAndProject: days sets the window's start, its
 // bounds 1 and 365 included, and project filters it and is echoed; an
-// empty report answers empty lists.
+// empty report of one project answers empty lists, page views included
+// (they are on no project).
 func TestUsageReportTakesDaysAndProject(t *testing.T) {
 	fake := &fakeUsage{}
 	f := withUsage(newAskFixture(t), fake)
 	r := f.call(ToolUsageReport, `{"days":7,"project":"puckdb"}`)
 	since := usageNow.Add(-7 * day)
 	want := `{"since":"` + since.Format(time.RFC3339) + `","until":"2026-12-21T18:30:00Z","project":"puckdb",` +
-		`"tasks":[],"entries":[],"runs":[],"merges":[],"statuses":[],"note":` + marshal(usageNote) + `}`
+		`"tasks":[],"entries":[],"runs":[],"merges":[],"statuses":[],"page_views":[],"note":` + marshal(usageNote) + `}`
 	if r.IsError || string(r.StructuredContent) != want {
 		t.Fatalf("usage_report = %s\nwant %s", r.StructuredContent, want)
 	}
@@ -114,6 +132,33 @@ func TestUsageReportTakesDaysAndProject(t *testing.T) {
 	}
 	if !reflect.DeepEqual(fake.asked, wantWindow) {
 		t.Fatalf("asked %+v, want %+v", fake.asked, wantWindow)
+	}
+}
+
+// TestUsageReportListsEveryPageWithoutViews: an empty report of every
+// project lists each page at 0, so a page never opened shows.
+func TestUsageReportListsEveryPageWithoutViews(t *testing.T) {
+	f := withUsage(newAskFixture(t), &fakeUsage{})
+	r := f.call(ToolUsageReport, `{"days":1}`)
+	var got UsageReport
+	if err := json.Unmarshal(r.StructuredContent, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.PageViews) != len(pageview.Routes) {
+		t.Fatalf("page_views = %+v, want every route", got.PageViews)
+	}
+	for i, route := range pageview.Routes {
+		if got.PageViews[i] != (UsagePages{Route: route}) {
+			t.Fatalf("page_views[%d] = %+v, want %s at 0", i, got.PageViews[i], route)
+		}
+	}
+}
+
+// TestPageViewRetentionCoversTheLongestWindow: the longest window, in
+// UTC days, never reads a day the retention pruned.
+func TestPageViewRetentionCoversTheLongestWindow(t *testing.T) {
+	if UsageMaxDays >= pageview.RetentionDays {
+		t.Fatalf("UsageMaxDays %d reaches past pageview.RetentionDays %d", UsageMaxDays, pageview.RetentionDays)
 	}
 }
 

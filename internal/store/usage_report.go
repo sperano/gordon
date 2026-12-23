@@ -39,6 +39,9 @@ type UsageReport struct {
 	Merges []UsageMergeCount
 	// Statuses are the time tasks spent in each status, by project.
 	Statuses []UsageStatusCount
+	// PageViews are the web app's page views of the window's UTC days,
+	// by route pattern; none for a window of one project.
+	PageViews []UsagePageViewCount
 	// Costs are the streams of Runs' generations and of Merges' tasks,
 	// for runcost to sum.
 	Costs UsageCosts
@@ -126,10 +129,13 @@ func (s *Store) UsageReport(ctx context.Context, w UsageWindow) (UsageReport, er
 			if r.Merges, err = usageMerges(ctx, tx, w); err != nil {
 				return err
 			}
-			if r.Costs, err = usageCosts(ctx, tx, w); err != nil {
+			if r.Statuses, err = usageStatuses(ctx, tx, w); err != nil {
 				return err
 			}
-			r.Statuses, err = usageStatuses(ctx, tx, w)
+			if r.PageViews, err = usagePageViews(ctx, tx, w); err != nil {
+				return err
+			}
+			r.Costs, err = usageCosts(ctx, tx, w)
 			return err
 		})
 	if err != nil {

@@ -19,6 +19,7 @@ receiver inbox INSERT body, body_digest, delivery_key, headers, kind, request_ke
 receiver notice_posts none
 receiver notifications none
 receiver ntfy_sends none
+receiver page_views none
 receiver post_merge_steps none
 receiver project_marks none
 receiver project_settings SELECT all
@@ -80,6 +81,9 @@ web notice_posts none
 web notifications SELECT all
 web notifications UPDATE read_at; not at, id, kind, task_id
 web ntfy_sends none
+web page_views SELECT all
+web page_views INSERT all
+web page_views UPDATE views; not day, route
 web post_merge_steps none
 web project_marks SELECT all
 web project_marks INSERT archived, favorite, project, updated_by; not updated_at
@@ -189,6 +193,8 @@ worker notifications SELECT id, kind, read_at, task_id; not at
 worker ntfy_sends SELECT all
 worker ntfy_sends INSERT all
 worker ntfy_sends UPDATE outcome, updated_at; not attempt, head_sha, reserved_at, task_key
+worker page_views SELECT all
+worker page_views DELETE
 worker post_merge_steps SELECT all
 worker post_merge_steps INSERT all
 worker post_merge_steps UPDATE bound_at, merge_sha, pr_number, repository; not after_argocd_app, args, declared_at, declared_by, id, position, recipe, task_key

@@ -86,6 +86,16 @@ func usageFixture(t *testing.T) (ws *store.Store, merged, second int64) {
 	e(old, "run_event", "codex", "stopped", "run-b", usageDay(2, 0))
 	e(old, "pr_event", "eric", "merged", "", usageDay(-2, 0))
 	e(old, "notice", "gordon", "ask-stalled", "", usageUntil)
+	// Page views: the window covers the UTC days after Since's up to
+	// Until's included, so June 1 and July 2 fall outside.
+	for _, v := range []struct {
+		route, day string
+		views      int
+	}{{"/board", "2026-06-01", 5}, {"/board", "2026-06-02", 2}, {"/board", "2026-07-01", 1},
+		{"/tasks/:id", "2026-06-15", 4}, {"/help", "2026-07-02", 9}} {
+		storetest.Exec(t, dbURL, `INSERT INTO page_views (route, day, views) VALUES ($1, $2::date, $3)`,
+			v.route, v.day, v.views)
+	}
 	return workerStore(t, owner, dbURL), merged, second
 }
 
@@ -93,7 +103,8 @@ func usageFixture(t *testing.T) (ws *store.Store, merged, second int64) {
 // apart), entries in it by count (the historical one and a created
 // task's title left out), each run end with the latest start since its
 // previous end, their median and interpolated 90th percentile, and the
-// tasks first merged in it with the medians of what led there.
+// tasks first merged in it with the medians of what led there, and the
+// page views of its days by route.
 func TestUsageReport(t *testing.T) {
 	ws, merged, second := usageFixture(t)
 	got, err := ws.UsageReport(ctx, store.UsageWindow{Since: usageSince, Until: usageUntil, MaxEntryRows: 20})
@@ -137,6 +148,8 @@ func TestUsageReport(t *testing.T) {
 		// status (TestUsageReportStatuses has the periods).
 		Statuses: []store.UsageStatusCount{{Project: "puckdb", Status: "review", Current: 1,
 			MedianAgeSeconds: seconds(40 * 86400)}},
+		// The most viewed first: 4 views, then 2 + 1.
+		PageViews: []store.UsagePageViewCount{{Route: "/tasks/:id", Views: 4}, {Route: "/board", Views: 3}},
 		// Each run end and merged task, none with a stream held.
 		Costs: store.UsageCosts{
 			Generations: []store.UsageGeneration{
@@ -161,7 +174,7 @@ func TestUsageReport(t *testing.T) {
 func seconds(v float64) *float64 { return &v }
 
 // TestUsageReportFiltersAndCaps: a project filter keeps that project's
-// rows only, and more entry groups than MaxEntryRows keep the largest
+// rows only (no page views: they are on no project), and more entry groups than MaxEntryRows keep the largest
 // and say the list was cut; exactly MaxEntryRows groups are not cut.
 func TestUsageReportFiltersAndCaps(t *testing.T) {
 	ws, _, _ := usageFixture(t)
@@ -170,7 +183,7 @@ func TestUsageReportFiltersAndCaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Tasks) != 0 || len(got.Merges) != 0 || got.EntriesTruncated || len(got.Entries) != 3 ||
+	if len(got.Tasks) != 0 || len(got.Merges) != 0 || got.PageViews != nil || got.EntriesTruncated || len(got.Entries) != 3 ||
 		len(got.Runs) != 3 || got.Runs[0].Project != "puckdb" || got.Runs[2].Project != "puckdb" {
 		t.Fatalf("puckdb UsageReport = %+v", got)
 	}

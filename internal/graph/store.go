@@ -119,4 +119,5 @@ type Store interface {
 	UploadStore
 	notificationStore
 	webPushStore
+	pageViewStore
 }

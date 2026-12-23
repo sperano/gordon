@@ -1,0 +1,13 @@
+# The web app's page views, counted for the usage report: a route
+# pattern and a day, never an id, a query, a click or a timing.
+
+extend type Mutation {
+  """
+  Counts one view of the web app's page route, a route pattern
+  (/tasks/:id/graph: never a task id, a project name or a query), on
+  today's UTC day. Refused for a route longer than the longest pattern
+  allows or not one of the app's pages. Only the web app counts views:
+  an API token cannot.
+  """
+  recordPageView(route: String!): Boolean! @forwardAuthOnly
+}

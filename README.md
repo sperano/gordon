@@ -823,9 +823,12 @@ labels, ntfy and auto-merge.
   `webPushKey`, `subscribeWebPush` and `unsubscribeWebPush` the VAPID
   public key and the browsers subscribed to the notifications
   (`push_subscriptions`, directly: no command),
+  `recordPageView` counts a view of one of the app's pages by route
+  pattern (`page_views`, directly: no command; `internal/pageview`),
   `Task.messageModes` says which modes a task takes, and each transcript
   entry carries its `key`. The API tokens' fields (`apiTokens`,
-  `mintApiToken`, `revokeApiToken`) and the web push subscriptions carry
+  `mintApiToken`, `revokeApiToken`), the web push subscriptions and
+  `recordPageView` carry
   `@forwardAuthOnly` (`caller.go`): a caller authenticated by a token
   (`Caller.Via`, set by `internal/webapi`) reaches every other field as the
   owner, never these. `builds.graphqls`: Gordon's image build queues read
@@ -917,6 +920,10 @@ labels, ntfy and auto-merge.
   status class, the event streams counted apart (ended and open), and a
   `slow web request` log line from `GORDON_WEB_SLOW_REQUEST` on, naming
   the GraphQL operation the API recorded (`SetOperation`).
+- `internal/pageview`: The web app's route patterns a page view is
+  counted under (`routes.json`, which `web/src/lib/route.test.ts` checks
+  `patternOf` against), the longest route taken and the page views'
+  retention in days.
 - `internal/webpush`: Web Push of the owner's notifications: the
   `web-push` action's executor (the notification to every subscribed
   browser, each send reserved in `web_push_sends` first, at most one

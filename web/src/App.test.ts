@@ -43,6 +43,17 @@ describe('App', () => {
 		expect(screen.getByRole('region', { name: 'Waiting on you' })).toBeTruthy();
 	});
 
+	it.each([
+		['/tasks/132/graph', ['/tasks/:id/graph']],
+		['/board/gordon', ['/board/:project']],
+		['/nowhere', []]
+	])('counts one view of %s by its route pattern', async (pathname, want) => {
+		const recordPageView = vi.fn();
+		render(App, { loadLimits, loadProjects, pathname, load: vi.fn(async () => EMPTY), now: () => 0, recordPageView });
+		await act(() => Promise.resolve());
+		expect(recordPageView.mock.calls).toEqual(want.map((pattern) => [pattern]));
+	});
+
 	it.each(['/', '/nowhere'])("shows the accounts' limits in the header of %s", async (pathname) => {
 		const limits = vi.fn(async () => ({ accounts: [account()], github: [] }));
 		render(App, { loadLimits: limits, loadProjects, pathname, load: vi.fn(async () => EMPTY), now: () => 0 });

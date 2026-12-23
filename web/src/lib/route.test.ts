@@ -1,5 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { routeOf } from './route';
+import { patternOf, routeOf } from './route';
+
+// Vitest runs from web/: the server's list of the patterns it counts.
+const ROUTES_PATH = '../internal/pageview/routes.json';
 
 describe('routeOf', () => {
 	it.each(['/', '/inbox', '/inbox/'])('shows the inbox at %s', (path) => {
@@ -125,5 +129,64 @@ describe('routeOf', () => {
 
 	it.each(['/tasks/', '/tasks/abc', '/tasks/1/x', '/tasks/abc/graph', '/tasks/1/graph/x', '/tasks/abc/history', '/tasks/1/history/x', '/tasks/abc/cost', '/tasks/1/costs', '/board/a/b', '/board/%E0', '/list/a/b', '/list/%E0', '/lists', '/boards', '/inboxes', '/builds/x', '/build', '/pods/x', '/pod'])('has no page at %s', (path) => {
 		expect(routeOf(path)).toEqual({ page: 'not-found' });
+	});
+});
+
+describe('patternOf', () => {
+	it.each([
+		['/', '/inbox'],
+		['/inbox/', '/inbox'],
+		['/tasks/132', '/tasks/:id'],
+		['/tasks/7/', '/tasks/:id'],
+		['/tasks/132/graph', '/tasks/:id/graph'],
+		['/tasks/132/history/', '/tasks/:id/history'],
+		['/tasks/132/cost', '/tasks/:id/cost'],
+		['/board', '/board'],
+		['/board/gordon', '/board/:project'],
+		['/list', '/list'],
+		['/list/my%20project', '/list/:project'],
+		['/settings', '/settings'],
+		['/settings/gordon/', '/settings/:project'],
+		['/chat', '/chat'],
+		['/chat/puckdb', '/chat/:project'],
+		['/new', '/new'],
+		['/projects/new', '/projects/new'],
+		['/builds', '/builds'],
+		['/pods/', '/pods'],
+		['/search', '/search'],
+		['/help', '/help']
+	])('counts %s as %s, its id or project stripped', (path, pattern) => {
+		expect(patternOf(routeOf(path))).toBe(pattern);
+	});
+
+	it.each(['/nowhere', '/tasks/abc', '/vikunja/tasks/42'])('counts no view of %s, which has no page', (path) => {
+		expect(patternOf(routeOf(path))).toBeNull();
+	});
+
+	it("names exactly the server's patterns", () => {
+		const server: string[] = JSON.parse(readFileSync(ROUTES_PATH, 'utf8'));
+		const pages = [
+			'/',
+			'/tasks/1',
+			'/tasks/1/graph',
+			'/tasks/1/history',
+			'/tasks/1/cost',
+			'/board',
+			'/board/p',
+			'/list',
+			'/list/p',
+			'/new',
+			'/settings',
+			'/settings/p',
+			'/projects/new',
+			'/builds',
+			'/pods',
+			'/search',
+			'/help',
+			'/chat',
+			'/chat/p'
+		];
+		const patterns = pages.map((path) => patternOf(routeOf(path)));
+		expect([...patterns].sort()).toEqual([...server].sort());
 	});
 });

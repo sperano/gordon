@@ -123,3 +123,36 @@ function decodeSegment(segment: string): string {
 		return '';
 	}
 }
+
+/** The route pattern of route a page view is counted under (the server's
+ * internal/pageview/routes.json): its page with neither a task id nor a
+ * project name, such as /tasks/:id/graph; null for a path the app has no
+ * page for, which is not counted. */
+export function patternOf(route: Route): string | null {
+	switch (route.page) {
+		case 'inbox':
+			return '/inbox';
+		case 'task':
+			return '/tasks/:id';
+		case 'graph':
+		case 'history':
+		case 'cost':
+			return `/tasks/:id/${route.page}`;
+		case 'board':
+		case 'list':
+		case 'settings':
+		case 'chat':
+			return route.project === null ? `/${route.page}` : `/${route.page}/:project`;
+		case 'new':
+			return '/new';
+		case 'new-project':
+			return '/projects/new';
+		case 'builds':
+		case 'pods':
+		case 'search':
+		case 'help':
+			return `/${route.page}`;
+		case 'not-found':
+			return null;
+	}
+}

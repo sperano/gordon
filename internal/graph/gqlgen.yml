@@ -13,6 +13,7 @@ schema:
   - globalchat.graphqls
   - ops.graphqls
   - projectchat.graphqls
+  - pageviews.graphqls
 exec:
   filename: generated.go
   package: graph
