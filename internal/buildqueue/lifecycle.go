@@ -19,8 +19,9 @@ import (
 // image's maxAttempts; the last failure is recorded
 // failed with reason retry-exhausted. It is not retried when a newer head
 // of its branch is already pending: that row builds instead. A manual
-// build is never retried. ErrNotRunning when the build is not running or
-// result names another Task than the build's.
+// build is retried the same way, but only when result's FailureClass is
+// Transient; any other failure is final. ErrNotRunning when the build is
+// not running or result names another Task than the build's.
 func (s *Scheduler) Completed(ctx context.Context, buildID string, result Result) error {
 	state, ok := finalStates[result.Status]
 	if !ok {
@@ -39,23 +40,35 @@ func (s *Scheduler) completed(ctx context.Context, tx Tx, buildID string, state 
 		(result.TaskName != "" && result.TaskName != b.TaskName) {
 		return fmt.Errorf("%w: %s (state %s, task %q)", ErrNotRunning, buildID, b.State, b.TaskName)
 	}
-	if state == store.BuildFailed && b.Kind == store.BuildBranchHead {
+	switch {
+	case state != store.BuildFailed:
+	case b.Kind == store.BuildBranchHead:
 		return s.failHead(ctx, tx, b, result)
+	case b.Kind == store.BuildManual && Transient(result.FailureClass):
+		return s.retry(ctx, tx, b, result)
 	}
 	return tx.Update(ctx, finish(b, state, result.Reason, result.Detail, s.clock.Now()))
 }
 
+// failHead fails b, a branch-head build, for good when a newer head of
+// its branch is pending, and otherwise retries it.
 func (s *Scheduler) failHead(ctx context.Context, tx Tx, b store.ImageBuild, result Result) error {
-	now := s.clock.Now()
 	active, err := tx.ListActive(ctx)
 	if err != nil {
 		return err
 	}
-	_, newer := pendingHead(active, keyOf(b), b.Branch)
-	switch {
-	case newer:
-		return tx.Update(ctx, finish(b, store.BuildFailed, result.Reason, result.Detail, now))
-	case b.Attempt >= s.maxAttempts(b):
+	if _, newer := pendingHead(active, keyOf(b), b.Branch); newer {
+		return tx.Update(ctx, finish(b, store.BuildFailed, result.Reason, result.Detail, s.clock.Now()))
+	}
+	return s.retry(ctx, tx, b, result)
+}
+
+// retry queues failed b again for its next attempt, due after the
+// backoff, or fails it with ReasonRetryExhausted at its image's
+// maxAttempts.
+func (s *Scheduler) retry(ctx context.Context, tx Tx, b store.ImageBuild, result Result) error {
+	now := s.clock.Now()
+	if b.Attempt >= s.maxAttempts(b) {
 		return tx.Update(ctx, finish(b, store.BuildFailed, ReasonRetryExhausted, result.Detail, now))
 	}
 	retry := b
@@ -66,8 +79,9 @@ func (s *Scheduler) failHead(ctx context.Context, tx Tx, b store.ImageBuild, res
 	return tx.Update(ctx, retry)
 }
 
-// maxAttempts is the image's onPush maxAttempts; the catalogue default
-// when the image has left the catalogue or lost its push automation.
+// maxAttempts is the image's onPush maxAttempts, for a manual build too;
+// the catalogue default when the image has left the catalogue or has no
+// push automation.
 func (s *Scheduler) maxAttempts(b store.ImageBuild) int {
 	img, err := s.catalog.Lookup(b.Image, b.Environment)
 	if err != nil || img.OnPush == nil {
