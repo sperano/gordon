@@ -75,8 +75,9 @@ const maxCommandWords = 8
 const maxRecipeName = 63
 
 var (
-	// recipeName is what a recipe name may hold: `just` recipe names
-	// without a leading - or _.
+	// recipeName is what a recipe name, the word after the command (a
+	// `just` recipe under the default command), may hold: lower-case
+	// letters, digits, _ and -, without a leading - or _.
 	recipeName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 	// stepArg is what a step argument may hold, whatever its recipe's
 	// rules: no blank, quote, shell metacharacter or leading -, so it

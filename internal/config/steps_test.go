@@ -87,8 +87,9 @@ func TestWorkerLoadsTheStepPolicyKeys(t *testing.T) {
 	}
 	s := c.Routing.PostMergeSteps
 	r, _ := s.Recipe("deploy")
-	if r.GoRequired() || r.MinArgs != 1 || len(r.Args) != 2 || r.Args[0].Enum[1] != "apply" ||
+	if r.GoRequired() || r.MinArgs != 1 || r.MaxArgs != 2 || len(r.Args) != 2 || r.Args[0].Enum[1] != "apply" ||
 		r.Args[1].Pattern != "env=[a-z]+" || s.Limits.Steps() != 5 || s.Limits.LogBytes() != 1024 ||
+		s.Limits.Args() != 2 || s.Limits.ArgLength() != 40 ||
 		strings.Join(s.CommandWords(), " ") != "make -C ops" {
 		t.Fatalf("post_merge_steps %+v", s)
 	}

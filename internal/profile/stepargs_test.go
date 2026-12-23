@@ -41,7 +41,11 @@ func TestValidatePostMergeStepsArgRulesCommandAndLimits(t *testing.T) {
 		{"pattern and enum", recipe(func(r *Recipe) { r.Args = []ArgRule{{Pattern: "a", Enum: []string{"a"}}} }),
 			prefix + "args 1: set pattern or enum, not both"},
 		{"bad pattern", recipe(func(r *Recipe) { r.Args = []ArgRule{{}, {Pattern: "("}} }),
-			prefix + "args 2: pattern does not compile: error parsing regexp: missing closing ): `^(?:()$`"},
+			prefix + "args 2: pattern does not compile: error parsing regexp: missing closing ): `(`"},
+		// Wrapped as ^(?:x)|(y)$ it would compile and match any argument
+		// starting with x.
+		{"unbalanced pattern", recipe(func(r *Recipe) { r.Args = []ArgRule{{Pattern: "x)|(y"}} }),
+			prefix + "args 1: pattern does not compile: error parsing regexp: unexpected ): `x)|(y`"},
 		{"long pattern", recipe(func(r *Recipe) { r.Args = []ArgRule{{Pattern: strings.Repeat("a", maxArgPattern+1)}} }),
 			prefix + "args 1: pattern is longer than 1024 characters"},
 		{"longest pattern", recipe(func(r *Recipe) { r.Args = []ArgRule{{Pattern: strings.Repeat("a", maxArgPattern)}} }), ""},
@@ -61,7 +65,7 @@ func TestValidatePostMergeStepsArgRulesCommandAndLimits(t *testing.T) {
 		{"command too long", steps(func(s *PostMergeSteps) { s.Command = make([]string, maxCommandWords+1) }),
 			"post_merge_steps: command has more than 8 words"},
 		{"limits lowered", steps(func(s *PostMergeSteps) {
-			s.Limits = StepLimits{MaxSteps: 1, MaxArgs: 2, MaxArgLength: 1, MaxLogBytes: 1}
+			s.Limits = StepLimits{MaxSteps: 1, MaxArgs: 2, MaxArgLength: 1, MaxLogBytes: MinStepLogBytes}
 		}), ""},
 		{"limits at the bounds", steps(func(s *PostMergeSteps) {
 			s.Limits = StepLimits{MaxSteps: MaxSteps, MaxArgs: MaxStepArgs, MaxArgLength: MaxStepArgLength,
@@ -73,6 +77,8 @@ func TestValidatePostMergeStepsArgRulesCommandAndLimits(t *testing.T) {
 			"post_merge_steps: limits: max_args must be 0 (the default, 16) to 16"},
 		{"max_arg_length negative", steps(func(s *PostMergeSteps) { s.Limits.MaxArgLength = -1 }),
 			"post_merge_steps: limits: max_arg_length must be 0 (the default, 200) to 200"},
+		{"max_log_bytes under the minimum", steps(func(s *PostMergeSteps) { s.Limits.MaxLogBytes = MinStepLogBytes - 1 }),
+			"post_merge_steps: limits: max_log_bytes must be 0 (the default, 65536) or 1024 to 65536"},
 		{"max_log_bytes over", steps(func(s *PostMergeSteps) { s.Limits.MaxLogBytes = MaxStepLogBytes + 1 }),
 			"post_merge_steps: limits: max_log_bytes must be 0 (the default, 65536) to 65536"},
 	}
@@ -83,6 +89,49 @@ func TestValidatePostMergeStepsArgRulesCommandAndLimits(t *testing.T) {
 			checkErr(t, c.ValidatePostMergeSteps(), x.want)
 		})
 	}
+}
+
+// TestValidatePostMergeStepsUnattendedArgs: a recipe without the go
+// takes no argument a rule does not bound.
+func TestValidatePostMergeStepsUnattendedArgs(t *testing.T) {
+	no, yes := false, true
+	const prefix = `post_merge_steps: recipe "onboard": requires_go false needs a pattern or enum for each of its ` +
+		`max_args arguments; `
+	cases := []struct {
+		name string
+		edit func(r *Recipe)
+		want string
+	}{
+		{"no rules", func(r *Recipe) { r.RequiresGo = &no }, prefix + "argument 1 has none"},
+		{"a position past the rules", func(r *Recipe) { r.RequiresGo = &no; r.Args = []ArgRule{{Enum: []string{"a"}}} },
+			prefix + "argument 2 has none"},
+		{"an empty rule", func(r *Recipe) { r.RequiresGo = &no; r.Args = []ArgRule{{}, {Pattern: "a"}} },
+			prefix + "argument 1 has none"},
+		{"every position ruled", func(r *Recipe) {
+			r.RequiresGo = &no
+			r.Args = []ArgRule{{Pattern: "a"}, {Enum: []string{"b"}}}
+		}, ""},
+		{"no arguments", func(r *Recipe) { r.RequiresGo = &no; r.MaxArgs = 0 }, ""},
+		{"with the go", func(r *Recipe) { r.RequiresGo = &yes }, ""},
+	}
+	for _, x := range cases {
+		t.Run(x.name, func(t *testing.T) {
+			c := stepConfig()
+			x.edit(&c.PostMergeSteps.Recipes[0])
+			checkErr(t, c.ValidatePostMergeSteps(), x.want)
+		})
+	}
+}
+
+// TestCheckStepsPastTheRules: an argument past the position rules needs
+// only the floor, and the last rule is not applied to it.
+func TestCheckStepsPastTheRules(t *testing.T) {
+	s := stepConfig().PostMergeSteps
+	s.Recipes[0].Args = []ArgRule{{Pattern: `env=(prod|test)`}}
+	one := func(args ...string) []Step { return []Step{{Recipe: stepRecipe, Args: args}} }
+	checkErr(t, s.CheckSteps(stepProject, one("env=prod", "apply"), false), "")
+	checkErr(t, s.CheckSteps(stepProject, one("env=prod", "-x"), false),
+		`step 1: argument "-x": want 1 to 200 characters of A-Z a-z 0-9 . _ : / = @ + , - not starting with -`)
 }
 
 func TestCheckStepsArgRules(t *testing.T) {

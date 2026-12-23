@@ -93,6 +93,16 @@ func TestTail(t *testing.T) {
 	}
 }
 
+// TestTailUnderTheMarker: a max not above the cut marker's length keeps
+// the marker alone instead of slicing past the log's end.
+func TestTailUnderTheMarker(t *testing.T) {
+	for _, max := range []int{0, 1, len(stepLogCut)} {
+		if got := tail("0123456789", max); got != stepLogCut {
+			t.Errorf("tail(max %d) = %q, want %q", max, got, stepLogCut)
+		}
+	}
+}
+
 func TestTailKeepsAtMostMaxBytes(t *testing.T) {
 	log := strings.Repeat("x\n", profile.MaxStepLogBytes)
 	got := tail(log, profile.MaxStepLogBytes)

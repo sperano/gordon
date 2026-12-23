@@ -46,12 +46,13 @@ func (s *StepLogs) Finished(ctx context.Context, r store.ObservedRun, t kelos.Ta
 
 // tail is the last max bytes of log, marked as cut when it was, starting
 // on a line when one starts in the kept part, and never inside a UTF-8
-// sequence.
+// sequence. A max not above the marker's length keeps the marker alone
+// (the configured limit is at least profile.MinStepLogBytes).
 func tail(log string, max int) string {
 	if len(log) <= max {
 		return log
 	}
-	cut := len(log) - max + len(stepLogCut)
+	cut := min(len(log)-max+len(stepLogCut), len(log))
 	for cut < len(log) && !utf8.RuneStart(log[cut]) {
 		cut++
 	}

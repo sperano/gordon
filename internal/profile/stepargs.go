@@ -19,13 +19,16 @@ const (
 	// MaxStepLogBytes bounds the log a step's transcript entry keeps: its
 	// end, where a failure shows.
 	MaxStepLogBytes = 64 << 10
+	// MinStepLogBytes is the least max_log_bytes may be: room for the cut
+	// marker and a failure's last lines.
+	MinStepLogBytes = 1 << 10
 )
 
 // maxArgPattern bounds an argument rule's pattern.
 const maxArgPattern = 1024
 
 // StepLimits are post_merge_steps.limits: each 0 for its built-in
-// bound, else 1 to that bound.
+// bound, else 1 (MinStepLogBytes for max_log_bytes) to that bound.
 type StepLimits struct {
 	MaxSteps     int `json:"max_steps,omitempty"`
 	MaxArgs      int `json:"max_args,omitempty"`
@@ -54,12 +57,16 @@ func (l StepLimits) LogBytes() int { return orBound(l.MaxLogBytes, MaxStepLogByt
 
 func (l StepLimits) check() error {
 	for _, b := range []struct {
-		key        string
-		v, maximum int
-	}{{"max_steps", l.MaxSteps, MaxSteps}, {"max_args", l.MaxArgs, MaxStepArgs},
-		{"max_arg_length", l.MaxArgLength, MaxStepArgLength}, {"max_log_bytes", l.MaxLogBytes, MaxStepLogBytes}} {
+		key                 string
+		v, minimum, maximum int
+	}{{"max_steps", l.MaxSteps, 1, MaxSteps}, {"max_args", l.MaxArgs, 1, MaxStepArgs},
+		{"max_arg_length", l.MaxArgLength, 1, MaxStepArgLength},
+		{"max_log_bytes", l.MaxLogBytes, MinStepLogBytes, MaxStepLogBytes}} {
 		if b.v < 0 || b.v > b.maximum {
 			return fmt.Errorf("%s must be 0 (the default, %d) to %d", b.key, b.maximum, b.maximum)
+		}
+		if b.v != 0 && b.v < b.minimum {
+			return fmt.Errorf("%s must be 0 (the default, %d) or %d to %d", b.key, b.maximum, b.minimum, b.maximum)
 		}
 	}
 	return nil
@@ -73,8 +80,13 @@ type ArgRule struct {
 	Enum    []string `json:"enum,omitempty"`
 }
 
-// anchored compiles a rule's pattern to match a whole argument.
+// anchored compiles a rule's pattern to match a whole argument. The
+// pattern must compile on its own first: an unbalanced one such as
+// `x)|(y` would otherwise close the wrapping group and lose an anchor.
 func (a ArgRule) anchored() (*regexp.Regexp, error) {
+	if _, err := regexp.Compile(a.Pattern); err != nil {
+		return nil, err
+	}
 	return regexp.Compile(`^(?:` + a.Pattern + `)$`)
 }
 
@@ -133,7 +145,8 @@ func (a ArgRule) check(recipe string, position int, arg string) error {
 // or could never admit an argument: min_args or max_args out of 0 to the
 // args limit or crossed, more position rules than max_args, a rule with
 // both pattern and enum, a pattern too long or that does not compile,
-// and an enum value under the floor.
+// an enum value under the floor, and a recipe without the go with an
+// unruled position (checkUnattendedArgs).
 func (s PostMergeSteps) checkArgRules(r Recipe) error {
 	if max := s.Limits.Args(); r.MaxArgs < 0 || r.MaxArgs > max {
 		return fmt.Errorf("max_args must be 0 to %d", max)
@@ -147,6 +160,23 @@ func (s PostMergeSteps) checkArgRules(r Recipe) error {
 	for i, a := range r.Args {
 		if err := s.checkArgRule(a); err != nil {
 			return fmt.Errorf("args %d: %w", i+1, err)
+		}
+	}
+	return checkUnattendedArgs(r)
+}
+
+// checkUnattendedArgs refuses a recipe that runs without the owner's go
+// and leaves an argument position to the floor alone: nobody approves
+// the arguments the declaring agent picks for it, so the routing file
+// must bound each one with a pattern or an enum.
+func checkUnattendedArgs(r Recipe) error {
+	if r.GoRequired() {
+		return nil
+	}
+	for i := range r.MaxArgs {
+		if i >= len(r.Args) || (r.Args[i].Pattern == "" && len(r.Args[i].Enum) == 0) {
+			return fmt.Errorf("requires_go false needs a pattern or enum for each of its max_args arguments; "+
+				"argument %d has none", i+1)
 		}
 	}
 	return nil

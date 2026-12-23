@@ -79,6 +79,10 @@ func TestDeclareAndBindSteps(t *testing.T) {
 	if err := s.DeclareSteps(ctx, stepsTask, "agent", justCommand, []profile.Step{{Recipe: "next"}}); err != nil {
 		t.Fatal(err)
 	}
+	// The configured command, not just, opens the declared lines.
+	if err := s.DeclareSteps(ctx, stepsTask, "agent", []string{"make", "-C", "ops"}, []profile.Step{planStep}); err != nil {
+		t.Fatal(err)
+	}
 	if got, _ := s.TaskSteps(ctx, stepsTask); len(got.Declared) != 1 || !reflect.DeepEqual(got.Merge, want) {
 		t.Fatalf("a declaration after the merge = %+v; want it declared beside the bound steps", got)
 	}
@@ -87,6 +91,8 @@ func TestDeclareAndBindSteps(t *testing.T) {
 		{Task: stepsTask, Source: "gordon", Kind: "step", Author: "agent", Detail: "declared",
 			Body: "just onboard-apply plan\njust onboard-apply apply x=1 (after ArgoCD synced gordon)"},
 		{Task: stepsTask, Source: "gordon", Kind: "step", Author: "agent", Detail: "declared", Body: "just next"},
+		{Task: stepsTask, Source: "gordon", Kind: "step", Author: "agent", Detail: "declared",
+			Body: "make -C ops onboard-apply plan"},
 	}
 	if got := entries(t, dbURL); !reflect.DeepEqual(got, declared) {
 		t.Fatalf("entries\n%+v\nwant\n%+v", got, declared)

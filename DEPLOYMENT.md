@@ -4505,7 +4505,8 @@ are off, the tool refuses and `run-steps` answers `post-merge-steps-off`):
   declares, `max_args` (16) the most a recipe's `max_args` may be,
   `max_arg_length` (200) bytes in one argument, `max_log_bytes` (64 KiB)
   of a step's log on the transcript. 0 is the default; a negative value
-  or one over the bound refuses the worker.
+  or one over the bound refuses the worker, as does a `max_log_bytes`
+  under 1 KiB.
 - A recipe name is 1 to 63 of `[a-z0-9_-]` starting with `[a-z0-9]`;
   `projects` are the projects whose tasks may declare it. `min_args` and
   `max_args` (0 to `limits.max_args`, `min_args` not above `max_args`)
@@ -4514,7 +4515,8 @@ are off, the tool refuses and `run-steps` answers `post-merge-steps-off`):
   an option), whatever its recipe says. `args` (optional, at most
   `max_args` entries) is a rule per position, the first for the first
   argument: `pattern`, a Go regular expression the whole argument must
-  match (Gordon anchors it, at most 1024 characters), or `enum`, the
+  match (Gordon anchors it; it must compile on its own; at most 1024
+  characters), or `enum`, the
   values it may take (each one the floor admits), not both; `{}` or an
   argument past the list needs the floor alone. Gordon checks the
   arguments at declaration and again when the step is dispatched: a rule
@@ -4527,7 +4529,10 @@ are off, the tool refuses and `run-steps` answers `post-merge-steps-off`):
   and its ArgoCD condition holds. The go is asked once per merge, at the
   first step whose recipe requires it, and holds for every step after
   that one; the steps before it run without it. A failed step always
-  waits for a new go, whatever its recipe.
+  waits for a new go, whatever its recipe. Nobody approves the arguments
+  of a step that runs without the go, so such a recipe needs a `pattern`
+  or `enum` rule for each of its `max_args` positions: one left to the
+  floor refuses the worker.
 - Each recipe names its own execution profile: a ServiceAccount, the
   `post-merge-step` capability (writing; only a recipe's profile may grant
   it, and only to a step run), any of the installation's capabilities
