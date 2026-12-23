@@ -195,7 +195,8 @@ func sqlList(values []string) string {
 // (webTokenInsert, webTokenUpdate), the tags (webTagInsert,
 // webTagUpdate, webTaskTagInsert), the creation of a project's chat task
 // (projectChatFunction), and the notifications' read mark
-// and the push subscriptions (webPushGrants).
+// and the push subscriptions (webPushGrants), and the page views
+// (webPageViewGrants).
 func webGrants(name, revoke, usage string) []string {
 	if name == "" {
 		return nil
@@ -227,5 +228,5 @@ func webGrants(name, revoke, usage string) []string {
 		"GRANT INSERT (" + webChunkInsert + ") ON task_attachment_chunks TO " + role,
 		// A project's chat task, created on its first read (ProjectChatTask).
 		"GRANT EXECUTE ON FUNCTION " + projectChatFunction + " TO " + role,
-	}, webPushGrants(role)...)
+	}, append(webPushGrants(role), webPageViewGrants(role)...)...)
 }

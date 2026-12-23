@@ -1,0 +1,21 @@
+[
+	"/board",
+	"/board/:project",
+	"/builds",
+	"/chat",
+	"/chat/:project",
+	"/help",
+	"/inbox",
+	"/list",
+	"/list/:project",
+	"/new",
+	"/pods",
+	"/projects/new",
+	"/search",
+	"/settings",
+	"/settings/:project",
+	"/tasks/:id",
+	"/tasks/:id/cost",
+	"/tasks/:id/graph",
+	"/tasks/:id/history"
+]

@@ -92,6 +92,8 @@ type Store struct {
 	Notes []store.Notification
 	// PushSubs are the push subscriptions, in the order stored.
 	PushSubs []store.PushSubscription
+	// PageViews are the page views counted, in order.
+	PageViews []PageView
 	// Editors are who made each description change, in order.
 	Editors []string
 	// Reads counts the calls of each method.

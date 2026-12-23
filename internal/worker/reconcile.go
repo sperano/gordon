@@ -26,7 +26,8 @@ type Pass interface {
 // of crashed or stalled workers (a running action becomes ambiguous, to be
 // recovered), cancels the pending actions whose prerequisite failed or was
 // cancelled, refreshes the queue depth and age gauges, drops stored
-// bodies and built Tasks, and agent sessions, past their retention, then
+// bodies and built Tasks, agent sessions and the web app's page views,
+// past their retention, then
 // runs its Passes. A
 // failed pass does not stop the next one; the run fails if any did.
 type Reconciler struct {
@@ -40,6 +41,9 @@ type Reconciler struct {
 	Passes              []Pass
 	Metrics             *metrics.Metrics
 	Log                 *slog.Logger
+	// Now is the clock the page views' retention counts from (time.Now
+	// when nil).
+	Now func() time.Time
 }
 
 // Once runs one reconciliation.
@@ -116,7 +120,18 @@ func (r *Reconciler) checkStats(ctx context.Context) error {
 
 // prune runs each retention whatever another's outcome.
 func (r *Reconciler) prune(ctx context.Context) error {
-	return errors.Join(r.pruneBodies(ctx), r.pruneSessions(ctx), r.pruneChecks(ctx))
+	return errors.Join(r.pruneBodies(ctx), r.pruneSessions(ctx), r.pruneChecks(ctx), r.prunePageViews(ctx))
+}
+
+// prunePageViews deletes the web app's page views past
+// pageview.RetentionDays.
+func (r *Reconciler) prunePageViews(ctx context.Context) error {
+	now := time.Now
+	if r.Now != nil {
+		now = r.Now
+	}
+	_, err := r.Store.PrunePageViews(ctx, now())
+	return err
 }
 
 // pruneChecks deletes the unfinished check runs no readiness read
