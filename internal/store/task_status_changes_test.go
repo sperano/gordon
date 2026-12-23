@@ -53,8 +53,9 @@ func TestTaskStatusChangesRecordEveryStatusWrite(t *testing.T) {
 	if err := ws.ChangeRunStatus(ctx, 0, route.StatusChange{TaskID: id, Status: route.StatusRunning}); err != nil {
 		t.Fatal(err)
 	}
-	var running time.Time
-	storetest.QueryRow(t, dbURL, `SELECT updated_at FROM tasks WHERE id = $1`, []any{id}, &running)
+	var running, runningBy time.Time
+	storetest.QueryRow(t, dbURL, `SELECT updated_at, clock_timestamp() FROM tasks WHERE id = $1`, []any{id},
+		&running, &runningBy)
 	if err := ws.ChangeRunStatus(ctx, 0, route.StatusChange{TaskID: id, Status: route.StatusRunning}); err != nil {
 		t.Fatal(err)
 	}
@@ -62,14 +63,20 @@ func TestTaskStatusChangesRecordEveryStatusWrite(t *testing.T) {
 	if err := ws.CloseGordonTask(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	var closed time.Time
-	storetest.QueryRow(t, dbURL, `SELECT updated_at FROM tasks WHERE id = $1`, []any{id}, &closed)
+	var closed, closedBy time.Time
+	storetest.QueryRow(t, dbURL, `SELECT updated_at, clock_timestamp() FROM tasks WHERE id = $1`, []any{id},
+		&closed, &closedBy)
 	got := statusChanges(t, dbURL, id)
-	// A write's change is no earlier than its transaction's start (the
-	// row's updated_at): its time is when it wrote the row.
-	for i, start := range map[int]time.Time{1: running, 2: closed} {
-		if i < len(got) && got[i].At.Before(start) {
-			t.Errorf("change %d at %v, before its transaction's start %v", i, got[i].At, start)
+	// A write's change lies between its transaction's start (the row's
+	// updated_at) and a clock read after the write committed: its time
+	// is when it wrote the row.
+	bounds := []struct {
+		change     int
+		start, end time.Time
+	}{{1, running, runningBy}, {2, closed, closedBy}}
+	for _, b := range bounds {
+		if b.change < len(got) && (got[b.change].At.Before(b.start) || got[b.change].At.After(b.end)) {
+			t.Errorf("change %d at %v, outside its write's window [%v, %v]", b.change, got[b.change].At, b.start, b.end)
 		}
 	}
 	if len(got) == 3 {
