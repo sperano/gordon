@@ -19,8 +19,9 @@ import (
 // image's maxAttempts; the last failure is recorded
 // failed with reason retry-exhausted. It is not retried when a newer head
 // of its branch is already pending: that row builds instead. A manual
-// build is never retried. ErrNotRunning when the build is not running or
-// result names another Task than the build's.
+// build is retried the same way, but only when result's FailureClass is
+// Transient; any other failure is final. ErrNotRunning when the build is
+// not running or result names another Task than the build's.
 func (s *Scheduler) Completed(ctx context.Context, buildID string, result Result) error {
 	state, ok := finalStates[result.Status]
 	if !ok {
