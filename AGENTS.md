@@ -40,9 +40,24 @@ permissions, database roles, or deployment behaviour.
   Colors live only in `web/src/app.css`, as `light-dark()` tokens; a new
   pair drawn on the page gets a row in `src/lib/tokens.test.ts`.
 
+- Changes under `tui/` (the Rust terminal client) also require, in `tui/`:
+
+  ```sh
+  cargo fmt --check
+  cargo clippy --all-targets -- -D warnings
+  cargo test
+  ```
+
+  A changed GraphQL operation rewrites `tui/testdata/operations.graphql`
+  (`UPDATE_OPERATIONS=1 cargo test`); commit it, and run `go test
+  ./internal/webapi`, which validates it against the schema. A schema
+  change that fails that test breaks the terminal client: fix the client
+  in the same change.
+
 - `.github/workflows/test.yml` runs `gofmt` and `scripts/test-postgres.sh`
   on every pull request and every push to `main`; its `test` job is meant
-  to be the required check (a branch ruleset the owner applies).
+  to be the required check (a branch ruleset the owner applies). Its `tui`
+  job runs the terminal client's checks.
 
 - Most pull requests edit `README.md`, `DEPLOYMENT.md` and the grant lists,
   so keep them merge-friendly: README's package lists and DEPLOYMENT.md's

@@ -37,3 +37,5 @@ go.work.sum
 # placeholder that keeps go:embed compiling without Node is tracked.
 /internal/web/dist/*
 !/internal/web/dist/.gitkeep
+# The terminal client's Cargo build output.
+/tui/target

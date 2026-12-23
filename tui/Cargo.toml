@@ -1,0 +1,40 @@
+[package]
+name = "gordon-tui"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "A terminal client for Gordon: the inbox, the board, task threads with their live run, and the ask lane"
+license-file = "../LICENSE"
+publish = false
+
+[[bin]]
+name = "gordon-tui"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.6", features = ["derive", "env"] }
+crossterm = { version = "0.29", features = ["event-stream"] }
+eventsource-stream = "0.2.3"
+futures-util = "0.3"
+ratatui = "0.30"
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+textwrap = "0.16"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "signal"] }
+url = "2.5"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+wiremock = "0.6"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "test-util"] }
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+# Doc comments name parameters in prose, and clap shows them as help text.
+doc_markdown = "allow"
+# Tests assert emptiness with assert!, which names the expression on failure.
+assert_is_empty = "allow"

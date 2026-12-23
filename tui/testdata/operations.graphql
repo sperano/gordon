@@ -1,0 +1,21 @@
+# The GraphQL operations gordon-tui sends, written by its tests
+# (UPDATE_OPERATIONS=1 cargo test rewrites it); Gordon's
+# internal/webapi tests validate them against the schema.
+
+query Inbox { inbox { waitingOnYou { id project title status mode agent updatedAt } awaitingApproval { id project title status mode agent updatedAt } readyToMerge { id project title status mode agent updatedAt } review { id project title status mode agent updatedAt } } }
+
+query Board($project: String) { board(project: $project) { project columns { status total tasks { id project title status mode agent updatedAt } } needsApproval { total tasks { id project title status mode agent updatedAt } } } }
+
+query Task($id: ID!) { task(id: $id) { id project title status mode agent kind messageModes description descriptionFormat pullRequests { repository number url } transcript(limit: 200) { entries { id at source kind author detail ref body key } next } } }
+
+query Transcript($id: ID!, $after: ID) { task(id: $id) { transcript(after: $after, limit: 200) { entries { id at source kind author detail ref body key } next } } }
+
+query Projects { projects }
+
+query ChatProjects { chatProjects }
+
+query GlobalChat { globalChat { id } }
+
+mutation OpenProjectChat($project: String!) { openProjectChat(project: $project) { id project session variant } }
+
+mutation SendMessage($id: ID!, $key: String!, $mode: MessageMode!, $text: String!) { sendMessage(id: $id, key: $key, mode: $mode, text: $text) { task command duplicate } }

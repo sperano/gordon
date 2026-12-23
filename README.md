@@ -1169,6 +1169,11 @@ labels, ntfy and auto-merge.
   task as parent, sent as `createTask` with `branchedFrom`; the message then
   shows the branch as waiting, being created, refused, or linked to the
   subtask, read from the entries Gordon adds to the parent's thread.
+- `tui/`: `gordon-tui`, a terminal client (Rust, ratatui) of the API
+  on the token listener; `tui/README.md` has its usage and checks. Its
+  GraphQL operations are kept in `tui/testdata/operations.graphql`,
+  which `internal/webapi`'s `TestTerminalClientOperationsFitTheSchema`
+  validates against the schema and the complexity bound.
 - `internal/metrics`, `internal/logging`: Prometheus metrics with fixed
   label sets; JSON logs with redaction.
 - `internal/config`, `internal/app`, `cmd/gordon`: Environment
@@ -1179,6 +1184,7 @@ labels, ntfy and auto-merge.
 ```sh
 go build ./... && go vet ./... && go test ./...
 (cd web && npm ci && npm run check && npm test && npm run build)
+(cd tui && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test)
 ```
 
 The Go checks pass without Node: the embedded app is then the
