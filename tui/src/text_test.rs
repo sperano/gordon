@@ -41,3 +41,20 @@ fn clip_to_marks_the_cut_within_max() {
     assert_eq!(clip_to("héllo world", 5), "héll…");
     assert_eq!(clip_to("abc", 0), "");
 }
+
+#[test]
+fn html_with_a_tag_past_the_bound_keeps_the_rest() {
+    let long = format!("<{}>x", "a".repeat(MAX_TAG_CHARS + 1));
+    assert_eq!(html_to_text(&long), long);
+    let at_bound = format!("<{}>x", "a".repeat(MAX_TAG_CHARS));
+    assert_eq!(html_to_text(&at_bound), "x");
+    assert_eq!(html_to_text("<p>a</p>"), "a");
+}
+
+#[test]
+fn printable_drops_control_characters_but_newline_and_tab() {
+    assert_eq!(
+        printable("a\x1b[31mb\x07\r\n\tc\u{7f}\u{9b}d"),
+        "a[31mb\n\tcd"
+    );
+}

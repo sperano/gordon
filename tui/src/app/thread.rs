@@ -2,6 +2,7 @@
 //! its event stream (entries, the summary, the followed runs, the ask
 //! drafts), and the reply box.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashSet};
 
 use crate::api::model::{Draft, RunEventData, RunStream, Task, TaskSummary, TranscriptEntry};
@@ -41,8 +42,12 @@ pub struct Compose {
     /// The index of the mode in the task's message modes.
     pub mode: usize,
     /// The idempotency key of this text's send: kept across a retry after
-    /// a failure, so a send whose answer was lost is decided once.
+    /// a transient failure while the text and mode are unchanged, so a send
+    /// whose answer was lost is decided once; a refusal, or an edit before
+    /// the retry, takes a new key.
     pub key: String,
+    /// The text and mode last sent under key: None until a send.
+    pub sent: Option<(String, usize)>,
     /// A send in flight.
     pub sending: bool,
 }
@@ -69,6 +74,12 @@ pub struct TaskView {
     /// Lines scrolled up from the bottom of each pane: 0 follows the tail.
     pub thread_scroll: usize,
     pub run_scroll: usize,
+    /// The most lines each pane scrolls up, as last drawn (its lines past
+    /// its height): the scroll keys stop there. Written by the view.
+    pub thread_max: Cell<usize>,
+    pub run_max: Cell<usize>,
+    /// The read found no such task.
+    pub gone: bool,
     pub focus: Focus,
     pub compose: Option<Compose>,
 }
@@ -89,6 +100,9 @@ impl TaskView {
             stream: None,
             thread_scroll: 0,
             run_scroll: 0,
+            thread_max: Cell::new(0),
+            run_max: Cell::new(0),
+            gone: false,
             focus: Focus::Thread,
             compose: None,
         }
@@ -173,6 +187,24 @@ impl TaskView {
         }
     }
 
+    /// Scrolls the focused pane up by lines (down when negative), within
+    /// its content as last drawn.
+    pub fn scroll_by(&mut self, lines: isize) {
+        let (scroll, max) = match self.focus {
+            Focus::Thread => (&mut self.thread_scroll, self.thread_max.get()),
+            Focus::Run => (&mut self.run_scroll, self.run_max.get()),
+        };
+        *scroll = scroll.saturating_add_signed(lines).min(max);
+    }
+
+    /// Follows the focused pane's tail again.
+    pub fn scroll_to_tail(&mut self) {
+        match self.focus {
+            Focus::Thread => self.thread_scroll = 0,
+            Focus::Run => self.run_scroll = 0,
+        }
+    }
+
     /// The modes the reply box offers: the task's.
     pub fn modes(&self) -> &[String] {
         self.task
@@ -195,6 +227,7 @@ impl TaskView {
             text: String::new(),
             mode,
             key,
+            sent: None,
             sending: false,
         });
         true

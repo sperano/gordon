@@ -119,7 +119,10 @@ fn chats_open_the_global_chat_or_a_projects() {
 
 #[test]
 fn task_keys_scroll_the_focused_pane_and_esc_goes_back() {
+    const THREAD_MAX: usize = 3 * PAGE_LINES;
     let mut a = on_task(&["ASK"]);
+    a.task.as_ref().unwrap().thread_max.set(THREAD_MAX);
+    a.task.as_ref().unwrap().run_max.set(THREAD_MAX);
     press(&mut a, KeyCode::Char('k'));
     press(&mut a, KeyCode::PageUp);
     assert_eq!(a.task.as_ref().unwrap().thread_scroll, 1 + PAGE_LINES);
@@ -153,6 +156,28 @@ fn task_keys_scroll_the_focused_pane_and_esc_goes_back() {
         vec![Effect::StopFollow, Effect::LoadInbox]
     );
     assert_eq!(a.screen, Screen::Inbox);
+}
+
+/// Scrolling stops at the top of the pane as last drawn, so the first
+/// key back down moves it.
+#[test]
+fn scrolling_past_the_top_stops_there() {
+    const MAX: usize = 4;
+    let mut a = on_task(&["ASK"]);
+    a.task.as_ref().unwrap().thread_max.set(MAX);
+    press(&mut a, KeyCode::PageUp);
+    press(&mut a, KeyCode::PageUp);
+    press(&mut a, KeyCode::Up);
+    assert_eq!(a.task.as_ref().unwrap().thread_scroll, MAX);
+    press(&mut a, KeyCode::Down);
+    assert_eq!(a.task.as_ref().unwrap().thread_scroll, MAX - 1);
+    a.task.as_ref().unwrap().thread_max.set(0);
+    press(&mut a, KeyCode::Up);
+    assert_eq!(
+        a.task.as_ref().unwrap().thread_scroll,
+        0,
+        "a pane that fits does not scroll"
+    );
 }
 
 #[test]

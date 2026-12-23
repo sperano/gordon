@@ -11,6 +11,7 @@ use crate::api::model::TranscriptEntry;
 use crate::api::{ApiError, Client, ops};
 use crate::app::Chat;
 use crate::stream::{self, Event, Status, Update};
+use crate::text::printable;
 
 /// The mode an ask is sent in.
 pub const ASK_MODE: &str = "ASK";
@@ -188,25 +189,37 @@ async fn watch(
     out: &mut impl Write,
 ) -> Result<(), AskError> {
     let (tx, mut rx) = mpsc::channel(STREAM_QUEUE);
-    let follow = tokio::spawn(stream::follow(c, task, cursor, tx));
-    let result = loop {
+    let _follow = AbortOnDrop(tokio::spawn(stream::follow(c, task, cursor, tx)));
+    loop {
         let Some(u) = rx.recv().await else {
-            break Err(AskError::Stopped("the stream closed".into()));
+            return Err(AskError::Stopped("the stream closed".into()));
         };
         if let Some(r) = decide(&mut w, u, out) {
-            break r;
+            return r;
         }
-    };
-    follow.abort();
-    result
+    }
 }
 
-/// Applies u: Some once the ask is decided.
+/// Aborts its task when dropped: on every way out of watch, a timeout's
+/// drop of the future included.
+struct AbortOnDrop<T>(tokio::task::JoinHandle<T>);
+
+impl<T> Drop for AbortOnDrop<T> {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// Applies u, writing the reply's printable text: Some once the ask is
+/// decided.
 fn decide(w: &mut Watcher, u: Update, out: &mut impl Write) -> Option<Result<(), AskError>> {
     for step in w.on(u) {
         match step {
             Step::Print(s) => {
-                if let Err(e) = out.write_all(s.as_bytes()).and_then(|()| out.flush()) {
+                if let Err(e) = out
+                    .write_all(printable(&s).as_bytes())
+                    .and_then(|()| out.flush())
+                {
                     return Some(Err(AskError::Output(e.to_string())));
                 }
             }

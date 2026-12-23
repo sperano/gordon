@@ -1,5 +1,7 @@
 //! The task page: its header, its thread, its live run and the reply box.
 
+use std::cell::Cell;
+
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Style, Stylize};
@@ -17,11 +19,16 @@ const COMPOSE_ROWS: u16 = 6;
 /// The run pane's share of the page, in percent, while a run is followed.
 const RUN_PANE_PERCENT: u16 = 40;
 
-/// Draws the page of t, or that it is being read.
+/// Draws the page of t, or that it is being read, or that it is gone.
 pub fn draw(frame: &mut Frame, area: Rect, t: Option<&TaskView>) {
     let Some(t) = t else { return };
     let Some((title, status, mode, agent)) = t.header() else {
-        let reading = Paragraph::new(format!("Reading task {}…", t.id)).block(Block::bordered());
+        let what = if t.gone {
+            format!("No task {}. Esc goes back.", t.id)
+        } else {
+            format!("Reading task {}…", t.id)
+        };
+        let reading = Paragraph::new(what).block(Block::bordered());
         frame.render_widget(reading, area);
         return;
     };
@@ -55,7 +62,7 @@ fn panes(frame: &mut Frame, area: Rect, t: &TaskView) {
             area,
             " Thread ",
             all,
-            t.thread_scroll,
+            (t.thread_scroll, &t.thread_max),
             t.focus == Focus::Thread,
         );
         return;
@@ -71,7 +78,7 @@ fn panes(frame: &mut Frame, area: Rect, t: &TaskView) {
         thread,
         " Thread ",
         all,
-        t.thread_scroll,
+        (t.thread_scroll, &t.thread_max),
         t.focus == Focus::Thread,
     );
     let ended = if p.ended.is_empty() {
@@ -81,7 +88,14 @@ fn panes(frame: &mut Frame, area: Rect, t: &TaskView) {
     };
     let title = format!(" Run {} · {ended} ", p.name);
     let all = run_lines(p, inner_width(run));
-    pane(frame, run, &title, all, t.run_scroll, t.focus == Focus::Run);
+    pane(
+        frame,
+        run,
+        &title,
+        all,
+        (t.run_scroll, &t.run_max),
+        t.focus == Focus::Run,
+    );
 }
 
 fn compose_box(frame: &mut Frame, area: Rect, t: &TaskView) {
@@ -157,10 +171,11 @@ fn pane(
     area: Rect,
     title: &str,
     all: Vec<Line<'static>>,
-    scroll: usize,
+    (scroll, max): (usize, &Cell<usize>),
     focused: bool,
 ) {
     let height = usize::from(area.height.saturating_sub(2));
+    max.set(all.len().saturating_sub(height));
     let border = if focused {
         Style::new().cyan()
     } else {

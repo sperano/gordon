@@ -12,9 +12,11 @@ use super::{ApiError, Client};
 /// The fields of a task row.
 const SUMMARY_FIELDS: &str = "id project title status mode agent updatedAt";
 
-/// The entries one transcript read returns (the web app's page).
+/// The entries one transcript read returns: this client's own page, a
+/// fifth of the web app's (`PAGE_LIMIT` in web/src/lib/thread.ts).
 pub const TRANSCRIPT_PAGE: u32 = 200;
-/// The most transcript pages a task page reads: five, as the web app.
+/// The most transcript pages a task page reads: five pages, as the web
+/// app reads, though of fewer entries.
 pub const MAX_TRANSCRIPT_PAGES: usize = 5;
 
 const ENTRY_FIELDS: &str = "id at source kind author detail ref body key";

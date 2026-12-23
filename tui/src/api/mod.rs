@@ -93,7 +93,7 @@ impl Client {
 
     /// The GET request of task's event stream, resumed after cursor.
     pub fn task_events(&self, task: &str, cursor: Option<&str>) -> reqwest::RequestBuilder {
-        let url = self.server.join(&format!("api/tasks/{task}/events"));
+        let url = self.server.join_segments(&["api", "tasks", task, "events"]);
         let mut req = self
             .stream_http
             .get(url)

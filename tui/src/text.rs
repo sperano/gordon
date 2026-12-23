@@ -44,6 +44,15 @@ fn decode_entities(s: &str) -> String {
         .replace("&amp;", "&")
 }
 
+/// text without control characters but newline and tab: an escape
+/// sequence in an agent's reply (a title, a clipboard write, a cursor
+/// move) does not reach the terminal, only its printable rest.
+pub fn printable(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .collect()
+}
+
 /// An RFC 3339 time as `YYYY-MM-DD HH:MM` (UTC as Gordon writes it);
 /// anything shorter as it is.
 pub fn short_time(rfc3339: &str) -> String {

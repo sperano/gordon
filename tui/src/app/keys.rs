@@ -116,16 +116,12 @@ impl App {
             return vec![];
         };
         let has_runs = !t.runs.is_empty();
-        let scroll = match t.focus {
-            Focus::Thread => &mut t.thread_scroll,
-            Focus::Run => &mut t.run_scroll,
-        };
         match code {
-            KeyCode::Up | KeyCode::Char('k') => *scroll += 1,
-            KeyCode::Down | KeyCode::Char('j') => *scroll = scroll.saturating_sub(1),
-            KeyCode::PageUp => *scroll += PAGE_LINES,
-            KeyCode::PageDown => *scroll = scroll.saturating_sub(PAGE_LINES),
-            KeyCode::End | KeyCode::Char('G') => *scroll = 0,
+            KeyCode::Up | KeyCode::Char('k') => t.scroll_by(1),
+            KeyCode::Down | KeyCode::Char('j') => t.scroll_by(-1),
+            KeyCode::PageUp => t.scroll_by(page()),
+            KeyCode::PageDown => t.scroll_by(-page()),
+            KeyCode::End | KeyCode::Char('G') => t.scroll_to_tail(),
             KeyCode::Tab if has_runs => {
                 t.focus = if t.focus == Focus::Thread {
                     Focus::Run
@@ -166,8 +162,11 @@ impl App {
         vec![]
     }
 
-    /// Sends the reply box's text in its mode, under its key.
+    /// Sends the reply box's text in its mode, under its key; a new key
+    /// when the text or mode differs from what the key was sent with, so
+    /// an edit after a failure is not dropped as the first send's duplicate.
     fn send(&mut self) -> Vec<Effect> {
+        let new_key = self.new_key;
         let Some(t) = self.task.as_mut() else {
             return vec![];
         };
@@ -185,6 +184,11 @@ impl App {
         if text.is_empty() {
             return vec![];
         }
+        let attempt = (text.clone(), c.mode);
+        if c.sent.as_ref().is_some_and(|s| *s != attempt) {
+            c.key = new_key();
+        }
+        c.sent = Some(attempt);
         c.sending = true;
         self.status = format!("sending {}…", mode.to_ascii_lowercase());
         vec![Effect::Send {

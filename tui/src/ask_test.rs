@@ -271,3 +271,64 @@ fn a_reply_that_cannot_be_written_fails() {
     let r = decide(&mut w, draft("ask/s/1", "Hi"), &mut Broken);
     assert_eq!(r, Some(Err(AskError::Output("broken pipe".into()))));
 }
+
+#[test]
+fn a_reply_reaches_the_terminal_without_its_control_characters() {
+    let mut w = watcher();
+    w.on(ev("owner_message", "why?", MESSAGE_KEY));
+    let mut out = Vec::new();
+    let body = "Hi\x1b]52;c;ZXZpbA==\x07 there\x1b[2J\u{9b}0m\n\tok";
+    assert_eq!(decide(&mut w, draft("ask/s/1", body), &mut out), None);
+    assert_eq!(
+        String::from_utf8(out).unwrap(),
+        "Hi]52;c;ZXZpbA== there[2J0m\n\tok"
+    );
+}
+
+/// The guard aborts the task it holds when dropped, as a timeout drops
+/// watch: the task's sender goes, so recv ends.
+#[tokio::test]
+async fn abort_on_drop_ends_the_task_it_holds() {
+    const BOUND: Duration = Duration::from_secs(5);
+    let (tx, mut rx) = mpsc::channel::<()>(1);
+    let guard = AbortOnDrop(tokio::spawn(async move {
+        let _tx = tx;
+        std::future::pending::<()>().await;
+    }));
+    drop(guard);
+    assert_eq!(tokio::time::timeout(BOUND, rx.recv()).await, Ok(None));
+}
+
+#[test]
+fn ask_errors_read_as_the_cli_prints_them() {
+    let cases = [
+        (AskError::NoTask("151".into()), "no task 151"),
+        (
+            AskError::NoAsk {
+                task: "151".into(),
+                modes: "do, note".into(),
+            },
+            "task 151 takes no ask (it takes: do, note)",
+        ),
+        (
+            AskError::Refused("The ask lane is off.".into()),
+            "Gordon refused the ask: The ask lane is off.",
+        ),
+        (
+            AskError::Stopped("the task is gone".into()),
+            "the stream ended before the reply: the task is gone",
+        ),
+        (AskError::Timeout(600), "no reply within 600 s"),
+        (
+            AskError::Output("broken pipe".into()),
+            "cannot write the reply: broken pipe",
+        ),
+        (
+            AskError::Api(ApiError::Transport("reset".into())),
+            "cannot reach Gordon: reset",
+        ),
+    ];
+    for (e, want) in cases {
+        assert_eq!(e.to_string(), want);
+    }
+}

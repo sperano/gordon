@@ -197,25 +197,25 @@ async fn unavailable_doubles_the_wait_and_retry_after_is_honoured() {
     );
 }
 
+/// An unreadable event stops the stream rather than reconnecting past
+/// it: a resume after its id would never deliver it.
 #[tokio::test]
-async fn unknown_events_are_skipped_and_unreadable_ones_reconnect() {
+async fn unknown_events_are_skipped_and_an_unreadable_one_stops() {
     let s = MockServer::start().await;
-    let body = "event: hologram\ndata: {}\n\nevent: entry\ndata: {\n\n";
+    let body = "event: hologram\ndata: {}\n\nid: 6\nevent: entry\ndata: {\n\n";
     Mock::given(path(EVENTS))
         .respond_with(sse(body))
-        .up_to_n_times(1)
+        .expect(1)
         .mount(&s)
         .await;
-    Mock::given(path(EVENTS))
-        .respond_with(gone())
-        .mount(&s)
-        .await;
-    let (got, _) = run(&s, None).await;
+    let (got, waits) = run(&s, None).await;
+    assert_eq!(got.len(), 3, "{got:?}");
+    assert_eq!(got[..2], [status(Status::Connecting), status(Status::Open)]);
     assert!(
-        matches!(&got[2], Update::Status(Status::Retrying { reason, .. }) if reason.starts_with("unreadable entry event: ")),
+        matches!(&got[2], Update::Status(Status::Stopped(why)) if why.starts_with("unreadable entry event: ")),
         "{got:?}"
     );
-    assert_eq!(got.len(), 5, "{got:?}");
+    assert!(waits.is_empty(), "{waits:?}");
 }
 
 #[tokio::test]

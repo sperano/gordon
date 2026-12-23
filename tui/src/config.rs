@@ -79,6 +79,19 @@ impl Server {
             .expect("a relative path joins any base URL")
     }
 
+    /// segments under the base, each percent-encoded as one path segment:
+    /// a '/', '?' or '#' in one stays inside it. A segment of dots alone
+    /// ('.', '..') is still resolved, as the URL standard says; the task
+    /// ids joined are the server's own, never one.
+    pub fn join_segments(&self, segments: &[&str]) -> Url {
+        let mut url = self.0.clone();
+        url.path_segments_mut()
+            .expect("an http(s) base has path segments")
+            .pop_if_empty()
+            .extend(segments);
+        url
+    }
+
     /// The host, for messages.
     pub fn host(&self) -> &str {
         self.0.host_str().unwrap_or_default()

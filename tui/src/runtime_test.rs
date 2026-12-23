@@ -136,6 +136,10 @@ async fn followed_updates_carry_the_pages_generation() {
     );
 }
 
+/// How long an aborted stream may take to let its channel go: a missing
+/// abort fails the test here instead of hanging on the held answer.
+const ABORT_BOUND: Duration = Duration::from_secs(5);
+
 /// A stream stopped (or replaced) is aborted: once the executor is gone,
 /// nothing holds the channel open, so recv ends instead of waiting for
 /// the held answer.
@@ -168,5 +172,9 @@ async fn stop_follow_and_a_new_follow_abort_the_stream_followed() {
     e.run(vec![Effect::StopFollow]);
     assert!(e.follow.is_none());
     drop(e);
-    assert!(rx.recv().await.is_none());
+    let closed = tokio::time::timeout(ABORT_BOUND, rx.recv()).await;
+    assert!(
+        matches!(closed, Ok(None)),
+        "the replaced stream was not aborted"
+    );
 }

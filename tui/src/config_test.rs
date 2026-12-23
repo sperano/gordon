@@ -18,6 +18,20 @@ fn server_takes_https_and_ends_in_a_slash() {
 }
 
 #[test]
+fn join_segments_keeps_each_segment_inside_the_path() {
+    let s = Server::parse("https://gordon.example/base", false).unwrap();
+    assert_eq!(
+        s.join_segments(&["api", "tasks", "7", "events"]).as_str(),
+        "https://gordon.example/base/api/tasks/7/events"
+    );
+    assert_eq!(
+        s.join_segments(&["api", "tasks", "a?b/../x#y", "events"])
+            .as_str(),
+        "https://gordon.example/base/api/tasks/a%3Fb%2F..%2Fx%23y/events"
+    );
+}
+
+#[test]
 fn server_refuses_plain_http_but_to_loopback() {
     assert_eq!(
         Server::parse("http://gordon.lan:8443", false),

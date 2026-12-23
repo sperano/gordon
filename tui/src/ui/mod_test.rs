@@ -83,6 +83,14 @@ fn an_empty_list_says_so_and_an_error_shows_in_the_status_line() {
 }
 
 #[test]
+fn a_status_wider_than_the_line_is_cut_without_the_keys() {
+    let mut a = app();
+    a.status = "x".repeat(usize::from(WIDTH) + 20);
+    let want = format!("{}…", "x".repeat(usize::from(WIDTH) - 1));
+    assert_eq!(screen(&a)[HEIGHT as usize - 1], want);
+}
+
+#[test]
 fn board_and_chats_titles() {
     let mut a = app();
     a.screen = Screen::Board;
@@ -101,6 +109,36 @@ fn a_task_not_read_yet_says_so() {
     let mut a = app();
     a.open_task("77".into());
     assert!(has(&screen(&a), "Reading task 77…"));
+}
+
+#[test]
+fn a_task_that_is_gone_says_so_instead_of_reading() {
+    let mut a = app();
+    a.open_task("404".into());
+    a.update(Msg::Task(1, Ok(None)));
+    let rows = screen(&a);
+    assert!(has(&rows, "No task 404. Esc goes back."), "{rows:#?}");
+    assert!(!has(&rows, "Reading task"), "{rows:#?}");
+}
+
+/// The thread of on_task is six lines (the description's three, the
+/// entry's three); each added entry is three more. The pane shows the
+/// screen's rows less the tab bar, the status line, the two-row header
+/// and its borders.
+#[test]
+fn drawing_records_how_far_the_thread_scrolls() {
+    const ENTRIES: usize = 30;
+    const LINES: usize = 6 + 3 * ENTRIES;
+    const PANE_ROWS: usize = HEIGHT as usize - 1 - 1 - 2 - 2;
+    let mut a = on_task(&["ASK"]);
+    screen(&a);
+    assert_eq!(a.task.as_ref().unwrap().thread_max.get(), 0, "it fits");
+    let t = a.task.as_mut().unwrap();
+    for i in 0..ENTRIES {
+        t.apply(Event::Entry(entry(&format!("e{i}"), "comment", "e", None)));
+    }
+    screen(&a);
+    assert_eq!(a.task.as_ref().unwrap().thread_max.get(), LINES - PANE_ROWS);
 }
 
 #[test]

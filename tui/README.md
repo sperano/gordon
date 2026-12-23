@@ -38,9 +38,10 @@ The inbox and the board are read again every 30 s while shown (they
 have no stream). A task page reads up to five transcript pages, then
 follows the stream after the last entry; it reconnects as the web app
 does (3 s, doubling to 30 s, a 429's `Retry-After` honoured) and stops
-on a refused token or a task gone. A send that fails without an answer
-keeps its text and its idempotency key, so `Enter` retries it and Gordon
-decides it once.
+on a refused token, a task gone or an event it cannot read (`r` reads
+the page again). A send that fails without an answer keeps its text and
+its idempotency key, so `Enter` retries it and Gordon decides it once;
+editing the text or changing the mode before the retry takes a new key.
 
 ### The ask lane from a shell
 
@@ -50,7 +51,9 @@ gordon-tui ask --project gordon 'where is the lease fenced?'
 gordon-tui ask --global 'what failed overnight?'
 ```
 
-`ask` sends one `ASK` message, prints the reply as its drafts stream and
+`ask` sends one `ASK` message, prints the reply as its drafts stream
+(without its control characters, so no escape sequence reaches the
+terminal) and
 exits 0 once the reply is recorded; it exits 1 on a refusal (the refused
 command's notice), a task that takes no ask, a stream that ends, or no
 reply within `--timeout` seconds (600 by default). The reply followed is

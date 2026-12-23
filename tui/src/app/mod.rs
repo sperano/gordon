@@ -252,6 +252,7 @@ impl App {
             return vec![];
         };
         let Some((task, truncated)) = r else {
+            page.gone = true;
             self.status = format!("no task {}", page.id);
             return vec![];
         };
@@ -283,6 +284,7 @@ impl App {
             Err(e) if e.is_transient() => format!("not sent ({e}): Enter retries"),
             Err(e) => {
                 c.key = new_key();
+                c.sent = None;
                 format!("refused: {e}")
             }
             Ok(receipt) => {

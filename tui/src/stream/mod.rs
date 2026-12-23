@@ -44,6 +44,8 @@ enum Ended {
     Gone,
     /// The connection broke or the server closed it unannounced.
     Broken(String),
+    /// An event this client cannot read: following on would skip it.
+    Unreadable(String),
     /// The server refused to open it.
     Refused(ApiError),
     /// The reader went away.
@@ -52,7 +54,8 @@ enum Ended {
 
 /// Follows task's stream from cursor (the last entry or event id read,
 /// None for the start), sending every event and status change to tx,
-/// until the task is gone, a refusal no retry lifts, or tx closes.
+/// until the task is gone, an event cannot be read, a refusal no retry
+/// lifts, or tx closes.
 pub async fn follow(
     client: Client,
     task: String,
@@ -85,6 +88,7 @@ pub async fn follow_with<W, F>(
             Ended::Dropped => return,
             Ended::Planned => (Next::Retry(backoff.planned()), None),
             Ended::Gone => (Next::Stop("the task is gone".into()), None),
+            Ended::Unreadable(why) => (Next::Stop(why), None),
             Ended::Broken(why) => (Next::Retry(backoff.failed(None)), Some(why)),
             Ended::Refused(e) => (policy::after_refusal(&e, &mut backoff), Some(e.to_string())),
         };
@@ -139,19 +143,22 @@ async fn connect(
             Ok(ev) => ev,
             Err(e) => return Ended::Broken(e.to_string()),
         };
+        let decoded = match decode::decode(&ev.event, &ev.data) {
+            Ok(d) => d,
+            Err(why) => return Ended::Unreadable(why),
+        };
         if !ev.id.is_empty() {
             *cursor = Some(ev.id.clone());
         }
-        match decode::decode(&ev.event, &ev.data) {
-            Ok(Some(Event::Reconnect)) => return Ended::Planned,
-            Ok(Some(Event::Gone)) => return Ended::Gone,
-            Ok(Some(event)) => {
+        match decoded {
+            Some(Event::Reconnect) => return Ended::Planned,
+            Some(Event::Gone) => return Ended::Gone,
+            Some(event) => {
                 if tx.send(Update::Event(event)).await.is_err() {
                     return Ended::Dropped;
                 }
             }
-            Ok(None) => {}
-            Err(why) => return Ended::Broken(why),
+            None => {}
         }
     }
     Ended::Broken("the stream closed".into())
