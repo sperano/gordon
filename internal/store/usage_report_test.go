@@ -39,12 +39,12 @@ func usageEntry(t *testing.T, dbURL string, task int64, kind, author, detail, re
 }
 
 // usageFixture records two projects' tasks and entries around the
-// window and answers the worker's store.
-func usageFixture(t *testing.T) *store.Store {
+// window and answers the worker's store and its two merged tasks.
+func usageFixture(t *testing.T) (ws *store.Store, merged, second int64) {
 	owner, dbURL := storetest.Open(t)
-	merged := usageTask(t, dbURL, "gordon", "do", "done", usageDay(0, 0), false)
+	merged = usageTask(t, dbURL, "gordon", "do", "done", usageDay(0, 0), false)
 	usageTask(t, dbURL, "gordon", "ask", "backlog", usageDay(1, 0), true)
-	second := usageTask(t, dbURL, "gordon", "do", "done", usageDay(2, 0), false)
+	second = usageTask(t, dbURL, "gordon", "do", "done", usageDay(2, 0), false)
 	usageTask(t, dbURL, "gordon", "do", "done", usageSince.Add(-time.Minute), false) // before the window
 	usageTask(t, dbURL, "gordon", "do", "done", usageUntil, false)                   // after it
 	old := usageTask(t, dbURL, "puckdb", "do", "review", usageDay(-10, 0), false)
@@ -96,7 +96,7 @@ func usageFixture(t *testing.T) *store.Store {
 		storetest.Exec(t, dbURL, `INSERT INTO page_views (route, day, views) VALUES ($1, $2::date, $3)`,
 			v.route, v.day, v.views)
 	}
-	return workerStore(t, owner, dbURL)
+	return workerStore(t, owner, dbURL), merged, second
 }
 
 // TestUsageReport: tasks created in the window by status now (deleted
@@ -106,7 +106,7 @@ func usageFixture(t *testing.T) *store.Store {
 // tasks first merged in it with the medians of what led there, and the
 // page views of its days by route.
 func TestUsageReport(t *testing.T) {
-	ws := usageFixture(t)
+	ws, merged, second := usageFixture(t)
 	got, err := ws.UsageReport(ctx, store.UsageWindow{Since: usageSince, Until: usageUntil, MaxEntryRows: 20})
 	if err != nil {
 		t.Fatal(err)
@@ -145,6 +145,21 @@ func TestUsageReport(t *testing.T) {
 			MedianReviews: 1, MedianOwnerMessages: 1.5, WithBlocking: 1}},
 		// The most viewed first: 4 views, then 2 + 1.
 		PageViews: []store.UsagePageViewCount{{Route: "/tasks/:id", Views: 4}, {Route: "/board", Views: 3}},
+		// Each run end and merged task, none with a stream held.
+		Costs: store.UsageCosts{
+			Generations: []store.UsageGeneration{
+				{Project: "gordon", Variant: "claude-opus", Outcome: "failed"},
+				{Project: "gordon", Variant: "claude-opus", Outcome: "succeeded"},
+				{Project: "gordon", Variant: "claude-opus", Outcome: "succeeded"},
+				{Project: "gordon", Variant: "claude-opus", Outcome: "succeeded"},
+				{Project: "puckdb", Variant: "codex", Outcome: "failed"},
+				{Project: "puckdb", Variant: "codex", Outcome: "stopped"},
+				{Project: "puckdb", Variant: "codex", Outcome: "succeeded"},
+			},
+			Merged:  []store.UsageMergedStreams{{Project: "gordon", TaskID: merged}, {Project: "gordon", TaskID: second}},
+			Streams: []store.RunStreamView{},
+			Usage:   []store.AttemptUsage{},
+		},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("UsageReport =\n%+v\nwant\n%+v", got, want)
@@ -157,7 +172,7 @@ func seconds(v float64) *float64 { return &v }
 // rows only (no page views: they are on no project), and more entry groups than MaxEntryRows keep the largest
 // and say the list was cut; exactly MaxEntryRows groups are not cut.
 func TestUsageReportFiltersAndCaps(t *testing.T) {
-	ws := usageFixture(t)
+	ws, _, _ := usageFixture(t)
 	got, err := ws.UsageReport(ctx, store.UsageWindow{Since: usageSince, Until: usageUntil, Project: "puckdb",
 		MaxEntryRows: 3})
 	if err != nil {

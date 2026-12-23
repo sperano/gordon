@@ -53,8 +53,10 @@ func unviewed(viewed ...string) string {
 // TestUsageReportAnswersTheStoresReport: an ask's call without
 // arguments reads the default window up to now, every project, at most
 // UsageMaxEntries entry groups; seconds become minutes and hours rounded
-// to a tenth, a run group without durations leaves them out, and the
-// page views list every page never viewed at 0 after the store's.
+// to a tenth, a run group without durations leaves them out, as a
+// group without any stream leaves out its cost and tokens (unknown),
+// and the page views list every page never viewed at 0 after the
+// store's.
 func TestUsageReportAnswersTheStoresReport(t *testing.T) {
 	fake := &fakeUsage{report: store.UsageReport{
 		Tasks:            []store.UsageTaskCount{{Project: "gordon", Mode: "do", Status: "done", Count: 4}},
@@ -76,10 +78,12 @@ func TestUsageReportAnswersTheStoresReport(t *testing.T) {
 		`"tasks":[{"project":"gordon","mode":"do","status":"done","count":4}],` +
 		`"entries":[{"project":"gordon","kind":"command","detail":"start","count":9}],"entries_truncated":true,` +
 		`"runs":[{"project":"gordon","variant":"claude-opus","outcome":"succeeded","count":3,` +
-		`"median_minutes":12.6,"p90_minutes":30.1},` +
-		`{"project":"gordon","variant":"codex","outcome":"failed","count":1}],` +
+		`"median_minutes":12.6,"p90_minutes":30.1,"cost_status":"unknown","priced_runs":0},` +
+		`{"project":"gordon","variant":"codex","outcome":"failed","count":1,"cost_status":"unknown",` +
+		`"priced_runs":0}],` +
 		`"merges":[{"project":"gordon","merged":2,"median_hours_to_merge":1.5,"median_runs":1.5,` +
-		`"median_review_verdicts":2,"median_owner_messages":0.5,"with_blocking_verdict":1}],` +
+		`"median_review_verdicts":2,"median_owner_messages":0.5,"with_blocking_verdict":1,` +
+		`"cost_status":"unknown","priced_tasks":0}],` +
 		`"page_views":[{"route":"/tasks/:id","views":7},{"route":"/board","views":2}` + unviewed("/tasks/:id", "/board") +
 		`],"note":` + marshal(usageNote) + `}`
 	if r.IsError || string(r.StructuredContent) != want {
@@ -213,5 +217,92 @@ func TestUsageReportForTheGlobalChatOnly(t *testing.T) {
 		if tl.Name == ToolUsageReport {
 			t.Fatal("a task token lists usage_report")
 		}
+	}
+}
+
+// usageStream is an ended stream uid with attempt a1.
+func usageStream(uid string) store.RunStreamView {
+	return store.RunStreamView{TaskUID: uid, RunName: "run-" + uid, Ended: "run_finished",
+		Attempts: []store.RunAttempt{{ID: "a1"}}}
+}
+
+// sessionUsage is a session-scope total of stream uid's attempt a1.
+func sessionUsage(uid, usage string) store.AttemptUsage {
+	return store.AttemptUsage{TaskUID: uid, Attempt: "a1", Session: json.RawMessage(usage)}
+}
+
+// TestUsageReportCostsRunsAndMerges: a runs group sums its generations'
+// costs and token counters and takes their median, a session-scope
+// runner by its last total and a step-scope one by its steps (neither
+// counted twice); a group whose run reported no usage is unknown, with no
+// tokens; a merged task's cost is its streams' sum, the project's
+// median over its tasks.
+func TestUsageReportCostsRunsAndMerges(t *testing.T) {
+	fake := &fakeUsage{report: store.UsageReport{
+		Runs: []store.UsageRunCount{
+			{Project: "gordon", Variant: "claude-opus", Outcome: "succeeded", Count: 3},
+			{Project: "gordon", Variant: "codex", Outcome: "failed", Count: 1},
+			{Project: "gordon", Variant: "opencode", Outcome: "succeeded", Count: 1},
+		},
+		Merges: []store.UsageMergeCount{{Project: "gordon", Merged: 2}},
+		Costs: store.UsageCosts{
+			Generations: []store.UsageGeneration{
+				{Project: "gordon", Variant: "claude-opus", Outcome: "succeeded", TaskUIDs: []string{"aa"}},
+				{Project: "gordon", Variant: "claude-opus", Outcome: "succeeded", TaskUIDs: []string{"bb"}},
+				{Project: "gordon", Variant: "claude-opus", Outcome: "succeeded", TaskUIDs: []string{"cc"}},
+				{Project: "gordon", Variant: "codex", Outcome: "failed"},
+				{Project: "gordon", Variant: "opencode", Outcome: "succeeded", TaskUIDs: []string{"dd"}},
+			},
+			Merged: []store.UsageMergedStreams{
+				{Project: "gordon", TaskID: 1, TaskUIDs: []string{"aa", "dd"}},
+				{Project: "gordon", TaskID: 2, TaskUIDs: []string{"bb"}},
+			},
+			Streams: []store.RunStreamView{usageStream("aa"), usageStream("bb"), usageStream("cc"),
+				usageStream("dd")},
+			Usage: []store.AttemptUsage{
+				sessionUsage("aa", `{"inputTokens":10,"outputTokens":2,"costUSD":"0.4182"}`),
+				sessionUsage("bb", `{"inputTokens":5,"cacheReadTokens":7,"costUSD":"0.1"}`),
+				sessionUsage("cc", `{"outputTokens":1,"reasoningTokens":4,"costUSD":"1.25"}`),
+				{TaskUID: "dd", Attempt: "a1", Steps: 2, StepsPriced: 2, StepCost: "0.0309",
+					StepTokens: store.UsageTokens{Input: 3530, Output: 233, CacheWrite: 2048}},
+			},
+		},
+	}}
+	f := withUsage(newAskFixture(t), fake)
+	r := f.call(ToolUsageReport, `{}`)
+	var got struct {
+		Runs   []json.RawMessage `json:"runs"`
+		Merges []json.RawMessage `json:"merges"`
+	}
+	if r.IsError {
+		t.Fatalf("usage_report: %s", r.StructuredContent)
+	}
+	if err := json.Unmarshal(r.StructuredContent, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		`{"project":"gordon","variant":"claude-opus","outcome":"succeeded","count":3,"cost_status":"complete",` +
+			`"cost_usd":"1.7682","median_cost_usd":"0.4182","priced_runs":3,` +
+			`"tokens":{"input":15,"output":3,"cache_read":7,"cache_write":0,"reasoning":4}}`,
+		`{"project":"gordon","variant":"codex","outcome":"failed","count":1,"cost_status":"unknown",` +
+			`"priced_runs":0}`,
+		`{"project":"gordon","variant":"opencode","outcome":"succeeded","count":1,"cost_status":"complete",` +
+			`"cost_usd":"0.0309","median_cost_usd":"0.0309","priced_runs":1,` +
+			`"tokens":{"input":3530,"output":233,"cache_read":0,"cache_write":2048,"reasoning":0}}`,
+	}
+	if len(got.Runs) != len(want) {
+		t.Fatalf("runs = %s\nwant %v", got.Runs, want)
+	}
+	for i, w := range want {
+		if string(got.Runs[i]) != w {
+			t.Fatalf("runs = %s\nwant %v", got.Runs, want)
+		}
+	}
+	// Task 1: 0.4182 + 0.0309; task 2: 0.1; their mean 0.27455.
+	wantMerge := `{"project":"gordon","merged":2,"median_hours_to_merge":0,"median_runs":0,` +
+		`"median_review_verdicts":0,"median_owner_messages":0,"with_blocking_verdict":0,` +
+		`"cost_status":"complete","median_cost_usd":"0.27455","priced_tasks":2}`
+	if len(got.Merges) != 1 || string(got.Merges[0]) != wantMerge {
+		t.Fatalf("merges = %s\nwant %s", got.Merges, wantMerge)
 	}
 }

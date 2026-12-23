@@ -12,7 +12,7 @@ import (
 // Steps reads and declares a task's post-merge steps (store.Store).
 type Steps interface {
 	TaskSteps(ctx context.Context, task int64) (route.Steps, error)
-	DeclareSteps(ctx context.Context, task int64, declaredBy string, steps []profile.Step) error
+	DeclareSteps(ctx context.Context, task int64, declaredBy string, command []string, steps []profile.Step) error
 }
 
 // StepRules are what a declaration is checked against: the allowlist,
@@ -34,9 +34,11 @@ const stepsDeclarer = "agent"
 
 var stepProperty = map[string]any{"type": "object", "additionalProperties": false, "required": []string{"recipe"},
 	"properties": map[string]any{
-		"recipe": map[string]any{"type": "string", "description": "An allowlisted `just` recipe."},
+		"recipe": map[string]any{"type": "string", "description": "An allowlisted recipe."},
 		"args": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": profile.MaxStepArgs,
-			"description": "The recipe's arguments, each one word of A-Z a-z 0-9 . _ : / = @ + , - not starting with -."},
+			"description": "The recipe's arguments, as many as the recipe takes, each one word of " +
+				"A-Z a-z 0-9 . _ : / = @ + , - not starting with - that the recipe's rule for its position " +
+				"(a pattern or a list of values) admits."},
 		"after_argocd_app": map[string]any{"type": "string",
 			"description": "Run only once this ArgoCD Application synced the merge commit; omit for none."},
 	}}
@@ -44,8 +46,8 @@ var stepProperty = map[string]any{"type": "object", "additionalProperties": fals
 // stepTools are the post-merge steps tools, after the read tools.
 var stepTools = []tool{
 	{Name: ToolSetPostMergeSteps, Title: "Set post-merge steps", Description: "Declare, in order, the steps " +
-		"Gordon runs once your task's pull request merged and the owner said go, instead of an after-merge " +
-		"comment: each an allowlisted `just` recipe with its arguments, optionally after an ArgoCD Application " +
+		"Gordon runs once your task's pull request merged (and the owner said go, for a recipe that needs it), instead of an after-merge " +
+		"comment: each an allowlisted recipe with its arguments, optionally after an ArgoCD Application " +
 		"synced the merge. Replaces the steps you declared before; an empty list clears them. A recipe Gordon " +
 		"refuses (not allowlisted, or not runnable in-cluster) stays a local step for the owner.",
 		InputSchema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"steps"},
@@ -91,7 +93,8 @@ func (s *Server) setPostMergeSteps(ctx context.Context, own int64, raw json.RawM
 	if err := s.reads.StepRules.Allowlist.CheckSteps(t.Row.Project, steps, s.reads.StepRules.ArgoCD); err != nil {
 		return nil, fail(ResultInvalid, "%v", err)
 	}
-	if err := s.reads.Steps.DeclareSteps(ctx, t.Row.ID, stepsDeclarer, steps); err != nil {
+	if err := s.reads.Steps.DeclareSteps(ctx, t.Row.ID, stepsDeclarer,
+		s.reads.StepRules.Allowlist.CommandWords(), steps); err != nil {
 		return nil, s.unavailable("post-merge steps", err)
 	}
 	return s.stepsAnswer(ctx, t)

@@ -93,20 +93,23 @@ describe('BuildsPage', () => {
 		await show(builds({ snapshot: snapshot({ queues: [BUSY] }) }));
 		const busy = card('puckdb hollingsworth');
 		expect(rows(within(busy).getByRole('list', { name: 'Running' }))).toEqual([
-			'running 0123456 started 5m ago api · eric image-build-puckdb-run-1 Output Cancel'
+			'running run-1 0123456 started 5m ago api · eric image-build-puckdb-run-1 Output Cancel'
 		]);
 		expect(rows(within(busy).getByRole('list', { name: 'Pending' }))).toEqual([
-			'queued 89abcde queued 2m ago push · github:eric Cancel',
-			'waiting 0123456 queued 10m ago api · eric · due in 5m · attempt 2 · +2 merged quiet window until Dec 9, 2026, 12:05 UTC (in 5m) Cancel'
+			'queued pend-1 89abcde queued 2m ago push · github:eric Cancel',
+			'waiting pend-2 0123456 queued 10m ago api · eric · due in 5m · attempt 2 · +2 merged quiet window until Dec 9, 2026, 12:05 UTC (in 5m) Cancel'
 		]);
 		expect(rows(within(busy).getByRole('list', { name: 'Recent' }))).toEqual([
-			'succeeded 0123456 finished 2h ago api · eric · took 9m pin PR',
-			'failed finished 4h ago api · eric push: denied'
+			'succeeded done-1 0123456 finished 2h ago api · eric · took 9m pin PR',
+			'failed done-2 finished 4h ago api · eric push: denied'
 		]);
 		expect(within(busy).getByText('Recent (2)').tagName).toBe('SUMMARY');
 		const pin = within(busy).getByRole('link', { name: 'pin PR' });
 		expect(pin.getAttribute('href')).toBe('https://github.com/sperano/hollingsworth/pull/900');
 		expect(pin.getAttribute('rel')).toBe('noopener noreferrer');
+		const id = within(busy).getByRole('link', { name: 'pend-1' });
+		expect(id.getAttribute('href')).toBe('/builds#build-pend-1');
+		expect(id.getAttribute('title')).toBe('Link to build pend-1');
 		const sha = within(busy).getAllByText('0123456')[0];
 		expect(sha.getAttribute('title')).toBe(RUNNING.sha);
 		const age = within(busy).getByText('started 5m ago');

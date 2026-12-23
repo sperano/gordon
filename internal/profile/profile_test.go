@@ -135,11 +135,11 @@ func TestResolveCapabilities(t *testing.T) {
 		mode    Mode
 		want    []Capability
 	}{
-		{"puckdb", ModeImplement, []Capability{GitHubWrite, GitHubReadOnly, ImageBuildSubmit, ClusterRead, PostgresTest, PuckDBProdReadOnly}},
-		{"puckdb", ModeReview, []Capability{GitHubWrite, GitHubReadOnly, PostgresTest, PuckDBProdReadOnly}},
-		{"vigie", ModeImplement, []Capability{GitHubWrite, GitHubReadOnly}},
-		{"vigie", ModeReview, []Capability{GitHubWrite, GitHubReadOnly}},
-		{"solitaire", ModeImplement, []Capability{GitHubWrite, GitHubReadOnly, Mactest}},
+		{"puckdb", ModeImplement, []Capability{"github-write", "github-readonly", "image-build-submit", "cluster-read", "postgres-test", "puckdb-prod-readonly"}},
+		{"puckdb", ModeReview, []Capability{"github-write", "github-readonly", "postgres-test", "puckdb-prod-readonly"}},
+		{"vigie", ModeImplement, []Capability{"github-write", "github-readonly"}},
+		{"vigie", ModeReview, []Capability{"github-write", "github-readonly"}},
+		{"solitaire", ModeImplement, []Capability{"github-write", "github-readonly", "mactest"}},
 	}
 	for _, x := range cases {
 		got, err := c.Resolve(Request{Project: x.project, Variant: "claude-opus", Mode: x.mode})
@@ -161,10 +161,10 @@ func TestResolveRefusals(t *testing.T) {
 	c := Defaults()
 	c.ReviewProfile = ""
 	c.Variants["broken"] = Variant{Runner: "missing"}
-	c.Profiles["leaky"] = Profile{ReadOnly: true, Capabilities: []Capability{GitHubReadOnly, ImageBuildSubmit}}
-	c.Profiles["unclassified"] = Profile{ReadOnly: true, Capabilities: []Capability{GitHubReadOnly, "vault-admin"}}
-	c.Profiles["no-write"] = Profile{Capabilities: []Capability{GitHubReadOnly, ClusterRead}}
-	c.Profiles["read-only"] = Profile{ReadOnly: true, Capabilities: []Capability{GitHubReadOnly}}
+	c.Profiles["leaky"] = Profile{ReadOnly: true, Capabilities: []Capability{"github-readonly", "image-build-submit"}}
+	c.Profiles["unclassified"] = Profile{ReadOnly: true, Capabilities: []Capability{"github-readonly", "vault-admin"}}
+	c.Profiles["no-write"] = Profile{Capabilities: []Capability{"github-readonly", "cluster-read"}}
+	c.Profiles["read-only"] = Profile{ReadOnly: true, Capabilities: []Capability{"github-readonly"}}
 	c.Projects = append(c.Projects, Project{Name: "odd", Workspace: "odd",
 		Profiles: map[Mode]string{ModeImplement: ProfileDefault},
 		Allowed:  map[Mode][]string{ModeImplement: {"leaky", "ghost", "read-only", "no-write", "unclassified"}}})
@@ -219,12 +219,13 @@ func TestResolveEffortOverrideAndAllowedProfile(t *testing.T) {
 
 func TestCapabilityWrites(t *testing.T) {
 	cases := map[Capability][2]bool{
-		GitHubWrite: {true, true}, ImageBuildSubmit: {true, true},
-		GitHubReadOnly: {false, true}, ClusterRead: {false, true}, PostgresTest: {false, true}, PostMergeStep: {true, true},
-		PuckDBProdReadOnly: {false, true}, Mactest: {false, true}, ClusterWrite: {true, true}, AWSApply: {true, true}, AnsibleApply: {true, true}, NamespaceRead: {false, true}, "vault-admin": {false, false},
+		"github-write": {true, true}, "image-build-submit": {true, true},
+		"github-readonly": {false, true}, "cluster-read": {false, true}, "postgres-test": {false, true}, PostMergeStep: {true, true},
+		"puckdb-prod-readonly": {false, true}, "mactest": {false, true}, ClusterWrite: {true, true}, AWSApply: {true, true}, AnsibleApply: {true, true}, "namespace-read": {false, true}, "vault-admin": {false, false},
 	}
+	cfg := Defaults()
 	for c, want := range cases {
-		if writing, known := c.Writes(); writing != want[0] || known != want[1] {
+		if writing, known := cfg.Writes(c); writing != want[0] || known != want[1] {
 			t.Errorf("%s: writes %v known %v, want %v %v", c, writing, known, want[0], want[1])
 		}
 	}

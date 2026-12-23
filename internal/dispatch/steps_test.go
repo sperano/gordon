@@ -27,7 +27,7 @@ const (
 func stepsRouting() profile.Config {
 	c := profiletest.Defaults()
 	c.Profiles[stepsProfile] = profile.Profile{ServiceAccount: stepsServiceAccount,
-		Capabilities: []profile.Capability{profile.PostMergeStep, profile.GitHubWrite}}
+		Capabilities: []profile.Capability{profile.PostMergeStep, "github-write"}}
 	c.PostMergeSteps = profile.PostMergeSteps{
 		Runner:  profile.StepRunner{Type: "opencode", Image: "ericsperano/kelos-steps:1", CredentialType: "none"},
 		Recipes: []profile.Recipe{{Name: "onboard-apply", Profile: stepsProfile, Projects: []string{"gordon"}, MaxArgs: 2}},
@@ -93,6 +93,31 @@ func TestPostMergeStepTask(t *testing.T) {
 	}
 }
 
+// TestPostMergeStepTaskCommand: the template gets the step's whole
+// command line, the routing file's command first.
+func TestPostMergeStepTaskCommand(t *testing.T) {
+	const prompt = "{{range .command}}[{{.}}]{{end}} {{.command_json}}"
+	cases := map[string]struct {
+		command []string
+		want    string
+	}{
+		"default": {nil, `[just][onboard-apply][apply][repo=gordon] ["just","onboard-apply","apply","repo=gordon"]`},
+		"configured": {[]string{"make", "-C", "ops"},
+			`[make][-C][ops][onboard-apply][apply][repo=gordon] ["make","-C","ops","onboard-apply","apply","repo=gordon"]`},
+	}
+	for name, c := range cases {
+		routing := stepsRouting()
+		routing.PostMergeSteps.Command = c.command
+		rn, fd := preparedWith(t, routing, stepsFixture(t, prompt), stepsSample(), run.PostMergeSteps)
+		if fd.Outcome != route.Dispatch || rn.Task == nil {
+			t.Fatalf("%s: step run %s %s", name, fd.Outcome, fd.Reason)
+		}
+		if rn.Task.Spec.Prompt != c.want {
+			t.Errorf("%s: prompt\n got %s\nwant %s", name, rn.Task.Spec.Prompt, c.want)
+		}
+	}
+}
+
 // TestPostMergeStepTaskGetsNoMCPToken: a step runs no agent, so its
 // Task gets no MCP token even when the builder mints them, and a
 // template naming one is refused.
@@ -122,7 +147,7 @@ const otherMerge = "89abcdef0123456789abcdef0123456789abcdef"
 // task's bound steps; a run whose step they lack is refused.
 func TestPostMergeStepNeedsItsBoundStep(t *testing.T) {
 	b := dispatch.Builder{Routing: stepsRouting(), Config: stepsFixture(t, stepsPrompt)}
-	prof, err := stepsRouting().ResolveStep("onboard-apply", "gordon")
+	prof, err := stepsRouting().ResolveStep(profile.Step{Recipe: "onboard-apply"}, "gordon")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3641,12 +3641,16 @@ a run's task token and the other identities do not. Arguments: `days`
 project's name, at most 64 bytes; omitted: every project). Answer:
 `{"since","until","project","tasks":[{"project","mode","status","count"}],
 "entries":[{"project","kind","detail","count"}],"entries_truncated",
-"runs":[{"project","variant","outcome","count","median_minutes","p90_minutes"}],
+"runs":[{"project","variant","outcome","count","median_minutes","p90_minutes",
+"cost_status","cost_usd","median_cost_usd","priced_runs",
+"tokens":{"input","output","cache_read","cache_write","reasoning"}}],
 "merges":[{"project","merged","median_hours_to_merge","median_runs",
-"median_review_verdicts","median_owner_messages","with_blocking_verdict"}],
+"median_review_verdicts","median_owner_messages","with_blocking_verdict",
+"cost_status","median_cost_usd","priced_tasks"}],
 "page_views":[{"route","views"}],"note"}`,
 read in one read-only snapshot by the worker's role from `tasks`,
-`transcript_entries` and `page_views`:
+`transcript_entries`, `page_views` and the run streams (`run_streams`,
+`run_attempts`, `run_events`):
 
 - `tasks`: the tasks created in the window, by project, mode and status
   now (`deleted` for a deleted one).
@@ -3665,6 +3669,27 @@ read in one read-only snapshot by the worker's role from `tasks`,
   the window, by project: the medians per task of the time from
   creation to that merge and of the runs started, review verdicts and
   owner messages until then, and how many got a blocking verdict.
+- Cost: each task stream belongs to the run end event of its
+  generation, the first end of its run (task and run name) at or after
+  the latest `started` event at or before the stream's creation, so no
+  stream counts twice (a follower that came after the end included).
+  An end after the run's next `started` event belongs to that next
+  generation: a generation that never ended has no stream.
+  A generation's cost and tokens are its streams' sum, read as a task's
+  `/cost` page reads them (`runcost`: an attempt's last session-scope
+  usage, else the sum of its step-scope ones).
+  A `runs` group has the total of its runs' costs (`cost_usd`) and their
+  median over the runs with one (`median_cost_usd`, `priced_runs` of
+  them, a partial cost as its lower bound), decimal USD strings, and its
+  token counters summed.
+  `cost_status` is `complete` when every run's cost is, `unknown` when
+  none has one (`cost_usd` and `median_cost_usd` absent, never zero),
+  `partial` otherwise; `tokens` is absent when no run reported usage.
+  A stream past the run event retention is no longer held: its run
+  counts as one without usage.
+- `merges` also has the median per task of the cost of its runs that
+  ended until its first merge (`median_cost_usd`, over the
+  `priced_tasks` with one) and its `cost_status`.
 - `page_views`: the web app's page views (`recordPageView`) by route
   pattern, summed over the window's UTC days (the days after `since`'s
   up to `until`'s: the last `days` days, today's so far included), the
@@ -3676,8 +3701,8 @@ read in one read-only snapshot by the worker's role from `tasks`,
   days past `pageview.RetentionDays` (400, today's included: more than
   the longest window).
 
-Run cost, time per status, clicks and time spent on a page are not
-covered; `note` says so.
+Time per status, clicks and time spent on a page are not covered;
+`note` says so.
 
 ### Ask token
 
@@ -4502,11 +4527,13 @@ Session's create as `get-configmap`, `get-claim` and `create-session`.
 
 ## Post-merge steps
 
-An agent declares, through `set_post_merge_steps`, the `just` recipes
-Gordon runs once its task's pull request merged and the owner said go,
-instead of an "Once the PR is merged, run:" comment. No model chooses what
-runs after that: a model-free runner Task runs exactly the declared,
-allowlisted recipe on the merge commit.
+An agent declares, through `set_post_merge_steps`, the allowlisted
+recipes Gordon runs once its task's pull request merged (and the owner
+said go, for a recipe that requires it), instead of an "Once the PR is
+merged, run:" comment. No model chooses what runs after that: a
+model-free runner Task runs exactly the declared, allowlisted recipe on
+the merge commit. Gordon knows no recipe, credential or host itself: an
+installation adds or removes a recipe with a routing file change only.
 
 The routing file's `post_merge_steps` is the allowlist (none: the steps
 are off, the tool refuses and `run-steps` answers `post-merge-steps-off`):
@@ -4514,25 +4541,63 @@ are off, the tool refuses and `run-steps` answers `post-merge-steps-off`):
 ```json
 "post_merge_steps": {
   "runner": {"type": "opencode", "image": "<step runner image>", "credential_type": "none"},
-  "recipes": [{"name": "onboard-apply", "profile": "steps-onboard", "projects": ["hollingsworth"], "max_args": 1}]
+  "command": ["just"],
+  "limits": {"max_steps": 20, "max_args": 16, "max_arg_length": 200, "max_log_bytes": 65536},
+  "recipes": [{"name": "onboard-apply", "profile": "steps-onboard", "projects": ["hollingsworth"],
+    "min_args": 1, "max_args": 2, "args": [{"enum": ["plan", "apply"]}, {"pattern": "repo=[a-z0-9-]+"}],
+    "requires_go": true}]
 }
 ```
 
+- `command` (optional, default `["just"]`, at most 8 words, none empty
+  or holding a blank) is the words a step's command line starts with,
+  before its recipe and arguments: the notices and the transcript show
+  that line, and the template gets it as `command` and `command_json`.
+  The runner image runs it; Gordon runs nothing itself.
+- `limits` (optional, each key too) lowers the built-in bounds, which are
+  also each key's default and its most: `max_steps` (20) steps a task
+  declares, `max_args` (16) the most a recipe's `max_args` may be,
+  `max_arg_length` (200) bytes in one argument, `max_log_bytes` (64 KiB)
+  of a step's log on the transcript. 0 is the default; a negative value
+  or one over the bound refuses the worker, as does a `max_log_bytes`
+  under 1 KiB.
 - A recipe name is 1 to 63 of `[a-z0-9_-]` starting with `[a-z0-9]`;
-  `projects` are the projects whose tasks may declare it; `max_args` (0
-  to 16) bounds its arguments, each 1 to 200 of
+  `projects` are the projects whose tasks may declare it. `min_args` and
+  `max_args` (0 to `limits.max_args`, `min_args` not above `max_args`)
+  bound its arguments; each argument is 1 to `max_arg_length` of
   `A-Z a-z 0-9 . _ : / = @ + , -` not starting with `-` (one word, never
-  a `just` option). An unlisted recipe is refused: a step that cannot run
-  in-cluster stays a manual or `local` step for the owner.
+  an option), whatever its recipe says. `args` (optional, at most
+  `max_args` entries) is a rule per position, the first for the first
+  argument: `pattern`, a Go regular expression the whole argument must
+  match (Gordon anchors it; it must compile on its own; at most 1024
+  characters), or `enum`, the
+  values it may take (each one the floor admits), not both; `{}` or an
+  argument past the list needs the floor alone. Gordon checks the
+  arguments at declaration and again when the step is dispatched: a rule
+  tightened since refuses the step's run (`step-args-refused`), as an
+  unlisted recipe does (`unknown-recipe`). An unlisted recipe is refused:
+  a step that cannot run in-cluster stays a manual or `local` step for
+  the owner.
+- `requires_go` (optional, default `true`): `false` lets a step of the
+  recipe start without the owner's go, once the step before it succeeded
+  and its ArgoCD condition holds. The go is asked once per merge, at the
+  first step whose recipe requires it, and holds for every step after
+  that one; the steps before it run without it. A failed step always
+  waits for a new go, whatever its recipe. Nobody approves the arguments
+  of a step that runs without the go, so such a recipe needs a `pattern`
+  or `enum` rule for each of its `max_args` positions: one left to the
+  floor refuses the worker.
 - Each recipe names its own execution profile: a ServiceAccount, the
   `post-merge-step` capability (writing; only a recipe's profile may grant
-  it, and only to a step run), and in the dispatch file's `profiles` the
+  it, and only to a step run), any of the installation's capabilities
+  (below) its credentials need, and in the dispatch file's `profiles` the
   Secrets that recipe alone needs (never a whole `.secrets.env`). The
   worker refuses to start with a recipe profile that is read-only, has no
-  ServiceAccount, lacks the capability, or is an ops target's, the review
-  profile or a project's, with the capability in another profile, or with
-  `post_merge_steps` and no `post-merge-steps` family template or no
-  dispatch profile entry for a recipe's profile.
+  ServiceAccount, lacks the capability, grants one no class is configured
+  for, or is an ops target's, the review profile or a project's, with the
+  capability in another profile, or with `post_merge_steps` and no
+  `post-merge-steps` family template or no dispatch profile entry for a
+  recipe's profile.
 - `after_argocd_app` holds a step until that ArgoCD Application is
   `Synced` at a revision containing the merge commit (GitHub's compare of
   the two). The Application must have a source on the pull request's
@@ -4540,23 +4605,51 @@ are off, the tool refuses and `run-steps` answers `post-merge-steps-off`):
   refused read) leaves the step waiting, logged by the steps wait pass.
   It needs `GORDON_ARGOCD_NAMESPACE` and `get` on its Applications.
 
+### Capabilities
+
+A profile's `capabilities` are names the deployment binds to Secrets,
+roles and network policies; Gordon only needs to know whether each one
+writes (a read-only profile may not grant a writing one, a writing mode
+needs a profile that grants one). It fixes the class of the four it
+enforces semantics for, `post-merge-step`, `cluster-write`, `aws-apply`
+and `ansible-apply` (each writing, each granted by its own profile only).
+The routing file's `capabilities` classifies the rest:
+
+```json
+"capabilities": {"github-write": {"writes": true}, "github-readonly": {"writes": false},
+  "aws-step-dns": {"writes": true}}
+```
+
+Without the key, the classification is the names Hollingsworth's
+routing file granted before the key existed (`github-write`,
+`image-build-submit` writing; `github-readonly`, `cluster-read`,
+`namespace-read`, `postgres-test`, `puckdb-prod-readonly`, `mactest`
+not), so that file loads unchanged; with it, the map replaces that list
+whole. A name neither built in nor classified still fails closed: a
+profile granting it is refused (`unknown-capability`), at start for a
+recipe's profile and at resolution for any other. The map may not name
+a built-in capability, and each name is 1 to 63 of `[a-z0-9-]`, starting
+and ending with `[a-z0-9]`.
+
 The flow, each step a decision from fresh state:
 
 1. When the task's agent pull request merges with steps declared, the
    merge-close binds them to the merge commit (`post_merge_steps`, v2
    migration 0007) instead of finishing the task: only the pull request
    labels come off, and the task is requeued.
-2. Its decision (family `post-merge-steps`) posts `steps-waiting`, listing
-   the steps and the go command, once the
-   first step's Application synced (when it names one).
+2. Its decision (family `post-merge-steps`) runs the steps whose recipes
+   need no go, in order, until the first step that requires it, then
+   posts `steps-waiting`, listing the steps from that one on and the go
+   command, once that step's Application synced (when it names one). A
+   merge whose recipes all need no go posts none.
 3. The owner's `run-steps` command (API or `/gordon run-steps`) submits
-   the first step's Task: `grdn-<task>-<project>-step<n>-<merge8>`, mode
+   the waiting step's Task: `grdn-<task>-<project>-step<n>-<merge8>`, mode
    `model-free`, the recipe's profile, the project's Workspace, no branch,
    no variant (no variant limit counts it), no `mcp_token`.
 4. When a step's Task finishes, the run observer puts its log on the task's
    transcript (kind `step`, detail the phase, ref the Task, body the
    command line and the end of the runner's `response` result, at most
-   64 KiB) and requeues the task: the next step runs once the previous
+   `limits.max_log_bytes`) and requeues the task: the next step runs once the previous
    succeeded (and its Application synced: no webhook says when, so the
    reconciler's steps wait pass reads each waiting task's Application
    every `GORDON_RECONCILE_INTERVAL` and requeues the task once it has).
@@ -4569,9 +4662,11 @@ The flow, each step a decision from fresh state:
 
 The `post-merge-steps` family template renders, besides the common
 fields, `recipe`, `args` (a list) and `args_json` (a JSON array),
-`step`, `steps`, `attempt`, `merge_sha`, `pr` and `task`, all from the
-bound step, never from a payload. The runner image checks out
-`merge_sha`, runs `just <recipe> <args>` and reports its output (what it
+`command` (the whole command line, `command` then the recipe and its
+arguments, a list) and `command_json` (a JSON array), `step`, `steps`,
+`attempt`, `merge_sha`, `pr` and `task`, all from the bound step and the
+routing file, never from a payload. The runner image checks out
+`merge_sha`, runs the command line and reports its output (what it
 already scrubbed of secrets) as the Task's `response` result.
 
 The task's `manual_steps` flag is the `manual steps after merge` label

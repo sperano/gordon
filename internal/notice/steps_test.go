@@ -11,8 +11,11 @@ func TestStepLineCommand(t *testing.T) {
 		s    StepLine
 		want string
 	}{
-		{StepLine{Recipe: "onboard"}, "just onboard"},
-		{StepLine{Recipe: "onboard", Args: []string{"env=prod", "k=v"}, AfterApp: "app"}, "just onboard env=prod k=v"},
+		{StepLine{Prefix: just, Recipe: "onboard"}, "just onboard"},
+		{StepLine{Prefix: just, Recipe: "onboard", Args: []string{"env=prod", "k=v"}, AfterApp: "app"},
+			"just onboard env=prod k=v"},
+		{StepLine{Prefix: []string{"make", "-C", "ops"}, Recipe: "dns", Args: []string{"zone=a"}}, "make -C ops dns zone=a"},
+		{StepLine{Recipe: "dns"}, "dns"},
 	}
 	for _, c := range cases {
 		if got := c.s.Command(); got != c.want {
@@ -21,17 +24,23 @@ func TestStepLineCommand(t *testing.T) {
 	}
 }
 
+// just is the default command prefix.
+var just = []string{"just"}
+
 func stepsCases() map[string]string {
 	merge := StepsMerge{PR: "sperano/vigie#12", SHA: "0123456789abcdef"}
 	steps := []StepLine{
-		{Recipe: "onboard", Args: []string{"env=prod", "k=v"}},
-		{Recipe: "sync", AfterApp: "vigie"},
+		{Prefix: just, Recipe: "onboard", Args: []string{"env=prod", "k=v"}},
+		{Prefix: just, Recipe: "sync", AfterApp: "vigie"},
+		{Prefix: just, Recipe: "dns"},
 	}
 	return map[string]string{
-		"waiting":            StepsWaitingText(merge, steps, "/gordon run-steps"),
+		"waiting":            StepsWaitingText(merge, steps[:2], 0, "/gordon run-steps"),
+		"waiting_after_one":  StepsWaitingText(merge, steps, 1, "/gordon run-steps"),
+		"waiting_after_two":  StepsWaitingText(merge, steps, 2, "/gordon run-steps"),
 		"failed":             StepsFailedText(merge, 1, 2, steps[0], "/gordon run-steps"),
 		"done":               StepsDoneText(merge, 2),
-		"waiting_no_link":    StepsWaitingText(StepsMerge{PR: "a<b>&c", SHA: "abc"}, steps[:1], "/gordon run-steps"),
+		"waiting_no_link":    StepsWaitingText(StepsMerge{PR: "a<b>&c", SHA: "abc"}, steps[:1], 0, "/gordon run-steps"),
 		"done_short_sha":     StepsDoneText(StepsMerge{PR: "sperano/vigie#12", SHA: "01234567"}, 1),
 		"done_long_sha_edge": StepsDoneText(StepsMerge{PR: "sperano/vigie#12", SHA: "012345678"}, 1),
 	}

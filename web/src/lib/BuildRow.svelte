@@ -1,7 +1,7 @@
 <script lang="ts">
-	// One build of a queue: its state, commit, facts and age; the
-	// pin PR link when the runner opened one; the output of its Kelos Task,
-	// on demand; the cancel of a running or pending build, behind a
+	// One build of a queue: its state, its id (a link to itself, to
+	// reference it), commit, facts and age; the pin PR link when the runner
+	// opened one; the output of its Kelos Task, on demand; the cancel of a running or pending build, behind a
 	// confirmation. The build a link named (linked) is marked, scrolled to
 	// and shows its output.
 	import { formatTime } from '../run/lib/format';
@@ -11,6 +11,7 @@
 	import type { Build } from './builds';
 	import {
 		attemptText,
+		buildHref,
 		type CancelControls,
 		dueText,
 		durationText,
@@ -62,6 +63,7 @@
 <li class="build" class:linked data-id={build.id} {@attach linked ? reveal : undefined}>
 	<div class="what">
 		<span class="chip {stateTone(build)}">{finishedLabel(build)}</span>
+		<a class="id mono" href={buildHref(build.id)} title="Link to build {build.id}">{build.id}</a>
 		{#if build.sha}<code class="sha" title={build.sha}>{shortSha(build.sha)}</code>{/if}
 		<time datetime={moment.at} title={formatTime(moment.at)}>{momentText(moment, now)}</time>
 		{#if facts.length > 0}<span class="facts">{facts.join(FACT_SEP)}</span>{/if}
@@ -114,6 +116,9 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-1) var(--space-3);
+	}
+	.id {
+		overflow-wrap: anywhere;
 	}
 	.sha,
 	.mono {
