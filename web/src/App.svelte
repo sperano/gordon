@@ -362,8 +362,8 @@
 {/snippet}
 
 
-<!-- The board fits the window: its page and column headers stay put while
-     each column's cards scroll in their own box. -->
+<!-- The board fits the window: what is above its columns stays put while
+     the columns scroll, together, in one box under it. -->
 <div class="shell" class:fit={route.page === 'board'}>
 	<nav class="nav" aria-label="Gordon">
 		<div class="brand">
@@ -656,7 +656,8 @@
 		padding: var(--space-6);
 	}
 	.shell.fit {
-		height: 100vh;
+		/* dvh, not vh: on iOS Safari 100vh is taller than what the toolbars leave. */
+		height: 100dvh;
 	}
 	.fit .nav {
 		overflow-y: auto;
