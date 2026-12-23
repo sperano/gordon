@@ -18,7 +18,7 @@ const (
 func triageConfig() Config {
 	c := Defaults()
 	c.Profiles[triageProfile] = Profile{ServiceAccount: triageServiceAccount, ReadOnly: true,
-		Capabilities: []Capability{GitHubReadOnly, ClusterRead}}
+		Capabilities: []Capability{"github-readonly", "cluster-read"}}
 	c.AlertTriage = &AlertTriage{Project: triageProject, Variant: "claude-opus", Profile: triageProfile}
 	return c
 }
@@ -36,7 +36,7 @@ func TestResolveTriage(t *testing.T) {
 
 func TestResolveTriageRefusals(t *testing.T) {
 	writing := triageConfig()
-	writing.Profiles[triageProfile] = Profile{Capabilities: []Capability{GitHubWrite}}
+	writing.Profiles[triageProfile] = Profile{Capabilities: []Capability{"github-write"}}
 	off := triageConfig()
 	off.AlertTriage = nil
 	cases := map[string]struct {

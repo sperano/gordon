@@ -118,6 +118,10 @@ labels, ntfy and auto-merge.
   Secret, and a default account (`accounts`, `default_account`;
   `accounts.go`): a task chooses one by name, and a runner without
   accounts keeps its one `credential_secret`.
+  Gordon classifies only the capabilities it enforces semantics for
+  (`capabilities.go`); the routing file's `capabilities` map says which
+  of the installation's others write, and a name neither knows is
+  refused.
 - `internal/profile/profiletest`: The routing configuration tests start
   from (`Defaults()`, `routing.json`): a snapshot of
   `values-hollingsworth.yaml` and its execution profiles from 2026-11-20,

@@ -21,7 +21,7 @@ func opsConfig() Config {
 	c := Defaults()
 	c.OpsProfile = opsProfile
 	c.Profiles[opsProfile] = Profile{ServiceAccount: opsServiceAccount,
-		Capabilities: []Capability{GitHubWrite, GitHubReadOnly, ClusterRead, ClusterWrite}}
+		Capabilities: []Capability{"github-write", "github-readonly", "cluster-read", ClusterWrite}}
 	c.Policy.OpsProjects = []string{opsProject}
 	return c
 }
@@ -39,7 +39,7 @@ func TestResolveOps(t *testing.T) {
 
 func TestResolveOpsRefusals(t *testing.T) {
 	c := opsConfig()
-	c.Profiles["rogue"] = Profile{Capabilities: []Capability{GitHubWrite, ClusterWrite}}
+	c.Profiles["rogue"] = Profile{Capabilities: []Capability{"github-write", ClusterWrite}}
 	for i := range c.Projects {
 		if c.Projects[i].Name == opsProject {
 			c.Projects[i].Profiles[ModeOps] = ProfileDefault
@@ -169,24 +169,24 @@ func TestValidateOpsModes(t *testing.T) {
 			c.Profiles[opsProfile] = Profile{ServiceAccount: opsServiceAccount, ReadOnly: true, Capabilities: []Capability{ClusterWrite}}
 		}, `ops_profile "cluster-operator" is read-only`},
 		"no account": {func(c *Config) {
-			c.Profiles[opsProfile] = Profile{Capabilities: []Capability{GitHubWrite, ClusterWrite}}
+			c.Profiles[opsProfile] = Profile{Capabilities: []Capability{"github-write", ClusterWrite}}
 		}, "names no service_account"},
 		"shared account": {func(c *Config) {
-			c.Profiles["twin"] = Profile{ServiceAccount: opsServiceAccount, Capabilities: []Capability{GitHubWrite}}
+			c.Profiles["twin"] = Profile{ServiceAccount: opsServiceAccount, Capabilities: []Capability{"github-write"}}
 		}, `profile "twin" shares`},
 		"project names it": {func(c *Config) { c.Projects[0].Profiles[ModeImplement] = opsProfile }, "implement profile"},
 		"project allows it": {func(c *Config) {
 			c.Projects[0].Allowed = map[Mode][]string{ModeFollowUp: {opsProfile}}
 		}, "followup allows the ops profile"},
 		"cluster write elsewhere": {func(c *Config) {
-			c.Profiles["rogue"] = Profile{Capabilities: []Capability{GitHubWrite, ClusterWrite}}
+			c.Profiles["rogue"] = Profile{Capabilities: []Capability{"github-write", ClusterWrite}}
 		}, `profile "rogue" grants cluster-write`},
 		"cluster write with ops off": {func(c *Config) { c.Policy.OpsProjects, c.OpsProfile = nil, "" }, "grants cluster-write"},
 		"aws apply in the ops profile": {func(c *Config) {
-			c.Profiles[opsProfile] = Profile{ServiceAccount: opsServiceAccount, Capabilities: []Capability{GitHubWrite, ClusterWrite, AWSApply}}
+			c.Profiles[opsProfile] = Profile{ServiceAccount: opsServiceAccount, Capabilities: []Capability{"github-write", ClusterWrite, AWSApply}}
 		}, `profile "cluster-operator" grants aws-apply but is not aws_apply_profile`},
 		"no cluster write": {func(c *Config) {
-			c.Profiles[opsProfile] = Profile{ServiceAccount: opsServiceAccount, Capabilities: []Capability{GitHubWrite}}
+			c.Profiles[opsProfile] = Profile{ServiceAccount: opsServiceAccount, Capabilities: []Capability{"github-write"}}
 		}, `ops_profile "cluster-operator" does not grant cluster-write`},
 		"the review profile": {func(c *Config) { c.OpsProfile = c.ReviewProfile }, `ops_profile "review" is review_profile`},
 		"off, the review profile": {func(c *Config) { c.Policy.OpsProjects, c.OpsProfile = nil, c.ReviewProfile },
@@ -209,9 +209,9 @@ func TestValidateOpsModes(t *testing.T) {
 func TestNamespaceReadResolves(t *testing.T) {
 	c := Defaults()
 	c.Profiles["reader"] = Profile{ServiceAccount: "kelos-read-vigie",
-		Capabilities: []Capability{GitHubWrite, GitHubReadOnly, NamespaceRead}}
+		Capabilities: []Capability{"github-write", "github-readonly", "namespace-read"}}
 	c.Profiles["reader-triage"] = Profile{ServiceAccount: "kelos-read-vigie", ReadOnly: true,
-		Capabilities: []Capability{GitHubReadOnly, NamespaceRead}}
+		Capabilities: []Capability{"github-readonly", "namespace-read"}}
 	c.AlertTriage = &AlertTriage{Project: "vigie", Variant: "claude-opus", Profile: "reader-triage"}
 	for i := range c.Projects {
 		if c.Projects[i].Name == "vigie" {
@@ -220,7 +220,7 @@ func TestNamespaceReadResolves(t *testing.T) {
 	}
 	for mode, want := range map[Mode]string{ModeImplement: "reader", ModeTriage: "reader-triage", ModeFollowUp: "reader"} {
 		got, err := c.Resolve(Request{Project: "vigie", Variant: "claude-opus", Mode: mode})
-		if err != nil || got.Profile != want || !slices.Contains(got.Capabilities, NamespaceRead) {
+		if err != nil || got.Profile != want || !slices.Contains(got.Capabilities, "namespace-read") {
 			t.Errorf("%s: %+v, %v", mode, got, err)
 		}
 	}
@@ -238,7 +238,7 @@ func bothConfig() Config {
 	c := opsConfig()
 	c.AWSApplyProfile = awsApplyProfile
 	c.Profiles[awsApplyProfile] = Profile{ServiceAccount: awsApplyServiceAccount,
-		Capabilities: []Capability{GitHubWrite, GitHubReadOnly, AWSApply}}
+		Capabilities: []Capability{"github-write", "github-readonly", AWSApply}}
 	c.Policy.AWSApplyProjects = []string{opsProject}
 	return c
 }
@@ -248,7 +248,7 @@ func TestResolveAWSApply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Capability{GitHubWrite, GitHubReadOnly, AWSApply}
+	want := []Capability{"github-write", "github-readonly", AWSApply}
 	if got.Mode != ModeAWSApply || got.Profile != awsApplyProfile || got.ServiceAccount != awsApplyServiceAccount ||
 		got.Workspace != opsProject || got.ReadOnly || !slices.Equal(got.Capabilities, want) {
 		t.Fatalf("aws-apply resolved %+v", got)
@@ -257,7 +257,7 @@ func TestResolveAWSApply(t *testing.T) {
 
 func TestResolveAWSApplyRefusals(t *testing.T) {
 	c := bothConfig()
-	c.Profiles["rogue"] = Profile{Capabilities: []Capability{GitHubWrite, AWSApply}}
+	c.Profiles["rogue"] = Profile{Capabilities: []Capability{"github-write", AWSApply}}
 	for i := range c.Projects {
 		if c.Projects[i].Name == opsProject {
 			c.Projects[i].Allowed = map[Mode][]string{ModeImplement: {awsApplyProfile, "rogue"}, ModeOps: {awsApplyProfile}}
@@ -290,7 +290,7 @@ func TestResolveAWSApplyRefusals(t *testing.T) {
 // refused to every other mode, the other targets' included.
 func TestCheckExclusiveRefusesOtherModes(t *testing.T) {
 	c := bothConfig()
-	p := Profile{Capabilities: []Capability{GitHubWrite, AWSApply}}
+	p := Profile{Capabilities: []Capability{"github-write", AWSApply}}
 	for _, m := range []Mode{ModeImplement, ModeFollowUp, ModeOps} {
 		if got := code(c.checkExclusive("p", p, m)); got != CodeAWSApplyOnly {
 			t.Errorf("%s: code %q, want %q", m, got, CodeAWSApplyOnly)
@@ -317,13 +317,13 @@ func TestValidateAWSApply(t *testing.T) {
 			c.Profiles[awsApplyProfile] = Profile{ServiceAccount: awsApplyServiceAccount, ReadOnly: true, Capabilities: []Capability{AWSApply}}
 		}, `aws_apply_profile "aws-apply-operator" is read-only`},
 		"no account": {func(c *Config) {
-			c.Profiles[awsApplyProfile] = Profile{Capabilities: []Capability{GitHubWrite, AWSApply}}
+			c.Profiles[awsApplyProfile] = Profile{Capabilities: []Capability{"github-write", AWSApply}}
 		}, `aws_apply_profile "aws-apply-operator" names no service_account`},
 		"shared account": {func(c *Config) {
-			c.Profiles["twin"] = Profile{ServiceAccount: awsApplyServiceAccount, Capabilities: []Capability{GitHubWrite}}
+			c.Profiles["twin"] = Profile{ServiceAccount: awsApplyServiceAccount, Capabilities: []Capability{"github-write"}}
 		}, `profile "twin" shares aws_apply_profile "aws-apply-operator"'s service_account "kelos-aws-apply"`},
 		"ops account": {func(c *Config) {
-			c.Profiles[awsApplyProfile] = Profile{ServiceAccount: opsServiceAccount, Capabilities: []Capability{GitHubWrite, AWSApply}}
+			c.Profiles[awsApplyProfile] = Profile{ServiceAccount: opsServiceAccount, Capabilities: []Capability{"github-write", AWSApply}}
 		}, `profile "aws-apply-operator" shares ops_profile "cluster-operator"'s service_account`},
 		"project names it": {func(c *Config) { c.Projects[0].Profiles[ModeImplement] = awsApplyProfile },
 			`implement profile "aws-apply-operator" is the aws-apply profile`},
@@ -331,15 +331,15 @@ func TestValidateAWSApply(t *testing.T) {
 			c.Projects[0].Allowed = map[Mode][]string{ModeFollowUp: {awsApplyProfile}}
 		}, `followup allows the aws-apply profile "aws-apply-operator"`},
 		"aws apply elsewhere": {func(c *Config) {
-			c.Profiles["rogue"] = Profile{Capabilities: []Capability{GitHubWrite, AWSApply}}
+			c.Profiles["rogue"] = Profile{Capabilities: []Capability{"github-write", AWSApply}}
 		}, `profile "rogue" grants aws-apply but is not aws_apply_profile`},
 		"cluster write in its profile": {func(c *Config) {
-			c.Profiles[awsApplyProfile] = Profile{ServiceAccount: awsApplyServiceAccount, Capabilities: []Capability{GitHubWrite, AWSApply, ClusterWrite}}
+			c.Profiles[awsApplyProfile] = Profile{ServiceAccount: awsApplyServiceAccount, Capabilities: []Capability{"github-write", AWSApply, ClusterWrite}}
 		}, `profile "aws-apply-operator" grants cluster-write but is not ops_profile`},
 		"aws apply with the mode off": {func(c *Config) { c.Policy.AWSApplyProjects, c.AWSApplyProfile = nil, "" },
 			`profile "aws-apply-operator" grants aws-apply but is not aws_apply_profile`},
 		"no aws apply": {func(c *Config) {
-			c.Profiles[awsApplyProfile] = Profile{ServiceAccount: awsApplyServiceAccount, Capabilities: []Capability{GitHubWrite}}
+			c.Profiles[awsApplyProfile] = Profile{ServiceAccount: awsApplyServiceAccount, Capabilities: []Capability{"github-write"}}
 		}, `aws_apply_profile "aws-apply-operator" does not grant aws-apply`},
 		"the review profile": {func(c *Config) { c.AWSApplyProfile = c.ReviewProfile }, `aws_apply_profile "review" is review_profile`},
 		"off, the review profile": {func(c *Config) { c.Policy.AWSApplyProjects, c.AWSApplyProfile = nil, c.ReviewProfile },

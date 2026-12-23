@@ -22,7 +22,7 @@ const triageProfile = "cluster-triage"
 func triageRouter() route.Router {
 	r := router()
 	r.Config.Profiles[triageProfile] = profile.Profile{ServiceAccount: "kelos-triage", ReadOnly: true,
-		Capabilities: []profile.Capability{profile.GitHubReadOnly, profile.ClusterRead}}
+		Capabilities: []profile.Capability{"github-readonly", "cluster-read"}}
 	r.Config.AlertTriage = &profile.AlertTriage{Project: "hollingsworth", Variant: "claude-opus", Effort: "high",
 		Profile: triageProfile}
 	return r

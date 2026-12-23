@@ -22,7 +22,7 @@ const mergeSHA = "0123456789abcdef0123456789abcdef01234567"
 func stepsRouter() route.Router {
 	r := router()
 	r.Config.Profiles["steps-onboard"] = profile.Profile{ServiceAccount: "steps-onboard",
-		Capabilities: []profile.Capability{profile.PostMergeStep, profile.GitHubWrite}}
+		Capabilities: []profile.Capability{profile.PostMergeStep, "github-write"}}
 	r.Config.PostMergeSteps = profile.PostMergeSteps{
 		Runner:  profile.StepRunner{Type: "opencode", Image: "steps:1", CredentialType: "none"},
 		Recipes: []profile.Recipe{{Name: "onboard-apply", Profile: "steps-onboard", Projects: []string{"sillage", "vigie"}, MaxArgs: 2}},
@@ -121,10 +121,11 @@ func TestPostMergeStepsFamily(t *testing.T) {
 func TestPostMergeStepsNotices(t *testing.T) {
 	r := stepsRouter()
 	m := notice.StepsMerge{PR: "sperano/sillage#7", SHA: mergeSHA}
-	plan := notice.StepLine{Recipe: "onboard-apply", Args: []string{"plan"}}
-	apply := notice.StepLine{Recipe: "onboard-apply", Args: []string{"apply"}, AfterApp: "gordon"}
+	just := []string{"just"}
+	plan := notice.StepLine{Prefix: just, Recipe: "onboard-apply", Args: []string{"plan"}}
+	apply := notice.StepLine{Prefix: just, Recipe: "onboard-apply", Args: []string{"apply"}, AfterApp: "gordon"}
 	fd, _ := stepsFamily(t, r, route.State{Task: fresh(5, 136, nil), Steps: bound()}, replay.Ledger{})
-	if got, want := fd.Actions[0].Detail, notice.StepsWaitingText(m, []notice.StepLine{plan, apply}, "/gordon run-steps"); got != want {
+	if got, want := fd.Actions[0].Detail, notice.StepsWaitingText(m, []notice.StepLine{plan, apply}, 0, "/gordon run-steps"); got != want {
 		t.Errorf("waiting notice\n got %s\nwant %s", got, want)
 	}
 	if fd.Actions[0].Value != notice.StepsWaiting {

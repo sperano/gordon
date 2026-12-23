@@ -100,9 +100,11 @@ type Input struct {
 //     queued first) and causes (the keys, a list);
 //   - post-merge-steps, the step's fields from the task's bound steps
 //     (route.State.Steps), never from the payload: recipe, args (a list)
-//     and args_json (the list as a JSON array), step and steps (its
-//     position and the merge's step count), attempt, merge_sha and pr
-//     (the merged pull request's number).
+//     and args_json (the list as a JSON array), command and command_json
+//     (the step's whole command line, post_merge_steps.command's words,
+//     the recipe and its arguments, as a list and as a JSON array), step
+//     and steps (its position and the merge's step count), attempt,
+//     merge_sha and pr (the merged pull request's number).
 type Data map[string]any
 
 func (b Builder) data(in Input, proj profile.Project) (Data, error) {
@@ -127,7 +129,7 @@ func (b Builder) data(in Input, proj profile.Project) (Data, error) {
 	switch {
 	case id.Family == run.PostMergeSteps:
 		d["task"] = strconv.FormatInt(id.TaskID, 10)
-		return d, stepData(d, in)
+		return d, stepData(d, in, b.Routing.PostMergeSteps)
 	case id.Family == run.AlertTriage:
 		return d, alertData(d, in)
 	case in.Event.OnTask != nil:
@@ -146,7 +148,7 @@ func (b Builder) data(in Input, proj profile.Project) (Data, error) {
 
 // stepData are a post-merge step's fields: its bound step of the
 // identity's merge and position, still allowlisted for the project.
-func stepData(d Data, in Input) error {
+func stepData(d Data, in Input, steps profile.PostMergeSteps) error {
 	id := in.Run.Identity
 	var m *route.StepsMerge
 	if in.State.Steps != nil {
@@ -165,6 +167,11 @@ func stepData(d Data, in Input) error {
 		return refuse(CodeUnknownStep, "step %d arguments: %v", id.Step, err)
 	}
 	d["recipe"], d["args"], d["args_json"] = s.Recipe, args, string(raw)
+	command := steps.CommandLine(s.Step)
+	if raw, err = json.Marshal(command); err != nil {
+		return refuse(CodeUnknownStep, "step %d command: %v", id.Step, err)
+	}
+	d["command"], d["command_json"] = command, string(raw)
 	d["step"], d["steps"], d["attempt"] = strconv.Itoa(s.Position), strconv.Itoa(len(m.Steps)), strconv.Itoa(id.Attempt)
 	d["merge_sha"], d["pr"] = m.SHA, strconv.Itoa(m.PR)
 	return nil

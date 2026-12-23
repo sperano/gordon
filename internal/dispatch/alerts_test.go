@@ -30,7 +30,7 @@ var alertCauses = []string{"alert/KubePodCrashLooping/kelos-agents/web", "alert/
 func triageRouting() profile.Config {
 	c := profiletest.Defaults()
 	c.Profiles[triageProfile] = profile.Profile{ServiceAccount: "kelos-triage", ReadOnly: true,
-		Capabilities: []profile.Capability{profile.GitHubReadOnly, profile.ClusterRead}}
+		Capabilities: []profile.Capability{"github-readonly", "cluster-read"}}
 	c.AlertTriage = &profile.AlertTriage{Project: "hollingsworth", Variant: "claude-opus", Profile: triageProfile}
 	return c
 }

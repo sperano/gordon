@@ -18,6 +18,7 @@ import (
 type fakeSteps struct {
 	steps    map[int64]route.Steps
 	declared []any
+	commands [][]string
 	err      error
 }
 
@@ -25,11 +26,12 @@ func (f *fakeSteps) TaskSteps(_ context.Context, task int64) (route.Steps, error
 	return f.steps[task], f.err
 }
 
-func (f *fakeSteps) DeclareSteps(_ context.Context, task int64, by string, steps []profile.Step) error {
+func (f *fakeSteps) DeclareSteps(_ context.Context, task int64, by string, command []string, steps []profile.Step) error {
 	if f.err != nil {
 		return f.err
 	}
 	f.declared = append(f.declared, task, by)
+	f.commands = append(f.commands, command)
 	s := f.steps[task]
 	s.Declared = steps
 	f.steps[task] = s
@@ -42,6 +44,20 @@ var stepsRules = StepRules{ArgoCD: true, Allowlist: profile.PostMergeSteps{
 	Runner:  profile.StepRunner{Type: "opencode", Image: "steps:1", CredentialType: "none"},
 	Recipes: []profile.Recipe{{Name: "onboard-apply", Profile: "steps", Projects: []string{"gordon"}, MaxArgs: 1}},
 }}
+
+// TestSetPostMergeStepsCommand: the declaration renders its lines with
+// the allowlist's command.
+func TestSetPostMergeStepsCommand(t *testing.T) {
+	rules := stepsRules
+	rules.Allowlist.Command = []string{"make", "-C", "ops"}
+	f, steps := withSteps(t, rules)
+	if r := f.call(ToolSetPostMergeSteps, `{"steps":[{"recipe":"onboard-apply"}]}`); r.IsError {
+		t.Fatalf("set: %+v", r)
+	}
+	if want := [][]string{{"make", "-C", "ops"}}; !reflect.DeepEqual(steps.commands, want) {
+		t.Errorf("declaration commands %v, want %v", steps.commands, want)
+	}
+}
 
 // withSteps is the fixture with a steps store and rules.
 func withSteps(t *testing.T, rules StepRules) (*fixture, *fakeSteps) {
@@ -66,6 +82,9 @@ func TestSetPostMergeSteps(t *testing.T) {
 	}
 	if !reflect.DeepEqual(steps.declared, []any{int64(ownTask), stepsDeclarer}) {
 		t.Errorf("declaration %v, want the own task by the agent", steps.declared)
+	}
+	if !reflect.DeepEqual(steps.commands, [][]string{{"just"}}) {
+		t.Errorf("declaration commands %v, want the default just", steps.commands)
 	}
 	var got StepsAnswer
 	if err := json.Unmarshal(r.StructuredContent, &got); err != nil {

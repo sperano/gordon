@@ -13,14 +13,22 @@ const ModeModelFree Mode = "model-free"
 
 // PostMergeSteps is the allowlist of the post-merge steps an agent may
 // declare for its task (routing key post_merge_steps) and the runner
-// that runs them. Each recipe is a `just` recipe of its projects'
-// repositories, run on the merge commit by a model-free runner Task under
-// the recipe's own execution profile. No recipe turns the steps off.
+// that runs them. Each recipe is a recipe of its projects' repositories
+// (a `just` recipe unless Command says otherwise), run on the merge
+// commit by a model-free runner Task under the recipe's own execution
+// profile. No recipe turns the steps off.
 type PostMergeSteps struct {
 	// Runner is the step runner's worker: type, image and credentials.
 	Runner StepRunner `json:"runner"`
 	// Recipes are the recipes a step may name.
 	Recipes []Recipe `json:"recipes"`
+	// Command is the words a step's command line starts with, before its
+	// recipe and arguments (nil: DefaultStepCommand). Gordon renders the
+	// line in notices and on the transcript and gives it to the runner's
+	// template; the runner image runs it.
+	Command []string `json:"command,omitempty"`
+	// Limits lower the steps' built-in bounds (0: the bound itself).
+	Limits StepLimits `json:"limits,omitzero"`
 }
 
 // StepRunner is the step runner's worker type, image and credential type
@@ -33,44 +41,77 @@ type StepRunner struct {
 
 // Recipe is one allowlisted recipe.
 type Recipe struct {
-	// Name is the `just` recipe.
+	// Name is the recipe, the word after Command.
 	Name string `json:"name"`
 	// Profile is the execution profile its runner Task runs as: only the
 	// Secrets and roles this recipe needs.
 	Profile string `json:"profile"`
 	// Projects are the projects whose tasks may declare it.
 	Projects []string `json:"projects"`
-	// MaxArgs is how many arguments a step may pass it (0: none).
+	// MinArgs and MaxArgs are how many arguments a step must and may
+	// pass it (MaxArgs 0: none).
+	MinArgs int `json:"min_args,omitempty"`
 	MaxArgs int `json:"max_args,omitempty"`
+	// Args are the rules of each argument by position, the first for the
+	// first argument; an argument past them, or under a rule with neither
+	// pattern nor enum, needs only the floor every argument meets.
+	Args []ArgRule `json:"args,omitempty"`
+	// RequiresGo is false for a recipe that runs without the owner's go
+	// (nil: true; GoRequired).
+	RequiresGo *bool `json:"requires_go,omitempty"`
 }
 
-// Step argument and name limits.
-const (
-	// MaxStepArgs bounds a recipe's max_args.
-	MaxStepArgs = 16
-	// MaxStepArgLength bounds one argument.
-	MaxStepArgLength = 200
-	// MaxSteps bounds the steps one task declares.
-	MaxSteps = 20
-	// maxRecipeName bounds a recipe name.
-	maxRecipeName = 63
-)
+// GoRequired reports whether a step of the recipe waits for the owner's
+// go (requires_go, true unless set false).
+func (r Recipe) GoRequired() bool { return r.RequiresGo == nil || *r.RequiresGo }
+
+// DefaultStepCommand is a step's command without post_merge_steps.command.
+var DefaultStepCommand = []string{"just"}
+
+// maxCommandWords bounds post_merge_steps.command.
+const maxCommandWords = 8
+
+// maxRecipeName bounds a recipe name.
+const maxRecipeName = 63
 
 var (
 	// recipeName is what a recipe name may hold: `just` recipe names
 	// without a leading - or _.
 	recipeName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
-	// stepArg is what a step argument may hold: no blank, quote, shell
-	// metacharacter or leading -, so it reaches the recipe as one word
-	// and is never read as a `just` option.
+	// stepArg is what a step argument may hold, whatever its recipe's
+	// rules: no blank, quote, shell metacharacter or leading -, so it
+	// reaches the recipe as one word and is never read as an option.
 	stepArg = regexp.MustCompile(`^[A-Za-z0-9._:/=@+,][A-Za-z0-9._:/=@+,-]*$`)
 	// argoCDApp is an ArgoCD Application name (a DNS-1123 subdomain
 	// label set).
 	argoCDApp = regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
+	// commandWord is what a command word may hold: no blank.
+	commandWord = regexp.MustCompile(`^\S+$`)
 )
 
 // maxArgoCDApp bounds an ArgoCD Application name.
 const maxArgoCDApp = 253
+
+// CommandWords is the words a step's command line starts with.
+func (s PostMergeSteps) CommandWords() []string {
+	if len(s.Command) == 0 {
+		return slices.Clone(DefaultStepCommand)
+	}
+	return slices.Clone(s.Command)
+}
+
+// CommandLine is a step's command line, as words: CommandWords, its
+// recipe, its arguments.
+func (s PostMergeSteps) CommandLine(st Step) []string {
+	return append(append(s.CommandWords(), st.Recipe), st.Args...)
+}
+
+// NeedsGo reports whether a step of the recipe waits for the owner's go:
+// true for a recipe no longer allowlisted, which then cannot run anyway.
+func (s PostMergeSteps) NeedsGo(recipe string) bool {
+	r, ok := s.Recipe(recipe)
+	return !ok || r.GoRequired()
+}
 
 // Enabled reports whether any recipe is allowlisted.
 func (s PostMergeSteps) Enabled() bool { return len(s.Recipes) > 0 }
@@ -94,13 +135,13 @@ type Step struct {
 }
 
 // CheckSteps refuses steps a project's task may not declare: more than
-// MaxSteps, a recipe not allowlisted for the project, more arguments
-// than the recipe takes, an argument or an ArgoCD Application name that
-// is malformed, and an ArgoCD condition while argoCD is false (Gordon
+// the steps limit, a recipe not allowlisted for the project, arguments
+// its recipe refuses (CheckArgs), an ArgoCD Application name that is
+// malformed, and an ArgoCD condition while argoCD is false (Gordon
 // cannot read ArgoCD).
 func (s PostMergeSteps) CheckSteps(project string, steps []Step, argoCD bool) error {
-	if len(steps) > MaxSteps {
-		return fmt.Errorf("at most %d steps", MaxSteps)
+	if max := s.Limits.Steps(); len(steps) > max {
+		return fmt.Errorf("at most %d steps", max)
 	}
 	for i, st := range steps {
 		if err := s.checkStep(project, st, argoCD); err != nil {
@@ -116,14 +157,8 @@ func (s PostMergeSteps) checkStep(project string, st Step, argoCD bool) error {
 		return fmt.Errorf("recipe %q is not allowlisted for project %s: a step that cannot run in-cluster "+
 			"stays a local step for the owner", st.Recipe, project)
 	}
-	if len(st.Args) > r.MaxArgs {
-		return fmt.Errorf("recipe %q takes at most %d arguments", st.Recipe, r.MaxArgs)
-	}
-	for _, a := range st.Args {
-		if len(a) > MaxStepArgLength || !stepArg.MatchString(a) {
-			return fmt.Errorf("argument %q: want 1 to %d characters of A-Z a-z 0-9 . _ : / = @ + , - "+
-				"not starting with -", a, MaxStepArgLength)
-		}
+	if err := s.CheckArgs(r, st.Args); err != nil {
+		return err
 	}
 	if st.AfterApp == "" {
 		return nil
@@ -139,8 +174,9 @@ func (s PostMergeSteps) checkStep(project string, st Step, argoCD bool) error {
 
 // ValidatePostMergeSteps refuses an allowlist that could run a recipe
 // outside its contract: a runner without type, image or credential
-// type; a recipe name that is malformed or listed twice, with no
-// project, an unknown project, or max_args out of range; a recipe
+// type; a malformed command or limit; a recipe name that is malformed or
+// listed twice, with no project, an unknown project, or argument rules
+// out of range or malformed (checkArgRules); a recipe
 // profile that is unknown, read-only, runs as no ServiceAccount, does not
 // grant post-merge-step, or is an ops target's, the review profile or a
 // project's; and post-merge-step granted by any other profile. No recipe
@@ -156,6 +192,12 @@ func (c Config) ValidatePostMergeSteps() error {
 	}
 	if s.Runner.Type == "" || s.Runner.Image == "" || s.Runner.CredentialType == "" {
 		return fmt.Errorf("post_merge_steps: runner type, image and credential_type are required")
+	}
+	if err := s.checkCommand(); err != nil {
+		return fmt.Errorf("post_merge_steps: %w", err)
+	}
+	if err := s.Limits.check(); err != nil {
+		return fmt.Errorf("post_merge_steps: limits: %w", err)
 	}
 	seen := map[string]bool{}
 	for _, r := range s.Recipes {
@@ -174,8 +216,8 @@ func (c Config) checkRecipe(r Recipe) error {
 	if len(r.Name) > maxRecipeName || !recipeName.MatchString(r.Name) {
 		return fmt.Errorf("the name must be 1 to %d characters of [a-z0-9_-], starting with [a-z0-9]", maxRecipeName)
 	}
-	if r.MaxArgs < 0 || r.MaxArgs > MaxStepArgs {
-		return fmt.Errorf("max_args must be 0 to %d", MaxStepArgs)
+	if err := c.PostMergeSteps.checkArgRules(r); err != nil {
+		return err
 	}
 	if len(r.Projects) == 0 {
 		return fmt.Errorf("projects is required")
@@ -211,7 +253,7 @@ func (c Config) checkStepProfile(name string) error {
 	if err := c.checkNotProjectProfile(name); err != nil {
 		return err
 	}
-	return checkProfile(name, prof, ModeModelFree)
+	return c.checkProfile(name, prof, ModeModelFree)
 }
 
 // checkNotProjectProfile refuses a profile a project names or allows for
@@ -246,14 +288,19 @@ func (c Config) checkStepCapability() error {
 	return nil
 }
 
-// ResolveStep returns the profile of a recipe's runner Task in a
-// project: the step runner's worker, the recipe's profile, the project's
+// ResolveStep returns the profile of a step's runner Task in a project:
+// the step runner's worker, the recipe's profile, the project's
 // Workspace (the runner checks out the merge commit), mode model-free.
-// No variant, model or effort: no agent runs.
-func (c Config) ResolveStep(recipe, project string) (Resolved, error) {
-	r, ok := c.PostMergeSteps.Recipe(recipe)
+// No variant, model or effort: no agent runs. It refuses a recipe no
+// longer allowlisted for the project and arguments its rules refuse now
+// (CheckArgs), as they were checked at declaration.
+func (c Config) ResolveStep(st Step, project string) (Resolved, error) {
+	r, ok := c.PostMergeSteps.Recipe(st.Recipe)
 	if !ok || !slices.Contains(r.Projects, project) {
-		return Resolved{}, refuse(CodeUnknownRecipe, "recipe %q in %s", recipe, project)
+		return Resolved{}, refuse(CodeUnknownRecipe, "recipe %q in %s", st.Recipe, project)
+	}
+	if err := c.PostMergeSteps.CheckArgs(r, st.Args); err != nil {
+		return Resolved{}, refuse(CodeStepArgs, "%v", err)
 	}
 	proj, ok := c.projectByName(project)
 	if !ok {

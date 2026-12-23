@@ -28,7 +28,7 @@ func opsRouting() profile.Config {
 	c := profiletest.Defaults()
 	c.OpsProfile = opsProfile
 	c.Profiles[opsProfile] = profile.Profile{ServiceAccount: opsServiceAccount,
-		Capabilities: []profile.Capability{profile.GitHubWrite, profile.GitHubReadOnly, profile.ClusterRead, profile.ClusterWrite}}
+		Capabilities: []profile.Capability{"github-write", "github-readonly", "cluster-read", profile.ClusterWrite}}
 	c.Policy.OpsProjects = []string{"gordon"}
 	return c
 }

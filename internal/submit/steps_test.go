@@ -3,6 +3,7 @@ package submit
 import (
 	"context"
 	"encoding/base64"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -32,8 +33,27 @@ func TestStepLogsRecordsAStepRun(t *testing.T) {
 	if err := s.Finished(context.Background(), r, stepTask("ok\n")); err != nil {
 		t.Fatal(err)
 	}
-	want := store.StepLog{Task: 42, Project: 7, Run: "step-1", Phase: kelos.PhaseSucceeded, Log: "ok\n"}
-	if len(fake.logs) != 1 || fake.logs[0] != want {
+	want := store.StepLog{Task: 42, Project: 7, Run: "step-1", Phase: kelos.PhaseSucceeded, Log: "ok\n",
+		Command: []string{"just"}}
+	if !reflect.DeepEqual(fake.logs, []store.StepLog{want}) {
+		t.Fatalf("recorded %+v, want [%+v]", fake.logs, want)
+	}
+}
+
+// TestStepLogsTakesTheConfiguredCommandAndLogLimit: the routing file's
+// command starts the line, and its log limit cuts the log.
+func TestStepLogsTakesTheConfiguredCommandAndLogLimit(t *testing.T) {
+	fake := &fakeStepLogs{}
+	const limit = 20
+	s := &StepLogs{Store: fake, Projects: []profile.Project{{Name: "hollingsworth", ID: 7}},
+		Steps: profile.PostMergeSteps{Command: []string{"make"}, Limits: profile.StepLimits{MaxLogBytes: limit}}}
+	r := store.ObservedRun{Name: "step-1", Family: run.PostMergeSteps, Project: "hollingsworth", TaskID: 42}
+	if err := s.Finished(context.Background(), r, stepTask("first line\nsecond line\nthird line\n")); err != nil {
+		t.Fatal(err)
+	}
+	want := store.StepLog{Task: 42, Project: 7, Run: "step-1", Phase: kelos.PhaseSucceeded,
+		Log: stepLogCut + "third line\n", Command: []string{"make"}}
+	if !reflect.DeepEqual(fake.logs, []store.StepLog{want}) {
 		t.Fatalf("recorded %+v, want [%+v]", fake.logs, want)
 	}
 }
@@ -74,9 +94,9 @@ func TestTail(t *testing.T) {
 }
 
 func TestTailKeepsAtMostMaxBytes(t *testing.T) {
-	log := strings.Repeat("x\n", MaxStepLogBytes)
-	got := tail(log, MaxStepLogBytes)
-	if len(got) > MaxStepLogBytes || !strings.HasPrefix(got, stepLogCut) || !strings.HasSuffix(got, "x\n") {
+	log := strings.Repeat("x\n", profile.MaxStepLogBytes)
+	got := tail(log, profile.MaxStepLogBytes)
+	if len(got) > profile.MaxStepLogBytes || !strings.HasPrefix(got, stepLogCut) || !strings.HasSuffix(got, "x\n") {
 		t.Fatalf("tail is %d bytes, starts %q", len(got), got[:len(stepLogCut)+2])
 	}
 }

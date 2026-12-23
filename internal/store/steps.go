@@ -25,11 +25,13 @@ const stepsLock = `SELECT pg_advisory_xact_lock(hashtext('gordon/steps'), hashin
 
 // DeclareSteps replaces the steps declared for the task's next merge with
 // steps (none clears them) and records the declaration on its
-// transcript, by declaredBy. Steps already bound to a merge stay. It
+// transcript, by declaredBy, each step's command line starting with the
+// words of command. Steps already bound to a merge stay. It
 // locks the task row, then the task's transcript lock, then its steps
 // lock: the order a merge-close decision takes them in (CompleteWith's
 // status change, its transcript, then bindSteps).
-func (s *Store) DeclareSteps(ctx context.Context, task int64, declaredBy string, steps []profile.Step) error {
+func (s *Store) DeclareSteps(ctx context.Context, task int64, declaredBy string, command []string,
+	steps []profile.Step) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE id = $1 FOR NO KEY UPDATE`, task); err != nil {
 			return err
@@ -55,7 +57,7 @@ func (s *Store) DeclareSteps(ctx context.Context, task int64, declaredBy string,
 				VALUES ($1, $2, $3, $4, $5, $6)`, task, i+1, st.Recipe, args, st.AfterApp, declaredBy); err != nil {
 				return err
 			}
-			lines[i] = StepLine(st)
+			lines[i] = StepLine(command, st)
 		}
 		if err := markManualSteps(ctx, tx, task); err != nil {
 			return err
@@ -67,10 +69,12 @@ func (s *Store) DeclareSteps(ctx context.Context, task int64, declaredBy string,
 	})
 }
 
-// StepLine is a step as the transcript lists it: its command line, and
-// the ArgoCD Application it waits for.
-func StepLine(st profile.Step) string {
-	line := strings.Join(append([]string{"just", st.Recipe}, st.Args...), " ")
+// StepLine is a step as the transcript lists it: its command line (the
+// words of command, its recipe and arguments), and the ArgoCD
+// Application it waits for.
+func StepLine(command []string, st profile.Step) string {
+	words := append(append(append([]string{}, command...), st.Recipe), st.Args...)
+	line := strings.Join(words, " ")
 	if st.AfterApp != "" {
 		line += " (after ArgoCD synced " + st.AfterApp + ")"
 	}
@@ -166,6 +170,8 @@ type StepLog struct {
 	Run, Phase string
 	// Log is the runner's output.
 	Log string
+	// Command is the words the step's command line starts with.
+	Command []string
 }
 
 // stepRequeuePrefix starts the requeue of a step run's end, so each
@@ -181,7 +187,7 @@ func (s *Store) RecordStepLog(ctx context.Context, l StepLog) error {
 		return err
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		line, err := runStepLine(ctx, tx, l.Run)
+		line, err := runStepLine(ctx, tx, l.Command, l.Run)
 		if err != nil {
 			return err
 		}
@@ -202,7 +208,7 @@ func (s *Store) RecordStepLog(ctx context.Context, l StepLog) error {
 
 // runStepLine is the command line of a step run's step, "" when its step
 // is gone.
-func runStepLine(ctx context.Context, tx pgx.Tx, name string) (string, error) {
+func runStepLine(ctx context.Context, tx pgx.Tx, command []string, name string) (string, error) {
 	var st profile.Step
 	err := tx.QueryRow(ctx, `SELECT s.recipe, s.args, s.after_argocd_app
 		FROM runs r JOIN post_merge_steps s ON s.task_key = (r.identity->>'task_id')::bigint
@@ -214,7 +220,7 @@ func runStepLine(ctx context.Context, tx pgx.Tx, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return StepLine(st), nil
+	return StepLine(command, st), nil
 }
 
 // StepTask is an open task whose next post-merge step waits for an

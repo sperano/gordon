@@ -25,8 +25,10 @@ const (
 )
 
 var (
-	planStep  = profile.Step{Recipe: "onboard-apply", Args: []string{"plan"}}
-	applyStep = profile.Step{Recipe: "onboard-apply", Args: []string{"apply", "x=1"}, AfterApp: "gordon"}
+	// justCommand is the default step command.
+	justCommand = []string{"just"}
+	planStep    = profile.Step{Recipe: "onboard-apply", Args: []string{"plan"}}
+	applyStep   = profile.Step{Recipe: "onboard-apply", Args: []string{"apply", "x=1"}, AfterApp: "gordon"}
 )
 
 // bindDecision is a merge-close that binds task 5's declared steps.
@@ -56,10 +58,10 @@ func TestDeclareAndBindSteps(t *testing.T) {
 	if got, err := s.TaskSteps(ctx, stepsTask); err != nil || len(got.Declared) != 0 || got.Merge != nil {
 		t.Fatalf("no steps = %+v, %v", got, err)
 	}
-	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{{Recipe: "old"}}); err != nil {
+	if err := s.DeclareSteps(ctx, stepsTask, "agent", justCommand, []profile.Step{{Recipe: "old"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep, applyStep}); err != nil {
+	if err := s.DeclareSteps(ctx, stepsTask, "agent", justCommand, []profile.Step{planStep, applyStep}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.TaskSteps(ctx, stepsTask)
@@ -74,7 +76,7 @@ func TestDeclareAndBindSteps(t *testing.T) {
 	if err != nil || len(got.Declared) != 0 || !reflect.DeepEqual(got.Merge, want) {
 		t.Fatalf("bound = %+v %+v, %v; want %+v", got.Declared, got.Merge, err, want)
 	}
-	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{{Recipe: "next"}}); err != nil {
+	if err := s.DeclareSteps(ctx, stepsTask, "agent", justCommand, []profile.Step{{Recipe: "next"}}); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := s.TaskSteps(ctx, stepsTask); len(got.Declared) != 1 || !reflect.DeepEqual(got.Merge, want) {
@@ -91,9 +93,25 @@ func TestDeclareAndBindSteps(t *testing.T) {
 	}
 }
 
+func TestStepLine(t *testing.T) {
+	cases := []struct {
+		command []string
+		step    profile.Step
+		want    string
+	}{
+		{justCommand, applyStep, "just onboard-apply apply x=1 (after ArgoCD synced gordon)"},
+		{[]string{"make", "-C", "ops"}, planStep, "make -C ops onboard-apply plan"},
+	}
+	for _, c := range cases {
+		if got := store.StepLine(c.command, c.step); got != c.want {
+			t.Errorf("StepLine(%v, %+v) = %q, want %q", c.command, c.step, got, c.want)
+		}
+	}
+}
+
 func TestStepRunsAndTheirLogs(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep, applyStep}); err != nil {
+	if err := s.DeclareSteps(ctx, stepsTask, "agent", justCommand, []profile.Step{planStep, applyStep}); err != nil {
 		t.Fatal(err)
 	}
 	completeWith(t, s, "merge", bindDecision(), store.Transcript{})
@@ -115,14 +133,15 @@ func TestStepRunsAndTheirLogs(t *testing.T) {
 	if want := (route.StepRun{Name: retry, Attempt: 2, Finished: true, Phase: kelos.PhaseSucceeded}); got.Merge.Steps[0].Run != want {
 		t.Fatalf("step 1 run %+v, want %+v", got.Merge.Steps[0].Run, want)
 	}
-	l := store.StepLog{Task: stepsTask, Project: 147, Run: retry, Phase: kelos.PhaseSucceeded, Log: "planned\x00 ok"}
+	l := store.StepLog{Task: stepsTask, Project: 147, Run: retry, Phase: kelos.PhaseSucceeded, Log: "planned\x00 ok",
+		Command: []string{"make", "-C", "ops"}}
 	for range 2 {
 		if err := s.RecordStepLog(ctx, l); err != nil {
 			t.Fatal(err)
 		}
 	}
 	logs := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE kind = 'step' AND detail = 'Succeeded'
-		AND ref = $1 AND body = 'just onboard-apply plan'||chr(10)||chr(10)||'planned ok'`, retry)
+		AND ref = $1 AND body = 'make -C ops onboard-apply plan'||chr(10)||chr(10)||'planned ok'`, retry)
 	if logs != 1 {
 		t.Fatalf("%d log entries, want one, its NUL dropped", logs)
 	}
@@ -151,7 +170,7 @@ func TestManualStepsFlagFollowsPendingSteps(t *testing.T) {
 	if sync(store.StatusRunning) {
 		t.Fatal("flag set with no steps")
 	}
-	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep}); err != nil {
+	if err := s.DeclareSteps(ctx, stepsTask, "agent", justCommand, []profile.Step{planStep}); err != nil {
 		t.Fatal(err)
 	}
 	if !sync(store.StatusRunning) {
@@ -187,13 +206,13 @@ func TestDeclaringStepsSetsTheManualStepsFlag(t *testing.T) {
 		return row.ManualSteps
 	}
 	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusRunning))
-	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep}); err != nil {
+	if err := s.DeclareSteps(ctx, stepsTask, "agent", justCommand, []profile.Step{planStep}); err != nil {
 		t.Fatal(err)
 	}
 	if !flag() {
 		t.Fatal("flag not set by a declaration before the task sync")
 	}
-	if err := s.DeclareSteps(ctx, stepsTask, "agent", nil); err != nil {
+	if err := s.DeclareSteps(ctx, stepsTask, "agent", justCommand, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !flag() {
@@ -204,14 +223,14 @@ func TestDeclaringStepsSetsTheManualStepsFlag(t *testing.T) {
 		t.Fatal("the task sync kept the flag of cleared steps")
 	}
 	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusDone))
-	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep}); err != nil {
+	if err := s.DeclareSteps(ctx, stepsTask, "agent", justCommand, []profile.Step{planStep}); err != nil {
 		t.Fatal(err)
 	}
 	if flag() {
 		t.Fatal("a declaration set the flag of a done task")
 	}
 	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusWontDo))
-	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep}); err != nil {
+	if err := s.DeclareSteps(ctx, stepsTask, "agent", justCommand, []profile.Step{planStep}); err != nil {
 		t.Fatal(err)
 	}
 	if flag() {
@@ -232,7 +251,7 @@ func TestPendingStepTasksListsOnlySyncWaits(t *testing.T) {
 		return got
 	}
 	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusRunning))
-	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep, applyStep}); err != nil {
+	if err := s.DeclareSteps(ctx, stepsTask, "agent", justCommand, []profile.Step{planStep, applyStep}); err != nil {
 		t.Fatal(err)
 	}
 	if got := pending(); len(got) != 0 {
@@ -287,7 +306,7 @@ func TestPendingStepTasksFollowsTheLatestMerge(t *testing.T) {
 	}
 	declareAndBind := func(name, sha string, steps ...profile.Step) {
 		t.Helper()
-		if err := s.DeclareSteps(ctx, stepsTask, "agent", steps); err != nil {
+		if err := s.DeclareSteps(ctx, stepsTask, "agent", justCommand, steps); err != nil {
 			t.Fatal(err)
 		}
 		completeWith(t, s, name, bindMergeDecision(sha), store.Transcript{})
@@ -319,10 +338,10 @@ func TestStepsGrants(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ws.Close()
-	if err := ws.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep}); err != nil {
+	if err := ws.DeclareSteps(ctx, stepsTask, "agent", justCommand, []profile.Step{planStep}); err != nil {
 		t.Fatalf("worker DeclareSteps: %v", err)
 	}
-	if err := ws.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{applyStep}); err != nil {
+	if err := ws.DeclareSteps(ctx, stepsTask, "agent", justCommand, []profile.Step{applyStep}); err != nil {
 		t.Fatalf("worker DeclareSteps replacing: %v", err)
 	}
 	accept(t, owner, "merge")
@@ -390,7 +409,7 @@ func TestDeclareStepsLocksTheRowFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep}) }()
+	go func() { done <- s.DeclareSteps(ctx, stepsTask, "agent", justCommand, []profile.Step{planStep}) }()
 	waitForRowLockWaiter(t, dbURL, xid, done)
 	var free bool
 	if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtext('gordon/transcript'), hashint8($1))`,
