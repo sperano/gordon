@@ -180,6 +180,33 @@ fn scrolling_past_the_top_stops_there() {
     );
 }
 
+/// The run pane stops at its own top as last drawn, not the thread's.
+#[test]
+fn scrolling_the_run_pane_past_its_top_stops_there() {
+    const RUN_MAX: usize = 2;
+    const THREAD_MAX: usize = 10 * PAGE_LINES;
+    let mut a = on_task(&["ASK"]);
+    let t = a.task.as_mut().unwrap();
+    t.thread_max.set(THREAD_MAX);
+    t.run_max.set(RUN_MAX);
+    t.apply(crate::stream::Event::Run(crate::api::model::RunStream {
+        task_uid: "u".into(),
+        run_name: "r".into(),
+        events: 0,
+        ended: String::new(),
+    }));
+    press(&mut a, KeyCode::Tab);
+    press(&mut a, KeyCode::PageUp);
+    press(&mut a, KeyCode::Up);
+    let t = a.task.as_ref().unwrap();
+    assert_eq!(
+        (t.focus, t.run_scroll, t.thread_scroll),
+        (Focus::Run, RUN_MAX, 0)
+    );
+    press(&mut a, KeyCode::Down);
+    assert_eq!(a.task.as_ref().unwrap().run_scroll, RUN_MAX - 1);
+}
+
 #[test]
 fn a_types_an_ask_and_enter_sends_it_under_the_boxs_key() {
     let mut a = on_task(&["DO", "ASK"]);

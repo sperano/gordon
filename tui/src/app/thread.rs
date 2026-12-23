@@ -41,15 +41,52 @@ pub struct Compose {
     pub text: String,
     /// The index of the mode in the task's message modes.
     pub mode: usize,
-    /// The idempotency key of this text's send: kept across a retry after
-    /// a transient failure while the text and mode are unchanged, so a send
-    /// whose answer was lost is decided once; a refusal, or an edit before
-    /// the retry, takes a new key.
+    /// The idempotency key of the box's next new send, or of its last.
     pub key: String,
-    /// The text and mode last sent under key: None until a send.
-    pub sent: Option<(String, usize)>,
+    /// Every text and mode sent since the box opened whose answer was lost,
+    /// with its key: a retry of any of them reuses its key, so a send that
+    /// may have been recorded is decided once; another text or mode takes
+    /// a new key, so an edit is not dropped as a duplicate. A refusal
+    /// drops its attempt.
+    pub sent: Vec<Attempt>,
     /// A send in flight.
     pub sending: bool,
+}
+
+/// A send whose answer was lost: what was sent, under which key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attempt {
+    pub text: String,
+    pub mode: usize,
+    pub key: String,
+}
+
+impl Compose {
+    /// The key a send of text in mode goes under: the key of an earlier
+    /// attempt of the same text and mode, else the box's key while no
+    /// attempt took it, else a new one. The attempt is recorded.
+    pub fn key_for(&mut self, text: &str, mode: usize, new_key: fn() -> String) -> String {
+        if let Some(a) = self.sent.iter().find(|a| a.text == text && a.mode == mode) {
+            self.key = a.key.clone();
+            return self.key.clone();
+        }
+        if self.sent.iter().any(|a| a.key == self.key) {
+            self.key = new_key();
+        }
+        self.sent.push(Attempt {
+            text: text.to_owned(),
+            mode,
+            key: self.key.clone(),
+        });
+        self.key.clone()
+    }
+
+    /// The send under the box's key was refused: nothing was recorded, so
+    /// its attempt is dropped and the next send takes a new key.
+    pub fn refused(&mut self, new_key: fn() -> String) {
+        let key = std::mem::replace(&mut self.key, new_key());
+        self.sent.retain(|a| a.key != key);
+    }
 }
 
 /// One open task page.
@@ -78,7 +115,8 @@ pub struct TaskView {
     /// its height): the scroll keys stop there. Written by the view.
     pub thread_max: Cell<usize>,
     pub run_max: Cell<usize>,
-    /// The read found no such task.
+    /// The read found no such task: the page shows that, not the task
+    /// read before.
     pub gone: bool,
     pub focus: Focus,
     pub compose: Option<Compose>,
@@ -117,6 +155,7 @@ impl TaskView {
             self.push_entry(e);
         }
         self.truncated = truncated;
+        self.gone = false;
         self.task = Some(task);
     }
 
@@ -227,7 +266,7 @@ impl TaskView {
             text: String::new(),
             mode,
             key,
-            sent: None,
+            sent: Vec::new(),
             sending: false,
         });
         true

@@ -122,6 +122,28 @@ fn a_missing_task_or_a_failed_read_is_told() {
     assert_eq!(a.status, "cannot reach Gordon: refused");
 }
 
+/// A page already read whose reload finds no task drops the task read
+/// before and its reply box, so the page says it is gone; a later read
+/// that finds it shows it again.
+#[test]
+fn a_task_gone_on_reload_drops_its_page_until_found_again() {
+    let mut a = on_task(&["ASK"]);
+    a.task.as_mut().unwrap().open_compose("key-1".into());
+    assert!(a.update(Msg::Task(1, Ok(None))).is_empty());
+    let t = a.task.as_ref().unwrap();
+    assert_eq!(
+        (t.gone, t.task.is_none(), t.compose.is_none(), t.header()),
+        (true, true, true, None)
+    );
+    assert_eq!(a.status, "no task 151");
+    a.update(Msg::Task(
+        1,
+        Ok(Some((task("151", &["ASK"], vec![]), false))),
+    ));
+    let t = a.task.as_ref().unwrap();
+    assert_eq!((t.gone, t.gordon_id()), (false, Some("151")));
+}
+
 #[test]
 fn stream_updates_reach_the_page() {
     let mut a = on_task(&["ASK"]);
@@ -236,44 +258,88 @@ fn a_transient_failure_keeps_the_text_and_the_key_for_the_retry() {
     );
 }
 
-/// After a transient failure, Enter on the same text and mode resends
-/// under the same key; an edited text or another mode takes a new key, so
-/// the edit is not dropped as the first send's duplicate.
+/// After a transient failure, Enter on a text and mode already sent
+/// resends under that send's key, however many edits came between; any
+/// other text or mode takes a new key, so the edit is not dropped as an
+/// earlier send's duplicate.
 #[test]
-fn a_retry_keeps_the_key_only_for_the_text_and_mode_sent() {
+fn a_retry_keeps_the_key_of_the_text_and_mode_sent() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static NEXT: AtomicUsize = AtomicUsize::new(2);
+    fn counted_key() -> String {
+        format!("key-{}", NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+    let press = |a: &mut App, code| a.key(KeyEvent::new(code, KeyModifiers::NONE));
+    let send_failing = |a: &mut App| {
+        let fx = press(a, KeyCode::Enter);
+        a.update(Msg::Sent(1, Err(ApiError::Transport("reset".into()))));
+        match &fx[..] {
+            [
+                Effect::Send {
+                    key, text, mode, ..
+                },
+            ] => (key.clone(), text.clone(), mode.clone()),
+            other => panic!("{other:?}"),
+        }
+    };
+    let sent = |k: &str, t: &str, m: &str| (k.to_string(), t.to_string(), m.to_string());
+    let mut a = on_task(&["ASK", "DO"]);
+    press(&mut a, KeyCode::Char('a'));
+    a.new_key = counted_key;
+    press(&mut a, KeyCode::Char('x'));
+    assert_eq!(send_failing(&mut a), sent("key-1", "x", "ASK"));
+    assert_eq!(
+        send_failing(&mut a),
+        sent("key-1", "x", "ASK"),
+        "an unchanged retry is the same send"
+    );
+    press(&mut a, KeyCode::Char('y'));
+    assert_eq!(send_failing(&mut a), sent("key-2", "xy", "ASK"));
+    press(&mut a, KeyCode::Backspace);
+    assert_eq!(
+        send_failing(&mut a),
+        sent("key-1", "x", "ASK"),
+        "the text sent first, back after an edit, is still the first send"
+    );
+    press(&mut a, KeyCode::Tab);
+    assert_eq!(send_failing(&mut a), sent("key-3", "x", "DO"));
+    press(&mut a, KeyCode::Char('y'));
+    press(&mut a, KeyCode::Tab);
+    assert_eq!(send_failing(&mut a), sent("key-2", "xy", "ASK"));
+}
+
+/// A refusal drops only the refused attempt: the other sends whose answer
+/// was lost keep their keys.
+#[test]
+fn a_refusal_forgets_only_its_own_attempt() {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     fn other_key() -> String {
         "key-2".into()
     }
     let press = |a: &mut App, code| a.key(KeyEvent::new(code, KeyModifiers::NONE));
-    let sent_key = |fx: &[Effect]| match fx {
-        [
-            Effect::Send {
-                key, text, mode, ..
-            },
-        ] => (key.clone(), text.clone(), mode.clone()),
-        other => panic!("{other:?}"),
-    };
-    let failed = ApiError::Transport("reset".into());
-    let mut a = on_task(&["ASK", "DO"]);
+    let mut a = on_task(&["ASK"]);
     press(&mut a, KeyCode::Char('a'));
     a.new_key = other_key;
     press(&mut a, KeyCode::Char('x'));
-    let first = sent_key(&press(&mut a, KeyCode::Enter));
-    assert_eq!(first, ("key-1".into(), "x".into(), "ASK".into()));
-    a.update(Msg::Sent(1, Err(failed.clone())));
-    let retry = sent_key(&press(&mut a, KeyCode::Enter));
-    assert_eq!(retry, first, "an unchanged retry is the same send");
-    a.update(Msg::Sent(1, Err(failed.clone())));
+    press(&mut a, KeyCode::Enter);
+    a.update(Msg::Sent(1, Err(ApiError::Transport("reset".into()))));
     press(&mut a, KeyCode::Char('y'));
-    let edited = sent_key(&press(&mut a, KeyCode::Enter));
-    assert_eq!(edited, ("key-2".into(), "xy".into(), "ASK".into()));
-    a.update(Msg::Sent(1, Err(failed)));
-    // A key other than new_key's, to see the mode change replace it.
-    a.task.as_mut().unwrap().compose.as_mut().unwrap().key = "key-3".into();
-    press(&mut a, KeyCode::Tab);
-    let moded = sent_key(&press(&mut a, KeyCode::Enter));
-    assert_eq!(moded, ("key-2".into(), "xy".into(), "DO".into()));
+    press(&mut a, KeyCode::Enter);
+    a.update(Msg::Sent(
+        1,
+        Err(ApiError::GraphQL(vec!["bad command: empty text".into()])),
+    ));
+    let c = a.task.as_ref().unwrap().compose.clone().unwrap();
+    assert_eq!(
+        c.sent,
+        vec![super::thread::Attempt {
+            text: "x".into(),
+            mode: 0,
+            key: "key-1".into()
+        }]
+    );
+    assert_eq!(c.key, "key-2");
 }
 
 #[test]
@@ -290,7 +356,7 @@ fn a_refusal_keeps_the_text_with_a_fresh_key() {
     ));
     let c = a.task.as_ref().unwrap().compose.clone().unwrap();
     assert_eq!((c.text.as_str(), c.key.as_str()), ("why?", "key-2"));
-    assert_eq!(c.sent, None, "the next Enter keeps the fresh key");
+    assert_eq!(c.sent, vec![], "the next Enter keeps the fresh key");
     assert_eq!(a.status, "refused: bad command: empty text");
 }
 
