@@ -64,9 +64,19 @@ func TestTaskStatusChangesRecordEveryStatusWrite(t *testing.T) {
 	}
 	var closed time.Time
 	storetest.QueryRow(t, dbURL, `SELECT updated_at FROM tasks WHERE id = $1`, []any{id}, &closed)
+	got := statusChanges(t, dbURL, id)
+	// A write's change is no earlier than its transaction's start (the
+	// row's updated_at): its time is when it wrote the row.
+	for i, start := range map[int]time.Time{1: running, 2: closed} {
+		if i < len(got) && got[i].At.Before(start) {
+			t.Errorf("change %d at %v, before its transaction's start %v", i, got[i].At, start)
+		}
+	}
+	if len(got) == 3 {
+		got[1].At, got[2].At = running, closed
+	}
 	want := []statusChange{{To: "backlog", At: created}, {From: "backlog", To: "running", At: running},
 		{From: "running", To: "done", At: closed}}
-	got := statusChanges(t, dbURL, id)
 	for i := range got {
 		got[i].At = got[i].At.UTC()
 	}
@@ -75,5 +85,44 @@ func TestTaskStatusChangesRecordEveryStatusWrite(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("changes = %+v, want %+v", got, want)
+	}
+}
+
+// TestTaskStatusChangesAreTimedAtTheWrite: two status writes in one
+// transaction get the times they wrote the rows, the later one later,
+// not both the transaction's start; so a transaction that waited on
+// another's row lock sorts its change after the other's.
+func TestTaskStatusChangesAreTimedAtTheWrite(t *testing.T) {
+	_, dbURL := storetest.Open(t)
+	id := usageTask(t, dbURL, "gordon", "do", "backlog", time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC), false)
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(context.Background())
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
+	for _, status := range []string{"queued", "running"} {
+		if _, err := tx.Exec(ctx, `UPDATE tasks SET status = $2 WHERE id = $1`, id, status); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var start time.Time
+	if err := tx.QueryRow(ctx, `SELECT now()`).Scan(&start); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := statusChanges(t, dbURL, id)
+	if len(got) != 3 || got[1].To != "queued" || got[2].To != "running" {
+		t.Fatalf("changes = %+v, want backlog, queued, running", got)
+	}
+	if !got[1].At.After(start) || !got[2].At.After(got[1].At) {
+		t.Fatalf("queued at %v, running at %v: want each after the one before, from the transaction's start %v",
+			got[1].At, got[2].At, start)
 	}
 }

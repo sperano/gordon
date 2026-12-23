@@ -25,8 +25,8 @@ type UsageStatusCount struct {
 
 // usageStatusesQuery pairs each status change in the window that left a
 // status with the task's previous change, which entered it (the order
-// of a task's changes: their time, then their id, as one transaction's
-// share a time), and joins, per project and status, the open tasks in a
+// of a task's changes: their time, then their id, should two share a
+// time), and joins, per project and status, the open tasks in a
 // status now (neither deleted nor a chat), aged from their latest
 // change when that change entered the status they are in. A closed
 // task (closedStatuses) is not counted as in its status: it waits for

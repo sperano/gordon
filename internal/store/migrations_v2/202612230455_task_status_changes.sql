@@ -4,8 +4,10 @@
 -- whichever statement does (a decision's status change, a close, a
 -- creation), so no writer can forget it: a task's creation records its
 -- first status at its creation time (from_status NULL), and each update
--- that changes the status records the old and new ones at the
--- transaction's time. The tasks that existed before this migration have
+-- that changes the status records the old and new ones at the time it
+-- writes the row (clock_timestamp(), not the transaction's start: a
+-- transaction that waited on another's row lock writes after it, and
+-- its change must sort after the other's). The tasks that existed before this migration have
 -- no row for the status they are in: their current period's start is
 -- unknown.
 CREATE TABLE task_status_changes (
@@ -29,7 +31,7 @@ BEGIN
         VALUES (NEW.id, NULL, NEW.status, NEW.created_at);
     ELSE
         INSERT INTO task_status_changes (task_id, from_status, to_status, at)
-        VALUES (NEW.id, OLD.status, NEW.status, now());
+        VALUES (NEW.id, OLD.status, NEW.status, clock_timestamp());
     END IF;
     RETURN NULL;
 END $$;

@@ -52,14 +52,23 @@ func usageStatusFixture(t *testing.T) *store.Store {
 	e := usageTask(t, dbURL, "puckdb", "do", "review", usageDay(-10, 0), false)
 	storetest.Exec(t, dbURL, `DELETE FROM task_status_changes WHERE task_id IN ($1, $2)`, d, e)
 	usageStatus(t, dbURL, d, "running", usageDay(5, 0))
+	// Recorded review periods beside them: f's ended an hour in, g has
+	// been in review a day at the window's end.
+	f := usageTask(t, dbURL, "puckdb", "do", "review", usageDay(2, 0), false)
+	usageStatus(t, dbURL, f, "done", usageDay(2, 60))
+	usageTask(t, dbURL, "puckdb", "do", "review", usageDay(29, 0), false)
+	// Won't do closes a task as done does: not in its status now.
+	h := usageTask(t, dbURL, "gordon", "do", "waiting_on_you", usageDay(-3, 0), false)
+	usageStatus(t, dbURL, h, "wont_do", usageDay(-2, 0))
 	return workerStore(t, owner, dbURL)
 }
 
 // TestUsageReportStatuses: each period that ended in the window, timed
 // from the change that entered it, by the status it left (a status
 // re-entered counts twice); the open tasks in a status now, aged at the
-// window's end; a period whose start is unrecorded counts without a
-// duration or age.
+// window's end, neither done nor won't do; a period whose start is
+// unrecorded counts without a duration or age, and the percentiles are
+// over the known ones.
 func TestUsageReportStatuses(t *testing.T) {
 	ws := usageStatusFixture(t)
 	got, err := ws.UsageReport(ctx, store.UsageWindow{Since: usageSince, Until: usageUntil, MaxEntryRows: 20})
@@ -81,7 +90,10 @@ func TestUsageReportStatuses(t *testing.T) {
 		// entered at the window's end.
 		{Project: "gordon", Status: "waiting_on_you", Ended: 1, MedianSeconds: seconds(81000),
 			P90Seconds: seconds(81000), Current: 2, MedianAgeSeconds: seconds((30*day - 3000) / 2)},
-		{Project: "puckdb", Status: "review", Ended: 1, Current: 1},
+		// d's period has no recorded start, nor e's age: f's hour and
+		// g's day alone are timed.
+		{Project: "puckdb", Status: "review", Ended: 2, MedianSeconds: seconds(3600), P90Seconds: seconds(3600),
+			Current: 2, MedianAgeSeconds: seconds(day)},
 		{Project: "puckdb", Status: "running", Current: 1, MedianAgeSeconds: seconds(25 * day)},
 	}
 	if !reflect.DeepEqual(got.Statuses, want) {
