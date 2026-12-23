@@ -132,6 +132,11 @@ func TestUsageReport(t *testing.T) {
 		// 2 and 0 verdicts, 2 and 1 owner messages.
 		Merges: []store.UsageMergeCount{{Project: "gordon", Merged: 2, MedianSecondsToMerge: 5400, MedianRuns: 1.5,
 			MedianReviews: 1, MedianOwnerMessages: 1.5, WithBlocking: 1}},
+		// The open task, in review since its creation 40 days before
+		// the window's end; the closed and deleted ones are not in their
+		// status (TestUsageReportStatuses has the periods).
+		Statuses: []store.UsageStatusCount{{Project: "puckdb", Status: "review", Current: 1,
+			MedianAgeSeconds: seconds(40 * 86400)}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("UsageReport =\n%+v\nwant\n%+v", got, want)

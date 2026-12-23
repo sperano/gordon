@@ -46,6 +46,7 @@ receiver task_attachments none
 receiver task_labels none
 receiver task_pull_requests none
 receiver task_relations none
+receiver task_status_changes none
 receiver task_tags none
 receiver tasks SELECT agent, effort, flag_fix_suggestions, flag_local, flag_manual_steps, id, mode, origin, project, status, title; not account, archived_at, cores, create_key, created_at, created_by, deleted_at, description, description_edited_at, description_edited_by, description_format, flag_auto_merge, memory, ops_target, priority, search_text, snoozed_for_blockers, snoozed_until, updated_at
 receiver transcript_entries SELECT all
@@ -116,6 +117,7 @@ web task_attachments INSERT author, bytes, content_type, created_at, file_name, 
 web task_labels none
 web task_pull_requests SELECT all
 web task_relations SELECT all
+web task_status_changes none
 web task_tags SELECT tag, task_id; not created_at
 web task_tags INSERT tag, task_id; not created_at
 web task_tags DELETE
@@ -253,6 +255,7 @@ worker task_pull_requests INSERT all
 worker task_relations SELECT all
 worker task_relations INSERT all
 worker task_relations DELETE
+worker task_status_changes SELECT all
 worker task_tags SELECT tag, task_id; not created_at
 worker tasks SELECT all
 worker tasks INSERT all

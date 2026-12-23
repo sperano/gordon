@@ -236,10 +236,17 @@ var workerAttachmentTables = []string{
 	"task_attachments",
 }
 
+// workerReadTables are the tables the worker only reads: the status
+// history the tasks' triggers write (the usage report).
+var workerReadTables = []string{
+	"task_status_changes",
+}
+
 // gordonTables are every table the schema has: a role's grants on them
 // are revoked before its mode's are applied.
-var gordonTables = append(append(append(append(append(append(append(slices.Clone(versionTables), "inbox"), workerTables...),
-	webOwnTables...), tagTables...), attachmentTables...), uploadTables...), notificationTables...)
+var gordonTables = append(append(append(append(append(append(append(append(slices.Clone(versionTables), "inbox"), workerTables...),
+	webOwnTables...), tagTables...), attachmentTables...), uploadTables...), notificationTables...),
+	workerReadTables...)
 
 // versionTables are the migration tracks' version tables: every role
 // reads them (readiness, the /v2/ health endpoint).
@@ -532,6 +539,7 @@ func workerGrants(name, revoke, usage string) []string {
 		"GRANT SELECT, UPDATE (" + workerInboxColumns + ") ON inbox TO " + role,
 		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role,
 		"GRANT SELECT ON " + strings.Join(uploadTables, ", ") + " TO " + role,
+		"GRANT SELECT ON " + strings.Join(workerReadTables, ", ") + " TO " + role,
 		"GRANT SELECT (" + tagColumns + ") ON tags TO " + role,
 		"GRANT SELECT (" + taskTagColumns + ") ON task_tags TO " + role,
 		"GRANT SELECT, INSERT ON " + strings.Join(workerAttachmentTables, ", ") + " TO " + role}
