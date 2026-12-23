@@ -155,4 +155,38 @@ describe('App builds', () => {
 		});
 		expect([...container.querySelectorAll('li.build.linked')].map((li) => li.getAttribute('data-id'))).toEqual(['b-9']);
 	});
+
+	it('marks the build whose id link was clicked on the builds page', async () => {
+		let handlers: BuildsStreamHandlers | undefined;
+		const subscribeBuilds = vi.fn((h: BuildsStreamHandlers) => {
+			handlers = h;
+			return () => {};
+		});
+		window.history.replaceState(null, '', '/builds');
+		const { container } = render(App, {
+			loadLimits,
+			load,
+			pathname: '/builds',
+			hash: '',
+			now: () => Date.parse('2026-12-09T12:00:00Z'),
+			subscribeBuilds,
+			loadBuildsAvailable: async () => true
+		});
+		await settle();
+		await act(() => {
+			handlers!.onconnection({ state: 'open' });
+			handlers!.onbuilds(builds({ snapshot: snapshot({ queues: [queue({ running: build({ id: 'b-9' }), pending: [build({ id: 'b-10', state: 'queued' })] })] }) }));
+		});
+		const linked = () => [...container.querySelectorAll('li.build.linked')].map((li) => li.getAttribute('data-id'));
+		expect(linked()).toEqual([]);
+		try {
+			const changed = new Promise((r) => window.addEventListener('hashchange', r, { once: true }));
+			await fireEvent.click(screen.getByRole('link', { name: 'b-10' }));
+			await act(() => changed);
+			expect(window.location.hash).toBe('#build-b-10');
+			expect(linked()).toEqual(['b-10']);
+		} finally {
+			window.history.replaceState(null, '', '/');
+		}
+	});
 });

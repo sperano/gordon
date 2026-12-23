@@ -24,7 +24,7 @@
 
 	let { queues, now, live, cancels, output, linked }: Props = $props();
 
-	const HEADINGS = ['State', 'Image', 'Environment', 'Node', 'Commit', 'When', 'Details', 'Actions'] as const;
+	const HEADINGS = ['State', 'ID', 'Image', 'Environment', 'Node', 'Commit', 'When', 'Details', 'Actions'] as const;
 
 	const rows = $derived(listBuilds(queues));
 </script>
