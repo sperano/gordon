@@ -94,6 +94,7 @@
 		gap: var(--space-2);
 		min-width: var(--board-column-width);
 		max-width: var(--board-column-width);
+		box-sizing: border-box;
 		padding: var(--space-3);
 		background: var(--color-surface-sunken);
 		border: 2px dashed transparent;

@@ -656,8 +656,10 @@
 		padding: var(--space-6);
 	}
 	.shell.fit {
-		/* dvh, not vh: on iOS Safari 100vh is taller than what the toolbars leave. */
+		/* dvh, not vh: on iOS Safari 100vh is taller than what the toolbars
+		   leave; the shell's 100vh min-height would win over it. */
 		height: 100dvh;
+		min-height: 0;
 	}
 	.fit .nav {
 		overflow-y: auto;
