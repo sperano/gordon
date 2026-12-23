@@ -656,7 +656,8 @@ labels, ntfy and auto-merge.
   (not the lifecycle tools), reads and writes,
   its replies attributed to `global-chat`, plus `search_tasks` across
   projects
-  and `usage_report`, counts of how the owner used Gordon over a window.
+  and `usage_report`, counts and run costs of how the owner used Gordon
+  over a window.
   An ask token (`gmcp1_ask-<task>_<MAC>`),
   which the
   ask lane hands the project's Session with each ask, reads any task's row,
@@ -891,6 +892,9 @@ labels, ntfy and auto-merge.
   per run and per task, the exact decimal sum of the known costs, `partial`
   when a part is unknown or still to come, `unknown` (never $0) when none is
   known.
+  It also sums sets of streams (a run generation's, a merged task's) and
+  summarizes groups of them for `usage_report`: total, exact median and
+  summed token counters.
 - `internal/webapi`: The web mode's API under `/api/`, for the owner named
   by the forward auth's `X-authentik-username` only: `POST /api/graphql`
   (internal/graph, bounded in size, complexity, time and concurrency; with

@@ -18,8 +18,8 @@ type UsageWindow struct {
 	MaxEntryRows int
 }
 
-// UsageReport aggregates how Gordon was used in a window: counts and
-// durations only, never a title, body or comment.
+// UsageReport aggregates how Gordon was used in a window: counts,
+// durations and costs only, never a title, body or comment.
 type UsageReport struct {
 	// Tasks are the tasks created in the window, by project, mode and
 	// status now (UsageDeleted for a deleted one).
@@ -37,6 +37,9 @@ type UsageReport struct {
 	// Merges are the tasks whose first merged pull request event falls
 	// in the window, by project, with what it took to get there.
 	Merges []UsageMergeCount
+	// Costs are the streams of Runs' generations and of Merges' tasks,
+	// for runcost to sum.
+	Costs UsageCosts
 }
 
 // UsageDeleted is a deleted task's status in UsageReport.Tasks.
@@ -118,7 +121,10 @@ func (s *Store) UsageReport(ctx context.Context, w UsageWindow) (UsageReport, er
 			if r.Runs, err = usageRuns(ctx, tx, w); err != nil {
 				return err
 			}
-			r.Merges, err = usageMerges(ctx, tx, w)
+			if r.Merges, err = usageMerges(ctx, tx, w); err != nil {
+				return err
+			}
+			r.Costs, err = usageCosts(ctx, tx, w)
 			return err
 		})
 	if err != nil {

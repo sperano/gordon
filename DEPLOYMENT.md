@@ -3623,11 +3623,15 @@ a run's task token and the other identities do not. Arguments: `days`
 project's name, at most 64 bytes; omitted: every project). Answer:
 `{"since","until","project","tasks":[{"project","mode","status","count"}],
 "entries":[{"project","kind","detail","count"}],"entries_truncated",
-"runs":[{"project","variant","outcome","count","median_minutes","p90_minutes"}],
+"runs":[{"project","variant","outcome","count","median_minutes","p90_minutes",
+"cost_status","cost_usd","median_cost_usd","priced_runs",
+"tokens":{"input","output","cache_read","cache_write","reasoning"}}],
 "merges":[{"project","merged","median_hours_to_merge","median_runs",
-"median_review_verdicts","median_owner_messages","with_blocking_verdict"}],"note"}`,
-read in one read-only snapshot by the worker's role from `tasks` and
-`transcript_entries` (no new table or grant):
+"median_review_verdicts","median_owner_messages","with_blocking_verdict",
+"cost_status","median_cost_usd","priced_tasks"}],"note"}`,
+read in one read-only snapshot by the worker's role from `tasks`,
+`transcript_entries` and the run streams (`run_streams`, `run_attempts`,
+`run_events`; no new table or grant):
 
 - `tasks`: the tasks created in the window, by project, mode and status
   now (`deleted` for a deleted one).
@@ -3646,9 +3650,29 @@ read in one read-only snapshot by the worker's role from `tasks` and
   the window, by project: the medians per task of the time from
   creation to that merge and of the runs started, review verdicts and
   owner messages until then, and how many got a blocking verdict.
+- Cost: each task stream belongs to the run end event of its
+  generation, the first end of its run (task and run name) at or after
+  the latest `started` event at or before the stream's creation, so no
+  stream counts twice (a follower that came after the end included).
+  An end after the run's next `started` event belongs to that next
+  generation: a generation that never ended has no stream.
+  A generation's cost and tokens are its streams' sum, read as a task's
+  `/cost` page reads them (`runcost`: an attempt's last session-scope
+  usage, else the sum of its step-scope ones).
+  A `runs` group has the total of its runs' costs (`cost_usd`) and their
+  median over the runs with one (`median_cost_usd`, `priced_runs` of
+  them, a partial cost as its lower bound), decimal USD strings, and its
+  token counters summed.
+  `cost_status` is `complete` when every run's cost is, `unknown` when
+  none has one (`cost_usd` and `median_cost_usd` absent, never zero),
+  `partial` otherwise; `tokens` is absent when no run reported usage.
+  A stream past the run event retention is no longer held: its run
+  counts as one without usage.
+- `merges` also has the median per task of the cost of its runs that
+  ended until its first merge (`median_cost_usd`, over the
+  `priced_tasks` with one) and its `cost_status`.
 
-Run cost, time per status and web app use are not covered; `note` says
-so.
+Time per status and web app use are not covered; `note` says so.
 
 ### Ask token
 

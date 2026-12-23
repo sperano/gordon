@@ -7,6 +7,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/sperano/gordon/internal/runcost"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -35,14 +36,19 @@ type UsageReader interface {
 }
 
 // usageNote says what usage_report covers and what it does not.
-const usageNote = "Counts and durations only: no title, description or comment. tasks: the tasks created in the " +
+const usageNote = "Counts, durations and costs only: no title, description or comment. tasks: the tasks created in the " +
 	"window, by status now (deleted included). entries: the transcript entries recorded in the window by kind " +
 	"and detail (owner_message and command: what the owner sent, by command; agent_reply ask: ask answers; " +
 	"notice: Gordon's notices by kind; review_verdict: verdicts; pr_event, run_event, step), the largest counts " +
-	"first. runs: the runs that ended in the window by variant and outcome, durations from their start event. " +
-	"merges: the tasks whose first pull request merged in the window, with the medians per task of the time " +
-	"from creation to merge, runs started, review verdicts and owner messages until then. Not covered: run " +
-	"cost and tokens (per task in the web app), time spent in each status, web app use."
+	"first. runs: the runs that ended in the window by variant and outcome, durations from their start event, " +
+	"and their cost as the task cost page reads it (the runners' own figures, in USD as decimal strings): the " +
+	"total and the median over the runs with a cost (priced_runs), and the token counters summed; cost_status " +
+	"is complete, partial (some run reported no cost, a lower bound) or unknown (no cost and no cost_usd: " +
+	"not zero; no tokens when no run reported usage). Runs whose streams are past the run event retention " +
+	"have no usage. merges: the tasks whose first pull request merged in the window, with the medians per " +
+	"task of the time from creation to merge, runs started, review verdicts and owner messages until then, " +
+	"and of the cost of its runs that ended until then (over priced_tasks). Not covered: time spent in each " +
+	"status, web app use."
 
 // UsageReport is usage_report's answer.
 type UsageReport struct {
@@ -83,6 +89,30 @@ type UsageRuns struct {
 	Count         int      `json:"count"`
 	MedianMinutes *float64 `json:"median_minutes,omitempty"`
 	P90Minutes    *float64 `json:"p90_minutes,omitempty"`
+	UsageRunCost
+}
+
+// UsageRunCost is what a group of runs cost: the status of the total
+// (runcost's complete, partial or unknown), the total and the median of
+// the runs with a cost (decimal USD strings, absent when unknown), how
+// many runs have one, and the token counters summed (absent when no run
+// reported usage).
+type UsageRunCost struct {
+	CostStatus    string              `json:"cost_status"`
+	CostUSD       *string             `json:"cost_usd,omitempty"`
+	MedianCostUSD *string             `json:"median_cost_usd,omitempty"`
+	PricedRuns    int                 `json:"priced_runs"`
+	Tokens        *UsageTokenCounters `json:"tokens,omitempty"`
+}
+
+// UsageTokenCounters are summed token counters, as the runners report
+// them (never added across counters).
+type UsageTokenCounters struct {
+	Input      int64 `json:"input"`
+	Output     int64 `json:"output"`
+	CacheRead  int64 `json:"cache_read"`
+	CacheWrite int64 `json:"cache_write"`
+	Reasoning  int64 `json:"reasoning"`
 }
 
 // UsageMerges is a project's merged tasks and what each took, as medians.
@@ -94,6 +124,12 @@ type UsageMerges struct {
 	MedianReviews       float64 `json:"median_review_verdicts"`
 	MedianOwnerMessages float64 `json:"median_owner_messages"`
 	WithBlocking        int     `json:"with_blocking_verdict"`
+	// The median of the merged tasks' costs (of their runs that ended
+	// until the merge), over the tasks with a cost, and its status, as
+	// UsageRunCost's.
+	CostStatus    string  `json:"cost_status"`
+	MedianCostUSD *string `json:"median_cost_usd,omitempty"`
+	PricedTasks   int     `json:"priced_tasks"`
 }
 
 // usageTool is usage_report's tools/list entry: no task.
@@ -101,7 +137,8 @@ var usageTool = tool{Name: ToolUsageReport, Title: "Usage report",
 	Description: fmt.Sprintf("How the owner used Gordon over the last days (default %d, at most %d), in one "+
 		"project or all: tasks created by mode and status, transcript entries by kind and detail (commands, "+
 		"asks, notices, review verdicts, pull request and run events), runs by variant and outcome with their "+
-		"durations, and per project what a merged task took (time, runs, review verdicts, owner messages). "+
+		"durations, cost and tokens, and per project what a merged task took (time, runs, review verdicts, "+
+		"owner messages, cost). "+
 		"Read it to answer what could be improved in Gordon or in how it is used; note says what it covers.",
 		UsageDefaultDays, UsageMaxDays),
 	InputSchema: map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
@@ -156,16 +193,58 @@ func usageAnswer(w store.UsageWindow, r store.UsageReport) UsageReport {
 	for i, c := range r.Entries {
 		out.Entries[i] = UsageEntries(c)
 	}
+	runs, merges := usageCosts(r.Costs)
 	for i, c := range r.Runs {
 		out.Runs[i] = UsageRuns{Project: c.Project, Variant: c.Variant, Outcome: c.Outcome, Count: c.Count,
-			MedianMinutes: minutes(c.MedianSeconds), P90Minutes: minutes(c.P90Seconds)}
+			MedianMinutes: minutes(c.MedianSeconds), P90Minutes: minutes(c.P90Seconds),
+			UsageRunCost: runCost(runcost.Summarize(runs[runGroup{c.Project, c.Variant, c.Outcome}]))}
 	}
 	for i, c := range r.Merges {
+		cost := runcost.Summarize(merges[c.Project])
 		out.Merges[i] = UsageMerges{Project: c.Project, Merged: c.Merged,
 			MedianHoursToMerge: roundTenth(c.MedianSecondsToMerge / time.Hour.Seconds()), MedianRuns: c.MedianRuns,
-			MedianReviews: c.MedianReviews, MedianOwnerMessages: c.MedianOwnerMessages, WithBlocking: c.WithBlocking}
+			MedianReviews: c.MedianReviews, MedianOwnerMessages: c.MedianOwnerMessages, WithBlocking: c.WithBlocking,
+			CostStatus: string(cost.Status), MedianCostUSD: usd(cost.MedianUSD), PricedTasks: cost.Priced}
 	}
 	return out
+}
+
+// runGroup keys a runs group.
+type runGroup struct{ project, variant, outcome string }
+
+// usageCosts sums c's generations by runs group and its merged tasks by
+// project, each generation or task one part.
+func usageCosts(c store.UsageCosts) (map[runGroup][]runcost.Task, map[string][]runcost.Task) {
+	x := runcost.NewIndex(c.Streams, c.Usage)
+	runs := map[runGroup][]runcost.Task{}
+	for _, g := range c.Generations {
+		k := runGroup{g.Project, g.Variant, g.Outcome}
+		runs[k] = append(runs[k], x.Sum(g.TaskUIDs))
+	}
+	merges := map[string][]runcost.Task{}
+	for _, m := range c.Merged {
+		merges[m.Project] = append(merges[m.Project], x.Sum(m.TaskUIDs))
+	}
+	return runs, merges
+}
+
+// runCost is s as a runs group answers it.
+func runCost(s runcost.Summary) UsageRunCost {
+	c := UsageRunCost{CostStatus: string(s.Status), CostUSD: usd(s.TotalUSD), MedianCostUSD: usd(s.MedianUSD),
+		PricedRuns: s.Priced}
+	if s.Tokens != nil {
+		c.Tokens = &UsageTokenCounters{Input: s.Tokens.Input, Output: s.Tokens.Output,
+			CacheRead: s.Tokens.CacheRead, CacheWrite: s.Tokens.CacheWrite, Reasoning: s.Tokens.Reasoning}
+	}
+	return c
+}
+
+// usd is a decimal cost, nil when unknown ("").
+func usd(cost string) *string {
+	if cost == "" {
+		return nil
+	}
+	return &cost
 }
 
 // minutes is seconds in minutes, rounded to a tenth; nil stays nil.
