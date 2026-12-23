@@ -37,6 +37,9 @@ type UsageReport struct {
 	// Merges are the tasks whose first merged pull request event falls
 	// in the window, by project, with what it took to get there.
 	Merges []UsageMergeCount
+	// PageViews are the web app's page views of the window's UTC days,
+	// by route pattern; none for a window of one project.
+	PageViews []UsagePageViewCount
 }
 
 // UsageDeleted is a deleted task's status in UsageReport.Tasks.
@@ -118,7 +121,10 @@ func (s *Store) UsageReport(ctx context.Context, w UsageWindow) (UsageReport, er
 			if r.Runs, err = usageRuns(ctx, tx, w); err != nil {
 				return err
 			}
-			r.Merges, err = usageMerges(ctx, tx, w)
+			if r.Merges, err = usageMerges(ctx, tx, w); err != nil {
+				return err
+			}
+			r.PageViews, err = usagePageViews(ctx, tx, w)
 			return err
 		})
 	if err != nil {

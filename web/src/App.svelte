@@ -44,7 +44,8 @@
 	import { loadParent } from './lib/parent';
 	import { loadPods as readPods, loadPodsStatus as readPodsStatus, PODS_HREF, type Pods, type PodsStatus } from './lib/pods';
 	import { relationsApi } from './lib/relations';
-	import { routeOf } from './lib/route';
+	import { patternOf, routeOf } from './lib/route';
+	import { recordPageView as sendPageView } from './lib/pageviews';
 	import {
 		BOARD_HREF,
 		BOARD_KEY,
@@ -116,6 +117,8 @@
 		replaceURL?: (href: string) => void;
 		/** Where the owner's sidebar choices are kept (localStorage). */
 		store?: Storage;
+		/** Counts a view of a page by its route pattern (the web API through fetch). */
+		recordPageView?: (pattern: string) => void;
 	}
 
 	let {
@@ -139,7 +142,8 @@
 		alerts = browserAlerts,
 		push = { api: pushApi((input, init) => fetch(input, init)), device: browserPush },
 		replaceURL = (href) => window.history.replaceState(null, '', href),
-		store = localStore()
+		store = localStore(),
+		recordPageView = (pattern) => void sendPageView((input, init) => fetch(input, init), pattern)
 	}: Props = $props();
 
 	/** Whether the sidebar hides the archived projects: read once, kept on each change. */
@@ -171,6 +175,14 @@
 	const pods = $derived(loadPods ?? (() => readPods(fetchFn)));
 
 	const route = $derived(routeOf(pathname));
+	/** Each page the app opens counts one view of its route pattern; a
+	 * path with no page counts none. */
+	$effect(() => {
+		const pattern = patternOf(route);
+		if (pattern !== null) {
+			recordPageView(pattern);
+		}
+	});
 	const headings = {
 		inbox: 'Inbox',
 		task: 'Task',

@@ -313,6 +313,7 @@ type ComplexityRoot struct {
 		MoveTask              func(childComplexity int, id ID, key string, project string) int
 		OnboardProject        func(childComplexity int, key string, project NewProjectInput, start *bool) int
 		OpenProjectChat       func(childComplexity int, project string) int
+		RecordPageView        func(childComplexity int, route string) int
 		RejectSubtasks        func(childComplexity int, id ID, key string, proposals []ID) int
 		Rereview              func(childComplexity int, id ID, key string) int
 		RestartTask           func(childComplexity int, id ID, key string) int
@@ -838,6 +839,7 @@ type MutationResolver interface {
 	SetGlobalChatTemplate(ctx context.Context, template string) (*GlobalChat, error)
 	SetMode(ctx context.Context, id ID, key string, mode TaskMode, opsTarget *OpsTarget) (*CommandReceipt, error)
 	OpenProjectChat(ctx context.Context, project string) (*ProjectChat, error)
+	RecordPageView(ctx context.Context, route string) (bool, error)
 }
 type QueryResolver interface {
 	Task(ctx context.Context, id ID) (*Task, error)
@@ -2031,6 +2033,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.OpenProjectChat(childComplexity, args["project"].(string)), true
+	case "Mutation.recordPageView":
+		if e.ComplexityRoot.Mutation.RecordPageView == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_recordPageView_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RecordPageView(childComplexity, args["route"].(string)), true
 	case "Mutation.rejectSubtasks":
 		if e.ComplexityRoot.Mutation.RejectSubtasks == nil {
 			break
@@ -4428,7 +4441,7 @@ func newExecutionContext(
 	}
 }
 
-//go:embed "schema.graphqls" "tokens.graphqls" "projects.graphqls" "builds.graphqls" "snooze.graphqls" "notifications.graphqls" "resources.graphqls" "accounts.graphqls" "priority.graphqls" "tags.graphqls" "pods.graphqls" "globalchat.graphqls" "ops.graphqls" "projectchat.graphqls"
+//go:embed "schema.graphqls" "tokens.graphqls" "projects.graphqls" "builds.graphqls" "snooze.graphqls" "notifications.graphqls" "resources.graphqls" "accounts.graphqls" "priority.graphqls" "tags.graphqls" "pods.graphqls" "globalchat.graphqls" "ops.graphqls" "projectchat.graphqls" "pageviews.graphqls"
 var sourcesFS embed.FS
 
 func sourceData(filename string) string {
@@ -4454,6 +4467,7 @@ var sources = []*ast.Source{
 	{Name: "globalchat.graphqls", Input: sourceData("globalchat.graphqls"), BuiltIn: false},
 	{Name: "ops.graphqls", Input: sourceData("ops.graphqls"), BuiltIn: false},
 	{Name: "projectchat.graphqls", Input: sourceData("projectchat.graphqls"), BuiltIn: false},
+	{Name: "pageviews.graphqls", Input: sourceData("pageviews.graphqls"), BuiltIn: false},
 }
 var parsedSchema = gqlparser.MustLoadSchema(sources...)
 
@@ -6306,6 +6320,20 @@ func (ec *executionContext) field_Mutation_openProjectChat_args(ctx context.Cont
 		return nil, err
 	}
 	args["project"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_recordPageView_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "route",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["route"] = arg0
 	return args, nil
 }
 
@@ -12985,6 +13013,63 @@ func (ec *executionContext) fieldContext_Mutation_openProjectChat(ctx context.Co
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_openProjectChat_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_recordPageView(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_recordPageView(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().RecordPageView(ctx, fc.Args["route"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.ForwardAuthOnly == nil {
+					var zeroVal bool
+					return zeroVal, errors.New("directive forwardAuthOnly is not implemented")
+				}
+				return ec.Directives.ForwardAuthOnly(ctx, nil, directive0)
+			}
+
+			next = directive1
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_recordPageView(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_recordPageView_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -24711,6 +24796,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "openProjectChat":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_openProjectChat(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "recordPageView":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_recordPageView(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

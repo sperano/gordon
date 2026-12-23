@@ -7,6 +7,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/sperano/gordon/internal/pageview"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -41,8 +42,11 @@ const usageNote = "Counts and durations only: no title, description or comment. 
 	"notice: Gordon's notices by kind; review_verdict: verdicts; pr_event, run_event, step), the largest counts " +
 	"first. runs: the runs that ended in the window by variant and outcome, durations from their start event. " +
 	"merges: the tasks whose first pull request merged in the window, with the medians per task of the time " +
-	"from creation to merge, runs started, review verdicts and owner messages until then. Not covered: run " +
-	"cost and tokens (per task in the web app), time spent in each status, web app use."
+	"from creation to merge, runs started, review verdicts and owner messages until then. page_views: the web " +
+	"app's page views by route pattern (no task id or project name) over the window's UTC days, today's so far " +
+	"included, the most viewed first, then every page not viewed at 0; on no project, so empty with project. " +
+	"Not covered: run cost and tokens (per task in the web app), time spent in each status, clicks or time " +
+	"spent on a page."
 
 // UsageReport is usage_report's answer.
 type UsageReport struct {
@@ -54,6 +58,7 @@ type UsageReport struct {
 	EntriesTruncated bool           `json:"entries_truncated,omitempty"`
 	Runs             []UsageRuns    `json:"runs"`
 	Merges           []UsageMerges  `json:"merges"`
+	PageViews        []UsagePages   `json:"page_views"`
 	Note             string         `json:"note"`
 }
 
@@ -96,12 +101,19 @@ type UsageMerges struct {
 	WithBlocking        int     `json:"with_blocking_verdict"`
 }
 
+// UsagePages counts the views of one of the web app's pages.
+type UsagePages struct {
+	Route string `json:"route"`
+	Views int    `json:"views"`
+}
+
 // usageTool is usage_report's tools/list entry: no task.
 var usageTool = tool{Name: ToolUsageReport, Title: "Usage report",
 	Description: fmt.Sprintf("How the owner used Gordon over the last days (default %d, at most %d), in one "+
 		"project or all: tasks created by mode and status, transcript entries by kind and detail (commands, "+
 		"asks, notices, review verdicts, pull request and run events), runs by variant and outcome with their "+
-		"durations, and per project what a merged task took (time, runs, review verdicts, owner messages). "+
+		"durations, per project what a merged task took (time, runs, review verdicts, owner messages), and "+
+		"the web app's page views by route (every project only). "+
 		"Read it to answer what could be improved in Gordon or in how it is used; note says what it covers.",
 		UsageDefaultDays, UsageMaxDays),
 	InputSchema: map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
@@ -149,7 +161,8 @@ func (s *Server) usageReport(ctx context.Context, _ int64, raw json.RawMessage) 
 func usageAnswer(w store.UsageWindow, r store.UsageReport) UsageReport {
 	out := UsageReport{Since: w.Since, Until: w.Until, Project: w.Project, EntriesTruncated: r.EntriesTruncated,
 		Tasks: make([]UsageTasks, len(r.Tasks)), Entries: make([]UsageEntries, len(r.Entries)),
-		Runs: make([]UsageRuns, len(r.Runs)), Merges: make([]UsageMerges, len(r.Merges)), Note: usageNote}
+		Runs: make([]UsageRuns, len(r.Runs)), Merges: make([]UsageMerges, len(r.Merges)),
+		PageViews: usagePages(w, r.PageViews), Note: usageNote}
 	for i, c := range r.Tasks {
 		out.Tasks[i] = UsageTasks(c)
 	}
@@ -164,6 +177,27 @@ func usageAnswer(w store.UsageWindow, r store.UsageReport) UsageReport {
 		out.Merges[i] = UsageMerges{Project: c.Project, Merged: c.Merged,
 			MedianHoursToMerge: roundTenth(c.MedianSecondsToMerge / time.Hour.Seconds()), MedianRuns: c.MedianRuns,
 			MedianReviews: c.MedianReviews, MedianOwnerMessages: c.MedianOwnerMessages, WithBlocking: c.WithBlocking}
+	}
+	return out
+}
+
+// usagePages are the page views of w: the store's counts, then every
+// page of pageview.Routes they lack at 0, so a page never opened is
+// listed too; none for a window of one project (views are on none).
+func usagePages(w store.UsageWindow, counts []store.UsagePageViewCount) []UsagePages {
+	out := []UsagePages{}
+	if w.Project != "" {
+		return out
+	}
+	seen := make(map[string]bool, len(counts))
+	for _, c := range counts {
+		out = append(out, UsagePages(c))
+		seen[c.Route] = true
+	}
+	for _, route := range pageview.Routes {
+		if !seen[route] {
+			out = append(out, UsagePages{Route: route})
+		}
 	}
 	return out
 }

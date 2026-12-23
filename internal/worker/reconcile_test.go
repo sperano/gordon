@@ -11,6 +11,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/logging"
+	"github.com/sperano/gordon/internal/pageview"
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
@@ -248,5 +249,27 @@ func TestReconcilePrunesSessionsWhenBodyPruneFails(t *testing.T) {
 	}
 	if n := e.count(t, `SELECT count(*) FROM agent_sessions`); n != 0 {
 		t.Fatalf("%d sessions left past their retention after a failed body prune, want 0", n)
+	}
+}
+
+// TestReconcilePrunesPageViewsPastTheirRetention: the days past
+// pageview.RetentionDays before the clock's day are deleted, the last
+// one kept stays.
+func TestReconcilePrunesPageViewsPastTheirRetention(t *testing.T) {
+	e := newEnv(t)
+	now := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
+	storetest.Exec(t, e.dbURL, `INSERT INTO page_views (route, day, views) VALUES
+		('/help', $1::date - $2::int, 3), ('/help', $1::date - $2::int + 1, 4)`,
+		now.Format(time.DateOnly), pageview.RetentionDays)
+	r := &Reconciler{Store: e.store, Metrics: e.metric, Log: logging.New(e.logs, slog.LevelInfo),
+		Now: func() time.Time { return now }}
+	if err := r.Once(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM page_views WHERE views = 4`); n != 1 {
+		t.Fatalf("%d kept days, want the last one kept", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM page_views`); n != 1 {
+		t.Fatalf("%d page view days left, want 1", n)
 	}
 }

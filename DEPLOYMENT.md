@@ -171,6 +171,9 @@ so that two changes granting different tables edit different lines.
 - `SELECT, DELETE` on `push_subscriptions` (the browsers a web push
   goes to, and one its push service answers gone; never inserted or
   updated: "Web Push")
+- `SELECT, DELETE` on `page_views` (the web app's daily page views:
+  `usage_report` reads them and the reconcile deletes the days past
+  `pageview.RetentionDays`; never inserted or updated: "Usage report")
 - `SELECT, INSERT, DELETE` on `unfinished_check_runs` (the check runs a
   readiness read found unfinished on a pull request's head: each read
   replaces the pull request's rows, and the reconcile prunes the rows not
@@ -272,6 +275,9 @@ so that two changes granting different tables edit different lines.
   and `auth`, `UPDATE` of its `p256dh`, `auth` and `updated_at`, and
   `DELETE` (a browser subscribing to the notifications from the bell,
   renewing its keys or leaving: "Web Push")
+- `SELECT` and `INSERT` of `page_views`' `route`, `day` and `views`, and
+  `UPDATE` of its `views` (a page view counted, `recordPageView`; no
+  delete: "Usage report")
 - nothing else (no stored body, no other write)
 - a role distinct from the receiver's and the worker's
 
@@ -2936,6 +2942,15 @@ Two pages write outside the task commands; both are the owner's only.
   unset), and the subscriptions the bell stores and removes
   (`push_subscriptions`, v2 migration `202612170228_web_push`): see
   "Web Push".
+- **`recordPageView(route)`**: counts one view of a page of the web app
+  on today's UTC day (`page_views`, v2 migration
+  `202612230511_page_views`), by route pattern alone (`/tasks/:id/graph`:
+  no task id, project name or query). The app sends it once per page it
+  opens (`web/src/lib/route.ts` `patternOf`); a path with no page sends
+  none. A route past `pageview.MaxRouteBytes` (64 bytes) or not one of
+  `internal/pageview/routes.json` is refused (`route must be at most 64
+  bytes`, `unknown route: not a page of the web app`), so the table
+  holds a fixed set of keys. See "Usage report".
 - **`askLane`** is what Gordon knows of the project's warm pod: the
   routing file's `ask_session` (Session name, agent, turn timeout) and,
   from the transcripts, the last ask sent to it and the last reply it gave
@@ -2991,7 +3006,9 @@ off: …`).
   caller the forward auth named, so a token cannot list, mint or revoke
   tokens and a leaked one cannot mint its successors. `subscribeWebPush`
   and `unsubscribeWebPush` carry it too, so a leaked token cannot point
-  the worker's pushes at a host of its choosing. Every other query
+  the worker's pushes at a host of its choosing.
+  `recordPageView` carries it too: only the web app's pages count.
+  Every other query
   and mutation is a token's too: a token acts as the owner on the whole
   API (reads, task commands, `createTask`, settings edits,
   `onboardProject`). The directive is the one place that narrows it; a
@@ -3625,9 +3642,10 @@ project's name, at most 64 bytes; omitted: every project). Answer:
 "entries":[{"project","kind","detail","count"}],"entries_truncated",
 "runs":[{"project","variant","outcome","count","median_minutes","p90_minutes"}],
 "merges":[{"project","merged","median_hours_to_merge","median_runs",
-"median_review_verdicts","median_owner_messages","with_blocking_verdict"}],"note"}`,
-read in one read-only snapshot by the worker's role from `tasks` and
-`transcript_entries` (no new table or grant):
+"median_review_verdicts","median_owner_messages","with_blocking_verdict"}],
+"page_views":[{"route","views"}],"note"}`,
+read in one read-only snapshot by the worker's role from `tasks`,
+`transcript_entries` and `page_views`:
 
 - `tasks`: the tasks created in the window, by project, mode and status
   now (`deleted` for a deleted one).
@@ -3646,9 +3664,19 @@ read in one read-only snapshot by the worker's role from `tasks` and
   the window, by project: the medians per task of the time from
   creation to that merge and of the runs started, review verdicts and
   owner messages until then, and how many got a blocking verdict.
+- `page_views`: the web app's page views (`recordPageView`) by route
+  pattern, summed over the window's UTC days (the days after `since`'s
+  up to `until`'s: the last `days` days, today's so far included), the
+  most viewed first, then every other page of
+  `internal/pageview/routes.json` at 0, so a page never opened is
+  listed. Views are on no project: with `project` the list is empty.
+  `page_views` holds a count per route and UTC day, nothing else (no
+  id, click, timing or page content); the worker's reconcile deletes the
+  days past `pageview.RetentionDays` (400, today's included: more than
+  the longest window).
 
-Run cost, time per status and web app use are not covered; `note` says
-so.
+Run cost, time per status, clicks and time spent on a page are not
+covered; `note` says so.
 
 ### Ask token
 
