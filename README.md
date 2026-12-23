@@ -1109,7 +1109,9 @@ labels, ntfy and auto-merge.
   `localStorage`, `gordon.builds.view`), one table of every build
   (`BuildsTable.svelte`, `buildslist.ts`: running, then pending, then the
   recent ones newest first; a Node column names the node each build's
-  Task ran on, from its stored output's latest scheduled attempt), the
+  Task ran on, from its stored output's latest scheduled attempt); both
+  views show each build's id, the one the CLI and `build(id)` take, as a
+  link to `/builds#build-<id>`; the
   builders' health, the snapshot marked
   stale while the page's own stream is lost (no cancel then), the cancel
   of a pending or running build after a confirmation (`cancelBuild` under
