@@ -162,7 +162,7 @@ impl App {
                 vec![]
             }
             Msg::Sent(g, r) => {
-                self.sent(g, r);
+                self.sent(g, &r);
                 vec![]
             }
             Msg::Refresh => self.refresh(),
@@ -275,30 +275,41 @@ impl App {
         }
     }
 
-    fn sent(&mut self, g: u64, r: Result<CommandReceipt, ApiError>) {
+    /// The answer to a send on page g. A reload that found no task may
+    /// have closed the box while the send was in flight: its answer is
+    /// still told, without the retry hint, since no box is left to retry.
+    fn sent(&mut self, g: u64, r: &Result<CommandReceipt, ApiError>) {
         let new_key = self.new_key;
         let Some(page) = self.page(g) else { return };
         let Some(c) = page.compose.as_mut() else {
+            self.status = sent_status(r, false);
             return;
         };
         c.sending = false;
-        let status = match r {
-            Err(e) if e.is_transient() => format!("not sent ({e}): Enter retries"),
-            Err(e) => {
-                c.refused(new_key);
-                format!("refused: {e}")
-            }
-            Ok(receipt) => {
-                page.compose = None;
-                let verb = if receipt.duplicate {
-                    "already sent"
-                } else {
-                    "sent"
-                };
-                format!("{} {verb}", receipt.command)
-            }
-        };
-        self.status = status;
+        match r {
+            Err(e) if e.is_transient() => {}
+            Err(_) => c.refused(new_key),
+            Ok(_) => page.compose = None,
+        }
+        self.status = sent_status(r, true);
+    }
+}
+
+/// The status line telling a send's answer; can_retry says whether a box
+/// is left for Enter to resend.
+fn sent_status(r: &Result<CommandReceipt, ApiError>, can_retry: bool) -> String {
+    match r {
+        Err(e) if e.is_transient() && can_retry => format!("not sent ({e}): Enter retries"),
+        Err(e) if e.is_transient() => format!("not sent ({e})"),
+        Err(e) => format!("refused: {e}"),
+        Ok(receipt) => {
+            let verb = if receipt.duplicate {
+                "already sent"
+            } else {
+                "sent"
+            };
+            format!("{} {verb}", receipt.command)
+        }
     }
 }
 

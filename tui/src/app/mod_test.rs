@@ -342,8 +342,12 @@ fn a_refusal_forgets_only_its_own_attempt() {
     assert_eq!(c.key, "key-2");
 }
 
+/// After a refusal the box keeps its text under a fresh key, and the
+/// next Enter on that same text sends it under the fresh key, not the
+/// refused one.
 #[test]
-fn a_refusal_keeps_the_text_with_a_fresh_key() {
+fn a_refusal_keeps_the_text_and_resends_it_with_a_fresh_key() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     fn other_key() -> String {
         "key-2".into()
     }
@@ -356,16 +360,56 @@ fn a_refusal_keeps_the_text_with_a_fresh_key() {
     ));
     let c = a.task.as_ref().unwrap().compose.clone().unwrap();
     assert_eq!((c.text.as_str(), c.key.as_str()), ("why?", "key-2"));
-    assert_eq!(c.sent, vec![], "the next Enter keeps the fresh key");
+    assert_eq!(c.sent, vec![]);
     assert_eq!(a.status, "refused: bad command: empty text");
+    let fx = a.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    match &fx[..] {
+        [Effect::Send { key, text, .. }] => {
+            assert_eq!((key.as_str(), text.as_str()), ("key-2", "why?"));
+        }
+        other => panic!("{other:?}"),
+    }
+    let c = a.task.as_ref().unwrap().compose.clone().unwrap();
+    assert_eq!(
+        c.sent,
+        vec![super::thread::Attempt {
+            text: "why?".into(),
+            mode: 0,
+            key: "key-2".into()
+        }],
+        "the refused attempt under key-1 is not remembered"
+    );
+}
+
+/// A reload finding no task closes the box while a send is in flight;
+/// the send's answer is still told, without a retry hint since no box
+/// is left.
+#[test]
+fn a_send_answer_after_its_box_closed_is_still_told() {
+    let mut a = on_task(&["ASK"]);
+    sending(&mut a);
+    a.update(Msg::Task(1, Ok(None)));
+    a.update(Msg::Sent(
+        1,
+        Ok(CommandReceipt {
+            task: "151".into(),
+            command: "ask".into(),
+            duplicate: false,
+        }),
+    ));
+    assert_eq!(a.status, "ask sent");
+    a.update(Msg::Sent(1, Err(ApiError::Transport("reset".into()))));
+    assert_eq!(a.status, "not sent (cannot reach Gordon: reset)");
+    a.update(Msg::Sent(1, Err(ApiError::GraphQL(vec!["no task".into()]))));
+    assert_eq!(a.status, "refused: no task");
+    assert_eq!(a.task.as_ref().unwrap().compose, None);
 }
 
 #[test]
-fn a_send_answer_for_an_older_page_or_a_closed_box_is_dropped() {
+fn a_send_answer_for_an_older_page_is_dropped() {
     let mut a = on_task(&["ASK"]);
-    a.update(Msg::Sent(1, Err(ApiError::Transport("x".into()))));
-    assert_eq!(a.status, "");
     sending(&mut a);
     a.update(Msg::Sent(9, Err(ApiError::Transport("x".into()))));
     assert!(a.task.as_ref().unwrap().compose.as_ref().unwrap().sending);
+    assert_eq!(a.status, "");
 }
