@@ -348,6 +348,22 @@ type GlobalChatTemplate struct {
 	Model string `json:"model"`
 }
 
+// The settings that are no project's (the global_settings row).
+type GlobalSettings struct {
+	// Whether a new task whose creation does not say takes auto merge, in every project whose own setting is null.
+	AutoMerge bool `json:"autoMerge"`
+	// Whether the trusted auto-merge label and its creator are configured: without them no task takes auto merge, whatever the settings say.
+	AutoMergeConfigured bool      `json:"autoMergeConfigured"`
+	UpdatedAt           time.Time `json:"updatedAt"`
+	// Who last edited them; null for settings nobody edited.
+	UpdatedBy *string `json:"updatedBy,omitempty"`
+}
+
+// The settings that are no project's, as an edit replaces them.
+type GlobalSettingsInput struct {
+	AutoMerge bool `json:"autoMerge"`
+}
+
 type GraphEdge struct {
 	Task      ID `json:"task"`
 	BlockedBy ID `json:"blockedBy"`
@@ -469,7 +485,7 @@ type NewTaskFields struct {
 	Account     *string `json:"account,omitempty"`
 	Local       *bool   `json:"local,omitempty"`
 	ManualSteps *bool   `json:"manualSteps,omitempty"`
-	// Auto merge: the task carries the trusted auto-merge label from the start, so its pull request is merged once its checks and reviews pass. Refused when no auto-merge label and its trusted creator are configured.
+	// Auto merge: true, the task carries the trusted auto-merge label from the start, so its pull request is merged once its checks and reviews pass (refused when no auto-merge label and its trusted creator are configured); false, it does not; null takes the project's auto-merge setting (NewTaskProject.defaultAutoMerge).
 	AutoMerge *bool `json:"autoMerge,omitempty"`
 	// Up to 16 relations of the new task to existing ones, each task once.
 	Relations []NewTaskRelation `json:"relations,omitempty"`
@@ -503,7 +519,7 @@ type NewTaskProject struct {
 	DefaultEffort *string `json:"defaultEffort,omitempty"`
 	// The modes a new task may take: DO, ASK when the project has an ask lane, and OPS when an ops target covers it (opsTargets).
 	Modes []TaskMode `json:"modes"`
-	// Whether a new task takes auto merge unless it turns it off: true when the trusted auto-merge label and its creator are configured.
+	// Whether a new task takes auto merge unless it turns it off: the project's auto-merge setting, else the global one (globalSettings), and false while the trusted auto-merge label and its creator are not configured.
 	DefaultAutoMerge bool `json:"defaultAutoMerge"`
 	// Every agent, by name.
 	Agents []NewTaskAgent `json:"agents"`
@@ -643,6 +659,8 @@ type ProjectSettings struct {
 	ConcurrencySlots int `json:"concurrencySlots"`
 	// A new task's fix-suggestions flag.
 	FixSuggestions bool `json:"fixSuggestions"`
+	// The project's auto-merge setting; null follows the global one.
+	AutoMerge *bool `json:"autoMerge,omitempty"`
 	// When the settings were last written: what updateProjectSettings takes as ifUpdatedAt.
 	UpdatedAt time.Time `json:"updatedAt"`
 	// Who last edited them; null for settings nobody edited since the worker seeded them.
@@ -666,6 +684,8 @@ type ProjectSettingsInput struct {
 	ConcurrencySlots int `json:"concurrencySlots"`
 	// A new task's fix-suggestions flag: on, review bots' suggestions, not only their blocking findings, start follow-ups on its pull requests.
 	FixSuggestions bool `json:"fixSuggestions"`
+	// Whether a new task whose creation does not say takes auto merge, from the web app or an agent alike; null follows the global setting (globalSettings.autoMerge).
+	AutoMerge *bool `json:"autoMerge,omitempty"`
 }
 
 // The project settings page.
@@ -724,7 +744,7 @@ type QuickAdd struct {
 	Memory      *string `json:"memory,omitempty"`
 	Local       bool    `json:"local"`
 	ManualSteps bool    `json:"manualSteps"`
-	// Auto merge: on by default when the trusted auto-merge label and its creator are configured (newTaskOptions' defaultAutoMerge), off with *no-auto-merge; *auto-merge sets it explicitly.
+	// Auto merge: the line's project's default (newTaskOptions' defaultAutoMerge) unless *auto-merge or *no-auto-merge sets it; false for a line without a project.
 	AutoMerge bool               `json:"autoMerge"`
 	Relations []QuickAddRelation `json:"relations"`
 	// The line's tokens, in order.

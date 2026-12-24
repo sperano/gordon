@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,10 +34,21 @@ func (f *fakeTaskPRs) TaskPullRequest(_ context.Context, id int64) (string, int,
 	return "sperano/sillage", 12, true, nil
 }
 
-// fakeDefaults holds sillage's settings, or fails.
+// fakeDefaults holds sillage's settings and each project's auto-merge
+// default (off for one it does not name), or fails: err every read,
+// autoMergeErr the auto-merge default's.
 type fakeDefaults struct {
-	err      error
-	projects []string
+	err          error
+	autoMergeErr error
+	autoMerge    map[string]bool
+	projects     []string
+}
+
+func (f *fakeDefaults) AutoMergeDefault(_ context.Context, project string) (bool, error) {
+	if err := cmp.Or(f.autoMergeErr, f.err); err != nil {
+		return false, err
+	}
+	return f.autoMerge[project], nil
 }
 
 func (f *fakeDefaults) ProjectSettings(_ context.Context, project string) (store.ProjectSettings, error) {
@@ -70,17 +82,17 @@ func createIn(t *testing.T, project string) event.Event {
 // project's settings (empty ones for a project without a row), no task,
 // and nothing for a project the configuration lacks.
 func TestStateReaderReadsACreateTasksDefaults(t *testing.T) {
-	defaults := &fakeDefaults{}
+	defaults := &fakeDefaults{autoMerge: map[string]bool{"sillage": true, "vigie": true}}
 	tasks := commandTasks()
 	sr := StateReader{Config: profiletest.Defaults(), Tasks: tasks, Defaults: defaults}
 	st, err := sr.Read(context.Background(), createIn(t, "sillage"), replay.Ledger{})
-	want := route.ProjectDefaults{Agent: "gpt-sol", Mode: "ask", Effort: "high"}
+	want := route.ProjectDefaults{Agent: "gpt-sol", Mode: "ask", Effort: "high", AutoMerge: true}
 	if err != nil || st.Defaults == nil || *st.Defaults != want || st.Task != nil {
 		t.Fatalf("state %+v (%v), want sillage's defaults %+v and no task", st, err, want)
 	}
 	st, err = sr.Read(context.Background(), createIn(t, "vigie"), replay.Ledger{})
-	if err != nil || st.Defaults == nil || *st.Defaults != (route.ProjectDefaults{}) {
-		t.Fatalf("project without settings: state %+v (%v), want empty defaults", st, err)
+	if err != nil || st.Defaults == nil || *st.Defaults != (route.ProjectDefaults{AutoMerge: true}) {
+		t.Fatalf("project without settings: state %+v (%v), want empty defaults but the global auto-merge", st, err)
 	}
 	st, err = sr.Read(context.Background(), createIn(t, "nowhere"), replay.Ledger{})
 	if err != nil || st.Defaults != nil || len(defaults.projects) != 2 {
@@ -89,7 +101,8 @@ func TestStateReaderReadsACreateTasksDefaults(t *testing.T) {
 }
 
 func TestStateReaderCreateTaskFailuresLeaveTheDefaultsUnread(t *testing.T) {
-	for name, d := range map[string]ProjectDefaults{"read": &fakeDefaults{err: errors.New("down")}, "no reader": nil} {
+	for name, d := range map[string]ProjectDefaults{"read": &fakeDefaults{err: errors.New("down")},
+		"auto-merge read": &fakeDefaults{autoMergeErr: errors.New("down")}, "no reader": nil} {
 		t.Run(name, func(t *testing.T) {
 			sr := StateReader{Config: profiletest.Defaults(), Tasks: commandTasks(), Defaults: d}
 			st, err := sr.Read(context.Background(), createIn(t, "sillage"), replay.Ledger{})

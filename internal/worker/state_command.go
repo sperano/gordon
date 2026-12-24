@@ -15,9 +15,12 @@ type TaskPullRequests interface {
 	TaskPullRequest(ctx context.Context, taskID int64) (repository string, number int, ok bool, err error)
 }
 
-// ProjectDefaults reads a project's settings (store.Store.ProjectSettings).
+// ProjectDefaults reads a project's settings (store.Store.ProjectSettings)
+// and its auto-merge default, the global one when it sets none
+// (store.Store.AutoMergeDefault).
 type ProjectDefaults interface {
 	ProjectSettings(ctx context.Context, project string) (store.ProjectSettings, error)
+	AutoMergeDefault(ctx context.Context, project string) (bool, error)
 }
 
 // RelationPaths reads whether Gordon's stored relations of a kind lead
@@ -115,20 +118,26 @@ func (s StateReader) readDefaultAgent(ctx context.Context, st *route.State) erro
 }
 
 // readNewTaskDefaults reads the settings of the project a create-task
-// names; a project without settings has empty defaults. A failed read
-// leaves them unread, which the router answers with retry.
+// names, and its auto-merge default; a project without settings has
+// empty defaults but the global auto-merge setting. A failed read leaves
+// them unread, which the router answers with retry.
 func (s StateReader) readNewTaskDefaults(ctx context.Context, project string, st *route.State) error {
 	if s.Defaults == nil {
 		return errNoDefaults
 	}
+	autoMerge, err := s.Defaults.AutoMergeDefault(ctx, project)
+	if err != nil {
+		return err
+	}
+	d := route.ProjectDefaults{AutoMerge: autoMerge}
 	p, err := s.Defaults.ProjectSettings(ctx, project)
 	switch {
 	case errors.Is(err, store.ErrNoProjectSettings):
-		st.Defaults = &route.ProjectDefaults{}
-		return nil
 	case err != nil:
 		return err
+	default:
+		d.Agent, d.Mode, d.Effort = p.DefaultAgent, string(p.DefaultMode), p.DefaultEffort
 	}
-	st.Defaults = &route.ProjectDefaults{Agent: p.DefaultAgent, Mode: string(p.DefaultMode), Effort: p.DefaultEffort}
+	st.Defaults = &d
 	return nil
 }

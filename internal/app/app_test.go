@@ -354,7 +354,8 @@ func TestServiceV2Health(t *testing.T) {
 
 // TestServiceV2SettingsRecordsTheEditor: through the v2 listener, the
 // owner's edit of a seeded project is stored with the owner as its
-// editor, and a request without an identity is refused.
+// editor, and a request without an identity is refused; the global
+// settings route writes through the receiver's grant too.
 func TestServiceV2SettingsRecordsTheEditor(t *testing.T) {
 	svc := startService(t)
 	url := "http://" + svc.receiver[ServerV2] + "/v2/projects/" + profiletest.Defaults().Projects[0].Name + "/settings"
@@ -376,7 +377,7 @@ func TestServiceV2SettingsRecordsTheEditor(t *testing.T) {
 	}
 	edit, _ := json.Marshal(map[string]any{"default_agent": seeded.DefaultAgent, "default_mode": mode,
 		"default_effort": seeded.DefaultEffort, "reviewers": seeded.Reviewers, "concurrency_slots": seeded.ConcurrencySlots,
-		"fix_suggestions": seeded.FixSuggestions})
+		"fix_suggestions": seeded.FixSuggestions, "auto_merge": false})
 	if code, body := v2Do(t, http.MethodPut, url, testV2Owner, string(edit)); code != http.StatusOK {
 		t.Fatalf("PUT = %d %s, want 200", code, body)
 	}
@@ -384,6 +385,15 @@ func TestServiceV2SettingsRecordsTheEditor(t *testing.T) {
 	if code, body := v2Do(t, http.MethodGet, url, testV2Owner, ""); code != http.StatusOK ||
 		json.Unmarshal([]byte(body), &got) != nil || got.UpdatedBy != testV2Owner || got.DefaultMode != mode {
 		t.Fatalf("read back = %d %s, want mode %s edited by %s", code, body, mode, testV2Owner)
+	}
+	if got.AutoMerge == nil || *got.AutoMerge {
+		t.Fatalf("read back auto_merge %v, want off", got.AutoMerge)
+	}
+	global := "http://" + svc.receiver[ServerV2] + "/v2/settings"
+	var g apiv2.GlobalSettings
+	if code, body := v2Do(t, http.MethodPut, global, testV2Owner, `{"auto_merge":false}`); code != http.StatusOK ||
+		json.Unmarshal([]byte(body), &g) != nil || g.AutoMerge || g.UpdatedBy != testV2Owner {
+		t.Fatalf("PUT global = %d %s, want auto merge off edited by %s", code, body, testV2Owner)
 	}
 	svc.stop(t)
 }

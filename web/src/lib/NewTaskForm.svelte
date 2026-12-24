@@ -15,6 +15,7 @@
 		failure,
 		MAX_RELATIONS,
 		projectOptions,
+		reproject,
 		RELATION_KINDS,
 		RELATION_LABELS,
 		settle,
@@ -103,6 +104,10 @@
 
 	function changed() {
 		draft = settle(draft, options);
+	}
+
+	function projectChanged() {
+		draft = reproject(draft, options);
 	}
 
 	// svelte-ignore state_referenced_locally
@@ -335,7 +340,7 @@
 	<div class="row">
 		<div class="field project">
 			<label for={`${uid}-project`}>Project</label>
-			<select id={`${uid}-project`} bind:value={draft.project} onchange={changed}>
+			<select id={`${uid}-project`} bind:value={draft.project} onchange={projectChanged}>
 				{#each options as o (o.project)}
 					<option value={o.project}>{o.project}</option>
 				{/each}

@@ -236,9 +236,11 @@ var workerAttachmentTables = []string{
 	"task_attachments",
 }
 
-// workerReadTables are the tables the worker only reads: the status
-// history the tasks' triggers write (the usage report).
+// workerReadTables are the tables the worker only reads: the global
+// settings (a create-task's auto-merge default) and the status history
+// the tasks' triggers write (the usage report).
 var workerReadTables = []string{
+	"global_settings",
 	"task_status_changes",
 }
 
@@ -418,7 +420,12 @@ var ErrSameRole = errors.New("receiver, worker and web roles must differ")
 // /v2/ API may update: a project's defaults and who edited them, never
 // its name.
 const receiverSettingsColumns = "color, default_agent, default_mode, default_effort, reviewers, concurrency_slots, " +
-	"fix_suggestions, updated_at, updated_by"
+	"fix_suggestions, auto_merge, updated_at, updated_by"
+
+// globalSettingsUpdate are the global_settings columns the receiver's
+// /v2/ API and the web role's settings page may update: the settings and
+// who edited them, never the row's id.
+const globalSettingsUpdate = "auto_merge, updated_at, updated_by"
 
 // receiverTaskColumns are the tasks columns the receiver's /v2/ API reads:
 // the ids a transcript or a command resolves, and the fields a status
@@ -518,6 +525,7 @@ func receiverGrants(name, revoke, usage string) []string {
 		"GRANT INSERT (" + receiverColumns + ") ON inbox TO " + role,
 		"GRANT SELECT (id, delivery_key) ON inbox TO " + role,
 		"GRANT SELECT, UPDATE (" + receiverSettingsColumns + ") ON project_settings TO " + role,
+		"GRANT SELECT, UPDATE (" + globalSettingsUpdate + ") ON global_settings TO " + role,
 		"GRANT SELECT (" + receiverTaskColumns + ") ON tasks TO " + role,
 		"GRANT SELECT ON transcript_entries TO " + role,
 		"GRANT SELECT ON global_chat_entries TO " + role,

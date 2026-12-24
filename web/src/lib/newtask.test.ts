@@ -20,6 +20,7 @@ import {
 	PICKER_ROWS,
 	PROJECT_STORAGE_KEY,
 	readProject,
+	reproject,
 	settle,
 	TASKS_QUERY,
 	storeProject,
@@ -233,6 +234,14 @@ describe('drafts', () => {
 		// The default agent of wiki is claude-opus, which takes max.
 		expect(settle({ ...draft, project: 'wiki', agent: '', effort: 'max' }, OPTIONS).effort).toBe('max');
 		expect(settle({ ...draft, project: 'gone' }, OPTIONS)).toEqual({ ...draft, project: 'gone' });
+	});
+
+	it("takes the new project's auto-merge default when the project changes, settled", () => {
+		const options = [{ ...OPTIONS[0], defaultAutoMerge: false }, { ...OPTIONS[1], defaultAutoMerge: true }];
+		const draft: Draft = { ...DRAFT, mode: 'ASK', autoMerge: false };
+		expect(reproject({ ...draft, project: 'wiki' }, options)).toMatchObject({ project: 'wiki', mode: 'DO', autoMerge: true });
+		expect(reproject({ ...draft, autoMerge: true }, options)).toMatchObject({ project: 'gordon', autoMerge: false });
+		expect(reproject({ ...draft, project: 'gone', autoMerge: true }, options).autoMerge).toBe(false);
 	});
 
 	it('lists the efforts of the agent, the default one for none', () => {

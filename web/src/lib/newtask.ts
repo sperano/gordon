@@ -422,6 +422,13 @@ export function settle(draft: Draft, options: NewTaskProject[]): Draft {
   return { ...draft, mode, opsTarget, effort, cores, memory, account };
 }
 
+/** The draft after its project changed: settled, and with the new
+ * project's auto-merge default (its setting, else the global one). */
+export function reproject(draft: Draft, options: NewTaskProject[]): Draft {
+  const o = projectOptions(options, draft.project);
+  return { ...settle(draft, options), autoMerge: o?.defaultAutoMerge ?? false };
+}
+
 /** The target an OPS task keeps among targets: its own, else the first;
  * '' for any other mode or when no target is offered. */
 function opsTargetOf(

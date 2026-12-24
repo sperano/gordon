@@ -354,6 +354,7 @@ labels, ntfy and auto-merge.
   required version; no identity) and, for the owner alone
   (`X-authentik-username`, passed to handlers in the request context),
   `GET`/`PUT /v2/projects/{name}/settings` (an edit records its caller),
+  `GET`/`PUT /v2/settings` (the global settings: auto merge),
   `GET /v2/tasks/{id}/transcript` (a task's transcript, paged), `GET
   /v2/tasks/{id}` (a task's status row), `POST /v2/tasks/{id}/commands`
   (a model-free command, stored in the inbox under its idempotency key for
@@ -385,7 +386,8 @@ labels, ntfy and auto-merge.
   synthetic deliveries a decision asks for (requeues, re-reviews, and
   Gordon's own start commands, keyed `gordon-<digest of the deciding
   delivery>`), project settings (`project_settings`: the defaults a new task
-  inherits), the API tokens (`api_tokens`: digests only, the web role's
+  inherits), the global settings (`global_settings`: the auto-merge
+  default of a project that sets none), the API tokens (`api_tokens`: digests only, the web role's
   alone; a lookup that records the last use at most once per interval), the
   files attached in the web app (`uploads`, `upload_chunks`: stored by the
   web role, then copied into `task_attachments` without an imported
@@ -797,7 +799,8 @@ labels, ntfy and auto-merge.
   row, what an edit may name, and the ask lane as configured with its last
   ask and reply from the transcripts) and `updateProjectSettings`
   (`internal/settings` `Apply`, refused when the row changed since
-  `ifUpdatedAt`: the web role's only write besides the inbox, its
+  `ifUpdatedAt`) with `globalSettings` and `updateGlobalSettings` (the
+  global auto-merge default: the web role's only writes besides the inbox, its
   `api_tokens`, its `project_marks`, the tasks' snooze, description and
   priority, the owner's tags (`tags`, `task_tags`)
   and the notifications' read mark), and the new-project form's

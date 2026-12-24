@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
 import {
 	agentEfforts,
+	autoMergeLabel,
 	changed,
 	draftOf,
 	draftProblems,
@@ -13,9 +14,10 @@ import {
 	settle,
 	timeoutLabel,
 	unarchivedProjects,
+	updateGlobalSettings,
 	updateSettings
 } from './settings';
-import { page, READ_AT, settings } from './settings.fixture';
+import { globalSettings, page, READ_AT, settings } from './settings.fixture';
 
 function answering(data: unknown) {
 	const bodies: { query: string; variables: Record<string, unknown> }[] = [];
@@ -33,6 +35,35 @@ describe('settings data', () => {
 		await loadSettings(fetchFn, null);
 		expect(bodies.map((b) => b.variables)).toEqual([{ project: 'gordon' }, { project: null }]);
 		expect(bodies[0].query).toContain('askLane');
+	});
+
+	it('reads the global settings with the page', async () => {
+		const { global, ...project } = page();
+		const { bodies, fetchFn } = answering({
+			projectSettings: project,
+			projectList: [],
+			globalSettings: globalSettings({ autoMerge: false })
+		});
+		expect((await loadSettings(fetchFn, 'gordon'))?.global).toEqual(globalSettings({ autoMerge: false }));
+		expect(global.autoMerge).toBe(true);
+		expect(bodies[0].query).toContain('globalSettings { autoMerge autoMergeConfigured updatedAt updatedBy }');
+	});
+
+	it('sends the global settings and answers the stored ones', async () => {
+		const saved = globalSettings({ autoMerge: false, updatedBy: 'eric' });
+		const { bodies, fetchFn } = answering({ updateGlobalSettings: saved });
+		expect(await updateGlobalSettings(fetchFn, false)).toEqual(saved);
+		expect(bodies[0].query).toContain('updateGlobalSettings(settings: $settings)');
+		expect(bodies[0].variables).toEqual({ settings: { autoMerge: false } });
+	});
+
+	it.each([
+		[null, true, 'Global setting (on)'],
+		[null, false, 'Global setting (off)'],
+		[true, false, 'On'],
+		[false, true, 'Off']
+	])('labels the auto-merge choice %s with the global setting %s as %s', (value, global, label) => {
+		expect(autoMergeLabel(value, global)).toBe(label);
 	});
 
 	it('answers null when no project is configured', async () => {
@@ -83,14 +114,14 @@ describe('settings data', () => {
 		expect((await updateSettings(fetchFn, 'gordon', draft, READ_AT)).defaultAgent).toBe('deepseek');
 		expect(bodies[0].variables).toEqual({
 			project: 'gordon',
-			settings: { color: '', defaultAgent: 'deepseek', defaultMode: 'DO', defaultEffort: null, reviewers: ['pr-challenger'], concurrencySlots: 7, fixSuggestions: false },
+			settings: { color: '', defaultAgent: 'deepseek', defaultMode: 'DO', defaultEffort: null, reviewers: ['pr-challenger'], concurrencySlots: 7, fixSuggestions: false, autoMerge: null },
 			ifUpdatedAt: READ_AT
 		});
 	});
 
 	it('drafts the settings and sends them back unchanged', () => {
 		const draft = draftOf(settings());
-		expect(draft).toEqual({ color: '', defaultAgent: 'gpt-sol', defaultMode: 'DO', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2, fixSuggestions: true });
+		expect(draft).toEqual({ color: '', defaultAgent: 'gpt-sol', defaultMode: 'DO', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2, fixSuggestions: true, autoMerge: null });
 		expect(changed(draft, settings())).toBe(false);
 		expect(draftOf(settings({ defaultEffort: null })).defaultEffort).toBe('');
 		expect(inputOf(draftOf(settings({ defaultEffort: null }))).defaultEffort).toBeNull();
@@ -103,7 +134,9 @@ describe('settings data', () => {
 		['the effort', { defaultEffort: '' }],
 		['the reviewers', { reviewers: [] }],
 		['the slots', { concurrencySlots: 3 }],
-		['the fix-suggestions flag', { fixSuggestions: false }]
+		['the fix-suggestions flag', { fixSuggestions: false }],
+		['the auto-merge setting', { autoMerge: true }],
+		['the auto-merge setting turned off', { autoMerge: false }]
 	])('sees a change of %s', (_what, over) => {
 		expect(changed({ ...draftOf(settings()), ...over }, settings())).toBe(true);
 	});

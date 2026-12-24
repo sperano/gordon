@@ -107,6 +107,7 @@ func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc(PathHealth, a.health)
 	mux.HandleFunc(PathProjectSettings, a.projectSettings)
+	mux.HandleFunc(PathGlobalSettings, a.globalSettings)
 	mux.HandleFunc(PathTaskTranscript, a.taskTranscript)
 	mux.HandleFunc(PathTask, a.taskStatus)
 	mux.HandleFunc(PathTaskCommands, a.taskCommand)

@@ -131,8 +131,8 @@ type Catalog struct {
 	// Cores and Memory are configured choice names.
 	Cores  []string
 	Memory []string
-	// AutoMerge reports an auto-merge label configured: a line then sets
-	// auto-merge unless it turns it off; without one, it cannot set it.
+	// AutoMerge reports an auto-merge label configured: without one, a
+	// line cannot turn auto-merge on.
 	AutoMerge bool
 }
 
@@ -176,9 +176,10 @@ type Result struct {
 	Memory      string
 	Local       bool
 	ManualSteps bool
-	// AutoMerge is on by default when the catalog has auto-merge
-	// configured; *no-auto-merge turns it off.
-	AutoMerge bool
+	// AutoMerge is the line's choice: *auto-merge (true) or
+	// *no-auto-merge (false); nil for none, which takes the project's
+	// auto-merge setting.
+	AutoMerge *bool
 	Relations []Relation
 	Chips     []Chip
 	// Problems are why the line cannot be saved besides its chips'
@@ -199,7 +200,7 @@ func Parse(line, project string, cat Catalog) Result {
 		return Result{Problems: []string{fmt.Sprintf("the line must be valid text of at most %d bytes", MaxLineBytes)}}
 	}
 	s := scan(line)
-	res := Result{Title: strings.Join(s.words, " "), AutoMerge: cat.AutoMerge}
+	res := Result{Title: strings.Join(s.words, " ")}
 	p := &parser{cat: cat, res: &res, autoMergeChip: noChip}
 	for _, t := range s.tokens {
 		p.token(t)
@@ -346,7 +347,7 @@ func (p *parser) autoMerge(i int, on bool) {
 		c.Error = "auto-merge is not configured"
 		return
 	}
-	p.autoMergeChip, p.res.AutoMerge = i, on
+	p.autoMergeChip, p.res.AutoMerge = i, &on
 	c.Value = FlagNoAutoMerge
 	if on {
 		c.Value = FlagAutoMerge

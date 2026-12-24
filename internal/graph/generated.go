@@ -265,6 +265,13 @@ type ComplexityRoot struct {
 		Variant func(childComplexity int) int
 	}
 
+	GlobalSettings struct {
+		AutoMerge           func(childComplexity int) int
+		AutoMergeConfigured func(childComplexity int) int
+		UpdatedAt           func(childComplexity int) int
+		UpdatedBy           func(childComplexity int) int
+	}
+
 	GraphEdge struct {
 		BlockedBy func(childComplexity int) int
 		Task      func(childComplexity int) int
@@ -339,6 +346,7 @@ type ComplexityRoot struct {
 		SubscribeWebPush      func(childComplexity int, endpoint string, p256dh string, auth string) int
 		UnsnoozeTask          func(childComplexity int, id ID) int
 		UnsubscribeWebPush    func(childComplexity int, endpoint string) int
+		UpdateGlobalSettings  func(childComplexity int, settings GlobalSettingsInput) int
 		UpdateProjectSettings func(childComplexity int, project string, settings ProjectSettingsInput, ifUpdatedAt *time.Time) int
 		UpdateTag             func(childComplexity int, name string, newName string, color *string) int
 	}
@@ -445,6 +453,7 @@ type ComplexityRoot struct {
 	}
 
 	ProjectSettings struct {
+		AutoMerge        func(childComplexity int) int
 		Color            func(childComplexity int) int
 		ConcurrencySlots func(childComplexity int) int
 		DefaultAgent     func(childComplexity int) int
@@ -491,6 +500,7 @@ type ComplexityRoot struct {
 		CreateTaskOutcome  func(childComplexity int, project string, key string) int
 		GithubRateLimits   func(childComplexity int) int
 		GlobalChat         func(childComplexity int) int
+		GlobalSettings     func(childComplexity int) int
 		Inbox              func(childComplexity int) int
 		NewProjectOptions  func(childComplexity int) int
 		NewTaskOptions     func(childComplexity int) int
@@ -820,6 +830,7 @@ type MutationResolver interface {
 	DeleteTask(ctx context.Context, id ID, key string) (*CommandReceipt, error)
 	CreateTask(ctx context.Context, project string, key string, title string, description *string, fields *NewTaskFields) (*CreateTaskReceipt, error)
 	UpdateProjectSettings(ctx context.Context, project string, settings ProjectSettingsInput, ifUpdatedAt *time.Time) (*ProjectSettings, error)
+	UpdateGlobalSettings(ctx context.Context, settings GlobalSettingsInput) (*GlobalSettings, error)
 	AttachUploads(ctx context.Context, id ID, uploads []ID) ([]Attachment, error)
 	OnboardProject(ctx context.Context, key string, project NewProjectInput, start *bool) (*CreateTaskReceipt, error)
 	ApproveSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error)
@@ -858,6 +869,7 @@ type QueryResolver interface {
 	NewTaskOptions(ctx context.Context) ([]NewTaskProject, error)
 	ParseQuickAdd(ctx context.Context, line string, project *string) (*QuickAdd, error)
 	ProjectSettings(ctx context.Context, project *string) (*ProjectSettingsPage, error)
+	GlobalSettings(ctx context.Context) (*GlobalSettings, error)
 	NewProjectOptions(ctx context.Context) (*NewProjectOptions, error)
 	CommandOutcome(ctx context.Context, id ID, key string) (*CommandOutcome, error)
 	CreateTaskOutcome(ctx context.Context, project string, key string) (*CommandOutcome, error)
@@ -1750,6 +1762,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.GlobalChatTemplate.Variant(childComplexity), true
 
+	case "GlobalSettings.autoMerge":
+		if e.ComplexityRoot.GlobalSettings.AutoMerge == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalSettings.AutoMerge(childComplexity), true
+	case "GlobalSettings.autoMergeConfigured":
+		if e.ComplexityRoot.GlobalSettings.AutoMergeConfigured == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalSettings.AutoMergeConfigured(childComplexity), true
+	case "GlobalSettings.updatedAt":
+		if e.ComplexityRoot.GlobalSettings.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalSettings.UpdatedAt(childComplexity), true
+	case "GlobalSettings.updatedBy":
+		if e.ComplexityRoot.GlobalSettings.UpdatedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalSettings.UpdatedBy(childComplexity), true
+
 	case "GraphEdge.blockedBy":
 		if e.ComplexityRoot.GraphEdge.BlockedBy == nil {
 			break
@@ -2308,6 +2345,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UnsubscribeWebPush(childComplexity, args["endpoint"].(string)), true
+	case "Mutation.updateGlobalSettings":
+		if e.ComplexityRoot.Mutation.UpdateGlobalSettings == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateGlobalSettings_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateGlobalSettings(childComplexity, args["settings"].(GlobalSettingsInput)), true
 	case "Mutation.updateProjectSettings":
 		if e.ComplexityRoot.Mutation.UpdateProjectSettings == nil {
 			break
@@ -2733,6 +2781,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ProjectEntry.Name(childComplexity), true
 
+	case "ProjectSettings.autoMerge":
+		if e.ComplexityRoot.ProjectSettings.AutoMerge == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectSettings.AutoMerge(childComplexity), true
 	case "ProjectSettings.color":
 		if e.ComplexityRoot.ProjectSettings.Color == nil {
 			break
@@ -2988,6 +3042,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.GlobalChat(childComplexity), true
+	case "Query.globalSettings":
+		if e.ComplexityRoot.Query.GlobalSettings == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.GlobalSettings(childComplexity), true
 	case "Query.inbox":
 		if e.ComplexityRoot.Query.Inbox == nil {
 			break
@@ -4356,6 +4416,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 	ec := newExecutionContext(opCtx, e, make(chan graphql.DeferredResult))
 	inputUnmarshalers := func() *graphql.InputUnmarshalerIndex {
 		return graphql.NewInputUnmarshalerIndex(
+			graphql.NewInputUnmarshaler("GlobalSettingsInput", ec.unmarshalInputGlobalSettingsInput),
 			graphql.NewInputUnmarshaler("NewProjectInput", ec.unmarshalInputNewProjectInput),
 			graphql.NewInputUnmarshaler("NewTaskFields", ec.unmarshalInputNewTaskFields),
 			graphql.NewInputUnmarshaler("NewTaskRelation", ec.unmarshalInputNewTaskRelation),
@@ -4930,6 +4991,20 @@ func (ec *executionContext) childFields_GlobalChatTemplate(ctx context.Context, 
 	return nil, fmt.Errorf("no field named %q was found under type GlobalChatTemplate", field.Name)
 }
 
+func (ec *executionContext) childFields_GlobalSettings(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "autoMerge":
+		return ec.fieldContext_GlobalSettings_autoMerge(ctx, field)
+	case "autoMergeConfigured":
+		return ec.fieldContext_GlobalSettings_autoMergeConfigured(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_GlobalSettings_updatedAt(ctx, field)
+	case "updatedBy":
+		return ec.fieldContext_GlobalSettings_updatedBy(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type GlobalSettings", field.Name)
+}
+
 func (ec *executionContext) childFields_GraphEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "task":
@@ -5214,6 +5289,8 @@ func (ec *executionContext) childFields_ProjectSettings(ctx context.Context, fie
 		return ec.fieldContext_ProjectSettings_concurrencySlots(ctx, field)
 	case "fixSuggestions":
 		return ec.fieldContext_ProjectSettings_fixSuggestions(ctx, field)
+	case "autoMerge":
+		return ec.fieldContext_ProjectSettings_autoMerge(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_ProjectSettings_updatedAt(ctx, field)
 	case "updatedBy":
@@ -6973,6 +7050,20 @@ func (ec *executionContext) field_Mutation_unsubscribeWebPush_args(ctx context.C
 		return nil, err
 	}
 	args["endpoint"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_updateGlobalSettings_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "settings",
+		func(ctx context.Context, v any) (GlobalSettingsInput, error) {
+			return ec.unmarshalNGlobalSettingsInput2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGlobalSettingsInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["settings"] = arg0
 	return args, nil
 }
 
@@ -10719,6 +10810,98 @@ func (ec *executionContext) fieldContext_GlobalChatTemplate_model(_ context.Cont
 	return graphql.NewScalarFieldContext("GlobalChatTemplate", field, false, false, "String")
 }
 
+func (ec *executionContext) _GlobalSettings_autoMerge(ctx context.Context, field graphql.CollectedField, obj *GlobalSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalSettings_autoMerge(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AutoMerge, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalSettings_autoMerge(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GlobalSettings", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _GlobalSettings_autoMergeConfigured(ctx context.Context, field graphql.CollectedField, obj *GlobalSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalSettings_autoMergeConfigured(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AutoMergeConfigured, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalSettings_autoMergeConfigured(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GlobalSettings", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _GlobalSettings_updatedAt(ctx context.Context, field graphql.CollectedField, obj *GlobalSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalSettings_updatedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UpdatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalSettings_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GlobalSettings", field, false, false, "Time")
+}
+
+func (ec *executionContext) _GlobalSettings_updatedBy(ctx context.Context, field graphql.CollectedField, obj *GlobalSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalSettings_updatedBy(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UpdatedBy, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalSettings_updatedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GlobalSettings", field, false, false, "String")
+}
+
 func (ec *executionContext) _GraphEdge_task(ctx context.Context, field graphql.CollectedField, obj *GraphEdge) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -11950,6 +12133,50 @@ func (ec *executionContext) fieldContext_Mutation_updateProjectSettings(ctx cont
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_updateProjectSettings_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_updateGlobalSettings(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_updateGlobalSettings(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpdateGlobalSettings(ctx, fc.Args["settings"].(GlobalSettingsInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *GlobalSettings) graphql.Marshaler {
+			return ec.marshalNGlobalSettings2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGlobalSettings(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_updateGlobalSettings(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_GlobalSettings(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_updateGlobalSettings_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -14890,6 +15117,29 @@ func (ec *executionContext) fieldContext_ProjectSettings_fixSuggestions(_ contex
 	return graphql.NewScalarFieldContext("ProjectSettings", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _ProjectSettings_autoMerge(ctx context.Context, field graphql.CollectedField, obj *ProjectSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectSettings_autoMerge(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AutoMerge, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *bool) graphql.Marshaler {
+			return ec.marshalOBoolean2ᚖbool(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectSettings_autoMerge(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProjectSettings", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _ProjectSettings_updatedAt(ctx context.Context, field graphql.CollectedField, obj *ProjectSettings) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -15719,6 +15969,38 @@ func (ec *executionContext) fieldContext_Query_projectSettings(ctx context.Conte
 	if fc.Args, err = ec.field_Query_projectSettings_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_globalSettings(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_globalSettings(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().GlobalSettings(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *GlobalSettings) graphql.Marshaler {
+			return ec.marshalNGlobalSettings2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGlobalSettings(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_globalSettings(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_GlobalSettings(ctx, field)
+		},
 	}
 	return fc, nil
 }
@@ -22428,6 +22710,48 @@ func (ec *executionContext) fieldContext___Type_isOneOf(_ context.Context, field
 
 // region    **************************** input.gotpl *****************************
 
+func (ec *executionContext) unmarshalInputGlobalSettingsInput(ctx context.Context, obj any) (GlobalSettingsInput, error) {
+	var it GlobalSettingsInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"autoMerge"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "autoMerge":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("autoMerge"))
+			data, err := ec.unmarshalNBoolean2bool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AutoMerge = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalGlobalSettingsInput unmarshals raw into the GlobalSettingsInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalGlobalSettingsInput(ctx context.Context, raw any) (GlobalSettingsInput, error) {
+	var out GlobalSettingsInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "GlobalSettingsInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputNewProjectInput(ctx context.Context, obj any) (NewProjectInput, error) {
 	var it NewProjectInput
 	if obj == nil {
@@ -22546,9 +22870,6 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 	}
 	if _, present := asMap["manualSteps"]; !present {
 		asMap["manualSteps"] = false
-	}
-	if _, present := asMap["autoMerge"]; !present {
-		asMap["autoMerge"] = false
 	}
 	if _, present := asMap["relations"]; !present {
 		asMap["relations"] = []any{}
@@ -22742,7 +23063,7 @@ func (ec *executionContext) unmarshalInputProjectSettingsInput(ctx context.Conte
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"color", "defaultAgent", "defaultMode", "defaultEffort", "reviewers", "concurrencySlots", "fixSuggestions"}
+	fieldsInOrder := [...]string{"color", "defaultAgent", "defaultMode", "defaultEffort", "reviewers", "concurrencySlots", "fixSuggestions", "autoMerge"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -22798,6 +23119,13 @@ func (ec *executionContext) unmarshalInputProjectSettingsInput(ctx context.Conte
 				return it, err
 			}
 			it.FixSuggestions = data
+		case "autoMerge":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("autoMerge"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AutoMerge = data
 		}
 	}
 	return it, nil
@@ -24312,6 +24640,54 @@ func (ec *executionContext) _GlobalChatTemplate(ctx context.Context, sel ast.Sel
 	return out
 }
 
+var globalSettingsImplementors = []string{"GlobalSettings"}
+
+func (ec *executionContext) _GlobalSettings(ctx context.Context, sel ast.SelectionSet, obj *GlobalSettings) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, globalSettingsImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("GlobalSettings")
+		case "autoMerge":
+			out.Values[i] = ec._GlobalSettings_autoMerge(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "autoMergeConfigured":
+			out.Values[i] = ec._GlobalSettings_autoMergeConfigured(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updatedAt":
+			out.Values[i] = ec._GlobalSettings_updatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updatedBy":
+			out.Values[i] = ec._GlobalSettings_updatedBy(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var graphEdgeImplementors = []string{"GraphEdge"}
 
 func (ec *executionContext) _GraphEdge(ctx context.Context, sel ast.SelectionSet, obj *GraphEdge) graphql.Marshaler {
@@ -24679,6 +25055,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "updateProjectSettings":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_updateProjectSettings(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updateGlobalSettings":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_updateGlobalSettings(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -25587,6 +25970,11 @@ func (ec *executionContext) _ProjectSettings(ctx context.Context, sel ast.Select
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "autoMerge":
+			out.Values[i] = ec._ProjectSettings_autoMerge(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		case "updatedAt":
 			out.Values[i] = ec._ProjectSettings_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -25829,6 +26217,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, false,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_projectSettings(ctx, field)
+				})
+		case "globalSettings":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_globalSettings(ctx, field)
 				})
 		case "newProjectOptions":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
@@ -28489,6 +28883,19 @@ func (ec *executionContext) marshalNGlobalChatTemplate2ᚖgithubᚗcomᚋsperano
 		return graphql.Null
 	}
 	return ec._GlobalChatTemplate(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNGlobalSettings2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGlobalSettings(ctx context.Context, sel ast.SelectionSet, v *GlobalSettings) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "GlobalSettings!")
+		return graphql.Null
+	}
+	return ec._GlobalSettings(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNGlobalSettingsInput2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGlobalSettingsInput(ctx context.Context, v any) (GlobalSettingsInput, error) {
+	res, err := ec.unmarshalInputGlobalSettingsInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) marshalNGraphEdge2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGraphEdge(ctx context.Context, sel ast.SelectionSet, v GraphEdge) graphql.Marshaler {

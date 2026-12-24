@@ -25,6 +25,26 @@ type fakeSettings struct {
 	row     store.ProjectSettings
 	err     error
 	updated []store.ProjectSettings
+	// global is the global settings' row; globalUpdated its edits.
+	global        store.GlobalSettings
+	globalUpdated []store.GlobalSettings
+}
+
+func (f *fakeSettings) GlobalSettings(context.Context) (store.GlobalSettings, error) {
+	if f.err != nil {
+		return store.GlobalSettings{}, f.err
+	}
+	return f.global, nil
+}
+
+func (f *fakeSettings) UpdateGlobalSettings(_ context.Context, g store.GlobalSettings) (store.GlobalSettings, error) {
+	if f.err != nil {
+		return store.GlobalSettings{}, f.err
+	}
+	f.globalUpdated = append(f.globalUpdated, g)
+	g.UpdatedAt = testUpdated
+	f.global = g
+	return g, nil
 }
 
 func (f *fakeSettings) ProjectSettings(_ context.Context, project string) (store.ProjectSettings, error) {
@@ -89,10 +109,10 @@ func send(h http.Handler, method, path, user, body string) *httptest.ResponseRec
 const (
 	settingsPath = "/v2/projects/gordon/settings"
 	seededBody   = `{"project":"gordon","color":"","default_agent":"claude-opus","default_mode":"do","default_effort":"medium",` +
-		`"reviewers":["pr-challenger"],"concurrency_slots":2,"fix_suggestions":true,"updated_at":"2026-12-06T10:00:00Z",` +
+		`"reviewers":["pr-challenger"],"concurrency_slots":2,"fix_suggestions":true,"auto_merge":null,"updated_at":"2026-12-06T10:00:00Z",` +
 		`"updated_by":""}` + "\n"
 	editBody = `{"default_agent":"claude-fable","default_mode":"ask","default_effort":"",` +
-		`"reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,"fix_suggestions":false}`
+		`"reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,"fix_suggestions":false,"auto_merge":false}`
 )
 
 func check(t *testing.T, rec *httptest.ResponseRecorder, status int, body string) {
@@ -134,19 +154,21 @@ func TestSettingsPut(t *testing.T) {
 	rec := send(h, http.MethodPut, settingsPath, testOwner, editBody)
 	check(t, rec, http.StatusOK, `{"project":"gordon","color":"","default_agent":"claude-fable","default_mode":"ask",`+
 		`"default_effort":"","reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,`+
-		`"fix_suggestions":false,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
+		`"fix_suggestions":false,"auto_merge":false,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
 	want := []store.ProjectSettings{{Project: "gordon", DefaultAgent: "claude-fable", DefaultMode: store.ModeAsk,
-		Reviewers: []string{"pr-challenger", "idiomatic-go"}, UpdatedBy: testOwner}}
+		Reviewers: []string{"pr-challenger", "idiomatic-go"}, AutoMerge: new(false), UpdatedBy: testOwner}}
 	if !reflect.DeepEqual(f.updated, want) {
 		t.Fatalf("stored %+v, want %+v", f.updated, want)
 	}
-	// The flag turned off goes back on.
+	// The flag turned off goes back on; auto merge null follows the
+	// global setting.
 	on := strings.Replace(editBody, `"fix_suggestions":false`, `"fix_suggestions":true`, 1)
+	on = strings.Replace(on, `"auto_merge":false`, `"auto_merge":null`, 1)
 	check(t, send(h, http.MethodPut, settingsPath, testOwner, on), http.StatusOK,
 		`{"project":"gordon","color":"","default_agent":"claude-fable","default_mode":"ask",`+
 			`"default_effort":"","reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,`+
-			`"fix_suggestions":true,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
-	want[0].FixSuggestions = true
+			`"fix_suggestions":true,"auto_merge":null,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
+	want[0].FixSuggestions, want[0].AutoMerge = true, nil
 	if got := f.updated[len(f.updated)-1]; !reflect.DeepEqual(got, want[0]) {
 		t.Fatalf("stored %+v, want %+v", got, want[0])
 	}
@@ -170,7 +192,7 @@ func TestSettingsPutAssignsAndPreservesColor(t *testing.T) {
 	rec := send(h, http.MethodPut, settingsPath, testOwner, clearColor)
 	check(t, rec, http.StatusOK, `{"project":"gordon","color":"","default_agent":"claude-fable","default_mode":"ask",`+
 		`"default_effort":"","reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,`+
-		`"fix_suggestions":false,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
+		`"fix_suggestions":false,"auto_merge":false,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
 	if f.row.Color != "" {
 		t.Fatalf("clear color PUT stored %q; want empty", f.row.Color)
 	}
@@ -192,6 +214,10 @@ func TestSettingsPutRefusals(t *testing.T) {
 			http.StatusBadRequest, "invalid body: concurrency_slots is required"},
 		"missing flag": {strings.Replace(editBody, `,"fix_suggestions":false`, "", 1),
 			http.StatusBadRequest, "invalid body: fix_suggestions is required"},
+		"missing auto merge": {strings.Replace(editBody, `,"auto_merge":false`, "", 1),
+			http.StatusBadRequest, "invalid body: auto_merge is required"},
+		"auto merge not a boolean": {strings.Replace(editBody, `"auto_merge":false`, `"auto_merge":"on"`, 1),
+			http.StatusBadRequest, "invalid body: json: cannot unmarshal string into Go value of type bool"},
 		"null field": {strings.Replace(editBody, `"reviewers":["pr-challenger","idiomatic-go"]`, `"reviewers":null`, 1),
 			http.StatusBadRequest, "invalid body: reviewers is required"},
 		"unknown field": {strings.Replace(editBody, "{", `{"project":"x",`, 1), http.StatusBadRequest,
@@ -219,9 +245,9 @@ func TestSettingsPutRefusals(t *testing.T) {
 
 func TestSettingsMissingFieldsInOrder(t *testing.T) {
 	fields := []string{"default_agent", "default_mode", "default_effort", "reviewers", "concurrency_slots",
-		"fix_suggestions"}
+		"fix_suggestions", "auto_merge"}
 	full := settingsEdit{DefaultAgent: new(string), DefaultMode: new(string), DefaultEffort: new(string),
-		Reviewers: new([]string), ConcurrencySlots: new(int), FixSuggestions: new(bool)}
+		Reviewers: new([]string), ConcurrencySlots: new(int), FixSuggestions: new(bool), AutoMerge: nullBool{Set: true}}
 	if got := full.missing(); got != "" {
 		t.Fatalf("complete edit missing %q", got)
 	}
@@ -229,6 +255,7 @@ func TestSettingsMissingFieldsInOrder(t *testing.T) {
 		func(e *settingsEdit) { e.DefaultAgent = nil }, func(e *settingsEdit) { e.DefaultMode = nil },
 		func(e *settingsEdit) { e.DefaultEffort = nil }, func(e *settingsEdit) { e.Reviewers = nil },
 		func(e *settingsEdit) { e.ConcurrencySlots = nil }, func(e *settingsEdit) { e.FixSuggestions = nil },
+		func(e *settingsEdit) { e.AutoMerge = nullBool{} },
 	}
 	for i, clear := range clears {
 		e := full

@@ -53,6 +53,8 @@ type Query {
   parseQuickAdd(line: String!, project: String): QuickAdd!
   "The project settings page of a configured project (the first one for null): its settings, what an edit of them may take and its ask lane. A project the configuration does not name is refused; null when it names none."
   projectSettings(project: String): ProjectSettingsPage
+  "The settings that are no project's."
+  globalSettings: GlobalSettings!
   "What the new-project form offers and where its onboarding task goes."
   newProjectOptions: NewProjectOptions!
   """
@@ -190,6 +192,12 @@ type Mutation {
   """
   updateProjectSettings(project: String!, settings: ProjectSettingsInput!, ifUpdatedAt: Time): ProjectSettings!
   """
+  Replaces the settings that are no project's, as PUT /v2/settings does,
+  recording the owner as their editor, and answers the stored settings.
+  Not a command: it is written at once; the last write wins.
+  """
+  updateGlobalSettings(settings: GlobalSettingsInput!): GlobalSettings!
+  """
   Attaches files to the task: the uploads named (1 to 10 ids POST
   /api/uploads answered, each once) are copied into its attachments in
   Gordon and answered as stored, in order. Not a
@@ -257,6 +265,8 @@ input ProjectSettingsInput {
   concurrencySlots: Int!
   "A new task's fix-suggestions flag: on, review bots' suggestions, not only their blocking findings, start follow-ups on its pull requests."
   fixSuggestions: Boolean!
+  "Whether a new task whose creation does not say takes auto merge, from the web app or an agent alike; null follows the global setting (globalSettings.autoMerge)."
+  autoMerge: Boolean
 }
 
 "A project's settings (the project_settings row)."
@@ -273,10 +283,28 @@ type ProjectSettings {
   concurrencySlots: Int!
   "A new task's fix-suggestions flag."
   fixSuggestions: Boolean!
+  "The project's auto-merge setting; null follows the global one."
+  autoMerge: Boolean
   "When the settings were last written: what updateProjectSettings takes as ifUpdatedAt."
   updatedAt: Time!
   "Who last edited them; null for settings nobody edited since the worker seeded them."
   updatedBy: String
+}
+
+"The settings that are no project's (the global_settings row)."
+type GlobalSettings {
+  "Whether a new task whose creation does not say takes auto merge, in every project whose own setting is null."
+  autoMerge: Boolean!
+  "Whether the trusted auto-merge label and its creator are configured: without them no task takes auto merge, whatever the settings say."
+  autoMergeConfigured: Boolean!
+  updatedAt: Time!
+  "Who last edited them; null for settings nobody edited."
+  updatedBy: String
+}
+
+"The settings that are no project's, as an edit replaces them."
+input GlobalSettingsInput {
+  autoMerge: Boolean!
 }
 
 "The project settings page."
@@ -388,8 +416,8 @@ input NewTaskFields {
   account: String
   local: Boolean = false
   manualSteps: Boolean = false
-  "Auto merge: the task carries the trusted auto-merge label from the start, so its pull request is merged once its checks and reviews pass. Refused when no auto-merge label and its trusted creator are configured."
-  autoMerge: Boolean = false
+  "Auto merge: true, the task carries the trusted auto-merge label from the start, so its pull request is merged once its checks and reviews pass (refused when no auto-merge label and its trusted creator are configured); false, it does not; null takes the project's auto-merge setting (NewTaskProject.defaultAutoMerge)."
+  autoMerge: Boolean
   "Up to 16 relations of the new task to existing ones, each task once."
   relations: [NewTaskRelation!] = []
   """
@@ -1118,7 +1146,7 @@ type NewTaskProject {
   defaultEffort: String
   "The modes a new task may take: DO, ASK when the project has an ask lane, and OPS when an ops target covers it (opsTargets)."
   modes: [TaskMode!]!
-  "Whether a new task takes auto merge unless it turns it off: true when the trusted auto-merge label and its creator are configured."
+  "Whether a new task takes auto merge unless it turns it off: the project's auto-merge setting, else the global one (globalSettings), and false while the trusted auto-merge label and its creator are not configured."
   defaultAutoMerge: Boolean!
   "Every agent, by name."
   agents: [NewTaskAgent!]!
@@ -1192,7 +1220,7 @@ type QuickAdd {
   memory: String
   local: Boolean!
   manualSteps: Boolean!
-  "Auto merge: on by default when the trusted auto-merge label and its creator are configured (newTaskOptions' defaultAutoMerge), off with *no-auto-merge; *auto-merge sets it explicitly."
+  "Auto merge: the line's project's default (newTaskOptions' defaultAutoMerge) unless *auto-merge or *no-auto-merge sets it; false for a line without a project."
   autoMerge: Boolean!
   relations: [QuickAddRelation!]!
   "The line's tokens, in order."
