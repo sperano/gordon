@@ -148,7 +148,7 @@ type State struct {
 	TaskResources *Resources `json:"task_resources,omitempty"`
 	// Subtasks and Comments are a chain task's fresh subtasks (in its
 	// relation order) and comments, read only for a task carrying the
-	// chain label (Reads.Chain).
+	// chain label (Reads.Chain); a merge reads Comments too (Reads.Thread).
 	Subtasks []event.Task        `json:"subtasks,omitempty"`
 	Comments []event.TaskComment `json:"comments,omitempty"`
 	// Parents are a created task's fresh parents (Reads.Parents);

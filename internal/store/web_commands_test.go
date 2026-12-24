@@ -129,7 +129,7 @@ func ownerCommands() []event.Command {
 		webCommand(event.CommandRestart, "restart"), webCommand(event.CommandClose, "close"),
 		webCommand(event.CommandComplete, "complete"),
 		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"),
-		webCommand(event.CommandCancelMergeWhenGreen, "cmwg"), rel,
+		webCommand(event.CommandCancelMergeWhenGreen, "cmwg"), webCommand(event.CommandMerge, "merge"), rel,
 		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, fix, setAgent, resources, account, webCreate("create"),
 		approve, reject, move, webCommand(event.CommandDelete, "delete"), cancelBuild, setMode}
 }

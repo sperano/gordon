@@ -13,7 +13,7 @@ import {
 const gordonNotice = (id: number, detail: string) => entry(id, { source: 'gordon', kind: 'notice', author: 'gordon', detail });
 
 describe('prNotice', () => {
-	it.each(['pr-open', 'merged', 'ready', 'round-limit', 'checks-missing', 'merge-refused'])(
+	it.each(['pr-open', 'merged', 'ready', 'round-limit', 'checks-missing', 'merge-refused', 'merge-now-refused'])(
 		"matches Gordon's %s notice",
 		(detail) => {
 			expect(prNotice(gordonNotice(1, detail))).toBe(true);

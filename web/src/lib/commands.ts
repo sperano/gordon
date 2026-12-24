@@ -51,6 +51,7 @@ export type RowCommand =
 	| 'rereview'
 	| 'mergeWhenGreen'
 	| 'cancelMergeWhenGreen'
+	| 'mergePullRequest'
 	| 'completeTask'
 	| 'closeTask'
 	| 'cancelTask'
@@ -200,6 +201,12 @@ export const ROW_COMMANDS: RowCommandSpec[] = [
 		hint: 'Run the failed run again: its failed Kelos Task is deleted and the same run starts anew'
 	},
 	{ command: 'rereview', label: 'Re-review', hint: "Review the pull request's current head again" },
+	{
+		command: 'mergePullRequest',
+		label: 'Merge',
+		confirm: 'Merge this pull request now?',
+		hint: 'Merge the pull request now, at the head found ready to merge'
+	},
 	{ command: 'mergeWhenGreen', label: 'Auto merge', hint: 'Merge the pull request once its checks and reviews pass' },
 	{
 		command: 'completeTask',
@@ -312,7 +319,9 @@ export function hasLiveRun(runs: Pick<RunSummary, 'family' | 'state'>[]): boolea
  * agent run is live (the worker answers it as a duplicate); a restart an
  * open task, neither archived nor deleted, whose latest run failed
  * (latestRunFailed) and none of whose agent runs is live (the worker
- * refuses it as running); a re-review needs a pull request, a merge when
+ * refuses it as running); a re-review needs a pull request, a merge a
+ * pull request of a task ready to merge, neither archived nor deleted,
+ * whose auto merge is off (auto merge merges it), a merge when
  * green and both closes an open task, a cancel a running or queued one, a delete any task but an archived or
  * deleted one, always asked first. The worker decides from the fresh task
  * and may still refuse; the thread then says why. A close asks first only
@@ -338,6 +347,8 @@ export function rowCommands(
 				return !archived && !deleted && open && !live && latestRunFailed(runs);
 			case 'rereview':
 				return open && pullRequests.length > 0;
+			case 'mergePullRequest':
+				return !archived && !deleted && !autoMerge && status === 'READY_TO_MERGE' && pullRequests.length > 0;
 			case 'mergeWhenGreen':
 			case 'completeTask':
 			case 'closeTask':

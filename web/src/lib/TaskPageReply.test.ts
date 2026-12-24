@@ -265,6 +265,25 @@ describe('TaskPage command row', () => {
 		expect(buttons()).toEqual(['Delete']);
 	});
 
+	it('merges a ready pull request once confirmed, and hides the merge while auto merge is on', async () => {
+		const ready = thread({ pullRequests: [pr] });
+		const { commands, emit } = setup({ ...ready, task: { ...ready.task, status: 'READY_TO_MERGE' } });
+		await settle();
+		expect(buttons()).toEqual(['Re-review', 'Merge', 'Auto merge', 'Close as done', "Close as won't do", 'Delete']);
+		await fireEvent.click(screen.getByRole('button', { name: 'Merge' }));
+		const confirm = screen.getByRole('group', { name: 'Confirm' });
+		expect(within(confirm).getByRole('alert').textContent).toBe('Merge this pull request now?');
+		expect(commands.command).not.toHaveBeenCalled();
+		await fireEvent.click(within(confirm).getByRole('button', { name: 'Merge' }));
+		await settle();
+		expect(commands.command).toHaveBeenCalledWith('mergePullRequest', '1', 'k1');
+		await emit('entry', entry(10, { source: 'gordon', kind: 'command', author: '', detail: 'merge', body: '', key: commandKey(1001, 'k1') }));
+		expect(screen.getByRole('list', { name: 'Commands sent' }).textContent?.replace(/\s+/g, ' ')).toContain('Merge done');
+		await emit('task', { ...ready.task, status: 'READY_TO_MERGE', autoMerge: true });
+		await settle();
+		expect(buttons()).toEqual(['Re-review', '✓ Auto merge on', 'Close as done', "Close as won't do", 'Delete']);
+	});
+
 	it('offers no delete on a task deleted already', async () => {
 		const t = thread({ pullRequests: [pr] });
 		setup({ ...t, task: { ...t.task, status: 'WONT_DO', deleted: true } });

@@ -65,6 +65,18 @@ func (e *Executor) mergeApplied(ctx context.Context, a action.Action, t Target) 
 // unless the pull request merged, closed or moved to another head
 // meanwhile; the next scan tries again.
 func (e *Executor) merge(ctx context.Context, a action.Action, t Target) error {
+	return e.mergeReporting(ctx, a, t, notice.MergeRefused)
+}
+
+// mergeNow is the owner's merge: the same pinned merge, a refusal
+// reported as MERGE REFUSED, which the owner acts on.
+func (e *Executor) mergeNow(ctx context.Context, a action.Action, t Target) error {
+	return e.mergeReporting(ctx, a, t, notice.MergeNowRefused)
+}
+
+// mergeReporting merges as merge does, a refusal reported on the task
+// as the notice kind refused.
+func (e *Executor) mergeReporting(ctx context.Context, a action.Action, t Target, refused string) error {
 	p := path("repos", t.Owner, t.Name, "pulls", fmt.Sprint(t.N), "merge")
 	body := map[string]string{"sha": a.Value, "merge_method": e.Policy.Readiness.Method()}
 	err := e.W.REST(ctx, t.Repo, githubapp.Merge, http.MethodPut, p, body, nil)
@@ -75,7 +87,7 @@ func (e *Executor) merge(ctx context.Context, a action.Action, t Target) error {
 	if done, err := e.mergeApplied(ctx, a, t); err != nil || done {
 		return err
 	}
-	return e.reportRefusal(ctx, a, t, e.refusal(st))
+	return e.reportRefusal(ctx, a, t, refused, e.refusal(st))
 }
 
 // refusal is GitHub's answer as auto_merge's RequestError names it:
@@ -88,10 +100,11 @@ func (e *Executor) refusal(st *ErrStatus) string {
 	return msg
 }
 
-// reportRefusal posts the AUTO-MERGE REFUSED notice on the task the
-// action's Detail names, through the task executor (found again once
-// per head by its signature).
-func (e *Executor) reportRefusal(ctx context.Context, a action.Action, t Target, msg string) error {
+// reportRefusal posts the refused notice kind (AUTO-MERGE REFUSED, or
+// MERGE REFUSED for the owner's) on the task the action's Detail names,
+// through the task executor (found again once per head by its
+// signature).
+func (e *Executor) reportRefusal(ctx context.Context, a action.Action, t Target, refused, msg string) error {
 	task, err := strconv.ParseInt(a.Detail, 10, 64)
 	if err != nil || task <= 0 {
 		return outcome.Permanent(fmt.Errorf("merge refusal task %q", a.Detail))
@@ -100,5 +113,5 @@ func (e *Executor) reportRefusal(ctx context.Context, a action.Action, t Target,
 		return outcome.Permanent(errors.New("merge refused: no task writer to report it"))
 	}
 	h := notice.Head{Repo: t.FullName(), Number: int(t.N), SHA: a.Value, Extra: msg}
-	return e.Tasks.Execute(ctx, action.Notice(action.Task(task), notice.MergeRefused, h.Detail()))
+	return e.Tasks.Execute(ctx, action.Notice(action.Task(task), refused, h.Detail()))
 }

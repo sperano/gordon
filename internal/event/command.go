@@ -38,7 +38,11 @@ const (
 	// CommandCancelMergeWhenGreen turns the task's auto merge off: the
 	// trusted auto-merge label a merge-when-green put on is taken off.
 	CommandCancelMergeWhenGreen CommandName = "cancel-merge-when-green"
-	CommandSetRelation          CommandName = "set-relation"
+	// CommandMerge merges the task's pull request now, at the head the
+	// readiness gate found ready to merge: the owner's merge of a task
+	// whose auto merge is off.
+	CommandMerge       CommandName = "merge"
+	CommandSetRelation CommandName = "set-relation"
 	// CommandRunSteps is the owner's go for the task's post-merge steps:
 	// the next one runs (the first, or a failed one again).
 	CommandRunSteps CommandName = "run-steps"
@@ -103,7 +107,8 @@ const (
 
 // CommandNames are every command, in documentation order.
 var CommandNames = []CommandName{CommandStart, CommandCancel, CommandRestart, CommandClose, CommandComplete, CommandReReview,
-	CommandMergeWhenGreen, CommandCancelMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
+	CommandMergeWhenGreen, CommandCancelMergeWhenGreen, CommandMerge, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk,
+	CommandFanOut, CommandDo,
 	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandSetAccount, CommandComment,
 	CommandCreateSubtask,
 	CommandSetFlag, CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake,
@@ -159,7 +164,8 @@ const AgentCommandHeader = "X-Gordon-Agent-Command"
 // create-task, cancel-build and the WebOnlyCommands. Its database role may store no other (store.Grant's row
 // policy): never an agent's.
 var WebCommands = []CommandName{CommandStart, CommandCancel, CommandRestart, CommandClose, CommandComplete, CommandReReview, CommandMergeWhenGreen,
-	CommandCancelMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
+	CommandCancelMergeWhenGreen, CommandMerge, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut,
+	CommandDo,
 	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandSetAccount, CommandCreateTask,
 	CommandApproveSubtasks,
 	CommandRejectSubtasks, CommandMove, CommandDelete, CommandCancelBuild, CommandSetMode}
@@ -180,7 +186,7 @@ const WebKeyPrefix = "web-"
 // WordCommands are the commands a one-word `/gordon <command>` comment
 // sends: those that take no argument.
 var WordCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview, CommandMergeWhenGreen,
-	CommandCancelMergeWhenGreen, CommandRunSteps, CommandRetract, CommandApproveSubtasks, CommandRejectSubtasks}
+	CommandCancelMergeWhenGreen, CommandMerge, CommandRunSteps, CommandRetract, CommandApproveSubtasks, CommandRejectSubtasks}
 
 // RelationKind is how a set-relation command relates its task to the
 // other task.

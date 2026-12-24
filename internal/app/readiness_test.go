@@ -36,6 +36,9 @@ func TestReadinessKindsAreRouted(t *testing.T) {
 	if got := providers(t, out[action.MergePullRequest]); !slices.Equal(got, []string{upstream.ProviderGitHub}) {
 		t.Errorf("merge writes to %v", got)
 	}
+	if got := providers(t, out[action.MergeNow]); !slices.Equal(got, []string{upstream.ProviderGitHub}) {
+		t.Errorf("the owner's merge writes to %v", got)
+	}
 	gh := out[action.MergePullRequest].(worker.ByProvider).Executors[upstream.ProviderGitHub].(*ghlife.Executor)
 	if _, ok := gh.Tasks.(*lifecycle.Executor); !ok {
 		t.Errorf("a refused merge reports through %T, want the task lifecycle executor", gh.Tasks)

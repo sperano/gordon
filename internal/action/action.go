@@ -65,6 +65,11 @@ const (
 	// Value (auto_merge.py); Detail is the task a refusal is
 	// reported on.
 	MergePullRequest Kind = "merge-pull-request"
+	// MergeNow is the owner's merge of the target pull request at the
+	// head SHA Value, the one the readiness gate found ready (the merge
+	// command); Detail is the task a refusal is reported on, once, for
+	// the owner to act on: no scan sends it again.
+	MergeNow Kind = "merge-now"
 	// TrialMerge merges, on a short-lived branch GitHub deletes again,
 	// the head of a sibling's overlapping pull request into the target
 	// pull request's head Value, and records whether it merged cleanly;

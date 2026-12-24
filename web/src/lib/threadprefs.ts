@@ -15,7 +15,7 @@ export const PR_EVENT_KIND = 'pr_event';
 /**
  * The details of Gordon's pull request notices (internal/notice): the
  * pull request opened or merged, and its readiness (ready to merge, the
- * round limit, missing checks, a refused auto-merge). The after-merge
+ * round limit, missing checks, a refused auto-merge or merge). The after-merge
  * steps notice (merge-steps) is not one: it waits for the owner's go.
  */
 export const PR_NOTICE_DETAILS: ReadonlySet<string> = new Set([
@@ -24,7 +24,8 @@ export const PR_NOTICE_DETAILS: ReadonlySet<string> = new Set([
 	'ready',
 	'round-limit',
 	'checks-missing',
-	'merge-refused'
+	'merge-refused',
+	'merge-now-refused'
 ]);
 
 /** The source of the entries read from a pull request on GitHub. */

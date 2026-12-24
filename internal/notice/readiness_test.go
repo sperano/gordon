@@ -55,6 +55,7 @@ func TestReadinessTextsGolden(t *testing.T) {
 		"checks_missing_one":  must(ChecksMissingText(vigie, 30)),
 		"checks_missing_many": must(ChecksMissingText(nhl, 45)),
 		"merge_refused":       MergeRefusedText(gordonHead(refusal)),
+		"merge_now_refused":   MergeNowRefusedText(gordonHead(refusal)),
 	}
 	for k, g := range got {
 		w, ok := want[k]

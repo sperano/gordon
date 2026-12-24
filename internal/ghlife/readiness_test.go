@@ -21,6 +21,7 @@ import (
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/outcome"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/profile/profiletest"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
@@ -200,6 +201,38 @@ func TestMergeRefusalIsReported(t *testing.T) {
 	noTask.Detail = ""
 	if err := mergeExecutor(g, v).Execute(ctx, noTask); !outcome.IsPermanent(err) {
 		t.Errorf("refusal without a task: %v", err)
+	}
+}
+
+// TestMergeNowPinsTheHeadAndReportsItsRefusal: the owner's merge is the
+// same pinned merge, and GitHub's refusal of it is reported as MERGE
+// REFUSED, not as an auto merge's.
+func TestMergeNowPinsTheHeadAndReportsItsRefusal(t *testing.T) {
+	now := func() action.Action {
+		a := action.New(action.MergeNow, action.PullRequest("sperano/vigie", 4), mergeHead)
+		a.Detail = "5"
+		return a
+	}
+	g := newMergeGitHub(t)
+	if err := mergeExecutor(g, &taskNotices{}).Execute(ctx, now()); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"sha": mergeHead, "merge_method": profile.DefaultMergeMethod}
+	if len(g.merges) != 1 || !mapsEqual(g.merges[0], want) {
+		t.Fatalf("merges %v, want %v once", g.merges, want)
+	}
+	refused := newMergeGitHub(t)
+	refused.answer, refused.answerBody = http.StatusMethodNotAllowed, `{"message":"Pull Request is not mergeable"}`
+	v := &taskNotices{}
+	if err := mergeExecutor(refused, v).Execute(ctx, now()); err != nil {
+		t.Fatal(err)
+	}
+	msg := "PUT " + refused.URL + "/repos/sperano/vigie/pulls/4/merge: HTTP 405 Method Not Allowed: " +
+		`{"message":"Pull Request is not mergeable"}`
+	n := action.Notice(action.Task(5), notice.MergeNowRefused,
+		notice.Head{Repo: "sperano/vigie", Number: 4, SHA: mergeHead, Extra: msg}.Detail())
+	if len(v.posted) != 1 || v.posted[0].Key != n.Key || v.posted[0].Detail != n.Detail {
+		t.Errorf("notices %+v, want %+v", v.posted, n)
 	}
 }
 

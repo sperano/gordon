@@ -93,6 +93,9 @@ type Reads struct {
 	// Build reads, for a cancel-build, the image build of this request
 	// id into State.Build ("" reads none).
 	Build string
+	// Thread reads, for a merge, the task's comments into
+	// State.Comments: the ready-to-merge notice of the head it merges.
+	Thread bool
 }
 
 // ChainTask reports a fresh chain parent whose chain steps through its

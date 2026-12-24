@@ -48,7 +48,7 @@ func (e *Executor) noticeApplied(ctx context.Context, a action.Action) (bool, er
 // head, whatever its payload. Any other notice's key is its intent.
 func posted(a action.Action, all []event.TaskComment) bool {
 	switch a.Value {
-	case notice.Ready, notice.RoundLimit, notice.ChecksMissing, notice.MergeRefused:
+	case notice.Ready, notice.RoundLimit, notice.ChecksMissing, notice.MergeRefused, notice.MergeNowRefused:
 		h, err := notice.ParseHead(a.Detail)
 		return err == nil && notice.HeadPosted(all, a.Target, a.Value, h)
 	}

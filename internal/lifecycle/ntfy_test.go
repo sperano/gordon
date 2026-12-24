@@ -213,6 +213,7 @@ func TestReadinessNoticesRenderAndDeduplicate(t *testing.T) {
 		{notice.RoundLimit, limited, texts["round_limit_one"]},
 		{notice.ChecksMissing, missing, texts["checks_missing_one"]},
 		{notice.MergeRefused, refused, texts["merge_refused"]},
+		{notice.MergeNowRefused, refused, texts["merge_now_refused"]},
 	}
 	for _, c := range cases {
 		f := newFake(t)

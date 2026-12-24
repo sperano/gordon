@@ -27,7 +27,8 @@ const (
 	// creator configured.
 	ReasonAutoMergeOff = "auto-merge-not-configured"
 	// ReasonAutoMergeSet is a merge-when-green on a task that already
-	// carries the trusted auto-merge label.
+	// carries the trusted auto-merge label, and refuses a merge on one:
+	// its auto merge merges the pull request.
 	ReasonAutoMergeSet = "auto-merge-set"
 	// ReasonAutoMergeUnset is a cancel-merge-when-green on a task that
 	// does not carry the trusted auto-merge label.
@@ -82,7 +83,8 @@ func commandReads(task int64, c event.Command) Reads {
 	name := c.Name
 	subtasks := slices.Contains(event.SubtaskCommands, name) || name == event.CommandCreateSubtask
 	return Reads{Task: task, OwnerRequest: true, TaskPullRequest: name == event.CommandReReview || name == event.CommandMove ||
-		name == event.CommandDelete,
+		name == event.CommandDelete || name == event.CommandMerge,
+		Thread: name == event.CommandMerge,
 		// A set-account checks its account against the agent a start would run.
 		ProjectDefaults: name == event.CommandStart || name == event.CommandSetAccount, Steps: name == event.CommandRunSteps, RelationCycle: cycle,
 		AgentSubtasks:   subtasks && name != event.CommandWake || name == event.CommandStart || name == event.CommandRestart,
@@ -190,7 +192,7 @@ func (r Router) runArchived(fd *FamilyDecision, c event.Command, t event.Task, l
 }
 
 // runTaskCommand decides a task command c on t (a run, review, lifecycle,
-// merge-when-green, relation, steps or retract command), or hands any
+// merge-when-green, merge, relation, steps or retract command), or hands any
 // other to runSettingCommand.
 func (r Router) runTaskCommand(res *commanded, c event.Command, proj profile.Project, t event.Task, st State, led Ledger) {
 	fd := &res.fd
@@ -211,6 +213,8 @@ func (r Router) runTaskCommand(res *commanded, c event.Command, proj profile.Pro
 		r.cmdMergeWhenGreen(fd, t)
 	case event.CommandCancelMergeWhenGreen:
 		r.cmdCancelMergeWhenGreen(fd, t)
+	case event.CommandMerge:
+		r.cmdMerge(fd, t, st, led)
 	case event.CommandSetRelation:
 		r.cmdSetRelation(fd, t, *c.Relation, st)
 	case event.CommandRunSteps:

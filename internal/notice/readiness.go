@@ -18,6 +18,9 @@ const (
 	RoundLimit    = "round-limit"
 	ChecksMissing = "checks-missing"
 	MergeRefused  = "merge-refused"
+	// MergeNowRefused reports the owner's merge (the merge command)
+	// GitHub declined.
+	MergeNowRefused = "merge-now-refused"
 )
 
 // shortSHALength is the head SHA prefix the readiness notices show.
@@ -79,10 +82,11 @@ func (h Head) opening(heading string) string {
 
 // The readiness notices' headings.
 const (
-	readyHeading         = "READY TO MERGE"
-	roundLimitHeading    = "ROUND LIMIT REACHED"
-	checksMissingHeading = "CHECKS MISSING"
-	mergeRefusedHeading  = "AUTO-MERGE REFUSED"
+	readyHeading           = "READY TO MERGE"
+	roundLimitHeading      = "ROUND LIMIT REACHED"
+	checksMissingHeading   = "CHECKS MISSING"
+	mergeRefusedHeading    = "AUTO-MERGE REFUSED"
+	mergeNowRefusedHeading = "MERGE REFUSED"
 )
 
 // ReadyText is reconcile_pr_ready.ready_comment.
@@ -145,10 +149,17 @@ func MergeRefusedText(h Head) string {
 		". EVERY SCAN TRIES AGAIN; MERGE IT BY HAND OR REMOVE THE LABEL."
 }
 
+// MergeNowRefusedText reports the owner's merge GitHub declined, its
+// answer the head's payload: no scan tries it again.
+func MergeNowRefusedText(h Head) string {
+	return h.opening(mergeNowRefusedHeading) + "GITHUB SAID: " + code(h.Extra) +
+		". MERGE IT BY HAND, OR SEND THE MERGE AGAIN ONCE GITHUB WOULD TAKE IT."
+}
+
 // headings maps each readiness kind to its heading.
 var headings = map[string]string{
 	Ready: readyHeading, RoundLimit: roundLimitHeading, ChecksMissing: checksMissingHeading,
-	MergeRefused: mergeRefusedHeading,
+	MergeRefused: mergeRefusedHeading, MergeNowRefused: mergeNowRefusedHeading,
 }
 
 // HeadPosted reports whether comments, the thread of target, hold the
