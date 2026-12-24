@@ -95,6 +95,27 @@ describe('NewTaskForm', () => {
 		expect(field<HTMLSelectElement>('Memory').options[0].textContent).toBe('Default');
 	});
 
+	it('takes the new project\'s auto-merge default when the project changes', async () => {
+		const options = OPTIONS.map((o) => (o.project === 'wiki' ? { ...o, defaultAutoMerge: false } : o));
+		const { api } = fakeApi();
+		render(NewTaskForm, {
+			options,
+			initial: emptyDraft(options, 'gordon'),
+			notCarried: [],
+			create: api.create,
+			loadTasks: api.tasks,
+			loadTask: api.task,
+			newKey: keys(),
+			oncreated: () => {}
+		});
+		const autoMerge = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto merge' }).checked;
+		expect(autoMerge()).toBe(true);
+		await choose('Project', 'wiki');
+		expect(autoMerge()).toBe(false);
+		await choose('Project', 'gordon');
+		expect(autoMerge()).toBe(true);
+	});
+
 	it('offers an ops task the project\'s targets, and sends the one picked', async () => {
 		const { created } = mount();
 		await fireEvent.input(field('Title'), { target: { value: 'Rotate the keys' } });

@@ -34,7 +34,8 @@ const (
 )
 
 // ProjectDefaults are a project's settings a create-task falls back on
-// (store.ProjectSettings): empty for a project without a settings row.
+// (store.ProjectSettings): for a project without a settings row, empty
+// but AutoMerge, which then follows the global setting.
 type ProjectDefaults struct {
 	Agent  string `json:"agent,omitempty"`
 	Mode   string `json:"mode,omitempty"`

@@ -36,10 +36,11 @@ func (f *fakeTaskPRs) TaskPullRequest(_ context.Context, id int64) (string, int,
 
 // fakeDefaults holds sillage's settings and each project's auto-merge
 // default (off for one it does not name), or fails: err every read,
-// autoMergeErr the auto-merge default's.
+// autoMergeErr the auto-merge default's, settingsErr the settings'.
 type fakeDefaults struct {
 	err          error
 	autoMergeErr error
+	settingsErr  error
 	autoMerge    map[string]bool
 	projects     []string
 }
@@ -53,8 +54,8 @@ func (f *fakeDefaults) AutoMergeDefault(_ context.Context, project string) (bool
 
 func (f *fakeDefaults) ProjectSettings(_ context.Context, project string) (store.ProjectSettings, error) {
 	f.projects = append(f.projects, project)
-	if f.err != nil {
-		return store.ProjectSettings{}, f.err
+	if err := cmp.Or(f.settingsErr, f.err); err != nil {
+		return store.ProjectSettings{}, err
 	}
 	if project != "sillage" {
 		return store.ProjectSettings{}, store.ErrNoProjectSettings
@@ -101,13 +102,22 @@ func TestStateReaderReadsACreateTasksDefaults(t *testing.T) {
 }
 
 func TestStateReaderCreateTaskFailuresLeaveTheDefaultsUnread(t *testing.T) {
-	for name, d := range map[string]ProjectDefaults{"read": &fakeDefaults{err: errors.New("down")},
-		"auto-merge read": &fakeDefaults{autoMergeErr: errors.New("down")}, "no reader": nil} {
+	down := errors.New("down")
+	for name, c := range map[string]struct {
+		d    ProjectDefaults
+		want error
+	}{
+		"read":            {&fakeDefaults{err: down}, down},
+		"auto-merge read": {&fakeDefaults{autoMergeErr: down}, down},
+		"settings read after auto-merge": {&fakeDefaults{settingsErr: down,
+			autoMerge: map[string]bool{"sillage": true}}, down},
+		"no reader": {nil, errNoDefaults},
+	} {
 		t.Run(name, func(t *testing.T) {
-			sr := StateReader{Config: profiletest.Defaults(), Tasks: commandTasks(), Defaults: d}
+			sr := StateReader{Config: profiletest.Defaults(), Tasks: commandTasks(), Defaults: c.d}
 			st, err := sr.Read(context.Background(), createIn(t, "sillage"), replay.Ledger{})
-			if err == nil || st.Defaults != nil {
-				t.Fatalf("state %+v (%v), want no defaults and the error", st, err)
+			if !errors.Is(err, c.want) || st.Defaults != nil {
+				t.Fatalf("state %+v (%v), want no defaults and %v", st, err, c.want)
 			}
 		})
 	}

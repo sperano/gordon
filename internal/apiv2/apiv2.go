@@ -2,7 +2,7 @@
 // the frozen v1 webhook routes. It uses the same store as v1 (one
 // database, v2's tables on their own migration track), so a task exists
 // once whichever path touches it. It serves the health endpoint and, when
-// configured, each project's settings (WithSettings), each task's
+// configured, the global and project settings (WithSettings), each task's
 // transcript (WithTranscript), and each task's status and model-free
 // commands (WithTasks) to the owner alone (WithOwner), identified by the
 // Authentik forward-auth header (HeaderUsername).
@@ -77,8 +77,8 @@ func New(s Schema, build string) *API {
 		taskSlots: make(chan struct{}, maxTaskRequests)}
 }
 
-// WithSettings enables the project settings routes; without it they
-// answer 503.
+// WithSettings enables the global and project settings routes; without
+// it they answer 503.
 func (a *API) WithSettings(c SettingsConfig) *API {
 	a.settings = &c
 	return a

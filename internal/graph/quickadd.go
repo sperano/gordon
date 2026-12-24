@@ -62,7 +62,7 @@ func (r *Resolver) parseQuickAdd(ctx context.Context, line string, project *stri
 	}
 	res := quickadd.Parse(line, deref(project), cat)
 	out := &QuickAdd{Line: line, Title: res.Title, Project: optional(res.Project), Cores: optional(res.Cores), Memory: optional(res.Memory), Local: res.Local,
-		ManualSteps: res.ManualSteps, Relations: []QuickAddRelation{}, Chips: make([]QuickAddChip, len(res.Chips)),
+		ManualSteps: res.ManualSteps, AutoMerge: res.AutoMerge != nil && *res.AutoMerge, Relations: []QuickAddRelation{}, Chips: make([]QuickAddChip, len(res.Chips)),
 		Problems: append([]string{}, res.Problems...)}
 	for i, c := range res.Chips {
 		out.Chips[i] = QuickAddChip{Kind: chipKinds[c.Kind], Start: c.Start, End: c.End, Text: c.Text,
@@ -114,7 +114,8 @@ func (r *Resolver) quickAddRelations(ctx context.Context, res quickadd.Result, o
 
 // quickAddDefaults fills the agent, the mode, the effort and auto-merge
 // of a line with a project as the router resolves the task; what the router
-// refuses that no chip says already is a problem.
+// refuses that no chip says already is a problem. A line the router does
+// not resolve keeps the auto-merge its own token chose.
 func (r *Resolver) quickAddDefaults(ctx context.Context, res quickadd.Result, out *QuickAdd) error {
 	proj, ok := r.Routing.ProjectNamed(res.Project)
 	if !ok {
