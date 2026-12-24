@@ -1899,6 +1899,8 @@ repository, a repository without an entry is refused; `cubic_repos`,
   The owner's merge (`merge-now`, the `merge` command) is the same
   pinned merge; GitHub's refusal of it gets MERGE REFUSED instead
   (notice `merge-now-refused`), and nothing tries it again.
+  Each distinct answer is reported, not only the head's first, so a
+  merge sent again and refused for another reason gets its own notice.
 - **Sibling pull requests** (migration `0012_pull_request_files`): each
   agent pull request Gordon reads is recorded with its state and, from a
   read with files (opened, synchronize, ready for review, readiness), its

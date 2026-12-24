@@ -102,8 +102,8 @@ func (e *Executor) refusal(st *ErrStatus) string {
 
 // reportRefusal posts the refused notice kind (AUTO-MERGE REFUSED, or
 // MERGE REFUSED for the owner's) on the task the action's Detail names,
-// through the task executor (found again once per head by its
-// signature).
+// through the task executor: AUTO-MERGE REFUSED once per head, MERGE
+// REFUSED once per answer (its key carries it).
 func (e *Executor) reportRefusal(ctx context.Context, a action.Action, t Target, refused, msg string) error {
 	task, err := strconv.ParseInt(a.Detail, 10, 64)
 	if err != nil || task <= 0 {
