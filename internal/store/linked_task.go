@@ -36,7 +36,8 @@ type LinkedTask struct {
 	// row the project's setting, DefaultFixSuggestions without settings.
 	FixSuggestions bool
 	// Resources are the task row's cores, memory and account choices: none when
-	// there is no task, no row yet, or a row without a choice.
+	// there is no task, no row yet, or a row without a choice; and the
+	// cores and memory defaults of the row's project (ResourceDefaults).
 	Resources route.Resources
 }
 
@@ -54,19 +55,23 @@ func (s *Store) LinkedTask(ctx context.Context, taskID int64, project string) (L
 				(SELECT fix_suggestions FROM project_settings WHERE project = $2), $3),
 			coalesce((SELECT cores FROM tasks WHERE id = $1), ''),
 			coalesce((SELECT memory FROM tasks WHERE id = $1), ''),
-			coalesce((SELECT account FROM tasks WHERE id = $1), '')`,
+			coalesce((SELECT account FROM tasks WHERE id = $1), ''),
+			`+resourceDefaultsOf("(SELECT project FROM tasks WHERE id = $1)"),
 		taskID, project, DefaultFixSuggestions).Scan(&t.Project, &t.Agent, &t.DefaultAgent, &t.FixSuggestions,
-		&t.Resources.Cores, &t.Resources.Memory, &t.Resources.Account)
+		&t.Resources.Cores, &t.Resources.Memory, &t.Resources.Account, &t.Resources.DefaultCores,
+		&t.Resources.DefaultMemory)
 	return t, err
 }
 
 // TaskResources reads the cores, memory and account choices of the row
-// of Gordon task taskID: none when it has no row or the row no
-// choice.
+// of Gordon task taskID and the cores and memory defaults of its project
+// (ResourceDefaults): none when it has no row, the row no choice or the
+// settings no default.
 func (s *Store) TaskResources(ctx context.Context, taskID int64) (route.Resources, error) {
 	var r route.Resources
-	err := s.pool.QueryRow(ctx, `SELECT coalesce(cores, ''), coalesce(memory, ''), coalesce(account, '')
-		FROM tasks WHERE id = $1`, taskID).Scan(&r.Cores, &r.Memory, &r.Account)
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(cores, ''), coalesce(memory, ''), coalesce(account, ''),
+			`+resourceDefaultsOf("tasks.project")+`
+		FROM tasks WHERE id = $1`, taskID).Scan(&r.Cores, &r.Memory, &r.Account, &r.DefaultCores, &r.DefaultMemory)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return route.Resources{}, nil
 	}

@@ -523,7 +523,16 @@ func (s *Store) ProjectSettings(_ context.Context, project string) (store.Projec
 	if !ok {
 		return store.ProjectSettings{}, store.ErrNoProjectSettings
 	}
-	return p, nil
+	return withResources(p), nil
+}
+
+// withResources is p as the store reads it: its cores and memory
+// defaults always set.
+func withResources(p store.ProjectSettings) store.ProjectSettings {
+	if p.Resources == nil {
+		p.Resources = &store.ResourceDefaults{}
+	}
+	return p
 }
 
 // UpdateProjectSettings implements graph.Store: the settings replaced,
@@ -572,6 +581,10 @@ func (s *Store) updateSettings(p store.ProjectSettings, unchanged *time.Time) (s
 		return store.ProjectSettings{}, store.ErrNoProjectSettings
 	case unchanged != nil && !have.UpdatedAt.Equal(*unchanged):
 		return store.ProjectSettings{}, store.ErrSettingsChanged
+	}
+	if p.Resources == nil {
+		// A write without them keeps the stored cores and memory defaults.
+		p.Resources = withResources(have).Resources
 	}
 	p.UpdatedAt = s.SettingsNow
 	s.Settings[p.Project] = p

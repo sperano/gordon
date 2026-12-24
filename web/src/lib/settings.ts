@@ -4,16 +4,20 @@
 import { graphql, type Fetch } from './api';
 import type { TaskMode } from './inbox';
 import type { NewTaskAgent } from './newtask';
+import type { CoreChoice, MemoryChoice } from './thread';
 
 /** The settings' own fields, in both the read and the edit's answer. To
  * add a setting: its name here, in Settings, in SettingsDraft with
  * draftOf and inputOf, and its control in SettingsForm (a change
  * event of the form saves). */
 const SETTINGS_FIELDS =
-	'project color defaultAgent defaultMode defaultEffort reviewers concurrencySlots fixSuggestions autoMerge updatedAt updatedBy';
+	'project color defaultAgent defaultMode defaultEffort reviewers concurrencySlots fixSuggestions autoMerge ' +
+	'resourceDefaults { cores memory } updatedAt updatedBy';
 
 /** The global settings' fields, in the read and the edit's answer. */
-const GLOBAL_FIELDS = 'autoMerge autoMergeConfigured updatedAt updatedBy';
+const GLOBAL_FIELDS =
+	'autoMerge autoMergeConfigured resourceDefaults { cores memory } ' +
+	'coreChoices { name cores default } memoryChoices { name memory default } updatedAt updatedBy';
 
 /** The named theme colors a project may keep: the palette before RGB
  * colors. New picks are RGB (isRgbColor). */
@@ -55,6 +59,14 @@ export const UPDATE_GLOBAL_MUTATION = `mutation UpdateGlobalSettings($settings: 
   updateGlobalSettings(settings: $settings) { ${GLOBAL_FIELDS} }
 }`;
 
+/** The cores and memory defaults of the project or global settings: each
+ * the name of a configured choice, null for none (a project's follows
+ * the global one, the global one the deployment's). */
+export interface ResourceDefaults {
+	cores: string | null;
+	memory: string | null;
+}
+
 /** The settings that are no project's. */
 export interface GlobalSettings {
 	/** Whether a new task whose creation does not say takes auto merge,
@@ -63,6 +75,12 @@ export interface GlobalSettings {
 	/** Whether the trusted auto-merge label is configured: without it no
 	 * task takes auto merge. */
 	autoMergeConfigured: boolean;
+	/** The cores and memory defaults of every project that sets none. */
+	resourceDefaults: ResourceDefaults;
+	/** The configured choices a default may name, the deployment's
+	 * default marked; empty when the deployment gives the web app none. */
+	coreChoices: CoreChoice[];
+	memoryChoices: MemoryChoice[];
 	updatedAt: string;
 	updatedBy: string | null;
 }
@@ -83,6 +101,8 @@ export interface Settings {
 	/** Whether a new task takes auto merge when its creation does not
 	 * say; null follows the global setting. */
 	autoMerge: boolean | null;
+	/** The cores and memory defaults; each null follows the global one. */
+	resourceDefaults: ResourceDefaults;
 	updatedAt: string;
 	/** Null for settings nobody edited since the worker seeded them. */
 	updatedBy: string | null;
@@ -134,6 +154,9 @@ export interface SettingsDraft {
 	concurrencySlots: number | null;
 	fixSuggestions: boolean;
 	autoMerge: boolean | null;
+	/** Null follows the global setting. */
+	defaultCores: string | null;
+	defaultMemory: string | null;
 }
 
 /** The fields an error can sit beside. */
@@ -180,7 +203,9 @@ export function draftOf(settings: Settings): SettingsDraft {
 		reviewers: [...settings.reviewers],
 		concurrencySlots: settings.concurrencySlots,
 		fixSuggestions: settings.fixSuggestions,
-		autoMerge: settings.autoMerge
+		autoMerge: settings.autoMerge,
+		defaultCores: settings.resourceDefaults.cores,
+		defaultMemory: settings.resourceDefaults.memory
 	};
 }
 
@@ -195,7 +220,8 @@ export function inputOf(draft: SettingsDraft): Record<string, unknown> {
 		reviewers: draft.reviewers,
 		concurrencySlots: draft.concurrencySlots,
 		fixSuggestions: draft.fixSuggestions,
-		autoMerge: draft.autoMerge
+		autoMerge: draft.autoMerge,
+		resourceDefaults: { cores: draft.defaultCores, memory: draft.defaultMemory }
 	};
 }
 
@@ -211,12 +237,69 @@ export async function updateSettings(fetchFn: Fetch, project: string, draft: Set
 	return data.updateProjectSettings;
 }
 
-/** Replaces the global settings with autoMerge; the last write wins. */
-export async function updateGlobalSettings(fetchFn: Fetch, autoMerge: boolean): Promise<GlobalSettings> {
+/** An edit of the global settings: it replaces auto merge, and the cores
+ * and memory defaults when it has them (without, Gordon keeps the stored
+ * ones). */
+export interface GlobalSettingsEdit {
+	autoMerge: boolean;
+	resourceDefaults?: ResourceDefaults;
+}
+
+/** Replaces the global settings with edit; the last write wins. */
+export async function updateGlobalSettings(fetchFn: Fetch, edit: GlobalSettingsEdit): Promise<GlobalSettings> {
 	const data = await graphql<{ updateGlobalSettings: GlobalSettings }>(fetchFn, UPDATE_GLOBAL_MUTATION, {
-		settings: { autoMerge }
+		settings: edit
 	});
 	return data.updateGlobalSettings;
+}
+
+/** A cores or memory choice as the settings list it. */
+export interface ResourceChoice {
+	name: string;
+	/** What it means: the cores, or the memory limit. */
+	size: string;
+	/** Whether it is the deployment's default. */
+	default: boolean;
+}
+
+/** The global settings' cores choices, as the settings list them. */
+export function coreOptions(g: GlobalSettings): ResourceChoice[] {
+	return g.coreChoices.map((c) => ({ name: c.name, size: `${c.cores} ${c.cores === 1 ? 'core' : 'cores'}`, default: c.default }));
+}
+
+/** The global settings' memory choices, as the settings list them. */
+export function memoryOptions(g: GlobalSettings): ResourceChoice[] {
+	return g.memoryChoices.map((c) => ({ name: c.name, size: c.memory, default: c.default }));
+}
+
+/** A choice's label: its name and what it means; a name the
+ * configuration no longer lists says so. */
+export function choiceLabel(name: string, choices: ResourceChoice[]): string {
+	const c = choices.find((x) => x.name === name);
+	return c ? `${c.name} (${c.size})` : `${name} (no longer configured)`;
+}
+
+/** The deployment's default among choices, as a label; what a run keeps
+ * without one. */
+export function deploymentDefaultLabel(choices: ResourceChoice[]): string {
+	const d = choices.find((c) => c.default);
+	return d ? choiceLabel(d.name, choices) : "the agent's own pod size";
+}
+
+/** The global default a run of a project setting none takes: the global
+ * setting when the configuration lists it, else the deployment's. */
+export function globalDefaultLabel(name: string | null, choices: ResourceChoice[]): string {
+	return name !== null && choices.some((c) => c.name === name)
+		? choiceLabel(name, choices)
+		: deploymentDefaultLabel(choices);
+}
+
+/** The names a default's select offers: the configured choices, and the
+ * stored one when the configuration no longer lists it, so the form
+ * shows what is set. */
+export function choiceNames(stored: string | null, choices: ResourceChoice[]): string[] {
+	const names = choices.map((c) => c.name);
+	return stored === null || names.includes(stored) ? names : [stored, ...names];
 }
 
 /** The project auto-merge choice's label for value: null names what it
@@ -269,6 +352,12 @@ export function draftProblems(draft: SettingsDraft, page: SettingsPage): Partial
 	const slots = draft.concurrencySlots;
 	if (slots === null || !Number.isInteger(slots) || slots < 0 || slots > page.maxConcurrencySlots) {
 		problems.concurrencySlots = `Give a whole number from 0 (unbounded) to ${page.maxConcurrencySlots}.`;
+	}
+	if (draft.defaultCores !== null && !page.global.coreChoices.some((c) => c.name === draft.defaultCores)) {
+		problems.defaultCores = `${draft.defaultCores} is no longer configured: pick another.`;
+	}
+	if (draft.defaultMemory !== null && !page.global.memoryChoices.some((c) => c.name === draft.defaultMemory)) {
+		problems.defaultMemory = `${draft.defaultMemory} is no longer configured: pick another.`;
 	}
 	const gone = draft.reviewers.filter((r) => !page.reviewers.includes(r));
 	if (gone.length > 0) {
@@ -330,13 +419,13 @@ export function timeoutLabel(seconds: number): string {
 export interface SettingsApi {
 	load(project: string | null): Promise<SettingsPage | null>;
 	update(project: string, draft: SettingsDraft, readAt: string): Promise<Settings>;
-	updateGlobal(autoMerge: boolean): Promise<GlobalSettings>;
+	updateGlobal(edit: GlobalSettingsEdit): Promise<GlobalSettings>;
 }
 
 export function settingsApi(fetchFn: Fetch): SettingsApi {
 	return {
 		load: (project) => loadSettings(fetchFn, project),
 		update: (project, draft, readAt) => updateSettings(fetchFn, project, draft, readAt),
-		updateGlobal: (autoMerge) => updateGlobalSettings(fetchFn, autoMerge)
+		updateGlobal: (edit) => updateGlobalSettings(fetchFn, edit)
 	};
 }

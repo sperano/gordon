@@ -14,12 +14,25 @@ const PathGlobalSettings = Prefix + "settings"
 
 // GlobalSettings is the body of a global settings answer: AutoMerge is
 // whether a new task whose creation does not say takes auto merge, in
-// every project whose own setting is null; an empty UpdatedBy is a row
-// never edited.
+// every project whose own setting is null; DefaultCores and
+// DefaultMemory the cores and memory defaults of every project whose own
+// are "", "" leaving the dispatch configuration's to decide, which only
+// the web app's settings page edits (a PUT keeps them); an empty
+// UpdatedBy is a row never edited.
 type GlobalSettings struct {
-	AutoMerge bool      `json:"auto_merge"`
-	UpdatedAt time.Time `json:"updated_at"`
-	UpdatedBy string    `json:"updated_by"`
+	AutoMerge     bool      `json:"auto_merge"`
+	DefaultCores  string    `json:"default_cores"`
+	DefaultMemory string    `json:"default_memory"`
+	UpdatedAt     time.Time `json:"updated_at"`
+	UpdatedBy     string    `json:"updated_by"`
+}
+
+// resourceDefaults are d, none for nil.
+func resourceDefaults(d *store.ResourceDefaults) store.ResourceDefaults {
+	if d == nil {
+		return store.ResourceDefaults{}
+	}
+	return *d
 }
 
 // globalSettingsEdit is a PUT body: every field is required.
@@ -80,5 +93,7 @@ func writeGlobalSettings(w http.ResponseWriter, g store.GlobalSettings, err erro
 		writeJSON(w, http.StatusServiceUnavailable, Error{Error: ReasonDatabase})
 		return
 	}
-	writeJSON(w, http.StatusOK, GlobalSettings{AutoMerge: g.AutoMerge, UpdatedAt: g.UpdatedAt, UpdatedBy: g.UpdatedBy})
+	d := resourceDefaults(g.Resources)
+	writeJSON(w, http.StatusOK, GlobalSettings{AutoMerge: g.AutoMerge, DefaultCores: d.Cores, DefaultMemory: d.Memory,
+		UpdatedAt: g.UpdatedAt, UpdatedBy: g.UpdatedBy})
 }

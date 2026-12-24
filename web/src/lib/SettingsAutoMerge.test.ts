@@ -66,7 +66,7 @@ describe('auto-merge settings', () => {
 		const { globalSaves } = await mount();
 		await fireEvent.click(globalBox());
 		await settle();
-		expect(globalSaves).toEqual([false]);
+		expect(globalSaves).toEqual([{ autoMerge: false }]);
 		expect(globalBox().checked).toBe(false);
 		expect(choices()[0]).toBe('[Global setting (off)]');
 		expect(screen.getByText('Saved the global settings.')).toBeTruthy();

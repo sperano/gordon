@@ -254,7 +254,7 @@ export interface Attachment {
 export interface CoreChoice {
 	name: string;
 	cores: number;
-	/** Whether it is the configured default: the one a task's runs take without a choice. */
+	/** Whether it is the default: the one a task's runs take without a choice (its project's setting, else the global one, else the deployment's). */
 	default: boolean;
 }
 
@@ -262,7 +262,7 @@ export interface CoreChoice {
 export interface MemoryChoice {
 	name: string;
 	memory: string;
-	/** Whether it is the configured default: the one a task's runs take without a choice. */
+	/** Whether it is the default: the one a task's runs take without a choice (its project's setting, else the global one, else the deployment's). */
 	default: boolean;
 }
 

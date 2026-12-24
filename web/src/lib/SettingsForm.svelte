@@ -6,6 +6,11 @@
 		agentEfforts,
 		autoMergeLabel,
 		changed,
+		choiceLabel,
+		choiceNames,
+		coreOptions,
+		globalDefaultLabel,
+		memoryOptions,
 		sameDraft,
 		draftOf,
 		draftProblems,
@@ -56,6 +61,8 @@
 			? page.agents.map((a) => a.name)
 			: [draft.defaultAgent, ...page.agents.map((a) => a.name)]
 	);
+	const cores = $derived(coreOptions(page.global));
+	const memory = $derived(memoryOptions(page.global));
 	const reviewers = $derived([...page.reviewers, ...draft.reviewers.filter((r) => !page.reviewers.includes(r))]);
 	const askOff = $derived(page.askLane === null);
 	/** A free pick: an RGB color the presets lack. */
@@ -280,6 +287,49 @@
 			agent alike. An existing task keeps its own.
 		</p>
 	</div>
+	{#if cores.length > 0}
+		<div class="field">
+			<label for={`${uid}-cores`}>Default cores</label>
+			<select
+				id={`${uid}-cores`}
+				bind:value={draft.defaultCores}
+				aria-invalid={errors.defaultCores ? 'true' : undefined}
+				aria-describedby={errors.defaultCores ? errorId('defaultCores') : `${uid}-resources-hint`}
+			>
+				<option value={null}>Global setting ({globalDefaultLabel(page.global.resourceDefaults.cores, cores)})</option>
+				{#each choiceNames(draft.defaultCores, cores) as name (name)}
+					<option value={name}>{choiceLabel(name, cores)}</option>
+				{/each}
+			</select>
+			{#if errors.defaultCores}
+				<p class="field-error" id={errorId('defaultCores')} role="alert">{errors.defaultCores}</p>
+			{/if}
+		</div>
+	{/if}
+	{#if memory.length > 0}
+		<div class="field">
+			<label for={`${uid}-memory`}>Default memory</label>
+			<select
+				id={`${uid}-memory`}
+				bind:value={draft.defaultMemory}
+				aria-invalid={errors.defaultMemory ? 'true' : undefined}
+				aria-describedby={errors.defaultMemory ? errorId('defaultMemory') : `${uid}-resources-hint`}
+			>
+				<option value={null}>Global setting ({globalDefaultLabel(page.global.resourceDefaults.memory, memory)})</option>
+				{#each choiceNames(draft.defaultMemory, memory) as name (name)}
+					<option value={name}>{choiceLabel(name, memory)}</option>
+				{/each}
+			</select>
+			{#if errors.defaultMemory}
+				<p class="field-error" id={errorId('defaultMemory')} role="alert">{errors.defaultMemory}</p>
+			{/if}
+		</div>
+	{/if}
+	{#if cores.length > 0 || memory.length > 0}
+		<p class="muted" id={`${uid}-resources-hint`}>
+			What this project's tasks' runs take when the task chooses none. A live run keeps what it started with.
+		</p>
+	{/if}
 	{#if error}
 		<div class="error" role="alert">
 			<p>{error}</p>

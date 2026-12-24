@@ -2,12 +2,21 @@
 	// The settings page's section of the settings that are no project's:
 	// a change is saved at once.
 	import { failure } from './newtask';
-	import type { GlobalSettings } from './settings';
+	import {
+		choiceLabel,
+		choiceNames,
+		coreOptions,
+		deploymentDefaultLabel,
+		memoryOptions,
+		type GlobalSettings,
+		type GlobalSettingsEdit,
+		type ResourceDefaults
+	} from './settings';
 
 	interface Props {
 		settings: GlobalSettings;
 		/** Replaces the settings; answers the stored ones. */
-		save: (autoMerge: boolean) => Promise<GlobalSettings>;
+		save: (edit: GlobalSettingsEdit) => Promise<GlobalSettings>;
 		/** Reports the stored settings to the page. */
 		onsaved: (settings: GlobalSettings) => void;
 	}
@@ -19,19 +28,36 @@
 	let error = $state<string | undefined>();
 	let notice = $state<string | undefined>();
 
-	async function toggle(e: Event & { currentTarget: HTMLInputElement }) {
-		const box = e.currentTarget;
+	const cores = $derived(coreOptions(settings));
+	const memory = $derived(memoryOptions(settings));
+
+	/** Saves edit; failed, puts the control back with restore. */
+	async function send(edit: GlobalSettingsEdit, restore: () => void) {
 		busy = true;
 		error = notice = undefined;
 		try {
-			onsaved(await save(box.checked));
+			onsaved(await save(edit));
 			notice = 'Saved the global settings.';
 		} catch (err) {
-			box.checked = settings.autoMerge;
+			restore();
 			error = `Could not save the global settings: ${failure(err)}`;
 		} finally {
 			busy = false;
 		}
+	}
+
+	function toggle(e: Event & { currentTarget: HTMLInputElement }) {
+		const box = e.currentTarget;
+		// Only auto merge: Gordon keeps the stored cores and memory defaults.
+		void send({ autoMerge: box.checked }, () => (box.checked = settings.autoMerge));
+	}
+
+	/** Saves the default key picked in its select ('' for none). */
+	function pick(key: keyof ResourceDefaults, e: Event & { currentTarget: HTMLSelectElement }) {
+		const select = e.currentTarget;
+		const stored = settings.resourceDefaults[key];
+		const resourceDefaults = { ...settings.resourceDefaults, [key]: select.value === '' ? null : select.value };
+		void send({ autoMerge: settings.autoMerge, resourceDefaults }, () => (select.value = stored ?? ''));
 	}
 </script>
 
@@ -54,6 +80,42 @@
 			No auto-merge label is configured: no task takes auto merge until one is.
 		{/if}
 	</p>
+	{#if cores.length > 0}
+		<label for={`${uid}-cores`}>Global default cores</label>
+		<select
+			id={`${uid}-cores`}
+			value={settings.resourceDefaults.cores ?? ''}
+			disabled={busy}
+			aria-describedby={`${uid}-resources-hint`}
+			onchange={(e) => pick('cores', e)}
+		>
+			<option value="">Deployment default ({deploymentDefaultLabel(cores)})</option>
+			{#each choiceNames(settings.resourceDefaults.cores, cores) as name (name)}
+				<option value={name}>{choiceLabel(name, cores)}</option>
+			{/each}
+		</select>
+	{/if}
+	{#if memory.length > 0}
+		<label for={`${uid}-memory`}>Global default memory</label>
+		<select
+			id={`${uid}-memory`}
+			value={settings.resourceDefaults.memory ?? ''}
+			disabled={busy}
+			aria-describedby={`${uid}-resources-hint`}
+			onchange={(e) => pick('memory', e)}
+		>
+			<option value="">Deployment default ({deploymentDefaultLabel(memory)})</option>
+			{#each choiceNames(settings.resourceDefaults.memory, memory) as name (name)}
+				<option value={name}>{choiceLabel(name, memory)}</option>
+			{/each}
+		</select>
+	{/if}
+	{#if cores.length > 0 || memory.length > 0}
+		<p class="muted" id={`${uid}-resources-hint`}>
+			What a task's runs take when the task chooses none, in every project whose own default follows this one. A
+			live run keeps what it started with.
+		</p>
+	{/if}
 	{#if error}
 		<p class="error" role="alert">{error}</p>
 	{:else if notice}

@@ -127,15 +127,20 @@ func (r *Resolver) moveProjects(project string) []string {
 
 // newTaskOptions are what a new task may take in each configured
 // project: its defaults as the router resolves a task naming none, and
-// the configured cores and memory choices.
+// the configured cores and memory choices, its defaults marked.
 func (r *Resolver) newTaskOptions(ctx context.Context) ([]NewTaskProject, error) {
-	agents, cores, memory := r.agents(), r.Choices.coreChoices(), r.Choices.memoryChoices()
+	agents := r.agents()
 	out := make([]NewTaskProject, 0, len(r.Routing.Projects))
 	for _, proj := range r.Routing.Projects {
 		d, err := r.defaults(ctx, proj.Name)
 		if err != nil {
 			return nil, err
 		}
+		choices, err := r.projectChoices(ctx, proj.Name)
+		if err != nil {
+			return nil, err
+		}
+		cores, memory := choices.coreChoices(), choices.memoryChoices()
 		spec, reason := r.router().NewTask(proj, d, event.CommandNewTask{})
 		o := NewTaskProject{Project: proj.Name, DefaultMode: newTaskModes[spec.Mode], Modes: r.projectModes(proj),
 			Agents: agents, DefaultAutoMerge: spec.AutoMergeLabel != "", Cores: cores, Memory: memory,

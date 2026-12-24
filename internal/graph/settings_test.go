@@ -122,7 +122,7 @@ func TestUpdateProjectSettingsReplacesThem(t *testing.T) {
 			"fixSuggestions":false,"updatedAt":"2026-12-07T11:00:00Z","updatedBy":"eric"}}`)
 	want := store.ProjectSettings{Project: "gordon", Color: "teal", DefaultAgent: "claude-fable", DefaultMode: store.ModeDo,
 		DefaultEffort: "max", Reviewers: []string{"idiomatic-go", "pr-challenger"}, ConcurrencySlots: 3,
-		UpdatedAt: settingsWritten, UpdatedBy: "eric"}
+		Resources: &store.ResourceDefaults{}, UpdatedAt: settingsWritten, UpdatedBy: "eric"}
 	if !reflect.DeepEqual(s.Settings["gordon"], want) {
 		t.Fatalf("stored %+v, want %+v", s.Settings["gordon"], want)
 	}

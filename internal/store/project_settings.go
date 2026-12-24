@@ -15,7 +15,8 @@ import (
 // its creation says, as whether it takes the trusted auto-merge label. An
 // empty DefaultEffort is NULL, the agent's own default; a ConcurrencySlots
 // of 0 is unbounded; a nil AutoMerge (NULL) follows the global setting
-// (GlobalSettings.AutoMerge).
+// (GlobalSettings.AutoMerge), and each empty one of Resources the global
+// setting's (GlobalSettings.Resources).
 type ProjectSettings struct {
 	Project          string
 	Color            string
@@ -26,6 +27,10 @@ type ProjectSettings struct {
 	ConcurrencySlots int
 	FixSuggestions   bool
 	AutoMerge        *bool
+	// Resources are always set by a read; a write leaves the stored ones
+	// as they are when nil (the /v2/ route, which does not know the
+	// configured choices), and the seed inserts none.
+	Resources *ResourceDefaults
 	// UpdatedAt is set by the store; writes ignore it.
 	UpdatedAt time.Time
 	// UpdatedBy is who made the last edit (the /v2/ caller), empty for a
@@ -52,7 +57,8 @@ type rowQuerier interface {
 // projectSettingsColumns are the columns readProjectSettings scans, in
 // its order.
 const projectSettingsColumns = `project, coalesce(color, ''), default_agent, default_mode, coalesce(default_effort, ''), reviewers,
-	concurrency_slots, fix_suggestions, auto_merge, updated_at, coalesce(updated_by, '')`
+	concurrency_slots, fix_suggestions, auto_merge, coalesce(default_cores, ''), coalesce(default_memory, ''), updated_at,
+	coalesce(updated_by, '')`
 
 // SeedProjectSettings inserts each project's settings unless the project
 // already has a row (an edited row is never overwritten) and returns how
@@ -138,25 +144,32 @@ func (s *Store) updateProjectSettingsIf(ctx context.Context, p ProjectSettings, 
 	return out, nil
 }
 
-// updateProjectSettings is UpdateProjectSettings on q.
+// updateProjectSettings is UpdateProjectSettings on q. Only a write
+// with Resources sets the cores and memory defaults, which the
+// receiver's role may not update.
 func updateProjectSettings(ctx context.Context, q rowQuerier, p ProjectSettings, preserveColor bool) (ProjectSettings, error) {
 	if p.UpdatedBy == "" {
 		return ProjectSettings{}, ErrNoEditor
 	}
+	args := []any{p.Project, p.Color, p.DefaultAgent, string(p.DefaultMode), p.DefaultEffort, nonNil(p.Reviewers),
+		p.ConcurrencySlots, p.FixSuggestions, p.UpdatedBy, preserveColor, p.AutoMerge}
+	resources := ""
+	if p.Resources != nil {
+		resources = "default_cores = nullif($12, ''), default_memory = nullif($13, ''), "
+		args = append(args, p.Resources.Cores, p.Resources.Memory)
+	}
 	return readProjectSettings(q.QueryRow(ctx, `UPDATE project_settings
 		SET color = CASE WHEN $10 THEN color ELSE nullif($2, '') END, default_agent = $3,
 			default_mode = $4, default_effort = nullif($5, ''), reviewers = $6, concurrency_slots = $7,
-			fix_suggestions = $8, auto_merge = $11, updated_at = now(), updated_by = $9
-		WHERE project = $1 RETURNING `+projectSettingsColumns,
-		p.Project, p.Color, p.DefaultAgent, string(p.DefaultMode), p.DefaultEffort, nonNil(p.Reviewers), p.ConcurrencySlots,
-		p.FixSuggestions, p.UpdatedBy, preserveColor, p.AutoMerge))
+			fix_suggestions = $8, auto_merge = $11, `+resources+`updated_at = now(), updated_by = $9
+		WHERE project = $1 RETURNING `+projectSettingsColumns, args...))
 }
 
 func readProjectSettings(row pgx.Row) (ProjectSettings, error) {
-	var p ProjectSettings
+	p := ProjectSettings{Resources: &ResourceDefaults{}}
 	var mode string
 	err := row.Scan(&p.Project, &p.Color, &p.DefaultAgent, &mode, &p.DefaultEffort, &p.Reviewers, &p.ConcurrencySlots,
-		&p.FixSuggestions, &p.AutoMerge, &p.UpdatedAt, &p.UpdatedBy)
+		&p.FixSuggestions, &p.AutoMerge, &p.Resources.Cores, &p.Resources.Memory, &p.UpdatedAt, &p.UpdatedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ProjectSettings{}, ErrNoProjectSettings
 	}

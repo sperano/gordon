@@ -58,7 +58,7 @@ func (b Builder) applyMemory(in Input, pod *kelos.PodOverrides) (*kelos.PodOverr
 }
 
 // selectedMemory is the memory limit the run's task row chooses, else
-// default_memory's for a run of a task; its labels select none. A row
+// its default choice (defaultMemory) for a run of a task; its labels select none. A row
 // naming a choice memory_choices no longer lists refuses the Task rather
 // than falling back on the default.
 func (b Builder) selectedMemory(in Input) (string, bool, error) {

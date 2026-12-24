@@ -45,7 +45,10 @@ func (r *Resolver) task(ctx context.Context, id int64) (*Task, error) {
 	if err != nil {
 		return nil, err
 	}
-	cores, memory := r.taskChoices(v.Row.Project)
+	cores, memory, err := r.taskChoices(ctx, v.Row.Project)
+	if err != nil {
+		return nil, err
+	}
 	accounts, err := r.taskAccounts(ctx, v.Row.Project, v.Row.Agent)
 	if err != nil {
 		return nil, err

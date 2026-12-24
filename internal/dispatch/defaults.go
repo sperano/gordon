@@ -27,19 +27,34 @@ func hasTask(in Input) bool {
 	}
 }
 
-// defaultCores is the cores of default_cores for a run of a task, ok
-// false without one (no default, or no task).
+// defaultCores are the cores of a run of a task's default choice: its
+// settings' (route.Resources.DefaultCores) when core_choices lists it,
+// else default_cores'; ok false without one (no default, or no task).
 func (b Builder) defaultCores(in Input) (int, bool) {
-	if b.Config.DefaultCores == "" || !hasTask(in) {
+	if !hasTask(in) {
+		return 0, false
+	}
+	if cores, ok := b.Config.CoreChoices[sourceResources(in).DefaultCores]; ok {
+		return cores, true
+	}
+	if b.Config.DefaultCores == "" {
 		return 0, false
 	}
 	return b.Config.CoreChoices[b.Config.DefaultCores], true
 }
 
-// defaultMemory is the memory limit of default_memory for a run of a
-// task, ok false without one (no default, or no task).
+// defaultMemory is the memory limit of a run of a task's default choice:
+// its settings' (route.Resources.DefaultMemory) when memory_choices lists
+// it, else default_memory's; ok false without one (no default, or no
+// task).
 func (b Builder) defaultMemory(in Input) (string, bool) {
-	if b.Config.DefaultMemory == "" || !hasTask(in) {
+	if !hasTask(in) {
+		return "", false
+	}
+	if memory, ok := b.Config.MemoryChoices[sourceResources(in).DefaultMemory]; ok {
+		return memory, true
+	}
+	if b.Config.DefaultMemory == "" {
 		return "", false
 	}
 	return b.Config.MemoryChoices[b.Config.DefaultMemory], true

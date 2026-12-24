@@ -3,6 +3,7 @@ package dispatch_test
 import (
 	"testing"
 
+	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -58,4 +59,45 @@ func TestDefaultChoicesApplyLast(t *testing.T) {
 		rn, _ := prepared(t, cfg, s, run.PRFollowUp)
 		assertResources(t, rn.Task.Spec.Worker.PodOverrides.Resources, "3", "4Gi", "8Gi")
 	})
+}
+
+// TestSettingsDefaultsBeforeTheFile: a task's run takes its settings'
+// cores and memory defaults (route.Resources.DefaultCores, DefaultMemory)
+// before default_cores and default_memory, and its row's choice before
+// both; a settings default core_choices or memory_choices no longer
+// lists is skipped for the file's, and without the file's the composed
+// pod's resources stay. A pull request's run takes its linked task's.
+func TestSettingsDefaultsBeforeTheFile(t *testing.T) {
+	cfg := choicesFixture(t)
+	cfg.CoreChoices[defaultCores] = 4
+	cfg.MemoryChoices[defaultMemory] = "12Gi"
+	cfg.CoreChoices[eightCores] = 8
+	cfg.DefaultCores, cfg.DefaultMemory = defaultCores, defaultMemory
+	noFile := cfg
+	noFile.DefaultCores, noFile.DefaultMemory = "", ""
+	plain := taskUpdated(blockedTask(gordonID), "claude-opus")
+	settings := route.Resources{DefaultCores: eightCores, DefaultMemory: rowMemory}
+	unlisted := route.Resources{DefaultCores: "cores:99", DefaultMemory: "memory:99"}
+	cases := []struct {
+		name                      string
+		cfg                       dispatch.Config
+		sample                    sample
+		family                    run.Family
+		cpu, memRequest, memLimit string
+	}{
+		{"settings defaults", cfg, withRow(plain, settings), run.TaskImplement, "8", "4Gi", "16Gi"},
+		{"settings cores only", cfg, withRow(plain, route.Resources{DefaultCores: eightCores}), run.TaskImplement, "8", "4Gi", "12Gi"},
+		{"row choice first", cfg, withRow(plain, route.Resources{Cores: rowCores, Memory: labelMemory,
+			DefaultCores: eightCores, DefaultMemory: rowMemory}), run.TaskImplement, "6", "2Gi", "2Gi"},
+		{"unlisted skipped for the file's", cfg, withRow(plain, unlisted), run.TaskImplement, "4", "4Gi", "12Gi"},
+		{"settings without the file's", noFile, withRow(plain, settings), run.TaskImplement, "8", "4Gi", "16Gi"},
+		{"unlisted without the file's", noFile, withRow(plain, unlisted), run.TaskImplement, "3", "4Gi", "8Gi"},
+		{"linked task's settings", cfg, withLinkedRow(prComment(), settings), run.PRFollowUp, "8", "4Gi", "16Gi"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rn, _ := prepared(t, tc.cfg, tc.sample, tc.family)
+			assertResources(t, rn.Task.Spec.Worker.PodOverrides.Resources, tc.cpu, tc.memRequest, tc.memLimit)
+		})
+	}
 }

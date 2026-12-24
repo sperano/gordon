@@ -268,6 +268,9 @@ type ComplexityRoot struct {
 	GlobalSettings struct {
 		AutoMerge           func(childComplexity int) int
 		AutoMergeConfigured func(childComplexity int) int
+		CoreChoices         func(childComplexity int) int
+		MemoryChoices       func(childComplexity int) int
+		ResourceDefaults    func(childComplexity int) int
 		UpdatedAt           func(childComplexity int) int
 		UpdatedBy           func(childComplexity int) int
 	}
@@ -462,6 +465,7 @@ type ComplexityRoot struct {
 		DefaultMode      func(childComplexity int) int
 		FixSuggestions   func(childComplexity int) int
 		Project          func(childComplexity int) int
+		ResourceDefaults func(childComplexity int) int
 		Reviewers        func(childComplexity int) int
 		UpdatedAt        func(childComplexity int) int
 		UpdatedBy        func(childComplexity int) int
@@ -559,6 +563,11 @@ type ComplexityRoot struct {
 		Parents   func(childComplexity int) int
 		Related   func(childComplexity int) int
 		Subtasks  func(childComplexity int) int
+	}
+
+	ResourceDefaults struct {
+		Cores  func(childComplexity int) int
+		Memory func(childComplexity int) int
 	}
 
 	Run struct {
@@ -1776,6 +1785,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.GlobalSettings.AutoMergeConfigured(childComplexity), true
+	case "GlobalSettings.coreChoices":
+		if e.ComplexityRoot.GlobalSettings.CoreChoices == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalSettings.CoreChoices(childComplexity), true
+	case "GlobalSettings.memoryChoices":
+		if e.ComplexityRoot.GlobalSettings.MemoryChoices == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalSettings.MemoryChoices(childComplexity), true
+	case "GlobalSettings.resourceDefaults":
+		if e.ComplexityRoot.GlobalSettings.ResourceDefaults == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GlobalSettings.ResourceDefaults(childComplexity), true
 	case "GlobalSettings.updatedAt":
 		if e.ComplexityRoot.GlobalSettings.UpdatedAt == nil {
 			break
@@ -2842,6 +2869,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ProjectSettings.Project(childComplexity), true
+	case "ProjectSettings.resourceDefaults":
+		if e.ComplexityRoot.ProjectSettings.ResourceDefaults == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectSettings.ResourceDefaults(childComplexity), true
 	case "ProjectSettings.reviewers":
 		if e.ComplexityRoot.ProjectSettings.Reviewers == nil {
 			break
@@ -3366,6 +3399,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Relations.Subtasks(childComplexity), true
+
+	case "ResourceDefaults.cores":
+		if e.ComplexityRoot.ResourceDefaults.Cores == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ResourceDefaults.Cores(childComplexity), true
+	case "ResourceDefaults.memory":
+		if e.ComplexityRoot.ResourceDefaults.Memory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ResourceDefaults.Memory(childComplexity), true
 
 	case "Run.account":
 		if e.ComplexityRoot.Run.Account == nil {
@@ -4434,6 +4480,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("NewTaskFields", ec.unmarshalInputNewTaskFields),
 			graphql.NewInputUnmarshaler("NewTaskRelation", ec.unmarshalInputNewTaskRelation),
 			graphql.NewInputUnmarshaler("ProjectSettingsInput", ec.unmarshalInputProjectSettingsInput),
+			graphql.NewInputUnmarshaler("ResourceDefaultsInput", ec.unmarshalInputResourceDefaultsInput),
 		)
 	}
 	first := true
@@ -5010,6 +5057,12 @@ func (ec *executionContext) childFields_GlobalSettings(ctx context.Context, fiel
 		return ec.fieldContext_GlobalSettings_autoMerge(ctx, field)
 	case "autoMergeConfigured":
 		return ec.fieldContext_GlobalSettings_autoMergeConfigured(ctx, field)
+	case "resourceDefaults":
+		return ec.fieldContext_GlobalSettings_resourceDefaults(ctx, field)
+	case "coreChoices":
+		return ec.fieldContext_GlobalSettings_coreChoices(ctx, field)
+	case "memoryChoices":
+		return ec.fieldContext_GlobalSettings_memoryChoices(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_GlobalSettings_updatedAt(ctx, field)
 	case "updatedBy":
@@ -5304,6 +5357,8 @@ func (ec *executionContext) childFields_ProjectSettings(ctx context.Context, fie
 		return ec.fieldContext_ProjectSettings_fixSuggestions(ctx, field)
 	case "autoMerge":
 		return ec.fieldContext_ProjectSettings_autoMerge(ctx, field)
+	case "resourceDefaults":
+		return ec.fieldContext_ProjectSettings_resourceDefaults(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_ProjectSettings_updatedAt(ctx, field)
 	case "updatedBy":
@@ -5436,6 +5491,16 @@ func (ec *executionContext) childFields_Relations(ctx context.Context, field gra
 		return ec.fieldContext_Relations_related(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Relations", field.Name)
+}
+
+func (ec *executionContext) childFields_ResourceDefaults(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "cores":
+		return ec.fieldContext_ResourceDefaults_cores(ctx, field)
+	case "memory":
+		return ec.fieldContext_ResourceDefaults_memory(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ResourceDefaults", field.Name)
 }
 
 func (ec *executionContext) childFields_Run(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -10891,6 +10956,102 @@ func (ec *executionContext) fieldContext_GlobalSettings_autoMergeConfigured(_ co
 	return graphql.NewScalarFieldContext("GlobalSettings", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _GlobalSettings_resourceDefaults(ctx context.Context, field graphql.CollectedField, obj *GlobalSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalSettings_resourceDefaults(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ResourceDefaults, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ResourceDefaults) graphql.Marshaler {
+			return ec.marshalNResourceDefaults2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐResourceDefaults(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalSettings_resourceDefaults(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "GlobalSettings",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ResourceDefaults(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _GlobalSettings_coreChoices(ctx context.Context, field graphql.CollectedField, obj *GlobalSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalSettings_coreChoices(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CoreChoices, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []CoreChoice) graphql.Marshaler {
+			return ec.marshalNCoreChoice2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCoreChoiceᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalSettings_coreChoices(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "GlobalSettings",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CoreChoice(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _GlobalSettings_memoryChoices(ctx context.Context, field graphql.CollectedField, obj *GlobalSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GlobalSettings_memoryChoices(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MemoryChoices, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []MemoryChoice) graphql.Marshaler {
+			return ec.marshalNMemoryChoice2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐMemoryChoiceᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GlobalSettings_memoryChoices(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "GlobalSettings",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MemoryChoice(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _GlobalSettings_updatedAt(ctx context.Context, field graphql.CollectedField, obj *GlobalSettings) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -15219,6 +15380,38 @@ func (ec *executionContext) fieldContext_ProjectSettings_autoMerge(_ context.Con
 	return graphql.NewScalarFieldContext("ProjectSettings", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _ProjectSettings_resourceDefaults(ctx context.Context, field graphql.CollectedField, obj *ProjectSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectSettings_resourceDefaults(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ResourceDefaults, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ResourceDefaults) graphql.Marshaler {
+			return ec.marshalNResourceDefaults2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐResourceDefaults(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectSettings_resourceDefaults(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ProjectSettings",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ResourceDefaults(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _ProjectSettings_updatedAt(ctx context.Context, field graphql.CollectedField, obj *ProjectSettings) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -17490,6 +17683,52 @@ func (ec *executionContext) fieldContext_Relations_related(_ context.Context, fi
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _ResourceDefaults_cores(ctx context.Context, field graphql.CollectedField, obj *ResourceDefaults) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ResourceDefaults_cores(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Cores, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ResourceDefaults_cores(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ResourceDefaults", field, false, false, "String")
+}
+
+func (ec *executionContext) _ResourceDefaults_memory(ctx context.Context, field graphql.CollectedField, obj *ResourceDefaults) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ResourceDefaults_memory(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Memory, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ResourceDefaults_memory(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ResourceDefaults", field, false, false, "String")
 }
 
 func (ec *executionContext) _Run_name(ctx context.Context, field graphql.CollectedField, obj *Run) (ret graphql.Marshaler) {
@@ -22800,7 +23039,7 @@ func (ec *executionContext) unmarshalInputGlobalSettingsInput(ctx context.Contex
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"autoMerge"}
+	fieldsInOrder := [...]string{"autoMerge", "resourceDefaults"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -22814,6 +23053,13 @@ func (ec *executionContext) unmarshalInputGlobalSettingsInput(ctx context.Contex
 				return it, err
 			}
 			it.AutoMerge = data
+		case "resourceDefaults":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("resourceDefaults"))
+			data, err := ec.unmarshalOResourceDefaultsInput2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐResourceDefaultsInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ResourceDefaults = data
 		}
 	}
 	return it, nil
@@ -23142,7 +23388,7 @@ func (ec *executionContext) unmarshalInputProjectSettingsInput(ctx context.Conte
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"color", "defaultAgent", "defaultMode", "defaultEffort", "reviewers", "concurrencySlots", "fixSuggestions", "autoMerge"}
+	fieldsInOrder := [...]string{"color", "defaultAgent", "defaultMode", "defaultEffort", "reviewers", "concurrencySlots", "fixSuggestions", "autoMerge", "resourceDefaults"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -23205,6 +23451,13 @@ func (ec *executionContext) unmarshalInputProjectSettingsInput(ctx context.Conte
 				return it, err
 			}
 			it.AutoMerge = data
+		case "resourceDefaults":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("resourceDefaults"))
+			data, err := ec.unmarshalOResourceDefaultsInput2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐResourceDefaultsInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ResourceDefaults = data
 		}
 	}
 	return it, nil
@@ -23219,6 +23472,55 @@ func (ec *executionContext) unmarshalInputProjectSettingsInput(ctx context.Conte
 func UnmarshalProjectSettingsInput(ctx context.Context, raw any) (ProjectSettingsInput, error) {
 	var out ProjectSettingsInput
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "ProjectSettingsInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputResourceDefaultsInput(ctx context.Context, obj any) (ResourceDefaultsInput, error) {
+	var it ResourceDefaultsInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"cores", "memory"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "cores":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("cores"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Cores = data
+		case "memory":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("memory"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Memory = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalResourceDefaultsInput unmarshals raw into the ResourceDefaultsInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalResourceDefaultsInput(ctx context.Context, raw any) (ResourceDefaultsInput, error) {
+	var out ResourceDefaultsInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "ResourceDefaultsInput", raw, &out)
 	return out, err
 }
 
@@ -24740,6 +25042,21 @@ func (ec *executionContext) _GlobalSettings(ctx context.Context, sel ast.Selecti
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "resourceDefaults":
+			out.Values[i] = ec._GlobalSettings_resourceDefaults(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "coreChoices":
+			out.Values[i] = ec._GlobalSettings_coreChoices(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "memoryChoices":
+			out.Values[i] = ec._GlobalSettings_memoryChoices(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "updatedAt":
 			out.Values[i] = ec._GlobalSettings_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -26061,6 +26378,11 @@ func (ec *executionContext) _ProjectSettings(ctx context.Context, sel ast.Select
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "resourceDefaults":
+			out.Values[i] = ec._ProjectSettings_resourceDefaults(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "updatedAt":
 			out.Values[i] = ec._ProjectSettings_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -26680,6 +27002,44 @@ func (ec *executionContext) _Relations(ctx context.Context, sel ast.SelectionSet
 		case "related":
 			out.Values[i] = ec._Relations_related(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var resourceDefaultsImplementors = []string{"ResourceDefaults"}
+
+func (ec *executionContext) _ResourceDefaults(ctx context.Context, sel ast.SelectionSet, obj *ResourceDefaults) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, resourceDefaultsImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ResourceDefaults")
+		case "cores":
+			out.Values[i] = ec._ResourceDefaults_cores(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "memory":
+			out.Values[i] = ec._ResourceDefaults_memory(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -29514,6 +29874,14 @@ func (ec *executionContext) marshalNRelations2ᚖgithubᚗcomᚋsperanoᚋgordon
 	return ec._Relations(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNResourceDefaults2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐResourceDefaults(ctx context.Context, sel ast.SelectionSet, v *ResourceDefaults) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "ResourceDefaults!")
+		return graphql.Null
+	}
+	return ec._ResourceDefaults(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNRun2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐRun(ctx context.Context, sel ast.SelectionSet, v Run) graphql.Marshaler {
 	return ec._Run(ctx, sel, &v)
 }
@@ -30356,6 +30724,14 @@ func (ec *executionContext) marshalOProposalState2ᚖgithubᚗcomᚋsperanoᚋgo
 		return graphql.Null
 	}
 	return v
+}
+
+func (ec *executionContext) unmarshalOResourceDefaultsInput2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐResourceDefaultsInput(ctx context.Context, v any) (*ResourceDefaultsInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputResourceDefaultsInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) marshalORunEnd2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐRunEnd(ctx context.Context, sel ast.SelectionSet, v *RunEnd) graphql.Marshaler {

@@ -267,9 +267,11 @@ labels, ntfy and auto-merge.
   repeated volumes and mounts collapse when equal and refuse the Task when
   not; a run's CPU request and memory limit come from its task row's cores
   and memory choices (`route.State.TaskResources`, or the linked task's
-  `route.PRTask.Resources` for a run on a pull request), else from
-  `default_cores` and `default_memory` for a run of a task (labels select
-  neither), and a row naming a choice
+  `route.PRTask.Resources` for a run on a pull request), else, for a run
+  of a task, from its project's or the global settings' cores and memory
+  defaults read with them (`DefaultCores`, `DefaultMemory`; one the file
+  no longer lists is skipped), else from `default_cores` and
+  `default_memory` (labels select neither), and a row naming a choice
   the file no longer lists refuses the Task;
   a run's credential Secret is its task row's account's (the same task as
   the choices'), else its runner's default account's, else the runner's
@@ -387,7 +389,9 @@ labels, ntfy and auto-merge.
   Gordon's own start commands, keyed `gordon-<digest of the deciding
   delivery>`), project settings (`project_settings`: the defaults a new task
   inherits), the global settings (`global_settings`: the auto-merge
-  default of a project that sets none), the API tokens (`api_tokens`: digests only, the web role's
+  and the cores and memory defaults of a project that sets none), the
+  cores and memory defaults a task's run takes (`ResourceDefaults`, read
+  with the task row's choices by `TaskResources` and `LinkedTask`), the API tokens (`api_tokens`: digests only, the web role's
   alone; a lookup that records the last use at most once per interval), the
   files attached in the web app (`uploads`, `upload_chunks`: stored by the
   web role, then copied into `task_attachments` without an imported

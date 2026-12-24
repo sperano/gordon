@@ -109,7 +109,7 @@ func send(h http.Handler, method, path, user, body string) *httptest.ResponseRec
 const (
 	settingsPath = "/v2/projects/gordon/settings"
 	seededBody   = `{"project":"gordon","color":"","default_agent":"claude-opus","default_mode":"do","default_effort":"medium",` +
-		`"reviewers":["pr-challenger"],"concurrency_slots":2,"fix_suggestions":true,"auto_merge":null,"updated_at":"2026-12-06T10:00:00Z",` +
+		`"reviewers":["pr-challenger"],"concurrency_slots":2,"fix_suggestions":true,"auto_merge":null,"default_cores":"","default_memory":"","updated_at":"2026-12-06T10:00:00Z",` +
 		`"updated_by":""}` + "\n"
 	editBody = `{"default_agent":"claude-fable","default_mode":"ask","default_effort":"",` +
 		`"reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,"fix_suggestions":false,"auto_merge":false}`
@@ -154,7 +154,7 @@ func TestSettingsPut(t *testing.T) {
 	rec := send(h, http.MethodPut, settingsPath, testOwner, editBody)
 	check(t, rec, http.StatusOK, `{"project":"gordon","color":"","default_agent":"claude-fable","default_mode":"ask",`+
 		`"default_effort":"","reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,`+
-		`"fix_suggestions":false,"auto_merge":false,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
+		`"fix_suggestions":false,"auto_merge":false,"default_cores":"","default_memory":"","updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
 	want := []store.ProjectSettings{{Project: "gordon", DefaultAgent: "claude-fable", DefaultMode: store.ModeAsk,
 		Reviewers: []string{"pr-challenger", "idiomatic-go"}, AutoMerge: new(false), UpdatedBy: testOwner}}
 	if !reflect.DeepEqual(f.updated, want) {
@@ -167,7 +167,7 @@ func TestSettingsPut(t *testing.T) {
 	check(t, send(h, http.MethodPut, settingsPath, testOwner, on), http.StatusOK,
 		`{"project":"gordon","color":"","default_agent":"claude-fable","default_mode":"ask",`+
 			`"default_effort":"","reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,`+
-			`"fix_suggestions":true,"auto_merge":null,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
+			`"fix_suggestions":true,"auto_merge":null,"default_cores":"","default_memory":"","updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
 	want[0].FixSuggestions, want[0].AutoMerge = true, nil
 	if got := f.updated[len(f.updated)-1]; !reflect.DeepEqual(got, want[0]) {
 		t.Fatalf("stored %+v, want %+v", got, want[0])
@@ -192,7 +192,7 @@ func TestSettingsPutAssignsAndPreservesColor(t *testing.T) {
 	rec := send(h, http.MethodPut, settingsPath, testOwner, clearColor)
 	check(t, rec, http.StatusOK, `{"project":"gordon","color":"","default_agent":"claude-fable","default_mode":"ask",`+
 		`"default_effort":"","reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,`+
-		`"fix_suggestions":false,"auto_merge":false,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
+		`"fix_suggestions":false,"auto_merge":false,"default_cores":"","default_memory":"","updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
 	if f.row.Color != "" {
 		t.Fatalf("clear color PUT stored %q; want empty", f.row.Color)
 	}

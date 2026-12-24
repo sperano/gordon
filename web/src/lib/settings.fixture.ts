@@ -1,7 +1,15 @@
 // The settings page for the tests: gordon's page, with an ask lane, and
 // an API whose calls are recorded.
 import { vi } from 'vitest';
-import type { AskLane, GlobalSettings, Settings, SettingsApi, SettingsDraft, SettingsPage } from './settings';
+import type {
+	AskLane,
+	GlobalSettings,
+	GlobalSettingsEdit,
+	Settings,
+	SettingsApi,
+	SettingsDraft,
+	SettingsPage
+} from './settings';
 
 const AGENTS = [
 	{ name: 'claude-opus', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], accounts: [] },
@@ -23,6 +31,7 @@ export function settings(over: Partial<Settings> = {}): Settings {
 		concurrencySlots: 2,
 		fixSuggestions: true,
 		autoMerge: null,
+		resourceDefaults: { cores: null, memory: null },
 		updatedAt: READ_AT,
 		updatedBy: 'eric',
 		...over
@@ -30,7 +39,22 @@ export function settings(over: Partial<Settings> = {}): Settings {
 }
 
 export function globalSettings(over: Partial<GlobalSettings> = {}): GlobalSettings {
-	return { autoMerge: true, autoMergeConfigured: true, updatedAt: READ_AT, updatedBy: null, ...over };
+	return {
+		autoMerge: true,
+		autoMergeConfigured: true,
+		resourceDefaults: { cores: null, memory: null },
+		coreChoices: [
+			{ name: 'cores:2', cores: 2, default: true },
+			{ name: 'cores:8', cores: 8, default: false }
+		],
+		memoryChoices: [
+			{ name: 'memory:4', memory: '4Gi', default: false },
+			{ name: 'memory:16', memory: '16Gi', default: false }
+		],
+		updatedAt: READ_AT,
+		updatedBy: null,
+		...over
+	};
 }
 
 export function askLane(over: Partial<AskLane> = {}): AskLane {
@@ -67,7 +91,7 @@ export function page(over: Partial<SettingsPage> = {}): SettingsPage {
  * records every update. */
 export function fakeApi(first: SettingsPage | null = page()) {
 	const saves: { project: string; draft: SettingsDraft; readAt: string }[] = [];
-	const globalSaves: boolean[] = [];
+	const globalSaves: GlobalSettingsEdit[] = [];
 	let current = first;
 	const api: SettingsApi = {
 		load: vi.fn(async () => current),
@@ -82,15 +106,22 @@ export function fakeApi(first: SettingsPage | null = page()) {
 				concurrencySlots: draft.concurrencySlots ?? 0,
 				fixSuggestions: draft.fixSuggestions,
 				autoMerge: draft.autoMerge,
+				resourceDefaults: { cores: draft.defaultCores, memory: draft.defaultMemory },
 				updatedAt: SAVED_AT,
 				updatedBy: 'eric'
 			});
 			current = current && { ...current, settings: saved };
 			return saved;
 		}),
-		updateGlobal: vi.fn(async (autoMerge: boolean) => {
-			globalSaves.push(autoMerge);
-			const saved = globalSettings({ autoMerge, updatedAt: SAVED_AT, updatedBy: 'eric' });
+		updateGlobal: vi.fn(async (edit: GlobalSettingsEdit) => {
+			globalSaves.push(edit);
+			const kept = current?.global.resourceDefaults ?? globalSettings().resourceDefaults;
+			const saved = globalSettings({
+				autoMerge: edit.autoMerge,
+				resourceDefaults: edit.resourceDefaults ?? kept,
+				updatedAt: SAVED_AT,
+				updatedBy: 'eric'
+			});
 			current = current && { ...current, global: saved };
 			return saved;
 		})

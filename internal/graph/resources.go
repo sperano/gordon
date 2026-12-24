@@ -2,6 +2,7 @@ package graph
 
 import (
 	"cmp"
+	"context"
 	"slices"
 
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -9,8 +10,9 @@ import (
 
 // Choices are the trusted dispatch configuration's cores and memory
 // choices (core_choices, memory_choices): what a task's cores and memory
-// may name, and what each means; and the names of the defaults among
-// them (default_cores, default_memory), "" for none.
+// may name, and what each means; and the names of the deployment's
+// defaults among them (default_cores, default_memory), "" for none, which
+// a project's or the global settings' defaults replace (withDefaults).
 type Choices struct {
 	Cores         map[string]int
 	Memory        map[string]string
@@ -63,12 +65,17 @@ func compareMemory(a, b string) int {
 }
 
 // taskChoices are the cores and memory choices a task of project may be
-// set to: the configured ones, none in a project the routing
+// set to: the configured ones, the project's defaults marked
+// (projectChoices), none in a project the routing
 // configuration does not name (the worker decides no command on its
 // tasks).
-func (r *Resolver) taskChoices(project string) ([]CoreChoice, []MemoryChoice) {
+func (r *Resolver) taskChoices(ctx context.Context, project string) ([]CoreChoice, []MemoryChoice, error) {
 	if _, ok := r.Routing.ProjectNamed(project); !ok {
-		return []CoreChoice{}, []MemoryChoice{}
+		return []CoreChoice{}, []MemoryChoice{}, nil
 	}
-	return r.Choices.coreChoices(), r.Choices.memoryChoices()
+	c, err := r.projectChoices(ctx, project)
+	if err != nil {
+		return nil, nil, err
+	}
+	return c.coreChoices(), c.memoryChoices(), nil
 }

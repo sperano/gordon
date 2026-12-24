@@ -23,7 +23,7 @@ func (b Builder) applyCores(in Input, pod *kelos.PodOverrides) (*kelos.PodOverri
 }
 
 // selectedCores are the cores the run's task row chooses, else
-// default_cores' for a run of a task; its labels select none. A row
+// its default choice (defaultCores) for a run of a task; its labels select none. A row
 // naming a choice core_choices no longer lists refuses the Task rather
 // than falling back on the default.
 func (b Builder) selectedCores(in Input) (int, bool, error) {

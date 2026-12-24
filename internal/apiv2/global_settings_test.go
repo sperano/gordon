@@ -15,14 +15,14 @@ const globalSettingsPath = "/v2/settings"
 func TestGlobalSettingsGet(t *testing.T) {
 	f := &fakeSettings{global: store.GlobalSettings{AutoMerge: true, UpdatedAt: testUpdated}}
 	check(t, send(settingsAPI(t, f).Handler(), http.MethodGet, globalSettingsPath, testOwner, ""), http.StatusOK,
-		`{"auto_merge":true,"updated_at":"2026-12-06T10:00:00Z","updated_by":""}`+"\n")
+		`{"auto_merge":true,"default_cores":"","default_memory":"","updated_at":"2026-12-06T10:00:00Z","updated_by":""}`+"\n")
 }
 
 func TestGlobalSettingsPut(t *testing.T) {
 	f := &fakeSettings{global: store.GlobalSettings{AutoMerge: true}}
 	h := settingsAPI(t, f).Handler()
 	check(t, send(h, http.MethodPut, globalSettingsPath, testOwner, `{"auto_merge":false}`), http.StatusOK,
-		`{"auto_merge":false,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
+		`{"auto_merge":false,"default_cores":"","default_memory":"","updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
 	want := []store.GlobalSettings{{AutoMerge: false, UpdatedBy: testOwner}}
 	if !reflect.DeepEqual(f.globalUpdated, want) {
 		t.Fatalf("stored %+v, want %+v", f.globalUpdated, want)
