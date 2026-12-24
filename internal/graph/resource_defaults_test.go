@@ -45,6 +45,8 @@ func TestSettingsDefaultsMarkTheChoices(t *testing.T) {
 		"global":       {global: store.ResourceDefaults{Cores: "cores:8", Memory: "memory:16"}, cores: "cores:8", memory: "memory:16"},
 		"project's over the global": {project: store.ResourceDefaults{Cores: "cores:2"},
 			global: store.ResourceDefaults{Cores: "cores:8", Memory: "memory:16"}, cores: "cores:2", memory: "memory:16"},
+		"project's memory over the global": {project: store.ResourceDefaults{Memory: "memory:4"},
+			global: store.ResourceDefaults{Cores: "cores:8", Memory: "memory:16"}, cores: "cores:8", memory: "memory:4"},
 		"unlisted project's skipped for the global": {project: store.ResourceDefaults{Cores: "cores:99", Memory: "memory:99"},
 			global: store.ResourceDefaults{Cores: "cores:8", Memory: "memory:16"}, cores: "cores:8", memory: "memory:16"},
 		"unlisted skipped": {project: store.ResourceDefaults{Cores: "cores:99"},

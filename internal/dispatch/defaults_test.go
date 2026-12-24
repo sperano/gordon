@@ -84,6 +84,8 @@ func TestSettingsDefaultsBeforeTheFile(t *testing.T) {
 	global := route.Resources{GlobalDefaultCores: eightCores, GlobalDefaultMemory: rowMemory}
 	projectOverGlobal := route.Resources{DefaultCores: eightCores, GlobalDefaultCores: defaultCores,
 		GlobalDefaultMemory: rowMemory}
+	projectMemoryOverGlobal := route.Resources{DefaultMemory: labelMemory, GlobalDefaultCores: eightCores,
+		GlobalDefaultMemory: rowMemory}
 	unlistedProject := route.Resources{DefaultCores: "cores:99", DefaultMemory: "memory:99",
 		GlobalDefaultCores: eightCores, GlobalDefaultMemory: rowMemory}
 	cases := []struct {
@@ -99,6 +101,8 @@ func TestSettingsDefaultsBeforeTheFile(t *testing.T) {
 			DefaultCores: eightCores, DefaultMemory: rowMemory}), run.TaskImplement, "6", "2Gi", "2Gi"},
 		{"global defaults", cfg, withRow(plain, global), run.TaskImplement, "8", "4Gi", "16Gi"},
 		{"project's over the global", cfg, withRow(plain, projectOverGlobal), run.TaskImplement, "8", "4Gi", "16Gi"},
+		{"project's memory over the global", cfg, withRow(plain, projectMemoryOverGlobal), run.TaskImplement,
+			"8", "2Gi", "2Gi"},
 		{"unlisted project's skipped for the global", cfg, withRow(plain, unlistedProject), run.TaskImplement,
 			"8", "4Gi", "16Gi"},
 		{"unlisted skipped for the file's", cfg, withRow(plain, unlisted), run.TaskImplement, "4", "4Gi", "12Gi"},
