@@ -48,23 +48,28 @@ const usageNote = "Counts, durations and costs only: no title, description or co
 	"not zero; no tokens when no run reported usage). Runs whose streams are past the run event retention " +
 	"have no usage. merges: the tasks whose first pull request merged in the window, with the medians per " +
 	"task of the time from creation to merge, runs started, review verdicts and owner messages until then, " +
-	"and of the cost of its runs that ended until then (over priced_tasks). page_views: the web app's page " +
+	"and of the cost of its runs that ended until then (over priced_tasks). statuses: per " +
+	"status, the periods in it that ended in the window (the task left it) with their median and p90 minutes, " +
+	"and the open tasks in it now (done and wont_do left out) with their median age in minutes at until; " +
+	"status history is recorded only since it was added (December 2026), so a period that began before has " +
+	"no duration or age and only counts. page_views: the web app's page " +
 	"views by route pattern (no task id or project name) over the window's UTC days, today's so far " +
 	"included, the most viewed first, then every page not viewed at 0; on no project, so empty with project. " +
-	"Not covered: time spent in each status, clicks or time spent on a page."
+	"Not covered: clicks or time spent on a page."
 
 // UsageReport is usage_report's answer.
 type UsageReport struct {
-	Since            time.Time      `json:"since"`
-	Until            time.Time      `json:"until"`
-	Project          string         `json:"project,omitempty"`
-	Tasks            []UsageTasks   `json:"tasks"`
-	Entries          []UsageEntries `json:"entries"`
-	EntriesTruncated bool           `json:"entries_truncated,omitempty"`
-	Runs             []UsageRuns    `json:"runs"`
-	Merges           []UsageMerges  `json:"merges"`
-	PageViews        []UsagePages   `json:"page_views"`
-	Note             string         `json:"note"`
+	Since            time.Time       `json:"since"`
+	Until            time.Time       `json:"until"`
+	Project          string          `json:"project,omitempty"`
+	Tasks            []UsageTasks    `json:"tasks"`
+	Entries          []UsageEntries  `json:"entries"`
+	EntriesTruncated bool            `json:"entries_truncated,omitempty"`
+	Runs             []UsageRuns     `json:"runs"`
+	Merges           []UsageMerges   `json:"merges"`
+	Statuses         []UsageStatuses `json:"statuses"`
+	PageViews        []UsagePages    `json:"page_views"`
+	Note             string          `json:"note"`
 }
 
 // UsageTasks counts the tasks of a project, mode and status.
@@ -136,6 +141,19 @@ type UsageMerges struct {
 	PricedTasks   int     `json:"priced_tasks"`
 }
 
+// UsageStatuses is a project's time in a status: the periods that
+// ended in the window and the tasks in it now; a duration or age is
+// absent when no period of them has a recorded start.
+type UsageStatuses struct {
+	Project          string   `json:"project"`
+	Status           string   `json:"status"`
+	Ended            int      `json:"ended"`
+	MedianMinutes    *float64 `json:"median_minutes,omitempty"`
+	P90Minutes       *float64 `json:"p90_minutes,omitempty"`
+	Current          int      `json:"current"`
+	MedianAgeMinutes *float64 `json:"median_age_minutes,omitempty"`
+}
+
 // UsagePages counts the views of one of the web app's pages.
 type UsagePages struct {
 	Route string `json:"route"`
@@ -148,7 +166,8 @@ var usageTool = tool{Name: ToolUsageReport, Title: "Usage report",
 		"project or all: tasks created by mode and status, transcript entries by kind and detail (commands, "+
 		"asks, notices, review verdicts, pull request and run events), runs by variant and outcome with their "+
 		"durations, cost and tokens, per project what a merged task took (time, runs, review verdicts, "+
-		"owner messages, cost), and the web app's page views by route (every project only). "+
+		"owner messages, cost), the time tasks spend in each status (ended periods and the tasks in it now), "+
+		"and the web app's page views by route (every project only). "+
 		"Read it to answer what could be improved in Gordon or in how it is used; note says what it covers.",
 		UsageDefaultDays, UsageMaxDays),
 	InputSchema: map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
@@ -197,7 +216,7 @@ func usageAnswer(w store.UsageWindow, r store.UsageReport) UsageReport {
 	out := UsageReport{Since: w.Since, Until: w.Until, Project: w.Project, EntriesTruncated: r.EntriesTruncated,
 		Tasks: make([]UsageTasks, len(r.Tasks)), Entries: make([]UsageEntries, len(r.Entries)),
 		Runs: make([]UsageRuns, len(r.Runs)), Merges: make([]UsageMerges, len(r.Merges)),
-		PageViews: usagePages(w, r.PageViews), Note: usageNote}
+		Statuses: make([]UsageStatuses, len(r.Statuses)), PageViews: usagePages(w, r.PageViews), Note: usageNote}
 	for i, c := range r.Tasks {
 		out.Tasks[i] = UsageTasks(c)
 	}
@@ -216,6 +235,11 @@ func usageAnswer(w store.UsageWindow, r store.UsageReport) UsageReport {
 			MedianHoursToMerge: roundTenth(c.MedianSecondsToMerge / time.Hour.Seconds()), MedianRuns: c.MedianRuns,
 			MedianReviews: c.MedianReviews, MedianOwnerMessages: c.MedianOwnerMessages, WithBlocking: c.WithBlocking,
 			CostStatus: string(cost.Status), MedianCostUSD: usd(cost.MedianUSD), PricedTasks: cost.Priced}
+	}
+	for i, c := range r.Statuses {
+		out.Statuses[i] = UsageStatuses{Project: c.Project, Status: c.Status, Ended: c.Ended,
+			MedianMinutes: minutes(c.MedianSeconds), P90Minutes: minutes(c.P90Seconds), Current: c.Current,
+			MedianAgeMinutes: minutes(c.MedianAgeSeconds)}
 	}
 	return out
 }

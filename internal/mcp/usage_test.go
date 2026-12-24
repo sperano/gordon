@@ -53,10 +53,10 @@ func unviewed(viewed ...string) string {
 // TestUsageReportAnswersTheStoresReport: an ask's call without
 // arguments reads the default window up to now, every project, at most
 // UsageMaxEntries entry groups; seconds become minutes and hours rounded
-// to a tenth, a run group without durations leaves them out, as a
-// group without any stream leaves out its cost and tokens (unknown),
-// and the page views list every page never viewed at 0 after the
-// store's.
+// to a tenth, a run or status group without durations or age leaves
+// them out, as a run group without any stream leaves out its cost and
+// tokens (unknown), and the page views list every page never viewed at
+// 0 after the store's.
 func TestUsageReportAnswersTheStoresReport(t *testing.T) {
 	fake := &fakeUsage{report: store.UsageReport{
 		Tasks:            []store.UsageTaskCount{{Project: "gordon", Mode: "do", Status: "done", Count: 4}},
@@ -69,6 +69,11 @@ func TestUsageReportAnswersTheStoresReport(t *testing.T) {
 		},
 		Merges: []store.UsageMergeCount{{Project: "gordon", Merged: 2, MedianSecondsToMerge: 5400 + 170,
 			MedianRuns: 1.5, MedianReviews: 2, MedianOwnerMessages: 0.5, WithBlocking: 1}},
+		Statuses: []store.UsageStatusCount{
+			{Project: "gordon", Status: "waiting_on_you", Ended: 3, MedianSeconds: ptr(3603), P90Seconds: ptr(86406),
+				Current: 2, MedianAgeSeconds: ptr(129)},
+			{Project: "puckdb", Status: "review", Ended: 1, Current: 1},
+		},
 		PageViews: []store.UsagePageViewCount{{Route: "/tasks/:id", Views: 7}, {Route: "/board", Views: 2}},
 	}}
 	f := withUsage(newAskFixture(t), fake)
@@ -84,6 +89,9 @@ func TestUsageReportAnswersTheStoresReport(t *testing.T) {
 		`"merges":[{"project":"gordon","merged":2,"median_hours_to_merge":1.5,"median_runs":1.5,` +
 		`"median_review_verdicts":2,"median_owner_messages":0.5,"with_blocking_verdict":1,` +
 		`"cost_status":"unknown","priced_tasks":0}],` +
+		`"statuses":[{"project":"gordon","status":"waiting_on_you","ended":3,"median_minutes":60.1,` +
+		`"p90_minutes":1440.1,"current":2,"median_age_minutes":2.2},` +
+		`{"project":"puckdb","status":"review","ended":1,"current":1}],` +
 		`"page_views":[{"route":"/tasks/:id","views":7},{"route":"/board","views":2}` + unviewed("/tasks/:id", "/board") +
 		`],"note":` + marshal(usageNote) + `}`
 	if r.IsError || string(r.StructuredContent) != want {
@@ -108,7 +116,7 @@ func TestUsageReportTakesDaysAndProject(t *testing.T) {
 	r := f.call(ToolUsageReport, `{"days":7,"project":"puckdb"}`)
 	since := usageNow.Add(-7 * day)
 	want := `{"since":"` + since.Format(time.RFC3339) + `","until":"2026-12-21T18:30:00Z","project":"puckdb",` +
-		`"tasks":[],"entries":[],"runs":[],"merges":[],"page_views":[],"note":` + marshal(usageNote) + `}`
+		`"tasks":[],"entries":[],"runs":[],"merges":[],"statuses":[],"page_views":[],"note":` + marshal(usageNote) + `}`
 	if r.IsError || string(r.StructuredContent) != want {
 		t.Fatalf("usage_report = %s\nwant %s", r.StructuredContent, want)
 	}

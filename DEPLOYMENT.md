@@ -165,6 +165,9 @@ so that two changes granting different tables edit different lines.
   `list_attachments` and `get_attachment`; nothing updated or deleted)
 - `SELECT` on `tags` and `task_tags` (a task's tags, which the MCP
   server's task search reads with the task; nothing written)
+- `SELECT` on `task_status_changes` (every task's status changes, which
+  the usage report reads: "Usage report"; written only by the
+  `SECURITY DEFINER` triggers on `tasks`, never by a role)
 - `SELECT (id, task_id, kind, read_at)` on `notifications` (the
   notification a web push sends, and whether it was read first; nothing
   written)
@@ -3654,10 +3657,11 @@ project's name, at most 64 bytes; omitted: every project). Answer:
 "merges":[{"project","merged","median_hours_to_merge","median_runs",
 "median_review_verdicts","median_owner_messages","with_blocking_verdict",
 "cost_status","median_cost_usd","priced_tasks"}],
+"statuses":[{"project","status","ended","median_minutes","p90_minutes","current","median_age_minutes"}],
 "page_views":[{"route","views"}],"note"}`,
 read in one read-only snapshot by the worker's role from `tasks`,
-`transcript_entries`, `page_views` and the run streams (`run_streams`,
-`run_attempts`, `run_events`):
+`transcript_entries`, `task_status_changes`, `page_views` and the run
+streams (`run_streams`, `run_attempts`, `run_events`):
 
 - `tasks`: the tasks created in the window, by project, mode and status
   now (`deleted` for a deleted one).
@@ -3697,6 +3701,18 @@ read in one read-only snapshot by the worker's role from `tasks`,
 - `merges` also has the median per task of the cost of its runs that
   ended until its first merge (`median_cost_usd`, over the
   `priced_tasks` with one) and its `cost_status`.
+- `statuses`: per project and status, the periods in it that ended in
+  the window (`ended`: the task left the status then), with the median
+  and 90th percentile of their durations, and the open tasks in it now
+  (`current`: neither deleted, closed as `done` or `wont_do`, nor a
+  chat), with the median of how long each has been in it at `until`.
+  A status left and re-entered makes two periods. Triggers on `tasks`
+  record every status change in `task_status_changes` (task, from, to,
+  time) in the transaction that writes it, whichever statement does, a
+  creation its first status at the task's creation time; a period that
+  began before that table existed has no recorded start, so it counts
+  without a duration or age, and those are left out when no period of
+  the group has one.
 - `page_views`: the web app's page views (`recordPageView`) by route
   pattern, summed over the window's UTC days (the days after `since`'s
   up to `until`'s: the last `days` days, today's so far included), the
@@ -3708,8 +3724,7 @@ read in one read-only snapshot by the worker's role from `tasks`,
   days past `pageview.RetentionDays` (400, today's included: more than
   the longest window).
 
-Time per status, clicks and time spent on a page are not covered;
-`note` says so.
+Clicks and time spent on a page are not covered; `note` says so.
 
 ### Ask token
 
