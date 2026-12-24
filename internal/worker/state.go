@@ -73,8 +73,8 @@ var errNoHistory = errors.New("no pull-request history reader")
 type StateReader struct {
 	Config profile.Config
 	Tasks  TaskReader
-	// Thread reads a task's messages, for a chain's and a readiness
-	// verdict's notices.
+	// Thread reads a task's messages, for a chain's, a readiness
+	// verdict's and a merge's notices.
 	Thread  ThreadReader
 	PRs     PullRequestReader
 	History HistoryReader
@@ -205,7 +205,7 @@ func (s StateReader) readTaskState(ctx context.Context, ev event.Event, need rou
 	if s.Resources != nil && st.Task != nil {
 		errs = append(errs, s.readTaskResources(ctx, st))
 	}
-	if (need.TaskPullRequest || need.ProjectDefaults || need.RelationCycle) && st.Task != nil {
+	if (need.TaskPullRequest || need.ProjectDefaults || need.RelationCycle || need.Thread) && st.Task != nil {
 		errs = append(errs, s.readCommand(ctx, need, ev, st))
 	}
 	if need.NewTaskDefaults {

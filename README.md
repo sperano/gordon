@@ -789,7 +789,9 @@ labels, ntfy and auto-merge.
   configuration, with the related tasks' titles; it stores nothing), and a
   mutation per owner command (`startTask`, `cancelTask`, `restartTask`, `closeTask`,
   `deleteTask`, `completeTask`, `rereview`, `mergeWhenGreen`,
-  `cancelMergeWhenGreen`, `setRelation`,
+  `cancelMergeWhenGreen`,
+  `mergePullRequest`,
+  `setRelation`,
   `runSteps`, `retract`, `sendMessage` for an ask, `createTask` with typed
   fields only, `branchedFrom` naming the transcript entry a subtask is
   branched from, checked against its parent's thread), each storing its
@@ -1002,7 +1004,7 @@ labels, ntfy and auto-merge.
   a "Show pull request notices" checkbox above the transcript that, when
   cleared, hides its pull request events and Gordon's pull request
   notices (opened, merged, ready to merge, round limit, checks missing,
-  auto-merge refused) and the pull request messages and reviews of
+  auto-merge refused, merge refused) and the pull request messages and reviews of
   `[bot]` logins (the GitHub App's and the review bots';
   `src/lib/threadprefs.ts`, kept in `localStorage`,
   `gordon.thread.hidePRNotices`),
@@ -1157,9 +1159,12 @@ labels, ntfy and auto-merge.
   failed, while none of its agent runs is live),
   re-review, auto merge
   (`mergeWhenGreen`; pressed while it is on, when a click turns it off:
-  `cancelMergeWhenGreen`), close as done, close as won't do, cancel, delete
+  `cancelMergeWhenGreen`),
+  merge (`mergePullRequest`, on a task ready to merge with a pull
+  request, neither archived nor deleted, while its auto merge is off),
+  close as done, close as won't do, cancel, delete
   (`deleteTask`, on any task neither archived nor deleted); start, both
-  closes, cancel and delete ask first) and a *Change agent* select offering
+  closes, cancel, merge and delete ask first) and a *Change agent* select offering
   the task's other agents (`agentTargets`: `setAgent`, the model its next
   runs take; none for an archived or closed task, or while it runs) and a
   *Move to…* select offering every other configured project (`moveTargets`:

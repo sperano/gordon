@@ -310,6 +310,7 @@ type ComplexityRoot struct {
 		DeleteTask            func(childComplexity int, id ID, key string) int
 		EditDescription       func(childComplexity int, id ID, description string) int
 		MarkNotificationsRead func(childComplexity int, upTo ID, task *ID) int
+		MergePullRequest      func(childComplexity int, id ID, key string) int
 		MergeWhenGreen        func(childComplexity int, id ID, key string) int
 		MintAPIToken          func(childComplexity int, name string, expiresInDays *int) int
 		MoveTask              func(childComplexity int, id ID, key string, project string) int
@@ -810,6 +811,7 @@ type MutationResolver interface {
 	Rereview(ctx context.Context, id ID, key string) (*CommandReceipt, error)
 	MergeWhenGreen(ctx context.Context, id ID, key string) (*CommandReceipt, error)
 	CancelMergeWhenGreen(ctx context.Context, id ID, key string) (*CommandReceipt, error)
+	MergePullRequest(ctx context.Context, id ID, key string) (*CommandReceipt, error)
 	SetRelation(ctx context.Context, id ID, key string, kind RelationKind, other ID, remove *bool) (*CommandReceipt, error)
 	RunSteps(ctx context.Context, id ID, key string) (*CommandReceipt, error)
 	Retract(ctx context.Context, id ID, key string, comment *ID, message *ID) (*CommandReceipt, error)
@@ -1989,6 +1991,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.MarkNotificationsRead(childComplexity, args["upTo"].(ID), args["task"].(*ID)), true
+	case "Mutation.mergePullRequest":
+		if e.ComplexityRoot.Mutation.MergePullRequest == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_mergePullRequest_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.MergePullRequest(childComplexity, args["id"].(ID), args["key"].(string)), true
 	case "Mutation.mergeWhenGreen":
 		if e.ComplexityRoot.Mutation.MergeWhenGreen == nil {
 			break
@@ -6215,6 +6228,28 @@ func (ec *executionContext) field_Mutation_markNotificationsRead_args(ctx contex
 		return nil, err
 	}
 	args["task"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_mergePullRequest_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (ID, error) {
+			return ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "key",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["key"] = arg1
 	return args, nil
 }
 
@@ -11510,6 +11545,50 @@ func (ec *executionContext) fieldContext_Mutation_cancelMergeWhenGreen(ctx conte
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_cancelMergeWhenGreen_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_mergePullRequest(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_mergePullRequest(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().MergePullRequest(ctx, fc.Args["id"].(ID), fc.Args["key"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *CommandReceipt) graphql.Marshaler {
+			return ec.marshalNCommandReceipt2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCommandReceipt(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_mergePullRequest(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CommandReceipt(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_mergePullRequest_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -24609,6 +24688,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "cancelMergeWhenGreen":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_cancelMergeWhenGreen(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "mergePullRequest":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_mergePullRequest(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

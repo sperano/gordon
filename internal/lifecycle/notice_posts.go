@@ -45,7 +45,10 @@ func (e *Executor) noticeApplied(ctx context.Context, a action.Action) (bool, er
 
 // posted reports a notice of the same intent as a, under another key,
 // that Gordon recorded on the thread: a readiness notice of the same
-// head, whatever its payload. Any other notice's key is its intent.
+// head, whatever its payload. Any other notice's key is its intent:
+// MERGE REFUSED's included, so each distinct refusal of the owner's
+// merge (its key carries GitHub's answer) is reported, not only the
+// head's first.
 func posted(a action.Action, all []event.TaskComment) bool {
 	switch a.Value {
 	case notice.Ready, notice.RoundLimit, notice.ChecksMissing, notice.MergeRefused:

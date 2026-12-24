@@ -70,12 +70,12 @@ func depthTotal(m *Metrics) float64 {
 	return total
 }
 
-// TestReadinessKindsAreLabelled: the readiness, push-task, major-task,
+// TestReadinessKindsAreLabelled: the readiness (the owner's merge-now among them), push-task, major-task,
 // ask-session, set-fix-suggestions, mark-ready, close-pull-request, queue-image-build and
 // cancel-image-build actions keep their own kind label
 // instead of falling into Other.
 func TestReadinessKindsAreLabelled(t *testing.T) {
-	for _, k := range []action.Kind{action.Notify, action.MergePullRequest, action.CreatePushTask, action.CreateMajorTask,
+	for _, k := range []action.Kind{action.Notify, action.MergePullRequest, action.MergeNow, action.CreatePushTask, action.CreateMajorTask,
 		action.AskSession, action.SetFixSuggestions, action.MarkReady, action.ClosePullRequest,
 		action.QueueImageBuild, action.CancelImageBuild} {
 		if got := Bound(string(k), ActionKinds); got != string(k) {

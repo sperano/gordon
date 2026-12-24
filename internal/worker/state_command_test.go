@@ -271,3 +271,38 @@ func TestStateReaderSetRelationFailuresLeaveTheTaskUnread(t *testing.T) {
 		})
 	}
 }
+
+// TestStateReaderReadsAMergesPullRequestAndThread: a merge reads the
+// task's pull request and its thread, where the head's ready-to-merge
+// notice is; a failed thread read, or none configured, leaves the task
+// unread.
+func TestStateReaderReadsAMergesPullRequestAndThread(t *testing.T) {
+	pr := event.PullRequest{Repository: "sperano/sillage", Number: 12, State: "open"}
+	tasks := commandTasks()
+	ready := event.TaskComment{Entry: 3, Notice: true, Key: "post-notice:task/5:ready:sperano/sillage#12@0123abcd"}
+	tasks.comments = map[int64][]event.TaskComment{5: {ready}}
+	sr := StateReader{Config: profiletest.Defaults(), Tasks: tasks, PRs: fixedPRs{pr: pr}, TaskPRs: &fakeTaskPRs{},
+		Thread: tasks}
+	st, err := sr.Read(context.Background(), commandOn(t, 5, event.CommandMerge), replay.Ledger{})
+	if err != nil || st.Task == nil || st.PullRequest == nil || st.PullRequest.Number != 12 ||
+		len(st.Comments) != 1 || st.Comments[0].Key != ready.Key {
+		t.Fatalf("state %+v (%v), want the task, its pull request and its thread", st, err)
+	}
+	for name, thread := range map[string]ThreadReader{"read": downThread{}, "no reader": nil} {
+		t.Run(name, func(t *testing.T) {
+			sr := StateReader{Config: profiletest.Defaults(), Tasks: tasks, PRs: fixedPRs{pr: pr}, TaskPRs: &fakeTaskPRs{},
+				Thread: thread}
+			st, err := sr.Read(context.Background(), commandOn(t, 5, event.CommandMerge), replay.Ledger{})
+			if err == nil || st.Task != nil || st.PullRequest != nil || st.Comments != nil {
+				t.Fatalf("state %+v (%v), want nothing read and the error", st, err)
+			}
+		})
+	}
+}
+
+// downThread fails every thread read.
+type downThread struct{}
+
+func (downThread) TaskComments(context.Context, int64) ([]event.TaskComment, error) {
+	return nil, errors.New("down")
+}

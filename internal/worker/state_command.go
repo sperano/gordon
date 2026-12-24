@@ -35,10 +35,11 @@ var (
 )
 
 // readCommand reads what a command needs besides its task: a
-// re-review's pull request, a start's project default agent, whether a
-// set-relation closes a cycle. Any failure leaves the task unread, which
-// the router answers with retry: a missing pull request, default or
-// cycle must mean none, never a failed read.
+// re-review's or a merge's pull request, a start's project default
+// agent, whether a set-relation closes a cycle, a merge's thread. Any
+// failure leaves the task unread, which the router answers with retry:
+// a missing pull request, default, cycle or notice must mean none,
+// never a failed read.
 func (s StateReader) readCommand(ctx context.Context, need route.Reads, ev event.Event, st *route.State) error {
 	var err error
 	if need.TaskPullRequest {
@@ -50,8 +51,11 @@ func (s StateReader) readCommand(ctx context.Context, need route.Reads, ev event
 	if err == nil && need.RelationCycle {
 		err = s.readRelationCycle(ctx, ev, st)
 	}
+	if err == nil && need.Thread {
+		st.Comments, err = s.taskComments(ctx, st.Task.ID)
+	}
 	if err != nil {
-		st.Task, st.PullRequest = nil, nil
+		st.Task, st.PullRequest, st.Comments = nil, nil, nil
 	}
 	return err
 }

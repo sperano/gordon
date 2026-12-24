@@ -1896,6 +1896,11 @@ repository, a repository without an entry is refused; `cubic_repos`,
   the task once per head, quoting GitHub's answer, and the next scan
   tries again; a rate limit or 5xx is retried; an ambiguous merge is
   recovered by reading the PR.
+  The owner's merge (`merge-now`, the `merge` command) is the same
+  pinned merge; GitHub's refusal of it gets MERGE REFUSED instead
+  (notice `merge-now-refused`), and nothing tries it again.
+  Each distinct answer is reported, not only the head's first, so a
+  merge sent again and refused for another reason gets its own notice.
 - **Sibling pull requests** (migration `0012_pull_request_files`): each
   agent pull request Gordon reads is recorded with its state and, from a
   read with files (opened, synchronize, ready for review, readiness), its
@@ -2097,7 +2102,7 @@ behaviour.
   `gordon_alert_comments_total{kind}` (`alert-fired`, `alert-resolved`, `alert-limit`, `alert-summary`,
   `alert-batch-done`: the comments the alert pass recorded),
   plus the Go and process collectors. `gordon_action_attempts_total`'s
-  `kind` includes `assign`, `sync-label`, `cancel-run`, `retract-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `close-pull-request`, `create-push-task` and `create-major-task`.
+  `kind` includes `assign`, `sync-label`, `cancel-run`, `retract-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `merge-now`, `close-pull-request`, `create-push-task` and `create-major-task`.
 
 Suggested alerts: `gordon_queue_oldest_age_seconds{state="pending"}` above
 the retry cap,
@@ -2485,6 +2490,7 @@ server do not change.
   `restart`, `closeTask`
   `close` (the drag to done), `completeTask` `complete`, `rereview` `re-review`, `mergeWhenGreen`
   `merge-when-green`, `cancelMergeWhenGreen` `cancel-merge-when-green`,
+  `mergePullRequest` `merge`,
   `setRelation(id, key, kind, other, remove)`
   `set-relation` (`kind` `PARENT`, `SUBTASK`, `BLOCKED_BY`, `BLOCKING`
   or `RELATED`; `other` a Gordon id, stored as is, in any
@@ -3264,6 +3270,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `re-review` | a synthetic `pull_request` `synchronize` of the task's latest linked agent pull request at its fresh head | the review family (a head already reviewed stays a duplicate there) |
 | `merge-when-green` | the `auto_merge_label` as its `auto_merge_label_creator` made it | the readiness family merges a ready head |
 | `cancel-merge-when-green` | the `auto_merge_label` taken off; the duplicate `auto-merge-unset` when the task does not carry it as its `auto_merge_label_creator` made it, refused with `auto-merge-not-configured` without the label and its creator configured and `task-done` on a done task | the readiness family no longer merges the task's pull request |
+| `merge` | the task's open agent pull request merged now (`merge-now`), pinned to its fresh head, once the task is `ready_to_merge` and its thread holds the ready-to-merge notice of that head; refused with `task-done` on a done task, `auto-merge-set` while the task carries the `auto_merge_label` as its `auto_merge_label_creator` made it (the readiness family merges it), `no-open-pull-request`, `pull-request-closed`, `draft`, and `not-ready-to-merge` otherwise (a head pushed since the notice among them) | merge-close closes the task; a merge GitHub declines gets MERGE REFUSED |
 | `set-relation` | the relation (`parent`, `subtask`, `blocked_by`, `blocking`, `related`) added, or removed with `"remove": true`, between any two tasks, whatever their projects. A parent, subtask, blocker or blocked task that would close a cycle is refused with `relation-cycle`: the fresh task already stands the other way to the other task, or Gordon's stored relations of that kind (`task_relations`) lead back from it | the requeues: the relation is written to `task_relations` at once, and so shows in the web app |
 | `run-steps` | the next post-merge step's runner Task (the first, or a failed one again as its next attempt) | the post-merge steps family runs the rest (see "Post-merge steps") |
 | `retract` | the task's queued messages taken back: each follow-up still waiting for its Task (only the one answering the Gordon message `message`, when one is given) finished under the admission lock, its submission cancelled; one whose Task was created meanwhile is left running. When the retraction leaves no run of the task answering it (none unfinished, and no finished run whose Task Kelos still runs), the row goes from `running` to `waiting_on_you`, decided after the admission lock is released, on the task's locked row; refused with `nothing-queued` when nothing is queued | — |
@@ -3342,7 +3349,7 @@ fails or four requests are already in flight.
 Gordon takes no task comment any more: the web app and the `/v2/` API
 send these commands. The owner's one-word comment `/gordon <command>`
 (`start`,
-`cancel`, `close`, `complete`, `re-review`, `merge-when-green`, `cancel-merge-when-green`, `run-steps`, `retract`: every queued message,
+`cancel`, `close`, `complete`, `re-review`, `merge-when-green`, `cancel-merge-when-green`, `merge`, `run-steps`, `retract`: every queued message,
 `approve-subtasks` and `reject-subtasks`: every proposal still waiting), and `/gordon set-resources
 <cores> <memory>` (two choice names, `default` for none; a name with a blank cannot be sent this way),
 keyed `gordon-comment-<comment id>`, sent the same command

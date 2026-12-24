@@ -126,7 +126,7 @@ describe('commandsApi', () => {
 		expect(bodies).toEqual([{ query: MOVE_MUTATION, variables: { id: '1', key: 'k5', project: 'dummy' } }]);
 	});
 
-	it.each<RowCommand>(['rereview', 'mergeWhenGreen', 'cancelMergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask', 'startTask', 'restartTask', 'deleteTask'])('sends %s as its mutation', async (command) => {
+	it.each<RowCommand>(['rereview', 'mergeWhenGreen', 'cancelMergeWhenGreen', 'mergePullRequest', 'completeTask', 'closeTask', 'cancelTask', 'startTask', 'restartTask', 'deleteTask'])('sends %s as its mutation', async (command) => {
 		const bodies: unknown[] = [];
 		const receipt = { task: '1', command, duplicate: true };
 		expect(await commandsApi(answering({ [command]: receipt }, bodies)).command(command, '1', 'k3')).toEqual(receipt);
@@ -145,7 +145,27 @@ describe('rowCommands', () => {
 		expect(names('RUNNING')).toEqual(['mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
 		expect(names('WAITING_ON_YOU')).toEqual(['mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask']);
 		expect(names('REVIEW', 1)).toEqual(['rereview', 'mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask']);
-		expect(names('READY_TO_MERGE', 1)).toEqual(['rereview', 'mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask']);
+		expect(names('READY_TO_MERGE', 1)).toEqual(['rereview', 'mergePullRequest', 'mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask']);
+	});
+
+	it('offers a merge only on a ready task with a pull request, whose auto merge is off', () => {
+		const merges = (status: TaskStatus, prs: number, archived = false, deleted = false, autoMerge = false) =>
+			rowCommands(status, Array.from({ length: prs }, (_, i) => ({ number: i + 1 })), [], archived, deleted, autoMerge).filter(
+				(c) => c.command === 'mergePullRequest'
+			);
+		expect(merges('READY_TO_MERGE', 1)).toEqual([
+			{
+				command: 'mergePullRequest',
+				label: 'Merge',
+				confirm: 'Merge this pull request now?',
+				hint: 'Merge the pull request now, at the head found ready to merge'
+			}
+		]);
+		expect(merges('READY_TO_MERGE', 1, false, false, true)).toEqual([]);
+		expect(merges('READY_TO_MERGE', 0)).toEqual([]);
+		expect(merges('READY_TO_MERGE', 1, true)).toEqual([]);
+		expect(merges('READY_TO_MERGE', 1, false, true)).toEqual([]);
+		expect(merges('REVIEW', 1)).toEqual([]);
 	});
 
 	it('counts as started the statuses in which the worker refuses a start', () => {
@@ -180,7 +200,7 @@ describe('rowCommands', () => {
 	});
 
 	it('confirms only what is hard to undo', () => {
-		expect(ROW_COMMANDS.filter((c) => c.confirm).map((c) => c.command)).toEqual(['completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
+		expect(ROW_COMMANDS.filter((c) => c.confirm).map((c) => c.command)).toEqual(['mergePullRequest', 'completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
 	});
 
 	it('always confirms a delete, whether or not a run is live', () => {

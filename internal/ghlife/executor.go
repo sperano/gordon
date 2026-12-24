@@ -85,6 +85,8 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 		return handler{e.noticeApplied, e.postNotice}, true // checks again under the target lock
 	case action.MergePullRequest:
 		return handler{e.mergeApplied, e.merge}, true
+	case action.MergeNow:
+		return handler{e.mergeApplied, e.mergeNow}, true
 	case action.ClosePullRequest:
 		return handler{e.closeApplied, e.closePull}, true
 	case action.TrialMerge:

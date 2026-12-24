@@ -208,11 +208,16 @@ func TestReadinessNoticesRenderAndDeduplicate(t *testing.T) {
 		kind string
 		h    notice.Head
 		want string
+		// perPayload: a notice of the head recorded under another
+		// payload does not count (each refusal of the owner's merge
+		// is reported).
+		perPayload bool
 	}{
-		{notice.Ready, h, texts["ready"]},
-		{notice.RoundLimit, limited, texts["round_limit_one"]},
-		{notice.ChecksMissing, missing, texts["checks_missing_one"]},
-		{notice.MergeRefused, refused, texts["merge_refused"]},
+		{notice.Ready, h, texts["ready"], false},
+		{notice.RoundLimit, limited, texts["round_limit_one"], false},
+		{notice.ChecksMissing, missing, texts["checks_missing_one"], false},
+		{notice.MergeRefused, refused, texts["merge_refused"], false},
+		{notice.MergeNowRefused, refused, texts["merge_now_refused"], true},
 	}
 	for _, c := range cases {
 		f := newFake(t)
@@ -229,7 +234,8 @@ func TestReadinessNoticesRenderAndDeduplicate(t *testing.T) {
 			t.Fatalf("%s comments %+v, want one %q", c.kind, cs, c.want)
 		}
 		// A notice of the head Gordon recorded under another payload
-		// counts; its text posted on Vikunja by Gordon's user does not.
+		// counts, but for MERGE REFUSED; its text posted on Vikunja by
+		// Gordon's user does not.
 		earlier := c.h
 		earlier.Extra = "earlier"
 		for name, seed := range map[string]func(*fake){
@@ -246,7 +252,11 @@ func TestReadinessNoticesRenderAndDeduplicate(t *testing.T) {
 			if err := executor(other, nil).Execute(ctx, a); err != nil {
 				t.Fatal(err)
 			}
-			if want := map[string]int{"recorded": 1, "on vikunja": 2}[name]; len(other.posts(5)) != want {
+			want := map[string]int{"recorded": 1, "on vikunja": 2}[name]
+			if c.perPayload {
+				want = 2
+			}
+			if len(other.posts(5)) != want {
 				t.Errorf("%s after the notice %s: %d comments, want %d", c.kind, name, len(other.posts(5)), want)
 			}
 		}

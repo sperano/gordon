@@ -154,6 +154,11 @@
 			it again to turn auto merge off.
 		</li>
 		<li>
+			<strong>Merge</strong> merges the pull request now, once Gordon found its head ready to merge; it asks first, and
+			is not offered while auto merge is on. A merge GitHub refuses (branch protection, a conflict) is reported in the
+			thread.
+		</li>
+		<li>
 			<strong>Post-merge steps</strong>: when an agent declared recipes to run after the merge, the merged task waits
 			on you with their list; the <code>run-steps</code> command runs them in order, stopping at the first failure.
 			The web app has no button for it yet: send it through <code>POST /v2/tasks/&#123;id&#125;/commands</code>.

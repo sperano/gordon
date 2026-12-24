@@ -312,6 +312,7 @@ func TestWordCommand(t *testing.T) {
 		{"<p>/gordon re-review</p>", event.CommandReReview, true},
 		{"<p>/gordon merge-when-green</p>", event.CommandMergeWhenGreen, true},
 		{"<p>/gordon cancel-merge-when-green</p>", event.CommandCancelMergeWhenGreen, true},
+		{"<p>/gordon merge</p>", event.CommandMerge, true},
 		{"<p>/gordon run-steps</p>", event.CommandRunSteps, true},
 		{"<p>/gordon set-relation</p>", event.CommandSetRelation, false},
 		{"<p>/gordon status</p>", "status", false},
@@ -337,6 +338,8 @@ func TestCommandReads(t *testing.T) {
 		// A start reads the task's own proposal: an unapproved one is refused.
 		{event.Command{Name: event.CommandStart}, route.Reads{Task: 5, OwnerRequest: true, ProjectDefaults: true, AgentSubtasks: true}},
 		{event.Command{Name: event.CommandReReview}, route.Reads{Task: 5, OwnerRequest: true, TaskPullRequest: true}},
+		// A merge reads the thread too: the ready-to-merge notice of the head it merges.
+		{event.Command{Name: event.CommandMerge}, route.Reads{Task: 5, OwnerRequest: true, TaskPullRequest: true, Thread: true}},
 		{event.Command{Name: event.CommandCancel}, route.Reads{Task: 5, OwnerRequest: true}},
 		// A restart reads the task's latest run and its own proposal.
 		{event.Command{Name: event.CommandRestart}, route.Reads{Task: 5, OwnerRequest: true, AgentSubtasks: true, LatestRun: true}},

@@ -40,7 +40,7 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 		// The decision rendered it: from the steps it saw, or from the
 		// agent's reply.
 		return a.Detail, nil
-	case notice.Ready, notice.RoundLimit, notice.ChecksMissing, notice.MergeRefused:
+	case notice.Ready, notice.RoundLimit, notice.ChecksMissing, notice.MergeRefused, notice.MergeNowRefused:
 		return e.readinessText(a)
 	case notice.Restart:
 		return e.restartText(ctx, a.Detail, task)
@@ -96,6 +96,8 @@ func (e *Executor) readinessText(a action.Action) (string, error) {
 		return notice.ReadyText(h), nil
 	case notice.MergeRefused:
 		return notice.MergeRefusedText(h), nil
+	case notice.MergeNowRefused:
+		return notice.MergeNowRefusedText(h), nil
 	case notice.RoundLimit:
 		text, err = notice.RoundLimitText(h)
 	default:

@@ -31,6 +31,7 @@ func TestEachMutationStoresItsCommand(t *testing.T) {
 			event.Command{Name: event.CommandMergeWhenGreen}},
 		{"cancel merge when green", `cancelMergeWhenGreen(id: 1, key: "k")`, "cancelMergeWhenGreen",
 			event.Command{Name: event.CommandCancelMergeWhenGreen}},
+		{"merge", `mergePullRequest(id: 1, key: "k")`, "mergePullRequest", event.Command{Name: event.CommandMerge}},
 		{"set relation", `setRelation(id: 1, key: "k", kind: BLOCKED_BY, other: 2)`, "setRelation",
 			event.Command{Name: event.CommandSetRelation,
 				Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 2}}},

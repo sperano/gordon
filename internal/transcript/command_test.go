@@ -135,6 +135,8 @@ func TestRefusalNotice(t *testing.T) {
 			"unchanged auto-merge-set", "merge-when-green changed nothing: auto-merge-set"},
 		{"off already", event.Command{Name: event.CommandCancelMergeWhenGreen}, family(route.Duplicate, "auto-merge-unset"),
 			"unchanged auto-merge-unset", "cancel-merge-when-green changed nothing: auto-merge-unset"},
+		{"not ready to merge", event.Command{Name: event.CommandMerge}, family(route.Ignore, route.ReasonNotReadyToMerge),
+			"refused not-ready-to-merge", "merge was refused: not-ready-to-merge"},
 		{"without a reason", event.Command{Name: event.CommandClose}, family(route.Ignore, ""),
 			"refused ignore", "close was refused: ignore"},
 		{"fan-out off", event.Command{Name: event.CommandFanOut, Text: "x"}, family(route.Ignore, route.ReasonFanOutOff),
