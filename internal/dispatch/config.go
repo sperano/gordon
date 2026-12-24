@@ -152,7 +152,9 @@ type Config struct {
 	// DefaultCores and DefaultMemory name the core_choices and
 	// memory_choices a task's runs take when its row chooses none and
 	// neither its project's nor the global settings set a listed one
-	// (route.Resources.DefaultCores, DefaultMemory), "" for none: the
+	// (route.Resources.DefaultCores, GlobalDefaultCores, ...: an
+	// unlisted project's is skipped for the global one, an unlisted
+	// global one for these), "" for none: the
 	// composed pod's own. A run with no task (a pull request linked to
 	// none) keeps the composed pod's.
 	DefaultCores  string `json:"default_cores,omitempty"`

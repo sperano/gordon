@@ -633,7 +633,8 @@ NULL leaves the file's `default_cores` and `default_memory` to decide).
 The worker reads them with the row, by the row's project (a pull
 request's run: its linked task's row's project, not the repository's). A
 setting naming a key the file no longer lists is skipped for the next
-level, never refused: only a task's own choice is. Only the web app's
+level (a project's for the global one, the global one for the file's),
+never refused: only a task's own choice is. Only the web app's
 settings page edits them (`updateProjectSettings` and
 `updateGlobalSettings`'s `resourceDefaults`, refused unless each names a
 configured choice; left out, the stored ones stay), since only the web
@@ -646,12 +647,14 @@ keys are also read under their former names, `core_labels` and
 `memory_labels`, and a file setting a key under both names is refused.
 
 The web app shows a choice by its value ("2 cores", "8Gi"); a task
-with no choice of its own reads the same way, by the configured
-default's value ("2 cores"), or, while the file sets no default,
-"default cores" for cores and plain "default" for memory. The
+with no choice of its own reads the same way, by its default's value
+("2 cores"): the project's setting, else the global one, else the
+file's, each skipped when the file no longer lists it, as a run
+resolves it; or, while none of them sets one, "default cores" for
+cores and plain "default" for memory. The
 select's own no-choice option, among the others it offers, keeps the
 "default (...)" wording instead: "default (2 cores)", or plain
-"default" while the file sets none; a row naming a choice the file no
+"default" while none sets one; a row naming a choice the file no
 longer lists shows its name, its tooltip saying its runs are refused. A choice the row has
 is never overwritten or cleared but by the owner. The web API answers a
 task's choices (`Task.cores`, `Task.memory`) and lists the file's

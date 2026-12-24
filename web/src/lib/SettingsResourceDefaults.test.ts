@@ -81,6 +81,14 @@ describe('cores and memory default settings', () => {
 		expect(screen.getByText('cores:99 is no longer configured: pick another.')).toBeTruthy();
 	});
 
+	it('refuses to save a stored memory default the configuration no longer lists', async () => {
+		const { saves } = await mount(page({ settings: settings({ resourceDefaults: { cores: null, memory: 'memory:99' } }) }));
+		expect(options('Default memory')[1]).toBe('[memory:99 (no longer configured)]');
+		await pick('Default cores', 'cores:8 (8 cores)');
+		expect(saves).toEqual([]);
+		expect(screen.getByText('memory:99 is no longer configured: pick another.')).toBeTruthy();
+	});
+
 	it("saves a global default at once with the stored auto merge, and the project's choice names it", async () => {
 		const { globalSaves } = await mount();
 		await pick('Global default memory', 'memory:4 (4Gi)');

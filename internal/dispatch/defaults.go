@@ -28,34 +28,39 @@ func hasTask(in Input) bool {
 }
 
 // defaultCores are the cores of a run of a task's default choice: its
-// settings' (route.Resources.DefaultCores) when core_choices lists it,
-// else default_cores'; ok false without one (no default, or no task).
+// project settings' (route.Resources.DefaultCores), else the global
+// settings' (GlobalDefaultCores), else default_cores', each skipped when
+// core_choices does not list it; ok false without one (no default, or no
+// task).
 func (b Builder) defaultCores(in Input) (int, bool) {
 	if !hasTask(in) {
 		return 0, false
 	}
-	if cores, ok := b.Config.CoreChoices[sourceResources(in).DefaultCores]; ok {
-		return cores, true
-	}
-	if b.Config.DefaultCores == "" {
-		return 0, false
-	}
-	return b.Config.CoreChoices[b.Config.DefaultCores], true
+	r := sourceResources(in)
+	return firstListed(b.Config.CoreChoices, r.DefaultCores, r.GlobalDefaultCores, b.Config.DefaultCores)
 }
 
 // defaultMemory is the memory limit of a run of a task's default choice:
-// its settings' (route.Resources.DefaultMemory) when memory_choices lists
-// it, else default_memory's; ok false without one (no default, or no
-// task).
+// its project settings' (route.Resources.DefaultMemory), else the global
+// settings' (GlobalDefaultMemory), else default_memory's, each skipped
+// when memory_choices does not list it; ok false without one (no
+// default, or no task).
 func (b Builder) defaultMemory(in Input) (string, bool) {
 	if !hasTask(in) {
 		return "", false
 	}
-	if memory, ok := b.Config.MemoryChoices[sourceResources(in).DefaultMemory]; ok {
-		return memory, true
+	r := sourceResources(in)
+	return firstListed(b.Config.MemoryChoices, r.DefaultMemory, r.GlobalDefaultMemory, b.Config.DefaultMemory)
+}
+
+// firstListed is what choices maps the first of names it lists to; ok
+// false when it lists none ("" is never a choice).
+func firstListed[V any](choices map[string]V, names ...string) (V, bool) {
+	for _, name := range names {
+		if v, ok := choices[name]; ok && name != "" {
+			return v, true
+		}
 	}
-	if b.Config.DefaultMemory == "" {
-		return "", false
-	}
-	return b.Config.MemoryChoices[b.Config.DefaultMemory], true
+	var zero V
+	return zero, false
 }

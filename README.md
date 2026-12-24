@@ -269,8 +269,9 @@ labels, ntfy and auto-merge.
   and memory choices (`route.State.TaskResources`, or the linked task's
   `route.PRTask.Resources` for a run on a pull request), else, for a run
   of a task, from its project's or the global settings' cores and memory
-  defaults read with them (`DefaultCores`, `DefaultMemory`; one the file
-  no longer lists is skipped), else from `default_cores` and
+  defaults read with them (`DefaultCores`, `DefaultMemory`, then
+  `GlobalDefaultCores`, `GlobalDefaultMemory`; one the file no longer
+  lists is skipped for the next), else from `default_cores` and
   `default_memory` (labels select neither), and a row naming a choice
   the file no longer lists refuses the Task;
   a run's credential Secret is its task row's account's (the same task as

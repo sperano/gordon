@@ -34,8 +34,8 @@ func is(b bool) string {
 
 // TestSettingsDefaultsMarkTheChoices: a project's cores and memory
 // default is its setting, else the global one, else the deployment's; a
-// setting naming a choice the configuration no longer lists is skipped,
-// as dispatch skips it. Both newTaskOptions and a task mark it.
+// setting naming a choice the configuration no longer lists is skipped
+// for the next of them, as dispatch skips it. Both newTaskOptions and a task mark it.
 func TestSettingsDefaultsMarkTheChoices(t *testing.T) {
 	cases := map[string]struct {
 		project, global store.ResourceDefaults
@@ -45,6 +45,8 @@ func TestSettingsDefaultsMarkTheChoices(t *testing.T) {
 		"global":       {global: store.ResourceDefaults{Cores: "cores:8", Memory: "memory:16"}, cores: "cores:8", memory: "memory:16"},
 		"project's over the global": {project: store.ResourceDefaults{Cores: "cores:2"},
 			global: store.ResourceDefaults{Cores: "cores:8", Memory: "memory:16"}, cores: "cores:2", memory: "memory:16"},
+		"unlisted project's skipped for the global": {project: store.ResourceDefaults{Cores: "cores:99", Memory: "memory:99"},
+			global: store.ResourceDefaults{Cores: "cores:8", Memory: "memory:16"}, cores: "cores:8", memory: "memory:16"},
 		"unlisted skipped": {project: store.ResourceDefaults{Cores: "cores:99"},
 			global: store.ResourceDefaults{Memory: "memory:99"}, cores: "cores:2", memory: "memory:4"},
 	}

@@ -59,7 +59,7 @@ func (s *Store) LinkedTask(ctx context.Context, taskID int64, project string) (L
 			`+resourceDefaultsOf("(SELECT project FROM tasks WHERE id = $1)"),
 		taskID, project, DefaultFixSuggestions).Scan(&t.Project, &t.Agent, &t.DefaultAgent, &t.FixSuggestions,
 		&t.Resources.Cores, &t.Resources.Memory, &t.Resources.Account, &t.Resources.DefaultCores,
-		&t.Resources.DefaultMemory)
+		&t.Resources.DefaultMemory, &t.Resources.GlobalDefaultCores, &t.Resources.GlobalDefaultMemory)
 	return t, err
 }
 
@@ -71,7 +71,8 @@ func (s *Store) TaskResources(ctx context.Context, taskID int64) (route.Resource
 	var r route.Resources
 	err := s.pool.QueryRow(ctx, `SELECT coalesce(cores, ''), coalesce(memory, ''), coalesce(account, ''),
 			`+resourceDefaultsOf("tasks.project")+`
-		FROM tasks WHERE id = $1`, taskID).Scan(&r.Cores, &r.Memory, &r.Account, &r.DefaultCores, &r.DefaultMemory)
+		FROM tasks WHERE id = $1`, taskID).Scan(&r.Cores, &r.Memory, &r.Account,
+		&r.DefaultCores, &r.DefaultMemory, &r.GlobalDefaultCores, &r.GlobalDefaultMemory)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return route.Resources{}, nil
 	}

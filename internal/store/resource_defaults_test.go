@@ -84,18 +84,18 @@ func TestUpdateSettingsResourceDefaults(t *testing.T) {
 	}
 }
 
-// TestResourceDefaultsResolve: a project's defaults are each its own
-// setting, else the global one, else none; a project without settings
-// takes the global ones. The task and linked-task reads carry them with
-// the row's choices.
+// TestResourceDefaultsResolve: a project's defaults are read at each
+// level, its own settings' (none without a settings row) and the global
+// ones, a project's set one not hiding the global one, so dispatch can
+// skip an unlisted project default for the global one. The task and
+// linked-task reads carry them with the row's choices.
 func TestResourceDefaultsResolve(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	own := gordonSettings()
 	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{own}); err != nil {
 		t.Fatal(err)
 	}
-	none := store.ResourceDefaults{}
-	if d, err := s.ResourceDefaults(ctx, "gordon"); err != nil || d != none {
+	if d, err := s.ResourceDefaults(ctx, "gordon"); err != nil || d != (store.ResourceDefaultLevels{}) {
 		t.Fatalf("ResourceDefaults(gordon) = %+v, %v; want none", d, err)
 	}
 	setGlobalDefaults(t, s, store.ResourceDefaults{Cores: "cores:4", Memory: "memory:8"})
@@ -103,9 +103,10 @@ func TestResourceDefaultsResolve(t *testing.T) {
 	if _, err := s.UpdateProjectSettings(ctx, own); err != nil {
 		t.Fatal(err)
 	}
-	for project, want := range map[string]store.ResourceDefaults{
-		"gordon": {Cores: "cores:8", Memory: "memory:8"},
-		"vigie":  {Cores: "cores:4", Memory: "memory:8"},
+	global := store.ResourceDefaults{Cores: "cores:4", Memory: "memory:8"}
+	for project, want := range map[string]store.ResourceDefaultLevels{
+		"gordon": {Project: store.ResourceDefaults{Cores: "cores:8"}, Global: global},
+		"vigie":  {Global: global},
 	} {
 		if d, err := s.ResourceDefaults(ctx, project); err != nil || d != want {
 			t.Errorf("ResourceDefaults(%s) = %+v, %v; want %+v", project, d, err, want)
@@ -116,7 +117,8 @@ func TestResourceDefaultsResolve(t *testing.T) {
 	vigie := store.TaskRow{ID: 2, Project: "vigie", Title: "b", Status: store.StatusReview, Mode: store.ModeDo}
 	syncRows(t, s, chosen, vigie)
 	gordonTask, vigieTask := gordonIDOf(t, dbURL, 1), gordonIDOf(t, dbURL, 2)
-	want := route.Resources{Cores: "cores:2", DefaultCores: "cores:8", DefaultMemory: "memory:8"}
+	want := route.Resources{Cores: "cores:2", DefaultCores: "cores:8", GlobalDefaultCores: "cores:4",
+		GlobalDefaultMemory: "memory:8"}
 	if lt, err := s.LinkedTask(ctx, gordonTask, "gordon"); err != nil || lt.Resources != want {
 		t.Fatalf("linked task %+v, %v; want %+v", lt.Resources, err, want)
 	}
@@ -125,7 +127,7 @@ func TestResourceDefaultsResolve(t *testing.T) {
 	}
 	// The row's project decides, not the pull request's.
 	if lt, err := s.LinkedTask(ctx, vigieTask, "gordon"); err != nil ||
-		lt.Resources != (route.Resources{DefaultCores: "cores:4", DefaultMemory: "memory:8"}) {
+		lt.Resources != (route.Resources{GlobalDefaultCores: "cores:4", GlobalDefaultMemory: "memory:8"}) {
 		t.Fatalf("vigie's linked task %+v, %v; want the global defaults", lt.Resources, err)
 	}
 	if lt, err := s.LinkedTask(ctx, 0, "gordon"); err != nil || lt.Resources != (route.Resources{}) {
@@ -171,7 +173,7 @@ func TestGrantOnlyTheWebEditsResourceDefaults(t *testing.T) {
 		}
 		rs.Close()
 	}
-	if d, err := owner.ResourceDefaults(ctx, "gordon"); err != nil || d != *set {
+	if d, err := owner.ResourceDefaults(ctx, "gordon"); err != nil || d != (store.ResourceDefaultLevels{Project: *set, Global: *set}) {
 		t.Fatalf("ResourceDefaults = %+v, %v; want the web role's %+v", d, err, *set)
 	}
 }

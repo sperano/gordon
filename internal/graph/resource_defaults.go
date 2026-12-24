@@ -39,21 +39,24 @@ func resourceDefaultsOf(d *store.ResourceDefaults) *ResourceDefaults {
 }
 
 // withDefaults are c with the settings' defaults d in place of the
-// deployment's: each where c lists it, the deployment's otherwise, as
-// dispatch resolves a run's default choice.
-func (c Choices) withDefaults(d store.ResourceDefaults) Choices {
-	if _, ok := c.Cores[d.Cores]; ok {
-		c.DefaultCores = d.Cores
-	}
-	if _, ok := c.Memory[d.Memory]; ok {
-		c.DefaultMemory = d.Memory
+// deployment's: each the project's where c lists it, else the global
+// one where c lists it, else the deployment's, as dispatch resolves a
+// run's default choice.
+func (c Choices) withDefaults(d store.ResourceDefaultLevels) Choices {
+	for _, level := range []store.ResourceDefaults{d.Global, d.Project} {
+		if _, ok := c.Cores[level.Cores]; ok && level.Cores != "" {
+			c.DefaultCores = level.Cores
+		}
+		if _, ok := c.Memory[level.Memory]; ok && level.Memory != "" {
+			c.DefaultMemory = level.Memory
+		}
 	}
 	return c
 }
 
 // projectChoices are the configured choices with project's defaults
 // marked (store.Store.ResourceDefaults: its settings', else the global
-// ones, else the deployment's).
+// ones, else the deployment's, an unlisted one skipped).
 func (r *Resolver) projectChoices(ctx context.Context, project string) (Choices, error) {
 	d, err := r.Store.ResourceDefaults(ctx, project)
 	if err != nil {

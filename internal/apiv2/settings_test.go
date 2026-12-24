@@ -132,6 +132,17 @@ func TestSettingsGet(t *testing.T) {
 		`{"error":"project has no settings"}`+"\n")
 }
 
+// TestSettingsGetStoredDefaults: the answer carries the project's stored
+// cores and memory defaults, each under its own field.
+func TestSettingsGetStoredDefaults(t *testing.T) {
+	row := seeded()
+	row.Resources = &store.ResourceDefaults{Cores: "cores:8", Memory: "memory:16"}
+	want := strings.Replace(seededBody, `"default_cores":"","default_memory":""`,
+		`"default_cores":"cores:8","default_memory":"memory:16"`, 1)
+	check(t, send(settingsAPI(t, &fakeSettings{row: row}).Handler(), http.MethodGet, settingsPath, testOwner, ""),
+		http.StatusOK, want)
+}
+
 func TestSettingsGetWithoutReviewersAnswersAnEmptyList(t *testing.T) {
 	row := seeded()
 	row.Reviewers = nil

@@ -1,7 +1,6 @@
 package graphtest
 
 import (
-	"cmp"
 	"context"
 
 	"github.com/sperano/gordon/internal/store"
@@ -64,18 +63,17 @@ func (s *Store) AutoMergeDefault(_ context.Context, project string) (bool, error
 	return global, nil
 }
 
-// ResourceDefaults implements graph.Store as the store resolves them:
-// each of the project's settings' defaults, else the global one.
-func (s *Store) ResourceDefaults(_ context.Context, project string) (store.ResourceDefaults, error) {
+// ResourceDefaults implements graph.Store as the store reads them: the
+// project's settings' defaults (none without a row) and the global ones.
+func (s *Store) ResourceDefaults(_ context.Context, project string) (store.ResourceDefaultLevels, error) {
 	s.Lock()
 	defer s.Unlock()
 	if err := s.read("ResourceDefaults"); err != nil {
-		return store.ResourceDefaults{}, err
+		return store.ResourceDefaultLevels{}, err
 	}
-	d := *s.globalSettings().Resources
+	d := store.ResourceDefaultLevels{Global: *s.globalSettings().Resources}
 	if p, ok := s.Settings[project]; ok && p.Resources != nil {
-		d.Cores = cmp.Or(p.Resources.Cores, d.Cores)
-		d.Memory = cmp.Or(p.Resources.Memory, d.Memory)
+		d.Project = *p.Resources
 	}
 	return d, nil
 }
