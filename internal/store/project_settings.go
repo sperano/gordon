@@ -11,9 +11,11 @@ import (
 
 // ProjectSettings are a project's defaults (the project_settings row): a
 // new task inherits DefaultAgent and DefaultEffort when its creation gives it
-// none, and FixSuggestions as its fix-suggestions flag. An empty
-// DefaultEffort is NULL, the agent's own default; a ConcurrencySlots of 0
-// is unbounded.
+// none, FixSuggestions as its fix-suggestions flag and AutoMerge, unless
+// its creation says, as whether it takes the trusted auto-merge label. An
+// empty DefaultEffort is NULL, the agent's own default; a ConcurrencySlots
+// of 0 is unbounded; a nil AutoMerge (NULL) follows the global setting
+// (GlobalSettings.AutoMerge).
 type ProjectSettings struct {
 	Project          string
 	Color            string
@@ -23,6 +25,7 @@ type ProjectSettings struct {
 	Reviewers        []string
 	ConcurrencySlots int
 	FixSuggestions   bool
+	AutoMerge        *bool
 	// UpdatedAt is set by the store; writes ignore it.
 	UpdatedAt time.Time
 	// UpdatedBy is who made the last edit (the /v2/ caller), empty for a
@@ -34,7 +37,7 @@ type ProjectSettings struct {
 var ErrNoProjectSettings = errors.New("project has no settings")
 
 // ErrNoEditor refuses an edit that does not say who made it.
-var ErrNoEditor = errors.New("project settings edit without its editor")
+var ErrNoEditor = errors.New("settings edit without its editor")
 
 // ErrSettingsChanged refuses an edit of settings somebody edited since
 // the editor read them (UpdateProjectSettingsIf).
@@ -49,7 +52,7 @@ type rowQuerier interface {
 // projectSettingsColumns are the columns readProjectSettings scans, in
 // its order.
 const projectSettingsColumns = `project, coalesce(color, ''), default_agent, default_mode, coalesce(default_effort, ''), reviewers,
-	concurrency_slots, fix_suggestions, updated_at, coalesce(updated_by, '')`
+	concurrency_slots, fix_suggestions, auto_merge, updated_at, coalesce(updated_by, '')`
 
 // SeedProjectSettings inserts each project's settings unless the project
 // already has a row (an edited row is never overwritten) and returns how
@@ -60,10 +63,10 @@ func (s *Store) SeedProjectSettings(ctx context.Context, seeds []ProjectSettings
 		for _, p := range seeds {
 			tag, err := tx.Exec(ctx, `INSERT INTO project_settings
 					(project, color, default_agent, default_mode, default_effort, reviewers, concurrency_slots,
-						fix_suggestions)
-				VALUES ($1, nullif($2, ''), $3, $4, nullif($5, ''), $6, $7, $8) ON CONFLICT (project) DO NOTHING`,
+						fix_suggestions, auto_merge)
+				VALUES ($1, nullif($2, ''), $3, $4, nullif($5, ''), $6, $7, $8, $9) ON CONFLICT (project) DO NOTHING`,
 				p.Project, p.Color, p.DefaultAgent, string(p.DefaultMode), p.DefaultEffort, nonNil(p.Reviewers),
-				p.ConcurrencySlots, p.FixSuggestions)
+				p.ConcurrencySlots, p.FixSuggestions, p.AutoMerge)
 			if err != nil {
 				return fmt.Errorf("seeding project %s: %w", p.Project, err)
 			}
@@ -143,17 +146,17 @@ func updateProjectSettings(ctx context.Context, q rowQuerier, p ProjectSettings,
 	return readProjectSettings(q.QueryRow(ctx, `UPDATE project_settings
 		SET color = CASE WHEN $10 THEN color ELSE nullif($2, '') END, default_agent = $3,
 			default_mode = $4, default_effort = nullif($5, ''), reviewers = $6, concurrency_slots = $7,
-			fix_suggestions = $8, updated_at = now(), updated_by = $9
+			fix_suggestions = $8, auto_merge = $11, updated_at = now(), updated_by = $9
 		WHERE project = $1 RETURNING `+projectSettingsColumns,
 		p.Project, p.Color, p.DefaultAgent, string(p.DefaultMode), p.DefaultEffort, nonNil(p.Reviewers), p.ConcurrencySlots,
-		p.FixSuggestions, p.UpdatedBy, preserveColor))
+		p.FixSuggestions, p.UpdatedBy, preserveColor, p.AutoMerge))
 }
 
 func readProjectSettings(row pgx.Row) (ProjectSettings, error) {
 	var p ProjectSettings
 	var mode string
 	err := row.Scan(&p.Project, &p.Color, &p.DefaultAgent, &mode, &p.DefaultEffort, &p.Reviewers, &p.ConcurrencySlots,
-		&p.FixSuggestions, &p.UpdatedAt, &p.UpdatedBy)
+		&p.FixSuggestions, &p.AutoMerge, &p.UpdatedAt, &p.UpdatedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ProjectSettings{}, ErrNoProjectSettings
 	}

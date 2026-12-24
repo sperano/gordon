@@ -148,7 +148,8 @@ describe('SettingsPage', () => {
 				defaultEffort: 'max',
 				reviewers: ['pr-challenger', 'idiomatic-go'],
 				concurrencySlots: 5,
-				fixSuggestions: false
+				fixSuggestions: false,
+				autoMerge: null
 			},
 			readAt: SAVED_AT
 		});

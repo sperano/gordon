@@ -9,7 +9,11 @@ import type { NewTaskAgent } from './newtask';
  * add a setting: its name here, in Settings, in SettingsDraft with
  * draftOf and inputOf, and its control in SettingsForm (a change
  * event of the form saves). */
-const SETTINGS_FIELDS = 'project color defaultAgent defaultMode defaultEffort reviewers concurrencySlots fixSuggestions updatedAt updatedBy';
+const SETTINGS_FIELDS =
+	'project color defaultAgent defaultMode defaultEffort reviewers concurrencySlots fixSuggestions autoMerge updatedAt updatedBy';
+
+/** The global settings' fields, in the read and the edit's answer. */
+const GLOBAL_FIELDS = 'autoMerge autoMergeConfigured updatedAt updatedBy';
 
 /** The named theme colors a project may keep: the palette before RGB
  * colors. New picks are RGB (isRgbColor). */
@@ -40,11 +44,28 @@ export const SETTINGS_QUERY = `query ProjectSettings($project: String) {
     }
   }
   projectList { name archived }
+  globalSettings { ${GLOBAL_FIELDS} }
 }`;
 
 export const UPDATE_MUTATION = `mutation UpdateProjectSettings($project: String!, $settings: ProjectSettingsInput!, $ifUpdatedAt: Time) {
   updateProjectSettings(project: $project, settings: $settings, ifUpdatedAt: $ifUpdatedAt) { ${SETTINGS_FIELDS} }
 }`;
+
+export const UPDATE_GLOBAL_MUTATION = `mutation UpdateGlobalSettings($settings: GlobalSettingsInput!) {
+  updateGlobalSettings(settings: $settings) { ${GLOBAL_FIELDS} }
+}`;
+
+/** The settings that are no project's. */
+export interface GlobalSettings {
+	/** Whether a new task whose creation does not say takes auto merge,
+	 * in every project that sets none of its own. */
+	autoMerge: boolean;
+	/** Whether the trusted auto-merge label is configured: without it no
+	 * task takes auto merge. */
+	autoMergeConfigured: boolean;
+	updatedAt: string;
+	updatedBy: string | null;
+}
 
 export interface Settings {
 	project: string;
@@ -59,6 +80,9 @@ export interface Settings {
 	concurrencySlots: number;
 	/** A new task's fix-suggestions flag. */
 	fixSuggestions: boolean;
+	/** Whether a new task takes auto merge when its creation does not
+	 * say; null follows the global setting. */
+	autoMerge: boolean | null;
 	updatedAt: string;
 	/** Null for settings nobody edited since the worker seeded them. */
 	updatedBy: string | null;
@@ -95,6 +119,8 @@ export interface SettingsPage {
 	/** The #rrggbb colors offered before the free picker, in order. */
 	colorPresets: string[];
 	askLane: AskLane | null;
+	/** The settings that are no project's: what a null autoMerge follows. */
+	global: GlobalSettings;
 }
 
 /** The settings as the form edits them: '' is the agent's own effort,
@@ -107,6 +133,7 @@ export interface SettingsDraft {
 	reviewers: string[];
 	concurrencySlots: number | null;
 	fixSuggestions: boolean;
+	autoMerge: boolean | null;
 }
 
 /** The fields an error can sit beside. */
@@ -116,13 +143,19 @@ export type SettingsField = keyof SettingsDraft;
  * null); null when no project is configured. Its project switch leaves
  * the archived projects out, but for the page's own. */
 export async function loadSettings(fetchFn: Fetch, project: string | null): Promise<SettingsPage | null> {
-	const data = await graphql<{ projectSettings: SettingsPage | null; projectList: ArchivedMark[] }>(
-		fetchFn,
-		SETTINGS_QUERY,
-		{ project }
-	);
+	const data = await graphql<{
+		projectSettings: Omit<SettingsPage, 'global'> | null;
+		projectList: ArchivedMark[];
+		globalSettings: GlobalSettings;
+	}>(fetchFn, SETTINGS_QUERY, { project });
 	const page = data.projectSettings;
-	return page && { ...page, projects: unarchivedProjects(page.projects, data.projectList, page.project) };
+	return (
+		page && {
+			...page,
+			projects: unarchivedProjects(page.projects, data.projectList, page.project),
+			global: data.globalSettings
+		}
+	);
 }
 
 /** A project's archived mark, as projectList reads it. */
@@ -146,7 +179,8 @@ export function draftOf(settings: Settings): SettingsDraft {
 		defaultEffort: settings.defaultEffort ?? '',
 		reviewers: [...settings.reviewers],
 		concurrencySlots: settings.concurrencySlots,
-		fixSuggestions: settings.fixSuggestions
+		fixSuggestions: settings.fixSuggestions,
+		autoMerge: settings.autoMerge
 	};
 }
 
@@ -160,7 +194,8 @@ export function inputOf(draft: SettingsDraft): Record<string, unknown> {
 		defaultEffort: draft.defaultEffort === '' ? null : draft.defaultEffort,
 		reviewers: draft.reviewers,
 		concurrencySlots: draft.concurrencySlots,
-		fixSuggestions: draft.fixSuggestions
+		fixSuggestions: draft.fixSuggestions,
+		autoMerge: draft.autoMerge
 	};
 }
 
@@ -174,6 +209,23 @@ export async function updateSettings(fetchFn: Fetch, project: string, draft: Set
 		ifUpdatedAt: readAt
 	});
 	return data.updateProjectSettings;
+}
+
+/** Replaces the global settings with autoMerge; the last write wins. */
+export async function updateGlobalSettings(fetchFn: Fetch, autoMerge: boolean): Promise<GlobalSettings> {
+	const data = await graphql<{ updateGlobalSettings: GlobalSettings }>(fetchFn, UPDATE_GLOBAL_MUTATION, {
+		settings: { autoMerge }
+	});
+	return data.updateGlobalSettings;
+}
+
+/** The project auto-merge choice's label for value: null names what it
+ * follows, the global setting. */
+export function autoMergeLabel(value: boolean | null, global: boolean): string {
+	if (value === null) {
+		return `Global setting (${global ? 'on' : 'off'})`;
+	}
+	return value ? 'On' : 'Off';
 }
 
 /** The efforts agent takes; [] for one that takes none, or that the
@@ -278,11 +330,13 @@ export function timeoutLabel(seconds: number): string {
 export interface SettingsApi {
 	load(project: string | null): Promise<SettingsPage | null>;
 	update(project: string, draft: SettingsDraft, readAt: string): Promise<Settings>;
+	updateGlobal(autoMerge: boolean): Promise<GlobalSettings>;
 }
 
 export function settingsApi(fetchFn: Fetch): SettingsApi {
 	return {
 		load: (project) => loadSettings(fetchFn, project),
-		update: (project, draft, readAt) => updateSettings(fetchFn, project, draft, readAt)
+		update: (project, draft, readAt) => updateSettings(fetchFn, project, draft, readAt),
+		updateGlobal: (autoMerge) => updateGlobalSettings(fetchFn, autoMerge)
 	};
 }

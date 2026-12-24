@@ -40,6 +40,8 @@ type SettingsStore interface {
 	ProjectSettings(ctx context.Context, project string) (store.ProjectSettings, error)
 	UpdateProjectSettings(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error)
 	UpdateProjectSettingsPreservingColor(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error)
+	GlobalSettings(ctx context.Context) (store.GlobalSettings, error)
+	UpdateGlobalSettings(ctx context.Context, g store.GlobalSettings) (store.GlobalSettings, error)
 }
 
 // SettingsConfig enables the settings routes: the store and the routing
@@ -52,7 +54,9 @@ type SettingsConfig struct {
 // ProjectSettings is the body of a settings answer. An empty
 // DefaultEffort is the agent's own default; ConcurrencySlots 0 is
 // unbounded; FixSuggestions is the fix-suggestions flag a new task takes;
-// an empty UpdatedBy is a row never edited since its seed.
+// AutoMerge whether a new task whose creation does not say takes auto
+// merge, null following the global setting (GlobalSettings); an empty
+// UpdatedBy is a row never edited since its seed.
 type ProjectSettings struct {
 	Project          string    `json:"project"`
 	Color            string    `json:"color"`
@@ -62,12 +66,14 @@ type ProjectSettings struct {
 	Reviewers        []string  `json:"reviewers"`
 	ConcurrencySlots int       `json:"concurrency_slots"`
 	FixSuggestions   bool      `json:"fix_suggestions"`
+	AutoMerge        *bool     `json:"auto_merge"`
 	UpdatedAt        time.Time `json:"updated_at"`
 	UpdatedBy        string    `json:"updated_by"`
 }
 
 // settingsEdit is a PUT body. Color is optional for clients written before
 // project colors; when omitted, the existing color is preserved.
+// AutoMerge is required, and may be null (follow the global setting).
 type settingsEdit struct {
 	Color            *string   `json:"color"`
 	DefaultAgent     *string   `json:"default_agent"`
@@ -76,6 +82,20 @@ type settingsEdit struct {
 	Reviewers        *[]string `json:"reviewers"`
 	ConcurrencySlots *int      `json:"concurrency_slots"`
 	FixSuggestions   *bool     `json:"fix_suggestions"`
+	AutoMerge        nullBool  `json:"auto_merge"`
+}
+
+// nullBool is a JSON boolean that may be null, and reports whether the
+// body had it at all: a missing key is not a null.
+type nullBool struct {
+	Set   bool
+	Value *bool
+}
+
+// UnmarshalJSON reads true, false or null.
+func (n *nullBool) UnmarshalJSON(b []byte) error {
+	n.Set = true
+	return json.Unmarshal(b, &n.Value)
 }
 
 // projectSettings serves PathProjectSettings.
@@ -124,7 +144,7 @@ func (a *API) putSettings(ctx context.Context, w http.ResponseWriter, r *http.Re
 	p := store.ProjectSettings{Project: name, Color: color, DefaultAgent: *edit.DefaultAgent,
 		DefaultMode: store.TaskMode(*edit.DefaultMode), DefaultEffort: *edit.DefaultEffort,
 		Reviewers: *edit.Reviewers, ConcurrencySlots: *edit.ConcurrencySlots, FixSuggestions: *edit.FixSuggestions,
-		UpdatedBy: Caller(r.Context())}
+		AutoMerge: edit.AutoMerge.Value, UpdatedBy: Caller(r.Context())}
 	got, err := settings.Apply(ctx, a.settings.Routing, p, update)
 	if errors.Is(err, settings.ErrInvalid) {
 		writeJSON(w, http.StatusBadRequest, Error{Error: err.Error()})
@@ -184,6 +204,8 @@ func (e settingsEdit) missing() string {
 		return "concurrency_slots"
 	case e.FixSuggestions == nil:
 		return "fix_suggestions"
+	case !e.AutoMerge.Set:
+		return "auto_merge"
 	}
 	return ""
 }
@@ -203,7 +225,7 @@ func writeSettings(w http.ResponseWriter, p store.ProjectSettings, err error) {
 		}
 		writeJSON(w, http.StatusOK, ProjectSettings{Project: p.Project, Color: p.Color, DefaultAgent: p.DefaultAgent,
 			DefaultMode: string(p.DefaultMode), DefaultEffort: p.DefaultEffort, Reviewers: reviewers,
-			ConcurrencySlots: p.ConcurrencySlots, FixSuggestions: p.FixSuggestions, UpdatedAt: p.UpdatedAt,
+			ConcurrencySlots: p.ConcurrencySlots, FixSuggestions: p.FixSuggestions, AutoMerge: p.AutoMerge, UpdatedAt: p.UpdatedAt,
 			UpdatedBy: p.UpdatedBy})
 	}
 }

@@ -4,6 +4,7 @@
 	import { age, modeLabel } from './inbox';
 	import {
 		agentEfforts,
+		autoMergeLabel,
 		changed,
 		sameDraft,
 		draftOf,
@@ -265,6 +266,18 @@
 		<p class="muted" id={`${uid}-fix-hint`}>
 			A new task's flag: review bots' suggestions, not only their blocking findings, start follow-ups on its pull
 			requests. An existing task keeps its own.
+		</p>
+	</div>
+	<div class="field">
+		<label for={`${uid}-auto-merge`}>Auto merge</label>
+		<select id={`${uid}-auto-merge`} bind:value={draft.autoMerge} aria-describedby={`${uid}-auto-merge-hint`}>
+			{#each [null, true, false] as value (String(value))}
+				<option {value}>{autoMergeLabel(value, page.global.autoMerge)}</option>
+			{/each}
+		</select>
+		<p class="muted" id={`${uid}-auto-merge-hint`}>
+			Whether a new task takes auto merge when its creation does not say: from the new-task form, quick add or an
+			agent alike. An existing task keeps its own.
 		</p>
 	</div>
 	{#if error}

@@ -86,6 +86,13 @@ type Store interface {
 	UpdateProjectSettingsPreservingColor(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error)
 	UpdateProjectSettingsIf(ctx context.Context, p store.ProjectSettings, unchanged time.Time) (store.ProjectSettings, error)
 	UpdateProjectSettingsPreservingColorIf(ctx context.Context, p store.ProjectSettings, unchanged time.Time) (store.ProjectSettings, error)
+	// AutoMergeDefault is a new task's auto-merge default in a project:
+	// its setting, else the global one (store.Store.AutoMergeDefault).
+	AutoMergeDefault(ctx context.Context, project string) (bool, error)
+	// GlobalSettings reads, and UpdateGlobalSettings replaces, the
+	// settings that are no project's: the settings page's.
+	GlobalSettings(ctx context.Context) (store.GlobalSettings, error)
+	UpdateGlobalSettings(ctx context.Context, g store.GlobalSettings) (store.GlobalSettings, error)
 	// AskActivity is what the transcripts hold of a project's ask lane.
 	AskActivity(ctx context.Context, project, session string) (store.AskActivity, error)
 	// EditTaskDescription is the description editor's write

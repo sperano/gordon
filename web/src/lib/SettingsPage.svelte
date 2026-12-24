@@ -3,6 +3,7 @@
 	import ApiTokensCard from './ApiTokensCard.svelte';
 	import AskLaneCard from './AskLaneCard.svelte';
 	import GlobalChatCard from './GlobalChatCard.svelte';
+	import GlobalSettingsCard from './GlobalSettingsCard.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 	import SidebarPrefsCard from './SidebarPrefsCard.svelte';
 	import TagsCard from './TagsCard.svelte';
@@ -126,6 +127,9 @@
 		<p class="muted">No project is configured: there are no settings to show.</p>
 	{:else if !error}
 		<p class="muted">Reading the settings…</p>
+	{/if}
+	{#if page}
+		<GlobalSettingsCard settings={page.global} save={api.updateGlobal} onsaved={(g) => (page = { ...page!, global: g })} />
 	{/if}
 	{#if globalChat}
 		<GlobalChatCard api={globalChat} />

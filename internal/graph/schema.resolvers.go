@@ -122,6 +122,11 @@ func (r *mutationResolver) UpdateProjectSettings(ctx context.Context, project st
 	return r.updateProjectSettings(ctx, project, settings, ifUpdatedAt)
 }
 
+// UpdateGlobalSettings is the resolver for the updateGlobalSettings field.
+func (r *mutationResolver) UpdateGlobalSettings(ctx context.Context, settings GlobalSettingsInput) (*GlobalSettings, error) {
+	return r.updateGlobalSettings(ctx, settings)
+}
+
 // AttachUploads is the resolver for the attachUploads field.
 func (r *mutationResolver) AttachUploads(ctx context.Context, id ID, uploads []ID) ([]Attachment, error) {
 	return r.attachUploads(ctx, id, uploads)
@@ -204,6 +209,11 @@ func (r *queryResolver) ParseQuickAdd(ctx context.Context, line string, project 
 // ProjectSettings is the resolver for the projectSettings field.
 func (r *queryResolver) ProjectSettings(ctx context.Context, project *string) (*ProjectSettingsPage, error) {
 	return r.projectSettings(ctx, project)
+}
+
+// GlobalSettings is the resolver for the globalSettings field.
+func (r *queryResolver) GlobalSettings(ctx context.Context) (*GlobalSettings, error) {
+	return r.globalSettings(ctx)
 }
 
 // NewProjectOptions is the resolver for the newProjectOptions field.

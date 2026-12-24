@@ -1,0 +1,84 @@
+package apiv2
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/sperano/gordon/internal/store"
+)
+
+// PathGlobalSettings is the route of the settings that are no project's,
+// a ServeMux pattern: GET reads them, PUT replaces them.
+const PathGlobalSettings = Prefix + "settings"
+
+// GlobalSettings is the body of a global settings answer: AutoMerge is
+// whether a new task whose creation does not say takes auto merge, in
+// every project whose own setting is null; an empty UpdatedBy is a row
+// never edited.
+type GlobalSettings struct {
+	AutoMerge bool      `json:"auto_merge"`
+	UpdatedAt time.Time `json:"updated_at"`
+	UpdatedBy string    `json:"updated_by"`
+}
+
+// globalSettingsEdit is a PUT body: every field is required.
+type globalSettingsEdit struct {
+	AutoMerge *bool `json:"auto_merge"`
+}
+
+// globalSettings serves PathGlobalSettings, under the settings routes'
+// configuration and bound.
+func (a *API) globalSettings(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodPut {
+		w.Header().Set("Allow", "GET, HEAD, PUT")
+		writeJSON(w, http.StatusMethodNotAllowed, Error{Error: ErrMethodNotAllowed})
+		return
+	}
+	if a.settings == nil {
+		writeJSON(w, http.StatusServiceUnavailable, Error{Error: ErrNotConfigured})
+		return
+	}
+	select {
+	case a.settingsSlots <- struct{}{}:
+		defer func() { <-a.settingsSlots }()
+	default:
+		writeJSON(w, http.StatusServiceUnavailable, Error{Error: ReasonBusy})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), settingsTimeout)
+	defer cancel()
+	if r.Method == http.MethodPut {
+		a.putGlobalSettings(ctx, w, r)
+		return
+	}
+	got, err := a.settings.Store.GlobalSettings(ctx)
+	writeGlobalSettings(w, got, err)
+}
+
+// putGlobalSettings replaces the global settings with r's body once it
+// is complete, recording the caller as its editor.
+func (a *API) putGlobalSettings(ctx context.Context, w http.ResponseWriter, r *http.Request) {
+	var edit globalSettingsEdit
+	if status, err := decodeBody(w, r, maxSettingsBody, &edit); err != nil {
+		writeJSON(w, status, Error{Error: err.Error()})
+		return
+	}
+	if edit.AutoMerge == nil {
+		writeJSON(w, http.StatusBadRequest, Error{Error: "invalid body: auto_merge is required"})
+		return
+	}
+	got, err := a.settings.Store.UpdateGlobalSettings(ctx, store.GlobalSettings{AutoMerge: *edit.AutoMerge,
+		UpdatedBy: Caller(r.Context())})
+	writeGlobalSettings(w, got, err)
+}
+
+// writeGlobalSettings answers a store read or write: the settings, 503
+// when the database failed.
+func writeGlobalSettings(w http.ResponseWriter, g store.GlobalSettings, err error) {
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, Error{Error: ReasonDatabase})
+		return
+	}
+	writeJSON(w, http.StatusOK, GlobalSettings{AutoMerge: g.AutoMerge, UpdatedAt: g.UpdatedAt, UpdatedBy: g.UpdatedBy})
+}

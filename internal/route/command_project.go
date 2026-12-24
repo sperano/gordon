@@ -34,11 +34,17 @@ const (
 )
 
 // ProjectDefaults are a project's settings a create-task falls back on
-// (store.ProjectSettings): empty for a project without a settings row.
+// (store.ProjectSettings): for a project without a settings row, empty
+// but AutoMerge, which then follows the global setting.
 type ProjectDefaults struct {
 	Agent  string `json:"agent,omitempty"`
 	Mode   string `json:"mode,omitempty"`
 	Effort string `json:"effort,omitempty"`
+	// AutoMerge is the project's auto-merge setting, else the global one
+	// (store.Store.AutoMergeDefault): a create-task that does not say
+	// takes the trusted auto-merge label when it is on and the label is
+	// configured.
+	AutoMerge bool `json:"auto_merge,omitempty"`
 }
 
 // NewTaskRelation is a relation of a created task: the legacy relation
@@ -101,7 +107,7 @@ type NewTaskSpec struct {
 
 // NewTask resolves a create-task's task in proj against the trusted
 // configuration: what the command leaves out takes d's default (the
-// configuration's agent without one). reason is why it is refused, ""
+// configuration's agent without one, auto-merge included). reason is why it is refused, ""
 // for a task that can be created.
 func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.CommandNewTask) (spec NewTaskSpec, reason string) {
 	spec = NewTaskSpec{Title: n.Title, Description: notice.Markdown(n.Description), Project: proj.Name,
@@ -126,11 +132,11 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 		return spec, ReasonAskOff
 	case spec.Mode == event.NewTaskOps && !slices.Contains(r.Config.OpsTargetsOf(proj.Name), profile.OpsTarget(n.OpsTarget)):
 		return spec, ReasonOpsNotCovered
-	case n.AutoMerge && !r.autoMergeOn():
+	case n.AutoMerge != nil && *n.AutoMerge && !r.autoMergeOn():
 		return spec, ReasonAutoMergeOff
 	}
 	spec.Labels = r.newTaskLabels(spec.Mode, n)
-	if n.AutoMerge {
+	if newTaskAutoMerge(d, n) && r.autoMergeOn() {
 		spec.AutoMergeLabel = r.Config.Policy.AutoMergeLabel
 	}
 	for _, rel := range n.Relations {
@@ -164,6 +170,16 @@ func (r Router) newTaskAgent(proj profile.Project, d ProjectDefaults, n event.Co
 		effort = d.Effort
 	}
 	return agent, effort
+}
+
+// newTaskAutoMerge is whether the task takes the auto-merge label: the
+// command's choice, else the project's setting. A default without a
+// configured label gives none; only an explicit choice is refused then.
+func newTaskAutoMerge(d ProjectDefaults, n event.CommandNewTask) bool {
+	if n.AutoMerge != nil {
+		return *n.AutoMerge
+	}
+	return d.AutoMerge
 }
 
 // newTaskMode is the task's mode: the command's, else the project's

@@ -7,7 +7,7 @@ import type { Fetch } from './lib/api';
 import { OPTIONS } from './lib/newproject.fixture';
 import { tokens } from './lib/apitokens.fixture';
 import { projectEntry } from './lib/board.fixture';
-import { page, settings } from './lib/settings.fixture';
+import { globalSettings, page, settings } from './lib/settings.fixture';
 import { globalChat } from './lib/globalchat.fixture';
 import { HIDE_ARCHIVED_STORAGE_KEY } from './lib/sidebarprefs';
 import { memoryStore } from './lib/storage.fixture';
@@ -58,7 +58,8 @@ function api(savedColor: (draft: string) => string = (draft) => draft) {
 		} else if (body.query.includes('projectSettings')) {
 			data = {
 				projectSettings: page({ project: (body.variables.project as string | null) ?? 'gordon' }),
-				projectList: []
+				projectList: [],
+				globalSettings: globalSettings()
 			};
 		} else if (body.query.includes('newProjectOptions')) {
 			data = { newProjectOptions: OPTIONS };
@@ -153,7 +154,7 @@ describe('App settings', () => {
 		expect(bodies[1].query).toContain('updateProjectSettings');
 		expect(bodies[1].variables).toEqual({
 			project: 'gordon',
-			settings: { color: '', defaultAgent: 'gpt-sol', defaultMode: 'ASK', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2, fixSuggestions: true },
+			settings: { color: '', defaultAgent: 'gpt-sol', defaultMode: 'ASK', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2, fixSuggestions: true, autoMerge: null },
 			ifUpdatedAt: '2026-12-07T10:00:00.123456Z'
 		});
 		expect(screen.getByRole('status').textContent).toContain('Saved');

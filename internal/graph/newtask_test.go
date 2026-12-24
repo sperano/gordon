@@ -116,7 +116,7 @@ func TestCreateTaskStoresItsTypedFields(t *testing.T) {
 		`{"createTask":{"project":"gordon","command":"create-task","duplicate":false}}`)
 	want := event.Command{Key: "web-n1", Name: event.CommandCreateTask, Project: "gordon",
 		NewTask: &event.CommandNewTask{Title: "Fix it", Description: "*now* @x", Agent: "claude-fable", Mode: "do",
-			Effort: "max", Cores: "cores:8", Memory: "memory:16", Local: true, ManualSteps: true, AutoMerge: true, Send: true, Relations: []event.CommandRelation{
+			Effort: "max", Cores: "cores:8", Memory: "memory:16", Local: true, ManualSteps: true, AutoMerge: new(true), Send: true, Relations: []event.CommandRelation{
 				{Kind: event.RelationParent, Other: 1}, {Kind: event.RelationBlockedBy, Other: 2}}}}
 	if !reflect.DeepEqual(s.Commands, []event.Command{want}) {
 		t.Fatalf("commands %+v, want %+v", s.Commands, want)

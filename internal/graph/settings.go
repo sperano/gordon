@@ -119,7 +119,7 @@ func settingsOf(p store.ProjectSettings) (*ProjectSettings, error) {
 	}
 	return &ProjectSettings{Project: p.Project, Color: p.Color, DefaultAgent: p.DefaultAgent, DefaultMode: mode,
 		DefaultEffort: optional(p.DefaultEffort), Reviewers: reviewers, ConcurrencySlots: p.ConcurrencySlots,
-		FixSuggestions: p.FixSuggestions, UpdatedAt: p.UpdatedAt, UpdatedBy: optional(p.UpdatedBy)}, nil
+		FixSuggestions: p.FixSuggestions, AutoMerge: p.AutoMerge, UpdatedAt: p.UpdatedAt, UpdatedBy: optional(p.UpdatedBy)}, nil
 }
 
 // askLane is proj's ask lane with its last exchange; nil without one.
@@ -158,7 +158,7 @@ func (r *Resolver) updateProjectSettings(ctx context.Context, project string, in
 	}
 	p := store.ProjectSettings{Project: project, DefaultAgent: in.DefaultAgent, DefaultMode: store.TaskMode(modeName(in.DefaultMode)),
 		DefaultEffort: deref(in.DefaultEffort), Reviewers: in.Reviewers, ConcurrencySlots: in.ConcurrencySlots,
-		FixSuggestions: in.FixSuggestions, UpdatedBy: r.Owner}
+		FixSuggestions: in.FixSuggestions, AutoMerge: in.AutoMerge, UpdatedBy: r.Owner}
 	update := r.Store.UpdateProjectSettingsPreservingColor
 	if in.Color != nil {
 		p.Color = *in.Color
@@ -183,4 +183,29 @@ func (r *Resolver) updateProjectSettings(ctx context.Context, project string, in
 		return nil, err
 	}
 	return settingsOf(got)
+}
+
+// globalSettings are the settings that are no project's.
+func (r *Resolver) globalSettings(ctx context.Context) (*GlobalSettings, error) {
+	g, err := r.Store.GlobalSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return r.globalSettingsOf(g), nil
+}
+
+// updateGlobalSettings replaces the settings that are no project's, as
+// the owner's edit.
+func (r *Resolver) updateGlobalSettings(ctx context.Context, in GlobalSettingsInput) (*GlobalSettings, error) {
+	g, err := r.Store.UpdateGlobalSettings(ctx, store.GlobalSettings{AutoMerge: in.AutoMerge, UpdatedBy: r.Owner})
+	if err != nil {
+		return nil, err
+	}
+	return r.globalSettingsOf(g), nil
+}
+
+// globalSettingsOf is a stored global settings row as the schema's.
+func (r *Resolver) globalSettingsOf(g store.GlobalSettings) *GlobalSettings {
+	return &GlobalSettings{AutoMerge: g.AutoMerge, AutoMergeConfigured: r.autoMergeOn(), UpdatedAt: g.UpdatedAt,
+		UpdatedBy: optional(g.UpdatedBy)}
 }

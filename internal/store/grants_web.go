@@ -18,6 +18,7 @@ var webTables = []string{
 	"github_rate_limits",
 	"global_chat_entries",
 	"global_session",
+	"global_settings",
 	"image_builds",
 	"project_settings",
 	"pull_request_files",
@@ -211,6 +212,7 @@ func webGrants(name, revoke, usage string) []string {
 		// The settings page's edit: the columns the /v2/ settings route
 		// writes, through the same code (settings.Apply).
 		"GRANT UPDATE (" + receiverSettingsColumns + ") ON project_settings TO " + role,
+		"GRANT UPDATE (" + globalSettingsUpdate + ") ON global_settings TO " + role,
 		"GRANT UPDATE (" + webDescriptionColumns + ") ON tasks TO " + role,
 		"GRANT UPDATE (" + webPriorityColumns + ") ON tasks TO " + role,
 		"GRANT UPDATE (" + webGlobalSessionColumns + ") ON global_session TO " + role,

@@ -30,16 +30,23 @@ func (r *Resolver) router() route.Router {
 }
 
 // defaults are the settings of a configured project a new task falls
-// back on: empty for a project without a settings row.
+// back on, as the worker reads them: empty for a project without a
+// settings row, but for the global auto-merge setting.
 func (r *Resolver) defaults(ctx context.Context, project string) (route.ProjectDefaults, error) {
+	autoMerge, err := r.Store.AutoMergeDefault(ctx, project)
+	if err != nil {
+		return route.ProjectDefaults{}, err
+	}
+	d := route.ProjectDefaults{AutoMerge: autoMerge}
 	p, err := r.Store.ProjectSettings(ctx, project)
 	switch {
 	case errors.Is(err, store.ErrNoProjectSettings):
-		return route.ProjectDefaults{}, nil
+		return d, nil
 	case err != nil:
 		return route.ProjectDefaults{}, err
 	}
-	return route.ProjectDefaults{Agent: p.DefaultAgent, Mode: string(p.DefaultMode), Effort: p.DefaultEffort}, nil
+	d.Agent, d.Mode, d.Effort = p.DefaultAgent, string(p.DefaultMode), p.DefaultEffort
+	return d, nil
 }
 
 // refusal is why the router refuses a new task in project, as the
@@ -131,7 +138,7 @@ func (r *Resolver) newTaskOptions(ctx context.Context) ([]NewTaskProject, error)
 		}
 		spec, reason := r.router().NewTask(proj, d, event.CommandNewTask{})
 		o := NewTaskProject{Project: proj.Name, DefaultMode: newTaskModes[spec.Mode], Modes: r.projectModes(proj),
-			Agents: agents, DefaultAutoMerge: r.autoMergeOn(), Cores: cores, Memory: memory,
+			Agents: agents, DefaultAutoMerge: spec.AutoMergeLabel != "", Cores: cores, Memory: memory,
 			OpsTargets: r.opsTargetsOf(proj.Name)}
 		if reason == "" {
 			o.DefaultAgent, o.DefaultEffort = optional(spec.Agent), optional(spec.Effort)
@@ -142,7 +149,8 @@ func (r *Resolver) newTaskOptions(ctx context.Context) ([]NewTaskProject, error)
 }
 
 // autoMergeOn reports a trusted auto-merge label and its creator
-// configured: a new task then takes auto-merge by default.
+// configured: a new task may then take auto-merge, by default when its
+// project's setting (else the global one) is on.
 func (r *Resolver) autoMergeOn() bool {
 	p := r.Routing.Policy
 	return p.AutoMergeLabel != "" && p.AutoMergeLabelCreator != ""
@@ -175,7 +183,7 @@ func (r *Resolver) newTask(ctx context.Context, title string, description *strin
 	nt.Agent, nt.Effort = deref(f.Agent), deref(f.Effort)
 	nt.Cores, nt.Memory, nt.Account = deref(f.Cores), deref(f.Memory), deref(f.Account)
 	nt.Local, nt.ManualSteps, nt.Send = isTrue(f.Local), isTrue(f.ManualSteps), isTrue(f.Send)
-	nt.AutoMerge = isTrue(f.AutoMerge)
+	nt.AutoMerge = f.AutoMerge
 	if f.Mode != nil {
 		if !slices.Contains(newTaskModeOrder, *f.Mode) {
 			return nil, fmt.Errorf("%w: mode %s: a new task takes one of %v", ErrBadCommand, *f.Mode, newTaskModeOrder)

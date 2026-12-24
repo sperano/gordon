@@ -26,6 +26,8 @@ so that two changes granting different tables edit different lines.
 - `SELECT` on `schema_migrations` and `schema_migrations_v2`
 - `SELECT` and `UPDATE` of a project's defaults, display `color` and
   `updated_by` (never `project` or `created_at`) on `project_settings`
+- `SELECT` and `UPDATE` of `auto_merge`, `updated_at` and `updated_by`
+  (never `id`) on `global_settings` (`/v2/settings`)
 - `SELECT` of `id` and
   the status fields (`project`,
   `title`, `status`, `mode`, `agent`, `effort`, `flag_local`,
@@ -194,6 +196,8 @@ so that two changes granting different tables edit different lines.
 
 - `SELECT` on:
   - `schema_migrations` and `schema_migrations_v2`
+  - `global_settings` (a new task's auto-merge default, the settings
+    page)
   - `tasks`
   - `task_relations`
   - `task_pull_requests`
@@ -237,6 +241,9 @@ so that two changes granting different tables edit different lines.
 - `UPDATE` of a project's defaults and `updated_by` on `project_settings`
   (the receiver's columns: the settings page; never `project` or
   `created_at`, no insert or delete)
+- `UPDATE` of `auto_merge`, `updated_at` and `updated_by` on
+  `global_settings` (the settings page's global settings,
+  `updateGlobalSettings`; never `id`, no insert or delete)
 - `SELECT` on `global_session` and `UPDATE` of its `template`,
   `revision`, `updated_at` and `updated_by` (the owner's choice of the
   global chat's Session template, `setGlobalChatTemplate`; never what the
@@ -2153,14 +2160,15 @@ mode (`ask` or `do`; every worker start turns a `discuss` task, agent
 subtask or default into `do`, an approved subtask not started going back
 to proposed (`RetireDiscussRows`, before anything is routed): the mode
 checks still admit the value), effort (empty: the agent's own), reviewer
-names, concurrency slots (0: unbounded) and the fix-suggestions flag its
-new tasks take ("GitHub lifecycle"). At start the worker seeds the
+names, concurrency slots (0: unbounded), the fix-suggestions flag its
+new tasks take ("GitHub lifecycle") and its auto-merge setting (below).
+At start the worker seeds the
 row of every project of the routing configuration that has none: the
 project's `auto_assign_variant` (else `default_variant`) and that variant's
 effort, mode `ask` (a project without an `ask_session` creates its
 tasks in `do`), the common reviewers then the project's stack reviewers,
-the agent's variant limit from the dispatch configuration's `limits`, and
-fix suggestions on.
+the agent's variant limit from the dispatch configuration's `limits`,
+fix suggestions on, and auto merge following the global setting.
 It never rewrites a row, so an edit survives restarts and configuration
 changes; a project removed from the configuration keeps its row.
 The mode and reviewers are stored only: routing, the review family and
@@ -2168,9 +2176,23 @@ the limits still read the configuration. The slots cap the parallel
 chains of the project (`parallel_subtasks`, Chains above) and nothing
 else: a sequential chain and every other run go by the variant limits.
 
+Auto merge is a setting at two levels: the project's `auto_merge`
+(`true`, `false`, or null to follow the global one) and the global
+settings' `auto_merge` (`global_settings`, one row, v2 migration
+`202612240425_auto_merge_settings.sql`, seeded on: the new-task form's
+default before it). A `create-task` that does not say whether its task
+takes auto merge takes the project's setting, else the global one, read
+at the decision with the other defaults: the web app's form and quick
+add start from it (`newTaskOptions.defaultAutoMerge`), and an agent's
+`create_task`, `create_subtasks` and `file_triage_task`, which never
+say, take it. It gives the task the trusted auto-merge label only while
+`auto_merge_label` and its creator are configured; without them it is
+ignored, where an explicit `auto_merge` is refused.
+
 `GET /v2/projects/{name}/settings` reads a project's row, `PUT` replaces it
 with a JSON object of `default_agent`, `default_mode`, `default_effort`,
-`reviewers`, `concurrency_slots` and `fix_suggestions` (all required), plus
+`reviewers`, `concurrency_slots`, `fix_suggestions` and `auto_merge` (a
+boolean or null; all required), plus
 optional `color` (omitting it preserves the stored color; an empty string
 clears it). It takes nothing else and is at most 64 KiB. The edit is checked
 against the routing configuration: a configured variant, an effort its runner
@@ -2180,12 +2202,18 @@ a lowercase `#rrggbb`, one of `violet`, `teal`, `orange`, `pink`, `blue`,
 the owner's identity ("The /v2/ listener") and answer the stored row:
 `{"project","color","default_agent","default_mode",
 "default_effort","reviewers","concurrency_slots","fix_suggestions",
-"updated_at","updated_by"}`,
+"auto_merge","updated_at","updated_by"}`,
 where `updated_by` is the Authentik username of the last edit, empty for a
 row not edited since its seed. Refusals are `{"error"}`: 400 an invalid
 body or edit, 401 or 403 the identity, 404 a project without a row, 413 a
 larger body, 503 when the routes are off, the database fails or four
 requests are already in flight.
+
+`GET /v2/settings` reads the global settings, `PUT` replaces them with
+`{"auto_merge"}` (a boolean, required; nothing else, at most 64 KiB),
+last write wins; both answer `{"auto_merge","updated_at","updated_by"}`
+and share the project routes' identity check, bound and refusals (no
+404: the row always exists).
 
 The web app's settings page (`/settings/{project}`) edits the same row
 through the web API's `updateProjectSettings` mutation, which runs the
@@ -2564,9 +2592,10 @@ server do not change.
   refused),
   `effort` (one the agent takes), `cores` and `memory` (names from the
   dispatch file's choices; omitted leaves the default choice to select), `local`, `manualSteps`, `autoMerge`
-  (the trusted auto-merge label from the start; refused with
+  (true: the trusted auto-merge label from the start, refused with
   `auto-merge-not-configured` without the label and its creator
-  configured), `relations` (at most 16 `{kind, other}`, `other` a Gordon id, no task twice),
+  configured; false: none; omitted or null: the project's auto-merge
+  setting, see "Project settings"), `relations` (at most 16 `{kind, other}`, `other` a Gordon id, no task twice),
   `branchedFrom` (the id of the transcript entry the task is branched
   from, *branch into subtask*: the task then has exactly one `PARENT`
   relation, and the entry is one of that parent's thread, or the
@@ -2634,9 +2663,11 @@ server do not change.
   in the line in UTF-16 code units, end exclusive, and its `error` when
   it names nothing: `no agent "nobody"`), the `problems` no chip
   carries (no project, an empty title) and `ok`, whether the line can
-  be saved. `autoMerge` is on by default while auto-merge is
-  configured, as `newTaskOptions`' `defaultAutoMerge` says (the new-task
-  form's checkbox starts from it); `*no-auto-merge` turns it off.
+  be saved. `autoMerge` is the project's auto-merge setting (else the
+  global one, and off while auto-merge is not configured), as
+  `newTaskOptions`' `defaultAutoMerge` says (the new-task form's
+  checkbox starts from it, and from the new project's when the project
+  changes); `*auto-merge` and `*no-auto-merge` override it.
   Tokens start a word: `+project`, `@agent`, `*mode` or
   `*flag` (`ask`, `do`; `local`, `manual-steps`,
   `auto-merge` or `automerge`, an error chip while auto-merge is not
@@ -2878,11 +2909,16 @@ marks, notifications, page views); all are the owner's only.
   Without `project` it answers the first configured project, and null when
   none is; an unknown project is refused.
   **`updateProjectSettings(project, settings, ifUpdatedAt)`** replaces the
-  row's five settings (see "Project settings" for the checks and for
+  row's settings (see "Project settings" for the checks and for
   `ifUpdatedAt`) and answers the stored row. It is the web role's
   `UPDATE` of `project_settings` (it also updates `api_tokens`' `last_used_at`
   and `revoked_at`). A refused edit names its field
   (`invalid project settings: default_effort …`).
+  **`globalSettings`** reads the global settings (`autoMerge`, and
+  `autoMergeConfigured`, whether the routing file names the auto-merge
+  label and its creator) and **`updateGlobalSettings(settings)`**
+  replaces them, as `PUT /v2/settings` does, with the owner as
+  `updatedBy`.
 - **`projectList`** lists the projects that have tasks or are configured
   (an onboarded project with no task yet included) with the owner's
   marks: favorites first, then the others, archived ones last.
@@ -3565,7 +3601,8 @@ default agent and effort, never sent (nothing starts it but the owner).
 Only an agent's row may carry an `origin`, and an agent's `create-task`
 (with one, or without: a task token's `create_task`) cannot send,
 branch, attach uploads or set auto-merge (`event.Parse` refuses the
-others). The identity stores at most `store.MaxAgentProjectCommands`
+others): its task takes the project's auto-merge setting ("Project
+settings"). The identity stores at most `store.MaxAgentProjectCommands`
 such commands an hour across all projects ("Agent command limits";
 counted per MCP tool, so the task agents' `create_task` calls do not use them up),
 apart from the tasks' own limit. The worker's insert policy admits an agent's
