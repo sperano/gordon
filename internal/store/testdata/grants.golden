@@ -14,7 +14,7 @@ receiver github_rate_limits none
 receiver global_chat_entries SELECT all
 receiver global_session none
 receiver global_settings SELECT all
-receiver global_settings UPDATE auto_merge, updated_at, updated_by; not id
+receiver global_settings UPDATE auto_merge, updated_at, updated_by; not default_cores, default_memory, id
 receiver image_builds none
 receiver inbox SELECT delivery_key, id; not attempts, body, body_digest, finished_at, headers, kind, last_error, lease_owner, lease_token, lease_until, next_attempt_at, received_at, request_key, scope, source, state
 receiver inbox INSERT body, body_digest, delivery_key, headers, kind, request_key, scope, source; not attempts, finished_at, id, last_error, lease_owner, lease_token, lease_until, next_attempt_at, received_at, state
@@ -25,7 +25,7 @@ receiver page_views none
 receiver post_merge_steps none
 receiver project_marks none
 receiver project_settings SELECT all
-receiver project_settings UPDATE auto_merge, color, concurrency_slots, default_agent, default_effort, default_mode, fix_suggestions, reviewers, updated_at, updated_by; not created_at, project
+receiver project_settings UPDATE auto_merge, color, concurrency_slots, default_agent, default_effort, default_mode, fix_suggestions, reviewers, updated_at, updated_by; not created_at, default_cores, default_memory, project
 receiver pull_request_drafts none
 receiver pull_request_files none
 receiver pull_request_merges none
@@ -77,7 +77,7 @@ web global_chat_entries SELECT all
 web global_session SELECT all
 web global_session UPDATE revision, template, updated_at, updated_by; not id, running_at, running_revision, running_template, running_uid
 web global_settings SELECT all
-web global_settings UPDATE auto_merge, updated_at, updated_by; not id
+web global_settings UPDATE auto_merge, default_cores, default_memory, updated_at, updated_by; not id
 web image_builds SELECT all
 web inbox SELECT delivery_key, id, last_error, state; not attempts, body, body_digest, finished_at, headers, kind, lease_owner, lease_token, lease_until, next_attempt_at, received_at, request_key, scope, source
 web inbox INSERT body, delivery_key, headers, kind, request_key, scope, source; not attempts, body_digest, finished_at, id, last_error, lease_owner, lease_token, lease_until, next_attempt_at, received_at, state
@@ -93,7 +93,7 @@ web project_marks SELECT all
 web project_marks INSERT archived, favorite, project, updated_by; not updated_at
 web project_marks UPDATE archived, favorite, updated_at, updated_by; not project
 web project_settings SELECT all
-web project_settings UPDATE auto_merge, color, concurrency_slots, default_agent, default_effort, default_mode, fix_suggestions, reviewers, updated_at, updated_by; not created_at, project
+web project_settings UPDATE auto_merge, color, concurrency_slots, default_agent, default_cores, default_effort, default_memory, default_mode, fix_suggestions, reviewers, updated_at, updated_by; not created_at, project
 web pull_request_drafts none
 web pull_request_files SELECT all
 web pull_request_merges SELECT all
@@ -207,7 +207,7 @@ worker post_merge_steps DELETE
 worker project_marks none
 worker project_settings SELECT all
 worker project_settings INSERT all
-worker project_settings UPDATE default_mode, updated_at; not auto_merge, color, concurrency_slots, created_at, default_agent, default_effort, fix_suggestions, project, reviewers, updated_by
+worker project_settings UPDATE default_mode, updated_at; not auto_merge, color, concurrency_slots, created_at, default_agent, default_cores, default_effort, default_memory, fix_suggestions, project, reviewers, updated_by
 worker pull_request_drafts SELECT all
 worker pull_request_drafts INSERT all
 worker pull_request_drafts UPDATE drafted_at; not number, repository

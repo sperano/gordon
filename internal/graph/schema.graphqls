@@ -269,6 +269,8 @@ input ProjectSettingsInput {
   fixSuggestions: Boolean!
   "Whether a new task whose creation does not say takes auto merge, from the web app or an agent alike; null follows the global setting (globalSettings.autoMerge)."
   autoMerge: Boolean
+  "The project's cores and memory defaults, each null following the global setting (globalSettings.resourceDefaults); null keeps the stored ones."
+  resourceDefaults: ResourceDefaultsInput
 }
 
 "A project's settings (the project_settings row)."
@@ -287,6 +289,8 @@ type ProjectSettings {
   fixSuggestions: Boolean!
   "The project's auto-merge setting; null follows the global one."
   autoMerge: Boolean
+  "The project's cores and memory defaults; each null follows the global setting."
+  resourceDefaults: ResourceDefaults!
   "When the settings were last written: what updateProjectSettings takes as ifUpdatedAt."
   updatedAt: Time!
   "Who last edited them; null for settings nobody edited since the worker seeded them."
@@ -299,6 +303,12 @@ type GlobalSettings {
   autoMerge: Boolean!
   "Whether the trusted auto-merge label and its creator are configured: without them no task takes auto merge, whatever the settings say."
   autoMergeConfigured: Boolean!
+  "The cores and memory defaults of every project whose own are null; each null leaves the deployment's default (the choice whose default is true in coreChoices, memoryChoices) to decide."
+  resourceDefaults: ResourceDefaults!
+  "The configured cores choices a default may name, fewest cores first (then by name), the deployment's default marked; empty when the deployment gives the web app none."
+  coreChoices: [CoreChoice!]!
+  "The configured memory limit choices a default may name, smallest first (then by name), the deployment's default marked; empty when the deployment gives the web app none."
+  memoryChoices: [MemoryChoice!]!
   updatedAt: Time!
   "Who last edited them; null for settings nobody edited."
   updatedBy: String
@@ -307,6 +317,8 @@ type GlobalSettings {
 "The settings that are no project's, as an edit replaces them."
 input GlobalSettingsInput {
   autoMerge: Boolean!
+  "The cores and memory defaults, each null leaving the deployment's default to decide; null keeps the stored ones."
+  resourceDefaults: ResourceDefaultsInput
 }
 
 "The project settings page."

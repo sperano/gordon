@@ -25,9 +25,11 @@ so that two changes granting different tables edit different lines.
 - `SELECT (id, delivery_key)` on `inbox`
 - `SELECT` on `schema_migrations` and `schema_migrations_v2`
 - `SELECT` and `UPDATE` of a project's defaults, display `color` and
-  `updated_by` (never `project` or `created_at`) on `project_settings`
+  `updated_by` (never `project`, `created_at`, `default_cores` or
+  `default_memory`) on `project_settings`
 - `SELECT` and `UPDATE` of `auto_merge`, `updated_at` and `updated_by`
-  (never `id`) on `global_settings` (`/v2/settings`)
+  (never `id`, `default_cores` or `default_memory`) on `global_settings`
+  (`/v2/settings`)
 - `SELECT` of `id` and
   the status fields (`project`,
   `title`, `status`, `mode`, `agent`, `effort`, `flag_local`,
@@ -196,8 +198,8 @@ so that two changes granting different tables edit different lines.
 
 - `SELECT` on:
   - `schema_migrations` and `schema_migrations_v2`
-  - `global_settings` (a new task's auto-merge default, the settings
-    page)
+  - `global_settings` (a new task's auto-merge default, the cores and
+    memory defaults, the settings page)
   - `tasks`
   - `task_relations`
   - `task_pull_requests`
@@ -244,6 +246,9 @@ so that two changes granting different tables edit different lines.
 - `UPDATE` of `auto_merge`, `updated_at` and `updated_by` on
   `global_settings` (the settings page's global settings,
   `updateGlobalSettings`; never `id`, no insert or delete)
+- `UPDATE` of `default_cores` and `default_memory` on `project_settings`
+  and `global_settings` (the settings page's cores and memory defaults,
+  which only the web app edits: it alone knows the configured choices)
 - `SELECT` on `global_session` and `UPDATE` of its `template`,
   `revision`, `updated_at` and `updated_by` (the owner's choice of the
   global chat's Session template, `setGlobalChatTemplate`; never what the
@@ -538,7 +543,7 @@ the tests hold Gordon's Tasks equal to the golden Tasks in
 | `comments`, `comments_max_bytes` | removed: accepted and ignored; `Context.comments` is always `""` (a task run quotes `.transcript`) |
 | `transcript_max_bytes` | cap on `.transcript`, a task run's quote of its task's transcript (default 128 KiB): see "Prompt transcript" |
 | `core_choices` | the cores choices a task row may name (`tasks.cores`, see "Cores and memory choices"), each an exact, unpadded name (`cores:2`) mapped to a positive whole-core CPU request; read for a run of a task and, for a run on a pull request (follow-up, review, conflict), its linked task; a row naming a key the file no longer has rejects the Task (`task-spec-unknown-core-choice`) instead of falling back on the default; after the family, Workspace, profile and variant pod pieces are composed, a choice replaces only the resulting `resources.requests.cpu`; aliases for one value may coexist. Its former name, `core_labels`, is still read; a file setting both is refused at load. Labels select nothing |
-| `default_cores`, `default_memory` | the name of a `core_choices` / `memory_choices` choice a task's runs take when its row chooses none (a run on a pull request linked to no task keeps its composed pod's); unset (the default), such a run keeps its composed pod's; a name the map does not list fails the configuration load. The web app shows it, by its value, as the task's default |
+| `default_cores`, `default_memory` | the deployment's default: the name of a `core_choices` / `memory_choices` choice a task's runs take when its row chooses none and neither its project's nor the global settings set a listed one (see "Cores and memory choices"; a run on a pull request linked to no task keeps its composed pod's); unset (the default), such a run keeps its composed pod's; a name the map does not list fails the configuration load. The web app shows it, by its value, as the default of the global settings' cores and memory |
 | `memory_choices` | the memory choices a task row may name (`tasks.memory`), each an exact, unpadded name (`memory:8`) mapped to a Kubernetes memory quantity of at least one whole byte (`{"memory:8": "8Gi"}`); read on the same task as `core_choices`; a row naming a key the file no longer has rejects the Task (`task-spec-unknown-memory-choice`); after the composed pod and any cores choice, a choice sets the resulting `resources.limits.memory` and lowers a composed `resources.requests.memory` above it to the same quantity (Kubernetes refuses a request above its limit); every other resource stays as composed; aliases for one quantity (`16Gi`, `16384Mi`) may coexist; an empty or padded name, or a value that is no quantity of whole bytes (`500m`, `1.5`), fails the configuration load. Its former name, `memory_labels`, is still read; a file setting both is refused at load. Labels select nothing |
 | `arch_labels` | exact, unpadded label names mapped to a `kubernetes.io/arch` value (`{"amd64": "amd64"}`), read on a run's task's labels and, for a run on a pull request, its linked task's (a pull request's own labels select nothing; the task has no arch field, so a label is the only way to pin an architecture); every run of a labelled task, of every family, gets the requirement `kubernetes.io/arch In [<arch>]` appended to each required node-affinity term of its composed pod (one term holding only it when there is none; the rest of the affinity is untouched) and, when its runner declares one in the routing configuration's `runners.<name>.arch_images` (`{"amd64": "<image>"}`: architecture to image), that image in place of the runner's `image`; unconfigured labels are inert, aliases for one architecture may coexist, and labels selecting different architectures reject the Task (`arch-label-conflict`); an empty or padded label, architecture or `arch_images` architecture, or an empty `arch_images` image, fails the configuration load |
 | `common_secrets` | Secrets every profile may reference (the admission policy's `commonSecrets`: runner credentials, each runner account's Secret included (see "Subscription accounts"), the variants' Authentik identities, Gordon's own, the run-link token) |
@@ -612,14 +617,29 @@ choice the dispatch file lists, a `core_choices` or `memory_choices` key
 (`cores:2`, `memory:8`), never a value, so the trusted file keeps what a
 choice means; NULL is no choice. A run's Task takes its task row's
 choice (for a run on a pull request, its linked task's row, read with
-the row's agent), else the file's `default_cores` and `default_memory`
-choice, when set, each of the two apart: a row choosing only cores
-leaves the memory limit to the default. A pull request linked to no task
-keeps its composed pod's. A row naming a key the file no longer has
-rejects the Task (`task-spec-unknown-core-choice`,
+the row's agent), else the default choice, each of the two apart: a row
+choosing only cores leaves the memory limit to the default. A pull
+request linked to no task keeps its composed pod's. A row naming a key
+the file no longer has rejects the Task (`task-spec-unknown-core-choice`,
 `task-spec-unknown-memory-choice`) rather than fall back on the default.
 The worker reads the row with the fresh task, by its id; a
 failed read retries the delivery.
+
+The default choice is a setting at two levels, each NULL until the
+owner sets it (v2 migration `202612242242_resource_default_settings.sql`):
+the project's `default_cores` and `default_memory` (`project_settings`;
+NULL follows the global one) and the global settings' (`global_settings`;
+NULL leaves the file's `default_cores` and `default_memory` to decide).
+The worker reads them with the row, by the row's project (a pull
+request's run: its linked task's row's project, not the repository's). A
+setting naming a key the file no longer lists is skipped for the next
+level (a project's for the global one, the global one for the file's),
+never refused: only a task's own choice is. Only the web app's
+settings page edits them (`updateProjectSettings` and
+`updateGlobalSettings`'s `resourceDefaults`, refused unless each names a
+configured choice; left out, the stored ones stay), since only the web
+mode reads the dispatch file; the `/v2/` settings routes answer them and
+keep them on a `PUT`.
 
 A task's `cores:*` and `memory:*` labels select nothing; only an
 imported task or a push-task rule's `labels` can carry one. The file's
@@ -627,12 +647,14 @@ keys are also read under their former names, `core_labels` and
 `memory_labels`, and a file setting a key under both names is refused.
 
 The web app shows a choice by its value ("2 cores", "8Gi"); a task
-with no choice of its own reads the same way, by the configured
-default's value ("2 cores"), or, while the file sets no default,
-"default cores" for cores and plain "default" for memory. The
+with no choice of its own reads the same way, by its default's value
+("2 cores"): the project's setting, else the global one, else the
+file's, each skipped when the file no longer lists it, as a run
+resolves it; or, while none of them sets one, "default cores" for
+cores and plain "default" for memory. The
 select's own no-choice option, among the others it offers, keeps the
 "default (...)" wording instead: "default (2 cores)", or plain
-"default" while the file sets none; a row naming a choice the file no
+"default" while none sets one; a row naming a choice the file no
 longer lists shows its name, its tooltip saying its runs are refused. A choice the row has
 is never overwritten or cleared but by the owner. The web API answers a
 task's choices (`Task.cores`, `Task.memory`) and lists the file's
@@ -2202,7 +2224,9 @@ a lowercase `#rrggbb`, one of `violet`, `teal`, `orange`, `pink`, `blue`,
 the owner's identity ("The /v2/ listener") and answer the stored row:
 `{"project","color","default_agent","default_mode",
 "default_effort","reviewers","concurrency_slots","fix_suggestions",
-"auto_merge","updated_at","updated_by"}`,
+"auto_merge","default_cores","default_memory","updated_at","updated_by"}`
+(`default_cores` and `default_memory` read only, `""` for none: see
+"Cores and memory choices"),
 where `updated_by` is the Authentik username of the last edit, empty for a
 row not edited since its seed. Refusals are `{"error"}`: 400 an invalid
 body or edit, 401 or 403 the identity, 404 a project without a row, 413 a
@@ -2211,7 +2235,8 @@ requests are already in flight.
 
 `GET /v2/settings` reads the global settings, `PUT` replaces them with
 `{"auto_merge"}` (a boolean, required; nothing else, at most 64 KiB),
-last write wins; both answer `{"auto_merge","updated_at","updated_by"}`
+last write wins, keeping the cores and memory defaults; both answer
+`{"auto_merge","default_cores","default_memory","updated_at","updated_by"}`
 and share the project routes' identity check, bound and refusals (no
 404: the row always exists).
 

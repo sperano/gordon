@@ -59,7 +59,8 @@ type Web struct {
 	MemoryChoices map[string]string
 	// DefaultCoreChoice and DefaultMemoryChoice are its default_cores and
 	// default_memory: the choices a task's runs take without one of its
-	// own, "" for none.
+	// own when neither its project's nor the global settings set one, ""
+	// for none.
 	DefaultCoreChoice   string
 	DefaultMemoryChoice string
 	// Pods is where the pods page reads the agents' pods; nil (the

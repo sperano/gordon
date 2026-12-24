@@ -9,9 +9,13 @@ import (
 // globalSettings is the global settings' row, the seeded one for nil.
 func (s *Store) globalSettings() store.GlobalSettings {
 	if s.GlobalSettingsRow == nil {
-		return store.GlobalSettings{AutoMerge: store.DefaultAutoMerge}
+		return store.GlobalSettings{AutoMerge: store.DefaultAutoMerge, Resources: &store.ResourceDefaults{}}
 	}
-	return *s.GlobalSettingsRow
+	g := *s.GlobalSettingsRow
+	if g.Resources == nil {
+		g.Resources = &store.ResourceDefaults{}
+	}
+	return g
 }
 
 // GlobalSettings implements graph.Store.
@@ -35,6 +39,10 @@ func (s *Store) UpdateGlobalSettings(_ context.Context, g store.GlobalSettings) 
 	if g.UpdatedBy == "" {
 		return store.GlobalSettings{}, store.ErrNoEditor
 	}
+	if g.Resources == nil {
+		// A write without them keeps the stored cores and memory defaults.
+		g.Resources = s.globalSettings().Resources
+	}
 	g.UpdatedAt = s.SettingsNow
 	s.GlobalSettingsRow = &g
 	return g, nil
@@ -53,4 +61,19 @@ func (s *Store) AutoMergeDefault(_ context.Context, project string) (bool, error
 		return *p.AutoMerge, nil
 	}
 	return global, nil
+}
+
+// ResourceDefaults implements graph.Store as the store reads them: the
+// project's settings' defaults (none without a row) and the global ones.
+func (s *Store) ResourceDefaults(_ context.Context, project string) (store.ResourceDefaultLevels, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("ResourceDefaults"); err != nil {
+		return store.ResourceDefaultLevels{}, err
+	}
+	d := store.ResourceDefaultLevels{Global: *s.globalSettings().Resources}
+	if p, ok := s.Settings[project]; ok && p.Resources != nil {
+		d.Project = *p.Resources
+	}
+	return d, nil
 }

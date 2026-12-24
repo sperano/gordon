@@ -149,7 +149,9 @@ describe('SettingsPage', () => {
 				reviewers: ['pr-challenger', 'idiomatic-go'],
 				concurrencySlots: 5,
 				fixSuggestions: false,
-				autoMerge: null
+				autoMerge: null,
+				defaultCores: null,
+				defaultMemory: null
 			},
 			readAt: SAVED_AT
 		});

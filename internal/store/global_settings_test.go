@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/sperano/gordon/internal/store"
@@ -50,7 +51,7 @@ func TestUpdateGlobalSettings(t *testing.T) {
 	if err != nil || got.AutoMerge || got.UpdatedBy != settingsEditor || got.UpdatedAt.Before(before.UpdatedAt) {
 		t.Fatalf("UpdateGlobalSettings = %+v, %v; want auto merge off by %s", got, err, settingsEditor)
 	}
-	if read, err := s.GlobalSettings(ctx); err != nil || read != got {
+	if read, err := s.GlobalSettings(ctx); err != nil || !reflect.DeepEqual(read, got) {
 		t.Fatalf("read back %+v, %v; want %+v", read, err, got)
 	}
 	if _, err := s.UpdateGlobalSettings(ctx, store.GlobalSettings{AutoMerge: true}); !errors.Is(err, store.ErrNoEditor) {

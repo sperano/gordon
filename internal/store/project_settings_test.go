@@ -31,9 +31,14 @@ func gordonSettings() store.ProjectSettings {
 		DefaultEffort: "high", Reviewers: []string{"pr-challenger", "idiomatic-go"}, ConcurrencySlots: 2}
 }
 
-// withoutTime is p with UpdatedAt cleared, for comparing what was stored.
+// withoutTime is p with UpdatedAt cleared, and its cores and memory
+// defaults when it sets none (a read always sets them), for comparing
+// what was stored with a write that gave none.
 func withoutTime(p store.ProjectSettings) store.ProjectSettings {
 	p.UpdatedAt = time.Time{}
+	if p.Resources != nil && *p.Resources == (store.ResourceDefaults{}) {
+		p.Resources = nil
+	}
 	return p
 }
 

@@ -15,14 +15,24 @@ const globalSettingsPath = "/v2/settings"
 func TestGlobalSettingsGet(t *testing.T) {
 	f := &fakeSettings{global: store.GlobalSettings{AutoMerge: true, UpdatedAt: testUpdated}}
 	check(t, send(settingsAPI(t, f).Handler(), http.MethodGet, globalSettingsPath, testOwner, ""), http.StatusOK,
-		`{"auto_merge":true,"updated_at":"2026-12-06T10:00:00Z","updated_by":""}`+"\n")
+		`{"auto_merge":true,"default_cores":"","default_memory":"","updated_at":"2026-12-06T10:00:00Z","updated_by":""}`+"\n")
+}
+
+// TestGlobalSettingsGetStoredDefaults: the answer carries the stored
+// cores and memory defaults, each under its own field.
+func TestGlobalSettingsGetStoredDefaults(t *testing.T) {
+	f := &fakeSettings{global: store.GlobalSettings{AutoMerge: true, UpdatedAt: testUpdated,
+		Resources: &store.ResourceDefaults{Cores: "cores:8", Memory: "memory:16"}}}
+	check(t, send(settingsAPI(t, f).Handler(), http.MethodGet, globalSettingsPath, testOwner, ""), http.StatusOK,
+		`{"auto_merge":true,"default_cores":"cores:8","default_memory":"memory:16","updated_at":"2026-12-06T10:00:00Z",`+
+			`"updated_by":""}`+"\n")
 }
 
 func TestGlobalSettingsPut(t *testing.T) {
 	f := &fakeSettings{global: store.GlobalSettings{AutoMerge: true}}
 	h := settingsAPI(t, f).Handler()
 	check(t, send(h, http.MethodPut, globalSettingsPath, testOwner, `{"auto_merge":false}`), http.StatusOK,
-		`{"auto_merge":false,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
+		`{"auto_merge":false,"default_cores":"","default_memory":"","updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
 	want := []store.GlobalSettings{{AutoMerge: false, UpdatedBy: testOwner}}
 	if !reflect.DeepEqual(f.globalUpdated, want) {
 		t.Fatalf("stored %+v, want %+v", f.globalUpdated, want)

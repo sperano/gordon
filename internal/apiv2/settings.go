@@ -55,8 +55,11 @@ type SettingsConfig struct {
 // DefaultEffort is the agent's own default; ConcurrencySlots 0 is
 // unbounded; FixSuggestions is the fix-suggestions flag a new task takes;
 // AutoMerge whether a new task whose creation does not say takes auto
-// merge, null following the global setting (GlobalSettings); an empty
-// UpdatedBy is a row never edited since its seed.
+// merge, null following the global setting (GlobalSettings);
+// DefaultCores and DefaultMemory the project's cores and memory defaults,
+// "" following the global ones, which only the web app's settings page
+// edits (a PUT keeps them); an empty UpdatedBy is a row never edited
+// since its seed.
 type ProjectSettings struct {
 	Project          string    `json:"project"`
 	Color            string    `json:"color"`
@@ -67,6 +70,8 @@ type ProjectSettings struct {
 	ConcurrencySlots int       `json:"concurrency_slots"`
 	FixSuggestions   bool      `json:"fix_suggestions"`
 	AutoMerge        *bool     `json:"auto_merge"`
+	DefaultCores     string    `json:"default_cores"`
+	DefaultMemory    string    `json:"default_memory"`
 	UpdatedAt        time.Time `json:"updated_at"`
 	UpdatedBy        string    `json:"updated_by"`
 }
@@ -223,9 +228,10 @@ func writeSettings(w http.ResponseWriter, p store.ProjectSettings, err error) {
 		if reviewers == nil {
 			reviewers = []string{}
 		}
+		d := resourceDefaults(p.Resources)
 		writeJSON(w, http.StatusOK, ProjectSettings{Project: p.Project, Color: p.Color, DefaultAgent: p.DefaultAgent,
 			DefaultMode: string(p.DefaultMode), DefaultEffort: p.DefaultEffort, Reviewers: reviewers,
-			ConcurrencySlots: p.ConcurrencySlots, FixSuggestions: p.FixSuggestions, AutoMerge: p.AutoMerge, UpdatedAt: p.UpdatedAt,
-			UpdatedBy: p.UpdatedBy})
+			ConcurrencySlots: p.ConcurrencySlots, FixSuggestions: p.FixSuggestions, AutoMerge: p.AutoMerge,
+			DefaultCores: d.Cores, DefaultMemory: d.Memory, UpdatedAt: p.UpdatedAt, UpdatedBy: p.UpdatedBy})
 	}
 }

@@ -1,7 +1,8 @@
 # A task's choice of cores and memory limit: the name of a choice the
 # trusted dispatch configuration lists (core_choices, memory_choices),
 # which keeps what each means. A run takes its task's choice, else the
-# configured default choice (the one whose default is true).
+# default choice (the one whose default is true): its project's setting,
+# else the global one, else the deployment's.
 
 extend type Task {
   "The name of the task's cores choice (one of newTaskOptions' cores); null without one, when its runs take the default choice."
@@ -39,7 +40,7 @@ type CoreChoice {
   name: String!
   "The whole CPU cores its runs request."
   cores: Int!
-  "Whether it is the default (default_cores): the one a task's runs take without a choice of their own."
+  "Whether it is the default: the one a task's runs take without a choice of their own (on a task or a new task, its project's default, else the global one, else the deployment's default_cores; in globalSettings, the deployment's)."
   default: Boolean!
 }
 
@@ -48,6 +49,18 @@ type MemoryChoice {
   name: String!
   "The memory limit of its runs, a Kubernetes quantity (8Gi)."
   memory: String!
-  "Whether it is the default (default_memory): the one a task's runs take without a choice of their own."
+  "Whether it is the default: the one a task's runs take without a choice of their own (on a task or a new task, its project's default, else the global one, else the deployment's default_memory; in globalSettings, the deployment's)."
   default: Boolean!
+}
+
+"The cores and memory defaults of the project or global settings: each the name of a configured choice, null for none."
+type ResourceDefaults {
+  cores: String
+  memory: String
+}
+
+"The cores and memory defaults of a settings edit: each the name of a configured choice (globalSettings' coreChoices, memoryChoices), null for none; a name that is none of them is refused."
+input ResourceDefaultsInput {
+  cores: String
+  memory: String
 }

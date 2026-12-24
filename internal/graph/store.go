@@ -93,6 +93,10 @@ type Store interface {
 	// settings that are no project's: the settings page's.
 	GlobalSettings(ctx context.Context) (store.GlobalSettings, error)
 	UpdateGlobalSettings(ctx context.Context, g store.GlobalSettings) (store.GlobalSettings, error)
+	// ResourceDefaults are a project's cores and memory defaults at each
+	// level: its settings' and the global ones
+	// (store.Store.ResourceDefaults).
+	ResourceDefaults(ctx context.Context, project string) (store.ResourceDefaultLevels, error)
 	// AskActivity is what the transcripts hold of a project's ask lane.
 	AskActivity(ctx context.Context, project, session string) (store.AskActivity, error)
 	// EditTaskDescription is the description editor's write

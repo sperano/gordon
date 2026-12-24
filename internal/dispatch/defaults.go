@@ -27,20 +27,40 @@ func hasTask(in Input) bool {
 	}
 }
 
-// defaultCores is the cores of default_cores for a run of a task, ok
-// false without one (no default, or no task).
+// defaultCores are the cores of a run of a task's default choice: its
+// project settings' (route.Resources.DefaultCores), else the global
+// settings' (GlobalDefaultCores), else default_cores', each skipped when
+// core_choices does not list it; ok false without one (no default, or no
+// task).
 func (b Builder) defaultCores(in Input) (int, bool) {
-	if b.Config.DefaultCores == "" || !hasTask(in) {
+	if !hasTask(in) {
 		return 0, false
 	}
-	return b.Config.CoreChoices[b.Config.DefaultCores], true
+	r := sourceResources(in)
+	return firstListed(b.Config.CoreChoices, r.DefaultCores, r.GlobalDefaultCores, b.Config.DefaultCores)
 }
 
-// defaultMemory is the memory limit of default_memory for a run of a
-// task, ok false without one (no default, or no task).
+// defaultMemory is the memory limit of a run of a task's default choice:
+// its project settings' (route.Resources.DefaultMemory), else the global
+// settings' (GlobalDefaultMemory), else default_memory's, each skipped
+// when memory_choices does not list it; ok false without one (no
+// default, or no task).
 func (b Builder) defaultMemory(in Input) (string, bool) {
-	if b.Config.DefaultMemory == "" || !hasTask(in) {
+	if !hasTask(in) {
 		return "", false
 	}
-	return b.Config.MemoryChoices[b.Config.DefaultMemory], true
+	r := sourceResources(in)
+	return firstListed(b.Config.MemoryChoices, r.DefaultMemory, r.GlobalDefaultMemory, b.Config.DefaultMemory)
+}
+
+// firstListed is what choices maps the first of names it lists to; ok
+// false when it lists none ("" is never a choice).
+func firstListed[V any](choices map[string]V, names ...string) (V, bool) {
+	for _, name := range names {
+		if v, ok := choices[name]; ok && name != "" {
+			return v, true
+		}
+	}
+	var zero V
+	return zero, false
 }

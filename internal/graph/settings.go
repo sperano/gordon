@@ -119,7 +119,8 @@ func settingsOf(p store.ProjectSettings) (*ProjectSettings, error) {
 	}
 	return &ProjectSettings{Project: p.Project, Color: p.Color, DefaultAgent: p.DefaultAgent, DefaultMode: mode,
 		DefaultEffort: optional(p.DefaultEffort), Reviewers: reviewers, ConcurrencySlots: p.ConcurrencySlots,
-		FixSuggestions: p.FixSuggestions, AutoMerge: p.AutoMerge, UpdatedAt: p.UpdatedAt, UpdatedBy: optional(p.UpdatedBy)}, nil
+		FixSuggestions: p.FixSuggestions, AutoMerge: p.AutoMerge, ResourceDefaults: resourceDefaultsOf(p.Resources),
+		UpdatedAt: p.UpdatedAt, UpdatedBy: optional(p.UpdatedBy)}, nil
 }
 
 // askLane is proj's ask lane with its last exchange; nil without one.
@@ -151,14 +152,20 @@ func askTurn(t *store.AskTurn, reply bool) *AskTurn {
 
 // updateProjectSettings replaces a configured project's settings through
 // settings.Apply, the /v2/ settings route's path, as the owner's edit:
-// only when unchanged since ifUpdatedAt, when it is given.
+// only when unchanged since ifUpdatedAt, when it is given. Its cores and
+// memory defaults, which settings.Apply does not check, must name
+// configured choices (ErrUnknownChoice).
 func (r *Resolver) updateProjectSettings(ctx context.Context, project string, in ProjectSettingsInput, ifUpdatedAt *time.Time) (*ProjectSettings, error) {
 	if _, ok := r.Routing.ProjectNamed(project); !ok {
 		return nil, ErrUnknownProject
 	}
+	resources, err := r.Choices.resourceDefaultsEdit(in.ResourceDefaults)
+	if err != nil {
+		return nil, err
+	}
 	p := store.ProjectSettings{Project: project, DefaultAgent: in.DefaultAgent, DefaultMode: store.TaskMode(modeName(in.DefaultMode)),
 		DefaultEffort: deref(in.DefaultEffort), Reviewers: in.Reviewers, ConcurrencySlots: in.ConcurrencySlots,
-		FixSuggestions: in.FixSuggestions, AutoMerge: in.AutoMerge, UpdatedBy: r.Owner}
+		FixSuggestions: in.FixSuggestions, AutoMerge: in.AutoMerge, Resources: resources, UpdatedBy: r.Owner}
 	update := r.Store.UpdateProjectSettingsPreservingColor
 	if in.Color != nil {
 		p.Color = *in.Color
@@ -195,17 +202,26 @@ func (r *Resolver) globalSettings(ctx context.Context) (*GlobalSettings, error) 
 }
 
 // updateGlobalSettings replaces the settings that are no project's, as
-// the owner's edit.
+// the owner's edit; its cores and memory defaults must name configured
+// choices (ErrUnknownChoice).
 func (r *Resolver) updateGlobalSettings(ctx context.Context, in GlobalSettingsInput) (*GlobalSettings, error) {
-	g, err := r.Store.UpdateGlobalSettings(ctx, store.GlobalSettings{AutoMerge: in.AutoMerge, UpdatedBy: r.Owner})
+	resources, err := r.Choices.resourceDefaultsEdit(in.ResourceDefaults)
+	if err != nil {
+		return nil, err
+	}
+	g, err := r.Store.UpdateGlobalSettings(ctx, store.GlobalSettings{AutoMerge: in.AutoMerge, Resources: resources,
+		UpdatedBy: r.Owner})
 	if err != nil {
 		return nil, err
 	}
 	return r.globalSettingsOf(g), nil
 }
 
-// globalSettingsOf is a stored global settings row as the schema's.
+// globalSettingsOf is a stored global settings row as the schema's, with
+// the configured choices its defaults may name, the deployment's
+// defaults marked.
 func (r *Resolver) globalSettingsOf(g store.GlobalSettings) *GlobalSettings {
-	return &GlobalSettings{AutoMerge: g.AutoMerge, AutoMergeConfigured: r.autoMergeOn(), UpdatedAt: g.UpdatedAt,
-		UpdatedBy: optional(g.UpdatedBy)}
+	return &GlobalSettings{AutoMerge: g.AutoMerge, AutoMergeConfigured: r.autoMergeOn(),
+		ResourceDefaults: resourceDefaultsOf(g.Resources), CoreChoices: r.Choices.coreChoices(),
+		MemoryChoices: r.Choices.memoryChoices(), UpdatedAt: g.UpdatedAt, UpdatedBy: optional(g.UpdatedBy)}
 }

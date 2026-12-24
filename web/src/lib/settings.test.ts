@@ -4,8 +4,10 @@ import {
 	agentEfforts,
 	autoMergeLabel,
 	changed,
+	coreOptions,
 	draftOf,
 	draftProblems,
+	globalDefaultLabel,
 	inputOf,
 	isConflict,
 	loadSettings,
@@ -46,13 +48,16 @@ describe('settings data', () => {
 		});
 		expect((await loadSettings(fetchFn, 'gordon'))?.global).toEqual(globalSettings({ autoMerge: false }));
 		expect(global.autoMerge).toBe(true);
-		expect(bodies[0].query).toContain('globalSettings { autoMerge autoMergeConfigured updatedAt updatedBy }');
+		expect(bodies[0].query).toContain(
+			'globalSettings { autoMerge autoMergeConfigured resourceDefaults { cores memory } ' +
+				'coreChoices { name cores default } memoryChoices { name memory default } updatedAt updatedBy }'
+		);
 	});
 
 	it('sends the global settings and answers the stored ones', async () => {
 		const saved = globalSettings({ autoMerge: false, updatedBy: 'eric' });
 		const { bodies, fetchFn } = answering({ updateGlobalSettings: saved });
-		expect(await updateGlobalSettings(fetchFn, false)).toEqual(saved);
+		expect(await updateGlobalSettings(fetchFn, { autoMerge: false })).toEqual(saved);
 		expect(bodies[0].query).toContain('updateGlobalSettings(settings: $settings)');
 		expect(bodies[0].variables).toEqual({ settings: { autoMerge: false } });
 	});
@@ -114,14 +119,14 @@ describe('settings data', () => {
 		expect((await updateSettings(fetchFn, 'gordon', draft, READ_AT)).defaultAgent).toBe('deepseek');
 		expect(bodies[0].variables).toEqual({
 			project: 'gordon',
-			settings: { color: '', defaultAgent: 'deepseek', defaultMode: 'DO', defaultEffort: null, reviewers: ['pr-challenger'], concurrencySlots: 7, fixSuggestions: false, autoMerge: null },
+			settings: { color: '', defaultAgent: 'deepseek', defaultMode: 'DO', defaultEffort: null, reviewers: ['pr-challenger'], concurrencySlots: 7, fixSuggestions: false, autoMerge: null, resourceDefaults: { cores: null, memory: null } },
 			ifUpdatedAt: READ_AT
 		});
 	});
 
 	it('drafts the settings and sends them back unchanged', () => {
 		const draft = draftOf(settings());
-		expect(draft).toEqual({ color: '', defaultAgent: 'gpt-sol', defaultMode: 'DO', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2, fixSuggestions: true, autoMerge: null });
+		expect(draft).toEqual({ color: '', defaultAgent: 'gpt-sol', defaultMode: 'DO', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2, fixSuggestions: true, autoMerge: null, defaultCores: null, defaultMemory: null });
 		expect(changed(draft, settings())).toBe(false);
 		expect(draftOf(settings({ defaultEffort: null })).defaultEffort).toBe('');
 		expect(inputOf(draftOf(settings({ defaultEffort: null }))).defaultEffort).toBeNull();
@@ -233,5 +238,26 @@ describe('settings data', () => {
 		[90, '90 seconds']
 	])('says a timeout of %i seconds as %s', (seconds, label) => {
 		expect(timeoutLabel(seconds)).toBe(label);
+	});
+
+	it('says a single core in the singular', () => {
+		const g = globalSettings({ coreChoices: [{ name: 'small', cores: 1, default: false }] });
+		expect(coreOptions(g)).toEqual([{ name: 'small', size: '1 core', default: false }]);
+	});
+
+	it.each([
+		['cores:8', 'cores:8 (8 cores)'],
+		[null, 'cores:2 (2 cores)'],
+		['cores:99', 'cores:2 (2 cores)']
+	])("labels the global cores default %s, the deployment's for none or an unlisted one, as %s", (name, label) => {
+		expect(globalDefaultLabel(name, coreOptions(globalSettings()))).toBe(label);
+	});
+
+	it('sends the global defaults with the rest of the global settings', async () => {
+		const saved = globalSettings({ resourceDefaults: { cores: 'cores:8', memory: null } });
+		const { bodies, fetchFn } = answering({ updateGlobalSettings: saved });
+		const edit = { autoMerge: true, resourceDefaults: { cores: 'cores:8', memory: null } };
+		expect(await updateGlobalSettings(fetchFn, edit)).toEqual(saved);
+		expect(bodies[0].variables).toEqual({ settings: edit });
 	});
 });

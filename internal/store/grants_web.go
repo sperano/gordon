@@ -192,7 +192,8 @@ func sqlList(values []string) string {
 // new row), the insert of a web command and its row's progress
 // (webInboxColumns), never a stored body, a task's snooze
 // (webSnoozeColumns) and priority (webPriorityColumns), the global chat's
-// Session template (webGlobalSessionColumns), the API tokens
+// Session template (webGlobalSessionColumns), the cores and memory
+// defaults of the settings (webResourceDefaultColumns), the API tokens
 // (webTokenInsert, webTokenUpdate), the tags (webTagInsert,
 // webTagUpdate, webTaskTagInsert), the creation of a project's chat task
 // (projectChatFunction), and the notifications' read mark
@@ -213,6 +214,10 @@ func webGrants(name, revoke, usage string) []string {
 		// writes, through the same code (settings.Apply).
 		"GRANT UPDATE (" + receiverSettingsColumns + ") ON project_settings TO " + role,
 		"GRANT UPDATE (" + globalSettingsUpdate + ") ON global_settings TO " + role,
+		// The cores and memory defaults, which only the web app's
+		// settings page edits: the receiver keeps them.
+		"GRANT UPDATE (" + webResourceDefaultColumns + ") ON project_settings TO " + role,
+		"GRANT UPDATE (" + webResourceDefaultColumns + ") ON global_settings TO " + role,
 		"GRANT UPDATE (" + webDescriptionColumns + ") ON tasks TO " + role,
 		"GRANT UPDATE (" + webPriorityColumns + ") ON tasks TO " + role,
 		"GRANT UPDATE (" + webGlobalSessionColumns + ") ON global_session TO " + role,

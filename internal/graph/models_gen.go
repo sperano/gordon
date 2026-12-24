@@ -288,7 +288,7 @@ type CoreChoice struct {
 	Name string `json:"name"`
 	// The whole CPU cores its runs request.
 	Cores int `json:"cores"`
-	// Whether it is the default (default_cores): the one a task's runs take without a choice of their own.
+	// Whether it is the default: the one a task's runs take without a choice of their own (on a task or a new task, its project's default, else the global one, else the deployment's default_cores; in globalSettings, the deployment's).
 	Default bool `json:"default"`
 }
 
@@ -353,8 +353,14 @@ type GlobalSettings struct {
 	// Whether a new task whose creation does not say takes auto merge, in every project whose own setting is null.
 	AutoMerge bool `json:"autoMerge"`
 	// Whether the trusted auto-merge label and its creator are configured: without them no task takes auto merge, whatever the settings say.
-	AutoMergeConfigured bool      `json:"autoMergeConfigured"`
-	UpdatedAt           time.Time `json:"updatedAt"`
+	AutoMergeConfigured bool `json:"autoMergeConfigured"`
+	// The cores and memory defaults of every project whose own are null; each null leaves the deployment's default (the choice whose default is true in coreChoices, memoryChoices) to decide.
+	ResourceDefaults *ResourceDefaults `json:"resourceDefaults"`
+	// The configured cores choices a default may name, fewest cores first (then by name), the deployment's default marked; empty when the deployment gives the web app none.
+	CoreChoices []CoreChoice `json:"coreChoices"`
+	// The configured memory limit choices a default may name, smallest first (then by name), the deployment's default marked; empty when the deployment gives the web app none.
+	MemoryChoices []MemoryChoice `json:"memoryChoices"`
+	UpdatedAt     time.Time      `json:"updatedAt"`
 	// Who last edited them; null for settings nobody edited.
 	UpdatedBy *string `json:"updatedBy,omitempty"`
 }
@@ -362,6 +368,8 @@ type GlobalSettings struct {
 // The settings that are no project's, as an edit replaces them.
 type GlobalSettingsInput struct {
 	AutoMerge bool `json:"autoMerge"`
+	// The cores and memory defaults, each null leaving the deployment's default to decide; null keeps the stored ones.
+	ResourceDefaults *ResourceDefaultsInput `json:"resourceDefaults,omitempty"`
 }
 
 type GraphEdge struct {
@@ -402,7 +410,7 @@ type MemoryChoice struct {
 	Name string `json:"name"`
 	// The memory limit of its runs, a Kubernetes quantity (8Gi).
 	Memory string `json:"memory"`
-	// Whether it is the default (default_memory): the one a task's runs take without a choice of their own.
+	// Whether it is the default: the one a task's runs take without a choice of their own (on a task or a new task, its project's default, else the global one, else the deployment's default_memory; in globalSettings, the deployment's).
 	Default bool `json:"default"`
 }
 
@@ -661,6 +669,8 @@ type ProjectSettings struct {
 	FixSuggestions bool `json:"fixSuggestions"`
 	// The project's auto-merge setting; null follows the global one.
 	AutoMerge *bool `json:"autoMerge,omitempty"`
+	// The project's cores and memory defaults; each null follows the global setting.
+	ResourceDefaults *ResourceDefaults `json:"resourceDefaults"`
 	// When the settings were last written: what updateProjectSettings takes as ifUpdatedAt.
 	UpdatedAt time.Time `json:"updatedAt"`
 	// Who last edited them; null for settings nobody edited since the worker seeded them.
@@ -686,6 +696,8 @@ type ProjectSettingsInput struct {
 	FixSuggestions bool `json:"fixSuggestions"`
 	// Whether a new task whose creation does not say takes auto merge, from the web app or an agent alike; null follows the global setting (globalSettings.autoMerge).
 	AutoMerge *bool `json:"autoMerge,omitempty"`
+	// The project's cores and memory defaults, each null following the global setting (globalSettings.resourceDefaults); null keeps the stored ones.
+	ResourceDefaults *ResourceDefaultsInput `json:"resourceDefaults,omitempty"`
 }
 
 // The project settings page.
@@ -787,6 +799,18 @@ type Relations struct {
 	BlockedBy []TaskSummary `json:"blockedBy"`
 	Blocking  []TaskSummary `json:"blocking"`
 	Related   []TaskSummary `json:"related"`
+}
+
+// The cores and memory defaults of the project or global settings: each the name of a configured choice, null for none.
+type ResourceDefaults struct {
+	Cores  *string `json:"cores,omitempty"`
+	Memory *string `json:"memory,omitempty"`
+}
+
+// The cores and memory defaults of a settings edit: each the name of a configured choice (globalSettings' coreChoices, memoryChoices), null for none; a name that is none of them is refused.
+type ResourceDefaultsInput struct {
+	Cores  *string `json:"cores,omitempty"`
+	Memory *string `json:"memory,omitempty"`
 }
 
 // A Kelos run of a task: its current generation's state.

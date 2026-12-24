@@ -19,9 +19,14 @@ var ErrNoGlobalSettings = errors.New("no global settings row")
 
 // GlobalSettings are the owner's settings that are no project's (the
 // global_settings row): AutoMerge is the auto-merge default of every
-// project whose own (ProjectSettings.AutoMerge) is unset.
+// project whose own (ProjectSettings.AutoMerge) is unset, Resources the
+// cores and memory defaults of every project whose own are unset.
 type GlobalSettings struct {
 	AutoMerge bool
+	// Resources are always set by a read; a write leaves the stored ones
+	// as they are when nil (the /v2/ route, which does not know the
+	// configured choices).
+	Resources *ResourceDefaults
 	// UpdatedAt is set by the store; writes ignore it.
 	UpdatedAt time.Time
 	// UpdatedBy is who made the last edit, empty for a row never edited;
@@ -29,11 +34,12 @@ type GlobalSettings struct {
 	UpdatedBy string
 }
 
-const globalSettingsColumns = `auto_merge, updated_at, coalesce(updated_by, '')`
+const globalSettingsColumns = `auto_merge, coalesce(default_cores, ''), coalesce(default_memory, ''), updated_at,
+	coalesce(updated_by, '')`
 
 func scanGlobalSettings(row pgx.Row) (GlobalSettings, error) {
-	var g GlobalSettings
-	err := row.Scan(&g.AutoMerge, &g.UpdatedAt, &g.UpdatedBy)
+	g := GlobalSettings{Resources: &ResourceDefaults{}}
+	err := row.Scan(&g.AutoMerge, &g.Resources.Cores, &g.Resources.Memory, &g.UpdatedAt, &g.UpdatedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return GlobalSettings{}, ErrNoGlobalSettings
 	}
@@ -47,14 +53,21 @@ func (s *Store) GlobalSettings(ctx context.Context) (GlobalSettings, error) {
 
 // UpdateGlobalSettings replaces the global settings with g and returns
 // the stored row, recording g.UpdatedBy as its editor; ErrNoEditor
-// without one.
+// without one. A nil g.Resources keeps the stored cores and memory
+// defaults.
 func (s *Store) UpdateGlobalSettings(ctx context.Context, g GlobalSettings) (GlobalSettings, error) {
 	if g.UpdatedBy == "" {
 		return GlobalSettings{}, ErrNoEditor
 	}
+	if g.Resources == nil {
+		return scanGlobalSettings(s.pool.QueryRow(ctx, `UPDATE global_settings
+			SET auto_merge = $1, updated_at = now(), updated_by = $2 RETURNING `+globalSettingsColumns,
+			g.AutoMerge, g.UpdatedBy))
+	}
 	return scanGlobalSettings(s.pool.QueryRow(ctx, `UPDATE global_settings
-		SET auto_merge = $1, updated_at = now(), updated_by = $2 RETURNING `+globalSettingsColumns,
-		g.AutoMerge, g.UpdatedBy))
+		SET auto_merge = $1, default_cores = nullif($3, ''), default_memory = nullif($4, ''), updated_at = now(),
+			updated_by = $2 RETURNING `+globalSettingsColumns,
+		g.AutoMerge, g.UpdatedBy, g.Resources.Cores, g.Resources.Memory))
 }
 
 // AutoMergeDefault is whether a new task of project takes the trusted
