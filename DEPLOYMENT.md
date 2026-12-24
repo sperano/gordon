@@ -1718,9 +1718,10 @@ omitted, for none; `values-hollingsworth.yaml` sets `50` and `4`).
   `setFixSuggestions(id, key, on: false)`), and for the new tasks of a
   project with its `fix_suggestions` setting (`PUT
   /v2/projects/{name}/settings`, "Project settings"), which changes no
-  existing task's flag. The `kelos:fix-suggestions` pull request label,
-  and `policy.fix_suggestions_label`, are no longer read: adding or
-  removing the label changes nothing.
+  existing task's flag. The `kelos:fix-suggestions` pull request label is
+  deleted from the repositories, and `policy.fix_suggestions_label` is
+  no longer read: a label of that name, put back by hand, changes
+  nothing.
 - **Reviews** (`pr-review`): once a review run is submitted, Gordon's older
   runs of the same pull request and reviewer are cancelled (a queued
   submission is never created) and the unfinished review Tasks of that
@@ -1777,9 +1778,9 @@ omitted, for none; `values-hollingsworth.yaml` sets `50` and `4`).
   repository: ignored`), so the run is the project's default agent's, with
   no cores or memory selected and suggestions not counted, as on a pull request
   linked to no task. The
-  `kelos:<variant>` labels agents put on their pull requests, and
-  `policy.variant_label_prefix`, are not read: two of them are no
-  conflict.
+  retired `kelos:<variant>` pull request labels (deleted from the
+  repositories) and `policy.variant_label_prefix` are not read: two of
+  them on a pull request are no conflict.
 - **Failed PR runs**: a Failed `pr-followup` or `pr-conflict` run gets a
   failure notice on its pull request (its
   Task's status message and the link to its task's page only on a private repository).
