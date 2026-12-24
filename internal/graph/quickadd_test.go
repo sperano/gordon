@@ -129,7 +129,8 @@ func TestParseQuickAddAutoMergeByDefault(t *testing.T) {
 
 // TestParseQuickAddKeepsItsAutoMergeTokenUnresolved: a line the router
 // does not resolve (no project, or a refusal) still reports the
-// auto-merge its *auto-merge token chose.
+// auto-merge its token chose: *auto-merge on, and *no-auto-merge off
+// although the project defaults to on.
 func TestParseQuickAddKeepsItsAutoMergeTokenUnresolved(t *testing.T) {
 	wantData(t, run(t, settingsStore(), `{ parseQuickAdd(line: "T *auto-merge") { autoMerge ok } }`),
 		`{"parseQuickAdd":{"autoMerge":true,"ok":false}}`)
@@ -139,6 +140,8 @@ func TestParseQuickAddKeepsItsAutoMergeTokenUnresolved(t *testing.T) {
 	s.Settings["gordon"] = gordon
 	wantData(t, run(t, s, `{ parseQuickAdd(line: "T *auto-merge", project: "gordon") { autoMerge ok problems } }`),
 		`{"parseQuickAdd":{"autoMerge":true,"ok":false,"problems":["no agent \"retired\""]}}`)
+	wantData(t, run(t, s, `{ parseQuickAdd(line: "T *no-auto-merge", project: "gordon") { autoMerge ok problems } }`),
+		`{"parseQuickAdd":{"autoMerge":false,"ok":false,"problems":["no agent \"retired\""]}}`)
 }
 
 func TestParseQuickAddWithoutAProject(t *testing.T) {
