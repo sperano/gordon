@@ -5,6 +5,7 @@ import SettingsPage from './SettingsPage.svelte';
 import type { SettingsPage as Page } from './settings';
 import { askLane, fakeApi, page, READ_AT, SAVED_AT, settings } from './settings.fixture';
 import { fakeTokensApi } from './apitokens.fixture';
+import { globalChat } from './globalchat.fixture';
 
 const NOW = Date.parse('2026-12-07T13:00:00Z');
 
@@ -91,6 +92,24 @@ describe('SettingsPage', () => {
 		expect(document.getElementById('global')!.querySelector('h2')!.textContent).toBe('Global settings');
 		expect(document.getElementById('sidebar')!.querySelector('h2')!.textContent).toBe('Sidebar');
 		expect(document.getElementById('api-tokens')!.querySelector('h2')!.textContent).toBe('API tokens');
+	});
+
+	it('links the global chat and tags sections when both are shown, in the page\'s order', async () => {
+		const chat = { load: vi.fn(async () => globalChat()), setTemplate: vi.fn() };
+		const tags = { list: vi.fn(async () => []), set: vi.fn(), update: vi.fn(), remove: vi.fn() };
+		render(SettingsPage, { project: 'gordon', api: fakeApi(page()).api, tokens: fakeTokensApi().api, now: () => NOW, globalChat: chat, tags });
+		await settle();
+		const nav = screen.getByRole('navigation', { name: 'Settings sections' });
+		expect(within(nav).getAllByRole('link').map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
+			['Project settings', '#project'],
+			['Global settings', '#global'],
+			['Global chat', '#global-chat'],
+			['Tags', '#tags'],
+			['Sidebar', '#sidebar'],
+			['API tokens', '#api-tokens']
+		]);
+		expect(document.getElementById('global-chat')!.querySelector('h2')!.textContent).toBe('Global chat');
+		expect(document.getElementById('tags')!.querySelector('h2')!.textContent).toBe('Tags');
 	});
 
 	it('shows the section the address names once the page is read', async () => {
