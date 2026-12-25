@@ -74,7 +74,7 @@ async function openWith(
     description,
     format: "MARKDOWN",
     onsave,
-    paste: { task: "5", api, attached: 0, onattached },
+    paste: { task: "5", api, attached: [], onattached },
   });
   await fireEvent.click(
     screen.getByRole("button", { name: "Edit description" }),
@@ -256,7 +256,7 @@ describe("TaskDescription images", () => {
       format: "MARKDOWN",
       attachments: held,
       onsave: vi.fn(async () => {}),
-      paste: { task: "5", api, attached: held.length },
+      paste: { task: "5", api, attached: held.map((a) => a.id) },
     });
     await fireEvent.click(
       screen.getByRole("button", { name: "Edit description" }),
@@ -287,7 +287,7 @@ describe("TaskDescription images", () => {
       format: "MARKDOWN",
       attachments: held,
       onsave: vi.fn(async () => {}),
-      paste: { task: "5", api, attached: held.length },
+      paste: { task: "5", api, attached: held.map((a) => a.id) },
     });
     await fireEvent.click(
       screen.getByRole("button", { name: "Edit description" }),

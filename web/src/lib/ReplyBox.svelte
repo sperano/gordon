@@ -96,6 +96,8 @@
 		settext: (t) => (text = t),
 		onproblem: (p) => (problem = p)
 	});
+	// The task's attachments read again: those pasted here and listed now count only once.
+	$effect(() => files.seen(paste));
 	const mode = $derived(chosen && modes.includes(chosen) ? chosen : defaultMode(modes));
 	const askOff = $derived(modes.length > 0 && !modes.includes('ASK'));
 

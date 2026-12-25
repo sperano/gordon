@@ -37,6 +37,8 @@
 		settext: (t) => (text = t),
 		onproblem: (p) => (problem = p)
 	});
+	// The task's attachments read again: those pasted here and listed now count only once.
+	$effect(() => files.seen(paste));
 	const shown = $derived(description !== null && description.trim() !== '');
 	const blocks = $derived(
 		format === 'MARKDOWN' && description !== null

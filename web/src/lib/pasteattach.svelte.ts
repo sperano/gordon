@@ -12,8 +12,8 @@ import { uploadProblem } from './uploads';
 export interface PasteTarget {
 	task: string;
 	api: AttachApi;
-	/** How many attachments the task holds: a pasted file is counted beside them and the files being attached (uploadProblem). */
-	attached: number;
+	/** The ids of the attachments the task holds, as last read: a pasted file is counted beside them, the files being attached and those attached since (uploadProblem). */
+	attached: readonly string[];
 	/** Called once an upload was stored, whether or not the attach answered: the attachments are read again. */
 	onattached?: () => void;
 }
@@ -29,6 +29,9 @@ export interface PasteField {
 export class PastedFiles {
 	/** How many pasted files are being attached, or wait to be. */
 	pasting = $state(0);
+	/** The attachments pasted files were stored as, on #task, that its attachments did not list yet: until they are read again, a paste counts them too. */
+	#stored = new Set<string>();
+	#task = '';
 	/** Tells the placeholders of pasted images apart. */
 	#next = 0;
 	readonly #field: PasteField;
@@ -48,8 +51,26 @@ export class PastedFiles {
 		}
 		e.preventDefault();
 		this.#field.onproblem(undefined);
-		for (const queued of this.#hold(files, target.attached + this.pasting, e.currentTarget.selectionStart)) {
+		this.seen(target);
+		const count = target.attached.length + this.#stored.size + this.pasting;
+		for (const queued of this.#hold(files, count, e.currentTarget.selectionStart)) {
 			await this.#attachOne(target, queued);
+		}
+	}
+
+	/** Forgets the stored attachments target lists now (or all of them, for another task):
+	 * call it whenever target is read again, so one deleted since is no longer counted. */
+	seen(target: PasteTarget | undefined) {
+		if (!target) {
+			return;
+		}
+		if (target.task !== this.#task) {
+			this.#task = target.task;
+			this.#stored.clear();
+			return;
+		}
+		for (const id of target.attached) {
+			this.#stored.delete(id);
 		}
 	}
 
@@ -82,6 +103,9 @@ export class PastedFiles {
 			const receipt = await to.api.upload(file);
 			sent = true;
 			const [stored] = await to.api.attach(to.task, [receipt.id]);
+			if (stored && to.task === this.#task) {
+				this.#stored.add(stored.id);
+			}
 			if (stored && slot !== '') {
 				ref = attachmentImage(stored.fileName, stored.id);
 			}

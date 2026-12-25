@@ -225,7 +225,7 @@
 			? {
 					task: page.task.id,
 					api: attach,
-					attached: page.side.attachments.length,
+					attached: page.side.attachments.map((a) => a.id),
 					onattached: () => page && refreshSide(page)
 				}
 			: undefined
