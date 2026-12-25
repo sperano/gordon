@@ -7,6 +7,7 @@ receiver alert_firings none
 receiver api_tokens none
 receiver ask_drafts none
 receiver builder_probes none
+receiver chat_reads none
 receiver decisions none
 receiver doing_entries none
 receiver github_rate_limit_readings none
@@ -69,6 +70,9 @@ web api_tokens INSERT expires_at, name, owner, token_hash; not created_at, id, l
 web api_tokens UPDATE last_used_at, revoked_at; not created_at, expires_at, id, name, owner, token_hash
 web ask_drafts SELECT all
 web builder_probes SELECT all
+web chat_reads SELECT all
+web chat_reads INSERT read_through, task_id; not read_at
+web chat_reads UPDATE read_at, read_through; not task_id
 web decisions none
 web doing_entries none
 web github_rate_limit_readings none
@@ -168,6 +172,7 @@ worker builder_probes SELECT all
 worker builder_probes INSERT all
 worker builder_probes UPDATE address, checked_at, error, since, state, workers; not platform
 worker builder_probes DELETE
+worker chat_reads none
 worker decisions SELECT all
 worker decisions INSERT all
 worker doing_entries SELECT all

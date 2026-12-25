@@ -1,6 +1,7 @@
 // The inbox page's data: who needs the owner, from Gordon's own tables
 // (the web API's inbox query) instead of Vigie's polling.
 import { graphql, type Fetch } from './api';
+import { UNREAD_CHAT_FIELDS, type UnreadChat } from './chatreads';
 import { ACCOUNT_LIMIT_FIELDS, needingYou, type AccountLimit } from './limits';
 import type { PullRequest } from './thread';
 
@@ -11,6 +12,7 @@ export const INBOX_QUERY = `query Inbox {
     readyToMerge { ...InboxTask }
     review { ...InboxTask }
     readyToMergePullRequests { task pullRequests { repository number url } }
+    unreadChats { ${UNREAD_CHAT_FIELDS} }
   }
   accountLimits { ${ACCOUNT_LIMIT_FIELDS} }
 }
@@ -65,6 +67,7 @@ interface InboxAnswer {
 	readyToMerge: InboxTask[];
 	review: InboxTask[];
 	readyToMergePullRequests: TaskPullRequests[];
+	unreadChats: UnreadChat[];
 }
 
 export interface Inbox {
@@ -74,6 +77,8 @@ export interface Inbox {
 	/** In review, the pull request's head ready to merge. */
 	readyToMerge: InboxTask[];
 	review: InboxTask[];
+	/** The chats with agent replies the owner has not read, the most recent reply first. */
+	unreadChats: UnreadChat[];
 	/** The agents' subscription accounts: a limited one in use needs the owner. */
 	accounts: AccountLimit[];
 }
@@ -144,8 +149,8 @@ export function age(at: string, now: number): string {
 
 export const APP_TITLE = 'gordon';
 
-/** The tab's title: the count of tasks and limited accounts in use
- * needing the owner in front, as Vigie's tab showed it, so a background
+/** The tab's title: the count of tasks, unread chats and limited
+ * accounts in use needing the owner in front, as Vigie's tab showed it, so a background
  * tab tells at a glance. */
 export function inboxTitle(inbox: Inbox | undefined): string {
 	const count = inbox
@@ -153,6 +158,7 @@ export function inboxTitle(inbox: Inbox | undefined): string {
 			inbox.awaitingApproval.length +
 			inbox.readyToMerge.length +
 			inbox.review.length +
+			inbox.unreadChats.length +
 			needingYou(inbox.accounts).length
 		: 0;
 	return count > 0 ? `(${count}) ${APP_TITLE}` : APP_TITLE;

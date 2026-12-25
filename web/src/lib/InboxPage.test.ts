@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import InboxPage from './InboxPage.svelte';
 import { inboxTitle, type Inbox as InboxData } from './inbox';
+import { unreadChat } from './chatreads.fixture';
 import { task } from './inbox.fixture';
 import { account, limitWindow } from './limits.fixture';
 
@@ -23,6 +24,7 @@ const FULL: InboxData = {
 		})
 	],
 	review: [task({ id: '9', title: 'Merge me', status: 'REVIEW', effort: 'high', manualSteps: true })],
+	unreadChats: [],
 	accounts: []
 };
 
@@ -201,9 +203,25 @@ describe('InboxPage', () => {
 		expect(document.activeElement?.textContent).toBe('Answer me');
 	});
 
+	it('lists the chats with unread answers, each linking its chat, and counts them in the title', async () => {
+		const chats = [
+			unreadChat({ task: '41', kind: 'GLOBAL_CHAT', project: null, title: 'Global chat', unread: 1 }),
+			unreadChat()
+		];
+		render(InboxPage, { load: loader({ ...FULL, unreadChats: chats }), now: () => NOW, refreshMs: REFRESH });
+		await settle();
+		const rows = within(screen.getByRole('region', { name: 'Unread chat answers' })).getAllByRole('listitem');
+		expect(rows.map((r) => r.querySelector('a')?.getAttribute('href'))).toEqual(['/chat', '/chat/sillage']);
+		expect(rows.map((r) => r.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+			'Global chat 1 new answer 30m ago',
+			'sillage chat 2 new answers 30m ago'
+		]);
+		expect(document.title).toBe('(7) gordon');
+	});
+
 	it('says when nothing needs the owner', async () => {
 		render(InboxPage, {
-			load: loader({ waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], accounts: [] }),
+			load: loader({ waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], unreadChats: [], accounts: [] }),
 			now: () => NOW,
 			refreshMs: REFRESH
 		});
@@ -213,6 +231,7 @@ describe('InboxPage', () => {
 		expect(screen.getByText('No subtask waits for your approval.')).toBeTruthy();
 		expect(screen.getByText('No pull request is ready to merge.')).toBeTruthy();
 		expect(screen.getByText('No pull request waits for your review.')).toBeTruthy();
+		expect(screen.queryByRole('region', { name: 'Unread chat answers' })).toBeNull();
 		expect(screen.queryByText('Reading the inbox…')).toBeNull();
 		expect(document.title).toBe('gordon');
 	});
@@ -226,7 +245,7 @@ describe('InboxPage', () => {
 	});
 
 	it('reads again on each interval, keeps the last answer under an error and clears the error once read', async () => {
-		const updated: InboxData = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: FULL.review, accounts: [] };
+		const updated: InboxData = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: FULL.review, unreadChats: [], accounts: [] };
 		const load = loader(FULL, new Error('Gordon is unreachable'), updated);
 		render(InboxPage, { load, now: () => NOW, refreshMs: REFRESH });
 		await settle();

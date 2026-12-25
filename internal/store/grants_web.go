@@ -40,6 +40,7 @@ var webTables = []string{
 // them).
 var webOwnTables = []string{
 	"api_tokens",
+	"chat_reads",
 	"project_marks",
 }
 
@@ -73,6 +74,14 @@ const (
 const (
 	webMarkInsert = "project, favorite, archived, updated_by"
 	webMarkUpdate = "favorite, archived, updated_at, updated_by"
+)
+
+// Chat read rights of the web role (store.MarkChatRead): it inserts a
+// chat's first mark and moves its mark forward, never its task; no
+// DELETE.
+const (
+	webChatReadInsert = "task_id, read_through"
+	webChatReadUpdate = "read_through, read_at"
 )
 
 // Attachment rights of the web role (store.CopyUploadsUnarchived): it
@@ -225,6 +234,7 @@ func webGrants(name, revoke, usage string) []string {
 		"GRANT SELECT (" + webInboxColumns + ") ON inbox TO " + role,
 		"GRANT SELECT, INSERT (" + webTokenInsert + "), UPDATE (" + webTokenUpdate + ") ON api_tokens TO " + role,
 		"GRANT SELECT, INSERT (" + webMarkInsert + "), UPDATE (" + webMarkUpdate + ") ON project_marks TO " + role,
+		"GRANT SELECT, INSERT (" + webChatReadInsert + "), UPDATE (" + webChatReadUpdate + ") ON chat_reads TO " + role,
 		"GRANT SELECT (" + tagColumns + "), INSERT (" + webTagInsert + "), UPDATE (" + webTagUpdate +
 			"), DELETE ON tags TO " + role,
 		"GRANT SELECT (" + taskTagColumns + "), INSERT (" + webTaskTagInsert + "), DELETE ON task_tags TO " + role,

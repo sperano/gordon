@@ -293,6 +293,9 @@ so that two changes granting different tables edit different lines.
 - `SELECT` and `INSERT` of `page_views`' `route`, `day` and `views`, and
   `UPDATE` of its `views` (a page view counted, `recordPageView`; no
   delete: "Usage report")
+- `SELECT` on `chat_reads`, `INSERT` of its `task_id` and `read_through`
+  and `UPDATE` of its `read_through` and `read_at` (how far the owner read
+  each chat, `markChatRead`; no delete; no other role may touch the table)
 - nothing else (no stored body, no other write)
 - a role distinct from the receiver's and the worker's
 
@@ -2459,7 +2462,7 @@ server do not change.
   cannot run a query or a mutation), at most 64 KiB (413 above with a length; the
   transport's error without one), complexity at most 6000 (each field
   counts one, aliases included, and `transcript` and `runEvents` their
-  limit, `inbox` 800 and its `readyToMergePullRequests` 200, `board` 3600 and its `pullRequests` 1800, `runStreams` 100 and `cost` 200 more: the rows
+  limit, `inbox` 800, its `readyToMergePullRequests` 200 and its `unreadChats` 50, `board` 3600 and its `pullRequests` 1800, `runStreams` 100 and `cost` 200 more: the rows
   they can read; each mutation 1000, so a request holds at most four), 10 s, at most eight requests in flight (503
   `busy`). Introspection is on. The schema is
   `internal/graph/schema.graphqls`, one query per screen: `task(id)` (the
@@ -2486,7 +2489,9 @@ server do not change.
   their status, its 200 most recently changed; neither a snoozed task nor one waiting on you while an
   open task, neither done nor won't do, blocks it; `readyToMergePullRequests`:
   the ready tasks' agent pull requests, read at once, which the inbox links on
-  their rows), `board(project)` (one column per status in schema
+  their rows; `unreadChats`: the chats, the global one and the projects',
+  with agent replies past the owner's read mark, at most 50, the most
+  recent reply first, each with its count of unread replies), `board(project)` (one column per status in schema
   order, each with its `total` and its 200 most recently changed tasks,
   without the tasks awaiting approval,
   `needsApproval`: the open tasks waiting for the owner's go, whatever
@@ -3030,6 +3035,15 @@ marks, notifications, page views); all are the owner's only.
   `internal/pageview/routes.json` is refused (`route must be at most 64
   bytes`, `unknown route: not a page of the web app`), so the table
   holds a fixed set of keys. See "Usage report".
+- **`markChatRead(task, upTo)`**: moves a chat task's read mark to its
+  transcript entry `upTo` (`chat_reads`, v2 migration
+  `202612252155_chat_reads.sql`, written directly: no command) and
+  answers whether it moved: never back, nor past the chat's last entry.
+  Refused for a task that is no chat (`the task is no chat`). The chat's
+  page sends it with its last entry while the tab is visible; the
+  inbox's `unreadChats` lists a chat with an agent reply past the mark.
+  The migration marks every chat read through its last entry, so the
+  replies recorded before it are not listed.
 - **`askLane`** is what Gordon knows of the project's warm pod: the
   routing file's `ask_session` (Session name, agent, turn timeout) and,
   from the transcripts, the last ask sent to it and the last reply it gave

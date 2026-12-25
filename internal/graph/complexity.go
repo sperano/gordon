@@ -60,6 +60,7 @@ func NewConfig(r *Resolver) Config {
 	c := Config{Resolvers: r}
 	c.Complexity.Query.Inbox = func(child int) int { return 1 + child + InboxRows }
 	c.Complexity.Inbox.ReadyToMergePullRequests = func(child int) int { return 1 + child + ReadyPullRequestRows }
+	c.Complexity.Inbox.UnreadChats = func(child int) int { return 1 + child + UnreadChatLimit }
 	c.Complexity.Query.AccountLimits = func(child int) int { return 1 + child + AccountLimitRows }
 	c.Complexity.Query.GithubRateLimits = func(child int) int { return 1 + child + GitHubRateLimitRows }
 	c.Complexity.Query.Board = func(child int, _ *string) int { return 1 + child + BoardRows }
@@ -122,6 +123,7 @@ func weighMutations(c *Config) {
 	m.UpdateTag = func(child int, _, _ string, _ *string) int { return child + CommandCost }
 	m.DeleteTag = func(child int, _ string) int { return child + CommandCost }
 	m.MarkNotificationsRead = func(child int, _ ID, _ *ID) int { return child + CommandCost }
+	m.MarkChatRead = func(child int, _ ID, _ ID) int { return child + CommandCost }
 }
 
 // TranscriptRows is the most rows a transcript page of limit reads: the

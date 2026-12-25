@@ -285,6 +285,7 @@ type ComplexityRoot struct {
 		ReadyToMerge             func(childComplexity int) int
 		ReadyToMergePullRequests func(childComplexity int) int
 		Review                   func(childComplexity int) int
+		UnreadChats              func(childComplexity int) int
 		WaitingOnYou             func(childComplexity int) int
 	}
 
@@ -319,6 +320,7 @@ type ComplexityRoot struct {
 		DeleteTag             func(childComplexity int, name string) int
 		DeleteTask            func(childComplexity int, id ID, key string) int
 		EditDescription       func(childComplexity int, id ID, description string) int
+		MarkChatRead          func(childComplexity int, task ID, upTo ID) int
 		MarkNotificationsRead func(childComplexity int, upTo ID, task *ID) int
 		MergePullRequest      func(childComplexity int, id ID, key string) int
 		MergeWhenGreen        func(childComplexity int, id ID, key string) int
@@ -801,6 +803,15 @@ type ComplexityRoot struct {
 		Next    func(childComplexity int) int
 	}
 
+	UnreadChat struct {
+		Kind        func(childComplexity int) int
+		LastReplyAt func(childComplexity int) int
+		Project     func(childComplexity int) int
+		Task        func(childComplexity int) int
+		Title       func(childComplexity int) int
+		Unread      func(childComplexity int) int
+	}
+
 	UsageWindow struct {
 		ResetsAt    func(childComplexity int) int
 		Type        func(childComplexity int) int
@@ -820,6 +831,7 @@ type BoardResolver interface {
 }
 type InboxResolver interface {
 	ReadyToMergePullRequests(ctx context.Context, obj *Inbox) ([]TaskPullRequests, error)
+	UnreadChats(ctx context.Context, obj *Inbox) ([]UnreadChat, error)
 }
 type MutationResolver interface {
 	StartTask(ctx context.Context, id ID, key string, agent *string) (*CommandReceipt, error)
@@ -867,6 +879,7 @@ type MutationResolver interface {
 	SetMode(ctx context.Context, id ID, key string, mode TaskMode, opsTarget *OpsTarget) (*CommandReceipt, error)
 	OpenProjectChat(ctx context.Context, project string) (*ProjectChat, error)
 	RecordPageView(ctx context.Context, route string) (bool, error)
+	MarkChatRead(ctx context.Context, task ID, upTo ID) (bool, error)
 }
 type QueryResolver interface {
 	Task(ctx context.Context, id ID) (*Task, error)
@@ -1853,6 +1866,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Inbox.Review(childComplexity), true
+	case "Inbox.unreadChats":
+		if e.ComplexityRoot.Inbox.UnreadChats == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Inbox.UnreadChats(childComplexity), true
 	case "Inbox.waitingOnYou":
 		if e.ComplexityRoot.Inbox.WaitingOnYou == nil {
 			break
@@ -2044,6 +2063,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.EditDescription(childComplexity, args["id"].(ID), args["description"].(string)), true
+	case "Mutation.markChatRead":
+		if e.ComplexityRoot.Mutation.MarkChatRead == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_markChatRead_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.MarkChatRead(childComplexity, args["task"].(ID), args["upTo"].(ID)), true
 	case "Mutation.markNotificationsRead":
 		if e.ComplexityRoot.Mutation.MarkNotificationsRead == nil {
 			break
@@ -4447,6 +4477,43 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.TranscriptPage.Next(childComplexity), true
 
+	case "UnreadChat.kind":
+		if e.ComplexityRoot.UnreadChat.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UnreadChat.Kind(childComplexity), true
+	case "UnreadChat.lastReplyAt":
+		if e.ComplexityRoot.UnreadChat.LastReplyAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UnreadChat.LastReplyAt(childComplexity), true
+	case "UnreadChat.project":
+		if e.ComplexityRoot.UnreadChat.Project == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UnreadChat.Project(childComplexity), true
+	case "UnreadChat.task":
+		if e.ComplexityRoot.UnreadChat.Task == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UnreadChat.Task(childComplexity), true
+	case "UnreadChat.title":
+		if e.ComplexityRoot.UnreadChat.Title == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UnreadChat.Title(childComplexity), true
+	case "UnreadChat.unread":
+		if e.ComplexityRoot.UnreadChat.Unread == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UnreadChat.Unread(childComplexity), true
+
 	case "UsageWindow.resetsAt":
 		if e.ComplexityRoot.UsageWindow.ResetsAt == nil {
 			break
@@ -4573,7 +4640,7 @@ func newExecutionContext(
 	}
 }
 
-//go:embed "schema.graphqls" "tokens.graphqls" "projects.graphqls" "builds.graphqls" "snooze.graphqls" "notifications.graphqls" "resources.graphqls" "accounts.graphqls" "priority.graphqls" "tags.graphqls" "pods.graphqls" "globalchat.graphqls" "ops.graphqls" "projectchat.graphqls" "pageviews.graphqls"
+//go:embed "schema.graphqls" "tokens.graphqls" "projects.graphqls" "builds.graphqls" "snooze.graphqls" "notifications.graphqls" "resources.graphqls" "accounts.graphqls" "priority.graphqls" "tags.graphqls" "pods.graphqls" "globalchat.graphqls" "ops.graphqls" "projectchat.graphqls" "pageviews.graphqls" "chatreads.graphqls"
 var sourcesFS embed.FS
 
 func sourceData(filename string) string {
@@ -4600,6 +4667,7 @@ var sources = []*ast.Source{
 	{Name: "ops.graphqls", Input: sourceData("ops.graphqls"), BuiltIn: false},
 	{Name: "projectchat.graphqls", Input: sourceData("projectchat.graphqls"), BuiltIn: false},
 	{Name: "pageviews.graphqls", Input: sourceData("pageviews.graphqls"), BuiltIn: false},
+	{Name: "chatreads.graphqls", Input: sourceData("chatreads.graphqls"), BuiltIn: false},
 }
 var parsedSchema = gqlparser.MustLoadSchema(sources...)
 
@@ -5093,6 +5161,8 @@ func (ec *executionContext) childFields_Inbox(ctx context.Context, field graphql
 		return ec.fieldContext_Inbox_review(ctx, field)
 	case "readyToMergePullRequests":
 		return ec.fieldContext_Inbox_readyToMergePullRequests(ctx, field)
+	case "unreadChats":
+		return ec.fieldContext_Inbox_unreadChats(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Inbox", field.Name)
 }
@@ -5957,6 +6027,24 @@ func (ec *executionContext) childFields_TranscriptPage(ctx context.Context, fiel
 	return nil, fmt.Errorf("no field named %q was found under type TranscriptPage", field.Name)
 }
 
+func (ec *executionContext) childFields_UnreadChat(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "task":
+		return ec.fieldContext_UnreadChat_task(ctx, field)
+	case "kind":
+		return ec.fieldContext_UnreadChat_kind(ctx, field)
+	case "project":
+		return ec.fieldContext_UnreadChat_project(ctx, field)
+	case "title":
+		return ec.fieldContext_UnreadChat_title(ctx, field)
+	case "unread":
+		return ec.fieldContext_UnreadChat_unread(ctx, field)
+	case "lastReplyAt":
+		return ec.fieldContext_UnreadChat_lastReplyAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type UnreadChat", field.Name)
+}
+
 func (ec *executionContext) childFields_UsageWindow(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "type":
@@ -6348,6 +6436,28 @@ func (ec *executionContext) field_Mutation_editDescription_args(ctx context.Cont
 		return nil, err
 	}
 	args["description"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_markChatRead_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "task",
+		func(ctx context.Context, v any) (ID, error) {
+			return ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["task"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "upTo",
+		func(ctx context.Context, v any) (ID, error) {
+			return ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["upTo"] = arg1
 	return args, nil
 }
 
@@ -11304,6 +11414,38 @@ func (ec *executionContext) fieldContext_Inbox_readyToMergePullRequests(_ contex
 	return fc, nil
 }
 
+func (ec *executionContext) _Inbox_unreadChats(ctx context.Context, field graphql.CollectedField, obj *Inbox) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Inbox_unreadChats(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Inbox().UnreadChats(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []UnreadChat) graphql.Marshaler {
+			return ec.marshalNUnreadChat2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐUnreadChatᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Inbox_unreadChats(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Inbox",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_UnreadChat(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _LimitWindow_type(ctx context.Context, field graphql.CollectedField, obj *LimitWindow) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -13582,6 +13724,50 @@ func (ec *executionContext) fieldContext_Mutation_recordPageView(ctx context.Con
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_recordPageView_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_markChatRead(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_markChatRead(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().MarkChatRead(ctx, fc.Args["task"].(ID), fc.Args["upTo"].(ID))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_markChatRead(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_markChatRead_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -21886,6 +22072,144 @@ func (ec *executionContext) fieldContext_TranscriptPage_next(_ context.Context, 
 	return graphql.NewScalarFieldContext("TranscriptPage", field, false, false, "ID")
 }
 
+func (ec *executionContext) _UnreadChat_task(ctx context.Context, field graphql.CollectedField, obj *UnreadChat) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_UnreadChat_task(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Task, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ID) graphql.Marshaler {
+			return ec.marshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_UnreadChat_task(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("UnreadChat", field, false, false, "ID")
+}
+
+func (ec *executionContext) _UnreadChat_kind(ctx context.Context, field graphql.CollectedField, obj *UnreadChat) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_UnreadChat_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v TaskKind) graphql.Marshaler {
+			return ec.marshalNTaskKind2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_UnreadChat_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("UnreadChat", field, false, false, "TaskKind")
+}
+
+func (ec *executionContext) _UnreadChat_project(ctx context.Context, field graphql.CollectedField, obj *UnreadChat) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_UnreadChat_project(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Project, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_UnreadChat_project(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("UnreadChat", field, false, false, "String")
+}
+
+func (ec *executionContext) _UnreadChat_title(ctx context.Context, field graphql.CollectedField, obj *UnreadChat) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_UnreadChat_title(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Title, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_UnreadChat_title(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("UnreadChat", field, false, false, "String")
+}
+
+func (ec *executionContext) _UnreadChat_unread(ctx context.Context, field graphql.CollectedField, obj *UnreadChat) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_UnreadChat_unread(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Unread, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_UnreadChat_unread(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("UnreadChat", field, false, false, "Int")
+}
+
+func (ec *executionContext) _UnreadChat_lastReplyAt(ctx context.Context, field graphql.CollectedField, obj *UnreadChat) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_UnreadChat_lastReplyAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LastReplyAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_UnreadChat_lastReplyAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("UnreadChat", field, false, false, "Time")
+}
+
 func (ec *executionContext) _UsageWindow_type(ctx context.Context, field graphql.CollectedField, obj *UsageWindow) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -25159,6 +25483,12 @@ func (ec *executionContext) _Inbox(ctx context.Context, sel ast.SelectionSet, ob
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Inbox_readyToMergePullRequests(ctx, field, obj)
 				})
+		case "unreadChats":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Inbox_unreadChats(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -25640,6 +25970,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "recordPageView":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_recordPageView(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "markChatRead":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_markChatRead(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -28486,6 +28823,64 @@ func (ec *executionContext) _TranscriptPage(ctx context.Context, sel ast.Selecti
 	return out
 }
 
+var unreadChatImplementors = []string{"UnreadChat"}
+
+func (ec *executionContext) _UnreadChat(ctx context.Context, sel ast.SelectionSet, obj *UnreadChat) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, unreadChatImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("UnreadChat")
+		case "task":
+			out.Values[i] = ec._UnreadChat_task(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "kind":
+			out.Values[i] = ec._UnreadChat_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "project":
+			out.Values[i] = ec._UnreadChat_project(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "title":
+			out.Values[i] = ec._UnreadChat_title(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "unread":
+			out.Values[i] = ec._UnreadChat_unread(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "lastReplyAt":
+			out.Values[i] = ec._UnreadChat_lastReplyAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var usageWindowImplementors = []string{"UsageWindow"}
 
 func (ec *executionContext) _UsageWindow(ctx context.Context, sel ast.SelectionSet, obj *UsageWindow) graphql.Marshaler {
@@ -30319,6 +30714,26 @@ func (ec *executionContext) marshalNTranscriptPage2ᚖgithubᚗcomᚋsperanoᚋg
 		return graphql.Null
 	}
 	return ec._TranscriptPage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNUnreadChat2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐUnreadChat(ctx context.Context, sel ast.SelectionSet, v UnreadChat) graphql.Marshaler {
+	return ec._UnreadChat(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNUnreadChat2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐUnreadChatᚄ(ctx context.Context, sel ast.SelectionSet, v []UnreadChat) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNUnreadChat2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐUnreadChat(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) unmarshalNUsageState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐUsageState(ctx context.Context, v any) (UsageState, error) {

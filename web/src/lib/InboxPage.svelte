@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import InboxSection from './InboxSection.svelte';
 	import LimitedAccounts from './LimitedAccounts.svelte';
+	import UnreadChats from './UnreadChats.svelte';
 	import { inboxTitle, REFRESH_MS, type Inbox } from './inbox';
 	import { forget, navigate, remember, ROW_LINK } from './keynav';
 
@@ -100,6 +101,7 @@
 			empty="Nothing is waiting on you."
 			now={readAt}
 		/>
+		<UnreadChats chats={inbox.unreadChats} now={readAt} />
 		<InboxSection
 			heading="Waiting for approval"
 			tone="needs-approval"

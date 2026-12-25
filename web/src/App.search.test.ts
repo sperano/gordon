@@ -13,7 +13,7 @@ const loadChatProjects = async (): Promise<string[]> => [];
 // read from search.ts so a page asking for only 50 fails.
 const WIRE_LIMIT = 51;
 
-const EMPTY = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], accounts: [] };
+const EMPTY = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], unreadChats: [], accounts: [] };
 
 function mount(pathname: string, search = '', fetchFn?: Fetch) {
 	const go = vi.fn();

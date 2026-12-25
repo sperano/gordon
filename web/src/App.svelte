@@ -36,6 +36,7 @@
 	import { chatHref, projectChatApi } from './lib/projectchat';
 	import { isShortcut } from './lib/dialog';
 	import { loadInbox, type Inbox } from './lib/inbox';
+	import { markChatReadApi } from './lib/chatreads';
 	import { loadLimits as readLimits, type HeaderLimits } from './lib/limits';
 	import { newProjectApi } from './lib/newproject';
 	import { newTaskApi } from './lib/newtask';
@@ -234,6 +235,7 @@
 	const tags = $derived(tagsApi(fetchFn));
 	const globalChat = $derived(globalChatApi(fetchFn));
 	const projectChats = $derived(projectChatApi(fetchFn));
+	const markChatRead = $derived(markChatReadApi(fetchFn));
 	let adding = $state(false);
 	/** Project colors saved since the sidebar made its one page-load read. */
 	let projectColors = $state<ReadonlyMap<string, string>>(new Map());
@@ -375,6 +377,7 @@
 		onproject={(project) => (loadedProject = project)}
 		{globalChat}
 		{projectChats}
+		{markChatRead}
 	/>
 {/snippet}
 

@@ -21,6 +21,7 @@
 	import ProjectChatHeader from './ProjectChatHeader.svelte';
 	import { SWITCH_POLL_MS, type GlobalChatApi } from './globalchat';
 	import type { ProjectChatApi } from './projectchat';
+	import { ChatReadMarker, type MarkChatRead } from './chatreads';
 	import ReplyBox from './ReplyBox.svelte';
 	import TaskDescription from './TaskDescription.svelte';
 	import type { DescriptionsApi } from './description';
@@ -154,6 +155,8 @@
 		globalChat?: GlobalChatApi;
 		/** Reads a project chat's Session for its header. */
 		projectChats?: ProjectChatApi;
+		/** Marks a chat read through its last entry while the tab is visible; without it a chat is not marked. */
+		markChatRead?: MarkChatRead;
 		/** How often that header reads the Session again while it switches templates. */
 		switchPollMs?: number;
 		/** Where the owner's choice to hide the pull request notices is kept (localStorage). */
@@ -187,6 +190,7 @@
 		onproject,
 		globalChat,
 		projectChats,
+		markChatRead,
 		switchPollMs = SWITCH_POLL_MS,
 		store = localStore()
 	}: Props = $props();
@@ -213,6 +217,8 @@
 	}
 	// svelte-ignore state_referenced_locally
 	const outbox = new Outbox(newKey);
+	// svelte-ignore state_referenced_locally
+	const chatReads = markChatRead ? new ChatReadMarker(markChatRead) : undefined;
 
 	let page = $state<ThreadState | undefined>();
 	/** A chat task, the global chat's or a project's: its page hides what a project's task has. */
@@ -632,6 +638,15 @@
 	onMount(() => {
 		const tick = setInterval(() => (clock = now()), clockMs);
 		return () => clearInterval(tick);
+	});
+
+	onMount(() => chatReads?.attach());
+
+	// A chat's answers are read once its page shows them.
+	$effect(() => {
+		if (chatReads && page && chat) {
+			chatReads.seen(page.task.id, page.entries);
+		}
 	});
 
 	$effect(() => {

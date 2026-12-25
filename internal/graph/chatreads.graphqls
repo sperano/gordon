@@ -1,0 +1,37 @@
+# The chats' unread answers: how far the owner has read each chat (the
+# global chat's task, a project's) on its page, and the chats whose
+# agent replied since, which the inbox lists.
+
+extend type Inbox {
+  """
+  The chats with agent replies the owner has not read on the chat's
+  page yet, the one with the most recent reply first.
+  """
+  unreadChats: [UnreadChat!]!
+}
+
+"A chat with replies the owner has not read."
+type UnreadChat {
+  "The chat task's Gordon id."
+  task: ID!
+  "GLOBAL_CHAT or PROJECT_CHAT."
+  kind: TaskKind!
+  "The project whose chat it is; null for the global chat."
+  project: String
+  "The chat task's title."
+  title: String!
+  "How many agent replies the owner has not read."
+  unread: Int!
+  "When the newest of them was recorded."
+  lastReplyAt: Time!
+}
+
+extend type Mutation {
+  """
+  Marks the chat task's replies read up to its transcript entry upTo,
+  the last one its page shows, and answers whether the mark moved: it
+  never moves back, nor past the chat's last entry. Refused for a task
+  that is no chat.
+  """
+  markChatRead(task: ID!, upTo: ID!): Boolean!
+}
