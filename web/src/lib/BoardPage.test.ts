@@ -216,6 +216,26 @@ describe('BoardPage', () => {
 		expect(card('plain task').style.borderColor).toBe('');
 	});
 
+	it("names each card's project on the every-project board", async () => {
+		const tasks = [
+			summary({ id: '50', project: 'vigie', title: 'vigie task' }),
+			summary({ id: '51', project: 'gordon', title: 'gordon task', status: 'RUNNING' }),
+			summary({ id: '52', project: 'sillage', title: 'sillage proposal', awaitingApproval: true })
+		];
+		renderPage({ load: loader(boardPage(board(tasks, [], null))), project: null });
+		await settle();
+		expect(card('vigie task').querySelector('[title="Project"]')?.textContent).toBe('vigie');
+		expect(card('gordon task').querySelector('[title="Project"]')?.textContent).toBe('gordon');
+		const proposal = within(column('needs approval')).getByRole('listitem');
+		expect(proposal.querySelector('[title="Project"]')?.textContent).toBe('sillage');
+	});
+
+	it("names no project on a project's board", async () => {
+		renderPage();
+		await settle();
+		expect(card('Plan it').querySelector('[title="Project"]')).toBeNull();
+	});
+
 	it('says when a column holds fewer tasks than its total', async () => {
 		const b = board([BACKLOG]);
 		b.columns[0].total = 250;

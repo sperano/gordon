@@ -10,6 +10,7 @@ function card(priority: TaskPriority | null) {
     parent: undefined,
     pullRequests: [],
     projectColor: "",
+    showProject: false,
     now: Date.parse("2026-12-06T12:00:00Z"),
     sending: false,
     ondragstart: () => {},
@@ -41,6 +42,7 @@ describe("BoardCard tags", () => {
       parent: undefined,
       pullRequests: [],
       projectColor: "",
+      showProject: false,
       now: Date.parse("2026-12-06T12:00:00Z"),
       sending: false,
       ondragstart: () => {},
@@ -63,6 +65,7 @@ describe("BoardCard pull requests", () => {
       parent: undefined,
       pullRequests,
       projectColor: "",
+      showProject: false,
       now: Date.parse("2026-12-06T12:00:00Z"),
       sending: false,
       ondragstart: () => {},
@@ -91,5 +94,30 @@ describe("BoardCard pull requests", () => {
 
   it("shows no pull request link without one", () => {
     expect(withPullRequests([]).container.querySelector("a.pr")).toBeNull();
+  });
+});
+
+describe("BoardCard project", () => {
+  function withProject(showProject: boolean) {
+    return render(BoardCard, {
+      task: summary({ project: "vigie" }),
+      parent: undefined,
+      pullRequests: [],
+      projectColor: "",
+      showProject,
+      now: Date.parse("2026-12-06T12:00:00Z"),
+      sending: false,
+      ondragstart: () => {},
+      ondragend: () => {},
+    });
+  }
+
+  it("names the task's project when asked to", () => {
+    const chip = withProject(true).container.querySelector('[title="Project"]');
+    expect(chip?.textContent).toBe("vigie");
+  });
+
+  it("names no project otherwise", () => {
+    expect(withProject(false).container.querySelector('[title="Project"]')).toBeNull();
   });
 });

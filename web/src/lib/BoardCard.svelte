@@ -2,7 +2,7 @@
 	import { taskNumber } from './tasknumber';
 	// One task of the board: its parent's color stripe, its number
 	// (taskNumber: the task key), its title (a link
-	// to its thread), its typed fields and its agent pull requests (links
+	// to its thread), its project on the every-project board, its typed fields and its agent pull requests (links
 	// to GitHub).
 	import { formatTime } from '../run/lib/format';
 	import { draggable, parentTone, type BoardParentTask } from './board';
@@ -22,6 +22,8 @@
 		pullRequests: PullRequest[];
 		/** A #rrggbb or one of settings.PROJECT_COLORS; empty keeps the ordinary border. */
 		projectColor: string;
+		/** Whether the card names its project (the every-project board). */
+		showProject: boolean;
 		/** The time the ages are measured against (ms since the epoch). */
 		now: number;
 		/** A command for this task is on its way. */
@@ -30,7 +32,7 @@
 		ondragend: () => void;
 	}
 
-	let { task, parent, pullRequests, projectColor, now, sending, ondragstart, ondragend }: Props = $props();
+	let { task, parent, pullRequests, projectColor, showProject, now, sending, ondragstart, ondragend }: Props = $props();
 
 	const canDrag = $derived(draggable(task) && !sending);
 
@@ -70,6 +72,7 @@
 		<span class="parent">subtask of {parent.title}</span>
 	{/if}
 	<span class="meta">
+		{#if showProject}<span class="chip project" title="Project">{task.project}</span>{/if}
 		<span>{modeLabel(task.mode)}</span>
 		{#if task.agent}<span>{task.agent}</span>{/if}
 		{#if task.priority}<span class={priorityChip(task.priority)} title="Priority">{priorityLabel(task.priority)}</span>{/if}

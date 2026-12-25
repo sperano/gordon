@@ -146,6 +146,7 @@
 					{parents}
 					{pullRequests}
 					{projectColors}
+					showProject={project === null}
 					now={reader.readAt}
 					{dragging}
 					{sending}
@@ -159,6 +160,7 @@
 						{parents}
 						{pullRequests}
 						{projectColors}
+						showProject={project === null}
 						now={reader.readAt}
 						{dragging}
 						{sending}
