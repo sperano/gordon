@@ -23,16 +23,6 @@ var BuiltinCapabilities = map[Capability]CapabilityClass{
 	PostMergeStep: {Writes: true},
 }
 
-// DefaultCapabilities is the classification a routing file without a
-// capabilities map gets: the capabilities Hollingsworth's routing file
-// granted before the map existed, so that file loads unchanged. A file
-// that sets the map gets its map instead, whole.
-var DefaultCapabilities = map[Capability]CapabilityClass{
-	"github-write": {Writes: true}, "image-build-submit": {Writes: true},
-	"github-readonly": {}, "cluster-read": {}, "namespace-read": {}, "postgres-test": {},
-	"puckdb-prod-readonly": {}, "mactest": {},
-}
-
 // maxCapabilityName bounds a configured capability name.
 const maxCapabilityName = 63
 
@@ -41,17 +31,14 @@ var capabilityName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
 
 // Writes reports whether a capability can change state outside the pod;
 // known is false for a capability neither built in nor classified by the
-// configuration (its capabilities map, else DefaultCapabilities), which
-// checkProfile refuses so a new grant fails closed.
+// configuration's capabilities map, which checkProfile refuses so a new
+// grant fails closed. A configuration without the map classifies nothing
+// beyond the built-in capabilities.
 func (c Config) Writes(capability Capability) (writing, known bool) {
 	if class, ok := BuiltinCapabilities[capability]; ok {
 		return class.Writes, true
 	}
-	classes := c.Capabilities
-	if classes == nil {
-		classes = DefaultCapabilities
-	}
-	class, known := classes[capability]
+	class, known := c.Capabilities[capability]
 	return class.Writes, known
 }
 
