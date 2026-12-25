@@ -4,13 +4,27 @@
 	// Markdown for GitHub's, imported bodies that are not HTML and Gordon's own (the
 	// owner's messages, the agents' replies, its notices; HTML comments
 	// hidden), and plain text otherwise (a step's command and log).
+	// With images, a Markdown body shows the image references it answers
+	// (the task's attachments, descriptionimages) as the images.
 	import Markdown from '../run/conversation/Markdown.svelte';
 	import { parseMarkdown } from '../run/lib/markdown';
+	import { withImages, type ImageSource } from './descriptionimages';
 	import HtmlNodes from './HtmlNodes.svelte';
 	import { isHtml, isMarkdown, sanitize, withoutComments } from './html';
 	import type { Entry } from './thread';
 
-	let { entry }: { entry: Pick<Entry, 'source' | 'body'> & Partial<Pick<Entry, 'kind'>> } = $props();
+	interface Props {
+		entry: Pick<Entry, 'source' | 'body'> & Partial<Pick<Entry, 'kind'>>;
+		/** Where the image references of a Markdown body are served; without it they stay text. */
+		images?: ImageSource;
+	}
+
+	let { entry, images }: Props = $props();
+
+	const blocks = $derived.by(() => {
+		const parsed = parseMarkdown(withoutComments(entry.body));
+		return images ? withImages(parsed, images) : parsed;
+	});
 
 </script>
 
@@ -19,7 +33,7 @@
 		{#if isHtml(entry)}
 			<HtmlNodes nodes={sanitize(entry.body)} />
 		{:else if isMarkdown(entry)}
-			<Markdown blocks={parseMarkdown(withoutComments(entry.body))} />
+			<Markdown {blocks} />
 		{:else}
 			<pre>{entry.body}</pre>
 		{/if}

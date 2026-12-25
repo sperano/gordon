@@ -6,6 +6,7 @@
 	import { age } from './inbox';
 	import { avatarURL } from './avatar';
 	import EntryBody from './EntryBody.svelte';
+	import type { ImageSource } from './descriptionimages';
 	import { MESSAGE_KINDS, refTask, type Branch } from './branch';
 	import type { Progress } from './commands';
 	import { entryAuthor, threadHref, type Entry } from './thread';
@@ -24,9 +25,11 @@
 		onbranch?: () => void;
 		/** Branches into a plain new task rather than a subtask (the global chat's). */
 		branchNew?: boolean;
+		/** Where the image references of the entry's Markdown are served (the task's attachments). */
+		images?: ImageSource;
 	}
 
-	let { entry, now, progress, onretract, branches = [], onbranch, branchNew = false }: Props = $props();
+	let { entry, now, progress, onretract, branches = [], onbranch, branchNew = false, images }: Props = $props();
 
 	const KIND_LABELS: Record<string, string> = {
 		task_created: 'created the task',
@@ -82,7 +85,7 @@
 					>
 				{/if}
 			</header>
-			<EntryBody {entry} />
+			<EntryBody {entry} {images} />
 			{#if branches.length > 0}
 				<ul class="branches" aria-label="Subtasks branched from this message">
 					{#each branches as b (b.key)}
@@ -121,7 +124,7 @@
 		{#if entry.body !== '' && !task}
 			<details>
 				<summary>Details</summary>
-				<EntryBody {entry} />
+				<EntryBody {entry} {images} />
 			</details>
 		{/if}
 	</div>

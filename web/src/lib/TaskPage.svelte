@@ -66,6 +66,8 @@
 	import type { NewTaskApi, RelationTask } from './newtask';
 	import { CREATED_NOTICE_MS } from './newtaskoutcome';
 	import type { AttachApi } from './attachments';
+	import { attachmentSources } from './descriptionimages';
+	import type { PasteTarget } from './pasteattach.svelte';
 	import type { PriorityApi, PriorityState } from './priority';
 	import type { TagsApi, TagsState } from './tags';
 	import type { SnoozeApi, SnoozeState } from './snooze';
@@ -217,6 +219,14 @@
 	let page = $state<ThreadState | undefined>();
 	/** A chat task, the global chat's or a project's: its page hides what a project's task has. */
 	const chat = $derived(page ? isChat(page.task) : false);
+	/** Where the files pasted into the description or a message are attached: none on an archived task. */
+	const pasteTarget = $derived<PasteTarget | undefined>(
+		page && attach && !page.task.archived
+			? { task: page.task.id, api: attach, onattached: () => page && refreshSide(page) }
+			: undefined
+	);
+	/** The task's attached images, as the thread's messages name them. */
+	const images = $derived(attachmentSources(page?.side.attachments ?? []));
 	const globalChatPage = $derived(page ? isGlobalChat(page.task) : false);
 	// svelte-ignore state_referenced_locally
 	let clock = $state(now());
@@ -694,9 +704,7 @@
 				format={page.side.descriptionFormat}
 				attachments={page.side.attachments}
 				onsave={descriptions && !page.task.archived ? (text) => saveDescription(descriptions, text) : undefined}
-				paste={attach && !page.task.archived
-					? { task: page.task.id, api: attach, onattached: () => page && refreshSide(page) }
-					: undefined}
+				paste={pasteTarget}
 			/>
 			{/if}
 			{#if error}
@@ -738,6 +746,7 @@
 								branches={branches.get(item.entry.id)}
 								onbranch={tasks ? () => (branching = item.entry) : undefined}
 								branchNew={chat}
+								{images}
 							/>
 						{:else if item.kind === 'waiting'}
 							<WaitingRun run={item.run} pod={item.pod} />
@@ -757,7 +766,7 @@
 					{/if}
 				{/each}
 				{#each page.drafts as d (d.key)}
-					<li><ThreadEntry entry={draftEntry(d)} now={clock} progress={DRAFT_PROGRESS} /></li>
+					<li><ThreadEntry entry={draftEntry(d)} now={clock} progress={DRAFT_PROGRESS} {images} /></li>
 				{/each}
 			</ol>
 			{#if commands}
@@ -770,6 +779,7 @@
 					offNote={globalChatPage ? GLOBAL_CHAT_OFF : chat ? PROJECT_CHAT_OFF : undefined}
 					choose={!chat}
 					autofocus={chat}
+					paste={chat ? undefined : pasteTarget}
 					onsend={(mode, text) => sendMessage(api, mode, text)}
 					onretry={(key) => void outbox.retry(key)}
 					ondiscard={(key) => outbox.dismiss(key)}

@@ -1088,7 +1088,12 @@ labels, ntfy and auto-merge.
   editor, which attaches it at once) is also named where it was pasted,
   `![name](/api/uploads/<upload id>)` or `/api/attachments/<id>`, and a
   Markdown description shows each image it names that the task holds
-  (`src/lib/descriptionimages.ts`, `Attachment.uploadId`). Settings
+  (`src/lib/descriptionimages.ts`, `Attachment.uploadId`).
+  A file pasted into a task's reply box (a note, an ask or a do) is
+  attached the same way, at once (`src/lib/pasteattach.svelte.ts`, none
+  on an archived task or in a chat), an image named where it was pasted,
+  and the thread's Markdown messages show the task's images they name.
+  Settings
   (`src/lib/settings.ts`, `SettingsPage.svelte`): `/settings` and
   `/settings/{project}`, a project's defaults in a form
   (`SettingsForm.svelte`: each change saved as it is made (a pick or a tick
