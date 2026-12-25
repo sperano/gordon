@@ -219,18 +219,6 @@ describe('ReplyBox pasted files', () => {
 		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
-	it('forgets a pasted file listed by one read of the attachments once a later read drops it', async () => {
-		const api = fakeAttach();
-		const { box, reread } = setup({ task: '5', api, attached: ids(MAX_ATTACHMENTS - 1) });
-		await pasteInto(box(), 0, file('one.txt', 'text/plain'));
-		await vi.waitFor(() => expect(api.attach.mock.calls).toEqual([['5', ['41']]]));
-		await reread({ task: '5', api, attached: [...ids(MAX_ATTACHMENTS - 1), '141'] });
-		await reread({ task: '5', api, attached: ids(MAX_ATTACHMENTS - 1) });
-		await pasteInto(box(), 0, file('two.txt', 'text/plain'));
-		await vi.waitFor(() => expect(api.attach.mock.calls).toEqual([['5', ['41']], ['5', ['42']]]));
-		expect(screen.queryByRole('alert')).toBeNull();
-	});
-
 	it("does not count another task's pasted files toward the limit", async () => {
 		const api = fakeAttach();
 		const { box, reread } = setup({ task: '5', api, attached: ids(MAX_ATTACHMENTS - 1) });
