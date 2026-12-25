@@ -14,6 +14,8 @@
 		pullRequests: Map<string, PullRequest[]>;
 		/** Each project's color (a named theme color or a #rrggbb); empty means the ordinary card border. */
 		projectColors: Map<string, string>;
+		/** Whether each card names its project (the every-project board). */
+		showProject: boolean;
 		now: number;
 		/** The task being dragged, if any. */
 		dragging: TaskSummary | undefined;
@@ -25,7 +27,7 @@
 		ondrop: (task: TaskSummary, status: TaskStatus) => void;
 	}
 
-	let { column, parents, pullRequests, projectColors, now, dragging, sending, ondragstart, ondragend, ondrop }: Props = $props();
+	let { column, parents, pullRequests, projectColors, showProject, now, dragging, sending, ondragstart, ondragend, ondrop }: Props = $props();
 
 	/** The column's status; null for the lane awaiting approval, which takes no drop. */
 	const status = $derived('status' in column ? column.status : null);
@@ -81,6 +83,7 @@
 				parent={parents.get(task.id)}
 				pullRequests={pullRequests.get(task.id) ?? []}
 				projectColor={projectColors.get(task.project) ?? ''}
+				{showProject}
 				{now}
 				sending={sending === task.id}
 				{ondragstart}
