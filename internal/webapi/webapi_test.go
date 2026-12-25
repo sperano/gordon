@@ -311,6 +311,7 @@ func TestCallerMistakesAreShown(t *testing.T) {
 		`mutation { setRelation(id: 1, key: "k", kind: RELATED, other: 9) { task } }`:   "no such other task",
 		`mutation { sendMessage(id: 1, key: "k", mode: ASK, text: "") { task } }`:       "bad command: text is required",
 		`mutation { createTask(project: "nowhere", key: "k", title: "T") { project } }`: "no such project",
+		`mutation { markChatRead(task: 1, upTo: 1) }`:                                   graph.ErrNotChat.Error(),
 		`{ nope }`: `Cannot query field "nope" on type "Query".`,
 	}
 	for q, want := range cases {

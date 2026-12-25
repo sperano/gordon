@@ -100,3 +100,15 @@ func TestMarkChatReadPassesTheStoresError(t *testing.T) {
 	s := &graphtest.Store{Fail: map[string]error{"MarkChatRead": errors.New("db down")}}
 	wantError(t, run(t, s, `mutation { markChatRead(task: "4", upTo: "1") }`), "db down", `null`)
 }
+
+// TestChatReadsComplexity: unreadChats weighs the most chats it lists,
+// and markChatRead a command's cost.
+func TestChatReadsComplexity(t *testing.T) {
+	cfg := graph.NewConfig(&graph.Resolver{})
+	if got, want := cfg.Complexity.Inbox.UnreadChats(3), 1+3+graph.UnreadChatLimit; got != want {
+		t.Errorf("unreadChats complexity = %d, want %d", got, want)
+	}
+	if got, want := cfg.Complexity.Mutation.MarkChatRead(3, 1, 1), 3+graph.CommandCost; got != want {
+		t.Errorf("markChatRead complexity = %d, want %d", got, want)
+	}
+}

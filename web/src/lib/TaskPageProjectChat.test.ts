@@ -148,6 +148,23 @@ describe("TaskPage of a project's chat", () => {
 		expect(mark.mock.calls).toEqual([['1000009', '31']]);
 	});
 
+	it('marks a chat shown in a hidden tab once the tab is shown', async () => {
+		const visibility = (state: DocumentVisibilityState) =>
+			Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+		const mark = vi.fn<MarkChatRead>(async () => true);
+		visibility('hidden');
+		try {
+			setup(chatThread(), undefined, mark);
+			await settle();
+			expect(mark).not.toHaveBeenCalled();
+			visibility('visible');
+			document.dispatchEvent(new Event('visibilitychange'));
+			expect(mark.mock.calls).toEqual([['1000009', '31']]);
+		} finally {
+			delete (document as { visibilityState?: unknown }).visibilityState;
+		}
+	});
+
 	it("does not mark a task's page", async () => {
 		const mark = vi.fn<MarkChatRead>(async () => true);
 		const t = thread({ entries: [REPLY] });
