@@ -232,8 +232,7 @@ func (r Router) workspaces(repo string) []string {
 func finished(phase string) bool { return phase == "Succeeded" || phase == "Failed" }
 
 // onPR reports a Kelos Task about the pull request: the repository
-// annotation and the PR label or annotation, each under either prefix
-// (tasklabel.Get).
+// annotation and the PR label or annotation.
 func onPR(t KelosTask, pr event.PullRequest) bool {
 	n := tasklabel.Get(t.Labels, tasklabel.PR)
 	if n == "" {

@@ -18,33 +18,14 @@ import (
 	"github.com/sperano/gordon/internal/tasklabel"
 )
 
+// agentTask is an agent Task labelled with its task and its role, if any.
 func agentTask(name, task, role, phase string) kelos.Task {
-	return prefixedAgentTask(tasklabel.Prefix, tasklabel.Prefix, name, task, role, phase)
-}
-
-// legacyAgentTask is agentTask with the labels of a Task rendered before
-// the label rename.
-func legacyAgentTask(name, task, role, phase string) kelos.Task {
-	return prefixedAgentTask(tasklabel.LegacyPrefix, tasklabel.LegacyPrefix, name, task, role, phase)
-}
-
-// prefixedAgentTask is an agent Task with its task label under
-// taskPrefix and its role, if any, under rolePrefix.
-func prefixedAgentTask(taskPrefix, rolePrefix, name, task, role, phase string) kelos.Task {
-	labels := map[string]string{taskPrefix + tasklabel.Task: task}
+	labels := map[string]string{tasklabel.Name(tasklabel.Task): task}
 	if role != "" {
-		labels[rolePrefix+tasklabel.Role] = role
+		labels[tasklabel.Name(tasklabel.Role)] = role
 	}
 	return kelos.Task{Metadata: kelos.Metadata{Name: name, Labels: labels}, Spec: kelos.Spec{Prompt: "x"},
 		Status: &kelos.Status{Phase: phase}}
-}
-
-// dualPrefixAgentTask is an agent Task without a role whose task label is
-// set under both prefixes, as both label selectors select it.
-func dualPrefixAgentTask(name, task, phase string) kelos.Task {
-	t := agentTask(name, task, "", phase)
-	t.Metadata.Labels[tasklabel.LegacyPrefix+tasklabel.Task] = task
-	return t
 }
 
 func cancelOf(task string, runs ...string) action.Action {
@@ -59,30 +40,25 @@ func cancelOf(task string, runs ...string) action.Action {
 }
 
 // TestCancelDeletesTheLiveAgentTasks: a cancel deletes the task's live
-// implementation and discuss Tasks, a limit restart and a Task labelled
-// under the legacy prefix included, never a follow-up (its role under
-// either prefix), a Vikunja-era name, a finished Task or another task's.
+// implementation, ops and discuss Tasks, a limit restart included, never
+// a follow-up (its role), a Vikunja-era name, a finished Task or another
+// task's.
 func TestCancelDeletesTheLiveAgentTasks(t *testing.T) {
 	e := newEnv(t, dispatch.Limits{})
 	for _, tk := range []kelos.Task{
 		agentTask("grdn-7-gordon-impl-opus", "7", "", kelos.PhaseRunning),
 		agentTask("grdn-7-gordon-discuss-sol-retry1", "7", "", kelos.PhasePending),
 		agentTask("notask-7-gordon-impl-opus-retry1", "7", "", kelos.PhaseRunning),
-		legacyAgentTask("grdn-7-gordon-ops-opus", "7", "", kelos.PhaseRunning),
+		agentTask("grdn-7-gordon-ops-opus", "7", "", kelos.PhaseRunning),
 		agentTask("grdn-7-gordon-impl-done", "7", "", kelos.PhaseSucceeded),
 		// Vikunja-era names are no longer Gordon's runs.
 		agentTask("vik-7-gordon-impl-opus", "7", "", kelos.PhaseRunning),
-		legacyAgentTask("vikunja-7-gordon-opus", "7", "", kelos.PhaseRunning),
-		// A role under either prefix excludes the Task.
-		prefixedAgentTask(tasklabel.Prefix, tasklabel.LegacyPrefix, "grdn-7-gordon-impl-mixed1", "7", "task-followup",
-			kelos.PhaseRunning),
-		prefixedAgentTask(tasklabel.LegacyPrefix, tasklabel.Prefix, "grdn-7-gordon-impl-mixed2", "7", "task-followup",
-			kelos.PhaseRunning),
-		// Labelled under both prefixes: both selectors list it, deleted once.
-		dualPrefixAgentTask("grdn-7-gordon-impl-dual", "7", kelos.PhaseRunning),
+		agentTask("vikunja-7-gordon-opus", "7", "", kelos.PhaseRunning),
+		// A role excludes the Task, whatever its name.
+		agentTask("grdn-7-gordon-impl-withrole", "7", "task-followup", kelos.PhaseRunning),
 		// No role label and named for the task: only the name guard skips it.
 		agentTask("grdn-7-gordon-followup-cmt9", "7", "", kelos.PhaseRunning),
-		legacyAgentTask("grdn-17-gordon-impl-opus", "17", "", kelos.PhaseRunning),
+		agentTask("grdn-17-gordon-impl-opus", "17", "", kelos.PhaseRunning),
 	} {
 		e.kelos.Put(tk)
 	}
@@ -94,7 +70,7 @@ func TestCancelDeletesTheLiveAgentTasks(t *testing.T) {
 	if err := c.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"grdn-7-gordon-discuss-sol-retry1", "grdn-7-gordon-impl-dual", "grdn-7-gordon-impl-opus",
+	want := []string{"grdn-7-gordon-discuss-sol-retry1", "grdn-7-gordon-impl-opus",
 		"grdn-7-gordon-ops-opus", "notask-7-gordon-impl-opus-retry1"}
 	if got := e.kelos.Deletes(); !slices.Equal(got, want) {
 		t.Fatalf("deleted %v, want %v", got, want)

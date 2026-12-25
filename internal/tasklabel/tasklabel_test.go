@@ -6,23 +6,20 @@ func TestNames(t *testing.T) {
 	if got := Name(Task); got != "task.spe.quebec/task" {
 		t.Errorf("Name(Task) = %q", got)
 	}
-	if got := LegacyName(Task); got != "vikunja.spe.quebec/task" {
-		t.Errorf("LegacyName(Task) = %q", got)
-	}
 }
 
-func TestLookupPrefersTheNewKey(t *testing.T) {
+// TestLookupReadsTheKeyUnderPrefix: only the key under Prefix is read, an
+// empty value included; a key under another prefix is not.
+func TestLookupReadsTheKeyUnderPrefix(t *testing.T) {
 	cases := []struct {
 		name   string
 		m      map[string]string
 		want   string
 		wantOK bool
 	}{
-		{"new only", map[string]string{"task.spe.quebec/role": "pr-review"}, "pr-review", true},
-		{"legacy only", map[string]string{"vikunja.spe.quebec/role": "pr-followup"}, "pr-followup", true},
-		{"both", map[string]string{"task.spe.quebec/role": "pr-review", "vikunja.spe.quebec/role": "pr-followup"}, "pr-review", true},
-		{"new empty wins", map[string]string{"task.spe.quebec/role": "", "vikunja.spe.quebec/role": "pr-followup"}, "", true},
-		{"neither", map[string]string{"other.example/role": "pr-review"}, "", false},
+		{"set", map[string]string{"task.spe.quebec/role": "pr-review"}, "pr-review", true},
+		{"empty", map[string]string{"task.spe.quebec/role": ""}, "", true},
+		{"other prefix", map[string]string{"other.example/role": "pr-review"}, "", false},
 		{"nil", nil, "", false},
 	}
 	for _, c := range cases {

@@ -1,21 +1,11 @@
 // Package tasklabel names the Kelos Task label and annotation keys that
 // Hollingsworth's dispatch configuration, its spawners and Gordon share
-// (the task, role, Workspace, pull request, variant and the rest). They
-// moved from the vikunja.spe.quebec/ prefix to task.spe.quebec/: Gordon
-// writes the new keys it sets itself and reads both, the new one first,
-// while Tasks rendered with the legacy keys still live.
+// (the task, role, Workspace, pull request, variant and the rest), all
+// under one prefix.
 package tasklabel
 
-// Prefix starts every key Gordon writes; LegacyPrefix every key a Task
-// rendered before the rename carries.
-const (
-	Prefix       = "task.spe.quebec/"
-	LegacyPrefix = "vikunja.spe.quebec/"
-)
-
-// Prefixes are both prefixes, the new one first: a reader lists or
-// selects once per prefix.
-var Prefixes = []string{Prefix, LegacyPrefix}
+// Prefix starts every key.
+const Prefix = "task.spe.quebec/"
 
 // Key names, without their prefix.
 const (
@@ -44,24 +34,16 @@ const (
 	Variant = "variant"
 )
 
-// Name is key under the new prefix.
+// Name is key under Prefix.
 func Name(key string) string { return Prefix + key }
 
-// LegacyName is key under the legacy prefix.
-func LegacyName(key string) string { return LegacyPrefix + key }
-
-// Lookup is key's value in m: the new key's when m has it, else the
-// legacy key's; false when m has neither.
+// Lookup is key's value in m under Prefix; false when m lacks it.
 func Lookup(m map[string]string, key string) (string, bool) {
-	for _, p := range Prefixes {
-		if v, ok := m[p+key]; ok {
-			return v, true
-		}
-	}
-	return "", false
+	v, ok := m[Name(key)]
+	return v, ok
 }
 
-// Get is Lookup's value, "" when m has neither key.
+// Get is Lookup's value, "" when m lacks the key.
 func Get(m map[string]string, key string) string {
 	v, _ := Lookup(m, key)
 	return v

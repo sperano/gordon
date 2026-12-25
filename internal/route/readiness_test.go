@@ -181,12 +181,9 @@ func TestReadinessNotReadyVerdicts(t *testing.T) {
 	for _, c := range cases {
 		rd := readyState()
 		c.change(&rd)
-		for _, k := range bothKeys(rd) {
-			prefix, rd := k.prefix, k.rd
-			fd := decideReady(t, rd, c.led)
-			if fd.Outcome != route.Ignore || fd.Reason != c.reason || len(fd.Actions) != 0 {
-				t.Errorf("%s, %s: %s/%q %v, want ignore/%q and no write", c.name, prefix, fd.Outcome, fd.Reason, keys(fd.Actions), c.reason)
-			}
+		fd := decideReady(t, rd, c.led)
+		if fd.Outcome != route.Ignore || fd.Reason != c.reason || len(fd.Actions) != 0 {
+			t.Errorf("%s: %s/%q %v, want ignore/%q and no write", c.name, fd.Outcome, fd.Reason, keys(fd.Actions), c.reason)
 		}
 	}
 }
@@ -220,11 +217,8 @@ func TestReadinessIgnoresWhatDoesNotHoldIt(t *testing.T) {
 	for _, c := range cases {
 		rd := readyState()
 		c.change(&rd)
-		for _, k := range bothKeys(rd) {
-			prefix, rd := k.prefix, k.rd
-			if fd := decideReady(t, rd, c.led); fd.Reason != route.ReasonReady {
-				t.Errorf("%s, %s: %s/%q, want ready", c.name, prefix, fd.Outcome, fd.Reason)
-			}
+		if fd := decideReady(t, rd, c.led); fd.Reason != route.ReasonReady {
+			t.Errorf("%s: %s/%q, want ready", c.name, fd.Outcome, fd.Reason)
 		}
 	}
 }
@@ -406,12 +400,9 @@ func TestReadinessCandidates(t *testing.T) {
 	for _, c := range cases {
 		rd := readyState()
 		c.change(&rd)
-		for _, k := range bothKeys(rd) {
-			prefix, rd := k.prefix, k.rd
-			fd := decideReady(t, rd, replay.Ledger{})
-			if fd.Outcome != c.outcome || fd.Reason != c.reason || len(fd.Actions) != 0 {
-				t.Errorf("%s, %s: %s/%q %v, want %s/%q", c.name, prefix, fd.Outcome, fd.Reason, keys(fd.Actions), c.outcome, c.reason)
-			}
+		fd := decideReady(t, rd, replay.Ledger{})
+		if fd.Outcome != c.outcome || fd.Reason != c.reason || len(fd.Actions) != 0 {
+			t.Errorf("%s: %s/%q %v, want %s/%q", c.name, fd.Outcome, fd.Reason, keys(fd.Actions), c.outcome, c.reason)
 		}
 	}
 	finishedWaiter := readyState()

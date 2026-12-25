@@ -31,8 +31,8 @@ const (
 	// stays reserved so no template reuses it with another meaning.
 	DiscussLabel = tasklabel.Prefix + tasklabel.Discuss
 	// VariantLabel is the run's variant: the per-variant concurrency
-	// limit counts the Tasks carrying it or its legacy key, the
-	// legacy spawners' and sessions' included.
+	// limit counts the Tasks carrying it, the legacy spawners' and
+	// sessions' included.
 	VariantLabel = tasklabel.Prefix + tasklabel.Variant
 	// AccountLabel is the subscription account a run's credential Secret
 	// is (profile.Resolved.Account), on a run of a runner with accounts
@@ -53,10 +53,9 @@ const (
 	VersionAnnotation = "gordon.spe.quebec/config-version"
 )
 
-// reservedKeys include the legacy discuss and variant keys, which Gordon
-// still reads.
+// reservedKeys are the keys Gordon alone sets.
 var reservedKeys = []string{ProfileLabel, ModeLabel, DiscussLabel, VariantLabel, AccountLabel, ManagedLabel, InboxAnnotation,
-	VersionAnnotation, tasklabel.LegacyName(tasklabel.Discuss), tasklabel.LegacyName(tasklabel.Variant)}
+	VersionAnnotation}
 
 // Agent config list entries that expand to a list.
 const (

@@ -53,15 +53,10 @@ func (s *Superseder) run(a action.Action) (string, error) {
 	return parts[2], nil
 }
 
-// reviewSelectors select the reviewer's review Tasks in the Workspace,
-// once per label prefix (tasklabel.Prefixes).
-func reviewSelectors(workspace, reviewer string) []string {
-	var out []string
-	for _, p := range tasklabel.Prefixes {
-		out = append(out, fmt.Sprintf("%s%s=%s,%s%s=%s,%s%s=%s", p, tasklabel.Role, ReviewRole,
-			p, tasklabel.Workspace, workspace, p, tasklabel.Reviewer, reviewer))
-	}
-	return out
+// reviewSelector selects the reviewer's review Tasks in the Workspace.
+func reviewSelector(workspace, reviewer string) string {
+	return fmt.Sprintf("%s=%s,%s=%s,%s=%s", tasklabel.Name(tasklabel.Role), ReviewRole,
+		tasklabel.Name(tasklabel.Workspace), workspace, tasklabel.Name(tasklabel.Reviewer), reviewer)
 }
 
 // older lists the live review Tasks the run supersedes: none when its
@@ -72,7 +67,7 @@ func (s *Superseder) older(ctx context.Context, name string) ([]kelos.Metadata, 
 		return nil, err
 	}
 	id := info.Identity
-	tasks, err := listEach(ctx, s.Kelos, reviewSelectors(id.Workspace, id.Reviewer))
+	tasks, err := s.Kelos.List(ctx, reviewSelector(id.Workspace, id.Reviewer))
 	if err != nil {
 		return nil, err
 	}
