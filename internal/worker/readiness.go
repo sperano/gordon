@@ -163,7 +163,7 @@ func (s StateReader) readOne(ctx context.Context, repo string, number int) (rout
 
 // readKelos lists the Kelos Tasks of the repository's Workspaces and of
 // the task (reconcile_pr_ready.workspace_selector,
-// with_task_tasks), under either label prefix, once each.
+// with_task_tasks), a Task both select once.
 func (s StateReader) readKelos(ctx context.Context, rd *route.Readiness, taskID int64) error {
 	var workspaces []string
 	for _, p := range s.Config.Projects {
@@ -172,12 +172,10 @@ func (s StateReader) readKelos(ctx context.Context, rd *route.Readiness, taskID 
 		}
 	}
 	var selectors []string
-	for _, p := range tasklabel.Prefixes {
-		if len(workspaces) > 0 {
-			selectors = append(selectors, fmt.Sprintf("%s%s in (%s)", p, tasklabel.Workspace, strings.Join(workspaces, ",")))
-		}
-		selectors = append(selectors, fmt.Sprintf("%s%s=%d", p, tasklabel.Task, taskID))
+	if len(workspaces) > 0 {
+		selectors = append(selectors, fmt.Sprintf("%s in (%s)", tasklabel.Name(tasklabel.Workspace), strings.Join(workspaces, ",")))
 	}
+	selectors = append(selectors, fmt.Sprintf("%s=%d", tasklabel.Name(tasklabel.Task), taskID))
 	seen := map[string]bool{}
 	rd.Tasks = []route.KelosTask{}
 	for _, sel := range selectors {

@@ -96,8 +96,7 @@ func readinessEvent(n int) event.Event {
 func TestStateReaderReadsOnePullRequestsReadiness(t *testing.T) {
 	f := &readinessFakes{runs: []event.CheckRun{{ID: 1, Name: "review/pr-challenger", Status: "completed"}},
 		kelos: map[string][]route.KelosTask{"task.spe.quebec/workspace in (vigie)": {{Name: "a"}, {Name: "b"}},
-			"task.spe.quebec/task=54": {{Name: "b"}, {Name: "c"}}, "vikunja.spe.quebec/workspace in (vigie)": {{Name: "d"}},
-			"vikunja.spe.quebec/task=54": {{Name: "c"}, {Name: "e"}}}}
+			"task.spe.quebec/task=54": {{Name: "b"}, {Name: "c"}}}}
 	st, err := readinessReader(f, profiletest.Defaults(), candidatePR(4, rdHead)).Read(context.Background(), readinessEvent(4), replay.Ledger{})
 	if err != nil || !st.ReadinessRead || len(st.Readiness) != 1 {
 		t.Fatalf("state %+v, %v", st, err)
@@ -106,8 +105,7 @@ func TestStateReaderReadsOnePullRequestsReadiness(t *testing.T) {
 	// vigie requires its `check` CI check, absent on a head an hour old:
 	// the commit's date is read for the CHECKS MISSING notice.
 	want := []string{"checks " + rdRepo + "@" + rdHead, "kelos task.spe.quebec/workspace in (vigie)",
-		"kelos task.spe.quebec/task=54", "kelos vikunja.spe.quebec/workspace in (vigie)",
-		"kelos vikunja.spe.quebec/task=54", "linked 54@vigie", "threads " + rdRepo + "#4", "commit " + rdRepo + "@" + rdHead,
+		"kelos task.spe.quebec/task=54", "linked 54@vigie", "threads " + rdRepo + "#4", "commit " + rdRepo + "@" + rdHead,
 		"ntfy 54@" + rdHead}
 	if !slices.Equal(f.reads, want) {
 		t.Errorf("reads %v, want %v", f.reads, want)
@@ -116,7 +114,7 @@ func TestStateReaderReadsOnePullRequestsReadiness(t *testing.T) {
 	for _, k := range rd.Tasks {
 		names = append(names, k.Name)
 	}
-	if !slices.Equal(names, []string{"a", "b", "c", "d", "e"}) || rd.Task.ID != 54 || !rd.ReadAt.Equal(rdNow) ||
+	if !slices.Equal(names, []string{"a", "b", "c"}) || rd.Task.ID != 54 || !rd.ReadAt.Equal(rdNow) ||
 		!rd.NtfyDelivered || len(rd.Threads) != 1 || rd.PullRequest.Number != 4 ||
 		!rd.FixSuggestions {
 		t.Errorf("readiness %+v", rd)
@@ -201,7 +199,6 @@ func TestStateReaderReadsTheCheckRunsCandidates(t *testing.T) {
 
 func TestStateReaderReadinessFailures(t *testing.T) {
 	for _, fail := range []string{"checks " + rdRepo + "@" + rdHead, "kelos task.spe.quebec/task=54",
-		"kelos vikunja.spe.quebec/task=54",
 		"threads " + rdRepo + "#4", "commit " + rdRepo + "@" + rdHead, "ntfy 54@" + rdHead} {
 		f := &readinessFakes{failOn: fail}
 		st, err := readinessReader(f, profiletest.Defaults(), candidatePR(4, rdHead)).Read(context.Background(), readinessEvent(4), replay.Ledger{})

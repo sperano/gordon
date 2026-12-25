@@ -83,7 +83,7 @@ func formatInt(n int64) string { return strconv.FormatInt(n, 10) }
 func stopTask(name string, inbox int64, labels map[string]string, created string, reset time.Time) kelos.Task {
 	return kelos.Task{
 		Metadata: kelos.Metadata{Name: name, UID: "uid-" + name, CreationTimestamp: created, Labels: labels,
-			Annotations: map[string]string{dispatch.InboxAnnotation: formatInt(inbox), "vikunja.spe.quebec/source": "vikunja",
+			Annotations: map[string]string{dispatch.InboxAnnotation: formatInt(inbox), "task.spe.quebec/source": "vikunja",
 				"task.spe.quebec/repository":          "sperano/gordon",
 				"kelos.spe.quebec/limit-restarted-as": "stale", "other.example/x": "y"}},
 		Spec: kelos.Spec{Prompt: "do it", Branch: "kelos/task-5"},
@@ -93,7 +93,7 @@ func stopTask(name string, inbox int64, labels map[string]string, created string
 }
 
 func implLabels(task string) map[string]string {
-	return map[string]string{"vikunja.spe.quebec/project": "gordon", "vikunja.spe.quebec/task": task}
+	return map[string]string{"task.spe.quebec/project": "gordon", "task.spe.quebec/task": task}
 }
 
 func implRun(name string, inbox int64, task int64, retry int) store.FailedRun {
@@ -139,7 +139,7 @@ func TestRestartAfterTheReset(t *testing.T) {
 		t.Errorf("restart run %+v", rn)
 	}
 	got := rn.Task
-	wantAnn := map[string]string{dispatch.InboxAnnotation: "9", "vikunja.spe.quebec/source": "vikunja",
+	wantAnn := map[string]string{dispatch.InboxAnnotation: "9", "task.spe.quebec/source": "vikunja",
 		"task.spe.quebec/repository": "sperano/gordon",
 		RestartsAnnotation:           "1", RestartOfAnnotation: name}
 	if got.Metadata.Name != rn.Name || !maps.Equal(got.Metadata.Labels, task.Metadata.Labels) ||
@@ -284,7 +284,7 @@ func TestBusyGroupWaits(t *testing.T) {
 		Status: &kelos.Status{Phase: kelos.PhaseRunning}}
 	// A model-free Task of the same task holds nothing.
 	prOpen := kelos.Task{Metadata: kelos.Metadata{Name: "pr-open-5", Labels: map[string]string{
-		"vikunja.spe.quebec/project": "gordon", "vikunja.spe.quebec/task": "6", "vikunja.spe.quebec/role": "pr-open"}}}
+		"task.spe.quebec/project": "gordon", "task.spe.quebec/task": "6", "task.spe.quebec/role": "pr-open"}}}
 	otherStop := stopTask("grdn-6-gordon-impl-opus", 10, implLabels("6"), "", now.Add(-time.Hour))
 	st := &fakeStore{failed: []store.FailedRun{implRun(name, 9, 5, 0), implRun("grdn-6-gordon-impl-opus", 10, 6, 0)}}
 	r, _ := reaper(st, []kelos.Task{stop, running, prOpen, otherStop})
@@ -347,7 +347,7 @@ func TestPullRequestFollowUpsGroupByName(t *testing.T) {
 				return store.FailedRun{Name: name, InboxID: 9, Project: "gordon", Identity: run.Identity{Family: run.PRFollowUp,
 					Workspace: "gordon", PR: 7, CommentKind: "c", CommentID: comment, GordonTaskID: 5, HeadRef: "kelos/task-5"}}
 			}
-			labels := map[string]string{"vikunja.spe.quebec/role": "pr-followup"}
+			labels := map[string]string{"task.spe.quebec/role": "pr-followup"}
 			st := &fakeStore{failed: []store.FailedRun{fu(newer, 4), fu(older, 3)}}
 			r, _ := reaper(st, []kelos.Task{
 				stopTask(newer, 9, labels, "2026-11-20T08:00:00Z", now.Add(-time.Hour)),
@@ -383,7 +383,7 @@ func TestFollowUpsOfOtherPullRequestsGroupApart(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			labels := map[string]string{"vikunja.spe.quebec/role": "pr-followup"}
+			labels := map[string]string{"task.spe.quebec/role": "pr-followup"}
 			fu := func(name string, comment int64) store.FailedRun {
 				return store.FailedRun{Name: name, InboxID: 9, Project: "gordon", Identity: run.Identity{Family: run.PRFollowUp,
 					Workspace: "gordon", PR: 7, CommentKind: "c", CommentID: comment, GordonTaskID: 5, HeadRef: "kelos/task-5"}}
@@ -458,7 +458,7 @@ func TestPullRequestGiveUp(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			st := &fakeStore{failed: []store.FailedRun{{Name: "stopped", InboxID: 3, Project: c.project, Identity: c.id}}}
-			task := stopTask("stopped", 3, map[string]string{"vikunja.spe.quebec/role": "pr-followup"}, "", now.Add(-time.Hour))
+			task := stopTask("stopped", 3, map[string]string{"task.spe.quebec/role": "pr-followup"}, "", now.Add(-time.Hour))
 			r, _ := reaper(st, []kelos.Task{task})
 			if err := r.Once(context.Background()); err != nil {
 				t.Fatal(err)
@@ -479,7 +479,7 @@ func TestPullRequestGiveUp(t *testing.T) {
 func TestReviewGiveUpCarriesItsEnd(t *testing.T) {
 	id := run.Identity{Family: run.PRReview, Workspace: "gordon", Reviewer: "pr-challenger", PR: 7, HeadSHA: "0123abcd", Retry: 3}
 	st := &fakeStore{failed: []store.FailedRun{{Name: "stopped", InboxID: 3, Project: "gordon", Identity: id}}}
-	task := stopTask("stopped", 3, map[string]string{"vikunja.spe.quebec/role": "pr-review"}, "", now.Add(-time.Hour))
+	task := stopTask("stopped", 3, map[string]string{"task.spe.quebec/role": "pr-review"}, "", now.Add(-time.Hour))
 	r, _ := reaper(st, []kelos.Task{task})
 	if err := r.Once(context.Background()); err != nil {
 		t.Fatal(err)
@@ -504,7 +504,7 @@ func TestReviewNameTooLong(t *testing.T) {
 	id := run.Identity{Family: run.PRReview, Workspace: strings.Repeat("w", run.MaxNameLength), Reviewer: "pr-challenger", PR: 7, HeadSHA: "0123abcd"}
 	f := store.FailedRun{Name: "stopped", InboxID: 3, Project: "gordon", Identity: id}
 	st := &fakeStore{failed: []store.FailedRun{f}}
-	r, _ := reaper(st, []kelos.Task{stopTask("stopped", 3, map[string]string{"vikunja.spe.quebec/role": "pr-review"}, "", now.Add(-time.Hour))})
+	r, _ := reaper(st, []kelos.Task{stopTask("stopped", 3, map[string]string{"task.spe.quebec/role": "pr-review"}, "", now.Add(-time.Hour))})
 	if err := r.Once(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -566,7 +566,7 @@ func TestShortenedFollowUpGroupsWithItsWorkspace(t *testing.T) {
 	older, newer := "grdn-5-gordon-followup-7-cmt3", "grdn-5-9fe93417-followup-7-cmt4-retry1"
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			labels := map[string]string{"vikunja.spe.quebec/role": "pr-followup", "vikunja.spe.quebec/workspace": c.workspace}
+			labels := map[string]string{"task.spe.quebec/role": "pr-followup", "task.spe.quebec/workspace": c.workspace}
 			fu := func(name string, comment int64) store.FailedRun {
 				return store.FailedRun{Name: name, InboxID: 9, Project: "gordon", Identity: run.Identity{Family: run.PRFollowUp,
 					Workspace: "gordon", PR: 7, CommentKind: "c", CommentID: comment, GordonTaskID: 5, HeadRef: "kelos/task-5"}}
@@ -600,14 +600,14 @@ func TestPullRequestRestarts(t *testing.T) {
 		Workspace: "gordon", PR: 7, CommentKind: "r", CommentID: 9, GordonTaskID: 5, HeadRef: "kelos/task-5"}}
 	rv := store.FailedRun{Name: reviewName, InboxID: 4, Project: "gordon", Identity: run.Identity{Family: run.PRReview,
 		Workspace: "gordon", Reviewer: "pr-challenger", PR: 7, HeadSHA: "0123456789"}}
-	reviewLabels := map[string]string{"vikunja.spe.quebec/role": "pr-review", "vikunja.spe.quebec/workspace": "gordon",
-		"vikunja.spe.quebec/reviewer": "pr-challenger", "vikunja.spe.quebec/pr": "7"}
+	reviewLabels := map[string]string{"task.spe.quebec/role": "pr-review", "task.spe.quebec/workspace": "gordon",
+		"task.spe.quebec/reviewer": "pr-challenger", "task.spe.quebec/pr": "7"}
 	cf := store.FailedRun{Name: conflictName, InboxID: 5, Project: "gordon", Identity: run.Identity{Family: run.PRConflict,
 		Workspace: "gordon", PR: 8}}
 	st := &fakeStore{failed: []store.FailedRun{fu, rv, cf}}
-	tasks := []kelos.Task{stopTask(fuName, 3, map[string]string{"vikunja.spe.quebec/role": "pr-followup"}, "", now.Add(-time.Hour)),
+	tasks := []kelos.Task{stopTask(fuName, 3, map[string]string{"task.spe.quebec/role": "pr-followup"}, "", now.Add(-time.Hour)),
 		stopTask(reviewName, 4, reviewLabels, "", now.Add(-time.Hour)),
-		stopTask(conflictName, 5, map[string]string{"vikunja.spe.quebec/role": "pr-conflict", "vikunja.spe.quebec/pr": "8"}, "", now.Add(-time.Hour))}
+		stopTask(conflictName, 5, map[string]string{"task.spe.quebec/role": "pr-conflict", "task.spe.quebec/pr": "8"}, "", now.Add(-time.Hour))}
 	r, _ := reaper(st, tasks)
 	if err := r.Once(context.Background()); err != nil {
 		t.Fatal(err)
@@ -676,37 +676,31 @@ func TestNoFailedRunsListsNoTasks(t *testing.T) {
 	}
 }
 
-// TestGroupKeyReadsEitherPrefix: a Task labelled under the new prefix
-// and one labelled under the legacy prefix group together when their
-// task, or review, or follow-up Workspace is the same; the new key wins
-// over the legacy one.
-func TestGroupKeyReadsEitherPrefix(t *testing.T) {
+// TestGroupKeyGroupsBySharedLabels: two Tasks group together when their
+// task, or review, or follow-up Workspace is the same, whatever their
+// names.
+func TestGroupKeyGroupsBySharedLabels(t *testing.T) {
 	labelled := func(name string, labels map[string]string) kelos.Task {
 		return kelos.Task{Metadata: kelos.Metadata{Name: name, Labels: labels}}
 	}
 	cases := []struct {
-		name          string
-		newer, legacy kelos.Task
+		name       string
+		one, other kelos.Task
 	}{
 		{"task", labelled("a", map[string]string{"task.spe.quebec/project": "gordon", "task.spe.quebec/task": "5"}),
 			labelled("b", implLabels("5"))},
 		{"review", labelled("a", map[string]string{"task.spe.quebec/role": "pr-review", "task.spe.quebec/workspace": "gordon",
 			"task.spe.quebec/reviewer": "pr-challenger", "task.spe.quebec/pr": "7"}),
-			labelled("b", map[string]string{"vikunja.spe.quebec/role": "pr-review", "vikunja.spe.quebec/workspace": "gordon",
-				"vikunja.spe.quebec/reviewer": "pr-challenger", "vikunja.spe.quebec/pr": "7"})},
+			labelled("b", map[string]string{"task.spe.quebec/role": "pr-review", "task.spe.quebec/workspace": "gordon",
+				"task.spe.quebec/reviewer": "pr-challenger", "task.spe.quebec/pr": "7"})},
 		{"follow-up", labelled("grdn-5-gordon-followup-7-cmt3", map[string]string{"task.spe.quebec/role": "pr-followup",
 			"task.spe.quebec/workspace": "gordon"}),
-			labelled("grdn-5-gordon-followup-7-cmt4", map[string]string{"vikunja.spe.quebec/role": "pr-followup",
-				"vikunja.spe.quebec/workspace": "gordon"})},
+			labelled("grdn-5-gordon-followup-7-cmt4", map[string]string{"task.spe.quebec/role": "pr-followup",
+				"task.spe.quebec/workspace": "gordon"})},
 	}
 	for _, c := range cases {
-		if a, b := groupKey(c.newer), groupKey(c.legacy); a != b {
+		if a, b := groupKey(c.one), groupKey(c.other); a != b {
 			t.Errorf("%s: groups %q and %q, want one", c.name, a, b)
 		}
-	}
-	both := labelled("c", map[string]string{"task.spe.quebec/project": "gordon", "task.spe.quebec/task": "5",
-		"vikunja.spe.quebec/project": "gordon", "vikunja.spe.quebec/task": "6"})
-	if got, want := groupKey(both), groupKey(labelled("d", implLabels("5"))); got != want {
-		t.Errorf("both prefixes: group %q, want the new keys' %q", got, want)
 	}
 }

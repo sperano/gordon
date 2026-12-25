@@ -54,20 +54,14 @@ func (c *Canceller) task(a action.Action) (string, error) {
 	return id, nil
 }
 
-// liveSelectors select a task's Tasks without a role, once per label
-// prefix (tasklabel.Prefixes); a role under either prefix excludes.
-func liveSelectors(task string) []string {
-	var out []string
-	for _, p := range tasklabel.Prefixes {
-		out = append(out, fmt.Sprintf("%s%s=%s,!%s,!%s", p, tasklabel.Task, task,
-			tasklabel.Name(tasklabel.Role), tasklabel.LegacyName(tasklabel.Role)))
-	}
-	return out
+// liveSelector selects a task's Tasks without a role.
+func liveSelector(task string) string {
+	return fmt.Sprintf("%s=%s,!%s", tasklabel.Name(tasklabel.Task), task, tasklabel.Name(tasklabel.Role))
 }
 
 // live lists the task's agent Tasks that have not finished, by name.
 func (c *Canceller) live(ctx context.Context, task string) ([]kelos.Metadata, error) {
-	tasks, err := listEach(ctx, c.Kelos, liveSelectors(task))
+	tasks, err := c.Kelos.List(ctx, liveSelector(task))
 	if err != nil {
 		return nil, err
 	}
