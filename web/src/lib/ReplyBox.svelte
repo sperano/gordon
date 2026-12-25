@@ -14,10 +14,14 @@
 	// how it relates are picked there and sent at once as their own command,
 	// whether or not the message is sent. The text itself is never read for
 	// tokens: without a pick, the # stays plain text.
+	// With paste, a file pasted into the message (a screenshot) is attached
+	// to the task at once, and an image is named where it was pasted, so
+	// the message shows it once sent (pasteattach).
 	import { tick } from 'svelte';
 	import { defaultMode, DO_HINTS, MODE_LABELS, NOTE_HINT, notDoneText, sendProblem, UNKNOWN_OUTCOME_TEXT, type MessageMode } from './commands';
 	import type { RelationTask } from './newtask';
 	import type { Tracked } from './outbox.svelte';
+	import { PastedFiles, type PasteTarget } from './pasteattach.svelte';
 	import RelationAdder from './RelationAdder.svelte';
 	import { EDIT_KINDS, KIND_LABELS, type EditKind } from './relations';
 
@@ -32,6 +36,8 @@
 
 	/** The key that opens the relation picker at the start of a word. */
 	const RELATE_KEY = '#';
+	/** Why a message is not sent while a pasted file is being attached. */
+	const PASTING_PROBLEM = 'Wait for the pasted files to be attached.';
 
 
 	interface Props {
@@ -54,6 +60,8 @@
 		choose?: boolean;
 		/** Whether the message field takes the focus once shown, so typing starts at once (the global chat). */
 		autofocus?: boolean;
+		/** Attaches the files pasted into the message to the task; without it a pasted file is ignored. */
+		paste?: PasteTarget;
 	}
 
 	let {
@@ -67,7 +75,8 @@
 		doHint = DO_HINTS.work,
 		offNote,
 		choose = true,
-		autofocus = false
+		autofocus = false,
+		paste
 	}: Props = $props();
 
 	const MODE_HINTS = $derived<Record<MessageMode, string>>({
@@ -82,11 +91,22 @@
 	let text = $state('');
 	let chosen = $state<MessageMode | undefined>();
 	let problem = $state<string | undefined>();
+	const files = new PastedFiles({
+		text: () => text,
+		settext: (t) => (text = t),
+		onproblem: (p) => (problem = p)
+	});
+	// The task's attachments read again: those pasted here and listed now count only once.
+	$effect(() => files.seen(paste));
 	const mode = $derived(chosen && modes.includes(chosen) ? chosen : defaultMode(modes));
 	const askOff = $derived(modes.length > 0 && !modes.includes('ASK'));
 
 	function submit() {
 		if (!mode) {
+			return;
+		}
+		if (files.pasting > 0) {
+			problem = PASTING_PROBLEM;
 			return;
 		}
 		problem = sendProblem(text);
@@ -231,6 +251,7 @@
 				bind:value={text}
 				aria-describedby={relate ? 'reply-relate-hint' : undefined}
 				onkeydown={keydown}
+				onpaste={(e) => files.paste(e, paste)}
 				oninput={() => (problem = undefined)}
 			></textarea>
 			{#if relate && picking}
@@ -251,6 +272,9 @@
 					{mode ? MODE_HINTS[mode] : ''}
 					{#if askOff}<span class="ask-off">Project {project} has no ask lane, so ask is off.</span>{/if}
 					<kbd>Ctrl</kbd>+<kbd>Enter</kbd> sends.
+					{#if paste}
+						<span>Paste a screenshot to attach it and show it in the message.{files.pasting > 0 ? ' Attaching…' : ''}</span>
+					{/if}
 					{#if relate}
 						<span id="reply-relate-hint"><kbd>#</kbd> at the start of a word relates a task, at once.</span>
 					{/if}
