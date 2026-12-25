@@ -8,6 +8,7 @@ import TaskPage from './TaskPage.svelte';
 import { FakeSource } from './taskstream.fake';
 import type { Attachment, Thread } from './thread';
 import { entry, thread } from './thread.fixture';
+import { MAX_ATTACHMENTS } from './uploads';
 
 const STORED: Attachment = {
 	id: '9',
@@ -92,6 +93,18 @@ describe('TaskPage images in messages', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 		await settle();
 		expect(commands.sendMessage).toHaveBeenCalledWith('1', 'k1', 'NOTE', '![shot.png](/api/attachments/9)\n\n');
+	});
+
+	it("refuses a file pasted into the reply box once the task holds the most attachments", async () => {
+		const held = Array.from({ length: MAX_ATTACHMENTS }, (_, i) => ({ ...STORED, id: `${i + 1}` }));
+		const { attach } = setup(thread({ attachments: held }));
+		await settle();
+		const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+		await fireEvent.paste(box, { clipboardData: { files: [new File(['png'], 'shot.png', { type: 'image/png' })] } });
+		await settle();
+		expect(screen.getByRole('alert').textContent).toBe(`shot.png: a task takes at most ${MAX_ATTACHMENTS} attachments`);
+		expect(attach.upload).not.toHaveBeenCalled();
+		expect(box.value).toBe('');
 	});
 
 	it('takes no pasted file on an archived task', async () => {

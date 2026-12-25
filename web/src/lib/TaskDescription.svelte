@@ -32,10 +32,9 @@
 	let saving = $state(false);
 	let text = $state('');
 	let problem = $state<string | undefined>();
-	const files: PastedFiles = new PastedFiles({
+	const files = new PastedFiles({
 		text: () => text,
 		settext: (t) => (text = t),
-		taken: (): number => attachments.length + files.pasting,
 		onproblem: (p) => (problem = p)
 	});
 	const shown = $derived(description !== null && description.trim() !== '');

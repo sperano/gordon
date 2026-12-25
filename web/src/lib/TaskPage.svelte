@@ -222,7 +222,12 @@
 	/** Where the files pasted into the description or a message are attached: none on an archived task. */
 	const pasteTarget = $derived<PasteTarget | undefined>(
 		page && attach && !page.task.archived
-			? { task: page.task.id, api: attach, onattached: () => page && refreshSide(page) }
+			? {
+					task: page.task.id,
+					api: attach,
+					attached: page.side.attachments.length,
+					onattached: () => page && refreshSide(page)
+				}
 			: undefined
 	);
 	/** The task's attached images, as the thread's messages name them. */

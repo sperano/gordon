@@ -12,6 +12,8 @@ import { uploadProblem } from './uploads';
 export interface PasteTarget {
 	task: string;
 	api: AttachApi;
+	/** How many attachments the task holds: a pasted file is counted beside them and the files being attached (uploadProblem). */
+	attached: number;
 	/** Called once an upload was stored, whether or not the attach answered: the attachments are read again. */
 	onattached?: () => void;
 }
@@ -20,8 +22,6 @@ export interface PasteTarget {
 export interface PasteField {
 	text: () => string;
 	settext: (text: string) => void;
-	/** How many attachments a pasted file is counted beside (uploadProblem); by default, the files being attached. */
-	taken?: () => number;
 	/** Why a pasted file was refused or not attached; undefined when a paste starts. */
 	onproblem: (problem: string | undefined) => void;
 }
@@ -48,15 +48,14 @@ export class PastedFiles {
 		}
 		e.preventDefault();
 		this.#field.onproblem(undefined);
-		for (const queued of this.#hold(files, e.currentTarget.selectionStart)) {
+		for (const queued of this.#hold(files, target.attached + this.pasting, e.currentTarget.selectionStart)) {
 			await this.#attachOne(target, queued);
 		}
 	}
 
-	/** The files the task can still take, each image's placeholder inserted from offset at on. */
-	#hold(files: File[], at: number): { file: File; slot: string }[] {
+	/** The files the task, holding count attachments, can still take, each image's placeholder inserted from offset at on. */
+	#hold(files: File[], count: number, at: number): { file: File; slot: string }[] {
 		const out: { file: File; slot: string }[] = [];
-		const count = this.#field.taken ? this.#field.taken() : this.pasting;
 		for (const file of files) {
 			const refused = uploadProblem(file, count + out.length);
 			if (refused !== '') {

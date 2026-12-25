@@ -64,7 +64,7 @@ describe('ReplyBox pasted files', () => {
 	it('attaches a pasted screenshot to the task at once, names it where it was pasted, and sends it as a note', async () => {
 		const api = fakeAttach();
 		const onattached = vi.fn();
-		const { onsend, box } = setup({ task: '5', api, onattached });
+		const { onsend, box } = setup({ task: '5', api, attached: 0, onattached });
 		await fireEvent.click(screen.getByRole('radio', { name: 'note' }));
 		await type(box(), 'Look');
 		expect(await pasteInto(box(), 4, file('shot.png'))).toBe(false);
@@ -87,7 +87,7 @@ describe('ReplyBox pasted files', () => {
 		});
 		expect(screen.queryByText(hint)).toBeNull();
 		unmount();
-		setup({ task: '5', api: fakeAttach() });
+		setup({ task: '5', api: fakeAttach(), attached: 0 });
 		expect(screen.getByText(hint)).toBeTruthy();
 	});
 
@@ -99,7 +99,7 @@ describe('ReplyBox pasted files', () => {
 
 	it('leaves a paste of no file to the field', async () => {
 		const api = fakeAttach();
-		const { box } = setup({ task: '5', api });
+		const { box } = setup({ task: '5', api, attached: 0 });
 		expect(await pasteInto(box(), 0)).toBe(true);
 		expect(api.upload).not.toHaveBeenCalled();
 	});
@@ -108,7 +108,7 @@ describe('ReplyBox pasted files', () => {
 		let finish: (r: UploadReceipt) => void = () => {};
 		const api = fakeAttach();
 		api.upload.mockImplementationOnce(() => new Promise<UploadReceipt>((r) => (finish = r)));
-		const { onsend, box } = setup({ task: '5', api });
+		const { onsend, box } = setup({ task: '5', api, attached: 0 });
 		await type(box(), 'Look');
 		await pasteInto(box(), 4, file('slow.png'));
 		expect(box().value).toBe('Look\n\n![Uploading slow.png…](#pasting-0)\n\n');
@@ -124,7 +124,7 @@ describe('ReplyBox pasted files', () => {
 	it('attaches a pasted file that is no image without naming it', async () => {
 		const api = fakeAttach();
 		const onattached = vi.fn();
-		const { box } = setup({ task: '5', api, onattached });
+		const { box } = setup({ task: '5', api, attached: 0, onattached });
 		await type(box(), 'Look');
 		await pasteInto(box(), 4, file('notes.txt', 'text/plain'));
 		await vi.waitFor(() => expect(onattached).toHaveBeenCalledTimes(1));
@@ -136,7 +136,7 @@ describe('ReplyBox pasted files', () => {
 		const api = fakeAttach();
 		api.upload.mockRejectedValueOnce(new ApiError('request body too large'));
 		const onattached = vi.fn();
-		const { box } = setup({ task: '5', api, onattached });
+		const { box } = setup({ task: '5', api, attached: 0, onattached });
 		await type(box(), 'Look');
 		await pasteInto(box(), 4, file('bad.png'));
 		await vi.waitFor(() =>
@@ -148,7 +148,7 @@ describe('ReplyBox pasted files', () => {
 
 	it('refuses a pasted file over the upload limit without storing it', async () => {
 		const api = fakeAttach();
-		const { box } = setup({ task: '5', api });
+		const { box } = setup({ task: '5', api, attached: 0 });
 		await pasteInto(box(), 0, file('big.png', 'image/png', MAX_UPLOAD_BYTES + 1));
 		expect(screen.getByRole('alert').textContent).toBe('big.png is over 10 MiB');
 		expect(api.upload).not.toHaveBeenCalled();
@@ -157,10 +157,32 @@ describe('ReplyBox pasted files', () => {
 
 	it('refuses the files of one paste past the attachment limit, and attaches the rest', async () => {
 		const api = fakeAttach();
-		const { box } = setup({ task: '5', api });
+		const { box } = setup({ task: '5', api, attached: 0 });
 		const files = Array.from({ length: MAX_ATTACHMENTS + 1 }, (_, i) => file(`f${i}.txt`, 'text/plain'));
 		await pasteInto(box(), 0, ...files);
 		expect(screen.getByRole('alert').textContent).toBe(`f${MAX_ATTACHMENTS}.txt: a task takes at most ${MAX_ATTACHMENTS} attachments`);
 		await vi.waitFor(() => expect(api.attach).toHaveBeenCalledTimes(MAX_ATTACHMENTS));
+	});
+
+	it("counts the task's attachments toward the limit", async () => {
+		const api = fakeAttach();
+		const { box } = setup({ task: '5', api, attached: MAX_ATTACHMENTS - 1 });
+		await pasteInto(box(), 0, file('one.txt', 'text/plain'), file('two.txt', 'text/plain'));
+		expect(screen.getByRole('alert').textContent).toBe(`two.txt: a task takes at most ${MAX_ATTACHMENTS} attachments`);
+		await vi.waitFor(() => expect(api.attach.mock.calls).toEqual([['5', ['41']]]));
+		expect(api.upload).toHaveBeenCalledTimes(1);
+	});
+
+	it('counts the files of an earlier paste still being attached toward the limit', async () => {
+		let finish: (r: UploadReceipt) => void = () => {};
+		const api = fakeAttach();
+		api.upload.mockImplementationOnce(() => new Promise<UploadReceipt>((r) => (finish = r)));
+		const { box } = setup({ task: '5', api, attached: MAX_ATTACHMENTS - 1 });
+		await pasteInto(box(), 0, file('slow.txt', 'text/plain'));
+		await pasteInto(box(), 0, file('two.txt', 'text/plain'));
+		expect(screen.getByRole('alert').textContent).toBe(`two.txt: a task takes at most ${MAX_ATTACHMENTS} attachments`);
+		finish({ id: '50', fileName: 'slow.txt', size: 3 });
+		await vi.waitFor(() => expect(api.attach.mock.calls).toEqual([['5', ['50']]]));
+		expect(api.upload).toHaveBeenCalledTimes(1);
 	});
 });
