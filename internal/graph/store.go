@@ -131,4 +131,5 @@ type Store interface {
 	notificationStore
 	webPushStore
 	pageViewStore
+	chatReadStore
 }

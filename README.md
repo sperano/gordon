@@ -810,7 +810,7 @@ labels, ntfy and auto-merge.
   global auto-merge default: the web role's only writes besides the inbox, its
   `api_tokens`, its `project_marks`, the tasks' snooze, description and
   priority, the owner's tags (`tags`, `task_tags`)
-  and the notifications' read mark), and the new-project form's
+  and the notifications' and the chats' read marks), and the new-project form's
   `newProjectOptions` and `onboardProject` (`internal/onboard`'s checks,
   then a `create-task` in the web mode's onboarding project);
   `commandOutcome`, what a task's transcript (else the command's inbox row:
@@ -835,6 +835,9 @@ labels, ntfy and auto-merge.
   (`push_subscriptions`, directly: no command),
   `recordPageView` counts a view of one of the app's pages by route
   pattern (`page_views`, directly: no command; `internal/pageview`),
+  `markChatRead` moves a chat's read mark and `Inbox.unreadChats` lists
+  the chats with agent replies past it (`chat_reads`, directly: no
+  command),
   `Task.messageModes` says which modes a task takes, and each transcript
   entry carries its `key`. The API tokens' fields (`apiTokens`,
   `mintApiToken`, `revokeApiToken`), the web push subscriptions and
@@ -982,7 +985,8 @@ labels, ntfy and auto-merge.
   Pages by path (`src/lib/route.ts`; the web mode answers every client-side
   route with the app): the inbox at `/` (`src/lib/InboxPage.svelte`, the
   `inbox` query through `src/lib/api.ts`: tasks waiting on you, waiting
-  for approval, ready to merge and in review, read again every 30 s while the tab is visible and when it is
+  for approval, ready to merge and in review, and the chats with unread
+  answers (marked read by the chat's page while it is visible), read again every 30 s while the tab is visible and when it is
   shown, the count in the tab title); `/tasks/{id}` the task thread page
   (`src/lib/TaskPage.svelte`: the `task` query, then the task's event
   stream (`src/lib/taskstream.ts`: a stream the browser gives up on, such

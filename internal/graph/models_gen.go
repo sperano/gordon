@@ -391,6 +391,9 @@ type Inbox struct {
 	// on their rows: an entry per task with any, in readyToMerge's order, each
 	// task's highest number first.
 	ReadyToMergePullRequests []TaskPullRequests `json:"readyToMergePullRequests"`
+	// The chats with agent replies the owner has not read on the chat's
+	// page yet, the one with the most recent reply first.
+	UnreadChats []UnreadChat `json:"unreadChats"`
 }
 
 type LimitWindow struct {
@@ -1088,6 +1091,22 @@ type TranscriptPage struct {
 	Entries []TranscriptEntry `json:"entries"`
 	// Set on a full page: the after of the next one.
 	Next *ID `json:"next,omitempty"`
+}
+
+// A chat with replies the owner has not read.
+type UnreadChat struct {
+	// The chat task's Gordon id.
+	Task ID `json:"task"`
+	// GLOBAL_CHAT or PROJECT_CHAT.
+	Kind TaskKind `json:"kind"`
+	// The project whose chat it is; null for the global chat.
+	Project *string `json:"project,omitempty"`
+	// The chat task's title.
+	Title string `json:"title"`
+	// How many agent replies the owner has not read.
+	Unread int `json:"unread"`
+	// When the newest of them was recorded.
+	LastReplyAt time.Time `json:"lastReplyAt"`
 }
 
 type UsageWindow struct {

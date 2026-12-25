@@ -97,6 +97,10 @@ type Store struct {
 	PushSubs []store.PushSubscription
 	// PageViews are the page views counted, in order.
 	PageViews []PageView
+	// UnreadChatList is what UnreadChats answers, in order; ChatReads
+	// are the read marks MarkChatRead set, by chat task.
+	UnreadChatList []store.UnreadChat
+	ChatReads      map[int64]int64
 	// Editors are who made each description change, in order.
 	Editors []string
 	// Reads counts the calls of each method.

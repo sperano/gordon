@@ -84,8 +84,8 @@ func recordOperation(ctx context.Context, next graphql.OperationHandler) graphql
 // of an archived task (its description, priority or tags), a tag's
 // refusals (a bad name or color, too many on a task, no such tag, a
 // name taken), a push subscription's refusals (web push off, a bad
-// subscription, too many), and a page view's (a route too long or
-// unknown).
+// subscription, too many), a page view's (a route too long or
+// unknown), and a chat read mark on a task that is no chat.
 var callerErrors = []error{graph.ErrBadID, graph.ErrBadLimit, graph.ErrBadProject, graph.ErrBadKey, graph.ErrNoTask,
 	graph.ErrNoOtherTask, graph.ErrUnknownProject, graph.ErrBadCommand, settings.ErrInvalid, graph.ErrNoSettings,
 	graph.ErrSettingsChanged, onboard.ErrInvalid, graph.ErrOnboardingOff, graph.ErrForwardAuthOnly, graph.ErrTokensOff,
@@ -93,7 +93,7 @@ var callerErrors = []error{graph.ErrBadID, graph.ErrBadLimit, graph.ErrBadProjec
 	graph.ErrBadTaskName, graph.ErrSnoozeChoice, graph.ErrSnoozeDays, graph.ErrSnoozePast, graph.ErrNoOpenBlocker,
 	graph.ErrTaskClosed, graph.ErrDescriptionArchived, graph.ErrWebPushOff, graph.ErrBadSubscription,
 	graph.ErrTooManySubscriptions, store.ErrBadTag, store.ErrBadTagColor, store.ErrTooManyTags, store.ErrNoTag,
-	store.ErrTagExists, graph.ErrRouteTooLong, graph.ErrUnknownRoute}
+	store.ErrTagExists, graph.ErrRouteTooLong, graph.ErrUnknownRoute, graph.ErrNotChat}
 
 // presenter shows the caller's own mistakes (callerErrors, a query the
 // schema refuses) as they are, and any other failure (the database) as

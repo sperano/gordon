@@ -14,6 +14,7 @@ schema:
   - ops.graphqls
   - projectchat.graphqls
   - pageviews.graphqls
+  - chatreads.graphqls
 exec:
   filename: generated.go
   package: graph
@@ -63,6 +64,8 @@ models:
   Inbox:
     fields:
       readyToMergePullRequests:
+        resolver: true
+      unreadChats:
         resolver: true
   Board:
     fields:

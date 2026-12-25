@@ -4,7 +4,7 @@ import App from './App.svelte';
 import type { PodsStatus } from './lib/pods';
 import { pod, podsOf } from './lib/pods.fixture';
 
-const EMPTY = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], accounts: [] };
+const EMPTY = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], unreadChats: [], accounts: [] };
 const loadLimits = async () => ({ accounts: [], github: [] });
 const load = async () => EMPTY;
 const loadBuildsAvailable = async () => false;

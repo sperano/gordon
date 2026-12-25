@@ -3,6 +3,7 @@
 // project reported to the shell.
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
+import type { MarkChatRead } from './chatreads';
 import type { CommandsApi } from './commands';
 import { fakeApi } from './newtask.fixture';
 import type { ProjectChatApi } from './projectchat';
@@ -27,7 +28,7 @@ function chatThread(over: Partial<Thread> = {}): Thread {
 	return { ...t, task: { ...t.task, id: '1000009', kind: 'PROJECT_CHAT', project: 'sillage', title: 'sillage chat', status: 'BACKLOG' } };
 }
 
-function setup(t: Thread = chatThread(), chats?: ProjectChatApi) {
+function setup(t: Thread = chatThread(), chats?: ProjectChatApi, markChatRead?: MarkChatRead) {
 	const commands: CommandsApi = {
 		sendMessage: vi.fn(async () => ({ task: '1000009', command: 'ask', duplicate: false })),
 		retract: vi.fn(),
@@ -57,7 +58,8 @@ function setup(t: Thread = chatThread(), chats?: ProjectChatApi) {
 		attach: { attach: vi.fn() } as never,
 		newKey: () => 'k1',
 		onproject,
-		projectChats: chats
+		projectChats: chats,
+		markChatRead
 	});
 	return { commands, created, onproject };
 }
@@ -137,5 +139,49 @@ describe("TaskPage of a project's chat", () => {
 		expect(screen.getByRole('note').textContent?.trim()).toBe(
 			"No message can be sent: Gordon's routing configuration gives this project no ask Session."
 		);
+	});
+
+	it('marks the chat read through the last entry it shows', async () => {
+		const mark = vi.fn<MarkChatRead>(async () => true);
+		setup(chatThread({ entries: [entry(12, { kind: 'owner_message' }), REPLY] }), undefined, mark);
+		await settle();
+		expect(mark.mock.calls).toEqual([['1000009', '31']]);
+	});
+
+	it('marks a chat shown in a hidden tab once the tab is shown', async () => {
+		const visibility = (state: DocumentVisibilityState) =>
+			Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+		const mark = vi.fn<MarkChatRead>(async () => true);
+		visibility('hidden');
+		try {
+			setup(chatThread(), undefined, mark);
+			await settle();
+			expect(mark).not.toHaveBeenCalled();
+			visibility('visible');
+			document.dispatchEvent(new Event('visibilitychange'));
+			expect(mark.mock.calls).toEqual([['1000009', '31']]);
+		} finally {
+			delete (document as { visibilityState?: unknown }).visibilityState;
+		}
+	});
+
+	it("does not mark a task's page", async () => {
+		const mark = vi.fn<MarkChatRead>(async () => true);
+		const t = thread({ entries: [REPLY] });
+		const { entries, truncated, ...side } = t;
+		void entries;
+		void truncated;
+		render(TaskPage, {
+			id: t.task.id,
+			load: async () => t,
+			loadSide: async () => side,
+			loadEvents: async () => ({ events: [], next: null }),
+			openSource: (url: string) => new FakeSource(url),
+			defer: (render: () => void) => render(),
+			markChatRead: mark
+		});
+		await settle();
+		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(t.task.title);
+		expect(mark).not.toHaveBeenCalled();
 	});
 });

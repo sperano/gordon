@@ -5,7 +5,7 @@ import App from './App.svelte';
 import type { Fetch } from './lib/api';
 import { board, projectEntry } from './lib/board.fixture';
 
-const EMPTY = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], accounts: [] };
+const EMPTY = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], unreadChats: [], accounts: [] };
 /** A web API answering an empty board. */
 const fetchFn: Fetch = async () =>
 	new Response(JSON.stringify({ data: { board: board([], [], null), projectList: [projectEntry('gordon')] } }), {

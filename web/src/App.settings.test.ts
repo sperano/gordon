@@ -15,7 +15,7 @@ import { memoryStore } from './lib/storage.fixture';
 /** No project has a chat, so the shell sends no chat read through fetchFn. */
 const loadChatProjects = async (): Promise<string[]> => [];
 
-const EMPTY = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], accounts: [] };
+const EMPTY = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], unreadChats: [], accounts: [] };
 const loadLimits = async () => ({ accounts: [], github: [] });
 
 interface Body {

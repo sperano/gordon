@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
 import { age, inboxTitle, INBOX_QUERY, loadInbox, modeLabel, originLabel, sendLabel, taskHref, type Inbox, type InboxTask } from './inbox';
+import type { UnreadChat } from './chatreads';
+import { unreadChat } from './chatreads.fixture';
 import { task } from './inbox.fixture';
 import { account } from './limits.fixture';
 
@@ -15,7 +17,8 @@ describe('loadInbox', () => {
 			awaitingApproval: [task({ id: '4', status: 'BACKLOG' })],
 			readyToMerge: ready,
 			review: [],
-			readyToMergePullRequests: [{ task: '2', pullRequests: [pr] }]
+			readyToMergePullRequests: [{ task: '2', pullRequests: [pr] }],
+			unreadChats: [unreadChat()]
 		};
 		const accounts = [account()];
 		let sent: unknown;
@@ -31,6 +34,7 @@ describe('loadInbox', () => {
 				{ ...ready[1], pullRequests: [] }
 			],
 			review: [],
+			unreadChats: [unreadChat()],
 			accounts
 		};
 		expect(await loadInbox(fetchFn)).toEqual(want);
@@ -72,6 +76,11 @@ describe('INBOX_QUERY', () => {
 		expect(INBOX_QUERY).toMatch(
 			/\breadyToMergePullRequests\s*\{\s*task pullRequests \{ repository number url \}\s*\}/
 		);
+	});
+
+	it('selects the unread chats with every field the rows read', () => {
+		const fields = ['task', 'kind', 'project', 'title', 'unread', 'lastReplyAt'] as const satisfies readonly (keyof UnreadChat)[];
+		expect(INBOX_QUERY).toMatch(new RegExp(`\\bunreadChats\\s*\\{\\s*${fields.join(' ')}\\s*\\}`));
 	});
 
 	it('selects the accounts with every field the inbox reads', () => {
@@ -141,18 +150,19 @@ describe('taskHref', () => {
 describe('inboxTitle', () => {
 	it('is the app name before the inbox is read or when it is empty', () => {
 		expect(inboxTitle(undefined)).toBe('gordon');
-		expect(inboxTitle({ waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], accounts: [] })).toBe('gordon');
+		expect(inboxTitle({ waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], unreadChats: [], accounts: [] })).toBe('gordon');
 	});
 
-	it('counts the four lists', () => {
+	it('counts the four lists and the unread chats', () => {
 		const inbox = {
 			waitingOnYou: [task({ id: '1' }), task({ id: '2' })],
 			awaitingApproval: [task({ id: '5', status: 'BACKLOG' })],
 			readyToMerge: [task({ id: '4' })],
 			review: [task({ id: '3' })],
+			unreadChats: [unreadChat(), unreadChat({ task: '41', kind: 'GLOBAL_CHAT', project: null })],
 			accounts: []
 		};
-		expect(inboxTitle(inbox)).toBe('(5) gordon');
+		expect(inboxTitle(inbox)).toBe('(7) gordon');
 	});
 
 	it('counts a limited account in use, not an inactive or unknown one', () => {
@@ -161,7 +171,7 @@ describe('inboxTitle', () => {
 			account({ credential: 'codex-oauth', runner: 'codex', state: 'INACTIVE' }),
 			account({ credential: 'other', state: 'UNKNOWN', windows: [] })
 		];
-		expect(inboxTitle({ waitingOnYou: [task()], awaitingApproval: [], readyToMerge: [], review: [], accounts })).toBe(
+		expect(inboxTitle({ waitingOnYou: [task()], awaitingApproval: [], readyToMerge: [], review: [], unreadChats: [], accounts })).toBe(
 			'(2) gordon'
 		);
 	});

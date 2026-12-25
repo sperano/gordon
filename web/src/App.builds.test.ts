@@ -13,7 +13,7 @@ import type { BuildsStreamHandlers } from './lib/buildsstream';
 /** No project has a chat, so the shell sends no chat read through fetchFn. */
 const loadChatProjects = async (): Promise<string[]> => [];
 
-const EMPTY = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], accounts: [] };
+const EMPTY = { waitingOnYou: [], awaitingApproval: [], readyToMerge: [], review: [], unreadChats: [], accounts: [] };
 const loadLimits = async () => ({ accounts: [], github: [] });
 const load = async () => EMPTY;
 const KEY = '00000000-0000-4000-8000-000000000001';
