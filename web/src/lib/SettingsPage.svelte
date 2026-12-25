@@ -1,14 +1,15 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import ApiTokensCard from './ApiTokensCard.svelte';
 	import AskLaneCard from './AskLaneCard.svelte';
 	import GlobalChatCard from './GlobalChatCard.svelte';
 	import GlobalSettingsCard from './GlobalSettingsCard.svelte';
 	import SettingsForm from './SettingsForm.svelte';
+	import SettingsNav from './SettingsNav.svelte';
 	import SidebarPrefsCard from './SidebarPrefsCard.svelte';
 	import TagsCard from './TagsCard.svelte';
 	import { failure } from './newtask';
-	import { NEW_PROJECT_HREF, settingsHref, type SettingsApi, type SettingsPage } from './settings';
+	import { NEW_PROJECT_HREF, settingsSections, type SettingsApi, type SettingsPage } from './settings';
 	import type { TokensApi } from './apitokens';
 	import type { GlobalChatApi } from './globalchat';
 	import type { TagsApi } from './tags';
@@ -32,6 +33,10 @@
 		globalChat?: GlobalChatApi;
 		/** The tags section's, which is no project's; without it the section is left out. */
 		tags?: TagsApi;
+		/** Loads another page: the project picker's (location.assign by default). */
+		go?: (href: string) => void;
+		/** The address's fragment (#global): its section is shown once the page is read. */
+		hash?: string;
 	}
 
 	let {
@@ -44,7 +49,9 @@
 		hideArchived = false,
 		onhidearchived = () => {},
 		globalChat,
-		tags
+		tags,
+		go = (href) => window.location.assign(href),
+		hash = ''
 	}: Props = $props();
 
 	const uid = $props.id();
@@ -53,15 +60,26 @@
 	/** Counts the reads: a fresh form for each, so a reload drops the draft. */
 	let reads = $state(0);
 
+	const sections = $derived(settingsSections({ globalChat: globalChat !== undefined, tags: tags !== undefined }));
+
 	async function read() {
 		error = undefined;
 		try {
 			page = await api.load(project);
 			if (page) onproject?.(page.project);
 			reads += 1;
+			if (reads === 1) await showSection();
 		} catch (e) {
 			error = `Could not read the settings: ${failure(e)}`;
 		}
+	}
+
+	/** Scrolls to the section the fragment names: the browser's own jump came before the page was read. */
+	async function showSection() {
+		const id = hash.replace(/^#/, '');
+		if (id === '') return;
+		await tick();
+		document.getElementById(id)?.scrollIntoView();
 	}
 
 	async function save(draft: Parameters<SettingsApi['update']>[1], readAt: string) {
@@ -75,11 +93,7 @@
 
 <div class="settings-page">
 	{#if page}
-		<nav class="projects" aria-label="Projects">
-			{#each page.projects as p (p)}
-				<a href={settingsHref(p)} aria-current={page.project === p ? 'page' : undefined}>{p}</a>
-			{/each}
-		</nav>
+		<SettingsNav projects={page.projects} current={page.project} {sections} {go} />
 	{/if}
 	{#if error}
 		<div class="error" role="alert">
@@ -89,7 +103,7 @@
 	{/if}
 	{#if page}
 		<div class="columns">
-			<section class="surface main" aria-labelledby={`${uid}-title`}>
+			<section id="project" class="surface main" aria-labelledby={`${uid}-title`}>
 				<h2 id={`${uid}-title`}>{page.project} · project settings</h2>
 				<p class="muted">
 					The defaults a new task of {page.project} takes when it names none. Repository
@@ -129,16 +143,18 @@
 		<p class="muted">Reading the settings…</p>
 	{/if}
 	{#if page}
-		<GlobalSettingsCard settings={page.global} save={api.updateGlobal} onsaved={(g) => (page = { ...page!, global: g })} />
+		<div id="global" class="anchor">
+			<GlobalSettingsCard settings={page.global} save={api.updateGlobal} onsaved={(g) => (page = { ...page!, global: g })} />
+		</div>
 	{/if}
 	{#if globalChat}
-		<GlobalChatCard api={globalChat} />
+		<div id="global-chat" class="anchor"><GlobalChatCard api={globalChat} /></div>
 	{/if}
 	{#if tags}
-		<TagsCard api={tags} presets={page?.colorPresets ?? []} />
+		<div id="tags" class="anchor"><TagsCard api={tags} presets={page?.colorPresets ?? []} /></div>
 	{/if}
-	<SidebarPrefsCard {hideArchived} {onhidearchived} />
-	<ApiTokensCard api={tokens} {now} />
+	<div id="sidebar" class="anchor"><SidebarPrefsCard {hideArchived} {onhidearchived} /></div>
+	<div id="api-tokens" class="anchor"><ApiTokensCard api={tokens} {now} /></div>
 </div>
 
 <style>
@@ -148,14 +164,9 @@
 		gap: var(--space-3);
 		max-width: var(--page-wide);
 	}
-	.projects {
+	.anchor {
 		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-1) var(--space-3);
-	}
-	.projects a[aria-current='page'] {
-		font-weight: 700;
-		text-decoration: none;
+		flex-direction: column;
 	}
 	.columns {
 		display: flex;

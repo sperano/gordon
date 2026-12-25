@@ -404,6 +404,26 @@ export function settingsHref(project: string | null): string {
 
 export const NEW_PROJECT_HREF = '/projects/new';
 
+/** One section of the settings page, as its head links it. */
+export interface SettingsSection {
+	/** The section's element id: the link's fragment. */
+	id: string;
+	label: string;
+}
+
+/** The settings page's sections, in the page's order: the global chat and
+ * tags sections only when the page shows them. */
+export function settingsSections(shown: { globalChat: boolean; tags: boolean }): SettingsSection[] {
+	return [
+		{ id: 'project', label: 'Project settings' },
+		{ id: 'global', label: 'Global settings' },
+		...(shown.globalChat ? [{ id: 'global-chat', label: 'Global chat' }] : []),
+		...(shown.tags ? [{ id: 'tags', label: 'Tags' }] : []),
+		{ id: 'sidebar', label: 'Sidebar' },
+		{ id: 'api-tokens', label: 'API tokens' }
+	];
+}
+
 const MINUTE_SECONDS = 60;
 
 /** A turn timeout in words: whole minutes when it is, seconds otherwise. */

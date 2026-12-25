@@ -81,7 +81,7 @@
 		pathname?: string;
 		/** The address's search part (location.search): the search page's query. */
 		search?: string;
-		/** The page's fragment (location.hash): the builds page's target build. */
+		/** The page's fragment (location.hash): the builds page's target build, the settings page's section. */
 		hash?: string;
 		/** Reads the inbox (the web API through fetch). */
 		load?: () => Promise<Inbox>;
@@ -552,6 +552,8 @@
 					onhidearchived={setHideArchived}
 					{globalChat}
 					{tags}
+					{go}
+					{hash}
 				/>
 			{:else if route.page === 'new-project'}
 				<section class="surface new-task">
