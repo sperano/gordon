@@ -306,6 +306,41 @@ describe("TaskDescription images", () => {
     expect(api.upload).toHaveBeenCalledTimes(1);
   });
 
+  it("forgets a pasted file listed by one read of the attachments once a later read drops it", async () => {
+    const api = fakeAttach();
+    const held = Array.from({ length: MAX_ATTACHMENTS - 1 }, (_, i) =>
+      stored(`${i + 1}`, null),
+    );
+    const props = {
+      description: "Look",
+      format: "MARKDOWN" as const,
+      attachments: held,
+      onsave: vi.fn(async () => {}),
+      paste: { task: "5", api, attached: held.map((a) => a.id) },
+    };
+    const { rerender } = render(TaskDescription, props);
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Edit description" }),
+    );
+    await pasteInto(4, file("one.txt", "text/plain"));
+    await vi.waitFor(() => expect(api.attach.mock.calls).toEqual([["5", ["41"]]]));
+    const listed = [...held, stored("141", "41")];
+    await rerender({
+      ...props,
+      attachments: listed,
+      paste: { task: "5", api, attached: listed.map((a) => a.id) },
+    });
+    await rerender({
+      ...props,
+      paste: { task: "5", api, attached: held.map((a) => a.id) },
+    });
+    await pasteInto(4, file("two.txt", "text/plain"));
+    await vi.waitFor(() =>
+      expect(api.attach.mock.calls).toEqual([["5", ["41"]], ["5", ["42"]]]),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("leaves a paste alone without an attach API", async () => {
     render(TaskDescription, {
       description: "x",
