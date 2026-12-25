@@ -13,6 +13,7 @@ import {
 	loadSettings,
 	refusedField,
 	settingsHref,
+	settingsSections,
 	settle,
 	timeoutLabel,
 	unarchivedProjects,
@@ -259,5 +260,20 @@ describe('settings data', () => {
 		const edit = { autoMerge: true, resourceDefaults: { cores: 'cores:8', memory: null } };
 		expect(await updateGlobalSettings(fetchFn, edit)).toEqual(saved);
 		expect(bodies[0].variables).toEqual({ settings: edit });
+	});
+
+	it('lists the global chat and tags sections only when the page shows them', () => {
+		const ids = (globalChat: boolean, tags: boolean) => settingsSections({ globalChat, tags }).map((s) => s.id);
+		expect(ids(true, true)).toEqual(['project', 'global', 'global-chat', 'tags', 'sidebar', 'api-tokens']);
+		expect(ids(false, true)).toEqual(['project', 'global', 'tags', 'sidebar', 'api-tokens']);
+		expect(ids(true, false)).toEqual(['project', 'global', 'global-chat', 'sidebar', 'api-tokens']);
+		expect(settingsSections({ globalChat: true, tags: true }).map((s) => s.label)).toEqual([
+			'Project settings',
+			'Global settings',
+			'Global chat',
+			'Tags',
+			'Sidebar',
+			'API tokens'
+		]);
 	});
 });

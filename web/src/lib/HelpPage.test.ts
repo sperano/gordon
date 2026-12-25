@@ -24,6 +24,11 @@ describe('HelpPage', () => {
 		}
 	});
 
+	it('links the global settings section of the settings page', () => {
+		render(HelpPage);
+		expect(screen.getByRole('link', { name: 'Global settings' }).getAttribute('href')).toBe('/settings#global');
+	});
+
 	it('lists every task status', () => {
 		render(HelpPage);
 		const terms = [...document.querySelectorAll('#tasks ~ dl')][0].querySelectorAll('dt');

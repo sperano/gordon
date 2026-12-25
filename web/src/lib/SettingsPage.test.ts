@@ -60,15 +60,58 @@ describe('SettingsPage', () => {
 		expect(screen.getByText(/sperano\/gordon/)).toBeTruthy();
 	});
 
-	it('links every configured project and the new-project form', async () => {
+	it('picks the project from a menu of every configured one, and links the new-project form', async () => {
 		await mount();
-		const nav = screen.getByRole('navigation', { name: 'Projects' });
-		const links = within(nav).getAllByRole('link');
-		expect(links.map((l) => [l.textContent, l.getAttribute('href'), l.getAttribute('aria-current')])).toEqual([
-			['gordon', '/settings/gordon', 'page'],
-			['wiki', '/settings/wiki', null]
-		]);
+		const picker = field<HTMLSelectElement>('Project');
+		expect([...picker.options].map((o) => o.value)).toEqual(['gordon', 'wiki']);
+		expect(picker.value).toBe('gordon');
+		expect(screen.queryByRole('navigation', { name: 'Projects' })).toBeNull();
 		expect(screen.getByRole('link', { name: 'New project' }).getAttribute('href')).toBe('/projects/new');
+	});
+
+	it('loads the settings page of the project picked', async () => {
+		const go = vi.fn();
+		render(SettingsPage, { project: 'gordon', api: fakeApi(page()).api, tokens: fakeTokensApi().api, now: () => NOW, go });
+		await settle();
+		await choose('Project', 'wiki');
+		expect(go.mock.calls).toEqual([['/settings/wiki']]);
+	});
+
+	it('links each section shown, global settings included, to an element of the page', async () => {
+		await mount();
+		const nav = screen.getByRole('navigation', { name: 'Settings sections' });
+		const links = within(nav).getAllByRole('link');
+		expect(links.map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
+			['Project settings', '#project'],
+			['Global settings', '#global'],
+			['Sidebar', '#sidebar'],
+			['API tokens', '#api-tokens']
+		]);
+		expect(document.getElementById('project')!.querySelector('h2')!.textContent).toBe('gordon · project settings');
+		expect(document.getElementById('global')!.querySelector('h2')!.textContent).toBe('Global settings');
+		expect(document.getElementById('sidebar')!.querySelector('h2')!.textContent).toBe('Sidebar');
+		expect(document.getElementById('api-tokens')!.querySelector('h2')!.textContent).toBe('API tokens');
+	});
+
+	it('shows the section the address names once the page is read', async () => {
+		const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+		try {
+			render(SettingsPage, { project: 'gordon', api: fakeApi(page()).api, tokens: fakeTokensApi().api, now: () => NOW, hash: '#global' });
+			await settle();
+			expect(scroll.mock.contexts).toEqual([document.getElementById('global')]);
+		} finally {
+			scroll.mockRestore();
+		}
+	});
+
+	it('scrolls nowhere without a fragment', async () => {
+		const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+		try {
+			await mount();
+			expect(scroll).not.toHaveBeenCalled();
+		} finally {
+			scroll.mockRestore();
+		}
 	});
 
 	it('says settings never edited were seeded', async () => {

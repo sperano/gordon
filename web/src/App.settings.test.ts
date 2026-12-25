@@ -79,7 +79,8 @@ function mount(
 	pathname: string,
 	fetchFn: Fetch,
 	projectEntries = [] as ReturnType<typeof projectEntry>[],
-	store: Storage = memoryStore()
+	store: Storage = memoryStore(),
+	extra: { go?: (href: string) => void; hash?: string } = {}
 ) {
 	const load = vi.fn(async () => EMPTY);
 	render(App, {
@@ -91,7 +92,8 @@ function mount(
 		fetchFn,
 		loadChatProjects,
 		newKey: () => 'key-1',
-		store
+		store,
+		...extra
 	});
 	return load;
 }
@@ -118,6 +120,27 @@ describe('App settings', () => {
 		expect(bodies.map((b) => b.variables)).toEqual([{ project }]);
 		expect(screen.getByRole('form', { name: `${project ?? 'gordon'} settings` })).toBeTruthy();
 		expect(load).not.toHaveBeenCalled();
+	});
+
+	it('loads the project picked on the settings page through its go', async () => {
+		const { fetchFn } = api();
+		const go = vi.fn();
+		mount('/settings/gordon', fetchFn, [], memoryStore(), { go });
+		await settle();
+		await fireEvent.change(screen.getByLabelText('Project'), { target: { value: 'wiki' } });
+		expect(go.mock.calls).toEqual([['/settings/wiki']]);
+	});
+
+	it('shows the global settings at /settings#global', async () => {
+		const { fetchFn } = api();
+		const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+		try {
+			mount('/settings', fetchFn, [], memoryStore(), { hash: '#global' });
+			await settle();
+			expect(scroll.mock.contexts).toEqual([document.getElementById('global')]);
+		} finally {
+			scroll.mockRestore();
+		}
 	});
 
 	it('shows the API tokens on the settings page', async () => {

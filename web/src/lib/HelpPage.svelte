@@ -78,7 +78,9 @@
 		<li><strong>Delete</strong> is for a task filed by mistake: it is closed and left off the board, the list and the inbox.</li>
 		<li>
 			The agent, cores and memory are changed on the task page; a run under way keeps what it started with. The
-			project's defaults (agent, mode, effort, reviewers, concurrency) are on its Settings page.
+			project's defaults (agent, mode, effort, reviewers, concurrency) are on its Settings page, picked with its
+			Project menu; the defaults of every project (auto merge, cores, memory) are under its
+			<a href="/settings#global">Global settings</a>.
 		</li>
 	</ul>
 	<p>A refused command shows in the thread with its reason.</p>
