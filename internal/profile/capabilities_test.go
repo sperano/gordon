@@ -5,10 +5,11 @@ import (
 	"testing"
 )
 
-// TestConfiguredCapabilitiesReplaceTheDefault: a capabilities map
-// classifies the installation's names instead of DefaultCapabilities;
-// the built-in ones keep their class.
-func TestConfiguredCapabilitiesReplaceTheDefault(t *testing.T) {
+// TestConfiguredCapabilitiesClassifyAlone: a capabilities map classifies
+// the installation's names, and only those: a name the fixture's map
+// classifies is unknown once the map is replaced; the built-in ones keep
+// their class.
+func TestConfiguredCapabilitiesClassifyAlone(t *testing.T) {
 	c := Defaults()
 	c.Capabilities = map[Capability]CapabilityClass{"aws-step-dns": {Writes: true}, "vault-read": {}}
 	cases := map[Capability][2]bool{
@@ -67,12 +68,12 @@ func TestValidateCapabilities(t *testing.T) {
 	}
 }
 
-// TestFixtureNeedsNoCapabilitiesMap: Hollingsworth's routing file, which
-// sets no capabilities map, still resolves every project's runs.
-func TestFixtureNeedsNoCapabilitiesMap(t *testing.T) {
+// TestFixtureClassifiesItsCapabilities: Hollingsworth's routing file
+// sets the capabilities map, valid, and every project's runs resolve.
+func TestFixtureClassifiesItsCapabilities(t *testing.T) {
 	c := Defaults()
-	if c.Capabilities != nil {
-		t.Fatalf("fixture sets capabilities %v", c.Capabilities)
+	if writing, known := c.Writes("image-build-run"); !writing || !known {
+		t.Errorf("Writes(image-build-run) = %v, %v; want true, true", writing, known)
 	}
 	if err := c.ValidateCapabilities(); err != nil {
 		t.Fatal(err)
@@ -82,4 +83,22 @@ func TestFixtureNeedsNoCapabilitiesMap(t *testing.T) {
 			t.Errorf("%s: %v", p.Name, err)
 		}
 	}
+}
+
+// TestNoCapabilitiesMapClassifiesOnlyTheBuiltins: a routing file without
+// the capabilities map classifies no installation capability, so a
+// profile granting one is refused as unknown-capability, while the
+// built-in capabilities keep their class.
+func TestNoCapabilitiesMapClassifiesOnlyTheBuiltins(t *testing.T) {
+	c := Defaults()
+	c.Capabilities = nil
+	checkErr(t, c.ValidateCapabilities(), "")
+	if writing, known := c.Writes("github-write"); writing || known {
+		t.Errorf("Writes(github-write) = %v, %v; want false, false", writing, known)
+	}
+	if writing, known := c.Writes(ClusterWrite); !writing || !known {
+		t.Errorf("Writes(cluster-write) = %v, %v; want true, true", writing, known)
+	}
+	_, err := c.Resolve(Request{Project: triageProject, Variant: defaultVariant, Mode: ModeImplement})
+	checkErr(t, err, `unknown-capability: profile "`+ProfileImageBuild+`" grants unclassified github-write`)
 }

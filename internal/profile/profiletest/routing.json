@@ -145,6 +145,17 @@
       ]
     }
   },
+  "capabilities": {
+    "github-write": {"writes": true},
+    "image-build-submit": {"writes": true},
+    "image-build-run": {"writes": true},
+    "github-readonly": {"writes": false},
+    "cluster-read": {"writes": false},
+    "namespace-read": {"writes": false},
+    "postgres-test": {"writes": false},
+    "puckdb-prod-readonly": {"writes": false},
+    "mactest": {"writes": false}
+  },
   "projects": [
     {
       "name": "hollingsworth",

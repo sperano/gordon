@@ -144,8 +144,8 @@ type Config struct {
 	Variants       map[string]Variant `json:"variants"`
 	Profiles       map[string]Profile `json:"profiles"`
 	// Capabilities classifies the installation's capabilities, those
-	// besides the built-in ones (BuiltinCapabilities); nil takes
-	// DefaultCapabilities (capabilities.go).
+	// besides the built-in ones (BuiltinCapabilities); nil classifies
+	// none, so a profile granting one is refused.
 	Capabilities map[Capability]CapabilityClass `json:"capabilities,omitempty"`
 	Projects     []Project                      `json:"projects"`
 	// GlobalSession is the one warm Session behind Gordon's global chat;

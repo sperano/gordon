@@ -4707,12 +4707,8 @@ The routing file's `capabilities` classifies the rest:
   "aws-step-dns": {"writes": true}}
 ```
 
-Without the key, the classification is the names Hollingsworth's
-routing file granted before the key existed (`github-write`,
-`image-build-submit` writing; `github-readonly`, `cluster-read`,
-`namespace-read`, `postgres-test`, `puckdb-prod-readonly`, `mactest`
-not), so that file loads unchanged; with it, the map replaces that list
-whole. A name neither built in nor classified still fails closed: a
+Without the key, nothing besides the four built-in capabilities is
+classified. A name neither built in nor classified fails closed: a
 profile granting it is refused (`unknown-capability`), at start for a
 recipe's profile and at resolution for any other. The map may not name
 a built-in capability, and each name is 1 to 63 of `[a-z0-9-]`, starting
