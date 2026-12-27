@@ -331,6 +331,16 @@ func (downThread) TaskComments(context.Context, int64) ([]event.TaskComment, err
 	return nil, errors.New("down")
 }
 
+// subtaskBatchNaming is standaloneOn's batch made a subtask batch after
+// parsing, which refuses a project on a subtask item: only the batch's
+// standalone flag keeps its items' projects from being read.
+func subtaskBatchNaming(t *testing.T, task int64, projects ...string) event.Event {
+	t.Helper()
+	ev := standaloneOn(t, task, projects...)
+	ev.Command.Subtasks.Standalone = false
+	return ev
+}
+
 // standaloneOn is a parsed standalone create-subtasks on task, one item
 // per project named ("" for the task's own).
 func standaloneOn(t *testing.T, task int64, projects ...string) event.Event {
@@ -354,7 +364,8 @@ func standaloneOn(t *testing.T, task int64, projects ...string) event.Event {
 // TestStateReaderReadsAStandaloneBatchsProjects: a standalone
 // create-subtasks reads its task's project's settings and, once each,
 // those of every other configured project its items name, not one the
-// configuration lacks; a subtask batch reads none but its task's.
+// configuration lacks; a subtask batch reads no item defaults and only
+// its task's settings, a wait neither.
 func TestStateReaderReadsAStandaloneBatchsProjects(t *testing.T) {
 	defaults := &fakeDefaults{autoMerge: map[string]bool{"vigie": true}}
 	sr := StateReader{Config: profiletest.Defaults(), Tasks: commandTasks(), Defaults: defaults,
@@ -368,10 +379,20 @@ func TestStateReaderReadsAStandaloneBatchsProjects(t *testing.T) {
 	if !slices.Equal(defaults.projects, []string{"sillage", "vigie"}) {
 		t.Errorf("settings read %v, want sillage then vigie once", defaults.projects)
 	}
-	defaults.projects = nil
-	st, err = sr.Read(context.Background(), commandOn(t, 5, event.CommandWaitSubtasks), replay.Ledger{})
-	if err != nil || st.ItemDefaults != nil || len(defaults.projects) != 0 {
-		t.Fatalf("a wait: items %+v, reads %v (%v)", st.ItemDefaults, defaults.projects, err)
+	for _, c := range []struct {
+		name  string
+		ev    event.Event
+		reads []string
+	}{
+		{"a subtask batch", subtaskBatchNaming(t, 5, "vigie"), []string{"sillage"}},
+		{"a wait", commandOn(t, 5, event.CommandWaitSubtasks), nil},
+	} {
+		defaults.projects = nil
+		st, err = sr.Read(context.Background(), c.ev, replay.Ledger{})
+		if err != nil || st.ItemDefaults != nil || !slices.Equal(defaults.projects, c.reads) {
+			t.Fatalf("%s: items %+v, settings read %v (%v), want no items and %v", c.name, st.ItemDefaults,
+				defaults.projects, err, c.reads)
+		}
 	}
 }
 

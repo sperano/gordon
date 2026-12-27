@@ -73,13 +73,16 @@ func TestCreateStandaloneTaskOwnProject(t *testing.T) {
 	if fd.Actions[0].Target != action.TaskProject(136) || specOf(t, fd.Actions[0]).Project != "sillage" {
 		t.Errorf("create %+v", fd.Actions[0])
 	}
-	_, sub := decideCmd(t, router(), createSubtasks(event.CommandNewSubtask{Title: "S", Mode: event.SubtaskDo}),
+	subD, sub := decideCmd(t, router(), createSubtasks(event.CommandNewSubtask{Title: "S", Mode: event.SubtaskDo}),
 		subtasksState(&route.AgentSubtasks{}), replay.Ledger{})
 	if spec := specOf(t, sub.Actions[0]); spec.ParentProject != 0 {
 		t.Errorf("subtask spec %+v records a parent project", spec)
 	}
-	if d.Subtasks.Proposals[0].Standalone != true {
-		t.Errorf("proposal %+v", d.Subtasks.Proposals[0])
+	if !d.Subtasks.Proposals[0].Standalone {
+		t.Errorf("standalone proposal %+v", d.Subtasks.Proposals[0])
+	}
+	if w := subD.Subtasks; w == nil || len(w.Proposals) != 1 || w.Proposals[0].Standalone {
+		t.Errorf("subtask proposals %+v, want one not standalone", w)
 	}
 }
 

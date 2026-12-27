@@ -3576,8 +3576,14 @@ reverse. The limits, in `internal/store/agent_limits.go`:
 | Limit | Run budget | Ask budget |
 | --- | --- | --- |
 | writes per task: every agent command on one task (an ask's owner's commands included) | 120 (`store.MaxAgentCommandsPerTask`) | 300 (`store.MaxAskCommandsPerTask`) |
-| filed tasks in total: one MCP tool's commands on projects (`create_task`; the triage's `file_triage_task` apart), all tokens of the budget together | 60 (`store.MaxAgentProjectCommands`) | 200 (`store.MaxAskProjectCommands`) |
-| filed tasks per task: the `create_task` calls of one task's agents (a workstation agent's without `task_id` share one count) | 15 (`store.MaxAgentFiledTasksPerTask`) | 50 (`store.MaxAskFiledTasksPerTask`) |
+| filed tasks in total: one MCP tool's commands on projects (`create_task`; the triage's `file_triage_task` apart), all tokens of the budget together | 60 (`store.MaxAgentProjectCommands`) | 200 (`store.MaxAskProjectCommands`), counting no ask tool (below) |
+| filed tasks per task: the `create_task` calls of one task's agents (a workstation agent's without `task_id` share one count) | 15 (`store.MaxAgentFiledTasksPerTask`) | 50 (`store.MaxAskFiledTasksPerTask`), counting no ask tool (below) |
+
+An ask's `create_task` files a standalone proposal of the asked task
+("Standalone proposals" under "Agent subtasks"): a `create-subtasks`
+on the asked task, counted as a write per task and, with its subtasks, under
+`route.MaxAgentSubtasksPerTask`, not as a filed task. So no ask tool
+counts toward the ask budget's two filed-task limits.
 
 An ask writes only on the owner's explicit request, often a batch (a
 new project's plan, a split, follow-ups), so its limits only stop a
@@ -3585,7 +3591,7 @@ runaway Session. The run budget stays bounded so an agent in a loop, or
 a triage run steered by injected log text, cannot flood the board.
 A refused call answers `refused` with the limit and the UTC time room
 for one more frees up (the window's oldest counted row leaves it):
-`the ask limit of 50 filed tasks per task within 1h0m0s is reached;
+`the agent limit of 15 filed tasks per task within 1h0m0s is reached;
 room frees up at 2026-12-20T15:04:05Z, retry then`. A call whose key is
 stored already still answers `duplicate`. `edit_description` keeps its
 own limit (`store.MaxAskDescriptionEditsPerTask`, see "Ask token").

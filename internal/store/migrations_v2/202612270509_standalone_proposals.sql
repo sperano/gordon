@@ -3,5 +3,9 @@
 -- subtask, and possibly in another project. The owner decides it with
 -- the parent's subtasks; the parent's scheduler, completion and wakes
 -- leave it out, and an approved one waits in its backlog. A row an
--- older pod inserts is a subtask.
+-- older pod inserts is a subtask. An older pod reads a standalone row
+-- as a subtask: during a rolling deployment it could start one the
+-- owner approves before the rollout ends, or wait on it in a wake. The
+-- window is the rollout's few minutes and an ask files these only on
+-- the owner's request, so no gate holds the command back.
 ALTER TABLE agent_subtasks ADD COLUMN standalone boolean NOT NULL DEFAULT false;

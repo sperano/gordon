@@ -43,11 +43,13 @@ const (
 	// MaxAskCommandsPerTask is MaxAgentCommandsPerTask for the asks'
 	// writes on one task.
 	MaxAskCommandsPerTask = 300
-	// MaxAskProjectCommands is MaxAgentProjectCommands for the asks'
-	// create_task calls, every ask together.
+	// MaxAskProjectCommands is MaxAgentProjectCommands for the ask
+	// budget, every ask together. No ask tool counts toward it: an ask's
+	// create_task is a create-subtasks on the asked task (a standalone
+	// proposal), counted by MaxAskCommandsPerTask and the subtask cap.
 	MaxAskProjectCommands = 200
-	// MaxAskFiledTasksPerTask is MaxAgentFiledTasksPerTask for the tasks
-	// the asks of one task file.
+	// MaxAskFiledTasksPerTask is MaxAgentFiledTasksPerTask for the ask
+	// budget; like MaxAskProjectCommands, no ask tool counts toward it.
 	MaxAskFiledTasksPerTask = 50
 )
 
