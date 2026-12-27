@@ -506,13 +506,17 @@ func (s *Store) Grant(ctx context.Context, r Roles) error {
 }
 
 // functionRevokes take from every role of r the function rights a role
-// may hold (the web role's projectChatFunction), before the grants give
-// them back: a role reused for another mode keeps none.
+// may hold (the web role's projectChatFunction, the worker's
+// askAnswerFunction), before the grants give them back: a role reused
+// for another mode keeps none.
 func functionRevokes(r Roles) []string {
 	var out []string
 	for _, name := range []string{r.Receiver, r.Worker, r.Web} {
-		if name != "" {
-			out = append(out, "REVOKE EXECUTE ON FUNCTION "+projectChatFunction+" FROM "+pgx.Identifier{name}.Sanitize())
+		if name == "" {
+			continue
+		}
+		for _, fn := range []string{askAnswerFunction, projectChatFunction} {
+			out = append(out, "REVOKE EXECUTE ON FUNCTION "+fn+" FROM "+pgx.Identifier{name}.Sanitize())
 		}
 	}
 	return out
@@ -557,7 +561,9 @@ func workerGrants(name, revoke, usage string) []string {
 		"GRANT SELECT ON " + strings.Join(workerReadTables, ", ") + " TO " + role,
 		"GRANT SELECT (" + tagColumns + ") ON tags TO " + role,
 		"GRANT SELECT (" + taskTagColumns + ") ON task_tags TO " + role,
-		"GRANT SELECT, INSERT ON " + strings.Join(workerAttachmentTables, ", ") + " TO " + role}
+		"GRANT SELECT, INSERT ON " + strings.Join(workerAttachmentTables, ", ") + " TO " + role,
+		// An answer's notification (RecordAskReply).
+		"GRANT EXECUTE ON FUNCTION " + askAnswerFunction + " TO " + role}
 	stmts = append(stmts, workerPushGrants(role)...)
 	stmts = append(stmts, workerPageViewGrants(role)...)
 	for _, t := range workerTables {

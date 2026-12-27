@@ -12,15 +12,23 @@ import (
 
 // askRunning and askWaiting are the status changes an ask makes on ask
 // task 2077: running when it starts, waiting on the owner once answered.
-// doWaiting is the change a reply makes on task 2077 in another mode.
+// idle are the statuses in which an answer that leaves 2077's status as
+// it stands notifies the owner.
 var (
 	askRunning = route.StatusChange{TaskID: 2077, Status: route.StatusRunning,
 		From: []string{route.StatusBacklog, route.StatusWaitingOnYou}}
 	askWaiting = route.StatusChange{TaskID: 2077, Status: route.StatusWaitingOnYou,
-		From: []string{route.StatusRunning, route.StatusBacklog, route.StatusWaitingOnYou}}
-	doWaiting = route.StatusChange{TaskID: 2077, Status: route.StatusWaitingOnYou,
-		From: []string{route.StatusBacklog, route.StatusWaitingOnYou}}
+		From: []string{route.StatusRunning, route.StatusBacklog}}
+	idle = []store.TaskStatus{store.StatusBacklog, store.StatusQueued, store.StatusWaitingOnYou,
+		store.StatusReview, store.StatusReadyToMerge}
 )
+
+func expectAnswers(t *testing.T, s *fakeStore, want ...store.AskAnswer) {
+	t.Helper()
+	if !reflect.DeepEqual(s.answers, want) {
+		t.Errorf("answers %+v\nwant %+v", s.answers, want)
+	}
+}
 
 func expectStatuses(t *testing.T, s *fakeStore, want ...route.StatusChange) {
 	t.Helper()
@@ -46,6 +54,7 @@ func TestAskTaskRunsUntilAnswered(t *testing.T) {
 	}
 	expectEntries(t, h.store, reply("ask", "First.\n\nSecond."))
 	expectStatuses(t, h.store, askRunning, askWaiting)
+	expectAnswers(t, h.store, store.AskAnswer{Change: &askWaiting, Notify: idle})
 }
 
 // TestAskTaskHeldStaysRunning: an ask held back by its Session makes
@@ -82,13 +91,13 @@ func TestAskTaskReplyRecordedChangesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectStatuses(t, h.store)
+	expectAnswers(t, h.store)
 }
 
-// TestOtherModeAskWaitsWhenIdle: an ask on a task in any other mode (a
-// question on a do task) does not make it running, and its reply,
-// recorded with the change, leaves it waiting on the owner from the
-// backlog or waiting, never from running (a live run).
-func TestOtherModeAskWaitsWhenIdle(t *testing.T) {
+// TestOtherModeAskNotifiesWhenIdle: an ask on a task in any other mode
+// (a question on a do task) changes no status, which its runs own, and
+// its reply notifies the owner while the task has no live run.
+func TestOtherModeAskNotifiesWhenIdle(t *testing.T) {
 	for _, mode := range []store.TaskMode{store.ModeDo, store.ModeOps} {
 		t.Run(string(mode), func(t *testing.T) {
 			h := newHarness(readySession(), &fakeRuntime{onMessage: answer("turn-1", StatusCompleted)})
@@ -97,7 +106,8 @@ func TestOtherModeAskWaitsWhenIdle(t *testing.T) {
 				t.Fatal(err)
 			}
 			expectEntries(t, h.store, reply("ask", "First.\n\nSecond."))
-			expectStatuses(t, h.store, doWaiting)
+			expectStatuses(t, h.store)
+			expectAnswers(t, h.store, store.AskAnswer{Notify: idle})
 		})
 	}
 }
@@ -111,4 +121,5 @@ func TestGlobalChatKeepsStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectStatuses(t, h.store)
+	expectAnswers(t, h.store)
 }

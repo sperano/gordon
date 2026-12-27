@@ -175,6 +175,10 @@ so that two changes granting different tables edit different lines.
 - `SELECT (id, task_id, kind, read_at)` on `notifications` (the
   notification a web push sends, and whether it was read first; nothing
   written)
+- `EXECUTE` on the `SECURITY DEFINER` function
+  `ask_answer_notification(bigint)` (v2 migration
+  `202612270546_ask_answer_notification.sql`): an ask's answer's
+  notification, inserted as the schema owner
 - `SELECT, DELETE` on `push_subscriptions` (the browsers a web push
   goes to, and one its push service answers gone; never inserted or
   updated: "Web Push")
@@ -1595,8 +1599,9 @@ at start (`ignoring removed routing fields`).
   `waiting_on_you`, and its reply, recorded with no other ask on the
   task unanswered, `waiting_on_you` from `running` or `backlog`, as does its
   dead-letter (`ActionFailed`, in the same transaction) from `running`;
-  an ask's reply on a task in any other mode makes it `waiting_on_you`
-  from `backlog` alone;
+  an ask's reply on a task in any other mode changes no status (a
+  never-started task stays startable), and notifies the owner instead
+  (see "Web API": `notifications`);
   the close command makes it `wont_do` at once, the complete command
   `done`; a task marked done is
   `done`, or `wont_do` with the `Won't Do` label; the end of a task's own
@@ -2996,7 +3001,14 @@ marks, notifications, page views); all are the owner's only.
   `tasks` adds one each time a task's status changes to `waiting_on_you`
   or `ready_to_merge`, whoever writes it, and marks that task's earlier
   unread ones read: at most one per task is unread. A row inserted already
-  in one of those statuses adds none. The web app's
+  in one of those statuses adds none.
+  An ask's recorded reply (no other ask on the task unanswered) that
+  leaves an open task with no live run in its status (`backlog`,
+  `queued`, `waiting_on_you`, `review`, `ready_to_merge`; not a do
+  task's `running`, nor a chat task) adds a `waiting_on_you` one all the
+  same, as the trigger would (v2 migration
+  `202612270546_ask_answer_notification.sql`), so every answer reaches
+  the bell. The web app's
   bell reads them every 30 seconds while the tab is visible and marks a
   task's read when its page is open. Rows are kept, a deleted task's
   too (its delete sets `deleted_at` and keeps the row; the reads leave
@@ -3224,7 +3236,7 @@ the browsers subscribed to them, as system notifications, by Web Push
   worker store the new one and then remove the old; the panel stores
   the browser's subscription again each time it reads the state, so a
   renewal the service worker could not store reaches Gordon then.
-- **Sending**: the trigger that adds a notification also queues its
+- **Sending**: the trigger or the answer that adds a notification also queues its
   `web-push` outbox action (key `web-push:gordon/notification/<id>`, on
   the `gordon/web-push` inbox row) in the same transaction, while at least
   one browser is subscribed. The worker sends it to every subscription,
@@ -3332,7 +3344,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `set-relation` | the relation (`parent`, `subtask`, `blocked_by`, `blocking`, `related`) added, or removed with `"remove": true`, between any two tasks, whatever their projects. A parent, subtask, blocker or blocked task that would close a cycle is refused with `relation-cycle`: the fresh task already stands the other way to the other task, or Gordon's stored relations of that kind (`task_relations`) lead back from it | the requeues: the relation is written to `task_relations` at once, and so shows in the web app |
 | `run-steps` | the next post-merge step's runner Task (the first, or a failed one again as its next attempt) | the post-merge steps family runs the rest (see "Post-merge steps") |
 | `retract` | the task's queued messages taken back: each follow-up still waiting for its Task (only the one answering the Gordon message `message`, when one is given) finished under the admission lock, its submission cancelled; one whose Task was created meanwhile is left running. When the retraction leaves no run of the task answering it (none unfinished, and no finished run whose Task Kelos still runs), the row goes from `running` to `waiting_on_you`, decided after the admission lock is released, on the task's locked row; refused with `nothing-queued` when nothing is queued | — |
-| `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"), on an open or a closed (done or won't do) task alike, whose status it leaves alone but on an ask-mode task, which it makes running from the backlog or waiting on you, and its reply (or its dead-letter) waiting on you again once no other ask on the task is unanswered, and but for its reply on a task in another mode, which makes a task in the backlog waiting on you; refused with `ask-lane-off` when the project has no `ask_session`. On the global chat task, posted to `global_session` instead (refused `global-chat-off` without it), the one command that task takes: every other is refused `global-task` (see "Global conversation"). On a project's chat task, posted to the project's Session as a chat, the one command that task takes: every other is refused `project-chat-task` (see "Project chats") | the Session's reply joins the transcript when its turn ends |
+| `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"), on an open or a closed (done or won't do) task alike, whose status it leaves alone but on an ask-mode task, which it makes running from the backlog or waiting on you, and its reply (or its dead-letter) waiting on you again once no other ask on the task is unanswered; its reply on an open task with no live run notifies the owner, whatever the mode; refused with `ask-lane-off` when the project has no `ask_session`. On the global chat task, posted to `global_session` instead (refused `global-chat-off` without it), the one command that task takes: every other is refused `global-task` (see "Global conversation"). On a project's chat task, posted to the project's Session as a chat, the one command that task takes: every other is refused `project-chat-task` (see "Project chats") | the Session's reply joins the transcript when its turn ends |
 | `fan-out` | the owner's `text` posted to every ask Session of the project side by side: its `ask_session` and each `fan_out_sessions` entry (see "Ask lane"), one `ask-session` action each; refused with `fan-out-off` when the project has fewer than two (the web app's `sendMessage(mode: FAN_OUT)` refuses it before storing it) | each Session's reply joins the transcript under its agent when its turn ends |
 | `do` | the owner's `text` (Markdown) as a message to the task's agent, owned by Gordon: the command's inbox row is the message and that row's id its id. Work on a started task only: on a task started (its row `running`, `review`, `ready_to_merge` or `waiting_on_you`) or whose pull request is open (`pr open`), a follow-up on the branch, decided as a `/gordon` comment on the task is (same blockers: `no-agent-label`, the assignment's; same status change to `running`), into the same family's run (`task-followup`), named `grdn-<task>-<project>-followup-msg<id>` and carrying `message_id` where a comment's carries `comment_id`; on any other open task (backlog, queued: not started), refused `task-not-started` (family `task-command`: nothing assigned, started or queued; the `start` command above starts it), and the web app's reply box (`messageModes`) offers no do there; on a closed task (done or won't do), refused `task-done`. A follow-up waits behind the run answering the task, counts against the limits and is retracted (`retract`). No reaction (there is no comment); when refused, the refusal is the decision's reason and a notice in the thread. The message, its start notice and the agent's reply are all on the task's thread | the follow-up run; its start notice on the task's thread |
 | `note` | nothing but the owner's `text` (Markdown) recorded in the task's transcript as an `owner_message`, detail `note`: no run, no ask, no status change. It is for the record: no model reads it, as run prompts' transcript and the MCP server's `read_transcript` leave notes out. Refused only on an archived task | — |

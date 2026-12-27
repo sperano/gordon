@@ -128,6 +128,8 @@ type fakeStore struct {
 	// and those a reply recorded with it; statusErr fails ChangeTaskStatus.
 	statuses  []route.StatusChange
 	statusErr error
+	// answers are what each recorded reply did to its task, in order.
+	answers []store.AskAnswer
 	// global is the global chat task's Gordon id (none when
 	// its id is 0); globalErr fails its read.
 	global    int64
@@ -222,7 +224,7 @@ func (f *fakeStore) WithTargetLock(ctx context.Context, target string, fn func(c
 	return fn(ctx)
 }
 
-func (f *fakeStore) RecordAskReply(_ context.Context, e store.TranscriptEntry, then *route.StatusChange) error {
+func (f *fakeStore) RecordAskReply(_ context.Context, e store.TranscriptEntry, then *store.AskAnswer) error {
 	if f.recordErr != nil {
 		return f.recordErr
 	}
@@ -233,7 +235,10 @@ func (f *fakeStore) RecordAskReply(_ context.Context, e store.TranscriptEntry, t
 		f.recorded[e.Key] = true
 		f.entries = append(f.entries, e)
 		if then != nil {
-			f.statuses = append(f.statuses, *then)
+			f.answers = append(f.answers, *then)
+		}
+		if then != nil && then.Change != nil {
+			f.statuses = append(f.statuses, *then.Change)
 		}
 	}
 	return nil
