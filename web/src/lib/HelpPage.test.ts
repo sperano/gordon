@@ -66,7 +66,9 @@ describe('HelpPage', () => {
 		expect([...modeRow.cells[0].querySelectorAll('code')].map((c) => c.textContent)).toEqual(['*do', '*ask']);
 		const subtasks = document.querySelector('#subtasks ~ ul')!.querySelector('li')!.textContent?.replace(/\s+/g, ' ').trim();
 		expect(subtasks).toBe(
-			"An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the parent's Subtasks page for Approve or Reject."
+			"An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the parent's Subtasks page for Approve or Reject. " +
+				"Approve all and start approves the ones waiting and starts the parent's chain in one go, so they run in " +
+				'their blocked-by order.'
 		);
 	});
 

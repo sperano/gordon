@@ -286,6 +286,10 @@ type Command struct {
 	// empty only on the owner's one-word comment, which decides every
 	// proposal still waiting (a command body naming none is refused).
 	Proposals []int64 `json:"proposals,omitempty"`
+	// Start asks an approve-subtasks to start the task's chain too, in
+	// the same command: the approved subtasks then run in their
+	// blocked-by order. false for any other command.
+	Start bool `json:"start,omitempty"`
 	// Wake is the wake a wake command runs; 0 for any other command.
 	Wake int64 `json:"wake,omitempty"`
 	// Author is the agent a comment's reply is attributed to (a

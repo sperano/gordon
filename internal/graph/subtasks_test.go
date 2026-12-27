@@ -82,14 +82,20 @@ func TestProposedChildCard(t *testing.T) {
 }
 
 // TestDecideSubtasksStoresTheOwnersCommand: approveSubtasks and
-// rejectSubtasks store the owner's web command on the proposals it names.
+// rejectSubtasks store the owner's web command on the proposals it names,
+// a go with start (false by default) one that also starts the chain.
 func TestDecideSubtasksStoresTheOwnersCommand(t *testing.T) {
 	s := subtaskStore()
 	wantData(t, run(t, s, `mutation { a: approveSubtasks(id: 1, key: "go", proposals: [7]) { command duplicate }
-		r: rejectSubtasks(id: 1, key: "no", proposals: [8, "9"]) { command } }`),
-		`{"a":{"command":"approve-subtasks","duplicate":false},"r":{"command":"reject-subtasks"}}`)
+		r: rejectSubtasks(id: 1, key: "no", proposals: [8, "9"]) { command }
+		g: approveSubtasks(id: 1, key: "go-start", proposals: [7], start: true) { command }
+		f: approveSubtasks(id: 1, key: "go-not", proposals: [7], start: false) { command } }`),
+		`{"a":{"command":"approve-subtasks","duplicate":false},"r":{"command":"reject-subtasks"},
+		"g":{"command":"approve-subtasks"},"f":{"command":"approve-subtasks"}}`)
 	want := []event.Command{{Key: "web-go", Task: 1, Name: event.CommandApproveSubtasks, Proposals: []int64{7}},
-		{Key: "web-no", Task: 1, Name: event.CommandRejectSubtasks, Proposals: []int64{8, 9}}}
+		{Key: "web-no", Task: 1, Name: event.CommandRejectSubtasks, Proposals: []int64{8, 9}},
+		{Key: "web-go-start", Task: 1, Name: event.CommandApproveSubtasks, Proposals: []int64{7}, Start: true},
+		{Key: "web-go-not", Task: 1, Name: event.CommandApproveSubtasks, Proposals: []int64{7}}}
 	if !reflect.DeepEqual(s.Commands, want) {
 		t.Fatalf("commands %+v, want %+v", s.Commands, want)
 	}

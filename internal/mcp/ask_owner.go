@@ -71,14 +71,16 @@ const errNotAsk = "only an ask, for the owner, sends the owner's commands"
 // errArchived refuses an owner's command on an archived task, as the
 // worker would (route.ReasonTaskArchived).
 const errArchived = "task %d is archived (read-only): Gordon refuses every command on it but a cancel of a " +
-	"run still live and a go or no-go on its agent's subtasks (task-archived)"
+	"run still live and a go or no-go on its agent's subtasks that starts nothing (task-archived)"
 
-// refuseArchived refuses command name on task t when t is archived. A
+// refuseArchived refuses command c on task t when t is archived. A
 // cancel is left to the worker, which still stops a run live on an
 // archived task and refuses the rest; the owner's go and no-go on an
-// archived task's proposals (event.OwnerSubtaskCommands) are decided.
-func (s *Server) refuseArchived(ctx context.Context, t scoped, name event.CommandName) *toolError {
-	if name == event.CommandCancel || slices.Contains(event.OwnerSubtaskCommands, name) {
+// archived task's proposals (event.OwnerSubtaskCommands) are decided,
+// but a go with start would start the archived task's chain: refused,
+// as the worker refuses it.
+func (s *Server) refuseArchived(ctx context.Context, t scoped, c event.Command) *toolError {
+	if c.Name == event.CommandCancel || (slices.Contains(event.OwnerSubtaskCommands, c.Name) && !c.Start) {
 		return nil
 	}
 	archived, err := s.reads.Store.TaskArchivedByID(ctx, t.ID)
@@ -118,7 +120,7 @@ func (s *Server) sendForOwnerTo(ctx context.Context, tool string, t scoped, w wr
 	if agent == "" {
 		return nil, fail(ResultRefused, errNotAsk)
 	}
-	if terr := s.refuseArchived(ctx, t, c.Name); terr != nil {
+	if terr := s.refuseArchived(ctx, t, c); terr != nil {
 		return nil, terr
 	}
 	id := w.RequestID

@@ -309,7 +309,7 @@ type ComplexityRoot struct {
 	}
 
 	Mutation struct {
-		ApproveSubtasks       func(childComplexity int, id ID, key string, proposals []ID) int
+		ApproveSubtasks       func(childComplexity int, id ID, key string, proposals []ID, start *bool) int
 		AttachUploads         func(childComplexity int, id ID, uploads []ID) int
 		CancelBuild           func(childComplexity int, id string, key string) int
 		CancelMergeWhenGreen  func(childComplexity int, id ID, key string) int
@@ -860,7 +860,7 @@ type MutationResolver interface {
 	UpdateGlobalSettings(ctx context.Context, settings GlobalSettingsInput) (*GlobalSettings, error)
 	AttachUploads(ctx context.Context, id ID, uploads []ID) ([]Attachment, error)
 	OnboardProject(ctx context.Context, key string, project NewProjectInput, start *bool) (*CreateTaskReceipt, error)
-	ApproveSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error)
+	ApproveSubtasks(ctx context.Context, id ID, key string, proposals []ID, start *bool) (*CommandReceipt, error)
 	RejectSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error)
 	EditDescription(ctx context.Context, id ID, description string) (*Task, error)
 	MintAPIToken(ctx context.Context, name string, expiresInDays *int) (*MintedAPIToken, error)
@@ -1956,7 +1956,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.ApproveSubtasks(childComplexity, args["id"].(ID), args["key"].(string), args["proposals"].([]ID)), true
+		return e.ComplexityRoot.Mutation.ApproveSubtasks(childComplexity, args["id"].(ID), args["key"].(string), args["proposals"].([]ID), args["start"].(*bool)), true
 	case "Mutation.attachUploads":
 		if e.ComplexityRoot.Mutation.AttachUploads == nil {
 			break
@@ -6236,6 +6236,14 @@ func (ec *executionContext) field_Mutation_approveSubtasks_args(ctx context.Cont
 		return nil, err
 	}
 	args["proposals"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "start",
+		func(ctx context.Context, v any) (*bool, error) {
+			return ec.unmarshalOBoolean2ᚖbool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["start"] = arg3
 	return args, nil
 }
 
@@ -12699,7 +12707,7 @@ func (ec *executionContext) _Mutation_approveSubtasks(ctx context.Context, field
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().ApproveSubtasks(ctx, fc.Args["id"].(ID), fc.Args["key"].(string), fc.Args["proposals"].([]ID))
+			return ec.Resolvers.Mutation().ApproveSubtasks(ctx, fc.Args["id"].(ID), fc.Args["key"].(string), fc.Args["proposals"].([]ID), fc.Args["start"].(*bool))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *CommandReceipt) graphql.Marshaler {

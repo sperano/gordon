@@ -9,7 +9,7 @@
 	import ProposalsPanel from './ProposalsPanel.svelte';
 	import StatusBadge from './StatusBadge.svelte';
 	import { APP_TITLE } from './inbox';
-	import { childCounts, overlapText, REFRESH_MS, scheduleText, type TaskGraph } from './parent';
+	import { childCounts, isClosed, overlapText, REFRESH_MS, scheduleText, type TaskGraph } from './parent';
 	import type { RelationsApi } from './relations';
 	import { DecisionTracker, decisionView, type ReadOutcome } from './decision.svelte';
 	import { OUTCOME_POLL_MS } from './graphedit';
@@ -181,6 +181,7 @@
 				subtasks={graph.agentSubtasks}
 				{ondecide}
 				busy={deciding || !decide}
+				startable={!isClosed(graph.task.status) && !graph.task.archived}
 			/>
 		{/if}
 		{#if graph.subtasks.length === 0}

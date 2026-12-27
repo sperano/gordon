@@ -715,7 +715,8 @@ labels, ntfy and auto-merge.
   open pull request, a done task, no pending step, ...) come as notices.
   `approve_subtasks` and `reject_subtasks` (`ask_proposals.go`) send the
   owner's `approve-subtasks` and `reject-subtasks` the same way, on the
-  proposals of the subtasks named or every one still waiting; an
+  proposals of the subtasks named or every one still waiting
+  (`approve_subtasks` with `start` also starts the parent's chain); an
   archived parent's included (the worker decides it, as the owner's,
   leaving the parent's status alone). No run's token reaches them.
   `send_do` (`ask_relay.go`) sends the owner's `do` the same way, its

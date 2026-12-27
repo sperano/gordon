@@ -29,16 +29,26 @@ export interface DecisionView {
 /** Reads what became of the command stored on task under key (commandOutcome). */
 export type ReadOutcome = (task: string, key: string) => Promise<Outcome>;
 
+/** How each decision is named before Gordon applied it. */
+const SUBJECTS: Record<Decision, string> = { approve: 'Go', start: 'Go and start', reject: 'No-go' };
+
+/** What each decision did once applied. */
+const DONE: Record<Decision, string> = {
+	approve: 'approved',
+	start: 'approved and the chain started',
+	reject: 'rejected'
+};
+
 function subject(d: SentDecision): string {
 	const n = d.proposals.length;
 	const what = n === 0 ? 'every proposal' : n === 1 ? '1 proposal' : `${n} proposals`;
-	return `${d.decision === 'approve' ? 'Go' : 'No-go'} for ${what}`;
+	return `${SUBJECTS[d.decision]} for ${what}`;
 }
 
 function done(d: SentDecision): string {
 	const n = d.proposals.length;
 	const what = n === 0 ? 'Every proposal' : n === 1 ? '1 proposal' : `${n} proposals`;
-	return `${what} ${d.decision === 'approve' ? 'approved' : 'rejected'}.`;
+	return `${what} ${DONE[d.decision]}.`;
 }
 
 /**

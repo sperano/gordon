@@ -1,7 +1,8 @@
 <script lang="ts">
 	// The subtasks an agent created on its task: a row per proposal with
 	// its state or outcome, Approve and Reject on each one still waiting
-	// for the owner's go and on them all, and the wake the agent waits for.
+	// for the owner's go and on them all, Approve all and start (one go that
+	// also starts the parent's chain), and the wake the agent waits for.
 	// A waiting proposal the owner just decided (decided) offers no button,
 	// and "all" decides only the proposals still offering one. An archived
 	// task's proposals are decided too: their subtasks are live tasks.
@@ -30,6 +31,9 @@
 		ondecide: (decision: Decision, proposals: string[]) => void;
 		/** A decision is under way: the buttons wait. */
 		busy?: boolean;
+		/** The parent's chain can start: Approve all and start is offered (not on a closed or archived task,
+		 * whose start Gordon refuses). */
+		startable?: boolean;
 		/** Proposals the owner just decided: their buttons are gone. */
 		decided?: ReadonlySet<string>;
 		/** The configured choices the rows' resources read by and are changed to. */
@@ -45,6 +49,7 @@
 		subtasks,
 		ondecide,
 		busy = false,
+		startable = true,
 		decided = new Set<string>(),
 		coreChoices = [],
 		memoryChoices = [],
@@ -111,15 +116,20 @@
 			</li>
 		{/each}
 	</ul>
-	{#if open.length > 1}
+	{#if (startable && open.length > 0) || open.length > 1}
 		<p class="actions all">
-			<button type="button" disabled={busy} onclick={() => ondecide('approve', shown)}>Approve all {open.length}</button>
-			<button type="button" disabled={busy} onclick={() => ondecide('reject', shown)}>Reject all {open.length}</button>
+			{#if startable}
+				<button type="button" disabled={busy} onclick={() => ondecide('start', shown)}>Approve all and start</button>
+			{/if}
+			{#if open.length > 1}
+				<button type="button" disabled={busy} onclick={() => ondecide('approve', shown)}>Approve all {open.length}</button>
+				<button type="button" disabled={busy} onclick={() => ondecide('reject', shown)}>Reject all {open.length}</button>
+			{/if}
 		</p>
 	{/if}
 	<p class="hint">
-		A do subtask the agent creates waits for your go; approved, the scheduler starts it in its turn. A rejected one
-		never starts.
+		A do subtask the agent creates waits for your go; approved, the scheduler starts it in its turn. Approve all and
+		start also starts the parent's chain, so they run in their blocked-by order. A rejected one never starts.
 		{#if anyStandalone}
 			A task an ask filed from this task waits for your go too; approved, it stays in its project's backlog until
 			you start it. A rejected one is closed as won't do.
