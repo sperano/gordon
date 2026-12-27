@@ -2,10 +2,11 @@
 // owner's go, what happened to each subtask, the wake the agent waits for,
 // and the go or no-go the owner sends (approveSubtasks, rejectSubtasks).
 import { graphql, type Fetch } from './api';
+import type { Outcome } from './commands';
 import type { TaskMode } from './inbox';
 
 export const AGENT_SUBTASKS_FIELDS = `agentSubtasks {
-    proposals { id title mode state task blockedBy outcome failure }
+    proposals { id title mode state task blockedBy outcome failure cores memory }
     wake { id members }
   }`;
 
@@ -37,6 +38,9 @@ export interface SubtaskProposal {
 	outcome: string | null;
 	/** Why a FAILED one could not be created. */
 	failure?: string | null;
+	/** Its cores and memory choices (names), null for none: its task's once created, else the agent's. */
+	cores?: string | null;
+	memory?: string | null;
 }
 
 /** The proposal an agent's subtask was created for: approveSubtasks and
@@ -161,4 +165,34 @@ export function wakeText(a: AgentSubtasks | null | undefined): string | null {
 		return 'The agent is woken now: every subtask it waits for is settled.';
 	}
 	return `The agent waits for ${names.join(', ')}: its next run starts once they are settled.`;
+}
+
+/** Whether the owner may change p's cores and memory here: it waits for
+ * the go and its task exists (setResources acts on the task row). */
+export function resourcesEditable(p: SubtaskProposal): boolean {
+	return awaitsGo(p) && p.task !== null;
+}
+
+/** What a resources change sent on a proposal's task reads as. */
+export interface ResourcesLine {
+	tone: 'info' | 'success' | 'danger' | 'neutral';
+	text: string;
+}
+
+/** The line a resources change on the proposal titled title shows, as its command's outcome o says. */
+export function resourcesLine(title: string, o: Outcome): ResourcesLine {
+	switch (o.state) {
+		case 'waiting':
+			return { tone: 'info', text: `Resources change for “${title}” sent: waiting for Gordon.` };
+		case 'recorded':
+			return { tone: 'success', text: `Resources of “${title}” changed.` };
+		case 'refused':
+			return o.unchanged
+				? { tone: 'neutral', text: `Resources of “${title}” were already as asked.` }
+				: { tone: 'danger', text: `Gordon refused the resources change for “${title}”: ${o.reason}.` };
+		case 'failed':
+			return { tone: 'danger', text: `The resources change for “${title}” failed: ${o.reason}.` };
+		case 'unknown':
+			return { tone: 'neutral', text: `Gordon has not said what became of the resources change for “${title}”: look at its task.` };
+	}
 }

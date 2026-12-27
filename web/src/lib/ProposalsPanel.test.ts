@@ -65,3 +65,64 @@ describe('ProposalsPanel', () => {
 		expect(ondecide).toHaveBeenLastCalledWith('approve', ['1', '6']);
 	});
 });
+
+describe('ProposalsPanel resources', () => {
+	const cores = [
+		{ name: 'small', cores: 1, default: false },
+		{ name: 'big', cores: 8, default: true }
+	];
+	const memory = [
+		{ name: 'lo', memory: '4Gi', default: true },
+		{ name: 'hi', memory: '16Gi', default: false }
+	];
+	const subtasks: AgentSubtasks = {
+		proposals: [
+			proposal('1', { task: '21', cores: 'small', memory: 'hi' }),
+			proposal('2', { cores: 'small' }),
+			proposal('3', { state: 'APPROVED', task: '23', memory: 'hi' })
+		],
+		wake: null
+	};
+
+	it('names each proposal’s choices by value, the default where it has none', () => {
+		render(ProposalsPanel, { subtasks, ondecide: vi.fn(), coreChoices: cores, memoryChoices: memory });
+		const rows = screen.getAllByRole('listitem');
+		expect(rows[0].querySelector('.resources')?.textContent?.trim()).toBe('1 core · memory 16Gi');
+		expect(rows[1].querySelector('.resources')?.textContent?.trim()).toBe('1 core · memory 4Gi');
+		expect(rows[2].querySelector('.resources')?.textContent?.trim()).toBe('8 cores · memory 16Gi');
+		expect(screen.queryByRole('combobox')).toBeNull();
+	});
+
+	it('offers the selects only on a waiting proposal whose task exists, and sends its task’s whole choice', async () => {
+		const onresources = vi.fn();
+		render(ProposalsPanel, { subtasks, ondecide: vi.fn(), coreChoices: cores, memoryChoices: memory, onresources });
+		const rows = screen.getAllByRole('listitem');
+		expect(within(rows[1]).queryAllByRole('combobox')).toEqual([]);
+		expect(within(rows[2]).queryAllByRole('combobox')).toEqual([]);
+		const select = within(rows[0]).getByRole('combobox', { name: 'Change cores' });
+		const options = within(select).getAllByRole('option').map((o) => o.textContent);
+		expect(options).toEqual(['1 core', 'default (8 cores)', '8 cores']);
+		await fireEvent.change(select, { target: { value: '1' } });
+		expect(onresources).toHaveBeenCalledExactlyOnceWith('21', { cores: 'big', memory: 'hi' });
+	});
+
+	it('disables the selects while a change is under way', () => {
+		render(ProposalsPanel, {
+			subtasks,
+			ondecide: vi.fn(),
+			coreChoices: cores,
+			memoryChoices: memory,
+			onresources: vi.fn(),
+			resourcesBusy: true
+		});
+		expect(screen.getByRole('combobox', { name: 'Change cores' })).toHaveProperty('disabled', true);
+		expect(screen.getByRole('combobox', { name: 'Change memory' })).toHaveProperty('disabled', true);
+	});
+
+	it('shows the choices without selects when none is configured', () => {
+		render(ProposalsPanel, { subtasks, ondecide: vi.fn(), onresources: vi.fn() });
+		const rows = screen.getAllByRole('listitem');
+		expect(screen.queryByRole('combobox')).toBeNull();
+		expect(rows[0].querySelector('.resources')?.textContent?.trim()).toBe('small · memory hi');
+	});
+});

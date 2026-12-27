@@ -714,6 +714,10 @@ type SubtaskProposal {
   outcome: String
   "Why a FAILED one could not be created; null otherwise."
   failure: String
+  "Its cores choice (a coreChoices name): its task's once created (setResources changes it), else the one the agent asked for; null for none (the configured default)."
+  cores: String
+  "Its memory choice (a memoryChoices name), as cores; null for none."
+  memory: String
 }
 
 enum ProposalState {

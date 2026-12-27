@@ -6,6 +6,8 @@ import {
 	proposalStatus,
 	REJECT_MUTATION,
 	rejectable,
+	resourcesEditable,
+	resourcesLine,
 	sendDecision,
 	stillProposed,
 	waiting,
@@ -110,5 +112,40 @@ describe('subtasks', () => {
 		const none = answering({ rejectSubtasks: receipt });
 		await expect(sendDecision(none, 'reject', '10', 'k3', [])).rejects.toThrow('no proposal to decide');
 		expect(none).not.toHaveBeenCalled();
+	});
+});
+
+describe('resourcesEditable', () => {
+	it('is a proposal waiting for the go whose task exists', () => {
+		expect(resourcesEditable(proposal('1', { task: '21' }))).toBe(true);
+		expect(resourcesEditable(proposal('1'))).toBe(false);
+		expect(resourcesEditable(proposal('1', { task: '21', state: 'APPROVED' }))).toBe(false);
+		expect(resourcesEditable(proposal('1', { task: '21', outcome: 'done' }))).toBe(false);
+	});
+});
+
+describe('resourcesLine', () => {
+	it('says each outcome of a resources change', () => {
+		expect(resourcesLine('T', { state: 'waiting' })).toEqual({
+			tone: 'info',
+			text: 'Resources change for “T” sent: waiting for Gordon.'
+		});
+		expect(resourcesLine('T', { state: 'recorded' })).toEqual({ tone: 'success', text: 'Resources of “T” changed.' });
+		expect(resourcesLine('T', { state: 'refused', unchanged: true, reason: 'x' })).toEqual({
+			tone: 'neutral',
+			text: 'Resources of “T” were already as asked.'
+		});
+		expect(resourcesLine('T', { state: 'refused', unchanged: false, reason: 'unknown-cores-choice' })).toEqual({
+			tone: 'danger',
+			text: 'Gordon refused the resources change for “T”: unknown-cores-choice.'
+		});
+		expect(resourcesLine('T', { state: 'failed', reason: 'gone' })).toEqual({
+			tone: 'danger',
+			text: 'The resources change for “T” failed: gone.'
+		});
+		expect(resourcesLine('T', { state: 'unknown' })).toEqual({
+			tone: 'neutral',
+			text: 'Gordon has not said what became of the resources change for “T”: look at its task.'
+		});
 	});
 });

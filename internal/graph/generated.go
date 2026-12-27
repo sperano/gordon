@@ -653,8 +653,10 @@ type ComplexityRoot struct {
 
 	SubtaskProposal struct {
 		BlockedBy func(childComplexity int) int
+		Cores     func(childComplexity int) int
 		Failure   func(childComplexity int) int
 		ID        func(childComplexity int) int
+		Memory    func(childComplexity int) int
 		Mode      func(childComplexity int) int
 		Outcome   func(childComplexity int) int
 		State     func(childComplexity int) int
@@ -3770,6 +3772,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SubtaskProposal.BlockedBy(childComplexity), true
+	case "SubtaskProposal.cores":
+		if e.ComplexityRoot.SubtaskProposal.Cores == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SubtaskProposal.Cores(childComplexity), true
 	case "SubtaskProposal.failure":
 		if e.ComplexityRoot.SubtaskProposal.Failure == nil {
 			break
@@ -3782,6 +3790,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SubtaskProposal.ID(childComplexity), true
+	case "SubtaskProposal.memory":
+		if e.ComplexityRoot.SubtaskProposal.Memory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SubtaskProposal.Memory(childComplexity), true
 	case "SubtaskProposal.mode":
 		if e.ComplexityRoot.SubtaskProposal.Mode == nil {
 			break
@@ -5741,6 +5755,10 @@ func (ec *executionContext) childFields_SubtaskProposal(ctx context.Context, fie
 		return ec.fieldContext_SubtaskProposal_outcome(ctx, field)
 	case "failure":
 		return ec.fieldContext_SubtaskProposal_failure(ctx, field)
+	case "cores":
+		return ec.fieldContext_SubtaskProposal_cores(ctx, field)
+	case "memory":
+		return ec.fieldContext_SubtaskProposal_memory(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type SubtaskProposal", field.Name)
 }
@@ -19342,6 +19360,52 @@ func (ec *executionContext) fieldContext_SubtaskProposal_failure(_ context.Conte
 	return graphql.NewScalarFieldContext("SubtaskProposal", field, false, false, "String")
 }
 
+func (ec *executionContext) _SubtaskProposal_cores(ctx context.Context, field graphql.CollectedField, obj *SubtaskProposal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SubtaskProposal_cores(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Cores, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_SubtaskProposal_cores(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SubtaskProposal", field, false, false, "String")
+}
+
+func (ec *executionContext) _SubtaskProposal_memory(ctx context.Context, field graphql.CollectedField, obj *SubtaskProposal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SubtaskProposal_memory(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Memory, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_SubtaskProposal_memory(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SubtaskProposal", field, false, false, "String")
+}
+
 func (ec *executionContext) _Tag_name(ctx context.Context, field graphql.CollectedField, obj *Tag) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -27943,6 +28007,16 @@ func (ec *executionContext) _SubtaskProposal(ctx context.Context, sel ast.Select
 			}
 		case "failure":
 			out.Values[i] = ec._SubtaskProposal_failure(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "cores":
+			out.Values[i] = ec._SubtaskProposal_cores(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "memory":
+			out.Values[i] = ec._SubtaskProposal_memory(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}

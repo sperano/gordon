@@ -954,6 +954,10 @@ type SubtaskProposal struct {
 	Outcome *string `json:"outcome,omitempty"`
 	// Why a FAILED one could not be created; null otherwise.
 	Failure *string `json:"failure,omitempty"`
+	// Its cores choice (a coreChoices name): its task's once created (setResources changes it), else the one the agent asked for; null for none (the configured default).
+	Cores *string `json:"cores,omitempty"`
+	// Its memory choice (a memoryChoices name), as cores; null for none.
+	Memory *string `json:"memory,omitempty"`
 }
 
 // One of the owner's tags, with how many tasks carry it.

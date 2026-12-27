@@ -5,8 +5,22 @@
 	// A waiting proposal the owner just decided (decided) offers no button,
 	// and "all" decides only the proposals still offering one. An archived
 	// task's proposals are decided too: their subtasks are live tasks.
-	import { threadHref } from './thread';
-	import { awaitsGo, proposalStatus, rejectable, waiting, wakeText, type AgentSubtasks, type Decision } from './subtasks';
+	// Each row names its cores and memory; with onresources, a proposal
+	// waiting for the go whose task exists offers their selects instead.
+	import ResourceSelects from './ResourceSelects.svelte';
+	import type { ResourceChoice } from './commands';
+	import { coresLabel, memoryLabel } from './resources';
+	import { threadHref, type CoreChoice, type MemoryChoice } from './thread';
+	import {
+		awaitsGo,
+		proposalStatus,
+		rejectable,
+		resourcesEditable,
+		waiting,
+		wakeText,
+		type AgentSubtasks,
+		type Decision
+	} from './subtasks';
 
 	interface Props {
 		subtasks: AgentSubtasks;
@@ -18,9 +32,25 @@
 		busy?: boolean;
 		/** Proposals the owner just decided: their buttons are gone. */
 		decided?: ReadonlySet<string>;
+		/** The configured choices the rows' resources read by and are changed to. */
+		coreChoices?: CoreChoice[];
+		memoryChoices?: MemoryChoice[];
+		/** Sets a proposal's task's cores and memory; without it they are only shown. */
+		onresources?: (task: string, choice: ResourceChoice) => void;
+		/** A resources change is under way: the selects wait. */
+		resourcesBusy?: boolean;
 	}
 
-	let { subtasks, ondecide, busy = false, decided = new Set<string>() }: Props = $props();
+	let {
+		subtasks,
+		ondecide,
+		busy = false,
+		decided = new Set<string>(),
+		coreChoices = [],
+		memoryChoices = [],
+		onresources,
+		resourcesBusy = false
+	}: Props = $props();
 
 	/** The proposals still waiting for a decision the owner has not given. */
 	const open = $derived(waiting(subtasks).filter((p) => !decided.has(p.id)));
@@ -46,6 +76,23 @@
 					{/if}
 				</span>
 				<span class="meta">{p.mode.toLowerCase()} · {proposalStatus(p)}</span>
+				{#if onresources && p.task && resourcesEditable(p) && (coreChoices.length > 0 || memoryChoices.length > 0)}
+					{@const task = p.task}
+					<span class="selects">
+						<ResourceSelects
+							cores={coreChoices}
+							memory={memoryChoices}
+							current={{ cores: p.cores ?? '', memory: p.memory ?? '' }}
+							live={false}
+							disabled={resourcesBusy}
+							onchoose={(choice) => onresources(task, choice)}
+						/>
+					</span>
+				{:else}
+					<span class="meta resources">
+						{coresLabel(coreChoices, p.cores)} · memory {memoryLabel(memoryChoices, p.memory)}
+					</span>
+				{/if}
 				{#if p.blockedBy.length > 0}
 					<span class="meta">after {p.blockedBy.map((b) => `“${titles.get(b) ?? b}”`).join(', ')}</span>
 				{/if}
@@ -107,6 +154,10 @@
 	.hint {
 		color: var(--color-muted);
 		font-size: var(--font-size-xs);
+	}
+	.selects {
+		display: flex;
+		gap: var(--space-2);
 	}
 	.actions {
 		display: flex;

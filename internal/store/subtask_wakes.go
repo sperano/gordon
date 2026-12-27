@@ -273,14 +273,17 @@ func (s *Store) tryWake(ctx context.Context, wake int64) (bool, error) {
 }
 
 // agentSubtasks reads a parent's agent subtasks, in creation order, with
-// their rows' statuses and whether a run of theirs was recorded.
+// their rows' statuses, whether a run of theirs was recorded, and their
+// cores and memory choices: the row's once it exists, else the agent's.
 func agentSubtasks(ctx context.Context, q querier, parent int64) ([]route.AgentSubtask, error) {
 	rows, err := q.Query(ctx, `SELECT a.id, a.key, a.position, a.title, a.mode, a.state,
 			coalesce(a.subtask, 0), coalesce(t.id, 0), coalesce(t.status, ''), a.blocked_by,
 			EXISTS (SELECT 1 FROM runs r WHERE a.subtask IS NOT NULL AND r.identity->>'task_id' = a.subtask::text
 				AND r.family = ANY($2)),
 			EXISTS (SELECT 1 FROM subtask_wakes f WHERE f.parent = a.parent AND f.state = 'fired' AND a.id = ANY(f.members)),
-			a.failure
+			a.failure,
+			coalesce(CASE WHEN t.id IS NULL THEN a.cores ELSE t.cores END, ''),
+			coalesce(CASE WHEN t.id IS NULL THEN a.memory ELSE t.memory END, '')
 		FROM agent_subtasks a LEFT JOIN tasks t ON t.id = a.subtask
 		WHERE a.parent = $1 ORDER BY a.id`, parent, taskFamilyNames())
 	if err != nil {
@@ -289,7 +292,7 @@ func agentSubtasks(ctx context.Context, q querier, parent int64) ([]route.AgentS
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (route.AgentSubtask, error) {
 		var a route.AgentSubtask
 		err := r.Scan(&a.ID, &a.Key, &a.Position, &a.Title, &a.Mode, &a.State, &a.Subtask, &a.TaskID, &a.Status,
-			&a.BlockedBy, &a.Ran, &a.Reported, &a.Failure)
+			&a.BlockedBy, &a.Ran, &a.Reported, &a.Failure, &a.Cores, &a.Memory)
 		return a, err
 	})
 }

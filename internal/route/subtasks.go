@@ -54,6 +54,11 @@ type AgentSubtask struct {
 	Reported bool `json:"reported,omitempty"`
 	// Failure is why a failed one could not be created.
 	Failure string `json:"failure,omitempty"`
+	// Cores and Memory are its choices ("" for none): its task row's
+	// once the row exists (set-resources changes them), else the ones
+	// the agent asked for.
+	Cores  string `json:"cores,omitempty"`
+	Memory string `json:"memory,omitempty"`
 }
 
 // Rejectable reports a proposal the owner's no-go may still decide:
@@ -252,6 +257,9 @@ type NewProposal struct {
 	Mode      string   `json:"mode"`
 	State     string   `json:"state"`
 	BlockedBy []string `json:"blocked_by,omitempty"`
+	// Cores and Memory are the choices the agent asked for, "" for none.
+	Cores  string `json:"cores,omitempty"`
+	Memory string `json:"memory,omitempty"`
 }
 
 // ProposalDecision is the owner's go (Approve) or no-go on Proposals

@@ -718,6 +718,9 @@
 				{newKey}
 				ondecided={() => page && void refreshSide(page)}
 				pollMs={relationPollMs}
+				coreChoices={page.side.coreChoices}
+				memoryChoices={page.side.memoryChoices}
+				setResources={commands?.setResources}
 			/>
 			<TaskDescription
 				description={page.side.description}

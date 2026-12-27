@@ -128,14 +128,13 @@ func (r Router) cmdCreateSubtasks(fd *FamilyDecision, proj profile.Project, c ev
 	var proposed []notice.Proposed
 	for i, item := range c.Subtasks.Items {
 		key := SubtaskKey(batch, i)
-		spec, reason := r.NewTask(proj, *st.Defaults, event.CommandNewTask{Title: item.Title,
-			Description: item.Description, Agent: item.Agent, Mode: item.Mode, Effort: item.Effort,
-			Relations: []event.CommandRelation{{Kind: event.RelationParent, Other: t.ID}}})
+		spec, reason := r.subtaskSpec(proj, *st.Defaults, t.ID, item)
 		if reason != "" {
 			fd.Outcome, fd.Reason, fd.Actions = Reject, reason, nil
 			return nil
 		}
-		p := NewProposal{Key: key, Position: i, Title: item.Title, Mode: item.Mode, State: ProposalProposed}
+		p := NewProposal{Key: key, Position: i, Title: item.Title, Mode: item.Mode, State: ProposalProposed,
+			Cores: item.Cores, Memory: item.Memory}
 		for _, b := range item.BlockedBy {
 			p.BlockedBy = append(p.BlockedBy, SubtaskKey(batch, b))
 		}
@@ -153,6 +152,23 @@ func (r Router) cmdCreateSubtasks(fd *FamilyDecision, proj profile.Project, c ev
 	}
 	fd.Outcome = Act
 	return w
+}
+
+// subtaskSpec is the new task of the agent's subtask item of parent, or
+// why it is refused: a cores or memory choice the configuration does not
+// list is refused with set-resources' reason (ReasonUnknownCores,
+// ReasonUnknownMemory), the rest as Router.NewTask refuses it.
+func (r Router) subtaskSpec(proj profile.Project, d ProjectDefaults, parent int64,
+	item event.CommandNewSubtask) (NewTaskSpec, string) {
+	switch {
+	case item.Cores != "" && !slices.Contains(r.Choices.Cores, item.Cores):
+		return NewTaskSpec{}, ReasonUnknownCores
+	case item.Memory != "" && !slices.Contains(r.Choices.Memory, item.Memory):
+		return NewTaskSpec{}, ReasonUnknownMemory
+	}
+	return r.NewTask(proj, d, event.CommandNewTask{Title: item.Title, Description: item.Description,
+		Agent: item.Agent, Mode: item.Mode, Effort: item.Effort, Cores: item.Cores, Memory: item.Memory,
+		Relations: []event.CommandRelation{{Kind: event.RelationParent, Other: parent}}})
 }
 
 // proposedNotice is the parent's notice listing the proposals of the
