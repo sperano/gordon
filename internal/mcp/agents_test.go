@@ -138,6 +138,38 @@ func TestListAgentsDefaults(t *testing.T) {
 	}
 }
 
+// TestListAgentsEffortOnlyForTheSettingsAgent: a settings row with a
+// default_effort but no default_agent gives the fallback agent no
+// effort, as create_task gives it none, and the answer carries no
+// default_effort key; an agent without a purpose carries no purpose key.
+func TestListAgentsEffortOnlyForTheSettingsAgent(t *testing.T) {
+	settings := &fakeRosterSettings{rows: map[string]store.ProjectSettings{"gordon": {DefaultEffort: "high"}}}
+	r := withRoster(newFixture(t), rosterDispatch(), settings).call(ToolListAgents, `{}`)
+	var raw map[string]any
+	if err := json.Unmarshal(r.StructuredContent, &raw); r.IsError || err != nil {
+		t.Fatalf("list_agents %+v, %v", r, err)
+	}
+	if raw["default_agent"] != "claude-opus" {
+		t.Errorf("default_agent = %v, want claude-opus", raw["default_agent"])
+	}
+	if v, ok := raw["default_effort"]; ok {
+		t.Errorf("default_effort = %v, want no key", v)
+	}
+	agents, _ := raw["agents"].([]any)
+	if len(agents) != 3 {
+		t.Fatalf("agents = %v, want 3", raw["agents"])
+	}
+	codex, _ := agents[2].(map[string]any)
+	if codex["name"] != "codex" {
+		t.Fatalf("agents[2] = %v, want codex", codex)
+	}
+	for _, key := range []string{"purpose", "effort"} {
+		if v, ok := codex[key]; ok {
+			t.Errorf("codex %s = %v, want no key", key, v)
+		}
+	}
+}
+
 // TestListAgentsWithoutADefaultChoice: no listed level and no dispatch
 // default leaves the cores and memory defaults out.
 func TestListAgentsWithoutADefaultChoice(t *testing.T) {

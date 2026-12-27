@@ -51,7 +51,8 @@ type AgentRoster struct {
 	// auto_assign_variant, else the routing default_variant; "" for none.
 	DefaultAgent string `json:"default_agent"`
 	// DefaultEffort is the project settings' default_effort, which only
-	// DefaultAgent takes; "" for none.
+	// DefaultAgent takes, and only when the settings name it (a fallback
+	// agent takes its own effort); "" for none.
 	DefaultEffort string        `json:"default_effort,omitempty"`
 	Agents        []RosterAgent `json:"agents"`
 	Cores         CoresRoster   `json:"cores"`
@@ -141,8 +142,11 @@ func (s *Server) listAgents(ctx context.Context, own int64, raw json.RawMessage)
 // resource default levels.
 func (r *Roster) roster(proj profile.Project, settings store.ProjectSettings, levels store.ResourceDefaultLevels) AgentRoster {
 	out := AgentRoster{Project: proj.Name, DefaultAgent: cmp.Or(settings.DefaultAgent, proj.AutoAssignVariant,
-		r.Routing.DefaultVariant), DefaultEffort: settings.DefaultEffort, Agents: r.agents(),
+		r.Routing.DefaultVariant), Agents: r.agents(),
 		Cores: CoresRoster{Choices: []CoresChoice{}}, Memory: MemoryRoster{Choices: []MemoryChoice{}}}
+	if settings.DefaultAgent != "" {
+		out.DefaultEffort = settings.DefaultEffort
+	}
 	for _, name := range slices.Sorted(maps.Keys(r.Cores)) {
 		out.Cores.Choices = append(out.Cores.Choices, CoresChoice{Name: name, Cores: r.Cores[name]})
 	}
