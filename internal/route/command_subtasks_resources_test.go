@@ -30,21 +30,39 @@ func TestCreateSubtasksResources(t *testing.T) {
 	}
 }
 
+// TestCreateStandaloneTaskResources: a standalone item's cores and
+// memory choices go on its proposal and its create-task's spec too.
+func TestCreateStandaloneTaskResources(t *testing.T) {
+	c := standaloneTasks(event.CommandNewSubtask{Title: "Big", Mode: event.SubtaskDo, Cores: "cores-2", Memory: "16Gi"})
+	d, fd := decideCmd(t, choicesRouter(), c, subtasksState(&route.AgentSubtasks{}), replay.Ledger{})
+	expectFamily(t, fd, run.TaskCommand, route.Act, "")
+	if spec := specOf(t, fd.Actions[0]); spec.Cores != "cores-2" || spec.Memory != "16Gi" {
+		t.Errorf("spec cores %q memory %q, want cores-2 16Gi", spec.Cores, spec.Memory)
+	}
+	if p := d.Subtasks.Proposals; len(p) != 1 || !p[0].Standalone || p[0].Cores != "cores-2" || p[0].Memory != "16Gi" {
+		t.Errorf("proposals %+v", p)
+	}
+}
+
 // TestCreateSubtasksUnknownResources: a choice the configuration does
-// not list refuses the whole batch with set-resources' reason.
+// not list refuses the whole batch, subtasks or standalone tasks, with
+// set-resources' reason.
 func TestCreateSubtasksUnknownResources(t *testing.T) {
 	ok := event.CommandNewSubtask{Title: "A", Mode: event.SubtaskDo, Cores: "cores-2"}
+	cores := event.CommandNewSubtask{Title: "B", Mode: event.SubtaskDo, Cores: "cores-64"}
+	memory := event.CommandNewSubtask{Title: "B", Mode: event.SubtaskDo, Memory: "1Ti"}
 	for _, c := range []struct {
 		name   string
-		item   event.CommandNewSubtask
+		cmd    event.Command
 		reason string
 	}{
-		{"cores", event.CommandNewSubtask{Title: "B", Mode: event.SubtaskDo, Cores: "cores-64"}, route.ReasonUnknownCores},
-		{"memory", event.CommandNewSubtask{Title: "B", Mode: event.SubtaskDo, Memory: "1Ti"}, route.ReasonUnknownMemory},
+		{"cores", createSubtasks(ok, cores), route.ReasonUnknownCores},
+		{"memory", createSubtasks(ok, memory), route.ReasonUnknownMemory},
+		{"standalone cores", standaloneTasks(ok, cores), route.ReasonUnknownCores},
+		{"standalone memory", standaloneTasks(ok, memory), route.ReasonUnknownMemory},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			d, fd := decideCmd(t, choicesRouter(), createSubtasks(ok, c.item), subtasksState(&route.AgentSubtasks{}),
-				replay.Ledger{})
+			d, fd := decideCmd(t, choicesRouter(), c.cmd, subtasksState(&route.AgentSubtasks{}), replay.Ledger{})
 			expectFamily(t, fd, run.TaskCommand, route.Reject, c.reason)
 			if len(fd.Actions) != 0 || d.Subtasks != nil {
 				t.Errorf("actions %+v, writes %+v, want none", fd.Actions, d.Subtasks)
