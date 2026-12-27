@@ -1017,7 +1017,9 @@ labels, ntfy and auto-merge.
   kept), its ask hold and delivered notices (`ask-held`, `ask-delivered`:
   the ask's chip says where it stands instead, `src/lib/askhold.ts`,
   for example `ask · answering… · relaunching session…`, the notice as
-  its tooltip)
+  its tooltip),
+  its subtasks-proposed notices (`src/lib/hiddennotices.ts`: the
+  proposals list shows them, with their approve and reject buttons)
   and messages and reviews with a
   blank body (an approval with no text) left to the history tab; Gordon's start notice on
   a pull request (`src/lib/prstart.ts`) left out too, the output of the run
