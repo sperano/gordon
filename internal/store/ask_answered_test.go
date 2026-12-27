@@ -97,11 +97,16 @@ func TestAskReplyNotifiesNoChatOrDeletedTask(t *testing.T) {
 	ws := workerStore(t, owner, dbURL)
 	seedAnsweredTask(t, dbURL, store.StatusBacklog, store.ModeDo, "project-chat")
 	recordAnswer(t, ws, "ask/ask-gordon/5/chat", store.ModeDo)
+	// Checked before the next seed, which deletes the task and, by
+	// cascade, any notification of it.
+	if got := notificationsAfter(t, dbURL, 0); len(got) != 0 {
+		t.Fatalf("chat task notifications %v, want none", got)
+	}
 	seedAnsweredTask(t, dbURL, store.StatusBacklog, store.ModeDo, "")
 	storetest.Exec(t, dbURL, `UPDATE tasks SET deleted_at = now() WHERE id = $1`, int64(transcriptTask))
 	recordAnswer(t, ws, "ask/ask-gordon/5/deleted", store.ModeDo)
 	if got := notificationsAfter(t, dbURL, 0); len(got) != 0 {
-		t.Fatalf("notifications %v, want none", got)
+		t.Fatalf("deleted task notifications %v, want none", got)
 	}
 }
 
