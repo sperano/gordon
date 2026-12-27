@@ -4014,14 +4014,6 @@ created) and `subtask_wakes` (at most one pending wake per task).
   parent's status alone; its chain starts nothing, so an approved
   subtask of it starts with Start); a proposal whose subtask is done,
   won't do or archived shows no go on the subtask's page.
-- **Resources.** A proposal keeps the cores and memory choices the
-  agent asked for (`agent_subtasks.cores` and `memory`, migration v2
-  `202612270456_agent_subtask_resources`), which its create-task sets
-  on the task row. A proposal lists its task row's choices once the row
-  exists, else the agent's (`SubtaskProposal.cores`, `memory`); the
-  task page's Agent subtasks panel changes a waiting proposal's with
-  `setResources` on its task (a `set-resources` command), once the
-  task row exists.
   The owner decides some or all, each proposal exactly once.
   The web app's "Approve all" and "Reject all" name the proposals the
   page shows; the one-word `/gordon approve-subtasks` (or
@@ -4048,6 +4040,14 @@ created) and `subtask_wakes` (at most one pending wake per task).
   unless it is a chain parent: its chain ignores a done parent, so the
   owner starts such a subtask from its own page. Its agent creates no
   more.
+- **Resources.** A proposal keeps the cores and memory choices the
+  agent asked for (`agent_subtasks.cores` and `memory`, migration v2
+  `202612270456_agent_subtask_resources`), which its create-task sets
+  on the task row. A proposal lists its task row's choices once the row
+  exists, else the agent's (`SubtaskProposal.cores`, `memory`); the
+  task page's Agent subtasks panel changes a waiting proposal's with
+  `setResources` on its task (a `set-resources` command), once the
+  task row exists.
 - **Not created.** When the create-task action of an agent's subtask is
   dead-lettered, the same transaction marks the subtask `failed` with
   the action's last error (`agent_subtasks.failure`, at most 300 bytes);
