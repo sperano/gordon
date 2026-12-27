@@ -22,21 +22,39 @@ async function settle(ms = 0) {
 	await act(() => vi.advanceTimersByTimeAsync(ms));
 }
 
+function agentError(name: string): string | null {
+	return ['claude-opus', 'gpt-sol'].includes(name) ? null : `no agent "${name}"`;
+}
+
+/** As the Go parser's value: only ask and do are modes, an ops mode needs
+ * the form, and a second mode token is flagged, so one MODE chip at most has a value. */
+function modeError(name: string, mode: string | null): string | null {
+	if (!['do', 'ask'].includes(name)) {
+		return name === 'ops'
+			? 'mode ops needs an ops target: pick ops and its target in the form'
+			: `no mode or flag "${name}"`;
+	}
+	return mode === null ? null : `the mode is already ${mode}`;
+}
+
 /** Parses as the Go parser would the few lines these tests type: an
- * @agent, *mode or +project token becomes a chip, an unknown one a flagged chip,
+ * @agent, *mode or +project token becomes a chip, an unknown or repeated one a flagged chip,
  * and a backslash makes it text. */
 function parser(line: string, project: string | null): Parse {
 	const chips = [];
 	let agent: string | null = 'gpt-sol';
 	let cores: string | null = null;
 	let memory: string | null = null;
+	let mode: string | null = null;
 	for (const m of line.matchAll(/(?<=^|\s)([@*])(\S+)/g)) {
-		const known = m[1] === '@' ? ['claude-opus', 'gpt-sol'].includes(m[2]) : ['do', 'ask', 'ops'].includes(m[2]);
-		const kind = m[1] === '@' ? ('AGENT' as const) : ('MODE' as const);
-		const error = known ? null : m[1] === '@' ? `no agent "${m[2]}"` : `no mode or flag "${m[2]}"`;
-		chips.push(chip({ kind, start: m.index, end: m.index + m[0].length, text: m[0], value: known ? m[2] : null, error }));
-		if (known && m[1] === '@') {
+		const isAgent = m[1] === '@';
+		const kind = isAgent ? ('AGENT' as const) : ('MODE' as const);
+		const error = isAgent ? agentError(m[2]) : modeError(m[2], mode);
+		chips.push(chip({ kind, start: m.index, end: m.index + m[0].length, text: m[0], value: error ? null : m[2], error }));
+		if (error === null && isAgent) {
 			agent = m[2];
+		} else if (error === null) {
+			mode = m[2];
 		}
 	}
 	const named = /(?<=^|\s)\+(\S+)/.exec(line);
@@ -253,14 +271,34 @@ describe('QuickAdd', () => {
 
 	it('refuses to ask first a line whose *mode token names another mode than do', async () => {
 		const { created, line } = mount();
+		await type(line, 'Clean the bucket *ask');
+		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
+		await settle();
+		expect(created).toEqual([]);
+		expect(screen.getByRole('alert').textContent).toBe(
+			'Not saved. An ask-first task is a do task: remove the line\'s ask mode token, or press Enter.'
+		);
+		expect(line.value).toBe('Clean the bucket *ask');
+	});
+
+	it('refuses to ask first a line whose *ops token the parser flags', async () => {
+		const { created, line } = mount();
 		await type(line, 'Clean the bucket *ops');
 		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
 		await settle();
 		expect(created).toEqual([]);
 		expect(screen.getByRole('alert').textContent).toBe(
-			'Not saved. An ask-first task is a do task: remove the line\'s ops mode token, or press Enter.'
+			'Not saved. *ops: mode ops needs an ops target: pick ops and its target in the form'
 		);
-		expect(line.value).toBe('Clean the bucket *ops');
+	});
+
+	it('refuses to ask first a line with a second *mode token', async () => {
+		const { created, line } = mount();
+		await type(line, 'Clean the bucket *do *ask');
+		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
+		await settle();
+		expect(created).toEqual([]);
+		expect(screen.getByRole('alert').textContent).toBe('Not saved. *ask: the mode is already do');
 	});
 
 	it('asks first a line whose *mode token is do', async () => {

@@ -132,9 +132,10 @@
 		await fresh();
 	}
 
-	/** The mode the line's own *mode token names (its last), not the project's default; null without one. */
+	/** The mode the line's own *mode token names, not the project's default; null without one.
+	 * The parser flags a second mode token, so a line that can be saved has one valued MODE chip at most. */
 	function modeToken(p: QuickAdd): string | null {
-		return p.chips.filter((c) => c.kind === 'MODE' && c.value !== null).at(-1)?.value ?? null;
+		return p.chips.find((c) => c.kind === 'MODE' && c.value !== null)?.value ?? null;
 	}
 
 	/** Enter saves the line's task for later; with send, its first message follows, and with
