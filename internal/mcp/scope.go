@@ -69,6 +69,8 @@ type Reads struct {
 	// Requests reads how far a queued write got (nil:
 	// get_request_status answers unavailable).
 	Requests RequestStatusReader
+	// Roster is what list_agents reads (nil: it answers unavailable).
+	Roster *Roster
 	// ImageBuilds are an ask's image builds (nil: image builds are off,
 	// and submit_image_build answers unavailable).
 	ImageBuilds *ImageBuilds
