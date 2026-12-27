@@ -68,6 +68,11 @@ func TestTextsGolden(t *testing.T) {
 		"subtasks_proposed": ProposedText("claude-opus", "/gordon", []Proposed{{Title: "Fix <it>", Mode: "do"},
 			{Title: "Test", Mode: "do"}}),
 		"subtasks_proposed_one": ProposedText("claude-opus", "/gordon", []Proposed{{Title: "Fix", Mode: "do"}}),
+		// The standalone tasks an ask filed, each in its project.
+		"tasks_proposed": TasksProposedText("claude-opus", "/gordon", []Proposed{{Title: "Fix <it>", Mode: "do",
+			Project: "gordon"}, {Title: "Test", Mode: "do", Project: "vigie"}}),
+		"tasks_proposed_one": TasksProposedText("claude-opus", "/gordon", []Proposed{{Title: "Fix", Mode: "do",
+			Project: "gordon"}}),
 		"subtasks_settled": SettledText("claude-opus", []Settled{{TaskID: 40, Title: "A & B", Mode: "do",
 			Outcome: "done"}, {Title: "C", Mode: "do", Outcome: "rejected"}}),
 	}

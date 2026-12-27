@@ -94,11 +94,11 @@ func insertProposals(ctx context.Context, tx pgx.Tx, w *route.SubtaskWrites) (bo
 	}
 	for _, p := range w.Proposals {
 		if _, err := tx.Exec(ctx, `INSERT INTO agent_subtasks
-				(parent, key, batch, position, title, mode, state, blocked_by)
+				(parent, key, batch, position, title, mode, state, blocked_by, standalone)
 			VALUES ($1, $2, $3, $4, $5, $6, $7,
-				ARRAY(SELECT id FROM agent_subtasks WHERE key = ANY($8::text[]) AND parent = $1 ORDER BY id))
+				ARRAY(SELECT id FROM agent_subtasks WHERE key = ANY($8::text[]) AND parent = $1 ORDER BY id), $9)
 			ON CONFLICT (key) DO NOTHING`,
-			w.Parent, p.Key, w.Batch, p.Position, p.Title, p.Mode, p.State, p.BlockedBy); err != nil {
+			w.Parent, p.Key, w.Batch, p.Position, p.Title, p.Mode, p.State, p.BlockedBy, p.Standalone); err != nil {
 			return false, err
 		}
 	}
@@ -185,10 +185,11 @@ func resumeWaitingParent(ctx context.Context, tx pgx.Tx, dec *route.Decision, pa
 	return nil
 }
 
-// waitingForSubtasks reports a task with a pending wake and no proposal
-// waiting for the owner's go: it waits for its subtasks.
+// waitingForSubtasks reports a task with a pending wake and no subtask
+// proposal waiting for the owner's go: it waits for its subtasks. A
+// standalone proposal waiting holds no wake back.
 const waitingForSubtasks = `SELECT EXISTS (SELECT 1 FROM subtask_wakes WHERE parent = $1 AND state = 'pending')
-	AND NOT EXISTS (SELECT 1 FROM agent_subtasks WHERE parent = $1 AND state = 'proposed')`
+	AND NOT EXISTS (SELECT 1 FROM agent_subtasks WHERE parent = $1 AND state = 'proposed' AND NOT standalone)`
 
 // resumableParent reports a task waiting for its subtasks
 // (waitingForSubtasks) that is not archived.
@@ -284,24 +285,26 @@ func (s *Store) LinkProposal(ctx context.Context, key string, subtask, project i
 const proposalRequeuePrefix = "proposal/"
 
 // AgentSubtasksOf reads what the router needs of a task's agent
-// subtasks (route.State.AgentSubtasks): its proposals, whether it is
-// itself one (and its own proposal's state), its pending wake and its
-// fired wakes.
+// subtasks (route.State.AgentSubtasks): its proposals (its subtasks',
+// then its standalone tasks'), whether it is itself a subtask, its own
+// proposal's state, its pending wake and its fired wakes.
 func (s *Store) AgentSubtasksOf(ctx context.Context, task int64) (route.AgentSubtasks, error) {
 	var out route.AgentSubtasks
 	items, err := agentSubtasks(ctx, s.pool, task)
 	if err != nil {
 		return out, err
 	}
-	out.Items = items
+	out.Items, out.Tasks = splitProposals(items)
 	var wake int64
 	var members []int64
+	var ownStandalone bool
 	err = s.pool.QueryRow(ctx, `SELECT coalesce((SELECT state FROM agent_subtasks WHERE subtask = $1), ''),
+			coalesce((SELECT standalone FROM agent_subtasks WHERE subtask = $1), false),
 			coalesce((SELECT id FROM subtask_wakes WHERE parent = $1 AND state = 'pending'), 0),
 			coalesce((SELECT members FROM subtask_wakes WHERE parent = $1 AND state = 'pending'), '{}'),
 			coalesce((SELECT array_agg(id ORDER BY id) FROM subtask_wakes WHERE parent = $1 AND state = 'fired'), '{}')`,
-		task).Scan(&out.Own, &wake, &members, &out.Fired)
-	out.Nested = out.Own != ""
+		task).Scan(&out.Own, &ownStandalone, &wake, &members, &out.Fired)
+	out.Nested = out.Own != "" && !ownStandalone
 	if wake != 0 {
 		out.Wake = &route.PendingWake{ID: wake, Members: members}
 	}
@@ -325,19 +328,21 @@ func (s *Store) LatestTaskRun(ctx context.Context, task int64) (string, error) {
 }
 
 // OwnProposal is the proposal a task was created for: its id, its
-// parent (a Gordon id) and its state (a route.Proposal* state).
+// parent (a Gordon id), its state (a route.Proposal* state) and whether
+// it is a standalone task an ask filed from the parent.
 type OwnProposal struct {
-	ID     int64
-	Parent int64
-	State  string
+	ID         int64
+	Parent     int64
+	State      string
+	Standalone bool
 }
 
 // ProposalOf is the proposal task (a Gordon id) was created for, ID 0
-// when it is no agent's subtask.
+// when it is neither an agent's subtask nor a standalone proposal.
 func (s *Store) ProposalOf(ctx context.Context, task int64) (OwnProposal, error) {
 	var p OwnProposal
-	err := s.pool.QueryRow(ctx, `SELECT id, parent, state FROM agent_subtasks WHERE subtask = $1`, task).
-		Scan(&p.ID, &p.Parent, &p.State)
+	err := s.pool.QueryRow(ctx, `SELECT id, parent, state, standalone FROM agent_subtasks WHERE subtask = $1`, task).
+		Scan(&p.ID, &p.Parent, &p.State, &p.Standalone)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return OwnProposal{}, nil
 	}

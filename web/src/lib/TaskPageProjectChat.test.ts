@@ -28,7 +28,12 @@ function chatThread(over: Partial<Thread> = {}): Thread {
 	return { ...t, task: { ...t.task, id: '1000009', kind: 'PROJECT_CHAT', project: 'sillage', title: 'sillage chat', status: 'BACKLOG' } };
 }
 
-function setup(t: Thread = chatThread(), chats?: ProjectChatApi, markChatRead?: MarkChatRead) {
+function setup(
+	t: Thread = chatThread(),
+	chats?: ProjectChatApi,
+	markChatRead?: MarkChatRead,
+	decide?: (d: 'approve' | 'reject', id: string, key: string, proposals: string[]) => Promise<unknown>
+) {
 	const commands: CommandsApi = {
 		sendMessage: vi.fn(async () => ({ task: '1000009', command: 'ask', duplicate: false })),
 		retract: vi.fn(),
@@ -59,7 +64,8 @@ function setup(t: Thread = chatThread(), chats?: ProjectChatApi, markChatRead?: 
 		newKey: () => 'k1',
 		onproject,
 		projectChats: chats,
-		markChatRead
+		markChatRead,
+		decide: decide as never
 	});
 	return { commands, created, onproject };
 }
@@ -79,6 +85,29 @@ describe("TaskPage of a project's chat", () => {
 		expect(open.mock.calls).toEqual([['sillage']]);
 		expect(onproject.mock.calls).toEqual([['sillage']]);
 		expect(document.title).toBe('sillage chat · gordon');
+	});
+
+	it('shows the tasks its asks proposed, decided on the chat task', async () => {
+		const decide = vi.fn(async (d: string, id: string) => ({ task: id, command: `${d}-subtasks`, duplicate: false }));
+		const proposed = {
+			proposals: [
+				{ id: '4', title: 'Filed', standalone: true, mode: 'DO' as const, state: 'PROPOSED' as const, task: '40', blockedBy: [], outcome: null }
+			],
+			wake: null
+		};
+		setup(chatThread({ agentSubtasks: proposed }), undefined, undefined, decide);
+		await settle();
+		const panel = screen.getByRole('region', { name: 'Agent subtasks' });
+		expect(within(panel).getByRole('link', { name: 'Filed' }).getAttribute('href')).toBe('/tasks/40');
+		await fireEvent.click(within(panel).getByRole('button', { name: 'Reject' }));
+		await settle();
+		expect(decide).toHaveBeenCalledExactlyOnceWith('reject', '1000009', 'k1', ['4']);
+	});
+
+	it('shows no proposals panel on a chat with none', async () => {
+		setup();
+		await settle();
+		expect(screen.queryByRole('region', { name: 'Agent subtasks' })).toBeNull();
 	});
 
 	it('names the chat alone without the API', async () => {

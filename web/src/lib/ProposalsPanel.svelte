@@ -28,6 +28,8 @@
 	const shown = $derived(open.map((p) => p.id));
 	const wake = $derived(wakeText(subtasks));
 	const titles = $derived(new Map(subtasks.proposals.map((p) => [p.id, p.title])));
+	/** Whether an ask filed a standalone task from the task. */
+	const anyStandalone = $derived(subtasks.proposals.some((p) => p.standalone));
 </script>
 
 <section class="surface" aria-labelledby="proposals-heading">
@@ -45,7 +47,7 @@
 						{p.title}
 					{/if}
 				</span>
-				<span class="meta">{p.mode.toLowerCase()} · {proposalStatus(p)}</span>
+				<span class="meta">{p.standalone ? 'task · ' : ''}{p.mode.toLowerCase()} · {proposalStatus(p)}</span>
 				{#if p.blockedBy.length > 0}
 					<span class="meta">after {p.blockedBy.map((b) => `“${titles.get(b) ?? b}”`).join(', ')}</span>
 				{/if}
@@ -71,6 +73,10 @@
 	<p class="hint">
 		A do subtask the agent creates waits for your go; approved, the scheduler starts it in its turn. A rejected one
 		never starts.
+		{#if anyStandalone}
+			A task an ask filed from this task waits for your go too; approved, it stays in its project's backlog until
+			you start it. A rejected one is closed as won't do.
+		{/if}
 	</p>
 </section>
 

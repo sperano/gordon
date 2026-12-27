@@ -158,7 +158,7 @@ func TestCreateSubtasksBounds(t *testing.T) {
 	}{
 		{"nested", batchArgs, route.AgentSubtasks{Nested: true}, "creates no subtasks"},
 		{"per task", batchArgs, route.AgentSubtasks{Items: make([]route.AgentSubtask, route.MaxAgentSubtasksPerTask-1)},
-			"agent subtasks of at most"},
+			"agent proposals of at most"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

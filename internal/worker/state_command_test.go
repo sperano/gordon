@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -328,4 +329,78 @@ type downThread struct{}
 
 func (downThread) TaskComments(context.Context, int64) ([]event.TaskComment, error) {
 	return nil, errors.New("down")
+}
+
+// standaloneOn is a parsed standalone create-subtasks on task, one item
+// per project named ("" for the task's own).
+func standaloneOn(t *testing.T, task int64, projects ...string) event.Event {
+	t.Helper()
+	c := event.Command{Key: "k", Task: task, Name: event.CommandCreateSubtasks,
+		Subtasks: &event.CommandSubtasks{Standalone: true}}
+	for _, p := range projects {
+		c.Subtasks.Items = append(c.Subtasks.Items, event.CommandNewSubtask{Title: "T", Mode: event.SubtaskDo, Project: p})
+	}
+	raw, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev, err := event.ParseCommand(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ev
+}
+
+// TestStateReaderReadsAStandaloneBatchsProjects: a standalone
+// create-subtasks reads its task's project's settings and, once each,
+// those of every other configured project its items name, not one the
+// configuration lacks; a subtask batch reads none but its task's.
+func TestStateReaderReadsAStandaloneBatchsProjects(t *testing.T) {
+	defaults := &fakeDefaults{autoMerge: map[string]bool{"vigie": true}}
+	sr := StateReader{Config: profiletest.Defaults(), Tasks: commandTasks(), Defaults: defaults,
+		Subtasks: loggedSubtasks{log: &readLog{}}}
+	st, err := sr.Read(context.Background(), standaloneOn(t, 5, "", "vigie", "sillage", "vigie", "nowhere"),
+		replay.Ledger{})
+	want := map[string]route.ProjectDefaults{"vigie": {AutoMerge: true}}
+	if err != nil || st.Defaults == nil || !reflect.DeepEqual(st.ItemDefaults, want) {
+		t.Fatalf("state defaults %+v items %+v (%v), want %+v", st.Defaults, st.ItemDefaults, err, want)
+	}
+	if !slices.Equal(defaults.projects, []string{"sillage", "vigie"}) {
+		t.Errorf("settings read %v, want sillage then vigie once", defaults.projects)
+	}
+	defaults.projects = nil
+	st, err = sr.Read(context.Background(), commandOn(t, 5, event.CommandWaitSubtasks), replay.Ledger{})
+	if err != nil || st.ItemDefaults != nil || len(defaults.projects) != 0 {
+		t.Fatalf("a wait: items %+v, reads %v (%v)", st.ItemDefaults, defaults.projects, err)
+	}
+}
+
+// TestStateReaderStandaloneProjectFailureIsAnError: another project's
+// failed settings read fails the state read.
+func TestStateReaderStandaloneProjectFailureIsAnError(t *testing.T) {
+	down := errors.New("down")
+	defaults := &fakeDefaults{autoMerge: map[string]bool{"sillage": true}}
+	sr := StateReader{Config: profiletest.Defaults(), Tasks: commandTasks(), Defaults: &failingFor{defaults, "vigie", down},
+		Subtasks: loggedSubtasks{log: &readLog{}}}
+	if _, err := sr.Read(context.Background(), standaloneOn(t, 5, "vigie"), replay.Ledger{}); !errors.Is(err, down) {
+		t.Fatalf("Read = %v, want %v", err, down)
+	}
+}
+
+// failingFor is d failing every read of project with err.
+type failingFor struct {
+	d       *fakeDefaults
+	project string
+	err     error
+}
+
+func (f *failingFor) AutoMergeDefault(ctx context.Context, project string) (bool, error) {
+	if project == f.project {
+		return false, f.err
+	}
+	return f.d.AutoMergeDefault(ctx, project)
+}
+
+func (f *failingFor) ProjectSettings(ctx context.Context, project string) (store.ProjectSettings, error) {
+	return f.d.ProjectSettings(ctx, project)
 }

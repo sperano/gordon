@@ -54,10 +54,11 @@ type AccountUsage struct {
 	Account *string `json:"account,omitempty"`
 }
 
-// The subtasks an agent created on its task: each is PROPOSED until the
-// owner's approveSubtasks or rejectSubtasks.
+// The subtasks an agent created on its task, and the standalone tasks an
+// ask filed from it (its create_task): each is PROPOSED until the owner's
+// approveSubtasks or rejectSubtasks.
 type AgentSubtasks struct {
-	// Every subtask, in creation order.
+	// Every subtask, in creation order, then every standalone task, in creation order.
 	Proposals []SubtaskProposal `json:"proposals"`
 	// The wake the agent waits for; null when none is pending.
 	Wake *PendingWake `json:"wake,omitempty"`
@@ -574,6 +575,8 @@ type OwnProposal struct {
 	State ProposalState `json:"state"`
 	// The task whose agent proposed it, the id approveSubtasks and rejectSubtasks take; null when Gordon holds no such task.
 	Parent *TaskSummary `json:"parent,omitempty"`
+	// Whether the task is a standalone task an ask filed from parent (related to it), not its subtask.
+	Standalone bool `json:"standalone"`
 }
 
 // A recorded "wake me when these are done": the agent's next run starts,
@@ -938,11 +941,15 @@ type SlotUse struct {
 type Subscription struct {
 }
 
-// An agent's subtask, created or still to be.
+// An agent's subtask, or a standalone task an ask filed, created or still to be.
 type SubtaskProposal struct {
 	// Its proposal id, what approveSubtasks and rejectSubtasks take.
 	ID    ID     `json:"id"`
 	Title string `json:"title"`
+	// Whether it is a standalone task an ask filed: related to the task, not
+	// its subtask, possibly in another project. Approved, it waits in its
+	// backlog until the owner starts it; no scheduler starts it.
+	Standalone bool `json:"standalone"`
 	// DO, the one mode an agent's subtask takes.
 	Mode  TaskMode      `json:"mode"`
 	State ProposalState `json:"state"`

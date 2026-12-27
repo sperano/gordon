@@ -72,6 +72,27 @@ func TestProposalToolsSendTheOwnersCommand(t *testing.T) {
 	}
 }
 
+// TestProposalToolsDecideStandaloneTasks: the standalone tasks an ask
+// filed from the task are decided with its subtasks: every one still
+// waiting without subtask_ids, and one by its task's id.
+func TestProposalToolsDecideStandaloneTasks(t *testing.T) {
+	for _, c := range proposalCases {
+		t.Run(c.tool, func(t *testing.T) {
+			f, cmds, subs := proposalFixture(t)
+			subs.have.Tasks = []route.AgentSubtask{{ID: 4, Subtask: 40, TaskID: 40, State: route.ProposalProposed},
+				{ID: 5, Subtask: 50, TaskID: 50, State: route.ProposalRejected}}
+			accepted(t, f.call(c.tool, `{}`))
+			accepted(t, f.call(c.tool, `{"subtask_ids":[40],"request_id":"one"}`))
+			want := []event.Command{
+				{Key: "mcp-ask-" + c.tool + "-r1", Task: ownTask, Name: c.command, Proposals: []int64{1, 2, 4}},
+				{Key: "mcp-ask-" + c.tool + "-one", Task: ownTask, Name: c.command, Proposals: []int64{4}}}
+			if !reflect.DeepEqual(cmds.accepted, want) {
+				t.Errorf("commands %+v, want %+v", cmds.accepted, want)
+			}
+		})
+	}
+}
+
 // TestProposalToolsRefusals: nothing waiting, a subtask that is no
 // proposal of the task (id 0 included, though proposal 2 has no task
 // yet), an empty subtask_ids, a subtask named twice, an argument the tool does

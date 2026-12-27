@@ -105,15 +105,21 @@ func storedSubtasks(fd *FamilyDecision, st State) *AgentSubtasks {
 // the proposals that wait for the owner's go: every subtask is a
 // proposal (a do, the one mode). Refused whole on a nested
 // task, past the cap, or on a field the configuration refuses.
+//
+// A standalone batch (an ask's create_task) proposes tasks related to t
+// instead, each in the project it names (t's by default), with that
+// project's defaults: t being itself an agent's subtask does not refuse
+// it, since it creates no subtask.
 func (r Router) cmdCreateSubtasks(fd *FamilyDecision, proj profile.Project, c event.Command, t event.Task, st State) *SubtaskWrites {
 	have := subtaskState(fd, t, st)
+	standalone := c.Subtasks.Standalone
 	switch {
 	case have == nil:
 		return nil
-	case have.Nested:
+	case have.Nested && !standalone:
 		fd.Outcome, fd.Reason = Reject, ReasonSubtaskDepth
 		return nil
-	case len(have.Items)+len(c.Subtasks.Items) > MaxAgentSubtasksPerTask:
+	case len(have.Proposals())+len(c.Subtasks.Items) > MaxAgentSubtasksPerTask:
 		fd.Outcome, fd.Reason = Reject, ReasonSubtaskCap
 		return nil
 	case st.Defaults == nil:
@@ -128,20 +134,23 @@ func (r Router) cmdCreateSubtasks(fd *FamilyDecision, proj profile.Project, c ev
 	var proposed []notice.Proposed
 	for i, item := range c.Subtasks.Items {
 		key := SubtaskKey(batch, i)
-		spec, reason := r.NewTask(proj, *st.Defaults, event.CommandNewTask{Title: item.Title,
-			Description: item.Description, Agent: item.Agent, Mode: item.Mode, Effort: item.Effort,
-			Relations: []event.CommandRelation{{Kind: event.RelationParent, Other: t.ID}}})
-		if reason != "" {
-			fd.Outcome, fd.Reason, fd.Actions = Reject, reason, nil
+		target, spec, reason := r.proposalTask(proj, c.Subtasks.Standalone, item, t, st)
+		if reason.reason != "" {
+			fd.Outcome, fd.Reason, fd.Actions = reason.outcome, reason.reason, nil
 			return nil
 		}
-		p := NewProposal{Key: key, Position: i, Title: item.Title, Mode: item.Mode, State: ProposalProposed}
+		p := NewProposal{Key: key, Position: i, Title: item.Title, Mode: item.Mode, State: ProposalProposed,
+			Standalone: standalone}
 		for _, b := range item.BlockedBy {
 			p.BlockedBy = append(p.BlockedBy, SubtaskKey(batch, b))
 		}
-		proposed = append(proposed, notice.Proposed{Title: item.Title, Mode: item.Mode})
+		np := notice.Proposed{Title: item.Title, Mode: item.Mode}
+		if standalone {
+			np.Project = target.Name
+		}
+		proposed = append(proposed, np)
 		spec.Proposal, spec.SiblingBlockers = true, p.BlockedBy
-		a := createTask(proj.ID, key, spec)
+		a := createTask(target.ID, key, spec)
 		if i > 0 {
 			a = a.WaitFor(fd.Actions[len(fd.Actions)-1])
 		}
@@ -149,18 +158,65 @@ func (r Router) cmdCreateSubtasks(fd *FamilyDecision, proj profile.Project, c ev
 		w.Proposals = append(w.Proposals, p)
 	}
 	if len(proposed) > 0 {
-		fd.Actions = append(fd.Actions, r.proposedNotice(t, batch, proposed))
+		fd.Actions = append(fd.Actions, r.proposedNotice(t, batch, standalone, proposed))
 	}
 	fd.Outcome = Act
 	return w
 }
 
+// refusal is why a proposal cannot be created: its outcome and reason.
+type refusal struct {
+	outcome Outcome
+	reason  string
+}
+
+// proposalTask is the project and the task of a proposal item of the
+// create-subtasks on t: a subtask of t in t's project (proj), or a
+// standalone task related to t in the project item names (proj when it
+// names none), with its project's defaults (st.ItemDefaults, retried
+// when unread) and its parent's project recorded, which the link of its
+// proposal requeues. A refusal's reason is "" when it can be created.
+func (r Router) proposalTask(proj profile.Project, standalone bool, item event.CommandNewSubtask, t event.Task,
+	st State) (profile.Project, NewTaskSpec, refusal) {
+	n := event.CommandNewTask{Title: item.Title, Description: item.Description, Agent: item.Agent,
+		Mode: item.Mode, Effort: item.Effort,
+		Relations: []event.CommandRelation{{Kind: event.RelationParent, Other: t.ID}}}
+	target, d := proj, *st.Defaults
+	if standalone {
+		n.Relations[0].Kind = event.RelationRelated
+		if item.Project != "" && item.Project != proj.Name {
+			other, ok := r.Config.ProjectNamed(item.Project)
+			if !ok {
+				return target, NewTaskSpec{}, refusal{Reject, ReasonProjectNotConfigured}
+			}
+			od, read := st.ItemDefaults[item.Project]
+			if !read {
+				return target, NewTaskSpec{}, refusal{Retry, ReasonStateUnavailable}
+			}
+			target, d = other, od
+		}
+	}
+	spec, reason := r.NewTask(target, d, n)
+	if reason != "" {
+		return target, spec, refusal{Reject, reason}
+	}
+	if standalone {
+		spec.ParentProject = proj.ID
+	}
+	return target, spec, refusal{}
+}
+
 // proposedNotice is the parent's notice listing the proposals of the
-// create-subtasks keyed batch, posted once per batch.
-func (r Router) proposedNotice(t event.Task, batch string, items []notice.Proposed) action.Action {
-	a := action.New(action.PostNotice, action.Task(t.ID), notice.SubtasksProposed)
+// create-subtasks keyed batch, posted once per batch: its subtasks, or
+// the standalone tasks an ask filed.
+func (r Router) proposedNotice(t event.Task, batch string, standalone bool, items []notice.Proposed) action.Action {
+	kind, text := notice.SubtasksProposed, notice.ProposedText(r.agentName(t), r.Config.Policy.Trigger, items)
+	if standalone {
+		kind, text = notice.TasksProposed, notice.TasksProposedText(r.agentName(t), r.Config.Policy.Trigger, items)
+	}
+	a := action.New(action.PostNotice, action.Task(t.ID), kind)
 	a.Key += ":" + batch
-	a.Detail = notice.ProposedText(r.agentName(t), r.Config.Policy.Trigger, items)
+	a.Detail = text
 	return a
 }
 
@@ -235,7 +291,7 @@ func cmdDecideSubtasks(fd *FamilyDecision, c event.Command, t event.Task, st Sta
 	case len(ids) == 0 && len(have.Waiting()) == 0:
 		refuse(fd, ReasonNoProposals)
 		return nil
-	case !slices.ContainsFunc(have.Items, decidable):
+	case !slices.ContainsFunc(have.Proposals(), decidable):
 		fd.Outcome, fd.Reason = Duplicate, ReasonProposalsDecided
 		return nil
 	}

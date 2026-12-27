@@ -172,6 +172,19 @@ func (s *Server) deriveRequestID(ctx context.Context, t scoped, w *writeArgs, c 
 // checkSubtaskRoom refuses n new subtasks of t when t is itself an
 // agent's subtask (depth one) or they would pass the per-task cap.
 func (s *Server) checkSubtaskRoom(ctx context.Context, t scoped, n int) *toolError {
+	return s.checkRoom(ctx, t, n, true)
+}
+
+// checkProposalRoom refuses n new standalone proposals of t (an ask's
+// create_task) past the per-task cap, which they share with t's
+// subtasks; t may itself be an agent's subtask.
+func (s *Server) checkProposalRoom(ctx context.Context, t scoped, n int) *toolError {
+	return s.checkRoom(ctx, t, n, false)
+}
+
+// checkRoom refuses n new proposals of t past the per-task cap, and,
+// for subtasks, on a t that is itself an agent's subtask.
+func (s *Server) checkRoom(ctx context.Context, t scoped, n int, subtasks bool) *toolError {
 	if s.reads.Subtasks == nil {
 		return nil
 	}
@@ -179,11 +192,11 @@ func (s *Server) checkSubtaskRoom(ctx context.Context, t scoped, n int) *toolErr
 	if err != nil {
 		return s.unavailable("agent subtasks", err)
 	}
-	if have.Nested {
+	if subtasks && have.Nested {
 		return fail(ResultRefused, "your task is itself an agent's subtask: it creates no subtasks")
 	}
-	if len(have.Items)+n > route.MaxAgentSubtasksPerTask {
-		return fail(ResultRefused, "your task has %d agent subtasks of at most %d", len(have.Items),
+	if had := len(have.Proposals()); had+n > route.MaxAgentSubtasksPerTask {
+		return fail(ResultRefused, "your task has %d agent proposals of at most %d", had,
 			route.MaxAgentSubtasksPerTask)
 	}
 	return nil
