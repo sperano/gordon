@@ -149,12 +149,48 @@ describe('placeRuns', () => {
 		expect(placeRuns(entries, []).map(itemId)).toEqual(['5', '6', '7']);
 	});
 
-	it('puts the runs whose start is not in the transcript after every entry, in order', () => {
+	it('puts the runs whose start is not in the transcript and with no creation time after every entry, in order', () => {
 		const items = placeRuns([entry(1), started(2, 'other')], [
 			{ taskUid: 'a', runName: 'impl' },
 			{ taskUid: 'b', runName: 'review' }
 		]);
 		expect(items.map(itemId)).toEqual(['1', 'a', 'b']);
+	});
+
+	describe('a run whose start is not in the transcript, with its creation time', () => {
+		const at = (id: number, minute: number, over = {}) =>
+			entry(id, { at: `2026-12-06T12:${String(minute).padStart(2, '0')}:00Z`, ...over });
+		const created = (taskUid: string, minute: number, runName = 'review') => ({
+			taskUid,
+			runName,
+			createdAt: `2026-12-06T12:${String(minute).padStart(2, '0')}:30Z`
+		});
+
+		it('goes before the first entry after it, oldest first', () => {
+			const entries = [at(1, 0), at(2, 10), at(3, 20)];
+			const items = placeRuns(entries, [created('late', 15), created('early', 5), created('first', 0)]);
+			expect(items.map(itemId)).toEqual(['1', 'first', 'early', '2', 'late', '3']);
+		});
+
+		it('goes after a run placed at its start before it', () => {
+			const entries = [at(1, 0), at(2, 1, { source: 'gordon', kind: 'run_event', detail: 'started', ref: 'impl' }), at(3, 10)];
+			const items = placeRuns(entries, [created('review', 5), { taskUid: 'impl', runName: 'impl' }]);
+			expect(items.map(itemId)).toEqual(['1', 'impl', 'review', '3']);
+		});
+
+		it('follows every entry when created after the last', () => {
+			expect(placeRuns([at(1, 0), at(2, 10)], [created('a', 30)]).map(itemId)).toEqual(['1', '2', 'a']);
+		});
+
+		it('follows every entry, after the dated ones, when its creation time is unreadable', () => {
+			const streams = [{ taskUid: 'bad', runName: 'x', createdAt: 'not a time' }, created('a', 5)];
+			expect(placeRuns([at(1, 0), at(2, 10)], streams).map(itemId)).toEqual(['1', 'a', '2', 'bad']);
+		});
+
+		it('skips an entry whose time is unreadable', () => {
+			const entries = [at(1, 0), entry(2, { at: '' }), at(3, 10)];
+			expect(placeRuns(entries, [created('a', 5)]).map(itemId)).toEqual(['1', '2', 'a', '3']);
+		});
 	});
 
 	it('does not place a run after another kind or detail naming it', () => {
