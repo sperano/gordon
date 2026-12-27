@@ -3802,6 +3802,11 @@ reverse). The Session sends it as `Authorization: Bearer` on Gordon's MCP
 endpoint. Deterministic per task and revoked by rotating the key like
 the others; the session store and the live-run message route refuse it.
 Without `GORDON_MCP_KEY_FILE` the messages carry none.
+The token is on the message's second line, `Read it with the gordon MCP
+tools (task_id <id>), with this ask's token as ...`, and every message's
+first line, a project chat's included, opens `Ask from the owner on
+Gordon task <id> "`: Hollingsworth's Session hook (`ask_token.py`) hands
+the token to its gordon MCP server only from those two lines.
 
 It reads every task (`task_id` optional, defaulting to the asked task;
 any other Gordon id of any project, a missing one refused as
@@ -4335,10 +4340,12 @@ the router takes `ask` alone and refuses every other command as
 inbox, the search and the project lists leave it out. The ask is an
 ordinary ask of the project (`ask-session` action, per-ask MCP token,
 refused `ask-lane-off` without an `ask_session`), its detail marked
-`chat`, so the Session receives `Message from the owner in project
-<project>'s chat, about no task in particular: the thread of Gordon task
-<id>, whose earlier turns read_transcript reads` instead of a task's
-header. The web app shows it at `/chat/<project>` (key `c` from a page
+`chat`, so the Session receives a task's header followed by `, sent in
+the project's chat, about no task in particular: this task is the chat's
+thread, whose earlier turns read_transcript reads`. The header still opens
+`Ask from the owner on Gordon task <id> "`, the line the Session's hook
+reads the ask token after (see "Ask token"): a chat message opening
+otherwise reaches the gordon MCP server with no token. The web app shows it at `/chat/<project>` (key `c` from a page
 of the project, and a "Project chat" link beside a project's heading),
 with a picker of every chat; a message branched from it drafts a plain
 new task of the project.

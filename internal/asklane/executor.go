@@ -361,17 +361,28 @@ func (e *Executor) askToken(task int64, agent string) string {
 	return e.Tokens.MintAsk(task)
 }
 
+// askHeader opens every ask's message, a project chat's included: the
+// Session's UserPromptSubmit hook (Hollingsworth's ask_token.py) reads the
+// ask token only after a first line opening `Ask from the owner on Gordon
+// task <id> "` (DEPLOYMENT.md "Ask token").
+const askHeader = "Ask from the owner on Gordon task %d %q (project %s)"
+
+// chatHeader follows askHeader in a project chat's message.
+const chatHeader = ", sent in the project's chat, about no task in particular: this task is the chat's " +
+	"thread, whose earlier turns read_transcript reads"
+
 // Message is what the Session receives for an ask: the task it is about,
 // by its Gordon id gordonID (the task_id of Gordon's MCP tools), the ask
 // token that reads it (when there is one), then the owner's text.
 //
-// A project chat's ask (spec.Chat) is about no task: its header names the
-// project and its chat task, whose thread holds the earlier turns.
+// A project chat's ask (spec.Chat) is about no task: its header goes on to
+// say so, naming the chat task as the thread that holds the earlier turns.
+// It still opens like every ask's (askHeader): the Session's hook hands the
+// token to its gordon MCP server only from a first line opening so.
 func Message(spec route.AskSpec, gordonID int64, token string) string {
-	header := fmt.Sprintf("Ask from the owner on Gordon task %d %q (project %s)", gordonID, spec.Title, spec.Project)
+	header := fmt.Sprintf(askHeader, gordonID, spec.Title, spec.Project)
 	if spec.Chat {
-		header = fmt.Sprintf("Message from the owner in project %s's chat, about no task in particular: the thread "+
-			"of Gordon task %d, whose earlier turns read_transcript reads", spec.Project, gordonID)
+		header += chatHeader
 	}
 	if token == "" {
 		return header + ":\n\n" + spec.Text
