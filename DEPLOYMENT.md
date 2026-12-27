@@ -159,8 +159,8 @@ so that two changes granting different tables edit different lines.
   `task_uid`, `run_name`, `task_key` or `created_at`, nor an event)
 - `SELECT, INSERT, DELETE` on `agent_sessions` with `UPDATE` of a session's
   file (`session_id`, `body`, `bytes`, `sha256`, `updated_at`) only (never
-  its `task_uid`, `task_key`, `run_name` or `created_at`; "Agent session
-  store")
+  its `task_uid`, `task_key`, `run_name`, `origin` or `created_at`; "Agent
+  session store")
 - `SELECT, INSERT` on `run_deliveries` (the messages delivered into a live
   run, never updated or deleted; "Messages into a live run")
 - `SELECT` on `uploads` and `upload_chunks` and `SELECT, INSERT` on
@@ -2087,7 +2087,7 @@ behaviour.
   `gordon_run_stream_follows_total{result}` (`ended`, `error`, `lease_lost`, `stopped`), `gordon_run_streams_pruned_total`,
   `gordon_run_streams_waiting{class}` and `gordon_run_streams_waiting_oldest_age_seconds{class}` (`task`, `other`,
   `backfill`: the streams a claim could take now and the longest wait of each class; see "Run events"),
-  `gordon_agent_session_requests_total{op,result}` (`put`, `get`, `latest`; `ok`, `invalid`, `refused`, `not_found`, `unavailable`), `gordon_agent_sessions_pruned_total`,
+  `gordon_agent_session_requests_total{op,result}` (`put`, `get`, `latest`, `ask_put`, `ask_latest`; `ok`, `invalid`, `refused`, `not_found`, `unavailable`), `gordon_agent_sessions_pruned_total`,
   `gordon_agent_message_requests_total{result}` (`ok`, `invalid`, `refused`, `not_found`, `unavailable`),
   `gordon_runs_ended_total{family,phase}` (`Succeeded`, `Failed`, `gone`: its Task deleted before it was seen
   finish), `gordon_review_run_checks_total{result}` (each ended review run's `review/<reviewer>` check on its
@@ -3801,13 +3801,18 @@ the MAC an HMAC-SHA256 of `gordon-mcp/v2/ask/<task id>` under
 the same key (no task or identity token is an ask token, nor the
 reverse). The Session sends it as `Authorization: Bearer` on Gordon's MCP
 endpoint. Deterministic per task and revoked by rotating the key like
-the others; the session store and the live-run message route refuse it.
+the others; the live-run message route and the session store's run
+routes refuse it, and the store's ask routes take only it ("Ask
+conversations").
 Without `GORDON_MCP_KEY_FILE` the messages carry none.
 The token is on the message's second line, `Read it with the gordon MCP
 tools (task_id <id>), with this ask's token as ...`, and every message's
 first line, a project chat's included, opens `Ask from the owner on
 Gordon task <id> "`: Hollingsworth's Session hook (`ask_token.py`) hands
-the token to its gordon MCP server only from those two lines.
+the token to its gordon MCP server only from those two lines. A task's
+ask (not a project chat's) names the task's conversation on the third
+line: `This task's conversation is Claude Code session <session id>,
+which its runs resume too.` ("Ask conversations").
 
 It reads every task (`task_id` optional, defaulting to the asked task;
 any other Gordon id of any project, a missing one refused as
@@ -4189,15 +4194,16 @@ The worker renders it into each run of a task (not post-merge steps) as
 `{{.session_id}}`, for the Task's env (Claude Code's `--session-id`, or
 `--resume` once a session is stored).
 
-Every route takes the run's task token (`Authorization: Bearer
-gmcp1_...`, as the MCP server) and reaches that task's sessions only:
+Every route but an ask Session's ("Ask conversations" below) takes the
+run's task token (`Authorization: Bearer gmcp1_...`, as the MCP server)
+and reaches that task's sessions only:
 
 | Route | Answer |
 | --- | --- |
 | `PUT /v2/sessions/{uid}` | stores the body (1 byte to 64 MiB) as the session file of the run whose current Kelos Task has UID `uid`, replacing the one stored for it: `{"task_uid","run_name","session_id","bytes","sha256"}`. 404 when no run of the token's task has that Task UID (`runs.task_uid`: another task's run, an unknown UID, or a generation since replaced) |
 | `PUT /v2/sessions/run/{name}/{inbox}` | the same upload for the run named `name` in its generation `inbox` (its Kelos Task's name and inbox row, which a pod reads from its `kelos.dev/task` and `gordon.spe.quebec/inbox` labels; it has no way to read the Task's UID), stored under that run's current Task UID. 404 when the token's task has no run of that name, the run has no Task yet, or its current generation is not `inbox` (a replaced pod's upload); 400 for a `name` that is not a Task name of at most 63 characters, or an `inbox` that is not a positive integer |
 | `GET /v2/sessions/{uid}` | the session file stored for run `uid` of the token's task; 404 without one |
-| `GET /v2/sessions/latest` | the session file of the token's task written last; 404 when the task has none |
+| `GET /v2/sessions/latest` | the session file of the token's task written last (a run's or its ask conversation's); 404 when the task has none |
 
 A file is answered as `application/x-ndjson` with
 `X-Gordon-Session-Id`, `X-Gordon-Task-Uid`, `X-Gordon-Run-Name` and
@@ -4210,6 +4216,38 @@ file in memory), or with one already in flight for the token's task; 500 a datab
 two minutes, body and answer included. Nothing logs a file's content.
 The reconciliation deletes a session `GORDON_SESSION_RETENTION` after
 its last upload.
+
+### Ask conversations
+
+A project's warm ask Session serves every task of the project, but each
+task's asks continue the task's own conversation, under the task's
+session id (the one its runs use), instead of the Session's one shared
+conversation. A task's ask names it on its message's third line ("Ask
+token"); the Session resumes the task's latest file before the turn and
+uploads it when the turn ends, with the ask token the message carries
+(an ask token only: a task token is refused, 401):
+
+| Route | Answer |
+| --- | --- |
+| `GET /v2/sessions/ask/latest` | the ask token's task's latest, as `GET /v2/sessions/latest` answers it: what the task's last run or ask stored |
+| `PUT /v2/sessions/ask` | stores the body (1 byte to 64 MiB) as the task's ask row, keyed by the task's session id (an ask has no Kelos Task UID; `X-Gordon-Task-Uid` answers the session id, `X-Gordon-Run-Name` `ask`), replacing the one stored before: `{"task_uid","run_name","session_id","bytes","sha256"}` like a run's upload. 404 when that key is another task's or a run's row |
+
+The ask row is the task's latest once written, so the task's next run
+resumes the ask discussion, and the next ask resumes what a run stored
+after it. Its `origin` is `ask` (a run's is `run`). Refusals, the request
+limits, the transfer timeout and the retention are the run routes'; an
+upload over 64 MiB is refused (413 `past the 64 MiB cap, start a fresh
+conversation`) and nothing is stored. Global chat and project chats
+name no conversation and keep their Session's shared one.
+
+What the Session pod does with them (Hollingsworth's side): run each
+turn in the named conversation (`--resume`, or `--session-id` when the
+download finds none), fall back to a fresh conversation on a corrupt or
+missing file as the runs do, and start fresh, with a note in its reply,
+once the file passes the cap. Gordon still posts to a Session only while
+it has no other turn under way (the Kelos runtime runs one turn at a
+time, and steers a message posted during a turn into it), so asks on
+different tasks of one project still run one after the other.
 
 ## Messages into a live run
 

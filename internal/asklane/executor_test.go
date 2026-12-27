@@ -540,6 +540,10 @@ func (f *fakeTokens) MintAskAs(task int64, agent string) (string, error) {
 	return "tok-" + strconv.FormatInt(task, 10) + "-" + agent, nil
 }
 
+// task2077Session is session.ID(2077), computed outside Go (Python's
+// uuid.uuid5 of the id's namespace and name).
+const task2077Session = "a0655e7f-1889-55c6-8c78-40740c002fd6"
+
 // TestAskCarriesItsToken: with Tokens, the message carries the asked
 // task's ask token, minted for its Gordon id and the Session's agent
 // (its variant), and the Gordon id to pass as task_id; an agent that is
@@ -561,7 +565,9 @@ func TestAskCarriesItsToken(t *testing.T) {
 			}
 			want := "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon).\n" +
 				"Read it with the gordon MCP tools (task_id 2077), with this ask's token as `Authorization: Bearer " +
-				c.token + "`\n\n/clear why?"
+				c.token + "`\n" +
+				"This task's conversation is Claude Code session " + task2077Session + ", which its runs resume too." +
+				"\n\n/clear why?"
 			if len(rt.requests) != 2 || rt.requests[1].Text != want {
 				t.Fatalf("requests %+v\nwant text %q", rt.requests, want)
 			}
