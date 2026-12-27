@@ -55,9 +55,9 @@ type Dialer func(ctx context.Context, pod string) (Stream, error)
 // records replies.
 type Store interface {
 	WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error
-	// RecordAskReply records a reply and, with it, the status change
-	// then (nil for none); ChangeTaskStatus writes a status change.
-	RecordAskReply(ctx context.Context, e store.TranscriptEntry, then *route.StatusChange) error
+	// RecordAskReply records a reply and, with it, what then does to
+	// its task (nil for nothing); ChangeTaskStatus writes a status change.
+	RecordAskReply(ctx context.Context, e store.TranscriptEntry, then *store.AskAnswer) error
 	ChangeTaskStatus(ctx context.Context, c route.StatusChange) error
 	// RecordKeyedEntry records a hold notice unless its key is recorded
 	// already; LastKeyedEntry reads a task's latest entry whose key

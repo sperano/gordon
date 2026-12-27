@@ -231,9 +231,9 @@ var askRunning = route.StatusChange{TaskID: transcriptTask, Status: route.Status
 	From: []string{route.StatusBacklog, route.StatusWaitingOnYou}}
 
 // askWaiting is the change an ask's reply makes.
-func askWaiting() *route.StatusChange {
-	return &route.StatusChange{TaskID: transcriptTask, Status: route.StatusWaitingOnYou,
-		From: []string{route.StatusRunning}}
+func askWaiting() *store.AskAnswer {
+	return &store.AskAnswer{Change: &route.StatusChange{TaskID: transcriptTask, Status: route.StatusWaitingOnYou,
+		From: []string{route.StatusRunning}}}
 }
 
 // askReply is an ask's reply on the transcript task, keyed key.

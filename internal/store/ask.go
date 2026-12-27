@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -12,23 +13,39 @@ import (
 	"github.com/sperano/gordon/internal/route"
 )
 
+// askAnswerFunction is the SQL function notifying the owner of an
+// answer (v2 202612270546_ask_answer_notification), the one the worker
+// role may execute.
+const askAnswerFunction = "ask_answer_notification(bigint)"
+
+// AskAnswer is what recording an ask's reply does to its task
+// (asklane.Answered): Change, when not nil, the status change it makes,
+// whose move into waiting_on_you notifies the owner (the status
+// trigger); when the status stays (Change nil or not applying), a
+// waiting_on_you notification all the same while the task's status is
+// one of Notify, so the owner hears of every answer.
+type AskAnswer struct {
+	Change *route.StatusChange
+	Notify []TaskStatus
+}
+
 // RecordAskReply appends an ask-lane reply to its task's transcript, at
 // the time of the write, under the task's transcript lock (migration v2
 // 0004). An entry whose key is recorded already adds nothing, so a reply
 // recorded before a lost answer is never recorded twice. then, when not
-// nil, is the status change the reply makes (an ask task answered waits
-// on the owner), written in the same transaction and only with the
-// entry: a reply recorded already changes no status again, nor does one
-// while another ask on the task is unanswered (askUnansweredSQL: a
-// fan-out's second Session still at work). The task row is locked
-// before the transcript lock, the order every writer takes them in, so
-// of two replies recorded at once the later sees the earlier. The
-// reply's draft (ask_drafts) goes in the same transaction.
-func (s *Store) RecordAskReply(ctx context.Context, e TranscriptEntry, then *route.StatusChange) error {
+// nil, is what the reply does to its task (AskAnswer), written in the
+// same transaction and only with the entry: a reply recorded already
+// changes no status and notifies no answer again, nor does one while
+// another ask on the task is unanswered (askUnansweredSQL: a fan-out's
+// second Session still at work). The task row is locked before the
+// transcript lock, the order every writer takes them in, so of two
+// replies recorded at once the later sees the earlier. The reply's
+// draft (ask_drafts) goes in the same transaction.
+func (s *Store) RecordAskReply(ctx context.Context, e TranscriptEntry, then *AskAnswer) error {
 	e = withoutNUL(e)
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if then != nil {
-			if err := lockTaskRow(ctx, tx, then.TaskID); err != nil {
+			if err := lockTaskRow(ctx, tx, e.TaskID); err != nil {
 				return err
 			}
 		}
@@ -39,19 +56,39 @@ func (s *Store) RecordAskReply(ctx context.Context, e TranscriptEntry, then *rou
 		if err != nil || !added || then == nil {
 			return err
 		}
-		return changeUnlessAsked(ctx, tx, *then)
+		return answerUnlessAsked(ctx, tx, e.TaskID, *then)
 	})
 }
 
-// changeUnlessAsked writes c unless another ask on its task is under way
-// and unanswered (askUnansweredSQL). The caller holds the task row lock.
-func changeUnlessAsked(ctx context.Context, tx pgx.Tx, c route.StatusChange) error {
+// answerUnlessAsked does a to task unless another ask on it is under
+// way and unanswered (askUnansweredSQL). The caller holds the task row
+// lock.
+func answerUnlessAsked(ctx context.Context, tx pgx.Tx, task int64, a AskAnswer) error {
 	var pending bool
-	if err := tx.QueryRow(ctx, askUnansweredSQL, strconv.FormatInt(c.TaskID, 10)).Scan(&pending); err != nil || pending {
+	if err := tx.QueryRow(ctx, askUnansweredSQL, strconv.FormatInt(task, 10)).Scan(&pending); err != nil || pending {
 		return err
 	}
-	_, err := changeStatus(ctx, tx, route.Decision{StatusChange: &c})
-	return err
+	changed, err := changeStatus(ctx, tx, route.Decision{StatusChange: a.Change})
+	if err != nil || changed || len(a.Notify) == 0 {
+		return err
+	}
+	return notifyAnswer(ctx, tx, task, a.Notify)
+}
+
+// notifyAnswer notifies the owner of an answer on task (askAnswerFunction)
+// when its row is in one of statuses; a chat task, or one deleted,
+// notifies nothing.
+func notifyAnswer(ctx context.Context, tx pgx.Tx, task int64, statuses []TaskStatus) error {
+	names := make([]string, len(statuses))
+	for i, s := range statuses {
+		names[i] = string(s)
+	}
+	_, err := tx.Exec(ctx, `SELECT ask_answer_notification(id) FROM tasks
+		WHERE id = $1 AND status = ANY($2) AND deleted_at IS NULL AND `+notChat, task, names)
+	if err != nil {
+		return fmt.Errorf("notify task %d of an answer: %w", task, err)
+	}
+	return nil
 }
 
 // settleFailedAsk makes the ask task (ModeAsk) of a dead-lettered
@@ -81,8 +118,8 @@ func settleFailedAsk(ctx context.Context, tx pgx.Tx, u unmade) error {
 	case err != nil || !askTask:
 		return err
 	}
-	return changeUnlessAsked(ctx, tx, route.StatusChange{TaskID: task, Status: route.StatusWaitingOnYou,
-		From: []string{route.StatusRunning}})
+	return answerUnlessAsked(ctx, tx, task, AskAnswer{Change: &route.StatusChange{TaskID: task,
+		Status: route.StatusWaitingOnYou, From: []string{route.StatusRunning}}})
 }
 
 // askUnansweredSQL reports whether an ask on task $1 is unfinished and
