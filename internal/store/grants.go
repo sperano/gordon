@@ -127,7 +127,7 @@ var workerUpdates = map[string]string{
 	// pull request is fixed.
 	"pull_request_drafts": "drafted_at",
 	// A proposal is decided and linked once, or failed with why; its
-	// parent, key, batch, title and blockers are fixed. Its mode is
+	// parent, key, batch, title, blockers and standalone are fixed. Its mode is
 	// rewritten once, with its state and decision, when the worker's
 	// start retires the removed discuss mode (RetireDiscussRows).
 	"agent_subtasks": "mode, state, subtask, decided_by, decided_at, failure",

@@ -11,8 +11,9 @@
 	// at /chat, a project's at /chat/{project}) keeps the thread, the reply
 	// box (ask alone), retract and retry, attachments and branching (into a
 	// new task), with GlobalChatHeader or ProjectChatHeader in place of
-	// everything else a project's task has, and opens scrolled to its end:
-	// the latest message and the reply box.
+	// everything else a project's task has (a project chat keeps the
+	// proposals its asks filed, for the owner's go), and opens scrolled to
+	// its end: the latest message and the reply box.
 	import { onMount, tick } from 'svelte';
 	import BranchDialog from './BranchDialog.svelte';
 	import { branchesOf, branchKey, type SentBranch } from './branch';
@@ -681,6 +682,19 @@
 				<GlobalChatHeader api={globalChat} pollMs={switchPollMs} />
 			{:else if chat}
 				<ProjectChatHeader project={page.task.project} api={projectChats} />
+				<!-- The tasks its asks filed (create_task) wait for the owner's go here. -->
+				<TaskProposals
+					{id}
+					ownProposal={null}
+					closed={false}
+					archived={page.task.archived}
+					agentSubtasks={page.side.agentSubtasks}
+					{decide}
+					outcome={commands?.outcome}
+					{newKey}
+					ondecided={() => page && void refreshSide(page)}
+					pollMs={relationPollMs}
+				/>
 			{:else}
 			<TaskTabs {id} current="thread" />
 			<TaskHeader

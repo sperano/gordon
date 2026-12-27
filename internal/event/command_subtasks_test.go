@@ -17,6 +17,16 @@ func TestSubtaskCommandValidate(t *testing.T) {
 		return event.Command{Key: "k", Task: 5, Name: event.CommandCreateSubtasks,
 			Subtasks: &event.CommandSubtasks{Items: items}}
 	}
+	standalone := func(wake bool, items ...event.CommandNewSubtask) event.Command {
+		c := batch(items...)
+		c.Subtasks.Standalone, c.Subtasks.Wake = true, wake
+		return c
+	}
+	in := func(project string, blockedBy ...int) event.CommandNewSubtask {
+		s := item(event.SubtaskDo, blockedBy...)
+		s.Project = project
+		return s
+	}
 	many := make([]event.CommandNewSubtask, event.MaxSubtasksPerCommand+1)
 	for i := range many {
 		many[i] = item(event.SubtaskDo)
@@ -43,6 +53,13 @@ func TestSubtaskCommandValidate(t *testing.T) {
 			"subtask 0: memory must be empty or at most 64 bytes"},
 		{"with a text", func() event.Command { c := batch(item(event.SubtaskDo)); c.Text = "x"; return c }(),
 			"takes only its own argument"},
+		{"standalone", standalone(false, in("vigie"), in("")), ""},
+		{"standalone with a wake", standalone(true, in("vigie")), "standalone tasks take no wake"},
+		{"standalone blocked", standalone(false, in("vigie"), in("vigie", 0)), "a standalone task takes no blocked_by"},
+		{"standalone bad project", standalone(false, in("a b")), "project must be 1 to 64 characters"},
+		{"standalone long project", standalone(false, in(strings.Repeat("p", event.MaxProjectNameLength+1))),
+			"project must be 1 to 64 characters"},
+		{"subtask in a project", batch(in("vigie")), "only a standalone task names one"},
 		{"wait", event.Command{Key: "k", Task: 5, Name: event.CommandWaitSubtasks, WaitFor: []int64{7}}, ""},
 		{"wait for all", event.Command{Key: "k", Task: 5, Name: event.CommandWaitSubtasks}, ""},
 		{"wait twice", event.Command{Key: "k", Task: 5, Name: event.CommandWaitSubtasks, WaitFor: []int64{7, 7}},

@@ -193,6 +193,10 @@ type State struct {
 	// for one (Reads.NewTaskDefaults): nil when unread, empty for a
 	// project without settings.
 	Defaults *ProjectDefaults `json:"defaults,omitempty"`
+	// ItemDefaults are the settings of each other project a standalone
+	// create-subtasks' items name (event.CommandNewSubtask.Project), by
+	// name, read with Defaults; a name missing is unread.
+	ItemDefaults map[string]ProjectDefaults `json:"item_defaults,omitempty"`
 	// Steps are the task's post-merge steps, read for a configured
 	// task's update, a merge-close and a run-steps command; nil unread.
 	Steps *Steps `json:"steps,omitempty"`

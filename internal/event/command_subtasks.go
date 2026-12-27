@@ -60,7 +60,9 @@ const (
 // description's Markdown, its mode, and optionally its agent and effort
 // (the project's defaults otherwise). BlockedBy are the positions (from
 // 0) of earlier subtasks of the same command it waits for: only earlier
-// ones, so the command's graph never has a cycle.
+// ones, so the command's graph never has a cycle. Project is a
+// standalone proposal's project (CommandSubtasks.Standalone), "" for the
+// task's own; a subtask names none.
 type CommandNewSubtask struct {
 	Title       string `json:"title"`
 	Description string `json:"description,omitempty"`
@@ -72,13 +74,19 @@ type CommandNewSubtask struct {
 	Cores     string `json:"cores,omitempty"`
 	Memory    string `json:"memory,omitempty"`
 	BlockedBy []int  `json:"blocked_by,omitempty"`
+	Project   string `json:"project,omitempty"`
 }
 
 // CommandSubtasks is a create-subtasks' subtasks, in order, and whether
-// the agent asks to be woken once they are all settled.
+// the agent asks to be woken once they are all settled. Standalone
+// makes its items standalone tasks an ask files (its create_task):
+// each related to the task instead of its subtask, in the project it
+// names, and a proposal of the task the owner decides as a subtask's;
+// such a batch neither wakes nor blocks.
 type CommandSubtasks struct {
-	Items []CommandNewSubtask `json:"items"`
-	Wake  bool                `json:"wake,omitempty"`
+	Items      []CommandNewSubtask `json:"items"`
+	Wake       bool                `json:"wake,omitempty"`
+	Standalone bool                `json:"standalone,omitempty"`
 }
 
 // validSubtaskCommand checks a subtask command's own argument and that
@@ -134,8 +142,11 @@ func (c Command) validCreateSubtasks() error {
 	if len(items) == 0 || len(items) > MaxSubtasksPerCommand {
 		return fmt.Errorf("%w: create-subtasks takes 1 to %d subtasks", ErrMalformed, MaxSubtasksPerCommand)
 	}
+	if c.Subtasks.Standalone && c.Subtasks.Wake {
+		return fmt.Errorf("%w: standalone tasks take no wake", ErrMalformed)
+	}
 	for i, s := range items {
-		if err := s.valid(i); err != nil {
+		if err := s.valid(i, c.Subtasks.Standalone); err != nil {
 			return fmt.Errorf("%w: subtask %d: %s", ErrMalformed, i,
 				strings.TrimPrefix(err.Error(), ErrMalformed.Error()+": "))
 		}
@@ -143,7 +154,17 @@ func (c Command) validCreateSubtasks() error {
 	return nil
 }
 
-func (s CommandNewSubtask) valid(position int) error {
+func (s CommandNewSubtask) valid(position int, standalone bool) error {
+	switch {
+	case !standalone && s.Project != "":
+		return fmt.Errorf("%w: a subtask is in its task's project: only a standalone task names one", ErrMalformed)
+	case standalone && len(s.BlockedBy) > 0:
+		return fmt.Errorf("%w: a standalone task takes no blocked_by", ErrMalformed)
+	case s.Project != "":
+		if err := validProjectName(s.Project); err != nil {
+			return err
+		}
+	}
 	if err := checkText("title", s.Title, MaxSubtaskTitle, true); err != nil {
 		return err
 	}

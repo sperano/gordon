@@ -28,6 +28,11 @@ func (s *Store) ProposalOf(_ context.Context, task int64) (store.OwnProposal, er
 		if p, ok := have.BySubtask(task); ok {
 			return store.OwnProposal{ID: p.ID, Parent: parent, State: p.State}, nil
 		}
+		for _, p := range have.Tasks {
+			if p.Subtask == task && task != 0 {
+				return store.OwnProposal{ID: p.ID, Parent: parent, State: p.State, Standalone: true}, nil
+			}
+		}
 	}
 	return store.OwnProposal{}, nil
 }
