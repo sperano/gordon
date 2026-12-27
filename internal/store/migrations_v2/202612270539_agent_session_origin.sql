@@ -8,6 +8,12 @@
 -- Kelos Task, so its row is keyed by the task's session id itself (a
 -- version 5 UUID: never a Kubernetes UID, which is version 4), which the
 -- check holds. Old pods insert without the column and get 'run'.
+--
+-- The column's constant default adds it without a rewrite; its checks
+-- are added NOT VALID, so this ACCESS EXCLUSIVE lock scans no row, and
+-- 202612270558_validate_agent_session_origin validates them under a lock
+-- that lets reads and writes go on.
 ALTER TABLE agent_sessions
-    ADD COLUMN origin text NOT NULL DEFAULT 'run' CHECK (origin IN ('run', 'ask')),
-    ADD CONSTRAINT agent_sessions_ask_key CHECK (origin = 'run' OR task_uid = session_id::text);
+    ADD COLUMN origin text NOT NULL DEFAULT 'run',
+    ADD CONSTRAINT agent_sessions_origin_check CHECK (origin IN ('run', 'ask')) NOT VALID,
+    ADD CONSTRAINT agent_sessions_ask_key CHECK (origin = 'run' OR task_uid = session_id::text) NOT VALID;
