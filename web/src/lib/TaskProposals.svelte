@@ -257,6 +257,7 @@
 		subtasks={agentSubtasks}
 		ondecide={(d, proposals) => send(d, id, proposals)}
 		busy={deciding || !decide}
+		startable={!closed && !archived}
 		{decided}
 		{coreChoices}
 		{memoryChoices}

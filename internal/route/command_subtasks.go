@@ -70,6 +70,9 @@ func (r Router) runSubtaskCommand(res *commanded, c event.Command, proj profile.
 	case event.CommandApproveSubtasks, event.CommandRejectSubtasks:
 		res.subtasks = cmdDecideSubtasks(&res.fd, c, t, st)
 		res.requeue = res.subtasks != nil
+		if c.Start && res.subtasks != nil {
+			r.approveAndStart(res, proj, c, t, st, led)
+		}
 	case event.CommandWake:
 		r.cmdWake(res, proj, t, st, led)
 	default:
@@ -258,4 +261,32 @@ func cmdDecideSubtasks(fd *FamilyDecision, c event.Command, t event.Task, st Sta
 	fd.Outcome = Act
 	return &SubtaskWrites{Parent: t.ID, Decide: &ProposalDecision{Approve: c.Name == event.CommandApproveSubtasks,
 		Proposals: ids}}
+}
+
+// approveAndStart is the start half of an approve-subtasks with start,
+// once its go passed cmdDecideSubtasks: the task's chain starts with the
+// approval, in the same decision, or the whole command is refused as a
+// start of the task would be (a closed task, a run live on it, and on a
+// chain parent not under way every refusal of cmdStart), approving
+// nothing. A task that is no chain parent has its approved subtasks
+// started by the agent subtask scheduler (agentSubtasks), and a chain
+// already under way steps (chain): the approval's requeue starts them.
+// A chain parent not under way starts as a start command starts it
+// (startChain), its decision requeued unless the start waits for its
+// agent's assignment or its blockers.
+func (r Router) approveAndStart(res *commanded, proj profile.Project, c event.Command, t event.Task, st State, led Ledger) {
+	fd := &res.fd
+	switch {
+	case t.Done:
+		refuse(fd, ReasonTaskDone)
+	case len(liveRuns(t, led)) > 0:
+		fd.Outcome, fd.Reason = Duplicate, ReasonRunActive
+	case !r.chainParent(t) || slices.Contains(chainActiveStatuses, led.TaskStatus(t.ID)):
+		return
+	default:
+		res.requeue = r.cmdStart(fd, proj, t, c, st, led)
+	}
+	if fd.Outcome != Act {
+		res.subtasks, res.requeue, fd.Actions = nil, false, nil
+	}
 }

@@ -138,13 +138,13 @@ func (r *mutationResolver) OnboardProject(ctx context.Context, key string, proje
 }
 
 // ApproveSubtasks is the resolver for the approveSubtasks field.
-func (r *mutationResolver) ApproveSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error) {
-	return r.decideSubtasks(ctx, id, key, true, proposals)
+func (r *mutationResolver) ApproveSubtasks(ctx context.Context, id ID, key string, proposals []ID, start *bool) (*CommandReceipt, error) {
+	return r.decideSubtasks(ctx, id, key, true, start != nil && *start, proposals)
 }
 
 // RejectSubtasks is the resolver for the rejectSubtasks field.
 func (r *mutationResolver) RejectSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error) {
-	return r.decideSubtasks(ctx, id, key, false, proposals)
+	return r.decideSubtasks(ctx, id, key, false, false, proposals)
 }
 
 // EditDescription is the resolver for the editDescription field.

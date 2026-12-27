@@ -225,9 +225,14 @@ type Mutation {
   proposals (their SubtaskProposal ids, 1 to 64: the ones the owner saw;
   an empty list is refused). Each is decided once: a proposal already
   decided is left as it is, and a command that decides none changes
-  nothing. Approved, the subtasks join the scheduler's set.
+  nothing. Approved, the subtasks join the scheduler's set. With start,
+  the same command also starts the task's chain, so the approved
+  subtasks run in their blocked-by order: refused whole, approving
+  nothing, as a start of the task is (a closed or archived task, a run
+  live on it, a chain parent in progress or with no agent); a task that
+  is no chain parent, or a chain under way, starts them on the approval.
   """
-  approveSubtasks(id: ID!, key: String!, proposals: [ID!]!): CommandReceipt!
+  approveSubtasks(id: ID!, key: String!, proposals: [ID!]!, start: Boolean = false): CommandReceipt!
   "Queues the owner's no-go for the task's agent subtask proposals named in proposals, as approveSubtasks takes them: a rejected subtask never starts (closed as won't do once created)."
   rejectSubtasks(id: ID!, key: String!, proposals: [ID!]!): CommandReceipt!
   """

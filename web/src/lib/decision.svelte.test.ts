@@ -14,7 +14,8 @@ describe('decisionView', () => {
 	it.each([
 		[sent(), 'Go for 1 proposal sent: waiting for Gordon to apply it.'],
 		[sent({ decision: 'reject', proposals: ['1', '2'] }), 'No-go for 2 proposals sent: waiting for Gordon to apply it.'],
-		[sent({ proposals: [], duplicate: true }), 'Go for every proposal was already sent: waiting for Gordon to apply it.']
+		[sent({ proposals: [], duplicate: true }), 'Go for every proposal was already sent: waiting for Gordon to apply it.'],
+		[sent({ decision: 'start', proposals: ['1', '2'] }), 'Go and start for 2 proposals sent: waiting for Gordon to apply it.']
 	])('says a decision still waiting is sent', (d, text) => {
 		expect(decisionView(d, WAITING, false)).toEqual({ text, tone: 'info', role: 'status' });
 	});
@@ -22,7 +23,8 @@ describe('decisionView', () => {
 	it.each([
 		[sent(), RECORDED, false, '1 proposal approved.'],
 		[sent({ decision: 'reject', proposals: ['1', '2'] }), WAITING, true, '2 proposals rejected.'],
-		[sent({ proposals: [] }), { state: 'unknown' } as Outcome, true, 'Every proposal approved.']
+		[sent({ proposals: [] }), { state: 'unknown' } as Outcome, true, 'Every proposal approved.'],
+		[sent({ decision: 'start' }), RECORDED, false, '1 proposal approved and the chain started.']
 	])('says a decision applied by its command or the page', (d, outcome, applied, text) => {
 		expect(decisionView(d, outcome, applied)).toEqual({ text, tone: 'success', role: 'status' });
 	});
@@ -30,6 +32,15 @@ describe('decisionView', () => {
 	it('puts a refusal before what the page shows', () => {
 		expect(decisionView(sent(), REFUSED, true)).toEqual({
 			text: 'Go for 1 proposal refused: task-done.',
+			tone: 'danger',
+			role: 'alert'
+		});
+	});
+
+	it('says why a go and start was refused', () => {
+		const live: Outcome = { state: 'refused', unchanged: false, reason: 'run-active' };
+		expect(decisionView(sent({ decision: 'start' }), live, false)).toEqual({
+			text: 'Go and start for 1 proposal refused: run-active.',
 			tone: 'danger',
 			role: 'alert'
 		});

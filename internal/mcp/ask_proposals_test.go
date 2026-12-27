@@ -18,9 +18,11 @@ var proposalCases = []struct {
 	tool        string
 	command     event.CommandName
 	destructive bool
+	// props are the tool's properties, sorted.
+	props []string
 }{
-	{ToolApproveSubtasks, event.CommandApproveSubtasks, false},
-	{ToolRejectSubtasks, event.CommandRejectSubtasks, true},
+	{ToolApproveSubtasks, event.CommandApproveSubtasks, false, []string{"request_id", "start", "subtask_ids", "task_id"}},
+	{ToolRejectSubtasks, event.CommandRejectSubtasks, true, []string{"request_id", "subtask_ids", "task_id"}},
 }
 
 // ownProposals are the own task's proposals: 1 (task 9) and 2 (not
@@ -69,6 +71,34 @@ func TestProposalToolsSendTheOwnersCommand(t *testing.T) {
 				t.Errorf("answers %+v, %+v", a, b)
 			}
 		})
+	}
+}
+
+// TestApproveSubtasksStart: approve_subtasks with start true sends a go
+// that also starts the parent's chain, false or omitted a go alone;
+// reject_subtasks takes no start, and stores nothing given one.
+func TestApproveSubtasksStart(t *testing.T) {
+	f, cmds, _ := proposalFixture(t)
+	accepted(t, f.call(ToolApproveSubtasks, `{"subtask_ids":[9],"start":true,"request_id":"go"}`))
+	accepted(t, f.call(ToolApproveSubtasks, `{"subtask_ids":[9],"start":false,"request_id":"no-start"}`))
+	want := []event.Command{
+		{Key: "mcp-ask-" + ToolApproveSubtasks + "-go", Task: ownTask, Name: event.CommandApproveSubtasks,
+			Proposals: []int64{1}, Start: true},
+		{Key: "mcp-ask-" + ToolApproveSubtasks + "-no-start", Task: ownTask, Name: event.CommandApproveSubtasks,
+			Proposals: []int64{1}}}
+	if !reflect.DeepEqual(cmds.accepted, want) {
+		t.Errorf("commands %+v, want %+v", cmds.accepted, want)
+	}
+	cmds.accepted = nil
+	if got, want := errorOf(f, ToolRejectSubtasks, `{"start":true}`), `invalid arguments: json: unknown field "start"`; got != want {
+		t.Errorf("reject with start: %q, want %q", got, want)
+	}
+	if len(cmds.accepted) != 0 {
+		t.Errorf("reject with start: commands %+v, want none", cmds.accepted)
+	}
+	if d := toolNamed(askToolList, ToolApproveSubtasks).Description; !strings.Contains(d, "With start true, the same "+
+		"command also starts the parent's chain") {
+		t.Errorf("approve_subtasks description %q does not describe start", d)
 	}
 }
 
@@ -200,7 +230,7 @@ func TestProposalToolsNeedAnAskNamingItsAgent(t *testing.T) {
 }
 
 // TestProposalToolDefinitions: each tool takes task_id, subtask_ids and
-// request_id, none required; subtask_ids holds 1 to
+// request_id, approve_subtasks also start, none required; subtask_ids holds 1 to
 // event.MaxProposalsPerCommand positive ids; only reject_subtasks is
 // destructive; each
 // says an archived parent is decided and ends with the owner's command
@@ -209,8 +239,8 @@ func TestProposalToolDefinitions(t *testing.T) {
 	for _, c := range proposalCases {
 		tl := toolNamed(askToolList, c.tool)
 		props := slices.Sorted(maps.Keys(tl.InputSchema["properties"].(map[string]any)))
-		if want := []string{"request_id", "subtask_ids", "task_id"}; !reflect.DeepEqual(props, want) {
-			t.Errorf("%s: properties %v, want %v", c.tool, props, want)
+		if !reflect.DeepEqual(props, c.props) {
+			t.Errorf("%s: properties %v, want %v", c.tool, props, c.props)
 		}
 		if got := tl.InputSchema["required"]; got != nil {
 			t.Errorf("%s: required %#v, want none", c.tool, got)

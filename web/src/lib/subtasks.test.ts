@@ -95,13 +95,19 @@ describe('subtasks', () => {
 		expect(wakeText(settled)).toBe('The agent is woken now: every subtask it waits for is settled.');
 	});
 
-	it('sends the go or the no-go for the proposals named, never for none', async () => {
+	it('sends the go, the go with start or the no-go for the proposals named, never for none', async () => {
 		const receipt = { task: '10', command: 'approve-subtasks', duplicate: false };
 		const go = answering({ approveSubtasks: receipt });
 		expect(await sendDecision(go, 'approve', '10', 'k1', ['2'])).toEqual(receipt);
 		expect(JSON.parse(go.mock.calls[0][1].body as string)).toEqual({
 			query: APPROVE_MUTATION,
-			variables: { id: '10', key: 'k1', proposals: ['2'] }
+			variables: { id: '10', key: 'k1', proposals: ['2'], start: false }
+		});
+		const start = answering({ approveSubtasks: receipt });
+		await sendDecision(start, 'start', '10', 'k4', ['2', '3']);
+		expect(JSON.parse(start.mock.calls[0][1].body as string)).toEqual({
+			query: APPROVE_MUTATION,
+			variables: { id: '10', key: 'k4', proposals: ['2', '3'], start: true }
 		});
 		const no = answering({ rejectSubtasks: { ...receipt, command: 'reject-subtasks' } });
 		await sendDecision(no, 'reject', '10', 'k2', ['1', '2']);
