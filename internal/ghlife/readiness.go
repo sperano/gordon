@@ -85,10 +85,15 @@ func (c *ReadinessReconciler) pass(ctx context.Context) (int, error) {
 	r := route.Router{Config: c.Config}
 	var ds []store.Delivery
 	var errs []error
+	var skipped []string
 	for _, repo := range c.repositories() {
-		prs, err := c.GitHub.OpenPullRequests(ctx, repo)
+		prs, skip, err := openPullRequests(ctx, c.GitHub, c.Metrics, repo)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: open pull requests: %w", repo, err))
+			continue
+		}
+		if skip {
+			skipped = append(skipped, repo)
 			continue
 		}
 		for _, pr := range prs {
@@ -103,6 +108,7 @@ func (c *ReadinessReconciler) pass(ctx context.Context) (int, error) {
 			ds = append(ds, d)
 		}
 	}
+	logNotInstalled(c.Log, "readiness", skipped)
 	slices.SortFunc(ds, func(a, b store.Delivery) int { return strings.Compare(a.DeliveryKey, b.DeliveryKey) })
 	n, err := c.Inbox.Enqueue(ctx, ds)
 	return n, errors.Join(append(errs, err)...)

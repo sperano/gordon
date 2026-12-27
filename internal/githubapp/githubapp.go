@@ -119,6 +119,25 @@ type failure struct {
 // cannot help until the owner fixes the App.
 var ErrRefused = errors.New("github app token refused")
 
+// ErrRepoNotInstalled is a refusal (it is also ErrRefused) naming a
+// repository the installation cannot see: GitHub's 422 "does not exist
+// or is not accessible to the parent installation". A repository
+// configured before it was created or added to the App answers so until
+// it is.
+var ErrRepoNotInstalled = errors.New("github app repository not installed")
+
+// notInstalledMessage is the part of GitHub's 422 message that names a
+// repository the installation cannot see.
+const notInstalledMessage = "does not exist or is not accessible to the parent installation"
+
+// notInstalled is a refusal for a repository the installation cannot
+// see: its text is the refusal's, and it is ErrRepoNotInstalled too.
+type notInstalled struct{ refusal error }
+
+func (e notInstalled) Error() string        { return e.refusal.Error() }
+func (e notInstalled) Unwrap() error        { return e.refusal }
+func (e notInstalled) Is(target error) bool { return target == ErrRepoNotInstalled }
+
 // ErrRateLimited is GitHub refusing a mint for a spent rate limit (429, or
 // 403 with X-RateLimit-Remaining: 0 or Retry-After): a later retry can
 // succeed, so it is not ErrRefused.
@@ -352,7 +371,11 @@ func parseToken(resp *http.Response, data []byte, repo string) (token, error) {
 	case status >= http.StatusInternalServerError:
 		return token{}, fmt.Errorf("github app token for %s: HTTP %d %s", repo, status, out.Message)
 	case status != http.StatusCreated || out.Token == "" || out.ExpiresAt.IsZero():
-		return token{}, fmt.Errorf("%w for %s: HTTP %d %s", ErrRefused, repo, status, out.Message)
+		err := fmt.Errorf("%w for %s: HTTP %d %s", ErrRefused, repo, status, out.Message)
+		if status == http.StatusUnprocessableEntity && strings.Contains(out.Message, notInstalledMessage) {
+			err = notInstalled{refusal: err}
+		}
+		return token{}, err
 	}
 	return token{value: out.Token, expires: out.ExpiresAt}, nil
 }

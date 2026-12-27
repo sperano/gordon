@@ -81,6 +81,12 @@ type Metrics struct {
 	// reconciliation's passes and the heads it queued.
 	ReadinessReconciles      *prometheus.CounterVec
 	ReadinessReconcileQueued prometheus.Counter
+	// RepositoryNotInstalled is 1 for a configured repository the App's
+	// installation could not see at its last scan (not created or not
+	// added to the App yet), 0 once a scan read it; the GitHub, conflict
+	// and readiness scans skip it without failing their pass. Its label
+	// is a configured repository: bounded by the configuration.
+	RepositoryNotInstalled *prometheus.GaugeVec
 	// UnstartedTasks is how many unfinished Kelos Tasks had no phase past
 	// submit.UnstartedGrace at the last admission check: refused by the
 	// controller, they are not counted against their variant's limit.
@@ -175,7 +181,7 @@ func New() *Metrics {
 		m.RunObservations, m.Reconciles, m.ReconcileDuration, m.ReconcileLastSuccess,
 		m.LeasesExpired, m.BodiesPruned,
 		m.GitHubReconciles, m.GitHubReconcileQueued, m.LimitRestarts, m.ConflictReconciles, m.ConflictReconcileQueued, m.ConflictReconcileDeferrals,
-		m.ReadinessReconciles, m.ReadinessReconcileQueued, m.UnstartedTasks,
+		m.ReadinessReconciles, m.ReadinessReconcileQueued, m.RepositoryNotInstalled, m.UnstartedTasks,
 		m.TaskSyncs, m.TaskSyncChanged, m.MCPCalls, m.RunStreamFollows, m.RunStreamsPruned,
 		m.RunStreamsWaiting, m.RunStreamsWaitingAge,
 		m.SessionRequests, m.SessionsPruned, m.MessageRequests, m.RunsEnded, m.ReviewRunChecks, m.LongOpenChecks,
@@ -252,6 +258,9 @@ func (m *Metrics) lifecycle() {
 	m.ReadinessReconciles = counter("readiness_reconcile_runs_total", "Readiness reconciliation passes by result.", "result")
 	m.ReadinessReconcileQueued = prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,
 		Name: "readiness_reconcile_queued_total", Help: "Pull-request heads the readiness reconciliation queued."})
+	m.RepositoryNotInstalled = gauge("repository_not_installed",
+		"1 for a configured repository the App's installation could not see at its last scan, 0 once read.",
+		"repository")
 	m.UnstartedTasks = prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "kelos_unstarted_tasks",
 		Help: "Unfinished Kelos Tasks without a phase past the unstarted grace at the last admission check."})
 	m.MCPCalls = counter("mcp_tool_calls_total", "Agent MCP tool calls by tool and result.", "tool", "result")

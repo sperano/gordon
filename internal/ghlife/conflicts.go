@@ -176,15 +176,24 @@ func (c *ConflictReconciler) pass(ctx context.Context, repo string) (passResult,
 	listed := map[string][]upstream.ListedPR{}
 	var found []conflict
 	var errs []error
+	var skipped []string
 	for _, s := range c.scopes() {
 		if repo != "" && s.repo != repo {
+			continue
+		}
+		if slices.Contains(skipped, s.repo) {
 			continue
 		}
 		prs, ok := listed[s.repo]
 		if !ok {
 			var err error
-			if prs, err = c.GitHub.OpenPullRequests(ctx, s.repo); err != nil {
+			var skip bool
+			if prs, skip, err = openPullRequests(ctx, c.GitHub, c.Metrics, s.repo); err != nil {
 				errs = append(errs, fmt.Errorf("%s: open pull requests: %w", s.repo, err))
+				continue
+			}
+			if skip {
+				skipped = append(skipped, s.repo)
 				continue
 			}
 			listed[s.repo] = prs
@@ -196,6 +205,7 @@ func (c *ConflictReconciler) pass(ctx context.Context, repo string) (passResult,
 		found = append(found, cs...)
 		r.unknown += unknown
 	}
+	logNotInstalled(c.Log, "conflict", skipped)
 	ds, err := c.untaken(ctx, found)
 	if err == nil {
 		ds, err = c.unstored(ctx, ds)
