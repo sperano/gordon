@@ -114,8 +114,8 @@ describe('loadThread', () => {
 		for (const q of [TASK_QUERY, SIDE_QUERY]) {
 			expect(q).toContain('messageModes');
 			expect(q).toContain('snoozedUntil snoozedUntilUnblocked openBlockers priority');
-			expect(q).toContain('ownProposal { id state parent { id title } }');
-			expect(q).toContain('proposals { id title mode state task blockedBy outcome failure cores memory }');
+			expect(q).toContain('ownProposal { id state standalone parent { id title } }');
+			expect(q).toContain('proposals { id title standalone mode state task blockedBy outcome failure cores memory }');
 			expect(q).toContain('builds { id image environment state result }');
 			expect(q).toContain('effort cores memory account local');
 			expect(q).toContain('coreChoices { name cores default }');

@@ -126,22 +126,31 @@ func (s StateReader) readDefaultAgent(ctx context.Context, st *route.State) erro
 // empty defaults but the global auto-merge setting. A failed read leaves
 // them unread, which the router answers with retry.
 func (s StateReader) readNewTaskDefaults(ctx context.Context, project string, st *route.State) error {
+	d, err := s.projectDefaults(ctx, project)
+	if err == nil {
+		st.Defaults = &d
+	}
+	return err
+}
+
+// projectDefaults reads the settings of project a create-task falls
+// back on.
+func (s StateReader) projectDefaults(ctx context.Context, project string) (route.ProjectDefaults, error) {
 	if s.Defaults == nil {
-		return errNoDefaults
+		return route.ProjectDefaults{}, errNoDefaults
 	}
 	autoMerge, err := s.Defaults.AutoMergeDefault(ctx, project)
 	if err != nil {
-		return err
+		return route.ProjectDefaults{}, err
 	}
 	d := route.ProjectDefaults{AutoMerge: autoMerge}
 	p, err := s.Defaults.ProjectSettings(ctx, project)
 	switch {
 	case errors.Is(err, store.ErrNoProjectSettings):
 	case err != nil:
-		return err
+		return route.ProjectDefaults{}, err
 	default:
 		d.Agent, d.Mode, d.Effort = p.DefaultAgent, string(p.DefaultMode), p.DefaultEffort
 	}
-	st.Defaults = &d
-	return nil
+	return d, nil
 }

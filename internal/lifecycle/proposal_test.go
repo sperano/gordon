@@ -12,11 +12,13 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// proposalLinkCall is one LinkProposal call: the proposal's key and the
-// subtask it was asked to link.
+// proposalLinkCall is one LinkProposal call: the proposal's key, the
+// subtask it was asked to link and the project its parent's requeue
+// names.
 type proposalLinkCall struct {
 	key     string
 	subtask int64
+	project int64
 }
 
 // fakeProposals holds one proposal per key; LinkProposal records each
@@ -47,8 +49,8 @@ func (p *fakeProposals) ProposalSubtasks(_ context.Context, keys []string) (map[
 	return out, nil
 }
 
-func (p *fakeProposals) LinkProposal(_ context.Context, key string, subtask, _ int64) (store.ProposalLink, error) {
-	p.calls = append(p.calls, proposalLinkCall{key: key, subtask: subtask})
+func (p *fakeProposals) LinkProposal(_ context.Context, key string, subtask, project int64) (store.ProposalLink, error) {
+	p.calls = append(p.calls, proposalLinkCall{key: key, subtask: subtask, project: project})
 	if p.linkErr != nil {
 		return store.ProposalLink{}, p.linkErr
 	}
@@ -92,6 +94,27 @@ func TestCreateTaskLinksAnAgentSubtask(t *testing.T) {
 	proposals.links[newTaskCmdKey] = store.ProposalLink{Parent: 40, State: route.ProposalApproved, Subtask: 1}
 	if applied, err := ex.Recover(ctx, a); err != nil || applied {
 		t.Fatalf("Recover linked elsewhere = %v, %v; want not applied", applied, err)
+	}
+}
+
+// TestCreateTaskLinksAStandaloneProposalForItsParentsProject: the link
+// of a standalone task an ask filed in another project requeues its
+// parent in the parent's project (the spec's), a subtask's in its own,
+// whether the task is open or done.
+func TestCreateTaskLinksAStandaloneProposalForItsParentsProject(t *testing.T) {
+	for _, status := range []store.TaskStatus{store.StatusBacklog, store.StatusDone} {
+		for parentProject, want := range map[int64]int64{0: 3, 136: 136} {
+			ex, g, _, proposals, spec := proposalWorld(t, route.ProposalApproved)
+			spec.ParentProject = parentProject
+			id := g.add(gordonTask{createKey: NewTaskCreateKey(3, newTaskCmdKey), row: store.TaskRow{Status: status}})
+			if err := ex.Execute(ctx, specAction(t, spec)); err != nil {
+				t.Fatal(err)
+			}
+			calls := []proposalLinkCall{{key: newTaskCmdKey, subtask: id, project: want}}
+			if !slices.Equal(proposals.calls, calls) {
+				t.Errorf("%s, parent project %d: calls %v, want %v", status, parentProject, proposals.calls, calls)
+			}
+		}
 	}
 }
 
@@ -169,7 +192,7 @@ func TestCreateTaskAgentSubtaskLinkFails(t *testing.T) {
 		if !errors.Is(err, down) || err.Error() != "linking agent subtask "+newTaskCmdKey+": store down" {
 			t.Fatalf("%s: Execute = %v, want the wrapped link failure", status, err)
 		}
-		want := []proposalLinkCall{{key: newTaskCmdKey, subtask: id}}
+		want := []proposalLinkCall{{key: newTaskCmdKey, subtask: id, project: 3}}
 		if len(starts.queued) != 0 || !slices.Equal(proposals.calls, want) {
 			t.Fatalf("%s: queued %v, calls %v; want none, %v", status, starts.keys(), proposals.calls, want)
 		}

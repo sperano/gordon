@@ -152,7 +152,7 @@ worker agent_sessions UPDATE body, bytes, session_id, sha256, updated_at; not cr
 worker agent_sessions DELETE
 worker agent_subtasks SELECT all
 worker agent_subtasks INSERT all
-worker agent_subtasks UPDATE decided_at, decided_by, failure, mode, state, subtask; not batch, blocked_by, cores, created_at, id, key, memory, parent, position, title
+worker agent_subtasks UPDATE decided_at, decided_by, failure, mode, state, subtask; not batch, blocked_by, cores, created_at, id, key, memory, parent, position, standalone, title
 worker alert_batches SELECT all
 worker alert_batches INSERT all
 worker alert_batches UPDATE settled_at, task_id; not causes, created_at, id

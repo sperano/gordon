@@ -16,21 +16,28 @@ const AgentSubtaskRows = 3 * route.MaxAgentSubtasksPerTask
 // proposal, its parent's Gordon id and the parent's task row.
 const OwnProposalRows = 3
 
-// agentSubtasks are the subtasks task's agent created, with their
-// outcome once settled, and its pending wake.
+// agentSubtasks are the subtasks task's agent created, then the
+// standalone tasks an ask filed from it, each with its outcome once
+// settled, and its pending wake.
 func (r *Resolver) agentSubtasks(ctx context.Context, task *Task) (*AgentSubtasks, error) {
 	have, err := r.Store.AgentSubtasksOf(ctx, int64(task.ID))
 	if err != nil {
 		return nil, err
 	}
-	settled := route.SettleSubtasks(have.Items)
 	out := &AgentSubtasks{Proposals: []SubtaskProposal{}}
-	for _, s := range have.Items {
-		p, err := proposal(s, settled[s.ID])
-		if err != nil {
-			return nil, err
+	for _, group := range []struct {
+		items      []route.AgentSubtask
+		standalone bool
+	}{{have.Items, false}, {have.Tasks, true}} {
+		settled := route.SettleSubtasks(group.items)
+		for _, s := range group.items {
+			p, err := proposal(s, settled[s.ID])
+			if err != nil {
+				return nil, err
+			}
+			p.Standalone = group.standalone
+			out.Proposals = append(out.Proposals, p)
 		}
-		out.Proposals = append(out.Proposals, p)
 	}
 	if w := have.Wake; w != nil {
 		out.Wake = &PendingWake{ID: ID(w.ID), Members: ids(w.Members)}
@@ -64,8 +71,8 @@ func proposalState(stored string) (ProposalState, error) {
 	return s, nil
 }
 
-// ownProposal is task's own proposal when it is an agent's subtask, nil
-// otherwise.
+// ownProposal is task's own proposal when it is an agent's subtask or a
+// standalone task an ask filed, nil otherwise.
 func (r *Resolver) ownProposal(ctx context.Context, task *Task) (*OwnProposal, error) {
 	stored, err := r.Store.ProposalOf(ctx, int64(task.ID))
 	if err != nil || stored.ID == 0 {
@@ -79,7 +86,7 @@ func (r *Resolver) ownProposal(ctx context.Context, task *Task) (*OwnProposal, e
 	if err != nil {
 		return nil, err
 	}
-	return &OwnProposal{ID: ID(stored.ID), State: state, Parent: parent}, nil
+	return &OwnProposal{ID: ID(stored.ID), State: state, Parent: parent, Standalone: stored.Standalone}, nil
 }
 
 // ownProposalState is the state of task's own proposal when it is an

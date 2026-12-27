@@ -151,3 +151,29 @@ func TestOwnProposalReadErrors(t *testing.T) {
 	wantError(t, run(t, s, `{ task(id: 3) { ownProposal { id } } }`), `unknown proposal state "pending"`,
 		`{"task":{"ownProposal":null}}`)
 }
+
+// TestStandaloneTasksOnTheParent: the standalone tasks an ask filed
+// from the task follow its subtasks, marked standalone, each settled
+// apart from them; the filed task's own proposal says it is standalone.
+func TestStandaloneTasksOnTheParent(t *testing.T) {
+	s := subtaskStore()
+	s.Views = append(s.Views, view(5, store.StatusDone, 0))
+	have := s.Subtasks[1]
+	have.Tasks = []route.AgentSubtask{
+		{ID: 10, Title: "Filed", Mode: "do", State: route.ProposalProposed, Subtask: 5, TaskID: 5,
+			Status: route.StatusDone},
+		{ID: 11, Title: "Refused", Mode: "do", State: route.ProposalRejected},
+	}
+	s.Subtasks[1] = have
+	wantData(t, run(t, s, `{ task(id: 1) { agentSubtasks { proposals { id standalone state task outcome } } } }`),
+		`{"task":{"agentSubtasks":{"proposals":[
+		{"id":"7","standalone":false,"state":"APPROVED","task":"2","outcome":"done"},
+		{"id":"8","standalone":false,"state":"PROPOSED","task":"3","outcome":null},
+		{"id":"9","standalone":false,"state":"PROPOSED","task":null,"outcome":null},
+		{"id":"10","standalone":true,"state":"PROPOSED","task":"5","outcome":"done"},
+		{"id":"11","standalone":true,"state":"REJECTED","task":null,"outcome":"rejected"}]}}}`)
+	wantData(t, run(t, s, `{ task(id: 5) { ownProposal { id standalone parent { id } } } }`),
+		`{"task":{"ownProposal":{"id":"10","standalone":true,"parent":{"id":"1"}}}}`)
+	wantData(t, run(t, s, `{ task(id: 3) { ownProposal { standalone } } }`),
+		`{"task":{"ownProposal":{"standalone":false}}}`)
+}

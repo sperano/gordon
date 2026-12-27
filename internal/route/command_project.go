@@ -97,6 +97,10 @@ type NewTaskSpec struct {
 	// its creation is never created, and blocks nothing).
 	Proposal        bool     `json:"proposal,omitempty"`
 	SiblingBlockers []string `json:"sibling_blockers,omitempty"`
+	// ParentProject is the project (its id) of the task a standalone
+	// proposal (an ask's create_task) is related to, which its link
+	// requeues; 0 for a subtask, in its parent's project.
+	ParentProject int64 `json:"parent_project,omitempty"`
 	// Branch is the parent (a task) whose thread a task branched
 	// from a message is recorded in once created; 0 for any other task.
 	Branch int64 `json:"branch,omitempty"`
