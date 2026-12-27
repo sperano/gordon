@@ -12,11 +12,14 @@ import (
 
 // askRunning and askWaiting are the status changes an ask makes on ask
 // task 2077: running when it starts, waiting on the owner once answered.
+// doWaiting is the change a reply makes on task 2077 in another mode.
 var (
 	askRunning = route.StatusChange{TaskID: 2077, Status: route.StatusRunning,
 		From: []string{route.StatusBacklog, route.StatusWaitingOnYou}}
 	askWaiting = route.StatusChange{TaskID: 2077, Status: route.StatusWaitingOnYou,
-		From: []string{route.StatusRunning}}
+		From: []string{route.StatusRunning, route.StatusBacklog, route.StatusWaitingOnYou}}
+	doWaiting = route.StatusChange{TaskID: 2077, Status: route.StatusWaitingOnYou,
+		From: []string{route.StatusBacklog, route.StatusWaitingOnYou}}
 )
 
 func expectStatuses(t *testing.T, s *fakeStore, want ...route.StatusChange) {
@@ -81,16 +84,22 @@ func TestAskTaskReplyRecordedChangesNothing(t *testing.T) {
 	expectStatuses(t, h.store)
 }
 
-// TestDoTaskAskKeepsStatus: an ask on a task in any other mode (a
-// question on a do task) leaves its status to its runs.
-func TestDoTaskAskKeepsStatus(t *testing.T) {
-	h := newHarness(readySession(), &fakeRuntime{onMessage: answer("turn-1", StatusCompleted)})
-	h.store.modes = map[int64]store.TaskMode{2077: store.ModeDo}
-	if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
-		t.Fatal(err)
+// TestOtherModeAskWaitsWhenIdle: an ask on a task in any other mode (a
+// question on a do task) does not make it running, and its reply,
+// recorded with the change, leaves it waiting on the owner from the
+// backlog or waiting, never from running (a live run).
+func TestOtherModeAskWaitsWhenIdle(t *testing.T) {
+	for _, mode := range []store.TaskMode{store.ModeDo, store.ModeOps} {
+		t.Run(string(mode), func(t *testing.T) {
+			h := newHarness(readySession(), &fakeRuntime{onMessage: answer("turn-1", StatusCompleted)})
+			h.store.modes = map[int64]store.TaskMode{2077: mode}
+			if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
+				t.Fatal(err)
+			}
+			expectEntries(t, h.store, reply("ask", "First.\n\nSecond."))
+			expectStatuses(t, h.store, doWaiting)
+		})
 	}
-	expectEntries(t, h.store, reply("ask", "First.\n\nSecond."))
-	expectStatuses(t, h.store)
 }
 
 // TestGlobalChatKeepsStatus: a chat on the global chat task changes no

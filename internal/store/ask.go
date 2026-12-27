@@ -16,8 +16,8 @@ import (
 // the time of the write, under the task's transcript lock (migration v2
 // 0004). An entry whose key is recorded already adds nothing, so a reply
 // recorded before a lost answer is never recorded twice. then, when not
-// nil, is the status change the reply makes (an ask task answered waits
-// on the owner), written in the same transaction and only with the
+// nil, is the status change the reply makes (asklane.Answered: an
+// answered task with no live run waits on the owner), written in the same transaction and only with the
 // entry: a reply recorded already changes no status again, nor does one
 // while another ask on the task is unanswered (askUnansweredSQL: a
 // fan-out's second Session still at work). The task row is locked

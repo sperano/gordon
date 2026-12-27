@@ -597,6 +597,9 @@ labels, ntfy and auto-merge.
   waiting on you) and its reply, recorded with the change, waiting on you
   once no other ask on the task is unanswered. A dead-lettered ask
   makes it waiting on you too, once no other is unanswered.
+  A reply on a task in any other mode makes it waiting on you, so the
+  owner is notified, from the backlog only: a queued, running, in-review
+  or closed task stays.
   A chat to a global Session Gordon owns waits while it is replaced, is
   answered under the running template's variant, and runs the template's
   refresh command in the pod before its turn (a failure goes ahead, with
