@@ -140,7 +140,7 @@ func (r Router) cmdCreateSubtasks(fd *FamilyDecision, proj profile.Project, c ev
 			return nil
 		}
 		p := NewProposal{Key: key, Position: i, Title: item.Title, Mode: item.Mode, State: ProposalProposed,
-			Standalone: standalone}
+			Standalone: standalone, Cores: item.Cores, Memory: item.Memory}
 		for _, b := range item.BlockedBy {
 			p.BlockedBy = append(p.BlockedBy, SubtaskKey(batch, b))
 		}
@@ -178,8 +178,11 @@ type refusal struct {
 // proposal requeues. A refusal's reason is "" when it can be created.
 func (r Router) proposalTask(proj profile.Project, standalone bool, item event.CommandNewSubtask, t event.Task,
 	st State) (profile.Project, NewTaskSpec, refusal) {
+	if reason := r.resourceRefusal(item); reason != "" {
+		return proj, NewTaskSpec{}, refusal{Reject, reason}
+	}
 	n := event.CommandNewTask{Title: item.Title, Description: item.Description, Agent: item.Agent,
-		Mode: item.Mode, Effort: item.Effort,
+		Mode: item.Mode, Effort: item.Effort, Cores: item.Cores, Memory: item.Memory,
 		Relations: []event.CommandRelation{{Kind: event.RelationParent, Other: t.ID}}}
 	target, d := proj, *st.Defaults
 	if standalone {
@@ -204,6 +207,19 @@ func (r Router) proposalTask(proj profile.Project, standalone bool, item event.C
 		spec.ParentProject = proj.ID
 	}
 	return target, spec, refusal{}
+}
+
+// resourceRefusal is why a proposal item's cores or memory choice is
+// refused, "" when the configuration lists both: set-resources' reason
+// (ReasonUnknownCores, ReasonUnknownMemory).
+func (r Router) resourceRefusal(item event.CommandNewSubtask) string {
+	switch {
+	case item.Cores != "" && !slices.Contains(r.Choices.Cores, item.Cores):
+		return ReasonUnknownCores
+	case item.Memory != "" && !slices.Contains(r.Choices.Memory, item.Memory):
+		return ReasonUnknownMemory
+	}
+	return ""
 }
 
 // proposedNotice is the parent's notice listing the proposals of the

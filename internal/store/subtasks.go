@@ -94,11 +94,13 @@ func insertProposals(ctx context.Context, tx pgx.Tx, w *route.SubtaskWrites) (bo
 	}
 	for _, p := range w.Proposals {
 		if _, err := tx.Exec(ctx, `INSERT INTO agent_subtasks
-				(parent, key, batch, position, title, mode, state, blocked_by, standalone)
+				(parent, key, batch, position, title, mode, state, blocked_by, standalone, cores, memory)
 			VALUES ($1, $2, $3, $4, $5, $6, $7,
-				ARRAY(SELECT id FROM agent_subtasks WHERE key = ANY($8::text[]) AND parent = $1 ORDER BY id), $9)
+				ARRAY(SELECT id FROM agent_subtasks WHERE key = ANY($8::text[]) AND parent = $1 ORDER BY id), $9,
+				nullif($10, ''), nullif($11, ''))
 			ON CONFLICT (key) DO NOTHING`,
-			w.Parent, p.Key, w.Batch, p.Position, p.Title, p.Mode, p.State, p.BlockedBy, p.Standalone); err != nil {
+			w.Parent, p.Key, w.Batch, p.Position, p.Title, p.Mode, p.State, p.BlockedBy, p.Standalone,
+			p.Cores, p.Memory); err != nil {
 			return false, err
 		}
 	}
