@@ -2,7 +2,7 @@
 // an API whose calls are recorded.
 import { vi } from 'vitest';
 import type { Outcome } from './commands';
-import type { Chip, CreateReceipt, Draft, NewTaskApi, NewTaskProject, QuickAdd, RelationTask } from './newtask';
+import type { Chip, CreateReceipt, Draft, NewTaskApi, NewTaskProject, QuickAdd, RelationTask, Send } from './newtask';
 import type { UploadReceipt } from './uploads';
 
 const AGENTS = [
@@ -79,12 +79,12 @@ export const TASKS: RelationTask[] = [
 
 /** An API answering parse through parser and recording what it stores. */
 export function fakeApi(parser: (line: string, project: string | null) => QuickAdd = (line) => parsed(line)) {
-	const created: { draft: Draft; key: string; send: boolean }[] = [];
+	const created: { draft: Draft; key: string; send: Send }[] = [];
 	let uploaded = 0;
 	const api = {
 		options: vi.fn(async () => OPTIONS),
 		parse: vi.fn(async (line: string, project: string | null) => parser(line, project)),
-		create: vi.fn(async (draft: Draft, key: string, send: boolean): Promise<CreateReceipt> => {
+		create: vi.fn(async (draft: Draft, key: string, send: Send): Promise<CreateReceipt> => {
 			created.push({ draft, key, send });
 			return { project: draft.project, command: 'create-task', duplicate: false };
 		}),

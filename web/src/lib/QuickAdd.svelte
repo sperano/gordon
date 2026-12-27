@@ -4,6 +4,8 @@
 	import { modeLabel } from './inbox';
 	import { noticeOutro } from './motion';
 	import {
+		ASK_FIRST,
+		askFirstOffered,
 		draftOf,
 		emptyDraft,
 		failure,
@@ -12,12 +14,14 @@
 		lineProblems,
 		MAX_LINE_BYTES,
 		PARSE_DELAY_MS,
+		projectOptions,
 		withoutChip,
 		type Chip,
 		type CreateReceipt,
 		type Draft,
 		type NewTaskProject,
-		type QuickAdd
+		type QuickAdd,
+		type Send
 	} from './newtask';
 	import {
 		afterFailure,
@@ -36,7 +40,7 @@
 		/** The project of a line without a +project. */
 		project: string | null;
 		parse: (line: string, project: string | null) => Promise<QuickAdd>;
-		create: (draft: Draft, key: string, send: boolean) => Promise<CreateReceipt>;
+		create: (draft: Draft, key: string, send: Send) => Promise<CreateReceipt>;
 		/** A fresh idempotency key for each task. */
 		newKey: () => string;
 		/** Tab: the full form, with the line's draft and what it could not carry. */
@@ -57,7 +61,7 @@
 	let notice = $state<(StoredTask & { line: string; key: string }) | undefined>();
 	const shown = $derived(notice ? storedNotice(notice) : undefined);
 	/** A save waiting for the owner: an earlier attempt may be stored in project from. */
-	let confirming = $state<{ from: string; to: string; send: boolean } | undefined>();
+	let confirming = $state<{ from: string; to: string; send: Send } | undefined>();
 	let busy = $state(false);
 	/** The task's idempotency key, kept until it is stored, bound to the project it was sent for. */
 	let held: HeldKey | undefined;
@@ -128,9 +132,10 @@
 		await fresh();
 	}
 
-	/** Enter saves the line's task for later; with send, its first message follows. A retry
-	 * after a failure sends the same key; in another project only once the owner confirmed. */
-	async function submit(send: boolean, confirmed = false) {
+	/** Enter saves the line's task for later; with send, its first message follows, and with
+	 * ASK_FIRST the line goes to its project's ask session first. A retry after a failure sends
+	 * the same key; in another project only once the owner confirmed. */
+	async function submit(send: Send, confirmed = false) {
 		if (busy || line.trim() === '') {
 			return;
 		}
@@ -149,6 +154,10 @@
 				return;
 			}
 			const draft = draftOf(p, options);
+			if (send === ASK_FIRST && !askFirstOffered(projectOptions(options, draft.project))) {
+				error = `Not saved. ${draft.project} has no ask lane: its tasks cannot be asked first.`;
+				return;
+			}
 			const step = keyFor(held, draft.project, newKey, confirmed);
 			if ('confirm' in step) {
 				confirming = { from: step.confirm, to: draft.project, send };
@@ -173,7 +182,7 @@
 
 	/** The task of sentLine was stored under key: say so, follow what becomes of it, and clear the
 	 * line unless it was edited while the task was sent: that text stays. */
-	function stored(sentLine: string, title: string, to: string, key: string, send: boolean, duplicate: boolean) {
+	function stored(sentLine: string, title: string, to: string, key: string, send: Send, duplicate: boolean) {
 		stopWatch?.();
 		notice = { title, project: to, send, duplicate, outcome: { state: 'waiting' }, line: sentLine, key };
 		error = undefined;
@@ -235,7 +244,7 @@
 		onform({ ...draft, title: line.trim() }, ['The line could not be read: its tokens are in the title as text.']);
 	}
 
-	/** Enter saves, Ctrl or Cmd+Enter asks now, Tab opens the form. While
+	/** Enter saves, Ctrl or Cmd+Enter asks now, Shift+Enter asks first, Tab opens the form. While
 	 * a word is composed, a bare Enter or Tab is the input method's (an
 	 * IME confirming its candidate) and left to it; Ctrl or Cmd+Enter
 	 * still asks: no input method takes it, and macOS's inline predictive
@@ -248,7 +257,7 @@
 		}
 		if (e.key === 'Enter') {
 			e.preventDefault();
-			void submit(e.ctrlKey || e.metaKey);
+			void submit(e.shiftKey && !asks ? ASK_FIRST : asks);
 		} else if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
 			e.preventDefault();
 			void openForm();
@@ -333,7 +342,8 @@
 		<p class="notice" role="status" out:noticeOutro>{shown.text}</p>
 	{/if}
 	<p class="hint" id={`${uid}-hint`}>
-		<kbd>Enter</kbd> saves for later, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> asks now, <kbd>Tab</kbd> opens the full form.
+		<kbd>Enter</kbd> saves for later, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> asks now, <kbd>Shift</kbd>+<kbd>Enter</kbd> asks
+		first (the project's ask session answers the line or proposes a plan), <kbd>Tab</kbd> opens the full form.
 		Tokens: <code>+project</code> <code>@agent</code> <code>*mode</code>, <code>*local</code> or <code>*no-auto-merge</code>
 		<code>!effort</code> <code>cores:choice</code> <code>mem:choice</code> <code>#task</code> (<code>#parent:12</code>, <code>#blocked:12</code>); write
 		<code>\@word</code> or <code>"@word"</code> for plain text.

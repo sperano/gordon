@@ -124,7 +124,7 @@ func related(t Task, r route.NewTaskRelation) bool {
 }
 
 // firstMessage is the command a sent task's creation queues: its start,
-// or its ask; ok is false for a task saved for later.
+// its ask, or an ask-first task's first ask (event.AskFirstKey); ok is false for a task saved for later.
 func firstMessage(id int64, spec route.NewTaskSpec) (d store.Delivery, ok bool, err error) {
 	c := event.Command{Key: newTaskKey, Task: id}
 	switch spec.Then {
@@ -134,6 +134,8 @@ func firstMessage(id int64, spec route.NewTaskSpec) (d store.Delivery, ok bool, 
 		c.Name, c.Agent = event.CommandStart, spec.Agent
 	case route.ThenAsk:
 		c.Name, c.Text = event.CommandAsk, spec.Message
+	case route.ThenAskFirst:
+		c.Key, c.Name, c.Text = event.AskFirstKey, event.CommandAsk, spec.Message
 	default:
 		return store.Delivery{}, false, fmt.Errorf("create-task then %q", spec.Then)
 	}

@@ -71,6 +71,8 @@ func TestCreateTaskOriginByRow(t *testing.T) {
 		}(), agent, "an agent's create-task neither sends, branches nor attaches"},
 		{"agent's sent task", triage(func(n *event.CommandNewTask) { n.Send = true }), agent,
 			"an agent's create-task neither sends, branches nor attaches"},
+		{"agent's ask-first task", triage(func(n *event.CommandNewTask) { n.AskFirst = true }), agent,
+			"an agent's create-task neither sends, branches nor attaches"},
 		{"agent's branch", triage(func(n *event.CommandNewTask) {
 			n.BranchedFrom = 3
 			n.Relations = []event.CommandRelation{{Kind: event.RelationParent, Other: 4}}

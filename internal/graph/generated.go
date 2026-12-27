@@ -23662,11 +23662,14 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 	if _, present := asMap["send"]; !present {
 		asMap["send"] = false
 	}
+	if _, present := asMap["askFirst"]; !present {
+		asMap["askFirst"] = false
+	}
 	if _, present := asMap["attachments"]; !present {
 		asMap["attachments"] = []any{}
 	}
 
-	fieldsInOrder := [...]string{"agent", "mode", "effort", "cores", "memory", "account", "local", "manualSteps", "autoMerge", "relations", "send", "branchedFrom", "attachments", "opsTarget"}
+	fieldsInOrder := [...]string{"agent", "mode", "effort", "cores", "memory", "account", "local", "manualSteps", "autoMerge", "relations", "send", "askFirst", "branchedFrom", "attachments", "opsTarget"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -23750,6 +23753,13 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 				return it, err
 			}
 			it.Send = data
+		case "askFirst":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("askFirst"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AskFirst = data
 		case "branchedFrom":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("branchedFrom"))
 			data, err := ec.unmarshalOID2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)

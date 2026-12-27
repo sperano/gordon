@@ -11,6 +11,7 @@
 		{ id: 'start', title: 'Starting, stopping and closing' },
 		{ id: 'messages', title: 'Talking to the agent' },
 		{ id: 'quick-add', title: 'Quick add' },
+		{ id: 'ask-first', title: 'Asking first' },
 		{ id: 'pull-requests', title: 'Pull requests' },
 		{ id: 'subtasks', title: 'Subtasks and chains' },
 		{ id: 'keys', title: 'Keyboard' }
@@ -139,7 +140,22 @@
 		never dropped.
 	</p>
 
-	<h2 id="pull-requests">{SECTIONS[4].title}</h2>
+	<h2 id="ask-first">{SECTIONS[4].title}</h2>
+	<p>
+		Not sure what a task takes yet? Write it as free text ("let's translate gordon to italian") and choose
+		<strong>Ask first</strong> in the new-task form, or <kbd>Shift</kbd>+<kbd>Enter</kbd> on the quick-add line (only
+		in a project with an ask lane). Gordon saves a do task in the backlog, the text as its description (its first line
+		the title when you gave none), and sends the text as the task's first ask. The project's ask session either
+		answers it, or proposes a plan: subtasks of the task, each with its agent, effort, cores and memory, in blocked-by
+		order, with its reasoning in the answer.
+	</p>
+	<p>
+		Then approve and start the plan (<strong>Approve all and start</strong>), reject it, or reply with an ask to
+		revise it: the task keeps one conversation, so the session remembers the plan. The session never closes the task;
+		an answered task waits on you.
+	</p>
+
+	<h2 id="pull-requests">{SECTIONS[5].title}</h2>
 	<ul>
 		<li>
 			Every push to an agent's pull request is reviewed. A blocking review, or suggestions when the task fixes
@@ -171,7 +187,7 @@
 		</li>
 	</ul>
 
-	<h2 id="subtasks">{SECTIONS[5].title}</h2>
+	<h2 id="subtasks">{SECTIONS[6].title}</h2>
 	<ul>
 		<li>
 			An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the
@@ -189,7 +205,7 @@
 		</li>
 	</ul>
 
-	<h2 id="keys">{SECTIONS[6].title}</h2>
+	<h2 id="keys">{SECTIONS[7].title}</h2>
 	<p>Outside a text field, without Ctrl, Cmd or Alt:</p>
 	<table>
 		<thead><tr><th scope="col">Key</th><th scope="col">Does</th></tr></thead>

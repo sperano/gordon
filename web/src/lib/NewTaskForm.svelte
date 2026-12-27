@@ -8,6 +8,8 @@
 	import { noticeOutro } from './motion';
 	import RelationPicker from './RelationPicker.svelte';
 	import {
+		ASK_FIRST,
+		askFirstOffered,
 		draftProblem,
 		accountsOf,
 		effortsOf,
@@ -18,12 +20,14 @@
 		reproject,
 		RELATION_KINDS,
 		RELATION_LABELS,
+		noticeTitle,
 		settle,
 		type CreateReceipt,
 		type Draft,
 		type NewTaskProject,
 		type RelationKind,
-		type RelationTask
+		type RelationTask,
+		type Send
 	} from './newtask';
 	import {
 		afterFailure,
@@ -47,7 +51,7 @@
 		initial: Draft;
 		/** What the quick-add line said that the form could not take. */
 		notCarried?: string[];
-		create: (draft: Draft, key: string, send: boolean) => Promise<CreateReceipt>;
+		create: (draft: Draft, key: string, send: Send) => Promise<CreateReceipt>;
 		/** Stores a file to attach; without it the form takes no attachment. */
 		upload?: (file: File) => Promise<UploadReceipt>;
 		/** Every project's recent tasks, read once for the relation pickers. */
@@ -78,7 +82,7 @@
 	let notice = $state<(StoredTask & { draft: Draft; key: string }) | undefined>();
 	const shown = $derived(notice ? storedNotice(notice) : undefined);
 	/** A save waiting for the owner: an earlier attempt may be stored in project from. */
-	let confirming = $state<{ from: string; send: boolean } | undefined>();
+	let confirming = $state<{ from: string; send: Send } | undefined>();
 	let busy = $state(false);
 	/** The task's idempotency key, kept until it is stored, bound to the project it was sent for. */
 	let held: HeldKey | undefined;
@@ -100,6 +104,11 @@
 		draft.mode === 'ASK'
 			? `${send} sends the description (the title without one) to ${draft.project}'s ask session.`
 			: `${send} starts ${agentName} on the task.`
+	);
+	const askFirst = $derived(askFirstOffered(project));
+	const askFirstHint = $derived(
+		`Ask first saves a do task and sends its text (the description, else the title) to ${draft.project}'s ask ` +
+			'session, which answers it or proposes a plan of subtasks for you to approve.'
 	);
 
 	function changed() {
@@ -215,11 +224,11 @@
 		}
 	}
 
-	/** Stores the task: for later, or with its first message (send). A
-	 * retry after a failure sends the same key, so the task is created
-	 * once; in another project only once the owner confirmed (confirmed),
-	 * when the earlier attempt may be stored. */
-	async function submit(send: boolean, confirmed = false) {
+	/** Stores the task: for later, with its first message (send), or
+	 * asked first (ASK_FIRST). A retry after a failure sends the same key,
+	 * so the task is created once; in another project only once the owner
+	 * confirmed (confirmed), when the earlier attempt may be stored. */
+	async function submit(send: Send, confirmed = false) {
 		if (busy) {
 			return;
 		}
@@ -229,7 +238,7 @@
 			notice = undefined;
 			return;
 		}
-		const problem = draftProblem(draft, options);
+		const problem = draftProblem(draft, options, send);
 		if (problem !== '') {
 			error = problem;
 			notice = undefined;
@@ -261,12 +270,13 @@
 
 	/** The draft snapshot was stored under key: say so, follow what becomes of it, and start a new
 	 * one, unless the draft was edited while it was sent: those edits stay. */
-	function stored(snapshot: Draft, key: string, send: boolean, duplicate: boolean) {
+	function stored(snapshot: Draft, key: string, send: Send, duplicate: boolean) {
 		const project = snapshot.project;
+		const title = noticeTitle(snapshot);
 		stopWatch?.();
-		notice = { title: snapshot.title.trim(), project, send, duplicate, outcome: { state: 'waiting' }, draft: snapshot, key };
+		notice = { title, project, send, duplicate, outcome: { state: 'waiting' }, draft: snapshot, key };
 		error = undefined;
-		oncreated?.(project, { key, title: snapshot.title.trim(), branch: isBranch(snapshot) });
+		oncreated?.(project, { key, title, branch: isBranch(snapshot) });
 		if (JSON.stringify($state.snapshot(draft)) === JSON.stringify(snapshot)) {
 			draft = emptyDraft(options, project);
 		}
@@ -516,8 +526,13 @@
 		</p>
 	{/if}
 	<div class="actions">
-		<p class="muted">{sendHint} <kbd>Ctrl</kbd>+<kbd>Enter</kbd> does the same.</p>
+		<p class="muted">
+			{sendHint} <kbd>Ctrl</kbd>+<kbd>Enter</kbd> does the same.{askFirst ? ` ${askFirstHint}` : ''}
+		</p>
 		<button type="submit" disabled={busy || uploading.length > 0}>Save for later</button>
+		{#if askFirst}
+			<button type="button" disabled={busy || uploading.length > 0} onclick={() => submit(ASK_FIRST)}>Ask first</button>
+		{/if}
 		<button type="button" class="primary" disabled={busy || uploading.length > 0} onclick={() => submit(true)}>{send}</button>
 	</div>
 </form>

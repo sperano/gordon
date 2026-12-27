@@ -215,7 +215,9 @@ describe('NewTaskForm', () => {
 		const { created } = mount();
 		expect(screen.getByRole('button', { name: 'Ask now' })).toBeTruthy();
 		expect(document.querySelector('.actions .muted')?.textContent).toBe(
-			"Ask now sends the description (the title without one) to gordon's ask session. Ctrl+Enter does the same."
+			"Ask now sends the description (the title without one) to gordon's ask session. Ctrl+Enter does the same. " +
+				"Ask first saves a do task and sends its text (the description, else the title) to gordon's ask session, " +
+				'which answers it or proposes a plan of subtasks for you to approve.'
 		);
 		await choose('Mode', 'DO');
 		expect(screen.queryByRole('button', { name: 'Ask now' })).toBeNull();

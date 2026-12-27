@@ -242,6 +242,32 @@ describe('QuickAdd', () => {
 		expect(created[0].draft.title).toBe('Why is it slow');
 	});
 
+	it('asks first on Shift+Enter', async () => {
+		const { created, line } = mount();
+		await type(line, "let's translate gordon to italian");
+		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
+		await settle();
+		expect(created.map((c) => [c.draft.title, c.send])).toEqual([["let's translate gordon to italian", 'ask-first']]);
+		expect(screen.getByRole('status').textContent).toContain('its ask session answers it or proposes a plan');
+	});
+
+	it('asks now, not first, on Ctrl+Shift+Enter', async () => {
+		const { created, line } = mount();
+		await type(line, 'Why is it slow');
+		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true, ctrlKey: true });
+		await settle();
+		expect(created.map((c) => c.send)).toEqual([true]);
+	});
+
+	it('asks nothing first in a project without an ask lane', async () => {
+		const { created, line } = mount('wiki');
+		await type(line, 'Write the page');
+		await fireEvent.keyDown(line, { key: 'Enter', shiftKey: true });
+		await settle();
+		expect(created).toEqual([]);
+		expect(screen.getByRole('alert').textContent).toBe('Not saved. wiki has no ask lane: its tasks cannot be asked first.');
+	});
+
 	it('leaves a bare Enter or Tab to the input method while a word is composed', async () => {
 		const { created, forms, line } = mount();
 		await type(line, 'Why is it slow');

@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import {
+	ASK_FIRST,
+	askFirstOffered,
+	createdMessage,
+	createVariables,
+	draftProblem,
+	emptyDraft,
+	noticeTitle,
+	type Draft
+} from './newtask';
+import { OPTIONS } from './newtask.fixture';
+
+const DRAFT: Draft = { ...emptyDraft(OPTIONS, 'gordon'), title: '', description: "let's translate gordon\nto italian" };
+
+describe('asking first', () => {
+	it('sends askFirst and neither a mode, a send nor an ops target', () => {
+		const v = createVariables({ ...DRAFT, mode: 'OPS', opsTarget: 'AWS', agent: 'claude-opus' }, 'k', ASK_FIRST);
+		expect(v.fields).toEqual({ askFirst: true, agent: 'claude-opus', local: false, manualSteps: false, autoMerge: true });
+		expect(v.title).toBe('');
+		expect(v.description).toBe("let's translate gordon\nto italian");
+	});
+
+	it('is offered only in a project with an ask lane', () => {
+		expect(askFirstOffered(OPTIONS[0])).toBe(true);
+		expect(askFirstOffered(OPTIONS[1])).toBe(false);
+		expect(askFirstOffered(undefined)).toBe(false);
+	});
+
+	it('takes a description without a title, and says why a draft cannot be asked first', () => {
+		expect(draftProblem(DRAFT, OPTIONS, ASK_FIRST)).toBe('');
+		expect(draftProblem({ ...DRAFT, mode: 'OPS', opsTarget: '' }, OPTIONS, ASK_FIRST)).toBe('');
+		expect(draftProblem(DRAFT, OPTIONS)).toBe('Give the task a title.');
+		expect(draftProblem({ ...DRAFT, description: ' \n ' }, OPTIONS, ASK_FIRST)).toBe(
+			'Write what to ask: a title or a description.'
+		);
+		expect(draftProblem({ ...DRAFT, project: 'wiki' }, OPTIONS, ASK_FIRST)).toBe(
+			'wiki has no ask lane: its tasks cannot be asked first.'
+		);
+		const orphan = [{ ...OPTIONS[0], defaultAgent: null }];
+		expect(draftProblem(DRAFT, orphan, ASK_FIRST)).toBe('gordon has no default agent: pick one.');
+		expect(draftProblem({ ...DRAFT, project: 'gone' }, OPTIONS, ASK_FIRST)).toBe('Pick a project.');
+	});
+
+	it('names the task by its title, else its description\'s first line', () => {
+		expect(noticeTitle({ ...DRAFT, title: '  Italian ' })).toBe('Italian');
+		expect(noticeTitle({ ...DRAFT, description: '\n  Translate it  \nnow' })).toBe('Translate it');
+		expect(noticeTitle({ ...DRAFT, description: '' })).toBe('');
+	});
+
+	it('says the ask session answers or plans', () => {
+		expect(createdMessage('T', 'gordon', ASK_FIRST, false)).toBe(
+			'“T” is on its way to gordon: its ask session answers it or proposes a plan. It shows on the board once Gordon has created it.'
+		);
+	});
+});
