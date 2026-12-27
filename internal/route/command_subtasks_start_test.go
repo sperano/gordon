@@ -82,6 +82,8 @@ func TestApproveSubtasksAndStart(t *testing.T) {
 			route.Duplicate, route.ReasonRunActive, nil, false, ""},
 		{"archived task", approveStart, startState(chain, "", "claude-opus"), archived(route.StatusBacklog),
 			route.Ignore, route.ReasonTaskArchived, nil, false, ""},
+		{"archived no chain parent", approveStart, startState(nil, "", "claude-opus"), archived(route.StatusBacklog),
+			route.Ignore, route.ReasonTaskArchived, nil, false, ""},
 		{"decided already", event.Command{Name: event.CommandApproveSubtasks, Proposals: []int64{2}, Start: true},
 			startState(chain, "", "claude-opus"), replay.Ledger{}, route.Duplicate, route.ReasonProposalsDecided, nil,
 			false, ""},
@@ -112,6 +114,32 @@ func TestApproveSubtasksAndStart(t *testing.T) {
 			if d.Subtasks == nil || d.Subtasks.Decide == nil || !d.Subtasks.Decide.Approve ||
 				!slices.Equal(d.Subtasks.Decide.Proposals, []int64{1}) || d.Subtasks.Decide.By != "command/task/5/"+cmdKey {
 				t.Errorf("writes %+v, want the go for proposal 1", d.Subtasks)
+			}
+		})
+	}
+}
+
+// TestApproveSubtasksAndStartReads: a go with start also reads the
+// project's default agent, which a chain start without an agent assigns;
+// the go alone does not.
+func TestApproveSubtasksAndStartReads(t *testing.T) {
+	plain := approveStart
+	plain.Start = false
+	for _, c := range []struct {
+		name string
+		c    event.Command
+		want route.Reads
+	}{
+		{"with start", approveStart, route.Reads{Task: 5, OwnerRequest: true, ProjectDefaults: true, AgentSubtasks: true}},
+		{"without start", plain, route.Reads{Task: 5, OwnerRequest: true, AgentSubtasks: true}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ev, err := event.Parse(cmd(t, c.c))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := router().Reads(ev); got != c.want {
+				t.Errorf("reads %+v, want %+v", got, c.want)
 			}
 		})
 	}

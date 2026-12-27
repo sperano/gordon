@@ -3889,7 +3889,7 @@ tools:
 | `retract` | `message` (a Gordon message id, the `message/<id>` ref of a do entry, `ask-for-owner/message/<id>` for an ask's), optional; none: every queued message. A `retract`, as `retract`; nothing queued is refused (`nothing-queued`) |
 | `rereview` | a `re-review` of the task's latest agent pull request at its head, as `rereview`: refused without one (`no-open-pull-request`), on a closed one (`pull-request-closed`) and on a draft (`draft`) |
 | `merge_when_green` | a `merge-when-green`, as `mergeWhenGreen`: refused while auto merge is not configured (`auto-merge-not-configured`) and on a done task (`task-done`); a task whose merge is queued already is unchanged (`auto-merge-set`) |
-| `approve_subtasks` | `subtask_ids` (optional, 1 to 64 Gordon ids of the task's proposed subtasks; `task_id` is their parent): an `approve-subtasks` of their proposals, as `approveSubtasks`; omitted: every proposal of the task still waiting, read by the MCP server (`AgentSubtasksOf`). Refused at once with none waiting (`no-proposals`) and on a task that is no proposal of the parent; proposals decided already are unchanged (`proposals-decided`). An archived parent is decided too, its status left alone; its chain starts nothing, so an approved subtask of it starts with `start_task` |
+| `approve_subtasks` | `subtask_ids` (optional, 1 to 64 Gordon ids of the task's proposed subtasks; `task_id` is their parent): an `approve-subtasks` of their proposals, as `approveSubtasks`; omitted: every proposal of the task still waiting, read by the MCP server (`AgentSubtasksOf`). Refused at once with none waiting (`no-proposals`) and on a task that is no proposal of the parent; proposals decided already are unchanged (`proposals-decided`). An archived parent is decided too, its status left alone; its chain starts nothing, so an approved subtask of it starts with `start_task`. `start` (optional boolean) also starts the parent's chain in the same command, as `approveSubtasks`' `start`: refused whole, approving nothing, where `start_task` on the parent is refused (`task-done`, `task-archived`, `run-active`, `in-progress`, `no-agent-assignee`); an archived parent's is refused at once (`task-archived`) |
 | `reject_subtasks` | as `approve_subtasks`: a `reject-subtasks`, as `rejectSubtasks`: a rejected subtask already created is closed as won't do |
 | `run_steps` | a `run-steps`, the owner's go for the task's next post-merge step, as `runSteps`: refused while no recipe is allowlisted (`post-merge-steps-off`), on a done task (`task-done`), with no step pending (`no-pending-steps`) and while the step waits for its ArgoCD Application (`waiting-for-argocd`); a step already running is unchanged (`run-active`) |
 
@@ -3898,7 +3898,10 @@ an archived task at once (`refused`, naming `task-archived`; the worker
 reads `tasks.archived_at` by Gordon id), as the worker would; a cancel
 is left to the worker, which still stops a run live on an archived
 task, and the worker decides a go or no-go on an archived parent's
-proposals. The worker's other refusals (a done task,
+proposals.
+An `approve_subtasks` with `start` would start the archived task's
+chain, so it is refused at once too, as the worker refuses it.
+The worker's other refusals (a done task,
 one already started, ...) come as the refusal notice below.
 Each is stored as
 `command/task/<task id>/mcp-ask-<tool>-<request id>` with the
@@ -4019,8 +4022,9 @@ created) and `subtask_wakes` (at most one pending wake per task).
   subtask of it starts with Start); a proposal whose subtask is done,
   won't do or archived shows no go on the subtask's page.
   The owner decides some or all, each proposal exactly once.
-  The web app's "Approve all" and "Reject all" name the proposals the
-  page shows; the one-word `/gordon approve-subtasks` (or
+  The web app's "Approve all", "Approve all and start" (the go with
+  `start`, which also starts the parent's chain) and "Reject all" name
+  the proposals the page shows; the one-word `/gordon approve-subtasks` (or
   `reject-subtasks`) comment names none and decides whatever is still
   proposed when the worker processes it, a proposal made after the
   comment was written included

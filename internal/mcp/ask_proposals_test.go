@@ -182,6 +182,24 @@ func TestProposalToolsDecideAnArchivedParent(t *testing.T) {
 	}
 }
 
+// TestApproveWithStartRefusesAnArchivedParent: a go with start would
+// start the archived parent's chain, so it is refused at once, as the
+// worker refuses it (task-archived), and no command is stored.
+func TestApproveWithStartRefusesAnArchivedParent(t *testing.T) {
+	f, cmds, subs := proposalFixture(t)
+	f.store.archived = map[int64]bool{8: true}
+	subs.of = map[int64]route.AgentSubtasks{8: {Items: []route.AgentSubtask{
+		{ID: 5, Subtask: ownTask, TaskID: 7, State: route.ProposalProposed}}}}
+	want := "task 8 is archived (read-only): Gordon refuses every command on it but a cancel of a " +
+		"run still live and a go or no-go on its agent's subtasks that starts nothing (task-archived)"
+	if got := f.callError(ToolApproveSubtasks, `{"task_id":8,"subtask_ids":[7],"start":true}`); got != want {
+		t.Errorf("approve with start: %q, want %q", got, want)
+	}
+	if len(cmds.accepted) != 0 {
+		t.Errorf("commands %+v, want none", cmds.accepted)
+	}
+}
+
 // TestProposalToolsReachAnyTask: the proposals of a task two relations
 // away from the asked one (11) are decided; a missing task
 // is refused as not found before any proposals are read.

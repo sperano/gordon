@@ -299,6 +299,40 @@ describe('ParentPage', () => {
 		expect(decide).toHaveBeenLastCalledWith('approve', '10', 'k1', ['2']);
 	});
 
+	describe('approve all and start', () => {
+		const withProposal = (task: TaskGraph['task']): TaskGraph => ({
+			...GRAPH,
+			task,
+			agentSubtasks: {
+				proposals: [{ id: '2', title: 'Alert rule', mode: 'DO', state: 'PROPOSED', task: null, blockedBy: [], outcome: null }],
+				wake: null
+			}
+		});
+		const startButton = () =>
+			within(screen.getByRole('region', { name: 'Agent subtasks' })).queryByRole('button', { name: 'Approve all and start' });
+
+		it('is offered on an open parent and starts its chain', async () => {
+			const decide = vi.fn(async (_d: string, id: string) => ({ task: id, command: 'approve-subtasks', duplicate: false }));
+			render(ParentPage, { id: '10', load: loader(withProposal(PARENT)), now: () => NOW, refreshMs: REFRESH, decide, newKey: () => 'k1' });
+			await settle();
+			await fireEvent.click(startButton()!);
+			await settle();
+			expect(decide).toHaveBeenCalledExactlyOnceWith('start', '10', 'k1', ['2']);
+		});
+
+		it.each([
+			['archived', { ...PARENT, archived: true }],
+			['done', { ...PARENT, status: 'DONE' as const }],
+			['won\'t do', { ...PARENT, status: 'WONT_DO' as const }]
+		])('is not offered on a %s parent, where Gordon refuses the start', async (_name, task) => {
+			const decide = vi.fn();
+			render(ParentPage, { id: '10', load: loader(withProposal(task)), now: () => NOW, refreshMs: REFRESH, decide, newKey: () => 'k1' });
+			await settle();
+			expect(startButton()).toBeNull();
+			expect(within(screen.getByRole('region', { name: 'Agent subtasks' })).getByRole('button', { name: 'Approve' })).toBeTruthy();
+		});
+	});
+
 	describe('after a sent decision', () => {
 		// Shorter than REFRESH: the recorded answer, not the page's refresh, reads the graph again.
 		const OUTCOME_POLL = REFRESH / 4;
