@@ -175,7 +175,8 @@
 	<ul>
 		<li>
 			An agent may split its task into subtasks. Every subtask is a proposal the owner approves: it waits on the
-			parent's Subtasks page for Approve or Reject.
+			parent's Subtasks page for Approve or Reject. <strong>Approve all and start</strong> approves the ones waiting and
+			starts the parent's chain in one go, so they run in their blocked-by order.
 		</li>
 		<li>
 			A task an ask files, in any project, is a proposal of the asked task too, decided with its subtasks; approved,

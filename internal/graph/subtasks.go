@@ -101,11 +101,11 @@ func (r *Resolver) ownProposalState(ctx context.Context, task *Task) (*ProposalS
 }
 
 // decideSubtasks stores the owner's go (approve) or no-go on the task's
-// proposals named; a command naming none is refused (event.Command
-// validation).
-func (r *Resolver) decideSubtasks(ctx context.Context, id ID, key string, approve bool,
+// proposals named, a go that also starts the task's chain with start; a
+// command naming none is refused (event.Command validation).
+func (r *Resolver) decideSubtasks(ctx context.Context, id ID, key string, approve, start bool,
 	proposals []ID) (*CommandReceipt, error) {
-	c := event.Command{Name: event.CommandRejectSubtasks}
+	c := event.Command{Name: event.CommandRejectSubtasks, Start: start}
 	if approve {
 		c.Name = event.CommandApproveSubtasks
 	}

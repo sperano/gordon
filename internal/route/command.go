@@ -86,7 +86,7 @@ func commandReads(task int64, c event.Command) Reads {
 		name == event.CommandDelete || name == event.CommandMerge,
 		Thread: name == event.CommandMerge,
 		// A set-account checks its account against the agent a start would run.
-		ProjectDefaults: name == event.CommandStart || name == event.CommandSetAccount, Steps: name == event.CommandRunSteps, RelationCycle: cycle,
+		ProjectDefaults: name == event.CommandStart || name == event.CommandSetAccount || c.Start, Steps: name == event.CommandRunSteps, RelationCycle: cycle,
 		AgentSubtasks:   subtasks && name != event.CommandWake || name == event.CommandStart || name == event.CommandRestart,
 		Wake:            name == event.CommandWake,
 		LatestRun:       name == event.CommandRestart,
@@ -254,7 +254,7 @@ func (r Router) runSettingCommand(fd *FamilyDecision, c event.Command, proj prof
 
 // touchesArchived reports a command c that would change an archived
 // task: any command on t archived but a go or no-go on its proposals
-// (event.OwnerSubtaskCommands, the owner's from any origin or an ask's
+// that starts no chain (event.OwnerSubtaskCommands without Start, the owner's from any origin or an ask's
 // for the owner: the decision is the proposal's, whose subtask is a
 // live task, and leaves the archived parent's row as it is;
 // cmdDecideSubtasks still refuses an agent's or Gordon's), and a
@@ -265,7 +265,8 @@ func (r Router) runSettingCommand(fd *FamilyDecision, c event.Command, proj prof
 // refused here the same way.
 func touchesArchived(c event.Command, t event.Task, led Ledger) bool {
 	if led.TaskArchived(t.ID) {
-		return !slices.Contains(event.OwnerSubtaskCommands, c.Name)
+		// A start with the go starts the archived task's chain: refused.
+		return !slices.Contains(event.OwnerSubtaskCommands, c.Name) || c.Start
 	}
 	return c.Name == event.CommandSetRelation && c.Relation != nil && led.TaskArchived(c.Relation.Other)
 }

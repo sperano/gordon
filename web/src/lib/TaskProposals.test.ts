@@ -203,11 +203,28 @@ describe('TaskProposals panel', () => {
 		await fireEvent.click(within(rows()[2]).getByRole('button', { name: 'Approve' }));
 		await settle();
 		expect(within(rows()[2]).queryAllByRole('button')).toEqual([]);
-		expect(screen.queryByRole('button', { name: /all/ })).toBeNull();
+		expect(screen.getAllByRole('button', { name: /all/ }).map((b) => b.textContent)).toEqual(['Approve all and start']);
 		await fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Reject' }));
 		await settle();
 		expect(decide).toHaveBeenLastCalledWith('reject', '10', 'k1', ['1']);
 		expect(within(panel()!).queryAllByRole('button')).toEqual([]);
+	});
+
+	it('approves all and starts the chain in one decision', async () => {
+		const { decide } = setup({ ownProposal: null, agentSubtasks: subtasks });
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve all and start' }));
+		await settle();
+		expect(decide).toHaveBeenCalledExactlyOnceWith('start', '10', 'k1', ['1', '5']);
+		expect(screen.getByRole('status').textContent).toBe('Go and start for 2 proposals sent: waiting for Gordon to apply it.');
+	});
+
+	it.each([
+		['archived', { archived: true }],
+		['closed', { closed: true }]
+	])('offers no approve all and start on a task %s', (_name, over) => {
+		setup({ ownProposal: null, agentSubtasks: subtasks, ...over });
+		expect(screen.queryByRole('button', { name: 'Approve all and start' })).toBeNull();
+		expect(screen.getByRole('button', { name: 'Approve all 2' })).toBeTruthy();
 	});
 
 	it.each([
@@ -250,6 +267,7 @@ describe('TaskProposals from the keyboard', () => {
 			'Reject',
 			'Approve',
 			'Reject',
+			'Approve all and start',
 			'Approve all 2',
 			'Reject all 2'
 		]);

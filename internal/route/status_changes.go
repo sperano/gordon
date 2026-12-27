@@ -152,10 +152,13 @@ func followUpStatus(t event.Task, fd FamilyDecision) *StatusChange {
 // complete done; a
 // run-steps' step run makes it running from any status (run-steps
 // refuses a closed task, so a closed row is a reopened task's,
-// open again); a chain's start makes it running from any status, its
-// chain then stepping from that row; a restart, as restartStatus says.
+// open again); a chain's start (a start's, or an approve-subtasks' with
+// start) makes it running from any status, its chain then stepping from
+// that row; a restart, as restartStatus says.
 func commandStatus(c event.Command, t event.Task, res commanded) *StatusChange {
 	var s *StatusChange
+	// An approve-subtasks with start starts its task's chain as a start does.
+	starts := c.Name == event.CommandStart || c.Start
 	switch {
 	case c.Name == event.CommandWake:
 		return res.status // the wake run's, from an idle status (cmdWake)
@@ -167,9 +170,9 @@ func commandStatus(c event.Command, t event.Task, res commanded) *StatusChange {
 		s = change(t.ID, StatusRunning)
 	case res.fd.Outcome != Act:
 		return nil
-	case c.Name == event.CommandStart && res.fd.Reason == ReasonBlocked:
+	case starts && res.fd.Reason == ReasonBlocked:
 		s = change(t.ID, StatusQueued)
-	case c.Name == event.CommandStart && res.fd.Reason == ReasonChainStart:
+	case starts && res.fd.Reason == ReasonChainStart:
 		s = change(t.ID, StatusRunning)
 	case c.Name == event.CommandCancel:
 		s = change(t.ID, StatusBacklog, OpenStatuses...)

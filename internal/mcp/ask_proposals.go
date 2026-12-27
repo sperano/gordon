@@ -27,6 +27,18 @@ type decideArgs struct {
 	SubtaskIDs []int64 `json:"subtask_ids"`
 }
 
+// approveArgs are approve_subtasks' arguments: a proposal tool's, and
+// whether the go also starts the parent's chain (event.Command.Start).
+type approveArgs struct {
+	decideArgs
+	Start bool `json:"start"`
+}
+
+// startProperty is approve_subtasks' start.
+var startProperty = map[string]any{"type": "boolean",
+	"description": "true: the same command also starts the parent's chain, so the approved subtasks run in " +
+		"their blocked_by order; omitted or false: only the go."}
+
 // Refusals of a proposal tool, before anything is stored.
 const (
 	errNoProposals  = "task %d has no proposed subtask waiting for the owner's go (" + route.ReasonNoProposals + ")"
@@ -44,8 +56,11 @@ var subtaskIDsProperty = map[string]any{"type": "array", "minItems": 1, "maxItem
 // proposalTool is the ask-only tool name sending command on the
 // proposals of the task task_id names.
 func proposalTool(name, title, description string, destructive bool, command event.CommandName) askOwnerTool {
-	def := writeTool(name, title, description, map[string]any{"task_id": parentTaskIDProperty,
-		"subtask_ids": subtaskIDsProperty})
+	props := map[string]any{"task_id": parentTaskIDProperty, "subtask_ids": subtaskIDsProperty}
+	if command == event.CommandApproveSubtasks {
+		props["start"] = startProperty
+	}
+	def := writeTool(name, title, description, props)
 	def.Annotations["destructiveHint"] = destructive
 	return askOwnerTool{def: def, run: func(s *Server) runner {
 		return func(ctx context.Context, task int64, raw json.RawMessage) (any, *toolError) {
@@ -62,11 +77,16 @@ var parentTaskIDProperty = map[string]any{"type": "integer", "minimum": 1,
 
 // decideProposals sends command, the owner's go or no-go, on the
 // proposals of the task task_id names: the ones subtask_ids names, each
-// a proposed subtask of it, or every one still waiting.
+// a proposed subtask of it, or every one still waiting; a go with start
+// also starts its chain (only approve_subtasks takes start).
 func (s *Server) decideProposals(ctx context.Context, tool string, task int64, raw json.RawMessage,
 	command event.CommandName) (any, *toolError) {
-	var a decideArgs
-	if err := decodeArgs(raw, &a); err != nil {
+	var a approveArgs
+	var into any = &a.decideArgs
+	if command == event.CommandApproveSubtasks {
+		into = &a
+	}
+	if err := decodeArgs(raw, into); err != nil {
 		return nil, err
 	}
 	if err := a.writeArgs.check(); err != nil {
@@ -86,7 +106,7 @@ func (s *Server) decideProposals(ctx context.Context, tool string, task int64, r
 	if terr != nil {
 		return nil, terr
 	}
-	return s.sendForOwnerTo(ctx, tool, t, a.writeArgs, event.Command{Name: command, Proposals: ids})
+	return s.sendForOwnerTo(ctx, tool, t, a.writeArgs, event.Command{Name: command, Proposals: ids, Start: a.Start})
 }
 
 // proposalIDs are the proposal ids of t's subtasks named (Gordon ids),
@@ -139,7 +159,11 @@ var proposalTools = []askOwnerTool{
 		"agent proposed under the task (their parent), as the web app's approveSubtasks: those subtask_ids names, "+
 		"or every one still waiting. An approved subtask starts as its parent's chain starts it, or with "+
 		"start_task; an archived parent's chain starts none, so start one of its approved subtasks with "+
-		"start_task. Gordon refuses it with no proposal waiting (no-proposals); proposals decided already are "+
+		"start_task. With start true, the same command also starts the parent's chain, so the approved "+
+		"subtasks run in their blocked_by order (a parent that is no chain parent, or a chain under way, starts "+
+		"them on the go): Gordon refuses it whole, approving nothing, where it refuses start_task on the parent "+
+		"(task-done, task-archived, run-active, in-progress, no-agent-assignee). Gordon refuses it with no "+
+		"proposal waiting (no-proposals); proposals decided already are "+
 		"unchanged (proposals-decided). An archived parent is decided too."+ownerCommandNote,
 		false, event.CommandApproveSubtasks),
 	proposalTool(ToolRejectSubtasks, "Reject subtasks", "For the owner: the owner's no-go for subtasks an "+

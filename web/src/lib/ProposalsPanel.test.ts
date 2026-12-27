@@ -64,7 +64,33 @@ describe('ProposalsPanel', () => {
 		expect(within(rows[0]).queryAllByRole('button')).toEqual([]);
 		expect(rows[0].textContent).toContain('do · done');
 		expect(within(rows[1]).getAllByRole('button').map((b) => b.textContent)).toEqual(['Approve', 'Reject']);
-		expect(screen.queryByRole('button', { name: /all/ })).toBeNull();
+		expect(screen.getAllByRole('button', { name: /all/ }).map((b) => b.textContent)).toEqual(['Approve all and start']);
+	});
+
+	it('approves all and starts the chain in one decision on the proposals it shows', async () => {
+		const ondecide = vi.fn();
+		render(ProposalsPanel, { subtasks: SUBTASKS, ondecide, decided: new Set(['5']) });
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve all and start' }));
+		expect(ondecide).toHaveBeenCalledExactlyOnceWith('start', ['1']);
+	});
+
+	it('offers no approve all and start with no proposal waiting', () => {
+		const subtasks = { proposals: [proposal('2', { state: 'APPROVED', task: '22' })], wake: null };
+		render(ProposalsPanel, { subtasks, ondecide: vi.fn() });
+		expect(screen.queryByRole('button', { name: 'Approve all and start' })).toBeNull();
+	});
+
+	it('offers no approve all and start on a task whose chain cannot start', () => {
+		render(ProposalsPanel, { subtasks: SUBTASKS, ondecide: vi.fn(), startable: false });
+		expect(screen.getAllByRole('button', { name: /all/ }).map((b) => b.textContent)).toEqual([
+			'Approve all 2',
+			'Reject all 2'
+		]);
+	});
+
+	it('waits with approve all and start while a decision is under way', () => {
+		render(ProposalsPanel, { subtasks: SUBTASKS, ondecide: vi.fn(), busy: true });
+		expect(screen.getByRole('button', { name: 'Approve all and start' })).toHaveProperty('disabled', true);
 	});
 
 	it('offers no decision on a waiting proposal just decided, and "all" leaves it out', async () => {

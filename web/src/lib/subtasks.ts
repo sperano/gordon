@@ -13,8 +13,8 @@ export const AGENT_SUBTASKS_FIELDS = `agentSubtasks {
 /** A task's own proposal, when it is an agent's subtask. */
 export const OWN_PROPOSAL_FIELDS = 'ownProposal { id state standalone parent { id title } }';
 
-export const APPROVE_MUTATION = `mutation Approve($id: ID!, $key: String!, $proposals: [ID!]!) {
-  approveSubtasks(id: $id, key: $key, proposals: $proposals) { task command duplicate }
+export const APPROVE_MUTATION = `mutation Approve($id: ID!, $key: String!, $proposals: [ID!]!, $start: Boolean) {
+  approveSubtasks(id: $id, key: $key, proposals: $proposals, start: $start) { task command duplicate }
 }`;
 
 export const REJECT_MUTATION = `mutation Reject($id: ID!, $key: String!, $proposals: [ID!]!) {
@@ -70,8 +70,9 @@ export interface AgentSubtasks {
 	wake: PendingWake | null;
 }
 
-/** The owner's go (approve) or no-go. */
-export type Decision = 'approve' | 'reject';
+/** The owner's go (approve), the go that also starts the parent's chain
+ * (start: one approveSubtasks with start), or the no-go. */
+export type Decision = 'approve' | 'start' | 'reject';
 
 export interface DecisionReceipt {
 	task: string;
@@ -93,8 +94,9 @@ export async function sendDecision(
 		throw new Error('no proposal to decide');
 	}
 	const vars = { id, key, proposals };
-	if (decision === 'approve') {
-		return (await graphql<{ approveSubtasks: DecisionReceipt }>(fetchFn, APPROVE_MUTATION, vars)).approveSubtasks;
+	if (decision !== 'reject') {
+		const go = { ...vars, start: decision === 'start' };
+		return (await graphql<{ approveSubtasks: DecisionReceipt }>(fetchFn, APPROVE_MUTATION, go)).approveSubtasks;
 	}
 	return (await graphql<{ rejectSubtasks: DecisionReceipt }>(fetchFn, REJECT_MUTATION, vars)).rejectSubtasks;
 }

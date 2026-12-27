@@ -37,6 +37,9 @@ func (c Command) Validate() error {
 // validNamed checks the commands with their own validation, then the
 // arguments a task command may take.
 func (c Command) validNamed() error {
+	if c.Start && c.Name != CommandApproveSubtasks {
+		return fmt.Errorf("%w: only approve-subtasks takes start", ErrMalformed)
+	}
 	if c.Name == CommandCreateTask {
 		return c.validCreateTask()
 	}
