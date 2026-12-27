@@ -625,6 +625,9 @@ labels, ntfy and auto-merge.
   (`agent_sessions`), scoped by the MCP task token; the session id Gordon
   chooses per task (`session_id` in a run's Task); sessions past their
   retention deleted.
+  An ask Session's turn reads the task's latest and stores the task's ask
+  conversation with the ask token (`ask.go`), so a task's asks and runs
+  continue one conversation.
 - `internal/inject`: Messages into a live run, on the worker's agent
   listener: a run's pod asks by its Task name and generation, with its task
   token; the follow-ups queued behind it that run like it (an owner's

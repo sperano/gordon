@@ -62,6 +62,31 @@ var (
 		"as `Authorization: Bearer (gmcp1_ask-\\d+_[A-Za-z0-9_-]+)`$")
 )
 
+// TestProjectChatNamesNoConversation: a project chat keeps the Session's
+// shared conversation, so its message names none; a task's ask names the
+// task's, on the line after the token's.
+func TestProjectChatNamesNoConversation(t *testing.T) {
+	chat := spec
+	chatSpec(&chat)
+	if got := Message(chat, 2077, "tok"); strings.Contains(got, "Claude Code session") {
+		t.Fatalf("project chat message %q names a conversation", got)
+	}
+	lines := strings.SplitN(Message(spec, 2077, "tok"), "\n", 4)
+	want := "This task's conversation is Claude Code session " + task2077Session + ", which its runs resume too."
+	if len(lines) < 3 || lines[2] != want {
+		t.Fatalf("task ask lines %q, want a third line %q", lines, want)
+	}
+}
+
+// TestAskWithoutATokenNamesNoConversation: without a token the Session
+// can reach no session store, so the message names no conversation.
+func TestAskWithoutATokenNamesNoConversation(t *testing.T) {
+	if got, want := Message(spec, 2077, ""), "Ask from the owner on Gordon task 2077 \"Fix it\" (project gordon):\n\n"+
+		spec.Text; got != want {
+		t.Fatalf("Message = %q, want %q", got, want)
+	}
+}
+
 // TestMessageCarriesTheTokenTheHookReads: a task's ask and a project
 // chat's message alike open with the two lines the Session's hook reads,
 // naming the same Gordon id, so the hook hands over the token.

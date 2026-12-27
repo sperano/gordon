@@ -16,6 +16,7 @@ import (
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/outcome"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/session"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -371,12 +372,21 @@ const askHeader = "Ask from the owner on Gordon task %d %q (project %s)"
 const chatHeader = ", sent in the project's chat, about no task in particular: this task is the chat's " +
 	"thread, whose earlier turns read_transcript reads"
 
+// conversationLine is the third line of a task's ask (not a project
+// chat's) carrying a token: the task's Claude Code session id
+// (session.ID), under which the Session runs the turn in the task's own
+// conversation, resumed from and uploaded to Gordon's session store with
+// the ask token (DEPLOYMENT.md "Ask conversations").
+const conversationLine = "This task's conversation is Claude Code session %s, which its runs resume too."
+
 // Message is what the Session receives for an ask: the task it is about,
 // by its Gordon id gordonID (the task_id of Gordon's MCP tools), the ask
-// token that reads it (when there is one), then the owner's text.
+// token that reads it (when there is one), the task's conversation (with
+// a token), then the owner's text.
 //
 // A project chat's ask (spec.Chat) is about no task: its header goes on to
-// say so, naming the chat task as the thread that holds the earlier turns.
+// say so, naming the chat task as the thread that holds the earlier turns,
+// and it names no conversation (the chat keeps the Session's shared one).
 // It still opens like every ask's (askHeader): the Session's hook hands the
 // token to its gordon MCP server only from a first line opening so.
 func Message(spec route.AskSpec, gordonID int64, token string) string {
@@ -387,8 +397,12 @@ func Message(spec route.AskSpec, gordonID int64, token string) string {
 	if token == "" {
 		return header + ":\n\n" + spec.Text
 	}
-	return fmt.Sprintf("%s.\nRead it with the gordon MCP tools (task_id %d), with this ask's token as "+
-		"`Authorization: Bearer %s`\n\n%s", header, gordonID, token, spec.Text)
+	msg := fmt.Sprintf("%s.\nRead it with the gordon MCP tools (task_id %d), with this ask's token as "+
+		"`Authorization: Bearer %s`", header, gordonID, token)
+	if !spec.Chat {
+		msg += "\n" + fmt.Sprintf(conversationLine, session.ID(gordonID))
+	}
+	return msg + "\n\n" + spec.Text
 }
 
 // GlobalMessage is what the global Session receives for a chat: the
